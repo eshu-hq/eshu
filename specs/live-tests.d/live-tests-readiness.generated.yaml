@@ -119,6 +119,11 @@ tests:
     class: postgres_ci
     reason: "#9320 PostgreSQL 18.6 full-bootstrap proof that the admin dead-letter replay and the admin repo_dependency intent reopen stamp reopened_at with the store clock, so a 100-hour-old row ages from the admin action; about 1.6 s locally in an isolated schema"
     runner: live-postgres-readiness
+  - file: go/internal/query/advisory_catalog_filtered_rollup_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11492 disposable PostgreSQL proof that the filtered catalog query returns byte-identical pages to the unfiltered-shape query across the filter matrix and a full keyset walk, including GHSA newest-copy, tombstone, retraction, packageless-winner, KEV, and NULL-cvss edges"
+    runner: live-postgres-readiness
   - file: go/internal/query/advisory_catalog_ghsa_newest_copy_live_test.go
     tag: ~
     class: postgres_ci

@@ -47,7 +47,7 @@ key helpers (`EvidenceFactRow`, `CanonicalKey`,
 `PageEvidenceRows`, `EvidenceLookupIDs`,
 `NormalizeEvidenceFilter`, `NormalizeCatalogFilter`,
 `EvidenceFactCapacity`), the SQL texts (`ListCatalogQuery`,
-`ListEvidenceQuery`), the capability and bound constants
+`ListCatalogFilteredQuery`, `ListEvidenceQuery`), the capability and bound constants
 (`CatalogCapability`, `EvidenceCapability`,
 `CatalogMaxLimit`, `EvidenceMaxLimit`,
 `EvidenceMaxFactRows`), and the shared seams other root read
@@ -112,7 +112,10 @@ rather than promissory — each names what a reader can check.
 - The catalog's bounded single-pass SQL shape (#3389) is pinned by root
   catalog tests: per-kind `UNION ALL` legs, one `GROUP BY`, no
   `MATERIALIZED` CTEs, no rollup joins. The per-kind active-scan anchors
-  are pinned too (partial-index eligibility).
+  are pinned too (partial-index eligibility). The #11492 filtered query
+  keeps that shape and adds a candidate-key prefilter for selective
+  filtered pages; unfiltered pages keep the original text. The keyset
+  cursor stays post-aggregation in both texts.
 - The advisory tests stay in root package `query` (see `AGENTS.md`):
   the unit tests share helpers and fakes with the handler-driving tests
   and the cross-cutting sweeps there. Do not "reunite" them here; the hub
