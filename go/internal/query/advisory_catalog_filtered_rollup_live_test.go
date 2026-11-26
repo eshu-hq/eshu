@@ -13,6 +13,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -122,7 +123,10 @@ func walkCatalogQueryText(t *testing.T, ctx context.Context, db *sql.DB, query, 
 // TestSupplyChainAdvisoryCatalogFilteredRollupMatchesLive is the #11492
 // byte-identical-output cell: the filtered query walks the same pages as
 // the unfiltered-shape query across the filter matrix, so the prefilter is
-// provably a pure performance bound, not a semantic change.
+// provably a pure performance bound, not a semantic change. The matrix pins
+// case-variant, miss, and LIKE-metachar filters, a two-kept-cve-row group
+// whose matching severity sits on the non-top-cvss row, and a filtered
+// multi-page keyset walk.
 func TestSupplyChainAdvisoryCatalogFilteredRollupMatchesLive(t *testing.T) {
 	ctx, db, now := readinessScopeLiveDatabase(t)
 
@@ -211,6 +215,27 @@ func TestSupplyChainAdvisoryCatalogFilteredRollupMatchesLive(t *testing.T) {
 			"source": "ghsa", "package_id": "pkg:npm/retracted", "ecosystem": "npm",
 		})
 
+	// Two-kept-cve edge: one group with two live CVE rows whose labels
+	// differ across cvss ranks. The severity discovery branch matches any
+	// row, so a MEDIUM filter vouches this key while the outer filter
+	// reads the top-cvss row's CRITICAL label and drops it in both texts.
+	seedCatalogScope(t, ctx, db, now, "vuln-intel://proof/nvd-diff-h", "generation:proof-nvd-h")
+	seedCatalogFact(t, ctx, db, now, "vuln-intel://proof/nvd-diff-h", "generation:proof-nvd-h",
+		"diff-h-cve-top", "vulnerability.cve", false, map[string]any{
+			"cve_id": "CVE-2026-9508", "source": "nvd", "severity_label": "CRITICAL",
+			"cvss_score": 9.8, "published_at": "2024-03-01T00:00:00Z",
+		})
+	seedCatalogFact(t, ctx, db, now, "vuln-intel://proof/nvd-diff-h", "generation:proof-nvd-h",
+		"diff-h-cve-low", "vulnerability.cve", false, map[string]any{
+			"cve_id": "CVE-2026-9508", "source": "nvd", "severity_label": "MEDIUM",
+			"cvss_score": 4.3, "published_at": "2024-03-02T00:00:00Z",
+		})
+	seedCatalogFact(t, ctx, db, now, "vuln-intel://proof/nvd-diff-h", "generation:proof-nvd-h",
+		"diff-h-pkg", "vulnerability.affected_package", false, map[string]any{
+			"cve_id": "CVE-2026-9508", "source": "nvd", "package_id": "pkg:go/example",
+			"ecosystem": "go",
+		})
+
 	matrix := []struct {
 		name           string
 		severity       string
@@ -220,21 +245,42 @@ func TestSupplyChainAdvisoryCatalogFilteredRollupMatchesLive(t *testing.T) {
 		afterCVSS      float64
 		afterKey       string
 		singlePageOnly bool
+		// wantEmpty pins miss cells non-vacuous: the baseline itself must
+		// return zero rows, not merely agree with the filtered text.
+		wantEmpty bool
+		// wantNonEmpty pins match cells non-vacuous: the baseline must
+		// return at least one row.
+		wantNonEmpty bool
+		// wantKeys pins the exact advisory keys in page order when set.
+		wantKeys []string
 	}{
 		{name: "empty"},
-		{name: "severity high", severity: "HIGH"},
-		{name: "severity critical", severity: "CRITICAL"},
-		{name: "severity medium", severity: "MEDIUM"},
-		{name: "ecosystem npm", ecosystem: "npm"},
-		{name: "ecosystem pypi", ecosystem: "pypi"},
-		{name: "query cve", query: "CVE-2026-950"},
-		{name: "query ghsa", query: "GHSA-diff-aaaa"},
-		{name: "query package", query: "pkg:npm/dup"},
-		{name: "query purl", query: "pkg:npm/dup@2"},
-		{name: "kev", kevOnly: true},
-		{name: "severity plus ecosystem", severity: "HIGH", ecosystem: "npm"},
-		{name: "severity plus query", severity: "CRITICAL", query: "CVE-2026-9504"},
-		{name: "ecosystem plus kev", ecosystem: "npm", kevOnly: true},
+		{name: "severity high", severity: "HIGH", wantNonEmpty: true},
+		{name: "severity critical", severity: "CRITICAL", wantNonEmpty: true},
+		{name: "severity medium", severity: "MEDIUM", wantKeys: []string{"CVE-2026-9502"}},
+		{name: "severity lowercase", severity: "high", wantNonEmpty: true},
+		{name: "severity mixed case", severity: "cRiTiCaL", wantNonEmpty: true},
+		{name: "severity medium on non-top row", severity: "MEDIUM", wantKeys: []string{"CVE-2026-9502"}},
+		{name: "severity medium lowercase", severity: "medium", wantKeys: []string{"CVE-2026-9502"}},
+		{name: "severity miss", severity: "LOW", wantEmpty: true},
+		{name: "ecosystem npm", ecosystem: "npm", wantNonEmpty: true},
+		{name: "ecosystem pypi", ecosystem: "pypi", wantNonEmpty: true},
+		{name: "ecosystem uppercase", ecosystem: "NPM", wantNonEmpty: true},
+		{name: "ecosystem mixed case", ecosystem: "Go", wantKeys: []string{"CVE-2026-9508"}},
+		{name: "ecosystem miss", ecosystem: "cobol", wantEmpty: true},
+		{name: "query cve", query: "CVE-2026-950", wantNonEmpty: true},
+		{name: "query ghsa", query: "GHSA-diff-aaaa", wantNonEmpty: true},
+		{name: "query package", query: "pkg:npm/dup", wantNonEmpty: true},
+		{name: "query purl", query: "pkg:npm/dup@2", wantNonEmpty: true},
+		{name: "query lowercase cve prefix", query: "cve-2026-950", wantNonEmpty: true},
+		{name: "query lowercase ghsa", query: "ghsa-diff-aaaa", wantNonEmpty: true},
+		{name: "query like-metachar underscore", query: "CVE-2026-950_", wantNonEmpty: true},
+		{name: "query like-metachar percent", query: "CVE-2026-9504%", wantKeys: []string{"CVE-2026-9504"}},
+		{name: "query miss", query: "CVE-9999-nope", wantEmpty: true},
+		{name: "kev", kevOnly: true, wantNonEmpty: true},
+		{name: "severity plus ecosystem", severity: "HIGH", ecosystem: "npm", wantNonEmpty: true},
+		{name: "severity plus query", severity: "CRITICAL", query: "CVE-2026-9504", wantNonEmpty: true},
+		{name: "ecosystem plus kev", ecosystem: "npm", kevOnly: true, wantNonEmpty: true},
 		{name: "all filters", severity: "HIGH", ecosystem: "npm", query: "CVE-2026", kevOnly: true},
 		{name: "cursor mid", afterCVSS: 9.8, afterKey: "CVE-2026-9501", singlePageOnly: true},
 		{name: "cursor tail", afterCVSS: 5.0, afterKey: "CVE-2026-9505", singlePageOnly: true},
@@ -254,6 +300,21 @@ func TestSupplyChainAdvisoryCatalogFilteredRollupMatchesLive(t *testing.T) {
 				newRows = walkCatalogQueryText(t, ctx, db, advisory.ListCatalogFilteredQuery,
 					tc.severity, tc.ecosystem, tc.query, tc.kevOnly)
 			}
+			if tc.wantEmpty && len(oldRows) != 0 {
+				t.Fatalf("miss cell %q returns %d baseline rows, want 0", tc.name, len(oldRows))
+			}
+			if tc.wantNonEmpty && len(oldRows) == 0 {
+				t.Fatalf("match cell %q returns 0 baseline rows, the seed does not exercise it", tc.name)
+			}
+			if len(tc.wantKeys) > 0 {
+				keys := make([]string, 0, len(oldRows))
+				for _, row := range oldRows {
+					keys = append(keys, strings.Split(row, "\x1f")[0])
+				}
+				if !slices.Equal(keys, tc.wantKeys) {
+					t.Fatalf("match cell %q baseline keys = %v, want %v", tc.name, keys, tc.wantKeys)
+				}
+			}
 			if len(oldRows) != len(newRows) {
 				t.Fatalf("row count = %d (filtered) vs %d (baseline)", len(newRows), len(oldRows))
 			}
@@ -263,5 +324,51 @@ func TestSupplyChainAdvisoryCatalogFilteredRollupMatchesLive(t *testing.T) {
 				}
 			}
 		})
+	}
+
+	// Filtered multi-page walk: ecosystem npm matches five groups
+	// (CVE-2026-9501/9502/9503/9504/9507), so a limit-2 walk spans three
+	// pages on both texts. The page-count assertion keeps this cell from
+	// passing vacuously on a single page.
+	{
+		walkPages := func(query, severity, ecosystem, q string, kevOnly bool, limit int) [][]string {
+			var pages [][]string
+			afterCVSS, afterKey := 0.0, ""
+			for {
+				page := runCatalogQueryText(t, ctx, db, query, severity, ecosystem, q, kevOnly, afterCVSS, afterKey, limit)
+				if len(page) == 0 {
+					return pages
+				}
+				pages = append(pages, page)
+				if len(page) < limit {
+					return pages
+				}
+				last := strings.Split(page[len(page)-1], "\x1f")
+				if _, err := fmt.Sscanf(last[1], "%f", &afterCVSS); err != nil {
+					t.Fatalf("parse multi-page cursor cvss %q: %v", last[1], err)
+				}
+				afterKey = last[0]
+			}
+		}
+		oldPages := walkPages(advisory.ListCatalogQuery, "", "npm", "", false, 2)
+		newPages := walkPages(advisory.ListCatalogFilteredQuery, "", "npm", "", false, 2)
+		if len(oldPages) < 2 {
+			t.Fatalf("filtered multi-page walk spans %d page(s), want >= 2", len(oldPages))
+		}
+		if len(oldPages) != len(newPages) {
+			t.Fatalf("multi-page walk page count = %d (filtered) vs %d (baseline)", len(newPages), len(oldPages))
+		}
+		for i := range oldPages {
+			if len(oldPages[i]) != len(newPages[i]) {
+				t.Fatalf("multi-page walk page %d row count = %d (filtered) vs %d (baseline)",
+					i, len(newPages[i]), len(oldPages[i]))
+			}
+			for j := range oldPages[i] {
+				if oldPages[i][j] != newPages[i][j] {
+					t.Fatalf("multi-page walk page %d row %d bytes differ:\n old %q\n new %q",
+						i, j, oldPages[i][j], newPages[i][j])
+				}
+			}
+		}
 	}
 }
