@@ -6,9 +6,9 @@
    probes
 2. `go/cmd/core-api/main.go` — `run` and `serve`; flags, store wiring,
    extras mounting, and `ListenAndServe` live here
-3. `go/cmd/core-api/main_wiring.go` — `buildCoreAuthWiring`,
-   `openCoreStores`, OIDC bearer resolver, v1 alias and deprecation
-   middleware
+3. `go/cmd/core-api/main_wiring.go` — mount
+   helpers, v1 alias and deprecation middleware; the auth builder
+   (`auth.BuildWiring`) lives in `go/internal/core/auth`
 4. `go/internal/query/serve.go` — `NewCoreServeMux`, `BuildCoreRouter
    deps, probes, and the auth chain; handler wiring lives there
 
@@ -21,24 +21,26 @@
 - **No `--core-base-url` flag, no forwarding client** — the binary never
   dials any API backend (one-way no-loop invariant, step-3 ruling D3). A
   flag or HTTP client that points at another API origin is a violation.
-- **Secret boundary** — adapters that touch sealed secrets
-  (`adapters_*.go`, `seed*.go`) live in this package because
-  `go/internal/query` must never import secretcrypto
-  (`TestNoQueryFileImportsSecretcrypto`). Moving one into query fails the
-  build loudly; keep them here.
+- **Secret boundary** — adapters live in `go/internal/core/auth`, never
+  `go/internal/query`, because query must never import secretcrypto
+  (`TestNoQueryFileImportsSecretcrypto`). The first-admin seed (`seed*.go`)
+  stays here and is the only startup writer; the OIDC session refresh
+  worker is started from here and is never exported to other binaries.
+  Core and `coreserve` share the one `internal/core/auth` implementation;
+  do not copy an adapter back into this package.
 - **Pinned Neo4j only** — `serve` fails startup unless
   `ESHU_GRAPH_BACKEND=neo4j`. Do not add backend fallbacks here; the
   deployment pins the backend.
 - **Fail-closed wiring** — a missing database yields fail-closed handlers
   (503 at request time), never a panic and never an unmounted route. A nil
-  handler in `CoreAuthWiring` mounts the empty fail-closed shape.
+  handler in the auth wiring mounts the empty fail-closed shape.
 
 ## Common changes and how to scope them
 
 - **Add a flag** → add it to the `flag.FlagSet` in `run`; only the listen
   address is a flag today — operator input arrives through env. Why: the
   ruling fixes the command/args surface to core-owned inputs.
-- **Add an auth-family handler** → build it in `buildCoreAuthWiring` and add
+- **Add an auth-family handler** → build it in `auth.BuildWiring` and add
   the field to `query.CoreAuthWiring`; mounting stays in
   `mountCoreAuthHandlers`. Why: mounting without wiring leaves a 503-only
   route, wiring without mounting leaves an unserved frozen row — the frozen
@@ -61,7 +63,7 @@
 ## What NOT to change without an ADR
 
 - The `--addr`/`--version` flags and the no-`--core-base-url` rule.
-- The secret boundary (adapters stay in package main).
+- The secret boundary (adapters stay in `internal/core/auth`, never query).
 - The frozen served-method list (regenerate with
   `scripts/gen-core-served-methods.sh`, never hand-edit).
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package main
+package auth
 
 import (
 	"bytes"
@@ -68,7 +68,7 @@ func newCoreSAMLHandler(
 	cookieSecureMode query.CookieSecureMode,
 	providerSecretKeyring *secretcrypto.Keyring,
 ) (*query.SAMLHandler, error) {
-	if coreEnvOrEmpty(getenv, coreEnvSAMLProvidersJSON) == "" {
+	if EnvOrEmpty(getenv, coreEnvSAMLProvidersJSON) == "" {
 		return nil, nil
 	}
 	if rawDB == nil {
@@ -77,7 +77,7 @@ func newCoreSAMLHandler(
 	if sessions == nil {
 		return nil, errors.New("browser sessions are required when SAML providers are configured")
 	}
-	samlDB := coreInstrumentedDB(rawDB, instruments, "saml_sso")
+	samlDB := InstrumentedDB(rawDB, instruments, "saml_sso")
 	store, err := newCorePostgresSAMLStore(
 		pgstatus.NewSAMLSSOStore(samlDB),
 		pgstatus.NewIdentitySubjectStore(samlDB),
@@ -124,7 +124,7 @@ func newCorePostgresSAMLStore(
 }
 
 func loadCoreSAMLProviderConfigs(getenv func(string) string) (map[string]coreSAMLProviderRuntimeConfig, error) {
-	raw := coreEnvOrEmpty(getenv, coreEnvSAMLProvidersJSON)
+	raw := EnvOrEmpty(getenv, coreEnvSAMLProvidersJSON)
 	if raw == "" {
 		return nil, nil
 	}
@@ -165,7 +165,7 @@ func samlProviderRuntimeFromCoreEnvConfig(
 	if cfg.IdentityProviderMetadataXMLEnv == "" {
 		return coreSAMLProviderRuntimeConfig{}, errors.New("SAML identity_provider_metadata_xml_env is required")
 	}
-	metadataXML := coreEnvOrEmpty(getenv, cfg.IdentityProviderMetadataXMLEnv)
+	metadataXML := EnvOrEmpty(getenv, cfg.IdentityProviderMetadataXMLEnv)
 	if metadataXML == "" {
 		return coreSAMLProviderRuntimeConfig{}, fmt.Errorf("SAML metadata env %q is empty", cfg.IdentityProviderMetadataXMLEnv)
 	}

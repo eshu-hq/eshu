@@ -36,9 +36,9 @@ import (
 	"go.opentelemetry.io/otel"
 
 	"github.com/eshu-hq/eshu/go/internal/askwiring"
+	"github.com/eshu-hq/eshu/go/internal/core/auth"
 	"github.com/eshu-hq/eshu/go/internal/query"
 	internalruntime "github.com/eshu-hq/eshu/go/internal/runtime"
-	"github.com/eshu-hq/eshu/go/internal/secretcrypto"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -107,28 +107,6 @@ func (s *coreStores) close() {
 		return
 	}
 	s.shutdown()
-}
-
-// resolveCoreProviderKeyring loads the provider-config DEK. A missing DEK
-// is not fatal: secret-backed writes fail closed without it. Any other
-// keyring error fails startup — a misconfigured DEK must never silently
-// degrade to unencrypted operation.
-func resolveCoreProviderKeyring(
-	getenv func(string) string,
-	logger *slog.Logger,
-) (*secretcrypto.Keyring, error) {
-	keyring, err := secretcrypto.KeyringFromEnv(getenv)
-	if err != nil {
-		if isKeyNotConfigured(err) {
-			logger.Info(
-				"provider secret encryption key not configured; provider-config secret writes fail closed",
-				telemetry.EventAttr("auth.provider_config.keyring_unconfigured"),
-			)
-			return nil, nil
-		}
-		return nil, fmt.Errorf("configure provider secret keyring: %w", err)
-	}
-	return keyring, nil
 }
 
 // coreDeferredHandler holds the fully-wrapped handler for the ask engine's
@@ -247,40 +225,40 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 		query.WithNeo4jReaderObservability(logger, instruments),
 	)
 
-	keyring, err := resolveCoreProviderKeyring(getenv, logger)
-	if err != nil {
-		return err
-	}
-
 	auditStore := query.CoreGovernanceAuditStore(rawDB, instruments, logger)
 	appender := query.CoreGovernanceAuditAppender(auditStore)
 
-	identityResolver := scopedtokenPostgresIdentityResolver(rawDB)
-	fileResolver, err := scopedtokenFileResolver(getenv)
+	scopedAuth, err := auth.BuildScopedTokenChain(ctx, auth.ScopedTokenDeps{
+		Getenv:      getenv,
+		DB:          rawDB,
+		Instruments: instruments,
+		Logger:      logger,
+		APIKey:      apiKey,
+	})
 	if err != nil {
-		return fmt.Errorf("resolve scoped token registry: %w", err)
+		return err
 	}
-	oidcResolver, err := CoreOIDCBearerResolver(ctx, getenv, rawDB, instruments, logger)
-	if err != nil {
-		return fmt.Errorf("construct oidc bearer resolver: %w", err)
-	}
-	enforcement := query.AuthEnforcementConfigured(apiKey, fileResolver, oidcResolver)
-	chained := chainResolvers(identityResolver, oidcResolver, fileResolver)
 
 	governance := query.GovernanceStatusConfigFromEnv(getenv, apiKey != "")
 	cookieSecure, err := query.ValidateCookieSecureMode(strings.TrimSpace(getenv(query.CookieSecureModeEnv)))
 	if err != nil {
 		return fmt.Errorf("configure cookie secure mode: %w", err)
 	}
-	bootstrapMode, err := LoadCoreAuthBootstrapMode(getenv)
+	bootstrapMode, err := auth.LoadBootstrapMode(getenv)
 	if err != nil {
 		return fmt.Errorf("configure setup wizard: %w", err)
 	}
 	componentPolicy := componentPolicyFromCoreEnv(getenv)
 
-	authWiring, err := buildCoreAuthWiring(
-		getenv, rawDB, instruments, keyring, cookieSecure, bootstrapMode, auditStore, logger,
-	)
+	authWiring, err := auth.BuildWiring(auth.Deps{
+		Getenv:          getenv,
+		DB:              rawDB,
+		Instruments:     instruments,
+		CookieSecure:    cookieSecure,
+		BootstrapMode:   bootstrapMode,
+		GovernanceAudit: auditStore,
+		Logger:          logger,
+	})
 	if err != nil {
 		return fmt.Errorf("wire auth handlers: %w", err)
 	}
@@ -311,9 +289,9 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 		Metrics:                   metricsSource,
 		Profile:                   profile,
 		APIKey:                    apiKey,
-		ScopedTokenResolver:       chained,
-		BrowserSessionResolver:    CoreBrowserSessionResolver(rawDB, instruments),
-		AuthEnforcementConfigured: enforcement,
+		ScopedTokenResolver:       scopedAuth.Resolver,
+		BrowserSessionResolver:    auth.NewBrowserSessionResolver(rawDB, instruments),
+		AuthEnforcementConfigured: scopedAuth.EnforcementConfigured,
 		Governance:                governance,
 		GovernanceAudit:           appender,
 		ComponentHome:             strings.TrimSpace(getenv("ESHU_COMPONENT_HOME")),
@@ -341,7 +319,7 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 	inner.Set(mux)
 
 	handler := http.Handler(mux)
-	if limiter := CoreOIDCRateLimiter(getenv, instruments); limiter != nil {
+	if limiter := auth.NewOIDCRateLimiter(getenv, instruments); limiter != nil {
 		handler = limiter.Middleware(handler)
 	}
 	handler = wrapCoreAPIMiddleware(handler, readCoreSunsetDate(getenv))

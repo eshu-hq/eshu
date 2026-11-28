@@ -110,15 +110,15 @@ type CoreServeDeps struct {
 	// answers them twice. Default false (core serves everything).
 	AdminProofExternal bool
 	// Auth carries the binary-built auth-family handlers. The binary builds
-	// them in cmd/core-api because secret-sealed material must never cross
-	// package query (see secretcrypto_open_boundary_test.go). Nil mounts
+	// them with internal/core/auth because secret-sealed material must never
+	// cross package query (see secretcrypto_open_boundary_test.go). Nil mounts
 	// empty fail-closed handlers (tests).
 	Auth *CoreAuthWiring
 }
 
 // CoreAuthWiring bundles the binary-built auth-family handlers. The binary
-// builds them in cmd/core-api (never package query) because several need
-// secret-sealed material. Every field is optional: a nil entry mounts an
+// builds them with internal/core/auth (never package query) because several
+// need secret-sealed material. Every field is optional: a nil entry mounts an
 // empty fail-closed handler for its routes.
 type CoreAuthWiring struct {
 	LocalIdentity                *LocalIdentityHandler

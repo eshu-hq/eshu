@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package main
+package auth
 
 import (
 	"context"
@@ -60,7 +60,7 @@ func newCorePostgresBrowserSessionAdapter(
 
 // coreSessionDB wraps a writer handle with per-surface telemetry.
 func coreSessionDB(rawDB *sql.DB, instruments *telemetry.Instruments, storeName string) db.ExecQueryer {
-	return coreInstrumentedDB(rawDB, instruments, storeName)
+	return InstrumentedDB(rawDB, instruments, storeName)
 }
 
 // newCoreBrowserSessionHandler wires dashboard session issuance over the
@@ -90,9 +90,9 @@ func newCoreBrowserSessionStore(
 	return store
 }
 
-// CoreBrowserSessionResolver builds the auth-chain session resolver over
+// NewBrowserSessionResolver builds the auth-chain session resolver over
 // Postgres. Nil without a database.
-func CoreBrowserSessionResolver(
+func NewBrowserSessionResolver(
 	database *sql.DB,
 	instruments *telemetry.Instruments,
 ) query.BrowserSessionResolver {

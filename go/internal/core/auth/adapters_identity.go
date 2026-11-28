@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package main
+package auth
 
 import (
 	"context"
@@ -42,7 +42,7 @@ func newCorePostgresLocalIdentityAdapter(
 
 // coreIdentityDB wraps a writer handle with identity-store telemetry.
 func coreIdentityDB(rawDB *sql.DB, instruments *telemetry.Instruments) db.ExecQueryer {
-	return coreInstrumentedDB(rawDB, instruments, "identity_subjects")
+	return InstrumentedDB(rawDB, instruments, "identity_subjects")
 }
 
 // BootstrapLocalIdentity persists a first-owner identity record.

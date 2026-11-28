@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package main
+package auth
 
 import (
 	"context"
@@ -30,7 +30,7 @@ func newCoreAdminIdentityReadAdapter(
 		return nil
 	}
 	return &coreAdminIdentityReadAdapter{
-		store: pgstatus.NewIdentitySubjectStore(coreInstrumentedDB(rawDB, instruments, "identity_subjects")),
+		store: pgstatus.NewIdentitySubjectStore(InstrumentedDB(rawDB, instruments, "identity_subjects")),
 	}
 }
 
@@ -286,7 +286,7 @@ func newCorePostgresAdminIdentityMutationAdapter(
 		return nil
 	}
 	return &coreAdminIdentityMutationAdapter{
-		store: pgstatus.NewIdentitySubjectStore(coreInstrumentedDB(rawDB, instruments, "identity_subjects")),
+		store: pgstatus.NewIdentitySubjectStore(InstrumentedDB(rawDB, instruments, "identity_subjects")),
 	}
 }
 

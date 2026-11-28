@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package main
+package auth
 
 import (
 	"context"
@@ -36,23 +36,23 @@ type OIDCSessionRefreshWorker struct {
 	providerUnavailable metric.Int64Counter
 }
 
-// CoreOIDCSessionRefreshWorker builds the refresh worker, or returns nil
+// NewOIDCSessionRefreshWorker builds the refresh worker, or returns nil
 // when the worker is disabled or Postgres is unavailable. Gated on
 // ESHU_AUTH_OIDC_SESSION_REFRESH_ENABLED.
-func CoreOIDCSessionRefreshWorker(
+func NewOIDCSessionRefreshWorker(
 	getenv func(string) string,
 	rawDB *sql.DB,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (*OIDCSessionRefreshWorker, error) {
-	if !coreBoolEnv(coreEnvOrEmpty(getenv, "ESHU_AUTH_OIDC_SESSION_REFRESH_ENABLED")) {
+	if !coreBoolEnv(EnvOrEmpty(getenv, "ESHU_AUTH_OIDC_SESSION_REFRESH_ENABLED")) {
 		return nil, nil
 	}
 	if rawDB == nil {
 		return nil, fmt.Errorf("postgres is required for oidc session refresh")
 	}
 	interval := time.Minute
-	if raw := coreEnvOrEmpty(getenv, "ESHU_AUTH_OIDC_SESSION_REFRESH_INTERVAL"); raw != "" {
+	if raw := EnvOrEmpty(getenv, "ESHU_AUTH_OIDC_SESSION_REFRESH_INTERVAL"); raw != "" {
 		parsed, err := time.ParseDuration(raw)
 		if err != nil {
 			return nil, fmt.Errorf("parse ESHU_AUTH_OIDC_SESSION_REFRESH_INTERVAL: %w", err)
@@ -63,7 +63,7 @@ func CoreOIDCSessionRefreshWorker(
 		interval = parsed
 	}
 	batchSize := oidclogin.DefaultRefreshBatchSize
-	if raw := coreEnvOrEmpty(getenv, "ESHU_AUTH_OIDC_SESSION_REFRESH_BATCH_SIZE"); raw != "" {
+	if raw := EnvOrEmpty(getenv, "ESHU_AUTH_OIDC_SESSION_REFRESH_BATCH_SIZE"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
 		if err != nil || parsed <= 0 {
 			return nil, fmt.Errorf("ESHU_AUTH_OIDC_SESSION_REFRESH_BATCH_SIZE must be a positive integer")
@@ -71,21 +71,21 @@ func CoreOIDCSessionRefreshWorker(
 		batchSize = parsed
 	}
 	window := query.DefaultOIDCSessionRefreshWindow
-	if raw := coreEnvOrEmpty(getenv, coreEnvAuthOIDCSessionRefreshWindow); raw != "" {
+	if raw := EnvOrEmpty(getenv, coreEnvAuthOIDCSessionRefreshWindow); raw != "" {
 		parsed, err := time.ParseDuration(raw)
 		if err != nil || parsed <= 0 {
 			return nil, fmt.Errorf("ESHU_AUTH_OIDC_SESSION_REFRESH_WINDOW must be a positive duration")
 		}
 		window = parsed
 	}
-	sessionDB := coreInstrumentedDB(rawDB, instruments, "browser_sessions")
+	sessionDB := InstrumentedDB(rawDB, instruments, "browser_sessions")
 	refresher := oidclogin.NewRefresher(
 		&coreSessionRefreshStore{store: pgstatus.NewBrowserSessionStore(sessionDB)},
-		&coreRoleGrantResolver{store: pgstatus.NewOIDCLoginStore(coreInstrumentedDB(rawDB, instruments, "identity_oidc_login"))},
+		&coreRoleGrantResolver{store: pgstatus.NewOIDCLoginStore(InstrumentedDB(rawDB, instruments, "identity_oidc_login"))},
 		oidclogin.RefreshConfig{
 			BatchSize:     batchSize,
 			Window:        window,
-			SubjectLookup: &coreExternalSubjectLookup{store: pgstatus.NewOIDCLoginStore(coreInstrumentedDB(rawDB, instruments, "identity_oidc_login"))},
+			SubjectLookup: &coreExternalSubjectLookup{store: pgstatus.NewOIDCLoginStore(InstrumentedDB(rawDB, instruments, "identity_oidc_login"))},
 		},
 	)
 	worker := &OIDCSessionRefreshWorker{refresher: refresher, interval: interval, logger: logger}

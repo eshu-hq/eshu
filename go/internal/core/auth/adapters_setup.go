@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package main
+package auth
 
 import (
 	"context"
@@ -39,7 +39,7 @@ func newCorePostgresSetupAdapter(
 ) *corePostgresSetupAdapter {
 	var identityDB db.ExecQueryer
 	if rawDB != nil {
-		identityDB = coreInstrumentedDB(rawDB, instruments, "identity_setup_wizard")
+		identityDB = InstrumentedDB(rawDB, instruments, "identity_setup_wizard")
 	}
 	return &corePostgresSetupAdapter{
 		store:       pgstatus.NewIdentitySubjectStore(identityDB),
@@ -197,7 +197,7 @@ func newCorePostgresSignInPolicyAdapter(
 		return nil
 	}
 	return &corePostgresSignInPolicyAdapter{
-		store: pgstatus.NewIdentitySubjectStore(coreInstrumentedDB(rawDB, instruments, "identity_sign_in_policy")),
+		store: pgstatus.NewIdentitySubjectStore(InstrumentedDB(rawDB, instruments, "identity_sign_in_policy")),
 	}
 }
 

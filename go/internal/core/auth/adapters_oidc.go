@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package main
+package auth
 
 import (
 	"context"
@@ -87,7 +87,7 @@ func newCoreOIDCLoginHandler(
 	logger *slog.Logger,
 ) (*query.OIDCLoginHandler, error) {
 	enabled := false
-	if rawEnabled := coreEnvOrEmpty(getenv, coreEnvAuthOIDCEnabled); rawEnabled != "" {
+	if rawEnabled := EnvOrEmpty(getenv, coreEnvAuthOIDCEnabled); rawEnabled != "" {
 		parsed, err := strconv.ParseBool(rawEnabled)
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", coreEnvAuthOIDCEnabled, err)
@@ -97,7 +97,7 @@ func newCoreOIDCLoginHandler(
 		}
 		enabled = true
 	}
-	configPath := coreEnvOrEmpty(getenv, coreEnvAuthOIDCConfigFile)
+	configPath := EnvOrEmpty(getenv, coreEnvAuthOIDCConfigFile)
 	if configPath == "" && !enabled {
 		return nil, nil
 	}
@@ -120,10 +120,10 @@ func newCoreOIDCLoginHandler(
 			telemetry.EventAttr("auth.oidc.static_config.policy_revision_hash_ignored"),
 		)
 	}
-	if providerID := coreEnvOrEmpty(getenv, coreEnvAuthOIDCProviderID); providerID != "" {
+	if providerID := EnvOrEmpty(getenv, coreEnvAuthOIDCProviderID); providerID != "" {
 		config.DefaultProviderID = providerID
 	}
-	if rawTTL := coreEnvOrEmpty(getenv, coreEnvAuthOIDCStateTTL); rawTTL != "" {
+	if rawTTL := EnvOrEmpty(getenv, coreEnvAuthOIDCStateTTL); rawTTL != "" {
 		ttl, err := time.ParseDuration(rawTTL)
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", coreEnvAuthOIDCStateTTL, err)
@@ -131,7 +131,7 @@ func newCoreOIDCLoginHandler(
 		config.StateTTL = ttl
 	}
 	sessionRefreshWindow := query.DefaultOIDCSessionRefreshWindow
-	if rawWindow := coreEnvOrEmpty(getenv, coreEnvAuthOIDCSessionRefreshWindow); rawWindow != "" {
+	if rawWindow := EnvOrEmpty(getenv, coreEnvAuthOIDCSessionRefreshWindow); rawWindow != "" {
 		window, err := time.ParseDuration(rawWindow)
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", coreEnvAuthOIDCSessionRefreshWindow, err)
@@ -159,7 +159,7 @@ func newCoreOIDCLoginHandler(
 		oidclogin.NewOIDCConnector,
 		serviceOptions...,
 	)
-	cookieSecureMode, err := query.ValidateCookieSecureMode(coreEnvOrEmpty(getenv, query.CookieSecureModeEnv))
+	cookieSecureMode, err := query.ValidateCookieSecureMode(EnvOrEmpty(getenv, query.CookieSecureModeEnv))
 	if err != nil {
 		return nil, fmt.Errorf("configure cookie secure mode: %w", err)
 	}
@@ -176,7 +176,7 @@ func newCorePostgresOIDCStoreAdapter(
 	instruments *telemetry.Instruments,
 ) *corePostgresOIDCStoreAdapter {
 	return &corePostgresOIDCStoreAdapter{
-		store: pgstatus.NewOIDCLoginStore(coreInstrumentedDB(rawDB, instruments, "identity_oidc_login")),
+		store: pgstatus.NewOIDCLoginStore(InstrumentedDB(rawDB, instruments, "identity_oidc_login")),
 	}
 }
 
@@ -252,34 +252,34 @@ func (a *corePostgresOIDCStoreAdapter) ResolveGroupGrants(
 	}, true, nil
 }
 
-// CoreOIDCRateLimiter creates an OIDC login rate limiter from env vars.
+// NewOIDCRateLimiter creates an OIDC login rate limiter from env vars.
 // It returns nil when OIDC is disabled or rate limiting is configured at
 // zero. Main wires it as middleware ahead of the auth chain.
-func CoreOIDCRateLimiter(getenv func(string) string, instruments *telemetry.Instruments) *query.OIDCRateLimiter {
-	enabled, _ := strconv.ParseBool(coreEnvOrEmpty(getenv, coreEnvAuthOIDCEnabled))
+func NewOIDCRateLimiter(getenv func(string) string, instruments *telemetry.Instruments) *query.OIDCRateLimiter {
+	enabled, _ := strconv.ParseBool(EnvOrEmpty(getenv, coreEnvAuthOIDCEnabled))
 	if !enabled {
 		return nil
 	}
 	ipRate := query.DefaultOIDCLoginRatePerSec
-	if v := coreEnvOrEmpty(getenv, coreEnvAuthOIDCLoginRatePerSec); v != "" {
+	if v := EnvOrEmpty(getenv, coreEnvAuthOIDCLoginRatePerSec); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 			ipRate = n
 		}
 	}
 	ipBurst := query.DefaultOIDCLoginBurst
-	if v := coreEnvOrEmpty(getenv, coreEnvAuthOIDCLoginRateBurst); v != "" {
+	if v := EnvOrEmpty(getenv, coreEnvAuthOIDCLoginRateBurst); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 			ipBurst = n
 		}
 	}
 	providerRate := query.DefaultOIDCLoginProviderRatePerMin
-	if v := coreEnvOrEmpty(getenv, coreEnvAuthOIDCLoginProviderRatePerMin); v != "" {
+	if v := EnvOrEmpty(getenv, coreEnvAuthOIDCLoginProviderRatePerMin); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 			providerRate = n
 		}
 	}
 	providerBurst := query.DefaultOIDCLoginProviderBurst
-	if v := coreEnvOrEmpty(getenv, coreEnvAuthOIDCLoginProviderBurst); v != "" {
+	if v := EnvOrEmpty(getenv, coreEnvAuthOIDCLoginProviderBurst); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 			providerBurst = n
 		}
