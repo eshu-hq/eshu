@@ -52,16 +52,20 @@ All must hold, else NO-GO:
    Numbers from an earlier day are stale.
 5. Pre-existing queue is dispositioned. Snapshot `fact_work_items GROUP BY
    status` before the window. Replay every pre-existing `dead_letter` pair
-   first, before the window. Only a pair that dead-letters again after the
+   first, before the window, with `POST /api/v0/admin/replay` (it takes
+   `work_item_ids`, `scope_id`, `stage`, or `failure_class`, plus a `reason`
+   and an `idempotency_key`; it has no `domain` selector). To replay one
+   domain, list its rows with `POST /api/v0/admin/dead-letters/query`
+   (`domain` filter) and pass the returned ids as `work_item_ids`. Only a pair that dead-letters again after the
    replay may be named-accepted, with owner sign-off and a linked cause for
    each pair. Never silently delete a row. A sign-off given on a census older
    than the window is void: take the census again at booking. At booking, read
    the deployment environment on the reducer and confirm the poison-liveness
    auto-retry switch (see
-   [Service Runtimes](../deployment/service-runtimes.md)) is unset or false; if it is true, set it false before the window. That sweep re-drives
-   old dead letters, and one that fails again counts in the cohort below. The
-   timed stop below is defined on the rebuild cohort, not on the raw queue
-   totals.
+   [Service Runtimes](../deployment/service-runtimes.md)) is unset or false.
+   If it is true, set it false before the window. That sweep re-drives old
+   dead letters, and one that fails again counts in the cohort below. The timed
+   stop below is defined on the rebuild cohort, not on the raw queue totals.
 6. A restorable copy of the graph exists and has been proven to load, per
    [Restorable copy and abort path](#restorable-copy-and-abort-path). The
    graph volume's storage class deletes the disk with its claim, and this
@@ -72,16 +76,31 @@ All must hold, else NO-GO:
 7. The queue can reach terminal. The timed stop needs both queues terminal,
    and a producer that keeps adding work, or a reducer that does not drain,
    makes that stop unreachable. Before booking:
-   - Every fact producer is held at zero for the whole window, from the
-     pre-dump stop to a passing run or a finished restore. Resolve the
-     producer list live, the same discovery-gated way execution step 1
-     resolves the graph writers. The ingester, each collector runtime, and the
-     workflow coordinator are the usual members, but read the workloads, not
-     this list.
-   - With inflow frozen, the reducer queue shows `pending` plus `retrying`
-     falling for 60 minutes, and its oldest age ends the 60 minutes below
-     where it started (a stuck queue's age grows one second per second). No
-     sweep is in flight. Read `eshu_dp_queue_depth` and
+   - Every fact producer is frozen for the whole window, from the pre-dump
+     stop to a passing run or a finished restore. Freeze producers, not the
+     ingester process: the ingester also hosts the in-process projector
+     (`buildIngesterProjectorService` runs under the same `compositeRunner` as
+     its collector), and the projector queue drains only while it runs. Resolve
+     the producer list live, the same discovery-gated way execution step 1
+     resolves the graph writers. Each collector runtime and the workflow
+     coordinator go to zero, webhook intake stops queueing triggers, and the
+     ingester's own collection is switched off with
+     `ESHU_REPO_SCHEDULED_SYNC_ENABLED=false` (startup refuses that setting
+     unless `ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED=true`; see the
+     [ingester README](https://github.com/eshu-hq/eshu/blob/main/go/cmd/ingester/README.md)).
+     Read the workloads, not this list. Prove inflow is zero: from the freeze
+     time `t_freeze`, `SELECT count(*) FROM fact_work_items WHERE stage =
+     'projector' AND created_at >= :'t_freeze'` stays at zero until the
+     `recover-generations` submit, and `eshu_dp_queue_depth` for the projector
+     queue receives no new work.
+   - With inflow frozen as above (freeze the producers for this 60-minute
+     test too, not only from the pre-dump stop), the reducer queue shows
+     `pending` plus `retrying` falling for 60 minutes, and its oldest age ends
+     the 60 minutes below where it started (a stuck queue's age grows one
+     second per second). Falling counts are the primary signal: one item in
+     retry backoff can hold the oldest age up while the rest drains, so read a
+     rising age with falling counts as a prompt to look at that item, not as
+     an automatic NO-GO. No sweep is in flight. Read `eshu_dp_queue_depth` and
      `eshu_dp_queue_oldest_age_seconds`. A queue that does not drain with no
      inflow cannot reach the stop, so the drill stays NO-GO.
 
@@ -161,8 +180,10 @@ named it, after the replay, as a `(domain, failure_class)` pair with a linked
 cause. Every other pair counts.
 
 An excluded pair is not unwatched. Give each one a row budget before the
-window: its residue count at booking, plus its measured arrival rate over the
-24 hours before booking times the window length in hours, rounded up. Poll
+window: its measured arrival rate over the 24 hours before booking times the
+window length in hours, rounded up. Do not add the pair's residue count: the
+poll only matches rows with `updated_at >= t_submit`, so untouched residue
+never matches, and adding it would hide a real arrival burst of that size. Poll
 the excluded pairs with the same `t_submit`, in a second statement in
 `poll.sql`:
 
@@ -176,7 +197,9 @@ WHERE status IN ('failed', 'dead_letter')
 GROUP BY 1, 2;
 ```
 
-Arrivals above a pair's budget abort the run.
+Replace the placeholder with the same signed-off list. With no signed-off
+pairs, delete this whole second statement from `poll.sql`: an empty `IN ()` is
+a syntax error too, and a poll that errors is an abort. Arrivals above a pair's budget abort the run.
 
 `advisory_group_winners_watermark_stale` is not eligible for exclusion. The
 code defines it as the signal that the winners maintainer is down
@@ -205,13 +228,13 @@ stack, not pins.
    below, so it must not match this predicate. Anything that writes canonical
    graph rows must be stopped, or the rebuild races it. Recheck here that the
    reducer's poison-liveness auto-retry switch is still unset or false (entry
-   criterion 5). Also scale every fact producer (entry criterion 7) to zero
-   and keep it at zero until the run passes or the restore finishes. The
-   ingester is a producer: if it is also a graph writer, it stays at zero in
-   step 5 below. NOT_CHECKED: whether any workload that the drain needs is
-   also a fact producer on QA (for example, an ingester that runs source-local
-   projection); resolve that before booking, because it makes criterion 7
-   and the drain conflict.
+   criterion 5). Also freeze every fact producer (entry criterion 7) and
+   keep it frozen until the run passes or the restore finishes: collectors and
+   the workflow coordinator at zero, webhook intake stopped, and the ingester's
+   scheduled sync off. The ingester is both a producer and the host of the
+   in-process projector, so it is a graph writer here (scale it to zero in this
+   step) but it does not stay at zero: step 5 starts it again with collection
+   off.
 2. Take and prove the offline graph copy first (copy steps 1 to 5 in
    [Restorable copy and abort path](#restorable-copy-and-abort-path); entry
    criterion 6). Then scale the Neo4j workload to zero (a Deployment or
@@ -236,8 +259,10 @@ stack, not pins.
    fresh `idempotency_key`, and an admin token. Record `enqueued`,
    `skipped_scopes`, and the five dedup counters from the response. The clock
    starts here.
-5. Scale the graph writers back up, except the fact producers, which stay at
-   zero, and watch both queues drain. Sample
+5. Scale the graph writers back up, including the ingester so its projector
+   drains the projector queue, with its collection still off (scheduled sync
+   disabled, entry criterion 7). The other fact producers (collectors, the
+   coordinator, webhook intake) stay frozen. Watch both queues drain. Sample
    `kubectl top pod` for the Neo4j pod every minute for the peak-memory row,
    and scrape the `eshu_dp_neo4j_query_duration_seconds` histograms at start
    and end for the latency rows.
@@ -348,8 +373,11 @@ predicate in [The clock](#the-clock) returns a row. Then restore:
    indexes and constraints. Read `SHOW INDEXES` and `SHOW CONSTRAINTS`
    instead. The `system` database on the claim, with its users and roles, was
    not touched by the rebuild.
-4. Compare every number from copy step 1, then scale the writers back up.
-5. Keep `eshu-neo4j-dump` until the owner confirms the graph. Then delete it
+4. Compare every number from copy step 1. Leave the writers at zero for now.
+5. Submit the `recover-generations` call from the next section now, with the
+   writers still at zero and the API up. Then scale the writers back up (the
+   ingester with its collection still off; the other producers stay frozen).
+6. Keep `eshu-neo4j-dump` until the owner confirms the graph. Then delete it
    (50 GiB, and the class deletes the disk with the claim). Do the same on a
    passing run once the evidence is recorded.
 
@@ -359,16 +387,26 @@ runs on a Postgres-side event or an explicit admin call, and the restore is an
 offline `neo4j-admin database load` that changes no Postgres row. The rebuild
 marks `fact_work_items` rows `succeeded` for a graph that the restore discards,
 and an item that was pending before the wipe is one of them. Accepting the
-restored graph as is would lose that work. So after the restore, submit
+restored graph as is would lose that work. So after the restore
+(restore step 5, before any writer starts), submit
 `POST /api/v0/admin/recover-generations` with `all_scopes: true` and no wipe,
 with an admin token, a `reason`, and a fresh `idempotency_key`. The request
 takes `all_scopes` or a `scope_ids` list, never both (the handler returns 400).
 The full recovery is valid without a wipe because inflow was frozen (entry
 criterion 7): the restored graph holds nothing that Postgres cannot account
-for, and `MERGE` makes the re-projection idempotent. A narrower replay by
+for, and `MERGE` makes the re-projection idempotent. The recovery lease fence
+refuses to race a reducer that holds a live lease, and the writers were
+hard-stopped mid-drain, so a lease can still be live. The recovery transaction
+waits up to five minutes for it to expire (see
+[If the rebuild is interrupted](graph-rebuild-from-facts.md#if-the-rebuild-is-interrupted)).
+If the submit is refused for that reason, keep the writers at zero and retry
+with a fresh `idempotency_key`. A narrower replay by
 `scope_ids` needs the owner's ruling before the window, recorded under entry
 criterion 6. The dump's `--info` output and the count comparison still prove
-the restore matches the pre-wipe stop.
+the restore matches the pre-wipe stop. This second full drain is outside the
+24-hour cap and the 30-minute restore budget: both end at the finished
+restore, and the drain after an abort is not a timed result. Time it only to
+size the next attempt.
 
 ## Evidence template
 
