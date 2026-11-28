@@ -2,14 +2,16 @@
 
 This page re-measures the "`OPTIONAL MATCH` + Aggregate" pitfall in
 [NornicDB Pitfalls](nornicdb-pitfalls.md#pitfall-optional-match-aggregate-collapses-every-zero-match-group-into-one-row)
-on the current compose pin and records a different defect the same statement
-shape hits.
+on the compose pin of that time (NornicDB 1.3.3) and records a different defect
+the same statement shape hits.
 
-## Measured on the current pin
+## Measured results
 
-The zero-match row collapse depends on the statement's shape. On the current
-compose pin (`nornicdb-amd64-cpu:v1.5.2-hotfix@sha256:ece888de...`, NornicDB
-1.5.2-hotfix), measured live for #5167:
+The zero-match row collapse depends on the statement's shape. Measured live
+for #5167 on the compose pin of that time
+(`nornicdb-amd64-cpu:fix-500-e022384c@sha256:74a8ed7b...`, NornicDB 1.3.3). The
+compose pin is now `nornicdb-amd64-cpu:v1.5.2-hotfix@sha256:ece888de...`; these
+results were not re-measured on it:
 
 - `OPTIONAL MATCH (p)-[:HAS_VERSION]->(v) RETURN p.uid, count(v)` (the direct
   form the package-registry browse route used) **still collapses**: 3 packages,
@@ -24,7 +26,7 @@ compose pin (`nornicdb-amd64-cpu:v1.5.2-hotfix@sha256:ece888de...`, NornicDB
 
 What the same shape does still get wrong is the tail of the statement. With
 `WITH p, count(v) AS version_count RETURN ... ORDER BY p.ecosystem,
-p.normalized_name, p.uid LIMIT $limit`, the pinned build ignores both the
+p.normalized_name, p.uid LIMIT $limit`, the measured build ignores both the
 `ORDER BY` and the `LIMIT`: `LIMIT 51` over a 3,000-package ecosystem returned
 all 3,000 rows in storage order. A handler that then cuts `rows[:limit]`
 serves an arbitrary page, and its `truncated` flag is meaningless.
@@ -46,7 +48,7 @@ against a live seed.
 
 ## Timing caveat: the read result cache
 
-The pinned build has a server-side read result cache keyed on statement text
+The measured build has a server-side read result cache keyed on statement text
 and params, so a benchmark that repeats identical params measures cache hits.
 Give every measured run a unique unused `$nonce` param (or a unique value in an
 id list) and interleave the shapes being compared.
