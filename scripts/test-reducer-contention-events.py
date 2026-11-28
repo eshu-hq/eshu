@@ -11,19 +11,25 @@ import unittest
 
 
 LIB = Path(__file__).parent / "lib" / "reducer_contention_events.py"
-SPEC = importlib.util.spec_from_file_location("reducer_contention_events", LIB)
-assert SPEC and SPEC.loader
-MODULE = importlib.util.module_from_spec(SPEC)
-sys.modules[SPEC.name] = MODULE
-SPEC.loader.exec_module(MODULE)
-# #11252: the two-owner-job cases sit beside the validator to keep this file under the cap.
-SPLIT_SPEC = importlib.util.spec_from_file_location(
-    "reducer_contention_split_cases", LIB.with_name("reducer_contention_split_cases.py")
-)
-assert SPLIT_SPEC and SPLIT_SPEC.loader
-SPLIT = importlib.util.module_from_spec(SPLIT_SPEC)
-SPLIT_SPEC.loader.exec_module(SPLIT)
-TwoJobSplitTest = SPLIT.build(MODULE)
+
+
+def load(path: Path, register: bool = False):
+    """Load one lib module by path; register it so the validator imports it."""
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    if register:
+        sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+MODULE = load(LIB, register=True)
+# #11252, #11696: the owner-job split and the shard balance cases sit beside the
+# validator to keep this file under the cap.
+TwoJobSplitTest = load(LIB.with_name("reducer_contention_split_cases.py")).build(MODULE)
+SHARDS = load(LIB.with_name("reducer_contention_shards.py"), register=True)
+ShardPartitionTest = load(LIB.with_name("reducer_contention_shard_cases.py")).build(MODULE, SHARDS)
 
 
 class EventProofTest(unittest.TestCase):
@@ -197,6 +203,15 @@ class EventProofTest(unittest.TestCase):
                     "contention-storage_postgres_stress",
                 ),
             )
+            + job(
+                "contention-gate-storage-c",
+                proof_step(
+                    "Run storage contention shard 3 proofs",
+                    "./internal/storage/postgres/",
+                    "^(TestThirdShardLive)$",
+                    "contention-storage_postgres_shard3",
+                ),
+            )
         )
         stress_verifier = (
             "python3 ../scripts/lib/reducer_contention_events.py "
@@ -214,6 +229,7 @@ class EventProofTest(unittest.TestCase):
                     "func TestMainLive(t *testing.T) {}\n"
                     "func TestSecondHalfLive(t *testing.T) {}\n"
                     "func TestStressLive(t *testing.T) {}\n"
+                    "func TestThirdShardLive(t *testing.T) {}\n"
                 ),
                 "go/internal/query/proof_live_test.go": (
                     "package query\nfunc TestStoryLive(t *testing.T) {}\n"
@@ -229,7 +245,7 @@ class EventProofTest(unittest.TestCase):
             inventory = {
                 "go/internal/storage/postgres/proof_live_test.go": {
                     "package": package,
-                    "tests": ["TestMainLive", "TestSecondHalfLive", "TestStressLive"],
+                    "tests": ["TestMainLive", "TestSecondHalfLive", "TestStressLive", "TestThirdShardLive"],
                 },
                 "go/internal/query/proof_live_test.go": {
                     "package": "github.com/eshu-hq/eshu/go/internal/query",
@@ -289,6 +305,7 @@ class EventProofTest(unittest.TestCase):
             "Run readiness wait ledger proofs",
             "Run supply-chain and holder fan-out proofs",
             "Run fan-out stress proof",
+            "Run storage contention shard 3 proofs",
         )
         contract = "Verify contention runner contract"
         # Proof steps run unconditionally: disabling one means adding a guard.

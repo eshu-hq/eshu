@@ -1,4 +1,4 @@
-"""Cases for the two-owner-job split of the reducer contention gate (#11252)."""
+"""Cases for the owner-job split of the reducer contention gate (#11252, #11696)."""
 
 from pathlib import Path
 import shutil
@@ -10,7 +10,7 @@ def build(module):
     """Return the TestCase bound to the loaded reducer_contention_events module."""
 
     class TwoJobSplitTest(unittest.TestCase):
-        """The storage/postgres suite runs as two owner jobs that must stay disjoint."""
+        """The storage/postgres suite runs as three owner jobs that must stay disjoint."""
 
         repo = Path(__file__).resolve().parents[2]
         job_b = "  contention-gate-storage-b:\n"
@@ -33,8 +33,8 @@ def build(module):
                 with self.assertRaisesRegex(ValueError, expected):
                     module.verify_inventory(root, inventory)
 
-        def test_halves_must_not_overlap(self) -> None:
-            """RED: a proof selected by both halves would run twice on two runners."""
+        def test_shards_must_not_overlap(self) -> None:
+            """RED: a proof selected by two shards would run twice on two runners."""
 
             def overlap(text: str) -> str:
                 marker = "      - name: Run supply-chain and holder fan-out proofs\n"
@@ -43,39 +43,40 @@ def build(module):
                     "-run '^(", "-run '^(TestReducerContentionGate|", 1
                 ).replace("--select '^(", "--select '^(TestReducerContentionGate|", 1)
 
-            self.check(overlap, "both halves")
+            self.check(overlap, "more than one shard")
 
-        def test_a_proof_dropped_from_both_halves_is_refused(self) -> None:
-            """RED: removing a proof's alternative from the half that selects it loses it."""
+        def test_a_proof_dropped_from_its_shard_is_refused(self) -> None:
+            """RED: removing a proof's alternative from the shard that selects it loses it."""
 
             def drop(step: str, alternative: str):
                 def mutate(text: str) -> str:
                     marker = f"      - name: {step}\n"
                     start = text.index(marker)
-                    end = text.index("\n      - name:", start + len(marker))
+                    end = text.find("\n      - name:", start + len(marker))
+                    end = len(text) if end < 0 else end
                     block = text[start:end]
                     self.assertEqual(block.count(alternative), 2)  # -run and --select
                     return text[:start] + block.replace(alternative, "") + text[end:]
 
                 return mutate
 
-            self.check(
-                drop("Run reducer contention gate", "TestReducerContentionGate|"),
-                "unselected tests",
-            )
-            self.check(
-                drop(
-                    "Run supply-chain and holder fan-out proofs",
-                    "TestSuppression|",
-                ),
-                "unselected tests",
-            )
+            def owner(pattern: str) -> str:
+                """Return the step the shard file assigns the alternative to."""
+                for shard in module.shards.load_shards()["shards"]:
+                    if any(alt["pattern"] == pattern for alt in shard["alternatives"]):
+                        return shard["step"]
+                raise AssertionError(f"no shard owns {pattern}")
+
+            for pattern in ("TestReducerContentionGate", "TestSuppression"):
+                self.check(drop(owner(pattern), pattern + "|"), "unselected tests")
 
         def test_a_step_timeout_above_the_bound_is_refused(self) -> None:
-            """RED: a cap of 85000 s defeats the job-cap arithmetic; GREEN is the real 1200 s."""
+            """RED: a cap of 85000 s defeats the job-cap arithmetic; GREEN is the real cap."""
             self.check(
-                lambda text: text.replace("-timeout 1200s", "-timeout 85000s", 1),
-                "exceeds the 1200s bound",
+                lambda text: text.replace(
+                    f"-timeout {module.MAX_STEP_TIMEOUT_SECONDS}s", "-timeout 85000s", 1
+                ),
+                f"exceeds the {module.MAX_STEP_TIMEOUT_SECONDS}s bound",
             )
 
         def test_second_job_cannot_be_dropped_or_suppressed(self) -> None:

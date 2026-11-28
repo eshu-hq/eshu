@@ -40,6 +40,9 @@ workflows:
   - scripts/lib/replay_tier_inventory.json
   - scripts/test-replay-tier-source-integrity.py
   - scripts/lib/reducer_contention_events.py
+  - scripts/lib/reducer_contention_shard_cases.py
+  - scripts/lib/reducer_contention_shards.json
+  - scripts/lib/reducer_contention_shards.py
   - scripts/lib/reducer_contention_inventory.json
   - scripts/lib/nornic_conformance_events.py
   - scripts/lib/nornic_conformance_runner.py

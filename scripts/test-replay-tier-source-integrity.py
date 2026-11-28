@@ -49,6 +49,7 @@ def production_ledger_fixture(parent: Path) -> Path:
                  "scripts/lib/replay_tier_enrollment.py",
                  "scripts/lib/replay_tier_routes.py",
                  "scripts/lib/reducer_contention_events.py",
+                 "scripts/lib/reducer_contention_shards.py",
                  "scripts/lib/postgres_scheduled_runner.py",
                  "scripts/lib/postgres_scheduled_workflow.py",
                  "scripts/lib/ifa_scheduled_events.py",
