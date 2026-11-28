@@ -12,7 +12,12 @@ method signature, row field, filter field, JSON tag, or error text here
 is a wire change on both sides: update core's delegation and the
 byte-parity tests in the same change.
 
-- Do not add store methods, handlers, or routes beyond the proof reads.
+- Do not add store methods, handlers, or routes beyond the proof reads
+  and the two collector terminal-failure reads (eshu-hq/eshu#11664).
+  The terminal-failure port is read-only: never add `ResolveTarget`,
+  `Acknowledge`, or any raw `collector_instances.configuration`
+  accessor to it (the column is free-form operator JSON that can carry
+  credential references).
 - Do not import anything beyond stdlib (see parent AGENTS.md).
 
 ## Failure Answers

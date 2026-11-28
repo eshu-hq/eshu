@@ -6,8 +6,11 @@ eshu-hq/eshu-api#456).
 
 ## Ownership
 
-This module owns the proof-read surface only: readiness plus the two
-admin proof reads (tuning-report, work-items/query). Core delegates its
+This module owns the proof-read surface only: readiness plus the admin
+proof reads (tuning-report, work-items/query, the B-query, maintenance
+and delta-union reads) and the two collector terminal-failure reads
+(collector-failures/query, collector-failures/acknowledgements/query;
+eshu-hq/eshu#11664). Core delegates its
 proof handlers here; core keeps the fence adapter, auth, and all other
 admin routes.
 

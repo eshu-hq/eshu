@@ -34,6 +34,10 @@
   same window, `workflowTerminalFailureResolvedBy`, and `workflowTerminalFailureAckCovers`
   as the status read; the live set-equality test pins it. Never give status a scope id
   (it reaches callers outside the admin gate) and never put the reason in the list.
+- **The two read routes live in `apilib/admin`.** Change their bodies,
+  400 texts, or fixed 5xx messages there (`terminalfailures.go`), never here;
+  the row/filter types are defined there and aliased by `storage/postgres`.
+  Keep the port read-only and never hand it the raw instance configuration.
 - **The covering rule has one definition,** `workflowTerminalFailureAckCovers`,
   in `storage/postgres`. Do not copy it here.
 - **OpenAPI stays in lockstep.** The fragment is

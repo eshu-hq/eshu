@@ -14,7 +14,12 @@ This leaf owns the request contract only:
 - `handler.go` - the `Handler`, route `Mount`, request validation, the admin
   (all-scopes) authorization gate, the replay idempotency ledger claim, the
   200/400/403/404/409/422/500/503 answers, the outcome counter, and the
-  governance audit events.
+  governance audit events. The two read routes
+  (`acknowledgements/query`, `collector-failures/query`) delegate to
+  `apilib/admin` (`ServeAcknowledgementsQueryGated`,
+  `ServeCollectorFailuresQueryGated`) so the external api serves the same
+  bytes; the handler supplies the all-scopes gate and the span record of a
+  store fault (`markStoreFault`, via `tracing.ServerFailureEnvelope`).
 - `refusals.go` - the 404, 422, and 500 answers for a store refusal, including
   the consumed-key text a refusal after the ledger claim carries.
 - `outcome.go` - the encoding of a recorded acknowledgement in the ledger's
@@ -25,8 +30,8 @@ This leaf owns the request contract only:
 - `terminal_failure_read_admission.go` - the versioned #9669 D1
   `TerminalFailureReadAdmission` read port (D3 consumer),
   `TerminalFailureReadAdmissionContractVersion`, and the core-store
-  compile-time assertion. Unwired: no handler, route, or caller depends
-  on it yet.
+  compile-time assertion. The same two methods are the apilib
+  `TerminalFailureReadStore` port the read handlers serve through.
 
 The acknowledgement table (migration 231), `TerminalFailureAckStore`, and the
 status read that consumes the rows live in `go/internal/storage/postgres`

@@ -15,6 +15,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/query/admin"
 	"github.com/eshu-hq/eshu/go/internal/query/admin/audit"
@@ -273,54 +274,34 @@ func (h *Handler) respondDuplicate(
 	querycontract.WriteJSON(w, http.StatusOK, body)
 }
 
-// queryRequest filters the admin read. All fields are optional.
-type queryRequest struct {
-	CollectorKind string `json:"collector_kind"`
-	InstanceID    string `json:"instance_id"`
-	ScopeID       string `json:"scope_id"`
-	Limit         int    `json:"limit"`
+// queryAcknowledgements is the admin-only read that returns the operator's
+// reason. No status surface returns it. The read lives in apilib/admin so the
+// external api serves the same bytes; core adds the all-scopes gate (after the
+// body decodes, as it always answered it) and the span record of a store fault.
+func (h *Handler) queryAcknowledgements(w http.ResponseWriter, r *http.Request) {
+	var store apilibadmin.TerminalFailureAckReader
+	if h.Acknowledger != nil {
+		store = h.Acknowledger
+	}
+	apilibadmin.ServeAcknowledgementsQueryGated(w, r, store, markStoreFault(queryFailedMessage), adminOrDevMode)
 }
 
-// queryAcknowledgements is the admin-only read that returns the operator's
-// reason. No status surface returns it.
-func (h *Handler) queryAcknowledgements(w http.ResponseWriter, r *http.Request) {
-	if h.Acknowledger == nil {
-		querycontract.WriteError(w, http.StatusServiceUnavailable, "collector terminal failure acknowledgement is not configured")
-		return
-	}
-	var req queryRequest
-	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
-		return
-	}
+// adminOrDevMode is the all-scopes rule of the operator reads: an admin
+// (all-scopes) principal passes, unauthenticated dev mode (auth.Mode == "") is
+// intentionally open, and a scoped token is denied.
+func adminOrDevMode(r *http.Request) bool {
 	authCtx, _ := auth.AuthContextFromContext(r.Context())
-	if authCtx.Mode != "" && !authCtx.AllScopes {
-		querycontract.WriteError(w, http.StatusForbidden, "reading collector terminal failure acknowledgements requires an admin (all-scopes) token")
-		return
+	return authCtx.Mode == "" || authCtx.AllScopes
+}
+
+// markStoreFault records a store fault on the request span exactly as
+// tracing.WriteServerFailure does (error and status, or the client-cancel
+// event) and declines the response, so apilib writes the fixed 500 or 499.
+func markStoreFault(message string) apilibadmin.StoreErrorHandler {
+	return func(_ http.ResponseWriter, r *http.Request, err error) bool {
+		tracing.ServerFailureEnvelope(r.Context(), err, message, "")
+		return false
 	}
-	records, err := h.Acknowledger.ListTerminalFailureAcks(r.Context(), pgstorage.TerminalFailureAckListFilter{
-		CollectorKind: req.CollectorKind, InstanceID: req.InstanceID, ScopeID: req.ScopeID, Limit: req.Limit,
-	})
-	if err != nil {
-		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, queryFailedMessage)
-		return
-	}
-	items := make([]map[string]any, 0, len(records))
-	for _, record := range records {
-		items = append(items, map[string]any{
-			"collector_kind":  record.CollectorKind,
-			"instance_id":     record.InstanceID,
-			"scope_id":        record.ScopeID,
-			"failure_class":   record.FailureClass,
-			"failed_at":       record.FailureAt.UTC().Format(time.RFC3339),
-			"work_item_id":    record.WorkItemID,
-			"reason":          record.Reason,
-			"actor_class":     record.ActorClass,
-			"correlation_id":  record.CorrelationID,
-			"acknowledged_at": record.AcknowledgedAt.UTC().Format(time.RFC3339),
-		})
-	}
-	querycontract.WriteJSON(w, http.StatusOK, map[string]any{"count": len(items), "acknowledgements": items})
 }
 
 func (h *Handler) finalizeContext(r *http.Request) (context.Context, context.CancelFunc) {
@@ -391,15 +372,6 @@ func ackScopeHash(kind, instance, scope string) string {
 	return audit.IdentityHash(kind + "\x00" + instance + "\x00" + scope)
 }
 
-// collectorFailuresRequest names the one instance whose failed scopes the admin
-// read lists. collector_kind and instance_id are required.
-type collectorFailuresRequest struct {
-	CollectorKind string `json:"collector_kind"`
-	InstanceID    string `json:"instance_id"`
-	Limit         int    `json:"limit"`
-	Cursor        string `json:"cursor"`
-}
-
 // queryCollectorFailures is the admin-only discovery read: the unresolved
 // terminal failures of one collector instance, per scope, with the scope ids the
 // acknowledge route accepts. No status surface carries a scope id (it names an
@@ -409,52 +381,11 @@ type collectorFailuresRequest struct {
 // answer is exactly what the status read counts, because the store builds it
 // from the same window, resolved, and cover predicates. limit counts scopes
 // (default 100, at most 500) and cursor is the last scope id of the previous page.
+// The handler lives in apilib/admin so the external api serves the same bytes.
 func (h *Handler) queryCollectorFailures(w http.ResponseWriter, r *http.Request) {
-	if h.Acknowledger == nil {
-		querycontract.WriteError(w, http.StatusServiceUnavailable, "collector terminal failure acknowledgement is not configured")
-		return
+	var store apilibadmin.CollectorFailureStore
+	if h.Acknowledger != nil {
+		store = h.Acknowledger
 	}
-	var req collectorFailuresRequest
-	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	req.CollectorKind = strings.TrimSpace(req.CollectorKind)
-	req.InstanceID = strings.TrimSpace(req.InstanceID)
-	authCtx, _ := auth.AuthContextFromContext(r.Context())
-	if authCtx.Mode != "" && !authCtx.AllScopes {
-		querycontract.WriteError(w, http.StatusForbidden, "listing collector terminal failures requires an admin (all-scopes) token")
-		return
-	}
-	if req.CollectorKind == "" || req.InstanceID == "" {
-		querycontract.WriteError(w, http.StatusBadRequest, "collector_kind and instance_id are required")
-		return
-	}
-	page, err := h.Acknowledger.ListTerminalFailures(r.Context(), pgstorage.TerminalFailureListFilter{
-		CollectorKind: req.CollectorKind, InstanceID: req.InstanceID, Limit: req.Limit, Cursor: req.Cursor,
-	})
-	if err != nil {
-		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, listFailedMessage)
-		return
-	}
-	items := make([]map[string]any, 0, len(page.Items))
-	for _, item := range page.Items {
-		entry := map[string]any{
-			"scope_id":          item.ScopeID,
-			"failure_class":     item.FailureClass,
-			"failure_operation": item.FailureOperation,
-			"failed_at":         item.FailedAt.UTC().Format(time.RFC3339),
-			"work_item_id":      item.WorkItemID,
-			"acknowledged":      item.Acknowledged,
-		}
-		if item.Acknowledged {
-			entry["acknowledged_at"] = item.AcknowledgedAt.UTC().Format(time.RFC3339)
-		}
-		items = append(items, entry)
-	}
-	body := map[string]any{"count": len(items), "truncated": page.Truncated, "items": items}
-	if page.Truncated {
-		body["next_cursor"] = page.NextCursor
-	}
-	querycontract.WriteJSON(w, http.StatusOK, body)
+	apilibadmin.ServeCollectorFailuresQueryGated(w, r, store, markStoreFault(listFailedMessage), adminOrDevMode)
 }

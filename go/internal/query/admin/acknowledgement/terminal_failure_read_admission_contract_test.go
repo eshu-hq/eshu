@@ -20,8 +20,8 @@ import (
 // D-wave consumer: D3 (admin/identity/recovery reads, per the arbiter
 // D-wave ruling on #9669).
 var frozenTerminalFailureReadAdmission = []string{
-	"ListTerminalFailureAcks func(context.Context, postgres.TerminalFailureAckListFilter) ([]postgres.TerminalFailureAckRecord, error)",
-	"ListTerminalFailures func(context.Context, postgres.TerminalFailureListFilter) (postgres.TerminalFailureListPage, error)",
+	"ListTerminalFailureAcks func(context.Context, admin.TerminalFailureAckListFilter) ([]admin.TerminalFailureAckRecord, error)",
+	"ListTerminalFailures func(context.Context, admin.TerminalFailureListFilter) (admin.TerminalFailureListPage, error)",
 }
 
 // terminalFailureReadAdmissionMethodSet reflects the live
