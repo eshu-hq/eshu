@@ -35,6 +35,33 @@ claims:
           kind: go_test
           ref: ./internal/query
 
+  - id: readme.org-knowledge.doc-truth
+    source:
+      path: README.md
+      line: 67
+      quote: "| Organizational knowledge & doc truth | Connect repositories, Markdown and Confluence docs, Jira work items, PagerDuty incidents, service catalogs (Backstage, OpsLevel, Cortex), and observability metadata into one service story, and verify documentation claims against live repo and graph truth (`eshu docs verify`). <!-- capability-state: id=documentation_findings.list state=general_availability --> <!-- capability-state: id=incident.context.read state=general_availability --> <!-- product-claim: id=readme.org-knowledge.doc-truth --> |"
+    claim_text: "Organizational knowledge and doc truth connect repositories, documentation, incidents, work items, service catalogs, and observability metadata into service stories and documentation claim verification."
+    capabilities:
+      - id: documentation_findings.list
+        claimed_maturity: general_availability
+      - id: incident.context.read
+        claimed_maturity: general_availability
+    truth_level: derived
+    owner_packages: [internal/query]
+    implementation_paths: [go/internal/query, go/internal/doctruth]
+    mcp_surfaces: [list_documentation_findings, get_incident_context]
+    deterministic_evidence_source: "Capability matrix proof signals and query/doctruth tests verify deterministic documentation findings and incident context reads."
+    semantic_output: not_used
+    proof:
+      command: "cd go && go test ./internal/query ./internal/doctruth -count=1"
+      signals:
+        - capability: documentation_findings.list
+          kind: go_test
+          ref: ./internal/query
+        - capability: incident.context.read
+          kind: go_test
+          ref: ./internal/query
+
   - id: readme.code-to-cloud.evidence-continuity
     source:
       path: README.md
