@@ -103,13 +103,6 @@ platform_impact.resource_to_code
 platform_metrics.timeseries
 query.investigation_workflows
 query.playbooks
-reachability.csharp.value_flow
-reachability.go.govulncheck
-reachability.java.value_flow
-reachability.javascript.value_flow
-reachability.jvm.bounded
-reachability.python.value_flow
-reachability.typescript.value_flow
 relationship_evidence.drilldown
 runtime_declaration.version.list
 security.hardcoded_secrets

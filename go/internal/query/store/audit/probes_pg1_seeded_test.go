@@ -34,9 +34,10 @@ func usedByCapability(t *testing.T, capability string) audit.Used {
 
 // TestAuditCatchesTheFirstBatchDeclarations is the seeded RED/GREEN pair for the
 // first Postgres-only probe batch (#11212). Before it, the matrix declared these
-// three capabilities as fact_records_reducer only, while their handlers also read
-// the collector_instances registry (the empty-page collector readiness probe) and
-// the container image identity supports (the attachment missing-evidence probe).
+// capabilities as fact_records_reducer only, while their handlers also read the
+// collector_instances registry (the empty-page collector readiness probe), the
+// container image identity supports (the attachment missing-evidence probe), and
+// the impact supports and winners tables (the reachability rows).
 // The audit fails on the old declaration and passes on the corrected one.
 func TestAuditCatchesTheFirstBatchDeclarations(t *testing.T) {
 	declared := declaredStores(t)
@@ -45,6 +46,11 @@ func TestAuditCatchesTheFirstBatchDeclarations(t *testing.T) {
 		"ci_cd.run_correlations.list":                         {"read_table:collector_instances"},
 		"supply_chain.sbom_attestation_attachments.list":      {"read_table:collector_instances", "read_table:container_image_identity_supports"},
 		"supply_chain.sbom_attestation_attachments.aggregate": {"read_table:container_image_identity_supports"},
+		// Reachability rides the impact finding read, which serves from the
+		// per-support and winners tables when the winners gate is on.
+		"reachability.go.govulncheck": {
+			"read_table:supply_chain_impact_finding_supports", "read_table:supply_chain_impact_canonical_winners",
+		},
 	}
 	for capability, want := range cases {
 		used := usedByCapability(t, capability)
