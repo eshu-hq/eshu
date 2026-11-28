@@ -207,4 +207,19 @@ git -C "${pub_gen_dir}" add . && git -C "${pub_gen_dir}" commit -q -m "add gener
 run_case "docs/public/reference/generated passes" 0 "${pub_gen_dir}"
 run_case "docs/public/reference/generated passes in --files mode" 0 "${pub_gen_dir}" --files docs/public/reference/generated/replay.md
 
+# 12. Appending PR evidence markers to docs/public/**/*.md fails (RED), while telemetry-coverage tables pass (GREEN).
+pub_marker_dir="$(init_repo pub-markers)"
+mkdir -p "${pub_marker_dir}/docs/public/reference"
+printf '# MCP Reference\n\nNo-Regression Evidence (#7726): benchmark unchanged.\n' >"${pub_marker_dir}/docs/public/reference/mcp-reference.md"
+git -C "${pub_marker_dir}" add . && git -C "${pub_marker_dir}" commit -q -m "add public pr marker"
+run_case "PR marker added to docs/public rejected" 1 "${pub_marker_dir}"
+run_case "PR marker added to docs/public rejected in --files mode" 1 "${pub_marker_dir}" --files docs/public/reference/mcp-reference.md
+
+pub_tel_dir="$(init_repo pub-telemetry-coverage)"
+mkdir -p "${pub_tel_dir}/docs/public/observability"
+printf '# Telemetry Coverage\n\n| stage | No-Observability-Change: covered by parent |\n' >"${pub_tel_dir}/docs/public/observability/telemetry-coverage.md"
+git -C "${pub_tel_dir}" add . && git -C "${pub_tel_dir}" commit -q -m "add telemetry coverage table row"
+run_case "docs/public/observability/telemetry-coverage passes" 0 "${pub_tel_dir}"
+run_case "docs/public/observability/telemetry-coverage passes in --files mode" 0 "${pub_tel_dir}" --files docs/public/observability/telemetry-coverage.md
+
 printf 'test-verify-no-ephemeral-docs: all cases passed\n'

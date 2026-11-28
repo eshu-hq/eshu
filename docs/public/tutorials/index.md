@@ -15,39 +15,44 @@ expected result, failure hints, and what to read next.
 
 ## Start Here
 
-<div class="grid cards">
-<ul>
-<li>
-<p><strong>First successful run</strong></p>
-<p>Start Eshu, index one repository, prove readiness, and ask one useful question.</p>
-<p><a href="first-successful-run/">Start the first run</a></p>
-</li>
-<li>
-<p><strong>Trace a vulnerable dependency</strong></p>
-<p>Follow evidence from a vulnerable package to an affected workload and owning code.</p>
-<p><a href="trace-vulnerable-dependency/">Trace the evidence</a></p>
-</li>
-<li>
-<p><strong>Ask Eshu from an assistant</strong></p>
-<p>Connect Codex, Claude, Cursor, VS Code, or another MCP client and ask a bounded question.</p>
-<p><a href="ask-from-assistant/">Connect MCP</a></p>
-</li>
-<li>
-<p><strong>Index repositories</strong></p>
-<p>Point Eshu at repositories, wait for indexing completeness, and inspect the first results.</p>
-<p><a href="index-repositories/">Index code</a></p>
-</li>
-<li>
-<p><strong>Deploy on Kubernetes</strong></p>
-<p>Render the Helm chart, install the core services, and verify the rollout.</p>
-<p><a href="https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/index.md">Deploy with Helm</a></p>
-</li>
-<li>
-<p><strong>Debug stale answers</strong></p>
-<p>Separate process health from data freshness and find the runtime that is behind.</p>
-<p><a href="debug-stale-answers/">Debug freshness</a></p>
-</li>
-</ul>
+<div class="grid cards" markdown>
+
+-   **First successful run**
+
+    Start Eshu, index one repository, prove readiness, and ask one useful question.
+
+    [Start the first run](first-successful-run.md)
+
+-   **Trace a vulnerable dependency**
+
+    Follow evidence from a vulnerable package to an affected workload and owning code.
+
+    [Trace the evidence](trace-vulnerable-dependency.md)
+
+-   **Ask Eshu from an assistant**
+
+    Connect Claude, Codex, Cursor, VS Code, or another MCP client and ask a bounded question.
+
+    [Connect MCP](ask-from-assistant.md)
+
+-   **Index repositories**
+
+    Point Eshu at repositories, wait for indexing completeness, and inspect the first results.
+
+    [Index code](index-repositories.md)
+
+-   **Deploy on Kubernetes**
+
+    Render the Helm chart, install the core services, and verify the rollout.
+
+    [Deploy with Helm](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/index.md)
+
+-   **Debug stale answers**
+
+    Separate process health from data freshness and find the runtime that is behind.
+
+    [Debug freshness](debug-stale-answers.md)
+
 </div>
 
 ## Tutorial Map
@@ -56,7 +61,7 @@ expected result, failure hints, and what to read next.
 | --- | --- | --- |
 | [First successful run](first-successful-run.md) | You are new to Eshu and want one useful answer. | A completed run reports success only after a bounded query returns. |
 | [Trace a vulnerable dependency](trace-vulnerable-dependency.md) | You want the supply-chain story from package evidence to workload impact. | The demo distinguishes offline scan proof from full-chain stack proof. |
-| [Ask Eshu from an assistant](ask-from-assistant.md) | You want Codex, Claude, Cursor, VS Code, or another MCP client to use Eshu. | The client lists Eshu tools and answers a narrow first prompt. |
+| [Ask Eshu from an assistant](ask-from-assistant.md) | You want Claude, Codex, Cursor, VS Code, or another MCP client to use Eshu. | The client lists Eshu tools and answers a narrow first prompt. |
 | [Index repositories](index-repositories.md) | You need Eshu to ingest code and infrastructure repositories. | `eshu list`, `eshu stats`, or index status shows indexed data. |
 | [Deploy on Kubernetes](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/index.md) | You are preparing a shared Helm deployment. | Kubernetes workloads roll out and the API/MCP services are reachable. |
 | [Debug stale answers](debug-stale-answers.md) | Health is green but answers are missing, stale, or incomplete. | Status endpoints identify whether ingestion, queueing, or graph writes are behind. |

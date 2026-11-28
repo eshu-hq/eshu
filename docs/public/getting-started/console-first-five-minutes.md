@@ -1,3 +1,13 @@
+<!-- docs-catalog
+title: Console First Five Minutes
+description: Takes an operator from docker compose up to a logged-in Console dashboard with an OIDC identity provider connected.
+type: tutorial
+audience: operator, new-user
+time: 5 minutes
+entrypoint: true
+landing: false
+-->
+
 # Console First Five Minutes
 
 This guide takes an operator from `docker compose up` to a logged-in Console
@@ -9,7 +19,7 @@ indexing path instead.
 
 By the end you will have:
 
-1. The default Docker Compose stack running.
+1. The local Docker Compose stack running from `eshu-deploy`.
 2. The Console dev server running and pointed at that stack.
 3. The generated one-time bootstrap admin credential.
 4. A completed first-run setup wizard (claim, create admin, save MFA recovery
@@ -21,6 +31,7 @@ By the end you will have:
 ## Prerequisites
 
 - Docker and Docker Compose.
+- Local checkouts of [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) (for the Docker Compose stack) and [eshu](https://github.com/eshu-hq/eshu) (for `apps/console` and the CLI).
 - Node.js and npm (CI pins Node 22 for this workspace — see
   `.github/workflows/frontend.yml`).
 - Optionally, a Go toolchain matching `go/go.mod` if you want to retrieve the
@@ -29,21 +40,21 @@ By the end you will have:
 
 ## Step 1: Start the stack
 
-From the repository root:
+From your [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout:
 
 ```bash
 docker compose up --build
 ```
 
-This starts the default stack described in
-[Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md): NornicDB, Postgres, schema
+This starts the local Compose stack described in
+[Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md): Postgres, the configured graph backend (Neo4j is the supported canonical deployment backend; see [Architecture](../architecture.md)), schema
 migration, workspace setup, bootstrap indexing, the HTTP API on
 `http://localhost:8080`, the MCP service on `http://localhost:8081`, the
 ingester, and the reducer. Leave this terminal running.
 
 ## Step 2: Start the Console
 
-In a second terminal, from the repository root:
+In a second terminal, from your `eshu` repository root:
 
 ```bash
 npm install

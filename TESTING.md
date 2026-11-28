@@ -67,9 +67,9 @@ git diff --check
 ## Local Service Stack
 
 Use [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) for the current
-service list, ports, profiles, overlays, and host-repository mount rules. The
-default stack uses NornicDB and Postgres. Use `docker-compose.neo4j.yml` only
-for Neo4j compatibility checks.
+service list, ports, profiles, overlays, and host-repository mount rules. Neo4j
+is the supported canonical graph backend for deployments; NornicDB remains
+secondary for embedded local workspace development and compatibility checks.
 
 ## What We Verify
 

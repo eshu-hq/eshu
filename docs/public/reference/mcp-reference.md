@@ -10,43 +10,11 @@ definitions, `resolveRoute` maps tool names to HTTP routes, and dispatch tests
 prove every registered tool has a route.
 
 `tools/list` follows the server's query profile (`ESHU_QUERY_PROFILE`): tools
-the capability matrix marks unsupported on production are omitted from the
-list on a production-profile server instead of advertising calls that cannot
-succeed. The per-tool profile limits live in
+the capability matrix marks unsupported on production (the three code-divergence
+tools and `compare_code_paths`) are omitted from `tools/list` on a
+production-profile server instead of advertising calls that cannot succeed. The
+per-tool profile limits live in
 [MCP Tool Contract Matrix](mcp-tool-contract-matrix.md).
-
-No-Regression Evidence (#7726): the production-profile filter runs once at
-server construction (one pass over the registered tool definitions) and
-the `tools/list` handler serves the precomputed slice unchanged, so
-request-path work is identical before and after. Baseline: unfiltered list
-on every profile. After: byte-identical lists on local and default profiles
-(`TestToolsListShowsCodeDivergenceOnLocalProfiles`); production omits only
-the 3 divergence tools (`TestToolsListHidesCodeDivergenceOnProduction`);
-the matrix-parity test pins the hide set to the capability-matrix row. Safe
-because no request-path code changed and the per-call gate still fails
-closed with `unsupported_capability`.
-
-No-Observability-Change (#7726): no new metric, span, or log line. The
-existing `mcp server started` log's `tools` count observes the filtered
-surface.
-
-No-Regression Evidence (#7933): hiding `compare_code_paths` adds one entry
-to the existing hide-set map. The filter still runs once at server
-construction over the registered tool definitions, so request-path work is
-unchanged. Baseline: production list included `compare_code_paths` while
-its matrix row says unsupported. After: production omits exactly 4 tools
-(the divergence family plus `compare_code_paths`); local and default
-profiles keep byte-identical lists (`TestToolsListHidesCompareCodePathsOnProduction`
-plus the local-tier loop); the absence surface passes through unchanged;
-the matrix-parity tripwire pins the set to both capability-matrix rows.
-Measured on the local test backend: 5 targeted discovery tests PASS in
-0.01s each, full `go test ./internal/mcp/...` exit 0. Safe because the
-change is one additive map entry with no request-path, gate, or profile
-change, and the per-call gate still fails closed.
-
-No-Observability-Change (#7933): no new metric, span, or log line. The
-existing `mcp server started` log's `tools` count observes the filtered
-surface (one fewer on production).
 
 For per-tool bounds, required fields, envelopes, and prompt-readiness notes, use
 [MCP Tool Contract Matrix](mcp-tool-contract-matrix.md). This page is the public
@@ -82,45 +50,20 @@ whitespace-only value means no override. An unknown `surface` value gets a
 the process setting or another client's requests. In Helm, set
 `mcpServer.env.ESHU_MCP_TOOL_SURFACE`.
 
-`router` and `core_router` need the `find_tool` and `call_tool` handlers
-(#8757) and a `find_tool` ranker. The server builds the lexical ranker once at
-startup on every surface (#8771), and refuses to start on `router` or
-`core_router` when no ranker was built. The default `full` advertises the
-same tools as before but also builds the ranker at startup, about 9 to 16 ms
-once and about 1.1 MB of heap, because `find_tool` stays callable there and a
-`?surface=router` override can select the router surface.
-`core_router` advertises `find_tool`, `call_tool`, and the 10 core tools listed
-in `go/internal/mcp/router/core.go` (#8759). They are the 10 tools with the
-highest mean per-day share of measured calls over a 21-day QA window, with one
-canonical-family swap. The traffic is concentrated on a few days that look
-like test-driver runs, so the list does not measure assistant usage. The
-[decision record](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/8759-mcp-core-router-tool-set.md)
-holds the scores, the swap, and the checks.
+`router` and `core_router` use the `find_tool` and `call_tool` handlers and a
+lexical `find_tool` ranker built once at startup on every surface (the server
+refuses to start on `router` or `core_router` if ranker construction fails).
+The default `full` mode advertises the full registry while still building the
+ranker once at startup so direct `find_tool` calls and per-request
+`?surface=router` overrides work without cold-start latency. `core_router`
+advertises `find_tool`, `call_tool`, and the 10 core tools defined in
+`go/internal/mcp/router/core.go`.
 
-At startup the server logs `mcp tool surface` with the `surface`, the
-`tool_count`, and the `tools_list_bytes` size of the `tools/list` result, plus
-`router_ranker`, `router_ranker_tool_count`, `router_ranker_entry_count`, and
-`router_ranker_build_ms` for the `find_tool` ranker.
-`find_tool` and `call_tool` are not part of the registry count above; the
-router surface owns them (epic #8752).
-
-No-Regression Evidence (#8758): baseline is `main` at `cb8a2d0845`, where
-`tools/list` returns `s.tools` directly. After, `full` still returns the same
-slice: a scratch benchmark on linux/arm64, Go 1.26.10, with the registry of 167
-tools and no graph or Postgres backend, measured 4.4 ns/op with 0 allocs for
-`full` (215,494 bytes), 2,491 ns/op and 33 allocs for `router` (1,508 bytes),
-and 3,233 ns/op and 34 allocs for `core_router` (1,508 bytes while the core set
-is empty). `TestToolsListDefaultSurfaceAdvertisesExactlyRegistry` and
-`TestToolsListFullWithSurfaceOptionIsByteIdenticalToDefault` pin `full` to
-`main` byte for byte. There is no queue, lease, Cypher, or SQL change, so no
-terminal row counts apply. `WithToolSurface` only records a value at
-construction; `tools/list` is a request-time read of an in-memory list.
-
-Observability Evidence (#8758): startup logs `mcp tool surface`
-(`event_name=mcp.tool_surface.configured`) with `surface`, `tool_count`, and
-`tools_list_bytes`. A bad `ESHU_MCP_TOOL_SURFACE` logs
-`runtime.startup.failed` with the allowed values, and a bad `surface` query
-parameter returns a `400` that names them.
+At startup the server logs `mcp tool surface`
+(`event_name=mcp.tool_surface.configured`) with `surface`, `tool_count`,
+`tools_list_bytes`, and the `router_ranker_*` fields. `find_tool` and
+`call_tool` are router-owned and are not counted in the read-only registry
+total.
 
 ## Call Rules
 

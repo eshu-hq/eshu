@@ -155,8 +155,8 @@ measurement lane consumes.
 
 ## Related docs
 
-- `docs/public/run-locally/docker-compose.md` — the Compose stacks this
-  overlay sits beside
+- [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) — the Compose stacks this
+  overlay sits beside (in `eshu-deploy`)
 - `specs/demo-first-answers.v1.yaml` — the acceptance oracle for the questions
   the demo asks
 - `go/internal/cli/servicereport/README.md` — the sibling extraction whose

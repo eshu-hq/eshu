@@ -1,3 +1,13 @@
+<!-- docs-catalog
+title: Demo Mode
+description: Runs a self-contained, credential-free Eshu stack against a synthetic organization and prints your first truth-labeled answer.
+type: tutorial
+audience: new-user
+time: 5 minutes
+entrypoint: true
+landing: false
+-->
+
 # Demo Mode
 
 `eshu demo` brings up a self-contained Eshu stack seeded with a synthetic
@@ -5,14 +15,23 @@ organization, waits until it can actually answer, asks the first question from
 the demo manifest, and prints a guided path. No provider credentials are
 involved at any point.
 
+## Prerequisites
+
+- Docker with Docker Compose.
+- The `eshu` CLI installed on your `PATH` (see [Local binaries](../run-locally/local-binaries.md)).
+- A local checkout of [eshu-deploy](https://github.com/eshu-hq/eshu-deploy), which holds `docker-compose.demo.yaml`.
+
+## Start the demo
+
+From your `eshu-deploy` checkout:
+
 ```bash
 eshu demo up
 ```
 
 On a warm image cache this reaches a correlated answer in a few minutes. The
-answer is real: the corpus is the same one the golden-corpus gate proves,
-replayed as the `acme` org, so every demo answer is backed by a fixture CI
-already runs.
+answer is real: the synthetic `acme` organization comes from the same fixture
+corpus that CI verifies on every change.
 
 ## What you get
 

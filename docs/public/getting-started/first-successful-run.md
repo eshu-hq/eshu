@@ -13,11 +13,9 @@ landing: false
 Use this guide to reach one useful answer from one indexed repository with the
 runtime you already have or plan to start.
 `eshu first-run` detects a reachable API, local binaries, or Docker Compose. It
-verifies the runtime, indexes the target or reuses a drained index, waits for
-indexing completeness, and runs a bounded query. It does not start a runtime.
-`--no-start` does not change startup behavior: `first-run` never starts a
-runtime. The flag only changes the failure hint so it records that verify-only
-mode was requested.
+verifies the runtime without starting one, indexes the target or reuses a
+drained index, waits for indexing completeness, and runs a bounded query. Pass
+`--no-start` if you want verify-only mode recorded in failure hints.
 
 ## Before you begin
 
@@ -143,18 +141,18 @@ Follow only the instruction for the path you chose.
 
 ### Local Compose
 
-Generate the Local Compose HTTP configuration with the exported `ESHU_API_KEY`:
+Generate the Local Compose HTTP configuration for your client (`claude`, `cursor`, `vscode`, or `codex`) with the exported `ESHU_API_KEY`:
 
 ```bash
-docker compose exec eshu eshu mcp setup --hosted --platform codex --service-url http://localhost:8081 --auth shared-key
+docker compose exec eshu eshu mcp setup --hosted --platform claude --service-url http://localhost:8081 --auth shared-key
 ```
 
-Copy the printed `[mcp_servers.eshu]` TOML block into `~/.codex/config.toml`.
-Restart Codex with `ESHU_API_KEY` in its environment before asking a question.
+Copy the printed snippet into your client's MCP configuration and restart the
+client with `ESHU_API_KEY` in its environment before asking a question.
 
 ### Local binaries
 
-Keep the Codex configuration from the local-binary steps. Do not use either HTTP command for the stdio owner.
+Keep the client configuration generated in the local-binary steps above. Do not use an HTTP setup command for the local stdio owner.
 
 ### Hosted service
 
@@ -172,12 +170,12 @@ payments-api. Include the files and symbols that support the answer.
 The answer should name the indexed repository and cite concrete graph or
 content evidence. Verify it with the surface for your selected runtime:
 
-- For local binaries, ask Codex to call `get_index_status` with `{}`, then call
+- For local binaries, ask your assistant to call `get_index_status` with `{}`, then call
   `list_indexed_repositories` with `{"limit": 25, "offset": 0}`. Continue when
   the status is `healthy` and the bounded page includes the target repository.
 - For Local Compose, rerun `docker compose exec eshu eshu index-status` and
   `docker compose exec eshu eshu list`.
-- For a hosted service, rerun `eshu hosted-setup --platform codex --repository
+- For a hosted service, rerun `eshu hosted-setup --platform <client> --repository
   payments-api` and `eshu list`; the exported `ESHU_SERVICE_URL` and
   `ESHU_API_KEY` select that service.
 
@@ -189,9 +187,9 @@ again.
 
 | Path | Symptom | What to do |
 | --- | --- | --- |
-| Local Compose | API is unreachable, or the repository is missing or stale | Fix unhealthy services and check the `/fixtures` mount and selector. Pass the managed `local_path` from `eshu list` to `first-run`. |
-| Local binaries | Commands or MCP repository status are missing | Reinstall local binaries if needed. Reapply `eshu mcp setup --platform codex`, restart Codex in the target workspace, then call `get_index_status` and bounded `list_indexed_repositories` again. |
-| Hosted | The API returns 401 or 403, or the repository is missing or stale | Make the client and server `ESHU_API_KEY` values match. Rerun `eshu hosted-setup --platform codex --repository payments-api`, then `eshu list`. |
+| Local Compose | API is unreachable, or the repository is missing or stale | Fix unhealthy services and check the host-directory mount (`ESHU_FILESYSTEM_HOST_ROOT`) and selector. Pass the managed `local_path` from `eshu list` to `first-run`. |
+| Local binaries | Commands or MCP repository status are missing | Reinstall local binaries if needed. Reapply `eshu mcp setup --platform <client>`, restart your client in the target workspace, then call `get_index_status` and bounded `list_indexed_repositories` again. |
+| Hosted | The API returns 401 or 403, or the repository is missing or stale | Make the client and server `ESHU_API_KEY` values match. Rerun `eshu hosted-setup --platform <client> --repository payments-api`, then `eshu list`. |
 
 For deeper recovery, use [Troubleshooting](../operate/troubleshooting.md), the
 [MCP guide](../guides/mcp-guide.md), or [Index repositories](../use/index-repositories.md).
@@ -214,9 +212,9 @@ truth-label details.
 
 ## Clean up
 
-If this guide had you start Compose, run `docker compose down`. Closing Codex
-ends the stdio MCP session created by the local-binary path. Leave a hosted
-service or a runtime that was already running alone.
+If this guide had you start Compose, run `docker compose down`. Closing your
+MCP client ends the stdio session created by the local-binary path. Leave a
+hosted service or a runtime that was already running alone.
 
 ## Continue from here
 

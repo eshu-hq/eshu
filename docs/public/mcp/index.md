@@ -101,19 +101,15 @@ Authentication](../operate/mcp-client-auth.md) for the full posture model and
 per-client shapes. The manual commands below remain for clients or scripts
 that call `claude mcp add` / `codex mcp add` directly.
 
-!!! warning "Breaking change: MCP HTTP transport credential handling (#5168)"
-    The MCP HTTP transport routes — `initialize`, `tools/list`, `ping`, and
-    `GET /sse` session establishment, not only tool calls — now pass through the
-    same credential middleware as the query API, and SSE sessions are bound to
-    the credential that opened them. A deployment with no `ESHU_API_KEY`,
-    scoped-token file, or IdP bearer resolver configured refuses to start over
-    HTTP. The companion auth-headerless-bypass hardening (under #5161, #5394)
-    has shipped, so a scoped-token-only or OIDC-only deployment (with
-    `ESHU_API_KEY` unset) now denies a *headerless* request with `401` instead
-    of letting it through. See
+!!! note "HTTP transport requires configured credentials"
+    All MCP HTTP transport routes (`initialize`, `tools/list`, `ping`, and
+    `GET /sse`) use the same credential middleware as the HTTP API, and SSE
+    sessions are bound to the credential that opened them. A hosted HTTP MCP
+    server refuses to start unless `ESHU_API_KEY`, a scoped-token file, or an
+    IdP bearer resolver is configured, and rejects unauthenticated requests
+    with `401`. Local `stdio` sessions do not require HTTP credentials. See
     [Service Runtimes](../deployment/service-runtimes.md#mcp-http-transport-auth-breaking-change)
-    for the exact contract, the shipped headerless enforcement (with its
-    pre-companion history), the escape hatch, and the local `stdio` exception.
+    for the full contract and escape hatch.
 
 To use the one-copy shape with the manual commands below, end `ESHU_MCP_URL`
 with `?shape=structured`.

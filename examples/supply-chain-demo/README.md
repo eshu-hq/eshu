@@ -1,4 +1,4 @@
-# Supply-Chain Demo (issue #3019)
+# Supply-Chain Demo
 
 A self-contained, fully synthetic demo of Eshu's supply-chain traceability
 story: from a vulnerable dependency in a repository, to the refusal Eshu returns

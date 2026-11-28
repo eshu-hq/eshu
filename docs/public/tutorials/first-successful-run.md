@@ -26,7 +26,8 @@ machine. Continue from status evidence rather than an elapsed-time estimate.
 You need:
 
 - Docker Compose.
-- The Eshu checkout at `$HOME/src/eshu` or an equivalent parent and repository
+- A local [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout (which holds the Docker Compose files).
+- The `eshu` checkout (or any repository you want to index) at `$HOME/src/eshu` or an equivalent parent and repository
   path.
 
 For a different runtime shape, use the
@@ -34,8 +35,8 @@ For a different runtime shape, use the
 
 ## Start and verify Eshu
 
-1. From the Eshu checkout, expose the parent directory and select the checkout
-   by its directory name:
+1. From your `eshu-deploy` checkout, expose the parent directory containing the
+   repository you want to index and select it by its directory name:
 
    ```bash
    export ESHU_FILESYSTEM_HOST_ROOT="$HOME/src"
