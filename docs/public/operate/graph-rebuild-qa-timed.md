@@ -25,34 +25,40 @@ lands.
 
 All must hold, else NO-GO:
 
-1. The winners contract the rebuild must reproduce is on QA: the #10880 PR-A
-   (#11188, winners contract version 2) is merged and pinned on the QA build,
-   and its winners full resweep has recorded the contract. The authority is
-   `contract_version` in `supply_chain_impact_winners_materialization`: it
-   must equal the binary's `SupplyChainImpactWinnersContractVersion`. The log
-   line `supply chain impact winners full resweep recorded the contract` only
-   corroborates it: the instance that stored the full logs it, no other
-   instance does, and logs rotate (see
+1. The winners contract on QA matches the pinned binary, and the pin is
+   frozen. The authority is `contract_version` in
+   `supply_chain_impact_winners_materialization`: it must equal the pinned
+   binary's `SupplyChainImpactWinnersContractVersion` (defined in
+   `go/internal/storage/postgres/supply_chain_impact_winners_contract.go`;
+   read it from the commit the QA image was built from, and do not copy a
+   number into a booking). No winners full resweep may be in flight. The image
+   pin stays frozen from the moment the full records the contract until the
+   drill ends. Any pin that bumps the contract re-arms a full resweep and makes
+   the drill NO-GO again. The log line `supply chain impact winners full
+   resweep recorded the contract` only corroborates the table: the instance
+   that stored the full logs it, no other instance does, and logs rotate (see
    [supply-chain impact winners telemetry](../reference/telemetry/supply-chain-impact-winners.md)).
    Until the contract is recorded, the first full resweep is still a multi-hour
-   reducer rewrite (about 6,400 s, measured on QA on 2026-11-21 under the
+   reducer rewrite (about 6,400 s, measured on QA on 2026-11-21 under an
    earlier pin). A full records its contract in the transaction that commits
-   it, so a restart before the commit discards the work. A rebuild timed now
-   would mix two workloads and measure the wrong graph. A winners full that is
-   in flight is a NO-GO. The later #10880 slices (B1 through PR-D) do not gate
-   the drill.
+   it, so a restart before the commit discards the work. A rebuild timed during
+   a full would mix two workloads and measure the wrong graph. A #10880 slice
+   gates the drill only through this criterion: a slice that does not bump the
+   contract does not gate it, and one that does re-arms it.
 2. No sibling lane holds the QA stack (check the epic #10860 drive claims and
    the [QA drill window](qa-drill-window.md) calendar).
 3. The window is booked under the QA drill window with a named drill owner.
 4. Pre-wipe evidence from the next section is captured fresh in the window.
    Numbers from an earlier day are stale.
 5. Pre-existing queue is dispositioned. Snapshot `fact_work_items GROUP BY
-   status` before the window; every pre-existing `dead_letter` row is
-   dispositioned (replayed or named-accepted with owner sign-off) BEFORE the
-   window, never silently deleted. At booking, read the deployment
-   environment on the reducer and confirm the poison-liveness auto-retry switch
-   (see [Service Runtimes](../deployment/service-runtimes.md)) is unset or
-   false; if it is true, set it false before the window. That sweep re-drives
+   status` before the window. Replay every pre-existing `dead_letter` pair
+   first, before the window. Only a pair that dead-letters again after the
+   replay may be named-accepted, with owner sign-off and a linked cause for
+   each pair. Never silently delete a row. A sign-off given on a census older
+   than the window is void: take the census again at booking. At booking, read
+   the deployment environment on the reducer and confirm the poison-liveness
+   auto-retry switch (see
+   [Service Runtimes](../deployment/service-runtimes.md)) is unset or false; if it is true, set it false before the window. That sweep re-drives
    old dead letters, and one that fails again counts in the cohort below. The
    timed stop below is defined on the rebuild cohort, not on the raw queue
    totals.
@@ -61,8 +67,23 @@ All must hold, else NO-GO:
    graph volume's storage class deletes the disk with its claim, and this
    environment has no VolumeSnapshot support, so the wipe is otherwise
    one-way. The owner has also confirmed, at booking, what an abort does
-   with the queue: the default in that section (accept the restored graph, no
-   replay) or a different ruling.
+   with the queue: the default in that section (a full `recover-generations`
+   after the restore) or a different ruling.
+7. The queue can reach terminal. The timed stop needs both queues terminal,
+   and a producer that keeps adding work, or a reducer that does not drain,
+   makes that stop unreachable. Before booking:
+   - Every fact producer is held at zero for the whole window, from the
+     pre-dump stop to a passing run or a finished restore. Resolve the
+     producer list live, the same discovery-gated way execution step 1
+     resolves the graph writers. The ingester, each collector runtime, and the
+     workflow coordinator are the usual members, but read the workloads, not
+     this list.
+   - With inflow frozen, the reducer queue shows `pending` plus `retrying`
+     falling for 60 minutes, and its oldest age ends the 60 minutes below
+     where it started (a stuck queue's age grows one second per second). No
+     sweep is in flight. Read `eshu_dp_queue_depth` and
+     `eshu_dp_queue_oldest_age_seconds`. A queue that does not drain with no
+     inflow cannot reach the stop, so the drill stays NO-GO.
 
 ## QA reference points (2026-11-21, pre-rebuild)
 
@@ -83,12 +104,9 @@ the drill window before the wipe.
 | Postgres scopes | 12,363 rows in `ingestion_scopes` | read replica |
 | Postgres facts | 92,918,239 rows in `fact_records` | read replica |
 | Rebuild queue depth | pending 7,784; retrying 3,966; claimed 21; running 3; dead_letter 2,924; succeeded 247,924; superseded 9,734 | `GROUP BY status` on `fact_work_items` |
-| Graph read latency | mean ~3.8 ms, p95 within 25 ms (n=199, core-api window; 164/199 within 5 ms) | `eshu_dp_neo4j_query_duration_seconds{operation="read"}` |
-| Reducer graph write latency | mean ~5.2 ms (n=83, 2-day window) | `eshu_dp_neo4j_query_duration_seconds{operation="write"}`, reducer metrics |
-| Ingester write-group latency | mean ~0.53 s (n=20, 25-minute window) | `eshu_dp_neo4j_query_duration_seconds{operation="write_group"}`, ingester metrics |
 
-The read/write latency rows above are idle-window samples, not full-queue
-measurements. The timed run re-captures them while the queue drains.
+Current standing-backlog latencies and peaks are in the Sizing section of
+[Graph Backend Operations](../reference/graph-backend-operations.md#sizing-neo4j-qa-measured).
 
 ## The clock
 
@@ -127,24 +145,51 @@ FROM fact_work_items
 WHERE status IN ('failed', 'dead_letter')
   AND updated_at >= :'t_submit'
   AND (domain, COALESCE(failure_class, '')) NOT IN
-      (('advisory_group_projection', 'advisory_group_winners_watermark_stale'))  -- example row
+      (('example_domain', 'example_failure_class'))  -- placeholder pair
 GROUP BY 1, 2;
 ```
 
 The `NOT IN` list is the pre-window sign-off, one `('domain', 'class')` row
-per pair. The row shown is the real 2026-11-22 pair, only an example: replace
-it with your own signed-off list. With no signed-off pairs, delete the whole `AND (domain, ...) NOT
-IN ...` line: an empty `NOT IN ()` is a syntax error in Postgres.
+per pair. The row shown is a placeholder: replace it with your own signed-off
+list. With no signed-off pairs, delete the whole `AND (domain, ...) NOT IN
+...` line: an empty `NOT IN ()` is a syntax error in Postgres.
 
 A row the rebuild never touched keeps its old `updated_at`, so the
-pre-existing dead letters from criterion 5 stay outside. A class that
-dead-letters on QA with no rebuild running is excluded only if it was named
-in the pre-window disposition as a `(domain, failure_class)` pair with the
-rate measured over the 24 hours before the window. On 2026-11-22 the
-`advisory_group_projection` / `advisory_group_winners_watermark_stale` class
-grew by 695 rows in one day; without that sign-off it would fail every run.
-Every other pair counts. Poll the predicate every minute during the drain; one
-row is an abort, and so is a poll that errors: an error is not a pass.
+pre-existing dead letters from criterion 5 stay outside. A pair that
+dead-letters on QA with no rebuild running is excluded only if criterion 5
+named it, after the replay, as a `(domain, failure_class)` pair with a linked
+cause. Every other pair counts.
+
+An excluded pair is not unwatched. Give each one a row budget before the
+window: its residue count at booking, plus its measured arrival rate over the
+24 hours before booking times the window length in hours, rounded up. Poll
+the excluded pairs with the same `t_submit`, in a second statement in
+`poll.sql`:
+
+```sql
+SELECT domain, COALESCE(failure_class, '') AS failure_class, count(*)
+FROM fact_work_items
+WHERE status IN ('failed', 'dead_letter')
+  AND updated_at >= :'t_submit'
+  AND (domain, COALESCE(failure_class, '')) IN
+      (('example_domain', 'example_failure_class'))  -- the same placeholder pair
+GROUP BY 1, 2;
+```
+
+Arrivals above a pair's budget abort the run.
+
+`advisory_group_winners_watermark_stale` is not eligible for exclusion. The
+code defines it as the signal that the winners maintainer is down
+(`go/internal/reducer/advisory/group/handler.go`, the doc comment on
+`WinnersWatermarkStaleFailureClass`). It must show zero arrivals for the 24
+hours before booking, and any arrival during the run is an abort. On
+2026-11-22 the `advisory_group_projection` / `advisory_group_winners_watermark_stale`
+class grew by 695 rows in one day; that is a maintainer fault to fix before
+booking, not a rate to sign off.
+
+Poll both statements every minute during the drain. One row from the first
+statement is an abort, a budget breach from the second is an abort, and so is
+a poll that errors: an error is not a pass.
 
 ## Kubernetes execution shape
 
@@ -160,7 +205,13 @@ stack, not pins.
    below, so it must not match this predicate. Anything that writes canonical
    graph rows must be stopped, or the rebuild races it. Recheck here that the
    reducer's poison-liveness auto-retry switch is still unset or false (entry
-   criterion 5).
+   criterion 5). Also scale every fact producer (entry criterion 7) to zero
+   and keep it at zero until the run passes or the restore finishes. The
+   ingester is a producer: if it is also a graph writer, it stays at zero in
+   step 5 below. NOT_CHECKED: whether any workload that the drain needs is
+   also a fact producer on QA (for example, an ingester that runs source-local
+   projection); resolve that before booking, because it makes criterion 7
+   and the drain conflict.
 2. Take and prove the offline graph copy first (copy steps 1 to 5 in
    [Restorable copy and abort path](#restorable-copy-and-abort-path); entry
    criterion 6). Then scale the Neo4j workload to zero (a Deployment or
@@ -185,7 +236,8 @@ stack, not pins.
    fresh `idempotency_key`, and an admin token. Record `enqueued`,
    `skipped_scopes`, and the five dedup counters from the response. The clock
    starts here.
-5. Scale the writers back up and watch both queues drain. Sample
+5. Scale the graph writers back up, except the fact producers, which stay at
+   zero, and watch both queues drain. Sample
    `kubectl top pod` for the Neo4j pod every minute for the peak-memory row,
    and scrape the `eshu_dp_neo4j_query_duration_seconds` histograms at start
    and end for the latency rows.
@@ -301,12 +353,22 @@ predicate in [The clock](#the-clock) returns a row. Then restore:
    (50 GiB, and the class deletes the disk with the claim). Do the same on a
    passing run once the evidence is recorded.
 
-**What an abort does with the queue (default).** The rebuild marks
-`fact_work_items` rows `succeeded` for a graph that the restore discards. The
-default is to accept the restored graph as it was at the pre-wipe stop and not
-to replay those scopes: the dump's `--info` output and the count comparison are
-the evidence that it matches. A replay needs the owner's ruling before the
-window, recorded under entry criterion 6.
+**What an abort does with the queue (default).** Nothing re-enqueues a
+`succeeded` row after a restore. Every succeeded-to-pending path in the code
+runs on a Postgres-side event or an explicit admin call, and the restore is an
+offline `neo4j-admin database load` that changes no Postgres row. The rebuild
+marks `fact_work_items` rows `succeeded` for a graph that the restore discards,
+and an item that was pending before the wipe is one of them. Accepting the
+restored graph as is would lose that work. So after the restore, submit
+`POST /api/v0/admin/recover-generations` with `all_scopes: true` and no wipe,
+with an admin token, a `reason`, and a fresh `idempotency_key`. The request
+takes `all_scopes` or a `scope_ids` list, never both (the handler returns 400).
+The full recovery is valid without a wipe because inflow was frozen (entry
+criterion 7): the restored graph holds nothing that Postgres cannot account
+for, and `MERGE` makes the re-projection idempotent. A narrower replay by
+`scope_ids` needs the owner's ruling before the window, recorded under entry
+criterion 6. The dump's `--info` output and the count comparison still prove
+the restore matches the pre-wipe stop.
 
 ## Evidence template
 
