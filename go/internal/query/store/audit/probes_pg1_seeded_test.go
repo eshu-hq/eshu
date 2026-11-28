@@ -5,6 +5,7 @@ package audit_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
@@ -37,15 +38,17 @@ func usedByCapability(t *testing.T, capability string) audit.Used {
 // capabilities as fact_records_reducer only, while their handlers also read the
 // collector_instances registry (the empty-page collector readiness probe), the
 // container image identity supports (the attachment missing-evidence probe), and
-// the impact supports and winners tables (the reachability rows).
+// the impact supports and winners tables (the reachability rows), the admission
+// decision evidence table (include_evidence), and the OCI collector registry.
 // The audit fails on the old declaration and passes on the corrected one.
 func TestAuditCatchesTheFirstBatchDeclarations(t *testing.T) {
 	declared := declaredStores(t)
-	oldDeclaration := []string{audit.StoreFactRecordsReducer}
 	cases := map[string][]string{
 		"ci_cd.run_correlations.list":                         {"read_table:collector_instances"},
 		"supply_chain.sbom_attestation_attachments.list":      {"read_table:collector_instances", "read_table:container_image_identity_supports"},
 		"supply_chain.sbom_attestation_attachments.aggregate": {"read_table:container_image_identity_supports"},
+		"admission_decisions.list":                            {"read_table:admission_decision_evidence"},
+		"supply_chain.container_image_identities.list":        {"read_table:collector_instances"},
 		// Reachability rides the impact finding read, which serves from the
 		// per-support and winners tables when the winners gate is on.
 		"reachability.go.govulncheck": {
@@ -54,6 +57,14 @@ func TestAuditCatchesTheFirstBatchDeclarations(t *testing.T) {
 	}
 	for capability, want := range cases {
 		used := usedByCapability(t, capability)
+		// The pre-batch declaration is the matrix declaration minus the stores this
+		// batch added.
+		var oldDeclaration []string
+		for _, store := range declared[capability] {
+			if !slices.Contains(want, store) {
+				oldDeclaration = append(oldDeclaration, store)
+			}
+		}
 		red := map[string]bool{}
 		for _, violation := range audit.Undeclared(oldDeclaration, used) {
 			red[violation.Store] = true
@@ -65,6 +76,24 @@ func TestAuditCatchesTheFirstBatchDeclarations(t *testing.T) {
 		}
 		if got := audit.Undeclared(declared[capability], used); len(got) != 0 {
 			t.Errorf("GREEN: %s still fails under the matrix declaration %v: %v", capability, declared[capability], got)
+		}
+	}
+}
+
+// TestEveryProbedCapabilityReadsAStore keeps a probe from passing by classifying
+// to nothing. The classifier drops lifecycle tables (ingestion_scopes,
+// scope_generations) as structural, so a probe that reads only those proves
+// nothing about the stores a capability declares; such a capability stays
+// waived instead.
+func TestEveryProbedCapabilityReadsAStore(t *testing.T) {
+	seen := map[string]bool{}
+	for _, p := range probes() {
+		if seen[p.capability] {
+			continue
+		}
+		seen[p.capability] = true
+		if used := usedByCapability(t, p.capability); len(used.Stores) == 0 {
+			t.Errorf("%s: every probe classifies to no store, so the audit proves nothing for it", p.capability)
 		}
 	}
 }

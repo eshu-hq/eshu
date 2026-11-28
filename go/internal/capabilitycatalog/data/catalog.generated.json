@@ -884,7 +884,8 @@
     {
       "capability": "admission_decisions.list",
       "answering_stores": [
-        "read_table:admission_decisions"
+        "read_table:admission_decisions",
+        "read_table:admission_decision_evidence"
       ],
       "display_name": "Admission Decisions List",
       "maturity": "general_availability",
@@ -4893,7 +4894,9 @@
       "capability": "freshness.service_changed_since",
       "answering_stores": [
         "read_table:scope_generations",
-        "read_table:ingestion_scopes"
+        "read_table:ingestion_scopes",
+        "read_table:service_materialization_generations",
+        "read_table:service_evidence_snapshots"
       ],
       "display_name": "Freshness Service Changed Since",
       "maturity": "general_availability",
@@ -11899,7 +11902,8 @@
     {
       "capability": "supply_chain.container_image_identities.list",
       "answering_stores": [
-        "read_table:container_image_identity_supports"
+        "read_table:container_image_identity_supports",
+        "read_table:collector_instances"
       ],
       "display_name": "Supply Chain Container Image Identities List",
       "owner_package": "internal/query",

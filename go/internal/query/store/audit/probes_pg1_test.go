@@ -25,6 +25,7 @@ func pgProbes1() []probe {
 	out = append(out, sbomProbes()...)
 	out = append(out, reachabilityProbes()...)
 	out = append(out, collectorProbes()...)
+	out = append(out, readTableProbes()...)
 	return out
 }
 

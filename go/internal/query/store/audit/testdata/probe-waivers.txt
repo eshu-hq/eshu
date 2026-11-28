@@ -1,10 +1,7 @@
 # Capabilities with no recorded-handler probe yet. Remove a line when a probe lands;
 # the list may only shrink (probeWaiverCeiling).
-admission_decisions.list
 answer_narration.status
 ask.natural_language_answer
-audit.events.list
-audit.summary.read
 call_graph.call_chain_path
 call_graph.compare_code_paths
 call_graph.direct_callees
@@ -40,7 +37,6 @@ evidence_citation.packet
 fact_schema_version.detail
 fact_schema_version.list
 freshness.changed_since
-freshness.generation_lifecycle
 freshness.service_changed_since
 graph_query.read_only_cypher
 hosted_governance.status
@@ -58,15 +54,8 @@ operations.ingester_status
 operations.operator_control_plane_status
 operations.pipeline_status
 operations.status
-operator.changed_since_poisoned_links.list
-operator.dead_letters.list
-operator.decision_evidence.list
-operator.decisions.list
 operator.delta_union_completeness.check
-operator.reducer_input_invalid_facts.list
-operator.replay_events.list
 operator.repository_catalog.lookup
-operator.work_items.list
 package_registry.correlations.list
 package_registry.dependencies.list
 package_registry.dependency_chains.list
@@ -105,8 +94,6 @@ semantic_extraction.status
 semantic_search.curated_retrieval
 service_catalog.correlations.list
 ssm_host_inventory.readback.list
-supply_chain.container_image_identities.aggregate
-supply_chain.container_image_identities.list
 supply_chain.vulnerability_scanner.contract.read
 surface_inventory.list
 symbol_graph.argument_names
