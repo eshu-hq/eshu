@@ -33,8 +33,8 @@ func TestRemoteE2EComposeDefaultsAllowDisabledHostedCoordinatorStartup(t *testin
 		t.Fatalf("LoadConfig() error = %v, want nil", err)
 	}
 
-	assertRemoteE2EHostedInstanceDisabled(t, cfg, "remote-e2e-pagerduty", `"account_id": ""`)
-	assertRemoteE2EHostedInstanceDisabled(t, cfg, "remote-e2e-jira", `"site_id": ""`)
+	assertRemoteE2EHostedInstanceDisabled(t, cfg, "remote-e2e-pagerduty", `"account_id":""`)
+	assertRemoteE2EHostedInstanceDisabled(t, cfg, "remote-e2e-jira", `"site_id":""`)
 	assertRemoteE2EHostedInstanceDisabled(t, cfg, "remote-e2e-grafana", `"base_url":""`)
 	assertRemoteE2EHostedInstanceDisabled(t, cfg, "remote-e2e-prometheus-mimir", `"base_url":""`)
 	assertRemoteE2EHostedInstanceDisabled(t, cfg, "remote-e2e-loki", `"base_url":""`)
