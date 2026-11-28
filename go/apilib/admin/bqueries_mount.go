@@ -65,7 +65,10 @@ func MountReplayEventsQuery(mux *http.ServeMux, store ReplayEventStore, onStoreE
 // discovery read (POST /api/v0/admin/collector-failures/query) over store.
 // The caller MUST wrap the mux in its admin auth chain (the route lists scope
 // ids no status surface carries). onStoreError is the optional reader-verdict
-// hook (nil skips it); see ServeCollectorFailuresQuery.
+// hook (nil skips it); see ServeCollectorFailuresQuery. The mount is ungated:
+// an auth wrapper answers 403 before the body decodes. A caller that needs
+// core's order (503, bad JSON 400, 403, field 400) calls
+// ServeCollectorFailuresQueryGated instead.
 func MountCollectorFailuresQuery(mux *http.ServeMux, store CollectorFailureStore, onStoreError StoreErrorHandler) {
 	mux.HandleFunc("POST /api/v0/admin/collector-failures/query", func(w http.ResponseWriter, r *http.Request) {
 		ServeCollectorFailuresQuery(w, r, store, onStoreError)
@@ -76,7 +79,10 @@ func MountCollectorFailuresQuery(mux *http.ServeMux, store CollectorFailureStore
 // (POST /api/v0/admin/collector-failures/acknowledgements/query) over store.
 // The caller MUST wrap the mux in its admin auth chain (the answer carries the
 // operator's reason). onStoreError is the optional reader-verdict hook (nil
-// skips it); see ServeAcknowledgementsQuery.
+// skips it); see ServeAcknowledgementsQuery. The mount is ungated: an auth
+// wrapper answers 403 before the body decodes. A caller that needs core's
+// order (503, bad JSON 400, 403, field 400) calls
+// ServeAcknowledgementsQueryGated instead.
 func MountAcknowledgementsQuery(mux *http.ServeMux, store TerminalFailureAckReader, onStoreError StoreErrorHandler) {
 	mux.HandleFunc("POST /api/v0/admin/collector-failures/acknowledgements/query", func(w http.ResponseWriter, r *http.Request) {
 		ServeAcknowledgementsQuery(w, r, store, onStoreError)

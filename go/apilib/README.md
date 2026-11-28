@@ -3,7 +3,9 @@
 Versioned Go module (`github.com/eshu-hq/eshu/go/apilib`, tags
 `go/apilib/v0.x.y`) carrying the proof-read surface for the eshu-api
 satellite (Refs eshu-hq/eshu-api#456): backend-gated `/readyz` plus the
-admin proof reads (tuning-report, work-items/query).
+admin proof reads (tuning-report, work-items/query) and the two
+collector terminal-failure reads (collector-failures/query,
+collector-failures/acknowledgements/query).
 
 Layout:
 
@@ -15,7 +17,9 @@ Layout:
   MUST return only pre-sanitized errors.
 - `admin/` — the proof-read family: the 7-method `ReadStore` port with
   row/filter types (`types.go`), the static tuning handler
-  (`tuning.go`), the work-items query handler (`workitems.go`), and the
+  (`tuning.go`), the work-items query handler (`workitems.go`), the two
+  collector terminal-failure reads over the read-only
+  `TerminalFailureReadStore` port (`terminalfailures.go`), and the
   per-family mounts (`mount.go`).
 
 Audience is internal-only: the eshu-api satellite and core-owned

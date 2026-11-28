@@ -28,7 +28,10 @@
   reason code and the hashed actor. The reason text lives in the acknowledgement
   row and the admin query route only.
 - **Failure answers follow #7674.** Fixed message constants and
-  `tracing.WriteServerFailure` for 5xx. The comment beside each mutation call
+  `tracing.WriteServerFailure` for 5xx on the mutation. The two reads live in
+  `apilib/admin` and mark the span through `markStoreFault`
+  (`tracing.ServerFailureEnvelope`), not `tracing.WriteServerFailure`;
+  `read_span_test.go` pins the mark. The comment beside each mutation call
   says what may already have committed when it fails.
 - **The list is the status read, unrolled per scope.** `ListTerminalFailures` uses the
   same window, `workflowTerminalFailureResolvedBy`, and `workflowTerminalFailureAckCovers`

@@ -16,8 +16,12 @@ byte-parity tests in the same change.
   and the two collector terminal-failure reads (eshu-hq/eshu#11664).
   The terminal-failure port is read-only: never add `ResolveTarget`,
   `Acknowledge`, or any raw `collector_instances.configuration`
-  accessor to it (the column is free-form operator JSON that can carry
-  credential references).
+  accessor to it. The column is free-form operator JSON that can hold
+  secret material (validation does not exclude it, even for a disabled
+  instance), so no reader grant may expose it: no table-level SELECT on
+  `collector_instances` and no column SELECT on `configuration` for the
+  reader role. A satellite reader store needs a core-owned,
+  Go-derived instance projection instead; this port carries pages only.
 - Do not import anything beyond stdlib (see parent AGENTS.md).
 
 ## Failure Answers
