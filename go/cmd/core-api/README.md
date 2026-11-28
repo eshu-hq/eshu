@@ -13,8 +13,11 @@ at it. No IaC YAML may reference a core Service until this binary lands
 This binary owns flags, store wiring, and `ListenAndServe` only. Route
 registration, the auth middleware chain, and secret-free handler wiring live
 in `go/internal/query/serve.go` (`NewCoreServeMux`); the secret-sealed auth
-adapters live here in package main because `go/internal/query` must never
-import secretcrypto (`TestNoQueryFileImportsSecretcrypto`). The served
+adapters and the auth wiring builder live in `go/internal/core/auth` because
+`go/internal/query` must never import secretcrypto
+(`TestNoQueryFileImportsSecretcrypto`); `serve` calls `auth.BuildWiring`
+and `auth.BuildScopedTokenChain`. The first-admin seed, CLI, ask, metrics,
+and middleware stay here. The served
 method set is frozen in
 `go/internal/query/testdata/core_served_methods_frozen.txt` with a
 three-leg test (`core_served_methods_test.go`).
@@ -39,10 +42,11 @@ listen address):
   `runtime.OpenNeo4jDriver`
 - `ESHU_API_KEY` (shared key; headerless reads stay open only when no auth
   source is configured)
-- Auth: `ESHU_SCOPED_TOKENS_FILE`, `ESHU_AUTH_RESOURCE_URI`, OIDC/GitHub
-  config files, `ESHU_SAML_PROVIDERS_JSON`
-- `ESHU_AUTH_SECRET_ENC_KEY(_FILE)` (DEK; missing fails secret writes
-  closed, never silently unencrypted)
+- Auth: `ESHU_SCOPED_TOKENS_FILE`, the OIDC resource URI, OIDC/GitHub
+  config files, and the SAML providers JSON, all read inside
+  `go/internal/core/auth` through the injected getenv
+- `ESHU_AUTH_SECRET_ENC_KEY(_FILE)` (DEK; unset or malformed fails startup
+  with `configure provider secret keyring`, never silently unencrypted)
 - Setup: `ESHU_AUTH_BOOTSTRAP_MODE`, `ESHU_ADMIN_USERNAME`,
   `ESHU_ADMIN_PASSWORD(_FILE)`
 - Commit listener (dark unless `ESHU_COMMIT_LISTEN` is set to an empty-host

@@ -4,7 +4,6 @@
 package main
 
 import (
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -52,14 +51,6 @@ type v1OKHandler struct{}
 
 func (v1OKHandler) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusOK)
-}
-
-func errTestMissingKey() error {
-	return errors.New("provider secret encryption key is not configured")
-}
-
-func errTestOther() error {
-	return errors.New("boom")
 }
 
 func TestRunVersionFlagPrintsAndExitsZero(t *testing.T) {
@@ -151,19 +142,6 @@ func TestCoreDeferredHandlerStartsWith503(t *testing.T) {
 	}
 }
 
-func TestIsKeyNotConfiguredMatchesMissingKey(t *testing.T) {
-	t.Parallel()
-	if !isKeyNotConfigured(errTestMissingKey()) {
-		t.Fatal("expected missing-key error to match")
-	}
-	if isKeyNotConfigured(nil) {
-		t.Fatal("nil error must not match")
-	}
-	if isKeyNotConfigured(errTestOther()) {
-		t.Fatal("unrelated error must not match")
-	}
-}
-
 func TestAdminProofExternalFromEnv(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -193,25 +171,6 @@ func TestAdminProofExternalFromEnv(t *testing.T) {
 				t.Fatalf("read key = %q, want ESHU_CORE_ADMIN_PROOF_EXTERNAL", gotKey)
 			}
 		})
-	}
-}
-
-func TestCoreEnvOrEmptyReadsTrimmed(t *testing.T) {
-	t.Parallel()
-	getenv := func(key string) string {
-		if key == "PRESENT" {
-			return "  value  "
-		}
-		return ""
-	}
-	if got := coreEnvOrEmpty(getenv, "PRESENT"); got != "value" {
-		t.Fatalf("coreEnvOrEmpty = %q, want trimmed value", got)
-	}
-	if got := coreEnvOrEmpty(getenv, "ABSENT"); got != "" {
-		t.Fatalf("coreEnvOrEmpty absent = %q, want empty", got)
-	}
-	if got := coreEnvOrEmpty(nil, "ABSENT"); got != "" {
-		t.Fatalf("coreEnvOrEmpty nil getenv = %q, want empty", got)
 	}
 }
 

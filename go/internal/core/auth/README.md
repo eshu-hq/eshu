@@ -1,0 +1,61 @@
+# core/auth
+
+## Purpose
+
+Holds the single implementation of the auth-family wiring shared by
+`cmd/core-api` and the `go/coreserve` module (`eshu-hq/eshu#11709`). It was
+extracted from `cmd/core-api` so a second binary (`eshu-hq/eshu-api`) can
+mount the same authenticated routes without forking handlers.
+
+## Ownership boundary
+
+Owns the Postgres-backed auth adapters, the provider-config keyring
+resolution, and the builders that turn them into a `query.CoreAuthWiring` and
+a scoped-token resolver chain. It does not own routes, the auth middleware
+chain, or handler logic (`internal/query`), and it does not own the first-admin
+seed or any startup write (`cmd/core-api`).
+
+It lives outside `internal/query` because
+`TestNoQueryFileImportsSecretcrypto` forbids any query file from importing
+`internal/secretcrypto`.
+
+## Exported surface
+
+- `Deps`, `BuildWiring(Deps) (*query.CoreAuthWiring, error)` — builds every
+  auth-family handler. The keyring is resolved from `Deps.Getenv`; no
+  secretcrypto type appears in a signature.
+- `ScopedTokenDeps`, `ScopedTokenChain`, `BuildScopedTokenChain(ctx, deps)` —
+  scoped-token resolver chain plus the enforcement verdict.
+- `NewBrowserSessionResolver(db, instruments)` — session resolver for the
+  auth chain; nil without a database.
+- `NewOIDCRateLimiter(getenv, instruments)` — per-process OIDC login rate
+  limiter, nil when OIDC is off.
+- `LoadBootstrapMode(getenv)` and `BootstrapModeGenerated`,
+  `BootstrapModeSSOOnly`, `BootstrapModeDisabled`, `BootstrapModeEnv`.
+- `EnvOrEmpty(getenv, key)` and `InstrumentedDB(db, instruments, store)`.
+- `NewOIDCSessionRefreshWorker(...)` and `OIDCSessionRefreshWorker` — for
+  `cmd/core-api` only; never re-exported by `go/coreserve`.
+
+## Operational behavior
+
+- Nil database: every handler is still built and nothing panics. The
+  DB-backed routes fail closed at request time: the session and local-login
+  routes answer 503, and the setup routes (`/api/v0/auth/setup-state`,
+  `/api/v0/auth/setup/*`) answer 500, the same as `cmd/core-api` on main.
+- Unset DEK: `BuildWiring` fails with `configure provider secret keyring`,
+  wrapping `secretcrypto.ErrKeyNotConfigured`. This matches `cmd/core-api`
+  on main, where `isKeyNotConfigured` keeps a string check that never
+  matches the sentinel. A follow-up issue owns changing that.
+- Malformed DEK: `BuildWiring` fails with
+  `configure provider secret keyring`. The DEK variables are documented in
+  `internal/secretcrypto`.
+- The OIDC rate limiter is per process: each binary keeps its own budget.
+- Store spans use the `otel` global tracer, so the caller's global
+  `TracerProvider` applies.
+
+## Verification
+
+```bash
+cd go && go vet ./internal/core/auth ./cmd/core-api
+cd go && go test ./internal/core/auth ./internal/query ./cmd/core-api -count=1
+```

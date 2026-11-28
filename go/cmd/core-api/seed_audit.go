@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/core/auth"
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/query"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -89,9 +90,9 @@ func coreBootstrapModeAuditReason(outcome string) (reason string, decision gover
 		return coreBootstrapAuditReasonGenerated, governanceaudit.DecisionAllowed
 	case "seeded_env":
 		return coreBootstrapAuditReasonModeSeededEnv, governanceaudit.DecisionAllowed
-	case "skipped_" + coreAuthBootstrapModeSSOOnly:
+	case "skipped_" + auth.BootstrapModeSSOOnly:
 		return coreBootstrapAuditReasonModeSSOOnly, governanceaudit.DecisionAllowed
-	case "skipped_" + coreAuthBootstrapModeDisabled:
+	case "skipped_" + auth.BootstrapModeDisabled:
 		return coreBootstrapAuditReasonModeDisabled, governanceaudit.DecisionAllowed
 	case "sealed_existing":
 		return coreBootstrapAuditReasonModeSealed, governanceaudit.DecisionAllowed

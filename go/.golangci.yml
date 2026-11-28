@@ -647,6 +647,14 @@ linters:
         linters:
           - wrapcheck
           - exhaustive
+      # internal/core/auth holds the auth adapters relocated unchanged from
+      # cmd/core-api (#11709), where the cmd/ rule above exempted them.
+      # Their store errors already carry the store operation and surface as
+      # fail-closed handler responses; re-wrapping would change the error
+      # text core-api shipped, which the extraction must not do.
+      - path: 'internal/core/auth/(adapters_[a-z_]+|scoped_token)\.go'
+        linters:
+          - wrapcheck
       # internal/cli/localsupervisor is the local Eshu service lifted out of
       # cmd/eshu (#6059). It is still the top of the call stack: cmd/eshu's
       # RunE returns its error straight to the operator, so the message a

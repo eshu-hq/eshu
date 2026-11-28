@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package main
+package auth
 
 import (
 	"context"
@@ -103,7 +103,7 @@ func newCoreGitHubLoginHandler(
 	providerSecretKeyring *secretcrypto.Keyring,
 ) (*query.GitHubLoginHandler, error) {
 	enabled := false
-	if rawEnabled := coreEnvOrEmpty(getenv, coreEnvAuthGitHubEnabled); rawEnabled != "" {
+	if rawEnabled := EnvOrEmpty(getenv, coreEnvAuthGitHubEnabled); rawEnabled != "" {
 		parsed, err := strconv.ParseBool(rawEnabled)
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", coreEnvAuthGitHubEnabled, err)
@@ -113,7 +113,7 @@ func newCoreGitHubLoginHandler(
 		}
 		enabled = true
 	}
-	configPath := coreEnvOrEmpty(getenv, coreEnvAuthGitHubConfigFile)
+	configPath := EnvOrEmpty(getenv, coreEnvAuthGitHubConfigFile)
 	if configPath == "" && !enabled {
 		return nil, nil
 	}
@@ -130,10 +130,10 @@ func newCoreGitHubLoginHandler(
 		}
 		config, staticResolver = loaded, resolver
 	}
-	if providerID := coreEnvOrEmpty(getenv, coreEnvAuthGitHubProviderID); providerID != "" {
+	if providerID := EnvOrEmpty(getenv, coreEnvAuthGitHubProviderID); providerID != "" {
 		config.DefaultProviderID = providerID
 	}
-	if rawTTL := coreEnvOrEmpty(getenv, coreEnvAuthGitHubStateTTL); rawTTL != "" {
+	if rawTTL := EnvOrEmpty(getenv, coreEnvAuthGitHubStateTTL); rawTTL != "" {
 		ttl, err := time.ParseDuration(rawTTL)
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", coreEnvAuthGitHubStateTTL, err)
@@ -141,7 +141,7 @@ func newCoreGitHubLoginHandler(
 		config.StateTTL = ttl
 	}
 	sessionRefreshWindow := query.DefaultGitHubSessionRefreshWindow
-	if rawWindow := coreEnvOrEmpty(getenv, coreEnvAuthGitHubSessionRefreshWindow); rawWindow != "" {
+	if rawWindow := EnvOrEmpty(getenv, coreEnvAuthGitHubSessionRefreshWindow); rawWindow != "" {
 		window, err := time.ParseDuration(rawWindow)
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", coreEnvAuthGitHubSessionRefreshWindow, err)
@@ -170,7 +170,7 @@ func newCoreGitHubLoginHandler(
 		githublogin.NewGitHubConnector,
 		serviceOptions...,
 	)
-	cookieSecureMode, err := query.ValidateCookieSecureMode(coreEnvOrEmpty(getenv, query.CookieSecureModeEnv))
+	cookieSecureMode, err := query.ValidateCookieSecureMode(EnvOrEmpty(getenv, query.CookieSecureModeEnv))
 	if err != nil {
 		return nil, fmt.Errorf("configure cookie secure mode: %w", err)
 	}
@@ -187,7 +187,7 @@ func newCorePostgresGitHubStoreAdapter(
 	instruments *telemetry.Instruments,
 ) *corePostgresGitHubStoreAdapter {
 	return &corePostgresGitHubStoreAdapter{
-		store: pgstatus.NewGitHubLoginStore(coreInstrumentedDB(rawDB, instruments, "identity_github_login")),
+		store: pgstatus.NewGitHubLoginStore(InstrumentedDB(rawDB, instruments, "identity_github_login")),
 	}
 }
 
@@ -229,20 +229,20 @@ func (a *corePostgresGitHubStoreAdapter) ConsumeState(
 	}, true, nil
 }
 
-// CoreOIDCBearerResolver constructs the IdP bearer-token resolver, or
+// coreOIDCBearerResolver constructs the IdP bearer-token resolver, or
 // returns (nil, nil) when ESHU_AUTH_RESOURCE_URI is unset: bearer
 // validation is disabled entirely in that case, leaving the
 // shared/scoped/file chain unaffected. The grant resolver mirrors the
 // interactive OIDC login composition (DB-backed primary, static env-file
 // fallback) so bearer tokens produce identical grants.
-func CoreOIDCBearerResolver(
+func coreOIDCBearerResolver(
 	ctx context.Context,
 	getenv func(string) string,
 	rawDB *sql.DB,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (query.ScopedTokenResolver, error) {
-	audience := coreEnvOrEmpty(getenv, "ESHU_AUTH_RESOURCE_URI")
+	audience := EnvOrEmpty(getenv, "ESHU_AUTH_RESOURCE_URI")
 	if audience == "" {
 		return nil, nil
 	}
@@ -251,7 +251,7 @@ func CoreOIDCBearerResolver(
 	}
 	envConfig := oidclogin.Config{}
 	staticResolver := oidclogin.StaticGrantResolver{}
-	if configPath := coreEnvOrEmpty(getenv, coreEnvAuthOIDCConfigFile); configPath != "" {
+	if configPath := EnvOrEmpty(getenv, coreEnvAuthOIDCConfigFile); configPath != "" {
 		loaded, resolver, err := oidclogin.LoadConfigFile(configPath)
 		if err != nil {
 			return nil, fmt.Errorf("oidc bearer resolver: load %s: %w", coreEnvAuthOIDCConfigFile, err)

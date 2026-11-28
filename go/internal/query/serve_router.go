@@ -39,7 +39,7 @@ import (
 // implementations behind the same handler fields, no handler bodies carried
 // over. Secret-sealed material never crosses this package (see
 // secretcrypto_open_boundary_test.go): the binary builds the auth-family
-// adapters in cmd/core-api and passes them through CoreAuthWiring.
+// adapters in internal/core/auth and passes them through CoreAuthWiring.
 // Nil-tolerant by construction: a nil DB leaves Postgres-backed fields nil
 // (handlers fail closed 503 at request time) while every handler stays
 // non-nil so the full served set mounts.

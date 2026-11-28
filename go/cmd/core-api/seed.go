@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/core/auth"
 	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/secretcrypto"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -37,11 +38,6 @@ const (
 	coreBootstrapAdminDefaultLoginID = "admin"
 	coreBootstrapAdminMFAFactorKind  = "recovery_code"
 
-	coreAuthBootstrapModeGenerated = "generated"
-	coreAuthBootstrapModeSSOOnly   = "sso-only"
-	coreAuthBootstrapModeDisabled  = "disabled"
-
-	coreAuthBootstrapModeEnv       = "ESHU_AUTH_BOOTSTRAP_MODE"
 	coreAdminUsernameEnv           = "ESHU_ADMIN_USERNAME"
 	coreAdminPasswordEnv           = "ESHU_ADMIN_PASSWORD"      // #nosec G101 -- environment variable name, not a credential
 	coreAdminPasswordFileEnv       = "ESHU_ADMIN_PASSWORD_FILE" // #nosec G101 -- environment variable name, not a credential
@@ -66,7 +62,7 @@ func SeedCoreAdminBootstrap(
 	ctx, span := tracer.Start(ctx, "auth.bootstrap_seed")
 	defer span.End()
 
-	mode, err := loadCoreAuthBootstrapMode(getenv)
+	mode, err := auth.LoadBootstrapMode(getenv)
 	if err != nil {
 		return finishCoreBootstrapSeed(ctx, span, instruments, logger, auditAppender, "error", err)
 	}
@@ -78,13 +74,13 @@ func SeedCoreAdminBootstrap(
 		return finishCoreBootstrapSeed(ctx, span, instruments, logger, auditAppender, outcome, err)
 	}
 	switch mode {
-	case coreAuthBootstrapModeSSOOnly, coreAuthBootstrapModeDisabled:
+	case auth.BootstrapModeSSOOnly, auth.BootstrapModeDisabled:
 		if logger != nil {
 			logger.Info("local admin bootstrap seeding skipped",
 				telemetry.EventAttr("auth.bootstrap_seed.skipped"), slog.String("mode", mode))
 		}
 		return finishCoreBootstrapSeed(ctx, span, instruments, logger, auditAppender, "skipped_"+mode, nil)
-	case coreAuthBootstrapModeGenerated:
+	case auth.BootstrapModeGenerated:
 		outcome, err := seedCoreBootstrapAdminGenerated(ctx, store, getenv, now, logger, instruments, auditAppender)
 		return finishCoreBootstrapSeed(ctx, span, instruments, logger, auditAppender, outcome, err)
 	default:
@@ -279,39 +275,17 @@ func newCoreBootstrapLocalIdentityRecord(
 	}
 }
 
-// loadCoreAuthBootstrapMode reads ESHU_AUTH_BOOTSTRAP_MODE, defaulting to
-// generated and failing closed on any value outside the closed enum.
-func loadCoreAuthBootstrapMode(getenv func(string) string) (string, error) {
-	raw := coreEnvOrEmpty(getenv, coreAuthBootstrapModeEnv)
-	if raw == "" {
-		return coreAuthBootstrapModeGenerated, nil
-	}
-	switch raw {
-	case coreAuthBootstrapModeGenerated, coreAuthBootstrapModeSSOOnly, coreAuthBootstrapModeDisabled:
-		return raw, nil
-	default:
-		return "", fmt.Errorf(
-			"%s=%q is not one of generated, sso-only, disabled", coreAuthBootstrapModeEnv, raw)
-	}
-}
-
-// LoadCoreAuthBootstrapMode is the main-package entry point for the setup
-// wizard's bootstrap-mode posture.
-func LoadCoreAuthBootstrapMode(getenv func(string) string) (string, error) {
-	return loadCoreAuthBootstrapMode(getenv)
-}
-
 // adminCredentialFromCoreEnv reads ESHU_ADMIN_USERNAME plus
 // ESHU_ADMIN_PASSWORD/ESHU_ADMIN_PASSWORD_FILE (file takes precedence).
 // ok is true only when both a username and a password resolved.
 func adminCredentialFromCoreEnv(getenv func(string) string) (username, password string, ok bool) {
-	username = coreEnvOrEmpty(getenv, coreAdminUsernameEnv)
-	if path := coreEnvOrEmpty(getenv, coreAdminPasswordFileEnv); path != "" {
+	username = auth.EnvOrEmpty(getenv, coreAdminUsernameEnv)
+	if path := auth.EnvOrEmpty(getenv, coreAdminPasswordFileEnv); path != "" {
 		if data, err := os.ReadFile(path); err == nil { // #nosec G304 -- path is operator-controlled via env, not request input
 			password = strings.TrimSpace(string(data))
 		}
 	} else {
-		password = coreEnvOrEmpty(getenv, coreAdminPasswordEnv)
+		password = auth.EnvOrEmpty(getenv, coreAdminPasswordEnv)
 	}
 	return username, password, username != "" && password != ""
 }
