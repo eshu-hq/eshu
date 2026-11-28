@@ -66,15 +66,15 @@ func TestSupplyChainImpactWinnersUnlessCurrentHealsStoredOnlyKeysLive(t *testing
 	if err != nil {
 		t.Fatalf("read contract: %v", err)
 	}
-	if !contract.Present || contract.StoredVersion != 6 || contract.StoredHash != contract.BinaryHash {
-		t.Errorf("stored contract = %+v, want version 6 with the binary hash", contract)
+	if !contract.Present || contract.StoredVersion != postgres.SupplyChainImpactWinnersContractVersion || contract.StoredHash != contract.BinaryHash {
+		t.Errorf("stored contract = %+v, want version %d with the binary hash", contract, postgres.SupplyChainImpactWinnersContractVersion)
 	}
 
 	skip, err := store.ResweepWinnersUnlessCurrent(ctx)
 	if err != nil || !skip.Skipped || !skip.ContractCurrent {
-		t.Fatalf("UnlessCurrent over stored v6 = %+v, %v; want Skipped with ContractCurrent", skip, err)
+		t.Fatalf("UnlessCurrent over the current stored version = %+v, %v; want Skipped with ContractCurrent", skip, err)
 	}
-	t.Logf("healing-full: stored v4 ran (deleted=%d), stored v6 skips", heal.Deleted)
+	t.Logf("healing-full: stored v4 ran (deleted=%d), the current stored version v%d skips", heal.Deleted, postgres.SupplyChainImpactWinnersContractVersion)
 	fullDiffAssertParity(t, ctx, db, "healed")
 
 	audit, err := store.AuditWinners(ctx)
