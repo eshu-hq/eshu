@@ -165,6 +165,12 @@ func narrowVehicleDigest(t *testing.T, h *keyedHarness, vehicle string) string {
 	if err := rows.Err(); err != nil {
 		t.Fatalf("vehicle %s read winners: %v", vehicle, err)
 	}
+	if len(got) == 0 {
+		// The vehicle read no rows: a shape sourced from a table the writer no
+		// longer fills (fact_records after the #10880 write stop) digests the
+		// empty input and would match any other empty arm (#11736).
+		t.Fatalf("vehicle %s read no winners: the shape's candidate set is empty", vehicle)
+	}
 	return narrowDigestOfWinners(t, got)
 }
 
@@ -381,7 +387,7 @@ SELECT *, now() AS age_captured_at, 0 AS age_seq FROM narrow_proof_idents`)
 		firstPass := postgres.NarrowShapeFirstPassSQL(shape, "narrow_proof_idents")
 		plan, _, _ := narrowExplain(t, h, firstPass)
 		if shape == postgres.NarrowShapeIndexExpression &&
-			!strings.Contains(plan, "Index Scan using fact_records_sci_winners_rank_expr_idx") {
+			!strings.Contains(plan, "Index Scan using supply_chain_impact_finding_supports_rank_expr_idx") {
 			t.Errorf("shape %s first pass does not probe the trailing-expression index:\n%s", shape, plan)
 		}
 		if (shape == postgres.NarrowShapePrototype || shape == postgres.NarrowShapeDeduped) &&
@@ -429,13 +435,13 @@ SELECT *, now() AS age_captured_at, 0 AS age_seq FROM narrow_proof_idents`)
 		postgres.NarrowShapeIndexExpression: "active_facts_narrow_expr",
 	}
 	h.exec(`CREATE TEMP TABLE active_facts_narrow_deduped AS
-SELECT fact.* FROM fact_records AS fact
+SELECT fact.* FROM supply_chain_impact_finding_supports AS fact
 WHERE fact.fact_id IN (SELECT fact_id FROM sci_winners_narrow_deduped)`)
 	h.exec(`CREATE TEMP TABLE narrow_proof_all_idents AS
 SELECT DISTINCT package_id, repository_id, subject_digest, c0, advisory_id
 FROM sci_winners_narrow_prototype`)
 	h.exec(`CREATE TEMP TABLE active_facts_narrow_expr AS
-SELECT fact.* FROM fact_records AS fact
+SELECT fact.* FROM supply_chain_impact_finding_supports AS fact
 WHERE fact.fact_id IN (SELECT fact_id FROM (` +
 		postgres.NarrowShapeFirstPassSQL(postgres.NarrowShapeIndexExpression, "narrow_proof_all_idents") + `) AS fp)`)
 	for _, shape := range postgres.NarrowWriteShapes() {
@@ -598,13 +604,13 @@ func TestSupplyChainImpactWinnersNarrowNearMissSingleFlipLive(t *testing.T) {
 	}
 	h.exec(postgres.NarrowShapeDDL(postgres.NarrowShapeIndexExpression))
 	h.exec(`CREATE TEMP TABLE active_facts_narrow_deduped AS
-SELECT fact.* FROM fact_records AS fact
+SELECT fact.* FROM supply_chain_impact_finding_supports AS fact
 WHERE fact.fact_id IN (SELECT fact_id FROM sci_winners_narrow_deduped)`)
 	h.exec(`CREATE TEMP TABLE narrow_proof_all_idents AS
 SELECT DISTINCT package_id, repository_id, subject_digest, c0, advisory_id
 FROM sci_winners_narrow_prototype`)
 	h.exec(`CREATE TEMP TABLE active_facts_narrow_expr AS
-SELECT fact.* FROM fact_records AS fact
+SELECT fact.* FROM supply_chain_impact_finding_supports AS fact
 WHERE fact.fact_id IN (SELECT fact_id FROM (` +
 		postgres.NarrowShapeFirstPassSQL(postgres.NarrowShapeIndexExpression, "narrow_proof_all_idents") + `) AS fp)`)
 	vehicles := map[postgres.NarrowWriteShape]string{

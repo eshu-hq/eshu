@@ -17,13 +17,18 @@ package postgres
 //     pass ranks from the narrow row; the winners-only payload is fetched
 //     from fact_records by fact_id after the ranking.
 //   - index-expression: no second table at all. The ranking inputs ride as
-//     trailing key expressions of the keyed winners index family, so the
-//     first pass is an index-only probe of fact_records. The write cost is
-//     index maintenance on the fact write, not a second heap write.
+//     trailing key expressions of an index on the supports table, so the
+//     first pass is an index probe of the supports table. The write cost is
+//     index maintenance on the supports write, not a second heap write.
 //
-// The populate statements derive their candidate set from the shipped
-// full-path inner select (supplyChainImpactWinnerActiveFactsInnerSQL), so a
-// shape cannot drift from the live set: the same liveness join feeds the
+// Every shape reads the supports table (supply_chain_impact_finding_supports),
+// the row source the tick, the full rebuild and the writer feed since the
+// #10880 PR-C2 write stop: the writer no longer inserts impact findings into
+// fact_records, so a shape that read fact_records would see no rows and its
+// differential would digest empty input (#11736). The populate statements
+// derive their candidate set from the shipped full-path inner select over the
+// supports table (supplyChainImpactWinnerActiveFactsInnerFromSupportsSQL), so
+// a shape cannot drift from the live set: the same liveness join feeds the
 // shipped winners and every narrow table. The differential in the M6 proof
 // runs the shipped winner body over each shape's candidate set and requires
 // byte-identical winner digests.
@@ -71,7 +76,7 @@ const narrowShapeRankColumns = `canonical_key, priority_score,
     has_payload_finding_id, suppression_state`
 
 // narrowShapeKeyExprs renders the five-tuple probe expressions over a
-// fact_records alias, byte-identical to the 291 probe in
+// supports alias, byte-identical to the 291 probe in
 // buildWinnersKeyedActiveFactsSQL so the planner can serve the shape probes
 // from the same index family.
 func narrowShapeKeyExprs(alias string) string {
@@ -159,8 +164,8 @@ CREATE INDEX IF NOT EXISTS sci_winners_narrow_deduped_covering_idx
     INCLUDE (fact_id, scope_id, generation_id, canonical_key, priority_score,
         has_payload_finding_id, suppression_state);`
 	case NarrowShapeIndexExpression:
-		return `CREATE INDEX IF NOT EXISTS fact_records_sci_winners_rank_expr_idx
-    ON fact_records (
+		return `CREATE INDEX IF NOT EXISTS supply_chain_impact_finding_supports_rank_expr_idx
+    ON ` + winnersSupportsTable + ` (
         (payload->>'package_id'),
         (payload->>'repository_id'),
         (payload->>'subject_digest'),
@@ -170,9 +175,7 @@ CREATE INDEX IF NOT EXISTS sci_winners_narrow_deduped_covering_idx
         (` + supplyChainImpactHasPayloadFindingIDExpr("payload") + `),
         (` + supplyChainImpactSuppressionStateExpr("payload") + `),
         fact_id ASC
-    )
-    WHERE fact_kind = 'reducer_supply_chain_impact_finding'
-      AND is_tombstone = FALSE;`
+    );`
 	default:
 		return ""
 	}
@@ -203,7 +206,7 @@ func NarrowShapePopulateSQL(shape NarrowWriteShape) string {
 	}
 	return `INSERT INTO ` + table + ` (` + cols + `)
 SELECT ` + vals + `
-FROM (` + supplyChainImpactWinnerActiveFactsInnerSQL + `) AS fact
+FROM (` + supplyChainImpactWinnerActiveFactsInnerFromSupportsSQL + `) AS fact
 ON CONFLICT (fact_id) DO UPDATE SET
     scope_id = EXCLUDED.scope_id,
     generation_id = EXCLUDED.generation_id,
@@ -237,7 +240,7 @@ func narrowShapePopulateWideUpdate(shape NarrowWriteShape) string {
 // the access path (the planner seq-scans any full fetch); the tick probes
 // one identifier at a time, so the proof does too. The table shapes join
 // their narrow table to the identifiers; the index-expression shape runs the
-// shipped narrow lateral over fact_records through its trailing-expression
+// shipped narrow lateral over the supports table through its trailing-expression
 // index. That probe is an Index Scan (see the DDL note: expression probes
 // cannot go index-only on this stack); the ranking scalars still come from
 // the index tuple with no payload TOAST detoast.
@@ -278,14 +281,12 @@ CROSS JOIN LATERAL (
         ` + supplyChainImpactPriorityScoreExpr("f.payload") + ` AS priority_score,
         ` + supplyChainImpactHasPayloadFindingIDExpr("f.payload") + ` AS has_payload_finding_id,
         ` + supplyChainImpactSuppressionStateExpr("f.payload") + ` AS suppression_state
-    FROM fact_records AS f
+    FROM ` + winnersSupportsTable + ` AS f
     WHERE (f.payload->>'package_id') = ident.package_id
       AND (f.payload->>'repository_id') = ident.repository_id
       AND (f.payload->>'subject_digest') = ident.subject_digest
       AND COALESCE(NULLIF(f.payload->>'cve_id', ''), NULLIF(f.payload->>'advisory_id', ''), '') = ident.c0
       AND COALESCE(f.payload->>'advisory_id', '') = ident.advisory_id
-      AND f.fact_kind = 'reducer_supply_chain_impact_finding'
-      AND f.is_tombstone = FALSE
     OFFSET 0
 ) AS fact`
 	default:
