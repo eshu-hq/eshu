@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -44,10 +45,36 @@ WHERE instance_id = $1
   AND collector_instance_configuration_sha256(configuration) = $5
 `
 
-// countNotCurrentCollectorInstancesQuery counts the rows a pass left behind.
-const countNotCurrentCollectorInstancesQuery = `
-SELECT count(*) FROM collector_instances WHERE NOT projection_current
+// collectorInstanceProjectionSuppressedQuery re-reads a row whose
+// compare-and-set matched nothing. TRUE means the row is still not current and
+// still hashes to the digest the sweep sent, so nothing raced it: a row-level
+// trigger dropped the write. The migration 254 fence does that to a
+// public-advisory-owned row for every role that does not own
+// scanner_advisory_owned_instances. No row, or FALSE, is a race.
+const collectorInstanceProjectionSuppressedQuery = `
+SELECT NOT projection_current AND collector_instance_configuration_sha256(configuration) = $2
+FROM collector_instances
+WHERE instance_id = $1
 `
+
+// countNotCurrentCollectorInstancesQuery counts the rows a pass left behind
+// that the satellite reader refuses: enabled and not deactivated (reader rule
+// 2 in terminal-failure-acknowledgement.md). A disabled or deactivated row
+// that is not current is still repaired by the sweep, but the reader never
+// refuses it, so it is not backlog.
+const countNotCurrentCollectorInstancesQuery = `
+SELECT count(*) FROM collector_instances
+WHERE NOT projection_current AND enabled AND deactivated_at IS NULL
+`
+
+// collectorInstanceProjectionRowOutcome is what one compare-and-set did.
+type collectorInstanceProjectionRowOutcome int
+
+const (
+	collectorInstanceProjectionRowRepaired collectorInstanceProjectionRowOutcome = iota
+	collectorInstanceProjectionRowRaced
+	collectorInstanceProjectionRowSuppressed
+)
 
 // notCurrentCollectorInstance is one row the sweep read.
 type notCurrentCollectorInstance struct {
@@ -61,16 +88,30 @@ type notCurrentCollectorInstance struct {
 // projection, such as an older coordinator binary. Each row is one autocommit
 // compare-and-set, so the sweep holds one row lock at a time and needs no lock
 // order. It records one pass on the repair instruments and returns the counts.
-// A row that still is not current stays refused by the satellite reader.
+// A pass the caller's shutdown interrupts records outcome canceled, not error.
+// An enabled live row that still is not current stays refused by the
+// satellite reader.
 func (s *WorkflowControlStore) RepairCollectorInstanceProjections(ctx context.Context) (workflow.CollectorInstanceProjectionRepair, error) {
 	result, err := s.repairCollectorInstanceProjections(ctx)
 	outcome := telemetry.CollectorInstanceProjectionRepairSuccess
-	if err != nil {
+	switch {
+	case collectorInstanceProjectionRepairCanceled(ctx, err):
+		outcome = telemetry.CollectorInstanceProjectionRepairCanceled
+	case err != nil:
 		outcome = telemetry.CollectorInstanceProjectionRepairError
 	}
-	s.Instruments.RecordCollectorInstanceProjectionRepair(
-		context.WithoutCancel(ctx), outcome, int64(result.Repaired), int64(result.Raced), int64(result.NotCurrent))
+	s.Instruments.RecordCollectorInstanceProjectionRepair(context.WithoutCancel(ctx), outcome,
+		int64(result.Repaired), int64(result.Raced), int64(result.Suppressed), int64(result.NotCurrent))
 	return result, err
+}
+
+// collectorInstanceProjectionRepairCanceled reports whether a repair pass
+// error is the caller's own shutdown: the pass context is done and the error
+// wraps context.Canceled. The error decides, not the context alone, so a
+// statement that failed on its own as shutdown began, a deadline, or a
+// context.Canceled the pass context did not produce still counts as an error.
+func collectorInstanceProjectionRepairCanceled(ctx context.Context, err error) bool {
+	return err != nil && ctx.Err() != nil && errors.Is(err, context.Canceled)
 }
 
 func (s *WorkflowControlStore) repairCollectorInstanceProjections(ctx context.Context) (workflow.CollectorInstanceProjectionRepair, error) {
@@ -85,13 +126,16 @@ func (s *WorkflowControlStore) repairCollectorInstanceProjections(ctx context.Co
 			return result, err
 		}
 		for _, row := range page {
-			repaired, err := s.repairCollectorInstanceProjection(ctx, row)
+			outcome, err := s.repairCollectorInstanceProjection(ctx, row)
 			if err != nil {
 				return result, err
 			}
-			if repaired {
+			switch outcome {
+			case collectorInstanceProjectionRowRepaired:
 				result.Repaired++
-			} else {
+			case collectorInstanceProjectionRowSuppressed:
+				result.Suppressed++
+			default:
 				result.Raced++
 			}
 		}
@@ -100,7 +144,7 @@ func (s *WorkflowControlStore) repairCollectorInstanceProjections(ctx context.Co
 		}
 		cursor = page[len(page)-1].instanceID
 	}
-	if result.Repaired+result.Raced == 0 {
+	if result.Repaired+result.Raced+result.Suppressed == 0 {
 		return result, nil
 	}
 	notCurrent, err := s.countNotCurrentCollectorInstances(ctx)
@@ -151,21 +195,51 @@ func (s *WorkflowControlStore) listNotCurrentCollectorInstances(ctx context.Cont
 	return page, nil
 }
 
-func (s *WorkflowControlStore) repairCollectorInstanceProjection(ctx context.Context, row notCurrentCollectorInstance) (bool, error) {
+func (s *WorkflowControlStore) repairCollectorInstanceProjection(ctx context.Context, row notCurrentCollectorInstance) (collectorInstanceProjectionRowOutcome, error) {
 	projection := deriveCollectorInstanceProjection(row.configuration.text, row.configuration.scanInterval)
+	digest := collectorInstanceConfigurationSHA256(row.configuration.text)
 	res, err := s.database.ExecContext(ctx, repairCollectorInstanceProjectionQuery,
 		row.instanceID,
 		projection.extensionHosted,
 		projection.scanIntervalNanoseconds(),
 		CollectorInstanceProjectionVersion,
-		collectorInstanceConfigurationSHA256(row.configuration.text),
+		digest,
 	)
 	if err != nil {
-		return false, fmt.Errorf("repair collector instance projections: repair %s: %w", row.instanceID, err)
+		return collectorInstanceProjectionRowRaced, fmt.Errorf("repair collector instance projections: repair %s: %w", row.instanceID, err)
 	}
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("repair collector instance projections: repair %s: %w", row.instanceID, err)
+		return collectorInstanceProjectionRowRaced, fmt.Errorf("repair collector instance projections: repair %s: %w", row.instanceID, err)
 	}
-	return affected == 1, nil
+	if affected == 1 {
+		return collectorInstanceProjectionRowRepaired, nil
+	}
+	suppressed, err := s.collectorInstanceProjectionSuppressed(ctx, row.instanceID, digest)
+	if err != nil {
+		return collectorInstanceProjectionRowRaced, err
+	}
+	if suppressed {
+		return collectorInstanceProjectionRowSuppressed, nil
+	}
+	return collectorInstanceProjectionRowRaced, nil
+}
+
+// collectorInstanceProjectionSuppressed classifies a compare-and-set miss.
+func (s *WorkflowControlStore) collectorInstanceProjectionSuppressed(ctx context.Context, instanceID string, digest []byte) (bool, error) {
+	rows, err := s.database.QueryContext(ctx, collectorInstanceProjectionSuppressedQuery, instanceID, digest)
+	if err != nil {
+		return false, fmt.Errorf("repair collector instance projections: re-read %s: %w", instanceID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	suppressed := false
+	if rows.Next() {
+		if err := rows.Scan(&suppressed); err != nil {
+			return false, fmt.Errorf("repair collector instance projections: re-read %s: %w", instanceID, err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("repair collector instance projections: re-read %s: %w", instanceID, err)
+	}
+	return suppressed, nil
 }

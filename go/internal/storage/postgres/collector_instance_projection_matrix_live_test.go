@@ -176,15 +176,15 @@ func TestCollectorInstanceProjectionRepairCompareAndSetRaceLive(t *testing.T) {
 		t.Fatalf("hold a configuration change: %v", err)
 	}
 	type outcome struct {
-		repaired bool
-		err      error
-		waited   time.Duration
+		row    collectorInstanceProjectionRowOutcome
+		err    error
+		waited time.Duration
 	}
 	done := make(chan outcome, 1)
 	go func() {
 		started := time.Now()
-		repaired, err := store.repairCollectorInstanceProjection(ctx, page[0])
-		done <- outcome{repaired: repaired, err: err, waited: time.Since(started)}
+		row, err := store.repairCollectorInstanceProjection(ctx, page[0])
+		done <- outcome{row: row, err: err, waited: time.Since(started)}
 	}()
 	const hold = 750 * time.Millisecond
 	select {
@@ -196,7 +196,7 @@ func TestCollectorInstanceProjectionRepairCompareAndSetRaceLive(t *testing.T) {
 		t.Fatalf("commit configuration change: %v", err)
 	}
 	got := <-done
-	if got.err != nil || got.repaired {
+	if got.err != nil || got.row != collectorInstanceProjectionRowRaced {
 		t.Fatalf("compare-and-set after the change = %+v, want a lost race (UPDATE 0)", got)
 	}
 	if got.waited < hold {
@@ -212,8 +212,8 @@ func TestCollectorInstanceProjectionRepairCompareAndSetRaceLive(t *testing.T) {
 	if row := projectionRow(t, ctx, database, "raced"); !row.current || row.intervalNS.Int64 != int64(4*time.Hour) {
 		t.Fatalf("after the retry: %+v, want current with the 4h projection", row)
 	}
-	if repaired, err := store.repairCollectorInstanceProjection(ctx, page[0]); err != nil || repaired {
-		t.Fatalf("stale compare-and-set on the current row = %t, %v; want UPDATE 0", repaired, err)
+	if row, err := store.repairCollectorInstanceProjection(ctx, page[0]); err != nil || row != collectorInstanceProjectionRowRaced {
+		t.Fatalf("stale compare-and-set on the current row = %d, %v; want UPDATE 0 classified as raced", row, err)
 	}
 	t.Logf("compare-and-set race: waited %s on the row lock, then matched no row", got.waited)
 }

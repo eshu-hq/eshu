@@ -38,7 +38,10 @@
   run on the stored (jsonb-canonical) configuration text, never the raw input.
   Never derive them in SQL. A derivation change bumps
   `CollectorInstanceProjectionVersion` together with a new migration that drops
-  and re-adds `projection_current` with the new literal.
+  and re-adds `projection_current` with the new literal. Only migration 368's
+  `reconcile_public_advisories_v1` can project a 254-fenced owned row, from the
+  `projection` object the store sends; keep that object out of the fingerprint
+  and 368's body equal to 254's outside its marked edits.
 - **Go DDL never outruns the migrations (#7777, #7792)** — a column, index,
   table, named constraint (table-level or inline), trigger, function,
   sequence, view, materialized view, procedure, type, or domain added to a

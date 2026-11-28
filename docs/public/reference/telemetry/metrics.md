@@ -195,14 +195,20 @@ API.
 The workflow coordinator repairs the typed `collector_instances` projection the
 satellite collector-failure reader uses in place of `configuration` (#11715).
 `eshu_dp_collector_instance_projection_repair_passes_total` (label `outcome`:
-`success`, `error`) counts passes, and
+`success`, `error`, `canceled`) counts passes; `canceled` is a pass the
+coordinator's own shutdown interrupted.
 `eshu_dp_collector_instance_projection_repair_rows_total` (label `outcome`:
-`repaired`, `raced`) counts the rows a pass tried. The unlabeled gauge
-`eshu_dp_collector_instance_projection_not_current_rows` holds the rows still
-not current after the last successful pass. A non-zero value means the
-satellite read refuses those instances. Common causes are an older coordinator
-binary still writing, or a public-advisory instance whose row fence drops the
-repair.
+`repaired`, `raced`, `suppressed`) counts the rows a pass tried. `raced` means
+the row changed under the compare-and-set; `suppressed` means a row trigger
+dropped the write, as the migration 254 fence does to a public-advisory-owned
+row for the coordinator role. The unlabeled gauge
+`eshu_dp_collector_instance_projection_not_current_rows` holds the enabled,
+live rows still not current after the last successful pass, exactly the rows
+the satellite read refuses; a canceled or failed pass leaves it unchanged. A
+non-zero value usually means an older coordinator binary is still writing, or a
+public-advisory-owned instance while the policy is no longer explicit (declare
+the policy again). Each pass runs inside one `collector_instance_projection.repair`
+span with the counts and the outcome as attributes.
 
 ### Parked batch-claim loop
 

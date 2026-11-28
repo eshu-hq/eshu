@@ -443,3 +443,10 @@ func registerWorkflowClaimStats() {
 		contract.LogKeyWorkflowStatsRows,
 	)
 }
+
+// registerCollectorInstanceProjectionSpans appends the #11715 collector
+// instance projection repair pass span, unconditionally at the end and
+// independent of every earlier step.
+func registerCollectorInstanceProjectionSpans() {
+	spanNames = append(spanNames, contract.SpanCollectorInstanceProjectionRepair)
+}

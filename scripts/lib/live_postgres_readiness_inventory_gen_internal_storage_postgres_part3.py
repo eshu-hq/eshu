@@ -266,6 +266,14 @@ TABLE = {
             "TestPublicAdvisoryReconcileRefusesGHSALive",
             "TestPublicAdvisoryReconcileThroughStoreRefusesGHSAConfigLive",
         ),
+        "go/internal/storage/postgres/public_advisory_projection_live_test.go": (
+            "TestPublicAdvisoryProjectionOwnedInstanceCurrentLive",
+            "TestCollectorInstanceProjectionSweepClassifiesFencedAndCountsRefusedRowsLive",
+        ),
+        "go/internal/storage/postgres/public_advisory_projection_matrix_live_test.go": (
+            "TestPublicAdvisoryProjectionUpgradeBackfillAndMixedVersionLive",
+            "TestPublicAdvisoryProjectionRefusesMalformedAndWritesNothingLive",
+        ),
         "go/internal/storage/postgres/recovery_refinalize_delta_active_fence_live_test.go": (
             "TestRefinalizeDeltaActiveRollsBackReindexWithTheTransaction",
             "TestRefinalizeDeltaActiveReindexLockContention",

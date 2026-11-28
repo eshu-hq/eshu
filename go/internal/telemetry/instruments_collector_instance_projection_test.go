@@ -5,6 +5,7 @@ package telemetry
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -48,26 +49,28 @@ func projectionRepairPoints(t *testing.T, reader *sdkmetric.ManualReader, name s
 
 // TestCollectorInstanceProjectionRepairRecordsPassRowsAndBacklog pins the
 // #11715 repair signals: one pass counter by closed outcome, one row counter
-// split into repaired and raced, and a gauge of rows still not current.
+// split into repaired, raced, and suppressed, and a gauge of enabled live rows
+// still not current.
 func TestCollectorInstanceProjectionRepairRecordsPassRowsAndBacklog(t *testing.T) {
 	t.Parallel()
 
 	instruments, reader := testBaselineInstruments(t)
 	ctx := context.Background()
-	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairSuccess, 3, 1, 1)
-	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairSuccess, 0, 0, 0)
-	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairError, 2, 0, 7)
+	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairSuccess, 3, 1, 2, 1)
+	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairSuccess, 0, 0, 0, 0)
+	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairError, 2, 0, 0, 7)
+	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairCanceled, 1, 0, 1, 9)
 
 	passes := projectionRepairPoints(t, reader, "eshu_dp_collector_instance_projection_repair_passes_total")
-	if passes["success"] != 2 || passes["error"] != 1 || len(passes) != 2 {
-		t.Fatalf("passes = %v, want success=2 error=1", passes)
+	if passes["success"] != 2 || passes["error"] != 1 || passes["canceled"] != 1 || len(passes) != 3 {
+		t.Fatalf("passes = %v, want success=2 error=1 canceled=1", passes)
 	}
 	rows := projectionRepairPoints(t, reader, "eshu_dp_collector_instance_projection_repair_rows_total")
-	if rows["repaired"] != 5 || rows["raced"] != 1 || len(rows) != 2 {
-		t.Fatalf("rows = %v, want repaired=5 raced=1 and no other outcome", rows)
+	if rows["repaired"] != 6 || rows["raced"] != 1 || rows["suppressed"] != 3 || len(rows) != 3 {
+		t.Fatalf("rows = %v, want repaired=6 raced=1 suppressed=3 and no other outcome", rows)
 	}
-	// The gauge holds the last successful pass's value; an error pass does not
-	// overwrite it, because it did not measure the backlog.
+	// The gauge holds the last successful pass's value; an error or canceled
+	// pass does not overwrite it, because it did not measure the backlog.
 	backlog := projectionRepairPoints(t, reader, "eshu_dp_collector_instance_projection_not_current_rows")
 	if got, ok := backlog[""]; !ok || got != 0 {
 		t.Fatalf("not current gauge = %v, want 0 from the last successful pass", backlog)
@@ -77,9 +80,9 @@ func TestCollectorInstanceProjectionRepairRecordsPassRowsAndBacklog(t *testing.T
 func TestCollectorInstanceProjectionRepairOutcomesAreClosed(t *testing.T) {
 	t.Parallel()
 
-	want := []string{"success", "error"}
+	want := []string{"success", "error", "canceled"}
 	got := CollectorInstanceProjectionRepairOutcomes()
-	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+	if !slices.Equal(got, want) {
 		t.Fatalf("CollectorInstanceProjectionRepairOutcomes() = %v, want %v", got, want)
 	}
 	got[0] = "mutated"
@@ -93,6 +96,6 @@ func TestCollectorInstanceProjectionRepairIsNilSafe(t *testing.T) {
 	t.Parallel()
 
 	var nilInstruments *Instruments
-	nilInstruments.RecordCollectorInstanceProjectionRepair(context.Background(), CollectorInstanceProjectionRepairSuccess, 1, 1, 1)
-	(&Instruments{}).RecordCollectorInstanceProjectionRepair(context.Background(), CollectorInstanceProjectionRepairSuccess, 1, 1, 1)
+	nilInstruments.RecordCollectorInstanceProjectionRepair(context.Background(), CollectorInstanceProjectionRepairSuccess, 1, 1, 1, 1)
+	(&Instruments{}).RecordCollectorInstanceProjectionRepair(context.Background(), CollectorInstanceProjectionRepairSuccess, 1, 1, 1, 1)
 }

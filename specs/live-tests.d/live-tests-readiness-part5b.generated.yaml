@@ -9,6 +9,16 @@ tests:
     class: postgres_ci
     reason: "#9959 disposable PostgreSQL proof that reconcile_public_advisories_v1 refuses every ghsa target with the original unsupported-source error and no rows while osv still registers, and that a config the workflow ghsa validator accepts is refused through the store; isolated bootstrapped schema per test"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/public_advisory_projection_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11715 disposable PostgreSQL 18 proof that reconcile_public_advisories_v1 (migration 368) projects extension_hosted and the scan interval onto a public-advisory-owned collector_instances row that the migration 254 fence hides from a contracted non-owner coordinator: after one tick the owned row is current with the golden values, the repair sweep finds nothing, and the column-granted reader read equals core's list; and the sweep counts a fenced owned row as suppressed rather than raced and as refused backlog, repairs disabled and deactivated rows without counting them, and finds nothing after the definer backfills the owned row; isolated bootstrapped database per test"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/public_advisory_projection_matrix_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11715 disposable PostgreSQL 18 matrix for the migration 368 reconcile_public_advisories_v1 body under a contracted non-owner coordinator: an upgrade backfill on the same-revision fast path keeps the fingerprint, every authority epoch, and updated_at; the stored fingerprint equals one computed from the projection-less payload; the slow path, an old-binary advance followed by a new tick, a duplicate-key and HTML-character document, and a removal each leave the owned row current; every malformed projection shape raises and writes nothing; a wrong digest and the int64 bounds do not raise and write nothing; and a direct coordinator UPDATE of the owned row's projection still affects zero rows; isolated bootstrapped database per test"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/recovery_refinalize_delta_active_fence_live_test.go
     tag: ~
     class: postgres_ci

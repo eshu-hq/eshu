@@ -428,9 +428,12 @@ import (
 // 367_collector_instances_projection.sql (#11715) adds the typed
 // collector_instances projection columns and the generated freshness flag.
 // Count 393 is 392 plus 367.
+// 368_scanner_public_advisory_projection.sql (#11715) replaces
+// reconcile_public_advisories_v1 in place so it stores the Go-derived
+// projection on public-advisory-owned rows. Count 394 is 393 plus 368.
 const (
-	goldenBootstrapDefinitionsDigest = "50a92cc043c4a410c89dd4348d7f5dd8e75f03e3cac0b5466204dd9621ba081d"
-	goldenBootstrapDefinitionsCount  = 393
+	goldenBootstrapDefinitionsDigest = "aca6c691e2b13db923e5a5d0338390492ca52516037d55bbafdf30691522c8d2"
+	goldenBootstrapDefinitionsCount  = 394
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

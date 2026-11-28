@@ -20,8 +20,12 @@ const (
 	CollectorInstanceProjectionRepairSuccess = "success"
 	// CollectorInstanceProjectionRepairError: a read or write failed and the
 	// pass stopped. Rows it did not reach stay not current; the satellite
-	// reader refuses them.
+	// reader refuses an enabled live one.
 	CollectorInstanceProjectionRepairError = "error"
+	// CollectorInstanceProjectionRepairCanceled: the coordinator shut down
+	// mid-pass (the pass context is done and the error wraps
+	// context.Canceled). Nothing failed; the next run resumes the sweep.
+	CollectorInstanceProjectionRepairCanceled = "canceled"
 )
 
 // Closed row outcomes of one repair pass: the outcome label of
@@ -30,15 +34,23 @@ const (
 	// collectorInstanceProjectionRowRepaired: the compare-and-set wrote the
 	// projection and the row is now current.
 	collectorInstanceProjectionRowRepaired = "repaired"
-	// collectorInstanceProjectionRowRaced: the compare-and-set matched no row,
-	// because the configuration changed after the read, another writer made
-	// the row current first, or a row-level fence suppressed the update.
+	// collectorInstanceProjectionRowRaced: the compare-and-set matched no row
+	// because the row changed under it: its configuration changed after the
+	// read, another writer made it current first, or it was deleted.
 	collectorInstanceProjectionRowRaced = "raced"
+	// collectorInstanceProjectionRowSuppressed: the compare-and-set matched no
+	// row, yet a re-read finds the row still not current with the same
+	// digest: a row-level trigger dropped the write. The migration 254 fence
+	// does this to a public-advisory-owned row for any role that does not own
+	// scanner_advisory_owned_instances; only the protected reconcile can
+	// project such a row.
+	collectorInstanceProjectionRowSuppressed = "suppressed"
 )
 
 var collectorInstanceProjectionRepairOutcomes = [...]string{
 	CollectorInstanceProjectionRepairSuccess,
 	CollectorInstanceProjectionRepairError,
+	CollectorInstanceProjectionRepairCanceled,
 }
 
 // CollectorInstanceProjectionRepairOutcomes returns the closed, ordered pass
@@ -60,14 +72,14 @@ func registerCollectorInstanceProjectionRepair(meter metric.Meter, inst *Instrum
 	}
 	if inst.CollectorInstanceProjectionRepairRows, err = meter.Int64Counter(
 		"eshu_dp_collector_instance_projection_repair_rows_total",
-		metric.WithDescription("collector_instances rows the projection repair sweep tried, by closed outcome repaired or raced (#11715)"),
+		metric.WithDescription("collector_instances rows the projection repair sweep tried, by closed outcome repaired, raced, or suppressed (#11715)"),
 		metric.WithUnit("{row}"),
 	); err != nil {
 		return fmt.Errorf("register CollectorInstanceProjectionRepairRows counter: %w", err)
 	}
 	if inst.CollectorInstanceProjectionNotCurrentRows, err = meter.Int64Gauge(
 		"eshu_dp_collector_instance_projection_not_current_rows",
-		metric.WithDescription("collector_instances rows whose projection was still not current after the last successful repair pass; the satellite reader refuses an enabled one (#11715)"),
+		metric.WithDescription("enabled, live collector_instances rows whose projection was still not current after the last successful repair pass: the rows the satellite reader refuses (#11715)"),
 		metric.WithUnit("{row}"),
 	); err != nil {
 		return fmt.Errorf("register CollectorInstanceProjectionNotCurrentRows gauge: %w", err)
@@ -76,12 +88,13 @@ func registerCollectorInstanceProjectionRepair(meter metric.Meter, inst *Instrum
 }
 
 // RecordCollectorInstanceProjectionRepair records one repair pass: the pass
-// outcome, the rows it repaired and the rows whose compare-and-set raced, and,
-// on success only, the rows still not current after it. An error pass did not
-// measure the backlog, so it leaves the gauge at the last measured value. Row
-// counts add no series when zero. Labels stay outcome-only: no instance id or
-// collector kind becomes a label. Nil instruments skip the signal.
-func (inst *Instruments) RecordCollectorInstanceProjectionRepair(ctx context.Context, outcome string, repaired, raced, notCurrent int64) {
+// outcome, the rows it repaired, the rows whose compare-and-set raced, the rows
+// a row-level trigger suppressed, and, on success only, the enabled live rows
+// still not current after it. An error or canceled pass did not measure the
+// backlog, so it leaves the gauge at the last measured value. Row counts add
+// no series when zero. Labels stay outcome-only: no instance id or collector
+// kind becomes a label. Nil instruments skip the signal.
+func (inst *Instruments) RecordCollectorInstanceProjectionRepair(ctx context.Context, outcome string, repaired, raced, suppressed, notCurrent int64) {
 	if inst == nil {
 		return
 	}
@@ -94,6 +107,9 @@ func (inst *Instruments) RecordCollectorInstanceProjectionRepair(ctx context.Con
 		}
 		if raced > 0 {
 			inst.CollectorInstanceProjectionRepairRows.Add(ctx, raced, metric.WithAttributes(AttrOutcome(collectorInstanceProjectionRowRaced)))
+		}
+		if suppressed > 0 {
+			inst.CollectorInstanceProjectionRepairRows.Add(ctx, suppressed, metric.WithAttributes(AttrOutcome(collectorInstanceProjectionRowSuppressed)))
 		}
 	}
 	if outcome == CollectorInstanceProjectionRepairSuccess && inst.CollectorInstanceProjectionNotCurrentRows != nil {

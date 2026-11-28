@@ -91,6 +91,7 @@ var registrationSteps = []func(){
 	registerReducerBatchWorkerOccupancy,
 	registerSupplyChainImpactPassOutcome,
 	registerSupplyChainImpactFanOutSite,
+	registerCollectorInstanceProjectionSpans,
 }
 
 func init() {

@@ -260,4 +260,7 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// interval projection of collector_instances.configuration and the
 	// generated projection_current freshness flag.
 	"collector_instances_projection",
+	// Migration 368 (#11715) replaces reconcile_public_advisories_v1 in place
+	// so it stores the Go-derived projection on public-advisory-owned rows.
+	"scanner_public_advisory_projection",
 }

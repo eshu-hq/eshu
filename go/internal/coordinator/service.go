@@ -39,15 +39,6 @@ type Store interface {
 	ExpireStaleOpenRuns(context.Context, time.Time, time.Duration) ([]workflow.ExpiredStaleRunItem, error)
 }
 
-// CollectorInstanceProjectionRepairer is the durable surface that repairs the
-// typed extension_hosted and scan interval projection of collector_instances
-// rows another writer left without one (#11715). Like [SlotProgressStore] it
-// is separate from [Store], so a store without it keeps reconciling: the
-// satellite collector-failure reader refuses rows that are not current.
-type CollectorInstanceProjectionRepairer interface {
-	RepairCollectorInstanceProjections(context.Context) (workflow.CollectorInstanceProjectionRepair, error)
-}
-
 // GovernanceAuditAppender records validation-safe hosted governance audit events.
 type GovernanceAuditAppender interface {
 	Append(context.Context, []governanceaudit.Event) error
@@ -427,31 +418,4 @@ func (s Service) runReconcile(ctx context.Context) error {
 		)
 	}
 	return nil
-}
-
-// repairCollectorInstanceProjections runs one repair pass after a successful
-// reconcile when the store supports it. The store counts the pass on its
-// instruments. A failure is logged and does not fail the tick: a reconcile
-// error ends Run, and the satellite reader already fails closed on a row that
-// is not current.
-func (s Service) repairCollectorInstanceProjections(ctx context.Context) {
-	repairer, ok := s.Store.(CollectorInstanceProjectionRepairer)
-	if !ok {
-		return
-	}
-	result, err := repairer.RepairCollectorInstanceProjections(ctx)
-	if s.Logger == nil {
-		return
-	}
-	if err != nil {
-		s.Logger.Warn("collector instance projection repair failed; rows not current stay refused by the satellite reader",
-			"error", err)
-		return
-	}
-	if result.NotCurrent > 0 {
-		s.Logger.Warn("collector instance projection rows still not current after repair",
-			"repaired_rows", result.Repaired,
-			"raced_rows", result.Raced,
-			"not_current_rows", result.NotCurrent)
-	}
 }

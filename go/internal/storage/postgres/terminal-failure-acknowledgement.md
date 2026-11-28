@@ -86,16 +86,40 @@ with `deriveCollectorInstanceProjection` (the same helper
 `listCoordinatorCollectorInstances` uses), and writes both in the same upsert.
 The raw document is never the input: duplicate or case-variant keys make the raw
 and stored texts derive differently. After each successful reconcile the
-coordinator runs `RepairCollectorInstanceProjections`, a keyset sweep of rows
-that are not current. Each row is one autocommit compare-and-set that matches
-only while the stored configuration still hashes to the digest it derived from.
-A writer without the projection (an older coordinator, the public-advisory
-`SECURITY DEFINER` reconcile, a direct INSERT) leaves the row not current until
-the sweep repairs it. On an instance adopted by the public-advisory policy, the
-migration 254 row fence drops any write by a role that does not own
-`scanner_advisory_owned_instances`, the sweep's compare-and-set included. Such
-a row counts as raced on every pass and stays refused until an owner-role
-writer projects it.
+coordinator runs `RepairCollectorInstanceProjections`, a keyset sweep of every
+row that is not current, disabled and deactivated rows included. Each row is one
+autocommit compare-and-set that matches only while the stored configuration
+still hashes to the digest it derived from. A writer without the projection (an
+older coordinator, a direct INSERT) leaves the row not current until the sweep
+repairs it.
+
+On an instance adopted by the public-advisory policy, the migration 254 row
+fence drops any write by a role that does not own
+`scanner_advisory_owned_instances`. Every contracted coordinator is such a role,
+so neither its upsert nor the sweep can project an owned row. Migration 368
+therefore replaces `eshu_security.reconcile_public_advisories_v1` in place:
+`ReconcilePublicAdvisoryRegistrations` derives each projection in Go from the
+canonical text and sends it on the element as `projection`, and the definer
+stores it with the same compare-and-set on both the same-revision fast path and
+the slow path. The policy fingerprint leaves the `projection` key out, so the
+first tick after an upgrade backfills an owned row without a revision or epoch
+bump.
+
+A row the fence still suppresses is counted as `suppressed`, not `raced`: on a
+compare-and-set miss the sweep re-reads the row, and a row still not current
+with the same digest means a trigger dropped the write. Two classes remain:
+
+- An owned instance removed from the policy before the upgrade. The definer
+  disabled it, so the reader never refuses it and it is not backlog.
+- An owned instance while the policy is no longer explicit, so the definer is
+  not called. The row is enabled, the reader refuses it, and the
+  `eshu_dp_collector_instance_projection_not_current_rows` gauge and the
+  not-current Warn stay raised. Declare the policy again; the next tick
+  projects it.
+
+Migration 368 must be applied before the new coordinator binary runs. A new
+binary against the 254 body fails with `public advisory policy revision
+conflict` and its Run exits.
 
 Core issues no grant. The satellite role is granted named columns only:
 

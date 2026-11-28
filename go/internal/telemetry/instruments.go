@@ -2969,12 +2969,13 @@ type Instruments struct {
 
 	// CollectorInstanceProjectionRepairPasses counts the workflow
 	// coordinator's collector_instances projection repair passes (#11715) by
-	// closed outcome (success, error). CollectorInstanceProjectionRepairRows
-	// counts the rows a pass tried by outcome: repaired (the compare-and-set
-	// made the row current) or raced (it matched no row). The
-	// CollectorInstanceProjectionNotCurrentRows gauge is the count still not
-	// current after the last successful pass; the satellite collector-failure
-	// reader refuses an enabled row that is not current.
+	// closed outcome (success, error, canceled).
+	// CollectorInstanceProjectionRepairRows counts the rows a pass tried by
+	// outcome: repaired (the compare-and-set made the row current), raced (the
+	// row changed under it), or suppressed (a row-level trigger dropped the
+	// write). The CollectorInstanceProjectionNotCurrentRows gauge is the count
+	// of enabled, live rows still not current after the last successful pass:
+	// exactly the rows the satellite collector-failure reader refuses.
 	CollectorInstanceProjectionRepairPasses   metric.Int64Counter
 	CollectorInstanceProjectionRepairRows     metric.Int64Counter
 	CollectorInstanceProjectionNotCurrentRows metric.Int64Gauge

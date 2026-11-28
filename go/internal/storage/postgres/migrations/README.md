@@ -452,26 +452,13 @@ with a DROP-object control, and
 sibling probe. Evidence:
 (#10050).
 
-## Migration 367: collector_instances projection
+## Migrations 367 and 368: collector_instances projection
 
-`367_collector_instances_projection.sql` adds `extension_hosted`,
-`scan_interval_ns`, `projection_version`, `projection_source_sha256`, and a
-STORED generated `projection_current` flag over the IMMUTABLE digest function
-`collector_instance_configuration_sha256`. The plain columns are catalog-only;
-the generated column rewrites `collector_instances` once under ACCESS EXCLUSIVE
-on that table alone (about 7 ms for 1,000 rows on local PostgreSQL 18). While
-the lock waits, reconcile and the scanner admission reads of the table queue
-for up to the 5 s lock_timeout per attempt. A re-run skips every column but
-still takes the lock briefly on each local start.
-
-There is no CHECK, NOT NULL, or default: a CHECK failure prints the failing row,
-configuration included, into the server log. Keep the function's default PUBLIC
-EXECUTE; revoking it fails every non-owner write. To change the derivation,
-bump `CollectorInstanceProjectionVersion` and ship a migration that drops and
-re-adds `projection_current` with the new literal; the Go repair sweep then
-re-projects every row. Rollback needs no data change: an older binary names
-explicit columns, and its configuration writes only turn rows not current.
-Contract and reader grant: `../terminal-failure-acknowledgement.md`.
+Lock level, grants, rollout order, and rollback for the typed
+`collector_instances` projection (367) and the in-place
+`reconcile_public_advisories_v1` replacement that projects
+public-advisory-owned rows (368, apply before the new coordinator binary):
+[`collector-instance-projection.md`](collector-instance-projection.md).
 
 ## Verification
 
