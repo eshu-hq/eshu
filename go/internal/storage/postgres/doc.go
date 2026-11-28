@@ -446,6 +446,15 @@
 // derived scope refuses while its parent has an open tombstone. See
 // derived-scope-retirement.md (#10054).
 //
+// ReconcileCollectorInstances writes each collector instance's
+// extension_hosted and scan interval projection in the same upsert as its
+// configuration, derived from the jsonb-canonical text by the helper the
+// status reader shares, at CollectorInstanceProjectionVersion.
+// RepairCollectorInstanceProjections is a single-row compare-and-set sweep of
+// rows whose generated projection_current flag is false. A satellite reader
+// granted only the projection columns refuses a row that is not current. See
+// terminal-failure-acknowledgement.md (#11715).
+//
 // SupplyChainImpactSupportsBackfill fills supply_chain_impact_finding_supports
 // and sets the readiness marker only after a verification found no live finding
 // without a support and no support of a tombstoned fact. The verification is

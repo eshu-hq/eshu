@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -15,7 +16,12 @@ import (
 func TestWorkflowControlStoreReconcileCollectorInstancesAcceptsDisabledHostedRegistrations(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{}
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{
+		rows: [][]any{
+			{int64(1), `{"targets": [{}]}`, sql.NullString{}},
+			{int64(2), `{"targets": [{}]}`, sql.NullString{}},
+		},
+	}}}
 	store := NewWorkflowControlStore(db)
 	now := time.Date(2026, time.June, 3, 13, 30, 0, 0, time.UTC)
 

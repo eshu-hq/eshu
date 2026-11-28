@@ -256,3 +256,17 @@ func validateJSONDocument(field, raw string) error {
 	}
 	return nil
 }
+
+// CollectorInstanceProjectionRepair reports one pass of the durable store's
+// collector_instances projection repair (#11715): the typed extension_hosted
+// and scan interval columns the satellite collector-failure reader reads in
+// place of configuration. Repaired rows became current. Raced rows matched no
+// row at write time: the configuration changed after the read, another writer
+// made the row current first, or a row-level fence suppressed the update.
+// NotCurrent is the recount after the pass, and zero without a recount when
+// the pass found nothing to repair.
+type CollectorInstanceProjectionRepair struct {
+	Repaired   int
+	Raced      int
+	NotCurrent int
+}

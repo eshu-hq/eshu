@@ -425,9 +425,12 @@ import (
 // 366_supply_chain_impact_supports_covering_winner_idx.sql (#11120 lane A)
 // adds the covering winner index for the TOP-1-per-key probe rewrite.
 // Count 392 is 391 plus 366.
+// 367_collector_instances_projection.sql (#11715) adds the typed
+// collector_instances projection columns and the generated freshness flag.
+// Count 393 is 392 plus 367.
 const (
-	goldenBootstrapDefinitionsDigest = "8f5000dfb4d3125bf0242c381a461eb766164df96d75022f75e3c16358926dae"
-	goldenBootstrapDefinitionsCount  = 392
+	goldenBootstrapDefinitionsDigest = "50a92cc043c4a410c89dd4348d7f5dd8e75f03e3cac0b5466204dd9621ba081d"
+	goldenBootstrapDefinitionsCount  = 393
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

@@ -344,6 +344,12 @@ because schedulers stop at the first error. One predicate enforces it:
   never a silent clock fallback. Keep `Metrics` fakes in step when you add a
   `Record*` method (#9776).
 
+- **collector_instances projection repair** → `service.go` owns the optional
+  `CollectorInstanceProjectionRepairer` and calls it once after a successful
+  `ReconcileCollectorInstances`. Keep it best-effort: a repair error must not
+  end `Run`, because the satellite reader already fails closed. Do not add the
+  method to `Store` or `workflow.ControlStore` (#11715).
+
 - **NVD baseline plan rows** → `createWorkflowWork` (`scheduled_work.go`) derives
   the per-year plans from the authorized items with
   `vulnerability.NVDBaselinePlans` and `admitWorkflowWork` hands them to the

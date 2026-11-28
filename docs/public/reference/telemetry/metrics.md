@@ -192,6 +192,18 @@ failure counts in both). The counter
 `acknowledged`, `duplicate`, `refused`) counts acknowledgement requests on the
 API.
 
+The workflow coordinator repairs the typed `collector_instances` projection the
+satellite collector-failure reader uses in place of `configuration` (#11715).
+`eshu_dp_collector_instance_projection_repair_passes_total` (label `outcome`:
+`success`, `error`) counts passes, and
+`eshu_dp_collector_instance_projection_repair_rows_total` (label `outcome`:
+`repaired`, `raced`) counts the rows a pass tried. The unlabeled gauge
+`eshu_dp_collector_instance_projection_not_current_rows` holds the rows still
+not current after the last successful pass. A non-zero value means the
+satellite read refuses those instances. Common causes are an older coordinator
+binary still writing, or a public-advisory instance whose row fence drops the
+repair.
+
 ### Parked batch-claim loop
 
 When claim shapes freeze while the process stays healthy, read

@@ -85,6 +85,16 @@ not read the graph on the collection goroutine; `telemetry/snapshot` refreshes t
 
 #### Counters (Int64)
 
+`CollectorInstanceProjectionRepairPasses`
+(`eshu_dp_collector_instance_projection_repair_passes_total`, label `outcome`)
+and `CollectorInstanceProjectionRepairRows`
+(`eshu_dp_collector_instance_projection_repair_rows_total`, label `outcome`
+repaired or raced) count the coordinator's `collector_instances` projection
+repair. The synchronous gauge `CollectorInstanceProjectionNotCurrentRows`
+(`eshu_dp_collector_instance_projection_not_current_rows`) holds the rows still
+not current after the last successful pass (#11715). All three are recorded by
+`RecordCollectorInstanceProjectionRepair`.
+
 `CrossScopeCompletionSuppressed` (`eshu_dp_cross_scope_completion_suppressed_total`,
 label `domain`) counts producer passes whose ack adds no cross-scope completion
 event because nothing a consumer reads changed (#10972 PR-4, ci_cd today; see

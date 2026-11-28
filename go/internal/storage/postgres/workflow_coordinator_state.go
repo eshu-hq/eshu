@@ -73,8 +73,12 @@ END
 $workflow_run_completeness$;
 CREATE INDEX IF NOT EXISTS workflow_run_completeness_status_idx
     ON workflow_run_completeness (status, updated_at DESC);
-`
+` + collectorInstanceProjectionSchemaSQL
 
+// upsertCollectorInstanceQuery writes one desired instance. $8 is the
+// jsonb-canonical configuration text, and $10 to $13 are its projection
+// (#11715), derived in Go from that same text, so configuration and its
+// projection always land in one statement.
 const upsertCollectorInstanceQuery = `
 INSERT INTO collector_instances (
     instance_id,
@@ -88,11 +92,16 @@ INSERT INTO collector_instances (
     last_observed_at,
     deactivated_at,
     created_at,
-    updated_at
+    updated_at,
+    extension_hosted,
+    scan_interval_ns,
+    projection_version,
+    projection_source_sha256
 ) VALUES (
     $1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8::jsonb, $9::timestamptz,
     CASE WHEN $4 THEN NULL ELSE $9::timestamptz END,
-    $9::timestamptz, $9::timestamptz
+    $9::timestamptz, $9::timestamptz,
+    $10::boolean, $11::bigint, $12::integer, $13::bytea
 )
 ON CONFLICT (instance_id) DO UPDATE
 SET collector_kind = EXCLUDED.collector_kind,
@@ -104,7 +113,11 @@ SET collector_kind = EXCLUDED.collector_kind,
     configuration = EXCLUDED.configuration,
     last_observed_at = EXCLUDED.last_observed_at,
     deactivated_at = EXCLUDED.deactivated_at,
-    updated_at = EXCLUDED.updated_at
+    updated_at = EXCLUDED.updated_at,
+    extension_hosted = EXCLUDED.extension_hosted,
+    scan_interval_ns = EXCLUDED.scan_interval_ns,
+    projection_version = EXCLUDED.projection_version,
+    projection_source_sha256 = EXCLUDED.projection_source_sha256
 `
 
 const deactivateStaleCollectorInstancesQuery = `
@@ -162,7 +175,10 @@ func WorkflowCoordinatorStateSchemaSQL() string {
 }
 
 // ReconcileCollectorInstances applies declarative desired collector instances
-// into durable coordinator state.
+// into durable coordinator state. Each row's extension_hosted and scan
+// interval projection (#11715) is derived from the configuration text
+// PostgreSQL stores, read in one statement before the transaction opens so no
+// second connection is held while it is open, and written in the same upsert.
 func (s *WorkflowControlStore) ReconcileCollectorInstances(
 	ctx context.Context,
 	observedAt time.Time,
@@ -175,6 +191,19 @@ func (s *WorkflowControlStore) ReconcileCollectorInstances(
 		if err := instance.Validate(); err != nil {
 			return fmt.Errorf("reconcile collector instances: %w", err)
 		}
+	}
+
+	now := observedAt.UTC()
+	materialized := make([]workflow.CollectorInstance, 0, len(desired))
+	documents := make([]string, 0, len(desired))
+	for _, instance := range desired {
+		row := instance.Materialize(now)
+		materialized = append(materialized, row)
+		documents = append(documents, row.Configuration)
+	}
+	canonical, err := canonicalizeCollectorConfigurations(ctx, s.database, documents)
+	if err != nil {
+		return fmt.Errorf("reconcile collector instances: %w", err)
 	}
 
 	execTarget := s.database
@@ -191,26 +220,30 @@ func (s *WorkflowControlStore) ReconcileCollectorInstances(
 	}
 	defer func() { _ = rollback() }()
 
-	now := observedAt.UTC()
 	ids := make([]string, 0, len(desired))
-	for _, instance := range desired {
-		materialized := instance.Materialize(now)
+	for i, row := range materialized {
+		configuration := canonical[i]
+		projection := deriveCollectorInstanceProjection(configuration.text, configuration.scanInterval)
 		if _, err := execTarget.ExecContext(
 			ctx,
 			upsertCollectorInstanceQuery,
-			materialized.InstanceID,
-			string(materialized.CollectorKind),
-			string(materialized.Mode),
-			materialized.Enabled,
-			materialized.Bootstrap,
-			materialized.ClaimsEnabled,
-			materialized.DisplayName,
-			materialized.Configuration,
-			materialized.LastObservedAt,
+			row.InstanceID,
+			string(row.CollectorKind),
+			string(row.Mode),
+			row.Enabled,
+			row.Bootstrap,
+			row.ClaimsEnabled,
+			row.DisplayName,
+			configuration.text,
+			row.LastObservedAt,
+			projection.extensionHosted,
+			projection.scanIntervalNanoseconds(),
+			CollectorInstanceProjectionVersion,
+			collectorInstanceConfigurationSHA256(configuration.text),
 		); err != nil {
-			return fmt.Errorf("reconcile collector instances: upsert %s: %w", materialized.InstanceID, err)
+			return fmt.Errorf("reconcile collector instances: upsert %s: %w", row.InstanceID, err)
 		}
-		ids = append(ids, materialized.InstanceID)
+		ids = append(ids, row.InstanceID)
 	}
 	if len(ids) == 0 {
 		ids = []string{""}

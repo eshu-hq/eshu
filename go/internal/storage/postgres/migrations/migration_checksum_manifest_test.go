@@ -568,6 +568,9 @@ var migrationShippedChecksums = map[string]string{
 	// probe (identifier prefix plus the complete ranking order as key
 	// columns), built CONCURRENTLY.
 	"366_supply_chain_impact_supports_covering_winner_idx.sql": "c5798020894edf272bb978fbdc97d372b1e7d2c4a9184144f4864bb1a604b717",
+	// #11715: the typed extension_hosted and scan interval projection of
+	// collector_instances.configuration plus its fail-closed freshness flag.
+	"367_collector_instances_projection.sql": "e312d2df235da5fe529fa2214795d7ddb99017e962e6f840839028c571911478",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

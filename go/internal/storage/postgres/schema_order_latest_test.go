@@ -256,4 +256,8 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// ranking order as key columns, built CONCURRENTLY (migrations 354 and
 	// 363 stay for the pre-marker fallback and the chunked-full path).
 	"supply_chain_impact_supports_covering_winner_idx",
+	// Migration 367 (#11715) adds the typed extension_hosted and scan
+	// interval projection of collector_instances.configuration and the
+	// generated projection_current freshness flag.
+	"collector_instances_projection",
 }

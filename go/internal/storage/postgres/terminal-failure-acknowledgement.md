@@ -63,3 +63,78 @@ for an instance with no acknowledgement. Both keep the
 with no Sort.
 
 Plan and cost: (#8830).
+
+## Satellite reader without configuration
+
+This section is the #11715 contract. `collector_instances.configuration` is free JSONB and can hold secret material,
+so a reader outside core, such as the eshu-api admin collector-failure list, must
+not be granted it. That reader needs two values derived from it: whether the
+instance is extension-hosted, and its scan interval. Migration 367 stores both
+as typed columns, plus a generated `projection_current` flag:
+
+| Column | Meaning |
+| --- | --- |
+| `extension_hosted` | `activation.IsConfiguration` of the stored configuration text. |
+| `scan_interval_ns` | `scan_interval` in nanoseconds when set and readable; NULL when unset or unreadable, which the window treats as zero. |
+| `projection_version` | Derivation version, `CollectorInstanceProjectionVersion` (1). |
+| `projection_source_sha256` | SHA-256 of the configuration text the derivation ran on. Never granted. |
+| `projection_current` | TRUE only when the digest matches the stored configuration and the version is 1. |
+
+`ReconcileCollectorInstances` reads the jsonb-canonical text of each desired
+configuration in one statement before its transaction, derives the projection
+with `deriveCollectorInstanceProjection` (the same helper
+`listCoordinatorCollectorInstances` uses), and writes both in the same upsert.
+The raw document is never the input: duplicate or case-variant keys make the raw
+and stored texts derive differently. After each successful reconcile the
+coordinator runs `RepairCollectorInstanceProjections`, a keyset sweep of rows
+that are not current. Each row is one autocommit compare-and-set that matches
+only while the stored configuration still hashes to the digest it derived from.
+A writer without the projection (an older coordinator, the public-advisory
+`SECURITY DEFINER` reconcile, a direct INSERT) leaves the row not current until
+the sweep repairs it. On an instance adopted by the public-advisory policy, the
+migration 254 row fence drops any write by a role that does not own
+`scanner_advisory_owned_instances`, the sweep's compare-and-set included. Such
+a row counts as raced on every pass and stays refused until an owner-role
+writer projects it.
+
+Core issues no grant. The satellite role is granted named columns only:
+
+```sql
+GRANT SELECT (instance_id, collector_kind, enabled, deactivated_at,
+              extension_hosted, scan_interval_ns, projection_current)
+    ON collector_instances TO eshu_api_admin_read;
+GRANT SELECT (work_item_id, collector_kind, collector_instance_id, scope_id,
+              status, updated_at, last_failure_class, last_failure_operation)
+    ON workflow_work_items TO eshu_api_admin_read;
+GRANT SELECT (collector_kind, collector_instance_id, scope_id, failure_class,
+              failure_at, acknowledged_at)
+    ON collector_terminal_failure_acknowledgements TO eshu_api_admin_read;
+```
+
+`last_failure_message` and `last_failure_status_code` carry provider text and
+stay ungranted. With this grant, `SELECT configuration`, `SELECT *`, a
+whole-row reference, `row_to_json`, and configuration in a `WHERE` clause all
+fail with SQLSTATE 42501.
+
+The reference instance read is:
+
+```sql
+SELECT enabled, deactivated_at, extension_hosted, scan_interval_ns, projection_current
+FROM collector_instances
+WHERE instance_id = $1 AND collector_kind = $2
+```
+
+Read the result with these rules:
+
+1. No row, `enabled = FALSE`, or a non-NULL `deactivated_at` returns the empty
+   page, as `ListTerminalFailures` does.
+2. An enabled, live row whose `projection_current` is not TRUE is a store error.
+   Never substitute a default interval or hosted flag, and never return an empty
+   page for it.
+3. Otherwise the window is `terminalFailureCutoff(asOf, scan_interval_ns)`, the
+   list is `terminalFailureListQuery`, and each class goes through
+   `collector.BoundedFailureClassForInstance` with `extension_hosted`.
+
+`collector_instance_projection_matrix_live_test.go` runs this read under a
+column-granted role and requires it to equal `ListTerminalFailures` on
+`seedListFixture`.

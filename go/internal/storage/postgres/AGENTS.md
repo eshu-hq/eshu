@@ -33,6 +33,12 @@
 - **Idempotency** — all INSERT paths use `ON CONFLICT DO NOTHING` or
   `ON CONFLICT DO UPDATE`; schema DDL uses `IF NOT EXISTS`. Do not add
   non-idempotent INSERTs or CREATE TABLE without IF NOT EXISTS. The terminal-failure acknowledgement covering rule has one definition (`workflowTerminalFailureAckCovers`, see `terminal-failure-acknowledgement.md`); never copy it into another query.
+- **collector_instances projection (#11715)** — `extension_hosted` and
+  `scan_interval_ns` have one definition, `deriveCollectorInstanceProjection`,
+  run on the stored (jsonb-canonical) configuration text, never the raw input.
+  Never derive them in SQL. A derivation change bumps
+  `CollectorInstanceProjectionVersion` together with a new migration that drops
+  and re-adds `projection_current` with the new literal.
 - **Go DDL never outruns the migrations (#7777, #7792)** — a column, index,
   table, named constraint (table-level or inline), trigger, function,
   sequence, view, materialized view, procedure, type, or domain added to a
