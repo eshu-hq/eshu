@@ -140,7 +140,7 @@ test_ifa_fault_failure_artifact_contract() {
 		rg --fixed-strings --quiet -- "${kill_evidence}" "${diagnostics_lib}" \
 			|| fail "failure diagnostics do not retain generic kill-window evidence: ${kill_evidence}"
 	done
-	local envelope_field
+	local envelope_field ledger_nornicdb_image
 	for envelope_field in fact_id scope_id generation_id fact_kind stable_fact_key schema_version \
 		collector_kind fencing_token source_confidence source_system source_fact_key source_uri \
 		source_record_id observed_at ingested_at is_tombstone payload; do
@@ -151,8 +151,12 @@ test_ifa_fault_failure_artifact_contract() {
 		|| fail "failure diagnostics do not retain the durable GCP fact inputs"
 	rg --fixed-strings --quiet -- 'backend_source_revision: "unavailable"' "${diagnostics_lib}" \
 		|| fail "failure diagnostics do not record unavailable backend source revision honestly"
-	rg --fixed-strings --quiet -- 'fix-500-e022384c@sha256:74a8ed7b36f37bdd1a7e32d8bc6aa3fa88908b7207bfa6568567ab94e4a4b3b1' "${diagnostics_lib}" \
-		|| fail "failure diagnostics do not require the proven immutable backend index"
+	# The accepted NornicDB image is the CI image ledger's runtime pin, so a
+	# ledger repin that skips the diagnostics profile fails here (#11706).
+	ledger_nornicdb_image="$(jq -er '[.runtime_allowlist[] | select(test("/nornicdb-amd64-cpu:"))] | if length == 1 then .[0] else error("expected exactly one NornicDB runtime pin") end' "${repo_root}/specs/ci-images.v1.json")" \
+		|| fail "the CI image ledger does not carry exactly one NornicDB runtime pin"
+	rg --fixed-strings --quiet -- "${ledger_nornicdb_image}" "${diagnostics_lib}" \
+		|| fail "failure diagnostics do not require the CI image ledger's immutable backend index"
 	rg --fixed-strings --quiet -- 'config --format json' "${diagnostics_lib}" \
 		|| fail "diagnostics do not derive backend provenance from rendered Compose config"
 	rg --fixed-strings --quiet -- 'NORNICDB_(NO_AUTH|DATA_DIR|HTTP_PORT|BOLT_PORT|ASYNC_WRITES_ENABLED|' "${diagnostics_lib}" \
