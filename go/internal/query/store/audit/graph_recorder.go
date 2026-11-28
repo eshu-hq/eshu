@@ -25,11 +25,12 @@ type GraphRead struct {
 // store through a branch and read back the exact Cypher and parameters it
 // chose, with no graph backend.
 //
-// Its two methods have the signatures of querycontract.GraphQuery, the port
-// every production graph store takes (Neo4jReader implements it in
-// production), so a *GraphRecorder satisfies that interface structurally
-// without this package importing querycontract. Every read through that port
-// reaches the graph backend; ClassifyGraph attributes it to StoreGraph.
+// Its two methods have the signatures of querycontract.GraphQuery, the graph
+// read port production graph stores take (Neo4jReader implements it in
+// production), so a *GraphRecorder satisfies that interface, and any narrower
+// Run-only port, structurally without this package importing querycontract.
+// Every read through that port reaches the graph backend; ClassifyGraph
+// attributes it to StoreGraph.
 //
 // Rows, when set, supplies rows for a statement instead of an empty answer, so
 // a probe can walk a multi-step store past its first read. GraphRecorder is

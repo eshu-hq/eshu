@@ -14,9 +14,10 @@ not declare. It is the layer-2 audit of the #10880 design record.
   `probes_test.go` builds a production store on it and drives one branch, then
   reads back the SQL and arguments the store actually issued.
 - `GraphRecorder` records graph reads. Its `Run` and `RunSingle` have the
-  signatures of `querycontract.GraphQuery`, the port every production graph
-  store takes, so it satisfies that port structurally and this package does not
-  import `querycontract`. It returns no rows unless its `Rows` hook supplies
+  signatures of `querycontract.GraphQuery`, the graph read port that
+  production graph stores take, so it satisfies that port structurally and this
+  package does not import `querycontract`. It also satisfies narrower `Run`-only
+  ports such as `admin.DeltaUnionGraphRunner`. It returns no rows unless its `Rows` hook supplies
   some. `ClassifyGraph` attributes each read to `graph`.
 - Content-store reads go through the existing `Recorder`. The only production
   `querycontract.ContentStore` is `query.ContentReader`, which reads Postgres
