@@ -101,9 +101,13 @@ flowchart TB
   into `source_local` projector retries.
 - **Maintenance reopen.** Each pass backfills evidence, then in one
   transaction reopens what the new evidence unlocks. A memo gate skips
-  partitions the same pass already handled; the breaker parks a pass that
-  would reopen more than half of a 20-plus pool, staying succeeded for the
-  next pass instead of flooding the queue.
+  partitions the same pass already handled. A bounded wave caps what one
+  pass reopens: on a pool of 20 or more (succeeded rows plus rows a reopen
+  already put back to work), reopen work in flight stays at half the pool.
+  Partitions the wave does not reach are written to
+  `deferred_maintenance_reopen_owed` in the same transaction. Later passes
+  replay owed partitions first, oldest first, even when the memo gate would
+  skip them, so a deferred replay is never dropped (#11728).
 
 ## Reading a stuck queue
 
@@ -112,7 +116,9 @@ flowchart TB
 - Retries surge with no successes: a failure class is burning budget —
   check the triage metadata.
 - Waves on pass cadence plus the breaker log line: a collapsed upstream
-  signal — find it, do not add workers.
+  signal — find it, do not add workers. A flat or rising
+  `eshu_dp_maintenance_reopen_owed_oldest_age_seconds` means owed replays are
+  not draining.
 - Dead letters grow: each names its cause; poison recovery and
   generation-liveness runners bound the rest.
 
@@ -120,7 +126,8 @@ flowchart TB
 
 - Metrics: executions by domain and status, queue-wait seconds, claim
   seconds, retry surge by class, dead letters, missed heartbeats,
-  claim conflicts, park-by-breaker counts, requeues by reason
+  claim conflicts, park-by-breaker counts, owed partitions and oldest owed
+  age (`eshu_dp_maintenance_reopen_owed_*`), requeues by reason
   (`eshu_dp_reducer_requeue_total`) with depth and oldest age by reason.
 - Logs: per-item execution lines with queue-wait seconds, breaker-open
   lines naming the domain, lease-lost warnings.

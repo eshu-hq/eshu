@@ -59,6 +59,20 @@ func (s IngestionStore) reopenCodeImportRepoEdgeWorkItemsWithSkipSet(
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 	skippedPartitions map[backfill.ScopeGenerationPartition]struct{},
+) (int64, error) {
+	return s.reopenCodeImportRepoEdgeWorkItemsWithReport(ctx, tracer, instruments, skippedPartitions, nil)
+}
+
+// reopenCodeImportRepoEdgeWorkItemsWithReport is the implementation behind
+// reopenCodeImportRepoEdgeWorkItemsWithSkipSet. report, when non-nil, collects the
+// domain's post-pass owed state for the caller to record after its commit
+// (#11728); the maintenance transaction passes one, direct callers pass nil.
+func (s IngestionStore) reopenCodeImportRepoEdgeWorkItemsWithReport(
+	ctx context.Context,
+	tracer trace.Tracer,
+	instruments *telemetry.Instruments,
+	skippedPartitions map[backfill.ScopeGenerationPartition]struct{},
+	report *maintenanceReopenOwedReport,
 ) (transitioned int64, err error) {
 	if s.database == nil {
 		return 0, fmt.Errorf("ingestion store db is required")
@@ -87,44 +101,25 @@ func (s IngestionStore) reopenCodeImportRepoEdgeWorkItemsWithSkipSet(
 	gateResult := applyReopenPartitionMemoGate(ctx, "code_import_repo_edge", items, skippedPartitions, instruments)
 	skippedByMemo = len(gateResult.Skipped)
 
-	// Circuit breaker (reopen storm bound): a same-pass outcome that would
-	// reopen most of a non-trivial pool parks instead of reopening it. See
-	// ingestion_reopen_circuit_breaker.go. A nil skip-set is a standalone
-	// one-shot, never a periodic pass, so the breaker does not apply.
-	toReopen := gateResult.ToReopen
-	if skippedPartitions != nil {
-		if park, missFraction := evaluateReopenCircuitBreaker(len(items), len(toReopen)); park {
-			parkedByBreaker = len(toReopen)
-			toReopen = nil
-			reportReopenCircuitBreakerOpen(ctx, "code_import_repo_edge", len(items), parkedByBreaker, missFraction, instruments)
-		}
+	// Bounded reopen wave over the durable owed set (#11593 storm bound,
+	// #11728 owed set): see ingestion_reopen_circuit_breaker.go. A nil
+	// skip-set is a standalone one-shot, never a periodic pass, so it
+	// reopens every candidate and never touches the owed set.
+	result, err := s.applyRelationshipDomainReopen(ctx, "code_import_repo_edge", items, gateResult, skippedPartitions, instruments, report)
+	if err != nil {
+		return 0, err
 	}
-
-	queue := ReducerQueue{database: s.database, Now: s.Now}
-	for _, item := range toReopen {
-		// The bool counts actual transitions for the #11615 per-reason
-		// counter, emitted by the caller after its own commit point; the
-		// reopened tally below keeps counting listings for the existing
-		// reopen-block telemetry.
-		ok, err := queue.ReopenSucceeded(ctx, item.WorkItemID, telemetry.RequeueReasonMaintenanceReopen)
-		if err != nil {
-			return 0, fmt.Errorf("reopen code_import_repo_edge work items: %w", err)
-		}
-		reopened++
-		if ok {
-			transitioned++
-		}
-	}
+	reopened, parkedByBreaker = result.Reopened, result.Parked
 
 	if instruments != nil {
-		instruments.CodeImportRepoEdgeReopened.Add(ctx, int64(len(toReopen)))
+		instruments.CodeImportRepoEdgeReopened.Add(ctx, int64(reopened))
 	}
 	log.Printf(
-		"code_import_repo_edge_reopened count=%d skipped_by_memo=%d parked_by_breaker=%d",
-		len(toReopen), len(gateResult.Skipped), parkedByBreaker,
+		"code_import_repo_edge_reopened count=%d skipped_by_memo=%d parked_by_breaker=%d owed_replayed=%d owed_total=%d",
+		reopened, len(gateResult.Skipped), parkedByBreaker, result.OwedReplayed, result.OwedTotal,
 	)
 
-	return transitioned, nil
+	return result.Transitioned, nil
 }
 
 func listSucceededCodeImportRepoEdgeWorkItems(

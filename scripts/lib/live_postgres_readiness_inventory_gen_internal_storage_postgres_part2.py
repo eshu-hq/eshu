@@ -242,6 +242,11 @@ TABLE = {
             "TestListAllDeployableUnitAdmittedAnchorReposConvergesAfterSupersedingDecisionLive",
             "TestListAllDeployableUnitAdmittedAnchorReposBreaksDecidedAtTiesLive",
         ),
+        "go/internal/storage/postgres/ingestion_reopen_owed_live_test.go": (
+            "TestMaintenanceReopenOwedMultiPassLive",
+            "TestMaintenanceReopenOwedInsertSkipsDeletedGenerationLive",
+            "TestMaintenanceReopenOwedConcurrentPassesConvergeLive",
+        ),
         "go/internal/storage/postgres/ingestion_successor_guard_chain_live_test.go": (
             "TestGuardAnchorsChainedDeltaAtUnionBaseLive",
             "TestGuardStoresSmallChainedDeltaLive",

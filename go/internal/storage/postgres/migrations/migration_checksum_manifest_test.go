@@ -574,6 +574,8 @@ var migrationShippedChecksums = map[string]string{
 	// #11715: reconcile_public_advisories_v1 replaced in place to store the
 	// Go-derived projection on public-advisory-owned collector_instances rows.
 	"368_scanner_public_advisory_projection.sql": "1eef06cce55ccc27b90d17d2df9d21a09224af08df4b29043c84127cab7bf879",
+	// #11728: the durable owed set of the bounded maintenance reopen wave.
+	"369_deferred_maintenance_reopen_owed.sql": "ff550b5e18f301de641a9365881134aff1f409aaca382d9ce2d96a0993c5e8ab",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

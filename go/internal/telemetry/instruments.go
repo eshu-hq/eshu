@@ -3540,13 +3540,20 @@ type Instruments struct {
 
 	// MaintenanceReopenParkedByBreaker counts succeeded deployment_mapping and
 	// code_import_repo_edge reducer work items the periodic maintenance pass
-	// parked instead of reopening because the pass's miss fraction tripped
-	// the reopen circuit breaker (reopen storm bound). Labeled by domain
-	// (deployment_mapping, code_import_repo_edge). A nonzero count means the
-	// redundancy signal collapsed that pass (fingerprint flip or withheld
-	// memo publication): alert on it, and read it beside
-	// ReopenSkippedByPartitionMemo — parked items retry on the next pass.
+	// wanted to reopen but deferred into the durable owed set
+	// (deferred_maintenance_reopen_owed) because the bounded reopen wave had
+	// no budget left this pass (#11593 storm bound, #11728 owed set). Labeled
+	// by domain. A nonzero count means the wave was budget-bound that pass
+	// (fingerprint flip, withheld memo publication, or a large catalog
+	// change): read it beside MaintenanceReopenOwedPartitions and
+	// MaintenanceReopenOwedOldestAgeSecs, which show the debt draining.
 	MaintenanceReopenParkedByBreaker metric.Int64Counter
+
+	// MaintenanceReopenOwed* are the #11728 owed-set signals, registered by
+	// registerMaintenanceReopenOwedInstruments.
+	MaintenanceReopenOwedReplayed      metric.Int64Counter
+	MaintenanceReopenOwedPartitions    metric.Int64Gauge
+	MaintenanceReopenOwedOldestAgeSecs metric.Float64Gauge
 
 	// Cross-repo resolution metrics
 	CrossRepoResolutionDuration metric.Float64Histogram
@@ -7487,6 +7494,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	if err := registerOwnGateWakeInstruments(meter, inst); err != nil {
 		return nil, err
 	}
+	if err := registerMaintenanceReopenOwedInstruments(meter, inst); err != nil {
+		return nil, err
+	}
 	if err := registerFactIDOwnerConflictInstruments(meter, inst); err != nil {
 		return nil, err
 	}
@@ -8552,7 +8562,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.MaintenanceReopenParkedByBreaker, err = meter.Int64Counter(
 		"eshu_dp_maintenance_reopen_parked_by_breaker_total",
-		metric.WithDescription("Total succeeded deployment_mapping/code_import_repo_edge reducer work items the periodic maintenance pass parked instead of reopening because the pass's miss fraction tripped the reopen circuit breaker, labeled by domain."),
+		metric.WithDescription("Total succeeded deployment_mapping/code_import_repo_edge reducer work items the periodic maintenance pass deferred into the durable owed set because the bounded reopen wave had no budget left that pass (#11728), labeled by domain."),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register MaintenanceReopenParkedByBreaker counter: %w", err)

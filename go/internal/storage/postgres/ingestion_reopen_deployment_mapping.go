@@ -118,7 +118,10 @@ func (s IngestionStore) reopenMaintenanceWorkItemsInTransaction(
 	// loops and emit the per-reason counter once, after the commit below,
 	// so a rolled-back pass never counts.
 	var transitioned int64
-	if n, err := reopenStore.reopenDeploymentMappingWorkItemsWithSkipSet(ctx, tracer, instruments, skippedPartitions); err != nil {
+	// #11728: each relationship domain's post-pass owed state, recorded
+	// after the commit below like the per-reason counter.
+	var owedReport maintenanceReopenOwedReport
+	if n, err := reopenStore.reopenDeploymentMappingWorkItemsWithReport(ctx, tracer, instruments, skippedPartitions, &owedReport); err != nil {
 		return err
 	} else {
 		transitioned += n
@@ -126,7 +129,7 @@ func (s IngestionStore) reopenMaintenanceWorkItemsInTransaction(
 	// Replay code_import_repo_edge in the same transaction: it shares the
 	// after-the-fact dependency on cross-scope evidence and must re-run once that
 	// evidence is committed, just like deployment_mapping.
-	if n, err := reopenStore.reopenCodeImportRepoEdgeWorkItemsWithSkipSet(ctx, tracer, instruments, skippedPartitions); err != nil {
+	if n, err := reopenStore.reopenCodeImportRepoEdgeWorkItemsWithReport(ctx, tracer, instruments, skippedPartitions, &owedReport); err != nil {
 		return err
 	} else {
 		transitioned += n
@@ -151,6 +154,7 @@ func (s IngestionStore) reopenMaintenanceWorkItemsInTransaction(
 	}
 	committed = true
 	telemetry.RecordReducerRequeue(ctx, instruments, telemetry.RequeueReasonMaintenanceReopen, transitioned)
+	owedReport.record(ctx, instruments)
 	return nil
 }
 
@@ -197,6 +201,20 @@ func (s IngestionStore) reopenDeploymentMappingWorkItemsWithSkipSet(
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 	skippedPartitions map[backfill.ScopeGenerationPartition]struct{},
+) (int64, error) {
+	return s.reopenDeploymentMappingWorkItemsWithReport(ctx, tracer, instruments, skippedPartitions, nil)
+}
+
+// reopenDeploymentMappingWorkItemsWithReport is the implementation behind
+// reopenDeploymentMappingWorkItemsWithSkipSet. report, when non-nil, collects the
+// domain's post-pass owed state for the caller to record after its commit
+// (#11728); the maintenance transaction passes one, direct callers pass nil.
+func (s IngestionStore) reopenDeploymentMappingWorkItemsWithReport(
+	ctx context.Context,
+	tracer trace.Tracer,
+	instruments *telemetry.Instruments,
+	skippedPartitions map[backfill.ScopeGenerationPartition]struct{},
+	report *maintenanceReopenOwedReport,
 ) (transitioned int64, err error) {
 	if s.database == nil {
 		return 0, fmt.Errorf("ingestion store db is required")
@@ -225,42 +243,25 @@ func (s IngestionStore) reopenDeploymentMappingWorkItemsWithSkipSet(
 	gateResult := applyReopenPartitionMemoGate(ctx, "deployment_mapping", items, skippedPartitions, instruments)
 	skippedByMemo = len(gateResult.Skipped)
 
-	// Circuit breaker (reopen storm bound): a same-pass outcome that would
-	// reopen most of a non-trivial pool parks instead of reopening it. See
-	// ingestion_reopen_circuit_breaker.go. A nil skip-set is a standalone
-	// one-shot, never a periodic pass, so the breaker does not apply.
-	toReopen := gateResult.ToReopen
-	if skippedPartitions != nil {
-		if park, missFraction := evaluateReopenCircuitBreaker(len(items), len(toReopen)); park {
-			parkedByBreaker = len(toReopen)
-			toReopen = nil
-			reportReopenCircuitBreakerOpen(ctx, "deployment_mapping", len(items), parkedByBreaker, missFraction, instruments)
-		}
+	// Bounded reopen wave over the durable owed set (#11593 storm bound,
+	// #11728 owed set): see ingestion_reopen_circuit_breaker.go. A nil
+	// skip-set is a standalone one-shot, never a periodic pass, so it
+	// reopens every candidate and never touches the owed set.
+	result, err := s.applyRelationshipDomainReopen(ctx, "deployment_mapping", items, gateResult, skippedPartitions, instruments, report)
+	if err != nil {
+		return 0, err
 	}
-
-	queue := ReducerQueue{database: s.database, Now: s.Now}
-	for _, item := range toReopen {
-		// The bool counts actual transitions for the #11615 per-reason
-		// counter, emitted by the caller after its own commit point.
-		ok, err := queue.ReopenSucceeded(ctx, item.WorkItemID, telemetry.RequeueReasonMaintenanceReopen)
-		if err != nil {
-			return 0, fmt.Errorf("reopen deployment_mapping work items: %w", err)
-		}
-		reopened++
-		if ok {
-			transitioned++
-		}
-	}
+	reopened, parkedByBreaker = result.Reopened, result.Parked
 
 	if instruments != nil {
-		instruments.DeploymentMappingReopened.Add(ctx, int64(len(toReopen)))
+		instruments.DeploymentMappingReopened.Add(ctx, int64(reopened))
 	}
 	log.Printf(
-		"deployment_mapping_reopened count=%d skipped_by_memo=%d parked_by_breaker=%d",
-		len(toReopen), len(gateResult.Skipped), parkedByBreaker,
+		"deployment_mapping_reopened count=%d skipped_by_memo=%d parked_by_breaker=%d owed_replayed=%d owed_total=%d",
+		reopened, len(gateResult.Skipped), parkedByBreaker, result.OwedReplayed, result.OwedTotal,
 	)
 
-	return transitioned, nil
+	return result.Transitioned, nil
 }
 
 func listSucceededDeploymentMappingWorkItems(

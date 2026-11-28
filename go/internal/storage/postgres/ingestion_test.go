@@ -408,6 +408,7 @@ type fakeTx struct {
 	rollbackHook   func()
 	recheckRows    map[string]queueFakeRows // see fakeTx.recheckRead
 	zeroRowExec    string                   // this exact statement reports zero rows affected
+	owed           *fakeOwedState           // #11728 owed-set reads; see fakeTx.owedRead
 }
 
 func (f *fakeTx) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
@@ -426,6 +427,9 @@ func (f *fakeTx) QueryContext(_ context.Context, query string, args ...any) (db.
 	f.queries = append(f.queries, fakeQueryCall{query: query, args: args})
 	if rows, ok, err := f.recheckRead(query); ok {
 		return rows, err
+	}
+	if rows, ok := f.owedRead(query); ok {
+		return rows, nil
 	}
 	// #10876: the phase publish wakes parked phase_committed waits in the
 	// same transaction. No waits are parked in these fixtures, so the wake
