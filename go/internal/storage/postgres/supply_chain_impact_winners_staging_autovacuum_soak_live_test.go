@@ -38,6 +38,7 @@ package postgres
 // in-load or recovery bound is breached ("RED proven"); it fails with
 // "RED void" when the bounds hold with the vacuum off (bounds are too
 // loose: tighten them, never waive).
+//
 // Opt-in (#11738): the harness runs only with
 // ESHU_SUPPLY_CHAIN_IMPACT_QUIET_HOST_PROOF=1, passed inline with -run and
 // never exported, so a default package run or make pre-push on a loaded host
