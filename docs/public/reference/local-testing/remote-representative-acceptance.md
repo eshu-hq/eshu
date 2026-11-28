@@ -75,39 +75,3 @@ that covers package/advisory aggregates but has no durable relationship
 drilldown remains partial; use a public follow-up issue reference rather than
 raising the corpus size or falling back to full-corpus mode for routine
 correctness proof.
-
-No-Regression Evidence: `scripts/test-remote-e2e-corpus-preflight.sh` and
-`scripts/test-verify-remote-e2e-runtime-state.sh` cover representative corpus
-bounds, unknown modes, strict terminal queue state, representative scoped
-terminal state, failed/retrying/dead-letter guardrails, and aggregate counter
-thresholds. The verifier harness also proves API tokens are not exposed in
-curl process arguments, API calls carry a max-time, and representative
-aggregate probes with explicit minimum `0` are skipped.
-
-Observability Evidence: `scripts/verify_remote_e2e_runtime_state.sh` reports
-strict terminal queue counts or representative scoped terminal counts including
-`dead_letter`, workflow convergence, and pending completeness, plus aggregate
-package, advisory-evidence, impact-finding, security-alert reconciliation,
-SBOM attachment, and container-image identity counters. When configured with
-`ESHU_REMOTE_E2E_PACKAGE_REGISTRY_GAP_PACKAGE_ID`, it also reports the bounded
-`package_registry_metadata_too_large_gaps` count from the readiness API so an
-expected size-limit coverage gap is visible without exposing private package
-names, registry URLs, or credentials.
-
-No-Regression Evidence: `scripts/test-e2e-evidence-manifest.sh` covers the
-public-safe E2E manifest contract for `collectors.sbom_document`,
-`collectors.scanner_worker`, `reducers.sbom_attachment`, readback counters,
-queue counters, observability capture, classified skipped/unsupported rows, and
-privacy rejection. It proves stale `collectors.sbom_attestation` rows are
-rejected so SBOM source facts, reducer attachment truth, and scanner-worker
-source evidence cannot be conflated. The validator also rejects required
-ecosystem and evidence-family rows that claim `pass` with `count=0`, while
-allowing a `partial` manifest to classify missing corpus slots with
-`unsupported`, `skipped`, or `fail` plus a reason and public follow-up issue.
-
-No-Observability-Change: this manifest validator change only classifies
-operator-submitted aggregate evidence. Runtime diagnosis still uses Docker
-service health, `/api/v0/index-status`, workflow coordinator status, fact
-source counts, proof-matrix ecosystem and evidence-family counts, queue
-counters, scanner-worker metrics/spans/logs, pprof reachability, log capture,
-and resource snapshot capture.

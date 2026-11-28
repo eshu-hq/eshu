@@ -161,11 +161,3 @@ Implementation PRs must add focused tests for provider-not-configured,
 policy-denied, ACL-denied, redaction-failed, budget-exhausted, provider
 unavailable, dimension mismatch, timeout, stale vectors, failed vectors, and
 successful active retrieval.
-
-No-Regression Evidence: this gate is documentation-only. It changes no
-embedder, provider client, search index, query route, MCP tool, reducer, graph,
-queue, CLI, Helm setting, or hosted runtime behavior.
-
-No-Observability-Change: this gate adds no runtime behavior. Future
-implementation PRs must add or name operator-visible metrics, spans, logs, and
-status fields before enabling hosted search-embedding traffic.

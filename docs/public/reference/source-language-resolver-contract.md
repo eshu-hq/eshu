@@ -182,11 +182,3 @@ or MCP packages. They also run or introduce the source-language golden audit
 verifier described above. If the implementation changes graph writes, queues,
 workers, leases, batching, or hot-path query behavior, also run the performance
 evidence gate from the local testing reference.
-
-No-Regression Evidence: this contract is documentation-only. It changes no
-parser output, SCIP detection, reducer admission, graph write, queue, worker, or
-read-path behavior.
-
-No-Observability-Change: this contract adds no runtime behavior. Future
-implementation PRs must name the existing or new parser, reducer, graph, query,
-status, metric, log, or trace signal that proves their path.

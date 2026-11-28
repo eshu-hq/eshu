@@ -373,16 +373,6 @@ NornicDB source commit `2ff4e099c5aa1263c1655523f15564db243c00d9` as procedure
 support evidence. The artifact is a fixture/proof-contract record, not a live
 backend performance claim.
 
-No-Regression Evidence: issue #420 adds a pure validation and scoring contract
-under `go/internal/searchbench`; it performs no graph, Postgres, HTTP, MCP, or
-NornicDB I/O and does not touch canonical writers or existing traversal
-handlers.
-
-Observability Evidence: `link-prediction-evaluation/v1` requires
-`telemetry_counts` by bounded `algorithm` and `decision`. Candidate handles,
-shared neighbors, source handles, and target handles stay in evidence records,
-logs, or spans rather than metric labels.
-
 ## Live Benchmark Executor
 
 `go/internal/searchbench` is pure: it owns the evidence, suite, and scoring

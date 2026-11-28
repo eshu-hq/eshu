@@ -232,49 +232,6 @@ attributes; loader diagnostics log only the fact kind and a redacted identity,
 never attribute values; admission telemetry labels are provider and outcome
 only.
 
-No-Regression Evidence: issue #9525 adds one validated allowlist key (`name`,
-`aws_ec2_ami` only) to the loader plus one O(name-length) rune scan per AMI
-row. It introduces no new query, SQL, Cypher, transaction, per-row I/O, or
-worker/queue work; the per-row cost stays in-process string validation on an
-already-decoded payload, so no readback or admission path changes shape
-(correctness verified by the focused loader, readback, MCP dispatch, and
-node-materialization suites on synthetic AMI fixtures; no wall-time claim is
-made beyond that structural bound).
-
-No-Observability-Change: #9525 adds no new metric, span, log line, audit
-table, or schema; the admitted name is content on an existing read surface,
-covered by the existing cloud-inventory query span. The drop path emits no
-loader diagnostic carrying creator text; the exactly-one-deduped-warning leg
-(`ami_name_dropped`) is emitted producer-side by the satellite collector
-lane, which owns `aws_warning` emission.
-
-No-Regression Evidence: issue #5454 adds one bounded scalar (`package_type`) to
-the closed `awsCloudInventoryAttributeAllowlist` and one O(1) provider +
-resource_type gated map-key check per already-fetched readback row
-(`cloudInventoryCodeCorrelationLabel`); it introduces no new query, SQL, Cypher,
-transaction, or per-row I/O, so the cloud-inventory readback wall-time and
-handler duration are unchanged (verified by the `go test ./internal/query`
-readback suite on the same corpus/fixtures).
-
-No-Observability-Change: #5454 adds no new metric, span, log line, audit table,
-or schema; the `code_sha256_correlation` limitation is a content-free label on
-an existing read surface, covered by the existing cloud-inventory query span.
-
-Performance Evidence: #9298 extends an in-process scalar-key allowlist by five
-keys and adds no SQL, graph read, queue work, or network call. On the measured
-single-row ECS fact-to-inventory path, exact base `0f8e42c82f` averaged
-7,951 ns/op and head `6c33e395daa9` averaged 8,084 ns/op across three paired
-rounds (mean same-round ratio 1.0167, sample SD 0.0011). Both used 4,192 B
-and 95 allocations per operation. A synthetic 12-allowed-field row was 0.30%
-slower than the earlier allowlist implementation, with equal allocations.
-These measurements bound only the in-process per-row loader on linux/arm64 with
-Go 1.26.10; they do not establish HTTP or MCP endpoint latency. The existing
-cloud inventory query span and duration metric cover the request path. The
-full method, controls, and sample values are recorded in
-(#9298).
-
-No-Observability-Change: #9298 adds no metric, span, log, status, or queue stage. Operators can inspect the existing cloud inventory query duration/error signals and the returned bounded attributes; live QA truth remains unverified until current typed AWS facts are admitted.
-
 ## Cloud Resource Graph Paging
 
 `GET /api/v0/cloud/resources` returns a bounded browse page from the authoritative CloudResource graph. Optional `provider`, `resource_type`, `region`, and

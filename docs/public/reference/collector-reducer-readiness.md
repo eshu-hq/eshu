@@ -262,21 +262,8 @@ implemented:
 | Incident/change correlation, secrets/IAM posture | Design or research only for deployed collector readiness. PagerDuty source facts, reducer-owned image-to-build/commit evidence, provider PR provenance, Jira work-item enrichment, and live observability source facts exist. The [Secrets And IAM Posture Collector Contract](secrets-iam-posture-collector-contract.md) locks the source boundaries, scopes, redaction policy, fact families, reducer ownership, fixture gates, and graph-promotion non-goals for issue #25. Broader root-cause, cross-provider incident correlation, and secrets/IAM graph promotion remain gated. |
 | GCP, Azure, and multi-cloud runtime collection | The [Multi-Cloud Runtime Collector Contract](multi-cloud-collector-contract.md) defines the IaC-first evidence model, explicit `gcp` and `azure` collector kinds, shared fact fields, reducer-owned `cloud_resource_uid` promotion, and query source states. GCP has fixture-driven Cloud Asset Inventory source facts, explicit claimed-live command wiring, Helm exposure, opt-in direct/effective tag API evidence, shared cloud inventory admission/readback, tag evidence admission, image identity admission, relationship resolution, and IAM trust facts. The #1997/#2644 sanitized GCP security smoke is complete, but the canonical GCP claimed-live/full-promotion lane remains `gated`; fixture remains the CLI default and Helm exposure remains default-off. Azure was POC-retired to the `eshu-collector-azure-cloud` satellite (issue #8853): no core producer is deployed, the satellite holds the ported fixture engine and live transport and is live-unproven, and Azure stays `gated`. Core retains the eight Azure fact kinds, shared cloud inventory admission/readback, and tag/identity/image/relationship reducer evidence. Satellite live proof remains gated; promotion to `implemented` requires an operator-run live proof recording fact counts, reducer drain, status/readback, and no private-identifier leakage against a real tenant (tracked by #9825/#9826, superseding issue #3066). See the [GCP Cloud Collector Contract](gcp-cloud-collector-contract.md) and [Azure Cloud Collector Contract](azure-cloud-collector-contract.md). |
 
-Collector Performance Evidence: `go test ./internal/collector -run TestNoMockOnlyGoogleWorkspaceCollectorPackage -count=1`
-guards the removed facade without adding runtime work.
-
-Collector Observability Evidence: no runtime collector, worker, HTTP client, or
-queue path exists for Google Workspace documentation.
-
 Collector Deployment Evidence: no deployment artifact exists for Google
 Workspace documentation.
-
-No-Observability-Change: the in-tree collector's metrics endpoint goes away
-with the deleted binary; collection telemetry now lives on the satellite's
-claim path (metrics Service and ServiceMonitor in the satellite-era chart),
-and this removal adds no new metric, span, log, status row, or dashboard.
-Live truth was proven equal to baseline on
-[#8859](https://github.com/eshu-hq/eshu/issues/8859).
 
 Live-Collector Chart Evidence: the in-tree `kubernetesLiveCollector` Helm surface
 is gone with the #8859 removal — no in-tree collector Deployment, binary, or
@@ -287,18 +274,6 @@ Service, ServiceMonitor, NetworkPolicy, and PodDisruptionBudget. It changes no
 Cypher, reducer, queue, worker-count, batch, or graph write path. (Vault-live
 chart evidence left with the #8869 extraction; collection runs from
 `eshu-hq/eshu-collector-vault-live`.)
-
-No-Regression Evidence: `capability-inventory -mode verify` and `-mode docs`
-pass with no findings on the repointed surface inventory, and
-`go test ./internal/envregistry/...` passes with the k8s-live entries removed.
-The `kubernetes_live` workload runs only from the extracted satellite seed
-image; live truth was proven equal to baseline on
-[#8859](https://github.com/eshu-hq/eshu/issues/8859).
-
-No-Observability-Change: the live-collector chart additions add no metric, span,
-structured log, status row, database query, graph write, or queue consumer.
-Collector telemetry stays in the unchanged binaries and is scraped through the
-new metrics Services and ServiceMonitors using existing collector signals.
 
 ## Promotion Proof
 

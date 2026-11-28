@@ -206,19 +206,6 @@ developer laptop can answer. A future scale-lab-slot measurement published from
 that environment replaces this paragraph; until then, do not read the 341 s
 single sample as a bound.
 
-No-Regression Evidence: first measurement of this operation — 26 s for 67 scopes
-and 3,866 `fact_records` on NornicDB `eshu-nornicdb-pr290:3722b483c02c`, queue
-terminal with zero retrying and zero dead-letter rows, full conditions and
-per-label graph counts in
-(#4594). No prior baseline
-exists to regress against; the rebuild path adds a bounded INSERT of one work
-item per active scope and no read-path query.
-
-No-Observability-Change: the rebuild reuses the existing projector queue metrics,
-`GET /api/v0/index-status`, and the `admin_replay_requests` ledger. The single
-new signal is the `bootstrap.graph.force_reapply` warning log emitted when an
-operator overrides the graph-schema marker.
-
 ## Named baselines
 
 These are the measured, committed wall-clock numbers for the `git` collector's

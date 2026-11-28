@@ -24,8 +24,3 @@ use the metadata-only content-store policy. Their raw bodies and entity
 or unparsable values are dropped with counts in parser output. In filesystem
 sync mode, the managed repository workspace holds a local copy of `.htaccess` so
 the parser can read it; that copy remains until the next workspace refresh. It is not a content-store row.
-
-No-Observability-Change: this route uses the shared HTTP handler span and the
-`postgres.query` span with `db.operation=search_php_config_entities`. It
-passes user-supplied values as SQL parameters and emits no source body to
-logs, metrics, or span attributes.

@@ -88,7 +88,7 @@ func ResolveComposeFile(dir string, getenv func(string) string) (string, error) 
 		if parent == current {
 			return "", fmt.Errorf(
 				"could not find %s in %s or any parent directory\n"+
-					"run eshu demo from an Eshu checkout, or set ESHU_DEMO_COMPOSE_FILE to the overlay path",
+					"run eshu demo from an eshu-deploy checkout, or set ESHU_DEMO_COMPOSE_FILE to the overlay path",
 				ComposeFileName, dir)
 		}
 		current = parent

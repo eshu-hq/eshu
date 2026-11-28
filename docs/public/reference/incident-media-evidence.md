@@ -164,11 +164,3 @@ Implementation PRs add:
 - performance evidence for extraction wall time, bytes read, decoded bytes,
   media duration, section count, queue depth, and query cost
 - security review before enabling production collector, hosted, or chart paths
-
-No-Regression Evidence: this contract is documentation-only. It changes no
-extractor, provider, parser, reducer, graph, queue, API, MCP, CLI, or hosted
-runtime behavior.
-
-No-Observability-Change: this contract adds no runtime behavior. Future
-implementation PRs must name or add operator-visible status, log, metric, and
-trace signals for the media evidence path.

@@ -110,23 +110,9 @@ stale generation state, and permission-hidden scoped-token reads. These modes
 tell callers when to return unsupported, stale, or permission-hidden truth
 instead of treating missing evidence as absence.
 
-No-Regression Evidence: focused tests cover catalog shape, deterministic
-resolution, unknown missing-evidence reporting, required-input validation,
-blocked next calls for missing anchors, HTTP handler envelopes, scoped-token
-allowlist, MCP registry, MCP route mapping, and workflow next-call parameter
-alignment with MCP tool schemas. The aggregate static-route gate is
-`cd go && go test ./internal/query ./internal/mcp ./cmd/api -run 'InvestigationWorkflow|AuthMiddlewareWithScopedTokensAllowsInvestigationWorkflow|EveryRegisteredToolHasDispatchRoute|ReadOnlyTools|MCPToolContractMatrix|RuntimeSurface|Wiring' -count=1`.
-
 Dogfood Evidence: `TestInvestigationWorkflowDogfoodRoutesFewerCallsThanAtomicOnly`
 uses the three starter prompt families as bounded prompt runs. For vulnerable
 dependency, deployable drift, and incident context prompts, the workflow
 resolver selects only the calls needed for the supplied missing-evidence keys,
 keeps expected evidence text on every recommended call, and covers every missing
 evidence key while using fewer calls than the grouped atomic-tool choice space.
-
-No-Observability-Change: list and resolve read only in-process static catalog
-data and return through the existing HTTP/MCP envelope path. They do not open
-graph or Postgres connections, enqueue work, execute resolved calls, start
-backend read spans, or add metric labels. Operators diagnose failures through
-the existing HTTP status code, canonical error envelope, MCP dispatch result,
-and request metrics middleware.

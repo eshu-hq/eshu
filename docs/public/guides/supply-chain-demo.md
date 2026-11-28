@@ -4,8 +4,7 @@ This runbook walks the supply-chain traceability story end to end using the
 self-contained, fully synthetic demo corpus in
 [`examples/supply-chain-demo/`](https://github.com/eshu-hq/eshu/tree/main/examples/supply-chain-demo).
 It is the runnable companion to
-[Supply-Chain Traceability](../supply-chain-traceability.md) (issue
-[#3019](https://github.com/eshu-hq/eshu/issues/3019)).
+[Supply-Chain Traceability](../supply-chain-traceability.md).
 
 Everything here is **synthetic and deterministic**: no real CVE ids, package
 names, registries, credentials, or provider data. The package

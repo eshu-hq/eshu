@@ -131,12 +131,6 @@ already returned by the bounded index query — so no second scan is issued.
 set), not corpus-wide totals. A language with documents in the corpus but none
 in the returned page will not appear in the facet map.
 
-Performance Evidence: the facet is computed by iterating the already-returned
-result slice; it adds O(results × labels-per-doc) work with no additional
-database query. No-Observability-Change: the `telemetry.SpanQuerySemanticSearch`
-span already wraps the full route; no new metric or span is added for facet
-computation.
-
 ## Graph-neighborhood reranking
 
 When `rerank: true` is set, the route reorders the already-retrieved, in-scope
@@ -208,14 +202,6 @@ transport-only: it forwards the request fields, including `rerank`, to
 
 ## Evidence
 
-No-Regression Evidence: `go test ./internal/query ./internal/mcp -run 'Test(SemanticSearch|OpenAPISpecIncludesSemanticSearch|SemanticSearchTool)' -count=1`
-covers required fields, bounds, scoped-token no-grant and not-found behavior,
-OpenAPI shape, MCP schema, route mapping, graph-neighborhood reranking
-(promotion of the service-anchored result, ranking basis, recommended next
-calls, and the rerank-off default), language filter narrowing, unknown language
-open-pass (200 with empty result set), facet count accuracy, and no-filter
-no-op behaviour.
-
 Language Filter and Facet Evidence: `go test ./internal/query/semanticsearch -run 'TestSemanticSearchHandler(Language|Facets|Passes)' -count=1`
 and `go test ./internal/storage/postgres/ -run 'TestEshuSearchIndexStore(Language|NoLanguage)' -count=1`
 verify the SQL predicate is present when languages are requested, absent when
@@ -223,35 +209,6 @@ not, and that label values arrive as parameterised args (no interpolation).
 The unknown-language open-pass behaviour (200 with empty result set, index
 reached) is verified by
 `TestSemanticSearchHandlerUnknownLanguageReturnsEmptyResult`.
-
-Benchmark Evidence: `go test ./internal/searchrerank -run Benchmark -v -count=1`
-scores baseline vs reranked nDCG@3 over a labeled fixture suite and gates the
-accept decision recorded in
-(#2678):
-mean nDCG@3 0.7232 -> 1.0000 with no regression and the no-signal case held
-neutral.
-
-Observability Evidence: `telemetry.SpanQuerySemanticSearch`
-(`query.semantic_search`) wraps the route with stable `http.route` and
-`eshu.capability` attributes. Response fields `indexed_document_count`,
-`corpus_limit`, `corpus_may_be_truncated`, `truncated`, and per-result
-`search_method` plus top-level `retrieval_state` show whether the request was
-scoped tightly enough and which retrieval path answered. Top-level
-`corpus_state` is stamped on the same span as `search.corpus_state`
-(bounded: `empty`, `truncated`, `populated`), beside
-`search.retrieval_state`; the degraded counter is untouched because an empty
-corpus is not a degradation.
-
-Observability Evidence: when persisted vector retrieval is enabled, API and MCP
-wire the vector metadata and vector value sidecar reads through Postgres
-`InstrumentedDB` store labels `semantic_search_vector_metadata` and
-`semantic_search_vector_values`. The existing
-`eshu_dp_postgres_query_duration_seconds{operation="read",store=...}` metric
-and `postgres.query` child spans separate slow vector-sidecar reads from the
-outer semantic-search route span. Verified by
-`TestNewRouterWiresLocalSemanticHybridVectorStoresWithPostgresInstrumentation`
-and
-`TestNewMCPQueryRouterWiresLocalSemanticHybridVectorStoresWithPostgresInstrumentation`.
 
 ## Related Docs
 

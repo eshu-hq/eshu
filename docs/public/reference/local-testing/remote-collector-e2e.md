@@ -54,41 +54,7 @@ fails once when no bounded selector is configured. Set exactly one of
 `ESHU_CONFLUENCE_ROOT_PAGE_ID`; a missing selector is a configuration failure,
 not a collector restart loop.
 
-No-Regression Evidence: the Confluence preflight change is remote Compose
-configuration validation only. It adds a one-shot Alpine preflight before
-collector startup and does not change Confluence provider calls, queue claims,
-worker concurrency, graph writes, or query behavior. The focused checks
-`scripts/test-remote-e2e-confluence-preflight.sh` and
-`scripts/test-remote-e2e-hosted-compose-render.sh` cover the selector/auth
-failures, profile-gated render, and preflight dependency shape. A remote
-Compose scratch proof rendered the Confluence profile, failed the missing
-selector case with the accepted selector names, and passed the single-selector
-case.
-
-No-Observability-Change: existing Confluence collector startup errors,
-`/healthz`, `/readyz`, `/metrics`, `/admin/status`, pprof, workflow status,
-and Confluence provider/fact metrics remain the diagnostic surface. The
-preflight prevents a known bad bounded-scope configuration from entering a
-collector restart loop, so operators see one sanitized configuration error
-before source reads begin.
-
-No-Regression Evidence: the Jira JQL pass-through change is Compose
-environment wiring only. It does not change provider calls, queue claims,
-worker concurrency, graph writes, or query behavior. The remote hosted Compose
-render contract checks the checked-in service environment and the profiled
-render, and the focused runtime test
-`TestRemoteE2EComposeJiraUsesJQLEnvReference` verifies the worker receives the
-same env key named by the coordinator `jql_env` target.
-
-No-Observability-Change: existing Jira collector startup errors,
-`/healthz`, `/readyz`, `/metrics`, pprof, workflow status, and Jira
-provider/fact/fetch-duration metrics remain the diagnostic surface. Missing
-operator-local JQL still fails before provider execution with a target-indexed
-startup error instead of silently running an unscoped query.
-
 Remote Compose configures one scanner-worker `sbom_generation` target on bounded `ESHU_SCANNER_WORKER_SBOM_HOST_ROOT:/scanner-fixtures`, separate from `ESHU_FILESYSTEM_HOST_ROOT` full-corpus ingestion. `remote-e2e-scanner-sbom-preflight` fails planning before `workflow-coordinator` when that mount is missing, empty, or has no supported manifests. Container health without a completed claim is only runtime proof.
-
-No-Regression Evidence: runtime and render tests cover the bounded mount, target path, planning guard, active-mode admission, and render shape. No-Observability-Change: existing health, metrics, pprof, workflow, fact, queue, log, resource, retry, and dead-letter signals remain the diagnostic surface; evidence still requires positive source or warning facts.
 
 Remote Compose runs `collector-security-alerts-preflight` before
 `workflow-coordinator`. That one-shot command loads the same collector instance
@@ -371,8 +337,6 @@ only for matching and does not print them.
 Use `minimums.documentation_findings`, `minimums.incident_contexts`, and `minimums.work_item_evidence` for Confluence/PagerDuty/Jira target evidence. Positive source minimums require `ESHU_REMOTE_E2E_MCP_URL`; aggregate collector counts are not target proof.
 Disabled/unsupported source families keep minimum `0` and set `unsupported_target_evidence` to `collector_disabled`, `source_not_configured`, `capability_not_supported`, or `target_link_not_modeled`; missing positive evidence reports only `target_not_linked`.
 
-No-Regression Evidence: `scripts/test-verify-remote-e2e-target-story-artifact-anchors.sh` proves positive image/SBOM proof requires bounded API and MCP list rows with matching source, repository, artifact, and optional revision anchors. `scripts/test-verify-remote-e2e-target-story-canonical-ids.sh` proves opaque canonical repository selectors reach bounded readbacks and unrelated workload selectors still fail through catalog minimums. `scripts/test-verify-remote-e2e-target-story-runtime-missing-evidence.sh` and `scripts/test-verify-remote-e2e-target-story-image-package-gaps.sh` prove partial runtime proofs report sanitized API/MCP missing-evidence classes without leaking raw target values. No-Observability-Change: target-story proof output remains public-safe counts, states, and missing-evidence classes; raw repository ids, workload ids, digests, image refs, account ids, URLs, and local paths stay hidden.
-
 ### Reducer Evidence Rows
 
 Reducer rows must prove three aggregate signals in the same manifest row:
@@ -417,40 +381,6 @@ duplicate or stale work until proven otherwise. This is intentionally strict:
 if a collector is expected to discover new work during a preserved restart,
 record that as a separate clean proof rather than weakening the duplicate
 guard.
-
-No-Regression Evidence: `scripts/test-e2e-remote-compose-suite.sh` uses mocked
-Docker, pprof, API, Postgres, runtime-state, and volume-proof inputs to prove
-the harness accepts clean and preserved aggregate evidence, rejects forbidden
-logs, rejects runtime-state failure, rejects missing collector evidence,
-distinguishes enabled hosted collectors with no facts from disabled and
-explicitly unsupported hosted collectors, and rejects preserved restarts that
-add facts. `scripts/test-e2e-remote-compose-hosted-manifest.sh` isolates the
-hosted collector profile contract for PagerDuty, Jira, Grafana,
-Prometheus/Mimir, Loki, and Tempo: pass requires the rendered service plus
-source facts, enabled services without facts fail, disabled rows are skipped,
-explicit unsupported rows stay partial, and contradictory source facts without
-the rendered service fail. `scripts/test-remote-e2e-hosted-compose-render.sh`
-proves the checked-in remote Compose file keeps PagerDuty, Jira, Grafana,
-Prometheus/Mimir, Loki, and Tempo disabled by default while rendering
-`collector-pagerduty`, `collector-jira`, `collector-grafana`,
-`collector-prometheus-mimir`, `collector-loki`, and `collector-tempo` under
-their explicit base or observability overlay profiles with only public-safe
-placeholder env. `scripts/test-e2e-remote-compose-reducer-manifest.sh`
-proves Terraform relationship table mapping, vulnerability matching through
-`reducer_supply_chain_impact_finding`, explicit missing reducer evidence,
-explicit unsupported reducer rows, and missing readback proof classification.
-
-Observability Evidence: `scripts/e2e_remote_compose_suite.sh` stores public-safe
-evidence beside the manifest: pprof index proof, Docker stats JSON lines,
-sanitized logs, rendered Compose service names, aggregate fact counts, workflow
-work-item counts, and the validated manifest. API bearer tokens are passed
-through a temporary curl config rather than command-line arguments.
-Jira and PagerDuty hosted profile runs use the same service health,
-`/admin/status`, Prometheus metrics, pprof overlay, rendered-service list,
-source-fact count, workflow-count, and queue-zero evidence as the other remote
-Compose hosted collectors. Grafana, Prometheus/Mimir, Loki, and Tempo profile
-runs use the same evidence shape, with label, tag, tenant, URL, token, and
-provider response detail kept out of public manifests and logs.
 
 ## Representative Acceptance
 

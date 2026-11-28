@@ -309,11 +309,6 @@ are invisible to scoped callers unless a correlation grant proves ownership.
 Operators who intend a source to be publicly browsable by scoped tokens MUST
 set `visibility: public` on that collector target.
 
-Performance Evidence: proved against the pinned PR261/compose-default
-NornicDB image (Bolt + HTTP tx/commit) and a live Postgres instance with the
-real `eshu-bootstrap-data-plane` schema, per AGENTS.md's Prove-The-Theory-First
-gate, before landing the row-filtering code.
-
 - Ecosystem-browse visibility filter (`packageRegistryPackagesScopedEcosystemCypher`):
   120k-node single-ecosystem partitions, two shapes -- (a) 90% public / 10%
   private, (b) pathological 100% `unknown` (predicate matches nothing).
@@ -342,14 +337,6 @@ gate, before landing the row-filtering code.
   parameterized `$visibility`); measured on a 240k-node corpus (the two
   ecosystem-browse shapes combined), unfiltered vs. `visibility='public'`
   counts both warm ~10-70ms, no measurable regression.
-
-No-Observability-Change: the handlers keep the existing
-`startQueryHandlerSpan`/`query.package_registry_*` spans and per-route
-`readiness`/truth envelopes; the only addition is two span attributes on the
-existing request span, `pkgreg.scoped_visibility_forced` (bool) and
-`pkgreg.correlation_grant` (`hit`/`miss`/`unavailable`), set only on the
-scoped-caller gate path. No new metric instrument, metric label, worker,
-queue, or runtime deployment knob is introduced.
 
 ## Gated List Collector Readiness
 
@@ -384,19 +371,6 @@ The configured probe is a single bounded existence check over the
 `collector_instances` registry and is omitted entirely when no readiness store
 is wired, so handlers built without the probe keep their existing response
 shape.
-
-No-Regression Evidence: `go test ./internal/query -run
-'Test(BuildCollectorListReadiness|GatedListTools(ReportNotConfiguredWhenCollectorDisabled|ReportReadyZeroResultsWhenCollectorConfigured|ReportReadinessUnavailableOnProbeError|OmitReadinessWhenStoreUnset)|PostgresCollectorListReadiness)'
--count=1` fails if any of the 7 gated list routes stops distinguishing an
-unconfigured feeding collector from a configured-but-empty page, or if the
-Postgres configured probe drifts from the `collector_instances` existence check.
-
-No-Observability-Change: the readiness envelope reuses the existing per-route
-request span, truth envelope, and Postgres/graph query instrumentation each
-gated list route already emits. The configured probe is one bounded indexed
-existence read over `collector_instances` keyed by `(collector_kind, enabled)`;
-it adds no graph read, graph write, reducer work, queue, worker, metric
-instrument, metric label, or runtime knob.
 
 ## Dependency Inventory
 
@@ -466,15 +440,6 @@ include `required_anchor_keys`, a bounded list of accepted proof anchors that
 would let the reducer promote the declaration without relying on catalog names
 alone.
 
-No-Regression Evidence: `go test ./internal/query -run 'TestServiceCatalogListCorrelationsExplains(LocalOnlyDescriptorEvidence|ExternalCatalogMatch|AmbiguousLocalDescriptor|NoEvidence)|TestServiceCatalogLocalDescriptorEvidenceQueryUsesActiveRepositoryScope|TestOpenAPISpecIncludesServiceCatalogCorrelations' -count=1` covers local-only descriptors, external catalog matches, ambiguous repo-local descriptor correlations, no-evidence responses, the active repository-scope source-fact query shape, and the OpenAPI response schema.
-
-No-Observability-Change: the descriptor summary is a bounded Postgres read over
-active `service_catalog.*` facts for one repository scope and reuses the
-existing `query.service_catalog_correlations` request span, truth envelope,
-Postgres query instrumentation, and HTTP/MCP envelope paths. It adds no graph
-write, queue, worker, metric instrument, metric label, or runtime deployment
-knob.
-
 ## Codeowners Ownership
 
 `GET /api/v0/codeowners/ownership` (issue #5419 Phase 4) is a bounded,
@@ -520,31 +485,6 @@ Responses are `exact` truth from the authoritative graph with deterministic
 ordering and keyset paging. The equivalent MCP tool is
 `list_codeowners_ownership`, which re-dispatches into this same route rather
 than running its own Cypher.
-
-No-Regression Evidence: this is a new read surface, not a rewrite of an
-existing hot-path query, so there is no prior-shape baseline to diff against.
-Both the paginated list and the effective-owner last-match lookup anchor on
-uniquely constrained properties (`Repository.id`, `CodeownerTeam.ref`), so
-each traversal resolves through an index rather than a label scan; no local
-NornicDB/Neo4j checkout was available to capture a live `PROFILE` (stated per
-cypher-query-rigor). `go test ./internal/query -run
-'TestCodeownersOwnership|TestResolveEffectiveRepositoryOwner' -count=1` and
-`go test ./internal/mcp -run 'TestCodeownersOwnershipToolIsRegistered|TestResolveRouteMapsCodeownersOwnership'
--count=1` cover the bounded list (defaults, invalid limit, truncation,
-keyset cursor threading, backend-unavailable) and all three effective-owner
-precedence branches plus both dependency error paths.
-`TestCodeownersOwnershipScopedCallerCannotReadUngrantedRepository` (issue
-#5419 Phase 4b) is the scoped-grant cross-tenant leak proof: a caller granted
-only `repo-a` requesting `repository_id=repo-b` gets an empty page even
-though the graph and correlation store both hold real `repo-b` data, while a
-caller granted `repo-b` (or unscoped) sees it.
-
-Observability Evidence: the handler reuses the existing query-handler
-envelope (`WriteSuccess` + `BuildTruthEnvelope` with
-`TruthBasisAuthoritativeGraph`) and the shared `GraphQuery.Run`/`RunSingle`
-adapters, and registers one new span name, `query.codeowners_ownership`
-(`telemetry.SpanQueryCodeownersOwnership`), alongside every other
-query-handler span. It adds no graph write, queue, worker, or runtime knob.
 
 ## CI/CD Run Correlation
 
@@ -607,18 +547,6 @@ public-safe bridge classes as the list route, including
 `source_to_image_correlation_missing`, so target-story and MCP callers can
 distinguish an honest missing bridge from an unclassified aggregate zero.
 
-No-Regression Evidence: `go test ./internal/workflowimage ./internal/facts ./internal/collector ./internal/reducer/... ./internal/storage/postgres ./internal/query -run 'TestExtract|TestCICDRunFactKindsAndSchemaVersions|TestBuildStreamingGenerationEmitsWorkflowImageEvidence|TestBuildContainerImageIdentityDecisionsUsesWorkflowImageEvidenceAsSourceAnchor|TestBuildCICDRunCorrelationDecisionsUsesWorkflowImageEvidence|TestListActiveCICDRunCorrelationFactsQueryIsArtifactBoundedAndPaged|TestCICDListRunCorrelationsExplains(StaticWorkflowImageEvidence|UnresolvedStaticWorkflowImageEvidence)' -count=1` fails if workflow image extraction, durable fact registration, collector emission, image-identity source anchoring, CI/CD correlation, active image-identity lookup, or repository-scoped CI/CD summary classes drift.
-
-No-Observability-Change: workflow image evidence reuses the existing Git collector fact stream, container-image identity reducer counters, CI/CD run-correlation reducer counters, bounded Postgres fact reads, query spans, truth envelope, and HTTP status/error bodies. The change adds no new runtime service, queue domain, worker, graph query, graph write shape, metric instrument, metric label, or runtime knob; operators still diagnose collection through fact counts and collector spans, reducer admission through existing outcome counters, and readback through `query.ci_cd_run_correlations`.
-
-No-Regression Evidence: `go test ./internal/query -run 'TestCICDListRunCorrelationsExplains(StaticWorkflowOnlyEvidence|LiveRunEvidence|WorkflowArtifactDigestEvidence|WorkflowImageRefEvidence|AmbiguousArtifactEvidence|NoEvidence|StaticWorkflowImageEvidence)|TestBuildCICDEvidenceSummaryNamesUnavailableLiveProviderEvidence|TestOpenAPISpecIncludesCICDRunCorrelations' -count=1` and `go test ./internal/mcp -run 'TestDispatchToolCICDRunCorrelationsPreserves(ArtifactEvidenceSummary|MissingEvidenceSummary)|TestResolveRouteMapsCICDRunCorrelationsToBoundedQuery' -count=1` fail if the CI/CD list response or MCP transport stops distinguishing static workflow artifacts, provider run rows, digest/image bridges, ambiguous artifacts, explicit missing-hop classes, and no-evidence pages.
-
-No-Observability-Change: `evidence_summary` reuses the existing bounded CI/CD query span (`query.ci_cd_run_correlations`), repository-scoped content-store file lookup, Postgres/content query instrumentation, truth envelope, and HTTP status/error bodies. The bridge is computed from the already-returned reducer fact page after repository selector resolution, deterministic ordering, `limit+1` truncation probing, and exact payload predicates; it does not add a graph read, broad graph scan, graph write, reducer work, queue, worker, metric instrument, metric label, or runtime knob.
-
-No-Regression Evidence: `go test ./internal/query -run 'TestCICD(ListRunCorrelationsUsesImageRefAnchor|RunCorrelationQueryFiltersImageRef|RunCorrelationAggregate(Count|Inventory)PassesImageRefFilter)' -count=1` and `go test ./internal/mcp -run 'TestResolveRouteMapsCICDRunCorrelation' -count=1` failed before CI/CD list/count/inventory routes and MCP dispatch accepted `image_ref`, then passed after the bounded query predicates and tool schemas included it.
-
-No-Observability-Change: `image_ref` reuses the existing CI/CD query handler spans (`query.ci_cd_run_correlations`, `query.ci_cd_run_correlation_aggregate`) and Postgres fact-read instrumentation; the change adds no worker, queue, graph write, metric instrument, or metric label.
-
 ## Vulnerability Impact
 
 Vulnerability impact, scanner contract, findings, counts, inventory, explain,
@@ -659,10 +587,6 @@ evidence on one advisory.
 This route reads active `vulnerability.cve`, `vulnerability.affected_package`,
 and `vulnerability.known_exploited` source facts only.
 
-No-Regression Evidence: `go test ./internal/query -run 'AdvisoryCatalog' -count=1` covers required/bounded limit, severity/ecosystem/KEV/`q` filter pass-through, keyset cursor parsing, truncation/`next_cursor`, backend-unavailable handling, and the active source-fact read-model query shape (`TestAdvisoryCatalogQueryUsesActiveSourceFactReadModel`).
-
-No-Observability-Change: the catalog read reuses the per-route `query.advisory_catalog` handler span (route + capability attributes) and the existing `eshu_http_request_duration_seconds` histogram, matching the established advisory evidence read pattern. It adds no graph write, worker, queue, new metric instrument, metric label, or runtime deployment knob.
-
 `GET /api/v0/supply-chain/advisories/evidence`
 
 Lists source-only advisory evidence. The caller must provide `limit` and at
@@ -696,10 +620,6 @@ This route reads active `vulnerability.*` source facts only. It does not emit
 or imply reducer-owned package, repository, image, workload, deployment, or
 reachability impact. Use the impact routes below when you need admitted impact
 truth.
-
-No-Regression Evidence: `go test ./internal/query -run 'TestSupplyChainListAdvisoryEvidence(ResolvesRepositoryScopedFindings|RejectsUnknownRepositorySelectorBeforeRead)|TestAdvisoryEvidenceQueryDerivesRepositoryScopeFromImpactFindings|TestAdvisoryEvidenceQueryUsesActiveSourceFactReadModel' -count=1` and `go test ./internal/mcp -run 'TestResolveRouteMapsAdvisoryEvidenceToBoundedQuery|TestAdvisoryEvidenceToolSchemaAdvertisesRepositoryScope' -count=1` cover repository selector resolution, reducer-impact-only advisory anchoring, active source-fact reads, and MCP schema/dispatch parity.
-
-No-Observability-Change: repository/service/workload advisory evidence scopes reuse the existing `query.advisory_evidence` span, Postgres query instrumentation, truth envelope, and MCP dispatch logging. The change adds no graph write, worker, queue, metric instrument, metric label, or runtime deployment knob.
 
 `GET /api/v0/supply-chain/vulnerabilities/{advisory_id}`
 
@@ -777,10 +697,6 @@ payloads. It does not infer tags from repository names or container image
 registries; findings appear for an image reference only after reducer evidence
 has joined explicit OCI image identity, SBOM attachment/component, package, and
 advisory facts.
-
-No-Regression Evidence: `go test ./internal/projector -run 'TestBuildProjectionQueues(ContainerImageIdentityForOCIReferrer|SupplyChainImpactForSBOMComponentEvidence|SupplyChainImpactForOCIReferrerEvidence|SBOMAttestationAttachmentForOCIReferrerEvidence)' -count=1`, `go test ./internal/reducer -run 'Test(SupplyChainImpactHandlerExpandsActiveEvidenceFromOCIReferrer|SBOMAttestationAttachmentHandlerLoadsActiveDocumentEvidenceForReferrer)' -count=1`, `go test ./internal/query -run 'TestSupplyChainListImpactFindingsUsesImageRefScope|TestSupplyChainImpactFindingQueryUsesActiveFactReadModel|TestPostgresSupplyChainImpactReadinessScansForImageRefScope' -count=1`, `go test ./internal/mcp -run TestResolveRouteMapsSupplyChainImpactFindingsToBoundedQuery -count=1`, and `go test ./internal/storage/postgres -run 'TestListActive(SupplyChainImpactFactsQueryIsPackageBoundedAndPaged|SBOMAttestationAttachmentFactsQueryIsDigestBoundedAndPaged)' -count=1` failed before reducer/source-fact routing, active evidence reads, API/MCP `image_ref` forwarding, and image-ref readiness anchoring were wired, then passed.
-
-No-Observability-Change: the change reuses existing projector/reducer work items, reducer execution spans and counters, Postgres query timing, `query.supply_chain_impact_findings`, `query.supply_chain_impact_aggregate`, MCP dispatch logging, readiness envelopes, and durable `reducer_supply_chain_impact_finding` / `reducer_sbom_attestation_attachment` payloads. It adds no worker, queue domain, graph write, metric instrument, metric label, or runtime deployment knob.
 
 Valid impact statuses are `affected_exact`, `affected_derived`,
 `possibly_affected`, `not_affected_known_fixed`, and `unknown_impact`.
@@ -1120,44 +1036,6 @@ source as an `evidence_kind`. When both cloud and Kubernetes runtime evidence
 confirm the same digest, both runtime ref fields remain available on the
 finding.
 
-Benchmark Evidence: `go test ./internal/query -run '^$' -bench
-'^BenchmarkBuildSupplyChainImpactFindingResult$' -benchtime=2s -count=5
--benchmem` on go1.26.5 darwin/arm64 (Apple M5 Max), five runs each. The exact
-base (`ba2b7b80be85`) measured 143.3-144.5 ns/op, 16 B/op, and 1 allocation
-per result. The finished #5469 path measured 95.64-96.84 ns/op, 128 B/op, and
-1 allocation per result on the same common row shape and package-level result
-sink. CPU improves by about 30 percent and allocation count is maintained.
-The remaining 112 B/op delta is the two corroboration records returned by the
-new wire contract, not temporary candidate or normalization storage.
-Candidate work is bounded to the four closed truth tiers. The findings list and
-explain routes resolve current cloud-runtime evidence with one indexed
-Postgres owner-ledger read, including active-generation freshness and caller
-authorization in that read; they no longer scan the `CloudResource` graph
-label or make a second authorization query. On an isolated 50,000-node graph
-and 100,000-row owner ledger, the cold zero-match findings-list route improved
-from 173.516 ms on exact base `ba2b7b80be85` to 0.503 ms. The explain route,
-which did not perform the required runtime-evidence resolution on the base,
-performs the corrected read in 0.434 ms. The transformed investigation packet
-omits these enrichment fields and improved from 0.051 ms to 0.020 ms by
-skipping their reads.
-The production read bounds rows per requested digest. A `CROSS JOIN LATERAL`
-gives every digest its own bounded, ordered `(digest, ARN, uid)` index scan,
-capped at the 200-row page budget divided across the digests on the page with a
-floor of 10, and freshness and authorization run inside that scan ahead of its
-limit, so the bound counts eligible rows. On a skewed corpus — one digest on
-30,000 resources, twenty others on 100 each — the earlier single global limit
-returned rows for 1 of 21 digests in 0.142 ms, while the per-digest form returns
-rows for 21 of 21 in 0.286 ms. An earlier 100,000-row denied-first proof reduced
-authorization probes from 100,000 to 200 and execution from 145.785 ms to
-0.512 ms. The strict partial index excludes blank and whitespace-only anchors;
-on a mostly-empty 200,000-row ledger it was about 80 percent smaller and
-improved identical 20,000-row insert/update tests without changing table
-contents. The retained real-handler integration test completed 15 hot-digest
-list requests at a 636.833 microsecond median and returned the full 200-resource
-budget its single-digest page is entitled to. Full commands and lifecycle proof
-are in (#5469) and
-(#5789).
-
 Observability: `version_resolution_tier`/`version_resolution_corroboration`
 are produced by `supplyChainVersionResolution` from the enriched finding row.
 The bounded cloud owner-ledger lookup uses the
@@ -1230,14 +1108,6 @@ auto-opens pull requests from this block.
 Older finding facts written before remediation computation landed expose a
 missing `remediation` block; callers must treat that as "no remediation
 computed yet," not "no fix available."
-
-No-Regression Evidence: `go test ./internal/reducer ./internal/query ./internal/mcp ./internal/storage/postgres -run 'TestSupplyChainImpactPriority|TestSupplyChainImpactExploitedTierFixtures|TestSupplyChainImpactExploitedTierOrderHoldsRegardlessOfCVSS|TestSupplyChainImpactExploitedTierNeverPromotesImpactStatus|TestSupplyChainListImpactFindingsFiltersAndSortsByPriority|TestSupplyChainListImpactFindingsRejectsInvalidPriorityFilters|TestDecodeSupplyChainImpactFindingRowPreservesPriority|TestDecodeSupplyChainImpactFindingRowPreservesExploitedTier|TestSupplyChainImpactFindingQuerySupportsPriorityFiltersAndSort|TestResolveRouteMapsSupplyChainImpactPriorityFilters|TestSupplyChainImpactToolSchemaAdvertisesPriorityFilters|TestBootstrapDefinitionsIncludeSupplyChainImpactFactIndexes' -count=1` covers score contribution explainability, tier fixtures, CVSS-independent tier order, the affected_exact guard, truth-preserving missing-evidence behavior, API/MCP priority filters and sorts, query shape, and the priority lookup index. The sorted read remains bounded by active reducer impact facts and pages by `(priority_score, finding_id)`.
-
-No-Observability-Change: priority scoring and the additive exploited tier reuse the existing `SupplyChainImpactFindings` reducer counter, `reducer_supply_chain_impact_finding` fact kind, impact evidence fields, readiness envelope, and `query.supply_chain_impact_findings` request span. No new graph write, queue, worker, metric instrument, or runtime deployment knob is introduced.
-
-No-Regression Evidence: `go test ./internal/query -run 'Test(SupplyChain.*RepositorySelector|SupplyChainAggregateRoutesRejectInvalidRepositorySelector|SupplyChainListImpactFindingsUsesBoundedStore|SupplyChainListSecurityAlertReconciliationsSeparatesProviderAndEshuState|SecurityAlertReconciliationAggregateSourceFreshnessUsesCurrentFactAlias|PackageRegistryCorrelationsResolveRepositorySelectors|CICDRunCorrelationsResolveRepositorySelectors|CICDRunCorrelationAggregatesResolveRepositorySelectors|ServiceCatalogCorrelationsResolveRepositorySelectors|SupplyChainImpactExplainResolvesRepositorySelectors)' -count=1` covers internal id fast paths, repository name/slug/path resolution, invalid selector errors, provider-only alert scope preservation for repository reads, and bounded API reads for impact findings, impact aggregates, provider security-alert reconciliations, reconciliation aggregates, package registry correlations, CI/CD correlations, service-catalog correlations, and impact explain.
-
-No-Observability-Change: selector resolution runs before the existing Postgres read-model calls and reuses `query.supply_chain_impact_findings`, `query.supply_chain_impact_aggregate`, `query.supply_chain_security_alerts`, `query.security_alert_reconciliation_aggregate`, `query.package_registry_correlations`, `query.ci_cd_run_correlations`, `query.ci_cd_run_correlation_aggregate`, `query.service_catalog_correlations`, Postgres query instrumentation, and the readiness envelope where applicable. No graph write, queue, worker, metric instrument, or runtime deployment knob is introduced.
 
 The response includes a `readiness` envelope so clients can tell `nothing
 matched` from `Eshu did not have the evidence to match yet`:
@@ -1363,17 +1233,6 @@ The explanation payload separates:
   such as missing observed version, vulnerable range, fixed version, or
   dependency chain.
 
-No-Regression Evidence: `go test ./internal/query -run
-'TestSupplyChainExplain|TestBuildSupplyChainImpactExplanation' -count=1`
-proves bounded input rejection, exact finding explanation, range-only version
-evidence, provider-only alert handling, SBOM/image anchors, ambiguous-scope
-refusal envelope, and no-evidence readiness response.
-
-Observability Evidence: the explain route adds the
-`query.supply_chain_impact_explanation` request span and reuses the existing
-Postgres query instrumentation and readiness envelope. It adds no graph query,
-queue, reducer lane, worker, or metric instrument.
-
 The security-intelligence architecture keeps these findings separate from
 source facts and readiness coverage. See
 [Security Intelligence](../security-intelligence.md) for the target/capability
@@ -1445,20 +1304,6 @@ This route does not turn provider alert state into vulnerability impact truth.
 Use `/api/v0/supply-chain/impact/findings` for reducer-owned impact findings.
 Provider `severity` is returned inside `provider_alert`; it is not the same as
 the impact `severity` scanner filter.
-
-No-Regression Evidence: `go test ./internal/reducer ./internal/query ./internal/query/supply/chain/alerts ./internal/mcp -run 'TestBuildSecurityAlertReconciliationsExplains(TriageOutcomes|AmbiguousOwnedEvidence)|Test(DecodeSecurityAlertReconciliationRowPreservesTriageDetails|SupplyChainListSecurityAlertReconciliationsSurfacesTriageDetails|OpenAPISpecIncludesSecurityAlertReconciliations)|TestSecurityAlertReconciliationToolAdvertisesTriageFields' -count=1` failed before reconciliation rows carried structured triage details, then passed after provider-only, stale, unsupported, ambiguous, and matched rows exposed stable reason codes and missing-evidence details across reducer, HTTP, OpenAPI, and MCP.
-
-No-Observability-Change: row-level triage reuses the existing reducer
-execution telemetry, persisted reconciliation facts, `query.supply_chain_security_alerts`
-span, and Postgres query timing. It adds no route, queue, worker, graph write,
-metric instrument, metric label, or runtime knob.
-
-No-Regression Evidence: `go test ./internal/query ./internal/mcp -run 'Test(VulnerabilityScannerReadContract|SupplyChainImpactFindingsAcceptsScannerContractFilters|SupplyChainImpactFindingsRejectsUnsupportedScannerFiltersBeforeStore|SupplyChainImpactAggregatesAcceptScannerContractFilters|SupplyChainImpactInventoryCanGroupByEcosystem|ResolveRouteMapsVulnerabilityScannerContract|SupplyChainImpactMCPRouteForwardsScannerContractFilters|SupplyChainImpactAggregateMCPRoutesForwardScannerContractFilters|DispatchToolSupplyChainImpactRepeatedDigestPageStaysWithinBudget)' -count=1` covers the scanner read contract, bounded unsupported-filter failures, shared API/MCP filter forwarding, provider-only separation, the bounded Kubernetes graph dependency, and the repeated-digest MCP response budget.
-
-No-Observability-Change: the scanner contract route is static metadata and the
-new filters reuse the existing HTTP/MCP truth envelope, readiness envelope,
-limit/truncated fields, and bounded Postgres and graph read errors; no reducer,
-collector, worker, queue, graph write, metric, span, or log contract changes.
 
 ## SBOM And Attestation Attachments
 
@@ -1532,19 +1377,6 @@ before that cap, and `dependency_relationships_truncated` /
 `external_references_truncated` are `true` when the count exceeds the number
 of rows returned.
 
-No-Regression Evidence: for the `sbom.dependency_relationship` /
-`sbom.external_reference` wiring (issue #5370), `go test ./internal/reducer -run
-'Test(BuildSBOMAttestationAttachmentDecisionsSurfacesDependencyAndExternalReferenceEvidence|BuildSBOMAttestationAttachmentDecisionsAllowsDanglingComponentIDs|DependencyRelationshipEvidenceRowsDedupesCapsAndCountsBeforeCap|ExternalReferenceEvidenceRowsDedupesCapsAndCountsBeforeCap|BuildSBOMAttestationAttachmentDecisionsQuarantinesDependencyMissingDocumentID|SBOMAttestationAttachmentHandlerLoadsActiveDependencyAndExternalReferenceEvidence)'
--count=1` and `go test ./internal/query -run
-'Test(DecodeSBOMAttestationAttachmentRowSurfacesDependencyAndExternalReferenceEvidence|SupplyChainListSBOMAttestationAttachmentsSurfacesDependencyAndExternalReferenceWire)'
--count=1` and `go test ./internal/storage/postgres -run
-'TestListActiveSBOMAttestationAttachmentFactsQueryIsDigestBoundedAndPaged'
--count=1` failed before those two kinds had a decode case in
-`buildSBOMAttachmentIndex` (they were queue-routed but silently dropped), then
-passed after the reducer index, decision payload, Postgres active-evidence
-loader allowlist, and HTTP/MCP read model all carried the bounded evidence
-through.
-
 For the `sbom.component` write-time bounding this change (#5412) adds,
 `sbom.component` already had a decode case — the pre-#5412 defect was that
 `ComponentEvidence` was unbounded end to end (`ComponentCount ==
@@ -1579,28 +1411,6 @@ dedupe identity, or tiebreak order; `go test ./internal/boundedset -count=1`
 covers that shared engine directly, including its own shuffle-order-invariance
 property test.
 
-No-Observability-Change: the bounded component preview and existing declared-evidence
-fields reuse the existing reducer execution spans and counters, Postgres query
-timing, `query.sbom_attestation_attachments`, MCP dispatch logging, and durable
-`reducer_sbom_attestation_attachment` payloads. This wires already-typed, already-queue-routed
-fact kinds into the existing SBOM attachment decode/write/read path. It adds
-no new reducer domain, worker, queue, graph write, metric instrument, span, or
-runtime flag. Operators continue to diagnose the path through the existing
-`sbom_attestation_attachment` reducer counter by status,
-`query.sbom_attestation_attachments` span, and Postgres fact-read
-instrumentation; the new evidence is bounded (100/50 rows per document) at
-reducer write time, so it does not change the fact payload's operating size
-class.
-
-No-Regression Evidence: `go test ./internal/reducer -run
-'Test(BuildSBOMAttestationAttachmentDecisionsClassifiesSubjectsAndTrust|ScannerWorkerGeneratedSBOMFactsAdmittedByReducerAttachment|PostgresSBOMAttestationAttachmentWriterPersistsAllStatuses)'
--count=1` and `go test ./internal/query -run
-'Test(SupplyChainListSBOMAttestationAttachmentsUsesBoundedStore|OpenAPISpecIncludesSBOMAttestationAttachments)'
--count=1` failed before SBOM attachment decisions and readbacks carried
-attachment scope and missing anchor evidence, then passed after the reducer fact
-payload, API row, OpenAPI fragment, and MCP tool description exposed that
-truth.
-
 Each attestation row also carries `slsa_provenance_predicate_type` and
 `slsa_provenance_builder_id`, decoded from a joined `attestation.slsa_provenance`
 fact keyed by the statement's `statement_id`. Both are empty when no SLSA
@@ -1610,83 +1420,3 @@ decoded (see the SBOM runtime collector's `malformed_slsa_predicate`
 warning), never fabricates these fields. A well-formed predicate with no
 reported `builder.id` still surfaces `slsa_provenance_predicate_type` with an
 empty `slsa_provenance_builder_id`.
-
-No-Regression Evidence (collector command predates the #10450 sbom-runtime extraction; reducer/query/MCP commands still run): `go test ./internal/reducer/sbomattest -run
-'TestBuildSBOMAttestationAttachmentDecisions.*SLSAProvenance'
--count=1` and `go test ./internal/query -run
-'Test(DecodeSBOMAttestationAttachmentRowSurfacesSLSAProvenance|SupplyChainListSBOMAttestationAttachmentsSurfacesSLSAProvenanceWire)'
--count=1` and `go test ./internal/mcp -run
-'TestDispatchToolSBOMAttestationAttachmentsSurfacesSLSAProvenance'
--count=1` failed before the SBOM runtime collector emitted
-`attestation.slsa_provenance` and the reducer decoded and joined it by
-`statement_id` (issue #5371: the fact kind, typed struct, and schema already
-existed but no collector produced the fact), then passed after the collector
-emitter, reducer index/decision/writer, and HTTP/MCP read model all carried
-the SLSA provenance evidence through.
-
-No-Observability-Change: this wires an already-typed, already-queue-routed
-fact kind into the existing SBOM attachment decode/write/read path, following
-the same shape as issue #5370. It adds no new reducer domain, worker, queue,
-graph write, metric instrument, span, or runtime flag. Operators continue to
-diagnose the path through the existing `sbom_attestation_attachment` reducer
-counter by status, `query.sbom_attestation_attachments` span, and the
-`eshu_dp_reducer_input_invalid_facts_total` quarantine counter for a
-malformed `attestation.slsa_provenance` fact.
-
-No-Regression Evidence: `go test ./internal/query ./internal/mcp -run
-'Test(SupplyChainListSBOMAttestationAttachments(AcceptsRepositoryScope|ResolvesRepositorySelectors|RejectsInvalidRepositorySelectors)|SBOMAttestationAttachmentAggregateRoutes(ForwardSourceScopes|ResolveRepositorySelectors|RejectInvalidRepositorySelectors|DoNotDropServiceScope)|SBOMAttestationAttachmentAggregateQueriesFilterSourceScopes|ResolveRouteForwardsSBOMRepositoryScopeToHTTPContract|DispatchSBOMAggregateRepositoryScopeReturnsScopedCount)'
--count=1` proves repository-scoped SBOM attachment list, count, inventory, and
-MCP aggregate calls keep the source scope, resolve human repository selectors
-before the bounded read, and reject unknown or ambiguous selectors instead of
-dropping the scope or reading unscoped global attachment totals.
-`scripts/test-verify-remote-e2e-target-story.sh` proves release target-story
-validation starts SBOM proof from `target_repository_id` and only adds
-`subject_digest` when the manifest supplies a digest anchor.
-
-No-Observability-Change: this changes SBOM attachment readback routing only.
-It adds no new SBOM read model, worker, queue, graph write, metric instrument,
-span, metric label, runtime flag, or broad read path. Human repository
-selectors use the existing content-catalog lookup before the bounded SBOM
-attachment read; canonical repository ids skip that lookup. Operators continue
-to diagnose the path through the existing reducer attachment counter by status,
-`query.sbom_attestation_attachments`,
-`query.sbom_attestation_attachment_aggregate`, repository selector errors,
-Postgres fact-read instrumentation, `canonical_writes`, `attachment_scope`, and
-`missing_evidence`.
-
-No-Regression Evidence: `go test ./internal/query -run
-'Test(SupplyChainListSBOMAttestationAttachments(BoundsWarningSummaryPreview|UsesBoundedStore)|OpenAPISpecIncludesSBOMAttestationAttachments)'
--count=1` and `go test ./internal/mcp -run
-'Test(DispatchToolSBOMAttestationAttachmentsReturnsBoundedWarningPreview|ResolveRouteMapsSBOMAttestationAttachmentsToBoundedQuery)'
--count=1` failed before attachment warning summaries were bounded, then passed
-after the list response returned a duplicate-collapsed warning preview with
-`warning_summary_count` and `warning_summaries_truncated`. The proof uses one
-attachment with 256 duplicate warning summaries and shows response size is
-bounded by attachment `limit` plus the fixed warning preview, not by the full
-warning list.
-
-No-Observability-Change: the warning preview change only reshapes existing
-HTTP/MCP list readbacks after the same scoped, limit-required Postgres read.
-It adds no new query, graph traversal, reducer domain, worker, queue, metric
-instrument, metric label, span, or runtime flag. Operators continue to diagnose
-the route through the existing `query.sbom_attestation_attachments` span,
-truth envelope, limit/truncated cursor fields, Postgres query instrumentation,
-and persisted warning summary entries on the attachment payload.
-
-## Performance Evidence
-
-- No-Regression Evidence: #3489 introduces the canonical `truth.Evidence` type
-  and non-destructive `Canonical()` bridges; each former evidence model is
-  retained and additionally projected as `unified_evidence`. Baseline: existing
-  relationship, correlation, and documentation evidence emission. After:
-  identical emission plus the additive unified projection — no reducer domain,
-  Cypher, graph write, worker, lease, batch size, or concurrency knob changed.
-  Backend/version: NornicDB and Neo4j compatibility paths unchanged. Input
-  shape: existing evidence facts and documentation packets. Terminal queue and
-  row counts: unaffected. Verified by the full suite (6149 tests across 540
-  packages) staying green. Safe because it is a type-unification with bridges,
-  not a behavior change.
-- No-Observability-Change: no new or changed spans, metrics, metric labels,
-  logs, or status fields on any runtime path; the existing
-  `query.sbom_attestation_attachments` span and truth-envelope fields are
-  unchanged.

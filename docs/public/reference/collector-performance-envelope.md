@@ -206,20 +206,3 @@ full-corpus wall-clock does not):
 When a provider-backed collector's full-corpus wall-clock is measured, add its
 gold-point row above and update the corresponding open-evidence bullet; do not
 hide a miss behind the git template number.
-
-## Performance And Observability Markers
-
-No-Regression Evidence: this is a documentation-only deliverable. It adds no
-collector runtime, parser, reducer conflict key, queue SQL, graph write, Cypher,
-worker, lease, batch, runtime knob, schema DDL, metric, span, log field, status
-field, or API/MCP route. The emit numbers are the `BenchmarkEmit` measurements
-already produced by #3797; the git full-corpus numbers are the existing
-operator remote-validation evidence cited above. No code path changes, so no
-hot-path regression is possible.
-
-No-Observability-Change: this page records existing operator-facing signals
-(reducer claim-latency gate, Cypher performance contract, collector and reducer
-status, `BenchmarkEmit`) and adds no new telemetry. Operators continue to
-diagnose collector throughput through `/admin/status`, reducer queue status,
-workflow work-item state, Postgres query spans, and the per-family workflow
-metrics described in [Local Performance Envelope](local-performance-envelope.md).

@@ -51,27 +51,6 @@ queue, or graph-write evidence.
 | `SCIP_LANGUAGES` | `python,typescript,javascript,go,rust,java,cpp,c` | collector snapshotter | Comma-separated SCIP language allowlist. Narrow this list to keep native parsing complete while limiting which language package or workspace roots can run SCIP. |
 | `SCIP_WORKERS` | `4` | collector snapshotter | Bounded concurrent SCIP language/subtree indexer processes across the ingester snapshotter, including concurrent repository snapshots. Set to `1` for memory-constrained serial fallback; keep higher values aligned with host CPU and memory because each slot may run a compiler-grade indexer. |
 
-Performance Evidence: issue #4455 aligned Docker Compose and Neo4j Compose with
-the documented Go default `ESHU_LARGE_REPO_MAX_CONCURRENT=2`. Before the fix,
-those Compose profiles injected `1`, so an unset value serialized large
-repository snapshots even though the two-lane scheduler was designed to run two
-large snapshots while small repositories continue on the remaining workers. A
-bounded current-main diagnostic on the 895-root corpus used
-`ESHU_SNAPSHOT_WORKERS=16`, `ESHU_PARSE_WORKERS=16`, and
-`ESHU_LARGE_REPO_MAX_CONCURRENT=4`; after about 5m39s it had completed 136
-repository snapshots and showed parser/pre-scan work still active while
-source-local canonical graph writes became the next bottleneck. This change is a
-scheduling-default correction, not terminal full-corpus wall-clock proof; #4455
-tracks the required bounded `1` versus `2`/`4` comparison.
-
-No-Observability-Change: the change adds no metric, span, log key, queue,
-worker type, or graph-write path. Operators continue to use
-`eshu_dp_large_repo_classifications_total`,
-`eshu_dp_large_repo_semaphore_wait_seconds`, and the structured
-`large repository queued`, `large repo semaphore acquired`, and
-`large repo semaphore released` logs to confirm classification, wait time, and
-held time for large repositories.
-
 ## Incremental Refresh
 
 | Variable | Default | Read by | Purpose |
@@ -148,36 +127,6 @@ held time for large repositories.
 | `ESHU_CODE_VALUE_FLOW_STALE_CLEANUP_LEASE_TTL` | `10m` | reducer value-flow cleanup | TTL for the cleanup lease. Keep above the graph write budget plus margin (#7047). |
 | `ESHU_CODE_VALUE_FLOW_STALE_CLEANUP_SCOPE_BATCH_LIMIT` | `100` | reducer value-flow cleanup | Active repository scopes scanned per pass. |
 | `ESHU_CODE_VALUE_FLOW_STALE_CLEANUP_DELETE_BATCH_LIMIT` | `500` | reducer value-flow cleanup | Stale evidence nodes or edges deleted per scope and family in one Cypher statement. |
-
-Performance Evidence: the #2624 baseline remote proof rendered file-scoped
-`code_calls` work but leased the domain with `partition_count=1`, while the
-queue held 3,454 distinct code-call partition keys and 18,857 pending
-file-scoped intents. After this configuration change, the rendered remote E2E
-profile reports `ESHU_CODE_CALL_PROJECTION_PARTITION_COUNT=4` and
-`ESHU_CODE_CALL_PROJECTION_WORKERS=2` for runtime services on the pinned
-NornicDB backend. The terminal #2599 remote proof must confirm `code_calls`
-`partition_count > 1`, zero dead letters, and drained or bounded queue state.
-
-Performance Evidence: issue #2995 raises the reducer runtime defaults to
-`ESHU_CODE_CALL_PROJECTION_PARTITION_COUNT=8` and
-`ESHU_CODE_CALL_PROJECTION_WORKERS=4`, and Helm now renders those defaults plus
-`ESHU_SHARED_PROJECTION_PARTITION_COUNT=8` for hosted resolution-engine pods.
-The storage lease claim now serializes same-domain claims with a
-transaction-scoped advisory lock and refuses a new `partition_count` while any
-active same-domain lease for another count remains unexpired, so rolling count
-changes fail closed instead of racing overlapping file sets. Covered locally by
-`go test ./cmd/reducer -run TestLoadCodeCallProjectionConfigDefaultsAcceptanceScanLimit -count=1`,
-`go test ./internal/runtime -run TestHelmResolutionEngineRendersCodeCallProjectionConcurrency -count=1`,
-and `go test ./internal/storage/postgres -run TestSharedIntentStoreClaimPartitionLeaseBlocksActivePartitionCountRescale -count=1`.
-
-No-Observability-Change: these changes only adjust reducer sidecar defaults,
-Helm-rendered environment, and partition lease admission. They add no metric,
-span, status field, route, graph query, queue table, Cypher, or graph-write
-shape. Operators still diagnose partition count, active claims, retries,
-dead letters, and throughput through existing shared-projection lease rows,
-`/admin/status` domain backlog, reducer code-call cycle logs,
-`eshu_dp_queue_claim_duration_seconds{queue="code_calls"}`, graph write
-metrics, and pprof surfaces.
 
 ## Graph Write Shape And NornicDB
 

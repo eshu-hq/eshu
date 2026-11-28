@@ -79,17 +79,6 @@ freshness, and effective target, rule, log-signal, or trace-signal metadata.
 All hosted collector runtimes expose `/healthz`, `/readyz`, `/metrics`, and
 `/admin/status` through the shared runtime admin surface.
 
-No-Regression Evidence: `go test ./internal/coordinator/... -run 'Test(LoadConfig(AddsTrustedClaimCapableComponentActivation|AddsActivationHostClaimMetadata|SkipsRevokedComponentActivation|SkipsUntrustedAndIncompatibleComponentActivations|SkipsComponentActivationWithoutClaims)|Service(RunSchedulesComponentExtensionWork|ComponentExtensionReconcileIsIdempotentAcrossRestart)|ComponentExtensionPlannerPlansActivationScopedWork|ShouldScheduleComponentExtension(SurfacesInvalidActivationConfig|IgnoresUnrelatedSchemaVersionConfig))' -count=1` proves the coordinator admits trusted claim-capable component activations, copies only safe host source/scope metadata, withholds revoked, untrusted, incompatible, and non-claimable activations, rejects unsupported SDK protocols before scheduling, avoids misclassifying unrelated collector configs, and creates one idempotent activation-scoped work item. This is a coordinator planning change only: it uses the existing open-target admission guard, does not change claim lease timing, worker counts, queue ordering, reducer graph writes, fact emission, or provider calls.
-
-No-Regression Evidence: `go test ./cmd/collector-component-extension -run 'TestLoadRuntimeConfig|TestBuildClaimedService' -count=1` proves the process-backed worker selects one trusted claim-capable activation, rejects untrusted and unsupported OCI activations, applies activation host scope metadata, wires `extensionhost.Source`, and keeps claim retries, heartbeats, stale fencing, and completion on `collector.ClaimedService`.
-
-No-Observability-Change: component extension scheduling and collection reuse
-existing coordinator reconcile metrics, `collector_instances`,
-`workflow_runs`, `workflow_work_items`, claim status rows, duplicate-work logs,
-collector `/admin/status`, failure classes, commit counters, and
-`/api/v0/index-status`. Component config handles are stable identifiers and do
-not add credential or private path material to metric labels.
-
 Central collector inventory comes from durable workflow coordinator registration
 rows, direct collector status rows that a runtime persists, and active persisted
 source or reducer fact metadata. `GET /api/v0/status/collectors` and the MCP
@@ -123,7 +112,6 @@ the deployment platform inventory for that unsupported mode.
 | Tempo | Claim-driven through the component-extension worker seeded from the extracted satellite (eshu-hq/eshu-collector-tempo). The chart's tempo Deployment runs the Eshu host image with command `eshu-collector-component-extension`; digest-pinned satellite seed init containers copy `/usr/local/bin/collector` and the manifest into the pod-local registry before the worker starts. Selects one enabled `tempo` instance, uses read-only Tempo metadata endpoints, and commits only `observability.source_instance`, `observability.observed_trace_signal`, and `observability.coverage_warning` facts. It reads `/api/echo`, `/api/v2/search/tags`, and operator-allowlisted `/api/v2/search/tag/<tag>/values`; tag values are counts plus fingerprints within cardinality limits. It does not retrieve traces, spans, raw trace IDs, request attributes, TraceQL bodies, tenant IDs, private URLs, or provider response bodies. Live Tempo state is fallback and validation evidence for no-IaC, drift, and freshness; declared GitOps evidence remains preferred when current. |
 | Scanner Worker | Claim-driven. Selects one enabled `scanner_worker` instance, applies analyzer resource limits, emits source facts only, and records retry or dead-letter state without producing reducer-owned findings. The fallback analyzer emits `scanner_worker.warning`; `sbom_generation` accepts repository, image, or artifact targets when the runtime source has enough subject evidence; and the concrete `os_package_extraction` analyzer parses configured, already-extracted Alpine or Debian rootfs targets into `vulnerability.os_package` and `vulnerability.warning` facts. |
 | Vulnerability Intelligence | Claim-driven. Selects one enabled `vulnerability_intelligence` instance, fetches bounded source targets (explicit CVE IDs, source snapshots, OSV package-version queries, NVD modified windows) or coordinator-derived exact owned-package targets for supported ecosystems such as npm and Hex, and commits `vulnerability.*` facts. API keys are referenced from the pod environment through the target's `api_key_env` and never persisted into facts, logs, metric labels, or chart values. |
-
 
 NVD claims fail without publishing a partial snapshot when a decoded page
 exceeds 8 MiB, cumulative input exceeds 16 MiB, the claim traverses more than
@@ -243,25 +231,3 @@ The collector metrics services live under:
 - `https://github.com/eshu-hq/eshu-deploy/blob/main/helm/eshu/templates/service-scanner-worker-metrics.yaml`
 - `https://github.com/eshu-hq/eshu-deploy/blob/main/helm/eshu/templates/service-vulnerability-intelligence-collector-metrics.yaml`
 - `https://github.com/eshu-hq/eshu-deploy/blob/main/helm/eshu/templates/service-component-extension-collector-metrics.yaml`
-
-No-Regression Evidence: `go test ./internal/runtime -run 'TestHelmJiraCollectorDeployment' -count=1`
-proves the Jira collector stays opt-in by default, renders a claim-driven
-Deployment whose `/usr/local/bin/eshu-collector-jira` binary ships in the
-extracted satellite image (eshu-hq/eshu-collector-jira), mounts Secret-backed
-credential env vars through `extraEnv`, and publishes metrics Service,
-ServiceMonitor, NetworkPolicy, and PodDisruptionBudget resources when enabled.
-Observability Evidence: the rendered Deployment exposes `/healthz`, `/readyz`,
-`/metrics`, and `/admin/status` through the shared hosted runtime and keeps
-Jira provider request, fact, rate-limit, and fetch-duration telemetry on the
-existing bounded Jira collector instruments.
-
-No-Regression Evidence: the Helm runtime contract test
-`go test ./internal/runtime -run TestHelmPagerDutyCollectorDeployment -count=1`
-renders `pagerDutyCollector` with workflow claims, metrics Service,
-ServiceMonitor, NetworkPolicy, PDB, status probes, and Secret-backed
-`PAGERDUTY_API_TOKEN` wiring without enabling the Deployment by default.
-
-Observability Evidence: the chart wires the hosted PagerDuty binary to the
-shared `/healthz`, `/readyz`, `/metrics`, and `/admin/status` runtime surface
-and the ServiceMonitor selects only the bounded `pagerduty-collector`
-component labels.

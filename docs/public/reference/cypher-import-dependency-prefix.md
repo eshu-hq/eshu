@@ -23,16 +23,6 @@ queryplan pins `QP-CODE-IMPORT-PREFIX-ROWS` and
 pins are untouched. Full proof (setup, PROFILE tables, row counts):
 (#10657).
 
-Performance Evidence: the direct and package prefix reads are index-seeking
-at any corpus size the 25,000-row scan refusal admits; the source-module
-scan path stays scan-bounded as pinned and filters in Go. An explicitly
-empty prefix is rejected in validation because `STARTS WITH ''` matches
-every non-null name.
-
-Observability Evidence: existing `eshu.import_dependencies.*` span
-attributes and the response `scope` echo (now carrying
-`target_module_prefix` and `external_only`) expose the active filter.
-
 ## Related Docs
 
 - [Cypher Performance](cypher-performance.md)

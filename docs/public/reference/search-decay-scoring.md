@@ -87,10 +87,6 @@ The Go data-plane bridge records
 Do not use evidence ids, graph handles, repository ids, service ids, or other
 high-cardinality values as metric labels.
 
-No-Regression Evidence: `cd go && go test ./internal/searchdecay ./internal/searchdecaytelemetry ./internal/searchbench ./internal/searchdocs ./internal/telemetry -count=1` covers decay scoring, telemetry bridge counts, ranking evaluation, required-evidence visibility, and canonical-skip behavior.
-
-Observability Evidence: `eshu_dp_search_decay_policy_applications_total` records one bounded counter increment per scoring attempt by policy id, evidence class, and outcome, so operators can see which decay policy changed ranking metadata without adding evidence ids or graph handles to metric labels.
-
 ## Verification Gate
 
 Focused package gate:

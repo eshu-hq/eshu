@@ -80,6 +80,18 @@ eshu config reset
 
 `reset` prompts for confirmation, then writes an empty `.env` file.
 
+### Validate Environment Variables
+
+```bash
+eshu config validate
+```
+
+`validate` checks your current `ESHU_*` environment variables against the
+code-owned environment registry. It reports invalid values as errors, flags
+deprecated names as warnings, and catches likely typos of known variables. Pass
+`--strict` to flag every unrecognized `ESHU_*` variable, or `--reference` to
+print the generated environment reference.
+
 ## What Belongs In Environment Docs
 
 Do not copy runtime defaults into this page. Use the focused environment pages

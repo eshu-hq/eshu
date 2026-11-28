@@ -25,9 +25,6 @@ theme:
         icon: material/weather-sunny
         name: Switch to light mode
 
-markdown_extensions:
-  - attr_list
-
 nav:
   - Get Started:
     - Docs Home: index.md
@@ -553,6 +550,7 @@ markdown_extensions:
   - pymdownx.tabbed:
       alternate_style: true
   - attr_list
+  - md_in_html
   - pymdownx.emoji:
       emoji_index: !!python/name:material.extensions.emoji.twemoji
       emoji_generator: !!python/name:material.extensions.emoji.to_svg

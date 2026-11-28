@@ -11,7 +11,8 @@
 #      draft, shim-map, or numbered-issue Markdown dumps under go/ (excluding
 #      testdata/, vendor/, generated/).
 #   2. No newly added Performance/Benchmark/No-Regression/Observability
-#      Evidence or No-Observability-Change marker lines inside go/**/*.md.
+#      Evidence or No-Observability-Change marker lines inside go/**/*.md or
+#      docs/public/**/*.md (excluding telemetry-coverage tables and generated/).
 #   3. No newly added PR-dump H2 headings (## Evidence, ## Evidence Notes,
 #      ## Current Hot-Path Evidence, ## Move evidence, ## Runtime Scaffolding
 #      Evidence, ## Performance Evidence, or ## ... (#NNNN)) inside go/**/*.md
@@ -85,10 +86,18 @@ is_go_markdown() {
 is_public_markdown() {
   local rel="$1"
   case "$rel" in
-    docs/public/reference/generated/*|*/testdata/*|*/generated/*) return 1 ;;
+    docs/public/reference/generated/*|docs/public/reference/env-registry/*|*/testdata/*|*/generated/*) return 1 ;;
     docs/public/*.md) return 0 ;;
     *) return 1 ;;
   esac
+}
+
+is_public_marker_checked_markdown() {
+  local rel="$1"
+  case "$rel" in
+    docs/public/observability/telemetry-coverage*.md) return 1 ;;
+  esac
+  is_public_markdown "$rel"
 }
 
 is_banned_new_path() {
@@ -146,11 +155,11 @@ scan_added_lines_for_file() {
   [ -s "$scan_file" ] || return 0
 
   local rg_rc
-  if [ "$check_go" -eq 1 ]; then
+  if [ "$check_go" -eq 1 ] || is_public_marker_checked_markdown "$rel"; then
     rg_rc=0
     rg --no-config -q -e "$marker_re" "$scan_file" || rg_rc=$?
     if [ "$rg_rc" -eq 0 ]; then
-      fail_msg "${rel}: added PR evidence marker in go/**/*.md; put Performance/Observability Evidence markers in the GitHub PR body (verified by scripts/verify-performance-evidence.sh --pr-body) instead of package docs"
+      fail_msg "${rel}: added PR evidence marker in package/public docs; put Performance/Observability Evidence markers in the GitHub PR body (verified by scripts/verify-performance-evidence.sh --pr-body) instead of repo docs"
     elif [ "$rg_rc" -gt 1 ]; then
       printf 'verify-no-ephemeral-docs: rg failed scanning %s (exit %s)\n' "$rel" "$rg_rc" >&2
       exit 2
@@ -223,12 +232,12 @@ else
         ' >"$added_md"
 
     if [ -s "$added_md" ]; then
-      # Check PR evidence markers in go/**/*.md.
+      # Check PR evidence markers in go/**/*.md and docs/public/**/*.md.
       hits_file="${tmp_dir}/marker-hits.txt"
       rg_rc=0
       rg --no-config --no-filename --no-line-number -e "$marker_re" "$added_md" >"$hits_file" || rg_rc=$?
       if [ "$rg_rc" -gt 1 ]; then
-        printf 'verify-no-ephemeral-docs: rg failed scanning added go/*.md lines (exit %s)\n' "$rg_rc" >&2
+        printf 'verify-no-ephemeral-docs: rg failed scanning added markdown lines (exit %s)\n' "$rg_rc" >&2
         exit 2
       fi
       if [ -s "$hits_file" ]; then
@@ -236,8 +245,9 @@ else
         awk -F'\t' '{ print $1 }' "$hits_file" | sort -u >"$hit_names"
         while IFS= read -r hit_file; do
           [ -n "$hit_file" ] || continue
-          is_go_markdown "$hit_file" || continue
-          fail_msg "${hit_file}: added PR evidence marker in go/**/*.md; put Performance/Observability Evidence markers in the GitHub PR body (verified by scripts/verify-performance-evidence.sh --pr-body) instead of package docs"
+          if is_go_markdown "$hit_file" || is_public_marker_checked_markdown "$hit_file"; then
+            fail_msg "${hit_file}: added PR evidence marker in package/public docs; put Performance/Observability Evidence markers in the GitHub PR body (verified by scripts/verify-performance-evidence.sh --pr-body) instead of repo docs"
+          fi
         done <"$hit_names"
       fi
 

@@ -243,13 +243,6 @@ Use the smallest gate that proves the touched boundary.
 | Extension host or worker | Focused host, workflow, retry, cancellation, identity-mismatch, status, and resource-bound tests. |
 | Collector cutover | Fixture conformance, deployed proof, reducer/graph/API/MCP truth, performance evidence, operations evidence, and rollback rehearsal. |
 
-No-Regression Evidence: this policy change documents the approved destination
-and cutover requirements. It does not change the SDK, schema, collector runtime,
-workflow claim, graph, reducer, query, Helm, Compose, or release behavior.
-
-No-Observability-Change: this policy names required future signals but adds no
-metric, span, log, status field, queue domain, pprof output, or dashboard label.
-
 ## Related Docs
 
 - `docs/internal/design/eshu-ecosystem-repository-migration.md`

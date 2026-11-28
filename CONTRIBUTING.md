@@ -10,16 +10,16 @@ broad refactors.
 - Add or update tests when behavior changes.
 - Keep handwritten source files under the repo line limit.
 - Call out follow-up work separately instead of bundling unrelated cleanup.
-- Do not reintroduce Python runtime ownership on this migration branch.
+- Keep normal-path runtime ownership in Go (Python remains only in offline fixtures and tooling).
 
 ## Development Setup
 
 1. Fork the repository.
-2. Install the development environment:
+2. Confirm your Go toolchain matches `go/go.mod` and install the repo git hooks:
 
 ```bash
 go version
-uv sync
+./scripts/dev/bootstrap-hooks.sh
 ```
 
 3. Create a branch for your work:

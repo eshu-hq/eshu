@@ -233,44 +233,8 @@ whole relationship-backfill phase. PR #3725 (#3710) partitioned the load per
 `(scope_id, generation_id)` across the deferred-maintenance worker pool, added a
 partial `pg_trgm` GIN index on the `$1` arm inside a `MATERIALIZED` CTE, and
 replaced the `$2` self-exclusion boundary regex with an escaped, truth-equivalent
-`LIKE` superset refined by the in-memory `catalogMatcher`.
-
-This is the win B-9 locks as the before/after baseline:
-
-Benchmark Evidence: `BenchmarkDeferredBackfillDiscovery{Full,Scoped}Fleet{1k,5k}`
-in `go/internal/relationships` (in-memory `DiscoverEvidence` over the
-representative fleet corpus whose payloads carry `repo_id`), Apple M-series:
-fleet 1k `27,748,503 ns/op` / `399,019 allocs/op` Full -> `6,509,206 ns/op` /
-`55,916 allocs/op` Scoped (**4.3x faster, 8.6x fewer allocs**); fleet 5k
-`122,223,287 ns/op` / `218,460,600 B/op` Full -> `31,142,259 ns/op` /
-`25,836,605 B/op` Scoped (**3.9x faster, 8.4x fewer bytes**). Full-corpus
-wall-clock (896 repositories, 3,501,443 `fact_records`, 207,003 loaded
-queried-kind facts, PostgreSQL 18 + NornicDB, deferred-backfill concurrency 8,
-PR #3729 measurement): deferred relationship backfill **882 s (~14.7 min)**, down
-from the pre-#3710 ~36 min+ single-scan long pole (**~2.4x wall-clock**), fanned
-out across 896 `(scope_id, generation_id)` partitions / 8 workers. The honest
-residual is the giant-repository `$2` self-exclusion tail (slowest single
-per-scope query ~8 min), tracked by #3711; the per-handler budget table above
-does not regress on that residual because the budgeted handlers are the
-in-process extractors, not the backend fact-load.
-
-No-Regression Evidence: this section records #3710/#3725 as the locked baseline
-win; the numbers are the merged measurements from `go/internal/relationships`
-(`BenchmarkDeferredBackfillDiscovery*`) and PR #3729's full-corpus run, not new
-measurements. The B-9 per-handler gate's own current run on this branch
-(darwin/arm64, `-benchtime=100ms -count=6`) measured every budgeted handler
-within budget; see the Per-Handler Materialization Budget table.
-
-No-Observability-Change: B-9 adds a CI gate, a budget artifact, a verifier, a
-refresh script, and this documentation only. It adds no reducer claim SQL, graph
-write, queue worker, lease behavior, readiness store, runtime knob, schema DDL,
-metric, span, log field, or status field. Operators keep diagnosing
-materialization throughput and the projection tail through the existing reducer
-queue claim duration, Postgres queue query duration, reducer queue wait, batch
-claim size, resolution-engine `intent_wait_seconds`, `/admin/status` backlog,
-retry, and dead-letter state, and the deferred-backfill partition/load
-instruments (`DeferredBackfillPartitions`, `DeferredBackfillPartitionWorkers`,
-`DeferredBackfillPartitionLoadDuration`, `DeferredBackfillIndexBuildDuration`).
+`LIKE` superset refined by the in-memory `catalogMatcher`. B-9 locks that win
+as the before/after baseline.
 
 ## Allowed Follow-Up Directions
 
@@ -321,15 +285,6 @@ Use the smallest gate that proves the touched boundary.
 | Claim SQL or queue DDL | Focused storage tests, `BenchmarkReducerQueueClaimDeepQueue` before and after, performance-evidence guard scripts, and same-shape no-regression evidence. |
 | Readiness materialization | Storage tests for stale, missing, partial, duplicate, expired, replayed, and dead-lettered work; reducer tests for domain ordering; status or telemetry proof. |
 | Worker or batch behavior | Contention, retry, idempotency, ordering, expired-claim reclaim, and dead-letter proof under intended worker and replica counts. |
-
-No-Regression Evidence: this contract changes documentation only. It adds no
-reducer claim SQL, graph write, queue worker, lease behavior, readiness store,
-runtime knob, schema DDL, metric, span, log field, or status field.
-
-No-Observability-Change: the contract names required future signals but uses
-the existing reducer queue claim duration, Postgres queue query duration,
-reducer queue wait, batch claim size, `/admin/status`, and reducer logs as the
-current diagnostic surface.
 
 ## Related Docs
 

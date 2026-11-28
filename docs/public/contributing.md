@@ -5,7 +5,7 @@ The canonical contributing guide lives at [CONTRIBUTING.md](https://github.com/e
 It covers:
 
 - PR guidelines and code style rules
-- Development setup with `uv sync`
+- Go toolchain and git-hook setup
 - Required local checks before submitting
 - How to submit changes
 

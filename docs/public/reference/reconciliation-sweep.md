@@ -323,20 +323,6 @@ shows only on inputs outside the fixture, the hardcoded path-dispatch rules
 output change. These need `-advance-content-epoch` on the re-pin; an explicit
 reindex is the remedy when the advance was missed.
 
-No-Regression Evidence (#7986): the fold runs once per process inside the
-existing content-version cache, adding one SHA-256 over about 35 small
-registry definitions to that one-time computation; per-snapshot hint cost is
-unchanged. After measurement on this change: the parser package suite passes
-in about 1s, the collector gate, hint, and generation subset passes in about
-0.3s, and the pinned fact digest is unchanged, so an unchanged parser set
-keeps every hint. The only fleet-wide effect is the intended one new
-generation per git scope when the parser set itself changes.
-
-No-Observability-Change (#7986): no new metric, span, log key, or status
-field. A fingerprint move shows on the existing generation store counters and
-the sweep logs, which already distinguish stored generations from
-re-projections.
-
 ### Per-repository reindex requests
 
 `POST /api/v0/admin/reindex` with `"scope": "repository"` and a `repositories`

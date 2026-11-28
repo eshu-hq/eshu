@@ -62,16 +62,3 @@ reader answers the retryable `503`, and a client cancel answers `499`; see
 `semantic.code_hint` rows remain opt-in. Deterministic code, relationship,
 documentation finding, and graph-truth routes do not mix in code hints unless a
 caller requests the semantic code-hints route directly.
-
-No-Regression Evidence: `go test ./internal/query ./internal/mcp -run
-'TestSemanticEvidence|TestBuildSemanticEvidenceSQLFiltersCodeHintsByScopeAndProvider|TestDocumentationFactKindListDoesNotIncludeCodeHints|TestOpenAPISpecIncludesSemanticEvidenceRoutes|TestEveryRegisteredToolHasDispatchRoute'
--count=1` proves bounded API SQL, OpenAPI exposure, MCP dispatch, and the
-separation between deterministic documentation fact reads and semantic code
-hints.
-
-No-Observability-Change: semantic evidence reads use the new
-`query.semantic_evidence` handler span, the existing `postgres.query` span with
-`db.operation=list_semantic_evidence`, canonical truth envelopes, limit/cursor
-metadata, HTTP error envelopes, and MCP HTTP dispatch. The change adds no
-provider call, queue, worker, graph query, graph write, runtime flag, metric
-instrument, or metric label.

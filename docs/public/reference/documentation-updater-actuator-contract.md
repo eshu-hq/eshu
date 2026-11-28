@@ -117,24 +117,6 @@ admissible documentation findings, and missing target correlation. For explicit
 findings whose payload references match that selected target rather than every
 repo-source finding on the page.
 
-No-Regression Evidence: `go test ./internal/query ./internal/mcp ./internal/storage/postgres -run 'TestDocumentation|TestListDocumentation|TestBootstrapDefinitionsIncludeDocumentationTargetReferenceIndex' -count=1` failed before target filters, target coverage metadata, MCP routing, and the target-ref index existed, then passed after the bounded readback implementation.
-
-Observability Evidence: target-scoped documentation findings still run under
-`query.documentation_findings` and existing Postgres query spans; the related
-fact preview adds `db.operation=list_documentation_target_facts` over
-`fact_records` and is backed by the partial
-`fact_records_documentation_target_refs_idx` GIN index. No graph write, queue,
-worker, runtime knob, metric instrument, or high-cardinality metric label is
-introduced.
-
-No-Regression Evidence: `go test ./internal/query -run 'TestContentReaderDocumentationFacts(SearchesLinkTargetURI|ReturnsEmptyForNoMatch|FiltersAndPaginates)|TestDocumentationHandlerRequiresFactScopeOrAnchor|TestBuildDocumentationFactsSQLIsScopedAndBounded|TestOpenAPISpecIncludesDocumentationFacts' -count=1` and `go test ./internal/mcp -run 'TestListDocumentationFacts(SchemaIncludesBoundedFilters|RouteIncludesScopeAndSearchFilters)' -count=1` cover link target URI matches, non-link text matches, no-match responses, scope-required behavior, SQL bounds, OpenAPI, and MCP routing parity.
-
-No-Observability-Change: link target URI matching stays inside the existing
-bounded `DocumentationFacts` Postgres read and reuses the
-`query.documentation_facts` handler span, `db.operation=list_documentation_facts`
-Postgres instrumentation, and HTTP/MCP envelope paths. It adds no graph write,
-queue, worker, metric instrument, metric label, or runtime deployment knob.
-
 ## Evidence Packet Contract
 
 An evidence packet response must include:

@@ -220,15 +220,6 @@ The read half underneath both suites is pinned by the manifest overlay
 live suite (`TestListActivePackageManifestDependencyFactsDeltaBaseUnavailableLive`
 and the delta-union cases).
 
-No-Observability-Change: #10193 adds no metric, label, span, or log key.
-The alert and the join use signals that already exist:
-`eshu_dp_package_manifest_dependency_read_delta_union_total` by `read` and
-`outcome`, the manifest-dependency-read refusal WARN (`scope_id`,
-`generation_id`, both commit SHAs), the reconciliation success line's
-`provider_only=<n>` evidence summary, and the committed
-`reducer_security_alert_reconciliation` fact payload
-(`reconciliation_status`, `reason`, `dependency_evidence_id`).
-
 ## Golden-corpus delta readers (#10022)
 
 The golden `delta-union` phase compares file sets only, so it cannot catch a

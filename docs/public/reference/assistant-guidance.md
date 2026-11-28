@@ -189,21 +189,6 @@ platform set. Hosted endpoint and authentication proof remain owned by
 The verification mode does not start a hook, mutate MCP client configuration,
 run a broad graph query, or print token values.
 
-No-Regression Evidence: this contract is docs-only. It adds no API route, MCP
-tool, graph query, worker, queue, reducer, hook, or installer behavior.
-
-No-Observability-Change: runtime diagnostics still use the existing MCP setup,
-first-run, hosted-setup, truth envelope, readiness, and telemetry signals; no
-metric, span, log, or status field changes in this contract.
-
-No-Observability-Change: assistant hook preflight is a local planner over
-already-supplied host metadata. It does not start runtimes, call MCP/API or
-provider endpoints, open graph/Postgres drivers, claim queue work, install
-hooks, or emit OTEL from this dispatcher.
-
-No-Regression Evidence: assistant hook preflight behavior is covered by
-`go test ./cmd/eshu ./internal/cli/hookpreflight -run 'TestAssistantHookPreflight|TestDocLockstep' -count=1`.
-
 ## Tool Surface
 
 The installed guidance works on every MCP tool surface. With `full`, the

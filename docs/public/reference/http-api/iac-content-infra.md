@@ -62,34 +62,11 @@ route returns `503`.
 
 ### IaC inventory performance and observability
 
-Performance Evidence: on the retained 8,080,369-fact corpus, the current IaC
-identity read returned 24,610 identities. The existing broad index shape took
-1,351.841 ms and 851,388 local reads on a representative same-shape probe; the
-new partial expression-index shape took 93.671 ms and 24,723 reads with exact
-old/new set differences of 0/0. The index covers only the three IaC entity kinds
-and excludes large payload members. For graph hydration, the legacy
-`n.id`-plus-generation shape took 10-11 seconds, while the selected indexed
-`n.uid IN $candidate_ids` shape took 2.838-3.901 ms warm for the same 51
-identities. Postgres supplies the expected generation and the handler compares
-it after hydration, preserving current truth without weakening the measured
-graph lookup.
-
 Graph cleanup/rebuild cost: this change selects explicit read-time exclusion,
 not a destructive graph rebuild. The retained 18,064 historical IaC nodes stay
 available for retained-evidence workflows and add no cleanup work to ingestion;
 the bounded request hydrates only its current candidate page. A future physical
 retraction policy therefore remains independently measurable and reversible.
-
-Observability Evidence: `eshu_dp_iac_resource_list_duration_seconds`
-(histogram, `iac.kind` label) and `eshu_dp_iac_resource_list_errors_total`
-(counter, `iac.kind` + `reason` labels) expose handler latency and failure
-class; the `query.iac_resources` span carries the stable `http.route` and
-`eshu.capability` attributes.
-
-No-Observability-Change: the current-inventory split reuses those bounded
-handler metrics and span. Inventory-search, summary, graph, and consistency
-failures retain distinct bounded error reasons without adding high-cardinality
-labels.
 
 ## Graph Entity Inventory
 
@@ -108,24 +85,6 @@ This avoids both the former eight serial round trips and NornicDB's corrupt
 grouped-literal and outer-aggregation paths. A selected facet adds one list
 request using `limit + 1` to report `truncated`; an unfiltered request performs
 no list read.
-
-Performance Evidence: on pinned NornicDB v1.1.11 with 91,000 synthetic nodes
-(5,600 facet nodes and 85,400 unrelated nodes), the old eight-query sequence
-measured 21.165 ms on the first read and 1.286 ms warm median. The production
-one-query path measured 3.397 ms first and 0.206 ms warm median with identical
-facet rows and total. The zero-label differential also preserved the named zero
-count. All four production-path runs stayed below the checked-in 3-second
-interactive SLO. NornicDB did not expose PROFILE db-hit counters; the same
-91,000-node test on pinned Neo4j reported 8 db hits for both shapes.
-
-Observability Evidence: the `query.graph_entity_inventory` span records bounded
-`eshu.query.graph_entity_inventory.round_trip_count`,
-`eshu.query.graph_entity_inventory.facet_row_count`,
-`eshu.query.graph_entity_inventory.result_count`, and
-`eshu.query.graph_entity_inventory.truncated` attributes. The shared
-per-endpoint metrics continue to report route latency and 5xx rate. No facet
-key, graph label, entity ID, name, account, repository, tenant, or credential is
-used as a metric label.
 
 ## Graph Summary Packet
 
@@ -165,38 +124,6 @@ local-authoritative profile or higher; lower profiles receive
 `501 unsupported_capability`. When the graph backend is not wired the route
 returns `503`. The truth envelope uses capability
 `platform_impact.graph_summary_packet` with the hybrid truth basis.
-
-### Graph summary packet performance and observability
-
-No-Regression Evidence: the tool introduces no new Cypher shapes. Hot-entity
-ranking reuses the same repository-scoped CALLS edge pass as call-graph metrics,
-with a 50,000-edge ceiling and a fail-closed overflow sentinel. Eshu computes
-incoming, outgoing, and total degree from that exact edge set, sorts it
-deterministically, and then applies the requested result limit (default 10,
-max 100). The other reads remain the existing per-type
-relationship counts that are each a single bounded, repo-anchored
-`MATCH (repo:Repository {id:$repo_id})-[:REPO_CONTAINS]->(:File)-[:CONTAINS]->(src)-[r:TYPE]->() RETURN count(r)`
-(IMPORTS anchors at the File source side), one per fixed type
-(`CALLS`/`IMPORTS`/`INHERITS`/`OVERRIDES`/`REFERENCES`); the per-label single
-ecosystem counts from `getEcosystemOverview`; and the narrow repo-anchored
-structural counts from `repository/context_counts.go` /
-`repository/story_counts.go`. Every query is bounded by a label or repository-id
-anchor. The graph may return at most 50,001 edge rows for the overflow check;
-the response remains bounded to `limit` hot entities, five integer relationship
-counts, and a small fixed ecosystem map. A fresh isolated NornicDB check showed
-the former chained `OPTIONAL MATCH` aggregate returning correct identities with
-null degree counters, while the shared edge pass returned the two exact CALLS
-edges. Nine warm small-graph samples for the edge pass ranged from 1.2 to 2.2 ms;
-the broken aggregate ranged from 1.5 to 7.9 ms. Focused handler tests cover exact
-degree ranking, deterministic truncation, empty state, and fail-closed overflow.
-No graph schema or write path changed.
-
-Observability Evidence: the handler is wrapped in the new
-`query.graph_summary_packet` span (registered in
-`go/internal/telemetry/registry.go`) carrying the stable `http.route` and
-`eshu.capability` attributes, and each bounded count/degree query emits the
-existing `neo4j.query` / `neo4j.query.single` spans with `db.statement` for
-per-statement triage. No new metric dimensions were added.
 
 ## IaC Cleanup
 
@@ -354,13 +281,6 @@ unsupported_capability`.
 over MCP) reads the same aggregated store, so it also returns AWS findings for
 `provider=aws` or an unfiltered request, with the same safety verdict.
 
-### Provider-neutral cloud runtime drift observability
-
-No-Observability-Change: this read uses the shared query-handler request metrics
-and `query.cloud_runtime_drift_findings` span with stable `http.route` and
-`eshu.capability` attributes. Per-resource identifiers stay in the bounded
-response body and out of metric labels.
-
 ## Terraform Config-vs-State Drift
 
 `POST /api/v0/terraform/config-state-drift/findings` reads active
@@ -446,13 +366,6 @@ once by the handler's own precheck and again at the SQL layer via the query
 filter's `Scoped`/`AllowedScopeIDs` fields, so a defect in either guard alone
 cannot leak another tenant's findings.
 
-### Terraform config-vs-state drift observability
-
-No-Observability-Change: this read uses the shared query-handler request
-metrics and `query.terraform_config_state_drift_findings` span with stable
-`http.route` and `eshu.capability` attributes. Resource addresses and evidence
-identifiers stay in the bounded response body and out of metric labels.
-
 ## Replatforming Selectors
 
 `GET /api/v0/replatforming/selectors` returns the bounded active AWS collector
@@ -527,16 +440,6 @@ only over findings whose `scope_id` is in the caller's exact
 `allowed_scope_ids` AWS collector-scope grant; a repository-only or empty
 grant returns a bounded empty rollup without a store read.
 
-### Replatforming rollups observability
-
-No-Observability-Change: this read reuses the shared query-handler instrumentation.
-The `query.replatforming_rollups` span carries only the stable `http.route` and
-`eshu.capability` attributes; per-resource identities (ARNs, account-scoped IDs)
-stay out of span and metric labels. Operators read drift and readiness at a
-glance from the bounded response fields (`source_state_totals`,
-`readiness_totals`, and per-dimension buckets) rather than from a new
-high-cardinality metric, keeping resource identities in traces and logs, not
-metric labels.
 ## Replatforming Plans
 
 `POST /api/v0/replatforming/plans` composes one bounded, truth-labeled
@@ -641,16 +544,6 @@ composed only over findings whose `scope_id` is in the caller's exact
 `allowed_scope_ids` AWS collector-scope grant; a repository-only or empty
 grant returns a bounded empty page without a store read.
 
-### Replatforming ownership observability
-
-No-Observability-Change: this read reuses the shared query-handler
-instrumentation. The `query.replatforming_ownership` span carries only the
-stable `http.route` and `eshu.capability` attributes; per-resource identities
-(ARNs, account-scoped IDs) and candidate values stay out of span and metric
-labels. Operators read contested and missing attribution from the bounded
-response counts (`ambiguous_count`, `unattributed_count`, `rejected_count`)
-rather than from a new high-cardinality metric.
-
 ## Content
 
 Portable content lookup uses `repo_id + relative_path`; portable entity lookup
@@ -704,29 +597,6 @@ response carries the authoritative-graph truth envelope; when the active query
 profile cannot serve the authoritative graph the route returns `501`, and `503`
 when the graph backend is unavailable.
 
-Performance Evidence: warm first-page latency for the handler Cypher shape
-(`MATCH (n:CloudResource) RETURN <narrow projection> ORDER BY n.resource_type,
-n.id LIMIT 51`) is ~0.9-1.0 ms against NornicDB over a corpus of 17,022
-`CloudResource` nodes (NornicDB Bolt/HTTP at `127.0.0.1:7474`, database
-`nornic`, default page `limit=50` so the executed `LIMIT` is 51). Warm keyset
-resume (cursor predicate `n.resource_type > $after_resource_type OR
-(n.resource_type = $after_resource_type AND n.id > $after_id)`) and warm
-provider+resource_type filtered pages both measured ~1.0-1.1 ms; cold
-first-touch on each shape was 0.43-0.84 s. The bounded `LIMIT 51` and keyset
-predicate keep every page cheap regardless of depth into the 17k-node set, so
-there is no whole-set scan or offset cost. Measurement commands are the warm-up
-plus three timed `tx/commit` runs of the projection statement recorded on the
-#1643 PR.
-
-Observability Evidence: the route records the
-`eshu_dp_cloud_resource_list_duration_seconds` histogram (outcome label `ok` or
-`query_error`) and the `eshu_dp_cloud_resource_list_errors_total` counter
-(reason label), both registered in `go/internal/telemetry/instruments.go`, plus
-the `query.cloud_resource_list` request span declared in
-`go/internal/telemetry/contract.go`. An operator can chart page latency and the
-error rate, and trace a slow page through the span, without any new
-high-cardinality metric dimension.
-
 ## Canonical Cloud Inventory Readback
 
 `GET /api/v0/cloud/inventory` is the bounded, paginated, truth-labeled readback
@@ -776,25 +646,6 @@ carries the `semantic_facts` truth envelope; when the active query profile
 cannot materialize the reducer-owned canonical rows (lightweight local) the
 route returns `501` (`unsupported_capability`).
 
-Observability Evidence: the route is wrapped by the
-`query.cloud_inventory_readback` request span declared in
-`go/internal/telemetry/contract.go` and registered in
-`go/internal/telemetry/registry.go`, and the underlying read records the shared
-`postgres.query` span with `db.operation=list_cloud_inventory_identities`. The
-span carries only the stable `http.route` and `eshu.capability` attributes;
-`cloud_resource_uid`, raw identities, and account/project/subscription scopes
-stay out of span labels.
-
-No-Observability-Change: this slice adds the readback span only and introduces
-no new metric series; per-row inventory latency is observable through the
-existing `postgres.query` span and the request span above.
-
-No-Regression Evidence: the readback is a bounded, indexed-by-fact-kind
-`fact_records` read with `LIMIT $n OFFSET $m` and payload-scoped equality
-predicates, the same query shape the documentation facts readback
-(`buildDocumentationFactsSQL`) already serves at repo scale; it adds no
-whole-table scan, graph traversal, or per-row fan-out.
-
 Legacy impact routes accept `limit` with default 50 and cap 200, probe one
 extra row, and return `truncated`.
 
@@ -827,53 +678,6 @@ now have a real writer (see
 Other `target_type` values (`repository`, `terraform_module`) have no
 registered coverage gap in this contract and report `complete: true` with an
 empty `coverage` array.
-
-Performance Evidence (issue #5347): `blastRadiusCrossplaneCypher`'s claim-side
-match changed from `(claim:CrossplaneClaim)` to `(claim:K8sResource)` — same
-uid-anchored MATCH shape and hop count (`xrd` -> `claim` via `SATISFIED_BY` ->
-`f:File` via `CONTAINS` -> `repo:Repository` via `REPO_CONTAINS`), same
-`xrd.kind CONTAINS $target_name OR xrd.name CONTAINS $target_name` anchor
-predicate (unindexed `CONTAINS` was already the query's pre-existing
-selectivity shape, not introduced by this change), same `min(claim.name)`
-dedup-before-`LIMIT`. K8sResource is a materialized-entity label already
-carrying the same uid property CrossplaneClaim would have, so the label swap
-changes zero index/anchor behavior — a pure correctness fix (the old label
-matched zero nodes under the edge-only SATISFIED_BY model), not a shape
-change, so no before/after benchmark applies.
-`CrossplaneSatisfiedByEdgeWriter.WriteCrossplaneSatisfiedByEdges` mirrors
-`KubernetesCorrelationEdgeWriter.WriteKubernetesCorrelationEdges`'s proven
-`UNWIND $rows AS row MATCH ... MATCH ... MERGE` batched-write shape
-byte-for-byte (fixed relationship type, two uid-indexed MATCHes before the
-MERGE, `DefaultBatchSize` batching); `RetractCrossplaneSatisfiedByEdges`
-mirrors `RetractKubernetesCorrelationEdges`'s scope_id+evidence_source-scoped
-DELETE dispatched through sequential `Execute` (never `ExecuteGroup`, per the
-NornicDB v1.1.11 managed-transaction-DELETE pitfall). The reducer-side
-resolution (`ExtractCrossplaneSatisfiedByEdgeRows`) is a single-pass in-memory
-hash join keyed by `(group, kind)`, the same O(n) complexity class as the
-proven `kubernetesCorrelationEdgeRows`/`BuildSourceImageDigestJoinIndex`
-digest join it mirrors — no nested loop over candidates x XRDs.
-No-Regression Evidence: `BenchmarkExtractCrossplaneSatisfiedByEdgeRows`
-(`go/internal/reducer/crossplane/satisfied_by_edge_rows_bench_test.go`)
-measures the in-memory hash join alone (no graph I/O) over a synthetic
-5,100-candidate corpus — 5,000 generic K8sResource rows (never a Claim, the
-noise a real k8s-heavy scope carries) plus 50 distinct Claim/XRD pairs, wider
-than RUNS_IMAGE's pod-template-only candidate set. `go test
-./internal/reducer/crossplane -run '^$' -bench
-'^BenchmarkExtractCrossplaneSatisfiedByEdgeRows$' -benchmem -count=3` on an
-Apple M4 Pro: 988µs–2.4ms/op, ~1.0 MB/op, 20,887 allocs/op — sub-3ms for the
-whole corpus, confirming the pass is not a per-generation bottleneck relative
-to sibling handler durations (workload_materialization and deployment_mapping
-complete in single-digit milliseconds on the same corpus). This measures the
-extraction function directly, not an end-to-end reducer-handler or live-graph
-run; the graph-write half (`WriteCrossplaneSatisfiedByEdges`) is unmeasured
-here and mirrors the already-proven `KubernetesCorrelationEdgeWriter` shape
-byte-for-byte, which is the basis for not separately benchmarking it.
-Observability Evidence: the new `eshu_dp_crossplane_satisfied_by_edges_total`
-counter (resolution_mode-dimensioned) and the
-`reducer.crossplane_satisfied_by_materialization` span are registered in
-`go/internal/telemetry/instruments.go` and `contract.go` and documented in
-`docs/public/observability/telemetry-coverage.md`; the completion log records
-`edge_count` and `ambiguous_skipped` per generation.
 
 `/impact/change-surface/investigate` accepts one graph target family
 (`target` + `target_type`, `service_name`, `workload_id`, `resource_id`, or
@@ -931,23 +735,6 @@ before `limit` can bound the result. Deeper requests remain bounded by the same
 depth and limit caps, with coverage and truncation fields in the response.
 For `depth>1`, the handler runs at most one direct and one deeper traversal per
 direction instead of one graph query per relationship family.
-
-No-Regression Evidence: `go test ./internal/query -run
-'TestEntityMap' -count=1` covers the console call shape (`from` plus
-`depth=2` and default limit) using resolver plus at most four bounded traversal
-queries. The regression replaces the previous 22 sequential graph reads for a
-service/workload anchor with four direction/depth reads while preserving direct
-edge relationship verbs, typed anchors, limit+1 truncation, and repository
-structural-fanout exclusions.
-
-Observability Evidence: entity-map still emits the existing `query.entity_map`
-handler span and graph query spans, and now annotates the handler span with
-`eshu.entity_map.depth`, `eshu.entity_map.limit`,
-`eshu.entity_map.relationship_filter`, `eshu.entity_map.traversal_seconds`,
-`eshu.entity_map.result_count`, `eshu.entity_map.truncated`, and
-`eshu.entity_map.traversal_error`. Operators can distinguish resolver success,
-bounded traversal duration, result size, truncation, and graph-read errors
-without new high-cardinality metric labels.
 
 Supported first-slice handles include workload and service IDs/names, workload
 instances, repositories, cloud resources, Terraform resources/data
@@ -1011,21 +798,6 @@ deduplicates on `target_id` for `IMPORTS` will see the new form. No other verb's
 Both routes require the local-authoritative profile or higher; lower profiles
 receive `501 unsupported_capability`. When the graph backend is not wired the
 routes return `503`.
-
-Performance Evidence: the `source_tool` projection on the edge slice is a scalar
-read off the already-bound relationship and keeps the existing
-source-label-anchored, index-ordered, `LIMIT`-bounded plan shape (no new scan).
-The optional `source_tool` filter adds a `WHERE r.source_tool = $source_tool`
-post-expand predicate on the same bounded plan. The per-verb `source_tools`
-breakdown is the same relationship-type-index-served shape as the existing whole-
-graph count (`MATCH ()-[r:VERB]->() RETURN r.source_tool, count(r)`), and it runs
-only for the seven Tier-2 verbs that stamp `source_tool`, so the catalog endpoint
-adds at most seven bounded round-trips, not one per verb.
-No-Regression Evidence: `go test ./internal/query ./internal/sourcetool -count=1`
-green; the query-plan guard tests assert the edge slice keeps its source anchor +
-`ORDER BY` and the breakdown stays type-indexed.
-No-Observability-Change: these reads reuse the shared query-handler
-instrumentation; no new metric is introduced.
 
 ### source_tool field (per edge)
 

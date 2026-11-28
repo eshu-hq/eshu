@@ -70,9 +70,3 @@ they know which provider fields are safe, redacted, or dropped.
 3. Update this matrix in the same PR.
 4. Keep raw credentials, provider URLs, private source identifiers, and real
    personal identifiers out of tests and docs.
-
-No-Regression Evidence: `go test ./internal/redact -run 'TestHostedGovernanceRegistry' -count=1` proves the registry covers all hosted surfaces, detects forbidden synthetic canaries, keeps error text free of raw leaked values, permits sanitized payloads, and rejects high-cardinality metric-label classes.
-
-No-Observability-Change: the registry is a pure in-memory contract. It emits no
-metrics, spans, logs, status rows, facts, graph writes, API responses, MCP
-payloads, audit events, or docs artifacts by itself.

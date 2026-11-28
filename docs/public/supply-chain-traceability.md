@@ -27,22 +27,22 @@ CVE
 ```
 
 RPM image package extraction supports SQLite, NDB, and legacy Berkeley DB
-installed databases in the scanner-worker code. Readers reject a database
-over 64 MiB before allocating it and emit a resource-limit warning fact.
-`ID=rhel` and `ID=amzn` map to the existing Red Hat and Amazon Linux
-advisory families. SLES (`ID=sles`) package inventory is extracted, while
-SUSE vendor advisory correlation remains unsupported and fails closed with
-an empty vendor source and a warning. A package receives a vendor advisory
-source only with a matching package-level repository-origin binding.
-QA scanner-worker deployment and live RPM coverage are tracked by #9296 and
-#9300 (both closed); this code support does not establish deployed coverage. Claim
-dependency: this RPM wording tracks the R4 landing (#9300, closed). Runtime
-instance counts on the deployment story track R10 (#9307, closed): Kubernetes
-live counts stand where measured; the ECS count path is truth-tiered and still
-ships for declaration-bound services, but the live bound count is NOT_PROVEN
-on the measured corpus — workload-to-ECS binding came back unbindable-by-design
-(#9661 funnel: 0/93 binds with zero ambiguity), so no live ECS running-task
-count is currently returned.
+installed databases in the scanner worker. Readers reject databases larger than
+64 MiB before allocating them and emit a resource-limit warning fact.
+`ID=rhel` and `ID=amzn` map to the Red Hat and Amazon Linux advisory families.
+SLES (`ID=sles`) package inventory is extracted, while SUSE vendor advisory
+correlation remains unsupported and fails closed with an empty vendor source
+and a warning. A package receives a vendor advisory source only when a matching
+package-level repository-origin binding exists.
+
+Current runtime coverage limits to keep in mind:
+
+- **RPM scanner-worker support** is implemented in code, but live deployed RPM
+  coverage is not yet promoted to general availability.
+- **Runtime instance counts** on deployment stories return live counts for
+  Kubernetes where measured. For ECS, declaration-bound services carry a
+  truth-tiered status, while live running-task counts are not returned because
+  workload-to-ECS binding cannot be joined unambiguously on current evidence.
 
 ## The Differentiated Claims
 

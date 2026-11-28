@@ -12,7 +12,7 @@ unless the **GitHub PR description** includes both required markers:
 
 Do **not** commit ephemeral evidence files under `docs/internal/evidence/` or
 `go/**/evidence-*.md`, and do **not** append PR evidence markers to
-`go/**/README.md` or `go/**/AGENTS.md` — `scripts/verify-no-ephemeral-docs.sh`
+`go/**/*.md` or `docs/public/**/*.md` — `scripts/verify-no-ephemeral-docs.sh`
 rejects both. Put raw `EXPLAIN` plans and timing logs in CI workflow artifacts
 and record durable architectural invariants in `go/<pkg>/README.md` or
 `docs/public/decisions/`.

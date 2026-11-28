@@ -121,79 +121,6 @@ Command Runtime Evidence: `go test ./internal/collector/gcpcloud/... -count=1` p
 
 Chart Deployment Evidence: `go test ./internal/runtime -run 'TestHelmGCPCloudCollectorDeployment' -count=1` proves the chart renders no GCP Deployment by default, and when enabled the Deployment runs the satellite-provided image at the same binary path with claimed-live args.
 
-No-Regression Evidence: `go test ./internal/reducer ./internal/query
-./internal/mcp -run CloudInventory -count=1` and `go test
-./internal/storage/postgres -run CloudInventory -count=1` prove `gcp_cloud_resource`
-admission into the shared `cloud_resource_uid` keyspace, management-origin
-precedence, ambiguous/unsupported/unresolved accounting, stale-generation
-supersession, and bounded truth-labeled readback that never leaks raw provider
-locators. `go test ./internal/collector/gcpcloud -run
-'TestGeneration|TestNewTagObservationEnvelope' -count=1` proves label-backed tag
-observation emission is deduplicated with generation output, skips unlabeled
-resources, and fingerprints raw label values. `go test
-./internal/collector/gcpcloud -run 'TestGenerationBuildEmitsIAMPolicyObservations|TestNewIAMPolicyObservationEnvelope' -count=1`
-proves IAM bindings emit redacted policy observations without raw member
-identities, raw etags, raw condition text, or same-role conditional key
-collisions. `go test ./internal/collector/gcpcloud -run
-'TestGenerationBuildEmitsDNSRecordObservations|TestNewDNSRecordEnvelope' -count=1`
-proves DNS record assets emit redacted record observations without raw DNS names
-or targets in fact payloads or source refs. `go test
-./internal/collector/gcpcloud ./internal/collector/gcpcloud/gcpruntime -run
-'TestParseAssetsListPageRelationships|TestGenerationBuildEmitsRelationshipObservationsForRelatedAssets|TestSourceEmitsRelationshipFactsFromFixturePage'
--count=1` proves CAI `relatedAsset` evidence emits one
-`gcp_cloud_relationship` fact with source and target full resource names, bounded
-relationship type, support state, read time, and fact-kind telemetry.
-`go test ./internal/relationships -run GCP -count=1` proves the cross-repo
-resolver consumes only supported GCP relationship facts whose source and target
-resource names uniquely match distinct catalog repositories, and skips one-sided,
-ambiguous, self, unsupported, IAM, DNS, and image-reference inputs.
-`go test ./internal/storage/postgres -run
-'ListLatestRelationshipFactRecordsQuery.*GCP|QualifiesFactColumns' -count=1`
-and `go test ./internal/reducer -run
-'GCPCloudRelationship|EvidenceTypeMapsGCP' -count=1` prove deferred
-relationship backfill includes `gcp_cloud_relationship` facts and resolved
-relationship artifacts keep the stable `gcp_cloud_relationship` evidence type.
-`go test ./internal/collector/gcpcloud ./internal/collector/gcpcloud/gcpruntime
--run 'TestParseAssetsListPageImageReferences|TestGenerationBuildEmitsImageReferenceObservationsForRuntimeContainers|TestGenerationBuildSkipsImageReferenceObservationsWithoutRedactionKey|TestSourceEmitsImageReferenceFactsFromFixturePage'
--count=1` proves Cloud Run service/job image metadata emits
-`gcp_image_reference` facts with digest-vs-tag confidence, read time, and
-fact-kind telemetry while skipping zero-key generation emission and dropping raw
-runtime template/env blobs. `go test
-./internal/storage/postgres -run 'Test(PostgresCloudTagEvidenceLoaderMaps.*|CloudTagEvidenceQueryIncludesGCPTagFacts)' -count=1`
-proves the shared tag-evidence loader accepts GCP tag facts, reads
-`full_resource_name` as the bounded source identity, and keeps the SQL allowlist
-in lockstep with the Go mapping. `go test ./internal/reducer -run
-'Test(ContainerImageIdentityFactKindsIncludesGCPImageReferences|BuildContainerImageIdentityDecisions(ConsumesGCPDigestReference|ResolvesGCPTagOnlyWithRegistryEvidence))'
--count=1` proves `gcp_image_reference` facts are loaded by the
-`container_image_identity` domain, explicit GCP digests become exact decisions
-keyed by the observed image reference, tag-only GCP facts require OCI registry tag
-evidence, and the GCP owning resource identity does not invent repository
-anchors. `go test ./internal/storage/postgres -run
-TestFactStoreListActiveContainerImageIdentityFactsUsesActiveIdentityGenerations
--count=1` proves the active cross-scope image-identity fact loader includes GCP
-image-reference facts while preserving active-generation and tombstone
-predicates. `go test ./internal/projector -run
-TestBuildProjectionQueuesContainerImageIdentityForGCPImageReference -count=1`
-proves GCP image-reference generations enqueue the existing
-`container_image_identity` reducer domain.
-
-No-Observability-Change: GCP tag admission reuses the existing
-`cloud_inventory_admission` reducer execution, the existing
-`PostgresCloudTagEvidenceLoader` read path, existing `postgres.query` spans and
-query-duration metrics, and the existing cloud inventory readback field
-`tag_value_fingerprints`. It adds no route, table, queue domain, worker,
-runtime knob, metric name, metric label, span name, graph write, or chart
-surface. GCP image identity admission reuses the existing
-projector reducer-intent handoff, `container_image_identity` reducer execution,
-durable `reducer_container_image_identity` fact writer, active OCI registry
-evidence loader, active-generation fact predicates, and
-`eshu_dp_container_image_identity_decisions_total` outcome counter; it adds no
-live provider call, route, queue domain, worker, runtime knob, metric label,
-graph write, or chart surface. GCP relationship resolver evidence reuses the
-existing relationship evidence backfill, resolver admission, and cross-repo
-resolution telemetry. It adds no graph write, route, queue domain, worker,
-runtime knob, metric name, metric label, span name, or chart surface.
-
 ## Source Truth
 
 Cloud Asset Inventory is the baseline source for GCP resource metadata,
@@ -1173,14 +1100,6 @@ bucket's `acl`, `defaultObjectAcl`, and `iamConfiguration.bucketPolicyOnly`
 legacy IAM policy fields, object contents, and notification/pubsub
 configuration are never decoded.
 
-Performance Evidence: this extractor adds no new hot path. It is a pure
-in-process function over one already-parsed, bounded CAI `resource.data` JSON
-blob (no loop over external data, no Cypher, no graph or Postgres write, no
-worker/lease/queue, no live provider call); cost is O(1) per bucket asset.
-No-Observability-Change: extraction outcomes are covered by the existing
-`eshu_dp_gcp_cloud_attribute_extractions_total` and
-`eshu_dp_gcp_cloud_facts_emitted_total` counters; no new metric is needed.
-
 **KMS CryptoKey** (`cloudkms.googleapis.com/CryptoKey`) captures purpose
 (`ENCRYPT_DECRYPT`/`ASYMMETRIC_SIGN`/`ASYMMETRIC_DECRYPT`/`MAC`), the version
 template's protection level and algorithm, the rotation schedule
@@ -1253,14 +1172,6 @@ pre-shared-key material, or free-text status detail reaches a fact — and
 mirroring the Route extractor's destRange-to-prefix-length reduction; no CIDR
 value ever leaves the parser.
 
-Performance Evidence: this extractor adds no new hot path. It is a pure
-in-process function over one already-parsed, bounded CAI `resource.data` JSON
-blob (no loop over external data, no Cypher, no graph or Postgres write, no
-worker/lease/queue, no live provider call); cost is O(1) per VPN tunnel asset.
-No-Observability-Change: extraction outcomes are covered by the existing
-`eshu_dp_gcp_cloud_attribute_extractions_total` and
-`eshu_dp_gcp_cloud_facts_emitted_total` counters; no new metric is needed.
-
 The bounded `attributes` map surfaces through the cloud inventory readback
 (`GET /api/v0/cloud/inventory`, `list_cloud_resource_inventory`) with truth
 labels; `correlation_anchors` reach the canonical `CloudResource` graph node and
@@ -1319,15 +1230,6 @@ Compute API exposes on this resource (`candidateCloudRouterIpAddress`,
 `customerRouterIpAddress`, and their IPv6 counterparts, plus
 `candidateSubnets` and `ipsecInternalAddresses`) is never decoded into Go
 memory at all, per the GCP collector contract Payload Boundaries.
-
-Performance Evidence: this extractor adds no new hot path. It is a pure
-in-process function over one already-parsed, bounded CAI `resource.data` JSON
-blob (no loop over external data, no Cypher, no graph or Postgres write, no
-worker/lease/queue, no live provider call); cost is O(1) per Interconnect
-Attachment asset.
-No-Observability-Change: extraction outcomes are covered by the existing
-`eshu_dp_gcp_cloud_attribute_extractions_total` and
-`eshu_dp_gcp_cloud_facts_emitted_total` counters; no new metric is needed.
 
 The bounded `attributes` map surfaces through the cloud inventory readback
 (`GET /api/v0/cloud/inventory`, `list_cloud_resource_inventory`) with truth

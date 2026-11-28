@@ -365,14 +365,6 @@ running the analyzer, hitting a resource limit, producing too many facts,
 retrying transiently, or dead-lettering terminally without reading raw target
 names.
 
-No-Regression Evidence: `go test ./internal/collector/scannercomponent
-./internal/collector/extensionhost ./internal/coordinator/...
-./internal/reducer ./internal/runtime ./internal/status/collector
-./internal/facts/... -count=1` covers the frozen vocabulary, component
-admission, golden-envelope paging and host admission, planner derivation,
-SBOM attachment, activation rendering, terminal-failure classes, and the
-fact-kind registry; analyzer execution sources were removed from eshu in #9741 and the images are built and attested by eshu-scanner-worker (#8878 box 10 stays open until the re-pin is deployed), so that proof is not in this tree.
-
 ## Readiness Semantics
 
 Every API or MCP security answer should carry enough readiness context for the
@@ -535,59 +527,6 @@ vulnerability scanner to a safe/not-safe oracle. Current support:
 | Rust Cargo | `partial` | Cargo dependency paths and exact installed-version evidence can mark package-level reachability as `reachable` with partial confidence. Rust parser roots, tests, public API items, trait implementations, benchmarks, and module-resolution evidence remain supporting evidence. | Macro expansion, cfg/feature solving, cross-crate semantic gaps, and missing parser/SCIP package API calls stay in `missing_evidence`; Cargo never emits `not_called`. |
 | .NET / NuGet | `partial` | NuGet dependency paths and exact installed-version evidence can mark package-level reachability as `reachable` with partial confidence. C# parser roots, ASP.NET controller actions, hosted-service callbacks, interface/override evidence, tests, and serialization callbacks remain supporting evidence. | Reflection, dependency injection, generated code, unresolved project-reference gaps, and missing parser/SCIP package API calls stay in `missing_evidence`; NuGet never emits `not_called`. |
 | Unsupported ecosystems | `unsupported` | Evidence may exist as dependency or advisory facts only. | Unsupported reachability is reported as unavailable or missing evidence, never as clean. |
-
-No-Regression Evidence: `go test ./internal/reducer ./internal/query ./internal/mcp ./internal/storage/postgres ./internal/exports ./internal/vulnerabilityparity ./internal/cli/vulnscan -run 'Test.*Reachability|TestSupplyChainReachability|TestBuildVulnScanReportPreservesReachabilityEnvelope|TestBuildSupplyChainImpactFindingsUsesJSTSPackageAPIReachability|TestBuildSupplyChainImpactFindingsKeepsJSTSMissingAndAmbiguousEvidenceExplicit|TestListActiveSupplyChainImpactFactsQueryBoundsRepositoryFollowUp' -count=1`
-proves the stable reachability states, Go govulncheck `reachable` and
-`not_called` semantics, JS/TS parser/SCIP positive, negative, ambiguous, and
-missing-evidence states, repository-bounded file evidence loading, priority
-contributions that do not alter `impact_status`, package-level Composer,
-RubyGems, Cargo, and NuGet reachability joins, API/MCP/CLI/export shaping, and
-parity report preservation.
-No-Regression Evidence: `go test ./internal/reducer -run 'TestBuildSupplyChainImpactFindingsMarksPyPIParserImportReachable|TestBuildSupplyChainImpactFindingsMarksPyPISCIPCallReachable|TestBuildSupplyChainImpactFindingsKeepsPyPIDynamicImportsAmbiguous|TestSupplyChainImpactHandlerLoadsPyPIParserEvidenceByRepository|TestSupplyChainImpactHandlerKeepsPyPIReachabilityMissingWithoutRepositoryScope|TestSupplyChainReachability|TestBuildSupplyChainImpactFindings.*PyPI|TestEvaluatePyPIMatch' -count=1`
-proves PyPI parser/SCIP `reachable`, dynamic/plugin ambiguity, bounded
-repository-scoped parser fact loading from the active Git scope/generation
-instead of the vulnerability-intent scope, fail-closed missing evidence when no
-repository scope is available, stable reachability states, and PyPI version
-matching.
-No-Regression Evidence: `go test ./internal/reducer -run 'TestBuildSupplyChainImpactFindings.*JVM|TestSupplyChainImpactHandlerLoadsActiveJVMReachabilityFacts' -count=1`
-proves Maven and Gradle impact findings only become
-`jvm_package_api_reachable` when resolver-proven API prefixes match parser or
-SCIP usage in the same repository, while missing API identity, missing parser
-usage, and absent not-called analyzer evidence stay explicit.
-
-No-Observability-Change: reachability enrichment is serialized onto existing
-`reducer_supply_chain_impact_finding` facts and read through the existing
-`query.supply_chain_impact_findings` route, MCP tool dispatch, CLI report, and
-SARIF exporter. The JS/TS, Python, and JVM joins add in-memory reducer
-classification and use repository-bounded active fact reads; Python resolves
-the impacted repository to its active Git scope/generation before loading
-existing `file` facts by `repo_id`, while JVM bounds parser/SCIP reads by
-canonical repository IDs and indexed JVM file facts before API-prefix matching.
-They add no graph write, queue, worker, metric instrument, span name, log key,
-runtime setting, or collector. Operators diagnose the path through the existing
-impact finding payload, readiness envelope, reducer execution counters, query
-spans, and Postgres query duration metrics.
-
-Performance Evidence: focused query tests
-`go test ./internal/query -run 'PackageMetadata|SupplyChainImpactReadiness'
--count=1` exercises the readiness states, scoped package-registry metadata
-freshness, source-snapshot cache metadata, unsupported target kinds, the
-missing-evidence versus unsupported boundary, and the Postgres query shape. The
-readiness path runs one bounded CTE per response with seven anchored
-evidence-family counts, source roll-ups, and unsupported-target aggregation over
-existing `content_entity`, package-registry, `sbom.warning`, and
-`scanner_worker.warning` facts; it adds no round trip beyond the readiness query
-already issued with the impact-finding read.
-
-No-Observability-Change: the readiness path reuses
-`query.supply_chain_impact_findings`, `eshu_dp_postgres_query_duration_seconds`,
-the impact-findings HTTP/MCP envelope, `vulnerability.source_snapshot` payloads,
-`vulnerability_source_states`, scanner-worker metrics and spans, and
-`source_snapshots[]` readiness metadata. The scoped source-freshness and
-unsupported-target rollups add no metric, span, log key, queue, reducer lane,
-graph write, or runtime worker; operators diagnose gaps through
-`source_states[]`, `source_snapshots[]`, `scanner_worker.warning`,
-`unsupported_targets[]`, and the aggregation family markers.
 
 ## Source Coverage And Read Contracts
 

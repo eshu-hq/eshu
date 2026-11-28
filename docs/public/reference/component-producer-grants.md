@@ -150,11 +150,6 @@ emission will arrive with the #4047 production cutover.
 
 ## Performance and observability evidence
 
-No-Regression Evidence (#6709): the grant checks add one registry file
-read plus one linear scan over the live grant set per emission result, at
-collector schedule cadence (minutes), beside a process-adapter run plus
-workflow mutations and fact writes.
-
 - Baseline (main): the checked-in PagerDuty Compose driver asserts a
   completed `pagerduty-reference` work item with 6/6 parity facts
   committed (extension signature equals the in-tree reference signature).

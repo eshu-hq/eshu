@@ -26,25 +26,11 @@ not refused (#10037); `bootstrap-index` records it in
 (`go/cmd/bootstrap-index/bootstrap_collector_commit.go`) after a nil commit
 that was not refused (#10085).
 
-No-Regression Evidence (#10085): baseline is `commitCollectedGeneration`
-before the disposition box; after is this tree.
-`BenchmarkCommitCollectedGenerationStored` (`-benchmem -count=5`,
-linux/arm64, go1.26.6, fake in-memory committer, 3 facts per generation)
-measured 1394-1745 ns/op, 1344 B/op, 10 allocs/op before and 1392-1647 ns/op,
-1440 B/op, 12 allocs/op after: no time change, +96 B and 2 allocs per
-generation for the disposition box and the refusal read.
-
 For scale, a production commit does Postgres I/O in milliseconds, and a
 refused generation now skips the counter add, the three atomic adds, and the
 progress log, so it does strictly less work than before. Stored-generation
 row counts are unchanged: the control test still records 3 facts and totals
 of 1 scope, 3 facts.
-
-Observability Evidence: a refused generation still emits
-`ContentEntityEmitted`, the discovery advisory report, the per-repo
-"bootstrap scope collected" log, and `CollectorObserveDuration`. Only
-`eshu_dp_facts_committed_total`, the run totals, and the progress summary
-skip it, matching the collector Service behavior from #10130.
 
 Use it to answer:
 
@@ -114,27 +100,6 @@ scan a few hundred bytes per repository. A per-load size near the full
 repository payload (tens of KB per row) means the projection regressed. Only
 an object payload is projected; a scalar or JSON-null payload passes through
 unchanged, as it did before #9567.
-
-Performance Evidence: in the QA environment the reducer was OOM-killed three
-times while `container_image_identity` and `supply_chain_impact` reloaded the
-catalog per intent (799 facts, about 94 KB mean payload, about 71 MiB of JSON;
-#9567). A local shim driving the real handlers with 8 workers measured peak
-HeapAlloc of 1,426 MiB before and 142 MiB after the projection (median of 3,
-mixed wave), and 227.5 vs 75.8 MiB allocated per intent, with byte-identical
-decisions and findings. On a QA-shaped native PostgreSQL 18 seed (799 facts,
-95.5 KB mean payload) `EXPLAIN (ANALYZE, BUFFERS, SERIALIZE)` of the shipped
-statement against the unprojected read, 12 interleaved runs, gave median
-execution of 122.9 to 108.5 ms for page 1 and 75.3 to 45.7 ms for page 2, with
-46.8 MB to 0.3 MB serialized per page. The plan keeps the same scans, joins,
-and index, plus a per-row Result node for the lateral read. The object-only
-guard reads the payload once through a lateral identity path (`#> '{}'`);
-guarding with `fact.payload` in both the type check and the subtraction
-detoasted it twice and made page 1 69% slower than the unprojected read in its
-own round. The projection does not explain the 4 to 11 GB live heap QA showed,
-so it is not proven to meet the 50% peak target on its own.
-
-Observability Evidence: the two histograms above, recorded at the store for
-every load.
 
 ## Decision Tree
 

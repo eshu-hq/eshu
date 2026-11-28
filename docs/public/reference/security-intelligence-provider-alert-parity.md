@@ -424,24 +424,6 @@ alert URLs, and raw Eshu finding rows stay in the operator-local evidence set.
 If a row lands in `unclassified`, open a follow-up issue with private evidence
 kept outside the public repo before claiming parity for that validation set.
 
-No-Regression Evidence: the extracted satellite (`eshu-hq/eshu-collector-security-alerts`,
-#10620) proves the provider client requests the `state=open` view, preserves cursor
-pagination bounds, and marks truncated open-alert reads as partial source
-freshness. `go test ./internal/reducer -run
-'TestBuildSecurityAlertReconciliations|TestSecurityAlertReconciliationWriterUsesProviderAlertScopeForPackageTriggeredRepair'
--count=1` proves source freshness and collection coverage survive reducer
-reconciliation payload publication. `go test ./internal/query
-./internal/query/supply/chain/alerts -run
-'TestSupplyChainListSecurityAlertReconciliations|TestDecodeSecurityAlertReconciliationRowPreservesProviderCoverage|TestSecurityAlertReconciliationAggregate'
--count=1` proves API/MCP-backed list and count responses expose partial
-coverage without unbounded page reads.
-
-No-Observability-Change: the fix reuses existing security-alert provider
-request counters, fact-emitted counters, fetch-duration histograms,
-`security_alert.observe`, `security_alert.fetch`, and the API/MCP response
-envelope. No repository name, package name, alert URL, token environment name,
-or token value is added to metric labels, status errors, or public docs.
-
 Validation logs may record aggregate counts and mismatch classes. They must not
 commit private repository names, package names, alert URLs, or copied provider
 payloads to the public repo. Runtime metrics and spans use bounded provider,

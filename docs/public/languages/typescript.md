@@ -97,10 +97,6 @@ including the Fastify registration-base threading optimization (#4905) and the
 framework semantics gather-resolve optimization (#4925) that eliminates
 per-framework full-tree re-walks in `buildJavaScriptFrameworkSemantics`.
 
-No-Observability-Change: same as the JavaScript-family parser — no metric,
-span, structured log, status field, queue, graph-write, worker, lease, batch,
-or runtime knob is added or removed.
-
 ## Import Flags
 
 TypeScript import rows carry `type_only: true` when the import is erased at

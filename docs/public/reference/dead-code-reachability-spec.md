@@ -241,34 +241,6 @@ result needs more evidence.
 See [Dead Code Language Maturity](dead-code-language-maturity.md) for the
 current language-by-language model.
 
-No-Regression Evidence: issue #2706 / #2731 / #2732 / #2733 focused proof on
-2026-06-18, updated for #7547. `go test ./internal/query/codequery/deadcode -run
-'TestDeadCodeIncomingEntityIDs(CompleteSnapshotStillReadsLegacyEdgesForUnansweredEntities|TruncatedReachabilitySnapshotFallsBack|PrefersMaterializedReachabilityRows)|TestHandleDeadCodeReturnsDerivedTruthAndAnalysisMetadata|TestBuildDeadCodeAnalysisForLanguageReportsReflectionModeledTruth'
--count=1` proves a complete, non-truncated snapshot still runs the legacy
-one-hop read for the entities it did not answer (this superseded the original
-skip), truncated snapshots remain conservative, and reflection modeling is only
-claimed for Java. `go test ./internal/query -run
-'TestContentReaderCodeReachabilityIncomingEntityIDsUsesCrossRepoRows|TestOpenAPIDeadCodeMentionsHaskellRootsAndLanguageFilter'
--count=1` proves cross-repo materialized rows keep library symbols live through
-stable entity IDs and the OpenAPI contract still names the Haskell roots and
-language filter. `go test
-./internal/storage/postgres -run 'TestCodeReachability' -count=1` proves the
-watermark stores truncation truth, active-generation lookups still work, and
-the entity-scoped reachability index is present for bounded cross-repo reads.
-`go test ./internal/reducer -run
-'TestCodeReachabilityProjectionRunner|TestBuildCodeReachabilityRows' -count=1`
-proves transitive reachability projection and runner replacement behavior still
-converge.
-
-No-Observability-Change: the query path reuses existing `postgres.query` spans
-and `db.operation=code_reachability_incoming_entity_ids`,
-`code_reachability_coverage` (no longer emitted by the dead-code path after
-#7547), and `dead_code_incoming_entity_ids` labels plus
-the existing dead-code handler span and HTTP route metrics. The reducer path
-keeps the existing code reachability completion log and truncation log line (it now carries a `truncation_reason` of `no_roots`, `max_visited`, or `max_depth`; `no_roots` logs at INFO, the other two at WARN); no
-metric, worker, queue domain, runtime knob, graph write, or high-cardinality
-telemetry label is added.
-
 The `dead_code_incoming_entity_ids` span also carries
 `dead_code_incoming.read_mode`: `active_run` when the legacy incoming read was
 answered from the repository's active acceptance run because that run provably

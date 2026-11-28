@@ -167,12 +167,6 @@ route-specific fields while older deployments are rolling forward. Existing
 fields remain authoritative: the companion summarizes them so AnswerPacket
 composition and MCP text summaries do not need custom parsing for every route.
 
-No-Observability-Change: `answer_metadata` is built from the already
-materialized response map or incident response struct. It performs no graph,
-content-store, provider, collector, reducer, or queue reads and adds no runtime
-span. Existing route spans and structured logs remain the operator-facing proof
-for the underlying data fetch.
-
 ## API and MCP exposure
 
 High-value answer routes may expose a packet as additive `data.answer_packet`

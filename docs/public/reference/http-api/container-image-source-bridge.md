@@ -43,33 +43,3 @@ responses also carry the `collector_readiness` envelope
 (`collector_kind=oci_registry`) that distinguishes an unconfigured feeding
 collector from a configured-but-empty page. See
 [Gated List Collector Readiness](evidence-and-supply-chain.md#gated-list-collector-readiness).
-
-## Performance Evidence
-
-No-Regression Evidence: `go test ./internal/query -run
-'Test(SupplyChainListContainerImageIdentities|ContainerImageSourceBridgeMissingEvidenceMatrix|ContainerImageIdentityQueryUses|OpenAPISpecIncludesContainerImageSourceRepositoryBridge|ContainerImageIdentityAggregate)'
--count=1` and `go test ./internal/mcp -run
-'Test(ResolveRouteMapsContainerImageIdentitiesToBoundedQuery|ContainerImageIdentityToolSchemaAdvertisesSourceRepositoryScope|ResolveRouteMapsContainerImageAggregatesForwardSourceRepositoryScope|ContainerImageAggregateToolSchemasAdvertiseSourceRepositoryScope)'
--count=1` cover API list/count/inventory source scoping, row response fields,
-missing-hop classification, OpenAPI schema exposure, and MCP route/schema
-parity.
-No-Regression Evidence: `go test ./internal/reducer -run
-'TestBuildContainerImageIdentityDecisions(UsesOCIConfigSourceLabel|RejectsMissingConflictingAndMalformedOCIConfigSourceLabels)|TestSBOMAttachmentInheritsRepositoryAnchorFromLabelProvenImageIdentity'
--count=1` proves OCI config source/revision labels can create source repository
-anchors only through exact known-repository URL matches, while missing,
-conflicting, malformed, or ambiguous labels stay out of image identity rows.
-The same test proves SBOM attachment decisions inherit repository anchors
-through the reducer image identity path when the subject digest matches.
-
-No-Observability-Change: source-repository bridge reads reuse the existing
-`query.container_image_identities` and
-`query.container_image_identity_aggregate` spans, HTTP/MCP envelopes, response
-`count`, `limit`, `truncated`, and `next_cursor` or `next_offset` fields, and
-Postgres fact-read instrumentation. The query shape resolves only the current
-digest-v3 support set for each active scope. A GIN overlap predicate on typed
-`source_repository_ids` selects matching digests, and the compatibility fold
-materializes only those selected digests under a keyset cursor and explicit
-result limit; list/inventory still use caller `limit+1` pagination and
-deterministic fact-id or bucket ordering. After selector resolution, the
-identity read performs no generation-wide JSON expansion, whole-graph fanout,
-reducer work, queue work, or runtime configuration change.

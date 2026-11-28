@@ -179,19 +179,6 @@ go test ./internal/storage/cypher -run TestCodeCallRetractStatementsUseSingleSou
 ESHU_REPLAY_TIER_LIVE=1 bash ../scripts/verify-replay-tier.sh   # TestReducerCodeCallEdgeRetractGraphTruth, v1.3.3
 ```
 
-No-Regression Evidence: the broken retract was a no-op (deleted nothing), so the
-#5116 fix has no slower prior path to regress; the fix makes the intended scoped
-retract work. The original live proof established this behavior on v1.1.11.
-The replay tier now runs `TestReducerCodeCallEdgeRetractGraphTruth` against the
-immutable v1.3.3 pin and proves the same invariants: the in-scope
-`CALLS`/`REFERENCES`/`INSTANTIATES` edges retract to zero while an out-of-scope
-repo's edge and every endpoint node survive. The per-label fan-out runs a
-bounded, fixed number of scoped deletes per retract.
-
-No-Observability-Change: no runtime metric, span, log field, queue stage, worker
-knob, or schema phase changes. The existing canonical retract spans and
-graph-write failure/retry telemetry continue to expose retract behavior.
-
 ### Dispatch-Ordering Refinement: A Hoisted Retract Can Run Before Its Own Dependency (#5680)
 
 Probed while fixing #5680: `nornicdb.PhaseGroupExecutor`'s mixed-phase
@@ -242,25 +229,6 @@ independently, live-confirmed root cause of #5680; the "never through
 `ExecuteGroup`" change for non-Drain retracts is retained as a defensive
 application of this page's established rule, not because a second live
 failure mode was reproduced for this specific writer.
-
-No-Regression Evidence: order-preserving dispatch flushes the pending
-non-retract group at each `OperationCanonicalRetract` boundary instead of once
-per phase, so a mixed phase issues a bounded number of extra `ExecuteGroup` /
-autocommit segments — 2 per generation for `terraform_state`, at most one per
-IaC family (Atlantis/Flux/GitLab/Helm ≤ 4) for `structural_edges` — scaled by
-the count of retract statements in the phase, NOT by corpus size or entity
-count. `executeGroupedChunksWithDrain` never used the concurrent chunk path
-(that lives only in `executeEntityPhaseGroup`), the `PhaseGroupStatementLimit`
-chunk cap is unchanged, and the live `structural_edges` edge-retract graph-truth
-tests (`TestReducerCanonicalGovernanceEdgeRetractGraphTruth`,
-`TestReducerCanonicalFluxReconcilesFromEdgeRetractGraphTruth`,
-`TestReducerCanonicalFluxHelmReconcilesFromEdgeRetractGraphTruth`) pass
-unchanged against the pinned v1.1.11 backend.
-
-No-Observability-Change: the change is internal to
-`executeGroupedChunksWithDrain`; it adds no metric, span, log field, queue
-stage, or worker, and each dispatched segment rides the same existing statement
-dispatch path.
 
 ## Pitfall: A Bare Top-Level UNION Runs Only Its First Branch
 

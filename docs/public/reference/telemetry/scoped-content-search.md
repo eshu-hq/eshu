@@ -89,14 +89,3 @@ timeout raise, serialization, or deadline swallowing.
 The legacy non-paged fallback path (test and non-Postgres stores) bypasses
 the chokepoint and is uncounted here. Absence in these series means no
 paged-path traffic, not zero searches everywhere.
-
-## Evidence
-
-Observability Evidence: `TestRecordScopedSearchEmitsOneCountAndOneSamplePerOutcome`
-proves one count and one histogram sample per call across ok/error/deadline/canceled,
-including the closed label set, the scoped span attributes, and the WARN-only-on-deadline
-log; `TestSearchFileContentScopedRecordsOKThroughChokepoint` and
-`TestSearchEntityContentScopedRecordsErrorThroughChokepoint` prove the file and entity
-chokepoints record through the production path. No-Regression Evidence: the existing
-scoped suites run green untouched and the scoped statement text, args, and scan loop are unchanged;
-recording shares one attribute set per call with the unscoped recorder beside it.

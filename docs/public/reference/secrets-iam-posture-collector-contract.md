@@ -28,13 +28,6 @@ labels, graph edges, or API/MCP authority claims for this family unless the
 same implementation PR wires and proves that runtime surface. A chart option or
 graph schema is an operator promise; neither exists yet for this family.
 
-No-Regression Evidence: this page documents a gated contract only. It does not
-add runtime code, durable fact schemas, queue behavior, chart templates, graph
-DDL, or query handlers.
-
-No-Observability-Change: this page defines required future telemetry, but emits
-no new metrics, spans, logs, or status fields.
-
 ## Source Boundaries
 
 Treat this as one collector family with four source lanes. The lanes share the

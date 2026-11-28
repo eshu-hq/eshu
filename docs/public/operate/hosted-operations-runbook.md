@@ -229,10 +229,3 @@ payloads must not contain:
 
 Use aggregate counts, safe scope classes, low-cardinality reason codes, policy
 revision hashes, and public follow-up issue numbers in shared evidence.
-
-No-Regression Evidence: strict MkDocs build and `git diff --check` validate
-the public runbook, navigation, and repository hygiene.
-
-No-Observability-Change: this is docs-only guidance. It changes no runtime,
-query, collector, reducer, queue, graph, status, telemetry, API, MCP, Helm,
-Compose, GitOps, or credential-loading behavior.

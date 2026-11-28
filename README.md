@@ -1,10 +1,11 @@
 # Eshu
 
-**A self-hosted context graph that connects your code, dependencies, supply
-chain, infrastructure, and runtime into one queryable, evidence-backed source of
-truth — for engineers and the AI assistants working beside them.**
+**The open-source organizational knowledge graph — connecting your code,
+documentation, dependencies, supply chain, infrastructure, incidents, and
+runtime into one queryable, evidence-backed source of truth for engineers and
+the AI assistants working beside them.**
 
-Status: you run Eshu yourself, on your laptop or as a shared team service. See
+Status: self-hosted, run on your laptop or as a shared team service. See
 [Maturity At A Glance](#maturity-at-a-glance) for what is supported today.
 
 <p align="center">
@@ -26,35 +27,34 @@ Status: you run Eshu yourself, on your laptop or as a shared team service. See
   <img src="https://img.shields.io/badge/helm-OCI-0F1689?style=flat-square&logo=helm&logoColor=white" alt="Helm OCI Chart">
 </p>
 
-Eshu indexes source code, dependencies, container images, infrastructure, deployment
-config, runtime topology, external collector facts, and documentation into one queryable
-graph. A graph here means linked records you can walk: a function links to its callers, a
-service links to what deploys it, and each link keeps the evidence that supports it. You
-and your assistants query that graph instead of re-deriving the answer from five
-repositories, three dashboards, a Helm chart, and a Terraform module.
-
-A common first job is **supply-chain traceability**: follow one vulnerable dependency
-through the images that ship it, the workloads that run them, and the source and Terraform
-that own them, with evidence at each step.
+Eshu indexes source code, Markdown and Confluence documentation, dependencies,
+container images, infrastructure, deployment config, incidents, service
+catalogs, and runtime topology into one queryable graph. A graph here means
+linked records you can walk: a function links to its callers, a service links
+to what deploys it and the runbooks that describe it, and each link keeps the
+evidence that supports it. You and your AI assistants query that graph instead
+of re-deriving institutional knowledge from five repositories, three
+dashboards, a wiki, a Helm chart, and a Terraform module.
 
 Use Eshu to ask:
 
+- "Explain this service to a new engineer, with the source, docs, and deployment evidence behind it."
 - "Which deployed images contain this vulnerable package, and what source and Terraform own them?"
 - "Who calls this function across all indexed repos?"
-- "What deploys this service to production?"
 - "Which workloads share this database, queue, or secret?"
-- "What breaks if I change this Terraform module?"
-- "Show the evidence behind this service-to-infrastructure link."
+- "What breaks if I change this Terraform module or service API?"
+- "Which incident points to this service, and which docs are now out of date?"
 
 ## When To Use Eshu, And When Not To
 
-Use Eshu when you need linked answers across code, infrastructure, and runtime, and you
-need to see the evidence behind each link. It fits teams that can run a self-hosted
-service (software you operate yourself) or a local stack.
+Use Eshu when your team needs linked, evidence-backed answers across code,
+documentation, infrastructure, incidents, and runtime — and you want an
+open-source, self-hosted knowledge base you control.
 
-Don't use Eshu as a plain text search tool, a log store, or a metrics database. It
-doesn't replace your code search, logging, or monitoring. It reads from sources like
-those and links what it finds. If you only need one repo's text, your editor is simpler.
+Don't use Eshu as a plain text search tool, a log store, or a metrics database.
+It doesn't replace your code search, logging, or monitoring. It reads from
+sources like those and links what it finds. If you only need one repo's text,
+your editor is simpler.
 
 ## What Eshu Can Do
 
@@ -64,6 +64,7 @@ These map to the capability families in the `get_capability_catalog` MCP tool an
 | Capability area | What you get |
 | --- | --- |
 | Code intelligence | Find symbols, callers, call chains, imports, inheritance, complexity, and dead-code candidates across 20+ languages. <!-- capability-state: id=code_search.symbol_lookup state=general_availability --> <!-- product-claim: id=readme.code-intelligence.language-breadth --> |
+| Organizational knowledge & doc truth | Connect repositories, Markdown and Confluence docs, Jira work items, PagerDuty incidents, service catalogs (Backstage, OpsLevel, Cortex), and observability metadata into one service story, and verify documentation claims against live repo and graph truth (`eshu docs verify`). <!-- capability-state: id=documentation_findings.list state=general_availability --> <!-- capability-state: id=incident.context.read state=general_availability --> <!-- product-claim: id=readme.org-knowledge.doc-truth --> |
 | Code-to-cloud tracing | Trace source code toward cloud infrastructure, attach evidence to each observed hop, and report an explicit unresolved gap when required bridge evidence is missing. <!-- capability-state: id=code_to_cloud.trace_exposure_path state=general_availability --> <!-- product-claim: id=readme.code-to-cloud.evidence-continuity --> |
 | Supply-chain traceability | Track dependencies across 13 package ecosystems, reconcile 4 advisory sources (CISA KEV, FIRST EPSS, OSV, NVD), and follow SBOM-to-image attachments with subject-digest evidence. These reads are served by external collectors (package registry, container registry, CI/CD, SBOM/attestation, advisory feeds, provider security alerts) that are off in a default deploy: enable them with `ESHU_COLLECTOR_INSTANCES_JSON` plus provider credentials, otherwise the `list_*` supply-chain tools return well-formed empty pages. <!-- capability-state: id=supply_chain.impact_findings.list state=gated --> <!-- product-claim: id=readme.supply-chain.default-gated --> |
 | Vulnerability reachability | Go reachability via govulncheck <!-- capability-state: id=reachability.go.govulncheck state=general_availability -->; value-flow reachability for Python, TypeScript, and JavaScript <!-- capability-state: id=reachability.python.value_flow state=gated --> <!-- capability-state: id=reachability.typescript.value_flow state=gated --> <!-- capability-state: id=reachability.javascript.value_flow state=gated -->; bounded JVM reachability <!-- capability-state: id=reachability.jvm.bounded state=preview -->. <!-- product-claim: id=readme.reachability.summary state=unguarded --> |
@@ -74,77 +75,110 @@ These map to the capability families in the `get_capability_catalog` MCP tool an
 | Operations visibility | Track ingestion, reducer queues, graph writes, runtime drift, freshness, health, metrics, traces, and logs. <!-- capability-state: id=freshness.changed_since state=general_availability --> <!-- product-claim: id=readme.operations-visibility.freshness --> |
 | Extensibility | Add parsers, collectors, package-registry sources, Terraform providers, and language support with fixture-backed tests. |
 
-The Go code coverage badge links to an advisory package report. It is one signal, not a replacement for replay, golden-corpus, or full-corpus proof.
-
-## Pick Your First Path
-
-| I want to... | Start here |
-| --- | --- |
-| Try Eshu with zero credentials (seeded synthetic org) | [Demo mode](docs/public/getting-started/demo-mode.md) |
-| Get one successful local run and first answer | [First successful run](docs/public/getting-started/first-successful-run.md) |
-| Try the full API, Console, and MCP service stack on my laptop | [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) |
-| Develop Eshu or run one local workspace service | [Local binaries](docs/public/run-locally/local-binaries.md) |
-| Connect Claude Code, Cursor, VS Code, or Codex | [Connect MCP](docs/public/mcp/index.md) |
-| Deploy Eshu as a shared team service | [Kubernetes deployment](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/index.md) |
-| Deploy on EKS | [EKS deployment](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/eks/index.md) |
-| Monitor, debug, or tune a deployment | [Operate Eshu](docs/public/operate/index.md) |
-| Code on Eshu with an AI agent | [Code with agents](docs/public/guides/coding-with-agents.md) |
-| Understand the architecture | [How Eshu works](docs/public/concepts/how-it-works.md) |
-| Contribute | [Contributing](CONTRIBUTING.md) |
+The Go code coverage badge links to an advisory package report. It is one signal
+alongside end-to-end fixture and replay verification.
 
 ## Quickstart
 
-For the fastest evaluation with **zero credentials**, install the CLI and boot the
-seeded synthetic organization ([Demo mode](docs/public/getting-started/demo-mode.md)):
+### Option 1: Connect an AI assistant to your local repo (no Docker needed)
+
+Requires Go 1.26+ and outbound GitHub access for the local installer (which builds the CLI and pinned satellite binaries). `eshu mcp start` auto-indexes your open workspace with embedded local storage:
 
 ```bash
 ./scripts/install-local-binaries.sh
 export PATH="$(go env GOPATH)/bin:$PATH"
+eshu mcp setup --platform claude   # or cursor, vscode, codex
+```
+
+Paste the printed snippet into your client config, open your repository as the
+workspace, restart your client, and ask it to list the indexed repositories.
+
+### Option 2: Try the full stack with zero credentials (seeded synthetic org)
+
+Requires Docker and the `eshu` CLI on your `PATH` (from Option 1 above). Clone
+[eshu-deploy](https://github.com/eshu-hq/eshu-deploy) (which holds the Docker
+Compose and Helm assets) and boot the seeded `acme` organization
+([Demo mode](docs/public/getting-started/demo-mode.md)):
+
+```bash
+git clone https://github.com/eshu-hq/eshu-deploy.git
+cd eshu-deploy
 eshu demo up
 ```
 
-`eshu demo up` waits until health, indexing, and reducer queue drain all complete, then
-prints your first truth-labeled answer. Run `eshu demo down` when finished to clean up
-containers and volumes.
+`eshu demo up` waits until health, indexing, and reducer queue drain all
+complete, then prints your first truth-labeled answer:
 
-To connect an AI assistant to your own local repository over stdio MCP (requires Go 1.26+;
-no Docker needed — `eshu mcp start` auto-indexes your open workspace with embedded local
-storage), print a config snippet for your client (`claude`, `cursor`, `vscode`, or `codex`):
-
-```bash
-eshu mcp setup --platform claude
+```text
+First answer
+  Q: Which workload does the api-svc repository run in, and which functions
+     handle its routes?
+  A: Workload api-svc (kind: service) is defined in repository api-svc.
+     API surface exposes 2 routes linked to handler functions and deployment lanes.
+  Truth: basis=hybrid capability=platform_impact.context_overview
+         freshness=fresh level=derived profile=production
 ```
 
-Paste in the config it prints, open your repo as the workspace, and restart your client.
-Then ask it to list the indexed repositories. Want the full API, 42-page Console (with
-built-in OIDC/SAML/GitHub SSO, RBAC, and audit logs), and hosted MCP stack? Pull prebuilt
-GHCR images via Docker Compose or Helm in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)
-(start on Day 1 with Git repos alone — no cloud credentials required), or follow
+Every Eshu answer carries a truth label (`exact`, `derived`, `partial`,
+`fallback`, or `unsupported`) and freshness state rather than guessing when
+evidence is missing. Run `eshu demo down` when finished to clean up containers
+and volumes.
+
+Want the full HTTP API, self-hosted Console (with built-in OIDC/SAML/GitHub
+SSO, TOTP MFA, RBAC, and audit logs), and hosted MCP stack against your own
+Git repositories? Start with [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
+or Helm in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) (Day 1 needs
+Git repos only — no cloud credentials required), or follow
 [First successful run](docs/public/getting-started/first-successful-run.md).
-A healthy process alone doesn't mean you're done: the index needs to be ready and a
-bounded query needs to come back.
+
+## Pick Your Path
+
+| I want to... | Start here |
+| --- | --- |
+| Try Eshu with zero credentials (synthetic org) | [Demo mode](docs/public/getting-started/demo-mode.md) |
+| Get one successful local run against my own repo | [First successful run](docs/public/getting-started/first-successful-run.md) |
+| Launch the Console UI and connect SSO in 5 minutes | [Console first five minutes](docs/public/getting-started/console-first-five-minutes.md) |
+| Connect Claude Code, Cursor, VS Code, or Codex | [Connect MCP](docs/public/mcp/index.md) |
+| Run the full API, Console, and MCP stack locally | [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) |
+| Develop Eshu or run one local workspace service | [Local binaries](docs/public/run-locally/local-binaries.md) |
+| Deploy Eshu as a shared team service (Kubernetes / EKS) | [Kubernetes deployment](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/index.md) · [EKS](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/eks/index.md) |
+| Monitor, debug, or troubleshoot a deployment | [Operate Eshu](docs/public/operate/index.md) · [Troubleshooting](docs/public/operate/troubleshooting.md) |
+| Understand the architecture and data flows | [How Eshu works](docs/public/concepts/how-it-works.md) · [Flow Atlas](docs/public/concepts/flows/index.md) |
+| Look up CLI commands, HTTP API, or MCP tools | [CLI Reference](docs/public/reference/cli-reference.md) · [HTTP API](docs/public/reference/http-api.md) · [MCP Reference](docs/public/reference/mcp-reference.md) |
+| Contribute or work on Eshu with an AI agent | [Contributing](CONTRIBUTING.md) · [Code with agents](docs/public/guides/coding-with-agents.md) |
+
+## Runnable Examples
+
+Two self-contained example trees live in [examples/](examples/):
+
+- **[Supply-chain demo](examples/supply-chain-demo/README.md)** — synthetic
+  vulnerable application, a missing-evidence refusal variant (showing how Eshu
+  refuses to invent findings without owned advisories), CycloneDX SBOM,
+  Dockerfile, and proof scripts.
+- **[Collector extensions](examples/collector-extensions/scorecard/README.md)** —
+  reference open-source Go extensions using the Collector SDK for
+  [OpenSSF Scorecard](examples/collector-extensions/scorecard/README.md) and
+  [PagerDuty](examples/collector-extensions/pagerduty/README.md), complete with
+  manifests, fixtures, and conformance tests.
 
 ## How It Works
 
-Here's the short version. Parsers and collectors read your repos, infra files, images,
-packages, and runtime signals. They emit versioned facts into Postgres instead of writing
-the graph directly. The reducer claims that queued work, links the evidence, and writes
-the graph. You read it back through the API, the MCP server, or the CLI. See
-[How Eshu works](docs/public/concepts/how-it-works.md) and [Architecture](docs/public/architecture.md).
-
-## How The Repositories Fit Together
-
-Eshu is split across repositories in the `eshu-hq` organization. This repo holds the core.
-Satellites hold the API, clients, workers, and collectors. You run it all from `eshu-deploy`.
+Parsers and collectors read your repos, docs, infra files, images, packages,
+and runtime signals. They emit versioned facts into Postgres instead of writing
+the graph directly. The reducer claims that queued work, links the evidence,
+and writes the canonical graph. You read it back through the HTTP API, the MCP
+server, the Console, or the CLI. See
+[How Eshu works](docs/public/concepts/how-it-works.md) and
+[Architecture](docs/public/architecture.md).
 
 ```mermaid
 flowchart LR
-  Sources["Sources: code, registries, cloud, runtime"]
+  Sources["Sources: code, docs, registries, cloud, runtime"]
   Intake["Ingester, collectors, scanner worker, webhooks"]
   Pg[("Postgres: versioned facts and queues")]
   Reducer["Reducer / resolution engine"]
-  Graph[("Graph backend: deployment-dependent")]
-  API["HTTP API"]
+  Graph[("Graph backend: Neo4j primary (NornicDB local)")]
+  API["HTTP API & Console"]
   MCP["MCP server"]
   CLI["CLI"]
   Sources --> Intake
@@ -159,100 +193,70 @@ flowchart LR
   CLI -->|"normal reads"| API
 ```
 
-In words: sources feed intake, which stores versioned facts in Postgres; the reducer links them into the graph backend; the API and MCP server read from there, and the CLI reads through the API. To run it, use [eshu-deploy](https://github.com/eshu-hq/eshu-deploy). The graph backend is deployment-dependent; see the deployment and architecture docs for options and proof state.
-
 ### Repository Map
 
-Eshu spans 31 repositories: this core, the API, CLI, and MCP server, shared libraries,
-runtime workers, deployment assets, and 19 collectors. Each collector reads one outside
-system and emits facts. The reducer owns the linked truth. You'll find every repo in
-[REPOSITORIES.md](REPOSITORIES.md), one friendly line each. Check
-[Collector And Reducer Readiness](docs/public/reference/collector-reducer-readiness.md) first.
+Eshu spans 31 repositories in `eshu-hq`: this core, the API, CLI, and MCP
+server, shared libraries, runtime workers, deployment assets in
+[eshu-deploy](https://github.com/eshu-hq/eshu-deploy), and 19 read-only
+collectors. Collectors only observe outside systems and emit facts; the reducer
+owns the linked truth. See [REPOSITORIES.md](REPOSITORIES.md) for the full map
+and [Collector And Reducer Readiness](docs/public/reference/collector-reducer-readiness.md)
+before enabling an optional collector family.
 
-## Interfaces
+## Configuration & Operations
 
-You've got four ways in. Pick the one that fits your hands.
+Use `eshu config` for local CLI defaults and `eshu config validate` to check
+your environment against the code-owned variable registry. Services take
+environment variables — most often `ESHU_API_KEY`, `ESHU_SERVICE_URL`,
+`ESHU_FILESYSTEM_HOST_ROOT`, `ESHU_REPOSITORY_RULES_JSON`,
+`ESHU_COLLECTOR_INSTANCES_JSON`, and `ESHU_HOME`. Optional collectors stay off
+until you enable them and add credentials. Defaults live in
+[Configuration](docs/public/reference/configuration.md) and the
+[Environment Variable Reference](docs/public/reference/env-registry.md). Keep
+secrets out of Git.
 
-| You want | Go here |
-| --- | --- |
-| Local setup, indexing, and operator commands | [CLI Reference](docs/public/reference/cli-reference.md) |
-| An assistant that answers with evidence | [Connect MCP](docs/public/mcp/index.md) |
-| Automation and platform integration | [HTTP API](docs/public/reference/http-api.md) |
-| A shared team service on Kubernetes | [Kubernetes deployment](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/index.md) |
+Once Eshu is running, check health first, then confirm indexing finished and
+the reducer queue drained — a live process alone does not prove the index is
+complete. See [Service Runtimes](docs/public/deployment/service-runtimes.md)
+and [Operate Eshu](docs/public/operate/index.md).
 
-## Configuration
+## Documentation Map
 
-Use `eshu config` for local defaults. Services take environment variables. You'll touch
-`ESHU_API_KEY`, `ESHU_SERVICE_URL`, `ESHU_FILESYSTEM_HOST_ROOT`, `ESHU_REPOSITORY_RULES_JSON`,
-`ESHU_COLLECTOR_INSTANCES_JSON`, and `ESHU_HOME` most often. Collectors stay off until you
-enable them and add credentials. Defaults live in [Configuration](docs/public/reference/configuration.md)
-and the [Environment Variable Reference](docs/public/reference/env-registry.md). Run
-`eshu config validate` to check your setup. Keep secrets out of Git.
+New here? Read [First Successful Run](docs/public/getting-started/first-successful-run.md),
+then [Start Here](docs/public/start-here.md), then [Connect MCP](docs/public/mcp/index.md).
 
-## Deploy Or Run It
-
-Pick a path above and follow its guide. The assets live in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy),
-with a Compose guide for your laptop and a Kubernetes guide for a shared service. Under the
-hood, Eshu needs Postgres for facts and queues, plus a graph backend your deployment picks.
-Collectors only watch. They never write to your systems, and only the reducer writes linked
-truth. Leave a collector off and Eshu won't touch that system at all. See
-[Service Runtimes](docs/public/deployment/service-runtimes.md) for runtime ownership.
-
-Once it's running, check health first. Then check whether indexing actually finished. A live
-process doesn't prove the index is complete. If answers look stale, confirm the index is
-ready and the reducer queue has drained. Start at [Operate Eshu](docs/public/operate/index.md).
-
-## Development
-
-Build and test from the Go module root. The Go version is pinned in `go/go.mod`. Try
-`cd go && go test ./cmd/eshu -count=1` first. From the repo root, `make help` lists targets,
-`make pre-push` runs the fast checks, `make pre-pr` runs the fuller set, and `make prove`
-needs no credentials. [DEVELOPING.md](DEVELOPING.md) and the [Local Testing Runbook](docs/public/reference/local-testing.md)
-will point you at the right check.
-
-## Documentation
-
-New here? Read [First Successful Run](docs/public/getting-started/first-successful-run.md), then
-[Start Here](docs/public/start-here.md), then [Connect MCP](docs/public/mcp/index.md). Then follow your job.
-
-The docs live in nine buckets. Here's where each one really lives:
-
-- **Getting started** — [First Successful Run](docs/public/getting-started/first-successful-run.md) and the rest of [getting-started/](docs/public/getting-started/), plus [Run locally](docs/public/run-locally/index.md).
-- **Guides** — [All Guides](docs/public/guides/index.md): task-focused walkthroughs once Eshu is running.
-- **Concepts** — [Understand Eshu](docs/public/understand/index.md) and [How Eshu works](docs/public/concepts/how-it-works.md): the system model in plain words.
-- **Reference** — [Reference](docs/public/reference/index.md): commands, settings, APIs, and contracts to look up.
-- **Architecture** — [Architecture](docs/public/architecture.md): runtime boundaries and who owns what.
-- **Diagrams & Flows** — [Flow Atlas](docs/public/concepts/flows/index.md): one home for every end-to-end system, correlation, read-path, and deployment diagram.
-- **Deployment** — [Deploy Eshu](docs/public/deployment/index.md) and [eshu-deploy](https://github.com/eshu-hq/eshu-deploy): topologies, service runtimes, Postgres read routing, Helm, and Compose.
-- **Decisions** — [Decisions](docs/public/decisions/index.md): how choices are recorded and where the records live.
-- **Contributing** — [Contributing](docs/public/contributing.md) and the root [CONTRIBUTING.md](CONTRIBUTING.md): how to help, from first patch to PR.
-
-| Your job | Start here |
-| --- | --- |
-| Index repos and ask questions | [Use Eshu](docs/public/use/index.md) |
-| Run a shared service | [Deploy Eshu](docs/public/deployment/index.md) |
-| Keep it healthy or troubleshoot | [Operate Eshu](docs/public/operate/index.md) and [Troubleshooting](docs/public/operate/troubleshooting.md) |
-| Learn how it fits together | [Understand Eshu](docs/public/understand/index.md) and [Flow Atlas](docs/public/concepts/flows/index.md) |
-| Add collectors or language support | [Extend Eshu](docs/public/extend/index.md) |
-| Change Eshu with an AI agent | [Code with agents](docs/public/guides/coding-with-agents.md) |
-| Look up commands and settings | [CLI Reference](docs/public/reference/cli-reference.md) |
+- **Getting started** — [Demo Mode](docs/public/getting-started/demo-mode.md), [First Successful Run](docs/public/getting-started/first-successful-run.md), and [Run locally](docs/public/run-locally/index.md).
+- **Guides & Tutorials** — [Tutorials](docs/public/tutorials/index.md), [Use Eshu](docs/public/use/index.md), and [All Guides](docs/public/guides/index.md).
+- **Concepts & Architecture** — [Understand Eshu](docs/public/understand/index.md), [How Eshu works](docs/public/concepts/how-it-works.md), [Architecture](docs/public/architecture.md), and [Flow Atlas](docs/public/concepts/flows/index.md).
+- **Deployment & Operations** — [Deploy Eshu](docs/public/deployment/index.md), [Operate Eshu](docs/public/operate/index.md), and [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
+- **Reference** — [Reference Home](docs/public/reference/index.md), [CLI](docs/public/reference/cli-reference.md), [HTTP API](docs/public/reference/http-api.md), and [MCP](docs/public/reference/mcp-reference.md).
+- **Extending & Project** — [Extend Eshu](docs/public/extend/index.md), [Decisions](docs/public/decisions/index.md), and [Contributing](docs/public/contributing.md).
 
 ## Maturity At A Glance
 
 | Area | Status |
 | --- | --- |
-| Local Docker Compose stack | Supported |
+| Local Docker Compose stack | Supported (via [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)) |
 | Local Eshu service from checkout | Supported for development and workspace-local use |
 | MCP server | Supported |
-| Kubernetes deployment | Supported through Helm |
-| Graph backend | Neo4j is the supported canonical backend for deployments (decision #7331); local workspace binaries run an embedded local store for single-repo development. See [Architecture](docs/public/architecture.md). |
+| Kubernetes deployment | Supported through Helm (via [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)) |
+| Graph backend | Neo4j is the supported canonical backend for deployments; local workspace binaries run an embedded local store for single-repo development. See [Architecture](docs/public/architecture.md). |
 | Optional collectors | Varies by collector; see [Collector And Reducer Readiness](docs/public/reference/collector-reducer-readiness.md) |
 
-## Project
+## Development & Project
 
-Most code lives in [go/](go/). The console lives in [apps/console/](apps/console/), and these
-docs start in [docs/public/](docs/public/). The [Helm chart](https://github.com/eshu-hq/eshu-deploy/tree/main/helm/eshu)
-and [observability assets](https://github.com/eshu-hq/eshu-deploy/tree/main/observability) live in eshu-deploy.
+Build and test from the Go module root (pinned in `go/go.mod`):
+`cd go && go test ./cmd/eshu -count=1`. From the repo root, `make help` lists
+targets, `make pre-push` runs the fast checks, `make pre-pr` runs the fuller
+set, and `make prove` needs no credentials. See [DEVELOPING.md](DEVELOPING.md)
+and the [Local Testing Runbook](docs/public/reference/local-testing.md).
+
+Most code lives in [go/](go/), the web Console lives in
+[apps/console/](apps/console/), runnable demos and reference extensions live in
+[examples/](examples/), and these docs start in [docs/public/](docs/public/).
+The [Helm chart](https://github.com/eshu-hq/eshu-deploy/tree/main/helm/eshu)
+and [observability assets](https://github.com/eshu-hq/eshu-deploy/tree/main/observability)
+live in `eshu-deploy`.
 
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)

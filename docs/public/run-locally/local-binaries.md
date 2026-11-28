@@ -1,3 +1,12 @@
+<!-- docs-catalog
+title: Local binaries
+description: Builds and runs the workspace-local Eshu CLI, embedded storage, and helper binaries from a checkout.
+type: how-to
+audience: contributor, practitioner
+entrypoint: true
+landing: false
+-->
+
 # Local binaries
 
 Use this path when you are developing Eshu, testing `eshu graph start`, or
@@ -38,13 +47,11 @@ that the local Eshu service needs to supervise.
 Do not use `go install .../cmd/eshu@latest` as your first local setup path. That
 command installs only the `eshu` binary. It does not install
 `eshu-ingester`, `eshu-reducer`, `eshu-bootstrap-index`, or
-the other helper binaries that local service mode expects on `PATH`. The MCP
-server binary (`eshu-mcp-server`) is no longer built from this repository; it
-ships with the extracted satellite `eshu-hq/eshu-mcp`.
+the other helper binaries that local service mode expects on `PATH`.
 
-Plain `go install` names binaries after the command directory, so `./cmd/api`
-becomes `api`, not `eshu-api`. Local Eshu service mode expects the
-ESHU-prefixed runtime names on `PATH`, so use the repo installer when you are
+Plain `go install` names binaries after the command directory, so `./cmd/core-api`
+becomes `core-api`, not `eshu-core-api`. Local Eshu service mode expects the
+`eshu-` prefixed runtime names on `PATH`, so use the repo installer when you are
 developing Eshu or running `eshu graph start` from a checkout:
 
 ```bash
@@ -52,16 +59,21 @@ developing Eshu or running `eshu graph start` from a checkout:
 ```
 
 By default the script installs to `GOBIN`, or to `$(go env GOPATH)/bin` when
-`GOBIN` is unset.
+`GOBIN` is unset. Note that the script requires outbound GitHub access because
+it also clones and builds the pinned satellite releases of `eshu-hq/eshu-mcp`
+(as `eshu-mcp-server`) and `eshu-hq/eshu-api` (as `eshu-api`).
 
 The script installs:
 
-- owner and API binaries: `eshu`, `eshu-api`, `eshu-core-api` (`eshu-mcp-server` ships with the satellite `eshu-hq/eshu-mcp`)
+- owner and API binaries: `eshu`, `eshu-core-api`, `eshu-local-api`, plus the
+  pinned satellite builds `eshu-api` (`eshu-hq/eshu-api`) and `eshu-mcp-server`
+  (`eshu-hq/eshu-mcp`)
 - indexing and runtime binaries: `eshu-bootstrap-index`, `eshu-ingester`,
   `eshu-reducer`, `eshu-projector`
 - collector and control-plane binaries: `eshu-workflow-coordinator`,
-  `eshu-collector-git`,
-  `eshu-webhook-intake` (provider edge ships with the satellite `eshu-hq/eshu-webhook`; SBOM attestation ships with the satellite `eshu-hq/eshu-collector-sbom-attestation`; PagerDuty ships with the satellite `eshu-hq/eshu-collector-pagerduty`; OCI registry ships with the satellite `eshu-hq/eshu-collector-oci-registry`; package registry ships with the satellite `eshu-hq/eshu-collector-package-registry`; security alerts ship with the satellite `eshu-hq/eshu-collector-security-alerts`)
+  `eshu-collector-git`, `eshu-collector-component-extension`,
+  `eshu-collector-cicd-run`, `eshu-webhook-intake` (other collectors ship in
+  their dedicated satellite repositories — see [REPOSITORIES.md](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md))
 - operator helpers: `eshu-bootstrap-data-plane`, `eshu-admin-status`
 
 Set `ESHU_VERSION=<version>` before running the script when you want the

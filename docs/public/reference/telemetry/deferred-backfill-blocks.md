@@ -185,15 +185,6 @@ measured, so its total line volume is not stated here.
 
 ## Evidence
 
-No-Regression Evidence: baseline is the pass with no per-block timing (the
-base commit). After, measured with `go test -run '^$' -bench
-'BenchmarkBlockSpanStartEnd|BenchmarkArgoCDProbeTimerRecord|BenchmarkCatalogLoadStatsPerRow'
--benchmem -count=3 ./internal/storage/postgres/backfill/` on an Apple M5 Max
-(18 cores), darwin/arm64, Go 1.26.9, no database (a benchmark of the timing
-code only). The author's three runs came from one run on one machine; an
-independent review reproduced them within 4 to 14 percent, so the ranges below
-widen to that reviewer's measured numbers:
-
 | Added call | ns/op | allocs/op |
 | --- | --- | --- |
 | one block, real histogram, noop tracer, log line discarded | 736 to 813 | 29 |
@@ -214,11 +205,3 @@ catalog rows: about 1.0 ms in total. Sensitivity: at 10 times the rows
 safe on the pass's critical path and no worker count, batch size, lock, or
 query changes. The pass wall time itself was not re-measured; this section
 prices only the added code.
-
-Observability Evidence: this change adds the histogram
-`eshu_dp_deferred_backfill_block_duration_seconds{block}`, nine child and
-sibling spans `relationship.backfill.<block>`, and the
-`deferred_backfill_block_completed`, `deferred_backfill_block_failed`, and
-`deferred_backfill_block_degraded` log lines described above. They make each
-block of the pass visible to an operator at 3 AM with only dashboards, traces,
-and logs.

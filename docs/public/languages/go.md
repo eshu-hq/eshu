@@ -109,21 +109,6 @@ canonicalized out of the dump, and duplicate import aliases resolve to the
 lexicographically smallest path, so two runs over one tree dump identical
 rows.
 
-Performance Evidence: this change removes 3 of the Go parser's per-file
-full-tree `shared.WalkNamed` passes (constructor-return dedup + a merged
-3-way file-level index walk + a merged receiver-binding sub-walk). The win is
-structural (fewer identical traversals of the same tree); the redundancy is
-provable by inspection.
-
-No-Regression Evidence: parser output is byte-identical old-vs-new (the `0/0`
-differential above), so no accuracy regression is possible; the change only
-removes duplicate traversal work.
-
-No-Observability-Change: this is a pure structural walk consolidation with no
-runtime-behavior change and no new metric/span/log surface. Per-file Go parse
-timing is already covered by the existing parser/pre-scan parse-stage
-telemetry; no new operator signals are warranted.
-
 - **Dead-code resolution re-walk elimination (#4920):** `goCollectSemanticDeadCodeRoots`
   (`go/internal/parser/golang/deadcode/semantic/roots.go`) was running two
   independent full-tree `walkNamed` traversals for each file — one to resolve
@@ -141,12 +126,6 @@ telemetry; no new operator signals are warranted.
   instead of re-walking from `root`. This eliminates exactly two
   `shared.WalkNamed` full-tree traversals per file.
 
-Performance Evidence: `BenchmarkParse/go` (10,035-LOC Go file, 5-count benchstat comparison):
-  - **BEFORE** (merge-base cd83c3d75): ~696ms/op, ~602 MB/op, ~4,831,786 allocs/op
-  - **AFTER** (gather-then-resolve): ~683ms/op, ~598 MB/op, ~4,695,185 allocs/op
-  - Delta: **-13ms (-1.9%)**, **-136,601 allocs/op (-2.8%)**
-  (`go test ./internal/parser -bench 'BenchmarkParse/go' -benchmem -count=5`)
-
 Accuracy proof: the same differential-equivalence harness produces byte-for-byte
 identical output (symmetric set difference `0/0`) across multiple corpus sizes
 (9 files × 4 variants = 36 entries narrow; 28 files × 4 variants = 112 entries
@@ -155,11 +134,6 @@ and is a manual differential, not a CI gate. The walk-count test
 (`walk_count_test.go`, using `shared.SetWalkNamedHookForTest`) asserts the
 per-file `shared.WalkNamed` count dropped from 60 to 58 (exactly the 2 removed
 dead-code resolution re-walks). See epic #4917 and issue #4920.
-
-No-Observability-Change: this is a pure structural walk consolidation with no
-runtime-behavior change and no new metric/span/log surface. Per-file Go parse
-timing is already covered by the existing parser/pre-scan parse-stage
-telemetry; no new operator signals are warranted.
 
 - **Framework-semantics import gate (#5219):** `goHTTPFrameworkSemantics`
   (`go/internal/parser/golang/framework_routes.go`) builds a parent-lookup and
@@ -176,14 +150,6 @@ telemetry; no new operator signals are warranted.
   unchanged; only files that could never register a route stop paying for the
   walk.
 
-Performance Evidence: profiling `Engine.ParsePath` over the kubernetes corpus
-(17,490 `.go` files) attributed 9.1% of parse-stage CPU to
-`goHTTPFrameworkSemantics`, and 94.7% of those files import none of the gated
-paths. A focused benchmark on a dense framework-free file measured the
-eliminated walk at 4.25 ms/op against 48.5 ms/op for the whole parse (8.1% of
-that file's parse), so the corpus-level saving is ~8% × 94.7% ≈ 7.6% of parse
-with no output change.
-
 Accuracy proof: the `framework_semantics` payload is byte-identical old-vs-new
 (the skipped pass already returned `(nil, false)` for these files). Pinned by
 `TestGoHTTPFrameworkSemanticsGateSkipsFilesWithoutFrameworkImports` /
@@ -191,10 +157,6 @@ Accuracy proof: the `framework_semantics` payload is byte-identical old-vs-new
 in `framework_semantics_gate_test.go`, plus the walk-count assertion in
 `walk_count_test.go` dropping from 58 to 55 (the 3 removed framework-pass
 walks). See issue #5219.
-
-No-Observability-Change: a pure gate on already-parsed import data; no new
-metric, span, log, or runtime-behavior surface. Per-file Go parse timing stays
-covered by the existing parse-stage telemetry.
 
 - **Scoped variable-type delta memoization (#5219):** `goVariableTypeIndex.ForNode`
   (`go/internal/parser/golang/symbols/variable_index.go`) reconstructs the
@@ -211,24 +173,11 @@ covered by the existing parse-stage telemetry.
   per query node. Output is unchanged: same keys, and a later same-key binding
   still overwrites an earlier one.
 
-Performance Evidence: parsing the 500 largest Go files in the kubernetes tree
-with `IndexSource` enabled (the production shape that drives dead-code roots),
-3 runs each, single-pass wall and `runtime.MemStats` allocations:
-  - **BEFORE** (base c2c8c9f5): ~173.7 s, ~1,009,709,000 mallocs
-  - **AFTER** (delta memoization): ~135.6 s, ~736,447,000 mallocs
-  - Delta: **−21.9% parse wall, −27.1% allocations**
-  The standard `BenchmarkParse/go` fixture shows only ~−1.6% because it parses
-  with `Options{}` (IndexSource off), which barely exercises the dead-code-root
-  path this change targets.
-
 Accuracy proof: the `GO_PARSE_DUMP` differential over `go/internal` is
 byte-identical old-vs-new (symmetric set difference `0/0`) for every file whose
 own source was not edited. `TestGoVariableTypeIndexForNodeRespectsBindingOrder`
 pins the startByte-ordered, later-binding-wins invariant against the real index
 and fails if ForNode stops honoring the query position. See issue #5219.
-
-No-Observability-Change: a pure per-parse memoization; no new metric, span,
-log, queue, worker, or runtime-behavior surface.
 
 ## Import Flags
 Go import entries carry no `type_only`, `deferred`, or `inferred` flag (issue

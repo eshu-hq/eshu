@@ -334,6 +334,9 @@ func TestResolveDemoComposeFile_SaysWhatItLookedForWhenAbsent(t *testing.T) {
 	if !strings.Contains(err.Error(), ComposeFileName) {
 		t.Errorf("error %q does not name the file it searched for", err)
 	}
+	if !strings.Contains(err.Error(), "eshu-deploy") || !strings.Contains(err.Error(), EnvComposeFile) {
+		t.Errorf("error %q should point readers to eshu-deploy and %s", err, EnvComposeFile)
+	}
 }
 
 func TestDemoDown_RefusesAProjectItDoesNotOwn(t *testing.T) {

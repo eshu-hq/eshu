@@ -160,19 +160,6 @@ resolver does not execute calls, read Postgres, read the graph backend, call
 providers, or expose raw Cypher. Unknown playbooks, undeclared inputs, and
 missing required inputs fail with bounded errors.
 
-No-Regression Evidence: `cd go && go test ./cmd/api ./cmd/eshu
-./internal/query ./internal/mcp/... -count=1` covers the HTTP handler, API and MCP
-binary wiring, child registration contract, MCP registry and dispatch, CLI
-resolver helper, OpenAPI assembly, and capability-matrix contract for the static
-`query.playbooks` surface.
-
-No-Observability-Change: query playbook list and resolve calls read only the
-in-process static catalog and return through the existing HTTP/MCP envelope
-path. They do not open graph or Postgres connections, enqueue work, execute
-resolved calls, start spans for backend reads, or add metric labels; operators
-diagnose failures through the existing HTTP status, canonical error envelope,
-MCP dispatch result, and CLI transport error output.
-
 ## Verification
 
 ```bash
