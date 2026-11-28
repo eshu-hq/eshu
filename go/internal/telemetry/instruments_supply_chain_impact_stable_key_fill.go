@@ -126,3 +126,32 @@ func (i *Instruments) RecordSupplyChainImpactStableKeyFillComplete(ctx context.C
 	}
 	i.SupplyChainImpactStableKeyFillComplete.Record(ctx, value)
 }
+
+// registerSupplyChainImpactStoredKeyFallbackInstrument registers
+// eshu_dp_supply_chain_impact_stored_key_fallback_total (#11415): the stored
+// findings the impact writer read through the fact_records primary-key fallback
+// because the support's own stable_fact_key was NULL, counted at commit. It is the
+// meter for the cold pre-350 reads accepted instead of a one-shot fill: a support
+// written before migration 350 pays one fact_records probe per read until a real
+// change rewrites it. No label carries a scope, repository, canonical key or CVE.
+func registerSupplyChainImpactStoredKeyFallbackInstrument(meter metric.Meter, inst *Instruments) error {
+	var err error
+	if inst.SupplyChainImpactStoredKeyFallback, err = meter.Int64Counter(
+		"eshu_dp_supply_chain_impact_stored_key_fallback_total",
+		metric.WithDescription("Stored supply-chain impact findings the writer read through the fact_records primary-key fallback because the support's stable_fact_key was NULL (a support written before migration 350 that no change has rewritten). Each row costs one fact_records probe whether or not the fact row supplied a key; rows with no key anywhere also count in eshu_dp_supply_chain_impact_stored_key_missing_total. Counted when the writer transaction commits. No labels. It falls toward 0 as real changes rewrite the supports; a steady rate means cold reads are being accepted, not that findings are wrong."),
+	); err != nil {
+		return fmt.Errorf("register SupplyChainImpactStoredKeyFallback counter: %w", err)
+	}
+	return nil
+}
+
+// RecordSupplyChainImpactStoredKeyFallback counts stored findings read through the
+// fact_records fallback. It carries no label, ignores a zero or negative count,
+// and is safe on a nil receiver and on an Instruments that did not register the
+// counter.
+func (i *Instruments) RecordSupplyChainImpactStoredKeyFallback(ctx context.Context, rows int64) {
+	if i == nil || i.SupplyChainImpactStoredKeyFallback == nil || rows <= 0 {
+		return
+	}
+	i.SupplyChainImpactStoredKeyFallback.Add(ctx, rows)
+}

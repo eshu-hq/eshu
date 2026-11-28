@@ -10,7 +10,9 @@ package core
 // not a copy. Product code does not call them.
 
 // ProofStoredFindingsQuery returns the supports-backed stored read the writer runs
-// (arguments $1 scope id, $2 generation id).
+// (arguments $1 scope id, $2 generation id). It selects the legacy read's fourteen
+// columns plus a fifteenth, the boolean fallback flag the meter of #11415 counts
+// (true when the support's own stable key is NULL); a live proof scans fifteen.
 func ProofStoredFindingsQuery() string { return listStoredSupplyChainImpactFindingsQuery }
 
 // ProofRecoveryCVEIDsQuery returns the three-leg recovery read of the CVE ids

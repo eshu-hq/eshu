@@ -164,10 +164,12 @@ func (t *supplyChainImpactTx) Commit() error {
 		t.flushCapture()
 		t.flushSupports()
 		t.flushStoredKeyMissing()
+		t.flushStoredKeyFallback()
 	} else {
 		t.pendingCapture = nil
 		t.pendingSupports = nil
 		t.pendingStoredKeyMissing = 0
+		t.pendingStoredKeyFallback = 0
 		t.recordWinnersWriteConflict(telemetry.SupplyChainImpactWinnersConflictSiteWriterCommit, err)
 	}
 	return err
@@ -193,6 +195,7 @@ func (t *supplyChainImpactTx) Rollback() error {
 	t.pendingCapture = nil
 	t.pendingSupports = nil
 	t.pendingStoredKeyMissing = 0
+	t.pendingStoredKeyFallback = 0
 	return t.tx.Rollback()
 }
 

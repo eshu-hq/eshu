@@ -93,6 +93,10 @@ type fakeStoredFinding struct {
 	// canonical winners-key components the way the production select
 	// projects them (#11411).
 	packageID, repositoryID, subjectDigest string
+	// keyFallback renders the select's last column: true when the support's own
+	// stable_fact_key was NULL, so the read ran the fact_records fallback probe
+	// for this row (#11415).
+	keyFallback bool
 }
 
 // fakeImpactSuppressionState renders a stored suppression state the way the
@@ -216,7 +220,7 @@ func (t fakeImpactTx) QueryContext(_ context.Context, query string, args ...any)
 	case listStoredSupplyChainImpactFindingsQuery:
 		rows := make([][]any, 0, len(t.state.stored))
 		for _, row := range t.state.stored {
-			rows = append(rows, []any{row.factID, row.generationID, row.stableKey, row.digest, "", row.cveID, row.advisoryID, row.fencingToken, fakeImpactMembersJSON(row.members), fakeImpactSuppressionState(row.suppressionState), fakeImpactMembersJSON(row.evidenceFactIDs), row.packageID, row.repositoryID, row.subjectDigest})
+			rows = append(rows, []any{row.factID, row.generationID, row.stableKey, row.digest, "", row.cveID, row.advisoryID, row.fencingToken, fakeImpactMembersJSON(row.members), fakeImpactSuppressionState(row.suppressionState), fakeImpactMembersJSON(row.evidenceFactIDs), row.packageID, row.repositoryID, row.subjectDigest, row.keyFallback})
 		}
 		return &fakeImpactRows{rows: rows}, nil
 	case listSupplyChainImpactCVEIDsQuery:

@@ -206,6 +206,10 @@ var supplyChainImpactSupportsDrainDurationBuckets = []float64{0.01, 0.05, 0.1, 0
 //     or its fact twin, counted at commit. Each one reads as changed, so a steady
 //     rate means supports written before migration 350 have not been filled.
 //
+//   - eshu_dp_supply_chain_impact_stored_key_fallback_total (#11415): stored rows the
+//     writer's read served through the fact_records fallback because the support
+//     key was NULL, counted at commit; the meter for accepted cold pre-350 reads.
+//
 //   - eshu_dp_supply_chain_impact_winners_supports_not_ready_total{path} (#10880
 //     PR-C1 R2): winners maintainer and audit ticks refused because the supports
 //     table is not ready, by path (full, keyed, audit). A refused tick writes nothing.
@@ -246,6 +250,9 @@ func registerSupplyChainImpactSupportsInstruments(meter metric.Meter, inst *Inst
 		metric.WithDescription("Stored supply-chain impact findings the writer read with no stable_fact_key on the support and none on its fact row. Each is treated as a changed finding for that pass. Counted when the writer transaction commits. No labels. A steady non-zero rate means supports written before migration 350 whose facts are gone, or a writer that does not fill the key."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactStoredKeyMissing counter: %w", err)
+	}
+	if err = registerSupplyChainImpactStoredKeyFallbackInstrument(meter, inst); err != nil {
+		return err
 	}
 	if inst.SupplyChainImpactWinnersSupportsNotReady, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_supports_not_ready_total",
