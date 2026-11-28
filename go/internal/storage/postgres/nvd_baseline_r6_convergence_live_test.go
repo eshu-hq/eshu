@@ -105,7 +105,7 @@ func r6Snapshot(t *testing.T, ctx context.Context, db *sql.DB, generation string
 SELECT fact_kind, stable_fact_key, payload::text FROM fact_records
 WHERE scope_id = $1 AND generation_id = $2 AND NOT is_tombstone
 UNION ALL
-SELECT '`+facts.ReducerSupplyChainImpactFindingFactKind+` AS fact_kind, fact_id AS stable_fact_key, payload::text
+SELECT '`+facts.ReducerSupplyChainImpactFindingFactKind+`' AS fact_kind, fact_id AS stable_fact_key, payload::text
 FROM supply_chain_impact_finding_supports
 WHERE scope_id = $1 AND generation_id = $2
 ORDER BY 1, 2`, r6BaselineScope, generation)
