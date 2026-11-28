@@ -65,12 +65,15 @@ const supportsLegacyStoredReadDigest = "4f4ae17263c2ea6a6d2bf4e5a5d49ed297c97fc3
 // storedReadRow is one row of the stored read: the eleven columns the C1 proof
 // compared plus the three winners-key columns #11411 added to both reads, so the
 // one scan still serves the legacy and the supports queries and the equivalence
-// stays row-for-row on all fourteen.
+// stays row-for-row on all fourteen. The supports read adds a fifteenth, the
+// fallback flag (#11415), which only it returns: Fallback stays false on a legacy
+// scan, and the equivalence compares rows with it cleared.
 type storedReadRow struct {
 	FactID, GenerationID, Key, Digest, Identity, CVE, Advisory string
 	Token                                                      int64
 	Members, Suppression, Evidence                             string
 	PackageID, RepositoryID, SubjectDigest                     string
+	Fallback                                                   bool
 }
 
 func scanStoredRead(t *testing.T, ctx context.Context, db *sql.DB, query string, args ...any) map[string]storedReadRow {
@@ -80,10 +83,18 @@ func scanStoredRead(t *testing.T, ctx context.Context, db *sql.DB, query string,
 		t.Fatalf("stored read: %v", err)
 	}
 	defer func() { _ = rows.Close() }()
+	columns, err := rows.Columns()
+	if err != nil {
+		t.Fatalf("stored read columns: %v", err)
+	}
 	out := map[string]storedReadRow{}
 	for rows.Next() {
 		var r storedReadRow
-		if err := rows.Scan(&r.FactID, &r.GenerationID, &r.Key, &r.Digest, &r.Identity, &r.CVE, &r.Advisory, &r.Token, &r.Members, &r.Suppression, &r.Evidence, &r.PackageID, &r.RepositoryID, &r.SubjectDigest); err != nil {
+		dest := []any{&r.FactID, &r.GenerationID, &r.Key, &r.Digest, &r.Identity, &r.CVE, &r.Advisory, &r.Token, &r.Members, &r.Suppression, &r.Evidence, &r.PackageID, &r.RepositoryID, &r.SubjectDigest}
+		if len(columns) == len(dest)+1 {
+			dest = append(dest, &r.Fallback)
+		}
+		if err := rows.Scan(dest...); err != nil {
 			t.Fatalf("scan stored read: %v", err)
 		}
 		out[r.FactID] = r
@@ -217,10 +228,20 @@ func TestSupplyChainImpactSupportsStoredReadEqualsLegacyReadLive(t *testing.T) {
 			t.Errorf("fact %s: the legacy read returned no row", id)
 			continue
 		}
+		// The fallback flag (#11415) is true exactly for the rows whose support
+		// key is NULL: the NULL-key rows seeded above, never a filled key.
+		wantFallback := id == nullTwin || id == emptyTwin
+		if s.Fallback != wantFallback {
+			t.Errorf("fact %s: fallback flag = %v, want %v", id, s.Fallback, wantFallback)
+		}
 		l.Token, s.Token = 0, 0
+		s.Fallback = false
 		if !reflect.DeepEqual(l, s) {
 			t.Errorf("fact %s: supports read %+v != legacy read %+v", id, s, l)
 		}
+	}
+	if !supports[noTwin].Fallback {
+		t.Errorf("fact %s (NULL key, no twin): fallback flag = false, want true: the probe ran and found nothing", noTwin)
 	}
 	// The NULL-key-with-twin row carries the twin's key, the legacy value.
 	if got, want := supports[nullTwin].Key, legacy[nullTwin].Key; got == "" || got != want {
@@ -275,7 +296,11 @@ func TestSupplyChainImpactSupportsStoredReadEqualsLegacyReadLive(t *testing.T) {
 		if s.GenerationID != prior || s.Key == "" {
 			t.Errorf("prior-generation fact %s: supports generation %q key %q, want %q and a filled key", id, s.GenerationID, s.Key, prior)
 		}
+		if s.Fallback {
+			t.Errorf("prior-generation fact %s: fallback flag = true, want false for a writer-filled key", id)
+		}
 		l.Token, s.Token = 0, 0
+		s.Fallback = false
 		if !reflect.DeepEqual(l, s) {
 			t.Errorf("prior-generation fact %s: supports read %+v != legacy read %+v", id, s, l)
 		}

@@ -417,7 +417,10 @@ func (t *supplyChainImpactTx) flushSupports() {
 	t.pendingSupports = nil
 }
 
-var _ supplychaincore.SupplyChainImpactStoredKeyRecorder = (*supplyChainImpactTx)(nil)
+var (
+	_ supplychaincore.SupplyChainImpactStoredKeyRecorder         = (*supplyChainImpactTx)(nil)
+	_ supplychaincore.SupplyChainImpactStoredKeyFallbackRecorder = (*supplyChainImpactTx)(nil)
+)
 
 // RecordStoredKeyMissing holds the count of stored findings the writer read with
 // no stable key (see SupplyChainImpactStoredKeyRecorder) and counts it when the
@@ -437,4 +440,25 @@ func (t *supplyChainImpactTx) flushStoredKeyMissing() {
 		t.instruments.RecordSupplyChainImpactStoredKeyMissing(t.captureCtx, t.pendingStoredKeyMissing)
 	}
 	t.pendingStoredKeyMissing = 0
+}
+
+// RecordStoredKeyFallback holds the count of stored findings the writer read
+// through the fact_records fallback (see
+// SupplyChainImpactStoredKeyFallbackRecorder) and counts it when the transaction
+// commits, like the missing-key count: a rollback discards it. A transaction
+// without instruments, or a zero count, holds nothing.
+func (t *supplyChainImpactTx) RecordStoredKeyFallback(ctx context.Context, rows int64) {
+	if t.instruments == nil || rows <= 0 {
+		return
+	}
+	t.pendingStoredKeyFallback += rows
+	t.captureCtx = context.WithoutCancel(ctx)
+}
+
+// flushStoredKeyFallback counts the held fallback rows and clears them.
+func (t *supplyChainImpactTx) flushStoredKeyFallback() {
+	if t.pendingStoredKeyFallback > 0 {
+		t.instruments.RecordSupplyChainImpactStoredKeyFallback(t.captureCtx, t.pendingStoredKeyFallback)
+	}
+	t.pendingStoredKeyFallback = 0
 }

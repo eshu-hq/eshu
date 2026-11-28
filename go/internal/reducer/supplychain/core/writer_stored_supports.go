@@ -36,7 +36,11 @@ import (
 // redundant with whole-pass admission (the fact id embeds scope and generation and
 // the pair lock and admission reject a stale pass), so a stored row never reads as
 // fresher than the pass. The generation window is the shared previous-generation
-// subquery. Arguments: $1 scope id, $2 generation id.
+// subquery. The last column flags the rows that evaluated that fact_records
+// subquery: s.stable_fact_key IS NULL, the same condition the COALESCE tests, so
+// the writer can meter the cold pre-350 reads (#11415). The flag is a test on a
+// value already in the row; it adds no scan, join or subplan. Arguments: $1 scope
+// id, $2 generation id.
 const listStoredSupplyChainImpactFindingsQuery = `
 SELECT s.fact_id,
        s.generation_id,
@@ -51,7 +55,8 @@ SELECT s.fact_id,
        COALESCE(s.payload #>> '{evidence_fact_ids}', '[]'),
        COALESCE(s.payload ->> 'package_id', ''),
        COALESCE(s.payload ->> 'repository_id', ''),
-       COALESCE(s.payload ->> 'subject_digest', '')
+       COALESCE(s.payload ->> 'subject_digest', ''),
+       s.stable_fact_key IS NULL
 FROM supply_chain_impact_finding_supports AS s
 WHERE s.scope_id = $1
   AND s.generation_id IN ($2, ` + priorGenerationSupplyChainImpactSQL + `)
@@ -72,6 +77,17 @@ type SupplyChainImpactStoredKeyRecorder interface {
 	RecordStoredKeyMissing(ctx context.Context, rows int64)
 }
 
+// SupplyChainImpactStoredKeyFallbackRecorder is implemented by a writer
+// transaction that counts the stored rows whose support carried no stable key, so
+// the read took the fact_records primary-key fallback, once per read (#11415). A
+// row counts whether or not the fact twin supplied a key: the probe is the cost.
+// It is the meter for the cold pre-350 reads the owner accepted instead of a
+// one-shot fill. A transaction without it reads the same rows and records
+// nothing.
+type SupplyChainImpactStoredKeyFallbackRecorder interface {
+	RecordStoredKeyFallback(ctx context.Context, rows int64)
+}
+
 // readStoredSupplyChainImpactFindings returns the rows of the generation being
 // written and of the scope's previous generation, in the order the database
 // returns them.
@@ -87,12 +103,16 @@ func readStoredSupplyChainImpactFindings(
 	}
 	defer func() { _ = rows.Close() }()
 	var stored []storedFinding
-	var keyMissing int64
+	var keyMissing, keyFallback int64
 	for rows.Next() {
 		var row storedFinding
 		var membersRaw, evidenceRaw string
-		if err := rows.Scan(&row.factID, &row.generationID, &row.stableKey, &row.digest, &row.identityDigest, &row.cveID, &row.advisoryID, &row.fencingToken, &membersRaw, &row.suppressionState, &evidenceRaw, &row.packageID, &row.repositoryID, &row.subjectDigest); err != nil {
+		var fellBack bool
+		if err := rows.Scan(&row.factID, &row.generationID, &row.stableKey, &row.digest, &row.identityDigest, &row.cveID, &row.advisoryID, &row.fencingToken, &membersRaw, &row.suppressionState, &evidenceRaw, &row.packageID, &row.repositoryID, &row.subjectDigest, &fellBack); err != nil {
 			return nil, fmt.Errorf("scan stored supply chain impact finding: %w", err)
+		}
+		if fellBack {
+			keyFallback++
 		}
 		if row.stableKey == "" {
 			row.stableKey = missingStableKeyPrefix + row.factID
@@ -115,6 +135,9 @@ func readStoredSupplyChainImpactFindings(
 	}
 	if recorder, ok := tx.(SupplyChainImpactStoredKeyRecorder); ok && keyMissing > 0 {
 		recorder.RecordStoredKeyMissing(ctx, keyMissing)
+	}
+	if recorder, ok := tx.(SupplyChainImpactStoredKeyFallbackRecorder); ok && keyFallback > 0 {
+		recorder.RecordStoredKeyFallback(ctx, keyFallback)
 	}
 	return stored, nil
 }

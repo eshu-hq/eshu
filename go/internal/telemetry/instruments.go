@@ -1587,6 +1587,10 @@ type Instruments struct {
 	// with no stable key on the support or its fact twin (#10880 PR-C1 b);
 	// registered with the supports signals.
 	SupplyChainImpactStoredKeyMissing metric.Int64Counter
+	// SupplyChainImpactStoredKeyFallback counts stored findings the writer read
+	// through the fact_records fallback because the support key was NULL (#11415);
+	// registered with the supports signals.
+	SupplyChainImpactStoredKeyFallback metric.Int64Counter
 	// The go-evidence lock signals of #11327, registered with the supports
 	// signals: passes aborted before their write because the Go evidence they
 	// loaded went stale, and the Go-modules fence's wait on the exclusive lock.

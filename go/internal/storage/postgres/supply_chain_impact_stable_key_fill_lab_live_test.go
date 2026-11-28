@@ -297,7 +297,7 @@ FROM fact_records AS f WHERE f.fact_id = s.fact_id AND s.scope_id = $1`, filledS
 		}
 		for id, l := range legacy {
 			s := supports[id]
-			l.Token, s.Token = 0, 0
+			l.Token, s.Token, s.Fallback = 0, 0, false
 			if l != s {
 				t.Fatalf("pair %s fact %s: supports read %+v != legacy read %+v", p[0], id, s, l)
 			}

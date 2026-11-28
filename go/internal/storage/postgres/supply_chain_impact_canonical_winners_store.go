@@ -268,8 +268,8 @@ type supplyChainImpactTx struct {
 	captureCtx     context.Context
 	// pendingSupports holds support rows written, by action, until Commit counts them.
 	pendingSupports map[string]int64
-	// pendingStoredKeyMissing holds the stored rows read with no stable key until Commit counts them.
-	pendingStoredKeyMissing int64
+	// pendingStoredKeyMissing and pendingStoredKeyFallback hold the stored rows read with no stable key, and through the fact fallback (#11415), until Commit counts them.
+	pendingStoredKeyMissing, pendingStoredKeyFallback int64
 }
 
 var (

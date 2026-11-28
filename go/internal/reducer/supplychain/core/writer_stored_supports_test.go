@@ -151,9 +151,31 @@ func TestStoredFindingsSupportsQueryDerivesFromTheLegacyExpressions(t *testing.T
 			t.Errorf("the supports read does not select %s", column)
 		}
 	}
-	// Same column count and order as the legacy read, so the one scan serves both.
-	if got, want := selectedColumnCount(q), selectedColumnCount(legacyStoredFindingsQueryFrozen); got != want {
-		t.Fatalf("the supports read selects %d columns, the legacy read %d", got, want)
+	// The legacy columns keep their order, and the supports read adds exactly
+	// one: the fallback flag (#11415), which the legacy read has no counterpart
+	// for.
+	if got, want := selectedColumnCount(q), selectedColumnCount(legacyStoredFindingsQueryFrozen)+1; got != want {
+		t.Fatalf("the supports read selects %d columns, want the legacy read's %d plus the fallback flag", got, want)
+	}
+}
+
+// TestStoredFindingsSupportsQueryFlagsTheFallbackRows pins the #11415 meter's
+// source: the last select column is the boolean the support's own key is NULL,
+// the exact condition under which the COALESCE evaluates the fact_records
+// subquery, so the flag cannot drift from the rows that pay the probe. The flag
+// is a test on the row already read: it adds no second reference to
+// fact_records.
+func TestStoredFindingsSupportsQueryFlagsTheFallbackRows(t *testing.T) {
+	t.Parallel()
+
+	q := listStoredSupplyChainImpactFindingsQuery
+	list, _, _ := strings.Cut(q, "\nFROM")
+	lines := strings.Split(strings.TrimSpace(list), "\n")
+	if last := strings.TrimSpace(lines[len(lines)-1]); last != "s.stable_fact_key IS NULL" {
+		t.Fatalf("the last select column = %q, want %q", last, "s.stable_fact_key IS NULL")
+	}
+	if got := strings.Count(q, "fact_records"); got != 1 {
+		t.Fatalf("the stored supports read names fact_records %d times, want only the one lazy twin", got)
 	}
 }
 
@@ -171,6 +193,15 @@ type storedKeyRecorderTx struct {
 	fakeImpactTx
 	missing int64
 	calls   int
+	// fallback and fallbackCalls record the #11415 meter: the rows the read
+	// served through the fact_records fallback, and how many times it reported.
+	fallback      int64
+	fallbackCalls int
+}
+
+func (tx *storedKeyRecorderTx) RecordStoredKeyFallback(_ context.Context, rows int64) {
+	tx.fallbackCalls++
+	tx.fallback += rows
 }
 
 func (tx *storedKeyRecorderTx) RecordStoredKeyMissing(_ context.Context, rows int64) {
@@ -222,6 +253,49 @@ func TestReadStoredFindingsTreatsAMissingKeyAsChangedAndCountsIt(t *testing.T) {
 	changed := changedCVEIDs(derived, stored, "gen-1", 0, false)
 	if len(changed) != 1 || changed[0] != "CVE-2" {
 		t.Fatalf("changedCVEIDs with a keyless stored baseline = %v, want [CVE-2]", changed)
+	}
+
+	// A transaction that does not implement the recorder reads the same rows.
+	plain := fakeImpactTx{state: state}
+	if _, err := readStoredSupplyChainImpactFindings(context.Background(), plain, "scope-1", "gen-1"); err != nil {
+		t.Fatalf("read without a recorder error = %v", err)
+	}
+}
+
+// TestReadStoredFindingsCountsTheRowsTheFactFallbackServed proves the #11415 cold
+// pre-350 read meter: every stored row read with the fallback flag counts once,
+// whether the twin supplied a key (served) or not (missing too), a filled-key row
+// counts nothing, the count is reported once per read, and a read with no
+// fallback rows reports nothing.
+func TestReadStoredFindingsCountsTheRowsTheFactFallbackServed(t *testing.T) {
+	t.Parallel()
+
+	state := &fakeImpactTxState{stored: []fakeStoredFinding{
+		{factID: "fact:filled", generationID: "gen-1", stableKey: "key-1", digest: "d1", cveID: "CVE-1"},
+		{factID: "fact:served-a", generationID: "gen-1", stableKey: "key-2", keyFallback: true, digest: "d2", cveID: "CVE-2"},
+		{factID: "fact:served-b", generationID: "gen-1", stableKey: "key-3", keyFallback: true, digest: "d3", cveID: "CVE-3"},
+		{factID: "fact:no-twin", generationID: "gen-1", stableKey: "", keyFallback: true, digest: "d4", cveID: "CVE-4"},
+	}}
+	tx := &storedKeyRecorderTx{fakeImpactTx: fakeImpactTx{state: state}}
+	if _, err := readStoredSupplyChainImpactFindings(context.Background(), tx, "scope-1", "gen-1"); err != nil {
+		t.Fatalf("readStoredSupplyChainImpactFindings() error = %v", err)
+	}
+	if tx.fallback != 3 || tx.fallbackCalls != 1 {
+		t.Fatalf("fallback count = %d in %d calls, want 3 in 1", tx.fallback, tx.fallbackCalls)
+	}
+	if tx.missing != 1 || tx.calls != 1 {
+		t.Fatalf("missing-key count = %d in %d calls, want 1 in 1: the fallback meter must not change it", tx.missing, tx.calls)
+	}
+
+	filled := &fakeImpactTxState{stored: []fakeStoredFinding{
+		{factID: "fact:filled", generationID: "gen-1", stableKey: "key-1", digest: "d1", cveID: "CVE-1"},
+	}}
+	quiet := &storedKeyRecorderTx{fakeImpactTx: fakeImpactTx{state: filled}}
+	if _, err := readStoredSupplyChainImpactFindings(context.Background(), quiet, "scope-1", "gen-1"); err != nil {
+		t.Fatalf("read of filled rows error = %v", err)
+	}
+	if quiet.fallbackCalls != 0 || quiet.fallback != 0 {
+		t.Fatalf("a filled-key read reported fallback %d in %d calls, want none", quiet.fallback, quiet.fallbackCalls)
 	}
 
 	// A transaction that does not implement the recorder reads the same rows.
