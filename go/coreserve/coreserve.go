@@ -28,5 +28,5 @@ type CoreAuthWiring = query.CoreAuthWiring
 // surface; the returned handler answers the whole frozen served-method
 // set from stores directly and never dials another API backend.
 func NewCoreServeMux(deps CoreServeDeps) (http.Handler, error) {
-	return query.NewCoreServeMux(deps)
+	return query.NewCoreServeMux(deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
 }
