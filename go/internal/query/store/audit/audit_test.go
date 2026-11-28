@@ -49,7 +49,7 @@ const updateWaiversEnv = "ESHU_UPDATE_STOREAUDIT_WAIVERS"
 // only shrink: adding a waiver fails the ceiling, and removing one fails until
 // the ceiling is lowered to match, so a shrink is never silently undone.
 const (
-	probeWaiverCeiling  = 126
+	probeWaiverCeiling  = 118
 	censusWaiverCeiling = 18
 )
 

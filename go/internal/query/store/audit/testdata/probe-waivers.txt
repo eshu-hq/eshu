@@ -17,10 +17,6 @@ call_graph.transitive_callers
 capability_catalog.list
 cloud_inventory.readback.list
 code_divergence.findings
-code_flow.cfg_summary
-code_flow.pdg_summary
-code_flow.reaching_def
-code_flow.taint_path
 code_inventory.structural
 code_quality.complexity
 code_quality.dead_code
@@ -38,10 +34,7 @@ collector_extraction_readiness.list
 component_extensions.diagnostics
 component_extensions.inventory
 dependencies.list
-documentation_evidence_packet.freshness
-documentation_evidence_packet.read
 documentation_facts.list
-documentation_findings.aggregate
 documentation_findings.list
 evidence_citation.packet
 fact_schema_version.detail
@@ -125,4 +118,3 @@ symbol_graph.inheritance
 symbol_graph.language_entities
 visualization.graph_query
 visualization.packet_derivation
-work_item.evidence.list
