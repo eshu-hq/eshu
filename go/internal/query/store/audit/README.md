@@ -87,7 +87,7 @@ which records what is unprobed or unowned today.
   and an `ON` predicate counts when the ref is the preserved side of a `LEFT` or
   `FULL` join, where `ON` does not filter it. A correlated `EXISTS` conjunct is
   a real restriction and stays accepted. The canary reads only recorded
-  statements, so it does not cover the 155 waived capabilities (their full
+  statements, so it does not cover the waived capabilities (their full
   statements are never recorded) or the census, which sees fragments; that gap and
   the burn-down of these limits belong to #11212.
 - A subquery whose `WHERE` is always false (a literal `AND FALSE` conjunct with
