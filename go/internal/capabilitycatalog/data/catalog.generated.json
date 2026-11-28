@@ -2212,7 +2212,8 @@
     {
       "capability": "ci_cd.run_correlations.list",
       "answering_stores": [
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:collector_instances"
       ],
       "display_name": "Ci Cd Run Correlations List",
       "owner_package": "internal/query",
@@ -12239,7 +12240,8 @@
     {
       "capability": "supply_chain.sbom_attestation_attachments.aggregate",
       "answering_stores": [
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:container_image_identity_supports"
       ],
       "display_name": "Supply Chain Sbom Attestation Attachments Aggregate",
       "maturity": "general_availability",
@@ -12320,7 +12322,9 @@
     {
       "capability": "supply_chain.sbom_attestation_attachments.list",
       "answering_stores": [
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:collector_instances",
+        "read_table:container_image_identity_supports"
       ],
       "display_name": "Supply Chain Sbom Attestation Attachments List",
       "owner_package": "internal/query",

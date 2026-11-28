@@ -533,7 +533,7 @@ capabilities:
       production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: repository_id, verification: [{go_test: ./internal/query/manifest}, {go_test: ./internal/storage/postgres}], notes: bounded repository-scoped declared manifest dependency page anchored by repository_id with deterministic (observed_at, fact_id) keyset paging; rows are declared, not resolved -- no remote_validation artifact exists yet for this new route so production relies on the focused Go test proof and the disposable-Postgres live proof (go/internal/storage/postgres/active_repository_manifest_dependency_live_test.go, specs/live-tests.d/live-tests-readiness-part3.generated.yaml) rather than adding an unbacked ref to the frozen remote-validation baseline}
   - capability: ci_cd.run_correlations.list
     tools: [list_ci_cd_run_correlations]
-    answering_stores: [fact_records_reducer]
+    answering_stores: [fact_records_reducer, read_table:collector_instances]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-ci-cd-run-correlations}], notes: requires reducer CI/CD run correlation facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: run_or_commit_or_artifact_scope, verification: [{go_test: ./internal/query}], notes: bounded reducer CI/CD run correlation lookup anchored by scope, repository, commit, provider plus provider run for run-only reads, artifact digest, or environment; repository-scoped list responses also summarize static workflow artifacts from the content read model without creating synthetic correlation rows}
@@ -613,7 +613,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: single_reducer_scope, verification: [{remote_validation: prod-secrets-iam-posture-summary}], notes: bounded scope-anchored GROUP BY rollup of secrets/IAM read models (identity-chain state, privilege observation risk_type and severity, secret-access-path state, posture-gap type) as provenance-only counts; no fingerprints or evidence exposed; the deployed B-7 read returned non-zero synthetic buckets without enabling optional graph projection}
   - capability: supply_chain.sbom_attestation_attachments.list
     tools: [list_sbom_attestation_attachments]
-    answering_stores: [fact_records_reducer]
+    answering_stores: [fact_records_reducer, read_table:collector_instances, read_table:container_image_identity_supports]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-sbom-attestation-attachments}], notes: requires reducer SBOM/attestation attachment facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: digest_or_document_scope, verification: [{go_test: ./internal/query}], notes: bounded reducer SBOM and attestation attachment lookup anchored by subject digest, document id, or document digest}
@@ -621,7 +621,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: digest_or_document_scope, verification: [{remote_validation: prod-sbom-attestation-attachments}], notes: bounded reducer SBOM and attestation attachment lookup anchored by subject digest, document id, or document digest}
   - capability: supply_chain.sbom_attestation_attachments.aggregate
     tools: [count_sbom_attestation_attachments, get_sbom_attestation_attachment_inventory]
-    answering_stores: [fact_records_reducer]
+    answering_stores: [fact_records_reducer, read_table:container_image_identity_supports]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-sbom-attestation-attachment-aggregate}], notes: requires reducer SBOM/attestation attachment facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: optional_subject_document_attachment_status_or_artifact_kind_scope, verification: [{go_test: ./internal/query}], notes: bounded reducer SBOM and attestation attachment aggregate (count and grouped inventory by attachment_status, artifact_kind, or subject_digest); replaces page-and-iterate caller workflow for ecosystem totals questions}

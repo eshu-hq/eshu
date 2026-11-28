@@ -164,7 +164,8 @@ func aggregateProbe(variant string, gate bool, mutate func(*impact.AggregateFilt
 // must appear in testdata/probe-waivers.txt.
 func probes() []probe {
 	out := append(readinessProbes("supply_chain.impact_findings.list"), readinessProbes("supply_chain.impact_explanation.read")...)
-	return append(out, coreProbes()...)
+	out = append(out, coreProbes()...)
+	return append(out, pgProbes1()...)
 }
 
 func coreProbes() []probe {
