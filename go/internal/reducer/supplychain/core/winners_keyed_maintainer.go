@@ -191,7 +191,11 @@ type winnersContractAction int
 
 const (
 	// winnersContractRunFull runs the guarded full: no watermark row, or a
-	// NULL or lower stored version.
+	// NULL or lower stored version. In Postgres the guarded full is the
+	// bounded full sweep (#11119): only its final transaction stamps the
+	// contract, so while a sweep runs the stored version stays lower, every
+	// tick on every pod routes here and resumes the sweep at its persisted
+	// cursor, and no keyed tick runs mid-sweep.
 	winnersContractRunFull winnersContractAction = iota
 	// winnersContractRunKeyed runs a keyed tick: the stored version equals
 	// this binary's.

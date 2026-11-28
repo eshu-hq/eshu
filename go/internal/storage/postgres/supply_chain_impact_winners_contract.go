@@ -37,7 +37,7 @@ import (
 // with its new hash pinned, or the hash is re-pinned under the same version
 // with a differential proof that winner output is byte-identical (the
 // supplyChainImpactWinnerDataColumns byte-parity rule).
-const SupplyChainImpactWinnersContractVersion int64 = 7
+const SupplyChainImpactWinnersContractVersion int64 = 8
 
 // supplyChainImpactWinnersContractPins pins each contract version to the hash
 // of the statements it names. A version maps to exactly one hash. Version 2
@@ -253,6 +253,15 @@ var supplyChainImpactWinnersContractPins = map[int64]string{
 	// seeded and QA-replica byte-parity differentials, EXCEPT ALL 0/0 both
 	// directions over full winner rows).
 	7: "500debcf9537f87e29b37a1e12961f1038f72d0a3ac38bcae5e10b7a00be26bc",
+	// v8 (#11119): the full runs as the bounded full sweep, start, short
+	// batches and one final stamp over a persisted identifier-edged cursor.
+	// The pinned set adds the batch range probe, which stages each batch's
+	// candidate copies and drains the fact marks of its interval: the
+	// drains change which marks a full consumes, so the ruling forbids a
+	// same-version re-pin. The winner select, rank and apply bodies and the
+	// TOP-1 keyed statements are unchanged. Every instance runs one full
+	// after the roll; stored v7 (or lower) starts the sweep.
+	8: "679e0c37b069bdcac0694c7a593e5f63e3f251ab5740b8123cb1a4187e833060",
 }
 
 // supplyChainImpactWinnersContractStatements returns, in a fixed order, the
@@ -393,7 +402,19 @@ func stampWinnersContract(ctx context.Context, tx db.Transaction) error {
 // instance committed while this one waited for the lease: the maintainer's
 // per-tick decision read can be stale, this read cannot. Then it writes
 // nothing and returns Skipped with ContractCurrent.
+//
+// While the supports-ready gate is open it runs as the bounded full sweep
+// (#11119): short start, batch and final transactions over a persisted
+// cursor, so a pod roll loses at most one batch and the next call, on any
+// pod, resumes at the cursor. A running sweep of this binary's contract
+// continues whatever the stored contract says. With the gate closed it runs
+// the single-transaction full: the closed-gate key space has no
+// identifier-edged cursor yet.
 func (s SupplyChainImpactWinnersStore) ResweepWinnersUnlessCurrent(ctx context.Context) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
+	result, legacy, err := s.sweepWinnersFull(ctx, winnersFullUnlessCurrent)
+	if err != nil || !legacy {
+		return result, err
+	}
 	return s.resweepFull(ctx, winnersFullUnlessCurrent)
 }
 

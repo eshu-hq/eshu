@@ -18,26 +18,42 @@ import "strings"
 //     interval into winners_keyed_idents, so the apply deletes a stored-only
 //     key (tombstoned facts, a rotated canonical key, an orphan) in the batch
 //     whose interval holds it;
-//   - and it drains the kind='fact' dirty-log and staging marks in the same
-//     interval.
+//   - and it drains the kind='fact' dirty-log marks in the same interval,
+//     through the fact-key unique index (migration 305).
 //
-// The drains share the range read's snapshot because they are data-modifying
-// CTEs of the same statement: a mark the drain sees was committed with its
-// change, so the range read sees that change too. A mark committed after the
-// statement stays queued and caps the final stamp. Scope marks are never
-// drained here; they stay with the keyed ticks (#11119 criteria).
+// Staging is not drained here (#11119 proof M5): staging has no identifier
+// index, so an interval delete is a full scan per batch that grows with the
+// queue. The batch transaction folds staging into the dirty log through the
+// shipped bounded collapse first (collapseWinnersStaging), in an earlier
+// statement of the same transaction, so a folded mark is visible to this
+// statement's dirty-log drain.
+//
+// The drain shares the range read's snapshot because it is a data-modifying
+// CTE of the same statement: a mark the drain sees was committed with its
+// change (capture stages the mark in the changing transaction), so the range
+// read sees that change too. A mark committed after the statement stays
+// queued and caps the final stamp. Scope marks are never drained here; they
+// stay with the keyed ticks (#11119 criteria). The one-snapshot argument
+// needs every dirty-log writer to hold the resweep advisory lock, which the
+// batch holds (see supply_chain_impact_winners_full_sweep_driver.go).
 //
 // Interval rules, the audit sweep's (supply_chain_impact_winners_audit_range.go):
 // a cut only at an identifier edge; an identifier with $1 or more copies runs
 // alone and whole (oversize); the first range has no lower bound; the last
 // range (fewer than $1 entries) has no upper bound on the stored arm or the
-// drains, because stored winners and marks can sort after every support.
+// drain, because stored winners and marks can sort after every support.
+//
+// The open-last-range choice is split into two arms, one gated on is_last and
+// one on NOT is_last (#11119 review P2-2). Each gate is a one-time InitPlan
+// filter, so the row comparisons stay index bounds; an OR of the gate and the
+// upper bound would turn the upper bound into a filter and scan from the
+// cursor to the end of the index on every batch.
 //
 // It runs only while the supports-ready gate is open: then the supports
 // plain identifier columns are NOT NULL (migration 338 stores a missing key
 // and a JSON null as ''), equal the payload-derived coalesced identifier, and
 // the cursor never holds a NULL component. The closed-gate key space is not
-// built here (see the #11119 handoff).
+// built here; the sweep refuses to start while the gate is closed.
 
 // winnersFullSweepSupportsIdentExprs are the five triple-guard index key
 // expressions over alias s, byte-identical to migration 363 so the row
@@ -51,8 +67,8 @@ var winnersFullSweepSupportsIdentExprs = []string{
 }
 
 // winnersFullSweepMarkIdentExprs are the identifier columns of a dirty-log
-// or staging fact mark (alias d); fact marks hold all five NOT NULL
-// (migrations 272 and 309).
+// fact mark (alias d); fact marks hold all five NOT NULL (migration 272), in
+// the fact-key unique index order (migration 305).
 var winnersFullSweepMarkIdentExprs = []string{"d.package_id", "d.repository_id", "d.subject_digest", "d.c0", "d.advisory_id"}
 
 // winnersFullSweepStoredIdentExprs are the stored winners' identifiers
@@ -61,16 +77,26 @@ var winnersFullSweepStoredIdentExprs = []string{
 	"w.package_id", "w.repository_id", "w.subject_digest", winnersStoredIdentC0("w"), "w.advisory_id",
 }
 
-// winnersFullSweepInterval renders the (lo, hi] predicate over exprs: no
-// lower bound on the first range, and no upper bound on the last.
-func winnersFullSweepInterval(exprs []string, first bool) string {
+// winnersFullSweepLastGate and winnersFullSweepMidGate are the one-time
+// filters that pick the open last range or the closed (lo, hi] range.
+const (
+	winnersFullSweepLastGate = "(SELECT is_last FROM range_bounds)"
+	winnersFullSweepMidGate  = "(SELECT NOT is_last FROM range_bounds)"
+)
+
+// winnersFullSweepIntervalArms renders the two predicates over exprs: the
+// closed (lo, hi] arm gated on NOT is_last, and the open (lo, +inf) arm gated
+// on is_last. The first range has no lower bound.
+func winnersFullSweepIntervalArms(exprs []string, first bool) (mid, last string) {
 	row := winnersAuditRangeRow(exprs)
-	out := ""
+	lower := ""
 	if !first {
-		out = row + " > " + winnersAuditRangeRow(winnersAuditRangeCursorParams) + "\n      AND "
+		lower = "\n      AND " + row + " > " + winnersAuditRangeRow(winnersAuditRangeCursorParams)
 	}
-	return out + "((SELECT is_last FROM range_bounds) OR " + row + " <= " +
-		winnersAuditRangeRow(winnersAuditRangeBoundSubselects()) + ")"
+	mid = winnersFullSweepMidGate + lower + "\n      AND " + row + " <= " +
+		winnersAuditRangeRow(winnersAuditRangeBoundSubselects())
+	last = winnersFullSweepLastGate + lower
+	return mid, last
 }
 
 // renderWinnersFullSweepRangeSQL renders the batch range statement. first
@@ -99,14 +125,19 @@ func renderWinnersFullSweepRangeSQL(first bool) string {
 		hiSelect[i] = "CASE WHEN b.present THEN b." + column + " ELSE t." + column + " END AS " + winnersAuditRangeBoundColumns[i]
 	}
 	cols := strings.Join(identCols, ", ")
-	drain := func(name, table string) string {
+	markMid, markLast := winnersFullSweepIntervalArms(winnersFullSweepMarkIdentExprs, first)
+	storedMid, storedLast := winnersFullSweepIntervalArms(winnersFullSweepStoredIdentExprs, first)
+	drain := func(name, arm string) string {
 		return name + ` AS (
-    DELETE FROM ` + table + ` AS d
+    DELETE FROM supply_chain_impact_winners_dirty_log AS d
     WHERE d.kind = 'fact'
-      AND ` + winnersFullSweepInterval(winnersFullSweepMarkIdentExprs, first) + `
+      AND ` + arm + `
     RETURNING 1
 )`
 	}
+	storedSelect := "SELECT " + strings.Join(winnersFullSweepStoredIdentExprs, ", ") + `
+    FROM supply_chain_impact_canonical_winners AS w
+    WHERE `
 
 	return `WITH range_raw AS MATERIALIZED (
     SELECT s.fact_id, s.scope_id, s.generation_id,
@@ -140,7 +171,7 @@ range_copies AS MATERIALIZED (
     SELECT r.fact_id, r.scope_id, r.generation_id, ` + strings.Join(winnersAuditRangePrefixed("r.", identCols), ", ") + `
     FROM range_raw AS r
     WHERE (SELECT NOT oversize FROM range_bounds)
-      AND ((SELECT is_last FROM range_bounds) OR ` + rawIdent + ` <= ` + boundRow + `)
+      AND (` + winnersFullSweepLastGate + ` OR ` + rawIdent + ` <= ` + boundRow + `)
     UNION ALL
     SELECT s.fact_id, s.scope_id, s.generation_id,
         ` + strings.Join(identSelect, ",\n        ") + `
@@ -148,8 +179,8 @@ range_copies AS MATERIALIZED (
     WHERE (SELECT oversize FROM range_bounds)
       AND ` + strings.Join(oversizeMatch, "\n      AND ") + `
 ),
-` + drain("drained_log", "supply_chain_impact_winners_dirty_log") + `,
-` + drain("drained_staging", winnersStagingTable) + `,
+` + drain("drained_mid", markMid) + `,
+` + drain("drained_last", markLast) + `,
 staged_narrow AS (
     INSERT INTO ` + winnersKeyedNarrowTable + ` (fact_id, scope_id, generation_id)
     SELECT fact_id, scope_id, generation_id FROM range_copies
@@ -159,15 +190,15 @@ staged_idents AS (
     INSERT INTO ` + winnersKeyedIdentsTable + ` (package_id, repository_id, subject_digest, c0, advisory_id)
     SELECT ` + cols + ` FROM range_copies
     UNION
-    SELECT ` + strings.Join(winnersFullSweepStoredIdentExprs, ", ") + `
-    FROM supply_chain_impact_canonical_winners AS w
-    WHERE ` + winnersFullSweepInterval(winnersFullSweepStoredIdentExprs, first) + `
+    ` + storedSelect + storedMid + `
+    UNION
+    ` + storedSelect + storedLast + `
     RETURNING 1
 )
 SELECT b.n, b.is_last, b.oversize, ` + strings.Join(winnersAuditRangePrefixed("b.", winnersAuditRangeBoundColumns), ", ") + `,
     (SELECT count(*) FROM staged_narrow),
     (SELECT count(*) FROM staged_idents),
-    (SELECT count(*) FROM drained_log) + (SELECT count(*) FROM drained_staging)
+    (SELECT count(*) FROM drained_mid) + (SELECT count(*) FROM drained_last)
 FROM range_bounds AS b`
 }
 
@@ -177,3 +208,21 @@ var (
 	winnersFullSweepFirstRangeSQL = renderWinnersFullSweepRangeSQL(true)
 	winnersFullSweepNextRangeSQL  = renderWinnersFullSweepRangeSQL(false)
 )
+
+// winnersFullSweepRangeSQL picks the range statement for a cursor: the
+// opening range while no batch has committed, the cursor range after.
+func winnersFullSweepRangeSQL(cursor *WinnersAuditRangeIdent) string {
+	if cursor == nil {
+		return winnersFullSweepFirstRangeSQL
+	}
+	return winnersFullSweepNextRangeSQL
+}
+
+// winnersFullSweepRangeArgs binds the range statement: the copies budget,
+// then the cursor for every range after the first.
+func winnersFullSweepRangeArgs(budget int64, cursor *WinnersAuditRangeIdent) []any {
+	if cursor == nil {
+		return []any{budget}
+	}
+	return append([]any{budget}, cursor.args()...)
+}

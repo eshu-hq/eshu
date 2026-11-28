@@ -51,9 +51,14 @@ func supplyChainImpactWinnerConflictSet() string {
 
 // runSupplyChainImpactWinnersRebuild reconciles the winners table to the
 // current active set and stamps the maintainer watermark, chunk by chunk
-// (ruled #9805 v3-full), so a concurrent reader never sees a torn rebuild:
-// every chunk commits inside this same transaction, and the watermark stamps
-// once, after the last chunk.
+// (ruled #9805 v3-full). On this single-transaction path every chunk commits
+// inside the same transaction and the watermark stamps once, after the last
+// chunk. It is no longer the only full: the bounded full sweep (#11119,
+// supply_chain_impact_winners_full_sweep_driver.go) commits winners per batch
+// in place, so a reader of the table can see a partly swept table. Readers
+// stay safe because no batch stamps the watermark or the contract and the
+// read route refuses a watermark older than two minutes; the sweep's final
+// transaction is the only stamp.
 //
 // Each chunk recomputes its winners (winners_now) but writes only the rows
 // that need it (#9774). The changed CTE keeps a winner that has no stored row
@@ -163,6 +168,11 @@ type SupplyChainImpactWinnersStore struct {
 	// before admission. Zero means the default in
 	// supply_chain_impact_winners_staging_collapse.go.
 	StagingCollapseMaxRows int
+	// FullSweepCopies pins the bounded full sweep's copies budget per batch
+	// (#11119). Zero or negative adapts it from WinnersFullSweepDefaultCopies
+	// toward the 20 s batch target; a positive value is used as is, which the
+	// live proofs use to exercise budgets 1, 7, 50 and 1000.
+	FullSweepCopies int64
 	// Instruments records the wall time of each phase of a keyed tick (#9975).
 	// Nil records nothing and changes no statement.
 	Instruments *telemetry.Instruments

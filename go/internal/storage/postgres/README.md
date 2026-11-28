@@ -89,6 +89,11 @@ High-signal invariants for this package:
   payloads as no-ops unless the lineage head failed.
 - Canonical impact winners denormalize `suppression_expires_at` (migration 083)
   so expired suppressions fail open without scanning all winners.
+- The guarded winners full (`ResweepWinnersUnlessCurrent`) runs as a bounded
+  sweep of short transactions over a persisted cursor (#11119, migration 367):
+  start, identifier-edged batches, and one final watermark and contract stamp.
+  A roll loses at most one batch; the closed supports gate keeps the
+  single-transaction full.
 - Projector claims enforce one active source-local generation per `scope_id`,
   reclaim expired leases first, coalesce stale work, and atomically activate
   generations (`ProjectorQueue.Ack`). Superseded work preserves prior failure

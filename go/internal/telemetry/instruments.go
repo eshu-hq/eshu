@@ -1563,7 +1563,14 @@ type Instruments struct {
 	SupplyChainImpactWinnersContractVersion     metric.Int64ObservableGauge
 	SupplyChainImpactWinnersFullResweeps        metric.Int64Counter
 	SupplyChainImpactWinnersStandDowns          metric.Int64Counter
-	supplyChainImpactWinnersContract            *winnersContractState
+	// SupplyChainImpactWinnersFullSweep* are the bounded full sweep's
+	// signals (#11119): batch wall time, resweep-lock wait, starts and
+	// finishes. See instruments_supply_chain_impact_winners_full_sweep.go.
+	SupplyChainImpactWinnersFullSweepBatchDuration metric.Float64Histogram
+	SupplyChainImpactWinnersFullSweepLockWait      metric.Float64Histogram
+	SupplyChainImpactWinnersFullSweepStarts        metric.Int64Counter
+	SupplyChainImpactWinnersFullSweepFinishes      metric.Int64Counter
+	supplyChainImpactWinnersContract               *winnersContractState
 	// SupplyChainImpactWinnersSupportsNotReady counts winners maintainer ticks
 	// (and audit ticks) refused because the supports table is not ready
 	// (#10880 PR-C1); registered with the supports signals.

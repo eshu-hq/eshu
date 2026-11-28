@@ -677,7 +677,13 @@ func TestResweepWinnersUnlessCurrentSkipsACurrentContract(t *testing.T) {
 			claim: winnersClaimed(true), counts: winnersCounts(int64(1), int64(0), int64(0), int64(0), sql.NullTime{}),
 			storedContract: row,
 		}
-		got, err := SupplyChainImpactWinnersStore{DB: &winnersFakeDB{tx: tx}}.ResweepWinnersUnlessCurrent(context.Background())
+		// The lower half drives the single-transaction guarded full directly:
+		// ResweepWinnersUnlessCurrent runs it only with the supports gate
+		// closed (#11119); with the gate open it runs the bounded sweep, whose
+		// routing TestPlanWinnersFullSweepStep pins and whose stamp the live
+		// parity oracle proves (this one-transaction fake cannot drive the
+		// sweep's start, batch and final transactions).
+		got, err := SupplyChainImpactWinnersStore{DB: &winnersFakeDB{tx: tx}}.resweepFull(context.Background(), winnersFullUnlessCurrent)
 		if err != nil || got.Skipped || got.Inserted != 1 {
 			t.Fatalf("%s: guarded full = %+v, %v; want the full to run", name, got, err)
 		}

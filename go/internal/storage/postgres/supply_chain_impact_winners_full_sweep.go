@@ -59,7 +59,7 @@ const winnersFullSweepTable = "supply_chain_impact_winners_full_sweep"
 
 // winnersFullSweepColumns is the sweep row in scanWinnersFullSweep order.
 const winnersFullSweepColumns = `full_id, target_contract_version, s_start, prev_watermark, supports_ready,
-    cursor_package_id, cursor_repository_id, cursor_subject_digest, cursor_c0, cursor_advisory_id,
+    cursor_package_id, cursor_repository_id, cursor_subject_digest, cursor_c0, cursor_advisory_id, ranges_done,
     batches_done, copies_scanned, identifiers, marks_drained, inserted, updated, deleted, unchanged, started_at`
 
 // selectWinnersFullSweepSQL reads the sweep row, creating it on first use
@@ -79,8 +79,10 @@ WHERE singleton = 1`
 
 // startWinnersFullSweepSQL starts a sweep by compare-and-set on the full_id
 // the caller read: $2 target contract, $3 S_start, $4 previous watermark, $5
-// the supports-ready gate the sweep pins. It resets the cursor and the
-// counters. Zero rows means another pod started or finished one first.
+// the supports-ready gate the sweep pins. It resets the cursor, the
+// ranges-done flag and the counters, so a restarted sweep (a newer target or
+// a flipped gate) never resumes the cursor of the sweep it replaces. Zero
+// rows means another pod started or finished one first.
 const startWinnersFullSweepSQL = `
 UPDATE ` + winnersFullSweepTable + ` SET
     full_id = full_id + 1,
@@ -89,7 +91,7 @@ UPDATE ` + winnersFullSweepTable + ` SET
     prev_watermark = $4::timestamptz,
     supports_ready = $5::boolean,
     cursor_package_id = NULL, cursor_repository_id = NULL, cursor_subject_digest = NULL,
-    cursor_c0 = NULL, cursor_advisory_id = NULL,
+    cursor_c0 = NULL, cursor_advisory_id = NULL, ranges_done = FALSE,
     batches_done = 0, copies_scanned = 0, identifiers = 0, marks_drained = 0,
     inserted = 0, updated = 0, deleted = 0, unchanged = 0,
     started_at = clock_timestamp(),
@@ -100,6 +102,7 @@ RETURNING ` + winnersFullSweepColumns
 
 // winnersFullSweepCursorMatch is the shared compare-and-set predicate of the
 // advance and the finish: same sweep, still running, same cursor ($2..$6).
+// The advance adds NOT ranges_done and the finish adds ranges_done.
 const winnersFullSweepCursorMatch = `WHERE singleton = 1
   AND full_id = $1::bigint
   AND s_start IS NOT NULL
@@ -107,7 +110,11 @@ const winnersFullSweepCursorMatch = `WHERE singleton = 1
       IS NOT DISTINCT FROM ROW($2::text, $3::text, $4::text, $5::text, $6::text)`
 
 // advanceWinnersFullSweepSQL moves the cursor from $2..$6 to $7..$11 and
-// adds the batch counts $12..$19. It runs last in the batch transaction.
+// adds the batch counts $12..$18. $19 marks the batch that read the open last
+// range: it sets ranges_done (the cursor is then NULL), so a pod that dies
+// before the final transaction leaves "only the final stamp is left", never
+// a NULL cursor that reads as "start over" (#11119 review P2-1). It runs last
+// in the batch transaction.
 const advanceWinnersFullSweepSQL = `
 UPDATE ` + winnersFullSweepTable + ` SET
     cursor_package_id = $7::text,
@@ -115,6 +122,7 @@ UPDATE ` + winnersFullSweepTable + ` SET
     cursor_subject_digest = $9::text,
     cursor_c0 = $10::text,
     cursor_advisory_id = $11::text,
+    ranges_done = $19::boolean,
     batches_done = batches_done + 1,
     copies_scanned = copies_scanned + $12::bigint,
     identifiers = identifiers + $13::bigint,
@@ -125,11 +133,13 @@ UPDATE ` + winnersFullSweepTable + ` SET
     unchanged = unchanged + $18::bigint,
     updated_at = clock_timestamp()
 ` + winnersFullSweepCursorMatch + `
+  AND NOT ranges_done
 RETURNING ` + winnersFullSweepColumns
 
 // finishWinnersFullSweepSQL ends the sweep in the final transaction, after
 // the watermark and contract stamps: it clears the running state and
-// records the completed sweep.
+// records the completed sweep. It matches only a sweep whose ranges are all
+// done, so a final transaction can never close a sweep mid-walk.
 const finishWinnersFullSweepSQL = `
 UPDATE ` + winnersFullSweepTable + ` SET
     last_full_completed_at = clock_timestamp(),
@@ -137,9 +147,10 @@ UPDATE ` + winnersFullSweepTable + ` SET
     last_full_batches = batches_done,
     target_contract_version = NULL, s_start = NULL, supports_ready = NULL,
     cursor_package_id = NULL, cursor_repository_id = NULL, cursor_subject_digest = NULL,
-    cursor_c0 = NULL, cursor_advisory_id = NULL,
+    cursor_c0 = NULL, cursor_advisory_id = NULL, ranges_done = FALSE,
     updated_at = clock_timestamp()
 ` + winnersFullSweepCursorMatch + `
+  AND ranges_done
 RETURNING ` + winnersFullSweepColumns
 
 // winnersFullSweep is the persisted sweep row.
@@ -152,8 +163,11 @@ type winnersFullSweep struct {
 	PrevWatermark time.Time
 	SupportsReady bool
 	// Cursor is the last identifier of the last committed batch; nil before
-	// the first batch.
-	Cursor      *WinnersAuditRangeIdent
+	// the first batch and after the last one.
+	Cursor *WinnersAuditRangeIdent
+	// RangesDone reports that the batch over the open last range committed:
+	// only the final transaction is left.
+	RangesDone  bool
 	BatchesDone int64
 	Counts      winnersFullSweepCounts
 	StartedAt   time.Time
@@ -168,6 +182,8 @@ type winnersFullSweepCounts struct {
 type winnersFullSweepAdvance struct {
 	FullID int64
 	Lo, Hi *WinnersAuditRangeIdent
+	// Last marks the batch over the open last range; Hi is then nil.
+	Last   bool
 	Counts winnersFullSweepCounts
 }
 
@@ -182,7 +198,7 @@ func scanWinnersFullSweep(rows db.Rows) (winnersFullSweep, error) {
 		c                               = &out.Counts
 	)
 	if err := rows.Scan(&out.FullID, &target, &sStart, &prev, &ready, &pkg, &repo, &digest, &c0, &advisory,
-		&out.BatchesDone, &c.Copies, &c.Identifiers, &c.Drained, &c.Inserted, &c.Updated, &c.Deleted, &c.Unchanged,
+		&out.RangesDone, &out.BatchesDone, &c.Copies, &c.Identifiers, &c.Drained, &c.Inserted, &c.Updated, &c.Deleted, &c.Unchanged,
 		&started); err != nil {
 		return winnersFullSweep{}, err
 	}
@@ -251,7 +267,7 @@ func advanceWinnersFullSweep(ctx context.Context, tx db.Transaction, a winnersFu
 	args = append(args, winnersAuditCursorArgs(a.Lo)...)
 	args = append(args, winnersAuditCursorArgs(a.Hi)...)
 	c := a.Counts
-	args = append(args, c.Copies, c.Identifiers, c.Drained, c.Inserted, c.Updated, c.Deleted, c.Unchanged)
+	args = append(args, c.Copies, c.Identifiers, c.Drained, c.Inserted, c.Updated, c.Deleted, c.Unchanged, a.Last)
 	return queryWinnersFullSweepRow(ctx, tx, "advance", advanceWinnersFullSweepSQL, args...)
 }
 

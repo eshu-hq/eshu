@@ -313,7 +313,7 @@ func registerSupplyChainImpactWinnersContractInstruments(meter metric.Meter, ins
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersStandDowns counter: %w", err)
 	}
-	return nil
+	return registerSupplyChainImpactWinnersFullSweepInstruments(meter, inst)
 }
 
 // BeginSupplyChainImpactWinnersResweep marks a resweep on path in flight for

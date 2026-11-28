@@ -19,12 +19,17 @@ import (
 // TestWinnersTop1ContractIsVersionSeven pins the mandatory contract bump
 // (ruling decision 6): the budget redefinition and candidate-set prune change
 // which identifiers a tick visits, so no same-version re-pin is allowed. The
-// bump lands on 7 because the #11691 leniency already owns 6 on this base.
+// bump lands on 7 because the #11691 leniency already owns 6 on this base;
+// a later bump (v8, the #11119 bounded full sweep) keeps it at least 7, and
+// the v7 pin stays in the pin map.
 func TestWinnersTop1ContractIsVersionSeven(t *testing.T) {
 	t.Parallel()
 
-	if SupplyChainImpactWinnersContractVersion != 7 {
-		t.Fatalf("winners contract version = %d, want 7 (lane-A TOP-1 bump over the #11691 leniency)", SupplyChainImpactWinnersContractVersion)
+	if SupplyChainImpactWinnersContractVersion < 7 {
+		t.Fatalf("winners contract version = %d, want at least 7 (lane-A TOP-1 bump over the #11691 leniency)", SupplyChainImpactWinnersContractVersion)
+	}
+	if _, ok := supplyChainImpactWinnersContractPins[7]; !ok {
+		t.Fatal("the lane-A v7 contract pin was removed")
 	}
 }
 
