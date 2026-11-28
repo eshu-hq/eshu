@@ -117,9 +117,11 @@ func newCoreReadQueryer(rawDB *sql.DB) db.Queryer {
 // query or this package's signatures: the provider-config keyring is
 // resolved here from Deps.Getenv and handed straight to the adapters that
 // seal and open secrets. A nil database yields fail-closed handlers, never
-// a panic. A missing DEK is not fatal (provider-config secret writes fail
-// closed); a misconfigured DEK fails with "configure provider secret
-// keyring".
+// a panic. An unset or malformed DEK fails with "configure provider secret
+// keyring": the unset-DEK fallback in resolveProviderKeyring never fires
+// because isKeyNotConfigured does not match secretcrypto.ErrKeyNotConfigured
+// (TODO eshu#11713; matching the sentinel there would let an unset DEK build
+// a nil keyring whose secret writes fail closed instead).
 func BuildWiring(deps Deps) (*query.CoreAuthWiring, error) {
 	getenv := nonNilGetenv(deps.Getenv)
 	logger := nonNilLogger(deps.Logger)

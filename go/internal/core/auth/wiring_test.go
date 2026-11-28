@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
-	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
@@ -45,8 +44,10 @@ func TestBuildWiringNilDatabaseBuildsEveryHandler(t *testing.T) {
 }
 
 // TestBuildWiringNilDatabaseFailsClosed mounts the nil-DB wiring on the real
-// serving mux and proves the DB-backed auth routes answer 503, never panic
-// and never 200.
+// serving mux and proves every auth route the wiring serves answers its
+// documented fail-closed status (setup routes 500, session, local-login,
+// admin, login and provider-config routes 503) and never panics or answers
+// 200 for a DB-backed route. The route table is in wiring_routes_test.go.
 func TestBuildWiringNilDatabaseFailsClosed(t *testing.T) {
 	t.Parallel()
 	wiring, err := BuildWiring(Deps{Getenv: validDEKEnv})
@@ -60,15 +61,12 @@ func TestBuildWiringNilDatabaseFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}
-	for _, route := range []struct{ method, path string }{
-		{http.MethodGet, "/api/v0/auth/sessions"},
-		{http.MethodPost, "/api/v0/auth/local/login"},
-		{http.MethodGet, "/api/v0/auth/admin/sign-in-policy"},
-	} {
+	for _, route := range nilDatabaseAuthRoutes {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest(route.method, route.path, nil))
-		if rec.Code != http.StatusServiceUnavailable {
-			t.Errorf("%s %s = %d, want 503 (body %s)", route.method, route.path, rec.Code, rec.Body.String())
+		if rec.Code != route.status {
+			t.Errorf("%s %s = %d, want %d (%s) (body %s)",
+				route.method, route.path, rec.Code, route.status, route.why, rec.Body.String())
 		}
 	}
 }

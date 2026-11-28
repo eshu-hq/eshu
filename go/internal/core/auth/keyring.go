@@ -12,10 +12,15 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// resolveProviderKeyring loads the provider-config DEK. A missing DEK is not
-// fatal: secret-backed writes fail closed without it. Any other keyring
-// error fails startup: a misconfigured DEK must never silently degrade to
-// unencrypted operation. The keyring never leaves this package.
+// resolveProviderKeyring loads the provider-config DEK. An unset or malformed
+// DEK fails startup with "configure provider secret keyring", so
+// secret-backed writes never silently degrade to unencrypted operation. The
+// unset case is meant to be non-fatal (the isKeyNotConfigured branch below
+// would log and return a nil keyring so those writes fail closed), but that
+// branch is currently unreachable: isKeyNotConfigured keeps main's string
+// check, which never matches secretcrypto.ErrKeyNotConfigured. TODO(eshu#11713):
+// matching the sentinel there would turn an unset DEK into a nil keyring
+// instead of a startup failure. The keyring never leaves this package.
 func resolveProviderKeyring(
 	getenv func(string) string,
 	logger *slog.Logger,
