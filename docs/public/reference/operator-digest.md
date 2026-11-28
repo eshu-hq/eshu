@@ -359,17 +359,6 @@ The implementation issue that adds a renderer must prove:
 Docs-only changes to this contract require the strict docs build and
 `git diff --check`.
 
-No-Regression Evidence: `uv run --with mkdocs --with mkdocs-material --with
-pymdown-extensions mkdocs build --strict --clean --config-file docs/mkdocs.yml`
-covers Markdown, navigation, and cross-reference drift for this docs-only
-artifact contract.
-
-No-Observability-Change: the artifact contract adds no renderer, graph read,
-graph write, queue, worker, CLI command, API route, MCP tool, metric, span, log
-field, provider call, model call, or runtime knob. The implementation issue that
-starts writing artifacts must add route- or command-specific no-regression and
-observability evidence.
-
 ## Related
 
 - [Reading Eshu Answers](reading-answers.md)

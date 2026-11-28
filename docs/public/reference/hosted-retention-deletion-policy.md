@@ -189,11 +189,3 @@ proof for configured retention, local not-configured behavior, deletion pending,
 deletion complete, graph rebuild required, API/MCP parity, and secret/private
 locator scans. It proves bounded readback and summary hygiene only; it does not
 claim runtime deletion enforcement.
-
-No-Regression Evidence: strict docs build proves this page and navigation render.
-Implementation PRs must add focused tests for the relevant scenario before
-changing runtime behavior.
-
-No-Observability-Change: this page adds a design contract only. It emits no
-metrics, spans, logs, status rows, facts, graph writes, API responses, MCP
-payloads, audit events, or deletion jobs.

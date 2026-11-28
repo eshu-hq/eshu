@@ -62,28 +62,6 @@ A drain that reads 100,000 raw rows or more, or that fails after reading any (th
 `raw_rows`, `active_rows` and `duration_ms`, so a hot key is findable from logs
 without a dashboard.
 
-## Statement-timing overhead (#11430)
-
-No-Regression Evidence: the per-statement timing adds one clock read per
-statement group plus struct appends per pass, with no new I/O, locks,
-statement text, ordering, or round trips. The baseline is the pre-PR writer
-with pass-level timing only; after the change, callers without timings take
-the byte-identical delegate path, and
-`TestCommittedPassAccumulatesOneSamplePerStatement` proves 2500 rows over 3
-chunks keep identical call counts with one `fact_insert` sample. Proof is
-`go test -count=1` on `internal/telemetry` and
-`internal/reducer/supplychain/core` (ok, 9.6 s and 16.0 s) and the floor's
-`go test -race` on the changed packages (green), all on go1.27.4 darwin/arm64
-with no live backend. No live-backend measurement was taken; the live QA
-readout is pending a deployed build with this signal.
-
-Observability Evidence: the new
-`eshu_dp_supply_chain_impact_write_tx_statement_duration_seconds{statement,outcome}`
-histogram is the operator signal for this change, capped at 13 statements
-times 2 outcomes (26 series) with no scope, CVE, or fact-id labels. It is
-recorded after the write transaction returns, so metric emission never holds
-the transaction open.
-
 ## Refused fact writes
 
 After the finding-fact write stop (#10880 PR-C), the database refuses every INSERT and UPDATE of a
@@ -275,20 +253,3 @@ monitored externally; the replay-lag probe needs `pg_monitor`. Read progress via
 `eshu_dp_supply_chain_impact_key_presence_fill_steps_total{outcome}`,
 `eshu_dp_supply_chain_impact_key_presence_fill_rows_total{outcome}`, and
 `eshu_dp_supply_chain_impact_key_presence_fill_pauses_total{reason}`.
-
-- No-Regression Evidence: `ESHU_SUPPLY_CHAIN_IMPACT_KEY_PRESENCE_FILL_ENABLED` defaults to
-  `false` (`TestKeyPresenceFillConfigDefaultsAreOffAndWithinTheRulingLimits`,
-  `TestKeyPresenceFillStartsNothingWhenDisabled`), so steady-state reducer CPU, Postgres
-  writes, and keyed-winners query shape are unchanged when disabled. When enabled, single-leader
-  election `(5319, 10882)` caps throughput at 500 rows/chunk under an 8 GB/h WAL budget
-  (~27 s/chunk) and pauses before each step on active index builds, replay lag, or disk limits;
-  keyed winners remain on the shipped payload-expression probe until verification sets the
-  completion marker (verified under `go test -race` in `go/cmd/reducer`, `go/internal/telemetry`,
-  and `go/internal/envregistry`, Go 1.26).
-- Observability Evidence: registers and emits four bounded-label OTel instruments
-  (`eshu_dp_supply_chain_impact_key_presence_fill_steps_total{outcome}`,
-  `..._rows_total{outcome}`, `..._pauses_total{reason}`, and `..._complete`), pinned for
-  bounded labels and nil-safety by `TestKeyPresenceFillInstrumentsRecordBoundedLabelsAndAreNilSafe`
-  and enrolled in `docs/public/observability/telemetry-coverage-reducer-domains.md`, with
-  structured logs on pause (`Warn`), completion (`Info`), pass failure (`Error`), and stop
-  (`Error`).

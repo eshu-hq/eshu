@@ -46,26 +46,3 @@ Claims partition by group entity key in the reducer queue conflict
 fence, so one group never reconciles concurrently while disjoint groups
 drain in parallel. A claim never ack-completes before the winners
 watermark passes its enqueue time.
-
-## Measured plans
-
-Performance Evidence: pinned Neo4j image `neo4j:2026-community` (server
-2026.08.1), one throwaway container, 10,000 seeded `Repository` nodes
-with the production DDL applied. The upsert plans `MergeUniqueNode` on
-`advisory_group_id` plus `NodeUniqueIndexSeek(Locking)` on
-`Repository(id)`; a 500-edge batch PROFILEd at 368 ms and 4,519 db hits.
-At 1,000-edge supernode degree the stale retract runs `Expand(All)`
-from the unique seek and deleted 990 stale edges in 82 ms. No held
-shape scans the `AdvisoryGroup` label. The writer, handler, and seeded
-Postgres-to-graph parity proofs are
-`TestBoltAdvisoryGroupReconcileIsIdempotentAndRetracts` (live Neo4j),
-`TestAdvisoryGroupWinnersQualifyingLive` (live PostgreSQL), and
-`TestAdvisoryGroupParityLive` (both backends). The full evidence record
-is (#10411).
-
-Observability Evidence: the domain records
-`eshu_dp_advisory_group_projection_groups_total{domain,outcome}`,
-edge upserted/retracted and node-deleted counters,
-`eshu_dp_advisory_group_projection_reconcile_duration_seconds`, and
-`eshu_dp_advisory_group_projection_lag_seconds`; see the operator
-reference in `docs/public/reference/telemetry/advisory-group-projection.md`.

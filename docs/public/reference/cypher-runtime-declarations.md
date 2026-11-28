@@ -32,12 +32,6 @@ the nodes it owns.
 
 ## Measured plans
 
-Performance Evidence: pinned Neo4j image `neo4j:2026-community` (server
-2026.08.1), one throwaway container, 50,000 `RuntimeDeclaration` nodes across
-5,000 repositories (10 per repository) with the production DDL applied.
-`node` is 4 of every 12 runtimes and 1 in 10 declarations has no
-`version_major`; 10,002 declarations match `node` below 20.
-
 | Statement | Operators | DB hits | Time |
 | --- | --- | ---: | --- |
 | `node` below 20, ordered by the key, `LIMIT 50` | `NodeIndexSeek` on `runtime_declaration_runtime_major`, `Top` | 50,061 | 1 + 29 ms warm (570 + 220 ms cold) |
@@ -50,7 +44,3 @@ No plan contains `NodeByLabelScan` or `AllNodesScan`. The read cost grows with
 the number of matching declarations, not with the label size. The upsert
 replay created no node; the delta retract removed only the listed paths and
 kept each repository's other files.
-
-No-Observability-Change: the statements run through the reducer's
-instrumented Cypher executor; the signals are listed in
-[Telemetry Coverage](../observability/telemetry-coverage.md).

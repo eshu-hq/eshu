@@ -200,33 +200,6 @@ window, so there `search.rerank.rows` is the window size, and the request span
 carries `search.rank_cursor.outcome`, `.reason`, `.position`, `.lane`, and
 `.order` ([Relevance Walk Telemetry](rank-cursor.md)).
 
-### Search-stage instrumentation cost (#7243)
-
-Benchmark Evidence: a pre-implementation local synthetic shim compared
-the existing sampled `query.semantic_search` parent span with that parent
-plus two sampled child spans and bounded stage events. On Go 1.27.1,
-darwin/arm64, Apple M5 Max, five runs measured 320-592 ns/op and 528 B/op (2 allocations) for the parent,
-versus 2,477-2,793 ns/op and 2,352 B/op (13 allocations) with the children.
-The disabled-tracing shape measured 293-390 ns/op and 272 B/op (5 allocations).
-The shim started one parent, two stage-shaped children, and three placeholder
-events; its candidate-count attribute was 31. It used an in-process
-OpenTelemetry SDK, no PostgreSQL or graph backend, zero database
-rows, and no queue items. It used placeholder child-span, event, and attribute
-names rather than the final code constants. This estimates overhead for the
-span/event shape; it does not prove final-code no-regression, deployed request
-p95, or a search speedup. The SQL, returned rows, and paging contract are
-unchanged by this diagnostic change.
-The local command was `go -C go test ./playground/7243-stage-overhead -run
-'^$' -bench '^Benchmark(ParentOnly|SpanEvents|NoopTraceShape)$' -benchmem
--count=5` with an ignored, task-local benchmark shim.
-
-Observability Evidence: `query.semantic_search.persisted_index` records fixed
-stage events through cursor close and decode; `query.semantic_search.vector_ready`
-records only the bounded freshness outcome. Parentage, event order, error
-stages, and omission of query text and identifiers are asserted in the focused
-semantic-search and search-index tests. The deployed trace shape remains to be
-checked after this commit reaches QA.
-
 ## Useful Attributes
 
 The most useful attributes on current Go spans are:

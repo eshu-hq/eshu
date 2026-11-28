@@ -212,32 +212,3 @@ each shape and log these figures. `TestServiceStoryHandlesAnsweredAsOneCopy` in
 `go/internal/mcp` drives the standard fixture through the dispatch: under
 `handles` it is answered as the resource copy and counted as a fallback, and
 under `full` it returns `mcp_response_over_budget`.
-
-### Service story evidence
-
-No-Regression Evidence: the service story change reads the dossier the builder
-already produced and adds no graph, Postgres, or content read; the shaping runs
-in the handler after `BuildServiceStoryEnvelope` returns, and the in-process
-service intelligence report calls the builder directly and is not shaped. The
-only builder change drops the endpoint rows from the overview's copy of
-`api_surface`, which removes about 12 KB of serialization work on this fixture.
-Input shape: a fixture that holds 60 rows in every row list, past the 50-row
-cap, so the story ships 50 per list, with the production row keys, plus CI/CD and supply-chain evidence. Under `full`:
-360,361 bytes. Under `handles`: 128,547 bytes (35.7 percent of `full`); the
-escaped single copy is 152,707 bytes against the unchanged 262,144-byte budget
-(`full`: 405,267), and the dual result, 290,970 bytes (`full`: 771,676), takes
-the resource-copy fallback on the default `dual` shape (the opt-in `structured`
-shape from #8800 sends it once).
-`go test ./internal/query/service -run 'OversizedServiceStory|StoryHandles'
--count=1` pins the budget on the escaped size, the unchanged truth and count
-fields, the preview and node-cut markers and the ship-once pointers, no empty handle row, the omission total of
-every reduced family (the story's own pre-cap count), and the per-row truth labels.
-`TestStoryHandlesKeepProductionRowTruthLabels` builds the rows with the
-production builders and fails on a row key with no kept or dropped decision.
-
-Observability Evidence: `eshu_dp_mcp_response_over_budget_total` stops rising
-for `get_service_story` and `eshu_dp_mcp_response_resource_fallback_total`
-counts the stories answered as one copy; both are labeled by tool, and
-`eshu_dp_mcp_response_bytes` records each response size. Each response names its
-level in `evidence_detail` and every reduced family, with its total, in
-`truth.omissions`. No metric, span, or log field is added.

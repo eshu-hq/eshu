@@ -70,14 +70,6 @@ NornicDB (`map[:0]`), green after; Neo4j green throughout.
 
 ## No-regression evidence
 
-No-Regression Evidence: pure correctness fix measured on the same input
-shape before and after. Anchor unchanged: `MATCH (v:PackageVersion) WHERE
-v.package_id IN $package_ids` on the `package_version_package_id` index;
-the added `WITH ... WHERE package_id IS NOT NULL` filters at most one
-group row per page id (pages hold at most 200 keys per
-`query-source-coverage.yaml`) after the aggregation, with no `ORDER BY`,
-`LIMIT`, or second `MATCH`.
-
 - Backends: `nornicdb-amd64-cpu:fix-500-e022384c@sha256:74a8ed7b...`
   (self-reports 1.3.3) and `neo4j:2026-community`, warm containers on one
   shared host; timings are live-test wall time (driver round trip
@@ -96,8 +88,3 @@ the centisecond, and the Neo4j after-band straddles the baseline. No
 full benchmark: the change adds no scan, no hop, and no extra round
 trip, and the empty-page fast path (caller skips the query) is
 untouched.
-
-No-Observability-Change: row-level correctness fix with no new
-telemetry. The phantom `""` key never reached any API/MCP envelope (both
-callers zero-fill by package id), so no response shape, metric, span,
-log, or status output changes on either backend.

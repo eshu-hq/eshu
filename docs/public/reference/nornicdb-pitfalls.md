@@ -159,26 +159,6 @@ Untyped or wrapped errors keep the historical fallback for
 `failed to commit implicit transaction` and
 `commit failed: constraint violation` shapes.
 
-No-Regression Evidence: `go test ./internal/storage/cypher -run
-'RelationshipSnapshot|PlatformCommitUniqueConflict|TestRetryingExecutor(ClassifiesTypedNornicDBTransactionCommitFailedByCode|RetriesNornicDBMergeUniqueConflict|RetriesNornicDBMergeUniqueConflictV1045Format|ExecuteGroupRetriesOnCommitTimeUniqueConflict|ExecuteGroupDoesNotRetryNonIdempotentStatements)|IdempotentRetract|NonIdempotentGroups|SemanticEntityWriterGroupedRetractConverges'
--count=1` proves typed error-code classification, historical substring
-fallbacks, MERGE-only group retry, the #6176 idempotent-retract group retry,
-and non-convergent-group non-retry behavior.
-`scripts/verify_backend_conformance_live.sh` now runs
-`TestLiveNornicDBRetryConflictClassificationContract` and
-`TestLiveNornicDBRelationshipSnapshotConflictRetryContract` only in the
-NornicDB live backend lane, where the pinned service must still surface each
-retry-classifiable conflict and the relationship replay must converge to one
-edge.
-
-Observability Evidence: the retry loop keeps the existing
-`eshu_dp_neo4j_deadlock_retries_total` counter and adds its bounded `reason`
-label (`connectivity_error`, `transient_error`, `write_conflict`, or
-`commit_unique_conflict`) alongside `write_phase`. The metric never carries a
-raw error, repository id, node id, or statement. The retry warning log,
-max-retry behavior, queue-visible retryable error type, span names, status
-fields, worker knobs, and queue contract remain unchanged.
-
 ### Eshu implications
 
 Do not serialize workers to hide this race, and do not add preflight `MATCH`
@@ -240,19 +220,6 @@ go test ./internal/projector -run TestBuildCanonicalMaterializationCanonicalizes
 go test ./internal/graph -run 'TestSchemaStatementsForBackend(CoversNornicDBCompositeIdentityWithUID|PreservesNeo4jCompositeUniqueness)' -count=1
 ```
 
-No-Regression Evidence: the #2265 fix keeps Neo4j's direct composite
-constraints, keeps NornicDB's composite constraint suppression, and makes the
-source-local projector derive canonical `uid` values for name/path/line entity
-labels before canonical graph writes. `go test ./internal/projector
-./internal/graph ./internal/storage/cypher ./internal/backendconformance
--count=1` covers duplicate Function/Class identity convergence, graph schema
-dialect output, canonical entity write shape, and the backend-conformance spec.
-
-No-Observability-Change: no runtime metric, span, log field, queue stage,
-worker knob, schema bootstrap phase, or status field changes. Existing
-canonical write spans, phase logs, graph query spans, and query-duration
-metrics continue to expose graph write failures and retries.
-
 ## Pitfall: `CREATE INDEX IF NOT EXISTS` Rebackfills Existing Property Indexes
 
 ### Observed shape
@@ -264,11 +231,6 @@ path calls the index backfill after `AddPropertyIndex` returns, including when
 the property index already exists. The
 [`PropertyIndexInsert`](https://github.com/orneryd/NornicDB/blob/v1.1.11/pkg/storage/schema.go#L1874-L1898)
 path appends node IDs without an observable duplicate guard.
-
-Performance Evidence: an identical property-index statement reissued against
-the retained 887-repository graph took 15.345136 seconds. Unchanged graph node
-and edge counts did not prove the internal index was unchanged, so that
-candidate was removed and rejected rather than shipped.
 
 ### Eshu implications
 
@@ -285,9 +247,6 @@ the candidate on an isolated populated store first:
 Eshu's Postgres graph-schema fingerprint normally skips an already-applied
 schema application. That is defense in depth for the normal bootstrap path; it
 does not prove the backend DDL itself is idempotent.
-
-No-Observability-Change: this documents a validation requirement. It changes
-no runtime schema statement, metric, span, log, queue, or worker behavior.
 
 ## Pitfall: Persisted Graph Store Fails To Reopen After Dictionary Corruption
 

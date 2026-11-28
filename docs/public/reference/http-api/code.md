@@ -99,15 +99,6 @@ granted one needs. Naming an ungranted `repo_id` returns `400`, and a token with
 no repository grants at all gets the query type's canonical row key as an empty
 array without a graph read.
 
-No-Regression Evidence: all 488 valid request shapes map to 280 hash-frozen
-production query texts in the query-plan gate — 244 shapes and 140 texts per
-caller class, unscoped and scoped. Exactness tests cover empty
-graphs, duplicate edges, dotted-module prefix collisions, language filters,
-paging, repository-path collisions, directionally scoped and multi-node cycles, rotation dedupe,
-enumeration-cap truncation, and overflow. Cold and immediate-repeat NornicDB timings are
-recorded in (#5561) against
-the 1.5-second interactive SLO.
-
 Observability: the route emits `query.import_dependency_investigation` with
 `eshu.import_dependencies.query_type`, `result_count`, `truncated`, `has_more`,
 `scan_overflow`, and (for `file_import_cycles`) `cycle_stop_reason`, `cycle_steps_examined`, and the edge-flag counts (`cycle_edges_considered`, `cycle_flags_unknown`, `cycle_inferred_edge_count`, `cycle_type_only_excluded`, `cycle_deferred_excluded`, `cycle_go_edges_missing_package`, `cycle_ts_edges_missing_package`, `cycle_java_edges_missing_package`) attributes. Responses keep the Eshu truth envelope, `coverage`,
@@ -246,9 +237,6 @@ apply now. Direct rows label code relationships as
 `edge_origin=direct_code_edge`; package/module/service inference must use its own
 relationship type and provenance instead of masquerading as a direct code edge.
 
-No-Regression Evidence: cross-repo caller/callee/importer/inheritance/call-chain
-transport and policy behavior are guarded by focused MCP and HTTP tests:
-
 ```bash
 go test ./internal/query -run 'Test(BuildCallChainCypherCrossRepo|HandleCallChainRejects|HandleRelationshipStoryRejects|RelationshipStoryDataMarksCrossRepo|RelationshipStoryGraphCypherCrossRepo|OpenAPIDocumentsCrossRepo)' -count=1
 go test ./internal/mcp -run 'Test(AnalyzeCodeRelationshipsSchemaAdvertisesCrossRepo|ResolveRouteMapsAnalyzeCodeRelationshipsCrossRepo|ResolveRouteMapsFindFunctionCallChainCrossRepo)' -count=1
@@ -257,12 +245,6 @@ go test ./internal/mcp -run 'Test(AnalyzeCodeRelationshipsSchemaAdvertisesCrossR
 The tests prove explicit MCP query types, endpoint selectors, path-wide
 repository filters, scoped-token denial, response scope metadata, OpenAPI
 fields, and source/target repository evidence for story rows.
-
-No-Observability-Change: this change adds no graph write, queue, worker,
-runtime knob, metric instrument, metric label, or new span. Operators continue
-to diagnose these read paths through the existing HTTP status/error body,
-truth envelope, bounded `coverage`, `truncated`/`limit` fields, and query
-handler spans/metrics.
 
 Each returned relationship carries a `provenance` block so API and MCP clients
 can compare code and correlation edges without reading several optional scalar
@@ -322,30 +304,6 @@ this contract:
 
 MCP tools mirror the HTTP spelling as `min_confidence`; camelCase aliases such
 as `minConfidence` are not part of the Eshu wire contract.
-
-No-Regression Evidence: `go test ./internal/query -run
-'TestHandleRelationshipStory(SurfacesRelationshipProvenanceBlock|ProvenanceSurvivesMinConfidenceAndEmptyResults|SurfacesEdgeProvenance|AppliesMinConfidenceFloor|MinConfidenceValidation)|TestOpenAPIRelationship(StoryDocumentsMinConfidence|SchemaDocumentsProvenanceBlock)'
--count=1` covers relationship-story filtering, default visibility, provenance
-shape, validation, empty results, and OpenAPI schema support. The filter runs
-after the bounded relationship-story read and before centrality ranking,
-truncation, and token-budget cuts; it adds no Cypher predicate, traversal,
-ordering, or graph write.
-
-No-Observability-Change: relationship-story confidence filtering adds no graph
-query, graph write, queue, worker, route, metric, span, log field, or runtime
-knob. Operators still diagnose the read through the existing graph query spans,
-query-duration metrics, HTTP route attribution, and answer-level truth envelope.
-
-No-Regression Evidence: `go test ./internal/query -run
-'TestHandleRelationshipsSurfaces(RelatedSymbolSourceMetadata|GraphEdgeProvenance)|TestNornicDBOneHopRelationshipsCypherProjects(RelatedSymbolSourceMetadata|EdgeProvenance)|TestRelationshipGraphRowCypherProjectsEdgeProvenance|TestNormalizeNornicDBRelationshipRowsDropsMissingEdgeProvenance|TestOpenAPIRelationshipDocumentsSourceMetadata'
--count=1` covers response preservation, Neo4j and NornicDB query projection, and
-OpenAPI schema drift for related symbol source metadata and edge provenance.
-
-No-Observability-Change: this is a bounded one-hop read projection on the
-existing `/api/v0/code/relationships` route. It adds no graph write, queue,
-worker, metric instrument, metric label, runtime knob, or new route; operators
-continue diagnosing this path through the existing query route spans and HTTP
-request metrics.
 
 `POST /api/v0/code/call-chain` finds a bounded path between `start` and `end`,
 or between `start_entity_id` and `end_entity_id`. `repo_id` scopes both

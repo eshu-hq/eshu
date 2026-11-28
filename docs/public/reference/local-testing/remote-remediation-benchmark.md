@@ -68,8 +68,3 @@ Focused local verifier:
 ```bash
 bash scripts/test-verify-remote-e2e-remediation-benchmark.sh
 ```
-
-No-Observability-Change: this wrapper adds no runtime surface, queue domain,
-worker, graph write, metric, span, log field, or API/MCP contract. Operators
-continue to diagnose the live run through the existing remote Compose health,
-status, pprof, queue, fact, graph, and target-story readbacks.

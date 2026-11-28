@@ -143,13 +143,6 @@ source identifiers, credential handles, provider endpoints, prompt text,
 provider responses, private paths, or token values. The MCP equivalent is
 `get_hosted_governance_status`.
 
-No-Regression Evidence: `go test ./internal/governanceaudit ./internal/query -run 'Test(NormalizeEvent|Aggregate|GovernanceStatus)' -count=1` proves hosted governance audit events reject unsafe values without echoing them, aggregate only bounded classes, and expose audit counts through the governance status route.
-
-Observability Evidence: hosted governance audit readbacks reuse
-`/api/v0/status/governance`, MCP `get_hosted_governance_status`, and the
-existing governance `audit` section; no new metric, span, log, queue, graph, or
-storage signal is introduced by this contract slice.
-
 The index status payload includes `aws_materialization`, an aggregate reducer
 queue summary for AWS graph/read-model materialization domains. It separates
 `pending`, `blocked`, `retrying`, `dead_letter`, `failed`, `in_flight`, and
@@ -192,11 +185,6 @@ reports only low-cardinality state, reason, policy hash, retention posture, and
 validator reason-code metadata. It does not generate narration, call providers,
 retain prompt or response bodies, mutate answer packets, or expose source IDs,
 credentials, private paths, private hostnames, prompts, or provider responses.
-
-No-Observability-Change: answer narration status is a read-only runtime posture
-projection over `internal/status`. It adds no provider call, graph read, content
-read, queue, worker, metric, span, log field, prompt construction, response
-retention, or answer-packet mutation.
 
 Run-scoped completeness routes such as `/api/v0/index-runs/{run_id}` are not
 part of the shipped public contract.
@@ -385,36 +373,6 @@ The MCP equivalents are `list_fact_schema_versions` with optional `limit` and
 `get_fact_schema_version` with `fact_kind` and optional `candidate`. The CLI
 equivalent is `eshu component schema-versions [--check fact_kind=version] --json`.
 
-No-Regression Evidence: `cd go && go test ./internal/query ./internal/mcp -run 'Test(FactSchemaVersion|ReadOnlyToolsIncludesFactSchemaVersion)' -count=1` proves the registry list, drilldown, candidate classification, 404 behavior, and MCP route resolution. The routes read the static `facts.SupportedSchemaVersions()` registry in process and issue no graph, queue, or content reads.
-No-Observability-Change: the fact-schema-version routes reuse the existing query
-API envelope, truth metadata, and error contract; they add no metrics, spans,
-logs, status fields, queue domains, or graph writes.
-
-No-Regression Evidence: `cd go && go test ./internal/status ./internal/query ./internal/storage/postgres ./internal/mcp -run 'Test(RenderStatusIncludesCollectorRuntimeCategories|CollectorRuntimeStatuses(MergesPersistedFactEvidence|MapsUnattributedFactsToSingleCoordinatorInstance)|StatusHandlerCollectorsRouteExposes(DirectRuntimeEvidence|PersistedFactEvidence)|ReadCollectorFactEvidenceUsesBoundedActiveFactMetadata|ListCollectorsRuntimeToolRoutesToStatusCollectors)' -count=1`; `cd go && go test ./internal/status ./internal/query ./internal/storage/postgres -run 'Test(CollectorRuntimeStatusesMergesPersistedFactEvidence|StatusHandlerCollectorsRouteExposesPersistedFactEvidence|ReadCollectorFactEvidenceUsesBoundedActiveFactMetadata)' -count=1` proves source systems survive persisted fact evidence, status projection, and public collector status rendering.
-No-Observability-Change: collector status classification reuses existing
-`/admin/status`, `/api/v0/status/collectors`, `aws_cloud_scans`,
-`vulnerability_sources`, workflow coordinator rows, active fact metadata, and
-MCP HTTP dispatch; it adds one bounded Postgres aggregate status read and does
-not add a worker, queue, graph query, or new metric label.
-
-No-Regression Evidence: `cd go && go test ./internal/query ./internal/mcp -run 'Test(StatusHandlerHostedReadiness|OpenAPISpecStatusPathsMatchCurrentContract|HostedReadinessRuntimeToolRoutesToStatus|SummarizePlainToolTextHostedReadiness|ToolDefinitionsIncludeExpectedTools)' -count=1` proves hosted readiness fail-closed states, text summary, OpenAPI coverage, and MCP routing stay aligned.
-No-Observability-Change: hosted readiness reuses existing `/admin/status`,
-`/api/v0/status/index`, `/api/v0/status/collectors`, repository coverage, and
-the bounded graph repository count read used by index status. It adds no
-runtime, worker, queue, metric label, or new provider/backend read beyond that
-operator-facing report composition.
-
-No-Regression Evidence: `cd go && go test ./internal/semanticqueue ./internal/storage/postgres ./internal/status ./internal/query ./internal/telemetry -count=1` proves semantic queue lifecycle fencing, redacted aggregate status, OpenAPI, API envelopes, and telemetry contracts stay in sync.
-Observability Evidence: semantic extraction status now exposes aggregate
-`queue`, `budget`, and `audit` readbacks through `/admin/status`,
-`/api/v0/status/index`, `/api/v0/status/semantic-extraction`, and MCP dispatch.
-The data-plane telemetry contract includes
-`eshu_dp_semantic_extraction_queue_events_total`,
-`eshu_dp_semantic_extraction_budget_tokens_total`, and
-`eshu_dp_semantic_extraction_budget_cost_micros_total` with bounded labels only:
-`source_class`, `provider_kind`, `provider_profile_class`, `status`,
-`failure_class`, `budget_state`, and `budget_reason`.
-
 ## Generation Lifecycle Drilldown
 
 `GET /api/v0/freshness/generations` returns a bounded, ordered page of scope
@@ -454,9 +412,6 @@ bearer token carries no grant for that filter to bind, so it is refused with a
 `local_no_policy`) admit it when it is bound to one tenant and workspace, and it
 then reads the whole corpus, as an admin credential does on every other route
 there.
-
-No-Regression Evidence: `cd go && go test ./internal/status ./internal/storage/postgres ./internal/query ./internal/mcp ./cmd/eshu ./cmd/api -count=1` proves the generation lifecycle types, bounded Postgres read, query handler envelope/not-found behavior, MCP route, CLI envelope, and API wiring stay in sync.
-No-Observability-Change: the drilldown adds one bounded Postgres read joining `scope_generations`, `ingestion_scopes`, and `fact_work_items`, plus the existing `query.freshness_generation_lifecycle` span with low-cardinality result-count, truncated, active-count, and failure-count attributes; it adds no worker, queue, graph query, or new metric label.
 
 ## Changed-Since Delta
 
@@ -702,45 +657,6 @@ Observability for wedged generations:
   by bounded reason.
 
 <!-- Evidence for issue #3478 generation-lifecycle recovery. -->
-
-No-Regression Evidence: The liveness sweep adds one new reducer side-runner that
-runs two bounded statements per poll (default 5m): a supersede UPDATE bounded by
-`LIMIT $2` over `scope_generations` partitioned by `scope_id` (using the existing
-`scope_generations_active_scope_idx`), and a wedged-detection re-enqueue bounded by
-`LIMIT $3` that re-uses the projector `fact_work_items` upsert (`ON CONFLICT
-(work_item_id) DO UPDATE`). No new hot-path Cypher or graph write is introduced;
-the re-drive re-uses the existing projector enqueue path. Wedge detection and the
-`stuck` age bucket gate on real downstream blockage via an `EXISTS` subquery over
-`shared_projection_intents` keyed by `generation_id` and the partial index
-`shared_projection_intents_generation_pending_idx` (`WHERE completed_at IS NULL`), plus a
-same-generation reducer fact-work exclusion so normal reducer backlog is treated
-as progress rather than a wedge, and a source-local projector exclusion so
-in-flight recovery is not reopened before the projector processes it. Healthy
-quiet projected scopes and busy full-corpus bootstrap scopes are excluded. A
-succeeded source-local projector row remains eligible for the bounded upsert
-because that is the normal activation lifecycle state for a generation that may
-still be wedged downstream. The conflict domain is `scope_id`; both statements
-are idempotent under concurrent reducer workers (a second sweep finds no
-remaining wedged/orphaned row) and bound the per-generation re-drive
-budget via `liveness_recovery_attempts` so a poison scope cannot loop. No
-worker-count, batch-size, or queue-default change. The active-by-age gauge reads a
-single bounded `GROUP BY age_bucket` aggregate over active rows with the same
-shared-intent and reducer-backlog gates for the stuck bucket per metrics scrape.
-Baseline: no liveness sweep existed (active generations wedged indefinitely:
-observed active=982 frozen). After: wedged actives are re-driven within the
-activation deadline (default 30m) under unit and race tests. Full before/after
-`scope_generations` counts require a live cluster and are recorded as the
-operational verification step below.
-
-Observability Evidence: New metrics `eshu_dp_active_generations` (gauge by
-fresh/aging/stuck age bucket, plus `draining` since #7265; `stuck` is the wedged-generation alarm signal),
-`eshu_dp_generation_liveness_recovered_total`,
-`eshu_dp_generation_liveness_superseded_total`, and
-`eshu_dp_generation_liveness_failures_total` (by bounded reason), plus structured
-logs `generation liveness recovery cycle completed` / `... failed` with the
-`reduction` phase attribute. The `recover-generations` endpoint records a
-governance `admin_recovery_action` audit event (`recover_generations_accepted_partial`
-when scopes were skipped) and writes the `admin_replay_requests` ledger.
 
 Operational verification (requires a live cluster, not runnable here): capture
 `scope_generations` status counts (active/superseded/pending/completed) and

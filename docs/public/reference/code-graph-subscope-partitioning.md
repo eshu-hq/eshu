@@ -75,21 +75,6 @@ acceptance key remains the same
 future file-partitioned rows for the same repository remain in one freshness
 contract.
 
-No-Regression Evidence: `go test ./internal/reducer/code/call -run
-'Test(BuildCodeCallRefreshIntentsUseVersionedDeltaPartitionKey|CodeCallRefreshPartitionKeyFallsBackForUnsafeAffectedFiles|BuildCodeCallDeltaFileScopesRejectsUnsafeAffectedPath|BuildCodeCallRefreshIntentsCarriesDeltaFileScope|BuildCodeCallSharedIntentRowsDeduplicatesIntentIdentity|BuildCodeCallDeltaFilePathsByRepoIDUsesRepositoryDeltaFact)'
--count=1` proves deterministic hashed CALLS file keys, duplicate replay
-stability, malformed-input fallback, unchanged delta payload carry, and
-acceptance-key compatibility. The change is statement-construction only for
-shared intent rows; it does not change queue SQL, partition leases, worker
-defaults, graph Cypher, or graph write batching.
-
-No-Observability-Change: operators continue to diagnose this path through the
-existing shared-intent rows, shared acceptance rows, code-call projection cycle
-logs, `eshu_dp_queue_claim_duration_seconds{queue="code_calls"}`,
-shared-acceptance gauges, graph write metrics, and `/admin/status` backlog.
-No metric, metric label, span, log field, status field, worker, lease, or
-runtime knob is added or changed.
-
 Issue #2607 enables the dedicated code-call projection runner to process
 distinct file-scoped CALLS partitions concurrently when
 `ESHU_CODE_CALL_PROJECTION_PARTITION_COUNT` and
@@ -224,15 +209,6 @@ Use the smallest gate that proves the touched boundary.
 | Conflict-key implementation | Failing tests first for partition derivation, whole-scope fallback, expired claim reclaim, duplicate replay, and dead-letter replay. |
 | Graph writer or retract scope | Fixture truth, reducer graph truth, API/MCP truth, same-shape graph-write benchmark, and performance-evidence guard scripts. |
 | Worker or batch behavior | Contention proof with intended workers, retry/idempotency proof, dead-letter proof, and operator signal proof. |
-
-No-Regression Evidence: this contract changes documentation only. It adds no
-reducer conflict key, queue SQL, graph write, Cypher, worker, lease, batch,
-runtime knob, schema DDL, metric, span, log field, or status field.
-
-No-Observability-Change: this contract names required future signals but does
-not change runtime telemetry. Current diagnosis continues through reducer queue
-wait, reducer run duration, queue claim duration, graph write metrics,
-`/admin/status`, and reducer logs.
 
 ## Related Docs
 

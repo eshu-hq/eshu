@@ -65,11 +65,6 @@ same scope. The Compose proof records fact counts, queue and dead-letter state,
 and the safety/refusal summary; this in-process gate proves the surfaces agree
 before that run.
 
-No-Observability-Change: this gate exercises the existing replatforming query
-spans and truth envelopes; it adds no metric, span, or log. Runtime diagnosis of
-the same surfaces still uses the `query` handler spans named in
-`go/internal/telemetry/contract.go` and the canonical response envelope.
-
 ## Collector Gates
 
 Use focused checks when changing collector families or source providers.

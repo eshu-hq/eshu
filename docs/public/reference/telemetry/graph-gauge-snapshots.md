@@ -42,17 +42,3 @@ good snapshot until it expires`) with `gauge`, `outcome`, `elapsed_seconds`,
 `timeout_seconds`, the error, `failure_class=gauge_snapshot_refresh_error` or
 `gauge_snapshot_refresh_timeout`, and `snapshot_age_seconds` once a snapshot
 exists.
-
-Observability Evidence: `TestProvenanceGaugesDoNotBlockMetricsCollection`
-proves a graph read that never returns cannot block meter collection;
-`TestProvenanceGaugeRefreshTimeoutIsRecorded` proves the stuck read is cancelled
-at the deadline and counted as a `timeout`; `TestRefreshPublishesSnapshotAndKeepsItOnFailure`
-proves a failed refresh keeps the previous snapshot, counts an `error`, and logs
-the WARN; `TestRefreshTimeoutRecordsTimeoutOutcome` proves no age is reported
-before the first success.
-
-No-Regression Evidence: the refresher issues the same read statements the
-callbacks used to issue, once per interval per gauge instead of once per scrape
-per gauge, so graph read load for these gauges drops with scrape frequency and
-no query shape, index, or graph write changes. See
-(#7062).

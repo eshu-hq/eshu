@@ -310,14 +310,6 @@ Before a Jira expansion PR is production-ready, it must prove:
 7. Work-item evidence reads stay scoped, paginated, URL-redacted, and
    freshness-aware, with explicit missing/stale/permission-hidden states.
 
-No-Regression Evidence: the in-tree `go/internal/collector/jira` package is
-deleted with the #8858 extraction; collection proof lives in the satellite
-repository (eshu-hq/eshu-collector-jira) and the QA activation cutover record.
-Core holds the contract instead: `go test ./internal/facts ./internal/query
-./internal/mcp -count=1` plus `scripts/verify-fact-kind-registry.sh` cover the
-`work_item.*` fact-kind declarations, the work-item evidence read path, and
-the registry pins both sides still honor.
-
 Webhook No-Regression Evidence:
 
 ```bash
@@ -335,19 +327,6 @@ invalid-signature rejection at the provider edge) were retired with
 `go/cmd/webhook-listener` in #8876; that coverage now lives in the extracted
 satellite (`eshu-hq/eshu-webhook`) with the wire-version test pinning the
 contract.
-
-Observability Evidence: the Jira fetch span records bounded counts for
-`jira.search_pages`, `jira.changelog_pages`, `jira.remote_link_pages`,
-`jira.metadata_pages`, `jira.metadata_objects_scanned`,
-`jira.metadata_objects_emitted`, `jira.unsupported_metadata`,
-`jira.permission_hidden_metadata`, `jira.stale_metadata`,
-`jira.metadata_redactions`,
-`jira.issues_emitted`, `jira.changelog_events_emitted`,
-`jira.remote_links_emitted`, `jira.remote_links_rejected`,
-`jira.unsupported_provider_links`, `jira.partial_failures`,
-`jira.rate_limits`, `jira.retry_after_seconds`, and `jira.stale_windows`.
-Existing Jira metrics continue to report provider request attempts, emitted fact
-counts, rate limits, and fetch duration with bounded labels.
 
 Helm No-Regression Evidence:
 

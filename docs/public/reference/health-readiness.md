@@ -98,15 +98,3 @@ probes were effectively always-200: Kubernetes could not distinguish an
 alive-but-broken pod (graph down, schema missing) from a ready one, and routed
 traffic to replicas that could only return errors. The probes above let the
 control plane make the correct routing and restart decisions.
-
-No-Regression Evidence: probes execute only on `/readyz` hits at the Kubernetes
-probe cadence, never on the query or graph-write hot paths. The schema probe is
-one indexed receipt lookup plus a zero-row schema check on the existing Postgres
-pool. The other probes check Postgres and Bolt connectivity. No new pool, worker, queue, or goroutine pool is
-introduced. Verified
-by `go test ./internal/runtime ./cmd/api -count=1`.
-
-Observability Evidence: `/readyz` `503` responses name the failing dependency
-and its error, so an operator can triage graph-down vs. Postgres pool-exhaustion
-vs. schema-not-applied from the probe body alone. Liveness stays dependency-free
-so dependency outages never trigger restarts.

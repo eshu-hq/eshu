@@ -230,18 +230,6 @@ and threaded into `bootstrapCanonicalExecutorForGraphBackend` as a single
 shared instance, so the ceiling bounds in-flight writes across every
 `projector.Service` worker goroutine for the whole run, not per-worker.
 
-No-Regression Evidence: `go test ./internal/storage/cypher
-./internal/graphbackpressure ./cmd/bootstrap-index ./cmd/reducer -race
--count=1` (930 tests, 4 packages) proves the reducer's existing wiring and
-bootstrap's inner-layer wiring. Standalone-projector coverage comes from
-`go test ./cmd/projector ./internal/storage/nornicdb -race -count=1`:
-`TestProjectorCanonicalExecutorBoundsRealNornicDBFanout` reaches the configured
-inner gate ceiling above one,
-`TestProjectorCanonicalExecutorSharesNornicDBGateWithDrain` proves grouped
-writes and retract drains share that ceiling, and
-`TestPhaseGroupExecutorDrainsExactChunkBeforeNextLabel` preserves exact label
-ordering without serializing chunks within the active label.
-
 Bootstrap peak-concurrency proof:
 `TestBootstrapCanonicalGateBoundsConcurrentEntityFanOut`
 (`go/cmd/bootstrap-index/nornicdb_canonical_gate_fanout_test.go`) drives
@@ -260,11 +248,6 @@ pool cannot deadlock.
 gate) path lets the fan-out reach its full configured
 `entityPhaseConcurrency`, matching pre-existing behavior with the gate
 disabled.
-
-Observability Evidence: bootstrap-index's gate reuses the existing
-`eshu_dp_graph_write_backpressure_engaged_total{gate="canonical"}` counter and
-`eshu_dp_graph_write_backpressure_wait_seconds{gate="canonical"}` histogram; no
-new metric, span, or log field is introduced.
 
 The gate reuses the existing admission loop in
 `go/internal/reduceradmission/reducer_admission.go` and the
@@ -308,35 +291,6 @@ backpressure so a slow backend slows new admission before the retrying bucket
 exhausts its attempt budget. Lowering worker counts is explicitly rejected as a
 fix: it hides the contention rather than absorbing it, and the project rule
 "Serialization Is Not A Fix" applies.
-
-No-Regression Evidence: `go test ./cmd/ingester ./internal/storage/cypher
-./internal/storage/postgres -count=1 -race` proves the gate is failure-class
-scoped. A readiness backlog of 800 `*_not_ready` retrying rows with zero
-graph-write-timeout depth does NOT throttle
-(`TestReducerAdmissionReadinessBacklogDoesNotThrottle`), while a graph-write-timeout
-backlog above the high-water mark does
-(`TestReducerAdmissionGraphWriteTimeoutBacklogThrottles`), holds through the
-high/low hysteresis gap, resumes on recovery, records the
-`graph_write_timeout` failure class on the deferral
-(`TestReducerAdmissionGraphWritePressureRecordsFailureClass`), and loses no
-intents under 16 concurrent producers. The reducer queue preserves
-`graph_write_timeout` on the retrying row
-(`TestReducerQueueFailRetriesGraphWriteTimeoutWithinAttemptBudget`) while a
-readiness miss keeps its own class
-(`TestReducerQueueFailRetriesReadinessBacklogKeepsOwnFailureClass`); the scoped
-depth query excludes `reducer_retryable` and readiness classes
-(`TestReducerGraphWriteTimeoutDepthFiltersFailureClass`). The disabled gate keeps
-the original single-read fast path (`BenchmarkReducerAdmissionDisabled`,
-`BenchmarkReducerAdmissionBelowHighWater`).
-
-Observability Evidence: producer deferrals increment
-`eshu_dp_reducer_admission_deferrals_total{reason="graph_write_pressure",failure_class="graph_write_timeout"}`
-and emit a `WARN` log naming the `reason`, `failure_class`, scoped depth, both
-water marks, and the poll interval, so an operator can confirm at 3 AM that graph
-writes are timing out (not a readiness backlog) before the producer backs off.
-The graph-write-timeout retrying depth is exposed by
-`QueueObserverStore.ReducerGraphWriteTimeoutDepth`, and per-item requeues keep the
-existing `eshu_dp_neo4j_deadlock_retries_total` counter.
 
 ## Content-Store Tuning
 

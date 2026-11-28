@@ -123,28 +123,6 @@ Retention metrics intentionally do not label raw scope IDs, generation IDs,
 repository paths, source names, or provider identifiers. Use the retention event
 table's safe hashes and structured logs for authorized drilldown.
 
-Benchmark Evidence (#7981): same-SHA exemption plus chunked over-limit
-drains. Baseline `EXPLAIN ANALYZE` on the candidate SELECT: 0.416 ms;
-with the dupe leg 0.609 ms (~1.5x, no `fact_records` touch, the
-newer-EXISTS probe rides `scope_generations_scope_generation_idx`).
-Chunk page SELECT is index-only at 0.348 ms per 1000 rows; the
-single-statement `DELETE ... IN (SELECT ... LIMIT)` seq-scanned at
-16.7 ms, so chunks page by keyset then delete by primary-key array.
-After: `TestGenerationRetentionChunkedDrainLive` drains one 2500-fact
-superseded generation in 3 cycles at ~27/22/38 ms per cycle on
-throwaway PostgreSQL 16.15, page cap `min(BatchRowLimit, 100000)`,
-terminal count `GenerationsPruned=1` with the remainder gone. Safe
-because every chunk stays inside one bounded key-range of its own
-scope+generation, the generation row goes last, the changed-since
-ledger rows go before the generations in the same transaction, and a
-crashed drain resumes: the remainder is still superseded and the next
-pre-screen re-selects it.
-
-Observability Evidence (#7981): `row_limit_chunked` (progress),
-`same_sha_newest` (retained newest copy), and the `prune_chunked_facts`
-phase join the existing retention counters, histograms, spans, and
-cycle logs; no new cardinality (bounded reasons and phases only).
-
 Each `generation_retention_events` row carries `row_counts`, the rows its
 generation's pruning removes by table. A content row shared by several
 generations in one batch is counted once, on the newest of them. For the
@@ -429,25 +407,6 @@ before assuming the whole write path is bottlenecked.
 | `eshu_dp_iam_can_perform_conditioned_total` | counter | Condition-gated IAM CAN_PERFORM evidence classified by bounded confidence. |
 | `eshu_dp_iam_can_perform_cross_scope_targets_total` | counter | IAM CAN_PERFORM exact target ARNs looked up in sibling AWS service scopes of the same account, by `outcome` (`resolved`, `unresolved`, `not_ready`, `scope_unregistered`, `abandoned`, `glob_local_only`). Emitted only by evaluations that commit, so it does not scale with readiness polls. `scope_unregistered` means the scope the ARN names (account, region, service) is not registered yet, so the intent waits after committing its ready edges. `abandoned` means the target was committed as unresolved because its wait settled. A rising `abandoned` or `not_ready` rate means target scopes are stuck, not that policies lost grants. |
 | `eshu_dp_incident_routing_evidence_total` | counter | PagerDuty incident-routing graph evidence outcomes by reducer domain, outcome, source class, and slot kind. |
-
-No-Regression Evidence: #2409 adds nil-safe OTEL counter/histogram recording to
-the existing GCP materialization handlers without changing queue claims, graph
-writers, Cypher, worker counts, or terminal row counts. Baseline graph-write
-shape stays `gcp_cloud_resource` 2 facts -> 1 node row and
-`gcp_cloud_resource` 2 facts + `gcp_cloud_relationship` 2 facts -> 1 edge row;
-after measurement is `go test ./internal/reducer -run
-'TestImplementedDefaultDomainDefinitionsWiresGCP(Resource|Relationship)MaterializationInstruments|TestGCP(Resource|Relationship)MaterializationRecordsPrometheusSignals|TestGCPMaterialization(SkipsNoOpGraphWriteDurations|SignalsReachPrometheusExposition)|TestGCPRelationshipMaterializationMetricCarriesRelationshipTypeAndJoinMode'
--count=1` on the in-memory OTEL SDK manual reader and the same Prometheus
-handler mounted by Compose runtimes, with NornicDB/Neo4j backend behavior
-unchanged. Observability Evidence: the same test proves
-`eshu_dp_gcp_materialization_facts_total`,
-`eshu_dp_gcp_materialization_graph_writes_total`, and
-`eshu_dp_gcp_materialization_duration_seconds` reach `/metrics` with bounded
-`domain`, `fact_kind`, `kind`, and `write_phase` labels; no-op graph-write and
-first-generation retract phases do not dilute duration histograms.
-`eshu_dp_gcp_relationship_edges_total` now matches AWS edge telemetry by
-emitting bounded `relationship_type` and `join_mode` labels. Completion logs
-remain available for exact scope/generation diagnosis.
 
 `eshu_dp_drift_unresolved_module_calls_total` uses the closed reasons
 `external_registry`, `external_git`, `external_archive`, `cross_repo_local`,

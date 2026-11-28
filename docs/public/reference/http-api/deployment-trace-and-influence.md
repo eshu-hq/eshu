@@ -269,8 +269,6 @@ bound is applied; deployment-evidence artifact order does not decide which
 config-derived candidates survive that bound. Free-text candidate selection is
 a separate query path and does not use deployment-evidence artifact order.
 
-No-Regression Evidence:
-
 ```bash
 cd go && go test ./internal/query -run 'TestTraceDeploymentChainKeepsConfigDerivedCloudResourcesAsUncorrelatedCandidates|TestConfigDerivedCloudResourceDependenciesRequireConfigReadEvidence|TestBuildDeploymentTraceResponseExplainsUncorrelatedCloudCandidates' -count=1
 ```
@@ -279,10 +277,6 @@ This proves deployment trace keeps canonical `cloud_resources` limited to
 materialized workload-instance `USES` relationships. Explicit
 `READS_CONFIG_FROM` matches remain bounded `uncorrelated_cloud_resources`
 candidates with their config-evidence basis and missing relationship disclosed.
-
-No-Observability-Change: service story anchor admission uses existing service
-query stage timing and graph query instrumentation; it adds no collector call,
-queue worker, metric label, runtime knob, or deployment behavior.
 
 ## Deployment configuration influence
 
@@ -316,16 +310,3 @@ never names a workload id, and an ungranted name answers exactly like an
 unknown one: an empty grant probes nothing, every hint is bound to the
 caller's grant, and a reader failure fails closed to the empty list. Without
 the envelope header the body is the historical bare 404, byte for byte.
-
-No-Regression Evidence (#7767): only the two nil-workload 404 branches change; the
-200 and 409 branches are untouched. Baseline: bare `WriteError(404)` per miss. After:
-one shared helper plus at most 3x21 bounded same-name probes, skipped entirely for plain
-clients and empty grants. Backend: no graph or store version dependency (response shape
-only). Input shape: release-name-mismatched service with no workload context. Proof:
-`go test -count=1 -race ./internal/query/impact/...` green with 9 new tests and
-`go vet ./...` exit 0. Safe because probes run on the error path alone with per-type
-fail-closed and deny-by-default grant filtering.
-
-No-Observability-Change (#7767): no new metric, span, or log line. The operator signal is
-the existing per-route 404 status counter plus the `service_not_found` code in the envelope
-body.

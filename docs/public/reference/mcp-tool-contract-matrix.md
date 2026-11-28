@@ -203,34 +203,3 @@ Cypher.
 | `ask` | natural-language question over the caller's stack; default-off (requires `ESHU_ASK_ENABLED=true` and an `agent_reasoning` provider profile) | single question + optional format; returns answer_prose, artifacts, truth_class, evidence_handles, query_trace, partial, limitations | yes via POST /api/v0/ask | default-off; returns `state=unavailable` when disabled or provider absent; when enabled, wires the bounded Tier-1 engine in-process; read-only; scope enforced at the query layer; no provider prompts, raw provider bodies, or credentials in the response; SSE streaming and Tier-2 sandbox wiring are planned follow-ups |
 | `list_relationship_edges` | verb required; optional `source_tool` (closed enum from canonical vocabulary, validated before forwarding — unknown value rejected with error); optional `limit` 1–200 | `limit` default 50, max 200; `truncated` set when more edges exist | yes | prompt-ready; proxies POST /api/v0/relationships/edges; `source_tool` narrows Tier-2 cross-repo edges by source-tool label; Tier-1 and Tier-3 verbs always return empty for any source_tool filter (documented in API contract) |
 | `list_repository_files` | `repo_id` required; optional `language` (open token, alias-expanded by the API e.g. typescript also matches tsx); optional `path` subdirectory scope (an exact file path returns 404, including with `language`); optional `recursive` subtree expansion; optional `ref` commit SHA for indexed-ref validation | implicit 50 000-file limit; `truncated` set when exceeded | yes | prompt-ready; proxies GET /api/v0/repositories/{repo_id}/tree; `language` restricts file entries to one language family; the predicate is pushed into the content-store read, so the 50 000-file cap applies after the path and language predicates (a deep directory or language whose files sort beyond the whole-repository cap is still returned, and `truncated=true` means the matching subtree itself exceeded the cap); unrecognised language token yields empty listing rather than error, mirroring the API; lists only indexed files (matched a parser-registry name, prefix, extension, or documentation format, or is a `.gitmodules` or CODEOWNERS file; dotfiles such as `.eslintrc.js` are not hidden, `.env` is not indexed; a file that matches the indexed-file rule is still absent when it is gitignored, in `.eshuignore`, in a [default-pruned directory](eshuignore.md#default-skips), has an ignored extension, is generated, or is a symlink whose target fails admission) |
-
-## Verification
-
-No-Regression Evidence: focused query, MCP, and telemetry tests cover:
-
-- MCP tool response shaping preserves canonical envelopes and plain JSON
-  handler payloads as `structuredContent`, with resource blocks for exact
-  serialized evidence. `go test ./internal/mcp -count=1` covers the
-  text-summary, structured-payload, and envelope-error paths.
-- Terraform import-plan candidates, including safe S3 and Lambda import blocks,
-  request-derived S3 account and region hints, sensitive-resource refusal,
-  ARN-only `resource_id` handling, OpenAPI response fields, MCP tool
-  definitions, route mapping, envelope negotiation, bounded paging, and span
-  names.
-- Dead-code investigation routes, including HTTP route shape, OpenAPI entries,
-  MCP tool definitions, route mapping, envelope negotiation, bounded paging,
-  and TypeScript ambiguity policy.
-- Legacy impact and environment-comparison no-cache bounds, including returned
-  limit and truncation behavior.
-- Environment comparison story packets, deployment configuration influence, and
-  resource-first investigation route contracts.
-- Incident context route contracts, explicit missing evidence slots, explicit
-  PagerDuty service URL to runtime/image evidence, image-to-build/commit
-  evidence, commit-to-PR evidence, Jira work-item enrichment, ambiguous
-  provider-scope errors, OpenAPI fields, and MCP route mapping.
-- Semantic search route contracts, including required repository scope, explicit
-  retrieval mode, limit, timeout, source-kind filtering, scoped-token
-  no-grant/not-found behavior, OpenAPI fields, MCP schema, and route mapping.
-- Broader MCP dispatch and query contracts through `go test ./internal/mcp ./internal/query -count=1`.
-
-Observability Evidence: `telemetry.SpanQueryIaCTerraformImportPlan` (`query.iac_terraform_import_plan`) wraps the import-plan candidate HTTP/MCP route with stable `http.route` and `eshu.capability` attributes. `telemetry.SpanQueryDeadCodeInvestigation` (`query.dead_code_investigation`) wraps the dead-code investigation route with the same route and capability attributes. `telemetry.SpanQueryIncidentContext` (`query.incident_context`) wraps the incident-context route with stable route and capability attributes. `telemetry.SpanQueryWorkItemEvidence` (`query.work_item_evidence`) wraps the work-item evidence route with stable route and capability attributes. `telemetry.SpanQuerySemanticSearch` (`query.semantic_search`) wraps the semantic-search route with stable route and capability attributes. Existing MCP `dispatch tool` debug logs, HTTP response envelopes, query handler errors, graph `neo4j.query` spans, Postgres `postgres.query` spans, service query timing logs, search result `indexed_document_count`, `corpus_limit`, `corpus_may_be_truncated`, and bounded `coverage.limit`/`coverage.truncated` response fields diagnose whether a prompt call was scoped, complete, or needs a follow-up page.

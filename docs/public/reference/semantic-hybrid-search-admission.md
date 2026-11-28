@@ -216,11 +216,3 @@ Implementation PRs add:
   failure class, budget, and truncation signals
 - security review for hosted provider, egress, credential handle, redaction,
   retention, and budget behavior
-
-No-Regression Evidence: this contract is documentation-only. It changes no
-embedder, provider, search index, query route, MCP tool, reducer, graph, queue,
-CLI, or hosted runtime behavior.
-
-No-Observability-Change: this contract adds no runtime behavior. Future
-implementation PRs must name or add operator-visible status, log, metric, and
-trace signals for semantic and hybrid retrieval.

@@ -52,22 +52,6 @@ only in diagnostics sections and local graph debugging.
 - Use `inspect_call_graph_metrics` for recursive and hub-function prompts
   instead of diagnostics-only Cypher.
 
-## Evidence
-
-No-Regression Evidence: this audit is documentation-only. It cross-checks
-`docs/public/guides/starter-prompts.md`, `docs/public/use-cases.md`,
-`docs/public/guides/mcp-guide.md`, `docs/public/reference/mcp-reference.md`,
-`docs/public/reference/mcp-cookbook.md`, and
-`docs/public/reference/mcp-tool-contract-matrix.md` against the current
-`ReadOnlyTools` prompt surface. Strict docs proof:
-`uv run --with mkdocs --with mkdocs-material --with pymdown-extensions mkdocs build --strict --clean --config-file docs/mkdocs.yml`.
-Focused contract proof:
-`go test ./internal/mcp -run TestMCPPromptEpicDocsDoNotAdvertiseClosedGaps -count=1`.
-
-No-Observability-Change: this does not change runtime, API, MCP dispatch, graph
-queries, or telemetry. Existing handler spans, MCP envelope negotiation, and
-bounded response fields remain the operator signals for the documented tools.
-
 ## Aggregate Fan-Out Audit (#574)
 
 This section tracks the audit requested by
@@ -184,18 +168,3 @@ Every follow-up issue inherits the same contract requirements from the
   `eshu_dp_<aggregate>_errors_total` counter + OTEL span with
   `db.system`, `db.operation`, and `db.sql.table` (or graph anchor)
   attributes. Dimension *values* go in spans or logs, not in metric labels.
-
-### Evidence
-
-No-Regression Evidence: this section is documentation-only. It catalogs
-existing list-shaped surfaces against the current `ReadOnlyTools` surface and
-backing reducer tables. The classification was cross-checked by reading
-`go/internal/storage/postgres/schema_fact_records.go`,
-`go/internal/query/supply/chain/impact/findings.go`,
-`go/internal/query/package_registry.go`, and
-`go/internal/query/infra.go`. Strict docs proof:
-`uv run --with mkdocs --with mkdocs-material --with pymdown-extensions mkdocs build --strict --clean --config-file docs/mkdocs.yml`.
-
-No-Observability-Change: this section does not change runtime, API, MCP
-dispatch, graph queries, or telemetry. Each follow-up issue carries its own
-observability and performance evidence requirements.

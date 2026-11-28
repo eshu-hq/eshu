@@ -132,8 +132,6 @@ For service context the breakdown is anchored on the service's primary
 `repo_id` resolved from the workload context. When `repo_id` is absent
 (identity-only path) both fields are omitted.
 
-No-Regression Evidence:
-
 ```bash
 cd go && go test ./internal/query -run 'TestGet(WorkloadContext|WorkloadStory|EntityContext)ReturnsEnvelopeWhenRequested' -count=1
 cd go && go test ./internal/query -run 'TestGet(WorkloadContext|WorkloadStory|EntityContext)ReturnsResultLimitsAndPartialReasons' -count=1
@@ -145,11 +143,6 @@ the same envelope negotiation used by repository and service story routes
 through both HTTP and MCP, and that the additive `result_limits` and
 `partial_reasons` fields are present, without changing their graph/content
 lookup shape.
-
-No-Observability-Change: context/story envelope normalization only changes the
-HTTP response writer selected after the existing query and enrichment paths
-finish. It adds no graph query, collector call, queue worker, metric instrument,
-span attribute, or deployment knob.
 
 ## Incident Context
 
@@ -188,8 +181,6 @@ pull-request identity. Fallback change candidates are labeled separately from
 exact provider evidence and from derived reducer edges, and name-only service or
 tag matches are not promoted.
 
-No-Regression Evidence:
-
 ```bash
 cd go && go test ./internal/query -run 'TestPostgresIncidentContextStoreReadsCollectedPagerDutyIncidentBySourceRecordID|TestPostgresIncidentContextStoreReturnsAmbiguousSourceRecordMatches|TestIncidentContext(ChangeCandidateQueryCastsServiceIDParameter|ChangeCandidateQueryCastsNullableTimeParametersEverywhere|QueriesStayBoundedToActiveFacts|HandlerUsesBoundedStore|HandlerReturnsAmbiguousCandidates|HandlerRequiresIncidentIDAndLimit|RuntimeQueriesStayBoundedToExplicitEvidence)' -count=1
 cd go && go test ./internal/mcp -run 'TestResolveRouteMapsIncidentContextToBoundedQuery|TestDispatchToolIncidentContextReturnsStructuredEnvelopeData' -count=1
@@ -201,12 +192,6 @@ collected PagerDuty `incident.record` facts by `source_record_id` when legacy
 payloads omit `provider_incident_id`, keep the MCP tool response aligned with
 the API envelope, and preserve a partial Postgres index for the source-record
 fallback path.
-
-No-Observability-Change: the route still runs under `query.incident_context`
-with stable `http.route` and `eshu.capability` span attributes, existing
-Postgres query instrumentation, envelope error reporting, and explicit
-missing-evidence slots. No graph write, collector call, queue worker, metric
-instrument, or deployment knob changes.
 
 ## Work-Item Evidence
 
@@ -322,20 +307,10 @@ two-label ambiguous candidates are returned only in `entrypoint_candidates`
 with `classification` and `reason`; they are supporting evidence, not public
 hostname entrypoints.
 
-No-Regression Evidence:
-
 ```bash
 cd go && go test ./internal/contentrefs -run 'TestHostnamesRejectsDottedConfigKeysAndFieldPaths|TestHostnameCandidatesClassifyRejectedAndAmbiguousEvidence' -count=1
 cd go && go test ./internal/query -run 'TestLoadServiceQueryEvidenceClassifiesNonEntrypointHostnameCandidates|TestBuildServiceStoryResponseExposesNonEntrypointCandidates|TestRepositoryStoryReadbackKeepsDocsRoutesWithoutHostnameEntrypoints' -count=1
 ```
-
-No-Observability-Change: this is hostname candidate classification and response
-shaping over content the service context/story route already loads. Operators
-continue to diagnose the path through existing service query stage timing logs,
-`service_evidence_content` hostname and environment counts, content-store query
-instrumentation, `platform_impact.context_overview` truth envelopes, and
-HTTP/MCP envelope errors. No graph write, queue domain, worker, metric
-instrument, span name, route, runtime flag, or pprof behavior changes.
 
 ### Cross-repository truncation
 

@@ -293,42 +293,6 @@ failed-only. Digest-less records mix failed reads with writes, so only
 records the read seam marked as reads count: a failed write whose text
 contains an anchor never masks a stale exemption.
 
-No-Regression Evidence (#7233): attribution costs nothing on the served
-path and milliseconds per capture leg. With capture disabled
-`WrapGraphQuery` returns the inner query unwrapped, so served reads pay
-no attribution work: `BenchmarkDisabledPassthroughWrapped` 2.1 ns/op vs
-`BenchmarkDisabledPassthroughBare` 0.5 ns/op on Apple M4 Pro (the delta
-is one interface dispatch plus the capture-enabled check).
-Under capture (CI differential legs only) `BenchmarkRecordCallsite`
-measures ~0.77 us per recorded read on the same Apple M4 Pro for the
-`runtime.Callers` walk plus receiver canonicalization; the local B-7
-neo4j capture held 3,134 records, i.e. ~2.4 ms of attribution per leg
-against the current 30-minute per-capture budget. The offline statement-coverage phase over those
-captures completes in 2.2 s wall (including `go run` startup) with a
-PASS verdict. The identity path is new in this change, so there is no
-old-identity baseline to compare against; the production comparison is
-structural (passthrough unchanged) and the leg comparison is budgetary
-(milliseconds).
-
-No-Observability-Change: no new metrics, spans, or log keys; the
-callsite travels only inside capture records, and the gate's signal set
-is unchanged (stale-exemption IDs now carry the anchor, which is
-failure-string content, not a new signal).
-
-No-Regression Evidence (#7505): the read/write guard adds one string
-assignment per captured record and two extra comparisons per record in
-the offline coverage phase. Baseline (origin/main rules) vs after,
-same 3,134-record two-backend corpus through ComputeStatementCoverage
-on AMD EPYC 9R14: 33.3/32.9/33.1 ms/op before, 32.9/32.6/31.4 ms/op
-after (delta is noise; the corpus shape matches the 3,134-record B-7
-leg). The phase stays milliseconds against the 2.2 s offline budget,
-and capture stays out of the served path (WrapGraphQuery passthrough
-unchanged when capture is off).
-
-No-Observability-Change (#7505): Kind travels only inside capture
-JSONL records next to the callsite; no new metrics, spans, log keys,
-or gate signals.
-
 A same-parameter sibling read is judged as one read. When a handler issues
 one single-label `MATCH (v:Label)` per candidate label with byte-identical
 parameters, either a first-hit-wins dispatch (label disjunctions return
@@ -458,28 +422,6 @@ active holders can make another worktree retry later. Adding queued fairness is
 a separate scheduling change with waiter cleanup and cancellation semantics.
 
 ### Retained-marker evidence
-
-No-Regression Evidence: The conflict domain is the shared git-common-dir lock
-and marker for live gates within one clone. The no-marker fast path checks the
-filesystem and makes no Docker query. A valid marker-present liveness decision
-makes one `docker compose -p <project> ps -q` query while it owns the main lock
-or stale reclaim guard; malformed markers refuse before Docker. The gate refuses
-immediately when a holder is active or stack state is unknown. It does not add
-FIFO waiting. An isolated Docker Compose 5.1.2 run returned 0 container IDs for
-an absent project, 1 for a running project, and after stopping that container
-returned 0 from default `ps -q` and 1 from `ps -q --all`. The focused shell race
-starts two contenders against one stale marker and proves the second never
-queries Docker while the first owns the main lock; the first contender's
-replacement marker remains intact.
-
-Observability Evidence: Refusals write the retained Compose project, worktree,
-holder pid, elapsed age or an explicit unknown-age state, and the decision
-reason to stderr. Reasons distinguish a running project, Docker unavailable,
-query failure, malformed or incompatible marker data, clock/timestamp failure,
-replacement-marker change, and removal failure. Successful stale-marker
-reclaim also reports the project and holder details. This shell coordination
-change adds no service OpenTelemetry metric, span, or log field; service runtime
-behavior is unchanged.
 
 In CI the gate runs as the **Golden Corpus Gate** workflow, required on any PR
 that touches a pipeline phase (collector, parser, projector, reducer, query,

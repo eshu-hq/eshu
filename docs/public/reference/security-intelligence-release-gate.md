@@ -77,24 +77,6 @@ service-catalog correlations stay attached as evidence, but rows without
 `service_id` and `workload_id` report
 `service/workload catalog anchor missing`.
 
-No-Regression Evidence: issue #680 keeps the active fact walk bounded by the
-existing repository follow-up filter. Runtime-adjacent facts are loaded through
-repository-scope predicates (`scope_id`, `payload.scope_id`, `scope.source_key`,
-`scope.payload.repo_id`, and `scope.payload.id`) inside the same fact-kind gate
-as existing runtime correlation facts. Focused reducer, query, and MCP tests
-cover repository-only, workload-only, deployment-plus-workload,
-service-attached, stale, and missing service evidence without adding graph
-reads or queue claims to the impact handler.
-
-No-Regression Evidence: issue #1548 keeps service-catalog correlation evidence separate from service/workload anchoring. Baseline parent behavior let repository-only exact catalog evidence fall through to generic service-catalog-correlation-missing evidence; after this change, `go test ./internal/reducer -run 'TestBuildSupplyChainImpactFindings(ConsumesDeploymentOnlyExactServiceCatalogEvidence|ConsumesRepositoryOnlyServiceCatalogEvidence|ReportsScopedUnresolvedServiceCatalogEvidence|AttachesDeploymentLaneEvidence)' -count=1` and `go test ./internal/query -run 'TestBuildSupplyChainImpactExplanation(MapsDeploymentOnlyCatalogAnchorGap|KeepsRepositoryOnlyCatalogHop|UsesCatalogAnchorMissingReason|ReturnsDeploymentLaneHopWithoutEnvironment)' -count=1` passed over in-memory reducer/query fixtures with one repository, one affected package, exact catalog facts, workload/deployment variants, zero queue rows, and no graph writes.
-
-Observability Evidence: no new telemetry series are required. The existing
-`SupplyChainImpactHandler` counters, persisted `evidence_path`,
-`evidence_fact_ids`, `workload_ids`, `deployment_ids`, `service_ids`,
-`environments`, and `missing_evidence` fields expose whether the reducer
-attached workload identity, deployment evidence, service-catalog evidence, or
-left a hop missing for API/MCP callers and release-gate readback.
-
 ## Harness
 
 The harness lives at `scripts/security_intelligence_release_gate.sh`. It runs

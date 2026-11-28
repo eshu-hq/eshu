@@ -93,14 +93,6 @@ is no Cypher, no graph write, no queue, no worker, no lease, and no batching in
 `internal/proofofvalue` or `cmd/proof-of-value`. The Eshu strategy reuses the
 existing `internal/iacreachability.Analyze` pure function unchanged.
 
-No-Regression Evidence: not a runtime path; the package is pure CPU over an
-18-artifact in-memory corpus. `go test ./internal/proofofvalue ./cmd/proof-of-value -count=1`
-completes in well under a second.
-
-No-Observability-Change: no runtime stage, queue consumer, or graph/Postgres
-query is added or modified; the tool emits a stdout scorecard and an optional
-JSON artifact only.
-
 ## Extending
 
 The current harness covers IaC reachability. To extend it to call-graph or

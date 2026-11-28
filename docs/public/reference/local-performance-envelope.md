@@ -42,20 +42,6 @@ default-selection change only, not a change to either profile's runtime path.
 - Affected stage: local owner cold start for the `eshu mcp start` stdio
   owner-creation path. The attach path (an owner already running) is unchanged.
 - Expected cardinality: Tier 1 active repo (about `5K` files / `50K` entities).
-- No-Regression Evidence: the `local_authoritative` runtime path is the same
-  supervisor `eshu graph start` already uses (same `local-host` flow, embedded
-  NornicDB + reducer + ingester), so its envelope is unchanged: cold start under
-  `15s`, transitive caller and call-chain p95 under `2s` on an active repo, as
-  stated for `local_authoritative` above. The change only selects that
-  already-measured profile as the `eshu mcp start` default; it adds no hot-path
-  code. The higher cold-start cost versus `local_lightweight` is deliberate and
-  bounded by the `local_authoritative` row, and is opt-out via
-  `--profile local_lightweight` / `ESHU_QUERY_PROFILE=local_lightweight`.
-- Observability Evidence: No-Observability-Change. The booted profile is already
-  visible to operators — it is persisted in `owner.json` (`profile`,
-  `graph_backend`) and the supervisor logs `bootstrapping local graph schema...`
-  / `local graph schema ready` on the authoritative path. No new metric, span, or
-  status field is required to diagnose which profile started.
 - Proof ladder and stop threshold: focused `go test ./cmd/eshu` (profile
   resolution and flag wiring), then a single-repo `eshu mcp start` cold start
   timed against the `local_authoritative` row. Stop and profile if cold start
@@ -121,23 +107,6 @@ provider calls.
   `/api/v0/search/semantic` and `retrieval_state` (`semantic_active`,
   `index_unready`, or `semantic_unavailable`) to show whether local vectors are
   ready.
-- No-Regression Evidence: `go test ./internal/runtime -run
-  'TestDefaultComposePassesSemanticSearchConfigToReadersAndVectorBuilder|TestDockerComposeDocsDescribeSemanticProviderModes'
-  -count=1` pins the Compose env defaults and first-run diagnostic docs.
-  `go test ./cmd/reducer -run
-  'TestBuildReducerServiceWiresSearchVectorBuildRunnerWhen(LocalHash|ProviderProfile)Configured'
-  -count=1` pins local hash and governed-provider runner wiring. The broader
-  package gate `go test ./internal/runtime ./cmd/reducer ./cmd/api
-  ./cmd/mcp-server ./internal/searchembedruntime ./internal/searchembed
-  ./internal/searchvector ./internal/query -count=1` passed for the changed
-  runtime surfaces.
-- Observability Evidence: local hash and provider-backed vector builds remain
-  visible through existing bounded search-vector build results, Postgres
-  query/exec spans, semantic-search route spans, retrieval state fields, and
-  vector metadata failure classes. Provider-backed profiles additionally report
-  redacted provider profile status. The Compose change adds no raw prompt,
-  credential, endpoint, provider body, path, document id, metric label, span
-  attribute, or log field.
 
 ## Dogfood Tiers
 
@@ -286,17 +255,6 @@ precursor that must land before documentation is promoted). No domain is promote
 in #2751 itself, and none is promoted by lowering worker counts, batch size, or
 graph-writer concurrency.
 
-No-Regression Evidence: #2751 is an audit and documentation deliverable. It adds
-no reducer conflict key, intent emit, queue SQL, graph write, Cypher, worker,
-lease, batch, runtime knob, schema DDL, metric, span, log field, status field,
-API/MCP route, collector runtime, or provider call. The classification is backed
-by the existing delta-scope retract proofs (`inheritance/delta_scope_test.go`,
-`sqlrelationship/sql_relationship_delta_scope_test.go`) and the direct-write
-handler call sites.
-
-No-Observability-Change: the audit records which durable anchors and convergence
-proofs a future promotion must carry; it changes no runtime telemetry.
-
 ### Postgres Fact And Queue Growth Envelope (#2698)
 
 Postgres currently owns facts, queue rows, status, content, recovery state,
@@ -344,17 +302,6 @@ provider should delay or retry its own claim stream; it must not force unrelated
 families into a permanent serial path. Issue #2756 (merged) propagated provider
 `Retry-After` values into claim retry timing and wired a consistent max-attempt
 budget for claim-driven collector services that previously omitted one.
-
-No-Regression Evidence: this #2696 scale-envelope update is documentation and
-verification-script only. It adds no reducer conflict key, queue SQL, graph
-write, Cypher, worker, lease, batch, runtime knob, schema DDL, metric, span, log
-field, status field, API/MCP route, collector runtime, or provider call.
-
-No-Observability-Change: the update records which existing and follow-up
-signals operators must use, but it does not change runtime telemetry. Current
-diagnosis still uses `/admin/status`, reducer queue status, workflow work item
-state, Postgres query spans and duration metrics, reducer execution counters,
-shared-intent backlog, graph-write metrics, and collector/coordinator logs.
 
 ## Manual Gates
 

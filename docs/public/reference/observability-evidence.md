@@ -237,63 +237,10 @@ Each provider-specific implementation must prove:
 - no graph `COVERS` edge for derived, ambiguous, unresolved, stale, rejected,
   drifted, or permission-hidden evidence
 
-No-Regression Evidence: the declared Grafana, Prometheus/Mimir, Loki, and Tempo
-IaC source-fact slices and the applied Argo CD/Kubernetes source-fact slice add
-bounded parser buckets and Git fact emission only. They do not add provider
-calls, graph writes, queue workers, reducer stages, query handlers, metrics,
-spans, logs, or status output. The live Tempo provider slice adds bounded
-metadata calls only; it still emits source facts and does not add graph writes,
-reducer stages, query handlers, or status output.
-
 Hosted Grafana-stack collector commands and Helm deployments wrap these source
 packages in claim-driven runtimes. They still emit source facts only; reducers
 and read surfaces own graph truth, coverage correlation, and user-facing
 comparison outcomes.
-
-Observability Evidence: declared and applied observability source facts use the
-existing Git collector snapshot, parse, and fact-commit telemetry. Operators
-diagnose these slices through existing file parse counts, generation fact
-counts, fact commit counts, and collector observe duration. The live Tempo
-source path adds `tempo.observe` and `tempo.fetch` spans plus
-`eshu_dp_tempo_provider_requests_total`,
-`eshu_dp_tempo_facts_emitted_total`, `eshu_dp_tempo_rate_limited_total`,
-`eshu_dp_tempo_retries_total`, `eshu_dp_tempo_redactions_total`,
-`eshu_dp_tempo_high_cardinality_rejected_total`,
-`eshu_dp_tempo_stale_total`, and `eshu_dp_tempo_fetch_duration_seconds`.
-
-No-Regression Evidence: live Grafana, Prometheus/Mimir, and Loki observed
-metadata collection remains metadata-only source fact emission with bounded
-telemetry. It does not add graph writes, reducer phases, or query handlers.
-
-Observability Evidence: live Grafana observed metadata collection records
-`grafana.observe`, `grafana.fetch`,
-`eshu_dp_grafana_provider_requests_total`,
-`eshu_dp_grafana_fetch_duration_seconds`,
-`eshu_dp_grafana_facts_emitted_total`,
-`eshu_dp_grafana_rate_limited_total`, `eshu_dp_grafana_retries_total`, and
-`eshu_dp_grafana_redactions_total` with bounded labels only.
-
-No-Regression Evidence: live Prometheus/Mimir observed metadata collection adds
-metadata-only source fact emission and bounded telemetry. It does not add graph
-writes, reducer phases, or query handlers.
-
-Observability Evidence: live Prometheus/Mimir observed metadata collection
-records `prometheus_mimir.observe`, `prometheus_mimir.fetch`,
-`eshu_dp_prometheus_mimir_provider_requests_total`,
-`eshu_dp_prometheus_mimir_fetch_duration_seconds`,
-`eshu_dp_prometheus_mimir_facts_emitted_total`,
-`eshu_dp_prometheus_mimir_rate_limited_total`,
-`eshu_dp_prometheus_mimir_retries_total`,
-`eshu_dp_prometheus_mimir_redactions_total`, and
-`eshu_dp_prometheus_mimir_stale_total` with bounded labels only.
-
-Observability Evidence: live Loki observed metadata collection records
-`loki.observe`, `loki.fetch`, `eshu_dp_loki_provider_requests_total`,
-`eshu_dp_loki_fetch_duration_seconds`, `eshu_dp_loki_facts_emitted_total`,
-`eshu_dp_loki_rate_limited_total`, `eshu_dp_loki_retries_total`,
-`eshu_dp_loki_redactions_total`,
-`eshu_dp_loki_high_cardinality_rejected_total`, and
-`eshu_dp_loki_stale_total` with bounded labels only.
 
 ## Related Work
 

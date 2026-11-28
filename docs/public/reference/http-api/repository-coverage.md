@@ -18,20 +18,6 @@ array. If coverage is unavailable, the story keeps
 `content_store_coverage` or `content_store_coverage_error`, instead of emitting
 the old generic coverage limitation.
 
-No-Regression Evidence: the focused repository story regression verifies that
-story, stats, and coverage routes agree for one repository selector with indexed
-content-store counts and that story coverage does not call the graph fallback:
-`go test ./internal/query -run 'TestGetRepositoryStoryUsesContentCoverageWhenStatsAndCoverageRoutesHaveCounts|TestGetRepositoryStats|TestQueryContentStoreCoverage' -count=1`.
-
-Observability Evidence: repository story now emits the existing
-`repository_query.stage_started` and `repository_query.stage_completed` log
-events for `operation=repository_story` with `stage=content_coverage`,
-including `duration_seconds`, `source_backend`, `query_shape`,
-`counts_available`, `entity_types_available`, `whole_graph_traversal`, and
-`missing_evidence`. `ContentReader` continues to wrap the coverage query in a
-`postgres.query` span with `db.operation=repository_coverage` and
-`db.sql.table=content_files,content_entities`.
-
 `GET /api/v0/repositories/{repo_id}/stats` resolves `{repo_id}` as a repository
 selector, verifies the canonical repository identity with a direct
 `Repository{id}` lookup when a graph backend is present, and then reads
@@ -115,26 +101,3 @@ bounded generation and successor statements only when the page needs them).
 verdict and `successor_selected` says whether the successor resolves to a
 selected scope. A failed annotation read fails the list rather than serving
 entries with evidence silently missing.
-
-No-Regression Evidence: the focused query test covers repository-name and
-canonical-id selectors, proves the stats route does not issue the old optional
-graph aggregation after selector resolution, verifies content-store
-file/entity/language/entity-type counts, and checks that missing content
-coverage returns explicit missing-evidence metadata rather than zero totals:
-`go test ./internal/query -run 'TestGetRepositoryStats|TestContentReaderRepositoryCoverageDerivesEntityTotalsFromOnePass' -count=1`.
-
-Performance Evidence: issue #1462 coverage adds route-deadline regressions for
-selector resolution and content coverage plus a large-count response fixture
-with 5,000,000 files and 4,200,000 entities, proving the response stays inside
-the bounded content-store shape without graph aggregation:
-`go test ./internal/query -run 'TestGetRepositoryStats(ReturnsPartialMetadataWhenContentCoverageTimesOut|SelectorResolutionUsesRouteDeadline|ReturnsLargeContentCoverageInsideBoundedShape)' -count=1`.
-
-Observability Evidence: stats calls emit `repository_query.stage_started` and
-`repository_query.stage_completed` log events for `operation=repository_stats`
-with `stage=repository_lookup` and `stage=content_coverage`, including
-`duration_seconds`, `source_backend`, `query_shape`, `counts_available`,
-`entity_types_available`, `whole_graph_traversal`, `partial_results`,
-`truncated`, and `timeout`. `ContentReader` wraps the coverage query in a
-`postgres.query` span with
-`db.operation=repository_coverage` and
-`db.sql.table=content_files,content_entities`.

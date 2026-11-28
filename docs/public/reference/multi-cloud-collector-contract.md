@@ -212,6 +212,3 @@ Provider implementation PRs need fixture-first tests for:
 Live smoke tests can prove credentials and provider behavior later, but the
 first implementation slice must be unit and fixture-testable without live cloud
 access.
-
-No-Observability-Change: this page documents a gated design contract only. It
-does not add runtime code, chart values, fact schemas, or telemetry series.

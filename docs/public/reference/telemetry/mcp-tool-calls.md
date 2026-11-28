@@ -123,19 +123,3 @@ their gap is not a failure count and changes with shape and build. Use
 
 The counter was added to size that gap for the `core_router` tool list; see the
 [decision record](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/8759-mcp-core-router-tool-set.md).
-
-## Cost
-
-No-Regression Evidence: one counter write per call with precomputed attributes,
-about 180 ns and one 16-byte allocation (`BenchmarkCallCounterWriteOnly` in
-`go/internal/mcp/dispatch_calls_bench_test.go`). Building the attribute set per
-call cost about 430 ns and four allocations (296 B) on the 16-core arm64 host that
-produced the figures here, and 550 to 620 ns on a more heavily loaded host, so it
-is not used.
-`BenchmarkDispatchWithCallCounter` against `BenchmarkDispatchWithoutCallCounter`
-adds one allocation (72 to 73) and about 20 B, against a few microseconds for the
-dispatch itself with a no-op handler.
-
-Observability Evidence: this page is the operator view; the metric is the
-signal, and `go/internal/mcp/dispatch_calls_test.go` proves each outcome through
-the production dispatch path.

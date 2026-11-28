@@ -109,28 +109,6 @@ At 3 AM a climbing watermark with `build_active_facts` at the guard plus a
 `statement_timeout` rate means diagnosing the probe plan on the oldest
 identifier. The timeout is a store field only; there is no env knob.
 
-No-Regression Evidence: the scanned-copies probe was measured read-only on
-the QA replica (PostgreSQL 18.6, 86,765 canonical winners) with 30
-identifiers sampled in canonical-key order. `EXPLAIN (ANALYZE, BUFFERS)`
-shows an Index Scan on `fact_records_supply_chain_impact_winners_keyed_idx`
-with no sequential scan: 314 copies in 93.9 ms total (about 3.1 ms per
-identifier, 277 shared hits plus 195 reads). The statement text matches the
-shipped probe's five equalities; a VALUES list stood in for the tick's temp
-idents table, which only feeds those same equalities. At 3 ms per identifier
-against a 17.1 s p95 build on 200 identifiers the extra COUNT is noise
-(during primary migration load, so conservative), and the kept-row contract
-is unchanged (the phase test pins kept rows while the count varies).
-
-Observability Evidence: `chunk_scanned_copies` rides the existing resweep
-span attribute and tick log line beside `chunk_kept_rows`; the
-`build_active_facts` phase histogram covers the added read with no new
-metric or stage. No staging statement in a tick reads more of the staging
-queue than one collapse budget (#11129): the collapse reads its bound from
-at most 50,001 seq-index entries and folds only the seq range it saw, and
-the residual read counts the queue exactly up to 50,000 rows. Past that,
-`remaining` is the visible seq span, an upper bound, and
-`remaining_upper_bound` is `true`. The oldest capture time the stamp uses is always exact.
-
 When the chunk applies only part of an activation's scope row, the tick turns
 the unapplied rest into fact rows and deletes the scope row in the same
 transaction (#11145), each converted row keeping the scope row's capture time

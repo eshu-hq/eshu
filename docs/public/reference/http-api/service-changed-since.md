@@ -94,30 +94,3 @@ service-to-repository-to-package-to-advisory join that is a tracked #1990
 follow-up, so their rows materialize once those joins exist. All six service
 evidence families now ship the emitter, category, delta surface, and a
 nil-tolerant loader seam.
-
-Performance Evidence: a request runs one resolve statement over the requested
-service id's lineage rows, reached through
-`service_materialization_generations_observed_idx` (`service_id` leading), with
-the grant joined through `ingestion_scopes_pkey`. It then runs one prior-generation
-primary-key probe, one counts statement over the two generations'
-`service_evidence_snapshots`, and one samples statement per non-empty
-classification bucket, each capped at `sample_limit + 1` keys. A 409 ambiguity
-answer runs only the resolve statement; a scoped not-found adds one `EXISTS`
-probe on `service_id`. Laptop-local `EXPLAIN (ANALYZE, BUFFERS)` on an
-80,492-row lineage table put the scope-aware resolve at about 0.04 ms slower
-than the single-pick resolve it replaced (median 0.047 ms before, 0.072 to
-0.084 ms after, under 0.3 ms in every sample); see
-(#6475). No whole-graph or
-cross-service scan is performed.
-
-Observability Evidence: each request emits one
-`query.freshness_service_changed_since` span carrying the service id, the since
-and current generation ids, the changed count, `unavailable`, and
-`eshu.service_changed_since.unattributed` (the diff read an unattributed legacy
-lineage). A `409` answer records `eshu.service_changed_since.ambiguous_scope_count`,
-a count and never the scope ids. A handler-level refusal records
-`eshu.service_changed_since.grant_refused=true` with
-`eshu.service_changed_since.grant_refused_reason` set to `empty_grant` or
-`not_granted` (the id holds lineage rows, none in a granted scope); the response
-body for either stays the ordinary `service_not_found`. The route adds no
-worker, queue, graph query, or metric label.

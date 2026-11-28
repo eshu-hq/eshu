@@ -88,26 +88,6 @@ artifacts.
 
 ## Helm Workspace Setup PVC Retry Proof
 
-No-Regression Evidence: baseline chart rendering ran `workspace-setup` as root
-with `drop: ALL`, copied `.eshuignore` directly to the final PVC path, and then
-ran `chown`, which failed on the default persistent-volume smoke and was not
-retry-safe after the final file existed. The fixed render runs as UID/GID
-`10001`, keeps `drop: ALL` with no added capabilities, creates `/data/.eshu`
-and `/data/repos`, and replaces `.eshuignore` through a temp file on the same
-data mount before `mv -f`. Verification covered
-`go test ./internal/runtime -run TestHelmWorkspaceSetupInitIsPersistentVolumeRetrySafe -count=1`,
-`go test ./internal/runtime -count=1`, `helm lint $ESHU_DEPLOY_CHECKOUT/helm/eshu`,
-Compose/Helm runtime parity, and a remote Docker proof on linux/amd64 using the
-runtime base image with `--cap-drop ALL`, `--read-only`, UID/GID `10001`, and
-the same persisted data/config/tmp mount shape; both first and retry setup
-reported `ok`. Terminal queue and row counts are not applicable because this
-change runs before any Eshu process starts.
-
-No-Observability-Change: the setup change adds no metric, span, structured log,
-status field, queue, graph write, worker, lease, batch, or runtime data
-contract. Operators diagnose it through Kubernetes init-container state, pod
-events, and the existing ingester probes after startup.
-
 ## Two-Team K8s Governance Proof
 
 `$ESHU_DEPLOY_CHECKOUT/scripts/run-k8s-two-team-governance-proof.sh` deploys the Helm chart to a local Kubernetes cluster,
@@ -124,33 +104,6 @@ default to `[]`, so an operator that does not opt in renders a byte-identical
 runtime. `helm/eshu/ci/governance-two-team-k8s.values.yaml` in the
 eshu-deploy checkout is test-only
 and is not part of a shipped runtime profile.
-
-No-Regression Evidence: the chart hooks are opt-in, empty-by-default Pod volume mounts. They add no
-Cypher, graph write, worker claim, lease, batch, queue, or concurrency knob and do not change the
-default-rendered Deployment runtime. A disposable single-node linux/amd64 Minikube v1.39.0 / Kubernetes
-v1.37.0 proof kept the two team views isolated with API/MCP parity, returned 404 for out-of-grant
-selectors and 401 for unauthenticated reads, applied four restricted NetworkPolicies, reached Ready,
-and removed the namespace. This proves rendered policy resources and bounded application behavior in
-that topology, not packet-level, managed-cluster, multi-node, arm64, or upgrade behavior. Scoped-token
-authorization remains the unchanged graph/SQL exercised by the merged scoped-read suites.
-
-No-Observability-Change: the proof reads existing spans, metrics, status, and the
-documented `/api/v0/repositories` and MCP responses; no telemetry, metric label,
-span, or status field is added or altered by the chart hooks.
-
-No-Regression Evidence: bundled NornicDB Helm render proof on Kubernetes 1.32
-showed the Deployment preserves the pinned image entrypoint, sets the
-`NORNICDB_ADDRESS` wildcard bind address, and exposes the charted HTTP and Bolt
-ports through the Service. A Linux amd64 Docker proof with the same pinned
-backend image and entrypoint-preserving environment reached HTTP health and
-accepted a Bolt TCP connection through published ports. This changes only the
-Kubernetes startup contract for the bundled graph backend; it does not change
-Eshu queue workers, graph query text, reducer batching, or API/MCP read paths.
-
-No-Observability-Change: the bundled NornicDB chart fix keeps the existing HTTP
-health probes, named `http` and `bolt` container ports, and Service targetPorts.
-Operators still diagnose the path through pod readiness, container logs, Service
-endpoints, and the existing graph-backed Eshu readiness checks.
 
 ## Discovery Advisory Playbook
 
@@ -170,26 +123,6 @@ then runs `docker compose down -v --remove-orphans` and asserts zero leftover
 containers, volumes, or networks. Two grep gates run before the boot: no
 `:?`-required env var in any demo compose file, and no `*_TOKEN` /
 external-provider `*_API_KEY` / cloud-credential env anywhere in the demo path.
-
-No-Regression Evidence: the demo overlay changes no runtime behavior of the
-existing services. It replays the same fixture corpus, cassette collectors, and
-`bootstrap-index`/reducer/projector binaries the B-7 golden-corpus gate already
-proves on every PR (`scripts/verify-golden-corpus-gate.sh`), on the pinned
-NornicDB backend `timothyswt/nornicdb-cpu-bge:v1.1.9`. Baseline: the golden
-gate's ~900s wall-clock budget over its 20-repo/17-collector corpus. The demo
-runs a smaller manifest-declared subset (6 repos, 9 cassette collectors), and
-the proof script drains every queue to terminal — its final maintenance pass
-asserts zero `fact_work_items` residual and zero `shared_projection_intents`
-non-terminal rows — before asserting the five answers. The concurrency knobs the
-one-shot orchestrator sets (`ESHU_LISTEN_ADDR`/`ESHU_METRICS_ADDR` ephemeral
-ports so its concurrent reducer and projector do not collide, plus a per-drain
-settle) match the golden gate's own settings and affect only the orchestrator
-container; no default-stack behavior changes.
-
-No-Observability-Change: the demo overlay adds no new metrics, spans, or log
-fields. It reuses the existing bootstrap-index, reducer, projector, API, and MCP
-telemetry; orchestrator drain progress is plain stdout, and queue-drain state is
-read from the existing `fact_work_items` and `shared_projection_intents` tables.
 
 ## Process Profiling
 

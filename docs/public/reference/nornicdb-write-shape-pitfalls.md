@@ -144,10 +144,6 @@ example inside the first `MERGE`'s own properties) is still caught. See the
 doc comments in `merge_then_create_repo_scan_test.go` for the complete,
 current list.
 
-No-Observability-Change: this entry and its guard are documentation and a
-build-time static check only. No runtime metric, span, log field, queue
-stage, worker knob, or graph-write route changes.
-
 ## Pitfall: An Uncorrelated `EXISTS {}` Guard Scans The Whole Label Per Row And Never Matches The Row Value
 
 ### Observed shape

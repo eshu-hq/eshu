@@ -88,94 +88,6 @@ For the supply-chain impact reducer, the practical implications are:
   reducer test MUST prove the new evidence path can produce a consumption
   decision.
 
-No-Regression Evidence: Cargo dependency coverage is guarded by
-`go test ./internal/parser/rust -run 'TestCargoDependencyCoverageMatrixMarksCargoFilesCovered|TestDefaultEngineParsePathCargo' -count=1`,
-`go test ./internal/parser/json -run 'TestDependencyCoverageMatrixIsStableAndExhaustive|TestDependencyCoverageCoveredFilesEmitDependencyRows' -count=1`,
-and `go test ./internal/reducer -run 'TestBuildPackageConsumptionDecisions(MatchesCargoRenamedPackage|KeepsCargoLockfileWithoutProofUnchained)|TestPackageWriterPersistsCargoLockfileEvidence|TestBuildSupplyChainImpactFindings(UsesCargoLockfileVersion|MarksCargoLockfileVersionKnownFixed|KeepsCargoManifestVersionRangeOnly)' -count=1`.
-The fixtures prove parser evidence, coverage-matrix truth, renamed Cargo
-package correlation, unproven lockfile-chain suppression, lockfile exact-version
-handoff, Cargo.toml range-only impact classification, and exact lockfile-version
-impact matching without graph, queue, or hosted runtime work.
-
-No-Observability-Change: Cargo coverage reuses existing parser payloads,
-`content_entity` dependency facts, package-consumption correlation facts,
-`reducer_supply_chain_impact_finding`, `match_reason`, and the existing
-`query.supply_chain_impact_findings` read span. It adds no metric instrument,
-span, log key, queue, reducer lane, graph write, scanner worker, or runtime
-configuration knob.
-
-No-Regression Evidence: JavaScript/TypeScript vulnerability parity for issue
-`#997` is guarded by `go test ./internal/parser/json -run
-'TestParsePackageJSONEmitsRuntimeDevOptionalAndPeerScopes|TestParsePackageLockEmitsExactVersionScopeFlags'
--count=1`, `go test ./internal/parser/nodelockfile -run
-'TestParseUnsupportedYarnBerryFeatureIsRecorded|TestParsePnpmLockfilePreservesOptionalAndPeerImporterScopes'
--count=1`, and `go test ./internal/reducer -run
-'TestBuildPackageConsumptionDecisionsRejectsUnsupportedYarnBerryFeature|TestBuildSupplyChainImpactFindingsProvesNPMFamilyLockfileExactVersions|TestBuildSupplyChainImpactFindingsKeepsNPMDevScopeVisible'
--count=1`. Provider-alert comparison remains a private validation path:
-compare sanitized aggregate counts and row-level mismatch classes against
-representative Dependabot alerts without committing provider payloads,
-repository names, package names, or alert URLs.
-
-No-Observability-Change: the `#997` parity work changes parser row metadata
-and reducer admission filters only. It reuses existing `content_entity`
-dependency facts, package-consumption correlation facts,
-`reducer_supply_chain_impact_finding`, `match_reason`, `dependency_scope`,
-`missing_evidence`, and `query.supply_chain_impact_findings`. It adds no
-metric instrument, span, log key, queue, reducer lane, graph write, scanner
-worker, route, MCP tool, or runtime configuration knob.
-
-No-Regression Evidence: remote Docker Compose JVM vulnerability parity for
-issue `#1065` was rerun after rebasing to `origin/main` `e7f71b75` with a
-clean-volume, bounded JVM slice of 3 repositories. The slice emitted 118 Maven
-dependency rows and 3 Gradle dependency rows, all classified as resolved; the
-Maven package-registry/advisory join produced 1 Maven package-consumption
-correlation after the reducer started requesting Maven `groupId:artifactId`
-manifest-coordinate candidates. Reducer-owned impact facts materialized as
-4 `affected_exact` / `maven_range_match`, 16
-`not_affected_known_fixed` / `maven_known_fixed`, and 8
-`possibly_affected` / `version_not_in_advisory_range` rows. The scoped
-Log4Shell API and MCP-mounted HTTP read both returned
-`ready_with_findings`, `fresh`, `truncated=false`, and 2
-`not_affected_known_fixed` findings with `match_reason=maven_known_fixed`.
-Provider-alert reconciliation was present as 18 aggregate `provider_only/open`
-rows for this slice. No private repository names, private package names,
-advisory payloads, alert URLs, hostnames, keys, or machine-local paths were
-recorded.
-
-Observability Evidence: the same `#1065` run used
-`scripts/verify_remote_e2e_runtime_state.sh` in representative mode and
-reported healthy API, MCP, ingester, projector, resolution-engine,
-workflow-coordinator, hosted collector, and scanner-worker services. The
-terminal scoped queue counts were `outstanding=0`, `in_flight=0`,
-`pending=0`, `retrying=0`, `failed=0`, `dead_letter=0`,
-`reducer_converging=0`, `pending_completeness=0`, and
-`blocked_completeness=0`. Fact work items were `209 succeeded`; workflow
-work items included scheduled AWS follow-up rows but no retry, failed, or
-dead-letter states. Filtered NornicDB logs for `UNWIND MERGE`, `SQLSTATE`,
-constraint, panic, fatal, and OOM patterns returned 0 matching lines. The
-path reuses existing parser-stage timing, package-consumption correlation
-facts, reducer supply-chain impact facts, readiness envelopes,
-`query.supply_chain_impact_findings`, runtime health routes, and
-remote-E2E verifier status output; no new metric, span, queue, worker, route,
-or graph-write shape was introduced.
-
-No-Regression Evidence: Swift Package Manager impact support is guarded by
-`go test ./internal/parser ./internal/parser/rust ./internal/parser/json -run 'Swift|PackageResolved|DependencyCoverage' -count=1`,
-`go test ./internal/collector/vulnerabilityintelligence ./internal/collector/vulnerabilityintelligence/vulnruntime -run 'SwiftURL|SwiftOSV|MapsSwiftOSV' -count=1`,
-and `go test ./internal/reducer ./internal/query -run 'Swift|SupplyChainImpactFindingQueryUsesDetectionProfileFilter|DecodeSupplyChainImpactFindingRowBackfillsLegacyPreciseProfile|AggregateQueriesUseListProfileAndSuppressionPredicates' -count=1`.
-The fixtures prove exact `Package.resolved` dependency evidence, OSV
-`SwiftURL` advisory normalization from source Git URLs, Swift
-semver range matching, precise read-model profile behavior, and fail-closed
-behavior for unsupported Swift dependency shapes without adding a new queue,
-graph write, or runtime knob.
-
-No-Observability-Change: Swift impact uses existing parser dependency facts,
-package-consumption correlation facts, `reducer_supply_chain_impact_finding`,
-`match_reason`, `missing_evidence`, source snapshot/readiness facts, and the
-existing `query.supply_chain_impact_findings` read span. It adds no metric
-instrument, span, log key, queue, reducer lane, graph write, scanner worker,
-route, MCP tool, or runtime configuration knob.
-
 ## Advisory Source Coverage
 
 Eshu collects advisory source truth from OSV, FIRST EPSS, CISA KEV, and NVD CVE
@@ -199,16 +111,6 @@ The GLAD adapter is parser-only with no runtime caller, and the workflow
 configuration rejects a `glad` target (#9992). Cache and freshness lifecycle
 for advisory snapshots is owned by the shared source interface in
 [#603](https://github.com/eshu-hq/eshu/issues/603).
-
-No-Regression Evidence: `go test ./internal/collector/vulnerabilityintelligence -run 'TestGitLab|TestParseGitLab|TestNewGitLab' -count=1`
-covers GLAD CVE/affected_package/reference envelope construction, GMS
-identifier fallback, advisory-identifier validation, package_slug validation,
-source-namespaced stable keys against OSV, compact multi-branch range
-parsing, prerelease and `+build` fixed-version preservation, blank/empty
-constraint rejection, unsupported-operator rejection, source snapshot
-generation invariance, GLAD to OSV fixed-version disagreement,
-GLAD to NVD CVSS severity disagreement, GLAD to OSV affected-range
-disagreement, and shared CVE correlation anchors for cross-source joins.
 
 ## Advisory Provenance
 
@@ -316,124 +218,6 @@ malformed advisory ranges, unsupported operators, Composer branch aliases, and
 `dev-*` branch evidence still fail closed as `possibly_affected` with explicit
 missing-evidence reasons instead of being treated as affected or safely fixed.
 
-No-Regression Evidence: `go test ./internal/reducer -run
-'TestBuildSupplyChainImpactFindingsMatches(PyPISpecifierSets|GoModulePseudoVersions|ComposerConstraints|RubyGemsPessimisticConstraint)|TestEvaluate(PyPIMatch|ComposerMatch|RubyGemsMatch)|TestBuildSupplyChainImpactFindingsFailsClosedForUnsupportedAndMalformedRanges'
--count=1` proves the cross-ecosystem matcher boundary without changing queue,
-graph, or API routing behavior.
-
-No-Observability-Change: the matcher expansion only changes in-memory
-supply-chain impact admission over facts the reducer already loads. It adds no
-route, MCP tool, queue domain, graph write, worker, runtime knob, metric
-instrument, or metric label. Operators continue to diagnose decisions through
-the existing `reducer_supply_chain_impact_finding` payload fields
-(`observed_version`, `requested_range`, `vulnerable_range`, `fixed_version`,
-`match_reason`, and `missing_evidence`), `SupplyChainImpactFindings` reducer
-counters, and the `query.supply_chain_impact_findings` span.
-
-No-Regression Evidence: `go test ./internal/reducer -run
-'TestBuildSupplyChainImpactFindings(UsesVendorRPMOSPackageEvidence|SkipsAmbiguousRPMOSPackageEvidence)'
--count=1` proves RPM queryformat evidence preserves EVR, distro, repository,
-PURL/BOMRef identity, and joins Red Hat advisories only for vendor-class RPM
-rows with matching source evidence. The RPM parser runs in the satellite
-since #8878, which owns its parser proof.
-
-No-Observability-Change: the RPM parser emits existing `vulnerability.warning`
-facts for raw rpmdb bytes, third-party repositories, unknown repositories, and
-ambiguous vendor origin, and the reducer uses existing supply-chain impact
-payload fields, evidence paths, reducer run spans, reducer execution counters,
-and API/MCP readiness envelopes. No new metric label, graph write, queue
-domain, route, or runtime knob was added.
-
-No-Regression Evidence: Ruby/Bundler vulnerability parity for issue `#1013`
-is guarded by `go test ./internal/parser/ruby -run 'TestParseGemfile' -count=1`
-and `go test ./internal/reducer -run
-'TestBuildSupplyChainImpactFindings.*RubyGems|TestBuildPackageConsumptionDecisions.*RubyGems'
--count=1`. These fixtures prove Gemfile manifest scope, Gemfile.lock exact
-versions, dependency-chain propagation, missing-chain non-guessing, git/path
-source ambiguity rejection, affected exact-version findings, known-fixed
-classification, and four-segment RubyGems version ordering without Postgres,
-graph, queue, scanner-worker, or hosted-runtime work.
-
-No-Observability-Change: the Ruby/Bundler parity change reuses existing
-parser dependency rows, package-consumption correlation facts,
-`reducer_supply_chain_impact_finding`, `match_reason`, `dependency_scope`,
-`dependency_path`, `missing_evidence`, and the supply-chain impact API/MCP
-readiness envelope. It adds no metric instrument, span, log key, queue,
-reducer lane, graph write, scanner worker, route, MCP tool, or runtime
-configuration knob.
-
-No-Regression Evidence: after rebasing PR #638 onto `origin/main`
-`1afcc154`, focused red tests reproduced the review gaps where
-`package_manifest` findings reported missing image/SBOM evidence and
-`impact_path` included explanation-only gaps such as `fixed_version`. After
-the fix, `go test ./internal/reducer -run
-'TestBuildSupplyChainImpactFindingsUsesOwnedLockfileVersion' -count=1` and
-`go test ./internal/query -run
-'TestBuildSupplyChainImpactExplanationReturnsRuntimePathAndMissingHops'
--count=1` passed on Go 1.26.3 darwin/arm64. The input shapes are in-memory
-fixtures: one advisory/affected-package/package-consumption path for the
-package-manifest guard, and one finding plus two runtime evidence facts for
-the explain path. No graph backend, reducer queue rows, or scanner worker rows
-are involved, and `go test ./internal/reducer ./internal/query
-./internal/storage/postgres ./internal/mcp -count=1` plus `go test ./...`
-passed after the rebase.
-
-No-Observability-Change: the review fix only changes missing-evidence
-classification and API response shaping. Operators continue to diagnose the
-path with the existing `reducer_supply_chain_impact_finding` payload,
-`EvidencePath`, `missing_evidence`, `runtime_reachability`,
-`query.supply_chain_impact_findings`, `query.supply_chain_impact_explanation`,
-and Postgres query instrumentation.
-
-No-Regression Evidence: `go test ./internal/reducer
-./internal/query ./internal/collector/vulnerabilityintelligence
--run 'TestSupplyChainImpact(Preserves|VendorAdvisory|FallsBack|Excludes)|TestPostgresSupplyChainImpactWriterSerializesProvenancePayload|TestDecodeSupplyChainImpactFindingRowPreservesProvenance|TestOSVRecordPreservesWithdrawnTimestamp'
--count=1` proves GHSA-vs-NVD severity provenance preservation, vendor
-advisory override for OS package classes, severity fallback when the
-highest-priority source lacks a CVSS score, withdrawn-advisory exclusion
-with the withdrawal timestamp still surfaced, multiple fixed-version
-branches preserved with originating source, payload serialization, query
-decoding, and OSV `withdrawn_at` capture.
-
-No-Observability-Change: the provenance work reuses the existing
-`query.supply_chain_impact_findings` span, the
-`reducer_supply_chain_impact_finding` fact kind, and the
-`SupplyChainImpactFindings` reducer counter. No new metric instrument,
-span, log key, queue, reducer lane, graph write, or runtime worker is
-introduced. Operators continue to use the supply-chain impact API truth
-envelope, the existing reducer outcome counters, and the
-`vulnerability.cve` / `vulnerability.affected_package` source-fact payloads
-to diagnose source coverage.
-
-No-Regression Evidence: `go test ./internal/reducer ./internal/query
-./internal/mcp -count=1` covers npm semver affected ranges, Maven vulnerable
-ranges, Maven known-fixed classification, range-only manifests, unsupported
-ecosystem fail-closed behavior with no impact finding, GLAD not-equal range
-matching, malformed installed-version and advisory-range reasons, impact fact
-serialization, impact read-model decoding, API result shaping, and MCP
-pass-through for the supply-chain impact envelope. The matcher is bounded to
-the active
-`(cve_id, package_id)` affected-package rows already loaded by the impact
-reducer plus the owned dependency/SBOM evidence for that package; it does not
-scan the public package universe.
-
-No-Observability-Change: the version-matching boundary reuses the existing
-`SupplyChainImpactFindings` reducer counter,
-`reducer_supply_chain_impact_finding` fact kind, impact `EvidencePath`,
-`missing_evidence`, `match_reason`, and the
-`query.supply_chain_impact_findings` span. Operators diagnose decisions from
-the same impact finding payload and readiness envelope; no new queue,
-collector, graph write, metric instrument, or runtime worker is introduced.
-
-No-Observability-Change: the GLAD adapter emits the existing
-`vulnerability.cve`, `vulnerability.affected_package`,
-`vulnerability.reference`, and `vulnerability.source_snapshot` fact kinds. It
-adds no new metric instrument, span, log key, queue, reducer lane, graph
-write, or runtime worker. Operators use the `vulnerability.source_snapshot`
-`source`/`ecosystem`/`complete` fields and the readiness envelope to diagnose
-coverage; as of collector #125 the collector fills `response_digest` on every
-source snapshot (eshu-hq/eshu-collector-vulnerability-intelligence#125).
-
 ## Derived Advisory Target Planning
 
 The workflow coordinator can derive bounded OSV package-version targets from
@@ -463,15 +247,6 @@ dependency planner. Those target families need a separate source reader over
 `vulnerability.os_package` and `sbom.component` facts so the planner can prove
 package ecosystem, installed version, subject attachment, and vendor/source
 context before issuing advisory queries.
-
-No-Regression Evidence: `go test ./internal/coordinator/... -run 'TestVulnerabilityIntelligenceWorkPlanner(DerivesOSVTargetsAcrossSupportedEcosystems|ReportsSkippedDerivedTargetReasonsByEcosystem|DerivesOSVTargetsForExactOwnedVersions|DerivesOSVTargetsForExactHexVersions|HonorsFullCorpusDerivedTargetLimit|BatchesDerivedVersionsByPackage|BatchesDerivedQueriesAcrossPackages|KeepsDerivedBatchScopesIndexSafe|EncodesSwiftSourcePackageScopes|SkipsSwiftWithoutSourceURL|EncodesPubPackageScopes|SanitizesSwiftSourceLocations)|TestServiceRunActiveMode(PassesOwnedPackageEvidenceToVulnerabilityPlanner|SurfacesVulnerabilityDerivedBudgetExhaustion|SinglePassVulnerabilityDerivedBudgetDoesNotAdmitNextBucket)' -count=1`, `go test ./internal/workflow -run 'TestVulnerabilityIntelligenceCollectorConfigurationAcceptsDerivedSupportedEcosystems' -count=1`, and `go test ./internal/collector/vulnerabilityintelligence/vulnruntime -run 'TestClaimedSourceResolvesDerived(OSVTarget|OSVTargetBatch|OSVTargetQueryBatchAcrossPackages|SwiftOSVTarget|PubOSVTarget|OSVTargetsAcrossSupportedEcosystems)|TestHTTPProviderMapsSwiftOSVQueriesToSwiftURL' -count=1` prove exact target admission, skipped reasons, rotation, bounds, single-pass planning, and runtime batch resolution without live network calls.
-
-No-Observability-Change: derived advisory target planning reuses existing
-workflow runs, work items, claim status rows, `requested_scope_set`, coordinator
-reconcile metrics, vulnerability-intelligence observe/fetch spans, observation
-counter, fetch-duration histogram, facts-emitted counter, rate-limit counter,
-source snapshot facts, and `/api/v0/index-status`. No metric label carries
-package names, versions, PURLs, URLs, repository names, or credentials.
 
 ## Provider Alert Parity Gate
 

@@ -73,10 +73,6 @@ past the dossier read bound (itself a bounded scan; the list reports
 incoming deployment-artifact edges, repository dependency rows, and provisioning
 source chains, sorted by relationship type then source.
 
-No-Regression Evidence (#10656): the count change is in-memory only over rows already read: `downstream_entries` sums both list lengths and `downstream_repository_count` dedupes by repo_id in one O(n) pass with no new query or bound change. Measured on in-memory fixtures (`TestServiceStoryDownstreamCountDedupesSharedRepository`, six-case `TestServiceStoryDownstreamCountLowerBoundCases`) and the focused suites (`./internal/query/service/`, `./internal/query/entity/`, `./internal/query/`, `./internal/mcp/`, `./internal/mcp/service/`, `./cmd/api/`, all exit 0). Safe: the flag reuses the existing truncation bools.
-
-No-Observability-Change (#10656): no new metric, span, or log line; the existing `result_limits.truncated` and `raw_context_limits` entries observe the bounded reads.
-
 A name that matches several workloads returns HTTP 409 with `error.code=ambiguous`, `data=null`, and
 candidates that each carry a `next_selector` (the `service_id` to pass next). It never picks the first match; `repo` separates only services in different repositories. A candidate marked `legacy_id: true` is a leftover name-only workload from the identity change; see [Service story ambiguity](selector-and-read-failures.md#service-story-ambiguity-8797).
 
@@ -113,45 +109,12 @@ The count is an exact statement-snapshot aggregate over facts in the active
 generation of each scope (superseded generations, tombstoned facts, and other
 fact kinds never count). Migration 122 adds a partial index over exactly that predicate so the count is index-only.
 
-Performance Evidence: on a disposable postgres:18.6 fixture of 900,000
-`fact_records` rows (100 scopes, three generations each, one active; about
-one third documentation facts, of which 10,000 in the active generations carry
-no refs), the statement dropped from 107.5 ms median (seq/heap scan of every
-active documentation fact, ANY-array kind filter) to 13.2 ms median with the
-partial index (custom plan) and 13.8 ms median forced-generic plan, seven
-interleaved runs with alternating first mover, index 328 kB. The kinds are inlined
-as SQL literals because `fact_kind = ANY($1)` cannot be proven to imply the
-index predicate in a generic plan, and the cached-statement driver may adopt
-one. `TestDocumentationSourceOnlyUsesPartialIndexLive` asserts the index is
-chosen in both plan modes, and `TestDocumentationSourceOnlyIndexMatchesQuery`
-fails if the Go kind list or ref predicate drifts from the migration. The
-ingest cost is one btree entry for a matching row only (documentation facts with
-no refs); other rows evaluate `fact_kind IN (...)` and skip the index.
-
 Proof commands for this change are in (#7126).
-
-No-Observability-Change: the read keeps its `count_documentation_source_only_facts`
-span; only the statement text and its index change. No metric, log key, queue,
-worker, or runtime knob changes.
-
-No-Regression Evidence:
 
 ```bash
 cd go && go test ./internal/query -run 'Test(DocumentationHandlerExplainsSourceOnlyDocumentationFacts|ContentReaderDocumentationFindingsReportsSourceOnlyDocumentationFacts|BuildStoryTargetDocumentationExplainsSourceOnlyDocumentationFacts|BuildDocumentationSourceOnlySQLStaysAggregateOnly|GetServiceStorySurfacesTargetLinkedExternalDocumentation|GetRepositoryStorySurfacesTargetLinkedExternalDocumentation|GetServiceStoryPreservesMissingExternalDocumentationCorrelation|DocumentationPayloadDoesNotMatchGenericMentionWithoutTargetRef)' -count=1
 cd go && go test ./internal/mcp -run 'TestDispatchToolServiceStoryPreserves(SourceOnlyDocumentationReadback|MissingDocumentationReadback|TargetDocumentationReadback)' -count=1
 ```
-
-Observability Evidence: service story records the target-documentation read
-inside the existing `service_query.stage_completed` event for
-`documentation_overview` with `has_target_documentation`,
-`target_documentation_finding_count`, and `error` attributes. Repository story
-emits a bounded `repository_query.stage_completed` event for the
-`target_documentation` stage with `has_result`, `finding_count`, and `error`.
-The read model uses existing Postgres spans for `list_documentation_findings`
-and `list_documentation_target_facts`, plus the aggregate-only
-`count_documentation_source_only_facts` span and the same HTTP/MCP truth
-envelope and error reporting. No reducer queue, graph write, collector,
-worker, metric label, runtime knob, or deployment setting changes.
 
 Service and repository story `support_overview` may include `target_support`
 when a Jira work-item link, a Jira record or transition of a linked issue, or a
@@ -227,59 +190,12 @@ a story shows no support; the service event also logs `repository_workload_count
 `repository_defines_target`, and `repository_defines_error` when the graph read
 failed.
 
-Performance Evidence: since #7464 the Jira record and transition read is a third
-bounded statement served by migration 152 and the new migration 155 index over
-the issue id: 9.7 ms and 6,959 buffers at 50,000 links against 952 ms and 344,516
-without it, and about 45 ms against 1.04 s with 100 transitions on each of 5,000
-linked issues. The source-only count now subtracts linked issues (26 to 48-51 ms
-on the plan-proof corpus), a cost only a story that found no evidence pays. See
-(#7464).
-
-Performance Evidence: since #7463 the PagerDuty routing read is a second bounded
-statement served by the existing migration 003 indexes (no new migration), and
-the source-only count carries the correlation set, read per active generation. At
-about one million facts and 24 retained generations the routing read measures
-0.4 ms custom and 0.2 ms generic, and the source-only count 75 to 230 ms.
-The measurements, rejected shapes and proof commands are in
-(#7463).
-
-Performance Evidence: migration 123 adds a partial index over the twelve support
-kinds (non-tombstoned), and the source-only statement carries those kinds as a
-literal `IN` list inside its per-(scope, kind) LATERAL so the planner proves the
-index predicate in custom and generic plans
-(`TestServiceStoryTargetSupportUsesSupportKindsIndexLive`); the #7126
-measurements are in (#7126). The row reads are single-kind probes
-served by migration 152 (links) and migration 155 (record and transition issue
-ids). Ingest cost: migration 123 adds one btree entry per non-tombstoned
-support-kind fact, migration 152 one more per non-tombstoned
-`work_item.external_link`, migration 155 one per non-tombstoned `work_item.record`
-or `work_item.transition`; other kinds pay none of them.
-
 Proof commands for this change are in (#7126).
-
-No-Regression Evidence:
 
 ```bash
 cd go && go test ./internal/query -run 'Test(GetServiceStorySurfacesTargetLinkedSupportEvidence|GetServiceStoryPreservesMissingSupportCorrelation|GetRepositoryStorySurfacesTargetLinkedSupportEvidence|BuildStoryTargetSupport|BuildServiceStoryTargetSupportSQL|BuildRepositoryStoryTargetSupportSQL|ContentReaderServiceStoryTargetSupportReportsSourceOnlySupportFacts)' -count=1
 cd go && go test ./internal/mcp -run 'TestDispatchTool(ServiceStoryPreservesTargetSupportReadback|RepoStoryPreservesTargetSupportReadback)' -count=1
 ```
-
-Observability Evidence: service story records support readback in
-`service_query.stage_completed` with stage `support_target_evidence`,
-`has_result`, `target_support_evidence_count`, `target_support_ambiguous_count`,
-`target_support_missing_reason`, `repository_workload_count`,
-`repository_defines_target`, `repository_defines_error` (when the graph read
-failed), and `error`. Repository story emits `repository_query.stage_completed`
-for `target_support` with `has_result`, `evidence_count`,
-`target_support_ambiguous_count`, `target_support_missing_reason`, and
-`error`. The service story also runs one bounded graph read per story, the
-repository's `DEFINES` workloads with the target sorted first, `LIMIT 3`. The
-Postgres read model uses the existing `postgres.query` span family with operation
-`list_service_story_target_support` against active `fact_records`; the
-source-only fallback is an aggregate count over the same active support fact
-kinds and does not return row payloads. No collector, reducer queue, graph
-write, metric instrument, runtime flag, or deployment setting changes; #7138
-adds the one graph read above and migration 152's index.
 
 Repository story uses the same repository deployment-evidence read path as
 repository context and service story. When repository-scoped deployment evidence
@@ -298,23 +214,6 @@ provider runs, ambiguous artifacts, and digest/image evidence use the same
 reason classes across the CI/CD endpoint, repository story, service story, and
 MCP transport.
 
-No-Regression Evidence: `go test ./internal/query -run 'TestLoadRepositoryScopedCICDEvidenceUsesBoundedRepositoryScope|TestBuild(Repository|Service)StoryResponsePreservesCICDEvidenceSummary' -count=1` fails if repository or service stories stop using a bounded repository-scoped CI/CD readback or stop preserving the CI/CD evidence classes returned by that readback.
-
-Observability Evidence: repository and service story CI/CD readback uses one
-repository-anchored reducer fact read with `limit+1` truncation probing plus the
-existing repository-scoped content file lookup for workflow files. It emits the
-same stage-completed log shape for `repository_story/ci_cd_evidence` and
-`service_story/ci_cd_evidence` with `has_result` and `error`; no graph traversal, broad
-graph scan, graph write, queue, worker, metric instrument, metric label, or
-runtime knob is added.
-
-No-Regression Evidence: issue #1461 reproduced on current `main` with a
-repository story fixture containing one repository-scoped deployment evidence
-artifact and no materialized workload. The failing baseline returned
-`deployment_surface_unknown`; after the fix, this command returns one deployment
-evidence row, clears only `deployment_surface_unknown`, and leaves the workload
-limitation intact.
-
 ```bash
 go test ./internal/query -run 'Test(GetRepositoryStoryUsesReadModelDeploymentEvidence|BuildRepositoryStoryResponseSummarizesRepositoryOnlyDeploymentEvidence|BuildRepositoryStoryResponseDoesNotMarkDeploymentUnknownWhenWorkloadHasDeliveryEvidence)' -count=1 -timeout=60s
 ```
@@ -332,31 +231,16 @@ NornicDB-compatible `GraphQuery` boundary and the content read model before
 graph fallback. No reducer queue, graph write, or worker row is involved; the
 terminal row count is one deployment evidence artifact read for the repository.
 
-Observability Evidence: repository story now emits a bounded
-`repository_query.stage_completed` event for the `repository_story` /
-`deployment_evidence` stage with `has_result` and `error` attributes. Existing
-route envelope truth metadata, HTTP status behavior, graph/content timing
-instrumentation, and MCP envelope dispatch stay unchanged. No metric label,
-collector, queue worker, runtime knob, or deployment setting changed.
-
 `support_overview.spec_count` uses the same bounded API-surface evidence as
 `api_surface.spec_count`. When graph-backed API evidence has spec paths but no
 precomputed scalar count, story synthesis derives the count from those paths
 instead of reporting zero in support overview or in the human narrative string.
-
-No-Regression Evidence:
 
 ```bash
 cd go && go test ./internal/query -run 'Test(GetServiceStoryReadbackAlignsSupportOverviewSpecCountWithAPISurface|ServiceStorySupportOverviewUsesAPISurfaceSpecPathCount|BuildServiceStoryResponseNormalizesAPISurfaceOnce)' -count=1 -race
 cd go && go test ./internal/query ./internal/mcp -count=1
 cd go && go test ./internal/mcp -run TestDispatchToolServiceStoryPreservesSpecCountConsistency -count=1
 ```
-
-No-Observability-Change: service story spec-count alignment reuses the
-already-loaded bounded `api_surface` map during response assembly. It adds no
-new graph, Postgres, MCP dispatch, queue, collector, or runtime call; the
-existing `service_query.stage_started` and `service_query.stage_completed`
-events still cover the `graph_api_surface` and `overview_assembly` stages.
 
 Service story `code_to_runtime_trace.image_package` attaches supply-chain
 evidence only when a target deployment image reference resolves to an exact
@@ -389,42 +273,21 @@ collector targets use `oci_registry_target_unreadable` with the bounded
 canonical identity use `container_image_identity_scanned_missing`. SBOM gaps
 remain separate attachment reasons such as `sbom_attachment_missing`.
 
-No-Regression Evidence:
-
 ```bash
 cd go && go test ./internal/query -run 'TestServiceStorySupplyChainEvidence(AttachesExactImageAndSBOM|ReportsRepoOnlyHelmValuesImageRef|ExplainsRepoOnlyImageCandidate|ExplainsOCIRegistryTargetOutsideScope|BoundsImageRefLookups)|TestExplainContainerImageCandidateQueryUsesBoundedOCIScopeReadModel|TestContainerImageIdentityQueryUsesActiveFactReadModel' -count=1
 cd go && go test ./internal/mcp -run TestDispatchToolServiceStoryPreservesSupplyChainTrace -count=1
 cd .. && scripts/test-verify-remote-e2e-target-story.sh
 ```
 
-Observability Evidence: service-story supply-chain enrichment records a
-`supply_chain_evidence` stage through the existing
-`service_query.stage_started` and `service_query.stage_completed` log events
-with image-ref, evidence, and missing-reason counts. It uses bounded Postgres
-read-model list calls plus one repository-id-scoped OCI scope/work-item/warning
-explanation query for each missing tagged or digested candidate. It adds no
-worker, queue, graph write, metric instrument, metric label, or deployment
-knob.
-
 Service story derives `support_overview.spec_count` from the same bounded
 `api_surface` aggregate and `spec_paths` evidence used by
 `api_surface.spec_count`, so API and MCP readbacks do not report different
 OpenAPI spec counts in the same service dossier.
 
-No-Regression Evidence:
-
 ```bash
 cd go && go test ./internal/query -run 'TestServiceStoryDossierUsesAggregateAPICountsAndSpecPaths|TestGetServiceStorySpecCountsAgreeAcrossAPISurfaceAndSupportOverview' -count=1
 cd go && go test ./internal/mcp -run TestDispatchToolServiceStorySpecCountsMatchQueryReadback -count=1
 ```
-
-No-Observability-Change: the route keeps the existing `service_query.stage_*`
-structured stage logs under `operation=service_story`, including
-`graph_api_surface`, `service_evidence_content`, `documentation_overview`,
-`deployment_evidence`, and `overview_assembly`, plus existing HTTP envelope
-truth/error reporting. The change only aligns response synthesis from already
-bounded API-surface evidence and adds no graph query, collector call, queue
-worker, metric instrument, span name, or deployment knob.
 
 ## Story read cost (#7126)
 

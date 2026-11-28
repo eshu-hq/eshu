@@ -182,55 +182,6 @@ but have a git remote URL group from the org/owner segment of that remote
 includes `repository_group_evidence_missing` instead of forcing a heuristic
 group.
 
-No-Regression Evidence: `go test ./internal/query -run 'TestRepositoryListExposesSourceBackedGroupEvidence|TestOpenAPIRepositoryDocumentsGroupEvidenceFields|TestListRepositoriesGroupsByDependencyCluster|TestListRepositoriesScopedDependencyClusterMembership|TestRepositoryDependencyCluster' -count=1`
-proves graph-backed repository rows expose grouping evidence, dependency rows
-stay distinguishable, missing evidence is explicit, the OpenAPI schema documents
-the new fields with correct enum values for `group_source` (including
-`dependency_cluster`) and `group_kind` (including `cluster`), and the
-end-to-end handler assigns the right cluster keys. `npm run console:test -- --run
-apps/console/src/api/repoCatalog.test.ts
-apps/console/src/pages/RepositoriesPage.test.tsx` proves the console loader and
-Repositories page consume the source-backed fields.
-
-Observability Evidence: the dependency-edge pre-pass
-(`repository.loadRepositoryDependencyEdges`, via
-`resolveRepositoryDependencyEvidence`) issues one bounded
-`MATCH (s:Repository)-[:DEPENDS_ON]->(t:Repository) … LIMIT 50001` query per
-`GET /api/v0/repositories` call that reaches the graph backend (50001, one
-past the 50000-edge bound, so a truncated read is detectable). This same
-read backs both the dependency-cluster grouping above and the repository
-list's `is_dependency` field (and the catalog's). For unscoped callers,
-including `GET /api/v0/catalog`, it first runs the relationship-type count
-`MATCH ()-[r:DEPENDS_ON]->() RETURN count(r)` and skips the edge scan when the
-graph holds no `DEPENDS_ON` edges. An empty edge set means no clusters and
-`is_dependency=false` for every row, so the skip is exact and is not reported
-as degraded. Scoped callers always run the grant-predicated scan. It is
-instrumented with the existing
-`startRepositoryQueryStage` / `Done` timer (operation=`repository_list`,
-stage=`dependency_cluster_edges`), which emits
-`repository_query.stage_started` and `repository_query.stage_completed` log
-events carrying `duration_seconds`, `cluster_count`, `edge_count`,
-`truncated`, `error`, `edge_scan_skipped`, and `edge_transfer_capped`. The
-unscoped read groups edges by source repository. When the whole-graph
-`DEPENDS_ON` count, which includes Workload edges, is above the 50,000-edge
-bound or could not be read, it first fetches each source repository's edge
-count (`edge_transfer_capped=true`). If those counts exceed the bound, it
-fetches only the source groups holding the first 50,000 edges and reports the
-read truncated; otherwise the answer is complete and costs one extra
-statement. A probe failure still runs the
-scan and emits a `repository_query.dependency_cluster_probe_failed` warning;
-a scan failure also emits `repository_query.dependency_cluster_scan_failed`
-with the error text. On a query error or truncation the handler
-degrades: `is_dependency` and dependency-cluster grouping fall back to
-non-cluster grouping (visible via `group_source=missing_evidence`) rather
-than failing the request, and a dedicated structured warning,
-`repository_query.dependency_edges_degraded` (with `operation`,
-`edge_count`, `truncated`, `error`), fires alongside the
-`dependency_marker_evidence_incomplete` `partial_reasons` entry documented
-above -- never the `truncated` field, which means something unrelated (more
-pages, not incomplete auxiliary evidence). No new metric label, queue
-work, collector call, Postgres read, or runtime knob is added.
-
 `GET /api/v0/repositories/by-language?language=typescript&limit=100&offset=0`
 returns `repository_count`, `file_count`, normalized language aliases, and a
 bounded repository page from the Postgres content index. Use `limit=0` when a
@@ -245,20 +196,6 @@ currently include:
 aggregate repository and file counts for indexed language buckets. This is the
 fast "what languages exist?" surface for MCP and API callers; it avoids fetching
 every repository and then calling repository coverage one by one.
-
-Performance Evidence: platform-qa baseline before this read model required 797
-`get_repository_coverage` fan-out calls for a full language count. A direct
-aggregate over 99,552 `content_files` rows took 94.472 ms before the
-`content_files(language, repo_id)` index, so the API path keeps language inventory server-side instead of pushing the
-loop into MCP clients. The index supports language-filtered reads; PostgreSQL
-can still choose a sequential scan for unfiltered inventory, as the #7247
-QA plan did on 145,050 files.
-
-Observability Evidence: `ContentReader` wraps the new count, list, and
-inventory queries in existing `postgres.query` spans with `db.operation` set to
-`count_repositories_by_language`, `list_repositories_by_language`, or
-`repository_language_inventory`; responses include `limit`, `offset`, and
-`truncated` so slow or incomplete calls are diagnosable from traces and payloads.
 
 The repository story `coverage_summary` and the
 `GET /api/v0/repositories/{repo_id}/stats` coverage contract, including the
@@ -301,21 +238,6 @@ is `not_listed` (#8454), the block also carries the upstream probe verdict
 successor resolves to a selected scope (`successor_selected`); otherwise all
 three read null and false, never as evidence. Scoped tokens
 get the same shape; a repository outside the grant 404s like every route.
-
-Performance Evidence: the single-scope composite read (resolve scope,
-generation lookup, stage counts, shared-projection pending) is proven at
-2.5ms full shape against a 20,000-scope/150,000-work-item/60,000-shared-intent
-synthetic corpus, with the shared-projection lookup keyed on `repository_id`
-(0.018ms) rather than `generation_id` alone (2.3ms, degrades with the global
-pending backlog); see
-`go/internal/storage/postgres/README.md#repo-freshness-single-scope-composite-read-5143`
-for the full evidence.
-
-Observability Evidence: every read records
-`eshu_dp_repository_freshness_query_duration_seconds` and
-`eshu_dp_repository_freshness_query_errors_total` (X1 row in
-`docs/public/observability/telemetry-coverage.md`), proven by an OTEL
-SDK-backed test in `go/internal/storage/postgres/repository_freshness_test.go`.
 
 `GET /api/v0/repositories/{repo_id}/tree` reconstructs the repository directory
 layout from the content-store file index (`content_files`). It resolves the
@@ -416,19 +338,6 @@ discovers local git refs via `git for-each-ref` and emits them into the content
 store's `repository_refs` table, enabling the same branches+tags response as
 remote-collected repos. Repositories that are not git repos still fall through
 to the legacy indexed-commit fallback.
-
-No-Regression Evidence: repository ref persistence writes at most one stale-row
-delete plus one bounded upsert per repository generation, keyed by
-`(repo_id, ref_kind, name)` and sized by Git branch and tag count rather than
-file or entity count. Focused tests cover source-backed branch and tag responses,
-selected-ref acceptance/rejection, repository ref schema bootstrap, writer upsert
-counts, projector materialization, and collector ref parsing/fact payloads.
-
-No-Observability-Change: the existing projector `content_write` stage remains
-the operator-facing timing span/metric path, and the writer now logs
-`prepare_repository_refs` and `upsert_repository_refs` stage rows plus
-`content_repository_ref_count` so ref writes are visible without adding a new
-runtime surface.
 
 Repository responses should be treated as:
 
