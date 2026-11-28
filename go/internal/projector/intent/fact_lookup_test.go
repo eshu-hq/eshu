@@ -50,6 +50,20 @@ func TestFactLookupReturnsNoMatchForEmptyGeneration(t *testing.T) {
 	}
 }
 
+func TestFactLookupEmpty(t *testing.T) {
+	t.Parallel()
+
+	if !NewFactLookup(nil).Empty() {
+		t.Fatal("NewFactLookup(nil).Empty() = false, want true")
+	}
+	if !NewFactLookup([]facts.Envelope{}).Empty() {
+		t.Fatal("NewFactLookup(empty slice).Empty() = false, want true")
+	}
+	if NewFactLookup([]facts.Envelope{{FactID: "f1", FactKind: "kind_a"}}).Empty() {
+		t.Fatal("NewFactLookup(non-empty).Empty() = true, want false")
+	}
+}
+
 // TestFactLookupFirstMatchingKindPredicateEvaluatesPerDistinctKind proves the
 // registry-lookup predicate is called once per DISTINCT kind present, not once
 // per fact — the whole point of routing open-registry probes (the

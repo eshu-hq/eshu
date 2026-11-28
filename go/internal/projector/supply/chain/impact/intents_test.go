@@ -71,6 +71,7 @@ func TestBuildSupplyChainImpactReducerIntentReasonBySourceKind(t *testing.T) {
 		{"security alert", facts.SecurityAlertRepositoryAlertFactKind, "provider security alert evidence observed"},
 		{"package identity", chain.PackageRegistryPackageFactKind, "package registry identity observed"},
 		{"SBOM component", chain.SBOMComponentFactKind, "SBOM package evidence observed"},
+		{"SBOM document", chain.SBOMDocumentFactKind, "SBOM document evidence observed"},
 		{"suppression", chain.VulnerabilitySuppressionFactKind, "vulnerability suppression evidence observed"},
 		{"OCI manifest", chain.OCIImageManifestFactKind, "OCI image subject evidence observed"},
 		{"OCI referrer", chain.OCIImageReferrerFactKind, "OCI image subject evidence observed"},
@@ -95,7 +96,7 @@ func TestBuildSupplyChainImpactReducerIntentReasonBySourceKind(t *testing.T) {
 
 // TestBuildSupplyChainImpactReducerIntentEarliestAcrossKinds proves the
 // anchor is the earliest accepted fact in original generation order across
-// all twelve candidate kinds, not the earliest fact of the first-checked
+// all thirteen candidate kinds, not the earliest fact of the first-checked
 // kind.
 func TestBuildSupplyChainImpactReducerIntentEarliestAcrossKinds(t *testing.T) {
 	t.Parallel()
@@ -282,45 +283,5 @@ func TestBuildSupplyChainImpactReducerIntentSourceSystemPrefersSourceRef(t *test
 	if intent.SourceSystem != "vulnerability_intelligence" {
 		t.Fatalf("intent.SourceSystem = %q, want the trimmed SourceRef.SourceSystem to win over CollectorKind %q",
 			intent.SourceSystem, "osv_scanner")
-	}
-}
-
-// TestBuildSupplyChainImpactReducerIntentSBOMDocumentOnlyRemovalNoIntent
-// characterizes #11097 acceptance criterion 5: sbom.document is not in
-// candidateFactKinds, so a generation that removes SBOM components and leaves
-// only an sbom.document (or an empty generation) enqueues no
-// supply_chain_impact intent on that scope. Tracked in #11689 so #11097 stays
-// focused on the package provenance bound.
-func TestBuildSupplyChainImpactReducerIntentSBOMDocumentOnlyRemovalNoIntent(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name      string
-		envelopes []facts.Envelope
-	}{
-		{
-			name: "sbom.document only (components removed)",
-			envelopes: []facts.Envelope{
-				{
-					FactKind: chain.SBOMDocumentFactKind,
-					FactID:   "sbom-doc-1",
-					Payload: map[string]any{
-						"document_id": "doc-removed-1",
-					},
-				},
-			},
-		},
-		{
-			name:      "empty generation after SBOM document removal",
-			envelopes: nil,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			lookup := projectorintent.NewFactLookup(tc.envelopes)
-			if intent, ok := BuildSupplyChainImpactReducerIntent("sbom://example/image", "gen-2", lookup); ok {
-				t.Fatalf("expected no supply_chain_impact intent when %s, got %+v", tc.name, intent)
-			}
-		})
 	}
 }

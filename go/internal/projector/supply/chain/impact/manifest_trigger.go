@@ -13,7 +13,7 @@ import (
 
 // The manifest-dependency trigger (#9874). A git generation that changes a
 // manifest or lockfile carries content_entity dependency rows but none of the
-// twelve candidate kinds, so impact matching never re-ran for it. The marker
+// thirteen candidate kinds, so impact matching never re-ran for it. The marker
 // intent asks the reducer to reopen the scopes that hold advisory evidence for
 // the changed packages; it does not ask for a findings pass of its own.
 const (
