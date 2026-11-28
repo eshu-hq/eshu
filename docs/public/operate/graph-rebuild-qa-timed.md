@@ -56,9 +56,18 @@ All must hold, else NO-GO:
    `work_item_ids`, `scope_id`, `stage`, or `failure_class`, plus a `reason`
    and an `idempotency_key`; it has no `domain` selector). To replay one
    domain, list its rows with `POST /api/v0/admin/dead-letters/query`
-   (`domain` filter) and pass the returned ids as `work_item_ids`. Only a pair that dead-letters again after the
-   replay may be named-accepted, with owner sign-off and a linked cause for
-   each pair. Never silently delete a row. A sign-off given on a census older
+   (`domain` filter) and pass the returned ids as `work_item_ids`. The route
+   replays at most `limit` rows and `limit` defaults to 100 when unset, so set
+   `limit` explicitly and repeat the call, each time with a fresh
+   `idempotency_key`, until the census count for the pair is zero. A pair
+   with a failure class in the unsafe-replay set (`input_invalid`,
+   `unsafe_payload`, and the manual-review triage classes) is refused or
+   skipped unless `force` is set. List those rows separately: a skipped row is
+   not a replay re-failure. Each needs an explicit `force` decision after the
+   cause is addressed, or a named accept with owner sign-off and a linked
+   cause. Only a pair that dead-letters again after the replay may be
+   named-accepted on the re-failure path, with owner sign-off and a linked
+   cause for each pair. Never silently delete a row. A sign-off given on a census older
    than the window is void: take the census again at booking. At booking, read
    the deployment environment on the reducer and confirm the poison-liveness
    auto-retry switch (see
@@ -83,7 +92,9 @@ All must hold, else NO-GO:
      its collector), and the projector queue drains only while it runs. Resolve
      the producer list live, the same discovery-gated way execution step 1
      resolves the graph writers. Each collector runtime and the workflow
-     coordinator go to zero, webhook intake stops queueing triggers, and the
+     coordinator go to zero, webhook intake stops queueing triggers (drain or
+     clear any trigger queued before `t_freeze`: with the handoff on and
+     scheduled sync off, the ingester still claims those), and the
      ingester's own collection is switched off with
      `ESHU_REPO_SCHEDULED_SYNC_ENABLED=false` (startup refuses that setting
      unless `ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED=true`; see the
@@ -199,7 +210,12 @@ GROUP BY 1, 2;
 
 Replace the placeholder with the same signed-off list. With no signed-off
 pairs, delete this whole second statement from `poll.sql`: an empty `IN ()` is
-a syntax error too, and a poll that errors is an abort. Arrivals above a pair's budget abort the run.
+a syntax error too, and a poll that errors is an abort. Arrivals above a
+pair's budget abort the run. The budget assumes the 24-hour historical arrival
+rate holds during the window. A full re-projection may produce arrivals faster
+per scope than that history, so the abort is conservative: a breach is a
+signal to look at the pair, and the owner may rule on it, but the run does not
+count as passed until then.
 
 `advisory_group_winners_watermark_stale` is not eligible for exclusion. The
 code defines it as the signal that the winners maintainer is down
@@ -374,8 +390,9 @@ predicate in [The clock](#the-clock) returns a row. Then restore:
    instead. The `system` database on the claim, with its users and roles, was
    not touched by the rebuild.
 4. Compare every number from copy step 1. Leave the writers at zero for now.
-5. Submit the `recover-generations` call from the next section now, with the
-   writers still at zero and the API up. Then scale the writers back up (the
+5. Unless the owner ruled otherwise under entry criterion 6, submit the
+   `recover-generations` call described in the paragraph after this list now,
+   with the writers still at zero and the API up. Then scale the writers back up (the
    ingester with its collection still off; the other producers stay frozen).
 6. Keep `eshu-neo4j-dump` until the owner confirms the graph. Then delete it
    (50 GiB, and the class deletes the disk with the claim). Do the same on a
