@@ -97,7 +97,7 @@ func TestCanonicalCollectorConfiguration(t *testing.T) {
 		{name: "length then bytes", raw: `{"bb":1,"a":2,"B":3,"aa":4}`, want: `{"B":3,"a":2,"aa":4,"bb":1}`},
 		{name: "last duplicate wins whole", raw: `{"a":{"x":1},"a":{"y":2}}`, want: `{"a":{"y":2}}`, wantDups: 1},
 		{name: "three duplicates", raw: `{"a":1,"a":2,"a":3}`, want: `{"a":3}`, wantDups: 2},
-		{name: "escaped equal keys", raw: `{"a":1,"a":2}`, want: `{"a":2}`, wantDups: 1},
+		{name: "escaped equal keys", raw: `{"a":1,"\u0061":2}`, want: `{"a":2}`, wantDups: 1},
 		{name: "nested and array duplicates", raw: `{"t":[{"x":1,"x":2}],"u":{"y":1,"y":2}}`, want: `{"t":[{"x":2}],"u":{"y":2}}`, wantDups: 2},
 		{name: "array order kept", raw: `{"a":[3,1,2]}`, want: `{"a":[3,1,2]}`},
 		{name: "scalars verbatim", raw: `{"n":1e2,"s":"A","f":1.50}`, want: `{"f":1.50,"n":1e2,"s":"A"}`},

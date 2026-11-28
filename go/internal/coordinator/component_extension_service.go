@@ -197,7 +197,8 @@ func (e activationHostMismatchError) Error() string {
 }
 
 // checkActivationDocumentDerivation applies [checkActivationDerivation] to a
-// desired instance's raw configuration. Config.Validate calls it for every
+// desired instance's configuration, which LoadConfig has already
+// canonicalized (#11722). Config.Validate calls it for every
 // instance, so an activation document that arrives through
 // ESHU_COLLECTOR_INSTANCES_JSON fails startup the same way a registry
 // activation does, and so does a disabled one, like an in-tree instance with a
