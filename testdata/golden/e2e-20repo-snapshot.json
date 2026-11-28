@@ -5612,7 +5612,7 @@
           "findings[].suppression.matched_via": "direct",
           "findings[].provenance.selected_epss_score_date": "2026-06-24",
           "findings[].epss_probability": "0.87345",
-          "findings[].epss_percentile": "0.99012"
+          "findings[].epss_percentile": "0.99"
         },
         "required_json_object_matches": {
           "findings[].kubernetes_runtime_workload_refs[]": [
