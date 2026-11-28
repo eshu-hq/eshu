@@ -24,6 +24,23 @@ func (v Violation) String() string {
 	return fmt.Sprintf("%s (%s)", v.Store, v.Evidence)
 }
 
+// Union merges the used sets of several recorders into one, so a probe that
+// drives a store through both a Recorder (Classify) and a GraphRecorder
+// (ClassifyGraph) compares one set to the declaration. A store keeps the
+// evidence of the first part that names it; every unresolved read of every part
+// survives, in a stable order.
+func Union(parts ...Used) Used {
+	out := Used{Stores: map[string]string{}}
+	for _, part := range parts {
+		for store, evidence := range part.Stores {
+			add(&out, store, evidence)
+		}
+		out.Unresolved = append(out.Unresolved, part.Unresolved...)
+	}
+	sort.Strings(out.Unresolved)
+	return out
+}
+
 // Undeclared returns every store in used that declared does not contain, plus
 // every unresolved read, in a stable order. An empty result means the used set
 // is a subset of the declaration.

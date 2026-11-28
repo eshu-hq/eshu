@@ -13,6 +13,22 @@ not declare. It is the layer-2 audit of the #10880 design record.
 - `Recorder` implements `db.ReadStore` and returns empty results. A probe in
   `probes_test.go` builds a production store on it and drives one branch, then
   reads back the SQL and arguments the store actually issued.
+- `GraphRecorder` records graph reads. Its `Run` and `RunSingle` have the
+  signatures of `querycontract.GraphQuery`, the port every production graph
+  store takes, so it satisfies that port structurally and this package does not
+  import `querycontract`. It returns no rows unless its `Rows` hook supplies
+  some. `ClassifyGraph` attributes each read to `graph`.
+- Content-store reads go through the existing `Recorder`. The only production
+  `querycontract.ContentStore` is `query.ContentReader`, which reads Postgres
+  through a `db.ReadStore`. `newContentRecorder` in `content_recorder_test.go`
+  builds it on a `Recorder`, so `Classify` sees the real statements. A
+  `content_*` or `eshu_search_*` table reports `content_search`. A port method
+  that reads only `ingestion_scopes`, such as `ListRepositories`, reports
+  nothing. Tagging each port call `content_search` would charge that store to
+  capabilities that never read it. The adapter is test code because the port's
+  methods name `querycontract` types.
+- `Union` merges the results of `Classify` and `ClassifyGraph`, so one probe
+  compares one used set to a declaration that names several stores.
 - `Classify` turns statements into store tokens (`fact_records_reducer`,
   `fact_records_collector`, `read_table:<table>`, `content_search`). `scrub`
   blanks comments and masks string literals, so `--` inside a literal stays a
@@ -29,6 +45,12 @@ not declare. It is the layer-2 audit of the #10880 design record.
   unterminated literal or comment. `shapes_test.go` holds one seeded RED/GREEN
   case per shape; a shape the classifier misreads without knowing it is the
   residual risk those cases are there to shrink.
+- `ClassifyGraph` fails closed too. It reports as unresolved a graph read with
+  no Cypher text, an unterminated string literal, quoted identifier, or block
+  comment, and a write clause (`CREATE`, `MERGE`, `SET`, `DELETE`, `REMOVE`,
+  `FOREACH`, `LOAD CSV`) outside literals and comments, because the graph port
+  is read-only. A write word used as a property, parameter, label, or map key is
+  not a clause. `graph_recorder_test.go` holds the seeded cases.
 - `Undeclared` returns the tokens a declaration does not name.
 - `Census` classifies the SQL string literals of every non-test Go file per
   package. It needs the set of tables the schema creates (`KnownRelations`) so a
@@ -105,11 +127,16 @@ For the capabilities and variants the probes list, every statement a probe drive
 reads a subset of the stores the capability declares. The readiness block of the
 impact list and explain responses is probed too (repository, CVE, image
 reference, and package anchors), so the readiness tables are declared. The
-remaining capabilities are waived. Graph and content-store reads are not
-recorded. #10880 acceptance criterion 1 is met for the listed capabilities only.
+remaining capabilities are waived. Graph and content-store reads can now be
+recorded (#11212 acceptance criterion 1), but no capability probe uses the
+graph or content recorder yet. #10880 acceptance criterion 1 is met for the
+listed capabilities only.
 
 ## Not covered
 
 A probe sees only the branches it drives, and the census cannot tell which
-capability a literal serves. Graph (`MATCH`) and content-store reads are not
-recorded yet; those capabilities are waived until a graph recorder lands.
+capability a literal serves. The capabilities that declare `graph` or
+`content_search` stay waived until a probe drives them through
+`GraphRecorder` or `newContentRecorder`. `ClassifyGraph` does not inspect
+procedure calls, so a `CALL` to a writing procedure reads as a graph read. The
+census reads SQL literals only, not Cypher.
