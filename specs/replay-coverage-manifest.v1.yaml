@@ -389,6 +389,7 @@ coverage:
   - {surface: product_claim:readme.replatforming.plan-readiness, scenario: product_claim, scenario_type: baseline, ref: readme.replatforming.plan-readiness, proof_gate: capability-inventory-docs}
   - {surface: product_claim:readme.mcp-tool-count.indexed-truth, scenario: product_claim, scenario_type: baseline, ref: readme.mcp-tool-count.indexed-truth, proof_gate: capability-inventory-docs}
   - {surface: product_claim:readme.operations-visibility.freshness, scenario: product_claim, scenario_type: baseline, ref: readme.operations-visibility.freshness, proof_gate: capability-inventory-docs}
+  - {surface: product_claim:readme.org-knowledge.doc-truth, scenario: product_claim, scenario_type: baseline, ref: readme.org-knowledge.doc-truth, proof_gate: capability-inventory-docs}
   - {surface: product_claim:docs.capability-catalog.auditable-source, scenario: product_claim, scenario_type: baseline, ref: docs.capability-catalog.auditable-source, proof_gate: capability-inventory-docs}
   - {surface: product_claim:docs.capability-catalog.surface-parity, scenario: product_claim, scenario_type: baseline, ref: docs.capability-catalog.surface-parity, proof_gate: capability-inventory-docs}
   - {surface: product_claim:docs.mcp-tool-contract.capability-catalog-read, scenario: product_claim, scenario_type: baseline, ref: docs.mcp-tool-contract.capability-catalog-read, proof_gate: capability-inventory-docs}

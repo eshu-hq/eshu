@@ -4,7 +4,7 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 452/452 surfaces satisfied (100.00%)** — mode: blocking.
+**Overall: 453/453 surfaces satisfied (100.00%)** — mode: blocking.
 
 ## Coverage by axis
 
@@ -15,19 +15,19 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Read surfaces (CLI) | 7 | 7 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (API/MCP) | 28 | 28 | 100.00% | 0 | 0 | 1 |
 | Parsers | 4 | 4 | 100.00% | 0 | 0 | 0 |
-| Product claims | 11 | 11 | 100.00% | 0 | 0 | 0 |
+| Product claims | 12 | 12 | 100.00% | 0 | 0 | 0 |
 | Projections (cost/ordering) | 32 | 32 | 100.00% | 0 | 0 | 1 |
 | Reducer drain (crash) | 1 | 1 | 100.00% | 0 | 0 | 0 |
 | Retractable edge types (delta) | 65 | 65 | 100.00% | 0 | 0 | 0 |
 | Retractable node types (delta) | 103 | 103 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **452** | **452** | **100.00%** | **0** | **0** | **13** |
+| **Total** | **453** | **453** | **100.00%** | **0** | **0** | **13** |
 
 ## Coverage by scenario type
 
 | Scenario type | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| baseline | 239 | 239 | 100.00% | 0 | 0 | 3 |
+| baseline | 240 | 240 | 100.00% | 0 | 0 | 3 |
 | cost | 31 | 31 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
 | delta_tombstone | 169 | 169 | 100.00% | 0 | 0 | 1 |
@@ -46,7 +46,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 None. Every non-exempt required surface has a replay scenario; exemptions carry audited reasons.
 
-## Covered surfaces (452)
+## Covered surfaces (453)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -282,6 +282,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `product_claim:readme.code-to-cloud.evidence-continuity` | baseline | product_claim | capability-inventory-docs | `readme.code-to-cloud.evidence-continuity` |
 | `product_claim:readme.mcp-tool-count.indexed-truth` | baseline | product_claim | capability-inventory-docs | `readme.mcp-tool-count.indexed-truth` |
 | `product_claim:readme.operations-visibility.freshness` | baseline | product_claim | capability-inventory-docs | `readme.operations-visibility.freshness` |
+| `product_claim:readme.org-knowledge.doc-truth` | baseline | product_claim | capability-inventory-docs | `readme.org-knowledge.doc-truth` |
 | `product_claim:readme.replatforming.plan-readiness` | baseline | product_claim | capability-inventory-docs | `readme.replatforming.plan-readiness` |
 | `product_claim:readme.security-iam.evidence-backed-findings` | baseline | product_claim | capability-inventory-docs | `readme.security-iam.evidence-backed-findings` |
 | `product_claim:readme.supply-chain.default-gated` | baseline | product_claim | capability-inventory-docs | `readme.supply-chain.default-gated` |
