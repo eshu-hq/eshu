@@ -2,8 +2,8 @@
 
 This page re-measures the "`OPTIONAL MATCH` + Aggregate" pitfall in
 [NornicDB Pitfalls](nornicdb-pitfalls.md#pitfall-optional-match-aggregate-collapses-every-zero-match-group-into-one-row)
-on the current compose pin and records a different defect the same statement
-shape hits.
+on the compose pin of that time (NornicDB 1.3.3) and records a different defect
+the same statement shape hits.
 
 ## Measured results
 
