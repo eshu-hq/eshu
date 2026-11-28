@@ -1,0 +1,152 @@
+{
+ "_comment": "Recorded on PostgreSQL 18.6 (UTF8): stored is SELECT (raw::jsonb)::text. canonical is the expected output of workflow.CanonicalCollectorConfiguration. Regenerate stored only against a real server; see go/internal/storage/postgres canonical configuration live test.",
+ "rows": [
+  {
+   "canonical": "{\"schema_version\":\"x\"}",
+   "name": "issue example: duplicate schema_version, 7 then x",
+   "raw": "{\"schema_version\":7,\"schema_version\":\"x\"}",
+   "stored": "{\"schema_version\": \"x\"}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"SCHEMA_VERSION\":\"\",\"schema_version\":\"eshu.component.instance.v1\"}",
+   "name": "issue example: case-variant SCHEMA_VERSION",
+   "raw": "{\"schema_version\":\"eshu.component.instance.v1\",\"SCHEMA_VERSION\":\"\"}",
+   "stored": "{\"SCHEMA_VERSION\": \"\", \"schema_version\": \"eshu.component.instance.v1\"}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"schema_version\":null}",
+   "name": "duplicate schema_version with later null",
+   "raw": "{\"schema_version\":\"eshu.component.instance.v1\",\"schema_version\":null}",
+   "stored": "{\"schema_version\": null}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"schema_version\":\"eshu.component.instance.v1\"}",
+   "name": "duplicate schema_version, null then valid",
+   "raw": "{\"schema_version\":null,\"schema_version\":\"eshu.component.instance.v1\"}",
+   "stored": "{\"schema_version\": \"eshu.component.instance.v1\"}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"COMPONENT_ID\":\"c\",\"component_id\":\"\"}",
+   "name": "case-variant COMPONENT_ID",
+   "raw": "{\"component_id\":\"\",\"COMPONENT_ID\":\"c\"}",
+   "stored": "{\"COMPONENT_ID\": \"c\", \"component_id\": \"\"}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"runtime\":{}}",
+   "name": "runtime object then string",
+   "raw": "{\"runtime\":\"x\",\"runtime\":{}}",
+   "stored": "{\"runtime\": {}}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"host\":{}}",
+   "name": "host number then object",
+   "raw": "{\"host\":7,\"host\":{}}",
+   "stored": "{\"host\": {}}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"publisher\":\"p\"}",
+   "name": "publisher number then string",
+   "raw": "{\"publisher\":7,\"publisher\":\"p\"}",
+   "stored": "{\"publisher\": \"p\"}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"schema_version\":2,\"Schema_verſion\":1}",
+   "name": "Schema_verſion long-s variant",
+   "raw": "{\"Schema_verſion\":1,\"schema_version\":2}",
+   "stored": "{\"schema_version\": 2, \"Schema_verſion\": 1}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"a\":{\"x\":2},\"b\":1}",
+   "name": "nested duplicate",
+   "raw": "{\"a\":{\"x\":1,\"x\":2},\"b\":1}",
+   "stored": "{\"a\": {\"x\": 2}, \"b\": 1}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"targets\":[{\"x\":2},{\"y\":1}]}",
+   "name": "duplicate inside array element",
+   "raw": "{\"targets\":[{\"x\":1,\"x\":2},{\"y\":1}]}",
+   "stored": "{\"targets\": [{\"x\": 2}, {\"y\": 1}]}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"a\":2}",
+   "name": "escaped-equal key pair",
+   "raw": "{\"a\":1,\"\\u0061\":2}",
+   "stored": "{\"a\": 2}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"targets\":[{\"x\":2}],\"scan_interval\":\"1h\"}",
+   "name": "duplicate scan_interval",
+   "raw": "{\"targets\":[{\"x\":2}],\"scan_interval\":\"2h\",\"scan_interval\":\"1h\"}",
+   "stored": "{\"targets\": [{\"x\": 2}], \"scan_interval\": \"1h\"}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"\":5,\"B\":4,\"Z\":8,\"a\":2,\"b\":1,\"aa\":3,\"zz\":7,\"é\":6}",
+   "name": "key ordering by length then bytes",
+   "raw": "{\"b\":1,\"a\":2,\"aa\":3,\"B\":4,\"\":5,\"é\":6,\"zz\":7,\"Z\":8}",
+   "stored": "{\"\": 5, \"B\": 4, \"Z\": 8, \"a\": 2, \"b\": 1, \"aa\": 3, \"zz\": 7, \"é\": 6}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"n\":[1e2,1.50e1,-0,100],\"s\":\"A\\u0041\\n\"}",
+   "name": "number literals and escapes kept",
+   "raw": "{\"n\":[1e2,1.50e1,-0,100],\"s\":\"A\\u0041\\n\"}",
+   "stored": "{\"n\": [100, 15.0, 0, 100], \"s\": \"AA\\n\"}",
+   "number_literals_rewritten_by_jsonb": true
+  },
+  {
+   "canonical": "[]",
+   "name": "empty array",
+   "raw": "[]",
+   "stored": "[]",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "null",
+   "name": "null",
+   "raw": "null",
+   "stored": "null",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{}",
+   "name": "empty object",
+   "raw": "{}",
+   "stored": "{}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"targets\":[{\"project\":\"p\",\"scan_interval\":\"1h\"}],\"scan_interval\":\"30m\"}",
+   "name": "in-tree target document",
+   "raw": "{\"targets\":[{\"project\":\"p\",\"scan_interval\":\"1h\"}],\"scan_interval\":\"30m\"}",
+   "stored": "{\"targets\": [{\"project\": \"p\", \"scan_interval\": \"1h\"}], \"scan_interval\": \"30m\"}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"runtime\":{\"adapter\":\"oci\",\"sdk_protocol\":\"collector-sdk/v1alpha1\"},\"component_id\":\"dev.eshu.examples.scorecard\",\"config_handle\":\"component-config:abcd\",\"schema_version\":\"eshu.component.instance.v1\",\"manifest_digest\":\"sha256:1234\",\"component_version\":\"0.1.0\"}",
+   "name": "ordinary activation document",
+   "raw": "{\"schema_version\":\"eshu.component.instance.v1\",\"component_id\":\"dev.eshu.examples.scorecard\",\"component_version\":\"0.1.0\",\"manifest_digest\":\"sha256:1234\",\"config_handle\":\"component-config:abcd\",\"runtime\":{\"sdk_protocol\":\"collector-sdk/v1alpha1\",\"adapter\":\"oci\"}}",
+   "stored": "{\"runtime\": {\"adapter\": \"oci\", \"sdk_protocol\": \"collector-sdk/v1alpha1\"}, \"component_id\": \"dev.eshu.examples.scorecard\", \"config_handle\": \"component-config:abcd\", \"schema_version\": \"eshu.component.instance.v1\", \"manifest_digest\": \"sha256:1234\", \"component_version\": \"0.1.0\"}",
+   "number_literals_rewritten_by_jsonb": false
+  },
+  {
+   "canonical": "{\"runtime\":{\"adapter\":\"oci\",\"sdk_protocol\":\"collector-sdk/v1alpha1\"},\"component_id\":\"dev.eshu.examples.scorecard\",\"config_handle\":\"component-config:abcd\",\"schema_version\":\"eshu.component.instance.v1\",\"manifest_digest\":\"sha256:1234\",\"component_version\":\"0.1.0\"}",
+   "name": "activation document with spaces and reordered keys",
+   "raw": "{\n  \"component_id\": \"dev.eshu.examples.scorecard\",\n  \"component_version\": \"0.1.0\",\n  \"config_handle\": \"component-config:abcd\",\n  \"manifest_digest\": \"sha256:1234\",\n  \"runtime\": {\n    \"adapter\": \"oci\",\n    \"sdk_protocol\": \"collector-sdk/v1alpha1\"\n  },\n  \"schema_version\": \"eshu.component.instance.v1\"\n}",
+   "stored": "{\"runtime\": {\"adapter\": \"oci\", \"sdk_protocol\": \"collector-sdk/v1alpha1\"}, \"component_id\": \"dev.eshu.examples.scorecard\", \"config_handle\": \"component-config:abcd\", \"schema_version\": \"eshu.component.instance.v1\", \"manifest_digest\": \"sha256:1234\", \"component_version\": \"0.1.0\"}",
+   "number_literals_rewritten_by_jsonb": false
+  }
+ ]
+}

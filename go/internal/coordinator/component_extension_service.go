@@ -125,8 +125,13 @@ func hasComponentActivationConfiguration(instance workflow.CollectorInstance) bo
 }
 
 // isComponentActivationConfiguration is the single parse behind
-// hasComponentActivationConfiguration, taking the raw configuration so the
-// desired-instance startup path, which has no stored row yet, shares it.
+// hasComponentActivationConfiguration, taking the configuration text so the
+// desired-instance startup path, which has no stored row yet, shares it. Every
+// caller passes the jsonb-canonical document: the scheduler and status reader
+// read it back from PostgreSQL, and startup gets it from LoadConfig, which
+// canonicalizes each desired configuration (workflow.CanonicalCollectorConfiguration)
+// before Validate, so duplicate or case-variant keys cannot split the verdicts
+// (#11722).
 func isComponentActivationConfiguration(configuration string) bool {
 	return activation.IsConfiguration(configuration)
 }

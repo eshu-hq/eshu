@@ -413,3 +413,37 @@ func mergeCollectorInstances(
 	}
 	return merged, nil
 }
+
+// canonicalCollectorInstances rewrites every desired instance configuration to
+// the document PostgreSQL jsonb stores, so startup validation, the runtime
+// readers of Config.CollectorInstances, and the scheduler and status reader
+// (which read configuration::text back from jsonb) all derive from one input
+// (#11722). Duplicate or case-variant keys are the cases where the raw and the
+// stored document disagree. One warning per instance with collapsed duplicate
+// keys names the instance, kind, and count, never a key or value. The input
+// slice is not modified.
+func canonicalCollectorInstances(
+	instances []workflow.DesiredCollectorInstance,
+) ([]workflow.DesiredCollectorInstance, error) {
+	if len(instances) == 0 {
+		return instances, nil
+	}
+	canonical := make([]workflow.DesiredCollectorInstance, len(instances))
+	for i, instance := range instances {
+		configuration, duplicateKeys, err := workflow.CanonicalCollectorConfiguration(instance.Configuration)
+		if err != nil {
+			return nil, fmt.Errorf("collector instance %q: %w", strings.TrimSpace(instance.InstanceID), err)
+		}
+		if duplicateKeys > 0 {
+			slog.Default().Warn(
+				"collector instance configuration repeats object keys; the last value of each key is used",
+				"instance_id", strings.TrimSpace(instance.InstanceID),
+				"collector_kind", string(instance.CollectorKind),
+				"duplicate_key_count", duplicateKeys,
+			)
+		}
+		instance.Configuration = configuration
+		canonical[i] = instance
+	}
+	return canonical, nil
+}

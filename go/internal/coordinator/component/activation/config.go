@@ -67,7 +67,11 @@ type RuntimeConfig struct {
 // in-tree planner may claim the instance as well. Blank and in-tree target
 // configuration return false. The coordinator scheduler, its startup claim
 // validation, and the status reader share this one check so they always agree
-// on which instances are extension-hosted.
+// on which instances are extension-hosted. Callers pass the jsonb-canonical
+// document: the scheduler and status reader read it back from PostgreSQL, and
+// the coordinator's LoadConfig canonicalizes desired configurations with
+// workflow.CanonicalCollectorConfiguration before startup validation, so raw
+// duplicate or case-variant keys never reach this check (#11722).
 func IsConfiguration(raw string) bool {
 	_, ok, err := ParseConfig(raw)
 	return ok || err != nil
