@@ -12,6 +12,9 @@ TABLE = {
             "TestRepositoryDependencyCountPlanLive",
             "TestRepositoryDependencyCountAcrossScopesLive",
         ),
+        "go/internal/query/advisory_catalog_filtered_rollup_live_test.go": (
+            "TestSupplyChainAdvisoryCatalogFilteredRollupMatchesLive",
+        ),
         "go/internal/query/advisory_catalog_ghsa_newest_copy_live_test.go": (
             "TestSupplyChainAdvisoryCatalogServesNewestGHSACopyLive",
             "TestSupplyChainAdvisoryCatalogKeepsSupersededPackagesForPackagelessWinnerLive",

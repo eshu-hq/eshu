@@ -53,7 +53,7 @@ func (s PostgresCatalogStore) ListAdvisoryCatalog(
 	}
 	rows, err := queryer.QueryContext(
 		ctx,
-		ListCatalogQuery,
+		catalogListQuery(filter),
 		filter.Severity,
 		filter.Ecosystem,
 		filter.Query,
@@ -113,6 +113,21 @@ func (s PostgresCatalogStore) ListAdvisoryCatalog(
 		return CatalogPage{}, fmt.Errorf("list advisory catalog: %w", err)
 	}
 	return page, nil
+}
+
+// catalogListQuery picks the catalog SQL text for a normalized filter.
+// Unfiltered pages (no severity, ecosystem, or query text with kev_only
+// false) keep ListCatalogQuery byte-for-byte, so the unfiltered path keeps
+// its exact text and plan. Any active content filter routes to
+// ListCatalogFilteredQuery, whose candidate-key prefilter bounds the grouped
+// input on selective pages while returning byte-identical rows. The cursor
+// alone never selects the filtered text: it stays post-aggregation in both
+// queries.
+func catalogListQuery(filter CatalogFilter) string {
+	if filter.Severity == "" && filter.Ecosystem == "" && filter.Query == "" && !filter.KEVOnly {
+		return ListCatalogQuery
+	}
+	return ListCatalogFilteredQuery
 }
 
 // NormalizeCatalogFilter trims and canonicalizes catalog filter
