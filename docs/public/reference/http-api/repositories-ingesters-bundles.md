@@ -182,6 +182,41 @@ but have a git remote URL group from the org/owner segment of that remote
 includes `repository_group_evidence_missing` instead of forcing a heuristic
 group.
 
+The dependency-edge pre-pass (`repository.loadRepositoryDependencyEdges`, via
+`resolveRepositoryDependencyEvidence`) issues one bounded
+`MATCH (s:Repository)-[:DEPENDS_ON]->(t:Repository) … LIMIT 50001` query per
+`GET /api/v0/repositories` call that reaches the graph backend (50001, one
+past the 50000-edge bound, so a truncated read is detectable). This same read
+backs both the dependency-cluster grouping above and the repository list's
+`is_dependency` field (and the catalog's). For unscoped callers, including
+`GET /api/v0/catalog`, it first runs the relationship-type count
+`MATCH ()-[r:DEPENDS_ON]->() RETURN count(r)` and skips the edge scan when the
+graph holds no `DEPENDS_ON` edges. An empty edge set means no clusters and
+`is_dependency=false` for every row, so the skip is exact and is not reported
+as degraded. Scoped callers always run the grant-predicated scan. It is
+instrumented with the `startRepositoryQueryStage` / `Done` timer
+(operation=`repository_list`, stage=`dependency_cluster_edges`), which emits
+`repository_query.stage_started` and `repository_query.stage_completed` log
+events carrying `duration_seconds`, `cluster_count`, `edge_count`, `truncated`,
+`error`, `edge_scan_skipped`, and `edge_transfer_capped`. The unscoped read
+groups edges by source repository. When the whole-graph `DEPENDS_ON` count,
+which includes Workload edges, is above the 50,000-edge bound or could not be
+read, it first fetches each source repository's edge count
+(`edge_transfer_capped=true`). If those counts exceed the bound, it fetches
+only the source groups holding the first 50,000 edges and reports the read
+truncated; otherwise the answer is complete and costs one extra statement. A
+probe failure still runs the scan and emits a
+`repository_query.dependency_cluster_probe_failed` warning; a scan failure also
+emits `repository_query.dependency_cluster_scan_failed` with the error text. On
+a query error or truncation the handler degrades: `is_dependency` and
+dependency-cluster grouping fall back to non-cluster grouping (visible via
+`group_source=missing_evidence`) rather than failing the request, and a
+structured warning, `repository_query.dependency_edges_degraded` (with
+`operation`, `edge_count`, `truncated`, `error`), fires alongside the
+`dependency_marker_evidence_incomplete` `partial_reasons` entry documented
+above — never the `truncated` field, which means more pages rather than
+incomplete auxiliary evidence.
+
 `GET /api/v0/repositories/by-language?language=typescript&limit=100&offset=0`
 returns `repository_count`, `file_count`, normalized language aliases, and a
 bounded repository page from the Postgres content index. Use `limit=0` when a

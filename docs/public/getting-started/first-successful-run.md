@@ -118,10 +118,10 @@ ports, and recovery details.
    ```
 
 2. Verify health, readiness, indexed scope, MCP visibility, and one bounded
-   query:
+   query (pass `claude`, `cursor`, `vscode`, or `codex` to `--platform`):
 
    ```bash
-   eshu hosted-setup --platform codex --repository payments-api
+   eshu hosted-setup --platform claude --repository payments-api
    ```
 
    Add `--json` for the canonical scripting envelope.

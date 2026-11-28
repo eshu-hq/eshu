@@ -310,53 +310,11 @@ Before a Jira expansion PR is production-ready, it must prove:
 7. Work-item evidence reads stay scoped, paginated, URL-redacted, and
    freshness-aware, with explicit missing/stale/permission-hidden states.
 
-Webhook No-Regression Evidence:
-
-```bash
-go test ./internal/webhook/... ./internal/coordinator/planner/jira ./internal/coordinator \
-  -run 'TestNormalizeJiraIncidentFreshness|TestNewStoredJiraIncidentFreshness|TestVerifyJiraSignature|TestServiceRunActiveModeCoalescesRepeatedJiraWebhookClaims|TestWorkPlannerScheduledPollingCoversAllTargetsAfterMissedWebhook|TestIntakeRequiresBearerAuth|TestIntakeCanceledRequestContextReachesStore' \
-  -count=1
-```
-
-This covers signed intake, Jira delivery/scope keys, signature verification,
-intake auth, canceled-request store safety, duplicate delivery coalescing,
-delayed and deleted issue events, self-URL fingerprinting, targeted handoff,
-and scheduled polling recovery after missed webhook delivery. The in-tree
-listener handler tests (`TestWebhookHandler*`, unsigned-route and
-invalid-signature rejection at the provider edge) were retired with
-`go/cmd/webhook-listener` in #8876; that coverage now lives in the extracted
-satellite (`eshu-hq/eshu-webhook`) with the wire-version test pinning the
-contract.
-
-Helm No-Regression Evidence:
-
-```bash
-go test ./internal/runtime \
-  -run 'TestHelmJiraCollectorDeployment|TestJiraCollectorBinaryIsBuiltInstalledAndDocumented' \
-  -count=1
-```
-
-This covers the charted polling-only runtime shape: disabled by default,
-claim-driven when enabled, Secret-backed Jira credential environment variables,
-metrics Service, ServiceMonitor, NetworkPolicy, PodDisruptionBudget, and
-runtime documentation pointers. Webhook-enabled mode stays on the shared
-webhook listener; webhook proof remains covered by the webhook no-regression
-gate above.
-
-Live-Smoke Evidence:
-
-The in-tree `TestLiveJiraWorkItemEvidence` smoke is deleted with the
-`go/internal/collector/jira` package. Live proof runs through the satellite
-release image with the same target shape, and the QA activation cutover record
-(eshu-hq/eshu#8858) carries the bounded-window fetch, `work_item.*` emission,
-and no-credential-material evidence on the production path.
-
-Webhook Observability Evidence: existing webhook listener metrics and spans
-report accepted, rejected, unsupported, malformed, invalid-signature,
-duplicate/coalesced, and stored Jira freshness outcomes with bounded provider,
-event kind, status, outcome, and reason labels. Delivery IDs, issue keys, user
-identities, raw URLs, tokens, and request payloads are excluded from metric
-labels.
+Existing webhook listener metrics and spans report accepted, rejected,
+unsupported, malformed, invalid-signature, duplicate/coalesced, and stored Jira
+freshness outcomes with bounded provider, event kind, status, outcome, and
+reason labels. Delivery IDs, issue keys, user identities, raw URLs, tokens, and
+request payloads are excluded from metric labels.
 
 ## Related
 

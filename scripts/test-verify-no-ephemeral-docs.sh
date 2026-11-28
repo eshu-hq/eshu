@@ -222,4 +222,11 @@ git -C "${pub_tel_dir}" add . && git -C "${pub_tel_dir}" commit -q -m "add telem
 run_case "docs/public/observability/telemetry-coverage passes" 0 "${pub_tel_dir}"
 run_case "docs/public/observability/telemetry-coverage passes in --files mode" 0 "${pub_tel_dir}" --files docs/public/observability/telemetry-coverage.md
 
+pub_env_dir="$(init_repo pub-env-registry)"
+mkdir -p "${pub_env_dir}/docs/public/reference/env-registry"
+printf '# Runtime\n\n| `ESHU_EXAMPLE` | No-Regression Evidence: generated from code |\n' >"${pub_env_dir}/docs/public/reference/env-registry/runtime-and-storage.md"
+git -C "${pub_env_dir}" add . && git -C "${pub_env_dir}" commit -q -m "add generated env-registry page"
+run_case "docs/public/reference/env-registry passes" 0 "${pub_env_dir}"
+run_case "docs/public/reference/env-registry passes in --files mode" 0 "${pub_env_dir}" --files docs/public/reference/env-registry/runtime-and-storage.md
+
 printf 'test-verify-no-ephemeral-docs: all cases passed\n'

@@ -109,6 +109,13 @@ At 3 AM a climbing watermark with `build_active_facts` at the guard plus a
 `statement_timeout` rate means diagnosing the probe plan on the oldest
 identifier. The timeout is a store field only; there is no env knob.
 
+No staging statement in a tick reads more of the staging queue than one
+collapse budget (#11129): the collapse reads its bound from at most 50,001
+seq-index entries and folds only the seq range it saw, and the residual read
+counts the queue exactly up to 50,000 rows. Past that, `remaining` is the
+visible seq span, an upper bound, and `remaining_upper_bound` is `true`. The
+oldest capture time the stamp uses is always exact.
+
 When the chunk applies only part of an activation's scope row, the tick turns
 the unapplied rest into fact rows and deletes the scope row in the same
 transaction (#11145), each converted row keeping the scope row's capture time

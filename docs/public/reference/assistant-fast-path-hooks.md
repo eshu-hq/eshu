@@ -154,15 +154,8 @@ support for a target host unless a PR adds implementation proof for that host:
   freshness, and truncation metadata
 - latency measurement against the 200 ms budget
 - publish-safety scan proving private values are not emitted or committed
-- `No-Regression Evidence:` for any runtime path touched
-- `Observability Evidence:` or `No-Observability-Change:` in tracked docs
-
-Those numbers are carried forward from the measurement taken before the planner
-moved into `go/internal/cli/hookpreflight`; the move and the doc-lockstep work
-since have changed no evaluator line and did not re-measure them. A later
-sample on the same machine came in faster than the bounds above (evaluator
-advisory 207.5 ns/op, fail-open 48.58 ns/op), so read them as a ceiling that
-still holds rather than as a fresh reading.
+- `No-Regression Evidence:` in the PR description for any runtime path touched
+- `Observability Evidence:` or `No-Observability-Change:` in the PR description
 
 ## Related Docs
 

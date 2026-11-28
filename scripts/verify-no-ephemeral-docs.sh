@@ -86,7 +86,7 @@ is_go_markdown() {
 is_public_markdown() {
   local rel="$1"
   case "$rel" in
-    docs/public/reference/generated/*|*/testdata/*|*/generated/*) return 1 ;;
+    docs/public/reference/generated/*|docs/public/reference/env-registry/*|*/testdata/*|*/generated/*) return 1 ;;
     docs/public/*.md) return 0 ;;
     *) return 1 ;;
   esac

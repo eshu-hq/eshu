@@ -233,9 +233,8 @@ whole relationship-backfill phase. PR #3725 (#3710) partitioned the load per
 `(scope_id, generation_id)` across the deferred-maintenance worker pool, added a
 partial `pg_trgm` GIN index on the `$1` arm inside a `MATERIALIZED` CTE, and
 replaced the `$2` self-exclusion boundary regex with an escaped, truth-equivalent
-`LIKE` superset refined by the in-memory `catalogMatcher`.
-
-This is the win B-9 locks as the before/after baseline:
+`LIKE` superset refined by the in-memory `catalogMatcher`. B-9 locks that win
+as the before/after baseline.
 
 ## Allowed Follow-Up Directions
 

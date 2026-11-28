@@ -95,8 +95,9 @@ workspace, restart your client, and ask it to list the indexed repositories.
 
 ### Option 2: Try the full stack with zero credentials (seeded synthetic org)
 
-Clone [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) (which holds the
-Docker Compose and Helm assets) and boot the seeded `acme` organization
+Requires Docker and the `eshu` CLI on your `PATH` (from Option 1 above). Clone
+[eshu-deploy](https://github.com/eshu-hq/eshu-deploy) (which holds the Docker
+Compose and Helm assets) and boot the seeded `acme` organization
 ([Demo mode](docs/public/getting-started/demo-mode.md)):
 
 ```bash
