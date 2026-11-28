@@ -35,6 +35,11 @@ func NewFactLookup(inputFacts []facts.Envelope) FactLookup {
 	return FactLookup{inputFacts: inputFacts, positionsByKind: positions}
 }
 
+// Empty reports whether the indexed scope generation carries zero facts.
+func (l FactLookup) Empty() bool {
+	return len(l.inputFacts) == 0
+}
+
 // FirstOfKind returns the earliest envelope of kind in original generation
 // order.
 func (l FactLookup) FirstOfKind(kind string) (facts.Envelope, bool) {

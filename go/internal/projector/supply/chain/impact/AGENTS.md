@@ -18,10 +18,15 @@
 - Import `internal/projector/intent`, never the root projector package. Root
   imports this package to dispatch, so the reverse import cycles.
 - `BuildSupplyChainImpactReducerIntent` fires on the earliest accepted fact
-  across all twelve candidate kinds in original generation order, via
+  across all thirteen candidate kinds in original generation order, via
   `FirstAcrossKinds` — never "earliest fact of the first-checked kind."
   Reordering `candidateFactKinds` must not change which fact anchors the
-  intent for a fixed generation.
+  intent for a fixed generation. Unparseable `sbom.document` envelopes
+  (`parse_status` in `unparseable`, `parse_failed`, `malformed`, `invalid`)
+  are rejected. Clean SBOM-removal generations on SBOM scopes (`sbom://` or
+  `sbom_attestation:`) — completely empty or clean attestation-only without
+  scan-failure warnings — raise a retracting pass (#11689) while
+  warning-bearing or malformed scans do not.
 - Keep every per-kind `Reason` string and the `supply_chain_impact:<scope>`
   entity key byte-identical. The reducer claims one intent per scope
   generation and reloads the generation's facts itself; this package's own
@@ -37,13 +42,14 @@
   claim the two tiers are pinned unless a test sets them to DIFFERENT
   values; a test that sets both tiers to the same value passes even when the
   tiers are swapped and proves only that a label was produced.
-- Do not decode a payload or check a schema version here. The twelve-kind
-  trigger reads only `FactKind`, `FactID`, `SourceRef`, and `CollectorKind`;
-  the #9874 manifest marker predicate reads a few keys from the
-  already-decoded payload map, most selective first. The reducer handler owns
-  typed decode where one exists and the cross-source join.
+- Do not decode a payload or check a schema version here. Twelve candidate
+  kinds read only `FactKind`, `FactID`, `SourceRef`, and `CollectorKind`;
+  `sbom.document` and SBOM-removal guards read `parse_status`, and the #9874
+  manifest marker predicate reads a few keys from the already-decoded payload
+  map, most selective first. The reducer handler owns typed decode where one
+  exists and the cross-source join.
 - The manifest marker (`payload trigger=manifest_dependency`) is exclusive:
-  it is set only when no twelve-kind trigger fact exists. Its spelling must
+  it is set only when no thirteen-kind trigger fact exists. Its spelling must
   equal `core.PayloadKeyTrigger` / `core.TriggerManifestDependency`;
   `manifest_trigger_test.go` asserts the projector payload against them.
 - Do not move lookup construction, assembly, queue writes, retries, graph
@@ -89,7 +95,7 @@
 - Adding a decode seam. This family triggers on fact presence alone; a
   family that needs one keeps its own local decode call against
   `sdk/go/factschema` rather than importing root's classified wrapper.
-- Changing `reducer.DomainSupplyChainImpact`, the twelve-kind trigger set, or
+- Changing `reducer.DomainSupplyChainImpact`, the thirteen-kind trigger set, or
   the two-tier source-system label. All are contract surface the reducer
   handler consumes, and this package's tests are what assert them.
 

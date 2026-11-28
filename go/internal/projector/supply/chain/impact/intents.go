@@ -4,11 +4,14 @@
 package impact
 
 import (
+	"strings"
+
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 // candidateFactKinds are the fact kinds triggerFact ever returns true for.
@@ -21,6 +24,7 @@ var candidateFactKinds = []string{
 	facts.SecurityAlertRepositoryAlertFactKind,
 	chain.PackageRegistryPackageFactKind,
 	chain.SBOMComponentFactKind,
+	chain.SBOMDocumentFactKind,
 	chain.OCIImageManifestFactKind,
 	chain.OCIImageIndexFactKind,
 	chain.OCIImageTagObservationFactKind,
@@ -30,9 +34,12 @@ var candidateFactKinds = []string{
 // BuildSupplyChainImpactReducerIntent enqueues one supply_chain_impact
 // reducer intent per scope generation that observed vulnerability
 // intelligence, a provider security alert, package-registry identity, an
-// SBOM component, or OCI manifest/index/tag/referrer evidence. Any other git
-// generation gets one manifest marker intent instead (#9874, see
-// manifest_trigger.go). The reducer
+// SBOM component or parseable SBOM document, or OCI manifest/index/tag/referrer
+// evidence. Any other git generation gets one manifest marker intent instead
+// (#9874, see manifest_trigger.go), and an SBOM scope generation that removes
+// its SBOM evidence cleanly (completely empty or clean attestation-only with
+// no scan-failure signals) raises a retracting pass (#11689) so removed SBOM
+// documents retract prior findings and reopen foreign holders. The reducer
 // owns the cross-source vulnerability-to-package-to-deployment join; this
 // package only selects the trigger fact, a short human-readable reason, and
 // the source-system label.
@@ -53,7 +60,10 @@ func BuildSupplyChainImpactReducerIntent(
 	}
 	envelope, ok := lookup.FirstAcrossKinds(triggerFact, candidateFactKinds...)
 	if !ok {
-		return buildManifestDependencyIntent(scopeID, generationID, lookup)
+		if intent, ok := buildManifestDependencyIntent(scopeID, generationID, lookup); ok {
+			return intent, true
+		}
+		return buildSBOMRemovalRetractionIntent(scopeID, generationID, lookup)
 	}
 	return projectorintent.ReducerIntent{
 		ScopeID:      scopeID,
@@ -81,6 +91,8 @@ func triggerFact(envelope facts.Envelope) bool {
 		chain.OCIImageTagObservationFactKind,
 		chain.OCIImageReferrerFactKind:
 		return true
+	case chain.SBOMDocumentFactKind:
+		return !isUnparseableParseStatus(envelope.Payload)
 	default:
 		return false
 	}
@@ -169,6 +181,9 @@ func reason(envelope facts.Envelope) string {
 	if envelope.FactKind == chain.SBOMComponentFactKind {
 		return "SBOM package evidence observed"
 	}
+	if envelope.FactKind == chain.SBOMDocumentFactKind {
+		return "SBOM document evidence observed"
+	}
 	if envelope.FactKind == chain.VulnerabilitySuppressionFactKind {
 		return "vulnerability suppression evidence observed"
 	}
@@ -180,4 +195,108 @@ func reason(envelope facts.Envelope) string {
 		return "OCI image subject evidence observed"
 	}
 	return "supply-chain vulnerability evidence observed"
+}
+
+// sbomEmptyRetractionReason is the human-readable reason for an empty SBOM
+// scope generation that raises a retracting supply_chain_impact pass (#11689).
+const sbomEmptyRetractionReason = "SBOM scope empty generation retraction"
+
+// sbomAttestationOnlyRetractionReason is the human-readable reason when a
+// mixed sbom_attestation scope removes its SBOM facts cleanly while retaining
+// attestation facts (#11689).
+const sbomAttestationOnlyRetractionReason = "SBOM scope attestation-only retraction check"
+
+var sbomAttestationRetractionKinds = []string{
+	chain.AttestationStatementFactKind,
+	chain.AttestationSLSAProvenanceFactKind,
+	chain.AttestationSignatureVerificationFactKind,
+}
+
+// isUnparseableParseStatus matches the unparseable parse_status vocabulary in
+// go/internal/reducer/sbomattest/sbom_attestation_attachment_classify.go.
+// Reads only the already-decoded payload map; no JSON decoding occurs.
+func isUnparseableParseStatus(payload map[string]any) bool {
+	switch strings.ToLower(payloadString(payload, "parse_status")) {
+	case "unparseable", "parse_failed", "malformed", "invalid":
+		return true
+	default:
+		return false
+	}
+}
+
+func isUnparseableEnvelope(envelope facts.Envelope) bool {
+	return isUnparseableParseStatus(envelope.Payload)
+}
+
+func acceptAnyEnvelope(facts.Envelope) bool { return true }
+
+// hasSBOMScanFailureSignal reports whether the generation carries an SBOM or
+// scanner-worker warning or an unparseable SBOM/attestation envelope.
+func hasSBOMScanFailureSignal(lookup projectorintent.FactLookup) bool {
+	if _, ok := lookup.FirstOfKind(chain.SBOMWarningFactKind); ok {
+		return true
+	}
+	if _, ok := lookup.FirstOfKind(facts.ScannerWorkerWarningFactKind); ok {
+		return true
+	}
+	if _, ok := lookup.FirstOfKindMatching(chain.SBOMDocumentFactKind, isUnparseableEnvelope); ok {
+		return true
+	}
+	if _, ok := lookup.FirstOfKindMatching(chain.AttestationStatementFactKind, isUnparseableEnvelope); ok {
+		return true
+	}
+	return false
+}
+
+// isSBOMScopeID reports whether scopeID names an SBOM/attestation scope.
+func isSBOMScopeID(scopeID string) bool {
+	trimmed := strings.TrimSpace(scopeID)
+	return strings.HasPrefix(trimmed, "sbom://") ||
+		strings.HasPrefix(trimmed, string(scope.CollectorSBOMAttestation)+":")
+}
+
+// buildSBOMRemovalRetractionIntent enqueues a retracting supply_chain_impact
+// pass when an SBOM scope activates a generation that cleanly removed its SBOM
+// facts — either completely empty or carrying only clean attestation facts
+// without any scan-failure signal (#11689). Warning-bearing or unparseable
+// scans deliberately return false so transient scan failures never retract
+// prior findings.
+func buildSBOMRemovalRetractionIntent(
+	scopeID string,
+	generationID string,
+	lookup projectorintent.FactLookup,
+) (projectorintent.ReducerIntent, bool) {
+	if !isSBOMScopeID(scopeID) {
+		return projectorintent.ReducerIntent{}, false
+	}
+	if hasSBOMScanFailureSignal(lookup) {
+		return projectorintent.ReducerIntent{}, false
+	}
+	if lookup.Empty() {
+		return projectorintent.ReducerIntent{
+			ScopeID:      scopeID,
+			GenerationID: generationID,
+			Domain:       reducer.DomainSupplyChainImpact,
+			EntityKey:    "supply_chain_impact:" + scopeID,
+			Reason:       sbomEmptyRetractionReason,
+			SourceSystem: string(scope.CollectorSBOMAttestation),
+		}, true
+	}
+	envelope, ok := lookup.FirstAcrossKinds(acceptAnyEnvelope, sbomAttestationRetractionKinds...)
+	if !ok {
+		return projectorintent.ReducerIntent{}, false
+	}
+	sourceSystem := projectorintent.SourceSystem(envelope)
+	if sourceSystem == "" {
+		sourceSystem = string(scope.CollectorSBOMAttestation)
+	}
+	return projectorintent.ReducerIntent{
+		ScopeID:      scopeID,
+		GenerationID: generationID,
+		Domain:       reducer.DomainSupplyChainImpact,
+		EntityKey:    "supply_chain_impact:" + scopeID,
+		Reason:       sbomAttestationOnlyRetractionReason,
+		FactID:       envelope.FactID,
+		SourceSystem: sourceSystem,
+	}, true
 }
