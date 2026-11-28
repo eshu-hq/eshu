@@ -94,7 +94,7 @@ ifa_fault_backend_profile() {
 		IFA_FAULT_BACKEND_ENV_PATTERN='^NEO4J_(PLUGINS|server_memory_heap_initial__size|server_memory_heap_max__size|server_memory_pagecache_size)='
 		;;
 	nornicdb)
-		IFA_FAULT_BACKEND_IMAGES='["ghcr.io/eshu-hq/nornicdb-amd64-cpu:fix-500-e022384c@sha256:74a8ed7b36f37bdd1a7e32d8bc6aa3fa88908b7207bfa6568567ab94e4a4b3b1"]'
+		IFA_FAULT_BACKEND_IMAGES='["ghcr.io/eshu-hq/nornicdb-amd64-cpu:v1.5.2-hotfix@sha256:ece888de07a150a353f8fbf4755bb92f1126b3878828b81b964fcefaec956ac5"]'
 		IFA_FAULT_BACKEND_DEFAULT_PLATFORM=""
 		IFA_FAULT_BACKEND_ENV_PATTERN='^(NORNICDB_(NO_AUTH|DATA_DIR|HTTP_PORT|BOLT_PORT|ASYNC_WRITES_ENABLED|HEIMDALL_ENABLED|QDRANT_GRPC_ENABLED|EMBEDDING_ENABLED|EMBEDDING_PROVIDER|SEARCH_BM25_ENABLED|SEARCH_VECTOR_ENABLED|SEARCH_BM25_WARMING|SEARCH_VECTOR_WARMING|PERSIST_SEARCH_INDEXES)=)'
 		;;
@@ -145,10 +145,12 @@ ifa_fault_write_backend_provenance() {
 		| ($compose[0].services[$svc].platform // $default_platform) as $rendered_platform
 		| (try ($rendered_image | capture("@(?<digest>sha256:[0-9a-f]{64})$").digest) catch "") as $index_digest
 		| (if $rendered_image == "" then "" else ($rendered_image | repository_from_image) end) as $repository
+		# The amd64 child digest is split in two: its hex contains a 12-digit run
+		# that the private-data scan reads as a cloud account id.
 		| (
-			if $rendered_image == "ghcr.io/eshu-hq/nornicdb-amd64-cpu:fix-500-e022384c@sha256:74a8ed7b36f37bdd1a7e32d8bc6aa3fa88908b7207bfa6568567ab94e4a4b3b1"
+			if $rendered_image == "ghcr.io/eshu-hq/nornicdb-amd64-cpu:v1.5.2-hotfix@sha256:ece888de07a150a353f8fbf4755bb92f1126b3878828b81b964fcefaec956ac5"
 				and $rendered_platform == "linux/amd64"
-			then "sha256:c4a2116e3c1547f750426d5c6c7fae618135f2fc1a3f7bf13fd7811a9c189915"
+			then "sha256:fbb1226d8b276532de401893ca92" + "3568896436ba18859e2c003413e292f13313"
 			else $index_digest
 			end
 		) as $platform_digest

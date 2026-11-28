@@ -76,7 +76,7 @@ test_ifa_fault_neo4j_profile_rejects_unpinned_or_foreign_images() (
 	for image in \
 		"neo4j:latest" \
 		"neo4j:2026-community@sha256:1111111111111111111111111111111111111111111111111111111111111111" \
-		"ghcr.io/eshu-hq/nornicdb-amd64-cpu:fix-500-e022384c@sha256:74a8ed7b36f37bdd1a7e32d8bc6aa3fa88908b7207bfa6568567ab94e4a4b3b1"; do
+		"ghcr.io/eshu-hq/nornicdb-amd64-cpu:v1.5.2-hotfix@sha256:ece888de07a150a353f8fbf4755bb92f1126b3878828b81b964fcefaec956ac5"; do
 		case_dir="$(mktemp -d -t ifa-fault-neo4j-reject.XXXXXX)"
 		test_ifa_fault_neo4j_prepare_case "${case_dir}"
 		set +e
