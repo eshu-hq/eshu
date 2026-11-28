@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
-//
 
 package query
 
@@ -260,7 +259,6 @@ func TestSupplyChainAdvisoryCatalogFilteredRollupMatchesLive(t *testing.T) {
 		{name: "severity medium", severity: "MEDIUM", wantKeys: []string{"CVE-2026-9502"}},
 		{name: "severity lowercase", severity: "high", wantNonEmpty: true},
 		{name: "severity mixed case", severity: "cRiTiCaL", wantNonEmpty: true},
-		{name: "severity medium on non-top row", severity: "MEDIUM", wantKeys: []string{"CVE-2026-9502"}},
 		{name: "severity medium lowercase", severity: "medium", wantKeys: []string{"CVE-2026-9502"}},
 		{name: "severity miss", severity: "LOW", wantEmpty: true},
 		{name: "ecosystem npm", ecosystem: "npm", wantNonEmpty: true},

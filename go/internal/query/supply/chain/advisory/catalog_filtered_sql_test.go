@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
-//
 
 package advisory
 
@@ -86,16 +85,29 @@ func TestListCatalogFilteredQueryUsesSamePageContract(t *testing.T) {
 	t.Parallel()
 
 	for _, want := range []string{
-		"$1 = ''",
-		"$2 = ''",
-		"$3",
-		"$4",
-		"$5",
-		"$6 = ''",
+		// $1 severity, $2 ecosystem, $3 query prefix, $4 kev flag in the
+		// outer filter, byte-identical to ListCatalogQuery.
+		"WHERE ($1 = '' OR LOWER(COALESCE(severity_label, '')) = LOWER($1))",
+		"AND ($4 = FALSE OR kev = TRUE)",
+		"e = LOWER(($2) COLLATE \"C\") COLLATE \"default\"",
+		"advisory_key LIKE UPPER($3) || '%'",
+		// $5 cursor cvss, $6 cursor key, $7 page limit.
+		"$6 = ''\n        OR cvss_score < $5\n        OR (cvss_score = $5 AND advisory_key > $6)",
 		"LIMIT $7",
 	} {
 		if !strings.Contains(ListCatalogFilteredQuery, want) {
 			t.Fatalf("ListCatalogFilteredQuery missing page-contract marker %q", want)
+		}
+	}
+
+	// The two queries share the same seven-parameter contract: no $8, and
+	// every one of $1..$7 appears in both texts.
+	if strings.Contains(ListCatalogFilteredQuery, "$8") {
+		t.Fatal("ListCatalogFilteredQuery uses a parameter beyond the seven-parameter page contract")
+	}
+	for _, param := range []string{"$1", "$2", "$3", "$4", "$5", "$6", "$7"} {
+		if !strings.Contains(ListCatalogFilteredQuery, param) || !strings.Contains(ListCatalogQuery, param) {
+			t.Fatalf("parameter %s missing from ListCatalogQuery or ListCatalogFilteredQuery", param)
 		}
 	}
 }
