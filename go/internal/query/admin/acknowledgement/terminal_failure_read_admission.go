@@ -6,6 +6,7 @@ package acknowledgement
 import (
 	"context"
 
+	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -44,9 +45,21 @@ type TerminalFailureReader interface {
 // D-wave ruling on #9669). The satellite records this pin in a
 // follow-up; a satellite PR consuming an unminted pin is invalid.
 //
-// Rollback: revert this pin. The seam is unwired — no handler, route,
-// or caller depends on it yet — so rollback moves no traffic and
-// changes no data.
+// The apilib port apilib/admin.TerminalFailureReadStore (what the
+// ServeCollectorFailuresQuery and ServeAcknowledgementsQuery routes take)
+// and this pin are the same method set. The mutual compile-time
+// assertions below fail the build when either side drifts, so the pin
+// cannot silently diverge from the port the external api serves.
+//
+// Rollback: revert this pin. The two read handlers depend on the apilib
+// port, not on this alias, so rollback moves no traffic and changes no
+// data.
 type TerminalFailureReadAdmission = TerminalFailureReader
 
 var _ TerminalFailureReadAdmission = (*pgstorage.TerminalFailureAckStore)(nil)
+
+// The pin and the apilib port must stay assignable both ways.
+var (
+	_ apilibadmin.TerminalFailureReadStore = TerminalFailureReadAdmission(nil)
+	_ TerminalFailureReadAdmission         = apilibadmin.TerminalFailureReadStore(nil)
+)

@@ -17,8 +17,8 @@ import (
 // drifting silently.
 var frozenTerminalFailureAdmission = []string{
 	"Acknowledge func(context.Context, postgres.TerminalFailureAckRequest) (postgres.TerminalFailureAckResult, error)",
-	"ListTerminalFailureAcks func(context.Context, postgres.TerminalFailureAckListFilter) ([]postgres.TerminalFailureAckRecord, error)",
-	"ListTerminalFailures func(context.Context, postgres.TerminalFailureListFilter) (postgres.TerminalFailureListPage, error)",
+	"ListTerminalFailureAcks func(context.Context, admin.TerminalFailureAckListFilter) ([]admin.TerminalFailureAckRecord, error)",
+	"ListTerminalFailures func(context.Context, admin.TerminalFailureListFilter) (admin.TerminalFailureListPage, error)",
 	"ResolveTarget func(context.Context, postgres.TerminalFailureAckRequest) (postgres.TerminalFailureAckTarget, error)",
 }
 

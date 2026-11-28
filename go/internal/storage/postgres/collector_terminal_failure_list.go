@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	"github.com/eshu-hq/eshu/go/internal/status/collector"
 )
 
@@ -23,35 +24,19 @@ const (
 // terminal failures ListTerminalFailures returns, one page at a time. Limit
 // counts scopes (default 100, at most 500); a scope can list two items, one
 // unacknowledged and one acknowledged. Cursor is the last scope id of the
-// previous page.
-type TerminalFailureListFilter struct {
-	CollectorKind string
-	InstanceID    string
-	Limit         int
-	Cursor        string
-}
+// previous page. The definition lives in apilib/admin, the read port the
+// handler serves through, so this store satisfies that port unchanged.
+type TerminalFailureListFilter = apilibadmin.TerminalFailureListFilter
 
 // TerminalFailureListItem is one unresolved terminal failure of a scope. Class
 // and operation are bounded tokens, never a failure message. AcknowledgedAt is
-// zero unless Acknowledged.
-type TerminalFailureListItem struct {
-	ScopeID          string
-	FailureClass     string
-	FailureOperation string
-	FailedAt         time.Time
-	WorkItemID       string
-	Acknowledged     bool
-	AcknowledgedAt   time.Time
-}
+// zero unless Acknowledged. Defined in apilib/admin.
+type TerminalFailureListItem = apilibadmin.TerminalFailureListItem
 
 // TerminalFailureListPage is one page of ListTerminalFailures, ordered by scope
 // id then unacknowledged before acknowledged. NextCursor is set exactly when
-// Truncated is.
-type TerminalFailureListPage struct {
-	Items      []TerminalFailureListItem
-	Truncated  bool
-	NextCursor string
-}
+// Truncated is. Defined in apilib/admin.
+type TerminalFailureListPage = apilibadmin.TerminalFailureListPage
 
 // terminalFailureListQuery lists the unresolved terminal failures of one
 // instance per scope, inside the instance's window ($3 is the cutoff, bound from

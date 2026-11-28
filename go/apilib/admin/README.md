@@ -31,7 +31,9 @@ Layout:
   with core key/RFC3339 parity. Required-selector 400s
   (`repository_id`/`source_run_id`, `scope_id`/`generation_id`,
   `status`) mirror core validation.
-- `bqueries_mount.go` — one `Mount*` per B-query family. These stay out
+- `bqueries_mount.go` — one `Mount*` per B-query family
+  (`MountCollectorFailuresQuery` and `MountAcknowledgementsQuery`
+  included; the caller wraps both in its admin auth chain). These stay out
   of `MountProofReads` until the core `OmitProofReads` surface covers
   them, so one mux never answers a route twice.
 - `maintenance.go` — the reindex-progress read
@@ -53,6 +55,19 @@ Layout:
   comparison functions, and `DeltaUnionGraphErrorHandler`, the non-nil
   hook that reproduces the core graph verdicts. Core delegates here,
   so there is one implementation.
+- `terminalfailures.go` — the two collector terminal-failure reads
+  (`ServeCollectorFailuresQuery`, `ServeAcknowledgementsQuery`, plus
+  the `...Gated` variants taking an `AdminGate`) over the read-only
+  `TerminalFailureReadStore` port (`ListTerminalFailures`,
+  `ListTerminalFailureAcks`; no `ResolveTarget`/`Acknowledge`). The
+  filter/row/page types are defined here and aliased by
+  `storage/postgres`, so core's `TerminalFailureAckStore` satisfies the
+  port. The port returns bounded failure classes only: the instance
+  window, the shared resolved/cover predicates, and the
+  extension-hosted class bounding stay in the store, so no raw
+  `collector_instances.configuration` crosses it (eshu-hq/eshu#11664).
+  Core keeps its all-scopes 403 rule as the gate, run after the body
+  decodes exactly where core answered it.
 - `MountReindexProgress` / `MountDeltaUnionCompleteness` (in
   `bqueries_mount.go`) — one `Mount*` per maintenance/graph family.
   These stay out of `MountProofReads` like the B-query mounts, so one

@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	"github.com/eshu-hq/eshu/go/internal/status/collector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -75,28 +76,14 @@ type TerminalFailureAckResult struct {
 }
 
 // TerminalFailureAckRecord is a stored acknowledgement as an admin reads it.
-// Unlike every status surface, it carries the operator's reason.
-type TerminalFailureAckRecord struct {
-	CollectorKind  string
-	InstanceID     string
-	ScopeID        string
-	FailureClass   string
-	FailureAt      time.Time
-	WorkItemID     string
-	Reason         string
-	ActorClass     string
-	CorrelationID  string
-	AcknowledgedAt time.Time
-}
+// Unlike every status surface, it carries the operator's reason. Defined in
+// apilib/admin, the read port the handler serves through.
+type TerminalFailureAckRecord = apilibadmin.TerminalFailureAckRecord
 
 // TerminalFailureAckListFilter narrows ListTerminalFailureAcks. Empty fields
-// match everything. Limit defaults to 100 and is capped at 500.
-type TerminalFailureAckListFilter struct {
-	CollectorKind string
-	InstanceID    string
-	ScopeID       string
-	Limit         int
-}
+// match everything. Limit defaults to 100 and is capped at 500. Defined in
+// apilib/admin.
+type TerminalFailureAckListFilter = apilibadmin.TerminalFailureAckListFilter
 
 // TerminalFailureAckStore writes operator acknowledgements of collector
 // terminal failures (#8830). The status read in
@@ -106,6 +93,10 @@ type TerminalFailureAckStore struct {
 	beginner db.Beginner
 	now      func() time.Time
 }
+
+// The store satisfies the read-only apilib port the terminal-failure reads
+// serve through, so the core handler and the external api share one handler.
+var _ apilibadmin.TerminalFailureReadStore = (*TerminalFailureAckStore)(nil)
 
 // NewTerminalFailureAckStore returns a store that reads through database and
 // writes in a transaction opened by beginner, stamping acknowledgements with
