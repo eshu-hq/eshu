@@ -108,6 +108,9 @@ TABLE = {
         "go/internal/storage/postgres/collector_evidence_summary_read_live_test.go": (
             "TestCollectorFactEvidenceSummaryReadMatchesLateralLive",
         ),
+        "go/internal/storage/postgres/collector_instance_canonical_configuration_live_test.go": (
+            "TestCanonicalConfigurationMatchesPostgresJSONBLive",
+        ),
         "go/internal/storage/postgres/collector_terminal_failure_ack_live_test.go": (
             "TestTerminalFailureAckStoreRefusalsLive",
             "TestTerminalFailureAckStoreRecordsAndSuppressesLive",
