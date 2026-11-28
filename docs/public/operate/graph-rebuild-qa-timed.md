@@ -56,8 +56,10 @@ All must hold, else NO-GO:
    `work_item_ids`, `scope_id`, `stage`, or `failure_class`, plus a `reason`
    and an `idempotency_key`; it has no `domain` selector). To replay one
    domain, list its rows with `POST /api/v0/admin/dead-letters/query`
-   (`domain` filter) and pass the returned ids as `work_item_ids`. The route
-   replays at most `limit` rows and `limit` defaults to 100 when unset, so set
+   (`domain` filter, plus `limit` of 1 to 500 and `timeout_ms` of 1 to
+   30000, both required or the route answers 400) and pass the returned ids
+   as `work_item_ids`. The replay route replays at most `limit` rows and
+   `limit` defaults to 100 when unset, so set
    `limit` explicitly and repeat the call, each time with a fresh
    `idempotency_key`, until the census count for the pair is zero. A pair
    with a failure class in the unsafe-replay set (`input_invalid`,
@@ -411,13 +413,17 @@ with an admin token, a `reason`, and a fresh `idempotency_key`. The request
 takes `all_scopes` or a `scope_ids` list, never both (the handler returns 400).
 The full recovery is valid without a wipe because inflow was frozen (entry
 criterion 7): the restored graph holds nothing that Postgres cannot account
-for, and `MERGE` makes the re-projection idempotent. The recovery lease fence
-refuses to race a reducer that holds a live lease, and the writers were
-hard-stopped mid-drain, so a lease can still be live. The recovery transaction
-waits up to five minutes for it to expire (see
+for, and `MERGE` makes the re-projection idempotent. Recovery will not race a
+reducer that holds a live lease, and the writers were hard-stopped mid-drain,
+so a lease can still be live. Two separate bounds apply. First, the
+transaction waits up to five minutes for live leases on the affected
+generations to drain or expire (`DefaultRefinalizeDrainTimeout`); past that it
+aborts with an in-flight reducers error (see
 [If the rebuild is interrupted](graph-rebuild-from-facts.md#if-the-rebuild-is-interrupted)).
-If the submit is refused for that reason, keep the writers at zero and retry
-with a fresh `idempotency_key`. A narrower replay by
+Second, it waits up to 30 seconds to take the reducer claim fence
+(`DefaultRefinalizeClaimFenceRetryBudget`); past that the API answers 409
+`blocked/claim_fence_busy`. If the submit is refused for either reason, keep
+the writers at zero and retry with a fresh `idempotency_key`. A narrower replay by
 `scope_ids` needs the owner's ruling before the window, recorded under entry
 criterion 6. The dump's `--info` output and the count comparison still prove
 the restore matches the pre-wipe stop. This second full drain is outside the
