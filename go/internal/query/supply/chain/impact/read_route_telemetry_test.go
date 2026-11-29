@@ -216,12 +216,12 @@ func TestNilInstrumentsDoNotPanic(t *testing.T) {
 
 // TestExplainCountsEachStatementByRoute pins ruling decision 10: explain
 // statements are counted and timed by route, and the reads that stay on the fact
-// table (the ungranted selector without an image, the identity fallback of a
-// public-id miss, and everything with the gate off) show up as legacy, so the
-// metric reports how much explain traffic still takes the legacy read. With the
-// gate on, an ungranted selector lookup that names a CVE or an advisory counts
-// supports_selector (#10880 PR-C1 f); every other one (a finding id with a package,
-// repository or digest and no CVE or advisory, a bare finding id) counts legacy.
+// table (the keyless selector without an image or finding id, and everything
+// with the gate off) show up as legacy, so the metric reports how much explain
+// traffic still takes the legacy read. With the gate on, an ungranted selector
+// lookup that names a CVE or an advisory counts supports_selector (#10880
+// PR-C1 f), and so does a finding id with no CVE or advisory (identity-first,
+// #11370); only a subject digest alone still counts legacy.
 func TestExplainCountsEachStatementByRoute(t *testing.T) {
 	t.Parallel()
 	granted := []string{"scope:a"}
@@ -231,20 +231,20 @@ func TestExplainCountsEachStatementByRoute(t *testing.T) {
 		want   map[string]int64
 	}{
 		"gate off public id miss": {false, packet.ExplanationFilter{FindingID: "finding:a"}, map[string]int64{"legacy": 2}},
-		"ungranted public id miss then the legacy identity fallback": {
-			true, packet.ExplanationFilter{FindingID: "finding:a"}, map[string]int64{"supports_finding_id": 1, "legacy": 1},
+		"ungranted public id miss then the identity-first fallback": {
+			true, packet.ExplanationFilter{FindingID: "finding:a"}, map[string]int64{"supports_finding_id": 1, "supports_selector": 1},
 		},
 		"ungranted public id miss with a CVE then the key-first identity fallback": {
 			true, packet.ExplanationFilter{FindingID: "finding:a", CVEID: "CVE-2026-1"}, map[string]int64{"supports_finding_id": 1, "supports_selector": 1},
 		},
-		"ungranted public id miss with a subject digest only stays legacy": {
-			true, packet.ExplanationFilter{FindingID: "finding:a", SubjectDigest: "sha256:x"}, map[string]int64{"supports_finding_id": 1, "legacy": 1},
+		"ungranted public id miss with a subject digest takes the identity-first fallback": {
+			true, packet.ExplanationFilter{FindingID: "finding:a", SubjectDigest: "sha256:x"}, map[string]int64{"supports_finding_id": 1, "supports_selector": 1},
 		},
-		"ungranted public id miss with a package stays legacy": {
-			true, packet.ExplanationFilter{FindingID: "finding:a", PackageID: "pkg:npm/p"}, map[string]int64{"supports_finding_id": 1, "legacy": 1},
+		"ungranted public id miss with a package takes the identity-first fallback": {
+			true, packet.ExplanationFilter{FindingID: "finding:a", PackageID: "pkg:npm/p"}, map[string]int64{"supports_finding_id": 1, "supports_selector": 1},
 		},
-		"ungranted public id miss with a repository stays legacy": {
-			true, packet.ExplanationFilter{FindingID: "finding:a", RepositoryID: "repository:a"}, map[string]int64{"supports_finding_id": 1, "legacy": 1},
+		"ungranted public id miss with a repository takes the identity-first fallback": {
+			true, packet.ExplanationFilter{FindingID: "finding:a", RepositoryID: "repository:a"}, map[string]int64{"supports_finding_id": 1, "supports_selector": 1},
 		},
 		"ungranted public id miss with a CVE and a package takes the keyed read": {
 			true, packet.ExplanationFilter{FindingID: "finding:a", CVEID: "CVE-2026-1", PackageID: "pkg:npm/p"}, map[string]int64{"supports_finding_id": 1, "supports_selector": 1},
@@ -430,14 +430,26 @@ func TestRouteForCallAndExplainRoutesMatchTheStores(t *testing.T) {
 			t.Errorf("%s: route = %q, want %q", name, c.got, c.want)
 		}
 	}
-	publicID, selector := ExplainRoutesForCall(true, false, "", "CVE-2026-00000", "")
+	publicID, selector := ExplainRoutesForCall(true, false, "", "CVE-2026-00000", "", "")
 	if publicID != RouteSupportsFindingID || selector != RouteSupportsSelector {
 		t.Errorf("ungranted explain = %q then %q, want supports_finding_id then supports_selector", publicID, selector)
 	}
-	if publicID, selector = ExplainRoutesForCall(true, true, "", "", ""); publicID != RouteSupportsGrant || selector != RouteSupportsGrant {
+	if publicID, selector = ExplainRoutesForCall(true, true, "", "", "", ""); publicID != RouteSupportsGrant || selector != RouteSupportsGrant {
 		t.Errorf("granted explain = %q then %q, want supports_grant for both", publicID, selector)
 	}
-	if _, selector = ExplainRoutesForCall(true, false, "registry.example/app:1", "", ""); selector != RouteSupportsImage {
+	if _, selector = ExplainRoutesForCall(true, false, "registry.example/app:1", "", "", ""); selector != RouteSupportsImage {
 		t.Errorf("ungranted explain with an image reference reads %q on a miss, want supports_image", selector)
+	}
+	// #11370: a finding id with no CVE or advisory drives the identity-first
+	// selector from the identity (fact, finding, canonical key), not the
+	// legacy fact read.
+	if publicID, selector = ExplainRoutesForCall(true, false, "", "", "", "finding:axios:7"); publicID != RouteSupportsFindingID || selector != RouteSupportsSelector {
+		t.Errorf("ungranted finding-id-only explain = %q then %q, want supports_finding_id then supports_selector", publicID, selector)
+	}
+	if _, selector = ExplainRoutesForCall(true, false, "", "", "", "finding:axios:7"); selector != RouteSupportsSelector {
+		t.Errorf("bare finding-id explain reads %q on a miss, want supports_selector", selector)
+	}
+	if _, selector = ExplainRoutesForCall(true, false, "", "CVE-2026-00000", "", "finding:axios:7"); selector != RouteSupportsSelector {
+		t.Errorf("finding-id with CVE explain reads %q on a miss, want supports_selector", selector)
 	}
 }

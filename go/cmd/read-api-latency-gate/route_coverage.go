@@ -45,6 +45,10 @@ type routeCoverageRow struct {
 	ImageRef, Profile string
 	// CVEID and AdvisoryID are the selector-key inputs of the explain route function.
 	CVEID, AdvisoryID string
+	// FindingID is the identity input of the explain route function: a finding
+	// id with no CVE, advisory, or image reference reads supports_selector
+	// (identity-first, #11370) on a public-id miss.
+	FindingID string
 	// Declared is the labels the request must raise by at least one, and the only ones it may.
 	Declared []impact.ReadRoute
 }
@@ -72,6 +76,7 @@ func routeCoverageRows() []routeCoverageRow {
 		{Name: "route:supports_finding_id", Path: coverageExplainPath + "?finding_id=" + coverageFindingID, Caller: callerAdmin, Explain: true, Declared: []impact.ReadRoute{impact.RouteSupportsFindingID}},
 		{Name: "route:supports_selector", Path: coverageExplainPath + "?cve_id=" + coverageCVE + "&package_id=" + coveragePackage, Caller: callerAdmin, Explain: true, SelectorOnly: true, CVEID: coverageCVE, Declared: []impact.ReadRoute{impact.RouteSupportsSelector}},
 		{Name: "route:supports_finding_id_miss", Path: coverageExplainPath + "?finding_id=finding:no-such-finding&cve_id=" + coverageCVE, Caller: callerAdmin, Explain: true, Miss: true, CVEID: coverageCVE, Declared: []impact.ReadRoute{impact.RouteSupportsFindingID, impact.RouteSupportsSelector}},
+		{Name: "route:supports_identity", Path: coverageExplainPath + "?finding_id=finding:no-such-finding&package_id=" + coveragePackage, Caller: callerAdmin, Explain: true, Miss: true, FindingID: "finding:no-such-finding", Declared: []impact.ReadRoute{impact.RouteSupportsFindingID, impact.RouteSupportsSelector}},
 	}
 }
 
@@ -85,7 +90,7 @@ func routeCoverageProblems(rows []routeCoverageRow, labels []impact.ReadRoute) [
 		granted := row.Caller == callerGranted
 		var want []impact.ReadRoute
 		if row.Explain {
-			publicID, selector := impact.ExplainRoutesForCall(true, granted, row.ImageRef, row.CVEID, row.AdvisoryID)
+			publicID, selector := impact.ExplainRoutesForCall(true, granted, row.ImageRef, row.CVEID, row.AdvisoryID, row.FindingID)
 			switch {
 			case row.SelectorOnly:
 				want = []impact.ReadRoute{selector}

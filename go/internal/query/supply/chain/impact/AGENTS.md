@@ -76,6 +76,16 @@ Read `doc.go` and `README.md` first.
   `SupplyChainImpactSupportsReady` is false: no winners or fact fallback. Any new
   supports read needs a plan-shape check in `supports_plan_shape_live_test.go`
   that fails on a sequential scan of the table.
+- The identity-first explain (`buildExplainIdentityFirstQuery` in `explain_decide_first.go`, #11370) serves an
+  ungranted finding id with no CVE, advisory or image reference. Its fence MUST
+  stay one arm per legacy identity disjunct (fact id, finding id, canonical key,
+  canonical key of the named fact) with selectors and authority as filters, and
+  the canonical-key arms MUST stay on migration 370's
+  `supply_chain_impact_finding_supports_canonical_key_idx`. The shape is pinned
+  by `explain_identity_first_test.go` and the plan by
+  `explain_identity_first_live_test.go`. With the gate on, no explain call that
+  `ExplainSupplyChainImpact` accepts may read finding rows from `fact_records`
+  (`TestGateOnExplainNeverReadsFindingFactsForAReachableCall`).
 - `PostgresGroupedInventoryStore` (`grouped_inventory_postgres.go`,
   `grouped_inventory_sql.go`) reads only the winners table. It MUST NOT
   join the operator-override facts per finding (the measured #9873 CTE cost)

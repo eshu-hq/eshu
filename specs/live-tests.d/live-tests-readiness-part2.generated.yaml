@@ -49,6 +49,11 @@ tests:
     class: postgres_ci
     reason: "#10880 PR-C1 f disposable PostgreSQL 18 proof that the decide-first ungranted selector explain answers exactly what the legacy explain answers: zero, one and several canonical keys, a key whose only copies are unauthorized, a key whose best-ranked copy is unauthorized, a scanner-associated copy, a derived-image scope, an operator-suppressed finding and a retracted scanner classification; and that statements with the authority probe or the identity predicate removed diverge on the same corpus"
     runner: live-postgres-readiness
+  - file: go/internal/query/supply/chain/impact/explain_identity_first_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11370 disposable PostgreSQL 18 proof of the identity-first ungranted explain: the legacy fact-table statement and the identity-first statement return byte-identical rows for a finding id with a package, a repository or a subject digest and no CVE or advisory (hit by fact id, hit by canonical key, miss), and stripping the authority probe from the identity-first statement diverges on the same corpus; at the 144,000-support plan corpus the plan reaches supports only through the primary key, the finding index and the migration 370 canonical-key btree with the identity as every Index Cond, and dropping that index is rejected by the same checker"
+    runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/explain_supports_live_test.go
     tag: ~
     class: postgres_ci

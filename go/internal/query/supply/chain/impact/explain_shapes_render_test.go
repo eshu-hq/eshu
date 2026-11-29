@@ -36,10 +36,10 @@ type explainShape struct {
 func explainShapes() []explainShape {
 	publicID := ExplainFindingByPublicIDFromSupportsQuery
 	byKey := ExplainFindingUngrantedByKeyQuery
-	// The decide-first statements (#10880 PR-C1 f): a CVE or an advisory drives from its own index. A
-	// finding id with a package, repository or digest and no CVE or advisory, a bare identity and a
-	// subject digest alone keep the legacy selector read (arbiter ruling item-f-identity 2.1); the two
-	// legacy_* shapes time that read for the before row of the claims table.
+	// The decide-first statements (#10880 PR-C1 f): a CVE or an advisory drives from its own index.
+	// The identity-first statement (#11370): a finding id with no CVE or advisory drives from the
+	// identity probes. A subject digest alone keeps the legacy selector read; the two legacy_*
+	// shapes time that read for the before row of the claims table.
 	return []explainShape{
 		{"cve", byKey[explainKeyCVE], "ungranted selector by CVE id", map[int]string{4: ":'cve'"}},
 		{"advisory", byKey[explainKeyAdvisory], "ungranted selector by advisory id (two index arms)", map[int]string{3: ":'advisory'"}},
@@ -47,8 +47,10 @@ func explainShapes() []explainShape {
 		{"identity_fact_id", byKey[explainKeyCVE], "identity lookup by fact id with a CVE and package selector", map[int]string{2: ":'fact_id'", 4: ":'cve'", 5: ":'package'"}},
 		{"identity_finding_id", byKey[explainKeyCVE], "identity lookup by finding id (the fallback of a public-id miss) with a CVE and package selector", map[int]string{2: ":'finding_id'", 4: ":'cve'", 5: ":'package'"}},
 		{"identity_canonical_key", byKey[explainKeyCVE], "identity lookup by canonical key with a CVE and package selector", map[int]string{2: ":'canonical_key'", 4: ":'cve'", 5: ":'package'"}},
-		{"legacy_identity_miss_package", ExplainFindingQuery, "legacy selector read: a finding id that misses with a package (the shape that stays on legacy)", map[int]string{2: "'finding:no-such-finding'", 5: ":'package'"}},
-		{"legacy_identity_hit_package", ExplainFindingQuery, "legacy selector read: a fact id that hits with a package (the shape that stays on legacy)", map[int]string{2: ":'fact_id'", 5: ":'package'"}},
+		{"identity_first_miss_package", ExplainFindingIdentityFirstQuery, "identity-first read: a finding id that misses with a package", map[int]string{2: "'finding:no-such-finding'", 5: ":'package'"}},
+		{"identity_first_hit_package", ExplainFindingIdentityFirstQuery, "identity-first read: a fact id that hits with a package", map[int]string{2: ":'fact_id'", 5: ":'package'"}},
+		{"legacy_identity_miss_package", ExplainFindingQuery, "legacy selector read: a finding id that misses with a package (gate-off and subject-digest-alone calls)", map[int]string{2: "'finding:no-such-finding'", 5: ":'package'"}},
+		{"legacy_identity_hit_package", ExplainFindingQuery, "legacy selector read: a fact id that hits with a package (gate-off and subject-digest-alone calls)", map[int]string{2: ":'fact_id'", 5: ":'package'"}},
 		{"public_id_hit", publicID, "public finding id probe, an id that exists", map[int]string{2: ":'finding_id'"}},
 		{"public_id_miss", publicID, "public finding id probe, an id that does not exist", map[int]string{2: "'finding:no-such-finding'"}},
 	}
@@ -133,7 +135,7 @@ func TestRenderUngrantedExplainShapes(t *testing.T) {
 		t.Fatalf("create %s: %v", dir, err)
 	}
 	var index strings.Builder
-	index.WriteString("# Ungranted explain shapes (supports read)\n\nRendered from the decide-first head. Run each with psql -f on a read-only replica; override values with -v name=value (cve, advisory, package, repository, digest, fact_id, finding_id, canonical_key). Every file prepares the statement as the code defines it and runs EXPLAIN (ANALYZE, BUFFERS) EXECUTE under a 20 s statement_timeout; the .generic.sql variant sets plan_cache_mode = force_generic_plan first. The pass condition is the plan shape of explain_key_first_test.go: the driving supports node is an index or bitmap scan with the route's own key as its Index Cond, no supports node carries that key only as a Filter, and nothing probes supports from the active scopes (no Seq Scan is necessary, not sufficient).\n\n")
+	index.WriteString("# Ungranted explain shapes (supports read)\n\nRendered from the decide-first and identity-first head. Run each with psql -f on a read-only replica; override values with -v name=value (cve, advisory, package, repository, digest, fact_id, finding_id, canonical_key). Every file prepares the statement as the code defines it and runs EXPLAIN (ANALYZE, BUFFERS) EXECUTE under a 20 s statement_timeout; the .generic.sql variant sets plan_cache_mode = force_generic_plan first. The pass condition is the plan shape of explain_key_first_test.go: the driving supports node is an index or bitmap scan with the route's own key as its Index Cond, no supports node carries that key only as a Filter, and nothing probes supports from the active scopes (no Seq Scan is necessary, not sufficient).\n\n")
 	for _, shape := range explainShapes() {
 		for _, generic := range []bool{false, true} {
 			name := shape.name + ".plain.sql"

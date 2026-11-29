@@ -27,7 +27,9 @@ import (
 //
 // An ungranted selector lookup that names a CVE, advisory, repository or package
 // drives from that key's own index (ExplainFindingUngrantedByKeyQuery); an ungranted
-// lookup with no indexed selector keeps the legacy read.
+// finding-id lookup with no CVE or advisory drives from the identity
+// (ExplainFindingIdentityFirstQuery, #11370); an ungranted lookup with neither
+// keeps the legacy read.
 
 // supportsExplainOverrideLateral is the operator override probe of the explain
 // reads. Unlike the list's, it returns the override payload, which the explain
@@ -198,12 +200,13 @@ var ExplainFindingUngrantedByKeyQuery = func() map[explainDrivingKey]string {
 }()
 
 // ungrantedExplainDrivingKey picks the selector an ungranted explain drives from, in a fixed
-// order (CVE, advisory-or-CVE). It returns explainKeyNone for every other call, which keeps the
-// legacy selector read: a call with a finding id and a package, repository or subject digest but no
-// CVE or advisory, a bare finding id, and a subject digest alone. The handler needs a CVE or an
-// advisory unless it is given a finding id, so a repository- or package-driven statement would be
-// reachable only as the identity fallback; that fallback reads its whole fence and stays on the
-// legacy read until the identity-first statement and its canonical-key index land (separate PR).
+// order (CVE, advisory-or-CVE). It returns explainKeyNone for every other call: a call with a
+// finding id and a package, repository or subject digest but no CVE or advisory (served by the
+// identity-first statement, #11370), a bare finding id (likewise), or a filter with neither
+// (which ExplainSupplyChainImpact rejects as unbounded). The handler needs a CVE or an
+// advisory unless it is given a finding id, so a repository- or package-driven statement
+// would be reachable only as the identity fallback, and it would read the key's whole fence;
+// the identity-first statement drives that fallback from the identity instead.
 func ungrantedExplainDrivingKey(filter packet.ExplanationFilter) explainDrivingKey {
 	switch {
 	case filter.CVEID != "":
@@ -262,10 +265,12 @@ type explainRoute struct {
 //     the identity filter and the per-candidate authority probe apply to those candidates (the
 //     winners table cannot name its candidates: a mixed cve_id key, a second key that matches only
 //     on a lower copy, and a replaced winning support each give a wrong answer). It runs under a
-//     transaction-local jit = off inside the snapshot already open. Every other ungranted selector
-//     or identity call keeps the legacy read: a finding id with a package, repository or subject
-//     digest and no CVE or advisory, a bare finding id, a subject digest alone. With the gate on,
-//     such a call counts the legacy route.
+//     transaction-local jit = off inside the snapshot already open. A finding id with no CVE or
+//     advisory drives from the identity instead (buildExplainIdentityFirstQuery, #11370), under the
+//     same jit = off. A filter with no finding id, CVE, advisory or image reference keeps the
+//     legacy selector, but ExplainSupplyChainImpact rejects it as unbounded before it routes,
+//     so no gate-on call reads the finding facts
+//     (TestGateOnExplainNeverReadsFindingFactsForAReachableCall).
 func (s PostgresFindingStore) explainRoute(filter packet.ExplanationFilter) explainRoute {
 	legacy := explainRoute{
 		publicID: ExplainFindingByPublicIDQuery, selector: ExplainFindingQuery,
@@ -285,10 +290,14 @@ func (s PostgresFindingStore) explainRoute(filter packet.ExplanationFilter) expl
 		publicID: ExplainFindingByPublicIDFromSupportsQuery, selector: ExplainFindingQuery,
 		publicIDRoute: RouteSupportsFindingID, selectorRoute: RouteLegacy,
 	}
-	// A selector with an index drives from it (key-first); without one the lookup
-	// keeps the legacy read.
+	// A selector with an index drives from it (key-first); a finding id with no
+	// CVE or advisory drives from the identity (identity-first, #11370). A
+	// filter with neither keeps the legacy selector; ExplainSupplyChainImpact
+	// rejects it first.
 	if key := ungrantedExplainDrivingKey(filter); key != explainKeyNone {
 		route.selector, route.selectorRoute = ExplainFindingUngrantedByKeyQuery[key], RouteSupportsSelector
+	} else if filter.FindingID != "" && filter.ImageRef == "" {
+		route.selector, route.selectorRoute = ExplainFindingIdentityFirstQuery, RouteSupportsSelector
 	}
 	// One exception to "the identity lookup stays legacy": a finding id that misses
 	// the public-id probe on a call that also names an image reference runs the image

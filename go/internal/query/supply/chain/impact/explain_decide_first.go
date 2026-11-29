@@ -212,3 +212,143 @@ func mustBuildExplainDecideFirstQuery(key explainDrivingKey) string {
 	}
 	return supplyChainImpactReadModeSQL(query, false)
 }
+
+// The identity-first ungranted explain (#11370) answers a finding id with no
+// CVE or advisory, which the decide-first prototype could not serve: driving
+// from the package key read every supports row under the largest keys and
+// timed out at the 25 s limit on npm://registry.npmjs.org/axios (2,232,312
+// rows). When an identity is set, the identity drives the read instead: one
+// arm per legacy identity disjunct (supportsExplainIdentityPredicate), each a
+// sargable probe — the fact id rides the primary key, the finding id rides
+// the finding index, and both canonical-key arms ride migration 370's plain
+// (canonical_key) btree. Selectors and authority stay filters over that small
+// set, then the decide-first decision (first_hit, second_hit, ranked_copies,
+// best_copy, winners) runs unchanged over it. The lab measured the arms at
+// 0.2 to 2.9 ms at a 2,733-copy key at axios scale, against a 302 ms
+// sequential-scan baseline for the same statement without the index.
+//
+// The statement is byte-built from the same fragments as the decide-first
+// read, and the plan-shape live test pins the descent (arms 3 and 4 reach
+// the supports table through the canonical-key index, never sequentially).
+
+// identityFirstCanonicalKeyIndex is the migration 370 plain btree the two
+// canonical-key arms descend through. The plan-shape live test pins it: arms
+// 3 and 4 must reach the supports table through this index, never by a
+// sequential scan.
+const identityFirstCanonicalKeyIndex = "supply_chain_impact_finding_supports_canonical_key_idx"
+
+// identityFirstLegs mirrors explainKeyLegs: one arm per legacy identity
+// disjunct, each a sargable probe. Arm 4 needs the canonical key of the fact
+// the identity names, so identity_keys resolves it by primary key first.
+func identityFirstLegs() []string {
+	narrow := `  SELECT ` + explainDecideFirstNarrowColumns + `
+  FROM supply_chain_impact_finding_supports AS fact
+  WHERE $1::text IS NOT NULL
+    AND `
+	tail := "\n" + explainCandidateColumnPredicates()
+	return []string{
+		// Arm 1: fact id point probe (primary key).
+		narrow + `$2 <> '' AND fact.fact_id = $2` + tail,
+		// Arm 2: finding id probe (finding_idx).
+		narrow + `fact.finding_id = $2 AND fact.finding_id <> ''` + tail,
+		// Arm 3: canonical key probe (migration 370).
+		narrow + `fact.canonical_key = $2 AND fact.canonical_key <> ''` + tail,
+		// Arm 4: canonical key of the authorized fact $2 names (migration 370).
+		narrow + `fact.canonical_key IN (SELECT identity_key.canonical_key FROM identity_keys AS identity_key)` + tail,
+	}
+}
+
+// buildExplainIdentityFirstQuery composes the identity-first ungranted
+// explain: the four identity arms above, then the decide-first tail verbatim
+// (identity_keys, first_hit, second_hit, ambiguous_rows, ranked_copies,
+// best_copy, source_candidates, winners), so the decision over the identity
+// set matches the decide-first decision over a key's set row for row.
+func buildExplainIdentityFirstQuery() (string, error) {
+	winners, err := deriveSupportsExplainWinners(supplyChainImpactSplitCanonicalWinnerCTEs("$13::timestamptz"))
+	if err != nil {
+		return "", err
+	}
+	fence := identityFirstLegs()
+	return `
+WITH ` + supplyChainImpactRuntimeFilterCTE("$9", "$8", "''", "$11", "$12") + `,
+identity_keys AS (
+  SELECT fact.canonical_key
+  FROM supply_chain_impact_finding_supports AS fact
+` + explainAuthorityLateral + `
+  WHERE $2 <> ''
+    AND fact.fact_id = $2
+` + explainCandidateColumnPredicates() + `
+),
+key_supports AS MATERIALIZED (
+` + strings.Join(fence, "  UNION ALL\n") + `
+),
+first_hit AS MATERIALIZED (
+  SELECT fact.fact_id, fact.canonical_key
+  FROM key_supports AS fact
+` + explainAuthorityLateral + `
+  WHERE ` + explainIdentityPredicate + `
+  LIMIT 1
+),
+second_hit AS MATERIALIZED (
+  SELECT fact.fact_id, fact.canonical_key
+  FROM key_supports AS fact
+` + explainAuthorityLateral + `
+  WHERE fact.canonical_key <> (SELECT first_key.canonical_key FROM first_hit AS first_key)
+    AND ` + explainIdentityPredicate + `
+  LIMIT 1
+),
+ambiguous_rows AS (
+  SELECT support.finding_id, support.source_confidence, support.payload
+  FROM (
+    SELECT hit.fact_id FROM first_hit AS hit WHERE EXISTS (SELECT 1 FROM second_hit)
+    UNION ALL
+    SELECT hit.fact_id FROM second_hit AS hit
+  ) AS decided
+  JOIN supply_chain_impact_finding_supports AS support ON support.fact_id = decided.fact_id
+),
+ranked_copies AS MATERIALIZED (
+  SELECT fact.fact_id, fact.scope_id, fact.generation_id
+  FROM key_supports AS fact
+  WHERE NOT EXISTS (SELECT 1 FROM second_hit)
+    AND fact.canonical_key = (SELECT first_key.canonical_key FROM first_hit AS first_key)
+    AND ` + explainIdentityPredicate + `
+  ORDER BY fact.priority_score DESC, fact.has_payload_finding_id DESC, fact.fact_id ASC
+),
+best_copy AS MATERIALIZED (
+  SELECT fact.fact_id
+  FROM ranked_copies AS fact
+` + explainAuthorityLateral + `
+  LIMIT 1
+),
+source_candidates AS MATERIALIZED (
+  SELECT support.fact_id, support.scope_id, support.finding_id, support.source_confidence, support.payload,
+         support.suppression_state, support.priority_score, support.has_payload_finding_id, support.canonical_key
+  FROM best_copy
+  JOIN supply_chain_impact_finding_supports AS support ON support.fact_id = best_copy.fact_id
+),` + winners + `,
+canonical_facts AS (
+  SELECT finding_id, source_confidence, payload
+  FROM canonical_winners
+  UNION ALL
+  SELECT finding_id, source_confidence, payload
+  FROM ambiguous_rows
+)
+SELECT finding_id, source_confidence, payload
+FROM canonical_facts
+ORDER BY finding_id ASC
+LIMIT 2
+`, nil
+}
+
+// ExplainFindingIdentityFirstQuery is the ungranted finding-id explain with
+// no CVE or advisory: the identity drives the read through the fact, finding
+// and canonical-key probes instead of the legacy fact-table fence.
+var ExplainFindingIdentityFirstQuery = mustBuildExplainIdentityFirstQuery()
+
+func mustBuildExplainIdentityFirstQuery() string {
+	query, err := buildExplainIdentityFirstQuery()
+	if err != nil {
+		panic(fmt.Sprintf("build identity-first explain: %v", err))
+	}
+	return supplyChainImpactReadModeSQL(query, false)
+}

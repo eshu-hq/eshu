@@ -140,9 +140,11 @@ func TestJITIsOffOnlyForTheSupplementAndImageReads(t *testing.T) {
 
 // TestExplainSwitchesJITOffOnlyBeforeTheKeyedSelectorRead pins ruling item-f-identity 4.1: the
 // transaction-local jit switch is confined to the list, count, inventory and grouped reads of the
-// supplement and image routes AND the decide-first explain selector read, which runs it inside the
-// snapshot already open, immediately before that statement. No other explain lookup (granted, public
-// id, image selector, legacy selector, a finding id with a package) sets it.
+// supplement and image routes AND the ungranted explain selector reads — the decide-first keyed
+// read and the identity-first finding-id read (#11370), which share the MATERIALIZED lazy-CTE
+// shape the planner prices above jit_above_cost — each running it inside the snapshot already
+// open, immediately before its statement. No other explain lookup (granted, public id, image
+// selector, legacy selector) sets it.
 func TestExplainSwitchesJITOffOnlyBeforeTheKeyedSelectorRead(t *testing.T) {
 	t.Parallel()
 	granted := []string{"scope:a"}
@@ -150,15 +152,20 @@ func TestExplainSwitchesJITOffOnlyBeforeTheKeyedSelectorRead(t *testing.T) {
 		filter  packet.ExplanationFilter
 		wantJIT bool
 	}{
-		"granted selector":                          {packet.ExplanationFilter{CVEID: "CVE-2026-1", PackageID: "pkg:npm/p", AllowedScopeIDs: granted}, false},
-		"ungranted public id":                       {packet.ExplanationFilter{FindingID: "finding:a"}, false},
-		"ungranted image":                           {packet.ExplanationFilter{CVEID: "CVE-2026-1", ImageRef: "registry.example/a:1"}, false},
-		"ungranted public + img":                    {packet.ExplanationFilter{FindingID: "finding:a", ImageRef: "registry.example/a:1"}, false},
-		"finding id with a package stays legacy":    {packet.ExplanationFilter{FindingID: "finding:a", PackageID: "pkg:npm/p"}, false},
-		"finding id with a repository stays legacy": {packet.ExplanationFilter{FindingID: "finding:a", RepositoryID: "repository:a"}, false},
-		"ungranted CVE selector":                    {packet.ExplanationFilter{CVEID: "CVE-2026-1", PackageID: "pkg:npm/p"}, true},
-		"ungranted advisory selector":               {packet.ExplanationFilter{AdvisoryID: "GHSA-1", RepositoryID: "repository:a"}, true},
-		"finding id miss then a CVE selector":       {packet.ExplanationFilter{FindingID: "finding:a", CVEID: "CVE-2026-1"}, true},
+		"granted selector": {packet.ExplanationFilter{CVEID: "CVE-2026-1", PackageID: "pkg:npm/p", AllowedScopeIDs: granted}, false},
+		"ungranted public id then the identity-first fallback": {
+			packet.ExplanationFilter{FindingID: "finding:a"}, true,
+		},
+		"ungranted image":        {packet.ExplanationFilter{CVEID: "CVE-2026-1", ImageRef: "registry.example/a:1"}, false},
+		"ungranted public + img": {packet.ExplanationFilter{FindingID: "finding:a", ImageRef: "registry.example/a:1"}, false},
+		"finding id with a package takes the identity-first read":    {packet.ExplanationFilter{FindingID: "finding:a", PackageID: "pkg:npm/p"}, true},
+		"finding id with a repository takes the identity-first read": {packet.ExplanationFilter{FindingID: "finding:a", RepositoryID: "repository:a"}, true},
+		"finding id with a subject digest takes the identity-first read": {
+			packet.ExplanationFilter{FindingID: "finding:a", SubjectDigest: "sha256:x"}, true,
+		},
+		"ungranted CVE selector":              {packet.ExplanationFilter{CVEID: "CVE-2026-1", PackageID: "pkg:npm/p"}, true},
+		"ungranted advisory selector":         {packet.ExplanationFilter{AdvisoryID: "GHSA-1", RepositoryID: "repository:a"}, true},
+		"finding id miss then a CVE selector": {packet.ExplanationFilter{FindingID: "finding:a", CVEID: "CVE-2026-1"}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
