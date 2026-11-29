@@ -117,6 +117,32 @@ func componentProbesReachAffectedProduct(comp supplychainmodel.SBOMComponent, pr
 	return false
 }
 
+// resolveSBOMProductHolders returns the SBOM-product holders owed by this
+// claim: on a continuation drain it carries forward sbomRemaining so overflow
+// scopes keep sentinel prefiltering and reopen semantics (#11743); on an
+// initial claim it discovers matching SBOM scopes from the committing pass's
+// own affected_product rows.
+func (h SupplyChainImpactHandler) resolveSBOMProductHolders(
+	ctx context.Context,
+	span trace.Span,
+	cause string,
+	ownScopeID string,
+	oneHop bool,
+	lookupIDs []string,
+	remaining []string,
+	sbomRemaining []string,
+	write SupplyChainImpactWriteResult,
+	times *fanOutSiteTimes,
+) ([]string, int, error) {
+	if len(remaining) > 0 {
+		return sbomRemaining, 0, nil
+	}
+	if oneHop && len(write.AffectedProductCVEIDs) == 0 {
+		return nil, 0, nil
+	}
+	return h.collectSBOMProductHolders(ctx, span, cause, ownScopeID, lookupIDs, write.fanOutAffectedProducts, times)
+}
+
 // collectSBOMProductHolders discovers active SBOM scopes outside ownScopeID
 // that carry an in-range, probe-reachable sbom.component for any affected
 // product row belonging to lookupIDs (#11743 Candidate 2b). It returns the

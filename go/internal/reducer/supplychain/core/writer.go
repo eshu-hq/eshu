@@ -153,6 +153,7 @@ func (w PostgresSupplyChainImpactWriter) WriteSupplyChainImpactFindings(
 		EvidenceComplete:        !write.PartialEvidence,
 		RecoveryCVEIDs:          outcome.recoveryCVEs,
 		SuppressionCVEIDs:       outcome.suppressionCVEs,
+		AffectedProductCVEIDs:   outcome.affectedProductCVEs,
 		Rekey:                   outcome.rekey,
 		StaleCopyRepairs:        outcome.staleCopyRepairs,
 		suppressionDiff:         outcome.suppression,

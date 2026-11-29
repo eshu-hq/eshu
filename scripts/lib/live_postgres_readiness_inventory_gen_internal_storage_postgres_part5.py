@@ -82,6 +82,10 @@ TABLE = {
             "TestSupplyChainImpactProtectedStaticPublishLive",
             "TestSupplyChainImpactProtectedPublishCapturesWinnersDirtyKeysLive",
         ),
+        "go/internal/storage/postgres/supply_chain_impact_sbom_product_convergence_live_test.go": (
+            "TestNVDToSBOMReverseArrivalEndToEndLive",
+            "TestNVDToSBOMConcurrentContentionAndContinuationLive",
+        ),
         "go/internal/storage/postgres/supply_chain_impact_sbom_product_holders_live_test.go": (
             "TestFindSBOMProductHolderCandidatesAndReopenLive",
         ),

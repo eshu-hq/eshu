@@ -165,6 +165,7 @@ type FanOutOwedRecorder interface {
 // so a newer stamp written since the claim survives.
 type FanOutState struct {
 	Remaining        []string
+	SBOMRemaining    []string
 	ReplaceRemaining bool
 	ConsumeOrigin    bool
 	ExpectedOrigin   map[string]any
@@ -262,7 +263,8 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 	stamped := fanOutOriginStamped(intent)
 	owed := fanOutOwed(intent)
 	oneHop := fanOutOneHop(intent)
-	remaining := fanOutRemaining(intent)
+	sbomRemaining := fanOutSBOMRemaining(intent)
+	remaining := unionSortedStrings(fanOutRemaining(intent), sbomRemaining)
 	// stampCVEs is the change that reopened or flagged this pass, as it saw it
 	// at claim time. A stamp without the key predates the set, and a corrupt
 	// one parses as no set: both fail closed to a full pass and a rerun.
@@ -285,10 +287,10 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 		}
 	} else {
 		// A one-hop re-derivation fans out nothing of its own rewrite, but
-		// the suppression diff's ids pass through regardless of the stamp:
-		// a stamped first pass of an operator generation would otherwise
-		// admit without fanning out (#10019).
-		lookupIDs = write.SuppressionCVEIDs
+		// the suppression and affected_product diffs pass through regardless
+		// of the stamp (#10019, #11743): a stamped first pass would otherwise
+		// admit without fanning out.
+		lookupIDs = unionSortedStrings(write.SuppressionCVEIDs, write.AffectedProductCVEIDs)
 	}
 	if gated > 0 {
 		h.countFanOut(ctx, cause, fanOutOutcomeIdentityGated, gated)
@@ -334,13 +336,9 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 	if err != nil {
 		return fanOutResult{cause: cause}, err
 	}
-	var sbomHolders []string
-	var sbomKeys int
-	if !oneHop && len(remaining) == 0 {
-		sbomHolders, sbomKeys, err = h.collectSBOMProductHolders(ctx, span, cause, intent.ScopeID, lookupIDs, write.fanOutAffectedProducts, times)
-		if err != nil {
-			return fanOutResult{cause: cause}, err
-		}
+	sbomHolders, sbomKeys, err := h.resolveSBOMProductHolders(ctx, span, cause, intent.ScopeID, oneHop, lookupIDs, remaining, sbomRemaining, write, times)
+	if err != nil {
+		return fanOutResult{cause: cause}, err
 	}
 
 	// One set read drops the holders whose queued pass already covers stampOut
@@ -405,6 +403,7 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 	if len(rest) > 0 || len(remaining) > 0 {
 		state.ReplaceRemaining = true
 		state.Remaining = rest
+		state.SBOMRemaining = intersectSortedStringsWithSet(rest, sbomSet)
 	}
 	// The marker stays while holders are still owed: the continuation list carries
 	// the debt across claims and the last drain clears both.

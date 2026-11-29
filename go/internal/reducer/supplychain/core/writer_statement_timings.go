@@ -23,12 +23,13 @@ import (
 // and, for a recovery write, every CVE the scope's rows name. suppressionCVEs
 // are the changed suppressions' CVEs (#10019); suppression is the diff report.
 type supplyChainImpactTxOutcome struct {
-	retracted       int
-	changedCVEs     []string
-	derivedCVEs     []string
-	recoveryCVEs    []string
-	rekey           RekeyReport
-	suppressionCVEs []string
+	retracted           int
+	changedCVEs         []string
+	derivedCVEs         []string
+	recoveryCVEs        []string
+	rekey               RekeyReport
+	suppressionCVEs     []string
+	affectedProductCVEs []string
 	// touchedGroups are the coalesced advisory-group ids (#10411) the
 	// pass's changed rows, changed suppressions, and (on recovery) every
 	// stored row name. See SupplyChainImpactWriteResult.TouchedGroupIDs.

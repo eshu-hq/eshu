@@ -279,6 +279,7 @@ func (s *stubFanOut) UpdateFanOutState(_ context.Context, _ reducercontract.Inte
 	}
 	if len(state.Remaining) == 0 {
 		delete(s.payload, PayloadKeyFanOutRemaining)
+		delete(s.payload, PayloadKeyFanOutSBOMRemaining)
 		return nil
 	}
 	list := make([]any, 0, len(state.Remaining))
@@ -286,6 +287,15 @@ func (s *stubFanOut) UpdateFanOutState(_ context.Context, _ reducercontract.Inte
 		list = append(list, id)
 	}
 	s.payload[PayloadKeyFanOutRemaining] = list
+	if len(state.SBOMRemaining) == 0 {
+		delete(s.payload, PayloadKeyFanOutSBOMRemaining)
+	} else {
+		sbomList := make([]any, 0, len(state.SBOMRemaining))
+		for _, id := range state.SBOMRemaining {
+			sbomList = append(sbomList, id)
+		}
+		s.payload[PayloadKeyFanOutSBOMRemaining] = sbomList
+	}
 	return nil
 }
 

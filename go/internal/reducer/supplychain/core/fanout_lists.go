@@ -14,12 +14,17 @@ import (
 // set operations. Split out of fanout.go to keep that file under the repo's
 // 500-line cap.
 
-// fanOutRemaining returns the continuation list stored on the intent's item,
-// sorted and de-duplicated. The payload round-trips through JSON, so the list
-// arrives as []any.
-func fanOutRemaining(intent reducercontract.Intent) []string {
+// PayloadKeyFanOutSBOMRemaining is the work-item payload key holding the
+// sorted subset of fanout_remaining that came from SBOM-product holder
+// discovery (#11743), so continuation claims keep prefiltering and reopening
+// those scopes with the unbounded sentinel stamp (["*"]).
+const PayloadKeyFanOutSBOMRemaining = "fanout_sbom_remaining"
+
+// fanOutStringListPayload decodes a sorted, de-duplicated string list stored
+// under key on the intent payload (round-tripped through JSON as []any).
+func fanOutStringListPayload(intent reducercontract.Intent, key string) []string {
 	var raw []string
-	switch list := intent.Payload[PayloadKeyFanOutRemaining].(type) {
+	switch list := intent.Payload[key].(type) {
 	case []string:
 		raw = list
 	case []any:
@@ -30,6 +35,34 @@ func fanOutRemaining(intent reducercontract.Intent) []string {
 		}
 	}
 	return unionSortedStrings(nil, raw)
+}
+
+// fanOutRemaining returns the continuation list stored on the intent's item,
+// sorted and de-duplicated. The payload round-trips through JSON, so the list
+// arrives as []any.
+func fanOutRemaining(intent reducercontract.Intent) []string {
+	return fanOutStringListPayload(intent, PayloadKeyFanOutRemaining)
+}
+
+// fanOutSBOMRemaining returns the SBOM-product subset of the continuation list
+// stored on the intent's item (#11743), sorted and de-duplicated.
+func fanOutSBOMRemaining(intent reducercontract.Intent) []string {
+	return fanOutStringListPayload(intent, PayloadKeyFanOutSBOMRemaining)
+}
+
+// intersectSortedStringsWithSet returns the elements of sorted that appear in
+// set, preserving order.
+func intersectSortedStringsWithSet(sorted []string, set map[string]struct{}) []string {
+	if len(sorted) == 0 || len(set) == 0 {
+		return nil
+	}
+	var out []string
+	for _, id := range sorted {
+		if _, ok := set[id]; ok {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // nextFanOutChunk splits a sorted holder list into the first limit holders and

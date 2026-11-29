@@ -5,8 +5,13 @@ package core
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"slices"
+	"strings"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 )
 
 // suppressionWalkMaxPairs is the most adjacent generation pairs one pass diffs
@@ -164,4 +169,187 @@ func countDistinctSuppressionsWithoutIdentityScope(rows []suppressionDiffRow) in
 		}
 	}
 	return count
+}
+
+// selectAffectedProductDiffPairQuery returns distinct CVE ids whose
+// vulnerability.affected_product rows were added, modified, or removed between
+// two generations of the same scope (#11743). Served by
+// fact_records_scope_generation_idx (scope_id, generation_id, fact_kind, ...).
+// Arguments: $1 scope id, $2 current generation id, $3 prior generation id.
+const selectAffectedProductDiffPairQuery = `
+SELECT DISTINCT
+       COALESCE(cur.payload->>'cve_id', '') AS current_cve_id,
+       COALESCE(prior.payload->>'cve_id', '') AS prior_cve_id
+FROM (SELECT stable_fact_key, payload FROM fact_records
+      WHERE fact_kind = '` + chain.VulnerabilityAffectedProductFactKind + `' AND is_tombstone = FALSE
+        AND scope_id = $1 AND generation_id = $2) AS cur
+FULL JOIN (SELECT stable_fact_key, payload FROM fact_records
+      WHERE fact_kind = '` + chain.VulnerabilityAffectedProductFactKind + `' AND is_tombstone = FALSE
+        AND scope_id = $1 AND generation_id = $3) AS prior USING (stable_fact_key)
+WHERE cur.payload IS DISTINCT FROM prior.payload
+`
+
+// selectAffectedProductWholeGenerationQuery returns every distinct CVE id of
+// active vulnerability.affected_product rows in a generation when no older
+// admitted or retained baseline exists (#11743). Arguments: $1 scope id,
+// $2 generation id.
+const selectAffectedProductWholeGenerationQuery = `
+SELECT DISTINCT
+       COALESCE(payload->>'cve_id', '') AS current_cve_id,
+       '' AS prior_cve_id
+FROM fact_records
+WHERE fact_kind = '` + chain.VulnerabilityAffectedProductFactKind + `' AND is_tombstone = FALSE
+  AND scope_id = $1 AND generation_id = $2
+`
+
+// scopeMayOwnAffectedProducts reports whether a committing generation may add,
+// modify, or remove vulnerability.affected_product rows. A scope carrying
+// affected_product always qualifies; a CVE-only scope without affected_package
+// also qualifies so removing the last affected_product row in a newer NVD
+// generation still diffs against the prior admitted generation. EPSS, KEV,
+// SBOM, operator, and package-advisory scopes return false with zero SQL work.
+func scopeMayOwnAffectedProducts(scopeFactKinds []string) bool {
+	if slices.Contains(scopeFactKinds, chain.VulnerabilityAffectedProductFactKind) {
+		return true
+	}
+	return slices.Contains(scopeFactKinds, chain.VulnerabilityCVEFactKind) &&
+		!slices.Contains(scopeFactKinds, chain.VulnerabilityAffectedPackageFactKind)
+}
+
+func decideAffectedProductDiff(pass suppressionDiffPass) suppressionDiffAction {
+	if !scopeMayOwnAffectedProducts(pass.ScopeFactKinds) {
+		return suppressionDiffSkipKind
+	}
+	if !pass.GenerationActivated {
+		if pass.GenerationStatus == "pending" {
+			return suppressionDiffDeferUnactivated
+		}
+		return suppressionDiffSkipNeverActivated
+	}
+	if pass.AlreadyAdmitted && !pass.Recovery {
+		return suppressionDiffSkipDuplicate
+	}
+	return suppressionDiffRun
+}
+
+func scanAffectedProductDiffRows(rows SupplyChainImpactRows) ([][2]string, error) {
+	var out [][2]string
+	for rows.Next() {
+		var curID, priorID string
+		if err := rows.Scan(&curID, &priorID); err != nil {
+			return nil, fmt.Errorf("scan affected product diff row: %w", err)
+		}
+		out = append(out, [2]string{curID, priorID})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate affected product diff rows: %w", err)
+	}
+	return out, nil
+}
+
+func changedAffectedProductCVEIDs(rows [][2]string) []string {
+	set := make(map[string]struct{}, len(rows))
+	add := func(raw string) {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			return
+		}
+		set[id] = struct{}{}
+		if upper := strings.ToUpper(id); upper != id {
+			set[upper] = struct{}{}
+		}
+	}
+	for _, pair := range rows {
+		add(pair[0])
+		add(pair[1])
+	}
+	return sortedSetKeys(set)
+}
+
+// runAffectedProductDiff computes the CVE ids whose vulnerability.affected_product
+// rows were added, modified, or removed since the newest prior admitted
+// generation whose owed fan-out cleared (#11743). Mirrors runSuppressionDiff
+// (#10019): runs inside the writer transaction before admission, skips unchanged
+// rescans with zero diff, fails closed on pending generations, and replays on
+// crash recovery.
+func runAffectedProductDiff(
+	ctx context.Context,
+	tx SupplyChainImpactTx,
+	scopeID string,
+	generationID string,
+	scopeFactKinds []string,
+	recovery bool,
+	statementTimeout time.Duration,
+) ([]string, error) {
+	if !scopeMayOwnAffectedProducts(scopeFactKinds) {
+		return nil, nil
+	}
+	candidates, err := readSuppressionCandidates(ctx, tx, scopeID)
+	if err != nil {
+		return nil, RetryableFanOutError(err)
+	}
+	currentIdx := slices.IndexFunc(candidates, func(g suppressionGeneration) bool {
+		return g.GenerationID == generationID
+	})
+	if currentIdx < 0 {
+		return nil, nil
+	}
+	current := candidates[currentIdx]
+	pass := suppressionDiffPass{
+		ScopeFactKinds:      scopeFactKinds,
+		GenerationStatus:    current.Status,
+		GenerationActivated: !current.ActivatedAt.IsZero(),
+		AlreadyAdmitted:     current.Admitted,
+		Recovery:            recovery,
+	}
+	switch action := decideAffectedProductDiff(pass); action {
+	case suppressionDiffDeferUnactivated:
+		return nil, action.failClosedError(scopeID, generationID)
+	case suppressionDiffRun:
+		// Run below.
+	default:
+		return nil, nil
+	}
+	baseline := selectSuppressionDiffBaseline(generationID, candidates)
+	bound := statementTimeout
+	if bound <= 0 {
+		bound = suppressionDiffStatementTimeout
+	}
+	setRows, err := tx.QueryContext(ctx, setSuppressionDiffStatementTimeoutQuery,
+		fmt.Sprintf("%dms", bound.Milliseconds()))
+	if err != nil {
+		return nil, RetryableFanOutError(fmt.Errorf("set affected product diff statement timeout: %w", err))
+	}
+	_ = setRows.Close()
+
+	var all [][2]string
+	if baseline.Kind == suppressionBaselineNone {
+		rows, err := tx.QueryContext(ctx, selectAffectedProductWholeGenerationQuery, scopeID, generationID)
+		if err != nil {
+			return nil, RetryableFanOutError(fmt.Errorf("read affected product generation: %w", err))
+		}
+		all, err = scanAffectedProductDiffRows(rows)
+		_ = rows.Close()
+		if err != nil {
+			return nil, RetryableFanOutError(fmt.Errorf("read affected product generation: %w", err))
+		}
+	} else {
+		plan := planSuppressionWalk(generationID, baseline, candidates, suppressionWalkMaxPairs)
+		for _, step := range plan.Steps {
+			rows, err := tx.QueryContext(ctx, selectAffectedProductDiffPairQuery, scopeID, step.CurrentGenerationID, step.PriorGenerationID)
+			if err != nil {
+				return nil, RetryableFanOutError(fmt.Errorf("affected product diff %s to %s: %w", step.PriorGenerationID, step.CurrentGenerationID, err))
+			}
+			part, scanErr := scanAffectedProductDiffRows(rows)
+			_ = rows.Close()
+			if scanErr != nil {
+				return nil, RetryableFanOutError(fmt.Errorf("affected product diff %s to %s: %w", step.PriorGenerationID, step.CurrentGenerationID, scanErr))
+			}
+			all = append(all, part...)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, resetSuppressionDiffStatementTimeoutQuery); err != nil {
+		return nil, RetryableFanOutError(fmt.Errorf("reset affected product diff statement timeout: %w", err))
+	}
+	return changedAffectedProductCVEIDs(all), nil
 }

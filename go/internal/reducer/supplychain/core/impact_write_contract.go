@@ -107,6 +107,14 @@ type SupplyChainImpactWriteResult struct {
 	// still fans these out: a stamped first pass of an operator generation
 	// would otherwise admit without fanning out.
 	SuppressionCVEIDs []string
+	// AffectedProductCVEIDs are the CVEs whose vulnerability.affected_product
+	// rows were added, modified, or removed since the newest prior admitted
+	// generation whose owed fan-out cleared (#11743). Real NVD scopes carry no
+	// owned finding anchors, so their passes write zero finding rows; unioning
+	// these CVE ids into ChangedCVEIDs, IdentityChangedCVEIDs, and fanout_owed
+	// lets fanOutHolders discover matching SBOM scopes and reopen existing
+	// holders on retractions without rescanning unchanged generations.
+	AffectedProductCVEIDs []string
 	// TouchedGroupIDs are the advisory-group ids (#10411), sorted and
 	// de-duplicated, of every finding row this pass changed: each changed
 	// or retracted row keyed by its CVE id, or by its advisory id when it

@@ -134,11 +134,10 @@ func TestNVDToSBOMReverseArrivalConvergence(t *testing.T) {
 			return nil
 		},
 	}
-	nvdWriter := &changeWriter{result: SupplyChainImpactWriteResult{
-		ChangedCVEIDs:         []string{cveID},
-		IdentityReported:      true,
-		IdentityChangedCVEIDs: []string{cveID},
-	}}
+	nvdBeginner, nvdTxState := wireBeginner()
+	nvdTxState.candidates = []suppressionGeneration{wireGen("gen-nvd-2", 2, false, false)}
+	nvdTxState.affectedProductWholeGen = [][2]string{{cveID, ""}}
+	nvdWriter := PostgresSupplyChainImpactWriter{DB: nvdBeginner}
 	port := &sbomProductFanOutStub{
 		stubFanOut: &stubFanOut{},
 		sbomCandidates: []SBOMProductHolderCandidate{
