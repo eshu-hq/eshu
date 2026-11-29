@@ -6,7 +6,7 @@ dominant defect class: a ledger row or a query claiming a capability with no
 real consumer behind it — a typo'd label, a renamed tool, or a UNION branch
 naming a relationship type nobody ever writes. All three halves ride the
 existing Go package test floor (`go test ./internal/mcp ./internal/query
-./internal/replaycoverage ./cmd/api`); there is no separate workflow.
+./internal/replaycoverage ./cmd/eshu-local-api`); there is no separate workflow.
 
 ## GATE 1 — read-surface consumer existence
 
@@ -86,9 +86,9 @@ documented route gets a live 404. That gap was a #5359 codex-review P1 finding
 against this gate's own domain: an advertised-but-unservable route would pass
 GATE 1 as long as it stayed in the spec.
 
-`go/cmd/api/fact_kind_mounted_route_gate.go` closes it with a second,
+`go/cmd/eshu-local-api/fact_kind_mounted_route_gate.go` closes it with a second,
 independent check: `TestFactKindReadSurfacesAreActuallyMountedOnRealRouter`
-(`go/cmd/api/fact_kind_mounted_route_gate_test.go`) builds the real production
+(`go/cmd/eshu-local-api/fact_kind_mounted_route_gate_test.go`) builds the real production
 router (`newFullyWiredTestRouter`, the same construction
 `TestNewRouterWiresEveryFieldOrDocumentsWhyNot` uses), mounts it onto a real
 `*http.ServeMux`, and for every fact-kind read_surface literal asks the mux
@@ -102,12 +102,12 @@ nil-ing `router.CICD` and confirming the gate fails for
 its one owned route while the documented inventory would still call it
 implemented.
 
-This test rides `go test ./cmd/api/...`, the same credential-free floor as
+This test rides `go test ./cmd/eshu-local-api/...`, the same credential-free floor as
 every other Go package test — no separate workflow.
 
 **Residual scope limit:** `newFullyWiredTestRouter` wires everything
 `newRouter` wires, but not the two routes `wireAPI`
-(`cmd/api/wiring.go`) mounts directly onto the outer `apiMux` outside
+(`cmd/eshu-local-api/wiring.go`) mounts directly onto the outer `apiMux` outside
 `APIRouter.Mount` (`POST /api/v0/ask`, the `serviceintelhttp.ReportHandler`
 report route) — see `routerFieldsNotWiredByNewRouter`'s `"Ask"` entry. No
 fact-kind read_surface names either route today, so this does not currently

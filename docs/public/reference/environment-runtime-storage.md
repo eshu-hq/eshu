@@ -127,8 +127,8 @@ For sizing and operator diagnostics, see
 | `ESHU_NEO4J_URI`, `NEO4J_URI` | unset | API, MCP, ingester, reducer, CLI doctor | Bolt URI for NornicDB or Neo4j. Eshu-prefixed value wins. |
 | `ESHU_NEO4J_USERNAME`, `NEO4J_USERNAME` | unset | Graph runtimes | Bolt auth username. |
 | `ESHU_NEO4J_PASSWORD`, `NEO4J_PASSWORD` | unset | Graph runtimes | Bolt auth password. |
-| `ESHU_NEO4J_DATABASE`, `NEO4J_DATABASE` | `nornic` for default stacks | Graph runtimes | Bolt database name. Use `nornic` for default NornicDB stacks and `neo4j` for Neo4j compatibility. |
-| `DEFAULT_DATABASE` | `nornic` for default stacks | API graph open path, CLI config | Legacy/default Bolt database name. Prefer `ESHU_NEO4J_DATABASE`. |
+| `ESHU_NEO4J_DATABASE`, `NEO4J_DATABASE` | `neo4j` in Helm deployments; `nornic` unset runtime fallback | Graph runtimes | Bolt database name. Set `neo4j` for Neo4j (the supported deployment backend) and `nornic` only for local embedded NornicDB. |
+| `DEFAULT_DATABASE` | `nornic` unset runtime fallback | API graph open path, CLI config | Legacy Bolt database name fallback. Prefer `ESHU_NEO4J_DATABASE`. |
 | `ESHU_NEO4J_BATCH_SIZE` | `500` | ingester, reducer, projector, bootstrap-index | Generic graph `UNWIND` row batch size. Prefer label/phase-specific NornicDB knobs when available. |
 | `ESHU_NEO4J_MAX_CONNECTION_POOL_SIZE` | `100` | Graph runtimes | Max driver connections. |
 | `ESHU_NEO4J_MAX_CONNECTION_LIFETIME` | `1h` | Graph runtimes | Max driver connection lifetime. |

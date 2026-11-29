@@ -14,22 +14,20 @@ surface. It serves engineers, platform teams, SREs, support, directors,
 executives, and finance-adjacent stakeholders who need the same graph truth at
 different depths.
 
-The console should help users answer:
+The console helps engineers, SREs, platform, support, and leadership answer:
 
-- what a repository, service, or workload does
-- what deploys it, where it runs, and what depends on it
-- what evidence supports each relationship
-- whether indexing is healthy, stale, partial, or blocked
-- which findings need action
-- which replatforming/import-plan candidates are ready, refused, or missing
-  ownership evidence
-- what changed between retained repository or service generations
+- what a repository, service, or workload does, what deploys it, where it runs,
+  and what depends on it
+- what evidence supports each relationship, and what is known, missing,
+  inferred, or stale
+- whether indexing is healthy, stale, partial, or blocked, and what changed
+  between retained generations
+- which findings need action, which cloud resources are unmanaged or drifting,
+  and which replatforming/import-plan candidates are ready or blocked
 - who can reach secret metadata through reducer-owned Secrets/IAM posture facts,
   and which trust-chain gaps keep access provenance-only
-- what is known, missing, inferred, or stale
-- which cloud resources are unmanaged, drifting, or blocked from safe import
 
-Important claims need a plain-language summary first and a clear path to the
+Important claims lead with a plain-language summary and a clear path to the
 underlying evidence.
 
 ## Design Contract
@@ -39,15 +37,12 @@ Keep it bright, readable, and dense enough for repeated operational use. Use
 color for relationship type, status, freshness, risk, and selection; never use
 color as decoration or the only state indicator.
 
-Design rules:
-
-- show the story and the proof together
-- keep graph labels and table rows readable before adding visual polish
-- preserve truth, freshness, missing-evidence, and limitation states in text
-- avoid dark-card sameness, decorative gradients, glass effects, nested cards,
-  modal-first drilldowns, and mock-data language on real-data surfaces
-- keep non-graph summaries available when graph views are not the fastest way
-  to understand the evidence
+- Show the story and the proof together; keep non-graph summaries available when
+  graph views are not the fastest path.
+- Keep graph labels and table rows readable; preserve truth, freshness,
+  missing-evidence, and limitation states in text.
+- Avoid dark-card sameness, decorative gradients, glass effects, nested cards,
+  modal-first drilldowns, and mock-data language on real-data surfaces.
 
 ## Home and its contracts
 
@@ -95,13 +90,14 @@ console if you want real data. The proxy target is overridable with the
 `ESHU_DEV_PROXY_TARGET` environment variable (for example, to point at a stack
 bound to a non-default host port without editing `vite.config.ts`).
 
-Until Eshu has real auth and authorization, real-data console deployments should
-stay local or inside a trusted private network. The console is read-only, but
-the data can still expose repositories, services, infrastructure, docs, runtime
-state, findings, and security posture.
-
-No mutating controls belong in this app until auth, audit logging, confirmation,
-and role policy exist.
+Real-data deployments are protected by Eshu's shipped authentication and
+authorization controls: local sessions, OIDC/SAML/GitHub SSO, TOTP MFA,
+role-based access control (RBAC) with repository/scope grants, and governance
+audit logs. The console remains read-only for graph and infrastructure data
+(admin identity and policy routes are RBAC-gated and audit-logged). Keep private
+deployments behind TLS and appropriate network controls because indexed
+repositories, infrastructure, runtime state, and security findings remain
+sensitive.
 
 ## Local Development
 
@@ -140,68 +136,48 @@ repository lockfile and dependency install.
 
 ## Live E2E Gate
 
-`npm run console:e2e` is a browser-level gate that drives the PRIVATE/LIVE
-console against the real local Docker Compose stack and proves every major route
-renders real data or an explicit empty/unavailable state with **no demo
-fallback, no unhandled browser console errors, and no unexpected failed network
-requests**. It is the integration counterpart to the unit tests: the pass/fail
-decision logic is the unit-tested pure module `src/e2e/routeAssertions.ts`, and
-the Playwright runner `e2e/runConsoleLiveE2E.ts` only captures browser signals
-and feeds them to that evaluator.
+`npm run console:e2e` drives the PRIVATE/LIVE console against a local Docker
+Compose stack and proves every major route renders real data or an explicit
+empty/unavailable state with **no demo fallback, no unhandled browser console
+errors, and no unexpected failed network requests**. Pass/fail logic lives in
+the unit-tested pure module `src/e2e/routeAssertions.ts`; the Playwright runner
+`e2e/runConsoleLiveE2E.ts` (bootstrapped via Vite SSR in
+`scripts/console-live-e2e-runtime.mjs` and type-checked by
+`npm run console:typecheck` / `console:e2e:typecheck`) captures browser signals
+and feeds that evaluator.
 
-The TypeScript runner is loaded through Vite's SSR transformer by the
-`scripts/console-live-e2e-runtime.mjs` bootstrap, so the gate runs on the repo's
-supported Node range without relying on native Node TypeScript stripping
-(default only on Node >= 23.6) or an extra dependency such as `tsx`. The runner
-itself is type-checked Docker-free as part of `npm run console:typecheck` (which
-chains `console:e2e:typecheck`).
+The gate seeds `localStorage` with `{ mode: "private", apiBaseUrl: "/eshu-api/" }`,
+starts the Vite dev server (`/eshu-api` proxy), retrieves the one-time initial
+credential, claims a fresh identity through the setup wizard against an isolated
+auth schema (leaving retained facts, graph, and public identity rows untouched),
+and runs every catalogued route with the resulting HttpOnly session cookie.
+Authoritative comparator reads use the same browser session. Durable artifacts
+(per-route screenshots, JSON report with redacted URL shapes and cold/navigation
+timing diagnostics) are written under gitignored
+`e2e-artifacts/console-live-e2e/<ESHU_E2E_PROOF_ID>/` — never headers, query
+values, cookies, or credentials.
 
-The gate seeds `localStorage` with `{ mode: "private", apiBaseUrl: "/eshu-api/" }`
-before the app boots and starts the console Vite dev server, which owns the
-`/eshu-api` proxy. By default it retrieves the one-time initial credential,
-claims a fresh identity surface through the real setup wizard, and runs every
-catalogued route and action with the resulting HttpOnly browser-session cookie.
-The retained facts and graph stay unchanged; operators attach an isolated,
-empty auth schema/database to the retained corpus API so the wizard cannot
-overwrite a long-lived user's identity. Authoritative comparator reads use the
-same browser session, not a hidden bearer key. The runner writes durable proof
-under the gitignored
-`e2e-artifacts/console-live-e2e/<ESHU_E2E_PROOF_ID>/` directory (per-route
-screenshots and a JSON report). Each proof owns and cleans only that directory,
-so concurrent runs with distinct proof IDs cannot overwrite one another. It
-never falls back to mocks: a refused proxy, a demo banner, a console error, or
-any unexpected non-2xx fails the run loudly.
+Key route contracts exercised:
 
-The JSON report includes a cold-bootstrap and per-navigation performance packet:
-route-owned first-useful-content and API-quiet readiness time, request count,
-exact duplicate groups, encoded transfer bytes, concurrency/ordering, slowest
-request, TTFB, download time, and the post-response interval before useful
-content. Request URLs are reduced to endpoint shapes and query-key names;
-dynamic repository, service, incident, and vulnerability identifiers are
-redacted. Headers, query values, bodies, cookies, and credentials are never
-written. These diagnostics attribute latency but do not change the route verdict.
+- **Code Graph**: uses the authenticated repository catalog plus a bounded
+  `POST /api/v0/code/structure/inventory` page (capped at 100 entities with
+  explicit truncation); dead-code findings stay a derived overlay. Deep links
+  canonicalize to `/code-graph?repo_id=<canonical-id>&entity_id=<optional-anchor>`,
+  relationship stories supply six typed edge families with provenance, and
+  import-cycle reads stay repository-scoped with no untyped duplicate request.
+- **Semantic Search**: uses the authenticated repository catalog, stores the
+  canonical ID in URL/requests while showing the human label, and refuses
+  ambiguous or unavailable legacy links instead of running an unscoped search.
+- **Vulnerabilities ("Reachable in services" → "By service")**: queries
+  `GET /api/v0/supply-chain/impact/inventory` on open (`profile=precise` default,
+  `comprehensive` via toggle; mismatched profile echo is an error). Unattributed
+  groups render as "No service attributed" (non-link, never complete); group
+  counts disclose multi-service overlap and link to filtered finding lists.
 
-Code Graph uses the authenticated session repository catalog plus a bounded,
-authorized `POST /api/v0/code/structure/inventory` entity page. Dead-code
-findings remain a derived overlay and never define or replace repository scope.
-Its canonical deep link is
-`/code-graph?repo_id=<canonical-id>&entity_id=<optional-anchor>`; valid legacy
-candidate links are canonicalized, while invalid explicit values remain visibly
-unavailable. Refresh and browser history restore the URL-owned selection, and a
-repository switch clears prior graph state through loading, error, retry, empty,
-and stale-response states.
-
-The relationship story supplies six typed edge families, related-node source
-metadata, and provenance. Exact reads include canonical `repo_id`, inventory is
-capped at 100 entities with explicit truncation, and the independent import-cycle
-read remains repository scoped. The page issues no second untyped relationship
-request for the same selection.
-
-Semantic Search uses the authenticated repository catalog. Its searchable selector stores the canonical ID in the URL and request while rendering the human label.
-Legacy name or slug links canonicalize only for one authorized match; ambiguous or unavailable values remain explicit and never run an unscoped or false-empty search.
-
-Playwright trace capture is default-off because authenticated traces can retain bearer request headers. For a short-lived, locally protected debugging artifact, opt in with
-`ESHU_CONSOLE_E2E_TRACE=1 npm run console:e2e`; delete `e2e-artifacts/console-live-e2e/<ESHU_E2E_PROOF_ID>/trace.zip` immediately after use and never attach it to an issue or commit it.
+Playwright trace capture is default-off because traces can retain bearer
+headers. Opt in locally with `ESHU_CONSOLE_E2E_TRACE=1 npm run console:e2e`, and
+delete `e2e-artifacts/console-live-e2e/<ESHU_E2E_PROOF_ID>/trace.zip` right
+after use.
 
 ### Exact local command sequence
 
@@ -210,11 +186,8 @@ Playwright trace capture is default-off because authenticated traces can retain 
 npm ci
 npx playwright install chromium
 
-# 2. Run the retained-corpus lifecycle helper. It builds an API image from the
-#    exact current Dockerfile/Go/SDK manifest, creates a unique empty auth schema,
-#    starts one API sidecar on the retained Postgres/NornicDB stores, drives the
-#    wizard and all routes, verifies public identity rows were untouched, then
-#    removes only its sidecar and proof schema.
+# 2. Run the retained-corpus lifecycle helper (isolated auth schema + API sidecar
+#    on retained Postgres/graph stores; set ESHU_KEEP_RETAINED_PROOF=true to keep).
 ESHU_E2E_RETAINED_PROJECT=eshu \
 ESHU_E2E_COMPOSE_ENV_FILE=e2e-artifacts/.env.console-e2e \
 ESHU_E2E_RETAINED_API_PORT=18086 \
@@ -230,117 +203,39 @@ ESHU_E2E_AWS_SCOPE_ID="$AWS_SCOPE_ID" \
 ESHU_E2E_SEMANTIC_REPOSITORY_ID="$SEMANTIC_REPOSITORY_ID" \
 ESHU_E2E_SEMANTIC_QUERY="$SEMANTIC_QUERY" \
 scripts/run-console-retained-e2e.sh
-
-# Set ESHU_KEEP_RETAINED_PROOF=true only when an operator needs the isolated
-# sidecar/schema left running for hands-on evidence. The retained stack itself
-# is never stopped by this helper.
 ```
 
 Use a distinct `ESHU_E2E_RETAINED_PROOF_ID`, API port, and
-`ESHU_E2E_CONSOLE_PORT` for concurrent proof runs. The console port defaults to
-`5180`; override it when that port is serving a retained hands-on evidence site.
-The helper validates the identifier, binds the sidecar and credential CLI
-to the same schema-first `search_path`, and refuses to reuse an existing proof
-container. The browser runner scopes screenshots, trace, and JSON report to the
-same proof ID. Cleanup never acts on another proof, the retained Compose project,
-or its volumes.
+`ESHU_E2E_CONSOLE_PORT` (default `5180`) for concurrent runs; cleanup only
+removes its own sidecar and proof schema. Export browser-runner inputs and
+`ESHU_E2E_API_BASE` explicitly (never `source` Compose env files). Optional
+diagnostic flags: `ESHU_E2E_ROUTE_PATHS` (comma-separated exact eligible paths;
+filtered runs do not replace the full gate) and `ESHU_E2E_AUTH_MODE=bearer` with
+`ESHU_E2E_API_KEY` (excludes Profile/Admin; does not satisfy the browser-session
+acceptance gate). Never commit anything under `e2e-artifacts/`.
 
-The runner reads its browser-session inputs and `ESHU_E2E_API_BASE` from the
-process environment. Compose env files are Compose input and are never sourced
-as shell programs; export the small required browser-runner input set explicitly.
-For a bounded diagnostic, `ESHU_E2E_ROUTE_PATHS` accepts comma-separated exact
-eligible paths such as `/relationships,/code-graph`. Requested order is
-preserved, including repeated paths, so `/code-graph,/catalog,/code-graph`
-captures cold and warm navigation in one authenticated session. Unknown,
-ineligible, or empty selections fail closed. Omit the variable for the complete
-auth-eligible route catalog; a filtered run is diagnostic evidence, not a
-replacement for the full acceptance gate.
-`ESHU_E2E_AUTH_MODE=bearer` plus `ESHU_E2E_API_KEY` remains available only for
-bounded operator diagnostics; that mode excludes Profile/Admin and does not
-satisfy the retained browser-session acceptance gate. Credentials are never
-hard-coded. Artifacts in `e2e-artifacts/` are local proof only and are
-gitignored — never commit screenshots, traces, credentials, or local keys.
-
-Every durable report also requires a non-secret proof manifest supplied through
-`ESHU_E2E_PROOF_ID`, `ESHU_E2E_SOURCE_HASH`, `ESHU_E2E_RUNNER_HASH`,
-`ESHU_E2E_API_IMAGE_DIGEST`, `ESHU_E2E_API_VERSION`,
-`ESHU_E2E_NORNIC_IMAGE_DIGEST`, `ESHU_E2E_NORNIC_VERSION`,
-`ESHU_E2E_NODE_VERSION`, `ESHU_E2E_PLAYWRIGHT_VERSION`, the launched browser
-version, `ESHU_E2E_CORPUS_ATTESTATION`, and
-`ESHU_E2E_CORPUS_REPOSITORY_COUNT`. The retained helper derives the runtime
-versions and records them with a runner hash that includes the root dependency
-manifest and lockfile. It never writes keys, passwords, or encryption secrets
-into the report. The runner validates the declared repository count against the
-same-run authoritative inventory. The corpus attestation is an operator-supplied
-label and is reported explicitly as not authoritatively validated; it is not a
-derived corpus identity. `ESHU_E2E_CORPUS_IDENTITY` remains a deprecated fallback
-when the attestation variable is unset.
-
-Retained-corpus runs also require real, local-only anchors for workflows that
-cannot discover a bounded target through the public UI: `ESHU_E2E_INCIDENT_ID`,
-`ESHU_E2E_SERVICE_NAME`, `ESHU_E2E_SECRETS_SCOPE_ID`, and
-`ESHU_E2E_CLOUD_SCOPE_ID`. The Cloud Drift four-surface proof additionally
-requires a real retained AWS scope in `ESHU_E2E_AWS_SCOPE_ID`. Semantic Search
-requires a repository and query that produce retained results in
-`ESHU_E2E_SEMANTIC_REPOSITORY_ID` and `ESHU_E2E_SEMANTIC_QUERY`; a successful
-empty response does not satisfy that workflow. Do not commit their values. The
-runner fails closed
-when an anchor is missing, when a parameterized route cannot be reached from a
-real retained link, or when a route renders neither its authoritative data
-shape nor its exact documented empty state. Vulnerability detail coverage
-therefore requires a real advisory collector result; a fabricated advisory ID
-or generic page shell does not satisfy the gate.
-
-The Vulnerabilities "Reachable in services" tab has a "By service" view over
-`GET /api/v0/supply-chain/impact/inventory` (group by service, workload, or
-environment; `profile=precise` by default, `comprehensive` through the "Include
-possibly affected" toggle). It reads only when opened, sorts groups by highest
-priority, and shows the profile the server echoed. A mismatched or missing
-profile echo is an error, never a clean result. An unattributed group is shown
-as "No service attributed" (or the workload or environment equivalent), is never
-a link, and is never marked complete. Because one finding can touch several
-services, group counts can add up to more than the distinct finding count, and
-the view says so. Each group links to the finding list filtered with
-`service_id`, `workload_id`, or `environment` (plus `profile=comprehensive` when
-the toggle is on); a filtered list that has not loaded shows loading, an error,
-or "needs the live API", never an empty result.
+Every durable report records a non-secret proof manifest (`ESHU_E2E_PROOF_ID`,
+`ESHU_E2E_SOURCE_HASH`, `ESHU_E2E_RUNNER_HASH`, `ESHU_E2E_API_IMAGE_DIGEST`,
+`ESHU_E2E_API_VERSION`, `ESHU_E2E_NORNIC_IMAGE_DIGEST`, `ESHU_E2E_NORNIC_VERSION`,
+`ESHU_E2E_NODE_VERSION`, `ESHU_E2E_PLAYWRIGHT_VERSION`, launched browser version,
+`ESHU_E2E_CORPUS_ATTESTATION` / deprecated `ESHU_E2E_CORPUS_IDENTITY`, and
+`ESHU_E2E_CORPUS_REPOSITORY_COUNT` validated against live inventory). Retained
+runs also require real local anchors (`ESHU_E2E_INCIDENT_ID`,
+`ESHU_E2E_SERVICE_NAME`, `ESHU_E2E_SECRETS_SCOPE_ID`, `ESHU_E2E_CLOUD_SCOPE_ID`,
+`ESHU_E2E_AWS_SCOPE_ID`, `ESHU_E2E_SEMANTIC_REPOSITORY_ID`,
+`ESHU_E2E_SEMANTIC_QUERY`) and fail closed if an anchor, real advisory result,
+or authoritative route shape is missing.
 
 ## Browser-Auth E2E Gate
 
-`npm run console:e2e:auth` is the exhaustive identity-policy companion to the
-retained browser-session route gate above. It proves the FIRST-RUN auth flow
-itself (issue #4971 phase 2, epic #4962
-closer) — the setup wizard, session-cookie login, and the `require_sso`
-guardrail — rather than route rendering against an already-provisioned
-corpus stack. It additionally exercises OIDC, SSO guardrails, MFA, and leakage
-contracts against its own empty stack.
-
-Unlike `console:e2e`, this gate owns its own Compose stack lifecycle end to
-end (`scripts/run-auth-e2e.sh`): it always brings up a fresh
-`docker-compose.e2e.yaml` stack (isolated Compose project
-`eshu-e2e-auth` by default, so it never touches a developer's own
-manually-started `eshu-e2e` stack) and always tears it down with `down -v`,
-because the acceptance items only mean something starting from zero local
-identities — reusing a long-lived stack could mask a real "dead-end login
-form" regression behind a leftover admin session. Set
-`ESHU_KEEP_COMPOSE_STACK=true` to skip teardown for debugging.
-
-The runner (`e2e/runAuthE2E.ts`) reuses the same console-reachability
-approach as `runConsoleLiveE2E.ts`: the host Vite dev server, proxying
-`/eshu-api` to the stack's host-mapped API port via `ESHU_DEV_PROXY_TARGET`.
-See that file's header comment for the full acceptance-item breakdown. The
-gate now covers all six acceptance items on a fresh stack: first-run wizard,
-generated-credential claim/consumption, OIDC provider add/test/enable through
-the real UI, non-admin SSO login with `/admin` 403 gating, `require_sso`
-enforcement with local break-glass, and the negative-secret-leakage scan
+`npm run console:e2e:auth` (`scripts/run-auth-e2e.sh`, `e2e/runAuthE2E.ts`)
+proves the first-run auth flow on a fresh `docker-compose.e2e.yaml` stack
+(project `eshu-e2e-auth`, torn down with `down -v` unless
+`ESHU_KEEP_COMPOSE_STACK=true`): first-run wizard, one-time credential claim,
+OIDC provider add/test/enable, non-admin SSO login with `/admin` 403 gating,
+`require_sso` guardrail enforcement (rejecting premature enable with 400 and
+supporting local break-glass), MFA, and negative-secret-leakage scanning
 (`e2e/authE2ELeakage.ts`).
-
-The `item5_guardrail_rejects_premature_enable` step now passes: it asserts the
-guardrail correctly rejects (400) enabling `require_sso` before a provider has
-a passing test and an admin has completed an SSO sign-in. (Its earlier
-failure caught a real, pre-existing gap — missing scoped-route allowlist
-entries for the sign-in-policy admin routes — which was fixed in #5004/#5006;
-the E2E likewise surfaced and drove fixes for several other shipped bugs.)
 
 ```bash
 npm run console:e2e:auth

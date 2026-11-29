@@ -5,9 +5,12 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -210,5 +213,85 @@ func TestRunAddPackageReturnsRemovedContractError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "removed") {
 		t.Fatalf("runAddPackage() error = %q, want removed guidance", err.Error())
+	}
+}
+
+func TestRunIndexStatusHonorsRemoteFlags(t *testing.T) {
+	var gotPath string
+	var gotAuth string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotAuth = r.Header.Get("Authorization")
+		_, _ = w.Write([]byte(`{"status":"ready"}`))
+	}))
+	defer server.Close()
+
+	// Point env defaults elsewhere so only command flags can reach server.
+	t.Setenv("ESHU_SERVICE_URL", "http://127.0.0.1:1")
+	t.Setenv("ESHU_API_KEY", "wrong-env-key")
+
+	cmd := &cobra.Command{}
+	addRemoteFlags(cmd)
+	if err := cmd.Flags().Set("service-url", server.URL); err != nil {
+		t.Fatalf("Set(service-url) error = %v, want nil", err)
+	}
+	if err := cmd.Flags().Set("api-key", "flag-secret-token"); err != nil {
+		t.Fatalf("Set(api-key) error = %v, want nil", err)
+	}
+
+	if err := runIndexStatus(cmd, nil); err != nil {
+		t.Fatalf("runIndexStatus() error = %v, want nil", err)
+	}
+	if got, want := gotPath, "/api/v0/index-status"; got != want {
+		t.Fatalf("request path = %q, want %q", got, want)
+	}
+	if got, want := gotAuth, "Bearer flag-secret-token"; got != want {
+		t.Fatalf("Authorization header = %q, want %q", got, want)
+	}
+}
+
+func TestRunIndexMissingBinaryPrintsInstallHint(t *testing.T) {
+	originalLookPath := indexLookPath
+	t.Cleanup(func() {
+		indexLookPath = originalLookPath
+	})
+
+	indexLookPath = func(file string) (string, error) {
+		return "", errors.New("executable file not found in $PATH")
+	}
+
+	origStdout := os.Stdout
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe() error = %v, want nil", err)
+	}
+	os.Stdout = writer
+	t.Cleanup(func() {
+		os.Stdout = origStdout
+		_ = reader.Close()
+	})
+
+	cmd := &cobra.Command{}
+	cmd.Flags().Bool("force", false, "")
+	cmd.Flags().String("discovery-report", "", "")
+
+	runErr := runIndex(cmd, []string{t.TempDir()})
+	_ = writer.Close()
+	os.Stdout = origStdout
+
+	outBytes, readErr := io.ReadAll(reader)
+	if readErr != nil {
+		t.Fatalf("io.ReadAll() error = %v, want nil", readErr)
+	}
+	out := string(outBytes)
+
+	if runErr == nil || !strings.Contains(runErr.Error(), "eshu-bootstrap-index not found") {
+		t.Fatalf("runIndex() error = %v, want eshu-bootstrap-index not found", runErr)
+	}
+	if strings.Contains(out, "-o bin/ ./cmd/bootstrap-index") {
+		t.Fatalf("stdout = %q, must not suggest broken -o bin/ ./cmd/bootstrap-index command", out)
+	}
+	if !strings.Contains(out, "./scripts/install-local-binaries.sh") || !strings.Contains(out, "bin/eshu-bootstrap-index") {
+		t.Fatalf("stdout = %q, want ./scripts/install-local-binaries.sh and bin/eshu-bootstrap-index guidance", out)
 	}
 }

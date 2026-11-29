@@ -15,8 +15,8 @@ NornicDB source before patching.
 
 Almost every entry below was measured on `nornicdb-cpu-bge:v1.1.11`
 (`sha256:51b6174a…`) or on a `NornicDB-New` fork checkout, back when v1.1.11 was
-what `deploy/helm/eshu/values.yaml` shipped. It no longer is: the chart now
-pins `v1.3.3@sha256:81cedbf4…`; v1.3.3 corrects the stale embedded `VERSION` file that made v1.3.2 report `NornicDB v1.3.1`, so identify it by immutable digest.
+shipped in the Helm chart (now in `eshu-deploy` at `helm/eshu/values.yaml`). The secondary NornicDB
+image moved to `v1.3.3@sha256:81cedbf4…` (deployments now default to Neo4j); v1.3.3 corrects the stale embedded `VERSION` file that made v1.3.2 report `NornicDB v1.3.1`, so identify it by immutable digest.
 
 Read every "on the pinned build" sentence below as naming the build in that
 entry, not the build you are deploying today. Most of these shapes have not

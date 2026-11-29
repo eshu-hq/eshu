@@ -47,7 +47,8 @@ stack up for inspection.
 
 ## How It Works
 
-1. Brings up the default `docker-compose.yaml` core (NornicDB, Postgres,
+1. Brings up the local `docker-compose.yaml` core (Postgres, graph backend
+   — Neo4j for supported deployments or NornicDB in local dev stacks —
    db-migrate, API, MCP server, resolution-engine) plus the
    `workflow-coordinator` profile in `active` deployment mode with claims
    enabled.

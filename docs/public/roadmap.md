@@ -1,6 +1,6 @@
 <!-- docs-catalog
 title: Roadmap
-description: Shows the public GetEshu roadmap by committed, active, and later workstreams.
+description: Shows the public Eshu roadmap by committed, active, and later workstreams.
 type: project
 audience: evaluator, contributor, operator
 entrypoint: true
@@ -108,11 +108,11 @@ State uses the canonical readiness lanes defined in
 
 | Cloud posture surface | State | Gate before promotion |
 | --- | --- | --- |
-| AWS | `implemented` | None. `aws_resource_materialization` is promoted to a versioned, hashed `cloud_resource_node` conflict family. |
-| GCP | `gated` | Partition-filtered handler proof and a deployed-shape promotion proof; the #1997/#2644 security-only sanitized smoke is complete. Currently a risky resource-scope fallback. |
-| Azure | `gated` | Partition-filtered handler proof and a live tenant smoke ([#3066](https://github.com/eshu-hq/eshu/issues/3066)); currently a risky resource-scope fallback. |
-| EC2-instance and security-group nodes | `partial` | Partition-filtered handler proof; risky resource-scope fallback today. |
-| Kubernetes live posture | `foundation_only` | Dedicated materializer with conflict-family promotion and EKS proof. |
+| AWS | `implemented` | None. AWS cloud resource materialization is promoted to production with conflict-safe, versioned graph updates. |
+| GCP | `gated` | Scoped per-partition query proof and a deployed-environment promotion proof (an initial sanitized security-only smoke is complete); currently falls back to broad resource-scope lookups. |
+| Azure | `gated` | Scoped per-partition query proof and a live tenant smoke ([#3066](https://github.com/eshu-hq/eshu/issues/3066)); currently falls back to broad resource-scope lookups. |
+| EC2-instance and security-group nodes | `partial` | Scoped per-partition query proof; currently falls back to broad resource-scope lookups. |
+| Kubernetes live posture | `foundation_only` | Dedicated materializer with conflict-safe graph updates and live Kubernetes (EKS) proof. |
 
 ### Value-Flow Reachability Rollout
 

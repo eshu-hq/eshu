@@ -374,9 +374,11 @@ defaults.
 
 ## Hosted Defaults
 
-The Helm chart owns hosted defaults for NornicDB container flags, probes,
-`ESHU_CANONICAL_WRITE_TIMEOUT=120s`, and
-`ESHU_SHARED_PROJECTION_WORKERS=8`. See
+Neo4j is Eshu's supported canonical graph backend for hosted Helm deployments
+(`ESHU_GRAPH_BACKEND=neo4j` is the chart default); NornicDB is secondary and
+intended for local embedded development. The Helm chart in `eshu-deploy` still
+carries values for optional/legacy NornicDB container flags, probes,
+`ESHU_CANONICAL_WRITE_TIMEOUT=120s`, and `ESHU_SHARED_PROJECTION_WORKERS=8`. See
 [Helm Runtime Values](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-runtime-values.md) before
 changing chart values.
 

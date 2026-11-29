@@ -2,7 +2,7 @@
 
 Eshu is heavily developed with AI agents. Treat the agents as fast pair
 programmers that still have to follow the same engineering bar as humans:
-accuracy first, performance second, reliability third.
+accuracy first, performance second, concurrency third.
 
 ## Start Every Agent Session Here
 
@@ -93,7 +93,7 @@ signals an operator would use.
 | first-time user path | `docs/public/getting-started/` |
 | product workflow | `docs/public/use/` |
 | operator workflow | `docs/public/operate/` |
-| deployment workflow | `docs/public/deploy/` |
+| deployment workflow | `docs/public/deployment/` |
 | durable reference | `docs/public/reference/` |
 | package-local implementation truth | package `README.md`, `doc.go`, scoped `AGENTS.md` |
 | maintainer-only cleanup notes | `docs/internal/` |

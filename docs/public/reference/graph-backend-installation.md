@@ -13,13 +13,16 @@ For start, stop, status, logs, and upgrades, use
 | Scenario | Separate NornicDB install? | Path |
 | --- | --- | --- |
 | Normal local binary mode | No | Run `./scripts/install-local-binaries.sh`, put the install directory on `PATH`, then run `eshu graph start`. |
-| Docker Compose | No | Compose provides the graph service and pins the NornicDB image. |
-| Kubernetes or Helm | No | The deployment provides the Bolt-compatible graph endpoint. |
+| Docker Compose | No | Compose provides the graph service (`eshu-deploy` defines the Compose stack). |
+| Kubernetes or Helm | No | The deployment provides the Bolt-compatible graph endpoint (Neo4j is the supported canonical deployment backend). |
 | Specific NornicDB build testing | Yes | Select process mode and point at the binary. |
-| Neo4j compatibility | No | Run Neo4j separately and set graph connection variables. Requires Neo4j 5.23 or later: the call-chain query uses GQL `SHORTEST` and scoped `CALL` subqueries (#6782). |
+| Neo4j (supported deployment backend) | No | Run Neo4j separately and set graph connection variables. Requires Neo4j 5.23 or later: the call-chain query uses GQL `SHORTEST` and scoped `CALL` subqueries (#6782). |
 
-`ESHU_GRAPH_BACKEND` selects the backend. `nornicdb` is the default; `neo4j` is
-the explicit compatibility backend. Invalid values fail startup.
+`ESHU_GRAPH_BACKEND` selects the backend (`neo4j` or `nornicdb`). Neo4j is the
+supported canonical backend for deployments (set `ESHU_GRAPH_BACKEND=neo4j`,
+which the Helm chart sets by default); NornicDB is secondary and used only for
+local embedded development (when `ESHU_GRAPH_BACKEND` is unset, the runtime
+currently falls back to `nornicdb`). Invalid values fail startup.
 
 ## Local NornicDB Modes
 
