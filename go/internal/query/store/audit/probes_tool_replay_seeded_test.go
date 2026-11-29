@@ -157,17 +157,19 @@ func TestAuditCatchesTheNameSelectorDeclarations(t *testing.T) {
 // seeded pair for the shadow-route rule of requiredCapabilityRoutes and the
 // shape-blocked partial rule of routeCoverageProblems. get_repo_context
 // (relationship_evidence.drilldown) dispatches the repository context route,
-// which the source credits to the partial platform_impact.context_overview:
-// the route is required of drilldown, and is not once a credited capability's
-// counted probes drive it. Dropping drilldown's partial entry then fails on
-// that route. A partial entry planted on a capability whose every route is
+// which the source credits to platform_impact.context_overview: with both
+// planted as partial the route is required of drilldown, and is not once a
+// credited capability's counted probes drive it. Dropping drilldown's planted
+// partial entry then fails on that route. A partial entry planted on a capability whose every route is
 // probed (platform_impact.change_surface) reads as stale unless its replay is
 // blocked.
 func TestRouteGuardRequiresAToolRouteCreditedOnlyToAWaivedCapability(t *testing.T) {
 	const drilldown, overview = "relationship_evidence.drilldown", "platform_impact.context_overview"
 	const contextRoute = "GET /api/v0/repositories/{repo_id}/context"
 	probed := probedCapabilityRoutes(registeredProbeRuns())
-	counted := countedRoutes(probed, partialHandlerCapabilities)
+	seeded := maps.Clone(partialHandlerCapabilities)
+	seeded[overview], seeded[drilldown] = "planted", "planted"
+	counted := countedRoutes(probed, seeded)
 	required, _ := requiredCapabilityRoutes(t, counted)
 	if !required[drilldown][contextRoute] {
 		t.Fatalf("RED: %s does not require %s, which its get_repo_context tool dispatches", drilldown, contextRoute)
@@ -178,7 +180,7 @@ func TestRouteGuardRequiresAToolRouteCreditedOnlyToAWaivedCapability(t *testing.
 		t.Errorf("GREEN: %s still requires %s after a counted probe of %s drives it", drilldown, contextRoute, overview)
 	}
 	blocked := shapeBlockedCapabilities(t, declaredStores(t))
-	partial := maps.Clone(partialHandlerCapabilities)
+	partial := maps.Clone(seeded)
 	delete(partial, drilldown)
 	want := drilldown + ": no probe drives " + contextRoute
 	if got := routeCoverageProblems(required, toolServedRoutes(t), probed, partial, routeCoverageAllowances(), blocked); !slices.ContainsFunc(got,

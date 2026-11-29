@@ -67,7 +67,7 @@ func TestChangedSinceDeclarationNamesEveryRecordedStore(t *testing.T) {
 	}
 	declared := declaredStores(t)["freshness.changed_since"]
 	for i, p := range probes {
-		for _, violation := range audit.Undeclared(declared, parts[i]) {
+		for _, violation := range audit.UndeclaredFor("freshness.changed_since", declared, parts[i]) {
 			t.Errorf("GREEN: %s reads %s but declares %v", p.variant, violation, declared)
 		}
 	}

@@ -115,7 +115,9 @@ handler probe, the port or route guard, the tool replay, or a no-store probe.
 - Build a probed handler with its builder in a
   `probes_handler_wiring*_test.go` file (the `wired*` builders and most
   no-store `*Build` builders; `supplyChainBuild` sits beside `noStoreProbe`),
-  never with a hand-picked subset of ports. A
+  never with a hand-picked subset of ports. The port guard parses the
+  `serve_*.go` files and `cmd/core-api/main_wiring.go` (the report handler's
+  composition root). A
   port the probe leaves unset records nothing, so its stores go undeclared.
   `TestHandlerProbesWireEveryProductionPort` fails on an unset production port
   with no reason in `probedHandlerPorts`. A new handler type needs an entry
@@ -130,6 +132,12 @@ handler probe, the port or route guard, the tool replay, or a no-store probe.
   dependency delta overlay), seed driver values with `recordingDBAnswering`
   and pin in a test that each seeded statement fires
   (`TestManifestProbeReachesEveryRead`).
+- The `Recorder` answers every `QueryRowContext` with `sql.ErrNoRows`, which a
+  single-row read never returns in production. `existsAnswering`
+  (`probes_handler_wiring_l6_test.go`) answers a `SELECT EXISTS` with one row so
+  the service story, context and report routes reach the reads after it; it
+  still records every statement. Do not widen it to answer other statements:
+  a probe that needs a row answers it through `Recorder.Rows`.
 - A handler-probed capability counts as probed only when its probes drive
   every route that serves it. `TestHandlerProbesCoverEveryCapabilityRoute`
   derives those routes from the source and the matrix tools; do not keep a

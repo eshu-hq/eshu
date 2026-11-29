@@ -166,6 +166,7 @@ func probes() []probe {
 	out := append(readinessProbes("supply_chain.impact_findings.list"), readinessProbes("supply_chain.impact_explanation.read")...)
 	out = append(out, coreProbes()...)
 	out = append(out, sectionSourceProbes()...)
+	out = append(out, incidentSectionSourceProbes()...)
 	return append(out, pgProbes1()...)
 }
 
