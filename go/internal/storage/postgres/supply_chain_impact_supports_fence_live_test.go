@@ -69,6 +69,12 @@ func TestSupplyChainImpactSupportsOldWriterFenceLive(t *testing.T) {
 	if n := supportsDirtyScopes(t, ctx, db); n != 0 {
 		t.Fatalf("the real writer marked %d scopes dirty, want 0: it must carry the maintainer setting", n)
 	}
+	// The writer's supports have no fact twin since PR-C2: the mirror below
+	// holds for the frozen facts the backfill built supports from, beside them.
+	writerRows := supportsLiveSupportIDs(t, ctx, db, replaceSetLiveScope, replaceSetLiveGeneration)
+	if len(writerRows) != 2 {
+		t.Fatalf("the writer's seed pass left %d supports, want 2", len(writerRows))
+	}
 	supportsBackfillRunToCompletion(t, ctx, backfill)
 	if ready, err := postgres.SupplyChainImpactSupportsReady(ctx, store); err != nil || !ready {
 		t.Fatalf("ready after the backfill = %v (err %v), want true", ready, err)
@@ -102,7 +108,8 @@ func TestSupplyChainImpactSupportsOldWriterFenceLive(t *testing.T) {
 	}
 
 	// The backfill drains the dirty scope (dirty, then drained, then ready) and
-	// the support of the old writer's fact exists while the tombstoned fact has none.
+	// the support of the old writer's fact exists while the tombstoned fact has none,
+	// and the writer's own supports survive the drain untouched.
 	for step := 0; step < 50 && supportsDirtyScopes(t, ctx, db) > 0; step++ {
 		if _, err := backfill.RunStep(ctx); err != nil {
 			t.Fatalf("drain step %d: %v", step, err)
@@ -114,7 +121,8 @@ func TestSupplyChainImpactSupportsOldWriterFenceLive(t *testing.T) {
 	if ready, err := postgres.SupplyChainImpactSupportsReady(ctx, store); err != nil || !ready {
 		t.Fatalf("ready after the drain = %v (err %v), want true", ready, err)
 	}
-	supportsLiveAssertMirror(t, ctx, db, replaceSetLiveScope, replaceSetLiveGeneration, "after draining the old writer's scope")
+	supportsLiveAssertMirrorIDs(t, ctx, db, replaceSetLiveScope, replaceSetLiveGeneration, "after draining the old writer's scope", writerRows...)
+	supportsLiveAssertPayloadsVerbatim(t, ctx, db, replaceSetLiveScope, replaceSetLiveGeneration, "after draining the old writer's scope")
 	var oldSupports int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_finding_supports WHERE fact_id = 'fact:fence:old-writer'`).Scan(&oldSupports); err != nil || oldSupports != 1 {
 		t.Fatalf("the old writer's fact has %d supports (err %v), want 1", oldSupports, err)
@@ -177,6 +185,7 @@ func TestSupplyChainImpactSupportsDrainKeepsAMarkLandedDuringTheDrainLive(t *tes
 		replaceSetFinding("repository:r_drain_1"))); err != nil {
 		t.Fatalf("seed pass: %v", err)
 	}
+	writerRows := supportsLiveSupportIDs(t, ctx, db, replaceSetLiveScope, replaceSetLiveGeneration)
 	supportsBackfillRunToCompletion(t, ctx, backfill)
 
 	// An old writer commits fact A: the scope is dirty at version v.
@@ -248,7 +257,8 @@ WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE 
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_finding_supports WHERE fact_id = 'fact:drain:second'`).Scan(&supportsForSecond); err != nil || supportsForSecond != 1 {
 		t.Fatalf("fact B has %d supports (err %v) after the next drain, want 1", supportsForSecond, err)
 	}
-	supportsLiveAssertMirror(t, ctx, db, replaceSetLiveScope, replaceSetLiveGeneration, "after the drain that raced an old writer")
+	supportsLiveAssertMirrorIDs(t, ctx, db, replaceSetLiveScope, replaceSetLiveGeneration, "after the drain that raced an old writer", writerRows...)
+	supportsLiveAssertPayloadsVerbatim(t, ctx, db, replaceSetLiveScope, replaceSetLiveGeneration, "after the drain that raced an old writer")
 	if ready, err := postgres.SupplyChainImpactSupportsReady(ctx, store); err != nil || !ready {
 		t.Fatalf("ready after the second drain = %v (err %v), want true", ready, err)
 	}
@@ -266,6 +276,7 @@ func TestSupplyChainImpactSupportsMarkerWaitsForTheFenceLive(t *testing.T) {
 		replaceSetFinding("repository:r_marker_1"))); err != nil {
 		t.Fatalf("seed pass: %v", err)
 	}
+	writerRows := supportsLiveSupportIDs(t, ctx, db, replaceSetLiveScope, replaceSetLiveGeneration)
 	supportsOldWriterInsert(t, ctx, db, "fact:marker:old-writer", "reducer_supply_chain_impact_finding", false)
 	if n := supportsDirtyScopes(t, ctx, db); n != 1 {
 		t.Fatalf("dirty scopes = %d, want 1", n)
@@ -279,7 +290,8 @@ func TestSupplyChainImpactSupportsMarkerWaitsForTheFenceLive(t *testing.T) {
 			if n := supportsDirtyScopes(t, ctx, db); n != 0 {
 				t.Fatalf("the marker completed with %d scopes still dirty", n)
 			}
-			supportsLiveAssertMirror(t, ctx, db, replaceSetLiveScope, replaceSetLiveGeneration, "after the marker")
+			supportsLiveAssertMirrorIDs(t, ctx, db, replaceSetLiveScope, replaceSetLiveGeneration, "after the marker", writerRows...)
+			supportsLiveAssertPayloadsVerbatim(t, ctx, db, replaceSetLiveScope, replaceSetLiveGeneration, "after the marker")
 			return
 		}
 	}
@@ -360,7 +372,7 @@ VALUES ('supply_chain_impact_finding_supports_v99', 99, now())`); err != nil {
 // writes the finding kind) runs the operator pass, so its transaction's supports
 // write and fence setting cover the operator scope without a hook in the
 // suppression store. A finding written for the operator scope lands in supports
-// with that scope id, and marks nothing dirty.
+// with that scope id (and, since PR-C2, no finding fact), and marks nothing dirty.
 func TestSupplyChainImpactSupportsOperatorScopeWriteLive(t *testing.T) {
 	ctx, db := openPreC2ReplaceSetLiveDB(t)
 	const scope, generation = "operator:vulnerability_suppressions", "generation:10880:operator"
@@ -380,10 +392,7 @@ VALUES ('generation:10880:operator', 'operator:vulnerability_suppressions', 'syn
 	if _, err := replaceSetWriter(db).WriteSupplyChainImpactFindings(ctx, write); err != nil {
 		t.Fatalf("operator pass: %v", err)
 	}
-	supportsLiveAssertMirror(t, ctx, db, scope, generation, "operator-scope pass")
-	if got := len(supportsLiveSupportIDs(t, ctx, db, scope, generation)); got != 1 {
-		t.Fatalf("operator-scope supports = %d, want 1", got)
-	}
+	supportsLiveAssertWriterRepositories(t, ctx, db, scope, generation, "operator-scope pass", "repository:r_operator_1")
 	if n := supportsDirtyScopes(t, ctx, db); n != 0 {
 		t.Fatalf("the operator pass marked %d scopes dirty, want 0", n)
 	}

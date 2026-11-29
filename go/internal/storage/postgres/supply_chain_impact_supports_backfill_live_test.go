@@ -327,7 +327,7 @@ func TestSupplyChainImpactSupportsBackfillRestartsOnAMissLive(t *testing.T) {
 // one-row chunks while real writers replace the finding sets of both scopes. The
 // backfill takes each pair's conflict-domain lock, so it cannot resurrect a
 // support a writer's retraction just removed or miss one a writer just wrote:
-// after both finish the supports equal the live facts, with no deadlock.
+// after both finish the supports name exactly the live facts, with no deadlock.
 func TestSupplyChainImpactSupportsBackfillRacesWritersLive(t *testing.T) {
 	ctx, db := openReplaceSetLiveDB(t)
 	replaceSetSeedSecondScope(t, ctx, db)
@@ -385,7 +385,12 @@ func TestSupplyChainImpactSupportsBackfillRacesWritersLive(t *testing.T) {
 		{replaceSetLiveScope, replaceSetLiveGeneration},
 		{replaceSetSecondScope, replaceSetSecondGeneration},
 	} {
-		supportsLiveAssertMirror(t, ctx, db, pair[0], pair[1], "after the race "+pair[0])
+		// The id mirror only: a support the writer wrote last carries the writer's
+		// payload, not the frozen twin's, and which of the two producers wrote a
+		// row depends on the race, so a payload comparison would pass or fail by
+		// scheduling. The backfill's verbatim copy is asserted where only the
+		// backfill writes (TestSupplyChainImpactSupportsBackfillLive).
+		supportsLiveAssertMirrorIDs(t, ctx, db, pair[0], pair[1], "after the race "+pair[0])
 	}
 	var orphans int
 	if err := db.QueryRowContext(ctx, `

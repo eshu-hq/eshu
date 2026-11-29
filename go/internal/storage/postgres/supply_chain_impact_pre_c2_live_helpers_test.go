@@ -27,3 +27,15 @@ func openPreC2ReplaceSetLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	postgresproof.DisarmFindingWriteStopForTest(t, db)
 	return ctx, db
 }
+
+// supportsBackfillSeedPreC2 is supportsBackfillSeed for a pre-C2 proof that plants
+// finding facts after the seed. The seed runs in a scoped postgresproof.SeedFindingFacts
+// window, and the window re-arms the write stop when it ends, undoing the whole-test
+// disarm openPreC2ReplaceSetLiveDB set: a later raw finding-fact insert would raise
+// SQLSTATE 55000. This disarms again after the seed, so the old-writer plants that
+// follow run as a pre-C2 writer would.
+func supportsBackfillSeedPreC2(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	supportsBackfillSeed(t, ctx, db)
+	postgresproof.DisarmFindingWriteStopForTest(t, db)
+}
