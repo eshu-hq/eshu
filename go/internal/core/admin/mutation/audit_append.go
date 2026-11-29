@@ -24,8 +24,8 @@ var auditAppendGrants = []Grant{
 
 // AuditAppendGrants returns the manifest of the audit role, which is
 // separate from every operation role: no operation role holds anything on
-// governance_audit_events, and the audit role holds nothing else. The result
-// is a deep copy.
+// governance_audit_events, and the audit role holds nothing else except
+// SchemaProbeGrants, which ProbeSchema needs. The result is a deep copy.
 func AuditAppendGrants() []Grant {
 	return cloneGrants(auditAppendGrants)
 }
