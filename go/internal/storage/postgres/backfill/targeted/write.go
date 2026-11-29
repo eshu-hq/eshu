@@ -161,13 +161,35 @@ func (s Store) writeTargetedMaintenanceEvidence(
 // for the affected partitions the memo gate did not gate out (every affected
 // partition when skipped is nil), so a replay and the delete of its debt
 // commit together and a rollback keeps both. A gated-out partition keeps its
-// owed rows for the whole pass's wave. The order per domain is items, then
-// the owed delete, and the delete is the domain's last statement, matching
-// the whole pass's reopen transaction (lock-order rules L1 and L2 in the root
-// ingestion_reopen_owed.go). This transaction sends no owed insert, so rule
-// L3 (insert before delete) holds trivially, and the delete's locking
-// subquery takes owed row locks in primary-key order. It never waits on an
-// owed writer's uncommitted insert, which its snapshot does not see.
+// owed rows for the whole pass's wave.
+//
+// Lock order. This transaction and the whole pass's reopen transaction
+// (reopenMaintenanceWorkItemsInTransaction in the root package) update the
+// same fact_work_items rows and the same owed rows, so they take those locks
+// in one order. The lock-order rules are defined on runMaintenanceReopenWave
+// and maintenanceReopenOwedDomains in the root ingestion_reopen_owed.go:
+//
+//   - L1: per relationship domain, the fact_work_items updates come first,
+//     in work item id order, and the owed statements come last. Each update is
+//     one single-row UPDATE by work_item_id, so the row lock order is the
+//     statement order. The whole wave sorts its admitted items by id
+//     (planMaintenanceReopenWave); this pass sorts the gate output the same
+//     way. Listing order is updated_at order, and on two shared rows whose
+//     updated_at order is the reverse of their id order it would be a
+//     two-row lock cycle, 40P01.
+//   - L2: deployment_mapping before code_import_repo_edge, then the
+//     correlation domains in CorrelationDomains order, which the root wiring
+//     sets to the whole pass's CrossScopeCorrelationReopenDomains.
+//   - L3: the owed INSERT before the owed DELETE. This transaction sends no
+//     owed insert, so it holds trivially. The delete's locking subquery takes
+//     the owed row locks in primary-key order and never waits on an owed
+//     writer's uncommitted insert, which its snapshot does not see.
+//
+// The correlation domains are not under L1. The whole pass reopens them in
+// listing order (reopenCorrelationDomain), and each targeted correlation
+// listing is the whole pass's listing with the same ORDER BY
+// work.updated_at, work.work_item_id, so this pass keeps listing order there.
+// Sorting them by id would cross the whole pass's correlation updates.
 func (s Store) ReopenTargetedMaintenanceWorkItems(
 	ctx context.Context,
 	tracer trace.Tracer,
@@ -216,6 +238,10 @@ func (s Store) ReopenTargetedMaintenanceWorkItems(
 			return nil, err
 		}
 		toReopen, skippedCount := s.GateReopen(ctx, relationship.domain, items, skipped)
+		// Lock-order rule L1: update in work item id order, as the whole
+		// pass's wave does, not in listing (updated_at) order. See the
+		// function comment.
+		toReopen = sortedWorkItemIDs(toReopen)
 		for _, workItemID := range toReopen {
 			// The bool counts actual transitions for the #11615 per-reason
 			// counter, emitted after the commit below.
@@ -307,6 +333,15 @@ func endTargetedReopenBlock(block *backfill.BlockSpan, err error, domain string,
 func endTargetedCorrelationReopenBlock(block *backfill.BlockSpan, err error, domain string, reopened, skippedUnchanged int) {
 	block.End(err, append(backfill.ReopenBlockAttrs(domain, reopened, 0),
 		backfill.IntAttr("skipped_unchanged", skippedUnchanged), backfill.StringAttr("pass", "targeted"))...)
+}
+
+// sortedWorkItemIDs returns ids sorted by byte order, the order the whole
+// pass's planMaintenanceReopenWave sorts its admitted items in (Go string
+// comparison), without changing the caller's slice.
+func sortedWorkItemIDs(ids []string) []string {
+	sorted := append([]string(nil), ids...)
+	sort.Strings(sorted)
+	return sorted
 }
 
 // partitionsOutside returns the distinct partitions of affected that are not

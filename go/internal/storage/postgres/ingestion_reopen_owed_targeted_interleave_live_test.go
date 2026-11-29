@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11728 family 1b targeted-versus-whole interleave: on real Postgres a whole maintenance pass and three partition-scoped passes run at once over the same changed partitions for ten rounds, each writing site A and site B owed rows and deleting the ones its reopen replays; no pass fails (no 40P01), every changed partition's items end each round reopened or owed (no lost replay), and drained whole passes empty the owed table; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner
+//eshu:readiness:reason #11728 family 1b targeted-versus-whole interleave: on real Postgres a whole maintenance pass and three partition-scoped passes run at once over the same changed partitions for ten rounds, each writing site A and site B owed rows and deleting the ones its reopen replays; no pass fails (no 40P01), every changed partition's items end each round reopened or owed (no lost replay), and drained whole passes empty the owed table; every round stamps updated_at in reverse work item id order, and a deterministic two-row proof has a whole-wave blocker lock item a, wait until the targeted reopen blocks behind it, then lock item b, which deadlocks (40P01) if the targeted reopen updates in listing order instead of id order (rule L1); disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner
 //eshu:readiness:env ESHU_POSTGRES_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 import (
@@ -14,6 +14,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // targetedInterleaveChanged is the number of partitions each round changes
@@ -31,6 +34,23 @@ func targetedInterleaveOwed() [][]OwedPartition {
 		{part(0), part(1), part(2), part(3)},
 		{part(3), part(4), part(5), part(6)},
 		{part(6), part(7), part(8), part(0)},
+	}
+}
+
+// stampReverseIDOrderLive gives every succeeded f2 work item a distinct
+// updated_at in reverse work item id order (partition i at at minus i
+// seconds), so every reopen listing (ORDER BY updated_at, work_item_id)
+// returns the relationship items in the reverse of the id order the whole
+// pass's wave updates them in. drainOwedLive alone stamps one updated_at on
+// every row, where listing order and id order agree and a reopen that
+// updates in listing order can never cross the whole pass.
+func stampReverseIDOrderLive(t *testing.T, ctx context.Context, database *sql.DB, at time.Time) {
+	t.Helper()
+	if _, err := database.ExecContext(ctx, `
+UPDATE fact_work_items
+SET updated_at = $1::timestamptz - substring(scope_id from 'git:f2-([0-9]+)')::int * interval '1 second'
+WHERE scope_id LIKE 'git:f2-%' AND status = 'succeeded'`, at); err != nil {
+		t.Fatalf("stamp reverse id order: %v", err)
 	}
 }
 
@@ -84,6 +104,7 @@ func TestMaintenanceReopenOwedTargetedVersusWholeInterleaveLive(t *testing.T) {
 	for round := 0; round < rounds; round++ {
 		roundAt := at.Add(time.Duration(round+1) * time.Hour)
 		drainOwedLive(t, ctx, database, roundAt)
+		stampReverseIDOrderLive(t, ctx, database, roundAt)
 		for _, stmt := range []string{
 			`UPDATE fact_work_items SET reopened_at = NULL WHERE scope_id LIKE 'git:f2-%'`,
 			fmt.Sprintf(`DELETE FROM deferred_backfill_partition_memo WHERE scope_id IN (SELECT format('git:f2-%%s', lpad(i::text, 2, '0')) FROM generate_series(0, %d) AS i)`,
@@ -136,4 +157,95 @@ WHERE work.scope_id IN (SELECT format('git:f2-%%s', lpad(i::text, 2, '0')) FROM 
 		}
 	}
 	settleTargetedInterleave(t, ctx, database, NewIngestionStore(SQLDB{DB: database}), at.Add(time.Duration(rounds+1)*time.Hour), 6)
+}
+
+// TestTargetedReopenLocksInWholeWaveOrderLive is the deterministic half of
+// the lock-order proof (#11728 family 1b, rule L1). Two shared
+// deployment_mapping items a < b by work item id are stamped so b has the
+// older updated_at: the targeted listing returns b before a. A blocker
+// transaction plays the whole pass's wave, which updates in id order with
+// the production per-id reopen statement: it locks a, waits until the
+// targeted reopen is blocked behind it, then updates b and commits.
+//
+// With the targeted reopen in id order (the fix), it waits on a and holds
+// nothing the blocker needs, so the blocker updates b, commits, and the
+// targeted transaction finishes. With the old listing order, the targeted
+// reopen locks b first and then waits on a, while the blocker waits on b:
+// a two-row cycle that the deadlock detector breaks with 40P01 after
+// deadlock_timeout, failing this test.
+func TestTargetedReopenLocksInWholeWaveOrderLive(t *testing.T) {
+	dsn := reducerDomainFairnessDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the #11728 targeted lock-order proof")
+	}
+	ctx := context.Background()
+	database, targetDSN := openReducerFairnessDBWithSchema(t, ctx, dsn)
+	at := time.Date(2026, time.November, 29, 12, 0, 0, 0, time.UTC)
+	seedF2LiveCorpus(t, ctx, database, at)
+	stampReverseIDOrderLive(t, ctx, database, at)
+	const itemA, itemB = "gen-f2-00/deployment_mapping", "gen-f2-01/deployment_mapping"
+	affected := []backfill.ScopeGenerationPartition{
+		{ScopeID: "git:f2-00", GenerationID: "gen-f2-00"},
+		{ScopeID: "git:f2-01", GenerationID: "gen-f2-01"},
+	}
+	reopenSQL := reopenSucceededReducerWork(telemetry.RequeueReasonMaintenanceReopen)
+
+	blockerDB := openReducerFairnessClaimerDB(t, ctx, targetDSN)
+	blocker, err := blockerDB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin blocker: %v", err)
+	}
+	defer func() { _ = blocker.Rollback() }()
+	var blockerPID int
+	if err := blocker.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&blockerPID); err != nil {
+		t.Fatalf("blocker pid: %v", err)
+	}
+	if _, err := blocker.ExecContext(ctx, reopenSQL, at, itemA); err != nil {
+		t.Fatalf("blocker reopen %s: %v", itemA, err)
+	}
+
+	targetedStore := NewIngestionStore(SQLDB{DB: openReducerFairnessClaimerDB(t, ctx, targetDSN)})
+	targetedDone := make(chan error, 1)
+	go func() {
+		store := targetedStore
+		store.Now = func() time.Time { return at }
+		_, err := store.targetedStore().ReopenTargetedMaintenanceWorkItems(
+			ctx, nil, nil, affected, map[backfill.ScopeGenerationPartition]struct{}{})
+		targetedDone <- err
+	}()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		var waiting int
+		if err := database.QueryRowContext(ctx,
+			`SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`, blockerPID).Scan(&waiting); err != nil {
+			t.Fatalf("poll blocked backends: %v", err)
+		}
+		if waiting > 0 {
+			break
+		}
+		select {
+		case err := <-targetedDone:
+			t.Fatalf("targeted reopen finished (err=%v) without waiting on the blocker's lock on %s", err, itemA)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("targeted reopen never blocked behind the whole-wave blocker")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err := blocker.ExecContext(ctx, reopenSQL, at, itemB); err != nil {
+		if isDeadlock(err) {
+			t.Fatalf("whole-wave blocker hit 40P01 on %s: the targeted reopen took the locks out of id order: %v", itemB, err)
+		}
+		t.Fatalf("blocker reopen %s: %v", itemB, err)
+	}
+	if err := blocker.Commit(); err != nil {
+		t.Fatalf("commit blocker: %v", err)
+	}
+	if err := <-targetedDone; err != nil {
+		if isDeadlock(err) {
+			t.Fatalf("targeted reopen hit 40P01: it took the locks out of the whole wave's id order: %v", err)
+		}
+		t.Fatalf("targeted reopen: %v", err)
+	}
 }

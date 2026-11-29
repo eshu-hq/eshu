@@ -452,7 +452,7 @@ tests:
   - file: go/internal/storage/postgres/ingestion_reopen_owed_targeted_interleave_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#11728 family 1b targeted-versus-whole interleave: on real Postgres a whole maintenance pass and three partition-scoped passes run at once over the same changed partitions for ten rounds, each writing site A and site B owed rows and deleting the ones its reopen replays; no pass fails (no 40P01), every changed partition's items end each round reopened or owed (no lost replay), and drained whole passes empty the owed table; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner"
+    reason: "#11728 family 1b targeted-versus-whole interleave: on real Postgres a whole maintenance pass and three partition-scoped passes run at once over the same changed partitions for ten rounds, each writing site A and site B owed rows and deleting the ones its reopen replays; no pass fails (no 40P01), every changed partition's items end each round reopened or owed (no lost replay), and drained whole passes empty the owed table; every round stamps updated_at in reverse work item id order, and a deterministic two-row proof has a whole-wave blocker lock item a, wait until the targeted reopen blocks behind it, then lock item b, which deadlocks (40P01) if the targeted reopen updates in listing order instead of id order (rule L1); disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/ingestion_successor_guard_chain_live_test.go
     tag: ~

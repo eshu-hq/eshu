@@ -56,12 +56,13 @@ func (s IngestionStore) RunDeferredRelationshipMaintenance(
 	// from a memo table the backfill above has already written fresh rows
 	// into (issue #4770 P1). See backfillAllRelationshipEvidence's doc comment.
 	//
-	// Only this pass records the owed set from the backfill (#11728 F2): the
+	// This pass records the owed set from the backfill (#11728 F2): the
 	// engine owes every partition it may publish before the fan-in writes any
 	// memo row, so a reopen transaction that fails after the memo commits
-	// leaves the replay owed for the next pass. backfillStore() leaves the
-	// seam nil for bootstrap-index and the targeted pass, which have no owed
-	// consumer.
+	// leaves the replay owed for the next pass. The shared backfillStore()
+	// leaves the seam nil, so bootstrap-index records nothing; the targeted
+	// pass sets the same seam on its own copy in targetedStore() (#11728
+	// family 1b), and this pass's wave replays what it owes.
 	backfillStore := s.backfillStore()
 	backfillStore.RecordReopenOwed = s.recordMaintenanceReopenOwed
 	skippedPartitions, err := backfillStore.RunAllRelationshipEvidence(ctx, tracer, instruments)
