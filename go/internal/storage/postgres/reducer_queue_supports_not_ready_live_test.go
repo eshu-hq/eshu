@@ -283,6 +283,6 @@ func TestSupplyChainImpactSupportsNotReadyDefersNonCountingLive(t *testing.T) {
 		t.Fatalf("control Handle() error = %v, want nil", err)
 	}
 	if !reflect.DeepEqual(writer.decisions, controlWriter.decisions) {
-		t.Fatalf("decisions differ from the finding-fact control:\n got %+v\nwant %+v", writer.decisions, controlWriter.decisions)
+		t.Fatalf("decisions differ from the supports-SELECT control:\n got %+v\nwant %+v", writer.decisions, controlWriter.decisions)
 	}
 }
