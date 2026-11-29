@@ -8,7 +8,7 @@ long snapshot held back vacuum and blocked `CREATE INDEX CONCURRENTLY`. Since
 - **Start.** It folds one bounded staging collapse into the dirty log. It
   pins the stamp ceiling `S_start` from the database clock, the previous
   watermark, the supports-ready gate and the start reason in the singleton
-  row `supply_chain_impact_winners_full_sweep` (migration 367). It also
+  row `supply_chain_impact_winners_full_sweep` (migration 369). It also
   records the `(seq, dirty_version)` of every scope mark it sees in
   `supply_chain_impact_winners_full_sweep_scope_marks`.
 - **Batches.** Each batch folds staging into the dirty log through the bounded
