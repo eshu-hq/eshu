@@ -78,6 +78,17 @@ jobs:
       - name: Validate the live-test ledger
         run: bash scripts/verify-live-tests-ledger.sh
 
+      # #11816: the readiness registration is derived from //eshu:readiness
+      # markers in the live test files. This regenerates it, fails on any
+      # tracked or untracked difference, and checks the postgres_ci ledger
+      # selection that the 4-hourly readiness shards otherwise fail on first.
+      # Hermetic: no Go toolchain, database or network.
+      - name: Verify live-postgres readiness registration drift
+        run: bash scripts/verify-live-postgres-readiness-drift.sh
+
+      - name: Test the readiness drift verifier
+        run: bash scripts/test-verify-live-postgres-readiness-drift.sh
+
       - name: Test the ledger validator
         run: bash scripts/test-verify-live-tests-ledger.sh
       - name: Test Nornic conformance enrollment

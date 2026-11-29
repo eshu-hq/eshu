@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run production fan-in shell against good and hostile shard evidence."""
 
+import ast
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,38 @@ def step_script(name: str) -> str:
     return textwrap.dedent(match.group(1))
 
 
+def glob_match(pattern: str, rel: str) -> bool:
+    """Match a registry glob: ** crosses directories, * stays in one segment."""
+    regex = re.escape(pattern).replace(r"\*\*", "\0").replace(r"\*", "[^/]*").replace("\0", ".*")
+    return re.fullmatch(regex, rel) is not None
+
+
+def readiness_drift_closure() -> set[str]:
+    """Return the drift script, its stubs' real targets and their scripts/lib imports."""
+    lib = ROOT / "scripts/lib"
+    entries = ["scripts/generate-live-postgres-readiness.py",
+               "scripts/lib/live_postgres_readiness_results.py"]
+    seen = {"scripts/verify-live-postgres-readiness-drift.sh",
+            "scripts/test-verify-live-postgres-readiness-drift.sh",
+            "scripts/verify-live-tests-ledger.sh"}
+    pending = list(entries)
+    while pending:
+        rel = pending.pop()
+        if rel in seen:
+            continue
+        seen.add(rel)
+        for node in ast.walk(ast.parse((ROOT / rel).read_text())):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                names = [node.module]
+            for module in names:
+                if (lib / f"{module}.py").is_file():
+                    pending.append(f"scripts/lib/{module}.py")
+    return seen
+
+
 class FanInTest(unittest.TestCase):
     """Check aggregate outcomes and real ledger accounting."""
 
@@ -32,7 +65,9 @@ class FanInTest(unittest.TestCase):
         gate = registry.split("  - id: live-backend-static-mirror", 1)[1].split("\n  - id:", 1)[0]
         command = re.search(r'      test_command: "([^"\n]+)"', gate)
         self.assertIsNotNone(command)
-        expected = ["scripts/test-verify-live-tests-ledger.sh",
+        expected = ["scripts/verify-live-postgres-readiness-drift.sh",
+                    "scripts/test-verify-live-postgres-readiness-drift.sh",
+                    "scripts/test-verify-live-tests-ledger.sh",
                     "scripts/test-nornic-conformance-events.py",
                     "scripts/test-run-live-backend-tests.sh",
                     "scripts/test-live-backend-shards.py",
@@ -59,6 +94,38 @@ class FanInTest(unittest.TestCase):
                                     env=dict(os.environ, PATH=str(root), PROBE_CALLS=str(calls)))
             self.assertEqual(result.returncode, 0)
             self.assertEqual(calls.read_text().splitlines(), expected)
+
+    def test_static_mirror_runs_the_readiness_drift_gate(self) -> None:
+        """The hosted mirror runs the drift gate and its self-test unguarded (#11816)."""
+        source = WORKFLOW.read_text()
+        mirror = source.split("  static-mirror:\n", 1)[1].split("  live-backend-shards:\n", 1)[0]
+        for name, command in (
+                ("Verify live-postgres readiness registration drift",
+                 "bash scripts/verify-live-postgres-readiness-drift.sh"),
+                ("Test the readiness drift verifier",
+                 "bash scripts/test-verify-live-postgres-readiness-drift.sh")):
+            self.assertIn(f"      - name: {name}\n", mirror)
+            step = mirror.split(f"      - name: {name}\n", 1)[1].split("      - name:", 1)[0]
+            active = [line.strip() for line in step.splitlines()
+                      if line.strip() and not line.strip().startswith("#")]
+            self.assertEqual(active, [f"run: {command}"])
+
+    def test_readiness_drift_import_closure_selects_the_mirror(self) -> None:
+        """Every file the drift gate reads selects the mirror row and job (#11816)."""
+        closure = readiness_drift_closure()
+        self.assertIn("scripts/lib/live_postgres_readiness_gen_scan.py", closure)
+        self.assertIn("scripts/lib/live_tests_registry.py", closure)
+        registry = (ROOT / "specs/ci-gates.d/gates-09.yaml").read_text()
+        gate = registry.split("  - id: live-backend-static-mirror", 1)[1].split("\n  - id:", 1)[0]
+        block = gate.split("    triggers:\n", 1)[1].split("    local:\n", 1)[0]
+        triggers = re.findall(r'(?m)^      - "([^"]+)"$', block)
+        inventory = (ROOT / "specs/ci-pr-workflows.d/live-backend-tests.yml").read_text()
+        paths = re.findall(r"(?m)^  - (\S+)$", inventory.split("  paths:\n", 1)[1].split("\n  jobs:", 1)[0])
+        for name, patterns in (("registry triggers", triggers), ("inventory paths", paths)):
+            with self.subTest(source=name):
+                unmatched = [rel for rel in sorted(closure)
+                             if not any(glob_match(pattern, rel) for pattern in patterns)]
+                self.assertEqual(unmatched, [])
 
     def test_selection_wiring(self) -> None:
         """Skip runner allocation only for a legitimate idle selection."""
