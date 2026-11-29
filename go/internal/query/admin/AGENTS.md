@@ -30,6 +30,26 @@ provider-config surfaces in their nested leaves.
 - Shared audit/permission glue lives in `audit/` exactly once, each helper
   citing its root source. Do not copy those helpers into more packages.
 
+## Per-Route Mutation Mounts
+
+- `Mount` stays unguarded and byte-stable: core authorizes admin routes
+  through its middleware route policy. Do not add the guard there.
+- Six mutation handlers (refinalize, dead-letter, skip, backfill, reindex,
+  workflow-retire-unclaimed) have no handler-level authorization. Any host
+  path that does not run core's middleware MUST mount them through the
+  per-route mount methods in `mutation_mounts.go`, which wrap each in
+  `RequireSharedPrincipal`.
+- The guard admits only `AuthModeShared` with `AllScopes`; a missing
+  context or empty Mode is a 503, anything else a 403. Widening it (for
+  example to browser admin sessions) needs the route policy passed in and
+  its own ruling.
+- Keep the guard pure: no SQL, no audit append, no metric, span, or log.
+  The handlers write audit before their own 400 and 403 answers, so the
+  guard must wrap the whole handler.
+- Never call `Mount` and a per-route mount on one mux: the duplicate
+  pattern panics at registration. A new mutation route gets its own
+  per-route mount and a row in `mutation_mounts_test.go`.
+
 ## Naming
 
 `docs/internal/naming.md` is law: no `admin_` file prefixes, no

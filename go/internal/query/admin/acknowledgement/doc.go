@@ -14,4 +14,11 @@
 // acknowledgement rows and the status read live in storage/postgres; this
 // package owns the request contract, the authorization, the replay idempotency
 // ledger claim, the audit events, and the outcome telemetry.
+//
+// Handler.Mount registers all three routes unguarded for core, which
+// authorizes them through its middleware route policy. A host without that
+// policy calls Handler.MountAcknowledge instead: it registers only the
+// acknowledge write, wrapped in admin.RequireSharedPrincipal (503 with no
+// auth context, 403 for any principal but the shared all-scopes one). Never
+// call Mount and MountAcknowledge on one mux: the duplicate pattern panics.
 package acknowledgement

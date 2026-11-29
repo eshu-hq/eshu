@@ -46,6 +46,11 @@
 - **OpenAPI stays in lockstep.** The fragment is
   `go/internal/query/openapi/paths/status/collector_terminal_failure_acknowledgement.go`.
 
+- **`Mount` stays unguarded and byte-stable.** A host without core's
+  middleware route policy uses `MountAcknowledge`, which registers only the
+  write behind `admin.RequireSharedPrincipal`; the two reads stay on `Mount`.
+  Never call both on one mux: the duplicate pattern panics at registration.
+
 ## Common changes and how to scope them
 
 - **Change what an acknowledgement covers** -> the SQL predicate and its live
