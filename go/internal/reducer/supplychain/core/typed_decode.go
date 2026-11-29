@@ -144,6 +144,11 @@ func supplyChainAffectedProductFromEnvelope(envelope facts.Envelope) (supplychai
 		ConfigurationNegate:   product.SourceConfigurationNegate != nil && *product.SourceConfigurationNegate,
 		NodeOperator:          payloadcore.DerefString(product.SourceNodeOperator),
 		NodeNegate:            product.SourceNodeNegate != nil && *product.SourceNodeNegate,
+
+		VersionStartIncluding: strings.TrimSpace(payloadcore.DerefString(product.VersionStartIncluding)),
+		VersionStartExcluding: strings.TrimSpace(payloadcore.DerefString(product.VersionStartExcluding)),
+		VersionEndIncluding:   strings.TrimSpace(payloadcore.DerefString(product.VersionEndIncluding)),
+		VersionEndExcluding:   strings.TrimSpace(payloadcore.DerefString(product.VersionEndExcluding)),
 	}, nil
 }
 

@@ -40,7 +40,7 @@ const (
 	// first record.
 	VulnCollectorOduName = "odu:vuln-collector-nvd"
 	// VulnCollectorWildcardRangeOduName plants a component the window's wildcard
-	// CPE only matches through its version range, which the exact compare misses.
+	// CPE matches through its [1.0, 2.0) version range (#11098).
 	VulnCollectorWildcardRangeOduName = "odu:vuln-collector-nvd-wildcard-range"
 	// VulnCollectorRejectedOduName plants a component for a rejected CVE.
 	VulnCollectorRejectedOduName = "odu:vuln-collector-nvd-rejected"
@@ -121,7 +121,7 @@ func cassetteBackedSpecs() []cassetteOduSpec {
 			name: VulnCollectorWildcardRangeOduName, cassette: vulnCollectorCassetteRelPath,
 			scopes:  []string{vulnWindow1Scope},
 			planted: plantedSBOMFacts(vulnGadgetCPE),
-			detail:  "the recorded NVD window plus a component inside a wildcard CPE's version range: the exact compare misses it, so no finding",
+			detail:  "the recorded NVD window plus a component inside a wildcard CPE's [1.0, 2.0) version range: version-range matching produces one derived_product finding (#11098)",
 		},
 		{
 			name: VulnCollectorRejectedOduName, cassette: vulnCollectorCassetteRelPath,

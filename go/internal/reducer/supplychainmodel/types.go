@@ -159,6 +159,14 @@ type AffectedProduct struct {
 	NodeOperator string
 	// NodeNegate reports that the NVD node holding this match is negated.
 	NodeNegate bool
+
+	// VersionStartIncluding, VersionStartExcluding, VersionEndIncluding, and
+	// VersionEndExcluding carry NVD's optional version-range bounds for
+	// wildcard CPE match criteria (#11098).
+	VersionStartIncluding string
+	VersionStartExcluding string
+	VersionEndIncluding   string
+	VersionEndExcluding   string
 }
 
 // Negated reports whether NVD negates the configuration or the node that holds

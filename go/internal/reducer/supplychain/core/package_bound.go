@@ -445,6 +445,7 @@ func (s *packageExpansionBoundState) apply(filter SupplyChainImpactFactFilter, e
 func mergeExpansionBoundSubSignals(subSignals map[string]float64, loaded supplyChainImpactLoadedEvidence) {
 	mergeCriteriaBoundSubSignals(subSignals, loaded)
 	mergePackageBoundSubSignals(subSignals, loaded)
+	mergeProductRangeSubSignals(subSignals, loaded)
 }
 
 // mergePackageBoundSubSignals adds the #11097 provenance-bound signals to a

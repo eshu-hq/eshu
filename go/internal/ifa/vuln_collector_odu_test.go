@@ -294,18 +294,17 @@ func TestVulnCollectorSeverityTiers(t *testing.T) {
 	}
 }
 
-// TestVulnCollectorWildcardRangeIsNotMatched pins that the product path
-// compares CPEs exactly. The recorded gadget record names a wildcard CPE with a
-// 1.0 to 2.0 version range, and the planted component, 1.2.0, is inside it; the
-// reducer still reports no finding. If the reducer gains range matching this
-// test fails, and the expectation moves to a finding.
-func TestVulnCollectorWildcardRangeIsNotMatched(t *testing.T) {
+// TestVulnCollectorWildcardRangeIsMatched pins that the product path evaluates
+// CPE 2.3 version ranges (#11098). The recorded gadget record names a wildcard
+// CPE with a [1.0, 2.0) version range, and the planted component (1.2.0) sits
+// inside it, producing one derived_product finding for CVE-2026-90002.
+func TestVulnCollectorWildcardRangeIsMatched(t *testing.T) {
 	t.Parallel()
 
 	odu := catalogOdu(t, VulnCollectorWildcardRangeOduName)
 
-	// Control: the recording really holds the range, so an empty result is not
-	// an artifact of a plant that sits outside it.
+	// Control: the recording really holds the range, so the match proves range
+	// evaluation rather than an exact-CPE shortcut.
 	var found bool
 	for _, fact := range odu.Facts {
 		if fact.FactKind != "vulnerability.affected_product" || fact.Payload["cve_id"] != cveWildcardGate {
@@ -324,8 +323,17 @@ func TestVulnCollectorWildcardRangeIsNotMatched(t *testing.T) {
 		t.Fatalf("planted gadget version = %q, want 1.2.0, inside [1.0, 2.0)", version)
 	}
 
-	if findings := impactFindings(odu); len(findings) != 0 {
-		t.Errorf("findings = %d (%s), want 0: the exact compare does not match a version range", len(findings), findings[0].CVEID)
+	findings := impactFindings(odu)
+	if len(findings) != 1 {
+		t.Fatalf("findings = %d, want 1 for %s inside [1.0, 2.0)", len(findings), cveWildcardGate)
+	}
+	got := findings[0]
+	if got.CVEID != cveWildcardGate || got.ProductCriteria != "cpe:2.3:a:ifa-vendor:gadget:*:*:*:*:*:*:*:*" {
+		t.Errorf("finding = %s on %s, want %s on wildcard gadget CPE", got.CVEID, got.ProductCriteria, cveWildcardGate)
+	}
+	if got.Status != core.SupplyChainImpactAffectedDerived || got.Confidence != "derived_product" || got.ObservedVersion != "1.2.0" {
+		t.Errorf("finding = status %q confidence %q observed %q, want affected_derived / derived_product / 1.2.0",
+			got.Status, got.Confidence, got.ObservedVersion)
 	}
 }
 

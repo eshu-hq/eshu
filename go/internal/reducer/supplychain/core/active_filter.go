@@ -150,6 +150,16 @@ func canonicalGoManifestPackageIdentity(dependency correlation.PackageManifestDe
 }
 
 func supplyChainImpactFilter(envelopes []facts.Envelope) SupplyChainImpactFactFilter {
+	return supplyChainImpactFilterForProductRange(envelopes, "", nil, nil, false)
+}
+
+func supplyChainImpactFilterForProductRange(
+	envelopes []facts.Envelope,
+	ownScopeID string,
+	initialIDs map[string]struct{},
+	rangeStats *productRangeFilterStats,
+	boundEnabled bool,
+) SupplyChainImpactFactFilter {
 	var packageIDs, purls, cveIDs, digests, documentIDs, productCriteria, repositoryIDs, imageRefs []string
 	// advisoryIDs is collected separately from cveIDs because
 	// supplyChainCVEID prefers cve_id over advisory_id when both are
@@ -163,6 +173,7 @@ func supplyChainImpactFilter(envelopes []facts.Envelope) SupplyChainImpactFactFi
 	// signalCVEIDs is the CVE ids of facts that only describe a CVE. They reach
 	// cveIDs after the loop, unless a record's upstream list is why they are here.
 	var upstreamKeys, signalCVEIDs []string
+	var wildcardProducts []facts.Envelope
 	for _, envelope := range envelopes {
 		switch envelope.FactKind {
 		case chain.VulnerabilityCVEFactKind:
@@ -177,10 +188,15 @@ func supplyChainImpactFilter(envelopes []facts.Envelope) SupplyChainImpactFactFi
 			cveIDs = append(cveIDs, supplyChainCVEID(envelope.Payload))
 			advisoryIDs = append(advisoryIDs, payloadcore.PayloadStr(envelope.Payload, "advisory_id"))
 		case chain.VulnerabilityAffectedProductFactKind:
+			criteria := payloadcore.PayloadStr(envelope.Payload, "criteria")
+			if isWildcardVersionCPE23(criteria) {
+				wildcardProducts = append(wildcardProducts, envelope)
+				continue
+			}
 			cveIDs = append(cveIDs, supplyChainCVEID(envelope.Payload))
 			advisoryIDs = append(advisoryIDs, payloadcore.PayloadStr(envelope.Payload, "advisory_id"))
 			if payloadBool(envelope.Payload, "vulnerable") {
-				productCriteria = append(productCriteria, payloadcore.PayloadStr(envelope.Payload, "criteria"))
+				productCriteria = append(productCriteria, criteria)
 			}
 		case chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityKnownExploitedFactKind:
 			signalCVEIDs = append(signalCVEIDs, supplyChainCVEID(envelope.Payload))
@@ -222,6 +238,7 @@ func supplyChainImpactFilter(envelopes []facts.Envelope) SupplyChainImpactFactFi
 			purls = append(purls, payloadcore.PayloadStr(envelope.Payload, "purl"))
 			documentIDs = append(documentIDs, payloadcore.PayloadStr(envelope.Payload, "document_id"))
 			productCriteria = append(productCriteria, payloadcore.PayloadStr(envelope.Payload, "cpe"))
+			productCriteria = append(productCriteria, sbomComponentWildcardProductCriteria(envelope)...)
 		case reducercontract.SBOMAttestationAttachmentFactKind:
 			digests = append(digests, payloadcore.PayloadStr(envelope.Payload, "subject_digest"))
 			documentIDs = append(documentIDs, payloadcore.PayloadStr(envelope.Payload, "document_id"))
@@ -276,6 +293,11 @@ func supplyChainImpactFilter(envelopes []facts.Envelope) SupplyChainImpactFactFi
 	}
 	upstreamKeys = payloadcore.UniqueSortedStrings(upstreamKeys)
 	cveIDs = appendSignalCVEIDs(cveIDs, signalCVEIDs, upstreamKeys)
+	if len(wildcardProducts) > 0 || rangeStats != nil {
+		cveIDs, advisoryIDs, productCriteria = applyWildcardAffectedProductFilter(
+			envelopes, wildcardProducts, ownScopeID, initialIDs, cveIDs, advisoryIDs, aliasIDs, upstreamKeys, productCriteria, rangeStats, boundEnabled,
+		)
+	}
 	sortedCVEIDs := payloadcore.UniqueSortedStrings(cveIDs)
 	return SupplyChainImpactFactFilter{
 		PackageIDs:        payloadcore.UniqueSortedStrings(packageIDs),
@@ -445,47 +467,4 @@ func npmAffectedPackages(envelopes []facts.Envelope) (map[string]struct{}, map[s
 		}
 	}
 	return byPackageID, groups
-}
-
-// supplyChainImpactFactKinds is the set of fact kinds loaded from the intent's
-// OWN scope/generation via factload.LoadFactsForKinds. It intentionally OMITS
-// chain.VulnerabilityOSPackageFactKind and facts.ScannerWorkerAnalysisFactKind
-// even though both feed supply-chain-impact classification: neither lives in
-// the intent's vulnerability-intelligence scope, so listing them here would
-// query the wrong scope and return nothing. They are loaded cross-scope by two
-// dedicated stages in loadSupplyChainImpactEvidence instead —
-// loadSupplyChainImpactOSPackageAdvisoryFacts pulls vulnerability.os_package by
-// ecosystem through the advisory-target reader (#5705/#5463), and
-// loadSupplyChainImpactScannerAnalysisScopeFacts then loads each os_package's
-// sibling scanner_worker.analysis from that package's OWN scan scope to stamp
-// SubjectDigest (#5463). Adding either kind here is the tempting-but-wrong fix
-// flagged in review: it cannot reach a cross-scope fact. The end-to-end path is
-// proven by TestSupplyChainImpactHandlerLoadsScannerAnalysisFromOSPackageScanScope
-// and the golden-corpus list_supply_chain_impact_findings floor (CVE-2026-00010).
-func supplyChainImpactFactKinds() []string {
-	return []string{
-		chain.VulnerabilityCVEFactKind,
-		chain.VulnerabilityAffectedPackageFactKind,
-		chain.VulnerabilityAffectedProductFactKind,
-		chain.VulnerabilityEPSSScoreFactKind,
-		chain.VulnerabilityKnownExploitedFactKind,
-		chain.VulnerabilitySuppressionFactKind,
-		chain.VulnerabilityGoModuleEvidenceFactKind,
-		chain.VulnerabilityGoCallReachabilityFactKind,
-		facts.SecurityAlertRepositoryAlertFactKind,
-		chain.PackageRegistryPackageFactKind,
-		chain.SBOMComponentFactKind,
-		chain.OCIImageManifestFactKind,
-		chain.OCIImageIndexFactKind,
-		chain.OCIImageTagObservationFactKind,
-		chain.OCIImageReferrerFactKind,
-		reducercontract.SBOMAttestationAttachmentFactKind,
-		reducercontract.ContainerImageIdentityFactKind,
-		correlation.PackageConsumptionFactKind,
-		cicdrun.CICDRunCorrelationFactKind,
-		reducercontract.PlatformMaterializationFactKind,
-		reducercontract.WorkloadIdentityFactKind,
-		reducercontract.ServiceCatalogCorrelationFactKind,
-		factload.FactKindFile,
-	}
 }
