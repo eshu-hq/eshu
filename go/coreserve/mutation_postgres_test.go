@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -29,19 +30,22 @@ import (
 
 const retiredCounter = "eshu_dp_workflow_unclaimed_retired_total"
 
-// TestAdminMutationConsumerLive builds AdminMutationDeps from the exported
-// surface only, the way eshu-api does: least-privilege roles rendered from
-// the exported manifests, pools through NewBoundedConnector, the audit
-// appender through NewGovernanceAuditStore, and instruments through
-// NewInstruments. It probes the schema, then retires two never-claimed rows
-// through the mounted #336 route.
-//
-// It needs a database already bootstrapped by core at the pinned parent
-// commit (this module cannot bootstrap one) and writes rows and roles into
-// it, so it runs only when ESHU_POSTGRES_DSN is set and the disposable
-// opt-in variable is "1". It is not readiness-enrolled: the readiness
-// runner executes the parent module only.
-func TestAdminMutationConsumerLive(t *testing.T) {
+// liveConsumer is one database already bootstrapped by core at the pinned
+// parent commit, seen the way eshu-api sees it: an admin pool for seeding
+// and assertions, and the connection config each role pool derives from.
+type liveConsumer struct {
+	ctx    context.Context
+	admin  *sql.DB
+	cfg    *pgx.ConnConfig
+	logger *slog.Logger
+}
+
+// openLiveConsumer opens the database ESHU_POSTGRES_DSN names. It writes
+// rows and roles into it, so it runs only when the disposable opt-in
+// variable is "1", and it fails, not skips, when the migration ledger is
+// missing. This module cannot bootstrap a database.
+func openLiveConsumer(t *testing.T) *liveConsumer {
+	t.Helper()
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
 	if dsn == "" || os.Getenv("ESHU_POSTGRES_DISPOSABLE") != "1" {
 		t.Skip("set ESHU_POSTGRES_DSN and ESHU_POSTGRES_DISPOSABLE=1 to a bootstrapped disposable database")
@@ -51,7 +55,7 @@ func TestAdminMutationConsumerLive(t *testing.T) {
 		t.Fatalf("parse ESHU_POSTGRES_DSN: %v", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
+	t.Cleanup(cancel)
 	admin := openDB(t, stdlib.GetConnector(*cfg))
 	var ledger sql.NullString
 	if err := admin.QueryRowContext(ctx, `SELECT to_regclass('public.eshu_schema_migrations')::text`).Scan(&ledger); err != nil {
@@ -60,52 +64,102 @@ func TestAdminMutationConsumerLive(t *testing.T) {
 	if !ledger.Valid {
 		t.Fatal("public.eshu_schema_migrations is missing: bootstrap the database with core at the pinned parent commit first")
 	}
+	return &liveConsumer{ctx: ctx, admin: admin, cfg: cfg, logger: slog.New(slog.DiscardHandler)}
+}
 
-	op := coreserve.AdminMutationOperations()[0]
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	opRole := createGrantRole(ctx, t, admin, slices.Concat(op.Grants, probeRows))
-	auditRole := createGrantRole(ctx, t, admin, slices.Concat(coreserve.GovernanceAuditAppendGrants(), probeRows))
-	bareRole := createGrantRole(ctx, t, admin, nil)
+// rolePool creates a role holding grants plus the probe rows, rendered only
+// through AdminMutationGrant.Statement, and opens a NewBoundedConnector pool
+// that runs as it.
+func (c *liveConsumer) rolePool(t *testing.T, grants []coreserve.AdminMutationGrant) *sql.DB {
+	t.Helper()
+	var withProbe []coreserve.AdminMutationGrant
+	if grants != nil {
+		withProbe = slices.Concat(grants, coreserve.AdminMutationSchemaProbeGrants())
+	}
+	return boundedRolePool(c.ctx, t, c.cfg, createGrantRole(c.ctx, t, c.admin, withProbe), c.logger)
+}
 
-	logger := slog.New(slog.DiscardHandler)
-	opPool := boundedRolePool(ctx, t, cfg, opRole, logger)
-	auditPool := boundedRolePool(ctx, t, cfg, auditRole, logger)
-	barePool := boundedRolePool(ctx, t, cfg, bareRole, logger)
+// auditAppender builds the governance audit appender over its own role's
+// pool, from the exported surface only.
+func (c *liveConsumer) auditAppender(t *testing.T, instruments *coreserve.Instruments) coreserve.GovernanceAuditAppender {
+	t.Helper()
+	pool := c.rolePool(t, coreserve.GovernanceAuditAppendGrants())
+	audit := coreserve.NewGovernanceAuditAppender(coreserve.NewGovernanceAuditStore(pool, instruments, c.logger))
+	if audit == nil {
+		t.Fatal("NewGovernanceAuditAppender over a real store = nil; want an appender")
+	}
+	return audit
+}
+
+// meteredInstruments builds core's instruments over a manual reader, so a
+// test reads the counters a mounted route records.
+func meteredInstruments(t *testing.T) (*coreserve.Instruments, *sdkmetric.ManualReader) {
+	t.Helper()
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+	instruments, err := coreserve.NewInstruments(provider)
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+	return instruments, reader
+}
+
+// TestAdminMutationConsumerLive builds AdminMutationDeps from the exported
+// surface only, the way eshu-api does: least-privilege roles rendered from
+// the exported manifests, pools through NewBoundedConnector, the audit
+// appender through NewGovernanceAuditStore, and instruments through
+// NewInstruments. It probes every exported manifest as its own role, then
+// retires two never-claimed rows through the mounted #336 route.
+//
+// It needs a database already bootstrapped by core at the pinned parent
+// commit. It is not readiness-enrolled: the readiness runner executes the
+// parent module only.
+func TestAdminMutationConsumerLive(t *testing.T) {
+	c := openLiveConsumer(t)
+	ctx := c.ctx
+	ops := coreserve.AdminMutationOperations()
+	manifests := map[string][]coreserve.AdminMutationGrant{
+		"audit":  coreserve.GovernanceAuditAppendGrants(),
+		"reader": coreserve.CollectorFailureReadGrants(),
+	}
+	for _, op := range ops {
+		manifests[string(op.ID)] = op.Grants
+	}
+	pools := make(map[string]*sql.DB, len(manifests))
+	for name, grants := range manifests {
+		pools[name] = c.rolePool(t, grants)
+	}
+	barePool := c.rolePool(t, nil)
 
 	t.Run("probe", func(t *testing.T) {
-		requireVerdict(ctx, t, opPool, op.Grants, coreserve.AdminMutationSchemaCompatible)
-		requireVerdict(ctx, t, auditPool, coreserve.GovernanceAuditAppendGrants(), coreserve.AdminMutationSchemaCompatible)
-		// Role separation through the exported surface: the operation role is
-		// not the audit role, so it does not satisfy the audit manifest.
-		requireVerdict(ctx, t, opPool, coreserve.GovernanceAuditAppendGrants(), coreserve.AdminMutationSchemaIncompatible)
-		report := requireVerdict(ctx, t, barePool, op.Grants, coreserve.AdminMutationSchemaIncompatible)
-		missing := 0
-		for _, f := range report.Findings {
-			if f.Kind == coreserve.AdminMutationFindingPrivilegeMissing {
-				missing++
-			}
+		for name, grants := range manifests {
+			t.Run(name, func(t *testing.T) {
+				requireVerdict(ctx, t, pools[name], grants, coreserve.AdminMutationSchemaCompatible)
+				report := requireVerdict(ctx, t, barePool, grants, coreserve.AdminMutationSchemaIncompatible)
+				if !hasFinding(report, coreserve.AdminMutationFindingPrivilegeMissing) {
+					t.Fatalf("bare role findings = %+v; want at least one privilege_missing", report.Findings)
+				}
+			})
 		}
-		if missing == 0 {
-			t.Fatalf("bare role findings = %+v; want at least one privilege_missing", report.Findings)
-		}
+		// Role separation through the exported surface: an operation role
+		// is not the audit role, and the read-only reader role cannot
+		// acknowledge.
+		requireVerdict(ctx, t, pools[string(coreserve.AdminMutationWorkflowRetireUnclaimed)],
+			coreserve.GovernanceAuditAppendGrants(), coreserve.AdminMutationSchemaIncompatible)
+		requireVerdict(ctx, t, pools["reader"], manifests[string(coreserve.AdminMutationCollectorFailuresAcknowledge)],
+			coreserve.AdminMutationSchemaIncompatible)
 	})
 
 	t.Run("retire", func(t *testing.T) {
-		reader := sdkmetric.NewManualReader()
-		provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-		t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
-		instruments, err := coreserve.NewInstruments(provider)
-		if err != nil {
-			t.Fatalf("NewInstruments: %v", err)
-		}
-		audit := coreserve.NewGovernanceAuditAppender(coreserve.NewGovernanceAuditStore(auditPool, instruments, logger))
-		if audit == nil {
-			t.Fatal("NewGovernanceAuditAppender over a real store = nil; want an appender")
-		}
-		mux := retireMux(t, coreserve.AdminMutationDeps{DB: opPool, Audit: audit, Instruments: instruments})
+		instruments, reader := meteredInstruments(t)
+		audit := c.auditAppender(t, instruments)
+		mux := retireMux(t, coreserve.AdminMutationDeps{
+			DB: pools[string(coreserve.AdminMutationWorkflowRetireUnclaimed)], Audit: audit, Instruments: instruments,
+		})
 
-		instance, items := seedRetirable(ctx, t, admin)
-		auditBefore := countRows(ctx, t, admin, `SELECT count(*) FROM governance_audit_events`)
+		instance, items := seedRetirable(ctx, t, c.admin)
+		auditBefore := countRows(ctx, t, c.admin, `SELECT count(*) FROM governance_audit_events`)
 
 		if code, body := postRetireLive(t, mux, false, instance); code != http.StatusServiceUnavailable {
 			t.Fatalf("no-context POST = %d %s; want 503", code, body)
@@ -122,20 +176,29 @@ func TestAdminMutationConsumerLive(t *testing.T) {
 		}
 		for _, id := range items {
 			var status string
-			if err := admin.QueryRowContext(ctx, `SELECT status FROM workflow_work_items WHERE work_item_id = $1`, id).Scan(&status); err != nil || status != "failed_terminal" {
+			if err := c.admin.QueryRowContext(ctx, `SELECT status FROM workflow_work_items WHERE work_item_id = $1`, id).Scan(&status); err != nil || status != "failed_terminal" {
 				t.Errorf("work item %s status = %q (%v); want failed_terminal", id, status, err)
 			}
 		}
 		if code, body := postRetireLive(t, mux, true, instance+"-unknown"); code != http.StatusNotFound {
 			t.Fatalf("unknown instance POST = %d %s; want 404", code, body)
 		}
-		if got := countRows(ctx, t, admin, `SELECT count(*) FROM governance_audit_events`) - auditBefore; got != 2 {
+		if got := countRows(ctx, t, c.admin, `SELECT count(*) FROM governance_audit_events`) - auditBefore; got != 2 {
 			t.Errorf("governance audit events grew by %d; want 2 (accepted retire, refused unknown instance)", got)
 		}
 		if got := counterSum(t, reader, retiredCounter); got != int64(len(items)) {
 			t.Errorf("%s = %d; want %d", retiredCounter, got, len(items))
 		}
 	})
+}
+
+func hasFinding(report coreserve.AdminMutationSchemaReport, kind coreserve.AdminMutationSchemaFindingKind) bool {
+	for _, f := range report.Findings {
+		if f.Kind == kind {
+			return true
+		}
+	}
+	return false
 }
 
 // requireVerdict probes db with grants and fails unless the verdict is want.
@@ -248,6 +311,27 @@ func countRows(ctx context.Context, t *testing.T, db *sql.DB, query string) int 
 	t.Helper()
 	var n int
 	if err := db.QueryRowContext(ctx, query).Scan(&n); err != nil {
+		t.Fatalf("count %q: %v", query, err)
+	}
+	return n
+}
+
+// fieldOf reads one text column of the single row query returns for arg,
+// as the admin; a missing row reads as "".
+func fieldOf(t *testing.T, c *liveConsumer, query string, arg any) string {
+	t.Helper()
+	var v sql.NullString
+	if err := c.admin.QueryRowContext(c.ctx, query, arg).Scan(&v); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("read %q: %v", query, err)
+	}
+	return v.String
+}
+
+// countRowsArg runs a count query with one argument as the admin.
+func countRowsArg(t *testing.T, c *liveConsumer, query string, arg any) int {
+	t.Helper()
+	var n int
+	if err := c.admin.QueryRowContext(c.ctx, query, arg).Scan(&n); err != nil {
 		t.Fatalf("count %q: %v", query, err)
 	}
 	return n
