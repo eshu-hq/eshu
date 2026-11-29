@@ -106,9 +106,10 @@ func (h *Handler) explainImpact(w http.ResponseWriter, r *http.Request) {
 	}
 
 	explanationTimer := startSupplyChainQueryStage(r.Context(), h.Logger, supplyChainImpactExplanationOperation, filter.RepositoryID, "impact_explanation_query")
-	row, err := h.ImpactExplanations.ExplainSupplyChainImpact(r.Context(), filter)
+	readCtx, routeObserver := impact.WithReadRouteObserver(r.Context())
+	row, err := h.ImpactExplanations.ExplainSupplyChainImpact(readCtx, filter)
 	if errors.Is(err, impact.ErrExplanationNotFound) {
-		explanationTimer.Done(r.Context(), slog.Bool("error", false))
+		explanationTimer.Done(r.Context(), append(readRouteAttrs(routeObserver), slog.Bool("error", false))...)
 		readiness := h.readSupplyChainImpactReadinessForScope(r, filter.ReadinessScope(), nil, false)
 		body := impact.BuildNoEvidenceExplanation(filter, readiness)
 		querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
@@ -120,7 +121,7 @@ func (h *Handler) explainImpact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, impact.ErrExplanationAmbiguous) {
-		explanationTimer.Done(r.Context(), slog.Bool("error", false))
+		explanationTimer.Done(r.Context(), append(readRouteAttrs(routeObserver), slog.Bool("error", false))...)
 		readiness := h.readSupplyChainImpactReadinessForScope(r, filter.ReadinessScope(), nil, false)
 		body := impact.BuildAmbiguousExplanation(
 			filter,
@@ -135,7 +136,7 @@ func (h *Handler) explainImpact(w http.ResponseWriter, r *http.Request) {
 		))
 		return
 	}
-	explanationTimer.Done(r.Context(), slog.Bool("error", err != nil))
+	explanationTimer.Done(r.Context(), append(readRouteAttrs(routeObserver), slog.Bool("error", err != nil))...)
 	if errors.Is(err, impact.ErrFindingSupportsUnavailable) {
 		h.writeImpactExplanationSupportsUnavailable(w, r)
 		return

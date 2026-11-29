@@ -127,6 +127,15 @@ four sums can sit well below the stage's `duration_seconds`. The values are
 sums, which could exceed wall time only if reader operations ran concurrently in
 one scope; the findings read runs them one after another, so they cannot.
 
+The five impact-read stages (`impact_findings_query`,
+`impact_aggregate_count`, `impact_aggregate_inventory`,
+`impact_aggregate_grouped_inventory`, and `impact_explanation_query`, including
+the impact investigation packet route) also wrap their store read in
+`impact.WithReadRouteObserver` and attach `read_route` to their
+`supply_chain_query.stage_completed` log when the store recorded a route
+(#11493). Sibling probe stages do not carry `read_route`, and an unrecorded
+read omits the attribute.
+
 A handler-owned HTTP 500 on any sibling route additionally emits ONE ERROR-level
 `supply_chain_query.stage_failed` event, because `querycontract.WriteError`
 never logs. The exception is a selector lookup failure on the routes that

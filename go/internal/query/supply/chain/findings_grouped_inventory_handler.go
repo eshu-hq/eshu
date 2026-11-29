@@ -68,8 +68,9 @@ func (h *Handler) impactGroupedInventory(
 	}
 
 	timer := startSupplyChainQueryStage(r.Context(), h.Logger, supplyChainImpactAggregateOperation, filter.RepositoryID, impactGroupedInventoryStage)
-	page, err := h.ImpactGroupedInventory.SupplyChainImpactGroupedInventory(r.Context(), filter, dimension, limit+1, offset)
-	timer.Done(r.Context(), slog.Bool("error", err != nil))
+	readCtx, routeObserver := impact.WithReadRouteObserver(r.Context())
+	page, err := h.ImpactGroupedInventory.SupplyChainImpactGroupedInventory(readCtx, filter, dimension, limit+1, offset)
+	timer.Done(r.Context(), append(readRouteAttrs(routeObserver), slog.Bool("error", err != nil))...)
 	if err != nil {
 		if errors.Is(err, impact.ErrFindingSupportsUnavailable) {
 			// A granted call is answered from the supports table (#10880 PR-B2a).

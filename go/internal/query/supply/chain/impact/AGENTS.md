@@ -219,6 +219,10 @@ to this list.
   `PostgresGroupedInventoryStore`.
 - `WinnersFreshnessWindow` — the parent `chain` findings handler aliases it,
   so the findings list and the grouped read share one stale threshold.
+- `ReadRouteObserver` (with `Route`) and `WithReadRouteObserver` — the
+  parent `chain` findings, aggregate, grouped-inventory, explain, and packet
+  handlers scope an observer to their store read so `countRoute` records
+  `read_route` for the `supply_chain_query.stage_completed` log (#11493).
 - `PostgresGroupedInventoryStore` and
   `NewPostgresGroupedInventoryStoreWithReadStore` — `cmd/api` wiring
   (`newSupplyChainHandler`, gated by `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ`).

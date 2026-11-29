@@ -113,6 +113,16 @@ func readerStageAttrs(timings *db.StageTimings) []slog.Attr {
 	}
 }
 
+// readRouteAttrs returns the closed-set read_route attribute for a stage Done
+// line when the impact store recorded a route on observer, or nil when none
+// was recorded (#11493).
+func readRouteAttrs(observer *impact.ReadRouteObserver) []slog.Attr {
+	if route := observer.Route(); route != "" {
+		return []slog.Attr{slog.String("read_route", string(route))}
+	}
+	return nil
+}
+
 // Failed emits ONE ERROR-level supply_chain_query.stage_failed event for a
 // handler-owned 5xx on this stage (#7546), never for a client cancel, which
 // writeStageFailure sends to Canceled instead. It carries the stage, repository,
