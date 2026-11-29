@@ -78,9 +78,9 @@ func replayedCapabilities() (map[string]bool, map[string]string) {
 
 // toolRequestShapes dispatches tool through the production router with every
 // argument map the router probes with (router.RouteProbeArguments: the
-// example, the placeholder map whose repo_id is the "<repo_id>" name
+// example, the stand-in map whose repo_id is the "<repo_id>" name
 // selector, and the empty map), plus each enum value and boolean of the schema
-// set on, and each property dropped from, the example and placeholder maps. It
+// set on, and each property dropped from, the example and stand-in maps. It
 // returns every request the dispatch sent.
 func toolRequestShapes(tool string, schema any) []capturedToolRequest {
 	var out []capturedToolRequest
@@ -230,7 +230,7 @@ func toolReplays(t *testing.T, covered map[string]bool) []toolReplay {
 
 // probeReplays audits, for every route a tool replay reached, the handler
 // probes of any capability that drive the same route against the tool's
-// capability. The router's placeholder values can fail a route's validation
+// capability. The router's stand-in values can fail a route's validation
 // (an unsupported language, an unknown verb), so the probes' valid request
 // bodies stand in for the shapes the router cannot build.
 func probeReplays(replays []toolReplay) []toolReplay {

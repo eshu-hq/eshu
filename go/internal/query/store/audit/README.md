@@ -197,13 +197,13 @@ check what each route reads for the request shapes the MCP tools actually send.
 (`probes_tool_replay_test.go`). For every capability whose handler probes count
 as coverage, it dispatches each MCP tool through the production router. The
 arguments are the router's `RouteProbeArguments` (the example map, the
-placeholder map whose `repo_id` is the name selector `"<repo_id>"`, and the
+stand-in map whose `repo_id` is the name selector `"<repo_id>"`, and the
 empty map), plus each schema enum value and boolean set on, and each property
-dropped from, the example and placeholder maps. Each captured request (method,
+dropped from, the example and stand-in maps. Each captured request (method,
 URI, body) is then sent again through the wired handler that mounts it, with the
 graph empty and answering `hitRow`, and with the code handler under both the
 production and the local authoritative profile. The handler probes of any
-capability that drive the same route run again too, so the router's placeholder
+capability that drive the same route run again too, so the router's stand-in
 values (an unsupported language, an unknown verb) do not leave a route undriven.
 
 A replayed read the tool's capability does not declare fails, as does a read the

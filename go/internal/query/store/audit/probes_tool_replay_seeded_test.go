@@ -14,7 +14,7 @@ import (
 
 // nameSelectorCapabilities are the capabilities whose routes take a repository
 // selector and declared only content before the tool replay: a repository
-// name (the MCP router's "<repo_id>" placeholder shape) misses the content
+// name (the MCP router's "<repo_id>" stand-in argument) misses the content
 // catalog and is resolved in the graph.
 var nameSelectorCapabilities = []string{
 	"code_inventory.structural",

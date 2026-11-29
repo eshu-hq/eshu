@@ -50,7 +50,7 @@ const (
 	// looks canonical, so the selector resolver accepts it without a lookup.
 	canonicalProbeRepo = "repository:r"
 	// nameProbeRepo is a repository name, the shape an MCP caller sends (the
-	// router's own placeholder is "<repo_id>"). The resolver looks it up in
+	// router's own stand-in argument is "<repo_id>"). The resolver looks it up in
 	// the content catalog and, with no catalog match, in the graph.
 	nameProbeRepo = "eshu"
 )
