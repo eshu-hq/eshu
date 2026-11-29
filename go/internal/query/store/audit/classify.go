@@ -109,13 +109,16 @@ var (
 )
 
 // negatedKindsUnattributed reports a NOT IN list that names a kind the statement
-// does not also read positively, or a NOT LIKE. Such an exclusion selects
-// kinds by elimination, so a statement that names another kind literal would be
+// does not also read positively, or a NOT LIKE the registry did not resolve
+// (patterns) outside a projection. Such an exclusion selects kinds by
+// elimination, so a statement that names another kind literal would be
 // attributed to that literal alone. A NOT IN whose every kind the statement also
 // reads by name is a keep-predicate over kinds already attributed.
-func negatedKindsUnattributed(masked, clean string, kinds []string) bool {
-	if kindNotLike.MatchString(masked) {
-		return true
+func negatedKindsUnattributed(masked, clean string, kinds []string, patterns []kindPattern) bool {
+	for _, loc := range kindNotLike.FindAllStringIndex(masked, -1) {
+		if at := kindColumnStart(masked, loc[0]); !coveredBy(patterns, at) && !inProjection(masked, at) {
+			return true
+		}
 	}
 	known := map[string]struct{}{}
 	for _, kind := range kinds {
@@ -146,11 +149,13 @@ var nonFunctionWords = map[string]struct{}{
 }
 
 // factKindInFunction reports fact_kind passed as a bare argument of a function
-// call (lower, upper, starts_with, left, substr, coalesce, and the like). Such a
-// comparison selects kinds the classifier cannot name, so a statement that also
-// names another kind literal would be attributed to that literal alone. A
-// comparison written inside a call, as in bool_or(fact_kind = 'x'), names its
-// kind and is read normally.
+// call (lower, upper, starts_with, left, substr, coalesce, and the like) outside
+// a projection. Such a comparison selects kinds the classifier cannot name, so a
+// statement that also names another kind literal would be attributed to that
+// literal alone. A comparison written inside a call, as in bool_or(fact_kind =
+// 'x'), names its kind and is read normally. A call in a SELECT, ORDER BY, or
+// GROUP BY list (jsonb_build_object('fact_kind', f.fact_kind), MIN(fact_kind))
+// shapes an output column and selects no rows (inProjection).
 func factKindInFunction(masked string) bool {
 	for _, loc := range factKindWord.FindAllStringIndex(masked, -1) {
 		start := loc[0]
@@ -182,7 +187,7 @@ func factKindInFunction(masked string) bool {
 					j--
 				}
 				word := strings.ToLower(masked[j+1 : end])
-				if _, keyword := nonFunctionWords[word]; word != "" && !keyword {
+				if _, keyword := nonFunctionWords[word]; word != "" && !keyword && !inProjection(masked, start) {
 					return true
 				}
 				i = -1
@@ -264,16 +269,21 @@ func classifyOne(statement Statement, scope censusScope, used *Used) {
 		clean, masked = blankSpans(clean, dead), blankSpans(masked, dead)
 	}
 	kinds, kindProblems := factKinds(clean, statement.Args, scope.census)
+	patterns, patternProblems := resolveKindPatterns(clean, masked)
+	kinds = withPatternKinds(kinds, patterns)
+	if !scope.census {
+		kindProblems = append(kindProblems, patternProblems...)
+	}
 	for _, problem := range kindProblems {
 		fail(problem)
 	}
-	if !scope.census && kindOperator.MatchString(masked) {
+	if !scope.census && kindOperatorUnattributed(masked, patterns) {
 		fail("fact_kind is compared with LIKE, SIMILAR TO, <>, !=, or a regular-expression operator, which selects kinds the classifier cannot name")
 	}
 	if factKindInFunction(masked) {
 		fail("fact_kind is an argument of a function call, which selects kinds the classifier cannot name")
 	}
-	if len(kinds) > 0 && negatedKindsUnattributed(masked, clean, kinds) {
+	if len(kinds) > 0 && negatedKindsUnattributed(masked, clean, kinds, patterns) {
 		fail("fact_kind is compared with NOT IN or NOT LIKE for a kind the statement does not also read by name, so the excluded kinds are unattributed")
 	}
 	if len(kinds) == 0 {

@@ -12,7 +12,9 @@ Read `doc.go` and `README.md` first.
   route coverage guard dispatches matrix tools), and `golang.org/x/tools/go/packages`
   (it type-checks the handler source); the non-test code imports
   only `facts`, `storage/postgres/array`, and `storage/postgres/db`.
-- A new classifier rule needs a seeded RED/GREEN pair in `classify_test.go`:
+- A new classifier rule needs a seeded RED/GREEN pair in `classify_test.go` or
+  in a sibling test file named for the rule (`cte_shadow_test.go`,
+  `kind_like_test.go`, `kind_projection_test.go`, `kind_review_test.go`):
   a statement that fails under a declaration that omits the store, and passes
   under one that names it.
 - A waiver list may only shrink. Adding a probe or an owner and deleting the

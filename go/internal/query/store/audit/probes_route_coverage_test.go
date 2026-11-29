@@ -29,8 +29,8 @@ var partialHandlerCapabilities = map[string]string{
 	"platform_impact.context_overview": "its repository list, context, story, stats, tree, branches and coverage " +
 		"routes, its service and workload context, story and investigation routes, the graph entity inventory, " +
 		"the code bundle route and the service intelligence report read content, resolved relationships, " +
-		"repository refs and retirements, and the story routes issue fact_records reads whose kind is a " +
-		"function argument or a LIKE pattern, which the classifier reports as unresolved",
+		"repository refs and retirements, and its service, workload and investigation tool routes have no " +
+		"wired handler in the replay",
 	"relationship_evidence.drilldown": "its get_repo_context tool dispatches GET /api/v0/repositories/{repo_id}/context, " +
 		"which reads content and the ManifestDependencies port (wired through recordingDB) and which no probe of this " +
 		"capability drives yet",

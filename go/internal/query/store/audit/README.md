@@ -212,8 +212,8 @@ listed in `partialHandlerCapabilities` with the reason. Its probes still run the
 honesty audit but do not count as coverage. Today that is:
 
 - `platform_impact.context_overview`: its repository, service, workload, entity
-  inventory, bundle, and intelligence report routes read undeclared stores and
-  issue fact reads the classifier reports as unresolved.
+  inventory, bundle, and intelligence report routes read undeclared stores, and
+  several of its tool routes have no wired handler in the replay.
 - `platform_impact.change_surface`, `platform_impact.pre_change`, and
   `platform_impact.developer_change_plan`: a request shape, not a route. A
   topic or developer-intent body reads the code-topic statement
@@ -415,11 +415,18 @@ which records what is unprobed or unowned today.
 
 - Fact kinds are attributed per statement, not per relation: a statement that
   reads `fact_records` and another table with its own `fact_kind` comparison gets
-  the union of the kinds. The classifier recognizes a kind predicate only as `=`
-  a literal or a bind, `IN (literals and binds)`, and `= ANY($n)`. These fail
-  closed: `LIKE`, `SIMILAR TO`, `<>`, `!=`, `~`, `fact_kind` as a bare argument
-  of a function (`lower`, `starts_with`, `left`, `coalesce`), a `NOT IN` that
-  names a kind the statement does not also read by name, and any `NOT LIKE`.
+  the union of the kinds. The classifier recognizes a kind predicate as `=` a
+  literal or a bind, `IN (literals and binds)`, `= ANY($n)`, and a row-restricting
+  `LIKE` or `NOT LIKE` literal whose prefix decides the `reducer_` side of every
+  kind it selects in the closed registry (`fact_kind NOT LIKE 'reducer\_%'`
+  reads the collector kinds). A `fact_kind` in a projection (a SELECT list,
+  `ORDER BY`, `GROUP BY`, an aggregate `FILTER`, a `CASE` there) selects no rows:
+  it is not a failure (`kind_position.go`). A subquery's own `WHERE`, also in
+  `ARRAY(SELECT ...)`, stays a row predicate. These fail closed: in a row
+  predicate `ILIKE`, `SIMILAR TO`, `<>`, `!=`, `~`, a `LIKE` the registry cannot
+  resolve or that is an `OR` arm, a `NOT` operand or a bind, `fact_kind` as a
+  bare function argument, and a `NOT IN` naming a kind the statement does not
+  also read by name.
   These are not classified and the classifier does not see them, so each can hide
   a reducer-kind read beside a sibling kind literal: casts (`::text`, `CAST`),
   `COLLATE`, `||`, `position()`, `^@`, range comparisons, `= ANY(ARRAY[..])`,
