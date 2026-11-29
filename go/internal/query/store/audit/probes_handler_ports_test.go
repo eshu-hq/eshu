@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 )
@@ -109,6 +110,7 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[runtimedeclaration.Handler]():    graphLaneRuntimeDeclarationPorts,
 	reflect.TypeFor[query.SSMHostInventoryHandler](): graphLaneSSMHostPorts,
 	reflect.TypeFor[query.AdminHandler]():            graphLaneAdminPorts,
+	reflect.TypeFor[manifest.Handler]():              {literal: "manifest.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Instruments": instrumentsNotAStore}},
 }
 
 // productionPorts parses the composition-root files and returns, per handler

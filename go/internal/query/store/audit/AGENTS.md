@@ -31,7 +31,9 @@ handler probe, the port or route guard, the tool replay, or a no-store probe.
   `kind_free.go`): a recorded read that restricts no kind on purpose reads
   every kind and attributes both fact_records tokens. Each pin needs a reason;
   the kind canary fails on a pin no probe exercises. Do not turn "no kind
-  predicate" into "every kind" anywhere else.
+  predicate" into "every kind" anywhere else. A kind predicate ORed with a
+  stable-key re-read (the delta overlay inputs) is a key-back, not a
+  kind-free read: pin it in `kindKeyBacks` with where its keys come from.
 - A seeded RED/GREEN case lands with every classifier rule that can drop a read:
   dead-branch removal, system catalogs, the watermark alias, structural tables,
   and each parseable shape in `shapes_test.go`.
@@ -103,8 +105,11 @@ handler probe, the port or route guard, the tool replay, or a no-store probe.
   `recordingDB` (`sqldb_recorder_test.go`) on the probe's `Recorder`. Never
   leave it unset as unprobeable, and never give it a database of its own: its
   statements must land on the probe's record. It answers every statement
-  empty and panics when a `Recorder.Rows` hook answers one with a row; drive
-  that branch through a `db.ReadStore` port instead.
+  empty and panics when a `Recorder.Rows` hook answers one with a row. To
+  walk a `*sql.DB`-only store past a read that needs rows (the manifest
+  dependency delta overlay), seed driver values with `recordingDBAnswering`
+  and pin in a test that each seeded statement fires
+  (`TestManifestProbeReachesEveryRead`).
 - A handler-probed capability counts as probed only when its probes drive
   every route that serves it. `TestHandlerProbesCoverEveryCapabilityRoute`
   derives those routes from the source and the matrix tools; do not keep a

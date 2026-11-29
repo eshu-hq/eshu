@@ -6,6 +6,7 @@ package audit_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,8 +45,9 @@ type canaryStatement struct {
 
 // TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate is the kind canary
 // over the real statements: every live fact_records alias a probe records has a
-// recognized positive kind predicate, except the pinned join-backs and the
-// pinned kind-free reads, and every pin is still exercised.
+// recognized positive kind predicate, except the pinned join-backs, the pinned
+// key-backs (kindKeyBacks) and the pinned kind-free reads, and every pin is
+// still exercised.
 func TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate(t *testing.T) {
 	var all []canaryStatement
 	for _, p := range probes() {
@@ -60,7 +62,7 @@ func TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate(t *testing.T) {
 			all = append(all, canaryStatement{r.probe.capability + " / " + r.probe.variant, statement.SQL, statement.Args})
 		}
 	}
-	for _, problem := range kindCanaryProblems(all, kindJoinBacks, audit.KindFreeReads()) {
+	for _, problem := range kindCanaryProblems(all, slices.Concat(kindJoinBacks, kindKeyBacks), audit.KindFreeReads()) {
 		t.Error(problem)
 	}
 }
