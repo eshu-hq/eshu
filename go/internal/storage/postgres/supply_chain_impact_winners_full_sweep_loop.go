@@ -150,6 +150,13 @@ func (l winnersFullSweepLoop) run(ctx context.Context) (supplychaincore.SupplyCh
 			}
 		case winnersFullSweepStepStarted:
 			l.logStart(ctx, out)
+		case winnersFullSweepStepPrefold:
+			// #11836 ruling C: the start's collapse was budget-truncated and
+			// committed alone; the next step folds the next budget or starts.
+			l.logger.InfoContext(ctx, "supply chain impact winners full sweep prefolded staging before its start",
+				slog.Int64("prefold_rows", out.PrefoldRows),
+				slog.Int64("staging_residual", out.StagingResidual),
+				slog.Bool("staging_residual_upper_bound", out.StagingResidualUpperBound))
 		case winnersFullSweepStepLostRace:
 		default:
 			if out.SkipReason != telemetry.SupplyChainImpactWinnersFullSweepSkipLockBusy {
@@ -296,6 +303,8 @@ func (l winnersFullSweepLoop) logStart(ctx context.Context, out winnersFullSweep
 		slog.Int64("stored_contract_version", out.StoredContract),
 		slog.Time("s_start", out.Sweep.SStart),
 		slog.Time("previous_watermark", out.Sweep.PrevWatermark),
+		slog.Int64("staging_residual", out.StagingResidual),
+		slog.Bool("staging_residual_upper_bound", out.StagingResidualUpperBound),
 	}
 	if out.RestartCause != "" {
 		l.logger.WarnContext(ctx, "supply chain impact winners full sweep restarted",
@@ -319,6 +328,8 @@ func (l winnersFullSweepLoop) logFinish(ctx context.Context, out winnersFullSwee
 		slog.Int64("deleted", r.Deleted),
 		slog.Int64("unchanged", r.Unchanged),
 		slog.Int64("marks_drained", r.Identifiers),
+		slog.Int64("pre_start_scope_marks_left", out.PreStartScopeLeft),
+		slog.Int64("pre_start_fact_marks_left", out.PreStartFactLeft),
 		slog.Time("previous_watermark", r.PreviousWatermark),
 		slog.Time("watermark", r.Watermark))
 }

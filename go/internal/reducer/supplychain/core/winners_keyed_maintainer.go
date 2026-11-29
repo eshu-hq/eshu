@@ -154,6 +154,7 @@ func (m SupplyChainImpactWinnersMaintainer) sampleDirtyLog(ctx context.Context) 
 	}
 	m.Instruments.RecordSupplyChainImpactWinnersDirtyLog(stats.Depth, stats.OldestAge)
 	m.Instruments.RecordSupplyChainImpactWinnersStaging(stats.StagingDepth, stats.StagingOldestAge, stats.StagingDepthUpperBound)
+	m.Instruments.RecordSupplyChainImpactWinnersDirtyLogScopeMarks(stats.ScopeMarks)
 }
 
 // recordKeyedSignals records the keyed tick's counters: keys per sweep and

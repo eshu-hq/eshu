@@ -33,10 +33,10 @@ func ExplainWinnersKeyedForTest(ctx context.Context, database *sql.DB, materiali
 	if _, err := admitWinnersDirtyWindow(ctx, tx, defaultWinnersChunkMaxDirtyRows); err != nil {
 		return "", "", err
 	}
-	for _, stmt := range winnersKeyedBuildIdentsStmts {
-		if _, err := tx.ExecContext(ctx, stmt); err != nil {
-			return "", "", fmt.Errorf("build identifiers for explain: %w", err)
-		}
+	// The tick's own build_idents phase at the default scope budget, so the
+	// explained plans are drawn over the expansion the tick builds.
+	if _, err := buildWinnersKeyedIdentsPhase(ctx, tx, 0); err != nil {
+		return "", "", fmt.Errorf("build identifiers for explain: %w", err)
 	}
 	// The tick persists the probe to the narrow table before the
 	// active-facts build reads it; mirror runKeyedOrFull or the EXPLAIN
@@ -102,10 +102,10 @@ func ExplainWinnersKeyedSettleForTest(ctx context.Context, database *sql.DB) (co
 	if _, err := admitWinnersDirtyWindow(ctx, tx, defaultWinnersChunkMaxDirtyRows); err != nil {
 		return "", "", "", fmt.Errorf("admit window for settle explain: %w", err)
 	}
-	for _, stmt := range winnersKeyedBuildIdentsStmts {
-		if _, err := tx.ExecContext(ctx, stmt); err != nil {
-			return "", "", "", fmt.Errorf("build identifiers for settle explain: %w", err)
-		}
+	// The tick's own build_idents phase at the default scope budget, so the
+	// explained plans are drawn over the expansion the tick builds.
+	if _, err := buildWinnersKeyedIdentsPhase(ctx, tx, 0); err != nil {
+		return "", "", "", fmt.Errorf("build identifiers for settle explain: %w", err)
 	}
 	var empty SupplyChainImpactWinnersStore
 	if _, err := buildWinnersKeyedChunk(ctx, tx, empty.chunkBounds()); err != nil {
@@ -166,10 +166,10 @@ func ExplainWinnersKeyedConvertSlowWindowForTest(ctx context.Context, database *
 	if _, err := admitWinnersDirtyWindow(ctx, tx, defaultWinnersChunkMaxDirtyRows); err != nil {
 		return "", "", err
 	}
-	for _, stmt := range winnersKeyedBuildIdentsStmts {
-		if _, err := tx.ExecContext(ctx, stmt); err != nil {
-			return "", "", fmt.Errorf("build identifiers for slow-window explain: %w", err)
-		}
+	// The tick's own build_idents phase at the default scope budget, so the
+	// explained plans are drawn over the expansion the tick builds.
+	if _, err := buildWinnersKeyedIdentsPhase(ctx, tx, 0); err != nil {
+		return "", "", fmt.Errorf("build identifiers for slow-window explain: %w", err)
 	}
 	// Explain-only: admit the whole caller-chosen chunk regardless of the
 	// scanned-copies budget, so the plans below cover the seeded alignment

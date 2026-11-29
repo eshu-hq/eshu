@@ -38,7 +38,7 @@ import (
 // with its new hash pinned, or the hash is re-pinned under the same version
 // with a differential proof that winner output is byte-identical (the
 // supplyChainImpactWinnerDataColumns byte-parity rule).
-const SupplyChainImpactWinnersContractVersion int64 = 8
+const SupplyChainImpactWinnersContractVersion int64 = 9
 
 // supplyChainImpactWinnersContractPins pins each contract version to the hash
 // of the statements it names. A version maps to exactly one hash. Version 2
@@ -266,6 +266,16 @@ var supplyChainImpactWinnersContractPins = map[int64]string{
 	// bodies and the TOP-1 keyed statements are unchanged. Every instance
 	// runs one full after the roll; stored v7 (or lower) starts the sweep.
 	8: "8d8df35fbecfb8158a381760bbc7cfdde0e5a890799bd4071e8d3e0255dc99b8",
+	// v9 (#11836): the keyed tick expands its scope pairs one statement each,
+	// oldest first, from the supports plain identifier columns, stops
+	// admitting pairs at the supports-row budget, and drops the deferred
+	// pairs from its window so their marks stay queued. The pinned set swaps
+	// the single expansion CTAS for the pair list, the per-pair insert and
+	// the deferred split: which keys a tick visits changes, so the ruling
+	// requires a bump, and the roll starts a new sweep with reason
+	// contract_version. The sweep start's prefold changes no pinned text.
+	// The winner select, rank and apply bodies are unchanged.
+	9: "f3f2504cd52d9c4acf1ebe508bfe5d6008fdd5bf2b32ebdfb0a0a41f4c6d2d11",
 }
 
 // supplyChainImpactWinnersContractStatements returns, in a fixed order, the

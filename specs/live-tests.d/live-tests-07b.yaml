@@ -150,3 +150,18 @@ tests:
     class: dedicated_ci
     reason: "#10972 D7 identity gate: the KEV echo pair, a mixed EPSS plus advisory change that still fans out, and a scope holding EPSS facts that fans out on the full digest; reducer-contention selects the TestFanOutIdentityGate*Live tests through the supply-chain filter"
     runner: reducer-contention
+  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_scope_budget_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11836 T1-T3: reducer-contention covers 3 named Go tests (6 budget subtests) via the WinnersResweep pattern in the -run filter of .github/workflows/reducer-contention-gate.yml: the scope expansion stops at the supports-row budget, deferred and empty pairs stay queued with seq and dirty_version unchanged under the watermark, and keyed ticks drain to EXCEPT ALL parity with the shipped full select at budgets 1, 7, 50, 1000, default and unbounded; the coordinator runs the -race proof against disposable PostgreSQL"
+    runner: reducer-contention
+  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_scope_plain_idents_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11836 T4: reducer-contention covers 1 named Go test via the WinnersResweep pattern in the -run filter of .github/workflows/reducer-contention-gate.yml: the supports plain identifier columns equal the payload identifiers EXCEPT ALL both ways over every stored payload shape; the coordinator runs the -race proof against disposable PostgreSQL"
+    runner: reducer-contention
+  - file: go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_prefold_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11836 T5: reducer-contention covers 2 named Go tests via the WinnersFullSweep pattern in the -run filter of .github/workflows/reducer-contention-gate.yml: a contract sweep and a keyed-cap sweep prefold staging before they start, so only a late-committed pre-start mark stays queued and the stamp is LEAST(S_start, residual_min - 1us); the coordinator runs the -race proof against disposable PostgreSQL"
+    runner: reducer-contention

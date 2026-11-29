@@ -33,9 +33,9 @@ func TestWinnersKeyedTempIndexesCoverTheTickTempTables(t *testing.T) {
 }
 
 // TestWinnersKeyedBuildIdentsStatementOrder pins the build_idents phase: the
-// scope expansion is created, indexed, and analyzed before the identifier
-// table reads it, so the identifier join and every later consumer plan on
-// real statistics.
+// scope expansion is created, listed, filled per pair, split, indexed, and
+// analyzed before the identifier table reads it (#11836), so the identifier
+// join and every later consumer plan on real statistics.
 func TestWinnersKeyedBuildIdentsStatementOrder(t *testing.T) {
 	t.Parallel()
 
@@ -44,7 +44,10 @@ func TestWinnersKeyedBuildIdentsStatementOrder(t *testing.T) {
 		position[stmt] = i
 	}
 	ordered := []string{
-		buildWinnersKeyedScopeIdentsFromSupportsSQL,
+		createWinnersKeyedScopeIdentsSQL,
+		selectWinnersKeyedScopePairsSQL,
+		insertWinnersKeyedScopePairIdentsSQL,
+		deleteWinnersKeyedDeferredScopeRowsSQL,
 		indexWinnersKeyedScopeIdentsSQL,
 		analyzeWinnersKeyedScopeIdentsSQL,
 		buildWinnersKeyedIdentsSQL,

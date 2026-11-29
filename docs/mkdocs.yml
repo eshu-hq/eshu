@@ -373,6 +373,7 @@ nav:
       - Generation Outcome Telemetry: reference/telemetry/generation-outcomes.md
       - Supply-Chain Impact Winners Resweep: reference/telemetry/supply-chain-impact-winners.md
       - Bounded Full Winners Sweep: reference/telemetry/supply-chain-impact-winners-full-sweep.md
+      - Keyed Scope Budget: reference/telemetry/supply-chain-impact-winners-scope-budget.md
       - Supply-Chain Impact Supports: reference/telemetry/supply-chain-impact-supports.md
       - Advisory Group Projection: reference/telemetry/advisory-group-projection.md
       - Package Manifest Backfill Page Timing: reference/telemetry/package-manifest-backfill.md

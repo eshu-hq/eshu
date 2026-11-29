@@ -42,6 +42,7 @@ func (s SupplyChainImpactWinnersStore) winnersFullSweepStepForTest(ctx context.C
 		winnersFullSweepStepBatch:    "batch",
 		winnersFullSweepStepFinished: "finished",
 		winnersFullSweepStepLostRace: "lost_race",
+		winnersFullSweepStepPrefold:  "prefold",
 	}[out.Step], nil
 }
 

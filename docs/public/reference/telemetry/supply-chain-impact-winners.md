@@ -68,7 +68,8 @@ watermark. Consumed keys past a cap (50,000 identifiers, or half the stored
 winners) start the bounded full sweep instead, and the keyed call drives it
 in bounded transactions to its finish (#11119; see the
 [full sweep](supply-chain-impact-winners-full-sweep.md) page). The finished
-sweep is sampled under `path="full"`.
+sweep is sampled under `path="full"`. Scope marks expand under a
+supports-row budget; see [Keyed Scope Budget](supply-chain-impact-winners-scope-budget.md).
 
 One keyed tick is chunk-bounded (#9805, Dec 6(ii)): it reads the DB-clock tick stamp,
 admits the 5,000 dirty-log rows with the oldest capture times (ordered by

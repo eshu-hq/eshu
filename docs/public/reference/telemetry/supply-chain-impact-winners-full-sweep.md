@@ -5,8 +5,11 @@ took 6,388 to 6,635 seconds. A pod roll threw all of that work away, and the
 long snapshot held back vacuum and blocked `CREATE INDEX CONCURRENTLY`. Since
 #11119 the guarded full runs as a sweep of short transactions:
 
-- **Start.** It folds one bounded staging collapse into the dirty log. It
-  pins the stamp ceiling `S_start` from the database clock, the previous
+- **Start.** It folds one bounded staging collapse into the dirty log. If
+  the 50,000-row collapse budget cut that collapse, the transaction commits
+  the collapse alone as a prefold step and the call repeats (#11836), so a
+  sweep starts only once every staged mark it saw is in the dirty log. It
+  then pins the stamp ceiling `S_start` from the database clock, the previous
   watermark, the supports-ready gate and the start reason in the singleton
   row `supply_chain_impact_winners_full_sweep` (migration 371). It also
   records the `(seq, dirty_version)` of every scope mark it sees in
@@ -73,6 +76,7 @@ next tick, on any pod, resumes at the persisted cursor.
 | `eshu_dp_supply_chain_impact_winners_full_sweep_budget_halvings_total` | counter | `cause` | Batches that aborted and retried the same cursor at half the budget. `statement_timeout` means a statement hit the 60 s guard. `step_deadline` means the whole batch transaction passed 55 s. |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_skips_total` | counter | `reason` | Sweep calls that ran no step. `lock_busy`: the lock stayed busy, and the cursor resumes on the next tick. `contract_current` and `stood_down`: the guard stopped the call. `supports_not_ready`: a closed gate. `full_not_needed`: the supports-ready start found `full_needed` false under the lock. `no_running_sweep` and `restart_not_proven`: a continue-only keyed call, which never starts a sweep. |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_aborts_total` | counter | `cause` | Running sweeps a step ended without a stamp. `supports_not_ready`: the gate closed mid-sweep. `full_not_needed` and `restart_not_proven`: a restart the call could not prove a start reason for. The committed batches stay, and the next start is a new sweep. |
+| `eshu_dp_supply_chain_impact_winners_full_sweep_prefold_steps_total` | counter | none | Starts (contract, supports-ready or keyed-cap) whose own staging collapse was cut by the budget, so the transaction committed that collapse instead of starting (#11836). A few per sweep start is a staging backlog folding before the start; a count that keeps rising with no start means captures outpace the collapse. |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_in_progress` | gauge | none | 1 while the persisted sweep row has a sweep running, 0 otherwise. Every pod sets it after its own sweep commits and on each maintainer contract read, so all pods report the shared sweep. |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_batches_done` | gauge | none | Batches the running sweep has committed, from the persisted row. 0 when no sweep runs. |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_copies_scanned` | gauge | none | Supports index entries the running sweep has read, from the persisted row. 0 when no sweep runs. Compare it with the `supply_chain_impact_finding_supports` row estimate to read progress. |
@@ -83,13 +87,15 @@ All lines carry `full_id`.
 
 | Message | Level | Fields |
 | --- | --- | --- |
-| `supply chain impact winners full sweep started` | INFO | `reason`, `scope_marks_recorded`, `target_contract_version`, `stored_contract_version`, `s_start`, `previous_watermark` |
+| `supply chain impact winners full sweep prefolded staging before its start` | INFO | `prefold_rows`, `staging_residual`, `staging_residual_upper_bound` (no `full_id`: no sweep started) |
+| `supply chain impact winners keyed-cap sweep start deferred: prefolded staging` | INFO | `prefold_rows`, `remaining`, `remaining_upper_bound`, `watermark` (no `full_id`) |
+| `supply chain impact winners full sweep started` | INFO | `reason`, `scope_marks_recorded`, `target_contract_version`, `stored_contract_version`, `s_start`, `previous_watermark`, `staging_residual`, `staging_residual_upper_bound` (rows that committed during the start transaction) |
 | `supply chain impact winners full sweep restarted` | WARN | the start fields plus `cause`: `older_contract`, `supports_ready_flipped` or `watermark_moved` |
 | `supply chain impact winners full sweep aborted` | WARN | `cause` (`supports_not_ready`, `full_not_needed` or `restart_not_proven`), `reason`, `batches_done`, `copies_scanned` |
 | `supply chain impact winners full sweep batch aborted, retrying at half the budget` | WARN | `batch`, `budget_from`, `budget_to`, `cause` |
 | `supply chain impact winners full sweep batch aborted at the budget floor` | ERROR | `batch`, `budget`, `cause`, `failure_class`, `error` |
 | `supply chain impact winners full sweep progress` | INFO | every 25 batches and on the last range: `batch`, `budget`, `batch_copies`, `batch_identifiers`, `batch_seconds`, `copies_scanned`, `ranges_done` |
-| `supply chain impact winners full sweep finished` | INFO | `contract_version`, `batches`, `sweep_seconds`, `copies_scanned`, `inserted`, `updated`, `deleted`, `unchanged`, `marks_drained` (batch fact marks plus recorded scope marks), `previous_watermark`, `watermark` |
+| `supply chain impact winners full sweep finished` | INFO | `contract_version`, `batches`, `sweep_seconds`, `copies_scanned`, `inserted`, `updated`, `deleted`, `unchanged`, `marks_drained` (batch fact marks plus recorded scope marks), `previous_watermark`, `watermark`, `pre_start_scope_marks_left`, `pre_start_fact_marks_left` (marks captured before `s_start` still queued: only re-marked and late-committed rows) |
 
 ## Reading them at 3 AM
 
@@ -126,8 +132,10 @@ All lines carry `full_id`.
 - **Keyed ticks stopped.** A sweep is running (`full_sweep_in_progress` is 1),
   and every keyed tick continues it. If `reason` is `keyed_cap`, the queued
   scope marks passed the cap. When the sweep finishes, the recorded scope
-  marks are gone, and keyed ticks resume. Two kinds of scope marks stay
-  queued after the final: marks still in staging at the start (the start folds
-  at most 50,000 staged rows), and marks that arrive mid-sweep. If they pass
-  the cap again, a follow-up `keyed_cap` sweep can start right after the first.
-  Accuracy holds: the marks stay queued and the stamp is capped under them.
+  marks are gone, and keyed ticks resume. Scope marks that arrive mid-sweep,
+  re-marked ones, and ones whose writer committed after the start stay queued
+  after the final; the finish line counts the pre-start ones in
+  `pre_start_scope_marks_left`, which should be near 0 since the start
+  prefolds staging (#11836). If they pass the cap again, a follow-up
+  `keyed_cap` sweep can start right after the first. Accuracy holds: the
+  marks stay queued and the stamp is capped under them.

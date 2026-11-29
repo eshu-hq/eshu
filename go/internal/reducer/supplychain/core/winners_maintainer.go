@@ -202,6 +202,16 @@ type SupplyChainImpactWinnersResweep struct {
 	// with a rising scope_remainder_converted rate names convert self-bump
 	// as the suppressor.
 	SettleSkippedVersionMismatch int64
+	// ScopePairsExpanded, ScopePairsDeferred and ScopeRowsExpanded report
+	// the keyed tick's budgeted scope expansion (#11836): the admitted
+	// (scope, generation) pairs it expanded (empty ones included), the
+	// pairs it left queued because the supports-row budget was spent, and
+	// the supports rows the expanded pairs held. A deferred pair keeps its
+	// dirty-log row, so the watermark stays under it and the tick reports
+	// Bounded. All three are zero on the full path.
+	ScopePairsExpanded int64
+	ScopePairsDeferred int64
+	ScopeRowsExpanded  int64
 	// Watermark is the watermark the tick committed: the DB-clock tick stamp
 	// on a drained tick, the horizon over the remainder on a bounded one, the
 	// DB clock capped under the residual marks on a full resweep (#11117),

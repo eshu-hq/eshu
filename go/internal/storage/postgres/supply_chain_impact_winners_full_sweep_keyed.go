@@ -93,7 +93,9 @@ func (s SupplyChainImpactWinnersStore) keyedTickSweepExclusion(
 }
 
 // startKeyedCapSweep applies rule B after runKeyedOrFull found the admitted
-// window over the keyed cap: in the tick transaction, which still holds the
+// window over the keyed cap and the tick's own staging collapse folded every
+// staged mark it saw (a truncated one prefolds instead, #11836 ruling C:
+// prefoldKeyedCapSweep): in the tick transaction, which still holds the
 // lock and deleted no admitted row, it re-reads the supports-ready gate, starts
 // the sweep at S_start = the tick stamp, records the scope-mark set, commits,
 // and continues the sweep in the driver. A closed gate (Skipped with
@@ -110,6 +112,7 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweep(
 		recorded int64
 		stored   supplychaincore.SupplyChainImpactWinnersContract
 		ready    bool
+		residual winnersStagingResidual
 	)
 	if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseSweepStart, func() error {
 		// The maintainer read the gate before the lease; a gate that
@@ -130,6 +133,10 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweep(
 			return err
 		}
 		started, recorded, err = startWinnersFullSweepInTx(ctx, tx, sweep, telemetry.SupplyChainImpactWinnersFullReasonKeyedCap, tickStamp, prev)
+		if err != nil || started == nil {
+			return err
+		}
+		residual, err = countWinnersStagingResidual(ctx, tx, "count staging residual at the keyed-cap sweep start")
 		return err
 	}); err != nil {
 		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
@@ -147,6 +154,7 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweep(
 	s.Instruments.RecordSupplyChainImpactWinnersFullSweepStart(ctx, sweep.Running)
 	out := winnersFullSweepOutcome{
 		Step: winnersFullSweepStepStarted, Sweep: *started, StoredContract: stored.StoredVersion, ScopeMarksRecorded: recorded,
+		StagingResidual: residual.count, StagingResidualUpperBound: residual.upperBound,
 	}
 	if sweep.Running {
 		out.RestartCause = "older_contract"

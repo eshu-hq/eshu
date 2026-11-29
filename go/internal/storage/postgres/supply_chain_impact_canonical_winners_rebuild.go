@@ -158,6 +158,10 @@ type SupplyChainImpactWinnersStore struct {
 	// (eshu-hq/eshu#11442). Zero means the default in
 	// supply_chain_impact_winners_keyed_chunk.go.
 	ChunkMaxScannedCopies int
+	// ChunkMaxScopeRows bounds one keyed transaction's scope expansion by
+	// supports rows (#11836). Zero or negative means the default in
+	// supply_chain_impact_winners_keyed_scope_expand.go.
+	ChunkMaxScopeRows int
 	// ResweepStatementTimeout bounds every statement of a keyed tick
 	// transaction (Dec 7 guard): a statement past the timeout aborts with
 	// the distinct statement_timeout failure class instead of holding the
