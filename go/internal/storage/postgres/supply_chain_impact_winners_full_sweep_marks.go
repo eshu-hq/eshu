@@ -28,7 +28,7 @@ import (
 // and return marks by capture source.
 
 // winnersFullSweepScopeMarksTable is the start's recorded scope-mark set
-// (migration 370).
+// (migration 371).
 const winnersFullSweepScopeMarksTable = "supply_chain_impact_winners_full_sweep_scope_marks"
 
 // recordWinnersFullSweepScopeMarksSQL records, for the sweep $1 just
