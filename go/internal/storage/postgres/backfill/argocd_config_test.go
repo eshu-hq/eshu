@@ -111,9 +111,9 @@ func TestArgoCDGeneratorConfigQueryBoundsLatestGenerationsToConfigRepos(t *testi
 			"latest.scope_id NOT LIKE '" + scope.GitRepositoryScopePrefix + "%'",
 			"repo_fact.scope_id NOT LIKE '" + scope.GitRepositoryScopePrefix + "%'",
 			"repo_fact.fact_kind = 'repository'",
-			"NULLIF(repo_fact.payload->>'repo_id', '')",
-			"NULLIF(repo_fact.payload->>'graph_id', '')",
-			"NULLIF(repo_fact.payload->>'name', '')",
+			"NULLIF(BTRIM(repo_fact.payload->>'repo_id'), '')",
+			"NULLIF(BTRIM(repo_fact.payload->>'graph_id'), '')",
+			"NULLIF(BTRIM(repo_fact.payload->>'name'), '')",
 			"FROM config_repo_generations AS latest",
 		} {
 			if !strings.Contains(query, want) {

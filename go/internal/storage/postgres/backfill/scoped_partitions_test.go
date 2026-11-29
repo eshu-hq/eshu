@@ -164,8 +164,9 @@ func TestExcludedNonRelationshipScopeKindsCoverEveryDeclaredScopeKind(t *testing
 func TestExcludedNonRelationshipScopeKindsNeverEmitRelationshipFactKinds(t *testing.T) {
 	t.Parallel()
 	// Deferred backfill loads only content, file, and gcp_cloud_relationship facts.
-	// Pin the declared producer ownership in go/internal/facts so a future collector
-	// cannot emit one of those fact kinds under an excluded ScopeKind undetected.
+	// Pin both declared producer ownership in go/internal/facts and direct envelope
+	// emit sites in go/internal/collector so a future collector cannot emit one of
+	// those fact kinds under an excluded ScopeKind undetected.
 	allowedProducers := map[string]map[string]bool{
 		"file":                   {"git-parser-core": true},
 		"content":                {"git-parser-core": true, "git-core": true},
@@ -174,6 +175,7 @@ func TestExcludedNonRelationshipScopeKindsNeverEmitRelationshipFactKinds(t *test
 	factsRoot := filepath.Join("..", "..", "..", "facts")
 	fset := token.NewFileSet()
 	seenProducers := 0
+	declaredHits := map[string]int{}
 	err := filepath.WalkDir(factsRoot, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return walkErr
@@ -223,7 +225,11 @@ func TestExcludedNonRelationshipScopeKindsNeverEmitRelationshipFactKinds(t *test
 			seenProducers++
 			for _, kind := range kinds {
 				permitted, watched := allowedProducers[kind]
-				if watched && !permitted[id] {
+				if !watched {
+					continue
+				}
+				declaredHits[kind]++
+				if !permitted[id] {
 					t.Errorf("%s: producer %q declares deferred-backfill fact_kind %q; verify its ScopeKind is not excluded in excludedNonRelationshipScopeKindsSQL", path, id, kind)
 				}
 			}
@@ -236,5 +242,79 @@ func TestExcludedNonRelationshipScopeKindsNeverEmitRelationshipFactKinds(t *test
 	}
 	if seenProducers == 0 {
 		t.Fatalf("found 0 producer declarations under %s", factsRoot)
+	}
+	for _, mustDeclare := range []string{"file", "gcp_cloud_relationship"} {
+		if declaredHits[mustDeclare] == 0 {
+			t.Fatalf("found 0 contract.Producer declarations for %q under %s", mustDeclare, factsRoot)
+		}
+	}
+
+	// content and file envelopes are also constructed directly in collector packages;
+	// pin emit sites under go/internal/collector to git-only packages.
+	collectorRoot := filepath.Join("..", "..", "..", "collector")
+	emitHits := map[string]int{}
+	err = filepath.WalkDir(collectorRoot, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return walkErr
+		}
+		rel, relErr := filepath.Rel(collectorRoot, path)
+		if relErr != nil {
+			return relErr
+		}
+		rel = filepath.ToSlash(rel)
+		file, parseErr := parser.ParseFile(fset, path, nil, 0)
+		if parseErr != nil {
+			return parseErr
+		}
+		checkEmit := func(kind string) {
+			if kind != "content" && kind != "file" && kind != "gcp_cloud_relationship" {
+				return
+			}
+			emitHits[kind]++
+			switch kind {
+			case "content", "file":
+				if !strings.HasPrefix(rel, "repo/git/") && !strings.HasPrefix(rel, "git/content/") {
+					t.Errorf("collector/%s emits %q fact outside git collector packages; verify its ScopeKind is not excluded", rel, kind)
+				}
+			case "gcp_cloud_relationship":
+				if !strings.HasPrefix(rel, "gcpcloud/") {
+					t.Errorf("collector/%s emits %q fact outside gcpcloud collector packages; verify its ScopeKind is not excluded", rel, kind)
+				}
+			}
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch node := n.(type) {
+			case *ast.CallExpr:
+				sel, ok := node.Fun.(*ast.SelectorExpr)
+				if !ok || sel.Sel.Name != "FactEnvelope" || len(node.Args) == 0 {
+					return true
+				}
+				if lit, ok := node.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+					if kind, err := strconv.Unquote(lit.Value); err == nil {
+						checkEmit(kind)
+					}
+				}
+			case *ast.KeyValueExpr:
+				key, ok := node.Key.(*ast.Ident)
+				if !ok || key.Name != "FactKind" {
+					return true
+				}
+				if lit, ok := node.Value.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+					if kind, err := strconv.Unquote(lit.Value); err == nil {
+						checkEmit(kind)
+					}
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk %s: %v", collectorRoot, err)
+	}
+	for _, mustEmit := range []string{"content", "file"} {
+		if emitHits[mustEmit] == 0 {
+			t.Fatalf("found 0 direct FactEnvelope/FactKind emit sites for %q under %s", mustEmit, collectorRoot)
+		}
 	}
 }

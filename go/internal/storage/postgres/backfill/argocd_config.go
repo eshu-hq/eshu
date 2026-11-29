@@ -63,9 +63,9 @@ config_repo_generations AS MATERIALIZED (
       AND (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
       AND repo_fact.fact_kind = 'repository'
       AND COALESCE(
-          NULLIF(repo_fact.payload->>'repo_id', ''),
-          NULLIF(repo_fact.payload->>'graph_id', ''),
-          NULLIF(repo_fact.payload->>'name', ''),
+          NULLIF(BTRIM(repo_fact.payload->>'repo_id'), ''),
+          NULLIF(BTRIM(repo_fact.payload->>'graph_id'), ''),
+          NULLIF(BTRIM(repo_fact.payload->>'name'), ''),
           ''
       ) = ANY($1)
 )
