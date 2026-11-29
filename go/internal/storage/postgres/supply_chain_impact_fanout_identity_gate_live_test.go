@@ -101,7 +101,9 @@ func TestFanOutIdentityGateMixedChangeStillFansOutLive(t *testing.T) {
 
 // TestFanOutIdentityGateScopeHoldingEPSSFansOutOnTheFullDigestLive: a scope
 // whose own generation holds advisory and EPSS facts is an enrichment origin.
-// An EPSS-only change in it fans out on the full digest, as before D7.
+// An EPSS-only change in it fans out on the full digest, as before D7. The
+// change moves the score as well as the date: since #11599 the score date alone
+// is outside the content digest, so a date-only move changes nothing to fan out.
 func TestFanOutIdentityGateScopeHoldingEPSSFansOutOnTheFullDigestLive(t *testing.T) {
 	c := newIdentityGateFleet(t, func(c *convergence) {
 		c.upsert(c.envelope(convergenceSource, fanOutGen(convergenceSource, "g1"), "fact:10972:gate:source-epss", chain.VulnerabilityEPSSScoreFactKind, map[string]any{
@@ -109,7 +111,8 @@ func TestFanOutIdentityGateScopeHoldingEPSSFansOutOnTheFullDigestLive(t *testing
 		}))
 	})
 	if _, err := c.db.ExecContext(c.ctx, `UPDATE fact_records
-SET payload = jsonb_set(payload, '{score_date}', '"2026-11-02"') WHERE fact_id = 'fact:10972:gate:source-epss'`); err != nil {
+SET payload = payload || '{"score_date": "2026-11-02", "probability": "0.4", "percentile": "0.8"}'::jsonb
+WHERE fact_id = 'fact:10972:gate:source-epss'`); err != nil {
 		t.Fatal(err)
 	}
 	signals := c.runGatePass(convergenceSource)

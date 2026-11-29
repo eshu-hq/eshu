@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
@@ -92,7 +91,7 @@ func (w fleetPaddedWriter) WriteSupplyChainImpactFindings(ctx context.Context, i
 }
 
 type fleetResult struct {
-	passes, flagged, reopened int64
+	passes, flagged, reopened, shadowSkipped int64
 	// earlyReads, inFlightReads, and claims are the on arm's set A reads, set
 	// B reads, and claims set B returned (#10972 D4b); zero on the off arm.
 	earlyReads, inFlightReads, claims int64
@@ -154,7 +153,7 @@ WHERE fact_id LIKE 'fact:9695:fleet:%:cve'`); err != nil {
 	for i := 0; i < fleetScopes; i++ {
 		c.rerun(fleetScope(i))
 	}
-	var passes, flagged, reopened atomic.Int64
+	var passes, flagged, reopened, shadowSkipped atomic.Int64
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	start := time.Now()
@@ -187,6 +186,7 @@ WHERE fact_id LIKE 'fact:9695:fleet:%:cve'`); err != nil {
 					passes.Add(1)
 					flagged.Add(int64(result.SubSignals["fanout_replay_flagged"]))
 					reopened.Add(int64(result.SubSignals["fanout_reopened"]))
+					shadowSkipped.Add(int64(result.SubSignals["fanout_shadow_would_skip"]))
 				}
 				if aerr := c.queue.Ack(c.ctx, intent, result); aerr != nil {
 					t.Errorf("ack: %v", aerr)
@@ -217,20 +217,22 @@ SELECT count(*) FROM fact_work_items WHERE domain = 'supply_chain_impact'
 	}
 	fleetWantRetracted(t, c)
 	return fleetResult{
-		passes: passes.Load(), flagged: flagged.Load(), reopened: reopened.Load(), makespan: makespan,
+		passes: passes.Load(), flagged: flagged.Load(), reopened: reopened.Load(), shadowSkipped: shadowSkipped.Load(), makespan: makespan,
 		earlyReads: counting.earlyReads.Load(), inFlightReads: counting.inFlightReads.Load(), claims: counting.claims.Load(),
 		heldFlags: counting.heldFlags.Load(), heldFlag: fanOutItem(t, c.ctx, c.db, held.IntentID).flag,
 	}
 }
 
 // fleetWantRetracted checks every scope converged: the status change reached each
-// scope's own copy, so the burst measured work that changed the answer.
+// scope's own copy, so the burst measured work that changed the answer. It
+// reads the supports table: since #10880 PR-C2 the writer stores findings
+// only there.
 func fleetWantRetracted(t *testing.T, c *convergence) {
 	t.Helper()
 	rows, err := c.db.QueryContext(c.ctx, `
-SELECT f.scope_id, COALESCE(f.payload->>'suppression_state','') FROM fact_records f
+SELECT f.scope_id, f.suppression_state FROM supply_chain_impact_finding_supports f
 JOIN ingestion_scopes s ON s.scope_id = f.scope_id AND s.active_generation_id = f.generation_id
-WHERE f.fact_kind = $1 AND NOT f.is_tombstone AND f.scope_id LIKE 'scope:9695:fleet:%'`, facts.ReducerSupplyChainImpactFindingFactKind)
+WHERE f.scope_id LIKE 'scope:9695:fleet:%'`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,17 +277,21 @@ func TestFanOutRaceFleetBurstCostOfTheInFlightReadLive(t *testing.T) {
 		name string
 		r    fleetResult
 	}{{"off", off}, {"on", on}} {
-		t.Logf("FLEET in_flight_read=%s N=%d W=%d pass=%s passes=%d ratio=%.2f replay_flagged=%d reopened=%d in_flight_claims=%d makespan=%.2fs",
+		t.Logf("FLEET in_flight_read=%s N=%d W=%d pass=%s passes=%d ratio=%.2f replay_flagged=%d reopened=%d shadow_would_skip=%d in_flight_claims=%d makespan=%.2fs",
 			row.name, fleetScopes, fleetWorkers, fleetPassPad, row.r.passes, float64(row.r.passes)/fleetScopes,
-			row.r.flagged, row.r.reopened, row.r.claims, row.r.makespan.Seconds())
+			row.r.flagged, row.r.reopened, row.r.shadowSkipped, row.r.claims, row.r.makespan.Seconds())
 	}
 	if off.passes != fleetScopes || off.flagged != 0 || off.reopened != 0 || off.heldFlag {
 		t.Fatalf("read off = %+v, want exactly %d passes and no flags: distinct CVEs leave the row read nothing to reach", off, fleetScopes)
 	}
 	// A holder that acknowledges between the in-flight read and the reopen statement
-	// is reopened, not flagged; either way it costs exactly one rerun.
-	if on.passes != fleetScopes+on.flagged-on.heldFlags+on.reopened {
-		t.Fatalf("read on = %+v, want passes = N + replay_flagged (fleet) + reopened: each flag or reopen is exactly one rerun", on)
+	// is reopened, not flagged; either way it costs exactly one rerun. Since #11622 a
+	// reopen of a succeeded row whose holder watermark is newer than the origin's
+	// fencing token is labelled shadow_would_skip: the row still goes back to
+	// pending (PR1 enables no skip), so it also costs exactly one rerun and has
+	// its own sub-signal that the equation must include.
+	if on.passes != fleetScopes+on.flagged-on.heldFlags+on.reopened+on.shadowSkipped {
+		t.Fatalf("read on = %+v, want passes = N + replay_flagged (fleet) - heldFlags + reopened + shadowSkipped: each flag, reopen or shadow-would-skip reopen is exactly one rerun", on)
 	}
 	if !on.heldFlag || on.heldFlags < 1 {
 		t.Fatalf("read on = %+v, want the held pass, claimed before every load ended, flagged: the in-flight read flagged nothing it must", on)

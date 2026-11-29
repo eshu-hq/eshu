@@ -4,20 +4,18 @@
 package postgres_test
 
 import (
-	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // TestSupplyChainImpactCVEListFullShardWriterLive drives the real Postgres writer at
 // full-shard volume for eshu-hq/eshu#10354 (Phase 5 5.2, criterion 1
-// writer layer): 334 cve_list CVEs (≈1,000 fact rows) through
+// writer layer): 334 cve_list CVEs (334 supports, 0 finding facts) through
 // WriteSupplyChainImpactFindings on a disposable database. It records
 // wall-clock and row counts, proves idempotent replay (stable row count,
 // empty change set), exercises the retraction statement with a dropped-CVE
@@ -57,14 +55,29 @@ func TestSupplyChainImpactCVEListFullShardWriterLive(t *testing.T) {
 	if result.FactsWritten == 0 {
 		t.Fatal("first pass FactsWritten = 0, want the written row count")
 	}
-	t.Logf("5.2 full-shard write: %d findings, %d fact rows in %v", len(findings), result.FactsWritten, writeElapsed)
+	t.Logf("5.2 full-shard write: %d findings, %d supports written in %v", len(findings), result.FactsWritten, writeElapsed)
 
-	var stored int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_records WHERE scope_id = 'cve-shard' AND generation_id = $1`, fanOutGen("cve-shard", "g1")).Scan(&stored); err != nil {
-		t.Fatalf("count stored rows: %v", err)
+	// Since #10880 PR-C2 the writer stores findings only in the supports table
+	// and writes no finding fact row, so the stored row count is the supports
+	// count and FactsWritten counts supports.
+	supportsCount := func() int {
+		t.Helper()
+		var n int
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_finding_supports WHERE scope_id = 'cve-shard' AND generation_id = $1`, fanOutGen("cve-shard", "g1")).Scan(&n); err != nil {
+			t.Fatalf("count stored supports: %v", err)
+		}
+		return n
 	}
+	stored := supportsCount()
 	if stored != result.FactsWritten {
-		t.Fatalf("stored rows = %d, writer reported FactsWritten = %d", stored, result.FactsWritten)
+		t.Fatalf("stored supports = %d, writer reported FactsWritten = %d", stored, result.FactsWritten)
+	}
+	var factRows int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_records WHERE scope_id = 'cve-shard' AND generation_id = $1`, fanOutGen("cve-shard", "g1")).Scan(&factRows); err != nil {
+		t.Fatalf("count finding fact rows: %v", err)
+	}
+	if factRows != 0 {
+		t.Fatalf("finding fact rows = %d, want 0: the writer stores supports only", factRows)
 	}
 
 	// Identical replay: empty change set, stable row count (idempotent).
@@ -78,16 +91,12 @@ func TestSupplyChainImpactCVEListFullShardWriterLive(t *testing.T) {
 	if len(replay.ChangedCVEIDs) != 0 {
 		t.Fatalf("replay changed = %v, want none", replay.ChangedCVEIDs)
 	}
-	var storedAfter int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_records WHERE scope_id = 'cve-shard' AND generation_id = $1`, fanOutGen("cve-shard", "g1")).Scan(&storedAfter); err != nil {
-		t.Fatalf("count rows after replay: %v", err)
-	}
-	if storedAfter != stored {
+	if storedAfter := supportsCount(); storedAfter != stored {
 		t.Fatalf("rows after replay = %d, want stable %d", storedAfter, stored)
 	}
 
 	// Same-generation rewrite that drops 34 CVEs exercises the retraction
-	// statement for real: retraction tombstones rows of the same
+	// statement for real: retraction deletes the supports of the same
 	// (scope, generation) this pass no longer derives.
 	kept := findings[:300]
 	rescan, err := writer.WriteSupplyChainImpactFindings(ctx, supplychaincore.SupplyChainImpactWrite{
@@ -98,33 +107,31 @@ func TestSupplyChainImpactCVEListFullShardWriterLive(t *testing.T) {
 		t.Fatalf("rescan write: %v", err)
 	}
 	if rescan.FactsRetracted == 0 {
-		t.Fatal("rescan FactsRetracted = 0, want the dropped-CVE tombstones")
+		t.Fatal("rescan FactsRetracted = 0, want the dropped-CVE supports")
 	}
 	t.Logf("5.2 rescan: retracted %d rows for 34 dropped CVEs", rescan.FactsRetracted)
 
-	// EXPLAIN the shipped versioned-upsert statement with arguments read
-	// back from the writer's own rows: derived evidence, no hand copy.
-	var factIDs, scopeIDs, genIDs, kinds, keys, versions, collectors, confidences, systems, factKeys, uris, recordIDs []string
-	var observed, ingested []time.Time
-	var tombs []bool
-	var payloads []string
-	var tokens []int64
-	rows, err := db.QueryContext(ctx, `SELECT fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, source_confidence, source_system, source_fact_key, source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload::text, fencing_token FROM fact_records WHERE scope_id = 'cve-shard' AND generation_id = $1`, fanOutGen("cve-shard", "g1"))
+	if got := supportsCount(); got != len(kept) {
+		t.Fatalf("supports after the dropped-CVE rescan = %d, want the %d kept", got, len(kept))
+	}
+
+	// EXPLAIN the shipped supports upsert (the statement the writer runs since
+	// #10880 PR-C2) with arguments read back from the writer's own rows:
+	// derived evidence, no hand copy. The pass is an identical rewrite, so the
+	// write-on-change guard leaves every row alone.
+	var factIDs, scopeIDs, genIDs, confidences, keys, payloads []string
+	rows, err := db.QueryContext(ctx, `SELECT fact_id, scope_id, generation_id, source_confidence, COALESCE(stable_fact_key, ''), payload::text FROM supply_chain_impact_finding_supports WHERE scope_id = 'cve-shard' AND generation_id = $1 ORDER BY fact_id`, fanOutGen("cve-shard", "g1"))
 	if err != nil {
 		t.Fatalf("read back written rows: %v", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var factID, scopeID, genID, kind, key, version, collector, confidence, system, factKey, uri, recordID sql.NullString
-		var observ, ingest sql.NullTime
-		var tomb sql.NullBool
-		var payload sql.NullString
-		var token sql.NullInt64
-		if err := rows.Scan(&factID, &scopeID, &genID, &kind, &key, &version, &collector, &confidence, &system, &factKey, &uri, &recordID, &observ, &ingest, &tomb, &payload, &token); err != nil {
+		var factID, scopeID, genID, confidence, key, payload string
+		if err := rows.Scan(&factID, &scopeID, &genID, &confidence, &key, &payload); err != nil {
 			t.Fatalf("scan written row: %v", err)
 		}
-		factIDs, scopeIDs, genIDs, kinds, keys, versions, collectors, confidences, systems, factKeys, uris, recordIDs = append(factIDs, factID.String), append(scopeIDs, scopeID.String), append(genIDs, genID.String), append(kinds, kind.String), append(keys, key.String), append(versions, version.String), append(collectors, collector.String), append(confidences, confidence.String), append(systems, system.String), append(factKeys, factKey.String), append(uris, uri.String), append(recordIDs, recordID.String)
-		observed, ingested, tombs, payloads, tokens = append(observed, observ.Time), append(ingested, ingest.Time), append(tombs, tomb.Bool), append(payloads, payload.String), append(tokens, token.Int64)
+		factIDs, scopeIDs, genIDs = append(factIDs, factID), append(scopeIDs, scopeID), append(genIDs, genID)
+		confidences, keys, payloads = append(confidences, confidence), append(keys, key), append(payloads, payload)
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatalf("rows: %v", err)
@@ -132,8 +139,8 @@ func TestSupplyChainImpactCVEListFullShardWriterLive(t *testing.T) {
 	if len(factIDs) == 0 {
 		t.Fatal("no written rows to derive upsert arguments from")
 	}
-	args := []any{factIDs, scopeIDs, genIDs, kinds, keys, versions, collectors, confidences, systems, factKeys, uris, recordIDs, observed, ingested, tombs, payloads, tokens}
-	planRows, err := db.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) "+factwrite.BatchInsertVersionedQuery, args...)
+	args := []any{factIDs, scopeIDs, genIDs, confidences, keys, payloads}
+	planRows, err := db.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) "+postgres.ProofSupportRowsUpsertSQL(), args...)
 	if err != nil {
 		t.Fatalf("explain upsert: %v", err)
 	}
@@ -153,8 +160,8 @@ func TestSupplyChainImpactCVEListFullShardWriterLive(t *testing.T) {
 		t.Fatal("empty upsert plan")
 	}
 	joined := strings.Join(plan, "\n")
-	if !strings.Contains(joined, "fact_records") {
-		t.Fatalf("upsert plan names no fact_records access:\n%s", joined)
+	if !strings.Contains(joined, "supply_chain_impact_finding_supports") {
+		t.Fatalf("upsert plan names no supports access:\n%s", joined)
 	}
 	for _, line := range plan {
 		t.Logf("5.2 upsert plan: %s", line)

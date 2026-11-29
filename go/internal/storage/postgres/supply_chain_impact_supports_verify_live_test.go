@@ -102,8 +102,10 @@ ORDER BY scope_id, generation_id`)
 
 // supportsVerifyWritePair runs the real writer for one pair with the given
 // repositories: a replace-set write, so a repository left out is retracted
-// (its fact tombstoned, its support removed in the same transaction) and a new
-// one is inserted with its support.
+// (its support deleted) and a new one is inserted with its support. The C2
+// writer changes supports only, so supportsVerifyMaintainedWriterTwins then
+// applies the fact side the pre-C2 maintained writer wrote in the same
+// transaction (the retracted fact tombstoned, the new one inserted).
 func supportsVerifyWritePair(t *testing.T, ctx context.Context, db *sql.DB, pair [2]string, intent string, repositories ...string) {
 	t.Helper()
 	findings := []supplychaincore.SupplyChainImpactFinding{}
@@ -115,6 +117,7 @@ func supportsVerifyWritePair(t *testing.T, ctx context.Context, db *sql.DB, pair
 	if _, err := replaceSetWriter(db).WriteSupplyChainImpactFindings(ctx, write); err != nil {
 		t.Fatalf("writer pass %s: %v", intent, err)
 	}
+	supportsVerifyMaintainedWriterTwins(t, ctx, db, pair)
 }
 
 func supportsVerifyRepositories(n int) []string {

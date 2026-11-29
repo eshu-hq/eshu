@@ -63,18 +63,22 @@ func (c *convergence) addSourceAdvisory(advisoryID, cveID string, packages ...st
 	c.upsert(c.reachAdvisory(convergenceSource, advisoryID, cveID, packages...)...)
 }
 
-// findingRows snapshots a scope's finding rows by what a pass asserts: the
-// tombstone state and the writer's own content digest
-// (provenance.content_digest, core/writer_changed.go:41-54). Not xmin and not
-// the raw payload: the writer upserts every row a pass derives
-// (factwrite.BatchInsertVersionedQuery has no content-equality guard), and
-// the payload carries the pass's intent id and cause, so both move on every
-// rewrite of an identical finding.
+// findingRows snapshots a scope's live finding rows by what a pass asserts:
+// presence and the writer's own content digest (provenance.content_digest,
+// core/writer_changed.go:41-54). The rows come from the supports table, the
+// only store of the writer's findings since #10880 PR-C2, and a retracted
+// finding is deleted there instead of tombstoned, so a key that leaves the
+// snapshot is a retraction. Not xmin and not the raw payload: the payload
+// carries the pass's intent id and cause, so it differs between passes over an
+// identical finding, and the supports upsert skips a row only when nothing but
+// those two changed (the write-on-change guard in supply_chain_impact_supports.go),
+// so xmin would also hide a real rewrite behind a skipped one. The content
+// digest is the stable per-finding signal.
 func (c *convergence) findingRows(scope string) map[string]string {
 	c.t.Helper()
 	rows := c.queryStringPairs(`
-SELECT fact_id, is_tombstone::text || ':' || COALESCE(payload #>> '{provenance,content_digest}', '')
-FROM fact_records WHERE scope_id = $1 AND fact_kind = $2`, scope, facts.ReducerSupplyChainImpactFindingFactKind)
+SELECT fact_id, 'live:' || COALESCE(payload #>> '{provenance,content_digest}', '')
+FROM supply_chain_impact_finding_supports WHERE scope_id = $1`, scope)
 	for id, value := range rows {
 		// A row with no stored digest would compare equal to any other
 		// digest-less row, so the guard would be blind to it.
@@ -90,20 +94,22 @@ func (c *convergence) activeFinding(scope, id string) bool {
 	c.t.Helper()
 	var n int
 	if err := c.db.QueryRowContext(c.ctx, `
-SELECT count(*) FROM fact_records WHERE scope_id = $1 AND fact_kind = $2 AND NOT is_tombstone
-  AND (payload->>'cve_id' = $3 OR payload->>'advisory_id' = $3)`, scope, facts.ReducerSupplyChainImpactFindingFactKind, id).Scan(&n); err != nil {
+SELECT count(*) FROM supply_chain_impact_finding_supports WHERE scope_id = $1
+  AND (cve_id = $2 OR advisory_id = $2)`, scope, id).Scan(&n); err != nil {
 		c.t.Fatalf("count findings: %v", err)
 	}
 	return n > 0
 }
 
-// rowIDFor returns the fact id of a scope's finding row for an id.
+// rowIDFor returns the fact id of a scope's live finding row for an id. A
+// retracted row is gone from the supports table, so call it before the pass
+// that retracts the row.
 func (c *convergence) rowIDFor(scope, id string) string {
 	c.t.Helper()
 	var fact string
 	if err := c.db.QueryRowContext(c.ctx, `
-SELECT fact_id FROM fact_records WHERE scope_id = $1 AND fact_kind = $2 AND payload->>'cve_id' = $3 LIMIT 1`,
-		scope, facts.ReducerSupplyChainImpactFindingFactKind, id).Scan(&fact); err != nil {
+SELECT fact_id FROM supply_chain_impact_finding_supports WHERE scope_id = $1 AND cve_id = $2 LIMIT 1`,
+		scope, id).Scan(&fact); err != nil {
 		c.t.Fatalf("find row for %s in %s: %v", id, scope, err)
 	}
 	return fact
@@ -231,6 +237,10 @@ WHERE scope_id = $1 AND fact_kind = $2 AND payload->>'cve_id' = ANY($3)`, conver
 		row := c.rowIDFor(holder, id)
 		outside[row] = c.findingRows(holder)[row]
 	}
+	// The stale row's id is read now: the full pass below reaps it, and a
+	// reaped row is deleted from the supports table, so it cannot be looked up
+	// afterwards.
+	staleRow := c.rowIDFor(holder, "CVE-2026-73052")
 	pass := c.stampedRerun(meter, holder, "CVE-2026-73050")
 	if c.activeFinding(holder, "CVE-2026-73050") {
 		t.Errorf("rerun (mode %s) kept CVE-2026-73050 active: a stamped id the holder no longer derives must be retracted", pass.mode)
@@ -242,7 +252,7 @@ WHERE scope_id = $1 AND fact_kind = $2 AND payload->>'cve_id' = ANY($3)`, conver
 		}
 	}
 	changed := c.fullRerunChanges(meter, holder)
-	if want := []string{c.rowIDFor(holder, "CVE-2026-73052")}; fmt.Sprint(changed) != fmt.Sprint(want) {
+	if want := []string{staleRow}; fmt.Sprint(changed) != fmt.Sprint(want) {
 		t.Errorf("full pass after the rerun changed %v, want only the stale row %v (the drift the reap bound leaves)", changed, want)
 	}
 }
@@ -279,10 +289,8 @@ func TestScopedReachDifferentialPartialEvidenceKeepsTheFlagLive(t *testing.T) {
 	}
 	after := c.findingRows(holder)
 	for row, was := range before {
-		wasTomb, _, _ := strings.Cut(was, ":")
-		nowTomb, _, _ := strings.Cut(after[row], ":")
-		if now := after[row]; nowTomb != wasTomb {
-			t.Errorf("truncated rerun changed the tombstone state of %s (%s -> %s): a partial load must retract nothing", row, was, now)
+		if _, live := after[row]; !live {
+			t.Errorf("truncated rerun retracted %s (%s -> reaped): a partial load must retract nothing", row, was)
 		}
 	}
 	if st := fanOutItem(t, c.ctx, c.db, intent.IntentID); st.status != "pending" {

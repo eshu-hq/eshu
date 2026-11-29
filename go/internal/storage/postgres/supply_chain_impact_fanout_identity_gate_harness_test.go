@@ -5,8 +5,6 @@ package postgres_test
 
 import (
 	"sort"
-
-	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
 // Helpers for the D7 identity-gate proofs (#10972): a scope's finding rows by
@@ -14,12 +12,13 @@ import (
 // after it.
 
 // gateFindingDigests returns a scope's active finding rows keyed by fact id,
-// valued by the writer's full content digest.
+// valued by the writer's full content digest. It reads the supports table:
+// since #10880 PR-C2 the writer stores findings only there.
 func (c *convergence) gateFindingDigests(scope string) map[string]string {
 	c.t.Helper()
 	rows, err := c.db.QueryContext(c.ctx, `
-SELECT fact_id, COALESCE(payload #>> '{provenance,content_digest}', '') FROM fact_records
-WHERE scope_id = $1 AND fact_kind = $2 AND NOT is_tombstone`, scope, facts.ReducerSupplyChainImpactFindingFactKind)
+SELECT fact_id, COALESCE(payload #>> '{provenance,content_digest}', '') FROM supply_chain_impact_finding_supports
+WHERE scope_id = $1`, scope)
 	if err != nil {
 		c.t.Fatalf("read finding digests: %v", err)
 	}

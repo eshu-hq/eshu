@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
@@ -48,8 +47,9 @@ func scopedLiveWrite(
 	return result
 }
 
-// diffLiveRows reads the active finding rows of one generation as payloads
-// with the pass and scope identity redacted: the two halves run on different
+// diffLiveRows reads the active finding rows of one generation from the
+// supports table (the only store of the writer's findings since #10880 PR-C2)
+// as payloads with the pass and scope identity redacted: the two halves run on different
 // scopes, so scope_id, generation_id, intent_id, cause, and the digests that
 // cover pass/scope identity (provenance.content_digest and
 // provenance.identity_digest) differ by construction. The differential
@@ -58,9 +58,8 @@ func diffLiveRows(t *testing.T, ctx context.Context, db *sql.DB, scope, generati
 	t.Helper()
 	rows, err := db.QueryContext(ctx, `
 SELECT payload->>'cve_id', ((payload - 'intent_id' - 'cause' - 'scope_id' - 'generation_id') #- '{provenance,content_digest}' #- '{provenance,identity_digest}')::text
-FROM fact_records
-WHERE fact_kind = '`+facts.ReducerSupplyChainImpactFindingFactKind+`'
-  AND scope_id = $1 AND generation_id = $2 AND is_tombstone = FALSE
+FROM supply_chain_impact_finding_supports
+WHERE scope_id = $1 AND generation_id = $2
 ORDER BY 1, 2`, scope, fanOutGen(scope, generation))
 	if err != nil {
 		t.Fatalf("read rows: %v", err)
@@ -85,10 +84,8 @@ func diffLiveRowCount(t *testing.T, ctx context.Context, db *sql.DB, scope, gene
 	t.Helper()
 	var n int
 	if err := db.QueryRowContext(ctx, `
-SELECT count(*) FROM fact_records
-WHERE fact_kind = '`+facts.ReducerSupplyChainImpactFindingFactKind+`'
-  AND scope_id = $1 AND generation_id = $2 AND is_tombstone = FALSE
-  AND payload->>'cve_id' = $3`, scope, fanOutGen(scope, generation), cve).Scan(&n); err != nil {
+SELECT count(*) FROM supply_chain_impact_finding_supports
+WHERE scope_id = $1 AND generation_id = $2 AND cve_id = $3`, scope, fanOutGen(scope, generation), cve).Scan(&n); err != nil {
 		t.Fatalf("count rows: %v", err)
 	}
 	return n

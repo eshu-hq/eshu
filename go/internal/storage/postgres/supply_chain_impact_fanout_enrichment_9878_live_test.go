@@ -16,7 +16,6 @@ package postgres_test
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -33,7 +32,8 @@ type enrichmentCopy struct {
 }
 
 // enrichmentCopies returns each scope's active finding copy for the
-// convergence CVE.
+// convergence CVE, read from the supports table the writer maintains (#10880
+// PR-C2): the writer stores findings only there, so fact_records holds no copy.
 func (c *convergence) enrichmentCopies() map[string]enrichmentCopy {
 	c.t.Helper()
 	rows, err := c.db.QueryContext(c.ctx, `
@@ -41,10 +41,10 @@ SELECT f.scope_id,
        COALESCE(f.payload->>'epss_probability',''),
        COALESCE((f.payload->>'known_exploited')::boolean, FALSE),
        COALESCE((f.payload->>'priority_score')::int, 0)
-FROM fact_records f
+FROM supply_chain_impact_finding_supports f
 JOIN ingestion_scopes s ON s.scope_id = f.scope_id AND s.active_generation_id = f.generation_id
-WHERE f.fact_kind = $1 AND NOT f.is_tombstone AND f.payload->>'cve_id' = $2`,
-		facts.ReducerSupplyChainImpactFindingFactKind, convergenceCVE)
+WHERE f.cve_id = $1`,
+		convergenceCVE)
 	if err != nil {
 		c.t.Fatalf("read enrichment copies: %v", err)
 	}

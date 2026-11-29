@@ -166,15 +166,14 @@ INSERT INTO scope_generations (
 	}
 }
 
-// firstSeenLivePayload reads one live finding payload back from fact_records.
+// firstSeenLivePayload reads one live finding payload back from the supports
+// table, the only store of the writer's findings since #10880 PR-C2.
 func firstSeenLivePayload(t *testing.T, ctx context.Context, db *sql.DB, scopeID, genID, cveID string) (stableKey string, provenance map[string]any) {
 	t.Helper()
 	var payloadText string
 	if err := db.QueryRowContext(ctx, `
-SELECT stable_fact_key, payload::text FROM fact_records
-WHERE fact_kind = 'reducer_supply_chain_impact_finding'
-  AND scope_id = $1 AND generation_id = $2
-  AND payload->>'cve_id' = $3 AND is_tombstone = FALSE`,
+SELECT stable_fact_key, payload::text FROM supply_chain_impact_finding_supports
+WHERE scope_id = $1 AND generation_id = $2 AND cve_id = $3`,
 		scopeID, genID, cveID).Scan(&stableKey, &payloadText); err != nil {
 		t.Fatalf("read live finding payload: %v", err)
 	}
