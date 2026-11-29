@@ -193,21 +193,26 @@ func TestSupplyChainImpactSupportsFenceFunctionPostureLive(t *testing.T) {
 		}
 		assertSupportsFenceFunction(ctx, t, database, schema)
 
-		for _, statement := range []string{
-			`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
+		// The old-writer insert is a frozen finding-fact plant: the write stop
+		// refuses it on the armed clone, so it runs in a scoped window that
+		// leaves the old-writer fence trigger under test enabled.
+		postgresproof.SeedFindingFacts(t, database, func() {
+			for _, statement := range []string{
+				`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
   partition_key, observed_at, ingested_at, status, payload)
 VALUES ('fence-iso-scope', 'vulnerability_intelligence', 'synthetic', 'fence-iso-scope', 'synthetic', 'fence-iso-scope', now(), now(), 'active', '{}'::jsonb)`,
-			`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
+				`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
 VALUES ('fence-iso-g1', 'fence-iso-scope', 'synthetic', now(), now(), 'active', now(), '{}'::jsonb)`,
-			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+				`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 VALUES ('fence-iso-f1', 'fence-iso-scope', 'fence-iso-g1', 'reducer_supply_chain_impact_finding', 'fence-iso-f1', '1.0.0',
   'synthetic', 'fence-iso-f1', now(), now(), false, '{}'::jsonb)`,
-		} {
-			if _, err := database.ExecContext(ctx, statement); err != nil {
-				t.Fatalf("seed the isolated schema: %v\n%s", err, statement)
+			} {
+				if _, err := database.ExecContext(ctx, statement); err != nil {
+					t.Fatalf("seed the isolated schema: %v\n%s", err, statement)
+				}
 			}
-		}
+		})
 		var marks int
 		if err := database.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_finding_supports_dirty WHERE scope_id = 'fence-iso-scope'`).Scan(&marks); err != nil || marks != 1 {
 			t.Fatalf("isolated schema %s holds %d marks for the old-writer insert (err %v), want 1 in the function's own schema", schema, marks, err)
