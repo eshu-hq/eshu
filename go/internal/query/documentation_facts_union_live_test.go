@@ -10,6 +10,7 @@ package query
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"reflect"
@@ -61,6 +62,10 @@ func legacyDocumentationFactsActiveJoinSQL(filter documentationFactFilter) (stri
 			COALESCE(fact_records.payload->>'target_uri', '')
 		) LIKE $%d`, len(args)))
 	}
+	if filter.UpdatedSince != nil {
+		args = append(args, *filter.UpdatedSince)
+		clauses = append(clauses, fmt.Sprintf("fact_records.observed_at >= $%d", len(args)))
+	}
 	clauses, args = appendDocumentationAuthorizationClause(
 		clauses,
 		args,
@@ -109,20 +114,26 @@ func TestDocumentationFactsUnionMatchesLegacyAndUsesIndexesLive(t *testing.T) {
 	seedDocumentationFactsUnionExtras(t, ctx, db)
 
 	t.Run("differential equivalence across all 7 kinds and pagination", func(t *testing.T) {
+		updatedSince := time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC)
 		for _, tc := range []struct {
-			name   string
-			filter documentationFactFilter
+			name        string
+			filter      documentationFactFilter
+			wantMinRows int
+			wantMaxRows int
 		}{
-			{"repo full page", documentationFactFilter{Repository: docFactsCollectedTarget, Limit: 100}},
-			{"repo limit 5 offset 0", documentationFactFilter{Repository: docFactsCollectedTarget, Limit: 5, Offset: 0}},
-			{"repo limit 5 offset 3", documentationFactFilter{Repository: docFactsCollectedTarget, Limit: 5, Offset: 3}},
-			{"repo limit 5 offset 10", documentationFactFilter{Repository: docFactsCollectedTarget, Limit: 5, Offset: 10}},
-			{"repo limit 5 offset 45", documentationFactFilter{Repository: docFactsCollectedTarget, Limit: 5, Offset: 45}},
-			{"repo with source_id", documentationFactFilter{Repository: docFactsCollectedTarget, SourceID: "doc-source:union-target", Limit: 20}},
-			{"repo with query", documentationFactFilter{Repository: docFactsCollectedTarget, Query: "runbook", Limit: 20}},
-			{"repo with granted scope", documentationFactFilter{Repository: docFactsCollectedTarget, AllowedScopeIDs: []string{docFactsCollectedScope}, Limit: 20}},
-			{"repo with denied scope", documentationFactFilter{Repository: docFactsCollectedTarget, AllowedScopeIDs: []string{"scope:docfacts-collected-0002"}, Limit: 20}},
-			{"service target", documentationFactFilter{ServiceID: "service:union-payments", Limit: 20}},
+			{"repo full page", documentationFactFilter{Repository: docFactsCollectedTarget, Limit: 100}, 51, 51},
+			{"repo limit 5 offset 0", documentationFactFilter{Repository: docFactsCollectedTarget, Limit: 5, Offset: 0}, 6, 6},
+			{"repo limit 5 offset 3", documentationFactFilter{Repository: docFactsCollectedTarget, Limit: 5, Offset: 3}, 6, 6},
+			{"repo limit 5 offset 10", documentationFactFilter{Repository: docFactsCollectedTarget, Limit: 5, Offset: 10}, 6, 6},
+			{"repo limit 5 offset 45", documentationFactFilter{Repository: docFactsCollectedTarget, Limit: 5, Offset: 45}, 6, 6},
+			{"repo with source_id", documentationFactFilter{Repository: docFactsCollectedTarget, SourceID: "doc-source:union-target", Limit: 20}, 5, 5},
+			{"repo with query", documentationFactFilter{Repository: docFactsCollectedTarget, Query: "runbook", Limit: 20}, 5, 5},
+			{"repo with updated_since", documentationFactFilter{Repository: docFactsCollectedTarget, UpdatedSince: &updatedSince, Limit: 20}, 5, 5},
+			{"repo with granted scope", documentationFactFilter{Repository: docFactsCollectedTarget, AllowedScopeIDs: []string{docFactsCollectedScope}, Limit: 20}, 21, 21},
+			{"repo with denied scope", documentationFactFilter{Repository: docFactsCollectedTarget, AllowedScopeIDs: []string{"scope:docfacts-collected-0002"}, Limit: 20}, 0, 0},
+			{"repo with granted repository id", documentationFactFilter{Repository: docFactsCollectedTarget, AllowedRepositoryIDs: []string{docFactsCollectedTarget}, Limit: 20}, 21, 21},
+			{"repo with denied repository id", documentationFactFilter{Repository: docFactsCollectedTarget, AllowedRepositoryIDs: []string{"repository:decoy-9999"}, Limit: 20}, 0, 0},
+			{"service target", documentationFactFilter{ServiceID: "service:union-payments", Limit: 20}, 1, 1},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				newSQL, newArgs := buildDocumentationFactsSQL(tc.filter)
@@ -135,6 +146,9 @@ func TestDocumentationFactsUnionMatchesLegacyAndUsesIndexesLive(t *testing.T) {
 				if !reflect.DeepEqual(got, want) {
 					t.Fatalf("%s differs from legacy 7-kind read\n got  (%d): %v\n want (%d): %v",
 						tc.name, len(got), factIDs(got), len(want), factIDs(want))
+				}
+				if len(got) < tc.wantMinRows || len(got) > tc.wantMaxRows {
+					t.Fatalf("%s returned %d rows, want [%d, %d]", tc.name, len(got), tc.wantMinRows, tc.wantMaxRows)
 				}
 			})
 		}
@@ -256,6 +270,56 @@ func TestDocumentationFactsUnionMatchesLegacyAndUsesIndexesLive(t *testing.T) {
 		}
 		if len(missing.Facts) != 0 {
 			t.Fatalf("missing bare repo ID returned %d facts, want 0", len(missing.Facts))
+		}
+
+		// Scoped-token isolation: an ungranted existing bare repo ID (and its
+		// canonical form) must NOT resolve or disclose scope_not_found, and
+		// must return the byte-identical label/states response as a nonexistent
+		// bare repo ID.
+		handler := &DocumentationHandler{Content: reader, Profile: ProfileProduction}
+		scopedToken := &AuthContext{
+			Mode:            AuthModeScoped,
+			TenantID:        "tenant-a",
+			WorkspaceID:     "workspace-a",
+			AllowedScopeIDs: []string{docFactsCollectedScope},
+		}
+		encodeLabel := func(target string) string {
+			t.Helper()
+			data, resp, _ := documentationFactsScopedGET(t, handler, target, scopedToken)
+			if n := len(data["facts"].([]any)); n != 0 {
+				t.Fatalf("%s returned %d facts to ungranted token, want 0", target, n)
+			}
+			raw, err := json.Marshal(map[string]any{
+				"states":             data["states"],
+				"generation_binding": data["generation_binding"],
+				"freshness":          resp.Truth.Freshness,
+			})
+			if err != nil {
+				t.Fatalf("marshal label for %s: %v", target, err)
+			}
+			return string(raw)
+		}
+		wantMissing := encodeLabel("/api/v0/documentation/facts?repo=r_missing0")
+		for _, target := range []string{
+			"/api/v0/documentation/facts?repo=r_deadbeef",
+			"/api/v0/documentation/facts?repo=repository:r_deadbeef",
+		} {
+			if gotLabel := encodeLabel(target); gotLabel != wantMissing {
+				t.Fatalf("ungranted %s label differs from nonexistent bare repo ID\n got  %s\n want %s",
+					target, gotLabel, wantMissing)
+			}
+		}
+
+		// Granted bare repo ID resolves cleanly even when an ungranted sibling
+		// scope (@release) exists for the same repository.
+		grantedAmbig, ok := resolveDocumentationRepositoryScope(ctx, reader.db, documentationFactFilter{
+			Repository:      "r_ambig001",
+			AllowedScopeIDs: []string{"git-repository-scope:repository:r_ambig001"},
+			Limit:           10,
+		})
+		if !ok || grantedAmbig.ScopeID != "git-repository-scope:repository:r_ambig001" {
+			t.Fatalf("granted bare repo ID with ungranted sibling = %+v (ok=%v), want resolved git-repository-scope:repository:r_ambig001",
+				grantedAmbig, ok)
 		}
 	})
 }

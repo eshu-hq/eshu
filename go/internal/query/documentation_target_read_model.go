@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
@@ -386,7 +387,11 @@ func buildDocumentationFactsTargetUnionSQL(
 	if offset < 0 {
 		offset = 0
 	}
-	args = append(args, limit+offset+1, limit+1, offset)
+	branchLimit := math.MaxInt
+	if offset <= math.MaxInt-limit-1 {
+		branchLimit = limit + offset + 1
+	}
+	args = append(args, branchLimit, limit+1, offset)
 	branchLimitParam := len(args) - 2
 	outerLimitParam := len(args) - 1
 	offsetParam := len(args)

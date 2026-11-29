@@ -6,6 +6,7 @@ package query
 import (
 	"context"
 	"fmt"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -93,6 +94,17 @@ func TestBuildDocumentationFactsSQLSplitsActiveJoinTargetRefsByPartialIndex(t *t
 			wantOuterLimit:  8,
 			wantOffset:      14,
 		},
+		{
+			name: "large offset clamps branch limit without overflow",
+			filter: documentationFactFilter{
+				Repository: "repository:r_12345678",
+				Limit:      10,
+				Offset:     math.MaxInt,
+			},
+			wantBranchLimit: math.MaxInt,
+			wantOuterLimit:  11,
+			wantOffset:      math.MaxInt,
+		},
 	}
 
 	collectedKinds := "'" + docs.DocumentFactKind + "', '" + docs.SectionFactKind + "', '" + docs.LinkFactKind + "'"
@@ -111,30 +123,13 @@ func TestBuildDocumentationFactsSQLSplitsActiveJoinTargetRefsByPartialIndex(t *t
 			}
 
 			expectedKinds := []struct {
-				name       string
-				wantClause string
-				forbid     []string
+				name, wantClause string
+				forbid           []string
 			}{
-				{
-					name:       "collected GIN",
-					wantClause: "fact_records.fact_kind IN (" + collectedKinds + ")",
-					forbid:     []string{docs.EntityMentionFactKind, docs.ClaimCandidateFactKind, semantic.SemanticDocumentationObservationFactKind, docs.SourceFactKind},
-				},
-				{
-					name:       "target GIN",
-					wantClause: "fact_records.fact_kind IN (" + targetKinds + ")",
-					forbid:     []string{docs.DocumentFactKind, docs.SectionFactKind, docs.LinkFactKind, semantic.SemanticDocumentationObservationFactKind, docs.SourceFactKind},
-				},
-				{
-					name:       "semantic GIN",
-					wantClause: "fact_records.fact_kind = " + semanticKind,
-					forbid:     []string{docs.DocumentFactKind, docs.SectionFactKind, docs.LinkFactKind, docs.EntityMentionFactKind, docs.ClaimCandidateFactKind, docs.SourceFactKind},
-				},
-				{
-					name:       "source partial index",
-					wantClause: "fact_records.fact_kind = " + sourceKind,
-					forbid:     []string{docs.DocumentFactKind, docs.SectionFactKind, docs.LinkFactKind, docs.EntityMentionFactKind, docs.ClaimCandidateFactKind, semantic.SemanticDocumentationObservationFactKind},
-				},
+				{"collected GIN", "fact_records.fact_kind IN (" + collectedKinds + ")", []string{docs.EntityMentionFactKind, docs.ClaimCandidateFactKind, semantic.SemanticDocumentationObservationFactKind, docs.SourceFactKind}},
+				{"target GIN", "fact_records.fact_kind IN (" + targetKinds + ")", []string{docs.DocumentFactKind, docs.SectionFactKind, docs.LinkFactKind, semantic.SemanticDocumentationObservationFactKind, docs.SourceFactKind}},
+				{"semantic GIN", "fact_records.fact_kind = " + semanticKind, []string{docs.DocumentFactKind, docs.SectionFactKind, docs.LinkFactKind, docs.EntityMentionFactKind, docs.ClaimCandidateFactKind, docs.SourceFactKind}},
+				{"source partial index", "fact_records.fact_kind = " + sourceKind, []string{docs.DocumentFactKind, docs.SectionFactKind, docs.LinkFactKind, docs.EntityMentionFactKind, docs.ClaimCandidateFactKind, semantic.SemanticDocumentationObservationFactKind}},
 			}
 
 			if len(args) < 3 {
@@ -144,8 +139,9 @@ func TestBuildDocumentationFactsSQLSplitsActiveJoinTargetRefsByPartialIndex(t *t
 			outerLimitParam := len(args) - 1
 			offsetParam := len(args)
 
-			if got := args[branchLimitParam-1]; got != tc.wantBranchLimit {
-				t.Fatalf("branch limit arg = %#v, want %d (args=%#v)", got, tc.wantBranchLimit, args)
+			branchLimit, ok := args[branchLimitParam-1].(int)
+			if !ok || branchLimit <= 0 || branchLimit != tc.wantBranchLimit {
+				t.Fatalf("branch limit arg = %#v, want positive %d (args=%#v)", args[branchLimitParam-1], tc.wantBranchLimit, args)
 			}
 			if got := args[outerLimitParam-1]; got != tc.wantOuterLimit {
 				t.Fatalf("outer limit arg = %#v, want %d (args=%#v)", got, tc.wantOuterLimit, args)
@@ -308,125 +304,182 @@ func (s *capturingDocRepoScopeReadStore) QueryContext(ctx context.Context, query
 // scope and repo ID, and stays fail-closed on ambiguous or missing scopes.
 func TestResolveDocumentationRepositoryScopeNormalizesBareRepoID(t *testing.T) {
 	t.Parallel()
+	const scopeID = "git-repository-scope:repository:r_12345678"
+	const repoID = "repository:r_12345678"
+	singleRow := [][]string{{scopeID, repoID}}
 
-	t.Run("bare r_hash resolves to git-repository-scope and canonical repo ID", func(t *testing.T) {
-		t.Parallel()
-		store := &capturingDocRepoScopeReadStore{
-			stubDocRepoScopeReadStore: stubDocRepoScopeReadStore{
-				rows: [][]string{{"git-repository-scope:repository:r_12345678", "repository:r_12345678"}},
+	for _, tc := range []struct {
+		name         string
+		repo         string
+		rows         [][]string
+		wantResolved bool
+		wantScopeID  string
+		wantRepo     string
+		wantArgs     []any
+		checkSQL     bool
+	}{
+		{
+			name: "bare r_hash resolves to git-repository-scope and canonical repo ID",
+			repo: "r_12345678", rows: singleRow, wantResolved: true, wantScopeID: scopeID, wantRepo: repoID,
+			wantArgs: []any{"r_12345678", repoID, scopeID}, checkSQL: true,
+		},
+		{
+			name: "canonical repository:r_hash also probes git-repository-scope",
+			repo: repoID, rows: singleRow, wantResolved: true, wantScopeID: scopeID, wantRepo: repoID,
+			wantArgs: []any{repoID, repoID, scopeID},
+		},
+		{
+			name: "git-repository-scope id does not widen to other ref scopes",
+			repo: scopeID, rows: singleRow, wantResolved: true, wantScopeID: scopeID, wantRepo: scopeID,
+			wantArgs: []any{scopeID, scopeID, scopeID},
+		},
+		{
+			name: "ambiguous bare repo ID stays fail-closed",
+			repo: "r_ambig001",
+			rows: [][]string{
+				{"git-repository-scope:repository:r_ambig001", "repository:r_ambig001"},
+				{"git-repository-scope:repository:r_ambig001@release", "repository:r_ambig001"},
 			},
-		}
-		got, resolved := resolveDocumentationRepositoryScope(
-			context.Background(), store, documentationFactFilter{Repository: "r_12345678", Limit: 10},
-		)
-		if !resolved {
-			t.Fatal("bare repo ID did not resolve")
-		}
-		if got.ScopeID != "git-repository-scope:repository:r_12345678" {
-			t.Fatalf("ScopeID = %q, want %q", got.ScopeID, "git-repository-scope:repository:r_12345678")
-		}
-		if got.Repository != "repository:r_12345678" {
-			t.Fatalf("Repository = %q, want %q", got.Repository, "repository:r_12345678")
-		}
-		wantArgs := []any{"r_12345678", "repository:r_12345678", "git-repository-scope:repository:r_12345678"}
-		if !reflect.DeepEqual(store.lastArgs, wantArgs) {
-			t.Fatalf("lookup args = %#v, want %#v", store.lastArgs, wantArgs)
-		}
-		for _, frag := range []string{
-			"scope_id IN ($1, $2, $3)",
-			"source_key IN ($1, $2)",
-			"payload->>'repo' IN ($1, $2)",
-			"payload->>'repo_id' IN ($1, $2)",
-			"LIMIT 2",
-		} {
-			if !strings.Contains(store.lastQuery, frag) {
-				t.Fatalf("lookup SQL missing %q:\n%s", frag, store.lastQuery)
+		},
+		{name: "missing bare repo ID stays fail-closed", repo: "r_missing0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			before := documentationFactFilter{Repository: tc.repo, Limit: 10}
+			store := &capturingDocRepoScopeReadStore{stubDocRepoScopeReadStore: stubDocRepoScopeReadStore{rows: tc.rows}}
+			got, resolved := resolveDocumentationRepositoryScope(context.Background(), store, before)
+			if resolved != tc.wantResolved {
+				t.Fatalf("resolved = %v, want %v", resolved, tc.wantResolved)
+			}
+			if !tc.wantResolved {
+				if !reflect.DeepEqual(got, before) {
+					t.Fatalf("unresolved filter mutated: %#v", got)
+				}
+				return
+			}
+			if got.ScopeID != tc.wantScopeID || got.Repository != tc.wantRepo {
+				t.Fatalf("got = (%q, %q), want (%q, %q)", got.ScopeID, got.Repository, tc.wantScopeID, tc.wantRepo)
+			}
+			if !reflect.DeepEqual(store.lastArgs, tc.wantArgs) {
+				t.Fatalf("lookup args = %#v, want %#v", store.lastArgs, tc.wantArgs)
+			}
+			if tc.checkSQL {
+				for _, frag := range []string{
+					"scope_id IN ($1, $2, $3)", "source_key IN ($1, $2)",
+					"payload->>'repo' IN ($1, $2)", "payload->>'repo_id' IN ($1, $2)", "LIMIT 2",
+				} {
+					if !strings.Contains(store.lastQuery, frag) {
+						t.Fatalf("lookup SQL missing %q:\n%s", frag, store.lastQuery)
+					}
+				}
+			}
+		})
+	}
+}
+
+type scopedDocRepoScopeRow struct{ scopeID, canonical, repo, repoID string }
+
+type grantAwareDocRepoScopeReadStore struct {
+	stubDocRepoScopeReadStore
+	allRows   []scopedDocRepoScopeRow
+	lastQuery string
+	lastArgs  []any
+}
+
+func (s *grantAwareDocRepoScopeReadStore) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	s.lastQuery, s.lastArgs = query, append([]any(nil), args...)
+	granted := map[string]struct{}{}
+	hasGrantClause := strings.Contains(query, "ingestion_scopes.scope_id IN ($4")
+	if hasGrantClause && len(args) > 3 {
+		for _, a := range args[3:] {
+			if v, ok := a.(string); ok {
+				granted[v] = struct{}{}
 			}
 		}
-	})
+	}
+	matched := make([][]string, 0, 2)
+	for _, r := range s.allRows {
+		if hasGrantClause {
+			_, okS := granted[r.scopeID]
+			_, okR := granted[r.repo]
+			_, okID := granted[r.repoID]
+			if !okS && !okR && !okID {
+				continue
+			}
+		}
+		matched = append(matched, []string{r.scopeID, r.canonical})
+		if len(matched) == 2 {
+			break
+		}
+	}
+	s.rows = matched
+	return s.stubDocRepoScopeReadStore.QueryContext(ctx, query, args...)
+}
 
-	t.Run("canonical repository:r_hash also probes git-repository-scope", func(t *testing.T) {
-		t.Parallel()
-		store := &capturingDocRepoScopeReadStore{
-			stubDocRepoScopeReadStore: stubDocRepoScopeReadStore{
-				rows: [][]string{{"git-repository-scope:repository:r_12345678", "repository:r_12345678"}},
-			},
-		}
-		got, resolved := resolveDocumentationRepositoryScope(
-			context.Background(), store, documentationFactFilter{Repository: "repository:r_12345678", Limit: 10},
-		)
-		if !resolved {
-			t.Fatal("canonical repo ID did not resolve")
-		}
-		if got.ScopeID != "git-repository-scope:repository:r_12345678" || got.Repository != "repository:r_12345678" {
-			t.Fatalf("got = %+v, want scope git-repository-scope:repository:r_12345678 and repo repository:r_12345678", got)
-		}
-		wantArgs := []any{"repository:r_12345678", "repository:r_12345678", "git-repository-scope:repository:r_12345678"}
-		if !reflect.DeepEqual(store.lastArgs, wantArgs) {
-			t.Fatalf("lookup args = %#v, want %#v", store.lastArgs, wantArgs)
-		}
-	})
-
-	t.Run("git-repository-scope id does not widen to other ref scopes", func(t *testing.T) {
-		t.Parallel()
-		store := &capturingDocRepoScopeReadStore{
-			stubDocRepoScopeReadStore: stubDocRepoScopeReadStore{
-				rows: [][]string{{"git-repository-scope:repository:r_12345678", "repository:r_12345678"}},
-			},
-		}
-		got, resolved := resolveDocumentationRepositoryScope(
-			context.Background(), store, documentationFactFilter{Repository: "git-repository-scope:repository:r_12345678", Limit: 10},
-		)
-		if !resolved {
-			t.Fatal("explicit scope ID did not resolve")
-		}
-		if got.ScopeID != "git-repository-scope:repository:r_12345678" {
-			t.Fatalf("ScopeID = %q", got.ScopeID)
-		}
-		// Id-form caller already named the scope ID: keep Repository unchanged.
-		if got.Repository != "git-repository-scope:repository:r_12345678" {
-			t.Fatalf("Repository = %q, want unchanged scope ID", got.Repository)
-		}
-		wantArgs := []any{
-			"git-repository-scope:repository:r_12345678",
-			"git-repository-scope:repository:r_12345678",
-			"git-repository-scope:repository:r_12345678",
-		}
-		if !reflect.DeepEqual(store.lastArgs, wantArgs) {
-			t.Fatalf("lookup args = %#v, want %#v", store.lastArgs, wantArgs)
-		}
-	})
-
-	t.Run("ambiguous bare repo ID stays fail-closed", func(t *testing.T) {
-		t.Parallel()
-		before := documentationFactFilter{Repository: "r_ambig001", Limit: 10}
-		store := &capturingDocRepoScopeReadStore{
-			stubDocRepoScopeReadStore: stubDocRepoScopeReadStore{
-				rows: [][]string{
-					{"git-repository-scope:repository:r_ambig001", "repository:r_ambig001"},
-					{"git-repository-scope:repository:r_ambig001@release", "repository:r_ambig001"},
-				},
-			},
-		}
-		got, resolved := resolveDocumentationRepositoryScope(context.Background(), store, before)
-		if resolved {
-			t.Fatal("ambiguous bare repo ID must not resolve")
-		}
-		if !reflect.DeepEqual(got, before) {
-			t.Fatalf("ambiguous filter mutated: %#v", got)
-		}
-	})
-
-	t.Run("missing bare repo ID stays fail-closed", func(t *testing.T) {
-		t.Parallel()
-		before := documentationFactFilter{Repository: "r_missing0", Limit: 10}
-		store := &capturingDocRepoScopeReadStore{}
-		got, resolved := resolveDocumentationRepositoryScope(context.Background(), store, before)
-		if resolved {
-			t.Fatal("missing bare repo ID must not resolve")
-		}
-		if !reflect.DeepEqual(got, before) {
-			t.Fatalf("missing filter mutated: %#v", got)
-		}
-	})
+func TestResolveDocumentationRepositoryScopeEnforcesScopedGrants(t *testing.T) {
+	t.Parallel()
+	secret := scopedDocRepoScopeRow{"git-repository-scope:repository:r_secret01", "repository:r_secret01", "", "repository:r_secret01"}
+	sharedMain := scopedDocRepoScopeRow{"git-repository-scope:repository:r_shared01", "repository:r_shared01", "", "repository:r_shared01"}
+	sharedRel := scopedDocRepoScopeRow{"git-repository-scope:repository:r_shared01@release", "repository:r_shared01", "", "repository:r_shared01"}
+	for _, tc := range []struct {
+		name         string
+		rows         []scopedDocRepoScopeRow
+		filter       documentationFactFilter
+		wantResolved bool
+		wantScopeID  string
+		wantRepo     string
+		wantArgs     []any
+	}{
+		{
+			name:     "ungranted bare repo ID does not resolve",
+			rows:     []scopedDocRepoScopeRow{secret},
+			filter:   documentationFactFilter{Repository: "r_secret01", AllowedRepositoryIDs: []string{"repository:r_allowed1"}, Limit: 10},
+			wantArgs: []any{"r_secret01", "repository:r_secret01", secret.scopeID, "repository:r_allowed1"},
+		},
+		{
+			name:         "granted bare repo ID resolves with ungranted sibling scope",
+			rows:         []scopedDocRepoScopeRow{sharedMain, sharedRel},
+			filter:       documentationFactFilter{Repository: "r_shared01", AllowedScopeIDs: []string{sharedMain.scopeID}, Limit: 10},
+			wantResolved: true,
+			wantScopeID:  sharedMain.scopeID,
+			wantRepo:     "repository:r_shared01",
+			wantArgs:     []any{"r_shared01", "repository:r_shared01", sharedMain.scopeID, sharedMain.scopeID},
+		},
+		{
+			name:     "ungranted canonical repository id does not resolve",
+			rows:     []scopedDocRepoScopeRow{secret},
+			filter:   documentationFactFilter{Repository: "repository:r_secret01", AllowedScopeIDs: []string{"scope:confluence-eng"}, Limit: 10},
+			wantArgs: []any{"repository:r_secret01", "repository:r_secret01", secret.scopeID, "scope:confluence-eng"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			store := &grantAwareDocRepoScopeReadStore{allRows: tc.rows}
+			got, resolved := resolveDocumentationRepositoryScope(context.Background(), store, tc.filter)
+			if resolved != tc.wantResolved {
+				t.Fatalf("resolved = %v, want %v (got=%+v, query=%s)", resolved, tc.wantResolved, got, store.lastQuery)
+			}
+			if !tc.wantResolved {
+				if got.ScopeID != "" || !reflect.DeepEqual(got, tc.filter) {
+					t.Fatalf("ungranted filter mutated: %+v", got)
+				}
+			} else if got.ScopeID != tc.wantScopeID || got.Repository != tc.wantRepo {
+				t.Fatalf("got = (%q, %q), want (%q, %q)", got.ScopeID, got.Repository, tc.wantScopeID, tc.wantRepo)
+			}
+			if !reflect.DeepEqual(store.lastArgs, tc.wantArgs) {
+				t.Fatalf("lookup args = %#v, want %#v", store.lastArgs, tc.wantArgs)
+			}
+			for _, frag := range []string{
+				"(scope_id IN ($1, $2, $3)",
+				"OR payload->>'repo_id' IN ($1, $2))",
+				"AND (ingestion_scopes.scope_id IN ($4)",
+				"ingestion_scopes.payload->>'repo' IN ($4)",
+				"ingestion_scopes.payload->>'repo_id' IN ($4)",
+			} {
+				if !strings.Contains(store.lastQuery, frag) {
+					t.Fatalf("scoped lookup SQL missing %q:\n%s", frag, store.lastQuery)
+				}
+			}
+		})
+	}
 }
