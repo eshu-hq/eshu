@@ -185,7 +185,7 @@ password-auth PostgreSQL; it skips without the DSN and never checks the
 migration ledger. The live tests in `mutation_postgres_test.go`,
 `replay_postgres_test.go`, and `collector_failure_postgres_test.go` need
 `ESHU_POSTGRES_DSN` pointing at a database bootstrapped by core at the
-pinned commit plus `ESHU_POSTGRES_DISPOSABLE=1`; each skips without those
+pinned commit plus ESHU_POSTGRES_DISPOSABLE=1; each skips without those
 two variables and fails, not skips, when the migration ledger is missing.
 None of these live tests is readiness-enrolled: the readiness runner executes the parent module
 only. CI runs them in the `go-core` job through
