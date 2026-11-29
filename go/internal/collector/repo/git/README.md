@@ -64,12 +64,17 @@ generation, which re-emits id keys.
 
 File fact ids (`<repository ID>:<relative path>`) never depend on how the
 checkout directory was spelled. `model.RepositoryRelativePath` absolutizes
-the repository root and the file path and resolves symlinks on both before
-`filepath.Rel` (#7998): a checkout reached through a symlinked parent (macOS
-`/var` to `/private/var`) emits the same `graph_id` values as the direct
-path instead of a run of `../` segments.
-`TestFileGraphIDStableThroughSymlinkedCheckoutRoot` snapshots one repository
-through both spellings and requires identical file `graph_id` values.
+the repository root and the file path, takes the direct `filepath.Rel` when
+both inputs already share a root spelling, and otherwise resolves symlinks
+on the repository root and only the parent directory of the file path
+(#7998, #11829): a checkout reached through a symlinked parent (macOS `/var`
+to `/private/var`) emits the same `graph_id` values as the direct path
+instead of a run of `../` segments, while admitted in-repo file symlinks
+keep their own repository-relative paths instead of collapsing onto their
+targets. `TestFileGraphIDStableThroughSymlinkedCheckoutRoot` snapshots one
+repository through both spellings and requires identical file `graph_id`
+values; `TestInRepoSymlinkPreservesFileFactsAndAvoidsStreamDrop` pins
+per-link file facts and clean runtime handoff.
 
 | Build | ns/op (median) | B/op | allocs/op |
 | --- | --- | --- | --- |

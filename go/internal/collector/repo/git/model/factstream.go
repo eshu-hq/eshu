@@ -81,19 +81,57 @@ func FactEnvelope(
 }
 
 // RepositoryRelativePath returns the slash-separated path of filePath inside
-// the repository rooted at repoPath. Both inputs resolve through symlinks
-// the same way before the relative path is computed, so a checkout reached
-// through a symlinked parent (macOS /var -> /private/var, #7998) yields the
-// same file graph_id as the direct spelling instead of a run of ../
-// segments. Resolution is best effort: a path that no longer exists
-// resolves through its longest existing parent rather than failing the
-// fact.
+// the repository rooted at repoPath.
+//
+// In-repo file symlinks keep their own repository-relative path instead of
+// being dereferenced onto their target (#11829): discovery and parsing keep
+// each admitted symlink under its own path, so dereferencing filePath here
+// would collapse symlinked file facts and runtime-handoff maps onto the target
+// path.
+//
+// When repoPath and filePath spell the checkout root differently because of a
+// symlinked parent directory (macOS /var -> /private/var, #7998), the
+// repository root and only the parent directory of filePath resolve through
+// symlinks so both sides share one root spelling without following a leaf
+// symlink. Resolution is best effort: a path that no longer exists resolves
+// through its longest existing parent rather than failing the fact (#8077).
 func RepositoryRelativePath(repoPath string, filePath string) string {
-	relativePath, err := filepath.Rel(canonicalPathForRel(repoPath), canonicalPathForRel(filePath))
+	absRepo := absoluteCleanPath(repoPath)
+	absFile := absoluteCleanPath(filePath)
+	if relativePath, ok := cleanRelativeInside(absRepo, absFile); ok {
+		return relativePath
+	}
+
+	canonicalRepo := canonicalPathForRel(absRepo)
+	if relativePath, ok := cleanRelativeInside(canonicalRepo, absFile); ok {
+		return relativePath
+	}
+
+	canonicalFile := filepath.Join(canonicalPathForRel(filepath.Dir(absFile)), filepath.Base(absFile))
+	relativePath, err := filepath.Rel(canonicalRepo, canonicalFile)
 	if err != nil {
 		return filepath.Base(filePath)
 	}
 	return filepath.ToSlash(relativePath)
+}
+
+func absoluteCleanPath(path string) string {
+	if absolute, err := filepath.Abs(path); err == nil {
+		return absolute
+	}
+	return filepath.Clean(path)
+}
+
+func cleanRelativeInside(base string, target string) (string, bool) {
+	relativePath, err := filepath.Rel(base, target)
+	if err != nil {
+		return "", false
+	}
+	slash := filepath.ToSlash(relativePath)
+	if slash == "" || slash == ".." || strings.HasPrefix(slash, "../") || strings.HasPrefix(slash, "/") {
+		return "", false
+	}
+	return slash, true
 }
 
 // canonicalPathForRel absolutizes path and resolves symlinks so both
