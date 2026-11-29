@@ -8,9 +8,10 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 1. `doc.go` — package contract.
 2. `grant.go` — the `Grant` row and what `Grant.Statement` refuses.
 3. `operation.go` — the registry.
-4. `retire_unclaimed.go`, `replay.go`, `reopen.go` — the mounts and their
-   manifests; `replay_ledger.go` — the `admin_replay_requests` rows replay
-   and reopen share.
+4. `retire_unclaimed.go`, `acknowledge.go`, `replay.go`, `reopen.go` — the
+   mounts and their manifests; `replay_ledger.go` — the
+   `admin_replay_requests` rows replay and reopen share; `reader.go` — the
+   collector-failure reader and its manifest.
 5. `probe.go`, `probe_read.go`, `probe_evaluate.go` — the schema probe:
    surface, its only SQL, and the pure evaluation.
 6. `go/internal/query/admin/mutation_mounts.go` — the guarded mounts this
@@ -27,6 +28,16 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   read `configuration`, `last_failure_message` or `last_failure_status_code`.
 - **Separate audit role.** No operation manifest touches
   `governance_audit_events`; the audit manifest touches nothing else.
+- **No configuration, ever.** The acknowledge mount and the reader use
+  `NewProjectedTerminalFailureAckStore`, never `NewTerminalFailureAckStore`,
+  whose instance read selects `collector_instances.configuration`. A
+  not-current projection is a 500, never a default.
+- **The acknowledge role reads what it writes.** The upsert's `DO UPDATE`
+  reads every `EXCLUDED` column, so SELECT on all 11 acknowledgement columns,
+  `reason` and `actor_id_hash` included, is measured as necessary. Do not
+  rewrite core's upsert to hide them. The reader never holds `actor_id_hash`.
+- **Idempotency key stays mandatory.** The ledger-backed routes require the
+  body `idempotency_key`; a mount never relaxes it.
 - **The registry lists only proven operations.** Add an operation together
   with its live least-privilege scenario. Never add a placeholder row: an
   empty manifest reads as "needs nothing".
@@ -52,12 +63,15 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   path or a name without `.sql`. It never changes the rendered GRANT.
   Remove the row, and its `RetiredBy`, in its own PR once every target
   environment has applied the migration.
+- **Seed through the coordinator.** The collector-failure proofs make every
+  projection current with `RepairCollectorInstanceProjections` and assert the
+  hosted row's `extension_hosted` is TRUE before any request.
 - **Seed every trigger path.** The retire proof must seed a
   `scanner_worker` instance with a scanner image attempt chain, or the
   attempt trigger's rows look unneeded.
-- **Account for triggers.** A new UPDATE trigger on a table a manifest
-  updates turns the trigger-accounting test red. Reassess the manifest; do
-  not edit the expected set by hand. Replay and reopen use
+- **Account for triggers.** A new INSERT or UPDATE trigger on a table a
+  manifest writes turns the trigger-accounting test red. Reassess the
+  manifest; do not edit the expected set by hand. Replay and reopen use
   `requireWriteTriggersAccounted`, which also covers INSERT triggers and
   takes catalog-checked exemptions (definer, columns, when, fires) for
   triggers that need no privilege. Change a pinned trigger text or body
@@ -100,6 +114,8 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   and injects it.
 - Serializing calls, shrinking pools, or retrying to hide a permission
   failure. The manifest carries the grant.
+- Granting `configuration` or a table-level SELECT to make the projected
+  store pass. Repair the projection instead (`RepairCollectorInstanceProjections`).
 - Putting mount behavior in `go/coreserve`. It re-exports this package.
 - Classifying migration SQL, or hand-keeping a per-operation migration
   floor, in the probe. A forgotten bump passes silently.
@@ -113,14 +129,21 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   trigger row that only a generic plan needs. Fix: compare the role's grants
   with the manifest, for example with `has_column_privilege`.
 - Symptom: the trigger-accounting test fails after a migration. Cause: a new
-  UPDATE trigger on an updated table, or a changed trigger a replay or
-  reopen exemption pins. Fix: find what its function reads and writes, add
-  rows under live proof, or re-justify the exemption against the new text.
+  INSERT or UPDATE trigger on a written table, or a changed trigger a
+  replay or reopen exemption pins. Fix: find what its function reads and
+  writes, add rows under live proof, or re-justify the exemption against
+  the new text.
 - Symptom: the shape coverage test in shapes_test.go or
   `TestRelationShapesRegenerateLive` fails. Cause: a manifest column was
   added or removed, or a migration changed a manifest column. Fix:
   regenerate with `-update-shapes` and review the diff. A type change is
   breaking for a satellite on an older pin.
+- Symptom: the acknowledge route or a collector-failure read answers 500
+  and the span names "collector instance projection is not current". Cause:
+  an enabled instance's configuration changed without its projection (an
+  older coordinator or a direct write), or a fenced owned row. Fix: let the
+  coordinator's repair sweep run; see
+  `go/internal/storage/postgres/terminal-failure-acknowledgement.md`.
 - Symptom: a probe reports `incompatible` with `LedgerRead` false. Cause:
   the role lacks `SchemaProbeGrants`, or the database has no ledger (an
   untracked bootstrap). Fix: grant the probe rows, or bootstrap through the
