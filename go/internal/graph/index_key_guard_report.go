@@ -49,6 +49,20 @@ func UnanalyzedIndexWrites(cypher string) (refs []UnanalyzedIndexWrite, first bo
 	return plan.unanalyzed, cached && plan.warned.CompareAndSwap(false, true)
 }
 
+// ResetUnanalyzedWarningForTest re-arms the once-per-process first-sighting
+// signal UnanalyzedIndexWrites returns for cypher, so the next call reports
+// first=true again. Production keeps the signal sticky so a hot writer logs
+// one WARN per distinct statement; a test that asserts that WARN needs the
+// statement un-warned before it runs (stress runs at -count above 1 repeat
+// the same statement in one process) and wants it un-warned again afterward.
+// It touches only cypher's cached plan, so parallel tests that use distinct
+// statements do not interfere. Test-only.
+func ResetUnanalyzedWarningForTest(cypher string) {
+	if hit, ok := indexWritePlans.Load(cypher); ok {
+		hit.(*indexWritePlan).warned.Store(false)
+	}
+}
+
 // unanalyzedWrites lists the schema-indexed labels the statement writes that
 // the parse could not fully read.
 func unanalyzedWrites(cypher string, keywords []cypherKeyword, vars map[string]*indexWriteVar, order []string) []UnanalyzedIndexWrite {

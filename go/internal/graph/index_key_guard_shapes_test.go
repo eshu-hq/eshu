@@ -174,6 +174,8 @@ func TestUnanalyzedIndexWritesFirstSightingOnce(t *testing.T) {
 	t.Parallel()
 
 	cypher := "UNWIND $rows AS row\nMERGE (módulo:Module {name: row.name}) // first-sighting"
+	ResetUnanalyzedWarningForTest(cypher)
+	t.Cleanup(func() { ResetUnanalyzedWarningForTest(cypher) })
 	refs, first := UnanalyzedIndexWrites(cypher)
 	if len(refs) == 0 || !first {
 		t.Fatalf("first call refs=%+v first=%v, want refs and first=true", refs, first)
@@ -214,6 +216,8 @@ func TestUnanalyzedIndexWritesFirstSightingUnderConcurrency(t *testing.T) {
 	t.Parallel()
 
 	cypher := "UNWIND $rows AS row\nMERGE (módulo:Module {name: row.name}) // concurrent-sighting"
+	ResetUnanalyzedWarningForTest(cypher)
+	t.Cleanup(func() { ResetUnanalyzedWarningForTest(cypher) })
 	const callers = 32
 	firsts := make(chan bool, callers)
 	var wg sync.WaitGroup
