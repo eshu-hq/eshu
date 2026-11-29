@@ -8,15 +8,20 @@ import (
 )
 
 // TestSupplyChainImpactWriterRewritesEveryRowOfAnUnchangedFullRerunLive pins
-// today's write amplification (#10972) so a change to it is deliberate. A
-// genuine full rerun of a scope whose evidence did not change derives the same
-// findings: the content digest of every row is unchanged and the winners dirty
-// capture stages nothing (dirtyIdentifiersToCapture, core/winners_keyed.go:198).
-// But the finding upsert (factwrite.BatchInsertVersionedQuery,
-// reducer/factwrite/batch_insert_versioned.go:130-146) has no content-equality
-// guard, so the rerun still rewrites every row: a new xmin per row. If a future
-// change skips identical rows, this test fails on purpose; update it and the
-// HOLDER_FANOUT_INFLIGHT.md note together.
+// the write amplification of a full rerun (#10972) so a change to it is
+// deliberate. A genuine full rerun of a scope whose evidence did not change
+// derives the same findings: the content digest of every row is unchanged and
+// the winners dirty capture stages nothing (dirtyIdentifiersToCapture,
+// core/winners_keyed.go:198). Since #10880 B3a the supports upsert, the only
+// store of a finding after PR-C2, carries a write-on-change guard that leaves
+// out the per-pass intent_id and cause
+// (supplyChainImpactSupportsGuardIgnoredPayloadKeys,
+// storage/postgres/supply_chain_impact_supports.go), so the rerun rewrites no
+// row: every support keeps its xmin. The test name keeps the pre-B3a contract it
+// replaced (every row got a new xmin through the fact upsert, which had no
+// content-equality guard). If a future change rewrites identical rows again,
+// this test fails on purpose; update it and the HOLDER_FANOUT_INFLIGHT.md note
+// together.
 func TestSupplyChainImpactWriterRewritesEveryRowOfAnUnchangedFullRerunLive(t *testing.T) {
 	const scope = "scope:10972:rewrite"
 	c := newConvergence(t, false)
@@ -43,7 +48,7 @@ func TestSupplyChainImpactWriterRewritesEveryRowOfAnUnchangedFullRerunLive(t *te
 	if staged := c.stagedFactMarks(watermark); staged != 0 {
 		t.Errorf("an unchanged full rerun staged %d winners dirty fact marks, want 0 (the capture is digest-gated)", staged)
 	}
-	if rewritten := changedKeys(xminBefore, c.findingXmins([]string{scope})); len(rewritten) != len(xminBefore) {
-		t.Errorf("an unchanged full rerun rewrote %d of %d rows (new xmin), want all %d: the finding upsert has no content-equality guard today; if that changed on purpose, update this pin and HOLDER_FANOUT_INFLIGHT.md", len(rewritten), len(xminBefore), len(xminBefore))
+	if rewritten := changedKeys(xminBefore, c.findingXmins([]string{scope})); len(rewritten) != 0 {
+		t.Errorf("an unchanged full rerun rewrote %d of %d rows (new xmin), want 0: the supports upsert guard skips a row whose derived columns and payload (without intent_id and cause) are unchanged (#10880 B3a); if the guard was removed on purpose, update this pin and HOLDER_FANOUT_INFLIGHT.md", len(rewritten), len(xminBefore))
 	}
 }
