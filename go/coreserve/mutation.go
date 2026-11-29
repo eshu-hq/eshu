@@ -65,14 +65,30 @@ const (
 	AdminMutationObjectTable = mutation.ObjectTable
 )
 
-// AdminMutationWorkflowRetireUnclaimed is the never-claimed workflow work
-// item retirement (eshu-hq/eshu-api#336), POST
-// /api/v0/admin/workflow-retire-unclaimed.
-const AdminMutationWorkflowRetireUnclaimed = mutation.WorkflowRetireUnclaimed
+// AdminMutationOperationID values, in registry order.
+const (
+	// AdminMutationWorkflowRetireUnclaimed is the never-claimed workflow
+	// work item retirement (eshu-hq/eshu-api#336), POST
+	// /api/v0/admin/workflow-retire-unclaimed.
+	AdminMutationWorkflowRetireUnclaimed = mutation.WorkflowRetireUnclaimed
+	// AdminMutationCollectorFailuresAcknowledge is the operator
+	// acknowledgement of a collector terminal failure
+	// (eshu-hq/eshu-api#320), POST
+	// /api/v0/admin/collector-failures/acknowledge.
+	AdminMutationCollectorFailuresAcknowledge = mutation.CollectorFailuresAcknowledge
+	// AdminMutationReplay is the terminal fact work item replay
+	// (eshu-hq/eshu-api#331), POST /api/v0/admin/replay.
+	AdminMutationReplay = mutation.Replay
+	// AdminMutationReopen is the completed reducer and shared-projection
+	// work reopen (eshu-hq/eshu-api#330), POST /api/v0/admin/reopen.
+	AdminMutationReopen = mutation.Reopen
+)
 
 // AdminMutationOperations returns every admin mutation operation whose
 // manifest has a live least-privilege proof, in stable order. v0.3.0 lists
-// only AdminMutationWorkflowRetireUnclaimed. The result is a deep copy.
+// four rows: AdminMutationWorkflowRetireUnclaimed,
+// AdminMutationCollectorFailuresAcknowledge, AdminMutationReplay, and
+// AdminMutationReopen, in that order. The result is a deep copy.
 func AdminMutationOperations() []AdminMutationOperation {
 	return mutation.Operations()
 }
@@ -98,4 +114,48 @@ func GovernanceAuditAppendGrants() []AdminMutationGrant {
 // panics in http.ServeMux.
 func MountAdminWorkflowRetireUnclaimed(mux *http.ServeMux, deps AdminMutationDeps) error {
 	return mutation.MountWorkflowRetireUnclaimed(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// MountAdminCollectorFailuresAcknowledge registers core's own POST
+// /api/v0/admin/collector-failures/acknowledge route on mux, behind core's
+// shared-principal guard. Core builds the projected acknowledgement store
+// and the idempotency ledger over deps.DB, as one role, so the role never
+// reads collector_instances.configuration. The two acknowledgement reads
+// are not mounted; see NewCollectorFailureReader. It adds no SQL, auth, or
+// telemetry of its own.
+//
+// The guard answers as for MountAdminWorkflowRetireUnclaimed. A nil
+// deps.DB still mounts the route, and a shared principal then gets 503
+// "collector terminal failure acknowledgement is not configured". A nil
+// mux is an error and registers nothing. Mounting twice on one mux panics
+// in http.ServeMux.
+func MountAdminCollectorFailuresAcknowledge(mux *http.ServeMux, deps AdminMutationDeps) error {
+	return mutation.MountCollectorFailuresAcknowledge(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// MountAdminReplay registers core's own POST /api/v0/admin/replay route on
+// mux, behind core's shared-principal guard and backed by core's Postgres
+// admin store over deps.DB. deps.Instruments reaches the handler and the
+// store, as in core. It adds no SQL, auth, or telemetry of its own.
+//
+// Replay and reopen share the admin_replay_requests idempotency ledger: a
+// key one of them used answers 409 on the other. The guard answers as for
+// MountAdminWorkflowRetireUnclaimed. A nil deps.DB still mounts the route,
+// and a shared principal then gets 503 "admin store not configured". A nil
+// mux is an error and registers nothing. Mounting twice on one mux panics
+// in http.ServeMux.
+func MountAdminReplay(mux *http.ServeMux, deps AdminMutationDeps) error {
+	return mutation.MountReplay(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// MountAdminReopen registers core's own POST /api/v0/admin/reopen route on
+// mux, behind core's shared-principal guard and backed by core's Postgres
+// admin store over deps.DB. deps.Instruments reaches the handler and the
+// store, as in core. It adds no SQL, auth, or telemetry of its own.
+//
+// Reopen shares the admin_replay_requests idempotency ledger with replay.
+// The guard and the nil-DB and nil-mux answers are those of
+// MountAdminReplay. Mounting twice on one mux panics in http.ServeMux.
+func MountAdminReopen(mux *http.ServeMux, deps AdminMutationDeps) error {
+	return mutation.MountReopen(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
 }

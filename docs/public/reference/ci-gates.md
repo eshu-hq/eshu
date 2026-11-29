@@ -40,7 +40,7 @@ An **Odù** is one of its scenarios: a set of recorded facts whose expected
 results are derived from the inputs rather than written by hand. See
 [the Ifá conformance platform](../concepts/ifa-conformance-platform.md).
 
-### Hygiene: Is the change well-formed? (44 gates)
+### Hygiene: Is the change well-formed? (45 gates)
 
 - `go-fmt` (blocking): Checks Go source is formatted with gofumpt so diffs stay consistent.
 - `go-lint` (blocking): Runs golangci-lint across the Go module to catch style and correctness issues.
@@ -64,6 +64,7 @@ results are derived from the inputs rather than written by hand. See
 - `ci-install-apt-packages` (blocking): Self-tests the CI ripgrep/apt installer script's checksum and fallback logic, with no network or Docker.
 - `ci-go-mod-download-retry` (blocking): Self-tests the go-mod-download retry wrapper: it must retry failed downloads and record each attempt.
 - `ci-go-install-retry` (blocking): Self-tests the go-install retry wrapper and fails if any workflow or local composite action runs a bare go install instead of it.
+- `coreserve-live-consumer` (blocking): Runs every go/coreserve test, including the DSN-gated Test*Live consumer tests, on an owned PG18 fixture bootstrapped at the pinned parent; any skip fails.
 - `main-health-watcher` (blocking): Self-tests the post-merge main-health watcher's logic for opening and closing its tracking issue.
 - `dirgate-main-alarm` (blocking): Self-tests the post-merge dirgate alarm's logic for commenting the merged PR with the directory and missing trailer.
 - `pre-enqueue-check` (blocking): Self-tests the pre-merge check, which confirms the reviewed head, merge cleanliness, checks and review threads before a merge.
@@ -210,6 +211,7 @@ results are derived from the inputs rather than written by hand. See
 | `ci-install-apt-packages` | CI apt/ripgrep installer test mirror | hygiene | pre-pr | true | `bash scripts/test-ci-install-apt-packages.sh` | test.yml / go-core | 7 path(s): scripts/ci/install-apt-packages.sh, scripts/test-ci-install-apt-packages.sh, scripts/lib/test-ci-install-apt-packages-fixtures.sh, … |
 | `ci-go-mod-download-retry` | CI Go module pre-warm retry-script test mirror | hygiene | pre-pr | true | `bash scripts/test-ci-go-mod-download-retry.sh` | test.yml / go-core | 5 path(s): scripts/ci/go-mod-download-retry.sh, scripts/test-ci-go-mod-download-retry.sh, .github/workflows/test.yml, … |
 | `ci-go-install-retry` | CI Go tool install retry-script test mirror | hygiene | pre-pr | true | `bash scripts/test-ci-go-install-retry.sh` | test.yml / go-core | 7 path(s): scripts/ci/go-install-retry.sh, scripts/test-ci-go-install-retry.sh, scripts/lib/test-ci-go-install-retry-fake-go.sh, … |
+| `coreserve-live-consumer` | go/coreserve live consumer tests on owned PostgreSQL 18 | hygiene | pre-pr | true | `bash scripts/test-run-coreserve-live-consumer.sh` | test.yml / go-core | 12 path(s): go/coreserve/**, scripts/run-coreserve-live-consumer.sh, scripts/test-run-coreserve-live-consumer.sh, … |
 | `main-health-watcher` | Post-merge main-health watcher test mirror | hygiene | pre-pr | true | `bash scripts/test-main-health.sh` | verify-ci-gate-registry.yml / Verify ci-gate registry test mirror | 11 path(s): scripts/ci/main-health.sh, scripts/lib/main-health-policy.sh, scripts/test-main-health.sh, … |
 | `dirgate-main-alarm` | Post-merge dirgate full-sweep alarm test mirror | hygiene | pre-pr | true | `bash scripts/test-dirgate-main-alarm.sh` | verify-ci-gate-registry.yml / Verify ci-gate registry test mirror | 8 path(s): scripts/ci/dirgate-main-alarm.sh, scripts/test-dirgate-main-alarm.sh, scripts/gh-fake-dirgate-alarm.sh, … |
 | `pre-enqueue-check` | Pre-merge check test mirror | hygiene | pre-pr | true | `bash scripts/dev/test-pre-enqueue-check.sh` | verify-ci-gate-registry.yml / Verify ci-gate registry test mirror | 6 path(s): scripts/dev/pre-enqueue-check.sh, scripts/dev/test-pre-enqueue-check.sh, scripts/lib/test-pre-enqueue-check-*, … |

@@ -51,20 +51,28 @@
    bounded failure emits one `postgres.store.error` record on the
    caller's logger, except a caller-canceled request, which logs nothing;
    timeouts and SQLSTATE class 22 and 23 log at WARN, the rest at ERROR.
-9. `mutation.go` (v0.3.0) — the admin mutation foundation over
+9. `mutation.go` (v0.3.0) — the admin mutation surface over
    `internal/core/admin/mutation`: `AdminMutationDeps`,
    `AdminMutationGrant`, `AdminMutationPrivilege` (four constants),
    `AdminMutationObjectKind` (two constants), `AdminMutationOperation`,
-   `AdminMutationOperationID`, `AdminMutationWorkflowRetireUnclaimed`,
-   `AdminMutationOperations`, `GovernanceAuditAppendGrants`, and
-   `MountAdminWorkflowRetireUnclaimed`.
-10. `probe.go` (v0.3.0) — the read-only schema probe:
+   `AdminMutationOperationID`, `AdminMutationOperations`,
+   `GovernanceAuditAppendGrants`, and four operations in registry order,
+   each an ID constant plus a mount:
+   `AdminMutationWorkflowRetireUnclaimed` /
+   `MountAdminWorkflowRetireUnclaimed`,
+   `AdminMutationCollectorFailuresAcknowledge` /
+   `MountAdminCollectorFailuresAcknowledge`, `AdminMutationReplay` /
+   `MountAdminReplay`, and `AdminMutationReopen` / `MountAdminReopen`.
+10. `reader.go` (v0.3.0) — `NewCollectorFailureReader`, core's read-only
+    collector terminal-failure store (a literal nil for a nil pool), and
+    `CollectorFailureReadGrants`, its role's four-row SELECT-only manifest.
+11. `probe.go` (v0.3.0) — the read-only schema probe:
     `ProbeAdminMutationSchema`, `AdminMutationSchemaProbeGrants`,
     `AdminMutationSchemaReport`, `AdminMutationSchemaFinding`,
     `AdminMutationSchemaVerdict` (three constants),
     `AdminMutationSchemaFindingKind` (nine constants), and
     `ErrAdminMutationSchemaProbeInput`.
-11. `serve.go` in the parent `internal/query` package and the
+12. `serve.go` in the parent `internal/query` package and the
     `internal/core/admin/mutation` package — the definitions this package
     aliases. Behavior changes land there, not here.
 
@@ -82,10 +90,13 @@
   underlying query interfaces method-for-method.
 - **Pure delegation** — `NewCoreServeMux` forwards to the parent
   constructor and adds no middleware, routes, or runtime path.
-  `MountAdminWorkflowRetireUnclaimed` registers core's own route, guard,
-  and store on the caller's mux and adds nothing. Do not add any.
+  Each of the four admin mutation mounts registers core's own route,
+  guard, and store on the caller's mux and adds nothing, and
+  `NewCollectorFailureReader` returns core's own store. Do not add any.
+  No bounded-class helper, ack-store constructor, or dispatcher by
+  operation ID is exported: the reader and the mounts carry them.
 - **Pinned surface** — `surface_guard_test.go` compares every exported
-  top-level name with a sorted list of 101 entries. A tag that widens the
+  top-level name with a sorted list of 109 entries. A tag that widens the
   surface edits that list on purpose; nothing else may change it.
 - **Frozen limits** — component policy, narration status, `APIRouter`,
   `ExtraMounts`, the first-admin seed, the OIDC session refresh worker,
@@ -101,6 +112,12 @@
   database with the migrations embedded at the pinned parent commit. A
   database bootstrapped by a newer core probes unknown; one behind the
   pin probes incompatible.
+- **One role per pool** — each mount, the reader, and the audit appender
+  take their own role's pool, and every pool keeps `search_path` at
+  public. Hosts run `ProbeAdminMutationSchema` per role at boot: a
+  misprovisioned role can fail after a durable write and strand its
+  idempotency key, so the retry answers 409. Replay and reopen share
+  `admin_replay_requests`, so a key one used answers 409 on the other.
 - **Secret boundary** — no secretcrypto type in the exported surface; the
   keyring is resolved inside `internal/core/auth` from `Getenv`, and an
   unset or malformed DEK fails `BuildAuthWiring` as it fails core-api. The
@@ -113,14 +130,17 @@
   `postgres.store.error` record once per bounded failure on the caller's
   logger, except a caller-canceled request, which logs nothing. Timeouts
   and SQLSTATE class 22 and 23 log at WARN, the rest at ERROR. That record
-  keeps the driver detail the client text drops. The #336 route's
-  existing retire counter reaches the host through
-  `AdminMutationDeps.Instruments`; core's retire log line goes to
-  `slog.Default`.
+  keeps the driver detail the client text drops. Core's existing admin
+  mutation counters (`eshu_dp_workflow_unclaimed_retired_total`,
+  `eshu_dp_collector_terminal_failure_acknowledgements_total`,
+  `eshu_dp_reducer_requeue_total`,
+  `eshu_dp_superseded_generation_fence_total`) reach the host through
+  `AdminMutationDeps.Instruments`; core's retire, acknowledgement, replay and
+  reopen log lines go to `slog.Default`.
 - **Per-process state** — the OIDC rate limiter budget is per binary; the
   tracer is the `otel` global. Do not paper over either here.
 - **No replace directives** — `go.mod` carries none. The parent require
-  pins the pseudo-version of the schema probe merge commit `ba29431fd7e6`;
+  pins the pseudo-version of main commit `f0b5ae9a3661`;
   no parent `go/v*` tag is cut. Consumers pin the `go/coreserve/vX.Y.Z`
   tag.
 - **Docs travel with the contract** — `doc.go`, `README.md`, and this
@@ -131,7 +151,8 @@
 
 - **Widen the surface (new alias or forwarder)** → add the `=` alias or
   one-line forwarder in the file that owns its family (`types.go`,
-  `handlers.go`, `auth.go`, `cookie.go`, `mutation.go`, `probe.go`), add
+  `handlers.go`, `auth.go`, `cookie.go`, `mutation.go`, `reader.go`,
+  `probe.go`), add
   the name to the pinned list in `surface_guard_test.go`, record the
   version move in `doc.go` and `README.md`, then run the verification
   block below. Never copy the parent type or wrap it. Export only
@@ -144,8 +165,12 @@
   version the pinned parent commit's `go.mod` requires, run `go mod tidy`,
   confirm no `replace` lines appear and the fork indirect line stays as
   documented, then run the verification block below (it disables any
-  workspace file). A re-pin that adds operations changes the
-  one-operation registry test and the pinned list on purpose.
+  workspace file). A re-pin that adds operations changes the registry
+  test (four rows in v0.3.0) and the pinned list on purpose. Before the
+  tag, diff the pin against main over the migrations and the admin
+  packages: a later migration makes a database bootstrapped by newer core
+  probe unknown, and a tag never moves, so a late re-pin needs a patch
+  version.
 
 ## Verification
 
@@ -155,14 +180,45 @@ cd go && go test ./internal/runtime/ -run TestRepositoryDocumentationStandardsAr
 bash scripts/verify-doc-claims.sh go/coreserve
 ```
 
-The consumer live test in `mutation_postgres_test.go` needs
+TestBoundedConnectorLive needs only `ESHU_POSTGRES_DSN` pointing at a
+password-auth PostgreSQL; it skips without the DSN and never checks the
+migration ledger. The live tests in `mutation_postgres_test.go`,
+`replay_postgres_test.go`, and `collector_failure_postgres_test.go` need
 `ESHU_POSTGRES_DSN` pointing at a database bootstrapped by core at the
-pinned commit plus the disposable opt-in; it fails, not skips, when the
-migration ledger is missing. It is not readiness-enrolled: the readiness
-runner executes the parent module only.
+pinned commit plus ESHU_POSTGRES_DISPOSABLE=1; each skips without those
+two variables and fails, not skips, when the migration ledger is missing.
+None of these live tests is readiness-enrolled: the readiness runner executes the parent module
+only. CI runs them in the `go-core` job through
+`scripts/run-coreserve-live-consumer.sh`, which bootstraps a fresh owned
+PostgreSQL 18 database with `internal/corebootstrap` at the pin and fails
+on any skip, any fail, or any func Test...Live without exactly one pass.
+Run it locally with Docker:
+
+```bash
+bash scripts/run-coreserve-live-consumer.sh coreserve-local
+bash scripts/test-run-coreserve-live-consumer.sh
+```
+
+- Name every new DSN-gated test Test...Live: the runner's expected set
+  is every func Test...Live( declaration in this directory, so the name
+  alone enrols it. The runner executes only this top-level package, so a
+  Test...Live in a subdirectory fails the inventory closed. A DSN-gated test that skips for any reason fails `go-core` by design;
+  do not add a skip path to make CI green.
+- Keep every test in this package green with a DSN set: the live step
+  runs the whole package, so a hermetic test that skips or fails there
+  also fails the gate.
 
 ## Failure modes and how to debug
 
+- Symptom: `go-core` fails at the live consumer step with
+  `coreserve live consumer failed: <Test>: skipped` (or `pass events=0`)
+  → likely cause: a test skipped or was not run on the fixture; a
+  DSN-gated test reached its skip branch or a hermetic test started
+  skipping. Fix the test; the gate is fail-closed on purpose. Reproduce
+  with `bash scripts/run-coreserve-live-consumer.sh coreserve-local`.
+- Symptom: the step dies with `core bootstrap at the pinned parent failed`
+  → likely cause: the pinned parent's migrations do not apply on a fresh
+  PostgreSQL 18; the tail of the bootstrap log is printed above it.
 - Symptom: `go mod tidy` wants to add unexpected requirements → likely
   cause: the parent require drifted from the pinned merge commit; re-pin
   before tidying.
