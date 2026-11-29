@@ -21,9 +21,16 @@ case "$1" in
     [[ "$*" == 'test -json -count=1 -timeout=4m .' ]] || exit 15
     [[ "${ESHU_POSTGRES_DSN:-}" == "${dsn}" && "${ESHU_POSTGRES_DISPOSABLE:-}" == 1 ]] || exit 16
     mode="${FAKE_GO_MODE:-pass}"
+    if [[ "${mode}" == build_fail ]]; then
+      # A compile error: no test ever starts, only the package fails.
+      printf '{"Action":"output","Package":"github.com/eshu-hq/eshu/go/coreserve","Output":"FAIL\\tgithub.com/eshu-hq/eshu/go/coreserve [build failed]\\n"}\n'
+      printf '{"Action":"fail","Package":"github.com/eshu-hq/eshu/go/coreserve"}\n'
+      exit 1
+    fi
     read -r -a names <<<"${FAKE_LIVE_TESTS}"
     first="${names[0]}"
     printf '{"Action":"run","Test":"TestHermeticNeighbour"}\n'
+    [[ "${mode}" != malformed ]] || printf '{"Action":"pass","Test":"Test\n'
     action=pass
     [[ "${mode}" != skip_other ]] || action=skip
     printf '{"Action":"%s","Test":"TestHermeticNeighbour"}\n' "${action}"

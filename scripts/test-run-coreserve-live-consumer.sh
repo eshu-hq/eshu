@@ -113,6 +113,10 @@ export FAKE_GO_MODE=fail
 expect_rejected 'failing live test' "${live_names[0]}"
 export FAKE_GO_MODE=no_package
 expect_rejected 'missing package pass' 'package terminals'
+export FAKE_GO_MODE=build_fail
+expect_rejected 'build failure with no test events' 'package terminals'
+export FAKE_GO_MODE=malformed
+expect_rejected 'malformed event line' 'events invalid at line 2'
 export FAKE_GO_MODE=bootstrap_fail
 expect_rejected 'bootstrap failure' 'bootstrap'
 rg -q '^go test ' "${FAKE_CALLS}" && fail 'go test ran after a failed bootstrap'
