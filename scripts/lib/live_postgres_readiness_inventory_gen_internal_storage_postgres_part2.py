@@ -242,6 +242,15 @@ TABLE = {
             "TestListAllDeployableUnitAdmittedAnchorReposConvergesAfterSupersedingDecisionLive",
             "TestListAllDeployableUnitAdmittedAnchorReposBreaksDecidedAtTiesLive",
         ),
+        "go/internal/storage/postgres/ingestion_reopen_owed_f2_interleave_live_test.go": (
+            "TestMaintenanceReopenOwedInsertThenDeleteVersusSiteALive",
+            "TestMaintenanceReopenOwedDeleteThenInsertDeadlocksLive",
+            "TestMaintenanceReopenOwedDoNothingTakesNoLockOnCommittedRowLive",
+            "TestMaintenanceReopenOwedSiteBBatchesSameKeysConvergeLive",
+        ),
+        "go/internal/storage/postgres/ingestion_reopen_owed_f2_live_test.go": (
+            "TestMaintenanceReopenF2FailedReopenTxLive",
+        ),
         "go/internal/storage/postgres/ingestion_reopen_owed_live_test.go": (
             "TestMaintenanceReopenOwedMultiPassLive",
             "TestMaintenanceReopenOwedInsertSkipsDeletedGenerationLive",
