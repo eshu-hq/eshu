@@ -38,8 +38,13 @@ FROM (
 ORDER BY fact.fact_id`
 }
 
-// ProofSupportRowsUpsertSQL returns the writer's in-memory supports upsert for
-// the live cast-once proof in the external test package.
+// ProofSupportRowsUpsertSQL returns the statement the impact writer runs to
+// upsert its supports (#10880 PR-C2): arguments $1 fact ids, $2 scope ids,
+// $3 generation ids, $4 source confidences, $5 stable fact keys, $6 payloads
+// (JSON text), one array element per row. It lives in a _test.go file so no
+// binary carries it; the live cast-once proof and the CVE shard writer's
+// EXPLAIN proof in the external test package read it here instead of copying
+// its text.
 func ProofSupportRowsUpsertSQL() string { return upsertSupplyChainImpactSupportRowsSQL }
 
 // ProofSupportRowsUpsertSQLCastPerReference returns the in-memory supports
