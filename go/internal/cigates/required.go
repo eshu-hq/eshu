@@ -122,6 +122,27 @@ func (r *Registry) ValidateRequiredStatusChecks() []error {
 			errs = append(errs, fmt.Errorf("required status context %q is duplicated", check.Context))
 		}
 		seen[check.Context] = struct{}{}
+		if check.External {
+			if strings.TrimSpace(check.Workflow) != "" || strings.TrimSpace(check.Job) != "" || strings.TrimSpace(check.SourceWorkflow) != "" {
+				errs = append(errs, fmt.Errorf(
+					"external required status context %q must not declare workflow, job, or source_workflow",
+					check.Context,
+				))
+			}
+			if check.AggregatesBlockingGates {
+				errs = append(errs, fmt.Errorf(
+					"external required status context %q must not set aggregates_blocking_gates",
+					check.Context,
+				))
+			}
+			if check.IntegrationID != nil && *check.IntegrationID <= 0 {
+				errs = append(errs, fmt.Errorf(
+					"external required status context %q integration_id must be positive when set",
+					check.Context,
+				))
+			}
+			continue
+		}
 		if strings.TrimSpace(check.Workflow) == "" || strings.TrimSpace(check.Job) == "" {
 			errs = append(errs, fmt.Errorf(
 				"required status context %q must declare workflow and job",
@@ -135,7 +156,7 @@ func (r *Registry) ValidateRequiredStatusChecks() []error {
 				check.Workflow,
 			))
 		}
-		if check.IntegrationID <= 0 {
+		if check.IntegrationID == nil || *check.IntegrationID <= 0 {
 			errs = append(errs, fmt.Errorf(
 				"required status context %q must declare a positive integration_id",
 				check.Context,

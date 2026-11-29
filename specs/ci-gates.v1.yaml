@@ -8,12 +8,12 @@
 version: v1
 
 # Repository-owned manifest of the required contexts. The live main ruleset
-# requires only the two Go umbrellas (ruleset_required defaults to true),
-# which the ruleset reads directly: there is no aggregate publisher since
-# #10584 deleted the required-gates.yml workflow_run fan-in (the aggregate
-# job had been disabled since #9805). At most one aggregates_blocking_gates
-# entry may be declared; with none present, validation skips the trusted
-# publisher checks.
+# requires the two Go umbrellas plus the external reviewd status
+# (ruleset_required defaults to true), which the ruleset reads directly: there
+# is no aggregate publisher since #10584 deleted the required-gates.yml
+# workflow_run fan-in (the aggregate job had been disabled since #9805). At
+# most one aggregates_blocking_gates entry may be declared; with none present,
+# validation skips the trusted publisher checks.
 required_status_checks:
   - context: go-core-complete
     workflow: test.yml
@@ -24,6 +24,9 @@ required_status_checks:
     workflow: test.yml
     job: go-race-complete
     integration_id: 15368
+    aggregates_blocking_gates: false
+  - context: reviewd
+    external: true
     aggregates_blocking_gates: false
 
 gate_fragments:

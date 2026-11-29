@@ -64,7 +64,8 @@ type requiredStatusCheckFile struct {
 	Workflow                string `yaml:"workflow"`
 	Job                     string `yaml:"job"`
 	SourceWorkflow          string `yaml:"source_workflow"`
-	IntegrationID           int64  `yaml:"integration_id"`
+	External                bool   `yaml:"external,omitempty"`
+	IntegrationID           *int64 `yaml:"integration_id,omitempty"`
 	AggregatesBlockingGates bool   `yaml:"aggregates_blocking_gates"`
 	// RulesetRequired is a pointer so an omitted key is distinguishable from an
 	// explicit false; Load maps omitted to true.

@@ -365,6 +365,7 @@ expect_red "queue tip not fetchable" merge-queue
 source "${repo_root}/scripts/lib/test-pre-enqueue-check-checks-cases.sh"
 source "${repo_root}/scripts/lib/test-pre-enqueue-check-suite-cases.sh"
 source "${repo_root}/scripts/lib/test-pre-enqueue-check-attempts-cases.sh"
+source "${repo_root}/scripts/lib/test-pre-enqueue-check-reviewd-cases.sh"
 new_case unresolved
 edit threads.json '.data.repository.pullRequest.reviewThreads.nodes[1].isResolved = false'
 expect_red "unresolved review thread" threads

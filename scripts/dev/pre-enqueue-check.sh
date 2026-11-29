@@ -41,24 +41,22 @@ usage() {
 		'  checks          check runs for the head, read with gh api (REST) because gh' \
 		'                  2.46.0 has no gh pr checks --json. The merge rule: every' \
 		'                  context in `ci-gates contexts --ruleset-only` (check run or' \
-		'                  commit status) == success; a check the ruleset does not' \
-		'                  require (the required-gates-complete aggregate included) is' \
-		'                  a note while pending or absent and a FAIL when completed' \
-		'                  failure/cancelled/timed_out/action_required, unless' \
-		'                  --dispositioned names it; unclassified conclusions fail' \
-		'                  closed; a failure/error commit status outside the' \
-		'                  manifest is red under the same rule; at least one row;' \
-		'                  mergeStateStatus == CLEAN, or UNSTABLE when every' \
-		'                  completed red check is named by --dispositioned, at least' \
-		'                  one dispositioned check is red, and nothing else fails' \
-		'                  (UNSTABLE with nothing red fails; GitHub reports' \
-		'                  UNSTABLE for a non-required red check; the PASS line names' \
-		'                  the dispositions); a cancel that repeats at the job cap' \
-		'                  after one rerun is a completed red: disposition it with' \
-		'                  the capacity issue; a PR already in the merge queue is' \
-		'                  labeled IN-GROUP and accepts UNKNOWN (GitHub reports it' \
-		'                  for a queued PR) or CLEAN' \
-		'  threads         unresolved review threads == 0' \
+		'                  commit status, including reviewd) == success; a non-required' \
+		'                  check is a note while pending or absent; any latest-attempt' \
+		'                  completed red check run (failure/cancelled/timed_out/' \
+		'                  action_required), unclassified conclusion, failure/error' \
+		'                  commit status, or pending/expected reviewd or reviewd/*' \
+		'                  commit status FAILS and cannot be waived with --dispositioned;' \
+		'                  an unreadable commit-status read fails closed; at least one' \
+		'                  check row; mergeStateStatus == CLEAN (or UNKNOWN/CLEAN when' \
+		'                  already IN-GROUP in a merge queue); a superseded red attempt' \
+		'                  of a non-ruleset, non-reviewd check whose latest attempt on' \
+		'                  HEAD is green fails unless --dispositioned names it with a' \
+		'                  linked root-cause or flake issue' \
+		'  threads         unresolved review threads == 0 and the latest non-dismissed' \
+		'                  reviewd review on HEAD (authored by ESHU_REVIEWD_AUTHORS)' \
+		'                  is not blocking (body-only P0/P1 or missing-proof verdicts' \
+		'                  fail even with 0 inline threads)' \
 		'  body            at least one issue reference (#N) or closing keyword' \
 		'                  (Closes/Fixes/Resolves #N), labeled for the caller to' \
 		'                  confirm, no AI attribution' \
@@ -72,22 +70,25 @@ usage() {
 		'completion stays with the caller'\''s watcher: run it only after that watcher' \
 		'has seen the full check set stable twice.' \
 		'' \
-		'--dispositioned <context>=<issue-or-reason> accepts one completed-red check the' \
-		'ruleset does not require; repeat it per check. Each use is printed in the' \
-		'checks arm as applied, unused (not red) or ignored (ruleset-required).' \
+		'--dispositioned <context>=<issue-or-reason> accepts ONLY a superseded-red' \
+		'attempt of a non-ruleset, non-reviewd check whose latest attempt on HEAD is' \
+		'green; repeat it per check. Never waives reviewd, ruleset-required checks,' \
+		'or any currently red check. Each use is printed as applied, unused, or ignored.' \
 		'' \
 		'Exit: 0 all arms PASS; 1 any arm FAIL; 2 usage, missing tool, or ci-gates unreadable.' \
 		'' \
 		'Environment:' \
-		'  GH_TOKEN            gh auth; callers on a machine whose active gh account cannot' \
-		'                      read the repo prefix it, e.g.' \
-		'                      GH_TOKEN=$(gh auth token --user <account>) scripts/dev/pre-enqueue-check.sh ...' \
-		'  PRE_ENQUEUE_REPO    owner/name override (default: gh repo view)' \
-		'  PRE_ENQUEUE_REMOTE  git remote to fetch from (default: origin)' \
+		'  GH_TOKEN              gh auth; callers on a machine whose active gh account cannot' \
+		'                        read the repo prefix it, e.g.' \
+		'                        GH_TOKEN=$(gh auth token --user <account>) scripts/dev/pre-enqueue-check.sh ...' \
+		'  ESHU_REVIEWD_AUTHORS  comma-separated GitHub logins trusted to post reviewd' \
+		'                        verdict markers (default: linuxdynasty,reviewd[bot],eshu-reviewd[bot])' \
+		'  PRE_ENQUEUE_REPO      owner/name override (default: gh repo view)' \
+		'  PRE_ENQUEUE_REMOTE    git remote to fetch from (default: origin)' \
 		'  PRE_ENQUEUE_CI_GATES  ci-gates command, split on whitespace with no quoting' \
-		'                      (default: go -C <repo>/go run ./cmd/ci-gates)' \
+		'                        (default: go -C <repo>/go run ./cmd/ci-gates)' \
 		'  PRE_ENQUEUE_REGISTRY  registry path (default: <repo>/specs/ci-gates.v1.yaml)' \
-		'  GH, GIT             command overrides for testing (default: gh, git)'
+		'  GH, GIT               command overrides for testing (default: gh, git)'
 }
 
 # shellcheck source=scripts/lib/ai-attribution-pattern.sh
@@ -197,7 +198,7 @@ ensure_commit() {
 
 # --- arm 1: pr-state ---------------------------------------------------------
 pr_json="$("${GH}" pr view "${pr}" --repo "${repo}" \
-	--json state,isDraft,headRefOid,mergeStateStatus,body,files 2>/dev/null)"
+	--json state,isDraft,headRefOid,mergeStateStatus,body,files,reviews 2>/dev/null)"
 if ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"${pr_json}"; then
 	fail pr-state "gh pr view ${pr} returned no PR JSON"
 	pr_json='{}'
@@ -320,10 +321,43 @@ elif [[ "$(jq -r "${rt}.pageInfo.hasNextPage" <<<"${threads_json}")" == true ]];
 else
 	unresolved="$(jq "[${rt}.nodes[] | select(.isResolved | not)] | length" <<<"${threads_json}")"
 	total_threads="$(jq "${rt}.totalCount" <<<"${threads_json}")"
-	if [[ "${unresolved}" -eq 0 ]]; then
-		pass threads "0 unresolved of ${total_threads}"
-	else
+	# Check the latest non-dismissed reviewd review on HEAD from an authorized
+	# posting identity (ESHU_REVIEWD_AUTHORS, default
+	# linuxdynasty,reviewd[bot],eshu-reviewd[bot]). Match head and verdict
+	# markers on trimmed full lines (stripping \r) so prose quoting a marker or
+	# another author forging a clean marker never cancels a real blocking
+	# verdict; fail closed on jq or allowlist errors.
+	reviewd_authors_csv="${ESHU_REVIEWD_AUTHORS:-linuxdynasty,reviewd[bot],eshu-reviewd[bot]}"
+	# shellcheck disable=SC2016 # jq variables, not shell expansions.
+	reviewd_verdict="$(jq -r \
+		--arg m "<!-- reviewd:head=${want} -->" \
+		--arg authors_csv "${reviewd_authors_csv}" '
+		($authors_csv | split(",") | map(gsub("^[[:space:]]+|[[:space:]]+$"; "") | ascii_downcase | select(length > 0))) as $authors |
+		if ($authors | length) == 0 then "unreadable"
+		else
+			[.reviews // [] | .[]
+			 | select((.state // "") != "DISMISSED")
+			 | ((.author.login // "") | ascii_downcase | if startswith("app/") then (.[4:] + "[bot]") else . end) as $login
+			 | select($login | IN($authors[]))
+			 | (.body // "")
+			 | select(split("\n") | map(sub("\r$"; "")) | any(. == $m))] | last // "" |
+			if . == "" then "none"
+			else
+				([split("\n")[] | sub("\r$"; "") | select(startswith("<!-- reviewd:verdict="))] | last // "") as $v |
+				if ($v | startswith("<!-- reviewd:verdict=blocking ") or . == "<!-- reviewd:verdict=blocking-->") then "blocking"
+				elif ($v | startswith("<!-- reviewd:verdict=clean ") or . == "<!-- reviewd:verdict=clean-->") then "clean"
+				elif test("Missing required proof|\\*\\*P0\\*\\* [1-9]|\\*\\*P1\\*\\* [1-9]") then "blocking"
+				else "clean" end
+			end
+		end' <<<"${pr_json}" 2>/dev/null)" || reviewd_verdict="unreadable"
+	if [[ "${unresolved}" -gt 0 ]]; then
 		fail threads "${unresolved} unresolved of ${total_threads}"
+	elif [[ "${reviewd_verdict}" == unreadable ]]; then
+		fail threads "reviewd verdict parse failed on ${want}"
+	elif [[ "${reviewd_verdict}" == blocking ]]; then
+		fail threads "blocking reviewd verdict on ${want} (0 unresolved of ${total_threads} inline threads; fix findings and re-push)"
+	else
+		pass threads "0 unresolved of ${total_threads}"
 	fi
 fi
 

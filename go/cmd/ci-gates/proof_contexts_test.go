@@ -36,6 +36,22 @@ func TestTransferProofContextsKeepsAggregateOutsideRuleset(t *testing.T) {
 	}
 }
 
+func TestTransferProofContextsExcludesExternalChecks(t *testing.T) {
+	t.Parallel()
+
+	reg := transferProofRegistry()
+	reg.RequiredStatusChecks = append(reg.RequiredStatusChecks, cigates.RequiredStatusCheck{
+		Context:         "reviewd",
+		External:        true,
+		RulesetRequired: true,
+	})
+	got := transferProofContexts(reg)
+	want := []string{"go-core-complete", "go-race-complete", "required-gates-complete"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("transferProofContexts = %v, want %v (external reviewd must be excluded)", got, want)
+	}
+}
+
 // transferProbeRoutes scripts a candidate head whose two ruleset-required
 // umbrellas are green while the aggregate (not ruleset-required) is red. A
 // probe that reads the whole manifest list sees the aggregate fail and stops

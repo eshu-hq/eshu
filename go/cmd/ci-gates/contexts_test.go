@@ -6,6 +6,7 @@ package main
 import (
 	"encoding/json"
 	"os/exec"
+	"strings"
 	"testing"
 )
 
@@ -31,12 +32,12 @@ required_status_checks:
 	}
 	var got []struct {
 		Context       string `json:"context"`
-		IntegrationID int64  `json:"integration_id"`
+		IntegrationID *int64 `json:"integration_id"`
 	}
 	if err := json.Unmarshal(output, &got); err != nil {
 		t.Fatalf("decode contexts JSON: %v\n%s", err, output)
 	}
-	if len(got) != 1 || got[0].Context != "required-gates-complete" || got[0].IntegrationID != 15368 {
+	if len(got) != 1 || got[0].Context != "required-gates-complete" || got[0].IntegrationID == nil || *got[0].IntegrationID != 15368 {
 		t.Fatalf("contexts = %#v", got)
 	}
 }
@@ -79,7 +80,7 @@ required_status_checks:
 
 type contextsJSON struct {
 	Context         string `json:"context"`
-	IntegrationID   int64  `json:"integration_id"`
+	IntegrationID   *int64 `json:"integration_id"`
 	RulesetRequired bool   `json:"ruleset_required"`
 }
 
@@ -117,5 +118,36 @@ func TestContextsSubcommand_RulesetOnlyExcludesNonRulesetEntries(t *testing.T) {
 	got := runContextsJSON(t, "--ruleset-only")
 	if len(got) != 1 || got[0].Context != "go-core-complete" {
 		t.Fatalf("contexts --ruleset-only = %#v; want only go-core-complete", got)
+	}
+}
+
+func TestContextsSubcommand_ExternalNullIntegrationID(t *testing.T) {
+	t.Parallel()
+
+	bin := buildBinary(t)
+	registry := writeRegistry(t, t.TempDir(), `version: v1
+gates: []
+required_status_checks:
+  - context: go-core-complete
+    workflow: test.yml
+    job: go-core-complete
+    integration_id: 15368
+  - context: reviewd
+    external: true
+    aggregates_blocking_gates: false
+`)
+	output, err := exec.Command(bin, "contexts", "--registry", registry, "--ruleset-only", "--json").CombinedOutput()
+	if err != nil {
+		t.Fatalf("contexts failed: %v\n%s", err, output)
+	}
+	if !strings.Contains(string(output), `"integration_id":null`) {
+		t.Fatalf("expected explicit null integration_id in JSON output, got:\n%s", output)
+	}
+	var got []contextsJSON
+	if err := json.Unmarshal(output, &got); err != nil {
+		t.Fatalf("decode contexts JSON: %v\n%s", err, output)
+	}
+	if len(got) != 2 || got[1].Context != "reviewd" || got[1].IntegrationID != nil || !got[1].RulesetRequired {
+		t.Fatalf("contexts = %#v; want reviewd with nil integration_id and ruleset_required=true", got)
 	}
 }

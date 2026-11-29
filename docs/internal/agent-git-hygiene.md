@@ -47,9 +47,10 @@ entry sat for more than six hours and PRs backed up. `main` has no merge queue
 now, and no `merge_group` run tests the combined tree.
 
 The merge path is the `main` ruleset (check it with
-`gh api repos/eshu-hq/eshu/rules/branches/main`): `pull_request`,
-`required_status_checks`, `non_fast_forward`, and `deletion`. The required
-contexts are `go-core-complete` and `go-race-complete`, and strict mode
+`gh api repos/eshu-hq/eshu/rules/branches/main`): `pull_request` (with
+`required_review_thread_resolution: true`), `required_status_checks`,
+`non_fast_forward`, and `deletion`. The required contexts are
+`go-core-complete`, `go-race-complete`, and `reviewd`, and strict mode
 (`strict_required_status_checks_policy`) is off. The `required-gates-complete`
 fan-in was disabled as a required check on 2026-10-25 after its CI failures
 held up merges, then disabled as a publisher on 2026-11-03 (#9805) and deleted
@@ -65,27 +66,39 @@ A red `main` is reported by the Main Health watcher: one pinned `main is red @<s
 
 This is the single statement of the merge rule; other files point here.
 
-A PR merges when `go-core-complete` and `go-race-complete` are green on the
-pushed head AND no gate on that head has completed red without a disposition.
+A PR merges when `go-core-complete`, `go-race-complete`, and `reviewd` are all
+`success` on the pushed head, zero review threads are unresolved
+(`required_review_thread_resolution: true`), the latest non-dismissed `reviewd`
+review on HEAD is not blocking, AND no GHA check on that head is completed red.
 The `required-gates-complete` status is gone (publisher deleted in #10584) and
 is not a merge input: `.github/workflows/required-gates.yml` now holds only
-the scheduled live-ruleset audit. Read the blocking registry gates directly —
-a red one is a finding, not a publisher stamp. A gate that completed red (an Ifá/Odù cell, a
-contract, performance, or end-to-end gate) is a finding: fix it, or link an
-issue that the active goal works. A cancelled gate is not red: rerun it. A
-cancel that repeats at the job's cap after one rerun is a completed red;
-disposition it together with the capacity issue. A pending check that the
-ruleset does not require does not block the merge; name every still-pending
-check in the merge report. Main Health is the backstop: if
-`main` goes red on a gate a PR merged past, the fix-forward belongs to that
-PR's goal.
-`scripts/dev/pre-enqueue-check.sh` checks this rule. It fails on a required
-check that is not green and on a completed red not named with
-`--dispositioned '<check>=<reason>'`, and it only notes a pending or absent
-check that the ruleset does not require. It accepts `mergeStateStatus` UNSTABLE,
-which GitHub reports for a red check the ruleset does not require, only when
-every completed red is dispositioned, at least one dispositioned check is red,
-and the required checks are green. UNSTABLE with nothing red fails. It also reads every attempt of each check on the head (`filter=all`), not only the latest: an attempt that completed `failure`, `timed_out`, or `action_required` and was then replaced by a green rerun fails the arm until `--dispositioned '<check>=<reason>'` names it, so a rerun cannot hide a red from the merge rule. A superseded `cancelled` attempt is not red.
+the scheduled live-ruleset audit.
+
+- **Wait for `reviewd` and resolve every thread:** agents MUST wait for the
+  `reviewd` commit status to reach `success`, inspect both inline review
+  threads and review bodies, address every finding, wait for fresh CI and
+  `reviewd` on the updated head, and resolve every addressed thread (`0`
+  unresolved) before merge.
+- **Fix every failing GHA check:** a failing latest-attempt GHA check (an
+  Ifá/Odù cell, contract, performance, or end-to-end gate) MUST be fixed even
+  when not caused by the PR. "Pre-existing on bare base" and "unrelated to
+  diff" are NOT valid waivers, and `--dispositioned` never waives a currently
+  red GHA check, a ruleset-required check, or `reviewd`. A cancelled gate is
+  not red: rerun it until green. A pending check that the ruleset does not
+  require (other than `reviewd` / `reviewd/*`) does not block the merge; name
+  every still-pending check in the merge report. Main Health is the backstop:
+  if `main` goes red on a gate a PR merged past, the fix-forward belongs to
+  that PR's goal.
+- **When `--dispositioned` applies:** `scripts/dev/pre-enqueue-check.sh` reads
+  every attempt of each check on the head (`filter=all`), not only the latest.
+  An attempt that completed `failure`, `timed_out`, or `action_required` and
+  was then replaced by a green rerun fails the arm until
+  `--dispositioned '<check>=<issue>'` names it with a linked root-cause or
+  flake issue. That flag applies ONLY to `superseded-red` attempts of
+  non-ruleset, non-`reviewd` checks whose latest attempt on HEAD is green. It
+  never waives `reviewd`, ruleset-required checks, or any currently red check,
+  and `mergeStateStatus` must be `CLEAN` (so `UNSTABLE` always fails). A
+  superseded `cancelled` attempt is not red.
 
 The Ifá/Odù protection was never fully local: the live cells (fault injection,
 determinism and dead-letter matrices, golden-corpus, e2e) need

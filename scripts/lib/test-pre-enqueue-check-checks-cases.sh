@@ -114,42 +114,37 @@ ok=0
 rg -q '^     checks +required-gates-complete=absent \(not ruleset-required; does not block\)$' <<<"${OUT}" || ok=1
 check "GREEN an absent aggregate passes with a note" "${ok}"
 [[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
-# A completed red aggregate fails; a disposition passes it and is printed.
+# A completed red aggregate always fails; --dispositioned cannot waive latest-attempt reds.
 new_case rgc-red
 edit status.json '.statuses[0].state = "failure"'
 expect_red "required-gates-complete red (commit status)" checks
 ok=0
-rg -q '^FAIL checks +required-gates-complete=failure \(not ruleset-required; pass --dispositioned required-gates-complete=<issue-or-reason> to accept\); $' <<<"${OUT}" || ok=1
-check "RED a red aggregate names the context and the disposition flag" "${ok}"
+rg -q '^FAIL checks +required-gates-complete=failure \(latest-attempt red cannot be dispositioned\); $' <<<"${OUT}" || ok=1
+check "RED a red aggregate names the context and states latest-attempt reds cannot be dispositioned" "${ok}"
 new_case rgc-red-dispositioned
 edit status.json '.statuses[0].state = "failure"'
 RUN_ARGS=(--dispositioned "required-gates-complete=#9094 aggregate not required")
-run
+expect_red "red aggregate with a disposition still fails" checks
 ok=0
-[[ "${RC}" -eq 0 ]] || ok=1
-[[ "$(fail_lines)" == 0 ]] || ok=1
-rg -q '^     checks +dispositioned: required-gates-complete=#9094 aggregate not required \(applied: failure\)$' <<<"${OUT}" || ok=1
-check "GREEN a red aggregate with a disposition passes and prints the disposition" "${ok}"
-[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
-# The flag repeats; each use is printed.
-new_case disposition-repeats
+rg -q '^     checks +dispositioned: required-gates-complete=#9094 aggregate not required \(ignored: latest-attempt red cannot be dispositioned\)$' <<<"${OUT}" || ok=1
+check "RED a red aggregate ignores its disposition and fails" "${ok}"
+# A disposition never excuses a latest-attempt red GHA check either.
+new_case disposition-latest-red-gha-rejected
 edit status.json '.statuses[0].state = "failure"'
 edit check-runs.json '.check_runs += [{name:"e2e",status:"completed",conclusion:"failure"}]'
 RUN_ARGS=(--dispositioned "required-gates-complete=#9094" --dispositioned "e2e=#4242 known flake")
-run
+expect_red "latest-attempt red GHA check with --dispositioned still fails" checks
 ok=0
-[[ "${RC}" -eq 0 ]] || ok=1
-rg -q '^     checks +dispositioned: required-gates-complete=#9094 \(applied: failure\)$' <<<"${OUT}" || ok=1
-rg -q '^     checks +dispositioned: e2e=#4242 known flake \(applied: 1 failing row\(s\)\)$' <<<"${OUT}" || ok=1
-check "GREEN --dispositioned repeats, one printed line per use" "${ok}"
-[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
-# A disposition names a context; it never excuses another red one.
+rg -q '^     checks +dispositioned: required-gates-complete=#9094 \(ignored: latest-attempt red cannot be dispositioned\)$' <<<"${OUT}" || ok=1
+rg -q '^     checks +dispositioned: e2e=#4242 known flake \(ignored: latest-attempt red cannot be dispositioned\)$' <<<"${OUT}" || ok=1
+check "RED --dispositioned is rejected on latest-attempt red GHA checks" "${ok}"
+# A disposition names a context; when it is not superseded red it is printed as unused.
 new_case disposition-other-context
 edit check-runs.json '.check_runs += [{name:"e2e",status:"completed",conclusion:"failure"}]'
 RUN_ARGS=(--dispositioned "required-gates-complete=#9094")
 expect_red "red e2e while only the aggregate is dispositioned" checks
 ok=0
-rg -q '^     checks +dispositioned: required-gates-complete=#9094 \(unused: not red\)$' <<<"${OUT}" || ok=1
+rg -q '^     checks +dispositioned: required-gates-complete=#9094 \(unused: no superseded red attempt\)$' <<<"${OUT}" || ok=1
 check "RED a disposition on another context is printed as unused" "${ok}"
 # A ruleset-required context can never be dispositioned: the ruleset blocks it.
 new_case disposition-ruleset-required
@@ -172,20 +167,17 @@ for bad in "no-equals" "=reason" "ctx=" " =reason"; do
 done
 # 114 of the 164 live check names contain spaces (queue-selection / select).
 # The context splits at the first "=": the name keeps its spaces, the reason may
-# hold "=" too. A check-run row that is not in the manifest is judged by row.
+# hold "=" too. A latest-attempt red spaced-name check still fails even when dispositioned.
 new_case disposition-spaced-row
 edit check-runs.json '.check_runs += [{name:"queue-selection / select",status:"completed",conclusion:"failure"}]'
 expect_red "red spaced-name check with no disposition" checks
 new_case disposition-spaced-row-dispositioned
 edit check-runs.json '.check_runs += [{name:"queue-selection / select",status:"completed",conclusion:"failure"}]'
 RUN_ARGS=(--dispositioned "queue-selection / select=#9094 a=b")
-run
+expect_red "red spaced-name check with a disposition still fails" checks
 ok=0
-[[ "${RC}" -eq 0 ]] || ok=1
-[[ "$(fail_lines)" == 0 ]] || ok=1
-rg -q '^     checks +dispositioned: queue-selection / select=#9094 a=b \(applied: 1 failing row\(s\)\)$' <<<"${OUT}" || ok=1
-check "GREEN a spaced-name red check passes with its disposition, which prints applied" "${ok}"
-[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
+rg -q '^     checks +dispositioned: queue-selection / select=#9094 a=b \(ignored: latest-attempt red cannot be dispositioned\)$' <<<"${OUT}" || ok=1
+check "RED a spaced-name latest-attempt red check rejects its disposition" "${ok}"
 # A spaced name in the manifest takes the context path (check run or status).
 new_case disposition-spaced-manifest
 printf 'go-core-complete\ngo-race-complete\nqueue-selection / select\n' >"${FIXTURES}/contexts-full.txt"
@@ -195,13 +187,10 @@ new_case disposition-spaced-manifest-dispositioned
 printf 'go-core-complete\ngo-race-complete\nqueue-selection / select\n' >"${FIXTURES}/contexts-full.txt"
 edit check-runs.json '.check_runs += [{name:"queue-selection / select",status:"completed",conclusion:"failure"}]'
 RUN_ARGS=(--dispositioned "queue-selection / select=#9094")
-run
+expect_red "red spaced-name manifest context with a disposition still fails" checks
 ok=0
-[[ "${RC}" -eq 0 ]] || ok=1
-[[ "$(fail_lines)" == 0 ]] || ok=1
-rg -q '^     checks +dispositioned: queue-selection / select=#9094 \(applied: failure\)$' <<<"${OUT}" || ok=1
-check "GREEN a spaced-name manifest context passes with its disposition, which prints applied" "${ok}"
-[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
+rg -q '^     checks +dispositioned: queue-selection / select=#9094 \(ignored: latest-attempt red cannot be dispositioned\)$' <<<"${OUT}" || ok=1
+check "RED a spaced-name latest-attempt red manifest context rejects its disposition" "${ok}"
 # The required set comes from ci-gates, never from a list in the script
 # (#9094): a context the manifest adds is required, and one it drops is not.
 new_case ruleset-adds-context
@@ -238,17 +227,29 @@ ok=0
 rg -q 'cannot read the ruleset-required contexts' <<<"${OUT}" || ok=1
 check "usage error (exit 2) when the ruleset set is empty" "${ok}"
 # End to end with the real binary and the real manifest: the live set is the two
-# Go umbrellas and the aggregate is not in it.
+# Go umbrellas plus reviewd, and the retired aggregate is not in it.
 if go version >/dev/null 2>&1; then
 	new_case real-ci-gates
+	edit status.json '.statuses += [{context:"reviewd",state:"success"}]'
 	set +e
 	OUT="$(cd "${CLONE}" && env -u PRE_ENQUEUE_CI_GATES "${target}" "${FAKE_PR}" "${HEAD_SHA}" 2>&1)"
 	RC=$?
 	set -e
 	ok=0
 	[[ "${RC}" -eq 0 ]] || ok=1
-	rg -q '^PASS checks +complete; go-core-complete,go-race-complete=success; ' <<<"${OUT}" || ok=1
-	check "GREEN the real ci-gates --ruleset-only yields the two Go umbrellas" "${ok}"
+	rg -q '^PASS checks +complete; go-core-complete,go-race-complete,reviewd=success; ' <<<"${OUT}" || ok=1
+	check "GREEN the real ci-gates --ruleset-only yields the two Go umbrellas plus reviewd" "${ok}"
+	[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
+
+	new_case real-ci-gates-missing-reviewd
+	set +e
+	OUT="$(cd "${CLONE}" && env -u PRE_ENQUEUE_CI_GATES "${target}" "${FAKE_PR}" "${HEAD_SHA}" 2>&1)"
+	RC=$?
+	set -e
+	ok=0
+	[[ "${RC}" -eq 1 ]] || ok=1
+	rg -q '^FAIL checks +reviewd=absent; $' <<<"${OUT}" || ok=1
+	check "RED real ci-gates fails when required reviewd status is absent" "${ok}"
 	[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
 else
 	printf 'SKIP: `go version` failed (go missing or its toolchain/GOROOT is broken); real ci-gates case not run\n'
@@ -256,36 +257,23 @@ fi
 new_case not-clean
 edit pr.json '.mergeStateStatus = "BLOCKED"'
 expect_red "mergeStateStatus BLOCKED" checks
-# GitHub reports UNSTABLE for a PR whose non-required check completed red or
-# cancelled (#9489). The arm accepts UNSTABLE only when every completed red
-# context is dispositioned and every ruleset-required context is success, and
-# it names the dispositioned contexts in the PASS line.
+# Latest-attempt reds cannot be dispositioned, so UNSTABLE never passes.
 new_case unstable-dispositioned
 edit pr.json '.mergeStateStatus = "UNSTABLE"'
 edit check-runs.json '.check_runs += [{name:"e2e",status:"completed",conclusion:"cancelled"}]'
 RUN_ARGS=(--dispositioned "e2e=#9488 cancelled at the job cap after one rerun")
-run
+expect_red "UNSTABLE with a latest-attempt red still fails even with --dispositioned" checks
 ok=0
-[[ "${RC}" -eq 0 ]] || ok=1
-[[ "$(fail_lines)" == 0 ]] || ok=1
-rg -q '^PASS checks +complete; go-core-complete,go-race-complete=success; mergeStateStatus=UNSTABLE \(dispositioned: e2e\)$' <<<"${OUT}" || ok=1
-check "GREEN UNSTABLE with every red dispositioned passes and names the dispositions" "${ok}"
-[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
+rg -q '^     checks +dispositioned: e2e=#9488 cancelled at the job cap after one rerun \(ignored: latest-attempt red cannot be dispositioned\)$' <<<"${OUT}" || ok=1
+rg -q '^FAIL checks +fail=1: e2e; mergeStateStatus=UNSTABLE; $' <<<"${OUT}" || ok=1
+check "RED UNSTABLE with latest-attempt red rejects --dispositioned" "${ok}"
 new_case unstable-not-dispositioned
 edit pr.json '.mergeStateStatus = "UNSTABLE"'
 edit check-runs.json '.check_runs += [{name:"e2e",status:"completed",conclusion:"cancelled"}]'
 expect_red "UNSTABLE with a red check and no disposition" checks
 ok=0
 rg -q '^FAIL checks +fail=1: e2e; mergeStateStatus=UNSTABLE; $' <<<"${OUT}" || ok=1
-check "RED UNSTABLE names the undispositioned red and the merge state" "${ok}"
-new_case unstable-one-undispositioned
-edit pr.json '.mergeStateStatus = "UNSTABLE"'
-edit check-runs.json '.check_runs += [{name:"e2e",status:"completed",conclusion:"cancelled"},{name:"bench",status:"completed",conclusion:"failure"}]'
-RUN_ARGS=(--dispositioned "e2e=#9488")
-expect_red "UNSTABLE with one dispositioned red and one undispositioned red" checks
-ok=0
-rg -q '^FAIL checks +fail=1: bench; mergeStateStatus=UNSTABLE; $' <<<"${OUT}" || ok=1
-check "RED the undispositioned red is named and UNSTABLE is not accepted" "${ok}"
+check "RED UNSTABLE names the red check and the merge state" "${ok}"
 new_case unstable-required-red
 edit pr.json '.mergeStateStatus = "UNSTABLE"'
 edit check-runs.json '.check_runs |= map(if .name == "go-core-complete" then .conclusion = "failure" else . end)'
@@ -297,52 +285,27 @@ check "RED a red ruleset-required context keeps UNSTABLE failing" "${ok}"
 new_case unstable-no-red
 edit pr.json '.mergeStateStatus = "UNSTABLE"'
 RUN_ARGS=(--dispositioned "e2e=#9488")
-expect_red "UNSTABLE with no completed red check to excuse it" checks
+expect_red "UNSTABLE with no completed red check" checks
 ok=0
 rg -q '^FAIL checks +mergeStateStatus=UNSTABLE; $' <<<"${OUT}" || ok=1
-check "RED UNSTABLE with nothing dispositioned that is red is not accepted" "${ok}"
-# A red commit status outside the manifest is a red context too (#9489 review
-# F1): without a disposition it fails the arm even when another red is
-# dispositioned, and with one it is excused like any other red.
-new_case unstable-undispositioned-status
-edit pr.json '.mergeStateStatus = "UNSTABLE"'
-edit check-runs.json '.check_runs += [{name:"e2e",status:"completed",conclusion:"cancelled"}]'
-edit status.json '.statuses += [{context:"external-status",state:"failure"}]'
-RUN_ARGS=(--dispositioned "e2e=#9488")
-expect_red "UNSTABLE with an undispositioned red commit status outside the manifest" checks
-ok=0
-rg -q '^FAIL checks +external-status=failure \(commit status; pass --dispositioned external-status=<issue-or-reason> to accept\); mergeStateStatus=UNSTABLE; $' <<<"${OUT}" || ok=1
-check "RED the undispositioned red commit status is named and UNSTABLE is not accepted" "${ok}"
+check "RED UNSTABLE with nothing red fails" "${ok}"
+# A red commit status outside the manifest always fails and cannot be dispositioned.
 new_case unstable-dispositioned-status
 edit pr.json '.mergeStateStatus = "UNSTABLE"'
 edit status.json '.statuses += [{context:"external-status",state:"error"}]'
 RUN_ARGS=(--dispositioned "external-status=#4242 external reporter down")
-run
+expect_red "UNSTABLE with a red commit status outside the manifest rejects --dispositioned" checks
 ok=0
-[[ "${RC}" -eq 0 ]] || ok=1
-[[ "$(fail_lines)" == 0 ]] || ok=1
-rg -q '^     checks +dispositioned: external-status=#4242 external reporter down \(applied: error\)$' <<<"${OUT}" || ok=1
-rg -q '^PASS checks +complete; go-core-complete,go-race-complete=success; mergeStateStatus=UNSTABLE \(dispositioned: external-status\)$' <<<"${OUT}" || ok=1
-check "GREEN UNSTABLE with a dispositioned red commit status outside the manifest passes" "${ok}"
-[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
-# The same context dispositioned twice is named once in the PASS line.
-new_case unstable-dispositioned-twice
-edit pr.json '.mergeStateStatus = "UNSTABLE"'
-edit check-runs.json '.check_runs += [{name:"e2e",status:"completed",conclusion:"cancelled"}]'
-RUN_ARGS=(--dispositioned "e2e=#9488" --dispositioned "e2e=#9488 again")
-run
-ok=0
-[[ "${RC}" -eq 0 ]] || ok=1
-rg -q '^PASS checks +complete; go-core-complete,go-race-complete=success; mergeStateStatus=UNSTABLE \(dispositioned: e2e\)$' <<<"${OUT}" || ok=1
-check "GREEN a context dispositioned twice is named once in the PASS line" "${ok}"
-[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
+rg -q '^     checks +dispositioned: external-status=#4242 external reporter down \(ignored: latest-attempt red cannot be dispositioned\)$' <<<"${OUT}" || ok=1
+rg -q '^FAIL checks +external-status=error \(commit status; latest-attempt red cannot be dispositioned\); mergeStateStatus=UNSTABLE; $' <<<"${OUT}" || ok=1
+check "RED a red commit status outside the manifest rejects --dispositioned" "${ok}"
 new_case blocked-dispositioned
 edit pr.json '.mergeStateStatus = "BLOCKED"'
 edit check-runs.json '.check_runs += [{name:"e2e",status:"completed",conclusion:"cancelled"}]'
 RUN_ARGS=(--dispositioned "e2e=#9488")
-expect_red "BLOCKED with every red dispositioned" checks
+expect_red "BLOCKED with a red check and disposition" checks
 ok=0
-rg -q '^FAIL checks +mergeStateStatus=BLOCKED; $' <<<"${OUT}" || ok=1
+rg -q '^FAIL checks +fail=1: e2e; mergeStateStatus=BLOCKED; $' <<<"${OUT}" || ok=1
 check "RED a disposition never makes BLOCKED pass" "${ok}"
 new_case unknown-bucket
 edit check-runs.json '.check_runs += [{name:"future-check",status:"completed",conclusion:"stale"}]'
@@ -365,3 +328,10 @@ ok=0
 [[ "$(fail_lines)" == 0 ]] || ok=1
 check "GREEN required-gates-complete as a success check run passes without a status" "${ok}"
 [[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
+
+new_case status-read-error
+printf '1\n' >"${FIXTURES}/status.rc"
+expect_red "gh api commit status read that errors" checks
+ok=0
+rg -q '^FAIL checks +gh api commit status read failed \(exit 1\)' <<<"${OUT}" || ok=1
+check "RED a failed commit status read fails closed" "${ok}"

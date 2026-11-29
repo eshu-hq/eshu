@@ -214,4 +214,44 @@ if run_registry_verifier >/dev/null 2>&1; then
 	exit 1
 fi
 
+# External required status check (integration_id: null) round-tripping through
+# real `ci-gates contexts --ruleset-only --json`.
+cat >"${tmp_dir}/fixture-registry.yaml" <<'YAML'
+version: v1
+gates: []
+required_status_checks:
+  - context: go-core-complete
+    workflow: test.yml
+    job: go-core-complete
+    integration_id: 15368
+  - context: go-race-complete
+    workflow: test.yml
+    job: go-race-complete
+    integration_id: 15368
+  - context: reviewd
+    external: true
+    aggregates_blocking_gates: false
+YAML
+three_context_checks='[{"context":"go-core-complete","integration_id":15368},{"context":"go-race-complete","integration_id":15368},{"context":"reviewd","integration_id":null}]'
+write_ruleset active '[]' '["~DEFAULT_BRANCH"]'
+jq --argjson checks "${three_context_checks}" \
+	'(.rules[] | select(.type == "required_status_checks").parameters.required_status_checks) = $checks' \
+	"${ruleset}" >"${tmp_dir}/ruleset-three-contexts.json"
+mv "${tmp_dir}/ruleset-three-contexts.json" "${ruleset}"
+write_effective true "${three_context_checks}"
+run_registry_verifier >/dev/null
+
+# Missing external reviewd context or wrong non-null integration_id must fail.
+write_effective true "${two_context_checks}"
+if run_registry_verifier >/dev/null 2>&1; then
+	echo "expected effective rules missing external reviewd context to fail" >&2
+	exit 1
+fi
+wrong_ext_checks='[{"context":"go-core-complete","integration_id":15368},{"context":"go-race-complete","integration_id":15368},{"context":"reviewd","integration_id":15368}]'
+write_effective true "${wrong_ext_checks}"
+if run_registry_verifier >/dev/null 2>&1; then
+	echo "expected effective rules with wrong non-null integration_id for external reviewd to fail" >&2
+	exit 1
+fi
+
 echo "test-verify-live-required-status-checks: pass"
