@@ -408,12 +408,49 @@ check "RED body-only blocking reviewd verdict on HEAD fails threads arm" "${ok}"
 new_case reviewd-clean-body-and-stale-blocking
 # shellcheck disable=SC2016 # jq variable, not a shell expansion.
 edit pr.json '.reviews = [
-  {body:"Old.\n\n<!-- reviewd:head=0000000000000000000000000000000000000000 -->\n<!-- reviewd:verdict=blocking p0=0 p1=1 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->"},
-  {body:("All clear.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=clean p0=0 p1=0 p2=0 p3=1 missing_proof=0 rejected_blocking=0 -->")}
+  {state:"COMMENTED",body:"Old.\n\n<!-- reviewd:head=0000000000000000000000000000000000000000 -->\n<!-- reviewd:verdict=blocking p0=0 p1=1 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->"},
+  {state:"COMMENTED",body:("Earlier blocking on HEAD.\r\n\r\n<!-- reviewd:head=" + $h + " -->\r\n<!-- reviewd:verdict=blocking p0=0 p1=1 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->")},
+  {state:"COMMENTED",body:("All clear; quotes `<!-- reviewd:verdict=blocking ` and Missing required proof in prose.\r\n\r\n<!-- reviewd:head=" + $h + " -->\r\n<!-- reviewd:verdict=clean p0=0 p1=0 p2=0 p3=1 missing_proof=0 rejected_blocking=0 -->")},
+  {state:"DISMISSED",body:("Dismissed.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=blocking p0=1 p1=0 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->")}
 ]' --arg h "${HEAD_SHA}"
 run
 ok=0
 [[ "${RC}" -eq 0 ]] || ok=1
 [[ "$(fail_lines)" == 0 ]] || ok=1
-check "GREEN clean reviewd verdict on HEAD passes despite blocking review on an older SHA" "${ok}"
+check "GREEN latest non-dismissed clean reviewd verdict on HEAD wins over earlier/quoted/dismissed blocking reviews" "${ok}"
 [[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
+
+new_case reviewd-namespaced-pending-and-unstable
+edit pr.json '.mergeStateStatus = "UNSTABLE"'
+edit status.json '.statuses += [{context:"reviewd/deep",state:"pending"}]'
+expect_red "namespaced reviewd/* pending status blocks UNSTABLE" checks
+ok=0
+rg -q 'reviewd/deep=pending \(reviewd still running;' <<<"${OUT}" || ok=1
+check "RED reviewd/* pending status is named and blocks" "${ok}"
+
+new_case reviewd-pending-unstable-dispositioned
+edit pr.json '.mergeStateStatus = "UNSTABLE"'
+edit status.json '.statuses += [{context:"reviewd/deep",state:"pending"}]'
+RUN_ARGS=(--dispositioned "reviewd/deep=daemon offline")
+run
+ok=0
+[[ "${RC}" -eq 0 ]] || ok=1
+[[ "$(fail_lines)" == 0 ]] || ok=1
+rg -q '^PASS checks +complete; go-core-complete,go-race-complete=success; mergeStateStatus=UNSTABLE \(dispositioned: reviewd/deep\)$' <<<"${OUT}" || ok=1
+check "GREEN UNSTABLE with dispositioned reviewd/* pending passes" "${ok}"
+[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
+
+new_case reviewd-legacy-blocking-body
+# shellcheck disable=SC2016 # jq variable, not a shell expansion.
+edit pr.json '.reviews = [{state:"COMMENTED",body:("Not ready.\n\n**P0** 0 · **P1** 1\nMissing required proof.\n\n<!-- reviewd:head=" + $h + " -->")}]' --arg h "${HEAD_SHA}"
+expect_red "legacy reviewd blocking body without verdict marker" threads
+ok=0
+rg -q '^FAIL threads +blocking reviewd verdict on [0-9a-f]{40}' <<<"${OUT}" || ok=1
+check "RED legacy reviewd blocking body without verdict marker fails threads arm" "${ok}"
+
+new_case status-read-error
+printf '1\n' >"${FIXTURES}/status.rc"
+expect_red "gh api commit status read that errors" checks
+ok=0
+rg -q '^FAIL checks +gh api commit status read failed \(exit 1\)' <<<"${OUT}" || ok=1
+check "RED a failed commit status read fails closed" "${ok}"

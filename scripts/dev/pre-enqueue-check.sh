@@ -47,10 +47,13 @@ usage() {
 		'                  failure/cancelled/timed_out/action_required, unless' \
 		'                  --dispositioned names it; unclassified conclusions fail' \
 		'                  closed; a failure/error commit status outside the' \
-		'                  manifest is red under the same rule; at least one row;' \
-		'                  mergeStateStatus == CLEAN, or UNSTABLE when every' \
-		'                  completed red check is named by --dispositioned, at least' \
-		'                  one dispositioned check is red, and nothing else fails' \
+		'                  manifest, or a pending reviewd/reviewd/* commit status,' \
+		'                  is blocked under the same disposition rule; an' \
+		'                  unreadable commit-status read fails closed; at least' \
+		'                  one check row; mergeStateStatus == CLEAN, or UNSTABLE' \
+		'                  when every completed red or pending reviewd context is' \
+		'                  named by --dispositioned, at least one dispositioned' \
+		'                  context is red/pending, and nothing else fails' \
 		'                  (UNSTABLE with nothing red fails; GitHub reports' \
 		'                  UNSTABLE for a non-required red check; the PASS line names' \
 		'                  the dispositions); a cancel that repeats at the job cap' \
@@ -58,7 +61,9 @@ usage() {
 		'                  the capacity issue; a PR already in the merge queue is' \
 		'                  labeled IN-GROUP and accepts UNKNOWN (GitHub reports it' \
 		'                  for a queued PR) or CLEAN' \
-		'  threads         unresolved review threads == 0' \
+		'  threads         unresolved review threads == 0 and the latest non-dismissed' \
+		'                  reviewd review on HEAD is not blocking (body-only P0/P1' \
+		'                  or missing-proof verdicts fail even with 0 inline threads)' \
 		'  body            at least one issue reference (#N) or closing keyword' \
 		'                  (Closes/Fixes/Resolves #N), labeled for the caller to' \
 		'                  confirm, no AI attribution' \
@@ -72,9 +77,9 @@ usage() {
 		'completion stays with the caller'\''s watcher: run it only after that watcher' \
 		'has seen the full check set stable twice.' \
 		'' \
-		'--dispositioned <context>=<issue-or-reason> accepts one completed-red check the' \
-		'ruleset does not require; repeat it per check. Each use is printed in the' \
-		'checks arm as applied, unused (not red) or ignored (ruleset-required).' \
+		'--dispositioned <context>=<issue-or-reason> accepts one completed-red check' \
+		'or pending reviewd status the ruleset does not require; repeat it per check.' \
+		'Each use is printed in the checks arm as applied, unused or ignored.' \
 		'' \
 		'Exit: 0 all arms PASS; 1 any arm FAIL; 2 usage, missing tool, or ci-gates unreadable.' \
 		'' \
@@ -320,19 +325,25 @@ elif [[ "$(jq -r "${rt}.pageInfo.hasNextPage" <<<"${threads_json}")" == true ]];
 else
 	unresolved="$(jq "[${rt}.nodes[] | select(.isResolved | not)] | length" <<<"${threads_json}")"
 	total_threads="$(jq "${rt}.totalCount" <<<"${threads_json}")"
-	# Check the latest reviewd review on HEAD: a body-only blocking verdict
-	# (e.g. missing required proof) opens zero inline threads, so the threads
-	# count alone would miss it.
+	# Check the latest non-dismissed reviewd review on HEAD: match head and
+	# verdict markers on trimmed full lines (stripping \r) so prose quoting
+	# a marker never spoofs the verdict, and fail closed if jq errors.
 	# shellcheck disable=SC2016 # jq variable, not a shell expansion.
 	reviewd_verdict="$(jq -r --arg m "<!-- reviewd:head=${want} -->" '
-		[.reviews // [] | .[] | (.body // "") | select(contains($m))] | last // "" |
+		[.reviews // [] | .[] | select((.state // "") != "DISMISSED") | (.body // "")
+		 | select(split("\n") | map(sub("\r$"; "")) | any(. == $m))] | last // "" |
 		if . == "" then "none"
-		elif contains("<!-- reviewd:verdict=blocking ") then "blocking"
-		elif contains("<!-- reviewd:verdict=clean ") then "clean"
-		elif test("Missing required proof|\\*\\*P0\\*\\* [1-9]|\\*\\*P1\\*\\* [1-9]") then "blocking"
-		else "clean" end' <<<"${pr_json}" 2>/dev/null)"
+		else
+			([split("\n")[] | sub("\r$"; "") | select(startswith("<!-- reviewd:verdict="))] | last // "") as $v |
+			if ($v | startswith("<!-- reviewd:verdict=blocking ") or . == "<!-- reviewd:verdict=blocking-->") then "blocking"
+			elif ($v | startswith("<!-- reviewd:verdict=clean ") or . == "<!-- reviewd:verdict=clean-->") then "clean"
+			elif test("Missing required proof|\\*\\*P0\\*\\* [1-9]|\\*\\*P1\\*\\* [1-9]") then "blocking"
+			else "clean" end
+		end' <<<"${pr_json}" 2>/dev/null)" || reviewd_verdict="unreadable"
 	if [[ "${unresolved}" -gt 0 ]]; then
 		fail threads "${unresolved} unresolved of ${total_threads}"
+	elif [[ "${reviewd_verdict}" == unreadable ]]; then
+		fail threads "reviewd verdict parse failed on ${want}"
 	elif [[ "${reviewd_verdict}" == blocking ]]; then
 		fail threads "blocking reviewd verdict on ${want} (0 unresolved of ${total_threads} inline threads; fix findings and re-push)"
 	else

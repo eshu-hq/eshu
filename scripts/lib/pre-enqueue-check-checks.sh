@@ -12,11 +12,14 @@
 # context is success on this head, and no completed red check is left without a
 # disposition. So:
 #   - a ruleset-required context that is pending, red, absent or not success fails;
-#   - a check the ruleset does not require, pending or absent, is a note;
+#   - a check the ruleset does not require, pending or absent, is a note
+#     (except a pending reviewd or reviewd/* commit status, which blocks until
+#     reviewd finishes or is dispositioned);
 #   - a completed red one fails unless --dispositioned <context>=<reason> names
 #     it, and each disposition is printed in the arm output;
-#   - a failure or error commit status outside the manifest is a red context
-#     with the same disposition rule;
+#   - a failure or error commit status outside the manifest (or a pending
+#     reviewd / reviewd/* commit status) blocks with the same disposition rule,
+#     and an unreadable commit-status API response fails closed;
 #   - outside a merge group, mergeStateStatus must be CLEAN, or UNSTABLE when at
 #     least one completed red context is dispositioned and nothing else fails
 #     (#9489). GitHub reports UNSTABLE for exactly that state, a non-required
@@ -113,34 +116,44 @@ run_checks_arm() {
 	if [[ "$(jq 'length' <<<"${checks_json}")" -gt 0 ]] && ! load_superseded_reds "${checks_json}"; then
 		checks_bad+=("${superseded_error}")
 	fi
-	local status_json ctx ctx_state superseded red_states="" s_ctx s_state
-	status_json="$("${GH}" api "repos/${repo}/commits/${want}/status?per_page=100" 2>/dev/null)"
-	# A commit status outside the manifest (another reporter) has no check-run
-	# row, so the tally above never sees it. A failure or error one is a red
-	# context like any other: it fails the arm unless --dispositioned names it,
-	# and a dispositioned one is excused (#9489 review F1). An unreadable status
-	# read already fails closed through the manifest's own status contexts.
-	while IFS=$'\t' read -r s_ctx s_state; do
-		[[ -n "${s_ctx}" ]] || continue
-		red_states+="${s_ctx}"$'\t'"${s_state}"$'\n'
-		if ! in_list "${s_ctx}" ${disp_ctx[@]+"${disp_ctx[@]}"}; then
-			checks_bad+=("${s_ctx}=${s_state} (commit status; pass --dispositioned ${s_ctx}=<issue-or-reason> to accept)")
-		fi
-	done < <(jq -r --argjson m "${manifest_json}" '[.statuses[]? | select((.context | IN($m[])) | not)
-		| select(.state == "failure" or .state == "error")] | unique_by(.context) | .[]
-		| "\(.context)\t\(.state)"' <<<"${status_json}" 2>/dev/null)
-	# A pending reviewd commit status means reviewd is waiting on CI or actively
-	# reviewing this head; block merge until it reaches success/failure or is
-	# explicitly dispositioned.
-	while IFS=$'\t' read -r s_ctx s_state; do
-		[[ -n "${s_ctx}" ]] || continue
-		red_states+="${s_ctx}"$'\t'"${s_state}"$'\n'
-		if ! in_list "${s_ctx}" ${disp_ctx[@]+"${disp_ctx[@]}"}; then
-			checks_bad+=("${s_ctx}=${s_state} (reviewd still running; wait for reviewd or pass --dispositioned ${s_ctx}=<issue-or-reason> to accept)")
-		fi
-	done < <(jq -r --argjson m "${manifest_json}" '[.statuses[]? | select((.context | IN($m[])) | not)
-		| select((.context == "reviewd" or (.context | startswith("reviewd/"))) and .state == "pending")]
-		| unique_by(.context) | .[] | "\(.context)\t\(.state)"' <<<"${status_json}" 2>/dev/null)
+	local status_json status_err status_rc ctx ctx_state superseded red_states="" s_ctx s_state
+	status_err="$(mktemp)"
+	status_json="$("${GH}" api "repos/${repo}/commits/${want}/status?per_page=100" 2>"${status_err}")"
+	status_rc=$?
+	if [[ "${status_rc}" -ne 0 ]]; then
+		checks_bad+=("gh api commit status read failed (exit ${status_rc}): $(head -n1 "${status_err}" | cut -c1-160)")
+		status_json='{}'
+	elif ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"${status_json}"; then
+		checks_bad+=("gh api commit status returned unparseable JSON")
+		status_json='{}'
+	else
+		# A commit status outside the manifest (another reporter) has no check-run
+		# row, so the tally above never sees it. A failure or error one is a red
+		# context like any other: it fails the arm unless --dispositioned names it,
+		# and a dispositioned one is excused (#9489 review F1).
+		while IFS=$'\t' read -r s_ctx s_state; do
+			[[ -n "${s_ctx}" ]] || continue
+			red_states+="${s_ctx}"$'\t'"${s_state}"$'\n'
+			if ! in_list "${s_ctx}" ${disp_ctx[@]+"${disp_ctx[@]}"}; then
+				checks_bad+=("${s_ctx}=${s_state} (commit status; pass --dispositioned ${s_ctx}=<issue-or-reason> to accept)")
+			fi
+		done < <(jq -r --argjson m "${manifest_json}" '[.statuses[]? | select(((.context // "") | IN($m[])) | not)
+			| select(.state == "failure" or .state == "error")] | unique_by(.context) | .[]
+			| "\(.context // "")\t\(.state)"' <<<"${status_json}" 2>/dev/null)
+		# A pending reviewd commit status means reviewd is waiting on CI or actively
+		# reviewing this head; block merge until it reaches success/failure or is
+		# explicitly dispositioned.
+		while IFS=$'\t' read -r s_ctx s_state; do
+			[[ -n "${s_ctx}" ]] || continue
+			red_states+="${s_ctx}"$'\t'"${s_state}"$'\n'
+			if ! in_list "${s_ctx}" ${disp_ctx[@]+"${disp_ctx[@]}"}; then
+				checks_bad+=("${s_ctx}=${s_state} (reviewd still running; wait for reviewd or pass --dispositioned ${s_ctx}=<issue-or-reason> to accept)")
+			fi
+		done < <(jq -r --argjson m "${manifest_json}" '[.statuses[]? | select(((.context // "") | IN($m[])) | not)
+			| select((((.context // "") == "reviewd") or ((.context // "") | startswith("reviewd/"))) and .state == "pending")]
+			| unique_by(.context) | .[] | "\(.context // "")\t\(.state)"' <<<"${status_json}" 2>/dev/null)
+	fi
+	rm -f "${status_err}"
 	# Every manifest context is read here. go-core-complete and go-race-complete
 	# publish as check runs, required-gates-complete as a commit status. A check
 	# run of that name wins; the status is the fallback. Each is pinned to exactly

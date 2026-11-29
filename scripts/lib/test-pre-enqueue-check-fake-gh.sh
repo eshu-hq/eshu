@@ -50,7 +50,13 @@ case "$1 ${2:-}" in
 		prev="${arg}"
 	done
 	case "${path}" in
-	repos/*/commits/*/status*) serve status.json ;;
+	repos/*/commits/*/status*)
+		if [[ -f "${FIXTURES}/status.rc" ]]; then
+			echo "fake gh: simulated status failure" >&2
+			exit "$(cat "${FIXTURES}/status.rc")"
+		fi
+		serve status.json
+		;;
 	repos/*/commits/*/check-runs*)
 		# filter=all (every attempt, #10148) is served from check-runs-all.json
 		# when a case provides one, otherwise from check-runs.json, so a case
