@@ -275,7 +275,8 @@ published its memo rows, so the next pass found every parked partition a memo
 hit with no new evidence and skipped it: the replay was dropped. An owed row
 outlives the memo skip, and the pass that replays it deletes it in the same
 transaction as the reopen. A failed reopen transaction after a published memo
-(F2) is not covered yet; it needs its own ruling.
+(F2) is not covered yet; the ruled fix records the owed rows before the
+fan-in can publish a memo and ships as a follow-up on #11728.
 
 Operator signals and alerts:
 

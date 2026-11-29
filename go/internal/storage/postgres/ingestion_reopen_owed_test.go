@@ -204,7 +204,7 @@ func TestMaintenanceReopenRollbackLeavesOwedUnchanged(t *testing.T) {
 // default suite.
 func TestMaintenanceReopenF2ProbeFailedFirstReopenTx(t *testing.T) {
 	if os.Getenv("ESHU_11728_F2_PROBE") == "" {
-		t.Skip("F2 probe (#11728): set ESHU_11728_F2_PROBE=1; RED by design until F2 has its own ruling")
+		t.Skip("F2 probe (#11728): set ESHU_11728_F2_PROBE=1; RED by design until the stacked F2 fix lands")
 	}
 	original := log.Writer()
 	t.Cleanup(func() { log.SetOutput(original) })

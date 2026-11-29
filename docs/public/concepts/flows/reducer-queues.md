@@ -107,7 +107,9 @@ flowchart TB
   Partitions the wave does not reach are written to
   `deferred_maintenance_reopen_owed` in the same transaction. Later passes
   replay owed partitions first, oldest first, even when the memo gate would
-  skip them, so a deferred replay is never dropped (#11728).
+  skip them, so the wave itself drops no replay (#11728). A failure after the
+  backfill fan-in published a partition's memo but before the reopen commits
+  can still lose that replay until the follow-up fix on #11728 lands.
 
 ## Reading a stuck queue
 
