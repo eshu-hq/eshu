@@ -55,7 +55,7 @@ func meteredImpactResult(route string, blks float64) RouteLatency {
 // numbers are what the two impact aggregate routes measured with the winners
 // flag off on the seeded 20,000-finding corpus: 102,546 blocks per request,
 // read by the read-time dedup. The winners numbers are the same routes with
-// the flag on: 801 blocks. Evaluating the legacy measurement against the
+// the flag on: 1,605 blocks since c2954693da (#10880 route V). Evaluating the legacy measurement against the
 // winners table must breach both routes; the winners measurement must not.
 func TestWinnersTableGuardsTheImpactReadModel(t *testing.T) {
 	t.Parallel()
@@ -68,7 +68,7 @@ func TestWinnersTableGuardsTheImpactReadModel(t *testing.T) {
 	var legacy, winners []RouteLatency
 	for _, route := range impactAggregateRoutes {
 		legacy = append(legacy, meteredImpactResult(route, 102546))
-		winners = append(winners, meteredImpactResult(route, 801))
+		winners = append(winners, meteredImpactResult(route, 1605))
 	}
 
 	breached := map[string]bool{}
@@ -81,6 +81,6 @@ func TestWinnersTableGuardsTheImpactReadModel(t *testing.T) {
 		}
 	}
 	if green := EvaluateWorkBudgets(winners, work); len(green) != 0 {
-		t.Errorf("winners work (801 blks) breached the winners table: %+v", green)
+		t.Errorf("winners work (1605 blks) breached the winners table: %+v", green)
 	}
 }

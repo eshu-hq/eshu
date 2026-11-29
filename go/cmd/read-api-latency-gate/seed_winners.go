@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -326,3 +327,87 @@ func winnersSeedImageRef(group int) string {
 
 // winnersCoverageImageRef is the image reference of group 0.
 const winnersCoverageImageRef = "registry.example/seed-00:1"
+
+// winnersKeeperInterval is the gate's stand-in for the reducer winners maintainer's cadence
+// (defaultSupplyChainImpactWinnersInterval, 30 s, in reducer/supplychain/core). Production
+// keeps the winners watermark inside impact.WinnersFreshnessWindow (2 min) because the
+// maintainer runs a keyed tick, which stamps the watermark whether or not a winner changed,
+// every 30 s. No reducer runs beside this gate, so without a stand-in the watermark the seed
+// stamped ages through the legacy leg, and the winners leg's count and inventory calls refuse
+// with 503 "the winners read model is not fresh" (#11801).
+const winnersKeeperInterval = 30 * time.Second
+
+// winnersKeyedTicker is the production keyed tick: pgstore.SupplyChainImpactWinnersStore.
+type winnersKeyedTicker interface {
+	ResweepWinnersKeyed(ctx context.Context) (supplychaincore.SupplyChainImpactWinnersResweep, error)
+}
+
+// winnersWatermarkKeeper runs the maintainer's keyed tick between routes of the winners sweep,
+// at most once per winnersKeeperInterval. It runs only from SweepOptions.BeforeRoute, before a
+// route's warmup and so before the work meter's Reset: the tick's statements are never charged
+// to a route, and the idle background-statement check before the sweep still sees an idle
+// stack. A tick that does not stamp is an error, because a sweep against an unstamped
+// watermark would measure the 503 refusal, not the read model.
+type winnersWatermarkKeeper struct {
+	ticker   winnersKeyedTicker
+	now      func() time.Time
+	interval time.Duration
+	log      io.Writer
+	last     time.Time
+	ticks    int
+}
+
+// newWinnersWatermarkKeeper builds a keeper over ticker with the production cadence.
+func newWinnersWatermarkKeeper(ticker winnersKeyedTicker, log io.Writer) *winnersWatermarkKeeper {
+	return &winnersWatermarkKeeper{ticker: ticker, now: time.Now, interval: winnersKeeperInterval, log: log}
+}
+
+// beforeRoute stamps the watermark when no stamp has run yet or the last one is at least one
+// interval old. It is not safe for concurrent use; the sequential sweep calls it from one
+// goroutine.
+func (k *winnersWatermarkKeeper) beforeRoute(ctx context.Context) error {
+	now := k.now()
+	if !k.last.IsZero() && now.Sub(k.last) < k.interval {
+		return nil
+	}
+	result, err := k.ticker.ResweepWinnersKeyed(ctx)
+	if err != nil {
+		return fmt.Errorf("winners watermark keeper: keyed tick: %w", err)
+	}
+	switch {
+	case result.Skipped:
+		return fmt.Errorf("winners watermark keeper: the keyed tick skipped (stood_down=%t): another resweep holds the lock or a newer contract is stored, and no reducer runs beside this gate", result.StoodDown)
+	case result.Bounded:
+		return fmt.Errorf("winners watermark keeper: the keyed tick was bounded and left %d rows queued (dirty-log rows or staged marks): something is writing impact facts beside the gate, or a bounded collapse left staged marks", result.Remaining)
+	case result.Watermark.IsZero():
+		return fmt.Errorf("winners watermark keeper: the keyed tick committed no watermark")
+	}
+	k.last = now
+	k.ticks++
+	if k.ticks == 1 && k.log != nil {
+		_, _ = fmt.Fprintf(k.log, "read-api-latency-gate: winners watermark keeper stamping every %s between routes (reducer maintainer stand-in; watermark %s)\n", k.interval, result.Watermark.UTC().Format(time.RFC3339))
+	}
+	return nil
+}
+
+// winnersKeeperOpener is how sweepWithCoverage opens the winners leg's keeper; a test swaps it
+// for a stand-in. TestSweepWithCoverageWiresTheKeeperOnTheWinnersLeg proves the generic sweep
+// runs the keeper and TestSweepWithCoverageRunsTheKeeperInTheCoverageSweep proves the coverage
+// sweep does.
+var winnersKeeperOpener = openWinnersWatermarkKeeper
+
+// openWinnersWatermarkKeeper opens a database/sql handle for the production winners store (it
+// takes database/sql, not pgxpool, as rebuildSeededWinners does) and returns a keeper over it
+// with the handle's close function.
+func openWinnersWatermarkKeeper(ctx context.Context, postgresDSN string, log io.Writer) (*winnersWatermarkKeeper, func(), error) {
+	db, err := sql.Open("pgx", postgresDSN)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open postgres for the winners watermark keeper: %w", err)
+	}
+	if err := db.PingContext(ctx); err != nil {
+		_ = db.Close()
+		return nil, nil, fmt.Errorf("ping postgres for the winners watermark keeper: %w", err)
+	}
+	store := pgstore.NewSupplyChainImpactWinnersStore(pgstore.SQLDB{DB: db})
+	return newWinnersWatermarkKeeper(store, log), func() { _ = db.Close() }, nil
+}

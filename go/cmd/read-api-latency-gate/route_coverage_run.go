@@ -5,11 +5,15 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -29,6 +33,9 @@ type RouteCoverageOptions struct {
 	Context               context.Context
 	// Rows overrides the declared requests; nil uses routeCoverageRows.
 	Rows []routeCoverageRow
+	// BeforeRoute runs before each request's counter scrape and warmup, as
+	// SweepOptions.BeforeRoute does for the generic sweep.
+	BeforeRoute func(ctx context.Context) error
 }
 
 // SweepRouteCoverage runs each declared request through the metered sweep, one at a time, and
@@ -68,6 +75,11 @@ func SweepRouteCoverage(opts RouteCoverageOptions) ([]RouteLatency, []string, er
 				continue
 			}
 		}
+		if opts.BeforeRoute != nil {
+			if err := opts.BeforeRoute(ctx); err != nil {
+				return nil, nil, fmt.Errorf("route coverage %s: %w", row.Name, err)
+			}
+		}
 		before, err := scrapeRouteCounter(ctx, client, opts.MetricsURL)
 		if err != nil {
 			return nil, nil, err
@@ -102,6 +114,15 @@ func SweepRouteCoverage(opts RouteCoverageOptions) ([]RouteLatency, []string, er
 // problems (an unreached label, an undeclared rise, a missing granted key, a legacy rise) come back
 // for the gate to fail on. With no metrics URL it is the generic sweep alone.
 func sweepWithCoverage(ctx context.Context, opts runOptions, meter WorkMeter, routes []string, operations map[string]Operation) ([]RouteLatency, []string, error) {
+	var beforeRoute func(context.Context) error
+	if opts.winnersRead {
+		keeper, closeKeeper, err := winnersKeeperOpener(ctx, opts.postgresDSN, os.Stderr)
+		if err != nil {
+			return nil, nil, err
+		}
+		defer closeKeeper()
+		beforeRoute = keeper.beforeRoute
+	}
 	var start map[string]float64
 	if opts.coverage.metricsURL != "" {
 		var err error
@@ -122,6 +143,7 @@ func sweepWithCoverage(ctx context.Context, opts runOptions, meter WorkMeter, ro
 		Meter:       meter,
 		Context:     ctx,
 		Diagnostics: opts.diagnostics,
+		BeforeRoute: beforeRoute,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("sweep routes: %w", err)
@@ -132,6 +154,7 @@ func sweepWithCoverage(ctx context.Context, opts runOptions, meter WorkMeter, ro
 	covered, problems, err := SweepRouteCoverage(RouteCoverageOptions{
 		BaseURL: opts.apiBaseURL, MetricsURL: opts.coverage.metricsURL, APIKey: opts.apiKey, GrantedAPIKey: opts.coverage.grantedAPIKey,
 		Iterations: opts.iterations, Runs: opts.runs, Timeout: opts.requestTimeout, Meter: meter, Context: ctx,
+		BeforeRoute: beforeRoute,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("route coverage sweep: %w", err)
@@ -153,19 +176,96 @@ func coverageFailures(w io.Writer, problems []string) []string {
 	return failures
 }
 
-// coverageFlags are the two flags of the route coverage stage, registered on the default flag set.
-type coverageFlags struct{ metricsURL, grantedAPIKey *string }
+// coverageFlags are the flags of the route coverage stage, registered on the default flag set.
+type coverageFlags struct{ metricsURL, grantedAPIKey, scopedTokensFile *string }
 
-// coverageSettings are their parsed values: the stage runs only when metricsURL is set.
-type coverageSettings struct{ metricsURL, grantedAPIKey string }
+// coverageSettings are their parsed values: the stage runs only when metricsURL is set, and the
+// seed writes the granted caller's registry only when scopedTokensFile is set.
+type coverageSettings struct{ metricsURL, grantedAPIKey, scopedTokensFile string }
 
 func registerCoverageFlags() coverageFlags {
 	return coverageFlags{
-		metricsURL:    flag.String("metrics-url", os.Getenv("READ_API_LATENCY_GATE_METRICS_URL"), "the Prometheus endpoint of the process that serves the impact reads; when set the sweep also runs the impact route coverage (#10880 PR-C2 n)"),
-		grantedAPIKey: flag.String("granted-api-key", os.Getenv("READ_API_LATENCY_GATE_GRANTED_API_KEY"), "bearer token of a principal holding a repository grant, for the supports_grant coverage request"),
+		metricsURL:       flag.String("metrics-url", os.Getenv("READ_API_LATENCY_GATE_METRICS_URL"), "the Prometheus endpoint of the process that serves the impact reads; when set the sweep also runs the impact route coverage (#10880 PR-C2 n)"),
+		grantedAPIKey:    flag.String("granted-api-key", os.Getenv("READ_API_LATENCY_GATE_GRANTED_API_KEY"), "bearer token of a principal holding a repository grant, for the supports_grant coverage request"),
+		scopedTokensFile: flag.String("scoped-tokens-file", "", "when seeding, write a scoped-token registry granting -granted-api-key the coverage corpus repository; the API processes read it through ESHU_SCOPED_TOKENS_FILE (#11801)"),
 	}
 }
 
 func (f coverageFlags) settings() coverageSettings {
-	return coverageSettings{metricsURL: *f.metricsURL, grantedAPIKey: *f.grantedAPIKey}
+	return coverageSettings{metricsURL: *f.metricsURL, grantedAPIKey: *f.grantedAPIKey, scopedTokensFile: *f.scopedTokensFile}
+}
+
+// writeCoverageCaller writes the granted caller's scoped-token registry when the run names one.
+// It runs with the seed, before the API processes start and load the file.
+func writeCoverageCaller(settings coverageSettings) error {
+	if settings.scopedTokensFile == "" {
+		return nil
+	}
+	if err := WriteGrantedTokenRegistry(settings.scopedTokensFile, settings.grantedAPIKey); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "read-api-latency-gate: wrote the granted coverage caller's scoped-token registry (grant %s)\n", coverageGrantedRepositoryID)
+	return nil
+}
+
+// The granted caller of the route coverage sweep (#11801). The supports_grant label is reached
+// only by a caller whose token carries a repository or scope grant; the gate's own key is a
+// shared admin key and reads every scope. The seed writes a scoped-token registry
+// (ESHU_SCOPED_TOKENS_FILE, read by go/internal/scopedtoken) that grants the gate's granted key
+// the repository of the coverage corpus, so the gate owns the caller instead of depending on an
+// operator-supplied key.
+const (
+	// coverageGrantedRepositoryID is the repository_id of winners seed group 0, the group every
+	// coverage request names (see winnersFindingPayload), so the granted read is not empty.
+	coverageGrantedRepositoryID = "repository:seed-00"
+	// grantedTokenTenantID and grantedTokenWorkspaceID bind the granted key to one tenant and
+	// workspace, which the registry requires of every entry.
+	grantedTokenTenantID    = "read-api-latency-gate" // #nosec G101 -- a tenant name, not a credential
+	grantedTokenWorkspaceID = "read-api-latency-gate" // #nosec G101 -- a workspace name, not a credential
+)
+
+// grantedTokenRegistry mirrors the version 1 scoped-token registry document that
+// scopedtoken.LoadRegistryFromFile reads. The registry type is unexported there, so this file
+// writes the same JSON; TestWriteGrantedTokenRegistryResolvesThroughTheProductLoader loads the
+// output through the product loader so a format drift fails the test, not the live gate.
+type grantedTokenRegistry struct {
+	Version int                 `json:"version"`
+	Tokens  []grantedTokenEntry `json:"tokens"`
+}
+
+type grantedTokenEntry struct {
+	TokenSHA256          string   `json:"token_sha256"`
+	TenantID             string   `json:"tenant_id"`
+	WorkspaceID          string   `json:"workspace_id"`
+	SubjectClass         string   `json:"subject_class"`
+	AllowedRepositoryIDs []string `json:"allowed_repository_ids"`
+}
+
+// WriteGrantedTokenRegistry writes a scoped-token registry at path holding one entry: token,
+// stored as its SHA-256 only, granted the coverage corpus repository. The API processes load it
+// through ESHU_SCOPED_TOKENS_FILE at startup, so the file must exist before they start.
+func WriteGrantedTokenRegistry(path, token string) error {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return fmt.Errorf("granted token registry: the granted API key is empty")
+	}
+	sum := sha256.Sum256([]byte(token))
+	doc := grantedTokenRegistry{
+		Version: 1,
+		Tokens: []grantedTokenEntry{{
+			TokenSHA256:          hex.EncodeToString(sum[:]),
+			TenantID:             grantedTokenTenantID,
+			WorkspaceID:          grantedTokenWorkspaceID,
+			SubjectClass:         "latency_gate",
+			AllowedRepositoryIDs: []string{coverageGrantedRepositoryID},
+		}},
+	}
+	raw, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode granted token registry: %w", err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		return fmt.Errorf("write granted token registry %s: %w", path, err)
+	}
+	return nil
 }

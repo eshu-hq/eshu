@@ -68,6 +68,8 @@ cd "${repo_root}"
 : "${GATE_MCP_PORT:=18098}"
 : "${GATE_CORE_PORT:=18096}"
 : "${GATE_API_KEY:=read-api-latency-gate-local-key}"
+# The winners leg's supports_grant caller: the seed grants it in ESHU_SCOPED_TOKENS_FILE (#11801).
+: "${GATE_GRANTED_API_KEY:=read-api-latency-gate-granted-key}"
 : "${GATE_COMPOSE_PROJECT:=eshu-read-api-latency-gate-$$}"
 : "${GATE_WINNERS_FACT_COUNT:=20000}"
 : "${GATE_TOTAL_SCOPES:=800}"
@@ -270,6 +272,7 @@ export DEFAULT_DATABASE="${database}"
 export ESHU_POSTGRES_DSN="postgresql://eshu:${GATE_POSTGRES_PASSWORD}@localhost:${GATE_POSTGRES_PORT}/eshu"
 export ESHU_CONTENT_STORE_DSN="${ESHU_POSTGRES_DSN}"
 export ESHU_API_KEY="${GATE_API_KEY}"
+export ESHU_SCOPED_TOKENS_FILE="${work_dir}/scoped-tokens.json" # the seed writes it, before any API starts
 export ESHU_API_ADDR=":${GATE_API_PORT}"
 # The SSM host inventory readback fails closed without freshness bounds
 # (#9558: the handler 503s when any bound is unset, which the latency
@@ -432,6 +435,7 @@ gate_common_args=(
 
 log "seed (${GATE_TOTAL_SCOPES} scopes, ${GATE_NODES_PER_LABEL} nodes/infra-label, ${GATE_IAC_FACT_COUNT} IaC facts, ${GATE_SHARED_INTENT_COUNT} shared projection intents, ${GATE_WINNERS_FACT_COUNT} winners finding facts)"
 "${bin_dir}/eshu-read-api-latency-gate" "${gate_common_args[@]}" -seed-only \
+	-granted-api-key "${GATE_GRANTED_API_KEY}" -scoped-tokens-file "${ESHU_SCOPED_TOKENS_FILE}" \
 	|| die "seed failed (see the reason printed above)"
 
 # Two phases, like a real deploy: seed first, THEN start the core. The
@@ -484,16 +488,7 @@ require_grouped_inventory 200 service_id precise
 # Separate winners reports (identity block carries -winners-read, never merged
 # with legacy); route coverage scrapes eshu-api, which served the snapshot (#11784).
 require_route_counter_endpoint eshu-api "${api_pid}" "$(winners_metrics_url)"
-winners_extra_args=(-winners-read -metrics-url "$(winners_metrics_url)" ${GATE_GRANTED_API_KEY:+-granted-api-key "${GATE_GRANTED_API_KEY}"})
-if [[ -n "${GATE_LATENCY_REPORT}" ]]; then
-	winners_extra_args+=(-latency-report "$(winners_report_path "${GATE_LATENCY_REPORT}")")
-fi
-if [[ -n "${GATE_WORK_REPORT}" ]]; then
-	winners_extra_args+=(-work-report "$(winners_report_path "${GATE_WORK_REPORT}")")
-fi
-if [[ -n "${GATE_CONCURRENT_REPORT}" ]]; then
-	winners_extra_args+=(-concurrent-report "$(winners_report_path "${GATE_CONCURRENT_REPORT}")")
-fi
+winners_leg_args
 run_sweep_leg winners "${GATE_BUDGETS}" "${GATE_WINNERS_WORK_BUDGETS}" "${winners_extra_args[@]}"
 
 fail_if_any_leg_failed

@@ -195,6 +195,13 @@ rg -qF 'inventory?group_by=service_id' "${STUB_URL_LOG}" && ! rg -qF 'profile=' 
 [[ "$(lib_call winners_report_path "/t/r.json")" == "/t/r-winners.json" ]] || fail "r.json becomes r-winners.json"
 [[ "$(lib_call winners_report_path "/t/r")" == "/t/r-winners" ]] || fail "a bare name gains the suffix"
 [[ "$(lib_call winners_report_path "/t/a.json.json")" == "/t/a.json-winners.json" ]] || fail "only the last .json is replaced"
+# winners_leg_args: the granted coverage caller's key always reaches the winners
+# sweep (#11801), and each requested report gets its -winners twin.
+leg_args() { winners_leg_args && printf '%s\n' "${winners_extra_args[@]}"; }
+got="$(GATE_GRANTED_API_KEY=g GATE_WORK_REPORT=/t/w.json lib_call leg_args | tr '\n' ' ')"
+[[ "${got}" == "-winners-read -metrics-url http://127.0.0.1:18097/metrics -granted-api-key g -work-report /t/w-winners.json " ]] \
+	|| fail "the winners leg must pass the granted key and the -winners report twin, got: ${got}"
+[[ "$( (unset GATE_GRANTED_API_KEY; rc_of lib_call leg_args) )" != 0 ]] || fail "a winners leg with no granted key must fail, not sweep without the supports_grant caller"
 
 # stop_core_api: a core that ignores SIGTERM must fail the gate instead of
 # letting the next leg measure a stale core; a core that exits must clear core_pid.

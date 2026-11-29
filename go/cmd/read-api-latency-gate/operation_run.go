@@ -110,3 +110,30 @@ func validateConcurrentPilotResult(result RouteLatency, budgets RouteBudgets) er
 	}
 	return nil
 }
+
+// validateRunOptions refuses a flag combination the run cannot honor before it
+// touches Postgres, the graph, or the API.
+func validateRunOptions(opts runOptions) error {
+	if err := ValidateLatencyExemptions(LatencyExemptions); err != nil {
+		return fmt.Errorf("latency exemptions: %w", err)
+	}
+	if opts.postgresDSN == "" {
+		return fmt.Errorf("postgres-dsn (or ESHU_POSTGRES_DSN) is required to seed and to meter Postgres work")
+	}
+	if opts.seedOnly && opts.skipSeed {
+		return fmt.Errorf("-seed-only and -skip-seed are mutually exclusive")
+	}
+	if !opts.skipSeed && opts.winnersFactCount <= 0 {
+		return fmt.Errorf("-winners-fact-count must be positive when seeding (a zero count would leave the winners leg sweeping an empty read model)")
+	}
+	if opts.coverage.scopedTokensFile != "" && opts.coverage.grantedAPIKey == "" {
+		return fmt.Errorf("-scoped-tokens-file needs -granted-api-key: the registry grants that key")
+	}
+	if opts.coverage.scopedTokensFile != "" && opts.skipSeed {
+		return fmt.Errorf("-scoped-tokens-file is written by the seed and -skip-seed skips it: drop one of them")
+	}
+	if err := validateOperationOptions(opts); err != nil {
+		return err
+	}
+	return nil
+}

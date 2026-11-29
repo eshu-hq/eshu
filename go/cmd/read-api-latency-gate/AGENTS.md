@@ -106,6 +106,14 @@ LLM-assistant companion to `README.md`. Read this before editing any file in
   (`--accept-drop 'ROUTE=#ISSUE'`). A budget that falls off a cliff usually
   means the corpus shrank, not that the route got faster, and it disarms that
   route's guard without failing anything at the time it lands.
+- **`--hold-blks 'ROUTE=#ISSUE'` keeps a committed blks value.** When a route's
+  reading is steady and the committed row already has headroom, the 3x formula
+  re-derived from a reading that just doubled would let the next doubling pass.
+  The hold renders the committed blks instead, refuses (exit 3) a measured max
+  above it or a committed value below the default row, and refuses (exit 2) a
+  route absent from the baseline or the reports. The winners impact rows are
+  held at 2,403 (1,605 measured since #10880 route V, `c2954693da`);
+  `TestImpactWorkBudgetsNeverLoosen` pins both legs at that ceiling.
 - **The default work row is tight on purpose.** A work breach on a route with no
   named row prints how to name it (latency table row, GREEN `-work-report`,
   `scripts/refresh-read-api-work-budgets.sh`); `TestReportWorkResultsTellsADeveloper...`
@@ -207,6 +215,28 @@ LLM-assistant companion to `README.md`. Read this before editing any file in
   production derives); `VerifyWinnersSeeded` must prove the table non-empty
   and watermarked before any sweep runs. A zero-winner rebuild fails the
   seed instead of sweeping an empty read model.
+- **The SSM host corpus (`seed_ssm_host_facts.go`) must keep the route reading
+  a fleet larger than its page (#11808).** `GET /api/v0/cloud/ssm-host-inventory`
+  reads `aws_ssm_host_application` and `aws_ssm_host_platform` facts through the
+  active-generation join and keeps the first offset+limit+1 hosts. With no such
+  facts it read zero rows and its work budget (#11170, #11208) guarded nothing.
+  Keep payloads and stable keys derived from `internal/reducer/ssmhost`, anchor
+  served rows on active generations only, keep the host count above the page
+  prefix (`checkSSMHostCorpus` refuses less, so `-ssm-host-count=0` fails the
+  seed instead of silently emptying the route), and put the facts in
+  `fact_records` before the closing `VACUUM (ANALYZE)`.
+- **The winners leg keeps the watermark fresh only through the production
+  keyed tick, between routes (#11801).** `winnersWatermarkKeeper` runs
+  `ResweepWinnersKeyed` from `SweepOptions.BeforeRoute`, before a route's
+  warmup and so outside every metered window, at most once per 30 s (the
+  maintainer's cadence). Never stamp the watermark row by hand, never run the
+  tick from a background goroutine (its statements would be charged to
+  whichever route is metered), and never relax the 2 minute window to make a
+  long sweep pass.
+- **Coverage requests must pass the handler's validation.** A findings-list
+  request names a scope filter, and the granted caller is the gate's own
+  scoped-token registry (`WriteGrantedTokenRegistry` in `route_coverage_run.go`).
+  `TestRouteCoverageRequestsReachTheImpactStore` is the guard.
 - **The seed ends with one `VACUUM (ANALYZE)` over every bulk-written table
   (`seed_analyze.go`), after the last bulk Postgres write.** The list is the
   seven counted relational tables plus `infra_resource_entities` (the backfill

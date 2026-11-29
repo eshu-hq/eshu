@@ -5,19 +5,24 @@ package main
 
 import (
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 )
 
 // The impact rows of the work budget never loosen (#10880 PR-C2 n, arbiter-c2-n-armed section 2).
-// Each ceiling is the value the shipped table carries today: 307,638 blocks on the fact leg
-// and 2,403 on the winners leg. A table that carries more than its ceiling fails here, so a
-// regeneration from a worse run cannot raise a budget quietly. Lowering a budget needs a live
-// run (the single leg after the write stop takes the winners value, 2,403, once a run at the
-// C2 head confirms it); this test only moves in one direction, and the ceiling constants move
-// down in the same commit that lowers the table.
+// Each ceiling is the value the shipped table may carry at most: 2,403 blocks on both legs.
+// The winners leg measures 1,605 blocks per request since c2954693da (#10880 route V: the
+// supports readiness probe, the watermark probe, the jit=off transaction, and a second scan of
+// the canonical winners table), so its committed 2,403 is a 1.5x margin over the reading, held
+// by scripts/refresh-read-api-work-budgets.sh --hold-blks instead of the formula's 3x (4,815).
+// The fact leg reads an empty impact corpus since the PR-C2 write stop (migration 358) and
+// renders at the default floor; per the rule below it takes the winners value as its ceiling.
+// A table that carries more than its ceiling fails here, so a regeneration from a worse run
+// cannot raise a budget quietly. This test only moves in one direction, and the ceiling
+// constants move down in the same commit that lowers the table.
 const (
-	factLegImpactBlksCeiling    = 307638
+	factLegImpactBlksCeiling    = 2403
 	winnersLegImpactBlksCeiling = 2403
 )
 
@@ -61,8 +66,9 @@ func TestImpactWorkBudgetsNeverLoosen(t *testing.T) {
 	}
 }
 
-// TestImpactWorkBudgetRatchetCatchesALoosenedRow is the seeded RED half: the shipped table with
-// one impact row raised by a block is reported, so the ratchet cannot pass a loosened budget.
+// TestImpactWorkBudgetRatchetCatchesALoosenedRow is the seeded RED half for the winners
+// table: the shipped table with one impact row raised by a block is reported, so the ratchet
+// cannot pass a loosened budget.
 func TestImpactWorkBudgetRatchetCatchesALoosenedRow(t *testing.T) {
 	t.Parallel()
 
@@ -70,11 +76,45 @@ func TestImpactWorkBudgetRatchetCatchesALoosenedRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	planted := strings.Replace(string(raw), "\t14\t2403\t14\t", "\t14\t2404\t14\t", 1)
+	planted := strings.Replace(string(raw), "\t2403\t", "\t2404\t", 1)
 	if planted == string(raw) {
 		t.Fatal("the plant did not change the table: the test would pass vacuously")
 	}
 	if over := impactBudgetOver(t, planted, winnersLegImpactBlksCeiling); len(over) != 1 {
 		t.Fatalf("a loosened impact row was reported as %q, want exactly one route", over)
 	}
+}
+
+// TestFactLegImpactWorkBudgetRatchetCatchesALoosenedRow is the seeded RED half for the fact
+// leg's table: its impact rows render at the default floor, so the plant sets one of them to
+// one block over the ceiling by route rather than by value (the floor value repeats on every
+// floored row).
+func TestFactLegImpactWorkBudgetRatchetCatchesALoosenedRow(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile(shippedRouteWorkBudgetsPath) // #nosec G304 -- shipped fixture path, not user input
+	if err != nil {
+		t.Fatal(err)
+	}
+	planted := plantRowBlks(t, string(raw), impactAggregateRoutes[0], factLegImpactBlksCeiling+1)
+	if over := impactBudgetOver(t, planted, factLegImpactBlksCeiling); len(over) != 1 {
+		t.Fatalf("a loosened fact-leg impact row was reported as %q, want exactly one route", over)
+	}
+}
+
+// plantRowBlks returns table with the blks column of route's row set to blks. It fails the
+// test when the route has no row, so a renamed route cannot make the plant a no-op.
+func plantRowBlks(t *testing.T, table, route string, blks int) string {
+	t.Helper()
+	lines := strings.Split(table, "\n")
+	for i, line := range lines {
+		fields := strings.Split(line, "\t")
+		if len(fields) >= 4 && fields[0] == route {
+			fields[2] = strconv.Itoa(blks)
+			lines[i] = strings.Join(fields, "\t")
+			return strings.Join(lines, "\n")
+		}
+	}
+	t.Fatalf("no row for %s: the plant would pass vacuously", route)
+	return ""
 }
