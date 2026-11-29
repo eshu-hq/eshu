@@ -49,7 +49,7 @@ func TestGraphRecorderAuditsAProductionGraphStore(t *testing.T) {
 	if got := audit.Undeclared([]string{audit.StoreGraph}, used); len(got) != 0 {
 		t.Fatalf("GREEN: a declaration naming graph failed the audit: %v", got)
 	}
-	if got := audit.Undeclared(declaredStores(t)[capability], used); len(got) != 0 {
+	if got := audit.UndeclaredFor(capability, declaredStores(t)[capability], used); len(got) != 0 {
 		t.Fatalf("GREEN: the matrix declaration of %s fails the audit: %v", capability, got)
 	}
 }

@@ -106,7 +106,7 @@ func crossDeclarationProblems(declared map[string][]string, sourceCredits, count
 				if _, counts := counted[other]; !counts || other == r.capability {
 					continue
 				}
-				for _, violation := range audit.Undeclared(declared[other], r.used) {
+				for _, violation := range audit.UndeclaredFor(other, declared[other], r.used) {
 					problems = append(problems, fmt.Sprintf("%s / %s drives %s, which the source credits to %s: it reads %s, "+
 						"which %s does not declare (%v); resolve which capability answers the route",
 						r.capability, r.variant, route, other, violation, other, declared[other]))

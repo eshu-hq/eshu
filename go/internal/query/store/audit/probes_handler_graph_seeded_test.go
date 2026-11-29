@@ -5,6 +5,7 @@ package audit_test
 
 import (
 	"context"
+	"database/sql/driver"
 	"maps"
 	"slices"
 	"strings"
@@ -219,34 +220,34 @@ func TestFoundServiceProbeReachesTheLiveStores(t *testing.T) {
 // deltaUnionProbeRepo is the repository the canned delta-union fact row names.
 var deltaUnionProbeRepo = canonicalProbeRepo
 
-// deltaUnionRows answers the four delta-union completeness statements
+// deltaUnionAnswers answers the four delta-union completeness statements
 // (storage/postgres/delta_union_completeness.go) for one delta-active scope: an
 // active delta generation with a baseline, its base full generation, one file
-// fact of the active generation, and the delta's touched paths. Without the
-// active delta row the check stops after its first statement and never reads
-// the other facts or the graph.
-func deltaUnionRows(query string) db.Rows {
+// fact of the active generation, and the delta's touched paths. The checker
+// reads them through the writer, so they are seeded as driver rows
+// (recordingDBAnswering). Without the active delta row the check stops after
+// its first statement and never reads the other facts or the graph.
+func deltaUnionAnswers(query string) [][]driver.Value {
 	switch {
 	case strings.Contains(query, "WHERE status = 'active'"):
-		return audit.StaticRows([]any{"scope:r", "gen-delta", true, "sha-base"})
+		return [][]driver.Value{{"scope:r", "gen-delta", true, "sha-base"}}
 	case strings.Contains(query, "DISTINCT ON (a.scope_id)"):
-		return audit.StaticRows([]any{"scope:r", "gen-base"})
+		return [][]driver.Value{{"scope:r", "gen-base"}}
 	case strings.Contains(query, "fr.stable_fact_key"):
-		return audit.StaticRows([]any{"scope:r", &deltaUnionProbeRepo, "gen-delta", "active", true, "file", "k1", "a.go", false, false})
+		return [][]driver.Value{{"scope:r", deltaUnionProbeRepo, "gen-delta", "active", true, "file", "k1", "a.go", false, false}}
 	case strings.Contains(query, "delta_relative_paths"):
-		return audit.StaticRows([]any{"scope:r", []byte(`["a.go"]`), []byte(`[]`)})
+		return [][]driver.Value{{"scope:r", []byte(`["a.go"]`), []byte(`[]`)}}
 	}
 	return nil
 }
 
 // deltaUnionCompletenessProbe drives GET /api/v0/admin/delta-union/completeness
-// for one delta-active scope through wiredAdminHandler.
+// for one delta-active scope through the one AdminHandler builder.
 func deltaUnionCompletenessProbe() handlerProbe {
 	return handlerProbe{
 		"operator.delta_union_completeness.check", "delta-active scope",
 		func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
-			sql.Rows = deltaUnionRows
-			return serve(ctx, wiredAdminHandler(sql, graph), "/api/v0/admin/delta-union/completeness?scope=scope:r", "")
+			return serve(ctx, wiredAdminHandlerAnswering(sql, graph, deltaUnionAnswers), "/api/v0/admin/delta-union/completeness?scope=scope:r", "")
 		},
 	}
 }
@@ -271,7 +272,7 @@ func TestDeltaUnionProbeReachesEveryRead(t *testing.T) {
 	}
 
 	bare, bareGraph := &audit.Recorder{}, &audit.GraphRecorder{}
-	serve(context.Background(), wiredAdminHandler(bare, bareGraph), "/api/v0/admin/delta-union/completeness?scope=scope:r", "")
+	serve(context.Background(), wiredAdminReindexHandler(bare, bareGraph), "/api/v0/admin/delta-union/completeness?scope=scope:r", "")
 	if got := len(bare.Statements()); got != 1 || len(bareGraph.Reads()) != 0 {
 		t.Fatalf("RED: with no active delta row the check issued %d statements and %d graph reads; want 1 and 0",
 			got, len(bareGraph.Reads()))
@@ -291,13 +292,13 @@ func TestPortGuardSeesRouterFieldAssignments(t *testing.T) {
 			t.Errorf("GREEN: productionPorts misses AdminHandler.%s, assigned on router.Admin; got %v", port, production)
 		}
 	}
-	wired := wiredAdminHandler(&audit.Recorder{}, &audit.GraphRecorder{})
-	if gaps := portGaps(wired, graphLaneAdminPorts, production); len(gaps) != 0 {
+	wired := wiredAdminReindexHandler(&audit.Recorder{}, &audit.GraphRecorder{})
+	if gaps := portGaps(wired, catalogLookupAdminPorts, production); len(gaps) != 0 {
 		t.Fatalf("GREEN: the wired admin handler reports gaps: %v", gaps)
 	}
-	planted := graphLaneAdminPorts
-	planted.omitted = maps.Clone(graphLaneAdminPorts.omitted)
-	planted.unset = maps.Clone(graphLaneAdminPorts.unset)
+	planted := catalogLookupAdminPorts
+	planted.omitted = maps.Clone(catalogLookupAdminPorts.omitted)
+	planted.unset = maps.Clone(catalogLookupAdminPorts.unset)
 	delete(planted.omitted, "Recovery")
 	planted.unset["Recovery"] = "planted: claims production never assigns it"
 	gaps := portGaps(wired, planted, production)

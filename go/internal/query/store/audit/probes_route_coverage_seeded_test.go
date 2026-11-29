@@ -181,7 +181,7 @@ func TestAuditCatchesTheRouteCoverageDeclarations(t *testing.T) {
 			}
 		}
 		red := map[string]bool{}
-		for _, violation := range audit.Undeclared(old, used) {
+		for _, violation := range audit.UndeclaredFor(capability, old, used) {
 			red[violation.Store] = true
 		}
 		for _, store := range added {
@@ -189,7 +189,7 @@ func TestAuditCatchesTheRouteCoverageDeclarations(t *testing.T) {
 				t.Errorf("RED: %s under the declaration without %s did not fail on it; got %v", capability, store, red)
 			}
 		}
-		if got := audit.Undeclared(declared[capability], used); len(got) != 0 {
+		if got := audit.UndeclaredFor(capability, declared[capability], used); len(got) != 0 {
 			t.Errorf("GREEN: %s still fails under the matrix declaration %v: %v", capability, declared[capability], got)
 		}
 	}

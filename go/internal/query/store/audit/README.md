@@ -24,8 +24,8 @@ not declare. It is the layer-2 audit of the #10880 design record.
   through a `db.ReadStore`. `newContentRecorder` in `content_recorder_test.go`
   builds it on a `Recorder`, so `Classify` sees the real statements. A
   `content_*` or `eshu_search_*` table reports `content_search`. A port method
-  that reads only `ingestion_scopes`, such as `ListRepositories`, reports
-  nothing. Tagging each port call `content_search` would charge that store to
+  that reads only `ingestion_scopes`, such as `ListRepositories`, reports no
+  store. Tagging each port call `content_search` would charge that store to
   capabilities that never read it. The adapter is test code because the port's
   methods name `querycontract` types.
 - Handler probes (`probes_handler_*_test.go`) drive the production HTTP
@@ -40,23 +40,26 @@ not declare. It is the layer-2 audit of the #10880 design record.
   blanks comments and masks string literals, so `--` inside a literal stays a
   literal, and unquotes quoted identifiers. The classifier resolves fact kinds
   from literals, `IN` lists, and bind arguments; reads every item of a
-  comma-separated `FROM` list; ignores CTE names, lifecycle joins, and
-  PostgreSQL system catalogs (`pg_*`, `information_schema`, schema
-  introspection, not a store); and treats the winners freshness watermark as the
-  winners store. A CTE name, with or without a column list
-  (`WITH keys(relative_path, ...) AS`), binds only an unqualified name, and
-  only inside the parenthesized span that holds its `WITH` list, or the whole
-  statement for a top-level `WITH`. Without `RECURSIVE` it binds from the end
-  of its own body, so its own body and an earlier sibling read the real
+  comma-separated `FROM` list; ignores CTE names and system catalogs (`pg_*`,
+  `information_schema`); records a structural join (`structural.go`) in
+  `Used.Structural` with no token, which a `structuralAnswers` entry promotes to
+  `read_table:<table>` for its one capability (`UndeclaredFor`); and treats the
+  winners freshness watermark as the winners store. A CTE name, with or without
+  a column list (`WITH keys(relative_path, ...) AS`), binds only an unqualified
+  name, and only inside the parenthesized span that holds its `WITH` list, or
+  the whole statement for a top-level `WITH`. Without `RECURSIVE` it binds from
+  the end of its own body, so its own body and an earlier sibling read the real
   relation. With `RECURSIVE` it binds across its whole list, its own body
-  included. `RECURSIVE` belongs to one `WITH` list, not to the statement. A
-  schema-qualified name (`public.keys`) and a same-named relation read outside
-  the span are real reads. `deadSpans` drops a branch only when a boolean
-  constant really closes it, with SQL precedence (`AND` over `OR`).
+  included, and belongs to that one `WITH` list. A schema-qualified name
+  (`public.keys`) and a same-named relation read outside the span are real
+  reads. `deadSpans` drops a branch only when a boolean constant really closes
+  it, with SQL precedence (`AND` over `OR`).
 - It fails closed. It reports as unresolved a `fact_records` read with no
   resolvable kind, a kind bind of a type it cannot read, a CTE that shadows a
-  store name, a `FROM` item it cannot parse, unbalanced parentheses, and an
-  unterminated literal or comment. A CTE shadows the content store only when
+  store name, a `FROM` item it cannot parse, unbalanced parentheses, an
+  unterminated literal or comment, and a write (DML) statement no
+  `mutationWrites` pin names (`mutation_writes.go`; a pin exempts its target
+  only). A CTE shadows the content store only when
   its name is a content table the schema creates (`contentStoreRelations`), so
   `content_pool` is a local binding. A read with no kind has one exit: a pinned
   kind-free read (`kindFreeReads`, `kind_free.go`; one pin, the delta-union
@@ -172,6 +175,8 @@ partial check of #10880 acceptance criterion 1, not proof that it is met.
 A probe sees only the branches it drives, and the census cannot tell which
 capability a literal serves. A waived capability is not covered, whatever it
 declares. A partial capability's probes check only the routes they drive, and
-a store-probed capability's handler-side reads are not replayed. `ClassifyGraph`
-does not inspect procedure calls, so a `CALL` to a writing procedure reads as a
+a store-probed capability's handler-side reads are not replayed. Reads behind a successful write (the
+retirement fence and purge, the post-upsert steps) are not reached:
+`recordingDB` answers every write empty. `ClassifyGraph` does not inspect
+procedure calls, so a `CALL` to a writing procedure reads as a
 graph read. The census reads SQL literals only, not Cypher.

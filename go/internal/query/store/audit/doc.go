@@ -54,8 +54,13 @@
 // Query text is built at init from package variables and helper calls, and a
 // fact kind often arrives only as a bind argument, so the recorded statement is
 // the primary evidence and the source census is the floor. The classifier fails
-// closed: a fact_records read whose kind cannot be resolved, and every statement
-// shape it cannot parse, is reported as unresolved rather than dropped.
+// closed: a fact_records read whose kind cannot be resolved, every statement
+// shape it cannot parse, and a recorded write statement no mutationWrites pin
+// names are reported as unresolved rather than dropped. A structural table
+// (a lifecycle or authority join) is recorded in Used.Structural with no store
+// token; a structuralAnswers entry promotes it to read_table:<table> for one
+// capability, and UndeclaredFor is the one comparison that applies those
+// promotions.
 // ClassifyGraph fails closed the same way on a blank statement, an unterminated
 // literal or comment, and a write clause sent through the read-only port. The
 // census is a package-union floor and cannot attribute a read to one capability.

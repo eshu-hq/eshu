@@ -116,7 +116,7 @@ func TestScopedGrantStateCatchesTheRegistryAnchorRead(t *testing.T) {
 		}
 		unscoped, scoped := false, false
 		for _, r := range registeredRunsOf(capability) {
-			for _, violation := range audit.Undeclared(old, r.used) {
+			for _, violation := range audit.UndeclaredFor(capability, old, r.used) {
 				if violation.Store != audit.StoreFactRecordsReducer {
 					continue
 				}

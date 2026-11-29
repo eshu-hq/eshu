@@ -22,6 +22,7 @@ func usedByHandlerCapability(t *testing.T, capability string) audit.Used {
 		for store, evidence := range r.used.Stores {
 			used.Stores[store] = evidence
 		}
+		used = audit.Union(used, audit.Used{Structural: r.used.Structural})
 	}
 	if len(runs) == 0 {
 		t.Fatalf("no handler probe drives %s", capability)
@@ -96,7 +97,7 @@ func TestAuditCatchesTheHandlerBatchDeclarations(t *testing.T) {
 			}
 		}
 		red := map[string]bool{}
-		for _, violation := range audit.Undeclared(old, used) {
+		for _, violation := range audit.UndeclaredFor(capability, old, used) {
 			red[violation.Store] = true
 		}
 		for _, store := range added {
@@ -104,69 +105,24 @@ func TestAuditCatchesTheHandlerBatchDeclarations(t *testing.T) {
 				t.Errorf("RED: %s under the declaration without %s did not fail on it; got %v", capability, store, red)
 			}
 		}
-		if got := audit.Undeclared(declared[capability], used); len(got) != 0 {
+		if got := audit.UndeclaredFor(capability, declared[capability], used); len(got) != 0 {
 			t.Errorf("GREEN: %s still fails under the matrix declaration %v: %v", capability, declared[capability], got)
 		}
 	}
 }
 
-// TestEveryHandlerProbedCapabilityReadsAStore keeps a handler probe from passing
-// by reading nothing the classifier counts: a handler that stops at a 400 reads
-// no store, and one that reads only structural lifecycle tables classifies to
-// none. Either would leave a capability with a probe and no proof.
-func TestEveryHandlerProbedCapabilityReadsAStore(t *testing.T) {
-	for _, problem := range storelessRunProblems(registeredProbeRuns(), noStoreCapabilities(), declaredStores(t)) {
-		t.Error(problem)
-	}
-}
-
-// storelessCapabilityProblems reports each capability whose every handler
-// probe classifies to no store. noStore names the capabilities a no-store
-// probe drives and declared holds each capability's matrix declaration;
-// readsAStoreProblem exempts a no-store-probed capability that declares
-// exactly [status_fixed] or [delegated], whose rule is the inverse (read
-// nothing at all) and is enforced by handlerProbeProblems.
-func storelessCapabilityProblems(probes []handlerProbe, noStore map[string]bool, declared map[string][]string) []string {
-	return storelessRunProblems(runProbes(probes), noStore, declared)
-}
-
-// storelessRunProblems is storelessCapabilityProblems over probe runs already
-// driven, so the guard reads registeredProbeRuns instead of driving the set.
-func storelessRunProblems(runs []probeRun, noStore map[string]bool, declared map[string][]string) []string {
-	byCapability := map[string][]probeRun{}
-	for _, r := range runs {
-		byCapability[r.probe.capability] = append(byCapability[r.probe.capability], r)
-	}
-	var problems []string
-	for _, capability := range sortedKeys(byCapability) {
-		capabilityRuns := byCapability[capability]
-		used := func() audit.Used {
-			union := audit.Used{Stores: map[string]string{}}
-			for _, r := range capabilityRuns {
-				for store, statement := range r.used.Stores {
-					union.Stores[store] = statement
-				}
-			}
-			return union
-		}
-		if problem := readsAStoreProblem(capability, declared[capability], noStore[capability], used); problem != "" {
-			problems = append(problems, problem)
-		}
-	}
-	return problems
-}
-
-// readsAStoreProblem is the reads-a-store rule for one capability. A capability
-// that declares exactly [status_fixed] or [delegated] and is driven by a
-// no-store probe is exempt: the no-store rule holds it to zero reads in every
-// variant instead, which is its proof. Any other capability whose probes
-// classify to no store fails.
+// readsAStoreProblem is the reads-a-store rule (G1) for one capability, over
+// the union of its store and handler probes after its structural answers are
+// promoted (noAnswerProblems). A capability that declares exactly
+// [status_fixed] or [delegated] and is driven by a no-store probe is exempt:
+// the no-store rule holds it to zero reads in every variant instead, which is
+// its proof. Any other capability whose probes classify to no store fails.
 func readsAStoreProblem(capability string, stores []string, noStoreProbed bool, used func() audit.Used) string {
 	if noStoreProbed && noStoreToken(stores) != "" {
 		return ""
 	}
 	if len(used().Stores) == 0 {
-		return fmt.Sprintf("%s: every handler probe classifies to no store, so the audit proves nothing for it", capability)
+		return fmt.Sprintf("%s: every probe classifies to no store, so the audit proves nothing for it", capability)
 	}
 	return ""
 }
@@ -214,7 +170,7 @@ func TestHandlerProbeSeesAWrongDeclaration(t *testing.T) {
 	if len(got) != len(want) || !got[want[0]] || !got[want[1]] || !got[want[2]] {
 		t.Fatalf("RED: a content-only declaration of the package list did not fail on exactly %v; got %v", want, got)
 	}
-	if got := audit.Undeclared(declaredStores(t)["package_registry.packages.list"], used); len(got) != 0 {
+	if got := audit.UndeclaredFor("package_registry.packages.list", declaredStores(t)["package_registry.packages.list"], used); len(got) != 0 {
 		t.Fatalf("GREEN: the matrix declaration of package_registry.packages.list fails: %v", got)
 	}
 }

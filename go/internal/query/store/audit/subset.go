@@ -27,13 +27,16 @@ func (v Violation) String() string {
 // Union merges the used sets of several recorders into one, so a probe that
 // drives a store through both a Recorder (Classify) and a GraphRecorder
 // (ClassifyGraph) compares one set to the declaration. A store keeps the
-// evidence of the first part that names it; every unresolved read of every part
-// survives, in a stable order.
+// evidence of the first part that names it, as does a structural table; every
+// unresolved read of every part survives, in a stable order.
 func Union(parts ...Used) Used {
 	out := Used{Stores: map[string]string{}}
 	for _, part := range parts {
 		for store, evidence := range part.Stores {
 			add(&out, store, evidence)
+		}
+		for table, evidence := range part.Structural {
+			addStructural(&out, table, evidence)
 		}
 		out.Unresolved = append(out.Unresolved, part.Unresolved...)
 	}

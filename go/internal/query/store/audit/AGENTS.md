@@ -17,15 +17,30 @@ handler probe, the port or route guard, the tool replay, or a no-store probe.
 - A new classifier rule needs a seeded RED/GREEN pair in `classify_test.go` or
   in a sibling test file named for the rule (`cte_shadow_test.go`,
   `kind_like_test.go`, `kind_projection_test.go`, `kind_review_test.go`,
-  `kind_free_test.go`):
+  `kind_free_test.go`, `structural_test.go`, `mutation_writes_test.go`):
   a statement that fails under a declaration that omits the store, and passes
   under one that names it.
 - A waiver list may only shrink. Adding a probe or an owner and deleting the
   waiver line is the normal change; raising a ceiling constant needs a stated
   reason in the PR.
-- The structural-table allow-list in `classify.go` names tables that scope or
-  authorize a read but never answer one. Each entry states why. Do not add a
-  table to hide a read that should be declared.
+- The structural-table allow-list (`structuralTables`, `structural.go`) names
+  tables that scope or authorize a read. Each entry states why. A structural
+  read lands in `Used.Structural` with no store token. Whether such a table
+  answers is a property of the capability: a `structuralAnswers` entry (with a
+  reason) promotes it to `read_table:<table>` for that one capability, through
+  `PromoteStructural`. Compare every matrix declaration with `UndeclaredFor`,
+  never with `Undeclared`; `TestEveryDeclarationComparisonPromotesStructuralAnswers`
+  fails on a bypass. The guards in `structural_guards_test.go` fail a probed
+  capability whose probes name no store after promotion (G1), a stale entry
+  (G2), and a structural token declared without an entry or an entry without
+  its token (G3). Do not add a table or an entry to hide a read that should be
+  declared, and never map such a read to `status_fixed`.
+- A recorded write statement (INSERT, UPDATE, DELETE, MERGE, TRUNCATE, also
+  after a `WITH` list or as a data-modifying CTE) is unresolved unless
+  `mutationWrites` (`mutation_writes.go`) pins it with its statement fragment,
+  its target and a reason. A pin exempts only the target: every other relation
+  in the statement is still a read. `TestEveryMutationWritePinIsExercised`
+  fails on a pin no probe exercises. Never pin a read.
 - A fact_records read the classifier cannot attribute to a kind is a failure,
   not a skip. The one exception is a pinned kind-free read (`kindFreeReads` in
   `kind_free.go`): a recorded read that restricts no kind on purpose reads
@@ -54,11 +69,12 @@ handler probe, the port or route guard, the tool replay, or a no-store probe.
   a test that pins the probe reaches it. Only the trace deployment chain
   route reaches the ECS task and live pod template stores
   (`foundServiceProbes`, `TestFoundServiceProbeReachesTheLiveStores`).
-- A `FactStore` port that production builds over `pgstatus.SQLDB` may be
-  probed over a pass-through `db.ExecQueryer` on the `Recorder`
-  (`deltaUnionExecQueryer`) only when the audited branch needs rows that
-  `recordingDB` refuses. Keep the production `FactStore` at the seam and pin
-  the reads it reaches (`TestDeltaUnionProbeReachesEveryRead`).
+- A `FactStore` port that production builds over `pgstatus.SQLDB` on the
+  writer stays on that wiring in the probe; when the audited branch needs rows,
+  seed them with `recordingDBAnswering` (the delta-union completeness probe,
+  `wiredAdminHandlerAnswering`) and pin the reads it reaches
+  (`TestDeltaUnionProbeReachesEveryRead`). Never swap in a pass-through
+  `db.ExecQueryer` on the `Recorder`.
 - `productionPorts` counts a port set on an `APIRouter` handler field
   (`router.Admin.Recovery = ...`) only for a handler type in
   `probedHandlerPorts` (`routerFieldLiteral`); add the type's entry before

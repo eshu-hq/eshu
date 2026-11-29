@@ -104,7 +104,7 @@ func TestProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
 			continue
 		}
 		used := classifyStatements(recorder.Statements()...)
-		for _, violation := range audit.Undeclared(stores, used) {
+		for _, violation := range audit.UndeclaredFor(p.capability, stores, used) {
 			t.Errorf("%s / %s reads %s but declares %v", p.capability, p.variant, violation, stores)
 		}
 	}
@@ -139,7 +139,7 @@ func TestAuditCatchesTheAdvisoryEvidenceDeclaration(t *testing.T) {
 		t.Fatalf("RED: the pre-B0 declaration %v passed the audit, want a fact_records_reducer violation; got %v",
 			[]string{audit.StoreFactRecordsCollector}, got)
 	}
-	if got := audit.Undeclared(declaredStores(t)[capability], used); len(got) != 0 {
+	if got := audit.UndeclaredFor(capability, declaredStores(t)[capability], used); len(got) != 0 {
 		t.Fatalf("GREEN: the matrix declaration still fails the audit: %v", got)
 	}
 }

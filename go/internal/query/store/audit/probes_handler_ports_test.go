@@ -109,8 +109,9 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.TagHistoryHandler]():       graphLaneTagHistoryPorts,
 	reflect.TypeFor[runtimedeclaration.Handler]():    graphLaneRuntimeDeclarationPorts,
 	reflect.TypeFor[query.SSMHostInventoryHandler](): graphLaneSSMHostPorts,
-	reflect.TypeFor[query.AdminHandler]():            graphLaneAdminPorts,
 	reflect.TypeFor[manifest.Handler]():              {literal: "manifest.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Instruments": instrumentsNotAStore}},
+	reflect.TypeFor[query.AdminHandler]():            catalogLookupAdminPorts,
+	reflect.TypeFor[query.AdminRetirementHandler]():  catalogLookupRetirementPorts,
 }
 
 // productionPorts parses the composition-root files and returns, per handler

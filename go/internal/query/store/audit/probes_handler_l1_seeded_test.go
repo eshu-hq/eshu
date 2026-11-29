@@ -26,10 +26,15 @@ func TestStorelessRuleSkipsOnlyNoStoreCapabilities(t *testing.T) {
 	ordinary := silent
 	ordinary.capability = "seed.ordinary"
 	probes := append(ordinary.handlerProbes(), silent.handlerProbes()...)
-	got := storelessCapabilityProblems(probes, map[string]bool{seedNoStore: true},
-		map[string][]string{seedNoStore: {statusFixed}, "seed.ordinary": {audit.StoreGraph}})
+	used := map[string]audit.Used{}
+	for _, p := range probes {
+		got, _ := handlerUsed(p)
+		used[p.capability] = audit.Union(used[p.capability], got)
+	}
+	got := noAnswerProblems(map[string][]string{seedNoStore: {statusFixed}, "seed.ordinary": {audit.StoreGraph}},
+		map[string]bool{seedNoStore: true}, nil, used)
 	if !slices.ContainsFunc(got, func(p string) bool {
-		return strings.HasPrefix(p, "seed.ordinary: every handler probe classifies to no store")
+		return strings.HasPrefix(p, "seed.ordinary: every probe classifies to no store")
 	}) {
 		t.Errorf("RED: an ordinary capability whose probes read nothing passes beside a no-store one: %v", got)
 	}

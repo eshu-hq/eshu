@@ -386,7 +386,7 @@ func toolReplayProblems(declared map[string][]string, replays []toolReplay, exem
 			problems = append(problems, fmt.Sprintf("%s: tool %s request %s %s %s issued %d reads but declares only %s: "+
 				"%s never excuses a recorded read", r.capability, r.tool, r.method, r.target, r.body, r.reads, token, token))
 		}
-		for _, violation := range audit.Undeclared(declared[r.capability], r.used) {
+		for _, violation := range audit.UndeclaredFor(r.capability, declared[r.capability], r.used) {
 			problems = append(problems, fmt.Sprintf("%s: tool %s request %s %s %s reads %s but declares %v",
 				r.capability, r.tool, r.method, r.target, r.body, violation, declared[r.capability]))
 		}

@@ -143,11 +143,11 @@ func TestAuditCatchesTheNameSelectorDeclarations(t *testing.T) {
 	declared := declaredStores(t)
 	for _, capability := range nameSelectorCapabilities {
 		used := usedByHandlerCapability(t, capability)
-		if !slices.ContainsFunc(audit.Undeclared(withoutStore(declared[capability], audit.StoreGraph), used),
+		if !slices.ContainsFunc(audit.UndeclaredFor(capability, withoutStore(declared[capability], audit.StoreGraph), used),
 			func(v audit.Violation) bool { return v.Store == audit.StoreGraph }) {
 			t.Errorf("RED: %s under the declaration without graph did not fail on graph", capability)
 		}
-		if got := audit.Undeclared(declared[capability], used); len(got) != 0 {
+		if got := audit.UndeclaredFor(capability, declared[capability], used); len(got) != 0 {
 			t.Errorf("GREEN: %s still fails under the matrix declaration %v: %v", capability, declared[capability], got)
 		}
 	}
