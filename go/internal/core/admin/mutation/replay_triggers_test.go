@@ -151,7 +151,9 @@ WHERE n.nspname = $1 AND c.relname = $2 AND NOT t.tgisinternal AND (t.tgtype & $
 				tr.viaInsert = true
 			} else {
 				tr.viaUpdate = true
-				tr.updateCols = g.Columns
+				// Union, not overwrite: a table with two UPDATE rows must compare a
+				// trigger's UPDATE OF list against every column the manifest may update.
+				tr.updateCols = append(slices.Clone(tr.updateCols), g.Columns...)
 			}
 			found[key] = &tr
 		}
