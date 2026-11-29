@@ -16,15 +16,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/status/shared"
 )
 
-func loadStatusReport(
-	ctx context.Context,
-	reader status.Reader,
-	asOf time.Time,
-	opts status.Options,
-) (status.RawSnapshot, status.Report, error) {
-	return loadStatusReportFiltered(ctx, reader, asOf, opts, status.FullSnapshotSelection())
-}
-
 func loadStatusReportFiltered(
 	ctx context.Context,
 	reader status.Reader,
@@ -40,6 +31,21 @@ func loadStatusReportFiltered(
 		return status.RawSnapshot{}, status.Report{}, fmt.Errorf("read status snapshot: %w", err)
 	}
 	return raw, status.BuildReport(raw, opts), nil
+}
+
+// pipelineStatusSelection is the snapshot selection for GET
+// /api/v0/status/pipeline. The pipeline payload renders collector_runtimes
+// (collector fact evidence) and terraform_state (Terraform-state serials and
+// warnings), and never renders RegistryCollectors (only status.RenderJSON /
+// status.RenderText admin surfaces do). Omitting the registry collector read
+// skips the registryMetadataTargetStatusQuery scan over fact_records without
+// changing a rendered byte (#11824).
+func pipelineStatusSelection() status.SnapshotSelection {
+	return status.SnapshotSelection{
+		IncludeCollectorFactEvidence: true,
+		IncludeRegistryCollectors:    false,
+		SkipTerraformStateEvidence:   false,
+	}
 }
 
 // operatorStatusSelection is the snapshot selection for status routes that

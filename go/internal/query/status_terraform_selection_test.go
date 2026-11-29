@@ -61,7 +61,7 @@ var terraformFreeStatusRoutes = []terraformStatusRoute{
 // terraformRenderingStatusRoutes lists the routes that render the
 // terraform_state section and must keep reading its evidence.
 var terraformRenderingStatusRoutes = []terraformStatusRoute{
-	{"/api/v0/status/pipeline", statuspkg.FullSnapshotSelection()},
+	{"/api/v0/status/pipeline", pipelineWithoutRegistry},
 	{"/api/v0/status/index", statuspkg.SnapshotSelection{}},
 	{"/api/v0/index-status", statuspkg.SnapshotSelection{}},
 }

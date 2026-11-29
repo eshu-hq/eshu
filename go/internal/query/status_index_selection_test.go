@@ -102,7 +102,7 @@ func TestGetIndexStatusRequestsFilteredSelection(t *testing.T) {
 	}
 }
 
-func TestGetPipelineStatusRequestsFullSelection(t *testing.T) {
+func TestGetPipelineStatusRequestsPipelineSelection(t *testing.T) {
 	t.Parallel()
 
 	reader := &selectionRecordingReader{
@@ -125,8 +125,11 @@ func TestGetPipelineStatusRequestsFullSelection(t *testing.T) {
 	if !reader.lastSelection.IncludeCollectorFactEvidence {
 		t.Fatalf("pipeline status excluded collector fact evidence; want included")
 	}
-	if !reader.lastSelection.IncludeRegistryCollectors {
-		t.Fatalf("pipeline status excluded registry collectors; want included")
+	if reader.lastSelection.IncludeRegistryCollectors {
+		t.Fatalf("pipeline status requested registry collectors; want excluded (#11824)")
+	}
+	if reader.lastSelection.SkipTerraformStateEvidence {
+		t.Fatalf("pipeline status skipped Terraform state evidence; want included")
 	}
 }
 

@@ -6,10 +6,14 @@ package query
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil/failure"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -260,5 +264,52 @@ func TestUnscopedIndexStatusGraphCountFailureIsNotZero(t *testing.T) {
 			}
 			assertFenceCapability(t, suite, route, "operations.index_status")
 		})
+	}
+}
+
+// TestPipelineStatusSnapshotTimeoutAnswersRetryable503 proves that when the
+// status snapshot reader returns its wrapped timeout verdict
+// (db.ErrReaderUnavailable + context.DeadlineExceeded), GET
+// /api/v0/status/pipeline answers retryable HTTP 503 with Retry-After and
+// capability operations.pipeline_status without leaking backend error text,
+// while a non-deadline failure still answers HTTP 500 (#11824).
+func TestPipelineStatusSnapshotTimeoutAnswersRetryable503(t *testing.T) {
+	t.Parallel()
+
+	route := failure.Route{
+		Name: "/api/v0/status/pipeline", Path: "/api/v0/status/pipeline",
+		Message: pipelineStatusReadFailedMessage,
+		Handler: func(err error) failure.Mounter {
+			return &StatusHandler{StatusReader: fakeStatusReader{err: err}}
+		},
+	}
+	timeoutErr := errors.Join(db.ErrReaderUnavailable, context.DeadlineExceeded, errors.New("backend: "+failure.Canary))
+	rec, _ := failure.Serve(failure.Suite{}, route, route.Handler(timeoutErr), false)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503; body = %s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Retry-After"); got != strconv.Itoa(querycontract.BackendUnavailableRetryAfterSeconds) {
+		t.Fatalf("Retry-After = %q, want %q", got, strconv.Itoa(querycontract.BackendUnavailableRetryAfterSeconds))
+	}
+	if strings.Contains(rec.Body.String(), failure.Canary) {
+		t.Fatalf("503 body leaked backend error text: %s", rec.Body.String())
+	}
+	var body struct {
+		Error map[string]any `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v; body = %s", err, rec.Body.String())
+	}
+	if body.Error["code"] != string(querycontract.ErrorCodeBackendUnavailable) || body.Error["capability"] != pipelineStatusCapability {
+		t.Fatalf("error envelope = %#v, want code=%q capability=%q", body.Error, querycontract.ErrorCodeBackendUnavailable, pipelineStatusCapability)
+	}
+
+	plainErr := errors.New("backend: " + failure.Canary)
+	rec500, _ := failure.Serve(failure.Suite{}, route, route.Handler(plainErr), false)
+	if rec500.Code != http.StatusInternalServerError {
+		t.Fatalf("non-deadline status = %d, want 500; body = %s", rec500.Code, rec500.Body.String())
+	}
+	if rec500.Header().Get("Retry-After") != "" {
+		t.Fatalf("non-deadline 500 unexpectedly carried Retry-After=%q", rec500.Header().Get("Retry-After"))
 	}
 }
