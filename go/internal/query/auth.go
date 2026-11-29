@@ -124,6 +124,15 @@ func ContextWithAuthContext(ctx context.Context, authCtx AuthContext) context.Co
 	return auth.ContextWithAuthContext(ctx, authCtx)
 }
 
+// ContextWithSharedAuthContext returns a child context carrying the shared
+// admin bearer principal: Mode AuthModeShared, SubjectClass "shared_token",
+// and AllScopes. It is the exact value authMiddleware injects after a correct
+// shared token, so a host that authenticates the shared token itself injects
+// the same principal core does.
+func ContextWithSharedAuthContext(ctx context.Context) context.Context {
+	return ContextWithAuthContext(ctx, sharedAuthContext())
+}
+
 func authMiddleware(
 	token string,
 	resolver ScopedTokenResolver,
@@ -281,7 +290,7 @@ func authMiddlewareWithRoutePolicy(
 			return
 		}
 
-		next.ServeHTTP(w, r.WithContext(ContextWithAuthContext(r.Context(), sharedAuthContext())))
+		next.ServeHTTP(w, r.WithContext(ContextWithSharedAuthContext(r.Context())))
 	})
 }
 
