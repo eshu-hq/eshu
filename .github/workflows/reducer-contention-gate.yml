@@ -44,8 +44,8 @@ jobs:
     # step cap; the last green second half used 1109.5 s of it (377 tests).
     # The partition is reducer_contention_shards.json: every -run alternative
     # with its slowest observed seconds, balanced longest-first (the rule is in
-    # scripts/lib/reducer_contention_shards.py). The three shards sum to 764.7,
-    # 764.6 and 764.6 s, 54.6 % of the 1400 s step cap each (the budget share
+    # scripts/lib/reducer_contention_shards.py). The three shards sum to 766.7,
+    # 766.6 and 766.6 s, 54.8 % of the 1400 s step cap each (the budget share
     # is 55 %, enforced by the events guard). Those seconds were raised after
     # runs 46225929882 and 46217104449, where tests that used to fail fast ran
     # to completion; a 1.7x slow runner would take about 1300 s of the 1400 s
@@ -360,6 +360,7 @@ jobs:
         # WinnersDeadKey adds the #9805 dead-key by residual-mark proof;
         # WinnersDeadOnly adds the #9805 dead-only chunk timing proof;
         # WinnersFullEnumeration adds the #9805 old-vs-new enumeration EXPLAIN;
+        # WinnersFullSweep adds the #11119 bounded full sweep parity oracle;
         # FirstSeenStamp11031Live is named explicitly: digits break the
         # [A-Za-z]*Live suffix, so no family alternative can select it)
         # cover the #6831 replace-set proofs (retraction of superseded findings,
