@@ -11,9 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/relationships"
@@ -101,6 +98,13 @@ type TargetedMaintenanceResult struct {
 	// SkipSetUnavailable is true when the memo gate failed and every
 	// relationship-domain candidate was reopened.
 	SkipSetUnavailable bool
+	// OwedRecorded counts the partitions site A owed a reopen replay before
+	// the memo publish (#11728 family 1b), each in both relationship
+	// domains, and OwedSeconds is site A's wall time. Site B's partitions
+	// (new evidence under a batch) are a subset of site A's on a pass that
+	// reaches the publish. Both are recorded on a failed pass too.
+	OwedRecorded int
+	OwedSeconds  float64
 	// SuppressedRefusal is the catalog guard's refusal reason when every
 	// active owed partition was inapplicable: the pass returned nil, but the
 	// evidence work their relations would have written was not done and
@@ -275,17 +279,15 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 		result.EvidenceFacts++
 	}
 
-	var insertedRows map[backfill.ScopeGenerationPartition]int64
-	if result.Published, insertedRows, err = s.writeTargetedMaintenanceEvidence(
-		ctx, closure, evidenceBySourceRepo, snapshot, catalogFingerprint,
-	); err != nil {
+	// The write revises skipped with its inserted rows (#7636; nil stays nil)
+	// and owes the other contributing partitions before its memo (#11728).
+	written, err := s.writeTargetedMaintenanceEvidence(ctx, closure, evidenceBySourceRepo, snapshot, catalogFingerprint, skipped)
+	result.OwedRecorded, result.OwedSeconds = written.OwedRecorded, written.OwedSeconds
+	if err != nil {
 		return result, err
 	}
-	// Revise the pass-start memo-hit set with what the backfill actually wrote:
-	// a skipped partition that received new evidence this pass must reopen
-	// (issue #7636). A nil skipped (gate failure) stays nil, preserving the
-	// reopen-all fallback and the SkipSetUnavailable flag set above.
-	skipped = backfill.ExcludePartitionsWithNewEvidence(skipped, insertedRows)
+	result.Published = written.Published
+	skipped = written.Skipped
 	if result.Reopened, err = s.ReopenTargetedMaintenanceWorkItems(ctx, tracer, instruments, affectedList, skipped); err != nil {
 		return result, err
 	}
@@ -332,92 +334,6 @@ func (s Store) targetedCatalogRefusal(ctx context.Context, fingerprint string, o
 		return ErrTargetedMaintenanceCatalogChanged
 	}
 	return nil
-}
-
-// recordTargetedMaintenance emits the pass's metrics, span status and
-// completion log. The pass outcome is "completed" or the error's reason.
-// startTargetedMaintenanceSpan opens the pass span. Without a tracer it
-// installs a non-recording span, so the pass never writes status or
-// attributes onto a span its caller's context carries.
-func startTargetedMaintenanceSpan(ctx context.Context, tracer trace.Tracer) (context.Context, trace.Span, func()) {
-	if tracer == nil {
-		span := trace.SpanFromContext(context.Background())
-		return trace.ContextWithSpan(ctx, span), span, func() {}
-	}
-	ctx, span := tracer.Start(ctx, "relationship.backfill_deferred_targeted")
-	return ctx, span, func() { span.End() }
-}
-
-func recordTargetedMaintenance(
-	ctx context.Context,
-	span trace.Span,
-	instruments *telemetry.Instruments,
-	start time.Time,
-	requested []backfill.ScopeGenerationPartition,
-	result TargetedMaintenanceResult,
-	err error,
-) {
-	duration := time.Since(start).Seconds()
-	passOutcome := "completed"
-	switch {
-	case err != nil:
-		passOutcome = TargetedMaintenanceReason(err)
-		// A typed refusal is a designed hold the consumer retries, not a
-		// trace error; only an untyped failure is.
-		if passOutcome == "error" {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, passOutcome)
-		}
-	case result.SuppressedRefusal != "":
-		passOutcome = "suppressed"
-	}
-	counts := make(map[TargetedMaintenanceOutcomeKind]int)
-	for _, outcome := range result.Outcomes {
-		if err != nil && outcome.Kind == TargetedMaintenanceRetry {
-			// A refused pass holds its applicable owed partitions; they are
-			// not retries of a pass that ran.
-			continue
-		}
-		counts[outcome.Kind]++
-	}
-	if instruments != nil {
-		// The duration histogram carries the pass outcome (its count is the
-		// pass count); outcomes_total counts owed partitions only.
-		instruments.DeferredBackfillTargetedDuration.Record(ctx, duration,
-			metric.WithAttributes(telemetry.AttrOutcome(passOutcome)))
-		for kind, count := range counts {
-			instruments.DeferredBackfillTargetedOutcomes.Add(ctx, int64(count),
-				metric.WithAttributes(telemetry.AttrOutcome(string(kind))))
-		}
-		for domain, count := range result.Reopened {
-			instruments.DeferredBackfillTargetedReopened.Add(ctx, int64(count),
-				metric.WithAttributes(telemetry.AttrDomain(domain)))
-		}
-		instruments.DeferredBackfillTargetedInboundRows.Add(ctx, result.InboundRows)
-		instruments.DeferredBackfillTargetedInboundBytes.Add(ctx, result.InboundBytes)
-	}
-	span.SetAttributes(
-		attribute.String("outcome", passOutcome),
-		attribute.Int("owed_partition_count", len(requested)),
-		attribute.Int("published_owed_count", counts[TargetedMaintenancePublished]),
-		attribute.Int("not_active_owed_count", counts[TargetedMaintenanceNotActive]),
-		attribute.Int("inapplicable_owed_count", counts[TargetedMaintenanceInapplicable]),
-		attribute.Int("retry_owed_count", counts[TargetedMaintenanceRetry]),
-		attribute.Int("promoted_partition_count", len(result.Promoted)),
-		attribute.Int("loaded_partition_count", len(result.Loaded)),
-		attribute.Int("affected_partition_count", len(result.Affected)),
-		attribute.Int("evidence_fact_count", result.EvidenceFacts),
-		attribute.Int("published_count", result.Published),
-		attribute.Int64("inbound_rows", result.InboundRows),
-		attribute.Int64("inbound_bytes", result.InboundBytes),
-	)
-	log.Printf(
-		"deferred_backfill_targeted_completed outcome=%s owed=%d published_owed=%d not_active=%d inapplicable=%d retry=%d promoted=%d loaded_partitions=%d affected_partitions=%d snapshot_conflicts=%d evidence_facts=%d published=%d inbound_rows=%d inbound_bytes=%d skip_set_unavailable=%t duration_s=%.2f",
-		passOutcome, len(requested), counts[TargetedMaintenancePublished], counts[TargetedMaintenanceNotActive],
-		counts[TargetedMaintenanceInapplicable], counts[TargetedMaintenanceRetry], len(result.Promoted),
-		len(result.Loaded), len(result.Affected), len(result.SnapshotConflicts), result.EvidenceFacts,
-		result.Published, result.InboundRows, result.InboundBytes, result.SkipSetUnavailable, duration,
-	)
 }
 
 // owedScopeIDs returns the distinct scope_ids of normalized owed partitions,

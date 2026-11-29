@@ -61,8 +61,15 @@ Rules that make the numbers safe to compare:
   batch sends as its last statement: the partitions that received new evidence
   rows, and the insert time summed across the batch workers (worker time, not
   wall time; divide by the worker count to compare with `duration_s`).
-  `bootstrap-index` and the partition-scoped pass write no owed rows and report
-  0 for all four fields. A pass over an unchanged corpus also reports 0.
+  `bootstrap-index` writes no owed rows and reports 0 for all four fields. A
+  pass over an unchanged corpus also reports 0. The partition-scoped pass
+  writes the same owed rows but emits neither block; it reports its pre-publish
+  insert as `owed_recorded` and `owed_seconds` on
+  `deferred_backfill_targeted_completed` (see [Logs](logs.md)), and its reopen
+  deletes the owed rows it replays. The owed backlog after either pass shows on
+  `eshu_dp_maintenance_reopen_owed_partitions` and
+  `eshu_dp_maintenance_reopen_owed_oldest_age_seconds`, which the whole pass
+  records.
 - `reopen` spans are siblings of `relationship.backfill_deferred`: the reopen
   runs after that span closes, so they are not its children. With a tracer
   set, each sits under the `bootstrap.reopen_deployment_mapping`,

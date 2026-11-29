@@ -80,6 +80,11 @@ func TestTargetedPassRejectsIncompleteStoreBeforeDatabase(t *testing.T) {
 		{"domains empty", func(s *Store) { s.CorrelationDomains = []string{} }, "partition-scoped maintenance correlation domains are required"},
 		{"domain blank", func(s *Store) { s.CorrelationDomains = []string{"correlation-a", " \t"} }, "partition-scoped maintenance correlation domain 1 is blank"},
 		{"domain duplicate", func(s *Store) { s.CorrelationDomains = []string{"correlation-a", "correlation-a"} }, "partition-scoped maintenance correlation domain \"correlation-a\" is duplicated"},
+		{"owed recorder without clear", func(s *Store) {
+			s.Backfill.RecordReopenOwed = func(context.Context, db.ExecQueryer, []backfill.ScopeGenerationPartition) error {
+				return nil
+			}
+		}, "partition-scoped maintenance owed clear callback is required when owed rows are recorded"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

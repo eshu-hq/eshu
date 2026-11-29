@@ -76,9 +76,11 @@ func (r *maintenanceReopenOwedReport) record(ctx context.Context, instruments *t
 // (#11728) inside the caller's reopen transaction: read the owed set, read
 // reopen-attributable in-flight, plan, reopen the admitted items, then
 // record and clear owed rows. Statement order is the ruled lock order:
-// fact_work_items rows first (canonical work item id order), owed rows last,
-// the owed INSERT before the owed DELETE (rule L3), each in primary-key
-// order. A delete is sent only for keys this transaction read as owed and an
+// fact_work_items rows first, in canonical work item id order, and owed rows
+// last (rule L1); the owed INSERT before the owed DELETE (rule L3), each in
+// primary-key order. Every update is one single-row UPDATE by work_item_id,
+// so L1's row lock order is the statement order. The targeted reopen
+// (targeted.Store.ReopenTargetedMaintenanceWorkItems) follows L1 too. A delete is sent only for keys this transaction read as owed and an
 // insert only for keys it read as not owed, so two concurrent passes that
 // read the same owed set can never cross on one key.
 //
@@ -89,8 +91,10 @@ func (r *maintenanceReopenOwedReport) record(ctx context.Context, instruments *t
 // backfill/reopen_owed.go), so a failure of this transaction, of a later
 // fan-in partition, or of the process after the memo commits still leaves the
 // replay owed for the next pass: that pass drops no replay. The targeted pass
-// and bootstrap-index still publish memos before their own reopen without
-// owed rows, so a failed reopen there can lose a replay (see
+// writes the same owed rows before its own memo publish and clears the ones
+// it replays in its reopen transaction (#11728 family 1b,
+// clearMaintenanceReopenOwed), so this wave replays what a failed targeted
+// reopen left. bootstrap-index writes none; its own retry replays (see
 // backfill/README.md).
 func (s IngestionStore) runMaintenanceReopenWave(
 	ctx context.Context,
@@ -308,6 +312,30 @@ func (s IngestionStore) recordMaintenanceReopenOwed(
 		if _, err := database.ExecContext(ctx, insertMaintenanceReopenOwedQuery, domain, scopes, generations, now); err != nil {
 			return fmt.Errorf("record %s maintenance reopen owed rows: %w", domain, err)
 		}
+	}
+	return nil
+}
+
+// clearMaintenanceReopenOwed is the root implementation of
+// targeted.Store.ClearReopenOwed (#11728 family 1b): one
+// deleteMaintenanceReopenOwedQuery for domain over partitions on the
+// targeted reopen transaction, after that domain's fact_work_items updates.
+// The statement's locking subquery takes the owed row locks in primary-key
+// order and sees only committed rows, so it never waits on a site A or site
+// B insert in flight; it only deletes (the targeted reopen sends no owed
+// insert, lock-order rule L3).
+func clearMaintenanceReopenOwed(
+	ctx context.Context,
+	tx db.Transaction,
+	domain string,
+	partitions []backfill.ScopeGenerationPartition,
+) error {
+	if len(partitions) == 0 {
+		return nil
+	}
+	scopes, generations := partitionColumns(partitions)
+	if _, err := tx.ExecContext(ctx, deleteMaintenanceReopenOwedQuery, domain, scopes, generations); err != nil {
+		return fmt.Errorf("delete owed rows: %w", err)
 	}
 	return nil
 }

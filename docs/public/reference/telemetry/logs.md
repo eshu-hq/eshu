@@ -45,8 +45,10 @@ code.
 
 The partition-scoped deferred maintenance pass (#7584) logs one
 `deferred_backfill_targeted_completed` line per pass with `outcome`, per-owed
-counts (`published_owed`, `not_active`, `inapplicable`, `retry`), closure sizes
-and `duration_s`, and one `deferred_backfill_targeted_refused` line per
+counts (`published_owed`, `not_active`, `inapplicable`, `retry`), closure sizes,
+`owed_recorded` and `owed_seconds` (the partitions it owed a maintenance reopen
+replay before its memo publish, and that insert's wall time, #11728; both also
+on the pass span, and 0 when nothing changed) and `duration_s`, and one `deferred_backfill_targeted_refused` line per
 applicable owed partition (`reason`, `scope_id`, `generation_id`) when the
 catalog guard refuses, and one `deferred_backfill_targeted_suppressed` line
 (`reason`, `inapplicable`) when every owed partition was inapplicable while the

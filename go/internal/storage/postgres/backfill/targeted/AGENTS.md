@@ -19,3 +19,27 @@ unique, nonblank correlation domains. The full pass rejects missing values
 before span or database work. Standalone reopen needs Beginner, reopen
 callbacks, queries, and domains; empty affected input returns before validation.
 Keep the domain membership list in the root constructor, not in this child.
+
+Owed rows (#11728 family 1b): no memo row of this pass is published before its
+partitions' maintenance reopen owed rows commit. Keep site A
+(`RecordReopenOwedBeforeFanIn`) in `writeTargetedMaintenanceEvidence`, after
+the skip-set revision and before `PublishDeferredBackfillPartitions`, and stop
+the pass on its error. Keep the reopen's `ClearReopenOwed` per relationship
+domain, after that domain's `ReopenSucceeded` calls, over the affected
+partitions outside the skip-set only; never send an owed insert from the
+reopen and never clear a gated-out partition (the whole pass replays it). A
+store that sets `Backfill.RecordReopenOwed` must set `ClearReopenOwed`
+(`validatePassConfig`). Proofs: `reopen_owed_test.go`,
+`reopen_owed_order_test.go`, and the root
+`ingestion_reopen_targeted_owed_test.go`.
+
+Lock order: the reopen transaction updates the same `fact_work_items` and owed
+rows as the whole pass's reopen transaction, so it must keep the whole pass's
+lock order. The rules L1 to L3 are defined on `runMaintenanceReopenWave` and
+`maintenanceReopenOwedDomains` in the root `ingestion_reopen_owed.go`. Reopen
+each relationship domain's gate output in work item id order (L1, via
+`sortedWorkItemIDs`), never in listing (`updated_at`) order. Keep the domain
+order (L2) and the owed delete as each relationship domain's last statement.
+Keep the correlation domains in listing order: the whole pass reopens them in
+that order too. Proofs: `reopen_lock_order_test.go` and the root
+`ingestion_reopen_owed_targeted_interleave_live_test.go`.

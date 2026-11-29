@@ -86,14 +86,15 @@ func TestMaintenanceReopenSteadyStateSendsNoOwedStatements(t *testing.T) {
 }
 
 // TestBackfillWithoutOwedConsumerSendsNoOwedStatements pins the seam wiring:
-// only RunDeferredRelationshipMaintenance records owed rows. The shared
-// constructor bootstrap-index and the targeted pass build on leaves the seam
-// unset, and BackfillAllRelationshipEvidence sends no owed statement.
+// the shared constructor bootstrap-index builds on leaves the seam unset, and
+// BackfillAllRelationshipEvidence sends no owed statement. Only
+// RunDeferredRelationshipMaintenance and targetedStore() set it, each on its
+// own copy (TestTargetedStoreWiresTheOwedSeam).
 func TestBackfillWithoutOwedConsumerSendsNoOwedStatements(t *testing.T) {
 	database := newTwoPassDB()
 	store := NewIngestionStore(database)
 	if store.backfillStore().RecordReopenOwed != nil {
-		t.Fatal("backfillStore() sets RecordReopenOwed; bootstrap-index and the targeted pass have no owed consumer")
+		t.Fatal("backfillStore() sets RecordReopenOwed; bootstrap-index has no owed consumer")
 	}
 	logs := captureTwoPassLogs(t)
 	database.setPass(1)

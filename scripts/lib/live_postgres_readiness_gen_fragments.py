@@ -137,11 +137,14 @@ FRAGMENT_NAMES = (
 # Moved again for #11728 F2 (the pre-fan-in owed live proofs): two new
 # enrollments push part4 to 507 lines, so the fourth cut moves two entries
 # earlier into part5 (part4 497 lines); eight fragments pinned.
+# Moved again for #11728 family 1b (the targeted-versus-whole interleave
+# proof): the enrollment pushes part4 to 502 lines, so the fourth cut moves
+# two entries earlier into part5 (part4 492 lines); eight fragments pinned.
 FRAGMENT_BOUNDARIES = (
     "go/internal/query/security_alert_target_set_postgres_live_test.go",
     "go/internal/storage/postgres/activation/producer_obligation_contract_live_test.go",
     "go/internal/storage/postgres/content_writer_metadata_only_redarm_live_test.go",
-    "go/internal/storage/postgres/membership/known_scopes_live_test.go",
+    "go/internal/storage/postgres/manifest_less_dirty_rule_answer_live_test.go",
     "go/internal/storage/postgres/pruned_generation_lock_order_live_test.go",
     "go/internal/storage/postgres/retention/relationships/classify_race_live_test.go",
     "go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go",

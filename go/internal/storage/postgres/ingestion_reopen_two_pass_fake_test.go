@@ -67,6 +67,10 @@ type twoPassDB struct {
 	zeroPartitionsPass int
 	// unknown records statements the router did not recognise.
 	unknown []string
+	// preQuery, when set, answers a query before the router does (the
+	// targeted pass's statements, ingestion_reopen_targeted_owed_test.go).
+	// It runs under mu.
+	preQuery func(query string, args []any) (db.Rows, bool)
 }
 
 // twoPassOwedKey is the owed table's primary key.
@@ -155,6 +159,11 @@ func twoPassFactRow(i int) []any {
 func (d *twoPassDB) answerQuery(query string, args []any) (db.Rows, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.preQuery != nil {
+		if rows, ok := d.preQuery(query, args); ok {
+			return rows, nil
+		}
+	}
 	switch {
 	case query == listMaintenanceReopenOwedQuery:
 		domain, _ := args[0].(string)

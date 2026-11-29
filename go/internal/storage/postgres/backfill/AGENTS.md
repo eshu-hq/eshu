@@ -81,7 +81,7 @@
   publishing all partitions, never to skipping them.
 - **No memo before its owed rows (#11728 F2)** — in a whole pass, no memo
   row is published before its partition's maintenance reopen owed rows
-  commit. `recordReopenOwedBeforeFanIn` (site A) runs on the autocommit
+  commit. `RecordReopenOwedBeforeFanIn` (site A) runs on the autocommit
   handle after the batches and before `publishChangedDeferredBackfillPartitions`,
   and its error stops the fan-in; `recordReopenOwedInBatch` (site B) is the
   last statement of each evidence batch transaction. Both only insert, in
@@ -95,11 +95,14 @@
   #11593), so the bounded wave applies to those passes too
   (`TestMaintenanceReopenMemoGateLookupErrorRunsBoundedWave`). Only
   bootstrap-index's `Reopen*` phases pass nil.
-  The invariant does NOT hold for the targeted pass (memo in
-  `targeted/write.go`, reopen after it in `targeted/pass.go`) or for
-  bootstrap-index (backfill and `Reopen*` as separate phases): both still
-  have the memo-then-reopen window. Do not claim them covered; a fix needs
-  its own probe and ruling (#11728).
+  The targeted pass holds the same invariant (#11728 family 1b): the root
+  `targetedStore()` sets the seam on its own copy, `targeted/write.go` calls
+  site A before `PublishDeferredBackfillPartitions`, and its reopen deletes
+  only the owed rows it replayed (`targeted/AGENTS.md`). bootstrap-index
+  does NOT: it has the memo-then-reopen window, recovered by its retry's nil
+  skip-set (`TestBootstrapRetryReplaysAfterFailedReopen`), and the
+  bootstrap-then-periodic window is accepted as bounded by that rerun. Do
+  not add owed wiring there without a new ruling.
 
 ## Change guidance
 

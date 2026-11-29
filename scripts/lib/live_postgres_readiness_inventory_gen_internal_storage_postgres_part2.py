@@ -256,6 +256,10 @@ TABLE = {
             "TestMaintenanceReopenOwedInsertSkipsDeletedGenerationLive",
             "TestMaintenanceReopenOwedConcurrentPassesConvergeLive",
         ),
+        "go/internal/storage/postgres/ingestion_reopen_owed_targeted_interleave_live_test.go": (
+            "TestMaintenanceReopenOwedTargetedVersusWholeInterleaveLive",
+            "TestTargetedReopenLocksInWholeWaveOrderLive",
+        ),
         "go/internal/storage/postgres/ingestion_successor_guard_chain_live_test.go": (
             "TestGuardAnchorsChainedDeltaAtUnionBaseLive",
             "TestGuardStoresSmallChainedDeltaLive",

@@ -288,8 +288,8 @@ reopen transaction starts, so a failure in between (the reopen transaction,
 a later fan-in partition, or a process death) used to leave a memo hit and no
 owed row, and the next pass skipped the replay. The whole pass now writes the
 owed rows first ([`reopen_owed.go`](reopen_owed.go), through
-`Store.RecordReopenOwed`, which only `RunDeferredRelationshipMaintenance`
-sets):
+`Store.RecordReopenOwed`, which `RunDeferredRelationshipMaintenance` and the
+root targeted store set):
 
 - Site A: before the fan-in starts, one autocommit insert per domain owes
   every contributing partition the fan-in may publish (every partition not
@@ -313,16 +313,24 @@ passes. No partition is replayed twice for the same evidence. The fan-in block l
 `owed_seconds` for site A (partitions, wall time) and the write_batches block
 line carries them for site B (partitions, time summed across batch workers).
 
-Not covered: the same memo-then-reopen window in two other callers, which
-leave the seam nil and write no owed rows. The partition-scoped (targeted)
-pass publishes its memo rows in `targeted/write.go`
-(`PublishDeferredBackfillPartitions`) and only then runs its reopen
-(`targeted/pass.go`, `ReopenTargetedMaintenanceWorkItems`); bootstrap-index
-runs `BackfillAllRelationshipEvidence` and its `Reopen*` phases as separate
-steps. If either reopen fails after its memo commits, the retry and the next
-periodic pass see a memo hit with no new evidence and skip the replay. Each
-needs its own probe and ruling (#11728); the F2 fix covers only the whole
-periodic maintenance pass.
+The partition-scoped (targeted) pass has the same window: it publishes memo
+rows in `targeted/write.go` (`PublishDeferredBackfillPartitions`) and only
+then reopens (`ReopenTargetedMaintenanceWorkItems`). It uses the same seam
+(#11728 family 1b). Site B runs in its evidence batches, and
+`writeTargetedMaintenanceEvidence` calls site A
+(`RecordReopenOwedBeforeFanIn`) for the contributing partitions outside the
+revised memo-hit set before the publish; a site A error stops the pass before
+any memo row. Its reopen transaction deletes, per relationship domain and after
+that domain's items, the owed rows of the affected partitions it did not gate
+out (`Store.ClearReopenOwed`). A gated-out partition stays owed, and the next
+whole pass's wave replays it.
+
+bootstrap-index writes no owed rows (`backfillStore()` leaves the seam nil). A
+failed bootstrap reopen still replays on the bootstrap retry, because its
+standalone `Reopen*` phases pass a nil skip-set and reopen every candidate
+(`TestBootstrapRetryReplaysAfterFailedReopen`). The window between a failed
+bootstrap and the next periodic pass is accepted as bounded by that rerun: a
+failed bootstrap-index run is rerun until it exits 0 (#11728).
 
 Operator signals and alerts:
 

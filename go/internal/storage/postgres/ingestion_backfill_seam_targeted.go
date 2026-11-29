@@ -48,10 +48,16 @@ func backwardEvidencePhaseCommitted(
 const targetedCatalogBaselineQuery = targeted.CatalogBaselineQuery
 
 // targetedStore supplies the targeted engine with its existing parent-owned
-// phase, queue, and same-pass memo-gate implementations.
+// phase, queue, and same-pass memo-gate implementations, and the maintenance
+// reopen owed seam (#11728 family 1b): RecordReopenOwed (site B in each
+// evidence batch transaction; the pass calls site A itself before its memo
+// publish) and ClearReopenOwed (the reopen transaction's delete). The shared
+// backfillStore() stays without the seam, so bootstrap-index records nothing.
 func (s IngestionStore) targetedStore() targeted.Store {
+	backfillStore := s.backfillStore()
+	backfillStore.RecordReopenOwed = s.recordMaintenanceReopenOwed
 	return targeted.Store{
-		Backfill:       s.backfillStore(),
+		Backfill:       backfillStore,
 		PhaseCommitted: backwardEvidencePhaseCommitted,
 		GateReopen: func(ctx context.Context, domain string, items []targeted.WorkItem,
 			skipped map[backfill.ScopeGenerationPartition]struct{},
@@ -72,6 +78,7 @@ func (s IngestionStore) targetedStore() targeted.Store {
 			// replays (#11615 decision 6).
 			return (ReducerQueue{database: tx, Now: s.Now}).ReopenSucceeded(ctx, workItemID, telemetry.RequeueReasonMaintenanceReopen)
 		},
+		ClearReopenOwed:    clearMaintenanceReopenOwed,
 		CorrelationDomains: CrossScopeCorrelationReopenDomains(),
 		Queries:            targeted.ProductionQueries,
 		InboundBudget:      backfill.RelationshipFactLoadBudget{MaxBytes: targeted.DefaultInboundBudgetBytes},
