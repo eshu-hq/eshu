@@ -171,6 +171,12 @@ func TestWinnersKeyedBuildIdentsPhaseRunsTheTickList(t *testing.T) {
 	if slices.Contains(all.queries, deleteWinnersKeyedDeferredScopeRowsSQL) {
 		t.Fatal("a window with no deferred pair still ran the deferred split")
 	}
+
+	exact := &scopeExpandFakeTx{pairs: [][2]string{{"a", "ga"}, {"b", "gb"}}, rows: map[string]int64{"a": 5, "b": 1}}
+	if got, err := buildWinnersKeyedIdentsPhase(context.Background(), exact, 5); err != nil ||
+		got != (winnersScopeExpansion{pairsExpanded: 1, pairsDeferred: 1, rowsExpanded: 5}) {
+		t.Fatalf("a pair that lands exactly on the budget = %+v, %v; admission stops once the sum reaches the budget", got, err)
+	}
 }
 
 // TestWinnersKeyedScopePairIdentsReadNoPayload pins the I/O half of B1: the
