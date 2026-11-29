@@ -264,3 +264,19 @@ printf 'work_item.comment|10|keysA|payloadA\nwork_item.issue|4|keysB|payloadCHAN
 run_script run --yes --baseline "${FAKE_STATE}/baseline" "${ARGS[@]}"
 expect_rc "a run whose replayed truth differs from the baseline exits 6" 6
 expect_no_out "a mismatched run never reports completion" "ROLLBACK COMPLETE"
+
+# --- the fake psql reads its query without a SIGPIPE race (#11758) -----------------------
+
+# A query body larger than the pipe buffer: a reader that stops at the tag line
+# while the query is still being written kills the writer with SIGPIPE (exit 141),
+# which the script reads as an unreadable claim table. The padding makes that
+# race certain instead of load-dependent.
+new_clear_state psql-large-query
+big_sql="${FAKE_STATE}/drain-large.sql"
+cp "${repo_root}/scripts/lib/collector-cutover-rollback-drain.sql" "${big_sql}"
+for ((pad = 0; pad < 4000; pad++)); do printf -- '-- padding line %06d to outlive the pipe buffer\n' "${pad}"; done >>"${big_sql}"
+big_rc=0
+big_out="$("${bin_dir}/psql" -X -A -t -F '|' -v ON_ERROR_STOP=1 -v kind=jira -v in_tree=tree-1 -f "${big_sql}" 2>&1)" || big_rc=$?
+if [[ "${big_rc}" == 0 && "${big_out}" == "0|0" ]]; then pass "the fake psql answers a query larger than the pipe buffer"; else
+	fail "the fake psql answers a query larger than the pipe buffer (exit ${big_rc}, output '${big_out}', want exit 0 and '0|0')"
+fi

@@ -53,7 +53,10 @@ var() { # name
 }
 
 if [[ "${sql_path}" == "-" ]]; then query="$(cat)"; else query="$(cat "${sql_path}")"; fi
-tag="$(printf '%s\n' "${query}" | awk '/^-- eshu-rollback:/ { sub(/^-- eshu-rollback:/, ""); print; exit }')"
+# A here-string, not `printf | awk`: awk exits at the tag line, and a pipe would
+# kill a printf still writing the rest of the query with SIGPIPE (exit 141 under
+# pipefail), which the script reads as an unreadable database (#11758).
+tag="$(awk '/^-- eshu-rollback:/ { sub(/^-- eshu-rollback:/, ""); print; exit }' <<<"${query}")"
 kind="$(var kind)"
 extra=""
 [[ "${tag}" != "now" ]] || extra=" skew=$(var skew)"

@@ -306,7 +306,10 @@ apply_mutant() {
 		stripped="${content//"$old"/}"
 		count=$(((${#content} - ${#stripped}) / ${#old}))
 		if [[ "$count" -ne 1 ]]; then
-			printf 'anchor appears %s times: %s' "$count" "$(printf '%s' "$old" | head -c 80 | tr '\n\t' '  ')"
+			# Trim in the shell: `printf | head -c` can SIGPIPE the writer (#11758).
+			local shown="${old:0:80}" nl=$'\n' tab=$'\t'
+			shown="${shown//"$nl"/ }"
+			printf 'anchor appears %s times: %s' "$count" "${shown//"$tab"/ }"
 			return 1
 		fi
 		content="${content/"$old"/"$new"}"
