@@ -38,8 +38,12 @@ const echoExtraHolders = 20
 
 // newEPSSEchoFleet is the convergence harness plus echoExtraHolders EPSS
 // scopes that each hold a copy of the CVE, drained to quiescence, then the EPSS
-// scope's score date moved to a newer vintage the way a new EPSS collection
-// becomes visible before the EPSS scope's own pass runs.
+// scope's observation moved to a newer vintage the way a new EPSS collection
+// becomes visible before the EPSS scope's own pass runs. The vintage moves the
+// score as well as the date: since #11599 the selected score date is left out
+// of the finding's content digest (a date-only refresh must not churn the
+// copies), so a date-only move changes no copy and originates nothing. The
+// probability and percentile are the part the digests still cover.
 func newEPSSEchoFleet(t *testing.T) *convergence {
 	t.Helper()
 	c := newConvergence(t, false)
@@ -50,7 +54,8 @@ func newEPSSEchoFleet(t *testing.T) *convergence {
 	}
 	c.drainEchoFleet(40 * (echoExtraHolders + 2))
 	if _, err := c.db.ExecContext(c.ctx, `UPDATE fact_records
-SET payload = jsonb_set(payload, '{score_date}', '"2026-11-01"') WHERE fact_id = 'fact:9695:epss'`); err != nil {
+SET payload = payload || '{"score_date": "2026-11-01", "probability": "0.4", "percentile": "0.8"}'::jsonb
+WHERE fact_id = 'fact:9695:epss'`); err != nil {
 		t.Fatal(err)
 	}
 	return c
@@ -69,7 +74,8 @@ WHERE domain = 'supply_chain_impact' AND scope_id <> $1 AND status <> 'succeeded
 }
 
 // TestEPSSDateOnlyRerunOfANonEnrichmentScopeReopensNobodyLive is the D7
-// contract the arbiter sketched (#10972 reality audit, risk 4): a
+// contract (the name keeps the date that identifies the vintage; the fixture's
+// vintage also moves the score, see newEPSSEchoFleet) the arbiter sketched (#10972 reality audit, risk 4): a
 // non-enrichment scope's genuine rerun that only sees a newer EPSS score date
 // must not originate a fan-out. The EPSS scope's own pass is the documented
 // origin of that change (HOLDER_FANOUT.md "Enrichment refresh"), so an echo
