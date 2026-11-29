@@ -7,19 +7,83 @@ import (
 	"context"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// documentationRepositoryScopeLookup finds the ingestion scope behind one
-// repository anchor. ingestion_scopes is a hundreds-of-rows table, so the
-// four-way OR with LIMIT 2 is a bounded probe, never a corpus scan. LIMIT 2
-// exists so an ambiguous name stays ambiguous instead of silently picking a
-// winner.
-const documentationRepositoryScopeLookup = `SELECT scope_id,
-	COALESCE(NULLIF(payload->>'repo', ''), NULLIF(payload->>'repo_id', ''), NULLIF(source_key, ''), scope_id)
+// documentationRepositoryScopeLookupSelect and
+// documentationRepositoryScopeLookupPredicate find the ingestion scope behind
+// one repository anchor. ingestion_scopes is a hundreds-of-rows table, so the
+// parenthesized four-way OR with LIMIT 2 is a bounded probe, never a corpus
+// scan. LIMIT 2 exists so an ambiguous name or bare repository id stays
+// ambiguous instead of silently picking a winner.
+//
+// Parameters ($1, $2, $3) are (raw, canonicalRepoID, gitScopeID) from
+// documentationRepositoryScopeLookupArgs so bare repo ids like r_<hash> match
+// repository:<id> and git-repository-scope:repository:<id> unambiguously
+// (#11825). When scoped-token authorization applies, the scope grant clause is
+// ANDed after the parenthesized match predicate so ungranted scopes neither
+// resolve nor cause ambiguity against granted scopes.
+const (
+	documentationRepositoryScopeLookupSelect = `SELECT scope_id,
+	COALESCE(
+		NULLIF(payload->>'repo', ''),
+		NULLIF(payload->>'repo_id', ''),
+		NULLIF(source_key, ''),
+		CASE
+			WHEN scope_id LIKE '` + querycontract.GitRepositoryScopePrefix + `%'
+				THEN substr(scope_id, length('` + querycontract.GitRepositoryScopePrefix + `') + 1)
+			ELSE scope_id
+		END
+	)
 FROM ingestion_scopes
-WHERE scope_id = $1 OR source_key = $1 OR payload->>'repo' = $1 OR payload->>'repo_id' = $1
-LIMIT 2`
+WHERE `
+	documentationRepositoryScopeLookupPredicate = `(scope_id IN ($1, $2, $3)
+   OR source_key IN ($1, $2)
+   OR payload->>'repo' IN ($1, $2)
+   OR payload->>'repo_id' IN ($1, $2))`
+)
+
+func buildDocumentationRepositoryScopeLookupSQL(
+	repository string,
+	allowedRepositoryIDs []string,
+	allowedScopeIDs []string,
+) (string, []any) {
+	raw, repoID, gitScopeID := documentationRepositoryScopeLookupArgs(repository)
+	args := []any{raw, repoID, gitScopeID}
+	clauses := []string{documentationRepositoryScopeLookupPredicate}
+	if documentationAuthorizationApplies(allowedRepositoryIDs, allowedScopeIDs) {
+		clauses, args = appendDocumentationScopeGrantClause(
+			clauses,
+			args,
+			"ingestion_scopes.scope_id",
+			"ingestion_scopes",
+			allowedRepositoryIDs,
+			allowedScopeIDs,
+		)
+	}
+	return documentationRepositoryScopeLookupSelect + strings.Join(clauses, "\n  AND ") + "\nLIMIT 2", args
+}
+
+// documentationRepositoryScopeLookupArgs derives the (raw, canonicalRepoID,
+// gitScopeID) candidates probed against ingestion_scopes. A bare repository id
+// (such as r_<hash>, carrying no colon prefix) expands to repository:<id> and
+// git-repository-scope:repository:<id>. A caller that already passed a
+// git-repository-scope: id probes only that exact scope id so it cannot collide
+// with sibling @ref scopes.
+func documentationRepositoryScopeLookupArgs(repository string) (string, string, string) {
+	switch {
+	case strings.HasPrefix(repository, querycontract.GitRepositoryScopePrefix):
+		return repository, repository, repository
+	case strings.HasPrefix(repository, "repository:"):
+		return repository, repository, querycontract.GitRepositoryScopePrefix + repository
+	case !strings.Contains(repository, ":"):
+		repoID := "repository:" + repository
+		return repository, repoID, querycontract.GitRepositoryScopePrefix + repoID
+	default:
+		return repository, repository, querycontract.GitRepositoryScopePrefix + repository
+	}
+}
 
 // resolveDocumentationRepositoryScope binds a scope-less documentation-facts
 // filter to its repository's scope before SQL is built (#7098). A name-form
@@ -53,7 +117,12 @@ func resolveDocumentationRepositoryScope(
 	if repository == "" {
 		return filter, false
 	}
-	rows, err := store.QueryContext(ctx, documentationRepositoryScopeLookup, repository)
+	query, args := buildDocumentationRepositoryScopeLookupSQL(
+		repository,
+		filter.AllowedRepositoryIDs,
+		filter.AllowedScopeIDs,
+	)
+	rows, err := store.QueryContext(ctx, query, args...)
 	if err != nil {
 		return filter, false
 	}

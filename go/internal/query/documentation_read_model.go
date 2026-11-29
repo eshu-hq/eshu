@@ -372,7 +372,12 @@ func buildDocumentationFactsSQL(filter documentationFactFilter) (string, []any) 
 		clauses = append(clauses, fmt.Sprintf("fact_records.payload->>'%s' = $%d", field, len(args)))
 	}
 	bindingForm := documentationFactBindingForm(filter)
-	if strings.TrimSpace(filter.FactKind) == docs.SourceFactKind {
+	targetRefs := querycontract.DocumentationTargetRefsFromFactFilter(filter)
+	trimmedKind := strings.TrimSpace(filter.FactKind)
+	splitTargetUnion := trimmedKind == "" &&
+		bindingForm == documentationFactBindingActiveJoin &&
+		len(targetRefs) > 0
+	if trimmedKind == docs.SourceFactKind {
 		// A literal, not a parameter: a generic plan cannot prove the
 		// documentation_source partial index predicate from `fact_kind = $n`,
 		// so a parameterized source page loses the ordered early stop that
@@ -381,7 +386,7 @@ func buildDocumentationFactsSQL(filter documentationFactFilter) (string, []any) 
 		clauses = append(clauses, "fact_records.fact_kind = '"+docs.SourceFactKind+"'")
 	} else if kind, ok := documentationLiteralCollectedFactKind(filter.FactKind); ok &&
 		bindingForm == documentationFactBindingActiveJoin &&
-		len(querycontract.DocumentationTargetRefsFromFactFilter(filter)) > 0 {
+		len(targetRefs) > 0 {
 		// Same literal rule for an anchor-only read over a GIN-covered kind
 		// that carries a payload containment predicate (#7098): only a
 		// literal kind lets a generic plan prove the partial GIN predicate
@@ -389,9 +394,9 @@ func buildDocumentationFactsSQL(filter documentationFactFilter) (string, []any) 
 		// the predicate it always had, including the parameterized shape the
 		// #7128 arg contract pins for scope-bound reads.
 		clauses = append(clauses, "fact_records.fact_kind = '"+kind+"'")
-	} else if strings.TrimSpace(filter.FactKind) != "" {
+	} else if trimmedKind != "" {
 		addColumnFilter("fact_records.fact_kind", filter.FactKind)
-	} else {
+	} else if !splitTargetUnion {
 		clauses = append(clauses, "fact_records.fact_kind IN ("+documentationCollectedFactKindSQLList()+")")
 	}
 	addColumnFilter("fact_records.scope_id", filter.ScopeID)
@@ -416,7 +421,7 @@ func buildDocumentationFactsSQL(filter documentationFactFilter) (string, []any) 
 		clauses,
 		args,
 		"fact_records.payload",
-		querycontract.DocumentationTargetRefsFromFactFilter(filter),
+		targetRefs,
 	)
 	addPayloadFilter("source_id", filter.SourceID)
 	addPayloadFilter("document_id", filter.DocumentID)
@@ -455,6 +460,9 @@ func buildDocumentationFactsSQL(filter documentationFactFilter) (string, []any) 
 		scopeJoin = documentationFactActiveScopeJoinSQL
 	case documentationAuthorizationApplies(filter.AllowedRepositoryIDs, filter.AllowedScopeIDs):
 		scopeJoin = "\nLEFT JOIN ingestion_scopes ON ingestion_scopes.scope_id = fact_records.scope_id"
+	}
+	if splitTargetUnion {
+		return buildDocumentationFactsTargetUnionSQL(clauses, scopeJoin, args, limit, filter.Offset)
 	}
 	args = append(args, limit+1, filter.Offset)
 	return fmt.Sprintf(`

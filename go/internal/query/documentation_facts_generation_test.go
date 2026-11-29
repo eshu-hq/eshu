@@ -166,30 +166,25 @@ func TestDocumentationFactsSQLFollowsBindingForm(t *testing.T) {
 func TestBuildDocumentationFactsSQLAnchorOnlyJoinsActiveGeneration(t *testing.T) {
 	t.Parallel()
 
-	query, _ := buildDocumentationFactsSQL(documentationFactFilter{
-		Repository: "repository:r_1",
-		SourceID:   "doc-source:git:repository:r_1",
-		Limit:      10,
-	})
-	assertDocumentationFactsActiveBindingWithoutScope(t, query)
-	if got := strings.Count(query, "JOIN ingestion_scopes"); got != 1 {
-		t.Fatalf("anchor-only read must join ingestion_scopes exactly once, got %d:\n%s", got, query)
-	}
-	if strings.Contains(query, "LEFT JOIN") {
-		t.Fatalf("anchor-only read must use an INNER JOIN, got:\n%s", query)
-	}
-
-	scoped, _ := buildDocumentationFactsSQL(documentationFactFilter{
-		Repository:      "repository:r_1",
-		Limit:           10,
-		AllowedScopeIDs: []string{"scope-a"},
-	})
-	assertDocumentationFactsActiveBindingWithoutScope(t, scoped)
-	if strings.Contains(scoped, "LEFT JOIN") {
-		t.Fatalf("scoped-token read must not LEFT JOIN ingestion_scopes, got:\n%s", scoped)
-	}
-	if got := strings.Count(scoped, "JOIN ingestion_scopes"); got != 1 {
-		t.Fatalf("scoped-token read must join ingestion_scopes exactly once, got %d:\n%s", got, scoped)
+	for _, tc := range []struct {
+		filter       documentationFactFilter
+		wantBranches int
+	}{
+		{documentationFactFilter{Repository: "repository:r_1", SourceID: "doc-source:git:repository:r_1", Limit: 10}, 4},
+		{documentationFactFilter{Repository: "repository:r_1", Limit: 10, AllowedScopeIDs: []string{"scope-a"}}, 4},
+		{documentationFactFilter{SourceID: "doc-source:git:repository:r_1", Limit: 10, AllowedScopeIDs: []string{"scope-a"}}, 1},
+	} {
+		query, _ := buildDocumentationFactsSQL(tc.filter)
+		branches := strings.Split(query, "UNION ALL")
+		if len(branches) != tc.wantBranches || strings.Contains(query, "LEFT JOIN") {
+			t.Fatalf("branches=%d (want %d), has LEFT JOIN=%v:\n%s", len(branches), tc.wantBranches, strings.Contains(query, "LEFT JOIN"), query)
+		}
+		for i, branch := range branches {
+			assertDocumentationFactsActiveBindingWithoutScope(t, branch)
+			if got := strings.Count(branch, "JOIN ingestion_scopes"); got != 1 {
+				t.Fatalf("branch %d must join ingestion_scopes exactly once, got %d:\n%s", i, got, branch)
+			}
+		}
 	}
 }
 

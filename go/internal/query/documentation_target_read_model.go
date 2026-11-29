@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
@@ -328,6 +329,14 @@ func newDocumentationTargetFactsParts(filter documentationFindingFilter) documen
 	}
 }
 
+// documentationCollectedTargetIndexedKindsClause is the fact_kind predicate
+// matching the partial GIN index
+// fact_records_documentation_collected_target_refs_idx (migration 196).
+var documentationCollectedTargetIndexedKindsClause = "fact_records.fact_kind IN ('" +
+	docs.DocumentFactKind + "', '" +
+	docs.SectionFactKind + "', '" +
+	docs.LinkFactKind + "')"
+
 // documentationTargetIndexedKindsClause is the fact_kind predicate of the
 // indexed branch. Every kind it names is also named by the partial GIN index
 // fact_records_documentation_target_refs_idx, so together with
@@ -343,6 +352,74 @@ var documentationTargetIndexedKindsClause = "fact_records.fact_kind IN ('" +
 // than widening the indexed branch's kind list.
 var documentationTargetSemanticKindClause = "fact_records.fact_kind = '" +
 	semantic.SemanticDocumentationObservationFactKind + "'"
+
+// documentationSourceKindClause is the fact_kind predicate matching
+// fact_records_documentation_sources_observed_idx. Git documentation collectors
+// attach linked_entities to documentation_source facts, so target-ref reads
+// keep this bounded branch rather than dropping source rows (#11825).
+var documentationSourceKindClause = "fact_records.fact_kind = '" +
+	docs.SourceFactKind + "'"
+
+// documentationFactsTargetUnionKindClauses partitions the 7 collected
+// documentation fact kinds by partial index so each branch of an active_join
+// target-ref facts read proves its partial index in literal and generic plans
+// alike (#11825).
+var documentationFactsTargetUnionKindClauses = []string{
+	documentationCollectedTargetIndexedKindsClause,
+	documentationTargetIndexedKindsClause,
+	documentationTargetSemanticKindClause,
+	documentationSourceKindClause,
+}
+
+// buildDocumentationFactsTargetUnionSQL splits an active_join target-ref
+// documentation-facts read across the four disjoint partial-index branches
+// (#11825). Each branch is ordered and bounded to limit+offset+1 rows so the
+// outer ORDER BY ... LIMIT $outerLimit OFFSET $offset returns the exact same
+// page as the legacy single-statement 7-kind IN (...) read while allowing
+// Postgres to use every partial GIN index.
+func buildDocumentationFactsTargetUnionSQL(
+	sharedClauses []string,
+	scopeJoin string,
+	args []any,
+	limit int,
+	offset int,
+) (string, []any) {
+	if offset < 0 {
+		offset = 0
+	}
+	branchLimit := math.MaxInt
+	if offset <= math.MaxInt-limit-1 {
+		branchLimit = limit + offset + 1
+	}
+	args = append(args, branchLimit, limit+1, offset)
+	branchLimitParam := len(args) - 2
+	outerLimitParam := len(args) - 1
+	offsetParam := len(args)
+
+	branches := make([]string, 0, len(documentationFactsTargetUnionKindClauses))
+	for _, kindClause := range documentationFactsTargetUnionKindClauses {
+		clauses := append([]string{kindClause}, sharedClauses...)
+		branches = append(branches, fmt.Sprintf(
+			`(SELECT %s AS payload, fact_records.observed_at AS observed_at, fact_records.fact_id AS fact_id
+FROM fact_records%s
+WHERE %s
+ORDER BY fact_records.observed_at DESC, fact_records.fact_id DESC
+LIMIT $%d)`,
+			documentationTargetFactSelect,
+			scopeJoin,
+			strings.Join(clauses, " AND "),
+			branchLimitParam,
+		))
+	}
+	return fmt.Sprintf(`
+SELECT documentation_facts.payload
+FROM (
+%s
+) AS documentation_facts
+ORDER BY documentation_facts.observed_at DESC, documentation_facts.fact_id DESC
+LIMIT $%d OFFSET $%d
+`, strings.Join(branches, "\nUNION ALL\n"), outerLimitParam, offsetParam), args
+}
 
 // documentationTargetFactsBranch renders one bounded, ordered branch of the
 // target-facts statement. Each branch carries its own ORDER BY ... LIMIT so the
