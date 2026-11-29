@@ -197,7 +197,7 @@ ensure_commit() {
 
 # --- arm 1: pr-state ---------------------------------------------------------
 pr_json="$("${GH}" pr view "${pr}" --repo "${repo}" \
-	--json state,isDraft,headRefOid,mergeStateStatus,body,files 2>/dev/null)"
+	--json state,isDraft,headRefOid,mergeStateStatus,body,files,reviews 2>/dev/null)"
 if ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"${pr_json}"; then
 	fail pr-state "gh pr view ${pr} returned no PR JSON"
 	pr_json='{}'
@@ -320,10 +320,23 @@ elif [[ "$(jq -r "${rt}.pageInfo.hasNextPage" <<<"${threads_json}")" == true ]];
 else
 	unresolved="$(jq "[${rt}.nodes[] | select(.isResolved | not)] | length" <<<"${threads_json}")"
 	total_threads="$(jq "${rt}.totalCount" <<<"${threads_json}")"
-	if [[ "${unresolved}" -eq 0 ]]; then
-		pass threads "0 unresolved of ${total_threads}"
-	else
+	# Check the latest reviewd review on HEAD: a body-only blocking verdict
+	# (e.g. missing required proof) opens zero inline threads, so the threads
+	# count alone would miss it.
+	# shellcheck disable=SC2016 # jq variable, not a shell expansion.
+	reviewd_verdict="$(jq -r --arg m "<!-- reviewd:head=${want} -->" '
+		[.reviews // [] | .[] | (.body // "") | select(contains($m))] | last // "" |
+		if . == "" then "none"
+		elif contains("<!-- reviewd:verdict=blocking ") then "blocking"
+		elif contains("<!-- reviewd:verdict=clean ") then "clean"
+		elif test("Missing required proof|\\*\\*P0\\*\\* [1-9]|\\*\\*P1\\*\\* [1-9]") then "blocking"
+		else "clean" end' <<<"${pr_json}" 2>/dev/null)"
+	if [[ "${unresolved}" -gt 0 ]]; then
 		fail threads "${unresolved} unresolved of ${total_threads}"
+	elif [[ "${reviewd_verdict}" == blocking ]]; then
+		fail threads "blocking reviewd verdict on ${want} (0 unresolved of ${total_threads} inline threads; fix findings and re-push)"
+	else
+		pass threads "0 unresolved of ${total_threads}"
 	fi
 fi
 

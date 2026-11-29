@@ -129,6 +129,18 @@ run_checks_arm() {
 	done < <(jq -r --argjson m "${manifest_json}" '[.statuses[]? | select((.context | IN($m[])) | not)
 		| select(.state == "failure" or .state == "error")] | unique_by(.context) | .[]
 		| "\(.context)\t\(.state)"' <<<"${status_json}" 2>/dev/null)
+	# A pending reviewd commit status means reviewd is waiting on CI or actively
+	# reviewing this head; block merge until it reaches success/failure or is
+	# explicitly dispositioned.
+	while IFS=$'\t' read -r s_ctx s_state; do
+		[[ -n "${s_ctx}" ]] || continue
+		red_states+="${s_ctx}"$'\t'"${s_state}"$'\n'
+		if ! in_list "${s_ctx}" ${disp_ctx[@]+"${disp_ctx[@]}"}; then
+			checks_bad+=("${s_ctx}=${s_state} (reviewd still running; wait for reviewd or pass --dispositioned ${s_ctx}=<issue-or-reason> to accept)")
+		fi
+	done < <(jq -r --argjson m "${manifest_json}" '[.statuses[]? | select((.context | IN($m[])) | not)
+		| select((.context == "reviewd" or (.context | startswith("reviewd/"))) and .state == "pending")]
+		| unique_by(.context) | .[] | "\(.context)\t\(.state)"' <<<"${status_json}" 2>/dev/null)
 	# Every manifest context is read here. go-core-complete and go-race-complete
 	# publish as check runs, required-gates-complete as a commit status. A check
 	# run of that name wins; the status is the fallback. Each is pinned to exactly

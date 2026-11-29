@@ -365,3 +365,55 @@ ok=0
 [[ "$(fail_lines)" == 0 ]] || ok=1
 check "GREEN required-gates-complete as a success check run passes without a status" "${ok}"
 [[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
+
+# reviewd commit status + body-only blocking review handshake: pending or
+# failure commit status blocks merge until reviewd finishes (or is explicitly
+# dispositioned), and a blocking reviewd review body on HEAD blocks even when
+# zero inline review threads exist.
+new_case reviewd-status-pending
+edit status.json '.statuses += [{context:"reviewd",state:"pending"}]'
+expect_red "reviewd commit status pending blocks merge" checks
+ok=0
+rg -q 'reviewd=pending \(reviewd still running;' <<<"${OUT}" || ok=1
+check "RED pending reviewd commit status is named and blocks" "${ok}"
+
+new_case reviewd-status-pending-dispositioned
+edit status.json '.statuses += [{context:"reviewd",state:"pending"}]'
+RUN_ARGS=(--dispositioned "reviewd=daemon offline")
+run
+ok=0
+[[ "${RC}" -eq 0 ]] || ok=1
+[[ "$(fail_lines)" == 0 ]] || ok=1
+rg -q '^     checks +dispositioned: reviewd=daemon offline \(applied: pending\)$' <<<"${OUT}" || ok=1
+check "GREEN pending reviewd commit status with explicit disposition passes" "${ok}"
+[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
+
+new_case reviewd-status-success
+edit status.json '.statuses += [{context:"reviewd",state:"success"}]'
+run
+ok=0
+[[ "${RC}" -eq 0 ]] || ok=1
+[[ "$(fail_lines)" == 0 ]] || ok=1
+check "GREEN success reviewd commit status passes" "${ok}"
+[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
+
+new_case reviewd-blocking-body-only
+# shellcheck disable=SC2016 # jq variable, not a shell expansion.
+edit pr.json '.reviews = [{body:("Not ready.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=blocking p0=0 p1=1 p2=0 p3=0 missing_proof=1 rejected_blocking=0 -->")}]' --arg h "${HEAD_SHA}"
+expect_red "blocking reviewd review body on HEAD with zero inline threads" threads
+ok=0
+rg -q '^FAIL threads +blocking reviewd verdict on [0-9a-f]{40}' <<<"${OUT}" || ok=1
+check "RED body-only blocking reviewd verdict on HEAD fails threads arm" "${ok}"
+
+new_case reviewd-clean-body-and-stale-blocking
+# shellcheck disable=SC2016 # jq variable, not a shell expansion.
+edit pr.json '.reviews = [
+  {body:"Old.\n\n<!-- reviewd:head=0000000000000000000000000000000000000000 -->\n<!-- reviewd:verdict=blocking p0=0 p1=1 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->"},
+  {body:("All clear.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=clean p0=0 p1=0 p2=0 p3=1 missing_proof=0 rejected_blocking=0 -->")}
+]' --arg h "${HEAD_SHA}"
+run
+ok=0
+[[ "${RC}" -eq 0 ]] || ok=1
+[[ "$(fail_lines)" == 0 ]] || ok=1
+check "GREEN clean reviewd verdict on HEAD passes despite blocking review on an older SHA" "${ok}"
+[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
