@@ -92,8 +92,13 @@ High-signal invariants for this package:
 - The guarded winners full (`ResweepWinnersUnlessCurrent`) runs as a bounded
   sweep of short transactions over a persisted cursor (#11119, migration 367):
   start, identifier-edged batches, and one final watermark and contract stamp.
-  A roll loses at most one batch; the closed supports gate keeps the
-  single-transaction full. Each call slow-starts the copies budget at 2,500,
+  A roll loses at most one batch. No maintainer route reaches the
+  single-transaction full: a closed supports gate writes nothing (it aborts
+  a running sweep), the supports-ready full (`ResweepWinnersUnlessNewer`)
+  runs as the sweep, and a keyed tick past the cap starts the sweep in its
+  own transaction and continues it. The start records the scope marks it
+  sees, and the final transaction drains the ones that still match. Each
+  call slow-starts the copies budget at 2,500,
   each step runs under a 55 s deadline, and a batch that aborts on
   `statement_timeout` or that deadline retries the same cursor at half the
   budget. Its signals and log lines are documented in

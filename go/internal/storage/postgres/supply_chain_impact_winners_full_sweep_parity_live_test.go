@@ -158,27 +158,6 @@ func TestSupplyChainImpactWinnersFullSweepMatchesSupportsOracleLive(t *testing.T
 	}
 }
 
-// TestSupplyChainImpactWinnersFullSweepGateClosedRunsLegacyLive pins the
-// closed-gate route: no sweep starts, the single-transaction full heals the
-// table instead.
-func TestSupplyChainImpactWinnersFullSweepGateClosedRunsLegacyLive(t *testing.T) {
-	h := newKeyedHarness(t, "#11119 bounded full sweep gate-closed fallback")
-	fullSweepSeed(t, h)
-	if _, err := h.store.ResweepWinners(h.ctx); err != nil {
-		t.Fatalf("seed full: %v", err)
-	}
-	fullSweepDamage(t, h)
-	h.exec(`UPDATE supply_chain_impact_finding_supports_backfill SET completed_at = NULL WHERE marker_name = $1`,
-		postgres.SupplyChainImpactSupportsBackfillMarker)
-	if got, err := h.store.ResweepWinnersUnlessCurrent(h.ctx); err != nil || got.Skipped {
-		t.Fatalf("gate-closed full = %+v, %v", got, err)
-	}
-	if n := h.count(`SELECT count(*) FROM supply_chain_impact_winners_full_sweep WHERE full_id > 0`); n != 0 {
-		t.Fatalf("a sweep started with the gate closed")
-	}
-	fullSweepAssertHealed(t, h, "gate closed")
-}
-
 // TestSupplyChainImpactWinnersFullSweepResumesAndRacesLive stops a sweep
 // between batches and resumes it from a second store (a pod roll), then races
 // two stores over a fresh sweep. The resume keeps full_id and the committed

@@ -456,8 +456,10 @@ VALUES ('fact', 'fact_upsert', 'pkg:npm/drain-late-00', 'repo-9805', '', 'CVE-20
 }
 
 // TestSupplyChainImpactWinnersResweepKeyedFullFallbackReportsCommittedWatermarkLive
-// proves the over-cap fallback reports the re-read committed watermark on its
-// result, the same contract every other branch keeps (#10706 F4).
+// proves the over-cap route reports the re-read committed watermark on its
+// result, the same contract every other branch keeps (#10706 F4). Since
+// #11119 rule B that route starts and finishes the bounded full sweep, whose
+// final transaction reports the committed watermark.
 func TestSupplyChainImpactWinnersResweepKeyedFullFallbackReportsCommittedWatermarkLive(t *testing.T) {
 	h := newKeyedHarness(t, "#10706 fallback committed-watermark proof")
 	h.seedScope("vuln-intel://10706/fallback", "vuln-intel://10706/fallback/g1")
@@ -470,6 +472,8 @@ func TestSupplyChainImpactWinnersResweepKeyedFullFallbackReportsCommittedWaterma
 	}
 
 	h.write("vuln-intel://10706/fallback", "vuln-intel://10706/fallback/g1", chunkedFindings("fb", 4, 1, 1000)...)
+	// The sweep writes nothing on a closed gate (#11119 decision 1).
+	fullSweepOpenGate(t, h, time.Now().Add(-time.Hour))
 	h.store.MaxIdentifiers = 1
 	got := chunkedTick(h)
 	if got.Path != telemetry.SupplyChainImpactWinnersPathFull {

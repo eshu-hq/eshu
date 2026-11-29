@@ -18,14 +18,17 @@ import (
 // which takes the resweep advisory lock, re-reads the sweep row and the stored
 // contract under it, and runs exactly one step:
 //
-//   - start: pin S_start from the DB clock, the previous watermark and the
-//     supports-ready gate, by compare-and-set on full_id;
+//   - start: fold one bounded staging collapse, pin S_start from the DB
+//     clock, the previous watermark, the gate and the start reason by
+//     compare-and-set on full_id, and record the scope marks it sees; it
+//     runs only when the request proves its reason under the lock;
 //   - batch: fold staging through the bounded collapse, run the range probe
 //     (stages one identifier-edged interval and drains its fact marks), run
 //     the shipped active-facts, operator, rank and apply statements, and
 //     advance the cursor by compare-and-set;
-//   - final: stamp GREATEST(prev, LEAST(S_start, residual_min - 1us)), the
-//     contract and the enrichment first-carry claim, and close the sweep.
+//   - final: drain the recorded scope marks that still match, stamp
+//     GREATEST(prev, LEAST(S_start, residual_min - 1us)), the contract and
+//     the enrichment first-carry claim, and close the sweep.
 //
 // Only the final step writes the watermark or the contract, so readers stay
 // off the table (watermark older than two minutes) while it mixes contracts.
@@ -36,8 +39,9 @@ import (
 // dirty log to hold the resweep advisory lock. In source today: the staging
 // collapse (supply_chain_impact_winners_staging_collapse.go), the keyed settle
 // and its drains (supply_chain_impact_winners_keyed_settle*.go), the keyed
-// tick (supply_chain_impact_winners_keyed.go) and the single-transaction full
-// (supply_chain_impact_canonical_winners_rebuild.go) all run after
+// tick (supply_chain_impact_winners_keyed.go), the sweep's final scope drain
+// (supply_chain_impact_winners_full_sweep_marks.go) and the single-transaction
+// full (supply_chain_impact_canonical_winners_rebuild.go) all run after
 // claimSupplyChainImpactWinnersResweep; the capture functions (migrations
 // 310, 311, 352, 353, 355) insert into staging only. A new dirty-log writer
 // outside the lock would break the drain, and

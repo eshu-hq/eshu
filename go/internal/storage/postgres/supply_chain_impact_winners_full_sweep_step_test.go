@@ -372,3 +372,23 @@ func TestFinishWinnersFullSweepDrainsRecordedScopeMarksBeforeTheStamp(t *testing
 func scriptWinnersStagingResidualEmpty(tx *sweepScriptTx) {
 	tx.rows[selectWinnersStagingResidualSQL] = nil
 }
+
+// TestWinnersSupportsGateFullNeededIsDischargedByTheLastSweep pins decision
+// 3's discharge: the finish records the sweep's S_start, and full_needed
+// compares the marker against GREATEST(watermark, last_full_s_start), so a
+// final stamp capped under an older mark does not re-trigger the full. The
+// live proof is TestSupplyChainImpactWinnersFullSweepSupportsReadyDischargesLive.
+func TestWinnersSupportsGateFullNeededIsDischargedByTheLastSweep(t *testing.T) {
+	if !strings.Contains(finishWinnersFullSweepSQL, "last_full_s_start = s_start") {
+		t.Fatalf("the finish must record last_full_s_start from the sweep's S_start")
+	}
+	gate := strings.Join(strings.Fields(selectSupplyChainImpactWinnersSupportsGateSQL), " ")
+	for _, want := range []string{
+		"> GREATEST( COALESCE( (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1)",
+		"(SELECT last_full_s_start FROM " + winnersFullSweepTable + " WHERE singleton = 1), '-infinity'::timestamptz)) AS full_needed",
+	} {
+		if !strings.Contains(gate, want) {
+			t.Fatalf("full_needed lacks %q:\n%s", want, gate)
+		}
+	}
+}

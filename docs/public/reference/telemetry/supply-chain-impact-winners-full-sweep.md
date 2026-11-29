@@ -5,24 +5,55 @@ took 6,388 to 6,635 seconds. A pod roll threw all of that work away, and the
 long snapshot held back vacuum and blocked `CREATE INDEX CONCURRENTLY`. Since
 #11119 the guarded full runs as a sweep of short transactions:
 
-- **Start.** It pins the stamp ceiling `S_start` from the database clock, the
-  previous watermark, and the supports-ready gate in the singleton row
-  `supply_chain_impact_winners_full_sweep` (migration 367).
+- **Start.** It folds one bounded staging collapse into the dirty log. It
+  pins the stamp ceiling `S_start` from the database clock, the previous
+  watermark, the supports-ready gate and the start reason in the singleton
+  row `supply_chain_impact_winners_full_sweep` (migration 367). It also
+  records the `(seq, dirty_version)` of every scope mark it sees in
+  `supply_chain_impact_winners_full_sweep_scope_marks`.
 - **Batches.** Each batch folds staging into the dirty log through the bounded
   collapse. It then reads the next identifier-edged range of
   `supply_chain_impact_finding_supports`, sized by an adaptive copies budget.
   Every call starts at the 2,500-copy floor and grows toward 50,000 while
   batches stay under the 20 s target. It drains that range's fact marks from
-  the dirty log, ranks and writes the range's winners, and advances the
+  the dirty log and adds them to the NVD baseline trip tally, as every other
+  drain does. It ranks and writes the range's winners and advances the
   persisted cursor by compare-and-set.
 - **Aborts.** Each step transaction runs under a 55 s deadline. A batch that
   aborts on `statement_timeout` (SQLSTATE 57014) or on that deadline rolls
   back and retries the same cursor at half the budget. At the floor the abort
   is the call's error, with failure class `statement_timeout`.
-- **Final.** One transaction stamps the watermark
-  `GREATEST(prev, LEAST(S_start, residual_min - 1us))` and the contract, and
-  closes the sweep. The waiting wake runs after that commit, under a 2 s
-  `lock_timeout`.
+- **Final.** One transaction deletes the recorded scope marks whose version
+  still matches. A scope mark re-marked during the sweep has a higher version
+  and stays queued. The transaction then stamps the watermark
+  `GREATEST(prev, LEAST(S_start, residual_min - 1us))` and the contract,
+  records `last_full_s_start`, and closes the sweep. The waiting wake runs
+  after that commit, under a 2 s `lock_timeout`.
+
+No mark is deleted before the final transaction, so an abort or a restart
+loses no mark.
+
+## Routes
+
+The single-transaction full runs only through `ResweepWinners`, the backfill
+and backstop entry point. No maintainer route reaches it (round-3 ruling,
+#11119):
+
+- **Contract full** (`contract_version`, `no_watermark`): the stored contract
+  is missing or older than the binary's.
+- **Supports-ready full** (`supports_ready`): the supports marker completed
+  after both the watermark and the `S_start` of the last finished sweep. The
+  start reads `full_needed` again under the lock and starts only while it is
+  still true. `last_full_s_start` discharges it even when the final stamp is
+  capped under an older queued mark.
+- **Keyed cap** (`keyed_cap`): a keyed tick whose admitted window expands
+  past the cap deletes no admitted row. It starts the sweep in its own
+  transaction, with `S_start` set to the tick stamp, then continues it. While
+  a sweep of this binary's contract runs, every keyed tick only continues it.
+- **Closed gate**: a supports-ready gate that reads not ready writes nothing.
+  A running sweep is aborted, and the next start after the gate reopens is a
+  new sweep from a NULL cursor. An unreadable gate is an error and aborts
+  nothing.
 
 No batch writes the watermark or the contract. Readers refuse the winners
 route while the watermark is more than two minutes old, so they stay off the
@@ -38,6 +69,8 @@ next tick, on any pod, resumes at the persisted cursor.
 | `eshu_dp_supply_chain_impact_winners_full_sweep_starts_total` | counter | `restart` | Sweeps started. `restart="true"` means a running sweep was replaced and its cursor discarded. That happens for a sweep of an older contract, a flipped supports-ready gate, or a watermark that moved mid-sweep (a binary that does not read the sweep row wrote the table). |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_finishes_total` | counter | none | Sweeps whose final transaction committed the watermark and contract stamp. |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_budget_halvings_total` | counter | `cause` | Batches that aborted and retried the same cursor at half the budget. `statement_timeout` means a statement hit the 60 s guard. `step_deadline` means the whole batch transaction passed 55 s. |
+| `eshu_dp_supply_chain_impact_winners_full_sweep_skips_total` | counter | `reason` | Sweep calls that ran no step. `lock_busy`: the lock stayed busy, and the cursor resumes on the next tick. `contract_current` and `stood_down`: the guard stopped the call. `supports_not_ready`: a closed gate. `full_not_needed`: the supports-ready start found `full_needed` false under the lock. `no_running_sweep` and `restart_not_proven`: a continue-only keyed call, which never starts a sweep. |
+| `eshu_dp_supply_chain_impact_winners_full_sweep_aborts_total` | counter | `cause` | Running sweeps a step ended without a stamp. `supports_not_ready`: the gate closed mid-sweep. `full_not_needed` and `restart_not_proven`: a restart the call could not prove a start reason for. The committed batches stay, and the next start is a new sweep. |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_in_progress` | gauge | none | 1 while the persisted sweep row has a sweep running, 0 otherwise. Every pod sets it after its own sweep commits and on each maintainer contract read, so all pods report the shared sweep. |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_batches_done` | gauge | none | Batches the running sweep has committed, from the persisted row. 0 when no sweep runs. |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_copies_scanned` | gauge | none | Supports index entries the running sweep has read, from the persisted row. 0 when no sweep runs. Compare it with the `supply_chain_impact_finding_supports` row estimate to read progress. |
@@ -48,13 +81,13 @@ All lines carry `full_id`.
 
 | Message | Level | Fields |
 | --- | --- | --- |
-| `supply chain impact winners full sweep started` | INFO | `target_contract_version`, `stored_contract_version`, `s_start`, `previous_watermark` |
+| `supply chain impact winners full sweep started` | INFO | `reason`, `scope_marks_recorded`, `target_contract_version`, `stored_contract_version`, `s_start`, `previous_watermark` |
 | `supply chain impact winners full sweep restarted` | WARN | the start fields plus `cause`: `older_contract`, `supports_ready_flipped` or `watermark_moved` |
-| `supply chain impact winners full sweep aborted` | WARN | `cause` (`supports_not_ready`), `batches_done`, `copies_scanned` |
+| `supply chain impact winners full sweep aborted` | WARN | `cause` (`supports_not_ready`, `full_not_needed` or `restart_not_proven`), `reason`, `batches_done`, `copies_scanned` |
 | `supply chain impact winners full sweep batch aborted, retrying at half the budget` | WARN | `batch`, `budget_from`, `budget_to`, `cause` |
 | `supply chain impact winners full sweep batch aborted at the budget floor` | ERROR | `batch`, `budget`, `cause`, `failure_class`, `error` |
 | `supply chain impact winners full sweep progress` | INFO | every 25 batches and on the last range: `batch`, `budget`, `batch_copies`, `batch_identifiers`, `batch_seconds`, `copies_scanned`, `ranges_done` |
-| `supply chain impact winners full sweep finished` | INFO | `contract_version`, `batches`, `sweep_seconds`, `copies_scanned`, `inserted`, `updated`, `deleted`, `unchanged`, `marks_drained`, `previous_watermark`, `watermark` |
+| `supply chain impact winners full sweep finished` | INFO | `contract_version`, `batches`, `sweep_seconds`, `copies_scanned`, `inserted`, `updated`, `deleted`, `unchanged`, `marks_drained` (batch fact marks plus recorded scope marks), `previous_watermark`, `watermark` |
 
 ## Reading them at 3 AM
 
@@ -70,6 +103,12 @@ All lines carry `full_id`.
   batches abort and retry. If batches abort at the floor, the call fails with
   the ERROR line above and the next tick retries from the cursor. Then the
   per-copy read rate is the bottleneck (#9805), not the budget.
-- **Supports-ready gate closed.** The sweep does not start. The maintainer runs
-  the single-transaction full, which records `resweep_duration_seconds` on the
-  [winners resweep](supply-chain-impact-winners.md) page.
+- **Supports-ready gate closed.** Nothing is written.
+  `skips_total{reason="supports_not_ready"}` rises, and a sweep that was
+  running shows up once in `aborts_total{cause="supports_not_ready"}` and the
+  WARN abort line. The next sweep after the gate reopens starts from the
+  beginning.
+- **Keyed ticks stopped.** A sweep is running (`full_sweep_in_progress` is 1),
+  and every keyed tick continues it. If `reason` is `keyed_cap`, the queued
+  scope marks passed the cap. When the sweep finishes, the recorded scope
+  marks are gone, and keyed ticks resume.

@@ -100,11 +100,13 @@ Every keyed tick transaction pins a statement-timeout guard (Dec 7):
 `statement_timeout` is set to 120 s, so a runaway statement aborts with the
 distinct `statement_timeout` failure class instead of holding the
 single-flight lock. The guard is sized from the post-fix tick maximum and is
-never the fix; the over-cap full fallback lifts it. The guard also bounds
+never the fix, and no tick lifts it: past the keyed cap the tick starts the
+[bounded full sweep](supply-chain-impact-winners-full-sweep.md) instead of
+rebuilding in the tick (#11119). The guard also bounds
 the hot-identifier promise: the first identifier is always admitted and
 never split, but completes only within the guard — past ~401k warm
 (~124k cold) copies for one identifier the tick aborts with no progress and
-re-ticks identically, and the over-cap fallback never rescues it (#11442).
+re-ticks identically, and the over-cap route never rescues it (#11442).
 At 3 AM a climbing watermark with `build_active_facts` at the guard plus a
 `statement_timeout` rate means diagnosing the probe plan on the oldest
 identifier. The timeout is a store field only; there is no env knob.
@@ -300,7 +302,7 @@ and `sub_signal_rekey_rows_tombstoned`.
 | Signal | Type | Labels | What it tells you |
 | --- | --- | --- | --- |
 | `eshu_dp_supply_chain_impact_winners_resweep_duration_seconds` | histogram | `path` | Wall time of one committed resweep statement. `path` is `full` (a full run for a missing, NULL or lower stored contract, or a keyed tick the cap sent to the full rebuild), `keyed` or `audit` (the full-recompute read). The full recompute is O(findings); a keyed tick follows the changed keys. A failed or skipped resweep records no sample. |
-| `eshu_dp_supply_chain_impact_winners_tick_phase_duration_seconds` | histogram | `phase` | Wall time of each phase of one keyed tick (#9975), so a slow `keyed` duration reads as a slow read or a slow write. `phase` is `claim` (transaction begin and the resweep try-lock), `collapse` (folding the staging queue into the dirty log with one key-ordered GROUP BY merge-upsert per kind plus the seq-bounded delete, #10837), `consume` (reading the DB-clock tick stamp, then admitting the oldest dirty-log window into the consumed temp table), `build_idents` (the identifier set, its `ANALYZE` and the cap check), `build_active_facts` (the identifier chunk, the keyed active-facts temp table built from the supports probe since #10880 PR-C1, plus the operator facts and its `ANALYZE`), `apply` (deleting exactly the admitted rows the chunk applied with their per-source tally, plus the winner select and row writes), `full_rebuild` (the whole-table rebuild a tick ran instead of `build_active_facts` and `apply` because it went over the cap), `stamp` (the watermark stamp of a tick that consumed nothing) and `commit`. A tick records one sample per phase it ran, so a quiet tick records `claim`, `collapse`, `consume`, `stamp` and `commit`, and a tick that lost the lock records only `claim`. A phase whose statement failed still records the time it spent, which `resweep_duration_seconds` does not. Buckets are the resweep buckets (0.05 to 300 s), so a phase under 50 ms reads as the first bucket. |
+| `eshu_dp_supply_chain_impact_winners_tick_phase_duration_seconds` | histogram | `phase` | Wall time of each phase of one keyed tick (#9975), so a slow `keyed` duration reads as a slow read or a slow write. `phase` is `claim` (transaction begin and the resweep try-lock), `collapse` (folding the staging queue into the dirty log with one key-ordered GROUP BY merge-upsert per kind plus the seq-bounded delete, #10837), `consume` (reading the DB-clock tick stamp, then admitting the oldest dirty-log window into the consumed temp table), `build_idents` (the identifier set, its `ANALYZE` and the cap check), `build_active_facts` (the identifier chunk, the keyed active-facts temp table built from the supports probe since #10880 PR-C1, plus the operator facts and its `ANALYZE`), `apply` (deleting exactly the admitted rows the chunk applied with their per-source tally, plus the winner select and row writes), `sweep_start` (an over-cap tick starting the bounded full sweep in its own transaction, #11119; the retired `full_rebuild` phase was the in-tick rebuild it replaces), `stamp` (the watermark stamp of a tick that consumed nothing) and `commit`. A tick records one sample per phase it ran, so a quiet tick records `claim`, `collapse`, `consume`, `stamp` and `commit`, and a tick that lost the lock records only `claim`. A phase whose statement failed still records the time it spent, which `resweep_duration_seconds` does not. Buckets are the resweep buckets (0.05 to 300 s), so a phase under 50 ms reads as the first bucket. |
 | `eshu_dp_supply_chain_impact_winners_keys_per_sweep` | histogram | none | Canonical keys one keyed tick recomputed. A value near the cap is the warning before a tick falls back to the full rebuild. |
 | `eshu_dp_supply_chain_impact_winners_identifiers_consumed_total` | counter | none | Dirty-log rows keyed ticks consumed. |
 | `eshu_dp_supply_chain_impact_winners_chunked_ticks_total` | counter | none | Keyed ticks that stopped at the identifier chunk bound with dirty rows still queued, so committed their chunk while stamping the horizon over the rows left queued (#10706). A rising counter with a falling dirty-log depth is a backlog draining in bounded ticks; a rising counter with a flat or climbing depth means arrivals outpace the bound. |
@@ -390,7 +392,7 @@ No label carries a canonical key, scope, repository, or CVE.
   since #10880 PR-C1): check buffer reads and CPU throttling.
   `apply`/`commit` is the write side; `collapse` is the staging drain (see
   its staged-row rate and budget); `consume` points at the dirty-log delete.
-  `full_rebuild` means over the cap; rising `claim` means a slow begin or
+  `sweep_start` means over the cap; rising `claim` means a slow begin or
   try-lock round trip, not slow work. Match a slow tick to its phase by the
   jump time in the bucket counts. The `build_active_facts` cost model is one
   index descent plus the kept facts' heap rows per dirty identifier (~13 kept
