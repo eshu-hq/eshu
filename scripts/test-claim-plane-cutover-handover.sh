@@ -228,6 +228,20 @@ out="$("${script}" run --snapshot "${snap}-x" 2>&1 || true)"
 check_contains "run-needs-yes" "--snapshot DIR --yes" "${out}"
 rm -rf "${w}"
 
+# The fake kubectl finds its `get` verb without a SIGPIPE race (#11775). Two
+# arguments past the pipe buffer follow the verb: a reader that stops at the
+# `get` line while the arguments are still being written kills the writer with
+# SIGPIPE, pipefail turns that into a false "not get", and the fake would take
+# the scale branch instead of answering the read. The padding makes the race
+# certain instead of load-dependent.
+world; w="${WORLD_DIR}"
+pad="$(head -c 100000 /dev/zero | tr '\0' x)"
+big_rc=0
+big_out="$(kubectl -n test-ns get deployment "${pad}" "${pad}" 2>&1)" || big_rc=$?
+check "fake-kubectl-large-args-answers-get" "0|2|2" "${big_rc}|${big_out}"
+if [[ -e "${w}/state/scale.log" ]]; then fail "fake-kubectl-large-args-no-scale"; else pass "fake-kubectl-large-args-no-scale"; fi
+rm -rf "${w}"
+
 # SQL digest pins: a SQL edit must come with a test update.
 for sql in claim-plane-handover-drain.sql claim-plane-handover-seed.sql \
 	claim-plane-handover-snapshot-fences.sql claim-plane-handover-snapshot-items.sql; do

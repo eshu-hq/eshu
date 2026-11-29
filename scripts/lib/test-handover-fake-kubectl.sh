@@ -6,7 +6,14 @@
 set -euo pipefail
 
 state_dir="${STUB_STATE_DIR:?}"
-if printf '%s\n' "$@" | grep -q '^get$'; then
+# Scan the arguments in-shell: piping them into an early-exiting `grep -q` lets
+# SIGPIPE kill the writer once the verb matches, and pipefail then reads that
+# as "not a get" when the remaining arguments outgrow the pipe buffer (#11775).
+is_get=0
+for arg in "$@"; do
+	[[ "${arg}" == "get" ]] && is_get=1
+done
+if [[ "${is_get}" == "1" ]]; then
 	if [[ -f "${state_dir}/spec" ]]; then
 		printf '%s|\n' "$(cat "${state_dir}/spec")"
 	else
