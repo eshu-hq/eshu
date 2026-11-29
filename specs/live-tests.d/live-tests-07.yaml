@@ -484,6 +484,11 @@ tests:
     class: dedicated_ci
     reason: "#11147: reducer-contention enrolled 3 named Go test(s) in scripts/lib/reducer_contention_inventory.json; local run against disposable PostgreSQL passed"
     runner: reducer-contention
+  - file: go/internal/storage/postgres/supply_chain_impact_fanout_stamp_scoped_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11757: reducer-contention enrolled TestScopedHolderRerunsAfterASameIdentitySourceChangeLive in the -run filter of .github/workflows/reducer-contention-gate.yml via the TestScopedHolderReruns alternative; local -race run against disposable PostgreSQL 18.6 passed; red on a token-blind stamp fence, green on main"
+    runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_fanout_stamp_live_test.go
     tag: ~
     class: dedicated_ci
