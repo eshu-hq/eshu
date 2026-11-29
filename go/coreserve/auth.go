@@ -110,3 +110,20 @@ func NewInstruments(provider metric.MeterProvider) (*Instruments, error) {
 func GovernanceStatusConfigFromEnv(getenv func(string) string, tokenConfigured bool) GovernanceStatusConfig {
 	return query.GovernanceStatusConfigFromEnv(getenv, tokenConfigured)
 }
+
+// ContextWithSharedAuthContext (v0.3.0) returns a child context carrying the
+// shared admin principal: Mode AuthModeShared, SubjectClass "shared_token",
+// and AllScopes, the exact value core's auth middleware injects after a
+// correct shared token. It grants that all-scope principal and checks
+// nothing itself: the host MUST authenticate the shared token first, or the
+// admin routes it guards are open to any caller.
+func ContextWithSharedAuthContext(ctx context.Context) context.Context {
+	return query.ContextWithSharedAuthContext(ctx)
+}
+
+// AuthContextFromContext (v0.3.0) returns the authenticated request
+// context, if any, from the one context slot core's middleware and handlers
+// share.
+func AuthContextFromContext(ctx context.Context) (AuthContext, bool) {
+	return query.AuthContextFromContext(ctx)
+}
