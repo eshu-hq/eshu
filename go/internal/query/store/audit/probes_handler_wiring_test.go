@@ -112,6 +112,18 @@ func wiredCompareHandler(store db.ReadStore, graph *audit.GraphRecorder) *compar
 	return &compare.Handler{Neo4j: graph, Content: query.NewContentReaderWithReadStore(store)}
 }
 
+func wiredEntityHandler(store db.ReadStore, graph *audit.GraphRecorder) *query.EntityHandler {
+	return &query.EntityHandler{
+		GraphBackend:             querycontract.GraphBackendNeo4j,
+		Neo4j:                    graph,
+		Content:                  query.NewContentReaderWithReadStore(store),
+		CICDRunCorrelations:      cicd.NewPostgresRunCorrelationStoreWithReadStore(store),
+		ContainerImageIdentities: query.NewPostgresContainerImageIdentityStoreWithReadStore(store),
+		SBOMAttachments:          query.NewPostgresSBOMAttestationAttachmentStoreWithReadStore(store),
+		ContentRelationships:     fallback.Builder{},
+	}
+}
+
 func wiredRepositoryHandler(store db.ReadStore, graph *audit.GraphRecorder) *repository.Handler {
 	return &repository.Handler{
 		Neo4j:                      graph,

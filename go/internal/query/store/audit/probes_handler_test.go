@@ -111,6 +111,7 @@ func handlerProbes() []handlerProbe {
 	out = append(out, platformHandlerProbes()...)
 	out = append(out, readModelHandlerProbes()...)
 	out = append(out, routeHandlerProbes()...)
+	out = append(out, entityHandlerProbes()...)
 	out = append(out, nameSelectorProbes(out)...)
 	out = append(out, graphHitProbes(out)...)
 	out = append(out, hitProbes()...)

@@ -65,6 +65,9 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 			"waived (platform_impact.context_overview, and relationship_evidence.drilldown through get_repo_context); " +
 			"its constructor takes a *sql.DB the Recorder cannot stand in for",
 	}},
+	reflect.TypeFor[query.EntityHandler](): {literal: "EntityHandler", omitted: map[string]string{
+		"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore,
+	}},
 	reflect.TypeFor[query.ImageHandler](): {literal: "ImageHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}},

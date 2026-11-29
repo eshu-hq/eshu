@@ -13,6 +13,9 @@ import (
 type relationRef struct {
 	name       string
 	isFunction bool
+	// pos is the index of the name in the statement, so a CTE binds only the
+	// references inside the span that defines it.
+	pos int
 }
 
 var (
@@ -104,7 +107,7 @@ func parseRelationItem(text string, pos int) ([]relationRef, int, string) {
 	}
 	end := i + len(name)
 	isFunction := skipSpaces(text, end) < len(text) && text[skipSpaces(text, end)] == '('
-	return []relationRef{{name: strings.ToLower(name), isFunction: isFunction}}, end, ""
+	return []relationRef{{name: strings.ToLower(name), isFunction: isFunction, pos: i}}, end, ""
 }
 
 // nextFromItem scans forward from end, past any alias, to the comma that starts
@@ -205,4 +208,114 @@ func ownFromKeyword(text string, open int) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// cteName matches the name a WITH list binds, with or without a column list
+// (WITH keys(relative_path, key_order) AS (...), #11805). The column list may
+// span lines. The match ends at the parenthesis that opens the CTE body.
+var cteName = regexp.MustCompile(`(?i)(?:\bwith\s+(?:recursive\s+)?|,\s*)([a-z_][a-z0-9_]*)` +
+	`(?:\s*\(\s*[a-z_][a-z0-9_]*(?:\s*,\s*[a-z_][a-z0-9_]*)*\s*\)\s*|\s+)` +
+	`as\s+(?:not\s+)?(?:materialized\s*)?\(`)
+
+// cteScopes returns, per CTE name, the spans in which the name binds the CTE
+// and not a relation, and the names that shadow a store. The spans follow
+// PostgreSQL visibility. A WITH list binds inside the innermost parenthesized
+// span that holds it, or the whole statement for a top-level WITH, so a
+// relation of the same name read outside that span is a real read. Without
+// RECURSIVE a CTE binds only after its own body closes: its own body and an
+// earlier sibling read the real relation of that name. With RECURSIVE every
+// CTE of that list binds across the whole list, its own body included.
+// RECURSIVE belongs to one WITH list, so a nested list keeps its own rule.
+func cteScopes(masked string) (map[string][]span, []string) {
+	ctes := map[string][]span{}
+	var shadowing []string
+	type withList struct {
+		scope     span
+		start     int
+		recursive bool
+	}
+	var lists []withList
+	for _, match := range cteName.FindAllStringSubmatchIndex(masked, -1) {
+		name := strings.ToLower(masked[match[2]:match[3]])
+		if shadowsStore(name) {
+			shadowing = append(shadowing, name)
+		}
+		scope := enclosingSpan(masked, match[0])
+		var list withList
+		if masked[match[0]] == ',' {
+			// A continuation CTE belongs to the latest WITH list in the same
+			// span. A census fragment may hold one with no WITH at all; it is
+			// read as non-recursive.
+			list = withList{scope: scope, start: match[0]}
+			for i := len(lists) - 1; i >= 0; i-- {
+				if lists[i].scope == scope {
+					list = lists[i]
+					break
+				}
+			}
+		} else {
+			list = withList{
+				scope:     scope,
+				start:     match[0],
+				recursive: recursiveWith.MatchString(masked[match[0]:match[2]]),
+			}
+			lists = append(lists, list)
+		}
+		from := list.start
+		if !list.recursive {
+			if closeAt := closeOf(masked, match[1]-1); closeAt >= 0 {
+				from = closeAt + 1
+			}
+		}
+		ctes[name] = append(ctes[name], span{from, scope.end})
+	}
+	return ctes, shadowing
+}
+
+// enclosingSpan returns the innermost parenthesized span that holds at, or the
+// whole text when at is at depth zero. A span whose parenthesis never closes,
+// as in a partial census fragment, runs to the end of the text.
+func enclosingSpan(text string, at int) span {
+	depth := 0
+	for i := at - 1; i >= 0; i-- {
+		switch text[i] {
+		case ')':
+			depth++
+		case '(':
+			if depth > 0 {
+				depth--
+				continue
+			}
+			if closeAt := closeOf(text, i); closeAt >= 0 {
+				return span{i, closeAt + 1}
+			}
+			return span{i, len(text)}
+		}
+	}
+	return span{0, len(text)}
+}
+
+// inScope reports whether pos falls inside one of spans.
+func inScope(spans []span, pos int) bool {
+	for _, s := range spans {
+		if pos >= s.start && pos < s.end {
+			return true
+		}
+	}
+	return false
+}
+
+var recursiveWith = regexp.MustCompile(`(?i)^with\s+recursive\b`)
+
+// shadowsStore reports a CTE name that a reader could take for a store.
+func shadowsStore(name string) bool {
+	if name == factRecordsTable || isSystemCatalog(name) || strings.HasPrefix(name, "content_") ||
+		strings.HasPrefix(name, "eshu_search_") {
+		return true
+	}
+	if _, ok := relationAliases[name]; ok {
+		return true
+	}
+	_, ok := structuralTables[name]
+	return ok
 }

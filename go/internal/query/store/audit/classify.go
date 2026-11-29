@@ -101,8 +101,6 @@ var sqlWords = map[string]struct{}{
 	"select": {}, "lateral": {}, "values": {}, "only": {}, "unnest": {}, "generate_series": {},
 }
 
-var cteName = regexp.MustCompile(`(?i)(?:\bwith\s+(?:recursive\s+)?|,\s*)([a-z_][a-z0-9_]*)\s+as\s+(?:not\s+)?(?:materialized\s*)?\(`)
-
 // kindNotIn and kindNotLike match the negated forms on fact_kind, which exclude
 // kinds instead of naming the ones a statement reads.
 var (
@@ -281,18 +279,9 @@ func classifyOne(statement Statement, scope censusScope, used *Used) {
 	if len(kinds) == 0 {
 		kinds = scope.fallbackKinds
 	}
-	ctes := map[string]struct{}{}
-	for _, match := range cteName.FindAllStringSubmatchIndex(masked, -1) {
-		name := strings.ToLower(masked[match[2]:match[3]])
-		ctes[name] = struct{}{}
-		if shadowsStore(name) {
-			fail("a CTE named " + name + " shadows the relation of the same name, so reads of it cannot be attributed")
-		}
-		// A non-recursive CTE that reads its own name reads the real relation of
-		// that name, whatever the later references mean.
-		if !recursiveWith.MatchString(masked) && cteReadsItself(masked, match[1]-1, name) {
-			delete(ctes, name)
-		}
+	ctes, shadowing := cteScopes(masked)
+	for _, name := range shadowing {
+		fail("a CTE named " + name + " shadows the relation of the same name, so reads of it cannot be attributed")
 	}
 	refs, problems := relationsOf(masked)
 	for _, problem := range problems {
@@ -305,47 +294,15 @@ func classifyOne(statement Statement, scope censusScope, used *Used) {
 	}
 }
 
-var recursiveWith = regexp.MustCompile(`(?i)\bwith\s+recursive\b`)
-
-// cteReadsItself reports whether the CTE body that opens at open names its own
-// CTE name in a FROM or JOIN item.
-func cteReadsItself(masked string, open int, name string) bool {
-	if open < 0 || open >= len(masked) || masked[open] != '(' {
-		return false
-	}
-	closeAt := closeOf(masked, open)
-	if closeAt < 0 {
-		return false
-	}
-	refs, _ := relationsOf(masked[open+1 : closeAt])
-	for _, ref := range refs {
-		if ref.name == name {
-			return true
-		}
-	}
-	return false
-}
-
-// shadowsStore reports a CTE name that a reader could take for a store.
-func shadowsStore(name string) bool {
-	if name == factRecordsTable || isSystemCatalog(name) || strings.HasPrefix(name, "content_") ||
-		strings.HasPrefix(name, "eshu_search_") {
-		return true
-	}
-	if _, ok := relationAliases[name]; ok {
-		return true
-	}
-	_, ok := structuralTables[name]
-	return ok
-}
-
-func attribute(ref relationRef, ctes map[string]struct{}, scope censusScope, kinds []string, evidence string, used *Used) {
+func attribute(ref relationRef, ctes map[string][]span, scope censusScope, kinds []string, evidence string, used *Used) {
 	name := strings.TrimPrefix(ref.name, "public.")
 	if token, ok := relationAliases[name]; ok {
 		add(used, token, evidence)
 		return
 	}
-	if _, ok := ctes[name]; ok {
+	// A CTE binds only an unqualified name: public.keys reads the real table
+	// even inside the scope of a CTE named keys.
+	if !strings.Contains(ref.name, ".") && inScope(ctes[name], ref.pos) {
 		return
 	}
 	if _, ok := scope.ctes[name]; ok {
