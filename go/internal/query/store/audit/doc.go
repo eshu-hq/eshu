@@ -24,19 +24,22 @@
 //
 // A handler probe drives a production HTTP handler through one route with both
 // recorders behind it and compares everything the route read to the capability
-// declaration. It sends an unscoped request with no auth context, so it audits
-// the production profile's reads for that caller, not the narrower reads of a
-// scoped grant. Each route runs once with no rows and once with the graph
-// answering one row, so the reads behind a found entity are audited too. Each
+// declaration. Each route runs as an unscoped caller with no auth context and
+// again under each scoped grant (a scoped token with repository and scope ids,
+// one with scope ids only, and a browser session), because a grant can add a
+// visibility read the unscoped caller skips. Each route runs once with no rows
+// and once with the graph answering one row, so the reads behind a found
+// entity are audited too. Each
 // probed handler is wired with every port serve_router.go sets, and a guard
 // test fails when a probe leaves one unset without a stated reason. A
 // capability counts as probed only when its probes drive every route that
 // serves it; a test derives those routes from the handler source and the
 // matrix tools. The handler honesty test also takes every request the
 // capability's MCP tools send through the production router, replays it
-// through the wired handlers, and audits the reads against the tool's
-// capability, so a request shape no probe drives (a repository name selector
-// that falls back to the graph) cannot read an undeclared store.
+// through the wired handlers in every auth state above, and audits the reads
+// against the tool's capability, so a request shape no probe drives (a
+// repository name selector that falls back to the graph) cannot read an
+// undeclared store.
 //
 // Query text is built at init from package variables and helper calls, and a
 // fact kind often arrives only as a bind argument, so the recorded statement is

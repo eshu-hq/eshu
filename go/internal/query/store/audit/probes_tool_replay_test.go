@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
 	"github.com/eshu-hq/eshu/go/internal/mcp"
 	"github.com/eshu-hq/eshu/go/internal/mcp/router"
+	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 )
@@ -32,9 +33,9 @@ type capturedToolRequest struct {
 }
 
 // toolReplay is what one captured tool request read when it was sent again
-// through the wired handlers: the union of every replay state (graph empty and
-// answering hitRow, and for the code handler the production and the local
-// authoritative profile).
+// through the wired handlers: the union of every replay state (no auth context
+// and each scoped grant, graph empty and answering hitRow, and for the code
+// handler the production and the local authoritative profile).
 type toolReplay struct {
 	capability, tool, method, pattern, target string
 	body                                      string
@@ -80,7 +81,8 @@ func replayedCapabilities() (map[string]bool, map[string]string) {
 // argument map the router probes with (router.RouteProbeArguments: the
 // example, the stand-in map whose repo_id is the "<repo_id>" name
 // selector, and the empty map), plus each enum value and boolean of the schema
-// set on, and each property dropped from, the example and stand-in maps. It
+// and a non-zero integer offset set on, and each property dropped from, the
+// example and stand-in maps. It
 // returns every request the dispatch sent.
 func toolRequestShapes(tool string, schema any) []capturedToolRequest {
 	var out []capturedToolRequest
@@ -99,6 +101,12 @@ func toolRequestShapes(tool string, schema any) []capturedToolRequest {
 	}
 	return out
 }
+
+// replayOffset is the non-zero page offset the replay sets on every tool
+// with an integer offset property, so a read that only a later page takes
+// (a keyset or count branch) is replayed; the router's own maps send the
+// schema default or minimum.
+const replayOffset = 25
 
 // expandedToolArguments is the argument set toolRequestShapes dispatches.
 func expandedToolArguments(schema any) []map[string]any {
@@ -123,6 +131,9 @@ func expandedToolArguments(schema any) []map[string]any {
 			values := append([]any{}, prop.Enum...)
 			if fmt.Sprint(prop.Type) == "boolean" {
 				values = append(values, true, false)
+			}
+			if key == "offset" && fmt.Sprint(prop.Type) == "integer" {
+				values = append(values, replayOffset) // a later page, past the placeholder offset
 			}
 			for _, value := range values {
 				args := cloneArgs(seed, "")
@@ -162,26 +173,32 @@ func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile que
 func replayToolRequest(capability, tool string, req capturedToolRequest) toolReplay {
 	out := toolReplay{capability: capability, tool: tool, method: req.method, target: req.target, body: string(req.body)}
 	var parts []audit.Used
-	for _, hit := range []bool{false, true} {
-		for _, profile := range []querycontract.QueryProfile{"", querycontract.ProfileLocalAuthoritative} {
-			sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
-			if hit {
-				graph.Rows = func(string) []map[string]any { return []map[string]any{hitRow()} }
-			}
-			for _, h := range replayBuilders(sql, graph, profile) {
-				mux := http.NewServeMux()
-				h.Mount(mux)
-				httpReq := httptest.NewRequest(req.method, req.target, bytes.NewReader(req.body))
-				if _, pattern := mux.Handler(httpReq); pattern == "" {
-					continue
+	for _, grant := range replayAuthStates() {
+		ctx := context.Background()
+		if grant != nil {
+			ctx = auth.ContextWithAuthContext(ctx, *grant)
+		}
+		for _, hit := range []bool{false, true} {
+			for _, profile := range []querycontract.QueryProfile{"", querycontract.ProfileLocalAuthoritative} {
+				sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
+				if hit {
+					graph.Rows = func(string) []map[string]any { return []map[string]any{hitRow()} }
 				}
-				out.served = true
-				_, out.pattern = mux.Handler(httpReq)
-				mux.ServeHTTP(httptest.NewRecorder(), httpReq)
-				break
+				for _, h := range replayBuilders(sql, graph, profile) {
+					mux := http.NewServeMux()
+					h.Mount(mux)
+					httpReq := httptest.NewRequestWithContext(ctx, req.method, req.target, bytes.NewReader(req.body))
+					if _, pattern := mux.Handler(httpReq); pattern == "" {
+						continue
+					}
+					out.served = true
+					_, out.pattern = mux.Handler(httpReq)
+					mux.ServeHTTP(httptest.NewRecorder(), httpReq)
+					break
+				}
+				out.reads += len(sql.Statements()) + len(graph.Reads())
+				parts = append(parts, audit.Classify(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...))
 			}
-			out.reads += len(sql.Statements()) + len(graph.Reads())
-			parts = append(parts, audit.Classify(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...))
 		}
 	}
 	out.used = audit.Union(parts...)

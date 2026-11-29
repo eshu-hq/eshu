@@ -42,7 +42,7 @@ import (
 // graph recorder, so a read the production handler makes is a read the probe
 // records. TestHandlerProbesWireEveryProductionPort reads serve_router.go and
 // fails when a probe leaves a production port unset without a stated reason in
-// handlerPortOmissions. Logger, Instruments and Profile are not stores; an
+// probedHandlerPorts (probes_handler_ports_test.go). Logger, Instruments and Profile are not stores; an
 // empty Profile is the production profile.
 
 func noEnv(string) string { return "" }

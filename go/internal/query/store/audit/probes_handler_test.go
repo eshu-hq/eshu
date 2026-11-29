@@ -32,7 +32,8 @@ type mounter interface{ Mount(*http.ServeMux) }
 // serve sends one request through h's routes, drops the response, and returns
 // h: the audit reads what the handler asked the stores, not what it answered.
 // An empty body sends a GET, a body a POST, and the request carries no auth
-// context, so it is an unscoped caller as in the local profile.
+// context (an unscoped caller, as in the local profile) unless the probe runs
+// under a scoped grant (probes_handler_scoped_test.go).
 func serve(ctx context.Context, h mounter, target, body string) mounter {
 	mux := http.NewServeMux()
 	h.Mount(mux)
@@ -46,7 +47,7 @@ func serve(ctx context.Context, h mounter, target, body string) mounter {
 		target = strings.ReplaceAll(target, canonicalProbeRepo, nameProbeRepo)
 		body = strings.ReplaceAll(body, canonicalProbeRepo, nameProbeRepo)
 	}
-	req := httptest.NewRequestWithContext(ctx, method, target, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(requestContext(ctx), method, target, strings.NewReader(body))
 	if record, ok := ctx.Value(routeRecorderKey{}).(*[]string); ok {
 		_, pattern := mux.Handler(req)
 		*record = append(*record, pattern)
@@ -80,7 +81,7 @@ func TestHandlerProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
 			continue
 		}
 		used, reads := handlerUsed(p)
-		if reads == 0 {
+		if reads == 0 && !scopedVariant(p.variant) {
 			t.Errorf("%s / %s issued no read: the probe drives nothing", p.capability, p.variant)
 			continue
 		}
@@ -112,5 +113,6 @@ func handlerProbes() []handlerProbe {
 	out = append(out, routeHandlerProbes()...)
 	out = append(out, nameSelectorProbes(out)...)
 	out = append(out, graphHitProbes(out)...)
-	return append(out, hitProbes()...)
+	out = append(out, hitProbes()...)
+	return append(out, scopedGrantProbes(out)...)
 }

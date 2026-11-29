@@ -32,7 +32,15 @@ not declare. It is the layer-2 audit of the #10880 design record.
   through one route with a `Recorder` behind its content store and a
   `GraphRecorder` as its graph port, sends the request with no auth context (an
   unscoped caller), and compares the union of both reads to the capability's
-  declaration. Every route runs once with the recorders returning no rows and
+  declaration. Every probe, including the hit and name-selector variants, also
+  runs under each grant in `scopedGrants` (`probes_handler_scoped_test.go`): a
+  scoped token naming `repository:r` and `scope:r`, a scoped token naming
+  `scope:r` only, and a browser session with the first grant's bounds. A grant
+  can add a read: the package registry packages, versions and dependencies
+  routes anchor the package on its reducer consumption correlation facts
+  (`scoped_gates.go`) only for a scoped caller, and the unscoped audit missed it.
+  A scoped variant may be refused before any read, so the no-read rule below
+  applies only to unscoped probes. Every route runs once with the recorders returning no rows and
   once with the graph recorder answering one wide row (`probes_handler_hit_test.go`),
   so the reads behind a found entity, such as the content metadata hydration a
   transitive caller lookup does, are audited. A route that needs a request
@@ -44,10 +52,14 @@ not declare. It is the layer-2 audit of the #10880 design record.
   a repository-selected code search reads the graph, a global one reads content.
   Every probe that sends the canonical `repository:r` also runs with a
   repository name (`withNameSelector`), so the graph lookup behind a name
-  selector is audited. Limits: a probe sees only the unscoped request and the production profile
-  (some routes pass `ProfileLocalAuthoritative` because the production profile
-  rejects them), so a read a scoped grant or another profile adds is not
-  audited. A SQL read behind a row no probe supplies stays unaudited.
+  selector is audited, as an unscoped caller and under every scoped grant.
+  Limits: a probe sees only the production profile (some routes pass
+  `ProfileLocalAuthoritative` because the production profile rejects them), so
+  a read another profile adds is not audited. The grants are fixed: a grant
+  with `PermissionCatalogEnforced`, permission features or data classes, a
+  grant that names a different repository than the probe sends, and an
+  all-scope scoped token (which reads as unscoped) are not driven. A SQL read
+  behind a row no probe supplies stays unaudited.
 - A handler probe builds its handler with the `wired*` builders in
   `probes_handler_wiring_test.go`, which mirror the handler literals in
   `go/internal/query/serve_router.go`: every Postgres port goes on the SQL
@@ -198,11 +210,13 @@ check what each route reads for the request shapes the MCP tools actually send.
 as coverage, it dispatches each MCP tool through the production router. The
 arguments are the router's `RouteProbeArguments` (the example map, the
 stand-in map whose `repo_id` is the name selector `"<repo_id>"`, and the
-empty map), plus each schema enum value and boolean set on, and each property
+empty map), plus each schema enum value and boolean, and a later page offset
+(`replayOffset`, on a tool with an integer `offset`), set on, and each property
 dropped from, the example and stand-in maps. Each captured request (method,
-URI, body) is then sent again through the wired handler that mounts it, with the
-graph empty and answering `hitRow`, and with the code handler under both the
-production and the local authoritative profile. The handler probes of any
+URI, body) is then sent again through the wired handler that mounts it, as an
+unscoped caller and under each grant in `scopedGrants`, with the graph empty
+and answering `hitRow`, and with the code handler under both the production and
+the local authoritative profile. The handler probes of any
 capability that drive the same route run again too, so the router's stand-in
 values (an unsupported language, an unknown verb) do not leave a route undriven.
 
@@ -212,6 +226,16 @@ tool route whose every replayed shape reads nothing unless
 `toolReplayExemptions` lists it with a reason. That table is empty today.
 `TestToolReplayCatchesAnUndeclaredRead` and
 `TestToolReplayRuleCatchesEachPlantedFailure` are the seeded pairs.
+`TestToolReplaySendsALaterPage` fails when no replayed request carries
+`replayOffset`. Other paging values are not varied: a `cursor` property gets
+only the router's `"<cursor>"` placeholder (or its schema default), so a branch
+that only a real cursor takes is not replayed.
+
+The scoped replay found the package registry anchor gate. Under a scoped grant
+the packages, versions and dependencies routes read reducer consumption
+correlation facts to decide whether the caller may see the package, so all
+three now declare `fact_records_reducer`
+(`TestScopedGrantStateCatchesTheRegistryAnchorRead`).
 
 The replay found the repository name selector class. A name misses the content
 catalog, so `selector.ResolveExactForAccess` falls back to a graph lookup.

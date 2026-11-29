@@ -469,7 +469,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 800, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-documentation-packet-freshness}], notes: documentation evidence packet freshness by packet_id}
   - capability: package_registry.packages.list
     tools: [list_package_registry_packages]
-    answering_stores: [graph, read_table:collector_instances]
+    answering_stores: [graph, fact_records_reducer, read_table:collector_instances]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-package-registry-packages}], notes: requires package registry graph identity nodes}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: bounded_registry_scope, verification: [{go_test: ./internal/query}], notes: bounded package identity lookup by package_id or ecosystem/name; source ownership remains provenance-only}
@@ -477,7 +477,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: bounded_registry_scope, verification: [{remote_validation: prod-package-registry-packages}], notes: bounded package identity lookup by package_id or ecosystem/name; source ownership remains provenance-only}
   - capability: package_registry.versions.list
     tools: [list_package_registry_versions]
-    answering_stores: [graph, read_table:collector_instances]
+    answering_stores: [graph, fact_records_reducer, read_table:collector_instances]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-package-registry-versions}], notes: requires package registry graph identity nodes}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: package_id, verification: [{go_test: ./internal/query}], notes: package-version identity lookup anchored by Package.uid}
@@ -485,7 +485,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: package_id, verification: [{remote_validation: prod-package-registry-versions}], notes: package-version identity lookup anchored by Package.uid}
   - capability: package_registry.dependencies.list
     tools: [list_package_registry_dependencies]
-    answering_stores: [graph, read_table:collector_instances]
+    answering_stores: [graph, fact_records_reducer, read_table:collector_instances]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-package-registry-dependencies}], notes: requires package registry dependency graph nodes}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: package_or_version_id, verification: [{go_test: ./internal/query}], notes: bounded package-native dependency lookup anchored by Package.uid or PackageVersion.uid}

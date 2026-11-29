@@ -7321,6 +7321,7 @@
       "capability": "package_registry.dependencies.list",
       "answering_stores": [
         "graph",
+        "fact_records_reducer",
         "read_table:collector_instances"
       ],
       "display_name": "Package Registry Dependencies List",
@@ -7564,6 +7565,7 @@
       "capability": "package_registry.packages.list",
       "answering_stores": [
         "graph",
+        "fact_records_reducer",
         "read_table:collector_instances"
       ],
       "display_name": "Package Registry Packages List",
@@ -7648,6 +7650,7 @@
       "capability": "package_registry.versions.list",
       "answering_stores": [
         "graph",
+        "fact_records_reducer",
         "read_table:collector_instances"
       ],
       "display_name": "Package Registry Versions List",
