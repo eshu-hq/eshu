@@ -1,0 +1,4 @@
+# Historical references inside CHANGELOG.md for Wave 3 public/internal doc
+# separation (#11752). CHANGELOG records paths as they stood at release time;
+# repointing them would falsify historical release notes.
+CHANGELOG.md:docs/public/observability/telemetry-coverage.md

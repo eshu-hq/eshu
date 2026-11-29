@@ -34,7 +34,7 @@ sample; a failed read surfaces as the reducer intent's failure.
 
 A delta-active repository reads its delta overlaid on its base full
 generation, the same base the projector overlays
-([Delta-base union](../../operate/graph-delta-union.md)). A rising
+([Delta-base union](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/graph-delta-union.md)). A rising
 `union_base_missing` means those repositories lose their unchanged pins
 until the forced full re-parse that the projector's own
 `refused_base_missing` arms. Wall time that rises with
@@ -53,7 +53,7 @@ after the refusal; the handler success line's `provider_only=<n>` evidence
 summary is the second key. The reconciliation emits no refusal signal of
 its own — that absence beside a post-refusal `provider_only` is the
 signature. The alert expression and the re-drive steps are in
-[Security-alert reconciliation on a refused base](../../operate/graph-delta-union.md#security-alert-reconciliation-on-a-refused-base-10193).
+[Security-alert reconciliation on a refused base](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/graph-delta-union.md#security-alert-reconciliation-on-a-refused-base-10193).
 
 Read them together. Wall time that grows with pages is the expected cost of a
 large name set. Wall time that climbs while pages hold means each page got

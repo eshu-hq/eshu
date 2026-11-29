@@ -88,8 +88,8 @@ scripts applies to their change. Two commands are the door:
 
 Both commands are driven by the same gate registry
 (`specs/ci-gates.v1.yaml`), so "which gate covers my change" has one source of
-truth instead of tribal knowledge. See
-[Run the proof suite](../guides/run-the-proof-suite.md) for the walkthrough.
+truth instead of tribal knowledge. Maintainers can read the walkthrough in
+[docs/internal/testing/run-the-proof-suite.md](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/run-the-proof-suite.md).
 
 ## Where this leaves CI
 
@@ -103,7 +103,7 @@ signal, not a substitute for a green CI run.
 
 - [The Ifá conformance platform](ifa-conformance-platform.md) — what an Odù
   is, the four layers, and the honest limits of what runs in CI.
-- [Run the proof suite](../guides/run-the-proof-suite.md) — the commands, in
-  order, with real output.
 - [CI gates reference](../reference/ci-gates.md) — every gate, generated from
   the registry.
+- [Local testing reference](../reference/local-testing.md) — verification map
+  for contributors.

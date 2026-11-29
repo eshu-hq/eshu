@@ -63,4 +63,4 @@ claim status, and duplicate-admission logs expose durable progress.
 ## Related docs
 
 - `docs/public/reference/source-layout.md`
-- `docs/public/observability/telemetry-coverage.md`
+- `docs/internal/observability/telemetry-coverage.md`

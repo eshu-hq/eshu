@@ -130,4 +130,4 @@ executions that run either handler remain covered by
 
 - [Reducer package](../README.md)
 - Observability coverage design (#391)
-- [Telemetry coverage](../../../../docs/public/observability/telemetry-coverage.md)
+- [Telemetry coverage](../../../../docs/internal/observability/telemetry-coverage.md)

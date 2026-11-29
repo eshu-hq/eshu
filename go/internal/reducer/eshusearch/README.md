@@ -89,7 +89,7 @@ abandoned superseded generation on
 INFO. `eshu_search_document_write_timings.go` holds an
 in-process timing accumulator with no metric of its own — see the
 `No-Observability-Change` row for it in
-`docs/public/observability/telemetry-coverage.md`. That file's rows for these
+`docs/internal/observability/telemetry-coverage.md`. That file's rows for these
 three files were repointed to `go/internal/reducer/eshusearch/...` in the same
 change that moved them.
 
@@ -138,5 +138,5 @@ instead of silently dropping the domain.
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
 - `docs/public/reference/search-document-projection.md` — the design-430 search lane read model
-- `docs/public/observability/telemetry-coverage.md` — the coverage rows for this package's files
+- `docs/internal/observability/telemetry-coverage.md` — the coverage rows for this package's files
 - `docs/internal/design/4784-reducer-derived-fact-governance.md` — the `reducer_eshu_search_document` governance row (file:line citations there predate this move and were not updated by it)

@@ -30,7 +30,6 @@ work.
 | First-response checklist for an overnight alert | [3 AM Operator Runbook](3am-operator-runbook.md) |
 | Resolution engine queue depth or oldest age keeps growing | [Stuck Reducer Queue Runbook](stuck-reducer-queue-runbook.md) |
 | A vulnerability scope keeps its old generation after repeated guard refusals | [Vulnerability Source Held Stale](vulnerability-source-held-stale.md) |
-| Hold or hand over the backfill park, or clear a schema Job xmin refusal | [Park-Holder Runbook](park-holder-runbook.md) |
 
 ## Health, freshness, and tuning
 
@@ -59,8 +58,6 @@ work.
 | --- | --- |
 | Move from remote Compose proof to hosted Kubernetes operations | [Hosted Operations Runbook](hosted-operations-runbook.md) |
 | Rebuild the canonical graph from Postgres facts | [Rebuild the Graph From Facts](graph-rebuild-from-facts.md) |
-| Hand a collector back to its in-tree producer after a cutover | [Collector Cutover Rollback](collector-cutover-rollback.md) |
-| Rebuild the webhook satellite or intake host forward after endpoint moves | [Webhook Satellite Roll Forward](webhook-satellite-roll-forward.md) |
 | Prove a local change or validate a hosted deployment | [Local Testing](../reference/local-testing.md) and [Cloud Validation](../reference/cloud-validation.md) |
 | Prepare Kubernetes rollout checks or roll back a chart | [Kubernetes Production Checklist](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/production-checklist.md) and [Upgrade and Rollback](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/upgrades-rollbacks.md) |
 

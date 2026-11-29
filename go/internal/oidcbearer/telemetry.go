@@ -40,7 +40,7 @@ const (
 
 // resolveSpanName is the OTEL span name for one ResolveScopedToken call that
 // reached provider matching (i.e. did not fall through at the JWT-shape
-// gate). It is documented in docs/public/observability/telemetry-coverage.md
+// gate). It is documented in docs/internal/observability/telemetry-coverage.md
 // under the OTEL Span Names section.
 const resolveSpanName = "oidcbearer.resolve"
 

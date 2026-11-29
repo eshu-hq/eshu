@@ -80,7 +80,7 @@ The shared-projection instrumentation — `eshu_dp_shared_edge_write_groups_tota
 `eshu_dp_reducer_executions_total`, `eshu_dp_reducer_run_duration_seconds` —
 lives with the machinery at the root and is unchanged by the hoist. See the
 `No-Observability-Change` row for this file in
-`docs/public/observability/telemetry-coverage.md`.
+`docs/internal/observability/telemetry-coverage.md`.
 
 ## Gotchas / invariants
 
@@ -118,4 +118,4 @@ change by another route: it alters the hashed bytes. Same rule applies.
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
 - `go/internal/reducer/intents/shared/worker/README.md` — the worker/runner machinery that moved out of the root in H5
-- `docs/public/observability/telemetry-coverage.md` — the coverage row for this file
+- `docs/internal/observability/telemetry-coverage.md` — the coverage row for this file

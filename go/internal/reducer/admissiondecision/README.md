@@ -96,7 +96,7 @@ unexported: both are used only inside this package.
 No telemetry of its own. This package holds pure vocabulary, constructors, and
 a persistence-call wrapper; every calling handler's existing reducer run
 spans, per-domain execution counters, and completion logs are unchanged by
-this move. `docs/public/observability/telemetry-coverage.md` carries zero rows
+this move. `docs/internal/observability/telemetry-coverage.md` carries zero rows
 naming `admission_decisions.go` before or after the move (verified by `rg`).
 
 ## Gotchas / invariants
@@ -121,4 +121,4 @@ naming `admission_decisions.go` before or after the move (verified by `rg`).
 - `go/internal/reducer/README.md`
 - `go/internal/reducer/contract/README.md`
 - `go/cmd/reducer/README.md`
-- `docs/public/observability/telemetry-coverage.md`
+- `docs/internal/observability/telemetry-coverage.md`

@@ -361,7 +361,7 @@ fi
 canon_rule_files=(
   "$repo_root/AGENTS.md"
   "$repo_root/docs/public/reference/local-testing.md"
-  "$repo_root/docs/public/guides/run-the-proof-suite.md"
+  "$repo_root/docs/internal/testing/run-the-proof-suite.md"
   "$repo_root/docs/internal/agent-orchestration.md"
 )
 retired_bar_pattern='P2=0|P0=0,[[:space:]]*P1=0,[[:space:]]*P2=0|zero[[:space:]]+P0/P1/P2[[:space:]]+findings|tracked[[:space:]]+and[[:space:]]+named|P0=<n>,[[:space:]]*P1=<n>,[[:space:]]*P2=<n>'

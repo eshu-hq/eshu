@@ -23,7 +23,7 @@ import (
 // ghactionsruntime/source_telemetry.go. It reuses the SAME shared
 // eshu_dp_ci_cd_run_* instruments GitHub Actions records to, labeled with
 // provider=gitlab_ci instead of provider=github_actions -- see
-// docs/public/observability/telemetry-coverage.md.
+// docs/internal/observability/telemetry-coverage.md.
 
 func (s ClaimedSource) startObserve(ctx context.Context) (context.Context, trace.Span) {
 	if s.tracer == nil {

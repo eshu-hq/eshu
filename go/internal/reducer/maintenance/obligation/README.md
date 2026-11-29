@@ -74,4 +74,4 @@ Never `internal/reducer`.
 
 - `go/internal/storage/postgres/activation/README.md`
 - (#7584)
-- `docs/public/observability/telemetry-coverage.md`
+- `docs/internal/observability/telemetry-coverage.md`

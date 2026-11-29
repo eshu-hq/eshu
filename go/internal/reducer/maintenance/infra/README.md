@@ -62,4 +62,4 @@ Never `internal/reducer`.
 
 ## Related docs
 
-- `docs/public/observability/telemetry-coverage.md`
+- `docs/internal/observability/telemetry-coverage.md`

@@ -8,7 +8,7 @@
 # standalone. Both functions expect repo_root and doc_path to be set by the
 # caller.
 #
-# #9789 split docs/public/observability/telemetry-coverage.md into an index
+# #9789 split docs/internal/observability/telemetry-coverage.md into an index
 # (the original path, so every existing link and agent instruction still
 # lands on it) plus sibling part files named telemetry-coverage-<area>.md. A
 # part is any telemetry-coverage-*.md beside the index except

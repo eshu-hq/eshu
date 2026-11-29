@@ -79,7 +79,7 @@ sentence.
   `README.md` and `AGENTS.md`. It checks only that the files exist, so it is
   not evidence the contents are true; keep them true yourself.
 - **`verify-telemetry-coverage.sh`** — any new file under the reducer tree
-  needs a row in `docs/public/observability/telemetry-coverage.md`. This
+  needs a row in `docs/internal/observability/telemetry-coverage.md`. This
   family's rows are the `projection (S3 LOGS_TO)` row (repointed to this
   package by the move) and the shared `reducer.s3_logs_to_materialization`
   span row, which names `contract.go` and is unaffected by moves. Do not

@@ -33,7 +33,7 @@ storage; implementations live in `storage/postgres`.
 
 - **`verify-telemetry-coverage.sh`** — `runner.go`, `settle.go`, and
   `errors.go` need rows in
-  `docs/public/observability/telemetry-coverage.md`, keyed by file path.
+  `docs/internal/observability/telemetry-coverage.md`, keyed by file path.
 - **`verify-performance-evidence.sh`** — fires on this path (worker,
   queue, lease). Markers must be unbolded and line-initial in a tracked
   note.

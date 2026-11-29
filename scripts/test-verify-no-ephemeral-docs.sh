@@ -216,11 +216,11 @@ run_case "PR marker added to docs/public rejected" 1 "${pub_marker_dir}"
 run_case "PR marker added to docs/public rejected in --files mode" 1 "${pub_marker_dir}" --files docs/public/reference/mcp-reference.md
 
 pub_tel_dir="$(init_repo pub-telemetry-coverage)"
-mkdir -p "${pub_tel_dir}/docs/public/observability"
-printf '# Telemetry Coverage\n\n| stage | No-Observability-Change: covered by parent |\n' >"${pub_tel_dir}/docs/public/observability/telemetry-coverage.md"
+mkdir -p "${pub_tel_dir}/docs/internal/observability"
+printf '# Telemetry Coverage\n\n| stage | No-Observability-Change: covered by parent |\n' >"${pub_tel_dir}/docs/internal/observability/telemetry-coverage.md"
 git -C "${pub_tel_dir}" add . && git -C "${pub_tel_dir}" commit -q -m "add telemetry coverage table row"
-run_case "docs/public/observability/telemetry-coverage passes" 0 "${pub_tel_dir}"
-run_case "docs/public/observability/telemetry-coverage passes in --files mode" 0 "${pub_tel_dir}" --files docs/public/observability/telemetry-coverage.md
+run_case "docs/internal/observability/telemetry-coverage passes" 0 "${pub_tel_dir}"
+run_case "docs/internal/observability/telemetry-coverage passes in --files mode" 0 "${pub_tel_dir}" --files docs/internal/observability/telemetry-coverage.md
 
 pub_env_dir="$(init_repo pub-env-registry)"
 mkdir -p "${pub_env_dir}/docs/public/reference/env-registry"
@@ -228,5 +228,29 @@ printf '# Runtime\n\n| `ESHU_EXAMPLE` | No-Regression Evidence: generated from c
 git -C "${pub_env_dir}" add . && git -C "${pub_env_dir}" commit -q -m "add generated env-registry page"
 run_case "docs/public/reference/env-registry passes" 0 "${pub_env_dir}"
 run_case "docs/public/reference/env-registry passes in --files mode" 0 "${pub_env_dir}" --files docs/public/reference/env-registry/runtime-and-storage.md
+
+# 13. Adding code-review round annotations (`review round <N>`, case-insensitive) to docs/public/**/*.md fails (RED), while generated/internal docs pass (GREEN).
+pub_rr_dir="$(init_repo pub-review-round)"
+mkdir -p "${pub_rr_dir}/docs/public/reference"
+printf '# Guard\n\nFixed in review round 2 P1 after audit.\n' >"${pub_rr_dir}/docs/public/reference/guard.md"
+git -C "${pub_rr_dir}" add . && git -C "${pub_rr_dir}" commit -q -m "add review round shorthand to public doc"
+run_case "review round annotation in docs/public rejected" 1 "${pub_rr_dir}"
+assert_err_contains "review round file named" "docs/public/reference/guard.md"
+run_case "review round annotation in docs/public rejected in --files mode" 1 "${pub_rr_dir}" --files docs/public/reference/guard.md
+
+pub_rr_case_dir="$(init_repo pub-review-round-case)"
+mkdir -p "${pub_rr_case_dir}/docs/public/operate"
+printf '# Ops\n\nAddressed in Review Round 10.\n' >"${pub_rr_case_dir}/docs/public/operate/ops.md"
+git -C "${pub_rr_case_dir}" add . && git -C "${pub_rr_case_dir}" commit -q -m "add uppercase review round shorthand to public doc"
+run_case "uppercase Review Round annotation in docs/public rejected" 1 "${pub_rr_case_dir}"
+run_case "uppercase Review Round annotation in docs/public rejected in --files mode" 1 "${pub_rr_case_dir}" --files docs/public/operate/ops.md
+
+pub_rr_ok_dir="$(init_repo pub-review-round-exempt)"
+mkdir -p "${pub_rr_ok_dir}/docs/public/reference/generated" "${pub_rr_ok_dir}/docs/internal/design"
+printf '# Generated\n\nNotes from review round 2.\n' >"${pub_rr_ok_dir}/docs/public/reference/generated/out.md"
+printf '# Internal\n\nNotes from review round 2.\n' >"${pub_rr_ok_dir}/docs/internal/design/note.md"
+git -C "${pub_rr_ok_dir}" add . && git -C "${pub_rr_ok_dir}" commit -q -m "add review round note to generated and internal docs"
+run_case "review round annotation in generated/internal docs passes" 0 "${pub_rr_ok_dir}"
+run_case "review round annotation in generated/internal docs passes in --files mode" 0 "${pub_rr_ok_dir}" --files docs/public/reference/generated/out.md docs/internal/design/note.md
 
 printf 'test-verify-no-ephemeral-docs: all cases passed\n'

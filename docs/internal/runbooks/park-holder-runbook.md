@@ -129,7 +129,7 @@ so it is ignored.
 A refusal looks like this in the init container log:
 
 ```text
-xmin-precheck: refusing to start schema bootstrap: 1 session(s) in database "eshu" hold backend_xmin older than 5 minutes. A CREATE INDEX CONCURRENTLY build would stall in "waiting for old snapshots" until they end; see the park-holder runbook (docs/public/operate/park-holder-runbook.md). Holders, oldest first:
+xmin-precheck: refusing to start schema bootstrap: 1 session(s) in database "eshu" hold backend_xmin older than 5 minutes. A CREATE INDEX CONCURRENTLY build would stall in "waiting for old snapshots" until they end; see the park-holder runbook (docs/internal/runbooks/park-holder-runbook.md). Holders, oldest first:
 pid=118 user=eshu app=park-holder state=active xact_start=2026-10-08 19:02:11.004+00 query=SELECT pg_sleep(86400);
 ```
 

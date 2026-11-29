@@ -25,8 +25,8 @@ const terminalFailureGaugeName = "eshu_runtime_coordinator_collector_terminal_fa
 // first-party kinds), so a doc that states only the totals is not forced to
 // restate the split.
 var failureClassBoundDocs = map[string]bool{
-	"../../../../docs/public/reference/telemetry/metrics.md":                       true,
-	"../../../../docs/public/observability/telemetry-coverage-runtime-surfaces.md": false,
+	"../../../../docs/public/reference/telemetry/metrics.md":                         true,
+	"../../../../docs/internal/observability/telemetry-coverage-runtime-surfaces.md": false,
 }
 
 // kindOwnFailureClassCount counts the distinct classes that first-party kinds

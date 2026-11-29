@@ -74,4 +74,4 @@ at INFO; routine cycles log at DEBUG.
 
 - `docs/internal/design/7126-ingest-time-config-artifacts.md`
 - #7126
-- `docs/public/observability/telemetry-coverage.md`
+- `docs/internal/observability/telemetry-coverage.md`

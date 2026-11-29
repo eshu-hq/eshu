@@ -45,7 +45,7 @@ below is the contract most callers need first.
 Standalone: none of these structs import anything beyond the standard
 `encoding/json` tags on their own fields (no custom `UnmarshalJSON`/
 `MarshalJSON`, unlike the AWS/GCP polymorphic structs). This package carries
-no dependency on `go/internal/...` — see the module `AGENTS.md` for the rule.
+no dependency on `go/internal/...` — see the module `README.md` for the rule.
 
 ## Required vs. optional fields, per struct
 

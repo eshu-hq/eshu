@@ -3,7 +3,7 @@
 # files and prevent PR-log evidence markers or PR-changelog H2 sections from
 # being appended to go/**/*.md or docs/public/**/*.md.
 #
-# Enforces three rules on newly added files and newly added lines:
+# Enforces four rules on newly added files and newly added lines:
 #   1. No new files under docs/internal/evidence/, docs/internal/arbiter/,
 #      docs/superpowers/, docs/plans/; no raw .sql packets or fork-ruling /
 #      review-limit / dated-review / implementation-plan / target-tree dumps
@@ -17,6 +17,8 @@
 #      ## Current Hot-Path Evidence, ## Move evidence, ## Runtime Scaffolding
 #      Evidence, ## Performance Evidence, or ## ... (#NNNN)) inside go/**/*.md
 #      or docs/public/**/*.md (excluding testdata/ and reference/generated/).
+#   4. No newly added code-review round annotations (`review round <N>`,
+#      case-insensitive) inside docs/public/**/*.md (same scope as rule 2).
 #
 # Proof belongs in the GitHub PR description or CI workflow artifacts. Arbiter
 # rulings and extraction checklists belong in GitHub issue comments.
@@ -63,6 +65,7 @@ trap 'rm -rf "$tmp_dir"' EXIT
 
 marker_re='(^|[[:space:]])[*_]*(Performance Evidence|Benchmark Evidence|No-Regression Evidence|Observability Evidence|No-Observability-Change)([[:space:]]*(\([^()]*\)|\[[^\[\]]*\]))?[*_]*[[:space:]]*:'
 heading_re='^##[[:space:]]+((Evidence|Evidence Notes|Current Hot-Path Evidence|Move evidence|Runtime Scaffolding Evidence|Performance Evidence)[[:space:]]*$|.*#[0-9]{3,5}([^0-9]|$))'
+review_round_re='\breview[[:space:]]+round[[:space:]]+[0-9]+\b'
 
 failures=0
 fail_msg() {
@@ -174,6 +177,17 @@ scan_added_lines_for_file() {
     printf 'verify-no-ephemeral-docs: rg failed scanning headings in %s (exit %s)\n' "$rel" "$rg_rc" >&2
     exit 2
   fi
+
+  if is_public_marker_checked_markdown "$rel"; then
+    rg_rc=0
+    rg --no-config -iq -e "$review_round_re" "$scan_file" || rg_rc=$?
+    if [ "$rg_rc" -eq 0 ]; then
+      fail_msg "${rel}: added code-review round annotation in public docs; keep internal review-round shorthand out of docs/public/"
+    elif [ "$rg_rc" -gt 1 ]; then
+      printf 'verify-no-ephemeral-docs: rg failed scanning review-round markers in %s (exit %s)\n' "$rel" "$rg_rc" >&2
+      exit 2
+    fi
+  fi
 }
 
 # Resolve base for diff-scoped checks.
@@ -270,6 +284,26 @@ else
             fail_msg "${hit_file}: added PR-dump or issue-numbered H2 heading; put PR proof in the GitHub PR body and keep package/public headings durable and issue-free"
           fi
         done <"$head_names"
+      fi
+
+      # Check code-review round annotations in docs/public/**/*.md.
+      rr_hits="${tmp_dir}/review-round-hits.txt"
+      rr_tab_re="^[^${tab}]+${tab}.*${review_round_re}"
+      rg_rc=0
+      rg --no-config -i --no-filename --no-line-number -e "$rr_tab_re" "$added_md" >"$rr_hits" || rg_rc=$?
+      if [ "$rg_rc" -gt 1 ]; then
+        printf 'verify-no-ephemeral-docs: rg failed scanning added review-round annotations (exit %s)\n' "$rg_rc" >&2
+        exit 2
+      fi
+      if [ -s "$rr_hits" ]; then
+        rr_names="${tmp_dir}/review-round-names.txt"
+        awk -F'\t' '{ print $1 }' "$rr_hits" | sort -u >"$rr_names"
+        while IFS= read -r hit_file; do
+          [ -n "$hit_file" ] || continue
+          if is_public_marker_checked_markdown "$hit_file"; then
+            fail_msg "${hit_file}: added code-review round annotation in public docs; keep internal review-round shorthand out of docs/public/"
+          fi
+        done <"$rr_names"
       fi
     fi
   fi

@@ -7,8 +7,8 @@
 3. `adapter_test.go` - compatibility tests for SDK, durable, and factschema
    envelope mapping.
 4. `go/internal/facts/AGENTS.md` - durable envelope invariants.
-5. `sdk/go/collector/AGENTS.md` - public SDK wire-contract rules.
-6. `sdk/go/factschema/AGENTS.md` - contracts-module decode-envelope rules.
+5. `sdk/go/collector/README.md` - public SDK wire-contract rules.
+6. `sdk/go/factschema/README.md` - contracts-module decode-envelope rules.
 
 ## Invariants
 

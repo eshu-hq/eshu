@@ -91,7 +91,7 @@ shape is:
   exist, so it is not evidence the contents are true; keep them true
   yourself.
 - **`verify-telemetry-coverage.sh`** — any new file under the reducer tree
-  needs a row in `docs/public/observability/telemetry-coverage.md`, keyed by
+  needs a row in `docs/internal/observability/telemetry-coverage.md`, keyed by
   file path (a line number is optional in that column). If your file
   registers no instrument, use a `No-Observability-Change:` marker naming the
   signals that already cover the stage. Never invent a metric absent from

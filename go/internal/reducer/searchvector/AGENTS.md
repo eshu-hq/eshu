@@ -66,7 +66,7 @@ paths when reasoning about what a change here can break.
   `SearchVectorBuildPhase*` constant set in `search_vector_build_runner.go`
   and the `record(...)` calls in `recordPhaseMetrics`
   (`search_vector_build_runner_log.go`) together; update
-  `docs/public/observability/telemetry-coverage.md`.
+  `docs/internal/observability/telemetry-coverage.md`.
 - **New scope-state transition:** add the method to
   `SearchVectorScopeStateManager` and thread it through
   `finalizeVectorScopeStates` (`search_vector_build_runner_scope_state.go`);
@@ -98,7 +98,7 @@ paths when reasoning about what a change here can break.
   package's `recordPhaseMetrics` is that histogram's only producer, so a fifth
   phase widens its label cardinality outright with no second call site to
   reconcile against. Keep the set bounded, and update
-  `docs/public/observability/telemetry-coverage.md` in the same change.
+  `docs/internal/observability/telemetry-coverage.md` in the same change.
 - The `SearchVectorBuildIdentity` field set (provider profile, source class,
   embedding model, vector index version) is mirrored in
   `postgres.EshuSearchVectorBuildIdentity` and

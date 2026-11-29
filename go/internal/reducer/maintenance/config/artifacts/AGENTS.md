@@ -39,6 +39,6 @@ also does not import storage: `cmd/reducer` adapts the storage functions to
 ## Gates that will fire on your change
 
 - `verify-telemetry-coverage.sh` — a new `.go` file here needs a row in
-  `docs/public/observability/telemetry-coverage.md`.
+  `docs/internal/observability/telemetry-coverage.md`.
 - `verify-package-docs.sh` — keep `doc.go`, `README.md` and this file in
   step with the exported surface.

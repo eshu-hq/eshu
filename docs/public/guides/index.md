@@ -41,10 +41,7 @@ you by goal. This page is the full shelf.
 - [Terraform provider support](terraform-providers/index.md) — add and update Terraform providers.
 - [Fixture ecosystems](fixture-ecosystems.md) — build the test worlds new support is proven against.
 
-## Prove your changes
+## Report issues and run CI
 
-- [Run the proof suite](run-the-proof-suite.md) — check a change the way maintainers do.
-- [Add an Odù](add-an-odu.md) — add a new conformance case.
-- [Debug a failing gate](debug-a-failing-gate.md) — work out why a check went red.
 - [Report a wrong answer](report-wrong-answer.md) — tell us when Eshu gets it wrong, with evidence.
 - [CI/CD](ci-cd.md) — run Eshu checks in your pipeline.

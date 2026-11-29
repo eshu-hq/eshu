@@ -121,4 +121,3 @@ contexts, never in a deployed Eshu process.
 
 - [Contract System v1](../../../docs/internal/design/contract-system-v1.md)
 - `sdk/go/factschema/README.md`
-- `sdk/go/factschema/AGENTS.md`

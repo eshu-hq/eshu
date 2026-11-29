@@ -42,14 +42,14 @@ inherit OpenTelemetry whether it starts a span or not.
 `eshu/go/internal/query`, deliberately unchanged from when this code lived in
 that directory, because that name is what saved span queries and dashboards
 match on. The row in
-`docs/public/observability/telemetry-coverage.md` points at `handler.go`.
+`docs/internal/observability/telemetry-coverage.md` points at `handler.go`.
 
 `StartHybridRerankSpan` starts the `query.hybrid_rerank` stage span as a child
 of the request span. It carries `search.rerank.tool` (a closed set:
 `find_code`, `search_entity_content`, `search_file_content`),
 `search.rerank.rows` (at most one 200-row page), and `search.rerank.applied`,
 set when the caller finishes the span. The code and content rankers call it;
-its row in `docs/public/observability/telemetry-coverage.md` points at
+its row in `docs/internal/observability/telemetry-coverage.md` points at
 `hybrid_rerank.go`.
 
 `WriteServerFailure` and `ServerFailureEnvelope` mark the span already in the
@@ -84,5 +84,5 @@ its log line and its status cannot disagree about what was a cancel.
 
 ## Related docs
 
-- [Telemetry coverage](../../../../docs/public/observability/telemetry-coverage.md)
+- [Telemetry coverage](../../../../docs/internal/observability/telemetry-coverage.md)
 - [Traces reference](../../../../docs/public/reference/telemetry/traces.md)

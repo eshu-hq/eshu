@@ -20,7 +20,7 @@ git -C "${case_rename_repointed}" mv go/internal/reducer/service.go go/internal/
 # `sed -i.bak` is the form both BSD (macOS) and GNU sed accept; a bare `sed -i`
 # takes the script as the backup suffix on BSD sed (#9316). Drop the backup so
 # `git add .` never commits it.
-rename_doc="${case_rename_repointed}/docs/public/observability/telemetry-coverage.md"
+rename_doc="${case_rename_repointed}/docs/internal/observability/telemetry-coverage.md"
 sed -i.bak 's|go/internal/reducer/service\.go|go/internal/reducer/service_renamed.go|g' "${rename_doc}"
 rm -f "${rename_doc}.bak"
 git -C "${case_rename_repointed}" add .

@@ -141,7 +141,7 @@ reopens, and risking round-cap truncation.
 - `rounds_cut_frontier` adds `seed_package_ids` and `seed_purls` to its closed
   arm set.
 - Documented in `docs/public/reference/telemetry/supply-chain-active-evidence.md`,
-  `docs/public/observability/telemetry-coverage-reducer-core.md`, and
+  `docs/internal/observability/telemetry-coverage-reducer-core.md`, and
   `go/internal/reducer/supplychain/core/README.md`.
 
 ## QA Pre-Merge Audit (`the QA environment`, `2026-11-28T16:52Z`)

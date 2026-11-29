@@ -70,7 +70,7 @@ tell." Only `exact` rows may be projected into the graph.
   and `AGENTS.md`. Deleting one fails the build. The gate checks only that they
   exist; keeping their contents true is on you.
 - **`verify-telemetry-coverage.sh`** — any new file under the reducer tree needs
-  a row in `docs/public/observability/telemetry-coverage.md`. If your file
+  a row in `docs/internal/observability/telemetry-coverage.md`. If your file
   registers no instrument, use a `No-Observability-Change:` marker naming the
   signals that already cover the stage. Do not invent a metric that is absent
   from `go/internal/telemetry/instruments.go`.

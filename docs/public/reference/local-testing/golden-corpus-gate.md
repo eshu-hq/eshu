@@ -53,7 +53,7 @@ before collection if the retirement path stops biting.
   starts `eshu-api`, and invokes the gate.
 - **Delta-reader leg** (#10022) collects one fixture repository from a git
   origin, then as a real delta, and asserts reducer outputs at both stages. See
-  [Golden-corpus delta readers](../../operate/graph-delta-union.md#golden-corpus-delta-readers-10022).
+  [Golden-corpus delta readers](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/graph-delta-union.md#golden-corpus-delta-readers-10022).
 
 ## Minimal-then-grow
 

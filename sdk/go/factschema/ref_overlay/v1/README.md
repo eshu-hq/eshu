@@ -55,7 +55,7 @@ required/optional split below.
 
 Standalone: this package imports only the standard library (`net/url`, for
 the userinfo normalization). It carries no dependency on `go/internal/...` —
-see the module `AGENTS.md` for the rule.
+see the module `README.md` for the rule.
 
 ## Required vs. optional fields
 

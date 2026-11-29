@@ -102,4 +102,4 @@ six tests in the three files whose `payloadStringSlice` call was repointed
 - `go/internal/reducer/iampolicy/README.md`
 - `go/internal/reducer/iamcan/README.md`
 - `go/internal/reducer/cloudjoin/README.md`
-- `docs/public/observability/telemetry-coverage.md`
+- `docs/internal/observability/telemetry-coverage.md`

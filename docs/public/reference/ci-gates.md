@@ -4,9 +4,9 @@
 
 This reference is generated from the CI gate registry, the single source
 of truth mapping a changed path to the local and CI checks it requires. See
-[Run the proof suite](../guides/run-the-proof-suite.md) for how `make pre-pr`
-and `make prove` select from this table, and
-[Local Testing](local-testing.md) for the full verification map.
+[Local Testing](local-testing.md) for the full verification map (maintainers
+can also consult `docs/internal/testing/run-the-proof-suite.md` for how
+`make pre-pr` and `make prove` select from this table).
 
 Local execution runs the primary command first, then a distinct self-test
 when one is registered; byte-identical pairs run once. A row with no primary
@@ -239,7 +239,7 @@ results are derived from the inputs rather than written by hand. See
 | `capability-budget-proof` | Verify Capability Budget Proof | exactness | pre-pr | true | `bash scripts/verify-capability-budget-proof.sh`<br>then self-test: `bash scripts/test-verify-capability-budget-proof.sh` | test.yml / verify-contracts | 5 path(s): go/internal/mcp/**, specs/capability-catalog.v1.yaml, specs/capability-budget-proof.v1.yaml, … |
 | `collector-entrypoints-generated` | Verify Generated Collector Entrypoints | exactness | pre-pr | true | `bash scripts/verify-collector-entrypoints-generated.sh`<br>then self-test: `bash scripts/test-verify-collector-entrypoints-generated.sh` | test.yml / verify-contracts | 5 path(s): go/internal/collector/**, go/cmd/ingester/**, specs/collector_fact_contract.v1.yaml, … |
 | `capability-surface-inventory` | Capability Surface Inventory drift | exactness | pre-pr | true | `bash scripts/dev/precommit-go.sh surface` | mcp-schema-drift.yml / Verify capability inventory | 19 path(s): go/cmd/**, go/internal/mcp/**, go/internal/capabilitycatalog/data/surface-inventory.generated.json, … |
-| `telemetry-coverage` | Verify Telemetry Coverage | telemetry | pre-pr | true | `bash scripts/verify-telemetry-coverage.sh`<br>then self-test: `bash scripts/test-verify-telemetry-coverage.sh` | static-contract-gates.yml / Product Contract Gates | 15 path(s): go/internal/**, go/cmd/**, docs/public/observability/telemetry-coverage.md, … |
+| `telemetry-coverage` | Verify Telemetry Coverage | telemetry | pre-pr | true | `bash scripts/verify-telemetry-coverage.sh`<br>then self-test: `bash scripts/test-verify-telemetry-coverage.sh` | static-contract-gates.yml / Product Contract Gates | 15 path(s): go/internal/**, go/cmd/**, docs/internal/observability/telemetry-coverage.md, … |
 | `operator-dashboard` | Generate Operator Dashboard | telemetry | pre-pr | true | `bash scripts/generate-operator-dashboard.sh`<br>then self-test: `bash scripts/test-generate-operator-dashboard.sh` | static-contract-gates.yml / Product Contract Gates | 11 path(s): go/internal/query/**, go/internal/mcp/**, docs/public/observability/**, … |
 | `env-registry-doc` | Generate Environment Variable Registry Reference | exactness | pre-pr | true | `bash scripts/verify-env-registry-doc.sh`<br>then self-test: `bash scripts/test-generate-env-registry-doc.sh` | static-contract-gates.yml / Product Contract Gates | 7 path(s): go/internal/envregistry/**, docs/public/reference/env-registry.md, docs/public/reference/env-registry/**, … |
 | `race-graph-writes` | Race detector — graph writes | race | pre-pr | true | `cd go && go test -race -count=1 -timeout 600s ./cmd/ingester/... ./cmd/projector/... ./internal/storage/cypher/... ./internal/storage/nornicdb/... ./internal/reducer/... ./internal/projector/... ./internal/correlation/... ./internal/content/shape/... ./internal/relationships/...` | race-graph-writes.yml / race | 11 path(s): go/cmd/ingester/**, go/cmd/projector/**, go/internal/storage/cypher/**, … |

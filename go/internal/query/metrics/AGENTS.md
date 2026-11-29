@@ -24,4 +24,4 @@ and streaming invariants.
 ## Common changes
 
 Moving or renaming `request.go`: update the per-route latency row in
-`docs/public/observability/telemetry-coverage.md`, which cites it by path.
+`docs/internal/observability/telemetry-coverage.md`, which cites it by path.

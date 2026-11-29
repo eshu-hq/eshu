@@ -31,4 +31,4 @@
   `go/cmd/reducer/provenance_gauge_wiring.go` with a new closed `gauge` constant,
   and document the value in the telemetry reference.
 - Changing signals: update `metrics.go`, the telemetry reference docs,
-  `docs/public/observability/telemetry-coverage.md`, and the tests together.
+  `docs/internal/observability/telemetry-coverage.md`, and the tests together.

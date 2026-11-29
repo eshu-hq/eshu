@@ -20,7 +20,7 @@ import (
 // bucket audit table is a copy of the boundaries and cannot catch a change to
 // instruments.go; this test reads the registered instrument and pins its
 // bounds to the postgres-query-seconds row of
-// docs/public/observability/telemetry-coverage.md, so dropping or moving any
+// docs/internal/observability/telemetry-coverage.md, so dropping or moving any
 // bucket fails here as well as in the coverage gate.
 func TestPostgresQueryDurationCountsAPlannerScanInAFiniteBucket(t *testing.T) {
 	t.Parallel()

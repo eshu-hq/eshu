@@ -56,7 +56,7 @@ transitively.
 
 - **`verify-telemetry-coverage.sh`** — every non-test file here is covered
   by the `generation retention` row in
-  `docs/public/observability/telemetry-coverage.md`, keyed by the glob
+  `docs/internal/observability/telemetry-coverage.md`, keyed by the glob
   `go/internal/reducer/maintenance/retention/*.go`.
 - **`verify-performance-evidence.sh`** — fires on this path (batching,
   retention transaction). Markers must be unbolded and line-initial in

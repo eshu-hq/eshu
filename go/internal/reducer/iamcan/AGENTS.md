@@ -67,7 +67,7 @@ Both slices under-approximate on purpose. Before you widen anything:
   and `AGENTS.md`. Deleting one fails the build. It checks only that the files
   exist, so it is not evidence the contents are true; keep them true yourself.
 - **`verify-telemetry-coverage.sh`** — any new file under the reducer tree needs
-  a row in `docs/public/observability/telemetry-coverage.md`. If your file
+  a row in `docs/internal/observability/telemetry-coverage.md`. If your file
   registers no instrument, use a `No-Observability-Change:` marker naming the
   signals that already cover the stage. Do not invent a metric that is absent
   from `go/internal/telemetry/instruments.go`.

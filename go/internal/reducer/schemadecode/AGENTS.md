@@ -44,7 +44,7 @@ basename. Export it, and add an unexported forwarder of the lowercase spelling t
 a stanza in the root `compat_decode.go` only if a reducer-root call site needs it —
 a family package should import this package directly.
 
-Add a row to `docs/public/observability/telemetry-coverage.md`. These files emit
+Add a row to `docs/internal/observability/telemetry-coverage.md`. These files emit
 no signal of their own, so use the `No-Observability-Change:` marker and name the
 signals that do cover the path: `eshu_dp_reducer_input_invalid_facts_total` for a
 malformed field, and `eshu_dp_reducer_executions_total` /

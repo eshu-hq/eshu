@@ -29,7 +29,7 @@ implementation lives in `storage/postgres`.
 ## Gates that will fire on your change
 
 - **`verify-telemetry-coverage.sh`** — `runner.go` needs its row in
-  `docs/public/observability/telemetry-coverage.md`, keyed by file path.
+  `docs/internal/observability/telemetry-coverage.md`, keyed by file path.
 - **`verify-performance-evidence.sh`** — fires on this path (worker,
   queue, lease). Markers must be unbolded and line-initial in a tracked
   note.

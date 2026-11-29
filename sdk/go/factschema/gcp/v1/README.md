@@ -55,7 +55,7 @@ below is the contract most callers need first.
 Standalone: `Resource` and `Relationship` import only `encoding/json` from
 the standard library for their custom JSON codec; the rest have no imports.
 This package carries no dependency on `go/internal/...` — see the module
-`AGENTS.md` for the rule.
+`README.md` for the rule.
 
 ## Required vs. optional fields, per struct
 

@@ -70,4 +70,4 @@ reducer executions that run this handler remain covered by
 ## Related docs
 
 - [Reducer package](../README.md)
-- [Telemetry coverage](../../../../docs/public/observability/telemetry-coverage.md)
+- [Telemetry coverage](../../../../docs/internal/observability/telemetry-coverage.md)

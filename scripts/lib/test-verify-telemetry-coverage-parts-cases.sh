@@ -8,7 +8,7 @@
 # cases. Extracted to keep scripts/test-verify-telemetry-coverage.sh under the
 # repo's 500-line cap.
 #
-# #9789 split docs/public/observability/telemetry-coverage.md into an index
+# #9789 split docs/internal/observability/telemetry-coverage.md into an index
 # plus sibling part files (telemetry-coverage-<area>.md). The verifier must
 # read the index AND every part. A verifier that kept reading only the index
 # would pass a bogus metric or a stale row planted in a part, and would report
@@ -21,7 +21,7 @@
 make_parts_repo() {
   local dir obs
   dir="$(init_repo "$1")"
-  obs="${dir}/docs/public/observability"
+  obs="${dir}/docs/internal/observability"
   {
     printf '# Telemetry Coverage Reducer Stages\n\n'
     printf 'Part of the [Telemetry Coverage Contract](telemetry-coverage.md).\n\n'
@@ -38,13 +38,13 @@ make_parts_repo() {
 }
 
 parts_part() {
-  printf '%s/docs/public/observability/telemetry-coverage-reducer.md' "$1"
+  printf '%s/docs/internal/observability/telemetry-coverage-reducer.md' "$1"
 }
 
 # Case P1: index plus one part, every registered metric documented only in
 # the part. Must pass: the part's rows count as documented.
 case_parts_clean="$(make_parts_repo case-parts-clean)"
-if rg -q 'eshu_dp_' "${case_parts_clean}/docs/public/observability/telemetry-coverage.md"; then
+if rg -q 'eshu_dp_' "${case_parts_clean}/docs/internal/observability/telemetry-coverage.md"; then
   record_fail "parts fixture must keep every metric row out of the index"
 else
   expect_pass "passes when every stage row lives in a linked part file" "${case_parts_clean}"
@@ -94,7 +94,7 @@ expect_pass "passes when a new stage file is covered by a part row" "${case_part
 # Case P6: a part file the index does not link. An unlinked part is invisible
 # to readers who start at the index, so the verifier must refuse it.
 case_parts_orphan="$(make_parts_repo case-parts-orphan)"
-orphan_index="${case_parts_orphan}/docs/public/observability/telemetry-coverage.md"
+orphan_index="${case_parts_orphan}/docs/internal/observability/telemetry-coverage.md"
 sed -i.bak '/telemetry-coverage-reducer\.md/d' "${orphan_index}"
 rm -f "${orphan_index}.bak"
 git -C "${case_parts_orphan}" add .
@@ -131,7 +131,7 @@ expect_fail_with "fails when a part documents a bucket set the code lacks" \
 # link and its contents are not parsed as stage rows.
 case_parts_notes="$(make_parts_repo case-parts-notes)"
 printf '# Notes\n\n| not | a | stage | row |\n' \
-  >"${case_parts_notes}/docs/public/observability/telemetry-coverage-notes.md"
+  >"${case_parts_notes}/docs/internal/observability/telemetry-coverage-notes.md"
 git -C "${case_parts_notes}" add .
 git -C "${case_parts_notes}" commit -q -m "add unlinked notes page"
 expect_pass "passes when the notes page is unlinked and holds a non-stage table" "${case_parts_notes}"

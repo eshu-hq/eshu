@@ -48,7 +48,7 @@
   bytes to whisper.cpp.
 - Telemetry changes: update
   `go/internal/telemetry/instruments_media_transcript.go`,
-  `docs/public/observability/telemetry-coverage.md`, and the README together.
+  `docs/internal/observability/telemetry-coverage.md`, and the README together.
 
 ## Failure modes
 

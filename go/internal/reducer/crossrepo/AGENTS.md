@@ -68,7 +68,7 @@ test.
   and `AGENTS.md`. Deleting one fails the build. The gate checks only that the
   three files exist, not that they are true; keeping them accurate is on you.
 - **`verify-telemetry-coverage.sh`** — any new file under the reducer tree needs
-  a row in `docs/public/observability/telemetry-coverage.md`, and every existing
+  a row in `docs/internal/observability/telemetry-coverage.md`, and every existing
   row must name a path that still exists. If your file registers no instrument,
   use a `No-Observability-Change:` marker naming the signals that already cover
   the stage. Do not invent a metric that is absent from

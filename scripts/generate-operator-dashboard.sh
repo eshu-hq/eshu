@@ -15,7 +15,7 @@
 # The dashboard is the operator-visible surface of the Epic X
 # telemetry coverage discipline. It covers the headline eshu_dp_*
 # families listed in docs/public/reference/telemetry/index.md and
-# docs/public/observability/telemetry-coverage.md.
+# docs/internal/observability/telemetry-coverage.md.
 #
 # Panel provenance (originally split across scripts/lib/operator-dashboard-
 # panels-{1,2}.sh, now scripts/lib/operator-dashboard-panels-{1,2,3}.json.tmpl):

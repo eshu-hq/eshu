@@ -2,7 +2,7 @@
 
 This precedent ties the recurring **telemetry inventory drift** class to its
 prevention. It is the maintainer and contributor guide that explains why
-`docs/public/observability/telemetry-coverage.md` (X1) and
+`docs/internal/observability/telemetry-coverage.md` (X1) and
 `scripts/verify-telemetry-coverage.sh` (X2) exist, and how Epic X wires them
 into CI (X3) and the operator dashboard (X4). Read this when adding a new
 metric, when touching `go/internal/telemetry/instruments.go`, or when
@@ -14,7 +14,7 @@ graph was silent.
 **Telemetry inventory drift** is any of:
 
 - a metric defined in code (`go/internal/telemetry/instruments.go`) but never
-  documented in the public contract (`docs/public/observability/telemetry-coverage.md`
+  documented in the public contract (`docs/internal/observability/telemetry-coverage.md`
   or `docs/public/reference/telemetry/index.md`),
 - a metric referenced in the public contract but not actually registered in
   the instrument surface, or
@@ -40,7 +40,7 @@ below replaces the human with a CI gate.
 
 | Stage | Artifact | Role |
 | --- | --- | --- |
-| X1 | `docs/public/observability/telemetry-coverage.md` ([#3689](https://github.com/eshu-hq/eshu/issues/3689), [PR #3715](https://github.com/eshu-hq/eshu/pull/3715)) | The single source of truth that maps every reducer / projector / collector / parser stage to a metric, span, log key, or `No-Observability-Change:` marker. |
+| X1 | `docs/internal/observability/telemetry-coverage.md` ([#3689](https://github.com/eshu-hq/eshu/issues/3689), [PR #3715](https://github.com/eshu-hq/eshu/pull/3715)) | The single source of truth that maps every reducer / projector / collector / parser stage to a metric, span, log key, or `No-Observability-Change:` marker. |
 | X2 | `scripts/verify-telemetry-coverage.sh` + test mirror ([#3690](https://github.com/eshu-hq/eshu/issues/3690), [PR #3718](https://github.com/eshu-hq/eshu/pull/3718)) | Static-analysis verifier that diffs the X1 doc against `go/internal/telemetry/instruments.go` and against new files added since the base ref. Fails on any drift in either direction. |
 | X3 | the "Verify telemetry coverage gate" matrix entry in `.github/workflows/static-contract-gates.yml` ([#3691](https://github.com/eshu-hq/eshu/issues/3691), [PR #3720](https://github.com/eshu-hq/eshu/pull/3720)) | The CI gate that runs X2 on every pull request and push to `main`. Originally shipped as its own `verify-telemetry-coverage.yml` workflow; folded into the shared matrix by the #4218 consolidation. |
 | X4 | `docs/public/observability/dashboards/eshu-operator-overview.json` + generator ([#3692](https://github.com/eshu-hq/eshu/issues/3692), [PR #3722](https://github.com/eshu-hq/eshu/pull/3722)) | The operator-visible artifact. The headline single-stat row surfaces `eshu_dp_active_generations{age_bucket="stuck"}` and `eshu_dp_generation_liveness_failures_total` as the 3 AM alarm signal. |
@@ -92,7 +92,7 @@ Use this runbook when adding a new `eshu_dp_*` metric or a new pipeline stage.
    is the metric name; the call site is the dispatcher. Pick the chokepoint
    (the function or goroutine that owns the seam), not the leaves.
 4. **Add a row to the owning part of the coverage doc.** The index
-   `docs/public/observability/telemetry-coverage.md` links each
+   `docs/internal/observability/telemetry-coverage.md` links each
    `telemetry-coverage-<area>.md` part. Use the existing table shape. The `file:line` column must point at the dispatcher,
    not the contract. The `required metric name(s)` column must list the new
    metric name.
@@ -131,7 +131,7 @@ Use this runbook when adding a new `eshu_dp_*` metric or a new pipeline stage.
 A maintainer or new contributor can confirm the discipline works in five
 minutes.
 
-1. **Read the contract.** `docs/public/observability/telemetry-coverage.md`
+1. **Read the contract.** `docs/internal/observability/telemetry-coverage.md`
    shows every reducer / projector / collector / parser stage mapped to a
    metric or `No-Observability-Change:` marker. Read it as a maintainer
    would: scan the row you care about and confirm the metric name and

@@ -98,7 +98,7 @@ with the non-retryable failure class `crossplane_satisfied_by_delta_base_refused
 (`postgres.CrossplaneDeltaBaseRefusedError`), so the intent dead-letters
 with the scope's edges intact. A failed retention-probe statement fails the
 read with a retryable error instead. See
-`docs/public/observability/telemetry-coverage.md`'s "Crossplane" rows.
+`docs/internal/observability/telemetry-coverage.md`'s "Crossplane" rows.
 
 ## Gotchas / invariants
 
@@ -130,5 +130,5 @@ read with a retryable error instead. See
 - `go/internal/projector/crossplane/satisfaction/README.md` — the projector-side intent trigger this package's handler consumes
 - `go/internal/storage/cypher/crossplane_satisfied_by_edge_writer.go` — the concrete graph write this package's `CrossplaneSatisfiedByEdgeWriter` port wraps
 - `go/internal/storage/postgres/README.md` — the cross-scope redrive ledger and sweep (issue #5476)
-- `docs/public/observability/telemetry-coverage.md` — the coverage rows for this domain
+- `docs/internal/observability/telemetry-coverage.md` — the coverage rows for this domain
 - `docs/public/languages/crossplane.md` — the language-support entry for Crossplane Claims

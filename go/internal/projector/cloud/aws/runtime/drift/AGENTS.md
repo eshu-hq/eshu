@@ -61,7 +61,7 @@
   which do cite by path. `TestRouteServesDataRegistry` in
   `go/internal/mcp/` is still run on every change to this family as a
   regression guard, not because a citation was found.
-- **`docs/public/observability/telemetry-coverage.md` carries no row citing
+- **`docs/internal/observability/telemetry-coverage.md` carries no row citing
   the pre-extraction file path either** — checked before the move; nothing to
   repoint.
 - **This family shared two test fixtures with 18 other root test files

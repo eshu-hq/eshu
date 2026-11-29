@@ -24,7 +24,7 @@ transitively.
 ## Gates that will fire on your change
 
 - **`verify-telemetry-coverage.sh`** — `runner.go` needs its row in
-  `docs/public/observability/telemetry-coverage.md`, keyed by file path.
+  `docs/internal/observability/telemetry-coverage.md`, keyed by file path.
 - **`verify-dirgate.sh`** — no ledger row to re-derive. A move or shrink needs no
   dirgate action; growth of a directory past max(40, its count at the base) needs a
   `Dirgate-Growth:` trailer. Never edit the write-once baselines.

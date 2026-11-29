@@ -72,7 +72,7 @@
   `materialization_intents.go` by full path and names its
   `iamInstanceProfileRoleResourceTypeInstanceProfile` constant in an
   evidence note, and the telemetry contract doc
-  (`docs/public/observability/telemetry-coverage.md`) cites both `.go` files
+  (`docs/internal/observability/telemetry-coverage.md`) cites both `.go` files
   by full path — a rename here dangles the ledger note and breaks
   `scripts/verify-telemetry-coverage.sh`. No route-serves-data registry entry
   cites this family (verified with a positive control against the registry's

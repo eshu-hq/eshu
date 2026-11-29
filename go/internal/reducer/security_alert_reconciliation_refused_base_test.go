@@ -87,7 +87,7 @@ func refusedBaseManifestPin(repoID, name, version string) facts.Envelope {
 // refusal signal; provider_only never waits). The documented behavior is
 // therefore: the alert commits provider_only immediately, upsert-only with
 // CanonicalWrites=0, and an operator re-drives it after heal (runbook:
-// docs/public/operate/graph-delta-union.md). The healed-base control below
+// docs/internal/runbooks/graph-delta-union.md). The healed-base control below
 // proves the same alert re-derives to matched once the base pin is visible
 // again, which is what the re-drive relies on.
 func TestSecurityAlertReconciliationHandlerRefusedBaseCommitsProviderOnly(t *testing.T) {

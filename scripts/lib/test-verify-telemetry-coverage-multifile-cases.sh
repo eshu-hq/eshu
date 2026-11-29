@@ -78,7 +78,7 @@ printf 'package multifile\n' >"${case_multifile_third}/go/internal/reducer/multi
 git -C "${case_multifile_third}" add .
 git -C "${case_multifile_third}" commit -q -m "seed three pre-existing multifile siblings"
 printf 'package multifile\n' >"${case_multifile_third}/go/internal/reducer/multifile/multifile_c.go"
-cat >>"${case_multifile_third}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_multifile_third}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | multifile stage | go/internal/reducer/multifile/multifile_a.go, go/internal/reducer/multifile/multifile_b.go, go/internal/reducer/multifile/multifile_c.go, go/internal/reducer/multifile/multifile_d.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |
 MD
@@ -96,7 +96,7 @@ printf 'package multifile2\n' >"${case_multifile_first}/go/internal/reducer/mult
 git -C "${case_multifile_first}" add .
 git -C "${case_multifile_first}" commit -q -m "seed one pre-existing multifile2 sibling"
 printf 'package multifile2\n' >"${case_multifile_first}/go/internal/reducer/multifile2/leader.go"
-cat >>"${case_multifile_first}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_multifile_first}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | multifile2 stage | go/internal/reducer/multifile2/leader.go, go/internal/reducer/multifile2/sibling.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |
 MD
@@ -116,7 +116,7 @@ printf 'package multifile3\n' >"${case_multifile_inherit}/go/internal/reducer/mu
 git -C "${case_multifile_inherit}" add .
 git -C "${case_multifile_inherit}" commit -q -m "seed one pre-existing multifile3 workflow file"
 printf 'package multifile3\n' >"${case_multifile_inherit}/go/internal/reducer/multifile3/packet_new.go"
-cat >>"${case_multifile_inherit}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_multifile_inherit}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | multifile3 stage | go/internal/reducer/multifile3/workflow_seed.go, packet_new.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |
 MD
@@ -139,7 +139,7 @@ expect_pass "covers a new stage file named as a bare filename inheriting the pri
 case_substring_collision="$(init_repo case-substring-collision)"
 mkdir -p "${case_substring_collision}/go/internal/reducer/multifile4"
 printf 'package multifile4\n' >"${case_substring_collision}/go/internal/reducer/multifile4/sync.gox"
-cat >>"${case_substring_collision}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_substring_collision}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | unrelated gox stage | go/internal/reducer/multifile4/sync.gox | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |
 MD
@@ -160,7 +160,7 @@ expect_fail_with "does not let an unrelated row's file, which merely prefixes a 
 case_glob_covers_new="$(init_repo case-glob-covers-new)"
 mkdir -p "${case_glob_covers_new}/go/internal/reducer/globstage5"
 printf 'package globstage5\n' >"${case_glob_covers_new}/go/internal/reducer/globstage5/seed.go"
-cat >>"${case_glob_covers_new}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_glob_covers_new}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | globstage5 stage | go/internal/reducer/globstage5/*.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |
 MD
@@ -185,7 +185,7 @@ expect_pass "covers a new stage file that matches an existing glob-form doc row"
 case_glob_boundary="$(init_repo case-glob-boundary)"
 mkdir -p "${case_glob_boundary}/go/internal/reducer/globstage6"
 printf 'package globstage6\n' >"${case_glob_boundary}/go/internal/reducer/globstage6/seed.go"
-cat >>"${case_glob_boundary}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_glob_boundary}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | globstage6 stage | go/internal/reducer/globstage6/*.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |
 MD
@@ -212,7 +212,7 @@ printf 'package multifile7\n' >"${case_multifile_missing_middle}/go/internal/red
 printf 'package multifile7\n' >"${case_multifile_missing_middle}/go/internal/reducer/multifile7/c.go"
 git -C "${case_multifile_missing_middle}" add .
 git -C "${case_multifile_missing_middle}" commit -q -m "seed two pre-existing multifile7 files"
-cat >>"${case_multifile_missing_middle}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_multifile_missing_middle}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | multifile7 stage | go/internal/reducer/multifile7/a.go, go/internal/reducer/multifile7/missing_b.go, go/internal/reducer/multifile7/c.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |
 MD

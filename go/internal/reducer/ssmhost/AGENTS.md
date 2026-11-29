@@ -37,7 +37,7 @@ queue, no clock I/O outside the injected `Now`).
 - **`verify-package-docs.sh`** — this directory must keep `doc.go`,
   `README.md` and `AGENTS.md`.
 - **`verify-telemetry-coverage.sh`** — every new file under the reducer tree
-  needs a row in `docs/public/observability/telemetry-coverage.md`. This
+  needs a row in `docs/internal/observability/telemetry-coverage.md`. This
   package adds no instruments; new files carry the honest
   no-new-instrument row.
 - **`verify-doc-citations.sh`** — never write a `file.go:NNN` pattern in a

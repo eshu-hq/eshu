@@ -150,7 +150,7 @@ caller-supplied `PhasePublisher` / `EndpointPresenceWriter` implementation,
 which is where any publish-path instrumentation lives (unchanged by this
 move: it followed the function). The phase-repair instrumentation stays with
 that machinery at the root. See the `No-Observability-Change` row for this
-package in `docs/public/observability/telemetry-coverage.md`.
+package in `docs/internal/observability/telemetry-coverage.md`.
 
 ## Gotchas / invariants
 
@@ -176,4 +176,4 @@ touching it; every call site spells the single `gpphase` name since
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
 - `go/internal/reducer/gpphase` — the canonical `PhaseState` and `PhasePublisher` declarations and the phase-publish machinery
-- `docs/public/observability/telemetry-coverage.md` — the coverage row for this package
+- `docs/internal/observability/telemetry-coverage.md` — the coverage row for this package

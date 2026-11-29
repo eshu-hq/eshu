@@ -51,4 +51,4 @@ Never `internal/reducer`.
 ## Related docs
 
 - `go/internal/reducer/recovery-runners.md`
-- `docs/public/observability/telemetry-coverage.md`
+- `docs/internal/observability/telemetry-coverage.md`

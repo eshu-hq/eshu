@@ -52,7 +52,7 @@ func WithRouterRanker(build router.RankerBuilder) ServerOption {
 // this set closed -- it is a metric label, not free text. The same three
 // values are documented for operators on
 // telemetry.MetricDimensionMCPTransportAuthDenyReason and in
-// docs/public/observability/telemetry-coverage.md; adding a fourth means
+// docs/internal/observability/telemetry-coverage.md; adding a fourth means
 // editing all three.
 const (
 	// mcpAuthDenyReasonUnauthenticated is a credential that did not

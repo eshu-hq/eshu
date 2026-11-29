@@ -50,7 +50,7 @@ through `eshu_dp_reducer_input_invalid_facts_total`, and the reducer pass that
 calls a decoder stays covered by `eshu_dp_reducer_executions_total` and
 `eshu_dp_reducer_run_duration_seconds`.
 
-Every row for these files in `docs/public/observability/telemetry-coverage.md`
+Every row for these files in `docs/internal/observability/telemetry-coverage.md`
 carries the `No-Observability-Change:` marker naming those signals.
 
 ## Gotchas / invariants
@@ -88,5 +88,5 @@ the seam.
 
 ## Related docs
 
-- [Telemetry coverage](../../../../docs/public/observability/telemetry-coverage.md)
+- [Telemetry coverage](../../../../docs/internal/observability/telemetry-coverage.md)
 - `../factdecode/README.md` — the quarantine and decode-error mechanism below this package

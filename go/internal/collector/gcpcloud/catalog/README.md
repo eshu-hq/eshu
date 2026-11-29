@@ -117,7 +117,7 @@ string, int, or duration literal).
   stage; extraction outcomes remain covered by
   `eshu_dp_gcp_cloud_attribute_extractions_total` and
   `eshu_dp_gcp_cloud_facts_emitted_total` (see
-  `docs/public/observability/telemetry-coverage.md`, gcp extractor rows).
+  `docs/internal/observability/telemetry-coverage.md`, gcp extractor rows).
 
 ## Gotchas / invariants
 
@@ -146,5 +146,5 @@ string, int, or duration literal).
 - `../AGENTS.md` — the gcpcloud source-fact contract and invariants this
   leaf serves
 - `../extractor/AGENTS.md` — the sibling extractor-leaf precedent (wave 1)
-- `docs/public/observability/telemetry-coverage.md`
+- `docs/internal/observability/telemetry-coverage.md`
 - Issue #6696 (consolidation checklist) and epic #6692 (target tree)

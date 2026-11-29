@@ -73,4 +73,4 @@ this reducer package.
 
 ## Operating it
 
-See `docs/public/operate/legacy-workload-retirement-runbook.md`.
+See `docs/internal/runbooks/legacy-workload-retirement-runbook.md`.

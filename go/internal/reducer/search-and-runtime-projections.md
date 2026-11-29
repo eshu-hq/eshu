@@ -287,7 +287,7 @@ selections list the same test counts before and after the move (26 tests in
 `searchvector`, 1 at root — see the Evidence paragraph above for the exact
 selection commands). No-Observability-Change: the sweep's structured logs and
 `eshu_dp_search_vector_build_phase_seconds` histogram emission are unchanged
-code, only relocated; `docs/public/observability/telemetry-coverage.md`'s
+code, only relocated; `docs/internal/observability/telemetry-coverage.md`'s
 rows for this family were repointed to the new file paths in the same
 change.
 
