@@ -13,10 +13,21 @@
 // per package, so a package cannot read an undeclared store by not having a
 // probe. The tests live in this package and read the real matrix.
 //
+// A GraphRecorder captures the Cypher a production graph store sends. Its Run
+// and RunSingle methods match querycontract.GraphQuery, so it satisfies that
+// port structurally, and ClassifyGraph attributes each read to StoreGraph.
+// Content-store reads need no second recorder: the production content store
+// reads Postgres through a db.ReadStore, so a Recorder under it captures the
+// real statements and Classify attributes each one, which keeps a port method
+// that reads no content table from being charged to content_search. Union
+// merges the SQL and graph results for one declaration.
+//
 // Query text is built at init from package variables and helper calls, and a
 // fact kind often arrives only as a bind argument, so the recorded statement is
 // the primary evidence and the source census is the floor. The classifier fails
 // closed: a fact_records read whose kind cannot be resolved, and every statement
-// shape it cannot parse, is reported as unresolved rather than dropped. The
+// shape it cannot parse, is reported as unresolved rather than dropped.
+// ClassifyGraph fails closed the same way on a blank statement, an unterminated
+// literal or comment, and a write clause sent through the read-only port. The
 // census is a package-union floor and cannot attribute a read to one capability.
 package audit

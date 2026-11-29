@@ -5,9 +5,10 @@ Read `doc.go` and `README.md` first.
 ## Invariants
 
 - This package imports no handler or store package outside tests. The tests
-  import the supply-chain leaf packages and `capabilitycatalog`; the
-  non-test code imports only `facts`, `storage/postgres/array`, and
-  `storage/postgres/db`.
+  import the supply-chain leaf packages, `package/registry` (a production graph
+  store), the root `query` package (the production `ContentReader`),
+  `querycontract`, and `capabilitycatalog`; the non-test code imports only
+  `facts`, `storage/postgres/array`, and `storage/postgres/db`.
 - A new classifier rule needs a seeded RED/GREEN pair in `classify_test.go`:
   a statement that fails under a declaration that omits the store, and passes
   under one that names it.
@@ -24,3 +25,15 @@ Read `doc.go` and `README.md` first.
   and each parseable shape in `shapes_test.go`.
 - A readiness-style read that reaches a response is declared, never listed as
   "supporting". The supporting list holds only tables no probe reaches live.
+- `GraphRecorder` satisfies `querycontract.GraphQuery` structurally. Keep its
+  method signatures in step with that port; the compile-time assertion in
+  `graph_recorder_test.go` fails when they drift. Do not import
+  `querycontract` into non-test code to fix a drift.
+- Record content-store reads with the production `query.ContentReader` on a
+  `Recorder` (`newContentRecorder`), never with a fake that tags every port
+  call `content_search`. A port method can read only structural tables.
+- A graph read `ClassifyGraph` cannot attribute is unresolved, never skipped. A
+  new `ClassifyGraph` rule lands with a seeded RED/GREEN case in
+  `graph_recorder_test.go`.
+- A probe that drives graph or content reads compares one used set:
+  `Union(Classify(...), ClassifyGraph(...))` against the declaration.
