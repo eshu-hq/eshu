@@ -49,10 +49,20 @@ tests:
     class: postgres_ci
     reason: "#11666 disposable PostgreSQL least-privilege proof of the governance audit-append manifest: an insert and its ON CONFLICT replay succeed under force_generic_plan, force_custom_plan and auto; every column unit is necessary under force_generic_plan; reads of other columns, UPDATE and DELETE are denied; disposable bootstrapped database per test"
     runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/probe_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11666 disposable PostgreSQL proof of the admin mutation schema probe: every manifest probes compatible as its own least-privilege role; each removed privilege unit, an altered column type, a renamed column or table, a required column on an inserted table, a missing, changed or unknown ledger row and a renamed ledger each give exactly their finding with no SQL error; a canceled context and eight concurrent probes on a four-connection pool behave; disposable bootstrapped database per test"
+    runner: live-postgres-readiness
   - file: go/internal/core/admin/mutation/retire_unclaimed_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#11666 disposable PostgreSQL least-privilege proof of the workflow retire-unclaimed manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto; every column unit is necessary under force_generic_plan, except a unit whose RetiredBy migration the ledger records as applied, which the retire must not need and which the 260 unscoped trigger needs again; statements outside it are denied; the trigger set it covers matches pg_trigger; disposable bootstrapped database per test"
+    runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/shapes_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11666 disposable PostgreSQL regeneration of the schema probe's expected relation shapes: reads every manifest column type through the production catalog reader on a freshly bootstrapped schema and compares the rendered table byte for byte with the committed generated file; disposable bootstrapped database per test"
     runner: live-postgres-readiness
   - file: go/internal/query/active_generation_dependency_count_live_test.go
     tag: ~
