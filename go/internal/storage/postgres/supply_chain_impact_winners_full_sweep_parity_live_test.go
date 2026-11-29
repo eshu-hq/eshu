@@ -82,6 +82,24 @@ ON CONFLICT DO NOTHING`, pkg)
 VALUES ($1, $2, now())
 ON CONFLICT (marker_name) DO UPDATE SET completed_at = now(), contract_version = EXCLUDED.contract_version`,
 		postgres.SupplyChainImpactSupportsBackfillMarker, postgres.SupplyChainImpactSupportsContractVersion)
+	// The raw copies of fullSweepSeed are fact_records inserts outside the
+	// impact writer, so the old-writer fence trigger marked their scope and
+	// closed the gate (round-3 live run: every sweep test took the closed
+	// gate). Clearing the fence is the test setup, not a heal: the raw
+	// copies already synced their supports rows (top1InsertRawCopy checks).
+	h.exec(`DELETE FROM supply_chain_impact_finding_supports_dirty`)
+	fullSweepRequireGateOpen(t, h)
+}
+
+// fullSweepRequireGateOpen fails the test up front unless the supports gate
+// reads ready, so a mis-seeded fixture fails loudly instead of letting a
+// sweep test exercise the closed-gate route.
+func fullSweepRequireGateOpen(t *testing.T, h *keyedHarness) {
+	t.Helper()
+	gate, err := h.store.WinnersSupportsGate(h.ctx)
+	if err != nil || !gate.Ready {
+		t.Fatalf("supports gate = %+v, %v; the sweep fixture needs it open", gate, err)
+	}
 }
 
 // fullSweepAssertHealed requires parity with the supports oracle, a stamped
@@ -98,6 +116,9 @@ func fullSweepAssertHealed(t *testing.T, h *keyedHarness, label string) {
 	}
 	if n := h.count(`SELECT count(*) FROM supply_chain_impact_winners_full_sweep WHERE s_start IS NOT NULL`); n != 0 {
 		t.Fatalf("%s: a sweep is still running after the full", label)
+	}
+	if n := h.count(`SELECT count(*) FROM supply_chain_impact_winners_full_sweep WHERE last_full_completed_at IS NOT NULL`); n != 1 {
+		t.Fatalf("%s: no completed bounded sweep is recorded; the full did not run as the sweep", label)
 	}
 }
 
