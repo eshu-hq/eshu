@@ -63,8 +63,9 @@ func init() {
 		RunE:  runAdminFactsList,
 	}
 	factsListCmd.Flags().String("status", "", "Filter by status")
-	factsListCmd.Flags().String("repository-id", "", "Filter by repository ID")
-	factsListCmd.Flags().String("source-run-id", "", "Filter by source run ID")
+	factsListCmd.Flags().String("scope-id", "", "Filter by ingestion scope ID")
+	factsListCmd.Flags().String("stage", "", "Filter by stage (projector|reducer)")
+	factsListCmd.Flags().String("failure-class", "", "Filter by failure class")
 	factsListCmd.Flags().Int("limit", 50, "Maximum results")
 	addRemoteFlags(factsListCmd)
 	adminFactsCmd.AddCommand(factsListCmd)
@@ -75,8 +76,8 @@ func init() {
 		Short: "List projection decisions",
 		RunE:  runAdminFactsDecisions,
 	}
-	decisionsCmd.Flags().String("repository-id", "", "Filter by repository ID")
-	decisionsCmd.Flags().String("source-run-id", "", "Filter by source run ID")
+	decisionsCmd.Flags().String("repository-id", "", "Required: repository ID")
+	decisionsCmd.Flags().String("source-run-id", "", "Required: source run ID")
 	decisionsCmd.Flags().Int("limit", 50, "Maximum results")
 	addRemoteFlags(decisionsCmd)
 	adminFactsCmd.AddCommand(decisionsCmd)
@@ -101,22 +102,25 @@ func init() {
 	// admin facts dead-letter
 	deadLetterCmd := &cobra.Command{
 		Use:   "dead-letter",
-		Short: "Move work items to terminal failed state",
+		Short: "Move work items to terminal failed state (needs --work-item-id, --scope-id, or --stage)",
 		RunE:  runAdminFactsDeadLetter,
 	}
 	deadLetterCmd.Flags().String("work-item-id", "", "Specific work item ID")
-	deadLetterCmd.Flags().String("repository-id", "", "Filter by repository ID")
+	deadLetterCmd.Flags().String("scope-id", "", "Select by ingestion scope ID")
+	deadLetterCmd.Flags().String("stage", "", "Select by stage (projector|reducer)")
+	deadLetterCmd.Flags().String("failure-class", "", "Select by failure class")
 	deadLetterCmd.Flags().String("note", "", "Operator note")
+	deadLetterCmd.Flags().Int("limit", 0, "Maximum items to dead-letter; the API defaults to 100 when 0")
 	addRemoteFlags(deadLetterCmd)
 	adminFactsCmd.AddCommand(deadLetterCmd)
 
 	// admin facts skip
 	skipCmd := &cobra.Command{
 		Use:   "skip",
-		Short: "Skip work items",
+		Short: "Skip one repository's pending, retrying, or failed work items",
 		RunE:  runAdminFactsSkip,
 	}
-	skipCmd.Flags().String("work-item-id", "", "Specific work item ID")
+	skipCmd.Flags().String("repository-id", "", "Required: repository ID, scope ID, or source key")
 	skipCmd.Flags().String("note", "", "Operator note")
 	addRemoteFlags(skipCmd)
 	adminFactsCmd.AddCommand(skipCmd)
@@ -124,11 +128,12 @@ func init() {
 	// admin facts backfill
 	backfillCmd := &cobra.Command{
 		Use:   "backfill",
-		Short: "Create a fact backfill request",
+		Short: "Create a fact backfill request (needs --scope-id or --generation-id)",
 		RunE:  runAdminFactsBackfill,
 	}
-	backfillCmd.Flags().String("repository-id", "", "Repository ID to backfill")
-	backfillCmd.Flags().String("source-run-id", "", "Source run ID")
+	backfillCmd.Flags().String("scope-id", "", "Ingestion scope ID to backfill")
+	backfillCmd.Flags().String("generation-id", "", "Scope generation ID to backfill")
+	backfillCmd.Flags().String("note", "", "Operator note")
 	addRemoteFlags(backfillCmd)
 	adminFactsCmd.AddCommand(backfillCmd)
 
@@ -233,13 +238,15 @@ func runAdminTuningReport(cmd *cobra.Command, args []string) error {
 
 func runAdminFactsList(cmd *cobra.Command, args []string) error {
 	status, _ := cmd.Flags().GetString("status")
-	repoID, _ := cmd.Flags().GetString("repository-id")
-	runID, _ := cmd.Flags().GetString("source-run-id")
+	scopeID, _ := cmd.Flags().GetString("scope-id")
+	stage, _ := cmd.Flags().GetString("stage")
+	failureClass, _ := cmd.Flags().GetString("failure-class")
 	limit, _ := cmd.Flags().GetInt("limit")
 	result, err := admin.ListWorkItems(apiClientFromCmd(cmd), admin.ListWorkItemsInput{
 		Status:       status,
-		RepositoryID: repoID,
-		SourceRunID:  runID,
+		ScopeID:      scopeID,
+		Stage:        stage,
+		FailureClass: failureClass,
 		Limit:        limit,
 	})
 	if err != nil {
@@ -294,10 +301,30 @@ func runAdminFactsReplay(cmd *cobra.Command, args []string) error {
 
 func runAdminFactsDeadLetter(cmd *cobra.Command, args []string) error {
 	workItemID, _ := cmd.Flags().GetString("work-item-id")
-	repoID, _ := cmd.Flags().GetString("repository-id")
+	scopeID, _ := cmd.Flags().GetString("scope-id")
+	stage, _ := cmd.Flags().GetString("stage")
+	failureClass, _ := cmd.Flags().GetString("failure-class")
 	note, _ := cmd.Flags().GetString("note")
+	limit, _ := cmd.Flags().GetInt("limit")
 	result, err := admin.DeadLetter(apiClientFromCmd(cmd), admin.DeadLetterInput{
 		WorkItemID:   workItemID,
+		ScopeID:      scopeID,
+		Stage:        stage,
+		FailureClass: failureClass,
+		Note:         note,
+		Limit:        limit,
+	})
+	if err != nil {
+		return err
+	}
+	printJSON(result)
+	return nil
+}
+
+func runAdminFactsSkip(cmd *cobra.Command, args []string) error {
+	repoID, _ := cmd.Flags().GetString("repository-id")
+	note, _ := cmd.Flags().GetString("note")
+	result, err := admin.Skip(apiClientFromCmd(cmd), admin.SkipInput{
 		RepositoryID: repoID,
 		Note:         note,
 	})
@@ -308,26 +335,14 @@ func runAdminFactsDeadLetter(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-func runAdminFactsSkip(cmd *cobra.Command, args []string) error {
-	workItemID, _ := cmd.Flags().GetString("work-item-id")
-	note, _ := cmd.Flags().GetString("note")
-	result, err := admin.Skip(apiClientFromCmd(cmd), admin.SkipInput{
-		WorkItemID: workItemID,
-		Note:       note,
-	})
-	if err != nil {
-		return err
-	}
-	printJSON(result)
-	return nil
-}
-
 func runAdminFactsBackfill(cmd *cobra.Command, args []string) error {
-	repoID, _ := cmd.Flags().GetString("repository-id")
-	runID, _ := cmd.Flags().GetString("source-run-id")
+	scopeID, _ := cmd.Flags().GetString("scope-id")
+	generationID, _ := cmd.Flags().GetString("generation-id")
+	note, _ := cmd.Flags().GetString("note")
 	result, err := admin.Backfill(apiClientFromCmd(cmd), admin.BackfillInput{
-		RepositoryID: repoID,
-		SourceRunID:  runID,
+		ScopeID:      scopeID,
+		GenerationID: generationID,
+		Note:         note,
 	})
 	if err != nil {
 		return err

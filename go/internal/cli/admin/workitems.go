@@ -59,11 +59,15 @@ func TuningReport(client Client) (any, error) {
 
 // ListWorkItemsInput carries the optional filters for ListWorkItems. Every
 // string field is omitted from the request body when empty, so an unset
-// filter never narrows the query.
+// filter never narrows the query. The fields are the keys of the
+// POST /api/v0/admin/work-items/query request body: statuses (one entry),
+// scope_id, stage, failure_class, and limit.
 type ListWorkItemsInput struct {
+	// Status is sent as a one-element statuses list.
 	Status       string
-	RepositoryID string
-	SourceRunID  string
+	ScopeID      string
+	Stage        string
+	FailureClass string
 	// Limit is always sent, including zero.
 	Limit int
 }
@@ -72,13 +76,16 @@ type ListWorkItemsInput struct {
 func ListWorkItems(client Client, in ListWorkItemsInput) (any, error) {
 	body := map[string]any{"limit": in.Limit}
 	if in.Status != "" {
-		body["status"] = in.Status
+		body["statuses"] = []string{in.Status}
 	}
-	if in.RepositoryID != "" {
-		body["repository_id"] = in.RepositoryID
+	if in.ScopeID != "" {
+		body["scope_id"] = in.ScopeID
 	}
-	if in.SourceRunID != "" {
-		body["source_run_id"] = in.SourceRunID
+	if in.Stage != "" {
+		body["stage"] = in.Stage
+	}
+	if in.FailureClass != "" {
+		body["failure_class"] = in.FailureClass
 	}
 	var result any
 	if err := client.Post("/api/v0/admin/work-items/query", body, &result); err != nil {
@@ -184,12 +191,21 @@ func newReplayIdempotencyKey() (string, error) {
 	return "cli-replay-" + hex.EncodeToString(buf), nil
 }
 
-// DeadLetterInput carries the selectors for DeadLetter. Every field is
-// omitted from the request body when empty.
+// DeadLetterInput carries the selectors for DeadLetter, the keys of the
+// POST /api/v0/admin/dead-letter request body. The API requires at least one
+// of WorkItemID, ScopeID, or Stage. Every field is omitted from the request
+// body when empty.
 type DeadLetterInput struct {
-	WorkItemID   string
-	RepositoryID string
-	Note         string
+	// WorkItemID is sent as a one-element work_item_ids list.
+	WorkItemID string
+	// ScopeID matches the work item's scope exactly.
+	ScopeID      string
+	Stage        string
+	FailureClass string
+	// Note is sent as operator_note.
+	Note string
+	// Limit is sent only when positive; the API then defaults to 100.
+	Limit int
 }
 
 // DeadLetter moves work items to a terminal failed state and returns the
@@ -197,13 +213,22 @@ type DeadLetterInput struct {
 func DeadLetter(client Client, in DeadLetterInput) (any, error) {
 	body := map[string]any{}
 	if in.WorkItemID != "" {
-		body["work_item_id"] = in.WorkItemID
+		body["work_item_ids"] = []string{in.WorkItemID}
 	}
-	if in.RepositoryID != "" {
-		body["repository_id"] = in.RepositoryID
+	if in.ScopeID != "" {
+		body["scope_id"] = in.ScopeID
+	}
+	if in.Stage != "" {
+		body["stage"] = in.Stage
+	}
+	if in.FailureClass != "" {
+		body["failure_class"] = in.FailureClass
 	}
 	if in.Note != "" {
-		body["note"] = in.Note
+		body["operator_note"] = in.Note
+	}
+	if in.Limit > 0 {
+		body["limit"] = in.Limit
 	}
 	var result any
 	if err := client.Post("/api/v0/admin/dead-letter", body, &result); err != nil {
@@ -212,21 +237,28 @@ func DeadLetter(client Client, in DeadLetterInput) (any, error) {
 	return result, nil
 }
 
-// SkipInput carries the selectors for Skip. Every field is omitted from the
-// request body when empty.
+// SkipInput carries the selector for Skip, the keys of the
+// POST /api/v0/admin/skip request body. Skip is repository-level: the API has
+// no per-work-item skip.
 type SkipInput struct {
-	WorkItemID string
-	Note       string
+	// RepositoryID is a repository ID, scope ID, or source key. Skip refuses a
+	// blank value before any HTTP call.
+	RepositoryID string
+	// Note is sent as operator_note when not empty.
+	Note string
 }
 
-// Skip skips work items and returns the decoded response body.
+// Skip skips one repository's pending, retrying, or failed work items and
+// returns the decoded response body. It refuses a blank RepositoryID before
+// any HTTP call, naming the `--repository-id` flag because that message
+// reaches an operator running `eshu admin facts skip`.
 func Skip(client Client, in SkipInput) (any, error) {
-	body := map[string]any{}
-	if in.WorkItemID != "" {
-		body["work_item_id"] = in.WorkItemID
+	if strings.TrimSpace(in.RepositoryID) == "" {
+		return nil, fmt.Errorf("--repository-id is required")
 	}
+	body := map[string]any{"repository_id": in.RepositoryID}
 	if in.Note != "" {
-		body["note"] = in.Note
+		body["operator_note"] = in.Note
 	}
 	var result any
 	if err := client.Post("/api/v0/admin/skip", body, &result); err != nil {
@@ -235,22 +267,29 @@ func Skip(client Client, in SkipInput) (any, error) {
 	return result, nil
 }
 
-// BackfillInput carries the selectors for Backfill. Every field is omitted
-// from the request body when empty.
+// BackfillInput carries the selectors for Backfill, the keys of the
+// POST /api/v0/admin/backfill request body. The API requires at least one of
+// ScopeID or GenerationID. Every field is omitted from the request body when
+// empty.
 type BackfillInput struct {
-	RepositoryID string
-	SourceRunID  string
+	ScopeID      string
+	GenerationID string
+	// Note is sent as operator_note.
+	Note string
 }
 
 // Backfill creates a fact backfill request and returns the decoded response
 // body.
 func Backfill(client Client, in BackfillInput) (any, error) {
 	body := map[string]any{}
-	if in.RepositoryID != "" {
-		body["repository_id"] = in.RepositoryID
+	if in.ScopeID != "" {
+		body["scope_id"] = in.ScopeID
 	}
-	if in.SourceRunID != "" {
-		body["source_run_id"] = in.SourceRunID
+	if in.GenerationID != "" {
+		body["generation_id"] = in.GenerationID
+	}
+	if in.Note != "" {
+		body["operator_note"] = in.Note
 	}
 	var result any
 	if err := client.Post("/api/v0/admin/backfill", body, &result); err != nil {

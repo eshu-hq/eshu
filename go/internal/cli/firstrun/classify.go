@@ -163,7 +163,7 @@ func onboardingRules() []onboardingRule {
 					Class:   ClassQueueFailedWork,
 					Summary: fmt.Sprintf("Queue has blocked work (%s)", queueFailureDetail(s.Queue)),
 					RecoverySteps: []string{
-						"Inspect the failing work: eshu admin facts dead-letter",
+						"Inspect the failing work: eshu admin facts list --status failed",
 						"Resolve or retry the failed/dead-letter items before re-querying",
 						"Re-run once the queue drains: eshu first-run",
 					},

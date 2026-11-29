@@ -183,7 +183,7 @@ func TestClassifyQueueFailedWork(t *testing.T) {
 // TestRecoveryStepsReferenceRealCommands guards against recovery hints that
 // point at non-existent CLI surfaces. `eshu scan` has no `--status` flag; the
 // readiness surface is `eshu index-status` and dead-letter work is inspected
-// with `eshu admin facts dead-letter`.
+// with `eshu admin facts list --status failed`.
 func TestRecoveryStepsReferenceRealCommands(t *testing.T) {
 	queueSignal := onboardingSignal{
 		Step:       onboardingStepReadiness,
@@ -203,7 +203,7 @@ func TestRecoveryStepsReferenceRealCommands(t *testing.T) {
 		signal   onboardingSignal
 		wantStep string
 	}{
-		{"queue-failed", queueSignal, "eshu admin facts dead-letter"},
+		{"queue-failed", queueSignal, "eshu admin facts list --status failed"},
 		{"indexing-building", buildingSignal, "eshu index-status"},
 	} {
 		got, ok := classifyOnboardingFailure(tc.signal)
