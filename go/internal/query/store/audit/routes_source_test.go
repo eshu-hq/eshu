@@ -31,6 +31,10 @@ type sourceRoutes struct {
 	// byCapability maps a capability id to the route patterns whose handler
 	// names it.
 	byCapability map[string]map[string]bool
+	// holders maps a route pattern and a capability id to the declared
+	// functions (holderName) whose bodies hold that capability's constant on
+	// the route's walk; rootHolder stands for the handler expression itself.
+	holders map[string]map[string]map[string]bool
 	// patterns lists every registered route pattern.
 	patterns []string
 }
@@ -107,7 +111,7 @@ func deriveSourceRoutes(pkgs []*packages.Package, capabilities map[string]bool) 
 			}
 		}
 	}
-	out := sourceRoutes{byCapability: map[string]map[string]bool{}}
+	out := sourceRoutes{byCapability: map[string]map[string]bool{}, holders: map[string]map[string]map[string]bool{}}
 	seenPattern := map[string]bool{}
 	for _, pkg := range pkgs {
 		for _, file := range pkg.Syntax {
@@ -120,11 +124,20 @@ func deriveSourceRoutes(pkgs []*packages.Package, capabilities map[string]bool) 
 					seenPattern[pattern] = true
 					out.patterns = append(out.patterns, pattern)
 				}
-				for capability := range reachedCapabilities(handler, pkg.TypesInfo, decls, capabilities) {
+				for capability, holders := range reachedCapabilities(handler, pkg.TypesInfo, decls, capabilities) {
 					if out.byCapability[capability] == nil {
 						out.byCapability[capability] = map[string]bool{}
 					}
 					out.byCapability[capability][pattern] = true
+					if out.holders[pattern] == nil {
+						out.holders[pattern] = map[string]map[string]bool{}
+					}
+					if out.holders[pattern][capability] == nil {
+						out.holders[pattern][capability] = map[string]bool{}
+					}
+					for holder := range holders {
+						out.holders[pattern][capability][holder] = true
+					}
 				}
 				return true
 			})
@@ -156,16 +169,41 @@ func muxRegistration(info *types.Info, node ast.Node) (string, ast.Expr, bool) {
 	return constant.StringVal(tv.Value), call.Args[1], true
 }
 
+// rootHolder is the holder name of a capability constant written in the
+// handler expression a route registers, outside any declared function.
+const rootHolder = "(handler expression)"
+
+// holderName renders a declared function as package.Function or
+// package.Type.Method, the form sectionRoutes pins holders in.
+func holderName(fn *types.Func) string {
+	name := fn.Name()
+	if recv := fn.Signature().Recv(); recv != nil {
+		t := recv.Type()
+		if ptr, ok := t.(*types.Pointer); ok {
+			t = ptr.Elem()
+		}
+		if named, ok := t.(*types.Named); ok {
+			name = named.Obj().Name() + "." + name
+		}
+	}
+	if fn.Pkg() == nil {
+		return name
+	}
+	return fn.Pkg().Name() + "." + name
+}
+
 // reachedCapabilities walks the handler expression and every declared function
-// it reaches, collecting the capability ids held in constant strings.
-func reachedCapabilities(root ast.Node, rootInfo *types.Info, decls map[*types.Func]funcBody, capabilities map[string]bool) map[string]bool {
-	found := map[string]bool{}
+// it reaches, collecting the capability ids held in constant strings, each
+// with the holders (holderName, or rootHolder) whose bodies hold it.
+func reachedCapabilities(root ast.Node, rootInfo *types.Info, decls map[*types.Func]funcBody, capabilities map[string]bool) map[string]map[string]bool {
+	found := map[string]map[string]bool{}
 	visited := map[*types.Func]bool{}
 	type work struct {
-		node ast.Node
-		info *types.Info
+		node   ast.Node
+		info   *types.Info
+		holder string
 	}
-	queue := []work{{root, rootInfo}}
+	queue := []work{{root, rootInfo, rootHolder}}
 	for len(queue) > 0 {
 		w := queue[0]
 		queue = queue[1:]
@@ -176,7 +214,10 @@ func reachedCapabilities(root ast.Node, rootInfo *types.Info, decls map[*types.F
 			}
 			if tv, ok := w.info.Types[expr]; ok && tv.Value != nil && tv.Value.Kind() == constant.String {
 				if value := constant.StringVal(tv.Value); capabilities[value] {
-					found[value] = true
+					if found[value] == nil {
+						found[value] = map[string]bool{}
+					}
+					found[value][w.holder] = true
 				}
 			}
 			ident, ok := expr.(*ast.Ident)
@@ -193,7 +234,7 @@ func reachedCapabilities(root ast.Node, rootInfo *types.Info, decls map[*types.F
 			}
 			visited[fn] = true
 			if body, ok := decls[fn]; ok {
-				queue = append(queue, work{body.body, body.info})
+				queue = append(queue, work{body.body, body.info, holderName(fn)})
 			}
 			return true
 		})

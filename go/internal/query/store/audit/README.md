@@ -63,8 +63,9 @@ not declare. It is the layer-2 audit of the #10880 design record.
   Neo4j graph backend and the shared API key's all-scope caller is not a
   separate state (a review drove both and found no undeclared read).
 - A handler probe builds its handler with the `wired*` builders in
-  `probes_handler_wiring_test.go`, which mirror the handler literals in
-  `go/internal/query/serve_router.go`: every Postgres port goes on the SQL
+  `probes_handler_wiring_test.go` and `probes_handler_wiring_supply_test.go`
+  (the supply chain, CI/CD, and secrets and IAM handlers), which mirror the
+  handler literals in the `go/internal/query/serve_*.go` composition-root files: every Postgres port goes on the SQL
   recorder and every graph port on the graph recorder. A port a probe leaves
   unset records nothing, so the audit would pass a declaration that omits the
   stores behind it. That is how the collector readiness read of the package
@@ -88,6 +89,9 @@ not declare. It is the layer-2 audit of the #10880 design record.
   - `SemanticSearchHandler.LocalHybrid`: nil under the default (disabled)
     semantic embedding config. When enabled, it reads the `eshu_search_vector`
     metadata and value tables, and those reads are not audited.
+  - `SupplyChainHandler.SuppressionMutations`: the write port of the
+    suppression mutation route, which no read capability serves. Its
+    constructor takes a `*sql.DB`.
 
   Wired ports are not always reached. The impact handler wires the Kubernetes
   pod template and ECS task stores, but only the deployment chain route
@@ -192,6 +196,55 @@ honesty audit but do not count as coverage. Today that is:
   repository context route, which reads content and the `ManifestDependencies`
   port, whose constructor takes a `*sql.DB` the `Recorder` cannot stand in for.
 
+A route that reads nothing for every request shape goes in
+`routeCoverageExemptions` instead. Today that is the static vulnerability
+scanner contract (`GET /api/v0/supply-chain/vulnerability-scanner/contract`),
+which names five supply chain capabilities as `TruthCapability` fields and
+answers from constants. `TestExemptRoutesReadNothing` runs
+`exemptRouteProblems`, which drives each branch of an exempt route
+(`exemptRouteTargets`: the whole contract, one route's slice, and the 400 for an
+unknown route) through its wired handler, with the graph empty and answering
+`hitRow` and the winners read gate off and on, and fails when it reads a store.
+`TestExemptRouteGuardCatchesAReadingRoute` is its seeded pair: an exemption
+planted on the impact findings count route fails on its reads.
+
+A route that serves a capability only as one section of another capability's
+response goes in `sectionRoutes` (`probes_route_section_test.go`). Today that is
+the service intelligence report
+(`GET /api/v0/services/{service_name}/intelligence-report`). Its route, gate and
+top-level truth belong to `platform_impact.context_overview`. Its
+`supply_chain` section carries `supply_chain.impact_findings.aggregate` truth
+and reads the impact aggregate store. The entry's reason joins the exemptions in
+`routeCoverageAllowances`, so the route guard reports a stale or missing entry.
+Four guards hold the class to its shape:
+
+- A section-source probe in `probes()` drives
+  `serviceintelhttp.DurableSupplyChainEvidenceSource` over
+  `impact.PostgresAggregateStore`, built as `cmd/core-api/main_wiring.go`
+  builds it, with the winners read gate off and on.
+- A holder pin: `reachedCapabilities` records the declared function that holds
+  each capability constant (`sourceRoutes.holders`). The guard fails when the
+  holders on the route differ from the entry's pinned list
+  (`serviceintelhttp.supplyChainTruth`). A second holder means the capability
+  serves the route beyond the section, so the capability is waived instead.
+  The walk follows function identifiers only: a constant reached through a
+  package-level variable's initializer or an interface call has no holder, so
+  the pin does not see it.
+- An owner pin: the route must be required of the owner, and no handler probe
+  of the section capability may drive it.
+- A probe link: the entry fails without a store probe of its variant prefix in
+  both gate states.
+
+`TestSectionRouteGuardsCatchEachPlantedFailure` is the seeded pair: a second
+holder, a removed section probe, a wrong owner, a handler probe of the route, a
+stale entry and a missing entry each fail. Limits: `cmd/core-api/main_wiring.go`
+is outside the port guard's `serve_*.go` parse, so a store added behind
+`ReportHandler.SupplyChain` at the composition root is not caught. The workload
+id that scopes the section read comes from `context_overview`'s service
+resolution, which stays unaudited while that capability is partial.
+`incident.context.read` has the same shape (`serviceintelhttp/incident_source.go`)
+and stays waived.
+
 A partial entry whose routes are all probed is stale unless its tool replay
 still fails (`shapeBlockedCapabilities`), so a shape-waived entry goes stale
 once its shape passes. `TestSourceRouteDerivationAttributesSeededGates`,
@@ -253,13 +306,31 @@ Every handler probe that sends the canonical `repository:r` also runs as a
 name-selector variant (`withNameSelector`), so each declaration is proven by a
 hand-written probe too (`TestAuditCatchesTheNameSelectorDeclarations`).
 
-The replay leaves out the capabilities only a store probe covers (`probes()`).
-Their tools dispatch to the supply chain, CI/CD, IaC management, secrets and
-IAM, and operator handlers, which have no `wired*` builder, so their production
-request shapes are not replayed yet (`storeProbedReplayGap`). The supply chain
-repository selector resolves through the graph too
-(`supply/chain/repository_selector.go`). Those handler-side reads stay
-unaudited until the builders land (#11807).
+The supply chain, CI/CD, IaC management, and secrets and IAM capabilities were
+audited only through their stores until #11807. They now have handler probes
+(`probes_handler_supply_test.go`) on `wiredSupplyChainHandler`,
+`wiredCICDHandler`, `wiredSecretsIAMHandler` (`probes_handler_wiring_supply_test.go`)
+and `wiredIaCHandler`, so the port guard, the route guard and the replay cover
+them. Each supply chain probe and replayed request runs with the impact winners
+read gate off and on: the replay's second wiring state turns it on with the
+code handler's local authoritative profile. Running the handlers found four
+undeclared reads, now declared (`TestAuditCatchesTheStoreProbedHandlerDeclarations`):
+
+- `graph` on ten supply chain capabilities: a repository name falls back to
+  the graph in `supply/chain/repository_selector.go` (`selector.ResolveExact`).
+- `graph` on `secrets_iam.posture_summary.read`: the `GrantPosture` port reads
+  the `GRANTS_ACCESS_TO` edges.
+- `read_table:collector_instances` on both security alert reconciliation
+  capabilities: the `SecurityAlertCollectionState` port reads the enabled
+  collector configurations.
+- `content_search` on `ci_cd.run_correlations.list`: its evidence summary reads
+  static workflow artifacts from `content_files`.
+
+The replay still leaves out the capabilities only a store probe covers
+(`probes()`), listed in its log with `storeProbedReplayGap`: the admission
+decision, operator, audit, drift, replatforming, reachability, code flow,
+documentation, freshness, Kubernetes, observability and work item reads. No
+handler probe drives their routes, so their handler-side reads stay unaudited.
 
 ## Waivers
 
@@ -342,7 +413,8 @@ that the criterion is met.
 
 A probe sees only the branches it drives, and the census cannot tell which
 capability a literal serves. A waived capability is not covered, whatever it
-declares. A partial capability's probes check only the routes they drive. A store-probed
-capability's handler-side reads are not replayed (see "Tool replay"). `ClassifyGraph` does not inspect
+declares. A partial capability's probes check only the routes they drive. The
+handler-side reads of a capability that only a store probe covers are not
+replayed (see "Tool replay"). `ClassifyGraph` does not inspect
 procedure calls, so a `CALL` to a writing procedure reads as a graph read. The
 census reads SQL literals only, not Cypher.

@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package audit_test
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+)
+
+const (
+	supplyRoot = "/api/v0/supply-chain/"
+	cicdRoot   = "/api/v0/ci-cd/run-correlations"
+	iamRoot    = "/api/v0/secrets-iam/"
+	iacRoot    = "/api/v0/iac/"
+	// probeAccount is a valid 12-digit AWS account id; the IaC management
+	// routes refuse the router's "<account_id>" stand-in before any read, so
+	// the handler probes carry the shape that reaches the store.
+	probeAccount = "123456789012"
+	probeARN     = "arn:aws:ec2:us-east-1:123456789012:instance/i-1"
+)
+
+// supplyChainHandlerProbes drives every supply chain read route through the
+// production-wired handler (#11807). The store probes (probes()) drive the
+// store branches with canned rows; these drive the handler, so the reads the
+// handler makes before and around its store call (the repository selector,
+// readiness, collector state) are audited. Each probe runs with the winners
+// read gate off and on, and every probe that names repository:r gets a
+// name-selector variant (nameSelectorProbes), the shape that resolves the
+// repository in the graph.
+func supplyChainHandlerProbes() []handlerProbe {
+	route := func(capability, variant, target string) []handlerProbe {
+		var out []handlerProbe
+		for _, winners := range []bool{false, true} {
+			out = append(out, handlerProbe{capability, variant + winnersGateSuffix(winners), func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+				return serve(ctx, wiredSupplyChainHandler(sql, graph, winners), target, "")
+			}})
+		}
+		return out
+	}
+	const repo = "repository_id=" + canonicalProbeRepo
+	var out []handlerProbe
+	for _, r := range []struct{ capability, variant, target string }{
+		{"supply_chain.sbom_attestation_attachments.list", "repository", supplyRoot + "sbom-attestations/attachments?limit=10&" + repo},
+		{"supply_chain.sbom_attestation_attachments.list", "subject digest", supplyRoot + "sbom-attestations/attachments?limit=10&subject_digest=sha256:abc"},
+		{"supply_chain.sbom_attestation_attachments.aggregate", "count", supplyRoot + "sbom-attestations/attachments/count?" + repo},
+		{"supply_chain.sbom_attestation_attachments.aggregate", "inventory", supplyRoot + "sbom-attestations/attachments/inventory?group_by=attachment_status&limit=10&" + repo},
+		{"supply_chain.advisory_catalog.list", "catalog", supplyRoot + "advisories?limit=10"},
+		{"supply_chain.advisory_evidence.list", "repository", supplyRoot + "advisories/evidence?limit=10&" + repo},
+		{"supply_chain.advisory_evidence.list", "cve", supplyRoot + "advisories/evidence?limit=10&cve_id=CVE-1"},
+		{"supply_chain.advisory_evidence.list", "vulnerability detail", supplyRoot + "vulnerabilities/CVE-1"},
+		{"supply_chain.impact_findings.list", "repository", supplyRoot + "impact/findings?limit=10&" + repo},
+		{"supply_chain.impact_findings.list", "cve", supplyRoot + "impact/findings?limit=10&cve_id=CVE-1"},
+		{"supply_chain.impact_findings.aggregate", "count", supplyRoot + "impact/findings/count?" + repo},
+		{"supply_chain.impact_findings.aggregate", "inventory", supplyRoot + "impact/inventory?group_by=severity&limit=10&" + repo},
+		{"supply_chain.impact_explanation.read", "explain", supplyRoot + "impact/explain?cve_id=CVE-1&" + repo},
+		{"supply_chain.impact_explanation.read", "explain finding", supplyRoot + "impact/explain?finding_id=f1"},
+		{"supply_chain.impact_explanation.read", "packet", "/api/v0/investigations/supply-chain/impact/packet?cve_id=CVE-1&" + repo},
+		// The container image routes resolve source_repository_id through the
+		// repository selector; repository_id is a plain image repository filter.
+		{"supply_chain.container_image_identities.list", "source repository", supplyRoot + "container-images/identities?limit=10&source_" + repo},
+		{"supply_chain.container_image_identities.list", "digest", supplyRoot + "container-images/identities?limit=10&digest=sha256:abc"},
+		{"supply_chain.container_image_identities.aggregate", "count", supplyRoot + "container-images/identities/count?source_" + repo},
+		{"supply_chain.container_image_identities.aggregate", "inventory", supplyRoot + "container-images/identities/inventory?group_by=outcome&limit=10&source_" + repo},
+		{"supply_chain.security_alert_reconciliations.list", "repository", supplyRoot + "security-alerts/reconciliations?limit=10&" + repo},
+		{"supply_chain.security_alert_reconciliations.aggregate", "count", supplyRoot + "security-alerts/reconciliations/count?" + repo},
+		{"supply_chain.security_alert_reconciliations.aggregate", "inventory", supplyRoot + "security-alerts/reconciliations/inventory?group_by=provider&limit=10&" + repo},
+	} {
+		out = append(out, route(r.capability, r.variant, r.target)...)
+	}
+	return out
+}
+
+// familyHandlerProbes drives the CI/CD run correlation, secrets and IAM, and
+// IaC management routes through their production-wired handlers (#11807).
+func familyHandlerProbes() []handlerProbe {
+	get := func(capability, variant, target string, build func(*audit.Recorder, *audit.GraphRecorder) mounter) handlerProbe {
+		return handlerProbe{capability, variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+			return serve(ctx, build(sql, graph), target, "")
+		}}
+	}
+	post := func(capability, variant, target, body string) handlerProbe {
+		return handlerProbe{capability, variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+			return serve(ctx, wiredIaCHandler(sql, graph), target, body)
+		}}
+	}
+	cicdMount := func(sql *audit.Recorder, _ *audit.GraphRecorder) mounter { return wiredCICDHandler(sql) }
+	iamMount := func(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+		return wiredSecretsIAMHandler(sql, graph)
+	}
+	const repo = "repository_id=" + canonicalProbeRepo
+	const scope = "scope_id=scope:r"
+	exact := `{"account_id":"` + probeAccount + `","arn":"` + probeARN + `"}`
+	account := `{"account_id":"` + probeAccount + `","limit":10}`
+	return []handlerProbe{
+		get("ci_cd.run_correlations.list", "repository", cicdRoot+"?limit=10&"+repo, cicdMount),
+		get("ci_cd.run_correlations.aggregate", "count", cicdRoot+"/count?"+repo, cicdMount),
+		get("ci_cd.run_correlations.aggregate", "inventory", cicdRoot+"/inventory?group_by=outcome&limit=10&"+repo, cicdMount),
+		get("secrets_iam.identity_trust_chains.list", "scope", iamRoot+"identity-trust-chains?limit=10&"+scope, iamMount),
+		get("secrets_iam.privilege_posture_observations.list", "scope", iamRoot+"privilege-posture-observations?limit=10&"+scope, iamMount),
+		get("secrets_iam.secret_access_paths.list", "scope", iamRoot+"secret-access-paths?limit=10&"+scope, iamMount),
+		get("secrets_iam.posture_gaps.list", "scope", iamRoot+"posture-gaps?limit=10&"+scope, iamMount),
+		get("secrets_iam.posture_summary.read", "scope", iamRoot+"posture-summary?"+scope, iamMount),
+		post("iac_management.find_unmanaged_resources", "account", iacRoot+"unmanaged-resources", account),
+		post("iac_management.get_status", "exact arn", iacRoot+"management-status", exact),
+		post("iac_management.explain_status", "exact arn", iacRoot+"management-status/explain", exact),
+		post("iac_management.propose_terraform_import_plan", "account", iacRoot+"terraform-import-plan/candidates", account),
+	}
+}
+
+// exemptRouteTargets lists, per routeCoverageExemptions route, the request
+// targets that drive each of its handler branches.
+var exemptRouteTargets = map[string][]string{
+	// The scanner contract answers the whole contract, one route's slice of it,
+	// or a 400 for an unknown route name.
+	scannerContractRoute: {
+		supplyRoot + "vulnerability-scanner/contract",
+		supplyRoot + "vulnerability-scanner/contract?route=impact_count",
+		supplyRoot + "vulnerability-scanner/contract?route=whole_graph",
+	},
+}
+
+// TestExemptRoutesReadNothing backs every routeCoverageExemptions entry with
+// exemptRouteProblems on the real tree.
+func TestExemptRoutesReadNothing(t *testing.T) {
+	for _, problem := range exemptRouteProblems(routeCoverageExemptions, exemptRouteTargets) {
+		t.Error(problem)
+	}
+}
+
+// TestExemptRouteGuardCatchesAReadingRoute is the seeded RED/GREEN pair for
+// exemptRouteProblems. GREEN: the real exemptions read nothing. RED: an
+// exemption planted on the impact findings count route, which reads its
+// aggregate store, fails on its reads; an exempt route with no targets fails.
+func TestExemptRouteGuardCatchesAReadingRoute(t *testing.T) {
+	if got := exemptRouteProblems(routeCoverageExemptions, exemptRouteTargets); len(got) != 0 {
+		t.Fatalf("GREEN: the real exemptions fail: %v", got)
+	}
+	const capability, route = "supply_chain.impact_findings.aggregate", "GET /api/v0/supply-chain/impact/findings/count"
+	exempt := map[string]map[string]string{capability: {route: "planted"}}
+	targets := map[string][]string{route: {supplyRoot + "impact/findings/count?repository_id=" + canonicalProbeRepo}}
+	problems := exemptRouteProblems(exempt, targets)
+	want := capability + ": exempt route " + route + " issued "
+	if !slices.ContainsFunc(problems, func(p string) bool { return strings.HasPrefix(p, want) }) {
+		t.Errorf("RED: a planted exemption on a reading route: want a problem starting %q, got %v", want, problems)
+	}
+	if slices.ContainsFunc(problems, func(p string) bool { return strings.Contains(p, " matched ") }) {
+		t.Errorf("RED: the planted target should match its route; got %v", problems)
+	}
+	want = capability + ": exempt route " + route + " has no exemptRouteTargets entry"
+	if got := exemptRouteProblems(exempt, nil); !slices.ContainsFunc(got, func(p string) bool { return strings.HasPrefix(p, want) }) {
+		t.Errorf("RED: an exempt route without targets: want %q, got %v", want, got)
+	}
+}
+
+// exemptRouteProblems drives each branch of every exempt route (targets)
+// through the production-wired supply chain handler, the handler of every
+// exempt route today, as an unscoped caller with the graph empty and answering
+// hitRow and the winners read gate off and on. It reports a route with no
+// targets, a target that does not match its route, and any read: an exempt
+// route that starts reading a store fails, so the exemption cannot hide a read.
+func exemptRouteProblems(exempt map[string]map[string]string, targets map[string][]string) []string {
+	var problems []string
+	for _, capability := range sortedKeys(exempt) {
+		for _, route := range sortedKeys(exempt[capability]) {
+			if len(targets[route]) == 0 {
+				problems = append(problems, fmt.Sprintf("%s: exempt route %s has no exemptRouteTargets entry", capability, route))
+			}
+			for _, target := range targets[route] {
+				for _, hit := range []bool{false, true} {
+					for _, winners := range []bool{false, true} {
+						sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
+						if hit {
+							graph.Rows = func(string) []map[string]any { return []map[string]any{hitRow()} }
+						}
+						var routes []string
+						ctx := context.WithValue(context.Background(), routeRecorderKey{}, &routes)
+						serve(ctx, wiredSupplyChainHandler(sql, graph, winners), target, "")
+						if len(routes) != 1 || routes[0] != route {
+							problems = append(problems, fmt.Sprintf("%s: target %s matched %v, want %s", capability, target, routes, route))
+						}
+						if reads := len(sql.Statements()) + len(graph.Reads()); reads != 0 {
+							problems = append(problems, fmt.Sprintf("%s: exempt route %s issued %d reads for %s (graph hit %v%s); probe it instead",
+								capability, route, reads, target, hit, winnersGateSuffix(winners)))
+						}
+					}
+				}
+			}
+		}
+	}
+	return problems
+}

@@ -83,6 +83,16 @@ func TestSourceRouteDerivationAttributesSeededGates(t *testing.T) {
 			t.Errorf("%s routes = %v, want %v", capability, have, routes)
 		}
 	}
+	// The holders behind each attribution (sectionRoutes pins them): a method
+	// renders as package.Type.Method and a function as package.Function.
+	wantHolders := map[string]map[string][]string{"GET /a": {"cap.gated": {"seeded.H.a"}}, "GET /b": {"cap.helper": {"seeded.helper"}}}
+	for route, byCapability := range wantHolders {
+		for capability, holders := range byCapability {
+			if have := slices.Sorted(maps.Keys(got.holders[route][capability])); !slices.Equal(have, holders) {
+				t.Errorf("%s %s holders = %v, want %v", route, capability, have, holders)
+			}
+		}
+	}
 }
 
 // TestRouteCoverageGuardCatchesAnUnprobedRoute is the seeded pair for
@@ -94,7 +104,7 @@ func TestRouteCoverageGuardCatchesAnUnprobedRoute(t *testing.T) {
 	probed := probedCapabilityRoutes(handlerProbes())
 	required, _ := requiredCapabilityRoutes(t, countedRoutes(probed, partialHandlerCapabilities))
 	blocked := shapeBlockedCapabilities(t, declaredStores(t))
-	if got := routeCoverageProblems(required, probed, partialHandlerCapabilities, routeCoverageExemptions, blocked); len(got) != 0 {
+	if got := routeCoverageProblems(required, probed, partialHandlerCapabilities, routeCoverageAllowances(), blocked); len(got) != 0 {
 		t.Fatalf("GREEN: the guard fails on the probes as they are: %v", got)
 	}
 	const deadCode, crossRepo = "code_quality.dead_code", "POST /api/v0/code/dead-code/cross-repo"
@@ -142,7 +152,7 @@ func TestRouteCoverageGuardCatchesAnUnprobedRoute(t *testing.T) {
 			partial = partialHandlerCapabilities
 		}
 		if exempt == nil {
-			exempt = routeCoverageExemptions
+			exempt = routeCoverageAllowances()
 		}
 		problems := routeCoverageProblems(required, p, partial, exempt, blocked)
 		if !slices.ContainsFunc(problems, func(problem string) bool { return strings.HasPrefix(problem, tc.want) }) {
