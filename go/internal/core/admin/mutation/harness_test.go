@@ -41,6 +41,8 @@ var liveScenarios = map[mutation.OperationID]liveScenario{
 		mount: mutation.MountWorkflowRetireUnclaimed,
 		proof: TestWorkflowRetireUnclaimedLeastPrivilegeLive,
 	},
+	mutation.Replay: {mount: mutation.MountReplay, proof: TestReplayLeastPrivilegeLive},
+	mutation.Reopen: {mount: mutation.MountReopen, proof: TestReopenLeastPrivilegeLive},
 }
 
 // scenarioCoverageGaps returns the registry ids with no scenario (missing)

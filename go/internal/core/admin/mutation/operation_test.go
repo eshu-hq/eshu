@@ -21,19 +21,32 @@ const auditTable = "governance_audit_events"
 
 func TestOperationsListsOnlyProvenOperations(t *testing.T) {
 	t.Parallel()
+	// One row per operation, in registry order. Each name is the satellite
+	// adminwrite name; every operation is POST and appends audit events.
+	want := []struct {
+		id   mutation.OperationID
+		name string
+		path string
+	}{
+		{mutation.WorkflowRetireUnclaimed, "workflow_retire_unclaimed", "/api/v0/admin/workflow-retire-unclaimed"},
+		{mutation.Replay, "replay", "/api/v0/admin/replay"},
+		{mutation.Reopen, "reopen", "/api/v0/admin/reopen"},
+	}
 	ops := mutation.Operations()
-	if len(ops) != 1 {
-		t.Fatalf("Operations() has %d entries, want exactly 1 (only operations with a live least-privilege proof)", len(ops))
+	if len(ops) != len(want) {
+		t.Fatalf("Operations() has %d entries, want %d (only operations with a live least-privilege proof)", len(ops), len(want))
 	}
-	op := ops[0]
-	if op.ID != mutation.WorkflowRetireUnclaimed || string(op.ID) != "workflow_retire_unclaimed" {
-		t.Fatalf("operation id = %q, want workflow_retire_unclaimed (the satellite adminwrite name)", op.ID)
-	}
-	if op.Method != "POST" || op.Path != "/api/v0/admin/workflow-retire-unclaimed" {
-		t.Fatalf("route = %s %s, want POST /api/v0/admin/workflow-retire-unclaimed", op.Method, op.Path)
-	}
-	if !op.Audits {
-		t.Fatal("workflow_retire_unclaimed appends governance audit events; Audits must be true")
+	for i, w := range want {
+		op := ops[i]
+		if op.ID != w.id || string(op.ID) != w.name {
+			t.Fatalf("operation %d id = %q, want %q (the satellite adminwrite name)", i, op.ID, w.name)
+		}
+		if op.Method != "POST" || op.Path != w.path {
+			t.Fatalf("%s route = %s %s, want POST %s", op.ID, op.Method, op.Path, w.path)
+		}
+		if !op.Audits {
+			t.Fatalf("%s appends governance audit events; Audits must be true", op.ID)
+		}
 	}
 }
 
