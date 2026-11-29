@@ -47,7 +47,7 @@ audits):
 | `collector_instances` | SELECT | `collector_kind`, `deactivated_at`, `enabled`, `instance_id` | gate probe and the active recheck |
 | `workflow_work_items` | SELECT | `attempt_count`, `collector_instance_id`, `collector_kind`, `current_claim_id`, `scope_id`, `status`, `updated_at`, `work_item_id` | candidate select, recheck, RETURNING |
 | `workflow_work_items` | UPDATE | `current_claim_id`, `current_owner_id`, `last_failure_class`, `last_failure_message`, `last_failure_operation`, `last_failure_terminal`, `lease_expires_at`, `status`, `updated_at` | the retire UPDATE and its row lock |
-| `scanner_advisory_public_registrations` | SELECT | `active`, `advisory_scope_id`, `collector_instance_id` | trigger `scanner_public_advisory_completion_guard`, under a generic plan |
+| `scanner_advisory_public_registrations` | SELECT | `active`, `advisory_scope_id`, `collector_instance_id` | trigger `scanner_public_advisory_completion_guard`, under a generic plan, until migration 372 (`RetiredBy`) |
 | `scanner_image_target_attempts` | SELECT | `scan_scope_id`, `work_item_id` | trigger `workflow_scanner_image_attempt_state` |
 | `scanner_image_target_attempts` | UPDATE | `finished_at`, `status` | trigger `workflow_scanner_image_attempt_state` |
 
@@ -55,9 +55,13 @@ The role can write `last_failure_message` but cannot read it, and it cannot
 read `configuration` or `last_failure_status_code`.
 
 The `scanner_advisory_public_registrations` row is kept until eshu#11800's
-migration 372 (which scopes the completion guard trigger) is applied in every
-target environment; the PR that lands 372 exempts the row from the necessity
-check instead of deleting it.
+migration 372 (which scopes the completion guard trigger with a WHEN clause)
+is applied in every target environment. The row carries
+`RetiredBy: "372_scanner_public_advisory_completion_guard_when.sql"`.
+`RetiredBy` does not change the rendered GRANT, so a host still grants the
+row. On a database whose `eshu_schema_migrations` ledger records 372, the
+live proof requires the retire to succeed without the row. A last subtest
+puts back 260's unscoped trigger and requires the row again.
 
 Audit append (the separate audit role):
 
@@ -96,7 +100,9 @@ Audit append (the separate audit role):
 2. Add the operation's file with its mount and manifest, and its row in the
    registry. Add the scenario to the coverage table in the tests.
 3. Run the live proof. Sufficiency must pass in all three plan modes, and
-   every column unit must be necessary under `force_generic_plan`.
+   every column unit must be necessary under `force_generic_plan`. A row
+   that a migration makes unneeded keeps its place with `RetiredBy` set to
+   that migration's file name until every target environment has applied it.
 4. Add only the privileges the operation needs to `Privilege`.
 
 ## Verification

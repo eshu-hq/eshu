@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/core/admin/mutation"
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/query"
+	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // recordingAppender counts audit events so a test can assert a silent path.
@@ -52,6 +55,53 @@ func TestOperationRoutesMatchTheirMounts(t *testing.T) {
 		if want := op.Method + " " + op.Path; pattern != want {
 			t.Fatalf("operation %q: mounted pattern %q, registry says %q", op.ID, pattern, want)
 		}
+	}
+}
+
+// completionGuardWhenMigration is the migration that scopes the completion
+// guard trigger (eshu-hq/eshu#11800) and so retires the registrations row.
+const completionGuardWhenMigration = "372_scanner_public_advisory_completion_guard_when.sql"
+
+// TestManifestRetiredRowsNameEmbeddedMigrations pins the one retired row:
+// only the retire manifest's registrations SELECT row names a RetiredBy
+// migration, it names 372, and every RetiredBy file is an embedded migration.
+func TestManifestRetiredRowsNameEmbeddedMigrations(t *testing.T) {
+	t.Parallel()
+	embedded := map[string]bool{}
+	for _, def := range storagepostgres.BootstrapDefinitions() {
+		embedded[path.Base(def.Path)] = true
+	}
+	type retired struct {
+		manifest, table string
+		privilege       mutation.Privilege
+		columns         string
+		migration       string
+	}
+	var got []retired
+	sweep := func(manifest string, grants []mutation.Grant) {
+		for _, g := range grants {
+			if g.RetiredBy == "" {
+				continue
+			}
+			if !embedded[g.RetiredBy] {
+				t.Errorf("%s row %s %s names RetiredBy %q, which is not an embedded migration", manifest, g.Privilege, g.Table, g.RetiredBy)
+			}
+			got = append(got, retired{manifest, g.Table, g.Privilege, strings.Join(g.Columns, ","), g.RetiredBy})
+		}
+	}
+	for _, op := range mutation.Operations() {
+		sweep(string(op.ID), op.Grants)
+	}
+	sweep("audit append", mutation.AuditAppendGrants())
+	want := []retired{{
+		manifest:  string(mutation.WorkflowRetireUnclaimed),
+		table:     "scanner_advisory_public_registrations",
+		privilege: mutation.PrivilegeSelect,
+		columns:   "active,advisory_scope_id,collector_instance_id",
+		migration: completionGuardWhenMigration,
+	}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("retired rows = %+v, want %+v", got, want)
 	}
 }
 

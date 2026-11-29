@@ -100,6 +100,7 @@ var publicOnlyMigrationPaths = map[string]bool{
 	"go/internal/storage/postgres/migrations/311_supply_chain_impact_winners_scanner_staging_capture.sql":  true,
 	"go/internal/storage/postgres/migrations/353_supply_chain_impact_winners_supports_scanner_capture.sql": true,
 	"go/internal/storage/postgres/migrations/368_scanner_public_advisory_projection.sql":                   true,
+	"go/internal/storage/postgres/migrations/372_scanner_public_advisory_completion_guard_when.sql":        true,
 }
 
 // BootstrapDefinitions returns the ordered Wave 2 bootstrap layout, sourced

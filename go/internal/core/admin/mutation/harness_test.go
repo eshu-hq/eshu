@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -174,6 +175,33 @@ func sqlState(err error) string {
 		return pgErr.Code
 	}
 	return ""
+}
+
+// embeddedMigration returns the embedded definition whose file name is file.
+// A name that is not embedded fails the test, so a RetiredBy typo never reads
+// as "not applied".
+func embeddedMigration(t *testing.T, file string) storagepostgres.Definition {
+	t.Helper()
+	for _, def := range storagepostgres.BootstrapDefinitions() {
+		if path.Base(def.Path) == file {
+			return def
+		}
+	}
+	t.Fatalf("migration %s is not embedded", file)
+	return storagepostgres.Definition{}
+}
+
+// migrationApplied reports whether the disposable database's migration
+// ledger records the embedded migration file as applied.
+func (db *liveDatabase) migrationApplied(t *testing.T, file string) bool {
+	t.Helper()
+	var applied bool
+	if err := db.admin.QueryRowContext(db.ctx,
+		`SELECT EXISTS (SELECT 1 FROM eshu_schema_migrations WHERE path = $1)`, embeddedMigration(t, file).Path,
+	).Scan(&applied); err != nil {
+		t.Fatalf("read migration ledger for %s: %v", file, err)
+	}
+	return applied
 }
 
 // grantUnit is one removable unit of a manifest: a column of a table row, or

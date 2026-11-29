@@ -262,6 +262,11 @@ TABLE = {
             "TestRetentionCascadeDeletesRowChangedBeforeItsLockLive",
             "TestRetentionCascadeConcurrentWithSweepAndReplaysNeverDeadlockLive",
         ),
+        "go/internal/storage/postgres/public_advisory_completion_guard_live_test.go": (
+            "TestPublicAdvisoryCompletionGuardRetireNeedsNoRegistrationsGrantLive",
+            "TestPublicAdvisoryCompletionGuardTransitionMatrixLive",
+            "TestPublicAdvisoryCompletionGuardFiresOnlyForGuardedTransitionsLive",
+        ),
         "go/internal/storage/postgres/public_advisory_ghsa_reconcile_live_test.go": (
             "TestPublicAdvisoryReconcileRefusesGHSALive",
             "TestPublicAdvisoryReconcileThroughStoreRefusesGHSAConfigLive",

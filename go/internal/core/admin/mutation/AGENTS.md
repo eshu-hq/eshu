@@ -26,16 +26,26 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   empty manifest reads as "needs nothing".
 - **Manifest edits need live evidence.** Change a row only with the live
   proof green: sufficient in `force_generic_plan`, `force_custom_plan` and
-  `auto`, and every column unit necessary under `force_generic_plan`.
+  `auto`, and every column unit necessary under `force_generic_plan`
+  (a unit retired by an applied migration is proven unneeded instead).
 - **Pin `plan_cache_mode`.** A fresh database under `auto` uses custom plans
   and hides trigger privilege needs that appear after the switch to a generic
   plan. Minimality runs under `force_generic_plan` only.
 - **The registrations row outlives its necessity on purpose.** The
-  `scanner_advisory_public_registrations` row stays until eshu#11800's
-  migration 372 is applied in every target environment. The PR that lands
-  372 must exempt that row from the necessity check (for example a `Grant`
-  field naming the migration that retires it), not delete it, or a satellite
-  on an unmigrated database fails with 42501 under a generic plan.
+  `scanner_advisory_public_registrations` row carries
+  `RetiredBy: "372_scanner_public_advisory_completion_guard_when.sql"` and
+  stays until eshu#11800's migration 372 is applied in every target
+  environment. Do not delete it before then: a satellite on an unmigrated
+  database fails with 42501 under a generic plan. The live proof checks a
+  `RetiredBy` unit in the inverse direction when the ledger
+  (`eshu_schema_migrations`) records the migration: the retire must succeed
+  without it. A last subtest puts back 260's unscoped trigger and requires
+  the unit again. `TestManifestRetiredRowsNameEmbeddedMigrations` pins
+  `RetiredBy` to that one row and to an embedded file.
+- **`RetiredBy` is a bare migration file name.** `Grant.Statement` refuses a
+  path or a name without `.sql`. It never changes the rendered GRANT.
+  Remove the row, and its `RetiredBy`, in its own PR once every target
+  environment has applied the migration.
 - **Seed every trigger path.** The retire proof must seed a
   `scanner_worker` instance with a scanner image attempt chain, or the
   attempt trigger's rows look unneeded.

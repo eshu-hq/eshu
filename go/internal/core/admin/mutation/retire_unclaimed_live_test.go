@@ -4,7 +4,7 @@
 package mutation_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11666 disposable PostgreSQL least-privilege proof of the workflow retire-unclaimed manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto; every column unit is necessary under force_generic_plan; statements outside it are denied; the trigger set it covers matches pg_trigger; disposable bootstrapped database per test
+//eshu:readiness:reason #11666 disposable PostgreSQL least-privilege proof of the workflow retire-unclaimed manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto; every column unit is necessary under force_generic_plan, except a unit whose RetiredBy migration the ledger records as applied, which the retire must not need and which the 260 unscoped trigger needs again; statements outside it are denied; the trigger set it covers matches pg_trigger; disposable bootstrapped database per test
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
@@ -24,12 +24,19 @@ import (
 const (
 	retireRoute    = "/api/v0/admin/workflow-retire-unclaimed"
 	attemptTrigger = "workflow_scanner_image_attempt_state"
+
+	completionGuardTrigger       = "scanner_public_advisory_completion_guard"
+	completionGuardTriggerHead   = "CREATE OR REPLACE TRIGGER " + completionGuardTrigger + "\n"
+	completionGuardBaseMigration = "260_scanner_public_advisory_completion_guard.sql"
 )
 
 // TestWorkflowRetireUnclaimedLeastPrivilegeLive proves the #336 manifest
 // against the production schema: enough to retire through the mounted
 // route in every plan mode, nothing in it removable, nothing outside it
 // usable, and every invoker-rights UPDATE trigger it must cover accounted for.
+// A unit whose RetiredBy migration is applied is proven unneeded instead,
+// and proven needed again once the trigger it covers is put back to its
+// pre-migration form.
 func TestWorkflowRetireUnclaimedLeastPrivilegeLive(t *testing.T) {
 	db := openLiveDatabase(t)
 	grants := operationGrants(t, mutation.WorkflowRetireUnclaimed)
@@ -44,8 +51,15 @@ func TestWorkflowRetireUnclaimedLeastPrivilegeLive(t *testing.T) {
 	}
 
 	for i, unit := range columnUnits(grants) {
+		prefix := fmt.Sprintf("m%02d", i)
+		if migration := grants[unit.row].RetiredBy; migration != "" && db.migrationApplied(t, migration) {
+			t.Run("retired/"+unit.label(grants), func(t *testing.T) {
+				requireRetireUnitRetired(t, db, grants, unit, prefix)
+			})
+			continue
+		}
 		t.Run("necessary/"+unit.label(grants), func(t *testing.T) {
-			requireRetireUnitNecessary(t, db, grants, unit, fmt.Sprintf("m%02d", i))
+			requireRetireUnitNecessary(t, db, grants, unit, prefix)
 		})
 	}
 
@@ -90,6 +104,81 @@ func TestWorkflowRetireUnclaimedLeastPrivilegeLive(t *testing.T) {
 			t.Fatalf("store failure appended audit rows: before %v after %v", before, after)
 		}
 	})
+
+	// Last, because it swaps the trigger back to 260's unscoped form for the
+	// length of the subtest: a database that has not applied 372 still needs
+	// every unit 372 retires, which is why the manifest keeps the row.
+	t.Run("retired units needed under the "+completionGuardBaseMigration+" trigger", func(t *testing.T) {
+		db.applyCompletionGuardTrigger(t, completionGuardBaseMigration, false)
+		t.Cleanup(func() { db.applyCompletionGuardTrigger(t, completionGuardWhenMigration, true) })
+		var proved int
+		for i, unit := range columnUnits(grants) {
+			if grants[unit.row].RetiredBy != completionGuardWhenMigration {
+				continue
+			}
+			proved++
+			t.Run(unit.label(grants), func(t *testing.T) {
+				requireRetireUnitNecessary(t, db, grants, unit, fmt.Sprintf("c%02d", i))
+			})
+		}
+		if proved == 0 {
+			t.Fatalf("no manifest unit is retired by %s", completionGuardWhenMigration)
+		}
+	})
+}
+
+// requireRetireUnitRetired removes a unit whose RetiredBy migration the
+// database has applied and requires both retires to succeed under
+// force_generic_plan: the migration made the unit unneeded. Every seeded
+// retirable row and scanner attempt must reach failed_terminal, so a retire
+// that touched nothing cannot pass.
+func requireRetireUnitRetired(t *testing.T, db *liveDatabase, grants []mutation.Grant, unit grantUnit, prefix string) {
+	t.Helper()
+	seed := db.seedRetire(t, prefix)
+	pool := db.rolePool(t, db.createRole(t, withoutUnit(grants, unit)), minimalityMode)
+	store := query.NewPostgresAdminStore(pool, nil)
+	for _, c := range []struct {
+		kind, instance string
+		rows           []string
+	}{
+		{"git", seed.gitInstance, seed.gitRetirable},
+		{"scanner_worker", seed.scanInstance, seed.scanRetirable},
+	} {
+		items, err := store.RetireUnclaimedWorkflowItems(db.ctx, c.kind, c.instance, "")
+		if err != nil {
+			t.Fatalf("%s retire without %s, retired by %s: %v", c.kind, unit.label(grants), grants[unit.row].RetiredBy, err)
+		}
+		if len(items) != len(c.rows) {
+			t.Fatalf("%s retire without %s retired %d rows, want %d", c.kind, unit.label(grants), len(items), len(c.rows))
+		}
+		requireStates(t, c.kind+" item", db.itemStatuses(t, c.rows), c.rows, "failed_terminal")
+	}
+	requireStates(t, "scanner attempt", db.attemptStates(t, seed.scanRetirable), seed.scanRetirable, "failed_terminal/true")
+}
+
+// applyCompletionGuardTrigger runs the completion guard's CREATE OR REPLACE
+// TRIGGER statement from the named embedded migration (the shipped bytes,
+// never a copy) and requires the trigger to carry a WHEN clause exactly when
+// wantWhen is set.
+func (db *liveDatabase) applyCompletionGuardTrigger(t *testing.T, file string, wantWhen bool) {
+	t.Helper()
+	text := embeddedMigration(t, file).SQL
+	start := strings.LastIndex(text, completionGuardTriggerHead)
+	if start < 0 {
+		t.Fatalf("%s has no %q statement", file, strings.TrimSpace(completionGuardTriggerHead))
+	}
+	if _, err := db.admin.ExecContext(db.ctx, text[start:]); err != nil {
+		t.Fatalf("apply the %s trigger statement: %v", file, err)
+	}
+	var scoped bool
+	if err := db.admin.QueryRowContext(db.ctx, `SELECT t.tgqual IS NOT NULL FROM pg_trigger AS t
+JOIN pg_class AS c ON c.oid = t.tgrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relname = 'workflow_work_items' AND t.tgname = $1`, completionGuardTrigger).Scan(&scoped); err != nil {
+		t.Fatalf("read the %s trigger: %v", completionGuardTrigger, err)
+	}
+	if scoped != wantWhen {
+		t.Fatalf("after %s the %s trigger has a WHEN clause = %t, want %t", file, completionGuardTrigger, scoped, wantWhen)
+	}
 }
 
 // requireTriggerAccounting fails unless the non-internal UPDATE triggers on

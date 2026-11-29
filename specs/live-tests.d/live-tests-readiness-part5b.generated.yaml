@@ -4,6 +4,11 @@ tests:
     class: postgres_ci
     reason: "#8261 generation retention lock order: a real PruneSupersededGenerations pass over a pruned generation's dead letters races the standalone stale-generation sweep and the scoped and stage-only recovery replays through a held middle row in both start orders and completes (main: 6 of 6 40P01 in the FK cascade delete), 150 rounds of the pass, a sweep and both replays give 0 x 40P01 and prune every row (main: 14 x 40P01), and a row replayed before the pass's lock step is still pruned; isolated schemas; about 70-90 s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/public_advisory_completion_guard_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11800 disposable PostgreSQL 18 proof that migration 372 scopes the SECURITY INVOKER scanner_public_advisory_completion_guard with a WHEN clause: a column-granted retire role with no grant on scanner_advisory_public_registrations retires never-claimed rows under force_generic_plan and after ANALYZE, the 260 unscoped trigger fails that retire with 42501, and the guard outcome over every status transition is unchanged; isolated bootstrapped database per test"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/public_advisory_ghsa_reconcile_live_test.go
     tag: ~
     class: postgres_ci

@@ -29,6 +29,12 @@
 // carries those rows, and the live proof checks necessity under
 // force_generic_plan.
 //
+// Grant.RetiredBy names the migration file whose application makes a row
+// unnecessary. The row stays and renders unchanged, because a host whose
+// database has not applied the migration still needs it. On a database that
+// has applied it, the live proof requires the operation to succeed without
+// the row.
+//
 // Mounts compose core's admin handler and guard unchanged. A nil mux is an
 // error. A nil Deps.DB still mounts the route, which then answers 503 to a
 // shared principal; a missing or non-shared auth context is refused by the
