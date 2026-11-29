@@ -345,7 +345,10 @@ func (s SupplyChainImpactWinnersStore) startWinnersFullSweepStep(
 // wakeWinnersFullSweepAfterCommit runs the waiting wake after the final
 // commit, in its own transaction under a 2 s lock_timeout (#11119 ruling
 // decision 5). A failed wake is reported, not fatal: the stamp committed, and
-// the next maintainer commit wakes the same waits.
+// the next maintainer commit wakes the same waits. The reopened-row count is
+// deferred to the wake transaction's commit (#11624), the same contract the
+// single-transaction full and the keyed tick keep: a rolled-back wake never
+// moves the requeue counter.
 func (s SupplyChainImpactWinnersStore) wakeWinnersFullSweepAfterCommit(ctx context.Context, watermark time.Time) error {
 	beginner, ok := s.DB.(db.Beginner)
 	if !ok {
@@ -359,11 +362,13 @@ func (s SupplyChainImpactWinnersStore) wakeWinnersFullSweepAfterCommit(ctx conte
 	if _, err := tx.ExecContext(ctx, setWinnersFullSweepLockTimeoutSQL, winnersFullSweepWakeLockTimeout); err != nil {
 		return fmt.Errorf("scope bounded full winners sweep wake lock_timeout: %w", err)
 	}
-	if _, err := wakeWinnersWatermark(ctx, tx, s.Instruments, WaitingWakeSiteInTx, watermark, time.Now().UTC()); err != nil {
+	wakeCtx, deferredRequeues := deferWakeRequeues(ctx) // #11624: count at commit.
+	if _, err := wakeWinnersWatermark(wakeCtx, tx, s.Instruments, WaitingWakeSiteInTx, watermark, time.Now().UTC()); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit bounded full winners sweep wake: %w", err)
 	}
+	deferredRequeues.flush(ctx, s.Instruments)
 	return nil
 }
