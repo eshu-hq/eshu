@@ -105,7 +105,7 @@ one enabled bounded scope; invalid configurations fail validation.
   `ClaimLeaseTTL`, `HeartbeatInterval`, `ExpiredClaimLimit`,
   `ExpiredClaimRequeueDelay`, `MaxOpenRunAge`, `CollectorEgressPolicy`, `CollectorInstances`, `QuotaLookup`.
 - `LoadConfig(getenv)` — parses all `ESHU_WORKFLOW_COORDINATOR_*` and
-  `ESHU_COLLECTOR_INSTANCES_JSON` env vars into a validated `Config`. `LoadConfigObserved(getenv, observer)` also reports component grant decisions (#7153; see `doc.go`).
+  `ESHU_COLLECTOR_INSTANCES_JSON` env vars into a validated `Config`. Desired collector configurations are canonicalized to their jsonb-stored form before validation (#11722), with one warning per instance that repeated object keys. `LoadConfigObserved(getenv, observer)` also reports component grant decisions (#7153; see `doc.go`).
 - `MetricPrefix` — the OTEL instrument namespace
   (`eshu_dp_workflow_coordinator_`) every coordinator metric shares. It is
   exported so subpackages can register instruments in the same namespace

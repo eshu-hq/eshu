@@ -167,6 +167,14 @@ uses these scheduler values. It chooses the next target, then calls
 `ClaimNextEligible` for that target so lease fencing, retry, terminal failure,
 and completion stay in the existing claim lifecycle.
 
+`CanonicalCollectorConfiguration` returns the document PostgreSQL jsonb stores
+for a configuration string: duplicate object keys collapse to the last value at
+every depth, keys are ordered by byte length then bytewise, scalars keep their
+exact bytes, and the output is compact. The coordinator calls it in
+`LoadConfig` before validation so startup derives from the same text the
+scheduler and status reader read back from `collector_instances.configuration`
+(#11722). The second return value counts collapsed duplicate keys.
+
 `DesiredCollectorInstance.Validate` applies a stricter configuration check for
 `terraform_state` instances. A Terraform state collector must declare a
 `discovery` block with graph discovery, explicit seeds, or local repo limits.

@@ -189,6 +189,10 @@ func loadConfigForPlatform(getenv func(string) string, observer component.GrantO
 	if err != nil {
 		return Config{}, err
 	}
+	instances, err = canonicalCollectorInstances(instances)
+	if err != nil {
+		return Config{}, err
+	}
 	publicAdvisoryPolicy, err := parsePublicAdvisoryPolicy(
 		getenv("ESHU_WORKFLOW_COORDINATOR_PUBLIC_ADVISORY_POLICY_JSON"), instances)
 	if err != nil {

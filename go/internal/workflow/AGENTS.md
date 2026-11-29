@@ -163,6 +163,13 @@
   pinned constant the coordinator's slot scopes and the persisted progress rows
   share; changing it orphans every progress row (#9776).
 
+- **One derivation input for collector configuration** —
+  `CanonicalCollectorConfiguration` mirrors the jsonb rules that change what a
+  decoder sees (last duplicate key wins, length-then-bytes key order). The
+  coordinator canonicalizes in `LoadConfig` so startup, scheduler, and status
+  read one document (#11722). Change it only with the corpus in
+  `testdata/canonical_configuration_corpus.json` and the live Postgres proof in
+  `storage/postgres` (`CanonicalConfiguration.*Live`).
 - **collectorContracts lookup must be exhaustive** — unknown collector kinds
   return an empty phase list; `ReconcileRunProgress` will treat them as having
   no requirements, which may silently permit premature `complete` transitions.

@@ -125,8 +125,13 @@ func hasComponentActivationConfiguration(instance workflow.CollectorInstance) bo
 }
 
 // isComponentActivationConfiguration is the single parse behind
-// hasComponentActivationConfiguration, taking the raw configuration so the
-// desired-instance startup path, which has no stored row yet, shares it.
+// hasComponentActivationConfiguration, taking the configuration text so the
+// desired-instance startup path, which has no stored row yet, shares it. Every
+// caller passes the jsonb-canonical document: the scheduler and status reader
+// read it back from PostgreSQL, and startup gets it from LoadConfig, which
+// canonicalizes each desired configuration (workflow.CanonicalCollectorConfiguration)
+// before Validate, so duplicate or case-variant keys cannot split the verdicts
+// (#11722).
 func isComponentActivationConfiguration(configuration string) bool {
 	return activation.IsConfiguration(configuration)
 }
@@ -192,7 +197,8 @@ func (e activationHostMismatchError) Error() string {
 }
 
 // checkActivationDocumentDerivation applies [checkActivationDerivation] to a
-// desired instance's raw configuration. Config.Validate calls it for every
+// desired instance's configuration, which LoadConfig has already
+// canonicalized (#11722). Config.Validate calls it for every
 // instance, so an activation document that arrives through
 // ESHU_COLLECTOR_INSTANCES_JSON fails startup the same way a registry
 // activation does, and so does a disabled one, like an in-tree instance with a
