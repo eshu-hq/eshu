@@ -298,7 +298,7 @@ Operator signals and alerts:
 - Chronic deferral (#11594). One deferring pass is a bounded delay: deferred
   partitions are owed and replay first on later passes. If `parked > 0`
   repeats on every pass, the wave stops being a short delay and becomes a
-  reopen drought: no row is dropped, but owed replays wait without bound. The cause
+  reopen drought: the wave itself drops no row, but owed replays wait without bound. The cause
   is a catalog that keeps changing between passes (fingerprint churn) or a
   phase-two budget that keeps timing out (the
   `deferred_backfill_completed_degraded` line below). The consecutive-pass

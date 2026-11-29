@@ -37,7 +37,11 @@ import (
 // domain's reducer rows a maintenance reopen put back to work that have not
 // finished. A wanted partition the budget does not reach is written to
 // deferred_maintenance_reopen_owed in the same commit, so every wanted item
-// either transitions or stays owed; a rollback changes neither. A pool below
+// either transitions or stays owed; a rollback changes neither. This does not
+// cover a failure after the backfill fan-in published the partition memo but
+// before this transaction commits (F2, open on #11728): that replay is not
+// owed and is lost until the fix that records owed rows before the fan-in
+// lands. A pool below
 // maintenanceReopenBreakerMinCandidates admits everything.
 //
 // Scope: the wave applies ONLY to the periodic maintenance pass

@@ -81,7 +81,12 @@ func (r *maintenanceReopenOwedReport) record(ctx context.Context, instruments *t
 // passes that read the same owed set can never cross on one key.
 //
 // Every wanted item either transitions or has its partition owed when the
-// transaction commits; a rollback changes neither, so no replay is dropped.
+// transaction commits; a rollback changes neither. That closes the drop the
+// periodic pass caused by its own memo skip-set. It does not close F2: when
+// the backfill fan-in has already committed a partition's memo and this
+// transaction then fails, no owed row exists and the next pass sees a memo
+// hit, so that replay is still lost. F2 is open and tracked on #11728; its
+// fix writes the owed rows before the fan-in can publish a memo.
 func (s IngestionStore) runMaintenanceReopenWave(
 	ctx context.Context,
 	domain string,
