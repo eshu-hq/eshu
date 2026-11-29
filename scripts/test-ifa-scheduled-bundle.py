@@ -72,7 +72,7 @@ class BundleTest(unittest.TestCase):
                         "ghcr.io/eshu-hq/ci-postgres-alpine@" + MODULE.POSTGRES_DIGEST
                     ],
                     "image_pin": "ghcr.io/eshu-hq/ci-postgres-alpine@" + MODULE.POSTGRES_DIGEST,
-                    "version": "18.6",
+                    "version": "18.7",
                 },
             }
             manifest_path = directory / "manifest.json"

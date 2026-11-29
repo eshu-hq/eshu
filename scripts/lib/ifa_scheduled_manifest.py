@@ -14,7 +14,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 NEO4J_DIGEST = "sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f"
-POSTGRES_DIGEST = "sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873"
+POSTGRES_DIGEST = "sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71"
 NEO4J_REPOSITORY = "ghcr.io/eshu-hq/ci-neo4j-community"
 POSTGRES_REPOSITORY = "ghcr.io/eshu-hq/ci-postgres-alpine"
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
@@ -78,8 +78,8 @@ def verify_backends(
     verify_endpoint(mismatch, *mismatch_ports)
     if primary.get("component") != "Neo4j Kernel" or mismatch.get("component") != "Neo4j Kernel":
         raise ValueError("observed graph backend is not Neo4j")
-    if not required(postgres.get("version"), "PostgreSQL version").startswith("18.6"):
-        raise ValueError("observed PostgreSQL is not version 18.6")
+    if not required(postgres.get("version"), "PostgreSQL version").startswith("18.7"):
+        raise ValueError("observed PostgreSQL is not version 18.7")
 
 
 def build_manifest(
