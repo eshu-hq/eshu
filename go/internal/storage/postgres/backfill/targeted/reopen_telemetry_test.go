@@ -4,17 +4,16 @@
 package targeted
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
-	"log"
 	"reflect"
 	"regexp"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
@@ -76,10 +75,7 @@ func (b *reopenProofBeginner) Begin(context.Context) (db.Transaction, error) {
 }
 
 func TestTargetedReopenEmitsOneTaggedBlockPerDomain(t *testing.T) {
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	var output bytes.Buffer
-	log.SetOutput(&output)
+	output := logging.CaptureStandardLogger(t)
 	affected := []backfill.ScopeGenerationPartition{{ScopeID: "scope-a", GenerationID: "gen-a"}, {ScopeID: "scope-b", GenerationID: "gen-b"}}
 	skipped := map[backfill.ScopeGenerationPartition]struct{}{affected[0]: {}}
 	tx := &reopenProofTx{responses: []*reopenProofRows{

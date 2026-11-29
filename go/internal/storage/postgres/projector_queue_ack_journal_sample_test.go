@@ -4,9 +4,9 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // fakeClock is a settable clock for a logSampler.
@@ -38,7 +39,7 @@ func (c *fakeClock) advance(d time.Duration) {
 }
 
 // gateSkipLines decodes the Ack gate-skip log lines in logs.
-func gateSkipLines(t *testing.T, logs *bytes.Buffer) []map[string]any {
+func gateSkipLines(t *testing.T, logs *logging.Buffer) []map[string]any {
 	t.Helper()
 	var lines []map[string]any
 	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
@@ -62,10 +63,9 @@ func gateSkipLines(t *testing.T, logs *bytes.Buffer) []map[string]any {
 // first skip logs, the rest of the interval is suppressed, and the first skip
 // of the next interval logs again with the suppressed count.
 func TestProjectorAckGateSkipLogIsSampled(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 
 	reader := sdkmetric.NewManualReader()
 	instruments, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
@@ -92,7 +92,7 @@ func TestProjectorAckGateSkipLogIsSampled(t *testing.T) {
 	if got := ajJournalCounts(t, reader)[ackJournalOutcomeGateSkipped]; got != burst {
 		t.Fatalf("gate_skipped count = %d, want every skip counted (%d)", got, burst)
 	}
-	lines := gateSkipLines(t, &logs)
+	lines := gateSkipLines(t, logs)
 	if len(lines) != 1 {
 		t.Fatalf("gate-skip log lines in one interval = %d, want 1:\n%s", len(lines), logs.String())
 	}
@@ -106,7 +106,7 @@ func TestProjectorAckGateSkipLogIsSampled(t *testing.T) {
 	if got := ajJournalCounts(t, reader)[ackJournalOutcomeGateSkipped]; got != burst+1 {
 		t.Fatalf("gate_skipped count = %d, want %d", got, burst+1)
 	}
-	lines = gateSkipLines(t, &logs)
+	lines = gateSkipLines(t, logs)
 	if len(lines) != 2 {
 		t.Fatalf("gate-skip log lines after the interval = %d, want 2:\n%s", len(lines), logs.String())
 	}

@@ -4,10 +4,8 @@
 package backfill
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log"
 	"strings"
 	"testing"
 
@@ -18,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // taskTelemetryFixture builds the shared params/queryer pair used by both
@@ -298,10 +297,7 @@ func TestLoadDeferredScopedFactsAcrossPartitionsLogsPerTaskCompletion(t *testing
 	params, queryer, partitions := taskTelemetryFixture(t)
 	store := Store{Workers: 1}
 
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
+	buf := logging.CaptureStandardLogger(t)
 
 	if _, _, err := store.LoadDeferredScopedFactsAcrossPartitions(
 		context.Background(), queryer, params, partitions, nil,

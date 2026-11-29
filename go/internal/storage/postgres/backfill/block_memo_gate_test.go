@@ -4,14 +4,13 @@
 package backfill
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 	"go.opentelemetry.io/otel/codes"
 )
 
@@ -26,10 +25,7 @@ func TestRunAllRelationshipEvidenceMemoGateFailureDegradesWithoutFailingPass(t *
 	store, database := newBlockPassStore(t)
 	database.memoErr = errors.New("boom memo lookup")
 
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
+	buf := logging.CaptureStandardLogger(t)
 
 	recorder, tracer := recordingTracer()
 	reader, instruments := fanInMetricHarness(t)

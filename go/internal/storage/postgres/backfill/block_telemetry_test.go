@@ -11,12 +11,10 @@ package backfill
 // database that answers each shipped query by its text.
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 	"regexp"
 	"strconv"
 	"strings"
@@ -29,6 +27,7 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // blockSpanPrefix is the span-name prefix every per-block span carries.
@@ -338,10 +337,7 @@ func TestRunAllRelationshipEvidenceLogsOneLinePerBlock(t *testing.T) {
 	store, _ := newBlockPassStore(t)
 	anchors := anchorTermCount(t, store)
 
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
+	buf := logging.CaptureStandardLogger(t)
 
 	if _, err := store.RunAllRelationshipEvidence(context.Background(), nil, nil); err != nil {
 		t.Fatalf("RunAllRelationshipEvidence() error = %v, want nil", err)
@@ -404,10 +400,7 @@ func TestRunAllRelationshipEvidenceCatalogLoadFailureEndsSpanWithError(t *testin
 	store, database := newBlockPassStore(t)
 	database.catalogErr = errors.New("boom catalog")
 
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
+	buf := logging.CaptureStandardLogger(t)
 
 	recorder, tracer := recordingTracer()
 	reader, instruments := fanInMetricHarness(t)
@@ -454,10 +447,7 @@ func TestRunAllRelationshipEvidenceCatalogLoadFailureEndsSpanWithError(t *testin
 // TestBlockSpanFailedLineQuotesError pins the failed-line format for an error
 // message that needs quoting.
 func TestBlockSpanFailedLineQuotesError(t *testing.T) {
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
+	buf := logging.CaptureStandardLogger(t)
 
 	StartBlock(context.Background(), nil, nil, BlockDiscover).End(errors.New(`bad "x"`))
 

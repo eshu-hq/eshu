@@ -7,12 +7,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 type governanceAuditWarnLine struct {
@@ -23,7 +26,7 @@ type governanceAuditWarnLine struct {
 	Values string `json:"values"`
 }
 
-func decodeGovernanceAuditWarnLines(t *testing.T, logs *bytes.Buffer) []governanceAuditWarnLine {
+func decodeGovernanceAuditWarnLines(t *testing.T, logs fmt.Stringer) []governanceAuditWarnLine {
 	t.Helper()
 	var lines []governanceAuditWarnLine
 	for _, raw := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
@@ -106,10 +109,9 @@ func TestGovernanceAuditStoreListWarnsOncePerUnknownEnumField(t *testing.T) {
 // exist.
 func TestGovernanceAuditStoreListWarnsThroughDefaultLoggerWhenUnset(t *testing.T) {
 	// Not parallel: swaps the process-wide default logger.
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	row := governanceAuditScanRow(
 		string(governanceaudit.EventTypeReadAuthorization),
@@ -120,7 +122,7 @@ func TestGovernanceAuditStoreListWarnsThroughDefaultLoggerWhenUnset(t *testing.T
 	if _, err := listGovernanceAuditRows(t, row); err != nil {
 		t.Fatalf("List error = %v, want nil", err)
 	}
-	got := decodeGovernanceAuditWarnLines(t, &logs)
+	got := decodeGovernanceAuditWarnLines(t, logs)
 	if len(got) != 1 || got[0].Field != "actor_class" || got[0].Rows != 1 || got[0].Values != "future_class" {
 		t.Fatalf("default-logger warn lines = %+v, want one actor_class line", got)
 	}

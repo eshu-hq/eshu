@@ -4,8 +4,8 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // ajJournalCounts returns eshu_dp_changed_since_ack_journal_total by outcome.
@@ -50,10 +51,9 @@ func ajJournalCounts(t *testing.T, reader sdkmetric.Reader) map[string]int64 {
 // line: TestProjectorAckGateSkipLogIsSampled), and a
 // flag-off Ack records nothing (#7127 PR-3b).
 func TestProjectorAckJournalRecordsOutcome(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 
 	for _, tc := range []struct {
 		journal bool

@@ -4,8 +4,8 @@
 package summary
 
 import (
-	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -18,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func observeInstruments(t *testing.T) (*telemetry.Instruments, *sdkmetric.ManualReader) {
@@ -157,10 +158,9 @@ func TestWarnLimiterAllowsOncePerMinutePerReason(t *testing.T) {
 }
 
 func TestObserveLogsAFallbackButNotAServedOrFlagOffRead(t *testing.T) {
-	var buf bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 	fallbackLimiter.reset()
 
 	Observe(context.Background(), nil, Observation{ModelKey: ModelActiveWorkSummary, Source: SourceModel, Reason: ReasonFresh})
@@ -182,10 +182,9 @@ func TestObserveUsesTheModelsSpanPrefixAndWarnsOncePerModelAndReason(t *testing.
 	tracer := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)).Tracer("test")
 	ctx, span := tracer.Start(context.Background(), "postgres.status_snapshot")
 	asOf := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
-	var buf bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 	fallbackLimiter.reset()
 
 	Observe(ctx, nil, Observation{ModelKey: ModelActiveWorkSummary, Source: SourceModel, Reason: ReasonFresh, AsOf: asOf, Age: time.Second})

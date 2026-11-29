@@ -4,16 +4,17 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -296,10 +297,9 @@ func TestSQLDBLogsConcurrentIndexBuildLive(t *testing.T) {
 	// Not parallel: swaps the process-wide default logger, the same
 	// pattern TestGovernanceAuditStoreListWarnsThroughDefaultLoggerWhenUnset
 	// uses, since SQLDB carries no logger field of its own.
-	var logs bytes.Buffer
-	previousLogger := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(previousLogger) })
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	applyDB := openSchemaLockTimeoutProofDB(t, dsn)
 	tableName := fmt.Sprintf("schema_cic_sqldb_log_proof_%d", time.Now().UnixNano())

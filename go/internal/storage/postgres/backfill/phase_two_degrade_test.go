@@ -10,14 +10,13 @@ package backfill
 // pod. A non-sentinel phase-two error keeps today's fail-loud path.
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -105,10 +104,7 @@ func countBlockLines(output, marker, block string) int {
 // capturePassLog runs fn with the std log captured and returns the output.
 func capturePassLog(t *testing.T, fn func()) string {
 	t.Helper()
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
+	buf := logging.CaptureStandardLogger(t)
 	fn()
 	return buf.String()
 }

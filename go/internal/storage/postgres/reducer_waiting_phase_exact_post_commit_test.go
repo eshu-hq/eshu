@@ -4,9 +4,9 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
+	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // postCommitWakeFakeDB answers the exact wake statement. When block is set it
@@ -115,10 +116,9 @@ func TestPostCommitExactPhaseWakeSurvivesCallerCancel(t *testing.T) {
 // swaps the default logger, and parallel tests resume only after the
 // sequential ones finish.
 func TestExactPhaseWakeLogsInfoOnlyWhenItReopens(t *testing.T) {
-	var buf bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 
 	for _, reopened := range []int64{0, 1} {
 		fake := &postCommitWakeFakeDB{reopened: reopened}

@@ -4,10 +4,8 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log"
 	"regexp"
 	"strings"
 	"testing"
@@ -17,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // reopenSpanSummary is one relationship.backfill.reopen span read back.
@@ -157,10 +156,7 @@ func TestReopenBlockSpansReportReopenedAndSkippedCounts(t *testing.T) {
 // emits one deferred_backfill_block_failed line carrying the quoted error, and
 // emits no completed line for the block.
 func TestReopenBlockFailureEndsSpanWithErrorAndLogsFailedLine(t *testing.T) {
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
+	buf := logging.CaptureStandardLogger(t)
 
 	recorder, tracer := recordingTracer()
 	tx := &fakeTx{

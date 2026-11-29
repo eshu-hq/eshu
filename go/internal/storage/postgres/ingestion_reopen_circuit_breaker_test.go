@@ -4,14 +4,13 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
-	"log"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestReopenCircuitBreakerParksMassMissPass pins the storm bound under the
@@ -22,9 +21,12 @@ import (
 // alertable log line. (Before #11728 the breaker parked all 48 and wrote
 // nothing durable, which dropped the replay; see
 // TestMaintenanceReopenBreakerParkedRowsReopenOnNextPass.)
+//
+// Not parallel, and neither are its subtests: each subtest captures the
+// process-global standard logger to assert the park line. A parallel parent
+// ran those captures alongside every other parallel test in the package, whose
+// log.Printf calls then raced the capture read (#11754).
 func TestReopenCircuitBreakerParksMassMissPass(t *testing.T) {
-	t.Parallel()
-
 	// 50 succeeded candidates, one partition each; the skip-set covers 2:
 	// a 96% miss.
 	items := make([][3]string, 0, 50)
@@ -39,13 +41,7 @@ func TestReopenCircuitBreakerParksMassMissPass(t *testing.T) {
 
 	for _, domain := range []string{"deployment_mapping", "code_import_repo_edge"} {
 		t.Run(domain, func(t *testing.T) {
-			// Sequential on purpose: both subtests redirect the global
-			// log sink to assert the park line, and parallel siblings
-			// interleave those lines (flaky missing-park-line failure).
-			original := log.Writer()
-			t.Cleanup(func() { log.SetOutput(original) })
-			var buf bytes.Buffer
-			log.SetOutput(&buf)
+			buf := logging.CaptureStandardLogger(t)
 
 			recorder, tracer := recordingTracer()
 			tx := &fakeTx{queryResponses: []queueFakeRows{reopenListingRows(items...)}}
