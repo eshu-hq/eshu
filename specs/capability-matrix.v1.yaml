@@ -533,7 +533,7 @@ capabilities:
       production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: repository_id, verification: [{go_test: ./internal/query/manifest}, {go_test: ./internal/storage/postgres}], notes: bounded repository-scoped declared manifest dependency page anchored by repository_id with deterministic (observed_at, fact_id) keyset paging; rows are declared, not resolved -- no remote_validation artifact exists yet for this new route so production relies on the focused Go test proof and the disposable-Postgres live proof (go/internal/storage/postgres/active_repository_manifest_dependency_live_test.go, specs/live-tests.d/live-tests-readiness-part3.generated.yaml) rather than adding an unbacked ref to the frozen remote-validation baseline}
   - capability: ci_cd.run_correlations.list
     tools: [list_ci_cd_run_correlations]
-    answering_stores: [fact_records_reducer, read_table:collector_instances]
+    answering_stores: [fact_records_reducer, read_table:collector_instances, content_search]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-ci-cd-run-correlations}], notes: requires reducer CI/CD run correlation facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: run_or_commit_or_artifact_scope, verification: [{go_test: ./internal/query}], notes: bounded reducer CI/CD run correlation lookup anchored by scope, repository, commit, provider plus provider run for run-only reads, artifact digest, or environment; repository-scoped list responses also summarize static workflow artifacts from the content read model without creating synthetic correlation rows}
@@ -605,7 +605,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: scope_gap_or_service_account_scope_with_gap_type_state_filter, verification: [{remote_validation: prod-secrets-iam-posture-gaps}], notes: bounded reducer secrets/IAM posture gap lookup anchored by scope, gap, or service account join key; optional gap_type and state filters narrow the anchored page; surfaces missing, stale, hidden, or unsupported evidence rather than dropping it; the deployed B-7 read preserved a synthetic unsupported policy-layer gap without enabling optional graph projection}
   - capability: secrets_iam.posture_summary.read
     tools: [count_secrets_iam_posture]
-    answering_stores: [fact_records_reducer]
+    answering_stores: [fact_records_reducer, graph]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-secrets-iam-posture-summary}], notes: requires reducer secrets/IAM read-model facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: single_reducer_scope, verification: [{go_test: ./internal/query}], notes: bounded scope-anchored GROUP BY rollup of secrets/IAM read models (identity-chain state, privilege observation risk_type and severity, secret-access-path state, posture-gap type) as provenance-only counts; no fingerprints or evidence exposed}
@@ -613,7 +613,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: single_reducer_scope, verification: [{remote_validation: prod-secrets-iam-posture-summary}], notes: bounded scope-anchored GROUP BY rollup of secrets/IAM read models (identity-chain state, privilege observation risk_type and severity, secret-access-path state, posture-gap type) as provenance-only counts; no fingerprints or evidence exposed; the deployed B-7 read returned non-zero synthetic buckets without enabling optional graph projection}
   - capability: supply_chain.sbom_attestation_attachments.list
     tools: [list_sbom_attestation_attachments]
-    answering_stores: [fact_records_reducer, read_table:collector_instances, read_table:container_image_identity_supports]
+    answering_stores: [fact_records_reducer, read_table:collector_instances, read_table:container_image_identity_supports, graph]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-sbom-attestation-attachments}], notes: requires reducer SBOM/attestation attachment facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: digest_or_document_scope, verification: [{go_test: ./internal/query}], notes: bounded reducer SBOM and attestation attachment lookup anchored by subject digest, document id, or document digest}
@@ -621,7 +621,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: digest_or_document_scope, verification: [{remote_validation: prod-sbom-attestation-attachments}], notes: bounded reducer SBOM and attestation attachment lookup anchored by subject digest, document id, or document digest}
   - capability: supply_chain.sbom_attestation_attachments.aggregate
     tools: [count_sbom_attestation_attachments, get_sbom_attestation_attachment_inventory]
-    answering_stores: [fact_records_reducer, read_table:container_image_identity_supports]
+    answering_stores: [fact_records_reducer, read_table:container_image_identity_supports, graph]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-sbom-attestation-attachment-aggregate}], notes: requires reducer SBOM/attestation attachment facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: optional_subject_document_attachment_status_or_artifact_kind_scope, verification: [{go_test: ./internal/query}], notes: bounded reducer SBOM and attestation attachment aggregate (count and grouped inventory by attachment_status, artifact_kind, or subject_digest); replaces page-and-iterate caller workflow for ecosystem totals questions}
@@ -629,7 +629,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: optional_subject_document_attachment_status_or_artifact_kind_scope, verification: [{remote_validation: prod-sbom-attestation-attachment-aggregate}], notes: bounded reducer SBOM and attestation attachment aggregate (count and grouped inventory by attachment_status, artifact_kind, or subject_digest); replaces page-and-iterate caller workflow for ecosystem totals questions}
   - capability: supply_chain.container_image_identities.list
     tools: [list_container_image_identities]
-    answering_stores: [read_table:container_image_identity_supports, read_table:collector_instances]
+    answering_stores: [read_table:container_image_identity_supports, read_table:collector_instances, graph]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-container-image-identities}], notes: requires reducer container image identity facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: digest_ref_repository_or_outcome_scope, verification: [{go_test: ./internal/query}], notes: bounded reducer container image identity lookup anchored by digest, image ref, repository id, or outcome}
@@ -637,7 +637,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: digest_ref_repository_or_outcome_scope, verification: [{remote_validation: prod-container-image-identities}], notes: bounded reducer container image identity lookup anchored by digest, image ref, repository id, or outcome}
   - capability: supply_chain.container_image_identities.aggregate
     tools: [count_container_image_identities, get_container_image_identity_inventory]
-    answering_stores: [read_table:container_image_identity_supports]
+    answering_stores: [read_table:container_image_identity_supports, graph]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-container-image-identity-aggregate}], notes: requires reducer container image identity facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: optional_digest_ref_repository_or_outcome_scope, verification: [{go_test: ./internal/query}], notes: bounded reducer container image identity aggregate (count and grouped inventory by outcome, identity_strength, or repository_id); replaces page-and-iterate caller workflow for ecosystem totals questions}
@@ -645,7 +645,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: optional_digest_ref_repository_or_outcome_scope, verification: [{remote_validation: prod-container-image-identity-aggregate}], notes: bounded reducer container image identity aggregate (count and grouped inventory by outcome, identity_strength, or repository_id); replaces page-and-iterate caller workflow for ecosystem totals questions}
   - capability: supply_chain.advisory_evidence.list
     tools: [list_advisory_evidence]
-    answering_stores: [read_table:supply_chain_impact_finding_supports, fact_records_collector, fact_records_reducer]
+    answering_stores: [read_table:supply_chain_impact_finding_supports, fact_records_collector, fact_records_reducer, graph]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-advisory-evidence}], notes: requires active vulnerability source facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: cve_advisory_or_package_scope, verification: [{go_test: ./internal/query}], notes: bounded advisory evidence lookup anchored by CVE, advisory id, or package id; returns vulnerability source facts only and does not imply impact (reducer impact findings are read only to select evidence by repository, service, or workload)}
@@ -669,7 +669,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 200, max_scope_size: static_contract, verification: [{remote_validation: prod-vulnerability-scanner-contract}], notes: static scanner read contract; route handlers own runtime evidence and readiness envelopes}
   - capability: supply_chain.impact_findings.list
     tools: [list_supply_chain_impact_findings]
-    answering_stores: [read_table:supply_chain_impact_finding_supports, read_table:supply_chain_impact_canonical_winners, fact_records_reducer, fact_records_collector, read_table:collector_instances, read_table:container_image_identity_supports, read_table:package_manifest_consumption_key_backfill_markers, read_table:package_manifest_consumption_key_dirty_scopes, read_table:package_manifest_consumption_keys, read_table:package_registry_identity_keys, read_table:vulnerability_source_state_packages, read_table:vulnerability_source_states, read_table:workflow_runs, read_table:scanner_image_targets]
+    answering_stores: [read_table:supply_chain_impact_finding_supports, read_table:supply_chain_impact_canonical_winners, fact_records_reducer, fact_records_collector, read_table:collector_instances, read_table:container_image_identity_supports, read_table:package_manifest_consumption_key_backfill_markers, read_table:package_manifest_consumption_key_dirty_scopes, read_table:package_manifest_consumption_keys, read_table:package_registry_identity_keys, read_table:vulnerability_source_state_packages, read_table:vulnerability_source_states, read_table:workflow_runs, read_table:scanner_image_targets, graph]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-supply-chain-impact}], notes: requires reducer supply-chain impact facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: cve_package_repository_or_digest_scope, verification: [{go_test: ./internal/query}], notes: bounded reducer impact lookup anchored by CVE, package, repository, image digest, or impact status}
@@ -677,7 +677,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: cve_package_repository_or_digest_scope, verification: [{remote_validation: prod-supply-chain-impact}], notes: bounded reducer impact lookup anchored by CVE, package, repository, image digest, or impact status}
   - capability: supply_chain.impact_findings.aggregate
     tools: [count_supply_chain_impact_findings, get_supply_chain_impact_inventory]
-    answering_stores: [read_table:supply_chain_impact_finding_supports, read_table:supply_chain_impact_canonical_winners, fact_records_reducer]
+    answering_stores: [read_table:supply_chain_impact_finding_supports, read_table:supply_chain_impact_canonical_winners, fact_records_reducer, graph]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-supply-chain-impact-aggregate}], notes: requires reducer supply-chain impact facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: optional_cve_package_repository_or_digest_scope, verification: [{go_test: ./internal/query}], notes: bounded reducer impact aggregate (count and grouped inventory) over reducer impact facts; replaces page-and-iterate caller workflow for ecosystem totals questions}
@@ -685,7 +685,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: optional_cve_package_repository_or_digest_scope, verification: [{remote_validation: prod-supply-chain-impact-aggregate}], notes: bounded reducer impact aggregate (count and grouped inventory) over reducer impact facts; replaces page-and-iterate caller workflow for ecosystem totals questions}
   - capability: supply_chain.impact_explanation.read
     tools: [explain_supply_chain_impact, export_supply_chain_impact_packet]
-    answering_stores: [read_table:supply_chain_impact_finding_supports, fact_records_reducer, fact_records_collector, read_table:collector_instances, read_table:container_image_identity_supports, read_table:package_manifest_consumption_key_backfill_markers, read_table:package_manifest_consumption_key_dirty_scopes, read_table:package_manifest_consumption_keys, read_table:package_registry_identity_keys, read_table:vulnerability_source_state_packages, read_table:vulnerability_source_states, read_table:workflow_runs, read_table:scanner_image_targets]
+    answering_stores: [read_table:supply_chain_impact_finding_supports, fact_records_reducer, fact_records_collector, read_table:collector_instances, read_table:container_image_identity_supports, read_table:package_manifest_consumption_key_backfill_markers, read_table:package_manifest_consumption_key_dirty_scopes, read_table:package_manifest_consumption_keys, read_table:package_registry_identity_keys, read_table:vulnerability_source_state_packages, read_table:vulnerability_source_states, read_table:workflow_runs, read_table:scanner_image_targets, graph]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-supply-chain-impact-explain}], notes: requires reducer supply-chain impact facts and bounded evidence fact ids}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: one_finding_or_advisory_package_repository_path, verification: [{go_test: ./internal/query}], notes: one reducer-owned finding explanation anchored by finding_id or advisory/CVE plus package, repository, or image digest; no whole-graph explain}
@@ -693,7 +693,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: one_finding_or_advisory_package_repository_path, verification: [{remote_validation: prod-supply-chain-impact-explain}], notes: one reducer-owned finding explanation anchored by finding_id or advisory/CVE plus package, repository, or image digest; hydrates only referenced evidence fact ids}
   - capability: supply_chain.security_alert_reconciliations.list
     tools: [list_security_alert_reconciliations]
-    answering_stores: [fact_records_reducer]
+    answering_stores: [fact_records_reducer, graph, read_table:collector_instances]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-security-alert-reconciliations}], notes: requires reducer security alert reconciliation facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: repository_provider_package_or_advisory_scope, verification: [{go_test: ./internal/query}], notes: bounded provider alert reconciliation lookup anchored by repository, provider, package, CVE, or GHSA; provider state and reconciliation status filter anchored pages only}
@@ -701,7 +701,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: repository_provider_package_or_advisory_scope, verification: [{remote_validation: prod-security-alert-reconciliations}], notes: bounded provider alert reconciliation lookup anchored by repository, provider, package, CVE, or GHSA; provider state and reconciliation status filter anchored pages only}
   - capability: supply_chain.security_alert_reconciliations.aggregate
     tools: [count_security_alert_reconciliations, get_security_alert_reconciliation_inventory]
-    answering_stores: [fact_records_reducer]
+    answering_stores: [fact_records_reducer, graph, read_table:collector_instances]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-security-alert-reconciliation-aggregate}], notes: requires reducer security alert reconciliation facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: optional_repository_provider_package_or_advisory_scope, verification: [{go_test: ./internal/query}], notes: bounded reducer alert aggregate (count and grouped inventory by reconciliation_status, provider, provider_state, repository_id, or package_id); replaces page-and-iterate caller workflow for ecosystem totals questions}

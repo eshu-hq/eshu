@@ -7,7 +7,8 @@ Read `doc.go` and `README.md` first.
 - This package imports no handler or store package outside tests. The tests
   import the production handlers and stores they probe (the root `query`
   package, its handler subpackages, and the Postgres stores `serve_router.go`
-  wires), `querycontract`, `capabilitycatalog`, the MCP root and router (the
+  wires, and `serviceintelhttp` for the report's section source),
+  `querycontract`, `capabilitycatalog`, the MCP root and router (the
   route coverage guard dispatches matrix tools), and `golang.org/x/tools/go/packages`
   (it type-checks the handler source); the non-test code imports
   only `facts`, `storage/postgres/array`, and `storage/postgres/db`.
@@ -47,7 +48,9 @@ Read `doc.go` and `README.md` first.
   ready versus legacy) in `probes_handler_*_test.go`; a handler that answers 400
   before any read is a probe that drives nothing.
 - Build a probed handler with its `wired*` builder in
-  `probes_handler_wiring_test.go`, never with a hand-picked subset of ports. A
+  `probes_handler_wiring_test.go` or `probes_handler_wiring_supply_test.go`
+  (the supply chain, CI/CD, and secrets and IAM handlers), never with a
+  hand-picked subset of ports. A
   port the probe leaves unset records nothing, so its stores go undeclared.
   `TestHandlerProbesWireEveryProductionPort` fails on an unset production port
   with no reason in `probedHandlerPorts`. A new handler type needs an entry
@@ -59,7 +62,10 @@ Read `doc.go` and `README.md` first.
   hand list of them. A capability with a route that cannot be probed honestly
   (an unresolved or misread statement, a `*sql.DB` port) stays waived and goes
   in `partialHandlerCapabilities` with the route and the reason. Do not add a
-  `routeCoverageExemptions` entry for a route that reads a store.
+  `routeCoverageExemptions` entry for a route that reads a store. A route that
+  serves the capability only as a section of another capability's response
+  goes in `sectionRoutes` with its owner, its holder functions and a probe of
+  the section's production source.
 - Every request a covered capability's MCP tools send is replayed through the
   wired handlers (`probes_tool_replay_test.go`) and audited against that
   capability. A tool route whose every replayed shape reads nothing needs a

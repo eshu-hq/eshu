@@ -165,6 +165,7 @@ func aggregateProbe(variant string, gate bool, mutate func(*impact.AggregateFilt
 func probes() []probe {
 	out := append(readinessProbes("supply_chain.impact_findings.list"), readinessProbes("supply_chain.impact_explanation.read")...)
 	out = append(out, coreProbes()...)
+	out = append(out, sectionSourceProbes()...)
 	return append(out, pgProbes1()...)
 }
 

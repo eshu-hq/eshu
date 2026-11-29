@@ -53,7 +53,25 @@ func topicShapeReason(route string) string {
 // routeCoverageExemptions lists, per capability, a route its probes may leave
 // undriven with the reason: one that answers before any read for every request
 // shape. A probe of such a route issues no read, so it cannot stand in for one.
-var routeCoverageExemptions = map[string]map[string]string{}
+// TestExemptRoutesReadNothing drives each exempt route through its wired
+// handler and fails when it reads a store.
+var routeCoverageExemptions = map[string]map[string]string{
+	"supply_chain.impact_findings.list":                     scannerContractExemption,
+	"supply_chain.impact_findings.aggregate":                scannerContractExemption,
+	"supply_chain.impact_explanation.read":                  scannerContractExemption,
+	"supply_chain.security_alert_reconciliations.list":      scannerContractExemption,
+	"supply_chain.security_alert_reconciliations.aggregate": scannerContractExemption,
+}
+
+// scannerContractRoute serves the static vulnerability scanner read contract:
+// a fixed document that names each scanner read's TruthCapability, so the
+// source walk credits the route to those capabilities, but it reads no store.
+const scannerContractRoute = "GET /api/v0/supply-chain/vulnerability-scanner/contract"
+
+var scannerContractExemption = map[string]string{
+	scannerContractRoute: "a static contract document (supply/chain/scanner_contract.go) that names this capability " +
+		"as a TruthCapability field and answers from constants for every request shape; it reads no store",
+}
 
 // TestHandlerProbesCoverEveryCapabilityRoute is the route half of the handler
 // audit: a capability's probes count as coverage only when they drive every
@@ -71,7 +89,7 @@ func TestHandlerProbesCoverEveryCapabilityRoute(t *testing.T) {
 		t.Error(problem)
 	}
 	blocked := shapeBlockedCapabilities(t, declaredStores(t))
-	for _, problem := range routeCoverageProblems(required, probed, partialHandlerCapabilities, routeCoverageExemptions, blocked) {
+	for _, problem := range routeCoverageProblems(required, probed, partialHandlerCapabilities, routeCoverageAllowances(), blocked) {
 		t.Error(problem)
 	}
 }

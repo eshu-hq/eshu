@@ -13,8 +13,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
@@ -34,8 +36,9 @@ type capturedToolRequest struct {
 
 // toolReplay is what one captured tool request read when it was sent again
 // through the wired handlers: the union of every replay state (no auth context
-// and each scoped grant, graph empty and answering hitRow, and for the code
-// handler the production and the local authoritative profile).
+// and each scoped grant, graph empty and answering hitRow, and a second wiring
+// state: the local authoritative profile for the code handler and the winners
+// read gate on for the supply chain handler).
 type toolReplay struct {
 	capability, tool, method, pattern, target string
 	body                                      string
@@ -50,13 +53,15 @@ type toolReplay struct {
 var toolReplayExemptions = map[string]map[string]string{}
 
 // storeProbedReplayGap is why the replay skips the capabilities only a store
-// probe (probes()) covers: their tools dispatch to handlers (supply chain,
-// CI/CD, IaC management, secrets and IAM, operator) that have no wired*
-// builder, so a request cannot be replayed through production wiring yet. A
-// handler-side read (a repository selector that falls back to the graph) of
-// those capabilities is not audited until the builders land.
-const storeProbedReplayGap = "store-probed only: the tool's handler has no wired* builder, so its " +
-	"production request shapes are not replayed (#11807)"
+// probe (probes()) covers: no handler probe drives their routes, so their tool
+// requests are not replayed through production wiring. The supply chain,
+// CI/CD, IaC management, and secrets and IAM capabilities now have handler
+// probes (probes_handler_supply_test.go) and are replayed. The rest (the
+// admission decision, operator, audit, drift, replatforming, reachability,
+// code flow, documentation, freshness, Kubernetes, observability and work item
+// reads) still skip, so a handler-side read of theirs is not audited.
+const storeProbedReplayGap = "store-probed only: no handler probe drives its routes, so its " +
+	"production request shapes are not replayed"
 
 // replayedCapabilities returns the capabilities the replay covers, those whose
 // handler probes count as coverage (handler-probed and not partial), and the
@@ -157,7 +162,9 @@ func cloneArgs(seed map[string]any, drop string) map[string]any {
 }
 
 // replayBuilders lists every wired handler builder, the production code
-// handler first under profile.
+// handler first under profile. A non-production profile is the second wiring
+// state: it also turns the supply chain winners read gate on, so every supply
+// chain request shape is replayed with the gate off and on.
 func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile querycontract.QueryProfile) []mounter {
 	return []mounter{
 		wiredCodeHandler(sql, graph, profile), wiredRegistryHandler(sql, graph), wiredInfraHandler(sql, graph),
@@ -165,6 +172,7 @@ func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile que
 		wiredImageHandler(graph), wiredDependencyHandler(graph), wiredCodeownersHandler(sql, graph),
 		wiredEvidenceHandler(sql, graph), wiredContentHandler(sql), wiredLanguageHandler(sql, graph),
 		wiredIaCHandler(sql, graph), wiredServiceCatalogHandler(sql), wiredSemanticSearchHandler(sql),
+		wiredSupplyChainHandler(sql, graph, profile != ""), wiredCICDHandler(sql), wiredSecretsIAMHandler(sql, graph),
 	}
 }
 
@@ -206,8 +214,31 @@ func replayToolRequest(capability, tool string, req capturedToolRequest) toolRep
 }
 
 // toolReplays replays every request shape of every MCP tool of every
-// capability in covered.
+// capability in covered. The result depends only on the tree, so it is built
+// once per covered set and shared: the full replay is the package's costliest
+// step (audit.Classify over the supply chain impact statements in every replay
+// state), and two tests need the same set. Callers must not modify it.
 func toolReplays(t *testing.T, covered map[string]bool) []toolReplay {
+	t.Helper()
+	key := strings.Join(sortedKeys(covered), ",")
+	replayCache.Lock()
+	defer replayCache.Unlock()
+	if cached, ok := replayCache.byCovered[key]; ok {
+		return cached
+	}
+	out := buildToolReplays(t, covered)
+	replayCache.byCovered[key] = out
+	return out
+}
+
+// replayCache holds toolReplays results by covered set.
+var replayCache = struct {
+	sync.Mutex
+	byCovered map[string][]toolReplay
+}{byCovered: map[string][]toolReplay{}}
+
+// buildToolReplays is toolReplays without the cache.
+func buildToolReplays(t *testing.T, covered map[string]bool) []toolReplay {
 	t.Helper()
 	matrix, err := capabilitycatalog.LoadMatrix(filepath.Join(repoRoot(t), "specs"))
 	if err != nil {
@@ -217,7 +248,11 @@ func toolReplays(t *testing.T, covered map[string]bool) []toolReplay {
 	for _, tool := range mcp.ReadOnlyTools() {
 		schemas[tool.Name] = tool.InputSchema
 	}
-	var out []toolReplay
+	type job struct {
+		capability, tool string
+		req              capturedToolRequest
+	}
+	var jobs []job
 	for _, capability := range matrix.Capabilities {
 		if !covered[capability.Capability] {
 			continue
@@ -238,10 +273,29 @@ func toolReplays(t *testing.T, covered map[string]bool) []toolReplay {
 					continue
 				}
 				seen[key] = true
-				out = append(out, replayToolRequest(capability.Capability, tool, req))
+				jobs = append(jobs, job{capability.Capability, tool, req})
 			}
 		}
 	}
+	// Each replay builds its own recorders and handlers, so the requests are
+	// independent; a bounded pool runs them in parallel and keeps their order.
+	out := make([]toolReplay, len(jobs))
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				out[i] = replayToolRequest(jobs[i].capability, jobs[i].tool, jobs[i].req)
+			}
+		}()
+	}
+	for i := range jobs {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
 	return append(out, probeReplays(out)...)
 }
 

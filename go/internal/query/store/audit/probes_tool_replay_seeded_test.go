@@ -139,7 +139,7 @@ func TestRouteGuardRequiresAToolRouteCreditedOnlyToAWaivedCapability(t *testing.
 	partial := maps.Clone(partialHandlerCapabilities)
 	delete(partial, drilldown)
 	want := drilldown + ": no probe drives " + contextRoute
-	if got := routeCoverageProblems(required, probed, partial, routeCoverageExemptions, blocked); !slices.ContainsFunc(got,
+	if got := routeCoverageProblems(required, probed, partial, routeCoverageAllowances(), blocked); !slices.ContainsFunc(got,
 		func(p string) bool { return strings.HasPrefix(p, want) }) {
 		t.Errorf("RED: dropping %s's partial entry: want %q, got %v", drilldown, want, got)
 	}
@@ -148,7 +148,7 @@ func TestRouteGuardRequiresAToolRouteCreditedOnlyToAWaivedCapability(t *testing.
 		t.Fatalf("RED: %s's topic-shape replay no longer fails; drop its partial entry", changeSurface)
 	}
 	stale := changeSurface + ": every route is probed"
-	if got := routeCoverageProblems(required, probed, partialHandlerCapabilities, routeCoverageExemptions, nil); !slices.ContainsFunc(got,
+	if got := routeCoverageProblems(required, probed, partialHandlerCapabilities, routeCoverageAllowances(), nil); !slices.ContainsFunc(got,
 		func(p string) bool { return strings.HasPrefix(p, stale) }) {
 		t.Errorf("RED: without its replay block %s should read as stale; got %v", changeSurface, got)
 	}

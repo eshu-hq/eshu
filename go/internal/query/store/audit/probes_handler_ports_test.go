@@ -97,6 +97,17 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 		"LocalHybrid": "config-gated: nil under the default (disabled) semantic embedding config; when enabled it reads " +
 			"the eshu_search_vector metadata and value tables, which this audit does not record",
 	}},
+	reflect.TypeFor[query.SupplyChainHandler](): {literal: "SupplyChainHandler", omitted: map[string]string{
+		"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore,
+		"SuppressionMutations": "the write port of POST /api/v0/supply-chain/impact/suppressions, a mutation no read " +
+			"capability serves; the read routes never call it, and its constructor takes a *sql.DB the Recorder cannot stand in for",
+	}},
+	reflect.TypeFor[query.CICDHandler](): {literal: "CICDHandler", omitted: map[string]string{
+		"Profile": profileNotAStore,
+	}},
+	reflect.TypeFor[query.SecretsIAMHandler](): {literal: "SecretsIAMHandler", omitted: map[string]string{
+		"Profile": profileNotAStore,
+	}},
 }
 
 // productionPorts parses the composition-root files and returns, per handler
