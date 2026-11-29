@@ -34,6 +34,8 @@ var operations = []Operation{
 		Audits: true,
 		Grants: workflowRetireUnclaimedGrants,
 	},
+	{ID: Replay, Method: "POST", Path: "/api/v0/admin/replay", Audits: true, Grants: replayGrants},
+	{ID: Reopen, Method: "POST", Path: "/api/v0/admin/reopen", Audits: true, Grants: reopenGrants},
 }
 
 // Operations returns every operation with a proven manifest, in stable
