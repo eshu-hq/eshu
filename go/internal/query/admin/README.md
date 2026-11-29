@@ -53,8 +53,8 @@ Layout:
   lookup run with no route deadline, and no PostgreSQL read produces the
   graph-read deadline verdict, so they answer 503 or 500, never 504. The backend error goes on
   the request span, never in the body. `finalize.go` runs the replay,
-  reopen, and recover-generations idempotency finalize and accepted audit
-  append on a context detached from the request's cancel (2s bound,
+  reopen, recover-generations, and keyed D7 idempotency finalize and
+  accepted audit append on a context detached from the request's cancel (2s bound,
   `Handler.FinalizeTimeout`), so a client leaving after the commit cannot
   strand the key in_progress; a finalize failure is always a 500, and a
   finalize after a cancel logs one INFO
@@ -62,6 +62,18 @@ Layout:
   mutation step, 499 only means the
   client left: each call site says what may already have committed. See
   [Admin route failures](../../../../docs/public/reference/http-api/admin-failures.md).
+- `idempotency_key.go`, `keyed_outcome.go` — the optional `Idempotency-Key`
+  header of backfill, dead-letter, skip, and reindex (#11759). Absent, those
+  routes answer byte-for-byte as before and never touch the ledger. Present,
+  the key is claimed on `admin_replay_requests` in one autocommit statement
+  after the side-effect-free refusals (keyed skip resolves its selector
+  first; repository reindex resolves every selector first), the unchanged
+  mutation runs, and `finishMutation` records the outcome and the accepted
+  audit event on the finalize context. The fingerprint is the sha256 of a
+  canonical JSON struct naming the operation. `keyed_outcome.go` encodes
+  each outcome into the ledger's count and string list and rebuilds the
+  duplicate answer. Keyed or not, every request that runs writes its
+  `<operation>_accepted` audit event after the mutation.
 - `identity/` — tenant identity reads and mutations.
 - `provider/config/` — identity provider-config reads and mutations.
 - `store/` — the Postgres `Store` implementation and replay ledger.
