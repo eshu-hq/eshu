@@ -8,14 +8,20 @@ import re
 import sys
 from typing import TextIO
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import reducer_contention_shards as shards  # noqa: E402
+
 
 INVENTORY = Path(__file__).with_name("reducer_contention_inventory.json")
+PACKAGE = "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 WORKFLOW = Path(".github/workflows/reducer-contention-gate.yml")
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 # #11252: the storage/postgres suite outgrew one job's 45 minutes, so the gate
-# is two jobs. Both are owner jobs: each is parsed with the same fail-closed
-# grammar and its steps join one name space (a step name may appear once).
-OWNER_JOB_IDS = ("contention-gate", "contention-gate-storage-b")
+# is split across jobs; #11696 made it three because two could not absorb the
+# 1.7x runner-speed spread. Every job is an owner job: each is parsed with the
+# same fail-closed grammar and its steps join one name space (a step name may
+# appear once).
+OWNER_JOB_IDS = ("contention-gate", "contention-gate-storage-b", "contention-gate-storage-c")
 OWNER_JOB = {
     job_id: re.compile(
         rf"(?ms)^  {re.escape(job_id)}:\n(?P<body>.*?)(?=^  [A-Za-z][\w-]*:\n|\Z)"
@@ -31,6 +37,7 @@ PROOF_STEPS = {
         "Run reducer contention gate",
         "Run supply-chain and holder fan-out proofs",
         "Run fan-out stress proof",
+        "Run storage contention shard 3 proofs",
     ),
     "github.com/eshu-hq/eshu/go/internal/query": (
         "Run story target-support semantics proof",
@@ -39,16 +46,19 @@ PROOF_STEPS = {
         "Run readiness wait ledger proofs",
     ),
 }
-# Indexes into the storage/postgres PROOF_STEPS entry of the two halves (#11252).
-SUITE_HALVES = {
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres": (0, 1),
+# Indexes into the storage/postgres PROOF_STEPS entry of the three shards
+# (#11252, #11696). reducer_contention_shards.json assigns alternatives to them.
+SUITE_SHARDS = {
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres": (0, 1, 3),
 }
-# A step's -timeout may not exceed this bound (#11252). The job cap is 45 min and
-# its worst case is 1 min setup + 13 min cold build + the step cap + the other
-# steps' caps (the 240 s stress cap or a 6 min tail), so a cap above 20 min
-# breaks that arithmetic even before the next growth step; the workflow comment
-# derives the real caps (800 s and 1200 s) from measured halves.
-MAX_STEP_TIMEOUT_SECONDS = 1200
+# A step's -timeout may not exceed this bound (#11252, #11696). The job cap is
+# 45 min and its worst case is 1 min setup + 13 min cold build + the step cap +
+# the other steps (the 240 s stress cap or a measured 6 min tail; their caps sum
+# to 20 min, leaving 1.7 min of slack), so a cap above
+# 1400 s (23.3 min) breaks that arithmetic (43.3 min worst case in the first
+# job). The shard file's timeout_seconds is the real cap, sized so each shard's
+# measured seconds stay within its budget_fraction share.
+MAX_STEP_TIMEOUT_SECONDS = 1400
 CONTRACT_STEP = "Verify contention runner contract"
 GO_CAPTURE = re.compile(
     r"^go test (\./internal/(?:storage/postgres/readiness/wait|storage/postgres|query)/) "
@@ -212,24 +222,23 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
                 raise ValueError(f"missing event verifier for {package}")
             owned.append(re.compile(expression))
         selectors[package] = owned
-    halves = SUITE_HALVES.get("github.com/eshu-hq/eshu/go/internal/storage/postgres")
-    if halves is not None:
-        # #11252: the two halves of the storage/postgres suite partition one
-        # filter. A proof selected by both would run twice on two runners and
-        # inflate both halves' budgets, so the halves must not overlap. Only the
-        # tests in the contention inventory are checked, not every test function
-        # in the package; the ledger policy keeps new live proofs in the inventory.
-        first = selectors["github.com/eshu-hq/eshu/go/internal/storage/postgres"][halves[0]]
-        second = selectors["github.com/eshu-hq/eshu/go/internal/storage/postgres"][halves[1]]
+    suite = SUITE_SHARDS.get("github.com/eshu-hq/eshu/go/internal/storage/postgres")
+    if suite is not None:
+        # #11252, #11696: the shards of the storage/postgres suite partition one
+        # filter. A proof selected by two shards would run twice on two runners
+        # and inflate both budgets, so no two shards may overlap. Only the tests
+        # in the contention inventory are checked, not every test function in the
+        # package; the ledger policy keeps new live proofs in the inventory.
+        owners = selectors["github.com/eshu-hq/eshu/go/internal/storage/postgres"]
         both = sorted(
             name
             for row in inventory.values()
             if row["package"] == "github.com/eshu-hq/eshu/go/internal/storage/postgres"
             for name in row["tests"]
-            if first.search(name) and second.search(name)
+            if sum(1 for index in suite if owners[index].search(name)) > 1
         )
         if both:
-            raise ValueError(f"selected by both halves of the storage suite: {both}")
+            raise ValueError(f"selected by more than one shard of the storage suite: {both}")
     for relative, row in inventory.items():
         package = row["package"]
         tests = row["tests"]
@@ -257,6 +266,57 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
         ]
         if missing:
             raise ValueError(f"unselected tests in {relative}: {missing}")
+
+
+def verify_shards(
+    root: Path, inventory: dict[str, dict[str, object]], data: dict | None = None
+) -> None:
+    """Require the workflow shard filters to be the shard file rendered, in budget.
+
+    The shard file (reducer_contention_shards.json) is the one source of truth
+    for which -run alternative runs in which shard (#11696). A hand edit of a
+    filter, a timeout that differs from the file's, or a shard whose measured
+    seconds pass its budget share of the timeout fails here, so the partition
+    cannot drift or silently skew toward one runner.
+    """
+    data = data if data is not None else shards.load_shards()
+    steps = workflow_steps((root / WORKFLOW).read_text(encoding="utf-8"))
+    timeout = data["timeout_seconds"]
+    if not isinstance(timeout, int) or timeout > MAX_STEP_TIMEOUT_SECONDS:
+        raise ValueError(f"shard timeout {timeout} exceeds the {MAX_STEP_TIMEOUT_SECONDS}s bound")
+    if len(data["shards"]) != len(SUITE_SHARDS[PACKAGE]):
+        raise ValueError("shard file and SUITE_SHARDS disagree on the shard count")
+    seen: set[str] = set()
+    for shard, index in zip(data["shards"], SUITE_SHARDS[PACKAGE]):
+        if shard["step"] != PROOF_STEPS[PACKAGE][index]:
+            raise ValueError(f"shard step {shard['step']} is not the enrolled step")
+        patterns = [alt["pattern"] for alt in shard["alternatives"]]
+        if seen & set(patterns):
+            raise ValueError(f"alternative in two shards: {sorted(seen & set(patterns))}")
+        seen.update(patterns)
+        used = shards.shard_seconds(shard)
+        limit = data["budget_fraction"] * timeout
+        if used > limit:
+            raise ValueError(
+                f"{shard['step']}: {used} s exceeds the budget {limit:.1f} s "
+                f"({data['budget_fraction']} of {timeout} s); run "
+                "python3 scripts/lib/reducer_contention_shards.py --rebalance --write"
+            )
+        capture = GO_CAPTURE.fullmatch(shards_command(steps, shard["step"]))
+        expression, workflow_timeout = capture.group(2), capture.group(3)
+        if expression != shards.render_filter(patterns) or int(workflow_timeout) != timeout:
+            raise ValueError(
+                f"{shard['step']}: workflow filter or -timeout drifts from the shard "
+                "file; run python3 scripts/lib/reducer_contention_shards.py --write"
+            )
+
+
+def shards_command(steps: dict[str, str], name: str) -> str:
+    """Return the `go test` capture command of one shard step."""
+    commands = active_commands(steps, name)
+    if len(commands) != 3 or GO_CAPTURE.fullmatch(commands[1]) is None:
+        raise ValueError(f"non-fail-closed Go event capture for shard step {name}")
+    return commands[1]
 
 
 def verify_events(
@@ -330,6 +390,7 @@ def main() -> int:
     try:
         inventory = load_inventory()
         verify_inventory(args.repo_root, inventory)
+        verify_shards(args.repo_root, inventory)
         if args.events is None:
             print(f"contention inventory: {len(inventory)} files verified")
             return 0
