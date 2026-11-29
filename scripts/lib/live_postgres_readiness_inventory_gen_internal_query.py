@@ -101,6 +101,9 @@ TABLE = {
             "TestWideWindowChunkPlansUseAnIndexLive",
             "TestWideWindowReadsMatchSingleReadsLive",
         ),
+        "go/internal/query/documentation_facts_union_live_test.go": (
+            "TestDocumentationFactsUnionMatchesLegacyAndUsesIndexesLive",
+        ),
         "go/internal/query/readiness_committed_coverage_live_test.go": (
             "TestSupplyChainImpactReadinessAdvisoryDoesNotCertifyUncommittedCoverageLive",
             "TestSupplyChainImpactReadinessCommittedCoverageEdgesLive",

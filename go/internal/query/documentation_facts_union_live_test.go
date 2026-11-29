@@ -3,6 +3,10 @@
 
 package query
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #11825 disposable PostgreSQL proof that the 4-branch UNION ALL active_join target-ref query returns identical pages to the legacy 7-kind IN query, engages all 4 partial indexes under literal and force_generic_plan plans, and resolves unambiguous bare repository IDs
+//eshu:readiness:env ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DISPOSABLE ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DSN
+
 import (
 	"context"
 	"database/sql"

@@ -338,6 +338,8 @@ jobs:
           ESHU_TEST_CONTENT_INDEX_POSTGRES_DISPOSABLE: '1'
           ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
           ESHU_TEST_CONTENT_INDEX_POSTGRES_READ_DSN: postgres://postgres:local-proof-only@127.0.0.1:15433/postgres?sslmode=disable
+          ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DISPOSABLE: '1'
+          ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
           ESHU_TEST_ECS_RUNTIME_INDEX_POSTGRES_DISPOSABLE: '1'
           ESHU_TEST_ECS_RUNTIME_INDEX_POSTGRES_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
           ESHU_TEST_FACT_RECORDS_AUTOVACUUM_POSTGRES_DISPOSABLE: '1'
