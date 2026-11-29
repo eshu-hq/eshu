@@ -12,6 +12,9 @@ describe("siteContent", () => {
     });
     expect(siteContent.hero.secondaryCta.label).toBe("Read the docs");
     expect(siteContent.hero.secondaryCta.href).toBe(siteContent.links.docs);
+    expect(siteContent.links.docs).toBe(
+      "https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md",
+    );
 
     const serialized = JSON.stringify(siteContent);
     expect(serialized).not.toContain("docs/internal/");
@@ -82,8 +85,19 @@ describe("siteContent", () => {
     for (const tab of siteContent.quickstartTabs) {
       expect(tab.prerequisites.length).toBeGreaterThan(0);
     }
+    const demoCommands = siteContent.quickstartTabs[0].commands.join("\n");
+    expect(demoCommands).toContain('export PATH="$(go env GOPATH)/bin:$PATH"');
+    expect(demoCommands).toContain("eshu-deploy");
+    expect(demoCommands).toContain("eshu demo up");
+
     const deployCommands = siteContent.quickstartTabs[1].commands.join("\n");
     expect(deployCommands).toContain("eshu-deploy");
     expect(deployCommands).toContain("docker compose up -d");
+
+    const mcpCommands = siteContent.quickstartTabs[2].commands.join("\n");
+    expect(mcpCommands).toContain("git clone https://github.com/eshu-hq/eshu");
+    expect(mcpCommands).toContain('export PATH="$(go env GOPATH)/bin:$PATH"');
+    expect(mcpCommands).toContain("ESHU_MCP_TOOL_SURFACE=router");
+    expect(mcpCommands).not.toContain("export ESHU_MCP_TOOL_SURFACE=router");
   });
 });

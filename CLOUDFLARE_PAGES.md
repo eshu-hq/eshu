@@ -1,9 +1,16 @@
-# Eshu Cloudflare Pages Site
+# Eshu Cloudflare Pages Sites
 
-This branch adds a static Vite React site for Eshu. It is meant to run from the
-repo root on Cloudflare Pages.
+This repository publishes two static Cloudflare Pages surfaces:
 
-## Local Commands
+1. **Product site (`geteshu.com`)** — the Vite React site at the repository root,
+   built into `site-dist`.
+2. **Documentation site (`docs.geteshu.com`)** — the MkDocs Material site under
+   `docs/public/`, built into `docs/site` and deployed by
+   `.github/workflows/deploy-root-docs.yml`.
+
+## Product Site (`geteshu.com`)
+
+### Local Commands
 
 ```bash
 npm install
@@ -13,10 +20,10 @@ npm test
 npm run build
 ```
 
-## Browser Review Gate
+### Browser Review Gate
 
 Before shipping a marketing-site change, run the local browser review gate. It
-is a repeatable Playwright check of the ROOT marketing site (the site that
+is a repeatable Playwright check of the root marketing site (the site that
 builds to `site-dist`), kept separate from any console private-data proof.
 
 The gate does not require Node's native TypeScript loader; it transforms the
@@ -53,9 +60,9 @@ The pass/fail logic lives in `src/marketingReview.ts` and is unit-tested by
 `src/marketingReview.test.ts` (run under `npm test`), so the regression contract
 is verified without a browser; the script proves the rendered page honors it.
 
-## Cloudflare Pages Settings
+### Cloudflare Pages Settings (`geteshu.com`)
 
-Use these settings when creating or checking the Pages project:
+Use these settings when creating or checking the root site Pages project:
 
 | Setting | Value |
 | --- | --- |
@@ -63,9 +70,9 @@ Use these settings when creating or checking the Pages project:
 | Build command | `npm run build` |
 | Build output directory | `site-dist` |
 | Node version | `22.12.0` (pinned via `.nvmrc`) |
-| Production branch | Do not use `main` unless explicitly approved |
+| Custom domain | `geteshu.com` |
 
-### Node version
+#### Node version
 
 The build requires Node `>=20.19` or `>=22.12` because Vite 7 declares that
 engine range. The repo pins `22.12.0` in `.nvmrc`, which Cloudflare Pages reads
@@ -81,6 +88,35 @@ The Pages output directory is also declared in `wrangler.jsonc`:
   "pages_build_output_dir": "./site-dist"
 }
 ```
+
+## Documentation Site (`docs.geteshu.com`)
+
+The documentation site is built with MkDocs Material from `docs/mkdocs.yml`
+(`site_url: https://docs.geteshu.com/`, output directory `docs/site`).
+
+### Local Build
+
+```bash
+uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
+  mkdocs build --strict --clean --config-file docs/mkdocs.yml
+```
+
+### GitHub Actions Deploy (`eshu-docs`)
+
+`.github/workflows/deploy-root-docs.yml` runs `mkdocs build --strict --clean` on
+pushes to `main` touching `docs/**` (and on manual `workflow_dispatch`). Its
+opt-in `deploy-cloudflare-pages` job publishes `docs/site` to the Cloudflare
+Pages project `eshu-docs` via `cloudflare/wrangler-action@v3` when enabled:
+
+| GitHub setting | Kind | Purpose |
+| --- | --- | --- |
+| `ESHU_CLOUDFLARE_DOCS_ENABLED` | Repository variable | Set to `true` to enable the `deploy-cloudflare-pages` job. |
+| `CLOUDFLARE_API_TOKEN` | Repository secret | Cloudflare API token with **Cloudflare Pages: Edit** permission. |
+| `CLOUDFLARE_ACCOUNT_ID` | Repository secret | Cloudflare account ID owning the `eshu-docs` Pages project. |
+
+Bind the custom domain `docs.geteshu.com` to the `eshu-docs` Pages project in
+Cloudflare Pages, then update `docsHref` in `src/siteContentLinks.ts` to
+`https://docs.geteshu.com`.
 
 ## Release Gate
 
@@ -104,16 +140,3 @@ named `eshu` and disconnect, disable, or narrow its Git integration so it no
 longer builds this repository. Do not add a dummy Worker just to make the
 external check green; that would create a deployment surface Eshu does not
 currently use.
-
-## Cloudflare MCP Use
-
-The authorized Cloudflare MCP is for read-only verification on this branch:
-
-- list Pages projects
-- inspect the target Pages project configuration
-- inspect recent deployments
-- inspect deployment status and logs
-- inspect configured custom domains
-
-Do not create, update, delete, retry, roll back, purge cache, or bind domains
-without separate approval.

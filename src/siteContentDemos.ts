@@ -195,8 +195,10 @@ export const quickstartTabs: readonly QuickstartTab[] = [
     description:
       "Spin up an isolated synthetic organization seeded from Eshu's golden corpus. No cloud keys, Git tokens, or external credentials required.",
     commands: [
-      "git clone https://github.com/eshu-hq/eshu && cd eshu",
+      "git clone https://github.com/eshu-hq/eshu.git && cd eshu",
       "./scripts/install-local-binaries.sh",
+      'export PATH="$(go env GOPATH)/bin:$PATH"',
+      "cd .. && git clone https://github.com/eshu-hq/eshu-deploy.git && cd eshu-deploy",
       "eshu demo up",
       "# Inspect answers, then clean up containers and volumes:",
       "eshu demo down",
@@ -229,10 +231,11 @@ export const quickstartTabs: readonly QuickstartTab[] = [
     description:
       "Generate a ready-to-paste client config for a workspace-local stdio MCP server (or pass --hosted to connect to a shared team deployment).",
     commands: [
+      "git clone https://github.com/eshu-hq/eshu.git && cd eshu",
       "./scripts/install-local-binaries.sh",
+      'export PATH="$(go env GOPATH)/bin:$PATH"',
       "eshu mcp setup --platform claude    # or cursor, vscode, codex",
-      "# Optional: collapse 173 tools into find_tool + call_tool:",
-      "export ESHU_MCP_TOOL_SURFACE=router",
+      "# Optional: set ESHU_MCP_TOOL_SURFACE=router in the MCP client server env to collapse 173 tools to find_tool + call_tool",
       '# Open your repo, restart your IDE, and ask: "Use Eshu to trace this service"',
     ],
     note: "eshu mcp start attaches to your workspace's local owner and indexes the open repo automatically. Hosted deployments detect OIDC/SSO or token auth.",

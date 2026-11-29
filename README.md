@@ -5,10 +5,13 @@ documentation, dependencies, supply chain, infrastructure, incidents, and
 runtime into one queryable, evidence-backed source of truth for engineers and
 the AI assistants working beside them.**
 
-Status: self-hosted, run on your laptop or as a shared team service. See
+Website: [geteshu.com](https://geteshu.com) · Status: self-hosted, run on your laptop or as a shared team service. See
 [Maturity At A Glance](#maturity-at-a-glance) for what is supported today.
 
 <p align="center">
+  <a href="https://geteshu.com">
+    <img src="https://img.shields.io/badge/website-geteshu.com-0d9488?style=flat-square" alt="Website">
+  </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/github/license/eshu-hq/eshu?style=flat-square" alt="License">
   </a>
@@ -85,6 +88,7 @@ alongside end-to-end fixture and replay verification.
 Requires Go 1.26+ and outbound GitHub access for the local installer (which builds the CLI and pinned satellite binaries). `eshu mcp start` auto-indexes your open workspace with embedded local storage:
 
 ```bash
+git clone https://github.com/eshu-hq/eshu.git && cd eshu
 ./scripts/install-local-binaries.sh
 export PATH="$(go env GOPATH)/bin:$PATH"
 eshu mcp setup --platform claude   # or cursor, vscode, codex
@@ -92,6 +96,9 @@ eshu mcp setup --platform claude   # or cursor, vscode, codex
 
 Paste the printed snippet into your client config, open your repository as the
 workspace, restart your client, and ask it to list the indexed repositories.
+To keep your assistant's tool list compact, set `ESHU_MCP_TOOL_SURFACE=router`
+in the MCP server's `env` block to collapse the 173 tools into `find_tool` and
+`call_tool` (see [Tool Surface](docs/public/reference/mcp-reference.md#tool-surface)).
 
 ### Option 2: Try the full stack with zero credentials (seeded synthetic org)
 

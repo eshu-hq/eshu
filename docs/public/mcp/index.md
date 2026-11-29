@@ -101,15 +101,15 @@ Authentication](../operate/mcp-client-auth.md) for the full posture model and
 per-client shapes. The manual commands below remain for clients or scripts
 that call `claude mcp add` / `codex mcp add` directly.
 
-!!! note "HTTP transport requires configured credentials"
-    All MCP HTTP transport routes (`initialize`, `tools/list`, `ping`, and
-    `GET /sse`) use the same credential middleware as the HTTP API, and SSE
-    sessions are bound to the credential that opened them. A hosted HTTP MCP
-    server refuses to start unless `ESHU_API_KEY`, a scoped-token file, or an
-    IdP bearer resolver is configured, and rejects unauthenticated requests
-    with `401`. Local `stdio` sessions do not require HTTP credentials. See
-    [Service Runtimes](../deployment/service-runtimes.md#mcp-http-transport-auth-breaking-change)
-    for the full contract and escape hatch.
+> **Note:** HTTP transport requires configured credentials. All MCP HTTP
+> transport routes (`initialize`, `tools/list`, `ping`, and `GET /sse`) use the
+> same credential middleware as the HTTP API, and SSE sessions are bound to the
+> credential that opened them. A hosted HTTP MCP server refuses to start unless
+> `ESHU_API_KEY`, a scoped-token file, or an IdP bearer resolver is configured,
+> and rejects unauthenticated requests with `401`. Local `stdio` sessions do not
+> require HTTP credentials. See
+> [Service Runtimes](../deployment/service-runtimes.md#mcp-http-transport-auth-breaking-change)
+> for the full contract and escape hatch.
 
 To use the one-copy shape with the manual commands below, end `ESHU_MCP_URL`
 with `?shape=structured`.
@@ -120,12 +120,11 @@ Claude Code can add the deployed Eshu MCP server with:
 claude mcp add --scope user --transport http eshu "$ESHU_MCP_URL" --header "Authorization: Bearer $ESHU_MCP_TOKEN"
 ```
 
-!!! warning "Bearer token exposure"
-    Claude Code stores the header in its MCP configuration, and this one-liner
-    expands the bearer token into a CLI argument while the command runs. Use it
-    from a trusted shell on a trusted machine, and prefer a client-managed
-    secret or environment-backed header mechanism when your Claude Code version
-    supports one.
+> **Warning:** Bearer token exposure. Claude Code stores the header in its MCP
+> configuration, and this one-liner expands the bearer token into a CLI argument
+> while the command runs. Use it from a trusted shell on a trusted machine, and
+> prefer a client-managed secret or environment-backed header mechanism when
+> your Claude Code version supports one.
 
 Codex can add the deployed Eshu MCP server with:
 
@@ -139,66 +138,22 @@ Codex.
 
 ## Result shape
 
-Every `tools/call` result arrives in one of two shapes. `dual` is the default:
-a short text summary, the complete result as an embedded resource, and the same
-data again in `structuredContent` — the payload is on the wire twice.
-`structured` sends it once: the summary plus `structuredContent`, with no
-embedded resource.
+Every `tools/call` result uses either `dual` (the default: summary text, an
+embedded resource copy, and `structuredContent`) or `structured` (one copy:
+summary text plus `structuredContent`, with no embedded resource). `structured`
+cuts wire payload size roughly in half for clients that read `structuredContent`
+directly without changing the 256 KiB server response budget.
 
-Wire bytes measured on the same `list_indexed_repositories` response rendered
-in each shape:
+- `eshu mcp setup --platform claude` and `--platform codex` opt into
+  `structured` automatically (`?shape=structured` for hosted HTTP,
+  `ESHU_MCP_RESULT_SHAPE=structured` for local stdio). `cursor`, `vscode`, and
+  `generic` stay on `dual`.
+- To opt in manually, add `?shape=structured` to `GET /sse` or
+  `POST /mcp/message`, or set `ESHU_MCP_RESULT_SHAPE=structured` on the server
+  process or stdio entry. Remove the parameter or set `dual` to revert.
 
-| Payload | `dual` | `structured` | Ratio |
-| --- | --- | --- | --- |
-| Canonical envelope | 754 B | 344 B | 0.46x |
-| Plain JSON payload | 233 B | 100 B | 0.43x |
-
-`structured` carries the exact same JSON envelope as `dual` without repeating it
-as an embedded resource. These figures measure serialized wire bytes rather than
-model-specific token counts. See
-[MCP Result Shape](../reference/mcp-reference.md#mcp-result-shape) for the full
-contract.
-
-### Opting in
-
-- Hosted HTTP: add `?shape=structured` to `GET /sse` (the whole session) or to
-  a single `POST /mcp/message`.
-- Local stdio: set `ESHU_MCP_RESULT_SHAPE=structured` in the server entry's
-  environment.
-- Server-wide: export `ESHU_MCP_RESULT_SHAPE` for the `mcp-server` process.
-
-`eshu mcp setup --platform claude` and `--platform codex` already emit the
-`structured` choice in generated configs (URL parameter for hosted, env entry
-for stdio), with a note telling you how to revert. `cursor`, `vscode`, and
-`generic` stay on `dual`. A Claude Code or Codex setup running `dual` has a
-hand-written config or one generated before the default changed.
-
-Precedence, highest first: the per-request `?shape=` parameter, then the SSE
-session's parameter, then the process default. An unknown value is a `400`
-that names the allowed values:
-
-```json
-{"jsonrpc": "2.0", "error": {"code": -32602, "message": "unknown MCP result shape \"structred\" (want dual or structured)"}}
-```
-
-To revert, drop the parameter or set the shape back to `dual`.
-
-### What structured does not change
-
-`structured` changes no server budget. The 256 KiB response budget counts bytes
-as sent in the connection's shape: anything up to 256 KiB passes untouched
-under `structured`, including results around 128 KiB and up that `dual` would
-rewrite to a resource-only fallback. Past the budget both shapes take the same
-paths — a page for pageable tools, otherwise the `mcp_response_over_budget`
-error. Under `dual`, when the two-copy result overflows but the single embedded
-resource fits, the server drops `structuredContent` and returns the resource
-only; `structured` needs no such fallback because its single copy already is
-the whole result.
-
-The default stays `dual` because clients that read the embedded resource instead
-of `structuredContent` see strictly less under `structured` (text summaries are
-identical across shapes). Budget metrics carry a `shape` label so operators can
-track adoption and over-budget rates per shape.
+See [MCP Result Shape](../reference/mcp-reference.md#mcp-result-shape) for exact
+wire envelopes, precedence rules, and response-budget fallback behavior.
 
 ## Ask a first question
 

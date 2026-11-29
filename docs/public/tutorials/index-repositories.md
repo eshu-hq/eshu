@@ -25,9 +25,9 @@ size and machine speed.
 
 ## Prerequisites
 
-- A local Eshu runtime or Compose stack.
+- A local checkout of [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) with Docker Compose installed.
 - Repository paths available on the host.
-- Local helper binaries on `PATH` when using host CLI commands.
+- Local helper binaries on `PATH` when using host CLI commands (installed from [eshu](https://github.com/eshu-hq/eshu)).
 
 ## Steps
 
@@ -43,25 +43,30 @@ size and machine speed.
    export ESHU_REPOSITORY_RULES_JSON='{"exact":["payments-api","payments-infra"]}'
    ```
 
-3. Start the full local stack:
+3. From your `eshu-deploy` checkout, start the full local stack:
 
    ```bash
    docker compose up --build
    ```
 
 4. In another terminal, point the host CLI at the Compose stores if you want to
-   launch another scan from your shell:
+   launch another scan from your shell (Neo4j is the supported canonical
+   deployment backend):
 
    ```bash
-   export ESHU_GRAPH_BACKEND=nornicdb
+   export ESHU_GRAPH_BACKEND=neo4j
    export NEO4J_URI=bolt://localhost:7687
    export NEO4J_USERNAME=neo4j
    export NEO4J_PASSWORD=change-me
-   export DEFAULT_DATABASE=nornic
-   export ESHU_NEO4J_DATABASE=nornic
+   export DEFAULT_DATABASE=neo4j
+   export ESHU_NEO4J_DATABASE=neo4j
    export ESHU_POSTGRES_DSN=postgresql://eshu:change-me@localhost:15432/eshu
    export ESHU_CONTENT_STORE_DSN=postgresql://eshu:change-me@localhost:15432/eshu
    ```
+
+   If you are running the local NornicDB compatibility overlay instead of Neo4j,
+   set `ESHU_GRAPH_BACKEND=nornicdb`, `DEFAULT_DATABASE=nornic`, and
+   `ESHU_NEO4J_DATABASE=nornic`.
 
 5. Run a scan and wait for readiness:
 

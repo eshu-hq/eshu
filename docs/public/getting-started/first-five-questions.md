@@ -32,8 +32,9 @@ eshu playbooks list
 
 Over MCP the same catalog is exposed as `list_query_playbooks` and
 `resolve_query_playbook`; over HTTP it lives at `GET /api/v0/query-playbooks`
-and `POST /api/v0/query-playbooks/resolve`. Resolving a playbook is
-deterministic and returns the exact bounded call to run next, for example:
+and `POST /api/v0/query-playbooks/resolve`. `eshu playbooks resolve` is a
+deterministic planner — it does not execute the query itself, and instead prints
+the exact bounded MCP tool or HTTP API call to run next, for example:
 
 ```json
 {
@@ -43,6 +44,17 @@ deterministic and returns the exact bounded call to run next, for example:
   "expected_truth": "derived"
 }
 ```
+
+To run the HTTP examples below against your running demo stack
+(`http://127.0.0.1:18080` by default), read the stack's ephemeral bearer token
+from your `eshu-deploy` checkout once in your shell:
+
+```bash
+DEMO_TOKEN="$(docker compose -p eshu-demo -f docker-compose.demo.yaml exec -T eshu printenv ESHU_API_KEY)"
+```
+
+Alternatively, connect an MCP client to the demo MCP endpoint and ask your
+assistant to run the named tool for each question.
 
 ## Q1: Which workload does the `api-svc` repository run in, and which functions handle its routes?
 
@@ -57,7 +69,7 @@ This resolves to `get_service_story` followed by `build_evidence_citation_packet
 You can also run it directly from the CLI:
 
 ```bash
-eshu trace service api-svc --json
+eshu trace service api-svc --service-url http://127.0.0.1:18080 --api-key "$DEMO_TOKEN" --json
 ```
 
 Trimmed example response:
@@ -95,6 +107,13 @@ eshu playbooks resolve demo_deployment_to_cloud_resource \
 
 This resolves to `list_kubernetes_correlations {cluster_id: "supply-chain-demo", limit: 50}`
 (`GET /api/v0/kubernetes/correlations?cluster_id=supply-chain-demo&limit=50`).
+Run the resolved HTTP call directly (or ask your MCP client to call
+`list_kubernetes_correlations`):
+
+```bash
+curl -sf -H "Authorization: Bearer $DEMO_TOKEN" \
+  "http://127.0.0.1:18080/api/v0/kubernetes/correlations?cluster_id=supply-chain-demo&limit=50"
+```
 
 Trimmed example response:
 
@@ -129,7 +148,13 @@ eshu playbooks resolve incident_context_evidence_path --input incident_id=PSCD1
 
 This resolves to `get_incident_context {incident_id: "PSCD1", limit: 10}`
 (`GET /api/v0/incidents/PSCD1/context`) followed by a `get_service_story`
-drilldown for the impacted workload.
+drilldown for the impacted workload. Run the resolved HTTP call directly (or
+ask your MCP client to call `get_incident_context`):
+
+```bash
+curl -sf -H "Authorization: Bearer $DEMO_TOKEN" \
+  "http://127.0.0.1:18080/api/v0/incidents/PSCD1/context"
+```
 
 Trimmed example response:
 
@@ -161,6 +186,13 @@ eshu playbooks resolve demo_dependency_cross_repo \
 
 This resolves to `list_package_registry_correlations {package_id: "github.com/acme/lib-common", limit: 50}`
 (`GET /api/v0/package-registry/correlations?package_id=github.com/acme/lib-common&limit=50`).
+Run the resolved HTTP call directly (or ask your MCP client to call
+`list_package_registry_correlations`):
+
+```bash
+curl -sf -H "Authorization: Bearer $DEMO_TOKEN" \
+  "http://127.0.0.1:18080/api/v0/package-registry/correlations?package_id=github.com/acme/lib-common&limit=50"
+```
 
 Trimmed example response:
 
@@ -196,6 +228,13 @@ eshu playbooks resolve demo_observability_to_workload --input provider=tempo
 
 This resolves to `list_observability_coverage_correlations {provider: "tempo", limit: 50}`
 (`GET /api/v0/observability/coverage/correlations?provider=tempo&limit=50`).
+Run the resolved HTTP call directly (or ask your MCP client to call
+`list_observability_coverage_correlations`):
+
+```bash
+curl -sf -H "Authorization: Bearer $DEMO_TOKEN" \
+  "http://127.0.0.1:18080/api/v0/observability/coverage/correlations?provider=tempo&limit=50"
+```
 
 Trimmed example response:
 
