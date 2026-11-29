@@ -19,7 +19,11 @@ import "strings"
 //     key (tombstoned facts, a rotated canonical key, an orphan) in the batch
 //     whose interval holds it;
 //   - and it drains the kind='fact' dirty-log marks in the same interval,
-//     through the fact-key unique index (migration 305).
+//     through the fact-key unique index (migration 305), with
+//     winnersDirtyTallyCTEs, so the NVD baseline trip tally counts the
+//     drained marks as every other drain does (round-3 ruling decision 4),
+//     and returns the drained marks (dirty_version sums) in total and by
+//     capture source.
 //
 // Staging is not drained here (#11119 proof M5): staging has no identifier
 // index, so an interval delete is a full scan per batch that grows with the
@@ -32,8 +36,9 @@ import "strings"
 // CTE of the same statement: a mark the drain sees was committed with its
 // change (capture stages the mark in the changing transaction), so the range
 // read sees that change too. A mark committed after the statement stays
-// queued and caps the final stamp. Scope marks are never drained here; they
-// stay with the keyed ticks (#11119 criteria). The one-snapshot argument
+// queued and caps the final stamp. Scope marks are never drained here: the
+// start records them and the final transaction drains the recorded ones
+// (supply_chain_impact_winners_full_sweep_marks.go). The one-snapshot argument
 // needs every dirty-log writer to hold the resweep advisory lock, which the
 // batch holds (see supply_chain_impact_winners_full_sweep_driver.go).
 //
@@ -102,7 +107,8 @@ func winnersFullSweepIntervalArms(exprs []string, first bool) (mid, last string)
 // renderWinnersFullSweepRangeSQL renders the batch range statement. first
 // renders the sweep's opening range, which has no lower bound and takes
 // only $1. It returns one row: entries read, is_last, oversize, the new
-// cursor (hi_*), copies staged, identifiers staged, and marks drained.
+// cursor (hi_*), copies staged, identifiers staged, marks drained, and the
+// drained marks by capture source as jsonb text.
 func renderWinnersFullSweepRangeSQL(first bool) string {
 	factRow := winnersAuditRangeRow(winnersFullSweepSupportsIdentExprs)
 	factLower := ""
@@ -132,7 +138,7 @@ func renderWinnersFullSweepRangeSQL(first bool) string {
     DELETE FROM supply_chain_impact_winners_dirty_log AS d
     WHERE d.kind = 'fact'
       AND ` + arm + `
-    RETURNING 1
+    RETURNING d.source, d.dirty_version, d.kind, d.captured_at, d.advisory_id, d.scope_id
 )`
 	}
 	storedSelect := "SELECT " + strings.Join(winnersFullSweepStoredIdentExprs, ", ") + `
@@ -181,6 +187,11 @@ range_copies AS MATERIALIZED (
 ),
 ` + drain("drained_mid", markMid) + `,
 ` + drain("drained_last", markLast) + `,
+deleted AS (
+    SELECT * FROM drained_mid
+    UNION ALL
+    SELECT * FROM drained_last
+)` + winnersDirtyTallyCTEs + `,
 staged_narrow AS (
     INSERT INTO ` + winnersKeyedNarrowTable + ` (fact_id, scope_id, generation_id)
     SELECT fact_id, scope_id, generation_id FROM range_copies
@@ -198,7 +209,9 @@ staged_idents AS (
 SELECT b.n, b.is_last, b.oversize, ` + strings.Join(winnersAuditRangePrefixed("b.", winnersAuditRangeBoundColumns), ", ") + `,
     (SELECT count(*) FROM staged_narrow),
     (SELECT count(*) FROM staged_idents),
-    (SELECT count(*) FROM drained_mid) + (SELECT count(*) FROM drained_last)
+    (SELECT COALESCE(sum(dirty_version), 0)::bigint FROM deleted),
+    (SELECT COALESCE(jsonb_object_agg(source, marks), '{}'::jsonb)::text
+     FROM (SELECT source, sum(dirty_version)::bigint AS marks FROM deleted GROUP BY source) AS by_source)
 FROM range_bounds AS b`
 }
 

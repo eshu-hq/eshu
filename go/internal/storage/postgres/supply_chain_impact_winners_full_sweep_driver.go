@@ -10,6 +10,7 @@ import (
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // Driver of the bounded full winners resweep (#11119, option B of the binding
@@ -57,10 +58,6 @@ const (
 	winnersFullSweepStepFinished
 	// winnersFullSweepStepLostRace rolled back: another pod moved the row.
 	winnersFullSweepStepLostRace
-	// winnersFullSweepStepLegacy means the gate is closed: the caller runs
-	// the single-transaction full (the closed-gate key space has no
-	// identifier-edged cursor yet, #11119 handoff).
-	winnersFullSweepStepLegacy
 )
 
 // winnersFullSweepOutcome is one step's report.
@@ -83,6 +80,29 @@ type winnersFullSweepOutcome struct {
 	// SweepSeconds is the finished sweep's wall time from its start, on the
 	// final step.
 	SweepSeconds float64
+	// Aborted reports that the step ended a running sweep without a stamp
+	// (AbortCause names why) and committed only that.
+	Aborted    bool
+	AbortCause string
+	// SkipReason names why a Skipped step ran nothing, one of the
+	// telemetry.SupplyChainImpactWinnersFullSweepSkip* values.
+	SkipReason string
+	// ScopeMarksRecorded is the scope-mark set a start recorded.
+	ScopeMarksRecorded int64
+}
+
+// winnersFullSweepRequest is what one sweep call may do.
+type winnersFullSweepRequest struct {
+	// guard is the contract re-read under the lock that stops the call.
+	guard winnersFullGuard
+	// reason is the start reason a start records (one of the
+	// telemetry.SupplyChainImpactWinnersFullReason* values); empty derives it
+	// from the stored contract (no_watermark or contract_version).
+	reason string
+	// continueOnly forbids a start: the call only continues a running sweep
+	// another transaction started after proving its reason under the lock
+	// (the keyed-cap start, round-3 ruling decision 2).
+	continueOnly bool
 }
 
 // winnersFullSweepLockRetries bounds the lock_busy retries of one sweep call
@@ -121,10 +141,11 @@ func waitWinnersFullSweepRetry(ctx context.Context) error {
 // a batch or the final step; every other outcome rolls back.
 func (s SupplyChainImpactWinnersStore) stepWinnersFullSweep(
 	ctx context.Context,
-	guard winnersFullGuard,
+	req winnersFullSweepRequest,
 	budget int64,
 ) (winnersFullSweepOutcome, error) {
 	var none winnersFullSweepOutcome
+	guard := req.guard
 	if s.DB == nil {
 		return none, fmt.Errorf("supply chain impact winners database is required")
 	}
@@ -145,7 +166,10 @@ func (s SupplyChainImpactWinnersStore) stepWinnersFullSweep(
 		return none, err
 	}
 	if !claimed {
-		return winnersFullSweepOutcome{Result: supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true}}, nil
+		return winnersFullSweepOutcome{
+			Result:     supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true},
+			SkipReason: telemetry.SupplyChainImpactWinnersFullSweepSkipLockBusy,
+		}, nil
 	}
 	// The guard runs first, exactly as the single-transaction full's
 	// re-read does: a stored contract at or above this binary's means the
@@ -156,7 +180,11 @@ func (s SupplyChainImpactWinnersStore) stepWinnersFullSweep(
 		return none, err
 	}
 	if stop, ok := guard.stopsOn(stored); ok {
-		return winnersFullSweepOutcome{Result: stop}, nil
+		reason := telemetry.SupplyChainImpactWinnersFullSweepSkipContractCurrent
+		if stop.StoodDown {
+			reason = telemetry.SupplyChainImpactWinnersFullSweepSkipStoodDown
+		}
+		return winnersFullSweepOutcome{Result: stop, SkipReason: reason}, nil
 	}
 	if _, err := tx.ExecContext(ctx, pinWinnersResweepStatementTimeoutSQL, winnersFullSweepStatementTimeout); err != nil {
 		return none, fmt.Errorf("pin bounded full winners sweep statement timeout: %w", err)
@@ -169,35 +197,42 @@ func (s SupplyChainImpactWinnersStore) stepWinnersFullSweep(
 	if err != nil {
 		return none, err
 	}
+	// An unreadable gate is the step's error and aborts nothing (round-3
+	// ruling decision 1): it is not a closed gate.
 	ready, err := SupplyChainImpactSupportsReady(ctx, tx)
 	if err != nil {
-		// An unreadable gate never flips the sweep onto the guarded key
-		// space: the caller runs the single-transaction full, which picks
-		// the payload-expression probe on the same failure.
-		ready = false
+		return none, err
 	}
 	plan := planWinnersFullSweepStep(sweep, stored, guard, ready, watermark)
 	switch plan {
 	case winnersFullSweepPlanStop:
 		stop, _ := guard.stopsOn(stored)
-		return winnersFullSweepOutcome{Result: stop, Sweep: sweep}, nil
+		return winnersFullSweepOutcome{Result: stop, Sweep: sweep, SkipReason: telemetry.SupplyChainImpactWinnersFullSweepSkipContractCurrent}, nil
 	case winnersFullSweepPlanStandDown:
-		return winnersFullSweepOutcome{Result: supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true}, Sweep: sweep}, nil
-	case winnersFullSweepPlanLegacy:
-		if sweep.Running {
-			// A gate that closed mid-sweep ends the sweep without a stamp:
-			// the single-transaction full the caller runs next rebuilds and
-			// stamps the whole table.
-			if err := abortWinnersFullSweep(ctx, tx, sweep.FullID); err != nil {
-				return none, err
-			}
-			if err := tx.Commit(); err != nil {
-				return none, fmt.Errorf("commit bounded full winners sweep abort: %w", err)
-			}
-		}
-		return winnersFullSweepOutcome{Step: winnersFullSweepStepLegacy, Sweep: sweep}, nil
+		return winnersFullSweepOutcome{
+			Result: supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true}, Sweep: sweep,
+			SkipReason: telemetry.SupplyChainImpactWinnersFullSweepSkipStoodDown,
+		}, nil
+	case winnersFullSweepPlanNotReady:
+		// A closed gate writes nothing (round-3 ruling decision 1): the
+		// marks of a not-ready period are not complete, so a running sweep
+		// is aborted without a stamp, and the next start after the gate
+		// reopens is a new sweep from a NULL cursor.
+		return winnersFullSweepSkipAborting(ctx, tx, sweep,
+			supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, SupportsNotReady: true},
+			telemetry.SupplyChainImpactWinnersFullSweepSkipSupportsNotReady)
 	case winnersFullSweepPlanStart:
-		out, err := s.startWinnersFullSweepStep(ctx, tx, sweep)
+		reason, skip, err := req.provenStartReason(ctx, tx, stored, sweep.Running)
+		if err != nil {
+			return none, err
+		}
+		if skip != "" {
+			// The call cannot prove a start reason under the lock: it
+			// starts nothing, and a running sweep that needs a restart is
+			// aborted so the route that can prove its reason starts anew.
+			return winnersFullSweepSkipAborting(ctx, tx, sweep, supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true}, skip)
+		}
+		out, err := s.startWinnersFullSweepStep(ctx, tx, sweep, reason)
 		out.StoredContract = stored.StoredVersion
 		out.RestartCause = winnersFullSweepRestartCause(sweep, watermark)
 		return out, err
@@ -210,6 +245,32 @@ func (s SupplyChainImpactWinnersStore) stepWinnersFullSweep(
 		}
 		return out, nil
 	}
+}
+
+// winnersFullSweepSkipAborting ends a step that writes nothing but may end a
+// running sweep: it aborts a running sweep (abortWinnersFullSweepSQL, the
+// only write) and commits that, or commits nothing when no sweep runs.
+// result is the call's Skipped result and reason its skip reason, also the
+// abort cause.
+func winnersFullSweepSkipAborting(
+	ctx context.Context,
+	tx db.Transaction,
+	sweep winnersFullSweep,
+	result supplychaincore.SupplyChainImpactWinnersResweep,
+	reason string,
+) (winnersFullSweepOutcome, error) {
+	out := winnersFullSweepOutcome{Result: result, Sweep: sweep, SkipReason: reason}
+	if !sweep.Running {
+		return out, nil
+	}
+	if err := abortWinnersFullSweep(ctx, tx, sweep.FullID); err != nil {
+		return winnersFullSweepOutcome{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return winnersFullSweepOutcome{}, fmt.Errorf("commit bounded full winners sweep abort: %w", err)
+	}
+	out.Aborted, out.AbortCause = true, reason
+	return out, nil
 }
 
 // winnersFullSweepRestartCause names why a start replaces the running sweep,
@@ -236,7 +297,7 @@ type winnersFullSweepPlan int
 const (
 	winnersFullSweepPlanStop winnersFullSweepPlan = iota
 	winnersFullSweepPlanStandDown
-	winnersFullSweepPlanLegacy
+	winnersFullSweepPlanNotReady
 	winnersFullSweepPlanStart
 	winnersFullSweepPlanBatch
 	winnersFullSweepPlanFinal
@@ -245,8 +306,9 @@ const (
 // planWinnersFullSweepStep decides the step once the guard let the full run
 // (the stored contract is below this binary's, or absent). A running sweep of
 // this binary's contract continues across ticks and pods.
-// A running sweep of a newer binary's contract stands this binary down; one
-// of an older binary's, or one pinned to the other side of the gate, restarts.
+// A running sweep of a newer binary's contract stands this binary down; a
+// closed gate writes nothing (the step aborts a running sweep); one of an
+// older binary's, or one pinned to the other side of the gate, restarts.
 // A watermark that moved since the start also restarts it: no batch stamps,
 // so a moved watermark means a binary that does not read the sweep row (an
 // older full or keyed tick during a roll or a rollback) wrote the table
@@ -266,7 +328,7 @@ func planWinnersFullSweepStep(
 		case sweep.TargetContract > binary:
 			return winnersFullSweepPlanStandDown
 		case !ready:
-			return winnersFullSweepPlanLegacy
+			return winnersFullSweepPlanNotReady
 		case sweep.TargetContract < binary || !sweep.SupportsReady || !watermark.Equal(sweep.PrevWatermark):
 			return winnersFullSweepPlanStart
 		case sweep.RangesDone:
@@ -282,19 +344,60 @@ func planWinnersFullSweepStep(
 		return winnersFullSweepPlanStop
 	}
 	if !ready {
-		return winnersFullSweepPlanLegacy
+		return winnersFullSweepPlanNotReady
 	}
 	return winnersFullSweepPlanStart
 }
 
-// startWinnersFullSweepStep pins S_start, the previous watermark and the gate
-// and commits the start. A lost compare-and-set rolls back.
+// provenStartReason decides, under the lock, whether this call may start a
+// sweep and with which reason; skip names why not ("" when it may). A
+// continue-only call never starts one. The supports-ready call re-reads
+// full_needed under the lock (round-3 ruling decision 3) and starts only
+// while it is still true. A contract-guarded call already proved its reason
+// through the guard: the stored contract is absent or older.
+func (r winnersFullSweepRequest) provenStartReason(
+	ctx context.Context,
+	tx db.Transaction,
+	stored supplychaincore.SupplyChainImpactWinnersContract,
+	running bool,
+) (reason, skip string, err error) {
+	switch {
+	case r.continueOnly && !running:
+		return "", telemetry.SupplyChainImpactWinnersFullSweepSkipNoRunningSweep, nil
+	case r.continueOnly:
+		return "", telemetry.SupplyChainImpactWinnersFullSweepSkipRestartNotProven, nil
+	case r.reason == telemetry.SupplyChainImpactWinnersFullReasonSupportsReady:
+		gate, err := readWinnersSupportsGate(ctx, tx)
+		if err != nil {
+			return "", "", err
+		}
+		if !gate.FullNeeded {
+			return "", telemetry.SupplyChainImpactWinnersFullSweepSkipFullNotNeeded, nil
+		}
+		return r.reason, "", nil
+	case r.reason != "":
+		return r.reason, "", nil
+	case !stored.Present:
+		return telemetry.SupplyChainImpactWinnersFullReasonNoWatermark, "", nil
+	default:
+		return telemetry.SupplyChainImpactWinnersFullReasonContractVersion, "", nil
+	}
+}
+
+// startWinnersFullSweepStep folds one bounded staging collapse into the
+// dirty log, pins S_start, the previous watermark and the gate, records the
+// scope marks the start sees (round-3 ruling decision 4) and commits the
+// start. A lost compare-and-set rolls back.
 func (s SupplyChainImpactWinnersStore) startWinnersFullSweepStep(
 	ctx context.Context,
 	tx db.Transaction,
 	sweep winnersFullSweep,
+	reason string,
 ) (winnersFullSweepOutcome, error) {
 	var none winnersFullSweepOutcome
+	if _, err := collapseWinnersStaging(ctx, tx, int64(s.StagingCollapseMaxRows)); err != nil {
+		return none, err
+	}
 	sStart, err := scanWinnersTime(ctx, tx, selectWinnersKeyedTickClockSQL, "read bounded full winners sweep clock")
 	if err != nil {
 		return none, err
@@ -303,7 +406,7 @@ func (s SupplyChainImpactWinnersStore) startWinnersFullSweepStep(
 	if err != nil {
 		return none, err
 	}
-	started, err := startWinnersFullSweep(ctx, tx, sweep.FullID, SupplyChainImpactWinnersContractVersion, sStart, prev, true)
+	started, recorded, err := startWinnersFullSweepInTx(ctx, tx, sweep, reason, sStart, prev)
 	if err != nil {
 		return none, err
 	}
@@ -314,7 +417,7 @@ func (s SupplyChainImpactWinnersStore) startWinnersFullSweepStep(
 		return none, fmt.Errorf("commit bounded full winners sweep start: %w", err)
 	}
 	s.Instruments.RecordSupplyChainImpactWinnersFullSweepStart(ctx, sweep.Running)
-	return winnersFullSweepOutcome{Step: winnersFullSweepStepStarted, Sweep: *started}, nil
+	return winnersFullSweepOutcome{Step: winnersFullSweepStepStarted, Sweep: *started, ScopeMarksRecorded: recorded}, nil
 }
 
 // wakeWinnersFullSweepAfterCommit runs the waiting wake after the final

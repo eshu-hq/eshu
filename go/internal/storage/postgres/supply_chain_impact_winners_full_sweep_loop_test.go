@@ -85,8 +85,8 @@ func sweepHalvings(t *testing.T, reader *sdkmetric.ManualReader, cause string) i
 func TestWinnersFullSweepLoopSlowStartsAtTheFloor(t *testing.T) {
 	f := &fakeSweepSteps{batches: 4, failAbove: WinnersFullSweepMaxCopies}
 	loop, _ := newSweepLoop(t, f, 0)
-	if _, legacy, err := loop.run(context.Background()); err != nil || legacy {
-		t.Fatalf("run = legacy %v, %v", legacy, err)
+	if _, err := loop.run(context.Background()); err != nil {
+		t.Fatalf("run = %v", err)
 	}
 	if f.attempts[0] != WinnersFullSweepMinCopies {
 		t.Fatalf("first batch budget = %d, want the floor %d", f.attempts[0], WinnersFullSweepMinCopies)
@@ -106,8 +106,8 @@ func TestWinnersFullSweepLoopHalvesOnStatementTimeoutAndCommits(t *testing.T) {
 	for _, pinned := range []int64{0, WinnersFullSweepMaxCopies} {
 		f := &fakeSweepSteps{batches: 6, failAbove: n}
 		loop, reader := newSweepLoop(t, f, pinned)
-		if _, legacy, err := loop.run(context.Background()); err != nil || legacy {
-			t.Fatalf("pinned %d: run = legacy %v, %v", pinned, legacy, err)
+		if _, err := loop.run(context.Background()); err != nil {
+			t.Fatalf("pinned %d: run = %v", pinned, err)
 		}
 		if f.done != f.batches {
 			t.Fatalf("pinned %d: committed %d batches, want %d", pinned, f.done, f.batches)
@@ -129,7 +129,7 @@ func TestWinnersFullSweepLoopHalvesOnStatementTimeoutAndCommits(t *testing.T) {
 func TestWinnersFullSweepLoopErrorsAtTheFloor(t *testing.T) {
 	f := &fakeSweepSteps{batches: 3, failAbove: 0}
 	loop, reader := newSweepLoop(t, f, WinnersFullSweepMaxCopies)
-	_, _, err := loop.run(context.Background())
+	_, err := loop.run(context.Background())
 	if err == nil {
 		t.Fatalf("an always-failing batch returned no error")
 	}
@@ -160,7 +160,7 @@ func TestWinnersFullSweepLoopHalvesOnStepDeadline(t *testing.T) {
 	// ends only here, and the parent cancellation is never retried.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if _, _, err := loop.run(ctx); err != nil {
+	if _, err := loop.run(ctx); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if got := sweepHalvings(t, reader, telemetry.SupplyChainImpactWinnersFullSweepHalvingStepDeadline); got != 1 {
@@ -177,7 +177,7 @@ func TestWinnersFullSweepLoopDeadlineAtTheFloorIsAStatementTimeout(t *testing.T)
 	loop.deadline = 20 * time.Millisecond
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_, _, err := loop.run(ctx)
+	_, err := loop.run(ctx)
 	if err == nil || !strings.Contains(err.Error(), "failure class statement_timeout, cause step_deadline") {
 		t.Fatalf("err = %v, want the statement_timeout class with the step_deadline cause", err)
 	}
@@ -206,7 +206,7 @@ func TestWinnersFullSweepLoopDoesNotRetryOtherFailures(t *testing.T) {
 			pinned: WinnersFullSweepMaxCopies, deadline: time.Second, instruments: instruments,
 			logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		}
-		if _, _, err := loop.run(context.Background()); !errors.Is(err, stepErr) {
+		if _, err := loop.run(context.Background()); !errors.Is(err, stepErr) {
 			t.Fatalf("%s: err = %v, want the step error", name, err)
 		}
 		if calls != 1 {
@@ -229,7 +229,7 @@ func TestWinnersFullSweepLoopDoesNotRetryOtherFailures(t *testing.T) {
 		pinned: WinnersFullSweepMaxCopies, deadline: time.Second,
 		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
-	if _, _, err := loop.run(ctx); err == nil || calls != 1 {
+	if _, err := loop.run(ctx); err == nil || calls != 1 {
 		t.Fatalf("cancelled call: err = %v after %d steps, want an error after 1", err, calls)
 	}
 }
@@ -240,7 +240,7 @@ func TestWinnersFullSweepLoopDoesNotRetryOtherFailures(t *testing.T) {
 func TestWinnersFullSweepLoopRecordsProgressGauges(t *testing.T) {
 	f := &fakeSweepSteps{batches: 2, failAbove: WinnersFullSweepMaxCopies}
 	loop, reader := newSweepLoop(t, f, 0)
-	if _, _, err := loop.run(context.Background()); err != nil {
+	if _, err := loop.run(context.Background()); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if got := sweepGauge(t, reader, "eshu_dp_supply_chain_impact_winners_full_sweep_in_progress"); got != 0 {

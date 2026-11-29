@@ -76,7 +76,8 @@ const winnersFullSweepTable = "supply_chain_impact_winners_full_sweep"
 // winnersFullSweepColumns is the sweep row in scanWinnersFullSweep order.
 const winnersFullSweepColumns = `full_id, target_contract_version, s_start, prev_watermark, supports_ready,
     cursor_package_id, cursor_repository_id, cursor_subject_digest, cursor_c0, cursor_advisory_id, ranges_done,
-    batches_done, copies_scanned, identifiers, marks_drained, inserted, updated, deleted, unchanged, started_at`
+    batches_done, copies_scanned, identifiers, marks_drained, inserted, updated, deleted, unchanged, started_at,
+    reason, drained_by_source::text`
 
 // selectWinnersFullSweepSQL reads the sweep row, creating it on first use
 // (#7961: the migration stays DDL only). The CTE's insert is invisible to
@@ -95,8 +96,8 @@ WHERE singleton = 1`
 
 // startWinnersFullSweepSQL starts a sweep by compare-and-set on the full_id
 // the caller read: $2 target contract, $3 S_start, $4 previous watermark, $5
-// the supports-ready gate the sweep pins. It resets the cursor, the
-// ranges-done flag and the counters, so a restarted sweep (a newer target or
+// the supports-ready gate the sweep pins, $6 the start reason. It resets the
+// cursor, the ranges-done flag, the counters and the drained tally, so a restarted sweep (a newer target or
 // a flipped gate) never resumes the cursor of the sweep it replaces. Zero
 // rows means another pod started or finished one first.
 const startWinnersFullSweepSQL = `
@@ -106,6 +107,8 @@ UPDATE ` + winnersFullSweepTable + ` SET
     s_start = $3::timestamptz,
     prev_watermark = $4::timestamptz,
     supports_ready = $5::boolean,
+    reason = $6::text,
+    drained_by_source = '{}'::jsonb,
     cursor_package_id = NULL, cursor_repository_id = NULL, cursor_subject_digest = NULL,
     cursor_c0 = NULL, cursor_advisory_id = NULL, ranges_done = FALSE,
     batches_done = 0, copies_scanned = 0, identifiers = 0, marks_drained = 0,
@@ -126,7 +129,8 @@ const winnersFullSweepCursorMatch = `WHERE singleton = 1
       IS NOT DISTINCT FROM ROW($2::text, $3::text, $4::text, $5::text, $6::text)`
 
 // advanceWinnersFullSweepSQL moves the cursor from $2..$6 to $7..$11 and
-// adds the batch counts $12..$18. $19 marks the batch that read the open last
+// adds the batch counts $12..$18 and sets the drained tally to $20 (the
+// caller's running sum by capture source). $19 marks the batch that read the open last
 // range: it sets ranges_done (the cursor is then NULL), so a pod that dies
 // before the final transaction leaves "only the final stamp is left", never
 // a NULL cursor that reads as "start over" (#11119 review P2-1). It runs last
@@ -147,6 +151,7 @@ UPDATE ` + winnersFullSweepTable + ` SET
     updated = updated + $16::bigint,
     deleted = deleted + $17::bigint,
     unchanged = unchanged + $18::bigint,
+    drained_by_source = $20::jsonb,
     updated_at = clock_timestamp()
 ` + winnersFullSweepCursorMatch + `
   AND NOT ranges_done
@@ -154,13 +159,16 @@ RETURNING ` + winnersFullSweepColumns
 
 // finishWinnersFullSweepSQL ends the sweep in the final transaction, after
 // the watermark and contract stamps: it clears the running state and
-// records the completed sweep. It matches only a sweep whose ranges are all
-// done, so a final transaction can never close a sweep mid-walk.
+// records the completed sweep, including last_full_s_start (the S_start
+// that discharges the supports-ready full_needed, round-3 ruling decision 3;
+// SET reads the pre-update s_start). It matches only a sweep whose ranges
+// are all done, so a final transaction can never close a sweep mid-walk.
 const finishWinnersFullSweepSQL = `
 UPDATE ` + winnersFullSweepTable + ` SET
     last_full_completed_at = clock_timestamp(),
     last_full_seconds = EXTRACT(EPOCH FROM clock_timestamp() - started_at)::double precision,
     last_full_batches = batches_done,
+    last_full_s_start = s_start,
     target_contract_version = NULL, s_start = NULL, supports_ready = NULL,
     cursor_package_id = NULL, cursor_repository_id = NULL, cursor_subject_digest = NULL,
     cursor_c0 = NULL, cursor_advisory_id = NULL, ranges_done = FALSE,
@@ -187,6 +195,11 @@ type winnersFullSweep struct {
 	BatchesDone int64
 	Counts      winnersFullSweepCounts
 	StartedAt   time.Time
+	// Reason is the start reason of the sweep row (kept after the finish).
+	Reason string
+	// DrainedBySource sums the dirty_version of the marks the committed
+	// batches drained, by capture source.
+	DrainedBySource winnersCaptureTally
 }
 
 // winnersFullSweepCounts are the per-sweep (and per-batch) totals.
@@ -201,6 +214,9 @@ type winnersFullSweepAdvance struct {
 	// Last marks the batch over the open last range; Hi is then nil.
 	Last   bool
 	Counts winnersFullSweepCounts
+	// Drained is the sweep's drained tally after this batch: the row's
+	// DrainedBySource plus the batch's drains.
+	Drained winnersCaptureTally
 }
 
 // scanWinnersFullSweep scans one row of winnersFullSweepColumns.
@@ -211,13 +227,20 @@ func scanWinnersFullSweep(rows db.Rows) (winnersFullSweep, error) {
 		sStart, prev, started           sql.NullTime
 		ready                           sql.NullBool
 		pkg, repo, digest, c0, advisory sql.NullString
+		reason, drained                 sql.NullString
 		c                               = &out.Counts
 	)
 	if err := rows.Scan(&out.FullID, &target, &sStart, &prev, &ready, &pkg, &repo, &digest, &c0, &advisory,
 		&out.RangesDone, &out.BatchesDone, &c.Copies, &c.Identifiers, &c.Drained, &c.Inserted, &c.Updated, &c.Deleted, &c.Unchanged,
-		&started); err != nil {
+		&started, &reason, &drained); err != nil {
 		return winnersFullSweep{}, err
 	}
+	out.Reason = reason.String
+	tally, err := decodeWinnersCaptureTally(drained.String)
+	if err != nil {
+		return winnersFullSweep{}, fmt.Errorf("decode winners full sweep drained tally: %w", err)
+	}
+	out.DrainedBySource = tally
 	out.TargetContract, out.Running, out.SupportsReady = target.Int64, sStart.Valid, ready.Bool
 	out.SStart, out.PrevWatermark, out.StartedAt = sStart.Time.UTC(), prev.Time.UTC(), started.Time.UTC()
 	if pkg.Valid {
@@ -265,14 +288,14 @@ func readWinnersFullSweep(ctx context.Context, q db.Queryer) (winnersFullSweep, 
 // startWinnersFullSweep starts a sweep over the row read at fullID. nil
 // means another pod moved the row first.
 func startWinnersFullSweep(ctx context.Context, tx db.Transaction, fullID, target int64,
-	sStart, prev time.Time, supportsReady bool,
+	sStart, prev time.Time, supportsReady bool, reason string,
 ) (*winnersFullSweep, error) {
 	var prevArg any
 	if !prev.IsZero() {
 		prevArg = prev
 	}
 	return queryWinnersFullSweepRow(ctx, tx, "start", startWinnersFullSweepSQL,
-		fullID, target, sStart, prevArg, supportsReady)
+		fullID, target, sStart, prevArg, supportsReady, reason)
 }
 
 // advanceWinnersFullSweep runs one batch's compare-and-set. A nil Hi writes
@@ -283,7 +306,11 @@ func advanceWinnersFullSweep(ctx context.Context, tx db.Transaction, a winnersFu
 	args = append(args, winnersAuditCursorArgs(a.Lo)...)
 	args = append(args, winnersAuditCursorArgs(a.Hi)...)
 	c := a.Counts
-	args = append(args, c.Copies, c.Identifiers, c.Drained, c.Inserted, c.Updated, c.Deleted, c.Unchanged, a.Last)
+	drained, err := encodeWinnersCaptureTally(a.Drained)
+	if err != nil {
+		return nil, fmt.Errorf("encode winners full sweep drained tally: %w", err)
+	}
+	args = append(args, c.Copies, c.Identifiers, c.Drained, c.Inserted, c.Updated, c.Deleted, c.Unchanged, a.Last, drained)
 	return queryWinnersFullSweepRow(ctx, tx, "advance", advanceWinnersFullSweepSQL, args...)
 }
 

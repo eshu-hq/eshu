@@ -82,7 +82,12 @@ func TestWinnersFullSweepRangeDrainsOnlyFactMarksOfTheDirtyLog(t *testing.T) {
 		if strings.Contains(stmt, "DELETE FROM "+winnersStagingTable) {
 			t.Fatalf("%s range deletes staging; staging folds through the bounded collapse", name)
 		}
-		if strings.Contains(stmt, "kind = 'scope'") {
+		// The NVD trip tally (winnersDirtyTallyCTEs) names the scope-row
+		// predicate over the deleted rows; outside it no clause may.
+		if !strings.Contains(stmt, winnersDirtyTallyCTEs) {
+			t.Fatalf("%s range drains without the NVD trip tally", name)
+		}
+		if strings.Contains(strings.Replace(stmt, winnersDirtyTallyCTEs, "", 1), "kind = 'scope'") {
 			t.Fatalf("%s range touches scope marks", name)
 		}
 		mid := winnersFullSweepCTE(t, stmt, "drained_mid")

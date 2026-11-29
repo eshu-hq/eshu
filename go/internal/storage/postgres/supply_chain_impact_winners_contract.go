@@ -12,6 +12,7 @@ import (
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // The winners contract (#11117 A). A full resweep records, in the transaction
@@ -256,12 +257,15 @@ var supplyChainImpactWinnersContractPins = map[int64]string{
 	// v8 (#11119): the full runs as the bounded full sweep, start, short
 	// batches and one final stamp over a persisted identifier-edged cursor.
 	// The pinned set adds the batch range probe, which stages each batch's
-	// candidate copies and drains the fact marks of its interval: the
-	// drains change which marks a full consumes, so the ruling forbids a
-	// same-version re-pin. The winner select, rank and apply bodies and the
-	// TOP-1 keyed statements are unchanged. Every instance runs one full
-	// after the roll; stored v7 (or lower) starts the sweep.
-	8: "679e0c37b069bdcac0694c7a593e5f63e3f251ab5740b8123cb1a4187e833060",
+	// candidate copies and drains the fact marks of its interval with the
+	// NVD trip tally, and the scope-mark record at the start and the
+	// recorded-set drain in the final transaction (round-3 ruling decision
+	// 4): the drains change which marks a full consumes, so the ruling
+	// forbids a same-version re-pin of an earlier version. v8 is unreleased,
+	// so its pin moves with the branch. The winner select, rank and apply
+	// bodies and the TOP-1 keyed statements are unchanged. Every instance
+	// runs one full after the roll; stored v7 (or lower) starts the sweep.
+	8: "8d8df35fbecfb8158a381760bbc7cfdde0e5a890799bd4071e8d3e0255dc99b8",
 }
 
 // supplyChainImpactWinnersContractStatements returns, in a fixed order, the
@@ -402,38 +406,41 @@ func stampWinnersContract(ctx context.Context, tx db.Transaction) error {
 	return nil
 }
 
-// ResweepWinnersUnlessCurrent runs the full resweep of ResweepWinners unless
-// the stored contract version, read in the same transaction after the resweep
-// lock is held, is already at or above this binary's. Under READ COMMITTED
-// that read takes a snapshot after the lock, so it sees a full another
-// instance committed while this one waited for the lease: the maintainer's
-// per-tick decision read can be stale, this read cannot. Then it writes
-// nothing and returns Skipped with ContractCurrent.
+// ResweepWinnersUnlessCurrent runs the guarded full unless the stored
+// contract version, read in the same transaction after the resweep lock is
+// held, is already at or above this binary's. Under READ COMMITTED that read
+// takes a snapshot after the lock, so it sees a full another instance
+// committed while this one waited for the lease: the maintainer's per-tick
+// decision read can be stale, this read cannot. Then it writes nothing and
+// returns Skipped with ContractCurrent.
 //
-// While the supports-ready gate is open it runs as the bounded full sweep
-// (#11119): short start, batch and final transactions over a persisted
-// cursor, so a pod roll loses at most one batch and the next call, on any
-// pod, resumes at the cursor. A running sweep of this binary's contract
-// continues whatever the stored contract says. With the gate closed it runs
-// the single-transaction full: the closed-gate key space has no
-// identifier-edged cursor yet.
+// The full runs as the bounded full sweep (#11119): short start, batch and
+// final transactions over a persisted cursor, so a pod roll loses at most one
+// batch and the next call, on any pod, resumes at the cursor. While the
+// supports-ready gate is closed it writes nothing and returns Skipped with
+// SupportsNotReady, aborting a running sweep (round-3 ruling decision 1); it
+// never runs the single-transaction full.
 func (s SupplyChainImpactWinnersStore) ResweepWinnersUnlessCurrent(ctx context.Context) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
-	result, legacy, err := s.sweepWinnersFull(ctx, winnersFullUnlessCurrent)
-	if err != nil || !legacy {
-		return result, err
-	}
-	return s.resweepFull(ctx, winnersFullUnlessCurrent)
+	return s.sweepWinnersFull(ctx, winnersFullSweepRequest{guard: winnersFullUnlessCurrent})
 }
 
-// ResweepWinnersUnlessNewer runs the full resweep of ResweepWinners unless the
-// stored contract version, read in the same transaction after the resweep lock
-// is held, is above this binary's. Then it writes nothing and returns Skipped
-// with StoodDown, as the keyed tick does. A current contract still runs: this is
-// the supports-ready full (#10880 PR-C1), which rebuilds the current contract
-// from the supports table, and it must not stamp this binary's older contract
-// over a newer binary's that committed after the maintainer's decision read.
+// ResweepWinnersUnlessNewer runs the supports-ready full (#10880 PR-C1) unless
+// the stored contract version, read in the same transaction after the
+// resweep lock is held, is above this binary's: then it writes nothing and
+// returns Skipped with StoodDown, as the keyed tick does. A current contract
+// still runs, because this full rebuilds the current contract from the
+// supports table, and it must not stamp this binary's older contract over a
+// newer binary's that committed after the maintainer's decision read.
+//
+// It runs as the bounded full sweep with the start reason supports_ready
+// (round-3 ruling decision 3): the start re-reads full_needed under the lock
+// and starts only while it is still true, a running sweep continues, and the
+// finish records last_full_s_start, which discharges full_needed.
 func (s SupplyChainImpactWinnersStore) ResweepWinnersUnlessNewer(ctx context.Context) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
-	return s.resweepFull(ctx, winnersFullUnlessNewer)
+	return s.sweepWinnersFull(ctx, winnersFullSweepRequest{
+		guard:  winnersFullUnlessNewer,
+		reason: telemetry.SupplyChainImpactWinnersFullReasonSupportsReady,
+	})
 }
 
 // winnersFullGuard is what the full's contract re-read under the resweep lock
@@ -441,8 +448,9 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersUnlessNewer(ctx context.Con
 type winnersFullGuard int
 
 const (
-	// winnersFullUnguarded reads no contract (ResweepWinners).
-	winnersFullUnguarded winnersFullGuard = iota
+	// The zero value is no guard; no sweep request uses it (ResweepWinners,
+	// the only unguarded full, reads no contract).
+	_ winnersFullGuard = iota
 	// winnersFullUnlessCurrent stops on a stored version at or above the
 	// binary's (ResweepWinnersUnlessCurrent, #11117).
 	winnersFullUnlessCurrent

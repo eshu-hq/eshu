@@ -227,19 +227,19 @@ func (s SupplyChainImpactWinnersStore) WithLogger(logger *slog.Logger) SupplyCha
 // an error the result is the zero value and nothing was written.
 //
 // The full records this binary's winners contract in the same transaction
-// (#11117); ResweepWinnersUnlessCurrent and ResweepWinnersUnlessNewer are the
-// guarded variants the maintainer runs.
+// (#11117). No maintainer route reaches it (#11119 round-3 ruling decision
+// 1): ResweepWinnersUnlessCurrent, ResweepWinnersUnlessNewer and the keyed
+// cap run the bounded full sweep, and TestResweepFullHasOneCaller keeps
+// ResweepWinners the only caller of resweepFull.
 func (s SupplyChainImpactWinnersStore) ResweepWinners(
 	ctx context.Context,
 ) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
-	return s.resweepFull(ctx, winnersFullUnguarded)
+	return s.resweepFull(ctx)
 }
 
-// resweepFull is the full resweep behind ResweepWinners and its guarded
-// variants; guard decides what the contract re-read under the lock stops.
+// resweepFull is the single-transaction full behind ResweepWinners.
 func (s SupplyChainImpactWinnersStore) resweepFull(
 	ctx context.Context,
-	guard winnersFullGuard,
 ) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
 	var none supplychaincore.SupplyChainImpactWinnersResweep
 	if s.DB == nil {
@@ -268,15 +268,6 @@ func (s SupplyChainImpactWinnersStore) resweepFull(
 	}
 	if !claimed {
 		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true}, nil
-	}
-	if guard != winnersFullUnguarded {
-		stored, err := readWinnersContract(ctx, tx)
-		if err != nil {
-			return none, err
-		}
-		if stop, ok := guard.stopsOn(stored); ok {
-			return stop, nil
-		}
 	}
 	stamp, err := scanWinnersTime(ctx, tx, selectWinnersKeyedTickClockSQL, "read supply chain impact winners full resweep clock")
 	if err != nil {

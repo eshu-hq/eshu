@@ -118,9 +118,15 @@ const (
 	// version for the next tick), and runs the winner select and the row
 	// writes of one keyed apply statement.
 	SupplyChainImpactWinnersPhaseApply = "apply"
-	// SupplyChainImpactWinnersPhaseFullRebuild is the whole-table rebuild a tick
-	// ran in place of the keyed build and apply because it went over the cap.
+	// SupplyChainImpactWinnersPhaseFullRebuild was the whole-table rebuild a
+	// tick ran in place of the keyed build and apply because it went over the
+	// cap. No tick emits it since #11119: an over-cap tick starts the bounded
+	// full sweep instead (SupplyChainImpactWinnersPhaseSweepStart).
 	SupplyChainImpactWinnersPhaseFullRebuild = "full_rebuild"
+	// SupplyChainImpactWinnersPhaseSweepStart is an over-cap tick starting
+	// the bounded full sweep in its own transaction (#11119 rule B): the sweep
+	// row read, the start compare-and-set and the scope-mark record.
+	SupplyChainImpactWinnersPhaseSweepStart = "sweep_start"
 	// SupplyChainImpactWinnersPhaseStamp is the watermark stamp of a tick that
 	// consumed nothing.
 	SupplyChainImpactWinnersPhaseStamp = "stamp"

@@ -37,6 +37,7 @@ func TestWinnersFullSweepBatchStatementsNeverStampWatermarkOrContract(t *testing
 func TestWinnersFullSweepSetsOnlyLockAndStatementTimeout(t *testing.T) {
 	set := regexp.MustCompile(`(?i)\bSET\s+(LOCAL\s+)?([a-z_]+)`)
 	stmts := append(winnersFullSweepBatchStatements(), winnersFullSweepControlStatements()...)
+	stmts = append(stmts, winnersFullSweepMarkStatements()...)
 	for i, stmt := range stmts {
 		for _, m := range set.FindAllStringSubmatch(stmt, -1) {
 			name := strings.ToLower(m[2])
@@ -44,7 +45,9 @@ func TestWinnersFullSweepSetsOnlyLockAndStatementTimeout(t *testing.T) {
 			case "lock_timeout", "statement_timeout", "transaction":
 			default:
 				// UPDATE ... SET col = ... is a column list, not a GUC.
-				if strings.Contains(strings.ToUpper(stmt), "UPDATE ") {
+				// So is INSERT ... ON CONFLICT DO UPDATE SET (the NVD
+				// trip tally the drains carry).
+				if upper := strings.ToUpper(stmt); strings.Contains(upper, "UPDATE ") || strings.Contains(upper, "DO UPDATE\n") {
 					continue
 				}
 				t.Fatalf("sweep statement %d sets %q; only lock_timeout and statement_timeout are allowed", i, name)
@@ -176,7 +179,7 @@ func TestWinnersFullSweepStartAndFinishLostRaceReturnNil(t *testing.T) {
 	ctx := context.Background()
 	tx := &fullSweepCASTx{}
 	started, err := startWinnersFullSweep(ctx, tx, 3, SupplyChainImpactWinnersContractVersion,
-		time.Unix(100, 0).UTC(), time.Time{}, true)
+		time.Unix(100, 0).UTC(), time.Time{}, true, "contract_version")
 	if err != nil || started != nil {
 		t.Fatalf("start lost race = %+v, %v; want nil, nil", started, err)
 	}

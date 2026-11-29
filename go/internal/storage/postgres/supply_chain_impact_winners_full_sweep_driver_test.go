@@ -6,8 +6,10 @@ package postgres
 import (
 	"database/sql"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -20,8 +22,8 @@ import (
 // TestPlanWinnersFullSweepStep pins the sweep routing under the lock, after
 // the guard let the full run: a running sweep of this contract continues;
 // a newer target stands down; an older target, a flipped gate or a moved
-// watermark restarts; a closed gate runs the single-transaction full; with no
-// sweep running the guard decides.
+// watermark restarts; a closed gate writes nothing (round-3 ruling decision
+// 1: no single-transaction full); with no sweep running the guard decides.
 func TestPlanWinnersFullSweepStep(t *testing.T) {
 	binary := SupplyChainImpactWinnersContractVersion
 	prev := time.Unix(1000, 0).UTC()
@@ -45,12 +47,12 @@ func TestPlanWinnersFullSweepStep(t *testing.T) {
 		{"gate pinned closed restarts on an open gate", with(func(s *winnersFullSweep) { s.SupportsReady = false }), stale, true, prev, winnersFullSweepPlanStart},
 		{"moved watermark restarts", running, stale, true, prev.Add(time.Second), winnersFullSweepPlanStart},
 		{"watermark created mid-sweep restarts", with(func(s *winnersFullSweep) { s.PrevWatermark = time.Time{} }), stale, true, prev, winnersFullSweepPlanStart},
-		{"gate closed mid-sweep runs the legacy full", running, stale, false, prev, winnersFullSweepPlanLegacy},
+		{"gate closed mid-sweep writes nothing but the abort", running, stale, false, prev, winnersFullSweepPlanNotReady},
 		{"idle and current stops", winnersFullSweep{}, current, true, prev, winnersFullSweepPlanStop},
 		{"idle and newer stands down", winnersFullSweep{}, newer, true, prev, winnersFullSweepPlanStandDown},
 		{"idle and stale starts", winnersFullSweep{}, stale, true, prev, winnersFullSweepPlanStart},
 		{"idle with no watermark starts", winnersFullSweep{}, supplychaincore.SupplyChainImpactWinnersContract{BinaryVersion: binary}, true, time.Time{}, winnersFullSweepPlanStart},
-		{"idle, stale, gate closed runs the legacy full", winnersFullSweep{}, stale, false, prev, winnersFullSweepPlanLegacy},
+		{"idle, stale, gate closed writes nothing", winnersFullSweep{}, stale, false, prev, winnersFullSweepPlanNotReady},
 	}
 	for _, tc := range cases {
 		if got := planWinnersFullSweepStep(tc.sweep, tc.stored, winnersFullUnlessCurrent, tc.ready, tc.watermark); got != tc.want {
@@ -89,15 +91,15 @@ func (r *fullSweepRow) Scan(dest ...any) error {
 // swapped destinations fail (#11119 review P1-3).
 func TestScanWinnersFullSweepColumnOrder(t *testing.T) {
 	cols := strings.Split(strings.Join(strings.Fields(winnersFullSweepColumns), " "), ", ")
-	if len(cols) != 20 {
-		t.Fatalf("winnersFullSweepColumns has %d columns, want 20: %v", len(cols), cols)
+	if len(cols) != 22 {
+		t.Fatalf("winnersFullSweepColumns has %d columns, want 22: %v", len(cols), cols)
 	}
 	s0, s1, s2 := time.Unix(10, 0).UTC(), time.Unix(20, 0).UTC(), time.Unix(30, 0).UTC()
 	row := &fullSweepRow{values: []any{
 		int64(9), int64(8), s0, s1, true,
 		"pkg", "repo", "digest", "c0", "adv", true,
 		int64(1), int64(2), int64(3), int64(4), int64(5), int64(6), int64(7), int64(11),
-		s2,
+		s2, "keyed_cap", `{"activation": 12, "fact_upsert": 13}`,
 	}}
 	got, err := scanWinnersFullSweep(row)
 	if err != nil {
@@ -108,13 +110,16 @@ func TestScanWinnersFullSweepColumnOrder(t *testing.T) {
 		Cursor:     &WinnersAuditRangeIdent{"pkg", "repo", "digest", "c0", "adv"},
 		RangesDone: true, BatchesDone: 1,
 		Counts:    winnersFullSweepCounts{Copies: 2, Identifiers: 3, Drained: 4, Inserted: 5, Updated: 6, Deleted: 7, Unchanged: 11},
-		StartedAt: s2,
+		StartedAt: s2, Reason: "keyed_cap",
 	}
 	if got.Cursor == nil || *got.Cursor != *want.Cursor {
 		t.Fatalf("cursor = %+v, want %+v", got.Cursor, want.Cursor)
 	}
-	got.Cursor, want.Cursor = nil, nil
-	if got != want {
+	if !maps.Equal(got.DrainedBySource, winnersCaptureTally{"activation": 12, "fact_upsert": 13}) {
+		t.Fatalf("drained tally = %v", got.DrainedBySource)
+	}
+	got.Cursor, want.Cursor, got.DrainedBySource = nil, nil, nil
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("scan = %+v\nwant %+v", got, want)
 	}
 }
@@ -180,9 +185,11 @@ func winnersDirtyLogWriterFiles(sources map[string]string) []string {
 // winnersDirtyLogLockedWriters are the files whose dirty-log writes all run
 // after claimSupplyChainImpactWinnersResweep in the same transaction: the
 // staging collapse (keyed tick and sweep batch), the keyed settle drains and
-// scope-remainder convert, and the sweep range drain. The capture functions
+// scope-remainder convert, the sweep range drain, and the sweep final
+// transaction's recorded scope-mark drain. The capture functions
 // write staging only since migration 310 (latest definitions 310 and 355).
 var winnersDirtyLogLockedWriters = []string{
+	"supply_chain_impact_winners_full_sweep_marks.go",
 	"supply_chain_impact_winners_full_sweep_range.go",
 	"supply_chain_impact_winners_keyed_settle_sql.go",
 	"supply_chain_impact_winners_staging_collapse.go",
@@ -230,6 +237,10 @@ func convertAssignForTest(dest, value any) error {
 		*d = value.(int64)
 	case *bool:
 		*d = value.(bool)
+	case *time.Time:
+		*d = value.(time.Time)
+	case *string:
+		*d = value.(string)
 	default:
 		return fmt.Errorf("unsupported scan destination %T", dest)
 	}

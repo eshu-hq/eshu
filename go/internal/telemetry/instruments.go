@@ -1565,7 +1565,7 @@ type Instruments struct {
 	SupplyChainImpactWinnersStandDowns          metric.Int64Counter
 	// SupplyChainImpactWinnersFullSweep* are the bounded full sweep's
 	// signals (#11119): batch wall time, resweep-lock wait, starts,
-	// finishes, budget halvings, and the in-progress, batches-done and
+	// finishes, budget halvings, skips, aborts, and the in-progress, batches-done and
 	// copies-scanned gauges. See
 	// instruments_supply_chain_impact_winners_full_sweep.go.
 	SupplyChainImpactWinnersFullSweepBatchDuration metric.Float64Histogram
@@ -1573,6 +1573,8 @@ type Instruments struct {
 	SupplyChainImpactWinnersFullSweepStarts        metric.Int64Counter
 	SupplyChainImpactWinnersFullSweepFinishes      metric.Int64Counter
 	SupplyChainImpactWinnersFullSweepHalvings      metric.Int64Counter
+	SupplyChainImpactWinnersFullSweepSkips         metric.Int64Counter
+	SupplyChainImpactWinnersFullSweepAborts        metric.Int64Counter
 	SupplyChainImpactWinnersFullSweepInProgress    metric.Int64Gauge
 	SupplyChainImpactWinnersFullSweepBatchesDone   metric.Int64Gauge
 	SupplyChainImpactWinnersFullSweepCopiesScanned metric.Int64Gauge

@@ -73,16 +73,16 @@ type winnersFullSweepLoop struct {
 }
 
 // sweepWinnersFull runs the bounded full sweep for one maintainer call. It
-// returns a full-path result: the final step carries the sweep totals.
-// legacy reports that the gate is closed and the caller must run the
-// single-transaction full.
+// returns a full-path result (the final step carries the sweep totals) or a
+// Skipped result that wrote nothing but, at most, the abort of a running
+// sweep. No route falls back to the single-transaction full.
 func (s SupplyChainImpactWinnersStore) sweepWinnersFull(
 	ctx context.Context,
-	guard winnersFullGuard,
-) (result supplychaincore.SupplyChainImpactWinnersResweep, legacy bool, err error) {
+	req winnersFullSweepRequest,
+) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
 	loop := winnersFullSweepLoop{
 		step: func(ctx context.Context, budget int64) (winnersFullSweepOutcome, error) {
-			return s.stepWinnersFullSweep(ctx, guard, budget)
+			return s.stepWinnersFullSweep(ctx, req, budget)
 		},
 		pinned:      s.FullSweepCopies,
 		deadline:    winnersFullSweepStepDeadline,
@@ -101,7 +101,7 @@ func (s SupplyChainImpactWinnersStore) logger() *slog.Logger {
 }
 
 // run is the call loop; see the file comment.
-func (l winnersFullSweepLoop) run(ctx context.Context) (supplychaincore.SupplyChainImpactWinnersResweep, bool, error) {
+func (l winnersFullSweepLoop) run(ctx context.Context) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
 	budget := WinnersFullSweepMinCopies
 	if l.pinned > 0 {
 		budget = l.pinned
@@ -110,7 +110,7 @@ func (l winnersFullSweepLoop) run(ctx context.Context) (supplychaincore.SupplyCh
 	var waited time.Duration
 	for {
 		if err := ctx.Err(); err != nil {
-			return supplychaincore.SupplyChainImpactWinnersResweep{}, false, fmt.Errorf("bounded full winners sweep: %w", err)
+			return supplychaincore.SupplyChainImpactWinnersResweep{}, fmt.Errorf("bounded full winners sweep: %w", err)
 		}
 		started := time.Now()
 		out, err := l.runStep(ctx, budget)
@@ -118,25 +118,20 @@ func (l winnersFullSweepLoop) run(ctx context.Context) (supplychaincore.SupplyCh
 		if err != nil {
 			next, retry, err := l.retryBudget(ctx, err, budget)
 			if !retry {
-				return supplychaincore.SupplyChainImpactWinnersResweep{}, false, err
+				return supplychaincore.SupplyChainImpactWinnersResweep{}, err
 			}
 			budget = next
 			continue
 		}
+		if out.Aborted {
+			l.logAbort(ctx, out)
+			out.Sweep.Running = false
+		}
 		l.recordProgress(ctx, out)
 		switch out.Step {
-		case winnersFullSweepStepLegacy:
-			if out.Sweep.Running {
-				l.logger.WarnContext(ctx, "supply chain impact winners full sweep aborted",
-					slog.Int64("full_id", out.Sweep.FullID),
-					slog.String("cause", "supports_not_ready"),
-					slog.Int64("batches_done", out.Sweep.BatchesDone),
-					slog.Int64("copies_scanned", out.Sweep.Counts.Copies))
-			}
-			return supplychaincore.SupplyChainImpactWinnersResweep{}, true, nil
 		case winnersFullSweepStepFinished:
 			l.logFinish(ctx, out)
-			return out.Result, false, nil
+			return out.Result, nil
 		case winnersFullSweepStepBatch:
 			if l.pinned <= 0 {
 				budget = nextWinnersFullSweepBudget(budget, elapsed)
@@ -157,17 +152,21 @@ func (l winnersFullSweepLoop) run(ctx context.Context) (supplychaincore.SupplyCh
 			l.logStart(ctx, out)
 		case winnersFullSweepStepLostRace:
 		default:
-			if out.Result.Skipped && (out.Result.ContractCurrent || out.Result.StoodDown) {
-				return out.Result, false, nil
+			if out.SkipReason != telemetry.SupplyChainImpactWinnersFullSweepSkipLockBusy {
+				// The guard, the gate or an unproven start ended the call:
+				// it wrote nothing but, at most, the abort above.
+				l.instruments.RecordSupplyChainImpactWinnersFullSweepSkipped(ctx, out.SkipReason)
+				return out.Result, nil
 			}
 			busy++
 			if busy >= winnersFullSweepLockRetries {
 				l.instruments.RecordSupplyChainImpactWinnersFullSweepLockWait(ctx, waited, false)
-				return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true}, false, nil
+				l.instruments.RecordSupplyChainImpactWinnersFullSweepSkipped(ctx, out.SkipReason)
+				return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true}, nil
 			}
 			waitStart := time.Now()
 			if err := waitWinnersFullSweepRetry(ctx); err != nil {
-				return supplychaincore.SupplyChainImpactWinnersResweep{}, false, err
+				return supplychaincore.SupplyChainImpactWinnersResweep{}, err
 			}
 			waited += time.Since(waitStart)
 			continue
@@ -268,10 +267,24 @@ func (l winnersFullSweepLoop) recordProgress(ctx context.Context, out winnersFul
 		out.Sweep.BatchesDone, out.Sweep.Counts.Copies)
 }
 
+// logAbort logs and counts a running sweep a step ended without a stamp,
+// with its cause, so a silent restart never doubles the wall time unseen.
+func (l winnersFullSweepLoop) logAbort(ctx context.Context, out winnersFullSweepOutcome) {
+	l.instruments.RecordSupplyChainImpactWinnersFullSweepAbort(ctx, out.AbortCause)
+	l.logger.WarnContext(ctx, "supply chain impact winners full sweep aborted",
+		slog.Int64("full_id", out.Sweep.FullID),
+		slog.String("cause", out.AbortCause),
+		slog.String("reason", out.Sweep.Reason),
+		slog.Int64("batches_done", out.Sweep.BatchesDone),
+		slog.Int64("copies_scanned", out.Sweep.Counts.Copies))
+}
+
 // logStart logs a committed start; a restart names the cause.
 func (l winnersFullSweepLoop) logStart(ctx context.Context, out winnersFullSweepOutcome) {
 	attrs := []any{
 		slog.Int64("full_id", out.Sweep.FullID),
+		slog.String("reason", out.Sweep.Reason),
+		slog.Int64("scope_marks_recorded", out.ScopeMarksRecorded),
 		slog.Int64("target_contract_version", out.Sweep.TargetContract),
 		slog.Int64("stored_contract_version", out.StoredContract),
 		slog.Time("s_start", out.Sweep.SStart),

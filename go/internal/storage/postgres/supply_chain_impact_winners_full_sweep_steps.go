@@ -34,8 +34,9 @@ CREATE TEMP TABLE winners_keyed_narrow (fact_id text, scope_id text, generation_
 `
 
 // abortWinnersFullSweepSQL ends a running sweep without a stamp: the gate
-// closed mid-sweep, and the single-transaction full that runs next rebuilds
-// and stamps the whole table.
+// closed mid-sweep, or a restart the call cannot prove its start reason for.
+// It deletes no mark: the next start is a new sweep from a NULL cursor that
+// records its own scope-mark set.
 const abortWinnersFullSweepSQL = `
 UPDATE ` + winnersFullSweepTable + ` SET
     target_contract_version = NULL, s_start = NULL, supports_ready = NULL,
@@ -61,6 +62,8 @@ type winnersFullSweepRange struct {
 	Copies   int64
 	Idents   int64
 	Drained  int64
+	// BySource is the drained marks by capture source.
+	BySource winnersCaptureTally
 }
 
 // runWinnersFullSweepRange runs the range statement for the sweep's cursor.
@@ -78,12 +81,16 @@ func runWinnersFullSweepRange(ctx context.Context, tx db.Transaction, cursor *Wi
 		return out, fmt.Errorf("read bounded full winners sweep range: statement returned no row")
 	}
 	var hi [5]*string
+	var bySource string
 	if err := rows.Scan(&out.Entries, &out.IsLast, &out.Oversize, &hi[0], &hi[1], &hi[2], &hi[3], &hi[4],
-		&out.Copies, &out.Idents, &out.Drained); err != nil {
+		&out.Copies, &out.Idents, &out.Drained, &bySource); err != nil {
 		return out, fmt.Errorf("scan bounded full winners sweep range: %w", err)
 	}
 	if err := rows.Err(); err != nil {
 		return out, fmt.Errorf("read bounded full winners sweep range: %w", err)
+	}
+	if out.BySource, err = decodeWinnersCaptureTally(bySource); err != nil {
+		return out, fmt.Errorf("decode bounded full winners sweep range drained tally: %w", err)
 	}
 	out.Hi = winnersFullSweepRangeCursor(out.IsLast, hi)
 	return out, nil
@@ -153,6 +160,7 @@ func (s SupplyChainImpactWinnersStore) batchWinnersFullSweepStep(
 	}
 	advanced, err := advanceWinnersFullSweep(ctx, tx, winnersFullSweepAdvance{
 		FullID: sweep.FullID, Lo: sweep.Cursor, Hi: rng.Hi, Last: rng.IsLast, Counts: counts,
+		Drained: addWinnersCaptureTally(sweep.DrainedBySource, rng.BySource),
 	})
 	if err != nil {
 		return none, err
@@ -199,6 +207,13 @@ func (s SupplyChainImpactWinnersStore) finishWinnersFullSweepStep(
 	if _, err := collapseWinnersStaging(ctx, tx, int64(s.StagingCollapseMaxRows)); err != nil {
 		return none, err
 	}
+	// The recorded scope marks are deleted before the stamp reads the
+	// residual minimum (round-3 ruling decision 4), so the stamp is capped
+	// only under the marks this sweep did not cover.
+	scopeTally, err := drainWinnersFullSweepScopeMarks(ctx, tx, sweep.FullID)
+	if err != nil {
+		return none, err
+	}
 	previous, err := readWinnersPreStampWatermark(ctx, tx)
 	if err != nil {
 		return none, err
@@ -219,7 +234,7 @@ func (s SupplyChainImpactWinnersStore) finishWinnersFullSweepStep(
 	if finished == nil {
 		return winnersFullSweepOutcome{Step: winnersFullSweepStepLostRace, Sweep: sweep}, nil
 	}
-	result := winnersFullSweepResult(sweep)
+	result := winnersFullSweepResult(sweep, scopeTally)
 	result.PreviousWatermark = previous
 	if result.Remaining, result.RemainingUpperBound, err = countWinnersFullResidual(ctx, tx); err != nil {
 		return none, err
@@ -241,12 +256,16 @@ func (s SupplyChainImpactWinnersStore) finishWinnersFullSweepStep(
 	}, nil
 }
 
-// winnersFullSweepResult maps the sweep totals to the full-path result.
-func winnersFullSweepResult(sweep winnersFullSweep) supplychaincore.SupplyChainImpactWinnersResweep {
+// winnersFullSweepResult maps the sweep totals to the full-path result: the
+// batches' drained marks plus the final scope drain, in total and as the
+// trigger-owned sources the maintainer counts at consume.
+func winnersFullSweepResult(sweep winnersFullSweep, scopeTally winnersCaptureTally) supplychaincore.SupplyChainImpactWinnersResweep {
 	c := sweep.Counts
+	tally := addWinnersCaptureTally(sweep.DrainedBySource, scopeTally)
 	return supplychaincore.SupplyChainImpactWinnersResweep{
 		Path:     telemetry.SupplyChainImpactWinnersPathFull,
 		Inserted: c.Inserted, Updated: c.Updated, Deleted: c.Deleted, Unchanged: c.Unchanged,
-		Identifiers: c.Drained,
+		Identifiers:     tally.total(),
+		TriggerCaptured: tally.triggerSources(),
 	}
 }

@@ -307,6 +307,11 @@ func winnersFullChunkContractStatements() []string {
 		// covers.
 		winnersFullSweepFirstRangeSQL,
 		winnersFullSweepNextRangeSQL,
+		// The scope-mark record at the start and the recorded-set drain in
+		// the final transaction (#11119 round-3 ruling decision 4): they
+		// decide which scope marks a full consumes.
+		recordWinnersFullSweepScopeMarksSQL,
+		deleteWinnersFullSweepScopeMarksSQL,
 	}
 }
 

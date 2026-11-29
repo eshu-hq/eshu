@@ -33,6 +33,12 @@ var supplyChainImpactWinnersFullSweepBuckets = []float64{0.1, 0.5, 1, 2.5, 5, 10
 //   - ..._full_sweep_budget_halvings_total by cause (statement_timeout,
 //     step_deadline): a batch aborted and retried the same cursor at half
 //     the copies budget.
+//   - ..._full_sweep_skips_total by reason: a sweep call that ran no step
+//     (lock_busy, contract_current, stood_down, supports_not_ready,
+//     full_not_needed, no_running_sweep, restart_not_proven).
+//   - ..._full_sweep_aborts_total by cause: a running sweep a step ended
+//     without a stamp (supports_not_ready, full_not_needed,
+//     restart_not_proven); the next start is a new sweep from a NULL cursor.
 //   - ..._full_sweep_in_progress, ..._full_sweep_batches_done and
 //     ..._full_sweep_copies_scanned: the persisted sweep row as this process
 //     last read it, set after each sweep commit and sampled on every
@@ -73,6 +79,18 @@ func registerSupplyChainImpactWinnersFullSweepInstruments(meter metric.Meter, in
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepHalvings counter: %w", err)
 	}
+	if inst.SupplyChainImpactWinnersFullSweepSkips, err = meter.Int64Counter(
+		"eshu_dp_supply_chain_impact_winners_full_sweep_skips_total",
+		metric.WithDescription("Bounded full winners sweep calls (#11119) that ran no step, by reason: lock_busy (the resweep lock stayed busy; the cursor resumes next tick), contract_current, stood_down, supports_not_ready (a closed gate writes nothing), full_not_needed (the supports-ready start re-read full_needed false under the lock), no_running_sweep and restart_not_proven (a continue-only call never starts a sweep)."),
+	); err != nil {
+		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepSkips counter: %w", err)
+	}
+	if inst.SupplyChainImpactWinnersFullSweepAborts, err = meter.Int64Counter(
+		"eshu_dp_supply_chain_impact_winners_full_sweep_aborts_total",
+		metric.WithDescription("Running bounded full winners sweeps (#11119) a step ended without a stamp, by cause: supports_not_ready (the gate closed mid-sweep), full_not_needed or restart_not_proven (a restart the call could not prove its start reason for). The aborted sweep's batches stay committed; the next start is a new sweep from a NULL cursor."),
+	); err != nil {
+		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepAborts counter: %w", err)
+	}
 	if inst.SupplyChainImpactWinnersFullSweepInProgress, err = meter.Int64Gauge(
 		"eshu_dp_supply_chain_impact_winners_full_sweep_in_progress",
 		metric.WithDescription("1 while the persisted bounded full winners sweep row (#11119) has a sweep running, 0 when none, as this process last read it (after each sweep commit and on every maintainer contract read)."),
@@ -104,6 +122,52 @@ const (
 	// transaction deadline expiring.
 	SupplyChainImpactWinnersFullSweepHalvingStepDeadline = "step_deadline"
 )
+
+// SupplyChainImpactWinnersFullSweepSkip* are the closed reason values of the
+// skips counter; the abort causes reuse supports_not_ready, full_not_needed
+// and restart_not_proven.
+const (
+	// SupplyChainImpactWinnersFullSweepSkipLockBusy is the resweep lock
+	// staying busy through every retry.
+	SupplyChainImpactWinnersFullSweepSkipLockBusy = "lock_busy"
+	// SupplyChainImpactWinnersFullSweepSkipContractCurrent is the guard
+	// finding the stored contract current.
+	SupplyChainImpactWinnersFullSweepSkipContractCurrent = "contract_current"
+	// SupplyChainImpactWinnersFullSweepSkipStoodDown is a newer binary's
+	// contract or sweep target.
+	SupplyChainImpactWinnersFullSweepSkipStoodDown = "stood_down"
+	// SupplyChainImpactWinnersFullSweepSkipSupportsNotReady is a closed
+	// supports-ready gate.
+	SupplyChainImpactWinnersFullSweepSkipSupportsNotReady = "supports_not_ready"
+	// SupplyChainImpactWinnersFullSweepSkipFullNotNeeded is the supports-ready
+	// start re-reading full_needed false under the lock.
+	SupplyChainImpactWinnersFullSweepSkipFullNotNeeded = "full_not_needed"
+	// SupplyChainImpactWinnersFullSweepSkipNoRunningSweep is a continue-only
+	// call that found no sweep running.
+	SupplyChainImpactWinnersFullSweepSkipNoRunningSweep = "no_running_sweep"
+	// SupplyChainImpactWinnersFullSweepSkipRestartNotProven is a continue-only
+	// call that found a running sweep needing a restart it may not start.
+	SupplyChainImpactWinnersFullSweepSkipRestartNotProven = "restart_not_proven"
+)
+
+// RecordSupplyChainImpactWinnersFullSweepSkipped counts one sweep call that
+// ran no step under reason, a SupplyChainImpactWinnersFullSweepSkip* value.
+// It is safe on a nil receiver.
+func (i *Instruments) RecordSupplyChainImpactWinnersFullSweepSkipped(ctx context.Context, reason string) {
+	if i == nil || i.SupplyChainImpactWinnersFullSweepSkips == nil {
+		return
+	}
+	i.SupplyChainImpactWinnersFullSweepSkips.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
+}
+
+// RecordSupplyChainImpactWinnersFullSweepAbort counts one running sweep a
+// step ended without a stamp under cause. It is safe on a nil receiver.
+func (i *Instruments) RecordSupplyChainImpactWinnersFullSweepAbort(ctx context.Context, cause string) {
+	if i == nil || i.SupplyChainImpactWinnersFullSweepAborts == nil {
+		return
+	}
+	i.SupplyChainImpactWinnersFullSweepAborts.Add(ctx, 1, metric.WithAttributes(attribute.String("cause", cause)))
+}
 
 // RecordSupplyChainImpactWinnersFullSweepHalving counts one abort-and-retry
 // at half the budget under cause, one of the

@@ -21,12 +21,6 @@ import (
 // SQLSTATE 57014, which the tick classifies as statement_timeout.
 const pinWinnersResweepStatementTimeoutSQL = `SELECT set_config('statement_timeout', $1, true)`
 
-// resetWinnersResweepStatementTimeoutSQL lifts the Dec 7 guard for the
-// over-cap full fallback inside the same transaction: a full recompute's
-// legitimate duration is unbounded by the tick bar, so the guard covers
-// keyed statements only.
-const resetWinnersResweepStatementTimeoutSQL = `RESET statement_timeout`
-
 // resweepStatementTimeout resolves the Dec 7 statement guard: the configured
 // ResweepStatementTimeout, or the default sized from the post-fix tick
 // maximum.
@@ -102,17 +96,18 @@ func (s SupplyChainImpactWinnersStore) wakeWinnersWaits(
 }
 
 // runKeyedOrFull expands the admitted window to identifiers, applies the cap,
-// and runs either the bounded keyed apply or the full rebuild. It reports
-// whether it fell back to the full rebuild. tickStamp is the DB-clock stamp
-// the tick read before admission (#10706): every branch that stamps S stamps
-// this same S, never a later re-read.
+// and runs the bounded keyed apply. It reports capped, and writes nothing,
+// when the window is over the cap: the caller then starts the bounded full
+// sweep (#11119 rule B). tickStamp is the DB-clock stamp the tick read before
+// admission (#10706): every branch that stamps S stamps this same S, never a
+// later re-read.
 func (s SupplyChainImpactWinnersStore) runKeyedOrFull(
 	ctx context.Context,
 	tx db.Transaction,
 	bounds winnersChunkBounds,
 	tickStamp time.Time,
 	result *supplychaincore.SupplyChainImpactWinnersResweep,
-) (fellBack bool, err error) {
+) (capped bool, err error) {
 	// The identifier set is built, and the cap checked, in this order on purpose:
 	// the cap counts distinct identifiers, which exist only after the scope rows
 	// are expanded. The expansion covers only the admitted dirty-row window,
@@ -137,54 +132,8 @@ func (s SupplyChainImpactWinnersStore) runKeyedOrFull(
 		return false, err
 	}
 	if over {
-		if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseFullRebuild, func() error {
-			// The full recompute's legitimate duration is unbounded by
-			// the tick bar, so the Dec 7 keyed-statement guard lifts for
-			// this branch: a guarded full would abort a legitimate
-			// bootstrap-scale rebuild instead of bounding a runaway tick.
-			if _, err := tx.ExecContext(ctx, resetWinnersResweepStatementTimeoutSQL); err != nil {
-				return fmt.Errorf("lift supply chain impact winners resweep statement timeout: %w", err)
-			}
-			tally, remaining, remainingMin, upperBound, _, err := settleWinnersKeyedDirtyLog(ctx, tx, true, nil)
-			if err != nil {
-				return err
-			}
-			result.Identifiers = tally.total()
-			result.TriggerCaptured = tally.triggerSources()
-			result.Remaining, result.RemainingUpperBound = remaining, upperBound
-			// The drain only deletes admitted rows whose version still
-			// matches (#10827 R2): rows that arrived after admission were
-			// never admitted, and re-marked keys keep their bumped version
-			// for the next tick. When the residual set is non-empty the
-			// tick stamps the horizon over it like the keyed path, not S:
-			// stamping S would cover residuals the rebuild may not have
-			// seen. A residual-free fallback stamps the pre-admission S, a
-			// full rebuild recomputes every key.
-			stamp := tickStamp
-			if remaining > 0 {
-				result.Bounded = true
-				if stamp, err = horizonCandidate(remainingMin); err != nil {
-					return err
-				}
-			}
-			full, err := s.runSupplyChainImpactWinnersRebuild(ctx, tx, stamp, bounds)
-			if err != nil {
-				return err
-			}
-			result.Inserted, result.Updated, result.Deleted, result.Unchanged = full.Inserted, full.Updated, full.Deleted, full.Unchanged
-			result.PreviousWatermark = full.PreviousWatermark
-			// Report the re-read committed watermark (#10706 F4), not the
-			// stamp input, so the result agrees with the database on every
-			// path.
-			watermark, err := scanWinnersTime(ctx, tx, selectWinnersWatermarkSQL, "read committed supply chain impact winners watermark")
-			if err != nil {
-				return err
-			}
-			result.Watermark = watermark
-			return nil
-		}); err != nil {
-			return false, err
-		}
+		// #11119 rule B: the caller starts the bounded full sweep; nothing
+		// admitted is deleted and nothing is rebuilt in the tick.
 		return true, nil
 	}
 	var chunk winnersChunkOutcome

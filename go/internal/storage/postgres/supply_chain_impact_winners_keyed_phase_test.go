@@ -102,6 +102,11 @@ type phaseFakeTx struct {
 	contract []any
 	// affected scripts RowsAffected per Exec statement (the convert count).
 	affected map[string]int64
+	// sweepPeek scripts the #11119 rule-A sweep-row read (running, target);
+	// nil reads as no sweep row. startArgs records the sweep start's
+	// arguments.
+	sweepPeek []any
+	startArgs []any
 }
 
 func (tx *phaseFakeTx) step(query string) error {
@@ -120,12 +125,23 @@ func (tx *phaseFakeTx) ExecContext(_ context.Context, query string, _ ...any) (s
 	return phaseFakeResult{rows: tx.affected[query]}, nil
 }
 
-func (tx *phaseFakeTx) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+func (tx *phaseFakeTx) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
 	if err := tx.step(query); err != nil {
 		return nil, err
 	}
 	tx.queries = append(tx.queries, query)
 	switch query {
+	case peekWinnersFullSweepSQL:
+		return &phaseFakeRows{row: tx.sweepPeek}, nil
+	case selectWinnersFullSweepSQL:
+		return &fullSweepRow{values: fullSweepRowValues(winnersFullSweep{FullID: 1})}, nil
+	case startWinnersFullSweepSQL:
+		tx.startArgs = args
+		return &fullSweepRow{values: fullSweepRowValues(winnersFullSweep{
+			FullID: 2, Running: true,
+			TargetContract: SupplyChainImpactWinnersContractVersion, SupportsReady: true, SStart: phaseFakeNow,
+			PrevWatermark: phaseFakeCommitted, StartedAt: phaseFakeNow, Reason: "keyed_cap",
+		})}, nil
 	case tryClaimSupplyChainImpactWinnersResweepSQL:
 		return &phaseFakeRows{row: []any{tx.claimed}}, nil
 	case countWinnersKeyedConsumedSQL:
@@ -277,9 +293,10 @@ func TestResweepWinnersKeyedRecordsOneSamplePerPhase(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		tx   phaseFakeTx
-		want []string
+		name          string
+		tx            phaseFakeTx
+		want          []string
+		wantRollbacks int
 	}{
 		{
 			name: "keyed apply",
@@ -292,9 +309,13 @@ func TestResweepWinnersKeyedRecordsOneSamplePerPhase(t *testing.T) {
 			want: []string{"claim", "collapse", "consume", "stamp", "commit"},
 		},
 		{
-			name: "over the cap falls back to the full rebuild",
-			tx:   phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000},
-			want: []string{"claim", "collapse", "consume", "build_idents", "full_rebuild", "commit"},
+			// #11119 rule B: the tick starts the bounded full sweep and
+			// commits; the continued sweep's step transaction (closed gate
+			// in this fake) adds the second rollback.
+			name:          "over the cap starts the bounded full sweep",
+			tx:            phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000},
+			want:          []string{"claim", "collapse", "consume", "build_idents", "sweep_start", "commit"},
+			wantRollbacks: 2,
 		},
 		{
 			name: "lock held by another resweep",
@@ -321,8 +342,9 @@ func TestResweepWinnersKeyedRecordsOneSamplePerPhase(t *testing.T) {
 			}
 			// A tick that began a transaction rolls it back exactly once: after
 			// a commit it is a no-op, and on a held lock it releases the claim.
-			if tx.rollbacks != 1 {
-				t.Errorf("Rollback calls = %d, want 1", tx.rollbacks)
+			wantRollbacks := max(tt.wantRollbacks, 1)
+			if tx.rollbacks != wantRollbacks {
+				t.Errorf("Rollback calls = %d, want %d", tx.rollbacks, wantRollbacks)
 			}
 		})
 	}
@@ -449,7 +471,7 @@ func TestResweepWinnersKeyedRecordsTheTimeOfAFailedPhase(t *testing.T) {
 		want   []string
 		// idle scripts a tick that consumed nothing, so it stamps the
 		// watermark; overCap scripts one whose identifier set is over the cap,
-		// so it falls back to the full rebuild.
+		// so it starts the bounded full sweep (#11119 rule B).
 		idle, overCap bool
 	}{
 		{"claim", tryClaimSupplyChainImpactWinnersResweepSQL, "claim", []string{"claim"}, false, false},
@@ -460,7 +482,7 @@ func TestResweepWinnersKeyedRecordsTheTimeOfAFailedPhase(t *testing.T) {
 		{"scanned copies count", countWinnersKeyedScannedCopiesSQL, "build_active_facts", []string{"claim", "collapse", "consume", "build_idents", "build_active_facts"}, false, false},
 		{"apply", applyWinnersKeyedSQL, "apply", []string{"claim", "collapse", "consume", "build_idents", "build_active_facts", "apply"}, false, false},
 		{"stamp", stampWinnersWatermarkSQL, "stamp", []string{"claim", "collapse", "consume", "stamp"}, true, false},
-		{"full_rebuild", buildWinnersFullIdentsSQL, "full_rebuild", []string{"claim", "collapse", "consume", "build_idents", "full_rebuild"}, false, true},
+		{"sweep_start", startWinnersFullSweepSQL, "sweep_start", []string{"claim", "collapse", "consume", "build_idents", "sweep_start"}, false, true},
 		{"commit", "", "commit", []string{"claim", "collapse", "consume", "build_idents", "build_active_facts", "apply", "commit"}, false, false},
 	}
 	for _, tt := range tests {
@@ -547,8 +569,8 @@ func TestResweepWinnersKeyedWithoutInstrumentsRunsUnchanged(t *testing.T) {
 
 // TestResweepWinnersKeyedReadsTickClockBeforeAdmission pins the #10706 stamp
 // ordering: one tick reads the DB-clock tick stamp exactly once, before it
-// admits the dirty window, on the idle, drained-keyed and full-fallback paths
-// alike. A row that commits mid-tick carries a later captured_at than any
+// admits the dirty window, on the idle, drained-keyed and over-cap sweep-start
+// paths alike (the sweep start's S_start is this same stamp, #11119 rule B). A row that commits mid-tick carries a later captured_at than any
 // stamp the tick can write, so the stamp never covers a capture the tick did
 // not see.
 func TestResweepWinnersKeyedReadsTickClockBeforeAdmission(t *testing.T) {
@@ -560,7 +582,7 @@ func TestResweepWinnersKeyedReadsTickClockBeforeAdmission(t *testing.T) {
 	}{
 		{"idle tick stamps S", phaseFakeTx{claimed: true}},
 		{"drained keyed tick stamps S", phaseFakeTx{claimed: true, consumed: 3, identifier: 3, stored: 100}},
-		{"over-cap fallback stamps S", phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000}},
+		{"over-cap sweep start reads S once", phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -610,7 +632,9 @@ func TestResweepWinnersKeyedReportsCommittedWatermark(t *testing.T) {
 	}{
 		{"idle tick", phaseFakeTx{claimed: true}},
 		{"drained keyed tick", phaseFakeTx{claimed: true, consumed: 3, identifier: 3, stored: 100}},
-		{"over-cap fallback", phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000}},
+		// The over-cap tick stamps nothing since #11119 rule B: it starts the
+		// bounded sweep, whose final transaction reports the committed
+		// watermark (TestFinishWinnersFullSweepDrainsRecordedScopeMarksBeforeTheStamp).
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

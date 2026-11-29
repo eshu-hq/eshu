@@ -30,6 +30,25 @@
 --     transaction leaves ranges_done set, and the next pod runs only the
 --     final transaction.
 --
+--   - reason is the start reason (contract_version, no_watermark,
+--     supports_ready or keyed_cap), for the start log and the operator.
+--   - drained_by_source sums, by capture source, the dirty_version of the
+--     marks the committed batches drained, so the final result reports
+--     every consumed mark and the NVD trip tally rides each drain.
+--   - last_full_s_start is the S_start of the last finished sweep. The
+--     supports-ready gate owes a full only when the supports marker
+--     completed after GREATEST(watermark, last_full_s_start): a sweep that
+--     started after the marker covered the whole table even when its final
+--     stamp is capped under an older queued mark.
+--
+-- supply_chain_impact_winners_full_sweep_scope_marks records, at the start,
+-- the (seq, dirty_version) of every kind='scope' dirty-log row the start
+-- sees, keyed by full_id. The final transaction deletes the rows that still
+-- match (a re-marked row carries a higher version and stays queued), before
+-- the stamp reads the residual minimum. Nothing is deleted before the final,
+-- so an abort or a restart loses no scope mark. A start clears the rows of
+-- every other full_id.
+--
 -- A batch advances the cursor in the same transaction as its drains and its
 -- winner writes, by compare-and-set on full_id and the five cursor columns:
 -- two pods cannot commit one batch twice, and a lost race rolls the batch
@@ -65,6 +84,9 @@ CREATE TABLE IF NOT EXISTS supply_chain_impact_winners_full_sweep (
     last_full_completed_at TIMESTAMPTZ,
     last_full_seconds DOUBLE PRECISION,
     last_full_batches BIGINT,
+    reason TEXT,
+    drained_by_source JSONB NOT NULL DEFAULT '{}'::jsonb,
+    last_full_s_start TIMESTAMPTZ,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT supply_chain_impact_winners_full_sweep_cursor_shape CHECK (
         (cursor_package_id IS NULL AND cursor_repository_id IS NULL
@@ -81,4 +103,11 @@ CREATE TABLE IF NOT EXISTS supply_chain_impact_winners_full_sweep (
     CONSTRAINT supply_chain_impact_winners_full_sweep_done_shape CHECK (
         NOT ranges_done OR cursor_package_id IS NULL
     )
+);
+
+CREATE TABLE IF NOT EXISTS supply_chain_impact_winners_full_sweep_scope_marks (
+    full_id BIGINT NOT NULL,
+    seq BIGINT NOT NULL,
+    dirty_version BIGINT NOT NULL,
+    PRIMARY KEY (full_id, seq)
 );

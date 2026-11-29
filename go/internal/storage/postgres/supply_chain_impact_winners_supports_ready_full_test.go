@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"slices"
 	"testing"
+
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
 // TestResweepWinnersUnlessNewerStandsDownOnlyUnderANewerContract pins the
@@ -35,22 +37,20 @@ func TestResweepWinnersUnlessNewerStandsDownOnlyUnderANewerContract(t *testing.T
 		t.Fatalf("newer stored contract: committed %v, stamps %v; want nothing written", tx.committed, tx.contractStamps)
 	}
 
-	for name, row := range map[string][]any{
-		"no row":  nil,
-		"null":    {sql.NullInt64{}, sql.NullString{}},
-		"lower":   {sql.NullInt64{Int64: SupplyChainImpactWinnersContractVersion - 1, Valid: true}, sql.NullString{String: "old", Valid: true}},
-		"current": {sql.NullInt64{Int64: SupplyChainImpactWinnersContractVersion, Valid: true}, sql.NullString{String: supplyChainImpactWinnersContractHash, Valid: true}},
+	// A current, lower, NULL or missing contract never stops the guard, so
+	// the supports-ready sweep runs (#11119 round-3 ruling decision 3); its
+	// start re-reads full_needed under the lock
+	// (TestStepWinnersFullSweepSupportsReadyStartsOnlyWhileFullNeeded) and the
+	// live proofs drive its start, batch and final transactions.
+	binary := SupplyChainImpactWinnersContractVersion
+	for name, stored := range map[string]supplychaincore.SupplyChainImpactWinnersContract{
+		"no row":  {BinaryVersion: binary},
+		"null":    {Present: true, BinaryVersion: binary},
+		"lower":   {Present: true, HasVersion: true, StoredVersion: binary - 1, BinaryVersion: binary},
+		"current": {Present: true, HasVersion: true, StoredVersion: binary, BinaryVersion: binary},
 	} {
-		tx := &winnersFakeTx{
-			claim: winnersClaimed(true), counts: winnersCounts(int64(1), int64(0), int64(0), int64(0), sql.NullTime{}),
-			storedContract: row,
-		}
-		got, err := SupplyChainImpactWinnersStore{DB: &winnersFakeDB{tx: tx}}.ResweepWinnersUnlessNewer(context.Background())
-		if err != nil || got.Skipped || got.StoodDown || got.Inserted != 1 {
-			t.Fatalf("%s: full = %+v, %v; want the full to run", name, got, err)
-		}
-		if !tx.committed || len(tx.contractStamps) != 1 {
-			t.Fatalf("%s: committed %v, stamps %v; want a commit with one contract stamp", name, tx.committed, tx.contractStamps)
+		if stop, ok := winnersFullUnlessNewer.stopsOn(stored); ok {
+			t.Fatalf("%s: guard stopped with %+v; want the full to run", name, stop)
 		}
 	}
 }
