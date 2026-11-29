@@ -453,7 +453,8 @@ ORDER BY scope_id, generation_id, fact_id LIMIT 1`).Scan(&scope, &generation); e
 // support is gone. The verify proofs compare live facts with supports, and the
 // C2 writer changes supports only, so a pass between slices would read as a
 // missing support; the pre-C2 writer changed both in one transaction. The
-// scoped window re-arms after the seed, and the maintainer's writer setting
+// scoped window re-arms after the seed and the helper disarms the stop again for
+// the rest of the test, and the maintainer's writer setting
 // keeps the old-writer fence empty so no drain step interleaves with the slices.
 func supportsVerifyMaintainedWriterTwins(t *testing.T, ctx context.Context, db *sql.DB, pair [2]string) {
 	t.Helper()
@@ -489,4 +490,8 @@ SET payload = EXCLUDED.payload, stable_fact_key = EXCLUDED.stable_fact_key, is_t
 			t.Fatalf("commit twin sync: %v", err)
 		}
 	})
+	// The scoped window above re-arms the write stop when it closes, which
+	// undoes the whole-test disarm the pre-C2 opener set. Restore it so code
+	// after the twin sync runs under the same trigger state as before it.
+	postgresproof.DisarmFindingWriteStopForTest(t, db)
 }

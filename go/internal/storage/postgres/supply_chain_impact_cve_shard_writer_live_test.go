@@ -15,7 +15,7 @@ import (
 
 // TestSupplyChainImpactCVEListFullShardWriterLive drives the real Postgres writer at
 // full-shard volume for eshu-hq/eshu#10354 (Phase 5 5.2, criterion 1
-// writer layer): 334 cve_list CVEs (≈1,000 fact rows) through
+// writer layer): 334 cve_list CVEs (334 supports, 0 finding facts) through
 // WriteSupplyChainImpactFindings on a disposable database. It records
 // wall-clock and row counts, proves idempotent replay (stable row count,
 // empty change set), exercises the retraction statement with a dropped-CVE
@@ -55,7 +55,7 @@ func TestSupplyChainImpactCVEListFullShardWriterLive(t *testing.T) {
 	if result.FactsWritten == 0 {
 		t.Fatal("first pass FactsWritten = 0, want the written row count")
 	}
-	t.Logf("5.2 full-shard write: %d findings, %d fact rows in %v", len(findings), result.FactsWritten, writeElapsed)
+	t.Logf("5.2 full-shard write: %d findings, %d supports written in %v", len(findings), result.FactsWritten, writeElapsed)
 
 	// Since #10880 PR-C2 the writer stores findings only in the supports table
 	// and writes no finding fact row, so the stored row count is the supports
