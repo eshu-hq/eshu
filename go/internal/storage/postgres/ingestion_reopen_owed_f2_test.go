@@ -12,29 +12,25 @@ package postgres
 // RunDeferredRelationshipMaintenance over the stateful twoPassDB.
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"log"
 	"regexp"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 var twoPassNow = time.Date(2026, time.November, 28, 12, 0, 0, 0, time.UTC)
 
 // captureTwoPassLogs routes the standard logger into a buffer for the test.
-func captureTwoPassLogs(t *testing.T) *bytes.Buffer {
+func captureTwoPassLogs(t *testing.T) *logging.Buffer {
 	t.Helper()
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	var logs bytes.Buffer
-	log.SetOutput(&logs)
-	return &logs
+	return logging.CaptureStandardLogger(t)
 }
 
 // runTwoPass runs pass n and fails the test unless the error matches wantErr.
-func runTwoPass(t *testing.T, store IngestionStore, database *twoPassDB, n int, wantErr bool, logs *bytes.Buffer) {
+func runTwoPass(t *testing.T, store IngestionStore, database *twoPassDB, n int, wantErr bool, logs *logging.Buffer) {
 	t.Helper()
 	database.setPass(n)
 	err := store.RunDeferredRelationshipMaintenance(context.Background(), nil, nil)
@@ -49,7 +45,7 @@ func runTwoPass(t *testing.T, store IngestionStore, database *twoPassDB, n int, 
 // assertReplayedWithin drains and runs passes from..to and fails unless every
 // listed item of the given partitions reopened in one of them (or is already
 // in replayed) and the owed set ends empty.
-func assertReplayedWithin(t *testing.T, store IngestionStore, database *twoPassDB, from, to int, partitions []int, replayed map[string]bool, logs *bytes.Buffer) {
+func assertReplayedWithin(t *testing.T, store IngestionStore, database *twoPassDB, from, to int, partitions []int, replayed map[string]bool, logs *logging.Buffer) {
 	t.Helper()
 	if replayed == nil {
 		replayed = map[string]bool{}
@@ -177,7 +173,7 @@ var owedReplayedLine = regexp.MustCompile(`(deployment_mapping|code_import_repo_
 
 // owedReplayedSince returns each domain's owed_replayed value from the log
 // text after offset.
-func owedReplayedSince(logs *bytes.Buffer, offset int) map[string]string {
+func owedReplayedSince(logs *logging.Buffer, offset int) map[string]string {
 	got := map[string]string{}
 	for _, match := range owedReplayedLine.FindAllStringSubmatch(logs.String()[offset:], -1) {
 		got[match[1]] = match[2]

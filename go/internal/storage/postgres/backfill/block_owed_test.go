@@ -4,15 +4,14 @@
 package backfill
 
 import (
-	"bytes"
 	"context"
-	"log"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // owedSeamSleep makes each seam call take a measurable wall time, so the
@@ -25,10 +24,7 @@ func runOwedBlockPass(t *testing.T, seam func(context.Context, db.ExecQueryer, [
 	t.Helper()
 	store, _ := newBlockPassStore(t)
 	store.RecordReopenOwed = seam
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
+	buf := logging.CaptureStandardLogger(t)
 	if _, err := store.RunAllRelationshipEvidence(context.Background(), nil, nil); err != nil {
 		t.Fatalf("RunAllRelationshipEvidence() error = %v, want nil", err)
 	}
@@ -106,10 +102,7 @@ func TestBlockLinesReportZeroOwedWithoutSeam(t *testing.T) {
 func TestBlockLinesReportOwedFieldsOnEmptyCorpus(t *testing.T) {
 	store, database := newBlockPassStore(t)
 	database.activeGens = nil
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
+	buf := logging.CaptureStandardLogger(t)
 	if _, err := store.RunAllRelationshipEvidence(context.Background(), nil, nil); err != nil {
 		t.Fatalf("RunAllRelationshipEvidence() error = %v, want nil", err)
 	}
