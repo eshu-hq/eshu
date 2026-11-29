@@ -228,7 +228,9 @@ REOPEN (same transaction)
    |     list floor pool (replay floor: active generation or newer)
    |     -> applyReopenPartitionMemoGate
    |        [postgres/ingestion_reopen_partition_memo_gate.go:111]
-   |        nil skip-set            ==> REOPEN ALL (standalone one-shot)
+   |        nil skip-set            ==> REOPEN ALL (bootstrap-index
+   |                                    one-shot only; the periodic pass
+   |                                    never passes nil, #11593)
    |        non-nil skip-set member ==> skip (provably redundant)
    |        non-nil skip-set miss   ==> REOPEN (96%-miss pass reopens
    |                                    the floor: THE STORM)
@@ -265,9 +267,14 @@ phase-two config pages exceed the budget and the pass degrades; the
 degraded pass withholds the whole fan-in, so no memo heals; the next
 pass misses again. Before the breaker, the degraded pass also reopened
 the floor unconditionally (nil skip-set); the skip-set now stays
-authoritative-empty so the wave applies to degraded passes too, while
-standalone one-shot callers (nil skip-set, no periodic loop) keep the
-unconditional contract and never touch the owed set.
+authoritative-empty so the wave applies to degraded passes too. The same
+holds when the memo gate never runs (a memo lookup error, zero active
+partitions, no catalog anchor): the engine returns nil there, and
+`RunDeferredRelationshipMaintenance` turns that nil into an empty non-nil
+set before the reopen (#11593), so no periodic pass can reopen the floor
+unbounded. Only bootstrap-index's standalone `Reopen*` phases (nil skip-set,
+no periodic loop) keep the unconditional contract and never touch the owed
+set.
 
 Why the owed set exists (#11728): the #11593 breaker parked a whole pass and
 left the rows `succeeded` for the next pass. The pass's fan-in had already
@@ -298,9 +305,11 @@ Both sites only insert (ON CONFLICT DO NOTHING keeps the oldest
 code_import_repo_edge and in (scope_id, generation_id) order. The reopen
 transaction sends its owed INSERT before its owed DELETE, so it never holds a
 deleted key while it waits on a backfill writer: no lock cycle. A pass over an
-unchanged corpus sends no owed statement. After a pass whose memo gate failed
-(nil skip-set), the site A rows stay and the next pass replays them once,
-bounded by the wave. The fan-in block line carries `owed_recorded` and
+unchanged corpus sends no owed statement. A pass whose memo gate failed has
+an empty skip-set, so it runs the same wave in the pass itself: the site A
+rows are the wave's owed input, the admitted partitions are replayed and
+deleted in that pass's reopen transaction, and the rest stay owed for later
+passes. No partition is replayed twice for the same evidence. The fan-in block line carries `owed_recorded` and
 `owed_seconds` for site A (partitions, wall time) and the write_batches block
 line carries them for site B (partitions, time summed across batch workers).
 

@@ -68,6 +68,18 @@ func (s IngestionStore) RunDeferredRelationshipMaintenance(
 	if err != nil {
 		return err
 	}
+	// The engine returns a nil skip-set whenever its memo gate never ran: a
+	// memo lookup error, zero active partitions, no catalog anchor, or no
+	// queryer. Nil is the standalone one-shot contract (reopen every
+	// candidate, never touch the owed set), which would exempt exactly the
+	// passes whose redundancy signal is broken from the storm bound (#11593).
+	// This periodic pass has a loop behind it, so "the gate proved nothing
+	// redundant" is an authoritative empty set: every candidate is a miss and
+	// the bounded wave and owed set apply. Bootstrap-index keeps nil because
+	// it never goes through this method.
+	if skippedPartitions == nil {
+		skippedPartitions = map[backfill.ScopeGenerationPartition]struct{}{}
+	}
 	// One reopen transaction replays deployment_mapping, code_import_repo_edge,
 	// and the cross-scope correlation domains. The first two share the same
 	// after-the-fact dependency (cross-scope evidence committed by the backfill

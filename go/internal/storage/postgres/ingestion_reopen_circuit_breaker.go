@@ -48,11 +48,15 @@ import (
 // publish memos before their own reopen with no owed rows. A pool below
 // maintenanceReopenBreakerMinCandidates admits everything.
 //
-// Scope: the wave applies ONLY to the periodic maintenance pass
-// (reopenMaintenanceWorkItemsInTransaction), i.e. when the caller supplies a
-// non-nil same-pass skip-set, including the degraded pass's authoritative
-// empty set. A nil skip-set is an explicit standalone one-shot
-// (bootstrap-index's Reopen* phases) with no periodic loop behind it; it
+// Scope: the wave applies to EVERY periodic maintenance pass
+// (RunDeferredRelationshipMaintenance), never to a one-shot. The backfill
+// engine returns a nil skip-set whenever its memo gate never ran (a memo
+// lookup error, zero active partitions, no catalog anchor); that pass
+// normalizes nil to an authoritative EMPTY non-nil set (nothing proven
+// redundant, every candidate a miss) before the reopen, so the bounded wave
+// and the owed set apply on those paths too (#11593). Only a caller that
+// hands the reopen a nil skip-set runs unbounded: bootstrap-index's Reopen*
+// phases, a standalone one-shot with no periodic loop behind it, which
 // reopens every candidate and never reads or writes the owed set.
 const (
 	// maintenanceReopenBreakerMinCandidates floors the wave: below this

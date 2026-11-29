@@ -72,7 +72,9 @@ import (
 // reopen-redundant; see RunDeferredRelationshipMaintenance. It is nil (not an
 // empty, non-nil map) whenever the gate never ran (no queryer, no buildable
 // params, or a gate lookup error), so callers must treat nil as "no partition is
-// provably redundant" rather than "every partition is redundant".
+// provably redundant" rather than "every partition is redundant". The periodic
+// RunDeferredRelationshipMaintenance pass normalizes that nil to an empty
+// non-nil set before its reopen so the bounded wave applies (#11593).
 //
 // The fifth return value is non-nil when the phase-two ArgoCD config reload
 // timed out on the budget sentinel while phase one succeeded. The returned
@@ -241,7 +243,9 @@ func (s Store) applyDeferredMemoGate(
 	// falling back to nil, which would make the reopen gate re-derive its own
 	// answer from the memo table this same pass's backfill just wrote fresh
 	// rows into (the exact issue #4770/#4816 bug this return value exists to
-	// prevent).
+	// prevent). The periodic maintenance pass normalizes a nil result to an
+	// empty non-nil set in RunDeferredRelationshipMaintenance (#11593) so its
+	// reopen runs the bounded wave; bootstrap and targeted keep the nil meaning.
 	var skippedPartitions map[ScopeGenerationPartition]struct{}
 	if s.DB != nil {
 		memoStore := NewDeferredBackfillPartitionMemoStore(s.DB)

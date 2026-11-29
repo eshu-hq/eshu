@@ -59,6 +59,12 @@ type twoPassDB struct {
 	// failMemoUpsertPass and failMemoUpsertAt fail the failMemoUpsertAt-th
 	// memo upsert of that pass (a partial fan-in).
 	failMemoUpsertPass, failMemoUpsertAt, memoUpsertsThisPass int
+	// failMemoLookupPass, when equal to pass, fails every partition memo
+	// lookup of that pass (the memo gate's degraded path, #11593).
+	failMemoLookupPass int
+	// zeroPartitionsPass, when equal to pass, answers the active
+	// scope-generation partition list empty (#11593).
+	zeroPartitionsPass int
 	// unknown records statements the router did not recognise.
 	unknown []string
 }
@@ -186,6 +192,8 @@ func (d *twoPassDB) answerQuery(query string, args []any) (db.Rows, error) {
 			})
 		}
 		return &queueFakeRows{rows: rows}, nil
+	case query == backfill.ActiveScopeGenerationPartitionsQuery && d.zeroPartitionsPass == d.pass:
+		return &queueFakeRows{}, nil
 	case query == backfill.ActiveScopeGenerationPartitionsQuery:
 		rows := make([][]any, 0, twoPassPartitions)
 		for i := 0; i < twoPassPartitions; i++ {
@@ -208,6 +216,8 @@ func (d *twoPassDB) answerQuery(query string, args []any) (db.Rows, error) {
 			}
 		}
 		return &queueFakeRows{}, nil
+	case query == backfill.LookupDeferredBackfillPartitionMemosQuery && d.failMemoLookupPass == d.pass:
+		return nil, fmt.Errorf("twoPassDB: injected memo lookup failure in pass %d", d.pass)
 	case query == backfill.LookupDeferredBackfillPartitionMemosQuery:
 		rows := make([][]any, 0, len(d.memo))
 		for partition, fingerprint := range d.memo {
