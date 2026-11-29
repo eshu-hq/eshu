@@ -27,6 +27,11 @@ package postgres
 //   - load1 < half the CPUs (8 on a 16-CPU host) at start, end, and
 //     in-run maximum, sampled from /proc/loadavg.
 //
+// Opt-in: the harness runs only with ESHU_SUPPLY_CHAIN_IMPACT_QUIET_HOST_PROOF=1
+// (test-only; the soak harness shares the same switch). Pass it inline with
+// -run, never export it, or a default package run on a loaded host VOIDs
+// again (#11738). Without it the test skips before reading load.
+//
 // Fail-closed: a load or canary breach VOIDs the round (t.Errorf VOID, no
 // verdict numbers published); an envelope or ratio breach KILLs the theory.
 // complete=true needs a full round that passes every gate on a quiet host.
@@ -61,6 +66,22 @@ const (
 	// A round that touches it at any sample is void, not published.
 	quietReproveLoadCeil = 8.0
 )
+
+// quietHostHarnessEnv is the test-only opt-in both quiet-host landing-gate
+// harnesses (this one and the autovacuum soak) require. Without it they skip
+// before reading load, so a default package run, including make pre-push on
+// a shared host, never reaches the fail-closed VOID.
+const quietHostHarnessEnv = "ESHU_SUPPLY_CHAIN_IMPACT_QUIET_HOST_PROOF"
+
+// requireQuietHostHarnessOptIn skips the calling harness unless the operator
+// asked for it with quietHostHarnessEnv=1. It must be the first statement of
+// each quiet-host harness, above the load entry gate.
+func requireQuietHostHarnessOptIn(t *testing.T) {
+	t.Helper()
+	if os.Getenv(quietHostHarnessEnv) != "1" {
+		t.Skipf("quiet-host harness SKIP: set %s=1 inline with -run on an owned quiet host to run it (#10901)", quietHostHarnessEnv)
+	}
+}
 
 // quietReproveLoad1 reads the 1-minute load average from /proc/loadavg and
 // fails closed when the host cannot prove it is quiet. A platform without
@@ -124,6 +145,7 @@ func quietReproveLoadWatch(done <-chan struct{}, max *atomic.Uint64) {
 }
 
 func TestSupplyChainImpactWinnersQuietAbsoluteReproveLive(t *testing.T) {
+	requireQuietHostHarnessOptIn(t)
 	// Entry gate (proof-plan rule 1): the host must be quiet BEFORE the
 	// disposable database exists. A breach here voids before measuring.
 	loadStart := quietReproveLoad1(t)

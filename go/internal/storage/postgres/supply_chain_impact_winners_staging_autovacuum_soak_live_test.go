@@ -38,11 +38,18 @@ package postgres
 // in-load or recovery bound is breached ("RED proven"); it fails with
 // "RED void" when the bounds hold with the vacuum off (bounds are too
 // loose: tighten them, never waive).
+//
+// Opt-in (#11738): the harness runs only with
+// ESHU_SUPPLY_CHAIN_IMPACT_QUIET_HOST_PROOF=1, passed inline with -run and
+// never exported, so a default package run or make pre-push on a loaded host
+// skips instead of VOIDing. ESHU_SOAK_VACUUM_OFF=1 without the opt-in fails
+// closed rather than skipping.
 // Run the RED invocation before trusting any GREEN:
-//   ESHU_SOAK_VACUUM_OFF=1 go test ./internal/storage/postgres/ -run TestSupplyChainImpactWinnersStagingAutovacuumSoakLive -count=1 -timeout 30m -v
-// then the GREEN invocation without the variable. Give the run a
-// -timeout well above the required duration: the proof context from
-// winnersSettleGateDB caps setup queries at 10 minutes.
+//   ESHU_SUPPLY_CHAIN_IMPACT_QUIET_HOST_PROOF=1 ESHU_SOAK_VACUUM_OFF=1 go test ./internal/storage/postgres/ -run TestSupplyChainImpactWinnersStagingAutovacuumSoakLive -count=1 -timeout 30m -v
+// then the GREEN invocation without ESHU_SOAK_VACUUM_OFF:
+//   ESHU_SUPPLY_CHAIN_IMPACT_QUIET_HOST_PROOF=1 go test ./internal/storage/postgres/ -run TestSupplyChainImpactWinnersStagingAutovacuumSoakLive -count=1 -timeout 30m -v
+// Give the run a -timeout well above the required duration: the proof
+// context from winnersSettleGateDB caps setup queries at 10 minutes.
 
 import (
 	"database/sql"
@@ -100,6 +107,13 @@ type soakVacuumStats struct {
 }
 
 func TestSupplyChainImpactWinnersStagingAutovacuumSoakLive(t *testing.T) {
+	// RED mode without the opt-in must fail, not skip: the RED run passes
+	// when a bound is breached, so a skip printing "ok" would read as
+	// "RED proven".
+	if os.Getenv(quietHostHarnessEnv) != "1" && os.Getenv("ESHU_SOAK_VACUUM_OFF") == "1" {
+		t.Fatalf("soak RED request refused: ESHU_SOAK_VACUUM_OFF=1 needs %s=1; without it the harness would skip and \"ok\" would read as RED proven", quietHostHarnessEnv)
+	}
+	requireQuietHostHarnessOptIn(t)
 	// Entry gate: the host must be quiet BEFORE the disposable database
 	// exists. A breach here voids before measuring.
 	loadStart := quietReproveLoad1(t)
