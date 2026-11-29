@@ -41,6 +41,8 @@ container_token="$(openssl rand -hex 16)" || die 'cannot generate fixture owners
 # fixture must never use trust auth.
 password="$(openssl rand -hex 16)" || die 'cannot generate fixture password'
 [[ "${password}" =~ ^[0-9a-f]{32}$ ]] || die 'fixture password is invalid'
+# On GitHub Actions the password is masked before anything can print it.
+[[ -z "${GITHUB_ACTIONS:-}" ]] || printf '::add-mask::%s\n' "${password}"
 scratch="$(mktemp -d)"
 started=0
 cleanup() {
@@ -79,6 +81,14 @@ if [[ "${pulled}" -ne 1 ]]; then
   die "cannot pull ${image} after 3 attempts"
 fi
 
+# The password reaches the container through a 0600 env file in the scratch
+# dir (removed by cleanup), never as a -e argument that ps and the CI log
+# would show.
+env_file="${scratch}/postgres.env"
+(umask 077 && printf 'POSTGRES_PASSWORD=%s\n' "${password}" >"${env_file}") ||
+  die 'cannot write the fixture password env file'
+chmod 600 "${env_file}" || die 'cannot restrict the fixture password env file'
+
 # PostgreSQL 18 keeps its data under /var/lib/postgresql; a tmpfs avoids an
 # anonymous volume, and the owned container is always removed.
 started=1
@@ -88,7 +98,7 @@ docker run -d --name "${name}" \
   --label "eshu.fixture-token=${container_token}" \
   --tmpfs '/var/lib/postgresql:rw,size=1g' \
   -p '127.0.0.1::5432' \
-  -e "POSTGRES_PASSWORD=${password}" \
+  --env-file "${env_file}" \
   "${image}" >/dev/null || die 'cannot start owned PostgreSQL fixture'
 # Probe over TCP: the image's init-time server listens on the socket only,
 # so a TCP answer means the final server is up, not the init pass.

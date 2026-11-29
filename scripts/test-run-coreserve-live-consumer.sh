@@ -19,8 +19,11 @@ rg -q -U '    - name: [^\n]+\n      if: \$\{\{ !cancelled\(\) \}\}\n      shell:
   fail 'ci-go-core does not run scripts/run-coreserve-live-consumer.sh unconditionally'
 cp "${root}/scripts/testdata/coreserve-live-consumer-fake-docker.sh" "${scratch}/bin/docker"
 cp "${root}/scripts/testdata/coreserve-live-consumer-fake-go.sh" "${scratch}/bin/go"
+# The first call is the container ownership token (public: it is a label on
+# the argv); the second is the password, which must stay secret.
 printf '%s\n' '#!/usr/bin/env bash' '[[ "$*" == "rand -hex 16" ]] || exit 9' \
-  'printf "0123456789abcdef0123456789abcdef\n"' >"${scratch}/bin/openssl"
+  'if [[ -e "${FAKE_OPENSSL_STATE}" ]]; then printf "0123456789abcdef0123456789abcdef\n"; rm -f "${FAKE_OPENSSL_STATE}"' \
+  'else : >"${FAKE_OPENSSL_STATE}"; printf "fedcba9876543210fedcba9876543210\n"; fi' >"${scratch}/bin/openssl"
 printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"${scratch}/bin/sleep"
 chmod +x "${scratch}/bin/docker" "${scratch}/bin/go" "${scratch}/bin/openssl" "${scratch}/bin/sleep"
 
@@ -33,7 +36,8 @@ live_count="${#live_names[@]}"
 [[ "${live_count}" -ge 1 ]] || fail 'go/coreserve declares no Test*Live functions'
 
 export FAKE_CALLS="${scratch}/calls" FAKE_CONTAINER="${scratch}/container"
-export FAKE_CONTAINER_TOKEN="${scratch}/container-token" FAKE_LIVE_TESTS="${live_tests}"
+export FAKE_CONTAINER_TOKEN="${scratch}/container-token" FAKE_ENVFILE_INFO="${scratch}/envfile-info"
+export FAKE_OPENSSL_STATE="${scratch}/openssl-state" FAKE_LIVE_TESTS="${live_tests}"
 export PATH="${scratch}/bin:${PATH}"
 for variable in $(compgen -e); do
   [[ "${variable}" != PG* ]] || unset "${variable}"
@@ -62,6 +66,28 @@ rg -q '^pull ghcr\.io/eshu-hq/ci-postgres-alpine@sha256:[0-9a-f]{64}$' "${FAKE_C
   fail 'runner did not pull the digest-pinned ledger image'
 rg -q -- '-p 127\.0\.0\.1::5432' "${FAKE_CALLS}" || fail 'runner did not publish an ephemeral loopback port'
 rg -q -- '--tmpfs /var/lib/postgresql' "${FAKE_CALLS}" || fail 'runner did not keep data on tmpfs'
+# The fixture password must stay off every command line (ps, docker inspect
+# of the launching process) and out of the runner's output; it reaches the
+# container only through a 0600 env file in the removed scratch dir.
+password='0123456789abcdef0123456789abcdef'
+[[ "${output}" != *"${password}"* ]] || fail 'runner output carries the fixture password'
+rg -q -F "${password}" "${FAKE_CALLS}" && fail 'fake docker/go argv log carries the fixture password'
+rg -q -- '-e POSTGRES_PASSWORD' "${FAKE_CALLS}" && fail 'runner passes POSTGRES_PASSWORD on the docker command line'
+rg -q -- '--env-file ' "${FAKE_CALLS}" || fail 'runner did not pass the password through --env-file'
+[[ "$(<"${FAKE_ENVFILE_INFO}")" == "mode=600 content=POSTGRES_PASSWORD=${password}" ]] ||
+  fail "env file mode or content wrong: $(<"${FAKE_ENVFILE_INFO}")"
+env_path="$(rg -o -- '--env-file \S+' "${FAKE_CALLS}" | head -n 1)"
+[[ ! -e "${env_path#--env-file }" ]] || fail 'password env file outlived the runner'
+rm -f "${FAKE_ENVFILE_INFO}"
+# On GitHub Actions the password is masked in logs before first use.
+: >"${FAKE_CALLS}"
+masked="$(GITHUB_ACTIONS=true bash "${runner}" testfixture 2>&1)" || fail "runner failed under GITHUB_ACTIONS: ${masked}"
+[[ "${masked%%$'\n'*}" == "::add-mask::${password}" ]] ||
+  fail "first output line is not the password mask: ${masked%%$'\n'*}"
+[[ "$(printf '%s\n' "${masked}" | rg -c -F "${password}")" -eq 1 ]] ||
+  fail 'password appears in output beyond the single add-mask line'
+rg -q -F "${password}" "${FAKE_CALLS}" && fail 'argv log carries the password under GITHUB_ACTIONS'
+rm -f "${FAKE_ENVFILE_INFO}"
 rg -q 'POSTGRES_HOST_AUTH_METHOD' "${FAKE_CALLS}" && fail 'runner weakened fixture auth; the bounded connector test needs password auth'
 rg -q '^go run \./internal/corebootstrap -disposable$' "${FAKE_CALLS}" || fail 'runner did not bootstrap'
 bootstrap_line="$(rg -n '^go run ' "${FAKE_CALLS}" | cut -d: -f1)"

@@ -19,11 +19,20 @@ case "$1" in
   run)
     [[ ! -f "${FAKE_CONTAINER}" ]] || exit 1
     : >"${FAKE_CONTAINER}"
+    env_file=''
+    previous=''
     for argument in "$@"; do
       if [[ "${argument}" == eshu.fixture-token=* ]]; then
         printf '%s\n' "${argument#eshu.fixture-token=}" >"${FAKE_CONTAINER_TOKEN}"
       fi
+      [[ "${previous}" != --env-file ]] || env_file="${argument}"
+      previous="${argument}"
     done
+    # The password reaches the container only through the env file; record
+    # its mode and content outside FAKE_CALLS so the argv log stays secret-free.
+    if [[ -n "${env_file}" && -f "${env_file}" ]]; then
+      printf 'mode=%s content=%s\n' "$(stat -c %a "${env_file}")" "$(<"${env_file}")" >"${FAKE_ENVFILE_INFO}"
+    fi
     printf '%064d\n' 0
     ;;
   port) printf '127.0.0.1:15432\n' ;;
