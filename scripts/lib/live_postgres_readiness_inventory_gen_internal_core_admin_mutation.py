@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Readiness enrollment for ./internal/core/admin/mutation (generated, data only).
+
+Do not edit by hand; regenerate with
+`python3 scripts/generate-live-postgres-readiness.py`.
+"""
+
+TABLE = {
+    "./internal/core/admin/mutation": {
+        "go/internal/core/admin/mutation/audit_append_live_test.go": (
+            "TestAuditAppendLeastPrivilegeLive",
+        ),
+        "go/internal/core/admin/mutation/retire_unclaimed_live_test.go": (
+            "TestWorkflowRetireUnclaimedLeastPrivilegeLive",
+        ),
+    },
+}
