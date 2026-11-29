@@ -254,6 +254,25 @@ zero so bound-on and bound-off passes stay comparable:
 - `package_bound_seed_cves` — seed vulnerability count (CVEs and advisories)
   after alias/upstream closure.
 
+## Product version-range matching
+
+Owned `sbom.component` facts with a concrete version emit bounded
+version-wildcarded CPE 2.3 probes on `ProductCriteria` so NVD wildcard
+`vulnerability.affected_product` rows carrying `version_start_*`/`version_end_*`
+bounds load and evaluate accurately (#11098). Before Round 2, wildcard rows
+that are neither own-scope, seeded, nor exact-matched widen `CVEIDs` and
+`AdvisoryIDs` only when non-negated, vulnerable, and in-range for an owned
+component; unbounded wildcards (`*`/`-` without bounds) fail closed against
+versioned components. The success line carries the pass accounting as
+sub-signals, written even when zero:
+
+- `product_range_wildcard_probes` — distinct version-wildcarded CPE 2.3 probes
+  derived from owned SBOM components during the pass.
+- `product_range_filtered_cves` — distinct out-of-range or non-matching
+  wildcard product CVEs/advisories blocked from widening Round 2.
+- `product_range_unbounded_wildcards_skipped` — distinct unbounded wildcard
+  product candidates skipped (failed closed) against versioned components.
+
 ## Round-cap frontier
 
 The until-stable load stops after 8 rounds. A pass the cap stopped is

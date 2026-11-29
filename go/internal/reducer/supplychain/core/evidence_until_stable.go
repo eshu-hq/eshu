@@ -7,6 +7,11 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 )
 
 // loadActiveSupplyChainImpactFactsUntilStable takes its FIRST-round filter from
@@ -38,8 +43,9 @@ import (
 // provenance bounds (#11087 criteria and #11097 package) from the until-stable
 // loop. Each field stays zero when its own switch is nil.
 type supplyChainImpactBoundsOutcome struct {
-	criteria supplyChainImpactCriteriaBoundOutcome
-	pkg      supplyChainImpactPackageBoundOutcome
+	criteria     supplyChainImpactCriteriaBoundOutcome
+	pkg          supplyChainImpactPackageBoundOutcome
+	productRange supplyChainImpactProductRangeOutcome
 }
 
 func (h SupplyChainImpactHandler) loadActiveSupplyChainImpactFactsUntilStable(
@@ -67,6 +73,14 @@ func (h SupplyChainImpactHandler) loadActiveSupplyChainImpactFactsUntilStableBou
 	requested := SupplyChainImpactFactFilter{}
 	next := initialFilter
 	var truncation supplyChainImpactTruncation
+	initialIDs := make(map[string]struct{}, len(envelopes))
+	for _, env := range envelopes {
+		if env.FactID != "" {
+			initialIDs[env.FactID] = struct{}{}
+		}
+	}
+	rangeStats := newProductRangeFilterStats()
+	rangeStats.observeOwnedWildcardProbes(envelopes, ownScopeID)
 	// The #11087 and #11097 provenance bounds are independent loop-local
 	// states: nil keeps each arm byte-for-byte on the prior semantics.
 	var criteriaBound *criteriaExpansionBoundState
@@ -81,8 +95,9 @@ func (h SupplyChainImpactHandler) loadActiveSupplyChainImpactFactsUntilStableBou
 	}
 	outcome := func() supplyChainImpactBoundsOutcome {
 		return supplyChainImpactBoundsOutcome{
-			criteria: criteriaBound.outcome(),
-			pkg:      packageBound.outcome(),
+			criteria:     criteriaBound.outcome(),
+			pkg:          packageBound.outcome(),
+			productRange: rangeStats.outcome(),
 		}
 	}
 	// Parser file envelopes are folded, not kept (#9781): the one digest
@@ -124,7 +139,7 @@ func (h SupplyChainImpactHandler) loadActiveSupplyChainImpactFactsUntilStableBou
 			truncation.budget = true
 			return withDigest(envelopes), truncation, outcome(), nil
 		}
-		next = supplyChainImpactFollowUpFilter(requested, supplyChainImpactFilter(envelopes))
+		next = supplyChainImpactFollowUpFilter(requested, supplyChainImpactFilterForProductRange(envelopes, ownScopeID, initialIDs, rangeStats))
 		// The provenance bounds apply before the scoped restrict so the
 		// restrict still sees the full derived arms.
 		next, _ = criteriaBound.apply(next, envelopes, active, requested)
@@ -134,4 +149,36 @@ func (h SupplyChainImpactHandler) loadActiveSupplyChainImpactFactsUntilStableBou
 		}
 	}
 	return withDigest(envelopes), truncation, outcome(), nil
+}
+
+// supplyChainImpactFactKinds is the set of fact kinds loaded from the intent's
+// OWN scope/generation via factload.LoadFactsForKinds. It intentionally OMITS
+// chain.VulnerabilityOSPackageFactKind and facts.ScannerWorkerAnalysisFactKind
+// (loaded cross-scope by dedicated stages in loadSupplyChainImpactEvidence).
+func supplyChainImpactFactKinds() []string {
+	return []string{
+		chain.VulnerabilityCVEFactKind,
+		chain.VulnerabilityAffectedPackageFactKind,
+		chain.VulnerabilityAffectedProductFactKind,
+		chain.VulnerabilityEPSSScoreFactKind,
+		chain.VulnerabilityKnownExploitedFactKind,
+		chain.VulnerabilitySuppressionFactKind,
+		chain.VulnerabilityGoModuleEvidenceFactKind,
+		chain.VulnerabilityGoCallReachabilityFactKind,
+		facts.SecurityAlertRepositoryAlertFactKind,
+		chain.PackageRegistryPackageFactKind,
+		chain.SBOMComponentFactKind,
+		chain.OCIImageManifestFactKind,
+		chain.OCIImageIndexFactKind,
+		chain.OCIImageTagObservationFactKind,
+		chain.OCIImageReferrerFactKind,
+		reducercontract.SBOMAttestationAttachmentFactKind,
+		reducercontract.ContainerImageIdentityFactKind,
+		correlation.PackageConsumptionFactKind,
+		cicdrun.CICDRunCorrelationFactKind,
+		reducercontract.PlatformMaterializationFactKind,
+		reducercontract.WorkloadIdentityFactKind,
+		reducercontract.ServiceCatalogCorrelationFactKind,
+		factload.FactKindFile,
+	}
 }

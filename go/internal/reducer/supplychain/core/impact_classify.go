@@ -63,9 +63,10 @@ func appendSupplyChainImpactIndexFindings(findings []SupplyChainImpactFinding, i
 				dropped++
 				continue
 			}
-			finding := classifySupplyChainImpactProduct(representative, severity, product, index)
-			finding.AdvisoryRetraction = retraction
-			findings = appendSupplyChainImpactFinding(findings, finding)
+			for _, finding := range classifySupplyChainImpactProducts(representative, severity, product, index) {
+				finding.AdvisoryRetraction = retraction
+				findings = appendSupplyChainImpactFinding(findings, finding)
+			}
 		}
 	}
 	return findings, dropped

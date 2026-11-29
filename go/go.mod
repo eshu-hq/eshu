@@ -3,7 +3,6 @@ module github.com/eshu-hq/eshu/go
 go 1.26.11
 
 require (
-	github.com/eshu-hq/eshu/go/apilib v0.1.0
 	github.com/UserNobody14/tree-sitter-dart v0.0.0-20260520003023-a9bdfa3db2fb
 	github.com/alexaandru/go-sitter-forest/perl v1.9.9
 	github.com/alexaandru/go-sitter-forest/sql v1.9.9
@@ -160,8 +159,9 @@ require (
 	github.com/dekobon/tree-sitter-groovy v0.2.2
 	github.com/eshu-hq/eshu-sdk/apicontract v0.1.0-rc.1
 	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4
-	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261117021456-ec5cfef48073
+	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261128235517-7d614fe2a6de
 	github.com/eshu-hq/eshu-workflow v0.2.0
+	github.com/eshu-hq/eshu/go/apilib v0.1.0
 	github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1
 	github.com/fergusstrange/embedded-postgres v1.34.0
 	github.com/golang-jwt/jwt/v5 v5.3.1

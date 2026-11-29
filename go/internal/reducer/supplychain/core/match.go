@@ -410,33 +410,6 @@ func osPackageEcosystemMatchesVendor(
 	}
 }
 
-func firstSBOMProductImpactPath(
-	product supplychainmodel.AffectedProduct,
-	index supplyChainImpactIndex,
-) (supplychainmodel.SBOMComponent, supplychainmodel.Attachment, supplyChainImageIdentity, bool, []string) {
-	var missing []string
-	for _, component := range index.components {
-		if !componentMatchesAffectedProduct(component, product) {
-			continue
-		}
-		attachment := index.attachments[component.DocumentID]
-		if attachment.SubjectDigest == "" || attachment.Status == "subject_mismatch" || attachment.Status == "unknown_subject" {
-			continue
-		}
-		image := index.images[attachment.SubjectDigest]
-		if image.digest == "" {
-			missing = append(missing, "image identity evidence missing")
-			continue
-		}
-		if reason := unusableSupplyChainImageIdentityReason(image); reason != "" {
-			missing = append(missing, reason)
-			continue
-		}
-		return component, attachment, image, true, nil
-	}
-	return supplychainmodel.SBOMComponent{}, supplychainmodel.Attachment{}, supplyChainImageIdentity{}, false, payloadcore.UniqueSortedStrings(missing)
-}
-
 func unusableSupplyChainImageIdentityReason(image supplyChainImageIdentity) string {
 	switch image.outcome {
 	case "", string(reducercontract.ContainerImageIdentityExactDigest), string(reducercontract.ContainerImageIdentityTagResolved):

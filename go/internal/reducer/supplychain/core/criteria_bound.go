@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // normalizeCriteriaValue folds a criteria or CPE string the way the
@@ -135,6 +136,9 @@ func (s *criteriaExpansionBoundState) split(filter SupplyChainImpactFactFilter, 
 			}
 			if cpe := payloadcore.PayloadStr(envelope.Payload, "cpe"); cpe != "" {
 				component[normalizeCriteriaValue(cpe)] = struct{}{}
+				for _, probe := range sbomComponentWildcardProductCriteria(envelope) {
+					component[normalizeCriteriaValue(probe)] = struct{}{}
+				}
 			}
 		case chain.VulnerabilityAffectedProductFactKind:
 			if !payloadBool(envelope.Payload, "vulnerable") {
@@ -274,4 +278,163 @@ func ownershipDigests(envelope facts.Envelope) []string {
 		return []string{payloadcore.PayloadStr(payload, "artifact_digest")}
 	}
 	return nil
+}
+
+// supplyChainImpactProductRangeOutcome is the per-pass telemetry for #11098
+// CPE 2.3 version-range product matching and pre-Round-2 wildcard filtering.
+type supplyChainImpactProductRangeOutcome struct {
+	WildcardProbes            int
+	FilteredCVEs              int
+	UnboundedWildcardsSkipped int
+}
+
+type productRangeFilterStats struct {
+	probes    map[string]struct{}
+	filtered  map[string]struct{}
+	unbounded map[string]struct{}
+}
+
+func newProductRangeFilterStats() *productRangeFilterStats {
+	return &productRangeFilterStats{
+		probes:    map[string]struct{}{},
+		filtered:  map[string]struct{}{},
+		unbounded: map[string]struct{}{},
+	}
+}
+
+func (s *productRangeFilterStats) observeOwnedWildcardProbes(envelopes []facts.Envelope, ownScopeID string) {
+	if s == nil {
+		return
+	}
+	ownDocs := ownedDocuments(envelopes, ownScopeID)
+	for _, env := range envelopes {
+		if env.FactKind != chain.SBOMComponentFactKind {
+			continue
+		}
+		if ownScopeID != "" {
+			if _, ok := ownDocs[payloadcore.PayloadStr(env.Payload, "document_id")]; env.ScopeID != ownScopeID && !ok {
+				continue
+			}
+		}
+		for _, probe := range sbomComponentWildcardProductCriteria(env) {
+			s.probes[normalizeCriteriaValue(probe)] = struct{}{}
+		}
+	}
+}
+
+func (s *productRangeFilterStats) outcome() supplyChainImpactProductRangeOutcome {
+	if s == nil {
+		return supplyChainImpactProductRangeOutcome{}
+	}
+	return supplyChainImpactProductRangeOutcome{
+		WildcardProbes:            len(s.probes),
+		FilteredCVEs:              len(s.filtered),
+		UnboundedWildcardsSkipped: len(s.unbounded),
+	}
+}
+
+func mergeProductRangeSubSignals(subSignals map[string]float64, loaded supplyChainImpactLoadedEvidence) {
+	pr := loaded.expansionBounds.productRange
+	subSignals["product_range_wildcard_probes"] = float64(pr.WildcardProbes)
+	subSignals["product_range_filtered_cves"] = float64(pr.FilteredCVEs)
+	subSignals["product_range_unbounded_wildcards_skipped"] = float64(pr.UnboundedWildcardsSkipped)
+}
+
+// applyWildcardAffectedProductFilter gates wildcard vulnerability.affected_product
+// rows before Round 2 (#11098): a wildcard row widens CVEIDs/AdvisoryIDs only
+// when it belongs to the pass's own scope/initial facts, its CVE/advisory is
+// already seeded by non-wildcard evidence, or it is non-negated, vulnerable,
+// and matches at least one owned SBOM component's CPE version range.
+func applyWildcardAffectedProductFilter(
+	envelopes []facts.Envelope,
+	wildcardProducts []facts.Envelope,
+	ownScopeID string,
+	initialIDs map[string]struct{},
+	cveIDs, advisoryIDs, aliasIDs, upstreamKeys, productCriteria []string,
+	stats *productRangeFilterStats,
+) ([]string, []string, []string) {
+	stats.observeOwnedWildcardProbes(envelopes, ownScopeID)
+	if len(wildcardProducts) == 0 {
+		return cveIDs, advisoryIDs, productCriteria
+	}
+	seeded := make(map[string]struct{}, len(cveIDs)+len(advisoryIDs)+len(aliasIDs)+len(upstreamKeys))
+	for _, list := range [][]string{cveIDs, advisoryIDs, aliasIDs, upstreamKeys} {
+		for _, id := range list {
+			if id != "" {
+				seeded[id] = struct{}{}
+			}
+		}
+	}
+	ownDocs := ownedDocuments(envelopes, ownScopeID)
+	var ownedComponents []supplychainmodel.SBOMComponent
+	exactComponentCPEs := map[string]struct{}{}
+	for _, env := range envelopes {
+		if env.FactKind != chain.SBOMComponentFactKind {
+			continue
+		}
+		if cpe := payloadcore.PayloadStr(env.Payload, "cpe"); cpe != "" {
+			exactComponentCPEs[normalizeCriteriaValue(cpe)] = struct{}{}
+		}
+		if ownScopeID != "" {
+			if _, ok := ownDocs[payloadcore.PayloadStr(env.Payload, "document_id")]; env.ScopeID != ownScopeID && !ok {
+				continue
+			}
+		}
+		ownedComponents = append(ownedComponents, supplyChainSBOMComponentFromEnvelope(env))
+	}
+	for _, env := range wildcardProducts {
+		cveID := supplyChainCVEID(env.Payload)
+		advID := payloadcore.PayloadStr(env.Payload, "advisory_id")
+		criteria := payloadcore.PayloadStr(env.Payload, "criteria")
+		_, isInitial := initialIDs[env.FactID]
+		isOwn := (ownScopeID != "" && env.ScopeID == ownScopeID) ||
+			(env.FactID != "" && isInitial) ||
+			(ownScopeID == "" && initialIDs == nil && len(ownedComponents) == 0)
+		_, cveSeeded := seeded[cveID]
+		_, advSeeded := seeded[advID]
+		product, err := supplyChainAffectedProductFromEnvelope(env)
+		_, exactComp := exactComponentCPEs[normalizeCriteriaValue(criteria)]
+		isExactMatch := err == nil && !affectedProductHasVersionBounds(product) && exactComp
+		if isOwn || cveSeeded || (advID != "" && advSeeded) || isExactMatch {
+			cveIDs = append(cveIDs, cveID)
+			advisoryIDs = append(advisoryIDs, advID)
+			if payloadBool(env.Payload, "vulnerable") {
+				productCriteria = append(productCriteria, criteria)
+			}
+			continue
+		}
+		matched := false
+		sawUnbounded := false
+		if err == nil && !product.Negated() && product.Vulnerable {
+			for _, comp := range ownedComponents {
+				switch evaluateCPEProductMatch(comp, product) {
+				case cpeMatchExact, cpeMatchRange:
+					matched = true
+				case cpeMatchUnboundedWildcardSkipped:
+					sawUnbounded = true
+				case cpeMatchNone:
+				}
+				if matched {
+					break
+				}
+			}
+		}
+		if matched {
+			cveIDs = append(cveIDs, cveID)
+			advisoryIDs = append(advisoryIDs, advID)
+			productCriteria = append(productCriteria, criteria)
+			continue
+		}
+		if stats != nil {
+			if key := payloadcore.FirstNonBlank(cveID, advID, env.FactID); key != "" {
+				stats.filtered[key] = struct{}{}
+			}
+			if sawUnbounded {
+				if key := payloadcore.FirstNonBlank(env.FactID, cveID, advID); key != "" {
+					stats.unbounded[key] = struct{}{}
+				}
+			}
+		}
+	}
+	return cveIDs, advisoryIDs, productCriteria
 }

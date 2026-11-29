@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
@@ -18,37 +19,42 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
-func classifySupplyChainImpactProduct(
+func classifySupplyChainImpactProducts(
 	cve supplychainmodel.ImpactCVE,
 	severityObservation supplychainmodel.ImpactCVE,
 	product supplychainmodel.AffectedProduct,
 	index supplyChainImpactIndex,
-) SupplyChainImpactFinding {
-	finding := baseSupplyChainImpactProductFinding(cve, severityObservation, product, index)
-	component, attachment, image, hasComponentPath, imagePathMissing := firstSBOMProductImpactPath(product, index)
-	if hasComponentPath {
-		finding.ObservedVersion = payloadcore.FirstNonBlank(component.Version, versionFromCPE23Criteria(product.Criteria))
-		finding.SubjectDigest = attachment.SubjectDigest
-		finding.ImageRef = image.imageRef
-		finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, component.FactID, attachment.FactID, image.factID)
-		finding.EvidencePath = append(finding.EvidencePath, chain.SBOMComponentFactKind, reducercontract.SBOMAttestationAttachmentFactKind, reducercontract.ContainerImageIdentityFactKind)
-		if image.repositoryID != "" {
-			finding.RepositoryID = image.repositoryID
+) []SupplyChainImpactFinding {
+	paths, imagePathMissing := matchingSBOMProductImpactPaths(product, index)
+	if len(paths) > 0 {
+		out := make([]SupplyChainImpactFinding, 0, len(paths))
+		for _, path := range paths {
+			finding := baseSupplyChainImpactProductFinding(cve, severityObservation, product, index)
+			finding.ObservedVersion = path.observedVersion
+			finding.SubjectDigest = path.attachment.SubjectDigest
+			finding.ImageRef = path.image.imageRef
+			finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, path.component.FactID, path.attachment.FactID, path.image.factID)
+			finding.EvidencePath = append(finding.EvidencePath, chain.SBOMComponentFactKind, reducercontract.SBOMAttestationAttachmentFactKind, reducercontract.ContainerImageIdentityFactKind)
+			if path.image.repositoryID != "" {
+				finding.RepositoryID = path.image.repositoryID
+			}
+			finding.Status = SupplyChainImpactAffectedDerived
+			finding.Confidence = "derived_product"
+			finding.RuntimeReachability = "image_sbom"
+			finding.CanonicalWrites = 1
+			finalizeSupplyChainImpactFinding(&finding, index, nil, aliasGroupMissingEvidence(finding.CVEID, index))
+			out = append(out, finding)
 		}
-		finding.Status = SupplyChainImpactAffectedDerived
-		finding.Confidence = "derived_product"
-		finding.RuntimeReachability = "image_sbom"
-		finding.CanonicalWrites = 1
-		finalizeSupplyChainImpactFinding(&finding, index, imagePathMissing, aliasGroupMissingEvidence(finding.CVEID, index))
-		return finding
+		return out
 	}
+	finding := baseSupplyChainImpactProductFinding(cve, severityObservation, product, index)
 	finding.ObservedVersion = versionFromCPE23Criteria(product.Criteria)
 	finding.Status = SupplyChainImpactPossiblyAffected
 	finding.Confidence = "weak_product"
 	finding.RuntimeReachability = "unknown"
 	finding.CanonicalWrites = 1
 	finalizeSupplyChainImpactFinding(&finding, index, imagePathMissing, aliasGroupMissingEvidence(finding.CVEID, index))
-	return finding
+	return []SupplyChainImpactFinding{finding}
 }
 
 // baseSupplyChainImpactProductFinding names the finding from cve, the ranked
@@ -348,4 +354,118 @@ func observationSeverityTier(observation supplychainmodel.ImpactCVE) int {
 
 func observationSourceRank(observation supplychainmodel.ImpactCVE) int {
 	return advisorySourcePriority("", classifyAdvisorySource(observation.Source, observation.AdvisoryID))
+}
+
+type sbomProductImpactPath struct {
+	component       supplychainmodel.SBOMComponent
+	attachment      supplychainmodel.Attachment
+	image           supplyChainImageIdentity
+	observedVersion string
+}
+
+func matchingSBOMProductImpactPaths(
+	product supplychainmodel.AffectedProduct,
+	index supplyChainImpactIndex,
+) ([]sbomProductImpactPath, []string) {
+	var paths []sbomProductImpactPath
+	var missing []string
+	seen := map[string]struct{}{}
+	for _, component := range index.components {
+		if !componentMatchesAffectedProduct(component, product) {
+			continue
+		}
+		attachment := index.attachments[component.DocumentID]
+		if attachment.SubjectDigest == "" || attachment.Status == "subject_mismatch" || attachment.Status == "unknown_subject" {
+			continue
+		}
+		image := index.images[attachment.SubjectDigest]
+		if image.digest == "" {
+			missing = append(missing, "image identity evidence missing")
+			continue
+		}
+		if reason := unusableSupplyChainImageIdentityReason(image); reason != "" {
+			missing = append(missing, reason)
+			continue
+		}
+		obsVer := payloadcore.FirstNonBlank(component.Version, versionFromCPE23Criteria(component.CPE), versionFromCPE23Criteria(product.Criteria))
+		dedupeKey := attachment.SubjectDigest + "\x00" + image.repositoryID + "\x00" + obsVer
+		if _, dup := seen[dedupeKey]; dup {
+			continue
+		}
+		seen[dedupeKey] = struct{}{}
+		paths = append(paths, sbomProductImpactPath{
+			component:       component,
+			attachment:      attachment,
+			image:           image,
+			observedVersion: obsVer,
+		})
+	}
+	if len(paths) > 0 {
+		return paths, nil
+	}
+	return nil, payloadcore.UniqueSortedStrings(missing)
+}
+
+func formatCPE23(part, vendor, product, version string, tail [7]string) string {
+	var b strings.Builder
+	b.WriteString("cpe:2.3:")
+	b.WriteString(strings.ToLower(part))
+	b.WriteByte(':')
+	b.WriteString(strings.ToLower(vendor))
+	b.WriteByte(':')
+	b.WriteString(strings.ToLower(product))
+	b.WriteByte(':')
+	b.WriteString(version)
+	for _, t := range tail {
+		b.WriteByte(':')
+		b.WriteString(strings.ToLower(t))
+	}
+	return b.String()
+}
+
+// sbomComponentWildcardProductCriteria derives version-wildcarded CPE 2.3
+// probe strings from an SBOM component carrying a concrete version (#11098).
+func sbomComponentWildcardProductCriteria(envelope facts.Envelope) []string {
+	comp := supplyChainSBOMComponentFromEnvelope(envelope)
+	if ver, ok := sbomComponentEffectiveVersion(comp); !ok || ver == "" {
+		return nil
+	}
+	return cpe23WildcardProbes(comp.CPE)
+}
+
+func cpe23WildcardProbes(rawCPE string) []string {
+	parsed, ok := parseCPE23(rawCPE)
+	if !ok {
+		return nil
+	}
+	stars := [7]string{"*", "*", "*", "*", "*", "*", "*"}
+	allStar := formatCPE23(parsed.part, parsed.vendor, parsed.product, "*", stars)
+	var concreteIdx []int
+	for i, val := range parsed.tail {
+		if !isCPEWildcard(val) {
+			concreteIdx = append(concreteIdx, i)
+		}
+	}
+	candidates := []string{allStar}
+	if len(concreteIdx) > 0 {
+		withAll := stars
+		for _, idx := range concreteIdx {
+			withAll[idx] = parsed.tail[idx]
+		}
+		candidates = append(candidates, formatCPE23(parsed.part, parsed.vendor, parsed.product, "*", withAll))
+	}
+	if len(concreteIdx) == 2 {
+		withOne := stars
+		withOne[concreteIdx[1]] = parsed.tail[concreteIdx[1]]
+		candidates = append(candidates, formatCPE23(parsed.part, parsed.vendor, parsed.product, "*", withOne))
+	}
+	exactNorm := strings.ToLower(strings.TrimSpace(rawCPE))
+	out := make([]string, 0, len(candidates))
+	for _, c := range payloadcore.UniqueSortedStrings(candidates) {
+		if strings.ToLower(c) == exactNorm {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
 }
