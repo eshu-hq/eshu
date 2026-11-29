@@ -173,7 +173,10 @@ jobs:
   mcp-tool-count:
     if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'mcp-tool-count')) && (github.event_name != 'pull_request' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_mcp == 'true') || needs.changes.outputs.lockstep == 'true')) }}
     name: Verify ReadOnlyTools count
-    timeout-minutes: 5
+    # 10 minutes, as mcp-router-eval below (#11815): restoring the shared ~5.6 GB
+    # build cache took up to 4m27s, and the pre-warm plus test build add over a
+    # minute, so the former 5-minute cap cancelled runs whose test had passed.
+    timeout-minutes: 10
     runs-on: ubuntu-24.04
     needs: [changes]
     steps:
