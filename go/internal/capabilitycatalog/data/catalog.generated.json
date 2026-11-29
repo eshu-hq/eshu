@@ -884,7 +884,8 @@
     {
       "capability": "admission_decisions.list",
       "answering_stores": [
-        "read_table:admission_decisions"
+        "read_table:admission_decisions",
+        "read_table:admission_decision_evidence"
       ],
       "display_name": "Admission Decisions List",
       "maturity": "general_availability",
@@ -2212,7 +2213,8 @@
     {
       "capability": "ci_cd.run_correlations.list",
       "answering_stores": [
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:collector_instances"
       ],
       "display_name": "Ci Cd Run Correlations List",
       "owner_package": "internal/query",
@@ -4892,7 +4894,9 @@
       "capability": "freshness.service_changed_since",
       "answering_stores": [
         "read_table:scope_generations",
-        "read_table:ingestion_scopes"
+        "read_table:ingestion_scopes",
+        "read_table:service_materialization_generations",
+        "read_table:service_evidence_snapshots"
       ],
       "display_name": "Freshness Service Changed Since",
       "maturity": "general_availability",
@@ -9618,7 +9622,9 @@
     {
       "capability": "reachability.csharp.value_flow",
       "answering_stores": [
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:supply_chain_impact_finding_supports",
+        "read_table:supply_chain_impact_canonical_winners"
       ],
       "display_name": "C# Reachability (value flow)",
       "owner_package": "internal/parser/csharp",
@@ -9715,7 +9721,9 @@
     {
       "capability": "reachability.go.govulncheck",
       "answering_stores": [
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:supply_chain_impact_finding_supports",
+        "read_table:supply_chain_impact_canonical_winners"
       ],
       "display_name": "Go Reachability (govulncheck)",
       "owner_package": "internal/reducer/supplychain/core",
@@ -9808,7 +9816,9 @@
     {
       "capability": "reachability.java.value_flow",
       "answering_stores": [
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:supply_chain_impact_finding_supports",
+        "read_table:supply_chain_impact_canonical_winners"
       ],
       "display_name": "Java Reachability (value flow)",
       "owner_package": "internal/parser/java",
@@ -9904,7 +9914,9 @@
     {
       "capability": "reachability.javascript.value_flow",
       "answering_stores": [
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:supply_chain_impact_finding_supports",
+        "read_table:supply_chain_impact_canonical_winners"
       ],
       "display_name": "JavaScript Reachability (value flow)",
       "owner_package": "internal/parser/javascript/jsdataflow",
@@ -9999,7 +10011,9 @@
     {
       "capability": "reachability.jvm.bounded",
       "answering_stores": [
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:supply_chain_impact_finding_supports",
+        "read_table:supply_chain_impact_canonical_winners"
       ],
       "display_name": "JVM Reachability (bounded)",
       "owner_package": "internal/reducer",
@@ -10091,7 +10105,9 @@
     {
       "capability": "reachability.python.value_flow",
       "answering_stores": [
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:supply_chain_impact_finding_supports",
+        "read_table:supply_chain_impact_canonical_winners"
       ],
       "display_name": "Python Reachability (value flow)",
       "owner_package": "internal/parser/python/pydataflow",
@@ -10186,7 +10202,9 @@
     {
       "capability": "reachability.typescript.value_flow",
       "answering_stores": [
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:supply_chain_impact_finding_supports",
+        "read_table:supply_chain_impact_canonical_winners"
       ],
       "display_name": "TypeScript Reachability (value flow)",
       "owner_package": "internal/parser/javascript/jsdataflow",
@@ -11884,7 +11902,8 @@
     {
       "capability": "supply_chain.container_image_identities.list",
       "answering_stores": [
-        "read_table:container_image_identity_supports"
+        "read_table:container_image_identity_supports",
+        "read_table:collector_instances"
       ],
       "display_name": "Supply Chain Container Image Identities List",
       "owner_package": "internal/query",
@@ -12239,7 +12258,8 @@
     {
       "capability": "supply_chain.sbom_attestation_attachments.aggregate",
       "answering_stores": [
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:container_image_identity_supports"
       ],
       "display_name": "Supply Chain Sbom Attestation Attachments Aggregate",
       "maturity": "general_availability",
@@ -12320,7 +12340,9 @@
     {
       "capability": "supply_chain.sbom_attestation_attachments.list",
       "answering_stores": [
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:collector_instances",
+        "read_table:container_image_identity_supports"
       ],
       "display_name": "Supply Chain Sbom Attestation Attachments List",
       "owner_package": "internal/query",
