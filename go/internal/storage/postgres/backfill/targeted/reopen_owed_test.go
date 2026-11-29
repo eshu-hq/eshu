@@ -16,6 +16,7 @@ package targeted_test
 
 import (
 	"context"
+	"regexp"
 	"testing"
 	"time"
 
@@ -161,10 +162,31 @@ func TestTargetedPassSuccessClearsOwedRows(t *testing.T) {
 			got, database.owedPartitions("deployment_mapping"), database.owedPartitions("code_import_repo_edge"))
 	}
 
+	// The completion line carries site A's partitions (#11728 family 1b).
+	if got := completedOwedRecorded(logs.String()); len(got) != 1 || got[0] == "0" {
+		t.Fatalf("pass 1 completion owed_recorded = %v, want one nonzero value\nlogs:\n%s", got, logs.String())
+	}
+	offset := logs.Len()
+
 	runProbePass(t, store, database, 2, false, logs, owed)
 	if got := database.owedStatements(2); got != 0 {
 		t.Fatalf("unchanged pass 2 sent %d owed statements, want 0 (events=%v)", got, database.events[2])
 	}
+	if got := completedOwedRecorded(logs.String()[offset:]); len(got) != 1 || got[0] != "0" {
+		t.Fatalf("unchanged pass 2 completion owed_recorded = %v, want [0]", got)
+	}
+}
+
+var completedOwedRecordedLine = regexp.MustCompile(`deferred_backfill_targeted_completed outcome=completed .* owed_recorded=(\d+) owed_seconds=[0-9.]+ duration_s=`)
+
+// completedOwedRecorded returns the owed_recorded value of every completed
+// targeted pass line in text.
+func completedOwedRecorded(text string) []string {
+	var out []string
+	for _, match := range completedOwedRecordedLine.FindAllStringSubmatch(text, -1) {
+		out = append(out, match[1])
+	}
+	return out
 }
 
 // TestTargetedPassBatchFailureAfterEvidenceCommitLeavesReplayOwed is site B.
