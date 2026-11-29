@@ -127,6 +127,7 @@ func (s Store) RunAllRelationshipEvidence(
 				IntAttr("batches", commit.batchCount),
 				IntAttr("readiness_rows", 0),
 				IntAttr("inserted_rows", int(sumInsertedRows(commit.insertedRows))),
+				IntAttr("owed_recorded", s.batchOwedRecorded(commit.insertedRows)),
 			)
 		}
 		dur := time.Since(start).Seconds()
@@ -238,15 +239,23 @@ func (s Store) writeDeferredBackfillInBatches(
 	// does not report a revision nobody acted on.
 	unchanged, unskipped := excludePartitionsWithNewEvidence(memoHits, commit.insertedRows)
 	fanInBlock := startBlockFromContext(ctx, BlockFanIn)
+	// Site A (#11728 F2): every partition the fan-in may publish is owed a
+	// reopen replay before any memo row of this pass commits. On error the
+	// fan-in does not start, so no memo row is written.
+	owedRecorded, err := s.recordReopenOwedBeforeFanIn(ctx, commit.contributions, unchanged)
+	var fanIn deferredFanInResult
 	probeTimer := &argoCDProbeTimer{}
-	fanIn, err := s.publishChangedDeferredBackfillPartitions(
-		withArgoCDProbeTimer(ctx, probeTimer), commit.contributions, unchanged, snapshotGenerations, catalogFingerprint, commit.workers, instruments,
-	)
-	endFanInBlock(fanInBlock, err, len(commit.contributions), fanIn, probeTimer.seconds())
+	if err == nil {
+		fanIn, err = s.publishChangedDeferredBackfillPartitions(
+			withArgoCDProbeTimer(ctx, probeTimer), commit.contributions, unchanged, snapshotGenerations, catalogFingerprint, commit.workers, instruments,
+		)
+	}
+	endFanInBlock(fanInBlock, err, len(commit.contributions), fanIn, probeTimer.seconds(), IntAttr("owed_recorded", owedRecorded))
 	batchBlock.EndAt(commit.batchesEnd, nil,
 		IntAttr("batches", commit.batchCount),
 		IntAttr("readiness_rows", fanIn.published),
 		IntAttr("inserted_rows", int(sumInsertedRows(commit.insertedRows))),
+		IntAttr("owed_recorded", s.batchOwedRecorded(commit.insertedRows)),
 	)
 	if err != nil {
 		return 0, nil, err
@@ -413,6 +422,12 @@ func (s Store) writeDeferredBackfillBatchWith(
 			}
 		}
 		contributions[partition] = append(contributions[partition], repoID)
+	}
+	// Site B (#11728 F2): the last statement before Commit owes a reopen
+	// replay for every partition this batch inserted evidence under, so the
+	// owed row commits with the evidence even if a later batch fails.
+	if err := s.recordReopenOwedInBatch(ctx, tx, insertedRows); err != nil {
+		return nil, nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, nil, fmt.Errorf("commit deferred backfill batch transaction: %w", err)

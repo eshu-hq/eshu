@@ -19,12 +19,15 @@ import (
 // eshu_dp_maintenance_reopen_owed_oldest_age_seconds are recorded every
 // pass, zero included, so a flat-nonzero size or a rising oldest age shows a
 // debt that is not draining. eshu_dp_maintenance_reopen_owed_replayed_total
-// counts owed partitions the wave admitted and reopened.
+// counts owed partitions the wave admitted and reopened that an earlier pass
+// left owed. The whole pass also owes every partition its fan-in may publish
+// before any memo row commits (#11728 F2); a partition that is a gate miss of
+// the same pass is a normal replay and is not counted.
 func registerMaintenanceReopenOwedInstruments(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.MaintenanceReopenOwedReplayed, err = meter.Int64Counter(
 		"eshu_dp_maintenance_reopen_owed_replayed_total",
-		metric.WithDescription("Owed deferred-maintenance reopen partitions the bounded reopen wave admitted and replayed, by domain (#11728)"),
+		metric.WithDescription("Owed deferred-maintenance reopen partitions left by an earlier pass that the bounded reopen wave admitted and replayed, by domain (#11728)"),
 	); err != nil {
 		return fmt.Errorf("register MaintenanceReopenOwedReplayed counter: %w", err)
 	}

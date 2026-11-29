@@ -66,22 +66,23 @@ func discoverEvidenceBlock(
 // outcomes because a failed fan-in's probe cost is still real.
 // skipped_unchanged is the part of skipped the whole pass left untouched because
 // its evidence did not change and its readiness was already open (#8082).
-func endFanInBlock(block *BlockSpan, err error, partitions int, result deferredFanInResult, argocdProbeSeconds float64) {
+// extra carries further attributes, such as owed_recorded (#11728 F2).
+func endFanInBlock(block *BlockSpan, err error, partitions int, result deferredFanInResult, argocdProbeSeconds float64, extra ...BlockAttr) {
 	if err != nil {
-		block.End(err,
+		block.End(err, append([]BlockAttr{
 			IntAttr("partitions", partitions),
 			IntAttr("published", result.published),
 			FloatAttr("argocd_probe_seconds", argocdProbeSeconds),
-		)
+		}, extra...)...)
 		return
 	}
-	block.End(nil,
+	block.End(nil, append([]BlockAttr{
 		IntAttr("partitions", partitions),
 		IntAttr("published", result.published),
 		IntAttr("skipped", partitions-result.published),
 		IntAttr("skipped_unchanged", result.skippedUnchanged),
 		FloatAttr("argocd_probe_seconds", argocdProbeSeconds),
-	)
+	}, extra...)...)
 }
 
 // sumInsertedRows totals the per-partition evidence rows a pass inserted.
