@@ -117,10 +117,8 @@ func (s SupplyChainImpactWinnersStore) runKeyedOrFull(
 	// and read through the active-scan index.
 	var over bool
 	if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseBuildIdents, func() error {
-		for _, stmt := range winnersKeyedBuildIdentsStmts {
-			if _, err := tx.ExecContext(ctx, stmt); err != nil {
-				return fmt.Errorf("build supply chain impact winners keyed identifiers: %w", err)
-			}
+		if _, err := buildWinnersKeyedIdentsPhase(ctx, tx, bounds.scopeRows); err != nil {
+			return err
 		}
 		idents, err := scanWinnersInt64(ctx, tx, countWinnersKeyedIdentsSQL, "count keyed identifiers")
 		if err != nil {

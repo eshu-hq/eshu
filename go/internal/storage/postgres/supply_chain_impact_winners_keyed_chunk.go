@@ -64,6 +64,8 @@ type winnersChunkBounds struct {
 	dirtyRows     int64
 	identifiers   int64
 	scannedCopies int64
+	// scopeRows is the scope-expansion budget in supports rows (#11836).
+	scopeRows int64
 }
 
 func (s SupplyChainImpactWinnersStore) chunkBounds() winnersChunkBounds {

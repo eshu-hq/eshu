@@ -62,6 +62,9 @@ const (
 	winnersFullSweepStepFinished
 	// winnersFullSweepStepLostRace rolled back: another pod moved the row.
 	winnersFullSweepStepLostRace
+	// winnersFullSweepStepPrefold committed one budget-truncated staging
+	// collapse in place of a start (#11836); the call repeats.
+	winnersFullSweepStepPrefold
 )
 
 // winnersFullSweepOutcome is one step's report.
