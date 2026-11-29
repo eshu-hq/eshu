@@ -187,13 +187,15 @@ func stableKeyOnlyFillColumns() []supplyChainImpactSupportColumn {
 
 // strippedOfKeyPresence renders the shipped contract statements with the
 // pre-key-presence fill-only list: the differential input for both re-pins.
+// The in-memory upsert keeps the row source it had when those pins were taken
+// (the per-reference payload cast #11780 replaced), so the pins stay comparable.
 func strippedOfKeyPresence() []string {
 	stableOnly := stableKeyOnlyFillColumns()
 	factUpsert := supplyChainImpactUpsertSupportsStatementGuarded(
 		supplyChainImpactSupportsSelectSQLWith("fact.fact_id = ANY($1::text[])", stableOnly),
 		stableOnly, supplyChainImpactSupportsGuardIgnoredPayloadKeys)
 	rowsUpsert := supplyChainImpactUpsertSupportsStatementWith(
-		supplyChainImpactSupportRowsSelectSQLWith(stableOnly), stableOnly)
+		supportRowsSelectSQLCastPerReference(stableOnly), stableOnly)
 	statements := supplyChainImpactSupportsContractStatements()
 	statements[0] = factUpsert
 	statements[len(statements)-1] = rowsUpsert

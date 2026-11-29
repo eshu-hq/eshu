@@ -67,7 +67,14 @@ var supplyChainImpactSupportsContractPins = map[int]string{
 	// existing statement changed beyond that column. No supports backfill is
 	// owed: existing rows keep their derived columns, and the key-presence
 	// fill backfills the new bits under its own marker.
-	1: "92e4491996ad9bb6ade8fe83b2049ece3c6ddfd9d208c37bbff927563d5394a6",
+	//
+	// Re-pinned again, not bumped, when #11780 moved the in-memory upsert's
+	// payload cast into the unnest argument so each payload is parsed once per
+	// row: TestSupportRowsCastOnceOnlyChangesTheRowSource proves the statements
+	// hash to the previous pin with the old row source, and
+	// TestSupplyChainImpactSupportsRowsCastOnceLive proves both statements
+	// store the same rows, so no supports backfill is owed.
+	1: "67ee1e67d9fe9d1db621650d474879d48a80554a8b075b43f8b4090180f0102a",
 }
 
 // supplyChainImpactSupportsContractStatements returns, in a fixed order, the

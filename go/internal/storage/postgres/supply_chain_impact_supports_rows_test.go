@@ -61,11 +61,11 @@ func TestSupportRowsUpsertDiffersFromFactDerivedOnlyInTheSource(t *testing.T) {
 	if strings.Contains(rowSource, "fact_records") {
 		t.Errorf("the in-memory source still names fact_records: %s", rowSource)
 	}
+	// #11780: the relation is the unnest itself, the payload cast once per row
+	// as its array argument (TestSupportRowsSelectCastsThePayloadOnce).
 	for _, want := range []string{
-		"unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[])",
-		"AS t(fact_id, scope_id, generation_id, source_confidence, stable_fact_key, payload)",
-		"t.payload::jsonb AS payload",
-		") AS fact",
+		"unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[]::jsonb[])",
+		"AS fact(fact_id, scope_id, generation_id, source_confidence, stable_fact_key, payload)",
 	} {
 		if !strings.Contains(rowSource, want) {
 			t.Errorf("the in-memory source is missing %q:\n%s", want, rowSource)
