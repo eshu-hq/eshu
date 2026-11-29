@@ -98,7 +98,7 @@ func TestNarrateEngineShapedPacketTruthProvenance(t *testing.T) {
 	}
 	runner := &recordingRunner{env: supportedEnvelope()}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -162,7 +162,7 @@ func TestNarratePostureUnavailableKeepsDeterministic(t *testing.T) {
 	}
 	runner := &recordingRunner{env: supportedEnvelope()}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -209,7 +209,7 @@ func TestNarrateValidNarrationAttached(t *testing.T) {
 	}
 	runner := &recordingRunner{env: supportedEnvelope()}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -255,7 +255,7 @@ func TestNarrateInvalidNarrationFallsBack(t *testing.T) {
 	}
 	runner := &recordingRunner{env: supportedEnvelope()}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

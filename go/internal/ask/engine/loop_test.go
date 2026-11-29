@@ -37,7 +37,7 @@ func TestAskRunsToolThenAnswers(t *testing.T) {
 	}
 	runner := &recordingRunner{env: supportedEnvelope()}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestAskMaxIterationsFallsBack(t *testing.T) {
 	adapter := &scriptedAdapter{turns: turns, errOnIdx: -1}
 	runner := &recordingRunner{env: supportedEnvelope()}
 
-	eng, err := New(adapter, runner, nil, Options{
+	eng, err := New(adapter, runner, testAdvertisedTools(), Options{
 		MaxIterations:       maxIter,
 		MaxToolCallsPerTurn: 4,
 		SystemPrompt:        "sys",
@@ -242,7 +242,7 @@ func TestAskToolErrorRecoverable(t *testing.T) {
 	adapter := &scriptedAdapter{turns: []provider.Completion{turn1, turn2}, errOnIdx: -1}
 	runner := &recordingRunner{runErr: errors.New("tool dispatch failed")}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -292,7 +292,7 @@ func TestAskAssistantMessageReplaysToolCalls(t *testing.T) {
 	adapter := &scriptedAdapter{turns: []provider.Completion{turn1, turn2}, errOnIdx: -1}
 	runner := &recordingRunner{env: supportedEnvelope()}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -347,7 +347,7 @@ func TestAskProviderErrorPropagates(t *testing.T) {
 	}
 	runner := &recordingRunner{env: supportedEnvelope()}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

@@ -47,7 +47,7 @@ func TestAskEnvelopeDataFedToModel(t *testing.T) {
 	adapter := &scriptedAdapter{turns: []provider.Completion{turn1, turn2}, errOnIdx: -1}
 	runner := &recordingRunner{env: env}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

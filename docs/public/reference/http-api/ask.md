@@ -44,6 +44,13 @@ executes deterministically inside those tool handlers. `unknown_tool_note` is se
 question appears to name a specific tool that is not in the canonical vocabulary; the answer
 is then returned without a tool filter and the note also appears in `limitations`.
 
+The agent loop runs only the tools it offered the model, and it never offers
+`ask` itself. If the model names any other tool, the call is not run. Its
+`query_trace` entry has `supported: false`, `truth_class: "unsupported"`, and
+`err: "refused: tool not advertised"`. `limitations` gains
+`refused a tool call the engine did not advertise`, and the loop continues
+within the same iteration and tool-call budget.
+
 Narrated prose and rendered artifacts pass through runtime answer guardrails
 before they are returned. A guardrail failure for citation coverage or
 publish-safety suppresses `answer_prose` and `artifacts`, sets `partial: true`,

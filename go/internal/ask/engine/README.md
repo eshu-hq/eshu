@@ -46,7 +46,8 @@ issue #3261.
 1. The engine sends a system instruction and the caller's question to the adapter.
 2. Each completion turn either returns prose (final) or a list of tool calls.
 3. Tool calls are dispatched through the `Runner` (up to `MaxToolCallsPerTurn`
-   per turn).
+   per turn). A call whose name is not in the advertised `tools` set is refused
+   before the `Runner` sees it (see Invariants).
 4. Each `ResponseEnvelope` is wrapped into an `AnswerPacket` and fed back to the
    model as bounded JSON (capped at `maxToolResultBytes`).
 5. The loop terminates on a tool-call-free completion, on an evidence-sufficiency
@@ -128,6 +129,27 @@ does not read the environment.
   regardless of narration. `Answer.Narrated` is true only when prose has passed
   the narration validator.
 - **Bounded**: the iteration and tool-call limits are enforced unconditionally.
+- **Advertised-only dispatch** (#11840): `New` snapshots the names in `tools`,
+  and the engine dispatches only those exact names. The runner resolves any
+  read-only MCP tool, including `ask` (`POST /api/v0/ask`), so hiding a tool
+  from the provider is not enough on its own. A model call naming anything else
+  (the `ask` tool, an unadvertised read tool, an unknown name, a casing or
+  whitespace variant, or an empty name) gets an unsupported `TraceEntry` with
+  `Err` `refused: tool not advertised`, a fixed answer limitation, a
+  `WARN` log `ask: refused unadvertised tool call before dispatch`
+  (`reason=not_advertised`, tool name capped at 128 bytes), and a bounded
+  refusal tool result, so the loop continues. A refused call still counts toward
+  `MaxToolCallsPerTurn` and its turn toward `MaxIterations`. A nil or empty
+  `tools` slice advertises nothing, so every call is refused. On the streaming
+  path the engine drops the provider's own tool-call-started event and emits
+  `KindToolCallStarted` only for an advertised call, so a refused call yields
+  just its refused `KindTraceEntry`. The guard checks the name after
+  `routeIndexedRepositoryCountCalls` runs, so for an exact-count question a
+  `get_ecosystem_overview` or `get_index_status` call is checked as
+  `list_indexed_repositories`. That is safe because production advertises all
+  three; a toolset that drops `list_indexed_repositories` would refuse the
+  routed count call. A refused call never reaches the MCP dispatcher, so it is
+  not counted in `eshu_dp_mcp_tool_calls_total`.
 
 ### Exact indexed-repository counts
 

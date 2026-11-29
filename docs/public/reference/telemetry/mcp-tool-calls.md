@@ -98,6 +98,12 @@ register, usually a stale tool list or a router that did not offer the tool.
 `invalid_request` is a refusal before any request was built, so it points at the
 arguments the client sent.
 
+The Ask Eshu engine refuses a model tool call whose name it did not advertise,
+such as `ask` or an unknown name, before the dispatcher runs. Those calls are
+not counted here as `tool="ask"` or `unknown_tool`. Their operator signal is the `WARN` log
+`ask: refused unadvertised tool call before dispatch` (`reason=not_advertised`)
+and an Ask trace entry with `err: "refused: tool not advertised"`.
+
 `error` is not a server-fault signal on its own. It covers every non-2xx handler
 answer, so a caller mistake the handler answers with a 400 envelope, or a
 `not_found` for an entity the caller named wrongly, counts the same as a 5xx or a

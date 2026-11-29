@@ -83,7 +83,7 @@ func TestEngineAskerReauthenticatesOriginalBrowserCredentials(t *testing.T) {
 			})
 			authed := query.AuthMiddlewareWithBrowserSessionsAndScopedTokens("shared-admin", nil, resolver, leaf)
 			runner := engine.NewMCPRunner(authed, "Bearer shared-admin", nil)
-			eng, err := engine.New(adapter, runner, nil, engine.DefaultOptions())
+			eng, err := engine.New(adapter, runner, toolsetExcludingAsk(nil), engine.DefaultOptions())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -117,7 +117,7 @@ func TestEngineAskerReauthenticatesScopedBearer(t *testing.T) {
 	})
 	authed := query.AuthMiddlewareWithBrowserSessionsAndScopedTokens("shared-admin", callerEntrypointScopedResolver{}, nil, leaf)
 	runner := engine.NewMCPRunner(authed, "Bearer shared-admin", nil)
-	eng, err := engine.New(adapter, runner, nil, engine.DefaultOptions())
+	eng, err := engine.New(adapter, runner, toolsetExcludingAsk(nil), engine.DefaultOptions())
 	if err != nil {
 		t.Fatal(err)
 	}

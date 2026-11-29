@@ -313,8 +313,10 @@ func buildAskCatalog() (*catalog.Catalog, error) {
 // /api/v0/ask back to the in-process handler. If the engine's toolset includes
 // "ask", a model that selects the tool during an Ask session recursively calls
 // the engine — burning provider calls until the context deadline or a depth
-// limit stops it. Removing "ask" from the engine toolset makes the recursion
-// structurally impossible.
+// limit stops it. Removing "ask" from the engine toolset keeps it out of the
+// provider request, and the engine refuses before dispatch any tool call whose
+// name it did not advertise, so a model that still names "ask" never reaches the
+// runner (issue #11840).
 func toolsetExcludingAsk(cat *catalog.Catalog) []provider.Tool {
 	defs := mcp.ReadOnlyTools()
 	filtered := make([]mcp.ToolDefinition, 0, len(defs))

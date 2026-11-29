@@ -141,7 +141,7 @@ func TestAsk_RetainedEntityOverview_BoundedUsefulAnswer(t *testing.T) {
 		}
 	})
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -226,7 +226,7 @@ func TestAsk_ProgressingMultiFacetFlowNotTruncated(t *testing.T) {
 		}}, nil
 	})
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools("get_repository_summary", "list_deployments"), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -277,7 +277,7 @@ func TestAsk_SingleNoProgressTurnDoesNotTruncate(t *testing.T) {
 		}}, nil
 	})
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools("get_repository_summary", "list_deployments"), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -327,7 +327,7 @@ func TestAsk_MultiEntitySameToolCountsAsProgress(t *testing.T) {
 		}}, nil
 	})
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
