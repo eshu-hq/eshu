@@ -88,8 +88,12 @@
   sorted order. Never move them after the fan-in or into a fan-in
   transaction, and never swallow their error. `Store.RecordReopenOwed` is
   set only by the root `RunDeferredRelationshipMaintenance`, deliberately not
-  in `backfillStore`: bootstrap-index and the targeted pass have no owed
-  consumer (`TestBackfillWithoutOwedConsumerSendsNoOwedStatements`).
+  in `backfillStore` (`TestBackfillWithoutOwedConsumerSendsNoOwedStatements`).
+  The invariant does NOT hold for the targeted pass (memo in
+  `targeted/write.go`, reopen after it in `targeted/pass.go`) or for
+  bootstrap-index (backfill and `Reopen*` as separate phases): both still
+  have the memo-then-reopen window. Do not claim them covered; a fix needs
+  its own probe and ruling (#11728).
 
 ## Change guidance
 

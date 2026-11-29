@@ -43,7 +43,9 @@ import (
 // publish is owed on autocommit first, and each evidence batch owes the
 // partitions it inserted rows under in its own transaction. A failure after
 // a memo commits (this transaction, a later fan-in partition, or the
-// process) therefore leaves the replay owed for the next pass. A pool below
+// process) therefore leaves the replay owed for the next pass. That covers
+// the whole periodic pass only: the targeted pass and bootstrap-index still
+// publish memos before their own reopen with no owed rows. A pool below
 // maintenanceReopenBreakerMinCandidates admits everything.
 //
 // Scope: the wave applies ONLY to the periodic maintenance pass

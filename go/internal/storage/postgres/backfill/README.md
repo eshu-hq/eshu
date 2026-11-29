@@ -298,11 +298,22 @@ Both sites only insert (ON CONFLICT DO NOTHING keeps the oldest
 code_import_repo_edge and in (scope_id, generation_id) order. The reopen
 transaction sends its owed INSERT before its owed DELETE, so it never holds a
 deleted key while it waits on a backfill writer: no lock cycle. A pass over an
-unchanged corpus sends no owed statement. Bootstrap-index and the targeted
-pass leave the seam nil. After a pass whose memo gate failed (nil skip-set),
-the site A rows stay and the next pass replays them once, bounded by the wave.
-The fan-in block line carries `owed_recorded` (site A partitions) and the
-write_batches block line carries `owed_recorded` (site B partitions).
+unchanged corpus sends no owed statement. After a pass whose memo gate failed
+(nil skip-set), the site A rows stay and the next pass replays them once,
+bounded by the wave. The fan-in block line carries `owed_recorded` and
+`owed_seconds` for site A (partitions, wall time) and the write_batches block
+line carries them for site B (partitions, time summed across batch workers).
+
+Not covered: the same memo-then-reopen window in two other callers, which
+leave the seam nil and write no owed rows. The partition-scoped (targeted)
+pass publishes its memo rows in `targeted/write.go`
+(`PublishDeferredBackfillPartitions`) and only then runs its reopen
+(`targeted/pass.go`, `ReopenTargetedMaintenanceWorkItems`); bootstrap-index
+runs `BackfillAllRelationshipEvidence` and its `Reopen*` phases as separate
+steps. If either reopen fails after its memo commits, the retry and the next
+periodic pass see a memo hit with no new evidence and skip the replay. Each
+needs its own probe and ruling (#11728); the F2 fix covers only the whole
+periodic maintenance pass.
 
 Operator signals and alerts:
 

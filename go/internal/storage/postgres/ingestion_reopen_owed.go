@@ -83,11 +83,15 @@ func (r *maintenanceReopenOwedReport) record(ctx context.Context, instruments *t
 // read the same owed set can never cross on one key.
 //
 // Every wanted item either transitions or has its partition owed when the
-// transaction commits; a rollback changes neither. The whole pass also owes
-// every partition its fan-in may publish before any memo row commits (#11728
-// F2, backfill/reopen_owed.go), so a failure of this transaction, of a later
+// transaction commits; a rollback changes neither. The whole periodic pass
+// (RunDeferredRelationshipMaintenance) also owes every partition its fan-in
+// may publish before any memo row commits (#11728 F2,
+// backfill/reopen_owed.go), so a failure of this transaction, of a later
 // fan-in partition, or of the process after the memo commits still leaves the
-// replay owed for the next pass. No replay is dropped.
+// replay owed for the next pass: that pass drops no replay. The targeted pass
+// and bootstrap-index still publish memos before their own reopen without
+// owed rows, so a failed reopen there can lose a replay (see
+// backfill/README.md).
 func (s IngestionStore) runMaintenanceReopenWave(
 	ctx context.Context,
 	domain string,
