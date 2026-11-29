@@ -44,6 +44,11 @@ tests:
     class: postgres_ci
     reason: "#9146 real coordinator Service and PostgreSQL inbox/admission proof for a 100-delivery claim group, late arrival, independent coordinators, and partial ACK recovery"
     runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/acknowledge_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11666 disposable PostgreSQL least-privilege proof of the collector-failures acknowledge manifest through the mounted route, with the audit appender on the separate audit role: no INSERT or UPDATE trigger fires on the written tables; the manifest is sufficient under force_generic_plan, force_custom_plan and auto for a fresh acknowledgement, a same-key duplicate, a key reused on another target, a second key on the same target, an unknown or disabled instance, a scope with no failure, an instance whose projection is not current (500, nothing written) and an extension-hosted instance; every one of the 59 column units is necessary under force_generic_plan, shown by a 42501 on the operation pool and the durable state of its stage (resolve, claim, upsert, finalize or duplicate load); configuration, the projection digest and version, failure text, deletes, ungranted ledger columns and the audit table are denied; disposable bootstrapped database per test"
+    runner: live-postgres-readiness
   - file: go/internal/core/admin/mutation/audit_append_live_test.go
     tag: ~
     class: postgres_ci
@@ -53,6 +58,11 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#11666 disposable PostgreSQL proof of the admin mutation schema probe: every manifest probes compatible as its own least-privilege role; each removed privilege unit, an altered column type, a renamed column or table, a required column on an inserted table, a missing, changed or unknown ledger row and a renamed ledger each give exactly their finding with no SQL error; a canceled context and eight concurrent probes on a four-connection pool behave; disposable bootstrapped database per test"
+    runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/reader_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11666 disposable PostgreSQL least-privilege proof of the collector-failure read manifest: NewCollectorFailureReader under a role holding only CollectorFailureReadGrants answers ListTerminalFailures and ListTerminalFailureAcks exactly as core's configured store does under force_generic_plan, force_custom_plan and auto, including a hosted-sensitive acknowledgement of an extension-hosted instance; every one of the 26 column units is necessary under force_generic_plan; writes, actor_id_hash, configuration and the projection digest are denied; an enabled instance whose projection is not current fails the list closed, a disabled one lists nothing, and a hosted-sensitive acknowledgement of a not-current instance fails the acknowledgement read while a read of insensitive records is served; disposable bootstrapped database per test"
     runner: live-postgres-readiness
   - file: go/internal/core/admin/mutation/reopen_live_test.go
     tag: ~

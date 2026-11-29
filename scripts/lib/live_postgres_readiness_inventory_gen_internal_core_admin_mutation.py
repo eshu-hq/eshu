@@ -7,11 +7,17 @@ Do not edit by hand; regenerate with
 
 TABLE = {
     "./internal/core/admin/mutation": {
+        "go/internal/core/admin/mutation/acknowledge_live_test.go": (
+            "TestCollectorFailuresAcknowledgeLeastPrivilegeLive",
+        ),
         "go/internal/core/admin/mutation/audit_append_live_test.go": (
             "TestAuditAppendLeastPrivilegeLive",
         ),
         "go/internal/core/admin/mutation/probe_live_test.go": (
             "TestSchemaProbeLive",
+        ),
+        "go/internal/core/admin/mutation/reader_live_test.go": (
+            "TestCollectorFailureReadLeastPrivilegeLive",
         ),
         "go/internal/core/admin/mutation/reopen_live_test.go": (
             "TestReopenLeastPrivilegeLive",

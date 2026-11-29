@@ -134,6 +134,10 @@ TABLE = {
             "TestTerminalFailureListUsesTheWindowIndexLive",
             "TestCollectorFailureDiscoveryAcknowledgeLoopLive",
         ),
+        "go/internal/storage/postgres/collector_terminal_failure_projected_live_test.go": (
+            "TestProjectedTerminalFailureStoreEqualsCoreLive",
+            "TestProjectedTerminalFailureStoreFailsClosedLive",
+        ),
         "go/internal/storage/postgres/container_image_identity_epoch_barrier_live_test.go": (
             "TestContainerImageIdentityEpochBarrierDefersPendingLive",
             "TestContainerImageIdentityActivationEpochMissIsSentinelLive",
