@@ -5,6 +5,7 @@ package audit_test
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -120,16 +121,31 @@ func TestAuditCatchesTheHandlerBatchDeclarations(t *testing.T) {
 // no store, and one that reads only structural lifecycle tables classifies to
 // none. Either would leave a capability with a probe and no proof.
 func TestEveryHandlerProbedCapabilityReadsAStore(t *testing.T) {
-	seen := map[string]bool{}
-	for _, p := range handlerProbes() {
-		if seen[p.capability] {
+	for _, problem := range storelessCapabilityProblems(handlerProbes(), noStoreCapabilities()) {
+		t.Error(problem)
+	}
+}
+
+// storelessCapabilityProblems reports each capability whose every handler
+// probe classifies to no store. noStore names the capabilities a no-store
+// probe drives: their rule is the inverse (read nothing at all), which
+// handlerProbeProblems enforces, so they are skipped here.
+func storelessCapabilityProblems(probes []handlerProbe, noStore map[string]bool) []string {
+	stores := map[string]int{}
+	for _, p := range probes {
+		if noStore[p.capability] {
 			continue
 		}
-		seen[p.capability] = true
-		if used := usedByHandlerCapability(t, p.capability); len(used.Stores) == 0 {
-			t.Errorf("%s: every handler probe classifies to no store, so the audit proves nothing for it", p.capability)
+		used, _ := handlerUsed(p)
+		stores[p.capability] += len(used.Stores)
+	}
+	var problems []string
+	for _, capability := range sortedKeys(stores) {
+		if stores[capability] == 0 {
+			problems = append(problems, fmt.Sprintf("%s: every handler probe classifies to no store, so the audit proves nothing for it", capability))
 		}
 	}
+	return problems
 }
 
 // TestHandlerProbeSeesAWrongDeclaration is the seeded violation for the

@@ -135,6 +135,9 @@ func productionPorts(t *testing.T) map[string][]string {
 			switch n := n.(type) {
 			case *ast.CompositeLit:
 				name := typeName(n.Type)
+				if _, seen := ports[name]; name != "" && !seen {
+					ports[name] = []string{} // a literal with no keys wires no port
+				}
 				for _, element := range n.Elts {
 					if kv, ok := element.(*ast.KeyValueExpr); ok {
 						if key, ok := kv.Key.(*ast.Ident); ok && name != "" {
@@ -252,8 +255,8 @@ func TestHandlerProbesWireEveryProductionPort(t *testing.T) {
 			continue
 		}
 		used[handlerType] = true
-		ports := production[spec.literal]
-		if len(ports) == 0 {
+		ports, ok := production[spec.literal]
+		if !ok {
 			t.Errorf("%s: serve_router.go has no %s literal", handlerType, spec.literal)
 			continue
 		}

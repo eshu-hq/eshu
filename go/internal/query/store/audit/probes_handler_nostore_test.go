@@ -49,7 +49,9 @@ type noStoreProbe struct {
 // noStoreProbeFamilies lists every no-store probe family, one function per
 // family. A family adds one line here and keeps its probes in its own
 // probes_handler_*_test.go file.
-var noStoreProbeFamilies = []func() []noStoreProbe{}
+var noStoreProbeFamilies = []func() []noStoreProbe{
+	l1NoStoreProbes,
+}
 
 // noStoreProbes runs every family in noStoreProbeFamilies.
 func noStoreProbes() []noStoreProbe {

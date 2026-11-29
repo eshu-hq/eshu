@@ -59,10 +59,10 @@ Read `doc.go` and `README.md` first.
   states, or a grant-only read goes unaudited. Name the route's variants (global versus repository-selected,
   ready versus legacy) in `probes_handler_*_test.go`; a handler that answers 400
   before any read is a probe that drives nothing.
-- Build a probed handler with its `wired*` builder in
-  `probes_handler_wiring_test.go` or `probes_handler_wiring_supply_test.go`
-  (the supply chain, CI/CD, and secrets and IAM handlers), never with a
-  hand-picked subset of ports. A
+- Build a probed handler with its builder in a
+  `probes_handler_wiring*_test.go` file (the `wired*` builders and most
+  no-store `*Build` builders; `supplyChainBuild` sits beside `noStoreProbe`),
+  never with a hand-picked subset of ports. A
   port the probe leaves unset records nothing, so its stores go undeclared.
   `TestHandlerProbesWireEveryProductionPort` fails on an unset production port
   with no reason in `probedHandlerPorts`. A new handler type needs an entry

@@ -66,9 +66,9 @@ not declare. It is the layer-2 audit of the #10880 design record.
   parameter only the HTTP API accepts and no probe sends can hide a read, and
   a goroutine a handler starts after it answers is not awaited, so its reads
   are not recorded.
-- A handler probe builds its handler with the `wired*` builders in
-  `probes_handler_wiring_test.go` and `probes_handler_wiring_supply_test.go`
-  (the supply chain, CI/CD, and secrets and IAM handlers), which mirror the
+- A handler probe builds its handler with the `wired*` and no-store `*Build`
+  builders in the `probes_handler_wiring*_test.go` files (`supplyChainBuild`
+  is in `probes_handler_nostore_test.go`), which mirror the
   handler literals in the `go/internal/query/serve_*.go` composition-root
   files: every Postgres port goes on the SQL recorder and every graph port on
   the graph recorder. A port a probe leaves unset records nothing, so the audit

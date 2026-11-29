@@ -26,7 +26,7 @@ capabilities:
       production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 400, max_scope_size: bounded_packet, verification: [{remote_validation: prod-visualization-packet}], notes: pure transform with node and edge caps; packet carries source truth while response envelope is derived}
   - capability: visualization.graph_query
     tools: [visualize_graph_query]
-    answering_stores: [status_fixed]
+    answering_stores: [graph]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host_plus_graph, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query}], notes: executes read-only Cypher and projects graph entities into a node/edge packet; needs a graph backend, so unsupported in the content-only lightweight profile}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1500, max_scope_size: bounded_query_window, verification: [{go_test: ./internal/query}], notes: bounds the read-only Cypher with an injected LIMIT, executes it against an AccessModeRead session under a timeout, and projects the returned nodes, relationships, and paths into a bounded subgraph}
