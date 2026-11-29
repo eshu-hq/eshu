@@ -32,7 +32,7 @@ import (
 //   - Arm 2 covers non-prefixed repository scopes (such as synthetic fixtures)
 //     by resolving fact_kind = 'repository' only on non-prefixed,
 //     relationship-eligible scopes (excluding excludedNonRelationshipScopeKindsSQL,
-//     including repository_ref), using the same NULLIF(repo_id, graph_id, name)
+//     which includes repository_ref), using the same NULLIF(repo_id, graph_id, name)
 //     precedence as relationships.RepositoryCatalogEntry.
 //   - Materializing the small target-partition set keeps both custom and
 //     generic plans driving an indexed Nested Loop over
