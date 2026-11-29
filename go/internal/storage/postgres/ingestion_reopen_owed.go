@@ -226,10 +226,12 @@ type relationshipDomainReopenResult struct {
 }
 
 // applyRelationshipDomainReopen reopens one relationship domain's gate
-// output. A nil skip-set (standalone one-shot) reopens every gate candidate
-// in listing order and never touches the owed set, exactly as before #11728.
-// A non-nil skip-set (the periodic maintenance pass) runs the bounded wave
-// over the owed set and adds the domain's post-pass owed state to report.
+// output. A nil skip-set is reachable only from bootstrap-index's standalone
+// Reopen* phases: it reopens every gate candidate in listing order and never
+// touches the owed set, exactly as before #11728. Every periodic maintenance
+// pass hands a non-nil skip-set (RunDeferredRelationshipMaintenance turns the
+// engine's nil into an empty set, #11593), runs the bounded wave over the
+// owed set, and adds the domain's post-pass owed state to report.
 func (s IngestionStore) applyRelationshipDomainReopen(
 	ctx context.Context,
 	domain string,

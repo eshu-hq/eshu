@@ -72,7 +72,9 @@ import (
 // reopen-redundant; see RunDeferredRelationshipMaintenance. It is nil (not an
 // empty, non-nil map) whenever the gate never ran (no queryer, no buildable
 // params, or a gate lookup error), so callers must treat nil as "no partition is
-// provably redundant" rather than "every partition is redundant".
+// provably redundant" rather than "every partition is redundant". The periodic
+// RunDeferredRelationshipMaintenance pass normalizes that nil to an empty
+// non-nil set before its reopen so the bounded wave applies (#11593).
 //
 // The fifth return value is non-nil when the phase-two ArgoCD config reload
 // timed out on the budget sentinel while phase one succeeded. The returned

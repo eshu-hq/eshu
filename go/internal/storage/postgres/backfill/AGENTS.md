@@ -89,6 +89,12 @@
   transaction, and never swallow their error. `Store.RecordReopenOwed` is
   set only by the root `RunDeferredRelationshipMaintenance`, deliberately not
   in `backfillStore` (`TestBackfillWithoutOwedConsumerSendsNoOwedStatements`).
+  The periodic pass never hands the reopen a nil skip-set
+  (`RunDeferredRelationshipMaintenance` turns the engine's nil, from a memo
+  lookup error, zero partitions, or no anchor, into an empty non-nil set,
+  #11593), so the bounded wave applies to those passes too
+  (`TestMaintenanceReopenMemoGateLookupErrorRunsBoundedWave`). Only
+  bootstrap-index's `Reopen*` phases pass nil.
   The invariant does NOT hold for the targeted pass (memo in
   `targeted/write.go`, reopen after it in `targeted/pass.go`) or for
   bootstrap-index (backfill and `Reopen*` as separate phases): both still
