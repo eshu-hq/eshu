@@ -460,6 +460,23 @@ Lock level, grants, rollout order, and rollback for the typed
 public-advisory-owned rows (368, apply before the new coordinator binary):
 [`collector-instance-projection.md`](collector-instance-projection.md).
 
+## Migration 372: completion guard WHEN clause
+
+`372_scanner_public_advisory_completion_guard_when.sql` replaces only the 260
+trigger, adding `WHEN ((NEW.status <> 'completed' OR OLD.status = 'completed'
+OR OLD.collector_kind <> 'vulnerability_intelligence') IS NOT TRUE)`. Those
+are the guard function's own column tests, so an update it would return NEW
+for never enters the SECURITY INVOKER body. A retire or other non-completion
+status update therefore needs no read on `scanner_advisory_public_registrations`,
+whatever the plan cache does (a generic plan used to check that SELECT for
+every update). The body is unchanged, so a `vulnerability_intelligence`
+completion is guarded as before. It takes SHARE ROW EXCLUSIVE on
+`workflow_work_items` for the catalog write only. On a local re-apply 260 first
+restores the unscoped trigger, which is stricter, then 372 scopes it again.
+Rollback: run 260's trigger statement and delete the 372 ledger row.
+`TestPublicAdvisoryCompletionGuardWhenComplementsTheGuardColumnTests` derives
+the clause from 260; the `TestPublicAdvisoryCompletionGuard*Live` proofs pin it.
+
 ## Verification
 
 ```bash
