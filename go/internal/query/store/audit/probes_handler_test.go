@@ -40,6 +40,12 @@ func serve(ctx context.Context, h mounter, target, body string) mounter {
 	if body != "" {
 		method = http.MethodPost
 	}
+	if renamed, ok := ctx.Value(nameSelectorKey{}).(*bool); ok &&
+		(strings.Contains(target, canonicalProbeRepo) || strings.Contains(body, canonicalProbeRepo)) {
+		*renamed = true
+		target = strings.ReplaceAll(target, canonicalProbeRepo, nameProbeRepo)
+		body = strings.ReplaceAll(body, canonicalProbeRepo, nameProbeRepo)
+	}
 	req := httptest.NewRequestWithContext(ctx, method, target, strings.NewReader(body))
 	if record, ok := ctx.Value(routeRecorderKey{}).(*[]string); ok {
 		_, pattern := mux.Handler(req)
@@ -82,6 +88,17 @@ func TestHandlerProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
 			t.Errorf("%s / %s reads %s but declares %v", p.capability, p.variant, violation, stores)
 		}
 	}
+	// The tool half: every request shape a covered capability's MCP tools send
+	// is replayed through the wired handlers and audited against that
+	// capability, so a route or shape no hand-written probe drives cannot read
+	// an undeclared store (probes_tool_replay_test.go).
+	covered, outOfScope := replayedCapabilities()
+	for _, capability := range sortedKeys(outOfScope) {
+		t.Logf("tool replay skips %s: %s", capability, outOfScope[capability])
+	}
+	for _, problem := range toolReplayProblems(declared, toolReplays(t, covered), toolReplayExemptions) {
+		t.Error(problem)
+	}
 }
 
 // handlerProbes lists every capability a handler probe drives. A capability
@@ -93,6 +110,7 @@ func handlerProbes() []handlerProbe {
 	out = append(out, platformHandlerProbes()...)
 	out = append(out, readModelHandlerProbes()...)
 	out = append(out, routeHandlerProbes()...)
+	out = append(out, nameSelectorProbes(out)...)
 	out = append(out, graphHitProbes(out)...)
 	return append(out, hitProbes()...)
 }

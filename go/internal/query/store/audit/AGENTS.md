@@ -57,3 +57,12 @@ Read `doc.go` and `README.md` first.
   (an unresolved or misread statement, a `*sql.DB` port) stays waived and goes
   in `partialHandlerCapabilities` with the route and the reason. Do not add a
   `routeCoverageExemptions` entry for a route that reads a store.
+- Every request a covered capability's MCP tools send is replayed through the
+  wired handlers (`probes_tool_replay_test.go`) and audited against that
+  capability. A tool route whose every replayed shape reads nothing needs a
+  `toolReplayExemptions` entry with a reason; do not add one for a route that
+  reads a store. A request shape the classifier misreads keeps the capability
+  in `partialHandlerCapabilities`; it never gets an exemption.
+- A tool route the source credits only to a waived or partial capability is
+  required of the tool's own capability. Probe it there or keep that
+  capability waived.

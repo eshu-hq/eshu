@@ -45,6 +45,47 @@ func graphHitProbes(base []handlerProbe) []handlerProbe {
 	return out
 }
 
+const (
+	// canonicalProbeRepo is the repository id the handler probes send. It
+	// looks canonical, so the selector resolver accepts it without a lookup.
+	canonicalProbeRepo = "repository:r"
+	// nameProbeRepo is a repository name, the shape an MCP caller sends (the
+	// router's own placeholder is "<repo_id>"). The resolver looks it up in
+	// the content catalog and, with no catalog match, in the graph.
+	nameProbeRepo = "eshu"
+)
+
+// nameSelectorKey carries a *bool in a probe's context. serve then sends
+// nameProbeRepo wherever the probe names canonicalProbeRepo and sets the bool
+// when it replaced one.
+type nameSelectorKey struct{}
+
+// withNameSelector returns the probe with its repository selector sent as a
+// repository name. The SQL recorder answers the content catalog lookup with no
+// match, so the resolver falls back to its graph lookup
+// (selector.ResolveExactForAccess): a capability whose routes accept a
+// repository selector reads the graph, and must declare it, even when its
+// answer comes from content.
+func withNameSelector(p handlerProbe) handlerProbe {
+	return handlerProbe{p.capability, p.variant + ", name selector", func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+		return p.run(context.WithValue(ctx, nameSelectorKey{}, new(bool)), sql, graph)
+	}}
+}
+
+// nameSelectorProbes derives one name-selector variant for every base probe
+// whose request names canonicalProbeRepo.
+func nameSelectorProbes(base []handlerProbe) []handlerProbe {
+	var out []handlerProbe
+	for _, p := range base {
+		renamed := false
+		p.run(context.WithValue(context.Background(), nameSelectorKey{}, &renamed), &audit.Recorder{}, &audit.GraphRecorder{})
+		if renamed {
+			out = append(out, withNameSelector(p))
+		}
+	}
+	return out
+}
+
 // hitProbes drives the routes whose extra stores sit behind one request shape
 // or one found row that the base probes and the generic graph-hit variants do
 // not reach: a single-entity complexity lookup, a change surface for changed

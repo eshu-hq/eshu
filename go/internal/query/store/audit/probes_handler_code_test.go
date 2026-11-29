@@ -42,6 +42,7 @@ func codeHandlerProbes() []handlerProbe {
 		prod("code_search.variable_lookup", "global", search, `{"query":"handle","search_type":"variable","limit":5}`),
 		prod("code_search.variable_lookup", "repository selected", search, `{"query":"handle","search_type":"variable","repo_id":"repository:r","limit":5}`),
 		prod("code_search.symbol_lookup", "by symbol", "/api/v0/code/symbols/search", `{"symbol":"handle","match_mode":"exact","limit":5}`),
+		prod("code_search.symbol_lookup", "repository selected", "/api/v0/code/symbols/search", `{"symbol":"handle","match_mode":"exact","repo_id":"repository:r","limit":5}`),
 		prod("code_inventory.structural", "entity inventory", "/api/v0/code/structure/inventory", `{"repo_id":"repository:r","inventory_kind":"entity","limit":5}`),
 		prod("call_graph.direct_callers", "incoming CALLS", relationships, `{"entity_id":"e1","direction":"incoming","relationship_type":"CALLS"}`),
 		prod("call_graph.direct_callees", "outgoing CALLS", relationships, `{"entity_id":"e1","direction":"outgoing","relationship_type":"CALLS"}`),

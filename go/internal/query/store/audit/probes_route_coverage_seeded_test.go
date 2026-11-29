@@ -91,9 +91,10 @@ func TestSourceRouteDerivationAttributesSeededGates(t *testing.T) {
 // filed under the wrong capability, a stale exemption, a partial entry whose
 // routes are all probed, and a partial entry with no probe).
 func TestRouteCoverageGuardCatchesAnUnprobedRoute(t *testing.T) {
-	required, _ := requiredCapabilityRoutes(t)
 	probed := probedCapabilityRoutes(handlerProbes())
-	if got := routeCoverageProblems(required, probed, partialHandlerCapabilities, routeCoverageExemptions); len(got) != 0 {
+	required, _ := requiredCapabilityRoutes(t, countedRoutes(probed, partialHandlerCapabilities))
+	blocked := shapeBlockedCapabilities(t, declaredStores(t))
+	if got := routeCoverageProblems(required, probed, partialHandlerCapabilities, routeCoverageExemptions, blocked); len(got) != 0 {
 		t.Fatalf("GREEN: the guard fails on the probes as they are: %v", got)
 	}
 	const deadCode, crossRepo = "code_quality.dead_code", "POST /api/v0/code/dead-code/cross-repo"
@@ -143,7 +144,7 @@ func TestRouteCoverageGuardCatchesAnUnprobedRoute(t *testing.T) {
 		if exempt == nil {
 			exempt = routeCoverageExemptions
 		}
-		problems := routeCoverageProblems(required, p, partial, exempt)
+		problems := routeCoverageProblems(required, p, partial, exempt, blocked)
 		if !slices.ContainsFunc(problems, func(problem string) bool { return strings.HasPrefix(problem, tc.want) }) {
 			t.Errorf("RED %s: want a problem starting %q, got %v", name, tc.want, problems)
 		}

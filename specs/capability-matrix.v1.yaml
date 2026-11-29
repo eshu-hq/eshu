@@ -23,10 +23,10 @@ capabilities:
       production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 1000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-code-search-fuzzy}], notes: bounded case-sensitive literal substring lookup; this capability does not claim fuzzy scoring}
   - capability: code_search.symbol_lookup
     tools: [find_symbol]
-    answering_stores: [content_search]
+    answering_stores: [content_search, graph]
     profiles:
       local_lightweight: {status: supported, max_truth_level: exact, required_runtime: local_host, p95_latency_ms: 500, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: bounded content-index symbol definition lookup}
-      local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 500, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: bounded content-index symbol definition lookup; graph fallback available only when content store is absent}
+      local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 500, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: bounded content-index symbol definition lookup; graph fallback when content store is absent, and a graph lookup resolves a repository name selector}
       local_full_stack: {status: supported, max_truth_level: exact, required_runtime: full_stack, p95_latency_ms: 500, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query}], notes: bounded content-index symbol definition lookup}
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 800, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-symbol-lookup}], notes: bounded content-index symbol definition lookup}
   - capability: code_divergence.findings
@@ -39,7 +39,7 @@ capabilities:
       production: {status: unsupported, max_truth_level: unsupported, required_runtime: deployed_services, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query}], notes: production claim deferred; remote host unreachable (#6840); tools hidden from tools/list on production (#7726)}
   - capability: code_inventory.structural
     tools: [inspect_code_inventory]
-    answering_stores: [content_search]
+    answering_stores: [content_search, graph]
     profiles:
       local_lightweight: {status: supported, max_truth_level: derived, required_runtime: local_host, p95_latency_ms: 800, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: bounded content-index structural inventory for entities, top-level rows, dataclasses, documented functions, decorators, class methods, super calls, and function counts per file}
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 800, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: content-index path avoids graph traversal on cold MCP calls}
@@ -175,10 +175,10 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1800, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-code-quality-refactoring}], notes: bounded graph read over projected complexity, line count, and parameter count metrics}
   - capability: security.hardcoded_secrets
     tools: [investigate_hardcoded_secrets]
-    answering_stores: [read_table:content_file_secret_lines, content_search]
+    answering_stores: [read_table:content_file_secret_lines, content_search, graph]
     profiles:
       local_lightweight: {status: supported, max_truth_level: derived, required_runtime: local_host, p95_latency_ms: 1200, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: bounded content-index secret candidate investigation with redacted findings}
-      local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 1200, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: bounded content-index secret candidate investigation; graph sidecar unused}
+      local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 1200, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: bounded content-index secret candidate investigation; graph read only to resolve a repository name selector}
       local_full_stack: {status: supported, max_truth_level: derived, required_runtime: full_stack, p95_latency_ms: 1800, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query}], notes: bounded content-index secret candidate investigation with deterministic ordering and truncation}
       production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 2500, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-hardcoded-secrets}], notes: bounded redacted secret candidate investigation; use citations only for exact redacted context}
   - capability: call_graph.direct_callers
@@ -263,7 +263,7 @@ capabilities:
       production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 6000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-trace-exposure-path}], notes: bounded symbol-level reachability over the call graph and cloud-sink catalog; derived not value-flow; the deployed B-7 read resolves the source and reports a bounded unresolved state when code-to-cloud bridge edges are unmaterialized, never fabricating a path}
   - capability: code_quality.dead_code
     tools: [find_dead_code, investigate_dead_code, find_cross_repo_dead_code]
-    answering_stores: [read_table:code_reachability_rows, content_search, read_table:resolved_relationships, read_table:relationship_generations]
+    answering_stores: [read_table:code_reachability_rows, content_search, read_table:resolved_relationships, read_table:relationship_generations, graph]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_repo, verification: [{integration_test: local-lightweight-unsupported-dead-code}], notes: requires graph plus framework roots}
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 10000, max_scope_size: indexed_workspace, verification: [{integration_test: local-authoritative-dead-code}], notes: graph-backed candidate scan with partial root modeling and language maturity metadata; cross-repo workflow classifies deterministic consumer evidence and returns ambiguous or stale ownership as unknown; exact promotion gated on dedicated dead-code fixtures, broader roots, reachability proof, and modeling every language construct that can affect reachability or returning named blockers}

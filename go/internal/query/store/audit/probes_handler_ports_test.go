@@ -61,8 +61,9 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.RepositoryHandler](): {literal: "RepositoryHandler", omitted: map[string]string{
 		"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore,
 		"ManifestDependencies": "not read by the probed catalog, by-language, language-inventory and file content routes: " +
-			"only the repository context route (repository/context.go, platform_impact.context_overview, waived) reads it, " +
-			"and its constructor takes a *sql.DB the Recorder cannot stand in for",
+			"only the repository context route (repository/context.go) reads it, and both capabilities it serves stay " +
+			"waived (platform_impact.context_overview, and relationship_evidence.drilldown through get_repo_context); " +
+			"its constructor takes a *sql.DB the Recorder cannot stand in for",
 	}},
 	reflect.TypeFor[query.ImageHandler](): {literal: "ImageHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -34,6 +35,22 @@ var partialHandlerCapabilities = map[string]string{
 		"with a column list (WITH keys(...) AS), which the classifier misreads as read_table:keys",
 	"code_search.fuzzy_symbol": "POST /api/v0/entities/resolve and GET /api/v0/entities/{entity_id}/context read " +
 		"a VALUES CTE with a column list (WITH keys(...) AS), which the classifier misreads as read_table:keys",
+	"relationship_evidence.drilldown": "its get_repo_context tool dispatches GET /api/v0/repositories/{repo_id}/context, " +
+		"which reads content and the ManifestDependencies port; that port's constructor takes a *sql.DB the Recorder " +
+		"cannot stand in for, so the route cannot be probed as production wires it",
+	"platform_impact.change_surface":        topicShapeReason("POST /api/v0/impact/change-surface/investigate"),
+	"platform_impact.pre_change":            topicShapeReason("POST /api/v0/impact/pre-change"),
+	"platform_impact.developer_change_plan": topicShapeReason("POST /api/v0/impact/developer-change-plan"),
+}
+
+// topicShapeReason is the partial reason for an impact route whose topic and
+// intent request shapes read the code-topic statement: it opens with a VALUES
+// CTE with a column list (WITH terms(term) AS), which the classifier misreads
+// as read_table:terms and then reports content_pool as unresolved (#11805).
+func topicShapeReason(route string) string {
+	return route + " with a topic or developer intent reads WITH terms(term) AS (VALUES ...) " +
+		"(query/content_reader_code_topic.go), which the classifier misreads as read_table:terms plus an " +
+		"unresolved content_pool read until #11805 is fixed"
 }
 
 // routeCoverageExemptions lists, per capability, a route its probes may leave
@@ -46,24 +63,42 @@ var routeCoverageExemptions = map[string]map[string]string{}
 // route that serves it. A route serves a capability when the query source
 // attributes it (loadSourceRoutes: the handler reaches a constant equal to the
 // capability id) or when one of the capability's matrix tools dispatches to it
-// through the MCP router and the source attributes the route to no capability.
-// A probed route the source does not attribute to the capability fails too, so
-// a probe cannot be filed under the wrong capability.
+// through the MCP router and no capability the source credits with the route
+// drives it with probes that count (a waived or partial capability's probes do
+// not). A probed route the source does not attribute to the capability fails
+// too, so a probe cannot be filed under the wrong capability.
 func TestHandlerProbesCoverEveryCapabilityRoute(t *testing.T) {
-	required, toolProblems := requiredCapabilityRoutes(t)
+	probed := probedCapabilityRoutes(handlerProbes())
+	required, toolProblems := requiredCapabilityRoutes(t, countedRoutes(probed, partialHandlerCapabilities))
 	for _, problem := range toolProblems {
 		t.Error(problem)
 	}
-	probed := probedCapabilityRoutes(handlerProbes())
-	for _, problem := range routeCoverageProblems(required, probed, partialHandlerCapabilities, routeCoverageExemptions) {
+	blocked := shapeBlockedCapabilities(t, declaredStores(t))
+	for _, problem := range routeCoverageProblems(required, probed, partialHandlerCapabilities, routeCoverageExemptions, blocked) {
 		t.Error(problem)
 	}
 }
 
+// countedRoutes keeps the probed routes of the capabilities whose probes count
+// as coverage: every probed capability not named in partial.
+func countedRoutes(probed map[string]map[string]bool, partial map[string]string) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for capability, routes := range probed {
+		if _, isPartial := partial[capability]; !isPartial {
+			out[capability] = routes
+		}
+	}
+	return out
+}
+
 // requiredCapabilityRoutes returns, for every matrix capability, the route
 // patterns that serve it, and a problem for each tool request that lands on no
-// route the source registers.
-func requiredCapabilityRoutes(t *testing.T) (map[string]map[string]bool, []string) {
+// route the source registers. counted holds the routes driven by probes that
+// count as coverage (countedRoutes): a tool route the source credits to
+// another capability is required of the tool's own capability unless one of
+// the credited capabilities drives it there, so a route credited only to a
+// waived or partial capability is never left unchecked.
+func requiredCapabilityRoutes(t *testing.T, counted map[string]map[string]bool) (map[string]map[string]bool, []string) {
 	t.Helper()
 	matrix, err := capabilitycatalog.LoadMatrix(filepath.Join(repoRoot(t), "specs"))
 	if err != nil {
@@ -74,14 +109,17 @@ func requiredCapabilityRoutes(t *testing.T) (map[string]map[string]bool, []strin
 		ids[capability.Capability] = true
 	}
 	src := loadSourceRoutes(t, ids)
-	attributed := map[string]bool{}
+	credited := map[string][]string{}
 	required := map[string]map[string]bool{}
 	for capability, routes := range src.byCapability {
 		required[capability] = map[string]bool{}
 		for route := range routes {
 			required[capability][route] = true
-			attributed[route] = true
+			credited[route] = append(credited[route], capability)
 		}
+	}
+	drivenByCredited := func(pattern string) bool {
+		return slices.ContainsFunc(credited[pattern], func(capability string) bool { return counted[capability][pattern] })
 	}
 	mux := http.NewServeMux()
 	for _, pattern := range src.patterns {
@@ -107,7 +145,7 @@ func requiredCapabilityRoutes(t *testing.T) (map[string]map[string]bool, []strin
 				case pattern == "":
 					problems = append(problems, fmt.Sprintf("tool %s of %s dispatches %s %s, which no Mount in the loaded source registers: add its package to routeSourcePackages",
 						tool, capability.Capability, req.Method, req.URL.Path))
-				case !attributed[pattern]:
+				case !required[capability.Capability][pattern] && !drivenByCredited(pattern):
 					if required[capability.Capability] == nil {
 						required[capability.Capability] = map[string]bool{}
 					}
@@ -159,9 +197,11 @@ func probedCapabilityRoutes(probes []handlerProbe) map[string]map[string]bool {
 // seeded test can plant each failure. For every probed capability it reports a
 // required route no probe drives (unless exempted), a probed route the
 // capability does not require, a stale or misplaced exemption, and a partial
-// capability with no undriven route left. A partial capability's undriven
-// routes are its reason, not a failure.
-func routeCoverageProblems(required, probed map[string]map[string]bool, partial map[string]string, exempt map[string]map[string]string) []string {
+// capability with no undriven route left whose tool replay is clean too
+// (shapeBlocked names the partial capabilities whose replayed tool requests
+// still fail, so a request shape, not a route, can be the reason). A partial
+// capability's undriven routes are its reason, not a failure.
+func routeCoverageProblems(required, probed map[string]map[string]bool, partial map[string]string, exempt map[string]map[string]string, shapeBlocked map[string]bool) []string {
 	var problems []string
 	for _, capability := range sortedKeys(probed) {
 		var missing []string
@@ -177,7 +217,7 @@ func routeCoverageProblems(required, probed map[string]map[string]bool, partial 
 		}
 		_, isPartial := partial[capability]
 		switch {
-		case isPartial && len(missing) == 0:
+		case isPartial && len(missing) == 0 && !shapeBlocked[capability]:
 			problems = append(problems, fmt.Sprintf("%s: every route is probed; drop its partialHandlerCapabilities entry and its waiver", capability))
 		case !isPartial:
 			for _, route := range missing {

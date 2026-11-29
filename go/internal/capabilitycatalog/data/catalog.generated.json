@@ -2864,7 +2864,8 @@
     {
       "capability": "code_inventory.structural",
       "answering_stores": [
-        "content_search"
+        "content_search",
+        "graph"
       ],
       "display_name": "Code Inventory Structural",
       "maturity": "general_availability",
@@ -3020,7 +3021,8 @@
         "read_table:code_reachability_rows",
         "content_search",
         "read_table:resolved_relationships",
-        "read_table:relationship_generations"
+        "read_table:relationship_generations",
+        "graph"
       ],
       "display_name": "Code Quality Dead Code",
       "maturity": "general_availability",
@@ -3411,7 +3413,8 @@
     {
       "capability": "code_search.symbol_lookup",
       "answering_stores": [
-        "content_search"
+        "content_search",
+        "graph"
       ],
       "display_name": "Code Search Symbol Lookup",
       "maturity": "general_availability",
@@ -11188,7 +11191,8 @@
       "capability": "security.hardcoded_secrets",
       "answering_stores": [
         "read_table:content_file_secret_lines",
-        "content_search"
+        "content_search",
+        "graph"
       ],
       "display_name": "Security Hardcoded Secrets",
       "maturity": "general_availability",
