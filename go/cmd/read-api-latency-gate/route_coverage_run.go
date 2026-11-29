@@ -220,8 +220,8 @@ const (
 	coverageGrantedRepositoryID = "repository:seed-00"
 	// grantedTokenTenantID and grantedTokenWorkspaceID bind the granted key to one tenant and
 	// workspace, which the registry requires of every entry.
-	grantedTokenTenantID    = "read-api-latency-gate"
-	grantedTokenWorkspaceID = "read-api-latency-gate"
+	grantedTokenTenantID    = "read-api-latency-gate" // #nosec G101 -- a tenant name, not a credential
+	grantedTokenWorkspaceID = "read-api-latency-gate" // #nosec G101 -- a workspace name, not a credential
 )
 
 // grantedTokenRegistry mirrors the version 1 scoped-token registry document that
