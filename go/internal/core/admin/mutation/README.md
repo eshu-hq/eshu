@@ -86,7 +86,7 @@ puts back 260's unscoped trigger and requires the row again.
 | `collector_terminal_failure_acknowledgements` | SELECT | the same 11 columns | the upsert's conflict target and `EXCLUDED` reads |
 | `collector_terminal_failure_acknowledgements` | UPDATE | `acknowledged_at`, `actor_class`, `actor_id_hash`, `correlation_id`, `failure_at`, `failure_class`, `reason`, `work_item_id` | the upsert's `DO UPDATE` |
 | `admin_replay_requests` | INSERT | `created_at`, `idempotency_key`, `request_fingerprint`, `status` | the ledger claim |
-| `admin_replay_requests` | SELECT | `idempotency_key`, `replayed_count`, `request_fingerprint`, `status`, `work_item_ids` | the claim's `RETURNING`, the duplicate load, the finalize predicate |
+| `admin_replay_requests` | SELECT | `idempotency_key`, `replayed_count`, `request_fingerprint`, `status`, `work_item_ids` | the claim's RETURNING clause, the duplicate load, the finalize predicate |
 | `admin_replay_requests` | UPDATE | `completed_at`, `replayed_count`, `status`, `work_item_ids` | the finalize |
 
 The store is `storage/postgres.NewProjectedTerminalFailureAckStore`: core's

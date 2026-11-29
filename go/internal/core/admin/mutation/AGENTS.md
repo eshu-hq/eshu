@@ -29,7 +29,8 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 - **Separate audit role.** No operation manifest touches
   `governance_audit_events`; the audit manifest touches nothing else.
 - **No configuration, ever.** The acknowledge mount and the reader use
-  `NewProjectedTerminalFailureAckStore`, never `NewTerminalFailureAckStore`,
+  `pgstorage.NewProjectedTerminalFailureAckStore`, never
+  `pgstorage.NewTerminalFailureAckStore`,
   whose instance read selects `collector_instances.configuration`. A
   not-current projection is a 500, never a default.
 - **The acknowledge role reads what it writes.** The upsert's `DO UPDATE`
@@ -64,7 +65,7 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   Remove the row, and its `RetiredBy`, in its own PR once every target
   environment has applied the migration.
 - **Seed through the coordinator.** The collector-failure proofs make every
-  projection current with `RepairCollectorInstanceProjections` and assert the
+  projection current with the coordinator repair sweep and assert the
   hosted row's `extension_hosted` is TRUE before any request.
 - **Seed every trigger path.** The retire proof must seed a
   `scanner_worker` instance with a scanner image attempt chain, or the
@@ -115,7 +116,7 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 - Serializing calls, shrinking pools, or retrying to hide a permission
   failure. The manifest carries the grant.
 - Granting `configuration` or a table-level SELECT to make the projected
-  store pass. Repair the projection instead (`RepairCollectorInstanceProjections`).
+  store pass. Let the coordinator repair sweep run instead.
 - Putting mount behavior in `go/coreserve`. It re-exports this package.
 - Classifying migration SQL, or hand-keeping a per-operation migration
   floor, in the probe. A forgotten bump passes silently.
