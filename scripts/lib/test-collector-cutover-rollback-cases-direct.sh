@@ -234,7 +234,9 @@ run_script verify "${verify_direct[@]}" --baseline "${FAKE_STATE}/baseline"
 expect_rc "a Deployment with desired replicas and no pod yet counts as running" 7
 
 # An unreadable rollout fails closed: it counts as running and says so.
-for unreadable in kubectl_fail_get_deploy intree_get_missing intree_get_garbage kubectl_cmd_missing; do
+# intree_get_flood prints more than a pipe buffer holds, so a note that trims the
+# answer through an early-exit pipe would die of SIGPIPE instead (#11758).
+for unreadable in kubectl_fail_get_deploy intree_get_missing intree_get_garbage kubectl_cmd_missing intree_get_flood; do
 	new_clear_state "direct-verify-${unreadable}"
 	printf '0\n' >"${FAKE_STATE}/intree_replicas"
 	touch "${FAKE_STATE}/${unreadable}"

@@ -119,7 +119,13 @@ run_script() {
 
 calls() { cat "${FAKE_STATE}/calls.log" 2>/dev/null || true; }
 # first_line prints the first calls.log line number containing the fixed string.
-first_line() { calls | awk -v want="$1" 'index($0, want) { print NR; exit }'; }
+# awk reads the log itself: piping `calls` into an awk that exits at the first
+# match SIGPIPEs the cat on a log larger than the pipe buffer, which only the
+# `|| true` in calls hid (#11758).
+first_line() {
+	[[ -f "${FAKE_STATE}/calls.log" ]] || return 0
+	awk -v want="$1" 'index($0, want) { print NR; exit }' "${FAKE_STATE}/calls.log"
+}
 
 expect_rc() { # label want
 	if [[ "${rc}" == "$2" ]]; then pass "$1"; else

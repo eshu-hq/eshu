@@ -326,8 +326,12 @@ read_direct_running() {
 	quiet_cmd
 	DIRECT_NOTE=""
 	if [[ "$XRC" -ne 0 || ! "$XOUT" =~ ^[0-9]+\|[0-9]*$ ]]; then
+		# Trim in the shell, not with `printf | head -c`: head exits after its
+		# bytes, SIGPIPE kills printf on a long answer, and under pipefail and
+		# errexit the whole script would exit 141 (#11758).
+		local nl=$'\n' snippet="${XOUT:0:200}"
 		DIRECT_LIVE="unknown"
-		DIRECT_NOTE="deployment/${in_tree_deployment} could not be read (exit ${XRC}): $(printf '%s' "$XOUT" | head -c 200 | tr '\n' ' ')"
+		DIRECT_NOTE="deployment/${in_tree_deployment} could not be read (exit ${XRC}): ${snippet//"$nl"/ }"
 		return 0
 	fi
 	local desired="${XOUT%%|*}" observed="${XOUT##*|}"

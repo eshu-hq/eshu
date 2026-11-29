@@ -11,6 +11,8 @@
 #   kubectl_fail_get_deploy  `get deployment/...` fails with a server error
 #   intree_get_missing     `get` of the in-tree Deployment fails NotFound
 #   intree_get_garbage     `get` of the in-tree Deployment prints no replica counts
+#   intree_get_flood       `get` of the in-tree Deployment prints many lines of
+#                          garbage, more than a pipe buffer holds
 #   intree_status_pods     (count) status.replicas of the in-tree Deployment, apart
 #                          from its desired replicas (a scale-down still in flight)
 #   kubectl_cmd_missing    `get deployment/...` fails as a missing binary would
@@ -110,6 +112,8 @@ get)
 			cat "${state}/worker_replicas"
 		elif [[ -e "${state}/intree_get_garbage" ]]; then
 			printf 'not-a-replica-count\n'
+		elif [[ -e "${state}/intree_get_flood" ]]; then
+			for ((i = 0; i < 4000; i++)); do printf 'not-a-replica-count line %06d\n' "${i}"; done
 		else
 			# The in-tree read prints spec.replicas|status.replicas. A Deployment at
 			# zero replicas has no status.replicas field, so the second value is empty.
