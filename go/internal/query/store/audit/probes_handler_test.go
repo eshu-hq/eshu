@@ -102,18 +102,33 @@ func TestHandlerProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
 	}
 }
 
+// handlerProbeFamilies lists every base handler probe family, one function per
+// family, in the order handlerProbes runs them. A new family adds one line here
+// and keeps its probes in its own probes_handler_*_test.go file; it never edits
+// another family's function or the derivation in handlerProbes.
+var handlerProbeFamilies = []func() []handlerProbe{
+	registryHandlerProbes,
+	codeHandlerProbes,
+	platformHandlerProbes,
+	readModelHandlerProbes,
+	routeHandlerProbes,
+	entityHandlerProbes,
+	supplyChainHandlerProbes,
+	cicdHandlerProbes,
+	secretsIAMHandlerProbes,
+	iacManagementHandlerProbes,
+}
+
 // handlerProbes lists every capability a handler probe drives. A capability
-// absent here and from probes() must appear in testdata/probe-waivers.txt.
+// absent here and from probes() must appear in testdata/probe-waivers.txt. It
+// runs every family in handlerProbeFamilies, then derives the name-selector
+// and graph-hit variants of those base probes, adds the hit-row probes, and
+// derives a scoped-grant variant of everything.
 func handlerProbes() []handlerProbe {
 	var out []handlerProbe
-	out = append(out, registryHandlerProbes()...)
-	out = append(out, codeHandlerProbes()...)
-	out = append(out, platformHandlerProbes()...)
-	out = append(out, readModelHandlerProbes()...)
-	out = append(out, routeHandlerProbes()...)
-	out = append(out, entityHandlerProbes()...)
-	out = append(out, supplyChainHandlerProbes()...)
-	out = append(out, familyHandlerProbes()...)
+	for _, family := range handlerProbeFamilies {
+		out = append(out, family()...)
+	}
 	out = append(out, nameSelectorProbes(out)...)
 	out = append(out, graphHitProbes(out)...)
 	out = append(out, hitProbes()...)

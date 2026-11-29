@@ -76,36 +76,53 @@ func supplyChainHandlerProbes() []handlerProbe {
 	return out
 }
 
-// familyHandlerProbes drives the CI/CD run correlation, secrets and IAM, and
-// IaC management routes through their production-wired handlers (#11807).
-func familyHandlerProbes() []handlerProbe {
-	get := func(capability, variant, target string, build func(*audit.Recorder, *audit.GraphRecorder) mounter) handlerProbe {
-		return handlerProbe{capability, variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
-			return serve(ctx, build(sql, graph), target, "")
-		}}
+// getHandlerProbe is a handler probe that sends one GET to target through the
+// handler build wires on the probe's recorders.
+func getHandlerProbe(capability, variant, target string, build func(*audit.Recorder, *audit.GraphRecorder) mounter) handlerProbe {
+	return handlerProbe{capability, variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+		return serve(ctx, build(sql, graph), target, "")
+	}}
+}
+
+// cicdHandlerProbes drives the CI/CD run correlation routes through the
+// production-wired handler (#11807).
+func cicdHandlerProbes() []handlerProbe {
+	mount := func(sql *audit.Recorder, _ *audit.GraphRecorder) mounter { return wiredCICDHandler(sql) }
+	const repo = "repository_id=" + canonicalProbeRepo
+	return []handlerProbe{
+		getHandlerProbe("ci_cd.run_correlations.list", "repository", cicdRoot+"?limit=10&"+repo, mount),
+		getHandlerProbe("ci_cd.run_correlations.aggregate", "count", cicdRoot+"/count?"+repo, mount),
+		getHandlerProbe("ci_cd.run_correlations.aggregate", "inventory", cicdRoot+"/inventory?group_by=outcome&limit=10&"+repo, mount),
 	}
+}
+
+// secretsIAMHandlerProbes drives the secrets and IAM posture routes through
+// the production-wired handler (#11807).
+func secretsIAMHandlerProbes() []handlerProbe {
+	mount := func(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+		return wiredSecretsIAMHandler(sql, graph)
+	}
+	const scope = "scope_id=scope:r"
+	return []handlerProbe{
+		getHandlerProbe("secrets_iam.identity_trust_chains.list", "scope", iamRoot+"identity-trust-chains?limit=10&"+scope, mount),
+		getHandlerProbe("secrets_iam.privilege_posture_observations.list", "scope", iamRoot+"privilege-posture-observations?limit=10&"+scope, mount),
+		getHandlerProbe("secrets_iam.secret_access_paths.list", "scope", iamRoot+"secret-access-paths?limit=10&"+scope, mount),
+		getHandlerProbe("secrets_iam.posture_gaps.list", "scope", iamRoot+"posture-gaps?limit=10&"+scope, mount),
+		getHandlerProbe("secrets_iam.posture_summary.read", "scope", iamRoot+"posture-summary?"+scope, mount),
+	}
+}
+
+// iacManagementHandlerProbes drives the IaC management routes through the
+// production-wired handler (#11807).
+func iacManagementHandlerProbes() []handlerProbe {
 	post := func(capability, variant, target, body string) handlerProbe {
 		return handlerProbe{capability, variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 			return serve(ctx, wiredIaCHandler(sql, graph), target, body)
 		}}
 	}
-	cicdMount := func(sql *audit.Recorder, _ *audit.GraphRecorder) mounter { return wiredCICDHandler(sql) }
-	iamMount := func(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
-		return wiredSecretsIAMHandler(sql, graph)
-	}
-	const repo = "repository_id=" + canonicalProbeRepo
-	const scope = "scope_id=scope:r"
 	exact := `{"account_id":"` + probeAccount + `","arn":"` + probeARN + `"}`
 	account := `{"account_id":"` + probeAccount + `","limit":10}`
 	return []handlerProbe{
-		get("ci_cd.run_correlations.list", "repository", cicdRoot+"?limit=10&"+repo, cicdMount),
-		get("ci_cd.run_correlations.aggregate", "count", cicdRoot+"/count?"+repo, cicdMount),
-		get("ci_cd.run_correlations.aggregate", "inventory", cicdRoot+"/inventory?group_by=outcome&limit=10&"+repo, cicdMount),
-		get("secrets_iam.identity_trust_chains.list", "scope", iamRoot+"identity-trust-chains?limit=10&"+scope, iamMount),
-		get("secrets_iam.privilege_posture_observations.list", "scope", iamRoot+"privilege-posture-observations?limit=10&"+scope, iamMount),
-		get("secrets_iam.secret_access_paths.list", "scope", iamRoot+"secret-access-paths?limit=10&"+scope, iamMount),
-		get("secrets_iam.posture_gaps.list", "scope", iamRoot+"posture-gaps?limit=10&"+scope, iamMount),
-		get("secrets_iam.posture_summary.read", "scope", iamRoot+"posture-summary?"+scope, iamMount),
 		post("iac_management.find_unmanaged_resources", "account", iacRoot+"unmanaged-resources", account),
 		post("iac_management.get_status", "exact arn", iacRoot+"management-status", exact),
 		post("iac_management.explain_status", "exact arn", iacRoot+"management-status/explain", exact),
