@@ -13,6 +13,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/eshu-hq/eshu/go/internal/graph"
 )
 
 // unanalyzedShape writes a Parameter key from a nested UNWIND element, a
@@ -71,6 +73,10 @@ func TestInstrumentedExecutorReportsUnanalyzedIndexWrites(t *testing.T) {
 			{"file_path": secret, "params": []any{map[string]any{"name": "p"}}},
 		}},
 	}
+	// The first-sighting WARN gate is process-wide; re-arm it for this
+	// statement so the test also holds at -count above 1.
+	graph.ResetUnanalyzedWarningForTest(stmt.Cypher)
+	t.Cleanup(func() { graph.ResetUnanalyzedWarningForTest(stmt.Cypher) })
 	for range 2 {
 		if err := exec.Execute(context.Background(), stmt); err != nil {
 			t.Fatalf("Execute() error = %v", err)
