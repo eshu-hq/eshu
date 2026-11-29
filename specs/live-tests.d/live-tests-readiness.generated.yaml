@@ -174,6 +174,16 @@ tests:
     class: postgres_ci
     reason: "#10464 disposable PostgreSQL proof that the advisory catalog serves the newest GHSA copy: two window copies of one advisory, older live plus newer live, read as the newer copy's severity and packages only"
     runner: live-postgres-readiness
+  - file: go/internal/query/advisory_catalog_rollup_concurrency_explain_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11492 disposable PostgreSQL proof of concurrent dirty-scope trigger/drain contention safety and EXPLAIN (ANALYZE, BUFFERS) index engagement on advisory_catalog_rollup and advisory_catalog_rollup_packages"
+    runner: live-postgres-readiness
+  - file: go/internal/query/advisory_catalog_rollup_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11492 disposable PostgreSQL proof of advisory_catalog_rollup parity with ListCatalogQuery, capture triggers, 1-hop GHSA key flips, scope deletion via reverse scope index, concurrent dirty drain safety, and EXPLAIN (ANALYZE, BUFFERS) index engagement"
+    runner: live-postgres-readiness
   - file: go/internal/query/cloud_resource_legacy_keys_postgres_live_test.go
     tag: ~
     class: postgres_ci

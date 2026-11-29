@@ -47,6 +47,7 @@ the right name when adding a new stage.
 | reducer.iam_escalation_materialization | go/internal/telemetry/contract.go | `eshu_dp_iam_escalation_edges_total` | span reducer |
 | reducer.iam_can_perform_materialization | go/internal/telemetry/contract.go | `eshu_dp_iam_can_perform_edges_total` | span reducer |
 | reducer.secrets_iam_graph_projection | go/internal/telemetry/contract.go | `eshu_dp_secrets_iam_graph_nodes_written_total` | span reducer |
+| reducer.advisory_catalog_rollup | go/internal/telemetry/contract/supply_chain.go (`SpanReducerAdvisoryCatalogRollup`) | `eshu_dp_advisory_catalog_rollup_runs_total`, `eshu_dp_advisory_catalog_rollup_duration_seconds` | span reducer |
 | canonical.write | go/internal/telemetry/contract.go | `eshu_dp_canonical_write_duration_seconds` | span canonical |
 | canonical.projection | go/internal/telemetry/contract.go | `eshu_dp_canonical_projection_duration_seconds` | span canonical |
 | canonical.retract | go/internal/telemetry/contract.go | `eshu_dp_canonical_projection_duration_seconds` | span canonical |
@@ -170,4 +171,5 @@ Each documented bucket set maps a short name to the exact boundary values in `go
 | advisory-group-member-count | 2, 3, 5, 8, 13, 21, 32 |
 | advisory-group-compute-seconds | 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5 |
 | advisory-group-watermark-wait-seconds | 1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600, 10800, 21600, 43200, 86400, 259200, 604800, 1209600 |
+| advisory-catalog-rollup-duration-seconds | 0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300 |
 | scoped-search-seconds | 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30 |

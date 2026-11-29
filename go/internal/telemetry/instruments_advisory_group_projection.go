@@ -344,3 +344,54 @@ func (inst *Instruments) RecordAdvisoryGroupWatermarkMarkerLoss(
 		AttrDomain(domain), AttrFailureClass(priorFailureClass), AttrReason(reason),
 	))
 }
+
+// registerAdvisoryCatalogRollupInstruments registers the #11492 precomputed
+// advisory catalog rollup read-route and maintainer signals on inst.
+func registerAdvisoryCatalogRollupInstruments(meter metric.Meter, inst *Instruments) error {
+	var err error
+	if inst.AdvisoryCatalogReadRoute, err = meter.Int64Counter(
+		"eshu_dp_advisory_catalog_read_route_total",
+		metric.WithDescription("Advisory catalog read requests by route (rollup, live_fallback, live_forced) (#11492)"),
+	); err != nil {
+		return fmt.Errorf("register AdvisoryCatalogReadRoute counter: %w", err)
+	}
+	if inst.AdvisoryCatalogRollupRuns, err = meter.Int64Counter(
+		"eshu_dp_advisory_catalog_rollup_runs_total",
+		metric.WithDescription("Advisory catalog rollup maintainer executions by phase (backfill, dirty_drain, full_sweep) and outcome (succeeded, skipped, failed) (#11492)"),
+	); err != nil {
+		return fmt.Errorf("register AdvisoryCatalogRollupRuns counter: %w", err)
+	}
+	if inst.AdvisoryCatalogRollupDuration, err = meter.Float64Histogram(
+		"eshu_dp_advisory_catalog_rollup_duration_seconds",
+		metric.WithDescription("Wall-clock duration of one advisory catalog rollup maintainer pass by phase (#11492)"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(advisoryCatalogRollupDurationBuckets...),
+	); err != nil {
+		return fmt.Errorf("register AdvisoryCatalogRollupDuration histogram: %w", err)
+	}
+	if inst.AdvisoryCatalogRollupKeysRecomputed, err = meter.Int64Counter(
+		"eshu_dp_advisory_catalog_rollup_keys_recomputed_total",
+		metric.WithDescription("Canonical advisory keys recomputed by the advisory catalog rollup maintainer by phase (#11492)"),
+	); err != nil {
+		return fmt.Errorf("register AdvisoryCatalogRollupKeysRecomputed counter: %w", err)
+	}
+	if inst.AdvisoryCatalogRollupDirtyRowsDrained, err = meter.Int64Counter(
+		"eshu_dp_advisory_catalog_rollup_dirty_rows_drained_total",
+		metric.WithDescription("Dirty-scope queue rows drained by the advisory catalog rollup maintainer (#11492)"),
+	); err != nil {
+		return fmt.Errorf("register AdvisoryCatalogRollupDirtyRowsDrained counter: %w", err)
+	}
+	if inst.AdvisoryCatalogRollupDirtyQueueDepth, err = meter.Int64Gauge(
+		"eshu_dp_advisory_catalog_rollup_dirty_queue_depth",
+		metric.WithDescription("Pending rows in advisory_catalog_dirty_scopes after the last maintainer observation (#11492)"),
+	); err != nil {
+		return fmt.Errorf("register AdvisoryCatalogRollupDirtyQueueDepth gauge: %w", err)
+	}
+	if inst.AdvisoryCatalogRollupBackfillComplete, err = meter.Int64Gauge(
+		"eshu_dp_advisory_catalog_rollup_backfill_complete",
+		metric.WithDescription("1 when advisory_catalog_rollup_state.backfill_complete is TRUE for the current contract version, 0 otherwise (#11492)"),
+	); err != nil {
+		return fmt.Errorf("register AdvisoryCatalogRollupBackfillComplete gauge: %w", err)
+	}
+	return nil
+}

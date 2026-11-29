@@ -443,9 +443,16 @@ import (
 // 397 plus 372. 374_fact_records_sbom_component_cpe_product_idx.sql (#11743)
 // adds the partial expression index on sbom.component CPE 2.3 product keys
 // (373 held by #11492). Count 399 is 398 plus 374.
+// 375_advisory_catalog_rollup.sql (#11492) adds the precomputed advisory
+// catalog rollup read model, child token/scope indexes, state, dirty queue,
+// and capture triggers. 376_fact_records_vuln_advisory_key_active_idx.sql and
+// 377_fact_records_vuln_ghsa_norm_active_idx.sql (#11492) add the partial
+// expression indexes on fact_records serving incremental rollup recomputation
+// and GHSA 1-hop norm expansion, each built CONCURRENTLY. Count 402 is 399
+// plus 375, 376, and 377.
 const (
-	goldenBootstrapDefinitionsDigest = "66636fde18f7b3f3dbe7fd2ec8cc04bd1e37f55842ec9355d63ae8369a0ef74e"
-	goldenBootstrapDefinitionsCount  = 399
+	goldenBootstrapDefinitionsDigest = "c755b2c5dafdd3ce357b870c62148b796568822b3c658c7ad8f7b7af94660d47"
+	goldenBootstrapDefinitionsCount  = 402
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

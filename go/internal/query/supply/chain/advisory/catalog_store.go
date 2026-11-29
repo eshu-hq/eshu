@@ -9,17 +9,25 @@ import (
 	"fmt"
 	"strings"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/advisory/rollup"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // PostgresCatalogStore reads a bounded, browsable page of canonical
-// vulnerability advisories from active vulnerability source facts. It reuses the
-// legacy advisory evidence queryer seam. The read-store constructor uses a
-// query-only connection instead.
+// vulnerability advisories from the precomputed advisory_catalog_rollup table
+// when ReadFromRollup is enabled and the rollup state is ready, falling back
+// cleanly to active vulnerability source facts while unready.
 type PostgresCatalogStore struct {
-	DB     EvidenceQueryer
-	reader db.Queryer
+	DB             EvidenceQueryer
+	reader         db.Queryer
+	ReadFromRollup bool
+	Instruments    *telemetry.Instruments
 }
 
 // NewPostgresCatalogStore creates the Postgres-backed catalog read
@@ -31,6 +39,15 @@ func NewPostgresCatalogStore(db EvidenceQueryer) PostgresCatalogStore {
 // NewPostgresCatalogStoreWithReadStore routes catalog queries through a guarded query-only port.
 func NewPostgresCatalogStoreWithReadStore(reader db.Queryer) PostgresCatalogStore {
 	return PostgresCatalogStore{reader: reader}
+}
+
+// NewPostgresCatalogStoreWithReadModel routes catalog queries through a guarded
+// query-only port with auto-switch rollup reads controlled by readFromRollup.
+func NewPostgresCatalogStoreWithReadModel(reader db.Queryer, readFromRollup bool) PostgresCatalogStore {
+	return PostgresCatalogStore{
+		reader:         reader,
+		ReadFromRollup: readFromRollup,
+	}
 }
 
 // ListAdvisoryCatalog returns one bounded page of catalog rows ordered by
@@ -51,9 +68,8 @@ func (s PostgresCatalogStore) ListAdvisoryCatalog(
 	if queryer == nil {
 		queryer = legacyEvidenceQueryer{database: s.DB}
 	}
-	rows, err := queryer.QueryContext(
-		ctx,
-		catalogListQuery(filter),
+
+	liveArgs := []any{
 		filter.Severity,
 		filter.Ecosystem,
 		filter.Query,
@@ -61,13 +77,39 @@ func (s PostgresCatalogStore) ListAdvisoryCatalog(
 		filter.AfterCVSS,
 		filter.AfterKey,
 		filter.Limit,
-	)
+	}
+	route := CatalogReadRouteLiveForced
+	queryText := catalogListQuery(filter)
+	queryArgs := liveArgs
+	if s.ReadFromRollup {
+		ready, err := rollup.IsReady(ctx, queryer)
+		if err != nil {
+			return CatalogPage{}, fmt.Errorf("list advisory catalog: %w", err)
+		}
+		if ready {
+			route = CatalogReadRouteRollup
+			queryText, queryArgs = BuildCatalogRollupQuery(filter)
+		} else {
+			route = CatalogReadRouteLiveFallback
+		}
+	}
+
+	rows, err := queryer.QueryContext(ctx, queryText, queryArgs...)
+	if err != nil && route == CatalogReadRouteRollup && rollup.IsUndefinedTableError(err) {
+		route = CatalogReadRouteLiveFallback
+		queryText = catalogListQuery(filter)
+		rows, err = queryer.QueryContext(ctx, queryText, liveArgs...)
+	}
+	s.recordReadRoute(ctx, route)
 	if err != nil {
-		return CatalogPage{}, fmt.Errorf("list advisory catalog: %w", err)
+		return CatalogPage{ReadRoute: route}, fmt.Errorf("list advisory catalog: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	page := CatalogPage{Rows: make([]CatalogRow, 0, filter.Limit)}
+	page := CatalogPage{
+		Rows:      make([]CatalogRow, 0, filter.Limit),
+		ReadRoute: route,
+	}
 	for rows.Next() {
 		var (
 			advisoryKey   string
@@ -93,7 +135,7 @@ func (s PostgresCatalogStore) ListAdvisoryCatalog(
 			&packageIDs,
 			&kev,
 		); err != nil {
-			return CatalogPage{}, fmt.Errorf("list advisory catalog: %w", err)
+			return CatalogPage{ReadRoute: route}, fmt.Errorf("list advisory catalog: %w", err)
 		}
 		page.Rows = append(page.Rows, CatalogRow{
 			Key:           advisoryKey,
@@ -110,7 +152,7 @@ func (s PostgresCatalogStore) ListAdvisoryCatalog(
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return CatalogPage{}, fmt.Errorf("list advisory catalog: %w", err)
+		return CatalogPage{ReadRoute: route}, fmt.Errorf("list advisory catalog: %w", err)
 	}
 	return page, nil
 }
@@ -141,6 +183,13 @@ func NormalizeCatalogFilter(filter CatalogFilter) CatalogFilter {
 	filter.Query = strings.TrimSpace(filter.Query)
 	filter.AfterKey = strings.ToUpper(strings.TrimSpace(filter.AfterKey))
 	return filter
+}
+
+func (s PostgresCatalogStore) recordReadRoute(ctx context.Context, route string) {
+	trace.SpanFromContext(ctx).SetAttributes(attribute.String(CatalogReadRouteSpanAttr, route))
+	if s.Instruments != nil && s.Instruments.AdvisoryCatalogReadRoute != nil {
+		s.Instruments.AdvisoryCatalogReadRoute.Add(ctx, 1, metric.WithAttributes(telemetry.AttrRoute(route)))
+	}
 }
 
 // trimmedStrings copies a Postgres text array into a trimmed Go slice, dropping

@@ -200,6 +200,7 @@ var retirementLeaseDomains = map[string]RetirementLeaseDomain{
 	"code_value_flow_stale_cleanup":     {Class: RetirementLeaseMaintenance, Reason: "value-flow stale cleanup runner (code/value/cleanup/runner.go); deletes stale rows, never writes repo edges"},
 	"supply_chain_impact_winners":       {Class: RetirementLeaseMaintenance, Reason: "supply-chain winners maintainer (supplychain/core/winners_maintainer.go); reconciles winner rows, never writes repo edges"},
 	"supply_chain_impact_winners_audit": {Class: RetirementLeaseMaintenance, Reason: "supply-chain winners keyed-resweep audit (supplychain/core/winners_keyed_maintainer.go); re-queues drifted winner keys on a bounded cadence, never writes repo edges (#9805)"},
+	"advisory_catalog_rollup":           {Class: RetirementLeaseMaintenance, Reason: "advisory catalog rollup maintainer (advisory/rollup/maintainer.go); reconciles Postgres advisory_catalog_rollup rows from vulnerability intelligence facts, never writes repo edges (#11492)"},
 }
 
 // RetirementLeaseDomainFor returns the 2b' classification for one

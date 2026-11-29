@@ -282,4 +282,14 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// sbom.component CPE 2.3 (part:vendor:product) keys for NVD-to-SBOM
 	// arrival-order convergence (373 is held by #11492; gaps are tolerated).
 	"fact_records_sbom_component_cpe_product_idx",
+	// Migration 375 (#11492) adds the precomputed advisory catalog rollup read
+	// model, package token index, reverse scope index, state row, append-only
+	// dirty-scope queue, and capture triggers.
+	"advisory_catalog_rollup",
+	// Migrations 376-377 (#11492) add the canonical advisory_key and GHSA
+	// advisory_norm partial expression indexes on fact_records serving
+	// incremental rollup recomputation (RecomputeKeysQuery and
+	// ExpandNormsFromActiveFactsSQL), each built CONCURRENTLY.
+	"fact_records_vuln_advisory_key_active_idx",
+	"fact_records_vuln_ghsa_norm_active_idx",
 }

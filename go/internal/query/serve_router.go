@@ -24,6 +24,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/secrets"
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
+	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/query/terraform/drift"
 	"github.com/eshu-hq/eshu/go/internal/query/workitem"
 	"github.com/eshu-hq/eshu/go/internal/searchembedruntime"
@@ -391,6 +392,10 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		SupplyChainImpactWinnersReadEnabled(coreEnvOrEmpty(deps.Getenv, SupplyChainImpactWinnersReadEnv)),
 		logger, instruments,
 	)
+	if catalogStore, ok := router.SupplyChain.AdvisoryCatalog.(PostgresAdvisoryCatalogStore); ok {
+		catalogStore.ReadFromRollup = advisory.RollupReadEnabled(coreEnvOrEmpty(deps.Getenv, advisory.RollupReadEnv))
+		router.SupplyChain.AdvisoryCatalog = catalogStore
+	}
 	router.Incident = &IncidentHandler{
 		Context:    store.NewStoreWithReadStore(reader),
 		Authorizer: store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),

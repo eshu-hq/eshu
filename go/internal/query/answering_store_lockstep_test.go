@@ -122,8 +122,8 @@ var answeringStoreProbes = []struct {
 	// Collector-fact families read fact_records through collector-owned kinds.
 	{
 		capability: "supply_chain.advisory_catalog.list",
-		want:       []string{"fact_records_collector"},
-		evidence:   "go/internal/query/supply/chain/advisory/catalog_sql.go: fact_kind=vulnerability.cve/affected_package/known_exploited",
+		want:       []string{"read_table:advisory_catalog_rollup", "read_table:advisory_catalog_rollup_packages", "read_table:advisory_catalog_rollup_state", "fact_records_collector"},
+		evidence:   "go/internal/query/supply/chain/advisory/catalog_rollup_sql.go: advisory_catalog_rollup + advisory_catalog_rollup_packages gated by advisory_catalog_rollup_state (#11492) with catalog_sql.go fact_kind=vulnerability.cve/affected_package/known_exploited fallback",
 	},
 	{
 		capability: "code_flow.reaching_def",

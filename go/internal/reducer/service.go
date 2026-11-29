@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	advisoryrollup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/rollup"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/cleanup"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/phase/repair"
@@ -97,6 +98,12 @@ type Service struct {
 	// impact facts (#3389) via a lease-guarded periodic atomic resweep. Nil
 	// disables the maintainer.
 	SupplyChainImpactWinnersMaintainer *supplychaincore.SupplyChainImpactWinnersMaintainer
+
+	// AdvisoryCatalogRollupMaintainer keeps the precomputed
+	// advisory_catalog_rollup read model reconciled with active vulnerability
+	// intelligence facts (#11492) via a cluster-wide partition lease, bounded
+	// backfill/resweep, and incremental dirty-scope drains. Nil disables it.
+	AdvisoryCatalogRollupMaintainer *advisoryrollup.Maintainer
 
 	// CollectorEvidenceSummaryMaintainer keeps the collector_evidence_summary read
 	// model reconciled with the active fact set (#3466) via a lease-guarded

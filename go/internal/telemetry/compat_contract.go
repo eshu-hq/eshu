@@ -244,6 +244,7 @@ const (
 	SpanQuerySBOMAttestationAttachments               = contract.SpanQuerySBOMAttestationAttachments
 	SpanQueryAdvisoryEvidence                         = contract.SpanQueryAdvisoryEvidence
 	SpanQueryAdvisoryCatalog                          = contract.SpanQueryAdvisoryCatalog
+	SpanReducerAdvisoryCatalogRollup                  = contract.SpanReducerAdvisoryCatalogRollup
 	SpanQuerySupplyChainImpactFindings                = contract.SpanQuerySupplyChainImpactFindings
 	SpanQueryVulnerabilitySuppressionMutation         = contract.SpanQueryVulnerabilitySuppressionMutation
 	SpanAttrVulnerabilitySuppressionMutationOutcome   = contract.SpanAttrVulnerabilitySuppressionMutationOutcome

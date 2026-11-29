@@ -77,6 +77,19 @@ func (database *InstrumentedDB) OpenBackfillPageConn(ctx context.Context) (backf
 	return provider.OpenBackfillPageConn(ctx)
 }
 
+// Conn forwards dedicated-connection acquisition to the inner database when
+// supported, preserving session-scoped advisory lock ownership across
+// InstrumentedDB wrappers.
+func (database *InstrumentedDB) Conn(ctx context.Context) (*sql.Conn, error) {
+	provider, ok := database.Inner.(interface {
+		Conn(context.Context) (*sql.Conn, error)
+	})
+	if !ok {
+		return nil, fmt.Errorf("inner database %T does not support dedicated connections", database.Inner)
+	}
+	return provider.Conn(ctx)
+}
+
 func (database *InstrumentedDB) instrumentTransaction(tx db.Transaction) db.Transaction {
 	return &instrumentedTransaction{tx: tx, instruments: database.Instruments, storeName: database.StoreName}
 }

@@ -8,6 +8,7 @@ Listen addresses, authentication, browser sessions, OIDC and GitHub login, and t
 
 | Variable | Type | Default | Notes |
 | --- | --- | --- | --- |
+| `ESHU_ADVISORY_CATALOG_ROLLUP_READ_ENABLED` | bool | `true` | When true (default), GET /api/v0/supply-chain/advisories automatically routes to the precomputed advisory_catalog_rollup read model (#11492) once advisory_catalog_rollup_state reports backfill_complete = TRUE at the binary's contract version, falling back cleanly to the live catalog query while unready or before migration 375 applies (counted by eshu_dp_advisory_catalog_read_route_total with route=rollup|live_fallback|live_forced). Set false/0/no/off to force live catalog queries without reading rollup state. |
 | `ESHU_API_ADDR` | string | `:8080` | API server listen address. |
 | `ESHU_API_KEY` | string | — | Bearer token for API authentication. Setting it (or `ESHU_SCOPED_TOKENS_FILE`/`ESHU_AUTH_RESOURCE_URI`) also enables read enforcement: headerless requests to non-public routes are rejected with 401. With none of the three set the read surface is open (local/demo dev-mode). |
 | `ESHU_API_REF` | string | `4565809840f689d552d2674a771e28a35326359c` | Shared installer pin (issue #11453): the eshu-api satellite build commit that scripts/install-local-binaries.sh fetches by SHA and builds as eshu-api. Commit, not a tag or branch: the promoted main-build sha tag has no git ref. CI leaves the default; set it only to measure another satellite build. |

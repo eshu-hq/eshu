@@ -23,6 +23,9 @@ func (s Service) startSideRunners(
 	if s.SupplyChainImpactWinnersMaintainer != nil {
 		startServiceSideRunner(ctx, wg, recordErr, s.SupplyChainImpactWinnersMaintainer)
 	}
+	if s.AdvisoryCatalogRollupMaintainer != nil {
+		startServiceSideRunner(ctx, wg, recordErr, s.AdvisoryCatalogRollupMaintainer)
+	}
 	if s.CollectorEvidenceSummaryMaintainer != nil {
 		startServiceSideRunner(ctx, wg, recordErr, s.CollectorEvidenceSummaryMaintainer)
 	}

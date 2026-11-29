@@ -416,6 +416,33 @@ func defaultCrossScopeCompletionLeaseOwner() string {
 	return fmt.Sprintf("cross-scope-completion-runner:%s:%d", hostname, os.Getpid())
 }
 
+// defaultAdvisoryCatalogRollupLeaseOwner derives a unique per-process lease
+// owner for the #11492 advisory catalog rollup maintainer.
+func defaultAdvisoryCatalogRollupLeaseOwner() string {
+	hostname, err := os.Hostname()
+	if err != nil || strings.TrimSpace(hostname) == "" {
+		hostname = "unknown-host"
+	}
+	return fmt.Sprintf("advisory-catalog-rollup-maintainer:%s:%d", hostname, os.Getpid())
+}
+
+// loadAdvisoryCatalogRollupMaintainerEnabled parses
+// ESHU_ADVISORY_CATALOG_ROLLUP_MAINTAINER_ENABLED, defaulting to true when
+// unset or blank.
+func loadAdvisoryCatalogRollupMaintainerEnabled(getenv func(string) string) bool {
+	if getenv == nil {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(getenv("ESHU_ADVISORY_CATALOG_ROLLUP_MAINTAINER_ENABLED"))) {
+	case "", "1", "true", "t", "yes", "y", "on":
+		return true
+	case "0", "false", "f", "no", "n", "off":
+		return false
+	default:
+		return true
+	}
+}
+
 func loadStringOrDefault(getenv func(string) string, key string, defaultValue string) string {
 	raw := strings.TrimSpace(getenv(key))
 	if raw == "" {

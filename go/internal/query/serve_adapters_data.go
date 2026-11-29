@@ -180,6 +180,8 @@ func newCoreSupplyChainHandler(
 	impactExplanations.Instruments = instruments
 	impactGrouped := impact.NewPostgresGroupedInventoryStoreWithReadStore(reader, readImpactFromWinners, logger)
 	impactGrouped.Instruments = instruments
+	advisoryCatalog := advisory.NewPostgresCatalogStoreWithReadModel(reader, true)
+	advisoryCatalog.Instruments = instruments
 	return &SupplyChainHandler{
 		Neo4j:                        neo4jReader,
 		Logger:                       logger,
@@ -187,7 +189,7 @@ func newCoreSupplyChainHandler(
 		SBOMAttachments:              NewPostgresSBOMAttestationAttachmentStoreWithReadStore(reader),
 		SBOMAttachmentAggregates:     NewPostgresSBOMAttestationAttachmentAggregateStoreWithReadStore(reader),
 		AdvisoryEvidence:             advisory.NewPostgresEvidenceStoreWithReadModel(reader, readImpactFromWinners),
-		AdvisoryCatalog:              advisory.NewPostgresCatalogStoreWithReadStore(reader),
+		AdvisoryCatalog:              advisoryCatalog,
 		ImpactFindings:               impactFindings,
 		ImpactAggregates:             impactAggregates,
 		ImpactGroupedInventory:       impactGrouped,

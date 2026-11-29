@@ -54,11 +54,12 @@ not export a new symbol without adding its caller to this list.
 - `BuildEvidenceRows`, `EvidenceFactRow`,
   `CanonicalKey`, `PageEvidenceRows`,
   `EvidenceLookupIDs`, `ListEvidenceQuery`,
-  `ListCatalogQuery`, `ListCatalogFilteredQuery` — the root
+  `ListCatalogQuery`, `ListCatalogFilteredQuery`, `BuildCatalogRollupQuery` — the root
   evidence/catalog/SQL tests, which pin grouping, paging, normalization,
   and SQL shape; the filtered text is additionally pinned by the
   in-package filtered-shape tests and the root filtered-vs-baseline live
-  differential, and routed by the catalog store by filter presence.
+  differential, and the dynamic rollup builder is pinned by the in-package
+  rollup tests and the root live parity and generic-plan EXPLAIN tests.
 - `EvidenceQueryer` — the constructor parameter the root tests,
   the root alias forwarders, and `cmd/*` wiring name.
 - `FormatNullTime` — the staying root work-item evidence store.

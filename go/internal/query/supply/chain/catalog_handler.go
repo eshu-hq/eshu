@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -91,7 +93,14 @@ func (h *Handler) listAdvisoryCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	catalogTimer := startSupplyChainQueryStage(r.Context(), h.Logger, supplyChainAdvisoryCatalogOperation, "", "advisory_catalog_query")
 	page, err := h.AdvisoryCatalog.ListAdvisoryCatalog(r.Context(), filter)
-	catalogTimer.Done(r.Context(), slog.Bool("error", err != nil))
+	if page.ReadRoute != "" {
+		span.SetAttributes(attribute.String(advisory.CatalogReadRouteSpanAttr, page.ReadRoute))
+	}
+	catalogTimer.Done(
+		r.Context(),
+		slog.Bool("error", err != nil),
+		slog.String("read_route", page.ReadRoute),
+	)
 	if err != nil {
 		// #7549: a stale or timed-out guarded PostgreSQL reader answers the
 		// retryable 503 envelope. The mapped verdict is not a handler-owned

@@ -11718,6 +11718,9 @@
     {
       "capability": "supply_chain.advisory_catalog.list",
       "answering_stores": [
+        "read_table:advisory_catalog_rollup",
+        "read_table:advisory_catalog_rollup_packages",
+        "read_table:advisory_catalog_rollup_state",
         "fact_records_collector"
       ],
       "display_name": "Supply Chain Advisory Catalog List",

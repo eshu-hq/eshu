@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	advisoryrollup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/rollup"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 
@@ -33,6 +34,7 @@ import (
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgadvisoryrollup "github.com/eshu-hq/eshu/go/internal/storage/postgres/advisory/rollup"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -521,6 +523,7 @@ func buildReducerService(
 			Instruments:  instruments,
 			Tracer:       tracer,
 		},
+		AdvisoryCatalogRollupMaintainer: advisoryCatalogRollupMaintainerFor(database, intentStore, getenv, tracer, instruments, logger),
 		CollectorEvidenceSummaryMaintainer: &evidence.Maintainer{
 			Rebuilder:    postgres.NewCollectorEvidenceSummaryStore(database),
 			Freshness:    postgres.NewCollectorEvidenceSummaryStore(database),
@@ -593,3 +596,24 @@ func buildReducerService(
 
 // reducerDomainStrings lives in main_helpers.go to keep this file within the
 // repo file-size budget.
+
+func advisoryCatalogRollupMaintainerFor(
+	database db.ExecQueryer,
+	leaseManager *postgres.SharedIntentStore,
+	getenv func(string) string,
+	tracer trace.Tracer,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) *advisoryrollup.Maintainer {
+	if !loadAdvisoryCatalogRollupMaintainerEnabled(getenv) {
+		return nil
+	}
+	return &advisoryrollup.Maintainer{
+		Store:        pgadvisoryrollup.NewStoreWithExecQueryer(database),
+		LeaseManager: leaseManager,
+		LeaseOwner:   defaultAdvisoryCatalogRollupLeaseOwner(),
+		Logger:       logger,
+		Instruments:  instruments,
+		Tracer:       tracer,
+	}
+}

@@ -14,6 +14,10 @@ const (
 	// over active vulnerability source facts. It powers the unanchored
 	// CVE-intelligence list that the console browses.
 	SpanQueryAdvisoryCatalog = "query.advisory_catalog"
+	// SpanReducerAdvisoryCatalogRollup wraps one advisory catalog rollup
+	// maintainer tick (initial backfill, dirty-scope drain, or periodic full
+	// sweep).
+	SpanReducerAdvisoryCatalogRollup = "reducer.advisory_catalog_rollup"
 	// SpanQuerySupplyChainImpactFindings wraps reducer-owned vulnerability
 	// impact finding reads from durable facts.
 	SpanQuerySupplyChainImpactFindings = "query.supply_chain_impact_findings"
