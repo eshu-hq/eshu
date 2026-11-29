@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -73,20 +74,24 @@ func (r *maintenanceReopenOwedReport) record(ctx context.Context, instruments *t
 
 // runMaintenanceReopenWave runs one relationship domain's bounded reopen wave
 // (#11728) inside the caller's reopen transaction: read the owed set, read
-// reopen-attributable in-flight, plan, reopen the admitted items, then clear
-// and record owed rows. Statement order is the ruled lock order:
-// fact_work_items rows first (canonical work item id order), owed rows last
-// (primary-key order). A delete is sent only for keys this transaction read
-// as owed and an insert only for keys it read as not owed, so two concurrent
-// passes that read the same owed set can never cross on one key.
+// reopen-attributable in-flight, plan, reopen the admitted items, then
+// record and clear owed rows. Statement order is the ruled lock order:
+// fact_work_items rows first (canonical work item id order), owed rows last,
+// the owed INSERT before the owed DELETE (rule L3), each in primary-key
+// order. A delete is sent only for keys this transaction read as owed and an
+// insert only for keys it read as not owed, so two concurrent passes that
+// read the same owed set can never cross on one key.
 //
 // Every wanted item either transitions or has its partition owed when the
-// transaction commits; a rollback changes neither. That closes the drop the
-// periodic pass caused by its own memo skip-set. It does not close F2: when
-// the backfill fan-in has already committed a partition's memo and this
-// transaction then fails, no owed row exists and the next pass sees a memo
-// hit, so that replay is still lost. F2 is open and tracked on #11728; its
-// fix writes the owed rows before the fan-in can publish a memo.
+// transaction commits; a rollback changes neither. The whole periodic pass
+// (RunDeferredRelationshipMaintenance) also owes every partition its fan-in
+// may publish before any memo row commits (#11728 F2,
+// backfill/reopen_owed.go), so a failure of this transaction, of a later
+// fan-in partition, or of the process after the memo commits still leaves the
+// replay owed for the next pass: that pass drops no replay. The targeted pass
+// and bootstrap-index still publish memos before their own reopen without
+// owed rows, so a failed reopen there can lose a replay (see
+// backfill/README.md).
 func (s IngestionStore) runMaintenanceReopenWave(
 	ctx context.Context,
 	domain string,
@@ -122,16 +127,25 @@ func (s IngestionStore) runMaintenanceReopenWave(
 			outcome.Transitioned++
 		}
 	}
-	if len(plan.DeleteOwed) > 0 {
-		scopes, generations := partitionColumns(plan.DeleteOwed)
-		if _, err := s.database.ExecContext(ctx, deleteMaintenanceReopenOwedQuery, domain, scopes, generations); err != nil {
-			return maintenanceReopenWaveOutcome{}, fmt.Errorf("clear %s maintenance reopen owed rows: %w", domain, err)
-		}
-	}
+	// Lock-order rule L3: INSERT, then DELETE. The sets are disjoint, so the
+	// order does not change the result. It matters for locks: a backfill
+	// writer inserts owed keys in sorted order concurrently with this
+	// transaction. Deleting k2 first and then waiting to insert k1 < k2
+	// would let that writer hold k1 while it waits on the deleted k2 (the ON
+	// CONFLICT check waits for an in-progress deleter): a cycle, 40P01. With
+	// the insert first, this transaction waits on a backfill writer only in
+	// its sorted insert phase, and a DO NOTHING insert takes no lock on a
+	// committed row, so the delete phase never waits on one.
 	if len(plan.InsertOwed) > 0 {
 		scopes, generations := partitionColumns(plan.InsertOwed)
 		if _, err := s.database.ExecContext(ctx, insertMaintenanceReopenOwedQuery, domain, scopes, generations, now); err != nil {
 			return maintenanceReopenWaveOutcome{}, fmt.Errorf("record %s maintenance reopen owed rows: %w", domain, err)
+		}
+	}
+	if len(plan.DeleteOwed) > 0 {
+		scopes, generations := partitionColumns(plan.DeleteOwed)
+		if _, err := s.database.ExecContext(ctx, deleteMaintenanceReopenOwedQuery, domain, scopes, generations); err != nil {
+			return maintenanceReopenWaveOutcome{}, fmt.Errorf("clear %s maintenance reopen owed rows: %w", domain, err)
 		}
 	}
 	return outcome, nil
@@ -257,4 +271,41 @@ func (s IngestionStore) applyRelationshipDomainReopen(
 	}
 	report.add(domain, plan, s.now())
 	return result, nil
+}
+
+// maintenanceReopenOwedDomains are the relationship domains whose replays the
+// owed set carries, in lock-order rule L2 (#11728): every owed writer sends
+// deployment_mapping before code_import_repo_edge, the reopen transaction's
+// domain order.
+var maintenanceReopenOwedDomains = []string{"deployment_mapping", "code_import_repo_edge"}
+
+// recordMaintenanceReopenOwed is the root implementation of
+// backfill.Store.RecordReopenOwed (#11728 F2). It inserts one owed row per
+// partition for each relationship domain, in domain order, with partitions
+// already sorted by (scope_id, generation_id) by the engine. The statement is
+// insertMaintenanceReopenOwedQuery: ON CONFLICT DO NOTHING keeps the oldest
+// owed_since, and the join through scope_generations drops a generation
+// retention already deleted. It only inserts, so it never deletes or locks
+// an existing owed row (lock-order rule L4). The database is the engine's
+// autocommit handle before the fan-in (site A) or an evidence batch
+// transaction (site B).
+//
+// An owed row for a partition with no succeeded item of the domain is
+// harmless: the reopen wave clears an owed row that lists no succeeded item.
+func (s IngestionStore) recordMaintenanceReopenOwed(
+	ctx context.Context,
+	database db.ExecQueryer,
+	partitions []backfill.ScopeGenerationPartition,
+) error {
+	if len(partitions) == 0 {
+		return nil
+	}
+	scopes, generations := partitionColumns(partitions)
+	now := s.now()
+	for _, domain := range maintenanceReopenOwedDomains {
+		if _, err := database.ExecContext(ctx, insertMaintenanceReopenOwedQuery, domain, scopes, generations, now); err != nil {
+			return fmt.Errorf("record %s maintenance reopen owed rows: %w", domain, err)
+		}
+	}
+	return nil
 }

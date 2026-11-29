@@ -58,6 +58,28 @@ import (
 //     ON CONFLICT (evidence_id) DO NOTHING), and publishes then. The phase row
 //     is likewise an idempotent ON CONFLICT ... DO UPDATE keyed by generation,
 //     so republishing is a no-op rewrite rather than a duplicate.
+//   - Memo without an owed reopen replay is FORBIDDEN in the whole pass
+//     (#11728 F2). A memo row makes the next pass skip the partition's
+//     maintenance reopen, so the whole pass records the partition in
+//     deferred_maintenance_reopen_owed (reopen_owed.go) before this fan-in
+//     starts, and each evidence batch records the partitions it inserted
+//     rows under in its own transaction. A failure after a memo commits
+//     therefore leaves the replay owed. The owed rows are not written here:
+//     atomicity with the memo is not needed, and every published partition
+//     would add two statements and a possible owed-key wait while this
+//     transaction holds repository advisory locks. Site B does accept that
+//     wait inside each evidence batch transaction, which holds the same
+//     exclusive locks: the F3 probe was RED without it (an evidence row can
+//     commit in a pass whose later batch fails before site A runs), and the
+//     arbiter accepted it. The wait is bounded: the insert is the batch's
+//     last statement, takes keys in (domain, scope_id, generation_id) order,
+//     and can wait only on another owed writer's in-flight insert or delete
+//     of the same key, never on a committed row (DO NOTHING). The reopen
+//     transaction and site A hold no repository advisory lock, so neither
+//     can wait on this batch's locks. Another batch holds only its own
+//     disjoint repository locks and inserts in the same key order, so two
+//     batches cannot form a cycle. The wait therefore ends when the other
+//     writer's transaction ends.
 //
 // # Deadlock freedom
 //

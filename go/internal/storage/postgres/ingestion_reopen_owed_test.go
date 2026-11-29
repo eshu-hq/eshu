@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -160,7 +159,7 @@ func TestMaintenanceReopenRollbackLeavesOwedUnchanged(t *testing.T) {
 	database := newTwoPassDB()
 	store := NewIngestionStore(database)
 	store.Now = func() time.Time { return time.Date(2026, time.November, 28, 12, 0, 0, 0, time.UTC) }
-	database.pass = 1
+	database.setPass(1)
 	if err := store.RunDeferredRelationshipMaintenance(context.Background(), nil, nil); err != nil {
 		t.Fatalf("pass 1 error = %v", err)
 	}
@@ -172,7 +171,7 @@ func TestMaintenanceReopenRollbackLeavesOwedUnchanged(t *testing.T) {
 		t.Fatal("pass 1 recorded no owed rows; the fixture no longer exercises the wave")
 	}
 	database.drain()
-	database.pass = 2
+	database.setPass(2)
 	database.failReopenExecPass = 2
 	if err := store.RunDeferredRelationshipMaintenance(context.Background(), nil, nil); err == nil {
 		t.Fatal("pass 2 error = nil, want the injected reopen failure")
@@ -187,45 +186,6 @@ func TestMaintenanceReopenRollbackLeavesOwedUnchanged(t *testing.T) {
 		if got, ok := database.owed[key]; !ok || !got.Equal(since) {
 			t.Fatalf("owed row %v changed by a rolled-back pass", key)
 		}
-	}
-}
-
-// TestMaintenanceReopenF2ProbeFailedFirstReopenTx is the F2 probe from the
-// #11728 ruling: pass 1's fan-in publishes the memo rows in its own
-// transaction, then pass 1's reopen transaction fails, so neither a reopen
-// nor an owed row commits. Pass 2 then sees every partition as a memo hit
-// with no new evidence. The probe asks whether pass 2 still replays.
-//
-// Opt-in (ESHU_11728_F2_PROBE=1): the ruling forbids fixing F2 before its
-// own ruling, and the probe is RED on this branch, so it must not fail the
-// default suite.
-func TestMaintenanceReopenF2ProbeFailedFirstReopenTx(t *testing.T) {
-	if os.Getenv("ESHU_11728_F2_PROBE") == "" {
-		t.Skip("F2 probe (#11728): set ESHU_11728_F2_PROBE=1; RED by design until the stacked F2 fix lands")
-	}
-	logs := logging.CaptureStandardLogger(t)
-
-	database := newTwoPassDB()
-	store := NewIngestionStore(database)
-	store.Now = func() time.Time { return time.Date(2026, time.November, 28, 12, 0, 0, 0, time.UTC) }
-	database.pass = 1
-	database.failReopenExecPass = 1
-	if err := store.RunDeferredRelationshipMaintenance(context.Background(), nil, nil); err == nil {
-		t.Fatal("pass 1 error = nil, want the injected reopen failure")
-	}
-	if len(database.memo) != twoPassPartitions {
-		t.Fatalf("pass 1 memo rows = %d, want %d published before the reopen failed", len(database.memo), twoPassPartitions)
-	}
-	if len(database.owed) != 0 || len(database.reopened[1]) != 0 {
-		t.Fatalf("failed pass 1 committed owed=%d reopened=%d, want 0 and 0", len(database.owed), len(database.reopened[1]))
-	}
-	database.pass = 2
-	if err := store.RunDeferredRelationshipMaintenance(context.Background(), nil, nil); err != nil {
-		t.Fatalf("pass 2 error = %v", err)
-	}
-	if got := len(database.reopened[2]); got == 0 {
-		t.Fatalf("F2 RED: pass 2 reopened 0 rows after pass 1's reopen transaction failed post-memo-publication; "+
-			"the owed debt was never recorded and the memo skip-set erases it\nlogs:\n%s", logs.String())
 	}
 }
 

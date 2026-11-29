@@ -83,6 +83,17 @@ type Store struct {
 	// returns nothing: a failure is the root's to log and meter, because
 	// the publication already committed.
 	WakePhaseWaitsAfterCommit func(ctx context.Context, rows []gpphase.PhaseState)
+	// RecordReopenOwed, when set, durably records that partitions owe a
+	// maintenance reopen replay (#11728 F2). The whole pass calls it on the
+	// autocommit DB handle before the fan-in publishes any memo row, with
+	// every contributing partition whose evidence this pass may have
+	// changed, and on each evidence batch transaction, as its last statement,
+	// with the partitions that batch inserted rows under. An error fails the
+	// pass before the fan-in starts (or rolls the batch back). Only the root
+	// RunDeferredRelationshipMaintenance sets it: bootstrap-index and the
+	// targeted pass have no owed-set consumer and leave it nil, which records
+	// nothing.
+	RecordReopenOwed func(ctx context.Context, database db.ExecQueryer, partitions []ScopeGenerationPartition) error
 }
 
 // NewStore builds a Store over database, adopting the transaction beginner

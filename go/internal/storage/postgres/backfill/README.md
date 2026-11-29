@@ -274,9 +274,46 @@ left the rows `succeeded` for the next pass. The pass's fan-in had already
 published its memo rows, so the next pass found every parked partition a memo
 hit with no new evidence and skipped it: the replay was dropped. An owed row
 outlives the memo skip, and the pass that replays it deletes it in the same
-transaction as the reopen. A failed reopen transaction after a published memo
-(F2) is not covered yet; the ruled fix records the owed rows before the
-fan-in can publish a memo and ships as a follow-up on #11728.
+transaction as the reopen.
+
+Owed before the memo (#11728 F2): the fan-in commits memo rows before the
+reopen transaction starts, so a failure in between (the reopen transaction,
+a later fan-in partition, or a process death) used to leave a memo hit and no
+owed row, and the next pass skipped the replay. The whole pass now writes the
+owed rows first ([`reopen_owed.go`](reopen_owed.go), through
+`Store.RecordReopenOwed`, which only `RunDeferredRelationshipMaintenance`
+sets):
+
+- Site A: before the fan-in starts, one autocommit insert per domain owes
+  every contributing partition the fan-in may publish (every partition not
+  proven unchanged). An error fails the pass before any memo row is written.
+- Site B: the last statement of each evidence batch transaction owes the
+  partitions that batch inserted rows under. A memo-hit partition can gain
+  evidence from another partition's facts (#7636); if a later batch fails,
+  site A never runs and the next pass sees zero inserted rows, so the owed
+  row has to commit with the evidence.
+
+Both sites only insert (ON CONFLICT DO NOTHING keeps the oldest
+`owed_since`), in domain order deployment_mapping then
+code_import_repo_edge and in (scope_id, generation_id) order. The reopen
+transaction sends its owed INSERT before its owed DELETE, so it never holds a
+deleted key while it waits on a backfill writer: no lock cycle. A pass over an
+unchanged corpus sends no owed statement. After a pass whose memo gate failed
+(nil skip-set), the site A rows stay and the next pass replays them once,
+bounded by the wave. The fan-in block line carries `owed_recorded` and
+`owed_seconds` for site A (partitions, wall time) and the write_batches block
+line carries them for site B (partitions, time summed across batch workers).
+
+Not covered: the same memo-then-reopen window in two other callers, which
+leave the seam nil and write no owed rows. The partition-scoped (targeted)
+pass publishes its memo rows in `targeted/write.go`
+(`PublishDeferredBackfillPartitions`) and only then runs its reopen
+(`targeted/pass.go`, `ReopenTargetedMaintenanceWorkItems`); bootstrap-index
+runs `BackfillAllRelationshipEvidence` and its `Reopen*` phases as separate
+steps. If either reopen fails after its memo commits, the retry and the next
+periodic pass see a memo hit with no new evidence and skip the replay. Each
+needs its own probe and ruling (#11728); the F2 fix covers only the whole
+periodic maintenance pass.
 
 Operator signals and alerts:
 
@@ -293,8 +330,9 @@ Operator signals and alerts:
   signal collapsed or a large catalog change is draining.
 - `eshu_dp_maintenance_reopen_owed_partitions{domain}`,
   `eshu_dp_maintenance_reopen_owed_oldest_age_seconds{domain}`, and
-  `eshu_dp_maintenance_reopen_owed_replayed_total{domain}`, recorded after
-  every committed pass. The oldest age is the liveness signal: it should fall
+  `eshu_dp_maintenance_reopen_owed_replayed_total{domain}` (debt an earlier
+  pass left, not this pass's own misses), recorded after every committed
+  pass. The oldest age is the liveness signal: it should fall
   back to zero within a few passes once the reducer drains.
 - Chronic deferral (#11594). One deferring pass is a bounded delay: deferred
   partitions are owed and replay first on later passes. If `parked > 0`

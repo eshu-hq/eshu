@@ -37,11 +37,15 @@ import (
 // domain's reducer rows a maintenance reopen put back to work that have not
 // finished. A wanted partition the budget does not reach is written to
 // deferred_maintenance_reopen_owed in the same commit, so every wanted item
-// either transitions or stays owed; a rollback changes neither. This does not
-// cover a failure after the backfill fan-in published the partition memo but
-// before this transaction commits (F2, open on #11728): that replay is not
-// owed and is lost until the fix that records owed rows before the fan-in
-// lands. A pool below
+// either transitions or stays owed; a rollback changes neither. The whole
+// pass also writes the owed rows before its fan-in can publish a memo row
+// (#11728 F2, backfill/reopen_owed.go): every partition the fan-in may
+// publish is owed on autocommit first, and each evidence batch owes the
+// partitions it inserted rows under in its own transaction. A failure after
+// a memo commits (this transaction, a later fan-in partition, or the
+// process) therefore leaves the replay owed for the next pass. That covers
+// the whole periodic pass only: the targeted pass and bootstrap-index still
+// publish memos before their own reopen with no owed rows. A pool below
 // maintenanceReopenBreakerMinCandidates admits everything.
 //
 // Scope: the wave applies ONLY to the periodic maintenance pass

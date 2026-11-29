@@ -108,11 +108,13 @@ and the pass increments
 `eshu_dp_maintenance_reopen_parked_by_breaker_total{domain}` by the number
 deferred. Later passes replay owed partitions first, oldest first. One deferring
 pass is a bounded delay. A pass that defers every time is different. The wave
-drops nothing, but owed replays can wait without bound (#11594). One gap
-remains open on #11728: a failure between the backfill fan-in publishing a
-partition's memo and the reopen committing still loses that replay. A single-pass alert
-cannot tell the two apart, so alert on consecutive windows that each saw
-deferral. `eshu_dp_maintenance_reopen_owed_partitions{domain}` and
+drops nothing, but owed replays can wait without bound (#11594). The periodic
+pass records its owed rows before the backfill fan-in publishes any memo, so a
+failure between the memo and the reopen commit leaves the replay owed rather
+than lost (#11728). The partition-scoped (targeted) pass and
+`eshu-bootstrap-index` are not covered: a failed reopen after their memo
+publication can still lose that replay. A single-pass alert cannot tell a bounded delay from a
+chronic one, so alert on consecutive windows that each saw deferral. `eshu_dp_maintenance_reopen_owed_partitions{domain}` and
 `eshu_dp_maintenance_reopen_owed_oldest_age_seconds{domain}` show whether the
 owed set is draining.
 

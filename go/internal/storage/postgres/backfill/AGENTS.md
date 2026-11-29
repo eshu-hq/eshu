@@ -79,6 +79,21 @@
   Keep `PublishDeferredBackfillPartitions` (the partition-scoped pass's entry)
   publishing every partition. A failed readiness check must fall back to
   publishing all partitions, never to skipping them.
+- **No memo before its owed rows (#11728 F2)** — in a whole pass, no memo
+  row is published before its partition's maintenance reopen owed rows
+  commit. `recordReopenOwedBeforeFanIn` (site A) runs on the autocommit
+  handle after the batches and before `publishChangedDeferredBackfillPartitions`,
+  and its error stops the fan-in; `recordReopenOwedInBatch` (site B) is the
+  last statement of each evidence batch transaction. Both only insert, in
+  sorted order. Never move them after the fan-in or into a fan-in
+  transaction, and never swallow their error. `Store.RecordReopenOwed` is
+  set only by the root `RunDeferredRelationshipMaintenance`, deliberately not
+  in `backfillStore` (`TestBackfillWithoutOwedConsumerSendsNoOwedStatements`).
+  The invariant does NOT hold for the targeted pass (memo in
+  `targeted/write.go`, reopen after it in `targeted/pass.go`) or for
+  bootstrap-index (backfill and `Reopen*` as separate phases): both still
+  have the memo-then-reopen window. Do not claim them covered; a fix needs
+  its own probe and ruling (#11728).
 
 ## Change guidance
 

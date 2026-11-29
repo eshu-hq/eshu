@@ -38,7 +38,10 @@ type maintenanceReopenWavePlan struct {
 	Wanted int
 	// Deferred counts wanted items not admitted this pass.
 	Deferred int
-	// OwedReplayed counts owed partitions admitted this pass.
+	// OwedReplayed counts owed partitions admitted this pass that are not
+	// also a gate miss of this pass: debt an earlier pass left. The whole
+	// pass owes every changed partition before its fan-in (#11728 F2), so
+	// counting a this-pass miss would report every normal replay as owed.
 	OwedReplayed int
 	// Inflight is the reopen-attributable in-flight count the plan used.
 	Inflight int
@@ -92,12 +95,14 @@ func planMaintenanceReopenWave(
 		byPartition[item.Partition] = append(byPartition[item.Partition], item)
 	}
 	wanted := make(map[backfill.ScopeGenerationPartition]bool)
+	missed := make(map[backfill.ScopeGenerationPartition]bool)
 	for _, item := range toReopen {
 		if item.Partition.ScopeID == "" || item.Partition.GenerationID == "" {
 			blank = append(blank, item)
 			continue
 		}
 		wanted[item.Partition] = true
+		missed[item.Partition] = true
 	}
 	for partition := range owedSince {
 		if _, listedNow := byPartition[partition]; listedNow {
@@ -146,7 +151,9 @@ func planMaintenanceReopenWave(
 		if plan.Budget < 0 || len(admitted) < plan.Budget {
 			admitted = append(admitted, group...)
 			if isOwed {
-				plan.OwedReplayed++
+				if !missed[partition] {
+					plan.OwedReplayed++
+				}
 				plan.DeleteOwed = append(plan.DeleteOwed, partition)
 			}
 			continue

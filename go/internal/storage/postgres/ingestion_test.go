@@ -371,7 +371,13 @@ func (f *fakeTransactionalDB) Begin(context.Context) (db.Transaction, error) {
 	return f.withRecheckRows(f.tx), nil
 }
 
-func (f *fakeTransactionalDB) ExecContext(_ context.Context, _ string, _ ...any) (sql.Result, error) {
+// ExecContext rejects every outer-db write except the whole pass's site A
+// owed insert (#11728 F2), which runs on the autocommit handle by design
+// before the fan-in.
+func (f *fakeTransactionalDB) ExecContext(_ context.Context, query string, _ ...any) (sql.Result, error) {
+	if query == insertMaintenanceReopenOwedQuery {
+		return fakeResult{}, nil
+	}
 	return nil, errors.New("unexpected ExecContext on outer db")
 }
 
