@@ -214,11 +214,6 @@ honesty audit but do not count as coverage. Today that is:
 - `platform_impact.context_overview`: its repository, service, workload, entity
   inventory, bundle, and intelligence report routes read undeclared stores, and
   several of its tool routes have no wired handler in the replay.
-- `platform_impact.change_surface`, `platform_impact.pre_change`, and
-  `platform_impact.developer_change_plan`: a request shape, not a route. A
-  topic or developer-intent body reads the code-topic statement
-  (`content_reader_code_topic.go`), which now classifies cleanly; the entries
-  go with the capabilities' waiver lines (#11212 lane L5).
 - `relationship_evidence.drilldown`: its `get_repo_context` tool dispatches the
   repository context route, which reads content and the `ManifestDependencies`
   port, and no probe of this capability drives that route yet.
@@ -274,10 +269,11 @@ and stays waived.
 
 A partial entry whose routes are all probed is stale unless its tool replay
 still fails (`shapeBlockedCapabilities`), so a shape-waived entry goes stale
-once its shape passes. `TestSourceRouteDerivationAttributesSeededGates`,
-`TestRouteCoverageGuardCatchesAnUnprobedRoute`, and
-`TestRouteGuardRequiresAToolRouteCreditedOnlyToAWaivedCapability` are the
-seeded pairs.
+once its shape passes, judged over all of a capability's replays together.
+`TestSourceRouteDerivationAttributesSeededGates`,
+`TestRouteCoverageGuardCatchesAnUnprobedRoute`,
+`TestRouteGuardRequiresAToolRouteCreditedOnlyToAWaivedCapability`, and
+`TestReplayBlockJudgesEachCapabilityAsAWhole` are the seeded pairs.
 
 Limits: a route whose handler reaches its capability only through an interface
 call, and that no matrix tool dispatches to, is not attributed. Matrix tools of
