@@ -239,8 +239,10 @@ func loadUnchangedPartitionsNeedingPublication(
 // count is excluded; the result is the set whose backward evidence the pass
 // provably did NOT change.
 //
-// A nil skipped (gate failure upstream) stays nil: the reopen-all fallback is
-// preserved, not converted into an empty skip-set. The input map is not
+// A nil skipped (gate failure upstream) stays nil here: this function does not
+// convert it into an empty skip-set. The periodic maintenance pass does that one
+// frame up, in RunDeferredRelationshipMaintenance (#11593), so only the
+// bootstrap and targeted callers keep the reopen-all fallback. The input map is not
 // mutated. Indexing a nil insertedRows is safe and excludes nothing.
 func ExcludePartitionsWithNewEvidence(
 	skipped map[ScopeGenerationPartition]struct{},

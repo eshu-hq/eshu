@@ -243,7 +243,9 @@ func (s Store) applyDeferredMemoGate(
 	// falling back to nil, which would make the reopen gate re-derive its own
 	// answer from the memo table this same pass's backfill just wrote fresh
 	// rows into (the exact issue #4770/#4816 bug this return value exists to
-	// prevent).
+	// prevent). The periodic maintenance pass normalizes a nil result to an
+	// empty non-nil set in RunDeferredRelationshipMaintenance (#11593) so its
+	// reopen runs the bounded wave; bootstrap and targeted keep the nil meaning.
 	var skippedPartitions map[ScopeGenerationPartition]struct{}
 	if s.DB != nil {
 		memoStore := NewDeferredBackfillPartitionMemoStore(s.DB)

@@ -309,7 +309,7 @@ unchanged corpus sends no owed statement. A pass whose memo gate failed has
 an empty skip-set, so it runs the same wave in the pass itself: the site A
 rows are the wave's owed input, the admitted partitions are replayed and
 deleted in that pass's reopen transaction, and the rest stay owed for later
-passes. No partition is replayed twice. The fan-in block line carries `owed_recorded` and
+passes. No partition is replayed twice for the same evidence. The fan-in block line carries `owed_recorded` and
 `owed_seconds` for site A (partitions, wall time) and the write_batches block
 line carries them for site B (partitions, time summed across batch workers).
 
