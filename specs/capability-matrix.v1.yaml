@@ -95,7 +95,7 @@ capabilities:
       production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 1200, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-content-search}], notes: "relational content search; unscoped file search accepts budget_ms 100..10000 per request and otherwise uses the configured server budget; scoped requests reject budget_ms"}
   - capability: code_search.topic_investigation
     tools: [investigate_code_topic]
-    answering_stores: [content_search]
+    answering_stores: [content_search, graph]
     profiles:
       local_lightweight: {status: supported, max_truth_level: derived, required_runtime: local_host, p95_latency_ms: 1000, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: "bounded content-index topic investigation with ranked files, symbols, coverage, and next-call handles. Caveat: an unscoped (no repo_id) search measured 16.1s (9 terms) and 33.1s (16 terms, this tool's own term ceiling) on a production-scale corpus during #7008's fan-out fix -- both exceed this row's p95_latency_ms budget. Tracked in #7033"}
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: "bounded content-index topic investigation; relationship-story handles drill into graph only after entity anchors are chosen. Caveat: an unscoped (no repo_id) search measured 16.1s (9 terms) and 33.1s (16 terms, this tool's own term ceiling) on a production-scale corpus during #7008's fan-out fix -- both exceed this row's p95_latency_ms budget. Tracked in #7033"}

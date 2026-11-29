@@ -112,6 +112,7 @@ var handlerProbeFamilies = []func() []handlerProbe{
 	secretsIAMHandlerProbes,
 	iacManagementHandlerProbes,
 	noStoreHandlerProbes,
+	codeGraphHandlerProbes,
 }
 
 // handlerProbes lists every capability a handler probe drives. A capability
