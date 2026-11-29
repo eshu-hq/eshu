@@ -84,21 +84,28 @@ jobs:
         (github.event_name == 'push' && github.ref_type == 'tag') ||
         (github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.changes.outputs.build == 'true' || needs.changes.result == 'failure'))
       ) }}
-    name: Build on ${{ matrix.os }}
+    name: Build ${{ matrix.artifact_name }}
     timeout-minutes: 20
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-24.04, macos-latest]
         include:
           - os: ubuntu-24.04
             goos: linux
             goarch: amd64
             artifact_name: eshu-linux-x86_64
+          - os: ubuntu-24.04-arm
+            goos: linux
+            goarch: arm64
+            artifact_name: eshu-linux-arm64
           - os: macos-latest
             goos: darwin
             goarch: arm64
             artifact_name: eshu-macos-arm64
+          - os: macos-latest
+            goos: darwin
+            goarch: amd64
+            artifact_name: eshu-macos-x86_64
 
     steps:
       - name: Checkout code
@@ -123,13 +130,25 @@ jobs:
         working-directory: go
         env:
           CGO_ENABLED: "1"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
         run: |
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             VERSION="${GITHUB_REF_NAME}"
           else
             VERSION="${GITHUB_SHA::12}"
           fi
+          if [[ "${GOOS}" == "darwin" && "${GOARCH}" == "amd64" ]]; then
+            # Cross-compile darwin/amd64 on Apple Silicon with Apple clang; keep
+            # -O2 -g -std=gnu17 (#9066) so verify-cgo-cflags-guard.sh stays green.
+            export CGO_CFLAGS="-O2 -g -std=gnu17 -arch x86_64"
+            export CGO_LDFLAGS="-arch x86_64"
+          fi
           go build -trimpath -ldflags="-s -w -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${VERSION}" -o ../dist/${{ matrix.artifact_name }} ./cmd/eshu
+          file "../dist/${{ matrix.artifact_name }}"
+
+      - name: Test release installer (offline)
+        run: bash scripts/test-install-sh.sh
 
       # D2: retry wrapper hardens the upload against the transient
       # artifact-service HTML-response flake; see retry-upload-artifact.
@@ -152,7 +171,7 @@ jobs:
           path: artifacts
 
       # D2 missing-artifact fallback: a release must never publish with a
-      # binary missing. Both matrix legs must have uploaded (needs: build),
+      # binary missing. All four matrix legs must have uploaded (needs: build),
       # so a gap here fails the job loudly instead of shipping a partial
       # release or going green with NOT_CHECKED unacted on.
       - name: Guard release binaries present (missing-artifact fallback)
@@ -160,7 +179,8 @@ jobs:
         run: |
           set -euo pipefail
           missing=0
-          for bin in artifacts/eshu-linux-x86_64/eshu-linux-x86_64 artifacts/eshu-macos-arm64/eshu-macos-arm64; do
+          for asset in eshu-linux-x86_64 eshu-linux-arm64 eshu-macos-arm64 eshu-macos-x86_64; do
+            bin="artifacts/${asset}/${asset}"
             if [ ! -f "${bin}" ]; then
               printf '::error::release: missing expected binary %s; refusing to publish a partial release\n' "${bin}" >&2
               missing=1
@@ -168,12 +188,50 @@ jobs:
           done
           [ "${missing}" -eq 0 ]
 
+      - name: Generate and verify SHA256SUMS
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          assets=(
+            eshu-linux-x86_64
+            eshu-linux-arm64
+            eshu-macos-arm64
+            eshu-macos-x86_64
+          )
+          for asset in "${assets[@]}"; do
+            cp "artifacts/${asset}/${asset}" "release-assets/${asset}"
+          done
+          (
+            cd release-assets
+            sha256sum "${assets[@]}" > SHA256SUMS
+            sha256sum -c SHA256SUMS
+          )
+          if [ ! -s release-assets/SHA256SUMS ]; then
+            printf '::error::release: release-assets/SHA256SUMS is empty\n' >&2
+            exit 1
+          fi
+          line_count="$(wc -l < release-assets/SHA256SUMS | tr -d ' ')"
+          if [ "${line_count}" -ne "${#assets[@]}" ]; then
+            printf '::error::release: expected %d lines in SHA256SUMS, got %s\n' "${#assets[@]}" "${line_count}" >&2
+            exit 1
+          fi
+          for asset in "${assets[@]}"; do
+            if ! awk -v target="${asset}" 'NF == 2 && $2 == target && length($1) == 64 && $1 ~ /^[0-9a-f]+$/ { found = 1 } END { exit !found }' release-assets/SHA256SUMS; then
+              printf '::error::release: SHA256SUMS missing valid entry for %s\n' "${asset}" >&2
+              exit 1
+            fi
+          done
+          cat release-assets/SHA256SUMS
+
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            artifacts/eshu-linux-x86_64/eshu-linux-x86_64
-            artifacts/eshu-macos-arm64/eshu-macos-arm64
+            release-assets/eshu-linux-x86_64
+            release-assets/eshu-linux-arm64
+            release-assets/eshu-macos-arm64
+            release-assets/eshu-macos-x86_64
+            release-assets/SHA256SUMS
           draft: false
           prerelease: ${{ contains(github.ref_name, '-') }}
         env:

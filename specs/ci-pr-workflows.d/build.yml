@@ -24,6 +24,6 @@ workflows:
   - changes
   - release
   job_names:
-    build: Build on ${{ matrix.os }}
+    build: Build ${{ matrix.artifact_name }}
     changes: Detect Go build changes
     release: Create Release
