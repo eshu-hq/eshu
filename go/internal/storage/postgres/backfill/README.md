@@ -183,7 +183,7 @@ across client-side processing and no cursor `WITH HOLD` exists on these
 paths. The per-commit fact load and discovery run on the store connection
 outside the barrier transaction, which covers only the evidence write.
 
-## Reopen storm loop and circuit breaker
+## Reopen storm loop, bounded wave, and owed set
 
 On 2026-11-27 the QA deferred-maintenance pass entered a self-sustaining
 reopen storm: reopen waves of 64→3→50→442→670 rows on pass cadence while the
@@ -232,10 +232,13 @@ REOPEN (same transaction)
    |        non-nil skip-set member ==> skip (provably redundant)
    |        non-nil skip-set miss   ==> REOPEN (96%-miss pass reopens
    |                                    the floor: THE STORM)
-   |     -> CIRCUIT BREAKER [postgres/ingestion_reopen_circuit_breaker.go:52]
-   |        park when candidates >= 20 AND miss fraction > 0.5:
-   |        zero reopens, rows stay succeeded for next pass,
-   |        `maintenance_reopen_circuit_breaker_open` line +
+   |     -> BOUNDED WAVE [postgres/ingestion_reopen_owed_wave.go]
+   |        wanted = misses UNION owed partitions (memo hit or not);
+   |        pool = listed + reopen in flight; pool >= 20 ==>
+   |        budget = floor(0.5 x pool) - in flight; admit whole
+   |        partitions, owed oldest first; defer the rest into
+   |        deferred_maintenance_reopen_owed (migration 369) in the
+   |        same commit; `maintenance_reopen_circuit_breaker_open` line +
    |        eshu_dp_maintenance_reopen_parked_by_breaker_total{domain}
    |     -> reopenDeploymentMappingWorkItemsWithSkipSet [...:177] /
    |        reopenCodeImportRepoEdgeWorkItemsWithSkipSet
@@ -262,9 +265,18 @@ phase-two config pages exceed the budget and the pass degrades; the
 degraded pass withholds the whole fan-in, so no memo heals; the next
 pass misses again. Before the breaker, the degraded pass also reopened
 the floor unconditionally (nil skip-set); the skip-set now stays
-authoritative-empty so the breaker applies to degraded passes too, while
+authoritative-empty so the wave applies to degraded passes too, while
 standalone one-shot callers (nil skip-set, no periodic loop) keep the
-unconditional contract.
+unconditional contract and never touch the owed set.
+
+Why the owed set exists (#11728): the #11593 breaker parked a whole pass and
+left the rows `succeeded` for the next pass. The pass's fan-in had already
+published its memo rows, so the next pass found every parked partition a memo
+hit with no new evidence and skipped it: the replay was dropped. An owed row
+outlives the memo skip, and the pass that replays it deletes it in the same
+transaction as the reopen. A failed reopen transaction after a published memo
+(F2) is not covered yet; the ruled fix records the owed rows before the
+fan-in can publish a memo and ships as a follow-up on #11728.
 
 Operator signals and alerts:
 
@@ -274,14 +286,20 @@ Operator signals and alerts:
   ALERT when the fingerprint differs from the previous pass's line; the
   sizes say which input arm moved.
 - `maintenance_reopen_circuit_breaker_open domain=... candidates=...
-  parked=... miss_fraction=...` plus
-  `eshu_dp_maintenance_reopen_parked_by_breaker_total{domain}`. ALERT on
-  any nonzero count: the redundancy signal collapsed that pass.
-- Chronic parking (#11594). One parked pass is a bounded delay: parked rows
-  stay `succeeded` and the next pass re-lists them. If `parked > 0` repeats
-  on every pass, the breaker stops being a one-pass delay and becomes a
-  reopen drought: no row is dropped, but owed replays wait without bound,
-  and the only escalation is the repeated log line and counter. The cause
+  parked=... miss_fraction=... admitted=... budget=... inflight=...
+  owed_total=...` plus
+  `eshu_dp_maintenance_reopen_parked_by_breaker_total{domain}` (rows
+  deferred into the owed set this pass). ALERT on repeats: the redundancy
+  signal collapsed or a large catalog change is draining.
+- `eshu_dp_maintenance_reopen_owed_partitions{domain}`,
+  `eshu_dp_maintenance_reopen_owed_oldest_age_seconds{domain}`, and
+  `eshu_dp_maintenance_reopen_owed_replayed_total{domain}`, recorded after
+  every committed pass. The oldest age is the liveness signal: it should fall
+  back to zero within a few passes once the reducer drains.
+- Chronic deferral (#11594). One deferring pass is a bounded delay: deferred
+  partitions are owed and replay first on later passes. If `parked > 0`
+  repeats on every pass, the wave stops being a short delay and becomes a
+  reopen drought: the wave itself drops no row, but owed replays wait without bound. The cause
   is a catalog that keeps changing between passes (fingerprint churn) or a
   phase-two budget that keeps timing out (the
   `deferred_backfill_completed_degraded` line below). The consecutive-pass

@@ -405,6 +405,16 @@ func provisionReopenPartitionMemoSchema(t *testing.T, db *sql.DB) string {
 	// service-catalog fingerprint tables: apply the shipped DDL for both,
 	// not copies.
 	applyShippedMigration(t, ctx, db, "corpus_narrow_fingerprints")
+	// The container_image_identity reopen listing (migration 318) reads its
+	// epoch table on every pass.
+	applyShippedMigration(t, ctx, db, "container_identity_reopen_epochs")
+	// The aws_cloud_runtime_drift reopen listing (migrations 317 and 320)
+	// reads the drift fingerprint table and its audit clock.
+	applyShippedMigration(t, ctx, db, "aws_drift_reopen_fingerprints")
+	applyShippedMigration(t, ctx, db, "aws_drift_reopen_fingerprints_audit_clock")
+	// The bounded reopen wave (#11728) reads and writes the owed set on every
+	// pass, so the hand-rolled schema needs the shipped table too.
+	applyShippedMigration(t, ctx, db, "deferred_maintenance_reopen_owed")
 	return schemaName
 }
 

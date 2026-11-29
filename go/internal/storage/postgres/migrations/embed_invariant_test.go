@@ -431,9 +431,11 @@ import (
 // 368_scanner_public_advisory_projection.sql (#11715) replaces
 // reconcile_public_advisories_v1 in place so it stores the Go-derived
 // projection on public-advisory-owned rows. Count 394 is 393 plus 368.
+// 369_deferred_maintenance_reopen_owed.sql (#11728) adds the durable owed
+// set for the bounded maintenance reopen wave. Count 395 is 394 plus 369.
 const (
-	goldenBootstrapDefinitionsDigest = "aca6c691e2b13db923e5a5d0338390492ca52516037d55bbafdf30691522c8d2"
-	goldenBootstrapDefinitionsCount  = 394
+	goldenBootstrapDefinitionsDigest = "3cc7d69f74d39060eb8f2fec9b5158c8a3cc0aba6bc19975415fab98815bdbe5"
+	goldenBootstrapDefinitionsCount  = 395
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

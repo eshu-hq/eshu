@@ -9,37 +9,33 @@ import (
 	"log"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 )
 
-// TestReopenCircuitBreakerParksMassMissPass is the RED test for the
-// deferred-maintenance reopen storm bound. Storm shape (eshu QA, Nov 27):
-// a 96%-miss pass reopens the whole succeeded floor pool in one pass
-// (64→3→50→442→670 reopen waves on pass cadence) because the memo gate
-// misses never heal (0 memo writes in 36h) and the miss path reopens
-// unconditionally. With the breaker, a same-pass gate outcome that would
-// reopen more than half of a non-trivial candidate pool parks the pass
-// instead: zero reopen execs, one alertable log line, and the rows stay
-// succeeded for the next pass to retry.
+// TestReopenCircuitBreakerParksMassMissPass pins the storm bound under the
+// #11728 wave. Storm shape (eshu QA, Nov 27): a 96%-miss pass would reopen
+// the whole succeeded floor pool in one pass. The wave admits only half the
+// pool (budget = floor(0.5 x 50) - 0 in flight = 25) and defers the other 23
+// wanted rows into the durable owed set in the same transaction, with one
+// alertable log line. (Before #11728 the breaker parked all 48 and wrote
+// nothing durable, which dropped the replay; see
+// TestMaintenanceReopenBreakerParkedRowsReopenOnNextPass.)
 func TestReopenCircuitBreakerParksMassMissPass(t *testing.T) {
 	t.Parallel()
 
-	// 50 succeeded candidates, skip-set covering only 2 partitions:
-	// a 96% miss that must park, not reopen 48 rows.
+	// 50 succeeded candidates, one partition each; the skip-set covers 2:
+	// a 96% miss.
 	items := make([][3]string, 0, 50)
 	skipped := map[backfill.ScopeGenerationPartition]struct{}{}
 	for i := 0; i < 50; i++ {
-		scope := "scope-mass"
-		gen := "gen-mass"
+		suffix := string(rune('a'+i/26)) + string(rune('0'+i%26))
+		items = append(items, [3]string{"wi-mass-" + suffix, "scope-" + suffix, "gen-" + suffix})
 		if i < 2 {
-			scope = "scope-hit"
-			gen = "gen-hit"
+			skipped[backfill.ScopeGenerationPartition{ScopeID: "scope-" + suffix, GenerationID: "gen-" + suffix}] = struct{}{}
 		}
-		id := "wi-mass"
-		items = append(items, [3]string{id + "-" + string(rune('a'+i/26)) + string(rune('0'+i%26)), scope, gen})
 	}
-	skipped[backfill.ScopeGenerationPartition{ScopeID: "scope-hit", GenerationID: "gen-hit"}] = struct{}{}
 
 	for _, domain := range []string{"deployment_mapping", "code_import_repo_edge"} {
 		t.Run(domain, func(t *testing.T) {
@@ -63,20 +59,35 @@ func TestReopenCircuitBreakerParksMassMissPass(t *testing.T) {
 			if err != nil {
 				t.Fatalf("reopen error = %v, want nil", err)
 			}
-			if len(tx.execs) != 0 {
-				t.Fatalf("reopen execs = %d, want 0 (a 96%%-miss pass must park, not reopen the floor)", len(tx.execs))
+			reopens, inserts := 0, 0
+			for _, exec := range tx.execs {
+				switch exec.query {
+				case insertMaintenanceReopenOwedQuery:
+					inserts++
+					if got := len(exec.args[1].([]string)); got != 23 {
+						t.Fatalf("owed insert partitions = %d, want 23", got)
+					}
+				case deleteMaintenanceReopenOwedQuery:
+					t.Fatalf("unexpected owed delete on an empty owed set")
+				default:
+					reopens++
+				}
+			}
+			if reopens != 25 || inserts != 1 {
+				t.Fatalf("reopen execs = %d, owed inserts = %d, want 25 and 1 (wave admits half the pool, defers the rest durably)", reopens, inserts)
 			}
 			got := singleReopenSpan(t, recorder)
-			if got.ints["reopened"] != 0 {
-				t.Fatalf("reopen span reopened = %d, want 0", got.ints["reopened"])
+			if got.ints["reopened"] != 25 {
+				t.Fatalf("reopen span reopened = %d, want 25", got.ints["reopened"])
 			}
-			if got.ints["parked_by_breaker"] != 48 {
-				t.Fatalf("reopen span parked_by_breaker = %d, want 48", got.ints["parked_by_breaker"])
+			if got.ints["parked_by_breaker"] != 23 {
+				t.Fatalf("reopen span parked_by_breaker = %d, want 23", got.ints["parked_by_breaker"])
 			}
 			output := buf.String()
 			if !strings.Contains(output, "maintenance_reopen_circuit_breaker_open") ||
-				!strings.Contains(output, "domain="+domain) {
-				t.Fatalf("missing circuit-breaker park line for domain %s\noutput:\n%s", domain, output)
+				!strings.Contains(output, "domain="+domain) ||
+				!strings.Contains(output, "admitted=25 budget=25 inflight=0 owed_total=23") {
+				t.Fatalf("missing storm-bound line for domain %s\noutput:\n%s", domain, output)
 			}
 		})
 	}
@@ -137,30 +148,41 @@ func TestReopenCircuitBreakerExemptsStandaloneNilSkipSet(t *testing.T) {
 	}
 }
 
-// TestEvaluateReopenCircuitBreakerThresholds pins the decision boundary:
-// park only above the minimum pool AND strictly above the miss fraction.
-func TestEvaluateReopenCircuitBreakerThresholds(t *testing.T) {
+// TestPlanMaintenanceReopenWaveBudget pins the wave boundary: below the
+// minimum pool everything is admitted; at or above it the budget is
+// floor(0.5 x pool) minus reopen-attributable in flight, never negative.
+func TestPlanMaintenanceReopenWaveBudget(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
 		name       string
-		candidates int
-		toReopen   int
-		wantPark   bool
+		listed     int
+		inflight   int
+		wantBudget int
+		wantAdmit  int
 	}{
-		{"empty_pool", 0, 0, false},
-		{"below_min_pool_total_miss", maintenanceReopenBreakerMinCandidates - 1, maintenanceReopenBreakerMinCandidates - 1, false},
-		{"at_min_pool_total_miss", maintenanceReopenBreakerMinCandidates, maintenanceReopenBreakerMinCandidates, true},
-		{"at_min_pool_half_miss", maintenanceReopenBreakerMinCandidates, maintenanceReopenBreakerMinCandidates / 2, false},
-		{"large_pool_96pct_miss", 16844, 16141, true},
-		{"large_pool_4pct_miss", 16844, 703, false},
+		{"empty_pool", 0, 0, -1, 0},
+		{"below_min_pool_total_miss", maintenanceReopenBreakerMinCandidates - 1, 0, -1, maintenanceReopenBreakerMinCandidates - 1},
+		{"at_min_pool_total_miss", maintenanceReopenBreakerMinCandidates, 0, 10, 10},
+		{"inflight_lifts_pool_over_min", 15, 5, 5, 5},
+		{"inflight_exhausts_budget", 30, 20, 5, 5},
+		{"inflight_over_half", 10, 40, 0, 0},
+		{"large_pool_96pct_miss", 16844, 0, 8422, 8422},
 	}
+	now := time.Date(2026, time.November, 28, 0, 0, 0, 0, time.UTC)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got, _ := evaluateReopenCircuitBreaker(tc.candidates, tc.toReopen); got != tc.wantPark {
-				t.Fatalf("evaluateReopenCircuitBreaker(%d, %d) = %v, want %v",
-					tc.candidates, tc.toReopen, got, tc.wantPark)
+			listed := wavePartitionItems(tc.listed)
+			plan := planMaintenanceReopenWave(listed, listed, nil, tc.inflight, now)
+			if plan.Budget != tc.wantBudget || len(plan.Admitted) != tc.wantAdmit {
+				t.Fatalf("plan budget=%d admitted=%d, want %d and %d", plan.Budget, len(plan.Admitted), tc.wantBudget, tc.wantAdmit)
+			}
+			if got := len(plan.Admitted) + plan.Deferred; got != tc.listed {
+				t.Fatalf("admitted+deferred = %d, want %d (no wanted item may be dropped)", got, tc.listed)
+			}
+			if len(plan.InsertOwed) != plan.Deferred {
+				t.Fatalf("new owed partitions = %d, want %d", len(plan.InsertOwed), plan.Deferred)
 			}
 		})
 	}

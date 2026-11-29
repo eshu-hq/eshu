@@ -100,14 +100,21 @@ to correct), not the audit itself; never restart broadly to clear it.
 
 ## Reopen Breaker Chronic Parking Alerts
 
-The periodic maintenance reopen has a circuit breaker (#10880). When a pass's
-miss fraction trips it, the pass parks its owed reopens instead of replaying
-them and increments
-`eshu_dp_maintenance_reopen_parked_by_breaker_total{domain}`. One parked pass
-is a bounded delay: parked rows stay `succeeded` and the next pass lists them
-again. A pass that parks every time is different. Nothing is dropped, but owed
-replays wait without bound (#11594). A single-pass alert cannot tell the two
-apart, so alert on consecutive windows that each saw parking.
+The periodic maintenance reopen has a storm bound (#10880, #11728). Each pass
+reopens at most what keeps reopen work in flight at half the domain's pool.
+Wanted rows past that budget are deferred: their partitions are written to the
+durable owed set (`deferred_maintenance_reopen_owed`) in the same transaction,
+and the pass increments
+`eshu_dp_maintenance_reopen_parked_by_breaker_total{domain}` by the number
+deferred. Later passes replay owed partitions first, oldest first. One deferring
+pass is a bounded delay. A pass that defers every time is different. The wave
+drops nothing, but owed replays can wait without bound (#11594). One gap
+remains open on #11728: a failure between the backfill fan-in publishing a
+partition's memo and the reopen committing still loses that replay. A single-pass alert
+cannot tell the two apart, so alert on consecutive windows that each saw
+deferral. `eshu_dp_maintenance_reopen_owed_partitions{domain}` and
+`eshu_dp_maintenance_reopen_owed_oldest_age_seconds{domain}` show whether the
+owed set is draining.
 
 Tune two named parameters:
 
@@ -152,14 +159,15 @@ Behavior to expect:
   first deploy as unconfirmed until the next window.
 - Magnitude comes from the `parked=` field of the
   `maintenance_reopen_circuit_breaker_open` log line, not from the counter
-  alone.
+  alone. The same line carries `admitted=`, `budget=`, `inflight=`, and
+  `owed_total=`.
 
 When it fires, do not widen the breaker bound. Compare the
 `deferred_backfill_catalog_fingerprint` lines across passes to see which input
 (repositories, anchor terms, remote URLs) keeps moving, and check for
 `deferred_backfill_completed_degraded` lines that show the phase-two budget
 timing out. The runtime-side reasoning is in the
-[backfill package README](https://github.com/eshu-hq/eshu/blob/main/go/internal/storage/postgres/backfill/README.md#reopen-storm-loop-and-circuit-breaker).
+[backfill package README](https://github.com/eshu-hq/eshu/blob/main/go/internal/storage/postgres/backfill/README.md#reopen-storm-loop-bounded-wave-and-owed-set).
 
 ## Health Versus Completeness
 
