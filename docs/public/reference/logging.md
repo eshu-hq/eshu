@@ -144,6 +144,18 @@ slot reservation and the connection acquisition, and a read that moved to
 another member includes the stages of the attempt that failed first, so the
 sums say what the request paid, not only what the final attempt paid.
 
+The `supply_chain_query.stage_completed` event for `impact_findings_query`,
+`impact_aggregate_count`, `impact_aggregate_inventory`,
+`impact_aggregate_grouped_inventory`, and `impact_explanation_query` also
+carries `read_route` (#11493): the closed-set read model (`legacy`, `winners`,
+`winners_supplement`, `supports_grant`, `supports_image`,
+`supports_finding_id`, or `supports_selector`) chosen by the impact store. When
+an explain lookup by public finding id misses and runs its fallback statement,
+`read_route` reports the final route executed, matching
+`eshu.supply_chain.impact.read_route` on the active span. The attribute is
+omitted when no routed store statement ran and never appears on sibling probe
+stages.
+
 Do not treat examples such as `http.request.completed`,
 `mcp.request.received`, or `index.discovery.completed` as current universal Go
 events. Those are test or illustrative values unless a call site explicitly

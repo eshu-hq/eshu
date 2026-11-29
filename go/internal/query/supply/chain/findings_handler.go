@@ -148,11 +148,15 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 	// an operator can attribute request latency to a specific Postgres query
 	// or graph probe instead of seeing only the route's total duration.
 	findingsTimer := startSupplyChainQueryStage(r.Context(), h.Logger, supplyChainImpactFindingsOperation, filter.RepositoryID, "impact_findings_query")
-	// #7545: scope a stage accumulator to this read only, so the Done line can
-	// say which guarded-reader stage the findings read paid for.
+	// #7545, #11493: scope the stage accumulator and read-route observer to
+	// this read only, so the Done line names the reader stages and read_route
+	// this findings query used without leaking onto sibling probes.
 	readCtx, readerTimings := db.WithStageTimings(r.Context())
+	readCtx, routeObserver := impact.WithReadRouteObserver(readCtx)
 	rows, err := h.ImpactFindings.ListSupplyChainImpactFindings(readCtx, filter)
-	findingsTimer.Done(r.Context(), append(readerStageAttrs(readerTimings), slog.Int("rows_fetched", len(rows)), slog.Bool("error", err != nil))...)
+	doneAttrs := append(readerStageAttrs(readerTimings), readRouteAttrs(routeObserver)...)
+	doneAttrs = append(doneAttrs, slog.Int("rows_fetched", len(rows)), slog.Bool("error", err != nil))
+	findingsTimer.Done(r.Context(), doneAttrs...)
 	if err != nil {
 		// #7548: a stale or timed-out guarded PostgreSQL reader answers the
 		// retryable 503 envelope, like the runtime probes below. The mapped

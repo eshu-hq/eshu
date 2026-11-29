@@ -97,8 +97,9 @@ func (h *Handler) countImpactFindings(w http.ResponseWriter, r *http.Request) {
 	profile := requestedSupplyChainImpactAggregateProfile(filter)
 
 	countTimer := startSupplyChainQueryStage(r.Context(), h.Logger, supplyChainImpactAggregateOperation, filter.RepositoryID, "impact_aggregate_count")
-	count, err := h.ImpactAggregates.CountSupplyChainImpactFindings(r.Context(), filter)
-	countTimer.Done(r.Context(), slog.Bool("error", err != nil))
+	readCtx, routeObserver := impact.WithReadRouteObserver(r.Context())
+	count, err := h.ImpactAggregates.CountSupplyChainImpactFindings(readCtx, filter)
+	countTimer.Done(r.Context(), append(readRouteAttrs(routeObserver), slog.Bool("error", err != nil))...)
 	if err != nil {
 		// #7549: a stale or timed-out guarded PostgreSQL reader answers the
 		// retryable 503 envelope. The mapped verdict is not a handler-owned
@@ -205,8 +206,9 @@ func (h *Handler) impactInventory(w http.ResponseWriter, r *http.Request) {
 	profile := requestedSupplyChainImpactAggregateProfile(filter)
 
 	inventoryTimer := startSupplyChainQueryStage(r.Context(), h.Logger, supplyChainImpactAggregateOperation, filter.RepositoryID, "impact_aggregate_inventory")
-	page, err := h.ImpactAggregates.SupplyChainImpactInventory(r.Context(), filter, dimension, limit+1, offset)
-	inventoryTimer.Done(r.Context(), slog.Bool("error", err != nil))
+	readCtx, routeObserver := impact.WithReadRouteObserver(r.Context())
+	page, err := h.ImpactAggregates.SupplyChainImpactInventory(readCtx, filter, dimension, limit+1, offset)
+	inventoryTimer.Done(r.Context(), append(readRouteAttrs(routeObserver), slog.Bool("error", err != nil))...)
 	if err != nil {
 		// #7549: a stale or timed-out guarded PostgreSQL reader answers the
 		// retryable 503 envelope. The mapped verdict is not a handler-owned

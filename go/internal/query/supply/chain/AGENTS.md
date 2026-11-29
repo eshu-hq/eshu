@@ -299,6 +299,12 @@ extend the seam instead.
   the later probes. Keep the four attributes together and only when
   `Recorded()`; never import `runtime/postgres` here (the accumulator lives in
   `storage/postgres/db` for that reason).
+- Read-route attribute on impact read stages (#11493): wrap only the impact
+  store read in `impact.WithReadRouteObserver` (`impact_findings_query`,
+  `impact_aggregate_count`, `impact_aggregate_inventory`,
+  `impact_aggregate_grouped_inventory`, and `impact_explanation_query`) and
+  emit `read_route` via `readRouteAttrs` only when non-empty so sibling probe
+  stages never inherit it.
 
 - New supply-chain route: add the method, register it in `Mount`, add
   the capability constant here and the matrix row in root
