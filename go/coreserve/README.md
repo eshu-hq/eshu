@@ -200,15 +200,18 @@ CI runs the live tests in the ruleset-required `go-core` job. The
    `coreserve-live-consumer: 4/4 live tests passed, 0 skipped, parent=<version>, migrations=<rows>, postgres=18.7, elapsed=<s>s`,
    and always removes its own container (never one it does not own).
 
-A new DSN-gated test joins the gate by its Test...Live name alone. Any
+A new DSN-gated test joins the gate by its Test...Live name alone; a
+Test...Live declared in a subdirectory fails the inventory closed because
+the runner executes only this top-level package. Any
 test in this package that skips on the fixture for any reason, DSN-gated
 or hermetic, fails `go-core` by design. The plain `go test`
 step in the same job still runs without a DSN, so the live tests skip
 there; only the live consumer step counts them. The hermetic runner test
 `scripts/test-run-coreserve-live-consumer.sh` (registry gate
 `coreserve-live-consumer`) drives the skip, omit, duplicate, fail,
-bootstrap, pull-retry, PG* refusal, and container-ownership paths with
-fake `docker` and `go`, and checks the step stays unconditional. Run the real thing locally with Docker:
+build-failure, malformed-event, bootstrap, pull-retry, PG* refusal, and
+container-ownership paths with fake `docker` and `go`, checks the password
+never reaches argv or output, and checks the step stays unconditional. Run the real thing locally with Docker:
 
 ```bash
 bash scripts/run-coreserve-live-consumer.sh coreserve-local

@@ -201,7 +201,8 @@ bash scripts/test-run-coreserve-live-consumer.sh
 
 - Name every new DSN-gated test Test...Live: the runner's expected set
   is every func Test...Live( declaration in this directory, so the name
-  alone enrols it. A DSN-gated test that skips for any reason fails `go-core` by design;
+  alone enrols it. The runner executes only this top-level package, so a
+  Test...Live in a subdirectory fails the inventory closed. A DSN-gated test that skips for any reason fails `go-core` by design;
   do not add a skip path to make CI green.
 - Keep every test in this package green with a DSN set: the live step
   runs the whole package, so a hermetic test that skips or fails there
