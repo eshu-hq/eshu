@@ -17,10 +17,15 @@ fail() { printf 'test-run-coreserve-live-consumer: %s\n' "$*" >&2; exit 1; }
 action="${root}/.github/actions/ci-go-core/action.yml"
 rg -q -U '    - name: [^\n]+\n      if: \$\{\{ !cancelled\(\) \}\}\n      shell: bash\n      run: bash scripts/run-coreserve-live-consumer\.sh ' "${action}" ||
   fail 'ci-go-core does not run scripts/run-coreserve-live-consumer.sh unconditionally'
+# Smoke mode skips most go-core steps, but a PR that selects this gate must
+# still run this hermetic test, so the mirror step is gated on the gate id.
+rg -q -U "    - name: Verify coreserve live consumer runner test mirror\n      if: \\$\\{\\{ !cancelled\\(\\) && \\(inputs\\.mode != 'smoke' \\|\\| contains\\(fromJSON\\(inputs\\.gates\\), 'coreserve-live-consumer'\\)\\) \\}\\}\n" "${action}" ||
+  fail 'ci-go-core does not run this hermetic test when the gate list includes coreserve-live-consumer in smoke mode'
 cp "${root}/scripts/testdata/coreserve-live-consumer-fake-docker.sh" "${scratch}/bin/docker"
 cp "${root}/scripts/testdata/coreserve-live-consumer-fake-go.sh" "${scratch}/bin/go"
 # The first call is the container ownership token (public: it is a label on
 # the argv); the second is the password, which must stay secret.
+# shellcheck disable=SC2016  # the fake openssl body expands at its own run time
 printf '%s\n' '#!/usr/bin/env bash' '[[ "$*" == "rand -hex 16" ]] || exit 9' \
   'if [[ -e "${FAKE_OPENSSL_STATE}" ]]; then printf "0123456789abcdef0123456789abcdef\n"; rm -f "${FAKE_OPENSSL_STATE}"' \
   'else : >"${FAKE_OPENSSL_STATE}"; printf "fedcba9876543210fedcba9876543210\n"; fi' >"${scratch}/bin/openssl"

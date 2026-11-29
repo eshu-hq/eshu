@@ -23,7 +23,7 @@ runs:
       shell: bash
       run: bash scripts/test-ci-go-install-retry.sh
     - name: Verify coreserve live consumer runner test mirror
-      if: ${{ !cancelled() && (inputs.mode != 'smoke') }}
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'coreserve-live-consumer')) }}
       shell: bash
       run: bash scripts/test-run-coreserve-live-consumer.sh
     - name: Pre-warm golangci-lint filelength plugin modules
