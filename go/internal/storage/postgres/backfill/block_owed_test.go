@@ -98,3 +98,29 @@ func TestBlockLinesReportZeroOwedWithoutSeam(t *testing.T) {
 		}
 	}
 }
+
+// TestBlockLinesReportOwedFieldsOnEmptyCorpus pins the zero-repository edge:
+// when no active repository generation exists the write_batches block ends on
+// the empty path, and it must still carry both documented owed fields (0) so a
+// log parser sees the same field set as on every other path.
+func TestBlockLinesReportOwedFieldsOnEmptyCorpus(t *testing.T) {
+	store, database := newBlockPassStore(t)
+	database.activeGens = nil
+	original := log.Writer()
+	t.Cleanup(func() { log.SetOutput(original) })
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	if _, err := store.RunAllRelationshipEvidence(context.Background(), nil, nil); err != nil {
+		t.Fatalf("RunAllRelationshipEvidence() error = %v, want nil", err)
+	}
+	batches := blockLogFields(t, buf.String(), "write_batches")
+	if batches["batches"] != "0" {
+		t.Fatalf("write_batches batches = %q, want 0 (the fixture must take the empty path): %v", batches["batches"], batches)
+	}
+	if got := batches["owed_recorded"]; got != "0" {
+		t.Errorf("write_batches owed_recorded = %q, want 0 on the empty path", got)
+	}
+	if got := owedSecondsField(t, "write_batches", batches); got != 0 {
+		t.Errorf("write_batches owed_seconds = %.2f, want 0 on the empty path", got)
+	}
+}

@@ -122,7 +122,8 @@ func (s Store) RunAllRelationshipEvidence(
 			return nil, err
 		}
 		if commit.empty {
-			batchBlock.End(nil, IntAttr("batches", 0), IntAttr("readiness_rows", 0), IntAttr("inserted_rows", 0))
+			batchBlock.End(nil, IntAttr("batches", 0), IntAttr("readiness_rows", 0), IntAttr("inserted_rows", 0),
+				IntAttr("owed_recorded", 0), FloatAttr("owed_seconds", 0))
 		} else {
 			batchBlock.EndAt(commit.batchesEnd, nil,
 				IntAttr("batches", commit.batchCount),
@@ -233,7 +234,8 @@ func (s Store) writeDeferredBackfillInBatches(
 		return 0, nil, err
 	}
 	if commit.empty {
-		batchBlock.End(nil, IntAttr("batches", 0), IntAttr("readiness_rows", 0), IntAttr("inserted_rows", 0))
+		batchBlock.End(nil, IntAttr("batches", 0), IntAttr("readiness_rows", 0), IntAttr("inserted_rows", 0),
+			IntAttr("owed_recorded", 0), FloatAttr("owed_seconds", 0))
 		return 0, ExcludePartitionsWithNewEvidence(memoHits, nil), nil
 	}
 
