@@ -203,7 +203,7 @@ func TestRecoveryStepsReferenceRealCommands(t *testing.T) {
 		signal   onboardingSignal
 		wantStep string
 	}{
-		{"queue-failed", queueSignal, "eshu admin facts dead-letter"},
+		{"queue-failed", queueSignal, "eshu admin facts list --status failed"},
 		{"indexing-building", buildingSignal, "eshu index-status"},
 	} {
 		got, ok := classifyOnboardingFailure(tc.signal)
