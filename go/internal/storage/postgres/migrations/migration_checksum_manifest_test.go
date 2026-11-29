@@ -581,6 +581,9 @@ var migrationShippedChecksums = map[string]string{
 	// #11119: the bounded full winners sweep row and its recorded scope-mark
 	// set.
 	"371_supply_chain_impact_winners_full_sweep.sql": "bf1afc25e52c850e2804883163d5cbcb2ef4a5e254725358d57a23bb8ca0ac93",
+	// #11800: the WHEN clause that scopes the public advisory completion
+	// guard to the transitions its function acts on.
+	"372_scanner_public_advisory_completion_guard_when.sql": "04bb8167c4f4d1fb592bfcfff9d918800d017bda5dcedc2f5ad20b41ae263480",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

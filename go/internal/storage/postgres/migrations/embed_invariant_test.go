@@ -438,9 +438,12 @@ import (
 // CONCURRENTLY. 371_supply_chain_impact_winners_full_sweep.sql (#11119) adds
 // the singleton persisted cursor of the bounded full winners resweep and the
 // scope-mark set its start records. Count 397 is 395 plus 370 and 371.
+// 372_scanner_public_advisory_completion_guard_when.sql (#11800) scopes the
+// public advisory completion guard trigger with a WHEN clause. Count 398 is
+// 397 plus 372.
 const (
-	goldenBootstrapDefinitionsDigest = "2dd526df7d5d982417d0d45f2bae0d6a3871515d2a6b8e299d80495d89a08918"
-	goldenBootstrapDefinitionsCount  = 397
+	goldenBootstrapDefinitionsDigest = "40022476fc6ab3ec34311761fb0e8c12d83b691dcbcd6563bded2355badd9e69"
+	goldenBootstrapDefinitionsCount  = 398
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

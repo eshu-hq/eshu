@@ -274,4 +274,8 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// bounded full winners resweep (start, short batches, final stamp) and
 	// the scope-mark set its start records.
 	"supply_chain_impact_winners_full_sweep",
+	// Migration 372 (#11800) scopes the SECURITY INVOKER public advisory
+	// completion guard with a WHEN clause, so a non-completion status update
+	// never enters it and needs no read on the registrations table.
+	"scanner_public_advisory_completion_guard_when",
 }
