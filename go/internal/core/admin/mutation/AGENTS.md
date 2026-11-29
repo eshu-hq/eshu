@@ -30,6 +30,12 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 - **Pin `plan_cache_mode`.** A fresh database under `auto` uses custom plans
   and hides trigger privilege needs that appear after the switch to a generic
   plan. Minimality runs under `force_generic_plan` only.
+- **The registrations row outlives its necessity on purpose.** The
+  `scanner_advisory_public_registrations` row stays until eshu#11800's
+  migration 372 is applied in every target environment. The PR that lands
+  372 must exempt that row from the necessity check (for example a `Grant`
+  field naming the migration that retires it), not delete it, or a satellite
+  on an unmigrated database fails with 42501 under a generic plan.
 - **Seed every trigger path.** The retire proof must seed a
   `scanner_worker` instance with a scanner image attempt chain, or the
   attempt trigger's rows look unneeded.

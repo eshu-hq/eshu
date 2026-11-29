@@ -54,6 +54,11 @@ audits):
 The role can write `last_failure_message` but cannot read it, and it cannot
 read `configuration` or `last_failure_status_code`.
 
+The `scanner_advisory_public_registrations` row is kept until eshu#11800's
+migration 372 (which scopes the completion guard trigger) is applied in every
+target environment; the PR that lands 372 exempts the row from the necessity
+check instead of deleting it.
+
 Audit append (the separate audit role):
 
 | Object | Privilege | Columns | Needed by |
