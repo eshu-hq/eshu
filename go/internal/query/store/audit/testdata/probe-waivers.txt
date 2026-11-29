@@ -1,15 +1,2 @@
-# Capabilities with no recorded-handler probe yet. Remove a line when a probe lands;
-# the list may only shrink (probeWaiverCeiling).
-cloud_inventory.readback.list
-documentation_facts.list
-documentation_findings.list
-freshness.changed_since
-freshness.service_changed_since
-incident.context.read
-manifest.dependencies.list
-operator.repository_catalog.lookup
-platform_impact.cloud_resource_list
-platform_impact.context_overview
-relationship_evidence.drilldown
-semantic_evidence.code_hints.list
-semantic_evidence.documentation_observations.list
+# Capabilities with no recorded-handler probe. The ceiling is zero (probeWaiverCeiling):
+# every capability is probed, so this list stays empty; a new capability lands with its probe.

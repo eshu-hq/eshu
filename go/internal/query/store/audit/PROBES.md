@@ -99,6 +99,18 @@ limits.
   panics once the statement is recorded: the row cannot reach database/sql,
   and answering empty would hide the branch it drives.
   `TestRecordingDBStatementsAreClassified` is the seeded pair.
+  `recordingDBAnswering` seeds driver rows for a query instead, so a
+  `*sql.DB`-only store is walked past a read that needs rows: the manifest
+  dependency delta overlay (`TestManifestProbeReachesEveryRead`) and the
+  delta-union completeness check, which reads through `pgstatus.SQLDB` on the
+  admin writer as production builds it (`wiredAdminHandlerAnswering`,
+  `TestDeltaUnionProbeReachesEveryRead`). An exec still affects no rows.
+- The admin reindex and repository retirement routes
+  (`probes_handler_admin_test.go`, `wiredAdminReindexHandler` and
+  `wiredAdminRetirementHandler`) record writes. A recorded write is
+  unresolved unless `mutationWrites` pins it (README "How it works"), and a
+  keyed request sends its `Idempotency-Key` header through `withProbeHeaders`,
+  which `serve` applies, so the keyed lookup read is audited too.
 
 ## Route coverage
 

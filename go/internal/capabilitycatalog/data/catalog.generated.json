@@ -4787,7 +4787,13 @@
       "capability": "freshness.changed_since",
       "answering_stores": [
         "read_table:scope_generations",
-        "read_table:ingestion_scopes"
+        "read_table:ingestion_scopes",
+        "fact_records_collector",
+        "read_table:generation_retention_events",
+        "read_table:changed_since_scope_cursor",
+        "read_table:changed_since_links",
+        "read_table:changed_since_link_deltas",
+        "read_table:changed_since_key_state"
       ],
       "display_name": "Freshness Changed Since",
       "maturity": "general_availability",
@@ -4938,8 +4944,6 @@
     {
       "capability": "freshness.service_changed_since",
       "answering_stores": [
-        "read_table:scope_generations",
-        "read_table:ingestion_scopes",
         "read_table:service_materialization_generations",
         "read_table:service_evidence_snapshots"
       ],
@@ -5677,7 +5681,8 @@
     {
       "capability": "incident.context.read",
       "answering_stores": [
-        "fact_records_collector"
+        "fact_records_collector",
+        "fact_records_reducer"
       ],
       "display_name": "Incident Context Read",
       "maturity": "general_availability",
@@ -5832,7 +5837,8 @@
     {
       "capability": "manifest.dependencies.list",
       "answering_stores": [
-        "graph"
+        "fact_records_collector",
+        "read_table:generation_retention_events"
       ],
       "display_name": "Manifest Dependencies List",
       "maturity": "general_availability",
@@ -7365,7 +7371,8 @@
     {
       "capability": "operator.repository_catalog.lookup",
       "answering_stores": [
-        "fact_records_reducer"
+        "read_table:ingestion_scopes",
+        "read_table:admin_replay_requests"
       ],
       "display_name": "Operator Repository Catalog Lookup",
       "maturity": "experimental",
@@ -8492,7 +8499,14 @@
       "answering_stores": [
         "graph",
         "fact_records_reducer",
-        "fact_records_collector"
+        "fact_records_collector",
+        "content_search",
+        "read_table:resolved_relationships",
+        "read_table:relationship_generations",
+        "read_table:repository_refs",
+        "read_table:repository_retirements",
+        "read_table:supply_chain_impact_finding_supports",
+        "read_table:supply_chain_impact_canonical_winners"
       ],
       "display_name": "Platform Impact Context Overview",
       "maturity": "general_availability",
@@ -10611,7 +10625,9 @@
       "answering_stores": [
         "graph",
         "read_table:resolved_relationships",
-        "read_table:relationship_generations"
+        "read_table:relationship_generations",
+        "content_search",
+        "fact_records_collector"
       ],
       "display_name": "Relationship Evidence Drilldown",
       "maturity": "general_availability",

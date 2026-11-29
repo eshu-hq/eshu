@@ -87,7 +87,7 @@ not declare. It is the layer-2 audit of the #10880 design record.
 
 ## Waivers
 
-`testdata/probe-waivers.txt` lists capabilities with no probe yet, and
+`testdata/probe-waivers.txt` lists capabilities with no probe, and
 `testdata/census-waivers.txt` lists query packages with no census owner yet.
 Both may only shrink. `CheckWaivers` (`coverage.go`) is the ratchet as a pure
 function: `probeWaiverCeiling` and `censusWaiverCeiling` in `audit_test.go` pin
@@ -95,6 +95,14 @@ the lengths, and a stale, duplicate, or growing entry fails. Raising a ceiling
 constant is a code edit that only review catches. Regenerate the lists with
 `ESHU_UPDATE_STOREAUDIT_WAIVERS=1 go test ./internal/query/store/audit`, which
 records what is unprobed or unowned today.
+
+The probe ceiling is zero and the probe list is empty: every capability in the
+matrix has a store, handler, no-store or delegated probe. The ruled exceptions
+inside those probes (a `structuralAnswers` entry, a `kindFreeReads` or
+`mutationWrites` pin) each carry a reason and a guard that fails when the
+exception goes stale. A new capability lands with its probe: an unprobed one
+fails, and so does any waiver line. Probed does not mean every read is
+audited; see "Not covered".
 
 ## Limits the classifier states
 
@@ -145,9 +153,9 @@ records what is unprobed or unowned today.
   `FROM fr`, an inner `fact_records AS fact_records` under an unaliased outer
   ref) lends its predicate to the outer ref. A correlated `EXISTS` conjunct is
   a real restriction and stays accepted. The canary reads only recorded
-  statements, so it does not cover the waived capabilities (their full
-  statements are never recorded) or the census, which sees fragments; that gap and
-  the burn-down of these limits belong to #11212.
+  statements, so it does not cover the census, which sees fragments, or the
+  handler-side statements of the replay-gap capabilities ("Not covered"); that
+  gap and the burn-down of these limits belong to #11212.
 - A subquery whose `WHERE` is always false (a literal `AND FALSE` conjunct with
   no `OR` to rescue it) returns no rows, so the tables it names are not counted.
   A compound subquery is read arm by arm (`UNION` when every arm is empty,
@@ -162,8 +170,8 @@ records what is unprobed or unowned today.
 For the capabilities and variants the probes list, every statement a probe drives
 reads a subset of the stores the capability declares. The readiness block of the
 impact list and explain responses is probed too (repository, CVE, image
-reference, and package anchors), so the readiness tables are declared. The
-remaining capabilities are waived. A handler-probed capability counts as
+reference, and package anchors), so the readiness tables are declared. No
+capability is waived. A handler-probed capability counts as
 probed only when its probes drive every route that serves it (see "Route
 coverage" in [PROBES.md](PROBES.md)), and the request shapes its MCP tools
 send read only declared stores (see "Tool replay" in [PROBES.md](PROBES.md)).
@@ -174,10 +182,17 @@ partial check of #10880 acceptance criterion 1, not proof that it is met.
 ## Not covered
 
 A probe sees only the branches it drives, and the census cannot tell which
-capability a literal serves. A waived capability is not covered, whatever it
-declares. A partial capability's probes check only the routes they drive, and
-a store-probed capability's handler-side reads are not replayed. Reads behind a successful write (the
-retirement fence and purge, the post-upsert steps) are not reached:
-`recordingDB` answers every write empty. `ClassifyGraph` does not inspect
-procedure calls, so a `CALL` to a writing procedure reads as a
-graph read. The census reads SQL literals only, not Cypher.
+capability a literal serves. A partial capability's probes would check only
+the routes they drive (`partialHandlerCapabilities` is empty today). Reads
+behind a successful write (the retirement fence and purge, the post-upsert
+steps) are not reached: `recordingDB` answers every write with no rows, and
+only a query a probe seeds through `recordingDBAnswering` returns rows.
+`ClassifyGraph` does not inspect procedure calls, so a `CALL` to a writing
+procedure reads as a graph read. The census reads SQL literals only, not Cypher.
+
+Two gaps are open #10880 acceptance criterion 1 work, not covered by the empty
+waiver list. The 35 store-probed capabilities in the replay gap
+(`storeProbedReplayGap`, see "Tool replay" in [PROBES.md](PROBES.md)) have no
+handler probe, so their handler-side reads and tool request shapes are not
+audited. The 18 packages in `testdata/census-waivers.txt` have no census owner,
+so their SQL literals are not checked against any declaration.

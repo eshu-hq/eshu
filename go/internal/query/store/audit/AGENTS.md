@@ -22,7 +22,9 @@ handler probe, the port or route guard, the tool replay, or a no-store probe.
   under one that names it.
 - A waiver list may only shrink. Adding a probe or an owner and deleting the
   waiver line is the normal change; raising a ceiling constant needs a stated
-  reason in the PR.
+  reason in the PR. The probe ceiling is zero: a new capability lands with its
+  probe, and a capability that cannot be probed honestly needs an arbiter
+  ruling before any waiver line returns.
 - The structural-table allow-list (`structuralTables`, `structural.go`) names
   tables that scope or authorize a read. Each entry states why. A structural
   read lands in `Used.Structural` with no store token. Whether such a table
@@ -142,8 +144,9 @@ handler probe, the port or route guard, the tool replay, or a no-store probe.
   every route that serves it. `TestHandlerProbesCoverEveryCapabilityRoute`
   derives those routes from the source and the matrix tools; do not keep a
   hand list of them. A capability with a route that cannot be probed honestly
-  (an unresolved or misread statement) stays waived and goes
-  in `partialHandlerCapabilities` with the route and the reason. Do not add a
+  (an unresolved or misread statement) goes in `partialHandlerCapabilities`
+  with the route and the reason, which leaves it unprobed and so fails the
+  zero probe ceiling until it is fixed (empty today). Do not add a
   `routeCoverageExemptions` entry for a route that reads a store. A route that
   serves the capability only as a section of another capability's response
   goes in `sectionRoutes` with its owner, its holder functions and a probe of

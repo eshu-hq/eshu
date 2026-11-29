@@ -68,6 +68,18 @@ var structuralAnswers = []structuralAnswer{
 		table:      "scope_generations",
 		reason:     "the generation lifecycle drilldown lists scope_generations rows: they are the answer",
 	},
+	{
+		capability: "freshness.changed_since",
+		table:      "ingestion_scopes",
+		reason: "the changed-since response reports the resolved scope (scope_id, scope_kind, repository) and its " +
+			"current active generation id, which resolveChangedSinceScopeQuery reads from the ingestion_scopes row",
+	},
+	{
+		capability: "freshness.changed_since",
+		table:      "scope_generations",
+		reason: "the response's since_observed_at, since_is_delta and current_is_delta come from scope_generations " +
+			"rows, and resolveChangedSinceGenerationQuery picks the diff's baseline generation from them",
+	},
 }
 
 // structuralAnswerEvidence marks the evidence of a promoted structural read.

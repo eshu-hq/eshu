@@ -48,9 +48,11 @@ const updateWaiversEnv = "ESHU_UPDATE_STOREAUDIT_WAIVERS"
 
 // probeWaiverCeiling and censusWaiverCeiling pin the waiver lists. A list may
 // only shrink: adding a waiver fails the ceiling, and removing one fails until
-// the ceiling is lowered to match, so a shrink is never silently undone.
+// the ceiling is lowered to match, so a shrink is never silently undone. The
+// probe ceiling is zero: every capability is probed, so a new capability lands
+// with its probe and probe-waivers.txt stays empty.
 const (
-	probeWaiverCeiling  = 13
+	probeWaiverCeiling  = 0
 	censusWaiverCeiling = 18
 )
 
@@ -80,7 +82,10 @@ func readWaivers(t *testing.T, name string) []string {
 func writeWaivers(t *testing.T, name, header string, entries []string) {
 	t.Helper()
 	sort.Strings(entries)
-	body := header + "\n" + strings.Join(entries, "\n") + "\n"
+	body := header + "\n"
+	if len(entries) > 0 {
+		body += strings.Join(entries, "\n") + "\n"
+	}
 	if err := os.WriteFile(waiverPath(name), []byte(body), 0o600); err != nil {
 		t.Fatalf("write %s: %v", name, err)
 	}
@@ -169,7 +174,7 @@ func TestEveryCapabilityIsProbedOrWaived(t *testing.T) {
 			}
 		}
 		writeWaivers(t, "probe-waivers.txt",
-			"# Capabilities with no recorded-handler probe yet. Remove a line when a probe lands;\n# the list may only shrink (probeWaiverCeiling).", unprobed)
+			"# Capabilities with no recorded-handler probe. The ceiling is zero (probeWaiverCeiling):\n# every capability is probed, so this list stays empty; a new capability lands with its probe.", unprobed)
 	}
 	waived := readWaivers(t, "probe-waivers.txt")
 	for _, problem := range audit.CheckWaivers("capability", capabilities, probed, waived, probeWaiverCeiling) {
