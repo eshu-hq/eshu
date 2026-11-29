@@ -56,6 +56,13 @@ structural change.
    allows the engine to build a proper `AnswerPacket` reflecting the query
    surface's error verdict. Do not convert `isError` envelopes to Go errors.
 
+7. **Advertised-only dispatch.** `dispatchCall` and `dispatchCallStream` refuse
+   any call whose exact name is not in the toolset passed to `New`, before the
+   `Runner` runs (#11840). Do not move the check after `runner.Run`, do not
+   case-fold or trim names, and do not treat an empty toolset as "allow all".
+   Tests that expect dispatch must advertise the tools they call
+   (`testAdvertisedTools`).
+
 ## How to Add a New Seam
 
 1. Add the field to `Engine` and the parameter to `New`.

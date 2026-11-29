@@ -39,7 +39,7 @@ func TestAskStream_DropsRawDeltasWhenNarrationRejected(t *testing.T) {
 	}
 	runner := &recordingRunner{env: supportedEnvelope()}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -114,7 +114,7 @@ func TestAskStream_GatesProseWhenNarrationClosed(t *testing.T) {
 	}
 	runner := &recordingRunner{env: supportedEnvelope()}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -187,7 +187,7 @@ func TestAskStream_EmitsOnlyValidatedNarrationTokens(t *testing.T) {
 	}
 	runner := &recordingRunner{env: env}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -230,7 +230,7 @@ func TestAskStream_NoStreaming(t *testing.T) {
 	}
 	runner := &recordingRunner{env: supportedEnvelope()}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -276,7 +276,7 @@ func TestAskStream_ToolCallStartedEvent(t *testing.T) {
 	}
 
 	runner := &recordingRunner{env: supportedEnvelope()}
-	eng, err := New(adapterWrapped, runner, nil, DefaultOptions())
+	eng, err := New(adapterWrapped, runner, testAdvertisedTools("list_services"), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

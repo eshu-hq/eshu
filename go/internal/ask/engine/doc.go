@@ -19,6 +19,13 @@
 // is gated on Narrated == true in an Answer and is never presented as a
 // substitute for the machine-readable packets.
 //
+// # Advertised-only dispatch
+//
+// The engine dispatches only tool names it advertised to the provider: New
+// snapshots the names in its tools slice, and a model tool call naming anything
+// else is refused before the Runner runs, recorded as an unsupported
+// TraceEntry, and answered with a bounded refusal tool result.
+//
 // # Bounding and termination
 //
 // The loop keeps an entity-oriented session bounded and useful without raising

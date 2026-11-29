@@ -211,6 +211,7 @@ type Engine struct {
 	adapter          provider.Adapter
 	runner           Runner
 	tools            []provider.Tool
+	advertised       map[string]struct{}
 	opts             Options
 	narrationPosture func() status.AnswerNarrationStatus
 	logger           *slog.Logger
@@ -220,6 +221,12 @@ type Engine struct {
 // options. It applies DefaultOptions values for any zero or invalid Options
 // fields. New returns ErrNilAdapter when adapter is nil and ErrNilRunner when
 // runner is nil.
+//
+// tools is the advertised toolset: it is handed to the provider adapter on every
+// completion, and New snapshots its names as the only tool names the engine
+// will dispatch. A model tool call naming anything else (including a casing or
+// whitespace variant) is refused before the runner sees it. A nil or empty
+// tools slice advertises nothing, so every tool call is refused.
 func New(adapter provider.Adapter, runner Runner, tools []provider.Tool, opts Options) (*Engine, error) {
 	if adapter == nil {
 		return nil, ErrNilAdapter
@@ -228,11 +235,12 @@ func New(adapter provider.Adapter, runner Runner, tools []provider.Tool, opts Op
 		return nil, ErrNilRunner
 	}
 	return &Engine{
-		adapter: adapter,
-		runner:  runner,
-		tools:   tools,
-		opts:    applyDefaults(opts),
-		logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
+		adapter:    adapter,
+		runner:     runner,
+		tools:      tools,
+		advertised: advertisedNames(tools),
+		opts:       applyDefaults(opts),
+		logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}, nil
 }
 

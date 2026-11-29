@@ -107,7 +107,7 @@ func TestNarratePartialPacketAccepted(t *testing.T) {
 	}
 	runner := &recordingRunner{env: supportedEnvelope()}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -239,7 +239,7 @@ func TestNarrateUnsupportedReasonPacketAccepted(t *testing.T) {
 	}
 	runner := &recordingRunner{env: supportedEnvelope()}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

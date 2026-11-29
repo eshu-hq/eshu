@@ -180,7 +180,9 @@ func (e *Engine) finalizeAnswerWithPosture(ctx context.Context, question string,
 // a bounded tool-result message to the conversation. It returns the updated
 // messages slice.
 //
-// There are four outcome branches based on RunResult:
+// A call whose name the engine did not advertise is refused first and never
+// reaches the Runner. Otherwise there are four outcome branches based on
+// RunResult:
 //  1. Run error: record a failed trace entry and a bounded error tool-result.
 //  2. Envelope non-nil: extract or build an AnswerPacket, append it to
 //     ans.Packets, propagate Partial, and feed the model a bounded JSON of the
@@ -198,6 +200,14 @@ func (e *Engine) dispatchCall(
 	messages []provider.Message,
 	ans *Answer,
 ) []provider.Message {
+	// Advertised-toolset guard: the runner resolves any read-only tool name,
+	// including the recursive "ask" tool, so a name the engine never advertised
+	// must not reach it (issue #11840).
+	if !e.isAdvertised(call.Name) {
+		_, msg := e.refuseUnadvertisedCall(call, ans)
+		return append(messages, msg)
+	}
+
 	// Pre-dispatch bounding: refuse an unbounded broad list/search call before it
 	// can spend the dispatch deadline or the response budget, feeding the model an
 	// executable narrowing hint instead.

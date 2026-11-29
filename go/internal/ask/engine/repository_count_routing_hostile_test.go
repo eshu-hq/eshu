@@ -61,7 +61,7 @@ func TestAskDoesNotRewriteQualifiedIndexedRepositoryCount(t *testing.T) {
 		errOnIdx: -1,
 	}
 	runner := &recordingRunner{env: supportedEnvelope()}
-	engine, err := New(adapter, runner, nil, DefaultOptions())
+	engine, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New() error = %v, want nil", err)
 	}
@@ -86,7 +86,7 @@ func TestAskStreamDoesNotRewriteCompoundIndexedRepositoryCount(t *testing.T) {
 		{Text: "compound ecosystem answer"},
 	}}
 	runner := &recordingRunner{env: supportedEnvelope()}
-	engine, err := New(adapter, runner, nil, DefaultOptions())
+	engine, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New() error = %v, want nil", err)
 	}
@@ -186,7 +186,7 @@ func TestAskIndexedRepositoryCountMaxIterationStillLogsWarning(t *testing.T) {
 	runner := &recordingRunner{env: indexedRepositoryCountEnvelope(1, 896)}
 	opts := DefaultOptions()
 	opts.MaxIterations = 1
-	engine, err := New(adapter, runner, nil, opts)
+	engine, err := New(adapter, runner, testAdvertisedTools(), opts)
 	if err != nil {
 		t.Fatalf("New() error = %v, want nil", err)
 	}
@@ -210,7 +210,7 @@ func askIndexedRepositoryCount(t *testing.T, envelope *query.ResponseEnvelope) A
 		},
 		errOnIdx: -1,
 	}
-	engine, err := New(adapter, &recordingRunner{env: envelope}, nil, DefaultOptions())
+	engine, err := New(adapter, &recordingRunner{env: envelope}, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New() error = %v, want nil", err)
 	}
@@ -227,7 +227,7 @@ func askIndexedRepositoryCountStream(t *testing.T, envelope *query.ResponseEnvel
 		{ToolCalls: []provider.ToolCall{{ID: "count-stream-1", Name: "get_index_status"}}},
 		{Text: "provider supplied an unrelated count"},
 	}}
-	engine, err := New(adapter, &recordingRunner{env: envelope}, nil, DefaultOptions())
+	engine, err := New(adapter, &recordingRunner{env: envelope}, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New() error = %v, want nil", err)
 	}

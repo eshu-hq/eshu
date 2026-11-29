@@ -7,6 +7,7 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/ask/provider"
+	"github.com/eshu-hq/eshu/go/internal/mcp"
 	"github.com/eshu-hq/eshu/go/internal/query"
 )
 
@@ -118,4 +119,24 @@ func (a *scriptedStreamingAdapter) CompleteStream(_ context.Context, _ []provide
 		return a.turns[idx], nil
 	}
 	return provider.Completion{Text: "default final"}, nil
+}
+
+// testAdvertisedTools returns the production-shaped advertised toolset for
+// loop tests: every read-only MCP tool except the recursive "ask" tool, the
+// same set askwiring hands the engine. The engine refuses any tool call whose
+// name is not in its advertised toolset, so loop tests that expect dispatch
+// must advertise the tools they call. extra adds fixture-only tool names that
+// are not in the MCP catalog.
+func testAdvertisedTools(extra ...string) []provider.Tool {
+	defs := mcp.ReadOnlyTools()
+	filtered := make([]mcp.ToolDefinition, 0, len(defs))
+	for _, d := range defs {
+		if d.Name != "ask" {
+			filtered = append(filtered, d)
+		}
+	}
+	for _, name := range extra {
+		filtered = append(filtered, mcp.ToolDefinition{Name: name})
+	}
+	return Toolset(nil, filtered)
 }

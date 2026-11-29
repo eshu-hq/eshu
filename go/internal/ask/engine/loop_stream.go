@@ -135,11 +135,15 @@ func (e *Engine) AskStream(ctx context.Context, question string, emit func(Strea
 		}
 
 		for _, call := range calls {
-			emit(StreamEvent{
-				Kind:       KindToolCallStarted,
-				ToolCallID: call.ID,
-				ToolName:   call.Name,
-			})
+			// An unadvertised call never starts: dispatchCallStream refuses it and
+			// emits only its refused trace entry.
+			if e.isAdvertised(call.Name) {
+				emit(StreamEvent{
+					Kind:       KindToolCallStarted,
+					ToolCallID: call.ID,
+					ToolName:   call.Name,
+				})
+			}
 			messages = e.dispatchCallStream(ctx, question, call, messages, &ans, emit)
 		}
 
@@ -211,6 +215,14 @@ func (e *Engine) dispatchCallStream(
 	ans *Answer,
 	emit func(StreamEvent),
 ) []provider.Message {
+	// Advertised-toolset guard: never dispatch a tool name the engine did not
+	// advertise (issue #11840).
+	if !e.isAdvertised(call.Name) {
+		te, msg := e.refuseUnadvertisedCall(call, ans)
+		emit(StreamEvent{Kind: KindTraceEntry, TraceEntry: &te})
+		return append(messages, msg)
+	}
+
 	// Pre-dispatch bounding: refuse an unbounded broad list/search call before it
 	// can spend the dispatch deadline or the response budget.
 	if hint, refused := boundToolCall(call.Name, call.Arguments); refused {

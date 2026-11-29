@@ -49,7 +49,7 @@ func TestAskEmbeddedAnswerPacketPreserved(t *testing.T) {
 	adapter := &scriptedAdapter{turns: []provider.Completion{turn1, turn2}, errOnIdx: -1}
 	runner := &recordingRunner{env: env}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools("service_story"), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -147,7 +147,7 @@ func TestAskPlainJSONToolResultFedToAdapter(t *testing.T) {
 	// Nil envelope, non-nil value: plain JSON path.
 	runner := &recordingRunner{env: nil, value: plainValue}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -208,7 +208,7 @@ func TestAskTruncatedToolCallsReplaySubset(t *testing.T) {
 	adapter := &scriptedAdapter{turns: []provider.Completion{turn1, turn2}, errOnIdx: -1}
 	runner := &recordingRunner{env: supportedEnvelope()}
 
-	eng, err := New(adapter, runner, nil, Options{
+	eng, err := New(adapter, runner, testAdvertisedTools(), Options{
 		MaxIterations:       6,
 		MaxToolCallsPerTurn: 1, // only 1 dispatched
 		SystemPrompt:        "sys",
@@ -283,7 +283,7 @@ func TestAskPartialPacketPropagatesToAnswer(t *testing.T) {
 	adapter := &scriptedAdapter{turns: []provider.Completion{turn1, turn2}, errOnIdx: -1}
 	runner := &recordingRunner{env: env}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools("service_story"), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -399,7 +399,7 @@ func TestAskPartialViaNonEmbeddedPacket(t *testing.T) {
 	adapter := &scriptedAdapter{turns: []provider.Completion{turn1, turn2}, errOnIdx: -1}
 	runner := &recordingRunner{env: env}
 
-	eng, err := New(adapter, runner, nil, DefaultOptions())
+	eng, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

@@ -29,7 +29,7 @@ func TestAskRoutesIndexedRepositoryCountToAuthoritativeInventoryTotal(t *testing
 		errOnIdx: -1,
 	}
 	runner := &recordingRunner{env: indexedRepositoryCountEnvelope(1, 896)}
-	engine, err := New(adapter, runner, nil, DefaultOptions())
+	engine, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New() error = %v, want nil", err)
 	}
@@ -87,7 +87,7 @@ func TestAskRejectsExactRepositoryCountWithoutAuthoritativeTotal(t *testing.T) {
 		errOnIdx: -1,
 	}
 	runner := &recordingRunner{env: indexedRepositoryCountEnvelope(1, nil)}
-	engine, err := New(adapter, runner, nil, DefaultOptions())
+	engine, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New() error = %v, want nil", err)
 	}
@@ -123,7 +123,7 @@ func TestAskStreamRoutesIndexedRepositoryCountAndFeedsTotalToModel(t *testing.T)
 		},
 	}
 	runner := &recordingRunner{env: indexedRepositoryCountEnvelope(1, 896)}
-	engine, err := New(adapter, runner, nil, DefaultOptions())
+	engine, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New() error = %v, want nil", err)
 	}
@@ -162,7 +162,7 @@ func TestAskSelectsIndexedRepositoryInventoryAfterUnrelatedSupportedPacket(t *te
 		errOnIdx: -1,
 	}
 	runner := repositoryCountMultiPacketRunner(indexedRepositoryCountEnvelope(1, 896))
-	engine, err := New(adapter, runner, nil, DefaultOptions())
+	engine, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New() error = %v, want nil", err)
 	}
@@ -185,7 +185,7 @@ func TestAskStreamSelectsIndexedRepositoryInventoryAfterUnrelatedSupportedPacket
 		{Text: "provider supplied an unrelated result"},
 	}}
 	runner := repositoryCountMultiPacketRunner(indexedRepositoryCountEnvelope(1, 896))
-	engine, err := New(adapter, runner, nil, DefaultOptions())
+	engine, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New() error = %v, want nil", err)
 	}
@@ -218,7 +218,7 @@ func TestAskSelectsUnavailableInventoryAfterUnrelatedSupportedPacket(t *testing.
 	engine, err := New(
 		adapter,
 		repositoryCountMultiPacketRunner(inventoryEnvelope),
-		nil,
+		testAdvertisedTools(),
 		DefaultOptions(),
 	)
 	if err != nil {
@@ -344,7 +344,7 @@ func TestAskDoesNotRewriteNonCountEcosystemQuestion(t *testing.T) {
 		errOnIdx: -1,
 	}
 	runner := &recordingRunner{env: supportedEnvelope()}
-	engine, err := New(adapter, runner, nil, DefaultOptions())
+	engine, err := New(adapter, runner, testAdvertisedTools(), DefaultOptions())
 	if err != nil {
 		t.Fatalf("New() error = %v, want nil", err)
 	}
