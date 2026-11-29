@@ -302,7 +302,7 @@ to an unscoped page before any read, and a grant is not a scope filter. The herm
 and fails on a 400 or a request that reaches no store (#11801). The granted caller is the gate's own:
 the seed writes a scoped-token registry (`-scoped-tokens-file`, loaded by both API processes through
 `ESHU_SCOPED_TOKENS_FILE`) that grants `-granted-api-key` the repository of seed group 0
-(`WriteGrantedTokenRegistry` in `route_coverage_run.go`); the verify script defaults `GATE_GRANTED_API_KEY` and always passes it.
+(`WriteGrantedTokenRegistry` in `route_coverage_run.go`). The seed writes the file, so `-scoped-tokens-file` with `-skip-seed` is refused at startup. The verify script defaults `GATE_GRANTED_API_KEY` and always passes it.
 
 ## Winners watermark keeper
 
