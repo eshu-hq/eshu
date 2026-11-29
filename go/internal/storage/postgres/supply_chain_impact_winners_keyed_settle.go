@@ -90,7 +90,9 @@ pruned AS (
 // them: the tick's own scope-remainder convert is the only in-tick log
 // writer that can move them (capture owners stage, the collapse runs before
 // admission). Both are row counts over the admitted window, not version
-// sums; the over-cap fallback reports zeros (it builds no chunk table).
+// sums; the retired over-cap fallback reported zeros (it built no chunk table;
+// since #11119 an over-cap tick starts the bounded sweep and no production
+// caller passes fallback=true).
 type winnersSettleSkips struct {
 	NotInChunk      int64
 	VersionMismatch int64
@@ -115,8 +117,8 @@ func countWinnersKeyedSettleSkips(ctx context.Context, tx db.Transaction) (winne
 // settleWinnersKeyedDirtyLog makes the dirty log match what the chunk
 // applied, inside the tick transaction: it converts a partially applied
 // scope row's remainder to fact rows, deletes exactly the applied rows
-// (deleteWinnersKeyedAppliedDirtySQL, or the admitted rows for the
-// full-rebuild fallback), tallies the deleted rows by capture source, splits
+// (deleteWinnersKeyedAppliedDirtySQL, or, with fallback=true, which no
+// production caller passes since #11119, the admitted rows), tallies the deleted rows by capture source, splits
 // the admitted survivors by skip reason on the applied path, counts
 // what remains, and reads the remainder's earliest capture time. The order is
 // a named constraint (#10706): convert runs before delete so a scope row's
@@ -166,8 +168,8 @@ func settleWinnersKeyedDirtyLog(ctx context.Context, tx db.Transaction, fallback
 		return nil, 0, sql.NullTime{}, false, winnersSettleSkips{}, fmt.Errorf("close deleted supply chain impact winners dirty rows: %w", err)
 	}
 	// The skip split runs only on the applied path, after the delete so the
-	// join to the log sees exactly the admitted survivors. The fallback
-	// builds no chunk table, so it reports zeros.
+	// join to the log sees exactly the admitted survivors. The retired
+	// fallback built no chunk table, so it reported zeros.
 	var skips winnersSettleSkips
 	if !fallback {
 		var err error
