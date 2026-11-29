@@ -9,7 +9,11 @@
 //
 // Operations returns every operation whose manifest has a live
 // least-privilege proof, and nothing else. Today that is
-// WorkflowRetireUnclaimed, mounted by MountWorkflowRetireUnclaimed.
+// WorkflowRetireUnclaimed, mounted by MountWorkflowRetireUnclaimed; Replay,
+// mounted by MountReplay; and Reopen, mounted by MountReopen. Replay and
+// Reopen claim the request's idempotency_key on the shared
+// admin_replay_requests ledger, so both manifests carry its rows and a key
+// one of them used answers 409 on the other.
 // AuditAppendGrants is the manifest of the separate audit role that appends
 // governance audit events; no operation role holds anything on the audit
 // table, and the audit role holds nothing else except SchemaProbeGrants.
@@ -24,7 +28,11 @@
 // A manifest covers more than the operation's own statements. PostgreSQL
 // checks privileges for SECURITY INVOKER trigger functions as the calling
 // role, so every UPDATE trigger on a table the operation updates adds the
-// rows its body needs; Grant.Trigger names that trigger. A generic plan of a
+// rows its body needs; Grant.Trigger names that trigger. A write trigger
+// that needs no privilege carries no row: a SECURITY DEFINER function, an
+// UPDATE OF list the manifest cannot update, a WHEN clause the operation
+// cannot satisfy, or a body that only assigns NEW. The live proof checks
+// each such claim against the catalog. A generic plan of a
 // trigger expression keeps subqueries a custom plan folds away, so some rows
 // are needed only once plan_cache_mode reaches a generic plan. The manifest
 // carries those rows, and the live proof checks necessity under
@@ -64,6 +72,7 @@
 //
 // No-observability-change: the package adds no metric, span, or log key.
 // ProbeSchema logs nothing and returns its report as data.
-// The store's existing retire counter and log line reach the host through
-// Deps.Instruments.
+// The store's existing counters and log lines (the retire counter, the
+// reducer requeue counter) and the handler's superseded-generation fence
+// counter reach the host through Deps.Instruments.
 package mutation

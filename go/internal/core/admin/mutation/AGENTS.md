@@ -8,11 +8,15 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 1. `doc.go` — package contract.
 2. `grant.go` — the `Grant` row and what `Grant.Statement` refuses.
 3. `operation.go` — the registry.
-4. `retire_unclaimed.go` — the one mount and its manifest.
+4. `retire_unclaimed.go`, `replay.go`, `reopen.go` — the mounts and their
+   manifests; `replay_ledger.go` — the `admin_replay_requests` rows replay
+   and reopen share.
 5. `probe.go`, `probe_read.go`, `probe_evaluate.go` — the schema probe:
    surface, its only SQL, and the pure evaluation.
 6. `go/internal/query/admin/mutation_mounts.go` — the guarded mounts this
    package composes.
+7. `replay_triggers_test.go` — the write-trigger accounting and its
+   exemptions.
 
 ## Invariants
 
@@ -53,7 +57,18 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   attempt trigger's rows look unneeded.
 - **Account for triggers.** A new UPDATE trigger on a table a manifest
   updates turns the trigger-accounting test red. Reassess the manifest; do
-  not edit the expected set by hand.
+  not edit the expected set by hand. Replay and reopen use
+  `requireWriteTriggersAccounted`, which also covers INSERT triggers and
+  takes catalog-checked exemptions (definer, columns, when, fires) for
+  triggers that need no privilege. Change a pinned trigger text or body
+  hash only after reassessing the manifest against the new definition.
+- **The ledger rows are shared.** Replay and reopen append the same
+  `replayLedgerGrants`. Change them in one place, and only with both live
+  proofs green; the necessity scenario must claim one key twice, because
+  three SELECT units serve only the duplicate read.
+- **The reopen fence column is `ingested_at`.** The rollover fence's
+  `FOR UPDATE` needs UPDATE on one `ingestion_scopes` column. Never widen
+  it, and never pick `active_generation_id`.
 - **No behavior here.** Mounts compose core's handler, store and guard. No
   GRANT, DDL, write, auth injection, telemetry, or retry belongs in this
   package. The only SQL is the probe's three fixed read-only statements in
@@ -98,8 +113,9 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   trigger row that only a generic plan needs. Fix: compare the role's grants
   with the manifest, for example with `has_column_privilege`.
 - Symptom: the trigger-accounting test fails after a migration. Cause: a new
-  UPDATE trigger on an updated table. Fix: find what its function reads and
-  writes, add rows under live proof.
+  UPDATE trigger on an updated table, or a changed trigger a replay or
+  reopen exemption pins. Fix: find what its function reads and writes, add
+  rows under live proof, or re-justify the exemption against the new text.
 - Symptom: the shape coverage test in shapes_test.go or
   `TestRelationShapesRegenerateLive` fails. Cause: a manifest column was
   added or removed, or a migration changed a manifest column. Fix:

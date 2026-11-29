@@ -31,6 +31,8 @@ scaffold keys each pool by the same operation name this package uses.
 | `Grant`, `Privilege`, `ObjectKind` | One privilege on one object; `Grant.Statement` renders it |
 | `Operation`, `OperationID`, `Operations` | The registry of operations with a live least-privilege proof |
 | `WorkflowRetireUnclaimed`, `MountWorkflowRetireUnclaimed` | The never-claimed work item retirement (eshu-hq/eshu-api#336) |
+| `Replay`, `MountReplay` | The terminal fact work item replay (eshu-hq/eshu-api#331) |
+| `Reopen`, `MountReopen` | The completed reducer and shared-projection work reopen (eshu-hq/eshu-api#330) |
 | `AuditAppendGrants` | The manifest of the separate audit role |
 | `ProbeSchema`, `SchemaProbeGrants`, `ErrSchemaProbeInput` | The read-only schema probe and the rows every probed role also holds |
 | `SchemaReport`, `SchemaFinding`, `SchemaVerdict`, `SchemaFindingKind` | The probe's result, as data |
@@ -40,7 +42,9 @@ scaffold keys each pool by the same operation name this package uses.
 ## Manifests
 
 All rows are in schema `public`. A row with a trigger exists because that
-SECURITY INVOKER trigger function runs as the operation's role.
+SECURITY INVOKER trigger function runs as the operation's role. A write
+trigger that needs no privilege has no row; the live proof checks why
+against the catalog (see [Write triggers](#write-triggers)).
 
 `workflow_retire_unclaimed` (POST `/api/v0/admin/workflow-retire-unclaimed`,
 audits):
@@ -66,6 +70,71 @@ is applied in every target environment. The row carries
 row. On a database whose `eshu_schema_migrations` ledger records 372, the
 live proof requires the retire to succeed without the row. A last subtest
 puts back 260's unscoped trigger and requires the row again.
+
+`replay` (POST `/api/v0/admin/replay`, audits):
+
+| Object | Privilege | Columns | Needed by |
+| --- | --- | --- | --- |
+| schema `public` | USAGE | | every statement |
+| `fact_work_items` | SELECT | `admission_wait_attempts`, `attempt_count`, `container_image_identity_v2_required`, `container_image_identity_v3_required`, `created_at`, `domain`, `failure_class`, `failure_details`, `failure_message`, `generation_id`, `last_requeue_reason`, `lease_owner`, `replay_attempt_baseline`, `scope_id`, `stage`, `status`, `updated_at`, `visible_at`, `work_item_id` | the explicit-id superseded and unsafe reads, the requeue's selection, lock and RETURNING |
+| `fact_work_items` | UPDATE | `admission_wait_attempts`, `attempt_count`, `claim_until`, `container_image_identity_v2_authorized_status`, `container_image_identity_v3_authorized_status`, `failure_class`, `failure_details`, `failure_message`, `last_requeue_reason`, `lease_owner`, `next_attempt_at`, `reopened_at`, `replay_attempt_baseline`, `source_paced_waits`, `status`, `updated_at`, `visible_at` | the requeue UPDATE and its row lock |
+| `scope_generations` | SELECT | `generation_id`, `status` | the superseded-generation fence |
+| `fact_replay_events` | INSERT | `created_at`, `failure_class`, `generation_id`, `operator_note`, `prior_admission_wait_attempts`, `replay_attempt_baseline`, `replay_event_id`, `scope_id`, `work_item_id` | one event per replayed row |
+| `admin_replay_requests` | INSERT, SELECT, UPDATE | the [ledger rows](#shared-ledger-rows) | the key claim, duplicate read and finalize |
+
+`reopen` (POST `/api/v0/admin/reopen`, audits):
+
+| Object | Privilege | Columns | Needed by |
+| --- | --- | --- | --- |
+| schema `public` | USAGE | | every statement |
+| `ingestion_scopes` | SELECT | `active_generation_id`, `scope_id`, `source_key` | the scope selector, the active-generation resolve, the fence |
+| `ingestion_scopes` | UPDATE | `ingested_at` | the rollover fence's `FOR UPDATE` row lock only |
+| `scope_generations` | SELECT | `generation_id`, `ingested_at`, `scope_id` | the active-generation resolve |
+| `fact_work_items` | SELECT | `container_image_identity_v2_required`, `container_image_identity_v3_required`, `domain`, `generation_id`, `scope_id`, `stage`, `status`, `updated_at`, `work_item_id` | the reducer candidates, lock and re-check |
+| `fact_work_items` | UPDATE | `attempt_count`, `claim_until`, `container_image_identity_v2_authorized_status`, `container_image_identity_v3_authorized_status`, `failure_class`, `failure_details`, `failure_message`, `last_requeue_reason`, `lease_owner`, `next_attempt_at`, `reopened_at`, `status`, `updated_at`, `visible_at` | the reset of succeeded reducer rows to pending |
+| `shared_projection_intents` | SELECT | `acceptance_unit_id`, `completed_at`, `created_at`, `intent_id`, `projection_domain`, `scope_id`, `source_run_id` | the intent candidates and lock |
+| `shared_projection_intents` | UPDATE | `completed_at`, `reopened_at` | the intent reopen |
+| `shared_projection_acceptance` | SELECT | `acceptance_unit_id`, `scope_id`, `source_run_id`, `updated_at` | the accepted-unit join |
+| `admin_replay_requests` | INSERT, SELECT, UPDATE | the [ledger rows](#shared-ledger-rows) | the key claim, duplicate read and finalize |
+
+### Shared ledger rows
+
+Replay and reopen both claim the body `idempotency_key` on
+`admin_replay_requests`, so both manifests end with the same three rows:
+
+| Privilege | Columns |
+| --- | --- |
+| INSERT | `created_at`, `idempotency_key`, `request_fingerprint`, `status` |
+| SELECT | `idempotency_key`, `replayed_count`, `request_fingerprint`, `status`, `work_item_ids` |
+| UPDATE | `completed_at`, `replayed_count`, `status`, `work_item_ids` |
+
+`replayed_count`, `request_fingerprint` and `work_item_ids` are read only
+when a key already exists (the duplicate read).
+
+### Write triggers
+
+Neither replay nor reopen needs a trigger row. The live proofs list every
+UPDATE trigger on a table the manifest updates and every INSERT trigger on
+a table it inserts into, and require each one to be named by a
+`Grant.Trigger` row or to carry an exemption the catalog confirms:
+
+| Trigger | Replay | Reopen | Why no row |
+| --- | --- | --- | --- |
+| `fact_work_items_container_image_identity_claim_epoch_advance` | columns | columns | `UPDATE OF last_attempt_at, container_image_identity_claim_epoch`, which neither manifest updates |
+| `fact_work_items_cross_scope_completion` | when | when | needs `old.status` claimed or running |
+| `fact_work_items_enforce_cross_scope_required_replay` | when | when | needs `old.status` claimed or running |
+| `fact_work_items_enforce_provenance_edge_identity_upgrade` | when | when | needs `old.status` claimed or running |
+| `fact_work_items_require_provenance_edge_identity_update` | fires | when | the body only sets `NEW.provenance_edge_identity_upgrade_required`; reopen's domains are outside its list |
+| `ingestion_scopes_container_image_identity_state_reset` | | columns | `UPDATE OF active_generation_id` |
+| `ingestion_scopes_winners_dirty_capture` | | columns | `UPDATE OF active_generation_id` |
+| `scanner_advisory_scope_authority_epoch` | | definer | SECURITY DEFINER |
+
+`when` and `fires` pin the exact `pg_get_triggerdef` text, and `fires`
+also pins the SHA-256 of `prosrc` (`sha256`, not `md5`, which FIPS builds
+reject). The replay seed proves the provenance trigger
+fires on both provenance domains. `admin_replay_requests`,
+`fact_replay_events` and `shared_projection_intents` have no write
+triggers.
 
 Audit append (the separate audit role):
 
@@ -168,9 +237,32 @@ go test -count=1 -run TestRelationShapesRegenerateLive ./internal/core/admin/mut
   role missing that row can work on a fresh database and fail later.
 - The trigger function `mark_scanner_image_target_attempt` has no pinned
   search path. A writer pool must keep `search_path` at `public`.
+- Replay and reopen share `admin_replay_requests`. A key either one used
+  answers 409 on the other, and ledger rows never expire.
+- A misprovisioned replay role can fail after the requeue: a missing
+  `fact_replay_events` grant answers 500 with the rows already pending, no
+  event, and the key stuck `in_progress`, so a retry answers 409. A missing
+  `fact_work_items` grant answers 500 with no row changed and the key also
+  `in_progress`. A missing reopen grant rolls the reopen back and leaves
+  the key `in_progress`. Run `ProbeSchema` at boot to catch these before
+  the first request.
+- The replay role can read `failure_message`, `failure_details` and
+  `lease_owner` of every `fact_work_items` row, because core's RETURNING
+  list (shared with dead-letter) names them. Narrowing that needs a core
+  change.
+- The reopen role can write `ingestion_scopes.ingested_at`; it needs that
+  only for the fence's row lock. Such a write would also fire the
+  SECURITY DEFINER `scanner_advisory_scope_authority_epoch` trigger.
+- Core's statements name tables without a schema, so a writer pool must
+  keep `public` on its `search_path`.
+- No replay or reopen manifest row depends on the plan mode; the proofs
+  still run sufficiency in all three modes.
 - No new metric, span, or log key. The retire counter
-  `eshu_dp_workflow_unclaimed_retired_total` and its log line come from the
-  store and reach the host through `Deps.Instruments`.
+  `eshu_dp_workflow_unclaimed_retired_total`, the reducer requeue counter
+  `eshu_dp_reducer_requeue_total` (reasons `admin_replay`, `admin_reopen`)
+  and their log lines come from the store; the replay handler's
+  `eshu_dp_superseded_generation_fence_total` comes from the handler. All
+  reach the host through `Deps.Instruments`.
 
 ## Adding an operation
 
