@@ -2,9 +2,11 @@
 
 ## Read first
 
-1. `doc.go` — package contract: alias and forwarder discipline, v0.2.0 surface limits,
-   module discipline, and the observability note.
-2. `README.md` — ownership, tag sequence, and verification commands.
+1. `doc.go` — package contract: alias and forwarder discipline, surface
+   limits, the shared-principal duty, the probe-versus-pin note, module
+   discipline, and the observability note.
+2. `README.md` — ownership, the v0.3.0 surface, tag sequence, and
+   verification commands.
 3. `coreserve.go` — the serving seam: `CoreServeDeps`, `CoreAuthWiring`,
    `NewCoreServeMux`.
 4. `types.go` — auth-safe provider and field types: `AuthProviderItem`,
@@ -31,46 +33,74 @@
    `NewBrowserSessionResolver`, `NewOIDCRateLimiter`,
    `LoadAuthBootstrapMode`, `NewGovernanceAuditStore`,
    `NewGovernanceAuditAppender`, `NewInstruments`,
-   `GovernanceStatusConfigFromEnv`. One-line forwarders over
-   `internal/core/auth` and `internal/query`. Consumers derive
-   `CoreServeDeps.Governance` from `GovernanceStatusConfigFromEnv`, never
-   zero: the zero value admits tenant-bound all-scope bearers that core
-   refuses in a multi-tenant mode.
+   `GovernanceStatusConfigFromEnv`, plus the v0.3.0 context forwarders
+   `ContextWithSharedAuthContext` and `AuthContextFromContext`. One-line
+   forwarders over `internal/core/auth` and `internal/query`. Consumers
+   derive `CoreServeDeps.Governance` from `GovernanceStatusConfigFromEnv`,
+   never zero: the zero value admits tenant-bound all-scope bearers that
+   core refuses in a multi-tenant mode.
 7. `cookie.go` — v0.2.0 cookie-secure constants `CookieSecureAuto`,
    `CookieSecureAlways`, `CookieSecureModeEnv` and the
    `ValidateCookieSecureMode` forwarder.
-8. `postgres.go` — `NewBoundedConnector`, a one-line forwarder over core's
-   bounded Postgres connector (`internal/storage/postgres/boundederr`), the
-   wrapper core's writer pool uses. It lands for the next minor tag; that
-   tag is pending and no tag is cut for this change. Inner must yield pgx
-   stdlib connections, a nil logger uses `slog.Default`, and the driver
-   error stays behind `Unwrap`. The caller owns DSN parsing and pool
-   sizing; this package opens no pool. Each bounded failure emits one
-   `postgres.store.error` record on the caller's logger, except a
-   caller-canceled request, which logs nothing; timeouts and SQLSTATE
-   class 22 and 23 log at WARN, the rest at ERROR.
-9. `serve.go` in the parent `internal/query` package — the `CoreServeDeps`,
-   `CoreAuthWiring`, and `NewCoreServeMux` definitions this package
-   aliases. Behavior changes land there, not here.
+8. `postgres.go` — `NewBoundedConnector` (v0.3.0, tag pending), a
+   one-line forwarder over core's bounded Postgres connector
+   (`internal/storage/postgres/boundederr`), the wrapper core's writer
+   pool uses. Inner must yield pgx stdlib connections, a nil logger uses
+   `slog.Default`, and the driver error stays behind `Unwrap`. The caller
+   owns DSN parsing and pool sizing; this package opens no pool. Each
+   bounded failure emits one `postgres.store.error` record on the
+   caller's logger, except a caller-canceled request, which logs nothing;
+   timeouts and SQLSTATE class 22 and 23 log at WARN, the rest at ERROR.
+9. `mutation.go` (v0.3.0) — the admin mutation foundation over
+   `internal/core/admin/mutation`: `AdminMutationDeps`,
+   `AdminMutationGrant`, `AdminMutationPrivilege` (four constants),
+   `AdminMutationObjectKind` (two constants), `AdminMutationOperation`,
+   `AdminMutationOperationID`, `AdminMutationWorkflowRetireUnclaimed`,
+   `AdminMutationOperations`, `GovernanceAuditAppendGrants`, and
+   `MountAdminWorkflowRetireUnclaimed`.
+10. `probe.go` (v0.3.0) — the read-only schema probe:
+    `ProbeAdminMutationSchema`, `AdminMutationSchemaProbeGrants`,
+    `AdminMutationSchemaReport`, `AdminMutationSchemaFinding`,
+    `AdminMutationSchemaVerdict` (three constants),
+    `AdminMutationSchemaFindingKind` (nine constants), and
+    `ErrAdminMutationSchemaProbeInput`.
+11. `serve.go` in the parent `internal/query` package and the
+    `internal/core/admin/mutation` package — the definitions this package
+    aliases. Behavior changes land there, not here.
 
 ## Invariants this package enforces
 
 - **Aliases and one-line forwarders, no logic** — every exported type is a
-  `=` alias and every constant a re-declaration over `internal/query` or
-  `internal/core/auth`, and every function is a one-line forward to them
-  or, for `NewBoundedConnector`, to `internal/storage/postgres/boundederr`. No structs, no conversion
-  functions, no copied handler logic, no branching beyond the nil-provider
-  guard in `NewInstruments`. A store written against these names satisfies
-  the underlying query interfaces method-for-method.
+  `=` alias and every constant a re-declaration over `internal/query`,
+  `internal/core/auth`, or `internal/core/admin/mutation`, and every
+  function is a one-line forward to them or, for `NewBoundedConnector`, to
+  `internal/storage/postgres/boundederr`. The one exported variable,
+  `ErrAdminMutationSchemaProbeInput`, is core's sentinel error value
+  re-declared by identity. No structs, no conversion functions, no copied
+  handler logic, no branching beyond the nil-provider guard in
+  `NewInstruments`. A store written against these names satisfies the
+  underlying query interfaces method-for-method.
 - **Pure delegation** — `NewCoreServeMux` forwards to the parent
-  constructor and adds no middleware, routes, or runtime path. Do not add
-  any.
-- **Frozen v0.2.0 surface** — component policy, narration status,
-  `APIRouter`, `ExtraMounts`, the first-admin seed, and the OIDC session
-  refresh worker stay out. External callers leave the first three zero;
-  exactly one binary (core-api) runs startup writes and the refresh.
-  Widening needs a follow-up version, not a local fork. Every v0.1.0 name
-  and signature stays unchanged (additive semver only).
+  constructor and adds no middleware, routes, or runtime path.
+  `MountAdminWorkflowRetireUnclaimed` registers core's own route, guard,
+  and store on the caller's mux and adds nothing. Do not add any.
+- **Pinned surface** — `surface_guard_test.go` compares every exported
+  top-level name with a sorted list of 101 entries. A tag that widens the
+  surface edits that list on purpose; nothing else may change it.
+- **Frozen limits** — component policy, narration status, `APIRouter`,
+  `ExtraMounts`, the first-admin seed, the OIDC session refresh worker,
+  every bootstrap or migration function, and `ContextWithAuthContext`
+  stay out. External callers leave the first three zero; exactly one
+  binary (core-api) runs startup writes and the refresh. Widening needs a
+  follow-up version, not a local fork. Every earlier name and signature
+  stays unchanged (additive semver only).
+- **Shared principal** — `ContextWithSharedAuthContext` grants the
+  all-scope shared admin principal and checks nothing. The host must
+  authenticate the shared token before calling it.
+- **Probe follows the pin** — `ProbeAdminMutationSchema` compares the
+  database with the migrations embedded at the pinned parent commit. A
+  database bootstrapped by a newer core probes unknown; one behind the
+  pin probes incompatible.
 - **Secret boundary** — no secretcrypto type in the exported surface; the
   keyring is resolved inside `internal/core/auth` from `Getenv`, and an
   unset or malformed DEK fails `BuildAuthWiring` as it fails core-api. The
@@ -83,40 +113,53 @@
   `postgres.store.error` record once per bounded failure on the caller's
   logger, except a caller-canceled request, which logs nothing. Timeouts
   and SQLSTATE class 22 and 23 log at WARN, the rest at ERROR. That record
-  keeps the driver detail the client text drops.
+  keeps the driver detail the client text drops. The #336 route's
+  existing retire counter reaches the host through
+  `AdminMutationDeps.Instruments`; core's retire log line goes to
+  `slog.Default`.
 - **Per-process state** — the OIDC rate limiter budget is per binary; the
   tracer is the `otel` global. Do not paper over either here.
 - **No replace directives** — `go.mod` carries none. The parent require
-  pins the pseudo-version of the Leaf A merge commit `78c0eae629d2`; no
-  parent `go/v*` tag is cut. Consumers pin the `go/coreserve/vX.Y.Z` tag.
+  pins the pseudo-version of the schema probe merge commit `ba29431fd7e6`;
+  no parent `go/v*` tag is cut. Consumers pin the `go/coreserve/vX.Y.Z`
+  tag.
 - **Docs travel with the contract** — `doc.go`, `README.md`, and this
   file stay aligned on every change; the package-docs gate fails the
   tree when any one is missing.
 
 ## Common changes and how to scope them
 
-- **Widen the surface (new alias or forwarder)** → add the `=` alias in
-  `types.go` or `handlers.go`, or the one-line forwarder in `auth.go` or
-  `cookie.go`, record the version move in `doc.go` and `README.md`,
-  then run the verification block below. Never copy the parent type or
-  wrap it.
+- **Widen the surface (new alias or forwarder)** → add the `=` alias or
+  one-line forwarder in the file that owns its family (`types.go`,
+  `handlers.go`, `auth.go`, `cookie.go`, `mutation.go`, `probe.go`), add
+  the name to the pinned list in `surface_guard_test.go`, record the
+  version move in `doc.go` and `README.md`, then run the verification
+  block below. Never copy the parent type or wrap it. Export only
+  operations merged in the pinned parent commit.
 - **Parent seam moved** → update the alias target only; no logic follows
   it here. Confirm with `go build ./...` and `go vet ./...` from this
   directory plus `go test ./internal/query -count=1` from `go/`.
 - **Version roll** → bump the parent require to the new pseudo-version
-  (never a parent tag: none is cut), bump the `go/apilib` require to the tag whose
-  tree matches that parent commit's `go/apilib`, run `go mod tidy`,
+  (never a parent tag: none is cut), bump the `go/apilib` require to the
+  version the pinned parent commit's `go.mod` requires, run `go mod tidy`,
   confirm no `replace` lines appear and the fork indirect line stays as
   documented, then run the verification block below (it disables any
-  workspace file).
+  workspace file). A re-pin that adds operations changes the
+  one-operation registry test and the pinned list on purpose.
 
 ## Verification
 
 ```bash
-cd go/coreserve && GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test ./... -count=1
+cd go/coreserve && GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test -race ./... -count=1
 cd go && go test ./internal/runtime/ -run TestRepositoryDocumentationStandardsAreEnforced -count=1
 bash scripts/verify-doc-claims.sh go/coreserve
 ```
+
+The consumer live test in `mutation_postgres_test.go` needs
+`ESHU_POSTGRES_DSN` pointing at a database bootstrapped by core at the
+pinned commit plus the disposable opt-in; it fails, not skips, when the
+migration ledger is missing. It is not readiness-enrolled: the readiness
+runner executes the parent module only.
 
 ## Failure modes and how to debug
 
@@ -126,9 +169,15 @@ bash scripts/verify-doc-claims.sh go/coreserve
 - Symptom: a workspace-free `go build ./...` fails on undefined
   `apilibadmin` symbols inside the parent module → likely cause: the `go/apilib`
   require lags the pinned parent commit (the parent's own `replace` is
-  invisible here); require the matching `go/apilib` tag.
+  invisible here); require the version that commit's `go.mod` names.
+- Symptom: the surface pin test names a missing or unexpected export →
+  likely cause: an alias was renamed, removed, or added without editing
+  the pinned list; restore the name or record the version move.
+- Symptom: the live probe reports unknown or incompatible → likely cause:
+  the database was bootstrapped by a core other than the pinned commit;
+  bootstrap from the pin.
 - Symptom: a consumer build fails on a missing field → likely cause: the
-  field is outside the frozen v0.2.0 surface; check the surface limits in
+  field is outside the exported surface; check the surface limits in
   `doc.go` before reaching for a fork.
 - Symptom: the package-docs gate names this directory → likely cause:
   `doc.go`, `README.md`, or `AGENTS.md` is missing or renamed; restore
@@ -137,7 +186,8 @@ bash scripts/verify-doc-claims.sh go/coreserve
 ## Anti-patterns specific to this package
 
 - **Defining behavior here** — handler logic, middleware, or route
-  registration belongs in `internal/query`, and auth adapters in
+  registration belongs in `internal/query` or
+  `internal/core/admin/mutation`, and auth adapters in
   `internal/core/auth`, not in this module.
 - **Constructing or wrapping parent values** — alias the type; do not
   build, wrap, or convert parent values.

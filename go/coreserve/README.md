@@ -40,13 +40,21 @@ computes a given auth family.
   permissive all-scope admission policy, so a consumer that omits it admits
   tenant-bound all-scope bearers in a multi-tenant mode where core-api
   refuses them.
-- v0.2.0 does NOT export `component.Policy`,
+- The surface does NOT export `component.Policy`,
   `status.AnswerNarrationStatus`, `APIRouter`, `ExtraMounts`, the
-  first-admin seed, or the OIDC session refresh worker: external callers
-  leave the first three `CoreServeDeps` fields zero (nil/empty), and
-  exactly one binary (core-api) runs startup writes and the refresh.
-- The next minor tag (pending; no tag is cut for this change) adds
-  `NewBoundedConnector` in `postgres.go`, a one-line forwarder over core's
+  first-admin seed, the OIDC session refresh worker, or any bootstrap or
+  migration function: external callers leave the first three
+  `CoreServeDeps` fields zero (nil/empty), and exactly one binary
+  (core-api) runs startup writes and the refresh.
+- The OIDC rate limiter is per process, so each binary has its own budget,
+  and traces use the `otel` global tracer.
+
+## v0.3.0 (tag pending)
+
+v0.3.0 adds 37 names (64 to 101) and changes no v0.2.0 name or signature.
+No tag is cut by the PR; see Versioning.
+
+- `postgres.go`: `NewBoundedConnector`, a one-line forwarder over core's
   bounded Postgres connector (`go/internal/storage/postgres/boundederr`),
   the wrapper core's writer pool uses. Pass it a pgx stdlib connector and
   hand the result to `sql.OpenDB`: each driver failure reaches the caller
@@ -56,45 +64,75 @@ computes a given auth family.
   sizing. The pool emits core's existing `postgres.store.error` record
   once per bounded failure on that logger, except a caller-canceled
   request, which logs nothing; timeouts and SQLSTATE class 22 and 23
-  errors log at WARN and the rest at ERROR. This module defines no new
-  signal. `github.com/jackc/pgx/v5` is a direct require because the tests
-  drive the real pgx connector.
-- The OIDC rate limiter is per process, so each binary has its own budget,
-  and traces use the `otel` global tracer.
+  errors log at WARN and the rest at ERROR. `github.com/jackc/pgx/v5` is
+  a direct require because the tests drive the real pgx connector.
+- `mutation.go`: the admin mutation foundation over
+  `go/internal/core/admin/mutation`. Types `AdminMutationDeps`,
+  `AdminMutationGrant` (its `Statement` method renders one GRANT and runs
+  no SQL), `AdminMutationPrivilege`, `AdminMutationObjectKind`,
+  `AdminMutationOperation`, `AdminMutationOperationID`; the privilege and
+  object-kind constants; `AdminMutationWorkflowRetireUnclaimed`;
+  `AdminMutationOperations` (one row in v0.3.0: POST
+  /api/v0/admin/workflow-retire-unclaimed, eshu-hq/eshu-api#336);
+  `GovernanceAuditAppendGrants`; and
+  `MountAdminWorkflowRetireUnclaimed`, which registers core's own route
+  on the caller's mux behind core's shared-principal guard.
+- `probe.go`: `ProbeAdminMutationSchema`, `AdminMutationSchemaProbeGrants`,
+  `AdminMutationSchemaReport`, `AdminMutationSchemaFinding`,
+  `AdminMutationSchemaVerdict`, `AdminMutationSchemaFindingKind`, their
+  constants, and `ErrAdminMutationSchemaProbeInput` (core's own error
+  value, so `errors.Is` matches either name). The probe compares the
+  database with the migrations embedded at the pinned parent commit: a
+  database bootstrapped by a newer core probes unknown, and one behind
+  the pin probes incompatible.
+- `auth.go`: `ContextWithSharedAuthContext` and `AuthContextFromContext`.
+  `ContextWithSharedAuthContext` grants the all-scope shared admin
+  principal and checks nothing: the host must authenticate the shared
+  token first. `ContextWithAuthContext` is not exported, so a host cannot
+  inject an arbitrary principal.
+
+Build `AdminMutationDeps` from this package alone: `DB` through
+`NewBoundedConnector`, `Audit` through `NewGovernanceAuditAppender` over
+`NewGovernanceAuditStore` (a literal nil or a working appender, never a
+typed nil), and `Instruments` through `NewInstruments`. The existing
+`eshu_dp_workflow_unclaimed_retired_total` counter reaches the host's
+meter provider that way; core's retire log line goes to `slog.Default`.
+No new signal is defined. Later admin operations ship with later tags.
 
 ## Versioning
 
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. Land the parent-module leaf first (`go/internal/core/auth`, #11709
-   leaf A, merged as `78c0eae629`). This module's parent require pins the
-   pseudo-version of that merge commit
-   (`v0.0.0-20261128230627-78c0eae629d2`), so it builds in a plain
-   checkout with no workspace file. The parent module resolves `go/apilib`
-   through a `replace` that dependents never see, so this module also
-   requires `github.com/eshu-hq/eshu/go/apilib v0.4.0`, the tag whose tree
-   matches that commit's `go/apilib`. Without it, `go build` fails on
-   undefined `apilibadmin.DeltaUnion*` symbols from the stale `v0.1.0`
-   that the parent `go.mod` names. Re-check the apilib tag on every
-   parent re-pin.
-2. The parent pseudo-version pin stays, pinned to the Leaf A merge commit
-   `78c0eae629d2`. NO parent `go/v*` tag is cut: it would be irreversible
-   and was never part of the plan, and no `go/v0.1.0` tag was ever cut
-   for v0.1.0 either.
+1. This module's parent require pins the pseudo-version of the schema
+   probe merge commit `ba29431fd7e6`
+   (`v0.0.0-20261129101939-ba29431fd7e6`, eshu-hq/eshu#11812), replacing
+   the earlier pin `78c0eae629d2`, so it builds in a plain checkout with
+   no workspace file. The parent module resolves `go/apilib` through a
+   `replace` that dependents never see, so this module also requires
+   `github.com/eshu-hq/eshu/go/apilib v0.5.0`, the version the pinned
+   parent commit's `go.mod` requires. Without it, `go build` fails on
+   undefined `apilibadmin` symbols from a stale `go/apilib`. Re-check the
+   apilib version on every parent re-pin.
+2. NO parent `go/v*` tag is cut: it would be irreversible and was never
+   part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
+   either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.2.0`), an annotated tag on the merge commit of the
-   PR. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.2.0`.
+   `go/coreserve/v0.3.0`), an annotated tag on the merge commit of the
+   PR, cut by the coordinator after the owner agrees. Consumers add
+   `require github.com/eshu-hq/eshu/go/coreserve v0.3.0`.
    Committed `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
 
 ```bash
-cd go/coreserve && GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test ./... -count=1
-cd go && go test ./internal/core/auth/... ./internal/query/... ./cmd/core-api/... -count=1
+cd go/coreserve && GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test -race ./... -count=1
+cd go && go test ./internal/core/auth/... ./internal/core/admin/mutation/... ./internal/query/... ./cmd/core-api/... -count=1
 ```
 
 `rg -n replace go/coreserve/go.mod` must print nothing in the committed
-tree. The eshu-api RED consumer (`coreserveconsumer`) turns green only
-post-tag; it is not claimed in this step.
+tree. The consumer live test runs only with `ESHU_POSTGRES_DSN` pointing
+at a database bootstrapped by core at the pinned commit and the
+disposable opt-in set; CI runs the hermetic tests only. The eshu-api
+consumer (`coreserveconsumer`) turns green only post-tag; it is not
+claimed in this step.
