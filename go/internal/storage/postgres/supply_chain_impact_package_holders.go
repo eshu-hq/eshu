@@ -194,3 +194,101 @@ func (s SupplyChainImpactFanOutStore) beginBoundedRead(ctx context.Context) (db.
 	_ = rows.Close()
 	return tx, nil
 }
+
+// SBOMComponentCPEProductKeyExpr is the IMMUTABLE PostgreSQL expression that
+// extracts the canonical lowercase CPE 2.3 (part:vendor:product) key from
+// fact.payload->>'cpe' (#11743). Byte-identical (modulo fact. qualifier) to the
+// leading expression of fact_records_sbom_component_cpe_product_idx (migration
+// 374) so PostgreSQL proves the partial index under both custom and generic
+// plans. Exported so the plan-parity and live-EXPLAIN tests pin the shipped
+// text directly.
+const SBOMComponentCPEProductKeyExpr = `((CASE
+            WHEN strpos(fact.payload->>'cpe', '\') = 0 THEN
+                CASE WHEN lower(left(btrim(fact.payload->>'cpe'), 8) COLLATE "C") = 'cpe:2.3:'
+                     THEN lower(split_part(btrim(fact.payload->>'cpe'), ':', 3) || ':' || split_part(btrim(fact.payload->>'cpe'), ':', 4) || ':' || split_part(btrim(fact.payload->>'cpe'), ':', 5) COLLATE "C")
+                END
+            ELSE substring(lower(btrim(fact.payload->>'cpe') COLLATE "C") FROM '^cpe:2\.3:((?:\\.|[^:\\])+:(?:\\.|[^:\\])+:(?:\\.|[^:\\])+):')
+        END) COLLATE "default")`
+
+// FindSBOMProductHolderCandidatesQuery returns active sbom.component tuples
+// (scope_id, cpe, version, purl) outside ownScopeID ($2) whose CPE 2.3
+// (part:vendor:product) key is in $1 (#11743 Candidate 2b). Both CTEs are
+// MATERIALIZED so fact_records is probed solely through
+// fact_records_sbom_component_cpe_product_idx and the active-generation check
+// runs once per distinct (scope_id, generation_id) pair rather than once per
+// component row. Exported so plan-shape tests explain the shipped constant.
+const FindSBOMProductHolderCandidatesQuery = `
+WITH candidate AS MATERIALIZED (
+    SELECT fact.scope_id,
+           fact.generation_id,
+           COALESCE(fact.payload->>'cpe', '') AS cpe,
+           COALESCE(fact.payload->>'version', '') AS version,
+           COALESCE(fact.payload->>'purl', '') AS purl
+    FROM fact_records AS fact
+    WHERE fact.fact_kind = 'sbom.component'
+      AND fact.is_tombstone = FALSE
+      AND COALESCE(fact.payload->>'cpe', '') <> ''
+      AND fact.scope_id <> $2
+      AND ` + SBOMComponentCPEProductKeyExpr + ` = ANY($1::text[])
+),
+active AS MATERIALIZED (
+    SELECT scope.scope_id, scope.active_generation_id
+    FROM (SELECT DISTINCT candidate.scope_id, candidate.generation_id FROM candidate) AS pair
+    JOIN ingestion_scopes AS scope
+      ON scope.scope_id = pair.scope_id
+     AND scope.active_generation_id = pair.generation_id
+    JOIN scope_generations AS generation
+      ON generation.scope_id = pair.scope_id
+     AND generation.generation_id = pair.generation_id
+    WHERE generation.status = 'active'
+)
+SELECT DISTINCT candidate.scope_id,
+                candidate.cpe,
+                candidate.version,
+                candidate.purl
+FROM candidate
+JOIN active
+  ON active.scope_id = candidate.scope_id
+ AND active.active_generation_id = candidate.generation_id
+`
+
+// Compile-time pin ensuring SupplyChainImpactFanOutStore implements the
+// optional SBOMProductHolderReader port asserted by the handler (#11743).
+var _ supplychaincore.SBOMProductHolderReader = SupplyChainImpactFanOutStore{}
+
+// FindSBOMProductHolderCandidates returns active sbom.component candidates
+// outside ownScopeID whose CPE 2.3 (part:vendor:product) key matches any entry
+// in productKeys (#11743). Runs as one bounded read-only transaction under the
+// holder-read statement timeout.
+func (s SupplyChainImpactFanOutStore) FindSBOMProductHolderCandidates(
+	ctx context.Context,
+	ownScopeID string,
+	productKeys []string,
+) ([]supplychaincore.SBOMProductHolderCandidate, error) {
+	keys := uniqueNonEmptyStrings(productKeys)
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	tx, err := s.beginBoundedRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, FindSBOMProductHolderCandidatesQuery, keys, ownScopeID)
+	if err != nil {
+		return nil, classifyFanOutReadError(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []supplychaincore.SBOMProductHolderCandidate
+	for rows.Next() {
+		var cand supplychaincore.SBOMProductHolderCandidate
+		if err := rows.Scan(&cand.ScopeID, &cand.CPE, &cand.Version, &cand.PURL); err != nil {
+			return nil, fmt.Errorf("scan supply chain impact sbom product holder: %w", err)
+		}
+		out = append(out, cand)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, classifyFanOutReadError(err)
+	}
+	return out, nil
+}

@@ -440,10 +440,12 @@ import (
 // scope-mark set its start records. Count 397 is 395 plus 370 and 371.
 // 372_scanner_public_advisory_completion_guard_when.sql (#11800) scopes the
 // public advisory completion guard trigger with a WHEN clause. Count 398 is
-// 397 plus 372.
+// 397 plus 372. 374_fact_records_sbom_component_cpe_product_idx.sql (#11743)
+// adds the partial expression index on sbom.component CPE 2.3 product keys
+// (373 held by #11492). Count 399 is 398 plus 374.
 const (
-	goldenBootstrapDefinitionsDigest = "40022476fc6ab3ec34311761fb0e8c12d83b691dcbcd6563bded2355badd9e69"
-	goldenBootstrapDefinitionsCount  = 398
+	goldenBootstrapDefinitionsDigest = "66636fde18f7b3f3dbe7fd2ec8cc04bd1e37f55842ec9355d63ae8369a0ef74e"
+	goldenBootstrapDefinitionsCount  = 399
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

@@ -272,6 +272,12 @@ sub-signals, written even when zero:
   wildcard product CVEs/advisories blocked from widening Round 2.
 - `product_range_unbounded_wildcards_skipped` — distinct unbounded wildcard
   product candidates skipped (failed closed) against versioned components.
+- `fanout_sbom_product_keys` — distinct CPE 2.3 `(part:vendor:product)` keys
+  queried against active `sbom.component` rows during holder fan-out for
+  NVD-to-SBOM arrival-order convergence (#11743).
+- `fanout_sbom_product_holders` — distinct previously converged SBOM scopes
+  matched in-range and probe-reachable by those product keys and added to the
+  unbounded full-pass reopen set (#11743).
 
 ## Round-cap frontier
 

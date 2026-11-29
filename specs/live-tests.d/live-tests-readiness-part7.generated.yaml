@@ -74,6 +74,11 @@ tests:
     class: postgres_ci
     reason: "#9299 disposable PostgreSQL proof that a complete protected static impact write commits its finding fact and authority revision instead of dead-lettering on the missing publication transaction"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply_chain_impact_sbom_product_holders_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11743 disposable PostgreSQL 18 proof for NVD-to-SBOM arrival-order convergence: validates FindSBOMProductHolderCandidates active/superseded/tombstone/escaped-colon/uppercase semantics, pins EXPLAIN (ANALYZE, BUFFERS) on fact_records_sbom_component_cpe_product_idx under custom, force_generic_plan, and forced-bitmap regimes with seeded-RED drop verification, and proves ReopenHolderDetailed + FindQueuedHolderScopes sentinel full-pass reopen/widen/replay-flag queue semantics; wall time is logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/supply_chain_impact_supports_drain_concurrency_live_test.go
     tag: ~
     class: postgres_ci

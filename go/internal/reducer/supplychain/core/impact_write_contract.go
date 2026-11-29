@@ -6,6 +6,8 @@ package core
 import (
 	"context"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // SupplyChainImpactWrite carries findings for durable publication.
@@ -174,6 +176,11 @@ type SupplyChainImpactWriteResult struct {
 	// enrichmentOrigin is set by the handler (withFanOutOrigin) when the
 	// pass's own scope facts include an EPSS or KEV kind. Writers never set it.
 	enrichmentOrigin bool
+	// fanOutAffectedProducts carries the committing pass's own-scope vulnerable
+	// CPE 2.3 affected_product rows for NVD-to-SBOM arrival-order convergence
+	// (#11743). Set by the handler through withFanOutAffectedProducts; writers
+	// never set it.
+	fanOutAffectedProducts []supplychainmodel.AffectedProduct
 }
 
 // SupplyChainImpactWriter persists reducer-owned impact findings.

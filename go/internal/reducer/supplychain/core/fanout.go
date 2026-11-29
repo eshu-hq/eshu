@@ -334,13 +334,23 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 	if err != nil {
 		return fanOutResult{cause: cause}, err
 	}
+	var sbomHolders []string
+	var sbomKeys int
+	if !oneHop && len(remaining) == 0 {
+		sbomHolders, sbomKeys, err = h.collectSBOMProductHolders(ctx, span, cause, intent.ScopeID, lookupIDs, write.fanOutAffectedProducts, times)
+		if err != nil {
+			return fanOutResult{cause: cause}, err
+		}
+	}
 
 	// One set read drops the holders whose queued pass already covers stampOut
 	// BEFORE the cap slice, so the cap and the continuation list count only
-	// holders that still need a reopen statement (#10972).
-	holderTotal := len(ordered)
+	// holders that still need a reopen statement (#10972). SBOM-product holders
+	// prefilter against the unbounded sentinel so a queued scoped pass is never
+	// dropped (#11743).
+	holderTotal := len(unionSortedStrings(ordered, sbomHolders))
 	done := times.begin(telemetry.SupplyChainImpactFanOutSiteHolderPrefilter)
-	ordered, prefiltered, err := h.dropQueuedHolders(ctx, cause, ordered, stampOut)
+	ordered, sbomSet, prefiltered, err := h.prefilterFanOutHolders(ctx, cause, ordered, sbomHolders, stampOut)
 	done()
 	if err != nil {
 		span.RecordError(err)
@@ -361,6 +371,8 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 		keyRangeStatements: split.keyRangeStatements,
 		hotLaneStatements:  split.hotLaneStatements,
 		coldLaneStatements: split.coldLaneStatements,
+		sbomProductHolders: len(sbomHolders),
+		sbomProductKeys:    sbomKeys,
 		inFlight:           inFlight,
 	}
 	if len(remaining) == 0 {
@@ -373,9 +385,15 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 		CVEIDs:             stampOut,
 		FencingToken:       write.originToken,
 	}
+	sbomOrigin := origin
+	sbomOrigin.CVEIDs = []string{FanOutStampSentinel}
 	for _, holder := range batch {
+		holderOrigin := origin
+		if _, isSBOM := sbomSet[holder]; isSBOM {
+			holderOrigin = sbomOrigin
+		}
 		done := times.begin(telemetry.SupplyChainImpactFanOutSiteReopenLoop)
-		reopen, err := h.FanOut.ReopenHolderDetailed(ctx, holder, origin)
+		reopen, err := h.FanOut.ReopenHolderDetailed(ctx, holder, holderOrigin)
 		done()
 		if err != nil {
 			h.countFanOut(ctx, cause, fanOutOutcomeReopenError, 1)

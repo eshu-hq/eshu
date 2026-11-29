@@ -80,6 +80,11 @@ type fanOutResult struct {
 	// as fact_id key ranges and the key-range statements they ran (#10643).
 	keyRangedIDs       int
 	keyRangeStatements int
+	// sbomProductHolders and sbomProductKeys count #11743 NVD-to-SBOM product
+	// holder discovery: distinct CPE (part:vendor:product) keys queried and
+	// matching in-range SBOM scopes added to fan-out.
+	sbomProductHolders int
+	sbomProductKeys    int
 	// deferred is the number of holders still owed after this claim, a gauge
 	// the sub-signal reports. newlyDeferred is the part that was not already
 	// owed when the claim started, which is what the counter adds, so draining
@@ -270,6 +275,8 @@ func (r fanOutResult) mergeSubSignals(subSignals map[string]float64) {
 	subSignals["fanout_dead_letter_skipped"] = float64(r.deadLetterSkipped)
 	subSignals["fanout_deferred"] = float64(r.deferred)
 	subSignals["fanout_replay_cleared"] = boolSignal(r.replayCleared)
+	subSignals["fanout_sbom_product_keys"] = float64(r.sbomProductKeys)
+	subSignals["fanout_sbom_product_holders"] = float64(r.sbomProductHolders)
 }
 
 // noteKeyRangeStatement reports one statement of a key-range read that
