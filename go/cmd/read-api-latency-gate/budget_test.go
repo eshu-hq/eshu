@@ -318,8 +318,35 @@ func TestShippedLatencyRoutesNameWorkRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if missing := latencyRoutesWithoutWorkRows(latency, work); len(missing) != 0 {
+	if missing := legacyLegRoutes(latencyRoutesWithoutWorkRows(latency, work)); len(missing) != 0 {
 		t.Fatalf("latency-budgeted routes without work rows: %q", missing)
+	}
+}
+
+// legacyLegRoutes drops the route coverage requests (route:*) from routes. Only the winners leg
+// runs them (the gate passes -metrics-url there alone), so a latency row naming one gets a work
+// row in the winners table and never in the legacy table, which no legacy report can render.
+func legacyLegRoutes(routes []string) []string {
+	coverage := map[string]bool{}
+	for _, row := range routeCoverageRows() {
+		coverage[row.Name] = true
+	}
+	var legacy []string
+	for _, route := range routes {
+		if !coverage[route] {
+			legacy = append(legacy, route)
+		}
+	}
+	return legacy
+}
+
+// TestLegacyLegRoutesDropsOnlyCoverageRequests keeps the exemption to the winners-only
+// coverage rows: a generic route missing its legacy work row still fails the legacy twin.
+func TestLegacyLegRoutesDropsOnlyCoverageRequests(t *testing.T) {
+	t.Parallel()
+	got := legacyLegRoutes([]string{"route:supports_image", "GET /api/v0/infra/resources/count", "route:planted_unknown"})
+	if len(got) != 2 || got[0] != "GET /api/v0/infra/resources/count" || got[1] != "route:planted_unknown" {
+		t.Fatalf("legacyLegRoutes = %q, want only the declared coverage request dropped", got)
 	}
 }
 

@@ -295,3 +295,22 @@ metered sequential sweep and fails the run when a declared label does not rise b
 any other label rises, when the `supports_grant` request has no granted key (`-granted-api-key` /
 `GATE_GRANTED_API_KEY`), or when `legacy` rises over the whole sweep. Each request has its own latency
 and work row (`route:<label>`); regenerate the work table from a GREEN run to name them.
+
+Every findings-list request names a scope filter (`cve_id` of seed group 0): the handler answers 400
+to an unscoped page before any read, and a grant is not a scope filter. The hermetic
+`TestRouteCoverageRequestsReachTheImpactStore` runs each request through the real supply-chain handler
+and fails on a 400 or a request that reaches no store (#11801). The granted caller is the gate's own:
+the seed writes a scoped-token registry (`-scoped-tokens-file`, loaded by both API processes through
+`ESHU_SCOPED_TOKENS_FILE`) that grants `-granted-api-key` the repository of seed group 0
+(`WriteGrantedTokenRegistry` in `route_coverage_run.go`); the verify script defaults `GATE_GRANTED_API_KEY` and always passes it.
+
+## Winners watermark keeper
+
+The winners count and inventory calls refuse with 503 when the winners watermark is older than
+`impact.WinnersFreshnessWindow` (2 minutes). Production stays inside it because the reducer
+maintainer runs a keyed tick every 30 s, and each tick stamps the watermark. No reducer runs beside
+this gate, so on the winners leg `sweepWithCoverage` opens `winnersWatermarkKeeper`
+(`seed_winners.go`), which runs the production keyed tick
+(`SupplyChainImpactWinnersStore.ResweepWinnersKeyed`) from `SweepOptions.BeforeRoute` at most once
+per 30 s. The hook runs before a route's warmup, so the tick's statements are outside every metered
+window. A tick that skips, stays bounded, or stamps nothing fails the sweep.

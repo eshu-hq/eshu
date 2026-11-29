@@ -66,13 +66,17 @@ const (
 	coverageExplainPath  = "/api/v0/supply-chain/impact/explain"
 )
 
-// routeCoverageRows returns the declared request of every route label the gate can reach.
+// routeCoverageRows returns the declared request of every route label the gate can reach. Every
+// findings-list request names a scope filter (cve_id of group 0 when nothing else does):
+// listImpactFindings answers 400 to an unscoped page before any read, and a grant is not a scope
+// filter, so an unscoped request could never raise its label (#11801). The scope filter does not
+// change the route: routeFor reads only the grant, the image reference and the profile.
 func routeCoverageRows() []routeCoverageRow {
 	return []routeCoverageRow{
-		{Name: "route:winners", Path: coverageFindingsPath + "?profile=comprehensive&limit=1", Caller: callerAdmin, Profile: impact.ProfileComprehensive, Declared: []impact.ReadRoute{impact.RouteWinners}},
-		{Name: "route:winners_supplement", Path: coverageFindingsPath + "?profile=precise&limit=1", Caller: callerAdmin, Profile: impact.ProfilePrecise, Declared: []impact.ReadRoute{impact.RouteWinnersSupplement}},
+		{Name: "route:winners", Path: coverageFindingsPath + "?profile=comprehensive&limit=1&cve_id=" + coverageCVE, Caller: callerAdmin, Profile: impact.ProfileComprehensive, Declared: []impact.ReadRoute{impact.RouteWinners}},
+		{Name: "route:winners_supplement", Path: coverageFindingsPath + "?profile=precise&limit=1&cve_id=" + coverageCVE, Caller: callerAdmin, Profile: impact.ProfilePrecise, Declared: []impact.ReadRoute{impact.RouteWinnersSupplement}},
 		{Name: "route:supports_image", Path: coverageFindingsPath + "?profile=comprehensive&limit=1&image_ref=" + coverageImageRef, Caller: callerAdmin, ImageRef: coverageImageRef, Profile: impact.ProfileComprehensive, Declared: []impact.ReadRoute{impact.RouteSupportsImage}},
-		{Name: "route:supports_grant", Path: coverageFindingsPath + "?profile=comprehensive&limit=1", Caller: callerGranted, Profile: impact.ProfileComprehensive, Declared: []impact.ReadRoute{impact.RouteSupportsGrant}},
+		{Name: "route:supports_grant", Path: coverageFindingsPath + "?profile=comprehensive&limit=1&cve_id=" + coverageCVE, Caller: callerGranted, Profile: impact.ProfileComprehensive, Declared: []impact.ReadRoute{impact.RouteSupportsGrant}},
 		{Name: "route:supports_finding_id", Path: coverageExplainPath + "?finding_id=" + coverageFindingID, Caller: callerAdmin, Explain: true, Declared: []impact.ReadRoute{impact.RouteSupportsFindingID}},
 		{Name: "route:supports_selector", Path: coverageExplainPath + "?cve_id=" + coverageCVE + "&package_id=" + coveragePackage, Caller: callerAdmin, Explain: true, SelectorOnly: true, CVEID: coverageCVE, Declared: []impact.ReadRoute{impact.RouteSupportsSelector}},
 		{Name: "route:supports_finding_id_miss", Path: coverageExplainPath + "?finding_id=finding:no-such-finding&cve_id=" + coverageCVE, Caller: callerAdmin, Explain: true, Miss: true, CVEID: coverageCVE, Declared: []impact.ReadRoute{impact.RouteSupportsFindingID, impact.RouteSupportsSelector}},

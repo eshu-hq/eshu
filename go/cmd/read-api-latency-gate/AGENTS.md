@@ -207,6 +207,18 @@ LLM-assistant companion to `README.md`. Read this before editing any file in
   production derives); `VerifyWinnersSeeded` must prove the table non-empty
   and watermarked before any sweep runs. A zero-winner rebuild fails the
   seed instead of sweeping an empty read model.
+- **The winners leg keeps the watermark fresh only through the production
+  keyed tick, between routes (#11801).** `winnersWatermarkKeeper` runs
+  `ResweepWinnersKeyed` from `SweepOptions.BeforeRoute`, before a route's
+  warmup and so outside every metered window, at most once per 30 s (the
+  maintainer's cadence). Never stamp the watermark row by hand, never run the
+  tick from a background goroutine (its statements would be charged to
+  whichever route is metered), and never relax the 2 minute window to make a
+  long sweep pass.
+- **Coverage requests must pass the handler's validation.** A findings-list
+  request names a scope filter, and the granted caller is the gate's own
+  scoped-token registry (`WriteGrantedTokenRegistry` in `route_coverage_run.go`).
+  `TestRouteCoverageRequestsReachTheImpactStore` is the guard.
 - **The seed ends with one `VACUUM (ANALYZE)` over every bulk-written table
   (`seed_analyze.go`), after the last bulk Postgres write.** The list is the
   seven counted relational tables plus `infra_resource_entities` (the backfill

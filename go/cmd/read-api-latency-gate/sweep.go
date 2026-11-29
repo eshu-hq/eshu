@@ -84,6 +84,10 @@ type SweepOptions struct {
 	// outside request samples and reported wall time. The callback must retain
 	// failures and report them through the enclosing diagnostic finalizer.
 	DiagnosticBoundary func(phase string)
+	// BeforeRoute, when set, runs before each route's warmup requests, and so before the work
+	// meter's Reset: Postgres work it does is never charged to a route. The winners leg uses it
+	// to run the maintainer's keyed tick (winnersWatermarkKeeper). An error aborts the sweep.
+	BeforeRoute func(ctx context.Context) error
 }
 
 // SweepRoutes issues warmupRequests discarded probes, then opts.Iterations
@@ -127,6 +131,11 @@ func SweepRoutes(opts SweepOptions) ([]RouteLatency, error) {
 			url += "?" + q
 		}
 
+		if opts.BeforeRoute != nil {
+			if err := opts.BeforeRoute(ctx); err != nil {
+				return nil, fmt.Errorf("sweep %s: %w", route, err)
+			}
+		}
 		result, err := sweepRoute(ctx, client, route, url, opts.APIKey, opts.Iterations, runs, opts.Meter, op, opts.Diagnostics)
 		if err != nil {
 			return nil, err

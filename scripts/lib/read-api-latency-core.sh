@@ -297,6 +297,20 @@ winners_metrics_url() {
 	printf 'http://127.0.0.1:%s/metrics' "${GATE_API_PORT}"
 }
 
+# winners_leg_args sets winners_extra_args, the flags only the winners sweep
+# passes: -winners-read, the eshu-api metrics URL the route coverage scrapes,
+# the granted coverage caller's key (the seed grants GATE_GRANTED_API_KEY in
+# its scoped-token registry, #11801; an unset key would leave supports_grant
+# unreachable), and the -winners twin of each report path the run asked for,
+# so the two legs' reports never merge.
+winners_leg_args() {
+	winners_extra_args=(-winners-read -metrics-url "$(winners_metrics_url)" -granted-api-key "${GATE_GRANTED_API_KEY:?the winners leg needs GATE_GRANTED_API_KEY for the supports_grant coverage caller}")
+	[[ -z "${GATE_LATENCY_REPORT:-}" ]] || winners_extra_args+=(-latency-report "$(winners_report_path "${GATE_LATENCY_REPORT}")")
+	[[ -z "${GATE_WORK_REPORT:-}" ]] || winners_extra_args+=(-work-report "$(winners_report_path "${GATE_WORK_REPORT}")")
+	[[ -z "${GATE_CONCURRENT_REPORT:-}" ]] || winners_extra_args+=(-concurrent-report "$(winners_report_path "${GATE_CONCURRENT_REPORT}")")
+	return 0
+}
+
 # require_route_counter_endpoint <process> <pid> <url> fails the winners leg as
 # not measured unless <url> answers and exposes the read-route counter. Call it
 # after the winners findings snapshot: that read goes through the same process,

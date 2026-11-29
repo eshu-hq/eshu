@@ -150,6 +150,9 @@ func run(opts runOptions) (runErr error) {
 		if err := seed(ctx, opts); err != nil {
 			return err
 		}
+		if err := writeCoverageCaller(opts.coverage); err != nil {
+			return err
+		}
 	}
 	if opts.seedOnly {
 		fmt.Fprintln(os.Stderr, "read-api-latency-gate: seed complete (-seed-only); not sweeping")
@@ -475,23 +478,4 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
-}
-
-func validateRunOptions(opts runOptions) error {
-	if err := ValidateLatencyExemptions(LatencyExemptions); err != nil {
-		return fmt.Errorf("latency exemptions: %w", err)
-	}
-	if opts.postgresDSN == "" {
-		return fmt.Errorf("postgres-dsn (or ESHU_POSTGRES_DSN) is required to seed and to meter Postgres work")
-	}
-	if opts.seedOnly && opts.skipSeed {
-		return fmt.Errorf("-seed-only and -skip-seed are mutually exclusive")
-	}
-	if !opts.skipSeed && opts.winnersFactCount <= 0 {
-		return fmt.Errorf("-winners-fact-count must be positive when seeding (a zero count would leave the winners leg sweeping an empty read model)")
-	}
-	if err := validateOperationOptions(opts); err != nil {
-		return err
-	}
-	return nil
 }
