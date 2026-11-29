@@ -4,11 +4,9 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
-	"log"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // quietFleetBarrierState is a minimal, thread-safe, in-memory model of the
@@ -315,10 +314,7 @@ func TestIngestionStoreShardDrainBarrierQuietRestartOpensExactlyOneEpochAcrossMa
 func TestIngestionStoreShardDrainBarrierSingleShardQuietRestartRunsExactlyOnePass(t *testing.T) {
 	const idlePolls = 25
 
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
+	buf := logging.CaptureStandardLogger(t)
 
 	state := newQuietFleetBarrierState()
 	store := NewIngestionStore(&quietFleetDB{state: state})

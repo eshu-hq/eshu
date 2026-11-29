@@ -4,16 +4,14 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"log"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // withSupplyChainImpactSupportsCallMaxActiveRows shrinks the per-call working
@@ -123,9 +121,7 @@ func TestListActiveSecurityAlertReconciliationFactsTruncatesFactStreamOverCallBu
 	withSupplyChainImpactSupportsCallMaxActiveRows(t, listFactsByKindPageSize+250)
 	// The truncation must leave its signals: the outcome=truncated
 	// large-drain line for the fact stream, like the supports-phase cut.
-	var logBuf bytes.Buffer
-	log.SetOutput(&logBuf)
-	defer log.SetOutput(os.Stderr)
+	logBuf := logging.CaptureStandardLogger(t)
 
 	// The keys-readiness probe runs per fact page, so each page stages its
 	// own probe answer ahead of its rows.

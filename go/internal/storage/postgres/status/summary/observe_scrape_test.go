@@ -4,8 +4,8 @@
 package summary
 
 import (
-	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestObserveScrapeCountsEveryScrapeBySourceAndReason(t *testing.T) {
@@ -80,10 +81,9 @@ func TestObserveScrapeSetsSpanAttributes(t *testing.T) {
 }
 
 func TestObserveScrapeLogsOnlyAStaleServeAndRateLimitsIt(t *testing.T) {
-	var buf bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 	scrapeLimiter.reset()
 
 	ObserveScrape(context.Background(), nil, ScrapeObservation{ModelKey: ModelActiveWorkSummary, Source: SourceModel, Reason: ReasonFresh})

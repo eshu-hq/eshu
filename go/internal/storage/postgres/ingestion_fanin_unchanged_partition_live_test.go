@@ -8,11 +8,9 @@ package postgres
 //eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
-	"log"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +20,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // Live proofs for #8082: the whole-pass fan-in publishes only the partitions
@@ -73,16 +72,11 @@ func runFanInUnchangedPass(t *testing.T, p *targetedDiffPair) (string, *sdkmetri
 	if err != nil {
 		t.Fatalf("NewInstruments() error = %v", err)
 	}
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
+	buf := logging.CaptureStandardLogger(t)
 	store := targetedDiffStore(p.Whole, fanInUnchangedPassAt)
 	if err := store.RunDeferredRelationshipMaintenance(p.Ctx, nil, instruments); err != nil {
-		log.SetOutput(original)
 		t.Fatalf("RunDeferredRelationshipMaintenance() error = %v", err)
 	}
-	log.SetOutput(original)
 	return buf.String(), reader
 }
 

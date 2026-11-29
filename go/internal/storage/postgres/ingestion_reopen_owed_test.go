@@ -4,15 +4,14 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
-	"log"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestPlanMaintenanceReopenWaveDrainsOwedOldestFirst pins the overflow order:
@@ -156,9 +155,7 @@ func TestMaintenanceReopenStandaloneNilSkipSetNeverTouchesOwed(t *testing.T) {
 // recorded owed rows: the rolled-back pass must leave the owed set exactly as
 // pass 1 committed it, so the next pass still owes those replays.
 func TestMaintenanceReopenRollbackLeavesOwedUnchanged(t *testing.T) {
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	log.SetOutput(&bytes.Buffer{})
+	_ = logging.CaptureStandardLogger(t)
 
 	database := newTwoPassDB()
 	store := NewIngestionStore(database)
@@ -206,10 +203,7 @@ func TestMaintenanceReopenF2ProbeFailedFirstReopenTx(t *testing.T) {
 	if os.Getenv("ESHU_11728_F2_PROBE") == "" {
 		t.Skip("F2 probe (#11728): set ESHU_11728_F2_PROBE=1; RED by design until the stacked F2 fix lands")
 	}
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	var logs bytes.Buffer
-	log.SetOutput(&logs)
+	logs := logging.CaptureStandardLogger(t)
 
 	database := newTwoPassDB()
 	store := NewIngestionStore(database)

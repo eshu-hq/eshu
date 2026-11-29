@@ -15,11 +15,9 @@ package postgres
 // every wanted replay lands within ceil(pool/budget)+1 passes.
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
-	"log"
 	"sort"
 	"strings"
 	"sync"
@@ -28,6 +26,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 const twoPassPartitions = 25
@@ -375,10 +374,7 @@ func (tx *twoPassTx) Rollback() error {
 // of the 13 owed partitions and pass 3 the last one: every row reopens within
 // ceil(25/12)+1 = 4 passes and the owed set ends empty.
 func TestMaintenanceReopenBreakerParkedRowsReopenOnNextPass(t *testing.T) {
-	original := log.Writer()
-	t.Cleanup(func() { log.SetOutput(original) })
-	var logs bytes.Buffer
-	log.SetOutput(&logs)
+	logs := logging.CaptureStandardLogger(t)
 
 	database := newTwoPassDB()
 	store := NewIngestionStore(database)

@@ -4,17 +4,15 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
-	"log"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // errReadinessQueryer fails every query: the readiness probe and the page
@@ -52,9 +50,7 @@ func (q *readyThenErrQueryer) ExecContext(context.Context, string, ...any) (sql.
 // regression: a failing readiness probe must emit its signal line instead
 // of silently falling back to the legacy query.
 func TestSecurityAlertReadinessProbeFailureIsLogged(t *testing.T) {
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
-	defer log.SetOutput(os.Stderr)
+	buf := logging.CaptureStandardLogger(t)
 
 	// The supports readiness probe (first query) succeeds; every later query,
 	// the keys readiness probe and the page load, fails.

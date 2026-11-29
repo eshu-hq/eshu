@@ -8,12 +8,14 @@ package postgres
 //eshu:readiness:env ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DISPOSABLE
 
 import (
-	"bytes"
+	"io"
 	"log/slog"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestLoadActiveCodeCallSymbolDefinitionFactsDroppedPublisherVariantBLive is
@@ -51,10 +53,9 @@ func TestLoadActiveCodeCallSymbolDefinitionFactsDroppedPublisherVariantBLive(t *
 	f.deltaRepository(scopeB, deltaB, []string{"src/other.js"}, nil)
 	f.activate(scopeB, deltaB)
 
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logged := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, nil)
+	})
 
 	got := loadCallSymbolIDs(t, f, []string{key})
 	t.Logf("loaded call symbol facts for dropped-publisher scopes = %v", got)

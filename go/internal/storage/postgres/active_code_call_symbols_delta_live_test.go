@@ -8,8 +8,8 @@ package postgres
 //eshu:readiness:env ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DISPOSABLE
 
 import (
-	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"reflect"
 	"slices"
@@ -20,6 +20,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
@@ -430,10 +431,9 @@ func TestLoadActiveCodeCallSymbolDefinitionFactsManifestChangingDeltaLive(t *tes
 	f := openDeltaManifestFixture(t)
 	keys := seedAnchoredUnionScopes(t, f, "call-union", true)
 
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logged := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, nil)
+	})
 
 	got := loadCallSymbolIDs(t, f, keys)
 	t.Logf("loaded call symbol facts for manifest-changing delta scopes = %v", got)
@@ -595,10 +595,9 @@ func TestLoadActiveCodeCallSymbolDefinitionFactsUnionExcludesVendoredNonProducer
 	f.deltaRepository(composerScope, composerDelta, []string{"composer.json"}, nil)
 	f.activate(composerScope, composerDelta)
 
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logged := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, nil)
+	})
 
 	got := loadCallSymbolIDs(t, f, keys)
 	t.Logf("loaded call symbol facts with vendored non-producer present = %v", got)

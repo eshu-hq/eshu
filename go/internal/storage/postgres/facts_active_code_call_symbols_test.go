@@ -4,10 +4,10 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"log/slog"
 	"reflect"
 	"strings"
@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	producerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/producers"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestFactStoreLoadActiveCodeCallSymbolDefinitionFactsUsesActiveGenerations(t *testing.T) {
@@ -261,10 +262,9 @@ func TestFactStoreLoadActiveCodeCallSymbolDefinitionFactsIssuesNoScanForGoKeyWit
 // line an operator reads at 3 AM to tell which leg made a materialization slow:
 // the key counts per kind, the producer scope counts, and which legs ran.
 func TestLoadActiveCodeCallSymbolDefinitionFactsLogsLoadSummary(t *testing.T) {
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logged := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, nil)
+	})
 
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{
@@ -303,10 +303,9 @@ func TestLoadActiveCodeCallSymbolDefinitionFactsLogsLoadSummary(t *testing.T) {
 // load still logs its summary, marked as an error, so an operator does not read
 // a zero producer scope count on a failed manifest read as "no producer".
 func TestLoadActiveCodeCallSymbolDefinitionFactsLogsLoadFailure(t *testing.T) {
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logged := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, nil)
+	})
 
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{{err: errors.New("manifest read failed")}},
