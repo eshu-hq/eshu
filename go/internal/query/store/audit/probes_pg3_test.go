@@ -22,9 +22,9 @@ import (
 // add; the store-level calls keep the scoped and filter-heavy shapes a
 // handler request does not reach.
 //
-// platform_impact.cloud_resource_list stays waived: its statements join the
-// owner ledger to fact_records by fact id with no kind predicate, which the
-// classifier and the kind canary refuse, so a probe fails closed.
+// platform_impact.cloud_resource_list is probed through its production handler
+// (probes_handler_l4_facts_test.go): its list statement re-reads the source fact
+// by fact id with no kind predicate, a pinned kind-free read (kind_free.go).
 func pgProbes3() []probe {
 	const catalog = "service_catalog.correlations.list"
 	catalogRun := func(filter service.CatalogCorrelationFilter) func(context.Context, *audit.Recorder) {

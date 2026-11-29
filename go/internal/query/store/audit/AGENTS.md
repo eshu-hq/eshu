@@ -48,7 +48,11 @@ handler probe, the port or route guard, the tool replay, or a no-store probe.
   the kind canary fails on a pin no probe exercises. Do not turn "no kind
   predicate" into "every kind" anywhere else. A kind predicate ORed with a
   stable-key re-read (the delta overlay inputs) is a key-back, not a
-  kind-free read: pin it in `kindKeyBacks` with where its keys come from.
+  kind-free read: pin it in `kindKeyBacks` with where its keys come from. A
+  canary-only exception, an alias whose restriction is a bare `fact_kind`
+  column the canary does not credit, goes in `kindBareColumnPins`
+  (`canary_test.go`) with the reason the column resolves to that alias; it
+  fails as stale like a join-back. `canaryPins` joins all three lists.
 - A seeded RED/GREEN case lands with every classifier rule that can drop a read:
   dead-branch removal, system catalogs, the watermark alias, structural tables,
   and each parseable shape in `shapes_test.go`.

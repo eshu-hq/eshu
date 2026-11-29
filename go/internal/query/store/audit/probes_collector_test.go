@@ -18,11 +18,9 @@ import (
 // freshness and findings aggregates, and the four code-flow reads.
 //
 // documentation_findings.list, documentation_facts.list and the two
-// semantic_evidence.* lists stay waived: their statements select
-// jsonb_build_object('fact_kind', fact_records.fact_kind, ...) or
-// target_facts.payload with fact_kind as a function argument, which the
-// classifier refuses even though the WHERE clause names the kind. The
-// classifier belongs to another lane.
+// semantic_evidence.* lists are probed through their production handlers
+// (probes_handler_l4_facts_test.go), where the classifier reads the
+// jsonb_build_object('fact_kind', ...) projection as a projection.
 func collectorProbes() []probe {
 	const workItem = "work_item.evidence.list"
 	workItemRun := func(filter workitem.EvidenceFilter) func(context.Context, *audit.Recorder) {

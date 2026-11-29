@@ -35,6 +35,27 @@ var kindJoinBacks = []kindJoinBack{
 	},
 }
 
+// kindBareColumnPins is the pinned allowlist of fact_records aliases whose
+// kind restriction is a bare fact_kind column the canary does not credit to
+// the alias, in a scope where PostgreSQL can resolve that column only to the
+// alias. It uses the kindJoinBack shape, so an entry no statement exercises
+// fails as stale (#11212 lane L4).
+var kindBareColumnPins = []kindJoinBack{
+	{
+		"FROM fact_records AS fact JOIN suspect_keys AS suspect ON suspect.stable_fact_key = fact.stable_fact_key", "fact",
+		"changedSinceDeltaQuery's prior_duplicate_rows and current_duplicate_rows CTEs (storage/postgres/changed_since_sql.go) " +
+			"restrict alias fact with the bare `fact_kind NOT LIKE 'reducer\\_%'` exclusion; the only other relation in " +
+			"that scope, the suspect_keys CTE, selects fact_category and stable_fact_key and no fact_kind, so the bare " +
+			"column is fact.fact_kind",
+	},
+}
+
+// canaryPins is every alias pin the live canary accepts: the fact_id
+// join-backs, the stable-key key-backs and the bare-column pins.
+func canaryPins() []kindJoinBack {
+	return slices.Concat(kindJoinBacks, kindKeyBacks, kindBareColumnPins)
+}
+
 func normalized(sql string) string { return strings.Join(strings.Fields(sql), " ") }
 
 // canaryStatement is one recorded statement and the probe that issued it.
@@ -46,7 +67,8 @@ type canaryStatement struct {
 // TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate is the kind canary
 // over the real statements: every live fact_records alias a probe records has a
 // recognized positive kind predicate, except the pinned join-backs, the pinned
-// key-backs (kindKeyBacks) and the pinned kind-free reads, and every pin is
+// key-backs (kindKeyBacks), the pinned bare-column aliases (kindBareColumnPins)
+// and the pinned kind-free reads, and every pin is
 // still exercised.
 func TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate(t *testing.T) {
 	var all []canaryStatement
@@ -62,7 +84,7 @@ func TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate(t *testing.T) {
 			all = append(all, canaryStatement{r.probe.capability + " / " + r.probe.variant, statement.SQL, statement.Args})
 		}
 	}
-	for _, problem := range kindCanaryProblems(all, slices.Concat(kindJoinBacks, kindKeyBacks), audit.KindFreeReads()) {
+	for _, problem := range kindCanaryProblems(all, canaryPins(), audit.KindFreeReads()) {
 		t.Error(problem)
 	}
 }

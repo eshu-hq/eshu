@@ -62,8 +62,9 @@ not declare. It is the layer-2 audit of the #10880 design record.
   only). A CTE shadows the content store only when
   its name is a content table the schema creates (`contentStoreRelations`), so
   `content_pool` is a local binding. A read with no kind has one exit: a pinned
-  kind-free read (`kindFreeReads`, `kind_free.go`; one pin, the delta-union
-  completeness fact read) that names no
+  kind-free read (`kindFreeReads`, `kind_free.go`; two pins, the delta-union
+  completeness fact read and the cloud resource list's owner source-fact
+  re-read) that names no
   read kind and keeps every `fact_kind` in a projection attributes both
   `fact_records` tokens, marked `[no fact_kind restriction: every kind]`; an
   unpinned one stays unresolved. `shapes_test.go` holds one seeded RED/GREEN

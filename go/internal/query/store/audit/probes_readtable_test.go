@@ -24,10 +24,11 @@ import (
 // decision read model, the container image identity read models, the governance
 // audit reads, and the freshness generation lifecycle.
 //
-// freshness.changed_since and freshness.service_changed_since stay waived: their
-// reads are multi-statement chains (scope or lineage lookup, prior generation,
-// counts, samples) that need canned rows to walk past the first statement, so a
-// probe would audit only the lookup.
+// freshness.changed_since and freshness.service_changed_since are multi-statement
+// chains (scope or lineage lookup, prior generation, counts, samples); their
+// handler probes walk them with canned rows (probes_handler_l4_freshness_test.go).
+// The kind canary accepts the legacy diff's bare-column exclusion through
+// kindBareColumnPins (TestChangedSinceCanaryPinIsExercisedAndGoesStale).
 func readTableProbes() []probe {
 	operator := func(run func(context.Context, admin.ReadStore)) func(context.Context, *audit.Recorder) {
 		return func(ctx context.Context, recorder *audit.Recorder) { run(ctx, adminstore.NewReadStore(recorder)) }

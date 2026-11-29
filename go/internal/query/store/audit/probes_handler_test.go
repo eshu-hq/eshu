@@ -147,6 +147,7 @@ var handlerProbeFamilies = []func() []handlerProbe{
 	statusHandlerProbes,
 	graphHandlerProbes,
 	manifestDependencyHandlerProbes,
+	factHandlerProbes,
 }
 
 // handlerProbes lists every capability a handler probe drives. A capability
