@@ -54,6 +54,16 @@ tests:
     class: postgres_ci
     reason: "#11666 disposable PostgreSQL proof of the admin mutation schema probe: every manifest probes compatible as its own least-privilege role; each removed privilege unit, an altered column type, a renamed column or table, a required column on an inserted table, a missing, changed or unknown ledger row and a renamed ledger each give exactly their finding with no SQL error; a canceled context and eight concurrent probes on a four-connection pool behave; disposable bootstrapped database per test"
     runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/reopen_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11666 disposable PostgreSQL least-privilege proof of the admin reopen manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role, including a replay-completed key refused on the shared ledger; every column unit is necessary under force_generic_plan through the production store; statements outside it are denied, including moving active_generation_id; every write trigger on the tables it writes is accounted for against pg_trigger; a missing grant answers 500 and strands the key in_progress; eight concurrent posts of one key reopen each row once; the store counter reaches the host instruments; disposable bootstrapped database per test"
+    runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/replay_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11666 disposable PostgreSQL least-privilege proof of the admin replay manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role; every column unit is necessary under force_generic_plan through the production store; statements outside it are denied; every write trigger on the tables it writes is accounted for against pg_trigger; a missing grant answers 500 and strands the key in_progress; eight concurrent posts of one key replay each row once; the handler and store counters reach the host instruments; disposable bootstrapped database per test"
+    runner: live-postgres-readiness
   - file: go/internal/core/admin/mutation/retire_unclaimed_live_test.go
     tag: ~
     class: postgres_ci

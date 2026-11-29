@@ -13,6 +13,12 @@ TABLE = {
         "go/internal/core/admin/mutation/probe_live_test.go": (
             "TestSchemaProbeLive",
         ),
+        "go/internal/core/admin/mutation/reopen_live_test.go": (
+            "TestReopenLeastPrivilegeLive",
+        ),
+        "go/internal/core/admin/mutation/replay_live_test.go": (
+            "TestReplayLeastPrivilegeLive",
+        ),
         "go/internal/core/admin/mutation/retire_unclaimed_live_test.go": (
             "TestWorkflowRetireUnclaimedLeastPrivilegeLive",
         ),
