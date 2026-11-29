@@ -22,6 +22,7 @@ import (
 const DeferredPartitionProofSchemaSQL = `
 CREATE TABLE ingestion_scopes (
     scope_id TEXT PRIMARY KEY,
+    scope_kind TEXT NULL,
     active_generation_id TEXT NULL
 );
 

@@ -13,7 +13,91 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
+
+// argoCDGeneratorConfigFactSelectBody is the shared SELECT body behind the
+// ArgoCD config-repo fact reads. The unpaged query and both keyset pages
+// derive from it by appending their own tail, so the three statements cannot
+// drift apart (issue #11460).
+//
+// config_repo_generations AS MATERIALIZED narrows latest_generations to ONLY
+// the target config repositories' active (scope_id, generation_id) partitions
+// before joining fact_records (issue #11830). Because this query reads only
+// fact_kind IN ('content', 'file'), which are emitted exclusively by
+// repository scopes (scope.KindRepository, pinned by
+// TestExcludedNonRelationshipScopeKindsNeverEmitRelationshipFactKinds), Arm 2
+// excludes all non-repository scopes — including cloud account,
+// vulnerability_intelligence, repository_ref, and bootstrap singleton scopes.
+// Invariants:
+//
+//   - Arm 1 matches production git repository scopes directly by exact
+//     equality on scope.GitRepositoryScopePrefix || target.repo_id with zero
+//     fact_records reads. Because pinned repository_ref scopes append "@<ref>",
+//     exact equality naturally excludes them.
+//   - Arm 2 covers non-prefixed repository scopes (such as synthetic or legacy
+//     fixtures whose scope_id does not carry scope.GitRepositoryScopePrefix or
+//     whose scope_kind is empty or NULL) by inner-joining ingestion_scopes
+//     (guaranteed present by scope_generations.scope_id's foreign key) filtered
+//     to non-prefixed scope_id and repository, empty, or NULL scope_kind with
+//     zero fact_records reads inside the CTE. The inner join lets Postgres
+//     probe ingestion_scopes_source_idx rather than scanning all scopes, and
+//     the outer fact_records join filters fact.payload->>'repo_id' = ANY($1)
+//     via fact_records_scope_generation_keyset_idx.
+//   - Materializing the small target-partition set keeps both custom and
+//     generic plans driving an indexed Nested Loop over
+//     fact_records_scope_generation_keyset_idx instead of scanning the entire
+//     fact_records corpus on every keyset page.
+const argoCDGeneratorConfigFactSelectBody = LatestGenerationCTE + `,
+config_repo_generations AS MATERIALIZED (
+    SELECT
+        latest.scope_id,
+        latest.generation_id
+    FROM latest_generations AS latest
+    JOIN unnest($1::text[]) AS target(repo_id)
+      ON latest.scope_id = '` + scope.GitRepositoryScopePrefix + `' || target.repo_id
+    WHERE latest.generation_id IS NOT NULL
+    UNION
+    SELECT
+        latest.scope_id,
+        latest.generation_id
+    FROM latest_generations AS latest
+    JOIN ingestion_scopes AS scope
+      ON scope.scope_id = latest.scope_id
+    WHERE latest.generation_id IS NOT NULL
+      AND latest.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
+      AND scope.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
+      AND (scope.scope_kind IN ('` + string(scope.KindRepository) + `', '') OR scope.scope_kind IS NULL)
+)
+SELECT
+    fact.fact_id,
+    fact.scope_id,
+    fact.generation_id,
+    fact.fact_kind,
+    fact.stable_fact_key,
+    fact.schema_version,
+    fact.collector_kind,
+    fact.fencing_token,
+    fact.source_confidence,
+    fact.source_system,
+    fact.source_fact_key,
+    COALESCE(fact.source_uri, ''),
+    COALESCE(fact.source_record_id, ''),
+    fact.observed_at,
+    fact.is_tombstone,
+    fact.payload
+FROM config_repo_generations AS latest
+JOIN fact_records AS fact
+  ON fact.scope_id = latest.scope_id
+ AND fact.generation_id = latest.generation_id
+WHERE latest.generation_id IS NOT NULL
+  AND fact.fact_kind IN ('content', 'file')
+  AND fact.payload->>'repo_id' = ANY($1)
+  AND (
+        lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yaml'
+     OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yml'
+     OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.json'
+      )`
 
 // ListArgoCDGeneratorConfigFactRecordsQuery loads the latest-generation
 // content/file facts of an ArgoCD ApplicationSet's git-generator config
@@ -37,41 +121,6 @@ import (
 // file argocdGeneratorPathMatches could select has one of them. repo_id ANY($1)
 // bounds the load to the resolved config repos, and the latest-generation join
 // matches the other relationship-fact loaders.
-// argoCDGeneratorConfigFactSelectBody is the shared SELECT body behind the
-// ArgoCD config-repo fact reads. The unpaged query and both keyset pages
-// derive from it by appending their own tail, so the three statements cannot
-// drift apart (issue #11460).
-const argoCDGeneratorConfigFactSelectBody = LatestGenerationCTE + `
-SELECT
-    fact.fact_id,
-    fact.scope_id,
-    fact.generation_id,
-    fact.fact_kind,
-    fact.stable_fact_key,
-    fact.schema_version,
-    fact.collector_kind,
-    fact.fencing_token,
-    fact.source_confidence,
-    fact.source_system,
-    fact.source_fact_key,
-    COALESCE(fact.source_uri, ''),
-    COALESCE(fact.source_record_id, ''),
-    fact.observed_at,
-    fact.is_tombstone,
-    fact.payload
-FROM fact_records AS fact
-JOIN latest_generations AS latest
-  ON latest.scope_id = fact.scope_id
- AND latest.generation_id = fact.generation_id
-WHERE latest.generation_id IS NOT NULL
-  AND fact.fact_kind IN ('content', 'file')
-  AND fact.payload->>'repo_id' = ANY($1)
-  AND (
-        lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yaml'
-     OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yml'
-     OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.json'
-      )`
-
 const ListArgoCDGeneratorConfigFactRecordsQuery = argoCDGeneratorConfigFactSelectBody + `
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
 `

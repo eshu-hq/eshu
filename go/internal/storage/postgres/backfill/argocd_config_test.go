@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 func TestLoadArgoCDGeneratorConfigFactsPassesRepoIDsAndScans(t *testing.T) {
@@ -91,6 +92,48 @@ func TestArgoCDGeneratorConfigQueryShape(t *testing.T) {
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("argocd config query missing %q", want)
+		}
+	}
+}
+
+func TestArgoCDGeneratorConfigQueryBoundsLatestGenerationsToConfigRepos(t *testing.T) {
+	t.Parallel()
+
+	for name, query := range map[string]string{
+		"base":   ListArgoCDGeneratorConfigFactRecordsQuery,
+		"first":  ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
+		"cursor": ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
+	} {
+		const (
+			cteStartMarker = "config_repo_generations AS MATERIALIZED ("
+			cteEndMarker   = "FROM config_repo_generations AS latest"
+		)
+		startIdx := strings.Index(query, cteStartMarker)
+		endIdx := strings.Index(query, cteEndMarker)
+		if startIdx < 0 || endIdx <= startIdx {
+			t.Fatalf("argocd config %s query missing config_repo_generations CTE boundaries:\n%s", name, query)
+		}
+		cteBody := query[startIdx:endIdx]
+		for _, want := range []string{
+			"'" + scope.GitRepositoryScopePrefix + "' || target.repo_id",
+			"JOIN ingestion_scopes AS scope",
+			"latest.scope_id NOT LIKE '" + scope.GitRepositoryScopePrefix + "%'",
+			"scope.scope_id NOT LIKE '" + scope.GitRepositoryScopePrefix + "%'",
+			"(scope.scope_kind IN ('" + string(scope.KindRepository) + "', '') OR scope.scope_kind IS NULL)",
+		} {
+			if !strings.Contains(cteBody, want) {
+				t.Fatalf("argocd config %s config_repo_generations CTE missing %q:\n%s", name, want, cteBody)
+			}
+		}
+		for _, forbid := range []string{
+			"fact_records",
+			"LEFT JOIN ingestion_scopes",
+			"scope.scope_kind NOT IN",
+			"'" + string(scope.KindAccount) + "'",
+		} {
+			if strings.Contains(cteBody, forbid) {
+				t.Fatalf("argocd config %s config_repo_generations CTE must not contain %q:\n%s", name, forbid, cteBody)
+			}
 		}
 	}
 }

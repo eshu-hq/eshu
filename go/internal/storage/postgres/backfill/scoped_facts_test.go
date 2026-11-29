@@ -118,6 +118,23 @@ func TestScopedRelationshipFactQueryShape(t *testing.T) {
 	}
 }
 
+func TestScopedRelationshipFactQueryPreservesDirectGINJoin(t *testing.T) {
+	t.Parallel()
+
+	for name, query := range map[string]string{
+		"base":   ListOnboardedRepoScopedRelationshipFactRecordsQuery,
+		"first":  ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
+		"cursor": ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery,
+	} {
+		if strings.Contains(query, "relationship_latest_generations") {
+			t.Fatalf("anchor-scoped %s query must not wrap latest_generations in relationship_latest_generations (causes generic-plan GIN abandonment):\n%s", name, query)
+		}
+		if !strings.Contains(query, "FROM fact_records AS fact\nJOIN latest_generations AS latest") {
+			t.Fatalf("anchor-scoped %s query missing direct fact_records JOIN latest_generations:\n%s", name, query)
+		}
+	}
+}
+
 func TestBuildPayloadAnchorLikeTermsEscapesWildcards(t *testing.T) {
 	t.Parallel()
 

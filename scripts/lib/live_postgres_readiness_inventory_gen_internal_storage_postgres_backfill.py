@@ -10,5 +10,8 @@ TABLE = {
         "go/internal/storage/postgres/backfill/bounded_pages_live_test.go": (
             "TestBackfillBoundsLiveProof",
         ),
+        "go/internal/storage/postgres/backfill/scoped_partitions_live_test.go": (
+            "TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof",
+        ),
     },
 }

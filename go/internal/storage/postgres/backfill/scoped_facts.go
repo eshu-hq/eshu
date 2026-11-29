@@ -49,29 +49,18 @@ var ErrRelationshipFactLoadBudgetExceeded = errors.New(
 	"anchor-scoped relationship fact load exceeded its inbound byte budget",
 )
 
-// ListOnboardedRepoScopedRelationshipFactRecordsQuery is the content-scoped
-// sibling of listLatestRelationshipFactRecordsQuery. It preserves the
-// latest-generation-per-scope selection and the content/file/gcp relationship
-// fact_kind filter, but additionally narrows to facts whose lowercased payload
-// text matches at least one onboarding anchor (a repository alias token or
-// Terraform provider suffix, plus unconditional ArgoCD over-select markers).
-//
-// The predicate lower(fact.payload::text) LIKE ANY($1) is a provable superset of
-// the facts the in-memory catalogMatcher would match against the same scoped
-// catalog: content/file/gcp payloads store candidate strings verbatim, so every
-// alias token a match requires is a substring of the lowercased payload. The
-// ArgoCD ApplicationSet path synthesizes candidate tokens from cross-file
-// template parameters and normalized path basenames that are not guaranteed to
-// appear in the fact's own payload, so ArgoCD-shaped facts are over-selected by
-// always-present marker anchors (see backfillRelationshipAnchorTerms).
-//
-// Unlike the full-corpus query, this one's row count scales with the onboarding
-// delta's alias surface rather than the fleet size, so per-commit backfill no
-// longer ships and iterates every repository's facts.
 // anchorScopedRelationshipFactSelectBody is the shared SELECT body behind the
 // anchor-scoped relationship fact reads. The unpaged corpus query and both
 // keyset pages derive from it by appending their own tail, so the three
 // statements cannot drift apart (issue #11460).
+//
+// Deliberately does NOT filter latest_generations through a materialized
+// scope_kind CTE: migration 360's partial trigram GIN index
+// (fact_records_anchor_payload_trgm_idx, WHERE fact_kind IN ('content', 'file',
+// 'gcp_cloud_relationship')) already excludes vulnerability_intelligence and
+// other non-relationship fact kinds at the index level, whereas introducing a
+// scope-filtered CTE adds buffer overhead on custom plans and causes PostgreSQL
+// to abandon the GIN index under force_generic_plan (issue #11830).
 const anchorScopedRelationshipFactSelectBody = LatestGenerationCTE + `
 SELECT
     fact.fact_id,
@@ -98,6 +87,25 @@ WHERE latest.generation_id IS NOT NULL
   AND fact.fact_kind IN ('content', 'file', 'gcp_cloud_relationship')
   AND lower(fact.payload::text) LIKE ANY($1)`
 
+// ListOnboardedRepoScopedRelationshipFactRecordsQuery is the content-scoped
+// sibling of listLatestRelationshipFactRecordsQuery. It preserves the
+// latest-generation-per-scope selection and the content/file/gcp relationship
+// fact_kind filter, but additionally narrows to facts whose lowercased payload
+// text matches at least one onboarding anchor (a repository alias token or
+// Terraform provider suffix, plus unconditional ArgoCD over-select markers).
+//
+// The predicate lower(fact.payload::text) LIKE ANY($1) is a provable superset of
+// the facts the in-memory catalogMatcher would match against the same scoped
+// catalog: content/file/gcp payloads store candidate strings verbatim, so every
+// alias token a match requires is a substring of the lowercased payload. The
+// ArgoCD ApplicationSet path synthesizes candidate tokens from cross-file
+// template parameters and normalized path basenames that are not guaranteed to
+// appear in the fact's own payload, so ArgoCD-shaped facts are over-selected by
+// always-present marker anchors (see backfillRelationshipAnchorTerms).
+//
+// Unlike the full-corpus query, this one's row count scales with the onboarding
+// delta's alias surface rather than the fleet size, so per-commit backfill no
+// longer ships and iterates every repository's facts.
 const ListOnboardedRepoScopedRelationshipFactRecordsQuery = anchorScopedRelationshipFactSelectBody + `
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
 `

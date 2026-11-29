@@ -99,7 +99,14 @@ func LoadAllActiveRepositoryGenerations(
 }
 
 // ActiveRepositoryGenerationsQuery lists the active generation per repository
-// through the shared LatestGenerationCTE.
+// through the shared LatestGenerationCTE, excluding non-relationship scope
+// kinds (in particular repository_ref, so a newer pinned @ref scope cannot
+// shadow the canonical repository scope and drift from
+// ActiveScopeGenerationPartitionsQuery; issue #11830).
+//
+// Keep the outer "WHERE repo_id <> ”" line verbatim: targeted/sql.go derives
+// activeRepositoryGenerationsForReposQuery by inserting its repo_id filter
+// directly after that marker.
 const ActiveRepositoryGenerationsQuery = LatestGenerationCTE + `
 SELECT DISTINCT ON (repo_id)
     repo_id,
@@ -108,9 +115,9 @@ SELECT DISTINCT ON (repo_id)
 FROM (
     SELECT
         COALESCE(
-            fact.payload->>'repo_id',
-            fact.payload->>'graph_id',
-            fact.payload->>'name',
+            NULLIF(BTRIM(fact.payload->>'repo_id'), ''),
+            NULLIF(BTRIM(fact.payload->>'graph_id'), ''),
+            NULLIF(BTRIM(fact.payload->>'name'), ''),
             ''
         ) AS repo_id,
         fact.scope_id,
@@ -121,7 +128,10 @@ FROM (
     JOIN latest_generations AS latest
       ON latest.scope_id = fact.scope_id
      AND latest.generation_id = fact.generation_id
+    LEFT JOIN ingestion_scopes AS scope
+      ON scope.scope_id = fact.scope_id
     WHERE fact.fact_kind = 'repository'
+      AND (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
 ) AS fact
 WHERE repo_id <> ''
 ORDER BY repo_id, observed_at DESC, fact_id DESC
