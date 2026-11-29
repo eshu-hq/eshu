@@ -32,6 +32,7 @@ func main() {
 	nodesPerLabel := flag.Int("nodes-per-label", 150000, "synthetic graph nodes to seed per infra label")
 	iacFactCount := flag.Int("iac-fact-count", 150000, "IaC content_entity fact_records rows to seed (issue #6793: currentInventoryCTE jsonb detoast cost)")
 	winnersFactCount := flag.Int("winners-fact-count", 20000, "reducer_supply_chain_impact_finding rows to seed into the supports table for the winners-read leg (issue #11170: rebuilt into supply_chain_impact_canonical_winners so findings serve byte-identical from the read model)")
+	ssmHostCount := flag.Int("ssm-host-count", ssmHostDefaultCount, "SSM hosts to seed as aws_ssm_host_application/platform facts for /cloud/ssm-host-inventory (issue #11808: an empty fleet made its work budget guard nothing); must exceed the page prefix")
 	sharedIntentCount := flag.Int("shared-intent-count", defaultSharedIntentCount, "shared_projection_intents rows to seed, newest 1% pending (issue #6820: the status routes' domain backlog aggregate must read pending intents by index, not scan the table)")
 	iterations := flag.Int("iterations", 20, "requests per route for the p95 sweep")
 	runs := flag.Int("runs", 1, "counted sweeps per route after discarded warmups; later passes have no additional warmup (default 1: P95 uses the first counted pass)")
@@ -69,6 +70,7 @@ func main() {
 		nodesPerLabel:       *nodesPerLabel,
 		iacFactCount:        *iacFactCount,
 		winnersFactCount:    *winnersFactCount,
+		ssmHostCount:        *ssmHostCount,
 		sharedIntents:       *sharedIntentCount,
 		iterations:          *iterations,
 		runs:                *runs,
@@ -110,6 +112,7 @@ type runOptions struct {
 	nodesPerLabel       int
 	iacFactCount        int
 	winnersFactCount    int
+	ssmHostCount        int
 	sharedIntents       int
 	iterations          int
 	runs                int
@@ -330,6 +333,11 @@ func seed(ctx context.Context, opts runOptions) error {
 		return fmt.Errorf("seed cloud/state facts: %w", err)
 	}
 
+	ssmHostFacts, err := seedSSMHostCorpus(ctx, pool, plan, opts.ssmHostCount, time.Now().UTC())
+	if err != nil {
+		return fmt.Errorf("seed ssm host facts: %w", err)
+	}
+
 	// The winners-read leg (issue #11170) needs live findings AND the
 	// reconciled read model: seed reducer_supply_chain_impact_finding rows
 	// across every scope's active generation through the impact writer's own
@@ -347,7 +355,7 @@ func seed(ctx context.Context, opts runOptions) error {
 	}
 
 	expectedCounts := expectedRelationalCounts(plan, iacFacts)
-	expectedCounts["fact_records"] += len(cloudStateFacts)
+	expectedCounts["fact_records"] += len(cloudStateFacts) + ssmHostFacts
 	expectedCounts["supply_chain_impact_finding_supports"] = len(winnersFacts)
 	addSharedIntentCounts(expectedCounts, intents)
 	if err := VerifyRelationalCounts(ctx, pool, expectedCounts); err != nil {

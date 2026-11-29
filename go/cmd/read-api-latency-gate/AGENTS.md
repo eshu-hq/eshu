@@ -207,6 +207,16 @@ LLM-assistant companion to `README.md`. Read this before editing any file in
   production derives); `VerifyWinnersSeeded` must prove the table non-empty
   and watermarked before any sweep runs. A zero-winner rebuild fails the
   seed instead of sweeping an empty read model.
+- **The SSM host corpus (`seed_ssm_host_facts.go`) must keep the route reading
+  a fleet larger than its page (#11808).** `GET /api/v0/cloud/ssm-host-inventory`
+  reads `aws_ssm_host_application` and `aws_ssm_host_platform` facts through the
+  active-generation join and keeps the first offset+limit+1 hosts. With no such
+  facts it read zero rows and its work budget (#11170, #11208) guarded nothing.
+  Keep payloads and stable keys derived from `internal/reducer/ssmhost`, anchor
+  served rows on active generations only, keep the host count above the page
+  prefix (`checkSSMHostCorpus` refuses less, so `-ssm-host-count=0` fails the
+  seed instead of silently emptying the route), and put the facts in
+  `fact_records` before the closing `VACUUM (ANALYZE)`.
 - **The winners leg keeps the watermark fresh only through the production
   keyed tick, between routes (#11801).** `winnersWatermarkKeeper` runs
   `ResweepWinnersKeyed` from `SweepOptions.BeforeRoute`, before a route's

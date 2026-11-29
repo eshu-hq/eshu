@@ -142,6 +142,13 @@ uninstrumented acceptance or matched mode-off/on overhead proof.
   blks, rows over budget), the guard against an exercised-but-unmetered route,
   and the JSON report `scripts/refresh-read-api-work-budgets.sh` renders the
   table from
+- `BuildSSMHostFacts`, `seedSSMHostCorpus`, `checkSSMHostCorpus` — seed
+  `aws_ssm_host_application` and `aws_ssm_host_platform` facts (4,000 hosts, 20,000
+  active rows by default, over every 8th scope; `-ssm-host-count`) so
+  `GET /api/v0/cloud/ssm-host-inventory` reads ranked rows and its page limit
+  truncates (issue #11808). Payloads and stable keys come from the reducer's own
+  `ssmhost` contract; a few prior-generation rows prove the active-generation
+  join. The seed refuses a fleet no larger than the page prefix
 - `VerifyGraphNodeCounts`, `VerifyGraphDimensions`, `VerifyContentEntityCounts`,
   `VerifyRelationalCounts` — read back what was seeded (graph node counts and
   distinct dimensions, `content_entities` and the four seeded Postgres tables'
