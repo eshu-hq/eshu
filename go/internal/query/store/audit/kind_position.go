@@ -31,13 +31,14 @@ var projectionStopWords = map[string]struct{}{
 }
 
 // inProjection reports whether the expression at at sits in a SELECT list or an
-// ORDER BY or GROUP BY list. It climbs out of the function calls and aggregate
-// FILTER clauses that hold it, then scans back at that depth, past CASE
-// expressions, for the clause word. A parenthesis whose content opens a
-// subquery stops the climb, a function's argument too (ARRAY(SELECT ...)), and
-// the scan runs inside it, so a subquery's own WHERE is a row predicate. Any
-// other parenthesis stops the climb as well: a window OVER clause ends at its
-// own ORDER BY or PARTITION BY.
+// ORDER BY or GROUP BY list. It climbs out of the function calls, aggregate
+// FILTER clauses and grouping parentheses that hold it, then scans back at that
+// depth, past CASE expressions, for the clause word. A grouping parenthesis is
+// one no function word or FILTER precedes, as in (f.fact_kind = 'x' AND ...)
+// or a window OVER clause: the words outside it decide. A parenthesis whose
+// content opens a subquery stops the climb, a function's argument too
+// (ARRAY(SELECT ...)), and the scan runs inside it, so a subquery's own WHERE
+// is a row predicate.
 func inProjection(text string, at int) bool {
 	cur := at
 	for {
@@ -46,8 +47,10 @@ func inProjection(text string, at int) bool {
 			word, start := wordBefore(text, open)
 			if _, keyword := nonFunctionWords[word]; word == "filter" || (word != "" && !keyword) {
 				cur = start
-				continue
+			} else {
+				cur = open
 			}
+			continue
 		}
 		return projectionClause(text, open+1, cur)
 	}

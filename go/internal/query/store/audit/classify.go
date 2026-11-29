@@ -268,7 +268,7 @@ func classifyOne(statement Statement, scope censusScope, used *Used) {
 	} else {
 		clean, masked = blankSpans(clean, dead), blankSpans(masked, dead)
 	}
-	kinds, kindProblems := factKinds(clean, statement.Args, scope.census)
+	kinds, kindProblems := factKinds(clean, masked, statement.Args, scope.census)
 	patterns, patternProblems := resolveKindPatterns(clean, masked)
 	kinds = withPatternKinds(kinds, patterns)
 	if !scope.census {
@@ -362,8 +362,14 @@ func factRecordsToken(kind string) string {
 // IN lists (literals and binds), and bind placeholders resolved against args.
 // A bind whose argument is missing or not a string, a string slice, or a
 // StringArray is a problem, unless the text is a census fragment whose binds a
-// fallback resolves.
-func factKinds(text string, args []any, census bool) (kinds, problems []string) {
+// fallback resolves. In a recorded statement a comparison whose column sits in
+// a projection (inProjection: a SELECT list item, a CASE WHEN there, a
+// grouping parenthesis there) restricts no row, so its kinds are not read
+// kinds and are skipped. A census fragment keeps every comparison, since it
+// may be a piece of a statement whose clause words it cannot see. text is the
+// clean view and masked the masked view of one statement.
+func factKinds(text, masked string, args []any, census bool) (kinds, problems []string) {
+	projected := func(at int) bool { return !census && inProjection(masked, kindColumnStart(masked, at)) }
 	seen := map[string]struct{}{}
 	push := func(kind string) {
 		if kind == "" {
@@ -388,19 +394,27 @@ func factKinds(text string, args []any, census bool) (kinds, problems []string) 
 			problems = append(problems, "fact_kind bind $"+raw+" has no string argument the classifier can read")
 		}
 	}
-	for _, match := range kindEquals.FindAllStringSubmatch(text, -1) {
-		push(match[1])
+	for _, loc := range kindEquals.FindAllStringSubmatchIndex(text, -1) {
+		if !projected(loc[0]) {
+			push(text[loc[2]:loc[3]])
+		}
 	}
-	for _, match := range kindIn.FindAllStringSubmatch(text, -1) {
-		for _, item := range quoted.FindAllStringSubmatch(match[1], -1) {
+	for _, loc := range kindIn.FindAllStringSubmatchIndex(text, -1) {
+		if projected(loc[0]) {
+			continue
+		}
+		list := text[loc[2]:loc[3]]
+		for _, item := range quoted.FindAllStringSubmatch(list, -1) {
 			push(item[1])
 		}
-		for _, item := range bindItem.FindAllStringSubmatch(match[1], -1) {
+		for _, item := range bindItem.FindAllStringSubmatch(list, -1) {
 			resolve(item[1])
 		}
 	}
-	for _, match := range kindBind.FindAllStringSubmatch(text, -1) {
-		resolve(match[1])
+	for _, loc := range kindBind.FindAllStringSubmatchIndex(text, -1) {
+		if !projected(loc[0]) {
+			resolve(text[loc[2]:loc[3]])
+		}
 	}
 	sort.Strings(kinds)
 	return kinds, problems

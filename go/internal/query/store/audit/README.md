@@ -417,7 +417,8 @@ which records what is unprobed or unowned today.
   kind it selects in the closed registry (`fact_kind NOT LIKE 'reducer\_%'`
   reads the collector kinds). A `fact_kind` in a projection (a SELECT list,
   `ORDER BY`, `GROUP BY`, an aggregate `FILTER`, a `CASE` there) selects no rows:
-  it is not a failure (`kind_position.go`). A subquery's own `WHERE`, also in
+  it is not a failure, and in a recorded statement it names no read kind
+  (`kind_position.go`). A subquery's own `WHERE`, also in
   `ARRAY(SELECT ...)`, stays a row predicate. These fail closed: in a row
   predicate `ILIKE`, `SIMILAR TO`, `<>`, `!=`, `~`, a `LIKE` the registry cannot
   resolve or that is an `OR` arm, a `NOT` operand or a bind, `fact_kind` as a

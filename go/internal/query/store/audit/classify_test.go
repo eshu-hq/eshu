@@ -143,3 +143,52 @@ func TestRecorderCapturesStatementsAndArgumentsInOrder(t *testing.T) {
 		t.Fatal("Reset left statements behind")
 	}
 }
+
+// TestProjectedKindComparisonNamesNoReadKind is the seeded pair for R1 of the
+// #10880 delta-union ruling: a fact_kind comparison in a projection (a bare
+// boolean column, a CASE WHEN, a grouping parenthesis) shapes an output column
+// and restricts no row, so its literal is not a kind the read selects. Before
+// the rule each case attributed fact_records_reducer from the projected
+// literal alone. The controls keep a comparison in a WHERE or ON grouping
+// parenthesis, and a scalar subquery's own WHERE, as read kinds.
+func TestProjectedKindComparisonNamesNoReadKind(t *testing.T) {
+	t.Parallel()
+	for name, statement := range map[string]audit.Statement{
+		"bare boolean column":   {SQL: `SELECT f.fact_kind = 'reducer_x' AS is_reducer FROM fact_records AS f`},
+		"CASE WHEN":             {SQL: `SELECT CASE WHEN f.fact_kind = 'reducer_x' THEN 1 ELSE 0 END FROM fact_records AS f`},
+		"grouping parenthesis":  {SQL: `SELECT f.scope_id, (f.fact_kind = 'reducer_x' AND f.is_tombstone) FROM fact_records AS f`},
+		"IN list in a CASE":     {SQL: `SELECT CASE WHEN f.fact_kind IN ('reducer_x', 'reducer_y') THEN 1 END FROM fact_records AS f`},
+		"bind in a select list": {SQL: `SELECT f.fact_kind = $1 FROM fact_records AS f`, Args: []any{"reducer_x"}},
+		// The review's P1-1 statement: only aggregate FILTERs name kinds.
+		"aggregate FILTERs only": {SQL: filterLikeShape, Args: []any{"s"}},
+	} {
+		used := audit.Classify(statement)
+		if len(used.Stores) != 0 || !slices.ContainsFunc(used.Unresolved, func(reason string) bool {
+			return strings.Contains(reason, "no resolvable fact_kind")
+		}) {
+			t.Errorf("RED %s: a projected kind literal was read as a read kind: stores %v unresolved %v", name, used.Stores, used.Unresolved)
+		}
+	}
+	for name, sql := range map[string]string{
+		"WHERE grouping parenthesis": `SELECT 1 FROM fact_records AS f WHERE (f.fact_kind = 'reducer_x')`,
+		"ON grouping parenthesis":    `SELECT 1 FROM ingestion_scopes AS s JOIN fact_records AS f ON (f.fact_kind = 'reducer_x')`,
+		"scalar subquery's WHERE":    `SELECT (SELECT count(*) FROM fact_records AS f WHERE f.fact_kind = 'reducer_x') AS n`,
+	} {
+		used := audit.Classify(audit.Statement{SQL: sql})
+		if got := storeSet(used); !slices.Equal(got, []string{audit.StoreFactRecordsReducer}) || len(used.Unresolved) != 0 {
+			t.Errorf("GREEN %s: stores = %v unresolved = %v, want only %s", name, got, used.Unresolved, audit.StoreFactRecordsReducer)
+		}
+	}
+}
+
+// TestCensusFragmentKeepsProjectedKindLiterals pins that R1 applies to recorded
+// statements only: a census fragment may be one piece of a statement whose
+// clause words it cannot see, so its projected kind literal still attributes
+// the kind, as before the rule.
+func TestCensusFragmentKeepsProjectedKindLiterals(t *testing.T) {
+	t.Parallel()
+	used := audit.ClassifyCensusFragment(`SELECT CASE WHEN f.fact_kind = 'reducer_x' THEN 1 END FROM fact_records AS f`)
+	if got := storeSet(used); !slices.Equal(got, []string{audit.StoreFactRecordsReducer}) || len(used.Unresolved) != 0 {
+		t.Fatalf("census fragment: stores = %v unresolved = %v, want only %s", got, used.Unresolved, audit.StoreFactRecordsReducer)
+	}
+}
