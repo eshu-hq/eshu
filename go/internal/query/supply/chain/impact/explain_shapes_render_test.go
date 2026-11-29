@@ -38,8 +38,8 @@ func explainShapes() []explainShape {
 	byKey := ExplainFindingUngrantedByKeyQuery
 	// The decide-first statements (#10880 PR-C1 f): a CVE or an advisory drives from its own index.
 	// The identity-first statement (#11370): a finding id with no CVE or advisory drives from the
-	// identity probes. A subject digest alone keeps the legacy selector read; the two legacy_*
-	// shapes time that read for the before row of the claims table.
+	// identity probes. With the gate off every explain keeps the legacy selector read; the two
+	// legacy_* shapes time that read for the before row of the claims table.
 	return []explainShape{
 		{"cve", byKey[explainKeyCVE], "ungranted selector by CVE id", map[int]string{4: ":'cve'"}},
 		{"advisory", byKey[explainKeyAdvisory], "ungranted selector by advisory id (two index arms)", map[int]string{3: ":'advisory'"}},
@@ -49,8 +49,8 @@ func explainShapes() []explainShape {
 		{"identity_canonical_key", byKey[explainKeyCVE], "identity lookup by canonical key with a CVE and package selector", map[int]string{2: ":'canonical_key'", 4: ":'cve'", 5: ":'package'"}},
 		{"identity_first_miss_package", ExplainFindingIdentityFirstQuery, "identity-first read: a finding id that misses with a package", map[int]string{2: "'finding:no-such-finding'", 5: ":'package'"}},
 		{"identity_first_hit_package", ExplainFindingIdentityFirstQuery, "identity-first read: a fact id that hits with a package", map[int]string{2: ":'fact_id'", 5: ":'package'"}},
-		{"legacy_identity_miss_package", ExplainFindingQuery, "legacy selector read: a finding id that misses with a package (gate-off and subject-digest-alone calls)", map[int]string{2: "'finding:no-such-finding'", 5: ":'package'"}},
-		{"legacy_identity_hit_package", ExplainFindingQuery, "legacy selector read: a fact id that hits with a package (gate-off and subject-digest-alone calls)", map[int]string{2: ":'fact_id'", 5: ":'package'"}},
+		{"legacy_identity_miss_package", ExplainFindingQuery, "legacy selector read: a finding id that misses with a package (gate-off calls)", map[int]string{2: "'finding:no-such-finding'", 5: ":'package'"}},
+		{"legacy_identity_hit_package", ExplainFindingQuery, "legacy selector read: a fact id that hits with a package (gate-off calls)", map[int]string{2: ":'fact_id'", 5: ":'package'"}},
 		{"public_id_hit", publicID, "public finding id probe, an id that exists", map[int]string{2: ":'finding_id'"}},
 		{"public_id_miss", publicID, "public finding id probe, an id that does not exist", map[int]string{2: "'finding:no-such-finding'"}},
 	}
@@ -117,7 +117,7 @@ func TestRenderUngrantedExplainShapes(t *testing.T) {
 			if !strings.Contains(text, "PREPARE q AS") || strings.Count(text, "EXECUTE q(") != 1 {
 				t.Fatalf("shape %s did not render a PREPARE and one EXECUTE", shape.name)
 			}
-			// The legacy_* shapes time the fact-table read that stays on legacy; every other shape
+			// The legacy_* shapes time the gate-off fact-table read; every other shape
 			// reads the supports table.
 			if !strings.HasPrefix(shape.name, "legacy_") && strings.Contains(text, "fact_records AS fact\n  JOIN ingestion_scopes") {
 				t.Fatalf("shape %s still reads the finding facts as its candidate source", shape.name)

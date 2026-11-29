@@ -577,7 +577,7 @@ var migrationShippedChecksums = map[string]string{
 	// #11728: the durable owed set of the bounded maintenance reopen wave.
 	"369_deferred_maintenance_reopen_owed.sql": "ff550b5e18f301de641a9365881134aff1f409aaca382d9ce2d96a0993c5e8ab",
 	// #11370: the plain canonical-key btree behind the identity-first explain.
-	"370_supply_chain_impact_finding_supports_canonical_key_idx.sql": "13873ee27c77cb6f4d71dbc1ac2e5135c6b2ff75572f2a93132b52bd92ae651f",
+	"370_supply_chain_impact_finding_supports_canonical_key_idx.sql": "9ab1fdd40b99971565a51dac9aad076f089102cb65833940f55152abec5aae5f",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

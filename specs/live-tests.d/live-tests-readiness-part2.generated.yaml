@@ -52,7 +52,7 @@ tests:
   - file: go/internal/query/supply/chain/impact/explain_identity_first_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#11370 disposable PostgreSQL 18 proof of the identity-first ungranted explain: the legacy fact-table statement and the identity-first statement return byte-identical rows for a finding id with a package, a repository or a subject digest and no CVE or advisory (hit by fact id, hit by canonical key, miss), and stripping the authority probe from the identity-first statement diverges on the same corpus; at the 144,000-support plan corpus the plan reaches supports only through the primary key, the finding index and the migration 370 canonical-key btree with the identity as every Index Cond, and dropping that index is rejected by the same checker"
+    reason: "#11370 disposable PostgreSQL 18 proof of the identity-first ungranted explain: the legacy fact-table statement and the identity-first statement return byte-identical rows for a finding id with a package, a repository or a subject digest and no CVE or advisory (hit by fact id of a winner and of a lower copy, by canonical key, by payload finding id, miss), and stripping the authority probe, the identity_keys authority probe, the finding-id arm or the canonical-key-of-the-named-fact arm from the identity-first statement each diverges on the same corpus; at the 144,000-support plan corpus the plan reaches supports only through the primary key, the finding index and the migration 370 canonical-key btree with the identity as every Index Cond, and dropping that index is rejected by the same checker"
     runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/explain_supports_live_test.go
     tag: ~

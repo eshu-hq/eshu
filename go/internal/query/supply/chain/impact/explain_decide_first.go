@@ -111,11 +111,6 @@ var explainKeyLegs = map[explainDrivingKey][]string{
 	explainKeyAdvisory: {"fact.advisory_id = $3 AND fact.advisory_id <> ''", "fact.cve_id = $3 AND fact.cve_id <> '' AND fact.advisory_id <> $3"},
 }
 
-// best_copy takes the first authorized row of ranked_copies and carries no ORDER BY of its
-// own: it relies on the lateral nested loop reading its outer rows in the order the
-// MATERIALIZED ranked_copies CTE stored them (a LATERAL subquery with a LIMIT cannot be
-// reordered, and a CTE scan returns its tuplestore in order). The live differential pins the
-// dependency: the "ranked copies in reverse" and tie-break seeded violations change the answer.
 // buildExplainDecideFirstQuery composes the decide-first ungranted explain for one driving key.
 func buildExplainDecideFirstQuery(key explainDrivingKey) (string, error) {
 	arms, ok := explainKeyLegs[key]
@@ -147,7 +142,30 @@ identity_keys AS (
     AND fact.fact_id = $2
 ` + explainCandidateColumnPredicates() + `
 ),
-first_hit AS MATERIALIZED (
+` + explainDecideFirstDecision(winners), nil
+}
+
+func mustBuildExplainDecideFirstQuery(key explainDrivingKey) string {
+	query, err := buildExplainDecideFirstQuery(key)
+	if err != nil {
+		panic(err)
+	}
+	return supplyChainImpactReadModeSQL(query, false)
+}
+
+// explainDecideFirstDecision is the decision tail both ungranted explain
+// builders share once key_supports and identity_keys exist: first_hit and
+// second_hit decide none, one or ambiguous; ambiguous_rows returns the two hit
+// rows; ranked_copies, best_copy and source_candidates pick the best
+// authorized copy of the one key; winners is the derived winner CTE text.
+//
+// best_copy takes the first authorized row of ranked_copies and carries no ORDER BY of its
+// own: it relies on the lateral nested loop reading its outer rows in the order the
+// MATERIALIZED ranked_copies CTE stored them (a LATERAL subquery with a LIMIT cannot be
+// reordered, and a CTE scan returns its tuplestore in order). The live differential pins the
+// dependency: the "ranked copies in reverse" and tie-break seeded violations change the answer.
+func explainDecideFirstDecision(winners string) string {
+	return `first_hit AS MATERIALIZED (
   SELECT fact.fact_id, fact.canonical_key
   FROM key_supports AS fact
 ` + explainAuthorityLateral + `
@@ -202,15 +220,7 @@ SELECT finding_id, source_confidence, payload
 FROM canonical_facts
 ORDER BY finding_id ASC
 LIMIT 2
-`, nil
-}
-
-func mustBuildExplainDecideFirstQuery(key explainDrivingKey) string {
-	query, err := buildExplainDecideFirstQuery(key)
-	if err != nil {
-		panic(err)
-	}
-	return supplyChainImpactReadModeSQL(query, false)
+`
 }
 
 // The identity-first ungranted explain (#11370) answers a finding id with no
@@ -259,10 +269,11 @@ func identityFirstLegs() []string {
 }
 
 // buildExplainIdentityFirstQuery composes the identity-first ungranted
-// explain: the four identity arms above, then the decide-first tail verbatim
-// (identity_keys, first_hit, second_hit, ambiguous_rows, ranked_copies,
-// best_copy, source_candidates, winners), so the decision over the identity
-// set matches the decide-first decision over a key's set row for row.
+// explain: identity_keys, the four identity arms above, then the decision
+// tail the decide-first read uses (explainDecideFirstDecision: first_hit,
+// second_hit, ambiguous_rows, ranked_copies, best_copy, source_candidates,
+// winners), so the decision over the identity set matches the decide-first
+// decision over a key's set row for row.
 func buildExplainIdentityFirstQuery() (string, error) {
 	winners, err := deriveSupportsExplainWinners(supplyChainImpactSplitCanonicalWinnerCTEs("$13::timestamptz"))
 	if err != nil {
@@ -282,62 +293,7 @@ identity_keys AS (
 key_supports AS MATERIALIZED (
 ` + strings.Join(fence, "  UNION ALL\n") + `
 ),
-first_hit AS MATERIALIZED (
-  SELECT fact.fact_id, fact.canonical_key
-  FROM key_supports AS fact
-` + explainAuthorityLateral + `
-  WHERE ` + explainIdentityPredicate + `
-  LIMIT 1
-),
-second_hit AS MATERIALIZED (
-  SELECT fact.fact_id, fact.canonical_key
-  FROM key_supports AS fact
-` + explainAuthorityLateral + `
-  WHERE fact.canonical_key <> (SELECT first_key.canonical_key FROM first_hit AS first_key)
-    AND ` + explainIdentityPredicate + `
-  LIMIT 1
-),
-ambiguous_rows AS (
-  SELECT support.finding_id, support.source_confidence, support.payload
-  FROM (
-    SELECT hit.fact_id FROM first_hit AS hit WHERE EXISTS (SELECT 1 FROM second_hit)
-    UNION ALL
-    SELECT hit.fact_id FROM second_hit AS hit
-  ) AS decided
-  JOIN supply_chain_impact_finding_supports AS support ON support.fact_id = decided.fact_id
-),
-ranked_copies AS MATERIALIZED (
-  SELECT fact.fact_id, fact.scope_id, fact.generation_id
-  FROM key_supports AS fact
-  WHERE NOT EXISTS (SELECT 1 FROM second_hit)
-    AND fact.canonical_key = (SELECT first_key.canonical_key FROM first_hit AS first_key)
-    AND ` + explainIdentityPredicate + `
-  ORDER BY fact.priority_score DESC, fact.has_payload_finding_id DESC, fact.fact_id ASC
-),
-best_copy AS MATERIALIZED (
-  SELECT fact.fact_id
-  FROM ranked_copies AS fact
-` + explainAuthorityLateral + `
-  LIMIT 1
-),
-source_candidates AS MATERIALIZED (
-  SELECT support.fact_id, support.scope_id, support.finding_id, support.source_confidence, support.payload,
-         support.suppression_state, support.priority_score, support.has_payload_finding_id, support.canonical_key
-  FROM best_copy
-  JOIN supply_chain_impact_finding_supports AS support ON support.fact_id = best_copy.fact_id
-),` + winners + `,
-canonical_facts AS (
-  SELECT finding_id, source_confidence, payload
-  FROM canonical_winners
-  UNION ALL
-  SELECT finding_id, source_confidence, payload
-  FROM ambiguous_rows
-)
-SELECT finding_id, source_confidence, payload
-FROM canonical_facts
-ORDER BY finding_id ASC
-LIMIT 2
-`, nil
+` + explainDecideFirstDecision(winners), nil
 }
 
 // ExplainFindingIdentityFirstQuery is the ungranted finding-id explain with

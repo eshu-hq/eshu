@@ -437,7 +437,7 @@ import (
 // adds the plain canonical-key btree behind the identity-first explain, built
 // CONCURRENTLY. Count 396 is 395 plus 370.
 const (
-	goldenBootstrapDefinitionsDigest = "252182c00cdcb78f106cee3475110804f2d7db53511c711277fff39311fadfab"
+	goldenBootstrapDefinitionsDigest = "0acebbd534ba79802e00f76eb9b2ac86c7534a1b1ac3efd225d6fd094d65a856"
 	goldenBootstrapDefinitionsCount  = 396
 )
 

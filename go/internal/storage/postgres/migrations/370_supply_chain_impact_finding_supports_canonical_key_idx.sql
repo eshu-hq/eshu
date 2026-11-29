@@ -39,8 +39,8 @@
 -- A failed build leaves an INVALID index; the schema apply path drops it by
 -- name before re-running this file
 -- (concurrentIndexNamesForInvalidCleanup). The schema Job returns only after
--- the build is valid, and the reducer image that reads the index rolls out
--- after the Job. A NEW migration file per issue #7002: never edit an applied
--- migration, and never reuse this number.
+-- the build is valid, and the API and MCP images whose explain read uses the
+-- index roll out after the Job. A NEW migration file per issue #7002: never
+-- edit an applied migration, and never reuse this number.
 CREATE INDEX CONCURRENTLY IF NOT EXISTS supply_chain_impact_finding_supports_canonical_key_idx
     ON supply_chain_impact_finding_supports (canonical_key);

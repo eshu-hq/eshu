@@ -25,11 +25,12 @@ import (
 //   - Any other granted lookup drives from the grant, as two index arms, so a
 //     selector over a large grant never scans the table.
 //
-// An ungranted selector lookup that names a CVE, advisory, repository or package
-// drives from that key's own index (ExplainFindingUngrantedByKeyQuery); an ungranted
-// finding-id lookup with no CVE or advisory drives from the identity
-// (ExplainFindingIdentityFirstQuery, #11370); an ungranted lookup with neither
-// keeps the legacy read.
+// An ungranted lookup that names an image reference reads the image index
+// (ExplainFindingFromImageQuery); one that names a CVE or an advisory drives from
+// that key's own index (ExplainFindingUngrantedByKeyQuery); a finding-id lookup
+// with no CVE or advisory drives from the identity
+// (ExplainFindingIdentityFirstQuery, #11370). A lookup with none of these routes
+// to the legacy read, but ExplainSupplyChainImpact rejects it as unbounded first.
 
 // supportsExplainOverrideLateral is the operator override probe of the explain
 // reads. Unlike the list's, it returns the override payload, which the explain
@@ -189,8 +190,8 @@ const (
 // statement per driving key (explain_decide_first.go): it streams the narrow support tuples
 // of the key's own partial btree and decides none, one or ambiguous before it computes any
 // winner. Two canonical keys return the two hit rows and nothing else; one key ranks its copies
-// and runs the winner CTEs over the best authorized copy. A key without an entry has no index to
-// drive from and keeps the legacy read.
+// and runs the winner CTEs over the best authorized copy. Only CVE and advisory have an entry; every
+// other lookup routes as explainRoute decides.
 var ExplainFindingUngrantedByKeyQuery = func() map[explainDrivingKey]string {
 	queries := make(map[explainDrivingKey]string, len(explainKeyLegs))
 	for key := range explainKeyLegs {
@@ -299,10 +300,10 @@ func (s PostgresFindingStore) explainRoute(filter packet.ExplanationFilter) expl
 	} else if filter.FindingID != "" && filter.ImageRef == "" {
 		route.selector, route.selectorRoute = ExplainFindingIdentityFirstQuery, RouteSupportsSelector
 	}
-	// One exception to "the identity lookup stays legacy": a finding id that misses
-	// the public-id probe on a call that also names an image reference runs the image
-	// read. That read applies the image filter, then the identity predicate, to the
-	// image candidates, as the legacy identity read does for the same filter, so the
+	// An image reference overrides both: a finding id that misses the public-id
+	// probe on a call that also names an image reference runs the image read. That
+	// read applies the image filter, then the identity predicate, to the image
+	// candidates, as the legacy identity read does for the same filter, so the
 	// answer is the same and the call reads one model. The statement counts as
 	// supports_image; legacy counts only statements that read the fact table.
 	if filter.ImageRef != "" {

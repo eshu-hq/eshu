@@ -221,7 +221,8 @@ func TestNilInstrumentsDoNotPanic(t *testing.T) {
 // traffic still takes the legacy read. With the gate on, an ungranted selector
 // lookup that names a CVE or an advisory counts supports_selector (#10880
 // PR-C1 f), and so does a finding id with no CVE or advisory (identity-first,
-// #11370); only a subject digest alone still counts legacy.
+// #11370). A subject digest alone never reaches a read: ExplainSupplyChainImpact
+// rejects it as unbounded.
 func TestExplainCountsEachStatementByRoute(t *testing.T) {
 	t.Parallel()
 	granted := []string{"scope:a"}

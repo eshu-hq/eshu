@@ -324,7 +324,7 @@ func TestUngrantedExplainStatementsDriveFromTheirKey(t *testing.T) {
 	}
 	for _, refused := range []explainDrivingKey{"repository", "package"} {
 		if _, ok := explainKeyLegs[refused]; ok {
-			t.Fatalf("a %s-driven statement is back: it is reachable only as the identity fallback, which stays legacy", refused)
+			t.Fatalf("a %s-driven statement is back: it is reachable only as the identity fallback, which the identity-first read serves", refused)
 		}
 	}
 	for key, arms := range explainKeyLegs {

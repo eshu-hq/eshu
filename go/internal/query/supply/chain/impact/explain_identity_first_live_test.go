@@ -4,7 +4,7 @@
 package impact
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11370 disposable PostgreSQL 18 proof of the identity-first ungranted explain: the legacy fact-table statement and the identity-first statement return byte-identical rows for a finding id with a package, a repository or a subject digest and no CVE or advisory (hit by fact id, hit by canonical key, miss), and stripping the authority probe from the identity-first statement diverges on the same corpus; at the 144,000-support plan corpus the plan reaches supports only through the primary key, the finding index and the migration 370 canonical-key btree with the identity as every Index Cond, and dropping that index is rejected by the same checker
+//eshu:readiness:reason #11370 disposable PostgreSQL 18 proof of the identity-first ungranted explain: the legacy fact-table statement and the identity-first statement return byte-identical rows for a finding id with a package, a repository or a subject digest and no CVE or advisory (hit by fact id of a winner and of a lower copy, by canonical key, by payload finding id, miss), and stripping the authority probe, the identity_keys authority probe, the finding-id arm or the canonical-key-of-the-named-fact arm from the identity-first statement each diverges on the same corpus; at the 144,000-support plan corpus the plan reaches supports only through the primary key, the finding index and the migration 370 canonical-key btree with the identity as every Index Cond, and dropping that index is rejected by the same checker
 //eshu:readiness:env ESHU_GROUPED_INVENTORY_PROOF_DISPOSABLE ESHU_GROUPED_INVENTORY_PROOF_DSN
 
 import (
@@ -23,21 +23,34 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
+// identityFirstCopies are the fixture copies the identity matrix names, with the
+// payload finding id and package of each.
+var identityFirstCopies = []struct{ fact, finding, pkg string }{
+	{"fact:d1:k1:a", "finding:decide:d1:k1", "pkg:npm/k1@1.0.0"},
+	{"fact:d2:k7:b", "finding:decide:d2:k7", "pkg:npm/k7@1.0.0"},
+	{"fact:d6:k13:b", "finding:decide:d6:k13", "pkg:npm/k13@1.0.0"},
+	// The lower-ranked copy of k13: by fact id, legacy answers the k13:b
+	// winner through the canonical key of the named fact (arm 4); without
+	// that arm the read sees only k13:a and answers it.
+	{"fact:d6:k13:a", "finding:decide:d6:k13", "pkg:npm/k13@1.0.0"},
+	// Stale-generation copies only: not found with the authority probe,
+	// found without it, so the seeded violation below must diverge here.
+	{"fact:d5:k12:stale", "finding:decide:d5:k12", "pkg:npm/k12@1.0.0"},
+	// The stale copy of k1, whose other copy k1:a is authorized: legacy
+	// resolves no canonical key from an unauthorized fact and finds nothing,
+	// so an identity_keys that skips the authority probe finds k1:a instead.
+	{"fact:d1:k1:stale", "finding:decide:d1:k1", "pkg:npm/k1@1.0.0"},
+}
+
 // identityFirstRequests are the finding-id-only calls the identity-first
-// statement owns: hit by fact id, hit by canonical key, and a miss, each with
-// a package, a repository and a subject digest. The canonical keys come from
-// the supports the backfill derived, exactly as the store reads them.
+// statement owns: hit by fact id, by canonical key and by payload finding id
+// (arm 2: every copy of k13 carries finding:decide:d6:k13), and a miss, each
+// with a package, a repository and a subject digest. The canonical keys come
+// from the supports the backfill derived, exactly as the store reads them.
 func identityFirstRequests(canonicalKeys map[string]string) []packet.ExplanationFilter {
 	var requests []packet.ExplanationFilter
-	for _, copy := range []struct{ fact, pkg string }{
-		{"fact:d1:k1:a", "pkg:npm/k1@1.0.0"},
-		{"fact:d2:k7:b", "pkg:npm/k7@1.0.0"},
-		{"fact:d6:k13:b", "pkg:npm/k13@1.0.0"},
-		// Stale-generation copies only: not found with the authority probe,
-		// found without it, so the seeded violation below must diverge here.
-		{"fact:d5:k12:stale", "pkg:npm/k12@1.0.0"},
-	} {
-		for _, identity := range []string{copy.fact, canonicalKeys[copy.fact], "finding:decide:no-such-identity"} {
+	for _, copy := range identityFirstCopies {
+		for _, identity := range []string{copy.fact, canonicalKeys[copy.fact], copy.finding, "finding:decide:no-such-identity"} {
 			requests = append(requests,
 				packet.ExplanationFilter{FindingID: identity, PackageID: copy.pkg},
 				packet.ExplanationFilter{FindingID: identity, RepositoryID: decideRepository},
@@ -81,12 +94,12 @@ func TestExplainIdentityFirstEqualsLegacyLive(t *testing.T) {
 	ctx, database := openSupportsEqualityDatabaseWith(t, seedDecideFirstFixtures)
 	legacy := supplyChainImpactReadModeSQL(ExplainFindingQuery, false)
 	canonicalKeys := map[string]string{}
-	for _, fact := range []string{"fact:d1:k1:a", "fact:d2:k7:b", "fact:d6:k13:b", "fact:d5:k12:stale"} {
+	for _, copy := range identityFirstCopies {
 		var key string
-		if err := database.QueryRowContext(ctx, `SELECT canonical_key FROM supply_chain_impact_finding_supports WHERE fact_id = $1`, fact).Scan(&key); err != nil {
-			t.Fatalf("canonical key of %s: %v", fact, err)
+		if err := database.QueryRowContext(ctx, `SELECT canonical_key FROM supply_chain_impact_finding_supports WHERE fact_id = $1`, copy.fact).Scan(&key); err != nil {
+			t.Fatalf("canonical key of %s: %v", copy.fact, err)
 		}
-		canonicalKeys[fact] = key
+		canonicalKeys[copy.fact] = key
 	}
 	requests := identityFirstRequests(canonicalKeys)
 
@@ -118,19 +131,46 @@ func TestExplainIdentityFirstEqualsLegacyLive(t *testing.T) {
 		}
 	})
 
-	t.Run("seeded violation: no authority probe", func(t *testing.T) {
-		original := ExplainFindingIdentityFirstQuery
-		t.Cleanup(func() { ExplainFindingIdentityFirstQuery = original })
-		changed := strings.ReplaceAll(original, "AND scope.active_generation_id = fact.generation_id\n", "AND TRUE\n")
-		changed = strings.ReplaceAll(changed, "AND generation.status = 'active'\n", "AND TRUE\n")
-		if changed == original {
-			t.Fatal("the seeded violation changed nothing in the identity-first statement")
-		}
-		ExplainFindingIdentityFirstQuery = changed
-		if mismatches, _, _ := compare(ExplainFindingIdentityFirstQuery); len(mismatches) == 0 {
-			t.Fatal("the matrix did not catch the missing authority probe: a regression here would ship")
-		}
-	})
+	// Each seeded violation breaks one part of the statement; the matrix must
+	// diverge from legacy on every one, so a rewrite that loses that part fails
+	// here instead of in production. want names how many exact replacements the
+	// violation makes, so a renamed fragment cannot turn it into a no-op.
+	identityKeysHead := "identity_keys AS (\n  SELECT fact.canonical_key\n  FROM supply_chain_impact_finding_supports AS fact\n"
+	for name, violation := range map[string]struct {
+		edits []string // old, new pairs
+		want  int
+	}{
+		"no authority probe": {[]string{
+			"AND scope.active_generation_id = fact.generation_id\n", "AND TRUE\n",
+			"AND generation.status = 'active'\n", "AND TRUE\n",
+		}, -1},
+		"arm 2 (finding id) is FALSE": {[]string{
+			"AND fact.finding_id = $2 AND fact.finding_id <> ''", "AND FALSE",
+		}, 1},
+		"arm 4 (canonical key of the named fact) is FALSE": {[]string{
+			"AND fact.canonical_key IN (SELECT identity_key.canonical_key FROM identity_keys AS identity_key)", "AND FALSE",
+		}, 1},
+		"identity_keys without its authority probe": {[]string{
+			identityKeysHead + explainAuthorityLateral + "\n", identityKeysHead,
+		}, 1},
+	} {
+		t.Run("seeded violation: "+name, func(t *testing.T) {
+			changed := ExplainFindingIdentityFirstQuery
+			for i := 0; i < len(violation.edits); i += 2 {
+				old, replacement := violation.edits[i], violation.edits[i+1]
+				count := strings.Count(changed, old)
+				if count == 0 || (violation.want > 0 && count != violation.want) {
+					t.Fatalf("the seeded violation found %d copies of %q, want %d", count, old, violation.want)
+				}
+				changed = strings.ReplaceAll(changed, old, replacement)
+			}
+			mismatches, _, _ := compare(changed)
+			if len(mismatches) == 0 {
+				t.Fatalf("the matrix did not catch the seeded violation %q: a regression here would ship", name)
+			}
+			t.Logf("%d of %d requests diverge from legacy", len(mismatches), len(requests))
+		})
+	}
 }
 
 // identityFirstPlanUsesIdentityIndexes reports whether every supports access
