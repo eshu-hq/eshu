@@ -144,9 +144,40 @@ func supplyChainBuild(sql *audit.Recorder, graph *audit.GraphRecorder, second bo
 // reads nothing, and a read the declaration does not name. noStore names the
 // capabilities a no-store probe drives.
 func handlerProbeProblems(declared map[string][]string, noStore map[string]bool, probes []handlerProbe) []string {
+	return handlerProbeProblemsOf(declared, noStore, probes, func(i int) probeUse {
+		used, reads := handlerUsed(probes[i])
+		return probeUse{used: used, reads: reads}
+	})
+}
+
+// probeUse is one handler probe's recorded reads: the classified stores and
+// the raw read count handlerUsed returns.
+type probeUse struct {
+	used  audit.Used
+	reads int
+}
+
+// measureProbes drives each probe once. A seeded pair that checks several
+// planted declarations against one probe set measures it once and passes the
+// result to handlerProbeProblemsOf, instead of driving every handler again for
+// each declaration.
+func measureProbes(probes []handlerProbe) func(int) probeUse {
+	uses := make([]probeUse, len(probes))
+	for i, p := range probes {
+		used, reads := handlerUsed(p)
+		uses[i] = probeUse{used: used, reads: reads}
+	}
+	return func(i int) probeUse { return uses[i] }
+}
+
+// handlerProbeProblemsOf is handlerProbeProblems with the reads of probes[i]
+// supplied by use(i), so the caller decides whether to drive or reuse them.
+func handlerProbeProblemsOf(declared map[string][]string, noStore map[string]bool, probes []handlerProbe,
+	use func(int) probeUse,
+) []string {
 	var problems []string
 	kindReported := map[string]bool{}
-	for _, p := range probes {
+	for i, p := range probes {
 		stores, ok := declared[p.capability]
 		if !ok {
 			problems = append(problems, fmt.Sprintf("handler probe names capability %q, which is not in the matrix", p.capability))
@@ -164,7 +195,8 @@ func handlerProbeProblems(declared map[string][]string, noStore map[string]bool,
 					"a no-store probe needs exactly [status_fixed] or [delegated]", p.capability, stores))
 			}
 		}
-		used, reads := handlerUsed(p)
+		measured := use(i)
+		used, reads := measured.used, measured.reads
 		if fixed {
 			if reads != 0 {
 				problems = append(problems, fmt.Sprintf("%s / %s issued %d reads but declares only %s: "+

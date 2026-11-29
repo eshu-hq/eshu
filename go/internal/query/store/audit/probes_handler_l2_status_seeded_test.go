@@ -70,6 +70,9 @@ func problemsNaming(problems []string, capability string) []string {
 func TestStatusProbesCatchTheStatusFixedDeclarations(t *testing.T) {
 	declared := declaredStores(t)
 	probes := statusProbeVariants()
+	// Every check below audits the same probe set under another declaration,
+	// so the handlers are driven once and their reads reused.
+	measured := measureProbes(probes)
 
 	old := map[string][]string{}
 	noStore := map[string]bool{}
@@ -79,8 +82,8 @@ func TestStatusProbesCatchTheStatusFixedDeclarations(t *testing.T) {
 	}
 	old["operations.index_status"] = []string{statusFixed, "graph"}
 	delete(noStore, "operations.index_status")
-	ordinary := handlerProbeProblems(old, map[string]bool{}, probes)
-	asNoStore := handlerProbeProblems(old, noStore, probes)
+	ordinary := handlerProbeProblemsOf(old, map[string]bool{}, probes, measured)
+	asNoStore := handlerProbeProblemsOf(old, noStore, probes, measured)
 	for _, capability := range statusCapabilities {
 		if capability == "operations.index_status" {
 			if !slices.ContainsFunc(problemsNaming(ordinary, capability), func(p string) bool {
@@ -119,7 +122,7 @@ func TestStatusProbesCatchTheStatusFixedDeclarations(t *testing.T) {
 			planted[capability] = stores
 		}
 		planted[d.capability] = withoutStore(declared[d.capability], d.store)
-		if !slices.ContainsFunc(problemsNaming(handlerProbeProblems(planted, map[string]bool{}, probes), d.capability), func(p string) bool {
+		if !slices.ContainsFunc(problemsNaming(handlerProbeProblemsOf(planted, map[string]bool{}, probes, measured), d.capability), func(p string) bool {
 			return strings.Contains(p, d.store)
 		}) {
 			t.Errorf("RED: %s without %s passes its probes", d.capability, d.store)
@@ -139,7 +142,7 @@ func TestStatusProbesCatchTheStatusFixedDeclarations(t *testing.T) {
 			withoutSummary[capability] = withoutStore(declared[capability], summarySnapshotsStore)
 		}
 	}
-	summaryProblems := handlerProbeProblems(withoutSummary, map[string]bool{}, probes)
+	summaryProblems := handlerProbeProblemsOf(withoutSummary, map[string]bool{}, probes, measured)
 	for _, capability := range statusCapabilities {
 		if capability == "semantic_extraction.status" {
 			continue
@@ -151,7 +154,7 @@ func TestStatusProbesCatchTheStatusFixedDeclarations(t *testing.T) {
 		}
 	}
 
-	green := handlerProbeProblems(declared, noStoreCapabilities(), probes)
+	green := handlerProbeProblemsOf(declared, noStoreCapabilities(), probes, measured)
 	for _, capability := range statusCapabilities {
 		for _, problem := range problemsNaming(green, capability) {
 			t.Errorf("GREEN: %s", problem)
