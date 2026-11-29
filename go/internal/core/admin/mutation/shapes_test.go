@@ -24,14 +24,14 @@ type shapeColumn struct {
 }
 
 // manifestColumns returns every table column named by Operations,
-// AuditAppendGrants and SchemaProbeGrants, sorted and unique: exactly the
-// columns the shape table must cover.
+// AuditAppendGrants, SchemaProbeGrants and CollectorFailureReadGrants,
+// sorted and unique: exactly the columns the shape table must cover.
 func manifestColumns() []shapeColumn {
 	var manifests [][]mutation.Grant
 	for _, op := range mutation.Operations() {
 		manifests = append(manifests, op.Grants)
 	}
-	manifests = append(manifests, mutation.AuditAppendGrants(), mutation.SchemaProbeGrants())
+	manifests = append(manifests, mutation.AuditAppendGrants(), mutation.SchemaProbeGrants(), mutation.CollectorFailureReadGrants())
 	var out []shapeColumn
 	for _, grants := range manifests {
 		for _, g := range grants {

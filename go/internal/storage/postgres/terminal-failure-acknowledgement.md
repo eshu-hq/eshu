@@ -110,7 +110,9 @@ compare-and-set miss the sweep re-reads the row, and a row still not current
 with the same digest means a trigger dropped the write. Two classes remain:
 
 - An owned instance removed from the policy before the upgrade. The definer
-  disabled it, so the reader never refuses it and it is not backlog.
+  disabled it, so the single-instance read never refuses it and it is not
+  backlog. The acknowledgements read still refuses it when a hosted-sensitive
+  acknowledgement names it (rule 4 below).
 - An owned instance while the policy is no longer explicit, so the definer is
   not called. The row is enabled, the reader refuses it, and the
   `eshu_dp_collector_instance_projection_not_current_rows` gauge and the
@@ -161,6 +163,38 @@ Read the result with these rules:
    list is `terminalFailureListQuery`, and each class goes through
    `collector.BoundedFailureClassForInstance` with `extension_hosted`.
 
-`collector_instance_projection_matrix_live_test.go` runs this read under a
-column-granted role and requires it to equal `ListTerminalFailures` on
-`seedListFixture`.
+`NewProjectedTerminalFailureAckStore`
+(`collector_terminal_failure_projected.go`) is the production form of these
+rules: the same `TerminalFailureAckStore`, whose instance values come from the
+projection instead of configuration. Every other statement is core's own,
+including the acknowledgement transaction, so its role needs only the named
+columns above plus the acknowledgement table. `ResolveTarget` and the
+in-transaction re-resolve of `Acknowledge` apply rules 1 to 3: not found is
+`ErrTerminalFailureAckInstanceNotFound` (404 on the route), and a not-current
+row is `CollectorInstanceProjectionNotCurrentError`, which matches
+`ErrCollectorInstanceProjectionNotCurrent` and writes nothing. A configuration
+change by an older writer between the two resolves therefore fails the
+acknowledgement after the idempotency claim.
+
+4. `ListTerminalFailureAcks` reads an instance only for a hosted-sensitive
+   record, one whose plain and hosted bounded classes differ, by primary key
+   over the sorted distinct ids:
+
+```sql
+SELECT instance_id, collector_kind, extension_hosted, projection_current
+FROM collector_instances
+WHERE instance_id = ANY($1::text[])
+```
+
+   No row, or a row of another kind, bounds plain, as core's map miss does. A
+   current row bounds by its flag whatever its `enabled` or `deactivated_at`.
+   Any other row fails the whole read with the typed refusal. This is the
+   satellite #321 rule, so a disabled row that the fence keeps not current
+   fails this read once a hosted-sensitive acknowledgement names it.
+
+The store's statements never name configuration
+(`collector_terminal_failure_projected_test.go`). Its live proof runs it as a
+column-granted role and requires all four methods to equal the configured
+store (`collector_terminal_failure_projected_live_test.go`), and
+`collector_instance_projection_matrix_live_test.go` runs its list on
+`seedListFixture` under the reader grant above.

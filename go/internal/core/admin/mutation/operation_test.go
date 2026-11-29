@@ -29,6 +29,7 @@ func TestOperationsListsOnlyProvenOperations(t *testing.T) {
 		path string
 	}{
 		{mutation.WorkflowRetireUnclaimed, "workflow_retire_unclaimed", "/api/v0/admin/workflow-retire-unclaimed"},
+		{mutation.CollectorFailuresAcknowledge, "collector_failures_acknowledge", "/api/v0/admin/collector-failures/acknowledge"},
 		{mutation.Replay, "replay", "/api/v0/admin/replay"},
 		{mutation.Reopen, "reopen", "/api/v0/admin/reopen"},
 	}

@@ -181,8 +181,9 @@ WHERE n.nspname = 'public' AND c.relname = 'workflow_work_items' AND t.tgname = 
 	}
 }
 
-// requireTriggerAccounting fails unless the non-internal UPDATE triggers on
-// every table the manifest updates are exactly the manifest's Trigger set.
+// requireTriggerAccounting fails unless the non-internal INSERT triggers on
+// every table the manifest inserts into, and the UPDATE triggers on every
+// table it updates, are exactly the manifest's Trigger set.
 func requireTriggerAccounting(t *testing.T, db *liveDatabase, grants []mutation.Grant) {
 	t.Helper()
 	var declared, found []string
@@ -190,12 +191,19 @@ func requireTriggerAccounting(t *testing.T, db *liveDatabase, grants []mutation.
 		if g.Trigger != "" && !slices.Contains(declared, g.Trigger) {
 			declared = append(declared, g.Trigger)
 		}
-		if g.Privilege != mutation.PrivilegeUpdate {
+		// pg_trigger.tgtype: bit 4 fires on INSERT, bit 16 on UPDATE.
+		var event int
+		switch g.Privilege {
+		case mutation.PrivilegeInsert:
+			event = 4
+		case mutation.PrivilegeUpdate:
+			event = 16
+		default:
 			continue
 		}
 		rows, err := db.admin.QueryContext(db.ctx, `SELECT t.tgname FROM pg_trigger AS t
 JOIN pg_class AS c ON c.oid = t.tgrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace
-WHERE n.nspname = $1 AND c.relname = $2 AND NOT t.tgisinternal AND (t.tgtype & 16) <> 0`, g.Schema, g.Table)
+WHERE n.nspname = $1 AND c.relname = $2 AND NOT t.tgisinternal AND (t.tgtype & $3) <> 0`, g.Schema, g.Table, event)
 		if err != nil {
 			t.Fatalf("list triggers on %s: %v", g.Table, err)
 		}
@@ -216,7 +224,7 @@ WHERE n.nspname = $1 AND c.relname = $2 AND NOT t.tgisinternal AND (t.tgtype & 1
 	slices.Sort(declared)
 	slices.Sort(found)
 	if !slices.Equal(declared, found) {
-		t.Fatalf("UPDATE triggers %v, manifest covers %v: reassess the manifest under a generic plan", found, declared)
+		t.Fatalf("INSERT and UPDATE triggers %v, manifest covers %v: reassess the manifest under a generic plan", found, declared)
 	}
 }
 

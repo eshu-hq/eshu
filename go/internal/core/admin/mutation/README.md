@@ -31,13 +31,16 @@ scaffold keys each pool by the same operation name this package uses.
 | `Grant`, `Privilege`, `ObjectKind` | One privilege on one object; `Grant.Statement` renders it |
 | `Operation`, `OperationID`, `Operations` | The registry of operations with a live least-privilege proof |
 | `WorkflowRetireUnclaimed`, `MountWorkflowRetireUnclaimed` | The never-claimed work item retirement (eshu-hq/eshu-api#336) |
+| `CollectorFailuresAcknowledge`, `MountCollectorFailuresAcknowledge` | The collector terminal-failure acknowledgement (eshu-hq/eshu-api#320) |
+| `NewCollectorFailureReader`, `CollectorFailureReadGrants` | The read-only store of the two collector-failure reads (#321, #322) and its role's manifest |
 | `Replay`, `MountReplay` | The terminal fact work item replay (eshu-hq/eshu-api#331) |
 | `Reopen`, `MountReopen` | The completed reducer and shared-projection work reopen (eshu-hq/eshu-api#330) |
 | `AuditAppendGrants` | The manifest of the separate audit role |
 | `ProbeSchema`, `SchemaProbeGrants`, `ErrSchemaProbeInput` | The read-only schema probe and the rows every probed role also holds |
 | `SchemaReport`, `SchemaFinding`, `SchemaVerdict`, `SchemaFindingKind` | The probe's result, as data |
 
-`Operations`, `AuditAppendGrants` and `SchemaProbeGrants` return deep copies.
+`Operations`, `AuditAppendGrants`, `CollectorFailureReadGrants` and
+`SchemaProbeGrants` return deep copies.
 
 ## Manifests
 
@@ -70,6 +73,48 @@ is applied in every target environment. The row carries
 row. On a database whose `eshu_schema_migrations` ledger records 372, the
 live proof requires the retire to succeed without the row. A last subtest
 puts back 260's unscoped trigger and requires the row again.
+
+`collector_failures_acknowledge` (POST
+`/api/v0/admin/collector-failures/acknowledge`, audits):
+
+| Object | Privilege | Columns | Needed by |
+| --- | --- | --- | --- |
+| schema `public` | USAGE | | every statement |
+| `collector_instances` | SELECT | `collector_kind`, `deactivated_at`, `enabled`, `extension_hosted`, `instance_id`, `projection_current`, `scan_interval_ns` | the projected instance read, before the claim and in the transaction |
+| `workflow_work_items` | SELECT | `collector_instance_id`, `collector_kind`, `last_failure_class`, `last_failure_operation`, `scope_id`, `status`, `updated_at`, `work_item_id` | the failure target read and its resolved-by probe |
+| `collector_terminal_failure_acknowledgements` | INSERT | `acknowledged_at`, `actor_class`, `actor_id_hash`, `collector_instance_id`, `collector_kind`, `correlation_id`, `failure_at`, `failure_class`, `reason`, `scope_id`, `work_item_id` | the upsert |
+| `collector_terminal_failure_acknowledgements` | SELECT | the same 11 columns | the upsert's conflict target and `EXCLUDED` reads |
+| `collector_terminal_failure_acknowledgements` | UPDATE | `acknowledged_at`, `actor_class`, `actor_id_hash`, `correlation_id`, `failure_at`, `failure_class`, `reason`, `work_item_id` | the upsert's `DO UPDATE` |
+| `admin_replay_requests` | INSERT | `created_at`, `idempotency_key`, `request_fingerprint`, `status` | the ledger claim |
+| `admin_replay_requests` | SELECT | `idempotency_key`, `replayed_count`, `request_fingerprint`, `status`, `work_item_ids` | the claim's RETURNING clause, the duplicate load, the finalize predicate |
+| `admin_replay_requests` | UPDATE | `completed_at`, `replayed_count`, `status`, `work_item_ids` | the finalize |
+
+The store is `storage/postgres.NewProjectedTerminalFailureAckStore`: core's
+acknowledgement store and transaction, with each instance's window and hosted
+flag read from the migration 367 projection, so the role never reads
+`configuration`. The ledger is core's admin store; one role and one pool serve
+both. No trigger fires on either written table. The upsert's `ON CONFLICT DO
+UPDATE` reads every `EXCLUDED` column, so the role can read the `reason` and
+`actor_id_hash` it writes (measured: removing any of the 11 SELECT columns
+fails the upsert with 42501 under a generic plan). It cannot read
+`configuration`, the projection digest or version, `last_failure_message`,
+`last_failure_status_code`, or the ledger's `reason_code`, `created_at` and
+`completed_at`, and it can delete nothing. The body's `idempotency_key` stays
+mandatory.
+
+Collector-failure reader (`CollectorFailureReadGrants`, not an operation; the
+store is `NewCollectorFailureReader`):
+
+| Object | Privilege | Columns | Needed by |
+| --- | --- | --- | --- |
+| schema `public` | USAGE | | every statement |
+| `collector_instances` | SELECT | the same 7 columns as the acknowledge row | the single-instance read and the hosted-sensitive acknowledgement read |
+| `workflow_work_items` | SELECT | the same 8 columns as the acknowledge row | the failure list |
+| `collector_terminal_failure_acknowledgements` | SELECT | `acknowledged_at`, `actor_class`, `collector_instance_id`, `collector_kind`, `correlation_id`, `failure_at`, `failure_class`, `reason`, `scope_id`, `work_item_id` | the acknowledgement list and the list's cover predicate |
+
+The reader holds SELECT only and never `actor_id_hash`. It is built without a
+transaction beginner, so it cannot acknowledge. A nil pool returns a literal
+nil, so apilib's nil-store 503 applies. The host owns any standby check.
 
 `replay` (POST `/api/v0/admin/replay`, audits):
 
@@ -208,7 +253,8 @@ the probe can make one report mix two instants.
 ### Regenerating the shapes
 
 `shapes_generated.go` holds exactly the columns `Operations`,
-`AuditAppendGrants` and `SchemaProbeGrants` name. Regenerate it after a
+`AuditAppendGrants`, `CollectorFailureReadGrants` and `SchemaProbeGrants`
+name. Regenerate it after a
 manifest or a migration changes one of them, and on any rebase conflict.
 Never edit or hand-merge it:
 
@@ -228,15 +274,32 @@ go test -count=1 -run TestRelationShapesRegenerateLive ./internal/core/admin/mut
   a scoped token, a browser session, or a shared context without all
   scopes. Neither path runs SQL or appends audit.
 - A grant the role lacks at request time fails the statement with SQLSTATE
-  42501. The handler answers 500, changes no row, and appends no audit
-  event: core's admission pin lists a store failure as a silent path.
+  42501 and the handler answers 500. The retire changes no row and appends
+  no audit event: core's admission pin lists a store failure as a silent
+  path. The acknowledgement's durable state depends on the stage that
+  failed, as the live proof checks:
+
+  | Stage | Answer | Audit | Durable state |
+  | --- | --- | --- | --- |
+  | Resolve denied, or projection not current | 500 | `ack_failed` | nothing written, key unused |
+  | Claim denied | 500 | none | nothing written |
+  | Upsert denied | 500 | `ack_failed` | ledger row `in_progress`; a same-key retry answers 409 |
+  | Finalize denied | 500 | none | acknowledgement committed, ledger row `in_progress` |
+  | Duplicate load denied | first 200, same-key retry 500 | `ack_recorded` for the first | acknowledgement and completed ledger row |
+
+  An older writer that changes an instance's configuration between the
+  pre-claim resolve and the in-transaction resolve makes the second refuse:
+  500 after the claim, key consumed. A not-current refusal on this route is
+  visible as the 500, the `ack_failed` audit row, the span error and the
+  coordinator's not-current gauge; no log line names the instance.
 - The guard trigger's privilege need depends on the plan shape. A custom
   plan folds its registration subquery away; a generic plan keeps it. Under
   the default `plan_cache_mode=auto` PostgreSQL can move to a generic plan
   once statistics or repeated runs favor it (seen after an ANALYZE), so a
   role missing that row can work on a fresh database and fail later.
 - The trigger function `mark_scanner_image_target_attempt` has no pinned
-  search path. A writer pool must keep `search_path` at `public`.
+  search path, and every store statement names its tables unqualified. A
+  writer or reader pool must keep `search_path` at `public`.
 - Replay and reopen share `admin_replay_requests`. A key either one used
   answers 409 on the other, and ledger rows never expire.
 - A misprovisioned replay role can fail after the requeue: a missing
@@ -253,14 +316,13 @@ go test -count=1 -run TestRelationShapesRegenerateLive ./internal/core/admin/mut
 - The reopen role can write `ingestion_scopes.ingested_at`; it needs that
   only for the fence's row lock. Such a write would also fire the
   SECURITY DEFINER `scanner_advisory_scope_authority_epoch` trigger.
-- Core's statements name tables without a schema, so a writer pool must
-  keep `public` on its `search_path`.
 - No replay or reopen manifest row depends on the plan mode; the proofs
   still run sufficiency in all three modes.
 - No new metric, span, or log key. The retire counter
-  `eshu_dp_workflow_unclaimed_retired_total`, the reducer requeue counter
-  `eshu_dp_reducer_requeue_total` (reasons `admin_replay`, `admin_reopen`)
-  and their log lines come from the store; the replay handler's
+  `eshu_dp_workflow_unclaimed_retired_total`, the acknowledgement outcome
+  counter, the reducer requeue counter `eshu_dp_reducer_requeue_total`
+  (reasons `admin_replay`, `admin_reopen`) and their log lines come from
+  core's stores; the replay handler's
   `eshu_dp_superseded_generation_fence_total` comes from the handler. All
   reach the host through `Deps.Instruments`.
 

@@ -93,6 +93,7 @@ func TestManifestRetiredRowsNameEmbeddedMigrations(t *testing.T) {
 		sweep(string(op.ID), op.Grants)
 	}
 	sweep("audit append", mutation.AuditAppendGrants())
+	sweep("collector failure read", mutation.CollectorFailureReadGrants())
 	want := []retired{{
 		manifest:  string(mutation.WorkflowRetireUnclaimed),
 		table:     "scanner_advisory_public_registrations",

@@ -456,9 +456,9 @@
 // coordinator. RepairCollectorInstanceProjections is a single-row
 // compare-and-set sweep of rows whose generated projection_current flag is
 // false; a miss whose row is unchanged counts as suppressed by a row trigger,
-// not raced. A satellite reader granted only the projection columns refuses an
-// enabled live row that is not current. See
-// terminal-failure-acknowledgement.md (#11715).
+// not raced. NewProjectedTerminalFailureAckStore reads only the projection
+// columns and refuses an enabled live row that is not current. See
+// terminal-failure-acknowledgement.md (#11715, #11666).
 //
 // SupplyChainImpactSupportsBackfill fills supply_chain_impact_finding_supports
 // and sets the readiness marker only after a verification found no live finding

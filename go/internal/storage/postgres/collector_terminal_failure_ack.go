@@ -89,9 +89,10 @@ type TerminalFailureAckListFilter = apilibadmin.TerminalFailureAckListFilter
 // terminal failures (#8830). The status read in
 // workflowCollectorTerminalFailuresQuery consumes the rows.
 type TerminalFailureAckStore struct {
-	db       db.ExecQueryer
-	beginner db.Beginner
-	now      func() time.Time
+	db        db.ExecQueryer
+	beginner  db.Beginner
+	now       func() time.Time
+	instances terminalFailureInstanceSource
 }
 
 // The store satisfies the read-only apilib port the terminal-failure reads
@@ -102,7 +103,71 @@ var _ apilibadmin.TerminalFailureReadStore = (*TerminalFailureAckStore)(nil)
 // writes in a transaction opened by beginner, stamping acknowledgements with
 // the wall clock.
 func NewTerminalFailureAckStore(database db.ExecQueryer, beginner db.Beginner) *TerminalFailureAckStore {
-	return &TerminalFailureAckStore{db: database, beginner: beginner, now: func() time.Time { return time.Now().UTC() }}
+	return &TerminalFailureAckStore{
+		db: database, beginner: beginner, now: func() time.Time { return time.Now().UTC() },
+		instances: configuredTerminalFailureInstances{},
+	}
+}
+
+// ackInstanceValues is what a terminal-failure read takes from one
+// collector instance: the scan interval that sizes its window, and whether it
+// is extension-hosted, which bounds its failure classes.
+type ackInstanceValues struct {
+	scanInterval    time.Duration
+	extensionHosted bool
+}
+
+// terminalFailureInstanceSource reads the instance values the store needs.
+// Core derives them from collector_instances.configuration; a reader without
+// that column reads the migration 367 projection instead
+// (collector_terminal_failure_projected.go). Both run on the queryer they are
+// given, so the acknowledgement transaction re-reads on its own connection.
+type terminalFailureInstanceSource interface {
+	// activeInstance returns the enabled, non-deactivated instance of the
+	// kind, or found false when there is none.
+	activeInstance(ctx context.Context, queryer db.Queryer, kind, instanceID string) (ackInstanceValues, bool, error)
+	// hostedFlags returns, index for index, the hosted flag each record's
+	// raw class is bounded with.
+	hostedFlags(ctx context.Context, queryer db.Queryer, records []TerminalFailureAckRecord, rawClasses []string) ([]bool, error)
+}
+
+// configuredTerminalFailureInstances derives the instance values from the
+// stored configuration through listCoordinatorCollectorInstances, as the
+// status read does.
+type configuredTerminalFailureInstances struct{}
+
+func (configuredTerminalFailureInstances) activeInstance(ctx context.Context, queryer db.Queryer, kind, instanceID string) (ackInstanceValues, bool, error) {
+	instances, err := listCoordinatorCollectorInstances(ctx, queryer)
+	if err != nil {
+		return ackInstanceValues{}, false, err
+	}
+	for _, instance := range instances {
+		if instance.InstanceID == instanceID && instance.CollectorKind == kind &&
+			instance.Enabled && instance.DeactivatedAt.IsZero() {
+			return ackInstanceValues{scanInterval: instance.ScanInterval, extensionHosted: instance.ExtensionHosted}, true, nil
+		}
+	}
+	return ackInstanceValues{}, false, nil
+}
+
+// hostedFlags bounds a record by its own instance, as the status read and the
+// runtime gauge do (#8951); a record whose instance is gone keeps the
+// kind-only reading, because no stored configuration says it was
+// extension-hosted.
+func (configuredTerminalFailureInstances) hostedFlags(ctx context.Context, queryer db.Queryer, records []TerminalFailureAckRecord, _ []string) ([]bool, error) {
+	instances, err := listCoordinatorCollectorInstances(ctx, queryer)
+	if err != nil {
+		return nil, err
+	}
+	hosted := make(map[[2]string]bool, len(instances))
+	for _, instance := range instances {
+		hosted[[2]string{instance.CollectorKind, instance.InstanceID}] = instance.ExtensionHosted
+	}
+	flags := make([]bool, len(records))
+	for i := range records {
+		flags[i] = hosted[[2]string{records[i].CollectorKind, records[i].InstanceID}]
+	}
+	return flags, nil
 }
 
 // terminalFailureAckTargetQuery reads the newest unresolved failed_terminal row
@@ -248,23 +313,14 @@ func (s *TerminalFailureAckStore) resolveTarget(ctx context.Context, queryer db.
 	if req.CollectorKind == "" || req.InstanceID == "" || req.ScopeID == "" {
 		return TerminalFailureAckTarget{}, errors.New("collector kind, instance id, and scope id are required")
 	}
-	instances, err := listCoordinatorCollectorInstances(ctx, queryer)
+	instance, found, err := s.instances.activeInstance(ctx, queryer, req.CollectorKind, req.InstanceID)
 	if err != nil {
 		return TerminalFailureAckTarget{}, err
-	}
-	var scanInterval time.Duration
-	var extensionHosted, found bool
-	for _, instance := range instances {
-		if instance.InstanceID == req.InstanceID && instance.CollectorKind == req.CollectorKind &&
-			instance.Enabled && instance.DeactivatedAt.IsZero() {
-			scanInterval, extensionHosted, found = instance.ScanInterval, instance.ExtensionHosted, true
-			break
-		}
 	}
 	if !found {
 		return TerminalFailureAckTarget{}, ErrTerminalFailureAckInstanceNotFound
 	}
-	cutoff := terminalFailureCutoff(s.now(), scanInterval)
+	cutoff := terminalFailureCutoff(s.now(), instance.scanInterval)
 	rows, err := queryer.QueryContext(ctx, terminalFailureAckTargetQuery, req.CollectorKind, req.InstanceID, req.ScopeID, cutoff)
 	if err != nil {
 		return TerminalFailureAckTarget{}, fmt.Errorf("read collector terminal failure acknowledgement target: %w", err)
@@ -285,7 +341,7 @@ func (s *TerminalFailureAckStore) resolveTarget(ctx context.Context, queryer db.
 		return TerminalFailureAckTarget{}, fmt.Errorf("read collector terminal failure acknowledgement target: %w", err)
 	}
 	target.FailureAt = target.FailureAt.UTC()
-	target.FailureClass = collector.BoundedFailureClassForInstance(req.CollectorKind, target.rawClass, extensionHosted)
+	target.FailureClass = collector.BoundedFailureClassForInstance(req.CollectorKind, target.rawClass, instance.extensionHosted)
 	target.FailureOperation = collector.BoundedFailureOperation(operation)
 	return target, nil
 }
@@ -314,22 +370,14 @@ func (s *TerminalFailureAckStore) ListTerminalFailureAcks(ctx context.Context, f
 	if len(records) == 0 {
 		return records, nil
 	}
-	// The record rows are closed before the registry read so both reads can
-	// share one connection. A record bounds its class by its own instance, as
-	// the status read and the runtime gauge do (#8951); a record whose
-	// instance is gone keeps the kind-only reading, because no stored
-	// configuration says it was extension-hosted.
-	instances, err := listCoordinatorCollectorInstances(ctx, s.db)
+	// The record rows are closed before the instance read so both reads can
+	// share one connection.
+	hosted, err := s.instances.hostedFlags(ctx, s.db, records, rawClasses)
 	if err != nil {
 		return nil, err
 	}
-	hosted := make(map[[2]string]bool, len(instances))
-	for _, instance := range instances {
-		hosted[[2]string{instance.CollectorKind, instance.InstanceID}] = instance.ExtensionHosted
-	}
 	for i := range records {
-		records[i].FailureClass = collector.BoundedFailureClassForInstance(
-			records[i].CollectorKind, rawClasses[i], hosted[[2]string{records[i].CollectorKind, records[i].InstanceID}])
+		records[i].FailureClass = collector.BoundedFailureClassForInstance(records[i].CollectorKind, rawClasses[i], hosted[i])
 	}
 	return records, nil
 }

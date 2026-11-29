@@ -66,8 +66,8 @@ Operator retirement also removes the repository's derived scopes and refuses a s
 interval projection of each configuration, `ReconcilePublicAdvisoryRegistrations`
 sends the same projection so migration 368's protected reconcile writes it on
 public-advisory-owned rows, and `RepairCollectorInstanceProjections` repairs rows
-another writer left stale, so a satellite reader never needs `configuration`:
-[`terminal-failure-acknowledgement.md`](terminal-failure-acknowledgement.md) (#11715).
+another writer left stale, so `NewProjectedTerminalFailureAckStore` never needs
+`configuration`: [`terminal-failure-acknowledgement.md`](terminal-failure-acknowledgement.md).
 
 High-signal invariants for this package:
 

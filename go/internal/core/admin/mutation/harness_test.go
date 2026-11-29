@@ -15,6 +15,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -40,6 +41,10 @@ var liveScenarios = map[mutation.OperationID]liveScenario{
 	mutation.WorkflowRetireUnclaimed: {
 		mount: mutation.MountWorkflowRetireUnclaimed,
 		proof: TestWorkflowRetireUnclaimedLeastPrivilegeLive,
+	},
+	mutation.CollectorFailuresAcknowledge: {
+		mount: mutation.MountCollectorFailuresAcknowledge,
+		proof: TestCollectorFailuresAcknowledgeLeastPrivilegeLive,
 	},
 	mutation.Replay: {mount: mutation.MountReplay, proof: TestReplayLeastPrivilegeLive},
 	mutation.Reopen: {mount: mutation.MountReopen, proof: TestReopenLeastPrivilegeLive},
@@ -147,10 +152,19 @@ func (db *liveDatabase) createRole(t *testing.T, grants []mutation.Grant) string
 // the given plan_cache_mode, and proves it is not a superuser session.
 func (db *liveDatabase) rolePool(t *testing.T, role, mode string) *sql.DB {
 	t.Helper()
+	return db.tracedRolePool(t, role, mode, nil)
+}
+
+// tracedRolePool is rolePool with a pgx query tracer on every connection,
+// so a proof can see the SQLSTATE of a statement whose error the handler
+// keeps behind a fixed 500 body. A nil tracer traces nothing.
+func (db *liveDatabase) tracedRolePool(t *testing.T, role, mode string, tracer pgx.QueryTracer) *sql.DB {
+	t.Helper()
 	cfg, err := pgx.ParseConfig(db.dsn)
 	if err != nil {
 		t.Fatalf("parse disposable DSN: %v", err)
 	}
+	cfg.Tracer = tracer
 	cfg.RuntimeParams["role"] = role
 	cfg.RuntimeParams["plan_cache_mode"] = mode
 	cfg.RuntimeParams["search_path"] = "public"
@@ -167,6 +181,32 @@ func (db *liveDatabase) rolePool(t *testing.T, role, mode string) *sql.DB {
 		t.Fatalf("role pool runs as %q superuser=%s plan_cache_mode=%s, want %q off %s", currentUser, superuser, planMode, role, mode)
 	}
 	return pool
+}
+
+// sqlStateRecorder is a pgx query tracer that records the SQLSTATE of every
+// failed statement on its pool.
+type sqlStateRecorder struct {
+	mu     sync.Mutex
+	states []string
+}
+
+func (r *sqlStateRecorder) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	return ctx
+}
+
+func (r *sqlStateRecorder) TraceQueryEnd(_ context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
+	if state := sqlState(data.Err); state != "" {
+		r.mu.Lock()
+		r.states = append(r.states, state)
+		r.mu.Unlock()
+	}
+}
+
+// seen reports whether any recorded statement failed with one of states.
+func (r *sqlStateRecorder) seen(states ...string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.ContainsFunc(r.states, func(s string) bool { return slices.Contains(states, s) })
 }
 
 // sqlState returns the SQLSTATE of a PostgreSQL error anywhere in err's

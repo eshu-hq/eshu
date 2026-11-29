@@ -123,23 +123,14 @@ func (s *TerminalFailureAckStore) ListTerminalFailures(ctx context.Context, filt
 	}
 	limit = min(limit, maxTerminalFailureListLimit)
 
-	instances, err := listCoordinatorCollectorInstances(ctx, s.db)
+	instance, found, err := s.instances.activeInstance(ctx, s.db, kind, instanceID)
 	if err != nil {
 		return TerminalFailureListPage{}, err
-	}
-	var scanInterval time.Duration
-	var extensionHosted, found bool
-	for _, instance := range instances {
-		if instance.InstanceID == instanceID && instance.CollectorKind == kind &&
-			instance.Enabled && instance.DeactivatedAt.IsZero() {
-			scanInterval, extensionHosted, found = instance.ScanInterval, instance.ExtensionHosted, true
-			break
-		}
 	}
 	if !found {
 		return TerminalFailureListPage{}, nil
 	}
-	cutoff := terminalFailureCutoff(s.now(), scanInterval)
+	cutoff := terminalFailureCutoff(s.now(), instance.scanInterval)
 	rows, err := s.db.QueryContext(ctx, terminalFailureListQuery, kind, instanceID, cutoff, filter.Cursor, limit+1)
 	if err != nil {
 		return TerminalFailureListPage{}, fmt.Errorf("list collector terminal failures: %w", err)
@@ -168,7 +159,7 @@ func (s *TerminalFailureAckStore) ListTerminalFailures(ctx context.Context, filt
 			page.Truncated = true
 			continue
 		}
-		item.FailureClass = collector.BoundedFailureClassForInstance(kind, rawClass, extensionHosted)
+		item.FailureClass = collector.BoundedFailureClassForInstance(kind, rawClass, instance.extensionHosted)
 		item.FailureOperation = collector.BoundedFailureOperation(operation)
 		item.FailedAt = item.FailedAt.UTC()
 		if acknowledgedAt != nil {
