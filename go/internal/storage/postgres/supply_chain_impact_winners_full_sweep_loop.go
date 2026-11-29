@@ -225,11 +225,18 @@ func winnersFullSweepAbortCause(err error) string {
 
 // retryBudget decides whether a failed step is retried: only a batch abort on
 // statement_timeout or the step deadline, at half the budget, while the
-// budget is above the floor. It logs and counts each halving. When it does
+// budget is above the floor and the call's own context is live. It logs and
+// counts each halving. When it does
 // not retry it returns the error the call reports: err itself, or for an
 // abort at the floor err wrapped with the statement_timeout failure class
 // and its cause.
 func (l winnersFullSweepLoop) retryBudget(ctx context.Context, err error, budget int64) (int64, bool, error) {
+	// A 57014 the caller's own cancellation raised (shutdown, a lost
+	// lease) is the call's error, never a slow batch: no halving is logged
+	// or counted (review P3-2).
+	if ctx.Err() != nil {
+		return budget, false, err
+	}
 	cause := winnersFullSweepAbortCause(err)
 	if cause == "" {
 		return budget, false, err

@@ -65,7 +65,7 @@ next tick, on any pod, resumes at the persisted cursor.
 | Signal | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_batch_duration_seconds` | histogram | none | Wall time of one committed batch transaction: staging fold, range probe, rank, apply, cursor advance and commit. Every sweep transaction must stay at or under 60 s. The budget adapts toward 20 s, so p99 near 20 s is normal and p99 near 60 s means batches are at the statement guard. |
-| `eshu_dp_supply_chain_impact_winners_full_sweep_lock_wait_seconds` | histogram | `outcome` | Time one sweep call spent retrying the resweep advisory lock. `claimed` means a step ran after the wait. `busy` means the call gave the tick back after three tries, and the next tick resumes at the cursor. A steady `busy` rate during a roll means an older binary's single-transaction full holds the lock. |
+| `eshu_dp_supply_chain_impact_winners_full_sweep_lock_wait_seconds` | histogram | `outcome` | Time one sweep call spent retrying the resweep advisory lock. `claimed` means a step ran after the wait. `busy` means the call gave the tick back after three tries, and the next tick resumes at the cursor. One maintainer call drives a sweep from start to finish, and the winners partition lease (60 s) is not renewed while it runs, so on a reducer with more than one replica the other pods enter sweep calls and record `busy` on every tick. A steady `busy` rate during a sweep is normal. It means trouble only when the sweep also stops making progress (see below). |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_starts_total` | counter | `restart` | Sweeps started. `restart="true"` means a running sweep was replaced and its cursor discarded. That happens for a sweep of an older contract, a flipped supports-ready gate, or a watermark that moved mid-sweep (a binary that does not read the sweep row wrote the table). |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_finishes_total` | counter | none | Sweeps whose final transaction committed the watermark and contract stamp. |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_budget_halvings_total` | counter | `cause` | Batches that aborted and retried the same cursor at half the budget. `statement_timeout` means a statement hit the 60 s guard. `step_deadline` means the whole batch transaction passed 55 s. |
@@ -95,9 +95,21 @@ All lines carry `full_id`.
   `supply_chain_impact_winners_full_sweep` has `s_start` set, and
   `batches_done`, `copies_scanned` and the cursor columns show progress. They
   survive a roll, and the two progress gauges read them.
-- **The sweep never finishes.** Look at `starts_total{restart="true"}`. A
-  rising count means something keeps replacing the sweep: a moved watermark
-  during a mixed-binary roll, or a gate that flips.
+- **Is the sweep stuck?** Do not judge by `lock_wait{outcome="busy"}` or
+  `skips_total{reason="lock_busy"}`: other replicas record those on every
+  tick while one pod drives the sweep. A healthy sweep shows
+  `full_sweep_batches_done` and `full_sweep_copies_scanned` rising and new
+  `batch_duration_seconds` samples. A stuck sweep shows those flat while
+  `full_sweep_in_progress` stays 1. Then read the driving pod's log lines:
+  - a halving or floor ERROR line means slow batches (next item);
+  - a WARN restart or abort line means the sweep was replaced or stopped;
+  - nothing at all, with every pod recording `busy`, means another lock
+    holder (for example an older binary's single-transaction full during a
+    roll). `pg_locks` on the resweep advisory key names it.
+- **The sweep never finishes.** Look at `starts_total{restart="true"}` and
+  `aborts_total`. A rising count means something keeps replacing or
+  stopping the sweep: a moved watermark during a mixed-binary roll, or a
+  gate that flips.
 - **Batches are slow.** A batch p99 above 20 s halves the budget on the next
   batch, down to the 2,500-copy floor. A rising `budget_halvings_total` means
   batches abort and retry. If batches abort at the floor, the call fails with

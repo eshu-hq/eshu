@@ -110,7 +110,7 @@ func (m SupplyChainImpactWinnersMaintainer) runContractTick(ctx context.Context)
 				m.Instruments.RecordSupplyChainImpactWinnersStandDown(ctx)
 			}
 			if err == nil && committed {
-				m.Instruments.RecordSupplyChainImpactWinnersFullResweep(ctx, telemetry.SupplyChainImpactWinnersFullReasonSupportsReady)
+				m.Instruments.RecordSupplyChainImpactWinnersFullResweep(ctx, fullResweepReason(result, telemetry.SupplyChainImpactWinnersFullReasonSupportsReady))
 				if m.Logger != nil {
 					m.Logger.InfoContext(ctx, "supply chain impact winners full resweep ran: the supports table became ready after the last committed resweep")
 				}

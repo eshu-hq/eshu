@@ -363,6 +363,9 @@ func TestFinishWinnersFullSweepDrainsRecordedScopeMarksBeforeTheStamp(t *testing
 		t.Fatalf("scope drain must recheck the version, lock in key order and carry the NVD trip tally")
 	}
 	r := out.Result
+	if r.FullSweepReason != "keyed_cap" {
+		t.Fatalf("final result FullSweepReason = %q, want the sweep row's start reason keyed_cap", r.FullSweepReason)
+	}
 	if r.Identifiers != 11 || r.TriggerCaptured.Activation != 4 || r.TriggerCaptured.Scanner != 2 {
 		t.Fatalf("final result identifiers %d captured %+v; want 11 marks with activation 4, scanner 2", r.Identifiers, r.TriggerCaptured)
 	}

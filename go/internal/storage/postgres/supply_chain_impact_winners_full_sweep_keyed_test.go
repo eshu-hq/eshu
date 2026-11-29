@@ -19,7 +19,7 @@ import (
 func TestResweepWinnersKeyedOverCapStartsTheSweep(t *testing.T) {
 	t.Parallel()
 
-	tx := &phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000}
+	tx := &phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000, gateReady: true}
 	store, _ := newPhaseStore(t, tx)
 	if _, err := store.ResweepWinnersKeyed(context.Background()); err != nil {
 		t.Fatalf("ResweepWinnersKeyed() error = %v", err)
@@ -100,5 +100,29 @@ func TestResweepWinnersKeyedContinuesARunningSweep(t *testing.T) {
 		if slices.Contains(tx.queries, startWinnersFullSweepSQL) {
 			t.Fatalf("%s: a keyed tick started a sweep without the cap", name)
 		}
+	}
+}
+
+// TestResweepWinnersKeyedOverCapClosedGateStartsNothing pins review P3-1:
+// the keyed-cap start reads the supports-ready gate under the lock, in the
+// tick transaction, and on a closed gate (a flip after the maintainer's
+// pre-lease read) it starts no sweep, records no scope set and commits
+// nothing: the tick reports Skipped with SupportsNotReady.
+func TestResweepWinnersKeyedOverCapClosedGateStartsNothing(t *testing.T) {
+	t.Parallel()
+
+	tx := &phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000}
+	store, _ := newPhaseStore(t, tx)
+	got, err := store.ResweepWinnersKeyed(context.Background())
+	if err != nil || !got.Skipped || !got.SupportsNotReady {
+		t.Fatalf("closed-gate over-cap tick = %+v, %v; want Skipped with SupportsNotReady", got, err)
+	}
+	for _, forbidden := range []string{startWinnersFullSweepSQL, recordWinnersFullSweepScopeMarksSQL, deleteWinnersKeyedAllDirtySQL} {
+		if slices.Contains(tx.queries, forbidden) {
+			t.Fatalf("closed-gate over-cap tick ran %.60s", strings.TrimSpace(forbidden))
+		}
+	}
+	if !slices.Contains(tx.queries, supplyChainImpactSupportsReadySQL) {
+		t.Fatalf("the keyed-cap start did not read the gate under the lock")
 	}
 }

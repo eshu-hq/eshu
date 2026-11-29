@@ -267,5 +267,6 @@ func winnersFullSweepResult(sweep winnersFullSweep, scopeTally winnersCaptureTal
 		Inserted: c.Inserted, Updated: c.Updated, Deleted: c.Deleted, Unchanged: c.Unchanged,
 		Identifiers:     tally.total(),
 		TriggerCaptured: tally.triggerSources(),
+		FullSweepReason: sweep.Reason,
 	}
 }

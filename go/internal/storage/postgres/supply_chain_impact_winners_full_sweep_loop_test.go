@@ -272,3 +272,34 @@ func sweepGauge(t *testing.T, reader *sdkmetric.ManualReader, name string) int64
 	t.Fatalf("gauge %s not recorded", name)
 	return 0
 }
+
+// TestWinnersFullSweepLoopDoesNotHalveOnParentCancellation pins review P3-2:
+// a batch whose 57014 comes from the caller's own cancellation (shutdown) is
+// the call's error, never a budget halving: no retry, no halving count.
+func TestWinnersFullSweepLoopDoesNotHalveOnParentCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	instruments, reader := newWakeMetrics(t)
+	calls := 0
+	loop := winnersFullSweepLoop{
+		step: func(context.Context, int64) (winnersFullSweepOutcome, error) {
+			calls++
+			cancel()
+			return winnersFullSweepOutcome{}, &winnersFullSweepBatchError{
+				FullID: 1, Batch: 1,
+				Err: &pgconn.PgError{Code: "57014", Message: "canceling statement due to user request"},
+			}
+		},
+		pinned: 4 * WinnersFullSweepMinCopies, deadline: winnersFullSweepStepDeadline,
+		instruments: instruments, logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	if _, err := loop.run(ctx); err == nil {
+		t.Fatal("run = nil error, want the cancelled batch's error")
+	}
+	if calls != 1 {
+		t.Fatalf("steps = %d, want 1 (no retry after the caller cancelled)", calls)
+	}
+	if n := sweepHalvings(t, reader, telemetry.SupplyChainImpactWinnersFullSweepHalvingStatementTimeout); n != 0 {
+		t.Fatalf("halvings = %d, want 0 for a parent cancellation", n)
+	}
+}

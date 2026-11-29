@@ -327,7 +327,7 @@ and `sub_signal_rekey_rows_tombstoned`.
 | `eshu_dp_supply_chain_impact_winners_last_commit_timestamp_seconds` | gauge | `path` | Unix time of the last resweep this instance committed, by path. It is the commit time, not the watermark value the resweep stamped. No value until the path first commits. |
 | `eshu_dp_supply_chain_impact_winners_audit_last_success_age_seconds` | gauge | none | Seconds since this instance last completed an audit pass, repairs found or not. It has no value until the first completed pass in this process and resets on a roll, so a backstop that never runs shows as an absent series, not a climbing one: alert on its absence together with `staged_audit_deferrals_total{reason="budget"}`. Under the staged sweep (#11131) a pass is a completed sweep: ranges alone do not reset it. |
 | `eshu_dp_supply_chain_impact_winners_contract_version` | gauge | `kind` | The stored contract version (`stored`, 0 when none is recorded) and this binary's (`binary`), from the last contract read. |
-| `eshu_dp_supply_chain_impact_winners_full_resweeps_total` | counter | `reason` | Fulls this instance committed, by start reason (a tick that did not claim the lease, or was skipped or found current, adds nothing, #11177): `no_watermark` (no resweep had committed), `contract_version` (stored version NULL or lower), `keyed_cap` (a keyed tick fell back past the cap), `supports_ready` (the supports table became ready after the last committed resweep, #10880 PR-C1). The bounded full's batch, lock-wait, start and finish signals are on [Bounded Full Winners Sweep](supply-chain-impact-winners-full-sweep.md). |
+| `eshu_dp_supply_chain_impact_winners_full_resweeps_total` | counter | `reason` | Fulls this instance committed, by start reason. A bounded full sweep (#11119) is counted once, by the instance whose tick commits its final stamp, under the reason recorded when the sweep started, even when another route finishes it (a tick that did not claim the lease, or was skipped or found current, adds nothing, #11177): `no_watermark` (no resweep had committed), `contract_version` (stored version NULL or lower), `keyed_cap` (a keyed tick past the cap started the bounded full sweep), `supports_ready` (the supports table became ready after the last committed resweep, #10880 PR-C1). The bounded full's batch, lock-wait, start and finish signals are on [Bounded Full Winners Sweep](supply-chain-impact-winners-full-sweep.md). |
 | `eshu_dp_supply_chain_impact_winners_stand_downs_total` | counter | none | Ticks this instance stood down because the stored contract is newer than its binary, at the tick's decision read or, for a keyed tick or a `supports_ready` full, at the re-read under the resweep lock. Any rate means mixed binaries. |
 | `eshu_dp_supply_chain_impact_winners_supports_not_ready_total` | counter | `path` | Maintainer ticks and audit ticks refused because the supports table the maintainer's inputs read is not ready (the backfill marker incomplete, a marker for a higher contract version, or the old-writer fence set), by path `full`, `keyed` or `audit` (#10880 PR-C1). A refused tick claims no lease, writes nothing and leaves the watermark alone. A count that keeps rising after a roll means the supports backfill has not completed; the first ready tick after such a period runs one full (`full_resweeps_total{reason="supports_ready"}`). |
 | `supply chain impact winners maintainer waiting` | warn log | none | Logged once when the maintainer starts waiting for the supports table (the refused ticks above); a matching info log marks the resume. |
@@ -441,10 +441,11 @@ No label carries a canonical key, scope, repository, or CVE.
 - `resweep_in_flight_age_seconds{path="full"}` climbing toward the usual full
   duration is a full in progress. A keyed in-flight age past a few minutes is a
   stuck tick, before it commits or fails.
-- A `path="full"` sample with `full_resweeps_total{reason="keyed_cap"}` means a
-  keyed tick passed the cap and fell back. Read `keys_per_sweep` to see how many keys
-  it held, and check what wrote that many changes at once (for example a mass
-  re-ingest or a retirement purge).
+- A `full_resweeps_total{reason="keyed_cap"}` sample means a keyed tick passed
+  the cap and started the bounded full sweep, which has now finished (see the
+  [full sweep](supply-chain-impact-winners-full-sweep.md) page). Check what
+  wrote that many changes at once (for example a mass re-ingest or a
+  retirement purge).
 - A rising `eshu_dp_supply_chain_impact_winners_chunked_ticks_total` with a
   falling `dirty_log_depth` is a backlog draining in bounded ticks: healthy. A
   rising chunked-ticks counter with a flat or climbing depth means arrivals

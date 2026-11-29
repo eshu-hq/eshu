@@ -11,8 +11,7 @@
    (bounded 40P01/40001 retry; helpers in `projector_queue_scan.go`), and
    `projector_queue_ack.go` — `Ack`; the atomic, lock-timeout-bounded ack transaction is the most sensitive path
    in this package
-4. `go/internal/storage/postgres/projector_queue_sql.go` — projector claim,
-   stale-generation coalescing, duplicate-lease reclaim, and lifecycle SQL
+4. `go/internal/storage/postgres/projector_queue_sql.go` — projector claim, stale-generation coalescing, duplicate-lease reclaim, and lifecycle SQL
 5. `go/internal/storage/postgres/facts.go` — `upsertFacts`,
    `deduplicateEnvelopes`, `sanitizeJSONB`; understand the batching and
    deduplication constraints before changing fact write paths
@@ -22,11 +21,8 @@
    collector aggregates
 7. `go/internal/storage/postgres/schema.go` — `BootstrapDefinitions`,
    `ApplyDefinitions`; DDL ordering and idempotency rules
-8. `go/internal/storage/postgres/cloud/aws/pagination_checkpoint.go` — AWS
-   checkpoint fencing and stale-generation expiry
-9. `go/internal/storage/postgres/cloud/aws/scan_status.go` and
-   `status_aws_cloud.go` — AWS scanner status persistence and admin status
-   projection
+8. `go/internal/storage/postgres/cloud/aws/pagination_checkpoint.go` — AWS checkpoint fencing and stale-generation expiry
+9. `go/internal/storage/postgres/cloud/aws/scan_status.go` and `status_aws_cloud.go` — AWS scanner status persistence and admin status projection
 
 ## Invariants this package enforces
 

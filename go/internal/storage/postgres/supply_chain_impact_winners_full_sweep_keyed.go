@@ -23,7 +23,8 @@ import (
 //     running sweep of a newer target stands the tick down.
 //   - Rule B (keyed cap): a tick whose admitted window expands past the
 //     keyed cap deletes no admitted row and runs no rebuild. In the same
-//     transaction it starts the sweep by compare-and-set (reason keyed_cap,
+//     transaction it re-reads the supports-ready gate (a closed gate starts
+//     nothing) and starts the sweep by compare-and-set (reason keyed_cap,
 //     S_start the tick stamp, the scope-mark set recorded), commits, and
 //     continues in the driver. A current-contract sweep may start only in
 //     the transaction that proved its reason under the lock.
@@ -93,10 +94,11 @@ func (s SupplyChainImpactWinnersStore) keyedTickSweepExclusion(
 
 // startKeyedCapSweep applies rule B after runKeyedOrFull found the admitted
 // window over the keyed cap: in the tick transaction, which still holds the
-// lock and deleted no admitted row, it starts the sweep at S_start = the tick
-// stamp, records the scope-mark set, commits, and continues the sweep in the
-// driver. A lost compare-and-set rolls back (the caller's deferred rollback)
-// and returns Skipped.
+// lock and deleted no admitted row, it re-reads the supports-ready gate, starts
+// the sweep at S_start = the tick stamp, records the scope-mark set, commits,
+// and continues the sweep in the driver. A closed gate (Skipped with
+// SupportsNotReady) and a lost compare-and-set both roll back through the
+// caller's deferred rollback and start nothing.
 func (s SupplyChainImpactWinnersStore) startKeyedCapSweep(
 	ctx context.Context,
 	tx db.Transaction,
@@ -107,9 +109,16 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweep(
 		started  *winnersFullSweep
 		recorded int64
 		stored   supplychaincore.SupplyChainImpactWinnersContract
+		ready    bool
 	)
 	if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseSweepStart, func() error {
+		// The maintainer read the gate before the lease; a gate that
+		// closed since then must not get a start committed (the next step
+		// would only abort it), so the start re-reads it under the lock.
 		var err error
+		if ready, err = SupplyChainImpactSupportsReady(ctx, tx); err != nil || !ready {
+			return err
+		}
 		if sweep, err = readWinnersFullSweep(ctx, tx); err != nil {
 			return err
 		}
@@ -124,6 +133,10 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweep(
 		return err
 	}); err != nil {
 		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+	}
+	if !ready {
+		s.Instruments.RecordSupplyChainImpactWinnersFullSweepSkipped(ctx, telemetry.SupplyChainImpactWinnersFullSweepSkipSupportsNotReady)
+		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, SupportsNotReady: true}, nil
 	}
 	if started == nil {
 		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true}, nil

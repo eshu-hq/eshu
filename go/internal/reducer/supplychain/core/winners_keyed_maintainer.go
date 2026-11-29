@@ -263,14 +263,14 @@ func (m SupplyChainImpactWinnersMaintainer) runDecidedContractTick(ctx context.C
 			return result, contract, false, nil
 		}
 		if err == nil && !result.Skipped && result.Path == telemetry.SupplyChainImpactWinnersPathFull {
-			m.Instruments.RecordSupplyChainImpactWinnersFullResweep(ctx, telemetry.SupplyChainImpactWinnersFullReasonKeyedCap)
+			m.Instruments.RecordSupplyChainImpactWinnersFullResweep(ctx, fullResweepReason(result, telemetry.SupplyChainImpactWinnersFullReasonKeyedCap))
 		}
 		return result, contract, false, err
 	default:
 		var committed bool
 		result, committed, err = m.runTick(ctx, winnersTickGuardedFull)
 		if err == nil && committed {
-			m.Instruments.RecordSupplyChainImpactWinnersFullResweep(ctx, reason)
+			m.Instruments.RecordSupplyChainImpactWinnersFullResweep(ctx, fullResweepReason(result, reason))
 			if m.Logger != nil {
 				m.Logger.InfoContext(ctx, "supply chain impact winners full resweep recorded the contract",
 					slog.String("reason", reason),

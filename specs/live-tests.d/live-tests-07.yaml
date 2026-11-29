@@ -990,17 +990,17 @@ tests:
   - file: go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_halving_live_test.go
     tag: ~
     class: dedicated_ci
-    reason: "#11119 round 3: reducer-contention enrolled 1 named Go test via the WinnersFullSweep alternation in the -run filter of the reducer-contention gate workflow: batches above the floor abort with a real server-side statement_timeout (SQLSTATE 57014), retry the same cursor at half the budget, and the call commits at the floor and heals to the supports oracle; the live run against disposable PostgreSQL 18 is pending"
+    reason: "#11119 round 3: reducer-contention enrolled 1 named Go test via the WinnersFullSweep alternation in the -run filter of the reducer-contention gate workflow: batches above the floor abort with a real server-side statement_timeout (SQLSTATE 57014), retry the same cursor at half the budget, and the call commits at the floor and heals to the supports oracle; the coordinator's round-4 -race run against disposable PostgreSQL 18.6 passed"
     runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_parity_live_test.go
     tag: ~
     class: dedicated_ci
-    reason: "#11119: reducer-contention enrolled 2 named Go tests via the WinnersFullSweep alternation in the -run filter of the reducer-contention gate workflow: the bounded full sweep parity oracle against the single-statement supports winner select at budgets 1, 7, 50, 1000 and adaptive, and resume plus two-store compare-and-set race, each with the supports gate asserted open up front; the live run against disposable PostgreSQL 18 is pending"
+    reason: "#11119: reducer-contention enrolled 2 named Go tests via the WinnersFullSweep alternation in the -run filter of the reducer-contention gate workflow: the bounded full sweep parity oracle against the single-statement supports winner select at budgets 1, 7, 50, 1000 and adaptive, and resume plus two-store compare-and-set race, each with the supports gate asserted open up front; the coordinator's round-4 -race run against disposable PostgreSQL 18.6 passed"
     runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_routes_live_test.go
     tag: ~
     class: dedicated_ci
-    reason: "#11119 round 4: reducer-contention enrolled 3 named Go tests via the WinnersFullSweep alternation in the -run filter of the reducer-contention gate workflow: a closed gate writes nothing and the reopened gate starts a new sweep from a NULL cursor, the keyed cap starts and continues the sweep with recorded scope-mark coverage, and the supports-ready full runs as the sweep and is discharged by last_full_s_start; the live run against disposable PostgreSQL 18 is pending"
+    reason: "#11119 round 4: reducer-contention enrolled 3 named Go tests via the WinnersFullSweep alternation in the -run filter of the reducer-contention gate workflow: a closed gate writes nothing and the reopened gate starts a new sweep from a NULL cursor, the keyed cap starts and continues the sweep with recorded scope-mark coverage, and the supports-ready full runs as the sweep and is discharged by last_full_s_start; the coordinator's round-4 -race run against disposable PostgreSQL 18.6 passed"
     runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_winners_stored_arm_live_test.go
     tag: ~

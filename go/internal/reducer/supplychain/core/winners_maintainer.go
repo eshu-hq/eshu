@@ -130,6 +130,12 @@ type SupplyChainImpactWinnersResweep struct {
 	// ...PathKeyed. It is empty for a result from a rebuilder that predates the
 	// keyed resweep (#9805), which the maintainer reads as full.
 	Path string
+	// FullSweepReason is the start reason of the bounded full sweep whose
+	// final stamp this result reports (#11119: contract_version,
+	// no_watermark, supports_ready or keyed_cap). A sweep can start on one
+	// route and finish on another, so the full-resweep counter is labelled
+	// by this reason when it is set. It is empty on every other result.
+	FullSweepReason string
 	// Identifiers is the number of dirty-log marks (dirty_version sums, #10827)
 	// a keyed tick consumed, or the full resweep drained (#11117: staged rows
 	// count one mark each), and Keys the number of canonical keys a keyed tick
@@ -425,4 +431,14 @@ func (m SupplyChainImpactWinnersMaintainer) wait(ctx context.Context, d time.Dur
 	case <-timer.C:
 		return nil
 	}
+}
+
+// fullResweepReason is the reason label of a committed full: the bounded
+// sweep's start reason when the store reports one (a sweep can start on one
+// route and finish on another, #11119), else the route that ran it.
+func fullResweepReason(r SupplyChainImpactWinnersResweep, route string) string {
+	if r.FullSweepReason != "" {
+		return r.FullSweepReason
+	}
+	return route
 }

@@ -107,6 +107,9 @@ type phaseFakeTx struct {
 	// arguments.
 	sweepPeek []any
 	startArgs []any
+	// gateReady scripts the supports-ready gate read (#11119: the keyed-cap
+	// start reads it under the lock); false reads as a closed gate.
+	gateReady bool
 }
 
 func (tx *phaseFakeTx) step(query string) error {
@@ -201,7 +204,7 @@ func (tx *phaseFakeTx) QueryContext(_ context.Context, query string, args ...any
 	case applyWinnersFullChunkSQL:
 		return &phaseFakeRows{row: []any{int64(1), int64(0), int64(0), int64(0)}}, nil
 	case supplyChainImpactSupportsReadySQL:
-		return &phaseFakeRows{row: []any{false}}, nil
+		return &phaseFakeRows{row: []any{tx.gateReady}}, nil
 	case selectWinnersFullChunkPageSQL:
 		return &phaseFakeRows{}, nil
 	case stampWinnersFullWatermarkSQL:
@@ -313,7 +316,7 @@ func TestResweepWinnersKeyedRecordsOneSamplePerPhase(t *testing.T) {
 			// commits; the continued sweep's step transaction (closed gate
 			// in this fake) adds the second rollback.
 			name:          "over the cap starts the bounded full sweep",
-			tx:            phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000},
+			tx:            phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000, gateReady: true},
 			want:          []string{"claim", "collapse", "consume", "build_idents", "sweep_start", "commit"},
 			wantRollbacks: 2,
 		},
@@ -494,7 +497,7 @@ func TestResweepWinnersKeyedRecordsTheTimeOfAFailedPhase(t *testing.T) {
 				tx.consumed = 0
 			}
 			if tt.overCap {
-				tx.identifier, tx.stored = defaultWinnersKeyedMaxIdentifiers+1, 1000000
+				tx.identifier, tx.stored, tx.gateReady = defaultWinnersKeyedMaxIdentifiers+1, 1000000, true
 			}
 			if tt.name == "commit" {
 				tx.commitErr = errors.New("commit failed")
@@ -582,7 +585,7 @@ func TestResweepWinnersKeyedReadsTickClockBeforeAdmission(t *testing.T) {
 	}{
 		{"idle tick stamps S", phaseFakeTx{claimed: true}},
 		{"drained keyed tick stamps S", phaseFakeTx{claimed: true, consumed: 3, identifier: 3, stored: 100}},
-		{"over-cap sweep start reads S once", phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000}},
+		{"over-cap sweep start reads S once", phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000, gateReady: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
