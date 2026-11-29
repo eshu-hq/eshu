@@ -32,8 +32,15 @@ import (
 // code under the stated grants, not that a deployed login carries them.
 
 const (
-	roleWriteStopKind      = "reducer_supply_chain_impact_finding"
-	roleWriteStopOtherKind = "reducer_container_image_identity"
+	roleWriteStopKind = "reducer_supply_chain_impact_finding"
+	// roleWriteStopOtherKind is a kind no fact_records trigger fires for. It was
+	// reducer_container_image_identity, whose trigger (migration 092) runs as the
+	// caller (SECURITY INVOKER) and reads container_image_identity_scope_state and
+	// fact_work_items: the proof role holds neither grant, so the insert failed with
+	// 42501 on that table before this proof reached the stop. That is a grant of
+	// another reducer domain, not this contract; the INSERT privilege on
+	// fact_records is what the control write proves.
+	roleWriteStopOtherKind = "reducer_other_finding"
 	roleWriteStopInsert    = `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
     observed_at, ingested_at, is_tombstone, payload, fencing_token)
@@ -47,6 +54,16 @@ func TestSupplyChainImpactSupportsFactWriteStopAsRuntimeWriterLive(t *testing.T)
 	ctx, admin, worker := proof.ctx, proof.admin, proof.worker
 
 	t.Run("a finding fact write is refused by the trigger, not by a missing privilege", func(t *testing.T) {
+		// The control write of another kind passes its foreign keys, which the
+		// finding write never reached: the stop's BEFORE trigger refuses first.
+		now := time.Now().UTC().Truncate(time.Second)
+		mustExecProofRow(t, ctx, admin, `INSERT INTO ingestion_scopes
+			(scope_id, scope_kind, source_system, source_key, collector_kind,
+			 partition_key, observed_at, ingested_at, status, payload)
+			VALUES ('role-scope','container_image','synthetic','role-scope','synthetic','role-scope',$1,$1,'active','{}'::jsonb)`, now)
+		mustExecProofRow(t, ctx, admin, `INSERT INTO scope_generations
+			(generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
+			VALUES ('role-generation','role-scope','synthetic',$1,$1,'active',$1,'{}'::jsonb)`, now)
 		// The role may write another kind: the refusal below is the trigger's.
 		if _, err := worker.ExecContext(ctx, roleWriteStopInsert, "role-other-kind", roleWriteStopOtherKind); err != nil {
 			t.Fatalf("runtime-writer insert of another fact kind: %v (the role lacks the fact_records grant, so a refusal below would prove nothing)", err)
