@@ -138,11 +138,12 @@ func wiredSummaryStatusReader(sql *audit.Recorder) status.Reader {
 // configuration: the first wiring state leaves it zero, as BuildCoreRouter
 // does when the binary passes none, and wiredStatusHandlerState sets it in the
 // second. NarrationPosture is a function BuildCoreRouter assigns through
-// router.Status after the StatusHandler literal, a field assignment
-// productionPorts does not parse; the probes drive it nil and set.
+// router.Status after the StatusHandler literal; productionPorts sees that
+// assignment through routerFieldLiteral, so the port table lists it as omitted.
+// The probes drive it nil and set.
 const (
 	statusGovernanceNotAStore = "configuration, not a store: zero in the first wiring state, set from " +
 		"GovernanceStatusConfigFromEnv in the second (wiredStatusHandlerState)"
-	statusNarrationPostureUnset = "assigned on router.Status after the literal (BuildCoreRouter), not in it; a " +
-		"function, not a store, driven nil and set by wiredStatusHandlerState"
+	statusNarrationPostureUnset = "a function, not a store, assigned on router.Status after the literal " +
+		"(BuildCoreRouter); driven nil and set by wiredStatusHandlerState"
 )

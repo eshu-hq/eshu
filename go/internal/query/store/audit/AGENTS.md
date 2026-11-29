@@ -1,6 +1,7 @@
 # Agent instructions: audit
 
-Read `doc.go` and `README.md` first.
+Read `doc.go` and `README.md` first, and `PROBES.md` before touching a
+handler probe, the port or route guard, the tool replay, or a no-store probe.
 
 ## Invariants
 

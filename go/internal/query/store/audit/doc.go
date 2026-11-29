@@ -48,6 +48,8 @@
 // hand-written probe drives (a repository name selector that falls back to the
 // graph) cannot read an undeclared store unnoticed. Other argument values, a
 // real cursor and the reads listed under the README's limits are not replayed.
+// README.md holds the classifier, the waivers and the limits; PROBES.md holds
+// the handler-probe, wiring, route coverage, tool replay and no-store detail.
 //
 // Query text is built at init from package variables and helper calls, and a
 // fact kind often arrives only as a bind argument, so the recorded statement is

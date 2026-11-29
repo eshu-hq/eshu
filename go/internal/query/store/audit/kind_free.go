@@ -28,7 +28,16 @@ type kindFreeRead struct {
 
 // kindFreeReads is the pinned list of kind-free reads. Each entry needs a
 // reason, and the kind canary fails on an entry no probe exercises.
-var kindFreeReads = []kindFreeRead{}
+var kindFreeReads = []kindFreeRead{
+	{
+		// storage/postgres/delta_union_completeness.go, deltaUnionActiveFactsQuery.
+		statement: "scope_generations AS g USING (scope_id, generation_id)",
+		alias:     "fr",
+		reason: "The delta-union completeness check compares the ACTIVE fact set to the graph and needs rows " +
+			"of every fact kind of the wanted generations (apilib/admin/deltaunion_expectations.go:137-216), " +
+			"so its fact read carries no kind predicate.",
+	},
+}
 
 // everyKindEvidence marks the evidence of a pinned kind-free read.
 const everyKindEvidence = " [no fact_kind restriction: every kind]"

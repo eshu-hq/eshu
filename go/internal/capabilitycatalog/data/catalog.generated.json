@@ -1069,7 +1069,7 @@
     {
       "capability": "ask.natural_language_answer",
       "answering_stores": [
-        "status_fixed"
+        "delegated"
       ],
       "display_name": "Ask Eshu Natural-Language Answer",
       "owner_package": "internal/ask",
