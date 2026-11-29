@@ -172,6 +172,7 @@ a table it inserts into, and require each one to be named by a
 | `fact_work_items_enforce_cross_scope_required_replay` | when | when | needs `old.status` claimed or running |
 | `fact_work_items_enforce_provenance_edge_identity_upgrade` | when | when | needs `old.status` claimed or running |
 | `fact_work_items_require_provenance_edge_identity_update` | fires | when | the body only sets `NEW.provenance_edge_identity_upgrade_required`; reopen's domains are outside its list |
+| `ingestion_scopes_advisory_catalog_dirty_capture` | | columns | `UPDATE OF active_generation_id` (it also fires on INSERT and DELETE, which reopen never runs) |
 | `ingestion_scopes_container_image_identity_state_reset` | | columns | `UPDATE OF active_generation_id` |
 | `ingestion_scopes_winners_dirty_capture` | | columns | `UPDATE OF active_generation_id` |
 | `scanner_advisory_scope_authority_epoch` | | definer | SECURITY DEFINER |

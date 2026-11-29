@@ -75,9 +75,11 @@ var replayTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, map[
 // submodule_pin reducer rows, outside the provenance trigger's domain list.
 // On ingestion_scopes the role holds UPDATE(ingested_at) for the fence's row
 // lock only; an UPDATE of that column would fire the definer-rights epoch
-// trigger and none of the active_generation_id triggers.
+// trigger and none of the active_generation_id triggers (the advisory
+// catalog capture, migration 375, is one of them).
 var reopenTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, map[string]triggerExemption{
 	"fact_work_items.fact_work_items_require_provenance_edge_identity_update": {kind: exemptWhen, def: requireProvenanceUpdateDef},
+	"ingestion_scopes.ingestion_scopes_advisory_catalog_dirty_capture":        {kind: exemptColumns},
 	"ingestion_scopes.ingestion_scopes_container_image_identity_state_reset":  {kind: exemptColumns},
 	"ingestion_scopes.ingestion_scopes_winners_dirty_capture":                 {kind: exemptColumns},
 	"ingestion_scopes.scanner_advisory_scope_authority_epoch":                 {kind: exemptDefiner},
