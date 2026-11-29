@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11715 disposable PostgreSQL 18 proof of the collector_instances projection's fail-closed freshness and repair: against a frozen copy of the pre-#11715 upsert, an old writer that changes configuration or inserts a row leaves projection_current false with stale values kept, an old rewrite of the same configuration or a deactivation by either binary keeps it true, a wrong projection_version or a direct INSERT without a projection is not current, and a direct write of projection_current is refused; the repair sweep makes every such row current and a second pass is a no-op; a configuration change that holds the row lock makes the sweep's compare-and-set wait, re-check, and match no row, and a retry with the new digest repairs it; and the collector-failure list computed under a column-granted reader role from the projection equals ListTerminalFailures on seedListFixture and fails closed on a row that is not current; isolated bootstrapped database per test; wall time is logged, not gated
+//eshu:readiness:reason #11715 disposable PostgreSQL 18 proof of the collector_instances projection's fail-closed freshness and repair: against a frozen copy of the pre-#11715 upsert, an old writer that changes configuration or inserts a row leaves projection_current false with stale values kept, an old rewrite of the same configuration or a deactivation by either binary keeps it true, a wrong projection_version or a direct INSERT without a projection is not current, and a direct write of projection_current is refused; the repair sweep makes every such row current and a second pass is a no-op; a configuration change that holds the row lock makes the sweep's compare-and-set wait, re-check, and match no row, and a retry with the new digest repairs it; and NewProjectedTerminalFailureAckStore listing under a column-granted reader role equals ListTerminalFailures on seedListFixture and fails closed on a row that is not current; isolated bootstrapped database per test; wall time is logged, not gated
 //eshu:readiness:env ESHU_POSTGRES_DSN
 
 import (
@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
-	"github.com/eshu-hq/eshu/go/internal/status/collector"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -218,61 +218,19 @@ func TestCollectorInstanceProjectionRepairCompareAndSetRaceLive(t *testing.T) {
 	t.Logf("compare-and-set race: waited %s on the row lock, then matched no row", got.waited)
 }
 
-// errProjectionNotCurrent is the reference reader's fail-closed refusal.
-var errProjectionNotCurrent = errors.New("collector instance projection is not current")
+// connQueryer runs a store on one pinned connection, so the store reads as
+// the role the connection SET ROLE to.
+type connQueryer struct{ conn *sql.Conn }
 
-// referenceProjectedTerminalFailureList is the documented satellite read
-// (terminal-failure-acknowledgement.md): the instance lookup reads only granted
-// projection columns, an enabled live row that is not current is a store
-// error, and the list statement is core's own with the window from the
-// projected interval.
-func referenceProjectedTerminalFailureList(ctx context.Context, conn *sql.Conn, kind, instanceID string, asOf time.Time) (TerminalFailureListPage, error) {
-	var enabled bool
-	var deactivatedAt sql.NullTime
-	var hosted sql.NullBool
-	var intervalNS sql.NullInt64
-	var current bool
-	err := conn.QueryRowContext(ctx, `SELECT enabled, deactivated_at, extension_hosted, scan_interval_ns, projection_current
-FROM collector_instances WHERE instance_id = $1 AND collector_kind = $2`, instanceID, kind).
-		Scan(&enabled, &deactivatedAt, &hosted, &intervalNS, &current)
-	if errors.Is(err, sql.ErrNoRows) {
-		return TerminalFailureListPage{}, nil
-	}
-	if err != nil {
-		return TerminalFailureListPage{}, err
-	}
-	if !enabled || deactivatedAt.Valid {
-		return TerminalFailureListPage{}, nil
-	}
-	if !current || !hosted.Valid {
-		return TerminalFailureListPage{}, errProjectionNotCurrent
-	}
-	cutoff := terminalFailureCutoff(asOf, time.Duration(intervalNS.Int64))
-	rows, err := conn.QueryContext(ctx, terminalFailureListQuery, kind, instanceID, cutoff, "", defaultTerminalFailureListLimit+1)
-	if err != nil {
-		return TerminalFailureListPage{}, err
-	}
-	defer func() { _ = rows.Close() }()
-	var page TerminalFailureListPage
-	for rows.Next() {
-		var item TerminalFailureListItem
-		var rawClass, operation string
-		var acknowledgedAt *time.Time
-		if err := rows.Scan(&item.ScopeID, &rawClass, &operation, &item.FailedAt, &item.WorkItemID, &item.Acknowledged, &acknowledgedAt); err != nil {
-			return TerminalFailureListPage{}, err
-		}
-		item.FailureClass = collector.BoundedFailureClassForInstance(kind, rawClass, hosted.Bool)
-		item.FailureOperation = collector.BoundedFailureOperation(operation)
-		item.FailedAt = item.FailedAt.UTC()
-		if acknowledgedAt != nil {
-			item.AcknowledgedAt = acknowledgedAt.UTC()
-		}
-		page.Items = append(page.Items, item)
-	}
-	return page, rows.Err()
+func (c connQueryer) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	return c.conn.QueryContext(ctx, query, args...)
 }
 
-// terminalFailureReaderGrants are the column grants the reference list needs
+func (c connQueryer) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return c.conn.ExecContext(ctx, query, args...)
+}
+
+// terminalFailureReaderGrants are the column grants the projected list needs
 // beyond collector_instances. last_failure_message and
 // last_failure_status_code carry provider text and are not granted.
 var terminalFailureReaderGrants = []string{
@@ -294,12 +252,15 @@ func TestCollectorInstanceProjectionTerminalFailureListEqualsCoreLive(t *testing
 		t.Fatalf("last_failure_message under the reader role: err = %v, want 42501", err)
 	}
 	core := f.ackStore()
+	projected := NewProjectedTerminalFailureAckStore(connQueryer{conn: reader}, nil)
+	projected.now = func() time.Time { return f.asOf }
 	for _, instance := range []string{"li", "twin", "off", "gone", "nope"} {
-		want, err := core.ListTerminalFailures(f.ctx, TerminalFailureListFilter{CollectorKind: "security_alert", InstanceID: instance})
+		filter := TerminalFailureListFilter{CollectorKind: "security_alert", InstanceID: instance}
+		want, err := core.ListTerminalFailures(f.ctx, filter)
 		if err != nil {
 			t.Fatalf("ListTerminalFailures(%s) error = %v", instance, err)
 		}
-		got, err := referenceProjectedTerminalFailureList(f.ctx, reader, "security_alert", instance, f.asOf)
+		got, err := projected.ListTerminalFailures(f.ctx, filter)
 		if err != nil {
 			t.Fatalf("projected list(%s) error = %v", instance, err)
 		}
@@ -310,7 +271,7 @@ func TestCollectorInstanceProjectionTerminalFailureListEqualsCoreLive(t *testing
 	// A configuration change by a writer without the projection fails the
 	// satellite read closed instead of serving the stale window.
 	f.exec(`UPDATE collector_instances SET configuration = '{"scan_interval": "6h"}'::jsonb WHERE instance_id = 'li'`)
-	if _, err := referenceProjectedTerminalFailureList(f.ctx, reader, "security_alert", "li", f.asOf); !errors.Is(err, errProjectionNotCurrent) {
+	if _, err := projected.ListTerminalFailures(f.ctx, TerminalFailureListFilter{CollectorKind: "security_alert", InstanceID: "li"}); !errors.Is(err, ErrCollectorInstanceProjectionNotCurrent) {
 		t.Fatalf("projected list on a stale row: err = %v, want the fail-closed refusal", err)
 	}
 }
