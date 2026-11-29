@@ -162,18 +162,19 @@ func cloneArgs(seed map[string]any, drop string) map[string]any {
 }
 
 // replayBuilders lists every wired handler builder, the production code
-// handler first under profile. A non-production profile is the second wiring
+// handler first under profile, then one handler of each type the no-store
+// probes build. A non-production profile is the second wiring
 // state: it also turns the supply chain winners read gate on, so every supply
 // chain request shape is replayed with the gate off and on.
 func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile querycontract.QueryProfile) []mounter {
-	return []mounter{
+	return append([]mounter{
 		wiredCodeHandler(sql, graph, profile), wiredRegistryHandler(sql, graph), wiredInfraHandler(sql, graph),
 		wiredImpactHandler(sql, graph), wiredCompareHandler(sql, graph), wiredRepositoryHandler(sql, graph),
 		wiredImageHandler(graph), wiredDependencyHandler(graph), wiredCodeownersHandler(sql, graph),
 		wiredEvidenceHandler(sql, graph), wiredContentHandler(sql), wiredLanguageHandler(sql, graph),
 		wiredIaCHandler(sql, graph), wiredServiceCatalogHandler(sql), wiredSemanticSearchHandler(sql),
 		wiredSupplyChainHandler(sql, graph, profile != ""), wiredCICDHandler(sql), wiredSecretsIAMHandler(sql, graph),
-	}
+	}, noStoreReplayBuilders(sql, graph, profile != "")...)
 }
 
 // replayToolRequest sends one captured request through the wired handler that
@@ -338,9 +339,11 @@ func probeReplays(replays []toolReplay) []toolReplay {
 
 // toolReplayProblems is the replay rule as a pure function, so the seeded test
 // can plant each failure: a replayed request that reads a store its tool's
-// capability does not declare (or a read the classifier cannot attribute), a
-// request no wired handler serves, a tool route whose every replayed shape
-// reads nothing and has no exemption, and a stale exemption.
+// capability does not declare (or a read the classifier cannot attribute), any
+// read of a capability that declares only status_fixed, a request no wired
+// handler serves, a tool route whose every replayed shape reads nothing and
+// has no exemption (a status_fixed capability's routes must read nothing and
+// need none), a stale exemption, and an exemption on a status_fixed capability.
 func toolReplayProblems(declared map[string][]string, replays []toolReplay, exempt map[string]map[string]string) []string {
 	var problems []string
 	readsByRoute := map[string]map[string]int{}
@@ -355,6 +358,10 @@ func toolReplayProblems(declared map[string][]string, replays []toolReplay, exem
 			readsByRoute[r.capability] = map[string]int{}
 		}
 		readsByRoute[r.capability][key] += r.reads
+		if statusFixedOnly(declared[r.capability]) && r.reads > 0 {
+			problems = append(problems, fmt.Sprintf("%s: tool %s request %s %s %s issued %d reads but declares only status_fixed: "+
+				"status_fixed never excuses a recorded read", r.capability, r.tool, r.method, r.target, r.body, r.reads))
+		}
 		for _, violation := range audit.Undeclared(declared[r.capability], r.used) {
 			problems = append(problems, fmt.Sprintf("%s: tool %s request %s %s %s reads %s but declares %v",
 				r.capability, r.tool, r.method, r.target, r.body, violation, declared[r.capability]))
@@ -362,7 +369,7 @@ func toolReplayProblems(declared map[string][]string, replays []toolReplay, exem
 	}
 	for _, capability := range sortedKeys(readsByRoute) {
 		for _, key := range sortedKeys(readsByRoute[capability]) {
-			if readsByRoute[capability][key] == 0 && exempt[capability][key] == "" {
+			if readsByRoute[capability][key] == 0 && exempt[capability][key] == "" && !statusFixedOnly(declared[capability]) {
 				problems = append(problems, fmt.Sprintf("%s: every replayed shape of %s reads nothing; fix the shape or exempt it (toolReplayExemptions)",
 					capability, key))
 			}
@@ -370,6 +377,11 @@ func toolReplayProblems(declared map[string][]string, replays []toolReplay, exem
 	}
 	for _, capability := range sortedKeys(exempt) {
 		for _, key := range sortedKeys(exempt[capability]) {
+			if statusFixedOnly(declared[capability]) {
+				problems = append(problems, fmt.Sprintf("%s: replay exemption for %s names a status_fixed capability, "+
+					"whose tool routes must read nothing anyway; drop it", capability, key))
+				continue
+			}
 			if reads, ok := readsByRoute[capability][key]; !ok || reads > 0 {
 				problems = append(problems, fmt.Sprintf("%s: replay exemption for %s is stale: the route reads or is not replayed", capability, key))
 			}

@@ -100,10 +100,13 @@ var allowedVerificationKinds = map[string]struct{}{
 // reducer-result read and a collector-fact read can never share a
 // declaration; dedicated read-model and operational tables are named through
 // the read_table: prefix; content_search covers the content store and the
-// search index; status_fixed covers persisted status snapshots, static
+// search index; status_fixed means the read touches no eshu store: static
 // policy, generated artifacts, caller-supplied derivations, and external
-// backends with no eshu store read. An unlisted token is a hard load error,
-// like an unknown verification kind.
+// backends. A persisted status snapshot or any other Postgres or graph read
+// is a store read and declares its real token (a status table is
+// read_table:<table>); the store audit (query/store/audit) fails a
+// status_fixed capability whose probed routes record any read. An unlisted
+// token is a hard load error, like an unknown verification kind.
 var allowedAnsweringStores = map[string]struct{}{
 	"graph":                  {},
 	"fact_records_reducer":   {},

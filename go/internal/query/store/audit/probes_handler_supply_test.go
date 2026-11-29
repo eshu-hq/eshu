@@ -130,16 +130,24 @@ func iacManagementHandlerProbes() []handlerProbe {
 	}
 }
 
-// exemptRouteTargets lists, per routeCoverageExemptions route, the request
-// targets that drive each of its handler branches.
-var exemptRouteTargets = map[string][]string{
+// exemptRouteDrive is how exemptRouteProblems drives one exempt route: the
+// production-wired builder of the handler that serves it, in the shape a
+// no-store probe takes, and the request targets that reach each branch.
+type exemptRouteDrive struct {
+	build   func(sql *audit.Recorder, graph *audit.GraphRecorder, second bool) mounter
+	targets []string
+}
+
+// exemptRouteTargets lists, per routeCoverageExemptions route, its handler
+// builder and the request targets that drive each of its handler branches.
+var exemptRouteTargets = map[string]exemptRouteDrive{
 	// The scanner contract answers the whole contract, one route's slice of it,
 	// or a 400 for an unknown route name.
-	scannerContractRoute: {
+	scannerContractRoute: {build: supplyChainBuild, targets: []string{
 		supplyRoot + "vulnerability-scanner/contract",
 		supplyRoot + "vulnerability-scanner/contract?route=impact_count",
 		supplyRoot + "vulnerability-scanner/contract?route=whole_graph",
-	},
+	}},
 }
 
 // TestExemptRoutesReadNothing backs every routeCoverageExemptions entry with
@@ -160,7 +168,9 @@ func TestExemptRouteGuardCatchesAReadingRoute(t *testing.T) {
 	}
 	const capability, route = "supply_chain.impact_findings.aggregate", "GET /api/v0/supply-chain/impact/findings/count"
 	exempt := map[string]map[string]string{capability: {route: "planted"}}
-	targets := map[string][]string{route: {supplyRoot + "impact/findings/count?repository_id=" + canonicalProbeRepo}}
+	targets := map[string]exemptRouteDrive{route: {build: supplyChainBuild, targets: []string{
+		supplyRoot + "impact/findings/count?repository_id=" + canonicalProbeRepo,
+	}}}
 	problems := exemptRouteProblems(exempt, targets)
 	want := capability + ": exempt route " + route + " issued "
 	if !slices.ContainsFunc(problems, func(p string) bool { return strings.HasPrefix(p, want) }) {
@@ -176,35 +186,33 @@ func TestExemptRouteGuardCatchesAReadingRoute(t *testing.T) {
 }
 
 // exemptRouteProblems drives each branch of every exempt route (targets)
-// through the production-wired supply chain handler, the handler of every
-// exempt route today, as an unscoped caller with the graph empty and answering
-// hitRow and the winners read gate off and on. It reports a route with no
+// through its production-wired handler in every state a no-store probe runs
+// (noReadVariants: both wiring states, the graph empty and answering hitRow,
+// and an unscoped caller and each scoped grant). It reports a route with no
 // targets, a target that does not match its route, and any read: an exempt
 // route that starts reading a store fails, so the exemption cannot hide a read.
-func exemptRouteProblems(exempt map[string]map[string]string, targets map[string][]string) []string {
+func exemptRouteProblems(exempt map[string]map[string]string, targets map[string]exemptRouteDrive) []string {
 	var problems []string
 	for _, capability := range sortedKeys(exempt) {
 		for _, route := range sortedKeys(exempt[capability]) {
-			if len(targets[route]) == 0 {
+			drive := targets[route]
+			if len(drive.targets) == 0 {
 				problems = append(problems, fmt.Sprintf("%s: exempt route %s has no exemptRouteTargets entry", capability, route))
 			}
-			for _, target := range targets[route] {
-				for _, hit := range []bool{false, true} {
-					for _, winners := range []bool{false, true} {
-						sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
-						if hit {
-							graph.Rows = func(string) []map[string]any { return []map[string]any{hitRow()} }
-						}
-						var routes []string
-						ctx := context.WithValue(context.Background(), routeRecorderKey{}, &routes)
-						serve(ctx, wiredSupplyChainHandler(sql, graph, winners), target, "")
-						if len(routes) != 1 || routes[0] != route {
-							problems = append(problems, fmt.Sprintf("%s: target %s matched %v, want %s", capability, target, routes, route))
-						}
-						if reads := len(sql.Statements()) + len(graph.Reads()); reads != 0 {
-							problems = append(problems, fmt.Sprintf("%s: exempt route %s issued %d reads for %s (graph hit %v%s); probe it instead",
-								capability, route, reads, target, hit, winnersGateSuffix(winners)))
-						}
+			for _, target := range drive.targets {
+				mismatched := false
+				probe := noStoreProbe{capability: capability, variant: target, target: target, build: drive.build}
+				for _, v := range noReadVariants(probe) {
+					sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
+					var routes []string
+					v.run(context.WithValue(context.Background(), routeRecorderKey{}, &routes), sql, graph)
+					if (len(routes) != 1 || routes[0] != route) && !mismatched {
+						mismatched = true
+						problems = append(problems, fmt.Sprintf("%s: target %s matched %v, want %s", capability, target, routes, route))
+					}
+					if reads := len(sql.Statements()) + len(graph.Reads()); reads != 0 {
+						problems = append(problems, fmt.Sprintf("%s: exempt route %s issued %d reads for %s (%s); probe it instead",
+							capability, route, reads, target, v.variant))
 					}
 				}
 			}

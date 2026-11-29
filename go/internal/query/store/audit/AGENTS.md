@@ -41,7 +41,10 @@ Read `doc.go` and `README.md` first.
 - A probe that drives graph or content reads compares one used set:
   `Union(Classify(...), ClassifyGraph(...))` against the declaration.
 - A handler probe sends its request with no auth context and must read at least
-  one store. `handlerProbes` derives a variant per grant in `scopedGrants` for
+  one store, unless its capability declares exactly `[status_fixed]`. Probe
+  such a capability with a no-store probe (`noStoreProbeFamilies`), which must
+  read nothing in every variant; do not use `status_fixed` for a route that
+  reads a status table or the graph, and do not exempt a reading route. `handlerProbes` derives a variant per grant in `scopedGrants` for
   every probe, and the tool replay sends every request in each auth state; do
   not add a probe that bypasses `serve` or a replay path that drops the auth
   states, or a grant-only read goes unaudited. Name the route's variants (global versus repository-selected,

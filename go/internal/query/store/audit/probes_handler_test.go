@@ -74,20 +74,11 @@ func handlerUsed(p handlerProbe) (audit.Used, int) {
 // the honesty audit.
 func TestHandlerProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
 	declared := declaredStores(t)
-	for _, p := range handlerProbes() {
-		stores, ok := declared[p.capability]
-		if !ok {
-			t.Errorf("handler probe names capability %q, which is not in the matrix", p.capability)
-			continue
-		}
-		used, reads := handlerUsed(p)
-		if reads == 0 && !scopedVariant(p.variant) {
-			t.Errorf("%s / %s issued no read: the probe drives nothing", p.capability, p.variant)
-			continue
-		}
-		for _, violation := range audit.Undeclared(stores, used) {
-			t.Errorf("%s / %s reads %s but declares %v", p.capability, p.variant, violation, stores)
-		}
+	for _, problem := range handlerProbeProblems(declared, noStoreCapabilities(), handlerProbes()) {
+		t.Error(problem)
+	}
+	for _, problem := range noStoreAnswerProblems(noStoreProbes()) {
+		t.Error(problem)
 	}
 	// The tool half: every request shape a covered capability's MCP tools send
 	// is replayed through the wired handlers and audited against that
@@ -117,6 +108,7 @@ var handlerProbeFamilies = []func() []handlerProbe{
 	cicdHandlerProbes,
 	secretsIAMHandlerProbes,
 	iacManagementHandlerProbes,
+	noStoreHandlerProbes,
 }
 
 // handlerProbes lists every capability a handler probe drives. A capability

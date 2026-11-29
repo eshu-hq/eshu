@@ -48,7 +48,8 @@ not declare. It is the layer-2 audit of the #10880 design record.
   the changed-paths change surface, the pre-change and developer-change-plan
   routes, a found workload for the environment compare, and a single entity for
   complexity. A probe that reads nothing fails, so a request that stops at a
-  400 proves nothing. Variants split the routes that choose a store by request:
+  400 proves nothing. The exception is a capability that declares exactly
+  `[status_fixed]`: its probe must read nothing (see "No-store probes"). Variants split the routes that choose a store by request:
   a repository-selected code search reads the graph, a global one reads content.
   Every probe that sends the canonical `repository:r` also runs with a
   repository name (`withNameSelector`), so the graph lookup behind a name
@@ -208,9 +209,9 @@ scanner contract (`GET /api/v0/supply-chain/vulnerability-scanner/contract`),
 which names five supply chain capabilities as `TruthCapability` fields and
 answers from constants. `TestExemptRoutesReadNothing` runs
 `exemptRouteProblems`, which drives each branch of an exempt route
-(`exemptRouteTargets`: the whole contract, one route's slice, and the 400 for an
-unknown route) through its wired handler, with the graph empty and answering
-`hitRow` and the winners read gate off and on, and fails when it reads a store.
+(`exemptRouteTargets`: the handler builder, plus the whole contract, one
+route's slice, and the 400 for an unknown route) in every state a no-store
+probe runs (`noReadVariants`), and fails when it reads a store.
 `TestExemptRouteGuardCatchesAReadingRoute` is its seeded pair: an exemption
 planted on the impact findings count route fails on its reads.
 
@@ -290,7 +291,10 @@ values (an unsupported language, an unknown verb) do not leave a route undriven.
 A replayed read the tool's capability does not declare fails, as does a read the
 classifier cannot attribute. So does a request no wired handler serves, and a
 tool route whose every replayed shape reads nothing unless
-`toolReplayExemptions` lists it with a reason. That table is empty today.
+`toolReplayExemptions` lists it with a reason. That table is empty today. A
+capability that declares exactly `[status_fixed]` is the reverse: any replayed
+read fails, even one that classifies to no store, its routes need no
+exemption, and an exemption on it fails.
 `TestToolReplayCatchesAnUndeclaredRead` and
 `TestToolReplayRuleCatchesEachPlantedFailure` are the seeded pairs.
 `TestToolReplaySendsALaterPage` fails when no replayed request carries
@@ -337,6 +341,40 @@ The replay still leaves out the capabilities only a store probe covers
 decision, operator, audit, drift, replatforming, reachability, code flow,
 documentation, freshness, Kubernetes, observability and work item reads. No
 handler probe drives their routes, so their handler-side reads stay unaudited.
+
+## No-store probes
+
+`status_fixed` declares that a read touches no Eshu store: static policy, a
+generated artifact, a caller-supplied derivation, or an external backend.
+`Classify` never emits it, so it can never excuse a read. A route that reads a
+status table or the graph declares that store (`read_table:<table>`,
+`graph`), never `status_fixed`.
+
+A capability that declares exactly `[status_fixed]` is probed with a no-store
+probe (`noStoreProbe`, `probes_handler_nostore_test.go`). A family adds one
+line to `noStoreProbeFamilies`. Each probe names a target, a body, the status
+the route answers, and a `build` function that wires the handler like
+production with a flag for its second wiring state. The probe joins
+`handlerProbes()` in both wiring states, so it gets the name-selector,
+graph-hit and scoped-grant variants, and the route coverage guard, the port
+guard and the tool replay all apply. The replay serves its routes through
+`noStoreReplayBuilders`, so it needs no second builder list. The rules
+(`handlerProbeProblems`):
+
+- Any SQL statement or graph read in any variant fails. The count is raw, so
+  a structural or system-catalog read that classifies to no store fails too.
+- A no-store probe filed under a capability that declares a store fails, and
+  a `[status_fixed]` capability probed only by ordinary probes fails.
+- `noStoreAnswerProblems` fails a probe whose unscoped, graph-empty request
+  does not answer its expected status (any 2xx unless `status` names a
+  refusal), because a refused request reads nothing on any path.
+
+A declaration that names `status_fixed` beside a store is audited like any
+other. `TestNoStoreRuleCatchesEachPlantedRead`,
+`TestNoStoreRuleRejectsAMismatchedKind`, `TestNoStoreProbesMustDriveTheirAnswer`
+and `TestToolReplayHoldsStatusFixedToZeroReads` are the seeded pairs. They
+plant a route that reads only after a graph hit, only under a scoped grant, or
+only in the second wiring state, and each fails in exactly those variants.
 
 ## Waivers
 
