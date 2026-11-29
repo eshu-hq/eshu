@@ -163,11 +163,14 @@ cd go && go test ./internal/core/auth/... ./internal/core/admin/mutation/... ./i
 ```
 
 `rg -n replace go/coreserve/go.mod` must print nothing in the committed
-tree. The consumer live tests (TestBoundedConnectorLive in
-`postgres_test.go`, plus `mutation_postgres_test.go`,
-`replay_postgres_test.go`, `collector_failure_postgres_test.go`) need
-`ESHU_POSTGRES_DSN` pointing at a database bootstrapped by core at the
-pinned commit and the disposable opt-in set. The eshu-api consumer
+tree. TestBoundedConnectorLive (in `postgres_test.go`) needs only
+`ESHU_POSTGRES_DSN` pointing at a password-auth PostgreSQL; it skips
+without the DSN and never checks the migration ledger. The live tests in
+`mutation_postgres_test.go`, `replay_postgres_test.go`, and
+`collector_failure_postgres_test.go` need `ESHU_POSTGRES_DSN` pointing at
+a database bootstrapped by core at the pinned commit and
+`ESHU_POSTGRES_DISPOSABLE=1`; each fails, not skips, when the migration
+ledger is missing. The eshu-api consumer
 (`coreserveconsumer`) turns green only post-tag; it is not claimed in
 this step.
 
