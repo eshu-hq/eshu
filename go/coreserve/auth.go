@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package coreserve
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+
+	"go.opentelemetry.io/otel/metric"
+
+	"github.com/eshu-hq/eshu/go/internal/core/auth"
+	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+)
+
+// AuthWiringDeps carries everything BuildAuthWiring needs. It is identical
+// to the shared builder's input. A nil DB still builds every handler and
+// the DB-backed routes fail closed at request time (session and login
+// routes answer 503, setup routes answer 500, as core-api does). A nil
+// Getenv reads as an empty environment. The provider-config keyring is
+// resolved from Getenv inside the builder, so no secret-bearing type
+// crosses this package; Getenv must supply a valid DEK.
+type AuthWiringDeps = auth.Deps
+
+// ScopedTokenDeps carries the inputs BuildScopedTokenAuth needs. Every
+// field is optional.
+type ScopedTokenDeps = auth.ScopedTokenDeps
+
+// ScopedTokenAuth is the scoped-token resolver chain plus the enforcement
+// verdict computed the same way core computes it.
+type ScopedTokenAuth = auth.ScopedTokenChain
+
+// BuildAuthWiring builds the auth-family handlers (local identity,
+// sessions, setup, sign-in policy, OIDC/SAML/GitHub login, provider list,
+// provider-config admin) over the same implementation core-api runs. An
+// unset or malformed DEK fails with "configure provider secret keyring",
+// the same startup failure core-api has.
+func BuildAuthWiring(deps AuthWiringDeps) (*CoreAuthWiring, error) {
+	return auth.BuildWiring(deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// BuildScopedTokenAuth builds the scoped-token resolver chain and the
+// enforcement verdict: an API key, a file registry, or an OIDC bearer
+// resolver turns enforcement on. A configured-but-broken registry or OIDC
+// bearer source is an error, never a silent downgrade.
+func BuildScopedTokenAuth(ctx context.Context, deps ScopedTokenDeps) (ScopedTokenAuth, error) {
+	return auth.BuildScopedTokenChain(ctx, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// NewBrowserSessionResolver builds the auth-chain browser-session resolver
+// over Postgres. It returns nil without a database.
+func NewBrowserSessionResolver(db *sql.DB, instruments *Instruments) BrowserSessionResolver {
+	return auth.NewBrowserSessionResolver(db, instruments)
+}
+
+// NewOIDCRateLimiter builds the OIDC login rate limiter from env, or nil
+// when OIDC is off. The budget is per process: each binary keeps its own.
+func NewOIDCRateLimiter(getenv func(string) string, instruments *Instruments) *OIDCRateLimiter {
+	return auth.NewOIDCRateLimiter(getenv, instruments)
+}
+
+// LoadAuthBootstrapMode reads ESHU_AUTH_BOOTSTRAP_MODE through getenv,
+// defaulting to "generated" and failing closed outside the closed enum.
+func LoadAuthBootstrapMode(getenv func(string) string) (string, error) {
+	return auth.LoadBootstrapMode(getenv) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// NewGovernanceAuditStore builds the Postgres governance audit store. It
+// returns nil without a database; a nil logger falls back to the process
+// default.
+func NewGovernanceAuditStore(
+	db *sql.DB,
+	instruments *Instruments,
+	logger *slog.Logger,
+) GovernanceAuditSummaryReader {
+	return query.CoreGovernanceAuditStore(db, instruments, logger)
+}
+
+// NewGovernanceAuditAppender adapts a governance audit store into the
+// append surface the auth chain and admin handlers need. A reader without
+// append support yields nil, which disables audit recording without
+// failing startup.
+func NewGovernanceAuditAppender(reader GovernanceAuditSummaryReader) GovernanceAuditAppender {
+	return query.CoreGovernanceAuditAppender(reader)
+}
+
+// NewInstruments registers the eshu_dp_* instruments on provider under the
+// same meter scope core uses, so every binary emits identical series. A nil
+// provider is an error; callers that want emission off pass a nil
+// *Instruments instead. Traces use the otel global tracer, so the caller's
+// global TracerProvider applies.
+func NewInstruments(provider metric.MeterProvider) (*Instruments, error) {
+	if provider == nil {
+		return nil, errors.New("coreserve: meter provider is required")
+	}
+	return telemetry.NewInstruments(provider.Meter(telemetry.DefaultSignalName)) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// GovernanceStatusConfigFromEnv loads the redacted governance posture from
+// ESHU_GOVERNANCE_* environment values, the way core-api does. Consumers
+// MUST derive CoreServeDeps.Governance from it, passing whether a shared
+// API token is configured, and MUST NOT leave Governance zero: the zero
+// value selects the permissive all-scope admission policy (as for
+// local_no_policy), so a binary that omits it admits tenant-bound all-scope
+// callers in a multi-tenant mode where core-api refuses them. A nil getenv
+// reads as an empty environment.
+func GovernanceStatusConfigFromEnv(getenv func(string) string, tokenConfigured bool) GovernanceStatusConfig {
+	return query.GovernanceStatusConfigFromEnv(getenv, tokenConfigured)
+}
