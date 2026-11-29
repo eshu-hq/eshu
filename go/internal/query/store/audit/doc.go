@@ -34,12 +34,14 @@
 // test fails when a probe leaves one unset without a stated reason. A
 // capability counts as probed only when its probes drive every route that
 // serves it; a test derives those routes from the handler source and the
-// matrix tools. The handler honesty test also takes every request the
-// capability's MCP tools send through the production router, replays it
-// through the wired handlers in every auth state above, and audits the reads
-// against the tool's capability, so a request shape no probe drives (a
-// repository name selector that falls back to the graph) cannot read an
-// undeclared store.
+// matrix tools. The handler honesty test also takes every request shape it
+// derives from each capability's MCP tool schemas (the router's probe
+// arguments, each enum and boolean value, a later page, and each dropped
+// property), replays it through the wired handlers in every auth state above,
+// and audits the reads against the tool's capability, so a derived shape no
+// hand-written probe drives (a repository name selector that falls back to the
+// graph) cannot read an undeclared store unnoticed. Other argument values, a
+// real cursor and the reads listed under the README's limits are not replayed.
 //
 // Query text is built at init from package variables and helper calls, and a
 // fact kind often arrives only as a bind argument, so the recorded statement is

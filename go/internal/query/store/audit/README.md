@@ -58,8 +58,10 @@ not declare. It is the layer-2 audit of the #10880 design record.
   a read another profile adds is not audited. The grants are fixed: a grant
   with `PermissionCatalogEnforced`, permission features or data classes, a
   grant that names a different repository than the probe sends, and an
-  all-scope scoped token (which reads as unscoped) are not driven. A SQL read
-  behind a row no probe supplies stays unaudited.
+  all-scope scoped token (which reads as unscoped) are not driven. A SQL or
+  graph read behind a row no probe supplies stays unaudited. The probes pin the
+  Neo4j graph backend and the shared API key's all-scope caller is not a
+  separate state (a review drove both and found no undeclared read).
 - A handler probe builds its handler with the `wired*` builders in
   `probes_handler_wiring_test.go`, which mirror the handler literals in
   `go/internal/query/serve_router.go`: every Postgres port goes on the SQL
