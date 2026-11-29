@@ -287,8 +287,10 @@ that reaches it (`routeCoverageRows`). The hermetic test calls the stores' own p
 label, every `impact.AllReadRoutes` label except `legacy` to have a request, and a planted new label or a
 request that routes elsewhere to fail.
 
-With `-metrics-url` set (the verify script passes the core's metrics endpoint, on `GATE_METRICS_PORT`,
-on the winners leg), `SweepRouteCoverage` scrapes the counter before and after each request in the
+With `-metrics-url` set (on the winners leg the verify script passes eshu-api's `/metrics` on its API
+listener, because eshu-api answers the impact reads and records the counter; it first fails the leg as
+not measured, naming the endpoint and the process, when that endpoint is missing or carries no counter
+series), `SweepRouteCoverage` scrapes the counter before and after each request in the
 metered sequential sweep and fails the run when a declared label does not rise by at least one, when
 any other label rises, when the `supports_grant` request has no granted key (`-granted-api-key` /
 `GATE_GRANTED_API_KEY`), or when `legacy` rises over the whole sweep. Each request has its own latency
