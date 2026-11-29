@@ -38,10 +38,11 @@ import (
 // whose COALESCE(repo_id, graph_id, name) collides. Partitioning on that set would
 // (a) drop EVERY gcp_cloud_relationship fact, which lives in cloud scopes that
 // carry no repository fact, and (b) lose one of any two collapsing scopes. The
-// scope-generation source covers exactly the latest_generations the deferred query
-// joins to — every scope with a content/file/gcp_cloud_relationship fact in its
-// latest generation — keyed on the (scope_id, generation_id) pair, so the loaded
-// fact set is the superset the single corpus scan produced.
+// scope-generation source covers every relationship-eligible (canonical) scope
+// with a content/file/gcp_cloud_relationship fact in its latest generation
+// (intentionally excluding repository_ref and other non-relationship scope
+// kinds per issue #11830), keyed on the (scope_id, generation_id) pair, so the
+// loaded fact set covers every canonical relationship source.
 //
 // The fan-out mirrors the deferred write pool (runDeferredBackfillBatches): a
 // bounded worker pool, a first-error latch that cancels the remaining work

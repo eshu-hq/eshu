@@ -4,6 +4,12 @@
 package backfill
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -75,5 +81,160 @@ func TestActiveRepositoryGenerationsQueryExcludesNonRelationshipScopeKinds(t *te
 	assertExcludesAllNonRelationshipScopeKinds(t, "ActiveRepositoryGenerationsQuery", ActiveRepositoryGenerationsQuery)
 	if count := strings.Count(ActiveRepositoryGenerationsQuery, "WHERE repo_id <> ''\n"); count != 1 {
 		t.Fatalf("ActiveRepositoryGenerationsQuery has %d occurrences of targeted derivation marker, want 1", count)
+	}
+	for _, want := range []string{
+		"NULLIF(BTRIM(fact.payload->>'repo_id'), '')",
+		"NULLIF(BTRIM(fact.payload->>'graph_id'), '')",
+		"NULLIF(BTRIM(fact.payload->>'name'), '')",
+	} {
+		if !strings.Contains(ActiveRepositoryGenerationsQuery, want) {
+			t.Fatalf("ActiveRepositoryGenerationsQuery missing %q:\n%s", want, ActiveRepositoryGenerationsQuery)
+		}
+	}
+}
+
+func TestExcludedNonRelationshipScopeKindsCoverEveryDeclaredScopeKind(t *testing.T) {
+	t.Parallel()
+	scopeFile := filepath.Join("..", "..", "..", "scope", "scope.go")
+	fset := token.NewFileSet()
+	parsed, err := parser.ParseFile(fset, scopeFile, nil, 0)
+	if err != nil {
+		t.Fatalf("parse %s: %v", scopeFile, err)
+	}
+	declared := map[scope.ScopeKind]struct{}{}
+	for _, decl := range parsed.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			vs, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			ident, ok := vs.Type.(*ast.Ident)
+			if !ok || ident.Name != "ScopeKind" {
+				continue
+			}
+			for i, val := range vs.Values {
+				lit, ok := val.(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					continue
+				}
+				unquoted, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					t.Fatalf("unquote %s: %v", vs.Names[i].Name, err)
+				}
+				declared[scope.ScopeKind(unquoted)] = struct{}{}
+			}
+		}
+	}
+	if len(declared) == 0 {
+		t.Fatalf("found 0 ScopeKind constants in %s", scopeFile)
+	}
+
+	allowed := map[scope.ScopeKind]struct{}{
+		scope.KindRepository: {},
+		scope.KindAccount:    {},
+	}
+	excluded := make(map[scope.ScopeKind]struct{}, len(allExcludedNonRelationshipScopeKinds))
+	for _, k := range allExcludedNonRelationshipScopeKinds {
+		if _, dup := excluded[k]; dup {
+			t.Fatalf("duplicate excluded scope_kind %q", k)
+		}
+		if _, overlap := allowed[k]; overlap {
+			t.Fatalf("scope_kind %q appears in both allowed and excluded sets", k)
+		}
+		excluded[k] = struct{}{}
+	}
+	for k := range declared {
+		_, isAllowed := allowed[k]
+		_, isExcluded := excluded[k]
+		if !isAllowed && !isExcluded {
+			t.Fatalf("ScopeKind %q declared in %s is neither allowed nor excluded by deferred backfill", k, scopeFile)
+		}
+	}
+	for k := range excluded {
+		if _, exists := declared[k]; !exists {
+			t.Fatalf("excluded ScopeKind %q no longer declared in %s", k, scopeFile)
+		}
+	}
+}
+
+func TestExcludedNonRelationshipScopeKindsNeverEmitRelationshipFactKinds(t *testing.T) {
+	t.Parallel()
+	// Deferred backfill loads only content, file, and gcp_cloud_relationship facts.
+	// Pin the declared producer ownership in go/internal/facts so a future collector
+	// cannot emit one of those fact kinds under an excluded ScopeKind undetected.
+	allowedProducers := map[string]map[string]bool{
+		"file":                   {"git-parser-core": true},
+		"content":                {"git-parser-core": true, "git-core": true},
+		"gcp_cloud_relationship": {"collector-gcp-cloud": true},
+	}
+	factsRoot := filepath.Join("..", "..", "..", "facts")
+	fset := token.NewFileSet()
+	seenProducers := 0
+	err := filepath.WalkDir(factsRoot, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return walkErr
+		}
+		file, parseErr := parser.ParseFile(fset, path, nil, 0)
+		if parseErr != nil {
+			return parseErr
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			cl, ok := n.(*ast.CompositeLit)
+			if !ok {
+				return true
+			}
+			var id string
+			var kinds []string
+			for _, elt := range cl.Elts {
+				kv, ok := elt.(*ast.KeyValueExpr)
+				if !ok {
+					continue
+				}
+				key, ok := kv.Key.(*ast.Ident)
+				if !ok {
+					continue
+				}
+				switch key.Name {
+				case "ID":
+					if lit, ok := kv.Value.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						id, _ = strconv.Unquote(lit.Value)
+					}
+				case "Kinds":
+					sliceLit, ok := kv.Value.(*ast.CompositeLit)
+					if !ok {
+						continue
+					}
+					for _, item := range sliceLit.Elts {
+						if lit, ok := item.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+							if s, err := strconv.Unquote(lit.Value); err == nil {
+								kinds = append(kinds, s)
+							}
+						}
+					}
+				}
+			}
+			if id == "" || len(kinds) == 0 {
+				return true
+			}
+			seenProducers++
+			for _, kind := range kinds {
+				permitted, watched := allowedProducers[kind]
+				if watched && !permitted[id] {
+					t.Errorf("%s: producer %q declares deferred-backfill fact_kind %q; verify its ScopeKind is not excluded in excludedNonRelationshipScopeKindsSQL", path, id, kind)
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk %s: %v", factsRoot, err)
+	}
+	if seenProducers == 0 {
+		t.Fatalf("found 0 producer declarations under %s", factsRoot)
 	}
 }

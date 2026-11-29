@@ -115,9 +115,9 @@ SELECT DISTINCT ON (repo_id)
 FROM (
     SELECT
         COALESCE(
-            fact.payload->>'repo_id',
-            fact.payload->>'graph_id',
-            fact.payload->>'name',
+            NULLIF(BTRIM(fact.payload->>'repo_id'), ''),
+            NULLIF(BTRIM(fact.payload->>'graph_id'), ''),
+            NULLIF(BTRIM(fact.payload->>'name'), ''),
             ''
         ) AS repo_id,
         fact.scope_id,
