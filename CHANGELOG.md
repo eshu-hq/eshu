@@ -9,6 +9,23 @@ recent shipped work grouped by feature area.
 
 ## Unreleased
 
+### `eshu admin facts` flags now match the admin API
+
+- **`dead-letter`, `skip`, and `backfill` can run, and `list` honors its
+  filters** ([#11763](https://github.com/eshu-hq/eshu/issues/11763)). The CLI
+  sent field names the admin handlers do not read: `dead-letter`, `skip`, and
+  `backfill` always answered 400, and `list` answered 200 with every filter
+  dropped. Flags changed to the handler selectors. `list` now takes
+  `--status`, `--scope-id`, `--stage`, `--failure-class`, and `--limit`
+  (`--repository-id` and `--source-run-id` are removed). `dead-letter` takes
+  `--work-item-id`, `--scope-id`, `--stage`, `--failure-class`, `--note`, and
+  `--limit` (`--repository-id` is removed). `skip` takes `--repository-id`
+  (required) and `--note` (`--work-item-id` is removed). `backfill` takes
+  `--scope-id`, `--generation-id`, and `--note` (`--repository-id` and
+  `--source-run-id` are removed). The removed flags never produced a correct
+  result, so there are no aliases; a script passing one now fails with
+  `unknown flag`.
+
 ### SAML sign-in links upstream `crewjam/saml` again
 
 - **`crewjam/saml` moves from the `eshu-hq/saml` fork to upstream v0.5.2, and the

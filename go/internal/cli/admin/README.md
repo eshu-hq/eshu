@@ -94,6 +94,16 @@ body as `any`:
 | `ListCollectorFailures` | `ListCollectorFailuresInput` | `POST /api/v0/admin/collector-failures/query` |
 | `AcknowledgeCollectorFailure` | `AcknowledgeCollectorFailureInput` | `POST /api/v0/admin/collector-failures/acknowledge` |
 
+The request-body keys of every function above are the keys the mounted
+handler reads, not names the CLI picked. The handlers decode bodies leniently,
+so an unknown key is dropped instead of rejected: a misnamed key makes a
+required-field check answer 400, or silently widens a list filter.
+`handler_contract_test.go` (`TestCLIAdminBodiesMatchHandlerContract`) holds
+that: it checks every marshaled key against the route's OpenAPI request
+schema, then posts the body through the mounted production handler and asserts
+what the store port received. When a handler gains or renames a field, update
+the input struct and this test together (#11763).
+
 Credential side:
 
 - `RetrieveInitialCredential`, `ResetInitialCredential` — take an open

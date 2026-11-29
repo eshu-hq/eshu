@@ -59,12 +59,31 @@ eshu workspace status
 eshu index-status
 eshu find name handle_payment
 eshu admin facts list --status failed
-eshu admin facts replay --work-item-id fact-work-123
+eshu admin facts replay --work-item-id fact-work-123 --reason "dependency restored"
 ```
 
 `eshu workspace status` and `eshu index-status` register remote flags in help,
 but their current handlers ignore those flags. Use persisted config or process
 environment for those two commands.
+
+## Admin Facts Selectors
+
+The `eshu admin facts` commands send the field names the admin API reads, so
+each flag below maps to one request body field. The API ignores a body field
+it does not know, so a flag that is not listed has no effect and is not
+accepted.
+
+| Command | Flags | Body fields |
+| --- | --- | --- |
+| `list` | `--status`, `--scope-id`, `--stage`, `--failure-class`, `--limit` | `statuses` (one entry), `scope_id`, `stage`, `failure_class`, `limit` |
+| `dead-letter` | `--work-item-id`, `--scope-id`, `--stage`, `--failure-class`, `--note`, `--limit` | `work_item_ids` (one entry), `scope_id`, `stage`, `failure_class`, `operator_note`, `limit` |
+| `skip` | `--repository-id` (required), `--note` | `repository_id`, `operator_note` |
+| `backfill` | `--scope-id`, `--generation-id`, `--note` | `scope_id`, `generation_id`, `operator_note` |
+
+`dead-letter` needs at least one of `--work-item-id`, `--scope-id`, or
+`--stage`. `backfill` needs `--scope-id` or `--generation-id`. `skip` is
+repository-level: `--repository-id` takes a repository ID, scope ID, or source
+key, and there is no per-work-item skip.
 
 ## Commands With Remote Flags
 
