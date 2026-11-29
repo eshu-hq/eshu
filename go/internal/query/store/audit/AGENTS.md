@@ -40,9 +40,14 @@ Read `doc.go` and `README.md` first.
   `graph_recorder_test.go`.
 - A probe that drives graph or content reads compares one used set:
   `Union(Classify(...), ClassifyGraph(...))` against the declaration.
-- A handler probe sends its request with no auth context and must read at least
-  one store. `handlerProbes` derives a variant per grant in `scopedGrants` for
-  every probe, and the tool replay sends every request in each auth state; do
+- A capability that declares exactly `[status_fixed]` is probed with a
+  no-store probe (`noStoreProbeFamilies`), which must read nothing in every
+  variant, with at least one probe per route that drives its 2xx answer. Do
+  not use `status_fixed` for a route that reads a status table or the graph,
+  and do not exempt a reading route.
+- Every other handler probe sends its request with no auth context and must
+  read at least one store. `handlerProbes` derives a variant per grant in
+  `scopedGrants` for every probe, and the tool replay sends every request in each auth state; do
   not add a probe that bypasses `serve` or a replay path that drops the auth
   states, or a grant-only read goes unaudited. Name the route's variants (global versus repository-selected,
   ready versus legacy) in `probes_handler_*_test.go`; a handler that answers 400
@@ -56,11 +61,17 @@ Read `doc.go` and `README.md` first.
   with no reason in `probedHandlerPorts`. A new handler type needs an entry
   there. A reason says why the probed routes cannot read through that port;
   "the probe does not need it" is not a reason.
+- Wire a port whose production constructor takes a `*sql.DB` with
+  `recordingDB` (`sqldb_recorder_test.go`) on the probe's `Recorder`. Never
+  leave it unset as unprobeable, and never give it a database of its own: its
+  statements must land on the probe's record. It answers every statement
+  empty and panics when a `Recorder.Rows` hook answers one with a row; drive
+  that branch through a `db.ReadStore` port instead.
 - A handler-probed capability counts as probed only when its probes drive
   every route that serves it. `TestHandlerProbesCoverEveryCapabilityRoute`
   derives those routes from the source and the matrix tools; do not keep a
   hand list of them. A capability with a route that cannot be probed honestly
-  (an unresolved or misread statement, a `*sql.DB` port) stays waived and goes
+  (an unresolved or misread statement) stays waived and goes
   in `partialHandlerCapabilities` with the route and the reason. Do not add a
   `routeCoverageExemptions` entry for a route that reads a store. A route that
   serves the capability only as a section of another capability's response
@@ -75,3 +86,9 @@ Read `doc.go` and `README.md` first.
 - A tool route the source credits only to a waived or partial capability is
   required of the tool's own capability. Probe it there or keep that
   capability waived.
+- A probe may sit on a route its capability's own matrix tool dispatches to
+  (`toolServedRoutes`) although the source credits that route to another
+  capability. Its reads must then fit every credited capability whose probes
+  count (`crossDeclarationProblems`). Fix a failure by resolving which
+  capability answers the route; never weaken the check or pass a tool-served
+  set with the empty pattern.

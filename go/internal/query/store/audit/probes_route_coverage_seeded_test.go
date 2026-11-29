@@ -104,7 +104,7 @@ func TestRouteCoverageGuardCatchesAnUnprobedRoute(t *testing.T) {
 	probed := probedCapabilityRoutes(handlerProbes())
 	required, _ := requiredCapabilityRoutes(t, countedRoutes(probed, partialHandlerCapabilities))
 	blocked := shapeBlockedCapabilities(t, declaredStores(t))
-	if got := routeCoverageProblems(required, probed, partialHandlerCapabilities, routeCoverageAllowances(), blocked); len(got) != 0 {
+	if got := routeCoverageProblems(required, toolServedRoutes(t), probed, partialHandlerCapabilities, routeCoverageAllowances(), blocked); len(got) != 0 {
 		t.Fatalf("GREEN: the guard fails on the probes as they are: %v", got)
 	}
 	const deadCode, crossRepo = "code_quality.dead_code", "POST /api/v0/code/dead-code/cross-repo"
@@ -154,7 +154,7 @@ func TestRouteCoverageGuardCatchesAnUnprobedRoute(t *testing.T) {
 		if exempt == nil {
 			exempt = routeCoverageAllowances()
 		}
-		problems := routeCoverageProblems(required, p, partial, exempt, blocked)
+		problems := routeCoverageProblems(required, toolServedRoutes(t), p, partial, exempt, blocked)
 		if !slices.ContainsFunc(problems, func(problem string) bool { return strings.HasPrefix(problem, tc.want) }) {
 			t.Errorf("RED %s: want a problem starting %q, got %v", name, tc.want, problems)
 		}

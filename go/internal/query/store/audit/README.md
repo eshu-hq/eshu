@@ -48,7 +48,8 @@ not declare. It is the layer-2 audit of the #10880 design record.
   the changed-paths change surface, the pre-change and developer-change-plan
   routes, a found workload for the environment compare, and a single entity for
   complexity. A probe that reads nothing fails, so a request that stops at a
-  400 proves nothing. Variants split the routes that choose a store by request:
+  400 proves nothing. The exception is a capability that declares exactly
+  `[status_fixed]`: its probe must read nothing (see "No-store probes"). Variants split the routes that choose a store by request:
   a repository-selected code search reads the graph, a global one reads content.
   Every probe that sends the canonical `repository:r` also runs with a
   repository name (`withNameSelector`), so the graph lookup behind a name
@@ -61,7 +62,10 @@ not declare. It is the layer-2 audit of the #10880 design record.
   all-scope scoped token (which reads as unscoped) are not driven. A SQL or
   graph read behind a row no probe supplies stays unaudited. The probes pin the
   Neo4j graph backend and the shared API key's all-scope caller is not a
-  separate state (a review drove both and found no undeclared read).
+  separate state (a review drove both and found no undeclared read). A query
+  parameter only the HTTP API accepts and no probe sends can hide a read, and
+  a goroutine a handler starts after it answers is not awaited, so its reads
+  are not recorded.
 - A handler probe builds its handler with the `wired*` builders in
   `probes_handler_wiring_test.go` and `probes_handler_wiring_supply_test.go`
   (the supply chain, CI/CD, and secrets and IAM handlers), which mirror the
@@ -81,17 +85,12 @@ not declare. It is the layer-2 audit of the #10880 design record.
   Intentionally unset ports, per handler:
   - every handler: `Profile` (empty is the production profile), `Logger` and
     `Instruments` (telemetry, no store).
-  - `RepositoryHandler.ManifestDependencies`: only the repository context route
-    reads it (`platform_impact.context_overview` and, through
-    `get_repo_context`, `relationship_evidence.drilldown`, both waived), not the probed
-    catalog, by-language, language-inventory, and file content routes, and its
-    constructor takes a `*sql.DB` the `Recorder` cannot stand in for.
   - `SemanticSearchHandler.LocalHybrid`: nil under the default (disabled)
     semantic embedding config. When enabled, it reads the `eshu_search_vector`
     metadata and value tables, and those reads are not audited.
   - `SupplyChainHandler.SuppressionMutations`: the write port of the
-    suppression mutation route, which no read capability serves. Its
-    constructor takes a `*sql.DB`.
+    suppression mutation route, which no read capability serves; the read
+    routes never call it.
 
   Wired ports are not always reached. The impact handler wires the Kubernetes
   pod template and ECS task stores, but only the deployment chain route
@@ -105,6 +104,20 @@ not declare. It is the layer-2 audit of the #10880 design record.
   `read_table:content_file_secret_lines` declaration for the secrets route is
   proven only by `TestHandlerSecretsProbeReachesTheSideTable`, which pins that
   the ready probe issues the side-table statement.
+- A port whose production constructor takes a `*sql.DB` gets `recordingDB`
+  (`sqldb_recorder_test.go`): a `*sql.DB` over a `driver.Connector` whose
+  connections send every statement (a query, a single-row query, an exec, a
+  prepared statement, a statement inside a transaction) through the probe's
+  `Recorder`, with its bind arguments unconverted, and answer it with no rows.
+  `wiredRepositoryHandler` wires `ManifestDependencies` with it, and
+  `wiredStatusHandler` and `wiredManifestDependenciesHandler`
+  (`probes_handler_wiring_status_test.go`) mirror `serve_router.go`: the status
+  handler's `DB` and governance audit store share one handle, as production
+  shares the writer. A ping is not a statement and records nothing. A
+  `Recorder.Rows` hook that answers a `recordingDB` statement with a row
+  panics once the statement is recorded: the row cannot reach database/sql,
+  and answering empty would hide the branch it drives.
+  `TestRecordingDBStatementsAreClassified` is the seeded pair.
 - `Union` merges the results of `Classify` and `ClassifyGraph`, so one probe
   compares one used set to a declaration that names several stores.
 - `Classify` turns statements into store tokens (`fact_records_reducer`,
@@ -176,8 +189,22 @@ it. The routes come from two sources, neither kept by hand:
   shows up as a failure.
 
 `serve` reads the route pattern each probe request matched from the mux itself.
-The guard fails on a required route no probe drives, on a probe filed under a
-capability its route does not serve, and on a stale exemption. A capability with
+The guard fails on a required route no probe drives, on a probe request that
+matched no route, on a probe filed under a capability its route does not
+serve, and on a stale exemption. A probe of capability X on route R is filed
+correctly when R is required of X or when one of X's own matrix MCP tools
+dispatches to R through the production router (`toolServedRoutes`, the same
+requests the tool leg above sends, passed to `routeCoverageProblems` as an
+input). The symbol graph capabilities need this: their tools reach the language
+query and code relationship routes, which the source credits to other
+capabilities. The requirement does not change, so a probe of a tool route
+never stands in for a required route it does not drive. Such a probe must also
+read within the declaration of every capability the source credits with R
+whose probes count, each checked on its own (`crossDeclarationProblems`). A
+failure there is fixed by resolving which capability answers R, never by
+weakening the check. `TestRouteGuardAcceptsAProbeOnItsOwnToolRoute`,
+`TestCrossDeclarationCatchesACreditedCapabilityThatOmitsTheRead` and
+`TestToolServedRoutesDeriveFromTheProductionRouter` are the seeded pairs. A capability with
 a route or a request shape that cannot be probed honestly stays waived and is
 listed in `partialHandlerCapabilities` with the reason. Its probes still run the
 honesty audit but do not count as coverage. Today that is:
@@ -194,7 +221,7 @@ honesty audit but do not count as coverage. Today that is:
   starts with `content_` as unresolved.
 - `relationship_evidence.drilldown`: its `get_repo_context` tool dispatches the
   repository context route, which reads content and the `ManifestDependencies`
-  port, whose constructor takes a `*sql.DB` the `Recorder` cannot stand in for.
+  port, and no probe of this capability drives that route yet.
 
 A route that reads nothing for every request shape goes in
 `routeCoverageExemptions` instead. Today that is the static vulnerability
@@ -202,9 +229,9 @@ scanner contract (`GET /api/v0/supply-chain/vulnerability-scanner/contract`),
 which names five supply chain capabilities as `TruthCapability` fields and
 answers from constants. `TestExemptRoutesReadNothing` runs
 `exemptRouteProblems`, which drives each branch of an exempt route
-(`exemptRouteTargets`: the whole contract, one route's slice, and the 400 for an
-unknown route) through its wired handler, with the graph empty and answering
-`hitRow` and the winners read gate off and on, and fails when it reads a store.
+(`exemptRouteTargets`: the handler builder, plus the whole contract, one
+route's slice, and the 400 for an unknown route) in every state a no-store
+probe runs (`noReadVariants`), and fails when it reads a store.
 `TestExemptRouteGuardCatchesAReadingRoute` is its seeded pair: an exemption
 planted on the impact findings count route fails on its reads.
 
@@ -268,7 +295,8 @@ The route guard checks which routes a capability's probes drive. It does not
 check what each route reads for the request shapes the MCP tools actually send.
 `TestHandlerProbedCapabilitiesReadOnlyDeclaredStores` closes that gap
 (`probes_tool_replay_test.go`). For every capability whose handler probes count
-as coverage, it dispatches each MCP tool through the production router. The
+as coverage, including one whose probes drive only its tool-served routes, it
+dispatches each MCP tool through the production router. The
 arguments are the router's `RouteProbeArguments` (the example map, the
 stand-in map whose `repo_id` is the name selector `"<repo_id>"`, and the
 empty map), plus each schema enum value and boolean, and a later page offset
@@ -284,7 +312,10 @@ values (an unsupported language, an unknown verb) do not leave a route undriven.
 A replayed read the tool's capability does not declare fails, as does a read the
 classifier cannot attribute. So does a request no wired handler serves, and a
 tool route whose every replayed shape reads nothing unless
-`toolReplayExemptions` lists it with a reason. That table is empty today.
+`toolReplayExemptions` lists it with a reason. That table is empty today. A
+capability that declares exactly `[status_fixed]` is the reverse: any replayed
+read fails, even one that classifies to no store, its routes need no
+exemption, and an exemption on it fails.
 `TestToolReplayCatchesAnUndeclaredRead` and
 `TestToolReplayRuleCatchesEachPlantedFailure` are the seeded pairs.
 `TestToolReplaySendsALaterPage` fails when no replayed request carries
@@ -331,6 +362,43 @@ The replay still leaves out the capabilities only a store probe covers
 decision, operator, audit, drift, replatforming, reachability, code flow,
 documentation, freshness, Kubernetes, observability and work item reads. No
 handler probe drives their routes, so their handler-side reads stay unaudited.
+
+## No-store probes
+
+`status_fixed` declares that a read touches no Eshu store: static policy, a
+generated artifact, a caller-supplied derivation, or an external backend.
+`Classify` never emits it, so it can never excuse a read. A route that reads a
+status table or the graph declares that store (`read_table:<table>`,
+`graph`), never `status_fixed`.
+
+A capability that declares exactly `[status_fixed]` is probed with a no-store
+probe (`noStoreProbe`, `probes_handler_nostore_test.go`). A family adds one
+line to `noStoreProbeFamilies`. Each probe names a target, a body, the status
+the route answers, and a `build` function that wires the handler like
+production with a flag for its second wiring state. The probe joins
+`handlerProbes()` in both wiring states, so it gets the name-selector,
+graph-hit and scoped-grant variants, and the route coverage guard, the port
+guard and the tool replay all apply. The replay serves its routes through
+`noStoreReplayBuilders`, so it needs no second builder list. The rules
+(`handlerProbeProblems`):
+
+- Any SQL statement or graph read in any variant fails. The count is raw, so
+  a structural or system-catalog read that classifies to no store fails too.
+- A no-store probe filed under a capability that declares a store fails, and
+  a `[status_fixed]` capability probed only by ordinary probes fails.
+- `noStoreAnswerProblems` fails a probe whose unscoped, graph-empty request
+  does not answer its expected status (any 2xx unless `status` names a
+  refusal), and a route whose every probe of a capability names a refusal,
+  because a refused request reads nothing on any path.
+- `noStoreBuilderProblems` fails two probes that build one handler type with
+  different builders, since the replay keeps one handler per type.
+
+A declaration that names `status_fixed` beside a store is audited like any
+other. `TestNoStoreRuleCatchesEachPlantedRead`,
+`TestNoStoreRuleRejectsAMismatchedKind`, `TestNoStoreProbesMustDriveTheirAnswer`
+and `TestToolReplayHoldsStatusFixedToZeroReads` are the seeded pairs. They
+plant a route that reads only after a graph hit, only under a scoped grant, or
+only in the second wiring state, and each fails in exactly those variants.
 
 ## Waivers
 

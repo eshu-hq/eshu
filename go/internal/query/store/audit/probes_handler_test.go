@@ -74,20 +74,14 @@ func handlerUsed(p handlerProbe) (audit.Used, int) {
 // the honesty audit.
 func TestHandlerProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
 	declared := declaredStores(t)
-	for _, p := range handlerProbes() {
-		stores, ok := declared[p.capability]
-		if !ok {
-			t.Errorf("handler probe names capability %q, which is not in the matrix", p.capability)
-			continue
-		}
-		used, reads := handlerUsed(p)
-		if reads == 0 && !scopedVariant(p.variant) {
-			t.Errorf("%s / %s issued no read: the probe drives nothing", p.capability, p.variant)
-			continue
-		}
-		for _, violation := range audit.Undeclared(stores, used) {
-			t.Errorf("%s / %s reads %s but declares %v", p.capability, p.variant, violation, stores)
-		}
+	for _, problem := range handlerProbeProblems(declared, noStoreCapabilities(), handlerProbes()) {
+		t.Error(problem)
+	}
+	for _, problem := range noStoreAnswerProblems(noStoreProbes()) {
+		t.Error(problem)
+	}
+	for _, problem := range noStoreBuilderProblems(noStoreProbes()) {
+		t.Error(problem)
 	}
 	// The tool half: every request shape a covered capability's MCP tools send
 	// is replayed through the wired handlers and audited against that
@@ -102,18 +96,34 @@ func TestHandlerProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
 	}
 }
 
+// handlerProbeFamilies lists every base handler probe family, one function per
+// family, in the order handlerProbes runs them. A new family adds one line here
+// and keeps its probes in its own probes_handler_*_test.go file; it never edits
+// another family's function or the derivation in handlerProbes.
+var handlerProbeFamilies = []func() []handlerProbe{
+	registryHandlerProbes,
+	codeHandlerProbes,
+	platformHandlerProbes,
+	readModelHandlerProbes,
+	routeHandlerProbes,
+	entityHandlerProbes,
+	supplyChainHandlerProbes,
+	cicdHandlerProbes,
+	secretsIAMHandlerProbes,
+	iacManagementHandlerProbes,
+	noStoreHandlerProbes,
+}
+
 // handlerProbes lists every capability a handler probe drives. A capability
-// absent here and from probes() must appear in testdata/probe-waivers.txt.
+// absent here and from probes() must appear in testdata/probe-waivers.txt. It
+// runs every family in handlerProbeFamilies, then derives the name-selector
+// and graph-hit variants of those base probes, adds the hit-row probes, and
+// derives a scoped-grant variant of everything.
 func handlerProbes() []handlerProbe {
 	var out []handlerProbe
-	out = append(out, registryHandlerProbes()...)
-	out = append(out, codeHandlerProbes()...)
-	out = append(out, platformHandlerProbes()...)
-	out = append(out, readModelHandlerProbes()...)
-	out = append(out, routeHandlerProbes()...)
-	out = append(out, entityHandlerProbes()...)
-	out = append(out, supplyChainHandlerProbes()...)
-	out = append(out, familyHandlerProbes()...)
+	for _, family := range handlerProbeFamilies {
+		out = append(out, family()...)
+	}
 	out = append(out, nameSelectorProbes(out)...)
 	out = append(out, graphHitProbes(out)...)
 	out = append(out, hitProbes()...)

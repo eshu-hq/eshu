@@ -29,7 +29,9 @@
 // one with scope ids only, and a browser session), because a grant can add a
 // visibility read the unscoped caller skips. Each route runs once with no rows
 // and once with the graph answering one row, so the reads behind a found
-// entity are audited too. Each
+// entity are audited too. A capability that declares only status_fixed (no
+// Eshu store) is driven by a no-store probe instead, which fails on any
+// recorded SQL or graph read in any of those states. Each
 // probed handler is wired with every port serve_router.go sets, and a guard
 // test fails when a probe leaves one unset without a stated reason. A
 // capability counts as probed only when its probes drive every route that

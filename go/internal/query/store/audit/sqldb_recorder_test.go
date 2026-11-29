@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package audit_test
+
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"fmt"
+	"io"
+	"runtime"
+	"weak"
+
+	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+)
+
+// recordingDB returns a *sql.DB whose every statement is recorded on rec, so
+// a port whose production constructor takes a *sql.DB (StatusHandler.DB, the
+// governance audit store, the manifest dependency store) is audited like a
+// db.ReadStore port: Classify sees the exact SQL and bind arguments the store
+// sent. It follows the connector precedent of serve_admin_wiring_test.go, but
+// its connections answer instead of refusing.
+//
+// A query, a single-row query, an exec, a prepared statement and a statement
+// inside a transaction all record through rec.QueryContext, so a write sent
+// through the handle is recorded too. Every statement answers with no rows and
+// no affected rows. A Recorder.Rows hook that answers a statement with a row
+// panics after the statement is recorded, because a db.Rows cursor carries no
+// column list for database/sql and answering empty would hide the branch the
+// row drives. A ping and a begin are not statements and record nothing.
+//
+// The handle closes itself once rec is unreachable: the connector holds rec
+// through a weak pointer, so the cleanup that closes the pool can run. That
+// keeps a replay that builds thousands of handlers from leaking the pool's
+// opener goroutine per handler.
+func recordingDB(rec *audit.Recorder) *sql.DB {
+	database := sql.OpenDB(recordingConnector{rec: weak.Make(rec)})
+	runtime.AddCleanup(rec, func(d *sql.DB) { _ = d.Close() }, database)
+	return database
+}
+
+// errRecorderGone reports a statement sent after the probe dropped its
+// Recorder, which a probe that reads its recorder back never does.
+var errRecorderGone = errors.New("audit: recording *sql.DB used after its Recorder was dropped")
+
+// recordingConnector opens connections that record on one Recorder.
+type recordingConnector struct{ rec weak.Pointer[audit.Recorder] }
+
+func (c recordingConnector) Connect(context.Context) (driver.Conn, error) {
+	return recordingConn(c), nil
+}
+
+func (recordingConnector) Driver() driver.Driver { return recordingDriver{} }
+
+// recordingDriver exists to satisfy driver.Connector; database/sql opens
+// connections through the connector, never through Open.
+type recordingDriver struct{}
+
+func (recordingDriver) Open(string) (driver.Conn, error) {
+	return nil, errors.New("audit: open the recording *sql.DB with recordingDB")
+}
+
+// recordingConn records every statement and answers it with no rows.
+type recordingConn struct{ rec weak.Pointer[audit.Recorder] }
+
+var (
+	_ driver.QueryerContext     = recordingConn{}
+	_ driver.ExecerContext      = recordingConn{}
+	_ driver.ConnBeginTx        = recordingConn{}
+	_ driver.ConnPrepareContext = recordingConn{}
+	_ driver.NamedValueChecker  = recordingConn{}
+	_ driver.Pinger             = recordingConn{}
+)
+
+// record sends one statement through the Recorder, so it lands in the same
+// ordered statement list as the probe's db.ReadStore reads.
+func (c recordingConn) record(ctx context.Context, query string, args []driver.NamedValue) error {
+	rec := c.rec.Value()
+	if rec == nil {
+		return errRecorderGone
+	}
+	values := make([]any, len(args))
+	for i, arg := range args {
+		values[i] = arg.Value
+	}
+	rows, err := rec.QueryContext(ctx, query, values...)
+	if err != nil {
+		return err
+	}
+	if rows.Next() {
+		_ = rows.Close()
+		panic(fmt.Sprintf("audit: a Recorder.Rows hook answered a recordingDB statement with a row, "+
+			"which cannot reach database/sql (a db.Rows cursor has no column list); "+
+			"answer it through a db.ReadStore port instead: %s", query))
+	}
+	return rows.Close()
+}
+
+func (c recordingConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	if err := c.record(ctx, query, args); err != nil {
+		return nil, err
+	}
+	return emptyDriverRows{}, nil
+}
+
+func (c recordingConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	if err := c.record(ctx, query, args); err != nil {
+		return nil, err
+	}
+	return driver.RowsAffected(0), nil
+}
+
+func (c recordingConn) PrepareContext(_ context.Context, query string) (driver.Stmt, error) {
+	return recordingStmt{conn: c, query: query}, nil
+}
+
+func (c recordingConn) Prepare(query string) (driver.Stmt, error) {
+	return c.PrepareContext(context.Background(), query)
+}
+
+func (recordingConn) BeginTx(context.Context, driver.TxOptions) (driver.Tx, error) {
+	return recordingTx{}, nil
+}
+
+func (c recordingConn) Begin() (driver.Tx, error) {
+	return c.BeginTx(context.Background(), driver.TxOptions{})
+}
+
+// CheckNamedValue accepts every bind argument unconverted, so a store's array
+// and JSON arguments reach the Recorder as the store built them.
+func (recordingConn) CheckNamedValue(*driver.NamedValue) error { return nil }
+
+func (recordingConn) Ping(context.Context) error { return nil }
+
+func (recordingConn) Close() error { return nil }
+
+// recordingStmt records a prepared statement each time it runs.
+type recordingStmt struct {
+	conn  recordingConn
+	query string
+}
+
+var (
+	_ driver.StmtQueryContext = recordingStmt{}
+	_ driver.StmtExecContext  = recordingStmt{}
+)
+
+func (s recordingStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+	return s.conn.QueryContext(ctx, s.query, args)
+}
+
+func (s recordingStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
+	return s.conn.ExecContext(ctx, s.query, args)
+}
+
+// Query is the pre-context driver.Stmt method; database/sql calls
+// QueryContext instead.
+func (s recordingStmt) Query(args []driver.Value) (driver.Rows, error) {
+	return s.QueryContext(context.Background(), namedValues(args))
+}
+
+// Exec is the pre-context driver.Stmt method; database/sql calls ExecContext
+// instead.
+func (s recordingStmt) Exec(args []driver.Value) (driver.Result, error) {
+	return s.ExecContext(context.Background(), namedValues(args))
+}
+
+// NumInput reports -1, so database/sql does not check the argument count.
+func (recordingStmt) NumInput() int { return -1 }
+
+func (recordingStmt) Close() error { return nil }
+
+func namedValues(args []driver.Value) []driver.NamedValue {
+	out := make([]driver.NamedValue, len(args))
+	for i, arg := range args {
+		out[i] = driver.NamedValue{Ordinal: i + 1, Value: arg}
+	}
+	return out
+}
+
+// recordingTx is a transaction with nothing to commit: its statements record
+// through the connection like any other.
+type recordingTx struct{}
+
+func (recordingTx) Commit() error   { return nil }
+func (recordingTx) Rollback() error { return nil }
+
+// emptyDriverRows is a cursor with no columns and no rows.
+type emptyDriverRows struct{}
+
+func (emptyDriverRows) Columns() []string         { return nil }
+func (emptyDriverRows) Close() error              { return nil }
+func (emptyDriverRows) Next([]driver.Value) error { return io.EOF }
