@@ -124,6 +124,11 @@ tests:
     class: postgres_ci
     reason: "reducer conflict-key fencing proof for issue #3558 (eight concurrent claimers on one shared key hold at most one live lease, disjoint keys both claim concurrently so the fence never serializes, and the fenced sibling drains after ack), untagged and gated by the ESHU_REDUCER_FAIRNESS_PROOF_DSN env Skip; Postgres only; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_queue_digest_replay_11619_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11619 digest-fenced deployment-evidence replay proof: an unchanged resolved-set rerun leaves a finished workload item alone (status and timestamps untouched) while a changed digest reopens it, plus an 8-way concurrent unchanged rerun staying quiet; untagged, bootstraps an isolated schema per test on a disposable PostgreSQL database"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_queue_domain_fairness_live_test.go
     tag: ~
     class: postgres_ci
