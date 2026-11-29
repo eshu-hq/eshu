@@ -38,6 +38,15 @@ func (database SQLDB) ExecContext(ctx context.Context, query string, args ...any
 	return database.DB.ExecContext(ctx, query, args...)
 }
 
+// Conn returns a single dedicated connection from the underlying pool for
+// callers that require session-scoped state such as Postgres advisory locks.
+func (database SQLDB) Conn(ctx context.Context) (*sql.Conn, error) {
+	if database.DB == nil {
+		return nil, fmt.Errorf("postgres SQLDB requires a database handle")
+	}
+	return database.DB.Conn(ctx)
+}
+
 // CopySearchIndexTerms bulk-loads refreshed Eshu search term rows through the
 // PostgreSQL COPY protocol. Callers must pass aligned, already ordered slices.
 func (database SQLDB) CopySearchIndexTerms(

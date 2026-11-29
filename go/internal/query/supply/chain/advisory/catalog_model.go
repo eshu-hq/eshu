@@ -55,6 +55,9 @@ type CatalogFilter struct {
 // CatalogPage is one bounded page of catalog rows.
 type CatalogPage struct {
 	Rows []CatalogRow
+	// ReadRoute records which backend path served this page (rollup,
+	// live_fallback, or live_forced) for handler span/log observability.
+	ReadRoute string
 }
 
 // CatalogRow is one canonical advisory summarized for catalog browsing.

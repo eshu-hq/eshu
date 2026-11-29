@@ -20,6 +20,13 @@ TABLE = {
             "TestSupplyChainAdvisoryCatalogKeepsSupersededPackagesForPackagelessWinnerLive",
             "TestSupplyChainAdvisoryCatalogKeepsPackageOnlyScopePackagesLive",
         ),
+        "go/internal/query/advisory_catalog_rollup_concurrency_explain_live_test.go": (
+            "TestAdvisoryCatalogRollupConcurrencyAndExplainLive",
+        ),
+        "go/internal/query/advisory_catalog_rollup_live_test.go": (
+            "TestAdvisoryCatalogRollupParityLive",
+            "TestAdvisoryCatalogRollupTriggersAndDirtyDrainLive",
+        ),
         "go/internal/query/cloud_resource_legacy_keys_postgres_live_test.go": (
             "TestCloudResourceListSuppressesHistoricalAppSyncKeysLive",
         ),

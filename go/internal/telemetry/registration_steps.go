@@ -450,3 +450,9 @@ func registerWorkflowClaimStats() {
 func registerCollectorInstanceProjectionSpans() {
 	spanNames = append(spanNames, contract.SpanCollectorInstanceProjectionRepair)
 }
+
+// registerAdvisoryCatalogRollupSpans appends the #11492 advisory catalog rollup
+// maintainer span, unconditionally at the end and independent of earlier steps.
+func registerAdvisoryCatalogRollupSpans() {
+	spanNames = append(spanNames, contract.SpanReducerAdvisoryCatalogRollup)
+}

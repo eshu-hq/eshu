@@ -251,6 +251,16 @@ func coreProbes() []probe {
 			_, _ = advisory.NewPostgresCatalogStoreWithReadStore(recorder).
 				ListAdvisoryCatalog(ctx, advisory.CatalogFilter{Limit: 10})
 		}},
+		{"supply_chain.advisory_catalog.list", "rollup page", func(ctx context.Context, recorder *audit.Recorder) {
+			recorder.Rows = func(sql string) db.Rows {
+				if strings.Contains(sql, "advisory_catalog_rollup_state") {
+					return audit.StaticRows([]any{true})
+				}
+				return nil
+			}
+			_, _ = advisory.NewPostgresCatalogStoreWithReadModel(recorder, true).
+				ListAdvisoryCatalog(ctx, advisory.CatalogFilter{Limit: 10})
+		}},
 		{"supply_chain.security_alert_reconciliations.aggregate", "count and inventory", func(ctx context.Context, recorder *audit.Recorder) {
 			store := alerts.NewPostgresAggregateStoreWithReadStore(recorder)
 			filter := supplychain.SecurityAlertReconciliationAggregateFilter{RepositoryID: "repository:r"}

@@ -75,14 +75,22 @@ trivial root helpers that cannot cross the package boundary; each carries
 a provenance comment naming its root source.
 
 `NewPostgresCatalogStoreWithReadStore(db.Queryer)` routes catalog reads
-through the guarded query-only connection. The original constructor remains
-available to legacy callers. The new constructor retains the same bounded
-catalog SQL, filter normalization, and page contract.
+through the guarded query-only connection on the live query path.
+`NewPostgresCatalogStoreWithReadModel(db.Queryer, bool)` adds auto-switch
+routing to `advisory_catalog_rollup` (#11492), controlled by
+`ESHU_ADVISORY_CATALOG_ROLLUP_READ_ENABLED` (default `true`): when enabled and
+`advisory_catalog_rollup_state` reports `backfill_complete = TRUE` at
+`rollup.ContractVersion` with no higher contract present, reads execute
+`BuildCatalogRollupQuery`; while unready or on SQLSTATE `42P01`, reads fall back
+cleanly to `ListCatalogQuery` / `ListCatalogFilteredQuery`.
 
 ## Telemetry
 
-This package emits no metrics, spans, or logs of its own. The advisory
-routes are traced in the staying root handlers
+`PostgresCatalogStore.ListAdvisoryCatalog` sets the `read_route` attribute
+(`rollup`, `live_fallback`, or `live_forced`) on the active span
+(`telemetry.SpanQueryAdvisoryCatalog`) and increments
+`eshu_dp_advisory_catalog_read_route_total{route}` when `Instruments` is wired.
+The advisory routes are traced in `go/internal/query/supply/chain/`
 (`telemetry.SpanQueryAdvisoryCatalog`, `telemetry.SpanQueryAdvisoryEvidence`).
 
 ## Move evidence (#6060)

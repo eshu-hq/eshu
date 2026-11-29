@@ -3,6 +3,8 @@
 
 package advisory
 
+import "github.com/eshu-hq/eshu/go/internal/storage/postgres/advisory/rollup"
+
 // ListCatalogQuery lists a bounded, browsable page of canonical
 // vulnerability advisories from active vulnerability source facts. Exported
 // for the root catalog tests, which pin its bounded-scan shape.
@@ -43,25 +45,7 @@ package advisory
 // Output is byte-identical to the previous shape.
 const ListCatalogQuery = `WITH ` + advisoryGHSANewestCopyCTE + `vuln_facts AS (
     SELECT
-        UPPER(TRIM(COALESCE(
-            NULLIF(TRIM(fact.payload->>'cve_id'), ''),
-            NULLIF(TRIM(fact.payload->>'advisory_id'), ''),
-            NULLIF(TRIM(fact.payload->>'ghsa_id'), '')
-        ))) AS advisory_key,
-        fact.fact_kind AS fact_kind,
-        NULLIF(TRIM(fact.payload->>'cve_id'), '') AS cve_id,
-        NULLIF(TRIM(fact.payload->>'ghsa_id'), '') AS ghsa_id,
-        NULLIF(TRIM(fact.payload->>'source'), '') AS source,
-        NULLIF(TRIM(fact.payload->>'severity_label'), '') AS severity_label,
-        NULLIF(TRIM(fact.payload->>'published_at'), '') AS published_at,
-        CASE
-            WHEN (fact.payload->>'cvss_score') ~ '^[0-9]+(\.[0-9]+)?$'
-            THEN (fact.payload->>'cvss_score')::numeric
-            ELSE 0
-        END AS cvss_score,
-        NULLIF(LOWER(TRIM(fact.payload->>'ecosystem') COLLATE "C") COLLATE "default", '') AS ecosystem,
-        NULLIF(TRIM(fact.payload->>'package_id'), '') AS package_id,
-        NULLIF(TRIM(fact.payload->>'purl'), '') AS purl
+` + rollup.VulnFactProjectionColumnsSQL + `
     FROM fact_records AS fact
     JOIN ingestion_scopes AS scope
       ON fact.scope_id = scope.scope_id
@@ -77,25 +61,7 @@ const ListCatalogQuery = `WITH ` + advisoryGHSANewestCopyCTE + `vuln_facts AS (
       AND ` + advisoryGHSACopyKeepPredicate + `
     UNION ALL
     SELECT
-        UPPER(TRIM(COALESCE(
-            NULLIF(TRIM(fact.payload->>'cve_id'), ''),
-            NULLIF(TRIM(fact.payload->>'advisory_id'), ''),
-            NULLIF(TRIM(fact.payload->>'ghsa_id'), '')
-        ))) AS advisory_key,
-        fact.fact_kind AS fact_kind,
-        NULLIF(TRIM(fact.payload->>'cve_id'), '') AS cve_id,
-        NULLIF(TRIM(fact.payload->>'ghsa_id'), '') AS ghsa_id,
-        NULLIF(TRIM(fact.payload->>'source'), '') AS source,
-        NULLIF(TRIM(fact.payload->>'severity_label'), '') AS severity_label,
-        NULLIF(TRIM(fact.payload->>'published_at'), '') AS published_at,
-        CASE
-            WHEN (fact.payload->>'cvss_score') ~ '^[0-9]+(\.[0-9]+)?$'
-            THEN (fact.payload->>'cvss_score')::numeric
-            ELSE 0
-        END AS cvss_score,
-        NULLIF(LOWER(TRIM(fact.payload->>'ecosystem') COLLATE "C") COLLATE "default", '') AS ecosystem,
-        NULLIF(TRIM(fact.payload->>'package_id'), '') AS package_id,
-        NULLIF(TRIM(fact.payload->>'purl'), '') AS purl
+` + rollup.VulnFactProjectionColumnsSQL + `
     FROM fact_records AS fact
     JOIN ingestion_scopes AS scope
       ON fact.scope_id = scope.scope_id
@@ -111,25 +77,7 @@ const ListCatalogQuery = `WITH ` + advisoryGHSANewestCopyCTE + `vuln_facts AS (
       AND ` + advisoryGHSACopyKeepPredicate + `
     UNION ALL
     SELECT
-        UPPER(TRIM(COALESCE(
-            NULLIF(TRIM(fact.payload->>'cve_id'), ''),
-            NULLIF(TRIM(fact.payload->>'advisory_id'), ''),
-            NULLIF(TRIM(fact.payload->>'ghsa_id'), '')
-        ))) AS advisory_key,
-        fact.fact_kind AS fact_kind,
-        NULLIF(TRIM(fact.payload->>'cve_id'), '') AS cve_id,
-        NULLIF(TRIM(fact.payload->>'ghsa_id'), '') AS ghsa_id,
-        NULLIF(TRIM(fact.payload->>'source'), '') AS source,
-        NULLIF(TRIM(fact.payload->>'severity_label'), '') AS severity_label,
-        NULLIF(TRIM(fact.payload->>'published_at'), '') AS published_at,
-        CASE
-            WHEN (fact.payload->>'cvss_score') ~ '^[0-9]+(\.[0-9]+)?$'
-            THEN (fact.payload->>'cvss_score')::numeric
-            ELSE 0
-        END AS cvss_score,
-        NULLIF(LOWER(TRIM(fact.payload->>'ecosystem') COLLATE "C") COLLATE "default", '') AS ecosystem,
-        NULLIF(TRIM(fact.payload->>'package_id'), '') AS package_id,
-        NULLIF(TRIM(fact.payload->>'purl'), '') AS purl
+` + rollup.VulnFactProjectionColumnsSQL + `
     FROM fact_records AS fact
     JOIN ingestion_scopes AS scope
       ON fact.scope_id = scope.scope_id
@@ -143,41 +91,8 @@ const ListCatalogQuery = `WITH ` + advisoryGHSANewestCopyCTE + `vuln_facts AS (
 ),
 joined AS (
     SELECT
-        advisory_key,
-        MAX(cvss_score) FILTER (WHERE fact_kind = 'vulnerability.cve') AS cvss_score,
-        (ARRAY_AGG(severity_label ORDER BY cvss_score DESC NULLS LAST)
-            FILTER (WHERE fact_kind = 'vulnerability.cve' AND severity_label IS NOT NULL))[1] AS severity_label,
-        (ARRAY_AGG(cve_id ORDER BY cve_id)
-            FILTER (WHERE fact_kind = 'vulnerability.cve' AND cve_id IS NOT NULL))[1] AS cve_id,
-        (ARRAY_AGG(ghsa_id ORDER BY ghsa_id)
-            FILTER (WHERE fact_kind = 'vulnerability.cve' AND ghsa_id IS NOT NULL))[1] AS ghsa_id,
-        (ARRAY_AGG(published_at ORDER BY published_at)
-            FILTER (WHERE fact_kind = 'vulnerability.cve' AND published_at IS NOT NULL))[1] AS published_at,
-        ARRAY(
-            SELECT DISTINCT s
-            FROM unnest(ARRAY_AGG(source) FILTER (WHERE fact_kind = 'vulnerability.cve' AND source IS NOT NULL)) AS s
-            ORDER BY s
-        ) AS sources,
-        ARRAY(
-            SELECT DISTINCT e
-            FROM unnest(ARRAY_AGG(ecosystem) FILTER (WHERE fact_kind = 'vulnerability.affected_package')) AS e
-            WHERE e IS NOT NULL ORDER BY e
-        ) AS ecosystems,
-        ARRAY(
-            SELECT DISTINCT p
-            FROM unnest(ARRAY_AGG(package_id) FILTER (WHERE fact_kind = 'vulnerability.affected_package')) AS p
-            WHERE p IS NOT NULL ORDER BY p
-        ) AS package_ids,
-        ARRAY(
-            SELECT DISTINCT u
-            FROM unnest(ARRAY_AGG(purl) FILTER (WHERE fact_kind = 'vulnerability.affected_package')) AS u
-            WHERE u IS NOT NULL ORDER BY u
-        ) AS purls,
-        bool_or(fact_kind = 'vulnerability.known_exploited' AND cve_id IS NOT NULL) AS kev
-    FROM vuln_facts
-    WHERE advisory_key IS NOT NULL
-    GROUP BY advisory_key
-    HAVING bool_or(fact_kind = 'vulnerability.cve')
+` + rollup.JoinedAggregateColumnsSQL + `
+` + rollup.JoinedGroupByClauseSQL + `
 )
 SELECT
     advisory_key,

@@ -586,6 +586,14 @@ var migrationShippedChecksums = map[string]string{
 	"372_scanner_public_advisory_completion_guard_when.sql": "04bb8167c4f4d1fb592bfcfff9d918800d017bda5dcedc2f5ad20b41ae263480",
 	// #11743: partial expression index on sbom.component CPE 2.3 (part:vendor:product) keys.
 	"374_fact_records_sbom_component_cpe_product_idx.sql": "5ba6447b9dbdc68ce4038c1167fe2efd4f4d0c436b8489ad75e2d48bb25ef8a4",
+	// #11492: precomputed advisory catalog rollup read model, reverse scope
+	// index, singleton state (with sweep_id fencing), append-only dirty-scope
+	// queue, and triggers.
+	"375_advisory_catalog_rollup.sql": "708f35c2f32cdf39110b99e0c4f004ad862e1ae7ebf4a5d841b906c7fc64f411",
+	// #11492: partial expression indexes on fact_records serving incremental
+	// advisory_catalog_rollup recomputation and GHSA 1-hop norm expansion.
+	"376_fact_records_vuln_advisory_key_active_idx.sql": "09e867e0c02183214e495cc192e01b7758d0584f5ccb91afaf7e42a06ffa1e79",
+	"377_fact_records_vuln_ghsa_norm_active_idx.sql":    "1a00c23cf42f6538caaf97aa5b2eed2b4ecf1cd966bcebe30d5a0b4a7d6df775",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

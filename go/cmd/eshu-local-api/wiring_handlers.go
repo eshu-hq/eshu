@@ -90,6 +90,11 @@ func newSupplyChainHandler(
 	impactExplanations.Instruments = instruments
 	impactGrouped := impact.NewPostgresGroupedInventoryStoreWithReadStore(reader, readImpactFromWinners, logger)
 	impactGrouped.Instruments = instruments
+	advisoryCatalog := advisory.NewPostgresCatalogStoreWithReadModel(
+		reader,
+		advisory.RollupReadEnabled(os.Getenv(advisory.RollupReadEnv)),
+	)
+	advisoryCatalog.Instruments = instruments
 	return &query.SupplyChainHandler{
 		Neo4j:                        neo4jReader,
 		Logger:                       logger,
@@ -97,7 +102,7 @@ func newSupplyChainHandler(
 		SBOMAttachments:              query.NewPostgresSBOMAttestationAttachmentStoreWithReadStore(reader),
 		SBOMAttachmentAggregates:     query.NewPostgresSBOMAttestationAttachmentAggregateStoreWithReadStore(reader),
 		AdvisoryEvidence:             advisory.NewPostgresEvidenceStoreWithReadStore(reader),
-		AdvisoryCatalog:              advisory.NewPostgresCatalogStoreWithReadStore(reader),
+		AdvisoryCatalog:              advisoryCatalog,
 		ImpactFindings:               impactFindings,
 		ImpactAggregates:             impactAggregates,
 		ImpactGroupedInventory:       impactGrouped,
