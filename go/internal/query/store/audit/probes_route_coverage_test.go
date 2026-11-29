@@ -32,8 +32,8 @@ var partialHandlerCapabilities = map[string]string{
 		"repository refs and retirements, and the story routes issue fact_records reads whose kind is a " +
 		"function argument or a LIKE pattern, which the classifier reports as unresolved",
 	"relationship_evidence.drilldown": "its get_repo_context tool dispatches GET /api/v0/repositories/{repo_id}/context, " +
-		"which reads content and the ManifestDependencies port; that port's constructor takes a *sql.DB the Recorder " +
-		"cannot stand in for, so the route cannot be probed as production wires it",
+		"which reads content and the ManifestDependencies port (wired through recordingDB) and which no probe of this " +
+		"capability drives yet",
 	"platform_impact.change_surface":        topicShapeReason("POST /api/v0/impact/change-surface/investigate"),
 	"platform_impact.pre_change":            topicShapeReason("POST /api/v0/impact/pre-change"),
 	"platform_impact.developer_change_plan": topicShapeReason("POST /api/v0/impact/developer-change-plan"),

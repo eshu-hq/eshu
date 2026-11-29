@@ -23,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
 	"github.com/eshu-hq/eshu/go/internal/query/infra/fulltext"
 	"github.com/eshu-hq/eshu/go/internal/query/language"
+	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	packageregistry "github.com/eshu-hq/eshu/go/internal/query/package/registry"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/repository"
@@ -124,7 +125,7 @@ func wiredEntityHandler(store db.ReadStore, graph *audit.GraphRecorder) *query.E
 	}
 }
 
-func wiredRepositoryHandler(store db.ReadStore, graph *audit.GraphRecorder) *repository.Handler {
+func wiredRepositoryHandler(store *audit.Recorder, graph *audit.GraphRecorder) *repository.Handler {
 	return &repository.Handler{
 		Neo4j:                      graph,
 		Content:                    query.NewContentReaderWithReadStore(store),
@@ -133,6 +134,7 @@ func wiredRepositoryHandler(store db.ReadStore, graph *audit.GraphRecorder) *rep
 		Freshness:                  pgstatus.NewInstrumentedRepositoryFreshnessStore(store, nil),
 		Selections:                 pgstatus.NewPageSelectionStore(store),
 		Retirements:                pgstatus.NewRetirementStore(store),
+		ManifestDependencies:       manifest.NewPostgresManifestDependencyStore(recordingDB(store), nil, nil),
 	}
 }
 
@@ -148,18 +150,24 @@ func wiredCodeownersHandler(store db.ReadStore, graph *audit.GraphRecorder) *cod
 	return &codeowners.Handler{Neo4j: graph, Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(store)}
 }
 
-func wiredEvidenceHandler(store db.ReadStore, graph *audit.GraphRecorder) *evidence.Handler {
+// wiredStatusReader builds the status reader as newCoreStatusReader
+// (serve_adapters_core.go) does: a snapshot reader over the status store with
+// the summary reader the environment configures.
+func wiredStatusReader(store db.ReadStore) status.Reader {
 	summary, err := pgstatus.NewStatusSummaryReader(noEnv)
 	if err != nil {
 		panic(err)
 	}
-	statusReader := pgaccess.NewSnapshotStatusReader(store, func(queryer db.Queryer) status.Reader {
+	return pgaccess.NewSnapshotStatusReader(store, func(queryer db.Queryer) status.Reader {
 		return pgstatus.NewStatusStore(queryer).WithSummaryReader(summary)
 	}, noop.NewTracerProvider().Tracer("audit"))
+}
+
+func wiredEvidenceHandler(store db.ReadStore, graph *audit.GraphRecorder) *evidence.Handler {
 	return &evidence.Handler{
 		Content:            query.NewContentReaderWithReadStore(store),
 		AdmissionDecisions: query.NewPostgresAdmissionDecisionReadStoreWithReadStore(store),
-		StatusReader:       statusReader,
+		StatusReader:       wiredStatusReader(store),
 		Neo4j:              graph,
 		PacketResponder:    query.NewDeployableUnitPacketResponder(),
 	}

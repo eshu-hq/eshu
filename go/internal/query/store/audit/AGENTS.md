@@ -56,11 +56,15 @@ Read `doc.go` and `README.md` first.
   with no reason in `probedHandlerPorts`. A new handler type needs an entry
   there. A reason says why the probed routes cannot read through that port;
   "the probe does not need it" is not a reason.
+- Wire a port whose production constructor takes a `*sql.DB` with
+  `recordingDB` (`sqldb_recorder_test.go`) on the probe's `Recorder`. Never
+  leave it unset as unprobeable, and never give it a database of its own: its
+  statements must land on the probe's record.
 - A handler-probed capability counts as probed only when its probes drive
   every route that serves it. `TestHandlerProbesCoverEveryCapabilityRoute`
   derives those routes from the source and the matrix tools; do not keep a
   hand list of them. A capability with a route that cannot be probed honestly
-  (an unresolved or misread statement, a `*sql.DB` port) stays waived and goes
+  (an unresolved or misread statement) stays waived and goes
   in `partialHandlerCapabilities` with the route and the reason. Do not add a
   `routeCoverageExemptions` entry for a route that reads a store. A route that
   serves the capability only as a section of another capability's response

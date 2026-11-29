@@ -81,17 +81,12 @@ not declare. It is the layer-2 audit of the #10880 design record.
   Intentionally unset ports, per handler:
   - every handler: `Profile` (empty is the production profile), `Logger` and
     `Instruments` (telemetry, no store).
-  - `RepositoryHandler.ManifestDependencies`: only the repository context route
-    reads it (`platform_impact.context_overview` and, through
-    `get_repo_context`, `relationship_evidence.drilldown`, both waived), not the probed
-    catalog, by-language, language-inventory, and file content routes, and its
-    constructor takes a `*sql.DB` the `Recorder` cannot stand in for.
   - `SemanticSearchHandler.LocalHybrid`: nil under the default (disabled)
     semantic embedding config. When enabled, it reads the `eshu_search_vector`
     metadata and value tables, and those reads are not audited.
   - `SupplyChainHandler.SuppressionMutations`: the write port of the
-    suppression mutation route, which no read capability serves. Its
-    constructor takes a `*sql.DB`.
+    suppression mutation route, which no read capability serves; the read
+    routes never call it.
 
   Wired ports are not always reached. The impact handler wires the Kubernetes
   pod template and ECS task stores, but only the deployment chain route
@@ -105,6 +100,17 @@ not declare. It is the layer-2 audit of the #10880 design record.
   `read_table:content_file_secret_lines` declaration for the secrets route is
   proven only by `TestHandlerSecretsProbeReachesTheSideTable`, which pins that
   the ready probe issues the side-table statement.
+- A port whose production constructor takes a `*sql.DB` gets `recordingDB`
+  (`sqldb_recorder_test.go`): a `*sql.DB` over a `driver.Connector` whose
+  connections send every statement (a query, a single-row query, an exec, a
+  prepared statement, a statement inside a transaction) through the probe's
+  `Recorder`, with its bind arguments unconverted, and answer it with no rows.
+  `wiredRepositoryHandler` wires `ManifestDependencies` with it, and
+  `wiredStatusHandler` and `wiredManifestDependenciesHandler`
+  (`probes_handler_wiring_status_test.go`) mirror `serve_router.go`: the status
+  handler's `DB` and governance audit store share one handle, as production
+  shares the writer. A ping is not a statement and records nothing.
+  `TestRecordingDBStatementsAreClassified` is the seeded pair.
 - `Union` merges the results of `Classify` and `ClassifyGraph`, so one probe
   compares one used set to a declaration that names several stores.
 - `Classify` turns statements into store tokens (`fact_records_reducer`,
@@ -194,7 +200,7 @@ honesty audit but do not count as coverage. Today that is:
   starts with `content_` as unresolved.
 - `relationship_evidence.drilldown`: its `get_repo_context` tool dispatches the
   repository context route, which reads content and the `ManifestDependencies`
-  port, whose constructor takes a `*sql.DB` the `Recorder` cannot stand in for.
+  port, and no probe of this capability drives that route yet.
 
 A route that reads nothing for every request shape goes in
 `routeCoverageExemptions` instead. Today that is the static vulnerability
