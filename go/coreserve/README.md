@@ -11,7 +11,7 @@ computes a given auth family.
 - No copied query tree, no conversion layer, no per-leaf handler forks.
   Aliases and one-line forwarders only, no logic.
 - `NewCoreServeMux` delegates to `query.NewCoreServeMux` (pure
-  delegation, no new runtime path — see the no-observability-change note
+  delegation, no new runtime path — see the `Observability:` paragraph
   in `doc.go`).
 - No secretcrypto type appears in the exported surface: `BuildAuthWiring`
   resolves the provider-config keyring inside `go/internal/core/auth` from
