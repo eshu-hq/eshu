@@ -239,6 +239,10 @@ func (s SupplyChainImpactWinnersStore) finishWinnersFullSweepStep(
 	if result.Remaining, result.RemainingUpperBound, err = countWinnersFullResidual(ctx, tx); err != nil {
 		return none, err
 	}
+	// Rows still queued after the finish ask the maintainer to re-tick at
+	// once, as the retired in-tick fallback did, instead of idling out the
+	// cadence in front of the backlog.
+	result.Bounded = result.Remaining > 0
 	if result.Watermark, err = scanWinnersTime(ctx, tx, selectWinnersWatermarkSQL, "read committed supply chain impact winners watermark"); err != nil {
 		return none, err
 	}

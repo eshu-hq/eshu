@@ -17,8 +17,8 @@ import (
 // the first instant the winners-visible row carried that source's current
 // value, claimed set-once per value inside the resweep transaction.
 //
-// The carry runs after the rebuild on the full path (and the over-cap full
-// fallback, which shares the rebuild) and after the keyed apply on the
+// The carry runs after the rebuild on the single-transaction full path (and
+// in the final step of the bounded full sweep) and after the keyed apply on the
 // keyed path, in the same transaction. The INSERT reads the just-reconciled
 // winners rows, so a value the resweep just wrote is stamped with the same
 // stamp S the resweep stamped its row version with, and a concurrent reader

@@ -41,8 +41,11 @@ func (m SupplyChainImpactWinnersMaintainer) sampleWatermark(ctx context.Context)
 	}
 }
 
-// emitResweepSkipped records a resweep that found another in flight. Skips mean
-// a resweep outlasted the lease TTL, so a steady rate is a headroom signal.
+// emitResweepSkipped records a skipped resweep: one that found another in
+// flight, or a sweep start or step that found the supports-ready gate closed
+// (full_sweep_skips_total{reason="supports_not_ready"} separates the two). A
+// steady in-flight skip rate means a resweep outlasted the lease TTL, a
+// headroom signal.
 func (m SupplyChainImpactWinnersMaintainer) emitResweepSkipped(ctx context.Context, span trace.Span) {
 	span.SetAttributes(attribute.Bool("skipped", true))
 	if in := m.Instruments; in != nil && in.SupplyChainImpactWinnersResweepSkipped != nil {

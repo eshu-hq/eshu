@@ -161,8 +161,9 @@ func (m SupplyChainImpactWinnersMaintainer) sampleDirtyLog(ctx context.Context) 
 // resweep's drained marks are deliberately not counted as consumed), and the capture
 // counter for the sources a database trigger owns, which the maintainer can only
 // count when it consumes them. fact_upsert and fact_retract are counted by their
-// writers once the writer's transaction commits. A tick that fell back to the full rebuild past the
-// cap still consumed its rows, so the trigger sources count on either path.
+// writers once the writer's transaction commits. A tick that started the bounded full sweep past the
+// cap reports its trigger-captured rows too, so the trigger sources count on
+// either path.
 func (m SupplyChainImpactWinnersMaintainer) recordKeyedSignals(ctx context.Context, r SupplyChainImpactWinnersResweep) {
 	in := m.Instruments
 	if in == nil {
@@ -273,7 +274,7 @@ func (m SupplyChainImpactWinnersMaintainer) runDecidedContractTick(ctx context.C
 			m.Instruments.RecordSupplyChainImpactWinnersFullResweep(ctx, fullResweepReason(result, reason))
 			if m.Logger != nil {
 				m.Logger.InfoContext(ctx, "supply chain impact winners full resweep recorded the contract",
-					slog.String("reason", reason),
+					slog.String("reason", fullResweepReason(result, reason)),
 					slog.Int64("stored_version", contract.StoredVersion),
 					slog.Bool("stored_version_present", contract.HasVersion),
 					slog.Int64("binary_version", contract.BinaryVersion),

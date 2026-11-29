@@ -37,7 +37,7 @@ const (
 // Resweep path label values. They are the closed set of the path label.
 const (
 	// SupplyChainImpactWinnersPathFull is the whole-table resweep: the startup
-	// reconcile, or a keyed tick the cap sent to the full rebuild.
+	// reconcile, or a keyed tick the cap sent to the bounded full sweep.
 	SupplyChainImpactWinnersPathFull = "full"
 	// SupplyChainImpactWinnersPathKeyed is a keyed resweep of the keys the dirty
 	// log named.
@@ -167,8 +167,8 @@ type supplyChainImpactWinnersStaging struct {
 // signals of #9805 on inst.
 //
 //   - eshu_dp_supply_chain_impact_winners_keys_per_sweep: canonical keys a keyed
-//     tick recomputed. A value near the cap is the signal before a tick falls
-//     back to the full rebuild.
+//     tick recomputed. A value near the cap is the signal before a tick starts
+//     the bounded full sweep.
 //
 //   - eshu_dp_supply_chain_impact_winners_identifiers_consumed_total: dirty-log
 //     identifier rows a keyed tick consumed.
@@ -212,7 +212,7 @@ func registerSupplyChainImpactWinnersKeyedInstruments(meter metric.Meter, inst *
 	var err error
 	if inst.SupplyChainImpactWinnersKeysPerSweep, err = meter.Int64Histogram(
 		"eshu_dp_supply_chain_impact_winners_keys_per_sweep",
-		metric.WithDescription("Canonical keys one keyed supply-chain impact winners resweep recomputed. A value near the 50,000 identifier cap is the signal before a tick falls back to the full rebuild."),
+		metric.WithDescription("Canonical keys one keyed supply-chain impact winners resweep recomputed. A value near the 50,000 identifier cap is the signal before a tick starts the bounded full sweep."),
 		metric.WithExplicitBucketBoundaries(supplyChainImpactWinnersKeysBuckets...),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersKeysPerSweep histogram: %w", err)
@@ -257,7 +257,7 @@ func registerSupplyChainImpactWinnersKeyedInstruments(meter metric.Meter, inst *
 	}
 	if inst.SupplyChainImpactWinnersTickPhaseDuration, err = meter.Float64Histogram(
 		"eshu_dp_supply_chain_impact_winners_tick_phase_duration_seconds",
-		metric.WithDescription("Wall time of one phase of a keyed supply-chain impact winners tick, by phase (claim, consume, build_idents, build_active_facts, apply, full_rebuild, stamp, commit). One sample per phase the tick ran; a phase whose statement failed still records the time it spent, and a tick that lost the resweep lock records only claim. It splits the tick's resweep_duration_seconds into reads (build_idents, build_active_facts) and writes (apply, commit)."),
+		metric.WithDescription("Wall time of one phase of a keyed supply-chain impact winners tick, by phase (claim, collapse, consume, build_idents, build_active_facts, apply, sweep_start, stamp, commit). One sample per phase the tick ran; a phase whose statement failed still records the time it spent, and a tick that lost the resweep lock records only claim. It splits the tick's resweep_duration_seconds into reads (build_idents, build_active_facts) and writes (apply, commit)."),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(supplyChainImpactWinnersResweepBuckets...),
 	); err != nil {

@@ -138,8 +138,9 @@ type SupplyChainImpactWinnersStore struct {
 	staleCandidates db.Queryer
 	// MaxIdentifiers and MaxKeyFraction cap a keyed resweep (#9805): a tick whose
 	// consumed dirty-log rows expand to more identifiers than MaxIdentifiers, or
-	// to more than MaxKeyFraction of the stored winners, runs the full rebuild in
-	// the same transaction. Zero means the defaults, 50,000 and 0.5.
+	// to more than MaxKeyFraction of the stored winners, starts the bounded full
+	// sweep (#11119) instead of applying keyed. Zero means the defaults, 50,000
+	// and 0.5.
 	MaxIdentifiers int
 	MaxKeyFraction float64
 	// ChunkMaxDirtyRows and ChunkMaxIdentifiers bound one keyed transaction
@@ -160,8 +161,8 @@ type SupplyChainImpactWinnersStore struct {
 	// ResweepStatementTimeout bounds every statement of a keyed tick
 	// transaction (Dec 7 guard): a statement past the timeout aborts with
 	// the distinct statement_timeout failure class instead of holding the
-	// single-flight lock. The over-cap full fallback lifts it. Zero or
-	// negative means the default in
+	// single-flight lock. The bounded full sweep pins its own 60 s
+	// statement guard per step. Zero or negative means the default in
 	// supply_chain_impact_winners_keyed.go.
 	ResweepStatementTimeout time.Duration
 	// StagingCollapseMaxRows bounds one tick's staging collapse (#10837

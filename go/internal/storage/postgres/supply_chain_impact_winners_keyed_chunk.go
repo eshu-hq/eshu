@@ -37,7 +37,7 @@ import (
 //   - 5,000 admitted dirty rows bound the window the expansion reads; QA's
 //     ~10.5k backlog at shim time is at least three windows. The existing
 //     50,000-identifier cap still sends a backlog whose expansion exceeds it
-//     to the full rebuild.
+//     to the bounded full sweep.
 //
 // The identifier bound stays 200. A 1000 bound was tried on QA (#10839) and
 // rolled back: its first tick took 710.8 s for 237,063 kept rows, about 1.8x
@@ -171,7 +171,7 @@ func winnersKeyedChunkIdentMatch(alias string) string {
 // provided its probe and the tick's following statements finish within
 // ResweepStatementTimeout (120 s default): a probe past the guard aborts
 // the tick with statement_timeout, rolls back with no progress, and
-// re-ticks identically, because the over-cap full fallback keys on
+// re-ticks identically, because the over-cap sweep start keys on
 // identifier count and stored fraction, never scanned volume (eshu-hq/eshu#11442).
 // Past ~401k warm (~124k cold) copies for one identifier, the guard, not
 // the budget, stops the tick. It reports whether the set continued past

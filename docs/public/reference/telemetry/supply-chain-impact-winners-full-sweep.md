@@ -123,4 +123,8 @@ All lines carry `full_id`.
 - **Keyed ticks stopped.** A sweep is running (`full_sweep_in_progress` is 1),
   and every keyed tick continues it. If `reason` is `keyed_cap`, the queued
   scope marks passed the cap. When the sweep finishes, the recorded scope
-  marks are gone, and keyed ticks resume.
+  marks are gone, and keyed ticks resume. Two kinds of scope marks stay
+  queued after the final: marks still in staging at the start (the start folds
+  at most 50,000 staged rows), and marks that arrive mid-sweep. If they pass
+  the cap again, a follow-up `keyed_cap` sweep can start right after the first.
+  Accuracy holds: the marks stay queued and the stamp is capped under them.

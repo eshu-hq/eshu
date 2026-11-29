@@ -17,10 +17,11 @@ import (
 // supply_chain_impact_winners_full_chunked.go; this file only executes them.
 
 // dropWinnersFullChunkTempSQL drops the full walk's working temp tables before
-// it creates them: the keyed-cap fallback calls the full rebuild in the same
-// transaction that already built the keyed identifier table
-// (winnersKeyedBuildIdentsStmts), whose seven-column shape the full walk must
-// not inherit, so a second same-name CREATE would fail with 42P07. The drop
+// it creates them: the retired in-tick keyed-cap fallback called the full
+// rebuild in the same transaction that had already built the keyed
+// identifier table (winnersKeyedBuildIdentsStmts), whose seven-column shape
+// the full walk must not inherit, so a second same-name CREATE would fail
+// with 42P07. The drop
 // is the single lifecycle for every temp the walk owns; the consumed,
 // scope-idents and batch tables it never touches keep their keyed lifecycle.
 // #nosec G101 -- SQL DDL dropping temp tables; static statement with no credential literal, flagged on heuristic.

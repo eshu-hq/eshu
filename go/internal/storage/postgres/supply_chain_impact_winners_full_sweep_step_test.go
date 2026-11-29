@@ -371,6 +371,49 @@ func TestFinishWinnersFullSweepDrainsRecordedScopeMarksBeforeTheStamp(t *testing
 	}
 }
 
+// TestFinishWinnersFullSweepSetsBoundedOnlyWhenRowsRemainQueued pins the
+// consumer contract of the maintainer's Run loop: it re-ticks immediately
+// when a result is Bounded, which on main the over-cap in-tick fallback set
+// when residual rows remained. A finished sweep must keep that, or keyed
+// catch-up waits the 30 s default interval after the finish. A drained log
+// stays unbounded so an idle maintainer returns to its cadence.
+func TestFinishWinnersFullSweepSetsBoundedOnlyWhenRowsRemainQueued(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		remaining int64
+		bounded   bool
+	}{
+		{"rows remain queued", 3, true},
+		{"log drained", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prev := time.Unix(1000, 0).UTC()
+			sweep := winnersFullSweep{
+				FullID: 9, Running: true, TargetContract: SupplyChainImpactWinnersContractVersion,
+				SupportsReady: true, SStart: prev.Add(time.Hour), PrevWatermark: prev, StartedAt: prev, RangesDone: true,
+				BatchesDone: 3, Reason: "keyed_cap",
+			}
+			tx := sweepStepScript(sweep, prev, true)
+			tx.rows[selectWinnersStagingCollapseBoundSQL] = []any{int64(0), int64(0), int64(0)}
+			tx.rows[deleteWinnersFullSweepScopeMarksSQL] = []any{"activation", int64(0)}
+			tx.rows[stampWinnersFullWatermarkSQL] = []any{prev.Add(time.Hour)}
+			finished := sweep
+			finished.Running, finished.RangesDone = false, false
+			tx.rows[finishWinnersFullSweepSQL] = fullSweepRowValues(finished)
+			tx.rows[countWinnersKeyedRemainingSQL] = []any{tc.remaining}
+			scriptWinnersStagingResidualEmpty(tx)
+			store := SupplyChainImpactWinnersStore{DB: sweepScriptDB{tx: tx}}
+			out, err := store.stepWinnersFullSweep(context.Background(), winnersFullSweepRequest{guard: winnersFullUnlessCurrent}, 7)
+			if err != nil || out.Step != winnersFullSweepStepFinished {
+				t.Fatalf("final step %d error %v, want a finish", out.Step, err)
+			}
+			if out.Result.Remaining != tc.remaining || out.Result.Bounded != tc.bounded {
+				t.Fatalf("Remaining %d Bounded %v, want %d and %v", out.Result.Remaining, out.Result.Bounded, tc.remaining, tc.bounded)
+			}
+		})
+	}
+}
+
 // scriptWinnersStagingResidualEmpty scripts an empty staging residual.
 func scriptWinnersStagingResidualEmpty(tx *sweepScriptTx) {
 	tx.rows[selectWinnersStagingResidualSQL] = nil
