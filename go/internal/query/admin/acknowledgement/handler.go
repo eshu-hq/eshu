@@ -116,6 +116,17 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v0/admin/collector-failures/query", h.queryCollectorFailures)
 }
 
+// MountAcknowledge registers only POST
+// /api/v0/admin/collector-failures/acknowledge, wrapped in
+// admin.RequireSharedPrincipal, for a host that does not run core's
+// middleware route policy. The two acknowledgement reads stay on Mount.
+// Mount stays unguarded and byte-stable for core; never call Mount and
+// MountAcknowledge on one mux, because the duplicate pattern panics at
+// registration.
+func (h *Handler) MountAcknowledge(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/v0/admin/collector-failures/acknowledge", admin.RequireSharedPrincipal(h.acknowledge))
+}
+
 // acknowledgeRequest is the operator's body: the failed target, the reason, and
 // the idempotency key. The acknowledgement names the newest unresolved failure
 // on the scope at the time of the write and stores its observed raw class.
