@@ -32,11 +32,11 @@ const (
 
 // triggerExemption is one write trigger that a manifest covers without a
 // Grant.Trigger row. def is the exact pg_get_triggerdef text (when, fires);
-// srcMD5 is md5(prosrc) of its function (fires).
+// srcSHA256 is sha256(prosrc) of its function (fires).
 type triggerExemption struct {
-	kind   exemptionKind
-	def    string
-	srcMD5 string
+	kind      exemptionKind
+	def       string
+	srcSHA256 string
 }
 
 // Pinned trigger definitions on fact_work_items, as PostgreSQL 18 renders
@@ -46,10 +46,10 @@ const (
 	enforceCrossScopeReplayDef  = `CREATE TRIGGER fact_work_items_enforce_cross_scope_required_replay BEFORE UPDATE OF status ON public.fact_work_items FOR EACH ROW WHEN ((old.cross_scope_replay_required AND (old.stage = 'reducer'::text) AND (old.status = ANY (ARRAY['claimed'::text, 'running'::text])) AND (new.status = ANY (ARRAY['succeeded'::text, 'retrying'::text, 'dead_letter'::text, 'failed'::text])))) EXECUTE FUNCTION enforce_cross_scope_required_replay()`
 	enforceProvenanceUpgradeDef = `CREATE TRIGGER fact_work_items_enforce_provenance_edge_identity_upgrade BEFORE UPDATE OF status ON public.fact_work_items FOR EACH ROW WHEN ((old.provenance_edge_identity_upgrade_required AND new.provenance_edge_identity_upgrade_required AND (old.stage = 'reducer'::text) AND (old.status = ANY (ARRAY['claimed'::text, 'running'::text])) AND (new.status = ANY (ARRAY['succeeded'::text, 'failed'::text, 'dead_letter'::text])))) EXECUTE FUNCTION enforce_provenance_edge_identity_upgrade()`
 	requireProvenanceUpdateDef  = `CREATE TRIGGER fact_work_items_require_provenance_edge_identity_update BEFORE UPDATE OF status, domain, stage ON public.fact_work_items FOR EACH ROW WHEN (((new.stage = 'reducer'::text) AND (new.domain = ANY (ARRAY['package_source_correlation'::text, 'container_image_identity'::text])) AND (new.status = ANY (ARRAY['pending'::text, 'retrying'::text, 'claimed'::text, 'running'::text])) AND (NOT old.provenance_edge_identity_upgrade_required))) EXECUTE FUNCTION require_provenance_edge_identity_upgrade()`
-	// requireProvenanceUpgradeSrcMD5 is md5(prosrc) of
+	// requireProvenanceUpgradeSrcSHA256 is sha256(prosrc) of
 	// require_provenance_edge_identity_upgrade, whose body only sets
 	// NEW.provenance_edge_identity_upgrade_required.
-	requireProvenanceUpgradeSrcMD5 = "97e82f78367438a8ab51e84d3cc35cfd"
+	requireProvenanceUpgradeSrcSHA256 = "3658fc474c456021409ba0c378403241aa464fa3d3d1055079c28be2d4980ca5"
 )
 
 // Neither operation moves a row out of claimed or running: replay takes
@@ -67,7 +67,7 @@ var factWorkItemsCommonExemptions = map[string]triggerExemption{
 // update trigger fires; its body assigns NEW only.
 var replayTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, map[string]triggerExemption{
 	"fact_work_items.fact_work_items_require_provenance_edge_identity_update": {
-		kind: exemptFires, def: requireProvenanceUpdateDef, srcMD5: requireProvenanceUpgradeSrcMD5,
+		kind: exemptFires, def: requireProvenanceUpdateDef, srcSHA256: requireProvenanceUpgradeSrcSHA256,
 	},
 })
 
@@ -94,7 +94,7 @@ func withExemptions(base, extra map[string]triggerExemption) map[string]triggerE
 type writeTrigger struct {
 	name       string
 	secdef     bool
-	srcMD5     string
+	srcSHA256  string
 	def        string
 	columns    []string
 	viaInsert  bool
@@ -124,7 +124,7 @@ func requireWriteTriggersAccounted(t *testing.T, db *liveDatabase, grants []muta
 		default:
 			continue
 		}
-		rows, err := db.admin.QueryContext(db.ctx, `SELECT t.tgname, p.prosecdef, md5(p.prosrc), pg_get_triggerdef(t.oid),
+		rows, err := db.admin.QueryContext(db.ctx, `SELECT t.tgname, p.prosecdef, encode(sha256(convert_to(p.prosrc, 'UTF8')), 'hex'), pg_get_triggerdef(t.oid),
        coalesce((SELECT string_agg(a.attname, ',' ORDER BY a.attname) FROM unnest(t.tgattr::int2[]) AS k
                  JOIN pg_attribute AS a ON a.attrelid = t.tgrelid AND a.attnum = k), '')
 FROM pg_trigger AS t
@@ -137,7 +137,7 @@ WHERE n.nspname = $1 AND c.relname = $2 AND NOT t.tgisinternal AND (t.tgtype & $
 		for rows.Next() {
 			var tr writeTrigger
 			var columns string
-			if err := rows.Scan(&tr.name, &tr.secdef, &tr.srcMD5, &tr.def, &columns); err != nil {
+			if err := rows.Scan(&tr.name, &tr.secdef, &tr.srcSHA256, &tr.def, &columns); err != nil {
 				t.Fatalf("scan trigger: %v", err)
 			}
 			if columns != "" {
@@ -195,8 +195,8 @@ WHERE n.nspname = $1 AND c.relname = $2 AND NOT t.tgisinternal AND (t.tgtype & $
 				t.Errorf("%s changed; reassess the WHEN exemption:\n got %s\nwant %s", key, tr.def, ex.def)
 			}
 		case exemptFires:
-			if tr.def != ex.def || tr.srcMD5 != ex.srcMD5 {
-				t.Errorf("%s changed; reassess the manifest:\n got %s md5=%s\nwant %s md5=%s", key, tr.def, tr.srcMD5, ex.def, ex.srcMD5)
+			if tr.def != ex.def || tr.srcSHA256 != ex.srcSHA256 {
+				t.Errorf("%s changed; reassess the manifest:\n got %s sha256=%s\nwant %s sha256=%s", key, tr.def, tr.srcSHA256, ex.def, ex.srcSHA256)
 			}
 		default:
 			t.Errorf("%s has unknown exemption kind %q", key, ex.kind)

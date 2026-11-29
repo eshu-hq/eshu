@@ -130,7 +130,8 @@ a table it inserts into, and require each one to be named by a
 | `scanner_advisory_scope_authority_epoch` | | definer | SECURITY DEFINER |
 
 `when` and `fires` pin the exact `pg_get_triggerdef` text, and `fires`
-also pins `md5(prosrc)`. The replay seed proves the provenance trigger
+also pins the SHA-256 of `prosrc` (`sha256`, not `md5`, which FIPS builds
+reject). The replay seed proves the provenance trigger
 fires on both provenance domains. `admin_replay_requests`,
 `fact_replay_events` and `shared_projection_intents` have no write
 triggers.
