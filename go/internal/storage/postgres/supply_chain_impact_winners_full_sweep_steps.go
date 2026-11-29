@@ -106,6 +106,11 @@ func winnersFullSweepRangeCursor(isLast bool, hi [5]*string) *WinnersAuditRangeI
 	return &WinnersAuditRangeIdent{*hi[0], *hi[1], *hi[2], *hi[3], *hi[4]}
 }
 
+// winnersFullSweepBatchHook is a test seam, nil in production: the live
+// halving proof sets it through SetWinnersFullSweepBatchHookForTest to plant a
+// real server-side statement_timeout in batches above a budget.
+var winnersFullSweepBatchHook func(ctx context.Context, tx db.Transaction, budget int64) error
+
 // batchWinnersFullSweepStep runs one batch and commits it with the cursor
 // advance. A lost compare-and-set rolls the whole batch back.
 func (s SupplyChainImpactWinnersStore) batchWinnersFullSweepStep(
@@ -124,6 +129,11 @@ func (s SupplyChainImpactWinnersStore) batchWinnersFullSweepStep(
 	for _, stmt := range createWinnersFullSweepTempsSQL {
 		if _, err := tx.ExecContext(ctx, stmt); err != nil {
 			return none, fmt.Errorf("create bounded full winners sweep temps: %w", err)
+		}
+	}
+	if hook := winnersFullSweepBatchHook; hook != nil {
+		if err := hook(ctx, tx, budget); err != nil {
+			return none, err
 		}
 	}
 	rng, err := runWinnersFullSweepRange(ctx, tx, sweep.Cursor, budget)
@@ -225,7 +235,10 @@ func (s SupplyChainImpactWinnersStore) finishWinnersFullSweepStep(
 	// signal (outcome error) and the next maintainer commit wakes the same
 	// waits, so it does not fail the sweep.
 	_ = s.wakeWinnersFullSweepAfterCommit(ctx, result.Watermark)
-	return winnersFullSweepOutcome{Step: winnersFullSweepStepFinished, Result: result, Sweep: *finished}, nil
+	return winnersFullSweepOutcome{
+		Step: winnersFullSweepStepFinished, Result: result, Sweep: *finished,
+		SweepSeconds: time.Since(sweep.StartedAt).Seconds(),
+	}, nil
 }
 
 // winnersFullSweepResult maps the sweep totals to the full-path result.

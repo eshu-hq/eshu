@@ -350,11 +350,18 @@ WHERE singleton = 1
 `
 
 // WinnersContract reads the stored winners contract and reports this binary's.
+// With instruments wired it also samples the bounded full sweep row into the
+// sweep progress gauges (#11119), so every pod reports the shared sweep on
+// its tick; a failed sample never fails the contract read.
 func (s SupplyChainImpactWinnersStore) WinnersContract(ctx context.Context) (supplychaincore.SupplyChainImpactWinnersContract, error) {
 	if s.DB == nil {
 		return supplychaincore.SupplyChainImpactWinnersContract{}, fmt.Errorf("supply chain impact winners database is required")
 	}
-	return readWinnersContract(ctx, s.DB)
+	contract, err := readWinnersContract(ctx, s.DB)
+	if err == nil {
+		s.sampleWinnersFullSweep(ctx)
+	}
+	return contract, err
 }
 
 // readWinnersContract reads the stored contract through q.

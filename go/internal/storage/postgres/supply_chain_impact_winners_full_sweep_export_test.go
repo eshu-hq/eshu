@@ -3,7 +3,11 @@
 
 package postgres
 
-import "context"
+import (
+	"context"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+)
 
 // WinnersFullSweepStepForTest runs one bounded full sweep step transaction
 // with a fixed copies budget and reports which step committed ("started",
@@ -22,4 +26,14 @@ func (s SupplyChainImpactWinnersStore) WinnersFullSweepStepForTest(ctx context.C
 		winnersFullSweepStepLostRace: "lost_race",
 		winnersFullSweepStepLegacy:   "legacy",
 	}[out.Step], nil
+}
+
+// SetWinnersFullSweepBatchHookForTest runs hook in every bounded full sweep
+// batch transaction, before the range statement, and returns a restore func.
+// The live halving proof uses it to make batches above a budget abort with a
+// real SQLSTATE 57014.
+func SetWinnersFullSweepBatchHookForTest(hook func(ctx context.Context, tx db.Transaction, budget int64) error) (restore func()) {
+	previous := winnersFullSweepBatchHook
+	winnersFullSweepBatchHook = hook
+	return func() { winnersFullSweepBatchHook = previous }
 }

@@ -73,6 +73,16 @@ type winnersFullSweepOutcome struct {
 	Batch winnersFullSweepCounts
 	// Sweep is the sweep row after the step.
 	Sweep winnersFullSweep
+	// StoredContract is the stored contract version the step read under the
+	// lock (0 when none), for the start log line.
+	StoredContract int64
+	// RestartCause names why a start replaced a running sweep ("" for a
+	// fresh start): older_contract, supports_ready_flipped or
+	// watermark_moved.
+	RestartCause string
+	// SweepSeconds is the finished sweep's wall time from its start, on the
+	// final step.
+	SweepSeconds float64
 }
 
 // winnersFullSweepLockRetries bounds the lock_busy retries of one sweep call
@@ -93,65 +103,6 @@ const winnersFullSweepWakeLockTimeout = "2s"
 
 // setWinnersFullSweepLockTimeoutSQL scopes lock_timeout to one transaction.
 const setWinnersFullSweepLockTimeoutSQL = `SELECT set_config('lock_timeout', $1, true)`
-
-// sweepWinnersFull runs the bounded full until it finishes, the guard stops
-// it, ctx ends, or the lock stays busy. It returns a full-path result whose
-// counts are the totals of the batches this call committed; the final
-// result carries the sweep totals. legacy reports that the gate is closed
-// and the caller must run the single-transaction full.
-func (s SupplyChainImpactWinnersStore) sweepWinnersFull(
-	ctx context.Context,
-	guard winnersFullGuard,
-) (result supplychaincore.SupplyChainImpactWinnersResweep, legacy bool, err error) {
-	budget := WinnersFullSweepDefaultCopies
-	if s.FullSweepCopies > 0 {
-		budget = s.FullSweepCopies
-	}
-	busy := 0
-	var waited time.Duration
-	for {
-		if err := ctx.Err(); err != nil {
-			return supplychaincore.SupplyChainImpactWinnersResweep{}, false, fmt.Errorf("bounded full winners sweep: %w", err)
-		}
-		started := time.Now()
-		out, err := s.stepWinnersFullSweep(ctx, guard, budget)
-		if err != nil {
-			return supplychaincore.SupplyChainImpactWinnersResweep{}, false, err
-		}
-		switch out.Step {
-		case winnersFullSweepStepLegacy:
-			return supplychaincore.SupplyChainImpactWinnersResweep{}, true, nil
-		case winnersFullSweepStepFinished:
-			return out.Result, false, nil
-		case winnersFullSweepStepBatch:
-			elapsed := time.Since(started)
-			if s.FullSweepCopies <= 0 {
-				budget = nextWinnersFullSweepBudget(budget, elapsed)
-			}
-			s.Instruments.RecordSupplyChainImpactWinnersFullSweepBatch(ctx, elapsed)
-		case winnersFullSweepStepStarted, winnersFullSweepStepLostRace:
-		default:
-			if out.Result.Skipped && (out.Result.ContractCurrent || out.Result.StoodDown) {
-				return out.Result, false, nil
-			}
-			busy++
-			if busy >= winnersFullSweepLockRetries {
-				s.Instruments.RecordSupplyChainImpactWinnersFullSweepLockWait(ctx, waited, false)
-				return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true}, false, nil
-			}
-			waitStart := time.Now()
-			if err := waitWinnersFullSweepRetry(ctx); err != nil {
-				return supplychaincore.SupplyChainImpactWinnersResweep{}, false, err
-			}
-			waited += time.Since(waitStart)
-			continue
-		}
-		if busy > 0 {
-			s.Instruments.RecordSupplyChainImpactWinnersFullSweepLockWait(ctx, waited, true)
-		}
-		busy, waited = 0, 0
-	}
-}
 
 // waitWinnersFullSweepRetry waits one lock_busy retry interval or until ctx
 // ends.
@@ -246,11 +197,35 @@ func (s SupplyChainImpactWinnersStore) stepWinnersFullSweep(
 		}
 		return winnersFullSweepOutcome{Step: winnersFullSweepStepLegacy, Sweep: sweep}, nil
 	case winnersFullSweepPlanStart:
-		return s.startWinnersFullSweepStep(ctx, tx, sweep)
+		out, err := s.startWinnersFullSweepStep(ctx, tx, sweep)
+		out.StoredContract = stored.StoredVersion
+		out.RestartCause = winnersFullSweepRestartCause(sweep, watermark)
+		return out, err
 	case winnersFullSweepPlanFinal:
 		return s.finishWinnersFullSweepStep(ctx, tx, sweep)
 	default:
-		return s.batchWinnersFullSweepStep(ctx, tx, sweep, budget)
+		out, err := s.batchWinnersFullSweepStep(ctx, tx, sweep, budget)
+		if err != nil {
+			return out, &winnersFullSweepBatchError{FullID: sweep.FullID, Batch: sweep.BatchesDone + 1, Err: err}
+		}
+		return out, nil
+	}
+}
+
+// winnersFullSweepRestartCause names why a start replaces the running sweep,
+// in planWinnersFullSweepStep's order; "" when no sweep was running.
+func winnersFullSweepRestartCause(sweep winnersFullSweep, watermark time.Time) string {
+	switch {
+	case !sweep.Running:
+		return ""
+	case sweep.TargetContract < SupplyChainImpactWinnersContractVersion:
+		return "older_contract"
+	case !sweep.SupportsReady:
+		return "supports_ready_flipped"
+	case !watermark.Equal(sweep.PrevWatermark):
+		return "watermark_moved"
+	default:
+		return "unknown"
 	}
 }
 

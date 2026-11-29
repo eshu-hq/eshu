@@ -127,7 +127,7 @@ func TestAdvanceWinnersFullSweepLostRaceReturnsNil(t *testing.T) {
 // TestNextWinnersFullSweepBudget pins the adaptive copies budget from M1:
 // halve after a batch over the 20 s target, never below the floor that keeps
 // the largest measured identifier (2,373 copies) inside one batch, and grow
-// back toward the default after a fast batch.
+// back toward the maximum after a fast batch.
 func TestNextWinnersFullSweepBudget(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -138,13 +138,32 @@ func TestNextWinnersFullSweepBudget(t *testing.T) {
 		{"over target halves", 50000, 25 * time.Second, 25000},
 		{"halving stops at the floor", 3000, 40 * time.Second, WinnersFullSweepMinCopies},
 		{"fast batch grows", 10000, 2 * time.Second, 20000},
-		{"growth stops at the default", 40000, 2 * time.Second, WinnersFullSweepDefaultCopies},
+		{"growth stops at the maximum", 40000, 2 * time.Second, WinnersFullSweepMaxCopies},
 		{"on target holds", 30000, 12 * time.Second, 30000},
-		{"zero budget reads as the default", 0, 0, WinnersFullSweepDefaultCopies},
+		{"zero budget reads as the slow-start floor", 0, 0, WinnersFullSweepMinCopies},
 	}
 	for _, tc := range cases {
 		if got := nextWinnersFullSweepBudget(tc.budget, tc.elapsed); got != tc.want {
 			t.Fatalf("%s: nextWinnersFullSweepBudget(%d, %s) = %d, want %d", tc.name, tc.budget, tc.elapsed, got, tc.want)
+		}
+	}
+}
+
+// TestHalveWinnersFullSweepBudget pins the abort retry: half, clamped to the
+// floor, and no retry once the budget is at or below the floor.
+func TestHalveWinnersFullSweepBudget(t *testing.T) {
+	cases := []struct {
+		budget, want int64
+		ok           bool
+	}{
+		{50000, 25000, true},
+		{3125, WinnersFullSweepMinCopies, true},
+		{WinnersFullSweepMinCopies, WinnersFullSweepMinCopies, false},
+		{7, 7, false},
+	}
+	for _, tc := range cases {
+		if got, ok := halveWinnersFullSweepBudget(tc.budget); got != tc.want || ok != tc.ok {
+			t.Fatalf("halveWinnersFullSweepBudget(%d) = %d, %v; want %d, %v", tc.budget, got, ok, tc.want, tc.ok)
 		}
 	}
 }

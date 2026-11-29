@@ -21,29 +21,33 @@ import (
 // full_id and the five cursor columns with IS NOT DISTINCT FROM, so the NULL
 // start cursor matches NULL and a lost race updates zero rows.
 
-// Copies budget of one batch, in supports_keyed_triple_guard_idx entries
-// (proof M1 on #11119: 50K entries read in 13.3 to 16.2 s on the QA replica at
-// three key positions, 100K in 25 to 31 s; M2: the largest identifier holds
-// 2,373 copies).
+// Copies budget of one batch, in supports_keyed_triple_guard_idx entries.
+// The sizes come from QA replica reads only (50K entries in 13.3 to 16.2 s at
+// three key positions, 100K in 25 to 31 s; the largest identifier holds 2,373
+// copies); the primary is unmeasured, so every call slow-starts at the floor
+// (#11119 round-3 ruling decision 5).
 const (
-	// WinnersFullSweepDefaultCopies is the starting and the largest budget.
-	WinnersFullSweepDefaultCopies int64 = 50000
-	// WinnersFullSweepMinCopies is the floor halving stops at. It stays
-	// above the largest measured identifier so an oversize identifier is an
-	// exception, not the common batch.
+	// WinnersFullSweepMaxCopies is the largest budget the adaptive sizing
+	// grows to.
+	WinnersFullSweepMaxCopies int64 = 50000
+	// WinnersFullSweepMinCopies is the starting budget of every sweep call
+	// and the floor halving stops at. It stays above the largest measured
+	// identifier so an oversize identifier is an exception, not the common
+	// batch.
 	WinnersFullSweepMinCopies int64 = 2500
 	// WinnersFullSweepBatchTarget is the batch wall time the budget adapts
 	// to. The 60 s statement_timeout is a guard, never the mechanism.
 	WinnersFullSweepBatchTarget = 20 * time.Second
 )
 
-// nextWinnersFullSweepBudget adapts the copies budget after a batch: halve
-// when the batch ran over the target, double when it ran under a quarter of
-// it, and clamp to [WinnersFullSweepMinCopies, WinnersFullSweepDefaultCopies].
-// A zero or negative budget reads as the default.
+// nextWinnersFullSweepBudget adapts the copies budget after a committed
+// batch: halve when the batch ran over the target, double when it ran under a
+// quarter of it, and clamp to [WinnersFullSweepMinCopies,
+// WinnersFullSweepMaxCopies]. A zero or negative budget reads as the floor,
+// the slow start.
 func nextWinnersFullSweepBudget(budget int64, elapsed time.Duration) int64 {
 	if budget <= 0 {
-		return WinnersFullSweepDefaultCopies
+		return WinnersFullSweepMinCopies
 	}
 	switch {
 	case elapsed > WinnersFullSweepBatchTarget:
@@ -51,7 +55,19 @@ func nextWinnersFullSweepBudget(budget int64, elapsed time.Duration) int64 {
 	case elapsed < WinnersFullSweepBatchTarget/4:
 		budget *= 2
 	}
-	return min(max(budget, WinnersFullSweepMinCopies), WinnersFullSweepDefaultCopies)
+	return min(max(budget, WinnersFullSweepMinCopies), WinnersFullSweepMaxCopies)
+}
+
+// halveWinnersFullSweepBudget is the budget a batch retries at after it
+// aborted on statement_timeout or the step deadline: half, never below the
+// floor. ok is false when budget is already at or below the floor, so the
+// abort is the call's error rather than a retry (a pinned test budget below
+// the floor never grows to it).
+func halveWinnersFullSweepBudget(budget int64) (next int64, ok bool) {
+	if budget <= WinnersFullSweepMinCopies {
+		return budget, false
+	}
+	return max(budget/2, WinnersFullSweepMinCopies), true
 }
 
 // winnersFullSweepTable is the singleton sweep row (migration 367).

@@ -6,6 +6,7 @@ package postgres //nolint:filelength // 503 lines: the #11515 pre-stamp watermar
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -169,13 +170,19 @@ type SupplyChainImpactWinnersStore struct {
 	// supply_chain_impact_winners_staging_collapse.go.
 	StagingCollapseMaxRows int
 	// FullSweepCopies pins the bounded full sweep's copies budget per batch
-	// (#11119). Zero or negative adapts it from WinnersFullSweepDefaultCopies
-	// toward the 20 s batch target; a positive value is used as is, which the
-	// live proofs use to exercise budgets 1, 7, 50 and 1000.
+	// (#11119). Zero or negative slow-starts every call at
+	// WinnersFullSweepMinCopies and adapts toward the 20 s batch target; a
+	// positive value is used as is, which the live proofs use to exercise
+	// budgets 1, 7, 50 and 1000. A batch that aborts on statement_timeout or
+	// the step deadline halves either budget, down to the floor.
 	FullSweepCopies int64
 	// Instruments records the wall time of each phase of a keyed tick (#9975).
 	// Nil records nothing and changes no statement.
 	Instruments *telemetry.Instruments
+	// Logger receives the bounded full sweep's start, restart, abort,
+	// halving, progress and finish lines (#11119). Nil logs through
+	// slog.Default.
+	Logger *slog.Logger
 }
 
 // NewSupplyChainImpactWinnersStore wraps a DB handle for winner maintenance.
@@ -187,6 +194,13 @@ func NewSupplyChainImpactWinnersStore(database db.Queryer) SupplyChainImpactWinn
 // in (#9975). It leaves the receiver unchanged.
 func (s SupplyChainImpactWinnersStore) WithInstruments(in *telemetry.Instruments) SupplyChainImpactWinnersStore {
 	s.Instruments = in
+	return s
+}
+
+// WithLogger returns the store with the bounded full sweep's log lines sent
+// to logger. It leaves the receiver unchanged.
+func (s SupplyChainImpactWinnersStore) WithLogger(logger *slog.Logger) SupplyChainImpactWinnersStore {
+	s.Logger = logger
 	return s
 }
 

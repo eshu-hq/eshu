@@ -987,6 +987,11 @@ tests:
     class: dedicated_ci
     reason: "#9805 round 5: 2 named Go tests run under the existing WinnersFullChunked alternation in the -run filter of the reducer-contention gate workflow (production-writer differential and scale proof); local -race run against disposable PostgreSQL 18 passed (8.59s)"
     runner: reducer-contention
+  - file: go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_halving_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11119 round 3: reducer-contention enrolled 1 named Go test via the WinnersFullSweep alternation in the -run filter of the reducer-contention gate workflow: batches above the floor abort with a real server-side statement_timeout (SQLSTATE 57014), retry the same cursor at half the budget, and the call commits at the floor and heals to the supports oracle; the live run against disposable PostgreSQL 18 is pending"
+    runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_parity_live_test.go
     tag: ~
     class: dedicated_ci

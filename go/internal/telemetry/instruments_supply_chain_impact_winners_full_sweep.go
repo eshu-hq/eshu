@@ -30,6 +30,13 @@ var supplyChainImpactWinnersFullSweepBuckets = []float64{0.1, 0.5, 1, 2.5, 5, 10
 //   - ..._full_sweep_starts_total by restart (true when a running sweep of an
 //     older contract or the other side of the gate was replaced), and
 //     ..._full_sweep_finishes_total.
+//   - ..._full_sweep_budget_halvings_total by cause (statement_timeout,
+//     step_deadline): a batch aborted and retried the same cursor at half
+//     the copies budget.
+//   - ..._full_sweep_in_progress, ..._full_sweep_batches_done and
+//     ..._full_sweep_copies_scanned: the persisted sweep row as this process
+//     last read it, set after each sweep commit and sampled on every
+//     maintainer contract read, so every pod reports the shared sweep.
 func registerSupplyChainImpactWinnersFullSweepInstruments(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.SupplyChainImpactWinnersFullSweepBatchDuration, err = meter.Float64Histogram(
@@ -60,7 +67,78 @@ func registerSupplyChainImpactWinnersFullSweepInstruments(meter metric.Meter, in
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepFinishes counter: %w", err)
 	}
+	if inst.SupplyChainImpactWinnersFullSweepHalvings, err = meter.Int64Counter(
+		"eshu_dp_supply_chain_impact_winners_full_sweep_budget_halvings_total",
+		metric.WithDescription("Bounded full winners sweep batches (#11119) that aborted and retried the same cursor at half the copies budget, by cause: statement_timeout (SQLSTATE 57014) or step_deadline (the 55 s per-step transaction deadline). At the 2,500-copy floor the abort is the call's error instead."),
+	); err != nil {
+		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepHalvings counter: %w", err)
+	}
+	if inst.SupplyChainImpactWinnersFullSweepInProgress, err = meter.Int64Gauge(
+		"eshu_dp_supply_chain_impact_winners_full_sweep_in_progress",
+		metric.WithDescription("1 while the persisted bounded full winners sweep row (#11119) has a sweep running, 0 when none, as this process last read it (after each sweep commit and on every maintainer contract read)."),
+	); err != nil {
+		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepInProgress gauge: %w", err)
+	}
+	if inst.SupplyChainImpactWinnersFullSweepBatchesDone, err = meter.Int64Gauge(
+		"eshu_dp_supply_chain_impact_winners_full_sweep_batches_done",
+		metric.WithDescription("Batches the running bounded full winners sweep (#11119) has committed, from the persisted sweep row as this process last read it; 0 when no sweep runs. It survives pod rolls because the row does."),
+	); err != nil {
+		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepBatchesDone gauge: %w", err)
+	}
+	if inst.SupplyChainImpactWinnersFullSweepCopiesScanned, err = meter.Int64Gauge(
+		"eshu_dp_supply_chain_impact_winners_full_sweep_copies_scanned",
+		metric.WithDescription("supports_keyed_triple_guard_idx entries the running bounded full winners sweep (#11119) has read, from the persisted sweep row as this process last read it; 0 when no sweep runs. Compare it with the supports row estimate to read progress."),
+	); err != nil {
+		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepCopiesScanned gauge: %w", err)
+	}
 	return nil
+}
+
+// SupplyChainImpactWinnersFullSweepHalvingCause* are the closed cause values
+// of the budget halvings counter.
+const (
+	// SupplyChainImpactWinnersFullSweepHalvingStatementTimeout is a batch
+	// statement aborted with SQLSTATE 57014.
+	SupplyChainImpactWinnersFullSweepHalvingStatementTimeout = "statement_timeout"
+	// SupplyChainImpactWinnersFullSweepHalvingStepDeadline is the per-step
+	// transaction deadline expiring.
+	SupplyChainImpactWinnersFullSweepHalvingStepDeadline = "step_deadline"
+)
+
+// RecordSupplyChainImpactWinnersFullSweepHalving counts one abort-and-retry
+// at half the budget under cause, one of the
+// SupplyChainImpactWinnersFullSweepHalving* constants. It is safe on a nil
+// receiver.
+func (i *Instruments) RecordSupplyChainImpactWinnersFullSweepHalving(ctx context.Context, cause string) {
+	if i == nil || i.SupplyChainImpactWinnersFullSweepHalvings == nil {
+		return
+	}
+	i.SupplyChainImpactWinnersFullSweepHalvings.Add(ctx, 1, metric.WithAttributes(attribute.String("cause", cause)))
+}
+
+// RecordSupplyChainImpactWinnersFullSweepProgress sets the three sweep-row
+// gauges: running, committed batches and copies scanned. A sweep that is not
+// running records 0 batches and 0 copies, whatever the row's last counts. It
+// is safe on a nil receiver.
+func (i *Instruments) RecordSupplyChainImpactWinnersFullSweepProgress(ctx context.Context, running bool, batchesDone, copiesScanned int64) {
+	if i == nil {
+		return
+	}
+	inProgress := int64(0)
+	if running {
+		inProgress = 1
+	} else {
+		batchesDone, copiesScanned = 0, 0
+	}
+	if i.SupplyChainImpactWinnersFullSweepInProgress != nil {
+		i.SupplyChainImpactWinnersFullSweepInProgress.Record(ctx, inProgress)
+	}
+	if i.SupplyChainImpactWinnersFullSweepBatchesDone != nil {
+		i.SupplyChainImpactWinnersFullSweepBatchesDone.Record(ctx, batchesDone)
+	}
+	if i.SupplyChainImpactWinnersFullSweepCopiesScanned != nil {
+		i.SupplyChainImpactWinnersFullSweepCopiesScanned.Record(ctx, copiesScanned)
+	}
 }
 
 // RecordSupplyChainImpactWinnersFullSweepBatch records one committed batch's
