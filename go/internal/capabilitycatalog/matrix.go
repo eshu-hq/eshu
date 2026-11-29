@@ -29,7 +29,8 @@ type MatrixCapability struct {
 	Tools []string
 	// AnsweringStores names the store or stores that answer the capability's
 	// reads: graph, fact_records_reducer, fact_records_collector,
-	// read_table:<table>, content_search, or status_fixed. Mixed reads name
+	// read_table:<table>, content_search, status_fixed, or delegated (alone:
+	// the handler only dispatches other capabilities' tools). Mixed reads name
 	// every store. A read that uses an undeclared store fails the verify
 	// gate through FindingMissingAnsweringStore.
 	AnsweringStores []string
@@ -105,15 +106,33 @@ var allowedVerificationKinds = map[string]struct{}{
 // backends. A persisted status snapshot or any other Postgres or graph read
 // is a store read and declares its real token (a status table is
 // read_table:<table>); the store audit (query/store/audit) fails a
-// status_fixed capability whose probed routes record any read. An unlisted
-// token is a hard load error, like an unknown verification kind.
+// status_fixed capability whose probed routes record any read. delegated
+// (AnsweringStoreDelegated) means the capability's own handler reads no eshu
+// store and answers by dispatching other capabilities' read-only MCP tool
+// routes in-process; each inner read is declared by the capability that owns
+// the dispatched tool, except the read-only tools no capability row owns
+// yet, which the store audit tracks in a shrink-only list. An unlisted token
+// is a hard load error, like an unknown verification kind.
 var allowedAnsweringStores = map[string]struct{}{
 	"graph":                  {},
 	"fact_records_reducer":   {},
 	"fact_records_collector": {},
 	"content_search":         {},
 	"status_fixed":           {},
+	AnsweringStoreDelegated:  {},
 }
+
+// AnsweringStoreDelegated is the answering-store token of a capability whose
+// own handler reads no eshu store: it answers by dispatching other
+// capabilities' read-only MCP tool routes in-process, and each inner read is
+// declared by the capability that owns the dispatched tool, except the
+// read-only tools no capability row owns yet, which the store audit tracks in
+// a shrink-only list (delegateToolsWithoutCapability). A row that
+// declares it must declare nothing else (LoadMatrix rejects a mix), because a
+// handler that also reads a store directly is not delegating that read. The
+// store audit probes such a capability with zero recorded reads of its own
+// and at least one captured inner dispatch (query/store/audit).
+const AnsweringStoreDelegated = "delegated"
 
 // ValidAnsweringStore reports whether store is in the closed answering-store
 // vocabulary: one of the fixed tokens or read_table:<table> naming a
@@ -236,12 +255,17 @@ func readMatrixFile(path string) (matrixFile, error) {
 // convertAnsweringStores validates the matrix row's answering-store
 // declarations against the closed vocabulary. An unlisted token is a hard
 // load error, like an unknown verification kind: a read must never silently
-// claim a store outside the declared contract.
+// claim a store outside the declared contract. delegated must be the row's
+// only token.
 func convertAnsweringStores(raw matrixFileCapability) ([]string, error) {
 	stores := append([]string(nil), raw.AnsweringStores...)
 	for _, store := range stores {
 		if !ValidAnsweringStore(store) {
 			return nil, fmt.Errorf("capability %q: unknown answering store %q", raw.Capability, store)
+		}
+		if store == AnsweringStoreDelegated && len(stores) != 1 {
+			return nil, fmt.Errorf("capability %q: answering store %q must stand alone, got %v: "+
+				"a delegated handler reads no store itself", raw.Capability, AnsweringStoreDelegated, stores)
 		}
 	}
 	return stores, nil

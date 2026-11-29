@@ -23,7 +23,7 @@ func usedByCapability(t *testing.T, capability string) audit.Used {
 		found = true
 		recorder := &audit.Recorder{}
 		p.run(context.Background(), recorder)
-		for store, evidence := range audit.Classify(recorder.Statements()...).Stores {
+		for store, evidence := range classifyStatements(recorder.Statements()...).Stores {
 			used.Stores[store] = evidence
 		}
 	}

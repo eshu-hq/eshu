@@ -165,7 +165,8 @@ func cloneArgs(seed map[string]any, drop string) map[string]any {
 // handler first under profile, then one handler of each type the no-store
 // probes build. A non-production profile is the second wiring
 // state: it also turns the supply chain winners read gate on, so every supply
-// chain request shape is replayed with the gate off and on.
+// chain request shape is replayed with the gate off and on, and sets the status
+// handler's Governance and NarrationPosture.
 func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile querycontract.QueryProfile) []mounter {
 	return append([]mounter{
 		wiredCodeHandler(sql, graph, profile), wiredRegistryHandler(sql, graph), wiredInfraHandler(sql, graph),
@@ -174,6 +175,8 @@ func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile que
 		wiredEvidenceHandler(sql, graph), wiredContentHandler(sql), wiredLanguageHandler(sql, graph),
 		wiredIaCHandler(sql, graph), wiredServiceCatalogHandler(sql), wiredSemanticSearchHandler(sql),
 		wiredSupplyChainHandler(sql, graph, profile != ""), wiredCICDHandler(sql), wiredSecretsIAMHandler(sql, graph),
+		wiredStatusHandlerState(sql, graph, profile != ""),
+		wiredTagHistoryHandler(graph), wiredRuntimeDeclarationHandler(graph), wiredSSMHostInventoryHandler(sql, graph),
 	}, noStoreReplayBuilders(sql, graph, profile != "")...)
 }
 
@@ -206,7 +209,7 @@ func replayToolRequest(capability, tool string, req capturedToolRequest) toolRep
 					break
 				}
 				out.reads += len(sql.Statements()) + len(graph.Reads())
-				parts = append(parts, audit.Classify(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...))
+				parts = append(parts, classifyStatements(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...))
 			}
 		}
 	}
@@ -218,8 +221,34 @@ func replayToolRequest(capability, tool string, req capturedToolRequest) toolRep
 // capability in covered. The result depends only on the tree, so it is built
 // once per covered set and shared: the full replay is the package's costliest
 // step (audit.Classify over the supply chain impact statements in every replay
-// state), and two tests need the same set. Callers must not modify it.
+// state). A covered set inside the replayed capabilities is read from the
+// full replay: buildToolReplays replays each capability's requests on their
+// own and probeReplays keys on the capability, so the full replay's entries
+// of a capability, in order, are exactly that capability's own replay.
+// Callers must not modify the result.
 func toolReplays(t *testing.T, covered map[string]bool) []toolReplay {
+	t.Helper()
+	full, _ := replayedCapabilities()
+	for capability := range covered {
+		if !full[capability] {
+			return cachedToolReplays(t, covered)
+		}
+	}
+	all := cachedToolReplays(t, full)
+	if len(covered) == len(full) {
+		return all
+	}
+	var out []toolReplay
+	for _, r := range all {
+		if covered[r.capability] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// cachedToolReplays is buildToolReplays cached by covered set.
+func cachedToolReplays(t *testing.T, covered map[string]bool) []toolReplay {
 	t.Helper()
 	key := strings.Join(sortedKeys(covered), ",")
 	replayCache.Lock()
@@ -306,13 +335,10 @@ func buildToolReplays(t *testing.T, covered map[string]bool) []toolReplay {
 // (an unsupported language, an unknown verb), so the probes' valid request
 // bodies stand in for the shapes the router cannot build.
 func probeReplays(replays []toolReplay) []toolReplay {
-	byPattern := map[string][]handlerProbe{}
-	for _, p := range handlerProbes() {
-		var routes []string
-		ctx := context.WithValue(context.Background(), routeRecorderKey{}, &routes)
-		p.run(ctx, &audit.Recorder{}, &audit.GraphRecorder{})
-		for _, route := range routes {
-			byPattern[route] = append(byPattern[route], p)
+	byPattern := map[string][]probeRun{}
+	for _, r := range registeredProbeRuns() {
+		for _, route := range r.routes {
+			byPattern[route] = append(byPattern[route], r)
 		}
 	}
 	seen := map[string]bool{}
@@ -323,14 +349,11 @@ func probeReplays(replays []toolReplay) []toolReplay {
 			continue
 		}
 		seen[key] = true
-		for _, p := range byPattern[r.pattern] {
-			sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
-			p.run(context.Background(), sql, graph)
+		for _, run := range byPattern[r.pattern] {
 			out = append(out, toolReplay{
 				capability: r.capability, tool: r.tool, method: r.method, pattern: r.pattern,
-				target: "probe " + p.capability + " / " + p.variant, served: true,
-				used:  audit.Union(audit.Classify(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...)),
-				reads: len(sql.Statements()) + len(graph.Reads()),
+				target: "probe " + run.probe.capability + " / " + run.probe.variant, served: true,
+				used: run.used, reads: run.reads,
 			})
 		}
 	}
@@ -340,10 +363,11 @@ func probeReplays(replays []toolReplay) []toolReplay {
 // toolReplayProblems is the replay rule as a pure function, so the seeded test
 // can plant each failure: a replayed request that reads a store its tool's
 // capability does not declare (or a read the classifier cannot attribute), any
-// read of a capability that declares only status_fixed, a request no wired
-// handler serves, a tool route whose every replayed shape reads nothing and
-// has no exemption (a status_fixed capability's routes must read nothing and
-// need none), a stale exemption, and an exemption on a status_fixed capability.
+// read of a capability that declares only status_fixed or delegated, a request
+// no wired handler serves, a tool route whose every replayed shape reads
+// nothing and has no exemption (a no-store capability's routes must read
+// nothing and need none), a stale exemption, and an exemption on a no-store
+// capability.
 func toolReplayProblems(declared map[string][]string, replays []toolReplay, exempt map[string]map[string]string) []string {
 	var problems []string
 	readsByRoute := map[string]map[string]int{}
@@ -358,9 +382,9 @@ func toolReplayProblems(declared map[string][]string, replays []toolReplay, exem
 			readsByRoute[r.capability] = map[string]int{}
 		}
 		readsByRoute[r.capability][key] += r.reads
-		if statusFixedOnly(declared[r.capability]) && r.reads > 0 {
-			problems = append(problems, fmt.Sprintf("%s: tool %s request %s %s %s issued %d reads but declares only status_fixed: "+
-				"status_fixed never excuses a recorded read", r.capability, r.tool, r.method, r.target, r.body, r.reads))
+		if token := noStoreToken(declared[r.capability]); token != "" && r.reads > 0 {
+			problems = append(problems, fmt.Sprintf("%s: tool %s request %s %s %s issued %d reads but declares only %s: "+
+				"%s never excuses a recorded read", r.capability, r.tool, r.method, r.target, r.body, r.reads, token, token))
 		}
 		for _, violation := range audit.Undeclared(declared[r.capability], r.used) {
 			problems = append(problems, fmt.Sprintf("%s: tool %s request %s %s %s reads %s but declares %v",
@@ -369,7 +393,7 @@ func toolReplayProblems(declared map[string][]string, replays []toolReplay, exem
 	}
 	for _, capability := range sortedKeys(readsByRoute) {
 		for _, key := range sortedKeys(readsByRoute[capability]) {
-			if readsByRoute[capability][key] == 0 && exempt[capability][key] == "" && !statusFixedOnly(declared[capability]) {
+			if readsByRoute[capability][key] == 0 && exempt[capability][key] == "" && noStoreToken(declared[capability]) == "" {
 				problems = append(problems, fmt.Sprintf("%s: every replayed shape of %s reads nothing; fix the shape or exempt it (toolReplayExemptions)",
 					capability, key))
 			}
@@ -377,9 +401,9 @@ func toolReplayProblems(declared map[string][]string, replays []toolReplay, exem
 	}
 	for _, capability := range sortedKeys(exempt) {
 		for _, key := range sortedKeys(exempt[capability]) {
-			if statusFixedOnly(declared[capability]) {
-				problems = append(problems, fmt.Sprintf("%s: replay exemption for %s names a status_fixed capability, "+
-					"whose tool routes must read nothing anyway; drop it", capability, key))
+			if token := noStoreToken(declared[capability]); token != "" {
+				problems = append(problems, fmt.Sprintf("%s: replay exemption for %s names a %s capability, "+
+					"whose tool routes must read nothing anyway; drop it", capability, key, token))
 				continue
 			}
 			if reads, ok := readsByRoute[capability][key]; !ok || reads > 0 {

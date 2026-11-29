@@ -39,7 +39,12 @@ type Entry struct {
 	// Capability is the stable capability id.
 	Capability string `json:"capability"`
 	// AnsweringStores names the store or stores that answer the capability's
-	// reads, carried from the matrix row.
+	// reads, carried from the matrix row. A lone delegated token
+	// (AnsweringStoreDelegated) means the handler reads no store itself and
+	// answers through other capabilities' read-only tools, whose own
+	// declarations name the stores behind each inner read, except the
+	// read-only tools no capability row owns yet, which the store audit
+	// tracks in a shrink-only list.
 	AnsweringStores []string `json:"answering_stores"`
 	// DisplayName is the human-readable name (overlay or derived from the id).
 	DisplayName string `json:"display_name"`

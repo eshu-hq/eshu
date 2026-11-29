@@ -4,7 +4,6 @@
 package audit_test
 
 import (
-	"context"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -16,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
+	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 )
 
@@ -104,12 +104,18 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.SecretsIAMHandler](): {literal: "SecretsIAMHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}},
+	reflect.TypeFor[query.StatusHandler]():           {literal: "StatusHandler", omitted: map[string]string{"Profile": profileNotAStore, "Governance": statusGovernanceNotAStore, "NarrationPosture": statusNarrationPostureUnset}},
+	reflect.TypeFor[query.TagHistoryHandler]():       graphLaneTagHistoryPorts,
+	reflect.TypeFor[runtimedeclaration.Handler]():    graphLaneRuntimeDeclarationPorts,
+	reflect.TypeFor[query.SSMHostInventoryHandler](): graphLaneSSMHostPorts,
+	reflect.TypeFor[query.AdminHandler]():            graphLaneAdminPorts,
 }
 
 // productionPorts parses the composition-root files and returns, per handler
 // type name, the fields production assigns: the keys of each composite literal
 // of that type, plus fields assigned through a parameter of that pointer type
-// (startCoreInfraSearchKeyRead sets InfraHandler.SearchKey after the literal).
+// (startCoreInfraSearchKeyRead sets InfraHandler.SearchKey after the literal)
+// or through an APIRouter field (router.Admin.Recovery, routerFieldLiteral).
 func productionPorts(t *testing.T) map[string][]string {
 	t.Helper()
 	files, err := filepath.Glob(productionRouterGlob)
@@ -135,6 +141,9 @@ func productionPorts(t *testing.T) map[string][]string {
 			switch n := n.(type) {
 			case *ast.CompositeLit:
 				name := typeName(n.Type)
+				if _, seen := ports[name]; name != "" && !seen {
+					ports[name] = []string{} // a literal with no keys wires no port
+				}
 				for _, element := range n.Elts {
 					if kv, ok := element.(*ast.KeyValueExpr); ok {
 						if key, ok := kv.Key.(*ast.Ident); ok && name != "" {
@@ -167,6 +176,9 @@ func productionPorts(t *testing.T) map[string][]string {
 						if recv, ok := sel.X.(*ast.Ident); ok && params[recv.Name] != "" {
 							add(params[recv.Name], sel.Sel.Name)
 						}
+						if literal := routerFieldLiteral(sel.X); literal != "" {
+							add(literal, sel.Sel.Name)
+						}
 					}
 					return true
 				})
@@ -175,6 +187,27 @@ func productionPorts(t *testing.T) map[string][]string {
 		})
 	}
 	return ports
+}
+
+// routerFieldLiteral returns the handler literal name for x when x selects an
+// APIRouter handler field (router.Admin), so a port assigned after the router
+// is built (router.Admin.Recovery = ..., serve_adapters_data.go) counts as a
+// production port. Only handler types probedHandlerPorts covers resolve. It
+// does not check that the receiver is an *APIRouter: any x.<APIRouter field
+// name>.<port> counts, which can only add production ports, never drop one.
+func routerFieldLiteral(x ast.Expr) string {
+	sel, ok := x.(*ast.SelectorExpr)
+	if !ok {
+		return ""
+	}
+	if _, ok := sel.X.(*ast.Ident); !ok {
+		return ""
+	}
+	field, ok := reflect.TypeFor[query.APIRouter]().FieldByName(sel.Sel.Name)
+	if !ok || field.Type.Kind() != reflect.Pointer {
+		return ""
+	}
+	return probedHandlerPorts[field.Type.Elem()].literal
 }
 
 func typeName(expr ast.Expr) string {
@@ -240,11 +273,14 @@ func portGaps(h any, spec handlerPorts, production []string) []string {
 func TestHandlerProbesWireEveryProductionPort(t *testing.T) {
 	production := productionPorts(t)
 	used := map[reflect.Type]bool{}
-	for _, p := range handlerProbes() {
-		h := p.run(context.Background(), &audit.Recorder{}, &audit.GraphRecorder{})
+	for _, r := range registeredProbeRuns() {
+		p, h := r.probe, r.handler
 		handlerType := reflect.TypeOf(h)
 		if handlerType.Kind() == reflect.Pointer {
 			handlerType = handlerType.Elem()
+		}
+		if delegatedPortPinned[handlerType] {
+			continue // TestDelegatedPortPin pins it; production builds it outside serve_*.go
 		}
 		spec, ok := probedHandlerPorts[handlerType]
 		if !ok {
@@ -252,8 +288,8 @@ func TestHandlerProbesWireEveryProductionPort(t *testing.T) {
 			continue
 		}
 		used[handlerType] = true
-		ports := production[spec.literal]
-		if len(ports) == 0 {
+		ports, ok := production[spec.literal]
+		if !ok {
 			t.Errorf("%s: serve_router.go has no %s literal", handlerType, spec.literal)
 			continue
 		}

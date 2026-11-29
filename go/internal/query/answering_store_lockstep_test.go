@@ -216,11 +216,14 @@ var answeringStoreProbes = []struct {
 		want:       []string{"graph", "content_search"},
 		evidence:   "go/internal/query/language/handler.go: graph_first_content_backed + content_backed entity-type paths",
 	},
-	// Status families answer from snapshots, static policy, or caller data.
+	// Status families read the persisted status snapshot: its tables are
+	// Postgres reads, so they declare read_table tokens. status_fixed never
+	// stands in for them; answer_narration.status keeps it beside its tables
+	// only for its posture path, which reads no store.
 	{
 		capability: "operations.status",
-		want:       []string{"status_fixed"},
-		evidence:   "go/internal/query/status_operations.go: persisted status snapshot report",
+		want:       []string{"read_table:fact_work_items", "read_table:collector_instances", "read_table:graph_projection_phase_state", "read_table:aws_freshness_triggers"},
+		evidence:   "go/internal/storage/postgres/status_queries.go, status_registry.go, status_blockage.go and status_aws_freshness.go: the status snapshot behind status_operations.go (store audit probe probes_handler_l2_status_test.go)",
 	},
 	{
 		capability: "audit.events.list",

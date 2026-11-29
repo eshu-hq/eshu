@@ -45,12 +45,11 @@ var storeProbedCorrections = map[string][]string{
 func TestAuditCatchesTheStoreProbedHandlerDeclarations(t *testing.T) {
 	declared := declaredStores(t)
 	used := map[string]audit.Used{}
-	for _, p := range handlerProbes() {
-		if _, ok := storeProbedCorrections[p.capability]; !ok {
+	for _, r := range registeredProbeRuns() {
+		if _, ok := storeProbedCorrections[r.probe.capability]; !ok {
 			continue
 		}
-		probeUsed, _ := handlerUsed(p)
-		used[p.capability] = audit.Union(used[p.capability], probeUsed)
+		used[r.probe.capability] = audit.Union(used[r.probe.capability], r.used)
 	}
 	for _, capability := range sortedKeys(storeProbedCorrections) {
 		gained := storeProbedCorrections[capability]

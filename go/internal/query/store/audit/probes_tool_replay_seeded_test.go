@@ -5,6 +5,7 @@ package audit_test
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -165,7 +166,7 @@ func TestAuditCatchesTheNameSelectorDeclarations(t *testing.T) {
 func TestRouteGuardRequiresAToolRouteCreditedOnlyToAWaivedCapability(t *testing.T) {
 	const drilldown, overview = "relationship_evidence.drilldown", "platform_impact.context_overview"
 	const contextRoute = "GET /api/v0/repositories/{repo_id}/context"
-	probed := probedCapabilityRoutes(handlerProbes())
+	probed := probedCapabilityRoutes(registeredProbeRuns())
 	counted := countedRoutes(probed, partialHandlerCapabilities)
 	required, _ := requiredCapabilityRoutes(t, counted)
 	if !required[drilldown][contextRoute] {
@@ -195,5 +196,24 @@ func TestRouteGuardRequiresAToolRouteCreditedOnlyToAWaivedCapability(t *testing.
 	}
 	if got := routeCoverageProblems(required, served, probed, planted, routeCoverageAllowances(), blocked); !slices.ContainsFunc(got, isStale) {
 		t.Errorf("RED: without a replay block the planted %s entry should read as stale; got %v", changeSurface, got)
+	}
+}
+
+// TestToolReplaySubsetMatchesItsOwnBuild keeps toolReplays' subset read
+// honest: for a capability the replay covers, the entries read from the full
+// replay are exactly a replay built for that capability alone, in order, so
+// a test that audits one capability's replays audits the same requests and
+// reads either way.
+func TestToolReplaySubsetMatchesItsOwnBuild(t *testing.T) {
+	covered := map[string]bool{"package_registry.packages.list": true}
+	if full, _ := replayedCapabilities(); !full["package_registry.packages.list"] {
+		t.Fatal("package_registry.packages.list is not a replayed capability")
+	}
+	derived, built := toolReplays(t, covered), buildToolReplays(t, covered)
+	if len(built) == 0 {
+		t.Fatal("the capability's own replay is empty")
+	}
+	if !reflect.DeepEqual(derived, built) {
+		t.Errorf("the full replay's %d entries of the capability differ from its own %d-entry replay", len(derived), len(built))
 	}
 }

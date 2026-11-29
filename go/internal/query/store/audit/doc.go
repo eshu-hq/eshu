@@ -31,7 +31,11 @@
 // and once with the graph answering one row, so the reads behind a found
 // entity are audited too. A capability that declares only status_fixed (no
 // Eshu store) is driven by a no-store probe instead, which fails on any
-// recorded SQL or graph read in any of those states. Each
+// recorded SQL or graph read in any of those states. A capability that
+// declares only delegated (its handler dispatches other capabilities'
+// read-only MCP tools in-process) joins that kind through its production
+// constructor, and must also dispatch at least one inner request, each on a
+// registered route and equal to what the MCP router builds for the tool. Each
 // probed handler is wired with every port serve_router.go sets, and a guard
 // test fails when a probe leaves one unset without a stated reason. A
 // capability counts as probed only when its probes drive every route that
@@ -44,6 +48,8 @@
 // hand-written probe drives (a repository name selector that falls back to the
 // graph) cannot read an undeclared store unnoticed. Other argument values, a
 // real cursor and the reads listed under the README's limits are not replayed.
+// README.md holds the classifier, the waivers and the limits; PROBES.md holds
+// the handler-probe, wiring, route coverage, tool replay and no-store detail.
 //
 // Query text is built at init from package variables and helper calls, and a
 // fact kind often arrives only as a bind argument, so the recorded statement is

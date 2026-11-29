@@ -101,7 +101,7 @@ func TestSourceRouteDerivationAttributesSeededGates(t *testing.T) {
 // filed under the wrong capability, a stale exemption, a partial entry whose
 // routes are all probed, and a partial entry with no probe).
 func TestRouteCoverageGuardCatchesAnUnprobedRoute(t *testing.T) {
-	probed := probedCapabilityRoutes(handlerProbes())
+	probed := probedCapabilityRoutes(registeredProbeRuns())
 	required, _ := requiredCapabilityRoutes(t, countedRoutes(probed, partialHandlerCapabilities))
 	blocked := shapeBlockedCapabilities(t, declaredStores(t))
 	if got := routeCoverageProblems(required, toolServedRoutes(t), probed, partialHandlerCapabilities, routeCoverageAllowances(), blocked); len(got) != 0 {

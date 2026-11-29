@@ -4,7 +4,7 @@
 package audit_test
 
 import (
-	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -17,18 +17,13 @@ import (
 func usedByHandlerCapability(t *testing.T, capability string) audit.Used {
 	t.Helper()
 	used := audit.Used{Stores: map[string]string{}}
-	found := false
-	for _, p := range handlerProbes() {
-		if p.capability != capability {
-			continue
-		}
-		found = true
-		probeUsed, _ := handlerUsed(p)
-		for store, evidence := range probeUsed.Stores {
+	runs := registeredRunsOf(capability)
+	for _, r := range runs {
+		for store, evidence := range r.used.Stores {
 			used.Stores[store] = evidence
 		}
 	}
-	if !found {
+	if len(runs) == 0 {
 		t.Fatalf("no handler probe drives %s", capability)
 	}
 	return used
@@ -120,15 +115,86 @@ func TestAuditCatchesTheHandlerBatchDeclarations(t *testing.T) {
 // no store, and one that reads only structural lifecycle tables classifies to
 // none. Either would leave a capability with a probe and no proof.
 func TestEveryHandlerProbedCapabilityReadsAStore(t *testing.T) {
-	seen := map[string]bool{}
-	for _, p := range handlerProbes() {
-		if seen[p.capability] {
-			continue
+	for _, problem := range storelessRunProblems(registeredProbeRuns(), noStoreCapabilities(), declaredStores(t)) {
+		t.Error(problem)
+	}
+}
+
+// storelessCapabilityProblems reports each capability whose every handler
+// probe classifies to no store. noStore names the capabilities a no-store
+// probe drives and declared holds each capability's matrix declaration;
+// readsAStoreProblem exempts a no-store-probed capability that declares
+// exactly [status_fixed] or [delegated], whose rule is the inverse (read
+// nothing at all) and is enforced by handlerProbeProblems.
+func storelessCapabilityProblems(probes []handlerProbe, noStore map[string]bool, declared map[string][]string) []string {
+	return storelessRunProblems(runProbes(probes), noStore, declared)
+}
+
+// storelessRunProblems is storelessCapabilityProblems over probe runs already
+// driven, so the guard reads registeredProbeRuns instead of driving the set.
+func storelessRunProblems(runs []probeRun, noStore map[string]bool, declared map[string][]string) []string {
+	byCapability := map[string][]probeRun{}
+	for _, r := range runs {
+		byCapability[r.probe.capability] = append(byCapability[r.probe.capability], r)
+	}
+	var problems []string
+	for _, capability := range sortedKeys(byCapability) {
+		capabilityRuns := byCapability[capability]
+		used := func() audit.Used {
+			union := audit.Used{Stores: map[string]string{}}
+			for _, r := range capabilityRuns {
+				for store, statement := range r.used.Stores {
+					union.Stores[store] = statement
+				}
+			}
+			return union
 		}
-		seen[p.capability] = true
-		if used := usedByHandlerCapability(t, p.capability); len(used.Stores) == 0 {
-			t.Errorf("%s: every handler probe classifies to no store, so the audit proves nothing for it", p.capability)
+		if problem := readsAStoreProblem(capability, declared[capability], noStore[capability], used); problem != "" {
+			problems = append(problems, problem)
 		}
+	}
+	return problems
+}
+
+// readsAStoreProblem is the reads-a-store rule for one capability. A capability
+// that declares exactly [status_fixed] or [delegated] and is driven by a
+// no-store probe is exempt: the no-store rule holds it to zero reads in every
+// variant instead, which is its proof. Any other capability whose probes
+// classify to no store fails.
+func readsAStoreProblem(capability string, stores []string, noStoreProbed bool, used func() audit.Used) string {
+	if noStoreProbed && noStoreToken(stores) != "" {
+		return ""
+	}
+	if len(used().Stores) == 0 {
+		return fmt.Sprintf("%s: every handler probe classifies to no store, so the audit proves nothing for it", capability)
+	}
+	return ""
+}
+
+// TestReadsAStoreExemptsOnlyNoStoreProbedCapabilities is the seeded pair for
+// that exemption. RED: a store-declaring capability that reads nothing fails,
+// and so does a [delegated] or [status_fixed] capability that no no-store probe
+// drives. GREEN: a no-store-probed [delegated] or [status_fixed] capability
+// passes with no reads, and a store-reading capability passes.
+func TestReadsAStoreExemptsOnlyNoStoreProbedCapabilities(t *testing.T) {
+	none := func() audit.Used { return audit.Used{Stores: map[string]string{}} }
+	graph := func() audit.Used { return audit.Used{Stores: map[string]string{audit.StoreGraph: "MATCH"}} }
+	if readsAStoreProblem("c", []string{audit.StoreGraph}, false, none) == "" {
+		t.Error("RED: a graph capability whose probes read nothing passes")
+	}
+	for _, token := range []string{delegatedToken, statusFixed} {
+		if readsAStoreProblem("c", []string{token}, false, none) == "" {
+			t.Errorf("RED: a [%s] capability no no-store probe drives passes with no reads", token)
+		}
+		if got := readsAStoreProblem("c", []string{token}, true, none); got != "" {
+			t.Errorf("GREEN: a no-store-probed [%s] capability fails: %s", token, got)
+		}
+	}
+	if readsAStoreProblem("c", []string{audit.StoreGraph, statusFixed}, true, none) == "" {
+		t.Error("RED: a mixed [graph, status_fixed] capability that reads nothing passes")
+	}
+	if got := readsAStoreProblem("c", []string{audit.StoreGraph}, false, graph); got != "" {
+		t.Errorf("GREEN: a graph capability that reads the graph fails: %s", got)
 	}
 }
 
@@ -161,13 +227,11 @@ func TestHandlerProbeSeesAWrongDeclaration(t *testing.T) {
 // table from content_files by store token; this test pins the statement
 // instead.
 func TestHandlerSecretsProbeReachesTheSideTable(t *testing.T) {
-	for _, p := range handlerProbes() {
-		if p.capability != "security.hardcoded_secrets" || p.variant != "side table ready" {
+	for _, r := range registeredRunsOf("security.hardcoded_secrets") {
+		if r.probe.variant != "side table ready" {
 			continue
 		}
-		sql := &audit.Recorder{}
-		p.run(context.Background(), sql, &audit.GraphRecorder{})
-		for _, statement := range sql.Statements() {
+		for _, statement := range r.statements {
 			if strings.Contains(statement.SQL, "FROM content_file_secret_lines s") {
 				return
 			}

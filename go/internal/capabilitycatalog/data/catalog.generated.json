@@ -971,7 +971,29 @@
     {
       "capability": "answer_narration.status",
       "answering_stores": [
-        "status_fixed"
+        "status_fixed",
+        "read_table:aws_freshness_triggers",
+        "read_table:aws_scan_status",
+        "read_table:collector_evidence_summary",
+        "read_table:collector_generation_dead_letters",
+        "read_table:collector_instances",
+        "read_table:cross_scope_completion_upgrade_markers",
+        "read_table:fact_work_items",
+        "read_table:graph_projection_phase_state",
+        "read_table:infra_resource_entity_backfill_markers",
+        "read_table:infra_resource_entity_dirty_repos",
+        "read_table:repository_selection_observations",
+        "read_table:semantic_extraction_jobs",
+        "read_table:shared_projection_intents",
+        "read_table:shared_projection_partition_leases",
+        "read_table:status_summary_snapshots",
+        "read_table:supply_chain_impact_scope_pass_state",
+        "read_table:vulnerability_source_states",
+        "read_table:workflow_claim_pacing",
+        "read_table:workflow_claims",
+        "read_table:workflow_run_completeness",
+        "read_table:workflow_runs",
+        "read_table:workflow_work_items"
       ],
       "display_name": "Answer Narration Status",
       "maturity": "general_availability",
@@ -1047,7 +1069,7 @@
     {
       "capability": "ask.natural_language_answer",
       "answering_stores": [
-        "status_fixed"
+        "delegated"
       ],
       "display_name": "Ask Eshu Natural-Language Answer",
       "owner_package": "internal/ask",
@@ -3489,7 +3511,8 @@
     {
       "capability": "code_search.topic_investigation",
       "answering_stores": [
-        "content_search"
+        "content_search",
+        "graph"
       ],
       "display_name": "Code Search Topic Investigation",
       "maturity": "general_availability",
@@ -5066,7 +5089,29 @@
     {
       "capability": "hosted_governance.status",
       "answering_stores": [
-        "status_fixed"
+        "read_table:aws_freshness_triggers",
+        "read_table:aws_scan_status",
+        "read_table:collector_evidence_summary",
+        "read_table:collector_generation_dead_letters",
+        "read_table:collector_instances",
+        "read_table:cross_scope_completion_upgrade_markers",
+        "read_table:fact_work_items",
+        "read_table:governance_audit_events",
+        "read_table:graph_projection_phase_state",
+        "read_table:infra_resource_entity_backfill_markers",
+        "read_table:infra_resource_entity_dirty_repos",
+        "read_table:repository_selection_observations",
+        "read_table:semantic_extraction_jobs",
+        "read_table:shared_projection_intents",
+        "read_table:shared_projection_partition_leases",
+        "read_table:status_summary_snapshots",
+        "read_table:supply_chain_impact_scope_pass_state",
+        "read_table:vulnerability_source_states",
+        "read_table:workflow_claim_pacing",
+        "read_table:workflow_claims",
+        "read_table:workflow_run_completeness",
+        "read_table:workflow_runs",
+        "read_table:workflow_work_items"
       ],
       "display_name": "Hosted Governance Status",
       "maturity": "general_availability",
@@ -5938,7 +5983,28 @@
     {
       "capability": "operations.collector_readiness_status",
       "answering_stores": [
-        "status_fixed"
+        "read_table:aws_freshness_triggers",
+        "read_table:aws_scan_status",
+        "read_table:collector_evidence_summary",
+        "read_table:collector_generation_dead_letters",
+        "read_table:collector_instances",
+        "read_table:cross_scope_completion_upgrade_markers",
+        "read_table:fact_work_items",
+        "read_table:graph_projection_phase_state",
+        "read_table:infra_resource_entity_backfill_markers",
+        "read_table:infra_resource_entity_dirty_repos",
+        "read_table:repository_selection_observations",
+        "read_table:semantic_extraction_jobs",
+        "read_table:shared_projection_intents",
+        "read_table:shared_projection_partition_leases",
+        "read_table:status_summary_snapshots",
+        "read_table:supply_chain_impact_scope_pass_state",
+        "read_table:vulnerability_source_states",
+        "read_table:workflow_claim_pacing",
+        "read_table:workflow_claims",
+        "read_table:workflow_run_completeness",
+        "read_table:workflow_runs",
+        "read_table:workflow_work_items"
       ],
       "display_name": "Operations Collector Readiness Status",
       "maturity": "experimental",
@@ -6004,7 +6070,28 @@
     {
       "capability": "operations.collector_status",
       "answering_stores": [
-        "status_fixed"
+        "read_table:aws_freshness_triggers",
+        "read_table:aws_scan_status",
+        "read_table:collector_evidence_summary",
+        "read_table:collector_generation_dead_letters",
+        "read_table:collector_instances",
+        "read_table:cross_scope_completion_upgrade_markers",
+        "read_table:fact_work_items",
+        "read_table:graph_projection_phase_state",
+        "read_table:infra_resource_entity_backfill_markers",
+        "read_table:infra_resource_entity_dirty_repos",
+        "read_table:repository_selection_observations",
+        "read_table:semantic_extraction_jobs",
+        "read_table:shared_projection_intents",
+        "read_table:shared_projection_partition_leases",
+        "read_table:status_summary_snapshots",
+        "read_table:supply_chain_impact_scope_pass_state",
+        "read_table:vulnerability_source_states",
+        "read_table:workflow_claim_pacing",
+        "read_table:workflow_claims",
+        "read_table:workflow_run_completeness",
+        "read_table:workflow_runs",
+        "read_table:workflow_work_items"
       ],
       "display_name": "Operations Collector Status",
       "maturity": "experimental",
@@ -6070,7 +6157,29 @@
     {
       "capability": "operations.evidence_bundle_live",
       "answering_stores": [
-        "status_fixed"
+        "graph",
+        "read_table:aws_freshness_triggers",
+        "read_table:aws_scan_status",
+        "read_table:collector_evidence_summary",
+        "read_table:collector_generation_dead_letters",
+        "read_table:collector_instances",
+        "read_table:cross_scope_completion_upgrade_markers",
+        "read_table:fact_work_items",
+        "read_table:graph_projection_phase_state",
+        "read_table:infra_resource_entity_backfill_markers",
+        "read_table:infra_resource_entity_dirty_repos",
+        "read_table:repository_selection_observations",
+        "read_table:semantic_extraction_jobs",
+        "read_table:shared_projection_intents",
+        "read_table:shared_projection_partition_leases",
+        "read_table:status_summary_snapshots",
+        "read_table:supply_chain_impact_scope_pass_state",
+        "read_table:vulnerability_source_states",
+        "read_table:workflow_claim_pacing",
+        "read_table:workflow_claims",
+        "read_table:workflow_run_completeness",
+        "read_table:workflow_runs",
+        "read_table:workflow_work_items"
       ],
       "display_name": "Operations Evidence Bundle Live",
       "maturity": "experimental",
@@ -6136,7 +6245,27 @@
     {
       "capability": "operations.freshness_causality_status",
       "answering_stores": [
-        "status_fixed"
+        "read_table:aws_freshness_triggers",
+        "read_table:aws_scan_status",
+        "read_table:collector_generation_dead_letters",
+        "read_table:collector_instances",
+        "read_table:cross_scope_completion_upgrade_markers",
+        "read_table:fact_work_items",
+        "read_table:graph_projection_phase_state",
+        "read_table:infra_resource_entity_backfill_markers",
+        "read_table:infra_resource_entity_dirty_repos",
+        "read_table:repository_selection_observations",
+        "read_table:semantic_extraction_jobs",
+        "read_table:shared_projection_intents",
+        "read_table:shared_projection_partition_leases",
+        "read_table:status_summary_snapshots",
+        "read_table:supply_chain_impact_scope_pass_state",
+        "read_table:vulnerability_source_states",
+        "read_table:workflow_claim_pacing",
+        "read_table:workflow_claims",
+        "read_table:workflow_run_completeness",
+        "read_table:workflow_runs",
+        "read_table:workflow_work_items"
       ],
       "display_name": "Operations Freshness Causality Status",
       "maturity": "experimental",
@@ -6202,7 +6331,29 @@
     {
       "capability": "operations.hosted_readiness_status",
       "answering_stores": [
-        "status_fixed"
+        "graph",
+        "read_table:aws_freshness_triggers",
+        "read_table:aws_scan_status",
+        "read_table:collector_evidence_summary",
+        "read_table:collector_generation_dead_letters",
+        "read_table:collector_instances",
+        "read_table:cross_scope_completion_upgrade_markers",
+        "read_table:fact_work_items",
+        "read_table:graph_projection_phase_state",
+        "read_table:infra_resource_entity_backfill_markers",
+        "read_table:infra_resource_entity_dirty_repos",
+        "read_table:repository_selection_observations",
+        "read_table:semantic_extraction_jobs",
+        "read_table:shared_projection_intents",
+        "read_table:shared_projection_partition_leases",
+        "read_table:status_summary_snapshots",
+        "read_table:supply_chain_impact_scope_pass_state",
+        "read_table:vulnerability_source_states",
+        "read_table:workflow_claim_pacing",
+        "read_table:workflow_claims",
+        "read_table:workflow_run_completeness",
+        "read_table:workflow_runs",
+        "read_table:workflow_work_items"
       ],
       "display_name": "Operations Hosted Readiness Status",
       "maturity": "experimental",
@@ -6268,8 +6419,30 @@
     {
       "capability": "operations.index_status",
       "answering_stores": [
-        "status_fixed",
-        "graph"
+        "fact_records_collector",
+        "graph",
+        "read_table:aws_freshness_triggers",
+        "read_table:aws_scan_status",
+        "read_table:collector_generation_dead_letters",
+        "read_table:collector_instances",
+        "read_table:cross_scope_completion_upgrade_markers",
+        "read_table:fact_work_items",
+        "read_table:graph_projection_phase_state",
+        "read_table:infra_resource_entity_backfill_markers",
+        "read_table:infra_resource_entity_dirty_repos",
+        "read_table:repository_retirements",
+        "read_table:repository_selection_observations",
+        "read_table:semantic_extraction_jobs",
+        "read_table:shared_projection_intents",
+        "read_table:shared_projection_partition_leases",
+        "read_table:status_summary_snapshots",
+        "read_table:supply_chain_impact_scope_pass_state",
+        "read_table:vulnerability_source_states",
+        "read_table:workflow_claim_pacing",
+        "read_table:workflow_claims",
+        "read_table:workflow_run_completeness",
+        "read_table:workflow_runs",
+        "read_table:workflow_work_items"
       ],
       "display_name": "Operations Index Status",
       "maturity": "experimental",
@@ -6334,7 +6507,27 @@
     {
       "capability": "operations.ingester_status",
       "answering_stores": [
-        "status_fixed"
+        "read_table:aws_freshness_triggers",
+        "read_table:aws_scan_status",
+        "read_table:collector_generation_dead_letters",
+        "read_table:collector_instances",
+        "read_table:cross_scope_completion_upgrade_markers",
+        "read_table:fact_work_items",
+        "read_table:graph_projection_phase_state",
+        "read_table:infra_resource_entity_backfill_markers",
+        "read_table:infra_resource_entity_dirty_repos",
+        "read_table:repository_selection_observations",
+        "read_table:semantic_extraction_jobs",
+        "read_table:shared_projection_intents",
+        "read_table:shared_projection_partition_leases",
+        "read_table:status_summary_snapshots",
+        "read_table:supply_chain_impact_scope_pass_state",
+        "read_table:vulnerability_source_states",
+        "read_table:workflow_claim_pacing",
+        "read_table:workflow_claims",
+        "read_table:workflow_run_completeness",
+        "read_table:workflow_runs",
+        "read_table:workflow_work_items"
       ],
       "display_name": "Operations Ingester Status",
       "maturity": "experimental",
@@ -6400,7 +6593,28 @@
     {
       "capability": "operations.operator_control_plane_status",
       "answering_stores": [
-        "status_fixed"
+        "read_table:aws_freshness_triggers",
+        "read_table:aws_scan_status",
+        "read_table:collector_evidence_summary",
+        "read_table:collector_generation_dead_letters",
+        "read_table:collector_instances",
+        "read_table:cross_scope_completion_upgrade_markers",
+        "read_table:fact_work_items",
+        "read_table:graph_projection_phase_state",
+        "read_table:infra_resource_entity_backfill_markers",
+        "read_table:infra_resource_entity_dirty_repos",
+        "read_table:repository_selection_observations",
+        "read_table:semantic_extraction_jobs",
+        "read_table:shared_projection_intents",
+        "read_table:shared_projection_partition_leases",
+        "read_table:status_summary_snapshots",
+        "read_table:supply_chain_impact_scope_pass_state",
+        "read_table:vulnerability_source_states",
+        "read_table:workflow_claim_pacing",
+        "read_table:workflow_claims",
+        "read_table:workflow_run_completeness",
+        "read_table:workflow_runs",
+        "read_table:workflow_work_items"
       ],
       "display_name": "Operations Operator Control Plane Status",
       "maturity": "experimental",
@@ -6466,7 +6680,29 @@
     {
       "capability": "operations.pipeline_status",
       "answering_stores": [
-        "status_fixed"
+        "fact_records_collector",
+        "read_table:aws_freshness_triggers",
+        "read_table:aws_scan_status",
+        "read_table:collector_evidence_summary",
+        "read_table:collector_generation_dead_letters",
+        "read_table:collector_instances",
+        "read_table:cross_scope_completion_upgrade_markers",
+        "read_table:fact_work_items",
+        "read_table:graph_projection_phase_state",
+        "read_table:infra_resource_entity_backfill_markers",
+        "read_table:infra_resource_entity_dirty_repos",
+        "read_table:repository_selection_observations",
+        "read_table:semantic_extraction_jobs",
+        "read_table:shared_projection_intents",
+        "read_table:shared_projection_partition_leases",
+        "read_table:status_summary_snapshots",
+        "read_table:supply_chain_impact_scope_pass_state",
+        "read_table:vulnerability_source_states",
+        "read_table:workflow_claim_pacing",
+        "read_table:workflow_claims",
+        "read_table:workflow_run_completeness",
+        "read_table:workflow_runs",
+        "read_table:workflow_work_items"
       ],
       "display_name": "Operations Pipeline Status",
       "maturity": "experimental",
@@ -6532,7 +6768,28 @@
     {
       "capability": "operations.status",
       "answering_stores": [
-        "status_fixed"
+        "read_table:aws_freshness_triggers",
+        "read_table:aws_scan_status",
+        "read_table:collector_evidence_summary",
+        "read_table:collector_generation_dead_letters",
+        "read_table:collector_instances",
+        "read_table:cross_scope_completion_upgrade_markers",
+        "read_table:fact_work_items",
+        "read_table:graph_projection_phase_state",
+        "read_table:infra_resource_entity_backfill_markers",
+        "read_table:infra_resource_entity_dirty_repos",
+        "read_table:repository_selection_observations",
+        "read_table:semantic_extraction_jobs",
+        "read_table:shared_projection_intents",
+        "read_table:shared_projection_partition_leases",
+        "read_table:status_summary_snapshots",
+        "read_table:supply_chain_impact_scope_pass_state",
+        "read_table:vulnerability_source_states",
+        "read_table:workflow_claim_pacing",
+        "read_table:workflow_claims",
+        "read_table:workflow_run_completeness",
+        "read_table:workflow_runs",
+        "read_table:workflow_work_items"
       ],
       "display_name": "Operations Status",
       "owner_package": "internal/query",
@@ -6895,7 +7152,9 @@
     {
       "capability": "operator.delta_union_completeness.check",
       "answering_stores": [
-        "graph"
+        "graph",
+        "fact_records_collector",
+        "fact_records_reducer"
       ],
       "display_name": "Operator Delta Union Completeness Check",
       "maturity": "experimental",
@@ -8518,7 +8777,11 @@
     {
       "capability": "platform_impact.deployment_chain",
       "answering_stores": [
-        "graph"
+        "graph",
+        "content_search",
+        "fact_records_collector",
+        "read_table:resolved_relationships",
+        "read_table:relationship_generations"
       ],
       "display_name": "Platform Impact Deployment Chain",
       "maturity": "general_availability",
@@ -8609,7 +8872,11 @@
     {
       "capability": "platform_impact.deployment_config_influence",
       "answering_stores": [
-        "graph"
+        "graph",
+        "content_search",
+        "fact_records_collector",
+        "read_table:resolved_relationships",
+        "read_table:relationship_generations"
       ],
       "display_name": "Platform Impact Deployment Config Influence",
       "maturity": "general_availability",
@@ -10732,7 +10999,7 @@
     {
       "capability": "runtime_declaration.version.list",
       "answering_stores": [
-        "status_fixed"
+        "graph"
       ],
       "display_name": "Runtime Declaration Version List",
       "maturity": "general_availability",
@@ -11419,7 +11686,7 @@
     {
       "capability": "semantic_extraction.status",
       "answering_stores": [
-        "status_fixed"
+        "read_table:semantic_extraction_jobs"
       ],
       "display_name": "Semantic Extraction Status",
       "maturity": "general_availability",
@@ -11650,7 +11917,8 @@
     {
       "capability": "ssm_host_inventory.readback.list",
       "answering_stores": [
-        "graph"
+        "graph",
+        "fact_records_collector"
       ],
       "display_name": "Ssm Host Inventory Readback List",
       "maturity": "general_availability",
@@ -13415,7 +13683,7 @@
     {
       "capability": "visualization.graph_query",
       "answering_stores": [
-        "status_fixed"
+        "graph"
       ],
       "display_name": "Visualization Graph Query",
       "maturity": "general_availability",

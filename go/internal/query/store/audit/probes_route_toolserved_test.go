@@ -4,7 +4,6 @@
 package audit_test
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -55,10 +54,10 @@ type probeRead struct {
 	used                audit.Used
 }
 
-// toolRouteReads runs the probes whose capability has a tool-served route the
-// source does not credit to it, the only probes crossDeclarationProblems
-// checks, and returns what each drove and read.
-func toolRouteReads(probes []handlerProbe, sourceCredits, toolServed map[string]map[string]bool) []probeRead {
+// toolRouteReads selects the runs of the probes whose capability has a
+// tool-served route the source does not credit to it, the only probes
+// crossDeclarationProblems checks, and returns what each drove and read.
+func toolRouteReads(runs []probeRun, sourceCredits, toolServed map[string]map[string]bool) []probeRead {
 	candidate := map[string]bool{}
 	for capability, patterns := range toolServed {
 		for pattern := range patterns {
@@ -68,16 +67,12 @@ func toolRouteReads(probes []handlerProbe, sourceCredits, toolServed map[string]
 		}
 	}
 	var out []probeRead
-	for _, p := range probes {
-		if !candidate[p.capability] {
+	for _, r := range runs {
+		if !candidate[r.probe.capability] {
 			continue
 		}
-		sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
-		var matched []string
-		p.run(context.WithValue(context.Background(), routeRecorderKey{}, &matched), sql, graph)
 		out = append(out, probeRead{
-			capability: p.capability, variant: p.variant, routes: matched,
-			used: audit.Union(audit.Classify(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...)),
+			capability: r.probe.capability, variant: r.probe.variant, routes: r.routes, used: r.used,
 		})
 	}
 	return out

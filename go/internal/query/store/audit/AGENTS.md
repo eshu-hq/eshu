@@ -1,6 +1,7 @@
 # Agent instructions: audit
 
-Read `doc.go` and `README.md` first.
+Read `doc.go` and `README.md` first, and `PROBES.md` before touching a
+handler probe, the port or route guard, the tool replay, or a no-store probe.
 
 ## Invariants
 
@@ -9,7 +10,8 @@ Read `doc.go` and `README.md` first.
   package, its handler subpackages, and the Postgres stores `serve_router.go`
   wires, and `serviceintelhttp` for the report's section source),
   `querycontract`, `capabilitycatalog`, the MCP root and router (the
-  route coverage guard dispatches matrix tools), and `golang.org/x/tools/go/packages`
+  route coverage guard dispatches matrix tools), `askwiring`, `query/ask` and
+  `semanticprofile` (the delegated Ask probes), and `golang.org/x/tools/go/packages`
   (it type-checks the handler source); the non-test code imports
   only `facts`, `storage/postgres/array`, and `storage/postgres/db`.
 - A new classifier rule needs a seeded RED/GREEN pair in `classify_test.go` or
@@ -42,6 +44,23 @@ Read `doc.go` and `README.md` first.
 - Record content-store reads with the production `query.ContentReader` on a
   `Recorder` (`newContentRecorder`), never with a fake that tags every port
   call `content_search`. A port method can read only structural tables.
+- A test store that answers a statement for the `Recorder`
+  (`rowAnsweringStore`) records through the same `Recorder` and answers only
+  a row a real database can return, one that changes no store attribution
+  (the content reference index `SELECT EXISTS`).
+- A store behind a found row gets a seeded probe that supplies the row, and
+  a test that pins the probe reaches it. Only the trace deployment chain
+  route reaches the ECS task and live pod template stores
+  (`foundServiceProbes`, `TestFoundServiceProbeReachesTheLiveStores`).
+- A `FactStore` port that production builds over `pgstatus.SQLDB` may be
+  probed over a pass-through `db.ExecQueryer` on the `Recorder`
+  (`deltaUnionExecQueryer`) only when the audited branch needs rows that
+  `recordingDB` refuses. Keep the production `FactStore` at the seam and pin
+  the reads it reaches (`TestDeltaUnionProbeReachesEveryRead`).
+- `productionPorts` counts a port set on an `APIRouter` handler field
+  (`router.Admin.Recovery = ...`) only for a handler type in
+  `probedHandlerPorts` (`routerFieldLiteral`); add the type's entry before
+  relying on it.
 - A graph read `ClassifyGraph` cannot attribute is unresolved, never skipped. A
   new `ClassifyGraph` rule lands with a seeded RED/GREEN case in
   `graph_recorder_test.go`.
@@ -52,6 +71,18 @@ Read `doc.go` and `README.md` first.
   variant, with at least one probe per route that drives its 2xx answer. Do
   not use `status_fixed` for a route that reads a status table or the graph,
   and do not exempt a reading route.
+- A capability that declares exactly `[delegated]` must be in the one-entry
+  `delegatedCapabilities` allow-list (a second entry needs a new arbiter
+  ruling) and is probed in `delegatedProbeFamilies`. Its handler is built only
+  through `askwiring.BuildAskHandler` with a fake getenv, a scripted
+  `httptest` provider and the capturing `delegatedInner` handler; never
+  hand-build an Asker in a real probe. An answer probe must dispatch at least
+  one inner request (none means `status_fixed`), each on a registered route
+  and equal to the router's request for its scripted call, and its own routes
+  read nothing. The nil-Asker 503 is a named refusal probe. `TestDelegatedPortPin`
+  replaces the `serve_*.go` port guard for `ask.Handler`: widen its fields or
+  `BuildAskHandler`'s signature only with the probes. `delegateToolsWithoutCapability`
+  lists the read-only tools no capability owns and may only shrink.
 - Every other handler probe sends its request with no auth context and must
   read at least one store. `handlerProbes` derives a variant per grant in
   `scopedGrants` for every probe, and the tool replay sends every request in each auth state; do
@@ -59,10 +90,10 @@ Read `doc.go` and `README.md` first.
   states, or a grant-only read goes unaudited. Name the route's variants (global versus repository-selected,
   ready versus legacy) in `probes_handler_*_test.go`; a handler that answers 400
   before any read is a probe that drives nothing.
-- Build a probed handler with its `wired*` builder in
-  `probes_handler_wiring_test.go` or `probes_handler_wiring_supply_test.go`
-  (the supply chain, CI/CD, and secrets and IAM handlers), never with a
-  hand-picked subset of ports. A
+- Build a probed handler with its builder in a
+  `probes_handler_wiring*_test.go` file (the `wired*` builders and most
+  no-store `*Build` builders; `supplyChainBuild` sits beside `noStoreProbe`),
+  never with a hand-picked subset of ports. A
   port the probe leaves unset records nothing, so its stores go undeclared.
   `TestHandlerProbesWireEveryProductionPort` fails on an unset production port
   with no reason in `probedHandlerPorts`. A new handler type needs an entry
@@ -99,3 +130,18 @@ Read `doc.go` and `README.md` first.
   count (`crossDeclarationProblems`). Fix a failure by resolving which
   capability answers the route; never weaken the check or pass a tool-served
   set with the empty pattern.
+- Read registered probes from one measurement. `handlerProbes` returns a copy
+  of a set built once per test binary, and `registeredProbeRuns`
+  (`probes_handler_runs_test.go`) drives each registered probe once and keeps
+  its statements, graph reads, matched routes, handler and used set. A guard
+  or seeded pair over registered probes reads those runs; it never drives
+  `handlerProbes()` again with `handlerUsed` or `p.run`. A planted probe goes
+  through `runProbes` or `handlerUsed`, so it is always driven live. Classify
+  recorded statements with `classifyStatements` (`classify_memo_test.go`),
+  which caches `audit.Classify` per SQL text and `ClassifierArgsView`. The
+  view keeps only the kind binds `factKinds` resolves, found by running
+  `factKinds` itself; if `classifyOne` ever reads an argument outside
+  `factKinds`, extend the view. TestMain fails the run when a live Classify
+  disagrees with a cached result. One uncached pass over the set took about
+  80 s under `-race` on a 16-core host, and the repeated passes pushed the
+  package past the 900 s CI race timeout.

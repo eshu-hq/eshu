@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
@@ -49,7 +50,7 @@ const updateWaiversEnv = "ESHU_UPDATE_STOREAUDIT_WAIVERS"
 // only shrink: adding a waiver fails the ceiling, and removing one fails until
 // the ceiling is lowered to match, so a shrink is never silently undone.
 const (
-	probeWaiverCeiling  = 52
+	probeWaiverCeiling  = 13
 	censusWaiverCeiling = 18
 )
 
@@ -102,7 +103,7 @@ func TestProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
 			t.Errorf("%s / %s issued no statement: the probe drives nothing", p.capability, p.variant)
 			continue
 		}
-		used := audit.Classify(recorder.Statements()...)
+		used := classifyStatements(recorder.Statements()...)
 		for _, violation := range audit.Undeclared(stores, used) {
 			t.Errorf("%s / %s reads %s but declares %v", p.capability, p.variant, violation, stores)
 		}
@@ -123,7 +124,7 @@ func TestAuditCatchesTheAdvisoryEvidenceDeclaration(t *testing.T) {
 		}
 		recorder := &audit.Recorder{}
 		p.run(context.Background(), recorder)
-		for store, evidence := range audit.Classify(recorder.Statements()...).Stores {
+		for store, evidence := range classifyStatements(recorder.Statements()...).Stores {
 			if used.Stores == nil {
 				used.Stores = map[string]string{}
 			}
@@ -223,18 +224,37 @@ func supportingImpactTables() map[string]string {
 	return out
 }
 
+// census returns the census of the query source. It depends only on the tree,
+// so it runs once per test binary (censusOnce) and both census guards read
+// it. Callers must not modify the result.
 func census(t *testing.T) map[string]audit.Used {
 	t.Helper()
-	known, err := audit.KnownRelations(filepath.Join(repoRoot(t), "go", "internal", "storage", "postgres"))
-	if err != nil {
-		t.Fatalf("KnownRelations: %v", err)
+	root := repoRoot(t)
+	censusOnce.Do(func() {
+		known, err := audit.KnownRelations(filepath.Join(root, "go", "internal", "storage", "postgres"))
+		if err != nil {
+			censusResult.err = fmt.Errorf("KnownRelations: %w", err)
+			return
+		}
+		censusResult.found, censusResult.err = audit.Census(filepath.Join(root, "go", "internal", "query"), known)
+		if censusResult.err != nil {
+			censusResult.err = fmt.Errorf("Census: %w", censusResult.err)
+		}
+	})
+	if censusResult.err != nil {
+		t.Fatal(censusResult.err)
 	}
-	out, err := audit.Census(filepath.Join(repoRoot(t), "go", "internal", "query"), known)
-	if err != nil {
-		t.Fatalf("Census: %v", err)
-	}
-	return out
+	return censusResult.found
 }
+
+// censusOnce guards censusResult, the one census of the query source.
+var (
+	censusOnce   sync.Once
+	censusResult struct {
+		found map[string]audit.Used
+		err   error
+	}
+)
 
 func censusViolations(used audit.Used, declared []string, supporting map[string]string) []audit.Violation {
 	allowed := slices.Clone(declared)

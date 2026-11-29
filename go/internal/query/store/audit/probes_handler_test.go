@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,6 +36,13 @@ type mounter interface{ Mount(*http.ServeMux) }
 // context (an unscoped caller, as in the local profile) unless the probe runs
 // under a scoped grant (probes_handler_scoped_test.go).
 func serve(ctx context.Context, h mounter, target, body string) mounter {
+	return serveAccept(ctx, h, target, body, "")
+}
+
+// serveAccept is serve with the request's Accept header set to accept when it
+// is not empty, so a probe can drive a content-negotiated variant (the Ask
+// route answers an event stream for text/event-stream).
+func serveAccept(ctx context.Context, h mounter, target, body, accept string) mounter {
 	mux := http.NewServeMux()
 	h.Mount(mux)
 	method := http.MethodGet
@@ -48,6 +56,9 @@ func serve(ctx context.Context, h mounter, target, body string) mounter {
 		body = strings.ReplaceAll(body, canonicalProbeRepo, nameProbeRepo)
 	}
 	req := httptest.NewRequestWithContext(requestContext(ctx), method, target, strings.NewReader(body))
+	if accept != "" {
+		req.Header.Set("Accept", accept)
+	}
 	if record, ok := ctx.Value(routeRecorderKey{}).(*[]string); ok {
 		_, pattern := mux.Handler(req)
 		*record = append(*record, pattern)
@@ -67,14 +78,15 @@ func handlerUsed(p handlerProbe) (audit.Used, int) {
 	sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
 	p.run(context.Background(), sql, graph)
 	reads := len(sql.Statements()) + len(graph.Reads())
-	return audit.Union(audit.Classify(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...)), reads
+	return audit.Union(classifyStatements(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...)), reads
 }
 
 // TestHandlerProbedCapabilitiesReadOnlyDeclaredStores is the handler half of
 // the honesty audit.
 func TestHandlerProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
 	declared := declaredStores(t)
-	for _, problem := range handlerProbeProblems(declared, noStoreCapabilities(), handlerProbes()) {
+	runs := registeredProbeRuns()
+	for _, problem := range handlerProbeProblemsOf(declared, noStoreCapabilities(), probesOf(runs), usesOf(runs)) {
 		t.Error(problem)
 	}
 	for _, problem := range noStoreAnswerProblems(noStoreProbes()) {
@@ -112,14 +124,24 @@ var handlerProbeFamilies = []func() []handlerProbe{
 	secretsIAMHandlerProbes,
 	iacManagementHandlerProbes,
 	noStoreHandlerProbes,
+	codeGraphHandlerProbes,
+	l1GraphHandlerProbes,
+	statusHandlerProbes,
+	graphHandlerProbes,
 }
 
 // handlerProbes lists every capability a handler probe drives. A capability
 // absent here and from probes() must appear in testdata/probe-waivers.txt. It
-// runs every family in handlerProbeFamilies, then derives the name-selector
-// and graph-hit variants of those base probes, adds the hit-row probes, and
-// derives a scoped-grant variant of everything.
+// returns a copy of the set buildHandlerProbes derives, built once per test
+// binary (registeredProbeSet).
 func handlerProbes() []handlerProbe {
+	return slices.Clone(registeredProbeSet())
+}
+
+// buildHandlerProbes runs every family in handlerProbeFamilies, then derives
+// the name-selector and graph-hit variants of those base probes, adds the
+// hit-row probes, and derives a scoped-grant variant of everything.
+func buildHandlerProbes() []handlerProbe {
 	var out []handlerProbe
 	for _, family := range handlerProbeFamilies {
 		out = append(out, family()...)
