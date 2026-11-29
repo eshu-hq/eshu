@@ -53,9 +53,10 @@ func TestGenerationRetentionProbeMatchesGroupedPassLive(t *testing.T) {
 			// security-alert key sidecar, the four reopen
 			// fingerprint/epoch sidecars (#10878 x2, #10877 x2), and the
 			// #10879 lease sidecar, the #10880 supports table, and the #10880
-			// retracted-keys table. Equality holds on the oracle's
-			// tables; the pair count pins the probe's full 47-table
-			// coverage (13 + 16 + 1 + 5 + 1 + 2 + 1 + 1 + 4 + 1 + 1 + 1).
+			// retracted-keys table, and the #11728 owed-reopen table. Equality
+			// holds on the oracle's tables; the pair count pins the probe's
+			// full 48-table coverage (13 + 16 + 1 + 5 + 1 + 2 + 1 + 1 + 4 + 1 +
+			// 1 + 1 + 1).
 			legacyTables := map[string]bool{}
 			for key := range groupedCounts {
 				if i := strings.LastIndexByte(key, '|'); i >= 0 {
@@ -76,8 +77,8 @@ func TestGenerationRetentionProbeMatchesGroupedPassLive(t *testing.T) {
 			if len(groupedCounts) != len(tc.candidates)*13 {
 				t.Errorf("oracle covers %d (generation, table) pairs, want %d", len(groupedCounts), len(tc.candidates)*13)
 			}
-			if len(probeCounts) != len(tc.candidates)*47 {
-				t.Errorf("row counts cover %d (generation, table) pairs, want %d", len(probeCounts), len(tc.candidates)*47)
+			if len(probeCounts) != len(tc.candidates)*48 {
+				t.Errorf("row counts cover %d (generation, table) pairs, want %d", len(probeCounts), len(tc.candidates)*48)
 			}
 			probeKept := retentionPruneSurvivors(t, ctx, database, tc.candidates, [3]string{
 				pruneContentFileReferencesForGenerationsQuery,
