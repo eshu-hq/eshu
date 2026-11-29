@@ -315,4 +315,25 @@ STUB_CODE=200 STUB_BODY_FILE="${work}/groups-ok.json" lib_call require_grouped_i
 rg -qF 'inventory?group_by=service_id&profile=precise' "${STUB_URL_LOG}" || fail "a precise grouped call must send profile=precise: $(cat "${STUB_URL_LOG}")"
 [[ "$(STUB_CODE=200 STUB_BODY_FILE="${work}/groups-empty.json" rc_of lib_call require_grouped_inventory 200 service_id precise)" != 0 ]] || fail "a precise 200 with no buckets must fail the positive control"
 
+# Route counter endpoint (#11784): the winners leg scrapes the read-route
+# counter from the process that serves the impact reads (eshu-api on its own
+# listener), never from a port no process binds. A missing endpoint, or one
+# that exposes no counter series, fails the leg with a message naming both the
+# endpoint and the process.
+[[ "$(lib_call winners_metrics_url)" == "http://127.0.0.1:18097/metrics" ]] || fail "the winners metrics URL must be eshu-api's own listener, got: $(lib_call winners_metrics_url)"
+printf '# TYPE eshu_dp_supply_chain_impact_read_route_total counter\neshu_dp_supply_chain_impact_read_route_total{route="winners"} 3\n' >"${work}/metrics-ok.txt"
+printf '# TYPE go_goroutines gauge\ngo_goroutines 7\n' >"${work}/metrics-nocounter.txt"
+[[ "$(STUB_CODE=200 STUB_BODY_FILE="${work}/metrics-ok.txt" rc_of lib_call require_route_counter_endpoint eshu-api 4242 http://127.0.0.1:18097/metrics)" == 0 ]] || fail "an endpoint exposing the route counter must pass"
+for bad in "404:${work}/metrics-ok.txt:missing" "200:${work}/metrics-nocounter.txt:no counter"; do
+	code="${bad%%:*}"; rest="${bad#*:}"; body="${rest%%:*}"; what="${rest#*:}"
+	msg="$(STUB_CODE="${code}" STUB_BODY_FILE="${body}" lib_call require_route_counter_endpoint eshu-api 4242 http://127.0.0.1:18097/metrics 2>&1)" \
+		&& fail "a ${what} route counter endpoint must fail the leg"
+	[[ "${msg}" == *"http://127.0.0.1:18097/metrics"* && "${msg}" == *"eshu-api (pid 4242)"* && "${msg}" == *"not measured"* ]] \
+		|| fail "a ${what} route counter endpoint must fail naming the endpoint and the process, got: ${msg}"
+done
+# The issue's own signature: nothing listens on the port (real curl, closed port 1).
+msg="$( (unset -f curl; lib_call require_route_counter_endpoint eshu-api 4242 http://127.0.0.1:1/metrics) 2>&1)" \
+	&& fail "a refused route counter endpoint must fail the leg"
+[[ "${msg}" == *"http://127.0.0.1:1/metrics"* && "${msg}" == *"eshu-api (pid 4242)"* ]] || fail "a refused endpoint must fail naming the endpoint and the process, got: ${msg}"
+
 printf 'test-read-api-latency-core: PASS\n'

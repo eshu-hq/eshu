@@ -15,7 +15,9 @@ import (
 
 // RouteCoverageOptions configures the live half of the route coverage sweep.
 type RouteCoverageOptions struct {
-	// BaseURL is the core API origin; MetricsURL is the core's Prometheus endpoint.
+	// BaseURL is the API origin the coverage requests go to; MetricsURL is the
+	// Prometheus endpoint of the process that serves them, which records the
+	// read-route counter.
 	BaseURL, MetricsURL string
 	// APIKey is the gate's own key; GrantedAPIKey is a key whose principal holds a repository
 	// grant, for the supports_grant request. Empty fails the run: a label with no request is
@@ -159,7 +161,7 @@ type coverageSettings struct{ metricsURL, grantedAPIKey string }
 
 func registerCoverageFlags() coverageFlags {
 	return coverageFlags{
-		metricsURL:    flag.String("metrics-url", os.Getenv("READ_API_LATENCY_GATE_METRICS_URL"), "the core's Prometheus endpoint; when set the sweep also runs the impact route coverage (#10880 PR-C2 n)"),
+		metricsURL:    flag.String("metrics-url", os.Getenv("READ_API_LATENCY_GATE_METRICS_URL"), "the Prometheus endpoint of the process that serves the impact reads; when set the sweep also runs the impact route coverage (#10880 PR-C2 n)"),
 		grantedAPIKey: flag.String("granted-api-key", os.Getenv("READ_API_LATENCY_GATE_GRANTED_API_KEY"), "bearer token of a principal holding a repository grant, for the supports_grant coverage request"),
 	}
 }
