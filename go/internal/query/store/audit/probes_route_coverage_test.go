@@ -40,14 +40,15 @@ var partialHandlerCapabilities = map[string]string{
 }
 
 // topicShapeReason is the partial reason for an impact route whose topic and
-// intent request shapes read the code-topic statement. Its column-list CTE
-// (WITH terms(term) AS) is read as a local binding since #11805, but the
-// statement also binds a CTE named content_pool, and the shadow rule reports
-// every CTE whose name starts with content_ as unresolved.
+// intent request shapes read the code-topic statement. The statement now
+// classifies cleanly: its column-list CTE (WITH terms(term) AS) is a local
+// binding since #11805, and its content_pool CTE is one since the shadow rule
+// matches exact content table names (#11212 lane 0c). The entry stays until
+// the capability's waiver line is deleted with it (#11212 lane L5).
 func topicShapeReason(route string) string {
 	return route + " with a topic or developer intent reads the code-topic statement " +
-		"(query/content_reader_code_topic.go), whose CTE named content_pool the classifier reports as " +
-		"shadowing a content store"
+		"(query/content_reader_code_topic.go); it classifies cleanly since #11212 lane 0c, and the " +
+		"entry goes with the capability's waiver line in lane L5"
 }
 
 // routeCoverageExemptions lists, per capability, a route its probes may leave

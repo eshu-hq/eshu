@@ -141,7 +141,9 @@ not declare. It is the layer-2 audit of the #10880 design record.
 - It fails closed. It reports as unresolved a `fact_records` read with no
   resolvable kind, a kind bind of a type it cannot read, a CTE that shadows a
   store name, a `FROM` item it cannot parse, unbalanced parentheses, and an
-  unterminated literal or comment. `shapes_test.go` holds one seeded RED/GREEN
+  unterminated literal or comment. A CTE shadows the content store only when
+  its name is a content table the schema creates (`contentStoreRelations`), so
+  `content_pool` is a local binding. `shapes_test.go` holds one seeded RED/GREEN
   case per shape; a shape the classifier misreads without knowing it is the
   residual risk those cases are there to shrink.
 - `ClassifyGraph` fails closed too. It reports as unresolved a graph read with
@@ -215,10 +217,8 @@ honesty audit but do not count as coverage. Today that is:
 - `platform_impact.change_surface`, `platform_impact.pre_change`, and
   `platform_impact.developer_change_plan`: a request shape, not a route. A
   topic or developer-intent body reads the code-topic statement
-  (`content_reader_code_topic.go`). Its `WITH terms(term) AS (VALUES ...)`
-  column-list CTE classifies as a local binding, but the statement also binds a
-  CTE named `content_pool`, and the shadow rule reports every CTE whose name
-  starts with `content_` as unresolved.
+  (`content_reader_code_topic.go`), which now classifies cleanly; the entries
+  go with the capabilities' waiver lines (#11212 lane L5).
 - `relationship_evidence.drilldown`: its `get_repo_context` tool dispatches the
   repository context route, which reads content and the `ManifestDependencies`
   port, and no probe of this capability drives that route yet.
