@@ -445,3 +445,48 @@ ORDER BY scope_id, generation_id, fact_id LIMIT 1`).Scan(&scope, &generation); e
 		t.Fatalf("backfill step after the lock was released: %v", err)
 	}
 }
+
+// supportsVerifyMaintainedWriterTwins leaves the finding facts of one (scope,
+// generation) where the pre-C2 maintained writer left them after a pass whose
+// supports are already written: a live fact per support (inserted, or its
+// payload brought up to the support's) and a tombstone on every live fact whose
+// support is gone. The verify proofs compare live facts with supports, and the
+// C2 writer changes supports only, so a pass between slices would read as a
+// missing support; the pre-C2 writer changed both in one transaction. The
+// scoped window re-arms after the seed, and the maintainer's writer setting
+// keeps the old-writer fence empty so no drain step interleaves with the slices.
+func supportsVerifyMaintainedWriterTwins(t *testing.T, ctx context.Context, db *sql.DB, pair [2]string) {
+	t.Helper()
+	postgresproof.SeedFindingFacts(t, db, func() {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin twin sync: %v", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(ctx, `SELECT set_config('eshu.supply_chain_impact_supports_writer', 'supports_v1', true)`); err != nil {
+			t.Fatalf("set the maintainer writer setting: %v", err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+UPDATE fact_records AS f SET is_tombstone = TRUE
+WHERE f.scope_id = $1 AND f.generation_id = $2 AND f.fact_kind = $3 AND NOT f.is_tombstone
+  AND NOT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports AS s WHERE s.fact_id = f.fact_id)`,
+			pair[0], pair[1], facts.ReducerSupplyChainImpactFindingFactKind); err != nil {
+			t.Fatalf("tombstone the facts of retracted supports: %v", err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+  fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT s.fact_id, s.scope_id, s.generation_id, $3, s.stable_fact_key, '1.0.0', 'reducer',
+  0, s.source_confidence, 'vulnerability_intelligence', s.fact_id, $4, $4, FALSE, s.payload
+FROM supply_chain_impact_finding_supports AS s
+WHERE s.scope_id = $1 AND s.generation_id = $2
+ON CONFLICT (fact_id) DO UPDATE
+SET payload = EXCLUDED.payload, stable_fact_key = EXCLUDED.stable_fact_key, is_tombstone = FALSE`,
+			pair[0], pair[1], facts.ReducerSupplyChainImpactFindingFactKind, replaceSetLiveNow); err != nil {
+			t.Fatalf("write the facts of live supports: %v", err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatalf("commit twin sync: %v", err)
+		}
+	})
+}
