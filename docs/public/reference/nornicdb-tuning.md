@@ -41,8 +41,9 @@ until phase timing and write-shape evidence justify the larger budget.
 
 For full-corpus or remote proof, record commit/image, schema/bootstrap state,
 clean-volume state, pprof state, effective environment, terminal queue counts,
-and API/MCP truth checks. Switch to Neo4j only for compatibility verification,
-not to explain an unclassified NornicDB slowdown.
+and API/MCP truth checks. Do not switch a NornicDB tuning investigation to Neo4j
+(the supported canonical deployment backend) as a substitute for classifying the
+NornicDB slowdown.
 
 ## Canonical Write Budget
 
