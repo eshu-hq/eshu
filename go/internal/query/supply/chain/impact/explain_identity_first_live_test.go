@@ -87,9 +87,10 @@ func identityFirstRows(t *testing.T, ctx context.Context, database *sql.DB, stat
 }
 
 // TestExplainIdentityFirstEqualsLegacyLive holds the identity-first statement
-// to the legacy statement, row for row, over the identity matrix. A seeded
-// violation (no authority probe) must diverge on the same corpus, so a
-// rewrite that drops the probe fails here instead of in production.
+// to the legacy statement, row for row, over the identity matrix. Seeded
+// violations (no authority probe, arm 2 or arm 4 replaced with FALSE, and
+// identity_keys without its authority lateral) must each diverge on the same
+// corpus, so a rewrite that drops one fails here instead of in production.
 func TestExplainIdentityFirstEqualsLegacyLive(t *testing.T) {
 	ctx, database := openSupportsEqualityDatabaseWith(t, seedDecideFirstFixtures)
 	legacy := supplyChainImpactReadModeSQL(ExplainFindingQuery, false)
