@@ -124,4 +124,25 @@ rm -f "${FAKE_CONTAINER}"
 run_case_usage="$(bash "${runner}" 2>&1)" && fail 'missing fixture ID was accepted'
 [[ "${run_case_usage}" == *'usage:'* ]] || fail "usage error not named: ${run_case_usage}"
 
+# The runner only runs the top-level package (`go test .`), so a Live test
+# in a subpackage would never execute: the inventory must fail closed on it
+# instead of counting or ignoring it.
+checker="${root}/scripts/lib/coreserve_live_consumer.py"
+tree="${scratch}/tree"
+mkdir -p "${tree}/sub/deeper"
+printf '%s\n' 'package coreserve' 'func TestTopLive(t *testing.T) {}' >"${tree}/top_test.go"
+printf '%s\n' 'package sub' 'func TestHelperPlain(t *testing.T) {}' >"${tree}/sub/ok_test.go"
+inventory="$(python3 -I "${checker}" expected "${tree}" 2>&1)" ||
+  fail "subpackage without a Live test was rejected: ${inventory}"
+[[ "${inventory}" == TestTopLive ]] || fail "top-level inventory wrong: ${inventory}"
+printf '%s\n' 'package deeper' 'func TestNestedLive(t *testing.T) {}' >"${tree}/sub/deeper/live_test.go"
+inventory="$(python3 -I "${checker}" expected "${tree}" 2>&1)" &&
+  fail "Live test in a subpackage was accepted: ${inventory}"
+[[ "${inventory}" == *'TestNestedLive'* && "${inventory}" == *'sub/deeper/live_test.go'* ]] ||
+  fail "subpackage Live refusal did not name the test and file: ${inventory}"
+printf '%s\n' '{"Action":"pass","Package":"github.com/eshu-hq/eshu/go/coreserve"}' >"${scratch}/tree-events.jsonl"
+inventory="$(python3 -I "${checker}" verify-events "${scratch}/tree-events.jsonl" "${tree}" 2>&1)" &&
+  fail "verify-events accepted a Live test in a subpackage: ${inventory}"
+[[ "${inventory}" == *'TestNestedLive'* ]] || fail "verify-events refusal did not name the test: ${inventory}"
+
 printf 'test-run-coreserve-live-consumer: PASS (%s live tests in the expected set)\n' "${live_count}"

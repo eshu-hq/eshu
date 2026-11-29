@@ -3,7 +3,8 @@
 
 The expected set is every ``func Test...Live(`` declared in the package's
 top-level ``*_test.go`` files, so a new DSN-gated live test joins the gate by
-its name alone. A run passes only when each expected test has exactly one
+its name alone. The scan is recursive and fails closed on a Live test in a
+subdirectory, because the runner only executes the top-level package. A run passes only when each expected test has exactly one
 pass event, no test or subtest anywhere in the package skipped or failed, and
 the package itself passed.
 """
@@ -21,6 +22,10 @@ _TERMINAL = frozenset({"pass", "fail", "skip"})
 def expected_live_tests(package_dir: pathlib.Path) -> list[str]:
     """Returns the sorted Test*Live names declared in package_dir.
 
+    The scan is recursive so no Live test hides in a subdirectory, but the
+    runner only executes the top-level package (``go test .``). A Live test
+    anywhere else would never run, so it is refused instead of counted.
+
     Args:
         package_dir: The go/coreserve package directory.
 
@@ -29,10 +34,22 @@ def expected_live_tests(package_dir: pathlib.Path) -> list[str]:
 
     Raises:
         OSError: A test source cannot be read.
+        ValueError: A Test*Live function is declared outside package_dir
+            itself, where the runner never executes it.
     """
     names: set[str] = set()
-    for path in sorted(package_dir.glob("*_test.go")):
-        names.update(_LIVE_TEST.findall(path.read_text(encoding="utf-8")))
+    unreachable: list[str] = []
+    for path in sorted(package_dir.rglob("*_test.go")):
+        found = _LIVE_TEST.findall(path.read_text(encoding="utf-8"))
+        if path.parent == package_dir:
+            names.update(found)
+        else:
+            unreachable.extend(f"{path.relative_to(package_dir)}: {name}" for name in found)
+    if unreachable:
+        raise ValueError(
+            "Test*Live declared outside the top-level package, where the runner "
+            "(go test .) never executes it: " + "; ".join(unreachable)
+        )
     return sorted(names)
 
 
@@ -49,8 +66,8 @@ def verify_events(events_path: pathlib.Path, package_dir: pathlib.Path) -> int:
     """
     try:
         expected = expected_live_tests(package_dir)
-    except OSError as error:
-        print(f"coreserve live inventory unreadable: {error}", file=sys.stderr)
+    except (OSError, ValueError) as error:
+        print(f"coreserve live inventory invalid: {error}", file=sys.stderr)
         return 1
     if not expected:
         print("coreserve live inventory is empty: no func Test*Live in the package", file=sys.stderr)
@@ -98,8 +115,8 @@ def main() -> int:
     if len(sys.argv) == 3 and sys.argv[1] == "expected":
         try:
             names = expected_live_tests(pathlib.Path(sys.argv[2]))
-        except OSError as error:
-            print(f"coreserve live inventory unreadable: {error}", file=sys.stderr)
+        except (OSError, ValueError) as error:
+            print(f"coreserve live inventory invalid: {error}", file=sys.stderr)
             return 1
         if not names:
             print("coreserve live inventory is empty: no func Test*Live in the package", file=sys.stderr)
