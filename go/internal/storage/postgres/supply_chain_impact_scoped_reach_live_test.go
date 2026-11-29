@@ -68,10 +68,12 @@ func (c *convergence) addSourceAdvisory(advisoryID, cveID string, packages ...st
 // core/writer_changed.go:41-54). The rows come from the supports table, the
 // only store of the writer's findings since #10880 PR-C2, and a retracted
 // finding is deleted there instead of tombstoned, so a key that leaves the
-// snapshot is a retraction. Not xmin and not the raw payload: the writer
-// upserts every row a pass derives (the supports upsert has no content-equality
-// guard on the payload), and the payload carries the pass's intent id and
-// cause, so both move on every rewrite of an identical finding.
+// snapshot is a retraction. Not xmin and not the raw payload: the payload
+// carries the pass's intent id and cause, so it differs between passes over an
+// identical finding, and the supports upsert skips a row only when nothing but
+// those two changed (the write-on-change guard in supply_chain_impact_supports.go),
+// so xmin would also hide a real rewrite behind a skipped one. The content
+// digest is the stable per-finding signal.
 func (c *convergence) findingRows(scope string) map[string]string {
 	c.t.Helper()
 	rows := c.queryStringPairs(`

@@ -76,17 +76,19 @@ WHERE domain = 'supply_chain_impact' AND scope_id <> $1 AND status <> 'succeeded
 // TestEPSSDateOnlyRerunOfANonEnrichmentScopeReopensNobodyLive is the D7
 // contract (the name keeps the date that identifies the vintage; the fixture's
 // vintage also moves the score, see newEPSSEchoFleet) the arbiter sketched (#10972 reality audit, risk 4): a
-// non-enrichment scope's genuine rerun that only sees a newer EPSS score date
-// must not originate a fan-out. The EPSS scope's own pass is the documented
+// non-enrichment scope's genuine rerun that sees a newer EPSS vintage (the
+// date and, in this fixture, the score it carries) must not originate a
+// fan-out. The EPSS scope's own pass is the documented
 // origin of that change (HOLDER_FANOUT.md "Enrichment refresh"), so an echo
 // from every other holder only re-adds work: on QA one EPSS refresh fanned out
 // once per copy.
 //
-// Expected on main: RED. The content digest includes the EPSS-derived fields
-// (writer_changed.go contentDigestOf; provenance.selected_epss_score_date), so
-// the source's rerun reports a change and reopens every other holder of the
-// CVE. This is a real re-add defect, not a fixture artifact. D7 is not ruled
-// yet; the test states the intended contract and must not be weakened to pass.
+// Expected on main: GREEN. The rerun still rewrites its own copy on the full
+// content digest (which includes epss_probability and epss_percentile; since
+// #11599 the selected score date is not part of it, writer_changed.go
+// contentDigestOf), but the fan-out origin is gated on the identity digest, so
+// a vintage that only moves the score reaches no other holder. The test states
+// the intended contract and must not be weakened to pass.
 func TestEPSSDateOnlyRerunOfANonEnrichmentScopeReopensNobodyLive(t *testing.T) {
 	c := newEPSSEchoFleet(t)
 	before := c.gateFindingDigests(convergenceSource)
@@ -102,7 +104,7 @@ func TestEPSSDateOnlyRerunOfANonEnrichmentScopeReopensNobodyLive(t *testing.T) {
 	}
 	reached := result.SubSignals["fanout_reopened"] + result.SubSignals["fanout_replay_flagged"] + result.SubSignals["fanout_stamp_widened"]
 	if reached != 0 || openSupplyChainImpactItems(t, c, convergenceSource) != 0 {
-		t.Fatalf("an EPSS-date-only rerun of the NVD scope reached %v holders and left %d items open (subsignals %v), want 0 and 0: the enrichment scope's own pass carries that change",
+		t.Fatalf("an EPSS-vintage rerun of the NVD scope reached %v holders and left %d items open (subsignals %v), want 0 and 0: the enrichment scope's own pass carries that change",
 			reached, openSupplyChainImpactItems(t, c, convergenceSource), result.SubSignals)
 	}
 	// The gate is on the fan-out origin only: the rerun still rewrites its own
