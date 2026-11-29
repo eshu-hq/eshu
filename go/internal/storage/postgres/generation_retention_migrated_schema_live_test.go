@@ -146,6 +146,7 @@ func TestGenerationRetentionPrunesMigratedSchemaLive(t *testing.T) {
 		"code_root_verdicts":                      1,
 		"container_image_identity_cutovers":       1,
 		"deferred_backfill_partition_memo":        1,
+		"deferred_maintenance_reopen_owed":        0,
 		"eshu_search_document_projection_state":   1,
 		"eshu_search_index_documents":             1,
 		"eshu_search_index_stats":                 1,
