@@ -52,4 +52,4 @@ examines at most 1,000 nodes and reports only the eligible ones as
   the cap were not examined.
 
 To clear it, follow the
-[leftover retirement runbook](../../operate/legacy-workload-retirement-runbook.md).
+[leftover retirement runbook](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/legacy-workload-retirement-runbook.md).

@@ -59,7 +59,7 @@ the reducer root until their family moves.
 | `eshu_dp_reducer_input_invalid_fact_write_batch_size` | rows per persistence attempt |
 | `eshu_dp_reducer_input_invalid_fact_write_errors_total` | persistence attempts that failed |
 
-Rows are in `docs/public/observability/telemetry-coverage.md`. An operator seeing the first counter rise with the second flat is looking at a writer that is failing or absent, not at a decode problem.
+Rows are in `docs/internal/observability/telemetry-coverage.md`. An operator seeing the first counter rise with the second flat is looking at a writer that is failing or absent, not at a decode problem.
 
 ## Gotchas / invariants
 
@@ -69,7 +69,7 @@ Rows are in `docs/public/observability/telemetry-coverage.md`. An operator seein
 
 ## Related docs
 
-- `docs/public/observability/telemetry-coverage.md` — the rows for the four metrics above
+- `docs/internal/observability/telemetry-coverage.md` — the rows for the four metrics above
 - (#4630) — why the quarantine read surface exists
 
 ## Compatibility

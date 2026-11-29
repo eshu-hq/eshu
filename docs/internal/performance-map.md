@@ -35,7 +35,7 @@ The performance-critical stages:
 
 **Sources of truth — read these, do not memorize metric names:**
 
-- `docs/public/observability/telemetry-coverage.md` — the X1 contract: a
+- `docs/internal/observability/telemetry-coverage.md` — the X1 contract: a
   machine-parseable `stage | file:line | metric | category` table. This is the
   authoritative stage→metric map.
 - `go/internal/telemetry/instruments.go` — every `eshu_dp_*` definition and the

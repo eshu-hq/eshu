@@ -55,7 +55,7 @@ shared correlation-engine counters (`eshu_dp_correlation_rule_matches_total`,
 `eshu_dp_correlation_unmanaged_detected_total`) the AWS structural drift path
 and every other rule-pack consumer already emit through; `factwrite.BatchInsertVersionedFacts` and the storage
 layer's `PostgresMultiCloudRuntimeDriftEvidenceLoader` cover Postgres query
-duration. See `docs/public/observability/telemetry-coverage.md` (no row change:
+duration. See `docs/internal/observability/telemetry-coverage.md` (no row change:
 this move is a rename, not a new stage).
 
 ## Gotchas / invariants
@@ -89,4 +89,4 @@ this move is a rename, not a new stage).
 - `go/internal/reducer/multi-cloud-runtime-drift.md`
 - `go/internal/reducer/factwrite/README.md`
 - `go/internal/reducer/payloadcore/README.md`
-- `docs/public/observability/telemetry-coverage.md`
+- `docs/internal/observability/telemetry-coverage.md`

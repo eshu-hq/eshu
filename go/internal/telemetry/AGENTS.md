@@ -23,7 +23,7 @@
    Prometheus wiring
 8. `docs/public/reference/telemetry/index.md` — operator-facing tuning and
    signal-selection guidance
-9. `docs/public/observability/telemetry-coverage.md` — telemetry coverage
+9. `docs/internal/observability/telemetry-coverage.md` — telemetry coverage
    contract. Every stage in the data plane maps to a row; new stages fail
    X2 without a corresponding entry. Cite this doc when adding a new stage.
 

@@ -54,13 +54,13 @@ init_repo() {
   git -C "${dir}" init -q
   git -C "${dir}" config user.email "test@example.invalid"
   git -C "${dir}" config user.name "Eshu Telemetry Coverage Test"
-  mkdir -p "${dir}/docs/public/observability" "${dir}/go/internal/telemetry" "${dir}/go/internal/reducer"
+  mkdir -p "${dir}/docs/internal/observability" "${dir}/go/internal/telemetry" "${dir}/go/internal/reducer"
   # Delivered from a sibling fixture file, not a heredoc: Homebrew bash >= 5.1
   # writes an entire heredoc body to a pipe before forking the reader, and
   # macOS's 512-byte pipe buffer deadlocks on this ~516B body (#5074). The
   # body is fully static (was a quoted <<'MD', no shell expansion), so
   # the file is byte-identical to the original heredoc body.
-  cat "${repo_root}/scripts/lib/test-verify-telemetry-coverage-telemetry-coverage.md" >"${dir}/docs/public/observability/telemetry-coverage.md"
+  cat "${repo_root}/scripts/lib/test-verify-telemetry-coverage-telemetry-coverage.md" >"${dir}/docs/internal/observability/telemetry-coverage.md"
   # Delivered from a sibling fixture file, not a heredoc: Homebrew bash >= 5.1
   # writes an entire heredoc body to a pipe before forking the reader, and
   # macOS's 512-byte pipe buffer deadlocks on this ~635B body (#5074). The
@@ -109,7 +109,7 @@ expect_pass "passes when doc and instruments.go agree" "${case_pass}"
 # Case 2: doc mentions a metric that is NOT registered in instruments.go.
 # The verifier must fail with a per-stage report.
 case_missing_metric="$(init_repo case-missing-metric)"
-cat >>"${case_missing_metric}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_missing_metric}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | ghost stage | go/internal/reducer/service.go:3 | `eshu_dp_ghost_metric_total` | reducer runtime |
 MD
@@ -190,14 +190,14 @@ case_no_change="$(init_repo case-no-change)"
 # macOS's 512-byte pipe buffer deadlocks on this ~793B body (#5074). The
 # body is fully static (was a quoted <<'MD', no shell expansion), so
 # the file is byte-identical to the original heredoc body.
-cat "${repo_root}/scripts/lib/test-verify-telemetry-coverage-no-change-telemetry-coverage.md" >"${case_no_change}/docs/public/observability/telemetry-coverage.md"
+cat "${repo_root}/scripts/lib/test-verify-telemetry-coverage-no-change-telemetry-coverage.md" >"${case_no_change}/docs/internal/observability/telemetry-coverage.md"
 git -C "${case_no_change}" add .
 git -C "${case_no_change}" commit -q -m "add No-Observability-Change marker"
 expect_pass "accepts No-Observability-Change marker in doc row" "${case_no_change}"
 
 # Case 6: missing doc entirely should fail cleanly with a clear error.
 case_missing_doc="$(init_repo case-missing-doc)"
-rm "${case_missing_doc}/docs/public/observability/telemetry-coverage.md"
+rm "${case_missing_doc}/docs/internal/observability/telemetry-coverage.md"
 git -C "${case_missing_doc}" add -A
 git -C "${case_missing_doc}" commit -q -m "delete doc"
 expect_fail "fails when telemetry-coverage.md is missing" "${case_missing_doc}"
@@ -210,7 +210,7 @@ expect_fail "fails when telemetry-coverage.md is missing" "${case_missing_doc}"
 case_blank_metric="$(init_repo case-blank-metric)"
 mkdir -p "${case_blank_metric}/go/internal/reducer/blankstage"
 printf 'package blankstage\n' >"${case_blank_metric}/go/internal/reducer/blankstage/materialization.go"
-cat >>"${case_blank_metric}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_blank_metric}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | blank stage | go/internal/reducer/blankstage/materialization.go:1 | TODO | reducer runtime |
 MD
@@ -305,7 +305,7 @@ cat >>"${case_buckets_clean}/go/internal/telemetry/instruments.go" <<'GO'
 		return nil, err
 	}
 GO
-cat >>"${case_buckets_clean}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_buckets_clean}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | test histogram | go/internal/telemetry/instruments.go:99 | `eshu_dp_test_histogram_seconds` | test |
 
@@ -333,7 +333,7 @@ cat >>"${case_buckets_undocumented}/go/internal/telemetry/instruments.go" <<'GO'
 		return nil, err
 	}
 GO
-cat >>"${case_buckets_undocumented}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_buckets_undocumented}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 <!-- eshu:metric:section=histogram-buckets -->
 ## Histogram Bucket Boundaries
@@ -349,7 +349,7 @@ expect_fail "fails when code has bucket set not in doc" "${case_buckets_undocume
 # Case 13: documented bucket set missing from code fails. Add a bucket set
 # to the doc that does NOT exist in instruments.go.
 case_buckets_missing="$(init_repo case-buckets-missing)"
-cat >>"${case_buckets_missing}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_buckets_missing}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 <!-- eshu:metric:section=histogram-buckets -->
 ## Histogram Bucket Boundaries
@@ -389,7 +389,7 @@ cat >>"${case_buckets_multiline}/go/internal/telemetry/instruments.go" <<'GO'
 		return nil, err
 	}
 GO
-cat >>"${case_buckets_multiline}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_buckets_multiline}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | multi-line histogram | go/internal/telemetry/instruments.go:99 | `eshu_dp_multiline_histogram_seconds` | test |
 
@@ -410,7 +410,7 @@ expect_pass "passes when bucket set spans multiple lines in code" "${case_bucket
 # missing path; check (3) alone never catches this because it only diffs
 # *new* files against the doc, not existing rows against the filesystem.
 case_stale_target="$(init_repo case-stale-target)"
-cat >>"${case_stale_target}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_stale_target}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | ghost row | go/internal/reducer/deleted_stage.go:9 | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |
 MD
@@ -433,7 +433,7 @@ expect_fail "fails when an instrumented file is deleted but its doc rows remain"
 # collector language sub-packages) must pass when the glob matches at
 # least one real file.
 case_glob_target="$(init_repo case-glob-target)"
-cat >>"${case_glob_target}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_glob_target}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | glob stage | go/internal/reducer/*.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |
 MD
@@ -444,7 +444,7 @@ expect_pass "passes when a glob-form row matches an existing file" "${case_glob_
 # Case 18 (#5855): a row whose glob matches nothing is the glob-form
 # equivalent of a stale row and must fail the same way.
 case_glob_missing="$(init_repo case-glob-missing)"
-cat >>"${case_glob_missing}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_glob_missing}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | ghost glob stage | go/internal/reducer/ghoststage/*.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |
 MD

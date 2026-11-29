@@ -52,7 +52,7 @@ required/optional split below is the contract most callers need first.
 
 Standalone: this package imports only `encoding/json` from the standard
 library (the two polymorphic structs). It carries no dependency on
-`go/internal/...` — see the module `AGENTS.md` for the rule.
+`go/internal/...` — see the module `README.md` for the rule.
 
 ## Required vs. optional fields, per struct
 

@@ -1,39 +1,145 @@
 <!-- docs-catalog
 title: Decisions
-description: How Eshu records architecture decisions today, where those records live, and the format for new decision records.
+description: Durable public architecture decisions that shape Eshu's storage, runtime boundaries, query semantics, repository layout, and privacy posture.
 type: project
-audience: contributor, practitioner
+audience: contributor, practitioner, operator
 entrypoint: false
 landing: true
 -->
 
-# Decisions
+# Architecture Decisions
 
-This page is the front door for architecture decisions. It is honest about
-where things stand today: Eshu does not keep a separate set of
-published ADRs (architecture decision records) on this site yet. Decisions
-are recorded as numbered design notes alongside the work they shaped. This
-index points you at the real homes and sets the format for new records. No
-decision has been invented or back-dated to fill this page.
+This page summarizes the durable architecture decisions that shape how Eshu
+stores evidence, projects graph truth, answers queries, splits repositories,
+and runs inside your environment. Deeper implementation notes live in the
+repository under
+[docs/internal/design/](https://github.com/eshu-hq/eshu/tree/main/docs/internal/design/).
 
-## Where decisions live today
+## Published Decision Records
 
-- [Design notes](https://github.com/eshu-hq/eshu/tree/main/docs/internal/design/)
-  — the main home. Files are named with the issue number that drove the
-  work, such as
-  [7331-neo4j-primary-graph-backend-decision.md](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/7331-neo4j-primary-graph-backend-decision.md),
-  [4574-fact-idl-decision.md](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/4574-fact-idl-decision.md),
-  and
-  [4683-incident-routing-sql-decision.md](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/4683-incident-routing-sql-decision.md).
-  These are maintainer design records, not published site pages.
-- [Internal architecture reviews](https://github.com/eshu-hq/eshu/tree/main/docs/internal/)
-  — periodic direction, performance, and scale reviews sit next to the
-  design notes.
-- [Architecture](../architecture.md) — the published summary of the system
-  as it stands. When a decision changes the shape of Eshu, this page is
-  where the result shows up for readers.
+| Decision | Choice | Status |
+| --- | --- | --- |
+| [ADR-001: Graph backend](#adr-001-neo4j-as-canonical-deployment-graph-backend) | Neo4j is the supported canonical deployment graph backend; embedded NornicDB is local-only and secondary. | Accepted |
+| [ADR-002: Write pipeline](#adr-002-facts-first-postgres-durable-queue-before-graph-projection) | Intake commits immutable facts to Postgres and enqueues durable work; only the resolution engine projects graph truth. | Accepted |
+| [ADR-003: Query contract](#adr-003-read-only-mcp-and-http-api-surfaces-with-explicit-truth-and-freshness-labels) | HTTP API and MCP expose bounded, read-only answers carrying explicit truth, provenance, and freshness labels. | Accepted |
+| [ADR-004: Repository boundaries](#adr-004-satellite-repository-boundaries-for-collectors-deploy-api-and-mcp) | Core owns facts, reduction, and shared contracts; collectors, deployment assets, API, and MCP sit in focused satellite repos. | Accepted |
+| [ADR-005: Privacy posture](#adr-005-self-hosted-zero-vendor-telemetry-posture) | Eshu runs self-hosted with zero vendor phone-home telemetry; operators own all metrics, traces, and logs. | Accepted |
 
-## Format for a new decision record
+### ADR-001: Neo4j as Canonical Deployment Graph Backend
+
+- **Context:** Eshu originally carried both NornicDB and Neo4j behind a shared
+  Cypher/Bolt interface. Production-scale workloads and read-latency profiling
+  exposed permanent Cypher semantic divergences and concurrent write defects
+  in embedded NornicDB compared to Neo4j.
+- **Decision:** Neo4j is the supported canonical graph backend for shared and
+  production deployments. Correctness contracts, Cypher compliance checks, and
+  performance budgets are defined against the pinned Neo4j version. Embedded
+  NornicDB remains available as a secondary, zero-setup local option for single-workspace
+  CLI runs (`eshu graph start`), not as a deployment backend.
+- **Consequences:** Operators get a proven transactional graph store with
+  predictable query plans and operational tooling. New query and writer code
+  targets standard Neo4j Cypher without maintaining NornicDB-specific variants.
+  Local workflows that want zero container setup still keep an embedded path.
+- **Alternatives:** Maintaining full parity across two graph engines imposed
+  high CI and query-rewrite costs without closing upstream semantic gaps.
+- **Status:** Accepted. See [Architecture](../architecture.md),
+  [Graph Backend Installation](../reference/graph-backend-installation.md), and
+  [7331-neo4j-primary-graph-backend-decision.md](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/7331-neo4j-primary-graph-backend-decision.md).
+
+### ADR-002: Facts-First Postgres Durable Queue Before Graph Projection
+
+- **Context:** Direct graph writes from collectors or webhooks intertwine
+  source scraping with cross-source correlation, making retries non-idempotent
+  and leaving no clean way to rebuild or repair canonical graph truth after a
+  bug fix or outage.
+- **Decision:** Every intake surface (repository ingester, webhook listener,
+  and external collectors) observes a bounded source scope, commits versioned,
+  immutable fact generations into Postgres, and enqueues durable work items in
+  the same transactional boundary. Only the resolution engine claims queued
+  work, resolves cross-source relationships, and writes canonical graph nodes,
+  edges, and read models.
+- **Consequences:** Projection is retryable, inspectable, and replayable from
+  durable facts. Operators can diagnose lag or dead letters in Postgres and
+  rebuild the canonical graph without re-scraping upstream systems. The
+  tradeoff is an extra hop between intake and graph visibility, which Eshu
+  surfaces explicitly through index completeness and freshness status.
+- **Alternatives:** Writing directly from collectors into Neo4j would reduce
+  write hops but break deterministic replay, cross-scope ownership arbitration,
+  and graph rebuilds from facts.
+- **Status:** Accepted. See [Architecture](../architecture.md),
+  [Reducer Guarantees](../reference/reducer-guarantees.md), and
+  [Rebuild the Graph From Facts](../operate/graph-rebuild-from-facts.md).
+
+### ADR-003: Read-Only MCP and HTTP API Surfaces With Explicit Truth and Freshness Labels
+
+- **Context:** Engineers and AI assistants querying a context graph need to
+  know whether an answer came from direct observed evidence, a high-confidence
+  correlation, or a partial/stale index. Allowing arbitrary graph mutations
+  from read surfaces would also bypass fact provenance and auditability.
+- **Decision:** The HTTP API and MCP server expose bounded, read-only query
+  surfaces (with one narrow exception: vulnerability-suppression policy writes,
+  which still commit an immutable fact generation into Postgres rather than
+  mutating the graph directly). Responses carry structured truth, provenance,
+  truncation, and freshness metadata instead of silently omitting incomplete
+  coverage.
+- **Consequences:** Assistants and operators can distinguish "not found in a
+  complete index" from "source is stale or truncated" and can trace answers
+  back to underlying source facts. Callers must pass bounded scopes and handle
+  explicit partial or stale labels rather than assuming infinite results.
+- **Alternatives:** Returning bare graph rows without truth envelopes is
+  simpler on the wire, but hides stale generations, truncated scans, and
+  unverified correlations from human and AI consumers.
+- **Status:** Accepted. See [Truth Label Protocol](../reference/truth-label-protocol.md),
+  [Reading Answers](../reference/reading-answers.md), and
+  [MCP Reference](../reference/mcp-reference.md).
+
+### ADR-004: Satellite Repository Boundaries for Collectors, Deploy, API, and MCP
+
+- **Context:** Keeping every cloud collector, deployment manifest, and surface
+  adapter inside one repository couples release cadences, bloats dependencies,
+  and blurs which contracts are public versus internal.
+- **Decision:** The core `eshu` repository owns the durable fact store,
+  resolution engine, shared Go SDK contracts (`sdk/go/factschema`,
+  `sdk/go/collector`, `sdk/go/apicontract`), and conformance tooling.
+  Deployment stacks (`eshu-deploy`), standalone collectors, and extracted
+  service surfaces live in dedicated satellite repositories that integrate only
+  through versioned contracts — never by importing `go/internal/...`.
+- **Consequences:** Collectors and deployment manifests release independently
+  and stay small enough for operators and extension authors to inspect. Schema
+  changes require explicit version discipline and compatibility shims in the
+  contracts module.
+- **Alternatives:** Keeping all collectors and deployment packaging monolithic
+  avoids cross-repo coordination but entangles third-party SDK dependencies and
+  prevents clean third-party extension boundaries.
+- **Status:** Accepted. See
+  [Collector Repository Migration Policy](../reference/collector-extraction-policy.md),
+  [SDK Compatibility](../extend/sdk-compatibility.md), and
+  [eshu-ecosystem-repository-migration.md](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/eshu-ecosystem-repository-migration.md).
+
+### ADR-005: Self-Hosted, Zero-Vendor-Telemetry Posture
+
+- **Context:** Eshu indexes source code, infrastructure state, cloud topology,
+  secrets metadata, and vulnerability findings — some of the most sensitive
+  engineering data an organization holds.
+- **Decision:** Eshu is built to run self-hosted inside the operator's own
+  infrastructure with zero vendor phone-home telemetry, analytics beacons, or
+  external license check-ins. All observability (Prometheus metrics,
+  OpenTelemetry traces, structured logs, and admin status endpoints) stays
+  strictly within the operator's own telemetry stack, and hosted deployments
+  enforce explicit redaction and retention controls.
+- **Consequences:** Organizations can deploy Eshu in restricted or air-gapped
+  networks without outbound data leakage. Operators own their own monitoring
+  infrastructure (for example, importing Eshu's Grafana dashboard into their
+  own Prometheus/Grafana stack) and decide when to share redacted diagnostic
+  reports.
+- **Alternatives:** Shipping opt-out SaaS telemetry or requiring a hosted
+  control plane would simplify vendor diagnostics but conflicts with Eshu's
+  self-hosted security boundary.
+- **Status:** Accepted. See [Why Eshu](../why-eshu.md),
+  [Telemetry Reference](../reference/telemetry/index.md), and
+  [Hosted Governance Posture](../operate/hosted-governance.md).
+
+## Format for a New Decision Record
 
 When a choice is expensive to reverse, write it down where the next person
 will look. Keep it short and plain:
@@ -46,13 +152,8 @@ will look. Keep it short and plain:
 5. **Status** — proposed, accepted, or superseded, with a link to whatever
    replaced it.
 
-Name the file with the driving issue number, like the existing design
-notes, and link it from the pull request that acts on it. If the decision
-changes public behavior, update [Architecture](../architecture.md) or the
-matching reference page in the same change, and add the decision to the
-list below.
-
-## Published decision records
-
-None yet. New records written for readers will be listed here as they land.
-Until then, the design notes above are the record.
+Detailed design notes live under
+[docs/internal/design/](https://github.com/eshu-hq/eshu/tree/main/docs/internal/design/)
+and are named with the driving issue number. When a decision changes public
+architecture or contracts, add an entry here and update
+[Architecture](../architecture.md) in the same change.

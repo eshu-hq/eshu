@@ -10,7 +10,8 @@ checks required by the files you changed. Do not call work ready without citing
 the commands you actually ran.
 
 Changing `go/internal/ifa`, `go/cmd/ifa`, or anything else the conformance
-platform covers? See [Run the proof suite](../guides/run-the-proof-suite.md)
+platform covers? See
+[Run the proof suite](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/run-the-proof-suite.md)
 and [The Ifá conformance platform](../concepts/ifa-conformance-platform.md)
 for that platform's own commands and layers.
 

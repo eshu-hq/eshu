@@ -261,7 +261,7 @@ expect_call "the Deployment read uses ROLLBACK_KUBECTL_REQUEST_TIMEOUT" "$(in_tr
 # The complete table of the Dual authority section on the direct runbook page:
 # every combination of external claims and Deployment state. The page check
 # needs the docs tree, which the mutant runner's scratch copy lacks.
-direct_doc="${repo_root}/docs/public/operate/collector-cutover-rollback-direct.md"
+direct_doc="${repo_root}/docs/internal/runbooks/collector-cutover-rollback-direct.md"
 doc_result() { # claims-cell deployment-cell -> the result cell of that row
 	awk -F'|' -v claims="$1" -v deployment="$2" '
 		function trim(v) { gsub(/^ +| +$/, "", v); return v }

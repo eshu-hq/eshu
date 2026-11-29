@@ -51,7 +51,7 @@ callers need first.
 Standalone: none of these structs import anything beyond the standard
 `encoding/json` tags on their own fields (no custom `UnmarshalJSON`/
 `MarshalJSON`). This package carries no dependency on `go/internal/...` — see
-the module `AGENTS.md` for the rule.
+the module `README.md` for the rule.
 
 ## Required vs. optional fields, per struct
 
@@ -99,7 +99,7 @@ kinds have NO reducer or storage-loader field-level read at all:
   `fact_records.payload->>'field'` SQL
   (`documentation_read_model.go`, `documentation_finding_aggregates.go`,
   `documentation_packet_read_model.go`) — out of scope for this migration
-  (see the reducer `AGENTS.md`'s documentation-family caveat, mirroring the
+  (see the reducer package documentation's documentation-family caveat, mirroring the
   incident family's SQL-projected-fields precedent). The fields that SQL
   layer reads are still declared on `Finding`/`EvidencePacket` so a future
   schema change cannot silently drop a field the SQL layer depends on,

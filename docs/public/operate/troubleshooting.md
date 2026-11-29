@@ -83,8 +83,9 @@ Every long-running Eshu pod probes `/readyz`, which verifies that the Postgres
 - If pods stay **NotReady** during a rollout, check whether the Schema
   Bootstrap `Job` finished cleanly.
 - If the Schema Bootstrap `Job` refuses to run due to an open long-running
-  transaction (`xmin` hold), follow the
-  [Park-Holder Runbook](park-holder-runbook.md).
+  transaction (`xmin` hold), identify and end the holding session in Postgres
+  (maintainers can follow the internal park-holder procedure under
+  `docs/internal/runbooks/`).
 
 ## Graph query timeouts or failures
 

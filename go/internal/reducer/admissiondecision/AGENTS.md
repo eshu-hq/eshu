@@ -62,7 +62,7 @@ addition, not a rename" section.
   `README.md`, and `AGENTS.md`. It checks only that the files exist, so it is
   not evidence the contents are true; keep them true yourself.
 - **`verify-telemetry-coverage.sh`** — any new file under the reducer tree
-  needs a row in `docs/public/observability/telemetry-coverage.md`, unless a
+  needs a row in `docs/internal/observability/telemetry-coverage.md`, unless a
   `No-Observability-Change:` marker in a tracked note (this package's
   `README.md`) names the existing signals that already cover it, as it does
   here.

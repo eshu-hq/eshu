@@ -296,7 +296,7 @@ the awscloud root or a service package cannot be imported here.
 
 None. String constants register no metrics, spans, or logs. The scanners
 that consume these constants keep their existing counters; see
-`docs/public/observability/telemetry-coverage.md`.
+`docs/internal/observability/telemetry-coverage.md`.
 
 ## Gotchas / invariants
 

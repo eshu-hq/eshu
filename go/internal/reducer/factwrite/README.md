@@ -65,7 +65,7 @@ pass as the instrumented reducer pool, so each `ExecContext` call is timed by
 `eshu_dp_postgres_query_duration_seconds`, and the owning reducer pass stays
 covered by `eshu_dp_reducer_executions_total` and
 `eshu_dp_reducer_run_duration_seconds`. Rows are in
-`docs/public/observability/telemetry-coverage.md`.
+`docs/internal/observability/telemetry-coverage.md`.
 
 ## Gotchas / invariants
 
@@ -98,7 +98,7 @@ covered by `eshu_dp_reducer_executions_total` and
 
 - `go/internal/reducer/factdecode/README.md` — the sibling leaf package this
   one's shape mirrors.
-- `docs/public/observability/telemetry-coverage.md` — the rows covering the
+- `docs/internal/observability/telemetry-coverage.md` — the rows covering the
   execer port and forwarders this package's compatibility shim exposes.
 
 ## Compatibility

@@ -139,7 +139,7 @@ through the runner's "code reachability projection completed" structured log
 `verdicts_inconclusive_missing_context`), the per-partition "code root
 controller verdicts downgraded" log, and the audit's "code reachability
 projection audit completed" log (`input_count`, including zero). See
-`docs/public/observability/telemetry-coverage.md` rows for "projection
+`docs/internal/observability/telemetry-coverage.md` rows for "projection
 (code-root controller verdicts)", "projection (code-root route liveness)",
 and "projection (code reachability idle probe)".
 
@@ -171,7 +171,7 @@ and "projection (code reachability idle probe)".
 
 ## Related docs
 
-- [Telemetry coverage](../../../../docs/public/observability/telemetry-coverage.md)
+- [Telemetry coverage](../../../../docs/internal/observability/telemetry-coverage.md)
 - `../evidence-5376-code-root-verdicts.md`, `../evidence-5494-route-liveness.md`,
   `../evidence-5500-lexical-scope-restriction.md` — the prove-the-theory-first
   records for the three features this package implements.

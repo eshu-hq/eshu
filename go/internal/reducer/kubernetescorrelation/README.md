@@ -153,4 +153,4 @@ names, same emission sites, only the package that owns the code moved.
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
 - #388 — Kubernetes correlation design (six-outcome contract, PR1/PR3 split)
-- `docs/public/observability/telemetry-coverage.md` — the coverage rows for these two domains
+- `docs/internal/observability/telemetry-coverage.md` — the coverage rows for these two domains

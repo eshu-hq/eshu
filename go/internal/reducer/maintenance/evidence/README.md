@@ -51,4 +51,4 @@ Inherit the caller's span; no new metric or span.
 ## Related docs
 
 - the collector readiness evidence summary design
-- `docs/public/observability/telemetry-coverage.md`
+- `docs/internal/observability/telemetry-coverage.md`

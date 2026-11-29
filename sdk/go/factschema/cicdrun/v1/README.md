@@ -74,5 +74,5 @@ the same reducer-consumed family, not because it shares a collector.
 
 ## Contract Rules
 
-See `AGENTS.md` in this directory for the full rule set (required-field
-derivation, schema regeneration, and the join-key rationale per kind).
+See the parent `sdk/go/factschema/README.md` for required-field derivation,
+schema regeneration, and module compatibility rules.

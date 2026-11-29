@@ -54,4 +54,4 @@ Never `internal/reducer`.
 ## Related docs
 
 - `go/internal/reducer/README.md`
-- `docs/public/observability/telemetry-coverage.md`
+- `docs/internal/observability/telemetry-coverage.md`

@@ -111,7 +111,7 @@ to.
   Re-read them yourself after changing the exported surface or the
   telemetry.
 - **`verify-telemetry-coverage.sh`** — any new file under the reducer tree
-  needs a row in `docs/public/observability/telemetry-coverage.md`. This
+  needs a row in `docs/internal/observability/telemetry-coverage.md`. This
   package registers no instrument, so its rows use a
   `No-Observability-Change:` marker naming the signals that already cover
   the stage. Do not invent a metric that is absent from

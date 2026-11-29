@@ -90,8 +90,8 @@ Telemetry names are frozen in the Go package:
 - package-level maintainer contract: `go/internal/telemetry/README.md`
 
 For the machine-enforced enumeration of every pipeline stage and its required
-metric or `No-Observability-Change:` marker, see
-[Telemetry Coverage Contract](../../observability/telemetry-coverage.md).
+metric or `No-Observability-Change:` marker, see the internal
+[Telemetry Coverage Contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/observability/telemetry-coverage.md).
 
 Runtime-affecting pull requests (collectors, parsers, reducers, projectors,
 graph writes, queues, workers, runtime settings, or API/MCP graph queries) must

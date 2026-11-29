@@ -76,7 +76,7 @@ site, and warns on risk-tracked keys.
 1. The value set is closed and small (≤20 distinct values).
 2. The dimension helps operators answer a specific question at 3 AM.
 3. The key is registered in `contract.go` AND the `metricDimensionKeys` slice
-   AND documented in `docs/public/observability/telemetry-coverage.md`.
+   AND documented in `docs/internal/observability/telemetry-coverage.md`.
 
 If any of these conditions is not met, use a span attribute or a log field instead.
 

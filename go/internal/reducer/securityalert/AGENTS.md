@@ -84,7 +84,7 @@ non-versioned pieces this package's writer test uses — the same pattern
   `README.md`, and `AGENTS.md`. The gate checks only that they exist; keeping
   their contents true is on you.
 - **`verify-telemetry-coverage.sh`** — any new file under the reducer tree
-  needs a row in `docs/public/observability/telemetry-coverage.md`. This
+  needs a row in `docs/internal/observability/telemetry-coverage.md`. This
   package's one family-specific instrument is
   `eshu_dp_security_alert_reconciliation_impact_wait_total` (#8827); it also
   feeds the shared `eshu_dp_reducer_input_invalid_facts_total` counter through

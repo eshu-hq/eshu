@@ -129,4 +129,4 @@ Never `internal/reducer`.
 ## Related docs
 
 - `docs/public/reference/reducer-guarantees.md`
-- `docs/public/observability/telemetry-coverage.md`
+- `docs/internal/observability/telemetry-coverage.md`

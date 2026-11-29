@@ -112,7 +112,7 @@ resolves to the wrong evidence.
 | `ifa-load-saturation` | The corpus amplifier and the backpressure/saturation regression proof (issue #3560). |
 | `ifa-fault-injection` | Lease reclaim and retry converge across a 134-cell matrix. It includes fault injection, baselines, and exact-edge delta retraction. CI shards 133 non-baseline cells across 15 jobs and repeats the shared baseline, for 148 runs. |
 
-See [CI gates reference](../reference/ci-gates.md) for the full, generated
+See [CI gates reference](../../public/reference/ci-gates.md) for the full, generated
 table of every gate in the registry, and
 [Debug a failing gate](debug-a-failing-gate.md) when one of these five turns
 red.

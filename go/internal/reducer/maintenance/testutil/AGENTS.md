@@ -19,7 +19,7 @@ directly or transitively.
 ## Gates that will fire on your change
 
 - **`verify-telemetry-coverage.sh`** — `counter.go` needs a row in
-  `docs/public/observability/telemetry-coverage.md`, keyed by file path;
+  `docs/internal/observability/telemetry-coverage.md`, keyed by file path;
   it carries a `No-Observability-Change` marker, since test helpers
   register no instrument.
 - **`verify-dirgate.sh`** — no ledger row to re-derive. A move or shrink needs no

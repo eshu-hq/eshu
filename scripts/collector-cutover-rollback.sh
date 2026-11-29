@@ -12,7 +12,7 @@
 #   5. replay from the last committed generation
 #   6. verify exact fact, projection, graph, and read truth
 #
-# It adds no new core command. See docs/public/operate/collector-cutover-rollback.md
+# It adds no new core command. See docs/internal/runbooks/collector-cutover-rollback.md
 # for the runbook, the evidence to record, and the read-truth queries.
 #
 # Subcommands:

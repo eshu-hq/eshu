@@ -1,0 +1,8 @@
+# Historical references inside CHANGELOG.md for Wave 3 public/internal doc
+# separation (#11752). CHANGELOG records paths as they stood at release time;
+# repointing them would falsify historical release notes.
+CHANGELOG.md:docs/public/observability/telemetry-coverage.md
+
+# Regression fixture in test-verify-no-ephemeral-docs.sh proving the removed
+# docs/public/observability/telemetry-coverage*.md exemption now fails closed.
+scripts/test-verify-no-ephemeral-docs.sh:docs/public/observability/telemetry-coverage.md

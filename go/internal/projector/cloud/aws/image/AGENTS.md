@@ -63,7 +63,7 @@
 ## Failure modes
 
 - **Path citations outside this package.** The telemetry contract doc
-  (`docs/public/observability/telemetry-coverage.md`) cites this package's
+  (`docs/internal/observability/telemetry-coverage.md`) cites this package's
   `materialization_intents.go` by full path in its projector-fact-commit row,
   and `docs/internal/aws-relationship-edge-materialization-design.md` names
   the builder symbol and file path — a rename here breaks

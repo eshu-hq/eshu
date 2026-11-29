@@ -156,4 +156,4 @@ alone; `skip_reason` is what separates them.
 
 - [Reducer package](../README.md)
 - [Secrets/IAM posture collector contract](../../../../docs/public/reference/secrets-iam-posture-collector-contract.md)
-- [Telemetry coverage](../../../../docs/public/observability/telemetry-coverage.md)
+- [Telemetry coverage](../../../../docs/internal/observability/telemetry-coverage.md)

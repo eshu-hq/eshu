@@ -26,7 +26,7 @@
   `.concurrent_index_build.starting`, `.finished`); keep their names and
   attributes stable (the `lock` attribute is `schema` or `bulk_load`; the
   latter is the #7125 secret-lines run lock) and document changes in
-  `docs/public/observability/telemetry-coverage.md`.
+  `docs/internal/observability/telemetry-coverage.md`.
 - `IsSoleConcurrentIndexStatement` must stay conservative for any SQL text
   Postgres would actually execute (#7004): a statement it cannot prove is a
   lone bare CREATE/DROP INDEX CONCURRENTLY — combined with any other

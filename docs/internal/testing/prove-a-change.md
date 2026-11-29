@@ -112,9 +112,9 @@ confirm green, then run `make prove` before opening a PR.
 
 ## Next
 
-- [Debug a failing gate](../guides/debug-a-failing-gate.md) for the other
+- [Debug a failing gate](debug-a-failing-gate.md) for the other
   four Ifá gates, which need Docker and take longer to reproduce locally.
-- [Add an Odù](../guides/add-an-odu.md) to register your own conformance
+- [Add an Odù](add-an-odu.md) to register your own conformance
   case instead of editing an existing one.
-- [The Ifá conformance platform](../concepts/ifa-conformance-platform.md) for
+- [The Ifá conformance platform](../../public/concepts/ifa-conformance-platform.md) for
   what the contract layer is proving and how it fits the other three layers.

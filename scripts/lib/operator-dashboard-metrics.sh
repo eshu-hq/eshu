@@ -2,7 +2,7 @@
 # scripts/generate-operator-dashboard.sh. Sourced by the generator
 # (and its test mirror) so the headline panel list stays in lockstep
 # with the X1 telemetry-coverage contract at
-# docs/public/observability/telemetry-coverage.md and the metric
+# docs/internal/observability/telemetry-coverage.md and the metric
 # registrations at go/internal/telemetry/instruments.go. When any
 # metric here changes name, update the variable in this file and
 # regenerate the dashboard.

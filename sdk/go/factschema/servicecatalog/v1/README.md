@@ -78,7 +78,7 @@ the contract most callers need first.
 Standalone: this package has no imports beyond the standard library implied
 by its struct tags (no custom JSON codec — every kind here is a flat,
 fully-typed, closed struct). It carries no dependency on `go/internal/...` —
-see the module `AGENTS.md` for the rule.
+see the module `README.md` for the rule.
 
 ## Required vs. optional fields, per struct
 
@@ -147,7 +147,7 @@ emission path — see the module `README.md`'s no-observability-change note.
   at decode time.
 - `OperationalLink` has no reducer decode call; it exists only to keep the
   checked-in schema honest against the SQL loader's field reads (see the
-  module `AGENTS.md`'s SQL-loader-only-fields note).
+  module `README.md`'s SQL-loader-only-fields note).
 - The reducer decodes only the latest struct per fact kind. Older-schema-major
   shims live in the parent package's `decodeLatestMajor`, never here.
 

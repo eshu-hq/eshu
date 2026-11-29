@@ -12,7 +12,7 @@ landing: false
 Each Ifá gate proves a different failure mode. Start with the failing `RUN` or
 `TEST` command. Copy the matching unescaped `local.command` or
 `local.test_command` from the CI gate registry at `specs/ci-gates.v1.yaml`.
-Use the generated [CI gates reference](../reference/ci-gates.md) to confirm the
+Use the generated [CI gates reference](../../public/reference/ci-gates.md) to confirm the
 primary-command and self-test order, not as a copy-and-paste source: Markdown
 table cells escape literal `|` characters used by some test-name regular
 expressions. This keeps a local red on the reported path rather than silently
@@ -177,7 +177,7 @@ mirror expects.
 ## General triage order
 
 1. Identify the failing `RUN` or `TEST` entry in the generated
-   [CI gates reference](../reference/ci-gates.md), then copy the corresponding
+   [CI gates reference](../../public/reference/ci-gates.md), then copy the corresponding
    unescaped `local.command` or `local.test_command` from
    `specs/ci-gates.v1.yaml` before touching anything. When the runner reported
    `TEST`, run `local.test_command`; running only the primary command cannot
@@ -193,5 +193,5 @@ mirror expects.
 
 See [Run the proof suite](run-the-proof-suite.md) for the full `make prove` /
 `make pre-pr` walkthrough, and
-[The Ifá conformance platform](../concepts/ifa-conformance-platform.md) for
+[The Ifá conformance platform](../../public/concepts/ifa-conformance-platform.md) for
 what each layer is actually proving.

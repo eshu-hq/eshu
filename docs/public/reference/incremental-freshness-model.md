@@ -117,7 +117,7 @@ activated full's commit F (the union base the projector overlays, recorded as
 and it records the active commit as `delta_baseline_commit_sha`, the commit the
 #7319 fence compares at Ack. A sync whose remote head equals the active commit
 stores nothing, so a quiet delta-active scope does not re-parse its cumulative
-set. See [Delta-base union](../operate/graph-delta-union.md#cumulative-deltas-8780).
+set. See [Delta-base union](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/graph-delta-union.md#cumulative-deltas-8780).
 
 The sync falls back to a full snapshot — re-observing the whole repository — when
 no trustworthy baseline exists or a delta would be wrong:

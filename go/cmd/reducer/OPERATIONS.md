@@ -118,4 +118,4 @@ offer `ExecuteCypherCountingNodeDeletes`, execute answers 503 and dry runs
 still read. Send execute requests to one reducer
 pod, in a quiet window; the in-process mutex does not span replicas. Nothing in
 the queue path calls it. See
-`docs/public/operate/legacy-workload-retirement-runbook.md`.
+`docs/internal/runbooks/legacy-workload-retirement-runbook.md`.

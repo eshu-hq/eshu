@@ -94,7 +94,7 @@ Check the tally code before writing the sentence.
   `README.md` and `AGENTS.md`. It checks only that the files exist, so it is
   not evidence the contents are true; keep them true yourself.
 - **`verify-telemetry-coverage.sh`** — any new file under the reducer tree
-  needs a row in `docs/public/observability/telemetry-coverage.md`. This
+  needs a row in `docs/internal/observability/telemetry-coverage.md`. This
   family's metric instruments are registered in `internal/telemetry`, and the
   moved materialization files keep their projection rows (repointed to the new
   paths); the node rows file has its own honest No-Observability-Change row.

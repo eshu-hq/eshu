@@ -308,7 +308,7 @@ request `422`, a dry run or execute on a backend other than Neo4j `501`, an
 execute on a reducer with no graph writer wired `503`, and a server fault `500`
 with a fixed message. The route is unauthenticated like the rest of this
 surface. See the [leftover retirement
-runbook](../operate/legacy-workload-retirement-runbook.md).
+runbook](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/legacy-workload-retirement-runbook.md).
 
 `POST /admin/refinalize` re-enqueues projector work for `scope_ids`. The
 response includes `status`, `enqueued`, and `scope_ids`, plus

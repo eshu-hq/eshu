@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# verify-telemetry-coverage.sh — fail if docs/public/observability/telemetry-coverage.md
+# verify-telemetry-coverage.sh — fail if docs/internal/observability/telemetry-coverage.md
 # or one of its telemetry-coverage-<area>.md parts (#9789) drifts from
 # go/internal/telemetry/instruments.go, or if a new pipeline stage is added
 # under go/internal/ or go/cmd/collector-* without a row in the X1 doc set.
@@ -86,7 +86,7 @@ if ! git -C "$repo_root" rev-parse --verify "$base" >/dev/null 2>&1; then
   base=""
 fi
 
-doc_path="docs/public/observability/telemetry-coverage.md"
+doc_path="docs/internal/observability/telemetry-coverage.md"
 instruments_path="go/internal/telemetry/instruments.go"
 
 if [ ! -f "$repo_root/$doc_path" ]; then

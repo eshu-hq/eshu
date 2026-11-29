@@ -32,7 +32,7 @@ duplicated per test package for exactly this reason).
   `README.md` and `AGENTS.md`.
 - **`verify-telemetry-coverage.sh`** — test-only files carry no
   instrument; if the gate names a file here, it needs a row in
-  `docs/public/observability/telemetry-coverage.md` with a
+  `docs/internal/observability/telemetry-coverage.md` with a
   `No-Observability-Change` marker.
 
 ## Do not

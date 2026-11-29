@@ -1,7 +1,8 @@
 # Code-Divergence Signals
 
 Two stages feed the divergence report, and each has a 3 AM signal. Metric
-row detail lives in the [telemetry coverage contract](../../observability/telemetry-coverage.md);
+row detail lives in the internal
+[telemetry coverage contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/observability/telemetry-coverage.md);
 per-metric bucket and cardinality notes live in
 [Ingestion And Collector Metrics](metrics-ingestion-collectors.md) and
 [Reducer And Storage Metrics](metrics-reducer-storage.md).

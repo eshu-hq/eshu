@@ -41,7 +41,7 @@
   verbatim), write the value-pinning test from the pre-move file contents,
   repoint every `awscloud.<Sym>` code reference to `catalog.<Sym>`, remove
   the emptied root files, extend the catalog coverage row in
-  `docs/public/observability/telemetry-coverage.md` in place (that file is
+  `docs/internal/observability/telemetry-coverage.md` in place (that file is
   grandfather-capped: the gate fails a new stage file with no row, and the
   cap fails a new line — follow the in-place `2 +-` row-edit pattern), add
   the `No-Regression Evidence:` / `No-Observability-Change:` markers to this

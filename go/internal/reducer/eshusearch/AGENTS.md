@@ -74,6 +74,6 @@ other Postgres surface in this repo.
 `eshu_dp_search_index_mutations_total`, `eshu_dp_search_index_errors_total`,
 `eshu_dp_search_index_write_duration_seconds`, plus the shared
 `CanonicalWrites`/`CanonicalWriteDuration` instruments tagged with
-`DomainEshuSearchDocument`. `docs/public/observability/telemetry-coverage.md`
+`DomainEshuSearchDocument`. `docs/internal/observability/telemetry-coverage.md`
 carries the per-file rows; update the row's path if a file inside this package
 is renamed or split further.

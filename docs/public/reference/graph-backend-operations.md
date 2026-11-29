@@ -333,7 +333,7 @@ The sizing rule until the timed run lands:
   data plus room for transaction logs.
 
 The full reference points and the procedure that produces the rebuild peaks are
-in [Timed graph rebuild on QA](../operate/graph-rebuild-qa-timed.md).
+in [Timed graph rebuild on QA](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/graph-rebuild-qa-timed.md).
 
 ## Telemetry
 

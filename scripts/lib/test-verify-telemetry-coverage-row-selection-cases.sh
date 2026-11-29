@@ -27,7 +27,7 @@
 # has header/separator only (no data row), so this cannot also trip the
 # unrelated bucket-boundary check (4) and mask the signal under test.
 case_row_after_histogram="$(init_repo case-row-after-histogram)"
-cat >>"${case_row_after_histogram}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_row_after_histogram}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 <!-- eshu:metric:section=histogram-buckets -->
 ## Histogram Bucket Boundaries
@@ -50,7 +50,7 @@ expect_fail "fails when a stale row is placed after the histogram-buckets sectio
 # vanishing — the narrower way to reach the same blind spot case 19
 # closes.
 case_malformed_row="$(init_repo case-malformed-row)"
-cat >>"${case_malformed_row}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_malformed_row}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | malformed missing cols | go/internal/reducer/does_not_exist_malformed.go |
 MD
@@ -67,7 +67,7 @@ expect_fail "fails when a row is missing its trailing metric/category columns" "
 # closed for missing trailing columns, reached instead through a blank
 # middle cell.
 case_blank_path="$(init_repo case-blank-path)"
-cat >>"${case_blank_path}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_blank_path}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | blank path stage |  | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |
 MD
@@ -82,7 +82,7 @@ expect_fail "fails when a full-column row's path cell is blank" "${case_blank_pa
 # without ever reporting drift -- the same vanish as case 21, reached
 # through comma-only content instead of an empty string.
 case_comma_only_path="$(init_repo case-comma-only-path)"
-cat >>"${case_comma_only_path}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_comma_only_path}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | comma only path stage | , , | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |
 MD
@@ -98,7 +98,7 @@ expect_fail "fails when a full-column row's path cell is comma-only" "${case_com
 # gate exactly like the blank-path case, just anchored on a different
 # column.
 case_blank_metric_existing="$(init_repo case-blank-metric-existing)"
-cat >>"${case_blank_metric_existing}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_blank_metric_existing}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | blank metric stage | go/internal/reducer/service.go:1 |  | reducer runtime |
 MD
@@ -111,7 +111,7 @@ expect_fail "fails when an existing row's metric column is blank" "${case_blank_
 # exist. Before the selection-regex fix, the verifier exits 0 despite the
 # named file not existing; the row is invisible, not merely unvalidated.
 case_blank_stage="$(init_repo case-blank-stage)"
-cat >>"${case_blank_stage}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_blank_stage}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 |  | go/internal/reducer/does_not_exist.go:1 | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |
 MD
@@ -125,7 +125,7 @@ expect_fail "fails when a row's stage-name cell is blank and its path does not e
 # catch this row -- the path-existence and metric-blank checks alone would
 # both pass it silently.
 case_blank_stage_valid_path="$(init_repo case-blank-stage-valid-path)"
-cat >>"${case_blank_stage_valid_path}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_blank_stage_valid_path}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 |  | go/internal/reducer/service.go:1 | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |
 MD
@@ -166,7 +166,7 @@ fi
 # forever. It must now fail loud as a malformed row, the same outcome a
 # truncated stage-table row gets.
 case_bare_pipe="$(init_repo case-bare-pipe)"
-printf '\n|\n' >>"${case_bare_pipe}/docs/public/observability/telemetry-coverage.md"
+printf '\n|\n' >>"${case_bare_pipe}/docs/internal/observability/telemetry-coverage.md"
 git -C "${case_bare_pipe}" add .
 git -C "${case_bare_pipe}" commit -q -m "add a bare single-pipe row to the doc"
 expect_fail "fails when a doc row is exactly a bare single pipe byte" "${case_bare_pipe}"
@@ -179,7 +179,7 @@ expect_fail "fails when a doc row is exactly a bare single pipe byte" "${case_ba
 # data (its second column, empty, does not match the boundary-values
 # numeric-list shape).
 case_all_pipes="$(init_repo case-all-pipes)"
-printf '\n|||\n' >>"${case_all_pipes}/docs/public/observability/telemetry-coverage.md"
+printf '\n|||\n' >>"${case_all_pipes}/docs/internal/observability/telemetry-coverage.md"
 git -C "${case_all_pipes}" add .
 git -C "${case_all_pipes}" commit -q -m "add a row of only pipe characters to the doc"
 expect_fail "fails when a doc row consists of only pipe characters" "${case_all_pipes}"
@@ -190,7 +190,7 @@ expect_fail "fails when a doc row consists of only pipe characters" "${case_all_
 # case 28 is -- a blank second column that is neither a legitimate
 # file:line/boundary_values header nor a numeric bucket-boundary list.
 case_whitespace_only="$(init_repo case-whitespace-only)"
-printf '\n|   |   |\n' >>"${case_whitespace_only}/docs/public/observability/telemetry-coverage.md"
+printf '\n|   |   |\n' >>"${case_whitespace_only}/docs/internal/observability/telemetry-coverage.md"
 git -C "${case_whitespace_only}" add .
 git -C "${case_whitespace_only}" commit -q -m "add a row of only whitespace between pipes to the doc"
 expect_fail "fails when a doc row has only whitespace between its pipes" "${case_whitespace_only}"
@@ -206,7 +206,7 @@ expect_fail "fails when a doc row has only whitespace between its pipes" "${case
 # to confirm a row that legitimately contains bare pipes in its prose still
 # passes.
 case_prose_pipes="$(init_repo case-prose-pipes)"
-cat >>"${case_prose_pipes}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_prose_pipes}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | reconciliation stage | go/internal/reducer/service.go:1 | `No-Observability-Change: status is one of not_requested|applied|suppressed_input_invalid, covered by eshu_dp_reducer_run_duration_seconds` | reducer runtime |
 MD
@@ -226,7 +226,7 @@ expect_pass "passes when a legitimate row's prose contains bare pipe characters"
 # close, now landed on the metric column of an EXISTING row instead of a new
 # stage's path/stage-name cell.
 case_metric_todo="$(init_repo case-metric-todo)"
-cat >>"${case_metric_todo}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_metric_todo}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | todo metric stage | go/internal/reducer/service.go:1 | TODO | reducer runtime |
 MD
@@ -239,7 +239,7 @@ expect_fail "fails when an existing row's metric column is the placeholder TODO"
 # the fix matches the actual eshu_dp_*/No-Observability-Change: signal
 # pattern rather than a hardcoded "TODO" string literal.
 case_metric_garbage="$(init_repo case-metric-garbage)"
-cat >>"${case_metric_garbage}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_metric_garbage}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | garbage metric stage | go/internal/reducer/service.go:1 | garbage-not-a-real-metric | reducer runtime |
 MD
@@ -251,7 +251,7 @@ expect_fail "fails when an existing row's metric column is arbitrary non-signal 
 # whose metric column is a real, registered eshu_dp_* name must keep passing
 # after the case 31/32 fix tightens the check.
 case_metric_valid_name="$(init_repo case-metric-valid-name)"
-cat >>"${case_metric_valid_name}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_metric_valid_name}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | valid metric stage | go/internal/reducer/service.go:1 | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |
 MD
@@ -263,7 +263,7 @@ expect_pass "passes when an existing row's metric column names a real eshu_dp_* 
 # whose metric column is a proper No-Observability-Change: marker must keep
 # passing after the case 31/32 fix.
 case_metric_valid_marker="$(init_repo case-metric-valid-marker)"
-cat >>"${case_metric_valid_marker}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_metric_valid_marker}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | marked stage | go/internal/reducer/service.go:1 | `No-Observability-Change: covered by eshu_dp_reducer_run_duration_seconds` | reducer runtime |
 MD
@@ -283,7 +283,7 @@ expect_pass "passes when an existing row's metric column is a valid No-Observabi
 # pattern would newly flag as a regression, so the shared signal pattern
 # also accepts a cell that STARTS WITH the literal "(no metric" prefix.
 case_metric_no_metric_marker="$(init_repo case-metric-no-metric-marker)"
-cat >>"${case_metric_no_metric_marker}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_metric_no_metric_marker}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | log key stage | go/internal/reducer/service.go:1 | (no metric; structured log fields) | reducer runtime |
 MD
@@ -300,7 +300,7 @@ expect_pass "passes when an existing row's metric column uses the (no metric; ..
 # eshu_dp_* anywhere in the cell, not only at its start, so this legitimate
 # row keeps passing.
 case_metric_inline_names="$(init_repo case-metric-inline-names)"
-cat >>"${case_metric_inline_names}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_metric_inline_names}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | inline metric names stage | go/internal/reducer/service.go:1 | `No-New-Metric: covered by eshu_dp_queue_claim_duration_seconds and eshu_dp_reducer_run_duration_seconds; this stage emits no metric of its own` | reducer runtime |
 MD
@@ -320,7 +320,7 @@ expect_pass "passes when an existing row's metric column names real eshu_dp_* me
 # pre-fix blank-path (case 21) and blank-metric (case 23) P1s, now found on
 # the remaining unchecked column.
 case_blank_category="$(init_repo case-blank-category)"
-cat >>"${case_blank_category}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_blank_category}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | blank category stage | go/internal/reducer/service.go:1 | `eshu_dp_queue_claim_duration_seconds` |  |
 MD
@@ -340,7 +340,7 @@ expect_fail "fails when an existing row's category column is blank" "${case_blan
 # case 37 fix the same way a hardcoded index would have defeated the
 # metric-cell check for a bare-pipe-in-prose row.
 case_blank_category_embedded_pipe="$(init_repo case-blank-category-embedded-pipe)"
-cat >>"${case_blank_category_embedded_pipe}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_blank_category_embedded_pipe}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 
 | blank category behind embedded pipe stage | go/internal/reducer/service.go:1 | `No-Observability-Change: a|b` |  |
 MD

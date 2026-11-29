@@ -82,7 +82,7 @@ for the stats return; verify both when changing the walk.
   keep, not downgrade.
 - Renaming or moving `code_reachability_projection*.go` /
   `code_root_verdicts*.go` files without checking
-  `docs/public/observability/telemetry-coverage.md` — the two rows for this
+  `docs/internal/observability/telemetry-coverage.md` — the two rows for this
   package's `No-Observability-Change` markers cite these basenames by path.
 
 ## Do not change without ADR review

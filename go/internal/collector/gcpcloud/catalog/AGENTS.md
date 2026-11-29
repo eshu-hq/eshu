@@ -43,7 +43,7 @@
   and functions; remove just the moved const blocks). Retire emptied compat
   aliases only at zero remaining references (compiler-verified).
 - MUST extend the shared-helpers row in
-  `docs/public/observability/telemetry-coverage.md` in place when a new leaf
+  `docs/internal/observability/telemetry-coverage.md` in place when a new leaf
   file lands (that file is grandfather-capped: the gate fails a new stage
   file with no row, and the cap fails a new line — follow the in-place row
   edit, never add a row), adding `No-Regression Evidence:` /

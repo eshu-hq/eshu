@@ -46,7 +46,7 @@
 Outcome and state values live in
 `go/internal/telemetry/instruments_repository_selection.go`. A new outcome or
 state needs the docs rows in `docs/public/reference/telemetry/` and
-`docs/public/observability/telemetry-coverage.md` in the same change.
+`docs/internal/observability/telemetry-coverage.md` in the same change.
 
 ## Verification
 

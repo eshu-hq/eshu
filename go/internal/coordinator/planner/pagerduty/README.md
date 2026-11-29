@@ -76,4 +76,4 @@ transitions. Provider-based fairness keys retain their prior conflict domain.
 
 - `go/internal/coordinator/README.md`
 - `docs/public/reference/source-layout.md`
-- `docs/public/observability/telemetry-coverage.md`
+- `docs/internal/observability/telemetry-coverage.md`

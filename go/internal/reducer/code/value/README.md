@@ -154,7 +154,7 @@ graph writes. Verified against `go/internal/telemetry/instruments.go` (no
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
 - `go/internal/reducer/code/taint/README.md` — the direct (non-fixpoint) sibling this package writes through
-- `docs/public/observability/telemetry-coverage.md` — the coverage rows for `code_interproc_evidence`
+- `docs/internal/observability/telemetry-coverage.md` — the coverage rows for `code_interproc_evidence`
 
 **Package-clause rename addendum (same issue #6061):** the package clause
 changed from `valueflow` to `value`, and every exported `ValueFlow*`

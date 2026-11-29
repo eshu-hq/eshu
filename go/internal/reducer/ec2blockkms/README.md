@@ -89,4 +89,4 @@ completion log carries per-stage `load` / `derive` / `retract` / `graph_write`
 - `go/internal/reducer/cloudjoin/README.md`
 - `go/internal/reducer/gpphase/README.md`
 - `go/internal/reducer/schemadecode/README.md`
-- `docs/public/observability/telemetry-coverage.md`
+- `docs/internal/observability/telemetry-coverage.md`

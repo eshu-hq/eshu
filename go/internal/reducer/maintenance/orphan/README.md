@@ -56,4 +56,4 @@ which the unreleased lease expires server-side.
 
 ## Related docs
 
-- `docs/public/observability/telemetry-coverage.md`
+- `docs/internal/observability/telemetry-coverage.md`

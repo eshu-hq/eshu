@@ -87,7 +87,7 @@ None. This package declares plain data types and one pure key-derivation
 function; it performs no I/O and registers no metric, span, or log field. The
 supply-chain-impact handler's instrumentation is unchanged by this move and
 stays at the reducer root. See the `No-Observability-Change` rows for this
-package's files in `docs/public/observability/telemetry-coverage.md`.
+package's files in `docs/internal/observability/telemetry-coverage.md`.
 
 ## Gotchas / invariants
 
@@ -146,4 +146,4 @@ supports a performance claim in either direction, which is the point.
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
 - `go/internal/reducer/supplychain/core/index.go` — the orchestration functions that read these DTOs
-- `docs/public/observability/telemetry-coverage.md` — the coverage rows for these files
+- `docs/internal/observability/telemetry-coverage.md` — the coverage rows for these files

@@ -112,7 +112,7 @@ See `doc.go` for the full godoc contract.
 ## Related docs
 
 - Intake package contract: `go/internal/webhook/intake/AGENTS.md`
-- Provider edge and recovery: `docs/public/operate/webhook-satellite-roll-forward.md`
+- Provider edge and recovery: `docs/internal/runbooks/webhook-satellite-roll-forward.md`
   (the in-tree listener was removed in #8876; the edge is served by
   `eshu-hq/eshu-webhook`)
 - Runtime map: `docs/public/deployment/service-runtimes-core.md`

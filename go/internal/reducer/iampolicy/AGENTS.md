@@ -66,7 +66,7 @@ domain; only the shared half comes here.
 - **`verify-package-docs.sh`** — this directory must keep `doc.go`, `README.md`
   and `AGENTS.md`. It checks only that the files exist, not that they are true.
 - **`verify-telemetry-coverage.sh`** — any new file under the reducer tree needs
-  a row in `docs/public/observability/telemetry-coverage.md`. This package
+  a row in `docs/internal/observability/telemetry-coverage.md`. This package
   registers no instrument, so its rows carry a `No-Observability-Change:`
   marker. Do not invent a metric that is absent from
   `go/internal/telemetry/instruments.go`.

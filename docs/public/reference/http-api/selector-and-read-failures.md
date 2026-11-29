@@ -363,7 +363,7 @@ node), which the route matches exactly. `GET /api/v0/investigations/services/{se
 A candidate marked `legacy_id: true` is a leftover from the identity change:
 its id is the name-only handle `workload:<name>`, so it is not the live
 workload; choose a scoped candidate. See the
-[retirement runbook](../../operate/legacy-workload-retirement-runbook.md). A
+[retirement runbook](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/legacy-workload-retirement-runbook.md). A
 scoped candidate carries no `legacy_id` field. The marker checks only the id
 shape; the runbook's dry run decides whether the node is safe to retire. The
 marker is information only: the route still answers `409` and does not pick

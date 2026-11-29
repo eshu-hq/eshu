@@ -50,7 +50,7 @@ moved in verbatim from root -- see README.md's Move evidence.
 - This family declares NO span or tracer (unlike `freshness`, `language`, or
   `incident`'s `tracing.HandlerTracer` seam) -- neither before nor after
   this move. Do not add one without checking whether root's telemetry
-  contract (`docs/public/observability/telemetry-coverage.md`) expects one;
+  contract (`docs/internal/observability/telemetry-coverage.md`) expects one;
   `BuildTruthEnvelope`'s capability/basis/level metadata is this family's
   only per-request signal.
 - `investigation_workflow.go`/`investigation_workflow_catalog.go` (package

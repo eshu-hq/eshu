@@ -108,4 +108,4 @@ instead, and both handlers' runs stay covered by
 
 - [Reducer package](../README.md)
 - [AWS relationship edge materialization design](../../../../docs/internal/aws-relationship-edge-materialization-design.md)
-- [Telemetry coverage](../../../../docs/public/observability/telemetry-coverage.md)
+- [Telemetry coverage](../../../../docs/internal/observability/telemetry-coverage.md)

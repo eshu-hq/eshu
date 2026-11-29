@@ -151,17 +151,14 @@ not to Ọ̀rúnmìlà, and no component is named after him.
 - [How Eshu proves itself](how-eshu-proves-itself.md) — the umbrella story:
   where Ifá fits next to the golden-corpus gate, perfcontract, and telemetry
   coverage.
-- [Run the proof suite](../guides/run-the-proof-suite.md) — `make prove` and
-  `make pre-pr`, what each selects, and how to read the output.
-- [Add an Odù](../guides/add-an-odu.md) — the seven-step checklist for
-  contributing a new conformance case.
-- [Debug a failing gate](../guides/debug-a-failing-gate.md) — per-gate triage
-  for all six Ifá CI gates.
 - [CI gates reference](../reference/ci-gates.md) — every registered gate,
   generated from `specs/ci-gates.v1.yaml`.
 - [Ifá CLI reference](../reference/ifa-cli.md) — the seven `ifa` verbs, their
   flags, and one real invocation each.
 - [Scale slots and the perf contract](../reference/scale-slots-and-perf-contract.md)
   — the scale-lab taxonomy Ifá adopts and which slots are hermetic.
-- [Prove a change](../tutorials/prove-a-change.md) — a real edit that turns a
-  hermetic Ifá gate red, then green.
+- Maintainer conformance guides in the repository:
+  [`docs/internal/testing/run-the-proof-suite.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/run-the-proof-suite.md),
+  [`docs/internal/testing/add-an-odu.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/add-an-odu.md),
+  [`docs/internal/testing/debug-a-failing-gate.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/debug-a-failing-gate.md),
+  and [`docs/internal/testing/prove-a-change.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/prove-a-change.md).

@@ -190,8 +190,8 @@ func run() error {
 		// family). The schema filename is the dotted kind plus the version
 		// suffix; a dot in a filename is valid and needs no transform.
 		// ci.job, ci.pipeline_definition, and ci.warning are emitted but have
-		// no reducer decode call today, so they are NOT typed (cicdrun/v1
-		// AGENTS.md).
+		// no reducer decode call today, so they are NOT typed
+		// (cicdrun/v1/README.md).
 		{name: "ci.run.v1.schema.json", generate: schemagen.CICDRunSchema},
 		{name: "ci.artifact.v1.schema.json", generate: schemagen.CICDArtifactSchema},
 		{name: "ci.environment_observation.v1.schema.json", generate: schemagen.CICDEnvironmentObservationSchema},

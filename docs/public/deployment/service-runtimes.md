@@ -53,7 +53,7 @@ Long-running HTTP runtimes expose the shared admin surface:
   `/admin/replay-collector-generations` only on runtimes configured with the
   recovery handler
 - `/admin/retire-legacy-workloads` only on the resolution engine (reducer); see
-  the [leftover retirement runbook](../operate/legacy-workload-retirement-runbook.md)
+  the [leftover retirement runbook](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/legacy-workload-retirement-runbook.md)
 
 Pod readiness gates on the migration ledger. Every Eshu runtime workload
 with a `readinessProbe` probes `/readyz`, which includes the `status_schema` check

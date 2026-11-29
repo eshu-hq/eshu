@@ -14,7 +14,7 @@
 # the row also names a bogus eshu_dp_ metric. Must fail: the cell does not
 # start with the marker, so the bogus name has to be registered.
 case_marker_mixed_bogus="$(init_repo case-marker-mixed-bogus)"
-cat >>"${case_marker_mixed_bogus}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_marker_mixed_bogus}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 | mixed stage | go/internal/reducer/service.go:3 | `eshu_dp_queue_claim_duration_seconds` plus No-Observability-Change: helper moved verbatim, still counted by `eshu_dp_ghost_metric_total` | reducer runtime |
 MD
 git -C "${case_marker_mixed_bogus}" add .
@@ -24,7 +24,7 @@ expect_fail "fails when a mid-cell marker row names an unregistered metric" "${c
 # Case M2: the marker sits in the category cell, not the metric cell, next to
 # a bogus metric in the metric cell. Must fail for the same reason.
 case_marker_other_cell="$(init_repo case-marker-other-cell)"
-cat >>"${case_marker_other_cell}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_marker_other_cell}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 | other-cell stage | go/internal/reducer/service.go:3 | `eshu_dp_ghost_metric_total` | No-Observability-Change: reducer runtime |
 MD
 git -C "${case_marker_other_cell}" add .
@@ -34,7 +34,7 @@ expect_fail "fails when the marker is outside the metric cell and the metric is 
 # Case M3: the same mid-cell marker row, but every metric it names is
 # registered. Must pass: the stricter filter rejects only unregistered names.
 case_marker_mixed_clean="$(init_repo case-marker-mixed-clean)"
-cat >>"${case_marker_mixed_clean}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_marker_mixed_clean}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 | mixed clean stage | go/internal/reducer/service.go:3 | `eshu_dp_queue_claim_duration_seconds` plus No-Observability-Change: helper moved verbatim, still counted by `eshu_dp_reducer_run_duration_seconds` | reducer runtime |
 MD
 git -C "${case_marker_mixed_clean}" add .
@@ -44,7 +44,7 @@ expect_pass "passes when a mid-cell marker row names only registered metrics" "$
 # Case M4: the marker starts the metric cell without a leading backtick and
 # retires a name that is not registered. Must pass: the supported bare form.
 case_marker_bare="$(init_repo case-marker-bare)"
-cat >>"${case_marker_bare}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_marker_bare}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 | bare marker stage | go/internal/reducer/service.go:3 | No-Observability-Change: retired eshu_dp_retired_counter_total no longer emits | reducer runtime |
 MD
 git -C "${case_marker_bare}" add .
@@ -54,7 +54,7 @@ expect_pass "passes when the marker starts the metric cell without a backtick" "
 # Case M5 (#9790 review): the marker starts the metric cell, but the category
 # cell names a bogus eshu_dp_ metric. Must fail: only the metric cell is exempt.
 case_marker_first_later_bogus="$(init_repo case-marker-first-later-bogus)"
-cat >>"${case_marker_first_later_bogus}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_marker_first_later_bogus}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 | marker-first stage | go/internal/reducer/service.go:3 | `No-Observability-Change: retired counter prose only` | reducer runtime (see eshu_dp_ghost_metric_total) |
 MD
 git -C "${case_marker_first_later_bogus}" add .
@@ -64,7 +64,7 @@ expect_fail "fails when a marker-first row names an unregistered metric outside 
 # Case M6: the marker starts the metric cell and that cell retires a bogus
 # name. Must pass: retirement prose in the metric cell stays exempt.
 case_marker_first_retired="$(init_repo case-marker-first-retired)"
-cat >>"${case_marker_first_retired}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_marker_first_retired}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 | marker-first retired | go/internal/reducer/service.go:3 | `No-Observability-Change: eshu_dp_retired_counter_total was removed; eshu_dp_queue_claim_duration_seconds still covers the path` | reducer runtime |
 MD
 git -C "${case_marker_first_retired}" add .
@@ -74,7 +74,7 @@ expect_pass "passes when a marker-first row retires an unregistered name inside 
 # Case M7: the marker starts the metric cell and the category cell names only
 # registered metrics. Must pass.
 case_marker_first_later_clean="$(init_repo case-marker-first-later-clean)"
-cat >>"${case_marker_first_later_clean}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_marker_first_later_clean}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 | marker-first clean | go/internal/reducer/service.go:3 | `No-Observability-Change: no new signal` | reducer runtime (see eshu_dp_reducer_run_duration_seconds) |
 MD
 git -C "${case_marker_first_later_clean}" add .
@@ -85,7 +85,7 @@ expect_pass "passes when a marker-first row names only registered metrics outsid
 # The first is marker-first; the second names a bogus metric in its own metric
 # cell. Must fail: a row separator ends the exemption.
 case_marker_glued_bogus="$(init_repo case-marker-glued-bogus)"
-cat >>"${case_marker_glued_bogus}/docs/public/observability/telemetry-coverage.md" <<'MD'
+cat >>"${case_marker_glued_bogus}/docs/internal/observability/telemetry-coverage.md" <<'MD'
 | glued first | go/internal/reducer/service.go:3 | `No-Observability-Change: prose only` | reducer runtime || glued second | go/internal/reducer/service.go:4 | `eshu_dp_ghost_metric_total` | reducer runtime |
 MD
 git -C "${case_marker_glued_bogus}" add .

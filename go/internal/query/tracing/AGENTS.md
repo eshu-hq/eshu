@@ -39,7 +39,7 @@ functions; almost every change here is a contract change.
 ## Common changes
 
 Adding an attribute: update `StartHandlerSpanWith`, the Telemetry section of
-`README.md`, and the row in `docs/public/observability/telemetry-coverage.md`.
+`README.md`, and the row in `docs/internal/observability/telemetry-coverage.md`.
 Confirm the label set stays low-cardinality; a per-request value here multiplies
 across every query route.
 

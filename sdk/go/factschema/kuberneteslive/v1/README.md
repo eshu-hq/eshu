@@ -42,7 +42,7 @@ Standalone: no struct in this package imports anything beyond the Go
 standard library's implicit `encoding/json` struct-tag contract (there is no
 explicit import — every field decodes/encodes through plain JSON tags, no
 custom `UnmarshalJSON`/`MarshalJSON`). This package carries no dependency on
-`go/internal/...` — see the module `AGENTS.md` for the rule.
+`go/internal/...` — see the module `README.md` for the rule.
 
 ## Required vs. optional fields, per struct
 

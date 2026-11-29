@@ -62,7 +62,7 @@ extend `platform_families_test.go` in the same change --
 
 This package emits no instrument of its own; do not invent one. If a change here
 needs a metric, add it to `go/internal/telemetry/instruments.go` first and add
-the matching row to `docs/public/observability/telemetry-coverage.md` in the
+the matching row to `docs/internal/observability/telemetry-coverage.md` in the
 same change. Per-stage timings belong in `Result.SubDurations`; counts and
 booleans belong in `Result.SubSignals`, never in `SubDurations`, whose keys the
 service layer suffixes with `_seconds`.

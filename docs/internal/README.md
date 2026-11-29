@@ -69,3 +69,28 @@ Every file in `docs/internal/design/` must belong to one of three categories:
 | Repo ecosystem | [eshu-ecosystem-repository-migration.md](design/eshu-ecosystem-repository-migration.md) | Satellite repository extraction and deployment boundary contract. |
 | Naming conventions | [naming-remediation.md](design/naming-remediation.md) | Cross-package naming and stutter-prevention rules. |
 | Logging & signals | [observability-standards.md](design/observability-standards.md) | Cross-service structured logging and signal standards. |
+
+## Maintainer Testing, Runbooks, And Observability Contracts
+
+Internal test-harness guides, QA/cutover runbooks, and CI telemetry-coverage
+matrices live here rather than on the public docs site:
+
+- **Testing and conformance guides (`docs/internal/testing/`)**
+  - [Run the proof suite](testing/run-the-proof-suite.md)
+  - [Prove a change](testing/prove-a-change.md)
+  - [Add an Odù](testing/add-an-odu.md)
+  - [Debug a failing gate](testing/debug-a-failing-gate.md)
+  - [Scoped-token MCP catalog sweep](mcp-catalog-sweep.md)
+- **QA drills and migration runbooks (`docs/internal/runbooks/`)**
+  - [QA drill window](runbooks/qa-drill-window.md)
+  - [Timed graph rebuild on QA](runbooks/graph-rebuild-qa-timed.md)
+  - [Workload identity cutover](runbooks/workload-identity-cutover-runbook.md)
+  - [Legacy workload retirement](runbooks/legacy-workload-retirement-runbook.md)
+  - [Collector cutover rollback](runbooks/collector-cutover-rollback.md)
+  - [Collector cutover rollback, direct producer](runbooks/collector-cutover-rollback-direct.md)
+  - [Collector cutover truth checks](runbooks/collector-cutover-truth-checks.md)
+  - [Webhook satellite roll forward](runbooks/webhook-satellite-roll-forward.md)
+  - [Delta-base union](runbooks/graph-delta-union.md)
+  - [Park-holder runbook](runbooks/park-holder-runbook.md)
+- **Telemetry coverage contract (`docs/internal/observability/`)**
+  - [Telemetry coverage index](observability/telemetry-coverage.md) (X1 contract enforced by `scripts/verify-telemetry-coverage.sh` and its seven sibling parts/notes). The operator Grafana dashboard stays public at `docs/public/observability/dashboards/eshu-operator-overview.json`.

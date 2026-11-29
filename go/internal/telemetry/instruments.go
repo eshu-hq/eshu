@@ -7042,7 +7042,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	}
 
 	// liveActivityQueryBuckets matches the documented file-parse-and-live-query-seconds
-	// bucket set (docs/public/observability/telemetry-coverage.md); the
+	// bucket set (docs/internal/observability/telemetry-coverage.md); the
 	// bounded live-activity query's own proof evidence (6.1ms normal shape,
 	// 12.3ms pathological shape) sits comfortably inside it.
 	liveActivityQueryBuckets := []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5}
@@ -7065,7 +7065,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	}
 
 	// repositoryFreshnessQueryBuckets matches the documented
-	// file-parse-and-live-query-seconds bucket set (docs/public/observability/telemetry-coverage.md);
+	// file-parse-and-live-query-seconds bucket set (docs/internal/observability/telemetry-coverage.md);
 	// the #5143 prove-theory-first single-scope composite read measured
 	// 2.5ms full shape against a 20k-scope/150k-work-item synthetic corpus,
 	// sitting comfortably inside it.

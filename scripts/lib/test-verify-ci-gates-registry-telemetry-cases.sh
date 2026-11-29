@@ -16,7 +16,7 @@ check_telemetry_coverage_trigger_parity() {
 		"${static_contract_workflow}"
 
 	for telemetry_trigger in \
-		'docs/public/observability/telemetry-coverage.md' \
+		'docs/internal/observability/telemetry-coverage.md' \
 		'scripts/*verify-telemetry-coverage*.sh' \
 		'scripts/lib/test-verify-telemetry-coverage-*'; do
 		require_path_line "${telemetry_coverage_gate}" "${telemetry_trigger}" \
@@ -24,7 +24,7 @@ check_telemetry_coverage_trigger_parity() {
 	done
 
 	for telemetry_input in \
-		'docs/public/observability/telemetry-coverage.md' \
+		'docs/internal/observability/telemetry-coverage.md' \
 		'scripts/verify-telemetry-coverage.sh' \
 		'scripts/test-verify-telemetry-coverage.sh'; do
 		telemetry_selection="$(

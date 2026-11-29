@@ -129,7 +129,7 @@ so it is ignored.
 A refusal looks like this in the init container log:
 
 ```text
-xmin-precheck: refusing to start schema bootstrap: 1 session(s) in database "eshu" hold backend_xmin older than 5 minutes. A CREATE INDEX CONCURRENTLY build would stall in "waiting for old snapshots" until they end; see the park-holder runbook (docs/public/operate/park-holder-runbook.md). Holders, oldest first:
+xmin-precheck: refusing to start schema bootstrap: 1 session(s) in database "eshu" hold backend_xmin older than 5 minutes. A CREATE INDEX CONCURRENTLY build would stall in "waiting for old snapshots" until they end; see the park-holder runbook (docs/internal/runbooks/park-holder-runbook.md). Holders, oldest first:
 pid=118 user=eshu app=park-holder state=active xact_start=2026-10-08 19:02:11.004+00 query=SELECT pg_sleep(86400);
 ```
 
@@ -175,7 +175,7 @@ table scan from zero every attempt. The wait is not bounded by the Job's
 while the backend keeps building. If the deadline fires first, the index stays
 INVALID. The next schema apply drops an invalid index by name before retrying
 the build, so restart promptly rather than leaving it in place. See
-[Schema bootstrap](../deployment/service-runtimes-bootstrap.md) for the full
+[Schema bootstrap](../../public/deployment/service-runtimes-bootstrap.md) for the full
 migration wait contract.
 
 ## Compare migrations from the running image
@@ -216,10 +216,10 @@ expect.
 
 ## Related pages
 
-- [Schema bootstrap](../deployment/service-runtimes-bootstrap.md) — the
+- [Schema bootstrap](../../public/deployment/service-runtimes-bootstrap.md) — the
   migration wait, retry, and advisory-lock contract the precheck sits in front
   of.
-- [Health Checks](health-checks.md) — process health, readiness, and
+- [Health Checks](../../public/operate/health-checks.md) — process health, readiness, and
   completeness.
-- [Troubleshooting](troubleshooting.md) — common symptoms and their first
+- [Troubleshooting](../../public/operate/troubleshooting.md) — common symptoms and their first
   checks.

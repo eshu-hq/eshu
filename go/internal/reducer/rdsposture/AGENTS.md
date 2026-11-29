@@ -54,7 +54,7 @@ came to exist.
   `README.md` and `AGENTS.md`. It checks only that the files exist, so it is
   not evidence the contents are true; keep them true yourself.
 - **`verify-telemetry-coverage.sh`** — any new file under the reducer tree
-  needs a row in `docs/public/observability/telemetry-coverage.md`. This
+  needs a row in `docs/internal/observability/telemetry-coverage.md`. This
   family has no metric instrument of its own; the only row naming it is the
   shared span row (`reducer.rds_posture_materialization`), which carries the
   generic `eshu_dp_postgres_query_duration_seconds` metric every reducer

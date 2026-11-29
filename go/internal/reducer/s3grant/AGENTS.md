@@ -80,7 +80,7 @@ code before writing the sentence.
   `README.md` and `AGENTS.md`. It checks only that the files exist, so it is
   not evidence the contents are true; keep them true yourself.
 - **`verify-telemetry-coverage.sh`** — any new file under the reducer tree
-  needs a row in `docs/public/observability/telemetry-coverage.md`. This
+  needs a row in `docs/internal/observability/telemetry-coverage.md`. This
   family has no metric instrument of its own and no row in that file
   (verified: zero hits); the shared
   `reducer.s3_external_principal_grant_materialization` span carries no

@@ -166,7 +166,7 @@ asserted.
   stay raw SQL permanently. No follow-up conversion issue exists or is
   needed.
 - `sdk/go/factschema/incident/v1/incident_routing.go` and
-  `sdk/go/factschema/incident/v1/AGENTS.md` document the source-fact fields
+  `sdk/go/factschema/incident/v1/README.md` document the source-fact fields
   these loaders read so the schemas keep declaring them, per
   `TestIncidentRoutingSQLProjectedFieldsAreSchemaDeclared`.
 - Any future field removal or rename in the incident source schemas that

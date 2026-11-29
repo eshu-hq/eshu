@@ -10,7 +10,7 @@ landing: false
 # Timed graph rebuild on QA
 
 This page times the procedure in
-[Rebuild the graph from facts](graph-rebuild-from-facts.md) on a real
+[Rebuild the graph from facts](../../public/operate/graph-rebuild-from-facts.md) on a real
 deployment. The Compose fixture corpus proves the mechanism runs (341 s for 67
 scopes); it says nothing about what a rebuild costs at QA size. That number is
 the recovery time the graph's sizing and its recovery objective rest on
@@ -37,7 +37,7 @@ All must hold, else NO-GO:
    the drill NO-GO again. The log line `supply chain impact winners full
    resweep recorded the contract` only corroborates the table: the instance
    that stored the full logs it, no other instance does, and logs rotate (see
-   [supply-chain impact winners telemetry](../reference/telemetry/supply-chain-impact-winners.md)).
+   [supply-chain impact winners telemetry](../../public/reference/telemetry/supply-chain-impact-winners.md)).
    Until the contract is recorded, the first full resweep is still a multi-hour
    reducer rewrite (about 6,400 s, measured on QA on 2026-11-21 under an
    earlier pin). A full records its contract in the transaction that commits
@@ -73,7 +73,7 @@ All must hold, else NO-GO:
    than the window is void: take the census again at booking. At booking, read
    the deployment environment on the reducer and confirm the poison-liveness
    auto-retry switch (see
-   [Service Runtimes](../deployment/service-runtimes.md)) is unset or false.
+   [Service Runtimes](../../public/deployment/service-runtimes.md)) is unset or false.
    If it is true, set it false before the window. That sweep re-drives old
    dead letters, and one that fails again counts in the cohort below. The timed
    stop below is defined on the rebuild cohort, not on the raw queue totals.
@@ -138,11 +138,11 @@ the drill window before the wipe.
 | Rebuild queue depth | pending 7,784; retrying 3,966; claimed 21; running 3; dead_letter 2,924; succeeded 247,924; superseded 9,734 | `GROUP BY status` on `fact_work_items` |
 
 Current standing-backlog latencies and peaks are in the Sizing section of
-[Graph Backend Operations](../reference/graph-backend-operations.md#sizing-neo4j-qa-measured).
+[Graph Backend Operations](../../public/reference/graph-backend-operations.md#sizing-neo4j-qa-measured).
 
 ## The clock
 
-From the [Performance SLO contract](../reference/performance-slo-contract.md#graph-rebuild-from-facts):
+From the [Performance SLO contract](../../public/reference/performance-slo-contract.md#graph-rebuild-from-facts):
 start when `POST /api/v0/admin/recover-generations` with `all_scopes: true`
 returns, stop when both queues are terminal — nothing in `fact_work_items`
 outside `succeeded`/`superseded`, and no `shared_projection_intents` row with
@@ -262,7 +262,7 @@ stack, not pins.
    delete `eshu-neo4j-dump`.
 3. Force schema reapply through whichever workload runs migrations in this
    environment, per the schema step in
-   [Rebuild the graph from facts](graph-rebuild-from-facts.md). Confirm it
+   [Rebuild the graph from facts](../../public/operate/graph-rebuild-from-facts.md). Confirm it
    took effect before continuing: read the migration workload's logs for
    `bootstrap.graph.(applied|force_reapply)` and require `graph schema
    applied`. `graph schema already applied` means the force-reapply variable
@@ -419,7 +419,7 @@ so a lease can still be live. Two separate bounds apply. First, the
 transaction waits up to five minutes for live leases on the affected
 generations to drain or expire (`DefaultRefinalizeDrainTimeout`); past that it
 aborts with an in-flight reducers error (see
-[If the rebuild is interrupted](graph-rebuild-from-facts.md#if-the-rebuild-is-interrupted)).
+[If the rebuild is interrupted](../../public/operate/graph-rebuild-from-facts.md#if-the-rebuild-is-interrupted)).
 Second, it waits up to 30 seconds to take the reducer claim fence
 (`DefaultRefinalizeClaimFenceRetryBudget`); past that the API answers 409
 `blocked/claim_fence_busy`. If the submit is refused for either reason, keep
@@ -434,7 +434,7 @@ size the next attempt.
 ## Evidence template
 
 Record the run where the SLO number lives
-([Performance SLO contract](../reference/performance-slo-contract.md#graph-rebuild-from-facts)):
+([Performance SLO contract](../../public/reference/performance-slo-contract.md#graph-rebuild-from-facts)):
 
 - `graph_rebuild_seconds`, corpus (scopes, `fact_records`), backend image,
   machine class, `enqueued` / `skipped_scopes`, peak Neo4j RSS and CPU during
@@ -449,7 +449,7 @@ Record the run where the SLO number lives
 
 ## Related pages
 
-- [Rebuild the graph from facts](graph-rebuild-from-facts.md) — the procedure.
-- [Graph Backend Operations](../reference/graph-backend-operations.md#sizing-neo4j-qa-measured) —
+- [Rebuild the graph from facts](../../public/operate/graph-rebuild-from-facts.md) — the procedure.
+- [Graph Backend Operations](../../public/reference/graph-backend-operations.md#sizing-neo4j-qa-measured) —
   the sizing guidance these numbers feed.
 - [QA drill window](qa-drill-window.md) — booking and roles.

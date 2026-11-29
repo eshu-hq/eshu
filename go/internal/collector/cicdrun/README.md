@@ -151,7 +151,7 @@ Collector Observability Evidence: every `ci.deployment_event` and
 `gitlab_ci_fixture.go` emits) `ghactionsruntime`'s `recordFacts` records —
 adding a new fact kind to an existing generic-by-kind counter is not a new
 signal surface, matching the `gitlab_ci_fixture.go`/`gitlab_ci_helpers.go`
-rows in `docs/public/observability/telemetry-coverage.md`.
+rows in `docs/internal/observability/telemetry-coverage.md`.
 
 Collector Deployment Evidence: no new Deployment, ServiceMonitor, port, or
 container image surface. `ci.deployment_event` collection reuses the

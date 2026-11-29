@@ -174,7 +174,7 @@ package-identity observations create reconciliation intents — so the value
 stands until the next such observation re-derives it or an operator
 re-drives it. The alert, the telemetry joining recipe, and the re-drive
 steps live in
-[the delta-union runbook](../../../../docs/public/operate/graph-delta-union.md#security-alert-reconciliation-on-a-refused-base-10193).
+[the delta-union runbook](../../../../docs/internal/runbooks/graph-delta-union.md#security-alert-reconciliation-on-a-refused-base-10193).
 The reducer-root stub tests
 `TestSecurityAlertReconciliationHandlerRefusedBaseCommitsProviderOnly` and
 `TestSecurityAlertReconciliationHandlerHealedBaseRederivesMatched` pin

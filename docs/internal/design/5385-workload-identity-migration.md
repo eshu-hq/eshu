@@ -462,7 +462,7 @@ Required tests, each RED before its change and GREEN after:
 | `eshu_dp_workload_same_name_edges` | graph-backed gauge | — | "How many cross-repo name coincidences exist?" Growth is a review prompt, not an alert |
 | `eshu_dp_workload_handle_resolution_total` | counter | `surface` (`api`, `mcp`, `reducer`), `outcome` (`exact`, `unique_by_name`, `ambiguous`, `miss`) | "Are old collectors or bookmarks failing to resolve, and where?" Rising `ambiguous` on `reducer` means a collector needs `workload_repository_id`; rising after a new repository lands is the staleness case in the compatibility doc §2.3 |
 
-Each lands with a `docs/public/observability/telemetry-coverage.md` row, per
+Each lands with a `docs/internal/observability/telemetry-coverage.md` row, per
 the `telemetry-coverage` gate. Structured logs on `ambiguous` carry the handle
 and candidate `repo_id`s; the reducer log also carries the distinct skip
 reason so `workload_handle_ambiguous` and `ambiguous_anchor` are never read as
@@ -482,6 +482,6 @@ reducer behavior: the rollback in section 3 re-materializes old ids with the old
 binary, and an automatic reaper would fight it during a mixed-version window.
 The delete is a graph production data change, so it runs only after an operator
 reviews the dry run. The statement and its safe set are described in the
-[leftover retirement runbook](../../public/operate/legacy-workload-retirement-runbook.md);
+[leftover retirement runbook](../runbooks/legacy-workload-retirement-runbook.md);
 the backend scope (Neo4j only) and the measured cost are in
 (#8795).
