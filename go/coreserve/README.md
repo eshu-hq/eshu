@@ -11,7 +11,7 @@ computes a given auth family.
 - No copied query tree, no conversion layer, no per-leaf handler forks.
   Aliases and one-line forwarders only, no logic.
 - `NewCoreServeMux` delegates to `query.NewCoreServeMux` (pure
-  delegation, no new runtime path — see the no-observability-change note
+  delegation, no new runtime path — see the `Observability:` paragraph
   in `doc.go`).
 - No secretcrypto type appears in the exported surface: `BuildAuthWiring`
   resolves the provider-config keyring inside `go/internal/core/auth` from
@@ -45,6 +45,20 @@ computes a given auth family.
   first-admin seed, or the OIDC session refresh worker: external callers
   leave the first three `CoreServeDeps` fields zero (nil/empty), and
   exactly one binary (core-api) runs startup writes and the refresh.
+- The next minor tag (pending; no tag is cut for this change) adds
+  `NewBoundedConnector` in `postgres.go`, a one-line forwarder over core's
+  bounded Postgres connector (`go/internal/storage/postgres/boundederr`),
+  the wrapper core's writer pool uses. Pass it a pgx stdlib connector and
+  hand the result to `sql.OpenDB`: each driver failure reaches the caller
+  as one fixed text per failure class (no user, database, or host), and
+  the driver error stays behind `Unwrap` for `errors.Is` and `errors.As`.
+  A nil logger uses `slog.Default`. The caller owns DSN parsing and pool
+  sizing. The pool emits core's existing `postgres.store.error` record
+  once per bounded failure on that logger, except a caller-canceled
+  request, which logs nothing; timeouts and SQLSTATE class 22 and 23
+  errors log at WARN and the rest at ERROR. This module defines no new
+  signal. `github.com/jackc/pgx/v5` is a direct require because the tests
+  drive the real pgx connector.
 - The OIDC rate limiter is per process, so each binary has its own budget,
   and traces use the `otel` global tracer.
 

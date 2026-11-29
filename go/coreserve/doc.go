@@ -15,7 +15,7 @@
 // delegates to query.NewCoreServeMux; this package adds no middleware, no
 // routes, and no runtime path of its own.
 //
-// The surface splits across five files: coreserve.go carries the serving
+// The surface splits across six files: coreserve.go carries the serving
 // seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), types.go carries
 // the provider, field, and value-type aliases an external binary needs to
 // populate the seam without importing package query (v0.2.0 adds AuthMode
@@ -28,6 +28,13 @@
 // LoadAuthBootstrapMode, NewGovernanceAuditStore,
 // NewGovernanceAuditAppender, NewInstruments, and GovernanceStatusConfigFromEnv. The builders forward to
 // go/internal/core/auth, the one implementation core-api also runs.
+// postgres.go (next minor tag, pending; no tag is cut for this change)
+// carries NewBoundedConnector, a one-line forwarder over core's bounded
+// Postgres connector (internal/storage/postgres/boundederr), the same
+// wrapper core's writer pool uses: inner must yield pgx stdlib
+// connections, a nil logger uses slog.Default, and the driver error stays
+// behind Unwrap while the caller sees one fixed text per failure class.
+// The caller owns DSN parsing and pool sizing.
 //
 // Governance posture: consumers must derive CoreServeDeps.Governance from
 // GovernanceStatusConfigFromEnv, as core-api does, and not leave it zero. The
@@ -64,8 +71,14 @@
 // module requires the go/apilib tag whose tree matches the pinned parent
 // commit; minimal version selection carries that floor to every consumer.
 //
-// No-observability-change: pure delegation, no new metric, span, log,
-// status field, env var, queue, worker, lease, batch, runtime knob, or
-// graph query. Operators keep diagnosing the auth family through the
-// existing core-api query handler spans and /readyz probe.
+// Observability: pure delegation. This package defines no new metric,
+// span, log, status field, env var, queue, worker, lease, batch, runtime
+// knob, or graph query. Operators keep diagnosing the auth family through
+// the existing core-api query handler spans and /readyz probe. A pool
+// opened over NewBoundedConnector emits core's existing
+// postgres.store.error record, once per bounded failure, on the logger
+// the caller passes, except a caller-canceled request, which logs
+// nothing. Timeouts and SQLSTATE class 22 and 23 errors log at WARN; the
+// rest log at ERROR. That record keeps the driver detail the client text
+// drops.
 package coreserve

@@ -3,7 +3,7 @@
 ## Read first
 
 1. `doc.go` — package contract: alias and forwarder discipline, v0.2.0 surface limits,
-   module discipline, and the no-observability-change note.
+   module discipline, and the observability note.
 2. `README.md` — ownership, tag sequence, and verification commands.
 3. `coreserve.go` — the serving seam: `CoreServeDeps`, `CoreAuthWiring`,
    `NewCoreServeMux`.
@@ -39,7 +39,17 @@
 7. `cookie.go` — v0.2.0 cookie-secure constants `CookieSecureAuto`,
    `CookieSecureAlways`, `CookieSecureModeEnv` and the
    `ValidateCookieSecureMode` forwarder.
-8. `serve.go` in the parent `internal/query` package — the `CoreServeDeps`,
+8. `postgres.go` — `NewBoundedConnector`, a one-line forwarder over core's
+   bounded Postgres connector (`internal/storage/postgres/boundederr`), the
+   wrapper core's writer pool uses. It lands for the next minor tag; that
+   tag is pending and no tag is cut for this change. Inner must yield pgx
+   stdlib connections, a nil logger uses `slog.Default`, and the driver
+   error stays behind `Unwrap`. The caller owns DSN parsing and pool
+   sizing; this package opens no pool. Each bounded failure emits one
+   `postgres.store.error` record on the caller's logger, except a
+   caller-canceled request, which logs nothing; timeouts and SQLSTATE
+   class 22 and 23 log at WARN, the rest at ERROR.
+9. `serve.go` in the parent `internal/query` package — the `CoreServeDeps`,
    `CoreAuthWiring`, and `NewCoreServeMux` definitions this package
    aliases. Behavior changes land there, not here.
 
@@ -47,7 +57,8 @@
 
 - **Aliases and one-line forwarders, no logic** — every exported type is a
   `=` alias and every constant a re-declaration over `internal/query` or
-  `internal/core/auth`, and every function is a one-line forward to them. No structs, no conversion
+  `internal/core/auth`, and every function is a one-line forward to them
+  or, for `NewBoundedConnector`, to `internal/storage/postgres/boundederr`. No structs, no conversion
   functions, no copied handler logic, no branching beyond the nil-provider
   guard in `NewInstruments`. A store written against these names satisfies
   the underlying query interfaces method-for-method.
@@ -67,6 +78,12 @@
   the provider-config keyring.
 - **Tests use the exported surface only** — `surface_guard_test.go` fails
   any test file that imports an `/internal/` path, because eshu-api cannot.
+- **Observability** — this package defines no metric, span, or log of its
+  own. A pool opened over `NewBoundedConnector` emits core's existing
+  `postgres.store.error` record once per bounded failure on the caller's
+  logger, except a caller-canceled request, which logs nothing. Timeouts
+  and SQLSTATE class 22 and 23 log at WARN, the rest at ERROR. That record
+  keeps the driver detail the client text drops.
 - **Per-process state** — the OIDC rate limiter budget is per binary; the
   tracer is the `otel` global. Do not paper over either here.
 - **No replace directives** — `go.mod` carries none. The parent require
