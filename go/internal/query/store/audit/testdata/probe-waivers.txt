@@ -4,8 +4,6 @@ answer_narration.status
 ask.natural_language_answer
 capability_catalog.list
 cloud_inventory.readback.list
-code_search.exact_symbol
-code_search.fuzzy_symbol
 code_search.topic_investigation
 collector_extraction_readiness.family
 collector_extraction_readiness.list

@@ -111,8 +111,16 @@ not declare. It is the layer-2 audit of the #10880 design record.
   comma-separated `FROM` list; ignores CTE names, lifecycle joins, and
   PostgreSQL system catalogs (`pg_*`, `information_schema`, schema
   introspection, not a store); and treats the winners freshness watermark as the
-  winners store. `deadSpans` drops a branch only when a boolean constant
-  really closes it, with SQL precedence (`AND` over `OR`).
+  winners store. A CTE name, with or without a column list
+  (`WITH keys(relative_path, ...) AS`), binds only an unqualified name, and
+  only inside the parenthesized span that holds its `WITH` list, or the whole
+  statement for a top-level `WITH`. Without `RECURSIVE` it binds from the end
+  of its own body, so its own body and an earlier sibling read the real
+  relation. With `RECURSIVE` it binds across its whole list, its own body
+  included. `RECURSIVE` belongs to one `WITH` list, not to the statement. A
+  schema-qualified name (`public.keys`) and a same-named relation read outside
+  the span are real reads. `deadSpans` drops a branch only when a boolean
+  constant really closes it, with SQL precedence (`AND` over `OR`).
 - It fails closed. It reports as unresolved a `fact_records` read with no
   resolvable kind, a kind bind of a type it cannot read, a CTE that shadows a
   store name, a `FROM` item it cannot parse, unbalanced parentheses, and an
@@ -173,15 +181,13 @@ honesty audit but do not count as coverage. Today that is:
 - `platform_impact.context_overview`: its repository, service, workload, entity
   inventory, bundle, and intelligence report routes read undeclared stores and
   issue fact reads the classifier reports as unresolved.
-- `code_search.exact_symbol` and `code_search.fuzzy_symbol`: the entity resolve
-  and entity context routes read a `VALUES` CTE with a column list that the
-  classifier misreads as a table.
 - `platform_impact.change_surface`, `platform_impact.pre_change`, and
-  `platform_impact.developer_change_plan`: the same misread on a request shape,
-  not a route. A topic or developer-intent body reads the code-topic statement
-  (`WITH terms(term) AS (VALUES ...)`, `content_reader_code_topic.go`), which
-  the classifier reads as `read_table:terms` plus an unresolved `content_pool`
-  read. They stay waived until #11805 fixes the classifier.
+  `platform_impact.developer_change_plan`: a request shape, not a route. A
+  topic or developer-intent body reads the code-topic statement
+  (`content_reader_code_topic.go`). Its `WITH terms(term) AS (VALUES ...)`
+  column-list CTE classifies as a local binding, but the statement also binds a
+  CTE named `content_pool`, and the shadow rule reports every CTE whose name
+  starts with `content_` as unresolved.
 - `relationship_evidence.drilldown`: its `get_repo_context` tool dispatches the
   repository context route, which reads content and the `ManifestDependencies`
   port, whose constructor takes a `*sql.DB` the `Recorder` cannot stand in for.

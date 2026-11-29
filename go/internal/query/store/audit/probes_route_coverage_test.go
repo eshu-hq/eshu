@@ -31,10 +31,6 @@ var partialHandlerCapabilities = map[string]string{
 		"the code bundle route and the service intelligence report read content, resolved relationships, " +
 		"repository refs and retirements, and the story routes issue fact_records reads whose kind is a " +
 		"function argument or a LIKE pattern, which the classifier reports as unresolved",
-	"code_search.exact_symbol": "POST /api/v0/entities/resolve with a repository selector reads a VALUES CTE " +
-		"with a column list (WITH keys(...) AS), which the classifier misreads as read_table:keys",
-	"code_search.fuzzy_symbol": "POST /api/v0/entities/resolve and GET /api/v0/entities/{entity_id}/context read " +
-		"a VALUES CTE with a column list (WITH keys(...) AS), which the classifier misreads as read_table:keys",
 	"relationship_evidence.drilldown": "its get_repo_context tool dispatches GET /api/v0/repositories/{repo_id}/context, " +
 		"which reads content and the ManifestDependencies port; that port's constructor takes a *sql.DB the Recorder " +
 		"cannot stand in for, so the route cannot be probed as production wires it",
@@ -44,13 +40,14 @@ var partialHandlerCapabilities = map[string]string{
 }
 
 // topicShapeReason is the partial reason for an impact route whose topic and
-// intent request shapes read the code-topic statement: it opens with a VALUES
-// CTE with a column list (WITH terms(term) AS), which the classifier misreads
-// as read_table:terms and then reports content_pool as unresolved (#11805).
+// intent request shapes read the code-topic statement. Its column-list CTE
+// (WITH terms(term) AS) is read as a local binding since #11805, but the
+// statement also binds a CTE named content_pool, and the shadow rule reports
+// every CTE whose name starts with content_ as unresolved.
 func topicShapeReason(route string) string {
-	return route + " with a topic or developer intent reads WITH terms(term) AS (VALUES ...) " +
-		"(query/content_reader_code_topic.go), which the classifier misreads as read_table:terms plus an " +
-		"unresolved content_pool read until #11805 is fixed"
+	return route + " with a topic or developer intent reads the code-topic statement " +
+		"(query/content_reader_code_topic.go), whose CTE named content_pool the classifier reports as " +
+		"shadowing a content store"
 }
 
 // routeCoverageExemptions lists, per capability, a route its probes may leave
