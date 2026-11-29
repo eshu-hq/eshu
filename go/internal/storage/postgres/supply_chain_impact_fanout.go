@@ -99,8 +99,9 @@ var recordSupplyChainImpactFanOutStateQuery = `
 UPDATE fact_work_items
 SET payload = ((CASE
                    WHEN NOT $6 THEN payload
-                   WHEN $5::jsonb IS NULL THEN payload - '` + supplychaincore.PayloadKeyFanOutRemaining + `'
-                   ELSE payload || jsonb_build_object('` + supplychaincore.PayloadKeyFanOutRemaining + `', $5::jsonb)
+                   WHEN $5::jsonb IS NULL THEN payload - '` + supplychaincore.PayloadKeyFanOutRemaining + `' - '` + supplychaincore.PayloadKeyFanOutSBOMRemaining + `'
+                   WHEN $12::jsonb IS NULL THEN (payload - '` + supplychaincore.PayloadKeyFanOutSBOMRemaining + `') || jsonb_build_object('` + supplychaincore.PayloadKeyFanOutRemaining + `', $5::jsonb)
+                   ELSE payload || jsonb_build_object('` + supplychaincore.PayloadKeyFanOutRemaining + `', $5::jsonb, '` + supplychaincore.PayloadKeyFanOutSBOMRemaining + `', $12::jsonb)
                END)
                || CASE WHEN $10::jsonb IS NULL THEN '{}'::jsonb
                        ELSE jsonb_build_object('` + supplychaincore.PayloadKeyFullPassMarker + `', $10::jsonb) END)
@@ -323,12 +324,20 @@ func (s SupplyChainImpactFanOutStore) UpdateFanOutState(
 		return errors.New("supply chain impact fan-out database is required")
 	}
 	var remaining any
+	var sbomRemaining any
 	if state.ReplaceRemaining && len(state.Remaining) > 0 {
 		encoded, err := json.Marshal(state.Remaining)
 		if err != nil {
 			return fmt.Errorf("marshal supply chain impact fan-out continuation: %w", err)
 		}
 		remaining = string(encoded)
+		if len(state.SBOMRemaining) > 0 {
+			encodedSBOM, err := json.Marshal(state.SBOMRemaining)
+			if err != nil {
+				return fmt.Errorf("marshal supply chain impact fan-out sbom continuation: %w", err)
+			}
+			sbomRemaining = string(encodedSBOM)
+		}
 	}
 	var expected any
 	if state.ConsumeOrigin && state.ExpectedOrigin != nil {
@@ -348,7 +357,7 @@ func (s SupplyChainImpactFanOutStore) UpdateFanOutState(
 	}
 	result, err := s.DB.ExecContext(ctx, recordSupplyChainImpactFanOutStateQuery,
 		s.now(), intent.IntentID, s.LeaseOwner, claimedAtValue(intent), remaining, state.ReplaceRemaining, state.ConsumeOrigin, expected, state.ClearOwed, marker,
-		state.ExpectedOriginIgnoresToken)
+		state.ExpectedOriginIgnoresToken, sbomRemaining)
 	if err != nil {
 		return fmt.Errorf("record supply chain impact fan-out state: %w", err)
 	}

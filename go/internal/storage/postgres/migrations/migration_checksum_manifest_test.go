@@ -584,6 +584,8 @@ var migrationShippedChecksums = map[string]string{
 	// #11800: the WHEN clause that scopes the public advisory completion
 	// guard to the transitions its function acts on.
 	"372_scanner_public_advisory_completion_guard_when.sql": "04bb8167c4f4d1fb592bfcfff9d918800d017bda5dcedc2f5ad20b41ae263480",
+	// #11743: partial expression index on sbom.component CPE 2.3 (part:vendor:product) keys.
+	"374_fact_records_sbom_component_cpe_product_idx.sql": "5ba6447b9dbdc68ce4038c1167fe2efd4f4d0c436b8489ad75e2d48bb25ef8a4",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

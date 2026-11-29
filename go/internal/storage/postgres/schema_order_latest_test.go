@@ -278,4 +278,8 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// completion guard with a WHEN clause, so a non-completion status update
 	// never enters it and needs no read on the registrations table.
 	"scanner_public_advisory_completion_guard_when",
+	// Migration 374 (#11743) adds the partial expression index on
+	// sbom.component CPE 2.3 (part:vendor:product) keys for NVD-to-SBOM
+	// arrival-order convergence (373 is held by #11492; gaps are tolerated).
+	"fact_records_sbom_component_cpe_product_idx",
 }

@@ -22,6 +22,9 @@ const (
 	// SupplyChainImpactWriteTxStatementSuppressionDiff is the suppression
 	// diff read and walk inside the write transaction.
 	SupplyChainImpactWriteTxStatementSuppressionDiff = "suppression_diff"
+	// SupplyChainImpactWriteTxStatementAffectedProductDiff is the own-scope
+	// affected_product diff read and walk inside the write transaction (#11743).
+	SupplyChainImpactWriteTxStatementAffectedProductDiff = "affected_product_diff"
 	// SupplyChainImpactWriteTxStatementAdmission is the fencing-token
 	// admission check that rejects a stale pass whole.
 	SupplyChainImpactWriteTxStatementAdmission = "admission"
@@ -64,6 +67,7 @@ func SupplyChainImpactWriteTxStatementLabels() []string {
 	return []string{
 		SupplyChainImpactWriteTxStatementConflictLock,
 		SupplyChainImpactWriteTxStatementSuppressionDiff,
+		SupplyChainImpactWriteTxStatementAffectedProductDiff,
 		SupplyChainImpactWriteTxStatementAdmission,
 		SupplyChainImpactWriteTxStatementStoredRead,
 		SupplyChainImpactWriteTxStatementFactInsert,
@@ -108,7 +112,7 @@ func registerSupplyChainImpactWriteTxStatementInstruments(meter metric.Meter, in
 	var err error
 	if inst.SupplyChainImpactWriteTxStatementDuration, err = meter.Float64Histogram(
 		"eshu_dp_supply_chain_impact_write_tx_statement_duration_seconds",
-		metric.WithDescription("Wall time of one statement group inside one supply-chain impact write transaction, by statement (closed set: conflict_lock, suppression_diff, admission, stored_read, fact_insert, supports_upsert, winners_capture, retract, supports_delete, recovery_read, pass_state, go_evidence_close, commit) and outcome (committed, rolled_back). The fact_insert sample is one pass-level aggregate no matter how many bulk-insert chunks the pass took, and the commit sample is timed on every pass. A rolled-back pass records the groups that ran before the failure. Use the committed fact_insert and commit series to split the write_findings tail."),
+		metric.WithDescription("Wall time of one statement group inside one supply-chain impact write transaction, by statement (closed set: conflict_lock, suppression_diff, affected_product_diff, admission, stored_read, fact_insert, supports_upsert, winners_capture, retract, supports_delete, recovery_read, pass_state, go_evidence_close, commit) and outcome (committed, rolled_back). The fact_insert sample is one pass-level aggregate no matter how many bulk-insert chunks the pass took, and the commit sample is timed on every pass. A rolled-back pass records the groups that ran before the failure. Use the committed fact_insert and commit series to split the write_findings tail."),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(supplyChainImpactWriteTxStatementBuckets...),
 	); err != nil {

@@ -117,7 +117,8 @@ rules, the outcomes, and the open residual are in
   `eshu_dp_supply_chain_impact_pass_total`; the success log carries `scope_id`
   and the `scoped_cve_count`, `scoped_evidence_envelopes`, `fanout_replay_cleared` sub-signals.
 - A claim reopens at most 256 holders; the rest is stored as `fanout_remaining`
-  on the committing item and drained by its next claims.
+  on the committing item (with the SBOM-product subset mirrored in
+  `fanout_sbom_remaining`, #11743) and drained by its next claims.
 - A continuation survives its scope's next generation (#10060): the claim-time
   supersede sweep spares a non-marker `supply_chain_impact` row that still
   carries `fanout_remaining` or `fanout_owed`, and the reducer runtime's
@@ -146,30 +147,11 @@ rules, the outcomes, and the open residual are in
 
 ## Suppression-only changes (#10019)
 
-A `cve_id`-scoped operator suppression reaches no distro record, so the
-operator pass writes no finding row of its own and the changed-row set is
-empty. The writer diffs the pass's suppression facts against the newest
-admitted older generation whose fan-out debt is cleared
-(`suppression_diff.go`, `suppression_walk.go`, wired in
-`suppression_fanout_wire.go`), walking adjacent activated pairs up to the K=4
-pair cap (`walk_truncated` counts the unwalked tail, which stays on each
-holder's own cadence, and KEV/EPSS facts cannot join by construction). The
-changed suppressions' CVE ids union into `ChangedCVEIDs` before the owed
-marker is recorded, so a suppression-only change still sets the marker and
-reopens the holders through the same edge, with `cause="suppression"`. A
-pass whose own facts hold no suppression issues no new statement; a duplicate
-or clean-retry delivery of an admitted generation names nothing and reopens
-nobody; a pending generation fails closed with the existing
-`generation_activation_not_ready` error. The successor's baseline is the
-newest admitted generation whose owed marker is cleared, so a newer
-generation that activates before the continuation drains covers the owed
-range again instead of trusting it. Signals: `…_suppression_diff_total`
-(`outcome`, `baseline`), `…_diff_duration_seconds`,
-`…_walk_truncated_total`, `…_no_identity_scope_total`, the
-`supply_chain_impact.suppression_diff` span, the result sub-signals
-`suppression_diff_rows`, `suppression_diff_cve_ids`, and
-`suppression_diff_no_identity_scope`, and the `supply chain impact suppression
-diff` log line. Design: #10019.
+A `cve_id`-scoped operator suppression reaches no distro record, so the operator pass writes no finding row of its own and the changed-row set is empty. The writer diffs the pass's suppression facts against the newest admitted older generation whose fan-out debt is cleared (`suppression_diff.go`, `suppression_walk.go`, wired in `suppression_fanout_wire.go`), walking adjacent activated pairs up to the K=4 pair cap (`walk_truncated` counts the unwalked tail, which stays on each holder's own cadence, and KEV/EPSS facts cannot join by construction). The changed suppressions' CVE ids union into `ChangedCVEIDs` before the owed marker is recorded, so a suppression-only change still sets the marker and reopens the holders through the same edge, with `cause="suppression"`. A pass whose own facts hold no suppression issues no new statement; a duplicate or clean-retry delivery of an admitted generation names nothing and reopens nobody; a pending generation fails closed with the existing `generation_activation_not_ready` error. The successor's baseline is the newest admitted generation whose owed marker is cleared, so a newer generation that activates before the continuation drains covers the owed range again instead of trusting it. Signals: `…_suppression_diff_total` (`outcome`, `baseline`), `…_diff_duration_seconds`, `…_walk_truncated_total`, `…_no_identity_scope_total`, the `supply_chain_impact.suppression_diff` span, the result sub-signals `suppression_diff_rows`, `suppression_diff_cve_ids`, and `suppression_diff_no_identity_scope`, and the `supply chain impact suppression diff` log line. Design: #10019.
+
+## SBOM-product convergence
+
+An NVD scope carrying `vulnerability.cve` and wildcard `vulnerability.affected_product` rows holds no owned anchors, so its pass writes zero finding rows of its own. Following the `#10019` pattern, the writer diffs own-scope `vulnerability.affected_product` rows against the newest prior admitted generation with cleared fan-out debt (`runAffectedProductDiff` in `suppression_walk.go`, wired in `writer_retract.go`, gated to scopes carrying `vulnerability.affected_product` or CVE-only without `vulnerability.affected_package`), returning zero diff on unchanged rescans and failing closed on pending generations. Changed, added, or removed `affected_product` CVE ids union into `ChangedCVEIDs`, `IdentityChangedCVEIDs`, `AffectedProductCVEIDs`, and `fanout_owed` inside the writer transaction (and pass through a stamped one-hop first pass like `SuppressionCVEIDs`). Retracted or narrowed products therefore reopen existing finding holders through `FindHolderScopes` to retract stale copies, while added or modified non-unbounded vulnerable CPE 2.3 rows query `SBOMProductHolderReader.FindSBOMProductHolderCandidates` (`fact_records_sbom_component_cpe_product_idx`, migration 374), filter candidates in Go with `componentMatchesAffectedProduct` and `componentProbesReachAffectedProduct`, prefilter and reopen matching SBOM scopes with the unbounded sentinel stamp (`["*"]`) so queued sibling-CVE scoped passes widen cleanly, and persist overflow SBOM holders past the 256-holder cap in `fanout_sbom_remaining` alongside `fanout_remaining` (`fanout_lists.go`, `supply_chain_impact_fanout.go`) so continuation claims preserve sentinel prefiltering and reopen semantics. Passes report `fanout_sbom_product_keys`, `fanout_sbom_product_holders`, `affected_product_diff_rows`, `affected_product_diff_cve_ids`, `affected_product_diff_statements`, and `affected_product_diff_walk_truncated` sub-signals, emit the structured `supply chain impact affected product diff` INFO log line for non-skipped decisions, and time `runAffectedProductDiff` under `statement="affected_product_diff"` on `eshu_dp_supply_chain_impact_write_tx_statement_duration_seconds`. Design: `docs/internal/design/11098-product-version-range-matching.md`.
 
 ## Enrichment refresh (#9878)
 

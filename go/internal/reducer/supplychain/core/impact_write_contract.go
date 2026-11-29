@@ -6,6 +6,8 @@ package core
 import (
 	"context"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // SupplyChainImpactWrite carries findings for durable publication.
@@ -105,6 +107,14 @@ type SupplyChainImpactWriteResult struct {
 	// still fans these out: a stamped first pass of an operator generation
 	// would otherwise admit without fanning out.
 	SuppressionCVEIDs []string
+	// AffectedProductCVEIDs are the CVEs whose vulnerability.affected_product
+	// rows were added, modified, or removed since the newest prior admitted
+	// generation whose owed fan-out cleared (#11743). Real NVD scopes carry no
+	// owned finding anchors, so their passes write zero finding rows; unioning
+	// these CVE ids into ChangedCVEIDs, IdentityChangedCVEIDs, and fanout_owed
+	// lets fanOutHolders discover matching SBOM scopes and reopen existing
+	// holders on retractions without rescanning unchanged generations.
+	AffectedProductCVEIDs []string
 	// TouchedGroupIDs are the advisory-group ids (#10411), sorted and
 	// de-duplicated, of every finding row this pass changed: each changed
 	// or retracted row keyed by its CVE id, or by its advisory id when it
@@ -130,6 +140,9 @@ type SupplyChainImpactWriteResult struct {
 	// suppressionDiff is the pass's suppression diff report for the
 	// handler's signals: action, baseline, counts, and duration.
 	suppressionDiff suppressionDiffReport
+	// affectedProductDiff is the pass's own-scope affected_product diff report
+	// for the handler's signals and structured log (#11743).
+	affectedProductDiff affectedProductDiffReport
 	// RecoveryCVEIDs are the CVE ids of every active and tombstoned finding row
 	// the scope holds at this generation. Set only when the write asked for
 	// Recovery.
@@ -174,6 +187,11 @@ type SupplyChainImpactWriteResult struct {
 	// enrichmentOrigin is set by the handler (withFanOutOrigin) when the
 	// pass's own scope facts include an EPSS or KEV kind. Writers never set it.
 	enrichmentOrigin bool
+	// fanOutAffectedProducts carries the committing pass's own-scope vulnerable
+	// CPE 2.3 affected_product rows for NVD-to-SBOM arrival-order convergence
+	// (#11743). Set by the handler through withFanOutAffectedProducts; writers
+	// never set it.
+	fanOutAffectedProducts []supplychainmodel.AffectedProduct
 }
 
 // SupplyChainImpactWriter persists reducer-owned impact findings.
@@ -188,4 +206,10 @@ func (r SupplyChainImpactWriteResult) mergeSubSignals(subSignals map[string]floa
 	subSignals["findings_retracted"] = float64(r.FactsRetracted)
 	subSignals["scope_pass_state_stale_skipped"] = boolSignal(r.PassStateSkipped)
 	r.StaleCopyRepairs.mergeSubSignals(subSignals)
+	if r.suppressionDiff.decided() {
+		r.suppressionDiff.mergeSubSignals(subSignals)
+	}
+	if r.affectedProductDiff.decided() {
+		r.affectedProductDiff.mergeSubSignals(subSignals)
+	}
 }

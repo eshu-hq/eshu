@@ -446,6 +446,7 @@ func (h SupplyChainImpactHandler) writeFindingsWithSuppressionDiff(ctx context.C
 	diffCtx, diffSpan := suppressionDiffSpanForWrite(h, ctx, intent, write)
 	writeResult, err := h.Writer.WriteSupplyChainImpactFindings(diffCtx, write)
 	h.emitSuppressionDiff(ctx, intent, writeResult.suppressionDiff)
+	h.emitAffectedProductDiff(ctx, intent, writeResult.affectedProductDiff)
 	finishSuppressionDiffSpan(diffSpan, writeResult.suppressionDiff)
 	if err != nil {
 		h.countSuppressionDiffFailClosed(ctx, write, err)

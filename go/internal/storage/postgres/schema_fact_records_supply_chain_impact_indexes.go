@@ -67,6 +67,27 @@ CREATE INDEX IF NOT EXISTS fact_records_vuln_pkg_eco_scope_gen_active_idx
     )
     WHERE fact_kind = 'vulnerability.affected_package'
       AND is_tombstone = FALSE;
+
+-- #11743: the CPE 2.3 (part:vendor:product) key index backing NVD-to-SBOM
+-- arrival-order convergence (FindSBOMProductHolderCandidatesQuery). Migration
+-- 374 builds it concurrently on existing deployments; the expression and
+-- predicate must stay byte-identical to SBOMComponentCPEProductKeyExpr or the
+-- planner cannot prove the partial index under generic plans.
+CREATE INDEX IF NOT EXISTS fact_records_sbom_component_cpe_product_idx
+    ON fact_records (
+        ((CASE
+            WHEN strpos(payload->>'cpe', '\') = 0 THEN
+                CASE WHEN lower(left(btrim(payload->>'cpe'), 8) COLLATE "C") = 'cpe:2.3:'
+                     THEN lower(split_part(btrim(payload->>'cpe'), ':', 3) || ':' || split_part(btrim(payload->>'cpe'), ':', 4) || ':' || split_part(btrim(payload->>'cpe'), ':', 5) COLLATE "C")
+                END
+            ELSE substring(lower(btrim(payload->>'cpe') COLLATE "C") FROM '^cpe:2\.3:((?:\\.|[^:\\])+:(?:\\.|[^:\\])+:(?:\\.|[^:\\])+):')
+        END) COLLATE "default"),
+        scope_id,
+        generation_id
+    )
+    WHERE fact_kind = 'sbom.component'
+      AND is_tombstone = FALSE
+      AND COALESCE(payload->>'cpe', '') <> '';
 ` + supplyChainImpactForeignMemberTokensFunctionSQL + supplyChainImpactForeignMemberTokensIndexSQL
 
 // SupplyChainImpactForeignMemberTokensFunction is the versioned name of the

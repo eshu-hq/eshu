@@ -20,7 +20,7 @@ import (
 
 // TestWriteTxStatementLabelSetIsClosed pins the arbiter's closed per-statement
 // label set for eshu_dp_supply_chain_impact_write_tx_statement_duration_seconds:
-// exactly these 13 statements, these spellings, no scope, generation, CVE,
+// exactly these 14 statements, these spellings, no scope, generation, CVE,
 // fact-id or repository label. A rename or an addition fails here first.
 func TestWriteTxStatementLabelSetIsClosed(t *testing.T) {
 	t.Parallel()
@@ -28,6 +28,7 @@ func TestWriteTxStatementLabelSetIsClosed(t *testing.T) {
 	got := []string{
 		telemetry.SupplyChainImpactWriteTxStatementConflictLock,
 		telemetry.SupplyChainImpactWriteTxStatementSuppressionDiff,
+		telemetry.SupplyChainImpactWriteTxStatementAffectedProductDiff,
 		telemetry.SupplyChainImpactWriteTxStatementAdmission,
 		telemetry.SupplyChainImpactWriteTxStatementStoredRead,
 		telemetry.SupplyChainImpactWriteTxStatementFactInsert,
@@ -41,7 +42,7 @@ func TestWriteTxStatementLabelSetIsClosed(t *testing.T) {
 		telemetry.SupplyChainImpactWriteTxStatementCommit,
 	}
 	want := []string{
-		"conflict_lock", "suppression_diff", "admission", "stored_read",
+		"conflict_lock", "suppression_diff", "affected_product_diff", "admission", "stored_read",
 		"fact_insert", "supports_upsert", "winners_capture", "retract",
 		"supports_delete", "recovery_read", "pass_state", "go_evidence_close",
 		"commit",
@@ -179,7 +180,7 @@ func TestCommittedPassAccumulatesOneSamplePerStatement(t *testing.T) {
 		}
 	}
 	wantPresent := []string{
-		"conflict_lock", "suppression_diff", "admission", "stored_read",
+		"conflict_lock", "suppression_diff", "affected_product_diff", "admission", "stored_read",
 		"supports_upsert", "winners_capture", "retract",
 		"recovery_read", "pass_state", "go_evidence_close",
 		"commit",
@@ -267,7 +268,7 @@ func TestRolledBackPassKeepsPartialStatementTimings(t *testing.T) {
 	// The retraction ran and failed, so its sample stays: the failed
 	// statement's duration is what explains the rollback. PR-C2 removed the
 	// fact bulk insert, so fact_insert joins the never-reached set.
-	for _, statement := range []string{"conflict_lock", "suppression_diff", "admission", "stored_read", "supports_upsert", "winners_capture", "retract"} {
+	for _, statement := range []string{"conflict_lock", "suppression_diff", "affected_product_diff", "admission", "stored_read", "supports_upsert", "winners_capture", "retract"} {
 		if !present[statement] {
 			t.Fatalf("rolled-back pass dropped the sample for %q, want the statements that ran", statement)
 		}
@@ -350,7 +351,7 @@ func TestWriterEmitsStatementTimingsOnCommitAndRollback(t *testing.T) {
 	}
 	committed := statementPoints(t, committedReader)
 	wantCommitted := []string{
-		"conflict_lock", "suppression_diff", "admission", "stored_read",
+		"conflict_lock", "suppression_diff", "affected_product_diff", "admission", "stored_read",
 		"supports_upsert", "retract", "recovery_read", "pass_state",
 		"go_evidence_close", "commit",
 	}
@@ -383,7 +384,7 @@ func TestWriterEmitsStatementTimingsOnCommitAndRollback(t *testing.T) {
 			t.Fatalf("statement %q outcomes = %v, want exactly one rolled_back observation", statement, byOutcome)
 		}
 	}
-	for _, statement := range []string{"conflict_lock", "suppression_diff", "admission", "stored_read", "supports_upsert", "retract", "recovery_read", "pass_state"} {
+	for _, statement := range []string{"conflict_lock", "suppression_diff", "affected_product_diff", "admission", "stored_read", "supports_upsert", "retract", "recovery_read", "pass_state"} {
 		if _, ok := rolled[statement]; !ok {
 			t.Fatalf("no rolled_back sample for entered statement %q", statement)
 		}

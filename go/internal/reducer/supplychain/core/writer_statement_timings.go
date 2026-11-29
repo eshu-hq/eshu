@@ -23,12 +23,13 @@ import (
 // and, for a recovery write, every CVE the scope's rows name. suppressionCVEs
 // are the changed suppressions' CVEs (#10019); suppression is the diff report.
 type supplyChainImpactTxOutcome struct {
-	retracted       int
-	changedCVEs     []string
-	derivedCVEs     []string
-	recoveryCVEs    []string
-	rekey           RekeyReport
-	suppressionCVEs []string
+	retracted           int
+	changedCVEs         []string
+	derivedCVEs         []string
+	recoveryCVEs        []string
+	rekey               RekeyReport
+	suppressionCVEs     []string
+	affectedProductCVEs []string
 	// touchedGroups are the coalesced advisory-group ids (#10411) the
 	// pass's changed rows, changed suppressions, and (on recovery) every
 	// stored row name. See SupplyChainImpactWriteResult.TouchedGroupIDs.
@@ -37,6 +38,7 @@ type supplyChainImpactTxOutcome struct {
 	// touchedGroups judged on the identity digest (D7, fanout_identity_gate.go).
 	identityChangedCVEs, identityTouchedGroups []string
 	suppression                                suppressionDiffReport
+	affectedProductDiff                        affectedProductDiffReport
 	// passStateSkipped reports the generation fence held (#10422): the
 	// pass's generation was stale, so the per-scope pass-state row was
 	// left untouched.
@@ -66,6 +68,7 @@ type supplyChainImpactTxStatement int
 const (
 	supplyChainImpactTxStmtConflictLock supplyChainImpactTxStatement = iota
 	supplyChainImpactTxStmtSuppressionDiff
+	supplyChainImpactTxStmtAffectedProductDiff
 	supplyChainImpactTxStmtAdmission
 	supplyChainImpactTxStmtStoredRead
 	supplyChainImpactTxStmtFactInsert
@@ -85,6 +88,7 @@ const (
 var supplyChainImpactTxStatementLabels = [supplyChainImpactTxStmtCount]string{
 	telemetry.SupplyChainImpactWriteTxStatementConflictLock,
 	telemetry.SupplyChainImpactWriteTxStatementSuppressionDiff,
+	telemetry.SupplyChainImpactWriteTxStatementAffectedProductDiff,
 	telemetry.SupplyChainImpactWriteTxStatementAdmission,
 	telemetry.SupplyChainImpactWriteTxStatementStoredRead,
 	telemetry.SupplyChainImpactWriteTxStatementFactInsert,
@@ -182,6 +186,21 @@ func commitSupplyChainImpactRows(
 	outcome, err := commitSupplyChainImpactRowsTimed(ctx, tx, write, rows, meta, payloads, protected, hasProtected, now, &timings)
 	outcome.statements = timings
 	return outcome, err
+}
+
+// runTimedAffectedProductDiff runs the own-scope affected_product diff inside
+// tx and folds its wall time and diff-row count into timings (#11743).
+func runTimedAffectedProductDiff(
+	ctx context.Context,
+	tx SupplyChainImpactTx,
+	write SupplyChainImpactWrite,
+	timings *supplyChainImpactTxStatementTimings,
+) (affectedProductDiffReport, error) {
+	started := time.Now()
+	rep, err := runAffectedProductDiff(ctx, tx, write.ScopeID, write.GenerationID,
+		write.ScopeFactKinds, write.Recovery, write.SuppressionDiffTimeout)
+	timings.add(supplyChainImpactTxStmtAffectedProductDiff, time.Since(started), int64(rep.rows))
+	return rep, err
 }
 
 // captureTimedWinnersDirtyKeys stages the identifiers the pass wrote when a

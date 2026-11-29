@@ -50,12 +50,14 @@ type fakeImpactTxState struct {
 	cveRows    []string
 	cveMembers map[string][]string
 	queryErr   error
-	// candidates feeds the suppression diff baseline read; diffPairs feeds
-	// one pair read, keyed by (prior, current) generation id; wholeGen feeds
-	// the no-baseline whole-generation read (#10019).
-	candidates []suppressionGeneration
-	diffPairs  map[[2]string][]suppressionDiffRow
-	wholeGen   []suppressionDiffRow
+	// candidates feeds the suppression/affected_product diff baseline read;
+	// diffPairs feeds one pair read, keyed by (prior, current) generation id;
+	// wholeGen feeds the no-baseline whole-generation read (#10019).
+	candidates               []suppressionGeneration
+	diffPairs                map[[2]string][]suppressionDiffRow
+	wholeGen                 []suppressionDiffRow
+	affectedProductDiffPairs map[[2]string][][2]string
+	affectedProductWholeGen  [][2]string
 	// passStateFenced feeds the scope pass-state fence decision read and
 	// passStateRecorded its write-outcome column (#10422). Zero values
 	// report fence open, preserving every existing test's behavior.
@@ -260,6 +262,19 @@ func (t fakeImpactTx) QueryContext(_ context.Context, query string, args ...any)
 		return &fakeImpactRows{rows: suppressionDiffFakeRows(t.state.diffPairs[key])}, nil
 	case selectSuppressionWholeGenerationQuery:
 		return &fakeImpactRows{rows: suppressionDiffFakeRows(t.state.wholeGen)}, nil
+	case selectAffectedProductDiffPairQuery:
+		var key [2]string
+		if len(args) == 3 {
+			if prior, ok := args[2].(string); ok {
+				key[0] = prior
+			}
+			if current, ok := args[1].(string); ok {
+				key[1] = current
+			}
+		}
+		return &fakeImpactRows{rows: affectedProductDiffFakeRows(t.state.affectedProductDiffPairs[key])}, nil
+	case selectAffectedProductWholeGenerationQuery:
+		return &fakeImpactRows{rows: affectedProductDiffFakeRows(t.state.affectedProductWholeGen)}, nil
 	case setSuppressionDiffStatementTimeoutQuery:
 		return &fakeImpactRows{}, nil
 	case retractSupersededSupplyChainImpactFindingsQuery, retractSupersededSupplyChainImpactFindingsScopedQuery:
@@ -293,6 +308,14 @@ func suppressionDiffFakeRows(rows []suppressionDiffRow) [][]any {
 	out := make([][]any, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, []any{row.SuppressionID, row.CurrentCVEID, row.PriorCVEID, row.CurrentAdvisoryID, row.PriorAdvisoryID})
+	}
+	return out
+}
+
+func affectedProductDiffFakeRows(rows [][2]string) [][]any {
+	out := make([][]any, 0, len(rows))
+	for _, pair := range rows {
+		out = append(out, []any{pair[0], pair[1]})
 	}
 	return out
 }

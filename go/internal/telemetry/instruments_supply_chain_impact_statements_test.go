@@ -14,7 +14,7 @@ import (
 
 // TestWriteTxStatementTimingsRecordWithClosedLabels proves the #11430
 // per-statement histogram: one observation per entry under exactly the
-// statement and outcome labels, the closed 13-statement set with the exact
+// statement and outcome labels, the closed 14-statement set with the exact
 // spellings, buckets from sub-millisecond grants to the 300 s ceiling, and a
 // safe no-op on a nil receiver, an empty Instruments, or an Instruments that
 // did not register the instrument.
@@ -111,12 +111,12 @@ func TestWriteTxStatementTimingsRecordWithClosedLabels(t *testing.T) {
 		t.Fatalf("statement buckets %v do not reach the 300 s ceiling", buckets)
 	}
 	if !slices.Equal(SupplyChainImpactWriteTxStatementLabels(), []string{
-		"conflict_lock", "suppression_diff", "admission", "stored_read",
+		"conflict_lock", "suppression_diff", "affected_product_diff", "admission", "stored_read",
 		"fact_insert", "supports_upsert", "winners_capture", "retract",
 		"supports_delete", "recovery_read", "pass_state", "go_evidence_close",
 		"commit",
 	}) {
-		t.Fatalf("statement labels = %q, want the closed 13-statement set", SupplyChainImpactWriteTxStatementLabels())
+		t.Fatalf("statement labels = %q, want the closed 14-statement set", SupplyChainImpactWriteTxStatementLabels())
 	}
 	if MetricDimensionStatement != "statement" {
 		t.Fatalf("MetricDimensionStatement = %q, want %q", MetricDimensionStatement, "statement")
