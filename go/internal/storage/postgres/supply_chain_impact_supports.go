@@ -223,6 +223,11 @@ RETURNING (xmax = 0) AS inserted`
 // a fact row contributes. The payload crosses as text and is cast to jsonb here,
 // as the versioned fact insert casts it, so the stored bytes match what the
 // fact-derived statement reads back from a fact row.
+//
+// The cast is the unnest argument's array cast ($6::text[]::jsonb[]), so each
+// payload is parsed once per row (#11780). A cast inside a subquery around the
+// unnest is flattened by the planner into every fact.payload reference of the
+// projection, which re-parsed each payload about 49 times per row.
 func supplyChainImpactSupportRowsSelectSQL() string {
 	return supplyChainImpactSupportRowsSelectSQLWith(supplyChainImpactSupportFillOnlyColumns)
 }
@@ -233,12 +238,8 @@ func supplyChainImpactSupportRowsSelectSQL() string {
 // previous pin only by the key-presence column.
 func supplyChainImpactSupportRowsSelectSQLWith(fillOnly []supplyChainImpactSupportColumn) string {
 	return supplyChainImpactSupportsProjectionSQL(fillOnly) + `
-FROM (
-    SELECT t.fact_id, t.scope_id, t.generation_id, t.source_confidence, t.stable_fact_key,
-           t.payload::jsonb AS payload
-    FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[])
-        AS t(fact_id, scope_id, generation_id, source_confidence, stable_fact_key, payload)
-) AS fact
+FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[]::jsonb[])
+    AS fact(fact_id, scope_id, generation_id, source_confidence, stable_fact_key, payload)
 ORDER BY fact.fact_id`
 }
 
