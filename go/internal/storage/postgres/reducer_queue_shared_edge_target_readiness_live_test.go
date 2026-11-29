@@ -95,32 +95,41 @@ func TestReducerContentionGateSharedEdgeTargetDeferralKeepsItsAttemptBudget(t *t
 		return intent
 	}
 
-	const deferCycles = 5
-	for cycle := 1; cycle <= deferCycles; cycle++ {
-		if cycle == 1 {
-			intent := claim("defer", cycle)
-			if intent.AttemptCount != 1 {
-				t.Fatalf("defer cycle %d: claimed AttemptCount = %d, want 1 frozen: %s is non-counting",
-					cycle, intent.AttemptCount, reducer.SharedEdgeTargetNotReadyFailureClass)
-			}
-			if err := queue.Fail(ctx, intent, sharedEdgeTargetMissCause(t)); err != nil {
-				t.Fatalf("defer cycle %d: Fail() error = %v", cycle, err)
-			}
-		} else if _, claimed, err := queue.Claim(ctx); err != nil || claimed {
-			// Parked since cycle 1 on the target-committed wait: the
-			// target never appears, so every claim fences out instead
-			// of burning an attempt. The wait row below proves the
-			// set-aside parked it.
-			t.Fatalf("defer cycle %d: Claim() claimed=%v err=%v, want it fenced out while parked", cycle, claimed, err)
-		} else {
-			requireParkedWait(t, ctx, db, scopeID, "gen-fair", WaitingKindTargetCommitted, 1)
+	// #11104: shared_edge_target_not_ready is WaitingWakeSiteAudit, so each
+	// deferral uses the escalating audit-site backoff (2s, 4s, 8s, 16s, 32s...)
+	// capped at WaitingBackstopDelay while keeping attempt_count frozen at 1
+	// and keeping the parked wait row idempotent.
+	wantDelays := []time.Duration{
+		2 * time.Second,
+		4 * time.Second,
+		8 * time.Second,
+		16 * time.Second,
+		32 * time.Second,
+	}
+	for i, wantDelay := range wantDelays {
+		cycle := i + 1
+		intent := claim("defer", cycle)
+		if intent.AttemptCount != 1 {
+			t.Fatalf("defer cycle %d: claimed AttemptCount = %d, want 1 frozen: %s is non-counting",
+				cycle, intent.AttemptCount, reducer.SharedEdgeTargetNotReadyFailureClass)
 		}
+		if err := queue.Fail(ctx, intent, sharedEdgeTargetMissCause(t)); err != nil {
+			t.Fatalf("defer cycle %d: Fail() error = %v", cycle, err)
+		}
+		requireParkedWait(t, ctx, db, scopeID, "gen-fair", WaitingKindTargetCommitted, 1)
 		status, failureClass, attemptCount := readSharedEdgeTargetProofWorkItem(t, ctx, db)
 		if status != "retrying" || failureClass != reducer.SharedEdgeTargetNotReadyFailureClass || attemptCount != 1 {
 			t.Fatalf("defer cycle %d: status=%q failure_class=%q attempt_count=%d, want retrying/%s/1",
 				cycle, status, failureClass, attemptCount, reducer.SharedEdgeTargetNotReadyFailureClass)
 		}
-		clock = clock.Add(5 * time.Second)
+		// One second before the escalating backoff horizon, the row is still
+		// fenced out (never spins tight).
+		clock = clock.Add(wantDelay - time.Second)
+		if _, claimed, err := queue.Claim(ctx); err != nil || claimed {
+			t.Fatalf("defer cycle %d before %v horizon: Claim() claimed=%v err=%v, want fenced out",
+				cycle, wantDelay, claimed, err)
+		}
+		clock = clock.Add(time.Second)
 	}
 
 	// The backstop lapses, so the parked row is claimable again. A classless

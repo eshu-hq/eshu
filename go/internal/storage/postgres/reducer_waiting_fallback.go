@@ -5,12 +5,19 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
 
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -141,4 +148,98 @@ func (q ReducerQueue) recordBackstopClaims(ctx context.Context, intents []reduce
 func (q ReducerQueue) noteBackstopClaim(ctx context.Context, intent reducercontract.Intent) reducercontract.Intent {
 	q.recordBackstopClaims(ctx, []reducercontract.Intent{intent})
 	return intent
+}
+
+// WaitingAuditInitialBackoff is the initial retry delay for audit-site parked
+// waits (#11104): classes declared WaitingWakeSiteAudit have no provider wake,
+// so early deferrals re-probe quickly (2s, 4s, 8s, 16s, ...) to settle
+// transient cross-scope races inside the drain window, then escalate up to
+// WaitingBackstopDelay (10m) so a permanently absent target never spins tight.
+const WaitingAuditInitialBackoff = 2 * time.Second
+
+// auditWaitDeferralMarkerPrefix tags the machine-readable deferral step written
+// to fact_work_items.failure_details for WaitingWakeSiteAudit deferrals
+// (#11104). Because non-counting classes freeze attempt_count at 1, this marker
+// carries the per-cycle deferral count across claims without extra queries or
+// schema changes (mirroring #11075's failure_details deferral marker).
+const auditWaitDeferralMarkerPrefix = "audit-wait-deferral: deferrals="
+
+// auditWaitPriorDeferrals reads the completed deferral count for failureClass
+// in intent's current repair cycle from intent.Failure.Details. A fresh row, a
+// different prior failure class, a reopened repair cycle, or an absent/corrupt
+// marker returns 0 so the escalation restarts cleanly at
+// WaitingAuditInitialBackoff.
+func auditWaitPriorDeferrals(intent reducercontract.Intent, failureClass string) int {
+	if intent.Failure == nil || intent.Failure.FailureClass != failureClass {
+		return 0
+	}
+	idx := strings.LastIndex(intent.Failure.Details, auditWaitDeferralMarkerPrefix)
+	if idx < 0 {
+		return 0
+	}
+	rest := intent.Failure.Details[idx+len(auditWaitDeferralMarkerPrefix):]
+	if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
+		rest = rest[:nl]
+	}
+	fields := strings.Fields(strings.TrimSpace(rest))
+	if len(fields) != 2 || !strings.HasPrefix(fields[1], "cycle-started-at=") {
+		return 0
+	}
+	deferrals, err := strconv.Atoi(fields[0])
+	if err != nil || deferrals <= 0 {
+		return 0
+	}
+	cycle, err := time.Parse(time.RFC3339Nano, strings.TrimPrefix(fields[1], "cycle-started-at="))
+	if err != nil || !cycle.UTC().Equal(intent.CycleStartedAt.UTC()) {
+		return 0
+	}
+	return deferrals
+}
+
+// auditWaitBackoff computes the escalating retry delay and next deferral count
+// for one WaitingWakeSiteAudit deferral (#11104), starting at
+// WaitingAuditInitialBackoff (2s), doubling per deferral through
+// queuestore.ComputeRetryDelay, and capping at WaitingBackstopDelay (10m).
+func auditWaitBackoff(
+	intent reducercontract.Intent,
+	failureClass string,
+	jitterFraction float64,
+	jitterSource func() float64,
+) (delay time.Duration, nextDeferrals int) {
+	deferrals := auditWaitPriorDeferrals(intent, failureClass)
+	delay = queuestore.ComputeRetryDelay(
+		WaitingAuditInitialBackoff,
+		WaitingBackstopDelay,
+		jitterFraction,
+		deferrals,
+		jitterSource,
+	)
+	if deferrals < math.MaxInt {
+		nextDeferrals = deferrals + 1
+	} else {
+		nextDeferrals = deferrals
+	}
+	return delay, nextDeferrals
+}
+
+// appendAuditWaitDeferralMarker appends the durable deferral marker to
+// failure_details while respecting queuestore.MaxFailureDetailsBytes (#7407)
+// and preserving valid UTF-8 boundaries so the marker is never truncated off.
+func appendAuditWaitDeferralMarker(details string, deferrals int, cycleStartedAt time.Time) string {
+	marker := fmt.Sprintf("%s%d cycle-started-at=%s",
+		auditWaitDeferralMarkerPrefix, deferrals, cycleStartedAt.UTC().Format(time.RFC3339Nano))
+	if details == "" {
+		return marker
+	}
+	if len(details)+1+len(marker) <= queuestore.MaxFailureDetailsBytes {
+		return details + "\n" + marker
+	}
+	keep := queuestore.MaxFailureDetailsBytes - 1 - len(marker)
+	if keep <= 0 {
+		return marker
+	}
+	for keep > 0 && !utf8.RuneStart(details[keep]) {
+		keep--
+	}
+	return details[:keep] + "\n" + marker
 }

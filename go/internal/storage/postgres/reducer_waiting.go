@@ -89,7 +89,9 @@ const (
 	// owns the wake; the wait row exists for counting, oldest-age, and audit
 	// visibility, and the backstop still bounds it.
 	WaitingWakeSiteCompletion = "completion_event"
-	// WaitingWakeSiteAudit means only the audit and the backstop cover the
+	// WaitingWakeSiteAudit means only the escalating audit-site backoff
+	// (starting at WaitingAuditInitialBackoff and capping at
+	// WaitingBackstopDelay, #11104), the audit, and the backstop cover the
 	// wait: no single providing save exists, or the ACK ordering is unproven.
 	WaitingWakeSiteAudit = "audit"
 	// WaitingWakeSiteCounting marks own-gate counting classes: never parked,
