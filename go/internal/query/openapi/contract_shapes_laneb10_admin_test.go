@@ -317,18 +317,21 @@ func TestContractShapesLaneb10Admin(t *testing.T) {
 		requireExactKeys(t, tuningProps, "tuning-report", "status", "detail")
 		requireDescribed(t, tuningProps, "tuning-report", "status", "detail")
 
-		// Owner: admin.deadLetter and admin.skip via admin.workItemsToSlice.
+		// Owner: admin.deadLetter and admin.skip via admin.workItemsToSlice;
+		// a duplicate keyed request answers admin.workItemReplayBody
+		// (work_item_ids instead of items), and admin.withKey adds the
+		// keyed fields to the first answer (#11759).
 		for _, route := range []string{"/api/v0/admin/dead-letter", "/api/v0/admin/skip"} {
 			mutProps := propsOf(t, schemaAt(t, route, "post", "200"), route)
-			requireExactKeys(t, mutProps, route, "count", "items")
-			requireDescribed(t, mutProps, route, "count", "items")
+			requireExactKeys(t, mutProps, route, "count", "items", "work_item_ids", "idempotency_key", "duplicate")
+			requireDescribed(t, mutProps, route, "count", "items", "work_item_ids", "idempotency_key", "duplicate")
 		}
 
 		// Owner: admin.backfill; scope_id, generation_id, and
 		// operator_note are conditional on the request that created the row.
 		backfillProps := propsOf(t, schemaAt(t, "/api/v0/admin/backfill", "post", "200"), "backfill")
-		requireExactKeys(t, backfillProps, "backfill", "status", "backfill_request")
-		requireDescribed(t, backfillProps, "backfill", "status", "backfill_request")
+		requireExactKeys(t, backfillProps, "backfill", "status", "backfill_request", "idempotency_key", "duplicate")
+		requireDescribed(t, backfillProps, "backfill", "status", "backfill_request", "idempotency_key", "duplicate")
 		reqProps := propsOf(t, child(t, backfillProps, "backfill_request", "backfill"), "backfill.backfill_request")
 		requireKeys(t, reqProps, "backfill.backfill_request", "backfill_request_id", "created_at")
 		requireDescribed(t, reqProps, "backfill.backfill_request",

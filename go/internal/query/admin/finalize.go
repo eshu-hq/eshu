@@ -26,7 +26,9 @@ const finalizeAfterClientCancelEvent = "admin_recovery.finalize_after_client_can
 
 // finalizeContext returns the context the post-commit steps of a replay,
 // reopen, or recover-generations request run on: the idempotency finalize
-// and the accepted audit append (#7674). Once the mutation committed, a
+// and the accepted audit append (#7674). Backfill, dead-letter, skip, and
+// reindex run their accepted audit append on it too, and with an
+// Idempotency-Key header their ledger finalize (#11759). Once the mutation committed, a
 // client cancel must not abort them, or the admin_replay_requests row stays
 // in_progress and every retry with the key answers 409, with no expiry. The
 // context keeps the request's values (the request span, auth, correlation)

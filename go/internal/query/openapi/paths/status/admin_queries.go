@@ -183,7 +183,8 @@ const AdminQueries = `
       "post": {
         "tags": ["admin"],
         "summary": "Dead-letter work items",
-        "description": "A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. At least one selector is required: work_item_ids, scope_id, or stage.",
+        "description": "A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. At least one selector is required: work_item_ids, scope_id, or stage. An optional Idempotency-Key header dedupes the request; a duplicate answers the recorded count and work_item_ids without items. Every request that runs writes a dead_letter_accepted audit event after the update.",
+        "parameters": [` + adminIdempotencyKeyParameter + `],
         "requestBody": {
           "required": true,
           "content": {
@@ -204,8 +205,9 @@ const AdminQueries = `
           }
         },
         "responses": {
-          "200": {"description": "Dead-letter request results", "content": {"application/json": {"schema": {"type": "object", "description": "Dead-letter mutation results. Owner: admin.deadLetter.", "required": ["count", "items"], "properties": {"count": {"type": "integer", "description": "Rows transitioned by this call. Owner: admin.deadLetter."}, "items": {"type": "array", "description": "Transitioned work-item rows. Owner: admin.deadLetter via workItemsToSlice.", "items": ` + adminWorkItemSchema + `}}}}}},
+          "200": {"description": "Dead-letter request results", "content": {"application/json": {"schema": ` + adminWorkItemMutationSchema + `}}},
           "400": {"$ref": "#/components/responses/BadRequest"},
+          "409": {"description": "Idempotency-Key conflict: the key was used for a different request, or the first request with it has not recorded its outcome.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}},
           "500": {"$ref": "#/components/responses/InternalError"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
@@ -215,7 +217,8 @@ const AdminQueries = `
       "post": {
         "tags": ["admin"],
         "summary": "Skip repository work items",
-        "description": "Dead-letters at most 100 pending, retrying, or failed work items for a repository or scope. Claimed, running, succeeded, superseded, and already dead-lettered items are left unchanged. The response count includes only rows transitioned by this call. The repository_id accepts a scope id or a source key; a selector matching more than one scope fails closed with 409, naming the matched scopes. A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text.",
+        "description": "Dead-letters at most 100 pending, retrying, or failed work items for a repository or scope. Claimed, running, succeeded, superseded, and already dead-lettered items are left unchanged. The response count includes only rows transitioned by this call. The repository_id accepts a scope id or a source key; a selector matching more than one scope fails closed with 409, naming the matched scopes. A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. An optional Idempotency-Key header dedupes the request; a keyed skip resolves repository_id first, so an ambiguous selector answers 409 and leaves the key unused, and a duplicate answers the recorded count and work_item_ids without items. Every request that runs writes a skip_accepted audit event after the update.",
+        "parameters": [` + adminIdempotencyKeyParameter + `],
         "requestBody": {
           "required": true,
           "content": {
@@ -233,7 +236,7 @@ const AdminQueries = `
           }
         },
         "responses": {
-          "200": {"description": "Skip request results", "content": {"application/json": {"schema": {"type": "object", "description": "Skip mutation results. Owner: admin.skip.", "required": ["count", "items"], "properties": {"count": {"type": "integer", "description": "Rows transitioned by this call. Owner: admin.skip."}, "items": {"type": "array", "description": "Transitioned work-item rows. Owner: admin.skip via workItemsToSlice.", "items": ` + adminWorkItemSchema + `}}}}}},
+          "200": {"description": "Skip request results", "content": {"application/json": {"schema": ` + adminWorkItemMutationSchema + `}}},
           "400": {"$ref": "#/components/responses/BadRequest"},
           "409": {"$ref": "#/components/responses/Conflict"},
           "500": {"$ref": "#/components/responses/InternalError"},
@@ -367,7 +370,8 @@ const AdminQueries = `
       "post": {
         "tags": ["admin"],
         "summary": "Request a backfill",
-        "description": "A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. At least one selector is required: scope_id or generation_id.",
+        "description": "A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. At least one selector is required: scope_id or generation_id. Without an Idempotency-Key header a repeated request records a second backfill request row; with one, a same-key retry answers the first row with duplicate true and records nothing. Every request that runs writes a backfill_accepted audit event after the insert.",
+        "parameters": [` + adminIdempotencyKeyParameter + `],
         "requestBody": {
           "required": true,
           "content": {
@@ -385,8 +389,9 @@ const AdminQueries = `
           }
         },
         "responses": {
-          "200": {"description": "Backfill request results", "content": {"application/json": {"schema": {"type": "object", "description": "Backfill request record. Owner: admin.backfill.", "required": ["status", "backfill_request"], "properties": {"status": {"type": "string", "enum": ["accepted"], "description": "Request disposition. Owner: admin.backfill."}, "backfill_request": ` + adminBackfillRequestSchema + `}}}}},
+          "200": {"description": "Backfill request results", "content": {"application/json": {"schema": {"type": "object", "description": "Backfill request record. Owner: admin.backfill.", "required": ["status", "backfill_request"], "properties": {"status": {"type": "string", "enum": ["accepted"], "description": "Request disposition. Owner: admin.backfill."}, "backfill_request": ` + adminBackfillRequestSchema + `, ` + adminKeyedFields + `}}}}},
           "400": {"$ref": "#/components/responses/BadRequest"},
+          "409": {"description": "Idempotency-Key conflict: the key was used for a different request, or the first request with it has not recorded its outcome.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}},
           "500": {"$ref": "#/components/responses/InternalError"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }

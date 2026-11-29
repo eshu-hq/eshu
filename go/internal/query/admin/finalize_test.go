@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,11 +25,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 )
 
-// finalizeLedger is an idempotency ledger double for the three
-// ledger-backed admin mutations. The mutation step cancels the request
-// context (the client leaving after the mutation committed), and the
-// finalize records the context it ran on. The first claim wins; a later
-// claim sees the recorded outcome, as the Postgres ledger does.
+// finalizeLedger is an idempotency ledger double for the ledger-backed
+// admin mutations: replay, reopen, recover-generations, and the keyed D7
+// four (#11759). The mutation step cancels the request context (the client
+// leaving after the mutation committed), and the finalize records the
+// context it ran on. The first claim wins; a later claim sees the recorded
+// outcome, as the Postgres ledger does. mutations counts the D7 mutation
+// calls, and mutationErr fails them.
 type finalizeLedger struct {
 	*stubAdminStore
 	cancelRequest  context.CancelFunc
@@ -44,6 +47,8 @@ type finalizeLedger struct {
 	completed      bool
 	recordedCount  int
 	recordedIDs    []string
+	mutations      int
+	mutationErr    error
 }
 
 // finalizeSafetyWindow caps how long a blocked finalize double waits when the
@@ -125,7 +130,13 @@ func (a *recordingAudit) Append(ctx context.Context, events []governanceaudit.Ev
 	return nil
 }
 
-// finalizeRoute is one ledger-backed admin mutation.
+// finalizeKey is the Idempotency-Key header the keyed D7 routes send.
+const finalizeKey = "key-finalize"
+
+// finalizeRoute is one ledger-backed admin mutation. keyed marks a D7 route
+// whose key travels in the Idempotency-Key header; the others carry
+// idempotency_key in the body. countKey, when set, names the count the first
+// and the duplicate answers both carry. wantStatus zero means 200.
 type finalizeRoute struct {
 	name           string
 	path           string
@@ -133,11 +144,22 @@ type finalizeRoute struct {
 	countKey       string
 	recordMessage  string
 	acceptedReason string
+	reasonPrefix   string
+	keyed          bool
+	wantStatus     int
 	handler        func(l *finalizeLedger, a *recordingAudit) *Handler
 }
 
+// status is the route's success status.
+func (r finalizeRoute) status() int {
+	if r.wantStatus == 0 {
+		return http.StatusOK
+	}
+	return r.wantStatus
+}
+
 func finalizeRoutes() []finalizeRoute {
-	return []finalizeRoute{
+	return append([]finalizeRoute{
 		{
 			name: "replay", path: "/api/v0/admin/replay", body: failureReplayBody,
 			countKey: "replayed_count", recordMessage: replayRecordFailedMessage, acceptedReason: "replay_accepted",
@@ -155,7 +177,7 @@ func finalizeRoutes() []finalizeRoute {
 				return &Handler{Store: l, Audit: a, Recovery: &cancelingRecovery{ledger: l}}
 			},
 		},
-	}
+	}, keyedFinalizeRoutes()...)
 }
 
 // serveFinalize serves one POST under a recording request span whose context
@@ -180,6 +202,9 @@ func serveFinalize(
 	req := httptest.NewRequest(http.MethodPost, route.path, strings.NewReader(route.body)).WithContext(ctx)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Correlation-ID", "corr-finalize")
+	if route.keyed {
+		req.Header.Set(idempotencyKeyHeader, finalizeKey)
+	}
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	parent.End()
@@ -207,11 +232,11 @@ func TestAdminMutationFinalizeOutlivesClientCancel(t *testing.T) {
 			started := time.Now()
 			rec, _, requestSpan := serveFinalize(t, h, ledger, route, true)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+			if rec.Code != route.status() {
+				t.Fatalf("status = %d, want %d; body = %s", rec.Code, route.status(), rec.Body.String())
 			}
 			body := decodeFinalizeBody(t, rec)
-			if body["duplicate"] != false || body[route.countKey] != float64(1) {
+			if body["duplicate"] != false || (route.countKey != "" && body[route.countKey] != float64(1)) {
 				t.Fatalf("body = %v, want duplicate=false and %s=1", body, route.countKey)
 			}
 			if ledger.finalizeCalls != 1 || ledger.finalizeCtxErr != nil {
@@ -229,8 +254,8 @@ func TestAdminMutationFinalizeOutlivesClientCancel(t *testing.T) {
 			// A retry with the same key returns the recorded outcome.
 			retry, _, _ := serveFinalize(t, h, ledger, route, false)
 			retryBody := decodeFinalizeBody(t, retry)
-			if retry.Code != http.StatusOK || retryBody["duplicate"] != true || retryBody[route.countKey] != float64(1) {
-				t.Fatalf("retry = %d %v, want 200 duplicate=true with %s=1", retry.Code, retryBody, route.countKey)
+			if retry.Code != route.status() || retryBody["duplicate"] != true || (route.countKey != "" && retryBody[route.countKey] != float64(1)) {
+				t.Fatalf("retry = %d %v, want %d duplicate=true with %s=1", retry.Code, retryBody, route.status(), route.countKey)
 			}
 		})
 	}
@@ -240,8 +265,9 @@ func TestAdminMutationFinalizeOutlivesClientCancel(t *testing.T) {
 // failure after the client left is a server fault, not a client cancel: the
 // failure is classified on the detached context, which is live, so the
 // answer is 500 with the fixed record message, an Error span, and one
-// exception event. That holds even when the store error itself wraps
-// context.Canceled (an inner cancel unrelated to the gone client).
+// exception event, and no accepted audit event is written. That holds even
+// when the store error itself wraps context.Canceled (an inner cancel
+// unrelated to the gone client).
 func TestAdminMutationFinalizeStoreErrorIsServerFault(t *testing.T) {
 	t.Parallel()
 	storeErrors := map[string]error{
@@ -254,8 +280,12 @@ func TestAdminMutationFinalizeStoreErrorIsServerFault(t *testing.T) {
 				t.Parallel()
 				ledger := newFinalizeLedger()
 				ledger.finalizeErr = storeErr
-				rec, ended, _ := serveFinalize(t, route.handler(ledger, &recordingAudit{}), ledger, route, true)
+				auditLog := &recordingAudit{}
+				rec, ended, _ := serveFinalize(t, route.handler(ledger, auditLog), ledger, route, true)
 				assertAdminFailure(t, adminFailureStep{message: route.recordMessage}, adminFailureBackend, rec, ended)
+				if slices.Contains(auditLog.reasons, route.acceptedReason) {
+					t.Fatalf("audit reasons = %v, want no %q after a failed finalize", auditLog.reasons, route.acceptedReason)
+				}
 			})
 		}
 	}
@@ -348,12 +378,15 @@ func TestAdminMutationFinalizeAfterRequestDeadlineDoesNotLogClientCancel(t *test
 			route.handler(ledger, &recordingAudit{}).Mount(mux)
 			req := httptest.NewRequest(http.MethodPost, route.path, strings.NewReader(route.body)).WithContext(ctx)
 			req.Header.Set("Content-Type", "application/json")
+			if route.keyed {
+				req.Header.Set(idempotencyKeyHeader, finalizeKey)
+			}
 			rec := httptest.NewRecorder()
 			mux.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK || !ledger.completed {
-				t.Fatalf("status = %d, completed = %v; want 200 with the outcome recorded; body = %s",
-					rec.Code, ledger.completed, rec.Body.String())
+			if rec.Code != route.status() || !ledger.completed {
+				t.Fatalf("status = %d, completed = %v; want %d with the outcome recorded; body = %s",
+					rec.Code, ledger.completed, route.status(), rec.Body.String())
 			}
 			if strings.Contains(logs.String(), finalizeAfterClientCancelEvent) {
 				t.Fatalf("a request deadline logged %s: %s", finalizeAfterClientCancelEvent, logs.String())

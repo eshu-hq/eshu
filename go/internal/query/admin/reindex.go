@@ -39,7 +39,11 @@ type reindexRequest struct {
 }
 
 // reindex records a fleet-wide reindex watermark, or per-repository
-// watermarks for a repository-scoped request, and returns them.
+// watermarks for a repository-scoped request, and returns them. An optional
+// Idempotency-Key header dedupes the request on the shared
+// admin_replay_requests ledger and answers a same-key retry with the
+// recorded watermarks (#11759); without it the request runs as it always
+// has. Either way the accepted audit event follows the upsert.
 // POST /api/v0/admin/reindex
 func (h *Handler) reindex(w http.ResponseWriter, r *http.Request) {
 	req, err := decodeReindexRequest(r)
@@ -55,23 +59,53 @@ func (h *Handler) reindex(w http.ResponseWriter, r *http.Request) {
 		querycontract.WriteError(w, http.StatusServiceUnavailable, "reindex handler not configured")
 		return
 	}
+	ma := newMutationAudit(r)
+	key, keyed, ok := h.readReindexKey(w, r, ma)
+	if !ok {
+		return
+	}
+	if keyed {
+		prior, proceed := h.claimIdempotencyKey(w, r, reindexOperation, key, reindexFingerprint(req), ma)
+		if !proceed {
+			return
+		}
+		if prior != nil {
+			body, err := workspaceReindexReplayBody(*prior, req, key)
+			if err != nil {
+				// A read of the completed row only: nothing is recorded.
+				writeMutationFailure(w, r, err, idempotencyOutcomeUnreadableMessage)
+				return
+			}
+			h.answerIdempotentReplay(w, r, reindexOperation, http.StatusAccepted, body, ma)
+			return
+		}
+	}
 	requestedAt, err := h.Reindexer.RequestReindex(r.Context(), req.Ingester)
 	if err != nil {
 		// One upsert that never lowers the watermark: a cancel observed after
 		// it committed answers 499 with the watermark recorded, and a re-run
-		// only moves it forward.
+		// only moves it forward. With a key, the claim stays in_progress.
 		writeMutationFailure(w, r, err, reindexFailedMessage)
 		return
 	}
+	formatted := requestedAt.UTC().Format(time.RFC3339Nano)
+	if !h.finishMutation(w, r, reindexOperation, key, 1, []string{formatted}, "reindex_accepted", ma) {
+		return
+	}
 
-	querycontract.WriteJSON(w, http.StatusAccepted, map[string]any{
-		"status":       "accepted",
-		"ingester":     req.Ingester,
-		"scope":        req.Scope,
-		"force":        true,
-		"requested_at": requestedAt.UTC().Format(time.RFC3339Nano),
-		"detail":       reindexAcceptedDetail,
-	})
+	querycontract.WriteJSON(w, http.StatusAccepted, withKey(workspaceReindexBody(req, formatted), key))
+}
+
+// readReindexKey reads the optional Idempotency-Key of either reindex scope.
+// A keyed request needs the admin store that holds the ledger: without it
+// the answer is 503, never a silent drop of the key.
+func (h *Handler) readReindexKey(w http.ResponseWriter, r *http.Request, ma mutationAudit) (string, bool, bool) {
+	key, keyed, ok := h.readIdempotencyKey(w, r, reindexOperation, ma)
+	if ok && keyed && h.Store == nil {
+		querycontract.WriteError(w, http.StatusServiceUnavailable, "admin store not configured")
+		return "", false, false
+	}
+	return key, keyed, ok
 }
 
 // decodeReindexRequest decodes and validates the reindex body, filling the

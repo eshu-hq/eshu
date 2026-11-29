@@ -55,26 +55,34 @@ const ReindexAdmissionContractVersion = "v0"
 //   - audit.Appender stays out: it is the shared cross-family audit port
 //     (replay, reopen, recover-generations, identity and provider
 //     mutations all append through it). Pinning it here would be a blanket
-//     pin; the audit obligation below names it instead of embedding it.
+//     pin; the audit contract below names it instead of embedding it.
 //   - Clock and FinalizeTimeout are handler fields, not ports, so there is
-//     no method set to freeze; the finalize bound they imply is stated as
-//     an obligation below.
+//     no method set to freeze; the finalize bound they imply is stated in
+//     the contract below.
 //
-// Idempotency/audit obligation (the replay/ledger protection this operation
-// lacks — arbiter Decision 5, which is why C-c2 excluded it): the reindex
-// endpoint claims no idempotency key and holds no ledger row, appends no
-// audit event, and runs no bounded finalize. A re-run is watermark-safe —
-// the fleet upsert never lowers the watermark and the repository-scoped
-// path records nothing unless every selector resolves — but concurrent
-// duplicate requests both execute with no ledger to serialize them and no
-// audit event naming what was requested. Dest termination MUST, before it
-// stops relaying: mint a per-request idempotency key claimed core-side
-// before any watermark commits (so a retried POST replays the recorded
-// outcome instead of re-executing), append the allow/deny audit event via
-// audit.Appender, and bound the finalize/audit work the way
-// Handler.FinalizeTimeout bounds the replay/reopen finalize (default 2s
-// via defaultFinalizeTimeout). Until that lands and the arbiter reviews
-// it, the route stays relay-only.
+// Idempotency/audit contract (#11759, implemented on the replay pattern the
+// arbiter ruling on that issue binds): the key is optional. Without an
+// Idempotency-Key header the request runs as before and claims nothing: the
+// fleet upsert never lowers the watermark, and a repository-scoped request
+// records nothing unless every selector resolves. With the header the
+// endpoint claims the key on the shared admin_replay_requests ledger in one
+// autocommit statement before any watermark commits, so a same-key retry
+// answers the recorded watermarks, a concurrent same-key request answers 409
+// in progress until the first one records its outcome, and a key reused for
+// a different request answers 409. The ledger is pinned as
+// acknowledgement.ReplayLedgerAdmission, named here and not embedded: the
+// parent package must not import its child. A repository-scoped request
+// resolves every selector before the claim, so its all-or-nothing 400
+// (repository_reindex_refused_unresolved_selectors) leaves the key
+// unconsumed. A keyed request on an instance with no admin store answers
+// 503. After the mutation commits, the ledger finalize (keyed only) and the
+// accepted audit event (reindex_accepted or repository_reindex_accepted) run
+// on Handler.finalizeContext, detached from the request cancel and bounded
+// by Handler.FinalizeTimeout (default 2s via defaultFinalizeTimeout), the
+// append bounded by audit.AppendTimeout. Deny events (an invalid or reused
+// key) append via audit.Appender before any mutation. A failed mutation or
+// finalize leaves the key in_progress with no expiry, and a failed finalize
+// writes no accepted event.
 //
 // Rollback: revert this pin. The seam is unwired — no handler, route,
 // or caller depends on it yet — so rollback moves no traffic and

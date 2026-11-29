@@ -18,7 +18,12 @@ import (
 // keeping the eshu-api extraction boundary from drifting silently.
 //
 // D-wave consumer: D7 (admin four, per the arbiter D-wave ruling on #9669).
+//
+// v1 (#11759) adds ResolveReopenTarget: a keyed skip resolves its selector
+// before the idempotency claim so an ambiguous selector leaves the key
+// unconsumed.
 var frozenSkipAdmission = []string{
+	"ResolveReopenTarget func(context.Context, string) (string, string, error)",
 	"SkipRepositoryWorkItems func(context.Context, string, string) ([]admin.WorkItem, error)",
 }
 
@@ -44,8 +49,8 @@ func skipAdmissionMethodSet(t *testing.T) []string {
 func TestSkipAdmissionContractIsVersioned(t *testing.T) {
 	t.Parallel()
 
-	if SkipAdmissionContractVersion != "v0" {
-		t.Errorf("SkipAdmissionContractVersion = %q, want %q: bump it deliberately with the shape change", SkipAdmissionContractVersion, "v0")
+	if SkipAdmissionContractVersion != "v1" {
+		t.Errorf("SkipAdmissionContractVersion = %q, want %q: bump it deliberately with the shape change", SkipAdmissionContractVersion, "v1")
 	}
 	got := skipAdmissionMethodSet(t)
 	if len(got) != len(frozenSkipAdmission) {
