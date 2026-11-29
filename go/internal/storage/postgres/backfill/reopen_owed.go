@@ -7,6 +7,8 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"sync/atomic"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -72,8 +74,33 @@ func (s Store) recordReopenOwedInBatch(
 			partitions = append(partitions, partition)
 		}
 	}
+	start := time.Now()
 	_, err := s.recordReopenOwed(ctx, tx, partitions, "record maintenance reopen owed partitions in evidence batch")
+	if timer, ok := ctx.Value(owedTimerKey{}).(*owedTimer); ok && timer != nil {
+		timer.nanos.Add(int64(time.Since(start)))
+	}
 	return err
+}
+
+// owedTimer sums the site B seam time across the concurrent batch workers
+// for the write_batches block's owed_seconds field (#11728 F2), the same way
+// argoCDProbeTimer sums the fan-in probe time. Summed worker time is not
+// wall time: divide by the batch worker count to compare it with the
+// block's duration_s.
+type owedTimer struct {
+	nanos atomic.Int64
+}
+
+type owedTimerKey struct{}
+
+// withOwedTimer returns ctx carrying timer for the evidence batches to fill.
+func withOwedTimer(ctx context.Context, timer *owedTimer) context.Context {
+	return context.WithValue(ctx, owedTimerKey{}, timer)
+}
+
+// seconds reports the summed site B seam time in seconds.
+func (t *owedTimer) seconds() float64 {
+	return time.Duration(t.nanos.Load()).Seconds()
 }
 
 // recordReopenOwed sorts partitions by (scope_id, generation_id) and sends

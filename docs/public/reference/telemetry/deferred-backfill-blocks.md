@@ -21,8 +21,8 @@ log line. The set is closed: nine blocks, no others.
 | Partition memo lookup and skip decision | `relationship.backfill.memo_gate` | `candidate_partitions`, `skipped`, `loaded` |
 | Per-partition fact load, merge, and ArgoCD config reload | `relationship.backfill.fact_load` | `partitions`, `facts`, `workers` |
 | Evidence discovery, dedupe, and per-source grouping | `relationship.backfill.discover` | `facts_in`, `evidence_out` |
-| Per-repository evidence write batches | `relationship.backfill.write_batches` | `batches`, `readiness_rows`, `inserted_rows` |
-| Per-partition readiness and memo publication | `relationship.backfill.fanin` | `partitions`, `published`, `skipped`, `skipped_unchanged`, `argocd_probe_seconds` |
+| Per-repository evidence write batches | `relationship.backfill.write_batches` | `batches`, `readiness_rows`, `inserted_rows`, `owed_recorded`, `owed_seconds` |
+| Per-partition readiness and memo publication | `relationship.backfill.fanin` | `partitions`, `published`, `skipped`, `skipped_unchanged`, `argocd_probe_seconds`, `owed_recorded`, `owed_seconds` |
 | One reopen domain call after the backfill commits | `relationship.backfill.reopen` | `domain`, `reopened`, `skipped_by_memo`, `skipped_unchanged` (correlation domains only) |
 
 Rules that make the numbers safe to compare:
@@ -53,6 +53,16 @@ Rules that make the numbers safe to compare:
   ArgoCD-bearing-partition probe durations across the fan-in workers. The
   probes overlap, so the sum can exceed the block's duration; it is the probe's
   cost, not wall time.
+- `owed_recorded` and `owed_seconds` report the maintenance reopen owed rows
+  the whole periodic pass writes before any memo row commits (#11728). On
+  `fanin` they describe the one autocommit insert per domain sent before the
+  fan-in starts: the partitions owed and its wall time, which is part of the
+  block's duration. On `write_batches` they describe the inserts each evidence
+  batch sends as its last statement: the partitions that received new evidence
+  rows, and the insert time summed across the batch workers (worker time, not
+  wall time; divide by the worker count to compare with `duration_s`).
+  `bootstrap-index` and the partition-scoped pass write no owed rows and report
+  0 for all four fields. A pass over an unchanged corpus also reports 0.
 - `reopen` spans are siblings of `relationship.backfill_deferred`: the reopen
   runs after that span closes, so they are not its children. With a tracer
   set, each sits under the `bootstrap.reopen_deployment_mapping`,
@@ -163,7 +173,13 @@ existing `deferred_backfill_completed` line, the existing
    counted as `unchanged_since_memo`. Neither writes a row. A long `fanin`
    with `argocd_probe_seconds` near its duration times the worker count means
    the per-partition ArgoCD probe owns it.
-6. A `deferred_backfill_block_failed` line names the block that failed the
+6. A `fanin` `owed_seconds` above about 1 s at 1,000 partitions or fewer is a
+   lock wait, not insert cost (expected about 0.03 s): find the blocker with
+   `pg_blocking_pids` on the session inserting into
+   `deferred_maintenance_reopen_owed`. Add `fanin` `owed_seconds` to
+   `write_batches` `owed_seconds` divided by the batch worker count; that total
+   should stay within 10% of the two blocks' `duration_s`.
+7. A `deferred_backfill_block_failed` line names the block that failed the
    pass and how long it ran before failing. The memo gate is the one
    non-fatal case: a failed memo lookup degrades to a full load and logs
    `deferred_backfill_block_degraded` with `fallback=true`, not a failed line.

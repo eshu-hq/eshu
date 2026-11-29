@@ -116,7 +116,8 @@ func (s Store) RunAllRelationshipEvidence(
 		// maintenance reopen circuit breaker applied. The committed evidence
 		// is content-addressed, so the next clean pass re-derives and
 		// republishes what this one parked.
-		commit, batchBlock, err := s.commitDeferredBackfillBatches(ctx, evidenceBySourceRepo, snapshotGenerations, instruments)
+		batchOwed := &owedTimer{}
+		commit, batchBlock, err := s.commitDeferredBackfillBatches(withOwedTimer(ctx, batchOwed), evidenceBySourceRepo, snapshotGenerations, instruments)
 		if err != nil {
 			return nil, err
 		}
@@ -128,6 +129,7 @@ func (s Store) RunAllRelationshipEvidence(
 				IntAttr("readiness_rows", 0),
 				IntAttr("inserted_rows", int(sumInsertedRows(commit.insertedRows))),
 				IntAttr("owed_recorded", s.batchOwedRecorded(commit.insertedRows)),
+				FloatAttr("owed_seconds", batchOwed.seconds()),
 			)
 		}
 		dur := time.Since(start).Seconds()
@@ -223,8 +225,9 @@ func (s Store) writeDeferredBackfillInBatches(
 	// is ended with the batches' own end time once the fan-in has returned.
 	// The batch half is shared with the degraded pass (phase two parked),
 	// which commits evidence through it while withholding the whole fan-in.
+	batchOwed := &owedTimer{}
 	commit, batchBlock, err := s.commitDeferredBackfillBatches(
-		ctx, evidenceBySourceRepo, snapshotGenerations, instruments,
+		withOwedTimer(ctx, batchOwed), evidenceBySourceRepo, snapshotGenerations, instruments,
 	)
 	if err != nil {
 		return 0, nil, err
@@ -242,7 +245,9 @@ func (s Store) writeDeferredBackfillInBatches(
 	// Site A (#11728 F2): every partition the fan-in may publish is owed a
 	// reopen replay before any memo row of this pass commits. On error the
 	// fan-in does not start, so no memo row is written.
+	owedStart := time.Now()
 	owedRecorded, err := s.recordReopenOwedBeforeFanIn(ctx, commit.contributions, unchanged)
+	owedSeconds := time.Since(owedStart).Seconds()
 	var fanIn deferredFanInResult
 	probeTimer := &argoCDProbeTimer{}
 	if err == nil {
@@ -250,12 +255,14 @@ func (s Store) writeDeferredBackfillInBatches(
 			withArgoCDProbeTimer(ctx, probeTimer), commit.contributions, unchanged, snapshotGenerations, catalogFingerprint, commit.workers, instruments,
 		)
 	}
-	endFanInBlock(fanInBlock, err, len(commit.contributions), fanIn, probeTimer.seconds(), IntAttr("owed_recorded", owedRecorded))
+	endFanInBlock(fanInBlock, err, len(commit.contributions), fanIn, probeTimer.seconds(),
+		IntAttr("owed_recorded", owedRecorded), FloatAttr("owed_seconds", owedSeconds))
 	batchBlock.EndAt(commit.batchesEnd, nil,
 		IntAttr("batches", commit.batchCount),
 		IntAttr("readiness_rows", fanIn.published),
 		IntAttr("inserted_rows", int(sumInsertedRows(commit.insertedRows))),
 		IntAttr("owed_recorded", s.batchOwedRecorded(commit.insertedRows)),
+		FloatAttr("owed_seconds", batchOwed.seconds()),
 	)
 	if err != nil {
 		return 0, nil, err
