@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -136,7 +135,7 @@ FROM generate_series(0, $2::integer - 1) AS n`, replaceSetLiveNow, count); err !
 
 // runOwnerCeilingPass seeds one advisory and count consumers through seed, runs one owner
 // pass and the winners rebuild, and returns the owner scope's active finding
-// count, the winners key count for the CVE, and the pass's sub-signals.
+// count (read from the supports table, the only store of the writer's findings since #10880 PR-C2), the winners key count for the CVE, and the pass's sub-signals.
 func runOwnerCeilingPass(t *testing.T, seed ownerCeilingSeeder, count int) (int, int, map[string]float64) {
 	t.Helper()
 	_ = supplyChainImpactLiveDSN(t, "#11102 owner-ceiling proof")
@@ -174,10 +173,9 @@ func runOwnerCeilingPass(t *testing.T, seed ownerCeilingSeeder, count int) (int,
 	}
 	var owned int
 	if err := db.QueryRowContext(ctx, `
-SELECT count(*) FROM fact_records
-WHERE fact_kind = $1 AND scope_id = $2 AND generation_id = $3 AND is_tombstone = FALSE
-  AND payload->>'cve_id' = $4`,
-		facts.ReducerSupplyChainImpactFindingFactKind, replaceSetLiveScope, replaceSetLiveGeneration, ownerCeilingCVE,
+SELECT count(*) FROM supply_chain_impact_finding_supports
+WHERE scope_id = $1 AND generation_id = $2 AND cve_id = $3`,
+		replaceSetLiveScope, replaceSetLiveGeneration, ownerCeilingCVE,
 	).Scan(&owned); err != nil {
 		t.Fatalf("count owner findings: %v", err)
 	}

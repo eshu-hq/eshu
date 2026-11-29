@@ -75,16 +75,16 @@ func (g *overlapGateWriter) WriteSupplyChainImpactFindings(ctx context.Context, 
 }
 
 // survivorMembers returns the advisory-group member set the scope's active
-// survivor finding persists, for the determinism comparison.
+// survivor finding persists, for the determinism comparison. It reads the
+// supports table: since #10880 PR-C2 the writer stores findings only there.
 func (c *rekeyProof) survivorMembers(scope string) string {
 	c.t.Helper()
 	var members string
 	if err := c.db.QueryRowContext(c.ctx, `
 SELECT COALESCE(f.payload #>> '{provenance,advisory_group_members}', '')
-FROM fact_records f
+FROM supply_chain_impact_finding_supports f
 JOIN ingestion_scopes s ON s.scope_id = f.scope_id AND s.active_generation_id = f.generation_id
-WHERE f.fact_kind = 'reducer_supply_chain_impact_finding' AND NOT f.is_tombstone
-  AND f.scope_id = $1 AND f.payload->>'cve_id' = $2`, scope, rekeySurvivor).Scan(&members); err != nil {
+WHERE f.scope_id = $1 AND f.payload->>'cve_id' = $2`, scope, rekeySurvivor).Scan(&members); err != nil {
 		c.t.Fatalf("read survivor members in %s: %v", scope, err)
 	}
 	return members
@@ -205,10 +205,9 @@ SELECT count(*) FROM (
     COALESCE(f.payload->>'subject_digest', ''),
     COALESCE(NULLIF(f.payload->>'cve_id', ''), NULLIF(f.payload->>'advisory_id', ''), ''),
     COALESCE(f.payload->>'advisory_id', '')
-  FROM fact_records f
+  FROM supply_chain_impact_finding_supports f
   JOIN ingestion_scopes s ON s.scope_id = f.scope_id AND s.active_generation_id = f.generation_id
-  WHERE f.fact_kind = 'reducer_supply_chain_impact_finding' AND NOT f.is_tombstone
-    AND f.payload->>'cve_id' = $1)`, rekeySurvivor).Scan(&derived); err != nil {
+  WHERE f.payload->>'cve_id' = $1)`, rekeySurvivor).Scan(&derived); err != nil {
 		t.Fatalf("read derived survivor keys: %v", err)
 	}
 	var dead, survivor int

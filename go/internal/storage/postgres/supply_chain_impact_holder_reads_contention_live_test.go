@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
@@ -115,7 +114,7 @@ func TestSupplyChainImpactSupportsHolderReadsUnderWriterContentionLive(t *testin
 			}
 		}()
 	}
-	const iterations = 25
+	const iterations = contentionIterations
 	for _, scoped := range []bool{false, true} {
 		writers.Add(1)
 		go func() { // one writer per scope keeps its fencing tokens ordered
@@ -217,9 +216,10 @@ VALUES ($1, $2, 'synthetic', $3, $3, 'active', $3, '{}'::jsonb)`, []any{contenti
 			return fmt.Errorf("write churn findings: %w", err)
 		}
 	}
+	// The supports go by the generation delete's cascade; no finding fact exists
+	// to delete first (the C2 writer keeps findings in supports only).
 	for _, q := range []string{
 		`UPDATE ingestion_scopes SET active_generation_id = NULL WHERE scope_id = $1`,
-		`DELETE FROM fact_records WHERE scope_id = $1 AND fact_kind = '` + facts.ReducerSupplyChainImpactFindingFactKind + `'`,
 		`DELETE FROM scope_generations WHERE scope_id = $1`,
 		`DELETE FROM ingestion_scopes WHERE scope_id = $1`,
 	} {
@@ -256,16 +256,24 @@ func contentionScopeTag(scoped bool) string {
 	return "false"
 }
 
+// contentionIterations is the number of replacement passes each contention
+// writer runs; the last pass writes repositories contentionIterations-1 and
+// contentionIterations.
+const contentionIterations = 25
+
 // assertContentionSupportsHoldWrittenFindings requires the supports of one
-// contention scope to hold exactly the repositories its passes wrote: the
-// baseline repository plus every iteration repository. The passes are partial,
-// so findings accumulate across the run and the final set is their union.
-// Missing rows lost a write; unexpected rows came from nowhere the test wrote.
+// contention scope to hold exactly the finding set its last pass wrote. Each
+// pass is a full replacement of the (scope, generation) finding set (it
+// retracts what it no longer derives, the baseline included), and one writer
+// goroutine per scope keeps its passes in fencing order, so the surviving set
+// is the final pass's two repositories. A missing row lost the last write; an
+// unexpected one is a retraction that never ran or a row from nowhere the test
+// wrote.
 func assertContentionSupportsHoldWrittenFindings(t *testing.T, ctx context.Context, db *sql.DB, scope, generation, tag string) {
 	t.Helper()
-	want := map[string]struct{}{"repository:r_11197_base": {}}
-	for i := 0; i <= 25; i++ {
-		want[fmt.Sprintf("repository:r_11197_%s_%d", tag, i)] = struct{}{}
+	want := map[string]struct{}{
+		fmt.Sprintf("repository:r_11197_%s_%d", tag, contentionIterations-1): {},
+		fmt.Sprintf("repository:r_11197_%s_%d", tag, contentionIterations):   {},
 	}
 	rows, err := db.QueryContext(ctx, `SELECT DISTINCT repository_id FROM supply_chain_impact_finding_supports WHERE scope_id = $1 AND generation_id = $2`, scope, generation)
 	if err != nil {

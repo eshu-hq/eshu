@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
@@ -224,13 +223,15 @@ SELECT count(*) FROM fact_work_items WHERE domain = 'supply_chain_impact'
 }
 
 // fleetWantRetracted checks every scope converged: the status change reached each
-// scope's own copy, so the burst measured work that changed the answer.
+// scope's own copy, so the burst measured work that changed the answer. It
+// reads the supports table: since #10880 PR-C2 the writer stores findings
+// only there.
 func fleetWantRetracted(t *testing.T, c *convergence) {
 	t.Helper()
 	rows, err := c.db.QueryContext(c.ctx, `
-SELECT f.scope_id, COALESCE(f.payload->>'suppression_state','') FROM fact_records f
+SELECT f.scope_id, f.suppression_state FROM supply_chain_impact_finding_supports f
 JOIN ingestion_scopes s ON s.scope_id = f.scope_id AND s.active_generation_id = f.generation_id
-WHERE f.fact_kind = $1 AND NOT f.is_tombstone AND f.scope_id LIKE 'scope:9695:fleet:%'`, facts.ReducerSupplyChainImpactFindingFactKind)
+WHERE f.scope_id LIKE 'scope:9695:fleet:%'`)
 	if err != nil {
 		t.Fatal(err)
 	}
