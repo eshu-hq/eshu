@@ -4,6 +4,8 @@
 package query
 
 import (
+	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,6 +35,15 @@ var neitherFactNorRegistry = statuspkg.SnapshotSelection{
 	SkipTerraformStateEvidence: true,
 }
 
+// pipelineWithoutRegistry is the snapshot selection for GET
+// /api/v0/status/pipeline: it keeps collector fact evidence and Terraform-state
+// evidence, and omits the unrendered registry collector snapshots (#11824).
+var pipelineWithoutRegistry = statuspkg.SnapshotSelection{
+	IncludeCollectorFactEvidence: true,
+	IncludeRegistryCollectors:    false,
+	SkipTerraformStateEvidence:   false,
+}
+
 // factRegistryStatusRoute pairs one status route with the snapshot selection
 // it must request.
 type factRegistryStatusRoute struct {
@@ -41,9 +52,10 @@ type factRegistryStatusRoute struct {
 }
 
 // factRegistryStatusRoutes lists every status route served through
-// operatorStatusSelection (plus freshness-causality) with the selection each
-// must request after the #10973 trim.
+// operatorStatusSelection, causalityStatusSelection, or pipelineStatusSelection
+// with the selection each must request (#10973, #11824).
 var factRegistryStatusRoutes = []factRegistryStatusRoute{
+	{"/api/v0/status/pipeline", pipelineWithoutRegistry},
 	{"/api/v0/status/operations", collectorEvidenceWithoutRegistry},
 	{"/api/v0/status/hosted-readiness", collectorEvidenceWithoutRegistry},
 	{"/api/v0/status/operator-control-plane", collectorEvidenceWithoutRegistry},
@@ -141,5 +153,25 @@ func TestFactEvidenceOmissionChangesOperationsResponse(t *testing.T) {
 		&selectionRecordingReader{snapshot: omitted}, path).Body.Bytes()
 	if statusBodiesEqual(t, path, full, changed) {
 		t.Fatal("byte-equality probe cannot see a lost collectors section on operations")
+	}
+}
+
+// TestPipelineStatusSkipsRegistryMetadataStatement proves through the
+// production Postgres StatusStore that GET /api/v0/status/pipeline never runs
+// registryMetadataTargetStatusQuery while still issuing both Terraform-state
+// reads and returning HTTP 200 (#11824).
+func TestPipelineStatusSkipsRegistryMetadataStatement(t *testing.T) {
+	t.Parallel()
+	rec, queryer := serveStatusRouteOverStore(t, "/api/v0/status/pipeline", false)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	for _, call := range queryer.Queries {
+		if strings.Contains(call.Query, "package_registry.warning") || strings.Contains(call.Query, "WITH work_counts AS") {
+			t.Fatalf("GET /api/v0/status/pipeline issued unused registryMetadataTargetStatusQuery:\n%s", call.Query)
+		}
+	}
+	if got := countTerraformStatements(queryer.Queries); got != 2 {
+		t.Fatalf("Terraform statements = %d, want 2", got)
 	}
 }

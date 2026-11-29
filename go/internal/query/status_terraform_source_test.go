@@ -189,10 +189,10 @@ func TestStatusPipelineStillRequiresTerraformEvidence(t *testing.T) {
 	(&StatusHandler{StatusReader: reader}).Mount(mux)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/status/pipeline", nil))
-	want := statuspkg.FullSnapshotSelection()
+	want := pipelineWithoutRegistry
 	if rec.Code != http.StatusInternalServerError || reader.calls != 1 || reader.selection != want {
-		t.Fatalf("full status failure/selection/calls = %d/%+v/%d, want 500/full/1",
-			rec.Code, reader.selection, reader.calls)
+		t.Fatalf("pipeline status failure/selection/calls = %d/%+v/%d, want 500/%+v/1",
+			rec.Code, reader.selection, reader.calls, want)
 	}
 }
 

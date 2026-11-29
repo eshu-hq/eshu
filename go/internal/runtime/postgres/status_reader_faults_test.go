@@ -4,9 +4,13 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -16,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace/noop"
 )
 
 func TestSnapshotStatusReaderBeginFactoryAndReadinessFailures(t *testing.T) {
@@ -200,4 +205,246 @@ func TestSnapshotStatusReaderSpanReportsTerminalPhase(t *testing.T) {
 			}
 		})
 	}
+}
+
+func decodeSnapshotTimeoutLogs(t *testing.T, buf *bytes.Buffer) []map[string]any {
+	t.Helper()
+	var records []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var rec map[string]any
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("decode log line %q: %v", line, err)
+		}
+		records = append(records, rec)
+	}
+	return records
+}
+
+func TestSnapshotStatusReaderInternalTimeoutWrapsUnavailableAndLogs(t *testing.T) {
+	t.Parallel()
+
+	const shortLimit = 20 * time.Millisecond
+	selection := status.SnapshotSelection{IncludeCollectorFactEvidence: true}
+
+	t.Run("read phase deadline wraps ErrReaderUnavailable and warns", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		recorder := tracetest.NewSpanRecorder()
+		provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+		tx := &snapshotTxStub{}
+		reader := snapshotStatusReader{
+			store: snapshotBeginStub{begin: func(context.Context) (db.ReadTransaction, error) { return tx, nil }},
+			factory: func(db.Queryer) status.Reader {
+				return snapshotReaderStub{read: func(ctx context.Context, _ status.SnapshotSelection) (status.RawSnapshot, error) {
+					<-ctx.Done()
+					return status.RawSnapshot{}, ctx.Err()
+				}}
+			},
+			tracer: provider.Tracer("test"),
+			limit:  shortLimit,
+			logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+		}
+
+		raw, err := reader.ReadStatusSnapshotFiltered(t.Context(), time.Now(), selection)
+		if !raw.AsOf.IsZero() {
+			t.Fatalf("raw = %+v, want zero snapshot", raw)
+		}
+		if !errors.Is(err, db.ErrReaderUnavailable) || !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("err = %v, want joined db.ErrReaderUnavailable and context.DeadlineExceeded", err)
+		}
+		if tx.rollbacks != 1 || tx.commits != 0 {
+			t.Fatalf("commit=%d rollback=%d, want 0/1", tx.commits, tx.rollbacks)
+		}
+		records := decodeSnapshotTimeoutLogs(t, &logs)
+		if len(records) != 1 {
+			t.Fatalf("timeout log count = %d, want 1; logs=%s", len(records), logs.String())
+		}
+		rec := records[0]
+		if rec["level"] != "WARN" || rec["msg"] != "status snapshot read timed out" {
+			t.Fatalf("log record = %#v, want WARN status snapshot read timed out", rec)
+		}
+		if rec["phase"] != "read" || rec["limit"] != shortLimit.String() {
+			t.Fatalf("log phase/limit = %v/%v, want read/%s", rec["phase"], rec["limit"], shortLimit.String())
+		}
+		if dur, ok := rec["duration_seconds"].(float64); !ok || dur <= 0 {
+			t.Fatalf("log duration_seconds = %#v, want > 0", rec["duration_seconds"])
+		}
+		if sel, ok := rec["selection"].(string); !ok || !strings.Contains(sel, "fact=true") || !strings.Contains(sel, "registry=false") {
+			t.Fatalf("log selection = %#v, want selection summary naming fact/registry flags", rec["selection"])
+		}
+		ended := recorder.Ended()
+		if len(ended) != 1 {
+			t.Fatalf("spans = %d, want 1", len(ended))
+		}
+		attrs := map[attribute.Key]string{}
+		for _, a := range ended[0].Attributes() {
+			attrs[a.Key] = a.Value.AsString()
+		}
+		if attrs[attribute.Key(statusSnapshotPhaseKey)] != "read" || attrs[attribute.Key(statusSnapshotOutcomeKey)] != "deadline" {
+			t.Fatalf("span attributes = %v, want read/deadline", attrs)
+		}
+	})
+
+	t.Run("driver error returned after internal deadline still wraps unavailable and deadline", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		driverErr := errors.New("ERROR: canceling statement due to user request (SQLSTATE 57014)")
+		tx := &snapshotTxStub{}
+		reader := snapshotStatusReader{
+			store: snapshotBeginStub{begin: func(context.Context) (db.ReadTransaction, error) { return tx, nil }},
+			factory: func(db.Queryer) status.Reader {
+				return snapshotReaderStub{read: func(ctx context.Context, _ status.SnapshotSelection) (status.RawSnapshot, error) {
+					<-ctx.Done()
+					return status.RawSnapshot{}, driverErr
+				}}
+			},
+			tracer: noop.NewTracerProvider().Tracer("test"),
+			limit:  shortLimit,
+			logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+		}
+
+		_, err := reader.ReadStatusSnapshotFiltered(t.Context(), time.Now(), selection)
+		if !errors.Is(err, db.ErrReaderUnavailable) || !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, driverErr) {
+			t.Fatalf("err = %v, want ErrReaderUnavailable + DeadlineExceeded + driverErr", err)
+		}
+		if records := decodeSnapshotTimeoutLogs(t, &logs); len(records) != 1 {
+			t.Fatalf("timeout log count = %d, want 1", len(records))
+		}
+	})
+
+	t.Run("begin phase deadline wraps unavailable and logs phase begin", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		reader := snapshotStatusReader{
+			store: snapshotBeginStub{begin: func(ctx context.Context) (db.ReadTransaction, error) {
+				<-ctx.Done()
+				return nil, ctx.Err()
+			}},
+			factory: func(db.Queryer) status.Reader { t.Fatal("factory must not run"); return nil },
+			tracer:  noop.NewTracerProvider().Tracer("test"),
+			limit:   shortLimit,
+			logger:  slog.New(slog.NewJSONHandler(&logs, nil)),
+		}
+
+		_, err := reader.ReadStatusSnapshotFiltered(t.Context(), time.Now(), selection)
+		if !errors.Is(err, db.ErrReaderUnavailable) || !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("err = %v, want ErrReaderUnavailable + DeadlineExceeded", err)
+		}
+		records := decodeSnapshotTimeoutLogs(t, &logs)
+		if len(records) != 1 || records[0]["phase"] != "begin" {
+			t.Fatalf("records = %#v, want 1 record with phase=begin", records)
+		}
+	})
+}
+
+func TestSnapshotStatusReaderNonInternalFailuresDoNotWrapUnavailableOrWarn(t *testing.T) {
+	t.Parallel()
+
+	t.Run("caller cancellation", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		parent, cancel := context.WithCancel(t.Context())
+		tx := &snapshotTxStub{}
+		reader := snapshotStatusReader{
+			store: snapshotBeginStub{begin: func(context.Context) (db.ReadTransaction, error) { return tx, nil }},
+			factory: func(db.Queryer) status.Reader {
+				return snapshotReaderStub{read: func(ctx context.Context, _ status.SnapshotSelection) (status.RawSnapshot, error) {
+					cancel()
+					<-ctx.Done()
+					return status.RawSnapshot{}, ctx.Err()
+				}}
+			},
+			tracer: noop.NewTracerProvider().Tracer("test"),
+			limit:  time.Second,
+			logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+		}
+
+		_, err := reader.ReadStatusSnapshotFiltered(parent, time.Now(), status.SnapshotSelection{})
+		if !errors.Is(err, context.Canceled) || errors.Is(err, db.ErrReaderUnavailable) {
+			t.Fatalf("err = %v, want context.Canceled without db.ErrReaderUnavailable", err)
+		}
+		if logs.Len() != 0 {
+			t.Fatalf("unexpected timeout log on caller cancel: %s", logs.String())
+		}
+	})
+
+	t.Run("caller earlier deadline", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		parent, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		defer cancel()
+		tx := &snapshotTxStub{}
+		reader := snapshotStatusReader{
+			store: snapshotBeginStub{begin: func(context.Context) (db.ReadTransaction, error) { return tx, nil }},
+			factory: func(db.Queryer) status.Reader {
+				return snapshotReaderStub{read: func(ctx context.Context, _ status.SnapshotSelection) (status.RawSnapshot, error) {
+					<-ctx.Done()
+					return status.RawSnapshot{}, ctx.Err()
+				}}
+			},
+			tracer: noop.NewTracerProvider().Tracer("test"),
+			limit:  time.Second,
+			logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+		}
+
+		_, err := reader.ReadStatusSnapshotFiltered(parent, time.Now(), status.SnapshotSelection{})
+		if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, db.ErrReaderUnavailable) {
+			t.Fatalf("err = %v, want context.DeadlineExceeded without db.ErrReaderUnavailable", err)
+		}
+		if logs.Len() != 0 {
+			t.Fatalf("unexpected timeout log on caller deadline: %s", logs.String())
+		}
+	})
+
+	t.Run("non-deadline read error", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		readErr := errors.New("syntax error in status query")
+		tx := &snapshotTxStub{}
+		reader := snapshotStatusReader{
+			store: snapshotBeginStub{begin: func(context.Context) (db.ReadTransaction, error) { return tx, nil }},
+			factory: func(db.Queryer) status.Reader {
+				return snapshotReaderStub{read: func(context.Context, status.SnapshotSelection) (status.RawSnapshot, error) {
+					return status.RawSnapshot{}, readErr
+				}}
+			},
+			tracer: noop.NewTracerProvider().Tracer("test"),
+			limit:  time.Second,
+			logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+		}
+
+		_, err := reader.ReadStatusSnapshotFiltered(t.Context(), time.Now(), status.SnapshotSelection{})
+		if !errors.Is(err, readErr) || errors.Is(err, db.ErrReaderUnavailable) {
+			t.Fatalf("err = %v, want readErr without db.ErrReaderUnavailable", err)
+		}
+		if logs.Len() != 0 {
+			t.Fatalf("unexpected timeout log on non-deadline error: %s", logs.String())
+		}
+	})
+
+	t.Run("unqualified snapshot export stays permanent even after deadline", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		reader := snapshotStatusReader{
+			store: snapshotBeginStub{begin: func(ctx context.Context) (db.ReadTransaction, error) {
+				<-ctx.Done()
+				return nil, db.ErrSnapshotExportUnqualified
+			}},
+			factory: func(db.Queryer) status.Reader { t.Fatal("factory must not run"); return nil },
+			tracer:  noop.NewTracerProvider().Tracer("test"),
+			limit:   15 * time.Millisecond,
+			logger:  slog.New(slog.NewJSONHandler(&logs, nil)),
+		}
+
+		_, err := reader.ReadStatusSnapshotFiltered(t.Context(), time.Now(), status.SnapshotSelection{})
+		if !errors.Is(err, db.ErrSnapshotExportUnqualified) || errors.Is(err, db.ErrReaderUnavailable) {
+			t.Fatalf("err = %v, want ErrSnapshotExportUnqualified without db.ErrReaderUnavailable", err)
+		}
+		if logs.Len() != 0 {
+			t.Fatalf("unexpected timeout log on unqualified snapshot export: %s", logs.String())
+		}
+	})
 }

@@ -7,6 +7,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/status"
@@ -28,6 +30,15 @@ type snapshotStatusReader struct {
 	store   db.ReadStore
 	factory func(db.Queryer) status.Reader
 	tracer  trace.Tracer
+	limit   time.Duration
+	logger  *slog.Logger
+}
+
+func (r snapshotStatusReader) snapshotLimit() time.Duration {
+	if r.limit > 0 {
+		return r.limit
+	}
+	return statusSnapshotLimit
 }
 
 var (
@@ -61,12 +72,18 @@ func (r snapshotStatusReader) read(ctx context.Context, asOf time.Time, selectio
 	if r.store == nil || r.factory == nil {
 		return status.RawSnapshot{}, errors.New("snapshot status reader is not configured")
 	}
-	bounded, cancel := context.WithTimeout(ctx, statusSnapshotLimit)
+	started := time.Now()
+	limit := r.snapshotLimit()
+	bounded, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	bounded, span := r.tracer.Start(bounded, StatusSnapshotSpanName)
 	phase := "begin"
 	panicked := false
 	defer func() {
+		if !panicked && isStatusSnapshotTimeout(ctx, bounded, err) {
+			err = wrapStatusSnapshotTimeout(err)
+			r.logTimeout(bounded, phase, selection, limit, time.Since(started), err)
+		}
 		outcome := statusSnapshotOutcome(err)
 		if panicked {
 			outcome = "panic"
@@ -167,7 +184,8 @@ func (r snapshotStatusReader) CheckStatusReadiness(ctx context.Context) error {
 	if !ok || checker == nil {
 		return errors.New("status reader does not support readiness checks")
 	}
-	bounded, cancel := context.WithTimeout(ctx, statusSnapshotLimit)
+	limit := r.snapshotLimit()
+	bounded, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	return checker.CheckStatusReadiness(bounded)
 }
@@ -183,6 +201,69 @@ func statusSnapshotOutcome(err error) string {
 	default:
 		return "ok"
 	}
+}
+
+// isStatusSnapshotTimeout reports whether read expired on its internal
+// statusSnapshotLimit while the caller's context remained live (#11824).
+// Caller cancellations, earlier caller deadlines, non-deadline store errors,
+// and permanent snapshot-export refusals are excluded.
+func isStatusSnapshotTimeout(parent, bounded context.Context, err error) bool {
+	if err == nil || errors.Is(err, db.ErrSnapshotExportUnqualified) {
+		return false
+	}
+	return parent.Err() == nil && errors.Is(bounded.Err(), context.DeadlineExceeded)
+}
+
+// wrapStatusSnapshotTimeout joins db.ErrReaderUnavailable and
+// context.DeadlineExceeded onto an internal statusSnapshotLimit expiry so the
+// query layer's WriteGraphReadError maps it to a retryable HTTP 503 with
+// Retry-After instead of a 500 (#11824), while preserving the underlying error.
+func wrapStatusSnapshotTimeout(err error) error {
+	var parts []error
+	if !errors.Is(err, db.ErrReaderUnavailable) {
+		parts = append(parts, db.ErrReaderUnavailable)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		parts = append(parts, context.DeadlineExceeded)
+	}
+	if len(parts) == 0 {
+		return err
+	}
+	parts = append(parts, err)
+	return errors.Join(parts...)
+}
+
+func (r snapshotStatusReader) logTimeout(
+	ctx context.Context,
+	phase string,
+	selection status.SnapshotSelection,
+	limit, elapsed time.Duration,
+	err error,
+) {
+	logger := r.logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	logger.WarnContext(context.WithoutCancel(ctx), "status snapshot read timed out",
+		slog.String("phase", phase),
+		slog.String("limit", limit.String()),
+		slog.Float64("duration_seconds", elapsed.Seconds()),
+		slog.String("selection", statusSnapshotSelectionLabel(selection)),
+		slog.String("error", err.Error()),
+	)
+}
+
+func statusSnapshotSelectionLabel(selection status.SnapshotSelection) string {
+	if selection.Mode == status.SnapshotModeSemanticOnly {
+		return string(status.SnapshotModeSemanticOnly)
+	}
+	return fmt.Sprintf(
+		"standard(fact=%t,registry=%t,skip_terraform=%t,stored_active_work_only=%t)",
+		selection.IncludeCollectorFactEvidence,
+		selection.IncludeRegistryCollectors,
+		selection.SkipTerraformStateEvidence,
+		selection.StoredActiveWorkOnly,
+	)
 }
 
 // withoutExpectedTxDone removes only database/sql's already-finished marker

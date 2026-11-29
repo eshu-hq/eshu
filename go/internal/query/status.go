@@ -128,7 +128,7 @@ func (h *StatusHandler) getPipelineStatus(w http.ResponseWriter, r *http.Request
 	}
 
 	opts := status.DefaultOptions()
-	raw, report, err := loadStatusReport(r.Context(), h.StatusReader, time.Now(), opts)
+	raw, report, err := loadStatusReportFiltered(r.Context(), h.StatusReader, time.Now(), opts, pipelineStatusSelection())
 	if err != nil {
 		if WriteGraphReadError(w, r, err, pipelineStatusCapability) {
 			return
