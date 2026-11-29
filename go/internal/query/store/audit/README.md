@@ -28,6 +28,79 @@ not declare. It is the layer-2 audit of the #10880 design record.
   nothing. Tagging each port call `content_search` would charge that store to
   capabilities that never read it. The adapter is test code because the port's
   methods name `querycontract` types.
+- A handler probe (`probes_handler_*_test.go`) drives a production HTTP handler
+  through one route with a `Recorder` behind its content store and a
+  `GraphRecorder` as its graph port, sends the request with no auth context (an
+  unscoped caller), and compares the union of both reads to the capability's
+  declaration. Every probe, including the hit and name-selector variants, also
+  runs under each grant in `scopedGrants` (`probes_handler_scoped_test.go`): a
+  scoped token naming `repository:r` and `scope:r`, a scoped token naming
+  `scope:r` only, and a browser session with the first grant's bounds. A grant
+  can add a read: the package registry packages, versions and dependencies
+  routes anchor the package on its reducer consumption correlation facts
+  (`scoped_gates.go`) only for a scoped caller, and the unscoped audit missed it.
+  A scoped variant may be refused before any read, so the no-read rule below
+  applies only to unscoped probes. Every route runs once with the recorders returning no rows and
+  once with the graph recorder answering one wide row (`probes_handler_hit_test.go`),
+  so the reads behind a found entity, such as the content metadata hydration a
+  transitive caller lookup does, are audited. A route that needs a request
+  shape or a row the generic hit row cannot supply has its own probe there:
+  the changed-paths change surface, the pre-change and developer-change-plan
+  routes, a found workload for the environment compare, and a single entity for
+  complexity. A probe that reads nothing fails, so a request that stops at a
+  400 proves nothing. Variants split the routes that choose a store by request:
+  a repository-selected code search reads the graph, a global one reads content.
+  Every probe that sends the canonical `repository:r` also runs with a
+  repository name (`withNameSelector`), so the graph lookup behind a name
+  selector is audited, as an unscoped caller and under every scoped grant.
+  Limits: a probe sees only the production profile (some routes pass
+  `ProfileLocalAuthoritative` because the production profile rejects them), so
+  a read another profile adds is not audited. The grants are fixed: a grant
+  with `PermissionCatalogEnforced`, permission features or data classes, a
+  grant that names a different repository than the probe sends, and an
+  all-scope scoped token (which reads as unscoped) are not driven. A SQL or
+  graph read behind a row no probe supplies stays unaudited. The probes pin the
+  Neo4j graph backend and the shared API key's all-scope caller is not a
+  separate state (a review drove both and found no undeclared read).
+- A handler probe builds its handler with the `wired*` builders in
+  `probes_handler_wiring_test.go`, which mirror the handler literals in
+  `go/internal/query/serve_router.go`: every Postgres port goes on the SQL
+  recorder and every graph port on the graph recorder. A port a probe leaves
+  unset records nothing, so the audit would pass a declaration that omits the
+  stores behind it. That is how the collector readiness read of the package
+  registry lists and the vector-ready watermark of semantic search went
+  undeclared. `TestHandlerProbesWireEveryProductionPort` (in
+  `probes_handler_ports_test.go`) guards against it. It parses the
+  `serve_*.go` composition-root files for the fields each handler literal sets
+  and the fields set later through a handler parameter (`InfraHandler.SearchKey`).
+  It fails when a served handler leaves one of them zero without a reason in
+  `probedHandlerPorts`. It also fails when a handler struct gains an exported
+  field nobody classified, and when a probe serves a handler type the table does
+  not cover. `TestPortGuardCatchesAnUnderWiredProbe` is its seeded pair.
+  Intentionally unset ports, per handler:
+  - every handler: `Profile` (empty is the production profile), `Logger` and
+    `Instruments` (telemetry, no store).
+  - `RepositoryHandler.ManifestDependencies`: only the repository context route
+    reads it (`platform_impact.context_overview` and, through
+    `get_repo_context`, `relationship_evidence.drilldown`, both waived), not the probed
+    catalog, by-language, language-inventory, and file content routes, and its
+    constructor takes a `*sql.DB` the `Recorder` cannot stand in for.
+  - `SemanticSearchHandler.LocalHybrid`: nil under the default (disabled)
+    semantic embedding config. When enabled, it reads the `eshu_search_vector`
+    metadata and value tables, and those reads are not audited.
+
+  Wired ports are not always reached. The impact handler wires the Kubernetes
+  pod template and ECS task stores, but only the deployment chain route
+  (`trace_deployment.go`, `platform_impact.deployment_chain`, still waived)
+  reads them, so no probed impact route issues those reads. Some read-model routes answer a readiness
+  check before they reach their table path. Those routes have canned-row
+  variants in `probes_handler_readmodel_test.go`: the infra read model marker
+  for the IaC inventory and infra aggregate routes, and an active scope for
+  semantic search.
+  The classifier attributes every `content_*` table to `content_search`, so the
+  `read_table:content_file_secret_lines` declaration for the secrets route is
+  proven only by `TestHandlerSecretsProbeReachesTheSideTable`, which pins that
+  the ready probe issues the side-table statement.
 - `Union` merges the results of `Classify` and `ClassifyGraph`, so one probe
   compares one used set to a declaration that names several stores.
 - `Classify` turns statements into store tokens (`fact_records_reducer`,
@@ -60,6 +133,127 @@ not declare. It is the layer-2 audit of the #10880 design record.
   declare, so it cannot say which capability a literal serves, and a package
   serving capabilities with different declarations passes on the union. The
   per-capability claim comes from the probes only.
+
+## Route coverage
+
+A capability can serve many routes: the matrix lists several MCP tools for one
+capability, and a handler package gates several routes on the same capability
+id. A probe of one route says nothing about the others, so
+`TestHandlerProbesCoverEveryCapabilityRoute` (`probes_route_coverage_test.go`)
+requires a handler-probed capability's probes to drive every route that serves
+it. The routes come from two sources, neither kept by hand:
+
+- The source (`routes_source_test.go`). `loadSourceRoutes` type-checks
+  `internal/query/...` and `internal/serviceintelhttp` with `go/packages`. It
+  finds every `HandleFunc` or `Handle` call on an `*http.ServeMux` with a
+  constant pattern and walks the handler's static calls and function values
+  within those packages. Every constant string on that walk that equals a matrix
+  capability id attributes the route to the capability: a
+  `CapabilityUnsupported` gate, a truth envelope, a read-failure envelope, or a
+  helper argument. Calls through an interface (the store ports) are not followed.
+- The tools. Each matrix tool of the capability is dispatched through the
+  production MCP router (`mcp.RunReadOnlyTool` with the router's own
+  `RouteProbeArguments`) against a capturing handler. A route the source
+  attributes to no capability is required of the tool's capability. So is a
+  route the source credits only to capabilities whose probes do not count (a
+  waived or partial capability): it is required of the tool's own capability,
+  which must probe it or stay waived. A route a credited capability's counted
+  probes drive is judged under that one for coverage, and the tool replay below
+  audits its reads against the tool's capability. A tool request that lands on
+  no loaded route pattern fails, so a handler package outside the loaded set
+  shows up as a failure.
+
+`serve` reads the route pattern each probe request matched from the mux itself.
+The guard fails on a required route no probe drives, on a probe filed under a
+capability its route does not serve, and on a stale exemption. A capability with
+a route or a request shape that cannot be probed honestly stays waived and is
+listed in `partialHandlerCapabilities` with the reason. Its probes still run the
+honesty audit but do not count as coverage. Today that is:
+
+- `platform_impact.context_overview`: its repository, service, workload, entity
+  inventory, bundle, and intelligence report routes read undeclared stores and
+  issue fact reads the classifier reports as unresolved.
+- `code_search.exact_symbol` and `code_search.fuzzy_symbol`: the entity resolve
+  and entity context routes read a `VALUES` CTE with a column list that the
+  classifier misreads as a table.
+- `platform_impact.change_surface`, `platform_impact.pre_change`, and
+  `platform_impact.developer_change_plan`: the same misread on a request shape,
+  not a route. A topic or developer-intent body reads the code-topic statement
+  (`WITH terms(term) AS (VALUES ...)`, `content_reader_code_topic.go`), which
+  the classifier reads as `read_table:terms` plus an unresolved `content_pool`
+  read. They stay waived until #11805 fixes the classifier.
+- `relationship_evidence.drilldown`: its `get_repo_context` tool dispatches the
+  repository context route, which reads content and the `ManifestDependencies`
+  port, whose constructor takes a `*sql.DB` the `Recorder` cannot stand in for.
+
+A partial entry whose routes are all probed is stale unless its tool replay
+still fails (`shapeBlockedCapabilities`), so a shape-waived entry goes stale
+once its shape passes. `TestSourceRouteDerivationAttributesSeededGates`,
+`TestRouteCoverageGuardCatchesAnUnprobedRoute`, and
+`TestRouteGuardRequiresAToolRouteCreditedOnlyToAWaivedCapability` are the
+seeded pairs.
+
+Limits: a route whose handler reaches its capability only through an interface
+call, and that no matrix tool dispatches to, is not attributed. Matrix tools of
+kind `api` (an HTTP route name or a logical surface name) are not MCP tools, so
+they add no tool-leg routes. Eight of those names are neither MCP tools nor
+registered routes: `list_iac_resources`,
+`list_package_registry_dependency_chains`, `list_cloud_resources`,
+`list_container_images`, `entity_map`, `get_relationship_edges`,
+`get_relationships_catalog`, and `get_metrics_time_series`. That predates
+#11212.
+
+## Tool replay
+
+The route guard checks which routes a capability's probes drive. It does not
+check what each route reads for the request shapes the MCP tools actually send.
+`TestHandlerProbedCapabilitiesReadOnlyDeclaredStores` closes that gap
+(`probes_tool_replay_test.go`). For every capability whose handler probes count
+as coverage, it dispatches each MCP tool through the production router. The
+arguments are the router's `RouteProbeArguments` (the example map, the
+stand-in map whose `repo_id` is the name selector `"<repo_id>"`, and the
+empty map), plus each schema enum value and boolean, and a later page offset
+(`replayOffset`, on a tool with an integer `offset`), set on, and each property
+dropped from, the example and stand-in maps. Each captured request (method,
+URI, body) is then sent again through the wired handler that mounts it, as an
+unscoped caller and under each grant in `scopedGrants`, with the graph empty
+and answering `hitRow`, and with the code handler under both the production and
+the local authoritative profile. The handler probes of any
+capability that drive the same route run again too, so the router's stand-in
+values (an unsupported language, an unknown verb) do not leave a route undriven.
+
+A replayed read the tool's capability does not declare fails, as does a read the
+classifier cannot attribute. So does a request no wired handler serves, and a
+tool route whose every replayed shape reads nothing unless
+`toolReplayExemptions` lists it with a reason. That table is empty today.
+`TestToolReplayCatchesAnUndeclaredRead` and
+`TestToolReplayRuleCatchesEachPlantedFailure` are the seeded pairs.
+`TestToolReplaySendsALaterPage` fails when no replayed request carries
+`replayOffset`. Other paging values are not varied: a `cursor` property gets
+only the router's `"<cursor>"` placeholder (or its schema default), so a branch
+that only a real cursor takes is not replayed.
+
+The scoped replay found the package registry anchor gate. Under a scoped grant
+the packages, versions and dependencies routes read reducer consumption
+correlation facts to decide whether the caller may see the package, so all
+three now declare `fact_records_reducer`
+(`TestScopedGrantStateCatchesTheRegistryAnchorRead`).
+
+The replay found the repository name selector class. A name misses the content
+catalog, so `selector.ResolveExactForAccess` falls back to a graph lookup.
+`code_inventory.structural`, `code_search.symbol_lookup`,
+`code_quality.dead_code`, and `security.hardcoded_secrets` now declare `graph`.
+Every handler probe that sends the canonical `repository:r` also runs as a
+name-selector variant (`withNameSelector`), so each declaration is proven by a
+hand-written probe too (`TestAuditCatchesTheNameSelectorDeclarations`).
+
+The replay leaves out the capabilities only a store probe covers (`probes()`).
+Their tools dispatch to the supply chain, CI/CD, IaC management, secrets and
+IAM, and operator handlers, which have no `wired*` builder, so their production
+request shapes are not replayed yet (`storeProbedReplayGap`). The supply chain
+repository selector resolves through the graph too
+(`supply/chain/repository_selector.go`). Those handler-side reads stay
+unaudited until the builders land (#11807).
 
 ## Waivers
 
@@ -128,16 +322,21 @@ For the capabilities and variants the probes list, every statement a probe drive
 reads a subset of the stores the capability declares. The readiness block of the
 impact list and explain responses is probed too (repository, CVE, image
 reference, and package anchors), so the readiness tables are declared. The
-remaining capabilities are waived. Graph and content-store reads can now be
-recorded (#11212 acceptance criterion 1), but no capability probe uses the
-graph or content recorder yet. #10880 acceptance criterion 1 is met for the
-listed capabilities only.
+remaining capabilities are waived. The handler probes record graph reads with
+`GraphRecorder` and content-store reads with the production
+`query.ContentReader` on a `Recorder`, on handlers wired like production. A
+handler-probed capability counts as probed only when its probes drive every
+route that serves it (see "Route coverage" above), and the request shapes its
+MCP tools send read only declared stores (see "Tool replay" above). The claim covers only the
+request shapes and rows the probes drive and the reads the limits above do not
+exclude, so it is a partial check of #10880 acceptance criterion 1, not proof
+that the criterion is met.
 
 ## Not covered
 
 A probe sees only the branches it drives, and the census cannot tell which
-capability a literal serves. The capabilities that declare `graph` or
-`content_search` stay waived until a probe drives them through
-`GraphRecorder` or `newContentRecorder`. `ClassifyGraph` does not inspect
+capability a literal serves. A waived capability is not covered, whatever it
+declares. A partial capability's probes check only the routes they drive. A store-probed
+capability's handler-side reads are not replayed (see "Tool replay"). `ClassifyGraph` does not inspect
 procedure calls, so a `CALL` to a writing procedure reads as a graph read. The
 census reads SQL literals only, not Cypher.

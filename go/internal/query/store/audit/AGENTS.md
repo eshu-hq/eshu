@@ -5,10 +5,12 @@ Read `doc.go` and `README.md` first.
 ## Invariants
 
 - This package imports no handler or store package outside tests. The tests
-  import the supply-chain leaf packages, `package/registry` (a production graph
-  store), the root `query` package (the production `ContentReader`),
-  `querycontract`, and `capabilitycatalog`; the non-test code imports only
-  `facts`, `storage/postgres/array`, and `storage/postgres/db`.
+  import the production handlers and stores they probe (the root `query`
+  package, its handler subpackages, and the Postgres stores `serve_router.go`
+  wires), `querycontract`, `capabilitycatalog`, the MCP root and router (the
+  route coverage guard dispatches matrix tools), and `golang.org/x/tools/go/packages`
+  (it type-checks the handler source); the non-test code imports
+  only `facts`, `storage/postgres/array`, and `storage/postgres/db`.
 - A new classifier rule needs a seeded RED/GREEN pair in `classify_test.go`:
   a statement that fails under a declaration that omits the store, and passes
   under one that names it.
@@ -37,3 +39,33 @@ Read `doc.go` and `README.md` first.
   `graph_recorder_test.go`.
 - A probe that drives graph or content reads compares one used set:
   `Union(Classify(...), ClassifyGraph(...))` against the declaration.
+- A handler probe sends its request with no auth context and must read at least
+  one store. `handlerProbes` derives a variant per grant in `scopedGrants` for
+  every probe, and the tool replay sends every request in each auth state; do
+  not add a probe that bypasses `serve` or a replay path that drops the auth
+  states, or a grant-only read goes unaudited. Name the route's variants (global versus repository-selected,
+  ready versus legacy) in `probes_handler_*_test.go`; a handler that answers 400
+  before any read is a probe that drives nothing.
+- Build a probed handler with its `wired*` builder in
+  `probes_handler_wiring_test.go`, never with a hand-picked subset of ports. A
+  port the probe leaves unset records nothing, so its stores go undeclared.
+  `TestHandlerProbesWireEveryProductionPort` fails on an unset production port
+  with no reason in `probedHandlerPorts`. A new handler type needs an entry
+  there. A reason says why the probed routes cannot read through that port;
+  "the probe does not need it" is not a reason.
+- A handler-probed capability counts as probed only when its probes drive
+  every route that serves it. `TestHandlerProbesCoverEveryCapabilityRoute`
+  derives those routes from the source and the matrix tools; do not keep a
+  hand list of them. A capability with a route that cannot be probed honestly
+  (an unresolved or misread statement, a `*sql.DB` port) stays waived and goes
+  in `partialHandlerCapabilities` with the route and the reason. Do not add a
+  `routeCoverageExemptions` entry for a route that reads a store.
+- Every request a covered capability's MCP tools send is replayed through the
+  wired handlers (`probes_tool_replay_test.go`) and audited against that
+  capability. A tool route whose every replayed shape reads nothing needs a
+  `toolReplayExemptions` entry with a reason; do not add one for a route that
+  reads a store. A request shape the classifier misreads keeps the capability
+  in `partialHandlerCapabilities`; it never gets an exemption.
+- A tool route the source credits only to a waived or partial capability is
+  required of the tool's own capability. Probe it there or keep that
+  capability waived.

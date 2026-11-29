@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package audit_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+)
+
+// handlerProbe drives one production HTTP handler through one route against a
+// SQL recorder and a graph recorder, and reads back every statement and Cypher
+// text the handler issued. The audit compares the union of both to the
+// capability's declaration, so a handler that reads the graph, a content table,
+// or a fact table its declaration omits fails.
+type handlerProbe struct {
+	capability string
+	variant    string
+	// run builds the handler, drives the route, and returns the handler it
+	// served so TestHandlerProbesWireEveryProductionPort can check its ports.
+	run func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter
+}
+
+// mounter is the route-registration method every probed handler has.
+type mounter interface{ Mount(*http.ServeMux) }
+
+// serve sends one request through h's routes, drops the response, and returns
+// h: the audit reads what the handler asked the stores, not what it answered.
+// An empty body sends a GET, a body a POST, and the request carries no auth
+// context (an unscoped caller, as in the local profile) unless the probe runs
+// under a scoped grant (probes_handler_scoped_test.go).
+func serve(ctx context.Context, h mounter, target, body string) mounter {
+	mux := http.NewServeMux()
+	h.Mount(mux)
+	method := http.MethodGet
+	if body != "" {
+		method = http.MethodPost
+	}
+	if renamed, ok := ctx.Value(nameSelectorKey{}).(*bool); ok &&
+		(strings.Contains(target, canonicalProbeRepo) || strings.Contains(body, canonicalProbeRepo)) {
+		*renamed = true
+		target = strings.ReplaceAll(target, canonicalProbeRepo, nameProbeRepo)
+		body = strings.ReplaceAll(body, canonicalProbeRepo, nameProbeRepo)
+	}
+	req := httptest.NewRequestWithContext(requestContext(ctx), method, target, strings.NewReader(body))
+	if record, ok := ctx.Value(routeRecorderKey{}).(*[]string); ok {
+		_, pattern := mux.Handler(req)
+		*record = append(*record, pattern)
+	}
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+	return h
+}
+
+// routeRecorderKey carries a *[]string in a probe's context. serve appends the
+// route pattern each request matched, so the route coverage guard
+// (probes_route_coverage_test.go) reads which routes a probe drives from the
+// mux itself rather than from a hand-kept list.
+type routeRecorderKey struct{}
+
+// handlerUsed classifies one handler probe's reads into one used set.
+func handlerUsed(p handlerProbe) (audit.Used, int) {
+	sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
+	p.run(context.Background(), sql, graph)
+	reads := len(sql.Statements()) + len(graph.Reads())
+	return audit.Union(audit.Classify(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...)), reads
+}
+
+// TestHandlerProbedCapabilitiesReadOnlyDeclaredStores is the handler half of
+// the honesty audit.
+func TestHandlerProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
+	declared := declaredStores(t)
+	for _, p := range handlerProbes() {
+		stores, ok := declared[p.capability]
+		if !ok {
+			t.Errorf("handler probe names capability %q, which is not in the matrix", p.capability)
+			continue
+		}
+		used, reads := handlerUsed(p)
+		if reads == 0 && !scopedVariant(p.variant) {
+			t.Errorf("%s / %s issued no read: the probe drives nothing", p.capability, p.variant)
+			continue
+		}
+		for _, violation := range audit.Undeclared(stores, used) {
+			t.Errorf("%s / %s reads %s but declares %v", p.capability, p.variant, violation, stores)
+		}
+	}
+	// The tool half: every request shape a covered capability's MCP tools send
+	// is replayed through the wired handlers and audited against that
+	// capability, so a route or shape no hand-written probe drives cannot read
+	// an undeclared store (probes_tool_replay_test.go).
+	covered, outOfScope := replayedCapabilities()
+	for _, capability := range sortedKeys(outOfScope) {
+		t.Logf("tool replay skips %s: %s", capability, outOfScope[capability])
+	}
+	for _, problem := range toolReplayProblems(declared, toolReplays(t, covered), toolReplayExemptions) {
+		t.Error(problem)
+	}
+}
+
+// handlerProbes lists every capability a handler probe drives. A capability
+// absent here and from probes() must appear in testdata/probe-waivers.txt.
+func handlerProbes() []handlerProbe {
+	var out []handlerProbe
+	out = append(out, registryHandlerProbes()...)
+	out = append(out, codeHandlerProbes()...)
+	out = append(out, platformHandlerProbes()...)
+	out = append(out, readModelHandlerProbes()...)
+	out = append(out, routeHandlerProbes()...)
+	out = append(out, nameSelectorProbes(out)...)
+	out = append(out, graphHitProbes(out)...)
+	out = append(out, hitProbes()...)
+	return append(out, scopedGrantProbes(out)...)
+}

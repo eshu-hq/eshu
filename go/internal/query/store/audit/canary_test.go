@@ -38,10 +38,23 @@ func normalized(sql string) string { return strings.Join(strings.Fields(sql), " 
 // pinned join-back is still exercised.
 func TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate(t *testing.T) {
 	used := map[string]bool{}
+	type recorded struct {
+		capability, variant string
+		statements          []audit.Statement
+	}
+	var all []recorded
 	for _, p := range probes() {
 		recorder := &audit.Recorder{}
 		p.run(context.Background(), recorder)
-		for _, statement := range recorder.Statements() {
+		all = append(all, recorded{p.capability, p.variant, recorder.Statements()})
+	}
+	for _, p := range handlerProbes() {
+		sql := &audit.Recorder{}
+		p.run(context.Background(), sql, &audit.GraphRecorder{})
+		all = append(all, recorded{p.capability, p.variant, sql.Statements()})
+	}
+	for _, p := range all {
+		for _, statement := range p.statements {
 			aliases, err := audit.KindlessFactRecordsAliases(statement.SQL)
 			if err != nil {
 				t.Errorf("%s / %s: canary cannot read a statement: %v", p.capability, p.variant, err)

@@ -1,0 +1,347 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package audit_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/mcp/router"
+	"github.com/eshu-hq/eshu/go/internal/query/auth"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+)
+
+// capturedToolRequest is one HTTP request the production MCP router sent for a
+// matrix tool: method, request URI and body, kept so it can be sent again.
+type capturedToolRequest struct {
+	method, target string
+	body           []byte
+}
+
+// toolReplay is what one captured tool request read when it was sent again
+// through the wired handlers: the union of every replay state (no auth context
+// and each scoped grant, graph empty and answering hitRow, and for the code
+// handler the production and the local authoritative profile).
+type toolReplay struct {
+	capability, tool, method, pattern, target string
+	body                                      string
+	used                                      audit.Used
+	reads                                     int
+	served                                    bool
+}
+
+// toolReplayExemptions names, per capability, a "tool METHOD pattern" key
+// whose every replayed request shape answers before any read, with the reason.
+// The replay of such a route drives nothing, so without an entry it fails.
+var toolReplayExemptions = map[string]map[string]string{}
+
+// storeProbedReplayGap is why the replay skips the capabilities only a store
+// probe (probes()) covers: their tools dispatch to handlers (supply chain,
+// CI/CD, IaC management, secrets and IAM, operator) that have no wired*
+// builder, so a request cannot be replayed through production wiring yet. A
+// handler-side read (a repository selector that falls back to the graph) of
+// those capabilities is not audited until the builders land.
+const storeProbedReplayGap = "store-probed only: the tool's handler has no wired* builder, so its " +
+	"production request shapes are not replayed (#11807)"
+
+// replayedCapabilities returns the capabilities the replay covers, those whose
+// handler probes count as coverage (handler-probed and not partial), and the
+// capabilities it leaves out with storeProbedReplayGap as the reason.
+func replayedCapabilities() (map[string]bool, map[string]string) {
+	covered := map[string]bool{}
+	for _, p := range handlerProbes() {
+		if _, partial := partialHandlerCapabilities[p.capability]; !partial {
+			covered[p.capability] = true
+		}
+	}
+	outOfScope := map[string]string{}
+	for _, p := range probes() {
+		if !covered[p.capability] {
+			outOfScope[p.capability] = storeProbedReplayGap
+		}
+	}
+	return covered, outOfScope
+}
+
+// toolRequestShapes dispatches tool through the production router with every
+// argument map the router probes with (router.RouteProbeArguments: the
+// example, the stand-in map whose repo_id is the "<repo_id>" name
+// selector, and the empty map), plus each enum value and boolean of the schema
+// and a non-zero integer offset set on, and each property dropped from, the
+// example and stand-in maps. It
+// returns every request the dispatch sent.
+func toolRequestShapes(tool string, schema any) []capturedToolRequest {
+	var out []capturedToolRequest
+	capture := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body []byte
+		if r.Body != nil {
+			body, _ = io.ReadAll(r.Body)
+		}
+		out = append(out, capturedToolRequest{r.Method, r.URL.RequestURI(), body})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{}`))
+	})
+	logger := slog.New(slog.DiscardHandler)
+	for _, args := range expandedToolArguments(schema) {
+		_, _, _, _ = mcp.RunReadOnlyTool(context.Background(), capture, tool, args, "", logger)
+	}
+	return out
+}
+
+// replayOffset is the non-zero page offset the replay sets on every tool
+// with an integer offset property, so a read that only a later page takes
+// (a keyset or count branch) is replayed; the router's own maps send the
+// schema default or minimum.
+const replayOffset = 25
+
+// expandedToolArguments is the argument set toolRequestShapes dispatches.
+func expandedToolArguments(schema any) []map[string]any {
+	base := router.RouteProbeArguments(schema)
+	out := append([]map[string]any{}, base...)
+	raw, err := json.Marshal(schema)
+	if err != nil {
+		return out
+	}
+	var parsed struct {
+		Properties map[string]struct {
+			Type any   `json:"type"`
+			Enum []any `json:"enum"`
+		} `json:"properties"`
+	}
+	if json.Unmarshal(raw, &parsed) != nil {
+		return out
+	}
+	for _, seed := range base[:2] {
+		for _, key := range sortedKeys(parsed.Properties) {
+			prop := parsed.Properties[key]
+			values := append([]any{}, prop.Enum...)
+			if fmt.Sprint(prop.Type) == "boolean" {
+				values = append(values, true, false)
+			}
+			if key == "offset" && fmt.Sprint(prop.Type) == "integer" {
+				values = append(values, replayOffset) // a later page, past the placeholder offset
+			}
+			for _, value := range values {
+				args := cloneArgs(seed, "")
+				args[key] = value
+				out = append(out, args)
+			}
+			out = append(out, cloneArgs(seed, key))
+		}
+	}
+	return out
+}
+
+func cloneArgs(seed map[string]any, drop string) map[string]any {
+	out := make(map[string]any, len(seed))
+	for key, value := range seed {
+		if key != drop {
+			out[key] = value
+		}
+	}
+	return out
+}
+
+// replayBuilders lists every wired handler builder, the production code
+// handler first under profile.
+func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile querycontract.QueryProfile) []mounter {
+	return []mounter{
+		wiredCodeHandler(sql, graph, profile), wiredRegistryHandler(sql, graph), wiredInfraHandler(sql, graph),
+		wiredImpactHandler(sql, graph), wiredCompareHandler(sql, graph), wiredRepositoryHandler(sql, graph),
+		wiredImageHandler(graph), wiredDependencyHandler(graph), wiredCodeownersHandler(sql, graph),
+		wiredEvidenceHandler(sql, graph), wiredContentHandler(sql), wiredLanguageHandler(sql, graph),
+		wiredIaCHandler(sql, graph), wiredServiceCatalogHandler(sql), wiredSemanticSearchHandler(sql),
+	}
+}
+
+// replayToolRequest sends one captured request through the wired handler that
+// mounts its route, once per replay state, and returns what it read.
+func replayToolRequest(capability, tool string, req capturedToolRequest) toolReplay {
+	out := toolReplay{capability: capability, tool: tool, method: req.method, target: req.target, body: string(req.body)}
+	var parts []audit.Used
+	for _, grant := range replayAuthStates() {
+		ctx := context.Background()
+		if grant != nil {
+			ctx = auth.ContextWithAuthContext(ctx, *grant)
+		}
+		for _, hit := range []bool{false, true} {
+			for _, profile := range []querycontract.QueryProfile{"", querycontract.ProfileLocalAuthoritative} {
+				sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
+				if hit {
+					graph.Rows = func(string) []map[string]any { return []map[string]any{hitRow()} }
+				}
+				for _, h := range replayBuilders(sql, graph, profile) {
+					mux := http.NewServeMux()
+					h.Mount(mux)
+					httpReq := httptest.NewRequestWithContext(ctx, req.method, req.target, bytes.NewReader(req.body))
+					if _, pattern := mux.Handler(httpReq); pattern == "" {
+						continue
+					}
+					out.served = true
+					_, out.pattern = mux.Handler(httpReq)
+					mux.ServeHTTP(httptest.NewRecorder(), httpReq)
+					break
+				}
+				out.reads += len(sql.Statements()) + len(graph.Reads())
+				parts = append(parts, audit.Classify(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...))
+			}
+		}
+	}
+	out.used = audit.Union(parts...)
+	return out
+}
+
+// toolReplays replays every request shape of every MCP tool of every
+// capability in covered.
+func toolReplays(t *testing.T, covered map[string]bool) []toolReplay {
+	t.Helper()
+	matrix, err := capabilitycatalog.LoadMatrix(filepath.Join(repoRoot(t), "specs"))
+	if err != nil {
+		t.Fatalf("LoadMatrix: %v", err)
+	}
+	schemas := map[string]any{}
+	for _, tool := range mcp.ReadOnlyTools() {
+		schemas[tool.Name] = tool.InputSchema
+	}
+	var out []toolReplay
+	for _, capability := range matrix.Capabilities {
+		if !covered[capability.Capability] {
+			continue
+		}
+		for _, tool := range capability.Tools {
+			schema, ok := schemas[tool]
+			if !ok {
+				continue // an API surface name, not a registered MCP tool
+			}
+			seen := map[string]bool{}
+			for _, req := range toolRequestShapes(tool, schema) {
+				path, _, _ := strings.Cut(req.target, "?")
+				if strings.HasSuffix(path, "/") || strings.Contains(path, "//") {
+					continue // an empty path id; dispatch refuses it before the route runs
+				}
+				key := req.method + " " + req.target + " " + string(req.body)
+				if seen[key] {
+					continue
+				}
+				seen[key] = true
+				out = append(out, replayToolRequest(capability.Capability, tool, req))
+			}
+		}
+	}
+	return append(out, probeReplays(out)...)
+}
+
+// probeReplays audits, for every route a tool replay reached, the handler
+// probes of any capability that drive the same route against the tool's
+// capability. The router's stand-in values can fail a route's validation
+// (an unsupported language, an unknown verb), so the probes' valid request
+// bodies stand in for the shapes the router cannot build.
+func probeReplays(replays []toolReplay) []toolReplay {
+	byPattern := map[string][]handlerProbe{}
+	for _, p := range handlerProbes() {
+		var routes []string
+		ctx := context.WithValue(context.Background(), routeRecorderKey{}, &routes)
+		p.run(ctx, &audit.Recorder{}, &audit.GraphRecorder{})
+		for _, route := range routes {
+			byPattern[route] = append(byPattern[route], p)
+		}
+	}
+	seen := map[string]bool{}
+	var out []toolReplay
+	for _, r := range replays {
+		key := r.capability + " " + r.tool + " " + r.pattern
+		if !r.served || seen[key] {
+			continue
+		}
+		seen[key] = true
+		for _, p := range byPattern[r.pattern] {
+			sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
+			p.run(context.Background(), sql, graph)
+			out = append(out, toolReplay{
+				capability: r.capability, tool: r.tool, method: r.method, pattern: r.pattern,
+				target: "probe " + p.capability + " / " + p.variant, served: true,
+				used:  audit.Union(audit.Classify(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...)),
+				reads: len(sql.Statements()) + len(graph.Reads()),
+			})
+		}
+	}
+	return out
+}
+
+// toolReplayProblems is the replay rule as a pure function, so the seeded test
+// can plant each failure: a replayed request that reads a store its tool's
+// capability does not declare (or a read the classifier cannot attribute), a
+// request no wired handler serves, a tool route whose every replayed shape
+// reads nothing and has no exemption, and a stale exemption.
+func toolReplayProblems(declared map[string][]string, replays []toolReplay, exempt map[string]map[string]string) []string {
+	var problems []string
+	readsByRoute := map[string]map[string]int{}
+	for _, r := range replays {
+		if !r.served {
+			problems = append(problems, fmt.Sprintf("%s: tool %s sends %s %s, which no wired handler serves; add its builder to replayBuilders",
+				r.capability, r.tool, r.method, r.target))
+			continue
+		}
+		key := r.tool + " " + r.pattern
+		if readsByRoute[r.capability] == nil {
+			readsByRoute[r.capability] = map[string]int{}
+		}
+		readsByRoute[r.capability][key] += r.reads
+		for _, violation := range audit.Undeclared(declared[r.capability], r.used) {
+			problems = append(problems, fmt.Sprintf("%s: tool %s request %s %s %s reads %s but declares %v",
+				r.capability, r.tool, r.method, r.target, r.body, violation, declared[r.capability]))
+		}
+	}
+	for _, capability := range sortedKeys(readsByRoute) {
+		for _, key := range sortedKeys(readsByRoute[capability]) {
+			if readsByRoute[capability][key] == 0 && exempt[capability][key] == "" {
+				problems = append(problems, fmt.Sprintf("%s: every replayed shape of %s reads nothing; fix the shape or exempt it (toolReplayExemptions)",
+					capability, key))
+			}
+		}
+	}
+	for _, capability := range sortedKeys(exempt) {
+		for _, key := range sortedKeys(exempt[capability]) {
+			if reads, ok := readsByRoute[capability][key]; !ok || reads > 0 {
+				problems = append(problems, fmt.Sprintf("%s: replay exemption for %s is stale: the route reads or is not replayed", capability, key))
+			}
+		}
+	}
+	sort.Strings(problems)
+	return problems
+}
+
+// shapeBlockedCapabilities replays the tools of every partial capability and
+// returns those whose replay still fails against their declaration. A partial
+// capability waived for a request shape (a topic body the classifier
+// misreads) has every route probed; this keeps its entry from reading as
+// stale while the shape still fails, and lets it go stale once the shape
+// passes.
+func shapeBlockedCapabilities(t *testing.T, declared map[string][]string) map[string]bool {
+	t.Helper()
+	partial := map[string]bool{}
+	for capability := range partialHandlerCapabilities {
+		partial[capability] = true
+	}
+	blocked := map[string]bool{}
+	for _, r := range toolReplays(t, partial) {
+		if len(toolReplayProblems(declared, []toolReplay{r}, nil)) > 0 {
+			blocked[r.capability] = true
+		}
+	}
+	return blocked
+}

@@ -25,7 +25,7 @@ capabilities:
       production: {status: experimental, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: multi_repo_platform, verification: [{go_test: ./internal/query}], notes: "a producer exists (go/internal/semanticcode, issue 5693) and is proven end-to-end into the read answer, but no deployed runtime path calls it yet, so the deployed surface still returns empty (deployed proof issue 5970); stays experimental until a provider integration is wired into a runtime process"}
   - capability: semantic_search.curated_retrieval
     tools: [search_semantic_context]
-    answering_stores: [content_search]
+    answering_stores: [content_search, read_table:search_vector_build_materialization]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host_plus_search_documents, p95_latency_ms: null, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: "requires reducer-materialized curated search documents; lightweight local must return unsupported_capability rather than a downgraded whole-graph or raw-content fallback"}
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: active_repo, verification: [{go_test: ./internal/query/semanticsearch}, {go_test: ./internal/query}], notes: "repository-bounded curated search-document retrieval with explicit limit, timeout, truncation, search_method, derived truth labels, and scoped-token filtering before read-model access"}

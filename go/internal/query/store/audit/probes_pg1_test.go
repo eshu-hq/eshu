@@ -26,6 +26,7 @@ func pgProbes1() []probe {
 	out = append(out, reachabilityProbes()...)
 	out = append(out, collectorProbes()...)
 	out = append(out, readTableProbes()...)
+	out = append(out, pgProbes3()...)
 	return out
 }
 
@@ -62,3 +63,31 @@ func (s rowReadStore) QueryRowContext(ctx context.Context, query string, args ..
 }
 
 var _ db.ReadStore = rowReadStore{}
+
+// snapshotRowReadStore is a rowReadStore whose read-only snapshots answer
+// QueryRowContext from the same canned row. A store that rechecks readiness
+// inside a snapshot (the hardcoded-secret read) otherwise gets no row from the
+// snapshot and falls back to its legacy path, so the ready branch is never
+// audited.
+type snapshotRowReadStore struct{ rowReadStore }
+
+// BeginReadOnlySnapshot returns a snapshot whose single-row reads are answered
+// by the store's canned row and recorded through its Recorder.
+func (s snapshotRowReadStore) BeginReadOnlySnapshot(ctx context.Context) (db.ReadTransaction, error) {
+	tx, err := s.Recorder.BeginReadOnlySnapshot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return rowSnapshot{ReadTransaction: tx, store: s.rowReadStore}, nil
+}
+
+type rowSnapshot struct {
+	db.ReadTransaction
+	store rowReadStore
+}
+
+func (t rowSnapshot) QueryRowContext(ctx context.Context, query string, args ...any) db.Row {
+	return t.store.QueryRowContext(ctx, query, args...)
+}
+
+var _ db.ReadStore = snapshotRowReadStore{}
