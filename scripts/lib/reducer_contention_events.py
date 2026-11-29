@@ -53,7 +53,8 @@ SUITE_SHARDS = {
 }
 # A step's -timeout may not exceed this bound (#11252, #11696). The job cap is
 # 45 min and its worst case is 1 min setup + 13 min cold build + the step cap +
-# the other steps' caps (the 240 s stress cap or a 6 min tail), so a cap above
+# the other steps (the 240 s stress cap or a measured 6 min tail; their caps sum
+# to 20 min, leaving 1.7 min of slack), so a cap above
 # 1400 s (23.3 min) breaks that arithmetic (43.3 min worst case in the first
 # job). The shard file's timeout_seconds is the real cap, sized so each shard's
 # measured seconds stay within its budget_fraction share.
