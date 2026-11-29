@@ -28,6 +28,29 @@ not declare. It is the layer-2 audit of the #10880 design record.
   nothing. Tagging each port call `content_search` would charge that store to
   capabilities that never read it. The adapter is test code because the port's
   methods name `querycontract` types.
+- A handler probe (`probes_handler_*_test.go`) drives a production HTTP handler
+  through one route with a `Recorder` behind its content store and a
+  `GraphRecorder` as its graph port, sends the request with no auth context (an
+  unscoped caller), and compares the union of both reads to the capability's
+  declaration. Every route runs once with the recorders returning no rows and
+  once with the graph recorder answering one wide row (`probes_handler_hit_test.go`),
+  so the reads behind a found entity, such as the content metadata hydration a
+  transitive caller lookup does, are audited. A route that needs a request
+  shape or a row the generic hit row cannot supply has its own probe there:
+  the changed-paths change surface, the pre-change and developer-change-plan
+  routes, a found workload for the environment compare, and a single entity for
+  complexity. A probe that reads nothing fails, so a request that stops at a
+  400 proves nothing. Variants split the routes that choose a store by request:
+  a repository-selected code search reads the graph, a global one reads content.
+  Limits: a probe sees only the unscoped request and the production profile
+  (some routes pass `ProfileLocalAuthoritative` because the production profile
+  rejects them), so a read a scoped grant or another profile adds is not
+  audited. Only the Postgres ports a probe wires are recorded, and a SQL read
+  the hit row cannot reach stays unaudited until a probe supplies the row.
+  The classifier attributes every `content_*` table to `content_search`, so the
+  `read_table:content_file_secret_lines` declaration for the secrets route is
+  proven only by `TestHandlerSecretsProbeReachesTheSideTable`, which pins that
+  the ready probe issues the side-table statement.
 - `Union` merges the results of `Classify` and `ClassifyGraph`, so one probe
   compares one used set to a declaration that names several stores.
 - `Classify` turns statements into store tokens (`fact_records_reducer`,

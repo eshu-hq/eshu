@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package audit_test
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+)
+
+// usedByHandlerCapability unions the stores every handler probe of one
+// capability reads, from the SQL recorder and the graph recorder together.
+func usedByHandlerCapability(t *testing.T, capability string) audit.Used {
+	t.Helper()
+	used := audit.Used{Stores: map[string]string{}}
+	found := false
+	for _, p := range handlerProbes() {
+		if p.capability != capability {
+			continue
+		}
+		found = true
+		probeUsed, _ := handlerUsed(p)
+		for store, evidence := range probeUsed.Stores {
+			used.Stores[store] = evidence
+		}
+	}
+	if !found {
+		t.Fatalf("no handler probe drives %s", capability)
+	}
+	return used
+}
+
+// TestAuditCatchesTheHandlerBatchDeclarations is the seeded RED/GREEN pair for
+// the handler probe batch (#11212). Before it, the matrix declared these
+// capabilities without a store their handler reads: the repository-selected
+// code search reads the graph, the relationship, chain and path lookups resolve
+// their entity through the content store, the package registry correlation and
+// chain reads come from reducer facts, and the catalog, divergence, infra
+// aggregate and relationship evidence reads use the stores named below. The
+// audit fails on the old declaration (the matrix minus the added stores) for
+// each added store, and passes on the corrected one.
+func TestAuditCatchesTheHandlerBatchDeclarations(t *testing.T) {
+	declared := declaredStores(t)
+	cases := map[string][]string{
+		"package_registry.correlations.list":       {audit.StoreFactRecordsReducer},
+		"package_registry.dependency_chains.list":  {audit.StoreFactRecordsReducer},
+		"code_search.exact_symbol":                 {audit.StoreGraph},
+		"code_search.fuzzy_symbol":                 {audit.StoreGraph},
+		"code_search.variable_lookup":              {audit.StoreGraph},
+		"call_graph.direct_callers":                {audit.StoreContentSearch},
+		"call_graph.direct_callees":                {audit.StoreContentSearch},
+		"call_graph.relationship_story":            {audit.StoreContentSearch},
+		"call_graph.call_chain_path":               {audit.StoreContentSearch},
+		"call_graph.compare_code_paths":            {audit.StoreContentSearch},
+		"code_to_cloud.trace_exposure_path":        {audit.StoreContentSearch},
+		"code_divergence.findings":                 {audit.StoreGraph, audit.ReadTablePrefix + "code_function_fingerprint"},
+		"platform_impact.catalog":                  {audit.StoreGraph, audit.StoreFactRecordsReducer},
+		"platform_impact.infra_resource_aggregate": {audit.ReadTablePrefix + "infra_resource_entity_backfill_markers", audit.ReadTablePrefix + "infra_resource_entity_dirty_repos"},
+		"relationship_evidence.drilldown":          {audit.ReadTablePrefix + "resolved_relationships", audit.ReadTablePrefix + "relationship_generations"},
+		// The cases below are reached only past the first lookup: a found
+		// entity or workload hydrates content metadata, a changed_paths request
+		// lists repository entities, and the codeowners precedence resolver reads
+		// the service catalog correlation facts before the graph (see
+		// probes_handler_hit_test.go).
+		"call_graph.transitive_callers":         {audit.StoreContentSearch},
+		"call_graph.transitive_callees":         {audit.StoreContentSearch},
+		"code_quality.complexity":               {audit.StoreContentSearch},
+		"platform_impact.change_surface":        {audit.StoreContentSearch},
+		"platform_impact.pre_change":            {audit.StoreContentSearch},
+		"platform_impact.developer_change_plan": {audit.StoreContentSearch},
+		"platform_impact.environment_compare":   {audit.StoreContentSearch},
+		"codeowners.ownership.list":             {audit.StoreFactRecordsReducer},
+	}
+	for capability, added := range cases {
+		used := usedByHandlerCapability(t, capability)
+		var old []string
+		for _, store := range declared[capability] {
+			if !slices.Contains(added, store) {
+				old = append(old, store)
+			}
+		}
+		red := map[string]bool{}
+		for _, violation := range audit.Undeclared(old, used) {
+			red[violation.Store] = true
+		}
+		for _, store := range added {
+			if !red[store] {
+				t.Errorf("RED: %s under the declaration without %s did not fail on it; got %v", capability, store, red)
+			}
+		}
+		if got := audit.Undeclared(declared[capability], used); len(got) != 0 {
+			t.Errorf("GREEN: %s still fails under the matrix declaration %v: %v", capability, declared[capability], got)
+		}
+	}
+}
+
+// TestEveryHandlerProbedCapabilityReadsAStore keeps a handler probe from passing
+// by reading nothing the classifier counts: a handler that stops at a 400 reads
+// no store, and one that reads only structural lifecycle tables classifies to
+// none. Either would leave a capability with a probe and no proof.
+func TestEveryHandlerProbedCapabilityReadsAStore(t *testing.T) {
+	seen := map[string]bool{}
+	for _, p := range handlerProbes() {
+		if seen[p.capability] {
+			continue
+		}
+		seen[p.capability] = true
+		if used := usedByHandlerCapability(t, p.capability); len(used.Stores) == 0 {
+			t.Errorf("%s: every handler probe classifies to no store, so the audit proves nothing for it", p.capability)
+		}
+	}
+}
+
+// TestHandlerProbeSeesAWrongDeclaration is the seeded violation for the
+// handler harness itself: a probe whose capability is declared against a store
+// the handler never reads must fail. The package registry list route reads the
+// graph; declared as a content-only capability it must report graph.
+func TestHandlerProbeSeesAWrongDeclaration(t *testing.T) {
+	used := usedByHandlerCapability(t, "package_registry.packages.list")
+	got := audit.Undeclared([]string{audit.StoreContentSearch}, used)
+	if len(got) != 1 || got[0].Store != audit.StoreGraph {
+		t.Fatalf("RED: a content-only declaration of the graph-backed package list did not fail on graph; got %v", got)
+	}
+	if got := audit.Undeclared(declaredStores(t)["package_registry.packages.list"], used); len(got) != 0 {
+		t.Fatalf("GREEN: the matrix declaration of package_registry.packages.list fails: %v", got)
+	}
+}
+
+// TestHandlerSecretsProbeReachesTheSideTable keeps the ready-branch secrets
+// probe honest: the readiness recheck runs inside a snapshot, so a probe whose
+// snapshot answers no row would fall back to the legacy content_files scan and
+// never issue the content_file_secret_lines read. The classifier attributes
+// every content_* table to content_search, so the audit cannot tell the side
+// table from content_files by store token; this test pins the statement
+// instead.
+func TestHandlerSecretsProbeReachesTheSideTable(t *testing.T) {
+	for _, p := range handlerProbes() {
+		if p.capability != "security.hardcoded_secrets" || p.variant != "side table ready" {
+			continue
+		}
+		sql := &audit.Recorder{}
+		p.run(context.Background(), sql, &audit.GraphRecorder{})
+		for _, statement := range sql.Statements() {
+			if strings.Contains(statement.SQL, "FROM content_file_secret_lines s") {
+				return
+			}
+		}
+		t.Fatal("the ready-side-table secrets probe never read content_file_secret_lines")
+	}
+	t.Fatal("no ready-side-table secrets probe")
+}

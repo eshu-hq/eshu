@@ -22,6 +22,13 @@
 // that reads no content table from being charged to content_search. Union
 // merges the SQL and graph results for one declaration.
 //
+// A handler probe drives a production HTTP handler through one route with both
+// recorders behind it and compares everything the route read to the capability
+// declaration. It sends an unscoped request with no auth context, so it audits
+// the production profile's reads for that caller, not the narrower reads of a
+// scoped grant. Each route runs once with no rows and once with the graph
+// answering one row, so the reads behind a found entity are audited too.
+//
 // Query text is built at init from package variables and helper calls, and a
 // fact kind often arrives only as a bind argument, so the recorded statement is
 // the primary evidence and the source census is the floor. The classifier fails

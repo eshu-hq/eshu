@@ -7,7 +7,7 @@ graph_backends: [neo4j, nornicdb]
 capabilities:
   - capability: code_search.exact_symbol
     tools: [find_code]
-    answering_stores: [content_search]
+    answering_stores: [content_search, graph]
     profiles:
       local_lightweight: {status: supported, max_truth_level: exact, required_runtime: local_host, p95_latency_ms: 500, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: case-sensitive complete entity-name lookup through the content name index}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 500, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: repository-selected lookup uses the indexed graph and global lookup uses the content name index}
@@ -15,7 +15,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 800, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-code-search-exact}], notes: repository-selected indexed graph lookup or global content entity-name lookup}
   - capability: code_search.fuzzy_symbol
     tools: [find_code]
-    answering_stores: [content_search]
+    answering_stores: [content_search, graph]
     profiles:
       local_lightweight: {status: supported, max_truth_level: derived, required_runtime: local_host, p95_latency_ms: 700, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: case-sensitive literal substring entity-name lookup; global names require at least three Unicode characters}
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 700, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: repository-selected substring uses the indexed graph and global substring uses the content name index}
@@ -31,7 +31,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 800, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-symbol-lookup}], notes: bounded content-index symbol definition lookup}
   - capability: code_divergence.findings
     tools: [find_code_divergence, report_code_divergence, investigate_code_divergence]
-    answering_stores: [fact_records_reducer, content_search]
+    answering_stores: [fact_records_reducer, content_search, graph, read_table:code_function_fingerprint]
     profiles:
       local_lightweight: {status: supported, max_truth_level: derived, required_runtime: local_host, p95_latency_ms: 800, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: bounded fingerprint equality groups with reasons that sum to the score and counted suppressions}
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 800, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: single-repo equality grouping over narrow fingerprint columns, never source_cache}
@@ -79,7 +79,7 @@ capabilities:
       production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-code-flow-pdg-summary}], notes: bounded partial summary; no semantic provider key required and no unsupported-language claim inflation}
   - capability: code_search.variable_lookup
     tools: [find_code]
-    answering_stores: [content_search]
+    answering_stores: [content_search, graph]
     profiles:
       local_lightweight: {status: supported, max_truth_level: derived, required_runtime: local_host, p95_latency_ms: 700, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: parser-derived symbol metadata}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 700, max_scope_size: active_repo, verification: [{compose_e2e: scripts/verify-golden-corpus-gate.sh}], notes: a fresh golden-corpus run under ESHU_QUERY_PROFILE=local_authoritative returned four Variable-labeled matches through MCP and HTTP against the real graph stack}
@@ -159,7 +159,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-symbol-graph-inheritance}], notes: "a deployed golden-corpus run returned declared INHERITS edges in both directions from /code/relationships, naming resolved parent and child classes at confidence 0.95, recorded by prod-symbol-graph-inheritance. Issue 5916 recorded the historical NornicDB literal-text defect. Issue 6262 pins the corrected relationship-seeded projection behavior; the v1.3.3 replay artifact asserts the node-only compound path directly (live proof on the pinned artifact), while the production NornicDB route keeps its split query shape"}
   - capability: code_quality.complexity
     tools: [calculate_cyclomatic_complexity, find_most_complex_functions]
-    answering_stores: [graph]
+    answering_stores: [graph, content_search]
     profiles:
       local_lightweight: {status: supported, max_truth_level: derived, required_runtime: local_host, p95_latency_ms: 1500, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: parser-derived metric}
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 1500, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: parser-derived metric; graph sidecar unused}
@@ -183,7 +183,7 @@ capabilities:
       production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 2500, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-hardcoded-secrets}], notes: bounded redacted secret candidate investigation; use citations only for exact redacted context}
   - capability: call_graph.direct_callers
     tools: [analyze_code_relationships]
-    answering_stores: [graph]
+    answering_stores: [graph, content_search]
     profiles:
       local_lightweight: {status: supported, max_truth_level: derived, required_runtime: local_host, p95_latency_ms: 1500, max_scope_size: active_repo, verification: [{integration_test: local-direct-callers-derived}], notes: non-authoritative local relationship view}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1500, max_scope_size: active_repo, verification: [{integration_test: local-authoritative-direct-callers}], notes: graph sidecar serves authoritative CALLS edges}
@@ -191,7 +191,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 3000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-direct-callers}], notes: authoritative graph}
   - capability: call_graph.direct_callees
     tools: [analyze_code_relationships]
-    answering_stores: [graph]
+    answering_stores: [graph, content_search]
     profiles:
       local_lightweight: {status: supported, max_truth_level: derived, required_runtime: local_host, p95_latency_ms: 1500, max_scope_size: active_repo, verification: [{integration_test: local-direct-callees-derived}], notes: non-authoritative local relationship view}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1500, max_scope_size: active_repo, verification: [{integration_test: local-authoritative-direct-callees}], notes: graph sidecar serves authoritative CALLS edges}
@@ -199,7 +199,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 3000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-direct-callees}], notes: authoritative graph}
   - capability: call_graph.relationship_story
     tools: [get_code_relationship_story]
-    answering_stores: [graph]
+    answering_stores: [graph, content_search]
     profiles:
       local_lightweight: {status: supported, max_truth_level: derived, required_runtime: local_host, p95_latency_ms: 1500, max_scope_size: active_repo, verification: [{go_test: ./internal/query/...}], notes: bounded content-derived relationship story with ambiguity candidates}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1500, max_scope_size: active_repo, verification: [{go_test: ./internal/query/...}], notes: bounded graph relationship story anchored by resolved entity id}
@@ -215,7 +215,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 5000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-call-graph-metrics}], notes: repo-anchored graph metrics for recursive and high-degree functions with bounded pages}
   - capability: call_graph.transitive_callers
     tools: [analyze_code_relationships]
-    answering_stores: [graph]
+    answering_stores: [graph, content_search]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_repo, verification: [{integration_test: local-lightweight-unsupported-transitive-callers}], notes: must return structured unsupported-capability}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 2000, max_scope_size: active_repo, verification: [{integration_test: local-authoritative-transitive-callers}], notes: NornicDB graph sidecar serves authoritative graph at laptop scale}
@@ -223,7 +223,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 5000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-transitive-callers}], notes: authoritative graph}
   - capability: call_graph.transitive_callees
     tools: [analyze_code_relationships]
-    answering_stores: [graph]
+    answering_stores: [graph, content_search]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_repo, verification: [{integration_test: local-lightweight-unsupported-transitive-callees}], notes: must return structured unsupported-capability}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 2000, max_scope_size: active_repo, verification: [{integration_test: local-authoritative-transitive-callees}], notes: graph sidecar serves authoritative graph at laptop scale}
@@ -231,7 +231,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 5000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-transitive-callees}], notes: authoritative graph}
   - capability: call_graph.call_chain_path
     tools: [find_function_call_chain]
-    answering_stores: [graph]
+    answering_stores: [graph, content_search]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_repo, verification: [{integration_test: local-lightweight-unsupported-call-chain}], notes: requires authoritative graph mode}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 2000, max_scope_size: active_repo, verification: [{integration_test: local-authoritative-call-chain}], notes: graph sidecar shortestPath}
@@ -239,7 +239,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 5000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-call-chain-path}], notes: authoritative path query}
   - capability: call_graph.compare_code_paths
     tools: [compare_code_paths]
-    answering_stores: [graph]
+    answering_stores: [graph, content_search]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_repo, verification: [{integration_test: local-lightweight-unsupported-compare-paths}], notes: requires authoritative graph mode}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 2000, max_scope_size: active_repo, verification: [{go_test: ./internal/query/codequery}, {go_test: ./internal/mcp/code/intel}], notes: bounded BFS over anchored one-hop reads}
@@ -255,7 +255,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 5000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-route-to-caller}], notes: exact HANDLES_ROUTE handler resolution with bounded CALLS traversal and impact summaries}
   - capability: code_to_cloud.trace_exposure_path
     tools: [trace_exposure_path]
-    answering_stores: [graph]
+    answering_stores: [graph, content_search]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_repo, verification: [{integration_test: local-lightweight-unsupported-trace-exposure-path}], notes: requires authoritative graph mode for the bounded CALLS traversal}
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 3000, max_scope_size: active_repo, verification: [{compose_e2e: scripts/verify-golden-corpus-gate.sh}], notes: a fresh golden-corpus run under ESHU_QUERY_PROFILE=local_authoritative resolved the source against the real graph stack and returned the bounded unresolved state without fabricating a cloud-sink path}
@@ -381,7 +381,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 3000, max_scope_size: whole_graph, verification: [{remote_validation: prod-relationships-catalog}], notes: fixed typed-edge verb catalog, each verb counted with one anonymous relationship-type-indexed whole-graph aggregate, plus a bounded source-label-anchored per-verb concrete edge slice with LIMIT}
   - capability: platform_impact.infra_resource_aggregate
     tools: [count_infra_resources, get_infra_resource_inventory]
-    answering_stores: [graph]
+    answering_stores: [graph, read_table:infra_resource_entity_backfill_markers, read_table:infra_resource_entity_dirty_repos]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-infra-resource-aggregate}], notes: requires the authoritative infrastructure graph}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1500, max_scope_size: optional_category_provider_environment_or_resource_service_scope, verification: [{go_test: ./internal/query}], notes: bounded infrastructure resource aggregate (count and grouped inventory by provider, environment, resource_category, resource_service, or label) over the documented infrastructure labels; unscoped reads once the infra read model is ready (backfill marker present and no rolling-upgrade fence mark) count content-derived nodes from Postgres infra_resource_entities plus one graph pass for CloudResource, TerraformStateResource, and the Terraform-state TerraformModule and TerraformOutput nodes via an indexed evidence_source seek (truth basis hybrid, level derived); table-only categories (argocd, crossplane, helm, k8s) report content_index and category cloud reads only the graph (authoritative_graph); scoped reads, reads before the backfill, and reads while any fence mark exists stay on the per-label graph path (authoritative_graph)}
@@ -405,7 +405,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 2500, max_scope_size: optional_provider_resource_type_region_or_account_scope, verification: [{remote_validation: prod-cloud-resource-list}], notes: bounded, filterable, keyset-paged list of CloudResource nodes ordered by resource_type then id; resource_type and arn are indexed and id is unique so the cursor resume stays selective}
   - capability: platform_impact.catalog
     tools: [get_ecosystem_overview, count_repositories_by_language, list_repositories_by_language, get_repository_language_inventory]
-    answering_stores: [content_search]
+    answering_stores: [content_search, graph, fact_records_reducer]
     profiles:
       local_lightweight: {status: supported, max_truth_level: derived, required_runtime: local_host, p95_latency_ms: 1000, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query}], notes: bounded repository handles from the relational catalog; workload and service rows require graph truth}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 2000, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query}], notes: bounded repository and workload handles from the local graph}
@@ -413,7 +413,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 3000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-catalog}], notes: bounded repository, workload, and service handles from the authoritative graph}
   - capability: relationship_evidence.drilldown
     tools: [get_repo_context, get_relationship_evidence]
-    answering_stores: [graph]
+    answering_stores: [graph, read_table:resolved_relationships, read_table:relationship_generations]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-relationship-evidence}], notes: requires durable relationship read model}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: resolved_relationships drilldown by resolved_id}
@@ -493,7 +493,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: package_or_version_id, verification: [{remote_validation: prod-package-registry-dependencies}], notes: bounded package-native dependency lookup anchored by Package.uid or PackageVersion.uid}
   - capability: package_registry.correlations.list
     tools: [list_package_registry_correlations]
-    answering_stores: [graph]
+    answering_stores: [graph, fact_records_reducer]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-package-registry-correlations}], notes: requires reducer package correlation facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: package_or_repository_id, verification: [{go_test: ./internal/query}], notes: bounded reducer package ownership, publication, and consumption correlation lookup anchored by Package.uid or Repository.id}
@@ -501,7 +501,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: package_or_repository_id, verification: [{remote_validation: prod-package-registry-correlations}], notes: bounded reducer package ownership, publication, and consumption correlation lookup anchored by Package.uid or Repository.id}
   - capability: package_registry.dependency_chains.list
     tools: [list_package_registry_dependency_chains]
-    answering_stores: [graph]
+    answering_stores: [graph, fact_records_reducer]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-package-registry-dependency-chains}], notes: requires reducer package correlation facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: repository_id, verification: [{go_test: ./internal/query}], notes: two-read repo-scoped join of canonical consumption correlations with provenance-only publication/ownership correlations; publisher legs are inferred provenance-only links, never asserted Repository edges}
@@ -733,7 +733,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 7000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-dependency-path}], notes: exact only when dependency graph relations converge}
   - capability: platform_impact.environment_compare
     tools: [compare_environments]
-    answering_stores: [graph]
+    answering_stores: [graph, content_search]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-environment-compare}], notes: requires indexed environment truth in an authoritative graph}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 6000, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query}], notes: exact when compared environments are indexed in the local authoritative graph}
@@ -741,7 +741,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 8000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-environment-compare}], notes: exact only when compared environments are fully indexed}
   - capability: platform_impact.change_surface
     tools: [find_change_surface, investigate_change_surface]
-    answering_stores: [graph]
+    answering_stores: [graph, content_search]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-change-surface}], notes: requires hybrid platform truth}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 5000, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query}], notes: hybrid graph plus infra truth from the local authoritative graph}
@@ -749,7 +749,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 7000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-change-surface}], notes: hybrid graph plus infra truth}
   - capability: platform_impact.pre_change
     tools: [analyze_pre_change_impact]
-    answering_stores: [graph]
+    answering_stores: [graph, content_search]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-pre-change-impact}], notes: requires indexed content and hybrid platform truth}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 5000, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query}], notes: normalizes local diff or file-list inputs into bounded changed-path, content, and graph impact evidence}
@@ -757,7 +757,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 7000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-pre-change-impact}], notes: API and MCP accept normalized changed-file records; local git ref resolution happens in the CLI or caller}
   - capability: platform_impact.developer_change_plan
     tools: [plan_developer_change]
-    answering_stores: [graph]
+    answering_stores: [graph, content_search]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-developer-change-plan}], notes: requires indexed content and hybrid platform truth}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 5000, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query}], notes: builds a read-only developer_change_plan.v1 artifact from bounded pre-change impact evidence}

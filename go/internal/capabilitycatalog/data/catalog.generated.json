@@ -1344,7 +1344,8 @@
     {
       "capability": "call_graph.call_chain_path",
       "answering_stores": [
-        "graph"
+        "graph",
+        "content_search"
       ],
       "display_name": "Call Graph Call Chain Path",
       "maturity": "general_availability",
@@ -1425,7 +1426,8 @@
     {
       "capability": "call_graph.compare_code_paths",
       "answering_stores": [
-        "graph"
+        "graph",
+        "content_search"
       ],
       "display_name": "Call Graph Compare Code Paths",
       "maturity": "preview",
@@ -1501,7 +1503,8 @@
     {
       "capability": "call_graph.direct_callees",
       "answering_stores": [
-        "graph"
+        "graph",
+        "content_search"
       ],
       "display_name": "Call Graph Direct Callees",
       "maturity": "general_availability",
@@ -1583,7 +1586,8 @@
     {
       "capability": "call_graph.direct_callers",
       "answering_stores": [
-        "graph"
+        "graph",
+        "content_search"
       ],
       "display_name": "Call Graph Direct Callers",
       "maturity": "general_availability",
@@ -1738,7 +1742,8 @@
     {
       "capability": "call_graph.relationship_story",
       "answering_stores": [
-        "graph"
+        "graph",
+        "content_search"
       ],
       "display_name": "Call Graph Relationship Story",
       "maturity": "general_availability",
@@ -1885,7 +1890,8 @@
     {
       "capability": "call_graph.transitive_callees",
       "answering_stores": [
-        "graph"
+        "graph",
+        "content_search"
       ],
       "display_name": "Call Graph Transitive Callees",
       "maturity": "general_availability",
@@ -1966,7 +1972,8 @@
     {
       "capability": "call_graph.transitive_callers",
       "answering_stores": [
-        "graph"
+        "graph",
+        "content_search"
       ],
       "display_name": "Call Graph Transitive Callers",
       "maturity": "general_availability",
@@ -2456,7 +2463,9 @@
       "capability": "code_divergence.findings",
       "answering_stores": [
         "fact_records_reducer",
-        "content_search"
+        "content_search",
+        "graph",
+        "read_table:code_function_fingerprint"
       ],
       "display_name": "Code Divergence Findings",
       "maturity": "preview",
@@ -2929,7 +2938,8 @@
     {
       "capability": "code_quality.complexity",
       "answering_stores": [
-        "graph"
+        "graph",
+        "content_search"
       ],
       "display_name": "Code Quality Complexity",
       "maturity": "general_availability",
@@ -3248,7 +3258,8 @@
     {
       "capability": "code_search.exact_symbol",
       "answering_stores": [
-        "content_search"
+        "content_search",
+        "graph"
       ],
       "display_name": "Code Search Exact Symbol",
       "maturity": "general_availability",
@@ -3322,7 +3333,8 @@
     {
       "capability": "code_search.fuzzy_symbol",
       "answering_stores": [
-        "content_search"
+        "content_search",
+        "graph"
       ],
       "display_name": "Code Search Fuzzy Symbol",
       "maturity": "general_availability",
@@ -3544,7 +3556,8 @@
     {
       "capability": "code_search.variable_lookup",
       "answering_stores": [
-        "content_search"
+        "content_search",
+        "graph"
       ],
       "display_name": "Code Search Variable Lookup",
       "maturity": "general_availability",
@@ -3622,7 +3635,8 @@
     {
       "capability": "code_to_cloud.trace_exposure_path",
       "answering_stores": [
-        "graph"
+        "graph",
+        "content_search"
       ],
       "display_name": "Code To Cloud Trace Exposure Path",
       "maturity": "general_availability",
@@ -3699,7 +3713,8 @@
     {
       "capability": "codeowners.ownership.list",
       "answering_stores": [
-        "graph"
+        "graph",
+        "fact_records_reducer"
       ],
       "display_name": "Codeowners Ownership List",
       "maturity": "general_availability",
@@ -7211,7 +7226,8 @@
     {
       "capability": "package_registry.correlations.list",
       "answering_stores": [
-        "graph"
+        "graph",
+        "fact_records_reducer"
       ],
       "display_name": "Package Registry Correlations List",
       "owner_package": "internal/query",
@@ -7377,7 +7393,8 @@
     {
       "capability": "package_registry.dependency_chains.list",
       "answering_stores": [
-        "graph"
+        "graph",
+        "fact_records_reducer"
       ],
       "display_name": "Package Registry Dependency Chains List",
       "maturity": "general_availability",
@@ -7784,7 +7801,9 @@
     {
       "capability": "platform_impact.catalog",
       "answering_stores": [
-        "content_search"
+        "content_search",
+        "graph",
+        "fact_records_reducer"
       ],
       "display_name": "Platform Impact Catalog",
       "maturity": "general_availability",
@@ -7876,7 +7895,8 @@
     {
       "capability": "platform_impact.change_surface",
       "answering_stores": [
-        "graph"
+        "graph",
+        "content_search"
       ],
       "display_name": "Platform Impact Change Surface",
       "maturity": "general_availability",
@@ -8655,7 +8675,8 @@
     {
       "capability": "platform_impact.developer_change_plan",
       "answering_stores": [
-        "graph"
+        "graph",
+        "content_search"
       ],
       "display_name": "Platform Impact Developer Change Plan",
       "maturity": "general_availability",
@@ -8821,7 +8842,8 @@
     {
       "capability": "platform_impact.environment_compare",
       "answering_stores": [
-        "graph"
+        "graph",
+        "content_search"
       ],
       "display_name": "Platform Impact Environment Compare",
       "maturity": "general_availability",
@@ -8983,7 +9005,9 @@
     {
       "capability": "platform_impact.infra_resource_aggregate",
       "answering_stores": [
-        "graph"
+        "graph",
+        "read_table:infra_resource_entity_backfill_markers",
+        "read_table:infra_resource_entity_dirty_repos"
       ],
       "display_name": "Platform Impact Infra Resource Aggregate",
       "maturity": "general_availability",
@@ -9064,7 +9088,8 @@
     {
       "capability": "platform_impact.pre_change",
       "answering_stores": [
-        "graph"
+        "graph",
+        "content_search"
       ],
       "display_name": "Platform Impact Pre Change",
       "maturity": "general_availability",
@@ -10299,7 +10324,9 @@
     {
       "capability": "relationship_evidence.drilldown",
       "answering_stores": [
-        "graph"
+        "graph",
+        "read_table:resolved_relationships",
+        "read_table:relationship_generations"
       ],
       "display_name": "Relationship Evidence Drilldown",
       "maturity": "general_availability",

@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package audit_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+)
+
+// handlerProbe drives one production HTTP handler through one route against a
+// SQL recorder and a graph recorder, and reads back every statement and Cypher
+// text the handler issued. The audit compares the union of both to the
+// capability's declaration, so a handler that reads the graph, a content table,
+// or a fact table its declaration omits fails.
+type handlerProbe struct {
+	capability string
+	variant    string
+	run        func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder)
+}
+
+// serve sends one request through mount's routes and drops the response: the
+// audit reads what the handler asked the stores, not what it answered. An empty
+// body sends a GET, a body a POST, and the request carries no auth context, so
+// it is an unscoped caller as in the local profile.
+func serve(ctx context.Context, mount func(*http.ServeMux), target, body string) {
+	mux := http.NewServeMux()
+	mount(mux)
+	method := http.MethodGet
+	if body != "" {
+		method = http.MethodPost
+	}
+	req := httptest.NewRequestWithContext(ctx, method, target, strings.NewReader(body))
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+}
+
+// handlerUsed classifies one handler probe's reads into one used set.
+func handlerUsed(p handlerProbe) (audit.Used, int) {
+	sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
+	p.run(context.Background(), sql, graph)
+	reads := len(sql.Statements()) + len(graph.Reads())
+	return audit.Union(audit.Classify(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...)), reads
+}
+
+// TestHandlerProbedCapabilitiesReadOnlyDeclaredStores is the handler half of
+// the honesty audit.
+func TestHandlerProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
+	declared := declaredStores(t)
+	for _, p := range handlerProbes() {
+		stores, ok := declared[p.capability]
+		if !ok {
+			t.Errorf("handler probe names capability %q, which is not in the matrix", p.capability)
+			continue
+		}
+		used, reads := handlerUsed(p)
+		if reads == 0 {
+			t.Errorf("%s / %s issued no read: the probe drives nothing", p.capability, p.variant)
+			continue
+		}
+		for _, violation := range audit.Undeclared(stores, used) {
+			t.Errorf("%s / %s reads %s but declares %v", p.capability, p.variant, violation, stores)
+		}
+	}
+}
+
+// handlerProbes lists every capability a handler probe drives. A capability
+// absent here and from probes() must appear in testdata/probe-waivers.txt.
+func handlerProbes() []handlerProbe {
+	var out []handlerProbe
+	out = append(out, registryHandlerProbes()...)
+	out = append(out, codeHandlerProbes()...)
+	out = append(out, platformHandlerProbes()...)
+	out = append(out, graphHitProbes(out)...)
+	return append(out, hitProbes()...)
+}

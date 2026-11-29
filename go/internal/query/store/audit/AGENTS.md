@@ -37,3 +37,7 @@ Read `doc.go` and `README.md` first.
   `graph_recorder_test.go`.
 - A probe that drives graph or content reads compares one used set:
   `Union(Classify(...), ClassifyGraph(...))` against the declaration.
+- A handler probe sends its request with no auth context and must read at least
+  one store. Name the route's variants (global versus repository-selected,
+  ready versus legacy) in `probes_handler_*_test.go`; a handler that answers 400
+  before any read is a probe that drives nothing.

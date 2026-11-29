@@ -49,7 +49,7 @@ const updateWaiversEnv = "ESHU_UPDATE_STOREAUDIT_WAIVERS"
 // only shrink: adding a waiver fails the ceiling, and removing one fails until
 // the ceiling is lowered to match, so a shrink is never silently undone.
 const (
-	probeWaiverCeiling  = 105
+	probeWaiverCeiling  = 50
 	censusWaiverCeiling = 18
 )
 
@@ -153,6 +153,9 @@ func TestEveryCapabilityIsProbedOrWaived(t *testing.T) {
 		capabilities = append(capabilities, capability)
 	}
 	for _, p := range probes() {
+		probed = append(probed, p.capability)
+	}
+	for _, p := range handlerProbes() {
 		probed = append(probed, p.capability)
 	}
 	if os.Getenv(updateWaiversEnv) != "" {
