@@ -33,7 +33,9 @@ import (
 
 const (
 	roleWriteStopKind = "reducer_supply_chain_impact_finding"
-	// roleWriteStopOtherKind is a kind no fact_records trigger fires for. It was
+	// roleWriteStopOtherKind is a kind no kind-gated fact_records trigger inspects
+	// (the migration 088 statement-level triggers still fire, take their
+	// no-legacy-rows path and raise nothing for it). It was
 	// reducer_container_image_identity, whose trigger (migration 092) runs as the
 	// caller (SECURITY INVOKER) and reads container_image_identity_scope_state and
 	// fact_work_items: the proof role holds neither grant, so the insert failed with
