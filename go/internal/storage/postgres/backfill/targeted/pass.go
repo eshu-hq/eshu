@@ -98,6 +98,13 @@ type TargetedMaintenanceResult struct {
 	// SkipSetUnavailable is true when the memo gate failed and every
 	// relationship-domain candidate was reopened.
 	SkipSetUnavailable bool
+	// OwedRecorded counts the partitions site A owed a reopen replay before
+	// the memo publish (#11728 family 1b), each in both relationship
+	// domains, and OwedSeconds is site A's wall time. Site B's partitions
+	// (new evidence under a batch) are a subset of site A's on a pass that
+	// reaches the publish. Both are recorded on a failed pass too.
+	OwedRecorded int
+	OwedSeconds  float64
 	// SuppressedRefusal is the catalog guard's refusal reason when every
 	// active owed partition was inapplicable: the pass returned nil, but the
 	// evidence work their relations would have written was not done and
@@ -272,17 +279,15 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 		result.EvidenceFacts++
 	}
 
-	var insertedRows map[backfill.ScopeGenerationPartition]int64
-	if result.Published, insertedRows, err = s.writeTargetedMaintenanceEvidence(
-		ctx, closure, evidenceBySourceRepo, snapshot, catalogFingerprint,
-	); err != nil {
+	// The write revises skipped with its inserted rows (#7636; nil stays nil)
+	// and owes the other contributing partitions before its memo (#11728).
+	written, err := s.writeTargetedMaintenanceEvidence(ctx, closure, evidenceBySourceRepo, snapshot, catalogFingerprint, skipped)
+	result.OwedRecorded, result.OwedSeconds = written.OwedRecorded, written.OwedSeconds
+	if err != nil {
 		return result, err
 	}
-	// Revise the pass-start memo-hit set with what the backfill actually wrote:
-	// a skipped partition that received new evidence this pass must reopen
-	// (issue #7636). A nil skipped (gate failure) stays nil, preserving the
-	// reopen-all fallback and the SkipSetUnavailable flag set above.
-	skipped = backfill.ExcludePartitionsWithNewEvidence(skipped, insertedRows)
+	result.Published = written.Published
+	skipped = written.Skipped
 	if result.Reopened, err = s.ReopenTargetedMaintenanceWorkItems(ctx, tracer, instruments, affectedList, skipped); err != nil {
 		return result, err
 	}

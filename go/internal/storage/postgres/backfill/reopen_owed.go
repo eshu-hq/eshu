@@ -25,17 +25,20 @@ import (
 // Both writers only insert (ON CONFLICT DO NOTHING in the root
 // implementation), never delete or lock an existing owed row, and send their
 // partitions in (scope_id, generation_id) order. The reopen transaction
-// clears the rows once it replays them. Store.RecordReopenOwed is nil outside
-// the root RunDeferredRelationshipMaintenance, so both writers record nothing
-// for bootstrap-index and the targeted pass.
+// clears the rows once it replays them. Store.RecordReopenOwed is set by the
+// root RunDeferredRelationshipMaintenance and by the root targeted store
+// (#11728 family 1b); it is nil for bootstrap-index, so both writers record
+// nothing there.
 
-// recordReopenOwedBeforeFanIn is site A: it records every contributing
+// RecordReopenOwedBeforeFanIn is site A: it records every contributing
 // partition the fan-in may publish (every key of contributions not in
 // unchanged; a nil unchanged means every key) on the autocommit DB handle,
 // before the fan-in starts. It holds no other lock. It returns the number of
 // partitions it sent; an error must stop the pass before any memo row is
-// written.
-func (s Store) recordReopenOwedBeforeFanIn(
+// written. The whole pass calls it before publishChangedDeferredBackfillPartitions
+// and the targeted pass before PublishDeferredBackfillPartitions, with its
+// revised same-pass memo-hit set as unchanged.
+func (s Store) RecordReopenOwedBeforeFanIn(
 	ctx context.Context,
 	contributions map[ScopeGenerationPartition][]string,
 	unchanged map[ScopeGenerationPartition]struct{},

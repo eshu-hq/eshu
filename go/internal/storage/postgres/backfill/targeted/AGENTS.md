@@ -19,3 +19,16 @@ unique, nonblank correlation domains. The full pass rejects missing values
 before span or database work. Standalone reopen needs Beginner, reopen
 callbacks, queries, and domains; empty affected input returns before validation.
 Keep the domain membership list in the root constructor, not in this child.
+
+Owed rows (#11728 family 1b): no memo row of this pass is published before its
+partitions' maintenance reopen owed rows commit. Keep site A
+(`RecordReopenOwedBeforeFanIn`) in `writeTargetedMaintenanceEvidence`, after
+the skip-set revision and before `PublishDeferredBackfillPartitions`, and stop
+the pass on its error. Keep the reopen's `ClearReopenOwed` per relationship
+domain, after that domain's `ReopenSucceeded` calls, over the affected
+partitions outside the skip-set only; never send an owed insert from the
+reopen and never clear a gated-out partition (the whole pass replays it). A
+store that sets `Backfill.RecordReopenOwed` must set `ClearReopenOwed`
+(`validatePassConfig`). Proofs: `reopen_owed_test.go`,
+`reopen_owed_order_test.go`, and the root
+`ingestion_reopen_targeted_owed_test.go`.

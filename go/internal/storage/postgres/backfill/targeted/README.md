@@ -19,13 +19,25 @@ The exported reopen entrypoint checks its transaction and reopen collaborators
 before `Begin`; an empty affected set remains a no-op. The root supplies the
 domain list and all production collaborators.
 
+The pass owes its reopen replays the way the whole pass does (#11728 family
+1b). The root store sets `Backfill.RecordReopenOwed`, so each evidence batch
+records the partitions it inserted rows under (site B). Before the memo
+publish, the pass revises its memo-hit set with the inserted rows and records
+every other contributing partition (site A). The reopen transaction then
+deletes, per relationship domain and after that domain's items, the owed rows
+of the affected partitions it did not gate out. A failed reopen, a failed
+later batch, or a crash after the memo commits leaves the rows owed, and the
+next whole pass's bounded wave replays them. The completion line
+`deferred_backfill_targeted_completed` and the pass span carry
+`owed_recorded` (site A partitions) and `owed_seconds` (site A wall time).
+
 Live differentials call the actual root whole and targeted entry points
 against isolated PostgreSQL schemas. Shared schema, seed, snapshot, and
 comparison logic lives in `postgres/testfixtures`. The proofs cover closure,
 SQL rows, outcomes, interleavings, collision losers, and unchanged memo hits.
 
 No metric name, log key, span name, worker setting, lock order, transaction
-boundary, or retry behavior changes in this move. The targeted pass still
+boundary, or retry behavior changed in the #7648 move. The targeted pass still
 passes nil instruments to the memo gate.
 
 ## Move evidence (#7648)

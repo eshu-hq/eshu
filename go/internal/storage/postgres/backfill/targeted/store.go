@@ -22,10 +22,19 @@ type WorkItem struct {
 // rejects missing callbacks, reopen queries, or correlation domains before
 // starting telemetry or database work.
 type Store struct {
-	Backfill           backfill.Store
-	PhaseCommitted     func(context.Context, db.ExecQueryer, backfill.ScopeGenerationPartition) (bool, error)
-	GateReopen         func(context.Context, string, []WorkItem, map[backfill.ScopeGenerationPartition]struct{}) ([]string, int)
-	ReopenSucceeded    func(context.Context, db.Transaction, string) (bool, error)
+	Backfill        backfill.Store
+	PhaseCommitted  func(context.Context, db.ExecQueryer, backfill.ScopeGenerationPartition) (bool, error)
+	GateReopen      func(context.Context, string, []WorkItem, map[backfill.ScopeGenerationPartition]struct{}) ([]string, int)
+	ReopenSucceeded func(context.Context, db.Transaction, string) (bool, error)
+	// ClearReopenOwed deletes the maintenance reopen owed rows (#11728) of
+	// one relationship domain for partitions, sorted by (scope_id,
+	// generation_id), on the reopen transaction. The reopen calls it once per
+	// relationship domain, after that domain's fact_work_items updates, with
+	// the affected partitions the memo gate did not gate out: their replay
+	// commits with the delete. It must only delete, never insert. Nil sends
+	// no owed statement; a pass whose Backfill.RecordReopenOwed is set must
+	// set it too (validatePassConfig), or its owed rows would never clear.
+	ClearReopenOwed    func(ctx context.Context, tx db.Transaction, domain string, partitions []backfill.ScopeGenerationPartition) error
 	CorrelationDomains []string
 	Queries            Queries
 	// InboundBudget bounds the anchor-scoped inbound fact load the closure

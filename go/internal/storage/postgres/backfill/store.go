@@ -89,10 +89,12 @@ type Store struct {
 	// every contributing partition whose evidence this pass may have
 	// changed, and on each evidence batch transaction, as its last statement,
 	// with the partitions that batch inserted rows under. An error fails the
-	// pass before the fan-in starts (or rolls the batch back). Only the root
-	// RunDeferredRelationshipMaintenance sets it: bootstrap-index and the
-	// targeted pass have no owed-set consumer and leave it nil, which records
-	// nothing.
+	// pass before the fan-in starts (or rolls the batch back). The root
+	// RunDeferredRelationshipMaintenance sets it, and so does the root
+	// targeted store (#11728 family 1b), whose pass calls site A
+	// (RecordReopenOwedBeforeFanIn) itself before its memo publish.
+	// bootstrap-index has no owed-set consumer and leaves it nil, which
+	// records nothing.
 	RecordReopenOwed func(ctx context.Context, database db.ExecQueryer, partitions []ScopeGenerationPartition) error
 }
 

@@ -16,6 +16,11 @@ func (s Store) validatePassConfig() error {
 	if s.PhaseCommitted == nil {
 		return errors.New("partition-scoped maintenance phase callback is required")
 	}
+	if s.Backfill.RecordReopenOwed != nil && s.ClearReopenOwed == nil {
+		// An owed writer without its clear would leave every replayed
+		// partition owed, and the whole pass would replay it again (#11728).
+		return errors.New("partition-scoped maintenance owed clear callback is required when owed rows are recorded")
+	}
 	return s.validateReopenCollaborators()
 }
 

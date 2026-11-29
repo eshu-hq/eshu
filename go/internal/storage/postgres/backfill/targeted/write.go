@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"time"
 
 	"go.opentelemetry.io/otel/trace"
 
@@ -60,26 +61,48 @@ func (s Store) targetedMaintenanceSkipSet(
 	return skipped
 }
 
+// targetedWriteResult is what writeTargetedMaintenanceEvidence committed.
+type targetedWriteResult struct {
+	// Published counts the phase rows the fan-in published.
+	Published int
+	// Skipped is the pass-start memo-hit set revised by the rows the batches
+	// actually inserted (issue #7636): the partitions whose backward
+	// evidence this pass provably did not change. A nil input stays nil.
+	Skipped map[backfill.ScopeGenerationPartition]struct{}
+	// OwedRecorded and OwedSeconds are site A's partitions and wall time
+	// (#11728 family 1b); zero when Backfill.RecordReopenOwed is nil.
+	OwedRecorded int
+	OwedSeconds  float64
+}
+
 // writeTargetedMaintenanceEvidence commits the affected repositories' evidence
 // in bounded per-repository batches with the repo-bounded under-lock read, and
 // then publishes readiness and memo rows through the unchanged fan-in, which
 // runs only after every batch of this pass committed. Shared instruments are
-// off: the targeted pass has its own (see recordTargetedMaintenance). The
-// second return carries the per-partition actually-inserted evidence row
-// counts for the pass's memo-hit skip-set revision (issue #7636).
+// off: the targeted pass has its own (see recordTargetedMaintenance).
+//
+// skipped is the pass-start memo-hit set. It is revised with the rows the
+// batches actually inserted before the publish, and then site A
+// (backfill.Store.RecordReopenOwedBeforeFanIn, #11728 family 1b) owes a
+// reopen replay for every contributing partition outside the revised set
+// (every contributing partition when it is nil) before any memo row of this
+// pass commits. A site A error returns before the publish, so no memo row is
+// written. Site B, in each batch transaction, is the engine's own once
+// Backfill.RecordReopenOwed is set.
 func (s Store) writeTargetedMaintenanceEvidence(
 	ctx context.Context,
 	closure targetedMaintenanceClosure,
 	evidenceBySourceRepo map[string][]relationships.EvidenceFact,
 	snapshot map[string]string,
 	catalogFingerprint string,
-) (int, map[backfill.ScopeGenerationPartition]int64, error) {
+	skipped map[backfill.ScopeGenerationPartition]struct{},
+) (targetedWriteResult, error) {
 	repoIDs := make([]string, 0, len(closure.affectedRepos))
 	for repoID := range closure.affectedRepos {
 		repoIDs = append(repoIDs, repoID)
 	}
 	if len(repoIDs) == 0 {
-		return 0, nil, nil
+		return targetedWriteResult{Skipped: backfill.ExcludePartitionsWithNewEvidence(skipped, nil)}, nil
 	}
 	sort.Strings(repoIDs)
 	batchSize := s.Backfill.BatchSize
@@ -98,16 +121,27 @@ func (s Store) writeTargetedMaintenanceEvidence(
 		loadActiveRepositoryGenerationsForRepos,
 	)
 	if err != nil {
-		return 0, nil, err
+		return targetedWriteResult{}, err
 	}
 	if err := ctx.Err(); err != nil {
-		return 0, nil, fmt.Errorf("partition-scoped maintenance canceled before readiness publication: %w", err)
+		return targetedWriteResult{}, fmt.Errorf("partition-scoped maintenance canceled before readiness publication: %w", err)
 	}
-	published, err := s.Backfill.PublishDeferredBackfillPartitions(ctx, contributions, snapshot, catalogFingerprint, workers, nil)
+	// Revise the pass-start memo-hit set with what the backfill actually
+	// wrote: a skipped partition that received new evidence this pass must
+	// reopen (issue #7636). A nil skipped (gate failure) stays nil, keeping
+	// the reopen-all fallback. The revision runs before the publish because
+	// site A owes exactly the partitions outside it.
+	result := targetedWriteResult{Skipped: backfill.ExcludePartitionsWithNewEvidence(skipped, insertedRows)}
+	owedStart := time.Now()
+	result.OwedRecorded, err = s.Backfill.RecordReopenOwedBeforeFanIn(ctx, contributions, result.Skipped)
+	result.OwedSeconds = time.Since(owedStart).Seconds()
 	if err != nil {
-		return 0, nil, err
+		return result, err
 	}
-	return published, insertedRows, nil
+	if result.Published, err = s.Backfill.PublishDeferredBackfillPartitions(ctx, contributions, snapshot, catalogFingerprint, workers, nil); err != nil {
+		return result, err
+	}
+	return result, nil
 }
 
 // ReopenTargetedMaintenanceWorkItems reopens, in ONE transaction, the
@@ -121,6 +155,19 @@ func (s Store) writeTargetedMaintenanceEvidence(
 // of those domains stays on the epoch whole pass and is not part of the
 // activation obligation (#7584). An empty affected set is a no-op. Otherwise
 // incomplete reopen configuration is rejected before the transaction begins.
+//
+// Owed rows (#11728 family 1b): after each relationship domain's
+// fact_work_items updates, ClearReopenOwed deletes that domain's owed rows
+// for the affected partitions the memo gate did not gate out (every affected
+// partition when skipped is nil), so a replay and the delete of its debt
+// commit together and a rollback keeps both. A gated-out partition keeps its
+// owed rows for the whole pass's wave. The order per domain is items, then
+// the owed delete, and the delete is the domain's last statement, matching
+// the whole pass's reopen transaction (lock-order rules L1 and L2 in the root
+// ingestion_reopen_owed.go). This transaction sends no owed insert, so rule
+// L3 (insert before delete) holds trivially, and the delete's locking
+// subquery takes owed row locks in primary-key order. It never waits on an
+// owed writer's uncommitted insert, which its snapshot does not see.
 func (s Store) ReopenTargetedMaintenanceWorkItems(
 	ctx context.Context,
 	tracer trace.Tracer,
@@ -154,6 +201,7 @@ func (s Store) ReopenTargetedMaintenanceWorkItems(
 		}
 	}()
 
+	ungated := partitionsOutside(affected, skipped)
 	for _, relationship := range []struct {
 		domain string
 		query  string
@@ -177,6 +225,13 @@ func (s Store) ReopenTargetedMaintenanceWorkItems(
 				return nil, err
 			} else if ok {
 				transitioned++
+			}
+		}
+		if s.ClearReopenOwed != nil && len(ungated) > 0 {
+			if err := s.ClearReopenOwed(ctx, tx, relationship.domain, ungated); err != nil {
+				err = fmt.Errorf("clear %s maintenance reopen owed rows: %w", relationship.domain, err)
+				endTargetedReopenBlock(block, err, relationship.domain, 0, skippedCount)
+				return nil, err
 			}
 		}
 		reopened[relationship.domain] = len(toReopen)
@@ -252,4 +307,20 @@ func endTargetedReopenBlock(block *backfill.BlockSpan, err error, domain string,
 func endTargetedCorrelationReopenBlock(block *backfill.BlockSpan, err error, domain string, reopened, skippedUnchanged int) {
 	block.End(err, append(backfill.ReopenBlockAttrs(domain, reopened, 0),
 		backfill.IntAttr("skipped_unchanged", skippedUnchanged), backfill.StringAttr("pass", "targeted"))...)
+}
+
+// partitionsOutside returns the distinct partitions of affected that are not
+// in skipped, sorted by (scope_id, generation_id). A nil skipped (the memo
+// gate failed and every candidate reopens) keeps every partition.
+func partitionsOutside(
+	affected []backfill.ScopeGenerationPartition,
+	skipped map[backfill.ScopeGenerationPartition]struct{},
+) []backfill.ScopeGenerationPartition {
+	kept := make(map[backfill.ScopeGenerationPartition]struct{}, len(affected))
+	for _, partition := range affected {
+		if _, skip := skipped[partition]; !skip {
+			kept[partition] = struct{}{}
+		}
+	}
+	return sortedPartitions(kept)
 }

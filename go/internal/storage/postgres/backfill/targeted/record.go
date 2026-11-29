@@ -93,12 +93,15 @@ func recordTargetedMaintenance(
 		attribute.Int("published_count", result.Published),
 		attribute.Int64("inbound_rows", result.InboundRows),
 		attribute.Int64("inbound_bytes", result.InboundBytes),
+		attribute.Int("owed_recorded", result.OwedRecorded),
+		attribute.Float64("owed_seconds", result.OwedSeconds),
 	)
 	log.Printf(
-		"deferred_backfill_targeted_completed outcome=%s owed=%d published_owed=%d not_active=%d inapplicable=%d retry=%d promoted=%d loaded_partitions=%d affected_partitions=%d snapshot_conflicts=%d evidence_facts=%d published=%d inbound_rows=%d inbound_bytes=%d skip_set_unavailable=%t duration_s=%.2f",
+		"deferred_backfill_targeted_completed outcome=%s owed=%d published_owed=%d not_active=%d inapplicable=%d retry=%d promoted=%d loaded_partitions=%d affected_partitions=%d snapshot_conflicts=%d evidence_facts=%d published=%d inbound_rows=%d inbound_bytes=%d skip_set_unavailable=%t owed_recorded=%d owed_seconds=%.3f duration_s=%.2f",
 		passOutcome, len(requested), counts[TargetedMaintenancePublished], counts[TargetedMaintenanceNotActive],
 		counts[TargetedMaintenanceInapplicable], counts[TargetedMaintenanceRetry], len(result.Promoted),
 		len(result.Loaded), len(result.Affected), len(result.SnapshotConflicts), result.EvidenceFacts,
-		result.Published, result.InboundRows, result.InboundBytes, result.SkipSetUnavailable, duration,
+		result.Published, result.InboundRows, result.InboundBytes, result.SkipSetUnavailable,
+		result.OwedRecorded, result.OwedSeconds, duration,
 	)
 }

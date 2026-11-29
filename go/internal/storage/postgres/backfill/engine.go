@@ -248,7 +248,7 @@ func (s Store) writeDeferredBackfillInBatches(
 	// reopen replay before any memo row of this pass commits. On error the
 	// fan-in does not start, so no memo row is written.
 	owedStart := time.Now()
-	owedRecorded, err := s.recordReopenOwedBeforeFanIn(ctx, commit.contributions, unchanged)
+	owedRecorded, err := s.RecordReopenOwedBeforeFanIn(ctx, commit.contributions, unchanged)
 	owedSeconds := time.Since(owedStart).Seconds()
 	var fanIn deferredFanInResult
 	probeTimer := &argoCDProbeTimer{}
