@@ -247,8 +247,8 @@ func TestSupplyChainImpactSupportsSurviveRacingWritersLive(t *testing.T) {
 				t.Fatalf("round %d: writer failed with %v, want success or the retryable superseded error", round, err)
 			}
 		}
-		supportsLiveAssertWriterPrefixSet(t, ctx, db, replaceSetLiveScope, replaceSetLiveGeneration, fmt.Sprintf("round %d first scope", round), "repository:r_10880_race_")
-		supportsLiveAssertWriterPrefixSet(t, ctx, db, replaceSetSecondScope, replaceSetSecondGeneration, fmt.Sprintf("round %d second scope", round), "repository:r_10880_race_")
+		supportsLiveAssertWriterSet(t, ctx, db, replaceSetLiveScope, replaceSetLiveGeneration, fmt.Sprintf("round %d first scope", round), "repository:r_10880_race_", workers)
+		supportsLiveAssertWriterSet(t, ctx, db, replaceSetSecondScope, replaceSetSecondGeneration, fmt.Sprintf("round %d second scope", round), "repository:r_10880_race_", workers)
 		select {
 		case err := <-sweepErr:
 			t.Fatalf("a concurrent winners resweep failed (a lock cycle with the writers?): %v", err)

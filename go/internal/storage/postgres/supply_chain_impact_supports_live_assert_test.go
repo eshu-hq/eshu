@@ -44,22 +44,25 @@ func supportsLiveAssertWriterRepositories(t *testing.T, ctx context.Context, db 
 	}
 }
 
-// supportsLiveAssertWriterPrefixSet asserts the supports of the (scope,
-// generation) are exactly one racing writer's set: repositories
-// prefix_0 .. prefix_(n-1) for some n >= 1. A replace-set pass makes the pair's
-// support set equal to the set of the last pass that committed, so whichever
-// writer won the race, a mixed set (one writer's rows beside another's, or a
-// hole) is a lost update or a lock cycle's partial commit.
-func supportsLiveAssertWriterPrefixSet(t *testing.T, ctx context.Context, db *sql.DB, scope, generation, step, prefix string) {
+// supportsLiveAssertWriterSet asserts the supports of the (scope, generation)
+// are exactly the set of the freshest racing writer: repositories prefix_0 ..
+// prefix_(n-1), where n is the largest writer's set size. A replace-set pass
+// makes the pair's support set equal to the set of the pass that holds the
+// newest write token, and the test hands tokens out in worker order, so the
+// survivor is always the largest writer. Any other set (a smaller writer's
+// rows, one writer's rows beside another's, or a hole) is a lost update or a
+// lock cycle's partial commit. A bare prefix check would not catch a smaller
+// survivor, because every writer's set is itself a prefix.
+func supportsLiveAssertWriterSet(t *testing.T, ctx context.Context, db *sql.DB, scope, generation, step, prefix string, n int) {
 	t.Helper()
 	got := supportsLiveRepositories(t, ctx, db, scope, generation)
-	want := make([]string, 0, len(got))
-	for j := range got {
+	want := make([]string, 0, n)
+	for j := 0; j < n; j++ {
 		want = append(want, fmt.Sprintf("%s%d", prefix, j))
 	}
 	slices.Sort(want)
-	if len(got) == 0 || !slices.Equal(got, want) {
-		t.Fatalf("%s: support repositories = %v, want one writer's whole set %s0..%s(n-1)", step, got, prefix, prefix)
+	if !slices.Equal(got, want) {
+		t.Fatalf("%s: support repositories = %v, want the freshest writer's whole set %s0..%s%d", step, got, prefix, prefix, n-1)
 	}
 	if facts := supportsLiveFactIDs(t, ctx, db, scope, generation); len(facts) != 0 {
 		t.Fatalf("%s: finding facts = %v, want none: the writer keeps findings in supports only", step, facts)
