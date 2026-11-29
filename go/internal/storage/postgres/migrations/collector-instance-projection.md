@@ -56,3 +56,9 @@ Apply 368 before the new coordinator binary runs: that binary sends a
 fails with `public advisory policy revision conflict` and Run exits. An older
 binary against 368 sends no projection and behaves as before, so rollback needs
 no data change.
+
+If the new binary advances the policy revision while the 254 body is still
+installed, the 254 call succeeds and stores a fingerprint over the payload that
+includes the `projection` key. After 368 applies, the fingerprint is computed
+without that key, so every tick raises `public advisory policy revision
+conflict` until the revision is advanced once more (expected N+1, desired N+2).

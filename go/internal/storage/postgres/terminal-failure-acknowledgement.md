@@ -119,7 +119,9 @@ with the same digest means a trigger dropped the write. Two classes remain:
 
 Migration 368 must be applied before the new coordinator binary runs. A new
 binary against the 254 body fails with `public advisory policy revision
-conflict` and its Run exits.
+conflict` and its Run exits. A revision advance made against the 254 body
+succeeds but leaves a stored fingerprint that includes the projection key; after
+368 applies, advance the revision once more (expected N+1, desired N+2).
 
 Core issues no grant. The satellite role is granted named columns only:
 
