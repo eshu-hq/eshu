@@ -171,7 +171,11 @@ func TestAdminMutationManifestsAreDeepCopies(t *testing.T) {
 		get       func() []coreserve.AdminMutationGrant
 		wantTable string
 	}{
-		{"operation", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[0].Grants }, "workflow_work_items"},
+		{"retire", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[0].Grants }, "workflow_work_items"},
+		{"acknowledge", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[1].Grants }, "collector_terminal_failure_acknowledgements"},
+		{"replay", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[2].Grants }, "fact_replay_events"},
+		{"reopen", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[3].Grants }, "shared_projection_intents"},
+		{"reader", coreserve.CollectorFailureReadGrants, "collector_terminal_failure_acknowledgements"},
 		{"audit", coreserve.GovernanceAuditAppendGrants, "governance_audit_events"},
 		{"probe", coreserve.AdminMutationSchemaProbeGrants, "eshu_schema_migrations"},
 	}
@@ -281,6 +285,9 @@ func TestAdminMutationWireValues(t *testing.T) {
 		{string(coreserve.AdminMutationObjectSchema), "schema"},
 		{string(coreserve.AdminMutationObjectTable), "table"},
 		{string(coreserve.AdminMutationWorkflowRetireUnclaimed), "workflow_retire_unclaimed"},
+		{string(coreserve.AdminMutationCollectorFailuresAcknowledge), "collector_failures_acknowledge"},
+		{string(coreserve.AdminMutationReplay), "replay"},
+		{string(coreserve.AdminMutationReopen), "reopen"},
 	}
 	for _, c := range cases {
 		if c.got != c.want {
