@@ -150,7 +150,7 @@ func canonicalGoManifestPackageIdentity(dependency correlation.PackageManifestDe
 }
 
 func supplyChainImpactFilter(envelopes []facts.Envelope) SupplyChainImpactFactFilter {
-	return supplyChainImpactFilterForProductRange(envelopes, "", nil, nil)
+	return supplyChainImpactFilterForProductRange(envelopes, "", nil, nil, false)
 }
 
 func supplyChainImpactFilterForProductRange(
@@ -158,6 +158,7 @@ func supplyChainImpactFilterForProductRange(
 	ownScopeID string,
 	initialIDs map[string]struct{},
 	rangeStats *productRangeFilterStats,
+	boundEnabled bool,
 ) SupplyChainImpactFactFilter {
 	var packageIDs, purls, cveIDs, digests, documentIDs, productCriteria, repositoryIDs, imageRefs []string
 	// advisoryIDs is collected separately from cveIDs because
@@ -294,7 +295,7 @@ func supplyChainImpactFilterForProductRange(
 	cveIDs = appendSignalCVEIDs(cveIDs, signalCVEIDs, upstreamKeys)
 	if len(wildcardProducts) > 0 || rangeStats != nil {
 		cveIDs, advisoryIDs, productCriteria = applyWildcardAffectedProductFilter(
-			envelopes, wildcardProducts, ownScopeID, initialIDs, cveIDs, advisoryIDs, aliasIDs, upstreamKeys, productCriteria, rangeStats,
+			envelopes, wildcardProducts, ownScopeID, initialIDs, cveIDs, advisoryIDs, aliasIDs, upstreamKeys, productCriteria, rangeStats, boundEnabled,
 		)
 	}
 	sortedCVEIDs := payloadcore.UniqueSortedStrings(cveIDs)

@@ -139,7 +139,7 @@ func (h SupplyChainImpactHandler) loadActiveSupplyChainImpactFactsUntilStableBou
 			truncation.budget = true
 			return withDigest(envelopes), truncation, outcome(), nil
 		}
-		next = supplyChainImpactFollowUpFilter(requested, supplyChainImpactFilterForProductRange(envelopes, ownScopeID, initialIDs, rangeStats))
+		next = supplyChainImpactFollowUpFilter(requested, supplyChainImpactFilterForProductRange(envelopes, ownScopeID, initialIDs, rangeStats, h.CriteriaExpansionBound != nil))
 		// The provenance bounds apply before the scoped restrict so the
 		// restrict still sees the full derived arms.
 		next, _ = criteriaBound.apply(next, envelopes, active, requested)

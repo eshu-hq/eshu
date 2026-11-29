@@ -352,6 +352,7 @@ func applyWildcardAffectedProductFilter(
 	initialIDs map[string]struct{},
 	cveIDs, advisoryIDs, aliasIDs, upstreamKeys, productCriteria []string,
 	stats *productRangeFilterStats,
+	boundEnabled bool,
 ) ([]string, []string, []string) {
 	stats.observeOwnedWildcardProbes(envelopes, ownScopeID)
 	if len(wildcardProducts) == 0 {
@@ -366,21 +367,26 @@ func applyWildcardAffectedProductFilter(
 		}
 	}
 	ownDocs := ownedDocuments(envelopes, ownScopeID)
-	var ownedComponents []supplychainmodel.SBOMComponent
-	exactComponentCPEs := map[string]struct{}{}
+	byIdentity := map[string][]supplychainmodel.SBOMComponent{}
+	var nonCPE23Components []supplychainmodel.SBOMComponent
+	componentCount := 0
 	for _, env := range envelopes {
 		if env.FactKind != chain.SBOMComponentFactKind {
 			continue
 		}
-		if cpe := payloadcore.PayloadStr(env.Payload, "cpe"); cpe != "" {
-			exactComponentCPEs[normalizeCriteriaValue(cpe)] = struct{}{}
-		}
-		if ownScopeID != "" {
+		if ownScopeID != "" && boundEnabled {
 			if _, ok := ownDocs[payloadcore.PayloadStr(env.Payload, "document_id")]; env.ScopeID != ownScopeID && !ok {
 				continue
 			}
 		}
-		ownedComponents = append(ownedComponents, supplyChainSBOMComponentFromEnvelope(env))
+		comp := supplyChainSBOMComponentFromEnvelope(env)
+		componentCount++
+		if parsed, ok := parseCPE23(comp.CPE); ok {
+			key := parsed.identityKey()
+			byIdentity[key] = append(byIdentity[key], comp)
+		} else if comp.CPE != "" {
+			nonCPE23Components = append(nonCPE23Components, comp)
+		}
 	}
 	for _, env := range wildcardProducts {
 		cveID := supplyChainCVEID(env.Payload)
@@ -389,13 +395,10 @@ func applyWildcardAffectedProductFilter(
 		_, isInitial := initialIDs[env.FactID]
 		isOwn := (ownScopeID != "" && env.ScopeID == ownScopeID) ||
 			(env.FactID != "" && isInitial) ||
-			(ownScopeID == "" && initialIDs == nil && len(ownedComponents) == 0)
+			(ownScopeID == "" && initialIDs == nil && componentCount == 0)
 		_, cveSeeded := seeded[cveID]
 		_, advSeeded := seeded[advID]
-		product, err := supplyChainAffectedProductFromEnvelope(env)
-		_, exactComp := exactComponentCPEs[normalizeCriteriaValue(criteria)]
-		isExactMatch := err == nil && !affectedProductHasVersionBounds(product) && exactComp
-		if isOwn || cveSeeded || (advID != "" && advSeeded) || isExactMatch {
+		if isOwn || cveSeeded || (advID != "" && advSeeded) {
 			cveIDs = append(cveIDs, cveID)
 			advisoryIDs = append(advisoryIDs, advID)
 			if payloadBool(env.Payload, "vulnerable") {
@@ -403,10 +406,17 @@ func applyWildcardAffectedProductFilter(
 			}
 			continue
 		}
+		product, err := supplyChainAffectedProductFromEnvelope(env)
 		matched := false
 		sawUnbounded := false
 		if err == nil && !product.Negated() && product.Vulnerable {
-			for _, comp := range ownedComponents {
+			var candidates []supplychainmodel.SBOMComponent
+			if parsed, ok := parseCPE23(product.Criteria); ok {
+				candidates = byIdentity[parsed.identityKey()]
+			} else {
+				candidates = nonCPE23Components
+			}
+			for _, comp := range candidates {
 				switch evaluateCPEProductMatch(comp, product) {
 				case cpeMatchExact, cpeMatchRange:
 					matched = true
@@ -434,6 +444,14 @@ func applyWildcardAffectedProductFilter(
 					stats.unbounded[key] = struct{}{}
 				}
 			}
+		}
+	}
+	if stats != nil {
+		for _, id := range cveIDs {
+			delete(stats.filtered, id)
+		}
+		for _, id := range advisoryIDs {
+			delete(stats.filtered, id)
 		}
 	}
 	return cveIDs, advisoryIDs, productCriteria

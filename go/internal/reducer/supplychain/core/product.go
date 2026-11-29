@@ -4,6 +4,7 @@
 package core
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"math/big"
@@ -33,7 +34,7 @@ func classifySupplyChainImpactProducts(
 			finding.ObservedVersion = path.observedVersion
 			finding.SubjectDigest = path.attachment.SubjectDigest
 			finding.ImageRef = path.image.imageRef
-			finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, path.component.FactID, path.attachment.FactID, path.image.factID)
+			finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, path.evidenceFactIDs...)
 			finding.EvidencePath = append(finding.EvidencePath, chain.SBOMComponentFactKind, reducercontract.SBOMAttestationAttachmentFactKind, reducercontract.ContainerImageIdentityFactKind)
 			if path.image.repositoryID != "" {
 				finding.RepositoryID = path.image.repositoryID
@@ -361,15 +362,15 @@ type sbomProductImpactPath struct {
 	attachment      supplychainmodel.Attachment
 	image           supplyChainImageIdentity
 	observedVersion string
+	evidenceFactIDs []string
 }
 
 func matchingSBOMProductImpactPaths(
 	product supplychainmodel.AffectedProduct,
 	index supplyChainImpactIndex,
 ) ([]sbomProductImpactPath, []string) {
-	var paths []sbomProductImpactPath
+	var raw []sbomProductImpactPath
 	var missing []string
-	seen := map[string]struct{}{}
 	for _, component := range index.components {
 		if !componentMatchesAffectedProduct(component, product) {
 			continue
@@ -388,22 +389,39 @@ func matchingSBOMProductImpactPaths(
 			continue
 		}
 		obsVer := payloadcore.FirstNonBlank(component.Version, versionFromCPE23Criteria(component.CPE), versionFromCPE23Criteria(product.Criteria))
-		dedupeKey := attachment.SubjectDigest + "\x00" + image.repositoryID + "\x00" + obsVer
-		if _, dup := seen[dedupeKey]; dup {
-			continue
-		}
-		seen[dedupeKey] = struct{}{}
-		paths = append(paths, sbomProductImpactPath{
+		raw = append(raw, sbomProductImpactPath{
 			component:       component,
 			attachment:      attachment,
 			image:           image,
 			observedVersion: obsVer,
+			evidenceFactIDs: []string{component.FactID, attachment.FactID, image.factID},
 		})
 	}
-	if len(paths) > 0 {
-		return paths, nil
+	if len(raw) == 0 {
+		return nil, payloadcore.UniqueSortedStrings(missing)
 	}
-	return nil, payloadcore.UniqueSortedStrings(missing)
+	slices.SortFunc(raw, func(a, b sbomProductImpactPath) int {
+		return cmp.Or(
+			cmp.Compare(a.attachment.SubjectDigest, b.attachment.SubjectDigest),
+			cmp.Compare(a.image.repositoryID, b.image.repositoryID),
+			cmp.Compare(a.observedVersion, b.observedVersion),
+			cmp.Compare(a.component.FactID, b.component.FactID),
+			cmp.Compare(a.attachment.FactID, b.attachment.FactID),
+			cmp.Compare(a.image.factID, b.image.factID),
+		)
+	})
+	paths := make([]sbomProductImpactPath, 0, len(raw))
+	byKey := make(map[string]int, len(raw))
+	for _, item := range raw {
+		dedupeKey := item.attachment.SubjectDigest + "\x00" + item.image.repositoryID + "\x00" + item.observedVersion
+		if idx, dup := byKey[dedupeKey]; dup {
+			paths[idx].evidenceFactIDs = append(paths[idx].evidenceFactIDs, item.evidenceFactIDs...)
+			continue
+		}
+		byKey[dedupeKey] = len(paths)
+		paths = append(paths, item)
+	}
+	return paths, nil
 }
 
 func formatCPE23(part, vendor, product, version string, tail [7]string) string {

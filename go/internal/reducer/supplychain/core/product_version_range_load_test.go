@@ -70,7 +70,18 @@ func TestProductVersionRangeMegaWildcardPreRound2Filter(t *testing.T) {
 	att.ScopeID = ownScope
 	img := containerImageIdentityImpactFact("img-kernel", digest, repoID)
 	img.ScopeID = ownScope
-	initial := []facts.Envelope{comp, att, img}
+	// Include 200 unrelated owned SBOM components (C = 201) to prove O(W + C)
+	// identity-indexed filtering stays fast at multi-component image scale (#11098).
+	initial := make([]facts.Envelope, 0, 203)
+	initial = append(initial, comp, att, img)
+	for i := 0; i < 200; i++ {
+		c := sbomComponentCPEWithVersionFact(
+			fmt.Sprintf("comp-other-%d", i), "doc-kernel",
+			fmt.Sprintf("cpe:2.3:a:vendor%d:pkg%d:1.0.0:*:*:*:*:*:*:*", i, i), "1.0.0", "",
+		)
+		c.ScopeID = ownScope
+		initial = append(initial, c)
+	}
 
 	runArm := func(boundOn bool) ([]SupplyChainImpactFinding, *stubSupplyChainImpactFactLoader, supplyChainImpactBoundsOutcome, supplyChainImpactTruncation) {
 		stub := &stubSupplyChainImpactFactLoader{
@@ -266,6 +277,9 @@ func TestProductVersionRangeSubSignalsPresentOnHandle(t *testing.T) {
 
 	prodHit := vulnerabilityAffectedProductWithRangeFact("prod-hit", "CVE-2026-8101", opensslWildcard, "mc-1", true, "3.0.0", "", "", "3.0.12")
 	prodHit.ScopeID = "scope:nvd:2026"
+	// Second out-of-range row for the SAME CVE must NOT leave CVE-2026-8101 in product_range_filtered_cves (#11098).
+	prodHitSameCVEOOR := vulnerabilityAffectedProductWithRangeFact("prod-hit-oor", "CVE-2026-8101", opensslWildcard, "mc-1b", true, "1.0.0", "", "", "1.1.0")
+	prodHitSameCVEOOR.ScopeID = "scope:nvd:2026"
 	prodMiss := vulnerabilityAffectedProductWithRangeFact("prod-miss", "CVE-2026-8102", opensslWildcard, "mc-2", true, "1.0.0", "", "", "1.1.0")
 	prodMiss.ScopeID = "scope:nvd:2026"
 	prodUnbounded := vulnerabilityAffectedProductFact("prod-unb", "CVE-2026-8103", opensslWildcard, "mc-3", true)
@@ -278,7 +292,7 @@ func TestProductVersionRangeSubSignalsPresentOnHandle(t *testing.T) {
 		activeForFilter: func(filter SupplyChainImpactFactFilter) []facts.Envelope {
 			var out []facts.Envelope
 			if slices.Contains(filter.ProductCriteria, opensslWildcard) {
-				out = append(out, prodHit, prodMiss, prodUnbounded)
+				out = append(out, prodHitSameCVEOOR, prodHit, prodMiss, prodUnbounded)
 			}
 			if slices.Contains(filter.CVEIDs, "CVE-2026-8101") {
 				out = append(out, cveHit)
@@ -304,17 +318,38 @@ func TestProductVersionRangeSubSignalsPresentOnHandle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
-	for _, key := range []string{
-		"product_range_wildcard_probes",
-		"product_range_filtered_cves",
-		"product_range_unbounded_wildcards_skipped",
-	} {
-		if _, ok := res.SubSignals[key]; !ok {
-			t.Fatalf("missing sub-signal %q in %v", key, res.SubSignals)
-		}
-		if res.SubSignals[key] < 1 {
-			t.Fatalf("SubSignals[%q] = %v, want >= 1", key, res.SubSignals[key])
-		}
+	if got := res.SubSignals["product_range_wildcard_probes"]; got != 1 {
+		t.Fatalf("product_range_wildcard_probes = %v, want 1", got)
+	}
+	if got := res.SubSignals["product_range_filtered_cves"]; got != 2 {
+		t.Fatalf("product_range_filtered_cves = %v, want 2 (only CVE-2026-8102 and CVE-2026-8103, not widened CVE-2026-8101)", got)
+	}
+	if got := res.SubSignals["product_range_unbounded_wildcards_skipped"]; got != 1 {
+		t.Fatalf("product_range_unbounded_wildcards_skipped = %v, want 1", got)
+	}
+}
+
+func TestProductVersionRangeForeignComponentDoesNotWidenUnderBound(t *testing.T) {
+	t.Parallel()
+
+	const (
+		ownScope = "scope:sbom:own"
+		foreign  = "scope:sbom:foreign"
+		wildcard = "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*"
+	)
+	foreignComp := sbomComponentCPEWithVersionFact("comp-foreign", "doc-foreign", wildcard, "3.0.11", "")
+	foreignComp.ScopeID = foreign
+	prodForeign := vulnerabilityAffectedProductFact("prod-foreign", "CVE-2026-8201", wildcard, "mc-f", true)
+	prodForeign.ScopeID = "scope:nvd:2026"
+	negated := vulnerabilityAffectedProductFact("prod-neg", "CVE-2026-8202", wildcard, "mc-neg", true)
+	negated.ScopeID = "scope:nvd:2026"
+	negated.Payload["source_configuration_negate"] = true
+
+	envelopes := []facts.Envelope{foreignComp, prodForeign, negated}
+	stats := newProductRangeFilterStats()
+	filter := supplyChainImpactFilterForProductRange(envelopes, ownScope, map[string]struct{}{}, stats, true)
+	if len(filter.CVEIDs) != 0 {
+		t.Fatalf("foreign/negated wildcard rows widened CVEIDs under bound: %v", filter.CVEIDs)
 	}
 }
 

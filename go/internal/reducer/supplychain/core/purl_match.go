@@ -55,6 +55,11 @@ func evaluateCPEProductMatch(component supplychainmodel.SBOMComponent, product s
 		return cpeMatchNone
 	}
 	hasBounds := affectedProductHasVersionBounds(product)
+	// Fail closed if a wildcard-CPE component carries conflicting PayloadVersion
+	// and PURLVersion even when Criteria == CPE (#11098).
+	if isWildcardVersionCPE23(cpe) && sbomComponentVersionsConflict(component) {
+		return cpeMatchNone
+	}
 	// Legacy exact fast path: preserves 100% of existing exact-text matches
 	// when no version bounds are present (#11098).
 	if !hasBounds && strings.EqualFold(criteria, cpe) {
@@ -120,16 +125,22 @@ func cpeVersionSatisfiesBounds(version string, product supplychainmodel.Affected
 // comparison (#11098): prefers the pinned CPE version over component.Version.
 // When CPE version is wildcarded and PayloadVersion and PURLVersion disagree,
 // fails closed.
+func sbomComponentVersionsConflict(component supplychainmodel.SBOMComponent) bool {
+	pv := strings.TrimSpace(component.PayloadVersion)
+	uv := strings.TrimSpace(component.PURLVersion)
+	if pv == "" || uv == "" {
+		return false
+	}
+	c, ok := compareCPEVersion(pv, uv)
+	return !ok || c != 0
+}
+
 func sbomComponentEffectiveVersion(component supplychainmodel.SBOMComponent) (string, bool) {
 	if cpeVer := versionFromCPE23Criteria(component.CPE); cpeVer != "" {
 		return cpeVer, true
 	}
-	pv := strings.TrimSpace(component.PayloadVersion)
-	uv := strings.TrimSpace(component.PURLVersion)
-	if pv != "" && uv != "" {
-		if c, ok := compareCPEVersion(pv, uv); !ok || c != 0 {
-			return "", false
-		}
+	if sbomComponentVersionsConflict(component) {
+		return "", false
 	}
 	v := strings.TrimSpace(component.Version)
 	return v, v != ""
@@ -183,6 +194,10 @@ func cpe23SameIdentity(a, b parsedCPE23) bool {
 	return strings.EqualFold(a.part, b.part) &&
 		strings.EqualFold(a.vendor, b.vendor) &&
 		strings.EqualFold(a.product, b.product)
+}
+
+func (c parsedCPE23) identityKey() string {
+	return strings.ToLower(c.part) + "\x00" + strings.ToLower(c.vendor) + "\x00" + strings.ToLower(c.product)
 }
 
 func cpe23TailCompatible(compTail, prodTail [7]string) bool {

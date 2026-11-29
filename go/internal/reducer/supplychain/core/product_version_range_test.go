@@ -215,6 +215,12 @@ func TestProductVersionRangeMatrixPositiveNegativeAmbiguous(t *testing.T) {
 			want: false,
 		},
 		{
+			name: "conflicting PayloadVersion and PURLVersion fails closed even on identical unbounded wildcard CPE",
+			comp: supplychainmodel.SBOMComponent{CPE: "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*", Version: "3.0.11", PayloadVersion: "3.0.11", PURLVersion: "3.0.12"},
+			prod: supplychainmodel.AffectedProduct{Criteria: "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*", Vulnerable: true},
+			want: false,
+		},
+		{
 			name: "conflicting PayloadVersion and PURLVersion fails closed when CPE version is wildcard",
 			comp: supplychainmodel.SBOMComponent{CPE: "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*", Version: "3.0.11", PayloadVersion: "3.0.11", PURLVersion: "3.0.12"},
 			prod: supplychainmodel.AffectedProduct{Criteria: "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*", VersionEndExcluding: "3.0.12", Vulnerable: true},
@@ -299,5 +305,37 @@ func TestProductVersionRangeMultiComponentFindings(t *testing.T) {
 	want := []string{digestA + "|" + repoA + "|3.0.10", digestB + "|" + repoB + "|3.0.11"}
 	if !slices.Equal(observed, want) {
 		t.Fatalf("findings = %v, want %v", observed, want)
+	}
+}
+
+func TestProductVersionRangeDuplicatePathOrderIndependentEvidence(t *testing.T) {
+	t.Parallel()
+
+	const (
+		wildcard = "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*"
+		pinned   = "cpe:2.3:a:openssl:openssl:3.0.11:*:*:*:*:*:*:*"
+	)
+	base := []facts.Envelope{
+		vulnerabilityCVEFact("cve-dup", "CVE-2026-8009", 7.5),
+		vulnerabilityAffectedProductWithRangeFact("prod-dup", "CVE-2026-8009", wildcard, "mc-dup", true, "3.0.0", "", "", "3.0.12"),
+		sbomAttachmentImpactFact("att-1", "doc-1", testImpactSubjectDigest),
+		sbomAttachmentImpactFact("att-2", "doc-2", testImpactSubjectDigest),
+		containerImageIdentityImpactFact("img-1", testImpactSubjectDigest, testImpactRepositoryID),
+	}
+	comp1 := sbomComponentCPEWithVersionFact("comp-1", "doc-1", pinned, "3.0.11", "")
+	comp2 := sbomComponentCPEWithVersionFact("comp-2", "doc-2", pinned, "3.0.11", "")
+
+	fA := BuildSupplyChainImpactFindings(append(slices.Clone(base), comp1, comp2))
+	fB := BuildSupplyChainImpactFindings(append(slices.Clone(base), comp2, comp1))
+	if len(fA) != 1 || len(fB) != 1 {
+		t.Fatalf("expected 1 coalesced finding per order, got %d and %d", len(fA), len(fB))
+	}
+	if !slices.Equal(fA[0].EvidenceFactIDs, fB[0].EvidenceFactIDs) {
+		t.Fatalf("EvidenceFactIDs differ by input order: %v vs %v", fA[0].EvidenceFactIDs, fB[0].EvidenceFactIDs)
+	}
+	for _, wantID := range []string{"comp-1", "comp-2", "att-1", "att-2"} {
+		if !slices.Contains(fA[0].EvidenceFactIDs, wantID) {
+			t.Fatalf("EvidenceFactIDs %v missing %q", fA[0].EvidenceFactIDs, wantID)
+		}
 	}
 }
