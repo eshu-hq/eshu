@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package mutation
+
+// OperationID names one admin mutation operation. Each value equals the
+// satellite's adminwrite operation name, so one string keys the satellite's
+// pool configuration and this package's manifest.
+type OperationID string
+
+// Operation describes one admin mutation route and the least-privilege
+// grants its writer role needs. It holds data only.
+type Operation struct {
+	// ID is the operation name shared with the satellite.
+	ID OperationID
+	// Method and Path are the route the operation's mount registers.
+	Method string
+	Path   string
+	// Audits reports whether the handler appends governance audit events.
+	// The audit rows go through a separate role; see AuditAppendGrants.
+	Audits bool
+	// Grants is the operation role's complete manifest.
+	Grants []Grant
+}
+
+// operations lists only operations whose manifest has a live
+// least-privilege proof. An operation with no proof has no row: an empty
+// Grants list would read as "needs nothing".
+var operations = []Operation{
+	{
+		ID:     WorkflowRetireUnclaimed,
+		Method: "POST",
+		Path:   "/api/v0/admin/workflow-retire-unclaimed",
+		Audits: true,
+		Grants: workflowRetireUnclaimedGrants,
+	},
+}
+
+// Operations returns every operation with a proven manifest, in stable
+// order. The result is a deep copy.
+func Operations() []Operation {
+	out := make([]Operation, len(operations))
+	for i, op := range operations {
+		op.Grants = cloneGrants(op.Grants)
+		out[i] = op
+	}
+	return out
+}
