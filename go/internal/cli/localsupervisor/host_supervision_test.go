@@ -19,6 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestRunOwnedLocalHostWithLayoutAuthoritativeWatchStartsReducerAndIngester(t *testing.T) {
@@ -447,14 +448,13 @@ func TestWaitLocalChildProcessPreservesUnexpectedExitError(t *testing.T) {
 
 func TestWaitLocalHostChildrenKeepingAllowedCleanExitsKeepsOwnerAlive(t *testing.T) {
 	originalWaitChild := localHostWaitChildProcess
-	originalLogger := slog.Default()
 	t.Cleanup(func() {
 		localHostWaitChildProcess = originalWaitChild
-		slog.SetDefault(originalLogger)
 	})
 
-	logs := &lockedBuffer{}
-	slog.SetDefault(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{})))
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, &slog.HandlerOptions{})
+	})
 
 	reducerCmd := &exec.Cmd{}
 	ingesterCmd := &exec.Cmd{}

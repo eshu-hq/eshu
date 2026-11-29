@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestCodeCallMaterializationHandlerNamesQuarantinedFiles proves the #7736 F4
@@ -26,10 +28,9 @@ import (
 // transient edge loss with the quarantining generation without a fact_records
 // lookup.
 func TestCodeCallMaterializationHandlerNamesQuarantinedFiles(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	now := time.Date(2026, time.October, 9, 12, 0, 0, 0, time.UTC)
 	loader := &stubFactLoader{envelopes: []facts.Envelope{
@@ -112,10 +113,9 @@ func TestCodeCallMaterializationHandlerNamesQuarantinedFiles(t *testing.T) {
 // by quarantined_file_count) and the fact-ID fallback for quarantined facts
 // whose payload lacks file identity or whose envelope is absent.
 func TestLogCodeCallQuarantinedFilesBoundsAndFallsBack(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	envelopes := []facts.Envelope{
 		{FactID: "fact-known", FactKind: "file", Payload: map[string]any{

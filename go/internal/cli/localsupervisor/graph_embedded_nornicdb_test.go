@@ -20,18 +20,14 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	norniccypher "github.com/orneryd/nornicdb/pkg/cypher"
 	"github.com/orneryd/nornicdb/pkg/nornicdb"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestEmbeddedLocalNornicDBRuntimeRedirectsStandardLogger(t *testing.T) {
-	original := log.Writer()
-	t.Cleanup(func() {
-		log.SetOutput(original)
-	})
+	previous := logging.CaptureStandardLogger(t)
 
-	var previous bytes.Buffer
-	log.SetOutput(&previous)
-
-	var embeddedLogs bytes.Buffer
+	var embeddedLogs logging.Buffer
 	restore := redirectEmbeddedNornicDBStandardLogger(&embeddedLogs)
 	log.Print("embedded startup line")
 	restore()
@@ -59,15 +55,9 @@ func TestEmbeddedLocalNornicDBRuntimeRedirectsStandardLogger(t *testing.T) {
 // writer those records go to the graph log rather than os.Stderr. If the
 // redirect stops covering slog, the docs go stale silently; this fails instead.
 func TestEmbeddedLocalNornicDBRuntimeRedirectStandardLoggerCapturesDefaultSlog(t *testing.T) {
-	original := log.Writer()
-	t.Cleanup(func() {
-		log.SetOutput(original)
-	})
+	previous := logging.CaptureStandardLogger(t)
 
-	var previous bytes.Buffer
-	log.SetOutput(&previous)
-
-	var embeddedLogs bytes.Buffer
+	var embeddedLogs logging.Buffer
 	restore := redirectEmbeddedNornicDBStandardLogger(&embeddedLogs)
 	slog.Default().Info("local graph schema statement applied")
 	restore()

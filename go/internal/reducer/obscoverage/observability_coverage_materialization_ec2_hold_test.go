@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // ec2InstancePostureFact builds the ec2_instance_posture fact that makes
@@ -144,10 +146,9 @@ func TestObservabilityCoverageMaterializationLogsEC2HoldDecision(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var logs bytes.Buffer
-			previous := slog.Default()
-			slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-			defer slog.SetDefault(previous)
+			logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+				return slog.NewJSONHandler(w, nil)
+			})
 
 			handler := ObservabilityCoverageMaterializationHandler{
 				FactLoader:           &stubFactLoader{envelopes: tc.envelope},

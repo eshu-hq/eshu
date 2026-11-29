@@ -4,10 +4,10 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graph/capture"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestNornicDBTuningDocSemanticDefaultsMatchCode(t *testing.T) {
@@ -436,10 +437,9 @@ func extractFuncBody(source, signature string) (string, bool) {
 }
 
 func TestNornicDBSemanticObservedExecutorLogsStatementDuration(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	inner := &recordingReducerStatementExecutor{}
 	executor := nornicDBSemanticObservedExecutor{inner: inner}

@@ -4,10 +4,10 @@
 package runtime
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -19,19 +19,19 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 const metricsFailureCanary = "pq: password authentication failed for user eshu host=db.internal.example"
 
 // captureMetricsFailureLogs routes the default slog logger into a buffer for
 // the test, so the canary error text does not reach test stderr.
-func captureMetricsFailureLogs(t *testing.T) *bytes.Buffer {
+func captureMetricsFailureLogs(t *testing.T) *logging.Buffer {
 	t.Helper()
-	var buf bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
-	return &buf
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, nil)
+	})
+	return buf
 }
 
 // TestStatusMetricsHandlerReadFailureHidesBackendText proves a failing status

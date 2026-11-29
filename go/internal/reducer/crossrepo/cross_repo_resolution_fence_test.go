@@ -7,11 +7,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // orderRecordingPersister records the relative order of audit persistence and
@@ -126,10 +128,9 @@ func TestCrossRepoResolutionCommitsAcceptanceBeforeActivation(t *testing.T) {
 // be observed on the repo-dependency surface. An operator-facing signal is
 // emitted naming the fenced generation.
 func TestCrossRepoResolutionDoesNotPublishWhenAcceptanceFails(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn})
+	})
 
 	seq := 0
 	intentWriter := &orderRecordingIntentWriter{

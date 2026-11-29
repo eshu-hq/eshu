@@ -8,10 +8,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // fakeReader answers the guard's two existing-edge reads from a fixed graph:
@@ -203,10 +206,9 @@ func TestRepositoryEdgesGuardSurfacesDeleteFailure(t *testing.T) {
 // composition root dropped the guard. It swaps the default logger, so it must
 // not run in parallel.
 func TestObserveLogsGuardModeAndReadFailure(t *testing.T) {
-	var buf bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	defer slog.SetDefault(previous)
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 
 	keep := []KeepList{{RepoID: "repository:a"}}
 	Observe(context.Background(), nil, Run{ScopeID: "scope", GenerationID: "gen"}, keep,
@@ -247,10 +249,9 @@ func TestObserveLogsGuardModeAndReadFailure(t *testing.T) {
 // of scope truth warns, because its stale edges stay until a later run. It
 // swaps the default logger, so it must not run in parallel.
 func TestObserveLogsIntentAndSkippedMode(t *testing.T) {
-	var buf bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	defer slog.SetDefault(previous)
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 
 	run := Run{ScopeID: "scope", GenerationID: "gen", IntentID: "intent-1", EntityKeys: []string{"repo:repository:b"}}
 	Observe(context.Background(), nil, run, nil, Result{Repositories: 2, Mode: ModeSkippedNoScopeTruth}, 0)

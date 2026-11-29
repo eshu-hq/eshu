@@ -41,6 +41,14 @@ func (b *Buffer) String() string {
 	return b.buf.String()
 }
 
+// Bytes returns a copy of everything written so far, taken under the lock.
+// The copy is the caller's: mutating it does not change the capture.
+func (b *Buffer) Bytes() []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return bytes.Clone(b.buf.Bytes())
+}
+
 // Len returns the number of bytes written since the last Reset, read under
 // the lock.
 func (b *Buffer) Len() int {

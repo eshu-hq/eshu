@@ -18,7 +18,7 @@ import (
 func TestCanonicalNodeWriterNotifiesRetiredRepositoryObserver(t *testing.T) {
 	t.Parallel()
 
-	h := newRetirementHarness(t)
+	instruments, _ := newIndexKeyTestInstruments(t)
 	exec := &retirementGroupExecutor{retirementReportingExecutor{
 		cleanupCounters:     WriteCounters{NodesDeleted: 1},
 		cleanupDropped:      []DroppedEdge{},
@@ -26,7 +26,7 @@ func TestCanonicalNodeWriterNotifiesRetiredRepositoryObserver(t *testing.T) {
 		reportsPerStatement: 2,
 	}}
 	var observed [][]string
-	writer := NewCanonicalNodeWriter(exec, 500, h.instruments).WithRetiredRepositoryObserver(
+	writer := NewCanonicalNodeWriter(exec, 500, instruments).WithRetiredRepositoryObserver(
 		func(_ context.Context, repoIDs []string) error {
 			observed = append(observed, append([]string(nil), repoIDs...))
 			return nil
@@ -49,14 +49,14 @@ func TestCanonicalNodeWriterNotifiesRetiredRepositoryObserver(t *testing.T) {
 func TestCanonicalNodeWriterObserverErrorNeverFailsTheWrite(t *testing.T) {
 	t.Parallel()
 
-	h := newRetirementHarness(t)
+	instruments, _ := newIndexKeyTestInstruments(t)
 	exec := &retirementGroupExecutor{retirementReportingExecutor{
 		cleanupCounters:   WriteCounters{NodesDeleted: 1},
 		cleanupDropped:    []DroppedEdge{},
 		cleanupRetiredIDs: []string{"repository:r_old"},
 	}}
 	called := false
-	writer := NewCanonicalNodeWriter(exec, 500, h.instruments).WithRetiredRepositoryObserver(
+	writer := NewCanonicalNodeWriter(exec, 500, instruments).WithRetiredRepositoryObserver(
 		func(context.Context, []string) error {
 			called = true
 			return errors.New("postgres unavailable")
@@ -92,10 +92,10 @@ func TestUnionRetiredRepositoryIDsDedupesAcrossEntries(t *testing.T) {
 func TestCanonicalNodeWriterSkipsObserverInSteadyState(t *testing.T) {
 	t.Parallel()
 
-	h := newRetirementHarness(t)
+	instruments, _ := newIndexKeyTestInstruments(t)
 	exec := &retirementReportingExecutor{}
 	called := false
-	writer := NewCanonicalNodeWriter(exec, 500, h.instruments).WithRetiredRepositoryObserver(
+	writer := NewCanonicalNodeWriter(exec, 500, instruments).WithRetiredRepositoryObserver(
 		func(context.Context, []string) error {
 			called = true
 			return nil

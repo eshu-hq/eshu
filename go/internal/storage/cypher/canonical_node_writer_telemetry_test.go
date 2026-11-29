@@ -8,11 +8,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -51,15 +53,14 @@ func TestCanonicalNodeWriterCreatesWriteAndRetractSpans(t *testing.T) {
 func TestCanonicalNodeWriterMarksRetractSpanAndLogOnPhaseFailure(t *testing.T) {
 	spanRecorder := tracetest.NewSpanRecorder()
 	tracerProvider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spanRecorder))
-	var logs bytes.Buffer
-	previousLogger := slog.Default()
-	slog.SetDefault(telemetry.NewLoggerWithWriter(
-		telemetry.Bootstrap{ServiceName: "test", ServiceNamespace: "test"},
-		"test",
-		"test",
-		&logs,
-	))
-	t.Cleanup(func() { slog.SetDefault(previousLogger) })
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return telemetry.NewLoggerWithWriter(
+			telemetry.Bootstrap{ServiceName: "test", ServiceNamespace: "test"},
+			"test",
+			"test",
+			w,
+		).Handler()
+	})
 
 	writer := NewCanonicalNodeWriter(&mockPhaseGroupExecutor{phaseGroupErr: errors.New("graph timeout")}, 500, nil).
 		WithTracer(tracerProvider.Tracer("test"))

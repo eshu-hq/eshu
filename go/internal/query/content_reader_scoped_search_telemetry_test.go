@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"log/slog"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestScopedSearchPatternClass pins the closed pattern-class vocabulary and
@@ -107,11 +109,10 @@ func TestScopedSearchOutcome(t *testing.T) {
 // scopedSignalHarness wires a real Instruments against a manual reader plus a
 // span recorder, so one recordScopedSearch call is observable end to end.
 type scopedSignalHarness struct {
-	reader    *sdkmetric.ManualReader
-	spans     *tracetest.SpanRecorder
-	inst      *telemetry.Instruments
-	logs      *bytes.Buffer
-	restorePP func()
+	reader *sdkmetric.ManualReader
+	spans  *tracetest.SpanRecorder
+	inst   *telemetry.Instruments
+	logs   *logging.Buffer
 }
 
 func newScopedSignalHarness(t *testing.T) *scopedSignalHarness {
@@ -123,15 +124,14 @@ func newScopedSignalHarness(t *testing.T) *scopedSignalHarness {
 	if err != nil {
 		t.Fatalf("NewInstruments() error = %v", err)
 	}
-	logs := &bytes.Buffer{}
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(logs, nil)))
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 	return &scopedSignalHarness{
-		reader:    reader,
-		spans:     spans,
-		inst:      inst,
-		logs:      logs,
-		restorePP: func() { slog.SetDefault(prev) },
+		reader: reader,
+		spans:  spans,
+		inst:   inst,
+		logs:   logs,
 	}
 }
 
@@ -176,7 +176,6 @@ func TestRecordScopedSearchEmitsOneCountAndOneSamplePerOutcome(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newScopedSignalHarness(t)
-			t.Cleanup(h.restorePP)
 			ctx := tc.ctx()
 			_, span := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(h.spans)).Tracer("test").Start(ctx, "postgres.query")
 

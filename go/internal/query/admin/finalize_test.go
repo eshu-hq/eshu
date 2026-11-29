@@ -4,11 +4,11 @@
 package admin
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +23,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // finalizeLedger is an idempotency ledger double for the ledger-backed
@@ -219,10 +220,9 @@ func serveFinalize(
 // retry with the same key returns the prior outcome. It swaps the default
 // slog logger, so it must not be parallel.
 func TestAdminMutationFinalizeOutlivesClientCancel(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo})))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelInfo})
+	})
 
 	for _, route := range finalizeRoutes() {
 		t.Run(route.name, func(t *testing.T) {
@@ -363,10 +363,9 @@ func assertFinalizeAfterCancelLog(t *testing.T, logs, route string) {
 // outcome, but it is not logged as a client walking away. It swaps the
 // default slog logger, so it must not be parallel.
 func TestAdminMutationFinalizeAfterRequestDeadlineDoesNotLogClientCancel(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo})))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelInfo})
+	})
 
 	for _, route := range finalizeRoutes() {
 		t.Run(route.name, func(t *testing.T) {

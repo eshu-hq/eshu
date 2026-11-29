@@ -4,10 +4,10 @@
 package semantic
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // scriptedSemanticGenerationCheck answers freshness probes from a script so
@@ -79,10 +80,9 @@ func semanticFreshnessContentEnvelopes() []facts.Envelope {
 // exit superseded before the graph write, so a late superseded run can never
 // retract repo-wide and upsert stale rows over the active generation's truth.
 func TestSemanticHandlerSupersededGenerationSkipsWrite(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	loader := &fakeSemanticEntityFactLoader{envelopes: semanticFreshnessContentEnvelopes()}
 	writer := &recordingSemanticEntityWriter{
@@ -174,10 +174,9 @@ func TestSemanticHandlerCurrentGenerationWithUnmatchedUIDsStillFailsProjectionBu
 // The completion log and the unmatched-uid WARN still emit first, so the
 // operator keeps proof of what landed.
 func TestSemanticHandlerSupersededBetweenWriteAndVerifyReturnsSuperseded(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	loader := &fakeSemanticEntityFactLoader{envelopes: semanticFreshnessContentEnvelopes()}
 	writer := &recordingSemanticEntityWriter{
@@ -338,10 +337,9 @@ func TestSemanticHandlerRetractOnlySupersededGenerationSkipsWrite(t *testing.T) 
 // row matched, instead of succeeding on stale truth. The phase publish and
 // the completion log already ran, so the newer generation's proof stands.
 func TestSemanticHandlerMatchedPostWriteSupersedeReturnsSuperseded(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	loader := &fakeSemanticEntityFactLoader{envelopes: semanticFreshnessContentEnvelopes()}
 	writer := &recordingSemanticEntityWriter{
@@ -391,10 +389,9 @@ func TestSemanticHandlerMatchedPostWriteSupersedeReturnsSuperseded(t *testing.T)
 // partial result, Handle acks superseded with the partial CanonicalWrites,
 // logs the mid_write phase, and publishes, poisons, and retries nothing.
 func TestSemanticHandlerWriterMidWriteAbortReturnsSuperseded(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	loader := &fakeSemanticEntityFactLoader{envelopes: semanticFreshnessContentEnvelopes()}
 	writer := &recordingSemanticEntityWriter{

@@ -4,10 +4,10 @@
 package cypher
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"sync/atomic"
@@ -20,6 +20,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // parserRaceError builds the Neo4j wire error for a false "Variable not
@@ -324,10 +325,9 @@ func TestRetryingExecutorParserIntervalRaceIsBounded(t *testing.T) {
 // carries phase, summary, offset, and a bounded reported name, and no row
 // data. It swaps the process default logger, so it must not run in parallel.
 func TestRetryingExecutorParserIntervalRaceLogsWarn(t *testing.T) {
-	var buf bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn})
+	})
 
 	stmt := fileStatement(node.RootFileCreateMissingCypher)
 	stmt.Parameters["rows"] = []map[string]any{{"path": "/secret/row/path.go"}}

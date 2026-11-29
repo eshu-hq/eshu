@@ -7,12 +7,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestCodeCallMaterializationHandlerReportsUnresolvedCallers proves the
@@ -21,10 +23,9 @@ import (
 // unresolved_caller_calls SubSignal and in the
 // code_call_unresolved_caller_count field of the completion log.
 func TestCodeCallMaterializationHandlerReportsUnresolvedCallers(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	now := time.Date(2026, time.April, 15, 12, 0, 0, 0, time.UTC)
 	loader := &stubFactLoader{envelopes: []facts.Envelope{
@@ -98,10 +99,9 @@ func TestCodeCallMaterializationHandlerReportsUnresolvedCallers(t *testing.T) {
 // projection context gets a refresh intent, so intentRows is never empty once
 // a context exists.
 func TestCodeCallMaterializationHandlerReportsUnresolvedCloudActionCallers(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	topLevelCall := []map[string]any{
 		{"name": "PutObject", "receiver_sdk_service": "s3", "line_number": 10},

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil/failure"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // hostedReadinessFailureRoute is the hosted readiness snapshot-read failure
@@ -202,9 +204,7 @@ func TestHostedReadinessParentDeadlineIsNotReaderRetryable(t *testing.T) {
 // swaps the default slog logger.
 func TestHostedReadinessReadFailureLogsFaultOnly(t *testing.T) {
 	logger, records := newRecordingLogger()
-	previous := slog.Default()
-	slog.SetDefault(logger)
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logging.CaptureSlogDefault(t, func(io.Writer) slog.Handler { return logger.Handler() })
 
 	route := hostedReadinessFailureRoute()
 	const marker = "snapshot-read-probe-marker"
@@ -254,9 +254,7 @@ func TestHostedReadinessReadFailureLogsFaultOnly(t *testing.T) {
 // swaps the default slog logger.
 func TestHostedReadinessReadFailureLogCarriesRequestIDHeader(t *testing.T) {
 	logger, records := newRecordingLogger()
-	previous := slog.Default()
-	slog.SetDefault(logger)
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logging.CaptureSlogDefault(t, func(io.Writer) slog.Handler { return logger.Handler() })
 
 	mux := http.NewServeMux()
 	(&StatusHandler{StatusReader: fakeStatusReader{err: errors.New("backend down")}, LiveActivity: &fakeLiveActivityReader{}}).Mount(mux)

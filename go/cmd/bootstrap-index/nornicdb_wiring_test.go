@@ -4,9 +4,9 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"reflect"
 	"strings"
@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	storagenornicdb "github.com/eshu-hq/eshu/go/internal/storage/nornicdb"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // bootstrap-index keeps its phase-group defaults as local literals rather than
@@ -118,10 +119,9 @@ func TestBootstrapNornicDBPhaseGroupExecutorLogsSuccessfulChunks(t *testing.T) {
 		fileMaxStatements: 2,
 	}
 
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	err := executor.ExecutePhaseGroup(context.Background(), []sourcecypher.Statement{
 		bootstrapTestStatement("phase=files rows=1 chunk=1/3"),

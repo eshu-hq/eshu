@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"testing"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // unusableDeltaScopeEnvelopes is a delta-generation repository with resolvable
@@ -103,10 +105,9 @@ func TestCodeCallMaterializationHandlerFailsClosedOnUnusableDeltaScope(t *testin
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			var logs bytes.Buffer
-			previous := slog.Default()
-			slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-			defer slog.SetDefault(previous)
+			logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+				return slog.NewJSONHandler(w, nil)
+			})
 
 			reader := sdkmetric.NewManualReader()
 			inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
