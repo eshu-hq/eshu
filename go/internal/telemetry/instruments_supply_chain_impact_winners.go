@@ -65,8 +65,9 @@ var supplyChainImpactWinnersResweepBuckets = []float64{0.05, 0.1, 0.25, 0.5, 1, 
 //     inserted, updated, deleted and unchanged. Only inserted, updated and
 //     deleted write a row version.
 //   - eshu_dp_supply_chain_impact_winners_resweep_skipped_total: resweeps that
-//     found another in flight and wrote nothing. Any rate means a resweep
-//     outlasted the lease TTL.
+//     found another in flight, or a sweep start or step that found the
+//     supports gate closed, and wrote nothing. A rate unmatched by
+//     full_sweep_skips_total{reason="supports_not_ready"} is lease overrun.
 //   - eshu_dp_supply_chain_impact_winners_watermark_age_seconds: now minus the
 //     last watermark the maintainer saw, computed at scrape time. It keeps
 //     climbing through a stall, when no resweep commits and no read succeeds, and
@@ -97,7 +98,7 @@ func registerSupplyChainImpactWinnersInstruments(meter metric.Meter, inst *Instr
 	}
 	if inst.SupplyChainImpactWinnersResweepSkipped, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_resweep_skipped_total",
-		metric.WithDescription("Supply-chain impact winners resweeps that found another resweep in flight, so wrote and stamped nothing. A resweep can only overlap another after outlasting the lease TTL, so any rate means statements are running past it."),
+		metric.WithDescription("Supply-chain impact winners resweeps that found another resweep in flight, or a bounded full sweep start or step that found the supports-ready gate closed, so wrote and stamped nothing. A resweep can only overlap another after outlasting the lease TTL, so a rate without a matching full_sweep_skips_total (reason supports_not_ready) rate means statements are running past it."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersResweepSkipped counter: %w", err)
 	}
@@ -173,7 +174,7 @@ const (
 	// because the stored contract version was NULL or below the binary's.
 	SupplyChainImpactWinnersFullReasonContractVersion = "contract_version"
 	// SupplyChainImpactWinnersFullReasonKeyedCap is a keyed tick whose
-	// consumed keys passed the cap, so it ran the full rebuild instead.
+	// consumed keys passed the cap, so it started the bounded full sweep instead.
 	SupplyChainImpactWinnersFullReasonKeyedCap = "keyed_cap"
 )
 
@@ -313,7 +314,7 @@ func registerSupplyChainImpactWinnersContractInstruments(meter metric.Meter, ins
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersStandDowns counter: %w", err)
 	}
-	return nil
+	return registerSupplyChainImpactWinnersFullSweepInstruments(meter, inst)
 }
 
 // BeginSupplyChainImpactWinnersResweep marks a resweep on path in flight for

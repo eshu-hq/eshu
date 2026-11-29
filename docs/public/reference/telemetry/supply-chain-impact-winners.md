@@ -65,8 +65,10 @@ retirement that fences and purges a scope before the next tick still repairs
 its winners. A keyed tick consumes the log and recomputes only those keys;
 cost follows changed keys, not table size. An empty tick only stamps the
 watermark. Consumed keys past a cap (50,000 identifiers, or half the stored
-winners) run the full rebuild in the same transaction instead, sampled
-under `path="full"`.
+winners) start the bounded full sweep instead, and the keyed call drives it
+in bounded transactions to its finish (#11119; see the
+[full sweep](supply-chain-impact-winners-full-sweep.md) page). The finished
+sweep is sampled under `path="full"`.
 
 One keyed tick is chunk-bounded (#9805, Dec 6(ii)): it reads the DB-clock tick stamp,
 admits the 5,000 dirty-log rows with the oldest capture times (ordered by
@@ -100,11 +102,13 @@ Every keyed tick transaction pins a statement-timeout guard (Dec 7):
 `statement_timeout` is set to 120 s, so a runaway statement aborts with the
 distinct `statement_timeout` failure class instead of holding the
 single-flight lock. The guard is sized from the post-fix tick maximum and is
-never the fix; the over-cap full fallback lifts it. The guard also bounds
+never the fix, and no tick lifts it: past the keyed cap the tick starts the
+[bounded full sweep](supply-chain-impact-winners-full-sweep.md) instead of
+rebuilding in the tick (#11119). The guard also bounds
 the hot-identifier promise: the first identifier is always admitted and
 never split, but completes only within the guard — past ~401k warm
 (~124k cold) copies for one identifier the tick aborts with no progress and
-re-ticks identically, and the over-cap fallback never rescues it (#11442).
+re-ticks identically, and the over-cap route never rescues it (#11442).
 At 3 AM a climbing watermark with `build_active_facts` at the guard plus a
 `statement_timeout` rate means diagnosing the probe plan on the oldest
 identifier. The timeout is a store field only; there is no env knob.
@@ -299,9 +303,9 @@ and `sub_signal_rekey_rows_tombstoned`.
 
 | Signal | Type | Labels | What it tells you |
 | --- | --- | --- | --- |
-| `eshu_dp_supply_chain_impact_winners_resweep_duration_seconds` | histogram | `path` | Wall time of one committed resweep statement. `path` is `full` (a full run for a missing, NULL or lower stored contract, or a keyed tick the cap sent to the full rebuild), `keyed` or `audit` (the full-recompute read). The full recompute is O(findings); a keyed tick follows the changed keys. A failed or skipped resweep records no sample. |
-| `eshu_dp_supply_chain_impact_winners_tick_phase_duration_seconds` | histogram | `phase` | Wall time of each phase of one keyed tick (#9975), so a slow `keyed` duration reads as a slow read or a slow write. `phase` is `claim` (transaction begin and the resweep try-lock), `collapse` (folding the staging queue into the dirty log with one key-ordered GROUP BY merge-upsert per kind plus the seq-bounded delete, #10837), `consume` (reading the DB-clock tick stamp, then admitting the oldest dirty-log window into the consumed temp table), `build_idents` (the identifier set, its `ANALYZE` and the cap check), `build_active_facts` (the identifier chunk, the keyed active-facts temp table built from the supports probe since #10880 PR-C1, plus the operator facts and its `ANALYZE`), `apply` (deleting exactly the admitted rows the chunk applied with their per-source tally, plus the winner select and row writes), `full_rebuild` (the whole-table rebuild a tick ran instead of `build_active_facts` and `apply` because it went over the cap), `stamp` (the watermark stamp of a tick that consumed nothing) and `commit`. A tick records one sample per phase it ran, so a quiet tick records `claim`, `collapse`, `consume`, `stamp` and `commit`, and a tick that lost the lock records only `claim`. A phase whose statement failed still records the time it spent, which `resweep_duration_seconds` does not. Buckets are the resweep buckets (0.05 to 300 s), so a phase under 50 ms reads as the first bucket. |
-| `eshu_dp_supply_chain_impact_winners_keys_per_sweep` | histogram | none | Canonical keys one keyed tick recomputed. A value near the cap is the warning before a tick falls back to the full rebuild. |
+| `eshu_dp_supply_chain_impact_winners_resweep_duration_seconds` | histogram | `path` | Wall time of one committed resweep statement. `path` is `full` (a full run for a missing, NULL or lower stored contract, or a keyed tick the cap sent to the bounded full sweep, sampled when the sweep finishes), `keyed` or `audit` (the full-recompute read). The full recompute is O(findings); a keyed tick follows the changed keys. A failed or skipped resweep records no sample. |
+| `eshu_dp_supply_chain_impact_winners_tick_phase_duration_seconds` | histogram | `phase` | Wall time of each phase of one keyed tick (#9975), so a slow `keyed` duration reads as a slow read or a slow write. `phase` is `claim` (transaction begin and the resweep try-lock), `collapse` (folding the staging queue into the dirty log with one key-ordered GROUP BY merge-upsert per kind plus the seq-bounded delete, #10837), `consume` (reading the DB-clock tick stamp, then admitting the oldest dirty-log window into the consumed temp table), `build_idents` (the identifier set, its `ANALYZE` and the cap check), `build_active_facts` (the identifier chunk, the keyed active-facts temp table built from the supports probe since #10880 PR-C1, plus the operator facts and its `ANALYZE`), `apply` (deleting exactly the admitted rows the chunk applied with their per-source tally, plus the winner select and row writes), `sweep_start` (an over-cap tick starting the bounded full sweep in its own transaction, #11119; the retired `full_rebuild` phase was the in-tick rebuild it replaces), `stamp` (the watermark stamp of a tick that consumed nothing) and `commit`. A tick records one sample per phase it ran, so a quiet tick records `claim`, `collapse`, `consume`, `stamp` and `commit`, and a tick that lost the lock records only `claim`. A phase whose statement failed still records the time it spent, which `resweep_duration_seconds` does not. Buckets are the resweep buckets (0.05 to 300 s), so a phase under 50 ms reads as the first bucket. |
+| `eshu_dp_supply_chain_impact_winners_keys_per_sweep` | histogram | none | Canonical keys one keyed tick recomputed. A value near the cap is the warning before a tick starts the bounded full sweep. |
 | `eshu_dp_supply_chain_impact_winners_identifiers_consumed_total` | counter | none | Dirty-log rows keyed ticks consumed. |
 | `eshu_dp_supply_chain_impact_winners_chunked_ticks_total` | counter | none | Keyed ticks that stopped at the identifier chunk bound with dirty rows still queued, so committed their chunk while stamping the horizon over the rows left queued (#10706). A rising counter with a falling dirty-log depth is a backlog draining in bounded ticks; a rising counter with a flat or climbing depth means arrivals outpace the bound. |
 | `eshu_dp_supply_chain_impact_winners_capture_rows_total` | counter | `source` | Staged rows appended, by capture source: `fact_upsert`, `fact_retract`, `activation`, `operator`, `scanner` or `audit` (#10837: every capture owner stages one row per mark into the shared queue; the tick collapse folds them into the dirty log). The impact writer counts `fact_upsert` and `fact_retract` from the capturing statements' row counts, but only after its transaction commits: a rolled-back attempt, or a commit that fails, adds nothing, so those two sources match the log rows that exist, apart from a commit whose outcome is unknown (a connection lost after the server applied it), which leaves its rows uncounted. Database triggers write `activation`, `operator` and `scanner` rows and cannot emit a metric, so the maintainer counts those when a keyed tick or a full resweep (run when the stored contract is missing, NULL or lower) consumes them. `audit` is counted when the audit queues a repair. A source that goes flat while its writes continue is a capture path that stopped. The scope-delete trigger writes its rows as `activation` (or `operator` for the suppression scope), the same sources as a pointer move, so a stopped delete capture does not show as a flat source: the `fact` rows it writes are the only difference. |
@@ -318,14 +322,14 @@ and `sub_signal_rekey_rows_tombstoned`.
 | `eshu_dp_supply_chain_impact_winners_settle_skipped_rows_total` | counter | `reason` | Admitted dirty-log rows the applied drain left queued, per keyed tick (#9975 drain discriminator). `reason` is `admitted_not_in_chunk` (the chunk did not apply them: the bounded-tick remainder) or `in_chunk_version_mismatch` (the chunk applied them but their `dirty_version` moved after admission, so the version recheck kept them). A dominant `admitted_not_in_chunk` share with a flat watermark means the chunk bound holds the drain; a rising `in_chunk_version_mismatch` with a rising converted rate names convert self-bump as the suppressor. Zero when a tick drains its window. |
 | `eshu_dp_supply_chain_impact_winners_write_conflicts_total` | counter | `site`, `failure_class` | Writer and tick statements the database aborted with a deadlock (`40P01`) or a serialization failure (`40001`) (#10851). `site` is `writer_capture` (the capture statement), `writer_commit` (the writer transaction commit) or `tick` (any keyed-tick phase, including the collapse, the settle and the tick commit); `failure_class` is `deadlock` or `serialization_failure`. The counter classifies the victim only: nothing retries, the transaction rolls back and the queue re-drives it. Steady state is zero; a rising rate names the contending site. |
 | `eshu_dp_supply_chain_impact_winners_rows_total` | counter | `action` | Rows a committed resweep handled. `action` is `inserted`, `updated`, `deleted` or `unchanged`. Only the first three write a row version. |
-| `eshu_dp_supply_chain_impact_winners_resweep_skipped_total` | counter | none | Resweeps that found another in flight, so wrote and stamped nothing. A resweep can only overlap another after outlasting the lease TTL, so any rate means statements run past 60 seconds. |
+| `eshu_dp_supply_chain_impact_winners_resweep_skipped_total` | counter | none | Resweeps that found another in flight, or a bounded full sweep start or step that found the supports-ready gate closed, so wrote and stamped nothing. A resweep can only overlap another after outlasting the lease TTL, so a rate without a matching `full_sweep_skips_total{reason="supports_not_ready"}` rate means statements run past 60 seconds. |
 | `eshu_dp_supply_chain_impact_winners_watermark_age_seconds` | gauge | none | Seconds since the read watermark was stamped, computed at scrape time from the last watermark the instance saw. Every instance reports it, whether or not it holds the lease. It rises between resweeps, drops on each commit, and keeps climbing through a stall. It has no value until the instance first sees a watermark. |
 | `supply_chain_impact.winners_resweep` | span | none | One resweep or audit. Attributes `path`, `keys`, `inserted`, `updated`, `deleted`, `unchanged`, or `skipped`; the audit span carries `repairs`, or `skipped` when it could not take the lock; a staged sweep range (#11131) adds `outcome` and `partial` (true until the range that completes the sweep). A failed resweep records the error on the span. |
 | `eshu_dp_supply_chain_impact_winners_resweep_in_flight_age_seconds` | gauge | `path` | Seconds the resweep in flight on this instance has run, by `full`, `keyed` and `audit`; 0 when none is in flight (#11117). |
 | `eshu_dp_supply_chain_impact_winners_last_commit_timestamp_seconds` | gauge | `path` | Unix time of the last resweep this instance committed, by path. It is the commit time, not the watermark value the resweep stamped. No value until the path first commits. |
 | `eshu_dp_supply_chain_impact_winners_audit_last_success_age_seconds` | gauge | none | Seconds since this instance last completed an audit pass, repairs found or not. It has no value until the first completed pass in this process and resets on a roll, so a backstop that never runs shows as an absent series, not a climbing one: alert on its absence together with `staged_audit_deferrals_total{reason="budget"}`. Under the staged sweep (#11131) a pass is a completed sweep: ranges alone do not reset it. |
 | `eshu_dp_supply_chain_impact_winners_contract_version` | gauge | `kind` | The stored contract version (`stored`, 0 when none is recorded) and this binary's (`binary`), from the last contract read. |
-| `eshu_dp_supply_chain_impact_winners_full_resweeps_total` | counter | `reason` | Fulls this instance committed, by start reason (a tick that did not claim the lease, or was skipped or found current, adds nothing, #11177): `no_watermark` (no resweep had committed), `contract_version` (stored version NULL or lower), `keyed_cap` (a keyed tick fell back past the cap), `supports_ready` (the supports table became ready after the last committed resweep, #10880 PR-C1). |
+| `eshu_dp_supply_chain_impact_winners_full_resweeps_total` | counter | `reason` | Fulls this instance committed, by start reason. A bounded full sweep (#11119) is counted once, by the instance whose tick commits its final stamp, under the reason recorded when the sweep started, even when another route finishes it (a tick that did not claim the lease, or was skipped or found current, adds nothing, #11177): `no_watermark` (no resweep had committed), `contract_version` (stored version NULL or lower), `keyed_cap` (a keyed tick past the cap started the bounded full sweep), `supports_ready` (the supports table became ready after the last committed resweep, #10880 PR-C1). The bounded full's batch, lock-wait, start and finish signals are on [Bounded Full Winners Sweep](supply-chain-impact-winners-full-sweep.md). |
 | `eshu_dp_supply_chain_impact_winners_stand_downs_total` | counter | none | Ticks this instance stood down because the stored contract is newer than its binary, at the tick's decision read or, for a keyed tick or a `supports_ready` full, at the re-read under the resweep lock. Any rate means mixed binaries. |
 | `eshu_dp_supply_chain_impact_winners_supports_not_ready_total` | counter | `path` | Maintainer ticks and audit ticks refused because the supports table the maintainer's inputs read is not ready (the backfill marker incomplete, a marker for a higher contract version, or the old-writer fence set), by path `full`, `keyed` or `audit` (#10880 PR-C1). A refused tick claims no lease, writes nothing and leaves the watermark alone. A count that keeps rising after a roll means the supports backfill has not completed; the first ready tick after such a period runs one full (`full_resweeps_total{reason="supports_ready"}`). |
 | `supply chain impact winners maintainer waiting` | warn log | none | Logged once when the maintainer starts waiting for the supports table (the refused ticks above); a matching info log marks the resume. |
@@ -358,7 +362,7 @@ and `sub_signal_rekey_rows_tombstoned`.
 | `supply chain impact winners resweep committed` | info log | none | The same four counts plus `path`, `identifiers`, `keys`, `duration_seconds` and `previous_watermark_age_seconds` (`-1` for the first resweep). |
 | `supply chain impact winners audit found stale keys` | warn log | none | The audit queued `repairs` stale keys, with `read_seconds` and `duration_seconds`. Carries no key, scope or CVE. |
 | `supply chain impact winners dirty log stats read failed` | warn log | none | The read behind the two dirty-log gauges failed; they keep the last sample. |
-| `supply chain impact winners resweep skipped: another resweep is in flight` | info log | none | The skip the counter counts. |
+| `supply chain impact winners resweep skipped: another resweep is in flight or the supports gate is closed` | info log | none | The skip the counter counts. |
 | `supply chain impact winners resweep failed` | error log | none | The wrapped cause: lease claim, statement, commit, or lease release. |
 | `supply chain impact winners watermark read failed` | warn log | none | The read behind the age gauge failed. The gauge keeps aging the last watermark it saw. |
 
@@ -390,7 +394,7 @@ No label carries a canonical key, scope, repository, or CVE.
   since #10880 PR-C1): check buffer reads and CPU throttling.
   `apply`/`commit` is the write side; `collapse` is the staging drain (see
   its staged-row rate and budget); `consume` points at the dirty-log delete.
-  `full_rebuild` means over the cap; rising `claim` means a slow begin or
+  `sweep_start` means over the cap; rising `claim` means a slow begin or
   try-lock round trip, not slow work. Match a slow tick to its phase by the
   jump time in the bucket counts. The `build_active_facts` cost model is one
   index descent plus the kept facts' heap rows per dirty identifier (~13 kept
@@ -437,12 +441,18 @@ No label carries a canonical key, scope, repository, or CVE.
   A non-zero `stand_downs_total` means an older binary runs beside a newer one;
   `contract_version{kind}` shows both versions.
 - `resweep_in_flight_age_seconds{path="full"}` climbing toward the usual full
-  duration is a full in progress. A keyed in-flight age past a few minutes is a
-  stuck tick, before it commits or fails.
-- A `path="full"` sample with `full_resweeps_total{reason="keyed_cap"}` means a
-  keyed tick passed the cap and fell back. Read `keys_per_sweep` to see how many keys
-  it held, and check what wrote that many changes at once (for example a mass
-  re-ingest or a retirement purge).
+  duration is a full in progress. A keyed in-flight age past a few minutes is not
+  a stuck tick: a `keyed_cap` sweep is driven inside one keyed maintainer
+  call, so `resweep_in_flight_age_seconds{path="keyed"}` climbs for hours on a
+  healthy sweep. To tell a stuck sweep from a slow one, use the stuck-sweep
+  test on the [full sweep](supply-chain-impact-winners-full-sweep.md) page:
+  `batches_done` and `copies_scanned` rising with new `batch_duration` samples
+  is healthy, flat while `in_progress` is 1 is stuck.
+- A `full_resweeps_total{reason="keyed_cap"}` sample means a keyed tick passed
+  the cap and started the bounded full sweep, which has now finished (see the
+  [full sweep](supply-chain-impact-winners-full-sweep.md) page). Check what
+  wrote that many changes at once (for example a mass re-ingest or a
+  retirement purge).
 - A rising `eshu_dp_supply_chain_impact_winners_chunked_ticks_total` with a
   falling `dirty_log_depth` is a backlog draining in bounded ticks: healthy. A
   rising chunked-ticks counter with a flat or climbing depth means arrivals

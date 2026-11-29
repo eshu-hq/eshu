@@ -89,6 +89,20 @@ High-signal invariants for this package:
   payloads as no-ops unless the lineage head failed.
 - Canonical impact winners denormalize `suppression_expires_at` (migration 083)
   so expired suppressions fail open without scanning all winners.
+- The guarded winners full (`ResweepWinnersUnlessCurrent`) runs as a bounded
+  sweep of short transactions over a persisted cursor (#11119, migration 371):
+  start, identifier-edged batches, and one final watermark and contract stamp.
+  A roll loses at most one batch. No maintainer route reaches the
+  single-transaction full: a closed supports gate writes nothing (it aborts
+  a running sweep), the supports-ready full (`ResweepWinnersUnlessNewer`)
+  runs as the sweep, and a keyed tick past the cap starts the sweep in its
+  own transaction and continues it. The start records the scope marks it
+  sees, and the final transaction drains the ones that still match. Each
+  call slow-starts the copies budget at 2,500,
+  each step runs under a 55 s deadline, and a batch that aborts on
+  `statement_timeout` or that deadline retries the same cursor at half the
+  budget. Its signals and log lines are documented in
+  `docs/public/reference/telemetry/supply-chain-impact-winners-full-sweep.md`.
 - Projector claims enforce one active source-local generation per `scope_id`,
   reclaim expired leases first, coalesce stale work, and atomically activate
   generations (`ProjectorQueue.Ack`). Superseded work preserves prior failure

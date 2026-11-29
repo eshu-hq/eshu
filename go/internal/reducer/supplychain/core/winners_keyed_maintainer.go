@@ -161,8 +161,9 @@ func (m SupplyChainImpactWinnersMaintainer) sampleDirtyLog(ctx context.Context) 
 // resweep's drained marks are deliberately not counted as consumed), and the capture
 // counter for the sources a database trigger owns, which the maintainer can only
 // count when it consumes them. fact_upsert and fact_retract are counted by their
-// writers once the writer's transaction commits. A tick that fell back to the full rebuild past the
-// cap still consumed its rows, so the trigger sources count on either path.
+// writers once the writer's transaction commits. A tick that started the bounded full sweep past the
+// cap reports its trigger-captured rows too, so the trigger sources count on
+// either path.
 func (m SupplyChainImpactWinnersMaintainer) recordKeyedSignals(ctx context.Context, r SupplyChainImpactWinnersResweep) {
 	in := m.Instruments
 	if in == nil {
@@ -191,7 +192,11 @@ type winnersContractAction int
 
 const (
 	// winnersContractRunFull runs the guarded full: no watermark row, or a
-	// NULL or lower stored version.
+	// NULL or lower stored version. In Postgres the guarded full is the
+	// bounded full sweep (#11119): only its final transaction stamps the
+	// contract, so while a sweep runs the stored version stays lower, every
+	// tick on every pod routes here and resumes the sweep at its persisted
+	// cursor, and no keyed tick runs mid-sweep.
 	winnersContractRunFull winnersContractAction = iota
 	// winnersContractRunKeyed runs a keyed tick: the stored version equals
 	// this binary's.
@@ -259,17 +264,17 @@ func (m SupplyChainImpactWinnersMaintainer) runDecidedContractTick(ctx context.C
 			return result, contract, false, nil
 		}
 		if err == nil && !result.Skipped && result.Path == telemetry.SupplyChainImpactWinnersPathFull {
-			m.Instruments.RecordSupplyChainImpactWinnersFullResweep(ctx, telemetry.SupplyChainImpactWinnersFullReasonKeyedCap)
+			m.Instruments.RecordSupplyChainImpactWinnersFullResweep(ctx, fullResweepReason(result, telemetry.SupplyChainImpactWinnersFullReasonKeyedCap))
 		}
 		return result, contract, false, err
 	default:
 		var committed bool
 		result, committed, err = m.runTick(ctx, winnersTickGuardedFull)
 		if err == nil && committed {
-			m.Instruments.RecordSupplyChainImpactWinnersFullResweep(ctx, reason)
+			m.Instruments.RecordSupplyChainImpactWinnersFullResweep(ctx, fullResweepReason(result, reason))
 			if m.Logger != nil {
 				m.Logger.InfoContext(ctx, "supply chain impact winners full resweep recorded the contract",
-					slog.String("reason", reason),
+					slog.String("reason", fullResweepReason(result, reason)),
 					slog.Int64("stored_version", contract.StoredVersion),
 					slog.Bool("stored_version_present", contract.HasVersion),
 					slog.Int64("binary_version", contract.BinaryVersion),

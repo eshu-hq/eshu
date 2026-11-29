@@ -130,6 +130,12 @@ type SupplyChainImpactWinnersResweep struct {
 	// ...PathKeyed. It is empty for a result from a rebuilder that predates the
 	// keyed resweep (#9805), which the maintainer reads as full.
 	Path string
+	// FullSweepReason is the start reason of the bounded full sweep whose
+	// final stamp this result reports (#11119: contract_version,
+	// no_watermark, supports_ready or keyed_cap). A sweep can start on one
+	// route and finish on another, so the full-resweep counter is labelled
+	// by this reason when it is set. It is empty on every other result.
+	FullSweepReason string
 	// Identifiers is the number of dirty-log marks (dirty_version sums, #10827)
 	// a keyed tick consumed, or the full resweep drained (#11117: staged rows
 	// count one mark each), and Keys the number of canonical keys a keyed tick
@@ -145,7 +151,9 @@ type SupplyChainImpactWinnersResweep struct {
 	TriggerCaptured WinnersTriggerCaptured
 	// Bounded is true when a keyed tick stopped at the chunk bound
 	// (post-expansion identifiers per transaction, #9805, or the
-	// scanned-copies budget, Dec 6(ii)) with dirty-log rows still queued. A
+	// scanned-copies budget, Dec 6(ii)) with dirty-log rows still queued, or
+	// when a bounded full sweep finished with rows still queued (the next
+	// tick then runs at once). A
 	// bounded tick commits the chunk it recomputed and stamps the horizon
 	// over the rows it leaves queued (#10706), so the gauge still advances
 	// on it. Remaining is the dirty-log depth the tick left;
@@ -425,4 +433,14 @@ func (m SupplyChainImpactWinnersMaintainer) wait(ctx context.Context, d time.Dur
 	case <-timer.C:
 		return nil
 	}
+}
+
+// fullResweepReason is the reason label of a committed full: the bounded
+// sweep's start reason when the store reports one (a sweep can start on one
+// route and finish on another, #11119), else the route that ran it.
+func fullResweepReason(r SupplyChainImpactWinnersResweep, route string) string {
+	if r.FullSweepReason != "" {
+		return r.FullSweepReason
+	}
+	return route
 }

@@ -668,21 +668,21 @@ func TestResweepWinnersUnlessCurrentSkipsACurrentContract(t *testing.T) {
 			t.Fatalf("stored %d: committed %v, stamps %v; want nothing written", stored, tx.committed, tx.contractStamps)
 		}
 	}
-	for name, row := range map[string][]any{
-		"no row": nil,
-		"null":   {sql.NullInt64{}, sql.NullString{}},
-		"lower":  {sql.NullInt64{Int64: SupplyChainImpactWinnersContractVersion - 1, Valid: true}, sql.NullString{String: "old", Valid: true}},
+	// The lower half: a missing, NULL or lower stored version never stops
+	// the guard, so the bounded sweep runs (#11119; the single-transaction
+	// guarded full no longer exists, round-3 ruling decision 1). The sweep's
+	// start, batch and final transactions are pinned by the step tests and
+	// the live parity oracle; this one-transaction fake proves the guard.
+	for name, stored := range map[string]supplychaincore.SupplyChainImpactWinnersContract{
+		"no row": {BinaryVersion: SupplyChainImpactWinnersContractVersion},
+		"null":   {Present: true, BinaryVersion: SupplyChainImpactWinnersContractVersion},
+		"lower": {
+			Present: true, HasVersion: true, StoredVersion: SupplyChainImpactWinnersContractVersion - 1,
+			BinaryVersion: SupplyChainImpactWinnersContractVersion,
+		},
 	} {
-		tx := &winnersFakeTx{
-			claim: winnersClaimed(true), counts: winnersCounts(int64(1), int64(0), int64(0), int64(0), sql.NullTime{}),
-			storedContract: row,
-		}
-		got, err := SupplyChainImpactWinnersStore{DB: &winnersFakeDB{tx: tx}}.ResweepWinnersUnlessCurrent(context.Background())
-		if err != nil || got.Skipped || got.Inserted != 1 {
-			t.Fatalf("%s: guarded full = %+v, %v; want the full to run", name, got, err)
-		}
-		if !tx.committed || len(tx.contractStamps) != 1 {
-			t.Fatalf("%s: committed %v, stamps %v; want a commit with one contract stamp", name, tx.committed, tx.contractStamps)
+		if stop, ok := winnersFullUnlessCurrent.stopsOn(stored); ok {
+			t.Fatalf("%s: guard stopped with %+v; want the full to run", name, stop)
 		}
 	}
 }

@@ -117,8 +117,9 @@ func TestSupplyChainImpactWinnersResweepKeyedRollbackReturnsTheKeysLive(t *testi
 }
 
 // TestSupplyChainImpactWinnersResweepKeyedCapFallsBackToFullLive proves the cap: more
-// distinct identifiers than the limit runs the shipped full rebuild in the
-// same transaction and still consumes the log.
+// distinct identifiers than the limit starts the bounded full sweep (#11119
+// rule B; the name predates it) instead of rebuilding in the tick, and the
+// continued sweep consumes the log and heals the table.
 func TestSupplyChainImpactWinnersResweepKeyedCapFallsBackToFullLive(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -133,6 +134,8 @@ func TestSupplyChainImpactWinnersResweepKeyedCapFallsBackToFullLive(t *testing.T
 		t.Run(tc.name, func(t *testing.T) {
 			h := newKeyedHarness(t, "#9805 keyed cap proof")
 			scopeA, _ := keyedSeedSettled(h)
+			// The sweep writes nothing on a closed gate (#11119 decision 1).
+			fullSweepOpenGate(t, h, time.Now().Add(-time.Hour))
 			tc.mutate(h)
 			h.write(scopeA, scopeA+"/g1", keyedFinding("CVE-2026-2001", "pkg:npm/x", 50), keyedFinding("CVE-2026-2002", "pkg:npm/y", 7))
 			got, err := h.store.ResweepWinnersKeyed(h.ctx)
@@ -143,7 +146,7 @@ func TestSupplyChainImpactWinnersResweepKeyedCapFallsBackToFullLive(t *testing.T
 				t.Fatalf("capped tick path = %q, want %q", got.Path, telemetry.SupplyChainImpactWinnersPathFull)
 			}
 			if depth := h.dirtyDepth(); depth != 0 {
-				t.Fatalf("dirty log depth after the capped tick = %d, want 0 (the full rebuild covers what was consumed)", depth)
+				t.Fatalf("dirty log depth after the capped tick = %d, want 0 (the sweep covers what was consumed)", depth)
 			}
 			h.assertParity("capped tick")
 		})

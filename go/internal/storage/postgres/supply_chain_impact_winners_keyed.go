@@ -14,10 +14,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// Defaults of the keyed resweep's fallback to the full rebuild (#9805). They are
-// the ruling's starting values, not tuned numbers: a keyed tick that would
-// recompute more than 50,000 identifiers, or more than half the stored winners,
-// is no cheaper than the full rebuild and runs it instead.
+// Defaults of the keyed cap (#9805). They are the ruling's starting values,
+// not tuned numbers: a keyed tick that would recompute more than 50,000
+// identifiers, or more than half the stored winners, is no cheaper than a
+// full and starts the bounded full sweep instead (#11119).
 const (
 	defaultWinnersKeyedMaxIdentifiers = 50000
 	defaultWinnersKeyedMaxKeyFraction = 0.5
@@ -31,8 +31,9 @@ const (
 // the incident class (the 132 s narrow probe, the 264 s holder). It is a
 // guard, never the fix: tripping rolls the tick back with the distinct
 // statement_timeout failure class and the maintainer re-ticks on cadence.
-// The over-cap full fallback lifts it (RESET below): a full recompute's
-// legitimate duration is unbounded by the tick bar. Zero or negative
+// It covers every statement of the tick: past the keyed cap the tick starts
+// the bounded full sweep instead of a rebuild (#11119), so no statement of
+// the tick needs the guard lifted. Zero or negative
 // ResweepStatementTimeout means this default. The coordinator confirms and
 // tunes the value against the measured post-fix QA tick maximum.
 const defaultWinnersResweepStatementTimeout = 120 * time.Second
@@ -52,8 +53,7 @@ const defaultWinnersResweepStatementTimeout = 120 * time.Second
 // the watermark (#10706 horizon): the tick stamp S when the log drained, or
 // H = min(captured_at) of the remainder minus 1us when rows are still
 // queued. The keyed and idle stamps resolve GREATEST(previous, candidate)
-// so the watermark never regresses; the full fallback recomputes every key
-// and stamps S. S is the DB clock read once before admission, in the same
+// so the watermark never regresses. S is the DB clock read once before admission, in the same
 // domain as captured_at. A row that both executes and commits after the
 // tick clock was read is never covered by the stamp; a row that executed
 // before it but commits after the tick's snapshot stays covered for exactly
@@ -63,8 +63,12 @@ const defaultWinnersResweepStatementTimeout = 120 * time.Second
 // one per maintainer tick (re-ticked immediately while Bounded), so a
 // backlog drains as short spaced ticks, never as one long transaction. When
 // the admitted window's identifiers exceed MaxIdentifiers, or MaxKeyFraction
-// of the stored winners, the same transaction deletes every queued row, runs
-// the full rebuild instead, and reports Path "full".
+// of the stored winners, the tick deletes no admitted row and runs no
+// rebuild: it starts the bounded full sweep in the same transaction (reason
+// keyed_cap, S_start the tick stamp), commits, and continues the sweep, which
+// reports Path "full" when its final stamp commits (#11119 round-3 ruling
+// decision 2). While a sweep of this binary's contract runs, the tick only
+// continues it.
 //
 // When another resweep is in flight it consumes nothing and returns Skipped.
 func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyed(
@@ -113,7 +117,7 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyed(
 	// before the lease claim. A newer binary's full can commit in between,
 	// so the stored version is re-read under the lock: above this binary's,
 	// the tick consumes, applies and stamps nothing, which also keeps the
-	// over-cap full fallback below from rebuilding with this binary's
+	// over-cap sweep start below from starting a sweep of this binary's
 	// statements over a table stamped with the newer contract.
 	stored, err := readWinnersContract(ctx, tx)
 	if err != nil {
@@ -121,6 +125,12 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyed(
 	}
 	if stored.HasVersion && stored.StoredVersion > stored.BinaryVersion {
 		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true}, nil
+	}
+	// #11119 rule A: a running bounded full sweep owns the table; the tick
+	// continues it (or stands down under a newer target) and writes nothing
+	// of its own.
+	if swept, handled, err := s.keyedTickSweepExclusion(ctx, tx); err != nil || handled {
+		return swept, err
 	}
 	bounds := s.chunkBounds()
 	// The staging collapse runs under the resweep lock before the tick-clock
@@ -210,17 +220,20 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyed(
 			return none, err
 		}
 	default:
-		fallback, err := s.runKeyedOrFull(ctx, tx, bounds, tickStamp, &result)
+		capped, err := s.runKeyedOrFull(ctx, tx, bounds, tickStamp, &result)
 		if err != nil {
 			return none, err
 		}
-		if fallback {
-			result.Path = telemetry.SupplyChainImpactWinnersPathFull
+		if capped {
+			// #11119 rule B: past the cap the tick deletes no admitted row
+			// and runs no rebuild; it starts the bounded full sweep in this
+			// transaction, commits, and continues it in the driver.
+			return s.startKeyedCapSweep(ctx, tx, tickStamp)
 		}
 	}
 	// #10876: the tick's watermark-advance save is the providing save for the
 	// winners_watermark wait kind, so the wake runs in this same transaction,
-	// after every stamp site (idle S, keyed S-or-horizon, fallback full) and
+	// after every stamp site (idle S, keyed S-or-horizon) and
 	// before the commit: the stamp the wake carries is the committed
 	// watermark the result re-read on every path. The waiting set is narrow
 	// (advisory only) and the maintainer commits on a 30-second cadence, so

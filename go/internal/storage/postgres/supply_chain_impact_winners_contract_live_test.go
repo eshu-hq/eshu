@@ -86,11 +86,21 @@ func TestSupplyChainImpactWinnersResweepContractRunsOneFullAcrossMaintainersLive
 			if tc.seed != "" {
 				h.exec(tc.seed)
 			}
+			// The guarded full runs as the bounded sweep, which writes
+			// nothing while the supports gate is closed (#11119). The
+			// marker completes before every seeded watermark, so the
+			// supports-ready full is never owed and the only full is the
+			// contract full.
+			openWinnersSupportsGateLive(t, h.ctx, h.db, time.Now().Add(-2*time.Hour))
 			winners := &countingWinners{store: h.store}
 			leases := postgres.NewSharedIntentStore(postgres.SQLDB{DB: h.db})
 			maintainer := func(owner string) supplychaincore.SupplyChainImpactWinnersMaintainer {
 				return supplychaincore.SupplyChainImpactWinnersMaintainer{
-					Rebuilder: winners, KeyedRebuilder: winners, Contract: winners,
+					// The production wiring reads the supports gate on
+					// every tick (cmd/reducer/main.go), so the loop runs
+					// the same gate, contract and keyed routes.
+					SupportsGate: h.store,
+					Rebuilder:    winners, KeyedRebuilder: winners, Contract: winners,
 					LeaseManager: leases, LeaseOwner: owner, Interval: 20 * time.Millisecond,
 				}
 			}

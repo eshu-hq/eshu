@@ -181,8 +181,9 @@ func TestSupplyChainImpactWinnersResweepFullPinsReadCommittedLive(t *testing.T) 
 // the GREATEST in the rebuild stamp: a residual mark whose captured_at is older
 // than the stored watermark (a late commit the previous tick already covered)
 // caps the candidate below that watermark, and both the full and the keyed
-// tick's over-cap full fallback keep the watermark where it was instead of
-// moving it backward.
+// tick's over-cap route (the bounded full sweep since #11119 rule B, whose
+// batch apply runs the same winner select the hook matches) keep the
+// watermark where it was instead of moving it backward.
 func TestSupplyChainImpactWinnersResweepFullNeverRegressesTheWatermarkLive(t *testing.T) {
 	for _, path := range []string{"full", "keyed_cap"} {
 		t.Run(path, func(t *testing.T) {
@@ -211,10 +212,12 @@ VALUES ('fact', 'fact_upsert', 'pkg:npm/regress-00', 'repo-9805', '', 'CVE-2026-
 				}
 			} else {
 				h.write(scope, scope+"/g1", chunkedFindings("regress", 3, 1, 100)...)
+				// The sweep writes nothing on a closed gate (#11119 decision 1).
+				fullSweepOpenGate(t, h, time.Now().Add(-time.Hour))
 				store.MaxKeyFraction = 0.0001
 				r, err := store.ResweepWinnersKeyed(h.ctx)
 				if err != nil || r.Skipped || r.Path != "full" {
-					t.Fatalf("keyed tick = %+v, %v; want the over-cap full fallback", r, err)
+					t.Fatalf("keyed tick = %+v, %v; want the over-cap bounded sweep", r, err)
 				}
 			}
 			if !injected {
@@ -223,8 +226,10 @@ VALUES ('fact', 'fact_upsert', 'pkg:npm/regress-00', 'repo-9805', '', 'CVE-2026-
 			if wm := chunkedWatermark(h); !wm.Equal(prev) {
 				t.Fatalf("watermark = %v after a residual older than it, want it kept at %v", wm, prev)
 			}
-			if n := h.stagingDepth(); n != 1 {
-				t.Fatalf("staged marks after the rebuild = %d, want the old residual still queued", n)
+			// The sweep's final transaction folds staging into the log before
+			// it stamps, so on that path the residual is queued in the log.
+			if n := h.pendingDepth(); n != 1 {
+				t.Fatalf("queued marks after the rebuild = %d, want the old residual still queued", n)
 			}
 		})
 	}

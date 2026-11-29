@@ -222,7 +222,7 @@ SELECT source, sum(dirty_version)::bigint FROM deleted GROUP BY source
 // drain discriminator): admitted survivors of the delete whose identifier
 // fails the shared applied predicate. It is a read-only SELECT over the
 // admitted window and the log's primary key; it takes no row locks. The
-// over-cap fallback never runs it: that path builds no chunk table.
+// retired over-cap fallback never ran it: that path built no chunk table.
 var countWinnersKeyedSettleSkippedNotInChunkSQL = `
 SELECT count(*) FROM ` + winnersKeyedConsumedTable + ` AS c
 JOIN supply_chain_impact_winners_dirty_log AS d ON d.seq = c.seq
@@ -235,14 +235,15 @@ WHERE NOT ` + winnersKeyedAppliedPredicate("c") + `
 // applied predicate, so only the version recheck can have kept them — a
 // mark committed for the key after admission (the tick's own scope-remainder
 // convert) bumped the log past the admitted snapshot. Same read-only shape
-// as the not-in-chunk count; never run on the over-cap fallback path.
+// as the not-in-chunk count; never run on the retired over-cap fallback path.
 var countWinnersKeyedSettleSkippedVersionMismatchSQL = `
 SELECT count(*) FROM ` + winnersKeyedConsumedTable + ` AS c
 JOIN supply_chain_impact_winners_dirty_log AS d ON d.seq = c.seq
 WHERE ` + winnersKeyedAppliedPredicate("c") + `
 `
 
-// deleteWinnersKeyedAllDirtySQL is the over-cap fallback's delete (var, not
+// deleteWinnersKeyedAllDirtySQL is the retired over-cap fallback's delete (no
+// production caller since #11119, which starts the bounded sweep instead; var, not
 // const: the key order renders through winnersDirtyKeyOrderClause): the full
 // rebuild recomputes every key, so every ADMITTED row is consumed, tallied
 // by source and, like the applied delete, by the NVD trip tally. It is the

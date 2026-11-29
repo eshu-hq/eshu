@@ -578,6 +578,9 @@ var migrationShippedChecksums = map[string]string{
 	"369_deferred_maintenance_reopen_owed.sql": "ff550b5e18f301de641a9365881134aff1f409aaca382d9ce2d96a0993c5e8ab",
 	// #11370: the plain canonical-key btree behind the identity-first explain.
 	"370_supply_chain_impact_finding_supports_canonical_key_idx.sql": "9ab1fdd40b99971565a51dac9aad076f089102cb65833940f55152abec5aae5f",
+	// #11119: the bounded full winners sweep row and its recorded scope-mark
+	// set.
+	"371_supply_chain_impact_winners_full_sweep.sql": "bf1afc25e52c850e2804883163d5cbcb2ef4a5e254725358d57a23bb8ca0ac93",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

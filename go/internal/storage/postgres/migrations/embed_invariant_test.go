@@ -435,10 +435,12 @@ import (
 // set for the bounded maintenance reopen wave. Count 395 is 394 plus 369.
 // 370_supply_chain_impact_finding_supports_canonical_key_idx.sql (#11370)
 // adds the plain canonical-key btree behind the identity-first explain, built
-// CONCURRENTLY. Count 396 is 395 plus 370.
+// CONCURRENTLY. 371_supply_chain_impact_winners_full_sweep.sql (#11119) adds
+// the singleton persisted cursor of the bounded full winners resweep and the
+// scope-mark set its start records. Count 397 is 395 plus 370 and 371.
 const (
-	goldenBootstrapDefinitionsDigest = "0acebbd534ba79802e00f76eb9b2ac86c7534a1b1ac3efd225d6fd094d65a856"
-	goldenBootstrapDefinitionsCount  = 396
+	goldenBootstrapDefinitionsDigest = "2dd526df7d5d982417d0d45f2bae0d6a3871515d2a6b8e299d80495d89a08918"
+	goldenBootstrapDefinitionsCount  = 397
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

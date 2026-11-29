@@ -92,7 +92,8 @@ func TestResweepWinnersKeyedReportsStagingResidualUpperBound(t *testing.T) {
 	}{
 		{"idle tick", phaseFakeTx{claimed: true}},
 		{"keyed apply", phaseFakeTx{claimed: true, consumed: 3, identifier: 3, stored: 100}},
-		{"over the cap full fallback", phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000}},
+		// The over-cap tick reads no residual since #11119 rule B: it starts
+		// the bounded sweep and stamps nothing.
 	}
 	residuals := []struct {
 		name          string

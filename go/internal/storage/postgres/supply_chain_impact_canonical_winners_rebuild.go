@@ -6,6 +6,7 @@ package postgres //nolint:filelength // 503 lines: the #11515 pre-stamp watermar
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -51,9 +52,14 @@ func supplyChainImpactWinnerConflictSet() string {
 
 // runSupplyChainImpactWinnersRebuild reconciles the winners table to the
 // current active set and stamps the maintainer watermark, chunk by chunk
-// (ruled #9805 v3-full), so a concurrent reader never sees a torn rebuild:
-// every chunk commits inside this same transaction, and the watermark stamps
-// once, after the last chunk.
+// (ruled #9805 v3-full). On this single-transaction path every chunk commits
+// inside the same transaction and the watermark stamps once, after the last
+// chunk. It is no longer the only full: the bounded full sweep (#11119,
+// supply_chain_impact_winners_full_sweep_driver.go) commits winners per batch
+// in place, so a reader of the table can see a partly swept table. Readers
+// stay safe because no batch stamps the watermark or the contract and the
+// read route refuses a watermark older than two minutes; the sweep's final
+// transaction is the only stamp.
 //
 // Each chunk recomputes its winners (winners_now) but writes only the rows
 // that need it (#9774). The changed CTE keeps a winner that has no stored row
@@ -132,8 +138,9 @@ type SupplyChainImpactWinnersStore struct {
 	staleCandidates db.Queryer
 	// MaxIdentifiers and MaxKeyFraction cap a keyed resweep (#9805): a tick whose
 	// consumed dirty-log rows expand to more identifiers than MaxIdentifiers, or
-	// to more than MaxKeyFraction of the stored winners, runs the full rebuild in
-	// the same transaction. Zero means the defaults, 50,000 and 0.5.
+	// to more than MaxKeyFraction of the stored winners, starts the bounded full
+	// sweep (#11119) instead of applying keyed. Zero means the defaults, 50,000
+	// and 0.5.
 	MaxIdentifiers int
 	MaxKeyFraction float64
 	// ChunkMaxDirtyRows and ChunkMaxIdentifiers bound one keyed transaction
@@ -154,8 +161,8 @@ type SupplyChainImpactWinnersStore struct {
 	// ResweepStatementTimeout bounds every statement of a keyed tick
 	// transaction (Dec 7 guard): a statement past the timeout aborts with
 	// the distinct statement_timeout failure class instead of holding the
-	// single-flight lock. The over-cap full fallback lifts it. Zero or
-	// negative means the default in
+	// single-flight lock. The bounded full sweep pins its own 60 s
+	// statement guard per step. Zero or negative means the default in
 	// supply_chain_impact_winners_keyed.go.
 	ResweepStatementTimeout time.Duration
 	// StagingCollapseMaxRows bounds one tick's staging collapse (#10837
@@ -163,9 +170,20 @@ type SupplyChainImpactWinnersStore struct {
 	// before admission. Zero means the default in
 	// supply_chain_impact_winners_staging_collapse.go.
 	StagingCollapseMaxRows int
+	// FullSweepCopies pins the bounded full sweep's copies budget per batch
+	// (#11119). Zero or negative slow-starts every call at
+	// WinnersFullSweepMinCopies and adapts toward the 20 s batch target; a
+	// positive value is used as is, which the live proofs use to exercise
+	// budgets 1, 7, 50 and 1000. A batch that aborts on statement_timeout or
+	// the step deadline halves either budget, down to the floor.
+	FullSweepCopies int64
 	// Instruments records the wall time of each phase of a keyed tick (#9975).
 	// Nil records nothing and changes no statement.
 	Instruments *telemetry.Instruments
+	// Logger receives the bounded full sweep's start, restart, abort,
+	// halving, progress and finish lines (#11119). Nil logs through
+	// slog.Default.
+	Logger *slog.Logger
 }
 
 // NewSupplyChainImpactWinnersStore wraps a DB handle for winner maintenance.
@@ -177,6 +195,13 @@ func NewSupplyChainImpactWinnersStore(database db.Queryer) SupplyChainImpactWinn
 // in (#9975). It leaves the receiver unchanged.
 func (s SupplyChainImpactWinnersStore) WithInstruments(in *telemetry.Instruments) SupplyChainImpactWinnersStore {
 	s.Instruments = in
+	return s
+}
+
+// WithLogger returns the store with the bounded full sweep's log lines sent
+// to logger. It leaves the receiver unchanged.
+func (s SupplyChainImpactWinnersStore) WithLogger(logger *slog.Logger) SupplyChainImpactWinnersStore {
+	s.Logger = logger
 	return s
 }
 
@@ -203,19 +228,19 @@ func (s SupplyChainImpactWinnersStore) WithInstruments(in *telemetry.Instruments
 // an error the result is the zero value and nothing was written.
 //
 // The full records this binary's winners contract in the same transaction
-// (#11117); ResweepWinnersUnlessCurrent and ResweepWinnersUnlessNewer are the
-// guarded variants the maintainer runs.
+// (#11117). No maintainer route reaches it (#11119 round-3 ruling decision
+// 1): ResweepWinnersUnlessCurrent, ResweepWinnersUnlessNewer and the keyed
+// cap run the bounded full sweep, and TestResweepFullHasOneCaller keeps
+// ResweepWinners the only caller of resweepFull.
 func (s SupplyChainImpactWinnersStore) ResweepWinners(
 	ctx context.Context,
 ) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
-	return s.resweepFull(ctx, winnersFullUnguarded)
+	return s.resweepFull(ctx)
 }
 
-// resweepFull is the full resweep behind ResweepWinners and its guarded
-// variants; guard decides what the contract re-read under the lock stops.
+// resweepFull is the single-transaction full behind ResweepWinners.
 func (s SupplyChainImpactWinnersStore) resweepFull(
 	ctx context.Context,
-	guard winnersFullGuard,
 ) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
 	var none supplychaincore.SupplyChainImpactWinnersResweep
 	if s.DB == nil {
@@ -244,15 +269,6 @@ func (s SupplyChainImpactWinnersStore) resweepFull(
 	}
 	if !claimed {
 		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true}, nil
-	}
-	if guard != winnersFullUnguarded {
-		stored, err := readWinnersContract(ctx, tx)
-		if err != nil {
-			return none, err
-		}
-		if stop, ok := guard.stopsOn(stored); ok {
-			return stop, nil
-		}
 	}
 	stamp, err := scanWinnersTime(ctx, tx, selectWinnersKeyedTickClockSQL, "read supply chain impact winners full resweep clock")
 	if err != nil {

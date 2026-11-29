@@ -301,6 +301,17 @@ func winnersFullChunkContractStatements() []string {
 		winnersFullChunkSelectSQL,
 		applyWinnersFullChunkSQL,
 		stampWinnersFullWatermarkSQL,
+		// The bounded full sweep's range probe (#11119, contract v8): it
+		// stages the candidate copies and drains the fact marks the batch
+		// consumes, so it decides what a sweep writes and which marks it
+		// covers.
+		winnersFullSweepFirstRangeSQL,
+		winnersFullSweepNextRangeSQL,
+		// The scope-mark record at the start and the recorded-set drain in
+		// the final transaction (#11119 round-3 ruling decision 4): they
+		// decide which scope marks a full consumes.
+		recordWinnersFullSweepScopeMarksSQL,
+		deleteWinnersFullSweepScopeMarksSQL,
 	}
 }
 

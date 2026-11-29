@@ -158,9 +158,12 @@ func TestWinnersAuditDiffMasksEvidenceAndScoreDate(t *testing.T) {
 	// redefinition), never the payload shape the mask strips: the TOP-1
 	// winner select ends in the shared final projection verbatim
 	// (TestWinnersTop1SharesStreamedFinalSelect pins it), so the masked
-	// keys and the verbatim semantic columns are unchanged.
-	if postgres.SupplyChainImpactWinnersContractVersion != 7 {
-		t.Fatalf("SupplyChainImpactWinnersContractVersion = %d, want 7 (re-examine the audit mask on every winners contract bump)", postgres.SupplyChainImpactWinnersContractVersion)
+	// keys and the verbatim semantic columns are unchanged. The v8 bounded
+	// full sweep (#11119) re-examined here changes how a full is batched and
+	// which marks it drains, never the winner select or its final
+	// projection, so the masked keys are unchanged.
+	if postgres.SupplyChainImpactWinnersContractVersion != 8 {
+		t.Fatalf("SupplyChainImpactWinnersContractVersion = %d, want 8 (re-examine the audit mask on every winners contract bump)", postgres.SupplyChainImpactWinnersContractVersion)
 	}
 	check := func(sql string) []string {
 		var errs []string

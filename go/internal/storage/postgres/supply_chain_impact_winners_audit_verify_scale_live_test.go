@@ -140,6 +140,11 @@ FROM generate_series(1, $3::int) AS g`, scope, facts.ReducerSupplyChainImpactFin
 	h.exec(`UPDATE fact_records SET payload = jsonb_set(payload, '{priority_score}', '99')
 WHERE fact_id IN (SELECT 'f-' || g FROM generate_series(1, $1::int) AS g)`, shape.candidates)
 	h.syncSupports() // the writer would have updated the supports with the facts
+	// The raw fact plants tripped the old-writer fence. The over-cap keyed
+	// tick after the verify (the smoke shape's scope mark) starts the bounded
+	// full sweep, which writes nothing on a closed gate (#11119), so the gate
+	// is opened, and asserted open, before the measured verify.
+	openWinnersSupportsGateLive(t, ctx, h.db, time.Now().Add(-time.Hour))
 	h.exec(`DELETE FROM supply_chain_impact_winners_dirty_log`)
 	h.exec(`DELETE FROM supply_chain_impact_winners_dirty_staging`)
 	h.exec(`INSERT INTO supply_chain_impact_winners_dirty_log (kind, source, package_id, repository_id, subject_digest, c0, advisory_id)
@@ -214,7 +219,8 @@ VALUES ('fact', 'fact_upsert', 'pkg:npm/p0', 'repo-0', '', 'CVE-2026-1', '')`)
 	}
 	// A keyed probe that missed the seeded facts would delete their winners
 	// here and would have made the timing above measure nothing. (The smoke
-	// shape's scope mark sends the tick to the over-cap full instead.)
+	// shape's scope mark sends the tick past the keyed cap, so it starts and
+	// finishes the bounded full sweep instead, #11119 rule B.)
 	keyedMissed := after.Path == "keyed" && after.ChunkKeptRows == 0
 	if keyedMissed || h.count(`SELECT count(*) FROM supply_chain_impact_canonical_winners`) != shape.winners {
 		t.Fatalf("keyed tick after the verify = %+v with %d winners; want kept facts and all %d winners",

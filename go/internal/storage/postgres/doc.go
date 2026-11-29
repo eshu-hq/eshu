@@ -470,4 +470,21 @@
 // conflict-domain lock and its slice runs again, and the last clean slice runs
 // the completion statement with its old-writer fence recheck, in one
 // transaction that first drops the cursor, guarded by the sweep it read.
+//
+// SupplyChainImpactWinnersStore.ResweepWinnersUnlessCurrent runs the guarded
+// winners full as a bounded sweep (#11119): a start transaction, short batch
+// transactions over an identifier-edged cursor persisted in the
+// supply_chain_impact_winners_full_sweep row (migration 371), and one final
+// transaction, the only one that stamps the watermark and the contract. Each
+// step runs under a 55 s deadline. Every call slow-starts the copies budget at
+// WinnersFullSweepMinCopies, and a batch that aborts on statement_timeout or
+// that deadline retries the same cursor at half the budget; at the floor the
+// abort is the call's error. A killed batch rolls back alone, and the next
+// call on any instance resumes at the cursor. No maintainer route reaches the
+// single-transaction full (ResweepWinners keeps it): a closed supports gate
+// writes nothing, ResweepWinnersUnlessNewer runs the sweep with the
+// supports_ready reason, and ResweepWinnersKeyed starts the sweep past the
+// keyed cap and continues a running one. The start records the scope marks it
+// sees, and the final transaction drains the ones whose version still
+// matches.
 package postgres
