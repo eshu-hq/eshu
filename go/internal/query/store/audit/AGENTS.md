@@ -5,10 +5,10 @@ Read `doc.go` and `README.md` first.
 ## Invariants
 
 - This package imports no handler or store package outside tests. The tests
-  import the supply-chain leaf packages, `package/registry` (a production graph
-  store), the root `query` package (the production `ContentReader`),
-  `querycontract`, and `capabilitycatalog`; the non-test code imports only
-  `facts`, `storage/postgres/array`, and `storage/postgres/db`.
+  import the production handlers and stores they probe (the root `query`
+  package, its handler subpackages, and the Postgres stores `serve_router.go`
+  wires), `querycontract`, and `capabilitycatalog`; the non-test code imports
+  only `facts`, `storage/postgres/array`, and `storage/postgres/db`.
 - A new classifier rule needs a seeded RED/GREEN pair in `classify_test.go`:
   a statement that fails under a declaration that omits the store, and passes
   under one that names it.
@@ -41,3 +41,10 @@ Read `doc.go` and `README.md` first.
   one store. Name the route's variants (global versus repository-selected,
   ready versus legacy) in `probes_handler_*_test.go`; a handler that answers 400
   before any read is a probe that drives nothing.
+- Build a probed handler with its `wired*` builder in
+  `probes_handler_wiring_test.go`, never with a hand-picked subset of ports. A
+  port the probe leaves unset records nothing, so its stores go undeclared.
+  `TestHandlerProbesWireEveryProductionPort` fails on an unset production port
+  with no reason in `probedHandlerPorts`. A new handler type needs an entry
+  there. A reason says why the probed routes cannot read through that port;
+  "the probe does not need it" is not a reason.

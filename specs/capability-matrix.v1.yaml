@@ -327,7 +327,7 @@ capabilities:
       production: {status: experimental, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 5000, max_scope_size: terraform_state_snapshot_scope, verification: [{compose_e2e: terraform-config-state-drift-read-model}], notes: production validation pending; three deployed-services runs each hit a different structural break before returning a drift finding -- native discovery drops committed .tfstate via .gitignore exclusion (#5591), drift intents are only enqueued by bootstrap-index with no runtime re-trigger (#5593), and a bare local backend block with no path attribute yields no locator so ownership never resolves (#5594); the HTTP/MCP read surface itself is proven end to end on an empty result path (compose_e2e), never on a real drift finding}
   - capability: iac_inventory.resources.list
     tools: [list_iac_resources]
-    answering_stores: [fact_records_collector, graph]
+    answering_stores: [fact_records_collector, graph, read_table:infra_resource_entities, read_table:infra_resource_entity_backfill_markers, read_table:infra_resource_entity_dirty_repos]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: indexed_workspace, verification: [{integration_test: local-lightweight-unsupported-iac-resources}], notes: requires the authoritative Terraform/IaC graph}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 2000, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query}], notes: bounded keyset-paginated list over the authoritative Terraform/IaC graph projection anchored on a single label}
@@ -381,7 +381,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 3000, max_scope_size: whole_graph, verification: [{remote_validation: prod-relationships-catalog}], notes: fixed typed-edge verb catalog, each verb counted with one anonymous relationship-type-indexed whole-graph aggregate, plus a bounded source-label-anchored per-verb concrete edge slice with LIMIT}
   - capability: platform_impact.infra_resource_aggregate
     tools: [count_infra_resources, get_infra_resource_inventory]
-    answering_stores: [graph, read_table:infra_resource_entity_backfill_markers, read_table:infra_resource_entity_dirty_repos]
+    answering_stores: [graph, read_table:infra_resource_entities, read_table:infra_resource_entity_backfill_markers, read_table:infra_resource_entity_dirty_repos]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-infra-resource-aggregate}], notes: requires the authoritative infrastructure graph}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1500, max_scope_size: optional_category_provider_environment_or_resource_service_scope, verification: [{go_test: ./internal/query}], notes: bounded infrastructure resource aggregate (count and grouped inventory by provider, environment, resource_category, resource_service, or label) over the documented infrastructure labels; unscoped reads once the infra read model is ready (backfill marker present and no rolling-upgrade fence mark) count content-derived nodes from Postgres infra_resource_entities plus one graph pass for CloudResource, TerraformStateResource, and the Terraform-state TerraformModule and TerraformOutput nodes via an indexed evidence_source seek (truth basis hybrid, level derived); table-only categories (argocd, crossplane, helm, k8s) report content_index and category cloud reads only the graph (authoritative_graph); scoped reads, reads before the backfill, and reads while any fence mark exists stay on the per-label graph path (authoritative_graph)}
@@ -469,7 +469,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 800, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-documentation-packet-freshness}], notes: documentation evidence packet freshness by packet_id}
   - capability: package_registry.packages.list
     tools: [list_package_registry_packages]
-    answering_stores: [graph]
+    answering_stores: [graph, read_table:collector_instances]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-package-registry-packages}], notes: requires package registry graph identity nodes}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: bounded_registry_scope, verification: [{go_test: ./internal/query}], notes: bounded package identity lookup by package_id or ecosystem/name; source ownership remains provenance-only}
@@ -477,7 +477,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: bounded_registry_scope, verification: [{remote_validation: prod-package-registry-packages}], notes: bounded package identity lookup by package_id or ecosystem/name; source ownership remains provenance-only}
   - capability: package_registry.versions.list
     tools: [list_package_registry_versions]
-    answering_stores: [graph]
+    answering_stores: [graph, read_table:collector_instances]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-package-registry-versions}], notes: requires package registry graph identity nodes}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: package_id, verification: [{go_test: ./internal/query}], notes: package-version identity lookup anchored by Package.uid}
@@ -485,7 +485,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: package_id, verification: [{remote_validation: prod-package-registry-versions}], notes: package-version identity lookup anchored by Package.uid}
   - capability: package_registry.dependencies.list
     tools: [list_package_registry_dependencies]
-    answering_stores: [graph]
+    answering_stores: [graph, read_table:collector_instances]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-package-registry-dependencies}], notes: requires package registry dependency graph nodes}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: package_or_version_id, verification: [{go_test: ./internal/query}], notes: bounded package-native dependency lookup anchored by Package.uid or PackageVersion.uid}
@@ -493,7 +493,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: package_or_version_id, verification: [{remote_validation: prod-package-registry-dependencies}], notes: bounded package-native dependency lookup anchored by Package.uid or PackageVersion.uid}
   - capability: package_registry.correlations.list
     tools: [list_package_registry_correlations]
-    answering_stores: [graph, fact_records_reducer]
+    answering_stores: [graph, fact_records_reducer, read_table:collector_instances]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-package-registry-correlations}], notes: requires reducer package correlation facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: package_or_repository_id, verification: [{go_test: ./internal/query}], notes: bounded reducer package ownership, publication, and consumption correlation lookup anchored by Package.uid or Repository.id}

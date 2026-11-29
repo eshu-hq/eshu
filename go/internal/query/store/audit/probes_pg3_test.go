@@ -16,8 +16,11 @@ import (
 
 // pgProbes3 drives the store-level probes of the third batch (#11212): the
 // service catalog correlation read, the IaC inventory and reachability reads,
-// and the semantic search index. The handler-driven capabilities of the batch
-// live in probes_handler_*_test.go.
+// and the semantic search index. Each store call here is also driven through
+// its production-wired handler in probes_handler_readmodel_test.go, which
+// records the readiness, scope and watermark reads the handler's other ports
+// add; the store-level calls keep the scoped and filter-heavy shapes a
+// handler request does not reach.
 //
 // platform_impact.cloud_resource_list stays waived: its statements join the
 // owner ledger to fact_records by fact id with no kind predicate, which the

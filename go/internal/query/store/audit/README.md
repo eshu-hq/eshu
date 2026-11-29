@@ -45,8 +45,40 @@ not declare. It is the layer-2 audit of the #10880 design record.
   Limits: a probe sees only the unscoped request and the production profile
   (some routes pass `ProfileLocalAuthoritative` because the production profile
   rejects them), so a read a scoped grant or another profile adds is not
-  audited. Only the Postgres ports a probe wires are recorded, and a SQL read
-  the hit row cannot reach stays unaudited until a probe supplies the row.
+  audited. A SQL read behind a row no probe supplies stays unaudited.
+- A handler probe builds its handler with the `wired*` builders in
+  `probes_handler_wiring_test.go`, which mirror the handler literals in
+  `go/internal/query/serve_router.go`: every Postgres port goes on the SQL
+  recorder and every graph port on the graph recorder. A port a probe leaves
+  unset records nothing, so the audit would pass a declaration that omits the
+  stores behind it. That is how the collector readiness read of the package
+  registry lists and the vector-ready watermark of semantic search went
+  undeclared. `TestHandlerProbesWireEveryProductionPort` (in
+  `probes_handler_ports_test.go`) guards against it. It parses the
+  `serve_*.go` composition-root files for the fields each handler literal sets
+  and the fields set later through a handler parameter (`InfraHandler.SearchKey`).
+  It fails when a served handler leaves one of them zero without a reason in
+  `probedHandlerPorts`. It also fails when a handler struct gains an exported
+  field nobody classified, and when a probe serves a handler type the table does
+  not cover. `TestPortGuardCatchesAnUnderWiredProbe` is its seeded pair.
+  Intentionally unset ports, per handler:
+  - every handler: `Profile` (empty is the production profile), `Logger` and
+    `Instruments` (telemetry, no store).
+  - `RepositoryHandler.ManifestDependencies`: only the repository context route
+    reads it, not the probed `/api/v0/catalog`, and its constructor takes a
+    `*sql.DB` the `Recorder` cannot stand in for.
+  - `SemanticSearchHandler.LocalHybrid`: nil under the default (disabled)
+    semantic embedding config. When enabled, it reads the `eshu_search_vector`
+    metadata and value tables, and those reads are not audited.
+
+  Wired ports are not always reached. The impact routes wire the Kubernetes
+  pod template and ECS task stores, but their reads sit behind a found service
+  with image references or deployment anchors that the generic hit row does not
+  supply, so they are unaudited. Some read-model routes answer a readiness
+  check before they reach their table path. Those routes have canned-row
+  variants in `probes_handler_readmodel_test.go`: the infra read model marker
+  for the IaC inventory and infra aggregate routes, and an active scope for
+  semantic search.
   The classifier attributes every `content_*` table to `content_search`, so the
   `read_table:content_file_secret_lines` declaration for the secrets route is
   proven only by `TestHandlerSecretsProbeReachesTheSideTable`, which pins that
@@ -151,16 +183,16 @@ For the capabilities and variants the probes list, every statement a probe drive
 reads a subset of the stores the capability declares. The readiness block of the
 impact list and explain responses is probed too (repository, CVE, image
 reference, and package anchors), so the readiness tables are declared. The
-remaining capabilities are waived. Graph and content-store reads can now be
-recorded (#11212 acceptance criterion 1), but no capability probe uses the
-graph or content recorder yet. #10880 acceptance criterion 1 is met for the
-listed capabilities only.
+remaining capabilities are waived. The handler probes record graph reads with
+`GraphRecorder` and content-store reads with the production
+`query.ContentReader` on a `Recorder`, on handlers wired like production. #10880
+acceptance criterion 1 is met for the listed capabilities only, and only for
+the reads the limits above do not exclude.
 
 ## Not covered
 
 A probe sees only the branches it drives, and the census cannot tell which
-capability a literal serves. The capabilities that declare `graph` or
-`content_search` stay waived until a probe drives them through
-`GraphRecorder` or `newContentRecorder`. `ClassifyGraph` does not inspect
+capability a literal serves. A waived capability has no probe, whatever it
+declares. `ClassifyGraph` does not inspect
 procedure calls, so a `CALL` to a writing procedure reads as a graph read. The
 census reads SQL literals only, not Cypher.

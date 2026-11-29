@@ -6,31 +6,27 @@ package audit_test
 import (
 	"context"
 
-	"github.com/eshu-hq/eshu/go/internal/query"
-	"github.com/eshu-hq/eshu/go/internal/query/codequery"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 )
 
 // codeHandlerProbes drives the /api/v0/code/* routes on the production
-// CodeHandler. The handler reads the graph through the GraphRecorder and the
+// CodeHandler, wired like production (wiredCodeHandler). The handler reads the graph through the GraphRecorder and the
 // content store through query.ContentReader on the SQL recorder, so one used
 // set covers both. Repository-selected searches read the graph first and fall
 // back to content; global searches read content only; each is its own variant.
 func codeHandlerProbes() []handlerProbe {
 	code := func(profile querycontract.QueryProfile, capability, variant, target, body string) handlerProbe {
-		return handlerProbe{capability, variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) {
-			h := &codequery.CodeHandler{Neo4j: graph, Content: query.NewContentReaderWithReadStore(sql), Profile: profile}
-			serve(ctx, h.Mount, target, body)
+		return handlerProbe{capability, variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+			return serve(ctx, wiredCodeHandler(sql, graph, profile), target, body)
 		}}
 	}
 	secrets := func(variant string, ready bool) handlerProbe {
-		return handlerProbe{"security.hardcoded_secrets", variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) {
+		return handlerProbe{"security.hardcoded_secrets", variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 			// The readiness statement answers one bool: true reads the side table
 			// through a snapshot, false runs the legacy content_files scan.
-			store := query.NewContentReaderWithReadStore(snapshotRowReadStore{rowReadStore{Recorder: sql, row: func(string) []any { return []any{ready} }}})
-			h := &codequery.CodeHandler{Neo4j: graph, Content: store}
-			serve(ctx, h.Mount, "/api/v0/code/security/secrets/investigate", `{"repo_id":"repository:r","limit":5}`)
+			store := snapshotRowReadStore{rowReadStore{Recorder: sql, row: func(string) []any { return []any{ready} }}}
+			return serve(ctx, wiredCodeHandler(store, graph, ""), "/api/v0/code/security/secrets/investigate", `{"repo_id":"repository:r","limit":5}`)
 		}}
 	}
 	prod := func(capability, variant, target, body string) handlerProbe {

@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package audit_test
+
+import (
+	"context"
+
+	"go.opentelemetry.io/otel/trace/noop"
+
+	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/query/cicd"
+	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
+	"github.com/eshu-hq/eshu/go/internal/query/codeowners"
+	"github.com/eshu-hq/eshu/go/internal/query/codequery"
+	"github.com/eshu-hq/eshu/go/internal/query/compare"
+	"github.com/eshu-hq/eshu/go/internal/query/contentread"
+	"github.com/eshu-hq/eshu/go/internal/query/dependency"
+	"github.com/eshu-hq/eshu/go/internal/query/entity/content/fallback"
+	"github.com/eshu-hq/eshu/go/internal/query/evidence"
+	"github.com/eshu-hq/eshu/go/internal/query/iac"
+	"github.com/eshu-hq/eshu/go/internal/query/impact"
+	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
+	"github.com/eshu-hq/eshu/go/internal/query/infra/fulltext"
+	"github.com/eshu-hq/eshu/go/internal/query/language"
+	packageregistry "github.com/eshu-hq/eshu/go/internal/query/package/registry"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/repository"
+	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
+	"github.com/eshu-hq/eshu/go/internal/query/service"
+	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
+	"github.com/eshu-hq/eshu/go/internal/searchembedruntime"
+	"github.com/eshu-hq/eshu/go/internal/status"
+	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+)
+
+// The builders below mirror the handler literals in
+// go/internal/query/serve_router.go: every Postgres-backed port production
+// assigns is built on the probe's SQL recorder, and every graph port on its
+// graph recorder, so a read the production handler makes is a read the probe
+// records. TestHandlerProbesWireEveryProductionPort reads serve_router.go and
+// fails when a probe leaves a production port unset without a stated reason in
+// handlerPortOmissions. Logger, Instruments and Profile are not stores; an
+// empty Profile is the production profile.
+
+func noEnv(string) string { return "" }
+
+// defaultSemanticConfig is the semantic embedding config production builds
+// from an empty environment: disabled, with the default build identity.
+func defaultSemanticConfig() searchembedruntime.Config {
+	config, err := searchembedruntime.ConfigFromEnv(noEnv, nil)
+	if err != nil {
+		panic(err)
+	}
+	return config
+}
+
+func wiredCodeHandler(store db.ReadStore, graph *audit.GraphRecorder, profile querycontract.QueryProfile) *codequery.CodeHandler {
+	return &codequery.CodeHandler{
+		GraphBackend:         querycontract.GraphBackendNeo4j,
+		Neo4j:                graph,
+		Content:              query.NewContentReaderWithReadStore(store),
+		CodeFlow:             codemodel.NewPostgresCodeFlowStoreWithReadStore(store),
+		Profile:              profile,
+		HybridRanker:         codemodel.NewCodeHybridRanker(true),
+		ContentRelationships: fallback.Builder{},
+	}
+}
+
+func wiredRegistryHandler(store db.ReadStore, graph *audit.GraphRecorder) *packageregistry.Handler {
+	return &packageregistry.Handler{
+		Neo4j:              graph,
+		Content:            query.NewContentReaderWithReadStore(store),
+		Correlations:       packageregistry.NewPostgresCorrelationStoreWithReadStore(store),
+		Aggregates:         query.NewGraphPackageRegistryAggregateStore(graph),
+		CollectorReadiness: query.NewPostgresCollectorListReadinessStoreWithReadStore(store),
+	}
+}
+
+func wiredInfraHandler(store db.ReadStore, graph *audit.GraphRecorder) *query.InfraHandler {
+	// SearchKey is assigned after the literal by startCoreInfraSearchKeyRead.
+	// An empty ESHU_INFRA_SEARCH_KEY_READ builds a disabled reader; the probe
+	// passes no graph runner so no background readiness refresher starts.
+	searchKey, err := fulltext.Start(context.Background(), "", false, nil, nil, nil)
+	if err != nil {
+		panic(err)
+	}
+	return &query.InfraHandler{
+		GraphBackend:   querycontract.GraphBackendNeo4j,
+		Neo4j:          graph,
+		Aggregates:     query.NewInfraResourceAggregateStoreWithReadStore(graph, store, nil),
+		CloudResources: query.NewPostgresCloudResourceListStoreWithReadStore(store),
+		SearchKey:      searchKey,
+	}
+}
+
+func wiredImpactHandler(store db.ReadStore, graph *audit.GraphRecorder) *impact.Handler {
+	return &impact.Handler{
+		Neo4j:                  graph,
+		Content:                query.NewContentReaderWithReadStore(store),
+		KubernetesPodTemplates: deployment.NewPostgresKubernetesPodTemplateStoreWithReadStore(store),
+		ECSTasks:               deployment.NewPostgresECSTaskStore(store),
+		CodeSurface:            query.NewChangeSurfaceCodeBackend(),
+		TraceContext:           query.NewDeploymentTraceContext(),
+		PathProbe:              query.NewImpactPathProbeBackend(),
+	}
+}
+
+func wiredCompareHandler(store db.ReadStore, graph *audit.GraphRecorder) *compare.Handler {
+	return &compare.Handler{Neo4j: graph, Content: query.NewContentReaderWithReadStore(store)}
+}
+
+func wiredRepositoryHandler(store db.ReadStore, graph *audit.GraphRecorder) *repository.Handler {
+	return &repository.Handler{
+		Neo4j:                      graph,
+		Content:                    query.NewContentReaderWithReadStore(store),
+		CICDRunCorrelations:        cicd.NewPostgresRunCorrelationStoreWithReadStore(store),
+		ServiceCatalogCorrelations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(store),
+		Freshness:                  pgstatus.NewInstrumentedRepositoryFreshnessStore(store, nil),
+		Selections:                 pgstatus.NewPageSelectionStore(store),
+		Retirements:                pgstatus.NewRetirementStore(store),
+	}
+}
+
+func wiredImageHandler(graph *audit.GraphRecorder) *query.ImageHandler {
+	return &query.ImageHandler{Neo4j: graph}
+}
+
+func wiredDependencyHandler(graph *audit.GraphRecorder) *dependency.Handler {
+	return &dependency.Handler{Neo4j: graph}
+}
+
+func wiredCodeownersHandler(store db.ReadStore, graph *audit.GraphRecorder) *codeowners.Handler {
+	return &codeowners.Handler{Neo4j: graph, Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(store)}
+}
+
+func wiredEvidenceHandler(store db.ReadStore, graph *audit.GraphRecorder) *evidence.Handler {
+	summary, err := pgstatus.NewStatusSummaryReader(noEnv)
+	if err != nil {
+		panic(err)
+	}
+	statusReader := pgaccess.NewSnapshotStatusReader(store, func(queryer db.Queryer) status.Reader {
+		return pgstatus.NewStatusStore(queryer).WithSummaryReader(summary)
+	}, noop.NewTracerProvider().Tracer("audit"))
+	return &evidence.Handler{
+		Content:            query.NewContentReaderWithReadStore(store),
+		AdmissionDecisions: query.NewPostgresAdmissionDecisionReadStoreWithReadStore(store),
+		StatusReader:       statusReader,
+		Neo4j:              graph,
+		PacketResponder:    query.NewDeployableUnitPacketResponder(),
+	}
+}
+
+func wiredContentHandler(store db.ReadStore) *contentread.ContentHandler {
+	return &contentread.ContentHandler{
+		Content:      query.NewContentReaderWithReadStore(store),
+		HybridRanker: query.NewContentHybridRanker(true),
+	}
+}
+
+func wiredLanguageHandler(store db.ReadStore, graph *audit.GraphRecorder) *language.Handler {
+	return &language.Handler{Neo4j: graph, Content: query.NewContentReaderWithReadStore(store)}
+}
+
+func wiredIaCHandler(store db.ReadStore, graph *audit.GraphRecorder) *iac.Handler {
+	return &iac.Handler{
+		Content:      query.NewContentReaderWithReadStore(store),
+		Reachability: iac.NewPostgresIaCReachabilityStoreWithReadStore(store),
+		Management:   iac.NewPostgresIaCManagementStoreWithReadStore(store),
+		Inventory:    iac.NewPostgresIaCInventoryStoreWithReadStore(store),
+		Graph:        graph,
+	}
+}
+
+func wiredServiceCatalogHandler(store db.ReadStore) *service.CatalogHandler {
+	return &service.CatalogHandler{
+		Content:      query.NewContentReaderWithReadStore(store),
+		Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(store),
+	}
+}
+
+func wiredSemanticSearchHandler(store db.ReadStore) *semanticsearch.SemanticSearchHandler {
+	config := defaultSemanticConfig()
+	return &semanticsearch.SemanticSearchHandler{
+		Index:         semanticsearch.NewPostgresSemanticSearchIndexStoreWithReadStore(store),
+		ScopeResolver: query.NewPostgresSemanticSearchScopeResolver(store),
+		SearchVectorReady: semanticsearch.NewPostgresSearchVectorReadyStoreWithReadStore(store,
+			semanticsearch.SearchVectorBuildIdentity{
+				ProviderProfileID:  config.ProviderProfileID,
+				SourceClass:        config.SourceClass,
+				EmbeddingModelID:   config.EmbeddingModelID,
+				VectorIndexVersion: config.VectorIndexVersion,
+			}),
+	}
+}

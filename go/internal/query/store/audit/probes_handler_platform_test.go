@@ -5,34 +5,23 @@ package audit_test
 
 import (
 	"context"
-	"net/http"
 
-	"github.com/eshu-hq/eshu/go/internal/query"
-	"github.com/eshu-hq/eshu/go/internal/query/codeowners"
-	"github.com/eshu-hq/eshu/go/internal/query/compare"
-	"github.com/eshu-hq/eshu/go/internal/query/dependency"
-	"github.com/eshu-hq/eshu/go/internal/query/evidence"
-	"github.com/eshu-hq/eshu/go/internal/query/impact"
-	"github.com/eshu-hq/eshu/go/internal/query/language"
-	"github.com/eshu-hq/eshu/go/internal/query/repository"
-	"github.com/eshu-hq/eshu/go/internal/query/service"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 )
 
 // platformHandlerProbes drives the impact, compare, infra, catalog, dependency,
-// ownership, evidence and content routes. A request names only the selectors the
-// route needs to pass validation, so the recorded reads are the ones the handler
-// issues for a first lookup. The routes that read further only after a hit (a
-// found service or entity) or only for one request shape (changed paths) are
-// driven again by the variants in probes_handler_hit_test.go.
+// ownership, evidence and content routes, each on a handler wired like
+// production (probes_handler_wiring_test.go). A request names only the
+// selectors the route needs to pass validation, so the recorded reads are the
+// ones the handler issues for a first lookup. The routes that read further only
+// after a hit (a found service or entity) or only for one request shape
+// (changed paths) are driven again by the variants in
+// probes_handler_hit_test.go.
 func platformHandlerProbes() []handlerProbe {
-	route := func(capability, variant, target, body string, mount func(sql *audit.Recorder, graph *audit.GraphRecorder) func(*http.ServeMux)) handlerProbe {
-		return handlerProbe{capability, variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) {
-			serve(ctx, mount(sql, graph), target, body)
+	route := func(capability, variant, target, body string, build func(sql *audit.Recorder, graph *audit.GraphRecorder) mounter) handlerProbe {
+		return handlerProbe{capability, variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+			return serve(ctx, build(sql, graph), target, body)
 		}}
-	}
-	infraMount := func(sql *audit.Recorder, graph *audit.GraphRecorder) func(*http.ServeMux) {
-		return (&query.InfraHandler{Neo4j: graph}).Mount
 	}
 	const impactRoot = "/api/v0/impact/"
 	return []handlerProbe{
@@ -51,30 +40,12 @@ func platformHandlerProbes() []handlerProbe {
 		route("platform_impact.context_overview", "ecosystem overview", "/api/v0/ecosystem/overview", "", infraMount),
 		route("platform_impact.graph_summary_packet", "repository", "/api/v0/ecosystem/graph-summary", `{"repo_id":"repository:r"}`, infraMount),
 		route("platform_impact.relationships_catalog", "catalog", "/api/v0/relationships/catalog", `{}`, infraMount),
-		route("platform_impact.infra_resource_aggregate", "count", "/api/v0/infra/resources/count", "",
-			func(sql *audit.Recorder, graph *audit.GraphRecorder) func(*http.ServeMux) {
-				return (&query.InfraHandler{Neo4j: graph, Aggregates: query.NewInfraResourceAggregateStoreWithReadStore(graph, sql, nil)}).Mount
-			}),
-		route("platform_impact.catalog", "catalog list", "/api/v0/catalog", "",
-			func(sql *audit.Recorder, graph *audit.GraphRecorder) func(*http.ServeMux) {
-				return (&repository.Handler{Neo4j: graph, Content: query.NewContentReaderWithReadStore(sql)}).Mount
-			}),
-		route("platform_impact.container_image_list", "list", "/api/v0/images?limit=10", "",
-			func(sql *audit.Recorder, graph *audit.GraphRecorder) func(*http.ServeMux) {
-				return (&query.ImageHandler{Neo4j: graph}).Mount
-			}),
-		route("dependencies.list", "by package", "/api/v0/dependencies?package_id=p&limit=10", "",
-			func(sql *audit.Recorder, graph *audit.GraphRecorder) func(*http.ServeMux) {
-				return (&dependency.Handler{Neo4j: graph}).Mount
-			}),
-		route("codeowners.ownership.list", "by repository", "/api/v0/codeowners/ownership?repository_id=repository:r&limit=10", "",
-			func(sql *audit.Recorder, graph *audit.GraphRecorder) func(*http.ServeMux) {
-				return (&codeowners.Handler{Neo4j: graph, Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(sql)}).Mount
-			}),
-		route("relationship_evidence.drilldown", "by resolved id", "/api/v0/evidence/relationships/abc", "",
-			func(sql *audit.Recorder, graph *audit.GraphRecorder) func(*http.ServeMux) {
-				return (&evidence.Handler{Neo4j: graph, Content: query.NewContentReaderWithReadStore(sql)}).Mount
-			}),
+		route("platform_impact.infra_resource_aggregate", "count", "/api/v0/infra/resources/count", "", infraMount),
+		route("platform_impact.catalog", "catalog list", "/api/v0/catalog", "", repositoryMount),
+		route("platform_impact.container_image_list", "list", "/api/v0/images?limit=10", "", imageMount),
+		route("dependencies.list", "by package", "/api/v0/dependencies?package_id=p&limit=10", "", dependencyMount),
+		route("codeowners.ownership.list", "by repository", "/api/v0/codeowners/ownership?repository_id=repository:r&limit=10", "", codeownersMount),
+		route("relationship_evidence.drilldown", "by resolved id", "/api/v0/evidence/relationships/abc", "", evidenceMount),
 		route("code_search.content_search", "file search", "/api/v0/content/files/search", `{"pattern":"needle","repo_id":"repository:r"}`, contentMount),
 		route("code_search.content_search", "dockerfile installs", "/api/v0/content/dockerfile-installs/search", `{"package":"curl","repo_id":"repository:r"}`, contentMount),
 		route("symbol_graph.language_entities", "graph-backed function", "/api/v0/code/language-query", `{"language":"go","entity_type":"function","query":"handle","repo_id":"repository:r"}`, languageMount),
@@ -82,18 +53,42 @@ func platformHandlerProbes() []handlerProbe {
 	}
 }
 
-func impactMount(sql *audit.Recorder, graph *audit.GraphRecorder) func(*http.ServeMux) {
-	return (&impact.Handler{Neo4j: graph, Content: query.NewContentReaderWithReadStore(sql)}).Mount
+func impactMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+	return wiredImpactHandler(sql, graph)
 }
 
-func compareMount(sql *audit.Recorder, graph *audit.GraphRecorder) func(*http.ServeMux) {
-	return (&compare.Handler{Neo4j: graph, Content: query.NewContentReaderWithReadStore(sql)}).Mount
+func compareMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+	return wiredCompareHandler(sql, graph)
 }
 
-func contentMount(sql *audit.Recorder, _ *audit.GraphRecorder) func(*http.ServeMux) {
-	return (&query.ContentHandler{Content: query.NewContentReaderWithReadStore(sql)}).Mount
+func infraMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+	return wiredInfraHandler(sql, graph)
 }
 
-func languageMount(sql *audit.Recorder, graph *audit.GraphRecorder) func(*http.ServeMux) {
-	return (&language.Handler{Neo4j: graph, Content: query.NewContentReaderWithReadStore(sql)}).Mount
+func repositoryMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+	return wiredRepositoryHandler(sql, graph)
+}
+
+func imageMount(_ *audit.Recorder, graph *audit.GraphRecorder) mounter {
+	return wiredImageHandler(graph)
+}
+
+func dependencyMount(_ *audit.Recorder, graph *audit.GraphRecorder) mounter {
+	return wiredDependencyHandler(graph)
+}
+
+func codeownersMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+	return wiredCodeownersHandler(sql, graph)
+}
+
+func evidenceMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+	return wiredEvidenceHandler(sql, graph)
+}
+
+func contentMount(sql *audit.Recorder, _ *audit.GraphRecorder) mounter {
+	return wiredContentHandler(sql)
+}
+
+func languageMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+	return wiredLanguageHandler(sql, graph)
 }

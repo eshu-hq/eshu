@@ -6,22 +6,19 @@ package audit_test
 import (
 	"context"
 
-	packageregistry "github.com/eshu-hq/eshu/go/internal/query/package/registry"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 )
 
-// registryHandlerProbes drives the package registry routes. The handler reads
-// the graph for identity, versions, dependencies and chains, and the aggregate
-// store counts packages from the graph.
+// registryHandlerProbes drives the package registry routes on a handler wired
+// like production (wiredRegistryHandler). The handler reads the graph for
+// identity, versions, dependencies and chains, the aggregate store counts
+// packages from the graph, and a list route that returns an empty page reads
+// collector_instances through the collector readiness port to say whether the
+// package registry collector has run.
 func registryHandlerProbes() []handlerProbe {
 	route := func(capability, variant, target string) handlerProbe {
-		return handlerProbe{capability, variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) {
-			h := &packageregistry.Handler{
-				Neo4j:        graph,
-				Aggregates:   packageregistry.NewGraphAggregateStore(graph),
-				Correlations: packageregistry.NewPostgresCorrelationStoreWithReadStore(sql),
-			}
-			serve(ctx, h.Mount, target, "")
+		return handlerProbe{capability, variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+			return serve(ctx, wiredRegistryHandler(sql, graph), target, "")
 		}}
 	}
 	return []handlerProbe{

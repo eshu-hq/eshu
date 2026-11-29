@@ -27,7 +27,9 @@
 // declaration. It sends an unscoped request with no auth context, so it audits
 // the production profile's reads for that caller, not the narrower reads of a
 // scoped grant. Each route runs once with no rows and once with the graph
-// answering one row, so the reads behind a found entity are audited too.
+// answering one row, so the reads behind a found entity are audited too. Each
+// probed handler is wired with every port serve_router.go sets, and a guard
+// test fails when a probe leaves one unset without a stated reason.
 //
 // Query text is built at init from package variables and helper calls, and a
 // fact kind often arrives only as a bind argument, so the recorded statement is

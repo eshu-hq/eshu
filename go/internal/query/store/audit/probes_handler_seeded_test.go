@@ -46,7 +46,7 @@ func usedByHandlerCapability(t *testing.T, capability string) audit.Used {
 func TestAuditCatchesTheHandlerBatchDeclarations(t *testing.T) {
 	declared := declaredStores(t)
 	cases := map[string][]string{
-		"package_registry.correlations.list":       {audit.StoreFactRecordsReducer},
+		"package_registry.correlations.list":       {audit.StoreFactRecordsReducer, audit.ReadTablePrefix + "collector_instances"},
 		"package_registry.dependency_chains.list":  {audit.StoreFactRecordsReducer},
 		"code_search.exact_symbol":                 {audit.StoreGraph},
 		"code_search.fuzzy_symbol":                 {audit.StoreGraph},
@@ -59,7 +59,7 @@ func TestAuditCatchesTheHandlerBatchDeclarations(t *testing.T) {
 		"code_to_cloud.trace_exposure_path":        {audit.StoreContentSearch},
 		"code_divergence.findings":                 {audit.StoreGraph, audit.ReadTablePrefix + "code_function_fingerprint"},
 		"platform_impact.catalog":                  {audit.StoreGraph, audit.StoreFactRecordsReducer},
-		"platform_impact.infra_resource_aggregate": {audit.ReadTablePrefix + "infra_resource_entity_backfill_markers", audit.ReadTablePrefix + "infra_resource_entity_dirty_repos"},
+		"platform_impact.infra_resource_aggregate": {audit.ReadTablePrefix + "infra_resource_entity_backfill_markers", audit.ReadTablePrefix + "infra_resource_entity_dirty_repos", audit.ReadTablePrefix + "infra_resource_entities"},
 		"relationship_evidence.drilldown":          {audit.ReadTablePrefix + "resolved_relationships", audit.ReadTablePrefix + "relationship_generations"},
 		// The cases below are reached only past the first lookup: a found
 		// entity or workload hydrates content metadata, a changed_paths request
@@ -74,6 +74,20 @@ func TestAuditCatchesTheHandlerBatchDeclarations(t *testing.T) {
 		"platform_impact.developer_change_plan": {audit.StoreContentSearch},
 		"platform_impact.environment_compare":   {audit.StoreContentSearch},
 		"codeowners.ownership.list":             {audit.StoreFactRecordsReducer},
+		// The cases below are reached only once the probe wires every port
+		// serve_router.go sets (probes_handler_wiring_test.go): the collector
+		// readiness check behind an empty package registry page, the infra read
+		// model readiness and table reads behind an unscoped IaC inventory page,
+		// and the vector-ready watermark behind a hybrid semantic search.
+		"package_registry.packages.list":     {audit.ReadTablePrefix + "collector_instances"},
+		"package_registry.versions.list":     {audit.ReadTablePrefix + "collector_instances"},
+		"package_registry.dependencies.list": {audit.ReadTablePrefix + "collector_instances"},
+		"iac_inventory.resources.list": {
+			audit.ReadTablePrefix + "infra_resource_entities",
+			audit.ReadTablePrefix + "infra_resource_entity_backfill_markers",
+			audit.ReadTablePrefix + "infra_resource_entity_dirty_repos",
+		},
+		"semantic_search.curated_retrieval": {audit.ReadTablePrefix + "search_vector_build_materialization"},
 	}
 	for capability, added := range cases {
 		used := usedByHandlerCapability(t, capability)
@@ -118,12 +132,17 @@ func TestEveryHandlerProbedCapabilityReadsAStore(t *testing.T) {
 // TestHandlerProbeSeesAWrongDeclaration is the seeded violation for the
 // handler harness itself: a probe whose capability is declared against a store
 // the handler never reads must fail. The package registry list route reads the
-// graph; declared as a content-only capability it must report graph.
+// graph and the collector readiness table; declared as a content-only
+// capability it must report both.
 func TestHandlerProbeSeesAWrongDeclaration(t *testing.T) {
 	used := usedByHandlerCapability(t, "package_registry.packages.list")
-	got := audit.Undeclared([]string{audit.StoreContentSearch}, used)
-	if len(got) != 1 || got[0].Store != audit.StoreGraph {
-		t.Fatalf("RED: a content-only declaration of the graph-backed package list did not fail on graph; got %v", got)
+	got := map[string]bool{}
+	for _, violation := range audit.Undeclared([]string{audit.StoreContentSearch}, used) {
+		got[violation.Store] = true
+	}
+	want := []string{audit.StoreGraph, audit.ReadTablePrefix + "collector_instances"}
+	if len(got) != len(want) || !got[want[0]] || !got[want[1]] {
+		t.Fatalf("RED: a content-only declaration of the package list did not fail on exactly %v; got %v", want, got)
 	}
 	if got := audit.Undeclared(declaredStores(t)["package_registry.packages.list"], used); len(got) != 0 {
 		t.Fatalf("GREEN: the matrix declaration of package_registry.packages.list fails: %v", got)

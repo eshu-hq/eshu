@@ -6,8 +6,6 @@ package audit_test
 import (
 	"context"
 
-	"github.com/eshu-hq/eshu/go/internal/query"
-	"github.com/eshu-hq/eshu/go/internal/query/codequery"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 )
 
@@ -32,9 +30,9 @@ func hitRow() map[string]any {
 // triggers (a content metadata hydration, a service evidence load, a repository
 // identity lookup), which a no-row probe never audits.
 func withGraphHit(p handlerProbe) handlerProbe {
-	return handlerProbe{p.capability, p.variant + ", graph hit", func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) {
+	return handlerProbe{p.capability, p.variant + ", graph hit", func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 		graph.Rows = func(string) []map[string]any { return []map[string]any{hitRow()} }
-		p.run(ctx, sql, graph)
+		return p.run(ctx, sql, graph)
 	}}
 }
 
@@ -53,22 +51,21 @@ func graphHitProbes(base []handlerProbe) []handlerProbe {
 // paths, and an environment compare whose workload resolves.
 func hitProbes() []handlerProbe {
 	changed := func(capability, variant, target, body string) handlerProbe {
-		return handlerProbe{capability, variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) {
-			serve(ctx, impactMount(sql, graph), target, body)
+		return handlerProbe{capability, variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+			return serve(ctx, impactMount(sql, graph), target, body)
 		}}
 	}
 	workload := func() handlerProbe {
-		return handlerProbe{"platform_impact.environment_compare", "workload found", func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) {
+		return handlerProbe{"platform_impact.environment_compare", "workload found", func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 			graph.Rows = func(string) []map[string]any {
 				return []map[string]any{{"id": "w", "name": "svc", "kind": "service", "repo_id": "repository:r"}}
 			}
-			serve(ctx, compareMount(sql, graph), "/api/v0/compare/environments", `{"workload_id":"w","left":"a","right":"b"}`)
+			return serve(ctx, compareMount(sql, graph), "/api/v0/compare/environments", `{"workload_id":"w","left":"a","right":"b"}`)
 		}}
 	}
-	complexity := handlerProbe{"code_quality.complexity", "entity found", func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) {
+	complexity := handlerProbe{"code_quality.complexity", "entity found", func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 		graph.Rows = func(string) []map[string]any { return []map[string]any{hitRow()} }
-		h := &codequery.CodeHandler{Neo4j: graph, Content: query.NewContentReaderWithReadStore(sql)}
-		serve(ctx, h.Mount, "/api/v0/code/complexity", `{"entity_id":"e1"}`)
+		return serve(ctx, wiredCodeHandler(sql, graph, ""), "/api/v0/code/complexity", `{"entity_id":"e1"}`)
 	}}
 	const impactRoot = "/api/v0/impact/"
 	return []handlerProbe{

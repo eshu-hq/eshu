@@ -21,22 +21,28 @@ import (
 type handlerProbe struct {
 	capability string
 	variant    string
-	run        func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder)
+	// run builds the handler, drives the route, and returns the handler it
+	// served so TestHandlerProbesWireEveryProductionPort can check its ports.
+	run func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter
 }
 
-// serve sends one request through mount's routes and drops the response: the
-// audit reads what the handler asked the stores, not what it answered. An empty
-// body sends a GET, a body a POST, and the request carries no auth context, so
-// it is an unscoped caller as in the local profile.
-func serve(ctx context.Context, mount func(*http.ServeMux), target, body string) {
+// mounter is the route-registration method every probed handler has.
+type mounter interface{ Mount(*http.ServeMux) }
+
+// serve sends one request through h's routes, drops the response, and returns
+// h: the audit reads what the handler asked the stores, not what it answered.
+// An empty body sends a GET, a body a POST, and the request carries no auth
+// context, so it is an unscoped caller as in the local profile.
+func serve(ctx context.Context, h mounter, target, body string) mounter {
 	mux := http.NewServeMux()
-	mount(mux)
+	h.Mount(mux)
 	method := http.MethodGet
 	if body != "" {
 		method = http.MethodPost
 	}
 	req := httptest.NewRequestWithContext(ctx, method, target, strings.NewReader(body))
 	mux.ServeHTTP(httptest.NewRecorder(), req)
+	return h
 }
 
 // handlerUsed classifies one handler probe's reads into one used set.
@@ -75,6 +81,7 @@ func handlerProbes() []handlerProbe {
 	out = append(out, registryHandlerProbes()...)
 	out = append(out, codeHandlerProbes()...)
 	out = append(out, platformHandlerProbes()...)
+	out = append(out, readModelHandlerProbes()...)
 	out = append(out, graphHitProbes(out)...)
 	return append(out, hitProbes()...)
 }

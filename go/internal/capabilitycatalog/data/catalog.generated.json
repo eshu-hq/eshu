@@ -5135,7 +5135,10 @@
       "capability": "iac_inventory.resources.list",
       "answering_stores": [
         "fact_records_collector",
-        "graph"
+        "graph",
+        "read_table:infra_resource_entities",
+        "read_table:infra_resource_entity_backfill_markers",
+        "read_table:infra_resource_entity_dirty_repos"
       ],
       "display_name": "Iac Inventory Resources List",
       "maturity": "general_availability",
@@ -7227,7 +7230,8 @@
       "capability": "package_registry.correlations.list",
       "answering_stores": [
         "graph",
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:collector_instances"
       ],
       "display_name": "Package Registry Correlations List",
       "owner_package": "internal/query",
@@ -7310,7 +7314,8 @@
     {
       "capability": "package_registry.dependencies.list",
       "answering_stores": [
-        "graph"
+        "graph",
+        "read_table:collector_instances"
       ],
       "display_name": "Package Registry Dependencies List",
       "owner_package": "internal/query",
@@ -7552,7 +7557,8 @@
     {
       "capability": "package_registry.packages.list",
       "answering_stores": [
-        "graph"
+        "graph",
+        "read_table:collector_instances"
       ],
       "display_name": "Package Registry Packages List",
       "owner_package": "internal/query",
@@ -7635,7 +7641,8 @@
     {
       "capability": "package_registry.versions.list",
       "answering_stores": [
-        "graph"
+        "graph",
+        "read_table:collector_instances"
       ],
       "display_name": "Package Registry Versions List",
       "owner_package": "internal/query",
@@ -9006,6 +9013,7 @@
       "capability": "platform_impact.infra_resource_aggregate",
       "answering_stores": [
         "graph",
+        "read_table:infra_resource_entities",
         "read_table:infra_resource_entity_backfill_markers",
         "read_table:infra_resource_entity_dirty_repos"
       ],
@@ -11469,7 +11477,8 @@
     {
       "capability": "semantic_search.curated_retrieval",
       "answering_stores": [
-        "content_search"
+        "content_search",
+        "read_table:search_vector_build_materialization"
       ],
       "display_name": "Semantic Search Curated Retrieval",
       "owner_package": "internal/searchretrieval",
