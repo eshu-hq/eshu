@@ -35,8 +35,14 @@ curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.s
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Set `ESHU_VERSION=vX.Y.Z` before running the command to pin a specific release
-tag (default: `latest`). The release installer downloads the platform binary and
+To pin a specific release tag instead of `latest`, pass `ESHU_VERSION` to `sh`
+(or `export ESHU_VERSION=vX.Y.Z` beforehand):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.sh | ESHU_VERSION=vX.Y.Z sh
+```
+
+The release installer downloads the platform binary and
 `SHA256SUMS` from GitHub Releases and refuses to install on a checksum mismatch.
 For local embedded `eshu graph start` and `eshu mcp start` development, use the
 checkout source build below instead.

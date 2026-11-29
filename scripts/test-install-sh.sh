@@ -155,4 +155,77 @@ if ! awk '/unsupported architecture/ { found=1 } END { exit !found }' "${bad_arc
 fi
 assert_no_installed_binary "${bad_arch_dest}"
 
-printf 'PASS: scripts/test-install-sh.sh (valid 4-target matrix, tampered binary, missing SHA256SUMS entry, unsupported OS/arch)\n'
+# 5. Default $HOME/.local/bin install when ESHU_INSTALL_DIR is unset + TMPDIR cleanup.
+default_home="${work_dir}/home-default"
+default_tmp="${work_dir}/tmp-default"
+mkdir -p "${default_home}" "${default_tmp}"
+default_out="${work_dir}/out-default-home.txt"
+if ! env -u ESHU_INSTALL_DIR \
+  HOME="${default_home}" \
+  TMPDIR="${default_tmp}" \
+  ESHU_OS=Linux \
+  ESHU_ARCH=x86_64 \
+  ESHU_RELEASE_BASE_URL="file://${valid_dir}" \
+  sh "${install_script}" >"${default_out}" 2>&1; then
+  cat "${default_out}" >&2
+  fail "default HOME/.local/bin install failed"
+fi
+[[ -x "${default_home}/.local/bin/eshu" ]] || fail "expected binary at ${default_home}/.local/bin/eshu"
+[[ "$("${default_home}/.local/bin/eshu")" == "eshu-fixture:eshu-linux-x86_64" ]] || fail "unexpected default-home binary output"
+if [[ -n "$(ls -A "${default_tmp}")" ]]; then
+  fail "leftover temp files in ${default_tmp} after successful install"
+fi
+
+# 6. Malformed (short-hex) and duplicate SHA256SUMS entries must fail closed + clean TMPDIR.
+malformed_dir="${work_dir}/release-malformed"
+cp -R "${valid_dir}" "${malformed_dir}"
+printf 'deadbeef  eshu-linux-x86_64\n' >"${malformed_dir}/SHA256SUMS"
+malformed_dest="${work_dir}/install-malformed"
+malformed_tmp="${work_dir}/tmp-malformed"
+mkdir -p "${malformed_tmp}"
+if TMPDIR="${malformed_tmp}" \
+  ESHU_OS=Linux \
+  ESHU_ARCH=x86_64 \
+  ESHU_INSTALL_DIR="${malformed_dest}" \
+  ESHU_RELEASE_BASE_URL="file://${malformed_dir}" \
+  sh "${install_script}" >/dev/null 2>&1; then
+  fail "expected malformed short-hex SHA256SUMS entry to fail"
+fi
+assert_no_installed_binary "${malformed_dest}"
+if [[ -n "$(ls -A "${malformed_tmp}")" ]]; then
+  fail "leftover temp files in ${malformed_tmp} after failed install"
+fi
+
+dup_dir="${work_dir}/release-dup"
+cp -R "${valid_dir}" "${dup_dir}"
+cat "${valid_dir}/SHA256SUMS" >>"${dup_dir}/SHA256SUMS"
+dup_dest="${work_dir}/install-dup"
+if ESHU_OS=Linux \
+  ESHU_ARCH=x86_64 \
+  ESHU_INSTALL_DIR="${dup_dest}" \
+  ESHU_RELEASE_BASE_URL="file://${dup_dir}" \
+  sh "${install_script}" >/dev/null 2>&1; then
+  fail "expected duplicate SHA256SUMS entry to fail"
+fi
+assert_no_installed_binary "${dup_dest}"
+
+# 7. Invalid ESHU_VERSION traversal/punctuation must fail closed before download.
+for bad_ver in ".." "." "v1.0.0?foo=bar" "v1.0.0/evil" "v1.0.0#frag"; do
+  bad_ver_dest="${work_dir}/install-bad-ver"
+  bad_ver_err="${work_dir}/err-bad-ver.txt"
+  if env -u ESHU_RELEASE_BASE_URL \
+    ESHU_OS=Linux \
+    ESHU_ARCH=x86_64 \
+    ESHU_VERSION="${bad_ver}" \
+    ESHU_INSTALL_DIR="${bad_ver_dest}" \
+    sh "${install_script}" >"${bad_ver_err}" 2>&1; then
+    fail "expected invalid ESHU_VERSION '${bad_ver}' to fail"
+  fi
+  if ! awk '/invalid ESHU_VERSION/ { found=1 } END { exit !found }' "${bad_ver_err}"; then
+    cat "${bad_ver_err}" >&2
+    fail "expected invalid ESHU_VERSION message for '${bad_ver}'"
+  fi
+  assert_no_installed_binary "${bad_ver_dest}"
+done
+
+printf 'PASS: scripts/test-install-sh.sh (4-target matrix, default HOME, TMPDIR cleanup, tampered/missing/malformed/duplicate SHA256SUMS, invalid ESHU_VERSION, unsupported OS/arch)\n'

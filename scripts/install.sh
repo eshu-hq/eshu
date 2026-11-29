@@ -67,7 +67,7 @@ resolve_base_url() {
     "" | latest)
       printf 'https://github.com/%s/releases/latest/download\n' "$REPO_SLUG"
       ;;
-    */* | *[[:space:]]*)
+    . | .. | *[!A-Za-z0-9._+-]*)
       fail "invalid ESHU_VERSION '${version}'"
       ;;
     *)
@@ -80,9 +80,23 @@ download_file() {
   url="$1"
   dest="$2"
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL -o "$dest" "$url" || fail "failed to download ${url}"
+    case "$url" in
+      https://*)
+        curl --proto '=https' --tlsv1.2 -fsSL -o "$dest" -- "$url" || fail "failed to download ${url}"
+        ;;
+      *)
+        curl -fsSL -o "$dest" -- "$url" || fail "failed to download ${url}"
+        ;;
+    esac
   elif command -v wget >/dev/null 2>&1; then
-    wget -qO "$dest" "$url" || fail "failed to download ${url}"
+    case "$url" in
+      https://*)
+        wget --https-only --secure-protocol=TLSv1_2 -qO "$dest" -- "$url" || fail "failed to download ${url}"
+        ;;
+      *)
+        wget -qO "$dest" -- "$url" || fail "failed to download ${url}"
+        ;;
+    esac
   else
     fail "curl or wget is required to download release assets"
   fi
@@ -104,12 +118,12 @@ extract_expected_sha256() {
   sums_path="$1"
   asset_name="$2"
   awk -v target="$asset_name" '
-    NF >= 2 {
+    NF == 2 {
       name = $2
       sub(/^\*/, "", name)
       if (name == target) {
         sha = tolower($1)
-        if (sha !~ /^[0-9a-f]{64}$/) {
+        if (length(sha) != 64 || sha !~ /^[0-9a-f]+$/) {
           bad = 1
         }
         print sha
@@ -138,6 +152,9 @@ main() {
     fi
     install_dir="${HOME}/.local/bin"
   fi
+  if [ "$install_dir" != "/" ]; then
+    install_dir="${install_dir%/}"
+  fi
 
   tmp_dir="$(mktemp -d)" || fail "failed to create temporary directory"
   bin_file="${tmp_dir}/${asset}"
@@ -156,7 +173,7 @@ main() {
   fi
 
   mkdir -p "$install_dir" || fail "failed to create install directory '${install_dir}'"
-  staged_bin="${install_dir}/.eshu.tmp.$$"
+  staged_bin="$(mktemp "${install_dir}/.eshu.tmp.XXXXXX")" || fail "failed to create staged file in '${install_dir}'"
   cp "$bin_file" "$staged_bin" || fail "failed to stage binary in '${install_dir}'"
   chmod 0755 "$staged_bin" || fail "failed to mark binary executable"
   mv -f "$staged_bin" "${install_dir}/eshu" || fail "failed to move binary into '${install_dir}/eshu'"

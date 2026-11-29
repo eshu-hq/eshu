@@ -147,6 +147,9 @@ jobs:
           go build -trimpath -ldflags="-s -w -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${VERSION}" -o ../dist/${{ matrix.artifact_name }} ./cmd/eshu
           file "../dist/${{ matrix.artifact_name }}"
 
+      - name: Test release installer (offline)
+        run: bash scripts/test-install-sh.sh
+
       # D2: retry wrapper hardens the upload against the transient
       # artifact-service HTML-response flake; see retry-upload-artifact.
       - name: Upload artifact
@@ -213,7 +216,7 @@ jobs:
             exit 1
           fi
           for asset in "${assets[@]}"; do
-            if ! awk -v target="${asset}" '$2 == target && $1 ~ /^[0-9a-f]{64}$/ { found = 1 } END { exit !found }' release-assets/SHA256SUMS; then
+            if ! awk -v target="${asset}" 'NF == 2 && $2 == target && length($1) == 64 && $1 ~ /^[0-9a-f]+$/ { found = 1 } END { exit !found }' release-assets/SHA256SUMS; then
               printf '::error::release: SHA256SUMS missing valid entry for %s\n' "${asset}" >&2
               exit 1
             fi
