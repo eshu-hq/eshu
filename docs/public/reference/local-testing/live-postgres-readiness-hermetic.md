@@ -104,6 +104,28 @@ a `readiness weights are stale` warning and still passes. The budget, spread,
 and row-clock cases in the same step are the checks that a shard fits its cap.
 A standalone refit clears the warning.
 
+## Registration drift on pull requests
+
+The readiness registration (the generated ledger rows, inventory modules, env
+file and this workflow) comes from the `//eshu:readiness` markers in the live
+test files. `scripts/verify-live-postgres-readiness-drift.sh` regenerates it,
+fails on any tracked or untracked difference, then runs the ledger validator
+and `live_postgres_readiness_results.py verify-ledger`. It needs no database
+and no Go toolchain.
+
+This check does not run in the readiness workflow. It runs on pull requests in
+the `static-mirror` job of `live-backend-tests.yml`, owned by the
+`live-backend-static-mirror` gate (#11816). Any change under `go/**`, the
+ledger (`specs/live-tests.v1.yaml`, `specs/live-tests.d/**`), the generator,
+its `scripts/lib` modules, the generated files or the drift script selects it.
+
+To fix a failure, run `python3 scripts/generate-live-postgres-readiness.py`
+and commit every generated file it writes, new files included. A
+`postgres_ci ledger files differ` failure means a ledger row sends a test file
+to the readiness runner but the file has no `//eshu:readiness` marker, or the
+reverse. Add the marker and delete the hand-written row; the generator writes
+the row.
+
 ## Job summary
 
 The hermetic job and each shard leg end with
