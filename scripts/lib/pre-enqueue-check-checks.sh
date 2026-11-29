@@ -9,22 +9,25 @@
 # disp_reason from pre-enqueue-check-contexts.sh.
 #
 # The merge rule (docs/internal/agent-git-hygiene.md): every ruleset-required
-# context is success on this head, and no completed red check is left without a
-# disposition. So:
-#   - a ruleset-required context that is pending, red, absent or not success fails;
-#   - a check the ruleset does not require, pending or absent, is a note
-#     (except a pending reviewd or reviewd/* commit status, which blocks until
-#     reviewd finishes or is dispositioned);
-#   - a completed red one fails unless --dispositioned <context>=<reason> names
-#     it, and each disposition is printed in the arm output;
-#   - a failure or error commit status outside the manifest (or a pending
-#     reviewd / reviewd/* commit status) blocks with the same disposition rule,
-#     and an unreadable commit-status API response fails closed;
-#   - outside a merge group, mergeStateStatus must be CLEAN, or UNSTABLE when at
-#     least one completed red context is dispositioned and nothing else fails
-#     (#9489). GitHub reports UNSTABLE for exactly that state, a non-required
-#     check that completed red, so the disposition must reach the merge-state
-#     comparison. BLOCKED, DIRTY, BEHIND, DRAFT and UNKNOWN still fail.
+# context (including reviewd) is success on this head, no latest-attempt check
+# or status is red (fix it, never waive it), and no superseded red attempt is
+# left without a linked disposition. So:
+#   - a ruleset-required context that is pending, expected, red, absent or not
+#     success fails;
+#   - a non-required check, pending or absent, is a note (except a pending or
+#     expected reviewd or reviewd/* commit status, which always blocks);
+#   - any latest-attempt completed red check run (failure, cancelled, timed_out,
+#     action_required) or failure/error commit status always fails and cannot
+#     be waived with --dispositioned;
+#   - a superseded red attempt (attempt 1 red, latest attempt green on HEAD)
+#     fails unless --dispositioned <context>=<issue> names it, and ONLY for
+#     non-ruleset, non-reviewd checks whose latest attempt on HEAD is green;
+#   - outside a merge group, mergeStateStatus must be CLEAN; UNSTABLE, BLOCKED,
+#     DIRTY, BEHIND, DRAFT and UNKNOWN all fail.
+
+is_reviewd_context() {
+	[[ "$1" == "reviewd" || "$1" == reviewd/* ]]
+}
 
 # run_checks_arm: print the checks PASS/FAIL line (and notes) for the head.
 #
@@ -42,8 +45,8 @@
 # like "fail" or "pending". A zero-row read is an error, never "pending".
 run_checks_arm() {
 	local runs_err runs_raw runs_rc checks_json tally_json generic_json total
-	local failing_sel pending_sel pending failing failing_bad unknown multi_names orphan_hint
-	local manifest_json ruleset_json nonruleset_json elig_json
+	local failing_sel pending_sel pending failing unknown multi_names orphan_hint
+	local manifest_json ruleset_json nonruleset_json
 	local -a checks_bad=()
 	failing_sel='select(.status == "completed" and (.conclusion | IN("failure","cancelled","timed_out","action_required")))'
 	pending_sel='select(.status != "completed")'
@@ -52,9 +55,6 @@ run_checks_arm() {
 	manifest_json="$(json_array "${manifest_contexts[@]}")"
 	ruleset_json="$(json_array "${ruleset_contexts[@]}")"
 	nonruleset_json="$(jq -c --argjson r "${ruleset_json}" '[.[] | select(IN($r[]) | not)]' <<<"${manifest_json}")"
-	# Dispositions that can excuse a row: the ruleset blocks its own contexts
-	# whatever anyone writes, so those are ignored (and printed as ignored).
-	elig_json="$(json_array ${disp_ctx[@]+"${disp_ctx[@]}"} | jq -c --argjson r "${ruleset_json}" '[.[] | select(IN($r[]) | not)]')"
 	runs_raw="$("${GH}" api --paginate "repos/${repo}/commits/${want}/check-runs?per_page=100" \
 		--jq '.check_runs[] | {id,name,status,conclusion,suite:(.check_suite.id // 0)}' 2>"${runs_err}")"
 	runs_rc=$?
@@ -79,12 +79,11 @@ run_checks_arm() {
 			(reduce .[] as $r ({}; if $r.suite == 0 then . else .[$r.name] = ([(.[$r.name] // 0), $r.suite] | max) end)) as $top
 			| [.[] | select(((.name | IN($req[])) | not) or .suite == 0 or .suite == $top[.name])]' <<<"${checks_json}")"
 		# Contexts the ruleset does not require are judged by the context loop
-		# below (check run or status, newest suite, dispositions), not as rows.
+		# below (check run or status, newest suite), not as rows.
 		generic_json="$(jq -c --argjson n "${nonruleset_json}" '[.[] | select((.name | IN($n[])) | not)]' <<<"${tally_json}")"
 		total="$(jq 'length' <<<"${checks_json}")"
 		pending="$(jq "[.[] | ${pending_sel}] | length" <<<"${generic_json}")"
 		failing="$(jq "[.[] | ${failing_sel}] | length" <<<"${generic_json}")"
-		failing_bad="$(jq --argjson d "${elig_json}" "[.[] | ${failing_sel} | select((.name | IN(\$d[])) | not)] | length" <<<"${generic_json}")"
 		unknown="$(jq '[.[] | select(.status == "completed" and (.conclusion | IN("success","skipped","neutral","failure","cancelled","timed_out","action_required") | not))] | length' <<<"${generic_json}")"
 		note checks "rows=${total} pending=${pending} fail=${failing} unknown=${unknown}"
 		# A name with rows in more than one suite has no GitHub-defined winner.
@@ -106,8 +105,8 @@ run_checks_arm() {
 		}
 		# Pending rows of checks the ruleset does not require never block (#9094).
 		[[ "${pending}" -eq 0 ]] || note checks "$(rows_entry pending "${pending}" "${pending_sel}")"
-		[[ "${failing_bad}" -eq 0 ]] ||
-			checks_bad+=("$(rows_entry fail "${failing_bad}" "${failing_sel} | select((.name | IN(\$d[])) | not)" --argjson d "${elig_json}")")
+		[[ "${failing}" -eq 0 ]] ||
+			checks_bad+=("$(rows_entry fail "${failing}" "${failing_sel}")")
 		[[ "${unknown}" -eq 0 ]] || checks_bad+=("unclassified=${unknown}")
 	fi
 	# A rerun that went green hides the red attempt before it from the read
@@ -128,41 +127,31 @@ run_checks_arm() {
 		status_json='{}'
 	else
 		# A commit status outside the manifest (another reporter) has no check-run
-		# row, so the tally above never sees it. A failure or error one is a red
-		# context like any other: it fails the arm unless --dispositioned names it,
-		# and a dispositioned one is excused (#9489 review F1).
+		# row, so the tally above never sees it. Any failure or error always fails
+		# and cannot be waived with --dispositioned.
 		while IFS=$'\t' read -r s_ctx s_state; do
 			[[ -n "${s_ctx}" ]] || continue
 			red_states+="${s_ctx}"$'\t'"${s_state}"$'\n'
-			if ! in_list "${s_ctx}" ${disp_ctx[@]+"${disp_ctx[@]}"}; then
-				checks_bad+=("${s_ctx}=${s_state} (commit status; pass --dispositioned ${s_ctx}=<issue-or-reason> to accept)")
-			fi
+			checks_bad+=("${s_ctx}=${s_state} (commit status; latest-attempt red cannot be dispositioned)")
 		done < <(jq -r --argjson m "${manifest_json}" '[.statuses[]? | select(((.context // "") | IN($m[])) | not)
 			| select(.state == "failure" or .state == "error")] | unique_by(.context) | .[]
 			| "\(.context // "")\t\(.state)"' <<<"${status_json}" 2>/dev/null)
-		# A pending reviewd commit status means reviewd is waiting on CI or actively
-		# reviewing this head; block merge until it reaches success/failure or is
-		# explicitly dispositioned.
+		# A pending/expected reviewd or reviewd/* commit status means reviewd is
+		# waiting on CI or actively reviewing this head; always block regardless
+		# of manifest membership, and never allow --dispositioned to waive it.
 		while IFS=$'\t' read -r s_ctx s_state; do
 			[[ -n "${s_ctx}" ]] || continue
 			red_states+="${s_ctx}"$'\t'"${s_state}"$'\n'
-			if ! in_list "${s_ctx}" ${disp_ctx[@]+"${disp_ctx[@]}"}; then
-				checks_bad+=("${s_ctx}=${s_state} (reviewd still running; wait for reviewd or pass --dispositioned ${s_ctx}=<issue-or-reason> to accept)")
-			fi
-		done < <(jq -r --argjson m "${manifest_json}" '[.statuses[]? | select(((.context // "") | IN($m[])) | not)
-			| select((((.context // "") == "reviewd") or ((.context // "") | startswith("reviewd/"))) and .state == "pending")]
+			checks_bad+=("${s_ctx}=${s_state} (reviewd still running; wait for reviewd)")
+		done < <(jq -r '[.statuses[]?
+			| select((((.context // "") == "reviewd") or ((.context // "") | startswith("reviewd/")))
+				and (.state == "pending" or .state == "expected"))]
 			| unique_by(.context) | .[] | "\(.context // "")\t\(.state)"' <<<"${status_json}" 2>/dev/null)
 	fi
 	rm -f "${status_err}"
 	# Every manifest context is read here. go-core-complete and go-race-complete
-	# publish as check runs, required-gates-complete as a commit status. A check
-	# run of that name wins; the status is the fallback. Each is pinned to exactly
-	# one workflow and job (specs/ci-gates.v1.yaml, required_status_checks), so two
-	# suites on one SHA are two runs of the same workflow, and only the NEWEST suite
-	# (max suite id, then all its rows) decides the context. GitHub: "Using the
-	# same job name in multiple workflows can cause ambiguous status check
-	# results" (About protected branches). A superseded suite is named in a note
-	# and its rows are excluded from the tally above.
+	# publish as check runs, reviewd (and any legacy aggregate) as commit
+	# statuses. A check run of that name wins; the status is the fallback.
 	for ctx in "${manifest_contexts[@]}"; do
 		ctx_state="$(jq -r --arg c "${ctx}" '
 			[.[] | select(.name == $c)] as $all
@@ -185,88 +174,101 @@ run_checks_arm() {
 			[[ -n "${ctx_state}" ]] || ctx_state="unreadable"
 		fi
 		if in_list "${ctx}" "${ruleset_contexts[@]}"; then
-			[[ "${ctx_state}" == success ]] || checks_bad+=("${ctx}=${ctx_state}")
+			if [[ "${ctx_state}" != success ]]; then
+				if ! (is_reviewd_context "${ctx}" && [[ "${ctx_state}" == pending || "${ctx_state}" == expected ]] &&
+					[[ -n "$(RED_CTX="${ctx}" awk -F'\t' '$1 == ENVIRON["RED_CTX"] {print $2; exit}' <<<"${red_states}")" ]]); then
+					checks_bad+=("${ctx}=${ctx_state}")
+				fi
+			fi
 			continue
 		fi
 		# Not ruleset-required: success, skipped and neutral are fine; pending and
-		# absent are a note; anything else is red and needs a disposition.
+		# absent are a note (except pending reviewd, already blocked above); any
+		# completed red always fails and cannot be dispositioned.
 		case "${ctx_state}" in
 		success | skipped | neutral) ;;
-		pending | absent) note checks "${ctx}=${ctx_state} (not ruleset-required; does not block)" ;;
+		pending | absent)
+			if ! (is_reviewd_context "${ctx}" && [[ "${ctx_state}" == pending ]]); then
+				note checks "${ctx}=${ctx_state} (not ruleset-required; does not block)"
+			fi
+			;;
 		*)
 			red_states+="${ctx}"$'\t'"${ctx_state}"$'\n'
-			if ! in_list "${ctx}" ${disp_ctx[@]+"${disp_ctx[@]}"}; then
-				checks_bad+=("${ctx}=${ctx_state} (not ruleset-required; pass --dispositioned ${ctx}=<issue-or-reason> to accept)")
-			fi
+			checks_bad+=("${ctx}=${ctx_state} (latest-attempt red cannot be dispositioned)")
 			;;
 		esac
 	done
-	# A superseded completed red is judged like a latest one: it fails unless
-	# --dispositioned names its check. The ruleset reads only the latest attempt,
-	# so a ruleset-required name can be dispositioned here too (#10148).
-	local sup_name sup_entry
+	# latest_attempt_is_green <ctx>: true when the check has at least one latest
+	# check-run row on HEAD, every latest row is completed green
+	# (success/skipped/neutral), and no red commit status exists for it.
+	latest_attempt_is_green() {
+		local name="$1" rs
+		rs="$(RED_CTX="${name}" awk -F'\t' '$1 == ENVIRON["RED_CTX"] {print $2; exit}' <<<"${red_states}")"
+		[[ -z "${rs}" ]] || return 1
+		jq -e --arg c "${name}" '
+			[.[] | select(.name == $c)] as $latest
+			| ($latest | length) > 0
+			  and all($latest[]; .status == "completed" and (.conclusion | IN("success","skipped","neutral")))' \
+			<<<"${checks_json}" >/dev/null 2>&1
+	}
+	# A superseded completed red fails unless --dispositioned names it AND the
+	# check is neither reviewd nor ruleset-required AND its latest attempt on
+	# HEAD is green.
+	local sup_name sup_entry sup_count
 	while IFS= read -r sup_name; do
 		[[ -n "${sup_name}" ]] || continue
-		in_list "${sup_name}" ${disp_ctx[@]+"${disp_ctx[@]}"} && continue
+		sup_count="$(jq --arg n "${sup_name}" '[.[] | select(.name == $n)] | length' <<<"${superseded_json}")"
 		sup_entry="$(superseded_entry "${sup_name}")"
-		checks_bad+=("superseded-red=$(jq --arg n "${sup_name}" '[.[] | select(.name == $n)] | length' <<<"${superseded_json}"): ${sup_name} ${sup_entry}; a rerun went green but this attempt completed red on the same head; pass --dispositioned ${sup_name}=<issue-or-reason> to accept")
+		if is_reviewd_context "${sup_name}"; then
+			checks_bad+=("superseded-red=${sup_count}: ${sup_name} ${sup_entry}; reviewd cannot be dispositioned")
+		elif in_list "${sup_name}" "${ruleset_contexts[@]}"; then
+			checks_bad+=("superseded-red=${sup_count}: ${sup_name} ${sup_entry}; ruleset-required check cannot be dispositioned")
+		elif ! latest_attempt_is_green "${sup_name}"; then
+			checks_bad+=("superseded-red=${sup_count}: ${sup_name} ${sup_entry}; latest attempt is not green and cannot be dispositioned")
+		elif ! in_list "${sup_name}" ${disp_ctx[@]+"${disp_ctx[@]}"}; then
+			checks_bad+=("superseded-red=${sup_count}: ${sup_name} ${sup_entry}; a rerun went green but this attempt completed red on the same head; pass --dispositioned ${sup_name}=<issue-or-reason> to accept")
+		fi
 	done < <(jq -r '.[]' <<<"$(superseded_names_json)")
-	local i state rows red_state sup_rows latest_state
-	# excused: the dispositioned contexts that were completed red, in flag order.
-	local -a excused=()
+	local i state rows red_state sup_rows
 	for ((i = 0; i < ${#disp_ctx[@]}; i++)); do
 		ctx="${disp_ctx[i]}"
-		if in_list "${ctx}" "${ruleset_contexts[@]}"; then
-			state="ignored: ruleset-required"
-		elif red_state="$(RED_CTX="${ctx}" awk -F'\t' '$1 == ENVIRON["RED_CTX"] {print $2; exit}' <<<"${red_states}")" && [[ -n "${red_state}" ]]; then
-			state="applied: ${red_state}"
-		else
-			rows="$(jq -r --arg c "${ctx}" "[.[] | select(.name == \$c) | ${failing_sel}] | length" <<<"${generic_json}" 2>/dev/null)"
-			if [[ "${rows:-0}" -gt 0 ]]; then
-				state="applied: ${rows} failing row(s)"
-			else
-				state="unused: not red"
-			fi
-		fi
-		# A context dispositioned twice is excused (and named) once. Only a red
-		# in the latest attempt excuses UNSTABLE below, never a superseded one.
-		[[ "${state}" != applied:* ]] || in_list "${ctx}" ${excused[@]+"${excused[@]}"} || excused+=("${ctx}")
 		sup_rows="$(jq -r --arg c "${ctx}" '[.[] | select(.name == $c)] | length' <<<"${superseded_json}")"
-		if [[ "${sup_rows}" -gt 0 ]]; then
-			latest_state="${state}"
-			if [[ "${latest_state}" == applied:* ]]; then
-				state="${latest_state}; ${sup_rows} superseded red attempt(s)"
+		if is_reviewd_context "${ctx}"; then
+			state="ignored: reviewd cannot be dispositioned"
+		elif in_list "${ctx}" "${ruleset_contexts[@]}"; then
+			state="ignored: ruleset-required"
+		else
+			red_state="$(RED_CTX="${ctx}" awk -F'\t' '$1 == ENVIRON["RED_CTX"] {print $2; exit}' <<<"${red_states}")"
+			rows="$(jq -r --arg c "${ctx}" "[.[] | select(.name == \$c) | ${failing_sel}] | length" <<<"${generic_json}" 2>/dev/null)"
+			if [[ -n "${red_state}" || "${rows:-0}" -gt 0 ]]; then
+				state="ignored: latest-attempt red cannot be dispositioned"
+			elif [[ "${sup_rows}" -gt 0 ]]; then
+				if latest_attempt_is_green "${ctx}"; then
+					state="applied: ${sup_rows} superseded red attempt(s)"
+				else
+					state="ignored: latest attempt is not green"
+				fi
 			else
-				state="applied: ${sup_rows} superseded red attempt(s)"
+				state="unused: no superseded red attempt"
 			fi
 		fi
 		note checks "dispositioned: ${ctx}=${disp_reason[i]} (${state})"
 	done
-	local mss group_label="" ruleset_list excused_list="" unstable_ok=0
+	local mss group_label="" ruleset_list
 	mss="$(jq -r '.mergeStateStatus // "?"' <<<"${pr_json}")"
 	# A PR already in a merge group reads mergeStateStatus UNKNOWN (PR #8000,
 	# rulings a9-135.2, a9-139.2): the row is labeled IN-GROUP and accepts only
-	# UNKNOWN or CLEAN; any other value fails. Any other PR needs CLEAN, or
-	# UNSTABLE when every completed red context is dispositioned (#9489): the
-	# arm has found nothing else wrong (checks_bad is empty, so every
-	# ruleset-required context is success and no red is undispositioned) and at
-	# least one dispositioned context really was red. UNSTABLE with no excused
-	# red has no known cause here, so it fails closed.
+	# UNKNOWN or CLEAN; any other value fails. Any other PR needs CLEAN:
+	# latest-attempt reds cannot be waived, so UNSTABLE always fails.
 	if [[ "${in_group}" -eq 1 ]]; then
 		group_label="IN-GROUP: "
 		[[ "${mss}" == UNKNOWN || "${mss}" == CLEAN ]] || checks_bad+=("mergeStateStatus=${mss}")
-	elif [[ "${mss}" == UNSTABLE && ${#checks_bad[@]} -eq 0 && ${#excused[@]} -gt 0 ]]; then
-		unstable_ok=1
-		excused_list="$(printf '%s, ' "${excused[@]}")"
-		excused_list="${excused_list%, }"
 	else
 		[[ "${mss}" == CLEAN ]] || checks_bad+=("mergeStateStatus=${mss}")
 	fi
 	ruleset_list="$(IFS=,; echo "${ruleset_contexts[*]}")"
 	if [[ ${#checks_bad[@]} -eq 0 && -n "${group_label}" ]]; then
 		pass checks "${group_label}complete; ${ruleset_list}=success; mergeStateStatus=${mss} (PR is in a merge group)"
-	elif [[ ${#checks_bad[@]} -eq 0 && "${unstable_ok}" -eq 1 ]]; then
-		pass checks "complete; ${ruleset_list}=success; mergeStateStatus=UNSTABLE (dispositioned: ${excused_list})"
 	elif [[ ${#checks_bad[@]} -eq 0 ]]; then
 		pass checks "complete; ${ruleset_list}=success; mergeStateStatus=CLEAN"
 	else

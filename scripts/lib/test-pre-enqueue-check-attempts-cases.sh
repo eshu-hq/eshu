@@ -98,22 +98,40 @@ for conclusion in timed_out action_required; do
 	check "RED the superseded ${conclusion} row is named with its conclusion" "${ok}"
 done
 
-# A ruleset-required umbrella that went red and was rerun green is still a
-# completed red on the head. The ruleset only reads the latest attempt, so it
-# does not block, and a disposition (which the latest-attempt arm ignores for a
-# ruleset-required context) is the accepted way through here.
+# A ruleset-required umbrella that went red and was rerun green cannot be
+# dispositioned under the strict contract: --dispositioned applies only to
+# non-ruleset, non-reviewd checks whose latest attempt on HEAD is green.
 new_case attempt-required-context
 seed_attempts "go-core-complete" failure
 expect_red "superseded red attempt of a ruleset-required context" checks
+ok=0
+rg -q 'ruleset-required check cannot be dispositioned' <<<"${OUT}" || ok=1
+check "RED superseded red of a ruleset-required context states it cannot be dispositioned" "${ok}"
 new_case attempt-required-context-dispositioned
 seed_attempts "go-core-complete" failure
 RUN_ARGS=(--dispositioned "go-core-complete=#10148 flaky runner, rerun green")
-run
+expect_red "superseded red of a ruleset-required context rejects --dispositioned" checks
 ok=0
-[[ "${RC}" -eq 0 ]] || ok=1
-rg -q -F "dispositioned: go-core-complete=#10148 flaky runner, rerun green (applied: 1 superseded red attempt(s))" <<<"${OUT}" || ok=1
-check "GREEN a dispositioned superseded red of a required context passes" "${ok}"
-[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
+rg -q -F "dispositioned: go-core-complete=#10148 flaky runner, rerun green (ignored: ruleset-required)" <<<"${OUT}" || ok=1
+check "RED a dispositioned superseded red of a ruleset-required context is ignored and fails" "${ok}"
+
+# A superseded red whose latest attempt on HEAD is ALSO red cannot be dispositioned.
+new_case attempt-latest-still-red-dispositioned
+seed_attempts "${GATE}" failure failure
+RUN_ARGS=(--dispositioned "${GATE}=#10148 still failing")
+expect_red "superseded red whose latest attempt is still red rejects --dispositioned" checks
+ok=0
+rg -q -F "dispositioned: ${GATE}=#10148 still failing (ignored: latest-attempt red cannot be dispositioned)" <<<"${OUT}" || ok=1
+check "RED a superseded red with a still-red latest attempt rejects --dispositioned" "${ok}"
+
+# reviewd can never be dispositioned even on a superseded red attempt.
+new_case attempt-reviewd-superseded-dispositioned
+seed_attempts "reviewd" failure success
+RUN_ARGS=(--dispositioned "reviewd=#11381")
+expect_red "superseded red of reviewd rejects --dispositioned" checks
+ok=0
+rg -q -F "dispositioned: reviewd=#11381 (ignored: reviewd cannot be dispositioned)" <<<"${OUT}" || ok=1
+check "RED a dispositioned superseded red of reviewd is ignored and fails" "${ok}"
 
 # A disposition that only matches a superseded red must not also excuse an
 # UNSTABLE merge state: UNSTABLE needs a red in the LATEST attempt.

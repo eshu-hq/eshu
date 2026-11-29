@@ -11,6 +11,8 @@ import (
 	"testing"
 )
 
+func int64PtrInternal(v int64) *int64 { return &v }
+
 // TestPublisherProbeCodeIsNotARealAwaitExitCode keeps the unclassified probe
 // unclassified. If it ever collided with a real await exit code, the `*)` arm
 // would stop being exercised and the arm an operator meets when something

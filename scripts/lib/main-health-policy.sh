@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2025-2026 eshu-hq
+# shellcheck disable=SC2154 # repo_root, watcher_yml, and registry_yml are set by the sourcing script.
 #
 # main-health-policy.sh -- the gh-free helpers of scripts/ci/main-health.sh:
 # policy derivation from the repo's own files (required workflows from the
@@ -28,7 +29,7 @@ required_workflows() {
 # watcher fails closed on that.
 sentinel_workflow() {
 	local wf f
-	wf="$(yq '.required_status_checks[] | select(.workflow != null) | .workflow' "${registry_yml}" | head -1)"
+	wf="$(yq '.required_status_checks[] | select(.workflow != null and .workflow != "" and (.external // false) == false) | .workflow' "${registry_yml}" | head -1)"
 	[[ -n "${wf:-}" && "${wf}" != "null" ]] || return 0
 	f="${repo_root}/.github/workflows/${wf}"
 	[[ -f "${f}" ]] || return 0

@@ -235,8 +235,9 @@ procedure and the incident behind each rule below.
   it writes no stamp), except on row 4a, tier S, or an explicit owner order to
   push. A later push reruns it only as the promotion order says; a rebase
   follows the Rebase Waiver rule above.
-  A PR merges on green `go-core-complete` and `go-race-complete` with no
-  completed-red gate left undispositioned; see [Verification
+  A PR merges on green `go-core-complete`, `go-race-complete`, and `reviewd`
+  with zero unresolved review threads (`required_review_thread_resolution: true`)
+  and every failing GHA check fixed; see [Verification
   Defaults](#verification-defaults).
 - MUST create a git worktree before you execute a plan or PRD. MUST verify that
   `pwd` is that worktree before any Edit or Write.
@@ -479,14 +480,20 @@ doc-citations gate, so run its registry `local.command` before you push.
 `make pre-pr` to reproduce a CI red that the failing gate's own `local.command`
 cannot, or when the owner asks.
 
-CI stays authoritative. The ruleset requires `go-core-complete` and
-`go-race-complete`; `required-gates-complete` is disabled as a required check
-for now. A PR merges when both are green and no gate completed red without a
-disposition: [When a PR may merge](docs/internal/agent-git-hygiene.md#when-a-pr-may-merge).
-`scripts/dev/pre-enqueue-check.sh` checks this rule. It fails on a required
-check that is not green and on a completed red not named with
-`--dispositioned '<check>=<reason>'`, on any attempt: a rerun that went green does
-not hide a red one. Do not bypass the script by hand and do not merge on a red arm.
+CI stays authoritative. The `main` ruleset requires `go-core-complete`,
+`go-race-complete`, and `reviewd`, plus `required_review_thread_resolution: true`
+(`required-gates-complete` was retired in #10584). Agents MUST wait for
+`reviewd` (`success`), inspect both inline threads and review bodies, address
+findings, wait for fresh CI and `reviewd`, and resolve every addressed thread
+(`0` unresolved). Agents MUST fix failing GHA checks even when not caused by
+their PR ("pre-existing on bare base" and red-GHA waivers are invalid):
+[When a PR may merge](docs/internal/agent-git-hygiene.md#when-a-pr-may-merge).
+`scripts/dev/pre-enqueue-check.sh` checks this rule. It fails on any required
+check that is not `success`, any blocking `reviewd` verdict or unresolved
+thread, and any currently red GHA check; `--dispositioned '<check>=<issue>'`
+applies only to `superseded-red` attempts of non-ruleset, non-`reviewd` checks
+whose latest attempt on HEAD is green. Do not bypass the script by hand and do
+not merge on a red arm.
 
 Docs, root agent files, and README changes need the docs build
 (`mkdocs build --strict --config-file docs/mkdocs.yml`) and `git diff --check`.

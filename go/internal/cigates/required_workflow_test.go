@@ -89,7 +89,7 @@ func requiredWorkflowRegistry() *Registry {
 		Workflow:                "required-gates.yml",
 		Job:                     "aggregate",
 		SourceWorkflow:          "Build Test",
-		IntegrationID:           15368,
+		IntegrationID:           int64PtrInternal(15368),
 		AggregatesBlockingGates: true,
 		RulesetRequired:         true,
 	}}}

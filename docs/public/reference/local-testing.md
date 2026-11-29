@@ -59,9 +59,10 @@ the whole-module `go test ./... -race`, CI the authoritative full gate.
 `make pre-pr` runs a live Ifá/Odù cell (Docker/Neo4j/Postgres-only, CI or
 explicit local request). Ifá/Odù gates run as path-selected CI lanes; the
 `required-gates-complete` fan-in aggregate was removed in #10584, so the
-branch ruleset's `go-core-complete` and `go-race-complete` umbrellas are the
-merge gate. A red blocking gate is still a finding to fix or link before
-merge ([merge rule](https://github.com/eshu-hq/eshu/blob/main/docs/internal/agent-git-hygiene.md#when-a-pr-may-merge)).
+branch ruleset's `go-core-complete`, `go-race-complete`, and `reviewd` checks
+(plus `required_review_thread_resolution: true`) are the merge gate. Failing
+GHA checks must be fixed even when not caused by the PR
+([merge rule](https://github.com/eshu-hq/eshu/blob/main/docs/internal/agent-git-hygiene.md#when-a-pr-may-merge)).
 
 ### Local and hosted ownership
 
@@ -74,7 +75,7 @@ The local and hosted layers have different jobs; do not remove one because the o
 | Advisory analysis | Outside the default promotion path; run with `make pre-pr-full` or its focused command when useful | May publish evidence but does not block the local promotion floor |
 | Frontend and security-heavy checks | Run the matching preflight when those surfaces change | Blocking path-selected jobs remain authoritative |
 | OS-, credential-, service-, or artifact-dependent checks | Run locally or on the dedicated remote validation host when the change contract requires that proof | Mandatory hosted owner; a local or remote pass does not create a GitHub required status |
-| Required merge decision | No local command can satisfy it | `go-core-complete` and `go-race-complete` must pass; no gate may be left completed red without a disposition |
+| Required merge decision | No local command can satisfy it | `go-core-complete`, `go-race-complete`, and `reviewd` must be `success`, zero unresolved review threads, no blocking `reviewd` verdict, and every failing GHA check fixed (`--dispositioned` applies only to `superseded-red` attempts whose latest attempt on HEAD is green) |
 
 Deduplicate within a layer: one local invocation should not execute the same
 command twice for registry rows owned by the same hosted job, and one hosted job
@@ -279,9 +280,9 @@ to select workflows and gates on the exact head:
   default branch. The publisher was deleted in
   [#10584](https://github.com/eshu-hq/eshu/issues/10584): the per-event fan-in
   was noise and the branch ruleset never required the aggregate. Enforcement
-  now rests on the `go-core-complete` and `go-race-complete` umbrellas named
-  above; a red blocking registry row is still a finding to fix or link before
-  merge.
+  now rests on `go-core-complete`, `go-race-complete`, and `reviewd` (plus
+  `required_review_thread_resolution: true`); every failing GHA check must be
+  fixed before merge.
 - **Trust boundary:** the required checks come from the branch ruleset and
   cannot be rewritten by the pull request they
   evaluate. The selected leaf checks remain ordinary pull-request CI: their
@@ -290,8 +291,8 @@ to select workflows and gates on the exact head:
   collaborator who can both weaken a leaf check and approve or merge that same
   change. That stronger adversarial boundary requires organization-level
   immutable required workflows or an external GitHub App.
-- **Ruleset drift:** rollout retains `go-core-complete` and
-  `go-race-complete`; the `required-gates-complete` fan-in was retired in
+- **Ruleset drift:** rollout requires `go-core-complete`, `go-race-complete`,
+  and `reviewd`; the `required-gates-complete` fan-in was retired in
   #10584 and is not re-added. The scheduled/manual live
   verifier checks that the named owning ruleset is active and scoped to the
   default branch, proves that ruleset itself owns the exact context and

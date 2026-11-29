@@ -89,19 +89,26 @@ func probeSmokeForAwait(ctx context.Context, runner ghRunner, reg *cigates.Regis
 	return probeSmokeEvidence(ctx, runner, repo, pr, headSHA, changedPaths, truncated, transferProofContexts(reg))
 }
 
-// transferProofContexts lists the contexts a previous head must show green
-// before its verdict transfers to a new head (reuse, smoke tier, pr-plan).
+// transferProofContexts lists the workflow-backed contexts a previous head must
+// show green before its verdict transfers to a new head (reuse, smoke tier,
+// pr-plan).
 //
-// It deliberately returns EVERY manifest context, including entries with
-// ruleset_required: false (#9094). The live ruleset stopped requiring
+// It deliberately returns EVERY non-external manifest context, including entries
+// with ruleset_required: false (#9094). The live ruleset stopped requiring
 // required-gates-complete to merge, but this is a different question: the
 // transfer paths judge a PREVIOUS head, and the aggregate's terminal status
 // description is the proof they transfer (fullBackedSource). Dropping it would
-// let a head with a red or proof-less aggregate donate its verdict. Merge-time
-// consumers read the ruleset subset instead (ci-gates contexts --ruleset-only).
+// let a head with a red or proof-less aggregate donate its verdict. External
+// contexts (check.External == true, such as reviewd) are excluded so GHA
+// verdict reuse/smoke is not gated on an external review finishing on a
+// superseded SHA. Merge-time consumers read the ruleset subset instead
+// (ci-gates contexts --ruleset-only).
 func transferProofContexts(reg *cigates.Registry) []string {
 	contexts := make([]string, 0, len(reg.RequiredStatusChecks))
 	for _, check := range reg.RequiredStatusChecks {
+		if check.External {
+			continue
+		}
 		contexts = append(contexts, check.Context)
 	}
 	return contexts

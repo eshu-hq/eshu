@@ -319,7 +319,7 @@ func TestJobOwnershipRequiredStatusCheckJobIsOwned(t *testing.T) {
 		Context:       "static-mirror-complete",
 		Workflow:      "orphan.yml",
 		Job:           "static mirror",
-		IntegrationID: 15368,
+		IntegrationID: int64Ptr(15368),
 	}}
 	if errs := ownershipErrors(t, root, reg); len(errs) != 0 {
 		t.Errorf("a job the ruleset requires directly is owned, got: %v", errs)

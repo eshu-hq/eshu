@@ -17,8 +17,9 @@ stage.
 
 Blocking is an enforcement contract, not descriptive metadata. The branch
 ruleset requires the `go-core-complete` and `go-race-complete` umbrellas
-on the pull request head (the `required-gates-complete` fan-in publisher
-was removed, so there is no aggregate rollup to wait on).
+plus the external `reviewd` status on the pull request head (the
+`required-gates-complete` fan-in publisher was removed, so there is no
+aggregate rollup to wait on).
 A check that never produced a verdict fails closed too, but is reported as
 `error` rather than as a gate failure: a cancelled check, a stale one, one
 GitHub marked skipped because the run that owned it was cancelled, and one

@@ -123,19 +123,25 @@ type CI struct {
 }
 
 // RequiredStatusCheck is a GitHub ruleset status context declared by the
-// repository. Exactly one entry aggregates all path-selected blocking gates.
+// repository. At most one entry aggregates all path-selected blocking gates.
 type RequiredStatusCheck struct {
 	// Context is the status-check context configured in the GitHub ruleset.
 	Context string
 	// Workflow is the GitHub Actions workflow filename that reports Context.
+	// Must be empty when External is true.
 	Workflow string
 	// Job is the workflow job that reports or publishes Context.
+	// Must be empty when External is true.
 	Job string
 	// SourceWorkflow is the trusted workflow_run source that wakes an aggregate
-	// publisher. It is empty for directly required workflow jobs.
+	// publisher. It is empty for directly required workflow jobs and external checks.
 	SourceWorkflow string
-	// IntegrationID pins the GitHub App allowed to report Context.
-	IntegrationID int64
+	// External marks a required status reported outside GitHub Actions workflows
+	// (for example, an external reviewer daemon such as reviewd).
+	External bool
+	// IntegrationID pins the GitHub App allowed to report Context, or nil when
+	// External is true and any authorized PAT/reporter may post Context.
+	IntegrationID *int64
 	// AggregatesBlockingGates marks the required context that waits for every
 	// path-selected gate whose Blocking field is true. It is optional: a
 	// manifest with no aggregator enforces its ruleset-required contexts
@@ -444,13 +450,19 @@ func Load(path string) (*Registry, error) {
 		if context == "" {
 			return nil, fmt.Errorf("ci-gates registry %s: required_status_checks[%d] has blank context", path, i)
 		}
+		var integrationID *int64
+		if rf.IntegrationID != nil {
+			v := *rf.IntegrationID
+			integrationID = &v
+		}
 		rulesetRequired := rf.RulesetRequired == nil || *rf.RulesetRequired
 		reg.RequiredStatusChecks = append(reg.RequiredStatusChecks, RequiredStatusCheck{
 			Context:                 context,
 			Workflow:                strings.TrimSpace(rf.Workflow),
 			Job:                     strings.TrimSpace(rf.Job),
 			SourceWorkflow:          strings.TrimSpace(rf.SourceWorkflow),
-			IntegrationID:           rf.IntegrationID,
+			External:                rf.External,
+			IntegrationID:           integrationID,
 			AggregatesBlockingGates: rf.AggregatesBlockingGates,
 			RulesetRequired:         rulesetRequired,
 		})
