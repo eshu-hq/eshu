@@ -22,8 +22,9 @@ var supplyChainImpactWinnersFullSweepBuckets = []float64{0.1, 0.5, 1, 2.5, 5, 10
 //   - eshu_dp_supply_chain_impact_winners_full_sweep_batch_duration_seconds:
 //     wall time of one committed batch transaction (fold, range probe,
 //     rank, apply, cursor advance, commit). The acceptance bar is that every
-//     sweep transaction stays at or under 60 s; p99 near 20 s is the
-//     adaptive budget at its target.
+//     sweep transaction stays at or under 60 s; the budget doubles under 5 s,
+//     holds up to 20 s and halves above it, so batches settle between 5 s and
+//     20 s.
 //   - ..._full_sweep_lock_wait_seconds: time one sweep step spent retrying
 //     the resweep advisory lock before it claimed it or gave the tick back,
 //     by outcome (claimed, busy).
@@ -47,7 +48,7 @@ func registerSupplyChainImpactWinnersFullSweepInstruments(meter metric.Meter, in
 	var err error
 	if inst.SupplyChainImpactWinnersFullSweepBatchDuration, err = meter.Float64Histogram(
 		"eshu_dp_supply_chain_impact_winners_full_sweep_batch_duration_seconds",
-		metric.WithDescription("Wall time of one committed bounded full winners sweep batch transaction (#11119): staging fold, range probe, rank, apply, cursor advance and commit. Every sweep transaction must stay at or under 60 s; the copies budget adapts toward 20 s per batch."),
+		metric.WithDescription("Wall time of one committed bounded full winners sweep batch transaction (#11119): staging fold, range probe, rank, apply, cursor advance and commit. Every sweep transaction must stay at or under 60 s; the copies budget doubles under 5 s, holds up to 20 s and halves above 20 s."),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(supplyChainImpactWinnersFullSweepBuckets...),
 	); err != nil {

@@ -14,8 +14,10 @@ long snapshot held back vacuum and blocked `CREATE INDEX CONCURRENTLY`. Since
 - **Batches.** Each batch folds staging into the dirty log through the bounded
   collapse. It then reads the next identifier-edged range of
   `supply_chain_impact_finding_supports`, sized by an adaptive copies budget.
-  Every call starts at the 2,500-copy floor and grows toward 50,000 while
-  batches stay under the 20 s target. It drains that range's fact marks from
+  Every call starts at the 2,500-copy floor. The budget doubles while a
+  batch runs under 5 s (a quarter of the 20 s target), holds between 5 s and
+  20 s, and halves above 20 s, so it settles at the first size whose batch
+  takes 5 s or more, up to the 50,000 ceiling. It drains that range's fact marks from
   the dirty log and adds them to the NVD baseline trip tally, as every other
   drain does. It ranks and writes the range's winners and advances the
   persisted cursor by compare-and-set.
@@ -64,7 +66,7 @@ next tick, on any pod, resumes at the persisted cursor.
 
 | Signal | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `eshu_dp_supply_chain_impact_winners_full_sweep_batch_duration_seconds` | histogram | none | Wall time of one committed batch transaction: staging fold, range probe, rank, apply, cursor advance and commit. Every sweep transaction must stay at or under 60 s. The budget adapts toward 20 s, so p99 near 20 s is normal and p99 near 60 s means batches are at the statement guard. |
+| `eshu_dp_supply_chain_impact_winners_full_sweep_batch_duration_seconds` | histogram | none | Wall time of one committed batch transaction: staging fold, range probe, rank, apply, cursor advance and commit. Every sweep transaction must stay at or under 60 s. The budget doubles under 5 s, holds up to 20 s and halves above it, so batches settle between 5 s and 20 s; a p99 above 20 s means the budget is still halving, and a p99 near 60 s means batches are at the statement guard. |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_lock_wait_seconds` | histogram | `outcome` | Time one sweep call spent retrying the resweep advisory lock. `claimed` means a step ran after the wait. `busy` means the call gave the tick back after three tries, and the next tick resumes at the cursor. One maintainer call drives a sweep from start to finish, and the winners partition lease (60 s) is not renewed while it runs, so on a reducer with more than one replica the other pods enter sweep calls and record `busy` on every tick. A steady `busy` rate during a sweep is normal. It means trouble only when the sweep also stops making progress (see below). |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_starts_total` | counter | `restart` | Sweeps started. `restart="true"` means a running sweep was replaced and its cursor discarded. That happens for a sweep of an older contract, a flipped supports-ready gate, or a watermark that moved mid-sweep (a binary that does not read the sweep row wrote the table). |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_finishes_total` | counter | none | Sweeps whose final transaction committed the watermark and contract stamp. |
@@ -110,8 +112,9 @@ All lines carry `full_id`.
   `aborts_total`. A rising count means something keeps replacing or
   stopping the sweep: a moved watermark during a mixed-binary roll, or a
   gate that flips.
-- **Batches are slow.** A batch p99 above 20 s halves the budget on the next
-  batch, down to the 2,500-copy floor. A rising `budget_halvings_total` means
+- **Batches are slow.** A batch over 20 s halves the budget on the next
+  batch, down to the 2,500-copy floor; batches between 5 s and 20 s are
+  healthy and hold the budget. A rising `budget_halvings_total` means
   batches abort and retry. If batches abort at the floor, the call fails with
   the ERROR line above and the next tick retries from the cursor. Then the
   per-copy read rate is the bottleneck (#9805), not the budget.
