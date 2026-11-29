@@ -6,7 +6,10 @@
 // loops.
 //
 // Service reconciles declarative collector instances against the durable store
-// on every reconcile interval. Periodic scheduled planners bucket their plan
+// on every reconcile interval. When the store also implements
+// CollectorInstanceProjectionRepairer, each successful reconcile is followed by
+// one projection repair pass whose failure is logged and never fails the tick
+// (#11715). Periodic scheduled planners bucket their plan
 // keys on that interval unless a collector instance sets scan_interval in its
 // configuration, in which case that instance buckets on its own wider
 // interval (see scheduled_work.go). In active mode it also applies optional hosted

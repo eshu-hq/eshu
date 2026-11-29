@@ -2967,6 +2967,19 @@ type Instruments struct {
 	// replay still in flight are not counted; they are on the request span.
 	CollectorTerminalFailureAcknowledgements metric.Int64Counter
 
+	// CollectorInstanceProjectionRepairPasses counts the workflow
+	// coordinator's collector_instances projection repair passes (#11715) by
+	// closed outcome (success, error, canceled).
+	// CollectorInstanceProjectionRepairRows counts the rows a pass tried by
+	// outcome: repaired (the compare-and-set made the row current), raced (the
+	// row changed under it), or suppressed (a row-level trigger dropped the
+	// write). The CollectorInstanceProjectionNotCurrentRows gauge is the count
+	// of enabled, live rows still not current after the last successful pass:
+	// exactly the rows the satellite collector-failure reader refuses.
+	CollectorInstanceProjectionRepairPasses   metric.Int64Counter
+	CollectorInstanceProjectionRepairRows     metric.Int64Counter
+	CollectorInstanceProjectionNotCurrentRows metric.Int64Gauge
+
 	// VulnerabilitySourceStateStaleWritesSkipped and
 	// VulnerabilitySourceStateWriteFailures count the extension host's
 	// vulnerability_source_states writes (#9420): writes the monotonic upsert
@@ -7565,6 +7578,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 	if err := registerCollectorTerminalFailureAcknowledgements(meter, inst); err != nil {
+		return nil, err
+	}
+	if err := registerCollectorInstanceProjectionRepair(meter, inst); err != nil {
 		return nil, err
 	}
 	if err := registerClaimCommitObserverInstruments(meter, inst); err != nil {

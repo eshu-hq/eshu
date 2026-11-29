@@ -99,6 +99,7 @@ func TestRegisterInstrumentsFailLoud(t *testing.T) {
 		{"changed_since", func(m metric.Meter) error { return registerChangedSinceLinkInstruments(m, &Instruments{}) }},
 		{"cicd_webhook", func(m metric.Meter) error { return registerCICDRunWebhookInstruments(m, &Instruments{}) }},
 		{"collector_terminal_failure", func(m metric.Meter) error { return registerCollectorTerminalFailureAcknowledgements(m, &Instruments{}) }},
+		{"collector_instance_projection", func(m metric.Meter) error { return registerCollectorInstanceProjectionRepair(m, &Instruments{}) }},
 		{"completion_wake", func(m metric.Meter) error { return registerCompletionWakeInstruments(m, &Instruments{}) }},
 		{"cross_scope_completion", func(m metric.Meter) error { return registerCrossScopeCompletionInstruments(m, &Instruments{}) }},
 		{"reducer_admission_depth", func(m metric.Meter) error { return registerReducerAdmissionDepthInstruments(m, &Instruments{}) }},

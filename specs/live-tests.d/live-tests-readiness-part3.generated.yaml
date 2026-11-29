@@ -214,6 +214,16 @@ tests:
     class: postgres_ci
     reason: "#11722 disposable PostgreSQL 18 proof that workflow.CanonicalCollectorConfiguration equals what jsonb stores for every corpus document (duplicate and case-variant keys, nested and in-array duplicates, escaped-equal keys, key ordering by length then bytes): the stored text is identical whether the raw or the canonical document is written, its token stream equals the canonical one, the recorded corpus text matches the live server, and the status reader's ExtensionHosted flag equals activation.IsConfiguration on the canonical document; isolated bootstrapped schema per test"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/collector_instance_projection_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11715 disposable PostgreSQL 18 proof of the collector_instances extension_hosted and scan interval projection: a NOLOGIN reader role granted seven named columns reads the projection and gets 42501 for configuration, SELECT *, configuration in WHERE, the digest column, a whole-row reference, row_to_json and UPDATE; the projected (instance, kind, enabled, deactivated, extension_hosted, scan interval) set equals listCoordinatorCollectorInstances over the golden corpus, three duplicate-key documents, disabled and deactivated rows, all written by ReconcileCollectorInstances and all current; the ON CONFLICT DO UPDATE branch rewrites the projection; the migration's ALTER rewrites the table once (relfilenode changes) and a re-run changes nothing; isolated bootstrapped database per test; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/collector_instance_projection_matrix_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11715 disposable PostgreSQL 18 proof of the collector_instances projection's fail-closed freshness and repair: against a frozen copy of the pre-#11715 upsert, an old writer that changes configuration or inserts a row leaves projection_current false with stale values kept, an old rewrite of the same configuration or a deactivation by either binary keeps it true, a wrong projection_version or a direct INSERT without a projection is not current, and a direct write of projection_current is refused; the repair sweep makes every such row current and a second pass is a no-op; a configuration change that holds the row lock makes the sweep's compare-and-set wait, re-check, and match no row, and a retry with the new digest repairs it; and the collector-failure list computed under a column-granted reader role from the projection equals ListTerminalFailures on seedListFixture and fails closed on a row that is not current; isolated bootstrapped database per test; wall time is logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/collector_terminal_failure_ack_live_test.go
     tag: ~
     class: postgres_ci

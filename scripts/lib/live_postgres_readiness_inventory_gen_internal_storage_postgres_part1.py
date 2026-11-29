@@ -111,6 +111,16 @@ TABLE = {
         "go/internal/storage/postgres/collector_instance_canonical_configuration_live_test.go": (
             "TestCanonicalConfigurationMatchesPostgresJSONBLive",
         ),
+        "go/internal/storage/postgres/collector_instance_projection_live_test.go": (
+            "TestCollectorInstanceProjectionReaderGrantAndSetEqualityLive",
+            "TestCollectorInstanceProjectionUpsertConflictBranchLive",
+            "TestCollectorInstanceProjectionMigrationRewriteTimingLive",
+        ),
+        "go/internal/storage/postgres/collector_instance_projection_matrix_live_test.go": (
+            "TestCollectorInstanceProjectionOldWriterMatrixAndRepairLive",
+            "TestCollectorInstanceProjectionRepairCompareAndSetRaceLive",
+            "TestCollectorInstanceProjectionTerminalFailureListEqualsCoreLive",
+        ),
         "go/internal/storage/postgres/collector_terminal_failure_ack_live_test.go": (
             "TestTerminalFailureAckStoreRefusalsLive",
             "TestTerminalFailureAckStoreRecordsAndSuppressesLive",

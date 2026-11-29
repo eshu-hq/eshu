@@ -6,13 +6,10 @@ package postgres
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/coordinator/component/activation"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scalars"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
@@ -253,22 +250,19 @@ func listCoordinatorCollectorInstances(ctx context.Context, queryer db.Queryer) 
 		}
 		// The component activation marker is a boolean, never a label value:
 		// the configuration text is parsed here and dropped, so only the
-		// bounded flag reaches the status layer (#8951).
-		instance.ExtensionHosted = activation.IsConfiguration(configuration)
+		// bounded flag reaches the status layer (#8951). The derivation is the
+		// one the coordinator stores as the #11715 projection.
+		projection := deriveCollectorInstanceProjection(configuration, scanInterval)
+		instance.ExtensionHosted = projection.extensionHosted
 		if deactivatedAt.Valid {
 			instance.DeactivatedAt = deactivatedAt.Time.UTC()
 		}
-		if scanInterval.Valid {
-			// The coordinator rejects a malformed value at startup; here it
-			// only sizes a status window, so it falls back to the floor.
-			interval, set, err := schedule.ParseScanIntervalValue(json.RawMessage(scanInterval.String))
-			switch {
-			case err != nil:
-				malformedScanIntervals = append(malformedScanIntervals, instance.InstanceID)
-			case set:
-				instance.ScanInterval = interval
-			}
+		// The coordinator rejects a malformed value at startup; here it only
+		// sizes a status window, so it falls back to the floor.
+		if projection.scanIntervalMalformed {
+			malformedScanIntervals = append(malformedScanIntervals, instance.InstanceID)
 		}
+		instance.ScanInterval = projection.scanInterval
 		instances = append(instances, instance)
 	}
 	if err := rows.Err(); err != nil {

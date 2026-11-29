@@ -88,6 +88,17 @@ fall back to defaults rather than failing; malformed values fail fast.
 Claim-enabled GCP instances require `live_collection_enabled=true` and at least
 one enabled bounded scope; invalid configurations fail validation.
 
+After `ReconcileCollectorInstances` succeeds, `runReconcile` runs one
+`RepairCollectorInstanceProjections` pass when the store implements the
+optional `CollectorInstanceProjectionRepairer` (#11715). It re-projects
+`collector_instances` rows another writer left without a current
+`extension_hosted` and scan interval projection. A repair error, or enabled
+live rows still not current after the pass, logs a WARN and never fails the
+tick; a pass the coordinator's shutdown interrupts logs at INFO. The pass runs
+inside one `collector_instance_projection.repair` span, and the store counts it
+on `eshu_dp_collector_instance_projection_*`. Public-advisory-owned rows are
+projected by the protected reconcile instead (migration 368).
+
 `Service.Clock` is a testable time source. Production wiring leaves it nil;
 `now()` falls back to `time.Now()`.
 

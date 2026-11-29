@@ -345,6 +345,7 @@ func TestSpanNames(t *testing.T) {
 		"supply_chain_impact.winners_resweep",
 		"ingestion.commit.claim_fence",
 		"workflow.work_items.stats_analyze",
+		"collector_instance_projection.repair",
 	}
 
 	got := SpanNames()

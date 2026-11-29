@@ -350,6 +350,7 @@ func (s Service) runReconcile(ctx context.Context) error {
 		})
 		return err
 	}
+	s.repairCollectorInstanceProjections(ctx)
 
 	instances, err := s.Store.ListCollectorInstances(ctx)
 	if err != nil {

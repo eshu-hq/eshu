@@ -256,4 +256,11 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// ranking order as key columns, built CONCURRENTLY (migrations 354 and
 	// 363 stay for the pre-marker fallback and the chunked-full path).
 	"supply_chain_impact_supports_covering_winner_idx",
+	// Migration 367 (#11715) adds the typed extension_hosted and scan
+	// interval projection of collector_instances.configuration and the
+	// generated projection_current freshness flag.
+	"collector_instances_projection",
+	// Migration 368 (#11715) replaces reconcile_public_advisories_v1 in place
+	// so it stores the Go-derived projection on public-advisory-owned rows.
+	"scanner_public_advisory_projection",
 }

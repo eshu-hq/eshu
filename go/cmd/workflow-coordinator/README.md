@@ -231,6 +231,8 @@ that reads the value:
   `coordinator.SlotProgressStore` at build time. A second assertion does the
   same for `coordinator.BaselinePlanStore`, the store method that writes the NVD
   baseline per-year plan row in the admission transaction (#10828).
+  A third asserts `coordinator.CollectorInstanceProjectionRepairer`, the
+  post-reconcile repair of the `collector_instances` projection (#11715).
 - Freshness-triggered (webhook) planners never read this field, and
   bootstrap instances ignore it: their plan key is the fixed `bootstrap` and
   their derived-target rotation stays on the global reconcile interval. The

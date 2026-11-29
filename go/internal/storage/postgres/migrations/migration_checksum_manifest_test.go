@@ -568,6 +568,12 @@ var migrationShippedChecksums = map[string]string{
 	// probe (identifier prefix plus the complete ranking order as key
 	// columns), built CONCURRENTLY.
 	"366_supply_chain_impact_supports_covering_winner_idx.sql": "c5798020894edf272bb978fbdc97d372b1e7d2c4a9184144f4864bb1a604b717",
+	// #11715: the typed extension_hosted and scan interval projection of
+	// collector_instances.configuration plus its fail-closed freshness flag.
+	"367_collector_instances_projection.sql": "e312d2df235da5fe529fa2214795d7ddb99017e962e6f840839028c571911478",
+	// #11715: reconcile_public_advisories_v1 replaced in place to store the
+	// Go-derived projection on public-advisory-owned collector_instances rows.
+	"368_scanner_public_advisory_projection.sql": "1eef06cce55ccc27b90d17d2df9d21a09224af08df4b29043c84127cab7bf879",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

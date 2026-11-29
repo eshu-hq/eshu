@@ -452,6 +452,14 @@ with a DROP-object control, and
 sibling probe. Evidence:
 (#10050).
 
+## Migrations 367 and 368: collector_instances projection
+
+Lock level, grants, rollout order, and rollback for the typed
+`collector_instances` projection (367) and the in-place
+`reconcile_public_advisories_v1` replacement that projects
+public-advisory-owned rows (368, apply before the new coordinator binary):
+[`collector-instance-projection.md`](collector-instance-projection.md).
+
 ## Verification
 
 ```bash

@@ -256,3 +256,25 @@ func validateJSONDocument(field, raw string) error {
 	}
 	return nil
 }
+
+// CollectorInstanceProjectionRepair reports one pass of the durable store's
+// collector_instances projection repair (#11715): the typed extension_hosted
+// and scan interval columns the satellite collector-failure reader reads in
+// place of configuration. The pass tries every row that is not current,
+// disabled and deactivated rows included.
+//
+// Repaired rows became current. Raced rows changed under the compare-and-set:
+// the configuration changed after the read, another writer made the row
+// current first, or the row was deleted. Suppressed rows matched no row yet
+// are still not current with the digest the pass read: a row-level trigger
+// dropped the write, as the migration 254 fence does to a
+// public-advisory-owned row for every role that does not own it. NotCurrent
+// is the recount of enabled, not deactivated rows still not current after the
+// pass, the rows the satellite reader refuses, and zero without a recount
+// when the pass found nothing to repair.
+type CollectorInstanceProjectionRepair struct {
+	Repaired   int
+	Raced      int
+	Suppressed int
+	NotCurrent int
+}

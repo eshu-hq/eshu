@@ -18,7 +18,13 @@ import (
 func TestWorkflowControlStoreReconcileCollectorInstancesUpsertsAndDeactivates(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{}
+	// The canonical read answers the jsonb text PostgreSQL would store; it
+	// differs from the raw input in whitespace, so the test shows the write
+	// carries the canonical text and its projection, not the raw document.
+	const canonical = `{"provider": "github", "scan_interval": "15m"}`
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{
+		rows: [][]any{{int64(1), canonical, sql.NullString{String: `"15m"`, Valid: true}}},
+	}}}
 	store := NewWorkflowControlStore(db)
 	now := time.Date(2026, time.April, 20, 19, 0, 0, 0, time.UTC)
 
@@ -29,11 +35,20 @@ func TestWorkflowControlStoreReconcileCollectorInstancesUpsertsAndDeactivates(t 
 			Mode:          workflow.CollectorModeContinuous,
 			Enabled:       true,
 			Bootstrap:     true,
-			Configuration: `{"provider":"github"}`,
+			Configuration: `{"provider":"github","scan_interval":"15m"}`,
 		},
 	})
 	if err != nil {
 		t.Fatalf("ReconcileCollectorInstances() error = %v, want nil", err)
+	}
+	if got, want := len(db.queries), 1; got != want {
+		t.Fatalf("query count = %d, want %d (one canonical read)", got, want)
+	}
+	if db.queries[0].query != canonicalCollectorConfigurationsQuery {
+		t.Fatalf("first read = %s, want the canonical configuration read", db.queries[0].query)
+	}
+	if got, ok := db.queries[0].args[0].([]string); !ok || len(got) != 1 || got[0] != `{"provider":"github","scan_interval":"15m"}` {
+		t.Fatalf("canonical read args = %#v, want the materialized document", db.queries[0].args)
 	}
 	if got, want := len(db.execs), 2; got != want {
 		t.Fatalf("exec count = %d, want %d", got, want)
@@ -41,8 +56,43 @@ func TestWorkflowControlStoreReconcileCollectorInstancesUpsertsAndDeactivates(t 
 	if !strings.Contains(db.execs[0].query, "INSERT INTO collector_instances") {
 		t.Fatalf("first query missing collector_instances upsert: %s", db.execs[0].query)
 	}
+	args := db.execs[0].args
+	if args[7] != canonical {
+		t.Fatalf("configuration arg = %v, want the canonical text %q", args[7], canonical)
+	}
+	if args[9] != false {
+		t.Fatalf("extension_hosted arg = %v, want false", args[9])
+	}
+	if got, want := args[10], (sql.NullInt64{Int64: int64(15 * time.Minute), Valid: true}); got != want {
+		t.Fatalf("scan_interval_ns arg = %v, want %v", got, want)
+	}
+	if args[11] != CollectorInstanceProjectionVersion {
+		t.Fatalf("projection_version arg = %v, want %d", args[11], CollectorInstanceProjectionVersion)
+	}
+	if got, ok := args[12].([]byte); !ok || string(got) != string(collectorInstanceConfigurationSHA256(canonical)) {
+		t.Fatalf("projection_source_sha256 arg = %x, want the digest of the canonical text", args[12])
+	}
 	if !strings.Contains(db.execs[1].query, "UPDATE collector_instances") {
 		t.Fatalf("second query missing collector_instances deactivate: %s", db.execs[1].query)
+	}
+}
+
+func TestWorkflowControlStoreReconcileCollectorInstancesRefusesShortCanonicalRead(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{
+		rows: [][]any{{int64(1), `{}`, sql.NullString{}}},
+	}}}
+	store := NewWorkflowControlStore(db)
+	err := store.ReconcileCollectorInstances(context.Background(), time.Now(), []workflow.DesiredCollectorInstance{
+		{InstanceID: "a", CollectorKind: scope.CollectorGit, Mode: workflow.CollectorModeContinuous, Enabled: true},
+		{InstanceID: "b", CollectorKind: scope.CollectorGit, Mode: workflow.CollectorModeContinuous, Enabled: true},
+	})
+	if err == nil {
+		t.Fatal("ReconcileCollectorInstances() error = nil, want a refusal when the canonical read returns fewer rows")
+	}
+	if len(db.execs) != 0 {
+		t.Fatalf("exec count = %d, want no write after a short canonical read", len(db.execs))
 	}
 }
 

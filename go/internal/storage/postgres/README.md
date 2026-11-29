@@ -62,6 +62,12 @@ the two retirement mechanisms, and the index/pointer-bounded retraction shape â€
 `retirement_retract_proof_test.go` in `internal/reducer`.
 Operator retirement also removes the repository's derived scopes and refuses a scan still in flight:
 [`derived-scope-retirement.md`](derived-scope-retirement.md) (#10054).
+`ReconcileCollectorInstances` also writes the typed `extension_hosted` and scan
+interval projection of each configuration, `ReconcilePublicAdvisoryRegistrations`
+sends the same projection so migration 368's protected reconcile writes it on
+public-advisory-owned rows, and `RepairCollectorInstanceProjections` repairs rows
+another writer left stale, so a satellite reader never needs `configuration`:
+[`terminal-failure-acknowledgement.md`](terminal-failure-acknowledgement.md) (#11715).
 
 High-signal invariants for this package:
 

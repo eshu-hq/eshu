@@ -22,6 +22,13 @@ var _ coordinator.SlotProgressStore = (*postgres.WorkflowControlStore)(nil)
 // compile time too.
 var _ coordinator.BaselinePlanStore = (*postgres.WorkflowControlStore)(nil)
 
+// The production store must repair the collector_instances projection
+// (#11715): the coordinator finds the repairer by type assertion, so a dropped
+// method would silently stop the repair and leave the satellite
+// collector-failure reader refusing rows. This assertion fails the build
+// instead.
+var _ coordinator.CollectorInstanceProjectionRepairer = (*postgres.WorkflowControlStore)(nil)
+
 // newWorkflowControlStore constructs the workflow coordinator's
 // WorkflowControlStore and wires the shared meter-provider instruments and
 // the per-component quota lookup (#8471) onto it. Extracted from run() so

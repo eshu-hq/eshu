@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -25,11 +26,45 @@ type publicAdvisoryDesiredInstance struct {
 	ClaimsEnabled bool            `json:"claims_enabled"`
 	DisplayName   string          `json:"display_name"`
 	Configuration json.RawMessage `json:"configuration"`
+	// Projection is the #11715 projection Go derives from the canonical
+	// configuration text. Migration 368 stores it on the owned row, which the
+	// 254 fence hides from the coordinator's own upsert and repair sweep, and
+	// leaves it out of the policy fingerprint.
+	Projection publicAdvisoryProjection `json:"projection"`
+}
+
+// publicAdvisoryProjection is the projection object of one payload element.
+// ScanIntervalNS encodes as null when the interval is unset or unreadable.
+type publicAdvisoryProjection struct {
+	ExtensionHosted bool   `json:"extension_hosted"`
+	ScanIntervalNS  *int64 `json:"scan_interval_ns"`
+	Version         int    `json:"version"`
+	SourceSHA256    string `json:"source_sha256"`
+}
+
+// newPublicAdvisoryProjection derives the payload projection from one
+// document as PostgreSQL stores it, with the derivation the ordinary upsert
+// and the repair sweep use.
+func newPublicAdvisoryProjection(configuration canonicalCollectorConfiguration) publicAdvisoryProjection {
+	derived := deriveCollectorInstanceProjection(configuration.text, configuration.scanInterval)
+	projection := publicAdvisoryProjection{
+		ExtensionHosted: derived.extensionHosted,
+		Version:         CollectorInstanceProjectionVersion,
+		SourceSHA256:    hex.EncodeToString(collectorInstanceConfigurationSHA256(configuration.text)),
+	}
+	if interval := derived.scanIntervalNanoseconds(); interval.Valid {
+		projection.ScanIntervalNS = &interval.Int64
+	}
+	return projection
 }
 
 // ReconcilePublicAdvisoryRegistrations atomically changes protected public
 // advisory ownership and the corresponding collector configurations. The
 // database compares a monotonic desired revision before changing any row.
+// Each element carries its Go-derived collector_instances projection (#11715),
+// read from PostgreSQL's canonical text before the transaction opens; the
+// database stores it only on a row that is not current and whose stored
+// configuration hashes to the same digest.
 func (s *WorkflowControlStore) ReconcilePublicAdvisoryRegistrations(
 	ctx context.Context, request workflow.PublicAdvisoryPolicyReconcile,
 ) error {
@@ -41,14 +76,23 @@ func (s *WorkflowControlStore) ReconcilePublicAdvisoryRegistrations(
 	}
 	instances := append([]workflow.DesiredCollectorInstance(nil), request.Instances...)
 	sort.Slice(instances, func(i, j int) bool { return instances[i].InstanceID < instances[j].InstanceID })
-	desired := make([]publicAdvisoryDesiredInstance, 0, len(instances))
+	documents := make([]string, 0, len(instances))
 	for _, instance := range instances {
+		documents = append(documents, instance.Configuration)
+	}
+	canonical, err := canonicalizeCollectorConfigurations(ctx, s.database, documents)
+	if err != nil {
+		return fmt.Errorf("reconcile public advisories: %w", err)
+	}
+	desired := make([]publicAdvisoryDesiredInstance, 0, len(instances))
+	for i, instance := range instances {
 		desired = append(desired, publicAdvisoryDesiredInstance{
 			InstanceID: instance.InstanceID, CollectorKind: string(instance.CollectorKind),
 			Mode: string(instance.Mode), Enabled: instance.Enabled,
 			Bootstrap: instance.Bootstrap, ClaimsEnabled: instance.ClaimsEnabled,
 			DisplayName:   instance.DisplayName,
 			Configuration: json.RawMessage(instance.Configuration),
+			Projection:    newPublicAdvisoryProjection(canonical[i]),
 		})
 	}
 	encoded, err := json.Marshal(desired)
