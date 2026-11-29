@@ -165,7 +165,8 @@ func cloneArgs(seed map[string]any, drop string) map[string]any {
 // handler first under profile, then one handler of each type the no-store
 // probes build. A non-production profile is the second wiring
 // state: it also turns the supply chain winners read gate on, so every supply
-// chain request shape is replayed with the gate off and on.
+// chain request shape is replayed with the gate off and on, and sets the status
+// handler's Governance and NarrationPosture.
 func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile querycontract.QueryProfile) []mounter {
 	return append([]mounter{
 		wiredCodeHandler(sql, graph, profile), wiredRegistryHandler(sql, graph), wiredInfraHandler(sql, graph),
@@ -174,6 +175,7 @@ func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile que
 		wiredEvidenceHandler(sql, graph), wiredContentHandler(sql), wiredLanguageHandler(sql, graph),
 		wiredIaCHandler(sql, graph), wiredServiceCatalogHandler(sql), wiredSemanticSearchHandler(sql),
 		wiredSupplyChainHandler(sql, graph, profile != ""), wiredCICDHandler(sql), wiredSecretsIAMHandler(sql, graph),
+		wiredStatusHandlerState(sql, graph, profile != ""),
 	}, noStoreReplayBuilders(sql, graph, profile != "")...)
 }
 

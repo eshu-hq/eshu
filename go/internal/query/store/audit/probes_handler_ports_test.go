@@ -104,6 +104,7 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.SecretsIAMHandler](): {literal: "SecretsIAMHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}},
+	reflect.TypeFor[query.StatusHandler](): {literal: "StatusHandler", omitted: map[string]string{"Profile": profileNotAStore, "Governance": statusGovernanceNotAStore}, unset: map[string]string{"NarrationPosture": statusNarrationPostureUnset}},
 }
 
 // productionPorts parses the composition-root files and returns, per handler

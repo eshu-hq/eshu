@@ -391,6 +391,8 @@ other. `TestNoStoreRuleCatchesEachPlantedRead`,
 and `TestToolReplayHoldsStatusFixedToZeroReads` are the seeded pairs. They
 plant a route that reads only after a graph hit, only under a scoped grant, or
 only in the second wiring state, and each fails in exactly those variants.
+StatusHandler routes read the status snapshot, so they declare its tables and
+take ordinary probes (`probes_handler_l2_status_test.go`).
 
 ## Waivers
 
