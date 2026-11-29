@@ -8,9 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
+
+// subreaperChildEnv marks a re-executed test binary that hosts exactly one
+// subreaper test, isolated from every other test in the package.
+const subreaperChildEnv = "ESHU_RUNTIME_SUBREAPER_TEST_CHILD"
 
 // requireLinuxSubreaper skips tests that need Linux /proc reparenting and
 // prctl subreaper semantics. orphaned grandchildren reparent to init on other
@@ -20,6 +25,39 @@ func requireLinuxSubreaper(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("orphan zombie reaping needs Linux /proc and subreaper semantics")
 	}
+}
+
+// inIsolatedSubreaperProcess reports whether the caller is the isolated child
+// and should run its test body. In the parent it re-executes the test binary
+// for t.Name() alone, relays the child's pass, skip, or failure, and returns
+// false.
+//
+// PR_SET_CHILD_SUBREAPER is process-wide and permanent, so enabling it in the
+// shared test binary makes every later test's orphaned grandchildren (for
+// example the 180 group-killed sleeps of
+// TestNewProcessGroupCommandKillsChildForkedDuringCancel on the next -count
+// iteration) reparent to the test process as unreaped zombies. A test that
+// asserts an exact reap count must therefore own the whole process (#11787).
+func inIsolatedSubreaperProcess(t *testing.T) bool {
+	t.Helper()
+	if os.Getenv(subreaperChildEnv) == "1" {
+		return true
+	}
+	name := t.Name()
+	cmd := exec.Command(os.Args[0],
+		"-test.run=^"+name+"$", "-test.count=1", "-test.v", "-test.timeout=60s")
+	cmd.Env = append(os.Environ(), subreaperChildEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	switch {
+	case err != nil:
+		t.Fatalf("isolated %s child failed: %v\n%s", name, err, out)
+	case strings.Contains(string(out), "--- PASS: "+name+" ("):
+	case strings.Contains(string(out), "--- SKIP: "+name+" ("):
+		t.Skipf("isolated %s child skipped:\n%s", name, out)
+	default:
+		t.Fatalf("isolated child did not run %s:\n%s", name, out)
+	}
+	return false
 }
 
 // spawnAbandonedGrandchild starts a shell that backgrounds a short sleep and
@@ -71,9 +109,12 @@ func drainOrphans(t *testing.T, minAge time.Duration) {
 // TestOrphanReaperReapsAbandonedZombie is the regression for the QA pids
 // exhaustion: every git fetch orphaned one git grandchild that no os/exec Cmd
 // tracked, and PID 1 never reaped it. The reaper must reap exactly the zombie
-// the test abandons.
+// the test abandons, which it can only assert in a process it owns alone.
 func TestOrphanReaperReapsAbandonedZombie(t *testing.T) {
 	requireLinuxSubreaper(t)
+	if !inIsolatedSubreaperProcess(t) {
+		return
+	}
 	if err := EnableChildSubreaper(nil); err != nil {
 		t.Skipf("PR_SET_CHILD_SUBREAPER unavailable: %v", err)
 	}
@@ -103,6 +144,9 @@ func TestOrphanReaperReapsAbandonedZombie(t *testing.T) {
 // legitimately tracked child whose waiter has not run yet.
 func TestOrphanReaperHonorsMinAge(t *testing.T) {
 	requireLinuxSubreaper(t)
+	if !inIsolatedSubreaperProcess(t) {
+		return
+	}
 	if err := EnableChildSubreaper(nil); err != nil {
 		t.Skipf("PR_SET_CHILD_SUBREAPER unavailable: %v", err)
 	}
