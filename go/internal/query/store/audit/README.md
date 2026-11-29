@@ -183,8 +183,22 @@ it. The routes come from two sources, neither kept by hand:
   shows up as a failure.
 
 `serve` reads the route pattern each probe request matched from the mux itself.
-The guard fails on a required route no probe drives, on a probe filed under a
-capability its route does not serve, and on a stale exemption. A capability with
+The guard fails on a required route no probe drives, on a probe request that
+matched no route, on a probe filed under a capability its route does not
+serve, and on a stale exemption. A probe of capability X on route R is filed
+correctly when R is required of X or when one of X's own matrix MCP tools
+dispatches to R through the production router (`toolServedRoutes`, the same
+requests the tool leg above sends, passed to `routeCoverageProblems` as an
+input). The symbol graph capabilities need this: their tools reach the language
+query and code relationship routes, which the source credits to other
+capabilities. The requirement does not change, so a probe of a tool route
+never stands in for a required route it does not drive. Such a probe must also
+read within the declaration of every capability the source credits with R
+whose probes count, each checked on its own (`crossDeclarationProblems`). A
+failure there is fixed by resolving which capability answers R, never by
+weakening the check. `TestRouteGuardAcceptsAProbeOnItsOwnToolRoute`,
+`TestCrossDeclarationCatchesACreditedCapabilityThatOmitsTheRead` and
+`TestToolServedRoutesDeriveFromTheProductionRouter` are the seeded pairs. A capability with
 a route or a request shape that cannot be probed honestly stays waived and is
 listed in `partialHandlerCapabilities` with the reason. Its probes still run the
 honesty audit but do not count as coverage. Today that is:
@@ -275,7 +289,8 @@ The route guard checks which routes a capability's probes drive. It does not
 check what each route reads for the request shapes the MCP tools actually send.
 `TestHandlerProbedCapabilitiesReadOnlyDeclaredStores` closes that gap
 (`probes_tool_replay_test.go`). For every capability whose handler probes count
-as coverage, it dispatches each MCP tool through the production router. The
+as coverage, including one whose probes drive only its tool-served routes, it
+dispatches each MCP tool through the production router. The
 arguments are the router's `RouteProbeArguments` (the example map, the
 stand-in map whose `repo_id` is the name selector `"<repo_id>"`, and the
 empty map), plus each schema enum value and boolean, and a later page offset

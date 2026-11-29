@@ -82,3 +82,9 @@ Read `doc.go` and `README.md` first.
 - A tool route the source credits only to a waived or partial capability is
   required of the tool's own capability. Probe it there or keep that
   capability waived.
+- A probe may sit on a route its capability's own matrix tool dispatches to
+  (`toolServedRoutes`) although the source credits that route to another
+  capability. Its reads must then fit every credited capability whose probes
+  count (`crossDeclarationProblems`). Fix a failure by resolving which
+  capability answers the route; never weaken the check or pass a tool-served
+  set with the empty pattern.

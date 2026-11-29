@@ -192,7 +192,7 @@ func TestSectionRouteGuardsCatchEachPlantedFailure(t *testing.T) {
 	if got := sectionRouteProblems(sectionRoutes, src.holders, required, probed, variants); len(got) != 0 {
 		t.Fatalf("GREEN: the section pins fail on the real tree: %v", got)
 	}
-	if got := routeCoverageProblems(required, probed, partialHandlerCapabilities, routeCoverageAllowances(), blocked); len(got) != 0 {
+	if got := routeCoverageProblems(required, toolServedRoutes(t), probed, partialHandlerCapabilities, routeCoverageAllowances(), blocked); len(got) != 0 {
 		t.Fatalf("GREEN: the route guard fails on the real tree: %v", got)
 	}
 
@@ -248,14 +248,14 @@ func TestSectionRouteGuardsCatchEachPlantedFailure(t *testing.T) {
 	stale := routeCoverageAllowances()
 	stale[capability]["GET /api/v0/planted/section"] = "planted"
 	want := capability + ": exemption for GET /api/v0/planted/section is stale"
-	if got := routeCoverageProblems(required, probed, partialHandlerCapabilities, stale, blocked); !slices.ContainsFunc(got,
+	if got := routeCoverageProblems(required, toolServedRoutes(t), probed, partialHandlerCapabilities, stale, blocked); !slices.ContainsFunc(got,
 		func(p string) bool { return strings.HasPrefix(p, want) }) {
 		t.Errorf("RED stale entry: want %q, got %v", want, got)
 	}
 	missing := routeCoverageAllowances()
 	delete(missing[capability], intelligenceReportRoute)
 	want = capability + ": no probe drives " + intelligenceReportRoute
-	if got := routeCoverageProblems(required, probed, partialHandlerCapabilities, missing, blocked); !slices.ContainsFunc(got,
+	if got := routeCoverageProblems(required, toolServedRoutes(t), probed, partialHandlerCapabilities, missing, blocked); !slices.ContainsFunc(got,
 		func(p string) bool { return strings.HasPrefix(p, want) }) {
 		t.Errorf("RED missing entry: want %q, got %v", want, got)
 	}

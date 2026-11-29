@@ -80,16 +80,28 @@ var scannerContractExemption = map[string]string{
 // capability id) or when one of the capability's matrix tools dispatches to it
 // through the MCP router and no capability the source credits with the route
 // drives it with probes that count (a waived or partial capability's probes do
-// not). A probed route the source does not attribute to the capability fails
-// too, so a probe cannot be filed under the wrong capability.
+// not). A probed route that is neither required of the capability nor
+// dispatched to by one of its own matrix tools (toolServedRoutes) fails, so a
+// probe cannot be filed under the wrong capability. A probe on such a
+// tool-served route that the source credits to other capabilities must also
+// read within the declaration of every credited capability whose probes count
+// (crossDeclarationProblems).
 func TestHandlerProbesCoverEveryCapabilityRoute(t *testing.T) {
-	probed := probedCapabilityRoutes(handlerProbes())
-	required, toolProblems := requiredCapabilityRoutes(t, countedRoutes(probed, partialHandlerCapabilities))
+	probes := handlerProbes()
+	probed := probedCapabilityRoutes(probes)
+	counted := countedRoutes(probed, partialHandlerCapabilities)
+	required, toolProblems := requiredCapabilityRoutes(t, counted)
 	for _, problem := range toolProblems {
 		t.Error(problem)
 	}
-	blocked := shapeBlockedCapabilities(t, declaredStores(t))
-	for _, problem := range routeCoverageProblems(required, probed, partialHandlerCapabilities, routeCoverageAllowances(), blocked) {
+	declared := declaredStores(t)
+	served := toolServedRoutes(t)
+	blocked := shapeBlockedCapabilities(t, declared)
+	for _, problem := range routeCoverageProblems(required, served, probed, partialHandlerCapabilities, routeCoverageAllowances(), blocked) {
+		t.Error(problem)
+	}
+	credits := sourceRoutesForMatrix(t).byCapability
+	for _, problem := range crossDeclarationProblems(declared, credits, counted, served, toolRouteReads(probes, credits, served)) {
 		t.Error(problem)
 	}
 }
@@ -136,6 +148,35 @@ func requiredCapabilityRoutes(t *testing.T, counted map[string]map[string]bool) 
 	drivenByCredited := func(pattern string) bool {
 		return slices.ContainsFunc(credited[pattern], func(capability string) bool { return counted[capability][pattern] })
 	}
+	var problems []string
+	for _, d := range capabilityToolDispatches(matrix, src) {
+		switch {
+		case d.pattern == "":
+			problems = append(problems, fmt.Sprintf("tool %s of %s dispatches %s %s, which no Mount in the loaded source registers: add its package to routeSourcePackages",
+				d.tool, d.capability, d.method, d.path))
+		case !required[d.capability][d.pattern] && !drivenByCredited(d.pattern):
+			if required[d.capability] == nil {
+				required[d.capability] = map[string]bool{}
+			}
+			required[d.capability][d.pattern] = true
+		}
+	}
+	return required, problems
+}
+
+// toolDispatch is one HTTP request a capability's matrix MCP tool sends
+// through the production router, and the source route pattern it lands on
+// (empty when no loaded Mount registers it).
+type toolDispatch struct {
+	capability, tool, method, path, pattern string
+}
+
+// capabilityToolDispatches dispatches every registered MCP tool of every
+// matrix capability with the router's own probe arguments (toolRequests) and
+// resolves each request against the routes the source registers. Requests
+// with an empty path id are dropped: dispatch refuses them before any route
+// runs.
+func capabilityToolDispatches(matrix capabilitycatalog.Matrix, src sourceRoutes) []toolDispatch {
 	mux := http.NewServeMux()
 	for _, pattern := range src.patterns {
 		mux.HandleFunc(pattern, func(http.ResponseWriter, *http.Request) {})
@@ -144,7 +185,7 @@ func requiredCapabilityRoutes(t *testing.T, counted map[string]map[string]bool) 
 	for _, tool := range mcp.ReadOnlyTools() {
 		schemas[tool.Name] = tool.InputSchema
 	}
-	var problems []string
+	var out []toolDispatch
 	for _, capability := range matrix.Capabilities {
 		for _, tool := range capability.Tools {
 			schema, ok := schemas[tool]
@@ -153,23 +194,14 @@ func requiredCapabilityRoutes(t *testing.T, counted map[string]map[string]bool) 
 			}
 			for _, req := range toolRequests(tool, schema) {
 				if strings.HasSuffix(req.URL.Path, "/") || strings.Contains(req.URL.Path, "//") {
-					continue // an empty path id; dispatch refuses it before the route runs
+					continue
 				}
 				_, pattern := mux.Handler(req)
-				switch {
-				case pattern == "":
-					problems = append(problems, fmt.Sprintf("tool %s of %s dispatches %s %s, which no Mount in the loaded source registers: add its package to routeSourcePackages",
-						tool, capability.Capability, req.Method, req.URL.Path))
-				case !required[capability.Capability][pattern] && !drivenByCredited(pattern):
-					if required[capability.Capability] == nil {
-						required[capability.Capability] = map[string]bool{}
-					}
-					required[capability.Capability][pattern] = true
-				}
+				out = append(out, toolDispatch{capability.Capability, tool, req.Method, req.URL.Path, pattern})
 			}
 		}
 	}
-	return required, problems
+	return out
 }
 
 // toolRequests dispatches one MCP tool through the production router with each
@@ -210,13 +242,16 @@ func probedCapabilityRoutes(probes []handlerProbe) map[string]map[string]bool {
 
 // routeCoverageProblems is the route coverage rule as a pure function, so the
 // seeded test can plant each failure. For every probed capability it reports a
-// required route no probe drives (unless exempted), a probed route the
-// capability does not require, a stale or misplaced exemption, and a partial
+// required route no probe drives (unless exempted), a probe request that
+// matched no registered route, a probed route the capability neither requires
+// nor reaches through one of its own matrix tools (toolServed, an explicit
+// input: capability to the route patterns its tools dispatch to), a stale or
+// misplaced exemption, and a partial
 // capability with no undriven route left whose tool replay is clean too
 // (shapeBlocked names the partial capabilities whose replayed tool requests
 // still fail, so a request shape, not a route, can be the reason). A partial
 // capability's undriven routes are its reason, not a failure.
-func routeCoverageProblems(required, probed map[string]map[string]bool, partial map[string]string, exempt map[string]map[string]string, shapeBlocked map[string]bool) []string {
+func routeCoverageProblems(required, toolServed, probed map[string]map[string]bool, partial map[string]string, exempt map[string]map[string]string, shapeBlocked map[string]bool) []string {
 	var problems []string
 	for _, capability := range sortedKeys(probed) {
 		var missing []string
@@ -226,8 +261,12 @@ func routeCoverageProblems(required, probed map[string]map[string]bool, partial 
 			}
 		}
 		for _, route := range sortedKeys(probed[capability]) {
-			if !required[capability][route] {
-				problems = append(problems, fmt.Sprintf("%s: a probe drives %s, which the source does not attribute to it", capability, route))
+			switch {
+			case route == "":
+				problems = append(problems, fmt.Sprintf("%s: a probe request matched no registered route", capability))
+			case !required[capability][route] && !toolServed[capability][route]:
+				problems = append(problems, fmt.Sprintf("%s: a probe drives %s, which the source does not attribute to it "+
+					"and none of its matrix tools dispatches to", capability, route))
 			}
 		}
 		_, isPartial := partial[capability]
