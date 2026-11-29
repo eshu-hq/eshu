@@ -52,7 +52,7 @@ func (m SupplyChainImpactWinnersMaintainer) emitResweepSkipped(ctx context.Conte
 		in.SupplyChainImpactWinnersResweepSkipped.Add(ctx, 1)
 	}
 	if m.Logger != nil {
-		m.Logger.InfoContext(ctx, "supply chain impact winners resweep skipped: another resweep is in flight")
+		m.Logger.InfoContext(ctx, "supply chain impact winners resweep skipped: another resweep is in flight or the supports gate is closed")
 	}
 }
 

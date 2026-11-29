@@ -362,7 +362,7 @@ and `sub_signal_rekey_rows_tombstoned`.
 | `supply chain impact winners resweep committed` | info log | none | The same four counts plus `path`, `identifiers`, `keys`, `duration_seconds` and `previous_watermark_age_seconds` (`-1` for the first resweep). |
 | `supply chain impact winners audit found stale keys` | warn log | none | The audit queued `repairs` stale keys, with `read_seconds` and `duration_seconds`. Carries no key, scope or CVE. |
 | `supply chain impact winners dirty log stats read failed` | warn log | none | The read behind the two dirty-log gauges failed; they keep the last sample. |
-| `supply chain impact winners resweep skipped: another resweep is in flight` | info log | none | The skip the counter counts. |
+| `supply chain impact winners resweep skipped: another resweep is in flight or the supports gate is closed` | info log | none | The skip the counter counts. |
 | `supply chain impact winners resweep failed` | error log | none | The wrapped cause: lease claim, statement, commit, or lease release. |
 | `supply chain impact winners watermark read failed` | warn log | none | The read behind the age gauge failed. The gauge keeps aging the last watermark it saw. |
 

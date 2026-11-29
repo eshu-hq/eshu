@@ -151,7 +151,9 @@ type SupplyChainImpactWinnersResweep struct {
 	TriggerCaptured WinnersTriggerCaptured
 	// Bounded is true when a keyed tick stopped at the chunk bound
 	// (post-expansion identifiers per transaction, #9805, or the
-	// scanned-copies budget, Dec 6(ii)) with dirty-log rows still queued. A
+	// scanned-copies budget, Dec 6(ii)) with dirty-log rows still queued, or
+	// when a bounded full sweep finished with rows still queued (the next
+	// tick then runs at once). A
 	// bounded tick commits the chunk it recomputed and stamps the horizon
 	// over the rows it leaves queued (#10706), so the gauge still advances
 	// on it. Remaining is the dirty-log depth the tick left;
