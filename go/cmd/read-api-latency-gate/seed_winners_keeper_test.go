@@ -46,8 +46,12 @@ func (s *winnersStandIn) ResweepWinnersKeyed(context.Context) (supplychaincore.S
 	if s.tickErr != nil {
 		return supplychaincore.SupplyChainImpactWinnersResweep{}, s.tickErr
 	}
+	// Production stamps whenever the claim is won: an idle or drained tick stamps its tick
+	// clock, and a bounded tick stamps the horizon over the rows left queued, so a bounded
+	// result carries a NON-zero watermark (ResweepWinnersKeyed, admitted == 0 branch). Only a
+	// skipped tick (claim lost, or stood down) stamps nothing and returns the zero watermark.
 	result := s.tick
-	if !result.Skipped && !result.Bounded {
+	if !result.Skipped {
 		s.watermark = s.clock
 		result.Watermark = s.clock
 	}
@@ -146,20 +150,38 @@ func TestWinnersKeeperIntervalLeavesHeadroomInTheWindow(t *testing.T) {
 	}
 }
 
+// fixedTicker is a keyed tick that returns one scripted result, untouched.
+type fixedTicker supplychaincore.SupplyChainImpactWinnersResweep
+
+func (f fixedTicker) ResweepWinnersKeyed(context.Context) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
+	return supplychaincore.SupplyChainImpactWinnersResweep(f), nil
+}
+
 // TestWinnersWatermarkKeeperRefusesATickThatDidNotStamp fails the sweep instead of measuring a
-// 503: a failed, skipped, or bounded tick leaves the watermark where it was.
+// 503. Every case is pinned by its own error text, and the skipped and bounded results carry a
+// NON-zero watermark, so the zero-watermark case cannot answer for either: a production
+// bounded tick stamps the horizon over the rows it left queued (the stand-in does the same),
+// and the skipped result is scripted with a watermark so only the Skipped guard can fire.
 func TestWinnersWatermarkKeeperRefusesATickThatDidNotStamp(t *testing.T) {
 	t.Parallel()
-	for name, standIn := range map[string]*winnersStandIn{
-		"error":   {tickErr: errors.New("boom")},
-		"skipped": {tick: supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true}},
-		"bounded": {tick: supplychaincore.SupplyChainImpactWinnersResweep{Bounded: true, Remaining: 3}},
+	start := time.Date(2026, 11, 29, 6, 39, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name   string
+		ticker winnersKeyedTicker
+		want   string
+	}{
+		{"error", &winnersStandIn{clock: start, tickErr: errors.New("boom")}, "keyed tick: boom"},
+		{"skipped", fixedTicker{Skipped: true, StoodDown: true, Watermark: start}, "the keyed tick skipped (stood_down=true)"},
+		{"bounded", &winnersStandIn{clock: start, tick: supplychaincore.SupplyChainImpactWinnersResweep{Bounded: true, Remaining: 3}}, "bounded and left 3 rows queued"},
+		{"no watermark", fixedTicker{}, "committed no watermark"},
 	} {
-		keeper := newWinnersWatermarkKeeper(standIn, nil)
-		keeper.now = standIn.now
+		keeper := newWinnersWatermarkKeeper(tc.ticker, nil)
 		err := keeper.beforeRoute(context.Background())
-		if err == nil || !strings.Contains(err.Error(), "winners watermark keeper") {
-			t.Fatalf("%s tick: beforeRoute = %v, want a keeper error", name, err)
+		if err == nil || !strings.Contains(err.Error(), "winners watermark keeper") || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("%s tick: beforeRoute = %v, want a keeper error containing %q", tc.name, err, tc.want)
+		}
+		if keeper.ticks != 0 {
+			t.Fatalf("%s tick counted as a stamp", tc.name)
 		}
 	}
 }

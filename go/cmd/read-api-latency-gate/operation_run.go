@@ -129,6 +129,9 @@ func validateRunOptions(opts runOptions) error {
 	if opts.coverage.scopedTokensFile != "" && opts.coverage.grantedAPIKey == "" {
 		return fmt.Errorf("-scoped-tokens-file needs -granted-api-key: the registry grants that key")
 	}
+	if opts.coverage.scopedTokensFile != "" && opts.skipSeed {
+		return fmt.Errorf("-scoped-tokens-file is written by the seed and -skip-seed skips it: drop one of them")
+	}
 	if err := validateOperationOptions(opts); err != nil {
 		return err
 	}

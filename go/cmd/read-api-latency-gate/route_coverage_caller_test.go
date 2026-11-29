@@ -89,3 +89,20 @@ func TestValidateRunOptionsNeedsAGrantedKeyForTheRegistry(t *testing.T) {
 		t.Fatalf("validateRunOptions = %v, want the missing granted key named", err)
 	}
 }
+
+// TestValidateRunOptionsRefusesAScopedTokensFileWithSkipSeed fails loudly instead of ignoring
+// the flag: the registry is written by the seed, so a run that skips the seed would sweep with
+// no granted caller and the supports_grant label would read as unreachable.
+func TestValidateRunOptionsRefusesAScopedTokensFileWithSkipSeed(t *testing.T) {
+	t.Parallel()
+
+	opts := runOptions{postgresDSN: "postgres://x", skipSeed: true, coverage: coverageSettings{scopedTokensFile: "/x.json", grantedAPIKey: "k"}}
+	if err := validateRunOptions(opts); err == nil || !strings.Contains(err.Error(), "-scoped-tokens-file") || !strings.Contains(err.Error(), "-skip-seed") {
+		t.Fatalf("validateRunOptions = %v, want -scoped-tokens-file and -skip-seed named", err)
+	}
+	opts.skipSeed = false
+	opts.winnersFactCount = 1
+	if err := validateRunOptions(opts); err != nil && strings.Contains(err.Error(), "-scoped-tokens-file") {
+		t.Fatalf("a seeding run with a scoped tokens file was refused: %v", err)
+	}
+}

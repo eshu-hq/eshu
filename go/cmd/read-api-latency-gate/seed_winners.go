@@ -378,7 +378,7 @@ func (k *winnersWatermarkKeeper) beforeRoute(ctx context.Context) error {
 	case result.Skipped:
 		return fmt.Errorf("winners watermark keeper: the keyed tick skipped (stood_down=%t): another resweep holds the lock or a newer contract is stored, and no reducer runs beside this gate", result.StoodDown)
 	case result.Bounded:
-		return fmt.Errorf("winners watermark keeper: the keyed tick left %d dirty-log rows queued: something is writing impact facts beside the gate", result.Remaining)
+		return fmt.Errorf("winners watermark keeper: the keyed tick was bounded and left %d rows queued (dirty-log rows or staged marks): something is writing impact facts beside the gate, or a bounded collapse left staged marks", result.Remaining)
 	case result.Watermark.IsZero():
 		return fmt.Errorf("winners watermark keeper: the keyed tick committed no watermark")
 	}
@@ -391,7 +391,9 @@ func (k *winnersWatermarkKeeper) beforeRoute(ctx context.Context) error {
 }
 
 // winnersKeeperOpener is how sweepWithCoverage opens the winners leg's keeper; a test swaps it
-// for a stand-in to prove the winners leg wires the keeper into both sweeps.
+// for a stand-in. TestSweepWithCoverageWiresTheKeeperOnTheWinnersLeg proves the generic sweep
+// runs the keeper and TestSweepWithCoverageRunsTheKeeperInTheCoverageSweep proves the coverage
+// sweep does.
 var winnersKeeperOpener = openWinnersWatermarkKeeper
 
 // openWinnersWatermarkKeeper opens a database/sql handle for the production winners store (it
