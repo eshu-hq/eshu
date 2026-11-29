@@ -75,6 +75,9 @@ func TestAdminMutationConsumerLive(t *testing.T) {
 	t.Run("probe", func(t *testing.T) {
 		requireVerdict(ctx, t, opPool, op.Grants, coreserve.AdminMutationSchemaCompatible)
 		requireVerdict(ctx, t, auditPool, coreserve.GovernanceAuditAppendGrants(), coreserve.AdminMutationSchemaCompatible)
+		// Role separation through the exported surface: the operation role is
+		// not the audit role, so it does not satisfy the audit manifest.
+		requireVerdict(ctx, t, opPool, coreserve.GovernanceAuditAppendGrants(), coreserve.AdminMutationSchemaIncompatible)
 		report := requireVerdict(ctx, t, barePool, op.Grants, coreserve.AdminMutationSchemaIncompatible)
 		missing := 0
 		for _, f := range report.Findings {

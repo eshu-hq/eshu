@@ -89,8 +89,9 @@ func AdminMutationSchemaProbeGrants() []AdminMutationGrant {
 // connects to is compatible with grants as the role db connects as: every
 // named schema, table, column, and column type exists with its expected
 // shape, the role holds every privilege the rows grant plus
-// AdminMutationSchemaProbeGrants, and the migration ledger holds every
-// migration embedded at the pinned parent commit.
+// AdminMutationSchemaProbeGrants, every INSERT row's table accepts an insert
+// of only those columns, and the migration ledger holds every migration
+// embedded at the pinned parent commit.
 //
 // It runs at most three fixed SELECT statements in one read-only,
 // repeatable-read transaction that it always rolls back, and it logs

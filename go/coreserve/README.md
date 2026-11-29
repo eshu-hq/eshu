@@ -51,7 +51,9 @@ computes a given auth family.
 
 ## v0.3.0 (tag pending)
 
-v0.3.0 adds 37 names (64 to 101) and changes no v0.2.0 name or signature.
+v0.3.0 adds 38 names (63 in the v0.2.0 tag, 101 here; 64 on main before this
+change, which already carried `NewBoundedConnector`) and changes no v0.2.0
+name or signature.
 No tag is cut by the PR; see Versioning.
 
 - `postgres.go`: `NewBoundedConnector`, a one-line forwarder over core's
