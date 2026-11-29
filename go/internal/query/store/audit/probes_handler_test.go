@@ -35,6 +35,13 @@ type mounter interface{ Mount(*http.ServeMux) }
 // context (an unscoped caller, as in the local profile) unless the probe runs
 // under a scoped grant (probes_handler_scoped_test.go).
 func serve(ctx context.Context, h mounter, target, body string) mounter {
+	return serveAccept(ctx, h, target, body, "")
+}
+
+// serveAccept is serve with the request's Accept header set to accept when it
+// is not empty, so a probe can drive a content-negotiated variant (the Ask
+// route answers an event stream for text/event-stream).
+func serveAccept(ctx context.Context, h mounter, target, body, accept string) mounter {
 	mux := http.NewServeMux()
 	h.Mount(mux)
 	method := http.MethodGet
@@ -48,6 +55,9 @@ func serve(ctx context.Context, h mounter, target, body string) mounter {
 		body = strings.ReplaceAll(body, canonicalProbeRepo, nameProbeRepo)
 	}
 	req := httptest.NewRequestWithContext(requestContext(ctx), method, target, strings.NewReader(body))
+	if accept != "" {
+		req.Header.Set("Accept", accept)
+	}
 	if record, ok := ctx.Value(routeRecorderKey{}).(*[]string); ok {
 		_, pattern := mux.Handler(req)
 		*record = append(*record, pattern)

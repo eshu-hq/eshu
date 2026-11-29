@@ -9,7 +9,8 @@ Read `doc.go` and `README.md` first.
   package, its handler subpackages, and the Postgres stores `serve_router.go`
   wires, and `serviceintelhttp` for the report's section source),
   `querycontract`, `capabilitycatalog`, the MCP root and router (the
-  route coverage guard dispatches matrix tools), and `golang.org/x/tools/go/packages`
+  route coverage guard dispatches matrix tools), `askwiring`, `query/ask` and
+  `semanticprofile` (the delegated Ask probes), and `golang.org/x/tools/go/packages`
   (it type-checks the handler source); the non-test code imports
   only `facts`, `storage/postgres/array`, and `storage/postgres/db`.
 - A new classifier rule needs a seeded RED/GREEN pair in `classify_test.go` or
@@ -69,6 +70,18 @@ Read `doc.go` and `README.md` first.
   variant, with at least one probe per route that drives its 2xx answer. Do
   not use `status_fixed` for a route that reads a status table or the graph,
   and do not exempt a reading route.
+- A capability that declares exactly `[delegated]` must be in the one-entry
+  `delegatedCapabilities` allow-list (a second entry needs a new arbiter
+  ruling) and is probed in `delegatedProbeFamilies`. Its handler is built only
+  through `askwiring.BuildAskHandler` with a fake getenv, a scripted
+  `httptest` provider and the capturing `delegatedInner` handler; never
+  hand-build an Asker in a real probe. An answer probe must dispatch at least
+  one inner request (none means `status_fixed`), each on a registered route
+  and equal to the router's request for its scripted call, and its own routes
+  read nothing. The nil-Asker 503 is a named refusal probe. `TestDelegatedPortPin`
+  replaces the `serve_*.go` port guard for `ask.Handler`: widen its fields or
+  `BuildAskHandler`'s signature only with the probes. `delegateToolsWithoutCapability`
+  lists the read-only tools no capability owns and may only shrink.
 - Every other handler probe sends its request with no auth context and must
   read at least one store. `handlerProbes` derives a variant per grant in
   `scopedGrants` for every probe, and the tool replay sends every request in each auth state; do

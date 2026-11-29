@@ -32,8 +32,13 @@ API, MCP, and console to read. Each entry carries:
 - `capability`, `display_name`, `owner_package`
 - `answering_stores` — the store or stores that answer the capability's
   reads: `graph`, `fact_records_reducer`, `fact_records_collector`,
-  `read_table:<table>`, `content_search`, or `status_fixed`. A capability
-  with no declared store fails `capability-inventory -mode verify`.
+  `read_table:<table>`, `content_search`, `status_fixed`, or `delegated`.
+  `delegated` means the capability's own handler reads no Eshu store. It
+  calls other capabilities' read-only MCP tools in-process, and the owner of
+  each tool declares that read; tools with no capability row yet are tracked
+  in a shrink-only list by the store audit. A `delegated` row declares nothing
+  else, or the matrix fails to load. A capability with no declared store fails
+  `capability-inventory -mode verify`.
 - `maturity` (effective) and `derived_maturity`, with `maturity_reason` for
   overrides
 - `surfaces` — each declared tool classified as `mcp`, `api`, `logical`, or

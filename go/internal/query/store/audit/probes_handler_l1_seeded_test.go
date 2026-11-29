@@ -26,7 +26,8 @@ func TestStorelessRuleSkipsOnlyNoStoreCapabilities(t *testing.T) {
 	ordinary := silent
 	ordinary.capability = "seed.ordinary"
 	probes := append(ordinary.handlerProbes(), silent.handlerProbes()...)
-	got := storelessCapabilityProblems(probes, map[string]bool{seedNoStore: true})
+	got := storelessCapabilityProblems(probes, map[string]bool{seedNoStore: true},
+		map[string][]string{seedNoStore: {statusFixed}, "seed.ordinary": {audit.StoreGraph}})
 	if !slices.ContainsFunc(got, func(p string) bool {
 		return strings.HasPrefix(p, "seed.ordinary: every handler probe classifies to no store")
 	}) {

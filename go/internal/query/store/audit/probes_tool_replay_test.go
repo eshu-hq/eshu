@@ -343,10 +343,11 @@ func probeReplays(replays []toolReplay) []toolReplay {
 // toolReplayProblems is the replay rule as a pure function, so the seeded test
 // can plant each failure: a replayed request that reads a store its tool's
 // capability does not declare (or a read the classifier cannot attribute), any
-// read of a capability that declares only status_fixed, a request no wired
-// handler serves, a tool route whose every replayed shape reads nothing and
-// has no exemption (a status_fixed capability's routes must read nothing and
-// need none), a stale exemption, and an exemption on a status_fixed capability.
+// read of a capability that declares only status_fixed or delegated, a request
+// no wired handler serves, a tool route whose every replayed shape reads
+// nothing and has no exemption (a no-store capability's routes must read
+// nothing and need none), a stale exemption, and an exemption on a no-store
+// capability.
 func toolReplayProblems(declared map[string][]string, replays []toolReplay, exempt map[string]map[string]string) []string {
 	var problems []string
 	readsByRoute := map[string]map[string]int{}
@@ -361,9 +362,9 @@ func toolReplayProblems(declared map[string][]string, replays []toolReplay, exem
 			readsByRoute[r.capability] = map[string]int{}
 		}
 		readsByRoute[r.capability][key] += r.reads
-		if statusFixedOnly(declared[r.capability]) && r.reads > 0 {
-			problems = append(problems, fmt.Sprintf("%s: tool %s request %s %s %s issued %d reads but declares only status_fixed: "+
-				"status_fixed never excuses a recorded read", r.capability, r.tool, r.method, r.target, r.body, r.reads))
+		if token := noStoreToken(declared[r.capability]); token != "" && r.reads > 0 {
+			problems = append(problems, fmt.Sprintf("%s: tool %s request %s %s %s issued %d reads but declares only %s: "+
+				"%s never excuses a recorded read", r.capability, r.tool, r.method, r.target, r.body, r.reads, token, token))
 		}
 		for _, violation := range audit.Undeclared(declared[r.capability], r.used) {
 			problems = append(problems, fmt.Sprintf("%s: tool %s request %s %s %s reads %s but declares %v",
@@ -372,7 +373,7 @@ func toolReplayProblems(declared map[string][]string, replays []toolReplay, exem
 	}
 	for _, capability := range sortedKeys(readsByRoute) {
 		for _, key := range sortedKeys(readsByRoute[capability]) {
-			if readsByRoute[capability][key] == 0 && exempt[capability][key] == "" && !statusFixedOnly(declared[capability]) {
+			if readsByRoute[capability][key] == 0 && exempt[capability][key] == "" && noStoreToken(declared[capability]) == "" {
 				problems = append(problems, fmt.Sprintf("%s: every replayed shape of %s reads nothing; fix the shape or exempt it (toolReplayExemptions)",
 					capability, key))
 			}
@@ -380,9 +381,9 @@ func toolReplayProblems(declared map[string][]string, replays []toolReplay, exem
 	}
 	for _, capability := range sortedKeys(exempt) {
 		for _, key := range sortedKeys(exempt[capability]) {
-			if statusFixedOnly(declared[capability]) {
-				problems = append(problems, fmt.Sprintf("%s: replay exemption for %s names a status_fixed capability, "+
-					"whose tool routes must read nothing anyway; drop it", capability, key))
+			if token := noStoreToken(declared[capability]); token != "" {
+				problems = append(problems, fmt.Sprintf("%s: replay exemption for %s names a %s capability, "+
+					"whose tool routes must read nothing anyway; drop it", capability, key, token))
 				continue
 			}
 			if reads, ok := readsByRoute[capability][key]; !ok || reads > 0 {

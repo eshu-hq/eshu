@@ -121,31 +121,82 @@ func TestAuditCatchesTheHandlerBatchDeclarations(t *testing.T) {
 // no store, and one that reads only structural lifecycle tables classifies to
 // none. Either would leave a capability with a probe and no proof.
 func TestEveryHandlerProbedCapabilityReadsAStore(t *testing.T) {
-	for _, problem := range storelessCapabilityProblems(handlerProbes(), noStoreCapabilities()) {
+	for _, problem := range storelessCapabilityProblems(handlerProbes(), noStoreCapabilities(), declaredStores(t)) {
 		t.Error(problem)
 	}
 }
 
 // storelessCapabilityProblems reports each capability whose every handler
 // probe classifies to no store. noStore names the capabilities a no-store
-// probe drives: their rule is the inverse (read nothing at all), which
-// handlerProbeProblems enforces, so they are skipped here.
-func storelessCapabilityProblems(probes []handlerProbe, noStore map[string]bool) []string {
-	stores := map[string]int{}
+// probe drives and declared holds each capability's matrix declaration;
+// readsAStoreProblem exempts a no-store-probed capability that declares
+// exactly [status_fixed] or [delegated], whose rule is the inverse (read
+// nothing at all) and is enforced by handlerProbeProblems.
+func storelessCapabilityProblems(probes []handlerProbe, noStore map[string]bool, declared map[string][]string) []string {
+	byCapability := map[string][]handlerProbe{}
 	for _, p := range probes {
-		if noStore[p.capability] {
-			continue
-		}
-		used, _ := handlerUsed(p)
-		stores[p.capability] += len(used.Stores)
+		byCapability[p.capability] = append(byCapability[p.capability], p)
 	}
 	var problems []string
-	for _, capability := range sortedKeys(stores) {
-		if stores[capability] == 0 {
-			problems = append(problems, fmt.Sprintf("%s: every handler probe classifies to no store, so the audit proves nothing for it", capability))
+	for _, capability := range sortedKeys(byCapability) {
+		capabilityProbes := byCapability[capability]
+		used := func() audit.Used {
+			union := audit.Used{Stores: map[string]string{}}
+			for _, p := range capabilityProbes {
+				got, _ := handlerUsed(p)
+				for store, statement := range got.Stores {
+					union.Stores[store] = statement
+				}
+			}
+			return union
+		}
+		if problem := readsAStoreProblem(capability, declared[capability], noStore[capability], used); problem != "" {
+			problems = append(problems, problem)
 		}
 	}
 	return problems
+}
+
+// readsAStoreProblem is the reads-a-store rule for one capability. A capability
+// that declares exactly [status_fixed] or [delegated] and is driven by a
+// no-store probe is exempt: the no-store rule holds it to zero reads in every
+// variant instead, which is its proof. Any other capability whose probes
+// classify to no store fails.
+func readsAStoreProblem(capability string, stores []string, noStoreProbed bool, used func() audit.Used) string {
+	if noStoreProbed && noStoreToken(stores) != "" {
+		return ""
+	}
+	if len(used().Stores) == 0 {
+		return fmt.Sprintf("%s: every handler probe classifies to no store, so the audit proves nothing for it", capability)
+	}
+	return ""
+}
+
+// TestReadsAStoreExemptsOnlyNoStoreProbedCapabilities is the seeded pair for
+// that exemption. RED: a store-declaring capability that reads nothing fails,
+// and so does a [delegated] or [status_fixed] capability that no no-store probe
+// drives. GREEN: a no-store-probed [delegated] or [status_fixed] capability
+// passes with no reads, and a store-reading capability passes.
+func TestReadsAStoreExemptsOnlyNoStoreProbedCapabilities(t *testing.T) {
+	none := func() audit.Used { return audit.Used{Stores: map[string]string{}} }
+	graph := func() audit.Used { return audit.Used{Stores: map[string]string{audit.StoreGraph: "MATCH"}} }
+	if readsAStoreProblem("c", []string{audit.StoreGraph}, false, none) == "" {
+		t.Error("RED: a graph capability whose probes read nothing passes")
+	}
+	for _, token := range []string{delegatedToken, statusFixed} {
+		if readsAStoreProblem("c", []string{token}, false, none) == "" {
+			t.Errorf("RED: a [%s] capability no no-store probe drives passes with no reads", token)
+		}
+		if got := readsAStoreProblem("c", []string{token}, true, none); got != "" {
+			t.Errorf("GREEN: a no-store-probed [%s] capability fails: %s", token, got)
+		}
+	}
+	if readsAStoreProblem("c", []string{audit.StoreGraph, statusFixed}, true, none) == "" {
+		t.Error("RED: a mixed [graph, status_fixed] capability that reads nothing passes")
+	}
+	if got := readsAStoreProblem("c", []string{audit.StoreGraph}, false, graph); got != "" {
+		t.Errorf("GREEN: a graph capability that reads the graph fails: %s", got)
+	}
 }
 
 // TestHandlerProbeSeesAWrongDeclaration is the seeded violation for the

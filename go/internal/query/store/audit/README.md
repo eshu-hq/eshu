@@ -388,6 +388,12 @@ guard and the tool replay all apply. The replay serves its routes through
 - `noStoreBuilderProblems` fails two probes that build one handler type with
   different builders, since the replay keeps one handler per type.
 
+A `[delegated]` capability (the Ask route) reads no store itself and answers
+through other capabilities' tools. Its probes join this kind through
+`BuildAskHandler` with a scripted provider, and each answer probe must send the
+router's own request for every scripted call to a registered route. Probes,
+allow-list and pins: `probes_handler_delegated_test.go` and `_guards_test.go`.
+
 A declaration that names `status_fixed` beside a store is audited like any
 other. `TestNoStoreRuleCatchesEachPlantedRead`,
 `TestNoStoreRuleRejectsAMismatchedKind`, `TestNoStoreProbesMustDriveTheirAnswer`

@@ -280,6 +280,9 @@ func TestHandlerProbesWireEveryProductionPort(t *testing.T) {
 		if handlerType.Kind() == reflect.Pointer {
 			handlerType = handlerType.Elem()
 		}
+		if delegatedPortPinned[handlerType] {
+			continue // TestDelegatedPortPin pins it; production builds it outside serve_*.go
+		}
 		spec, ok := probedHandlerPorts[handlerType]
 		if !ok {
 			t.Errorf("%s / %s serves %s, which probedHandlerPorts does not cover", p.capability, p.variant, handlerType)

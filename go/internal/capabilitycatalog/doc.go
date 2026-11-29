@@ -46,8 +46,14 @@
 // integration_test, compose_e2e, remote_validation); an unrecognized key is a
 // hard load error. Every matrix row also declares its answering store or
 // stores (graph, fact_records_reducer, fact_records_collector,
-// read_table:<table>, content_search, status_fixed); an unlisted token is a
-// hard load error and a row with no declared store reconciles to
+// read_table:<table>, content_search, status_fixed, delegated); an unlisted
+// token is a hard load error. delegated means the capability's own handler
+// reads no eshu store and answers by dispatching other capabilities'
+// read-only MCP tool routes in-process, each inner read declared by the
+// capability that owns the dispatched tool, except the read-only tools no
+// capability row owns yet, which the store audit tracks in a shrink-only
+// list; it must be the row's only token,
+// so a mix is a load error too. A row with no declared store reconciles to
 // FindingMissingAnsweringStore, which fails -mode verify.
 // CheckRemoteValidationArtifacts further requires every
 // production-supported remote_validation ref to resolve to a current-format,
