@@ -25,6 +25,18 @@ recent shipped work grouped by feature area.
   `--source-run-id` are removed). The removed flags never produced a correct
   result, so there are no aliases; a script passing one now fails with
   `unknown flag`.
+### The parent module requires the published `go/apilib` tag
+
+- **`go/go.mod` requires `go/apilib` v0.5.0, and a gate keeps it current**
+  ([#11744](https://github.com/eshu-hq/eshu/issues/11744)). The parent still
+  required v0.1.0 behind a `replace => ./apilib`. A `replace` applies only inside
+  its own module, so `go/coreserve` and `eshu-api` resolved the real v0.1.0 and
+  failed with `undefined: apilibadmin.DeltaUnionExpectation`. The `replace` stays
+  for in-repo development; the v0.5.0 tree equals `go/apilib`, so both resolve the
+  same code. `scripts/verify-apilib-require.sh` (gate
+  `apilib-require`, in Static Contract Gates) fails when the require is not the
+  highest `go/apilib/vX.Y.Z` tag or that tag lacks the `DeltaUnion*` names the
+  parent references.
 
 ### SAML sign-in links upstream `crewjam/saml` again
 

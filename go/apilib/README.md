@@ -25,6 +25,9 @@ Layout:
 Audience is internal-only: the eshu-api satellite and core-owned
 promotion tooling. The core parent consumes this module via `require` +
 a committed `replace => ./apilib`; the external proof consumer pins the
-tag with no replace. Do not re-export to external consumers, and do not
+tag with no replace. The parent's `require` must equal the latest
+`go/apilib/vX.Y.Z` tag (gate `apilib-require`,
+`scripts/verify-apilib-require.sh`), because the `replace` does not reach
+modules that import the parent. Do not re-export to external consumers, and do not
 widen beyond the proof reads without a new extraction decision (v0: no
 compatibility promise, breaking changes land without a window).

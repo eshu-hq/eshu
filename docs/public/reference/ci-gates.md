@@ -95,7 +95,7 @@ results are derived from the inputs rather than written by hand. See
 - `frontend-console-checks` (blocking): Typechecks, unit-tests, and builds the admin console, including its JS bundle-size budget checks.
 - `go-test-race` (blocking): Runs the replay and scheduling test packages under Go's race detector to catch data races.
 
-### Contract: Do declared or generated artifacts match the code? (46 gates)
+### Contract: Do declared or generated artifacts match the code? (47 gates)
 
 - `openapi-surface` (blocking): Fails when a registered HTTP route has no matching OpenAPI fragment, or vice versa.
 - `edge-source-tool-coverage` (blocking): Fails when a relationship-edge evidence kind has no covering collector or source tool.
@@ -143,6 +143,7 @@ results are derived from the inputs rather than written by hand. See
 - `satellite-gates` (blocking): Fails when a satellite digest gate does not hold for any satellite x arch (binary, model, version, or library set drifted from its pin file).
 - `product-claim-ledger` (blocking): Runs the capability-inventory tool to verify the product-claims ledger still matches the capability catalog and code.
 - `ci-gate-registry` (blocking): Verifies the CI gate registry itself has no drift against the workflows, scripts, and docs it describes.
+- `apilib-require` (blocking): Fails when go/go.mod requires a go/apilib version other than the latest tag, or one missing the DeltaUnion names the parent uses.
 
 ### Replay: Do recorded inputs through real components give the same result every time? (6 gates)
 
@@ -308,6 +309,7 @@ results are derived from the inputs rather than written by hand. See
 | `codex-goal-continuation` | Codex goal continuation hook behavior | hygiene | pre-pr | true | `bash scripts/test-codex-goal-continue-hook.sh` | verify-agent-hygiene.yml / Agent hygiene gate | 6 path(s): .agent-kit-version, scripts/ci/install-eshu-agent-kit.sh, scripts/test-codex-goal-continue-hook.sh, … |
 | `ghcr-buildcache-prune-run` | GHCR build cache prune (daily) | hygiene | ci-heavy | false | — (CI-only: scheduled delete against the live GHCR package with packages: write; the blocking ghcr-buildcache-prune row runs its hermetic self-test) | ghcr-buildcache-prune.yml / GHCR build cache prune | 2 path(s): .github/workflows/ghcr-buildcache-prune.yml, scripts/ci/prune-ghcr-buildcache.sh |
 | `gha-codeql-cache-prune-run` | GHA CodeQL cache prune (daily) | hygiene | ci-heavy | false | — (CI-only: scheduled delete against the live Actions cache API with actions: write; scripts/ci/test-prune-gha-codeql-caches.sh and scripts/ci/test-prune-gha-go-caches.sh exercise the selection and fail-closed contracts hermetically) | gha-codeql-cache-prune.yml / GHA CodeQL cache prune | 5 path(s): .github/workflows/gha-codeql-cache-prune.yml, scripts/ci/prune-gha-codeql-caches.sh, scripts/ci/test-prune-gha-codeql-caches.sh, … |
+| `apilib-require` | Parent go/apilib require matches the latest tag | exactness | pre-pr | true | `bash scripts/verify-apilib-require.sh`<br>then self-test: `bash scripts/test-verify-apilib-require.sh` | static-contract-gates.yml / Product Contract Gates | 5 path(s): go/go.mod, go/apilib/**, scripts/verify-apilib-require.sh, … |
 | `codex-spawn-guard` | *(alias — pre-commit mirror of the agent-canon Codex spawn guard test, also run locally and in CI)* | — | — | — | — | — | — |
 | `goal-role-routing` | *(alias — pre-commit mirror of agent-canon goal router behavior, also run in the local test command and CI hygiene workflow)* | — | — | — | — | — | — |
 | `no-ai-attribution-message` | *(alias — commit-msg-stage variant of the no-ai-attribution gate (same check, different stage))* | — | — | — | — | — | — |
