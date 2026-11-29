@@ -7,7 +7,7 @@ upstream OCI indexes to dedicated Eshu GHCR packages. It does not rebuild them.
 
 | Upstream index | Eshu GHCR reference | Index digest |
 | --- | --- | --- |
-| `mirror.gcr.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873` | `ghcr.io/eshu-hq/ci-postgres-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873` | `sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873` |
+| `mirror.gcr.io/library/postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71` | `ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71` | `sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71` |
 | `mirror.gcr.io/library/postgres:18.6-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c` | `ghcr.io/eshu-hq/ci-postgres-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c` | `sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c` |
 | `mirror.gcr.io/library/neo4j:2026-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f` | `ghcr.io/eshu-hq/ci-neo4j-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f` | `sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f` |
 | `mirror.gcr.io/library/golang:1.26.11-alpine@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb` | `ghcr.io/eshu-hq/ci-mirror-golang@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb` | `sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb` |
@@ -67,9 +67,15 @@ normal Eshu image, chart, and release job.
 Consumers pin the verified index digest. Package deletion and visibility remain
 administrator-controlled operations. Retain these untagged index versions and
 their referenced content; exclude them from automatic untagged-version cleanup.
-For an upstream refresh, review a new source digest, then update the script,
-tests, table, and consumer pins together. Publish and verify the new digest
-before changing consumers. Package cleanup requires a separate reviewed
+For an upstream refresh, review a new source digest, then land it in two pull
+requests. The first updates the script, its test, the crane stub, and the
+table; publish and verify from the merged `main` commit. The second, opened
+only after the public check passes, updates `specs/ci-images.v1.json` and every
+consumer pin. Consumers also pin the server version
+(`scripts/lib/ifa_scheduled_manifest.py`,
+`scripts/lib/postgres_scheduled_manifest.py`) and the workflow hash in
+`scripts/lib/ifa_scheduled_events.py`; a search for the old digest does not
+find all of them. Package cleanup requires a separate reviewed
 retention decision. Do not substitute a moving Docker Hub tag, an unbounded
 workflow input, or a cache-only registry reference for the verified GHCR digest.
 

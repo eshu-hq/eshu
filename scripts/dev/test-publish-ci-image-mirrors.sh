@@ -71,12 +71,12 @@ unset CRANE_BAD_SOURCE
 bash "${publisher}" publish > "${scratch}/out"
 [[ "$(rg -c '^cp --no-clobber ' "${CRANE_CALLS}")" == 4 ]] || fail 'not exactly four guarded copies'
 check_documented_copies "${mirror_doc}" || fail 'operator image table differs from publisher copies'
-sed 's/sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873/sha256:0000000000000000000000000000000000000000000000000000000000000000/' \
+sed 's/sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71/sha256:0000000000000000000000000000000000000000000000000000000000000000/' \
   "${mirror_doc}" > "${scratch}/drifted-doc.md"
 if check_documented_copies "${scratch}/drifted-doc.md"; then
   fail 'seeded operator image-table drift was not detected'
 fi
-rg -q '^cp --no-clobber mirror.gcr.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873 ghcr.io/eshu-hq/ci-postgres-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873$' "${CRANE_CALLS}" || fail 'Alpine source/destination mismatch'
+rg -q '^cp --no-clobber mirror.gcr.io/library/postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71 ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71$' "${CRANE_CALLS}" || fail 'Alpine source/destination mismatch'
 rg -q '^cp --no-clobber mirror.gcr.io/library/postgres:18.6-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c ghcr.io/eshu-hq/ci-postgres-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c$' "${CRANE_CALLS}" || fail 'Bookworm source/destination mismatch'
 rg -q '^cp --no-clobber mirror.gcr.io/library/neo4j:2026-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f ghcr.io/eshu-hq/ci-neo4j-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f$' "${CRANE_CALLS}" || fail 'Neo4j source/destination mismatch'
 rg -q '^cp --no-clobber mirror.gcr.io/library/golang:1.26.11-alpine@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb ghcr.io/eshu-hq/ci-mirror-golang@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb$' "${CRANE_CALLS}" || fail 'Golang source/destination mismatch'
