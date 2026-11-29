@@ -200,3 +200,94 @@ func TestAdminIdempotentMutationFailuresAnswerFixedText(t *testing.T) {
 		},
 	})
 }
+
+// TestAdminKeyedMutationFailuresAnswerFixedText drives each ledger step the
+// optional Idempotency-Key adds to backfill, dead-letter, skip, and reindex
+// (#11759) through a backend fault and, before the commit, a client cancel:
+// the skip pre-claim scope resolution, the four claims, and the four
+// post-commit records.
+func TestAdminKeyedMutationFailuresAnswerFixedText(t *testing.T) {
+	t.Parallel()
+	scope := "scope-a"
+	backfillRow := &BackfillRequest{BackfillRequestID: "backfill-1", ScopeID: &scope}
+	const (
+		backfillBody   = `{"scope_id":"scope-a"}`
+		deadLetterBody = `{"scope_id":"scope-a"}`
+		skipBody       = `{"repository_id":"repo-a"}`
+		reindexBody    = `{"ingester":"repository"}`
+		repoBody       = `{"scope":"repository","repositories":["payments"]}`
+	)
+	reindexer := func(store *stubAdminStore) *Handler {
+		return &Handler{Store: store, Reindexer: &stubReindexRequester{}}
+	}
+	repositoryReindexer := func(store *stubAdminStore) *Handler {
+		return &Handler{Store: store, Repositories: repositoryCatalogFixture(), RepositoryReindexer: &stubRepositoryReindexer{}}
+	}
+	runAdminFailureSteps(t, []adminFailureStep{
+		{
+			name: "backfill claim", path: "/api/v0/admin/backfill", body: backfillBody, idempotencyKey: "key-1",
+			message: backfillClaimFailedMessage,
+			handler: func(err error) *Handler { return &Handler{Store: &stubAdminStore{claimErr: err}} },
+		},
+		{
+			name: "backfill record", path: "/api/v0/admin/backfill", body: backfillBody, idempotencyKey: "key-1",
+			message: backfillRecordFailedMessage, finalize: true,
+			handler: func(err error) *Handler {
+				return &Handler{Store: &stubAdminStore{claim: claimedFailureStep, completeErr: err, backfillRow: backfillRow}}
+			},
+		},
+		{
+			name: "dead-letter claim", path: "/api/v0/admin/dead-letter", body: deadLetterBody, idempotencyKey: "key-1",
+			message: deadLetterClaimFailedMessage,
+			handler: func(err error) *Handler { return &Handler{Store: &stubAdminStore{claimErr: err}} },
+		},
+		{
+			name: "dead-letter record", path: "/api/v0/admin/dead-letter", body: deadLetterBody, idempotencyKey: "key-1",
+			message: deadLetterRecordFailedMessage, finalize: true,
+			handler: func(err error) *Handler {
+				return &Handler{Store: &stubAdminStore{claim: claimedFailureStep, completeErr: err}}
+			},
+		},
+		{
+			name: "skip resolve", path: "/api/v0/admin/skip", body: skipBody, idempotencyKey: "key-1",
+			message: skipResolveFailedMessage,
+			handler: func(err error) *Handler { return &Handler{Store: &stubAdminStore{resolveErr: err}} },
+		},
+		{
+			name: "skip claim", path: "/api/v0/admin/skip", body: skipBody, idempotencyKey: "key-1",
+			message: skipClaimFailedMessage,
+			handler: func(err error) *Handler { return &Handler{Store: &stubAdminStore{claimErr: err}} },
+		},
+		{
+			name: "skip record", path: "/api/v0/admin/skip", body: skipBody, idempotencyKey: "key-1",
+			message: skipRecordFailedMessage, finalize: true,
+			handler: func(err error) *Handler {
+				return &Handler{Store: &stubAdminStore{claim: claimedFailureStep, completeErr: err}}
+			},
+		},
+		{
+			name: "workspace reindex claim", path: "/api/v0/admin/reindex", body: reindexBody, idempotencyKey: "key-1",
+			message: reindexClaimFailedMessage,
+			handler: func(err error) *Handler { return reindexer(&stubAdminStore{claimErr: err}) },
+		},
+		{
+			name: "workspace reindex record", path: "/api/v0/admin/reindex", body: reindexBody, idempotencyKey: "key-1",
+			message: reindexRecordFailedMessage, finalize: true,
+			handler: func(err error) *Handler {
+				return reindexer(&stubAdminStore{claim: claimedFailureStep, completeErr: err})
+			},
+		},
+		{
+			name: "repository reindex claim", path: "/api/v0/admin/reindex", body: repoBody, idempotencyKey: "key-1",
+			message: reindexClaimFailedMessage,
+			handler: func(err error) *Handler { return repositoryReindexer(&stubAdminStore{claimErr: err}) },
+		},
+		{
+			name: "repository reindex record", path: "/api/v0/admin/reindex", body: repoBody, idempotencyKey: "key-1",
+			message: reindexRecordFailedMessage, finalize: true,
+			handler: func(err error) *Handler {
+				return repositoryReindexer(&stubAdminStore{claim: claimedFailureStep, completeErr: err})
+			},
+		},
+	})
+}

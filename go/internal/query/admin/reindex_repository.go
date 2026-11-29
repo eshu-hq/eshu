@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/runtime"
@@ -48,10 +49,16 @@ type RepositoryReindexRequester interface {
 
 // reindexRepositories resolves every selector, then records one watermark
 // per distinct scope. It records nothing unless every selector resolves to
-// exactly one git default-branch scope.
+// exactly one git default-branch scope, and that refusal runs before any
+// idempotency claim, so it leaves a key unconsumed.
 func (h *Handler) reindexRepositories(w http.ResponseWriter, r *http.Request, req reindexRequest) {
 	if h.Repositories == nil || h.RepositoryReindexer == nil {
 		querycontract.WriteError(w, http.StatusServiceUnavailable, "repository reindex handler not configured")
+		return
+	}
+	ma := newMutationAudit(r)
+	key, keyed, ok := h.readReindexKey(w, r, ma)
+	if !ok {
 		return
 	}
 	repositoryIDByScope := make(map[string]string, len(req.Repositories))
@@ -59,8 +66,8 @@ func (h *Handler) reindexRepositories(w http.ResponseWriter, r *http.Request, re
 	for _, selector := range req.Repositories {
 		matches, err := h.Repositories.MatchRepositories(r.Context(), strings.TrimSpace(selector))
 		if err != nil {
-			// Nothing is recorded before every selector resolves, so a
-			// cancel here is exact.
+			// Nothing is recorded or claimed before every selector
+			// resolves, so a cancel here is exact.
 			writeInspectionFailure(w, r, err, repositoryCatalogLookupCapability, repositoryReindexLookupFailedMessage)
 			return
 		}
@@ -74,9 +81,27 @@ func (h *Handler) reindexRepositories(w http.ResponseWriter, r *http.Request, re
 		}
 	}
 	if len(problems) > 0 {
+		h.recordRecoveryAction(r.Context(), governanceaudit.DecisionDenied, "repository_reindex_refused_unresolved_selectors", ma.authCtx, ma.correlationID)
 		querycontract.WriteError(w, http.StatusBadRequest,
 			"no reindex recorded; every repository must resolve to one git repository: "+strings.Join(problems, "; "))
 		return
+	}
+
+	if keyed {
+		prior, proceed := h.claimIdempotencyKey(w, r, reindexOperation, key, reindexFingerprint(req), ma)
+		if !proceed {
+			return
+		}
+		if prior != nil {
+			body, err := repositoryReindexReplayBody(*prior, req, key)
+			if err != nil {
+				// A read of the completed row only: nothing is recorded.
+				writeMutationFailure(w, r, err, idempotencyOutcomeUnreadableMessage)
+				return
+			}
+			h.answerIdempotentReplay(w, r, reindexOperation, http.StatusAccepted, body, ma)
+			return
+		}
 	}
 
 	scopeIDs := make([]string, 0, len(repositoryIDByScope))
@@ -88,26 +113,23 @@ func (h *Handler) reindexRepositories(w http.ResponseWriter, r *http.Request, re
 	if err != nil {
 		// One upsert for every scope, never lowering a watermark: a cancel
 		// observed after it committed answers 499 with the watermarks
-		// recorded, and a re-run only moves them forward.
+		// recorded, and a re-run only moves them forward. With a key, the
+		// claim stays in_progress.
 		writeMutationFailure(w, r, err, repositoryReindexRequestFailedMessage)
 		return
 	}
-	repositories := make([]map[string]any, 0, len(stored))
+	entries := make([]repositoryReindexEntry, 0, len(stored))
 	for _, request := range stored {
-		repositories = append(repositories, map[string]any{
-			"repository_id": repositoryIDByScope[request.ScopeID],
-			"scope_id":      request.ScopeID,
-			"requested_at":  request.RequestedAt.UTC().Format(time.RFC3339Nano),
+		entries = append(entries, repositoryReindexEntry{
+			repositoryID: repositoryIDByScope[request.ScopeID],
+			scopeID:      request.ScopeID,
+			requestedAt:  request.RequestedAt.UTC().Format(time.RFC3339Nano),
 		})
 	}
-	querycontract.WriteJSON(w, http.StatusAccepted, map[string]any{
-		"status":       "accepted",
-		"ingester":     req.Ingester,
-		"scope":        req.Scope,
-		"force":        true,
-		"repositories": repositories,
-		"detail":       repositoryReindexAcceptedDetail,
-	})
+	if !h.finishMutation(w, r, reindexOperation, key, len(entries), repositoryReindexOutcome(entries), "repository_reindex_accepted", ma) {
+		return
+	}
+	querycontract.WriteJSON(w, http.StatusAccepted, withKey(repositoryReindexBody(req, entries), key))
 }
 
 // gitDefaultScopeMatch returns the single catalog match when it is a git

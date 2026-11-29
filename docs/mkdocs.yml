@@ -112,6 +112,7 @@ nav:
         - Admin Replay Refusals: reference/http-api/admin-replay-refusals.md
         - Admin Replay Retry Allowance: reference/http-api/admin-replay-retry-allowance.md
         - Admin Route Failures: reference/http-api/admin-failures.md
+        - Admin Idempotency-Key Header: reference/http-api/admin-idempotency-key.md
         - Status And Evidence Route Failures: reference/http-api/status-evidence-failures.md
         - Auth And Session Route Failures: reference/http-api/auth-session-failures.md
         - Infra And Inventory Route Failures: reference/http-api/infra-and-inventory-failures.md

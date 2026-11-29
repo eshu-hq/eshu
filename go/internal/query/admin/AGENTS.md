@@ -50,10 +50,14 @@ adapters; the root `admin_alias.go` keeps every old exported spelling.
   key in `specs/capability-matrix.v1.yaml` first, and the root capability
   sweep fails an unregistered one. Keep 400 echoes of caller input, the 409/422 refusals, and the
   configuration 503s as they are.
-- The replay, reopen, and recover-generations idempotency finalize and
-  their accepted audit append run on `Handler.finalizeContext` (detached
-  from the request cancel, bounded by `FinalizeTimeout`) and fail through
-  `writeFinalizeFailure`, which is always a 500. Do not move them back onto
+- The replay, reopen, recover-generations, and keyed backfill,
+  dead-letter, skip, and reindex idempotency finalize and their accepted
+  audit append run on `Handler.finalizeContext` (detached from the request
+  cancel, bounded by `FinalizeTimeout`) and fail through
+  `writeFinalizeFailure`, which is always a 500. The keyless D7 requests run
+  only their accepted audit append there, through `finishMutation`. Keep a
+  keyless D7 request byte-for-byte unchanged on the wire and off the ledger
+  (`TestKeylessD7MutationsAnswerTodaysBytes`). Do not move them back onto
   `r.Context()`: a client cancel there strands the ledger row in_progress
   forever (no expiry exists). Do not detach anything before the commit.
 - A mutation step's 499 does not mean nothing changed. When you add or move

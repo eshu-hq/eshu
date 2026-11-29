@@ -125,9 +125,19 @@ so retry with a fresh `idempotency_key`.
 | `POST /api/v0/admin/recover-generations` (idempotency claim) | idempotency claim | `recover-generations idempotency claim failed` |
 | `POST /api/v0/admin/recover-generations` (re-enqueue) | re-enqueue | `recover-generations failed` |
 | `POST /api/v0/admin/recover-generations` (ledger finalize) | ledger finalize | `recover-generations applied but recording its idempotency outcome failed` |
+| `POST /api/v0/admin/reindex` (idempotency claim, either scope) | idempotency claim | `reindex idempotency claim failed` |
+| `POST /api/v0/admin/reindex` (ledger finalize, either scope) | ledger finalize | `reindex applied but recording its idempotency outcome failed` |
+| `POST /api/v0/admin/dead-letter` (idempotency claim) | idempotency claim | `dead-letter idempotency claim failed` |
 | `POST /api/v0/admin/dead-letter` | dead-letter update | `dead-letter request failed` |
+| `POST /api/v0/admin/dead-letter` (ledger finalize) | ledger finalize | `dead-letter applied but recording its idempotency outcome failed` |
+| `POST /api/v0/admin/skip` (scope resolution, keyed only) | scope resolution | `skip scope resolution failed` |
+| `POST /api/v0/admin/skip` (idempotency claim) | idempotency claim | `skip idempotency claim failed` |
 | `POST /api/v0/admin/skip` | skip update | `skip request failed` |
+| `POST /api/v0/admin/skip` (ledger finalize) | ledger finalize | `skip applied but recording its idempotency outcome failed` |
+| `POST /api/v0/admin/backfill` (idempotency claim) | idempotency claim | `backfill idempotency claim failed` |
 | `POST /api/v0/admin/backfill` | backfill insert | `backfill request failed` |
+| `POST /api/v0/admin/backfill` (ledger finalize) | ledger finalize | `backfill applied but recording its idempotency outcome failed` |
+| `POST /api/v0/admin/backfill`, `/dead-letter`, `/skip`, `/reindex` (recorded outcome read) | duplicate answer | `recorded idempotency outcome could not be read` |
 | `POST /api/v0/admin/replay` (superseded-generation check) | superseded-generation check | `replay superseded-generation check failed` |
 | `POST /api/v0/admin/replay` (unsafe-target check) | unsafe-target check | `replay unsafe-target check failed` |
 | `POST /api/v0/admin/replay` (idempotency claim) | idempotency claim | `replay idempotency claim failed` |
@@ -143,6 +153,11 @@ so retry with a fresh `idempotency_key`.
 | `POST /api/v0/admin/reopen` (idempotency claim) | idempotency claim | `reopen idempotency claim failed` |
 | `POST /api/v0/admin/reopen` (reopen transaction) | reopen transaction | `reopen failed` |
 | `POST /api/v0/admin/reopen` (ledger finalize) | ledger finalize | `reopen applied but recording its idempotency outcome failed` |
+
+The claim, ledger-finalize, scope-resolution, and recorded-outcome steps of
+backfill, dead-letter, skip, and reindex run only when the request sends an
+`Idempotency-Key` header; see
+[Admin Idempotency-Key header](admin-idempotency-key.md).
 
 A selector that matches no repository, or several, still answers `400` and
 names the selector. A failed catalog lookup answers `500` without it,
@@ -162,30 +177,35 @@ the same key resumes the open rows.
 A `499` says only that the client left. It does not say that the mutation did
 not apply. Before you retry, read the state the route writes:
 
-- The replay and reopen checks, the reopen scope resolution, and the
-  repository reindex selector lookup run before anything is written, so a
-  `499` there means nothing changed and the idempotency key is unused.
+- The replay and reopen checks, the reopen and keyed skip scope
+  resolution, and the repository reindex selector lookup run before anything
+  is written, so a `499` there means nothing changed and the idempotency key
+  is unused.
 - Refinalize, recover-generations, and reopen write in one transaction. A
   cancel rolls it back unless it lands while the commit runs.
 - Dead-letter, skip, backfill, both reindex watermarks, and the idempotency
   claim are single statements. A cancel can arrive after the statement
   committed. Re-running dead-letter, skip, or a reindex is safe. A second
-  backfill adds a second request row. A committed claim leaves the key in
-  progress, so a retry with that key answers `409`.
+  keyless backfill adds a second request row. A committed claim leaves the key
+  in progress, so a retry with that key answers `409`. With an
+  `Idempotency-Key`, a failed dead-letter, skip, backfill, or reindex
+  statement also leaves the key in progress.
 - The replay update is a work-item update plus a replay-event insert, not one
   transaction, so a cancel can follow a partial replay. The key stays in
   progress and a retry answers `409`.
-- After the replay, reopen, or recovery mutation committed, its idempotency
-  finalize and its accepted audit event run on a context the client cancel
-  does not reach, bounded at 2 seconds. A client that leaves then still gets
+- After the replay, reopen, recovery, or keyed backfill, dead-letter, skip,
+  or reindex mutation committed, its idempotency finalize and its accepted
+  audit event run on a context the client cancel does not reach, bounded at
+  2 seconds. The keyless backfill, dead-letter, skip, and reindex requests
+  run only their accepted audit event there. A client that leaves then still gets
   its outcome recorded: the route answers `200` to nobody, logs one INFO
   `admin_recovery.finalize_after_client_cancel` line with the route and
   correlation id, and a retry with the same key returns the prior outcome
   (`duplicate=true`). These steps never answer `499`.
 - A ledger-finalize failure, including that 2-second bound expiring, answers
   `500` with the step's fixed message and an Error span, client cancel or
-  not. The replay, reopen, or recovery applied and only its idempotency record
-  did not. The key stays in progress and a retry answers `409`. Inspect the
+  not. The mutation applied and only its idempotency record did not, and no
+  accepted audit event is written. The key stays in progress and a retry answers `409`. Inspect the
   work items before you use a new key.
 
 The auth, session, and first-run setup routes follow the same rules; see

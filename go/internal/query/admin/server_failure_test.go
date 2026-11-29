@@ -87,7 +87,10 @@ type adminFailureStep struct {
 	// detached from the request's cancel, so it has no 499 variant here: a
 	// client cancel there is covered by the finalize_test.go tables.
 	finalize bool
-	handler  func(err error) *Handler
+	// idempotencyKey, when set, is sent as the Idempotency-Key header, so a
+	// keyed D7 step (#11759) reaches its ledger steps.
+	idempotencyKey string
+	handler        func(err error) *Handler
 }
 
 // runAdminFailureSteps drives every step through every failure kind it can
@@ -109,7 +112,7 @@ func runAdminFailureSteps(t *testing.T, steps []adminFailureStep) {
 		for _, kind := range kinds {
 			t.Run(step.name+"/"+kind.String(), func(t *testing.T) {
 				t.Parallel()
-				rec, ended := serveAdminTraced(t, step.handler(adminFailureError(kind)), step.path, step.body, kind == adminFailureCancel)
+				rec, ended := serveAdminTraced(t, step.handler(adminFailureError(kind)), step.path, step.body, kind == adminFailureCancel, step.idempotencyKey)
 				assertAdminFailure(t, step, kind, rec, ended)
 			})
 		}
@@ -118,9 +121,10 @@ func runAdminFailureSteps(t *testing.T, steps []adminFailureStep) {
 
 // serveAdminTraced serves one POST under a recording request span and
 // returns the response and every ended span. cancel cancels the request
-// context before the handler runs.
+// context before the handler runs; a non-empty key is sent as the
+// Idempotency-Key header.
 func serveAdminTraced(
-	t *testing.T, handler *Handler, path, body string, cancel bool,
+	t *testing.T, handler *Handler, path, body string, cancel bool, key ...string,
 ) (*httptest.ResponseRecorder, []sdktrace.ReadOnlySpan) {
 	t.Helper()
 	recorder := tracetest.NewSpanRecorder()
@@ -137,6 +141,11 @@ func serveAdminTraced(
 	handler.Mount(mux)
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body)).WithContext(ctx)
 	req.Header.Set("Content-Type", "application/json")
+	for _, value := range key {
+		if value != "" {
+			req.Header.Set(idempotencyKeyHeader, value)
+		}
+	}
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	parent.End()

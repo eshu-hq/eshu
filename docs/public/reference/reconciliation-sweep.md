@@ -232,7 +232,7 @@ of every git repository, for example after an upgrade that changes what the
 parsers emit (#7620). It records a fleet **reindex watermark**:
 `runtime_ingester_control.reindex_request_requested_at` for the `repository`
 ingester, stamped by Postgres and never moved backward. The response returns it
-as `requested_at`.
+as `requested_at`; with an [Idempotency-Key](http-api/admin-idempotency-key.md) a retry gets the recorded one.
 
 Every git ingester shard reads the watermark once per sync cycle, one
 primary-key read. A watermark is checked before the sweep and `graph_dirty`

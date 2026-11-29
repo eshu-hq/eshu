@@ -24,6 +24,8 @@ const (
 	repositoryReindexLookupFailedMessage  = "repository reindex selector lookup failed"
 	repositoryReindexRequestFailedMessage = "repository reindex request failed"
 	reindexProgressFailedMessage          = "reindex progress query failed"
+	reindexClaimFailedMessage             = "reindex idempotency claim failed"
+	reindexRecordFailedMessage            = "reindex applied but recording its idempotency outcome failed"
 
 	recoverGenerationsClaimFailedMessage  = "recover-generations idempotency claim failed"
 	recoverGenerationsFailedMessage       = "recover-generations failed"
@@ -41,9 +43,16 @@ const (
 	poisonedLinkListFailedMessage      = "changed-since poisoned-links query failed"
 	poisonedLinkListTimeoutMessage     = "changed-since poisoned-links query timed out"
 	deadLetterMutationFailedMessage    = "dead-letter request failed"
+	deadLetterClaimFailedMessage       = "dead-letter idempotency claim failed"
+	deadLetterRecordFailedMessage      = "dead-letter applied but recording its idempotency outcome failed"
 	skipFailedMessage                  = "skip request failed"
+	skipResolveFailedMessage           = "skip scope resolution failed"
+	skipClaimFailedMessage             = "skip idempotency claim failed"
+	skipRecordFailedMessage            = "skip applied but recording its idempotency outcome failed"
 	retireUnclaimedFailedMessage       = "retire unclaimed workflow work items request failed"
 	backfillFailedMessage              = "backfill request failed"
+	backfillClaimFailedMessage         = "backfill idempotency claim failed"
+	backfillRecordFailedMessage        = "backfill applied but recording its idempotency outcome failed"
 	replayUnsafeCheckFailedMessage     = "replay unsafe-target check failed"
 	replaySupersededCheckFailedMessage = "replay superseded-generation check failed"
 	replayClaimFailedMessage           = "replay idempotency claim failed"
@@ -53,6 +62,11 @@ const (
 	reopenClaimFailedMessage           = "reopen idempotency claim failed"
 	reopenFailedMessage                = "reopen failed"
 	reopenRecordFailedMessage          = "reopen applied but recording its idempotency outcome failed"
+
+	// idempotencyOutcomeUnreadableMessage answers a completed
+	// Idempotency-Key whose recorded outcome does not decode for the
+	// operation (#11759).
+	idempotencyOutcomeUnreadableMessage = "recorded idempotency outcome could not be read"
 
 	deltaUnionCompletenessFailedMessage = "delta-union completeness check failed"
 )
@@ -124,8 +138,9 @@ func writeBoundedReadFailure(
 // the guarded reader, so no reader verdict applies. A 499 here says only that
 // the client left; it does not say the mutation did not apply. Each call site
 // states what may already have committed when its step fails. The post-commit
-// idempotency finalize does not use it: it fails through writeFinalizeFailure
-// (finalize.go), which is always a 500.
+// idempotency finalize of replay, reopen, recover-generations, and the keyed
+// backfill, dead-letter, skip, and reindex requests does not use it: it fails
+// through writeFinalizeFailure (finalize.go), which is always a 500.
 func writeMutationFailure(w http.ResponseWriter, r *http.Request, err error, message string) {
 	tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, message)
 }
