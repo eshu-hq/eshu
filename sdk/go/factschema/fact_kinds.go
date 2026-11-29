@@ -226,8 +226,8 @@ const (
 	// namespace. TestFactSchemaKindsMatchWireFactKinds (reducer side) asserts
 	// each stays byte-equal to its facts.*FactKind counterpart.
 	// ci.job, ci.pipeline_definition, and ci.warning are emitted but have no
-	// reducer decode call today, so they are NOT declared here (cicdrun/v1
-	// AGENTS.md).
+	// reducer decode call today, so they are NOT declared here
+	// (cicdrun/v1/README.md).
 
 	// FactKindCICDRun is the "ci.run" fact kind.
 	FactKindCICDRun = "ci.run"

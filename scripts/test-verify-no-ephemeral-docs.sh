@@ -222,6 +222,17 @@ git -C "${pub_tel_dir}" add . && git -C "${pub_tel_dir}" commit -q -m "add telem
 run_case "docs/internal/observability/telemetry-coverage passes" 0 "${pub_tel_dir}"
 run_case "docs/internal/observability/telemetry-coverage passes in --files mode" 0 "${pub_tel_dir}" --files docs/internal/observability/telemetry-coverage.md
 
+pub_vacated_tel_dir="$(init_repo pub-vacated-telemetry-coverage)"
+mkdir -p "${pub_vacated_tel_dir}/docs/public/observability"
+printf '# Stale Telemetry\n\nNo-Observability-Change: leaked into public\nFixed in review round 2.\n' >"${pub_vacated_tel_dir}/docs/public/observability/telemetry-coverage.md"
+git -C "${pub_vacated_tel_dir}" add . && git -C "${pub_vacated_tel_dir}" commit -q -m "add marker and review round at vacated telemetry path"
+run_case "vacated docs/public/observability/telemetry-coverage rejected" 1 "${pub_vacated_tel_dir}"
+assert_err_contains "vacated telemetry path PR marker rejected" "added PR evidence marker"
+assert_err_contains "vacated telemetry path review round rejected" "added code-review round annotation"
+run_case "vacated docs/public/observability/telemetry-coverage rejected in --files mode" 1 "${pub_vacated_tel_dir}" --files docs/public/observability/telemetry-coverage.md
+assert_err_contains "vacated telemetry path PR marker rejected in --files mode" "added PR evidence marker"
+assert_err_contains "vacated telemetry path review round rejected in --files mode" "added code-review round annotation"
+
 pub_env_dir="$(init_repo pub-env-registry)"
 mkdir -p "${pub_env_dir}/docs/public/reference/env-registry"
 printf '# Runtime\n\n| `ESHU_EXAMPLE` | No-Regression Evidence: generated from code |\n' >"${pub_env_dir}/docs/public/reference/env-registry/runtime-and-storage.md"

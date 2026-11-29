@@ -12,13 +12,13 @@
 #      testdata/, vendor/, generated/).
 #   2. No newly added Performance/Benchmark/No-Regression/Observability
 #      Evidence or No-Observability-Change marker lines inside go/**/*.md or
-#      docs/public/**/*.md (excluding telemetry-coverage tables and generated/).
+#      docs/public/**/*.md (excluding generated/).
 #   3. No newly added PR-dump H2 headings (## Evidence, ## Evidence Notes,
 #      ## Current Hot-Path Evidence, ## Move evidence, ## Runtime Scaffolding
 #      Evidence, ## Performance Evidence, or ## ... (#NNNN)) inside go/**/*.md
 #      or docs/public/**/*.md (excluding testdata/ and reference/generated/).
 #   4. No newly added code-review round annotations (`review round <N>`,
-#      case-insensitive) inside docs/public/**/*.md (same scope as rule 2).
+#      case-insensitive) inside docs/public/**/*.md (excluding generated/).
 #
 # Proof belongs in the GitHub PR description or CI workflow artifacts. Arbiter
 # rulings and extraction checklists belong in GitHub issue comments.
@@ -95,14 +95,6 @@ is_public_markdown() {
   esac
 }
 
-is_public_marker_checked_markdown() {
-  local rel="$1"
-  case "$rel" in
-    docs/public/observability/telemetry-coverage*.md) return 1 ;;
-  esac
-  is_public_markdown "$rel"
-}
-
 is_banned_new_path() {
   local rel="$1"
   local base_lc
@@ -158,7 +150,7 @@ scan_added_lines_for_file() {
   [ -s "$scan_file" ] || return 0
 
   local rg_rc
-  if [ "$check_go" -eq 1 ] || is_public_marker_checked_markdown "$rel"; then
+  if [ "$check_go" -eq 1 ] || [ "$check_pub" -eq 1 ]; then
     rg_rc=0
     rg --no-config -q -e "$marker_re" "$scan_file" || rg_rc=$?
     if [ "$rg_rc" -eq 0 ]; then
@@ -178,7 +170,7 @@ scan_added_lines_for_file() {
     exit 2
   fi
 
-  if is_public_marker_checked_markdown "$rel"; then
+  if [ "$check_pub" -eq 1 ]; then
     rg_rc=0
     rg --no-config -iq -e "$review_round_re" "$scan_file" || rg_rc=$?
     if [ "$rg_rc" -eq 0 ]; then
@@ -259,7 +251,7 @@ else
         awk -F'\t' '{ print $1 }' "$hits_file" | sort -u >"$hit_names"
         while IFS= read -r hit_file; do
           [ -n "$hit_file" ] || continue
-          if is_go_markdown "$hit_file" || is_public_marker_checked_markdown "$hit_file"; then
+          if is_go_markdown "$hit_file" || is_public_markdown "$hit_file"; then
             fail_msg "${hit_file}: added PR evidence marker in package/public docs; put Performance/Observability Evidence markers in the GitHub PR body (verified by scripts/verify-performance-evidence.sh --pr-body) instead of repo docs"
           fi
         done <"$hit_names"
@@ -300,7 +292,7 @@ else
         awk -F'\t' '{ print $1 }' "$rr_hits" | sort -u >"$rr_names"
         while IFS= read -r hit_file; do
           [ -n "$hit_file" ] || continue
-          if is_public_marker_checked_markdown "$hit_file"; then
+          if is_public_markdown "$hit_file"; then
             fail_msg "${hit_file}: added code-review round annotation in public docs; keep internal review-round shorthand out of docs/public/"
           fi
         done <"$rr_names"

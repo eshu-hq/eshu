@@ -55,9 +55,8 @@ prose that explains how the coverage gate reads that doc; the stage tables stay 
   3. Run `bash scripts/verify-markdown-line-cap.sh --all` to confirm every
      page stays under the 500-line file rule. When a part nears the cap,
      split it into a new part and link it from the index.
-  4. Run the docs build:
-     `uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
-     mkdocs build --strict --clean --config-file docs/mkdocs.yml`.
+  4. Run the coverage verifier:
+     `bash scripts/verify-telemetry-coverage.sh`.
   5. Run `git diff --check` to confirm no whitespace errors.
 - To remove a stage, delete the row and remove the matching metric from
   `go/internal/telemetry/instruments.go` in the same PR. X2 will fail

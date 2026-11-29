@@ -16,7 +16,7 @@ set at a time: Jira (`jira`), PagerDuty (`pagerduty`), or the documentation
 collector (`documentation`).
 
 Rollback is a producer-authority transition, not a deployment reversal. The
-[collector extraction policy](../reference/collector-extraction-policy.md#cutover-and-rollback)
+[collector extraction policy](../../public/reference/collector-extraction-policy.md#cutover-and-rollback)
 requires that only one producer holds authority for a source scope and
 generation at any moment. Putting the old Deployment back while the external
 producer still holds a claim or a live grant breaks that rule.
@@ -284,8 +284,8 @@ read-truth queries to compare before and after.
 
 - [QA drill window](qa-drill-window.md)
 - [Collector cutover truth checks](collector-cutover-truth-checks.md)
-- [Collector Repository Migration Policy](../reference/collector-extraction-policy.md)
-- [Component producer grants](../reference/component-producer-grants.md)
-- [Component package manager](../reference/component-package-manager.md)
-- [Hosted extension operator policy](hosted-extension-policy.md)
-- [HTTP API reference](../reference/http-api.md)
+- [Collector Repository Migration Policy](../../public/reference/collector-extraction-policy.md)
+- [Component producer grants](../../public/reference/component-producer-grants.md)
+- [Component package manager](../../public/reference/component-package-manager.md)
+- [Hosted extension operator policy](../../public/operate/hosted-extension-policy.md)
+- [HTTP API reference](../../public/reference/http-api.md)

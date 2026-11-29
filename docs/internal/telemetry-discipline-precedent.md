@@ -14,9 +14,10 @@ graph was silent.
 **Telemetry inventory drift** is any of:
 
 - a metric defined in code (`go/internal/telemetry/instruments.go`) but never
-  documented in the public contract (`docs/internal/observability/telemetry-coverage.md`
-  or `docs/public/reference/telemetry/index.md`),
-- a metric referenced in the public contract but not actually registered in
+  documented in the telemetry coverage contract (`docs/internal/observability/telemetry-coverage.md`)
+  or public operator reference (`docs/public/reference/telemetry/index.md`),
+- a metric referenced in the telemetry coverage contract or public operator
+  reference but not actually registered in
   the instrument surface, or
 - a new pipeline stage that emits a counter the contract never named, leaving
   the operator with a graph they cannot see.

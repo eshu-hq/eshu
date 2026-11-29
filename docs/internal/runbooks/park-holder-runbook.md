@@ -175,7 +175,7 @@ table scan from zero every attempt. The wait is not bounded by the Job's
 while the backend keeps building. If the deadline fires first, the index stays
 INVALID. The next schema apply drops an invalid index by name before retrying
 the build, so restart promptly rather than leaving it in place. See
-[Schema bootstrap](../deployment/service-runtimes-bootstrap.md) for the full
+[Schema bootstrap](../../public/deployment/service-runtimes-bootstrap.md) for the full
 migration wait contract.
 
 ## Compare migrations from the running image
@@ -216,10 +216,10 @@ expect.
 
 ## Related pages
 
-- [Schema bootstrap](../deployment/service-runtimes-bootstrap.md) — the
+- [Schema bootstrap](../../public/deployment/service-runtimes-bootstrap.md) — the
   migration wait, retry, and advisory-lock contract the precheck sits in front
   of.
-- [Health Checks](health-checks.md) — process health, readiness, and
+- [Health Checks](../../public/operate/health-checks.md) — process health, readiness, and
   completeness.
-- [Troubleshooting](troubleshooting.md) — common symptoms and their first
+- [Troubleshooting](../../public/operate/troubleshooting.md) — common symptoms and their first
   checks.
