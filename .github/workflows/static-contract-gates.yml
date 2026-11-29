@@ -116,6 +116,16 @@ jobs:
       - name: Verify environment registry reference
         run: scripts/verify-env-registry-doc.sh
 
+      # #11744: dependents of the parent module resolve the real go/apilib
+      # require, not the in-repo replace, so a stale require only breaks
+      # downstream modules. The checkout is shallow and tagless, so fetch the
+      # apilib release tags first; the verifier itself is offline.
+      - name: Verify go/apilib require matches the latest tag
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin '+refs/tags/go/apilib/*:refs/tags/go/apilib/*'
+          scripts/verify-apilib-require.sh
+
       # #6979: feed the cassette-author identifier check from a repository
       # secret on same-repo PRs and main pushes. Fork PRs cannot read secrets,
       # so this step is skipped there and the gate runs canary-only.

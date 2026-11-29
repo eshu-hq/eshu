@@ -65,3 +65,28 @@ gates:
     requirements:
       - credentials
     ci_only_reason: "scheduled delete against the live Actions cache API with actions: write; scripts/ci/test-prune-gha-codeql-caches.sh and scripts/ci/test-prune-gha-go-caches.sh exercise the selection and fail-closed contracts hermetically"
+
+  - id: apilib-require
+    name: Parent go/apilib require matches the latest tag
+    category: exactness
+    layer: contract
+    purpose: "Fails when go/go.mod requires a go/apilib version other than the latest tag, or one missing the DeltaUnion names the parent uses."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "go/go.mod"
+      - "go/apilib/**"
+      - "scripts/verify-apilib-require.sh"
+      - "scripts/test-verify-apilib-require.sh"
+      - ".github/workflows/static-contract-gates.yml"
+    self_test_triggers:
+      - "scripts/verify-apilib-require.sh"
+      - "scripts/test-verify-apilib-require.sh"
+    local:
+      command: "bash scripts/verify-apilib-require.sh"
+      test_command: "bash scripts/test-verify-apilib-require.sh"
+    ci:
+      workflow: static-contract-gates.yml
+      job: "Product Contract Gates"
+    requirements: []
+    ci_only_reason: ""
