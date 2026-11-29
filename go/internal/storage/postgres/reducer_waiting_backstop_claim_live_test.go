@@ -82,6 +82,21 @@ func (f *backstopClaimFixture) claimWith(t *testing.T, ctx context.Context, batc
 	return []string{intent.IntentID}
 }
 
+// backstopCountFor reads the backstop outcome for one failure_class and
+// wake_site pair.
+func backstopCountFor(t *testing.T, reader interface {
+	Collect(context.Context, *metricdata.ResourceMetrics) error
+}, failureClass, wakeSite string,
+) int64 {
+	t.Helper()
+	rm := collectAckParkMetrics(t, reader)
+	return counterWithLabels(rm, fallbackResolvedMetric, map[string]string{
+		"failure_class":                          failureClass,
+		telemetry.MetricDimensionWaitingWakeSite: wakeSite,
+		"outcome":                                "backstop",
+	})
+}
+
 // backstopCount reads the backstop outcome for the generation_active class
 // on its registered in_tx wake site.
 func backstopCount(t *testing.T, reader interface {
@@ -89,12 +104,21 @@ func backstopCount(t *testing.T, reader interface {
 },
 ) int64 {
 	t.Helper()
-	rm := collectAckParkMetrics(t, reader)
-	return counterWithLabels(rm, fallbackResolvedMetric, map[string]string{
-		"failure_class":                          reducercontract.GenerationActivationNotReadyFailureClass,
-		telemetry.MetricDimensionWaitingWakeSite: WaitingWakeSiteInTx,
-		"outcome":                                "backstop",
-	})
+	return backstopCountFor(t, reader,
+		reducercontract.GenerationActivationNotReadyFailureClass, WaitingWakeSiteInTx)
+}
+
+// newParkedAuditWaiter seeds a scope and parks one shared_edge_target_not_ready
+// (WaitingWakeSiteAudit) waiter through production Claim/Fail.
+func newParkedAuditWaiter(t *testing.T, ctx context.Context, scopeID string) *backstopClaimFixture {
+	t.Helper()
+	base, _ := openWaitingDB(t, ctx)
+	f := &backstopClaimFixture{base: base, clock: time.Now().UTC().Truncate(time.Second), id: scopeID + "-waiter"}
+	seedWaitingScope(t, ctx, base, scopeID, scopeID+"-g0", scopeID+"-g1", f.clock)
+	addOwnGateItem(t, ctx, base, f.id, scopeID, scopeID+"-g1", reducer.DomainDeployableUnitCorrelation, f.clock)
+	f.queue = newOwnGateQueue(base, &f.clock, reducer.DomainDeployableUnitCorrelation)
+	f.queue.JitterFraction = 0
+	return f
 }
 
 // TestWaitingBackstopClaimCounterLive pins the second exit of ruling
@@ -163,6 +187,86 @@ FROM reducer_waiting_items WHERE work_item_id = $1`,
 			}
 			if got := backstopCount(t, reader); got != 0 {
 				t.Fatalf("backstop count = %d, want 0: no wait row was present at the claim", got)
+			}
+		})
+		t.Run(name+"/audit_early_backoff_not_counted_until_10m_cap", func(t *testing.T) {
+			f := newParkedAuditWaiter(t, ctx, "backstop-audit-"+name)
+			cause := sharedEdgeTargetMissCause(t)
+			instruments, reader := newEnqueueInstruments(t)
+			earlyDelays := []time.Duration{
+				2 * time.Second, 4 * time.Second, 8 * time.Second,
+				16 * time.Second, 32 * time.Second, 64 * time.Second,
+				128 * time.Second, 256 * time.Second, 512 * time.Second,
+			}
+			claimIntent := func(step string) reducercontract.Intent {
+				t.Helper()
+				q := f.queue
+				q.Instruments = instruments
+				if batch {
+					intents, err := q.ClaimBatch(ctx, 4)
+					if err != nil || len(intents) != 1 || intents[0].IntentID != f.id {
+						t.Fatalf("%s ClaimBatch: intents=%v err=%v", step, intents, err)
+					}
+					return intents[0]
+				}
+				intent, ok, err := q.Claim(ctx)
+				if err != nil || !ok || intent.IntentID != f.id {
+					t.Fatalf("%s Claim: intent=%q ok=%v err=%v", step, intent.IntentID, ok, err)
+				}
+				return intent
+			}
+			// Initial claim + 9 early escalating deferrals (2s..512s) and their
+			// subsequent re-claims must NEVER increment outcome="backstop".
+			intent := claimIntent("initial")
+			for i, delay := range earlyDelays {
+				if err := f.queue.Fail(ctx, intent, cause); err != nil {
+					t.Fatalf("deferral %d Fail() error = %v", i+1, err)
+				}
+				if got := readWaitingRow(t, ctx, f.base, f.id); got.waitRows != 1 {
+					t.Fatalf("deferral %d wait rows = %d, want 1", i+1, got.waitRows)
+				}
+				f.clock = f.clock.Add(delay + time.Second)
+				intent = claimIntent("early-reclaim")
+				if got := backstopCountFor(t, reader, reducer.SharedEdgeTargetNotReadyFailureClass, WaitingWakeSiteAudit); got != 0 {
+					t.Fatalf("after early deferral %d (%v): backstop count = %d, want 0", i+1, delay, got)
+				}
+			}
+			// 10th deferral reaches WaitingBackstopDelay (10m); claiming it with
+			// its wait row intact MUST count outcome="backstop" == 1.
+			if err := f.queue.Fail(ctx, intent, cause); err != nil {
+				t.Fatalf("10th deferral Fail() error = %v", err)
+			}
+			f.clock = f.clock.Add(WaitingBackstopDelay + time.Second)
+			_ = claimIntent("capped-reclaim")
+			if got := backstopCountFor(t, reader, reducer.SharedEdgeTargetNotReadyFailureClass, WaitingWakeSiteAudit); got != 1 {
+				t.Fatalf("after 10m-capped deferral: backstop count = %d, want 1", got)
+			}
+		})
+		t.Run(name+"/audit_legacy_markerless_counts_backstop", func(t *testing.T) {
+			f := newParkedAuditWaiter(t, ctx, "backstop-audit-legacy-"+name)
+			intent, ok, err := f.queue.Claim(ctx)
+			if err != nil || !ok || intent.IntentID != f.id {
+				t.Fatalf("initial claim: intent=%q ok=%v err=%v", intent.IntentID, ok, err)
+			}
+			if err := f.queue.Fail(ctx, intent, sharedEdgeTargetMissCause(t)); err != nil {
+				t.Fatalf("park audit waiter: %v", err)
+			}
+			// Simulate a pre-upgrade binary that parked on the 10m backstop
+			// without writing an audit-wait-deferral marker.
+			if _, err := f.base.ExecContext(ctx, `
+UPDATE fact_work_items
+SET failure_details = 'legacy pre-upgrade missing target',
+    visible_at = $2
+WHERE work_item_id = $1`, f.id, f.clock.Add(WaitingBackstopDelay)); err != nil {
+				t.Fatalf("rewrite legacy audit row: %v", err)
+			}
+			f.clock = f.clock.Add(WaitingBackstopDelay + time.Second)
+			instruments, reader := newEnqueueInstruments(t)
+			if ids := f.claimWith(t, ctx, batch, instruments); len(ids) != 1 || ids[0] != f.id {
+				t.Fatalf("claimed %v for legacy audit waiter, want [%s]", ids, f.id)
+			}
+			if got := backstopCountFor(t, reader, reducer.SharedEdgeTargetNotReadyFailureClass, WaitingWakeSiteAudit); got != 1 {
+				t.Fatalf("legacy markerless audit backstop count = %d, want 1", got)
 			}
 		})
 	}

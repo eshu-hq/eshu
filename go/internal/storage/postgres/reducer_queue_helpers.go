@@ -178,6 +178,11 @@ func (q ReducerQueue) failIntent(
 		_, failureMessage, failureDetails := queuestore.QueueFailureMetadata(cause, retryFailureClass)
 		backoff := queuestore.ComputeRetryDelay(q.retryDelay(), q.retryMaxDelay(), q.JitterFraction, intent.AttemptCount, q.jitterSource())
 		delay, waitEntry, parkWait := waitingParkDelay(retryFailureClass, backoff)
+		if parkWait && waitEntry.WakeSite == WaitingWakeSiteAudit {
+			var nextDeferrals int
+			delay, nextDeferrals = auditWaitBackoff(intent, retryFailureClass, q.JitterFraction, q.jitterSource())
+			failureDetails = appendAuditWaitDeferralMarker(failureDetails, nextDeferrals, intent.CycleStartedAt)
+		}
 		// #11000: the cross-scope producer class parks per producer
 		// domain, else keeps the timer path; see crossScopeParkGate.
 		parkDomains, parkWait, delay := crossScopeParkGate(retryFailureClass, cause, intent.Domain, parkWait, backoff, delay)

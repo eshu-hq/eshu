@@ -53,12 +53,14 @@ const DefaultWaitingAuditBatchSize = 500
 // and the claim gate plus the handler re-check the exact requirement, so a
 // wake never starts work early.
 
-// waitingParkDelay resolves the retry horizon for a deferred intent: the
-// 10-minute backstop when the failure class parks in the waiting set-aside,
-// else the exponential backoff (#10876). A parked readiness wait keeps its
-// queue row in the same non-counting class; the wait row carries the
-// waits-for. Counting and not-a-wait classes keep the backoff path
-// unchanged. ok is false when the class never parks, and then entry is zero.
+// waitingParkDelay resolves the base retry horizon for a deferred intent: the
+// 10-minute backstop when the failure class parks in the waiting set-aside
+// (audit-site classes then apply the shorter escalating auditWaitBackoff capped
+// at WaitingBackstopDelay, #11104), else the exponential backoff (#10876). A
+// parked readiness wait keeps its queue row in the same non-counting class; the
+// wait row carries the waits-for. Counting and not-a-wait classes keep the
+// backoff path unchanged. ok is false when the class never parks, and then
+// entry is zero.
 func waitingParkDelay(retryFailureClass string, backoff time.Duration) (time.Duration, WaitingDeferral, bool) {
 	entry, ok := WaitingDeferralByClass()[retryFailureClass]
 	if !ok || entry.WakeSite == WaitingWakeSiteCounting || entry.WakeSite == WaitingWakeSiteNotAWait {

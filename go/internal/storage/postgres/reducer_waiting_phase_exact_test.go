@@ -213,7 +213,14 @@ func TestWaitingSatisfiedRoutesExactPhaseToTheExactQuery(t *testing.T) {
 	if got := fmt.Sprint(capture.statements[0].args); got != "[scope-r gen-r cross_repo_evidence backward_evidence_committed]" {
 		t.Fatalf("exact query args = %s", got)
 	}
-	for _, column := range []string{"acceptance_unit_id = $1", "source_run_id = $2", "keyspace = $3", "phase = $4"} {
+	for _, column := range []string{
+		"scope_id = $1",
+		"acceptance_unit_id = $1",
+		"source_run_id = $2",
+		"generation_id = $2",
+		"keyspace = $3",
+		"phase = $4",
+	} {
 		if !strings.Contains(exactPhaseWaitSatisfiedQuery, column) {
 			t.Fatalf("exact query missing %q", column)
 		}
