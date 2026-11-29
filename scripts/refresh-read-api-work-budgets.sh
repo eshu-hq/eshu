@@ -56,11 +56,22 @@
 # value for those two routes renders 81015, which is 1.08x the pre-#6843 74739
 # and passes without a flag, while #6843's own 8.9x is refused.
 #
+# HOLD: --hold-blks keeps a route's committed blks when the 3x formula renders
+# above them and the measured maximum still fits under them. It exists for a
+# route whose reading is exact across runs and whose committed row already has
+# headroom: re-deriving 3x from a reading that just doubled would let the next
+# doubling pass unseen (#10880 route V). The hold runs before the ratchet; calls
+# and rows keep the formula and the floor. It refuses (exit 3) a measured max
+# above the committed blks and a committed value below the rendered default
+# blks, and (exit 2) a route absent from the baseline or the reports. A hold the
+# formula did not need records nothing.
+#
 # Usage:
 #   scripts/refresh-read-api-work-budgets.sh [--named-from FILE] [--out FILE]
 #                                            [--baseline FILE]
 #                                            [--accept-regression 'ROUTE=#ISSUE']...
 #                                            [--accept-drop 'ROUTE=#ISSUE']...
+#                                            [--hold-blks 'ROUTE=#ISSUE']...
 #                                            [--note TEXT]...
 #                                            REPORT.json...
 #     --named-from FILE  latency budget table naming the routes that get their own
@@ -77,6 +88,10 @@
 #                        Repeatable. The reason must name an issue. A collapse is
 #                        usually corpus loss, so check the seed before reaching
 #                        for this.
+#     --hold-blks 'ROUTE=#ISSUE'
+#                        render ROUTE's committed blks instead of the formula when the
+#                        formula is higher (see HOLD). Repeatable. The reason must name
+#                        an issue.
 #     --note TEXT        add "# note: TEXT" to the table header. Repeatable. Use it
 #                        for the provenance the script cannot see: the leg, the
 #                        commit, and the corpus sizes the reports came from.
@@ -85,9 +100,10 @@
 #
 # PROVENANCE: the table header restates what the table was derived from: the
 # sha256 of every input report (sorted, so report order never changes the
-# bytes), each --accept-regression / --accept-drop flag used, and every --note.
-# A row accepted past a ratchet also says so in its own reason column, naming
-# the issue, so it is never mistaken for a plain GREEN-derived row.
+# bytes), each --accept-regression / --accept-drop / --hold-blks flag used, and
+# every --note. A row accepted past a ratchet or held also says so in its own
+# reason column, naming the issue, so it is never mistaken for a plain
+# GREEN-derived row.
 #
 # Output is byte-identical for identical inputs (LC_ALL=C, sorted by route, no
 # timestamps).
@@ -106,6 +122,10 @@ accepted_drops=""
 # Newline-delimited "route<TAB>reason" for the rows a ratchet flag actually let
 # through (set by ratchet, read when the reason column is rewritten).
 accepted_used=""
+# Newline-delimited "route<TAB>reason" from --hold-blks, and the subset the
+# formula actually needed ("route<TAB>reason<TAB>committed<TAB>formula<TAB>max").
+held_requested=""
+held_used=""
 notes=()
 ratchet_numerator=3
 ratchet_denominator=2
@@ -152,6 +172,16 @@ while [[ $# -gt 0 ]]; do
 			[[ -n "${drop_route}" ]] || die "--accept-drop has an empty route: ${entry}"
 			[[ "${drop_reason}" =~ \#[0-9]+ ]] || die "--accept-drop needs a reason naming an issue (e.g. '#6912'), got: ${entry}"
 			accepted_drops="${accepted_drops}${drop_route}\t${drop_reason}\n"
+			shift 2 ;;
+		--hold-blks)
+			entry="${2:?--hold-blks needs 'ROUTE=#ISSUE'}"
+			case "${entry}" in *=*) ;; *) die "--hold-blks wants 'ROUTE=#ISSUE', got: ${entry}" ;; esac
+			hold_route="${entry%%=*}"
+			hold_reason="${entry#*=}"
+			[[ -n "${hold_route}" ]] || die "--hold-blks has an empty route: ${entry}"
+			[[ "${hold_reason}" =~ \#[0-9]+ ]] || die "--hold-blks needs a reason naming an issue (e.g. '#10880'), got: ${entry}"
+			held_requested="${held_requested}${hold_route}	${hold_reason}
+"
 			shift 2 ;;
 		# Print the whole comment header, terminated by the first line of code.
 		# A hardcoded line range drifted twice while this block was being written,
@@ -322,6 +352,29 @@ if [[ "${baseline_set}" -eq 0 ]]; then
 	fi
 fi
 
+# hold_blks BASELINE -- apply every --hold-blks to ${table} before the ratchet.
+hold_blks() {
+	local baseline_file="$1" route reason committed formula measured floor
+	[[ -n "${held_requested}" ]] || return 0
+	floor="$(column_for default <(printf '%s\n' "${table}") 3)"
+	while IFS=$'\t' read -r route reason; do
+		[[ -n "${route}" ]] || continue
+		committed=""
+		[[ -s "${baseline_file}" ]] && committed="$(column_for "${route}" "${baseline_file}" 3)"
+		[[ "${committed}" =~ ^[0-9]+$ ]] || die "--hold-blks route has no committed row in the baseline: ${route}" 2
+		formula="$(column_for "${route}" <(printf '%s\n' "${table}") 3)"
+		measured="$(jq -s -r --arg r "${route}" '[.[] | .routes[] | select(.route == $r) | .work.blks] | max // empty' "${reports[@]}")"
+		[[ -n "${formula}" && -n "${measured}" ]] || die "--hold-blks route is absent from the reports or the named routes: ${route}" 2
+		(( formula > committed )) || continue
+		(( measured <= committed )) || die "--hold-blks ${route}: measured max ${measured} blks exceeds the committed ${committed}; that is a regression, not a hold" 3
+		(( committed >= floor )) || die "--hold-blks ${route}: committed ${committed} blks is below the default row's ${floor}" 3
+		table="$(printf '%s\n' "${table}" | awk -F'\t' -v OFS='\t' -v r="${route}" -v c="${committed}" '$1 == r && NF >= 5 { $3 = c } { print }')"
+		held_used="${held_used}${route}	${reason}	${committed}	${formula}	${measured}
+"
+	done <<<"${held_requested}"
+}
+
+hold_blks "${baseline}"
 ratchet "${baseline}" "${table}"
 
 # sha256_of FILE -- portable across GNU coreutils and macOS.
@@ -346,6 +399,11 @@ while IFS=$'\t' read -r used_route used_reason; do
 	provenance="${provenance}# accepted past the ratchet: ${used_route}=${used_reason}
 "
 done <<<"${accepted_used}"
+while IFS=$'\t' read -r h_route h_reason h_committed h_formula h_max; do
+	[[ -n "${h_route}" ]] || continue
+	provenance="${provenance}# held at the committed blks: ${h_route}=${h_reason} (committed ${h_committed}, formula ${h_formula}, measured max ${h_max})
+"
+done <<<"${held_used}"
 if [[ ${#notes[@]} -gt 0 ]]; then
 	for note in "${notes[@]}"; do
 		provenance="${provenance}# note: ${note}
@@ -353,8 +411,8 @@ if [[ ${#notes[@]} -gt 0 ]]; then
 	done
 fi
 # Insert the provenance before the first blank line (the end of the header) and
-# rewrite the reason column of every row a ratchet flag let through.
-table="$(printf '%s\n' "${table}" | awk -F'\t' -v OFS='\t' -v prov="${provenance}" -v acc="${accepted_used}" '
+# rewrite the reason column of every row a ratchet flag let through or held.
+table="$(printf '%s\n' "${table}" | awk -F'\t' -v OFS='\t' -v prov="${provenance}" -v acc="${accepted_used}" -v hld="${held_used}" '
 	BEGIN {
 		n = split(acc, lines, "\n")
 		for (i = 1; i <= n; i++) {
@@ -362,10 +420,17 @@ table="$(printf '%s\n' "${table}" | awk -F'\t' -v OFS='\t' -v prov="${provenance
 			split(lines[i], kv, "\t")
 			accepted[kv[1]] = kv[2]
 		}
+		n = split(hld, lines, "\n")
+		for (i = 1; i <= n; i++) {
+			if (lines[i] == "") continue
+			split(lines[i], kv, "\t")
+			held[kv[1]] = kv[2]
+		}
 		printed = 0
 	}
 	!printed && $0 == "" { printf "%s", prov; printed = 1 }
 	$1 in accepted && NF >= 5 { $5 = $5 "; accepted past the ratchet: " accepted[$1] }
+	$1 in held && NF >= 5 { $5 = $5 "; held at the committed blks: " held[$1] }
 	{ print }
 ')"
 

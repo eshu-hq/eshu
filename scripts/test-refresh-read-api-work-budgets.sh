@@ -383,4 +383,44 @@ if rg -U -q -- '--baseline /tmp/baseline-legacy\.txt \\\n  --out [^\n]*-winners\
 	fail "the recipe pairs the legacy baseline with the winners table"
 fi
 
+# --- --hold-blks (#10880) ----------------------------------------------------
+# A route whose measured blks are steady but whose 3x formula overshoots the
+# committed row keeps the committed blks, so a later doubling still breaches.
+# Fixture mirrors the winners impact rows: 2403 committed, 1605 measured, so the
+# formula renders 4815 and the plain render trips the 1.5x growth ratchet.
+cat >"${work}/hold.json" <<'JSON'
+{"routes":[
+ {"route":"GET /a","p95_ms":1,"work":{"calls":10,"blks":1605,"rows":4}},
+ {"route":"GET /c","p95_ms":1,"work":{"calls":2,"blks":500,"rows":0}}
+]}
+JSON
+hold() { run_ratcheted --baseline "${work}/leg-winners.txt" "$@"; }
+expect_exit 3 hold "${work}/hold.json"
+held_out="$(hold --hold-blks 'GET /a=#10880 route V' "${work}/hold.json" 2>/dev/null)" \
+	|| fail "--hold-blks must render a held row"
+printf '%s\n' "${held_out}" | rg -qxF -- "GET /a	18	2403	8	GREEN-derived work guard; held at the committed blks: #10880 route V" \
+	|| fail "held row must keep committed blks, formula calls/rows, and say why: ${held_out}"
+printf '%s\n' "${held_out}" | rg -qxF -- "# held at the committed blks: GET /a=#10880 route V (committed 2403, formula 4815, measured max 1605)" \
+	|| fail "header must record the hold with committed, formula and measured blks"
+# Byte-identical on rerun through --out.
+hold --hold-blks 'GET /a=#10880 route V' --out "${work}/held.txt" "${work}/hold.json" >/dev/null 2>&1
+cp "${work}/held.txt" "${work}/held1.txt"
+hold --hold-blks 'GET /a=#10880 route V' --out "${work}/held.txt" "${work}/hold.json" >/dev/null 2>&1
+cmp -s "${work}/held.txt" "${work}/held1.txt" || fail "a held render must be byte-identical on rerun"
+# RED: measured blks above the committed row cannot be held; that is a regression.
+printf '{"routes":[{"route":"GET /a","work":{"calls":10,"blks":2500,"rows":4}},{"route":"GET /c","work":{"calls":2,"blks":500,"rows":0}}]}' >"${work}/hold-over.json"
+expect_exit 3 hold --hold-blks 'GET /a=#10880' "${work}/hold-over.json"
+# RED: a committed row below the rendered default blks cannot be held (the floor).
+printf 'default\t8\t1500\t2\n\nGET /a\t18\t1000\t8\tGREEN-derived work guard\n' >"${work}/hold-low.txt"
+printf '{"routes":[{"route":"GET /a","work":{"calls":10,"blks":400,"rows":4}},{"route":"GET /c","work":{"calls":2,"blks":500,"rows":0}}]}' >"${work}/hold-floor.json"
+expect_exit 3 run_ratcheted --baseline "${work}/hold-low.txt" --hold-blks 'GET /a=#10880' "${work}/hold-floor.json"
+# RED: a route absent from the baseline or from the reports exits 2.
+expect_exit 2 hold --hold-blks 'GET /nope=#10880' "${work}/hold.json"
+expect_exit 2 run_ratcheted --baseline "${work}/baseline.txt" --hold-blks 'GET /b=#10880' "${work}/hold.json"
+expect_exit 2 hold --hold-blks 'GET /a=no issue' "${work}/hold.json"
+# GREEN: an unused hold (formula <= committed) records nothing.
+unused_hold="$(run_ratcheted --baseline "${work}/baseline.txt" --hold-blks 'GET /a=#10880' "${work}/r1.json" "${work}/r2.json")" \
+	|| fail "an unused --hold-blks must still render"
+[[ "${unused_hold}" == "${prov_ord}" ]] || fail "an unused --hold-blks must not change the output"
+
 printf 'test-refresh-read-api-work-budgets: PASS\n'
