@@ -21,7 +21,9 @@ scaffold keys each pool by the same operation name this package uses.
   `Grant.Statement` and applies it. The only SQL is the schema probe's three
   fixed read-only statements in `probe_read.go`.
 - Nothing under `go/internal/query` imports this package.
-  A later change is planned to re-export it from `go/coreserve`.
+  `go/coreserve` re-exports every name in the table below as an identity
+  alias or a one-line forwarder, so a host outside this module reaches it
+  through that nested module's tagged surface.
 
 ## Exported surface
 
