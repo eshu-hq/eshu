@@ -4,9 +4,11 @@
 package coreserve_test
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -32,4 +34,193 @@ func TestTestsImportNoInternalPackages(t *testing.T) {
 			}
 		}
 	}
+}
+
+// pinnedSurface is every exported top-level name of the package as
+// "kind Name", sorted. A tag that widens or narrows the surface edits this
+// list on purpose; any other change to the exported names fails the test.
+var pinnedSurface = []string{
+	"const AdminMutationFindingColumnMissing",
+	"const AdminMutationFindingColumnRequired",
+	"const AdminMutationFindingColumnType",
+	"const AdminMutationFindingMigrationChanged",
+	"const AdminMutationFindingMigrationMissing",
+	"const AdminMutationFindingMigrationUnrecognized",
+	"const AdminMutationFindingPrivilegeMissing",
+	"const AdminMutationFindingRelationMissing",
+	"const AdminMutationFindingSchemaMissing",
+	"const AdminMutationObjectSchema",
+	"const AdminMutationObjectTable",
+	"const AdminMutationPrivilegeInsert",
+	"const AdminMutationPrivilegeSelect",
+	"const AdminMutationPrivilegeUpdate",
+	"const AdminMutationPrivilegeUsage",
+	"const AdminMutationSchemaCompatible",
+	"const AdminMutationSchemaIncompatible",
+	"const AdminMutationSchemaUnknown",
+	"const AdminMutationWorkflowRetireUnclaimed",
+	"const AuthModeBrowserSession",
+	"const AuthModeScoped",
+	"const AuthModeShared",
+	"const CookieSecureAlways",
+	"const CookieSecureAuto",
+	"const CookieSecureModeEnv",
+	"func AdminMutationOperations",
+	"func AdminMutationSchemaProbeGrants",
+	"func AuthContextFromContext",
+	"func BuildAuthWiring",
+	"func BuildScopedTokenAuth",
+	"func ContextWithSharedAuthContext",
+	"func GovernanceAuditAppendGrants",
+	"func GovernanceStatusConfigFromEnv",
+	"func LoadAuthBootstrapMode",
+	"func MountAdminWorkflowRetireUnclaimed",
+	"func NewBoundedConnector",
+	"func NewBrowserSessionResolver",
+	"func NewCoreServeMux",
+	"func NewGovernanceAuditAppender",
+	"func NewGovernanceAuditStore",
+	"func NewInstruments",
+	"func NewOIDCRateLimiter",
+	"func ProbeAdminMutationSchema",
+	"func ValidateCookieSecureMode",
+	"type AdminIdentityMutationHandler",
+	"type AdminIdentityReadHandler",
+	"type AdminMutationDeps",
+	"type AdminMutationGrant",
+	"type AdminMutationObjectKind",
+	"type AdminMutationOperation",
+	"type AdminMutationOperationID",
+	"type AdminMutationPrivilege",
+	"type AdminMutationSchemaFinding",
+	"type AdminMutationSchemaFindingKind",
+	"type AdminMutationSchemaReport",
+	"type AdminMutationSchemaVerdict",
+	"type AdminProviderConfigMutationHandler",
+	"type AdminProviderConfigReadHandler",
+	"type AuthContext",
+	"type AuthMode",
+	"type AuthProviderItem",
+	"type AuthProviderListHandler",
+	"type AuthProviderStore",
+	"type AuthWiringDeps",
+	"type BrowserSessionHandler",
+	"type BrowserSessionListHandler",
+	"type BrowserSessionListItem",
+	"type BrowserSessionResolver",
+	"type CookieSecureMode",
+	"type CoreAuthWiring",
+	"type CoreServeDeps",
+	"type GitHubLoginHandler",
+	"type GovernanceAuditAppender",
+	"type GovernanceAuditEvent",
+	"type GovernanceAuditSummary",
+	"type GovernanceAuditSummaryReader",
+	"type GovernanceStatusConfig",
+	"type GraphBackend",
+	"type GraphQuery",
+	"type Instruments",
+	"type LocalIdentityHandler",
+	"type LocalIdentityPasswordReset",
+	"type MetricsTimeSeriesSource",
+	"type OIDCLoginHandler",
+	"type OIDCRateLimiter",
+	"type ProfileHandler",
+	"type QueryProfile",
+	"type SAMLHandler",
+	"type SAMLPrincipal",
+	"type SAMLProviderConfig",
+	"type ScopedTokenAuth",
+	"type ScopedTokenDeps",
+	"type ScopedTokenResolver",
+	"type SetupHandler",
+	"type SetupOwner",
+	"type SignInPolicy",
+	"type SignInPolicyMutationHandler",
+	"type SignInPolicyReadHandler",
+	"type SignInPolicyReadStore",
+	"type SignInPolicyUpdateRequest",
+	"var ErrAdminMutationSchemaProbeInput",
+}
+
+// TestExportedSurfaceIsPinned compares the exported top-level names of the
+// non-test sources with pinnedSurface, so a name cannot appear in or vanish
+// from a tag by accident. Methods are not listed: they belong to the core
+// types the aliases name.
+func TestExportedSurfaceIsPinned(t *testing.T) {
+	got := exportedNames(t)
+	if !slices.IsSorted(pinnedSurface) {
+		t.Fatal("pinnedSurface is not sorted")
+	}
+	want := make(map[string]bool, len(pinnedSurface))
+	for _, name := range pinnedSurface {
+		want[name] = true
+	}
+	have := make(map[string]bool, len(got))
+	for _, name := range got {
+		have[name] = true
+		if !want[name] {
+			t.Errorf("unexpected exported name %q: add it to pinnedSurface only with a version bump", name)
+		}
+	}
+	for _, name := range pinnedSurface {
+		if !have[name] {
+			t.Errorf("missing exported name %q", name)
+		}
+	}
+	if len(got) != len(pinnedSurface) {
+		t.Errorf("exported names = %d; want %d", len(got), len(pinnedSurface))
+	}
+}
+
+// exportedNames parses every non-test .go file in the package directory and
+// returns its exported top-level names as "kind Name", sorted.
+func exportedNames(t *testing.T) []string {
+	t.Helper()
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatalf("glob sources: %v", err)
+	}
+	fset := token.NewFileSet()
+	var names []string
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		for _, decl := range parsed.Decls {
+			names = append(names, declNames(decl)...)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+func declNames(decl ast.Decl) []string {
+	var names []string
+	switch d := decl.(type) {
+	case *ast.FuncDecl:
+		if d.Recv == nil && d.Name.IsExported() {
+			names = append(names, "func "+d.Name.Name)
+		}
+	case *ast.GenDecl:
+		for _, spec := range d.Specs {
+			switch s := spec.(type) {
+			case *ast.TypeSpec:
+				if s.Name.IsExported() {
+					names = append(names, "type "+s.Name.Name)
+				}
+			case *ast.ValueSpec:
+				for _, n := range s.Names {
+					if n.IsExported() {
+						names = append(names, d.Tok.String()+" "+n.Name)
+					}
+				}
+			}
+		}
+	}
+	return names
 }
