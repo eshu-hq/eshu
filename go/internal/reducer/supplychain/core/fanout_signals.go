@@ -91,7 +91,11 @@ type fanOutResult struct {
 	// flagged change and its replay flag was cleared (#9740), so the ack
 	// succeeds instead of rerunning it.
 	replayCleared bool
-	inFlight      inFlightNarrowing // the #10972 D4b in-flight arm
+	// stampCompare is how the stamp-seen fences compared the stamp
+	// (stampCompareMode, #11757). Empty means the pass carried continuation
+	// debt and attempted no clear, so its consume compared exactly.
+	stampCompare string
+	inFlight     inFlightNarrowing // the #10972 D4b in-flight arm
 }
 
 func (h SupplyChainImpactHandler) startFanOutSpan(ctx context.Context, intent reducercontract.Intent) (context.Context, trace.Span) {
@@ -405,5 +409,15 @@ func (r fanOutResult) setSpanAttributes(span trace.Span) {
 		attribute.Int64("max_id_mass_rows", r.maxIDMassRows),
 		attribute.Int("key_ranged_ids", r.keyRangedIDs),
 		attribute.Int("holder_key_range_statements", r.keyRangeStatements),
+		attribute.String("stamp_compare", r.stampCompareAttr()),
 	)
+}
+
+// stampCompareAttr is the stamp_compare span value: the compare the pass's
+// fences used, exact when it attempted no clear.
+func (r fanOutResult) stampCompareAttr() string {
+	if r.stampCompare == "" {
+		return stampCompareMode(false)
+	}
+	return r.stampCompare
 }

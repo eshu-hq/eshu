@@ -42,14 +42,16 @@ type stubFanOut struct {
 	stateCalls    []FanOutState
 	stateFailures []int // 1-based UpdateFanOutState call numbers that fail
 	// clearCalls records the seen stamp of every ClearReplayFlagIfStampSeen
-	// call; clearResult is what the next call reports.
-	clearCalls    []map[string]any
-	clearResult   bool
-	clearErr      error
-	payload       map[string]any
-	inFlight      []string
-	inFlightErr   error
-	inFlightCalls int
+	// call and clearIgnoreTokens its compare mode (#11757); clearResult is
+	// what the next call reports.
+	clearCalls        []map[string]any
+	clearIgnoreTokens []bool
+	clearResult       bool
+	clearErr          error
+	payload           map[string]any
+	inFlight          []string
+	inFlightErr       error
+	inFlightCalls     int
 	// inFlightMarkers names in-flight scopes whose claimed item is a manifest
 	// marker (#10972); FindInFlightNonMarkerScopes leaves them out.
 	inFlightMarkers []string
@@ -243,10 +245,11 @@ func (s *stubFanOut) ReopenHolderDetailed(_ context.Context, holderScopeID strin
 	return FanOutReopen{Outcome: FanOutReopened}, nil
 }
 
-func (s *stubFanOut) ClearReplayFlagIfStampSeen(_ context.Context, _ reducercontract.Intent, seen map[string]any) (bool, error) {
+func (s *stubFanOut) ClearReplayFlagIfStampSeen(_ context.Context, _ reducercontract.Intent, seen map[string]any, ignoreToken bool) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.clearCalls = append(s.clearCalls, seen)
+	s.clearIgnoreTokens = append(s.clearIgnoreTokens, ignoreToken)
 	if s.clearErr != nil {
 		return false, s.clearErr
 	}
@@ -265,7 +268,7 @@ func (s *stubFanOut) UpdateFanOutState(_ context.Context, _ reducercontract.Inte
 	if s.payload == nil {
 		return nil
 	}
-	if state.ConsumeOrigin && reflect.DeepEqual(s.payload[PayloadKeyFanOutOrigin], state.ExpectedOrigin) {
+	if state.ConsumeOrigin && stubStampSeen(s.payload[PayloadKeyFanOutOrigin], state.ExpectedOrigin, state.ExpectedOriginIgnoresToken) {
 		delete(s.payload, PayloadKeyFanOutOrigin)
 	}
 	if state.ClearOwed {
@@ -368,4 +371,27 @@ func fanOutCount(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 
 		}
 	}
 	return out
+}
+
+// stubStampSeen is the stub's stamp-seen fence: the stored stamp equals seen
+// exactly, or without the fencing token when ignoreToken is set (#11757), as
+// the store's fanOutStampSeenSQL compares them.
+func stubStampSeen(stored any, seen map[string]any, ignoreToken bool) bool {
+	stamp, ok := stored.(map[string]any)
+	if !ok || seen == nil {
+		return false
+	}
+	if !ignoreToken {
+		return reflect.DeepEqual(stamp, seen)
+	}
+	strip := func(in map[string]any) map[string]any {
+		out := make(map[string]any, len(in))
+		for key, value := range in {
+			if key != FanOutStampFencingTokenKey {
+				out[key] = value
+			}
+		}
+		return out
+	}
+	return reflect.DeepEqual(strip(stamp), strip(seen))
 }

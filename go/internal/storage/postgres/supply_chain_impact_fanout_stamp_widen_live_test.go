@@ -190,7 +190,7 @@ func TestReopenWidensAFlaggedInFlightHoldersStampLive(t *testing.T) {
 	if after.leaseOwner != before.leaseOwner || after.claimUntil != before.claimUntil {
 		t.Fatalf("lease %v/%v -> %v/%v, want untouched", before.leaseOwner, before.claimUntil, after.leaseOwner, after.claimUntil)
 	}
-	cleared, err := store.ClearReplayFlagIfStampSeen(ctx, intent, seen)
+	cleared, err := store.ClearReplayFlagIfStampSeen(ctx, intent, seen, false)
 	if err != nil || cleared {
 		t.Fatalf("clear with the claim-time stamp = %v err = %v, want false: the widened stamp must rerun the pass", cleared, err)
 	}

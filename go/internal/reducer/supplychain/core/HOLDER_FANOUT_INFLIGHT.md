@@ -155,7 +155,12 @@ re-run contract tests A, B and E):
   flagged unrelated reruns reach nothing and run full (`scoped_seed.go:63-65`).
 - `TestSupplyChainImpactSteadyArrivalsConvergeLive` (B): one changed source
   commit per tick for 30 ticks while an unrelated holder's full pass lasts 10
-  ticks. The holder runs at most twice.
+  ticks. The holder runs at most twice. The in-flight reopen merges each
+  arrival's `fencing_token` into the stamp, so the bound needs the holder's
+  disjoint rerun to compare the stamp without the token; with the token in the
+  compare the holder ran 4 full times (#11757). A scoped pass keeps the exact
+  compare, so a same-origin change during it still reruns it
+  (`TestScopedHolderRerunsAfterASameIdentitySourceChangeLive`).
 - `TestSupplyChainImpactRequeueBudgetCatchesTheStatusOnlyInFlightFlagLive` (E,
   seeded violation): a port whose set B is its own status-only read, whose set
   A read always fails (so every claim in B is flagged), and whose reopens name

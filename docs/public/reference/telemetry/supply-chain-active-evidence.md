@@ -426,3 +426,11 @@ it spent there, so a timed-out read shows up. A pass with nothing to fan out
 enters no site and reports nothing; that early branch's write that consumes the
 stamp or clears the owed marker is not timed. The sites do not cover the writer commit or
 the advisory-group enqueue, which run before the fan-out.
+
+The span also carries `stamp_compare` (#11757): how the replay-flag clear and
+the stamp consume compared the stored fan-out stamp with the one the pass saw
+at claim. `exact` compares the whole stamp, the origin's `fencing_token`
+included, so a source change that landed during the pass keeps the flag and
+reruns it. `ignore_token` compares without the token and appears only on a
+pass that derived none of the stamped CVE ids. A pass with nothing to fan out
+opens no fan-out span and sets the attribute on the span its caller passed in.

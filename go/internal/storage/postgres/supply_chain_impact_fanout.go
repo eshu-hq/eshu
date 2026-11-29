@@ -87,12 +87,15 @@ ORDER BY candidates.scope_id
 // $5 the new holder list as JSON (NULL with $6 set deletes the list), $6 whether
 // to touch the list at all, $7 whether to consume the origin stamp, $8 the stamp
 // the pass saw, $9 whether to clear the owed marker, $10 the full-pass marker
-// to store (#10972 D2; NULL leaves the stored marker alone). The list is rewritten only when $6 is true, so an empty list is
-// never "clear" by accident; a non-empty list also sets the durable replay bit so
-// the item's success acknowledgement returns it to pending and the next claim
-// drains the list. The stamp is deleted only while it still equals $8, so a newer
-// stamp written since the claim survives.
-const recordSupplyChainImpactFanOutStateQuery = `
+// to store (#10972 D2; NULL leaves the stored marker alone), $11 whether the
+// stamp compare ignores the fencing token (#11757). The list is rewritten only
+// when $6 is true, so an empty list is never "clear" by accident; a non-empty
+// list also sets the durable replay bit so the item's success acknowledgement
+// returns it to pending and the next claim drains the list. The stamp is
+// deleted only while it still equals $8 (fanOutStampSeenSQL: exactly, or
+// without the token when $11 is true, the same compare the pass's replay-flag
+// clear used), so a newer stamp written since the claim survives.
+var recordSupplyChainImpactFanOutStateQuery = `
 UPDATE fact_work_items
 SET payload = ((CASE
                    WHEN NOT $6 THEN payload
@@ -101,7 +104,7 @@ SET payload = ((CASE
                END)
                || CASE WHEN $10::jsonb IS NULL THEN '{}'::jsonb
                        ELSE jsonb_build_object('` + supplychaincore.PayloadKeyFullPassMarker + `', $10::jsonb) END)
-               - CASE WHEN $7 AND payload->'` + supplychaincore.PayloadKeyFanOutOrigin + `' = $8::jsonb
+               - CASE WHEN $7 AND ` + fanOutStampSeenSQL("$8::jsonb", "$11::boolean") + `
                       THEN '` + supplychaincore.PayloadKeyFanOutOrigin + `' ELSE '' END
                - CASE WHEN $9 THEN '` + supplychaincore.PayloadKeyFanOutOwed + `' ELSE '' END,
     cross_scope_replay_required = cross_scope_replay_required OR ($6 AND $5::jsonb IS NOT NULL),
@@ -329,7 +332,7 @@ func (s SupplyChainImpactFanOutStore) UpdateFanOutState(
 	}
 	var expected any
 	if state.ConsumeOrigin && state.ExpectedOrigin != nil {
-		encoded, err := json.Marshal(state.ExpectedOrigin)
+		encoded, err := fanOutStampSeenJSON(state.ExpectedOrigin, state.ExpectedOriginIgnoresToken)
 		if err != nil {
 			return fmt.Errorf("marshal supply chain impact fan-out stamp: %w", err)
 		}
@@ -344,7 +347,8 @@ func (s SupplyChainImpactFanOutStore) UpdateFanOutState(
 		marker = string(encoded)
 	}
 	result, err := s.DB.ExecContext(ctx, recordSupplyChainImpactFanOutStateQuery,
-		s.now(), intent.IntentID, s.LeaseOwner, claimedAtValue(intent), remaining, state.ReplaceRemaining, state.ConsumeOrigin, expected, state.ClearOwed, marker)
+		s.now(), intent.IntentID, s.LeaseOwner, claimedAtValue(intent), remaining, state.ReplaceRemaining, state.ConsumeOrigin, expected, state.ClearOwed, marker,
+		state.ExpectedOriginIgnoresToken)
 	if err != nil {
 		return fmt.Errorf("record supply chain impact fan-out state: %w", err)
 	}

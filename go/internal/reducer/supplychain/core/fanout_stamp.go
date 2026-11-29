@@ -29,7 +29,11 @@ const FanOutStampSentinel = "*"
 // reading evidence, so a holder watermark can compare pass recency without
 // wall times. The key is additive: stamps written before it existed, and
 // token-less origins (manifest markers, the retraction in-transaction
-// reopen), carry no key, and absent reads as unset (never skip).
+// reopen), carry no key, and absent reads as unset (never skip). The token is
+// also the arrival witness for the stamp-seen fences (the replay-flag clear
+// and the stamp consume): they compare it exactly, except in a pass that
+// derived nothing in the stamped set, which may ignore it (#11757,
+// decideReplayClear).
 const FanOutStampFencingTokenKey = "fencing_token"
 
 // FanOutOriginCVEIDCap bounds the CVE ids one stamp carries, so a widely
@@ -160,34 +164,79 @@ func fanOutStampFencingToken(stamp map[string]any) int64 {
 	return 0
 }
 
-// clearReplayFlag clears the pass's replay flag when it proved its rewrite
-// clear of the change that flagged it (#9740). A scoped pass (#9779) proved
-// it by construction: it re-derived exactly the stamped set under current
-// evidence. Any other stamped pass proves it by disjointness: none of the
-// CVE ids it derived (every row it wrote plus retracted copies) is in the
-// stamp. A stamp without a set, the sentinel, a truncated load, or any
-// continuation debt rides to the next claim instead: those fail closed to a
-// rerun, because a partial load may have missed the flagged change.
+// replayClear is a pass's one decision about its replay-flag clear and its
+// stamp consume (#9740, #11757). The handler makes it once, after the writer
+// commit, and the same value feeds both statements, so they cannot disagree
+// about which stamp is "the one seen".
+type replayClear struct {
+	// attempt is true when the pass proved its rewrite clear of the change
+	// that flagged it, so it may clear its replay flag.
+	attempt bool
+	// ignoreToken is true only when the proof was disjointness: the pass
+	// derived none of the seen stamp's CVE ids. Both stamp-seen fences then
+	// compare the stamp without its fencing token. Otherwise they compare it
+	// exactly, token included.
+	ignoreToken bool
+}
+
+// decideReplayClear decides whether the pass proved its rewrite clear of the
+// change that flagged it, and how the stamp-seen fences compare the stamp.
+//
+// A scoped pass (#9779) proved it by construction: it re-derived exactly the
+// stamped set under the evidence it loaded. The fencing token is then the
+// only witness of a change that landed during the pass: a source pass of the
+// same identity that commits a real change while this pass runs merges its
+// own token into the stamp and nothing else (#11613). So a scoped pass
+// compares exactly, and that arrival makes it rerun.
+//
+// Any other stamped pass proves it by disjointness: none of the CVE ids it
+// derived (every row it wrote plus retracted copies) is in the stamp. Such a
+// pass derived nothing in the stamped set, so the token, the arrival witness
+// of a change to that set, cannot name a change to what it wrote. It
+// compares without the token, and a rerun of the same origin that moved only
+// the token no longer makes a long unrelated holder rerun in full (#11757).
+//
+// A stamp without a set, the sentinel, a truncated load, or an overlap does
+// not clear: those fail closed to a rerun, because a partial load may have
+// missed the flagged change. The caller attempts the clear only when no
+// continuation debt rides to the next claim.
+func decideReplayClear(write SupplyChainImpactWriteResult, stampCVEs []string, seen map[string]any) replayClear {
+	if seen == nil || len(stampCVEs) == 0 || fanOutStampSentinel(stampCVEs) || !write.EvidenceComplete {
+		return replayClear{}
+	}
+	if len(write.ScopedCVEIDs) > 0 {
+		return replayClear{attempt: true}
+	}
+	derived := unionSortedStrings(write.DerivedCVEIDs, write.SuppressionCVEIDs)
+	if overlapsStrings(derived, stampCVEs) {
+		return replayClear{}
+	}
+	return replayClear{attempt: true, ignoreToken: true}
+}
+
+// stampCompareMode names how the stamp-seen fences compared the stamp, for
+// the fan-out span's stamp_compare attribute.
+func stampCompareMode(ignoreToken bool) string {
+	if ignoreToken {
+		return "ignore_token"
+	}
+	return "exact"
+}
+
+// clearReplayFlag clears the pass's replay flag when decision says the pass
+// proved its rewrite clear of the change that flagged it. The clear compares
+// the stamp the way decision says; a newer stamp turns it into a no-op and
+// the pass reruns.
 func (h SupplyChainImpactHandler) clearReplayFlag(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	write SupplyChainImpactWriteResult,
-	stampCVEs []string,
+	decision replayClear,
 	seen map[string]any,
 ) (bool, error) {
-	if h.FanOut == nil || seen == nil || len(stampCVEs) == 0 || fanOutStampSentinel(stampCVEs) {
+	if h.FanOut == nil || !decision.attempt {
 		return false, nil
 	}
-	if !write.EvidenceComplete {
-		return false, nil
-	}
-	if len(write.ScopedCVEIDs) == 0 {
-		derived := unionSortedStrings(write.DerivedCVEIDs, write.SuppressionCVEIDs)
-		if overlapsStrings(derived, stampCVEs) {
-			return false, nil
-		}
-	}
-	cleared, err := h.FanOut.ClearReplayFlagIfStampSeen(ctx, intent, seen)
+	cleared, err := h.FanOut.ClearReplayFlagIfStampSeen(ctx, intent, seen, decision.ignoreToken)
 	if err != nil {
 		return false, fanOutError{fmt.Errorf("clear supply chain impact replay flag: %w", err)}
 	}
