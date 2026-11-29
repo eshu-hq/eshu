@@ -22,6 +22,10 @@ runs:
       if: ${{ !cancelled() && (inputs.mode != 'smoke') }}
       shell: bash
       run: bash scripts/test-ci-go-install-retry.sh
+    - name: Verify coreserve live consumer runner test mirror
+      if: ${{ !cancelled() && (inputs.mode != 'smoke') }}
+      shell: bash
+      run: bash scripts/test-run-coreserve-live-consumer.sh
     - name: Pre-warm golangci-lint filelength plugin modules
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint') || contains(fromJSON(inputs.gates), 'go-fmt')) }}
       shell: bash
@@ -58,7 +62,14 @@ runs:
     # go/coreserve is a nested module: parent-scope `go build/test/vet
     # ./...` and `golangci-lint run ./...` skip it, so it gets its own
     # unconditional steps (seconds, not minutes). Keep this list in
-    # sync with the module's own gates: build, vet, test.
+    # sync with the module's own gates: build, vet, test, and the live
+    # consumer run. The plain test step runs without a DSN, so the
+    # DSN-gated Test*Live functions skip there; the live consumer step
+    # runs every test in the package again on an owned PostgreSQL 18
+    # fixture bootstrapped at the go.mod-pinned parent and fails on any
+    # skip. It stays unconditional: pr-plan reads the default branch, so
+    # a path or gate-id condition would silently drop it on the PR that
+    # adds or changes it.
     - name: Build all Go binaries
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-build')) }}
       working-directory: go
@@ -89,3 +100,7 @@ runs:
       if: ${{ !cancelled() }}
       shell: bash
       run: test -z "$(gofmt -l go/coreserve)"
+    - name: Run go/coreserve live consumer tests on owned PostgreSQL 18
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: bash scripts/run-coreserve-live-consumer.sh "go-core-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"

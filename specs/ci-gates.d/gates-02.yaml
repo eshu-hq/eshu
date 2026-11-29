@@ -514,6 +514,50 @@ gates:
     requirements: []
     ci_only_reason: ""
 
+  - id: coreserve-live-consumer
+    name: go/coreserve live consumer tests on owned PostgreSQL 18
+    category: hygiene
+    layer: hygiene
+    purpose: "Runs every go/coreserve test, including the DSN-gated Test*Live consumer tests, on an owned PG18 fixture bootstrapped at the pinned parent; any skip fails."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "go/coreserve/**"
+      - "scripts/run-coreserve-live-consumer.sh"
+      - "scripts/test-run-coreserve-live-consumer.sh"
+      # The runner's accounting and the hermetic test's fakes are read by
+      # the gate, so an edit confined to one of them must select it.
+      - "scripts/lib/coreserve_live_consumer.py"
+      - "scripts/testdata/coreserve-live-consumer-fake-docker.sh"
+      - "scripts/testdata/coreserve-live-consumer-fake-go.sh"
+      # The fixture image digest is read from the ledger through the shared
+      # pin helper; a digest roll changes what the live step runs on.
+      - "scripts/lib/ci_image_pins.py"
+      - "specs/ci-images.v1.json"
+      # The hermetic test asserts ci-go-core runs the live step
+      # unconditionally, and go-core attribution cannot prove the
+      # individual step still runs, so the action and the filter that
+      # selects go-core both trigger it.
+      - ".github/actions/ci-go-core/action.yml"
+      - ".github/leaf-go-core-filter.yml"
+      - "specs/ci-gates.v1.yaml"
+      - "specs/ci-gates.d/**"
+    local:
+      # The real runner starts a Docker container and pulls an image, so
+      # the pre-pr local command is the hermetic test: fake docker and go
+      # on PATH drive every accounting, ownership, pull-retry, and PG*
+      # refusal path, and it checks the action wiring. CI's go-core job
+      # runs the real runner in an unconditional step of the ci-go-core
+      # composite; locally run `bash scripts/run-coreserve-live-consumer.sh
+      # <fixture-id>` with Docker for the end-to-end proof.
+      command: "bash scripts/test-run-coreserve-live-consumer.sh"
+      test_command: ""
+    ci:
+      workflow: test.yml
+      job: "go-core"
+    requirements: []
+    ci_only_reason: ""
+
   - id: main-health-watcher
     name: Post-merge main-health watcher test mirror
     category: hygiene

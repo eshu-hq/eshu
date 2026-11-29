@@ -12,6 +12,11 @@ mkdir -p "${scratch}/bin"
 fail() { printf 'test-run-coreserve-live-consumer: %s\n' "$*" >&2; exit 1; }
 
 [[ -f "${runner}" ]] || fail "runner is missing: ${runner}"
+# The gate is only real if go-core runs the runner unconditionally: a path
+# or gate-id condition would silently drop it on the PR that changes it.
+action="${root}/.github/actions/ci-go-core/action.yml"
+rg -q -U '    - name: [^\n]+\n      if: \$\{\{ !cancelled\(\) \}\}\n      shell: bash\n      run: bash scripts/run-coreserve-live-consumer\.sh ' "${action}" ||
+  fail 'ci-go-core does not run scripts/run-coreserve-live-consumer.sh unconditionally'
 cp "${root}/scripts/testdata/coreserve-live-consumer-fake-docker.sh" "${scratch}/bin/docker"
 cp "${root}/scripts/testdata/coreserve-live-consumer-fake-go.sh" "${scratch}/bin/go"
 printf '%s\n' '#!/usr/bin/env bash' '[[ "$*" == "rand -hex 16" ]] || exit 9' \
