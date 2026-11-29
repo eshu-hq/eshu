@@ -11,6 +11,9 @@ TABLE = {
             "TestActivationWakeInterleaveLive",
             "TestAdminReplayAfterCommittedWakeIsANoOpLive",
         ),
+        "go/internal/query/admin/keyed_mutation_live_test.go": (
+            "TestKeyedAdminMutationsContentionLive",
+        ),
         "go/internal/query/admin/poison_sweep_allowance_live_test.go": (
             "TestPoisonSweepGrantsProjectionRetriesLive",
             "TestPoisonSweepGrantsAdmissionWaitsLive",

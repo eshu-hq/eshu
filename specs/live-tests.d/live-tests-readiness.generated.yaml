@@ -54,6 +54,11 @@ tests:
     class: postgres_ci
     reason: "#7597 200-iteration interleave of the claim-fenced activation wake, a concurrent final Fail, the public admin replay (retried on 40P01) and a standalone stale-generation sweep pass on independent connections: zero 40P01 on the activation, zero lost wakes, every consumer reopened exactly once, attributed by writer pid through a test-only audit trigger (#9320: both the wake and the admin replay stamp reopened_at); plus a sequential admin replay after a committed wake that must be a no-op; about 6 s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/query/admin/keyed_mutation_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11759 keyed admin backfill, dead-letter, skip and reindex on the shared admin_replay_requests ledger, driven through the production handlers from two replica pools of 4 connections overlapping keyed and keyless requests with the admin replay over failed rows behind a 1 ms per-row trigger sleep: each same-key group executes exactly once per round, losers answer 409 in progress or the recorded outcome, a sequential retry replays it, one backfill row per key, the fleet watermark never lowers, zero 5xx (so zero 40P01) and zero stranded keys; every answered request has its audit row or an append dropped at its 500 ms bound under that saturation, and an unsaturated phase gives N audit rows for N distinct correlation ids; isolated schema, wall time is logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/query/admin/poison_sweep_allowance_live_test.go
     tag: ~
     class: postgres_ci
