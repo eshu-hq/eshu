@@ -18,10 +18,12 @@ import (
 // which takes the resweep advisory lock, re-reads the sweep row and the stored
 // contract under it, and runs exactly one step:
 //
-//   - start: fold one bounded staging collapse, pin S_start from the DB
-//     clock, the previous watermark, the gate and the start reason by
-//     compare-and-set on full_id, and record the scope marks it sees; it
-//     runs only when the request proves its reason under the lock;
+//   - start: fold one bounded staging collapse; when the budget cut it,
+//     commit that collapse as a prefold step and repeat (#11836), else pin
+//     S_start from the DB clock, the previous watermark, the gate and the
+//     start reason by compare-and-set on full_id, and record the scope marks
+//     it sees; it runs only when the request proves its reason under the
+//     lock;
 //   - batch: fold staging through the bounded collapse, run the range probe
 //     (stages one identifier-edged interval and drains its fact marks), run
 //     the shipped active-facts, operator, rank and apply statements, and
@@ -96,6 +98,17 @@ type winnersFullSweepOutcome struct {
 	SkipReason string
 	// ScopeMarksRecorded is the scope-mark set a start recorded.
 	ScopeMarksRecorded int64
+	// PrefoldRows is the staged rows a prefold step folded (#11836).
+	// StagingResidual (an upper bound when StagingResidualUpperBound) is
+	// the staging queue a start or a prefold left behind.
+	PrefoldRows               int64
+	StagingResidual           int64
+	StagingResidualUpperBound bool
+	// PreStartScopeLeft and PreStartFactLeft are the marks captured before
+	// S_start the final left queued, by kind: only re-marked and
+	// late-committed rows once the start prefolds (#11836).
+	PreStartScopeLeft int64
+	PreStartFactLeft  int64
 }
 
 // winnersFullSweepRequest is what one sweep call may do.
@@ -394,7 +407,9 @@ func (r winnersFullSweepRequest) provenStartReason(
 // startWinnersFullSweepStep folds one bounded staging collapse into the
 // dirty log, pins S_start, the previous watermark and the gate, records the
 // scope marks the start sees (round-3 ruling decision 4) and commits the
-// start. A lost compare-and-set rolls back.
+// start. A collapse the budget cut commits alone as a prefold step instead
+// (#11836 ruling C), so every staged pre-start mark reaches the recorded set.
+// A lost compare-and-set rolls back.
 func (s SupplyChainImpactWinnersStore) startWinnersFullSweepStep(
 	ctx context.Context,
 	tx db.Transaction,
@@ -402,8 +417,12 @@ func (s SupplyChainImpactWinnersStore) startWinnersFullSweepStep(
 	reason string,
 ) (winnersFullSweepOutcome, error) {
 	var none winnersFullSweepOutcome
-	if _, err := collapseWinnersStaging(ctx, tx, int64(s.StagingCollapseMaxRows)); err != nil {
+	collapsed, err := collapseWinnersStaging(ctx, tx, int64(s.StagingCollapseMaxRows))
+	if err != nil {
 		return none, err
+	}
+	if collapsed.truncated() {
+		return s.commitWinnersFullSweepPrefold(ctx, tx, sweep, collapsed)
 	}
 	sStart, err := scanWinnersTime(ctx, tx, selectWinnersKeyedTickClockSQL, "read bounded full winners sweep clock")
 	if err != nil {
@@ -420,11 +439,15 @@ func (s SupplyChainImpactWinnersStore) startWinnersFullSweepStep(
 	if started == nil {
 		return winnersFullSweepOutcome{Step: winnersFullSweepStepLostRace, Sweep: sweep}, nil
 	}
+	out := winnersFullSweepOutcome{Step: winnersFullSweepStepStarted, Sweep: *started, ScopeMarksRecorded: recorded}
+	if err := readWinnersFullSweepStartResidual(ctx, tx, &out); err != nil {
+		return none, err
+	}
 	if err := tx.Commit(); err != nil {
 		return none, fmt.Errorf("commit bounded full winners sweep start: %w", err)
 	}
 	s.Instruments.RecordSupplyChainImpactWinnersFullSweepStart(ctx, sweep.Running)
-	return winnersFullSweepOutcome{Step: winnersFullSweepStepStarted, Sweep: *started, ScopeMarksRecorded: recorded}, nil
+	return out, nil
 }
 
 // wakeWinnersFullSweepAfterCommit runs the waiting wake after the final

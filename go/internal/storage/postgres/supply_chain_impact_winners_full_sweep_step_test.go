@@ -244,6 +244,7 @@ func scriptSweepStart(tx *sweepScriptTx, clock time.Time, started winnersFullSwe
 	tx.rows[selectWinnersStagingCollapseBoundSQL] = []any{int64(0), int64(0), int64(0)}
 	tx.rows[selectWinnersKeyedTickClockSQL] = []any{clock}
 	tx.rows[startWinnersFullSweepSQL] = fullSweepRowValues(started)
+	scriptWinnersStagingResidualEmpty(tx)
 }
 
 // TestStepWinnersFullSweepSupportsReadyStartsOnlyWhileFullNeeded pins round-3
@@ -341,6 +342,7 @@ func TestFinishWinnersFullSweepDrainsRecordedScopeMarksBeforeTheStamp(t *testing
 	tx.rows[finishWinnersFullSweepSQL] = fullSweepRowValues(finished)
 	tx.rows[countWinnersKeyedRemainingSQL] = []any{int64(0)}
 	scriptWinnersStagingResidualEmpty(tx)
+	tx.rows[selectWinnersFullSweepPreStartLeftSQL] = nil
 	store := SupplyChainImpactWinnersStore{DB: sweepScriptDB{tx: tx}}
 	out, err := store.stepWinnersFullSweep(context.Background(), winnersFullSweepRequest{guard: winnersFullUnlessCurrent}, 7)
 	if err != nil {
@@ -402,6 +404,7 @@ func TestFinishWinnersFullSweepSetsBoundedOnlyWhenRowsRemainQueued(t *testing.T)
 			tx.rows[finishWinnersFullSweepSQL] = fullSweepRowValues(finished)
 			tx.rows[countWinnersKeyedRemainingSQL] = []any{tc.remaining}
 			scriptWinnersStagingResidualEmpty(tx)
+			tx.rows[selectWinnersFullSweepPreStartLeftSQL] = nil
 			store := SupplyChainImpactWinnersStore{DB: sweepScriptDB{tx: tx}}
 			out, err := store.stepWinnersFullSweep(context.Background(), winnersFullSweepRequest{guard: winnersFullUnlessCurrent}, 7)
 			if err != nil || out.Step != winnersFullSweepStepFinished {

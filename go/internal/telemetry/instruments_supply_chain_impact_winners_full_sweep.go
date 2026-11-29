@@ -110,7 +110,7 @@ func registerSupplyChainImpactWinnersFullSweepInstruments(meter metric.Meter, in
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepCopiesScanned gauge: %w", err)
 	}
-	return nil
+	return registerSupplyChainImpactWinnersScopeBudgetInstruments(meter, inst)
 }
 
 // SupplyChainImpactWinnersFullSweepHalvingCause* are the closed cause values

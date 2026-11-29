@@ -154,10 +154,12 @@ WHERE fact.fact_kind = 'reducer_supply_chain_impact_finding'
 }
 
 // buildWinnersKeyedScopeIdentsSQL expands the admitted scope rows to the
-// identifiers of their generations, keeping the (scope, generation) each
-// identifier came from. Chunked consume needs the provenance: a scope row
-// only leaves the log once every identifier of its expansion was applied, or
-// once its unapplied remainder was converted to fact rows.
+// identifiers of their generations in one statement, keeping the (scope,
+// generation) each identifier came from. Since #11836 the keyed tick runs
+// the budgeted per-pair expansion instead
+// (supply_chain_impact_winners_keyed_scope_expand.go); this statement and its
+// supports twin stay as the derivation source the supports-input and detoast
+// tests reverse, and as the quick expansion three live settle proofs stage.
 var buildWinnersKeyedScopeIdentsSQL = `
 CREATE TEMP TABLE winners_keyed_scope_idents ON COMMIT DROP AS
 SELECT pending.scope_id, pending.generation_id, ` + winnersIdentExprsAs() + `
@@ -203,18 +205,8 @@ GROUP BY package_id, repository_id, subject_digest, c0, advisory_id`
 // scan from a default estimate.
 const analyzeWinnersKeyedIdentsSQL = `ANALYZE ` + winnersKeyedIdentsTable
 
-// winnersKeyedBuildIdentsStmts is the ordered build_idents phase: the scope
-// expansion is created, indexed, and analyzed before the identifier table
-// reads it, so the identifier join and every later consumer plan on real
-// statistics. runKeyedOrFull and the explain export both run this list, so
-// the explained plans are the plans the tick gets.
-var winnersKeyedBuildIdentsStmts = []string{
-	buildWinnersKeyedScopeIdentsFromSupportsSQL,
-	indexWinnersKeyedScopeIdentsSQL,
-	analyzeWinnersKeyedScopeIdentsSQL,
-	buildWinnersKeyedIdentsSQL,
-	analyzeWinnersKeyedIdentsSQL,
-}
+// winnersKeyedBuildIdentsStmts (the build_idents phase, #11836) lives in
+// supply_chain_impact_winners_keyed_scope_expand.go.
 
 // SQL of the chunked consume (#9805). The arbiter ruling behind this lane is
 // chunk-build-sufficient: the keyed apply scales per changed/deleted row in
@@ -474,11 +466,13 @@ const countWinnersKeyedIdentsSQL = `SELECT count(*) FROM ` + winnersKeyedIdentsT
 // staging exact-count cap) and the database clock, in one snapshot
 // (#10837 direction C, #11129). The maintainer samples before the tick's
 // collapse, so the gauges must see the staged rows too; the staging part is
-// the residual read's bounded walk, never a whole-queue count.
+// the residual read's bounded walk, never a whole-queue count. l.s is the
+// queued scope marks of the log (#11836): the same scan, one more aggregate.
 var selectWinnersDirtyLogStatsSQL = winnersStagingHeadCTE + `
-SELECT l.c, l.m, ` + winnersStagingResidualColumns + `,
+SELECT l.c, l.m, l.s, ` + winnersStagingResidualColumns + `,
        clock_timestamp()
-FROM (SELECT count(*) AS c, min(captured_at) AS m FROM supply_chain_impact_winners_dirty_log) AS l
+FROM (SELECT count(*) AS c, min(captured_at) AS m, count(*) FILTER (WHERE kind = 'scope') AS s
+      FROM supply_chain_impact_winners_dirty_log) AS l
 `
 
 // captureWinnersDirtyFactsSQL stages the writer's changed identifiers, in

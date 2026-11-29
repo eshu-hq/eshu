@@ -246,6 +246,10 @@ func (s SupplyChainImpactWinnersStore) finishWinnersFullSweepStep(
 	if result.Watermark, err = scanWinnersTime(ctx, tx, selectWinnersWatermarkSQL, "read committed supply chain impact winners watermark"); err != nil {
 		return none, err
 	}
+	var left winnersFullSweepOutcome
+	if err := readWinnersFullSweepPreStartLeft(ctx, tx, sweep.SStart, &left); err != nil {
+		return none, err
+	}
 	if err := tx.Commit(); err != nil {
 		return none, fmt.Errorf("commit bounded full winners sweep final stamp: %w", err)
 	}
@@ -256,7 +260,8 @@ func (s SupplyChainImpactWinnersStore) finishWinnersFullSweepStep(
 	_ = s.wakeWinnersFullSweepAfterCommit(ctx, result.Watermark)
 	return winnersFullSweepOutcome{
 		Step: winnersFullSweepStepFinished, Result: result, Sweep: *finished,
-		SweepSeconds: time.Since(sweep.StartedAt).Seconds(),
+		SweepSeconds:      time.Since(sweep.StartedAt).Seconds(),
+		PreStartScopeLeft: left.PreStartScopeLeft, PreStartFactLeft: left.PreStartFactLeft,
 	}, nil
 }
 

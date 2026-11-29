@@ -111,15 +111,22 @@ func (s SupplyChainImpactWinnersStore) runKeyedOrFull(
 	// The identifier set is built, and the cap checked, in this order on purpose:
 	// the cap counts distinct identifiers, which exist only after the scope rows
 	// are expanded. The expansion covers only the admitted dirty-row window,
-	// so a backlog of scope rows (bootstrap seeding, a reducer outage) drains
-	// over successive ticks instead of materializing every impact identifier of
-	// those generations at once; each tick's expansion is bounded by the window
-	// and read through the active-scan index.
+	// and within it only the oldest scope pairs that fit the supports-row
+	// budget (#11836): a backlog of scope rows (bootstrap seeding, a reducer
+	// outage, a sweep's residual) drains over successive ticks instead of
+	// reading every finding of those generations at once. The cap is checked
+	// on what was expanded (ruling B4).
 	var over bool
 	if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseBuildIdents, func() error {
-		if _, err := buildWinnersKeyedIdentsPhase(ctx, tx, bounds.scopeRows); err != nil {
+		expansion, err := buildWinnersKeyedIdentsPhase(ctx, tx, bounds.scopeRows)
+		if err != nil {
 			return err
 		}
+		result.ScopePairsExpanded = expansion.pairsExpanded
+		result.ScopePairsDeferred = expansion.pairsDeferred
+		result.ScopeRowsExpanded = expansion.rowsExpanded
+		s.Instruments.RecordSupplyChainImpactWinnersScopeExpansion(ctx,
+			expansion.pairsExpanded-expansion.pairsEmpty, expansion.pairsEmpty, expansion.pairsDeferred, expansion.rowsExpanded)
 		idents, err := scanWinnersInt64(ctx, tx, countWinnersKeyedIdentsSQL, "count keyed identifiers")
 		if err != nil {
 			return err
@@ -220,7 +227,9 @@ func (s SupplyChainImpactWinnersStore) runKeyedOrFull(
 		// maintainer re-ticks on; it no longer gates the stamp. Either
 		// admission bound stops the tick the same way. S is the
 		// stamp the tick read before admission, never a post-settle re-read.
-		result.Bounded = chunk.truncated || chunk.budgetTruncated || remaining > 0
+		// A deferred scope pair (#11836) is still queued, so remaining > 0
+		// already holds; it is named too so the signal never depends on it.
+		result.Bounded = chunk.truncated || chunk.budgetTruncated || remaining > 0 || result.ScopePairsDeferred > 0
 		var candidate time.Time
 		if remaining > 0 {
 			if candidate, err = horizonCandidate(remainingMin); err != nil {

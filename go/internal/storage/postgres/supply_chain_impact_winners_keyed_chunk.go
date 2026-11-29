@@ -73,6 +73,10 @@ func (s SupplyChainImpactWinnersStore) chunkBounds() winnersChunkBounds {
 		dirtyRows:     int64(s.ChunkMaxDirtyRows),
 		identifiers:   int64(s.ChunkMaxIdentifiers),
 		scannedCopies: int64(s.ChunkMaxScannedCopies),
+		scopeRows:     int64(s.ChunkMaxScopeRows),
+	}
+	if b.scopeRows <= 0 {
+		b.scopeRows = defaultWinnersChunkMaxScopeRows
 	}
 	if b.dirtyRows <= 0 {
 		b.dirtyRows = defaultWinnersChunkMaxDirtyRows

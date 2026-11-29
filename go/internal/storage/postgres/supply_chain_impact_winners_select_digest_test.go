@@ -161,9 +161,11 @@ func TestWinnersAuditDiffMasksEvidenceAndScoreDate(t *testing.T) {
 	// keys and the verbatim semantic columns are unchanged. The v8 bounded
 	// full sweep (#11119) re-examined here changes how a full is batched and
 	// which marks it drains, never the winner select or its final
-	// projection, so the masked keys are unchanged.
-	if postgres.SupplyChainImpactWinnersContractVersion != 8 {
-		t.Fatalf("SupplyChainImpactWinnersContractVersion = %d, want 8 (re-examine the audit mask on every winners contract bump)", postgres.SupplyChainImpactWinnersContractVersion)
+	// projection, so the masked keys are unchanged. The v9 budgeted scope
+	// expansion (#11836) changes which identifiers a tick visits, never the
+	// winner select or its final projection, so the masked keys are unchanged.
+	if postgres.SupplyChainImpactWinnersContractVersion != 9 {
+		t.Fatalf("SupplyChainImpactWinnersContractVersion = %d, want 9 (re-examine the audit mask on every winners contract bump)", postgres.SupplyChainImpactWinnersContractVersion)
 	}
 	check := func(sql string) []string {
 		var errs []string

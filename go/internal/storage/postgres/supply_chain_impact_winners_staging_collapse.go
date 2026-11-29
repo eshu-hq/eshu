@@ -237,6 +237,14 @@ type winnersStagingCollapseOutcome struct {
 	split  bool
 }
 
+// truncated reports that the per-transaction row budget cut this collapse:
+// staged rows the bound read saw stayed staged. A bounded full sweep starts
+// only in a transaction whose own collapse was not truncated (#11836 ruling
+// C), so every mark staged before S_start is in the log the start records.
+// A row that committed below lo after the bound read is not seen here; it is
+// the documented one-tick late-commit exception.
+func (o winnersStagingCollapseOutcome) truncated() bool { return o.split }
+
 // collapseWinnersStaging folds at most maxRows staged rows into the versioned
 // dirty log and deletes exactly the rows it folded. A non-positive maxRows
 // takes the default. An empty queue collapses nothing. The bound read walks
@@ -404,8 +412,9 @@ func scanWinnersStagingText(ctx context.Context, q db.Queryer, query, what strin
 // gauges. An empty log and queue read as zero depth and zero age. The staging
 // part is the residual read's bounded walk (#11129): past the exact-count cap
 // the staging depth, and so the unioned depth, is the visible seq span and
-// StagingDepthUpperBound says so. Ages are taken against the database clock
-// the statement returns, the same domain as captured_at.
+// StagingDepthUpperBound says so. ScopeMarks is the log's queued scope rows
+// (#11836), read in the same snapshot. Ages are taken against the database
+// clock the statement returns, the same domain as captured_at.
 func (s SupplyChainImpactWinnersStore) DirtyLogStats(ctx context.Context) (supplychaincore.SupplyChainImpactWinnersDirtyStats, error) {
 	var stats supplychaincore.SupplyChainImpactWinnersDirtyStats
 	if s.DB == nil {
@@ -416,7 +425,7 @@ func (s SupplyChainImpactWinnersStore) DirtyLogStats(ctx context.Context) (suppl
 	var lo, hi sql.NullInt64
 	var now time.Time
 	if err := scanWinnersStagingRow(ctx, s.DB, selectWinnersDirtyLogStatsSQL, "read supply chain impact winners dirty log stats",
-		[]any{int64(winnersStagingExactCountCap)}, &logDepth, &logMin, &walked, &lo, &hi, &stagingMin, &now); err != nil {
+		[]any{int64(winnersStagingExactCountCap)}, &logDepth, &logMin, &stats.ScopeMarks, &walked, &lo, &hi, &stagingMin, &now); err != nil {
 		return stats, err
 	}
 	stats.StagingDepth, stats.StagingDepthUpperBound = winnersStagingDepth(walked, lo, hi)

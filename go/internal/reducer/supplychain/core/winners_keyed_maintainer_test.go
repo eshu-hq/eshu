@@ -283,7 +283,9 @@ func TestWinnersMaintainerRecordsKeyedAndAuditSignals(t *testing.T) {
 	if !strings.Contains(logs.String(), "supply chain impact winners audit found stale keys") || !strings.Contains(logs.String(), "repairs=2") {
 		t.Errorf("warn log missing or without the count:\n%s", logs.String())
 	}
-	if strings.Contains(logs.String(), "CVE-") || strings.Contains(logs.String(), "scope") {
+	// The #11836 scope-budget field names carry the word, never a scope id.
+	scrubbed := strings.NewReplacer("scope_pairs_expanded", "", "scope_pairs_deferred", "", "scope_rows_expanded", "").Replace(logs.String())
+	if strings.Contains(scrubbed, "CVE-") || strings.Contains(scrubbed, "scope") {
 		t.Errorf("log carries a key, scope or CVE:\n%s", logs.String())
 	}
 }

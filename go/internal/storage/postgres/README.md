@@ -97,7 +97,10 @@ High-signal invariants for this package:
   a running sweep), the supports-ready full (`ResweepWinnersUnlessNewer`)
   runs as the sweep, and a keyed tick past the cap starts the sweep in its
   own transaction and continues it. The start records the scope marks it
-  sees, and the final transaction drains the ones that still match. Each
+  sees, and the final transaction drains the ones that still match; it runs
+  only after its own staging collapse folded everything (else a prefold
+  step commits, #11836). A keyed tick expands scope pairs up to a
+  50,000-supports-row budget and leaves the rest queued. Each
   call slow-starts the copies budget at 2,500,
   each step runs under a 55 s deadline, and a batch that aborts on
   `statement_timeout` or that deadline retries the same cursor at half the

@@ -149,6 +149,10 @@ func (tx *phaseFakeTx) QueryContext(_ context.Context, query string, args ...any
 		return &phaseFakeRows{row: []any{tx.claimed}}, nil
 	case countWinnersKeyedConsumedSQL:
 		return &phaseFakeRows{row: []any{tx.consumed}}, nil
+	case selectWinnersKeyedScopePairsSQL:
+		// The scripted windows hold fact rows only (#11836): no scope pair
+		// to expand.
+		return &phaseFakeRows{}, nil
 	case selectWinnersStagingCollapseBoundSQL:
 		// The fake queue always holds two staged rows (seqs 1..7) under the
 		// test default budget, so every tick exercises both merge arms.

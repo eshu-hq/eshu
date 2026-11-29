@@ -486,5 +486,9 @@
 // supports_ready reason, and ResweepWinnersKeyed starts the sweep past the
 // keyed cap and continues a running one. The start records the scope marks it
 // sees, and the final transaction drains the ones whose version still
-// matches.
+// matches. A start runs only in a transaction whose own staging collapse was
+// not budget-truncated; otherwise that collapse commits as a prefold step
+// (#11836). A keyed tick expands its admitted scope pairs oldest first from
+// the supports plain identifier columns up to ChunkMaxScopeRows supports rows;
+// the pairs it defers stay queued with the watermark under them.
 package postgres

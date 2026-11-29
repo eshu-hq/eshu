@@ -101,12 +101,16 @@ type SupplyChainImpactWinnersAuditor interface {
 // when StagingDepth, and so Depth, is an upper bound: the staging backlog
 // passed the reader's exact-count cap and the reader reported the visible
 // seq span instead of walking the whole queue (#11129). The ages stay exact.
+// ScopeMarks is the scope rows queued in the log itself (staged scope rows
+// not yet collapsed are not in it): the backlog the keyed tick's scope
+// budget drains (#11836).
 type SupplyChainImpactWinnersDirtyStats struct {
 	Depth                  int64
 	OldestAge              time.Duration
 	StagingDepth           int64
 	StagingOldestAge       time.Duration
 	StagingDepthUpperBound bool
+	ScopeMarks             int64
 }
 
 // SupplyChainImpactWinnersDirtyLogReader reads the dirty log's depth and age.

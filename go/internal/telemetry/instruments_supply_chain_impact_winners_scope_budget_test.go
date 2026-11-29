@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package telemetry
+
+import (
+	"context"
+	"testing"
+
+	"go.opentelemetry.io/otel/attribute"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+)
+
+// TestSupplyChainImpactWinnersScopeBudgetSignals pins the #11836 signals:
+// NewInstruments registers them, pairs count by the closed outcome set, zero
+// counts record nothing, the gauge reports the last sample, and a nil
+// receiver is safe.
+func TestSupplyChainImpactWinnersScopeBudgetSignals(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	inst, err := NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v", err)
+	}
+	ctx := context.Background()
+	inst.RecordSupplyChainImpactWinnersScopeExpansion(ctx, 2, 1, 9, 12)
+	inst.RecordSupplyChainImpactWinnersScopeExpansion(ctx, 0, 0, 0, 0)
+	inst.RecordSupplyChainImpactWinnersDirtyLogScopeMarks(30)
+	inst.RecordSupplyChainImpactWinnersDirtyLogScopeMarks(21)
+	inst.RecordSupplyChainImpactWinnersFullSweepPrefold(ctx)
+	var nilInst *Instruments
+	nilInst.RecordSupplyChainImpactWinnersScopeExpansion(ctx, 1, 1, 1, 1)
+	nilInst.RecordSupplyChainImpactWinnersDirtyLogScopeMarks(1)
+	nilInst.RecordSupplyChainImpactWinnersFullSweepPrefold(ctx)
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	pairs := map[string]int64{}
+	var rows, prefolds int64
+	var marks []float64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			switch m.Name {
+			case "eshu_dp_supply_chain_impact_winners_scope_pairs_total":
+				for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
+					outcome, _ := dp.Attributes.Value(attribute.Key(MetricDimensionOutcome))
+					pairs[outcome.AsString()] += dp.Value
+				}
+			case "eshu_dp_supply_chain_impact_winners_scope_rows_expanded_total":
+				for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
+					rows += dp.Value
+				}
+			case "eshu_dp_supply_chain_impact_winners_full_sweep_prefold_steps_total":
+				for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
+					prefolds += dp.Value
+				}
+			case "eshu_dp_supply_chain_impact_winners_dirty_log_scope_marks":
+				for _, dp := range m.Data.(metricdata.Gauge[float64]).DataPoints {
+					marks = append(marks, dp.Value)
+				}
+			}
+		}
+	}
+	if len(pairs) != 3 || pairs[SupplyChainImpactWinnersScopePairExpanded] != 2 ||
+		pairs[SupplyChainImpactWinnersScopePairEmpty] != 1 || pairs[SupplyChainImpactWinnersScopePairDeferred] != 9 {
+		t.Errorf("scope pairs by outcome = %v, want expanded 2, empty 1, deferred 9", pairs)
+	}
+	if rows != 12 {
+		t.Errorf("scope rows expanded = %d, want 12", rows)
+	}
+	if prefolds != 1 {
+		t.Errorf("prefold steps = %d, want 1", prefolds)
+	}
+	if len(marks) != 1 || marks[0] != 21 {
+		t.Errorf("scope marks gauge = %v, want the last sample [21]", marks)
+	}
+}

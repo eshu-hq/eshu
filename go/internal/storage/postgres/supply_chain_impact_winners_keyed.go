@@ -44,7 +44,9 @@ const defaultWinnersResweepStatementTimeout = 120 * time.Second
 // changed and deletes stored winners of the keys that are no longer produced.
 //
 // The transaction is chunk-bounded (#9805 chunked consume, Dec 6(ii)): it
-// admits the oldest ChunkMaxDirtyRows dirty rows as candidates, probes the
+// admits the oldest ChunkMaxDirtyRows dirty rows as candidates, expands their
+// scope pairs oldest first up to ChunkMaxScopeRows supports rows and leaves
+// the rest queued (#11836), probes the
 // oldest-first budgeted prefix of the post-expansion identifiers through the
 // 291 five-tuple probe (at most ChunkMaxIdentifiers identifiers and at most
 // ChunkMaxScannedCopies pre-filter scanned copies), then deletes exactly the
@@ -182,40 +184,7 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyed(
 			// collapse is bounded to one budget per tick, so the staged
 			// rows left are its post-bound and below-lo leftovers plus
 			// the mid-tick arrivals, and the horizon must cover them all.
-			remaining, err := scanWinnersInt64(ctx, tx, countWinnersKeyedRemainingSQL, "count remaining dirty rows")
-			if err != nil {
-				return err
-			}
-			var remainingMin sql.NullTime
-			if remainingMin, err = selectWinnersRemainingMin(ctx, tx); err != nil {
-				return err
-			}
-			staged, err := countWinnersStagingResidual(ctx, tx, "count remaining staging rows")
-			if err != nil {
-				return err
-			}
-			remaining, remainingMin = stagingUnionRemaining(remaining, remainingMin, staged)
-			result.Remaining, result.RemainingUpperBound = remaining, staged.upperBound
-			var candidate time.Time
-			if remaining > 0 {
-				result.Bounded = true
-				if candidate, err = horizonCandidate(remainingMin); err != nil {
-					return err
-				}
-			} else {
-				candidate = tickStamp
-			}
-			previous, err := stampWinnersWatermark(ctx, tx, candidate)
-			if err != nil {
-				return err
-			}
-			result.PreviousWatermark = previous
-			watermark, err := scanWinnersTime(ctx, tx, selectWinnersWatermarkSQL, "read committed supply chain impact winners watermark")
-			if err != nil {
-				return err
-			}
-			result.Watermark = watermark
-			return nil
+			return stampWinnersIdleHorizon(ctx, tx, tickStamp, &result)
 		}); err != nil {
 			return none, err
 		}
@@ -224,7 +193,15 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyed(
 		if err != nil {
 			return none, err
 		}
-		if capped {
+		switch {
+		case capped && collapsed.truncated():
+			// #11836 ruling C: a sweep starts only in a transaction whose own
+			// collapse folded every staged mark it saw, so this tick commits
+			// the collapse with the idle horizon stamp and reports Bounded.
+			if err := s.prefoldKeyedCapSweep(ctx, tx, tickStamp, collapsed, &result); err != nil {
+				return none, err
+			}
+		case capped:
 			// #11119 rule B: past the cap the tick deletes no admitted row
 			// and runs no rebuild; it starts the bounded full sweep in this
 			// transaction, commits, and continues it in the driver.

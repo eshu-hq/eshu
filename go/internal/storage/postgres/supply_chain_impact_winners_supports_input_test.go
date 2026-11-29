@@ -38,7 +38,10 @@ const winnersLegacyContractPin = "25e4d8910be1951ac76980f97de64e5d5f9b483e9151a4
 // before the reversal (new statements, proven live instead): the batch
 // probe, the narrow ANALYZE, the live-gens build, the active, counts, and
 // operator builds, and the TOP-1 apply.
-const winnersKeyedLegacyReversedPin = "45de5ca59a2f59150b60ff444656f145cd0fdfe5239a509841e87feab42734de"
+// Re-pinned for #11836: the single scope-expansion CTAS left the keyed set
+// (the tick expands pairs through new plain-column statements, skipped
+// above), so the reversed list loses exactly that member.
+const winnersKeyedLegacyReversedPin = "8047b617c370171c7cdfb2f584696389282cb944ed35b88577166069b4f5e8b6"
 
 // TestWinnersMaintainerStatementsReadNoFactRecords proves every statement
 // the winners contract names reads the supports table and not fact_records:
@@ -242,6 +245,18 @@ func TestWinnersContractRepinnedForSupportsInputs(t *testing.T) {
 			stmt == buildWinnersKeyedTop1CountsSQL ||
 			stmt == buildWinnersKeyedTop1OpSQL ||
 			stmt == applyWinnersKeyedTop1SQL {
+			continue
+		}
+		// The #11836 budgeted scope expansion is new statements, not swaps:
+		// the per-pair insert is authored on the plain supports columns, and
+		// the create, the pair list and the deferred split read no row source
+		// a reversal layer maps. Their agreement with the payload expansion
+		// they replace is proven live (T4,
+		// TestSupplyChainImpactWinnersResweepScopePlainIdentsMatchPayloadLive).
+		if stmt == createWinnersKeyedScopeIdentsSQL ||
+			stmt == selectWinnersKeyedScopePairsSQL ||
+			stmt == insertWinnersKeyedScopePairIdentsSQL ||
+			stmt == deleteWinnersKeyedDeferredScopeRowsSQL {
 			continue
 		}
 		shippedKept = append(shippedKept, stmt)
