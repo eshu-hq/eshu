@@ -36,26 +36,6 @@ func narrowDigestOfWinners(t *testing.T, rows map[string]winnersLiveRow) string 
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
-// narrowWALBytes returns the WAL byte delta between two pg_current_wal_lsn
-// readings.
-func narrowWALBytes(t *testing.T, h *keyedHarness, before, after string) int64 {
-	t.Helper()
-	var n int64
-	if err := h.db.QueryRowContext(h.ctx, `SELECT pg_wal_lsn_diff($1, $2)`, after, before).Scan(&n); err != nil {
-		t.Fatalf("wal diff: %v", err)
-	}
-	return n
-}
-
-func narrowCurrentLSN(t *testing.T, h *keyedHarness) string {
-	t.Helper()
-	var lsn string
-	if err := h.db.QueryRowContext(h.ctx, `SELECT pg_current_wal_lsn()`).Scan(&lsn); err != nil {
-		t.Fatalf("current lsn: %v", err)
-	}
-	return lsn
-}
-
 // narrowExplain runs EXPLAIN (ANALYZE, BUFFERS) on query and returns the plan
 // text plus the shared-buffer hits and reads.
 func narrowExplain(t *testing.T, h *keyedHarness, query string) (plan string, hits, reads int64) {
@@ -278,25 +258,18 @@ func TestSupplyChainImpactWriterNarrowShapesWriteBarLive(t *testing.T) {
 
 	// Shape (c) marginal: identical fact-write passes with and without the
 	// trailing-expression index. The fact write itself is sunk cost; the
-	// shape question is the index maintenance it adds.
+	// shape question is the index maintenance it adds. Each arm measures
+	// narrowMarginalRuns fresh-scope windows on the WAL insert location and
+	// the bar takes the per-arm minimum, so foreign WAL in one window (#11696)
+	// cannot flip the verdict while a real regression still raises all of them.
 	const marginalFacts = 500
-	w0scope := "vuln-intel://11142-narrow-m0/s0000"
-	l0 := narrowCurrentLSN(t, h)
-	s0 := time.Now()
-	narrowWriteScope(t, h, w0scope, marginalFacts, "m0")
-	w0wall := time.Since(s0)
-	w0 := narrowWALBytes(t, h, l0, narrowCurrentLSN(t, h))
+	w0 := narrowMeasureArm(t, h, "m0", marginalFacts)
 	h.exec(postgres.NarrowShapeDDL(postgres.NarrowShapeIndexExpression))
-	w1scope := "vuln-intel://11142-narrow-m1/s0000"
-	l1 := narrowCurrentLSN(t, h)
-	s1 := time.Now()
-	narrowWriteScope(t, h, w1scope, marginalFacts, "m1")
-	w1wall := time.Since(s1)
-	w1 := narrowWALBytes(t, h, l1, narrowCurrentLSN(t, h))
+	w1 := narrowMeasureArm(t, h, "m1", marginalFacts)
 
 	// Table shapes over the whole live set, so every shape and the shipped
 	// path below read the same snapshot.
-	liveFacts := seeded + 2*marginalFacts
+	liveFacts := seeded + 2*narrowMarginalRuns*marginalFacts
 	for _, shape := range []postgres.NarrowWriteShape{postgres.NarrowShapePrototype, postgres.NarrowShapeDeduped} {
 		h.exec(postgres.NarrowShapeDDL(shape))
 	}
@@ -323,13 +296,14 @@ func TestSupplyChainImpactWriterNarrowShapesWriteBarLive(t *testing.T) {
 			walPerFact[postgres.NarrowShapePrototype], walPerFact[postgres.NarrowShapeDeduped])
 	}
 
-	marginalWAL := (float64(w1) - float64(w0)) / float64(marginalFacts)
-	marginalCPU := (float64(w1wall.Nanoseconds()) - float64(w0wall.Nanoseconds())) / float64(marginalFacts) / 1e6
+	marginalWAL, marginalCPU := narrowMarginalPerFact(w0, w1, marginalFacts)
 	walPerFact[postgres.NarrowShapeIndexExpression] = marginalWAL
 	cpuPerFact[postgres.NarrowShapeIndexExpression] = marginalCPU
-	t.Logf("shape index-expression marginal: WAL %d vs %d bytes over %d facts = %.0f bytes/fact, wall %v vs %v = %.4f ms/fact",
-		w1, w0, marginalFacts, marginalWAL, w1wall.Round(time.Millisecond), w0wall.Round(time.Millisecond), marginalCPU)
-	if marginalWAL >= walPerFact[postgres.NarrowShapePrototype] {
+	min0, min1 := narrowMinWindow(w0), narrowMinWindow(w1)
+	t.Logf("shape index-expression marginal: windows WAL without %v with %v (min %d vs %d bytes over %d facts) = %.0f bytes/fact, wall min %v vs %v = %.4f ms/fact",
+		narrowWindowBytes(w0), narrowWindowBytes(w1), min1.walBytes, min0.walBytes, marginalFacts, marginalWAL,
+		min1.wall.Round(time.Millisecond), min0.wall.Round(time.Millisecond), marginalCPU)
+	if !narrowMarginalBarPasses(marginalWAL, walPerFact[postgres.NarrowShapePrototype]) {
 		t.Errorf("index-expression marginal WAL/fact %.0f >= prototype %.0f: index maintenance must cost less than a second heap write",
 			marginalWAL, walPerFact[postgres.NarrowShapePrototype])
 	}

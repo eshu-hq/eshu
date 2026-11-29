@@ -313,7 +313,7 @@ func TestSupplyChainImpactSupportsVerifyResumesAfterKillLive(t *testing.T) {
 func TestSupplyChainImpactSupportsVerifyWaitsForAnOldWriterLive(t *testing.T) {
 	ctx, db := openPreC2ReplaceSetLiveDB(t)
 	replaceSetSeedSecondScope(t, ctx, db)
-	supportsBackfillSeed(t, ctx, db)
+	supportsBackfillSeedPreC2(t, ctx, db)
 	backfill := postgres.SupplyChainImpactSupportsBackfill{DB: postgres.SQLDB{DB: db}, ChunkSize: 1000, VerifySliceSize: 1}
 	before := supportsVerifySteps(t, ctx, backfill, func(r postgres.SupplyChainImpactSupportsBackfillReport) bool {
 		return r.VerifySlice == telemetry.SupplyChainImpactSupportsVerifySliceAdvance

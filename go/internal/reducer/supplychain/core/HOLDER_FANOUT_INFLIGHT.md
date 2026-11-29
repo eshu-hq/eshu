@@ -169,18 +169,19 @@ re-run contract tests A, B and E):
 
 ## Write amplification (today's contract)
 
-A pass rewrites every finding row it derives, whether or not the row changed.
-The finding upsert (`factwrite.BatchInsertVersionedQuery`,
-`reducer/factwrite/batch_insert_versioned.go:130-146`) is `ON CONFLICT DO
-UPDATE` guarded only by the fencing token and the scope, with no
-content-equality condition. So an unchanged full rerun costs one row rewrite
-(a new xmin and its WAL) per finding row. The stored payload also carries the
-pass's `intent_id` and `cause`, which the content digest strips
-(`writer_changed.go:41-54`), so the raw payload differs on every rewrite while
-the digest does not. Only the winners dirty capture is gated by the digest,
-so an unchanged rerun stages no dirty mark. This is write amplification by
-design today. The planned bound is D3: a rerun the stamp cannot reach ends
-inert and writes nothing. `TestSupplyChainImpactWriterRewritesEveryRowOfAnUnchangedFullRerunLive`
-pins the contract: an unchanged full rerun keeps every row's content digest,
-stages 0 dirty marks, and gives every row a new xmin. Change it only together
-with this note.
+A pass upserts every finding row it derives, but since #10880 B3a the upsert
+skips a row that did not change. After PR-C2 the supports table
+(`supply_chain_impact_finding_supports`) is the only store of a finding, and its
+`ON CONFLICT DO UPDATE` carries a write-on-change guard
+(`storage/postgres/supply_chain_impact_supports.go`,
+`supplyChainImpactSupportsGuardIgnoredPayloadKeys`). The guard compares the
+derived columns and the payload without the pass's `intent_id` and `cause`, so
+an unchanged full rerun writes no row version: no new xmin and no index change,
+only one heap lock record per row. The content digest strips the same two keys
+(`writer_changed.go:41-54`) and the winners dirty capture is gated by it, so an
+unchanged rerun stages no dirty mark either. The write cost of a rerun that the
+stamp cannot reach is therefore the reads, not row rewrites; the planned bound D3
+(end such a rerun inert) still removes those reads.
+`TestSupplyChainImpactWriterRewritesEveryRowOfAnUnchangedFullRerunLive` pins the
+contract: an unchanged full rerun keeps every row's content digest, stages 0
+dirty marks, and rewrites 0 rows. Change it only together with this note.

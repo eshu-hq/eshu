@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // planGuardKeys is the all-arms filter the guard plans: one key per arm, each
@@ -202,6 +203,13 @@ func planGuardViolation(plan string, indexes map[string]string, nextPage bool) s
 	return ""
 }
 
+// planGuardDeadline bounds the whole guard, seed included. The seed loads
+// 400,000 supports rows and runs VACUUM (ANALYZE); that took about 70 s on a
+// quiet host and passed the 90 s deadline the shared live helper sets, so the
+// slower contention-gate runner failed with "explain: timeout: context deadline
+// exceeded" (#11696). The guard owns its own deadline.
+const planGuardDeadline = 6 * time.Minute
+
 // planGuardCases is the matrix the guard runs.
 func planGuardCases() (modes []string, pages []string) {
 	return []string{"force_generic_plan", "force_custom_plan"}, []string{"first", "next"}
@@ -222,8 +230,11 @@ func TestSupplyChainImpactSupportsPagePlanGuardLive(t *testing.T) {
 		t.Cleanup(func() { _ = db.Close() })
 		ctx = context.Background()
 	} else {
-		db, ctx = openIsolatedLiveDB(t, "b2c_plan_guard",
+		db, _ = openIsolatedLiveDB(t, "b2c_plan_guard",
 			workflowControlIntegrationDSNEnv+" is not set; skipping Postgres integration test")
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.Background(), planGuardDeadline)
+		t.Cleanup(cancel)
 		planGuardSeed(t, ctx, db)
 	}
 	conn, err := db.Conn(ctx)

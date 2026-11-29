@@ -6,12 +6,14 @@ package postgres_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
@@ -161,9 +163,10 @@ func TestStaleGenerationPassPreservesScopePassStateLive(t *testing.T) {
 
 // fenceOverlapGate is the deterministic rendezvous for the stale-commit-last
 // overlap proof (#10460). The stale pass runs through fenceOverlapBeginner,
-// which closes bulkDone after the pass's first fact_records Exec (its bulk
-// findings insert, still uncommitted) and parks the pass-state record
-// statement on release. The test advances the lifecycle and commits the newer
+// which closes bulkDone after the pass's supports upsert (its bulk findings
+// write, still uncommitted: since #10880 PR-C2 the supports table is the only
+// store of a finding, so the upsert is the bulk) and parks the pass-state
+// record statement on release. The test advances the lifecycle and commits the newer
 // generation between those two points, so the stale record statement
 // deterministically executes after the newer commit while the stale bulk is
 // still in flight. A record step moved back ahead of the bulk writes runs
@@ -201,9 +204,11 @@ func (b fenceOverlapBeginner) BeginSupplyChainImpactTx(ctx context.Context) (sup
 }
 
 // fenceOverlapTx forwards the whole transaction surface and only changes two
-// statement kinds: the first fact_records Exec marks the bulk landed, and the
+// statement kinds: the supports upsert marks the bulk landed, and the
 // post-bulk pass-state record waits for the test's release. Forwarding (not
-// embedding) keeps the optional winners surface answering: the assertions
+// embedding) keeps the optional surfaces the writer type-asserts answering
+// (the supports maintainer, the first-seen store, the winners capture): the
+// writer refuses a transaction without the maintainer, and the assertions
 // below would otherwise run a pass that captures nothing, unlike production.
 type fenceOverlapTx struct {
 	tx       supplychaincore.SupplyChainImpactTx
@@ -212,12 +217,39 @@ type fenceOverlapTx struct {
 }
 
 func (t *fenceOverlapTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	res, err := t.tx.ExecContext(ctx, query, args...)
-	if err == nil && strings.Contains(query, "fact_records") {
+	return t.tx.ExecContext(ctx, query, args...)
+}
+
+// UpsertImpactSupportRows forwards the supports upsert, the pass's bulk write,
+// and marks the bulk landed once it succeeds. The writer type-asserts this
+// surface, so a wrapper that dropped it would fail the stale pass outright.
+func (t *fenceOverlapTx) UpsertImpactSupportRows(ctx context.Context, rows []factwrite.VersionedRow) (supplychaincore.SupplyChainImpactSupportsWrite, error) {
+	maintainer, ok := t.tx.(supplychaincore.SupplyChainImpactSupportsMaintainer)
+	if !ok {
+		return supplychaincore.SupplyChainImpactSupportsWrite{}, errors.New("fence overlap proof: the wrapped transaction cannot maintain the supports table")
+	}
+	write, err := maintainer.UpsertImpactSupportRows(ctx, rows)
+	if err == nil {
 		t.bulkSeen.Store(true)
 		t.gate.markBulkDone()
 	}
-	return res, err
+	return write, err
+}
+
+// RecordRetractedImpactSupports forwards the retraction accounting.
+func (t *fenceOverlapTx) RecordRetractedImpactSupports(ctx context.Context, rows int64) {
+	if maintainer, ok := t.tx.(supplychaincore.SupplyChainImpactSupportsMaintainer); ok {
+		maintainer.RecordRetractedImpactSupports(ctx, rows)
+	}
+}
+
+// ClaimSupplyChainImpactFirstSeen forwards the first-seen stamp claim, so the
+// pass stamps its rows as the production transaction does.
+func (t *fenceOverlapTx) ClaimSupplyChainImpactFirstSeen(ctx context.Context, claims []supplychaincore.SupplyChainImpactFirstSeenClaim, now time.Time) (map[string]supplychaincore.FirstSeenStamp, error) {
+	if store, ok := t.tx.(supplychaincore.SupplyChainImpactFirstSeenStore); ok {
+		return store.ClaimSupplyChainImpactFirstSeen(ctx, claims, now)
+	}
+	return nil, nil
 }
 
 func (t *fenceOverlapTx) QueryContext(ctx context.Context, query string, args ...any) (supplychaincore.SupplyChainImpactRows, error) {
@@ -266,6 +298,10 @@ func TestStaleGenerationPassOverlapsNewerCommitLive(t *testing.T) {
 	gen1 := fanOutGen(scope, "gen-1")
 	gen2 := fanOutGen(scope, "gen-2")
 	keep := fallbackFinding("CVE-2026-9101", "pkg:npm/a@1")
+	// staleOnly is a finding only the stale replay derives, so its support is
+	// the observable proof that the overlapped pass committed its own bulk:
+	// the first pass's support of keep would satisfy a bare row count.
+	staleOnly := fallbackFinding("CVE-2026-9102", "pkg:npm/b@1")
 
 	newWriter := func(beginner supplychaincore.SupplyChainImpactBeginner) supplychaincore.PostgresSupplyChainImpactWriter {
 		return supplychaincore.PostgresSupplyChainImpactWriter{
@@ -301,7 +337,7 @@ func TestStaleGenerationPassOverlapsNewerCommitLive(t *testing.T) {
 	}
 	staleDone := make(chan staleOutcome, 1)
 	go func() {
-		replay := fenceWrite("intent:fence-overlap:gen1-replay", scope, gen1, keep)
+		replay := fenceWrite("intent:fence-overlap:gen1-replay", scope, gen1, keep, staleOnly)
 		replay.PartialEvidence = true
 		replay.PartialCauses = []string{"evidence_budget"}
 		res, err := staleWriter.WriteSupplyChainImpactFindings(ctx, replay)
@@ -338,11 +374,14 @@ func TestStaleGenerationPassOverlapsNewerCommitLive(t *testing.T) {
 	if recorded, partial, causes, _ := fencePassState(t, ctx, db, scope); !recorded || partial {
 		t.Fatalf("overlap recorded=%v partial=%v causes=%v, want the gen-2 clear row untouched", recorded, partial, causes)
 	}
-	var staleRows int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_records WHERE scope_id = $1 AND generation_id = $2 AND is_tombstone = FALSE`, scope, gen1).Scan(&staleRows); err != nil {
+	// The findings live in the supports table only (#10880 PR-C2). The stale
+	// replay added the support of staleOnly; the gen-2 pass wrote none for gen-1.
+	var staleOnlyRows int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_finding_supports
+WHERE scope_id = $1 AND generation_id = $2 AND cve_id = $3`, scope, gen1, staleOnly.CVEID).Scan(&staleOnlyRows); err != nil {
 		t.Fatalf("count stale findings: %v", err)
 	}
-	if staleRows == 0 {
-		t.Fatalf("stale gen-1 findings missing: the overlapped pass must still commit its own generation")
+	if staleOnlyRows != 1 {
+		t.Fatalf("stale gen-1 supports of %s = %d, want 1: the overlapped pass must still commit its own generation", staleOnly.CVEID, staleOnlyRows)
 	}
 }

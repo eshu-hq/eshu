@@ -121,7 +121,9 @@ func b2cWrite(scope, generation, intent string, findings ...supplychaincore.Supp
 }
 
 // b2cSeed writes the multi-scope seed through the production impact writer and
-// adds the alert and consumption facts the reconciliation loader also reads.
+// adds the alert and consumption facts the reconciliation loader also reads. It
+// plants no finding fact, so it runs on an armed database: a proof that also
+// needs the frozen finding-fact oracles calls b2cSeedWithFactTwins instead.
 func b2cSeed(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	b2cSeedScopes(t, ctx, db)
@@ -154,14 +156,6 @@ func b2cSeed(t *testing.T, ctx context.Context, db *sql.DB) {
 		b2cFinding("repo:r5", "pkg:npm/p7", "CVE-2026-0007", "", "7.0.0")))
 	write(b2cWrite(b2cScopeC, b2cGenC, "intent:c-2", b2cFinding("repo:r5", "pkg:npm/p7", "CVE-2026-0007", "", "7.0.0")))
 
-	// The C2 writer plants no finding facts, so the frozen oracles would read
-	// back empty: mirror every surviving support into a fact twin, once, here.
-	// The placement is load-bearing for scope C: the retraction above already
-	// removed the retracted finding's support, so it gets no twin and the
-	// oracle cannot name a finding the supports read retracted. Mirroring
-	// before the retraction would plant a twin the retraction never removes.
-	mirrorB2CSupportsToFactTwins(t, ctx, db, now)
-
 	// Alert and consumption facts get ids that interleave with the impact
 	// support ids, so the merged statement's order is tested, not a
 	// concatenation. The seed reads the supports table, not fact_records: the
@@ -191,6 +185,22 @@ func b2cSeed(t *testing.T, ctx context.Context, db *sql.DB) {
 	}); err != nil {
 		t.Fatalf("seed alert facts: %v", err)
 	}
+}
+
+// b2cSeedWithFactTwins is b2cSeed plus the frozen finding-fact oracles' input.
+// The C2 writer plants no finding facts, so the oracles would read back empty:
+// every surviving support is mirrored into a fact twin, once, after every impact
+// write and before any id the alert facts mint. The placement is load-bearing
+// for scope C: the retraction in b2cSeed already removed the retracted
+// finding's support, so it gets no twin and the oracle cannot name a finding
+// the supports read retracted. Mirroring before the retraction would plant a
+// twin the retraction never removes. The twin insert writes finding facts, so
+// the caller opens the database through openPreC2IsolatedLiveDB.
+func b2cSeedWithFactTwins(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	b2cSeed(t, ctx, db)
+	now, _ := time.Parse(time.RFC3339, b2cNow)
+	mirrorB2CSupportsToFactTwins(t, ctx, db, now)
 }
 
 // b2cSupportIDs lists the impact support ids in the database's order. The
@@ -344,7 +354,7 @@ func b2cPayloadText(t *testing.T, raw string) string {
 func TestSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsLive(t *testing.T) {
 	db, ctx := openPreC2IsolatedLiveDB(t, "b2c_reader_equality",
 		workflowControlIntegrationDSNEnv+" is not set; skipping Postgres integration test")
-	b2cSeed(t, ctx, db)
+	b2cSeedWithFactTwins(t, ctx, db)
 	store := NewFactStore(SQLDB{DB: db})
 
 	// Not ready first: both loaders refuse with the retryable error and read
