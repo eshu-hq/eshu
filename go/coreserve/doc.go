@@ -77,6 +77,8 @@
 // the existing core-api query handler spans and /readyz probe. A pool
 // opened over NewBoundedConnector emits core's existing
 // postgres.store.error record, once per bounded failure, on the logger
-// the caller passes; that record keeps the driver detail the client text
+// the caller passes, except a caller-canceled request, which logs
+// nothing. Timeouts and SQLSTATE class 22 and 23 errors log at WARN; the
+// rest log at ERROR. That record keeps the driver detail the client text
 // drops.
 package coreserve

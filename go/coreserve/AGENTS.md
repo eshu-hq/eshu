@@ -45,7 +45,10 @@
    tag is pending and no tag is cut for this change. Inner must yield pgx
    stdlib connections, a nil logger uses `slog.Default`, and the driver
    error stays behind `Unwrap`. The caller owns DSN parsing and pool
-   sizing; this package opens no pool.
+   sizing; this package opens no pool. Each bounded failure emits one
+   `postgres.store.error` record on the caller's logger, except a
+   caller-canceled request, which logs nothing; timeouts and SQLSTATE
+   class 22 and 23 log at WARN, the rest at ERROR.
 9. `serve.go` in the parent `internal/query` package — the `CoreServeDeps`,
    `CoreAuthWiring`, and `NewCoreServeMux` definitions this package
    aliases. Behavior changes land there, not here.
@@ -78,7 +81,9 @@
 - **Observability** — this package defines no metric, span, or log of its
   own. A pool opened over `NewBoundedConnector` emits core's existing
   `postgres.store.error` record once per bounded failure on the caller's
-  logger; that record keeps the driver detail the client text drops.
+  logger, except a caller-canceled request, which logs nothing. Timeouts
+  and SQLSTATE class 22 and 23 log at WARN, the rest at ERROR. That record
+  keeps the driver detail the client text drops.
 - **Per-process state** — the OIDC rate limiter budget is per binary; the
   tracer is the `otel` global. Do not paper over either here.
 - **No replace directives** — `go.mod` carries none. The parent require

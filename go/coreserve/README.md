@@ -54,7 +54,9 @@ computes a given auth family.
   the driver error stays behind `Unwrap` for `errors.Is` and `errors.As`.
   A nil logger uses `slog.Default`. The caller owns DSN parsing and pool
   sizing. The pool emits core's existing `postgres.store.error` record
-  once per bounded failure on that logger; this module defines no new
+  once per bounded failure on that logger, except a caller-canceled
+  request, which logs nothing; timeouts and SQLSTATE class 22 and 23
+  errors log at WARN and the rest at ERROR. This module defines no new
   signal. `github.com/jackc/pgx/v5` is a direct require because the tests
   drive the real pgx connector.
 - The OIDC rate limiter is per process, so each binary has its own budget,

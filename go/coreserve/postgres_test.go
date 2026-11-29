@@ -267,7 +267,8 @@ func TestBoundedConnectorFailsClosedOnNonPgxConn(t *testing.T) {
 }
 
 // TestBoundedConnectorLogsOneRecordPerFailure covers the operator record: the
-// supplied logger gets exactly one postgres.store.error per bounded failure.
+// supplied logger gets exactly one postgres.store.error per bounded failure
+// except a caller-canceled one (see TestBoundedConnectorCanceledRequestLogsNothing).
 func TestBoundedConnectorLogsOneRecordPerFailure(t *testing.T) {
 	for _, tc := range failures() {
 		t.Run(tc.name, func(t *testing.T) {
@@ -278,6 +279,71 @@ func TestBoundedConnectorLogsOneRecordPerFailure(t *testing.T) {
 			}
 			if got := sink.events(t); got != 1 {
 				t.Errorf("%s records = %d; want 1\n%s", storeErrorEvent, got, sink.buf.String())
+			}
+		})
+	}
+}
+
+// canceledError carries the same leakable connection target as leakError but
+// unwraps to context.Canceled, the way a caller-canceled pgx call does.
+type canceledError struct{ leakError }
+
+func (canceledError) Unwrap() error { return context.Canceled }
+
+// canceledConn fails every exec with canceledError.
+type canceledConn struct {
+	fullConn
+}
+
+func (c *canceledConn) ExecContext(context.Context, string, []driver.NamedValue) (driver.Result, error) {
+	return nil, canceledError{}
+}
+
+// TestBoundedConnectorCanceledRequestLogsNothing covers the one exception to
+// the one-record rule: a caller-canceled request is not a fault, so the error
+// is bounded to the cancel text and the logger gets no record.
+func TestBoundedConnectorCanceledRequestLogsNothing(t *testing.T) {
+	cases := []struct {
+		name string
+		conn *fakeConnector
+		run  func(ctx context.Context, db *sql.DB) error
+	}{
+		{
+			name: "dial",
+			conn: &fakeConnector{dialErr: canceledError{}},
+			run:  func(ctx context.Context, db *sql.DB) error { return db.PingContext(ctx) },
+		},
+		{
+			name: "exec",
+			conn: &fakeConnector{conn: &canceledConn{}},
+			run: func(ctx context.Context, db *sql.DB) error {
+				_, err := db.ExecContext(ctx, "UPDATE fixture SET touched = true")
+				return err
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var sink recordLog
+			db := openDB(t, coreserve.NewBoundedConnector(tc.conn, sink.logger()))
+			err := tc.run(context.Background(), db)
+			if err == nil {
+				t.Fatal("error = nil; want the canceled fixture failure")
+			}
+			const want = "postgres store request canceled"
+			if err.Error() != want {
+				t.Errorf("error text = %q; want %q", err, want)
+			}
+			for _, leak := range []string{leakUser, leakDB, leakHost} {
+				if strings.Contains(err.Error(), leak) {
+					t.Errorf("error text %q carries %q", err, leak)
+				}
+			}
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("errors.Is(err, context.Canceled) = false for %q; the cause must stay behind Unwrap", err)
+			}
+			if sink.buf.Len() != 0 {
+				t.Errorf("canceled request wrote log records; want none\n%s", sink.buf.String())
 			}
 		})
 	}
