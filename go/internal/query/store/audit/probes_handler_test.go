@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -77,14 +78,15 @@ func handlerUsed(p handlerProbe) (audit.Used, int) {
 	sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
 	p.run(context.Background(), sql, graph)
 	reads := len(sql.Statements()) + len(graph.Reads())
-	return audit.Union(audit.Classify(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...)), reads
+	return audit.Union(classifyStatements(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...)), reads
 }
 
 // TestHandlerProbedCapabilitiesReadOnlyDeclaredStores is the handler half of
 // the honesty audit.
 func TestHandlerProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
 	declared := declaredStores(t)
-	for _, problem := range handlerProbeProblems(declared, noStoreCapabilities(), handlerProbes()) {
+	runs := registeredProbeRuns()
+	for _, problem := range handlerProbeProblemsOf(declared, noStoreCapabilities(), probesOf(runs), usesOf(runs)) {
 		t.Error(problem)
 	}
 	for _, problem := range noStoreAnswerProblems(noStoreProbes()) {
@@ -130,10 +132,16 @@ var handlerProbeFamilies = []func() []handlerProbe{
 
 // handlerProbes lists every capability a handler probe drives. A capability
 // absent here and from probes() must appear in testdata/probe-waivers.txt. It
-// runs every family in handlerProbeFamilies, then derives the name-selector
-// and graph-hit variants of those base probes, adds the hit-row probes, and
-// derives a scoped-grant variant of everything.
+// returns a copy of the set buildHandlerProbes derives, built once per test
+// binary (registeredProbeSet).
 func handlerProbes() []handlerProbe {
+	return slices.Clone(registeredProbeSet())
+}
+
+// buildHandlerProbes runs every family in handlerProbeFamilies, then derives
+// the name-selector and graph-hit variants of those base probes, adds the
+// hit-row probes, and derives a scoped-grant variant of everything.
+func buildHandlerProbes() []handlerProbe {
 	var out []handlerProbe
 	for _, family := range handlerProbeFamilies {
 		out = append(out, family()...)

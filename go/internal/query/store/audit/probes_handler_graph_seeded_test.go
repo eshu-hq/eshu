@@ -157,10 +157,9 @@ var foundServiceStores = []string{
 func TestAuditCatchesTheGraphLaneDeclarations(t *testing.T) {
 	declared := declaredStores(t)
 	used := map[string]audit.Used{}
-	for _, p := range handlerProbes() {
-		if _, ok := graphLaneCorrections[p.capability]; ok {
-			probeUsed, _ := handlerUsed(p)
-			used[p.capability] = audit.Union(used[p.capability], probeUsed)
+	for _, r := range registeredProbeRuns() {
+		if _, ok := graphLaneCorrections[r.probe.capability]; ok {
+			used[r.probe.capability] = audit.Union(used[r.probe.capability], r.used)
 		}
 	}
 	for _, capability := range sortedKeys(graphLaneCorrections) {

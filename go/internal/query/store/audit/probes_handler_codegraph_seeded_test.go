@@ -23,12 +23,9 @@ func TestAuditCatchesTheTopicNameSelectorDeclaration(t *testing.T) {
 	const capability = "code_search.topic_investigation"
 	declared := declaredStores(t)
 	used := usedByHandlerCapability(t, capability)
-	for _, p := range handlerProbes() {
-		if p.capability != capability {
-			continue
-		}
-		if probeUsed, _ := handlerUsed(p); len(probeUsed.Unresolved) != 0 {
-			t.Errorf("GREEN: %s / %s has unresolved reads: %v", capability, p.variant, probeUsed.Unresolved)
+	for _, r := range registeredRunsOf(capability) {
+		if len(r.used.Unresolved) != 0 {
+			t.Errorf("GREEN: %s / %s has unresolved reads: %v", capability, r.probe.variant, r.used.Unresolved)
 		}
 	}
 	if !slices.ContainsFunc(audit.Undeclared(withoutStore(declared[capability], audit.StoreGraph), used),

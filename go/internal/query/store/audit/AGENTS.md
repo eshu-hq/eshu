@@ -130,3 +130,18 @@ handler probe, the port or route guard, the tool replay, or a no-store probe.
   count (`crossDeclarationProblems`). Fix a failure by resolving which
   capability answers the route; never weaken the check or pass a tool-served
   set with the empty pattern.
+- Read registered probes from one measurement. `handlerProbes` returns a copy
+  of a set built once per test binary, and `registeredProbeRuns`
+  (`probes_handler_runs_test.go`) drives each registered probe once and keeps
+  its statements, graph reads, matched routes, handler and used set. A guard
+  or seeded pair over registered probes reads those runs; it never drives
+  `handlerProbes()` again with `handlerUsed` or `p.run`. A planted probe goes
+  through `runProbes` or `handlerUsed`, so it is always driven live. Classify
+  recorded statements with `classifyStatements` (`classify_memo_test.go`),
+  which caches `audit.Classify` per SQL text and `ClassifierArgsView`. The
+  view keeps only the kind binds `factKinds` resolves, found by running
+  `factKinds` itself; if `classifyOne` ever reads an argument outside
+  `factKinds`, extend the view. TestMain fails the run when a live Classify
+  disagrees with a cached result. One uncached pass over the set took about
+  80 s under `-race` on a 16-core host, and the repeated passes pushed the
+  package past the 900 s CI race timeout.

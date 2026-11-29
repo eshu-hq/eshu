@@ -209,7 +209,7 @@ func replayToolRequest(capability, tool string, req capturedToolRequest) toolRep
 					break
 				}
 				out.reads += len(sql.Statements()) + len(graph.Reads())
-				parts = append(parts, audit.Classify(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...))
+				parts = append(parts, classifyStatements(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...))
 			}
 		}
 	}
@@ -221,8 +221,34 @@ func replayToolRequest(capability, tool string, req capturedToolRequest) toolRep
 // capability in covered. The result depends only on the tree, so it is built
 // once per covered set and shared: the full replay is the package's costliest
 // step (audit.Classify over the supply chain impact statements in every replay
-// state), and two tests need the same set. Callers must not modify it.
+// state). A covered set inside the replayed capabilities is read from the
+// full replay: buildToolReplays replays each capability's requests on their
+// own and probeReplays keys on the capability, so the full replay's entries
+// of a capability, in order, are exactly that capability's own replay.
+// Callers must not modify the result.
 func toolReplays(t *testing.T, covered map[string]bool) []toolReplay {
+	t.Helper()
+	full, _ := replayedCapabilities()
+	for capability := range covered {
+		if !full[capability] {
+			return cachedToolReplays(t, covered)
+		}
+	}
+	all := cachedToolReplays(t, full)
+	if len(covered) == len(full) {
+		return all
+	}
+	var out []toolReplay
+	for _, r := range all {
+		if covered[r.capability] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// cachedToolReplays is buildToolReplays cached by covered set.
+func cachedToolReplays(t *testing.T, covered map[string]bool) []toolReplay {
 	t.Helper()
 	key := strings.Join(sortedKeys(covered), ",")
 	replayCache.Lock()
@@ -309,13 +335,10 @@ func buildToolReplays(t *testing.T, covered map[string]bool) []toolReplay {
 // (an unsupported language, an unknown verb), so the probes' valid request
 // bodies stand in for the shapes the router cannot build.
 func probeReplays(replays []toolReplay) []toolReplay {
-	byPattern := map[string][]handlerProbe{}
-	for _, p := range handlerProbes() {
-		var routes []string
-		ctx := context.WithValue(context.Background(), routeRecorderKey{}, &routes)
-		p.run(ctx, &audit.Recorder{}, &audit.GraphRecorder{})
-		for _, route := range routes {
-			byPattern[route] = append(byPattern[route], p)
+	byPattern := map[string][]probeRun{}
+	for _, r := range registeredProbeRuns() {
+		for _, route := range r.routes {
+			byPattern[route] = append(byPattern[route], r)
 		}
 	}
 	seen := map[string]bool{}
@@ -326,14 +349,11 @@ func probeReplays(replays []toolReplay) []toolReplay {
 			continue
 		}
 		seen[key] = true
-		for _, p := range byPattern[r.pattern] {
-			sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
-			p.run(context.Background(), sql, graph)
+		for _, run := range byPattern[r.pattern] {
 			out = append(out, toolReplay{
 				capability: r.capability, tool: r.tool, method: r.method, pattern: r.pattern,
-				target: "probe " + p.capability + " / " + p.variant, served: true,
-				used:  audit.Union(audit.Classify(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...)),
-				reads: len(sql.Statements()) + len(graph.Reads()),
+				target: "probe " + run.probe.capability + " / " + run.probe.variant, served: true,
+				used: run.used, reads: run.reads,
 			})
 		}
 	}

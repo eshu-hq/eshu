@@ -4,7 +4,6 @@
 package audit_test
 
 import (
-	"context"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -274,8 +273,8 @@ func portGaps(h any, spec handlerPorts, production []string) []string {
 func TestHandlerProbesWireEveryProductionPort(t *testing.T) {
 	production := productionPorts(t)
 	used := map[reflect.Type]bool{}
-	for _, p := range handlerProbes() {
-		h := p.run(context.Background(), &audit.Recorder{}, &audit.GraphRecorder{})
+	for _, r := range registeredProbeRuns() {
+		p, h := r.probe, r.handler
 		handlerType := reflect.TypeOf(h)
 		if handlerType.Kind() == reflect.Pointer {
 			handlerType = handlerType.Elem()

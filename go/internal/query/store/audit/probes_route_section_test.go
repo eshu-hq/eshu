@@ -169,7 +169,7 @@ func sourceRoutesForMatrix(t *testing.T) sourceRoutes {
 
 // TestSectionRoutesHoldTheirPins runs sectionRouteProblems on the real tree.
 func TestSectionRoutesHoldTheirPins(t *testing.T) {
-	probed := probedCapabilityRoutes(handlerProbes())
+	probed := probedCapabilityRoutes(registeredProbeRuns())
 	required, _ := requiredCapabilityRoutes(t, countedRoutes(probed, partialHandlerCapabilities))
 	src := sourceRoutesForMatrix(t)
 	for _, problem := range sectionRouteProblems(sectionRoutes, src.holders, required, probed, storeProbeVariants()) {
@@ -184,7 +184,7 @@ func TestSectionRoutesHoldTheirPins(t *testing.T) {
 // routeCoverageProblems) a stale entry and a missing entry each fail.
 func TestSectionRouteGuardsCatchEachPlantedFailure(t *testing.T) {
 	const capability = "supply_chain.impact_findings.aggregate"
-	probed := probedCapabilityRoutes(handlerProbes())
+	probed := probedCapabilityRoutes(registeredProbeRuns())
 	required, _ := requiredCapabilityRoutes(t, countedRoutes(probed, partialHandlerCapabilities))
 	src := sourceRoutesForMatrix(t)
 	variants := storeProbeVariants()

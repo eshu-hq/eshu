@@ -17,7 +17,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
 	"github.com/eshu-hq/eshu/go/internal/mcp"
 	"github.com/eshu-hq/eshu/go/internal/mcp/router"
-	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 )
 
 // partialHandlerCapabilities names the capabilities whose handler probes run
@@ -73,8 +72,8 @@ var scannerContractExemption = map[string]string{
 // read within the declaration of every credited capability whose probes count
 // (crossDeclarationProblems).
 func TestHandlerProbesCoverEveryCapabilityRoute(t *testing.T) {
-	probes := handlerProbes()
-	probed := probedCapabilityRoutes(probes)
+	runs := registeredProbeRuns()
+	probed := probedCapabilityRoutes(runs)
 	counted := countedRoutes(probed, partialHandlerCapabilities)
 	required, toolProblems := requiredCapabilityRoutes(t, counted)
 	for _, problem := range toolProblems {
@@ -87,7 +86,7 @@ func TestHandlerProbesCoverEveryCapabilityRoute(t *testing.T) {
 		t.Error(problem)
 	}
 	credits := sourceRoutesForMatrix(t).byCapability
-	for _, problem := range crossDeclarationProblems(declared, credits, counted, served, toolRouteReads(probes, credits, served)) {
+	for _, problem := range crossDeclarationProblems(declared, credits, counted, served, toolRouteReads(runs, credits, served)) {
 		t.Error(problem)
 	}
 }
@@ -209,18 +208,15 @@ func toolRequests(tool string, schema any) []*http.Request {
 }
 
 // probedCapabilityRoutes returns, per capability, the route patterns its
-// handler probes drive, read from the mux each probe mounts (serve).
-func probedCapabilityRoutes(probes []handlerProbe) map[string]map[string]bool {
+// handler probe runs drove, read from the mux each probe mounts (serve).
+func probedCapabilityRoutes(runs []probeRun) map[string]map[string]bool {
 	out := map[string]map[string]bool{}
-	for _, p := range probes {
-		var routes []string
-		ctx := context.WithValue(context.Background(), routeRecorderKey{}, &routes)
-		p.run(ctx, &audit.Recorder{}, &audit.GraphRecorder{})
-		if out[p.capability] == nil {
-			out[p.capability] = map[string]bool{}
+	for _, r := range runs {
+		if out[r.probe.capability] == nil {
+			out[r.probe.capability] = map[string]bool{}
 		}
-		for _, route := range routes {
-			out[p.capability][route] = true
+		for _, route := range r.routes {
+			out[r.probe.capability][route] = true
 		}
 	}
 	return out

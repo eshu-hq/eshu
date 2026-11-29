@@ -4,7 +4,6 @@
 package audit_test
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -18,18 +17,13 @@ import (
 func usedByHandlerCapability(t *testing.T, capability string) audit.Used {
 	t.Helper()
 	used := audit.Used{Stores: map[string]string{}}
-	found := false
-	for _, p := range handlerProbes() {
-		if p.capability != capability {
-			continue
-		}
-		found = true
-		probeUsed, _ := handlerUsed(p)
-		for store, evidence := range probeUsed.Stores {
+	runs := registeredRunsOf(capability)
+	for _, r := range runs {
+		for store, evidence := range r.used.Stores {
 			used.Stores[store] = evidence
 		}
 	}
-	if !found {
+	if len(runs) == 0 {
 		t.Fatalf("no handler probe drives %s", capability)
 	}
 	return used
@@ -121,7 +115,7 @@ func TestAuditCatchesTheHandlerBatchDeclarations(t *testing.T) {
 // no store, and one that reads only structural lifecycle tables classifies to
 // none. Either would leave a capability with a probe and no proof.
 func TestEveryHandlerProbedCapabilityReadsAStore(t *testing.T) {
-	for _, problem := range storelessCapabilityProblems(handlerProbes(), noStoreCapabilities(), declaredStores(t)) {
+	for _, problem := range storelessRunProblems(registeredProbeRuns(), noStoreCapabilities(), declaredStores(t)) {
 		t.Error(problem)
 	}
 }
@@ -133,18 +127,23 @@ func TestEveryHandlerProbedCapabilityReadsAStore(t *testing.T) {
 // exactly [status_fixed] or [delegated], whose rule is the inverse (read
 // nothing at all) and is enforced by handlerProbeProblems.
 func storelessCapabilityProblems(probes []handlerProbe, noStore map[string]bool, declared map[string][]string) []string {
-	byCapability := map[string][]handlerProbe{}
-	for _, p := range probes {
-		byCapability[p.capability] = append(byCapability[p.capability], p)
+	return storelessRunProblems(runProbes(probes), noStore, declared)
+}
+
+// storelessRunProblems is storelessCapabilityProblems over probe runs already
+// driven, so the guard reads registeredProbeRuns instead of driving the set.
+func storelessRunProblems(runs []probeRun, noStore map[string]bool, declared map[string][]string) []string {
+	byCapability := map[string][]probeRun{}
+	for _, r := range runs {
+		byCapability[r.probe.capability] = append(byCapability[r.probe.capability], r)
 	}
 	var problems []string
 	for _, capability := range sortedKeys(byCapability) {
-		capabilityProbes := byCapability[capability]
+		capabilityRuns := byCapability[capability]
 		used := func() audit.Used {
 			union := audit.Used{Stores: map[string]string{}}
-			for _, p := range capabilityProbes {
-				got, _ := handlerUsed(p)
-				for store, statement := range got.Stores {
+			for _, r := range capabilityRuns {
+				for store, statement := range r.used.Stores {
 					union.Stores[store] = statement
 				}
 			}
@@ -228,13 +227,11 @@ func TestHandlerProbeSeesAWrongDeclaration(t *testing.T) {
 // table from content_files by store token; this test pins the statement
 // instead.
 func TestHandlerSecretsProbeReachesTheSideTable(t *testing.T) {
-	for _, p := range handlerProbes() {
-		if p.capability != "security.hardcoded_secrets" || p.variant != "side table ready" {
+	for _, r := range registeredRunsOf("security.hardcoded_secrets") {
+		if r.probe.variant != "side table ready" {
 			continue
 		}
-		sql := &audit.Recorder{}
-		p.run(context.Background(), sql, &audit.GraphRecorder{})
-		for _, statement := range sql.Statements() {
+		for _, statement := range r.statements {
 			if strings.Contains(statement.SQL, "FROM content_file_secret_lines s") {
 				return
 			}

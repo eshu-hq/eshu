@@ -115,16 +115,12 @@ func TestScopedGrantStateCatchesTheRegistryAnchorRead(t *testing.T) {
 			}
 		}
 		unscoped, scoped := false, false
-		for _, p := range handlerProbes() {
-			if p.capability != capability {
-				continue
-			}
-			used, _ := handlerUsed(p)
-			for _, violation := range audit.Undeclared(old, used) {
+		for _, r := range registeredRunsOf(capability) {
+			for _, violation := range audit.Undeclared(old, r.used) {
 				if violation.Store != audit.StoreFactRecordsReducer {
 					continue
 				}
-				if scopedVariant(p.variant) {
+				if scopedVariant(r.probe.variant) {
 					scoped = true
 				} else {
 					unscoped = true

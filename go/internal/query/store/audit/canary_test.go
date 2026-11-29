@@ -55,11 +55,9 @@ func TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate(t *testing.T) {
 			all = append(all, canaryStatement{p.capability + " / " + p.variant, statement.SQL, statement.Args})
 		}
 	}
-	for _, p := range handlerProbes() {
-		sql := &audit.Recorder{}
-		p.run(context.Background(), sql, &audit.GraphRecorder{})
-		for _, statement := range sql.Statements() {
-			all = append(all, canaryStatement{p.capability + " / " + p.variant, statement.SQL, statement.Args})
+	for _, r := range registeredProbeRuns() {
+		for _, statement := range r.statements {
+			all = append(all, canaryStatement{r.probe.capability + " / " + r.probe.variant, statement.SQL, statement.Args})
 		}
 	}
 	for _, problem := range kindCanaryProblems(all, kindJoinBacks, audit.KindFreeReads()) {
@@ -73,8 +71,20 @@ func TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate(t *testing.T) {
 func kindCanaryProblems(statements []canaryStatement, joinBacks []kindJoinBack, kindFree []audit.KindFreeRead) []string {
 	var problems []string
 	usedJoinBack, usedPin := map[int]bool{}, map[int]bool{}
+	// The probes record a few hundred statement texts thousands of times, and
+	// the alias scan depends only on the text, so each text is scanned once.
+	type scan struct {
+		aliases []string
+		err     error
+	}
+	scanned := map[string]scan{}
 	for _, statement := range statements {
-		aliases, err := audit.KindlessFactRecordsAliases(statement.sql)
+		result, ok := scanned[statement.sql]
+		if !ok {
+			result.aliases, result.err = audit.KindlessFactRecordsAliases(statement.sql)
+			scanned[statement.sql] = result
+		}
+		aliases, err := result.aliases, result.err
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("%s: canary cannot read a statement: %v", statement.label, err))
 			continue
