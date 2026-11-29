@@ -29,11 +29,17 @@ import (
 //     equality on scope.GitRepositoryScopePrefix || target.repo_id with zero
 //     fact_records reads. Because pinned repository_ref scopes append "@<ref>",
 //     exact equality naturally excludes them.
-//   - Arm 2 covers non-prefixed repository scopes (such as synthetic fixtures)
-//     by resolving fact_kind = 'repository' only on non-prefixed,
-//     relationship-eligible scopes (excluding excludedNonRelationshipScopeKindsSQL,
-//     which includes repository_ref), using the same NULLIF(repo_id, graph_id, name)
-//     precedence as relationships.RepositoryCatalogEntry.
+//   - Arm 2 covers non-prefixed repository scopes (such as synthetic or legacy
+//     fixtures whose scope_id does not carry scope.GitRepositoryScopePrefix or
+//     whose repository fact payload differs from content/file repo_id) by
+//     including non-prefixed, relationship-eligible scopes (excluding
+//     excludedNonRelationshipScopeKindsSQL, which includes repository_ref) with
+//     zero fact_records reads inside the CTE; the outer fact_records join then
+//     filters fact.payload->>'repo_id' = ANY($1) via
+//     fact_records_scope_generation_keyset_idx. In production, all repository
+//     scopes carry scope.GitRepositoryScopePrefix so Arm 2 contributes only a
+//     handful of non-repository relationship scopes (e.g. cloud accounts with
+//     zero content/file rows).
 //   - Materializing the small target-partition set keeps both custom and
 //     generic plans driving an indexed Nested Loop over
 //     fact_records_scope_generation_keyset_idx instead of scanning the entire
@@ -54,20 +60,9 @@ config_repo_generations AS MATERIALIZED (
     FROM latest_generations AS latest
     LEFT JOIN ingestion_scopes AS scope
       ON scope.scope_id = latest.scope_id
-    JOIN fact_records AS repo_fact
-      ON repo_fact.scope_id = latest.scope_id
-     AND repo_fact.generation_id = latest.generation_id
     WHERE latest.generation_id IS NOT NULL
       AND latest.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
-      AND repo_fact.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
       AND (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
-      AND repo_fact.fact_kind = 'repository'
-      AND COALESCE(
-          NULLIF(BTRIM(repo_fact.payload->>'repo_id'), ''),
-          NULLIF(BTRIM(repo_fact.payload->>'graph_id'), ''),
-          NULLIF(BTRIM(repo_fact.payload->>'name'), ''),
-          ''
-      ) = ANY($1)
 )
 SELECT
     fact.fact_id,

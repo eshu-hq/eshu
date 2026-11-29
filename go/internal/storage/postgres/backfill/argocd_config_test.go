@@ -109,15 +109,17 @@ func TestArgoCDGeneratorConfigQueryBoundsLatestGenerationsToConfigRepos(t *testi
 			"config_repo_generations AS MATERIALIZED (",
 			"'" + scope.GitRepositoryScopePrefix + "' || target.repo_id",
 			"latest.scope_id NOT LIKE '" + scope.GitRepositoryScopePrefix + "%'",
-			"repo_fact.scope_id NOT LIKE '" + scope.GitRepositoryScopePrefix + "%'",
-			"repo_fact.fact_kind = 'repository'",
-			"NULLIF(BTRIM(repo_fact.payload->>'repo_id'), '')",
-			"NULLIF(BTRIM(repo_fact.payload->>'graph_id'), '')",
-			"NULLIF(BTRIM(repo_fact.payload->>'name'), '')",
+			"LEFT JOIN ingestion_scopes AS scope",
 			"FROM config_repo_generations AS latest",
 		} {
 			if !strings.Contains(query, want) {
 				t.Fatalf("argocd config %s query missing %q:\n%s", name, want, query)
+			}
+		}
+		if idx := strings.Index(query, "FROM config_repo_generations AS latest"); idx > 0 {
+			ctePart := query[:idx]
+			if strings.Contains(ctePart, "fact_records") {
+				t.Fatalf("argocd config %s config_repo_generations CTE must not read fact_records:\n%s", name, ctePart)
 			}
 		}
 	}

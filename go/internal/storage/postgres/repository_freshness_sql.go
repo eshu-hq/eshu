@@ -9,13 +9,17 @@ import (
 
 // repositoryFreshnessResolveQuery resolves a canonical repository id to the
 // (scope_id, generation_id) pair backing GET
-// /api/v0/repositories/{id}/freshness (#5143). It reuses
-// backfill.ActiveRepositoryGenerationsQuery's exact join shape
-// (ingestion_queries.go) -- the shared backfill.LatestGenerationCTE resolves each
-// scope's currently active (or, absent one, newest) generation, and the same
-// COALESCE(repo_id, graph_id, name) derivation reads the repository fact's
-// payload -- but bounds it to a single repository via a WHERE predicate
-// instead of backfill.ActiveRepositoryGenerationsQuery's DISTINCT ON over every repo.
+// /api/v0/repositories/{id}/freshness (#5143). Like
+// backfill.ActiveRepositoryGenerationsQuery (generation_guard.go), it uses
+// backfill.LatestGenerationCTE to resolve each scope's currently active (or,
+// absent one, newest) generation and reads the repository fact's payload via
+// COALESCE(repo_id, graph_id, name), bounded to a single repository via a WHERE
+// predicate instead of DISTINCT ON over every repo. Unlike
+// ActiveRepositoryGenerationsQuery (which filters to relationship-eligible
+// canonical scopes and trims blank keys for cross-repo backfill, #11830),
+// freshness intentionally resolves the newest repository generation of any
+// scope kind without joining ingestion_scopes so freshness reports stay exact
+// even for non-backfill repository scopes.
 //
 // The repo_id filter runs as a Filter over the existing partial index
 // fact_records_active_repository_idx (fact_kind = 'repository' AND
