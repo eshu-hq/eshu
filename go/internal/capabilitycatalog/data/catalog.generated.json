@@ -3018,7 +3018,9 @@
       "capability": "code_quality.dead_code",
       "answering_stores": [
         "read_table:code_reachability_rows",
-        "content_search"
+        "content_search",
+        "read_table:resolved_relationships",
+        "read_table:relationship_generations"
       ],
       "display_name": "Code Quality Dead Code",
       "maturity": "general_availability",
@@ -3180,7 +3182,8 @@
     {
       "capability": "code_search.content_search",
       "answering_stores": [
-        "content_search"
+        "content_search",
+        "graph"
       ],
       "display_name": "Code Search Content Search",
       "maturity": "general_availability",

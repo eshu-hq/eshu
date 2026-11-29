@@ -65,16 +65,17 @@ not declare. It is the layer-2 audit of the #10880 design record.
   - every handler: `Profile` (empty is the production profile), `Logger` and
     `Instruments` (telemetry, no store).
   - `RepositoryHandler.ManifestDependencies`: only the repository context route
-    reads it, not the probed `/api/v0/catalog`, and its constructor takes a
-    `*sql.DB` the `Recorder` cannot stand in for.
+    reads it (`platform_impact.context_overview`, waived), not the probed
+    catalog, by-language, language-inventory, and file content routes, and its
+    constructor takes a `*sql.DB` the `Recorder` cannot stand in for.
   - `SemanticSearchHandler.LocalHybrid`: nil under the default (disabled)
     semantic embedding config. When enabled, it reads the `eshu_search_vector`
     metadata and value tables, and those reads are not audited.
 
-  Wired ports are not always reached. The impact routes wire the Kubernetes
-  pod template and ECS task stores, but their reads sit behind a found service
-  with image references or deployment anchors that the generic hit row does not
-  supply, so they are unaudited. Some read-model routes answer a readiness
+  Wired ports are not always reached. The impact handler wires the Kubernetes
+  pod template and ECS task stores, but only the deployment chain route
+  (`trace_deployment.go`, `platform_impact.deployment_chain`, still waived)
+  reads them, so no probed impact route issues those reads. Some read-model routes answer a readiness
   check before they reach their table path. Those routes have canned-row
   variants in `probes_handler_readmodel_test.go`: the infra read model marker
   for the IaC inventory and infra aggregate routes, and an active scope for
@@ -115,6 +116,50 @@ not declare. It is the layer-2 audit of the #10880 design record.
   declare, so it cannot say which capability a literal serves, and a package
   serving capabilities with different declarations passes on the union. The
   per-capability claim comes from the probes only.
+
+## Route coverage
+
+A capability can serve many routes: the matrix lists several MCP tools for one
+capability, and a handler package gates several routes on the same capability
+id. A probe of one route says nothing about the others, so
+`TestHandlerProbesCoverEveryCapabilityRoute` (`probes_route_coverage_test.go`)
+requires a handler-probed capability's probes to drive every route that serves
+it. The routes come from two sources, neither kept by hand:
+
+- The source (`routes_source_test.go`). `loadSourceRoutes` type-checks
+  `internal/query/...` and `internal/serviceintelhttp` with `go/packages`. It
+  finds every `HandleFunc` or `Handle` call on an `*http.ServeMux` with a
+  constant pattern and walks the handler's static calls and function values
+  within those packages. Every constant string on that walk that equals a matrix
+  capability id attributes the route to the capability: a
+  `CapabilityUnsupported` gate, a truth envelope, a read-failure envelope, or a
+  helper argument. Calls through an interface (the store ports) are not followed.
+- The tools. Each matrix tool of the capability is dispatched through the
+  production MCP router (`mcp.RunReadOnlyTool` with the router's own
+  `RouteProbeArguments`) against a capturing handler. A route the source
+  attributes to no capability is required of the tool's capability. A route
+  attributed to another capability is judged under that one. A tool request that
+  lands on no loaded route pattern fails, so a handler package outside the loaded
+  set shows up as a failure.
+
+`serve` reads the route pattern each probe request matched from the mux itself.
+The guard fails on a required route no probe drives, on a probe filed under a
+capability its route does not serve, and on a stale exemption. A capability with
+a route that cannot be probed honestly stays waived and is listed in
+`partialHandlerCapabilities` with the reason. Its probes still run the honesty
+audit but do not count as coverage. Today that is
+`platform_impact.context_overview` (its repository, service, workload, entity
+inventory, bundle, and intelligence report routes read undeclared stores and
+issue fact reads the classifier reports as unresolved), and
+`code_search.exact_symbol` and `code_search.fuzzy_symbol` (the entity resolve
+and entity context routes read a `VALUES` CTE with a column list that the
+classifier misreads as a table). `TestSourceRouteDerivationAttributesSeededGates`
+and `TestRouteCoverageGuardCatchesAnUnprobedRoute` are the seeded pairs.
+
+Limits: a route whose handler reaches its capability only through an interface
+call, and that no matrix tool dispatches to, is not attributed. The tool leg
+sees only the routes the router's probe arguments select, not every argument
+branch of a multi-route tool.
 
 ## Waivers
 
@@ -185,14 +230,17 @@ impact list and explain responses is probed too (repository, CVE, image
 reference, and package anchors), so the readiness tables are declared. The
 remaining capabilities are waived. The handler probes record graph reads with
 `GraphRecorder` and content-store reads with the production
-`query.ContentReader` on a `Recorder`, on handlers wired like production. #10880
-acceptance criterion 1 is met for the listed capabilities only, and only for
-the reads the limits above do not exclude.
+`query.ContentReader` on a `Recorder`, on handlers wired like production. A
+handler-probed capability counts as probed only when its probes drive every
+route that serves it (see "Route coverage" above). The claim covers only the
+request shapes and rows the probes drive and the reads the limits above do not
+exclude, so it is a partial check of #10880 acceptance criterion 1, not proof
+that the criterion is met.
 
 ## Not covered
 
 A probe sees only the branches it drives, and the census cannot tell which
-capability a literal serves. A waived capability has no probe, whatever it
-declares. `ClassifyGraph` does not inspect
+capability a literal serves. A waived capability is not covered, whatever it
+declares. A partial capability's probes check only the routes they drive. `ClassifyGraph` does not inspect
 procedure calls, so a `CALL` to a writing procedure reads as a graph read. The
 census reads SQL literals only, not Cypher.

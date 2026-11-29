@@ -41,9 +41,19 @@ func serve(ctx context.Context, h mounter, target, body string) mounter {
 		method = http.MethodPost
 	}
 	req := httptest.NewRequestWithContext(ctx, method, target, strings.NewReader(body))
+	if record, ok := ctx.Value(routeRecorderKey{}).(*[]string); ok {
+		_, pattern := mux.Handler(req)
+		*record = append(*record, pattern)
+	}
 	mux.ServeHTTP(httptest.NewRecorder(), req)
 	return h
 }
+
+// routeRecorderKey carries a *[]string in a probe's context. serve appends the
+// route pattern each request matched, so the route coverage guard
+// (probes_route_coverage_test.go) reads which routes a probe drives from the
+// mux itself rather than from a hand-kept list.
+type routeRecorderKey struct{}
 
 // handlerUsed classifies one handler probe's reads into one used set.
 func handlerUsed(p handlerProbe) (audit.Used, int) {
@@ -82,6 +92,7 @@ func handlerProbes() []handlerProbe {
 	out = append(out, codeHandlerProbes()...)
 	out = append(out, platformHandlerProbes()...)
 	out = append(out, readModelHandlerProbes()...)
+	out = append(out, routeHandlerProbes()...)
 	out = append(out, graphHitProbes(out)...)
 	return append(out, hitProbes()...)
 }

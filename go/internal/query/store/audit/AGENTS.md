@@ -7,7 +7,9 @@ Read `doc.go` and `README.md` first.
 - This package imports no handler or store package outside tests. The tests
   import the production handlers and stores they probe (the root `query`
   package, its handler subpackages, and the Postgres stores `serve_router.go`
-  wires), `querycontract`, and `capabilitycatalog`; the non-test code imports
+  wires), `querycontract`, `capabilitycatalog`, the MCP root and router (the
+  route coverage guard dispatches matrix tools), and `golang.org/x/tools/go/packages`
+  (it type-checks the handler source); the non-test code imports
   only `facts`, `storage/postgres/array`, and `storage/postgres/db`.
 - A new classifier rule needs a seeded RED/GREEN pair in `classify_test.go`:
   a statement that fails under a declaration that omits the store, and passes
@@ -48,3 +50,10 @@ Read `doc.go` and `README.md` first.
   with no reason in `probedHandlerPorts`. A new handler type needs an entry
   there. A reason says why the probed routes cannot read through that port;
   "the probe does not need it" is not a reason.
+- A handler-probed capability counts as probed only when its probes drive
+  every route that serves it. `TestHandlerProbesCoverEveryCapabilityRoute`
+  derives those routes from the source and the matrix tools; do not keep a
+  hand list of them. A capability with a route that cannot be probed honestly
+  (an unresolved or misread statement, a `*sql.DB` port) stays waived and goes
+  in `partialHandlerCapabilities` with the route and the reason. Do not add a
+  `routeCoverageExemptions` entry for a route that reads a store.

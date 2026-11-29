@@ -29,7 +29,10 @@
 // scoped grant. Each route runs once with no rows and once with the graph
 // answering one row, so the reads behind a found entity are audited too. Each
 // probed handler is wired with every port serve_router.go sets, and a guard
-// test fails when a probe leaves one unset without a stated reason.
+// test fails when a probe leaves one unset without a stated reason. A
+// capability counts as probed only when its probes drive every route that
+// serves it; a test derives those routes from the handler source and the
+// matrix tools.
 //
 // Query text is built at init from package variables and helper calls, and a
 // fact kind often arrives only as a bind argument, so the recorded statement is
