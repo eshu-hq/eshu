@@ -6,7 +6,8 @@ This package lets a host outside core-api serve one admin mutation at a
 time, over a writer pool that holds only what that mutation needs. It
 exports two things for each operation: a mount that registers core's own
 handler for the route, and a grant manifest that says which PostgreSQL
-privileges the operation's role must hold. The eshu-api satellite is the
+privileges the operation's role must hold. A read-only schema probe lets the
+host check at boot, as that role, that the database fits the manifest. The eshu-api satellite is the
 first host (eshu-hq/eshu#11666, eshu-hq/eshu-api#69). Its writer-pool
 scaffold keys each pool by the same operation name this package uses.
 
@@ -15,9 +16,10 @@ scaffold keys each pool by the same operation name this package uses.
 - The handler, store, SQL, auth guard and audit events stay in
   `go/internal/query/admin` and `go/internal/storage/postgres`. A mount here
   wires them together and adds no behavior.
-- The manifests are data. The package runs no GRANT and creates no role.
-  The host's role provisioning renders each row with `Grant.Statement` and
-  applies it.
+- The manifests are data. The package runs no GRANT, no DDL and no write,
+  and creates no role. The host's role provisioning renders each row with
+  `Grant.Statement` and applies it. The only SQL is the schema probe's three
+  fixed read-only statements in `probe_read.go`.
 - Nothing under `go/internal/query` imports this package.
   A later change is planned to re-export it from `go/coreserve`.
 
@@ -30,8 +32,10 @@ scaffold keys each pool by the same operation name this package uses.
 | `Operation`, `OperationID`, `Operations` | The registry of operations with a live least-privilege proof |
 | `WorkflowRetireUnclaimed`, `MountWorkflowRetireUnclaimed` | The never-claimed work item retirement (eshu-hq/eshu-api#336) |
 | `AuditAppendGrants` | The manifest of the separate audit role |
+| `ProbeSchema`, `SchemaProbeGrants`, `ErrSchemaProbeInput` | The read-only schema probe and the rows every probed role also holds |
+| `SchemaReport`, `SchemaFinding`, `SchemaVerdict`, `SchemaFindingKind` | The probe's result, as data |
 
-`Operations` and `AuditAppendGrants` return deep copies.
+`Operations`, `AuditAppendGrants` and `SchemaProbeGrants` return deep copies.
 
 ## Manifests
 
@@ -70,6 +74,81 @@ Audit append (the separate audit role):
 | schema `public` | USAGE | | the insert |
 | `governance_audit_events` | INSERT | the 15 columns the governance audit store inserts | the insert |
 | `governance_audit_events` | SELECT | `event_id` | the `ON CONFLICT (event_id)` target |
+
+## Schema probe
+
+`ProbeSchema(ctx, db, grants)` runs as the role `db` connects as. A host
+calls it at boot for each ON lane with that lane's manifest, over that
+lane's own pool, and maps the verdict to its own policy. The probe holds no
+policy and emits no signal.
+
+Every probed role holds `SchemaProbeGrants` on top of its manifest, the
+audit role included:
+
+| Object | Privilege | Columns | Needed by |
+| --- | --- | --- | --- |
+| schema `public` | USAGE | | the ledger read |
+| `eshu_schema_migrations` | SELECT | `checksum_sha256`, `path`, `variant` | the ledger read |
+
+It checks the manifest plus those rows:
+
+- Each schema exists and the role holds USAGE on it.
+- Each table exists in its schema (ordinary or partitioned). Each named
+  column exists with the canonical type in `shapes_generated.go`
+  (`namespace.typname`, plus `/typmod=N` when a modifier is set). Extra
+  columns are ignored.
+- The role holds each granted privilege on each named column. A superuser
+  or a table-level grant passes: the probe proves sufficiency, not
+  minimality.
+- For an INSERT row, no other column of the table is NOT NULL without a
+  default, identity or generation.
+- The ledger holds a row for every migration `migrations.BootstrapDefinitions`
+  embeds. A full row's checksum must be current or an accepted alias
+  (`migrations.IsSupersededChecksum`); a migration with only a non-full
+  variant row counts as applied.
+
+Verdicts:
+
+| Verdict | When |
+| --- | --- |
+| `incompatible` | A schema, table, column, column type, privilege or embedded migration is missing or wrong, an INSERT would need another column, or the ledger could not be read |
+| `unknown` | Only the ledger differs: a path the library does not embed (a later trigger, function or data migration), or a changed full checksum |
+| `compatible` | Nothing above |
+
+A database ahead of the library pin probes `unknown`; a library ahead of the
+database probes `incompatible` until the migration runs, the same bar core's
+own readiness sets. A database bootstrapped without the migration tracker
+has no ledger and probes `incompatible`. Findings are sorted, deduplicated
+per column, and capped at 16 per migration kind. The report's
+`MigrationsMissing`, `MigrationsChanged` and `MigrationsUnrecognized` totals
+count every migration of their kind, past the cap.
+
+The probe runs at most three fixed SELECT statements in one transaction
+opened read-only at repeatable read and always rolled back. It reads
+privileges through the OID forms of `has_schema_privilege` and
+`has_column_privilege` over `pg_namespace`, `pg_class` and `pg_attribute`.
+The name forms resolve through the schema and raise SQLSTATE 42501 for a role
+without USAGE. It reads the ledger only when the catalog shows the role can,
+so a missing grant is a finding, never a permission error. Input it refuses
+before any SQL matches `ErrSchemaProbeInput`. A driver failure has fixed
+text, `schema probe: <stage>: ...` through `boundederr`, with the cause
+behind `errors.Is` and `errors.As`. `has_*_privilege` reads the catalog
+cache rather than the transaction snapshot, so a grant that commits during
+the probe can make one report mix two instants.
+
+### Regenerating the shapes
+
+`shapes_generated.go` holds exactly the columns `Operations`,
+`AuditAppendGrants` and `SchemaProbeGrants` name. Regenerate it after a
+manifest or a migration changes one of them, and on any rebase conflict.
+Never edit or hand-merge it:
+
+```bash
+cd go
+ESHU_POSTGRES_DSN='postgres://USER:PASS@HOST:PORT/postgres?sslmode=disable' \
+ESHU_POSTGRES_DISPOSABLE=1 \
+go test -count=1 -run TestRelationShapesRegenerateLive ./internal/core/admin/mutation/ -update-shapes
+```
 
 ## Operational behavior
 
@@ -113,7 +192,7 @@ go test -race -count=1 ./internal/core/admin/mutation/...
 # Live proof against a disposable PostgreSQL server:
 ESHU_POSTGRES_DSN='postgres://USER:PASS@HOST:PORT/postgres?sslmode=disable' \
 ESHU_POSTGRES_DISPOSABLE=1 \
-go test -count=1 -v -run 'LeastPrivilegeLive' ./internal/core/admin/mutation/...
+go test -count=1 -v -run 'Live' ./internal/core/admin/mutation/...
 ```
 
 The live tests revoke PUBLIC's rights on schema `public` in their own

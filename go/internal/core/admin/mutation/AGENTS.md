@@ -9,7 +9,9 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 2. `grant.go` — the `Grant` row and what `Grant.Statement` refuses.
 3. `operation.go` — the registry.
 4. `retire_unclaimed.go` — the one mount and its manifest.
-5. `go/internal/query/admin/mutation_mounts.go` — the guarded mounts this
+5. `probe.go`, `probe_read.go`, `probe_evaluate.go` — the schema probe:
+   surface, its only SQL, and the pure evaluation.
+6. `go/internal/query/admin/mutation_mounts.go` — the guarded mounts this
    package composes.
 
 ## Invariants
@@ -53,7 +55,26 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   updates turns the trigger-accounting test red. Reassess the manifest; do
   not edit the expected set by hand.
 - **No behavior here.** Mounts compose core's handler, store and guard. No
-  SQL, auth injection, telemetry, or retry belongs in this package.
+  GRANT, DDL, write, auth injection, telemetry, or retry belongs in this
+  package. The only SQL is the probe's three fixed read-only statements in
+  `probe_read.go`; keep them SELECTs, keep the transaction read-only, and
+  review any edit there against that rule. A hermetic fake-driver test
+  (`TestProbeSchemaBeginsReadOnlyRepeatableReadTransaction`) fails if the
+  transaction loses `ReadOnly` or repeatable-read isolation.
+- **OID privilege forms only.** The probe calls `has_schema_privilege` and
+  `has_column_privilege` with OIDs from catalog joins. The name forms, and
+  `to_regclass`, raise 42501 for a role without schema USAGE.
+- **Ledger expectations come from the embed.** Derive them from
+  `migrations.BootstrapDefinitions` and `migrations.Checksum`. Never write a
+  migration count, number or path into the probe.
+- **Shapes are generated.** `shapes_generated.go` comes from
+  `TestRelationShapesRegenerateLive -update-shapes`. Never hand-edit it; on a
+  rebase conflict, regenerate.
+- **Unknown is not fatal.** A ledger path the library does not embed, or a
+  changed checksum, is `SchemaUnknown`. Do not promote it to incompatible
+  here; the host owns that policy.
+- **A probed role holds its manifest plus `SchemaProbeGrants`.** That
+  includes the audit role. Do not fold the probe rows into a manifest.
 
 ## Anti-patterns
 
@@ -65,6 +86,10 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 - Serializing calls, shrinking pools, or retrying to hide a permission
   failure. The manifest carries the grant.
 - Putting mount behavior in `go/coreserve`. It re-exports this package.
+- Classifying migration SQL, or hand-keeping a per-operation migration
+  floor, in the probe. A forgotten bump passes silently.
+- A SECURITY DEFINER helper or a migration to make the probe work. It reads
+  the catalog as the lane role.
 
 ## Failure modes and how to debug
 
@@ -75,3 +100,12 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 - Symptom: the trigger-accounting test fails after a migration. Cause: a new
   UPDATE trigger on an updated table. Fix: find what its function reads and
   writes, add rows under live proof.
+- Symptom: the shape coverage test in shapes_test.go or
+  `TestRelationShapesRegenerateLive` fails. Cause: a manifest column was
+  added or removed, or a migration changed a manifest column. Fix:
+  regenerate with `-update-shapes` and review the diff. A type change is
+  breaking for a satellite on an older pin.
+- Symptom: a probe reports `incompatible` with `LedgerRead` false. Cause:
+  the role lacks `SchemaProbeGrants`, or the database has no ledger (an
+  untracked bootstrap). Fix: grant the probe rows, or bootstrap through the
+  tracked executor.

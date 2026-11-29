@@ -12,13 +12,14 @@
 // WorkflowRetireUnclaimed, mounted by MountWorkflowRetireUnclaimed.
 // AuditAppendGrants is the manifest of the separate audit role that appends
 // governance audit events; no operation role holds anything on the audit
-// table, and the audit role holds nothing else.
+// table, and the audit role holds nothing else except SchemaProbeGrants.
 //
 // A Grant is one privilege on one object. Table rows are column-level and
 // must name columns; schema rows grant USAGE only. Grant.Statement renders a
-// row as GRANT text with quoted identifiers. The package runs no GRANT,
-// creates no role, and executes no SQL of its own: the host's role
-// provisioning applies the statements.
+// row as GRANT text with quoted identifiers. The package runs no GRANT, no
+// DDL and no write, and creates no role: the host's role provisioning
+// applies the statements. Its only SQL is the schema probe's three fixed
+// read-only statements.
 //
 // A manifest covers more than the operation's own statements. PostgreSQL
 // checks privileges for SECURITY INVOKER trigger functions as the calling
@@ -43,7 +44,26 @@
 // grant at request time surfaces as core's 500 with no row changed and no
 // audit event. Mounting one route twice on a mux panics in http.ServeMux.
 //
+// ProbeSchema is the boot-time schema gate. Run as an operation's own
+// writer role with that operation's manifest, it reports whether the
+// database fits: every schema, table, column and column type the rows name
+// matches the expected shape generated from a bootstrapped schema
+// (shapes_generated.go), the role holds every privilege the rows grant
+// plus SchemaProbeGrants, each table an INSERT row names accepts an insert
+// of only those columns, and the migration ledger holds every migration
+// the library embeds. It runs in one read-only, repeatable-read
+// transaction that it rolls back, uses only the OID forms of
+// has_schema_privilege and has_column_privilege, and reads the ledger only
+// when the catalog shows the role can. SchemaReport.Verdict is
+// SchemaIncompatible for any missing or wrong object, privilege or
+// embedded migration, SchemaUnknown when only the ledger holds a change
+// the library cannot classify (a path it does not embed, or a changed
+// checksum), and SchemaCompatible otherwise. Unknown is not fatal here;
+// the host chooses its policy. Every probed role, the audit role included,
+// holds SchemaProbeGrants on top of its manifest.
+//
 // No-observability-change: the package adds no metric, span, or log key.
+// ProbeSchema logs nothing and returns its report as data.
 // The store's existing retire counter and log line reach the host through
 // Deps.Instruments.
 package mutation
