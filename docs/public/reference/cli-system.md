@@ -31,6 +31,8 @@ eshu mcp setup --platform claude
 | --- | --- |
 | `--platform <name>` | Target client: `codex`, `claude`, `cursor`, `vscode`, or `generic` (default). |
 | `--hosted` | Generate a hosted HTTP transport block instead of a local stdio launch. |
+| `--auth <posture>` | Hosted auth posture: `auto` (default; probes RFC 9728 discovery and resolves `sso` or `token`), `sso` (OAuth flow), `token` (per-user `${ESHU_MCP_TOKEN}`), or `shared-key` (legacy admin/dev `${ESHU_API_KEY}`). |
+| `--shared-key` | Force the legacy shared `${ESHU_API_KEY}` credential (admin/dev only); never emitted by default. |
 | `--write` | Merge the `eshu` server entry into the platform config file, preserving existing servers and keys. Only platforms with a known, safe target support this. |
 | `--target <path>` | Override the file path used by `--write`. |
 | `--verify` | Run staged verification: config generated, client reachable, tools visible, first query successful. |
@@ -41,9 +43,12 @@ Safety guarantees:
 - Nothing is written unless `--write` is passed; the default is print-only.
 - `--write` merges rather than clobbers: other MCP servers and unrelated keys in
   the target file are preserved.
-- Hosted setup never embeds the raw bearer token. Clients that support env-var
-  references receive a `${ESHU_API_KEY}` reference; export the variable before
-  launching the client.
+- Hosted setup never embeds a raw secret. By default (`--auth auto`), it probes
+  the server's RFC 9728 discovery route and resolves either an OAuth/SSO flow or
+  a per-user `${ESHU_MCP_TOKEN}` environment-variable reference; export
+  `ESHU_MCP_TOKEN` before launching the client when using the `token` posture.
+  The legacy shared `${ESHU_API_KEY}` reference is never emitted by default —
+  only when you opt in with `--auth shared-key` or `--shared-key`.
 
 Writable platforms and their default targets:
 
@@ -77,7 +82,7 @@ eshu neo4j setup
 
 An unset `ESHU_GRAPH_BACKEND` selects the embedded NornicDB runtime for the CLI
 processes. The supported canonical graph backend for deployed services is
-Neo4j (decision #7331).
+Neo4j.
 
 ## `eshu config`
 

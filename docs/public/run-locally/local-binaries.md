@@ -44,10 +44,11 @@ that the local Eshu service needs to supervise.
 
 ## Use the checkout installer
 
-Do not use `go install .../cmd/eshu@latest` as your first local setup path. That
-command installs only the `eshu` binary. It does not install
-`eshu-ingester`, `eshu-reducer`, `eshu-bootstrap-index`, or
-the other helper binaries that local service mode expects on `PATH`.
+Do not use `go install .../cmd/eshu@latest` as your local setup path. That
+command fails because `go/go.mod` contains local `replace` directives, and even
+a standalone CLI build does not install `eshu-ingester`, `eshu-reducer`,
+`eshu-bootstrap-index`, `eshu-core-api`, `eshu-local-api`, or the other helper
+binaries that local service mode expects on `PATH`.
 
 Plain `go install` names binaries after the command directory, so `./cmd/core-api`
 becomes `core-api`, not `eshu-core-api`. Local Eshu service mode expects the
@@ -106,7 +107,7 @@ start the local MCP surface.
 NornicDB is the graph backend an unset `ESHU_GRAPH_BACKEND` selects for local
 binary installs, and there is nothing else to install: `eshu graph start` uses
 the embedded library-mode runtime in the `eshu` process. The supported
-canonical backend for deployed services is Neo4j (decision #7331).
+canonical backend for deployed services is Neo4j.
 
 Use an external process only when you are testing a specific NornicDB build:
 
@@ -141,5 +142,9 @@ Eshu service MCP and the Compose MCP service.
 ## What still needs an API
 
 Read-side CLI commands such as `eshu list`, `eshu stats`, and
-`eshu analyze ...` call the HTTP API. Use Docker Compose or run `eshu-api`
-separately when you need those API-backed commands.
+`eshu analyze ...` call the HTTP API. Use Docker Compose from
+[eshu-deploy](https://github.com/eshu-hq/eshu-deploy) or start `eshu-core-api`
+(`eshu api start`) against Postgres and your configured graph backend when you
+need those API-backed commands. If you run the satellite `eshu-api` dispatch
+proxy directly, pass `--core-base-url` (or set `ESHU_CORE_BASE_URL`) pointing at
+a running `eshu-core-api`.

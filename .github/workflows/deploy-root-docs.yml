@@ -33,7 +33,7 @@ jobs:
 
       - name: Build docs
         working-directory: docs
-        run: mkdocs build --clean
+        run: mkdocs build --strict --clean
 
   deploy-docs:
     needs: build-docs
@@ -65,7 +65,7 @@ jobs:
 
       - name: Build docs
         working-directory: docs
-        run: mkdocs build --clean
+        run: mkdocs build --strict --clean
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
@@ -75,3 +75,35 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  deploy-cloudflare-pages:
+    needs: build-docs
+    if: vars.ESHU_CLOUDFLARE_DOCS_ENABLED == 'true'
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install MkDocs
+        run: |
+          pip install mkdocs mkdocs-material pymdown-extensions
+
+      - name: Build docs
+        working-directory: docs
+        run: mkdocs build --strict --clean
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy docs/site --project-name=eshu-docs

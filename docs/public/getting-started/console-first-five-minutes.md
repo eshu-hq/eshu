@@ -70,7 +70,7 @@ With nothing saved in browser storage yet, the Console defaults to private
 mode pointed at `/eshu-api/` and immediately checks
 `GET /api/v0/auth/setup-state`. On a fresh stack this reports
 `needs_setup: true`, so the Console shows the first-run setup wizard instead of
-a login form (`apps/console/src/pages/AuthGate.tsx`).
+a login form.
 
 If you open the Console over plain HTTP from anywhere other than `localhost`,
 `127.0.0.0/8`, or `::1`, the session cookie will not persist after login — see
@@ -132,8 +132,7 @@ Save the credential from either option now — it is shown exactly once.
 
 ## Step 4: Run the first-run setup wizard
 
-Back in the Console tab, the wizard has three steps
-(`apps/console/src/pages/SetupPage.tsx`):
+Back in the Console tab, the wizard has three steps:
 
 1. **Claim** — enter the `username` and one-time `password` from Step 3 to
    prove you own this deployment. A wrong or expired credential returns an
@@ -162,11 +161,10 @@ account you just created.
 ## Step 6: Connect an OIDC identity provider
 
 From the dashboard, open **Admin** in the sidebar, then the
-**Identity & Access** panel's **Providers** tab
-(`apps/console/src/pages/admin/AdminProvidersPanel.tsx`).
+**Identity & Access** panel's **Providers** tab.
 
 1. Click **Add provider** to open the provider drawer.
-2. Fill in the OIDC fields (`apps/console/src/pages/admin/OidcProviderFields.tsx`):
+2. Fill in the OIDC fields:
    - **Issuer** — your IdP's issuer URL (e.g. Okta).
    - **Client ID**
    - **Client secret** — write-only; it is never echoed back after save.
@@ -239,7 +237,7 @@ directly.
 | Session does not stay signed in | Console reached over a non-loopback plain-HTTP origin | See [Insecure-origin cookie note](#insecure-origin-cookie-note) above. |
 | "The provider cannot be enabled: connection test did not pass" | Save was clicked before Run test sign-in passed for the current fields | Click **Run test sign-in** again, confirm it passes, then Save without editing the fields in between. |
 | Console shows "Providers unavailable from this source" | The Console is not connected to a live API (demo mode, or the API is unreachable) | Confirm `docker compose ps` shows the `eshu` service healthy and the Console's proxy target matches its published port. |
-| GitHub provider shows **active**, but no GitHub button appears and `GET /api/v0/auth/github/login` 404s | An active DB provider alone does not mount the route (issue #5605) | Set `ESHU_AUTH_GITHUB_ENABLED=true` and restart the API — see [Dashboard browser sessions](../reference/http-api/dashboard-sessions.md) and [Environment Variable Reference](../reference/env-registry/api-and-auth.md#api). |
+| GitHub provider shows **active**, but no GitHub button appears and `GET /api/v0/auth/github/login` 404s | An active DB provider alone does not mount the GitHub OAuth route | Set `ESHU_AUTH_GITHUB_ENABLED=true` and restart the API — see [Dashboard browser sessions](../reference/http-api/dashboard-sessions.md) and [Environment Variable Reference](../reference/env-registry/api-and-auth.md#api). |
 
 ## Related docs
 

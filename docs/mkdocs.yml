@@ -1,4 +1,5 @@
 site_name: Eshu
+site_url: https://docs.geteshu.com/
 repo_url: https://github.com/eshu-hq/eshu
 repo_name: eshu-hq/eshu
 docs_dir: public
@@ -8,7 +9,6 @@ theme:
   features:
     - navigation.tabs
     - navigation.sections
-    - navigation.expand
     - content.code.copy
     - toc.follow
   palette:

@@ -41,17 +41,21 @@ For an HTTP MCP endpoint backed by the same running local service, use:
 eshu mcp start --workspace-root /path/to/repo --transport http --host 127.0.0.1 --port 8081
 ```
 
-That spawns a session `eshu-api` plus the satellite `eshu-mcp-server` at your
-host:port and waits on both (Ctrl-C stops both). Without `--workspace-root`
-the satellite is exec'd directly and needs a core to read through: start an
-`eshu-api` yourself and point at it, or rely on the CLI default (the resolved
-API base URL, `http://localhost:8080` out of the box):
+That spawns a session API (`eshu-core-api` on Neo4j, or `eshu-local-api` when
+`ESHU_GRAPH_BACKEND` is `nornicdb` or unset) plus the satellite `eshu-mcp-server`
+at your host:port and waits on both (Ctrl-C stops both). Without
+`--workspace-root`, the satellite is exec'd directly and needs a core API to
+read through: start `eshu-core-api` (via `eshu api start`) and point at it, or
+rely on the CLI default (the resolved API base URL, `http://localhost:8080` out
+of the box). If you front it with standalone `eshu-api`, start `eshu-api` with
+`--core-base-url` (or `ESHU_CORE_BASE_URL`) pointing at `eshu-core-api`:
 
 ```bash
 eshu mcp start --transport http --host 127.0.0.1 --port 8081 --core-base-url http://127.0.0.1:8080
 ```
 
-Under the hood, every local MCP session is a loopback `eshu-api` plus the
+Under the hood, every local MCP session runs a loopback session API
+(`eshu-core-api` on Neo4j, or `eshu-local-api` on NornicDB/unset) plus the
 pinned satellite `eshu-mcp-server` (`scripts/install-local-binaries.sh`
 builds it from `ESHU_MCP_REF`); stdio sessions add a bridge that forwards
 JSON-RPC lines to the satellite. The client-visible surface is unchanged:
@@ -63,7 +67,7 @@ transport.
 
 Local `eshu mcp start --transport http` inherits whatever credential the
 running local owner is configured with (typically none, since local dev
-usually has no `ESHU_API_KEY` set). As of #5168 an HTTP MCP server with no
+usually has no `ESHU_API_KEY` set). An HTTP MCP server with no
 resolvable credential source refuses to start unless
 `ESHU_MCP_ALLOW_UNAUTHENTICATED=true` is set. When you bind a **loopback**
 host — `--host 127.0.0.1` (as shown above), `::1`, `localhost`, or the local

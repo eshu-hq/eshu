@@ -8,10 +8,10 @@ export const orgHref = "https://github.com/eshu-hq";
 export const deployHref = "https://github.com/eshu-hq/eshu-deploy";
 
 /**
- * Public documentation root. Update this single constant when hosted MkDocs
- * (GitHub Pages or Cloudflare Pages) is enabled on a custom domain.
+ * Public documentation root. Update this single constant to
+ * https://docs.geteshu.com once Cloudflare Pages DNS is live.
  */
-export const docsHref = "https://github.com/eshu-hq/eshu/tree/main/docs/public";
+export const docsHref = "https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md";
 
 /** Repository map covering core, satellites, workers, and 19 collectors. */
 export const repositoriesHref = "https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md";

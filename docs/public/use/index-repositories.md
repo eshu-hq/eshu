@@ -14,11 +14,13 @@ into Eshu facts, content, and graph relationships.
 
 ## Before you begin
 
-Run the Compose commands from the Eshu checkout with Docker Compose installed.
-Keep the repositories you want to index under the directory you set as
-`ESHU_FILESYSTEM_HOST_ROOT`.
+Run the Docker Compose commands from an
+[eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout with Docker
+Compose installed. Keep the repositories you want to index under the directory
+you set as `ESHU_FILESYSTEM_HOST_ROOT`.
 
-The host CLI and local-service paths also require the Eshu binaries on `PATH`:
+The host CLI and local-service paths also require the Eshu binaries on `PATH`
+(run the installer from your [eshu](https://github.com/eshu-hq/eshu) checkout):
 
 ```bash
 ./scripts/install-local-binaries.sh
@@ -47,21 +49,22 @@ running together.
 
 ## Host CLI into Compose stores
 
-Start Compose:
+Start Compose from your `eshu-deploy` checkout:
 
 ```bash
 docker compose up --build
 ```
 
-Point the host CLI at the Compose stores:
+Point the host CLI at the Compose stores (Neo4j is the supported canonical
+deployment backend):
 
 ```bash
-export ESHU_GRAPH_BACKEND=nornicdb
+export ESHU_GRAPH_BACKEND=neo4j
 export NEO4J_URI=bolt://localhost:7687
 export NEO4J_USERNAME=neo4j
 export NEO4J_PASSWORD=change-me
-export DEFAULT_DATABASE=nornic
-export ESHU_NEO4J_DATABASE=nornic
+export DEFAULT_DATABASE=neo4j
+export ESHU_NEO4J_DATABASE=neo4j
 export ESHU_POSTGRES_DSN=postgresql://eshu:change-me@localhost:15432/eshu
 export ESHU_CONTENT_STORE_DSN=postgresql://eshu:change-me@localhost:15432/eshu
 ```
@@ -78,9 +81,9 @@ Use `index` when you only need to launch `eshu-bootstrap-index`:
 eshu index .
 ```
 
-If you use `compose/docker-compose.neo4j.yml` from `$ESHU_DEPLOY_CHECKOUT`
-(the stack moved to eshu-deploy under #8871), set `ESHU_GRAPH_BACKEND=neo4j`
-and use database `neo4j`.
+If you are running the local NornicDB compatibility overlay instead of Neo4j,
+set `ESHU_GRAPH_BACKEND=nornicdb`, `DEFAULT_DATABASE=nornic`, and
+`ESHU_NEO4J_DATABASE=nornic`.
 
 ## Start a local Eshu service
 
