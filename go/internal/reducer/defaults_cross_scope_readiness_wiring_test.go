@@ -260,6 +260,6 @@ func (p *registrationFanOut) UpdateFanOutState(context.Context, reducercontract.
 	return nil
 }
 
-func (p *registrationFanOut) ClearReplayFlagIfStampSeen(context.Context, reducercontract.Intent, map[string]any) (bool, error) {
+func (p *registrationFanOut) ClearReplayFlagIfStampSeen(context.Context, reducercontract.Intent, map[string]any, bool) (bool, error) {
 	return false, nil
 }

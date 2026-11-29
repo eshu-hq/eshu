@@ -115,7 +115,11 @@ This is safe: the merged stamp only grows, so a row that is covered stays
 covered until its pass runs. A row is written at most once per new id and never
 after it reaches the sentinel. A pass that claimed under the old stamp fails the
 stamp-equality flag clear (`ClearReplayFlagIfStampSeen`) and reruns, which is
-the existing design. The statement still takes one holder's row locks in
+the existing design. The clear and the stamp consume compare the stamp
+exactly, `fencing_token` included: the token is the arrival witness, so a
+same-origin arrival during the pass blocks the clear. Only a pass that proved
+itself disjoint from the stamped set ignores the token, in both statements
+(#11757). The statement still takes one holder's row locks in
 `work_item_id` order and nothing else. No worker count, batch size, or claim
 query changes.
 

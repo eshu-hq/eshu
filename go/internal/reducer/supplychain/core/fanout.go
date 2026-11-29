@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
@@ -167,6 +168,13 @@ type FanOutState struct {
 	ReplaceRemaining bool
 	ConsumeOrigin    bool
 	ExpectedOrigin   map[string]any
+	// ExpectedOriginIgnoresToken compares the stored stamp with
+	// ExpectedOrigin without the origin's fencing token. The handler sets it
+	// only from the decision that also fed its replay-flag clear, and only
+	// when that pass proved itself disjoint from the stamped set (#11757); a
+	// scoped pass, an overlap, continuation debt and the manifest marker
+	// leave it false, so the consume compares exactly.
+	ExpectedOriginIgnoresToken bool
 	// ClearOwed removes the owed marker: every holder this commit owes has been
 	// reopened, or the owed work moved to the continuation list.
 	ClearOwed bool
@@ -227,11 +235,14 @@ type SupplyChainImpactFanOut interface {
 	UpdateFanOutState(ctx context.Context, intent reducercontract.Intent, state FanOutState) error
 	// ClearReplayFlagIfStampSeen clears the calling pass's
 	// cross_scope_replay_required when its fan-out stamp still equals the one
-	// it saw at claim time (#9740). A newer stamp turns the clear into a
-	// no-op (reported false) so the pass reruns once under the newer change.
-	// It is fenced on the lease exactly like UpdateFanOutState: a lost lease
-	// is an error, because another worker now owns the item and will redo it.
-	ClearReplayFlagIfStampSeen(ctx context.Context, intent reducercontract.Intent, seen map[string]any) (bool, error)
+	// it saw at claim time (#9740): exactly, fencing token included, or
+	// without the token when ignoreToken is set (#11757). The handler passes
+	// the same ignoreToken as FanOutState.ExpectedOriginIgnoresToken. A newer
+	// stamp turns the clear into a no-op (reported false) so the pass reruns
+	// once under the newer change. It is fenced on the lease exactly like
+	// UpdateFanOutState: a lost lease is an error, because another worker now
+	// owns the item and will redo it.
+	ClearReplayFlagIfStampSeen(ctx context.Context, intent reducercontract.Intent, seen map[string]any, ignoreToken bool) (bool, error)
 }
 
 // fanOutHolders runs the holder fan-out for one committed pass. It returns an
@@ -296,7 +307,13 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 			// touched advisory group (#10411), one-hop included; the group
 			// enqueue already ran before this fan-out, so clearing is safe.
 			state.ClearOwed = owed || len(write.ChangedCVEIDs) > 0 || len(write.TouchedGroupIDs) > 0
-			if clear, err := h.clearReplayFlag(ctx, intent, write, stampCVEs, state.ExpectedOrigin); err != nil {
+			// One decision feeds the clear and the consume, so they compare
+			// the stamp the same way. No fan-out span exists on this branch,
+			// so the mode rides on the caller's span.
+			decision := decideReplayClear(write, stampCVEs, state.ExpectedOrigin)
+			state.ExpectedOriginIgnoresToken = decision.ignoreToken
+			trace.SpanFromContext(ctx).SetAttributes(attribute.String("stamp_compare", stampCompareMode(decision.ignoreToken)))
+			if clear, err := h.clearReplayFlag(ctx, intent, decision, state.ExpectedOrigin); err != nil {
 				return fanOutResult{cause: cause}, err
 			} else {
 				result.replayCleared = clear
@@ -386,8 +403,13 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 		// before the stamp is consumed below: the ack then succeeds instead
 		// of rerunning it. A newer stamp between the compare and the clear
 		// turns the clear into a no-op and the pass reruns once.
+		// One decision feeds the clear and the consume below. With debt the
+		// consume stays exact (the zero value).
+		decision := decideReplayClear(write, stampCVEs, state.ExpectedOrigin)
+		state.ExpectedOriginIgnoresToken = decision.ignoreToken
+		result.stampCompare = stampCompareMode(decision.ignoreToken)
 		done := times.begin(telemetry.SupplyChainImpactFanOutSiteStateUpdate)
-		clear, err := h.clearReplayFlag(ctx, intent, write, stampCVEs, state.ExpectedOrigin)
+		clear, err := h.clearReplayFlag(ctx, intent, decision, state.ExpectedOrigin)
 		done()
 		if err != nil {
 			h.countFanOut(ctx, cause, fanOutOutcomeStateError, 1)
