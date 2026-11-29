@@ -20,6 +20,13 @@ SQL. The trigger is the single production caller of `RetirementFencer` and
 `RetirementPurger`; both are constructed from the API writer in
 `go/cmd/eshu-local-api/wiring_router.go` and mounted through the query `APIRouter`.
 
+`MountRetireRepository` registers the same route behind
+`admin.RequireSharedPrincipal` for a host that does not run core's
+middleware route policy: no auth context answers 503 and any principal
+other than the shared all-scopes one answers 403, before the body is read
+or anything is audited. `Mount` stays unguarded for core; never mount both
+on one mux.
+
 ## Behavior
 
 One request retires 1 to 25 repositories, all resolved before anything is

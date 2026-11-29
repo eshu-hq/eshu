@@ -74,6 +74,17 @@ Layout:
   each outcome into the ledger's count and string list and rebuilds the
   duplicate answer. Keyed or not, every request that runs writes its
   `<operation>_accepted` audit event after the mutation.
+- `mutation_mounts.go` — `RequireSharedPrincipal` and nine per-route
+  mutation mounts (`MountRefinalize`, `MountRecoverGenerations`,
+  `MountReplay`, `MountReopen`, `MountRetireUnclaimedWorkflowItems`,
+  `MountDeadLetter`, `MountSkip`, `MountBackfill`, `MountReindex`) for a
+  host that serves a chosen subset without core's middleware route policy.
+  The guard admits only the shared all-scopes principal: no auth context
+  or an empty Mode answers 503 (`admin mutation authorization context is
+  not configured`), any other principal 403 (`this admin mutation requires
+  the shared admin token`). It runs before the body, any store call, and any
+  audit append, and emits no telemetry of its own. `Mount` stays unguarded
+  and byte-stable for core; never mount both on one mux.
 - `identity/` — tenant identity reads and mutations.
 - `provider/config/` — identity provider-config reads and mutations.
 - `store/` — the Postgres `Store` implementation and replay ledger.

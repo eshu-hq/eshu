@@ -29,4 +29,16 @@
 // left, not that nothing was written. The replay, reopen, and
 // recover-generations idempotency finalize runs detached from the request's
 // cancel, so it never answers 499 and a finalize failure is always a 500.
+//
+// Handler.Mount registers every admin route unguarded: core authorizes them
+// through its middleware route policy, and Mount stays byte-stable. A host
+// that does not run that policy uses the per-route mounts instead
+// (MountRefinalize, MountRecoverGenerations, MountReplay, MountReopen,
+// MountRetireUnclaimedWorkflowItems, MountDeadLetter, MountSkip,
+// MountBackfill, MountReindex), each wrapped in RequireSharedPrincipal. The
+// guard answers 503 when the request carries no auth context or an empty
+// Mode, and 403 for any principal other than the shared all-scopes one,
+// before the body is read or any store or audit call runs. Never call Mount
+// and a per-route mount on one mux: the duplicate pattern panics at
+// registration.
 package admin

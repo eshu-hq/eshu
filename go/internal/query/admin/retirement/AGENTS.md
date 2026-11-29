@@ -40,6 +40,11 @@
   `TestOpenAPISpecAdminPathsMatchMountedContract`, and documented in
   `docs/public/reference/http-api/status-admin-repository-retirement.md`.
 
+- **`Mount` stays unguarded and byte-stable.** A host without core's
+  middleware route policy uses `MountRetireRepository`, which wraps the
+  route in `admin.RequireSharedPrincipal`. Never call both on one mux: the
+  duplicate pattern panics at registration.
+
 ## Common changes and how to scope them
 
 - **Change the trigger order or outcomes** → change `trigger.go` and its

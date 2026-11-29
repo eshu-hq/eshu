@@ -42,6 +42,13 @@ leaf, not a route in package `admin`, because the admin tree's rule is one leaf 
 route family; it follows the replay/reopen contract by using the admin Store's
 ledger methods.
 
+`MountAcknowledge` registers only the acknowledge write behind
+`admin.RequireSharedPrincipal` for a host that does not run core's
+middleware route policy: no auth context answers 503 and any principal
+other than the shared all-scopes one answers 403, before the body is read
+or anything is audited. The two reads stay on `Mount`, which stays
+unguarded for core; never mount both on one mux.
+
 ## Behavior
 
 The caller names `collector_kind`, `instance_id`, `scope_id`, a `reason` of at

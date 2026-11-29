@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
+	"github.com/eshu-hq/eshu/go/internal/query/admin"
 	"github.com/eshu-hq/eshu/go/internal/query/admin/audit"
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -82,6 +83,15 @@ func (h *Handler) now() time.Time {
 // Mount registers the retirement trigger route on the given mux.
 func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v0/admin/repository-retirements", h.retireRepository)
+}
+
+// MountRetireRepository registers POST /api/v0/admin/repository-retirements
+// wrapped in admin.RequireSharedPrincipal, for a host that does not run
+// core's middleware route policy. Mount stays unguarded and byte-stable for
+// core; never call Mount and MountRetireRepository on one mux, because the
+// duplicate pattern panics at registration.
+func (h *Handler) MountRetireRepository(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/v0/admin/repository-retirements", admin.RequireSharedPrincipal(h.retireRepository))
 }
 
 // retireRequest is the operator's retire body: 1 to 25 repository

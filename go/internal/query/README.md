@@ -234,6 +234,15 @@ The package exports four groups of contracts:
   JSON/path/query parsers and truth-envelope builder, plus bearer-token
   middleware, OpenAPI assembly, and graph row extraction helpers.
 
+For a host that serves admin mutations outside `BuildCoreRouter`, the
+constructors in `serve_adapters_data.go` (`NewCoreAdminRecovery`,
+`NewCoreAdminReindexer`, `NewCoreAdminRepositoryReindexer`,
+`NewCoreAdminRetirementHandler`, `NewCoreAdminTerminalFailureHandler`)
+build the same recovery, reindex, retirement, and terminal-failure ports
+core wires. A nil DB yields a literal nil port or the empty handler, so the
+routes answer 503. `ContextWithSharedAuthContext` injects the shared
+principal the guarded per-route mounts in `admin/` require.
+
 See `doc.go` for the godoc contract, `read-models.md` for route-specific
 read-model bounds, and public reference docs for long-lived API/MCP wire
 contracts. Keep detailed route evidence near the owning implementation or

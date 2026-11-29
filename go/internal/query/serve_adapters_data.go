@@ -5,10 +5,12 @@ package query
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/admin"
 	"github.com/eshu-hq/eshu/go/internal/query/admin/retirement"
 	adminstore "github.com/eshu-hq/eshu/go/internal/query/admin/store"
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
@@ -273,54 +275,132 @@ func wireCoreAdminRecovery(
 ) error {
 	writer := stores.writer
 	contentReader := stores.content
-	governanceAudit := stores.governanceAudit
 	instruments := stores.instruments
+	audit := coreRecoveryAuditAppender(stores.governanceAudit)
 	// Always mount: unwired handlers serve explicit 503s (fail closed),
 	// never a misleading 404 for a frozen row.
-	router.AdminRetirement = &AdminRetirementHandler{}
-	router.AdminTerminalFailure = &AdminTerminalFailureHandler{}
+	router.AdminRetirement = NewCoreAdminRetirementHandler(writer, contentReader, audit, instruments)
+	router.AdminTerminalFailure = NewCoreAdminTerminalFailureHandler(writer, audit, instruments)
 	if writer == nil {
 		return nil
 	}
 	writerHandle := pgstatus.SQLDB{DB: writer}
 
-	// The core-owned recovery handler travels through the versioned #8872
-	// recovery admission contract, never a raw store handle.
-	recoveryHandler, err := recovery.NewHandler(
-		pgstatus.NewRecoveryStore(writerHandle, pgstatus.WithRecoveryInstruments(instruments)),
-	)
+	recoveryPort, err := NewCoreAdminRecovery(writer, instruments)
 	if err != nil {
-		return fmt.Errorf("new recovery handler: %w", err)
+		return err
 	}
-	reindexer, err := internalruntime.NewStatusRequestHandler(maintenance.NewStatusRequestStore(writerHandle))
+	reindexer, err := NewCoreAdminReindexer(writer)
 	if err != nil {
-		return fmt.Errorf("new status request handler: %w", err)
+		return err
 	}
-	router.Admin.Recovery = recoveryHandler
+	router.Admin.Recovery = recoveryPort
 	router.Admin.Reindexer = reindexer
 	router.Admin.Repositories = contentReader
-	router.Admin.RepositoryReindexer = maintenance.NewRepositoryReindexStore(writerHandle)
+	router.Admin.RepositoryReindexer = NewCoreAdminRepositoryReindexer(writer)
 	router.Admin.ReindexProgress = coreReindexProgressSource{
 		state:   maintenance.NewStatusRequestStore(writerHandle),
 		perRepo: maintenance.NewRepositoryReindexStore(writerHandle),
 		scopes:  pgstatus.NewIngestionStore(writerHandle),
 	}
-	router.AdminRetirement = &AdminRetirementHandler{
-		Catalog: contentReader,
+	return nil
+}
+
+// NewCoreAdminRecovery builds the core recovery port behind the refinalize,
+// replay, and recover-generations admin routes: a recovery.Handler over the
+// instrumented Postgres recovery store on db. It is exported so an external
+// host wires the same admission core mounts. A nil db returns a literal nil
+// interface and no error, so admin.Handler answers its configured 503; it
+// never returns a typed nil pointer. Building performs no connect.
+func NewCoreAdminRecovery(db *sql.DB, instruments *telemetry.Instruments) (RecoveryService, error) {
+	if db == nil {
+		return nil, nil
+	}
+	handler, err := recovery.NewHandler(
+		pgstatus.NewRecoveryStore(pgstatus.SQLDB{DB: db}, pgstatus.WithRecoveryInstruments(instruments)),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("new recovery handler: %w", err)
+	}
+	return handler, nil
+}
+
+// NewCoreAdminReindexer builds the fleet reindex port behind
+// POST /api/v0/admin/reindex: a runtime.StatusRequestHandler over the
+// Postgres status-request store on db. A nil db returns a literal nil
+// interface and no error, so the route answers its configured 503; it never
+// returns a typed nil pointer. Building performs no connect.
+func NewCoreAdminReindexer(db *sql.DB) (ReindexRequester, error) {
+	if db == nil {
+		return nil, nil
+	}
+	reindexer, err := internalruntime.NewStatusRequestHandler(
+		maintenance.NewStatusRequestStore(pgstatus.SQLDB{DB: db}))
+	if err != nil {
+		return nil, fmt.Errorf("new status request handler: %w", err)
+	}
+	return reindexer, nil
+}
+
+// NewCoreAdminRepositoryReindexer builds the per-repository reindex port
+// behind POST /api/v0/admin/reindex with scope=repository. A nil db returns
+// a literal nil interface, so the route answers its configured 503.
+func NewCoreAdminRepositoryReindexer(db *sql.DB) admin.RepositoryReindexRequester {
+	if db == nil {
+		return nil
+	}
+	return maintenance.NewRepositoryReindexStore(pgstatus.SQLDB{DB: db})
+}
+
+// NewCoreAdminRetirementHandler builds the repository retirement handler
+// core mounts for POST /api/v0/admin/repository-retirements: the passed
+// catalog and audit appender, and a retirement.Trigger whose mark, fence,
+// and purge ports run on db. A nil db returns the empty handler, which
+// answers its configured 503. The handler's 503 check compares Catalog with
+// nil, so pass a literal nil catalog, never a typed nil pointer: a typed nil
+// defeats that check. A nil audit appender disables audit recording.
+func NewCoreAdminRetirementHandler(
+	db *sql.DB,
+	catalog retirement.Catalog,
+	audit GovernanceAuditAppender,
+	instruments *telemetry.Instruments,
+) *AdminRetirementHandler {
+	if db == nil {
+		return &AdminRetirementHandler{}
+	}
+	writerHandle := pgstatus.SQLDB{DB: db}
+	return &AdminRetirementHandler{
+		Catalog: catalog,
 		Triggerer: &retirement.Trigger{
 			Marker:      pgstatus.NewRetirementStore(writerHandle),
 			Fencer:      pgstatus.NewRetirementFencer(writerHandle, writerHandle),
 			Purger:      pgstatus.NewRetirementPurger(writerHandle, writerHandle),
 			Instruments: instruments,
-			Audit:       coreRecoveryAuditAppender(governanceAudit),
+			Audit:       audit,
 		},
-		Audit: coreRecoveryAuditAppender(governanceAudit),
+		Audit: audit,
 	}
-	router.AdminTerminalFailure = &AdminTerminalFailureHandler{
+}
+
+// NewCoreAdminTerminalFailureHandler builds the collector terminal-failure
+// acknowledgement handler core mounts: the Postgres acknowledgement store
+// and the shared replay idempotency ledger on db, plus the passed audit
+// appender and instruments. A nil db returns the empty handler, which
+// answers its configured 503. A nil audit appender disables audit
+// recording.
+func NewCoreAdminTerminalFailureHandler(
+	db *sql.DB,
+	audit GovernanceAuditAppender,
+	instruments *telemetry.Instruments,
+) *AdminTerminalFailureHandler {
+	if db == nil {
+		return &AdminTerminalFailureHandler{}
+	}
+	writerHandle := pgstatus.SQLDB{DB: db}
+	return &AdminTerminalFailureHandler{
 		Acknowledger: pgstatus.NewTerminalFailureAckStore(writerHandle, writerHandle),
-		Ledger:       NewPostgresAdminStore(writer, instruments),
-		Audit:        coreRecoveryAuditAppender(governanceAudit),
+		Ledger:       NewPostgresAdminStore(db, instruments),
+		Audit:        audit,
 		Instruments:  instruments,
 	}
-	return nil
 }
