@@ -3,6 +3,11 @@
 # Fake docker, go, openssl, and sleep on PATH; no network, no container.
 set -euo pipefail
 
+# GitHub-hosted runs set GITHUB_ACTIONS, which makes the runner print its
+# ::add-mask:: line. Only the case that tests masking may see it, so every
+# other case runs without it and the masked case sets it explicitly.
+unset GITHUB_ACTIONS
+
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 runner="${root}/scripts/run-coreserve-live-consumer.sh"
 scratch="$(mktemp -d)"
