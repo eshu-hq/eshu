@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
@@ -114,6 +115,28 @@ func TestScopedRelationshipFactQueryShape(t *testing.T) {
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("scoped query missing %q", want)
+		}
+	}
+}
+
+func TestScopedRelationshipFactQueryExcludesNonRelationshipScopeKinds(t *testing.T) {
+	t.Parallel()
+
+	for name, query := range map[string]string{
+		"base":   ListOnboardedRepoScopedRelationshipFactRecordsQuery,
+		"first":  ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
+		"cursor": ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery,
+	} {
+		for _, want := range []string{
+			"relationship_latest_generations AS MATERIALIZED (",
+			"scope.scope_kind NOT IN (",
+			"OR scope.scope_kind IS NULL)",
+			"'" + string(scope.KindVulnerabilityIntelligence) + "'",
+			"FROM relationship_latest_generations AS latest",
+		} {
+			if !strings.Contains(query, want) {
+				t.Fatalf("anchor-scoped %s query missing %q:\n%s", name, want, query)
+			}
 		}
 	}
 }

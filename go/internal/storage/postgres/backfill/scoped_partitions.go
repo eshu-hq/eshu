@@ -7,6 +7,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -38,28 +39,57 @@ type ScopeGenerationPartition struct {
 // per-scope queries run is picked up on the next deferred pass, since readiness is
 // republished each pass; this matches the visibility window of the prior single
 // corpus scan and is not a regression.
-// ActiveScopeGenerationPartitionsQuery lists every (scope_id, generation_id)
-// the shared LatestGenerationCTE resolves as the latest generation for its
-// scope. The deferred relationship backfill's per-scope fact load (issue
-// #3710) partitions on this set rather than on
+// excludedNonRelationshipScopeKindsSQL lists every durable ingestion_scopes.scope_kind
+// whose collectors cannot emit content, file, or gcp_cloud_relationship facts (or,
+// for repository_ref, are isolated from canonical graph projection). Built from
+// scope.Kind* constants so the SQL predicate stays in compile-time lockstep with
+// go/internal/scope. Using a denylist with (scope.scope_kind NOT IN (...) OR
+// scope.scope_kind IS NULL) keeps column MCV statistics usable by the planner
+// (unlike wrapping scope_kind in COALESCE), drops >95% of fleet scopes (chiefly
+// vulnerability_intelligence), and keeps repository scopes, GCP account scopes,
+// future relationship-bearing scope kinds, and synthetic test fixtures with NULL
+// or empty scope_kind intact (issue #11830).
+const excludedNonRelationshipScopeKindsSQL = "" +
+	"'" + string(scope.KindCICDRun) + "', " +
+	"'" + string(scope.KindCluster) + "', " +
+	"'" + string(scope.KindContainerRegistryRepository) + "', " +
+	"'" + string(scope.KindDocumentationSource) + "', " +
+	"'" + string(scope.KindEventTrigger) + "', " +
+	"'" + string(scope.KindJiraSite) + "', " +
+	"'" + string(scope.KindPackageRegistry) + "', " +
+	"'" + string(scope.KindPagerDutyAccount) + "', " +
+	"'" + string(scope.KindRegion) + "', " +
+	"'" + string(scope.KindRepositoryRef) + "', " +
+	"'" + string(scope.KindSBOMAttestation) + "', " +
+	"'" + string(scope.KindScannerWorker) + "', " +
+	"'" + string(scope.KindSecurityAlert) + "', " +
+	"'" + string(scope.KindStateSnapshot) + "', " +
+	"'" + string(scope.KindVaultCluster) + "', " +
+	"'" + string(scope.KindVulnerabilityIntelligence) + "'"
+
+// ActiveScopeGenerationPartitionsQuery lists every relationship-eligible
+// (scope_id, generation_id) the shared LatestGenerationCTE resolves as the
+// latest generation for its scope. The deferred relationship backfill's
+// per-scope fact load (issue #3710) partitions on this set rather than on
 // ActiveRepositoryGenerationsQuery: the latter filters fact_kind =
 // 'repository', so it covers only git scopes and silently omits cloud scopes
-// (for example gcp:project:...:relationship:global) that carry
-// gcp_cloud_relationship facts but no repository fact. Partitioning on those
-// repository rows would drop the gcp_cloud_relationship arm of the deferred
-// query entirely. This query instead covers EVERY scope with a latest
-// generation — the exact set the deferred query already joins to through
-// latest_generations — so no content/file/gcp_cloud_relationship fact's scope
-// is missing from the partition map. Keying on the (scope_id, generation_id)
-// PAIR also avoids the repo_id collapse: ActiveRepositoryGenerationsQuery keys
-// DISTINCT ON (repo_id) over a COALESCE(repo_id, graph_id, name) value, so two
-// distinct scopes whose COALESCE collides would share one map entry and one
-// scope's facts would never load.
+// (for example gcp:project:...:relationship:global, scope_kind = 'account')
+// that carry gcp_cloud_relationship facts but no repository fact. Keying on
+// the (scope_id, generation_id) PAIR also avoids repo_id collapse.
+//
+// Non-relationship scope kinds (excludedNonRelationshipScopeKindsSQL, chiefly
+// vulnerability_intelligence) are excluded via (scope.scope_kind NOT IN (...) OR
+// scope.scope_kind IS NULL) so fact_load does not fire tens of thousands of
+// zero-row per-partition queries against scopes that can never hold content,
+// file, or gcp_cloud_relationship facts (issue #11830).
 const ActiveScopeGenerationPartitionsQuery = LatestGenerationCTE + `
-SELECT scope_id, generation_id
-FROM latest_generations
-WHERE generation_id IS NOT NULL
-ORDER BY scope_id, generation_id
+SELECT latest.scope_id, latest.generation_id
+FROM latest_generations AS latest
+LEFT JOIN ingestion_scopes AS scope
+  ON scope.scope_id = latest.scope_id
+WHERE latest.generation_id IS NOT NULL
+  AND (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
+ORDER BY latest.scope_id, latest.generation_id
 `
 
 func LoadActiveScopeGenerationPartitions(

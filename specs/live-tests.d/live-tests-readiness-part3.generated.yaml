@@ -154,6 +154,11 @@ tests:
     class: postgres_ci
     reason: "#11460 disposable PostgreSQL 18 proof that the keyset-paged anchor load returns the whole matching corpus through bounded pages (EXPLAIN ANALYZE BUFFERS of both page shapes, loader mean/total), stamps the per-commit application_name on the wire, releases every snapshot before the next page, and lets a concurrent CREATE INDEX CONCURRENTLY build — the migration-354 shape — complete while the loader runs; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/backfill/scoped_partitions_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11830 disposable PostgreSQL 18 proof that ActiveScopeGenerationPartitionsQuery drops vulnerability_intelligence and other non-relationship scope kinds while keeping repository, account, and empty-kind scopes, that ListArgoCDGeneratorConfigFactRecordsFirstPageQuery scopes fact_records reads to target config repositories via fact_records_scope_generation_idx with zero Seq Scan on fact_records (preserving both git-repository-scope: and non-prefixed repository-fact scopes), and that ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery excludes non-relationship scopes and avoids a Seq Scan on fact_records; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/backfill/targeted/closure_theory_live_test.go
     tag: ~
     class: postgres_ci

@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 func TestLoadArgoCDGeneratorConfigFactsPassesRepoIDsAndScans(t *testing.T) {
@@ -91,6 +92,32 @@ func TestArgoCDGeneratorConfigQueryShape(t *testing.T) {
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("argocd config query missing %q", want)
+		}
+	}
+}
+
+func TestArgoCDGeneratorConfigQueryBoundsLatestGenerationsToConfigRepos(t *testing.T) {
+	t.Parallel()
+
+	for name, query := range map[string]string{
+		"base":   ListArgoCDGeneratorConfigFactRecordsQuery,
+		"first":  ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
+		"cursor": ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
+	} {
+		for _, want := range []string{
+			"config_repo_generations AS MATERIALIZED (",
+			"'" + scope.GitRepositoryScopePrefix + "' || target.repo_id",
+			"latest.scope_id NOT LIKE '" + scope.GitRepositoryScopePrefix + "%'",
+			"repo_fact.scope_id NOT LIKE '" + scope.GitRepositoryScopePrefix + "%'",
+			"scope.scope_kind NOT IN (",
+			"OR scope.scope_kind IS NULL)",
+			"'" + string(scope.KindVulnerabilityIntelligence) + "'",
+			"repo_fact.fact_kind = 'repository'",
+			"FROM config_repo_generations AS latest",
+		} {
+			if !strings.Contains(query, want) {
+				t.Fatalf("argocd config %s query missing %q:\n%s", name, want, query)
+			}
 		}
 	}
 }

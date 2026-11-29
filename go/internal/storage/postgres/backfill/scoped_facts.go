@@ -72,7 +72,22 @@ var ErrRelationshipFactLoadBudgetExceeded = errors.New(
 // anchor-scoped relationship fact reads. The unpaged corpus query and both
 // keyset pages derive from it by appending their own tail, so the three
 // statements cannot drift apart (issue #11460).
-const anchorScopedRelationshipFactSelectBody = LatestGenerationCTE + `
+//
+// relationship_latest_generations AS MATERIALIZED filters non-relationship
+// scope kinds (chiefly vulnerability_intelligence) before joining fact_records
+// so Postgres drives an indexed scan over active relationship-eligible scopes
+// instead of falling back to a full-table Seq Scan on fact_records (issue #11830).
+const anchorScopedRelationshipFactSelectBody = LatestGenerationCTE + `,
+relationship_latest_generations AS MATERIALIZED (
+    SELECT
+        latest.scope_id,
+        latest.generation_id
+    FROM latest_generations AS latest
+    LEFT JOIN ingestion_scopes AS scope
+      ON scope.scope_id = latest.scope_id
+    WHERE latest.generation_id IS NOT NULL
+      AND (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
+)
 SELECT
     fact.fact_id,
     fact.scope_id,
@@ -90,10 +105,10 @@ SELECT
     fact.observed_at,
     fact.is_tombstone,
     fact.payload
-FROM fact_records AS fact
-JOIN latest_generations AS latest
-  ON latest.scope_id = fact.scope_id
- AND latest.generation_id = fact.generation_id
+FROM relationship_latest_generations AS latest
+JOIN fact_records AS fact
+  ON fact.scope_id = latest.scope_id
+ AND fact.generation_id = latest.generation_id
 WHERE latest.generation_id IS NOT NULL
   AND fact.fact_kind IN ('content', 'file', 'gcp_cloud_relationship')
   AND lower(fact.payload::text) LIKE ANY($1)`

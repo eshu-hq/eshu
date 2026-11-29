@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 // ListArgoCDGeneratorConfigFactRecordsQuery loads the latest-generation
@@ -41,7 +42,48 @@ import (
 // ArgoCD config-repo fact reads. The unpaged query and both keyset pages
 // derive from it by appending their own tail, so the three statements cannot
 // drift apart (issue #11460).
-const argoCDGeneratorConfigFactSelectBody = LatestGenerationCTE + `
+//
+// config_repo_generations AS MATERIALIZED narrows latest_generations to ONLY
+// the target config repositories' active (scope_id, generation_id) partitions
+// before joining fact_records (issue #11830). The first UNION arm matches
+// production git repository scopes directly by scope.GitRepositoryScopePrefix
+// equality with zero fact_records reads; the second UNION arm handles
+// non-prefixed repository scopes (such as synthetic fixtures) by checking
+// fact_kind = 'repository' only on non-prefixed, relationship-eligible scopes.
+// Materializing the small target-partition set lets Postgres drive an indexed
+// Nested Loop over fact_records_scope_generation_idx instead of scanning the
+// entire corpus on every keyset page.
+const argoCDGeneratorConfigFactSelectBody = LatestGenerationCTE + `,
+config_repo_generations AS MATERIALIZED (
+    SELECT
+        latest.scope_id,
+        latest.generation_id
+    FROM latest_generations AS latest
+    JOIN unnest($1::text[]) AS target(repo_id)
+      ON latest.scope_id = '` + scope.GitRepositoryScopePrefix + `' || target.repo_id
+    WHERE latest.generation_id IS NOT NULL
+    UNION
+    SELECT
+        latest.scope_id,
+        latest.generation_id
+    FROM latest_generations AS latest
+    LEFT JOIN ingestion_scopes AS scope
+      ON scope.scope_id = latest.scope_id
+    JOIN fact_records AS repo_fact
+      ON repo_fact.scope_id = latest.scope_id
+     AND repo_fact.generation_id = latest.generation_id
+    WHERE latest.generation_id IS NOT NULL
+      AND latest.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
+      AND repo_fact.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
+      AND (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
+      AND repo_fact.fact_kind = 'repository'
+      AND COALESCE(
+          repo_fact.payload->>'repo_id',
+          repo_fact.payload->>'graph_id',
+          repo_fact.payload->>'name',
+          ''
+      ) = ANY($1)
+)
 SELECT
     fact.fact_id,
     fact.scope_id,
@@ -59,10 +101,10 @@ SELECT
     fact.observed_at,
     fact.is_tombstone,
     fact.payload
-FROM fact_records AS fact
-JOIN latest_generations AS latest
-  ON latest.scope_id = fact.scope_id
- AND latest.generation_id = fact.generation_id
+FROM config_repo_generations AS latest
+JOIN fact_records AS fact
+  ON fact.scope_id = latest.scope_id
+ AND fact.generation_id = latest.generation_id
 WHERE latest.generation_id IS NOT NULL
   AND fact.fact_kind IN ('content', 'file')
   AND fact.payload->>'repo_id' = ANY($1)
