@@ -198,7 +198,7 @@ export const quickstartTabs: readonly QuickstartTab[] = [
       "git clone https://github.com/eshu-hq/eshu.git && cd eshu",
       "./scripts/install-local-binaries.sh",
       'export PATH="$(go env GOPATH)/bin:$PATH"',
-      "git clone https://github.com/eshu-hq/eshu-deploy.git && cd eshu-deploy",
+      "cd .. && git clone https://github.com/eshu-hq/eshu-deploy.git && cd eshu-deploy",
       "eshu demo up",
       "# Inspect answers, then clean up containers and volumes:",
       "eshu demo down",

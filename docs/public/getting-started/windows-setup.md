@@ -68,13 +68,16 @@ cd ..
 
 Point the CLI at your running API endpoint with `--service-url` (see
 [CLI Reference](../reference/cli-reference.md) for persistent endpoint and
-profile settings) and verify connectivity:
+profile settings) and verify connectivity against a shared-key stack:
 
 ```powershell
 $env:ESHU_API_KEY = "<your-api-token>"
-.\eshu.exe workspace status --service-url http://localhost:8080
-.\eshu.exe mcp setup --hosted --service-url http://localhost:8080 --verify
+.\eshu.exe hosted-setup --service-url http://localhost:8080
+.\eshu.exe mcp setup --hosted --service-url http://localhost:8080 --shared-key --verify
 ```
+
+For a hosted deployment using personal tokens instead of a shared key, set
+`$env:ESHU_MCP_TOKEN` and omit `--shared-key`.
 
 If you want to run `eshu` without a path prefix, add the directory containing
 `eshu.exe` to your Windows `PATH`.

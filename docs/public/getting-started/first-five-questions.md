@@ -50,7 +50,7 @@ To run the HTTP examples below against your running demo stack
 from your `eshu-deploy` checkout once in your shell:
 
 ```bash
-DEMO_TOKEN="$(docker compose -p eshu-demo exec -T eshu printenv ESHU_API_KEY)"
+DEMO_TOKEN="$(docker compose -p eshu-demo -f docker-compose.demo.yaml exec -T eshu printenv ESHU_API_KEY)"
 ```
 
 Alternatively, connect an MCP client to the demo MCP endpoint and ask your
@@ -69,7 +69,7 @@ This resolves to `get_service_story` followed by `build_evidence_citation_packet
 You can also run it directly from the CLI:
 
 ```bash
-eshu trace service api-svc --json
+eshu trace service api-svc --service-url http://127.0.0.1:18080 --api-key "$DEMO_TOKEN" --json
 ```
 
 Trimmed example response:
