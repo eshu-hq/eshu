@@ -73,6 +73,7 @@ func TestReducerContentionGateSharedEdgeTargetDeferralKeepsItsAttemptBudget(t *t
 	})
 
 	clock := time.Now().UTC()
+	instruments, metricReader := newEnqueueInstruments(t)
 	queue := ReducerQueue{
 		database:      SQLDB{DB: db},
 		LeaseOwner:    "shared-edge-target-proof",
@@ -81,6 +82,7 @@ func TestReducerContentionGateSharedEdgeTargetDeferralKeepsItsAttemptBudget(t *t
 		MaxRetryDelay: 2 * time.Second,
 		MaxAttempts:   3,
 		ClaimDomains:  []reducercontract.Domain{reducer.DomainDeployableUnitCorrelation},
+		Instruments:   instruments,
 		Now:           func() time.Time { return clock },
 	}
 	claim := func(phase string, cycle int) reducercontract.Intent {
@@ -130,6 +132,11 @@ func TestReducerContentionGateSharedEdgeTargetDeferralKeepsItsAttemptBudget(t *t
 				cycle, wantDelay, claimed, err)
 		}
 		clock = clock.Add(time.Second)
+	}
+	// Early escalating audit-site re-claims (2s..32s, well below the 10m
+	// backstop) must never emit outcome="backstop" on the fallback counter.
+	if got := backstopCountFor(t, metricReader, reducer.SharedEdgeTargetNotReadyFailureClass, WaitingWakeSiteAudit); got != 0 {
+		t.Fatalf("early audit backoff re-claims emitted outcome=backstop count = %d, want 0", got)
 	}
 
 	// The backstop lapses, so the parked row is claimable again. A classless

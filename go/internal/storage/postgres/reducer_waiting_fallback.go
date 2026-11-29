@@ -79,15 +79,26 @@ SELECT DISTINCT work_item_id FROM reducer_waiting_items WHERE work_item_id = ANY
 // than visible_at, so its claim sends one primary-key probe that finds no
 // wait row (that wake deletes it) and counts nothing. A parked row the
 // backstop released still carries the park's visible_at (park time plus
-// WaitingBackstopDelay).
+// WaitingBackstopDelay). For WaitingWakeSiteAudit classes (#11104), early
+// escalating re-probes (base delay below WaitingBackstopDelay) are skipped so
+// short target-landing re-checks do not probe or count as 10-minute backstop
+// exits; once the escalation reaches WaitingBackstopDelay (or for legacy
+// pre-upgrade markerless rows), the claim is probed and counted normally.
 func backstopClaimCandidates(intents []reducercontract.Intent) []reducercontract.Intent {
 	var candidates []reducercontract.Intent
 	for _, intent := range intents {
 		if intent.Failure == nil || !intent.AvailableAt.After(intent.CycleStartedAt) {
 			continue
 		}
-		if class, _ := waitingFallbackLabels(intent.Failure.FailureClass); class == waitingFallbackUnregistered {
+		class, wakeSite := waitingFallbackLabels(intent.Failure.FailureClass)
+		if class == waitingFallbackUnregistered {
 			continue
+		}
+		if wakeSite == WaitingWakeSiteAudit {
+			if deferrals := auditWaitPriorDeferrals(intent, class); deferrals > 0 &&
+				queuestore.ComputeRetryDelay(WaitingAuditInitialBackoff, WaitingBackstopDelay, 0, deferrals-1, nil) < WaitingBackstopDelay {
+				continue
+			}
 		}
 		candidates = append(candidates, intent)
 	}
