@@ -191,3 +191,78 @@ func TestToolReplayHoldsStatusFixedToZeroReads(t *testing.T) {
 		t.Errorf("RED: a replay exemption on a status_fixed capability passes: %v", got)
 	}
 }
+
+// seedRefuseRoute is the route refuseThenRead mounts.
+const seedRefuseRoute = "/seed/refuse-then-read"
+
+// refuseThenRead is a planted handler that refuses a request without id
+// before any read, and reads fact_records to answer one with id, so a probe
+// of its refusal alone reads nothing while its answer path reads a store.
+type refuseThenRead struct{ sql *audit.Recorder }
+
+func (h refuseThenRead) Mount(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+seedRefuseRoute, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("id") == "" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = h.sql.QueryContext(r.Context(), "SELECT payload FROM fact_records WHERE fact_kind = $1", "reducer_supply_chain_impact_finding")
+		w.WriteHeader(http.StatusOK)
+	})
+}
+
+func refuseThenReadBuild(sql *audit.Recorder, _ *audit.GraphRecorder, _ bool) mounter {
+	return refuseThenRead{sql: sql}
+}
+
+// TestNoStoreAnswerNeedsAnAnsweringProbePerRoute is the seeded pair for the
+// per-route answer rule. RED: a route whose only no-store probe names its 400
+// refusal passes the read rule (the refusal reads nothing) but fails the
+// answer rule. GREEN: the same probe beside one that drives the 2xx answer
+// passes the answer rule, and that answering probe is what the read rule then
+// fails on, because the answer reads fact_records.
+func TestNoStoreAnswerNeedsAnAnsweringProbePerRoute(t *testing.T) {
+	refusal := noStoreProbe{
+		capability: seedNoStore, variant: "refused", target: seedRefuseRoute,
+		status: http.StatusBadRequest, build: refuseThenReadBuild,
+	}
+	declared, noStore := seedDeclared(), map[string]bool{seedNoStore: true}
+	if got := handlerProbeProblems(declared, noStore, noReadVariants(refusal)); len(got) != 0 {
+		t.Fatalf("setup: the refusal probe should read nothing: %v", got)
+	}
+	want := seedNoStore + ": every no-store probe of GET " + seedRefuseRoute + " names a refusal status"
+	if got := noStoreAnswerProblems([]noStoreProbe{refusal}); !slices.ContainsFunc(got, func(p string) bool { return strings.HasPrefix(p, want) }) {
+		t.Errorf("RED: a refusal-only route passes the answer rule: want %q, got %v", want, got)
+	}
+	answer := noStoreProbe{capability: seedNoStore, variant: "answered", target: seedRefuseRoute + "?id=x", build: refuseThenReadBuild}
+	if got := noStoreAnswerProblems([]noStoreProbe{refusal, answer}); len(got) != 0 {
+		t.Errorf("GREEN: a refusal beside an answering probe fails the answer rule: %v", got)
+	}
+	if got := handlerProbeProblems(declared, noStore, noReadVariants(answer)); !slices.ContainsFunc(got, func(p string) bool {
+		return strings.Contains(p, "declares only status_fixed")
+	}) {
+		t.Errorf("RED: the answering probe's fact_records read passes the read rule: %v", got)
+	}
+}
+
+// TestNoStoreBuildersAreOnePerHandlerType is the seeded pair for
+// noStoreBuilderProblems. The tool replay keeps one handler per type the
+// no-store probes build, so two builders of one type would let the replay
+// serve a route through a wiring no probe uses. RED: two different builders
+// of the supply chain handler fail. GREEN: one builder shared by two probes
+// passes.
+func TestNoStoreBuildersAreOnePerHandlerType(t *testing.T) {
+	other := func(sql *audit.Recorder, graph *audit.GraphRecorder, _ bool) mounter {
+		return wiredSupplyChainHandler(sql, graph, true)
+	}
+	a := noStoreProbe{capability: seedNoStore, variant: "a", target: supplyRoot + "vulnerability-scanner/contract", build: supplyChainBuild}
+	b := a
+	b.variant = "b"
+	if got := noStoreBuilderProblems([]noStoreProbe{a, b}); len(got) != 0 {
+		t.Errorf("GREEN: one builder shared by two probes fails: %v", got)
+	}
+	b.build = other
+	if got := noStoreBuilderProblems([]noStoreProbe{a, b}); len(got) == 0 {
+		t.Error("RED: two builders of one handler type pass")
+	}
+}

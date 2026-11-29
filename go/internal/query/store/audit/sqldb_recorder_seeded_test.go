@@ -5,12 +5,15 @@ package audit_test
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // TestRecordingDBRecordsEveryStatementPath pins that every way database/sql
@@ -130,5 +133,37 @@ func assertSeededStore(t *testing.T, name string, rec *audit.Recorder, want stri
 	}
 	if violations := audit.Undeclared([]string{want}, used); len(violations) != 0 {
 		t.Errorf("GREEN: %s fails a declaration that names %s: %v", name, want, violations)
+	}
+}
+
+// TestRecordingDBRefusesRowsItCannotReplay pins the loud failure for a
+// Recorder.Rows hook that answers a recordingDB statement with a row: the row
+// cannot reach database/sql (a db.Rows cursor carries no column list), so the
+// statement panics rather than answer empty and hide the branch the row would
+// drive. A hook that answers nil leaves the statement recorded and empty.
+func TestRecordingDBRefusesRowsItCannotReplay(t *testing.T) {
+	ctx := context.Background()
+	rec := &audit.Recorder{Rows: func(sql string) db.Rows {
+		if strings.Contains(sql, "FROM answered") {
+			return audit.StaticRows([]any{"x"})
+		}
+		return nil
+	}}
+	database := recordingDB(rec)
+	rows, err := database.QueryContext(ctx, "SELECT 1 FROM quiet")
+	if err != nil {
+		t.Fatalf("a nil hook answer: %v", err)
+	}
+	_ = rows.Close()
+	func() {
+		defer func() {
+			if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "Recorder.Rows") {
+				t.Errorf("RED: a hook row through recordingDB did not fail loudly: %v", r)
+			}
+		}()
+		_, _ = database.QueryContext(ctx, "SELECT 1 FROM answered")
+	}()
+	if got := len(rec.Statements()); got != 2 {
+		t.Errorf("recorded %d statements, want 2 (the refused one is still recorded)", got)
 	}
 }

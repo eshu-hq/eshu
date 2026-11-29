@@ -62,7 +62,10 @@ not declare. It is the layer-2 audit of the #10880 design record.
   all-scope scoped token (which reads as unscoped) are not driven. A SQL or
   graph read behind a row no probe supplies stays unaudited. The probes pin the
   Neo4j graph backend and the shared API key's all-scope caller is not a
-  separate state (a review drove both and found no undeclared read).
+  separate state (a review drove both and found no undeclared read). A query
+  parameter only the HTTP API accepts and no probe sends can hide a read, and
+  a goroutine a handler starts after it answers is not awaited, so its reads
+  are not recorded.
 - A handler probe builds its handler with the `wired*` builders in
   `probes_handler_wiring_test.go` and `probes_handler_wiring_supply_test.go`
   (the supply chain, CI/CD, and secrets and IAM handlers), which mirror the
@@ -110,7 +113,10 @@ not declare. It is the layer-2 audit of the #10880 design record.
   `wiredStatusHandler` and `wiredManifestDependenciesHandler`
   (`probes_handler_wiring_status_test.go`) mirror `serve_router.go`: the status
   handler's `DB` and governance audit store share one handle, as production
-  shares the writer. A ping is not a statement and records nothing.
+  shares the writer. A ping is not a statement and records nothing. A
+  `Recorder.Rows` hook that answers a `recordingDB` statement with a row
+  panics once the statement is recorded: the row cannot reach database/sql,
+  and answering empty would hide the branch it drives.
   `TestRecordingDBStatementsAreClassified` is the seeded pair.
 - `Union` merges the results of `Classify` and `ClassifyGraph`, so one probe
   compares one used set to a declaration that names several stores.
@@ -382,7 +388,10 @@ guard and the tool replay all apply. The replay serves its routes through
   a `[status_fixed]` capability probed only by ordinary probes fails.
 - `noStoreAnswerProblems` fails a probe whose unscoped, graph-empty request
   does not answer its expected status (any 2xx unless `status` names a
-  refusal), because a refused request reads nothing on any path.
+  refusal), and a route whose every probe of a capability names a refusal,
+  because a refused request reads nothing on any path.
+- `noStoreBuilderProblems` fails two probes that build one handler type with
+  different builders, since the replay keeps one handler per type.
 
 A declaration that names `status_fixed` beside a store is audited like any
 other. `TestNoStoreRuleCatchesEachPlantedRead`,

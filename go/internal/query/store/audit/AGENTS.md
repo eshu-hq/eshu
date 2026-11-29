@@ -40,12 +40,14 @@ Read `doc.go` and `README.md` first.
   `graph_recorder_test.go`.
 - A probe that drives graph or content reads compares one used set:
   `Union(Classify(...), ClassifyGraph(...))` against the declaration.
-- A handler probe sends its request with no auth context and must read at least
-  one store, unless its capability declares exactly `[status_fixed]`. Probe
-  such a capability with a no-store probe (`noStoreProbeFamilies`), which must
-  read nothing in every variant; do not use `status_fixed` for a route that
-  reads a status table or the graph, and do not exempt a reading route. `handlerProbes` derives a variant per grant in `scopedGrants` for
-  every probe, and the tool replay sends every request in each auth state; do
+- A capability that declares exactly `[status_fixed]` is probed with a
+  no-store probe (`noStoreProbeFamilies`), which must read nothing in every
+  variant, with at least one probe per route that drives its 2xx answer. Do
+  not use `status_fixed` for a route that reads a status table or the graph,
+  and do not exempt a reading route.
+- Every other handler probe sends its request with no auth context and must
+  read at least one store. `handlerProbes` derives a variant per grant in
+  `scopedGrants` for every probe, and the tool replay sends every request in each auth state; do
   not add a probe that bypasses `serve` or a replay path that drops the auth
   states, or a grant-only read goes unaudited. Name the route's variants (global versus repository-selected,
   ready versus legacy) in `probes_handler_*_test.go`; a handler that answers 400
@@ -62,7 +64,9 @@ Read `doc.go` and `README.md` first.
 - Wire a port whose production constructor takes a `*sql.DB` with
   `recordingDB` (`sqldb_recorder_test.go`) on the probe's `Recorder`. Never
   leave it unset as unprobeable, and never give it a database of its own: its
-  statements must land on the probe's record.
+  statements must land on the probe's record. It answers every statement
+  empty and panics when a `Recorder.Rows` hook answers one with a row; drive
+  that branch through a `db.ReadStore` port instead.
 - A handler-probed capability counts as probed only when its probes drive
   every route that serves it. `TestHandlerProbesCoverEveryCapabilityRoute`
   derives those routes from the source and the matrix tools; do not keep a

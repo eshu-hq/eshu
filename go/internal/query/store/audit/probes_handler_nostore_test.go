@@ -165,11 +165,14 @@ func handlerProbeProblems(declared map[string][]string, noStore map[string]bool,
 }
 
 // noStoreAnswerProblems reports a no-store probe whose unscoped, graph-empty
-// request does not answer its expected status in either wiring state. A
+// request does not answer its expected status in either wiring state, and a
+// route whose every no-store probe of a capability names a refusal status. A
 // route that refuses before it answers reads nothing on any path, so without
-// this check a refused request would stand in for the answer path.
+// these checks a refused request would stand in for the answer path.
 func noStoreAnswerProblems(probes []noStoreProbe) []string {
 	var problems []string
+	answered := map[string]map[string]bool{}
+	refusals := map[string]map[string][]int{}
 	for _, p := range probes {
 		for _, second := range []bool{false, true} {
 			mux := http.NewServeMux()
@@ -178,8 +181,20 @@ func noStoreAnswerProblems(probes []noStoreProbe) []string {
 			if p.body != "" {
 				method = http.MethodPost
 			}
+			request := httptest.NewRequest(method, p.target, strings.NewReader(p.body))
+			if !second {
+				_, pattern := mux.Handler(request)
+				if answered[p.capability] == nil {
+					answered[p.capability], refusals[p.capability] = map[string]bool{}, map[string][]int{}
+				}
+				if p.status == 0 {
+					answered[p.capability][pattern] = true
+				} else {
+					refusals[p.capability][pattern] = append(refusals[p.capability][pattern], p.status)
+				}
+			}
 			response := httptest.NewRecorder()
-			mux.ServeHTTP(response, httptest.NewRequest(method, p.target, strings.NewReader(p.body)))
+			mux.ServeHTTP(response, request)
 			code := response.Code
 			if (p.status == 0 && (code < 200 || code > 299)) || (p.status != 0 && code != p.status) {
 				want := "a 2xx"
@@ -188,6 +203,15 @@ func noStoreAnswerProblems(probes []noStoreProbe) []string {
 				}
 				problems = append(problems, fmt.Sprintf("%s / %s answered %d (second wiring state %v), want %s: "+
 					"probe the answer path, or name the refusal in status", p.capability, p.variant, code, second, want))
+			}
+		}
+	}
+	for _, capability := range sortedKeys(refusals) {
+		for _, pattern := range sortedKeys(refusals[capability]) {
+			if !answered[capability][pattern] {
+				problems = append(problems, fmt.Sprintf("%s: every no-store probe of %s names a refusal status %v; "+
+					"add one that drives its 2xx answer, which is the path that could read a store",
+					capability, pattern, refusals[capability][pattern]))
 			}
 		}
 	}
@@ -207,4 +231,31 @@ func noStoreReplayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, seco
 		}
 	}
 	return out
+}
+
+// noStoreBuilderProblems reports two no-store probes that build one handler
+// type with different builder functions. noStoreReplayBuilders keeps one
+// handler per type, so a second builder would let the tool replay serve a
+// route through a wiring no probe of that route uses.
+func noStoreBuilderProblems(probes []noStoreProbe) []string {
+	type first struct {
+		builder uintptr
+		label   string
+	}
+	seen := map[reflect.Type]first{}
+	var problems []string
+	for _, p := range probes {
+		kind := reflect.TypeOf(p.build(&audit.Recorder{}, &audit.GraphRecorder{}, false))
+		builder := reflect.ValueOf(p.build).Pointer()
+		label := p.capability + " / " + p.variant
+		prior, ok := seen[kind]
+		switch {
+		case !ok:
+			seen[kind] = first{builder, label}
+		case prior.builder != builder:
+			problems = append(problems, fmt.Sprintf("%s builds %s with a different builder than %s: "+
+				"give each handler type one no-store builder", label, kind, prior.label))
+		}
+	}
+	return problems
 }

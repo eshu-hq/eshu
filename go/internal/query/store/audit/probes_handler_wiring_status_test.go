@@ -18,9 +18,18 @@ import (
 // (serve_router.go) does. The *sql.DB ports, DB and the governance audit
 // store production builds on the same writer handle, share one recordingDB,
 // so their statements land on sql beside the db.ReadStore reads of the status
-// reader, the retirement store and the live activity store. Profile and
-// Governance are configuration, not stores, and stay at their production zero
-// values.
+// reader, the retirement store and the live activity store. It leaves unset:
+//   - Profile: configuration, not a store; empty is the production profile.
+//   - Governance: configuration, not a store. cmd/core-api sets it from
+//     query.GovernanceStatusConfigFromEnv, so the governance route answers
+//     differently with it set; a probe of that route drives both values.
+//   - NarrationPosture: a function, not a store. BuildCoreRouter sets it after
+//     completeCoreStatusRouter when the binary supplies one (cmd/core-api
+//     does), and it overrides the DB-derived answer-narration posture; a
+//     probe of that route drives it nil and set.
+//
+// A probe that needs Governance or NarrationPosture set wraps this builder
+// and sets them in its second wiring state.
 func wiredStatusHandler(sql *audit.Recorder, graph *audit.GraphRecorder) *query.StatusHandler {
 	writer := recordingDB(sql)
 	return &query.StatusHandler{

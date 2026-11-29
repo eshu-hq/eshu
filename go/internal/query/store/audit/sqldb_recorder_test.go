@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"io"
 	"runtime"
 	"weak"
@@ -25,9 +26,10 @@ import (
 // A query, a single-row query, an exec, a prepared statement and a statement
 // inside a transaction all record through rec.QueryContext, so a write sent
 // through the handle is recorded too. Every statement answers with no rows and
-// no affected rows; rows a Recorder.Rows hook supplies are closed unread,
-// because a db.Rows cursor carries no column list for database/sql. A ping and
-// a begin are not statements and record nothing.
+// no affected rows. A Recorder.Rows hook that answers a statement with a row
+// panics after the statement is recorded, because a db.Rows cursor carries no
+// column list for database/sql and answering empty would hide the branch the
+// row drives. A ping and a begin are not statements and record nothing.
 //
 // The handle closes itself once rec is unreachable: the connector holds rec
 // through a weak pointer, so the cleanup that closes the pool can run. That
@@ -86,6 +88,12 @@ func (c recordingConn) record(ctx context.Context, query string, args []driver.N
 	rows, err := rec.QueryContext(ctx, query, values...)
 	if err != nil {
 		return err
+	}
+	if rows.Next() {
+		_ = rows.Close()
+		panic(fmt.Sprintf("audit: a Recorder.Rows hook answered a recordingDB statement with a row, "+
+			"which cannot reach database/sql (a db.Rows cursor has no column list); "+
+			"answer it through a db.ReadStore port instead: %s", query))
 	}
 	return rows.Close()
 }

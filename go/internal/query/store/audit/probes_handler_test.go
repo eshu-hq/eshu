@@ -80,6 +80,9 @@ func TestHandlerProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
 	for _, problem := range noStoreAnswerProblems(noStoreProbes()) {
 		t.Error(problem)
 	}
+	for _, problem := range noStoreBuilderProblems(noStoreProbes()) {
+		t.Error(problem)
+	}
 	// The tool half: every request shape a covered capability's MCP tools send
 	// is replayed through the wired handlers and audited against that
 	// capability, so a route or shape no hand-written probe drives cannot read
