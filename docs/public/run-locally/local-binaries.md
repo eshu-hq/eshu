@@ -16,6 +16,31 @@ This mode starts embedded Postgres, embedded NornicDB, the ingester, the
 reducer, and the local MCP helper under one local Eshu owner. It does not start
 the full HTTP API unless you run that separately.
 
+## Prebuilt CLI installer vs. checkout source build
+
+Choose the installer that matches how you run Eshu:
+
+| Installer | Needs Go toolchain | What it installs | When to use it |
+| --- | --- | --- | --- |
+| Release installer (`scripts/install.sh`) | No | Standalone prebuilt `eshu` CLI (`~/.local/bin/eshu`, SHA256-verified) | Querying Docker Compose or hosted Eshu stacks and running `eshu demo up` |
+| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+) | `eshu` with embedded NornicDB plus `eshu-ingester`, `eshu-reducer`, `eshu-mcp-server`, `eshu-core-api`, and helper binaries | Developing Eshu or running local embedded `eshu graph start` and `eshu mcp start` |
+
+If you only need the `eshu` CLI to query a Docker Compose or hosted Eshu stack
+or run `eshu demo up`, install the prebuilt release binary for Linux (`x86_64`,
+`arm64`) or macOS (`x86_64`, `arm64`) without cloning this repository or
+installing Go:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Set `ESHU_VERSION=vX.Y.Z` before running the command to pin a specific release
+tag (default: `latest`). The release installer downloads the platform binary and
+`SHA256SUMS` from GitHub Releases and refuses to install on a checksum mismatch.
+For local embedded `eshu graph start` and `eshu mcp start` development, use the
+checkout source build below instead.
+
 ## Full local end-to-end
 
 ```bash

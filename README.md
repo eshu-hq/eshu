@@ -85,7 +85,7 @@ alongside end-to-end fixture and replay verification.
 
 ### Option 1: Connect an AI assistant to your local repo (no Docker needed)
 
-Requires Go 1.26+ and outbound GitHub access for the local installer (which builds the CLI and pinned satellite binaries). `eshu mcp start` auto-indexes your open workspace with embedded local storage:
+Requires Go 1.26+ and outbound GitHub access for `./scripts/install-local-binaries.sh`, the source installer that builds the CLI, local runtime services, and pinned satellite binaries needed for local embedded `eshu graph start` and `eshu mcp start` development. `eshu mcp start` auto-indexes your open workspace with embedded local storage:
 
 ```bash
 git clone https://github.com/eshu-hq/eshu.git && cd eshu
@@ -102,16 +102,26 @@ in the MCP server's `env` block to collapse the 173 tools into `find_tool` and
 
 ### Option 2: Try the full stack with zero credentials (seeded synthetic org)
 
-Requires Docker and the `eshu` CLI on your `PATH` (from Option 1 above). Clone
-[eshu-deploy](https://github.com/eshu-hq/eshu-deploy) (which holds the Docker
-Compose and Helm assets) and boot the seeded `acme` organization
+Requires Docker and no Go toolchain. Install the prebuilt `eshu` CLI (Linux and
+macOS, `x86_64` and `arm64`, SHA256-verified into `~/.local/bin/eshu`) for
+querying Docker Compose or hosted Eshu stacks and running `eshu demo up`, then
+clone [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) (which holds the
+Docker Compose and Helm assets) and boot the seeded `acme` organization
 ([Demo mode](docs/public/getting-started/demo-mode.md)):
 
 ```bash
+curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
 git clone https://github.com/eshu-hq/eshu-deploy.git
 cd eshu-deploy
 eshu demo up
 ```
+
+Only need the `eshu` CLI against an existing Docker Compose or hosted Eshu
+stack? The one-line `scripts/install.sh` release installer above is all you
+need. Developing Eshu or running local embedded `eshu graph start` /
+`eshu mcp start`? Use `./scripts/install-local-binaries.sh` from Option 1
+([Local binaries](docs/public/run-locally/local-binaries.md)).
 
 `eshu demo up` waits until health, indexing, and reducer queue drain all
 complete, then prints your first truth-labeled answer:
