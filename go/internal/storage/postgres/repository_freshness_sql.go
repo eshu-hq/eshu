@@ -30,7 +30,7 @@ import (
 //
 // Keying downstream reads on the returned (scope_id, generation_id) pair,
 // never repo_id alone, avoids the documented COALESCE-collapse caveat
-// (ingestion_queries.go's backfill.ActiveRepositoryGenerationsQuery doc comment):
+// (generation_guard.go's backfill.ActiveRepositoryGenerationsQuery doc comment):
 // two distinct scopes whose COALESCE(repo_id, graph_id, name) collapses to
 // the same value would otherwise share one row.
 const repositoryFreshnessResolveQuery = backfill.LatestGenerationCTE + `

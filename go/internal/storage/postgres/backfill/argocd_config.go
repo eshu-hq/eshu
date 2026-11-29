@@ -23,7 +23,13 @@ import (
 //
 // config_repo_generations AS MATERIALIZED narrows latest_generations to ONLY
 // the target config repositories' active (scope_id, generation_id) partitions
-// before joining fact_records (issue #11830). Invariants:
+// before joining fact_records (issue #11830). Because this query reads only
+// fact_kind IN ('content', 'file'), which are emitted exclusively by
+// repository scopes (scope.KindRepository, pinned by
+// TestExcludedNonRelationshipScopeKindsNeverEmitRelationshipFactKinds), Arm 2
+// excludes all non-repository scopes — including cloud account,
+// vulnerability_intelligence, repository_ref, and bootstrap singleton scopes.
+// Invariants:
 //
 //   - Arm 1 matches production git repository scopes directly by exact
 //     equality on scope.GitRepositoryScopePrefix || target.repo_id with zero
@@ -31,15 +37,13 @@ import (
 //     exact equality naturally excludes them.
 //   - Arm 2 covers non-prefixed repository scopes (such as synthetic or legacy
 //     fixtures whose scope_id does not carry scope.GitRepositoryScopePrefix or
-//     whose repository fact payload differs from content/file repo_id) by
-//     including non-prefixed, relationship-eligible scopes (excluding
-//     excludedNonRelationshipScopeKindsSQL, which includes repository_ref) with
-//     zero fact_records reads inside the CTE; the outer fact_records join then
-//     filters fact.payload->>'repo_id' = ANY($1) via
-//     fact_records_scope_generation_keyset_idx. In production, all repository
-//     scopes carry scope.GitRepositoryScopePrefix so Arm 2 contributes only a
-//     handful of non-repository relationship scopes (e.g. cloud accounts with
-//     zero content/file rows).
+//     whose scope_kind is empty or NULL) by inner-joining ingestion_scopes
+//     (guaranteed present by scope_generations.scope_id's foreign key) filtered
+//     to non-prefixed scope_id and repository, empty, or NULL scope_kind with
+//     zero fact_records reads inside the CTE. The inner join lets Postgres
+//     probe ingestion_scopes_source_idx rather than scanning all scopes, and
+//     the outer fact_records join filters fact.payload->>'repo_id' = ANY($1)
+//     via fact_records_scope_generation_keyset_idx.
 //   - Materializing the small target-partition set keeps both custom and
 //     generic plans driving an indexed Nested Loop over
 //     fact_records_scope_generation_keyset_idx instead of scanning the entire
@@ -58,11 +62,12 @@ config_repo_generations AS MATERIALIZED (
         latest.scope_id,
         latest.generation_id
     FROM latest_generations AS latest
-    LEFT JOIN ingestion_scopes AS scope
+    JOIN ingestion_scopes AS scope
       ON scope.scope_id = latest.scope_id
     WHERE latest.generation_id IS NOT NULL
       AND latest.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
-      AND (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
+      AND scope.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
+      AND (scope.scope_kind IN ('` + string(scope.KindRepository) + `', '') OR scope.scope_kind IS NULL)
 )
 SELECT
     fact.fact_id,
