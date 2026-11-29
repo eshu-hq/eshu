@@ -223,6 +223,13 @@ and its process exit code, not through the runtime telemetry surface.
   capability matrix's declared "tools" name is sometimes the route itself
   and sometimes an unrelated MCP/API tool name — so each entry is verified
   by reading the handler's own `XCapability = "..."` Go constant.
+- Both work tables are rendered by `scripts/refresh-read-api-work-budgets.sh`,
+  which ratchets each row against its committed table (`--accept-regression`,
+  `--accept-drop`) and keeps a route's committed blocks with
+  `--hold-blks 'ROUTE=#ISSUE'` when the 3x formula would loosen a steady reading.
+  The winners impact rows are held at 2,403 blocks (1,605 measured since #10880
+  route V). See the
+  [work budget tables reference](../../../docs/public/reference/local-testing/read-api-latency-gate-budgets.md).
 
 ## Related docs
 

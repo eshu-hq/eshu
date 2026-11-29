@@ -106,6 +106,14 @@ LLM-assistant companion to `README.md`. Read this before editing any file in
   (`--accept-drop 'ROUTE=#ISSUE'`). A budget that falls off a cliff usually
   means the corpus shrank, not that the route got faster, and it disarms that
   route's guard without failing anything at the time it lands.
+- **`--hold-blks 'ROUTE=#ISSUE'` keeps a committed blks value.** When a route's
+  reading is steady and the committed row already has headroom, the 3x formula
+  re-derived from a reading that just doubled would let the next doubling pass.
+  The hold renders the committed blks instead, refuses (exit 3) a measured max
+  above it or a committed value below the default row, and refuses (exit 2) a
+  route absent from the baseline or the reports. The winners impact rows are
+  held at 2,403 (1,605 measured since #10880 route V, `c2954693da`);
+  `TestImpactWorkBudgetsNeverLoosen` pins both legs at that ceiling.
 - **The default work row is tight on purpose.** A work breach on a route with no
   named row prints how to name it (latency table row, GREEN `-work-report`,
   `scripts/refresh-read-api-work-budgets.sh`); `TestReportWorkResultsTellsADeveloper...`

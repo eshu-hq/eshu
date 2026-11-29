@@ -4,55 +4,62 @@
 # Per-request Postgres work budgets for the read-API latency gate. A route breaches when ANY
 # counter exceeds its budget. Formulas over the max GREEN value: calls = ceil(max*1.25)+5,
 # blks = ceil(max*3.0), rows = ceil(max*2.0). No named row is below the default row.
-# report sha256: 4bf73ee0df44709943ee47c10aceab4d2514614ed726e410330abbf7cb409e29
-# report sha256: 73fbe265b839baeb2cd4717c93c2f3599033dafc4bec60e0d50d2c11fb4557b4
-# report sha256: 7a8b4dddfe19a3beb0c5be5c9237b86eb09cea706a82ac12d116922757e9f615
-# note: leg=legacy commit=25c35c5c7d on origin/main 74bb28e1e7
-# note: corpus: scopes=800 nodes_per_label=150000 iac_facts=150000 shared_intents=2500000 winners_finding_facts=20000 backend=neo4j
+# report sha256: 1ef5543cb8f0f30d7d3ca7bc9307eb4a892586ac35d7250a965ab7505259cde6
+# report sha256: 8a9c1485ea963195f560e9302ee12f8f077aa3ae6e4ad6e9dc86b94313fd17c1
+# report sha256: c52e6beae968b7d6347d84be78b10a0f288909ef9470e81c435a32856e9dea13
+# accepted past the ratchet: GET /api/v0/cloud/ssm-host-inventory=#11808
+# accepted past the ratchet: GET /api/v0/repositories/{repo_id}/story=#11643
+# accepted past the ratchet: GET /api/v0/supply-chain/impact/findings/count=#10880 PR-C2 write stop
+# accepted past the ratchet: GET /api/v0/supply-chain/impact/inventory=#10880 PR-C2 write stop
+# note: leg=legacy commit=ad3c5296cc on origin/main 8f0fd7b885
+# note: corpus: scopes=800 nodes_per_label=150000 iac_facts=150000 shared_intents=2500000 winners_finding_facts=20000 winners_finding_supports=20000 ssm_host_facts=20100 ssm_hosts=4000 ssm_scopes=100 backend=neo4j
+# note: repositories/{repo_id}/story calls 153 -> 307 and rows 5388 -> 5542 with blks flat (about 23840): one fenced-reader identity probe per read, accepted under #11643
+# note: cloud/ssm-host-inventory 2455 -> 11782 blks, accepted under #11808: the old row measured an empty read; the gate now seeds 4,000 hosts and 20,100 SSM host facts on 100 scopes
+# note: default row: calls 14 (supply-chain/security-alerts/reconciliations/count), blks 10 (semantic/documentation-observations), rows 9 (auth/admin/audit/summary); documentation/facts (108 blks) has its own row so it does not set the default blks
+# note: impact/findings/count and impact/inventory 307638 -> 30 blks, accepted under #10880 PR-C2: the legacy leg reads an empty impact corpus since the write stop (migration 358), so both routes read 2 blks and render at the default floor; the read is vacuous (#11644)
 # note: cohort break: search rows are not comparable with tables rendered before 29753641d7 (2026-10-27, #8682)
 # note: MCP search_entity_content guards the dense first-probe path only; the continuation walk is not work-metered by this pilot
-# note: MCP search_entity_content 311960 -> 2652 blks was accepted under #8682 (fixture cohort break, not an optimisation). Its reading then varied across seeded runs (396, 400, 642, 884, 889 blks); the seed now ends with VACUUM (ANALYZE), which sets the visibility map, and it reads 157, 158 and 162 blks with identical calls and rows: bimodal row resolved, #11224
 # note: MCP search_file_content 798 -> 1740 blks was accepted under #10607 (the keyed snippet re-read is +297 of the +314 blks; +17 blks not attributed); it reads 580 blks in every run, with or without the vacuum
-# note: freshness/generations reads 19899 blks after the seed vacuum, against 30953 in the five runs before it; consistent with fewer heap fetches once the visibility map is set (theory, plan not checked)
-# note: impact/findings/count 33 -> 307638 blks: the old row was the default floor on an empty impact corpus; growth is the 20,000 seeded finding facts (#11170)
+# note: freshness/generations reads 20417 blks (19899 at the previous render) after the seed vacuum, against 30953 in the five runs before it; consistent with fewer heap fetches once the visibility map is set (theory, plan not checked)
 
-default	14	108	12
+default	23	30	18
 
-GET /api/v0/capabilities	14	108	12	GREEN-derived work guard
-GET /api/v0/cloud/inventory	14	145716	12	GREEN-derived work guard
-GET /api/v0/cloud/ssm-host-inventory	14	7365	12	GREEN-derived work guard
-GET /api/v0/collector-readiness	14	108	12	GREEN-derived work guard
-GET /api/v0/collectors	38	47190	78	GREEN-derived work guard
-GET /api/v0/evidence/bundle	38	47196	78	GREEN-derived work guard
-GET /api/v0/freshness/generations	14	59696	102	GREEN-derived work guard
-GET /api/v0/graph/entities	14	108	12	GREEN-derived work guard
-GET /api/v0/iac/resources	14	74930	104	GREEN-derived work guard
-GET /api/v0/index-status	42	47619	80	GREEN-derived work guard
-GET /api/v0/infra/resources/count	14	74739	80	GREEN-derived work guard
-GET /api/v0/infra/resources/inventory	14	74739	12	GREEN-derived work guard
-GET /api/v0/ingesters	37	47190	78	GREEN-derived work guard
-GET /api/v0/ingesters/{ingester}	37	47190	78	GREEN-derived work guard
-GET /api/v0/repositories	14	108	12	GREEN-derived work guard
-GET /api/v0/repositories/language-inventory	14	243	12	GREEN-derived work guard
-GET /api/v0/repositories/{repo_id}/story	197	71411	10776	GREEN-derived work guard
-GET /api/v0/status/collector-readiness	14	108	12	GREEN-derived work guard
-GET /api/v0/status/collectors	38	47181	78	GREEN-derived work guard
-GET /api/v0/status/freshness-causality	37	47190	78	GREEN-derived work guard
-GET /api/v0/status/governance	39	47193	90	GREEN-derived work guard
-GET /api/v0/status/hosted-readiness	38	47190	78	GREEN-derived work guard
-GET /api/v0/status/index	42	47619	80	GREEN-derived work guard
-GET /api/v0/status/ingesters	37	47190	78	GREEN-derived work guard
-GET /api/v0/status/ingesters/{ingester}	37	47190	78	GREEN-derived work guard
-GET /api/v0/status/operations	39	61533	280	GREEN-derived work guard
-GET /api/v0/status/operator-control-plane	38	47190	78	GREEN-derived work guard
-GET /api/v0/status/pipeline	44	54996	82	GREEN-derived work guard
-GET /api/v0/status/semantic-extraction	14	108	12	GREEN-derived work guard
-GET /api/v0/supply-chain/container-images/identities/count	14	108	12	GREEN-derived work guard
-GET /api/v0/supply-chain/impact/findings/count	14	307638	12	GREEN-derived work guard
-GET /api/v0/supply-chain/impact/inventory	14	307638	12	GREEN-derived work guard
-MCP get_hosted_readiness	38	47190	78	GREEN-derived work guard
-MCP get_index_status	42	47619	80	GREEN-derived work guard
-MCP get_operator_control_plane	38	47190	78	GREEN-derived work guard
-MCP list_ingesters	37	47190	78	GREEN-derived work guard
-MCP search_entity_content	15	486	32	GREEN-derived work guard
-MCP search_file_content	23	1740	58	GREEN-derived work guard
+GET /api/v0/capabilities	23	30	18	GREEN-derived work guard
+GET /api/v0/cloud/inventory	23	145716	18	GREEN-derived work guard
+GET /api/v0/cloud/ssm-host-inventory	23	35346	114	GREEN-derived work guard; accepted past the ratchet: #11808
+GET /api/v0/collector-readiness	23	30	18	GREEN-derived work guard
+GET /api/v0/collectors	43	48069	82	GREEN-derived work guard
+GET /api/v0/documentation/facts	23	324	18	GREEN-derived work guard
+GET /api/v0/evidence/bundle	43	48075	82	GREEN-derived work guard
+GET /api/v0/freshness/generations	23	61250	106	GREEN-derived work guard
+GET /api/v0/graph/entities	23	30	18	GREEN-derived work guard
+GET /api/v0/iac/resources	23	74925	110	GREEN-derived work guard
+GET /api/v0/index-status	49	48498	88	GREEN-derived work guard
+GET /api/v0/infra/resources/count	23	74739	86	GREEN-derived work guard
+GET /api/v0/infra/resources/inventory	23	74739	18	GREEN-derived work guard
+GET /api/v0/ingesters	42	48069	82	GREEN-derived work guard
+GET /api/v0/ingesters/{ingester}	42	48069	82	GREEN-derived work guard
+GET /api/v0/repositories	23	78	18	GREEN-derived work guard
+GET /api/v0/repositories/language-inventory	23	243	18	GREEN-derived work guard
+GET /api/v0/repositories/{repo_id}/story	389	71531	11084	GREEN-derived work guard; accepted past the ratchet: #11643
+GET /api/v0/status/collector-readiness	23	30	18	GREEN-derived work guard
+GET /api/v0/status/collectors	43	48060	82	GREEN-derived work guard
+GET /api/v0/status/freshness-causality	42	48069	82	GREEN-derived work guard
+GET /api/v0/status/governance	45	48072	98	GREEN-derived work guard
+GET /api/v0/status/hosted-readiness	43	48069	82	GREEN-derived work guard
+GET /api/v0/status/index	49	48498	88	GREEN-derived work guard
+GET /api/v0/status/ingesters	42	48069	82	GREEN-derived work guard
+GET /api/v0/status/ingesters/{ingester}	42	48069	82	GREEN-derived work guard
+GET /api/v0/status/operations	45	62742	286	GREEN-derived work guard
+GET /api/v0/status/operator-control-plane	43	48069	82	GREEN-derived work guard
+GET /api/v0/status/pipeline	49	55875	86	GREEN-derived work guard
+GET /api/v0/status/semantic-extraction	23	30	18	GREEN-derived work guard
+GET /api/v0/supply-chain/container-images/identities/count	23	30	18	GREEN-derived work guard
+GET /api/v0/supply-chain/impact/findings/count	23	30	18	GREEN-derived work guard; accepted past the ratchet: #10880 PR-C2 write stop
+GET /api/v0/supply-chain/impact/inventory	23	30	18	GREEN-derived work guard; accepted past the ratchet: #10880 PR-C2 write stop
+MCP get_hosted_readiness	43	48060	82	GREEN-derived work guard
+MCP get_index_status	49	48498	88	GREEN-derived work guard
+MCP get_operator_control_plane	43	48069	82	GREEN-derived work guard
+MCP list_ingesters	42	48069	82	GREEN-derived work guard
+MCP search_entity_content	23	474	36	GREEN-derived work guard
+MCP search_file_content	27	1740	64	GREEN-derived work guard

@@ -9,8 +9,13 @@ one seed and enforces a Postgres work budget table on each:
 | Winners | `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=true` | `testdata/benchmarks/read-api-route-work-budgets-winners.txt` |
 
 The legacy table guards the default configuration. The winners table guards the
-maintained read model: the two impact aggregate routes read about 128 times
-fewer blocks from it, so a table derived from the legacy read cannot guard it.
+maintained read model: the two impact aggregate routes read about 64 times
+fewer blocks from it (1,605 against the 102,546 the legacy read-time dedup read
+on the same seeded corpus), so a table derived from the legacy read cannot guard
+it. Since the [#10880](https://github.com/eshu-hq/eshu/issues/10880) PR-C2 write
+stop (migration 358) the legacy leg reads an empty impact corpus, so its impact
+rows sit at the default floor
+([#11644](https://github.com/eshu-hq/eshu/issues/11644)).
 `GATE_WORK_BUDGETS` and `GATE_WINNERS_WORK_BUDGETS` override the paths.
 
 Both tables are rendered by `scripts/refresh-read-api-work-budgets.sh`, never by
@@ -22,12 +27,10 @@ run: a third run with the committed tables must exit 0 on both legs.
 
 Render each table with `--out`, against its own committed copy as the baseline,
 so the ratchet runs on every row. The winners rows are far smaller than the legacy
-rows by design (the two impact routes read 801 blocks from the winners table and
-102,546 from the legacy read), so baselining the winners render on the legacy
-table trips the collapse ratchet on those rows (307,638 to 2,403 blocks) and
-exits 3. Do not pass `--accept-drop` to get past that: it would accept a
-comparison across two different read paths. Without `--baseline`, an `--out`
-render uses the file it is replacing.
+rows by design, so baselining one leg's render on the other leg's table compares
+two different read paths and trips a ratchet. Do not pass `--accept-drop` or
+`--accept-regression` to get past that. Without `--baseline`, an `--out` render
+uses the file it is replacing.
 
 ```bash
 git show HEAD:testdata/benchmarks/read-api-route-work-budgets.txt > /tmp/baseline-legacy.txt
@@ -37,12 +40,28 @@ bash scripts/refresh-read-api-work-budgets.sh --baseline /tmp/baseline-legacy.tx
   --note 'leg=legacy commit=<sha> on origin/main <sha>' LEGACY_REPORT.json...
 bash scripts/refresh-read-api-work-budgets.sh --baseline /tmp/baseline-winners.txt \
   --out testdata/benchmarks/read-api-route-work-budgets-winners.txt \
+  --hold-blks 'GET /api/v0/supply-chain/impact/findings/count=#10880 route V c2954693da' \
+  --hold-blks 'GET /api/v0/supply-chain/impact/inventory=#10880 route V c2954693da' \
   --note 'leg=winners commit=<sha> on origin/main <sha>' WINNERS_REPORT.json...
 ```
 
 Add an `--accept-drop` or `--accept-regression` flag only for a row the ratchet
 refuses; the table header and the row's reason column then name it, and an unused
 flag prints nothing. The header's first line names the file it was rendered for.
+
+`--hold-blks 'ROUTE=#ISSUE'` keeps a route's committed blocks when the 3x formula
+renders above them. The winners impact rows use it: they read exactly 1,605
+blocks per request in every run since `c2954693da` (#10880 route V added the
+supports readiness probe, the watermark probe, a `jit=off` transaction and a
+second scan of the canonical winners table), up from 801. The formula would
+render 4,815, which would let the next doubling pass unseen; the hold keeps
+2,403, about 1.5x the reading. The hold runs before the ratchet, leaves calls and
+rows on the formula and the floor, and exits 3 when the measured maximum exceeds
+the committed blocks or the committed blocks sit below the default row, and 2
+when the route is absent from the baseline or the reports. A hold the formula
+did not need records nothing. A used hold adds a
+`# held at the committed blks: ROUTE=reason (committed N, formula M, measured max K)`
+header line and a `held at the committed blks` suffix on the row's reason.
 
 ## Provenance
 
@@ -53,14 +72,15 @@ column.
 
 | | Legacy table | Winners table |
 | --- | --- | --- |
-| Commit | `25c35c5c7d` (three runs, the final seed code) on `origin/main` `74bb28e1e7` | the same |
-| Corpus | 800 scopes, 150,000 nodes per label, 150,000 IaC facts, 2,500,000 shared intents, 20,000 finding facts | the same |
+| Commit | `ad3c5296cc` (three freshly seeded runs) on `origin/main` `8f0fd7b885` | the same |
+| Corpus | 800 scopes, 150,000 nodes per label, 150,000 IaC facts, 2,500,000 shared intents, 20,000 finding facts, 20,000 finding supports, 20,100 SSM host facts (4,000 hosts on 100 scopes) | the same |
 | Backend | Neo4j | Neo4j |
-| Report sha256 | `7a8b4dddfe19a3beb0c5be5c9237b86eb09cea706a82ac12d116922757e9f615`, `73fbe265b839baeb2cd4717c93c2f3599033dafc4bec60e0d50d2c11fb4557b4`, `4bf73ee0df44709943ee47c10aceab4d2514614ed726e410330abbf7cb409e29` | `d2b91b6811c0d341f3317dccdfee066c655ba7c961e7951979f014c5cb92e12a`, `05bb84e318b473b2903b28d921fb28750eed37b85fdba1f32bf54013038daaa3`, `195f711c94f1baac4edf029cd481bae7622429bbc9759443f9de5668be7398ed` |
-| Accept flags | none: the ratchet needed none (against the committed table the entity row falls 5.5x, under the 20x drop factor, and no other row moved past a threshold) | none |
+| Report sha256 | `8a9c1485ea963195f560e9302ee12f8f077aa3ae6e4ad6e9dc86b94313fd17c1`, `1ef5543cb8f0f30d7d3ca7bc9307eb4a892586ac35d7250a965ab7505259cde6`, `c52e6beae968b7d6347d84be78b10a0f288909ef9470e81c435a32856e9dea13` | `332ae0d83ee5d8276244fca705e10ef3becc4a2b99da7fb8b21abace4e4b3ef6`, `3e35c71dd6be8613b70155ab8b9344bf41640370171dd980d3b55f796f89fd7f`, `a52d40ec30f9944eb744eabbb9285afca2da259a84437dc1ed901fb660e1c606` |
+| Accept flags | `--accept-regression` for `cloud/ssm-host-inventory` (#11808) and `repositories/{repo_id}/story` (#11643); `--accept-drop` for both impact routes (#10880 PR-C2 write stop) | `--accept-regression` for the same two routes; `--hold-blks` for both impact routes (#10880 route V) |
 
 The earlier acceptances (the entity row under #8682, the file-search row under
-#10607) were flags of the previous render; this render records them in header notes.
+#10607) were flags of earlier renders; this render records the file-search one
+in a header note.
 
 ## The two content-search rows are a new fixture cohort
 
@@ -79,8 +99,9 @@ how many heap pages it visited depended on how far autovacuum had got when the
 sweep began ([#11224](https://github.com/eshu-hq/eshu/issues/11224); see
 [Seed Notes](read-api-latency-gate-seed.md)). The seed now ends with
 `VACUUM (ANALYZE)`, and the row reads 157, 158 and 162 blocks in three
-separately seeded runs, so its budget is 486 (3 x 162). The 6.6x slack the wide
-budget carried is gone.
+separately seeded runs, so its budget was 486 (3 x 162). It now reads 157 and
+158 blocks, so the budget is 474 (3 x 158). The 6.6x slack the wide budget
+carried is gone.
 
 `MCP search_file_content` rises from 798 to 1,740 blocks. The prefix change does
 not affect that route's ordering. Per statement, one request costs 14 calls, 29
@@ -95,54 +116,60 @@ come from the 2026-10-20 window.
 
 ## What the default row is
 
-The `default` row comes from the largest unnamed route. On this corpus that is
-`GET /api/v0/documentation/facts` at 36 blocks per request, so the default is 108
-blocks (it was 33). All 36 blocks are the route's own statements: 32 for its
-facts SELECT (a keyset index scan that removes about 25 facts per scope by
-`fact_kind`), 3 for the scope status lookup, and 1 for the auth token lookup. The
-growth is the 20,000 seeded finding facts, about 25 per scope. No core background
-statement landed in the measurement window. At 108 the default blocks counter is
-above the ratchet floor (100), so the ratchet covers the default row from the next
-render.
+The `default` row comes from the largest unnamed route per counter. On this
+corpus that is 14 calls (`GET /api/v0/supply-chain/security-alerts/reconciliations/count`,
+both legs) and 9 rows (`GET /api/v0/auth/admin/audit/summary`, both legs). Blocks
+differ by leg: 17 on the winners leg (`route:supports_identity`) and 10 on the
+legacy leg (`GET /api/v0/semantic/documentation-observations`). The rendered
+default is 23/51/18 on the winners leg and 23/30/18 on the legacy leg.
 
-## Other rows that moved more than 25%
+`GET /api/v0/documentation/facts` set the default blocks before (36 per request,
+default 108). It now reads 108 blocks per request since the SSM seed
+([#11808](https://github.com/eshu-hq/eshu/issues/11808)) grew `fact_records`, so
+it has its own row (324) and does not triple the default. At 51 and 30 the
+default blocks counter is below the ratchet floor (100), so the ratchet does not
+cover the default blocks from the next render.
 
-The committed rows were rendered 2026-10-20, before the gate stopped being
-runnable. The rows below moved against them. For each, the new value is shown;
-the old value is not reproducible and is not attributed, because the old
-topology, including the removed in-tree API's startup backfill, is gone.
+## Rows that moved against the previous render
 
-- `infra/resources/count`, `infra/resources/inventory` and `iac/resources`
-  (149,436 to 74,742 and 149,622 to 74,928 blocks, both legs): one statement reads
-  the whole `infra_resource_entities` table, 24,910 blocks per request. The table
-  is 24,894 heap blocks and 1,050,000 rows with no dead tuples, and
-  3 x 24,914 = 74,742.
-- `repositories/{repo_id}/story` calls (389 to 197): the route makes 33 + 38 + 60
-  keyed `content_files` calls plus 3 others, for the 33 seeded story repositories.
-- `freshness/generations` (92,858 to 59,696 blocks, both legs): it reads 19,899
-  blocks in each of the three runs with the seed vacuum, against 30,953 in each of
-  the five runs before it. That is consistent with fewer heap fetches once the
-  visibility map is set; the plan was not checked, so it is a theory.
-- Every named row at the default row's floor (capabilities, the two
-  collector-readiness rows, graph/entities, repositories, semantic-extraction,
-  container-images identities count) and the floored counters of the others: the
-  cause is the default row, by the script's floor rule.
-- `supply-chain/impact/findings/count` (33 to 307,638 legacy, 2,403 winners): the
-  old row was the default floor on an empty impact corpus; the growth is the 20,000
-  seeded finding facts. The script does not ratchet a committed counter under 100,
-  so no accept flag is used.
+The previous tables were rendered at `25c35c5c7d`. Against them:
+
+- `cloud/ssm-host-inventory` (7,365 to 35,346 blocks, rows 14 or 12 to 114, both
+  legs): the old row measured an empty read, about 3.0 buffers per active scope
+  ([#11208](https://github.com/eshu-hq/eshu/issues/11208)). The gate now seeds
+  4,000 hosts and 20,100 SSM host facts on 100 of the 800 scopes (#11808), and the
+  route reads 11,782 blocks, 4 calls and 57 rows in every run.
+- `repositories/{repo_id}/story` calls (197 to 389, both legs): 153 to 307 calls
+  and 5,388 to 5,542 rows per request, with blocks flat at about 23,840. Each read
+  adds one fenced-reader identity probe
+  ([#11643](https://github.com/eshu-hq/eshu/issues/11643)).
+- `supply-chain/impact/findings/count` and `supply-chain/impact/inventory` on the
+  legacy leg (307,638 to 30 blocks): both read 2 blocks on the empty post-write-stop
+  corpus and render at the default floor (#10880 PR-C2, #11644). On the winners leg
+  they stay at 2,403 by `--hold-blks`.
+- `repositories` (108 to 78 blocks) and every named row at the default floor
+  (capabilities, the two collector-readiness rows, graph/entities,
+  semantic-extraction, container-images identities count): the cause is the
+  default row, by the script's floor rule.
+- `freshness/generations` reads 20,417 blocks per request (19,899 at the previous
+  render), against 30,953 in the five runs before the seed vacuum. That is
+  consistent with fewer heap fetches once the visibility map is set; the plan was
+  not checked, so it is a theory.
 
 ## Named rows added for this gate
 
 - `GET /api/v0/supply-chain/impact/inventory` joins `findings/count` as a named
-  row on both legs. Left unnamed it would have set the default row to about
-  307,638 blocks and disarmed every unnamed route.
-- `GET /api/v0/cloud/ssm-host-inventory` is named with its measured 2,455 blocks
-  (legacy and winners alike). With no SSM facts it still probes the fact index
-  once per active scope. The measured cost of about 3.0 buffers per active scope
-  (2,455 at 800 scopes) is accepted as the steady-state baseline
-  ([#11208](https://github.com/eshu-hq/eshu/issues/11208), closed as not
-  planned).
+  row on both legs, so neither leg's impact read sets the default row.
+- `GET /api/v0/cloud/ssm-host-inventory` is named on both legs with its own row
+  (see above).
+- `GET /api/v0/documentation/facts` is named on both legs so its 108 blocks do not
+  set the default blocks.
+- Six winners-leg coverage requests have rows on the winners table only:
+  `route:winners` (16 calls, about 820 blocks), `route:winners_supplement` (21
+  calls, about 1,623 blocks), `route:supports_image`, `route:supports_grant`,
+  `route:supports_finding_id` and `route:supports_selector` (16 to 19 calls,
+  about 44 to 74 blocks). Unnamed, their calls and blocks would set the winners
+  default row. The legacy leg does not request them.
 
 ## Not measured here
 
