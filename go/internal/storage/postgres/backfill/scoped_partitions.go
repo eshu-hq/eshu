@@ -23,22 +23,6 @@ type ScopeGenerationPartition struct {
 	GenerationID string
 }
 
-// LoadActiveScopeGenerationPartitions returns the (scope_id, generation_id) pairs
-// for every scope's latest generation, sorted by (scope_id, generation_id) for a
-// deterministic fan-out order. It is the partition source for the deferred
-// relationship backfill's per-scope fact load (issue #3710): unlike
-// LoadActiveRepositoryGenerations it does not filter to fact_kind = 'repository',
-// so cloud scopes that carry gcp_cloud_relationship facts but no repository fact
-// are still partitioned, and it keys on the (scope_id, generation_id) pair so no
-// two scopes collapse. The set is exactly the latest_generations the deferred
-// query joins against, so every content/file/gcp_cloud_relationship fact the prior
-// single corpus scan covered is reachable through some partition.
-//
-// The partition set is a start-of-pass snapshot (a single read, not a serializable
-// transaction). A generation that activates after the snapshot but before the
-// per-scope queries run is picked up on the next deferred pass, since readiness is
-// republished each pass; this matches the visibility window of the prior single
-// corpus scan and is not a regression.
 // excludedNonRelationshipScopeKindsSQL lists every durable ingestion_scopes.scope_kind
 // whose collectors cannot emit content, file, or gcp_cloud_relationship facts (or,
 // for repository_ref, are isolated from canonical graph projection). Built from
@@ -92,6 +76,25 @@ WHERE latest.generation_id IS NOT NULL
 ORDER BY latest.scope_id, latest.generation_id
 `
 
+// LoadActiveScopeGenerationPartitions returns the (scope_id, generation_id)
+// pairs for every relationship-eligible scope's latest generation, sorted by
+// (scope_id, generation_id) for a deterministic fan-out order. It is the
+// partition source for the deferred relationship backfill's per-scope fact load
+// (issue #3710): unlike LoadActiveRepositoryGenerations it does not filter to
+// fact_kind = 'repository', so cloud scopes that carry gcp_cloud_relationship
+// facts but no repository fact are still partitioned, and it keys on the
+// (scope_id, generation_id) pair so no two scopes collapse. Non-relationship
+// scope kinds listed in excludedNonRelationshipScopeKindsSQL (chiefly
+// vulnerability_intelligence and repository_ref) are excluded (issue #11830),
+// matching ActiveRepositoryGenerationsQuery so every content/file/
+// gcp_cloud_relationship fact on a canonical scope remains reachable through
+// some partition.
+//
+// The partition set is a start-of-pass snapshot (a single read, not a serializable
+// transaction). A generation that activates after the snapshot but before the
+// per-scope queries run is picked up on the next deferred pass, since readiness is
+// republished each pass; this matches the visibility window of the prior single
+// corpus scan and is not a regression.
 func LoadActiveScopeGenerationPartitions(
 	ctx context.Context,
 	queryer db.Queryer,

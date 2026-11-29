@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/relationships"
-	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
@@ -119,7 +118,7 @@ func TestScopedRelationshipFactQueryShape(t *testing.T) {
 	}
 }
 
-func TestScopedRelationshipFactQueryExcludesNonRelationshipScopeKinds(t *testing.T) {
+func TestScopedRelationshipFactQueryPreservesDirectGINJoin(t *testing.T) {
 	t.Parallel()
 
 	for name, query := range map[string]string{
@@ -127,16 +126,11 @@ func TestScopedRelationshipFactQueryExcludesNonRelationshipScopeKinds(t *testing
 		"first":  ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
 		"cursor": ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery,
 	} {
-		for _, want := range []string{
-			"relationship_latest_generations AS MATERIALIZED (",
-			"scope.scope_kind NOT IN (",
-			"OR scope.scope_kind IS NULL)",
-			"'" + string(scope.KindVulnerabilityIntelligence) + "'",
-			"FROM relationship_latest_generations AS latest",
-		} {
-			if !strings.Contains(query, want) {
-				t.Fatalf("anchor-scoped %s query missing %q:\n%s", name, want, query)
-			}
+		if strings.Contains(query, "relationship_latest_generations") {
+			t.Fatalf("anchor-scoped %s query must not wrap latest_generations in relationship_latest_generations (causes generic-plan GIN abandonment):\n%s", name, query)
+		}
+		if !strings.Contains(query, "FROM fact_records AS fact\nJOIN latest_generations AS latest") {
+			t.Fatalf("anchor-scoped %s query missing direct fact_records JOIN latest_generations:\n%s", name, query)
 		}
 	}
 }

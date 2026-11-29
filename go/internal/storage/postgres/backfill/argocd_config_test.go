@@ -104,15 +104,16 @@ func TestArgoCDGeneratorConfigQueryBoundsLatestGenerationsToConfigRepos(t *testi
 		"first":  ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
 		"cursor": ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
 	} {
+		assertExcludesAllNonRelationshipScopeKinds(t, "argocd config "+name, query)
 		for _, want := range []string{
 			"config_repo_generations AS MATERIALIZED (",
 			"'" + scope.GitRepositoryScopePrefix + "' || target.repo_id",
 			"latest.scope_id NOT LIKE '" + scope.GitRepositoryScopePrefix + "%'",
 			"repo_fact.scope_id NOT LIKE '" + scope.GitRepositoryScopePrefix + "%'",
-			"scope.scope_kind NOT IN (",
-			"OR scope.scope_kind IS NULL)",
-			"'" + string(scope.KindVulnerabilityIntelligence) + "'",
 			"repo_fact.fact_kind = 'repository'",
+			"NULLIF(repo_fact.payload->>'repo_id', '')",
+			"NULLIF(repo_fact.payload->>'graph_id', '')",
+			"NULLIF(repo_fact.payload->>'name', '')",
 			"FROM config_repo_generations AS latest",
 		} {
 			if !strings.Contains(query, want) {

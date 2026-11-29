@@ -7,12 +7,13 @@
 package backfill_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11830 disposable PostgreSQL 18 proof that ActiveScopeGenerationPartitionsQuery drops vulnerability_intelligence and other non-relationship scope kinds while keeping repository, account, and empty-kind scopes, that ListArgoCDGeneratorConfigFactRecordsFirstPageQuery scopes fact_records reads to target config repositories via fact_records_scope_generation_idx with zero Seq Scan on fact_records (preserving both git-repository-scope: and non-prefixed repository-fact scopes), and that ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery excludes non-relationship scopes and avoids a Seq Scan on fact_records; enrolled in the live-postgres-readiness runner; wall time is logged, not gated
+//eshu:readiness:reason #11830 disposable PostgreSQL 18 proof that ActiveScopeGenerationPartitionsQuery and ActiveRepositoryGenerationsQuery drop vulnerability_intelligence, repository_ref, and other non-relationship scope kinds in lockstep while keeping repository, account, and empty-kind scopes, that ListArgoCDGeneratorConfigFactRecords{First,Cursor}PageQuery drive per-partition fact_records_scope_generation index lookups from config_repo_generations under both force_custom_plan and force_generic_plan (while failing the same check on the legacy unscoped query and covering git-repository-scope:, non-prefixed NULLIF graph_id fallback, and @ref exclusion), and that ListOnboardedRepoScopedRelationshipFactRecords{First,Cursor}PageQuery keep fact_records_anchor_payload_trgm_idx under both force_custom_plan and force_generic_plan; enrolled in the live-postgres-readiness runner; wall time is logged, not gated
 //eshu:readiness:env ESHU_BACKFILL_BOUNDS_PROOF_DISPOSABLE ESHU_BACKFILL_BOUNDS_PROOF_DSN
 
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -145,39 +146,35 @@ SELECT 'gcp-rel-' || g, 'gcp:project:proj-' || g || ':relationship:global', 'gen
        jsonb_build_object('source_full_resource_name', 'svc-' || g, 'target_full_resource_name', 'payments-anchor-service')
 FROM generate_series(1, 5) g`, at)
 
-	// 5 additional non-relationship scopes (must be excluded).
-	for _, nonRel := range []struct {
-		id   string
-		kind scope.ScopeKind
-	}{
-		{"cicd:run-1", scope.KindCICDRun},
-		{"k8s:cluster-1", scope.KindCluster},
-		{"git-repository-scope:repo-0001@feature", scope.KindRepositoryRef},
-		{"tfstate:snap-1", scope.KindStateSnapshot},
-		{"docs:source-1", scope.KindDocumentationSource},
-	} {
-		genID := "gen-" + nonRel.id
-		exec("non-rel scope "+nonRel.id, `
+	// Additional non-relationship scopes (must be excluded), including a newer
+	// KindRepositoryRef scope for repo-0001 observed 1 hour after the canonical
+	// KindRepository scope, plus a non-prefixed repository scope (using empty
+	// repo_id + graph_id fallback) and an empty scope_kind scope.
+	exec("extra scopes", `
 INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
-VALUES ($1, $2, 'synthetic', $1, 'synthetic', 'p0', $3, $3, 'active', $4)`, nonRel.id, string(nonRel.kind), at, genID)
-		exec("non-rel gen "+nonRel.id, `
-INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
-VALUES ($1, $2, 'snapshot', $3, $3, 'active')`, genID, nonRel.id, at)
-	}
-
-	// Non-prefixed repository scope (like synthetic test fixtures) plus an empty
-	// scope_kind scope to verify the fallback arm and empty-kind safety.
-	exec("custom scope", `
-INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
-VALUES ('git:custom-config', 'repository', 'git', 'custom-config', 'git', 'p0', $1, $1, 'active', 'gen-custom-config'),
+VALUES ('cicd:run-1', 'ci_cd_run', 'synthetic', 'cicd:run-1', 'synthetic', 'p0', $1, $1, 'active', 'gen-cicd:run-1'),
+       ('k8s:cluster-1', 'cluster', 'synthetic', 'k8s:cluster-1', 'synthetic', 'p0', $1, $1, 'active', 'gen-k8s:cluster-1'),
+       ('git-repository-scope:repo-0001@feature', 'repository_ref', 'git', 'repo-0001@feature', 'git', 'p0', $1, $1, 'active', 'gen-repo-0001@feature'),
+       ('tfstate:snap-1', 'state_snapshot', 'synthetic', 'tfstate:snap-1', 'synthetic', 'p0', $1, $1, 'active', 'gen-tfstate:snap-1'),
+       ('docs:source-1', 'documentation_source', 'synthetic', 'docs:source-1', 'synthetic', 'p0', $1, $1, 'active', 'gen-docs:source-1'),
+       ('git-repository-scope:repo-0001@release', 'repository_ref', 'git', 'repo-0001@release', 'git', 'p0', $1::timestamptz + interval '1 hour', $1::timestamptz + interval '1 hour', 'active', 'gen-repo-0001-release'),
+       ('git:custom-config', 'repository', 'git', 'custom-config', 'git', 'p0', $1, $1, 'active', 'gen-custom-config'),
        ('synthetic:empty-kind', '', 'synthetic', 'empty-kind', 'synthetic', 'p0', $1, $1, 'active', 'gen-empty-kind')`, at)
-	exec("custom gens", `
+	exec("extra gens", `
 INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
-VALUES ('gen-custom-config', 'git:custom-config', 'snapshot', $1, $1, 'active'),
+VALUES ('gen-cicd:run-1', 'cicd:run-1', 'snapshot', $1, $1, 'active'),
+       ('gen-k8s:cluster-1', 'k8s:cluster-1', 'snapshot', $1, $1, 'active'),
+       ('gen-repo-0001@feature', 'git-repository-scope:repo-0001@feature', 'snapshot', $1, $1, 'active'),
+       ('gen-tfstate:snap-1', 'tfstate:snap-1', 'snapshot', $1, $1, 'active'),
+       ('gen-docs:source-1', 'docs:source-1', 'snapshot', $1, $1, 'active'),
+       ('gen-repo-0001-release', 'git-repository-scope:repo-0001@release', 'snapshot', $1::timestamptz + interval '1 hour', $1::timestamptz + interval '1 hour', 'active'),
+       ('gen-custom-config', 'git:custom-config', 'snapshot', $1, $1, 'active'),
        ('gen-empty-kind', 'synthetic:empty-kind', 'snapshot', $1, $1, 'active')`, at)
-	exec("custom facts", `
+	exec("extra facts", `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('repo-custom-fact', 'git:custom-config', 'gen-custom-config', 'repository', 'rc', 'git', 'rc', $1::timestamptz, $1::timestamptz, '{"repo_id":"repo-custom-config","name":"custom-config"}'::jsonb),
+VALUES ('repo-ref-fact-release', 'git-repository-scope:repo-0001@release', 'gen-repo-0001-release', 'repository', 'rr-rel', 'git', 'rr-rel', $1::timestamptz + interval '1 hour', $1::timestamptz + interval '1 hour', '{"repo_id":"repo-0001","name":"service-1"}'::jsonb),
+       ('cfg-ref-release-yaml', 'git-repository-scope:repo-0001@release', 'gen-repo-0001-release', 'content', 'cr-rel', 'git', 'cr-rel', $1::timestamptz + interval '1 hour', $1::timestamptz + interval '1 hour', '{"repo_id":"repo-0001","content_path":"apps/release/config.yaml","content_body":"ref-only-config"}'::jsonb),
+       ('repo-custom-fact', 'git:custom-config', 'gen-custom-config', 'repository', 'rc', 'git', 'rc', $1::timestamptz, $1::timestamptz, '{"repo_id":"","graph_id":"repo-custom-config","name":"custom-config"}'::jsonb),
        ('cfg-custom-yaml', 'git:custom-config', 'gen-custom-config', 'content', 'cc', 'git', 'cc', $1::timestamptz + interval '10 seconds', $1::timestamptz, '{"repo_id":"repo-custom-config","content_path":"services/prod/config.yaml","content_body":"addon: payments"}'::jsonb)`, at)
 
 	exec("analyze", `ANALYZE ingestion_scopes; ANALYZE scope_generations; ANALYZE fact_records;`)
@@ -202,6 +199,73 @@ func queryFactIDs(t *testing.T, ctx context.Context, database *sql.DB, query str
 		t.Fatalf("fact id rows: %v", err)
 	}
 	return ids
+}
+
+func explainPreparedPlanMode(t *testing.T, ctx context.Context, conn *sql.Conn, query, planCacheMode, execArgsSQL string) string {
+	t.Helper()
+	const stmtName = "stmt_11830_plan_proof"
+	if _, err := conn.ExecContext(ctx, "PREPARE "+stmtName+" AS "+query); err != nil {
+		t.Fatalf("prepare (%s): %v", planCacheMode, err)
+	}
+	defer func() { _, _ = conn.ExecContext(ctx, "DEALLOCATE "+stmtName) }()
+
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin (%s): %v", planCacheMode, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, "SET LOCAL plan_cache_mode = "+planCacheMode); err != nil {
+		t.Fatalf("set plan_cache_mode=%s: %v", planCacheMode, err)
+	}
+	rows, err := tx.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) EXECUTE "+stmtName+"("+execArgsSQL+")")
+	if err != nil {
+		t.Fatalf("explain execute (%s): %v", planCacheMode, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var plan strings.Builder
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatalf("scan plan line: %v", err)
+		}
+		plan.WriteString(line + "\n")
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("plan rows: %v", err)
+	}
+	return plan.String()
+}
+
+func checkScopedArgoCDPlan(plan string) error {
+	if strings.Contains(plan, "Seq Scan on fact_records") {
+		return fmt.Errorf("plan Seq Scans fact_records")
+	}
+	if strings.Contains(plan, "Bitmap Index Scan on fact_records") {
+		return fmt.Errorf("plan executes a global Bitmap Index Scan on fact_records instead of per-partition lookups")
+	}
+	for _, want := range []string{
+		"CTE config_repo_generations",
+		"CTE Scan on config_repo_generations",
+		"Index Scan using fact_records_scope_generation",
+		"(scope_id = latest.scope_id)",
+		"(generation_id = latest.generation_id)",
+	} {
+		if !strings.Contains(plan, want) {
+			return fmt.Errorf("plan missing %q", want)
+		}
+	}
+	return nil
+}
+
+func checkAnchorGINPlan(plan string) error {
+	if strings.Contains(plan, "Seq Scan on fact_records") {
+		return fmt.Errorf("plan Seq Scans fact_records")
+	}
+	if !strings.Contains(plan, "Bitmap Index Scan on fact_records_anchor_payload_trgm_idx") {
+		return fmt.Errorf("plan did not use Bitmap Index Scan on fact_records_anchor_payload_trgm_idx")
+	}
+	return nil
 }
 
 func TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof(t *testing.T) {
@@ -238,7 +302,8 @@ func TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof(t *testing.T) {
 			strings.HasPrefix(p.ScopeID, "k8s:") ||
 			strings.HasPrefix(p.ScopeID, "tfstate:") ||
 			strings.HasPrefix(p.ScopeID, "docs:") ||
-			strings.Contains(p.ScopeID, "@feature") {
+			strings.Contains(p.ScopeID, "@feature") ||
+			strings.Contains(p.ScopeID, "@release") {
 			t.Fatalf("non-relationship partition leaked into backfill: %+v", p)
 		}
 		if p.ScopeID == "eshu:global" || p.ScopeID == "synthetic:advisory-groups" {
@@ -263,11 +328,45 @@ func TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof(t *testing.T) {
 	partPlan := explainBoundsShape(t, ctx, database, backfill.ActiveScopeGenerationPartitionsQuery)
 	t.Logf("ActiveScopeGenerationPartitionsQuery plan:\n%s", partPlan)
 
-	// 2. ArgoCD config reload: parity vs legacy unscoped query + indexed plan.
+	// 1b. ActiveRepositoryGenerationsQuery parity with ActiveScopeGenerationPartitionsQuery:
+	// when a newer KindRepositoryRef scope exists for repo-0001,
+	// ActiveRepositoryGenerationsQuery must still resolve the canonical
+	// KindRepository scope so snapshotGenerations and currentGenerations agree.
+	partitionSet := make(map[string]string, len(partitions))
+	for _, p := range partitions {
+		partitionSet[p.ScopeID] = p.GenerationID
+	}
+	repoGens, err := backfill.LoadActiveRepositoryGenerations(ctx, adapter)
+	if err != nil {
+		t.Fatalf("LoadActiveRepositoryGenerations: %v", err)
+	}
+	repo0001Gen, ok := repoGens["repo-0001"]
+	if !ok {
+		t.Fatal("LoadActiveRepositoryGenerations missing repo-0001")
+	}
+	if repo0001Gen.ScopeID != "git-repository-scope:repo-0001" || repo0001Gen.GenerationID != "gen-repo-1-v2" {
+		t.Fatalf("LoadActiveRepositoryGenerations[repo-0001] = %+v, want canonical KindRepository scope git-repository-scope:repo-0001 / gen-repo-1-v2 (not @release)", repo0001Gen)
+	}
+	for repoID, identity := range repoGens {
+		snapGen, inSnap := partitionSet[identity.ScopeID]
+		if !inSnap || snapGen != identity.GenerationID {
+			t.Fatalf("repo %s resolved to (%s, %s) which is absent from ActiveScopeGenerationPartitionsQuery (snap=%q, ok=%v)",
+				repoID, identity.ScopeID, identity.GenerationID, snapGen, inSnap)
+		}
+	}
+
+	// 2. ArgoCD config reload: parity vs legacy unscoped query (excluding @release) + indexed plan.
 	configRepos := []string{"repo-0001", "repo-0002", "repo-0003", "repo-0004", "repo-0005", "repo-custom-config"}
-	wantConfigIDs := queryFactIDs(t, ctx, database, legacyUnscopedArgoCDConfigFirstPageQuery, configRepos, 5000)
+	rawLegacyConfigIDs := queryFactIDs(t, ctx, database, legacyUnscopedArgoCDConfigFirstPageQuery, configRepos, 5000)
+	wantConfigIDs := make([]string, 0, len(rawLegacyConfigIDs))
+	for _, id := range rawLegacyConfigIDs {
+		if id == "cfg-ref-release-yaml" {
+			continue
+		}
+		wantConfigIDs = append(wantConfigIDs, id)
+	}
 	if len(wantConfigIDs) != 21 {
-		t.Fatalf("legacy config query returned %d rows, want 21 (5*4 + 1 custom)", len(wantConfigIDs))
+		t.Fatalf("canonical config query returned %d rows, want 21 (5*4 + 1 custom)", len(wantConfigIDs))
 	}
 	loadedConfig, err := backfill.LoadArgoCDGeneratorConfigFacts(ctx, adapter, configRepos)
 	if err != nil {
@@ -281,17 +380,61 @@ func TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof(t *testing.T) {
 		t.Fatalf("config fact IDs mismatch:\ngot:  %v\nwant: %v", gotConfigIDs, wantConfigIDs)
 	}
 
-	legacyConfigPlan := explainBoundsShape(t, ctx, database, legacyUnscopedArgoCDConfigFirstPageQuery, configRepos, 5000)
-	shippedConfigPlan := explainBoundsShape(t, ctx, database, backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery, configRepos, 5000)
-	t.Logf("ArgoCD config BEFORE plan:\n%s\nArgoCD config AFTER plan:\n%s", legacyConfigPlan, shippedConfigPlan)
-	if strings.Contains(shippedConfigPlan, "Seq Scan on fact_records") {
-		t.Fatalf("shipped ArgoCD config plan still Seq Scans fact_records:\n%s", shippedConfigPlan)
+	conn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatalf("open dedicated conn for prepared plan proof: %v", err)
 	}
-	if !strings.Contains(shippedConfigPlan, "fact_records_scope_generation") {
-		t.Fatalf("shipped ArgoCD config plan did not use a fact_records_scope_generation index:\n%s", shippedConfigPlan)
+	defer func() { _ = conn.Close() }()
+
+	// Verify cursor-page row parity on ArgoCD config reload after the 10th row.
+	cursorRow := loadedConfig[9]
+	cursorRows, err := database.QueryContext(ctx,
+		backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
+		configRepos, cursorRow.ObservedAt, cursorRow.FactID, 5000)
+	if err != nil {
+		t.Fatalf("ArgoCD cursor page query: %v", err)
+	}
+	var gotCursorConfigIDs []string
+	for cursorRows.Next() {
+		env, scanErr := backfill.ScanFactEnvelope(cursorRows)
+		if scanErr != nil {
+			_ = cursorRows.Close()
+			t.Fatalf("scan ArgoCD cursor row: %v", scanErr)
+		}
+		gotCursorConfigIDs = append(gotCursorConfigIDs, env.FactID)
+	}
+	_ = cursorRows.Close()
+	if !reflect.DeepEqual(gotCursorConfigIDs, wantConfigIDs[10:]) {
+		t.Fatalf("ArgoCD cursor page mismatch:\ngot:  %v\nwant: %v", gotCursorConfigIDs, wantConfigIDs[10:])
 	}
 
-	// 3. Anchor-scoped load: parity vs legacy unscoped query + indexed plan.
+	const configReposSQL = "ARRAY['repo-0001','repo-0002','repo-0003','repo-0004','repo-0005','repo-custom-config']::text[]"
+	configCursorSQL := fmt.Sprintf("%s, '%s'::timestamptz, '%s'::text, 5000",
+		configReposSQL, cursorRow.ObservedAt.UTC().Format(time.RFC3339Nano), cursorRow.FactID)
+
+	legacyConfigPlan := explainPreparedPlanMode(t, ctx, conn,
+		legacyUnscopedArgoCDConfigFirstPageQuery, "force_custom_plan", configReposSQL+", 5000")
+	t.Logf("ArgoCD config BEFORE plan (custom):\n%s", legacyConfigPlan)
+	if err := checkScopedArgoCDPlan(legacyConfigPlan); err == nil {
+		t.Fatalf("false-green guard failed: BEFORE legacy ArgoCD plan unexpectedly satisfied checkScopedArgoCDPlan:\n%s", legacyConfigPlan)
+	}
+	for _, spec := range []struct {
+		label, query, argsSQL string
+	}{
+		{"ArgoCD FirstPage", backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery, configReposSQL + ", 5000"},
+		{"ArgoCD CursorPage", backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery, configCursorSQL},
+	} {
+		for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
+			plan := explainPreparedPlanMode(t, ctx, conn, spec.query, mode, spec.argsSQL)
+			t.Logf("%s (%s):\n%s", spec.label, mode, plan)
+			if err := checkScopedArgoCDPlan(plan); err != nil {
+				t.Fatalf("%s (%s) failed plan assertion: %v\n%s", spec.label, mode, err, plan)
+			}
+		}
+	}
+
+	// 3. Anchor-scoped load: parity vs legacy unscoped query + GIN index plan
+	// on BOTH FirstPage and CursorPage under BOTH custom and generic plans.
 	likeTerms := []string{"%payments-anchor-service%"}
 	wantAnchorIDs := queryFactIDs(t, ctx, database, legacyUnscopedAnchorFirstPageQuery, likeTerms, 5000)
 	if len(wantAnchorIDs) != 6 {
@@ -314,14 +457,22 @@ func TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof(t *testing.T) {
 		t.Fatalf("anchor fact IDs mismatch:\ngot:  %v\nwant: %v", gotAnchorIDs, wantAnchorIDs)
 	}
 
-	legacyAnchorPlan := explainBoundsShape(t, ctx, database, legacyUnscopedAnchorFirstPageQuery, likeTerms, 5000)
-	shippedAnchorPlan := explainBoundsShape(t, ctx, database, backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery, likeTerms, 5000)
-	t.Logf("Anchor-scoped BEFORE plan:\n%s\nAnchor-scoped AFTER plan:\n%s", legacyAnchorPlan, shippedAnchorPlan)
-	if strings.Contains(shippedAnchorPlan, "Seq Scan on fact_records") {
-		t.Fatalf("shipped anchor-scoped plan still Seq Scans fact_records:\n%s", shippedAnchorPlan)
-	}
-	if !strings.Contains(shippedAnchorPlan, "fact_records_scope_generation") &&
-		!strings.Contains(shippedAnchorPlan, "fact_records_anchor_payload_trgm_idx") {
-		t.Fatalf("shipped anchor-scoped plan did not use a fact_records index:\n%s", shippedAnchorPlan)
+	const likeTermsSQL = "ARRAY['%payments-anchor-service%']::text[]"
+	anchorCursorRow := loadedAnchor[1]
+	anchorCursorSQL := fmt.Sprintf("%s, '%s'::timestamptz, '%s'::text, 5000",
+		likeTermsSQL, anchorCursorRow.ObservedAt.UTC().Format(time.RFC3339Nano), anchorCursorRow.FactID)
+	for _, spec := range []struct {
+		label, query, argsSQL string
+	}{
+		{"Anchor FirstPage", backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery, likeTermsSQL + ", 5000"},
+		{"Anchor CursorPage", backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery, anchorCursorSQL},
+	} {
+		for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
+			plan := explainPreparedPlanMode(t, ctx, conn, spec.query, mode, spec.argsSQL)
+			t.Logf("%s (%s):\n%s", spec.label, mode, plan)
+			if err := checkAnchorGINPlan(plan); err != nil {
+				t.Fatalf("%s (%s) failed plan assertion: %v\n%s", spec.label, mode, err, plan)
+			}
+		}
 	}
 }

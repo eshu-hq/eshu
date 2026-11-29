@@ -49,6 +49,44 @@ var ErrRelationshipFactLoadBudgetExceeded = errors.New(
 	"anchor-scoped relationship fact load exceeded its inbound byte budget",
 )
 
+// anchorScopedRelationshipFactSelectBody is the shared SELECT body behind the
+// anchor-scoped relationship fact reads. The unpaged corpus query and both
+// keyset pages derive from it by appending their own tail, so the three
+// statements cannot drift apart (issue #11460).
+//
+// Deliberately does NOT filter latest_generations through a materialized
+// scope_kind CTE: migration 360's partial trigram GIN index
+// (fact_records_anchor_payload_trgm_idx, WHERE fact_kind IN ('content', 'file',
+// 'gcp_cloud_relationship')) already excludes vulnerability_intelligence and
+// other non-relationship fact kinds at the index level, whereas introducing a
+// scope-filtered CTE adds buffer overhead on custom plans and causes PostgreSQL
+// to abandon the GIN index under force_generic_plan (issue #11830).
+const anchorScopedRelationshipFactSelectBody = LatestGenerationCTE + `
+SELECT
+    fact.fact_id,
+    fact.scope_id,
+    fact.generation_id,
+    fact.fact_kind,
+    fact.stable_fact_key,
+    fact.schema_version,
+    fact.collector_kind,
+    fact.fencing_token,
+    fact.source_confidence,
+    fact.source_system,
+    fact.source_fact_key,
+    COALESCE(fact.source_uri, ''),
+    COALESCE(fact.source_record_id, ''),
+    fact.observed_at,
+    fact.is_tombstone,
+    fact.payload
+FROM fact_records AS fact
+JOIN latest_generations AS latest
+  ON latest.scope_id = fact.scope_id
+ AND latest.generation_id = fact.generation_id
+WHERE latest.generation_id IS NOT NULL
+  AND fact.fact_kind IN ('content', 'file', 'gcp_cloud_relationship')
+  AND lower(fact.payload::text) LIKE ANY($1)`
+
 // ListOnboardedRepoScopedRelationshipFactRecordsQuery is the content-scoped
 // sibling of listLatestRelationshipFactRecordsQuery. It preserves the
 // latest-generation-per-scope selection and the content/file/gcp relationship
@@ -68,51 +106,6 @@ var ErrRelationshipFactLoadBudgetExceeded = errors.New(
 // Unlike the full-corpus query, this one's row count scales with the onboarding
 // delta's alias surface rather than the fleet size, so per-commit backfill no
 // longer ships and iterates every repository's facts.
-// anchorScopedRelationshipFactSelectBody is the shared SELECT body behind the
-// anchor-scoped relationship fact reads. The unpaged corpus query and both
-// keyset pages derive from it by appending their own tail, so the three
-// statements cannot drift apart (issue #11460).
-//
-// relationship_latest_generations AS MATERIALIZED filters non-relationship
-// scope kinds (chiefly vulnerability_intelligence) before joining fact_records
-// so Postgres drives an indexed scan over active relationship-eligible scopes
-// instead of falling back to a full-table Seq Scan on fact_records (issue #11830).
-const anchorScopedRelationshipFactSelectBody = LatestGenerationCTE + `,
-relationship_latest_generations AS MATERIALIZED (
-    SELECT
-        latest.scope_id,
-        latest.generation_id
-    FROM latest_generations AS latest
-    LEFT JOIN ingestion_scopes AS scope
-      ON scope.scope_id = latest.scope_id
-    WHERE latest.generation_id IS NOT NULL
-      AND (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
-)
-SELECT
-    fact.fact_id,
-    fact.scope_id,
-    fact.generation_id,
-    fact.fact_kind,
-    fact.stable_fact_key,
-    fact.schema_version,
-    fact.collector_kind,
-    fact.fencing_token,
-    fact.source_confidence,
-    fact.source_system,
-    fact.source_fact_key,
-    COALESCE(fact.source_uri, ''),
-    COALESCE(fact.source_record_id, ''),
-    fact.observed_at,
-    fact.is_tombstone,
-    fact.payload
-FROM relationship_latest_generations AS latest
-JOIN fact_records AS fact
-  ON fact.scope_id = latest.scope_id
- AND fact.generation_id = latest.generation_id
-WHERE latest.generation_id IS NOT NULL
-  AND fact.fact_kind IN ('content', 'file', 'gcp_cloud_relationship')
-  AND lower(fact.payload::text) LIKE ANY($1)`
-
 const ListOnboardedRepoScopedRelationshipFactRecordsQuery = anchorScopedRelationshipFactSelectBody + `
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
 `

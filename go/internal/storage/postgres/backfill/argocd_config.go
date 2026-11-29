@@ -16,28 +16,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
-// ListArgoCDGeneratorConfigFactRecordsQuery loads the latest-generation
-// content/file facts of an ArgoCD ApplicationSet's git-generator config
-// repositories, restricted to the .yaml/.yml/.json paths the generator can match.
-//
-// It is phase two of the per-commit backfill fact load (issue #3570). The
-// marker anchors load the ApplicationSet facts (phase one), but an
-// ApplicationSet's synthesized deploy edges depend on config files in the git
-// file generator's repoURL, which may be another repository or the control
-// repository itself (#7778). Either way the markers do not select them. They
-// are keyed in DiscoverEvidence's content index by the config repo's id. Those
-// config files reference the newly-onboarded deploy repo only through template
-// parameters (team/service/path basename), so neither the alias anchors nor
-// the ArgoCD markers select them. Without them the content index is incomplete
-// and argocdEvaluatedTemplateSources / argocdConfigIdentityDeploySources
-// cannot synthesize the deploy repoURL, dropping the edge. This query reloads
-// exactly those config files so the content index is complete.
-//
-// The path filter is a provable superset of the files the generator can read:
-// isArgoCDGitFileGeneratorPath only accepts .yaml/.yml/.json suffixes, so every
-// file argocdGeneratorPathMatches could select has one of them. repo_id ANY($1)
-// bounds the load to the resolved config repos, and the latest-generation join
-// matches the other relationship-fact loaders.
 // argoCDGeneratorConfigFactSelectBody is the shared SELECT body behind the
 // ArgoCD config-repo fact reads. The unpaged query and both keyset pages
 // derive from it by appending their own tail, so the three statements cannot
@@ -45,14 +23,21 @@ import (
 //
 // config_repo_generations AS MATERIALIZED narrows latest_generations to ONLY
 // the target config repositories' active (scope_id, generation_id) partitions
-// before joining fact_records (issue #11830). The first UNION arm matches
-// production git repository scopes directly by scope.GitRepositoryScopePrefix
-// equality with zero fact_records reads; the second UNION arm handles
-// non-prefixed repository scopes (such as synthetic fixtures) by checking
-// fact_kind = 'repository' only on non-prefixed, relationship-eligible scopes.
-// Materializing the small target-partition set lets Postgres drive an indexed
-// Nested Loop over fact_records_scope_generation_idx instead of scanning the
-// entire corpus on every keyset page.
+// before joining fact_records (issue #11830). Invariants:
+//
+//   - Arm 1 matches production git repository scopes directly by exact
+//     equality on scope.GitRepositoryScopePrefix || target.repo_id with zero
+//     fact_records reads. Because pinned repository_ref scopes append "@<ref>",
+//     exact equality naturally excludes them.
+//   - Arm 2 covers non-prefixed repository scopes (such as synthetic fixtures)
+//     by resolving fact_kind = 'repository' only on non-prefixed,
+//     relationship-eligible scopes (excluding excludedNonRelationshipScopeKindsSQL,
+//     including repository_ref), using the same NULLIF(repo_id, graph_id, name)
+//     precedence as relationships.RepositoryCatalogEntry.
+//   - Materializing the small target-partition set keeps both custom and
+//     generic plans driving an indexed Nested Loop over
+//     fact_records_scope_generation_keyset_idx instead of scanning the entire
+//     fact_records corpus on every keyset page.
 const argoCDGeneratorConfigFactSelectBody = LatestGenerationCTE + `,
 config_repo_generations AS MATERIALIZED (
     SELECT
@@ -78,9 +63,9 @@ config_repo_generations AS MATERIALIZED (
       AND (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
       AND repo_fact.fact_kind = 'repository'
       AND COALESCE(
-          repo_fact.payload->>'repo_id',
-          repo_fact.payload->>'graph_id',
-          repo_fact.payload->>'name',
+          NULLIF(repo_fact.payload->>'repo_id', ''),
+          NULLIF(repo_fact.payload->>'graph_id', ''),
+          NULLIF(repo_fact.payload->>'name', ''),
           ''
       ) = ANY($1)
 )
@@ -114,6 +99,28 @@ WHERE latest.generation_id IS NOT NULL
      OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.json'
       )`
 
+// ListArgoCDGeneratorConfigFactRecordsQuery loads the latest-generation
+// content/file facts of an ArgoCD ApplicationSet's git-generator config
+// repositories, restricted to the .yaml/.yml/.json paths the generator can match.
+//
+// It is phase two of the per-commit backfill fact load (issue #3570). The
+// marker anchors load the ApplicationSet facts (phase one), but an
+// ApplicationSet's synthesized deploy edges depend on config files in the git
+// file generator's repoURL, which may be another repository or the control
+// repository itself (#7778). Either way the markers do not select them. They
+// are keyed in DiscoverEvidence's content index by the config repo's id. Those
+// config files reference the newly-onboarded deploy repo only through template
+// parameters (team/service/path basename), so neither the alias anchors nor
+// the ArgoCD markers select them. Without them the content index is incomplete
+// and argocdEvaluatedTemplateSources / argocdConfigIdentityDeploySources
+// cannot synthesize the deploy repoURL, dropping the edge. This query reloads
+// exactly those config files so the content index is complete.
+//
+// The path filter is a provable superset of the files the generator can read:
+// isArgoCDGitFileGeneratorPath only accepts .yaml/.yml/.json suffixes, so every
+// file argocdGeneratorPathMatches could select has one of them. repo_id ANY($1)
+// bounds the load to the resolved config repos, and the latest-generation join
+// matches the other relationship-fact loaders.
 const ListArgoCDGeneratorConfigFactRecordsQuery = argoCDGeneratorConfigFactSelectBody + `
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
 `
