@@ -4,8 +4,8 @@
 package main
 
 import (
-	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"reflect"
 	"strings"
@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestNornicDBPhaseGroupExecutorLogsEntityLabelSummaries(t *testing.T) {
@@ -75,10 +76,9 @@ func TestNornicDBPhaseGroupExecutorLogsEntityLabelSummaries(t *testing.T) {
 		},
 	}
 
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	if err := executor.ExecutePhaseGroup(context.Background(), stmts); err != nil {
 		t.Fatalf("ExecutePhaseGroup() error = %v, want nil", err)
@@ -151,10 +151,9 @@ func TestNornicDBPhaseGroupExecutorLogsEntityContainmentLabelSummaries(t *testin
 		},
 	}
 
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	if err := executor.ExecutePhaseGroup(context.Background(), stmts); err != nil {
 		t.Fatalf("ExecutePhaseGroup() error = %v, want nil", err)
@@ -191,10 +190,9 @@ func TestNornicDBPhaseGroupExecutorLogsRollingEntityLabelSummaries(t *testing.T)
 		})
 	}
 
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	if err := executor.ExecutePhaseGroup(context.Background(), stmts); err != nil {
 		t.Fatalf("ExecutePhaseGroup() error = %v, want nil", err)

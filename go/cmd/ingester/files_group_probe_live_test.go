@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"io"
 	"log/slog"
 	"os"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestFileGroupProbeLive verifies the opt-in events and graph truth through the
@@ -94,10 +96,10 @@ func TestFileGroupProbeLive(t *testing.T) {
 	run(`CREATE (:Repository {id: $repo})`)
 	run(`CREATE (:Directory {path: $dir})`)
 
-	var logs, defaultLogs bytes.Buffer
-	previousLogger := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&defaultLogs, nil)))
-	defer slog.SetDefault(previousLogger)
+	var logs bytes.Buffer
+	defaultLogs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 	stmt := testFileProbeStatementFor(t, repoID, dirPath, filePath)
 	if err := (ingesterNeo4jExecutor{
 		Driver: driver, DatabaseName: database, TxTimeout: 30 * time.Second,

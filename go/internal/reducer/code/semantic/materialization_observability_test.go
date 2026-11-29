@@ -4,10 +4,10 @@
 package semantic
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -15,13 +15,13 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestSemanticEntityMaterializationHandlerLogsStageTiming(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	loader := &fakeSemanticEntityFactLoader{
 		envelopes: []facts.Envelope{
@@ -93,10 +93,9 @@ func TestSemanticEntityMaterializationHandlerLogsStageTiming(t *testing.T) {
 // (bounded) with per-label attempted-vs-matched counts on the completion
 // record, and must stop calling admitted rows "materialized" in its status.
 func TestSemanticEntityMaterializationHandlerWarnsOnUnmatchedUIDs(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	loader := &fakeSemanticEntityFactLoader{
 		envelopes: []facts.Envelope{
@@ -272,10 +271,9 @@ func TestSemanticEntityIdentityDivergentErrorTruncatesUIDs(t *testing.T) {
 // other half of the telemetry contract: a fully-matched write logs its
 // per-label counts on the completion record but emits no unmatched-uid WARN.
 func TestSemanticEntityMaterializationHandlerSilentWhenAllRowsMatched(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	loader := &fakeSemanticEntityFactLoader{
 		envelopes: []facts.Envelope{

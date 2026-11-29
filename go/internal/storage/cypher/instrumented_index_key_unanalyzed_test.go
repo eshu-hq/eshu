@@ -4,8 +4,8 @@
 package cypher
 
 import (
-	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // unanalyzedShape writes a Parameter key from a nested UNWIND element, a
@@ -46,13 +47,12 @@ func unanalyzedCount(t *testing.T, reader *sdkmetric.ManualReader, attrKey, attr
 	return total
 }
 
-func captureWarnings(t *testing.T) *bytes.Buffer {
+func captureWarnings(t *testing.T) *logging.Buffer {
 	t.Helper()
-	var buf bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
-	t.Cleanup(func() { slog.SetDefault(previous) })
-	return &buf
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn})
+	})
+	return buf
 }
 
 // TestInstrumentedExecutorReportsUnanalyzedIndexWrites proves the fail-loud

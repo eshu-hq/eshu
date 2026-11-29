@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // #7324: the path-conflict retirement (node.RepositoryPathCleanupCypher)
@@ -155,25 +157,26 @@ func TestStripRetirementDiagnosticParamsMirrorsLeaf(t *testing.T) {
 	}
 }
 
-// retirementHarness captures the writer's JSON logs and metrics.
+// retirementHarness captures the writer's JSON logs and metrics. It takes the
+// process-global slog default, so only a sequential test may build one; a
+// parallel test that needs only metrics uses newIndexKeyTestInstruments.
 type retirementHarness struct {
-	logs        *bytes.Buffer
+	logs        *logging.Buffer
 	reader      *metric.ManualReader
 	instruments *telemetry.Instruments
 }
 
 func newRetirementHarness(t *testing.T) retirementHarness {
 	t.Helper()
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 	reader := metric.NewManualReader()
 	instruments, err := telemetry.NewInstruments(metric.NewMeterProvider(metric.WithReader(reader)).Meter("test"))
 	if err != nil {
 		t.Fatalf("NewInstruments() error = %v", err)
 	}
-	return retirementHarness{logs: &logs, reader: reader, instruments: instruments}
+	return retirementHarness{logs: logs, reader: reader, instruments: instruments}
 }
 
 func (h retirementHarness) retiredLogs(t *testing.T) []map[string]any {

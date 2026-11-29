@@ -4,13 +4,14 @@
 package call
 
 import (
-	"bytes"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // selfLoopRepoEnvelopes builds one file fact for a single genuinely recursive
@@ -74,10 +75,9 @@ func TestExtractCodeCallRowsWritesGenuineSelfLoop(t *testing.T) {
 // tallied and logged per language, without being dropped from the returned
 // rows (see recordCodeCallSelfLoopWritten in extract.go).
 func TestExtractCodeCallRowsLogsSelfLoopTallyByLanguage(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	_, rows := ExtractRows(
 		selfLoopRepoEnvelopes("repo-fib-log", "fib.dart", "content-entity:fib-log", "dart"),

@@ -4,21 +4,23 @@
 // Tests in this file mutate the slog.Default() global to capture log records
 // from walkBlockAttributes (which has no logger plumbing — see the
 // "Parser-side logging access" decision in
-// .claude/plans/multi-element-first-wins-telemetry-185.md). Because slog.SetDefault
+// .claude/plans/multi-element-first-wins-telemetry-185.md). Because the slog default
 // is process-global, NONE of the tests in this file may call t.Parallel(); a
 // concurrent neighbor would observe the test logger and either pollute its
-// own output or race on handler state. The save/restore pattern below is the
-// minimum required scaffolding.
+// own output or race on handler state. logging.CaptureSlogDefault enforces
+// that (it panics in a parallel test) and restores the global state.
 package hcl
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"sync"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // recordingHandler captures slog.Records so tests can assert on the structured
@@ -65,22 +67,19 @@ func attrMapForRecord(r slog.Record) map[string]slog.Value {
 	return out
 }
 
-// installRecordingDefaultLogger swaps slog.Default() for one wired to the
-// recording handler. The returned restore func reinstalls the previous
-// default; callers MUST defer it so other tests run with the original logger.
-func installRecordingDefaultLogger(level slog.Level) (*recordingHandler, func()) {
-	prev := slog.Default()
+// installRecordingDefaultLogger installs a slog default wired to the recording
+// handler for the rest of t; logging.CaptureSlogDefault restores every piece
+// of global logger state when t ends and panics if t runs in parallel.
+func installRecordingDefaultLogger(t *testing.T, level slog.Level) *recordingHandler {
+	t.Helper()
 	handler := newRecordingHandler(level)
-	slog.SetDefault(slog.New(handler))
-	return handler, func() {
-		slog.SetDefault(prev)
-	}
+	logging.CaptureSlogDefault(t, func(io.Writer) slog.Handler { return handler })
+	return handler
 }
 
 // NOTE: this test does not call t.Parallel(); see file-level comment above.
 func TestParserMultiElementBlockFirstWinsLogs(t *testing.T) {
-	handler, restore := installRecordingDefaultLogger(slog.LevelDebug)
-	defer restore()
+	handler := installRecordingDefaultLogger(t, slog.LevelDebug)
 
 	body := `resource "aws_security_group" "ex" {
   ingress {
@@ -145,8 +144,7 @@ func TestParserMultiElementBlockFirstWinsLogs(t *testing.T) {
 
 // NOTE: this test does not call t.Parallel(); see file-level comment above.
 func TestParserSingletonBlockDoesNotLog(t *testing.T) {
-	handler, restore := installRecordingDefaultLogger(slog.LevelDebug)
-	defer restore()
+	handler := installRecordingDefaultLogger(t, slog.LevelDebug)
 
 	body := `resource "aws_s3_bucket" "logs" {
   versioning {

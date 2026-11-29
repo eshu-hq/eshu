@@ -4,9 +4,9 @@
 package query
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +20,8 @@ import (
 
 	"github.com/crewjam/saml"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func resetSAMLVerifierInstrumentsForTest() {
@@ -61,10 +63,9 @@ func panickingParseResponse(*saml.ServiceProvider, *http.Request, []string) (*sa
 // inside crewjam into ErrSAMLVerifierPanic, logs the stack, and counts it.
 func TestVerifySAMLResponseRecoversCrewjamPanic(t *testing.T) {
 	reader := withPackageMetricReader(t, resetSAMLVerifierInstrumentsForTest)
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, nil)
+	})
 
 	now := time.Now().UTC()
 	provider, encoded, requestIDHash := samlRecoverFixture(t, now)

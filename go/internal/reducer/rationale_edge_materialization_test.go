@@ -4,8 +4,8 @@
 package reducer
 
 import (
-	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"sort"
 	"strings"
@@ -18,6 +18,7 @@ import (
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestRationaleHandlerRejectsMismatchedDomain(t *testing.T) {
@@ -148,10 +149,9 @@ func TestRationaleHandlerEmitsIntentsWithDeltaRefresh(t *testing.T) {
 }
 
 func TestRationaleHandlerLogsCompletion(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	now := time.Date(2026, time.June, 13, 11, 20, 0, 0, time.UTC)
 	handler := RationaleEdgeMaterializationHandler{

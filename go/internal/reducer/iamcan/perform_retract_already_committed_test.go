@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestIAMCanPerformRetractPairWhenCommitAlreadyDone pins the
@@ -46,10 +48,9 @@ func TestIAMCanPerformRetractPairWhenCommitAlreadyDone(t *testing.T) {
 	ledger.rows[key] = row
 	ledger.mu.Unlock()
 
-	var buf bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	clock = clock.Add(30 * time.Second)
 	next := &recordingIAMCanPerformWriter{}
@@ -64,7 +65,7 @@ func TestIAMCanPerformRetractPairWhenCommitAlreadyDone(t *testing.T) {
 	}
 
 	var completed map[string]any
-	dec := json.NewDecoder(&buf)
+	dec := json.NewDecoder(bytes.NewReader(buf.Bytes()))
 	for dec.More() {
 		var rec map[string]any
 		if err := dec.Decode(&rec); err != nil {

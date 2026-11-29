@@ -69,6 +69,24 @@ func TestBufferResetDiscardsEarlierOutput(t *testing.T) {
 	}
 }
 
+// TestBufferBytesReturnsDetachedSnapshot pins Bytes: it holds everything
+// written so far, and a caller mutating the result cannot corrupt the
+// capture.
+func TestBufferBytesReturnsDetachedSnapshot(t *testing.T) {
+	t.Parallel()
+
+	buf := &Buffer{}
+	_, _ = buf.Write([]byte("first line\n"))
+	got := buf.Bytes()
+	if string(got) != "first line\n" {
+		t.Fatalf("Bytes() = %q, want %q", got, "first line\n")
+	}
+	got[0] = 'X'
+	if buf.String() != "first line\n" {
+		t.Fatalf("String() after mutating Bytes() = %q, want the original capture", buf.String())
+	}
+}
+
 // TestCaptureStandardLoggerCapturesAndRestores pins the capture lifecycle:
 // log.Printf lands in the returned Buffer while the test runs, and the
 // previous writer is back once it ends.

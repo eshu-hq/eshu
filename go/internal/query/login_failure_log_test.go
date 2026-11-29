@@ -7,12 +7,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil/failure"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // ctxAuditAppender fails an append on a canceled context, as the production
@@ -43,9 +45,7 @@ func countRecords(records []slog.Record, level slog.Level, message string) int {
 // appends cleanly. Not parallel: it swaps the default slog logger.
 func TestLoginRouteFailuresLogOnlyServerFaults(t *testing.T) {
 	logger, records := newRecordingLogger()
-	previous := slog.Default()
-	slog.SetDefault(logger)
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logging.CaptureSlogDefault(t, func(io.Writer) slog.Handler { return logger.Handler() })
 
 	cases := []struct {
 		route      failure.Route

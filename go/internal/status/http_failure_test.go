@@ -4,10 +4,10 @@
 package status
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +19,8 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 const failureCanary = "pq: password authentication failed for user eshu host=db.internal.example"
@@ -47,13 +49,12 @@ func spanRequest(t *testing.T, target string) (*http.Request, *tracetest.SpanRec
 	return httptest.NewRequest(http.MethodGet, target, nil).WithContext(ctx), recorder, span, cancel
 }
 
-func captureLogs(t *testing.T) *bytes.Buffer {
+func captureLogs(t *testing.T) *logging.Buffer {
 	t.Helper()
-	var buf bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
-	return &buf
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, nil)
+	})
+	return buf
 }
 
 // TestServeHTTPLoadFailureHidesBackendText proves a failing reader answers the

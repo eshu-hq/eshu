@@ -17,7 +17,7 @@ import (
 // TestNewRouterWiresGovernanceAuditStoreLogger is the #6574 review-fix
 // regression (R2 P2-4): GovernanceAuditStore.List warns once per field when
 // a page holds an enum value this build does not know, through the store's
-// Logger or slog.Default when unset. cmd/api never calls slog.SetDefault, so
+// Logger or slog.Default when unset. cmd/api never replaces the slog default, so
 // a store built without the API's logger sends that warn to Go's default
 // text handler on stderr instead of the JSON log every other API signal
 // uses. Like TestNewRouterWiresCodeLogger, the reflective sweep cannot see

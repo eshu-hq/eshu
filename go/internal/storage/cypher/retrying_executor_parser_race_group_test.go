@@ -4,10 +4,10 @@
 package cypher
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // realNonFirstGenerationGroup returns the atomic main group CanonicalNodeWriter
@@ -198,10 +199,9 @@ func TestRetryingExecutorParserIntervalRaceExhaustedOnRealGroup(t *testing.T) {
 // length separately. It swaps the process default logger, so it must not run
 // in parallel.
 func TestRetryingExecutorParserIntervalRaceLogBoundsName(t *testing.T) {
-	var buf bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn})
+	})
 
 	stmt := fileStatement(node.RootFileCreateMissingCypher)
 	reported := stmt.Cypher[:200]

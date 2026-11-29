@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil/failure"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestAdminAuditReadsAnswerFixedServerFailures is the #7674 regression for
@@ -73,9 +75,7 @@ func TestAdminAuditReadsAnswerFixedServerFailures(t *testing.T) {
 // failure. Not parallel: it swaps the default slog logger.
 func TestAdminAuditReadsLogOnlyServerFaults(t *testing.T) {
 	records := &capturedLogRecords{}
-	previous := slog.Default()
-	slog.SetDefault(slog.New(records))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logging.CaptureSlogDefault(t, func(io.Writer) slog.Handler { return records })
 
 	sharedOperator := func(ctx context.Context) context.Context {
 		return auth.ContextWithAuthContext(ctx, auth.AuthContext{Mode: auth.AuthModeShared, AllScopes: true})

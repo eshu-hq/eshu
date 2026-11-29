@@ -7,12 +7,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestCodeCallMaterializationHandlerReportsUnresolvedCallees proves the
@@ -21,10 +23,9 @@ import (
 // unresolved_callee_calls SubSignal and in the
 // code_call_unresolved_callee_count field of the completion log.
 func TestCodeCallMaterializationHandlerReportsUnresolvedCallees(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	now := time.Date(2026, time.April, 15, 12, 0, 0, 0, time.UTC)
 	loader := &stubFactLoader{envelopes: []facts.Envelope{

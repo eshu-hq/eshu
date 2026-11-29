@@ -9,8 +9,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
-	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +20,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // #7324 live graph truth for the one Repository retirement contract A keeps:
@@ -69,14 +70,10 @@ func (l *repoRetryLive) materializationAs(f repoFixture, repoID, gen string, fir
 // for the test's lifetime and returns a reader of the decoded entries.
 func captureJSONLogs(t *testing.T) func() []map[string]any {
 	t.Helper()
-	var mu sync.Mutex
-	var buf bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(lockedWriter{mu: &mu, buf: &buf}, &slog.HandlerOptions{Level: slog.LevelInfo})))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelInfo})
+	})
 	return func() []map[string]any {
-		mu.Lock()
-		defer mu.Unlock()
 		var entries []map[string]any
 		for _, line := range bytes.Split(bytes.TrimSpace(buf.Bytes()), []byte("\n")) {
 			var entry map[string]any
@@ -86,17 +83,6 @@ func captureJSONLogs(t *testing.T) func() []map[string]any {
 		}
 		return entries
 	}
-}
-
-type lockedWriter struct {
-	mu  *sync.Mutex
-	buf *bytes.Buffer
-}
-
-func (w lockedWriter) Write(p []byte) (int, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.buf.Write(p)
 }
 
 // counterValue2 sums the int64 counter name over points carrying both

@@ -4,13 +4,14 @@
 package reducer
 
 import (
-	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestApplyResolvedDeploymentSourcesReclassifiesControllerCandidateAsService(t *testing.T) {
@@ -237,10 +238,9 @@ func TestDeploymentSourceGuardStats(t *testing.T) {
 // pattern in this package), which is only safe while no other test in this
 // binary is concurrently logging.
 func TestLogDeploymentSourceGuardStatsWarnsWhenDeploymentTypedRowsAllFail(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	resolved := []relationships.ResolvedRelationship{
 		{
@@ -277,10 +277,9 @@ func TestLogDeploymentSourceGuardStatsWarnsWhenDeploymentTypedRowsAllFail(t *tes
 // the old code warns here because passedGuards was 0 with no scoping to
 // whether any row was even deployment-typed.
 func TestLogDeploymentSourceGuardStatsDebugsWhenAllWrongType(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 
 	resolved := []relationships.ResolvedRelationship{
 		{RelationshipType: relationships.RelProvisionsDependencyFor}, // wrong_type
@@ -310,10 +309,9 @@ func TestLogDeploymentSourceGuardStatsDebugsWhenAllWrongType(t *testing.T) {
 // relationships in any batch are legitimately not deployment-source
 // relationships, so warning on every call would be noise rather than signal.
 func TestLogDeploymentSourceGuardStatsDebugsWhenGuardsPassed(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 
 	resolved := []relationships.ResolvedRelationship{
 		{RelationshipType: relationships.RelProvisionsDependencyFor}, // wrong_type
@@ -346,10 +344,9 @@ func TestLogDeploymentSourceGuardStatsDebugsWhenGuardsPassed(t *testing.T) {
 // silently diverge (an empty batch is not a guard firing; it is nothing to
 // diagnose).
 func TestLogDeploymentSourceGuardStatsNoOpOnEmptyResolved(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	defer slog.SetDefault(previous)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 
 	logDeploymentSourceGuardStats(context.Background(), "workload_projection", "scope-1", "generation-1", nil)
 
