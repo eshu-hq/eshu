@@ -143,7 +143,11 @@ not declare. It is the layer-2 audit of the #10880 design record.
   store name, a `FROM` item it cannot parse, unbalanced parentheses, and an
   unterminated literal or comment. A CTE shadows the content store only when
   its name is a content table the schema creates (`contentStoreRelations`), so
-  `content_pool` is a local binding. `shapes_test.go` holds one seeded RED/GREEN
+  `content_pool` is a local binding. A read with no kind has one exit: a pinned
+  kind-free read (`kindFreeReads`, `kind_free.go`, shipped empty) that names no
+  read kind and keeps every `fact_kind` in a projection attributes both
+  `fact_records` tokens, marked `[no fact_kind restriction: every kind]`; an
+  unpinned one stays unresolved. `shapes_test.go` holds one seeded RED/GREEN
   case per shape; a shape the classifier misreads without knowing it is the
   residual risk those cases are there to shrink.
 - `ClassifyGraph` fails closed too. It reports as unresolved a graph read with
@@ -436,22 +440,25 @@ which records what is unprobed or unowned today.
   own, or be one of three pinned `fact_id` join-backs (the impact list's page
   re-read `source` and operator `override`, and the readiness statement's
   package-manifest `fact` re-read, each re-reading rows already selected by a
-  statement that filters kind elsewhere). "Of its own" is enforced two ways. The
-  predicate is searched in the ref's own scope, the innermost subquery that holds
-  it (a parenthesized join tree is skipped) cut to its `UNION`, `INTERSECT`, or
-  `EXCEPT` arm, so a reused alias name or another arm's predicate satisfies
-  nothing. And it must restrict, as far as the canary reads: a depth-zero `AND`
+  statement that filters kind elsewhere), or a pinned kind-free read's alias; an
+  unexercised pin fails. "Of its own" is enforced two ways. The predicate is
+  searched in the ref's own scope, the innermost subquery that holds it (a join
+  tree is skipped) cut to its `UNION`, `INTERSECT`, or `EXCEPT` arm, without the
+  nested subqueries that bind the alias again, so a reused alias name or another
+  arm's predicate satisfies nothing. And it must restrict, as far as the canary reads: a depth-zero `AND`
   conjunct of the `WHERE` or `ON` clause that holds the match, climbing out of
   boolean groups that are themselves conjuncts. A predicate that is an `OR` arm,
   under `NOT`, inside a function or `CASE`, directly in the select list, or
   tested with `IS`, `<>`, a cast, or a concatenation does not count. A new probed
   statement with an alias that lacks one goes red. Known limits, all latent (no
-  probed production statement uses them; the census of the 24 distinct probe
-  statements is the evidence): a correlated predicate inside a nested subquery
+  probed statement uses them): a correlated predicate inside a nested subquery
   (`NOT EXISTS`, `OR EXISTS`, a select-list scalar subquery, `LEFT JOIN LATERAL`)
   counts as the ref's own predicate although it does not restrict the ref's rows,
   and an `ON` predicate counts when the ref is the preserved side of a `LEFT` or
-  `FULL` join, where `ON` does not filter it. A correlated `EXISTS` conjunct is
+  `FULL` join, where `ON` does not filter it; and a reused alias the canary does
+  not read as a rebinding (a derived-table alias `(SELECT ...) fr`, a CTE read as
+  `FROM fr`, an inner `fact_records AS fact_records` under an unaliased outer
+  ref) lends its predicate to the outer ref. A correlated `EXISTS` conjunct is
   a real restriction and stays accepted. The canary reads only recorded
   statements, so it does not cover the waived capabilities (their full
   statements are never recorded) or the census, which sees fragments; that gap and

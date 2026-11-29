@@ -14,7 +14,8 @@ Read `doc.go` and `README.md` first.
   only `facts`, `storage/postgres/array`, and `storage/postgres/db`.
 - A new classifier rule needs a seeded RED/GREEN pair in `classify_test.go` or
   in a sibling test file named for the rule (`cte_shadow_test.go`,
-  `kind_like_test.go`, `kind_projection_test.go`, `kind_review_test.go`):
+  `kind_like_test.go`, `kind_projection_test.go`, `kind_review_test.go`,
+  `kind_free_test.go`):
   a statement that fails under a declaration that omits the store, and passes
   under one that names it.
 - A waiver list may only shrink. Adding a probe or an owner and deleting the
@@ -24,7 +25,11 @@ Read `doc.go` and `README.md` first.
   authorize a read but never answer one. Each entry states why. Do not add a
   table to hide a read that should be declared.
 - A fact_records read the classifier cannot attribute to a kind is a failure,
-  not a skip.
+  not a skip. The one exception is a pinned kind-free read (`kindFreeReads` in
+  `kind_free.go`): a recorded read that restricts no kind on purpose reads
+  every kind and attributes both fact_records tokens. Each pin needs a reason;
+  the kind canary fails on a pin no probe exercises. Do not turn "no kind
+  predicate" into "every kind" anywhere else.
 - A seeded RED/GREEN case lands with every classifier rule that can drop a read:
   dead-branch removal, system catalogs, the watermark alias, structural tables,
   and each parseable shape in `shapes_test.go`.

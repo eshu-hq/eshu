@@ -66,9 +66,11 @@ func hasPositiveKindPredicate(qualifier, text string) bool {
 // carry no recognized positive kind predicate of their own. The predicate is
 // searched in the ref's own scope: the innermost parenthesized subquery that holds
 // it (a parenthesized join tree is skipped, since its WHERE sits outside), cut to
-// the set-operator arm that holds the ref. A reused alias name elsewhere in the
-// statement therefore satisfies nothing. A statement the scrub or the dead-branch
-// pass cannot read returns an error.
+// the set-operator arm that holds the ref, with each nested subquery and CTE
+// body that does not hold the ref and binds its alias again blanked
+// (blankNestedSubqueries). A reused alias name elsewhere in the statement
+// therefore satisfies nothing. A statement the scrub or the dead-branch pass
+// cannot read returns an error.
 func KindlessFactRecordsAliases(sql string) ([]string, error) {
 	clean, masked, err := scrub(sql)
 	if err != nil {
@@ -97,17 +99,23 @@ func KindlessFactRecordsAliases(sql string) ([]string, error) {
 		if qualifier == "" {
 			qualifier = "fact_records"
 		}
-		if hasPositiveKindPredicate(qualifier, clean[lo:hi]) {
+		// A nested subquery or CTE body the ref is not in, and that binds the
+		// same name again, is another scope: its predicate on that name is
+		// the inner ref's, not this one's. A correlated subquery that only
+		// reads this ref's columns keeps them.
+		judged, nested := blankNestedSubqueries(clean, masked, lo, hi, loc[0], alias)
+		if hasPositiveKindPredicate(qualifier, judged[lo:hi]) {
 			continue
 		}
 		// An unaliased ref may also carry a bare fact_kind in its scope.
-		if alias == "" && hasPositiveKindPredicate("", clean[lo:hi]) {
+		if alias == "" && hasPositiveKindPredicate("", judged[lo:hi]) {
 			continue
 		}
 		// A LIKE the classifier resolved against the registry is the ref's own
 		// kind predicate when it qualifies the ref and lies in its scope.
 		if slices.ContainsFunc(patterns, func(p kindPattern) bool {
-			return p.start >= lo && p.end <= hi && (p.qualifier == qualifier || (alias == "" && p.qualifier == ""))
+			return p.start >= lo && p.end <= hi && !inAnySpan(nested, p.start) &&
+				(p.qualifier == qualifier || (alias == "" && p.qualifier == ""))
 		}) {
 			continue
 		}
@@ -115,6 +123,72 @@ func KindlessFactRecordsAliases(sql string) ([]string, error) {
 	}
 	sort.Strings(kindless)
 	return kindless, nil
+}
+
+// blankNestedSubqueries returns clean with every parenthesized subquery inside
+// [lo, hi) that does not hold pos and binds alias again blanked to spaces, and
+// those spans. An empty alias is an unaliased fact_records ref, rebound by an
+// unaliased fact_records ref inside. masked locates the parentheses, so one
+// inside a literal never counts.
+func blankNestedSubqueries(clean, masked string, lo, hi, pos int, alias string) (string, []span) {
+	out := []byte(clean)
+	var nested []span
+	for i := lo; i < hi; i++ {
+		if masked[i] != '(' {
+			continue
+		}
+		closeAt := closeOf(masked, i)
+		if closeAt < 0 || closeAt >= hi {
+			closeAt = hi - 1
+		}
+		if (pos > i && pos < closeAt) || !opensSubquery(masked, i) || !rebinds(masked[i:closeAt+1], alias) {
+			continue
+		}
+		for j := i; j <= closeAt; j++ {
+			if out[j] != '\n' {
+				out[j] = ' '
+			}
+		}
+		nested = append(nested, span{i, closeAt + 1})
+		i = closeAt
+	}
+	return string(out), nested
+}
+
+// rebinds reports whether text binds alias as a FROM or JOIN item's alias,
+// or, for an empty alias, holds an unaliased fact_records ref.
+func rebinds(text, alias string) bool {
+	if alias == "" {
+		for _, loc := range factRecordsRef.FindAllStringSubmatchIndex(text, -1) {
+			if loc[3] < len(text) && text[loc[3]] == '.' {
+				continue
+			}
+			inner := ""
+			if loc[4] >= 0 {
+				inner = strings.ToLower(text[loc[4]:loc[5]])
+			}
+			if _, stop := aliasStopWords[inner]; stop || inner == "" {
+				return true
+			}
+		}
+		return false
+	}
+	name := regexp.QuoteMeta(alias)
+	// A FROM, JOIN, or list item, or the first item of a parenthesized join
+	// tree; a bare "(" would also match the select list of (SELECT fr.x.
+	binding := regexp.MustCompile(`(?i)(?:\bfrom|\bjoin|,)\s*(?:only\s+)?[a-z_][a-z0-9_.]*\s+(?:as\s+)?` + name + `\b|` +
+		`\(\s*(?:only\s+)?[a-z_][a-z0-9_.]*\s+(?:as\s+)?` + name + `\s+(?:join|left|right|inner|cross|full|natural)\b`)
+	return binding.MatchString(text)
+}
+
+// inAnySpan reports whether at falls inside one of spans.
+func inAnySpan(spans []span, at int) bool {
+	for _, s := range spans {
+		if at >= s.start && at < s.end {
+			return true
+		}
+	}
+	return false
 }
 
 // scopeArm returns the span a ref at pos is judged in: the innermost

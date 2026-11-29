@@ -224,7 +224,7 @@ var (
 func Classify(statements ...Statement) Used {
 	used := Used{Stores: map[string]string{}}
 	for _, statement := range statements {
-		classifyOne(statement, censusScope{}, &used)
+		classifyOne(statement, censusScope{kindFree: kindFreeReads}, &used)
 	}
 	sort.Strings(used.Unresolved)
 	return used
@@ -247,9 +247,13 @@ type censusScope struct {
 	// known, when set, restricts relations to tables and views the schema
 	// creates, so a CTE alias or a word in prose never reads as a table.
 	known map[string]struct{}
+	// kindFree are the pinned kind-free reads a recorded statement is matched
+	// against (kindFreeReads); a census never uses them.
+	kindFree []kindFreeRead
 }
 
 func classifyOne(statement Statement, scope censusScope, used *Used) {
+	unresolvedBefore := len(used.Unresolved)
 	evidence := firstLine(statement.SQL)
 	fail := func(reason string) { used.Unresolved = append(used.Unresolved, reason+": "+evidence) }
 	clean, masked, err := scrub(statement.SQL)
@@ -286,6 +290,10 @@ func classifyOne(statement Statement, scope censusScope, used *Used) {
 	if len(kinds) > 0 && negatedKindsUnattributed(masked, clean, kinds, patterns) {
 		fail("fact_kind is compared with NOT IN or NOT LIKE for a kind the statement does not also read by name, so the excluded kinds are unattributed")
 	}
+	// A recorded statement with no read kind and no kind problem reads every
+	// kind when a kindFreeReads pin identifies it (kind_free.go).
+	everyKind := !scope.census && len(kinds) == 0 && len(used.Unresolved) == unresolvedBefore &&
+		pinnedKindFree(scope.kindFree, masked)
 	if len(kinds) == 0 {
 		kinds = scope.fallbackKinds
 	}
@@ -300,11 +308,11 @@ func classifyOne(statement Statement, scope censusScope, used *Used) {
 		}
 	}
 	for _, ref := range refs {
-		attribute(ref, ctes, scope, kinds, evidence, used)
+		attribute(ref, ctes, scope, kinds, everyKind, evidence, used)
 	}
 }
 
-func attribute(ref relationRef, ctes map[string][]span, scope censusScope, kinds []string, evidence string, used *Used) {
+func attribute(ref relationRef, ctes map[string][]span, scope censusScope, kinds []string, everyKind bool, evidence string, used *Used) {
 	name := strings.TrimPrefix(ref.name, "public.")
 	if token, ok := relationAliases[name]; ok {
 		add(used, token, evidence)
@@ -325,8 +333,13 @@ func attribute(ref relationRef, ctes map[string][]span, scope censusScope, kinds
 		return
 	}
 	if name == factRecordsTable {
+		if everyKind {
+			add(used, StoreFactRecordsCollector, evidence+everyKindEvidence)
+			add(used, StoreFactRecordsReducer, evidence+everyKindEvidence)
+			return
+		}
 		if len(kinds) == 0 {
-			used.Unresolved = append(used.Unresolved, "fact_records read with no resolvable fact_kind: "+evidence)
+			used.Unresolved = append(used.Unresolved, noKindReason+": "+evidence)
 		}
 		for _, kind := range kinds {
 			add(used, factRecordsToken(kind), evidence+" [fact_kind "+kind+"]")

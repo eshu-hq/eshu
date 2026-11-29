@@ -38,7 +38,10 @@ var projectionStopWords = map[string]struct{}{
 // or a window OVER clause: the words outside it decide. A parenthesis whose
 // content opens a subquery stops the climb, a function's argument too
 // (ARRAY(SELECT ...)), and the scan runs inside it, so a subquery's own WHERE
-// is a row predicate.
+// is a row predicate. Limit: scrub turns the quotes of a quoted identifier into
+// spaces, so a parenthesis inside one reads as SQL; an unbalanced one fails
+// closed, and a balanced pair spread over two quoted identifiers could mislead
+// the climb.
 func inProjection(text string, at int) bool {
 	cur := at
 	for {
