@@ -178,8 +178,9 @@ func decideRequests(all []FindingRow, canonicalKeys map[string]string) []packet.
 	} {
 		requests = append(requests, packet.ExplanationFilter{CVEID: "CVE-2026-" + fixture.cve, PackageID: "pkg:npm/" + fixture.pkg + "@1.0.0"})
 	}
-	// A finding id with a package or a repository and no CVE or advisory keeps the legacy selector read
-	// (ruling item-f-identity 2.1): hit by fact id, hit by canonical key, and a miss, all equal to legacy.
+	// A finding id with a package, a repository or a subject digest and no CVE or advisory drives the
+	// identity-first selector read (#11370): hit by fact id, hit by canonical key, and a miss, all
+	// equal to legacy through the same matrix.
 	for _, copy := range []struct{ fact, pkg string }{
 		{"fact:d1:k1:a", "pkg:npm/k1@1.0.0"}, {"fact:d2:k7:b", "pkg:npm/k7@1.0.0"}, {"fact:d6:k13:b", "pkg:npm/k13@1.0.0"},
 	} {

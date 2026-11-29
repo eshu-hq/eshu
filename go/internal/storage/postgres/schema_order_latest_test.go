@@ -266,4 +266,8 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// Migration 369 (#11728) adds deferred_maintenance_reopen_owed, the
 	// durable owed set of the bounded maintenance reopen wave.
 	"deferred_maintenance_reopen_owed",
+	// Migration 370 (#11370) adds the plain canonical-key btree the
+	// identity-first explain's two canonical-key arms descend through, built
+	// CONCURRENTLY.
+	"supply_chain_impact_finding_supports_canonical_key_idx",
 }

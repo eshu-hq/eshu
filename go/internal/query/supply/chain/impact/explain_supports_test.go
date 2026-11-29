@@ -36,8 +36,9 @@ func (q *explainRouteQueryer) QueryContext(_ context.Context, query string, _ ..
 
 // The explain reads of #10880 PR-B2a: a granted call, and a lookup by public
 // finding id, read the supports table behind the readiness probe; an ungranted
-// selector or identity lookup keeps the legacy read; and a supports read that
-// cannot be served refuses instead of falling back.
+// selector or identity lookup without a finding id keeps the legacy read (a
+// finding id with no CVE or advisory takes the identity-first read, #11370);
+// and a supports read that cannot be served refuses instead of falling back.
 func TestExplainRoutesByGrantAndLookup(t *testing.T) {
 	t.Parallel()
 	granted := []string{"scope:a"}
@@ -48,6 +49,10 @@ func TestExplainRoutesByGrantAndLookup(t *testing.T) {
 		return strings.Contains(q, "FROM (SELECT * FROM supply_chain_impact_finding_supports WHERE scope_id = ANY($12::text[])")
 	}
 	legacy := func(q string) bool { return strings.Contains(q, "FROM fact_records AS fact") }
+	// identityFirst is the identity-first statement itself: the ungranted
+	// finding-id fallback with no CVE or advisory (#11370). The store issues
+	// the routed statement verbatim, so equality pins it exactly.
+	identityFirst := func(q string) bool { return q == ExplainFindingIdentityFirstQuery }
 	// ungranted is the whole-table supports read of an ungranted selector or
 	// identity lookup (#10880 PR-C1 f): the supports table as the source, no grant
 	// arms, no image fence, and no read of the finding facts. (The runtime filter's
@@ -79,10 +84,10 @@ func TestExplainRoutesByGrantAndLookup(t *testing.T) {
 			packet.ExplanationFilter{FindingID: "finding:a", AllowedScopeIDs: granted},
 			[]func(string) bool{probe, supportsPublicID, supportsGrantArms},
 		},
-		"ungranted public id then the legacy identity fallback (no indexed selector)": {
+		"ungranted public id then the identity-first fallback": {
 			true,
 			packet.ExplanationFilter{FindingID: "finding:a"},
-			[]func(string) bool{probe, supportsPublicID, legacy},
+			[]func(string) bool{probe, supportsPublicID, identityFirst},
 		},
 		"ungranted public id with a CVE then the key-first identity fallback": {
 			true,
@@ -138,6 +143,10 @@ func TestExplainRefusesWhenSupportsAreNotReady(t *testing.T) {
 		for lookup, filter := range map[string]packet.ExplanationFilter{
 			"granted selector": {CVEID: "CVE-2026-1", PackageID: "pkg:npm/p", AllowedRepositoryIDs: []string{"repo:a"}},
 			"public id":        {FindingID: "finding:a"},
+			// #11370: the identity-first read refuses on the probe like the
+			// others; it never reaches the frozen finding facts.
+			"identity-first finding id with a package": {FindingID: "finding:a", PackageID: "pkg:npm/p"},
+			"identity-first finding id with a digest":  {FindingID: "finding:a", SubjectDigest: "sha256:x"},
 		} {
 			t.Run(name+"/"+lookup, func(t *testing.T) {
 				t.Parallel()

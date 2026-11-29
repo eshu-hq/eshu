@@ -433,9 +433,12 @@ import (
 // projection on public-advisory-owned rows. Count 394 is 393 plus 368.
 // 369_deferred_maintenance_reopen_owed.sql (#11728) adds the durable owed
 // set for the bounded maintenance reopen wave. Count 395 is 394 plus 369.
+// 370_supply_chain_impact_finding_supports_canonical_key_idx.sql (#11370)
+// adds the plain canonical-key btree behind the identity-first explain, built
+// CONCURRENTLY. Count 396 is 395 plus 370.
 const (
-	goldenBootstrapDefinitionsDigest = "3cc7d69f74d39060eb8f2fec9b5158c8a3cc0aba6bc19975415fab98815bdbe5"
-	goldenBootstrapDefinitionsCount  = 395
+	goldenBootstrapDefinitionsDigest = "0acebbd534ba79802e00f76eb9b2ac86c7534a1b1ac3efd225d6fd094d65a856"
+	goldenBootstrapDefinitionsCount  = 396
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

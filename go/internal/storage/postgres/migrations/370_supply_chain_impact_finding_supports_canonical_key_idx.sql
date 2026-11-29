@@ -1,0 +1,46 @@
+-- SPDX-License-Identifier: MIT
+-- Copyright (c) 2025-2026 eshu-hq
+
+-- 369_supply_chain_impact_finding_supports_canonical_key_idx.sql (#11370):
+-- the plain btree behind the identity-first explain's canonical-key arms.
+-- A finding id with no CVE or advisory stays on the legacy fact read until
+-- this lands because the decide-first prototype timed out at the 25 s limit
+-- on the largest package key (npm://registry.npmjs.org/axios, 2,232,312
+-- rows). The identity-first statement probes one arm per legacy identity
+-- disjunct (fact id, finding id, canonical key, canonical key of the named
+-- fact); the fact arm rides the primary key and the finding arm the finding
+-- index, and these two arms ride this index.
+--
+-- What was measured, on a disposable PostgreSQL 18 lab at the axios scale
+-- (2,232,312 supports under one package key, one canonical key with exactly
+-- 2,733 copies, narrow synthetic payloads, warm cache):
+-- arm 3 with no index is a parallel sequential scan, 302 ms at the max-copy
+-- key; with each of the three candidates ((canonical_key), (canonical_key,
+-- fact_id), and the migration 343 column list without its predicate) arms 3
+-- and 4 are an Index Scan with the canonical-key Index Cond, 2.9 ms at the
+-- max-copy key for the plain and composite forms (10.4 ms for the 343-column
+-- form), 0.3 ms for a finding-id hit, 0.2 to 1.5 ms for a miss, no temp
+-- blocks in any run. Index sizes there: 44 MB plain, 124 MB composite,
+-- 136 MB 343-column; non-concurrent build 1.15 s, 1.21 s, 1.45 s. WAL per
+-- single-row maintainer write (200K-row table, autovacuum off, checkpointed,
+-- three repetitions): about 2.3 KB baseline, 2.7 KB plain, 2.9 KB composite
+-- and 343-column. The smallest index that meets the 1,500 ms bar is the
+-- plain one, so it ships.
+--
+-- No predicate: arm 4 (the canonical key of the fact the identity names)
+-- carries no canonical_key <> '' guard, so a partial index could not serve
+-- it; the arms repeat their <> '' literals only to prove the partial grant
+-- and selector indexes usable, not this one. (canonical_key) also matches
+-- the 343-column order's leading column, so a later ordered-key read can
+-- still add the wider form without duplicating this one's first column.
+--
+-- CONCURRENTLY so the build does not block impact writers on this table.
+-- Single statement: a concurrent build cannot run inside a transaction block.
+-- A failed build leaves an INVALID index; the schema apply path drops it by
+-- name before re-running this file
+-- (concurrentIndexNamesForInvalidCleanup). The schema Job returns only after
+-- the build is valid, and the API and MCP images whose explain read uses the
+-- index roll out after the Job. A NEW migration file per issue #7002: never
+-- edit an applied migration, and never reuse this number.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS supply_chain_impact_finding_supports_canonical_key_idx
+    ON supply_chain_impact_finding_supports (canonical_key);

@@ -324,7 +324,7 @@ func TestUngrantedExplainStatementsDriveFromTheirKey(t *testing.T) {
 	}
 	for _, refused := range []explainDrivingKey{"repository", "package"} {
 		if _, ok := explainKeyLegs[refused]; ok {
-			t.Fatalf("a %s-driven statement is back: it is reachable only as the identity fallback, which stays legacy", refused)
+			t.Fatalf("a %s-driven statement is back: it is reachable only as the identity fallback, which the identity-first read serves", refused)
 		}
 	}
 	for key, arms := range explainKeyLegs {
@@ -392,18 +392,29 @@ func TestUngrantedExplainRoutePicksTheDrivingKey(t *testing.T) {
 			t.Errorf("%s: public id lookup moved: route %q supports %v", name, got.publicIDRoute, got.supports)
 		}
 	}
-	// No indexed selector: the lookup keeps the legacy read until its own migration exists.
+	// A finding id with no CVE or advisory drives the identity-first read (#11370).
 	for name, filter := range map[string]packet.ExplanationFilter{
-		"subject digest only":        {SubjectDigest: "sha256:x"},
 		"finding id and a package":   {FindingID: "finding:x", PackageID: "pkg:npm/a"},
 		"finding id and repository":  {FindingID: "finding:x", RepositoryID: "repository:a"},
 		"finding id and digest":      {FindingID: "finding:x", SubjectDigest: "sha256:x"},
-		"package alone":              {PackageID: "pkg:npm/a"},
-		"repository alone":           {RepositoryID: "repository:a"},
 		"bare identity, fact id":     {FindingID: "fact:x"},
 		"bare identity, finding id":  {FindingID: "finding:x"},
-		"workload and service only":  {WorkloadID: "workload:a", ServiceID: "service:a"},
 		"subject digest and finding": {FindingID: "k", SubjectDigest: "sha256:x"},
+	} {
+		got := store.explainRoute(filter)
+		if got.selector != ExplainFindingIdentityFirstQuery || got.selectorRoute != RouteSupportsSelector {
+			t.Errorf("%s: selector route = %q, want the identity-first read", name, got.selectorRoute)
+		}
+		if got.publicIDRoute != RouteSupportsFindingID || !got.supports {
+			t.Errorf("%s: public id lookup moved: route %q supports %v", name, got.publicIDRoute, got.supports)
+		}
+	}
+	// No indexed selector and no finding id: the lookup keeps the legacy read.
+	for name, filter := range map[string]packet.ExplanationFilter{
+		"subject digest only":       {SubjectDigest: "sha256:x"},
+		"package alone":             {PackageID: "pkg:npm/a"},
+		"repository alone":          {RepositoryID: "repository:a"},
+		"workload and service only": {WorkloadID: "workload:a", ServiceID: "service:a"},
 	} {
 		got := store.explainRoute(filter)
 		if got.selector != ExplainFindingQuery || got.selectorRoute != RouteLegacy {

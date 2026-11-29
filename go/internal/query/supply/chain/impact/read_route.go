@@ -34,10 +34,12 @@ const (
 	// calls take it.
 	RouteSupportsFindingID ReadRoute = "supports_finding_id"
 	// RouteSupportsSelector is the explain selector or identity lookup of an
-	// ungranted caller without an image reference that names a CVE or an advisory:
-	// the key's own btree streamed and decided before any winner is computed
-	// (#10880 PR-C1 f). Only explain calls take it; a finding id with no CVE or
-	// advisory counts RouteLegacy.
+	// ungranted caller without an image reference: a CVE or advisory call
+	// streams the key's own btree and decides before any winner is computed
+	// (#10880 PR-C1 f), and a finding id with no CVE or advisory drives from
+	// the identity through the fact, finding and canonical-key probes (#11370).
+	// Only explain calls take it. With the gate on, no explain call that
+	// ExplainSupplyChainImpact accepts counts RouteLegacy.
 	RouteSupportsSelector ReadRoute = "supports_selector"
 )
 
@@ -103,10 +105,12 @@ func RouteForCall(gate, granted bool, imageRef, profile string) ReadRoute {
 
 // ExplainRoutesForCall returns the route of the public-id probe and of the selector or identity
 // read of an explain call, by the same function the explain store uses. It is pure: it reads no
-// database. The selector read runs only when the public-id probe misses. A keyless selector
-// (no CVE, advisory, or image reference) keeps the legacy read, exactly as the store does.
-func ExplainRoutesForCall(gate, granted bool, imageRef, cveID, advisoryID string) (publicID, selector ReadRoute) {
-	filter := packet.ExplanationFilter{ImageRef: imageRef, CVEID: cveID, AdvisoryID: advisoryID}
+// database. The selector read runs only when the public-id probe misses. A call with a finding
+// id and no CVE, advisory, or image reference reads supports_selector (identity-first, #11370);
+// a filter with no finding id, CVE, advisory, or image reference (which ExplainSupplyChainImpact
+// rejects before it routes) keeps the legacy read, exactly as the store does.
+func ExplainRoutesForCall(gate, granted bool, imageRef, cveID, advisoryID, findingID string) (publicID, selector ReadRoute) {
+	filter := packet.ExplanationFilter{ImageRef: imageRef, CVEID: cveID, AdvisoryID: advisoryID, FindingID: findingID}
 	if granted {
 		filter.AllowedScopeIDs = []string{"scope:granted"}
 	}

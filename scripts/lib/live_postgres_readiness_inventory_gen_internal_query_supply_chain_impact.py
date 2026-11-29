@@ -28,6 +28,10 @@ TABLE = {
             "TestExplainUngrantedDecideFirstEqualsLegacyLive",
             "TestExplainSelectorJITOffRevertsAfterTheExplainLive",
         ),
+        "go/internal/query/supply/chain/impact/explain_identity_first_live_test.go": (
+            "TestExplainIdentityFirstEqualsLegacyLive",
+            "TestIdentityFirstPlanDescendsThroughIdentityIndexesLive",
+        ),
         "go/internal/query/supply/chain/impact/explain_supports_live_test.go": (
             "TestExplainFromSupportsLive",
             "TestExplainFromSupportsSelectorAndPublicIDLive",

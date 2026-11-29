@@ -17,12 +17,12 @@ import (
 
 // TestExplainUnscopedEqualsLegacyLive holds every ungranted explain lookup of the
 // gate-on store to the gate-off legacy explain: selector pairs of every seeded
-// finding (which stay on the legacy read), image selectors (which read the image
-// index), public ids, and the identity forms (canonical key, finding id, and the
-// fact id of both the winner and a lower copy; the identity read stays legacy,
-// except with an image reference, which reads the image index) and every identity
-// form crossed with an image reference (two images a support carries and one no
-// support carries).
+// finding (which drive from the CVE or advisory index), image selectors (which read
+// the image index), public ids, and the identity forms (canonical key, finding id,
+// and the fact id of both the winner and a lower copy; the identity read drives
+// from the identity, except with an image reference, which reads the image index)
+// and every identity form crossed with an image reference (two images a support
+// carries and one no support carries).
 // Each outcome (payload, not found, or ambiguous) must match. The count of compared lookups and of non-trivial
 // outcomes guards the matrix against going vacuous.
 func TestExplainUnscopedEqualsLegacyLive(t *testing.T) {

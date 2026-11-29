@@ -111,11 +111,6 @@ var explainKeyLegs = map[explainDrivingKey][]string{
 	explainKeyAdvisory: {"fact.advisory_id = $3 AND fact.advisory_id <> ''", "fact.cve_id = $3 AND fact.cve_id <> '' AND fact.advisory_id <> $3"},
 }
 
-// best_copy takes the first authorized row of ranked_copies and carries no ORDER BY of its
-// own: it relies on the lateral nested loop reading its outer rows in the order the
-// MATERIALIZED ranked_copies CTE stored them (a LATERAL subquery with a LIMIT cannot be
-// reordered, and a CTE scan returns its tuplestore in order). The live differential pins the
-// dependency: the "ranked copies in reverse" and tie-break seeded violations change the answer.
 // buildExplainDecideFirstQuery composes the decide-first ungranted explain for one driving key.
 func buildExplainDecideFirstQuery(key explainDrivingKey) (string, error) {
 	arms, ok := explainKeyLegs[key]
@@ -147,7 +142,30 @@ identity_keys AS (
     AND fact.fact_id = $2
 ` + explainCandidateColumnPredicates() + `
 ),
-first_hit AS MATERIALIZED (
+` + explainDecideFirstDecision(winners), nil
+}
+
+func mustBuildExplainDecideFirstQuery(key explainDrivingKey) string {
+	query, err := buildExplainDecideFirstQuery(key)
+	if err != nil {
+		panic(err)
+	}
+	return supplyChainImpactReadModeSQL(query, false)
+}
+
+// explainDecideFirstDecision is the decision tail both ungranted explain
+// builders share once key_supports and identity_keys exist: first_hit and
+// second_hit decide none, one or ambiguous; ambiguous_rows returns the two hit
+// rows; ranked_copies, best_copy and source_candidates pick the best
+// authorized copy of the one key; winners is the derived winner CTE text.
+//
+// best_copy takes the first authorized row of ranked_copies and carries no ORDER BY of its
+// own: it relies on the lateral nested loop reading its outer rows in the order the
+// MATERIALIZED ranked_copies CTE stored them (a LATERAL subquery with a LIMIT cannot be
+// reordered, and a CTE scan returns its tuplestore in order). The live differential pins the
+// dependency: the "ranked copies in reverse" and tie-break seeded violations change the answer.
+func explainDecideFirstDecision(winners string) string {
+	return `first_hit AS MATERIALIZED (
   SELECT fact.fact_id, fact.canonical_key
   FROM key_supports AS fact
 ` + explainAuthorityLateral + `
@@ -202,13 +220,91 @@ SELECT finding_id, source_confidence, payload
 FROM canonical_facts
 ORDER BY finding_id ASC
 LIMIT 2
-`, nil
+`
 }
 
-func mustBuildExplainDecideFirstQuery(key explainDrivingKey) string {
-	query, err := buildExplainDecideFirstQuery(key)
+// The identity-first ungranted explain (#11370) answers a finding id with no
+// CVE or advisory, which the decide-first prototype could not serve: driving
+// from the package key read every supports row under the largest keys and
+// timed out at the 25 s limit on npm://registry.npmjs.org/axios (2,232,312
+// rows). When an identity is set, the identity drives the read instead: one
+// arm per legacy identity disjunct (supportsExplainIdentityPredicate), each a
+// sargable probe — the fact id rides the primary key, the finding id rides
+// the finding index, and both canonical-key arms ride migration 370's plain
+// (canonical_key) btree. Selectors and authority stay filters over that small
+// set, then the decide-first decision (first_hit, second_hit, ranked_copies,
+// best_copy, winners) runs unchanged over it. The lab measured the arms at
+// 0.2 to 2.9 ms at a 2,733-copy key at axios scale, against a 302 ms
+// sequential-scan baseline for the same statement without the index.
+//
+// The statement is byte-built from the same fragments as the decide-first
+// read, and the plan-shape live test pins the descent (arms 3 and 4 reach
+// the supports table through the canonical-key index, never sequentially).
+
+// identityFirstCanonicalKeyIndex is the migration 370 plain btree the two
+// canonical-key arms descend through. The plan-shape live test pins it: arms
+// 3 and 4 must reach the supports table through this index, never by a
+// sequential scan.
+const identityFirstCanonicalKeyIndex = "supply_chain_impact_finding_supports_canonical_key_idx"
+
+// identityFirstLegs mirrors explainKeyLegs: one arm per legacy identity
+// disjunct, each a sargable probe. Arm 4 needs the canonical key of the fact
+// the identity names, so identity_keys resolves it by primary key first.
+func identityFirstLegs() []string {
+	narrow := `  SELECT ` + explainDecideFirstNarrowColumns + `
+  FROM supply_chain_impact_finding_supports AS fact
+  WHERE $1::text IS NOT NULL
+    AND `
+	tail := "\n" + explainCandidateColumnPredicates()
+	return []string{
+		// Arm 1: fact id point probe (primary key).
+		narrow + `$2 <> '' AND fact.fact_id = $2` + tail,
+		// Arm 2: finding id probe (finding_idx).
+		narrow + `fact.finding_id = $2 AND fact.finding_id <> ''` + tail,
+		// Arm 3: canonical key probe (migration 370).
+		narrow + `fact.canonical_key = $2 AND fact.canonical_key <> ''` + tail,
+		// Arm 4: canonical key of the authorized fact $2 names (migration 370).
+		narrow + `fact.canonical_key IN (SELECT identity_key.canonical_key FROM identity_keys AS identity_key)` + tail,
+	}
+}
+
+// buildExplainIdentityFirstQuery composes the identity-first ungranted
+// explain: identity_keys, the four identity arms above, then the decision
+// tail the decide-first read uses (explainDecideFirstDecision: first_hit,
+// second_hit, ambiguous_rows, ranked_copies, best_copy, source_candidates,
+// winners), so the decision over the identity set matches the decide-first
+// decision over a key's set row for row.
+func buildExplainIdentityFirstQuery() (string, error) {
+	winners, err := deriveSupportsExplainWinners(supplyChainImpactSplitCanonicalWinnerCTEs("$13::timestamptz"))
 	if err != nil {
-		panic(err)
+		return "", err
+	}
+	fence := identityFirstLegs()
+	return `
+WITH ` + supplyChainImpactRuntimeFilterCTE("$9", "$8", "''", "$11", "$12") + `,
+identity_keys AS (
+  SELECT fact.canonical_key
+  FROM supply_chain_impact_finding_supports AS fact
+` + explainAuthorityLateral + `
+  WHERE $2 <> ''
+    AND fact.fact_id = $2
+` + explainCandidateColumnPredicates() + `
+),
+key_supports AS MATERIALIZED (
+` + strings.Join(fence, "  UNION ALL\n") + `
+),
+` + explainDecideFirstDecision(winners), nil
+}
+
+// ExplainFindingIdentityFirstQuery is the ungranted finding-id explain with
+// no CVE or advisory: the identity drives the read through the fact, finding
+// and canonical-key probes instead of the legacy fact-table fence.
+var ExplainFindingIdentityFirstQuery = mustBuildExplainIdentityFirstQuery()
+
+func mustBuildExplainIdentityFirstQuery() string {
+	query, err := buildExplainIdentityFirstQuery()
+	if err != nil {
+		panic(fmt.Sprintf("build identity-first explain: %v", err))
 	}
 	return supplyChainImpactReadModeSQL(query, false)
 }
