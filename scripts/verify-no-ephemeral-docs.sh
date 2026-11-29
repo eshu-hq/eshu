@@ -65,7 +65,7 @@ trap 'rm -rf "$tmp_dir"' EXIT
 
 marker_re='(^|[[:space:]])[*_]*(Performance Evidence|Benchmark Evidence|No-Regression Evidence|Observability Evidence|No-Observability-Change)([[:space:]]*(\([^()]*\)|\[[^\[\]]*\]))?[*_]*[[:space:]]*:'
 heading_re='^##[[:space:]]+((Evidence|Evidence Notes|Current Hot-Path Evidence|Move evidence|Runtime Scaffolding Evidence|Performance Evidence)[[:space:]]*$|.*#[0-9]{3,5}([^0-9]|$))'
-review_round_re='\breview[[:space:]]+round[[:space:]]+[0-9]+\b'
+review_round_re='\breview[[:space:]_-]+round[[:space:]_-]+[0-9]+\b'
 
 failures=0
 fail_msg() {

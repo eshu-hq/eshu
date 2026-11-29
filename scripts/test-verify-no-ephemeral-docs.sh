@@ -256,6 +256,17 @@ git -C "${pub_rr_case_dir}" add . && git -C "${pub_rr_case_dir}" commit -q -m "a
 run_case "uppercase Review Round annotation in docs/public rejected" 1 "${pub_rr_case_dir}"
 run_case "uppercase Review Round annotation in docs/public rejected in --files mode" 1 "${pub_rr_case_dir}" --files docs/public/operate/ops.md
 
+pub_rr_sep_dir="$(init_repo pub-review-round-separators)"
+mkdir -p "${pub_rr_sep_dir}/docs/public/operate"
+printf '# Hyphen\n\nAddressed in review-round 2.\n' >"${pub_rr_sep_dir}/docs/public/operate/hyphen.md"
+printf '# Underscore\n\nAddressed in review_round 3.\n' >"${pub_rr_sep_dir}/docs/public/operate/underscore.md"
+git -C "${pub_rr_sep_dir}" add . && git -C "${pub_rr_sep_dir}" commit -q -m "add hyphen and underscore review round variants to public doc"
+run_case "hyphen/underscore review-round variants in docs/public rejected" 1 "${pub_rr_sep_dir}"
+assert_err_contains "hyphen review-round file named" "docs/public/operate/hyphen.md"
+assert_err_contains "underscore review_round file named" "docs/public/operate/underscore.md"
+run_case "hyphen review-round variant rejected in --files mode" 1 "${pub_rr_sep_dir}" --files docs/public/operate/hyphen.md
+run_case "underscore review_round variant rejected in --files mode" 1 "${pub_rr_sep_dir}" --files docs/public/operate/underscore.md
+
 pub_rr_ok_dir="$(init_repo pub-review-round-exempt)"
 mkdir -p "${pub_rr_ok_dir}/docs/public/reference/generated" "${pub_rr_ok_dir}/docs/internal/design"
 printf '# Generated\n\nNotes from review round 2.\n' >"${pub_rr_ok_dir}/docs/public/reference/generated/out.md"
