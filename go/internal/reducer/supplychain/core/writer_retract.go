@@ -136,10 +136,9 @@ func commitSupplyChainImpactRowsTimed(
 	// the same reason (#11743): unanchored NVD scopes write zero finding rows,
 	// so changed/retracted affected_product CVEs must enter ChangedCVEIDs and
 	// fanout_owed before admission records this generation as covered.
-	affectedProductCVEs, err := runAffectedProductDiff(ctx, tx, write.ScopeID, write.GenerationID,
-		write.ScopeFactKinds, write.Recovery, write.SuppressionDiffTimeout)
+	apDiff, err := runTimedAffectedProductDiff(ctx, tx, write, timings)
 	if err != nil {
-		return supplyChainImpactTxOutcome{suppression: supp}, err
+		return supplyChainImpactTxOutcome{suppression: supp, affectedProductDiff: apDiff}, err
 	}
 	// Admission second, still before any row is touched: a pass whose fencing
 	// token is older than one already admitted for this (scope, generation) is
@@ -211,8 +210,8 @@ func commitSupplyChainImpactRowsTimed(
 	if len(suppMembers) > 0 {
 		rowChanged = unionSortedStrings(rowChanged, suppMembers)
 	}
-	if len(affectedProductCVEs) > 0 {
-		rowChanged = unionSortedStrings(rowChanged, affectedProductCVEs)
+	if len(apDiff.cveIDs) > 0 {
+		rowChanged = unionSortedStrings(rowChanged, apDiff.cveIDs)
 	}
 	// The touched-group set (#10411) is computed from the same meta and
 	// stored rows with the same change judgement, keyed coalesced so
@@ -231,13 +230,13 @@ func commitSupplyChainImpactRowsTimed(
 	// joins the union because a suppression-only change rewrites rows the
 	// meta below already carries; naming its ids twice is harmless.
 	derived := unionSortedStrings(derivedCVEIDs(meta, stored, write.GenerationID, write.FencingToken, !write.PartialEvidence, write.ScopedCVEIDs), suppMembers)
-	if len(affectedProductCVEs) > 0 {
-		derived = unionSortedStrings(derived, affectedProductCVEs)
+	if len(apDiff.cveIDs) > 0 {
+		derived = unionSortedStrings(derived, apDiff.cveIDs)
 	}
 	idMeta, idStored := identityChangedRows(meta, stored)
 	idChanged := unionSortedStrings(changedCVEIDs(idMeta, idStored, write.GenerationID, write.FencingToken, !write.PartialEvidence), suppMembers)
-	if len(affectedProductCVEs) > 0 {
-		idChanged = unionSortedStrings(idChanged, affectedProductCVEs)
+	if len(apDiff.cveIDs) > 0 {
+		idChanged = unionSortedStrings(idChanged, apDiff.cveIDs)
 	}
 	idTouched := unionSortedStrings(touchedGroupIDs(idMeta, idStored, write.GenerationID, write.FencingToken, !write.PartialEvidence), supp.cveIDs)
 	outcome := supplyChainImpactTxOutcome{
@@ -246,9 +245,10 @@ func commitSupplyChainImpactRowsTimed(
 		changedCVEs:           rowChanged,
 		derivedCVEs:           derived,
 		suppressionCVEs:       supp.cveIDs,
-		affectedProductCVEs:   affectedProductCVEs,
+		affectedProductCVEs:   apDiff.cveIDs,
 		touchedGroups:         touchedGroups,
 		suppression:           supp,
+		affectedProductDiff:   apDiff,
 	}
 	// The genuine identity-change subset rides alongside the touched set so
 	// the D6 counter fires only on real re-keys, never on commit shape

@@ -140,6 +140,9 @@ type SupplyChainImpactWriteResult struct {
 	// suppressionDiff is the pass's suppression diff report for the
 	// handler's signals: action, baseline, counts, and duration.
 	suppressionDiff suppressionDiffReport
+	// affectedProductDiff is the pass's own-scope affected_product diff report
+	// for the handler's signals and structured log (#11743).
+	affectedProductDiff affectedProductDiffReport
 	// RecoveryCVEIDs are the CVE ids of every active and tombstoned finding row
 	// the scope holds at this generation. Set only when the write asked for
 	// Recovery.
@@ -203,4 +206,10 @@ func (r SupplyChainImpactWriteResult) mergeSubSignals(subSignals map[string]floa
 	subSignals["findings_retracted"] = float64(r.FactsRetracted)
 	subSignals["scope_pass_state_stale_skipped"] = boolSignal(r.PassStateSkipped)
 	r.StaleCopyRepairs.mergeSubSignals(subSignals)
+	if r.suppressionDiff.decided() {
+		r.suppressionDiff.mergeSubSignals(subSignals)
+	}
+	if r.affectedProductDiff.decided() {
+		r.affectedProductDiff.mergeSubSignals(subSignals)
+	}
 }

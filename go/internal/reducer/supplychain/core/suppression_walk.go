@@ -7,11 +7,13 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 // suppressionWalkMaxPairs is the most adjacent generation pairs one pass diffs
@@ -266,6 +268,47 @@ func changedAffectedProductCVEIDs(rows [][2]string) []string {
 	return sortedSetKeys(set)
 }
 
+// affectedProductDiffReport is one pass's own-scope affected_product diff for
+// the writer outcome and the handler's signals (#11743), mirroring
+// suppressionDiffReport.
+type affectedProductDiffReport struct {
+	action        suppressionDiffAction
+	baseline      string
+	cveIDs        []string
+	rows          int
+	statements    int
+	walkTruncated int
+	duration      time.Duration
+}
+
+func (r affectedProductDiffReport) decided() bool { return r.action != "" }
+
+func (r affectedProductDiffReport) mergeSubSignals(subSignals map[string]float64) {
+	subSignals["affected_product_diff_rows"] = float64(r.rows)
+	subSignals["affected_product_diff_cve_ids"] = float64(len(r.cveIDs))
+	subSignals["affected_product_diff_statements"] = float64(r.statements)
+	subSignals["affected_product_diff_walk_truncated"] = float64(r.walkTruncated)
+}
+
+func (h SupplyChainImpactHandler) emitAffectedProductDiff(ctx context.Context, intent reducercontract.Intent, rep affectedProductDiffReport) {
+	if !rep.decided() || rep.action == suppressionDiffSkipKind || h.Logger == nil {
+		return
+	}
+	h.Logger.InfoContext(ctx, "supply chain impact affected product diff",
+		slog.String("domain", string(reducercontract.DomainSupplyChainImpact)),
+		slog.String("scope_id", intent.ScopeID),
+		slog.String("generation_id", intent.GenerationID),
+		slog.String("intent_id", intent.IntentID),
+		slog.String("action", string(rep.action)),
+		slog.String("baseline", rep.baseline),
+		slog.Int("diff_rows", rep.rows),
+		slog.Int("changed_cve_ids", len(rep.cveIDs)),
+		slog.Int("walk_truncated", rep.walkTruncated),
+		slog.Int("statements", rep.statements),
+		slog.String("duration", rep.duration.String()),
+	)
+}
+
 // runAffectedProductDiff computes the CVE ids whose vulnerability.affected_product
 // rows were added, modified, or removed since the newest prior admitted
 // generation whose owed fan-out cleared (#11743). Mirrors runSuppressionDiff
@@ -280,19 +323,23 @@ func runAffectedProductDiff(
 	scopeFactKinds []string,
 	recovery bool,
 	statementTimeout time.Duration,
-) ([]string, error) {
+) (affectedProductDiffReport, error) {
+	started := time.Now()
+	report := func(action suppressionDiffAction, baseline string) affectedProductDiffReport {
+		return affectedProductDiffReport{action: action, baseline: baseline, duration: time.Since(started)}
+	}
 	if !scopeMayOwnAffectedProducts(scopeFactKinds) {
-		return nil, nil
+		return report(suppressionDiffSkipKind, suppressionBaselineNone), nil
 	}
 	candidates, err := readSuppressionCandidates(ctx, tx, scopeID)
 	if err != nil {
-		return nil, RetryableFanOutError(err)
+		return report("", suppressionBaselineNone), RetryableFanOutError(err)
 	}
 	currentIdx := slices.IndexFunc(candidates, func(g suppressionGeneration) bool {
 		return g.GenerationID == generationID
 	})
 	if currentIdx < 0 {
-		return nil, nil
+		return report(suppressionDiffSkipNeverActivated, suppressionBaselineNone), nil
 	}
 	current := candidates[currentIdx]
 	pass := suppressionDiffPass{
@@ -304,11 +351,11 @@ func runAffectedProductDiff(
 	}
 	switch action := decideAffectedProductDiff(pass); action {
 	case suppressionDiffDeferUnactivated:
-		return nil, action.failClosedError(scopeID, generationID)
+		return report(action, suppressionBaselineNone), action.failClosedError(scopeID, generationID)
 	case suppressionDiffRun:
 		// Run below.
 	default:
-		return nil, nil
+		return report(action, suppressionBaselineNone), nil
 	}
 	baseline := selectSuppressionDiffBaseline(generationID, candidates)
 	bound := statementTimeout
@@ -318,38 +365,53 @@ func runAffectedProductDiff(
 	setRows, err := tx.QueryContext(ctx, setSuppressionDiffStatementTimeoutQuery,
 		fmt.Sprintf("%dms", bound.Milliseconds()))
 	if err != nil {
-		return nil, RetryableFanOutError(fmt.Errorf("set affected product diff statement timeout: %w", err))
+		return report(suppressionDiffRun, baseline.Kind), RetryableFanOutError(fmt.Errorf("set affected product diff statement timeout: %w", err))
 	}
 	_ = setRows.Close()
 
+	rep := affectedProductDiffReport{
+		action:   suppressionDiffRun,
+		baseline: baseline.Kind,
+	}
 	var all [][2]string
 	if baseline.Kind == suppressionBaselineNone {
 		rows, err := tx.QueryContext(ctx, selectAffectedProductWholeGenerationQuery, scopeID, generationID)
 		if err != nil {
-			return nil, RetryableFanOutError(fmt.Errorf("read affected product generation: %w", err))
+			rep.duration = time.Since(started)
+			return rep, RetryableFanOutError(fmt.Errorf("read affected product generation: %w", err))
 		}
 		all, err = scanAffectedProductDiffRows(rows)
 		_ = rows.Close()
 		if err != nil {
-			return nil, RetryableFanOutError(fmt.Errorf("read affected product generation: %w", err))
+			rep.duration = time.Since(started)
+			return rep, RetryableFanOutError(fmt.Errorf("read affected product generation: %w", err))
 		}
+		rep.statements = 1
 	} else {
 		plan := planSuppressionWalk(generationID, baseline, candidates, suppressionWalkMaxPairs)
+		rep.walkTruncated = plan.WalkTruncated
 		for _, step := range plan.Steps {
 			rows, err := tx.QueryContext(ctx, selectAffectedProductDiffPairQuery, scopeID, step.CurrentGenerationID, step.PriorGenerationID)
 			if err != nil {
-				return nil, RetryableFanOutError(fmt.Errorf("affected product diff %s to %s: %w", step.PriorGenerationID, step.CurrentGenerationID, err))
+				rep.duration = time.Since(started)
+				return rep, RetryableFanOutError(fmt.Errorf("affected product diff %s to %s: %w", step.PriorGenerationID, step.CurrentGenerationID, err))
 			}
 			part, scanErr := scanAffectedProductDiffRows(rows)
 			_ = rows.Close()
 			if scanErr != nil {
-				return nil, RetryableFanOutError(fmt.Errorf("affected product diff %s to %s: %w", step.PriorGenerationID, step.CurrentGenerationID, scanErr))
+				rep.duration = time.Since(started)
+				return rep, RetryableFanOutError(fmt.Errorf("affected product diff %s to %s: %w", step.PriorGenerationID, step.CurrentGenerationID, scanErr))
 			}
+			rep.statements++
 			all = append(all, part...)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, resetSuppressionDiffStatementTimeoutQuery); err != nil {
-		return nil, RetryableFanOutError(fmt.Errorf("reset affected product diff statement timeout: %w", err))
+		rep.duration = time.Since(started)
+		return rep, RetryableFanOutError(fmt.Errorf("reset affected product diff statement timeout: %w", err))
 	}
-	return changedAffectedProductCVEIDs(all), nil
+	rep.rows = len(all)
+	rep.cveIDs = changedAffectedProductCVEIDs(all)
+	rep.duration = time.Since(started)
+	return rep, nil
 }

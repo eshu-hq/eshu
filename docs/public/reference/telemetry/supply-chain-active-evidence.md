@@ -278,6 +278,22 @@ sub-signals, written even when zero:
 - `fanout_sbom_product_holders` — distinct previously converged SBOM scopes
   matched in-range and probe-reachable by those product keys and added to the
   unbounded full-pass reopen set (#11743).
+- `affected_product_diff_rows` — changed `vulnerability.affected_product` diff
+  rows read inside the write transaction (#11743).
+- `affected_product_diff_cve_ids` — distinct CVE IDs emitted by the own-scope
+  `affected_product` diff into `ChangedCVEIDs` and `fanout_owed` (#11743).
+- `affected_product_diff_statements` — SQL diff statements executed by
+  `runAffectedProductDiff` (1 for whole-generation or `len(plan.Steps)` for a
+  walk; 0 when skipped).
+- `affected_product_diff_walk_truncated` — activated generations strictly
+  inside a truncated `K>4` endpoint step (`0` when every adjacent pair was
+  walked).
+
+Non-skipped `affected_product` diff decisions also emit one INFO log line
+`supply chain impact affected product diff` (`action`, `baseline`, `diff_rows`,
+`changed_cve_ids`, `walk_truncated`, `statements`, `duration`), and the writer
+times `runAffectedProductDiff` under `statement="affected_product_diff"` on
+`eshu_dp_supply_chain_impact_write_tx_statement_duration_seconds`.
 
 ## Round-cap frontier
 

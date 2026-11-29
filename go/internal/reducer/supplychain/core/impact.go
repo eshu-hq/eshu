@@ -380,9 +380,6 @@ func (h SupplyChainImpactHandler) Handle(ctx context.Context, intent reducercont
 	}
 	writeResult.mergeSubSignals(subSignals)
 	fanOut.mergeSubSignals(subSignals)
-	if writeResult.suppressionDiff.decided() {
-		writeResult.suppressionDiff.mergeSubSignals(subSignals)
-	}
 	// The re-key carry tally rides the same sub-signals: what a merge or
 	// split carried through member anchors, and what a split orphaned, so
 	// the wave's suppression coverage is visible per pass (#10408).
