@@ -135,8 +135,8 @@
   `eshu_dp_collector_terminal_failure_acknowledgements_total`,
   `eshu_dp_reducer_requeue_total`,
   `eshu_dp_superseded_generation_fence_total`) reach the host through
-  `AdminMutationDeps.Instruments`; core's retire and acknowledgement log
-  lines go to `slog.Default`.
+  `AdminMutationDeps.Instruments`; core's retire, acknowledgement, replay and
+  reopen log lines go to `slog.Default`.
 - **Per-process state** — the OIDC rate limiter budget is per binary; the
   tracer is the `otel` global. Do not paper over either here.
 - **No replace directives** — `go.mod` carries none. The parent require

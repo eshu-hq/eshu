@@ -139,7 +139,7 @@
 // eshu_dp_workflow_unclaimed_retired_total (retire),
 // eshu_dp_collector_terminal_failure_acknowledgements_total (acknowledge),
 // eshu_dp_reducer_requeue_total (replay and reopen), and
-// eshu_dp_superseded_generation_fence_total (replay). Core's retire and
-// acknowledgement log lines go to slog.Default, so the host owns the
+// eshu_dp_superseded_generation_fence_total (replay). Core's retire,
+// acknowledgement, replay and reopen log lines go to slog.Default, so the host owns the
 // process default logger.
 package coreserve

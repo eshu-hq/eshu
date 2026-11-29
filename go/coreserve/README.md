@@ -127,8 +127,8 @@ Core's existing counters reach the host's meter provider through
 `AdminMutationDeps.Instruments`: `eshu_dp_workflow_unclaimed_retired_total`,
 `eshu_dp_collector_terminal_failure_acknowledgements_total`,
 `eshu_dp_reducer_requeue_total`, and
-`eshu_dp_superseded_generation_fence_total`. Core's retire and
-acknowledgement log lines go to `slog.Default`. No new signal is defined.
+`eshu_dp_superseded_generation_fence_total`. Core's retire,
+acknowledgement, replay and reopen log lines go to `slog.Default`. No new signal is defined.
 
 ## Versioning
 
@@ -163,7 +163,9 @@ cd go && go test ./internal/core/auth/... ./internal/core/admin/mutation/... ./i
 ```
 
 `rg -n replace go/coreserve/go.mod` must print nothing in the committed
-tree. The consumer live test runs only with `ESHU_POSTGRES_DSN` pointing
+tree. The consumer live tests (`mutation_postgres_test.go`,
+`replay_postgres_test.go`, `collector_failure_postgres_test.go`) run only
+with `ESHU_POSTGRES_DSN` pointing
 at a database bootstrapped by core at the pinned commit and the
 disposable opt-in set; CI runs the hermetic tests only. The eshu-api
 consumer (`coreserveconsumer`) turns green only post-tag; it is not
