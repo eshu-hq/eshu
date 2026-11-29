@@ -146,7 +146,8 @@ func evaluate(grants []Grant, cat catalog, expected []expectedMigration) SchemaR
 }
 
 // evaluateLedger compares the ledger with the embedded migrations, sets the
-// report's totals, and returns at most maxMigrationFindings findings per
+// report's missing, changed and unrecognized totals over the full set before
+// any cap, and returns at most maxMigrationFindings findings per
 // kind: missing and changed in embed order, unrecognized in path order.
 //
 // A migration counts as applied when the ledger has a row for its path under
@@ -175,6 +176,7 @@ func evaluateLedger(ledger []ledgerRow, expected []expectedMigration, report *Sc
 		}
 		full, ok := variants[fullVariant]
 		if ok && full != m.Checksum && !migrations.IsSupersededChecksum(m.Path, fullVariant, full, m.Checksum) {
+			report.MigrationsChanged++
 			changed = appendCapped(changed, SchemaFinding{Kind: FindingMigrationChanged, Migration: m.Path})
 		}
 	}

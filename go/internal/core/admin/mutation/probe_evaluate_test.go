@@ -399,6 +399,44 @@ func TestEvaluateLedger(t *testing.T) {
 	})
 }
 
+func TestEvaluateLedgerCapsChangedFindingsAndKeepsFullTotal(t *testing.T) {
+	expected := mutation.ExpectedMigrations()
+	const n = 20
+	if len(expected) <= n {
+		t.Fatalf("fixture needs more than %d embedded migrations, have %d", n, len(expected))
+	}
+	cat := compatibleCatalog()
+	changed := map[string]bool{}
+	for i := range cat.Ledger {
+		if i < n && cat.Ledger[i].Variant == "full" {
+			cat.Ledger[i].Checksum = "edited"
+			changed[cat.Ledger[i].Path] = true
+		}
+	}
+	if len(changed) != n {
+		t.Fatalf("fixture changed %d checksums, want %d", len(changed), n)
+	}
+	report := mutation.Evaluate(probedGrants(mutation.AuditAppendGrants()), cat, expected)
+	if report.MigrationsChanged != n {
+		t.Fatalf("MigrationsChanged = %d, want the full total %d", report.MigrationsChanged, n)
+	}
+	got := 0
+	for _, f := range report.Findings {
+		if f.Kind == mutation.FindingMigrationChanged {
+			got++
+		}
+	}
+	if got != mutation.MaxMigrationFindings {
+		t.Fatalf("changed findings = %d, want the cap %d", got, mutation.MaxMigrationFindings)
+	}
+	if report.MigrationsMissing != 0 || report.MigrationsUnrecognized != 0 {
+		t.Fatalf("totals missing=%d unrecognized=%d, want 0 each", report.MigrationsMissing, report.MigrationsUnrecognized)
+	}
+	if report.Verdict() != mutation.SchemaUnknown {
+		t.Fatalf("verdict = %q, want unknown", report.Verdict())
+	}
+}
+
 func TestEvaluateIsDeterministic(t *testing.T) {
 	cat := compatibleCatalog()
 	dropColumns(&cat, func(c mutation.CatalogColumn) bool { return c.Relation == "collector_instances" })

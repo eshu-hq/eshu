@@ -90,7 +90,8 @@ func (f SchemaFinding) Verdict() SchemaVerdict {
 }
 
 // maxMigrationFindings caps the findings per migration kind. The report's
-// totals carry the full counts.
+// MigrationsMissing, MigrationsChanged and MigrationsUnrecognized totals
+// carry the full counts.
 const maxMigrationFindings = 16
 
 // SchemaReport is the result of one schema probe.
@@ -106,6 +107,9 @@ type SchemaReport struct {
 	MigrationsExpected int
 	// MigrationsMissing counts embedded migrations with no ledger row.
 	MigrationsMissing int
+	// MigrationsChanged counts embedded migrations whose full ledger row has
+	// a checksum that is neither current nor an accepted alias.
+	MigrationsChanged int
 	// MigrationsUnrecognized counts ledger paths the library does not
 	// embed.
 	MigrationsUnrecognized int

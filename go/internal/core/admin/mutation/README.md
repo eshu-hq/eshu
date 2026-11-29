@@ -119,8 +119,9 @@ A database ahead of the library pin probes `unknown`; a library ahead of the
 database probes `incompatible` until the migration runs, the same bar core's
 own readiness sets. A database bootstrapped without the migration tracker
 has no ledger and probes `incompatible`. Findings are sorted, deduplicated
-per column, and capped at 16 per migration kind; the report's totals carry
-the full counts.
+per column, and capped at 16 per migration kind. The report's
+`MigrationsMissing`, `MigrationsChanged` and `MigrationsUnrecognized` totals
+count every migration of their kind, past the cap.
 
 The probe runs at most three fixed SELECT statements in one transaction
 opened read-only at repeatable read and always rolled back. It reads

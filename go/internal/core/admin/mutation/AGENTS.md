@@ -58,7 +58,9 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   GRANT, DDL, write, auth injection, telemetry, or retry belongs in this
   package. The only SQL is the probe's three fixed read-only statements in
   `probe_read.go`; keep them SELECTs, keep the transaction read-only, and
-  review any edit there against that rule (no test watches the mode).
+  review any edit there against that rule. A hermetic fake-driver test
+  (`TestProbeSchemaBeginsReadOnlyRepeatableReadTransaction`) fails if the
+  transaction loses `ReadOnly` or repeatable-read isolation.
 - **OID privilege forms only.** The probe calls `has_schema_privilege` and
   `has_column_privilege` with OIDs from catalog joins. The name forms, and
   `to_regclass`, raise 42501 for a role without schema USAGE.
