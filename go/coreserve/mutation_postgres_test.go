@@ -43,7 +43,9 @@ type liveConsumer struct {
 // openLiveConsumer opens the database ESHU_POSTGRES_DSN names. It writes
 // rows and roles into it, so it runs only when the disposable opt-in
 // variable is "1", and it fails, not skips, when the migration ledger is
-// missing. This module cannot bootstrap a database.
+// missing. The tests never bootstrap a database themselves:
+// scripts/run-coreserve-live-consumer.sh does it with internal/corebootstrap
+// at the pinned parent before it runs them.
 func openLiveConsumer(t *testing.T) *liveConsumer {
 	t.Helper()
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))

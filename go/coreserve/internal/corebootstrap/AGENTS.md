@@ -12,14 +12,14 @@
 
 - **Disposable opt-in is a flag** - `-disposable` is required, and `run`
   returns `errNotDisposable` before any dial without it. Do not replace it
-  with an environment variable: `ESHU_POSTGRES_DISPOSABLE` is a test-only
+  with an environment variable: ESHU_POSTGRES_DISPOSABLE is a test-only
   opt-in, not a registered core variable, and non-test Go must not read it.
 - **Pinned parent only** - this command must build from the nested module
-  with `GOWORK=off`, so `internal/storage/postgres` comes from the version
-  `go/coreserve/go.mod` pins. Never add a `replace` directive to make it
+  with the Go workspace turned off, so `internal/storage/postgres` comes
+  from the version `go/coreserve/go.mod` pins. Never add a `replace` directive to make it
   build.
 - **No go.mod change** - the parent module is already a direct
-  requirement; `GOWORK=off go mod tidy -diff` must stay empty.
+  requirement; a workspace-free `go mod tidy -diff` must stay empty.
 - **Core bootstrap entry** - call `postgres.ApplyBootstrap`, not a copy of
   its SQL. The point is to prove the schema the pin ships.
 - **Exports nothing** - keep it `package main`.

@@ -180,15 +180,42 @@ cd go && go test ./internal/runtime/ -run TestRepositoryDocumentationStandardsAr
 bash scripts/verify-doc-claims.sh go/coreserve
 ```
 
-The consumer live tests in `mutation_postgres_test.go`,
-`replay_postgres_test.go`, and `collector_failure_postgres_test.go` need
-`ESHU_POSTGRES_DSN` pointing at a database bootstrapped by core at the
-pinned commit plus the disposable opt-in; each fails, not skips, when the
-migration ledger is missing. None is readiness-enrolled: the readiness
-runner executes the parent module only.
+The consumer live tests (TestBoundedConnectorLive plus the tests in
+`mutation_postgres_test.go`, `replay_postgres_test.go`, and
+`collector_failure_postgres_test.go`) need `ESHU_POSTGRES_DSN` pointing at
+a database bootstrapped by core at the pinned commit plus the disposable
+opt-in; each fails, not skips, when the migration ledger is missing. None
+is readiness-enrolled: the readiness runner executes the parent module
+only. CI runs them in the `go-core` job through
+`scripts/run-coreserve-live-consumer.sh`, which bootstraps a fresh owned
+PostgreSQL 18 database with `internal/corebootstrap` at the pin and fails
+on any skip, any fail, or any func Test...Live without exactly one pass.
+Run it locally with Docker:
+
+```bash
+bash scripts/run-coreserve-live-consumer.sh coreserve-local
+bash scripts/test-run-coreserve-live-consumer.sh
+```
+
+- Name every new DSN-gated test Test...Live: the runner's expected set
+  is every func Test...Live( declaration in this directory, so the name
+  alone enrols it. A DSN-gated test that skips for any reason fails `go-core` by design;
+  do not add a skip path to make CI green.
+- Keep every test in this package green with a DSN set: the live step
+  runs the whole package, so a hermetic test that skips or fails there
+  also fails the gate.
 
 ## Failure modes and how to debug
 
+- Symptom: `go-core` fails at the live consumer step with
+  `coreserve live consumer failed: <Test>: skipped` (or `pass events=0`)
+  → likely cause: a test skipped or was not run on the fixture; a
+  DSN-gated test reached its skip branch or a hermetic test started
+  skipping. Fix the test; the gate is fail-closed on purpose. Reproduce
+  with `bash scripts/run-coreserve-live-consumer.sh coreserve-local`.
+- Symptom: the step dies with `core bootstrap at the pinned parent failed`
+  → likely cause: the pinned parent's migrations do not apply on a fresh
+  PostgreSQL 18; the tail of the bootstrap log is printed above it.
 - Symptom: `go mod tidy` wants to add unexpected requirements → likely
   cause: the parent require drifted from the pinned merge commit; re-pin
   before tidying.

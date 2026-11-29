@@ -163,10 +163,50 @@ cd go && go test ./internal/core/auth/... ./internal/core/admin/mutation/... ./i
 ```
 
 `rg -n replace go/coreserve/go.mod` must print nothing in the committed
-tree. The consumer live tests (`mutation_postgres_test.go`,
-`replay_postgres_test.go`, `collector_failure_postgres_test.go`) run only
-with `ESHU_POSTGRES_DSN` pointing
-at a database bootstrapped by core at the pinned commit and the
-disposable opt-in set; CI runs the hermetic tests only. The eshu-api
-consumer (`coreserveconsumer`) turns green only post-tag; it is not
-claimed in this step.
+tree. The consumer live tests (TestBoundedConnectorLive in
+`postgres_test.go`, plus `mutation_postgres_test.go`,
+`replay_postgres_test.go`, `collector_failure_postgres_test.go`) need
+`ESHU_POSTGRES_DSN` pointing at a database bootstrapped by core at the
+pinned commit and the disposable opt-in set. The eshu-api consumer
+(`coreserveconsumer`) turns green only post-tag; it is not claimed in
+this step.
+
+### Live consumer gate in CI
+
+CI runs the live tests in the ruleset-required `go-core` job. The
+`ci-go-core` composite action has an unconditional step that runs
+`scripts/run-coreserve-live-consumer.sh`. The runner:
+
+1. Refuses inherited PG* environment variables.
+2. Pulls the digest-pinned `postgres-alpine` mirror named in
+   `specs/ci-images.v1.json` (PostgreSQL 18, three attempts) and starts an
+   owned container: labels plus a random token, tmpfs data, an ephemeral
+   loopback port, and password (scram) auth.
+3. Creates a fresh database and bootstraps it by running
+   `internal/corebootstrap` with `-disposable` from this module with the
+   workspace off and read-only modules. That applies
+   `postgres.ApplyBootstrap` from the parent version `go.mod` pins. It
+   then requires `eshu_schema_migrations` to hold rows.
+4. Runs `go test -json -count=1 -timeout=4m .` for this package with
+   `ESHU_POSTGRES_DSN` and the disposable opt-in set to 1.
+5. Accounts the events in `scripts/lib/coreserve_live_consumer.py`. The
+   expected set is every func Test...Live( declaration in this directory's
+   `*_test.go`. Each must pass exactly once, no test or subtest may skip
+   or fail, and the package must pass.
+6. Prints one summary line, for example
+   `coreserve-live-consumer: 4/4 live tests passed, 0 skipped, parent=<version>, migrations=<rows>, postgres=18.7, elapsed=<s>s`,
+   and always removes its own container (never one it does not own).
+
+A new DSN-gated test joins the gate by its Test...Live name alone. Any
+test in this package that skips on the fixture for any reason, DSN-gated
+or hermetic, fails `go-core` by design. The plain `go test`
+step in the same job still runs without a DSN, so the live tests skip
+there; only the live consumer step counts them. The hermetic runner test
+`scripts/test-run-coreserve-live-consumer.sh` (registry gate
+`coreserve-live-consumer`) drives the skip, omit, duplicate, fail,
+bootstrap, pull-retry, PG* refusal, and container-ownership paths with
+fake `docker` and `go`, and checks the step stays unconditional. Run the real thing locally with Docker:
+
+```bash
+bash scripts/run-coreserve-live-consumer.sh coreserve-local
+```

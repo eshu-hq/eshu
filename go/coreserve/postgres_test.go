@@ -366,7 +366,8 @@ func TestBoundedConnectorNilLoggerUsesDefault(t *testing.T) {
 }
 
 // TestBoundedConnectorLive wraps the real pgx stdlib connector. It skips
-// without ESHU_POSTGRES_DSN; run it against a disposable Postgres.
+// without ESHU_POSTGRES_DSN; run it against a disposable Postgres with
+// password auth (scripts/run-coreserve-live-consumer.sh does, in CI).
 func TestBoundedConnectorLive(t *testing.T) {
 	dsn := os.Getenv("ESHU_POSTGRES_DSN")
 	if dsn == "" {

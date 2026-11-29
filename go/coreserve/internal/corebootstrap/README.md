@@ -8,8 +8,9 @@ run in CI against the schema of the parent commit that
 ## Why it lives in the nested module
 
 `go/coreserve` is its own module. Building this command from
-`go/coreserve` with `GOWORK=off` resolves `github.com/eshu-hq/eshu/go` at
-the pinned version, not at the checkout's working tree. That is the core
+`go/coreserve` with the Go workspace turned off resolves
+`github.com/eshu-hq/eshu/go` at the pinned version, not at the checkout's
+working tree. That is the core
 eshu-api consumes, so the live tests prove the pin, not `main`.
 
 ## Contract
