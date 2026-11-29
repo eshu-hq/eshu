@@ -336,14 +336,14 @@ func TestBoundedConnectorLive(t *testing.T) {
 	t.Run("wrong credentials are bounded", func(t *testing.T) {
 		bad := cfg.Copy()
 		bad.Password = "coreserve-bounded-connector-wrong-password"
-		leaks := []string{bad.User, bad.Database, bad.Host}
+		leaks := liveLeakTokens(bad)
 
 		bareErr := openDB(t, stdlib.GetConnector(*bad)).PingContext(ctx)
 		if bareErr == nil {
 			t.Fatal("bare wrong-password ping succeeded; the server must enforce password auth")
 		}
-		if !strings.Contains(bareErr.Error(), bad.User) {
-			t.Fatalf("bare error %q lacks user %q; the control must carry leakable text", bareErr, bad.User)
+		if !strings.Contains(bareErr.Error(), "user="+bad.User) {
+			t.Fatalf("bare error %q lacks %q; the control must carry leakable text", bareErr, "user="+bad.User)
 		}
 
 		err := openDB(t, coreserve.NewBoundedConnector(stdlib.GetConnector(*bad), (&recordLog{}).logger())).PingContext(ctx)
@@ -359,4 +359,29 @@ func TestBoundedConnectorLive(t *testing.T) {
 			}
 		}
 	})
+}
+
+// liveLeakTokens returns the connection-target strings a bounded error must not
+// carry. The user and database are matched in pgx's "user=" and "database="
+// shape, not bare, so a stock "postgres" user or database cannot collide with
+// the fixed texts. An empty value is dropped (every text contains ""), and so
+// is any value that is a substring of a fixed text, which no pgx error text
+// could be told apart from.
+func liveLeakTokens(cfg *pgx.ConnConfig) []string {
+	var tokens []string
+	for _, token := range []string{"user=" + cfg.User, "database=" + cfg.Database, cfg.Host} {
+		if token == "user=" || token == "database=" || token == "" {
+			continue
+		}
+		collides := false
+		for text := range boundedTexts {
+			if strings.Contains(text, token) {
+				collides = true
+			}
+		}
+		if !collides {
+			tokens = append(tokens, token)
+		}
+	}
+	return tokens
 }
