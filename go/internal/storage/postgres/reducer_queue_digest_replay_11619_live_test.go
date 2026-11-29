@@ -3,6 +3,10 @@
 
 package postgres
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #11619 digest-fenced deployment-evidence replay proof: an unchanged resolved-set rerun leaves a finished workload item alone (status and timestamps untouched) while a changed digest reopens it, plus an 8-way concurrent unchanged rerun staying quiet; untagged, bootstraps an isolated schema per test on a disposable PostgreSQL database
+//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
+
 import (
 	"context"
 	"database/sql"

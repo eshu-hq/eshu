@@ -82,6 +82,10 @@ TABLE = {
             "TestReducerClaimAllowsConcurrentClaimersOnDisjointConflictKeys",
             "TestReducerClaimFencedSiblingBecomesClaimableAfterAck",
         ),
+        "go/internal/storage/postgres/reducer_queue_digest_replay_11619_live_test.go": (
+            "Test11619DigestFencedReplayQuietsUnchangedRerun",
+            "Test11619DigestFencedReplayConcurrentRerunsStayQuiet",
+        ),
         "go/internal/storage/postgres/reducer_queue_domain_fairness_live_test.go": (
             "TestClaimBatchDoesNotStarveNewerDomainsBehindOlderBacklog",
             "TestClaimBatchFairnessRankExcludesNonClaimableRows",
