@@ -42,6 +42,23 @@ Read `doc.go` and `README.md` first.
 - Record content-store reads with the production `query.ContentReader` on a
   `Recorder` (`newContentRecorder`), never with a fake that tags every port
   call `content_search`. A port method can read only structural tables.
+- A test store that answers a statement for the `Recorder`
+  (`rowAnsweringStore`) records through the same `Recorder` and answers only
+  a row a real database can return, one that changes no store attribution
+  (the content reference index `SELECT EXISTS`).
+- A store behind a found row gets a seeded probe that supplies the row, and
+  a test that pins the probe reaches it. Only the trace deployment chain
+  route reaches the ECS task and live pod template stores
+  (`foundServiceProbes`, `TestFoundServiceProbeReachesTheLiveStores`).
+- A `FactStore` port that production builds over `pgstatus.SQLDB` may be
+  probed over a pass-through `db.ExecQueryer` on the `Recorder`
+  (`deltaUnionExecQueryer`) only when the audited branch needs rows that
+  `recordingDB` refuses. Keep the production `FactStore` at the seam and pin
+  the reads it reaches (`TestDeltaUnionProbeReachesEveryRead`).
+- `productionPorts` counts a port set on an `APIRouter` handler field
+  (`router.Admin.Recovery = ...`) only for a handler type in
+  `probedHandlerPorts` (`routerFieldLiteral`); add the type's entry before
+  relying on it.
 - A graph read `ClassifyGraph` cannot attribute is unresolved, never skipped. A
   new `ClassifyGraph` rule lands with a seeded RED/GREEN case in
   `graph_recorder_test.go`.

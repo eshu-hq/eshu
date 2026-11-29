@@ -76,8 +76,9 @@ not declare. It is the layer-2 audit of the #10880 design record.
   registry collector readiness and the semantic search vector watermark went
   undeclared that way). `TestHandlerProbesWireEveryProductionPort` (in
   `probes_handler_ports_test.go`) guards against it. It parses the
-  `serve_*.go` composition-root files for the fields each handler literal sets
-  and the fields set later through a handler parameter (`InfraHandler.SearchKey`).
+  `serve_*.go` composition-root files for the fields each handler literal sets,
+  the fields set later through a handler parameter (`InfraHandler.SearchKey`),
+  and those set on an `APIRouter` handler field (`routerFieldLiteral`).
   It fails when a served handler leaves one of them zero without a reason in
   `probedHandlerPorts`. It also fails when a handler struct gains an exported
   field nobody classified, and when a probe serves a handler type the table does
@@ -92,10 +93,10 @@ not declare. It is the layer-2 audit of the #10880 design record.
     suppression mutation route, which no read capability serves or calls.
 
   Wired ports are not always reached. The impact handler wires the Kubernetes
-  pod template and ECS task stores, but only the deployment chain route
-  (`trace_deployment.go`, `platform_impact.deployment_chain`, still waived)
-  reads them, so no probed impact route issues those reads. Read-model routes
-  that answer a readiness check before their table path have canned-row
+  pod template and ECS task stores, but only the trace deployment chain route
+  reads them, for a found service with an ECS anchor and a Kubernetes
+  Deployment (`foundServiceProbes`). Some read-model routes answer a readiness
+  check before they reach their table path. Those routes have canned-row
   variants in `probes_handler_readmodel_test.go`: the infra read model marker
   for the IaC inventory and infra aggregate routes, and an active scope for
   semantic search.
@@ -350,10 +351,12 @@ undeclared reads, now declared (`TestAuditCatchesTheStoreProbedHandlerDeclaratio
 `read_table:collector_instances` on both security alert reconciliation
 capabilities, and `content_search` on `ci_cd.run_correlations.list`.
 
-The replay skips the store-probed capabilities (`storeProbedReplayGap` in its
-log: admission decision, operator, audit, drift, replatforming, reachability,
-code flow, documentation, freshness, Kubernetes, observability and work item
-reads), so their handler-side reads stay unaudited.
+The #11212 graph-lane declaration fixes are listed in `graphLaneCorrections`.
+The replay still leaves out the capabilities only a store probe covers
+(`probes()`), listed in its log with `storeProbedReplayGap`: the admission
+decision, operator, audit, drift, replatforming, reachability, code flow,
+documentation, freshness, Kubernetes, observability and work item reads. No
+handler probe drives their routes, so their handler-side reads stay unaudited.
 
 ## No-store probes
 
