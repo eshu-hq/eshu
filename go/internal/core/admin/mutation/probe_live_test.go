@@ -74,7 +74,7 @@ func TestSchemaProbeLive(t *testing.T) {
 	expected := len(migrations.BootstrapDefinitions())
 	retire := operationGrants(t, mutation.WorkflowRetireUnclaimed)
 	audit := mutation.AuditAppendGrants()
-	manifests := map[string][]mutation.Grant{"audit": audit}
+	manifests := map[string][]mutation.Grant{"audit": audit, "collector_failure_read": mutation.CollectorFailureReadGrants()}
 	for _, op := range mutation.Operations() {
 		manifests[string(op.ID)] = op.Grants
 	}

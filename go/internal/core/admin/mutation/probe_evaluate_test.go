@@ -77,7 +77,7 @@ func requireFindings(t *testing.T, report mutation.SchemaReport, verdict mutatio
 
 func TestEvaluateCompatibleManifests(t *testing.T) {
 	expected := mutation.ExpectedMigrations()
-	manifests := map[string][]mutation.Grant{"audit": mutation.AuditAppendGrants()}
+	manifests := map[string][]mutation.Grant{"audit": mutation.AuditAppendGrants(), "collector_failure_read": mutation.CollectorFailureReadGrants()}
 	for _, op := range mutation.Operations() {
 		manifests[string(op.ID)] = op.Grants
 	}
@@ -222,7 +222,7 @@ func TestEvaluateColumnRequiredOnlyForInsertRows(t *testing.T) {
 // every Privilege constant a manifest uses is checked.
 func TestEvaluateEveryPrivilegeUnit(t *testing.T) {
 	expected := mutation.ExpectedMigrations()
-	manifests := [][]mutation.Grant{mutation.AuditAppendGrants()}
+	manifests := [][]mutation.Grant{mutation.AuditAppendGrants(), mutation.CollectorFailureReadGrants()}
 	for _, op := range mutation.Operations() {
 		manifests = append(manifests, op.Grants)
 	}

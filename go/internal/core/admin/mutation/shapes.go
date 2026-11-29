@@ -10,8 +10,9 @@ import (
 
 // columnShape is the expected canonical type of one column a manifest
 // names. relationShapes in shapes_generated.go lists one per column of
-// Operations, AuditAppendGrants and SchemaProbeGrants; the live
-// regeneration test writes it from a bootstrapped schema.
+// Operations, AuditAppendGrants, SchemaProbeGrants and
+// CollectorFailureReadGrants; the live regeneration test writes it from a
+// bootstrapped schema.
 type columnShape struct {
 	Schema   string
 	Relation string
