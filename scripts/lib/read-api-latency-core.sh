@@ -286,6 +286,32 @@ start_mcp_server() {
 	kill -0 "${mcp_pid}" 2>/dev/null || die "MCP server (pid ${mcp_pid}) exited while /health answered"
 }
 
+# winners_metrics_url prints the Prometheus endpoint the winners leg's route
+# coverage scrapes (issue #11784). The read-route counter is recorded by the
+# process that answers the impact reads, and that is eshu-api: the gate's
+# eshu-api (built from go/cmd/eshu-local-api) wires its own impact stores and
+# serves /metrics on its API listener. No gate process reads ESHU_METRICS_ADDR
+# (eshu-core-api also mounts /metrics on its own listener), so a separate
+# metrics port is bound by nothing and every scrape of it is refused.
+winners_metrics_url() {
+	printf 'http://127.0.0.1:%s/metrics' "${GATE_API_PORT}"
+}
+
+# require_route_counter_endpoint <process> <pid> <url> fails the winners leg as
+# not measured unless <url> answers and exposes the read-route counter. Call it
+# after the winners findings snapshot: that read goes through the same process,
+# so a serving process that records the counter must already expose a series.
+# The message names the endpoint and the process, so a moved endpoint or a URL
+# pointed at a process that does not record the counter reads as that, not as
+# a bare connection error from inside the sweep.
+require_route_counter_endpoint() {
+	local process="$1" pid="$2" url="$3" body="${work_dir}/route-counter-preflight.txt" err
+	err="$(curl -fsS -o "${body}" "${url}" 2>&1)" \
+		|| die "winners leg not measured: ${process} (pid ${pid}) does not serve the route counter endpoint ${url}${err:+ (${err})}"
+	rg -q '^eshu_dp_supply_chain_impact_read_route_total' "${body}" \
+		|| die "winners leg not measured: ${process} (pid ${pid}) answers ${url} but exposes no eshu_dp_supply_chain_impact_read_route_total series after serving the winners findings snapshot: the endpoint is not the process that records the read-route counter"
+}
+
 # run_sweep_leg <leg> <budgets> <work_budgets> [<report_arg>...] runs one
 # counted sweep leg and fails the gate on any breach. leg names the leg in
 # the log and the failure message so a red winners leg cannot be mistaken
