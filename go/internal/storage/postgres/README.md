@@ -90,7 +90,7 @@ High-signal invariants for this package:
 - Canonical impact winners denormalize `suppression_expires_at` (migration 083)
   so expired suppressions fail open without scanning all winners.
 - The guarded winners full (`ResweepWinnersUnlessCurrent`) runs as a bounded
-  sweep of short transactions over a persisted cursor (#11119, migration 369):
+  sweep of short transactions over a persisted cursor (#11119, migration 371):
   start, identifier-edged batches, and one final watermark and contract stamp.
   A roll loses at most one batch. No maintainer route reaches the
   single-transaction full: a closed supports gate writes nothing (it aborts

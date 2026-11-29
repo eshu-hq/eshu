@@ -14,7 +14,7 @@ import (
 
 // Persisted cursor of the bounded full winners resweep (#11119, option B of
 // the binding ruling). The full runs as a start transaction, short batch
-// transactions and one final transaction; the singleton row of migration 369
+// transactions and one final transaction; the singleton row of migration 370
 // carries the sweep between them. It reuses the audit sweep's compare-and-set
 // primitive (supply_chain_impact_winners_audit_sweep.go): the cursor advances
 // in the same transaction as the batch's drains and winner writes, matched on
@@ -70,7 +70,7 @@ func halveWinnersFullSweepBudget(budget int64) (next int64, ok bool) {
 	return max(budget/2, WinnersFullSweepMinCopies), true
 }
 
-// winnersFullSweepTable is the singleton sweep row (migration 369).
+// winnersFullSweepTable is the singleton sweep row (migration 370).
 const winnersFullSweepTable = "supply_chain_impact_winners_full_sweep"
 
 // winnersFullSweepColumns is the sweep row in scanWinnersFullSweep order.

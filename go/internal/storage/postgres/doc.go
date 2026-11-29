@@ -474,7 +474,7 @@
 // SupplyChainImpactWinnersStore.ResweepWinnersUnlessCurrent runs the guarded
 // winners full as a bounded sweep (#11119): a start transaction, short batch
 // transactions over an identifier-edged cursor persisted in the
-// supply_chain_impact_winners_full_sweep row (migration 369), and one final
+// supply_chain_impact_winners_full_sweep row (migration 371), and one final
 // transaction, the only one that stamps the watermark and the contract. Each
 // step runs under a 55 s deadline. Every call slow-starts the copies budget at
 // WinnersFullSweepMinCopies, and a batch that aborts on statement_timeout or

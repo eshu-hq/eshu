@@ -270,4 +270,8 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// identity-first explain's two canonical-key arms descend through, built
 	// CONCURRENTLY.
 	"supply_chain_impact_finding_supports_canonical_key_idx",
+	// Migration 371 (#11119) adds the singleton persisted cursor of the
+	// bounded full winners resweep (start, short batches, final stamp) and
+	// the scope-mark set its start records.
+	"supply_chain_impact_winners_full_sweep",
 }
