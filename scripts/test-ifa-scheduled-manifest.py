@@ -57,7 +57,7 @@ class ManifestTest(unittest.TestCase):
             "resolved_image_id": "sha256:" + "2" * 64,
             "repo_digests": ["ghcr.io/eshu-hq/ci-postgres-alpine@" + MODULE.POSTGRES_DIGEST],
             "image_pin": "ghcr.io/eshu-hq/ci-postgres-alpine@" + MODULE.POSTGRES_DIGEST,
-            "version": "18.6",
+            "version": "18.7",
         }
 
         def build(
@@ -100,6 +100,7 @@ class ManifestTest(unittest.TestCase):
             {"inventory_bytes": b""},
             {"current_mismatch": primary},
             {"current_primary": {**primary, "version": ""}},
+            {"current_postgres": {**postgres, "version": "18.6"}},
             {"current_mismatch": {**mismatch, "http_host_port": "17474"}},
             {"current_postgres": {**postgres, "image_id": "wrong"}},
             {"current_postgres": {**postgres, "resolved_image_id": "sha256:" + "3" * 64}},

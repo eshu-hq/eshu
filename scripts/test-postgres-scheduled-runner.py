@@ -381,7 +381,7 @@ class ScheduledRunnerTest(unittest.TestCase):
             run_url="https://github.com/eshu-hq/eshu/actions/runs/123/attempts/2",
             reviewed_head_sha="a" * 40,
             checkout_sha="b" * 40,
-            backend_identity="PostgreSQL 18.6 on aarch64-linux",
+            backend_identity="PostgreSQL 18.7 on aarch64-linux",
             local_simulation=True,
         )
         self.assertEqual(manifest["proof_origin"], "local_simulation")
@@ -395,7 +395,7 @@ class ScheduledRunnerTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "backend identity"):
             MODULE.build_manifest(
                 inventory, "pull_request", "123", "2", manifest["run_url"],
-                "a" * 40, "b" * 40, "PostgreSQL 17.9",
+                "a" * 40, "b" * 40, "PostgreSQL 18.6",
             )
         with tempfile.TemporaryDirectory() as directory:
             bundle = Path(directory)
@@ -457,7 +457,7 @@ class ScheduledRunnerTest(unittest.TestCase):
         manifest = MODULE.build_manifest(
             inventory, "pull_request", "123", "2",
             "https://github.com/eshu-hq/eshu/actions/runs/123/attempts/2",
-            "a" * 40, "b" * 40, "PostgreSQL 18.6 on aarch64-linux",
+            "a" * 40, "b" * 40, "PostgreSQL 18.7 on aarch64-linux",
         )
         with tempfile.TemporaryDirectory() as directory:
             event_path = Path(directory) / "event.json"

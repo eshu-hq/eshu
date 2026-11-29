@@ -84,7 +84,7 @@ ADMIN_ENVS = {
 
 IMAGE = (
     "ghcr.io/eshu-hq/ci-postgres-alpine@sha256:"
-    "77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873"
+    "0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71"
 )
 
 # Monotonic non-shrinkage floors: adding new proofs passes with zero churn;

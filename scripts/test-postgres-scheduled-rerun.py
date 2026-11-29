@@ -135,7 +135,7 @@ class ScheduledRerunTest(unittest.TestCase):
         manifest = MODULE.build_manifest(
             inventory, "pull_request", "123", "1",
             "https://github.com/eshu-hq/eshu/actions/runs/123/attempts/1",
-            "a" * 40, "b" * 40, "PostgreSQL 18.6 on aarch64-linux",
+            "a" * 40, "b" * 40, "PostgreSQL 18.7 on aarch64-linux",
         )
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -233,7 +233,7 @@ class ScheduledRerunTest(unittest.TestCase):
         manifest = MODULE.build_manifest(
             inventory, "pull_request", "123", "1",
             "https://github.com/eshu-hq/eshu/actions/runs/123/attempts/1",
-            "a" * 40, "b" * 40, "PostgreSQL 18.6 on aarch64-linux",
+            "a" * 40, "b" * 40, "PostgreSQL 18.7 on aarch64-linux",
         )
         with tempfile.TemporaryDirectory() as directory:
             event_path = Path(directory) / "event.json"

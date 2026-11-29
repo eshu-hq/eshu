@@ -16,7 +16,7 @@ INVENTORY = Path(__file__).with_name("ifa_scheduled_inventory.json")
 RUNNER = Path("scripts/run-ifa-scheduled-proofs.sh")
 WORKFLOW = Path(".github/workflows/ifa-scheduled-proofs.yml")
 FRAGMENT = Path("specs/ci-pr-workflows.d/ifa-scheduled-proofs.yml")
-WORKFLOW_SHA256 = "7674dc373d88537397a077482cb7baa04805d5b79c05114ab3b189994ac08666"
+WORKFLOW_SHA256 = "8bb3e591e301b96f9dd24ae9ca24faffe499f388b9e587bbdeee100f3c9bda9f"
 RUNNER_SHA256 = "07a68badbb0778dee131118644749d6f271253946a2954adb7e94eda48df86cc"
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 SOURCE_PATHS = frozenset((
@@ -258,7 +258,7 @@ def verify_inventory(
     if set(inventory) != SOURCE_PATHS:
         raise ValueError("Ifá inventory path set drifted")
     if (NEO4J_DIGEST != "sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f" or
-            POSTGRES_DIGEST != "sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873"):
+            POSTGRES_DIGEST != "sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71"):
         raise ValueError("Ifá manifest backend pins drifted")
     runner = runner_text if runner_text is not None else (root / RUNNER).read_text(encoding="utf-8")
     workflow = (
@@ -326,7 +326,7 @@ def verify_inventory(
         "python3 scripts/test-ifa-scheduled-events.py",
         "python3 scripts/lib/ifa_scheduled_events.py",
         "bash scripts/verify-live-tests-ledger.sh",
-        "sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873",
+        "sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
         "POSTGRES_DB: eshu_ifa_proof",
     ):
         require(workflow, token, "workflow contract")

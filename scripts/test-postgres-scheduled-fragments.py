@@ -312,7 +312,7 @@ class InventoryFragmentTest(unittest.TestCase):
         manifest = runner.build_manifest(
             inventory, "pull_request", "123", "1",
             "https://github.com/eshu-hq/eshu/actions/runs/123/attempts/1",
-            "a" * 40, "b" * 40, "PostgreSQL 18.6 local fixture",
+            "a" * 40, "b" * 40, "PostgreSQL 18.7 local fixture",
             local_simulation=True,
         )
         with tempfile.TemporaryDirectory() as temporary:

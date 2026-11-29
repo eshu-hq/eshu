@@ -47,8 +47,8 @@ def build_manifest(
         raise ValueError("event SHA differs from actual checkout SHA")
     if event != "pull_request" and reviewed_head_sha != checkout_sha:
         raise ValueError("non-PR reviewed head differs from checkout SHA")
-    if not re.match(r"^PostgreSQL 18\.6\b", backend_identity or ""):
-        raise ValueError("observed backend identity must be PostgreSQL 18.6")
+    if not re.match(r"^PostgreSQL 18\.7\b", backend_identity or ""):
+        raise ValueError("observed backend identity must be PostgreSQL 18.7")
     if "\n" in backend_identity or "postgres://" in backend_identity:
         raise ValueError("invalid backend identity")
     groups = {
