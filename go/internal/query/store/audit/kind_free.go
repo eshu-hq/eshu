@@ -34,8 +34,8 @@ var kindFreeReads = []kindFreeRead{
 		statement: "scope_generations AS g USING (scope_id, generation_id)",
 		alias:     "fr",
 		reason: "The delta-union completeness check compares the ACTIVE fact set to the graph and needs rows " +
-			"of every fact kind of the wanted generations (apilib/admin/deltaunion_expectations.go:137-216), " +
-			"so its fact read carries no kind predicate.",
+			"of every fact kind of the wanted generations (assembleDeltaUnionScope in " +
+			"apilib/admin/deltaunion_expectations.go), so its fact read carries no kind predicate.",
 	},
 }
 
