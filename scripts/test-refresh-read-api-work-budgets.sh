@@ -410,6 +410,13 @@ cmp -s "${work}/held.txt" "${work}/held1.txt" || fail "a held render must be byt
 # RED: measured blks above the committed row cannot be held; that is a regression.
 printf '{"routes":[{"route":"GET /a","work":{"calls":10,"blks":2500,"rows":4}},{"route":"GET /c","work":{"calls":2,"blks":500,"rows":0}}]}' >"${work}/hold-over.json"
 expect_exit 3 hold --hold-blks 'GET /a=#10880' "${work}/hold-over.json"
+# Fractional measured means are the normal case: 1604.6 holds, 2403.4 is a regression.
+printf '{"routes":[{"route":"GET /a","work":{"calls":10,"blks":1604.6,"rows":4}},{"route":"GET /c","work":{"calls":2,"blks":500,"rows":0}}]}' >"${work}/hold-frac.json"
+frac_out="$(hold --hold-blks 'GET /a=#10880' "${work}/hold-frac.json" 2>/dev/null)" \
+	|| fail "--hold-blks must hold a fractional measured mean below the committed blks"
+printf '%s\n' "${frac_out}" | rg -q -- 'measured max 1604\.6' || fail "header must record the fractional measured max: ${frac_out}"
+printf '{"routes":[{"route":"GET /a","work":{"calls":10,"blks":2403.4,"rows":4}},{"route":"GET /c","work":{"calls":2,"blks":500,"rows":0}}]}' >"${work}/hold-frac-over.json"
+expect_exit 3 hold --hold-blks 'GET /a=#10880' "${work}/hold-frac-over.json"
 # RED: a committed row below the rendered default blks cannot be held (the floor).
 printf 'default\t8\t1500\t2\n\nGET /a\t18\t1000\t8\tGREEN-derived work guard\n' >"${work}/hold-low.txt"
 printf '{"routes":[{"route":"GET /a","work":{"calls":10,"blks":400,"rows":4}},{"route":"GET /c","work":{"calls":2,"blks":500,"rows":0}}]}' >"${work}/hold-floor.json"

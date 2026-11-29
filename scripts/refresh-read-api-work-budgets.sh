@@ -366,7 +366,8 @@ hold_blks() {
 		measured="$(jq -s -r --arg r "${route}" '[.[] | .routes[] | select(.route == $r) | .work.blks] | max // empty' "${reports[@]}")"
 		[[ -n "${formula}" && -n "${measured}" ]] || die "--hold-blks route is absent from the reports or the named routes: ${route}" 2
 		(( formula > committed )) || continue
-		(( measured <= committed )) || die "--hold-blks ${route}: measured max ${measured} blks exceeds the committed ${committed}; that is a regression, not a hold" 3
+		# measured is a per-request mean, so it can be fractional; (( )) is integer-only.
+		awk -v m="${measured}" -v c="${committed}" 'BEGIN { exit !(m <= c) }' || die "--hold-blks ${route}: measured max ${measured} blks exceeds the committed ${committed}; that is a regression, not a hold" 3
 		(( committed >= floor )) || die "--hold-blks ${route}: committed ${committed} blks is below the default row's ${floor}" 3
 		table="$(printf '%s\n' "${table}" | awk -F'\t' -v OFS='\t' -v r="${route}" -v c="${committed}" '$1 == r && NF >= 5 { $3 = c } { print }')"
 		held_used="${held_used}${route}	${reason}	${committed}	${formula}	${measured}
