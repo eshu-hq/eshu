@@ -47,6 +47,14 @@ const (
 // column of a table. A schema row names no columns. Trigger names the table
 // trigger whose SECURITY INVOKER function needs this row when the operation's
 // own statements do not; empty means the operation's statements need it.
+//
+// RetiredBy names the migration file (base name, such as
+// "372_scanner_public_advisory_completion_guard_when.sql") whose application
+// makes this row unnecessary. The row stays in the manifest and renders as
+// before, because a host whose database has not applied that migration still
+// needs it. The live proof checks such a row in the inverse direction on a
+// database that has applied the migration: the operation must succeed without
+// it. Empty means no migration retires the row.
 type Grant struct {
 	Kind      ObjectKind
 	Schema    string
@@ -54,14 +62,16 @@ type Grant struct {
 	Privilege Privilege
 	Columns   []string
 	Trigger   string
+	RetiredBy string
 }
 
 // Statement renders the row as one GRANT statement to role, with every
 // identifier double-quoted. It returns an error, and no text, for an empty
 // role or schema, an unknown kind or privilege, USAGE on a table or any other
 // privilege on a schema, a schema row that names a table or columns, a table
-// row with no table or no columns, and an empty column name. Statement runs
-// no SQL.
+// row with no table or no columns, an empty column name, and a RetiredBy that
+// is set but is not a bare ".sql" file name. Trigger and RetiredBy do not
+// change the rendered text. Statement runs no SQL.
 func (g Grant) Statement(role string) (string, error) {
 	if err := g.validate(role); err != nil {
 		return "", fmt.Errorf("grant %s on %s %q: %w", g.Privilege, g.Kind, g.objectName(), err)
@@ -115,7 +125,18 @@ func (g Grant) validate(role string) error {
 	default:
 		return fmt.Errorf("unknown object kind %q", g.Kind)
 	}
+	if g.RetiredBy != "" && !isMigrationFileName(g.RetiredBy) {
+		return fmt.Errorf("retired by %q: want a bare migration file name ending in .sql", g.RetiredBy)
+	}
 	return nil
+}
+
+// isMigrationFileName reports whether name is a bare ".sql" file name: no
+// directory, no surrounding space, and a stem before the extension.
+func isMigrationFileName(name string) bool {
+	return strings.TrimSpace(name) == name &&
+		!strings.ContainsAny(name, `/\`) &&
+		len(name) > len(".sql") && strings.HasSuffix(name, ".sql")
 }
 
 func (g Grant) objectName() string {

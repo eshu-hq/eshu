@@ -68,6 +68,16 @@ func TestGrantStatementRendersQuotedIdentifiers(t *testing.T) {
 			role: "r",
 			want: `GRANT SELECT ("a") ON TABLE "public"."t" TO "r"`,
 		},
+		{
+			name: "retired by does not change the statement",
+			grant: mutation.Grant{
+				Kind: mutation.ObjectTable, Schema: "public", Table: "t",
+				Privilege: mutation.PrivilegeSelect, Columns: []string{"a"}, Trigger: "some_trigger",
+				RetiredBy: "999_some_migration.sql",
+			},
+			role: "r",
+			want: `GRANT SELECT ("a") ON TABLE "public"."t" TO "r"`,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -115,6 +125,14 @@ func TestGrantStatementRejectsMalformedRows(t *testing.T) {
 		{name: "schema row with columns", role: "r", grant: func(mutation.Grant) mutation.Grant {
 			return mutation.Grant{Kind: mutation.ObjectSchema, Schema: "public", Privilege: mutation.PrivilegeUsage, Columns: []string{"a"}}
 		}},
+		{name: "retired by a path", role: "r", grant: func(g mutation.Grant) mutation.Grant {
+			g.RetiredBy = "go/internal/storage/postgres/migrations/999_x.sql"
+			return g
+		}},
+		{name: "retired by a name without .sql", role: "r", grant: func(g mutation.Grant) mutation.Grant { g.RetiredBy = "999_x"; return g }},
+		{name: "retired by a bare .sql", role: "r", grant: func(g mutation.Grant) mutation.Grant { g.RetiredBy = ".sql"; return g }},
+		{name: "retired by a padded name", role: "r", grant: func(g mutation.Grant) mutation.Grant { g.RetiredBy = " 999_x.sql"; return g }},
+		{name: "retired by a blank name", role: "r", grant: func(g mutation.Grant) mutation.Grant { g.RetiredBy = "  "; return g }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -38,7 +38,9 @@ func MountWorkflowRetireUnclaimed(mux *http.ServeMux, deps Deps) error {
 // gate probe and the retire statement, plus the two invoker-rights UPDATE
 // triggers on workflow_work_items. The guard trigger's registration read is
 // needed only under a generic plan, which is why the live proof pins
-// plan_cache_mode.
+// plan_cache_mode. Migration 372 (eshu-hq/eshu#11800) scopes that trigger so
+// a retire never enters it; the registrations row stays, marked RetiredBy,
+// until 372 is applied in every target environment.
 var workflowRetireUnclaimedGrants = []Grant{
 	{Kind: ObjectSchema, Schema: "public", Privilege: PrivilegeUsage},
 	{
@@ -61,8 +63,9 @@ var workflowRetireUnclaimedGrants = []Grant{
 	},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "scanner_advisory_public_registrations", Privilege: PrivilegeSelect,
-		Columns: []string{"active", "advisory_scope_id", "collector_instance_id"},
-		Trigger: "scanner_public_advisory_completion_guard",
+		Columns:   []string{"active", "advisory_scope_id", "collector_instance_id"},
+		Trigger:   "scanner_public_advisory_completion_guard",
+		RetiredBy: "372_scanner_public_advisory_completion_guard_when.sql",
 	},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "scanner_image_target_attempts", Privilege: PrivilegeSelect,
