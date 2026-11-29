@@ -5,6 +5,7 @@ package postgres_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 	"time"
@@ -25,12 +26,30 @@ import (
 // open.
 func fullSweepOpenGate(t *testing.T, h *keyedHarness, completedAt time.Time) {
 	t.Helper()
-	h.exec(`INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at)
+	openWinnersSupportsGateLive(t, h.ctx, h.db, completedAt)
+	fullSweepRequireGateOpen(t, h)
+}
+
+// openWinnersSupportsGateLive opens the supports-ready gate on any proof
+// database: it completes the supports marker at completedAt, clears the
+// old-writer fence that raw fact plants trip, and requires the gate to read
+// ready, so a mis-seeded fixture fails here instead of letting a sweep test
+// take the closed-gate route (#11119 round-3 ruling decision 1: a closed gate
+// writes nothing).
+func openWinnersSupportsGateLive(t *testing.T, ctx context.Context, database *sql.DB, completedAt time.Time) {
+	t.Helper()
+	if _, err := database.ExecContext(ctx, `INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at)
 VALUES ($1, $2, $3)
 ON CONFLICT (marker_name) DO UPDATE SET completed_at = EXCLUDED.completed_at, contract_version = EXCLUDED.contract_version`,
-		postgres.SupplyChainImpactSupportsBackfillMarker, postgres.SupplyChainImpactSupportsContractVersion, completedAt)
-	h.exec(`DELETE FROM supply_chain_impact_finding_supports_dirty`)
-	fullSweepRequireGateOpen(t, h)
+		postgres.SupplyChainImpactSupportsBackfillMarker, postgres.SupplyChainImpactSupportsContractVersion, completedAt); err != nil {
+		t.Fatalf("complete the supports marker: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `DELETE FROM supply_chain_impact_finding_supports_dirty`); err != nil {
+		t.Fatalf("clear the supports fence: %v", err)
+	}
+	if ready, err := postgres.SupplyChainImpactSupportsReady(ctx, postgres.SQLDB{DB: database}); err != nil || !ready {
+		t.Fatalf("supports gate ready = %v, %v; the fixture needs it open", ready, err)
+	}
 }
 
 // fullSweepRowState reads the sweep row's id, running flag, reason, batch

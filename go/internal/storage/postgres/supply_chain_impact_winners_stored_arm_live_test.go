@@ -51,6 +51,14 @@ func TestSupplyChainImpactWinnersUnlessCurrentHealsStoredOnlyKeysLive(t *testing
 	winnersLiveExec(t, ctx, db, `UPDATE supply_chain_impact_winners_materialization SET contract_version = 4, contract_hash = '2e8903a9f694893f3caf8bdb1ec8bce8afd705c92974dc12e567cd371a2dfc40'`)
 	// The dead key: tombstoned after the last resweep, still stored.
 	winnersLiveExec(t, ctx, db, `UPDATE fact_records SET is_tombstone = TRUE WHERE fact_id = 'f-heal-dead'`)
+	// The guarded full runs as the bounded sweep over the supports table
+	// (#11119), which writes nothing while the supports gate is closed: bring
+	// the supports in line with the raw plants (the writer would have), then
+	// clear the fence those plants tripped and open the gate.
+	if err := postgres.ProofSyncSupportsFromFacts(ctx, postgres.SQLDB{DB: db}); err != nil {
+		t.Fatalf("sync supports from facts: %v", err)
+	}
+	openWinnersSupportsGateLive(t, ctx, db, time.Now().Add(-time.Hour))
 
 	heal, err := store.ResweepWinnersUnlessCurrent(ctx)
 	if err != nil || heal.Skipped {
