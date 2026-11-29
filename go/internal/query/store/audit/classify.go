@@ -211,7 +211,7 @@ var kindOperator = regexp.MustCompile(`(?i)\bfact_kind\s*(?:like\b|ilike\b|simil
 
 var (
 	kindEquals = regexp.MustCompile(`(?i)\bfact_kind\s*=\s*'([^']+)'`)
-	kindIn     = regexp.MustCompile(`(?i)\bfact_kind\s+in\s*\(([^)]*)\)`)
+	kindIn     = regexp.MustCompile(`(?i)\bfact_kind\s+in\s*\(`)
 	kindBind   = regexp.MustCompile(`(?i)\bfact_kind\s*=\s*(?:any\s*\(\s*)?\$(\d+)`)
 	quoted     = regexp.MustCompile(`'([^']+)'`)
 	bindItem   = regexp.MustCompile(`\$(\d+)`)
@@ -412,11 +412,25 @@ func factKinds(text, masked string, args []any, census bool) (kinds, problems []
 			push(text[loc[2]:loc[3]])
 		}
 	}
-	for _, loc := range kindIn.FindAllStringSubmatchIndex(text, -1) {
+	for _, loc := range kindIn.FindAllStringIndex(text, -1) {
 		if projected(loc[0]) {
 			continue
 		}
-		list := text[loc[2]:loc[3]]
+		// The list runs to the parenthesis that really closes it, found on
+		// the masked view, so a nested subquery's ")" does not cut it short.
+		open := loc[1] - 1
+		// An unclosed list is a census fragment cut short; a recorded
+		// statement with unbalanced parentheses has already failed closed.
+		closeAt := closeOf(masked, open)
+		if closeAt < 0 {
+			continue
+		}
+		list := text[open+1 : closeAt]
+		if !onlyLiteralsAndBinds(list) {
+			problems = append(problems, "fact_kind IN list holds an element that is not a string literal or a bind, "+
+				"so it selects kinds the classifier cannot name")
+			continue
+		}
 		for _, item := range quoted.FindAllStringSubmatch(list, -1) {
 			push(item[1])
 		}
@@ -431,6 +445,13 @@ func factKinds(text, masked string, args []any, census bool) (kinds, problems []
 	}
 	sort.Strings(kinds)
 	return kinds, problems
+}
+
+// onlyLiteralsAndBinds reports whether a fact_kind IN list holds at least one
+// element and only string literals and bind placeholders, separated by commas.
+func onlyLiteralsAndBinds(list string) bool {
+	rest := bindItem.ReplaceAllString(quoted.ReplaceAllString(list, ""), "")
+	return strings.TrimSpace(list) != "" && strings.Trim(rest, " \t\r\n,") == ""
 }
 
 func stringsOf(value any) ([]string, bool) {

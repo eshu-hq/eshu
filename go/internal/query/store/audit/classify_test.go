@@ -192,3 +192,36 @@ func TestCensusFragmentKeepsProjectedKindLiterals(t *testing.T) {
 		t.Fatalf("census fragment: stores = %v unresolved = %v, want only %s", got, used.Unresolved, audit.StoreFactRecordsReducer)
 	}
 }
+
+// TestKindInListMustHoldOnlyLiteralsAndBinds is the seeded pair for a
+// fact_kind IN list with an element that is neither a string literal nor a
+// bind (a subquery, a function call) or no element at all: it selects kinds
+// the classifier cannot name, so it fails closed in a recorded statement and in
+// a census fragment, which has no kind canary behind it. A list of only
+// literals or only binds still attributes its kinds.
+func TestKindInListMustHoldOnlyLiteralsAndBinds(t *testing.T) {
+	t.Parallel()
+	inList := func(reason string) bool { return strings.Contains(reason, "fact_kind IN list") }
+	for name, sql := range map[string]string{
+		"a literal and a subquery":      `SELECT 1 FROM fact_records WHERE fact_kind IN ('file', (SELECT k FROM t))`,
+		"a literal and a function call": `SELECT 1 FROM fact_records WHERE fact_kind IN ('file', lower('REDUCER_X'))`,
+		"empty parentheses":             `SELECT 1 FROM fact_records WHERE fact_kind = 'file' AND fact_kind IN ()`,
+	} {
+		if used := audit.Classify(audit.Statement{SQL: sql}); !slices.ContainsFunc(used.Unresolved, inList) {
+			t.Errorf("RED %s: recorded: stores %v unresolved %v", name, used.Stores, used.Unresolved)
+		}
+		if used := audit.ClassifyCensusFragment(sql); !slices.ContainsFunc(used.Unresolved, inList) {
+			t.Errorf("RED %s: census: stores %v unresolved %v", name, used.Stores, used.Unresolved)
+		}
+	}
+	both := []string{audit.StoreFactRecordsCollector, audit.StoreFactRecordsReducer}
+	for name, statement := range map[string]audit.Statement{
+		"only literals": {SQL: `SELECT 1 FROM fact_records WHERE fact_kind IN ('file', 'reducer_x')`},
+		"only binds":    {SQL: `SELECT 1 FROM fact_records WHERE fact_kind IN ($1, $2)`, Args: []any{"file", "reducer_x"}},
+	} {
+		used := audit.Classify(statement)
+		if got := storeSet(used); !slices.Equal(got, both) || len(used.Unresolved) != 0 {
+			t.Errorf("GREEN %s: stores = %v unresolved = %v, want only %v", name, got, used.Unresolved, both)
+		}
+	}
+}
