@@ -119,30 +119,46 @@ func TestContextWithSharedAuthContextRoundTrip(t *testing.T) {
 	}
 }
 
-// TestAdminMutationOperationsRegistry pins the v0.3.0 registry: exactly the
-// #336 operation, with its route and a manifest that renders.
+// TestAdminMutationOperationsRegistry pins the v0.3.0 registry: retire,
+// acknowledge, replay, and reopen in that order, each with its route and a
+// manifest that renders.
 func TestAdminMutationOperationsRegistry(t *testing.T) {
+	want := []struct {
+		id   string
+		path string
+		rows int
+	}{
+		{"workflow_retire_unclaimed", retireUnclaimedRoute, 7},
+		{"collector_failures_acknowledge", "/api/v0/admin/collector-failures/acknowledge", 9},
+		{"replay", "/api/v0/admin/replay", 8},
+		{"reopen", "/api/v0/admin/reopen", 12},
+	}
 	ops := coreserve.AdminMutationOperations()
-	if len(ops) != 1 {
-		t.Fatalf("operations = %d; want 1 (v0.3.0 carries #336 only)", len(ops))
+	if len(ops) != len(want) {
+		t.Fatalf("operations = %d; want %d (retire, acknowledge, replay, reopen)", len(ops), len(want))
 	}
-	op := ops[0]
-	if op.ID != coreserve.AdminMutationWorkflowRetireUnclaimed || string(op.ID) != "workflow_retire_unclaimed" {
-		t.Errorf("ID = %q; want workflow_retire_unclaimed", op.ID)
-	}
-	if op.Method != http.MethodPost || op.Path != retireUnclaimedRoute || !op.Audits {
-		t.Errorf("route = %s %s audits=%v; want POST %s audits=true", op.Method, op.Path, op.Audits, retireUnclaimedRoute)
-	}
-	if len(op.Grants) != 7 {
-		t.Errorf("grant rows = %d; want 7", len(op.Grants))
-	}
-	for _, g := range op.Grants {
-		if g.Table == "governance_audit_events" {
-			t.Errorf("operation manifest names governance_audit_events; audit rows belong to the audit role")
+	for i, w := range want {
+		op := ops[i]
+		if string(op.ID) != w.id {
+			t.Errorf("operation %d ID = %q; want %q", i, op.ID, w.id)
 		}
-		if _, err := g.Statement("eshu_fixture_role"); err != nil {
-			t.Errorf("Statement(%+v) = %v; want a GRANT", g, err)
+		if op.Method != http.MethodPost || op.Path != w.path || !op.Audits {
+			t.Errorf("%s route = %s %s audits=%v; want POST %s audits=true", w.id, op.Method, op.Path, op.Audits, w.path)
 		}
+		if len(op.Grants) != w.rows {
+			t.Errorf("%s grant rows = %d; want %d", w.id, len(op.Grants), w.rows)
+		}
+		for _, g := range op.Grants {
+			if g.Table == "governance_audit_events" {
+				t.Errorf("%s manifest names governance_audit_events; audit rows belong to the audit role", w.id)
+			}
+			if _, err := g.Statement("eshu_fixture_role"); err != nil {
+				t.Errorf("%s Statement(%+v) = %v; want a GRANT", w.id, g, err)
+			}
+		}
+	}
+	if ops[0].ID != coreserve.AdminMutationWorkflowRetireUnclaimed {
+		t.Errorf("first operation = %q; want AdminMutationWorkflowRetireUnclaimed", ops[0].ID)
 	}
 }
 
