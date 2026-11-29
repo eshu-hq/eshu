@@ -222,7 +222,7 @@ The broader read-path proof ran:
 
 ```bash
 go test ./internal/query -run 'Test(GetRepository(Context|Story).*Deployment|QueryRepoDeploymentEvidence|QueryServiceDeploymentEvidence|BuildRepositoryStoryResponse.*Deployment|BuildServiceStoryResponse.*Deployment|GetServiceStory.*|GetWorkloadStory.*|BuildWorkloadStory.*)' -count=1 -timeout=120s
-go test ./cmd/api ./internal/query ./internal/mcp -count=1 -timeout=180s
+go test ./cmd/eshu-local-api ./internal/query ./internal/mcp -count=1 -timeout=180s
 ```
 
 The proof backend is the query package in-memory `ContentStore`/`GraphQuery`

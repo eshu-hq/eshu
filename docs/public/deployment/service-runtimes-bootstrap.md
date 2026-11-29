@@ -311,10 +311,10 @@ or GitOps workflow.
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `ESHU_POSTGRES_DSN` | yes | Postgres connection string. |
-| `ESHU_GRAPH_BACKEND` | no | `nornicdb` or `neo4j`; default is `nornicdb`. |
-| `NEO4J_URI` | yes | Bolt URI for NornicDB or Neo4j. |
+| `ESHU_GRAPH_BACKEND` | no | `neo4j` (supported deployment backend; Helm chart default) or `nornicdb` (secondary, local embedded dev; unset runtime fallback). |
+| `NEO4J_URI` | yes | Bolt URI for Neo4j (supported) or NornicDB (local/secondary). |
 | `NEO4J_USERNAME` / `NEO4J_PASSWORD` | yes | Bolt client credentials. |
-| `DEFAULT_DATABASE` | no | Bolt database name, default `nornic`. |
+| `DEFAULT_DATABASE` | no | Bolt database name (`neo4j` for Neo4j deployments; unset runtime fallback `nornic` for local NornicDB). |
 | `ESHU_GRAPH_SCHEMA_STATEMENT_TIMEOUT` | no | Per graph DDL statement deadline, default `2m`. |
 | `ESHU_GRAPH_SCHEMA_ADOPT_EXISTING` | no | Adopt a complete existing graph schema by writing the fingerprint marker. |
 | `ESHU_GRAPH_SCHEMA_ADOPT_ONLY` | no | Refuse graph DDL when a missing or incompatible marker cannot be adopted from a complete inspected catalog. Default `false`. |

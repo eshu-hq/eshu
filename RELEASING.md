@@ -4,9 +4,10 @@ This document covers tagging `sdk/go/collector`, `sdk/go/factschema`, and
 `sdk/go/apicontract` — the three public Go subdirectory modules. External
 collector authors pin `collector` and `factschema`; thin API clients (the
 extracted `eshu-cli` Tier-2 families under #8874) pin `apicontract`. For the
-core Eshu release (`vX.Y.Z` at the repository root: Docker image, Helm chart,
-CLI binaries), use the `eshu-release` skill instead; that flow is unrelated to
-the SDK module tags described here.
+core Eshu release (`vX.Y.Z` at the repository root: Docker image and CLI
+binaries; the deployment Helm chart moved to `eshu-deploy`), use the
+`eshu-release` skill instead; that flow is unrelated to the SDK module tags
+described here.
 
 All three SDK modules are Go
 [subdirectory modules](https://go.dev/ref/mod#vcs-branch): each has its own

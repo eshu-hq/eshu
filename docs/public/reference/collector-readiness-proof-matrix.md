@@ -73,7 +73,7 @@ proof; aggregate-only, no secrets or machine paths.
 | Eshu commit | `701a4e51` (branch built as image tag `dev`) |
 | Graph backend | NornicDB `v1.1.6` (`timothyswt/nornicdb-cpu-bge`, digest `sha256:e448ccf5…25692`) |
 | Fact/queue store | `postgres:18-alpine` (`sha256:96d56f7f…db88`) |
-| Stack | default `docker-compose.yaml` (NornicDB, Postgres, db-migrate, bootstrap-index, ingester, resolution-engine, API, MCP server) |
+| Stack | local `docker-compose.yaml` (NornicDB local dev backend, Postgres, db-migrate, bootstrap-index, ingester, resolution-engine, API, MCP server; deployments use Neo4j as the supported graph backend) |
 | Host toolchain | Go 1.26.4 darwin/arm64, Docker 29.4.0, OrbStack |
 | Corpus | in-repo fixture ecosystems (`tests/fixtures/ecosystems`) |
 

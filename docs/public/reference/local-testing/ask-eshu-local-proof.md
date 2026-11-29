@@ -54,7 +54,7 @@ scripts/test-verify-ask-eshu-local-proof.sh
 The harness runs these gates:
 
 ```bash
-cd go && go test ./cmd/api -run 'TestAskLocalProof' -count=1
+cd go && go test ./cmd/eshu-local-api -run 'TestAskLocalProof' -count=1
 cd go && go test ./internal/query -run 'TestScopedHTTPRoute_Ask' -count=1
 cd go && go test ./cmd/eshu -run 'TestAskEshuLocalProofScorecardFixturePasses' -count=1
 cd go && go run ./cmd/eshu answer-quality-scorecard \
@@ -65,7 +65,7 @@ cd go && go run ./cmd/eshu answer-quality-scorecard \
 
 ```text
 ==> ask runtime path proof (disabled/missing/bad provider, status, JSON+SSE cited success, leak suppression)
-ok  	github.com/eshu-hq/eshu/go/cmd/api	0.7s
+ok  	github.com/eshu-hq/eshu/go/cmd/eshu-local-api	0.7s
 ==> scoped-token allowlist admits POST /api/v0/ask
 ok  	github.com/eshu-hq/eshu/go/internal/query	0.8s
 ==> committed scorecard fixture CLI regression
@@ -146,7 +146,7 @@ or raw addresses. For the scorecard contract and the per-family proof, see
 ## Verification
 
 ```bash
-cd go && go test ./cmd/api ./internal/query ./cmd/eshu -count=1
+cd go && go test ./cmd/eshu-local-api ./internal/query ./cmd/eshu -count=1
 scripts/test-verify-ask-eshu-local-proof.sh
 scripts/verify-ask-eshu-local-proof.sh
 ```

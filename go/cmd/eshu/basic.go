@@ -186,7 +186,7 @@ func runIndex(cmd *cobra.Command, args []string) error {
 	binary, err := indexLookPath("eshu-bootstrap-index")
 	if err != nil {
 		printError("eshu-bootstrap-index binary not found in PATH.")
-		fmt.Println("Build with: cd go && go build -o bin/ ./cmd/bootstrap-index/")
+		_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Install with: ./scripts/install-local-binaries.sh (or build with: cd go && go build -o bin/eshu-bootstrap-index ./cmd/bootstrap-index)")
 		return fmt.Errorf("eshu-bootstrap-index not found")
 	}
 
@@ -208,7 +208,7 @@ func runIndex(cmd *cobra.Command, args []string) error {
 }
 
 func runIndexStatus(cmd *cobra.Command, args []string) error {
-	client := apiClient()
+	client := apiClientFromCmd(cmd)
 	var result any
 	if err := client.Get("/api/v0/index-status", &result); err != nil {
 		return err

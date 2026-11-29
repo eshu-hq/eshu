@@ -15,13 +15,13 @@ the same failure shape; still check the current NornicDB source before patching.
 
 ## Which Build "The Pinned Build" Means Here
 
-The same scoping note applies as on the companion page: entries below name
-`nornicdb-cpu-bge:v1.1.11` (`sha256:51b6174a…`) or a `NornicDB-New` fork
-checkout, measured when v1.1.11 was what `deploy/helm/eshu/values.yaml`
-shipped. The chart now pins `v1.3.3@sha256:81cedbf4…`; most historical
-behaviors below have not been re-measured on it. The v1.3.2 artifact reported
-`NornicDB v1.3.1` (stale embedded `VERSION` file); v1.3.3 reports `NornicDB v1.3.3`.
-Identify the build by digest and check the digest you actually run.
+The same scoping note applies: Neo4j is Eshu's supported canonical deployment
+backend, and NornicDB is secondary (local embedded development only). Entries
+below name `nornicdb-cpu-bge:v1.1.11` (`sha256:51b6174a…`) or a `NornicDB-New`
+fork checkout. The secondary NornicDB image later moved to
+`v1.3.3@sha256:81cedbf4…`; most historical behaviors below have not been
+re-measured on it (v1.3.2 reported `NornicDB v1.3.1`; v1.3.3 reports `v1.3.3`).
+Identify the build by digest and check what you run.
 
 ## How To Use This Page
 
@@ -1050,10 +1050,10 @@ are whichever row the backend wrote last, with no error and no dead letter —
 the same silent-empty failure class as the other pitfalls on this page, except
 it under-reports rather than empties.
 
-### Fixed default and deployment order
+### Fixed secondary image and deployment order
 
-The default `docker-compose.yaml` image is now the published NornicDB v1.3.3
-multi-architecture index pinned at `sha256:81cedbf4…`. The prior source-built proof
+The secondary NornicDB image moved to NornicDB v1.3.3 (`sha256:81cedbf4…`;
+deployments use Neo4j as the supported graph backend). The prior source-built proof
 used merged revision `3722b483c02c38a8e046d198f8768f200f31023c`. The corrected backend includes
 pattern properties in relationship `MERGE` identity for plain, batched, and
 explicit-transaction paths. The #5827 live proof starts with one legacy

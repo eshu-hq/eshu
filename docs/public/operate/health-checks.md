@@ -82,16 +82,18 @@ For slow indexing, queue backlog, graph write timeouts, or high memory, use the
 
 ## Graph Backend Data Loss
 
-With the default NornicDB backend, graph storage is rebuildable projection
-state. A graph volume that cannot reopen should be handled like a lost search
-index or materialized view, not like loss of the authoritative sources.
+On both Neo4j (the supported deployment backend) and local NornicDB, graph
+storage is rebuildable projection state. A graph volume that cannot reopen
+should be handled like a lost search index or materialized view, not like loss
+of the authoritative sources.
 
 Operator sequence:
 
 1. Confirm Postgres is healthy and the API/MCP health checks are failing
    because the graph backend cannot start.
 2. Preserve the graph volume or pod logs if the failure needs forensic review.
-3. Recreate only the NornicDB graph data directory or PVC.
+3. Recreate only the graph backend data directory or PVC (Neo4j in deployments,
+   or NornicDB in local development).
 4. Run the data-plane schema bootstrap with `ESHU_GRAPH_SCHEMA_FORCE_REAPPLY=true`
    before projection work resumes. The flag is required after a wipe: the
    "schema applied" marker lives in Postgres, so a preserved Postgres makes

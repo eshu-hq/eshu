@@ -11,7 +11,7 @@ local installer.
 | `ESHU_HOME` | Platform user-data dir | CLI, local Eshu service, API key resolver | Root for user config, local workspaces, managed binaries, and persisted local API keys. |
 | `ESHU_COMPONENT_HOME` | unset for hosted component runtimes unless deployment config sets it; CLI falls back to `ESHU_HOME/components`, then `~/.eshu/components`; default Compose sets `/data/.eshu/components` for the workflow coordinator and component extension collector | CLI component package manager, API, MCP, workflow coordinator, component extension collector | Local component registry home. When set for API/MCP, it enables read-only component extension inventory and diagnostics. When set for hosted component runtimes, trusted claim-capable activations can become scheduled collector instances and process-backed collector claims. |
 | `ESHU_QUERY_PROFILE` | `production` for deployed API/MCP/reducer; local commands set the owner profile (`eshu mcp start` defaults to `local_authoritative`, `eshu index` to `local_lightweight`) | API, MCP, ingester, reducer, local service | Selects query/runtime profile such as `production`, `local_lightweight`, or `local_authoritative`. Set explicitly to override the command default. |
-| `ESHU_GRAPH_BACKEND` | `nornicdb` | API, MCP, ingester, reducer, local service | Selects graph adapter: `nornicdb` or `neo4j`. |
+| `ESHU_GRAPH_BACKEND` | Helm deployment default `neo4j` (supported canonical deployment backend); unset runtime fallback `nornicdb` (secondary, local embedded development only) | API, MCP, ingester, reducer, local service | Selects graph adapter: `neo4j` or `nornicdb`. |
 | `ESHU_LISTEN_ADDR` | `0.0.0.0:8080` | Go service runtimes | HTTP listen address for services using shared runtime config. |
 | `ESHU_METRICS_ADDR` | `0.0.0.0:9464` | Go service runtimes | Prometheus metrics listen address. |
 | `ESHU_PPROF_ADDR` | unset | API, MCP, ingester, reducer, bootstrap-index, workflow coordinator, hosted collectors | Opt-in `net/http/pprof` endpoint. A bare port binds to `127.0.0.1`; include a host to expose elsewhere. |
@@ -127,8 +127,8 @@ For sizing and operator diagnostics, see
 | `ESHU_NEO4J_URI`, `NEO4J_URI` | unset | API, MCP, ingester, reducer, CLI doctor | Bolt URI for NornicDB or Neo4j. Eshu-prefixed value wins. |
 | `ESHU_NEO4J_USERNAME`, `NEO4J_USERNAME` | unset | Graph runtimes | Bolt auth username. |
 | `ESHU_NEO4J_PASSWORD`, `NEO4J_PASSWORD` | unset | Graph runtimes | Bolt auth password. |
-| `ESHU_NEO4J_DATABASE`, `NEO4J_DATABASE` | `nornic` for default stacks | Graph runtimes | Bolt database name. Use `nornic` for default NornicDB stacks and `neo4j` for Neo4j compatibility. |
-| `DEFAULT_DATABASE` | `nornic` for default stacks | API graph open path, CLI config | Legacy/default Bolt database name. Prefer `ESHU_NEO4J_DATABASE`. |
+| `ESHU_NEO4J_DATABASE`, `NEO4J_DATABASE` | `neo4j` in Helm deployments; `nornic` unset runtime fallback | Graph runtimes | Bolt database name. Set `neo4j` for Neo4j (the supported deployment backend) and `nornic` only for local embedded NornicDB. |
+| `DEFAULT_DATABASE` | `nornic` unset runtime fallback | API graph open path, CLI config | Legacy Bolt database name fallback. Prefer `ESHU_NEO4J_DATABASE`. |
 | `ESHU_NEO4J_BATCH_SIZE` | `500` | ingester, reducer, projector, bootstrap-index | Generic graph `UNWIND` row batch size. Prefer label/phase-specific NornicDB knobs when available. |
 | `ESHU_NEO4J_MAX_CONNECTION_POOL_SIZE` | `100` | Graph runtimes | Max driver connections. |
 | `ESHU_NEO4J_MAX_CONNECTION_LIFETIME` | `1h` | Graph runtimes | Max driver connection lifetime. |

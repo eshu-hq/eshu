@@ -15,14 +15,14 @@ Every hot-path Cypher change needs both checks before merge.
 
 ### 1. Research The Pinned Backend
 
-Neo4j:
+Neo4j (Eshu's supported canonical graph backend):
 
 - Read the Cypher manual for the pinned major version.
 - Check changelogs when planner or syntax behavior matters.
 - Confirm recent features such as subqueries, dynamic labels, or vector indexes
   exist in the pinned version before using them.
 
-NornicDB, Eshu's default backend:
+NornicDB (secondary backend, local embedded development only):
 
 - Use the current NornicDB-New checkout named by local config, repo docs, or the
   user. Do not rely on an older sibling checkout unless the run explicitly uses

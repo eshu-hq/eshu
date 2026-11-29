@@ -62,9 +62,9 @@ eshu admin facts list --status failed
 eshu admin facts replay --work-item-id fact-work-123
 ```
 
-`eshu workspace status` and `eshu index-status` register remote flags in help,
-but their current handlers ignore those flags. Use persisted config or process
-environment for those two commands.
+`eshu workspace status` registers remote flags in help, but its current handler
+ignores those flags. Use persisted config or process environment for that
+command.
 
 ## Commands With Remote Flags
 
@@ -72,6 +72,7 @@ These commands call the API and honor `--service-url`, `--api-key`, and
 `--profile`:
 
 - `eshu scan`
+- `eshu index-status`
 - `eshu admin reindex`
 - `eshu admin repository retire`
 - `eshu admin collector-failure acknowledge`
