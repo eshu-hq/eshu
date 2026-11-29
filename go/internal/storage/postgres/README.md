@@ -93,7 +93,11 @@ High-signal invariants for this package:
   sweep of short transactions over a persisted cursor (#11119, migration 367):
   start, identifier-edged batches, and one final watermark and contract stamp.
   A roll loses at most one batch; the closed supports gate keeps the
-  single-transaction full.
+  single-transaction full. Each call slow-starts the copies budget at 2,500,
+  each step runs under a 55 s deadline, and a batch that aborts on
+  `statement_timeout` or that deadline retries the same cursor at half the
+  budget. Its signals and log lines are documented in
+  `docs/public/reference/telemetry/supply-chain-impact-winners-full-sweep.md`.
 - Projector claims enforce one active source-local generation per `scope_id`,
   reclaim expired leases first, coalesce stale work, and atomically activate
   generations (`ProjectorQueue.Ack`). Superseded work preserves prior failure
