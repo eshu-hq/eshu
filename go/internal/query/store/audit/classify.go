@@ -109,13 +109,16 @@ var (
 )
 
 // negatedKindsUnattributed reports a NOT IN list that names a kind the statement
-// does not also read positively, or a NOT LIKE. Such an exclusion selects
-// kinds by elimination, so a statement that names another kind literal would be
+// does not also read positively, or a NOT LIKE the registry did not resolve
+// (patterns) outside a projection. Such an exclusion selects kinds by
+// elimination, so a statement that names another kind literal would be
 // attributed to that literal alone. A NOT IN whose every kind the statement also
 // reads by name is a keep-predicate over kinds already attributed.
-func negatedKindsUnattributed(masked, clean string, kinds []string) bool {
-	if kindNotLike.MatchString(masked) {
-		return true
+func negatedKindsUnattributed(masked, clean string, kinds []string, patterns []kindPattern) bool {
+	for _, loc := range kindNotLike.FindAllStringIndex(masked, -1) {
+		if at := kindColumnStart(masked, loc[0]); !coveredBy(patterns, at) && !inProjection(masked, at) {
+			return true
+		}
 	}
 	known := map[string]struct{}{}
 	for _, kind := range kinds {
@@ -146,11 +149,13 @@ var nonFunctionWords = map[string]struct{}{
 }
 
 // factKindInFunction reports fact_kind passed as a bare argument of a function
-// call (lower, upper, starts_with, left, substr, coalesce, and the like). Such a
-// comparison selects kinds the classifier cannot name, so a statement that also
-// names another kind literal would be attributed to that literal alone. A
-// comparison written inside a call, as in bool_or(fact_kind = 'x'), names its
-// kind and is read normally.
+// call (lower, upper, starts_with, left, substr, coalesce, and the like) outside
+// a projection. Such a comparison selects kinds the classifier cannot name, so a
+// statement that also names another kind literal would be attributed to that
+// literal alone. A comparison written inside a call, as in bool_or(fact_kind =
+// 'x'), names its kind and is read normally. A call in a SELECT, ORDER BY, or
+// GROUP BY list (jsonb_build_object('fact_kind', f.fact_kind), MIN(fact_kind))
+// shapes an output column and selects no rows (inProjection).
 func factKindInFunction(masked string) bool {
 	for _, loc := range factKindWord.FindAllStringIndex(masked, -1) {
 		start := loc[0]
@@ -182,7 +187,7 @@ func factKindInFunction(masked string) bool {
 					j--
 				}
 				word := strings.ToLower(masked[j+1 : end])
-				if _, keyword := nonFunctionWords[word]; word != "" && !keyword {
+				if _, keyword := nonFunctionWords[word]; word != "" && !keyword && !inProjection(masked, start) {
 					return true
 				}
 				i = -1
@@ -206,7 +211,7 @@ var kindOperator = regexp.MustCompile(`(?i)\bfact_kind\s*(?:like\b|ilike\b|simil
 
 var (
 	kindEquals = regexp.MustCompile(`(?i)\bfact_kind\s*=\s*'([^']+)'`)
-	kindIn     = regexp.MustCompile(`(?i)\bfact_kind\s+in\s*\(([^)]*)\)`)
+	kindIn     = regexp.MustCompile(`(?i)\bfact_kind\s+in\s*\(`)
 	kindBind   = regexp.MustCompile(`(?i)\bfact_kind\s*=\s*(?:any\s*\(\s*)?\$(\d+)`)
 	quoted     = regexp.MustCompile(`'([^']+)'`)
 	bindItem   = regexp.MustCompile(`\$(\d+)`)
@@ -219,7 +224,7 @@ var (
 func Classify(statements ...Statement) Used {
 	used := Used{Stores: map[string]string{}}
 	for _, statement := range statements {
-		classifyOne(statement, censusScope{}, &used)
+		classifyOne(statement, censusScope{kindFree: kindFreeReads}, &used)
 	}
 	sort.Strings(used.Unresolved)
 	return used
@@ -242,9 +247,13 @@ type censusScope struct {
 	// known, when set, restricts relations to tables and views the schema
 	// creates, so a CTE alias or a word in prose never reads as a table.
 	known map[string]struct{}
+	// kindFree are the pinned kind-free reads a recorded statement is matched
+	// against (kindFreeReads); a census never uses them.
+	kindFree []kindFreeRead
 }
 
 func classifyOne(statement Statement, scope censusScope, used *Used) {
+	unresolvedBefore := len(used.Unresolved)
 	evidence := firstLine(statement.SQL)
 	fail := func(reason string) { used.Unresolved = append(used.Unresolved, reason+": "+evidence) }
 	clean, masked, err := scrub(statement.SQL)
@@ -263,19 +272,28 @@ func classifyOne(statement Statement, scope censusScope, used *Used) {
 	} else {
 		clean, masked = blankSpans(clean, dead), blankSpans(masked, dead)
 	}
-	kinds, kindProblems := factKinds(clean, statement.Args, scope.census)
+	kinds, kindProblems := factKinds(clean, masked, statement.Args, scope.census)
+	patterns, patternProblems := resolveKindPatterns(clean, masked)
+	kinds = withPatternKinds(kinds, patterns)
+	if !scope.census {
+		kindProblems = append(kindProblems, patternProblems...)
+	}
 	for _, problem := range kindProblems {
 		fail(problem)
 	}
-	if !scope.census && kindOperator.MatchString(masked) {
+	if !scope.census && kindOperatorUnattributed(masked, patterns) {
 		fail("fact_kind is compared with LIKE, SIMILAR TO, <>, !=, or a regular-expression operator, which selects kinds the classifier cannot name")
 	}
 	if factKindInFunction(masked) {
 		fail("fact_kind is an argument of a function call, which selects kinds the classifier cannot name")
 	}
-	if len(kinds) > 0 && negatedKindsUnattributed(masked, clean, kinds) {
+	if len(kinds) > 0 && negatedKindsUnattributed(masked, clean, kinds, patterns) {
 		fail("fact_kind is compared with NOT IN or NOT LIKE for a kind the statement does not also read by name, so the excluded kinds are unattributed")
 	}
+	// A recorded statement with no read kind and no kind problem reads every
+	// kind when a kindFreeReads pin identifies it (kind_free.go).
+	everyKind := !scope.census && len(kinds) == 0 && len(used.Unresolved) == unresolvedBefore &&
+		pinnedKindFree(scope.kindFree, masked)
 	if len(kinds) == 0 {
 		kinds = scope.fallbackKinds
 	}
@@ -290,11 +308,11 @@ func classifyOne(statement Statement, scope censusScope, used *Used) {
 		}
 	}
 	for _, ref := range refs {
-		attribute(ref, ctes, scope, kinds, evidence, used)
+		attribute(ref, ctes, scope, kinds, everyKind, evidence, used)
 	}
 }
 
-func attribute(ref relationRef, ctes map[string][]span, scope censusScope, kinds []string, evidence string, used *Used) {
+func attribute(ref relationRef, ctes map[string][]span, scope censusScope, kinds []string, everyKind bool, evidence string, used *Used) {
 	name := strings.TrimPrefix(ref.name, "public.")
 	if token, ok := relationAliases[name]; ok {
 		add(used, token, evidence)
@@ -315,8 +333,13 @@ func attribute(ref relationRef, ctes map[string][]span, scope censusScope, kinds
 		return
 	}
 	if name == factRecordsTable {
+		if everyKind {
+			add(used, StoreFactRecordsCollector, evidence+everyKindEvidence)
+			add(used, StoreFactRecordsReducer, evidence+everyKindEvidence)
+			return
+		}
 		if len(kinds) == 0 {
-			used.Unresolved = append(used.Unresolved, "fact_records read with no resolvable fact_kind: "+evidence)
+			used.Unresolved = append(used.Unresolved, noKindReason+": "+evidence)
 		}
 		for _, kind := range kinds {
 			add(used, factRecordsToken(kind), evidence+" [fact_kind "+kind+"]")
@@ -352,8 +375,14 @@ func factRecordsToken(kind string) string {
 // IN lists (literals and binds), and bind placeholders resolved against args.
 // A bind whose argument is missing or not a string, a string slice, or a
 // StringArray is a problem, unless the text is a census fragment whose binds a
-// fallback resolves.
-func factKinds(text string, args []any, census bool) (kinds, problems []string) {
+// fallback resolves. In a recorded statement a comparison whose column sits in
+// a projection (inProjection: a SELECT list item, a CASE WHEN there, a
+// grouping parenthesis there) restricts no row, so its kinds are not read
+// kinds and are skipped. A census fragment keeps every comparison, since it
+// may be a piece of a statement whose clause words it cannot see. text is the
+// clean view and masked the masked view of one statement.
+func factKinds(text, masked string, args []any, census bool) (kinds, problems []string) {
+	projected := func(at int) bool { return !census && inProjection(masked, kindColumnStart(masked, at)) }
 	seen := map[string]struct{}{}
 	push := func(kind string) {
 		if kind == "" {
@@ -378,22 +407,51 @@ func factKinds(text string, args []any, census bool) (kinds, problems []string) 
 			problems = append(problems, "fact_kind bind $"+raw+" has no string argument the classifier can read")
 		}
 	}
-	for _, match := range kindEquals.FindAllStringSubmatch(text, -1) {
-		push(match[1])
+	for _, loc := range kindEquals.FindAllStringSubmatchIndex(text, -1) {
+		if !projected(loc[0]) {
+			push(text[loc[2]:loc[3]])
+		}
 	}
-	for _, match := range kindIn.FindAllStringSubmatch(text, -1) {
-		for _, item := range quoted.FindAllStringSubmatch(match[1], -1) {
+	for _, loc := range kindIn.FindAllStringIndex(text, -1) {
+		if projected(loc[0]) {
+			continue
+		}
+		// The list runs to the parenthesis that really closes it, found on
+		// the masked view, so a nested subquery's ")" does not cut it short.
+		open := loc[1] - 1
+		// An unclosed list is a census fragment cut short; a recorded
+		// statement with unbalanced parentheses has already failed closed.
+		closeAt := closeOf(masked, open)
+		if closeAt < 0 {
+			continue
+		}
+		list := text[open+1 : closeAt]
+		if !onlyLiteralsAndBinds(list) {
+			problems = append(problems, "fact_kind IN list holds an element that is not a string literal or a bind, "+
+				"so it selects kinds the classifier cannot name")
+			continue
+		}
+		for _, item := range quoted.FindAllStringSubmatch(list, -1) {
 			push(item[1])
 		}
-		for _, item := range bindItem.FindAllStringSubmatch(match[1], -1) {
+		for _, item := range bindItem.FindAllStringSubmatch(list, -1) {
 			resolve(item[1])
 		}
 	}
-	for _, match := range kindBind.FindAllStringSubmatch(text, -1) {
-		resolve(match[1])
+	for _, loc := range kindBind.FindAllStringSubmatchIndex(text, -1) {
+		if !projected(loc[0]) {
+			resolve(text[loc[2]:loc[3]])
+		}
 	}
 	sort.Strings(kinds)
 	return kinds, problems
+}
+
+// onlyLiteralsAndBinds reports whether a fact_kind IN list holds at least one
+// element and only string literals and bind placeholders, separated by commas.
+func onlyLiteralsAndBinds(list string) bool {
+	rest := bindItem.ReplaceAllString(quoted.ReplaceAllString(list, ""), "")
+	return strings.TrimSpace(list) != "" && strings.Trim(rest, " \t\r\n,") == ""
 }
 
 func stringsOf(value any) ([]string, bool) {

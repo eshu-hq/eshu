@@ -29,25 +29,11 @@ var partialHandlerCapabilities = map[string]string{
 	"platform_impact.context_overview": "its repository list, context, story, stats, tree, branches and coverage " +
 		"routes, its service and workload context, story and investigation routes, the graph entity inventory, " +
 		"the code bundle route and the service intelligence report read content, resolved relationships, " +
-		"repository refs and retirements, and the story routes issue fact_records reads whose kind is a " +
-		"function argument or a LIKE pattern, which the classifier reports as unresolved",
+		"repository refs and retirements, and its service, workload and investigation tool routes have no " +
+		"wired handler in the replay",
 	"relationship_evidence.drilldown": "its get_repo_context tool dispatches GET /api/v0/repositories/{repo_id}/context, " +
 		"which reads content and the ManifestDependencies port (wired through recordingDB) and which no probe of this " +
 		"capability drives yet",
-	"platform_impact.change_surface":        topicShapeReason("POST /api/v0/impact/change-surface/investigate"),
-	"platform_impact.pre_change":            topicShapeReason("POST /api/v0/impact/pre-change"),
-	"platform_impact.developer_change_plan": topicShapeReason("POST /api/v0/impact/developer-change-plan"),
-}
-
-// topicShapeReason is the partial reason for an impact route whose topic and
-// intent request shapes read the code-topic statement. Its column-list CTE
-// (WITH terms(term) AS) is read as a local binding since #11805, but the
-// statement also binds a CTE named content_pool, and the shadow rule reports
-// every CTE whose name starts with content_ as unresolved.
-func topicShapeReason(route string) string {
-	return route + " with a topic or developer intent reads the code-topic statement " +
-		"(query/content_reader_code_topic.go), whose CTE named content_pool the classifier reports as " +
-		"shadowing a content store"
 }
 
 // routeCoverageExemptions lists, per capability, a route its probes may leave

@@ -141,7 +141,13 @@ not declare. It is the layer-2 audit of the #10880 design record.
 - It fails closed. It reports as unresolved a `fact_records` read with no
   resolvable kind, a kind bind of a type it cannot read, a CTE that shadows a
   store name, a `FROM` item it cannot parse, unbalanced parentheses, and an
-  unterminated literal or comment. `shapes_test.go` holds one seeded RED/GREEN
+  unterminated literal or comment. A CTE shadows the content store only when
+  its name is a content table the schema creates (`contentStoreRelations`), so
+  `content_pool` is a local binding. A read with no kind has one exit: a pinned
+  kind-free read (`kindFreeReads`, `kind_free.go`, shipped empty) that names no
+  read kind and keeps every `fact_kind` in a projection attributes both
+  `fact_records` tokens, marked `[no fact_kind restriction: every kind]`; an
+  unpinned one stays unresolved. `shapes_test.go` holds one seeded RED/GREEN
   case per shape; a shape the classifier misreads without knowing it is the
   residual risk those cases are there to shrink.
 - `ClassifyGraph` fails closed too. It reports as unresolved a graph read with
@@ -210,15 +216,8 @@ listed in `partialHandlerCapabilities` with the reason. Its probes still run the
 honesty audit but do not count as coverage. Today that is:
 
 - `platform_impact.context_overview`: its repository, service, workload, entity
-  inventory, bundle, and intelligence report routes read undeclared stores and
-  issue fact reads the classifier reports as unresolved.
-- `platform_impact.change_surface`, `platform_impact.pre_change`, and
-  `platform_impact.developer_change_plan`: a request shape, not a route. A
-  topic or developer-intent body reads the code-topic statement
-  (`content_reader_code_topic.go`). Its `WITH terms(term) AS (VALUES ...)`
-  column-list CTE classifies as a local binding, but the statement also binds a
-  CTE named `content_pool`, and the shadow rule reports every CTE whose name
-  starts with `content_` as unresolved.
+  inventory, bundle, and intelligence report routes read undeclared stores, and
+  several of its tool routes have no wired handler in the replay.
 - `relationship_evidence.drilldown`: its `get_repo_context` tool dispatches the
   repository context route, which reads content and the `ManifestDependencies`
   port, and no probe of this capability drives that route yet.
@@ -274,10 +273,11 @@ and stays waived.
 
 A partial entry whose routes are all probed is stale unless its tool replay
 still fails (`shapeBlockedCapabilities`), so a shape-waived entry goes stale
-once its shape passes. `TestSourceRouteDerivationAttributesSeededGates`,
-`TestRouteCoverageGuardCatchesAnUnprobedRoute`, and
-`TestRouteGuardRequiresAToolRouteCreditedOnlyToAWaivedCapability` are the
-seeded pairs.
+once its shape passes, judged over all of a capability's replays together.
+`TestSourceRouteDerivationAttributesSeededGates`,
+`TestRouteCoverageGuardCatchesAnUnprobedRoute`,
+`TestRouteGuardRequiresAToolRouteCreditedOnlyToAWaivedCapability`, and
+`TestReplayBlockJudgesEachCapabilityAsAWhole` are the seeded pairs.
 
 Limits: a route whose handler reaches its capability only through an interface
 call, and that no matrix tool dispatches to, is not attributed. Matrix tools of
@@ -415,11 +415,19 @@ which records what is unprobed or unowned today.
 
 - Fact kinds are attributed per statement, not per relation: a statement that
   reads `fact_records` and another table with its own `fact_kind` comparison gets
-  the union of the kinds. The classifier recognizes a kind predicate only as `=`
-  a literal or a bind, `IN (literals and binds)`, and `= ANY($n)`. These fail
-  closed: `LIKE`, `SIMILAR TO`, `<>`, `!=`, `~`, `fact_kind` as a bare argument
-  of a function (`lower`, `starts_with`, `left`, `coalesce`), a `NOT IN` that
-  names a kind the statement does not also read by name, and any `NOT LIKE`.
+  the union of the kinds. The classifier recognizes a kind predicate as `=` a
+  literal or a bind, `IN (literals and binds)`, `= ANY($n)`, and a row-restricting
+  `LIKE` or `NOT LIKE` literal whose prefix decides the `reducer_` side of every
+  kind it selects in the closed registry (`fact_kind NOT LIKE 'reducer\_%'`
+  reads the collector kinds). A `fact_kind` in a projection (a SELECT list,
+  `ORDER BY`, `GROUP BY`, an aggregate `FILTER`, a `CASE` there) selects no rows:
+  it is not a failure, and in a recorded statement it names no read kind
+  (`kind_position.go`). A subquery's own `WHERE`, also in
+  `ARRAY(SELECT ...)`, stays a row predicate. These fail closed: in a row
+  predicate `ILIKE`, `SIMILAR TO`, `<>`, `!=`, `~`, a `LIKE` the registry cannot
+  resolve or that is an `OR` arm, a `NOT` operand or a bind, `fact_kind` as a
+  bare function argument, and a `NOT IN` naming a kind the statement does not
+  also read by name.
   These are not classified and the classifier does not see them, so each can hide
   a reducer-kind read beside a sibling kind literal: casts (`::text`, `CAST`),
   `COLLATE`, `||`, `position()`, `^@`, range comparisons, `= ANY(ARRAY[..])`,
@@ -432,22 +440,25 @@ which records what is unprobed or unowned today.
   own, or be one of three pinned `fact_id` join-backs (the impact list's page
   re-read `source` and operator `override`, and the readiness statement's
   package-manifest `fact` re-read, each re-reading rows already selected by a
-  statement that filters kind elsewhere). "Of its own" is enforced two ways. The
-  predicate is searched in the ref's own scope, the innermost subquery that holds
-  it (a parenthesized join tree is skipped) cut to its `UNION`, `INTERSECT`, or
-  `EXCEPT` arm, so a reused alias name or another arm's predicate satisfies
-  nothing. And it must restrict, as far as the canary reads: a depth-zero `AND`
+  statement that filters kind elsewhere), or a pinned kind-free read's alias; an
+  unexercised pin fails. "Of its own" is enforced two ways. The predicate is
+  searched in the ref's own scope, the innermost subquery that holds it (a join
+  tree is skipped) cut to its `UNION`, `INTERSECT`, or `EXCEPT` arm, without the
+  nested subqueries that bind the alias again, so a reused alias name or another
+  arm's predicate satisfies nothing. And it must restrict, as far as the canary reads: a depth-zero `AND`
   conjunct of the `WHERE` or `ON` clause that holds the match, climbing out of
   boolean groups that are themselves conjuncts. A predicate that is an `OR` arm,
   under `NOT`, inside a function or `CASE`, directly in the select list, or
   tested with `IS`, `<>`, a cast, or a concatenation does not count. A new probed
   statement with an alias that lacks one goes red. Known limits, all latent (no
-  probed production statement uses them; the census of the 24 distinct probe
-  statements is the evidence): a correlated predicate inside a nested subquery
+  probed statement uses them): a correlated predicate inside a nested subquery
   (`NOT EXISTS`, `OR EXISTS`, a select-list scalar subquery, `LEFT JOIN LATERAL`)
   counts as the ref's own predicate although it does not restrict the ref's rows,
   and an `ON` predicate counts when the ref is the preserved side of a `LEFT` or
-  `FULL` join, where `ON` does not filter it. A correlated `EXISTS` conjunct is
+  `FULL` join, where `ON` does not filter it; and a reused alias the canary does
+  not read as a rebinding (a derived-table alias `(SELECT ...) fr`, a CTE read as
+  `FROM fr`, an inner `fact_records AS fact_records` under an unaliased outer
+  ref) lends its predicate to the outer ref. A correlated `EXISTS` conjunct is
   a real restriction and stays accepted. The canary reads only recorded
   statements, so it does not cover the waived capabilities (their full
   statements are never recorded) or the census, which sees fragments; that gap and

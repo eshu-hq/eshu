@@ -5,6 +5,7 @@ package audit
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -47,8 +48,6 @@ func kindPredicate(qualifier string) *regexp.Regexp {
 	return regexp.MustCompile(`(?i)` + column + `\s*(?:=\s*` + kindValue + `|=\s*any\s*\(\s*\$\d+(?:\s*::\s*[a-z_]+(?:\[\])?)?\s*\)|in\s*\(\s*` + kindValue + `(?:\s*,\s*` + kindValue + `)*\s*\))`)
 }
 
-var negatedPrefix = regexp.MustCompile(`(?i)\bnot\s*\(?\s*$`)
-
 // hasPositiveKindPredicate reports a recognized kind predicate in text that is a
 // conjunct of a WHERE or ON clause: not the operand of a NOT, not an arm of an OR,
 // not inside a function call or a CASE, and not the operand of IS, <>, a cast or a
@@ -63,121 +62,15 @@ func hasPositiveKindPredicate(qualifier, text string) bool {
 	return false
 }
 
-// clauseEndWords end a WHERE or ON clause at its own depth.
-var clauseEndWords = map[string]struct{}{
-	"group": {}, "order": {}, "limit": {}, "offset": {}, "having": {}, "window": {}, "union": {}, "intersect": {},
-	"except": {}, "join": {}, "left": {}, "right": {}, "inner": {}, "cross": {}, "full": {}, "natural": {},
-	"where": {}, "on": {}, "returning": {}, "for": {}, "fetch": {}, "using": {},
-}
-
-// restrictsRows reports whether the predicate at text[start:end] is a depth-zero
-// AND conjunct of the WHERE or ON clause that holds it, climbing out of boolean
-// groups that are themselves conjuncts.
-func restrictsRows(text string, start, end int) bool {
-	for {
-		// What follows the predicate, or the group that holds it, must not test or
-		// transform its truth value.
-		if next := skipSpaces(text, end); next < len(text) {
-			rest := strings.ToLower(text[next:min(len(text), next+4)])
-			if strings.HasPrefix(rest, "is ") || strings.HasPrefix(rest, "<>") || strings.HasPrefix(rest, "!=") ||
-				strings.HasPrefix(rest, "=") || strings.HasPrefix(rest, "::") || strings.HasPrefix(rest, "||") {
-				return false
-			}
-		}
-		left, openAt, ok := clauseStart(text, start)
-		if !ok {
-			return false
-		}
-		right, closeAt := clauseEnd(text, end)
-		if hasDepthZeroOr(text, left, right) {
-			return false
-		}
-		if openAt < 0 {
-			return true
-		}
-		// The predicate sits in a parenthesized group: it must be a boolean group
-		// (after AND, WHERE, ON, and the like) that is itself a conjunct.
-		if !booleanContext(text, openAt) || closeAt < 0 {
-			return false
-		}
-		if negatedPrefix.MatchString(text[:openAt]) {
-			return false
-		}
-		start, end = openAt, closeAt+1
-	}
-}
-
-// clauseStart scans left from start at the predicate's own depth. It returns the
-// start of the clause text, the "(" that opens an enclosing group (or -1 when the
-// clause keyword WHERE or ON was reached), and false when a word that is not a
-// WHERE or ON clause (SELECT, FROM, WHEN, CASE, and the like) comes first.
-func clauseStart(text string, start int) (left, open int, ok bool) {
-	depth := 0
-	for i := start - 1; i >= 0; i-- {
-		switch text[i] {
-		case ')':
-			depth++
-		case '(':
-			if depth > 0 {
-				depth--
-				continue
-			}
-			return i + 1, i, true
-		default:
-			if depth != 0 || !isWordByte(text[i]) || (i > 0 && isWordByte(text[i-1])) {
-				continue
-			}
-			word := strings.ToLower(wordAt(text, i, len(text)))
-			switch word {
-			case "where", "on":
-				return i + len(word), -1, true
-			case "and", "or", "not":
-			case "select", "from", "join", "when", "then", "else", "case", "having", "group", "order", "limit", "union", "with":
-				return 0, -1, false
-			}
-		}
-	}
-	return 0, -1, false
-}
-
-// clauseEnd scans right from end at the predicate's own depth to the word that
-// ends the clause, the ")" that closes the enclosing group, or the end of text.
-func clauseEnd(text string, end int) (right, closeAt int) {
-	depth := 0
-	for i := end; i < len(text); i++ {
-		switch text[i] {
-		case '(':
-			depth++
-		case ')':
-			if depth == 0 {
-				return i, i
-			}
-			depth--
-		default:
-			if depth == 0 && isWordStart(text, i) {
-				word := wordAt(text, i, len(text))
-				if _, ends := clauseEndWords[strings.ToLower(word)]; ends {
-					return i, -1
-				}
-				i += len(word) - 1
-			}
-		}
-	}
-	return len(text), -1
-}
-
-// hasDepthZeroOr reports an OR at depth zero of text[lo:hi].
-func hasDepthZeroOr(text string, lo, hi int) bool {
-	return len((&evaluator{text: text, dead: &[]span{}}).split(lo, hi, "or")) > 1
-}
-
 // KindlessFactRecordsAliases returns the live fact_records aliases of sql that
 // carry no recognized positive kind predicate of their own. The predicate is
 // searched in the ref's own scope: the innermost parenthesized subquery that holds
 // it (a parenthesized join tree is skipped, since its WHERE sits outside), cut to
-// the set-operator arm that holds the ref. A reused alias name elsewhere in the
-// statement therefore satisfies nothing. A statement the scrub or the dead-branch
-// pass cannot read returns an error.
+// the set-operator arm that holds the ref, with each nested subquery and CTE
+// body that does not hold the ref and binds its alias again blanked
+// (blankNestedSubqueries). A reused alias name elsewhere in the statement
+// therefore satisfies nothing. A statement the scrub or the dead-branch pass
+// cannot read returns an error.
 func KindlessFactRecordsAliases(sql string) ([]string, error) {
 	clean, masked, err := scrub(sql)
 	if err != nil {
@@ -188,6 +81,7 @@ func KindlessFactRecordsAliases(sql string) ([]string, error) {
 		return nil, err
 	}
 	clean, masked = blankSpans(clean, dead), blankSpans(masked, dead)
+	patterns, _ := resolveKindPatterns(clean, masked)
 	var kindless []string
 	for _, loc := range factRecordsRef.FindAllStringSubmatchIndex(masked, -1) {
 		if loc[3] < len(masked) && masked[loc[3]] == '.' {
@@ -205,17 +99,96 @@ func KindlessFactRecordsAliases(sql string) ([]string, error) {
 		if qualifier == "" {
 			qualifier = "fact_records"
 		}
-		if hasPositiveKindPredicate(qualifier, clean[lo:hi]) {
+		// A nested subquery or CTE body the ref is not in, and that binds the
+		// same name again, is another scope: its predicate on that name is
+		// the inner ref's, not this one's. A correlated subquery that only
+		// reads this ref's columns keeps them.
+		judged, nested := blankNestedSubqueries(clean, masked, lo, hi, loc[0], alias)
+		if hasPositiveKindPredicate(qualifier, judged[lo:hi]) {
 			continue
 		}
 		// An unaliased ref may also carry a bare fact_kind in its scope.
-		if alias == "" && hasPositiveKindPredicate("", clean[lo:hi]) {
+		if alias == "" && hasPositiveKindPredicate("", judged[lo:hi]) {
+			continue
+		}
+		// A LIKE the classifier resolved against the registry is the ref's own
+		// kind predicate when it qualifies the ref and lies in its scope.
+		if slices.ContainsFunc(patterns, func(p kindPattern) bool {
+			return p.start >= lo && p.end <= hi && !inAnySpan(nested, p.start) &&
+				(p.qualifier == qualifier || (alias == "" && p.qualifier == ""))
+		}) {
 			continue
 		}
 		kindless = append(kindless, qualifier)
 	}
 	sort.Strings(kindless)
 	return kindless, nil
+}
+
+// blankNestedSubqueries returns clean with every parenthesized subquery inside
+// [lo, hi) that does not hold pos and binds alias again blanked to spaces, and
+// those spans. An empty alias is an unaliased fact_records ref, rebound by an
+// unaliased fact_records ref inside. masked locates the parentheses, so one
+// inside a literal never counts.
+func blankNestedSubqueries(clean, masked string, lo, hi, pos int, alias string) (string, []span) {
+	out := []byte(clean)
+	var nested []span
+	for i := lo; i < hi; i++ {
+		if masked[i] != '(' {
+			continue
+		}
+		closeAt := closeOf(masked, i)
+		if closeAt < 0 || closeAt >= hi {
+			closeAt = hi - 1
+		}
+		if (pos > i && pos < closeAt) || !opensSubquery(masked, i) || !rebinds(masked[i:closeAt+1], alias) {
+			continue
+		}
+		for j := i; j <= closeAt; j++ {
+			if out[j] != '\n' {
+				out[j] = ' '
+			}
+		}
+		nested = append(nested, span{i, closeAt + 1})
+		i = closeAt
+	}
+	return string(out), nested
+}
+
+// rebinds reports whether text binds alias as a FROM or JOIN item's alias,
+// or, for an empty alias, holds an unaliased fact_records ref.
+func rebinds(text, alias string) bool {
+	if alias == "" {
+		for _, loc := range factRecordsRef.FindAllStringSubmatchIndex(text, -1) {
+			if loc[3] < len(text) && text[loc[3]] == '.' {
+				continue
+			}
+			inner := ""
+			if loc[4] >= 0 {
+				inner = strings.ToLower(text[loc[4]:loc[5]])
+			}
+			if _, stop := aliasStopWords[inner]; stop || inner == "" {
+				return true
+			}
+		}
+		return false
+	}
+	name := regexp.QuoteMeta(alias)
+	// A FROM, JOIN, or list item, or the first item of a parenthesized join
+	// tree; a bare "(" would also match the select list of (SELECT fr.x.
+	binding := regexp.MustCompile(`(?i)(?:\bfrom|\bjoin|,)\s*(?:only\s+)?[a-z_][a-z0-9_.]*\s+(?:as\s+)?` + name + `\b|` +
+		`\(\s*(?:only\s+)?[a-z_][a-z0-9_.]*\s+(?:as\s+)?` + name + `\s+(?:join|left|right|inner|cross|full|natural)\b`)
+	return binding.MatchString(text)
+}
+
+// inAnySpan reports whether at falls inside one of spans.
+func inAnySpan(spans []span, at int) bool {
+	for _, s := range spans {
+		if at >= s.start && at < s.end {
+			return true
+		}
+	}
+	return false
 }
 
 // scopeArm returns the span a ref at pos is judged in: the innermost
@@ -245,23 +218,4 @@ func scopeArm(text string, pos int) (int, int) {
 		}
 	}
 	return lo, hi
-}
-
-// openingParen returns the index of the innermost "(" before at that is still
-// open at at, or -1.
-func openingParen(text string, at int) int {
-	depth := 0
-	for i := at - 1; i >= 0; i-- {
-		switch text[i] {
-		case ')':
-			depth++
-		case '(':
-			if depth > 0 {
-				depth--
-				continue
-			}
-			return i
-		}
-	}
-	return -1
 }

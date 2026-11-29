@@ -94,6 +94,46 @@ func TestToolReplayRuleCatchesEachPlantedFailure(t *testing.T) {
 	}
 }
 
+// TestReplayBlockJudgesEachCapabilityAsAWhole is the seeded pair for
+// replayBlockedCapabilities. The replay rule is per route, so a capability
+// whose route has one shape that reads nothing beside shapes that read its
+// declared stores passes; it must not read as blocked. A capability whose
+// every shape of a route reads nothing, or whose shape reads an undeclared
+// store, still does.
+func TestReplayBlockJudgesEachCapabilityAsAWhole(t *testing.T) {
+	declared := map[string][]string{"cap.mixed": {audit.StoreGraph}, "cap.silent": {audit.StoreGraph}, "cap.undeclared": {audit.StoreGraph}}
+	reads := func(capability string, stores ...string) toolReplay {
+		used := audit.Used{Stores: map[string]string{}}
+		for _, store := range stores {
+			used.Stores[store] = "planted"
+		}
+		return toolReplay{capability: capability, tool: "t", method: "POST", pattern: "POST /a", served: true, reads: 1, used: used}
+	}
+	silent := func(capability string) toolReplay {
+		return toolReplay{capability: capability, tool: "t", method: "POST", pattern: "POST /a", served: true}
+	}
+	blocked := replayBlockedCapabilities(declared, []toolReplay{
+		reads("cap.mixed", audit.StoreGraph), silent("cap.mixed"),
+		silent("cap.silent"), silent("cap.silent"),
+		reads("cap.undeclared", audit.StoreContentSearch),
+	}, nil)
+	if blocked["cap.mixed"] {
+		t.Error("RED: a capability with one zero-read shape beside declared reads on the same route reads as blocked")
+	}
+	if !blocked["cap.silent"] {
+		t.Error("RED: a capability whose every shape of a route reads nothing does not read as blocked")
+	}
+	if !blocked["cap.undeclared"] {
+		t.Error("RED: a capability whose replay reads an undeclared store does not read as blocked")
+	}
+	// An exemption belongs to its own capability: one planted for another
+	// capability, whose replays are not in the set, blocks nothing here.
+	other := map[string]map[string]string{"cap.other": {"t POST /x": "planted: validation refuses every shape"}}
+	if blocked := replayBlockedCapabilities(declared, []toolReplay{reads("cap.mixed", audit.StoreGraph)}, other); blocked["cap.mixed"] {
+		t.Error("RED: another capability's exemption marked cap.mixed blocked")
+	}
+}
+
 // TestAuditCatchesTheNameSelectorDeclarations is the seeded RED/GREEN pair for
 // the graph each name-selector capability now declares, from its handler
 // probes alone (the name-selector variants of withNameSelector): it fails
@@ -119,8 +159,9 @@ func TestAuditCatchesTheNameSelectorDeclarations(t *testing.T) {
 // which the source credits to the partial platform_impact.context_overview:
 // the route is required of drilldown, and is not once a credited capability's
 // counted probes drive it. Dropping drilldown's partial entry then fails on
-// that route, and a topic-shape partial entry reads as stale without its
-// replay block.
+// that route. A partial entry planted on a capability whose every route is
+// probed (platform_impact.change_surface) reads as stale unless its replay is
+// blocked.
 func TestRouteGuardRequiresAToolRouteCreditedOnlyToAWaivedCapability(t *testing.T) {
 	const drilldown, overview = "relationship_evidence.drilldown", "platform_impact.context_overview"
 	const contextRoute = "GET /api/v0/repositories/{repo_id}/context"
@@ -144,12 +185,15 @@ func TestRouteGuardRequiresAToolRouteCreditedOnlyToAWaivedCapability(t *testing.
 		t.Errorf("RED: dropping %s's partial entry: want %q, got %v", drilldown, want, got)
 	}
 	const changeSurface = "platform_impact.change_surface"
-	if !blocked[changeSurface] {
-		t.Fatalf("RED: %s's topic-shape replay no longer fails; drop its partial entry", changeSurface)
-	}
+	planted := maps.Clone(partialHandlerCapabilities)
+	planted[changeSurface] = "planted: a request shape the classifier misreads"
 	stale := changeSurface + ": every route is probed"
-	if got := routeCoverageProblems(required, toolServedRoutes(t), probed, partialHandlerCapabilities, routeCoverageAllowances(), nil); !slices.ContainsFunc(got,
-		func(p string) bool { return strings.HasPrefix(p, stale) }) {
-		t.Errorf("RED: without its replay block %s should read as stale; got %v", changeSurface, got)
+	isStale := func(p string) bool { return strings.HasPrefix(p, stale) }
+	served := toolServedRoutes(t)
+	if got := routeCoverageProblems(required, served, probed, planted, routeCoverageAllowances(), map[string]bool{changeSurface: true}); slices.ContainsFunc(got, isStale) {
+		t.Errorf("GREEN: a partial entry whose replay is blocked reads as stale: %v", got)
+	}
+	if got := routeCoverageProblems(required, served, probed, planted, routeCoverageAllowances(), blocked); !slices.ContainsFunc(got, isStale) {
+		t.Errorf("RED: without a replay block the planted %s entry should read as stale; got %v", changeSurface, got)
 	}
 }

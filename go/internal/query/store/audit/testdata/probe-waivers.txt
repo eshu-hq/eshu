@@ -31,14 +31,11 @@ operations.pipeline_status
 operations.status
 operator.delta_union_completeness.check
 operator.repository_catalog.lookup
-platform_impact.change_surface
 platform_impact.cloud_resource_list
 platform_impact.container_image_tag_history
 platform_impact.context_overview
 platform_impact.deployment_chain
 platform_impact.deployment_config_influence
-platform_impact.developer_change_plan
-platform_impact.pre_change
 platform_metrics.timeseries
 query.investigation_workflows
 query.playbooks

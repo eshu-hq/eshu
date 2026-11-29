@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package audit
+
+import "strings"
+
+// Kind-free reads (R2 of the arbiter ruling on
+// operator.delta_union_completeness.check, #10880). A fact_records read that
+// restricts no fact_kind reads every kind, so it reads both the collector and
+// the reducer store. The classifier attributes both tokens only to a pinned
+// read: an unpinned read with no resolvable kind stays unresolved, so a kind
+// predicate the classifier cannot see never turns into a silent pass.
+
+// kindFreeRead pins one fact_records read that restricts no kind on purpose.
+type kindFreeRead struct {
+	// statement is a whitespace-normalized fragment that identifies the
+	// statement, as normalizeSpace writes it. It is matched against the
+	// masked statement, so it holds SQL only: no comment and no string
+	// literal content.
+	statement string
+	// alias is the fact_records alias that carries no kind predicate; the
+	// kind canary accepts it in a statement where the pin applied.
+	alias string
+	// reason says why the read needs rows of every kind.
+	reason string
+}
+
+// kindFreeReads is the pinned list of kind-free reads. Each entry needs a
+// reason, and the kind canary fails on an entry no probe exercises.
+var kindFreeReads = []kindFreeRead{}
+
+// everyKindEvidence marks the evidence of a pinned kind-free read.
+const everyKindEvidence = " [no fact_kind restriction: every kind]"
+
+// normalizeSpace collapses every run of whitespace in sql to one space.
+func normalizeSpace(sql string) string { return strings.Join(strings.Fields(sql), " ") }
+
+// pinnedKindFree reports whether one of pins identifies the masked statement
+// and every fact_kind word in it sits in a projection, so the statement names
+// no kind and restricts none. Matching the masked text keeps a fragment that
+// appears only in a comment or a string literal from applying the pin. The
+// caller has already found no read kind and no kind problem; a fact_kind word
+// in a WHERE or ON clause (a cast, a COLLATE, any form the classifier cannot
+// read) keeps the read unresolved, pinned or not.
+func pinnedKindFree(pins []kindFreeRead, masked string) bool {
+	for _, loc := range factKindWord.FindAllStringIndex(masked, -1) {
+		if !inProjection(masked, kindColumnStart(masked, loc[0])) {
+			return false
+		}
+	}
+	normalized := normalizeSpace(masked)
+	for _, pin := range pins {
+		if strings.Contains(normalized, pin.statement) {
+			return true
+		}
+	}
+	return false
+}
+
+// noKindReason is the unresolved reason for a fact_records read with no
+// resolvable kind. It names the two ways out.
+const noKindReason = "fact_records read with no resolvable fact_kind; add a kind predicate, " +
+	"or, when the read needs rows of every kind, pin it in kindFreeReads with a reason"

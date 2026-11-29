@@ -5,6 +5,7 @@ package audit_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -15,7 +16,10 @@ import (
 // kind predicate on purpose, keyed by a fragment that identifies the statement
 // and the alias. Each is a join-back that re-reads, by fact_id, rows the same
 // statement already selected under its own reducer-kind filter.
-var kindJoinBacks = []struct{ statement, alias, reason string }{
+// kindJoinBack pins one fact_records alias that re-reads rows by fact_id.
+type kindJoinBack struct{ statement, alias, reason string }
+
+var kindJoinBacks = []kindJoinBack{
 	{
 		"JOIN fact_records AS source ON source.fact_id = page.fact_id", "source",
 		"re-reads the page's rows by fact_id; page.fact_id comes from source_candidates, which filters fact_kind = $1",
@@ -32,53 +36,79 @@ var kindJoinBacks = []struct{ statement, alias, reason string }{
 
 func normalized(sql string) string { return strings.Join(strings.Fields(sql), " ") }
 
+// canaryStatement is one recorded statement and the probe that issued it.
+type canaryStatement struct {
+	label, sql string
+	args       []any
+}
+
 // TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate is the kind canary
 // over the real statements: every live fact_records alias a probe records has a
-// recognized positive kind predicate, except the pinned join-backs, and every
-// pinned join-back is still exercised.
+// recognized positive kind predicate, except the pinned join-backs and the
+// pinned kind-free reads, and every pin is still exercised.
 func TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate(t *testing.T) {
-	used := map[string]bool{}
-	type recorded struct {
-		capability, variant string
-		statements          []audit.Statement
-	}
-	var all []recorded
+	var all []canaryStatement
 	for _, p := range probes() {
 		recorder := &audit.Recorder{}
 		p.run(context.Background(), recorder)
-		all = append(all, recorded{p.capability, p.variant, recorder.Statements()})
+		for _, statement := range recorder.Statements() {
+			all = append(all, canaryStatement{p.capability + " / " + p.variant, statement.SQL, statement.Args})
+		}
 	}
 	for _, p := range handlerProbes() {
 		sql := &audit.Recorder{}
 		p.run(context.Background(), sql, &audit.GraphRecorder{})
-		all = append(all, recorded{p.capability, p.variant, sql.Statements()})
+		for _, statement := range sql.Statements() {
+			all = append(all, canaryStatement{p.capability + " / " + p.variant, statement.SQL, statement.Args})
+		}
 	}
-	for _, p := range all {
-		for _, statement := range p.statements {
-			aliases, err := audit.KindlessFactRecordsAliases(statement.SQL)
-			if err != nil {
-				t.Errorf("%s / %s: canary cannot read a statement: %v", p.capability, p.variant, err)
-				continue
+	for _, problem := range kindCanaryProblems(all, kindJoinBacks, audit.KindFreeReads()) {
+		t.Error(problem)
+	}
+}
+
+// kindCanaryProblems is the canary rule as a pure function, so the seeded test
+// can plant pins: a kindless alias that neither a join-back nor a kind-free pin
+// accepts, and a pin that no statement exercises.
+func kindCanaryProblems(statements []canaryStatement, joinBacks []kindJoinBack, kindFree []audit.KindFreeRead) []string {
+	var problems []string
+	usedJoinBack, usedPin := map[int]bool{}, map[int]bool{}
+	for _, statement := range statements {
+		aliases, err := audit.KindlessFactRecordsAliases(statement.sql)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("%s: canary cannot read a statement: %v", statement.label, err))
+			continue
+		}
+		for _, alias := range aliases {
+			allowed := false
+			for i, joinBack := range joinBacks {
+				if alias == joinBack.alias && strings.Contains(normalized(statement.sql), joinBack.statement) {
+					allowed, usedJoinBack[i] = true, true
+				}
 			}
-			for _, alias := range aliases {
-				allowed := false
-				for i, joinBack := range kindJoinBacks {
-					if alias == joinBack.alias && strings.Contains(normalized(statement.SQL), joinBack.statement) {
-						allowed, used[kindJoinBacks[i].statement] = true, true
-					}
+			for i, pin := range kindFree {
+				if alias == pin.Alias() && pin.AppliedTo(audit.Statement{SQL: statement.sql, Args: statement.args}) {
+					allowed, usedPin[i] = true, true
 				}
-				if !allowed {
-					t.Errorf("%s / %s: fact_records alias %q has no recognized kind predicate (=, IN, = ANY($n)) of its own: %s",
-						p.capability, p.variant, alias, strings.TrimSpace(statement.SQL)[:min(100, len(strings.TrimSpace(statement.SQL)))])
-				}
+			}
+			if !allowed {
+				text := strings.TrimSpace(statement.sql)
+				problems = append(problems, fmt.Sprintf("%s: fact_records alias %q has no recognized kind predicate (=, IN, = ANY($n)) of its own: %s",
+					statement.label, alias, text[:min(100, len(text))]))
 			}
 		}
 	}
-	for _, joinBack := range kindJoinBacks {
-		if !used[joinBack.statement] {
-			t.Errorf("pinned join-back %q (%s) is no longer exercised: delete the allowlist entry", joinBack.alias, joinBack.statement)
+	for i, joinBack := range joinBacks {
+		if !usedJoinBack[i] {
+			problems = append(problems, fmt.Sprintf("pinned join-back %q (%s) is no longer exercised: delete the allowlist entry", joinBack.alias, joinBack.statement))
 		}
 	}
+	for i, pin := range kindFree {
+		if !usedPin[i] {
+			problems = append(problems, fmt.Sprintf("pinned kind-free read %q (%s) is no longer exercised: delete the kindFreeReads entry", pin.Alias(), pin.Statement()))
+		}
+	}
+	return problems
 }
 
 // TestKindCanaryRejectsEveryHiddenKindForm is the seeded RED set: each form

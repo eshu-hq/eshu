@@ -307,10 +307,28 @@ func inScope(spans []span, pos int) bool {
 
 var recursiveWith = regexp.MustCompile(`(?i)^with\s+recursive\b`)
 
+// contentStoreRelations are the content tables the schema creates. A CTE whose
+// name is one of them shadows the content store; a CTE whose name only starts
+// with content_ (the code-topic statement's content_pool) is a local binding.
+// TestContentStoreRelationsMatchTheSchema keeps the list equal to the content_
+// relations under storage/postgres, so a new content table cannot go unlisted.
+var contentStoreRelations = map[string]struct{}{
+	"content_entities":                {},
+	"content_file_ref_delta_bases":    {},
+	"content_file_ref_deltas":         {},
+	"content_file_references":         {},
+	"content_file_secret_lines":       {},
+	"content_file_secret_lines_state": {},
+	"content_files":                   {},
+	"content_substring_index_state":   {},
+}
+
 // shadowsStore reports a CTE name that a reader could take for a store.
 func shadowsStore(name string) bool {
-	if name == factRecordsTable || isSystemCatalog(name) || strings.HasPrefix(name, "content_") ||
-		strings.HasPrefix(name, "eshu_search_") {
+	if name == factRecordsTable || isSystemCatalog(name) || strings.HasPrefix(name, "eshu_search_") {
+		return true
+	}
+	if _, ok := contentStoreRelations[name]; ok {
 		return true
 	}
 	if _, ok := relationAliases[name]; ok {

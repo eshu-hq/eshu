@@ -403,10 +403,26 @@ func shapeBlockedCapabilities(t *testing.T, declared map[string][]string) map[st
 	for capability := range partialHandlerCapabilities {
 		partial[capability] = true
 	}
+	return replayBlockedCapabilities(declared, toolReplays(t, partial), toolReplayExemptions)
+}
+
+// replayBlockedCapabilities returns the capabilities whose replays fail the
+// replay rule against their declaration and their own exemptions. The rule is
+// judged over all of one capability's replays together, as the honesty test
+// judges them: its zero-read check is per route, so one shape that reads
+// nothing beside shapes that read is not a failure.
+func replayBlockedCapabilities(declared map[string][]string, replays []toolReplay, exempt map[string]map[string]string) map[string]bool {
+	byCapability := map[string][]toolReplay{}
+	for _, r := range replays {
+		byCapability[r.capability] = append(byCapability[r.capability], r)
+	}
 	blocked := map[string]bool{}
-	for _, r := range toolReplays(t, partial) {
-		if len(toolReplayProblems(declared, []toolReplay{r}, nil)) > 0 {
-			blocked[r.capability] = true
+	for capability, group := range byCapability {
+		// Only the group's own exemptions apply: toolReplayProblems reports
+		// an exemption of a capability absent from the group as stale.
+		own := map[string]map[string]string{capability: exempt[capability]}
+		if len(toolReplayProblems(declared, group, own)) > 0 {
+			blocked[capability] = true
 		}
 	}
 	return blocked
