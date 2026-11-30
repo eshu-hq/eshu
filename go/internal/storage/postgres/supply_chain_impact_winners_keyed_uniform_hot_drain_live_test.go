@@ -26,7 +26,7 @@ import (
 // inventory.json and rides a scheduled (non-blocking) ledger row. The
 // enrollment guard carries the matching held-out exemption, locked to this
 // exact name: re-enrolling it without removing the exemption fails the
-// guard, and landing the lever without re-enrolling it fails too.
+// guard.
 const (
 	// uniformHotPreLeverAdmitted is the pinned pre-lever binding
 	// admission: 45 idents at 225 scanned/ident against the 10k
