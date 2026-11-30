@@ -158,7 +158,7 @@ func (s PostgresIncidentContextStore) readIncidentObservedPagerDutyRouting(
 		return nil, nil
 	}
 	access := querycontract.RepositoryAccessFilterFromContext(ctx)
-	if access.Scoped() && strings.TrimSpace(incident.ScopeID) == "" {
+	if access.Empty() || (access.Scoped() && strings.TrimSpace(incident.ScopeID) == "") {
 		return nil, nil
 	}
 	rows, err := s.queryIncidentContextRows(
@@ -189,7 +189,7 @@ func (s PostgresIncidentContextStore) readIncidentRoutingCoverageWarnings(
 	ctx context.Context,
 	incident model.IncidentContextIncident,
 ) ([]incidentRoutingCoverageWarning, error) {
-	if strings.TrimSpace(incident.ScopeID) == "" {
+	if strings.TrimSpace(incident.ScopeID) == "" || querycontract.RepositoryAccessFilterFromContext(ctx).Empty() {
 		return nil, nil
 	}
 	rows, err := s.queryIncidentContextRows(

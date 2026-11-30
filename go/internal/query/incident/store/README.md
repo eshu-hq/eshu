@@ -54,7 +54,9 @@ issue key. So:
   no related changes. The authorizer admitted the incident through its own
   service's repository edge.
 
-Out-of-grant slots report missing. Unscoped callers are unchanged.
+Out-of-grant slots report missing. A scoped caller with no grant reads
+nothing: the store answers not found before the anchor read, and each stage
+read also fails closed on its own. Unscoped callers are unchanged.
 
 ## PostgreSQL read access
 

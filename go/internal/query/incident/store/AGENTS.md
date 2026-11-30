@@ -79,7 +79,9 @@ later stages read evidence keyed by something else (`access.go`, #11848):
   related changes, because the authorizer admitted the incident through its
   own service.
 
-A scoped caller with no grant reads no runtime or declared-routing evidence.
+A scoped caller with no grant reads nothing: `ReadIncidentContext` answers
+not found before the anchor read, and every stage read also fails closed on
+its own (`empty_grant_test.go` pins each one).
 Never add a read here without binding or filtering the grant.
 Every direct incident SQL read uses the selected reader; injected catalog,
 CI/CD, and image ports must use the same guarded read boundary. A guard error

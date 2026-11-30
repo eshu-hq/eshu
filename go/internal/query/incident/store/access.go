@@ -41,6 +41,11 @@ import (
 //     work-item route's rule that a fact with no linked repository stays
 //     invisible to scoped tokens.
 //
+// A scoped caller with no grant reads nothing at all: ReadIncidentContext
+// answers not found before the anchor read (the handler already answers 404
+// for that caller), and every per-stage read also fails closed on its own so
+// a caller that skips the handler gate cannot leak evidence.
+//
 // Out-of-grant slots report missing. Unscoped callers (shared, admin, local)
 // read unchanged.
 
@@ -104,14 +109,17 @@ func declaredRoutingRowAllowed(repoID string, access querycontract.RepositoryAcc
 }
 
 // changeServiceAllowed reports whether the related-change read may run for
-// serviceID: always for an unscoped caller, and for a scoped caller only when
-// serviceID is the incident's own service.
+// serviceID: always for an unscoped caller, never for a scoped caller with no
+// grant, and otherwise only when serviceID is the incident's own service.
 func changeServiceAllowed(
 	serviceID string,
 	incident model.IncidentContextIncident,
 	access querycontract.RepositoryAccessFilter,
 ) bool {
-	return !access.Scoped() || strings.TrimSpace(serviceID) == strings.TrimSpace(incident.Service.ID)
+	if !access.Scoped() {
+		return true
+	}
+	return !access.Empty() && strings.TrimSpace(serviceID) == strings.TrimSpace(incident.Service.ID)
 }
 
 // observedRoutingRowAllowed keeps an observed PagerDuty service fact for a
