@@ -111,47 +111,27 @@ func TestSourceBackpressureS0SignalCost(t *testing.T) {
 		t.Fatalf("10x signal groups = %d, want %d", len(rows10x), sources10x+1)
 	}
 
-	// Existing-index variant: the shipped fact_work_items table already
-	// carries fact_work_items_reducer_source_claim_idx on the payload
-	// source expression (COALESCE(NULLIF(BTRIM(...)), 'unknown')). The
-	// probe below rewrites the prefilter in exactly those terms, so no
-	// new DDL is needed if it matches the custom-index timing.
+	// Partial claimable-source index variant (#11512): migration 378 adds
+	// fact_work_items_reducer_claimable_source_idx on the payload source
+	// expression (COALESCE(NULLIF(BTRIM(...)), 'unknown')) filtered to
+	// stage = 'reducer' AND status IN ('pending', 'retrying'). Both the
+	// grouped publication query and the bounded single-source probe drive
+	// their candidate_work scan from that narrow partial index.
 	if _, err := sqlConn.ExecContext(ctx, "ANALYZE fact_work_items"); err != nil {
 		t.Fatalf("analyze after 10x seed: %v", err)
 	}
 	indexedP50 := timeQuery(t, ctx, sqlConn, sourceClaimableSignalQuery, now, 25)
-	t.Logf("S0 10x-scale grouped (existing indexes only): p50=%s", indexedP50)
-	// Full-fidelity bounded probe: the shipped S1 consult shape
-	// (boundedSourceSignalQuery, derived from the grouped constant).
-	// Unlike the floor probe above it keeps the active-generation
-	// filter, so its timing is the shippable consult shape for one
-	// family source.
+	t.Logf("S0 10x-scale grouped (migration 378 partial index): p50=%s", indexedP50)
+	// Full-fidelity bounded probe: the shipped consult shape
+	// (boundedSourceSignalQuery, built by buildSourceClaimableSignalQuery).
+	// Unlike the floor probe above it keeps the active-generation filter,
+	// so its timing is the shippable consult shape for one family source.
 	fullFidelityProbe := boundedSourceSignalQuery()
 	fullP50 := timeQuerySingle(t, ctx, sqlConn, fullFidelityProbe, now, "s0-source-0", 25)
 	fullPlan := explainOne(t, ctx, sqlConn, fullFidelityProbe, now, s0ProbeParams(now, "s0-source-0")[1:]...)
 	t.Logf("S0 10x-scale full-fidelity per-source probe: p50=%s plan:\n%s", fullP50, fullPlan)
-
-	// Sargable form is the shipped builder verbatim: the prefilter is
-	// already spelled in the existing index's expression terms, so the
-	// planner drives the work scan from
-	// fact_work_items_reducer_source_claim_idx with no new DDL.
-	sargableProbe := fullFidelityProbe
-	sargP50 := timeQuerySingle(t, ctx, sqlConn, sargableProbe, now, "s0-source-0", 25)
-	sargPlan := explainOne(t, ctx, sqlConn, sargableProbe, now, s0ProbeParams(now, "s0-source-0")[1:]...)
-	t.Logf("S0 10x-scale sargable per-source probe: p50=%s plan:\n%s", sargP50, sargPlan)
-	for _, want := range rows10x {
-		var age float64
-		var depth, pastEngage, pastRelease int64
-		if err := sqlConn.QueryRowContext(ctx, sargableProbe, s0ProbeParams(now, want.source)...).Scan(&age, &depth, &pastEngage, &pastRelease); err != nil {
-			t.Fatalf("sargable probe for %s: %v", want.source, err)
-		}
-		if depth != want.depth || pastEngage != want.pastEngage || pastRelease != want.pastRelease {
-			t.Fatalf("sargable probe for %s = (depth %d, past engage %d, past release %d), want grouped (%d, %d, %d)",
-				want.source, depth, pastEngage, pastRelease, want.depth, want.pastEngage, want.pastRelease)
-		}
-	}
 	// Row-equivalence between the bounded probe and the grouped signal
-	// for every 10x source: the S1 consult must see the same numbers.
+	// for every 10x source: the consult must see the same numbers.
 	for _, want := range rows10x {
 		var age float64
 		var depth, pastEngage, pastRelease int64
@@ -183,11 +163,11 @@ WHERE work.stage = 'reducer'
 	// bounded probe must stay low-millisecond at 10x on the same
 	// fixture; the grouped text stays for the publication path only.
 	const s0Budget = 100 * time.Millisecond
-	if sargP50 > s0Budget {
-		t.Fatalf("S0 bounded 10x probe p50 = %s, exceeds %s", sargP50, s0Budget)
+	if fullP50 > s0Budget {
+		t.Fatalf("S0 bounded 10x probe p50 = %s, exceeds %s", fullP50, s0Budget)
 	}
-	t.Logf("S0 verdict: grouped p50=%s exceeds budget; bounded p50=%s within %s: S1 ships the bounded consult, grouped stays for publication",
-		signal10xP50, sargP50, s0Budget)
+	t.Logf("S0 verdict: grouped p50=%s; bounded p50=%s within %s: S1 ships the bounded consult, grouped stays for publication",
+		signal10xP50, fullP50, s0Budget)
 
 	// R4-3: the same budget over a populated wait table (an asserted cell and a
 	// logged worst-case cell with a plan assertion).

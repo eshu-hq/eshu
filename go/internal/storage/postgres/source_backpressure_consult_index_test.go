@@ -228,6 +228,10 @@ func explainForceGeneric(t *testing.T, ctx context.Context, sqlConn *sql.Conn, q
 		}
 		lines = append(lines, line)
 	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		t.Fatalf("force_generic explain rows: %v", err)
+	}
 	_ = rows.Close()
 	return strings.Join(lines, "\n")
 }

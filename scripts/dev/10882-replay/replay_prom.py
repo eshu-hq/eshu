@@ -17,9 +17,9 @@ from typing import Any
 _SERIES = re.compile(r"^([a-zA-Z_:][a-zA-Z0-9_:]*)(?:\{(.*)\})?\s+([-+0-9.eE]+|NaN|\+Inf)$")
 _LABEL = re.compile(r'([a-zA-Z_][a-zA-Z0-9_]*)="((?:[^"\\]|\\.)*)"')
 
-# The enablement gate edge: p50 at most 100 ms is judged on the le=0.1 bucket
-# count, not on an interpolation inside a bucket (telemetry/
-# instruments_source_consult.go).
+# The enablement gate and named p95-100ms alert edge: consult p95 at or below
+# 100 ms (#11512) is judged on the le=0.1 bucket count, not on an interpolation
+# inside a bucket (telemetry/instruments_source_consult.go).
 GATE_EDGE_S = 0.1
 
 
