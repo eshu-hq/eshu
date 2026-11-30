@@ -36,8 +36,11 @@ const (
 	// (SELECT EXISTS (...)): it answers one row of zero values.
 	ClassNoFrom
 	// ClassUngroupedAggregate has a depth-zero FROM and an aggregate call in
-	// its select list, with no window, GROUP BY, HAVING, LIMIT, OFFSET or set
-	// operator: it answers one row of zero values, as count(*) does.
+	// its select list, with no window, set-returning call, GROUP BY, HAVING,
+	// LIMIT, OFFSET or set operator: it answers one row of zero values, as
+	// count(*) does. A zero value can differ from what an empty database
+	// returns (COALESCE(bool_and(...), TRUE) is true there), and an EXISTS
+	// inside an aggregate stays false in the Found state.
 	ClassUngroupedAggregate
 )
 
@@ -186,7 +189,7 @@ func classifyBlock(text string, lo, hi int, ctes map[string]span, depth int) One
 		return ClassNoFrom
 	}
 	if calls.aggregate {
-		if calls.over || has("group", "having", "limit", "offset", "fetch") {
+		if calls.over || calls.setReturning || has("group", "having", "limit", "offset", "fetch") {
 			return ClassUndecided
 		}
 		return ClassUngroupedAggregate
