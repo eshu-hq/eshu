@@ -104,6 +104,11 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/repo_dependency_dead_letter_isolation_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL readiness proof"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/reducer_queue_workload_replay_live_test.go
     tag: ~
     class: dedicated_ci

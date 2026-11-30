@@ -3,14 +3,11 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11874 live PostgreSQL proofs: read-only dead-letter probe and replay outcome classification on fact_work_items with PK index-scan EXPLAIN (ANALYZE, BUFFERS), single- and two-worker head-of-line dead-letter isolation and recovery, and healthy-partition per-cycle probe overhead; untagged, bootstraps an isolated schema per test on a disposable PostgreSQL database
-//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
-
 import (
 	"context"
 	"database/sql"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -24,17 +21,29 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
+func openRepoDependencyDeadLetterLiveDB(t *testing.T) (*sql.DB, context.Context) {
+	t.Helper()
+	dsn := strings.TrimSpace(os.Getenv("ESHU_REDUCER_FAIRNESS_PROOF_DSN"))
+	if dsn == "" {
+		dsn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
+	}
+	optIn := strings.TrimSpace(os.Getenv("ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE"))
+	if optIn != "1" {
+		optIn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DISPOSABLE"))
+	}
+	if dsn == "" || optIn != "1" {
+		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN/DISPOSABLE=1 or ESHU_POSTGRES_DSN/DISPOSABLE=1")
+	}
+	database := openIsolatedBootstrapSchema(t, disposableAdminDSN(t, dsn), optIn, "repo_dep_dl")
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	t.Cleanup(cancel)
+	return database, ctx
+}
+
 // TestRepoDependencyDeadLetterQueueOutcomesAndExplainAgainstPostgres proves
-// #11874-D1 SQL semantics and query plan against real PostgreSQL:
-//   - IsWorkloadMaterializationDeadLettered is read-only and returns true
-//     exclusively for status = 'dead_letter'.
-//   - ReplayWorkloadMaterializationOutcome and
-//     ReplayWorkloadMaterializationForFenceOutcome classify dead_letter,
-//     superseded, failed, pending, and succeeded identically on fact_work_items.
-//   - EXPLAIN (ANALYZE, BUFFERS) on workloadMaterializationDeadLetteredQuery
-//     with 5,000 rows uses an index scan and never Seq Scan.
+// #11874-D1 read-only probe, replay outcomes, and PK index-scan EXPLAIN plan.
 func TestRepoDependencyDeadLetterQueueOutcomesAndExplainAgainstPostgres(t *testing.T) {
-	database, ctx := refinalizeRebuildResetLiveDB(t)
+	database, ctx := openRepoDependencyDeadLetterLiveDB(t)
 	suffix := testSuffix(t)
 	scopeID, generationID, _ := refinalizeResetScope(t, ctx, database, suffix)
 	entityKey := "repo:dl-outcome-" + suffix
@@ -214,11 +223,9 @@ func (q *countingDeadLetterLiveQueue) stats() (int, time.Duration) {
 }
 
 // TestRepoDependencyDeadLetterHealthyPartitionProbeOverheadAgainstPostgres
-// proves against live PostgreSQL that a healthy acceptance unit pays exactly
-// 1 dead-letter probe and 1 generation-freshness check per cycle (reduced from
-// 2 each via the per-cycle probe cache) and logs exact wall-clock overhead.
+// proves a healthy acceptance unit pays 1 dead-letter probe and 1 freshness check per cycle.
 func TestRepoDependencyDeadLetterHealthyPartitionProbeOverheadAgainstPostgres(t *testing.T) {
-	database, ctx := refinalizeRebuildResetLiveDB(t)
+	database, ctx := openRepoDependencyDeadLetterLiveDB(t)
 	suffix := testSuffix(t)
 	scopeID, genID, _ := refinalizeResetScope(t, ctx, database, suffix+"-healthy")
 	repoID := "repo:dl-healthy-" + suffix
@@ -301,16 +308,11 @@ func TestRepoDependencyDeadLetterHealthyPartitionProbeOverheadAgainstPostgres(t 
 }
 
 // TestRepoDependencyDeadLetterIsolationContentionAndRecoveryAgainstPostgres
-// proves #11874-D2 end-to-end against real PostgreSQL tables, partition leases,
-// acceptance-unit gates, and reducer queue rows:
-//   - Single-worker head-of-line isolation with 120 blocked rows (> BatchLimit=50)
-//     ahead of a healthy repository, verifying clean lease release and widening.
-//   - Multi-worker (Workers=2) real-Postgres lease contention and convergence
-//     after replaying the dead-lettered work item back to pending.
+// proves #11874-D2 head-of-line isolation, contention (workers 1 and 2), and recovery.
 func TestRepoDependencyDeadLetterIsolationContentionAndRecoveryAgainstPostgres(t *testing.T) {
 	for _, workers := range []int{1, 2} {
 		t.Run(fmt.Sprintf("workers_%d", workers), func(t *testing.T) {
-			database, ctx := refinalizeRebuildResetLiveDB(t)
+			database, ctx := openRepoDependencyDeadLetterLiveDB(t)
 			suffix := testSuffix(t)
 			scopeA, genA, _ := refinalizeResetScope(t, ctx, database, suffix+"-a")
 			scopeB, genB, _ := refinalizeResetScope(t, ctx, database, suffix+"-b")
@@ -459,8 +461,8 @@ func deadLetterLiveRunner(
 		GenerationFreshness:             NewGenerationFreshnessCheck(SQLDB{DB: database}),
 		Config: reducer.RepoDependencyProjectionRunnerConfig{
 			LeaseOwner:            "dl-live-runner-" + suffix,
-			PollInterval:          5 * time.Millisecond,
-			DeadLetterCooldown:    50 * time.Millisecond,
+			PollInterval:          50 * time.Millisecond,
+			DeadLetterCooldown:    500 * time.Millisecond,
 			LeaseTTL:              35 * time.Second,
 			CycleTimeout:          2 * time.Second,
 			GraphQuiescenceBudget: time.Millisecond,

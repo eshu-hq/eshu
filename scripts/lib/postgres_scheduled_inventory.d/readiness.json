@@ -36,5 +36,14 @@
     "tests": [
       "TestReducerContentionGateSharedEdgeTargetDeferralKeepsItsAttemptBudget"
     ]
+  },
+  "go/internal/storage/postgres/repo_dependency_dead_letter_isolation_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestRepoDependencyDeadLetterHealthyPartitionProbeOverheadAgainstPostgres",
+      "TestRepoDependencyDeadLetterIsolationContentionAndRecoveryAgainstPostgres",
+      "TestRepoDependencyDeadLetterQueueOutcomesAndExplainAgainstPostgres"
+    ]
   }
 }
