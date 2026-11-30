@@ -196,8 +196,10 @@ repository and scope grants cover; out-of-grant slots report missing:
   `live_routing` uses only observations from the incident's own PagerDuty
   scope, and `applied_routing` always reports missing (no grant names a
   Terraform state scope).
-- `pull_request` and `work_item` always report missing. Those reads match by
-  commit SHA and issue key across every repository.
+- `pull_request` and `work_item` bind the grant before the limit, so a scoped
+  caller sees only in-grant rows: pull requests through a live repository-fact
+  slug bridge, work items through a live same-scope, same-generation external
+  link on `provider_work_item_id`. Out-of-grant slots report missing; unscoped reads every row.
 - A `service_id` other than the incident's own service returns no related
   changes.
 - An ambiguous catalog link lists no candidates. Any `409 ambiguous` answer to a
