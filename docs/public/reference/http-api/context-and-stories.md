@@ -192,12 +192,20 @@ repository and scope grants cover; out-of-grant slots report missing:
   though in-grant evidence exists.
 - Terraform PagerDuty declarations in ungranted repositories are dropped from
   `intended_routing`.
+- `applied_routing` always reports missing for a scoped token. Its Terraform
+  state facts come from state scopes that no grant names.
+- `live_routing` uses only PagerDuty service observations from the
+  incident's own PagerDuty scope.
 - The pull-request and work-item slots always report missing for a scoped
   token. Those reads match by commit SHA and issue key across every repository.
 - An ambiguous service-catalog link lists no candidate entities.
+- When a scoped token omits `scope_id` and the incident ID matches more than
+  one provider scope, the `409 ambiguous` response keeps its message but
+  omits `details.candidates`.
 
 ```bash
-cd go && go test ./internal/query -run 'TestPostgresIncidentContextStoreReadsCollectedPagerDutyIncidentBySourceRecordID|TestPostgresIncidentContextStoreReturnsAmbiguousSourceRecordMatches|TestIncidentContext(ChangeCandidateQueryCastsServiceIDParameter|ChangeCandidateQueryCastsNullableTimeParametersEverywhere|QueriesStayBoundedToActiveFacts|HandlerUsesBoundedStore|HandlerReturnsAmbiguousCandidates|HandlerRequiresIncidentIDAndLimit|RuntimeQueriesStayBoundedToExplicitEvidence)' -count=1
+cd go && go test ./internal/query/incident/store -run 'TestPostgresIncidentContextStoreReadsCollectedPagerDutyIncidentBySourceRecordID|TestPostgresIncidentContextStoreReturnsAmbiguousSourceRecordMatches' -count=1
+cd go && go test ./internal/query/incident -run 'TestIncidentContext(ChangeCandidateQueryCastsServiceIDParameter|ChangeCandidateQueryCastsNullableTimeParametersEverywhere|QueriesStayBoundedToActiveFacts|HandlerUsesBoundedStore|HandlerReturnsAmbiguousCandidates|HandlerRequiresIncidentIDAndLimit|RuntimeQueriesStayBoundedToExplicitEvidence)' -count=1
 cd go && go test ./internal/mcp -run 'TestResolveRouteMapsIncidentContextToBoundedQuery|TestDispatchToolIncidentContextReturnsStructuredEnvelopeData' -count=1
 cd go && go test ./internal/storage/postgres -run TestFactRecordSchemaIncludesIncidentContextSourceRecordFallbackIndex -count=1
 ```

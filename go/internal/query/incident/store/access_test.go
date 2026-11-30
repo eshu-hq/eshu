@@ -136,3 +136,53 @@ func TestIncidentDeclaredRoutingEmptyScopedGrantReadsNothing(t *testing.T) {
 		t.Fatalf("queries = %d, want 0", len(recorder.queries))
 	}
 }
+
+// TestIncidentObservedRoutingStaysInAnchorScope covers review F6 at the
+// store: a scoped caller keeps only observed PagerDuty facts from the
+// incident anchor's scope, and an anchor with no scope reads nothing.
+func TestIncidentObservedRoutingStaysInAnchorScope(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	payload := []byte(`{"provider":"pagerduty","source_class":"observed","source_kind":"pagerduty_api","outcome":"exact",` +
+		`"resource_class":"service","provider_object_id":"PSVC1","scope_id":"x","declared_match_state":"matched",` +
+		`"redaction_state":"none","service_id":"PSVC1"}`)
+	rows := [][]driver.Value{
+		{"observed-own", "pd:own", "g", "observed", "u", "observed-own", observedAt, "1.0.0", payload},
+		{"observed-other", "pd:other", "g", "observed", "u", "observed-other", observedAt, "1.0.0", payload},
+	}
+	for _, tc := range []struct {
+		name        string
+		ctx         context.Context
+		anchorScope string
+		want        []string
+		wantQueries int
+	}{
+		{name: "unscoped", ctx: context.Background(), anchorScope: "pd:own", want: []string{"observed-own", "observed-other"}, wantQueries: 1},
+		{name: "scoped", ctx: scopedRuntimeContext([]string{"repo-a"}, nil), anchorScope: "pd:own", want: []string{"observed-own"}, wantQueries: 1},
+		{name: "scoped without anchor scope", ctx: scopedRuntimeContext([]string{"repo-a"}, nil), want: []string{}, wantQueries: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			db, recorder := openIncidentContextStoreTestDB(t, []incidentContextStoreQueryResult{{
+				match: "incident_routing.observed_pagerduty_service", columns: incidentContextFactColumns(), rows: rows,
+			}})
+			incident := model.IncidentContextIncident{ScopeID: tc.anchorScope}
+			incident.Service.ID = "PSVC1"
+			got, err := NewStore(db).readIncidentObservedPagerDutyRouting(tc.ctx, incident)
+			if err != nil {
+				t.Fatalf("readIncidentObservedPagerDutyRouting() error = %v", err)
+			}
+			ids := make([]string, 0, len(got))
+			for _, item := range got {
+				ids = append(ids, item.FactID)
+			}
+			if !reflect.DeepEqual(ids, tc.want) {
+				t.Fatalf("observed = %v, want %v", ids, tc.want)
+			}
+			if len(recorder.queries) != tc.wantQueries {
+				t.Fatalf("queries = %d, want %d", len(recorder.queries), tc.wantQueries)
+			}
+		})
+	}
+}

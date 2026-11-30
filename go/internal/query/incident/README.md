@@ -42,3 +42,7 @@ stale or timed-out reader answers the retryable 503 with `Retry-After`), then
 `499` when the caller canceled the request. A missing incident answers 404
 with the `model.ErrIncidentContextNotFound` text, not a wrapped error's text;
 the ambiguous 409 keeps its caller-input text.
+
+The ambiguous 409 lists `details.candidates` (other provider scopes, their
+services, and source URLs) only to unscoped callers. A scoped caller gets the
+code and message without candidates (#11848).

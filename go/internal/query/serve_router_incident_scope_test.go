@@ -89,7 +89,7 @@ func requireBodyOmits(t *testing.T, body string, values ...string) {
 	}
 }
 
-const scopedIncidentQuery = "provider=pagerduty&scope_id=pagerduty:account:prod"
+const scopedIncidentQuery = "provider=pagerduty&scope_id=" + testutil.IncidentAnchorScopeID
 
 // TestCoreRouterIncidentContextScopedRuntimeDoesNotLeakOtherRepository is the
 // #11848 review F1 regression: a scoped caller granted only the incident's

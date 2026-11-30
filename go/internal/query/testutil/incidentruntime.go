@@ -15,9 +15,11 @@ import (
 // whose PagerDuty service URL matches catalog operational links. The answers
 // below route the incident store's direct reads plus its injected catalog,
 // container image and CI/CD sub-store reads, the review stage's pull-request
-// and work-item reads, and the declared PagerDuty routing read. Every other
-// read (timeline, changes, applied and observed routing, work-item metadata)
-// gets the routed driver's empty answer.
+// and work-item reads, and the declared, applied and observed PagerDuty
+// routing reads (the applied row lives in an ungranted Terraform state scope;
+// one observed row comes from another PagerDuty account scope and one from
+// the incident's own). Every other read (timeline, changes, coverage
+// warnings, work-item metadata) gets the routed driver's empty answer.
 //
 // The catalog, image and CI/CD answers honor the repository-grant arrays
 // their stores bind, the way the stores' SQL predicates do: a scoped read
@@ -54,6 +56,21 @@ const (
 	IncidentDeclaredRoutingRepositoryID = "repo-pagerduty-config"
 	// IncidentDeclaredRoutingPath is that declaration's file path.
 	IncidentDeclaredRoutingPath = "infra/pagerduty-secret.tf"
+	// IncidentAnchorScopeID is the PagerDuty account scope of the incident.
+	IncidentAnchorScopeID = "pagerduty:account:prod"
+	// IncidentAppliedRoutingScopeID is the Terraform state scope of the applied
+	// PagerDuty resource; no grant names it.
+	IncidentAppliedRoutingScopeID = "terraform:state:secret-team"
+	// IncidentAppliedRoutingStateAddress is that resource's state address.
+	IncidentAppliedRoutingStateAddress = "module.secret_team.pagerduty_service.LEAKED_STATE_ADDR"
+	// IncidentObservedForeignScopeID is another PagerDuty account scope that
+	// observes a service with the same id.
+	IncidentObservedForeignScopeID = "pagerduty:account:leaked"
+	// IncidentObservedForeignSourceURL is that observation's source URL.
+	IncidentObservedForeignSourceURL = "https://LEAKED-TENANT.pagerduty.com/services/PSVC1"
+	// IncidentObservedOwnSourceURL is the observation from the incident's own
+	// PagerDuty account scope.
+	IncidentObservedOwnSourceURL = "https://example.pagerduty.com/services/PSVC1/observed"
 
 	// IncidentCatalogCorrelationFactKind is the first bind value of the
 	// service-catalog correlation read.
@@ -77,6 +94,12 @@ const (
 	// IncidentDeclaredRoutingQueryFragment identifies the declared PagerDuty
 	// routing read.
 	IncidentDeclaredRoutingQueryFragment = "entity_type = 'PagerDutyDeclaration'"
+	// IncidentAppliedRoutingQueryFragment identifies the applied PagerDuty
+	// routing read.
+	IncidentAppliedRoutingQueryFragment = "fact.fact_kind = 'incident_routing.applied_pagerduty_resource'"
+	// IncidentObservedRoutingQueryFragment identifies the observed PagerDuty
+	// routing read.
+	IncidentObservedRoutingQueryFragment = "fact.fact_kind = 'incident_routing.observed_pagerduty_service'"
 
 	// IncidentCorrelationGrantArgIndex is the zero-based bind index of the
 	// AllowedRepositoryIDs array on the catalog and CI/CD reads ($13).
@@ -133,12 +156,12 @@ func IncidentRuntimeAnswers(links int, opts IncidentRuntimeOptions) []RoutedQuer
 			)),
 		})
 	}
-	return []RoutedQueryAnswer{
+	return append([]RoutedQueryAnswer{
 		{
 			QueryContains: "fact.fact_kind = 'incident.record'",
 			Columns:       factColumns,
 			Rows: [][]driver.Value{{
-				"incident-fact", "pagerduty:account:prod", "generation-1", "reported",
+				"incident-fact", IncidentAnchorScopeID, "generation-1", "reported",
 				"https://example.pagerduty.com/incidents/" + IncidentRuntimeProviderIncidentID,
 				IncidentRuntimeProviderIncidentID, observedAt, "1.0.0", []byte(anchorPayload),
 			}},
@@ -215,18 +238,6 @@ func IncidentRuntimeAnswers(links int, opts IncidentRuntimeOptions) []RoutedQuer
 			}},
 		},
 		{
-			QueryContains: IncidentDeclaredRoutingQueryFragment,
-			Columns: []string{
-				"entity_id", "repo_id", "relative_path", "entity_name", "start_line", "end_line", "metadata",
-			},
-			Rows: [][]driver.Value{{
-				"declared-entity", IncidentDeclaredRoutingRepositoryID, IncidentDeclaredRoutingPath,
-				"checkout_api", int64(1), int64(12),
-				[]byte(`{"source_class":"declared","service_name":"checkout-api","service_name_resolution":"literal",` +
-					`"outcome":"exact","declaration_kind":"pagerduty_service"}`),
-			}},
-		},
-		{
 			QueryContains: IncidentKubernetesQueryFragment,
 			Columns:       factColumns,
 			Rows: [][]driver.Value{{
@@ -240,6 +251,63 @@ func IncidentRuntimeAnswers(links int, opts IncidentRuntimeOptions) []RoutedQuer
 				)),
 			}},
 		},
+	}, incidentRoutingAnswers(factColumns, observedAt)...)
+}
+
+// incidentRoutingAnswers routes the declared, applied and observed PagerDuty
+// routing reads.
+func incidentRoutingAnswers(factColumns []string, observedAt time.Time) []RoutedQueryAnswer {
+	return []RoutedQueryAnswer{
+		{
+			QueryContains: IncidentDeclaredRoutingQueryFragment,
+			Columns: []string{
+				"entity_id", "repo_id", "relative_path", "entity_name", "start_line", "end_line", "metadata",
+			},
+			Rows: [][]driver.Value{{
+				"declared-entity", IncidentDeclaredRoutingRepositoryID, IncidentDeclaredRoutingPath,
+				"checkout_api", int64(1), int64(12),
+				[]byte(`{"source_class":"declared","service_name":"checkout-api","service_name_resolution":"literal",` +
+					`"outcome":"exact","declaration_kind":"pagerduty_service"}`),
+			}},
+		},
+		{
+			QueryContains: IncidentAppliedRoutingQueryFragment,
+			Columns:       factColumns,
+			Rows: [][]driver.Value{{
+				"applied-routing", IncidentAppliedRoutingScopeID, "generation-state", "reported",
+				"terraform://secret-team", "applied-routing", observedAt, "1.0.0",
+				[]byte(fmt.Sprintf(
+					`{"source_class":"applied","source_kind":"terraform_state","outcome":"exact","resource_class":"service",`+
+						`"terraform_state_address":%q,"resource_type":"pagerduty_service","resource_name":"LEAKED_STATE_ADDR",`+
+						`"module_address":"module.secret_team","provider_address":"registry.terraform.io/pagerduty/pagerduty",`+
+						`"scope_id":%q,"state_generation_id":"generation-state","state_lineage":"lineage-1","backend_kind":"s3",`+
+						`"locator_hash":"locator-1","declared_match_state":"matched","redaction_state":"none","provider_object_id":"PSVC1"}`,
+					IncidentAppliedRoutingStateAddress, IncidentAppliedRoutingScopeID,
+				)),
+			}},
+		},
+		{
+			QueryContains: IncidentObservedRoutingQueryFragment,
+			Columns:       factColumns,
+			Rows: [][]driver.Value{
+				observedRoutingRow("observed-foreign", IncidentObservedForeignScopeID, IncidentObservedForeignSourceURL, observedAt),
+				observedRoutingRow("observed-own", IncidentAnchorScopeID, IncidentObservedOwnSourceURL, observedAt),
+			},
+		},
+	}
+}
+
+// observedRoutingRow is one observed PagerDuty service fact for PSVC1 in
+// scopeID, collected from sourceURL.
+func observedRoutingRow(factID, scopeID, sourceURL string, observedAt time.Time) []driver.Value {
+	return []driver.Value{
+		factID, scopeID, "generation-observed", "observed", sourceURL, factID, observedAt, "1.0.0",
+		[]byte(fmt.Sprintf(
+			`{"provider":"pagerduty","source_class":"observed","source_kind":"pagerduty_api","outcome":"exact",`+
+				`"resource_class":"service","provider_object_id":"PSVC1","scope_id":%q,"declared_match_state":"matched",`+
+				`"redaction_state":"none","service_id":"PSVC1","status":"active","source_url":%q}`,
+			scopeID, sourceURL,
+		)),
 	}
 }
 

@@ -60,6 +60,13 @@ later stages read evidence keyed by something else (`access.go`, #11848):
   limit, so a scoped slot can read missing when more than the limit match.
 - Declared routing: PagerDuty declarations match by service name in every
   repository. Scoped callers keep only rows in a granted repository.
+- Applied routing: Terraform state facts match by provider object id or name
+  fingerprint in every state scope, and no grant names a state scope. Scoped
+  callers read none. Binding the exact provider object id alone is a possible
+  later refinement once its staleness behavior is proven.
+- Observed routing: PagerDuty service facts match in every account scope.
+  Scoped callers keep only facts from the incident anchor's own scope, the
+  scope the authorizer admitted and the coverage-warning read binds.
 - Review: pull requests match by commit SHA and work items by issue key
   across every repository and scope, with no grant to bind. Scoped callers
   read none of it, matching the work-item route's rule that a fact with no

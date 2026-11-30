@@ -140,13 +140,20 @@ func (h *IncidentHandler) writeIncidentContextError(
 	var ambiguous model.IncidentContextAmbiguousError
 	switch {
 	case errors.As(err, &ambiguous):
+		// The candidates name other provider scopes, their services, and
+		// source URLs. A scoped caller gets the 409 and its message only
+		// (#11848 review F7).
+		var details map[string]any
+		if !querycontract.RepositoryAccessFilterFromContext(r.Context()).Scoped() {
+			details = map[string]any{"candidates": ambiguous.Candidates}
+		}
 		writeIncidentContextEnvelopeError(
 			w,
 			r,
 			http.StatusConflict,
 			querycontract.ErrorCodeAmbiguous,
 			ambiguous.Error(),
-			map[string]any{"candidates": ambiguous.Candidates},
+			details,
 		)
 	case errors.Is(err, model.ErrIncidentContextNotFound):
 		writeIncidentContextEnvelopeError(

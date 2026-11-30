@@ -114,8 +114,9 @@ See `doc.go` for the godoc contract.
   it to build a handler through its production `*sql.DB` constructor.
 - `IncidentRuntimeAnswers` and `IncidentRuntimeOptions` — the #11848
   incident runtime fixture (anchor, operational links, catalog, image, CI/CD,
-  Kubernetes, merged pull request, work item, and declared PagerDuty routing
-  rows, with per-sub-store failures and repository overrides).
+  Kubernetes, merged pull request, work item, and declared, applied and
+  observed PagerDuty routing rows, with per-sub-store failures and repository
+  overrides).
   The catalog, image and CI/CD answers honor the repository-grant arrays their
   stores bind. Root's core-router incident tests and `cmd/eshu-local-api`'s
   incident wiring test share it.

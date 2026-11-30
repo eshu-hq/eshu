@@ -122,6 +122,11 @@ func (s PostgresIncidentContextStore) readIncidentAppliedPagerDutyRouting(
 	if serviceID == "" && serviceFingerprint == "" {
 		return nil, nil
 	}
+	// Applied routing matches Terraform state facts in every state scope and
+	// no grant names a state scope, so a scoped caller reads none (access.go).
+	if querycontract.RepositoryAccessFilterFromContext(ctx).Scoped() {
+		return nil, nil
+	}
 	rows, err := s.queryIncidentContextRows(
 		ctx,
 		incidentsql.ListAppliedPagerDutyRoutingQuery,
@@ -152,6 +157,10 @@ func (s PostgresIncidentContextStore) readIncidentObservedPagerDutyRouting(
 	if serviceID == "" && serviceFingerprint == "" {
 		return nil, nil
 	}
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Scoped() && strings.TrimSpace(incident.ScopeID) == "" {
+		return nil, nil
+	}
 	rows, err := s.queryIncidentContextRows(
 		ctx,
 		incidentsql.ListObservedPagerDutyRoutingQuery,
@@ -164,6 +173,9 @@ func (s PostgresIncidentContextStore) readIncidentObservedPagerDutyRouting(
 	}
 	out := make([]incidentObservedPagerDutyRouting, 0, len(rows))
 	for _, row := range rows {
+		if !observedRoutingRowAllowed(row, incident, access) {
+			continue
+		}
 		decoded, ok := buildIncidentObservedPagerDutyRouting(row)
 		if !ok {
 			continue

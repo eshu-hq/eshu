@@ -4,6 +4,9 @@
 package store
 
 import (
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/query/incident/model"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
 )
@@ -20,6 +23,14 @@ import (
 //   - The declared-routing read matches Terraform PagerDuty declarations by
 //     service name in every repository; a scoped caller keeps only rows in a
 //     granted repository.
+//   - The applied-routing read matches Terraform state facts in every state
+//     scope, and no grant names a state scope, so a scoped caller reads none
+//     (#11848 review F6). Matching on the exact provider object id alone is
+//     a possible later refinement; its staleness behavior is unproven.
+//   - The observed-routing read matches PagerDuty service facts in every
+//     account scope; a scoped caller keeps only facts from the incident
+//     anchor's own PagerDuty scope, the scope the authorizer admitted and the
+//     coverage-warning read already binds.
 //   - The review stage matches merged pull requests by commit SHA and work
 //     items by issue key across every repository and scope, with nothing to
 //     bind a grant to. A scoped caller reads none of it, matching the
@@ -86,6 +97,20 @@ func cicdRowByImageRefAllowed(
 // when its repository is in the caller's grant.
 func declaredRoutingRowAllowed(repoID string, access querycontract.RepositoryAccessFilter) bool {
 	return !access.Scoped() || access.AllowsRepositoryID(repoID)
+}
+
+// observedRoutingRowAllowed keeps an observed PagerDuty service fact for a
+// scoped caller only when it comes from the incident anchor's scope.
+func observedRoutingRowAllowed(
+	row incidentContextFactRow,
+	incident model.IncidentContextIncident,
+	access querycontract.RepositoryAccessFilter,
+) bool {
+	if !access.Scoped() {
+		return true
+	}
+	scopeID := strings.TrimSpace(incident.ScopeID)
+	return scopeID != "" && strings.TrimSpace(row.ScopeID) == scopeID
 }
 
 // kubernetesRowAllowed applies the Kubernetes correlation grant predicate
