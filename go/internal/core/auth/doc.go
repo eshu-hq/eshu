@@ -21,15 +21,22 @@
 // NewOIDCSessionRefreshWorker. No secretcrypto type appears in any
 // signature: BuildWiring resolves the provider-config keyring from
 // Deps.Getenv itself and, matching core-api on main, fails when the DEK is
-// unset or malformed. The first-admin seed stays in cmd/core-api and
+// unset or malformed. Deps.ProbeHTTPClient is the host-supplied HTTP client
+// used only for provider connection-test probes (OIDC discovery/JWKS, SAML
+// metadata_url, GitHub API root); login connectors never use it, and the
+// host client owns timeout, redirect, TLS (>= 1.2), and dial/SSRF policy.
+// The first-admin seed stays in cmd/core-api and
 // NewOIDCSessionRefreshWorker is for core-api only, so exactly one binary
 // runs startup writes and the background refresh.
 //
 // Every builder is nil-tolerant: a nil database still builds every handler
 // and the DB-backed routes fail closed at request time (session and login
 // routes answer 503, setup routes answer 500, as core-api does on main), a
-// nil Getenv reads as an empty environment, and a nil Logger falls back to
-// the process default. Telemetry is carried over unchanged:
+// nil Getenv reads as an empty environment, a nil Logger falls back to
+// the process default, and a nil ProbeHTTPClient disables provider-config
+// test-connection/enable (audited 503) while every other route keeps
+// working — core never falls back to http.DefaultClient for probes.
+// Telemetry is carried over unchanged:
 // store spans come from the otel global tracer (so the caller's global
 // TracerProvider applies) and metrics from the injected
 // telemetry.Instruments; nil instruments turn emission off.

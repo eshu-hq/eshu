@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	statusdiag "github.com/eshu-hq/eshu/go/cmd/eshu-local-api/diagnostic"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -393,7 +394,11 @@ func wireAPI(
 	}
 	router.AuthProviders = authProviders
 
-	providerConfigTester := newProviderConfigConnectionTester(rawDB, providerSecretKeyring)
+	// The probe client serves provider connection-test probes only. This
+	// host has not yet adopted a dial guard: the plain client is
+	// status-quo-ante (15s matches the slowest prior probe timeout).
+	// Passing nil would silently disable test-connection/enable (503).
+	providerConfigTester := newProviderConfigConnectionTester(rawDB, providerSecretKeyring, &http.Client{Timeout: 15 * time.Second})
 	router.AdminProviderConfigReads = newAdminProviderConfigReadHandler(rawDB, oidcLoginHandler, samlHandler, logger)
 	router.AdminProviderConfigMutations = newAdminProviderConfigMutationHandler(rawDB, governanceAudit, providerSecretKeyring, providerConfigTester, oidcLoginHandler, samlHandler, logger)
 

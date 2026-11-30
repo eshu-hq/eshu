@@ -6,11 +6,29 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/admin/audit"
 )
+
+// validateProviderEndpointURL validates a URL the server itself later
+// fetches (OIDC issuer discovery, SAML metadata_url, GitHub base/api base —
+// issue #11862): it must parse, use https, carry a host, and carry no
+// userinfo and no fragment. Query strings are allowed. The value is only
+// validated, never canonicalized or rewritten, so hash inputs stay the
+// trimmed originals. The error names the field and the rule only and never
+// interpolates the raw value (the 400 body echoes err.Error(), and userinfo
+// must not leak); the url.Parse error is deliberately not wrapped for the
+// same reason.
+func validateProviderEndpointURL(field, raw string) error {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil || parsed.Fragment != "" || strings.Contains(raw, "#") {
+		return fmt.Errorf("%s must be an https URL with a host and no userinfo or fragment", field)
+	}
+	return nil
+}
 
 // builtProviderConfigWrite is the normalized, validated form of an admin
 // provider-config write request: a non-secret Configuration JSON blob, a
@@ -88,6 +106,9 @@ func buildOIDCProviderConfigWrite(body providerConfigWriteRequest) (builtProvide
 	if issuer == "" || clientID == "" {
 		return builtProviderConfigWrite{}, fmt.Errorf("issuer and client_id are required for an oidc provider config")
 	}
+	if err := validateProviderEndpointURL("issuer", issuer); err != nil {
+		return builtProviderConfigWrite{}, err
+	}
 	if strings.TrimSpace(clientSecret) == "" {
 		return builtProviderConfigWrite{}, fmt.Errorf("client_secret is required: write-only secrets must be resupplied on every create or update")
 	}
@@ -130,6 +151,11 @@ func buildSAMLProviderConfigWrite(body providerConfigWriteRequest) (builtProvide
 	}
 	if metadataURL == "" && metadataXML == "" {
 		return builtProviderConfigWrite{}, fmt.Errorf("metadata_url or metadata_xml is required for a saml provider config")
+	}
+	if metadataURL != "" {
+		if err := validateProviderEndpointURL("metadata_url", metadataURL); err != nil {
+			return builtProviderConfigWrite{}, err
+		}
 	}
 	if strings.TrimSpace(privateKey) == "" || strings.TrimSpace(cert) == "" {
 		return builtProviderConfigWrite{}, fmt.Errorf("sp_private_key and sp_certificate are required: write-only secrets must be resupplied on every create or update")
@@ -196,8 +222,21 @@ func buildGitHubProviderConfigWrite(body providerConfigWriteRequest) (builtProvi
 	clientID := strings.TrimSpace(body.ClientID)
 	clientSecret := body.ClientSecret
 	baseURL := strings.TrimSpace(body.BaseURL)
+	apiBaseURL := strings.TrimSpace(body.APIBaseURL)
 	if clientID == "" {
 		return builtProviderConfigWrite{}, fmt.Errorf("client_id is required for a github provider config")
+	}
+	// Empty base/api URLs are accepted: they select the github.com /
+	// api.github.com defaults (githublogin.EffectiveAPIBaseURL).
+	if baseURL != "" {
+		if err := validateProviderEndpointURL("base_url", baseURL); err != nil {
+			return builtProviderConfigWrite{}, err
+		}
+	}
+	if apiBaseURL != "" {
+		if err := validateProviderEndpointURL("api_base_url", apiBaseURL); err != nil {
+			return builtProviderConfigWrite{}, err
+		}
 	}
 	if strings.TrimSpace(clientSecret) == "" {
 		return builtProviderConfigWrite{}, fmt.Errorf("client_secret is required: write-only secrets must be resupplied on every create or update")
@@ -225,7 +264,7 @@ func buildGitHubProviderConfigWrite(body providerConfigWriteRequest) (builtProvi
 	configJSON, err := json.Marshal(githubConfigurationFields{
 		ClientID:    clientID,
 		BaseURL:     baseURL,
-		APIBaseURL:  strings.TrimSpace(body.APIBaseURL),
+		APIBaseURL:  apiBaseURL,
 		RedirectURL: strings.TrimSpace(body.RedirectURL),
 		Scopes:      scopes,
 		AllowedOrgs: allowedOrgs,

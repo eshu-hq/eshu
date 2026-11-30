@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/githublogin"
@@ -234,20 +235,28 @@ func mapCoreProviderConfigError(err error) error {
 type coreProviderConfigConnectionTester struct {
 	store   *pgstatus.IdentitySubjectStore
 	keyring *secretcrypto.Keyring
+	// probe is the host-supplied connection-test client (Deps.ProbeHTTPClient),
+	// used exactly as given by the protocol testers. http.Client is safe for
+	// concurrent use.
+	probe *http.Client
 }
 
-// newCoreProviderConfigConnectionTester builds the tester, or nil without a
-// database (enable/test-connection then fail closed 503).
+// newCoreProviderConfigConnectionTester builds the tester, or literal nil
+// without a database or without a probe client (enable/test-connection
+// then fail closed on the existing audited 503). No default client is ever
+// synthesized here.
 func newCoreProviderConfigConnectionTester(
 	rawDB *sql.DB,
 	keyring *secretcrypto.Keyring,
+	probe *http.Client,
 ) query.ProviderConfigConnectionTester {
-	if rawDB == nil {
+	if rawDB == nil || probe == nil {
 		return nil
 	}
 	return &coreProviderConfigConnectionTester{
 		store:   pgstatus.NewIdentitySubjectStore(db.ExecQueryer(pgstatus.SQLDB{DB: rawDB})),
 		keyring: keyring,
+		probe:   probe,
 	}
 }
 
@@ -272,7 +281,7 @@ func (t *coreProviderConfigConnectionTester) TestProviderConnection(
 			Issuer string `json:"issuer"`
 		}
 		_ = json.Unmarshal([]byte(material.Configuration), &cfg)
-		result, err := oidclogin.TestConnection(ctx, t.keyring, providerConfigID, material.RevisionID, cfg.Issuer, material.SealedSecret)
+		result, err := oidclogin.TestConnection(ctx, t.probe, t.keyring, providerConfigID, material.RevisionID, cfg.Issuer, material.SealedSecret)
 		if err != nil {
 			return query.AdminProviderConfigConnectionTestResult{}, err
 		}
@@ -284,14 +293,14 @@ func (t *coreProviderConfigConnectionTester) TestProviderConnection(
 			MetadataXML string `json:"metadata_xml"`
 		}
 		_ = json.Unmarshal([]byte(material.Configuration), &cfg)
-		result, err := samlauth.TestConnection(ctx, t.keyring, providerConfigID, material.RevisionID, cfg.EntityID, cfg.MetadataURL, cfg.MetadataXML, material.SealedSecret)
+		result, err := samlauth.TestConnection(ctx, t.probe, t.keyring, providerConfigID, material.RevisionID, cfg.EntityID, cfg.MetadataURL, cfg.MetadataXML, material.SealedSecret)
 		if err != nil {
 			return query.AdminProviderConfigConnectionTestResult{}, err
 		}
 		return query.AdminProviderConfigConnectionTestResult{OK: result.OK, Detail: result.Detail, RevisionID: material.RevisionID}, nil
 	case "external_github":
 		apiBase := coreGitHubConnectionTestAPIBase(material.Configuration)
-		result, err := githublogin.TestConnection(ctx, t.keyring, providerConfigID, material.RevisionID, apiBase, material.SealedSecret)
+		result, err := githublogin.TestConnection(ctx, t.probe, t.keyring, providerConfigID, material.RevisionID, apiBase, material.SealedSecret)
 		if err != nil {
 			return query.AdminProviderConfigConnectionTestResult{}, err
 		}
