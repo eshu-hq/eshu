@@ -175,12 +175,15 @@ func (r *Recorder) QueryRowContext(_ context.Context, query string, args ...any)
 // recording *sql.DB does for a port database/sql reads: it applies no class
 // answer, because a db.Rows cursor carries no column list for database/sql.
 // answered reports whether the caller answers with at least one row or reads
-// no result (an exec). It returns the Rows hook's cursor, nil when there is
-// none, so the caller can refuse a hook row it cannot deliver.
-func (r *Recorder) RecordAnswered(query string, args []any, answered bool) db.Rows {
+// no result (an exec). singleRow reports a single-row read, which the caller
+// must establish itself: database/sql sends QueryRowContext to its driver as
+// a QueryContext. It returns the Rows hook's cursor, nil when there is none,
+// so the caller can refuse a hook row it cannot deliver.
+func (r *Recorder) RecordAnswered(query string, args []any, answered, singleRow bool) db.Rows {
 	rows := r.hook(query)
 	r.record(query, args, Answer{
-		SQL: query, Class: oneRowPlanOf(query).class, Hook: rows != nil || answered, Empty: rows == nil && !answered,
+		SQL: query, Class: oneRowPlanOf(query).class, SingleRow: singleRow,
+		Hook: rows != nil || answered, Empty: rows == nil && !answered,
 	})
 	return rows
 }

@@ -27,7 +27,9 @@ import (
 // inside a transaction all record through rec.RecordAnswered, so a write sent
 // through the handle is recorded too. Every statement answers with no rows and
 // no affected rows, and gets no one-row class answer (database/sql needs typed
-// columns): a one-row statement a query leaves unseeded is logged empty. A Recorder.Rows hook that answers a statement with a row
+// columns): a one-row statement a query leaves unseeded is logged empty. A
+// statement sent under a database/sql QueryRowContext is logged single-row
+// (calledFromQueryRow), so G2 sees an undecided one. A Recorder.Rows hook that answers a statement with a row
 // panics after the statement is recorded, because a db.Rows cursor carries no
 // column list for database/sql and answering empty would hide the branch the
 // row drives; recordingDBAnswering seeds rows as driver values instead. A
@@ -102,7 +104,7 @@ var (
 // whether the connection answers it with a seeded row or reads no result (an
 // exec): the Recorder applies no class answer here, so a one-row statement a
 // query leaves unseeded is logged empty and fails the one-row guard.
-func (c recordingConn) record(query string, args []driver.NamedValue, answered bool) error {
+func (c recordingConn) record(query string, args []driver.NamedValue, answered, singleRow bool) error {
 	rec := c.rec.Value()
 	if rec == nil {
 		return errRecorderGone
@@ -111,7 +113,7 @@ func (c recordingConn) record(query string, args []driver.NamedValue, answered b
 	for i, arg := range args {
 		values[i] = arg.Value
 	}
-	rows := rec.RecordAnswered(query, values, answered)
+	rows := rec.RecordAnswered(query, values, answered, singleRow)
 	if rows == nil {
 		return nil
 	}
@@ -129,7 +131,7 @@ func (c recordingConn) QueryContext(_ context.Context, query string, args []driv
 	if c.answer != nil {
 		seeded = c.answer(query)
 	}
-	if err := c.record(query, args, len(seeded) > 0); err != nil {
+	if err := c.record(query, args, len(seeded) > 0, calledFromQueryRow()); err != nil {
 		return nil, err
 	}
 	if len(seeded) > 0 {
@@ -138,8 +140,37 @@ func (c recordingConn) QueryContext(_ context.Context, query string, args []driv
 	return emptyDriverRows{}, nil
 }
 
+// queryRowFrames are the database/sql methods that read one row. Each sends its
+// statement to the driver as a QueryContext (DB, Conn and Tx call their own
+// QueryContext; Stmt calls Stmt.QueryContext), so the driver call carries no
+// single-row flag of its own.
+var queryRowFrames = map[string]bool{
+	"database/sql.(*DB).QueryRowContext":   true,
+	"database/sql.(*Conn).QueryRowContext": true,
+	"database/sql.(*Tx).QueryRowContext":   true,
+	"database/sql.(*Stmt).QueryRowContext": true,
+}
+
+// calledFromQueryRow reports whether a database/sql QueryRowContext is on the
+// calling goroutine's stack, which makes the driver's query a single-row read.
+// runtime.CallersFrames expands inlined frames, so an inlined QueryRowContext
+// still shows.
+func calledFromQueryRow() bool {
+	pcs := make([]uintptr, 64)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs)])
+	for {
+		frame, more := frames.Next()
+		if queryRowFrames[frame.Function] {
+			return true
+		}
+		if !more {
+			return false
+		}
+	}
+}
+
 func (c recordingConn) ExecContext(_ context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
-	if err := c.record(query, args, true); err != nil {
+	if err := c.record(query, args, true, false); err != nil {
 		return nil, err
 	}
 	return driver.RowsAffected(0), nil

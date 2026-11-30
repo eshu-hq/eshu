@@ -116,8 +116,8 @@ limits.
 - `serve` and the replay keep each response status: a 500 fails unless the
   shrink-only `probe500Routes` (`probes_status_test.go`) tags its route with a
   cause and the state it fails in (route and state only: a new cause on a
-  listed route passes). G2 misses `recordingDB` single-row reads and an
-  undecided `QueryContext` read. Supply chain probes add `winnersReadyState`.
+  listed route passes). G2 misses an undecided `QueryContext` read of one row
+  (not a `recordingDB` QueryRowContext); supply probes add `winnersReadyState`.
 - The admin reindex and repository retirement routes
   (`probes_handler_admin_test.go`, `wiredAdminReindexHandler` and
   `wiredAdminRetirementHandler`) record writes. A recorded write is
