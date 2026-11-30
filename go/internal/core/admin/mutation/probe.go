@@ -48,7 +48,8 @@ const (
 	// generation, so every insert would fail.
 	FindingColumnRequired SchemaFindingKind = "column_required"
 	// FindingPrivilegeMissing: the probing role lacks one privilege a
-	// manifest row grants, on a schema or on one column.
+	// manifest row grants, on a schema, on one column, or (DELETE, with
+	// Column empty) on a whole table.
 	FindingPrivilegeMissing SchemaFindingKind = "privilege_missing"
 	// FindingMigrationMissing: an embedded migration has no ledger row.
 	FindingMigrationMissing SchemaFindingKind = "migration_missing"

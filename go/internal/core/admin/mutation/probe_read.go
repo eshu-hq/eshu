@@ -23,13 +23,15 @@ const (
 
 	// probeRelationsQuery returns every live column of the ordinary or
 	// partitioned tables named in $2 within schema $1: its qualified type
-	// and modifier, whether an insert must supply it, and whether the
-	// session role holds SELECT, INSERT and UPDATE on it.
+	// and modifier, whether an insert must supply it, whether the session
+	// role holds SELECT, INSERT and UPDATE on it, and whether the role holds
+	// DELETE on its table (the same answer on every column of a table).
 	probeRelationsQuery = `SELECT c.relname::text, a.attname::text, tn.nspname::text || '.' || t.typname::text, a.atttypmod,
        a.attnotnull AND NOT a.atthasdef AND a.attidentity = '' AND a.attgenerated = '',
        pg_catalog.has_column_privilege(c.oid, a.attnum, 'SELECT'),
        pg_catalog.has_column_privilege(c.oid, a.attnum, 'INSERT'),
-       pg_catalog.has_column_privilege(c.oid, a.attnum, 'UPDATE')
+       pg_catalog.has_column_privilege(c.oid, a.attnum, 'UPDATE'),
+       pg_catalog.has_table_privilege(c.oid, 'DELETE')
 FROM pg_catalog.pg_namespace AS n
 JOIN pg_catalog.pg_class AS c ON c.relnamespace = n.oid
 JOIN pg_catalog.pg_attribute AS a ON a.attrelid = c.oid
@@ -51,7 +53,8 @@ type schemaState struct {
 }
 
 // catalogColumn is one row of probeRelationsQuery. Type is canonical (see
-// canonicalType). A NULL privilege answer reads as not held.
+// canonicalType). A NULL privilege answer reads as not held. Delete is the
+// table-level DELETE answer, repeated on each column of the table.
 type catalogColumn struct {
 	Schema   string
 	Relation string
@@ -61,6 +64,7 @@ type catalogColumn struct {
 	Select   bool
 	Insert   bool
 	Update   bool
+	Delete   bool
 }
 
 // ledgerRow is one row of the migration ledger.
@@ -174,9 +178,10 @@ func readRelations(ctx context.Context, q queryer, schema string, relations []st
 			typmod               int
 			canSelect, canInsert sql.NullBool
 			canUpdate, required  sql.NullBool
+			canDelete            sql.NullBool
 		)
 		if err := rows.Scan(&c.Relation, &c.Column, &qualified, &typmod, &required,
-			&canSelect, &canInsert, &canUpdate); err != nil {
+			&canSelect, &canInsert, &canUpdate, &canDelete); err != nil {
 			_ = rows.Close()
 			return nil, probeError("scan relations", err)
 		}
@@ -186,6 +191,7 @@ func readRelations(ctx context.Context, q queryer, schema string, relations []st
 		c.Select = canSelect.Valid && canSelect.Bool
 		c.Insert = canInsert.Valid && canInsert.Bool
 		c.Update = canUpdate.Valid && canUpdate.Bool
+		c.Delete = canDelete.Valid && canDelete.Bool
 		columns = append(columns, c)
 	}
 	if err := closeRows(rows, "read relations"); err != nil {

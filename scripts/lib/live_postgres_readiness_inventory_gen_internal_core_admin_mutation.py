@@ -19,6 +19,12 @@ TABLE = {
         "go/internal/core/admin/mutation/reader_live_test.go": (
             "TestCollectorFailureReadLeastPrivilegeLive",
         ),
+        "go/internal/core/admin/mutation/recover_generations_live_test.go": (
+            "TestRecoverGenerationsLeastPrivilegeLive",
+        ),
+        "go/internal/core/admin/mutation/refinalize_live_test.go": (
+            "TestRefinalizeLeastPrivilegeLive",
+        ),
         "go/internal/core/admin/mutation/reopen_live_test.go": (
             "TestReopenLeastPrivilegeLive",
         ),

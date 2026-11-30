@@ -40,11 +40,12 @@ type triggerExemption struct {
 }
 
 // Pinned trigger definitions on fact_work_items, as PostgreSQL 18 renders
-// them. Change one only after reassessing both manifests.
+// them. Change one only after reassessing every manifest that pins it.
 const (
 	crossScopeCompletionDef     = `CREATE TRIGGER fact_work_items_cross_scope_completion AFTER UPDATE OF status ON public.fact_work_items FOR EACH ROW WHEN (((old.stage = 'reducer'::text) AND (new.stage = 'reducer'::text) AND (old.domain = new.domain) AND (new.domain = ANY (ARRAY['aws_resource_materialization'::text, 'ci_cd_run_correlation'::text, 'code_function_summary'::text, 'container_image_identity'::text, 'iam_can_perform_materialization'::text, 'workload_cloud_relationship_materialization'::text, 'workload_materialization'::text])) AND (old.status = ANY (ARRAY['claimed'::text, 'running'::text])) AND (new.status = 'succeeded'::text) AND (old.cross_scope_completion_ack_epoch = new.cross_scope_completion_ack_epoch))) EXECUTE FUNCTION enqueue_cross_scope_completion_event()`
 	enforceCrossScopeReplayDef  = `CREATE TRIGGER fact_work_items_enforce_cross_scope_required_replay BEFORE UPDATE OF status ON public.fact_work_items FOR EACH ROW WHEN ((old.cross_scope_replay_required AND (old.stage = 'reducer'::text) AND (old.status = ANY (ARRAY['claimed'::text, 'running'::text])) AND (new.status = ANY (ARRAY['succeeded'::text, 'retrying'::text, 'dead_letter'::text, 'failed'::text])))) EXECUTE FUNCTION enforce_cross_scope_required_replay()`
 	enforceProvenanceUpgradeDef = `CREATE TRIGGER fact_work_items_enforce_provenance_edge_identity_upgrade BEFORE UPDATE OF status ON public.fact_work_items FOR EACH ROW WHEN ((old.provenance_edge_identity_upgrade_required AND new.provenance_edge_identity_upgrade_required AND (old.stage = 'reducer'::text) AND (old.status = ANY (ARRAY['claimed'::text, 'running'::text])) AND (new.status = ANY (ARRAY['succeeded'::text, 'failed'::text, 'dead_letter'::text])))) EXECUTE FUNCTION enforce_provenance_edge_identity_upgrade()`
+	requireProvenanceInsertDef  = `CREATE TRIGGER fact_work_items_require_provenance_edge_identity_insert BEFORE INSERT ON public.fact_work_items FOR EACH ROW WHEN (((new.stage = 'reducer'::text) AND (new.domain = ANY (ARRAY['package_source_correlation'::text, 'container_image_identity'::text])) AND (new.status = ANY (ARRAY['pending'::text, 'retrying'::text, 'claimed'::text, 'running'::text])))) EXECUTE FUNCTION require_provenance_edge_identity_upgrade()`
 	requireProvenanceUpdateDef  = `CREATE TRIGGER fact_work_items_require_provenance_edge_identity_update BEFORE UPDATE OF status, domain, stage ON public.fact_work_items FOR EACH ROW WHEN (((new.stage = 'reducer'::text) AND (new.domain = ANY (ARRAY['package_source_correlation'::text, 'container_image_identity'::text])) AND (new.status = ANY (ARRAY['pending'::text, 'retrying'::text, 'claimed'::text, 'running'::text])) AND (NOT old.provenance_edge_identity_upgrade_required))) EXECUTE FUNCTION require_provenance_edge_identity_upgrade()`
 	// requireProvenanceUpgradeSrcSHA256 is sha256(prosrc) of
 	// require_provenance_edge_identity_upgrade, whose body only sets
@@ -52,9 +53,10 @@ const (
 	requireProvenanceUpgradeSrcSHA256 = "3658fc474c456021409ba0c378403241aa464fa3d3d1055079c28be2d4980ca5"
 )
 
-// Neither operation moves a row out of claimed or running: replay takes
+// No operation moves a row out of claimed or running: replay takes
 // dead_letter and failed rows to pending, reopen takes succeeded rows to
-// pending. That leaves the three WHEN clauses below unsatisfiable.
+// pending, and refinalize's upsert updates only a projector row. That leaves
+// the three WHEN clauses below unsatisfiable.
 var factWorkItemsCommonExemptions = map[string]triggerExemption{
 	"fact_work_items.fact_work_items_container_image_identity_claim_epoch_advance": {kind: exemptColumns},
 	"fact_work_items.fact_work_items_cross_scope_completion":                       {kind: exemptWhen, def: crossScopeCompletionDef},
@@ -75,12 +77,27 @@ var replayTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, map[
 // submodule_pin reducer rows, outside the provenance trigger's domain list.
 // On ingestion_scopes the role holds UPDATE(ingested_at) for the fence's row
 // lock only; an UPDATE of that column would fire the definer-rights epoch
-// trigger and none of the active_generation_id triggers.
+// trigger and none of the active_generation_id triggers (the advisory
+// catalog capture, migration 375, is one of them).
 var reopenTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, map[string]triggerExemption{
 	"fact_work_items.fact_work_items_require_provenance_edge_identity_update": {kind: exemptWhen, def: requireProvenanceUpdateDef},
+	"ingestion_scopes.ingestion_scopes_advisory_catalog_dirty_capture":        {kind: exemptColumns},
 	"ingestion_scopes.ingestion_scopes_container_image_identity_state_reset":  {kind: exemptColumns},
 	"ingestion_scopes.ingestion_scopes_winners_dirty_capture":                 {kind: exemptColumns},
 	"ingestion_scopes.scanner_advisory_scope_authority_epoch":                 {kind: exemptDefiner},
+})
+
+// refinalizeTriggerExemptions: core's refinalize writes fact_work_items only
+// through the projector re-enqueue, an INSERT ... ON CONFLICT DO UPDATE that
+// always writes stage projector, domain source_local and status pending on a
+// row whose stage is projector, plus the succeeded-reducer DELETE. Every
+// WHEN clause below needs a reducer row, and the UPDATE OF lists name no
+// column the manifest updates. fact_work_items has no DELETE trigger, and
+// no other written table has a write trigger. recover_generations adds only
+// admin_replay_requests, which has none, so it uses the same set.
+var refinalizeTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, map[string]triggerExemption{
+	"fact_work_items.fact_work_items_require_provenance_edge_identity_update": {kind: exemptWhen, def: requireProvenanceUpdateDef},
+	"fact_work_items.fact_work_items_require_provenance_edge_identity_insert": {kind: exemptWhen, def: requireProvenanceInsertDef},
 })
 
 func withExemptions(base, extra map[string]triggerExemption) map[string]triggerExemption {
@@ -99,13 +116,15 @@ type writeTrigger struct {
 	columns    []string
 	viaInsert  bool
 	viaUpdate  bool
+	viaDelete  bool
 	updateCols []string
 }
 
 // requireWriteTriggersAccounted fails unless every UPDATE trigger on a table
-// the manifest updates, and every INSERT trigger on a table it inserts
-// into, is named by a Grant.Trigger row or carries an exemption the catalog
-// confirms. A stale exemption, a stale Trigger row, or an unlisted trigger
+// the manifest updates, every INSERT trigger on a table it inserts into, and
+// every DELETE trigger on a table it deletes from, is named by a
+// Grant.Trigger row or carries an exemption the catalog confirms. A columns
+// exemption never covers a trigger reached through INSERT or DELETE. A stale exemption, a stale Trigger row, or an unlisted trigger
 // fails. Keys are "table.trigger".
 func requireWriteTriggersAccounted(t *testing.T, db *liveDatabase, grants []mutation.Grant, exempt map[string]triggerExemption) {
 	t.Helper()
@@ -121,6 +140,8 @@ func requireWriteTriggersAccounted(t *testing.T, db *liveDatabase, grants []muta
 			bit = 16
 		case mutation.PrivilegeInsert:
 			bit = 4
+		case mutation.PrivilegeDelete:
+			bit = 8
 		default:
 			continue
 		}
@@ -147,9 +168,12 @@ WHERE n.nspname = $1 AND c.relname = $2 AND NOT t.tgisinternal AND (t.tgtype & $
 			if prior, ok := found[key]; ok {
 				tr = *prior
 			}
-			if bit == 4 {
+			switch bit {
+			case 4:
 				tr.viaInsert = true
-			} else {
+			case 8:
+				tr.viaDelete = true
+			default:
 				tr.viaUpdate = true
 				// Union, not overwrite: a table with two UPDATE rows must compare a
 				// trigger's UPDATE OF list against every column the manifest may update.
@@ -184,8 +208,9 @@ WHERE n.nspname = $1 AND c.relname = $2 AND NOT t.tgisinternal AND (t.tgtype & $
 				t.Errorf("%s is exempt as SECURITY DEFINER, but its function is SECURITY INVOKER", key)
 			}
 		case exemptColumns:
-			if tr.viaInsert || len(tr.columns) == 0 {
-				t.Errorf("%s is exempt by its UPDATE OF columns, but it fires on insert=%t or has no column list %v", key, tr.viaInsert, tr.columns)
+			if tr.viaInsert || tr.viaDelete || len(tr.columns) == 0 {
+				t.Errorf("%s is exempt by its UPDATE OF columns, but it fires on insert=%t delete=%t or has no column list %v",
+					key, tr.viaInsert, tr.viaDelete, tr.columns)
 			}
 			for _, c := range tr.columns {
 				if slices.Contains(tr.updateCols, c) {

@@ -25,6 +25,10 @@ const (
 	// PrivilegeUpdate is column-level UPDATE. It also satisfies the
 	// row-lock check of SELECT ... FOR NO KEY UPDATE.
 	PrivilegeUpdate Privilege = "UPDATE"
+	// PrivilegeDelete is table-level DELETE, the one privilege PostgreSQL
+	// has no column form of. A DELETE row names no columns. It also
+	// satisfies LOCK TABLE in every mode, which no column privilege does.
+	PrivilegeDelete Privilege = "DELETE"
 )
 
 // ObjectKind is the kind of database object a Grant row targets.
@@ -34,7 +38,8 @@ type ObjectKind string
 const (
 	// ObjectSchema targets a schema; the row carries no table and no columns.
 	ObjectSchema ObjectKind = "schema"
-	// ObjectTable targets a table; the row carries the table and its columns.
+	// ObjectTable targets a table; the row carries the table and, except
+	// for a DELETE row, its columns.
 	ObjectTable ObjectKind = "table"
 )
 
@@ -44,7 +49,9 @@ const (
 //
 // Columns is sorted and unique. A table row must name columns: whole-table
 // grants are refused, so a role cannot quietly gain every current and future
-// column of a table. A schema row names no columns. Trigger names the table
+// column of a table. The one exception is a DELETE row, which must name no
+// columns, because PostgreSQL grants DELETE only on a whole table. A schema
+// row names no columns. Trigger names the table
 // trigger whose SECURITY INVOKER function needs this row when the operation's
 // own statements do not; empty means the operation's statements need it.
 //
@@ -69,7 +76,8 @@ type Grant struct {
 // identifier double-quoted. It returns an error, and no text, for an empty
 // role or schema, an unknown kind or privilege, USAGE on a table or any other
 // privilege on a schema, a schema row that names a table or columns, a table
-// row with no table or no columns, an empty column name, and a RetiredBy that
+// row with no table, a SELECT, INSERT or UPDATE table row with no columns, a
+// DELETE row with columns, an empty column name, and a RetiredBy that
 // is set but is not a bare ".sql" file name. Trigger and RetiredBy do not
 // change the rendered text. Statement runs no SQL.
 func (g Grant) Statement(role string) (string, error) {
@@ -78,6 +86,9 @@ func (g Grant) Statement(role string) (string, error) {
 	}
 	if g.Kind == ObjectSchema {
 		return fmt.Sprintf("GRANT %s ON SCHEMA %s TO %s", g.Privilege, quoteIdent(g.Schema), quoteIdent(role)), nil
+	}
+	if g.Privilege == PrivilegeDelete {
+		return fmt.Sprintf("GRANT DELETE ON TABLE %s.%s TO %s", quoteIdent(g.Schema), quoteIdent(g.Table), quoteIdent(role)), nil
 	}
 	columns := make([]string, len(g.Columns))
 	for i, c := range g.Columns {
@@ -95,7 +106,7 @@ func (g Grant) validate(role string) error {
 		return errors.New("schema is empty")
 	}
 	switch g.Privilege {
-	case PrivilegeUsage, PrivilegeSelect, PrivilegeInsert, PrivilegeUpdate:
+	case PrivilegeUsage, PrivilegeSelect, PrivilegeInsert, PrivilegeUpdate, PrivilegeDelete:
 	default:
 		return fmt.Errorf("unknown privilege %q", g.Privilege)
 	}
@@ -113,6 +124,12 @@ func (g Grant) validate(role string) error {
 		}
 		if strings.TrimSpace(g.Table) == "" {
 			return errors.New("table is empty")
+		}
+		if g.Privilege == PrivilegeDelete {
+			if len(g.Columns) != 0 {
+				return errors.New("a DELETE row names no columns: PostgreSQL grants DELETE on a whole table")
+			}
+			break
 		}
 		if len(g.Columns) == 0 {
 			return errors.New("a table row must name columns")

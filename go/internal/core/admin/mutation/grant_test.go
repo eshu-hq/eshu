@@ -51,6 +51,18 @@ func TestGrantStatementRendersQuotedIdentifiers(t *testing.T) {
 			want: `GRANT INSERT ("a", "b") ON TABLE "public"."t" TO "r"`,
 		},
 		{
+			name:  "table delete names no columns",
+			grant: mutation.Grant{Kind: mutation.ObjectTable, Schema: "public", Table: "t", Privilege: mutation.PrivilegeDelete},
+			role:  "r",
+			want:  `GRANT DELETE ON TABLE "public"."t" TO "r"`,
+		},
+		{
+			name:  "delete quotes identifiers",
+			grant: mutation.Grant{Kind: mutation.ObjectTable, Schema: `we"ird`, Table: `t"x`, Privilege: mutation.PrivilegeDelete},
+			role:  `r"o`,
+			want:  `GRANT DELETE ON TABLE "we""ird"."t""x" TO "r""o"`,
+		},
+		{
 			name: "embedded quote doubled",
 			grant: mutation.Grant{
 				Kind: mutation.ObjectTable, Schema: `we"ird`, Table: `t"x`,
@@ -111,11 +123,34 @@ func TestGrantStatementRejectsMalformedRows(t *testing.T) {
 		{name: "blank role", role: "  ", grant: func(g mutation.Grant) mutation.Grant { return g }},
 		{name: "empty schema", role: "r", grant: func(g mutation.Grant) mutation.Grant { g.Schema = ""; return g }},
 		{name: "unknown kind", role: "r", grant: func(g mutation.Grant) mutation.Grant { g.Kind = "view"; return g }},
-		{name: "unknown privilege", role: "r", grant: func(g mutation.Grant) mutation.Grant { g.Privilege = "DELETE"; return g }},
+		{name: "unknown privilege", role: "r", grant: func(g mutation.Grant) mutation.Grant { g.Privilege = "TRUNCATE"; return g }},
 		{name: "usage on table", role: "r", grant: func(g mutation.Grant) mutation.Grant { g.Privilege = mutation.PrivilegeUsage; return g }},
 		{name: "table row without table", role: "r", grant: func(g mutation.Grant) mutation.Grant { g.Table = ""; return g }},
 		{name: "empty column name", role: "r", grant: func(g mutation.Grant) mutation.Grant { g.Columns = []string{"a", ""}; return g }},
 		{name: "table row without columns", role: "r", grant: func(g mutation.Grant) mutation.Grant { g.Columns = nil; return g }},
+		{name: "insert row without columns", role: "r", grant: func(g mutation.Grant) mutation.Grant {
+			g.Privilege, g.Columns = mutation.PrivilegeInsert, nil
+			return g
+		}},
+		{name: "update row without columns", role: "r", grant: func(g mutation.Grant) mutation.Grant {
+			g.Privilege, g.Columns = mutation.PrivilegeUpdate, nil
+			return g
+		}},
+		{name: "delete row with columns", role: "r", grant: func(g mutation.Grant) mutation.Grant {
+			g.Privilege = mutation.PrivilegeDelete
+			return g
+		}},
+		{name: "delete row without table", role: "r", grant: func(g mutation.Grant) mutation.Grant {
+			g.Privilege, g.Table, g.Columns = mutation.PrivilegeDelete, "", nil
+			return g
+		}},
+		{name: "delete on schema", role: "r", grant: func(mutation.Grant) mutation.Grant {
+			return mutation.Grant{Kind: mutation.ObjectSchema, Schema: "public", Privilege: mutation.PrivilegeDelete}
+		}},
+		{name: "delete with bad retired by", role: "r", grant: func(g mutation.Grant) mutation.Grant {
+			g.Privilege, g.Columns, g.RetiredBy = mutation.PrivilegeDelete, nil, "999_x"
+			return g
+		}},
 		{name: "select on schema", role: "r", grant: func(mutation.Grant) mutation.Grant {
 			return mutation.Grant{Kind: mutation.ObjectSchema, Schema: "public", Privilege: mutation.PrivilegeSelect}
 		}},

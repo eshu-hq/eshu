@@ -199,6 +199,11 @@ CI runs the live tests in the ruleset-required `go-core` job. The
 6. Prints one summary line, for example
    `coreserve-live-consumer: 4/4 live tests passed, 0 skipped, parent=<version>, migrations=<rows>, postgres=18.7, elapsed=<s>s`,
    and always removes its own container (never one it does not own).
+7. Only after that line, runs core's whole admin mutation package from the
+   parent module on the same fixture with the `/postgres` admin DSN,
+   accounts it the same fail-closed way, and prints an
+   `admin-mutation-live:` summary line (see
+   `go/internal/core/admin/mutation/README.md`).
 
 A new DSN-gated test joins the gate by its Test...Live name alone; a
 Test...Live declared in a subdirectory fails the inventory closed because

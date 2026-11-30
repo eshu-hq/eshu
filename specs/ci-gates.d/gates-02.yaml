@@ -515,14 +515,17 @@ gates:
     ci_only_reason: ""
 
   - id: coreserve-live-consumer
-    name: go/coreserve live consumer tests on owned PostgreSQL 18
+    name: go/coreserve live consumer and core admin mutation live proofs on owned PostgreSQL 18
     category: hygiene
     layer: hygiene
-    purpose: "Runs every go/coreserve test, including the DSN-gated Test*Live consumer tests, on an owned PG18 fixture bootstrapped at the pinned parent; any skip fails."
+    purpose: "Runs every go/coreserve test, then core's admin mutation package, with their Test*Live proofs on one owned PG18 fixture; any skip or fail fails."
     tier: pre-pr
     blocking: true
     triggers:
       - "go/coreserve/**"
+      # The hermetic test reads this package's Test*Live set as the
+      # admin mutation phase's expected set.
+      - "go/internal/core/admin/mutation/**"
       - "scripts/run-coreserve-live-consumer.sh"
       - "scripts/test-run-coreserve-live-consumer.sh"
       # The runner's accounting and the hermetic test's fakes are read by
@@ -548,8 +551,10 @@ gates:
       # on PATH drive every accounting, ownership, pull-retry, and PG*
       # refusal path, and it checks the action wiring. CI's go-core job
       # runs the real runner in an unconditional step of the ci-go-core
-      # composite; locally run `bash scripts/run-coreserve-live-consumer.sh
-      # <fixture-id>` with Docker for the end-to-end proof.
+      # composite: the coreserve phase, then core's admin mutation
+      # package on the same fixture. Locally run
+      # `bash scripts/run-coreserve-live-consumer.sh <fixture-id>` with
+      # Docker for the end-to-end proof of both phases.
       command: "bash scripts/test-run-coreserve-live-consumer.sh"
       test_command: ""
     ci:

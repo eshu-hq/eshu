@@ -192,6 +192,8 @@ only. CI runs them in the `go-core` job through
 `scripts/run-coreserve-live-consumer.sh`, which bootstraps a fresh owned
 PostgreSQL 18 database with `internal/corebootstrap` at the pin and fails
 on any skip, any fail, or any func Test...Live without exactly one pass.
+After this package passes, the same runner and fixture run core's admin
+mutation package (go/internal/core/admin/mutation) under the same rules.
 Run it locally with Docker:
 
 ```bash
