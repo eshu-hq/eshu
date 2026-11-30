@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 452,
-    "covered": 439,
+    "total": 453,
+    "covered": 440,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 13,
@@ -63,8 +63,8 @@
     },
     {
       "registry": "product_claim_ledger",
-      "total": 11,
-      "covered": 11,
+      "total": 12,
+      "covered": 12,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 239,
-      "covered": 236,
+      "total": 240,
+      "covered": 237,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 3,
@@ -2501,6 +2501,16 @@
       "ref": "readme.operations-visibility.freshness",
       "proof_gate": "capability-inventory-docs",
       "detail": "product claim \"readme.operations-visibility.freshness\" deterministic proof present (capabilities=1 signals=1 counts=0)"
+    },
+    {
+      "registry": "product_claim_ledger",
+      "key": "product_claim:readme.org-knowledge.doc-truth",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "product_claim",
+      "ref": "readme.org-knowledge.doc-truth",
+      "proof_gate": "capability-inventory-docs",
+      "detail": "product claim \"readme.org-knowledge.doc-truth\" deterministic proof present (capabilities=2 signals=2 counts=0)"
     },
     {
       "registry": "product_claim_ledger",
