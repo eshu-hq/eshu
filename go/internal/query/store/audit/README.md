@@ -24,8 +24,8 @@ not declare. It is the layer-2 audit of the #10880 design record.
   through a `db.ReadStore`. `newContentRecorder` in `content_recorder_test.go`
   builds it on a `Recorder`, so `Classify` sees the real statements. A
   `content_*` or `eshu_search_*` table reports `content_search`. A port method
-  that reads only `ingestion_scopes`, such as `ListRepositories`, reports
-  nothing. Tagging each port call `content_search` would charge that store to
+  that reads only `ingestion_scopes`, such as `ListRepositories`, reports no
+  store. Tagging each port call `content_search` would charge that store to
   capabilities that never read it. The adapter is test code because the port's
   methods name `querycontract` types.
 - Handler probes (`probes_handler_*_test.go`) drive the production HTTP
@@ -40,27 +40,31 @@ not declare. It is the layer-2 audit of the #10880 design record.
   blanks comments and masks string literals, so `--` inside a literal stays a
   literal, and unquotes quoted identifiers. The classifier resolves fact kinds
   from literals, `IN` lists, and bind arguments; reads every item of a
-  comma-separated `FROM` list; ignores CTE names, lifecycle joins, and
-  PostgreSQL system catalogs (`pg_*`, `information_schema`, schema
-  introspection, not a store); and treats the winners freshness watermark as the
-  winners store. A CTE name, with or without a column list
-  (`WITH keys(relative_path, ...) AS`), binds only an unqualified name, and
-  only inside the parenthesized span that holds its `WITH` list, or the whole
-  statement for a top-level `WITH`. Without `RECURSIVE` it binds from the end
-  of its own body, so its own body and an earlier sibling read the real
+  comma-separated `FROM` list; ignores CTE names and system catalogs (`pg_*`,
+  `information_schema`); records a structural join (`structural.go`) in
+  `Used.Structural` with no token, which a `structuralAnswers` entry promotes to
+  `read_table:<table>` for its one capability (`UndeclaredFor`); and treats the
+  winners freshness watermark as the winners store. A CTE name, with or without
+  a column list (`WITH keys(relative_path, ...) AS`), binds only an unqualified
+  name, and only inside the parenthesized span that holds its `WITH` list, or
+  the whole statement for a top-level `WITH`. Without `RECURSIVE` it binds from
+  the end of its own body, so its own body and an earlier sibling read the real
   relation. With `RECURSIVE` it binds across its whole list, its own body
-  included. `RECURSIVE` belongs to one `WITH` list, not to the statement. A
-  schema-qualified name (`public.keys`) and a same-named relation read outside
-  the span are real reads. `deadSpans` drops a branch only when a boolean
-  constant really closes it, with SQL precedence (`AND` over `OR`).
+  included, and belongs to that one `WITH` list. A schema-qualified name
+  (`public.keys`) and a same-named relation read outside the span are real
+  reads. `deadSpans` drops a branch only when a boolean constant really closes
+  it, with SQL precedence (`AND` over `OR`).
 - It fails closed. It reports as unresolved a `fact_records` read with no
   resolvable kind, a kind bind of a type it cannot read, a CTE that shadows a
-  store name, a `FROM` item it cannot parse, unbalanced parentheses, and an
-  unterminated literal or comment. A CTE shadows the content store only when
+  store name, a `FROM` item it cannot parse, unbalanced parentheses, an
+  unterminated literal or comment, and a write (DML) statement no
+  `mutationWrites` pin names (`mutation_writes.go`; a pin exempts its target
+  only). A CTE shadows the content store only when
   its name is a content table the schema creates (`contentStoreRelations`), so
   `content_pool` is a local binding. A read with no kind has one exit: a pinned
-  kind-free read (`kindFreeReads`, `kind_free.go`; one pin, the delta-union
-  completeness fact read) that names no
+  kind-free read (`kindFreeReads`, `kind_free.go`; two pins, the delta-union
+  completeness fact read and the cloud resource list's owner source-fact
+  re-read) that names no
   read kind and keeps every `fact_kind` in a projection attributes both
   `fact_records` tokens, marked `[no fact_kind restriction: every kind]`; an
   unpinned one stays unresolved. `shapes_test.go` holds one seeded RED/GREEN
@@ -83,7 +87,7 @@ not declare. It is the layer-2 audit of the #10880 design record.
 
 ## Waivers
 
-`testdata/probe-waivers.txt` lists capabilities with no probe yet, and
+`testdata/probe-waivers.txt` lists capabilities with no probe, and
 `testdata/census-waivers.txt` lists query packages with no census owner yet.
 Both may only shrink. `CheckWaivers` (`coverage.go`) is the ratchet as a pure
 function: `probeWaiverCeiling` and `censusWaiverCeiling` in `audit_test.go` pin
@@ -91,6 +95,14 @@ the lengths, and a stale, duplicate, or growing entry fails. Raising a ceiling
 constant is a code edit that only review catches. Regenerate the lists with
 `ESHU_UPDATE_STOREAUDIT_WAIVERS=1 go test ./internal/query/store/audit`, which
 records what is unprobed or unowned today.
+
+The probe ceiling is zero and the probe list is empty: every capability in the
+matrix has a store, handler, no-store or delegated probe. The ruled exceptions
+inside those probes (a `structuralAnswers` entry, a `kindFreeReads` or
+`mutationWrites` pin) each carry a reason and a guard that fails when the
+exception goes stale. A new capability lands with its probe: an unprobed one
+fails, and so does any waiver line. Probed does not mean every read is
+audited; see "Not covered".
 
 ## Limits the classifier states
 
@@ -141,9 +153,9 @@ records what is unprobed or unowned today.
   `FROM fr`, an inner `fact_records AS fact_records` under an unaliased outer
   ref) lends its predicate to the outer ref. A correlated `EXISTS` conjunct is
   a real restriction and stays accepted. The canary reads only recorded
-  statements, so it does not cover the waived capabilities (their full
-  statements are never recorded) or the census, which sees fragments; that gap and
-  the burn-down of these limits belong to #11212.
+  statements, so it does not cover the census, which sees fragments, or the
+  handler-side statements of the replay-gap capabilities ("Not covered"); that
+  gap and the burn-down of these limits belong to #11212.
 - A subquery whose `WHERE` is always false (a literal `AND FALSE` conjunct with
   no `OR` to rescue it) returns no rows, so the tables it names are not counted.
   A compound subquery is read arm by arm (`UNION` when every arm is empty,
@@ -158,8 +170,8 @@ records what is unprobed or unowned today.
 For the capabilities and variants the probes list, every statement a probe drives
 reads a subset of the stores the capability declares. The readiness block of the
 impact list and explain responses is probed too (repository, CVE, image
-reference, and package anchors), so the readiness tables are declared. The
-remaining capabilities are waived. A handler-probed capability counts as
+reference, and package anchors), so the readiness tables are declared. No
+capability is waived. A handler-probed capability counts as
 probed only when its probes drive every route that serves it (see "Route
 coverage" in [PROBES.md](PROBES.md)), and the request shapes its MCP tools
 send read only declared stores (see "Tool replay" in [PROBES.md](PROBES.md)).
@@ -170,8 +182,28 @@ partial check of #10880 acceptance criterion 1, not proof that it is met.
 ## Not covered
 
 A probe sees only the branches it drives, and the census cannot tell which
-capability a literal serves. A waived capability is not covered, whatever it
-declares. A partial capability's probes check only the routes they drive, and
-a store-probed capability's handler-side reads are not replayed. `ClassifyGraph`
-does not inspect procedure calls, so a `CALL` to a writing procedure reads as a
-graph read. The census reads SQL literals only, not Cypher.
+capability a literal serves. A partial capability's probes would check only
+the routes they drive (`partialHandlerCapabilities` is empty today). Reads
+behind a successful write (the retirement fence and purge, the post-upsert
+steps) are not reached: `recordingDB` answers every write with no rows, and
+only a query a probe seeds through `recordingDBAnswering` returns rows.
+`ClassifyGraph` does not inspect procedure calls, so a `CALL` to a writing
+procedure reads as a graph read. The census reads SQL literals only, not Cypher.
+
+A found-path probe seeds only the rows that open its route, so a read gated
+on a later read's rows stays unreached. The incident route's service catalog
+correlation, image, CI/CD and review reads sit behind exactly one catalog
+link, where the production wiring attaches no catalog store.
+
+Three gaps are open #10880 acceptance criterion 1 work, not covered by the
+empty waiver list. The 35 store-probed capabilities in the replay gap
+(`storeProbedReplayGap`, see "Tool replay" in [PROBES.md](PROBES.md)) have no
+handler probe, so their handler-side reads and tool request shapes are not
+audited. The 18 packages in `testdata/census-waivers.txt` have no census owner,
+so their SQL literals are not checked against any declaration. And
+`Recorder.QueryRowContext` answers every statement with `sql.ErrNoRows`, so
+the JIT-off switch (`setJITOff`, `supply/chain/impact/jit_off.go`) fails and
+no read after it is recorded: the five `supply_chain.impact_findings.aggregate`
+store probes that take that path end on it, and the three winners-on
+intelligence report runs never record their aggregate read. Those probes pass
+without auditing those reads; the recorder lane on #11212 tracks the fix.

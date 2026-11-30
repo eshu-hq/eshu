@@ -27,7 +27,11 @@ limits.
   shape or a row the generic hit row cannot supply has its own probe there:
   the changed-paths change surface, the pre-change and developer-change-plan
   routes, a found workload for the environment compare, and a single entity for
-  complexity. A probe that reads nothing fails, so a request that stops at a
+  complexity. The service context, workload context and workload story probes select the hit
+  row's own workload (its id and name), because those lookups reject a row that
+  is not the selected workload; the incident context probe seeds one anchor row
+  (`incidentAnchorAnswer`). `probes_handler_l6_found_test.go` pins that each
+  reaches its found path. A probe that reads nothing fails, so a request that stops at a
   400 proves nothing. The exception is a capability that declares exactly
   `[status_fixed]`: its probe must read nothing (see "No-store probes"). Variants split the routes that choose a store by request:
   a repository-selected code search reads the graph, a global one reads content.
@@ -50,13 +54,14 @@ limits.
   builders in the `probes_handler_wiring*_test.go` files (`supplyChainBuild`
   is in `probes_handler_nostore_test.go`), which mirror the
   handler literals in the `go/internal/query/serve_*.go` composition-root
-  files: every Postgres port goes on the SQL recorder and every graph port on
+  files and `cmd/core-api/main_wiring.go`: every Postgres port goes on the SQL recorder and every graph port on
   the graph recorder. A port a probe leaves unset records nothing, so the audit
   would pass a declaration that omits the stores behind it (the package
   registry collector readiness and the semantic search vector watermark went
   undeclared that way). `TestHandlerProbesWireEveryProductionPort` (in
   `probes_handler_ports_test.go`) guards against it. It parses the
-  `serve_*.go` composition-root files for the fields each handler literal sets,
+  `serve_*.go` files and `cmd/core-api/main_wiring.go` (the intelligence
+  report's composition root) for the fields each handler literal sets,
   the fields set later through a handler parameter (`InfraHandler.SearchKey`),
   and those set on an `APIRouter` handler field (`routerFieldLiteral`).
   It fails when a served handler leaves one of them zero without a reason in
@@ -98,6 +103,21 @@ limits.
   panics once the statement is recorded: the row cannot reach database/sql,
   and answering empty would hide the branch it drives.
   `TestRecordingDBStatementsAreClassified` is the seeded pair.
+  `recordingDBAnswering` seeds driver rows for a query instead, so a
+  `*sql.DB`-only store is walked past a read that needs rows: the manifest
+  dependency delta overlay, on the manifest route
+  (`TestManifestProbeReachesEveryRead`) and as the repository context section
+  (`wiredRepositoryHandlerAnswering`,
+  `TestRepositoryContextProbeReachesTheManifestOverlay`), and the
+  delta-union completeness check, which reads through `pgstatus.SQLDB` on the
+  admin writer as production builds it (`wiredAdminHandlerAnswering`,
+  `TestDeltaUnionProbeReachesEveryRead`). An exec still affects no rows.
+- The admin reindex and repository retirement routes
+  (`probes_handler_admin_test.go`, `wiredAdminReindexHandler` and
+  `wiredAdminRetirementHandler`) record writes. A recorded write is
+  unresolved unless `mutationWrites` pins it (README "How it works"), and a
+  keyed request sends its `Idempotency-Key` header through `withProbeHeaders`,
+  which `serve` applies, so the keyed lookup read is audited too.
 
 ## Route coverage
 
@@ -147,14 +167,7 @@ weakening the check. `TestRouteGuardAcceptsAProbeOnItsOwnToolRoute`,
 `TestToolServedRoutesDeriveFromTheProductionRouter` are the seeded pairs. A capability with
 a route or a request shape that cannot be probed honestly stays waived and is
 listed in `partialHandlerCapabilities` with the reason. Its probes still run the
-honesty audit but do not count as coverage. Today that is:
-
-- `platform_impact.context_overview`: its repository, service, workload, entity
-  inventory, bundle, and intelligence report routes read undeclared stores, and
-  several of its tool routes have no wired handler in the replay.
-- `relationship_evidence.drilldown`: its `get_repo_context` tool dispatches the
-  repository context route, which reads content and the `ManifestDependencies`
-  port, and no probe of this capability drives that route yet.
+honesty audit but do not count as coverage. Today the list is empty.
 
 A route that reads nothing for every request shape goes in
 `routeCoverageExemptions` instead. Today that is the static vulnerability
@@ -174,7 +187,9 @@ the service intelligence report
 (`GET /api/v0/services/{service_name}/intelligence-report`). Its route, gate and
 top-level truth belong to `platform_impact.context_overview`. Its
 `supply_chain` section carries `supply_chain.impact_findings.aggregate` truth
-and reads the impact aggregate store. The entry's reason joins the exemptions in
+and reads the impact aggregate store; its `incidents_support` section carries
+`incident.context.read` truth (holder `serviceintelhttp.incidentTruth`). The
+entry's reason joins the exemptions in
 `routeCoverageAllowances`, so the route guard reports a stale or missing entry.
 Four guards hold the class to its shape:
 
@@ -197,13 +212,10 @@ Four guards hold the class to its shape:
 
 `TestSectionRouteGuardsCatchEachPlantedFailure` is the seeded pair: a second
 holder, a removed section probe, a wrong owner, a handler probe of the route, a
-stale entry and a missing entry each fail. Limits: `cmd/core-api/main_wiring.go`
-is outside the port guard's `serve_*.go` parse, so a store added behind
-`ReportHandler.SupplyChain` at the composition root is not caught. The workload
-id that scopes the section read comes from `context_overview`'s service
-resolution, which stays unaudited while that capability is partial.
-`incident.context.read` has the same shape (`serviceintelhttp/incident_source.go`)
-and stays waived.
+stale entry and a missing entry each fail
+(`TestIncidentSectionRouteGuardsCatchEachPlantedFailure` for the incident
+entry). The owner's handler probe drives the whole route, sections included,
+so `context_overview` declares the section stores too.
 
 A partial entry whose routes are all probed is stale unless its tool replay
 still fails (`shapeBlockedCapabilities`), so a shape-waived entry goes stale

@@ -23,9 +23,11 @@ func usedByCapability(t *testing.T, capability string) audit.Used {
 		found = true
 		recorder := &audit.Recorder{}
 		p.run(context.Background(), recorder)
-		for store, evidence := range classifyStatements(recorder.Statements()...).Stores {
+		classified := classifyStatements(recorder.Statements()...)
+		for store, evidence := range classified.Stores {
 			used.Stores[store] = evidence
 		}
+		used = audit.Union(used, audit.Used{Structural: classified.Structural})
 	}
 	if !found {
 		t.Fatalf("no probe drives %s", capability)
@@ -66,7 +68,7 @@ func TestAuditCatchesTheFirstBatchDeclarations(t *testing.T) {
 			}
 		}
 		red := map[string]bool{}
-		for _, violation := range audit.Undeclared(oldDeclaration, used) {
+		for _, violation := range audit.UndeclaredFor(capability, oldDeclaration, used) {
 			red[violation.Store] = true
 		}
 		for _, store := range want {
@@ -74,26 +76,21 @@ func TestAuditCatchesTheFirstBatchDeclarations(t *testing.T) {
 				t.Errorf("RED: %s under the reducer-only declaration did not fail on %s; got %v", capability, store, red)
 			}
 		}
-		if got := audit.Undeclared(declared[capability], used); len(got) != 0 {
+		if got := audit.UndeclaredFor(capability, declared[capability], used); len(got) != 0 {
 			t.Errorf("GREEN: %s still fails under the matrix declaration %v: %v", capability, declared[capability], got)
 		}
 	}
 }
 
-// TestEveryProbedCapabilityReadsAStore keeps a probe from passing by classifying
-// to nothing. The classifier drops lifecycle tables (ingestion_scopes,
-// scope_generations) as structural, so a probe that reads only those proves
-// nothing about the stores a capability declares; such a capability stays
-// waived instead.
+// TestEveryProbedCapabilityReadsAStore is G1: it keeps a probe from passing by
+// classifying to nothing. The classifier records lifecycle tables
+// (ingestion_scopes, scope_generations) as structural, with no store token, so
+// a capability whose every store and handler probe reads only those proves
+// nothing about the stores it declares, unless a structuralAnswers entry makes
+// the structural table its answer. Such a capability stays waived instead. It
+// covers handler probes too: a handler that stops at a 400 reads no store.
 func TestEveryProbedCapabilityReadsAStore(t *testing.T) {
-	seen := map[string]bool{}
-	for _, p := range probes() {
-		if seen[p.capability] {
-			continue
-		}
-		seen[p.capability] = true
-		if used := usedByCapability(t, p.capability); len(used.Stores) == 0 {
-			t.Errorf("%s: every probe classifies to no store, so the audit proves nothing for it", p.capability)
-		}
+	for _, problem := range noAnswerProblems(declaredStores(t), noStoreCapabilities(), audit.StructuralAnswers(), probedOnce().used) {
+		t.Error(problem)
 	}
 }

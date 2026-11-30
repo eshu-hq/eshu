@@ -24,16 +24,7 @@ import (
 // in testdata/probe-waivers.txt. Each has a route the probes cannot drive
 // honestly; the reason names it. An entry whose every route is probed is stale
 // and fails TestHandlerProbesCoverEveryCapabilityRoute.
-var partialHandlerCapabilities = map[string]string{
-	"platform_impact.context_overview": "its repository list, context, story, stats, tree, branches and coverage " +
-		"routes, its service and workload context, story and investigation routes, the graph entity inventory, " +
-		"the code bundle route and the service intelligence report read content, resolved relationships, " +
-		"repository refs and retirements, and its service, workload and investigation tool routes have no " +
-		"wired handler in the replay",
-	"relationship_evidence.drilldown": "its get_repo_context tool dispatches GET /api/v0/repositories/{repo_id}/context, " +
-		"which reads content and the ManifestDependencies port (wired through recordingDB) and which no probe of this " +
-		"capability drives yet",
-}
+var partialHandlerCapabilities = map[string]string{}
 
 // routeCoverageExemptions lists, per capability, a route its probes may leave
 // undriven with the reason: one that answers before any read for every request

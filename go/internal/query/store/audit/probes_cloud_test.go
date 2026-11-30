@@ -13,11 +13,8 @@ import (
 
 // cloudProbes drives the cloud and Terraform drift read models.
 //
-// cloud_inventory.readback.list stays waived: its statement selects
-// jsonb_build_object('fact_kind', fact_records.fact_kind, ...), which the
-// classifier refuses (fact_kind as a function argument), so a probe fails closed
-// on a statement whose kind is in fact the literal in its WHERE clause. The
-// classifier belongs to another lane.
+// cloud_inventory.readback.list is probed through its production handler
+// (probes_handler_l4_facts_test.go).
 func cloudProbes() []probe {
 	const cloudDrift = "cloud_runtime_drift.readback.list"
 	const terraformDrift = "terraform_config_state_drift.findings.list"

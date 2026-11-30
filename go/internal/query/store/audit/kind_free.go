@@ -37,6 +37,24 @@ var kindFreeReads = []kindFreeRead{
 			"of every fact kind of the wanted generations (assembleDeltaUnionScope in " +
 			"apilib/admin/deltaunion_expectations.go), so its fact read carries no kind predicate.",
 	},
+	// platform_impact.cloud_resource_list (#11212 lane L4): the list read
+	// buildCloudResourceIdentityListQuery builds
+	// (query/cloud_resource_list_store.go:315-345). The fragment is the
+	// AppSync exclusion that closes that statement's source-fact subquery, as
+	// the masked statement spells it: each string literal masked to x
+	// characters of its length ('resource_type' is 13, 'aws_appsync_api_key'
+	// 19, 'data_type' 9). The two sibling builders of the same store
+	// (runtime digest, candidate inventory) carry no such exclusion, so the
+	// pin applies to the list read alone.
+	{
+		statement: "AND fact.payload->>'xxxxxxxxxxxxx' IS DISTINCT FROM 'xxxxxxxxxxxxxxxxxxx' " +
+			"AND fact.payload->>'xxxxxxxxx' IS DISTINCT FROM 'xxxxxxxxxxxxxxxxxxx' LIMIT 1 ), FALSE)",
+		alias: "fact",
+		reason: "the owner-ledger liveness check re-reads the owner row's source fact by fact_id " +
+			"(fact.fact_id = owner.winning_row->>'source_fact_id', cloud_resource_list_store.go:338) " +
+			"to prove it is live in an active generation and visible to the caller; the fact id alone " +
+			"names the row, so the read restricts no kind",
+	},
 }
 
 // everyKindEvidence marks the evidence of a pinned kind-free read.

@@ -56,10 +56,12 @@ var toolReplayExemptions = map[string]map[string]string{}
 // probe (probes()) covers: no handler probe drives their routes, so their tool
 // requests are not replayed through production wiring. The supply chain,
 // CI/CD, IaC management, and secrets and IAM capabilities now have handler
-// probes (probes_handler_supply_test.go) and are replayed. The rest (the
+// probes (probes_handler_supply_test.go) and are replayed, as are the
+// documentation and freshness capabilities with handler probes. The rest (the
 // admission decision, operator, audit, drift, replatforming, reachability,
-// code flow, documentation, freshness, Kubernetes, observability and work item
-// reads) still skip, so a handler-side read of theirs is not audited.
+// code flow, documentation evidence packet and documentation findings,
+// generation lifecycle, Kubernetes, observability and work item reads) still
+// skip, so a handler-side read of theirs is not audited.
 const storeProbedReplayGap = "store-probed only: no handler probe drives its routes, so its " +
 	"production request shapes are not replayed"
 
@@ -177,6 +179,8 @@ func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile que
 		wiredSupplyChainHandler(sql, graph, profile != ""), wiredCICDHandler(sql), wiredSecretsIAMHandler(sql, graph),
 		wiredStatusHandlerState(sql, graph, profile != ""),
 		wiredTagHistoryHandler(graph), wiredRuntimeDeclarationHandler(graph), wiredSSMHostInventoryHandler(sql, graph),
+		wiredDocumentationHandler(sql), wiredSemanticEvidenceHandler(sql), wiredCloudInventoryHandler(sql), wiredFreshnessHandler(sql, profile != ""),
+		wiredEntityHandler(existsAnswering{sql}, graph), wiredGraphEntityInventoryHandler(graph), wiredReportHandler(existsAnswering{sql}, graph, profile != ""), wiredIncidentHandler(sql),
 	}, noStoreReplayBuilders(sql, graph, profile != "")...)
 }
 
@@ -386,7 +390,7 @@ func toolReplayProblems(declared map[string][]string, replays []toolReplay, exem
 			problems = append(problems, fmt.Sprintf("%s: tool %s request %s %s %s issued %d reads but declares only %s: "+
 				"%s never excuses a recorded read", r.capability, r.tool, r.method, r.target, r.body, r.reads, token, token))
 		}
-		for _, violation := range audit.Undeclared(declared[r.capability], r.used) {
+		for _, violation := range audit.UndeclaredFor(r.capability, declared[r.capability], r.used) {
 			problems = append(problems, fmt.Sprintf("%s: tool %s request %s %s %s reads %s but declares %v",
 				r.capability, r.tool, r.method, r.target, r.body, violation, declared[r.capability]))
 		}

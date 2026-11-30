@@ -48,9 +48,11 @@ const updateWaiversEnv = "ESHU_UPDATE_STOREAUDIT_WAIVERS"
 
 // probeWaiverCeiling and censusWaiverCeiling pin the waiver lists. A list may
 // only shrink: adding a waiver fails the ceiling, and removing one fails until
-// the ceiling is lowered to match, so a shrink is never silently undone.
+// the ceiling is lowered to match, so a shrink is never silently undone. The
+// probe ceiling is zero: every capability is probed, so a new capability lands
+// with its probe and probe-waivers.txt stays empty.
 const (
-	probeWaiverCeiling  = 13
+	probeWaiverCeiling  = 0
 	censusWaiverCeiling = 18
 )
 
@@ -80,7 +82,10 @@ func readWaivers(t *testing.T, name string) []string {
 func writeWaivers(t *testing.T, name, header string, entries []string) {
 	t.Helper()
 	sort.Strings(entries)
-	body := header + "\n" + strings.Join(entries, "\n") + "\n"
+	body := header + "\n"
+	if len(entries) > 0 {
+		body += strings.Join(entries, "\n") + "\n"
+	}
 	if err := os.WriteFile(waiverPath(name), []byte(body), 0o600); err != nil {
 		t.Fatalf("write %s: %v", name, err)
 	}
@@ -104,7 +109,7 @@ func TestProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
 			continue
 		}
 		used := classifyStatements(recorder.Statements()...)
-		for _, violation := range audit.Undeclared(stores, used) {
+		for _, violation := range audit.UndeclaredFor(p.capability, stores, used) {
 			t.Errorf("%s / %s reads %s but declares %v", p.capability, p.variant, violation, stores)
 		}
 	}
@@ -139,7 +144,7 @@ func TestAuditCatchesTheAdvisoryEvidenceDeclaration(t *testing.T) {
 		t.Fatalf("RED: the pre-B0 declaration %v passed the audit, want a fact_records_reducer violation; got %v",
 			[]string{audit.StoreFactRecordsCollector}, got)
 	}
-	if got := audit.Undeclared(declaredStores(t)[capability], used); len(got) != 0 {
+	if got := audit.UndeclaredFor(capability, declaredStores(t)[capability], used); len(got) != 0 {
 		t.Fatalf("GREEN: the matrix declaration still fails the audit: %v", got)
 	}
 }
@@ -169,7 +174,7 @@ func TestEveryCapabilityIsProbedOrWaived(t *testing.T) {
 			}
 		}
 		writeWaivers(t, "probe-waivers.txt",
-			"# Capabilities with no recorded-handler probe yet. Remove a line when a probe lands;\n# the list may only shrink (probeWaiverCeiling).", unprobed)
+			"# Capabilities with no recorded-handler probe. The ceiling is zero (probeWaiverCeiling):\n# every capability is probed, so this list stays empty; a new capability lands with its probe.", unprobed)
 	}
 	waived := readWaivers(t, "probe-waivers.txt")
 	for _, problem := range audit.CheckWaivers("capability", capabilities, probed, waived, probeWaiverCeiling) {
@@ -256,12 +261,20 @@ var (
 	}
 )
 
-func censusViolations(used audit.Used, declared []string, supporting map[string]string) []audit.Violation {
+// censusViolations compares a package's census to the union of its owner
+// capabilities' declarations and supporting tokens. The census cannot say
+// which capability a literal serves, so every owner's structural answers are
+// promoted before the comparison; the union has no one capability, so it
+// passes the empty one to UndeclaredFor, which promotes nothing more.
+func censusViolations(capabilities []string, used audit.Used, declared []string, supporting map[string]string) []audit.Violation {
 	allowed := slices.Clone(declared)
 	for token := range supporting {
 		allowed = append(allowed, token)
 	}
-	return audit.Undeclared(allowed, used)
+	for _, capability := range capabilities {
+		used = audit.PromoteStructural(capability, used)
+	}
+	return audit.UndeclaredFor("", allowed, used)
 }
 
 func TestCensusOwnedPackagesStayInsideTheirDeclarations(t *testing.T) {
@@ -281,7 +294,7 @@ func TestCensusOwnedPackagesStayInsideTheirDeclarations(t *testing.T) {
 			t.Errorf("census found no SQL in owned package %s: the owner entry is stale", pkg)
 			continue
 		}
-		for _, violation := range censusViolations(used, stores, owner.supporting) {
+		for _, violation := range censusViolations(owner.capabilities, used, stores, owner.supporting) {
 			t.Errorf("package %s reads %s outside the stores its capabilities declare %v", pkg, violation, stores)
 		}
 		for token := range owner.supporting {
@@ -351,10 +364,10 @@ WHERE fact.fact_kind = $1
 	if !ok {
 		t.Fatalf("census missed the fixture package: %v", found)
 	}
-	if got := censusViolations(used, []string{audit.StoreGraph}, nil); len(got) == 0 {
+	if got := censusViolations(nil, used, []string{audit.StoreGraph}, nil); len(got) == 0 {
 		t.Fatal("RED: a package reading fact_records with a reducer kind passed under a graph-only declaration")
 	}
-	if got := censusViolations(used, []string{audit.StoreFactRecordsReducer}, nil); len(got) != 0 {
+	if got := censusViolations(nil, used, []string{audit.StoreFactRecordsReducer}, nil); len(got) != 0 {
 		t.Fatalf("GREEN: declared reducer read still flagged: %v", got)
 	}
 }

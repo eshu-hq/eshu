@@ -61,13 +61,13 @@ func TestAuditCatchesTheStoreProbedHandlerDeclarations(t *testing.T) {
 		if len(old) != len(declared[capability])-len(gained) {
 			t.Errorf("%s: the matrix %v does not declare every gained store %v", capability, declared[capability], gained)
 		}
-		violations := audit.Undeclared(old, used[capability])
+		violations := audit.UndeclaredFor(capability, old, used[capability])
 		for _, store := range gained {
 			if !slices.ContainsFunc(violations, func(v audit.Violation) bool { return v.Store == store }) {
 				t.Errorf("RED: %s under its pre-#11807 declaration %v did not fail on %s; got %v", capability, old, store, violations)
 			}
 		}
-		if got := audit.Undeclared(declared[capability], used[capability]); len(got) != 0 {
+		if got := audit.UndeclaredFor(capability, declared[capability], used[capability]); len(got) != 0 {
 			t.Errorf("GREEN: %s still fails under the matrix declaration %v: %v", capability, declared[capability], got)
 		}
 	}

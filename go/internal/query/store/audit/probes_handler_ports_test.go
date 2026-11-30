@@ -15,14 +15,20 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+	"github.com/eshu-hq/eshu/go/internal/serviceintelhttp"
 )
 
 // productionRouterGlob names the composition-root files whose handler literals
 // and assignments define what production wires (BuildCoreRouter and the
 // adapters it calls).
 const productionRouterGlob = "../../serve_*.go"
+
+// coreAPIWiringFile builds the handlers core-api mounts beside the router
+// (mountCoreServiceIntelligence builds the service intelligence report).
+const coreAPIWiringFile = "../../../../cmd/core-api/main_wiring.go"
 
 const (
 	profileNotAStore     = "the query profile, not a store; empty means ProfileProduction, and a route the production profile rejects sets ProfileLocalAuthoritative in its probe"
@@ -104,11 +110,20 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.SecretsIAMHandler](): {literal: "SecretsIAMHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}},
-	reflect.TypeFor[query.StatusHandler]():           {literal: "StatusHandler", omitted: map[string]string{"Profile": profileNotAStore, "Governance": statusGovernanceNotAStore, "NarrationPosture": statusNarrationPostureUnset}},
-	reflect.TypeFor[query.TagHistoryHandler]():       graphLaneTagHistoryPorts,
-	reflect.TypeFor[runtimedeclaration.Handler]():    graphLaneRuntimeDeclarationPorts,
-	reflect.TypeFor[query.SSMHostInventoryHandler](): graphLaneSSMHostPorts,
-	reflect.TypeFor[query.AdminHandler]():            graphLaneAdminPorts,
+	reflect.TypeFor[query.StatusHandler]():               {literal: "StatusHandler", omitted: map[string]string{"Profile": profileNotAStore, "Governance": statusGovernanceNotAStore, "NarrationPosture": statusNarrationPostureUnset}},
+	reflect.TypeFor[query.TagHistoryHandler]():           graphLaneTagHistoryPorts,
+	reflect.TypeFor[runtimedeclaration.Handler]():        graphLaneRuntimeDeclarationPorts,
+	reflect.TypeFor[query.SSMHostInventoryHandler]():     graphLaneSSMHostPorts,
+	reflect.TypeFor[manifest.Handler]():                  {literal: "manifest.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Instruments": instrumentsNotAStore}},
+	reflect.TypeFor[query.AdminHandler]():                catalogLookupAdminPorts,
+	reflect.TypeFor[query.AdminRetirementHandler]():      catalogLookupRetirementPorts,
+	reflect.TypeFor[query.DocumentationHandler]():        factLaneDocumentationPorts,
+	reflect.TypeFor[query.SemanticEvidenceHandler]():     factLaneSemanticEvidencePorts,
+	reflect.TypeFor[query.CloudInventoryHandler]():       factLaneCloudInventoryPorts,
+	reflect.TypeFor[query.FreshnessHandler]():            factLaneFreshnessPorts,
+	reflect.TypeFor[query.GraphEntityInventoryHandler](): {literal: "GraphEntityInventoryHandler", omitted: map[string]string{"Profile": profileNotAStore}},
+	reflect.TypeFor[query.IncidentHandler]():             {literal: "IncidentHandler", omitted: map[string]string{"Profile": profileNotAStore}},
+	reflect.TypeFor[serviceintelhttp.ReportHandler]():    {literal: "serviceintelhttp.ReportHandler"},
 }
 
 // productionPorts parses the composition-root files and returns, per handler
@@ -122,6 +137,7 @@ func productionPorts(t *testing.T) map[string][]string {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no composition-root files at %s: %v", productionRouterGlob, err)
 	}
+	files = append(files, coreAPIWiringFile)
 	ports := map[string][]string{}
 	add := func(typeName, field string) {
 		if !slices.Contains(ports[typeName], field) {

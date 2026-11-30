@@ -45,37 +45,14 @@ type Statement struct {
 // that shadows a store, unbalanced parentheses, an unterminated literal); an
 // audit treats each as a failure. The classifier fails closed on the shapes it
 // knows it cannot read; a shape it misreads without knowing is what the seeded
-// cases in classify_test.go and scrub_test.go pin one by one.
+// cases in classify_test.go and scrub_test.go pin one by one. Structural maps
+// each structural table a read touched to its first evidence: it carries no
+// store token unless a structuralAnswers entry promotes it for one capability
+// (UndeclaredFor).
 type Used struct {
 	Stores     map[string]string
+	Structural map[string]string
 	Unresolved []string
-}
-
-// systemCatalogPrefixes name the relations that are schema introspection, not a
-// store: PostgreSQL system catalogs and information_schema. A read of them
-// answers no capability.
-var systemCatalogPrefixes = []string{"pg_", "information_schema."}
-
-func isSystemCatalog(name string) bool {
-	for _, prefix := range systemCatalogPrefixes {
-		if strings.HasPrefix(name, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
-// structuralTables are lifecycle and authority joins that scope a read to the
-// active generation or to protected classifications. They never answer a
-// capability, so they carry no store token. Each entry states why.
-var structuralTables = map[string]string{
-	"ingestion_scopes":  "active-generation lifecycle join",
-	"scope_generations": "active-generation lifecycle join",
-
-	"scanner_image_result_fact_classifications":  "protected finding classification join, not an answering store",
-	"scanner_image_result_fact_associations":     "protected finding association join, not an answering store",
-	"scanner_image_result_evidence_associations": "protected evidence association join, not an answering store",
-	"scanner_image_result_advisory_dependencies": "protected advisory dependency join, not an answering store",
 }
 
 // relationAliases maps views and set-returning functions to the read table
@@ -224,7 +201,7 @@ var (
 func Classify(statements ...Statement) Used {
 	used := Used{Stores: map[string]string{}}
 	for _, statement := range statements {
-		classifyOne(statement, censusScope{kindFree: kindFreeReads}, &used)
+		classifyOne(statement, censusScope{kindFree: kindFreeReads, writes: mutationWrites}, &used)
 	}
 	sort.Strings(used.Unresolved)
 	return used
@@ -250,6 +227,10 @@ type censusScope struct {
 	// kindFree are the pinned kind-free reads a recorded statement is matched
 	// against (kindFreeReads); a census never uses them.
 	kindFree []kindFreeRead
+	// writes are the pinned mutation writes (mutationWrites). A recorded
+	// statement that writes a table no pin names is unresolved; a census
+	// never checks writes.
+	writes []mutationWrite
 }
 
 func classifyOne(statement Statement, scope censusScope, used *Used) {
@@ -302,13 +283,21 @@ func classifyOne(statement Statement, scope censusScope, used *Used) {
 		fail("a CTE named " + name + " shadows the relation of the same name, so reads of it cannot be attributed")
 	}
 	refs, problems := relationsOf(masked)
+	var targets map[int]bool
+	if !scope.census {
+		var writeRefs []relationRef
+		writeRefs, targets, problems = checkWrites(masked, scope.writes, problems)
+		refs = append(refs, writeRefs...)
+	}
 	for _, problem := range problems {
 		if !scope.census {
 			fail(problem)
 		}
 	}
 	for _, ref := range refs {
-		attribute(ref, ctes, scope, kinds, everyKind, evidence, used)
+		if !targets[ref.pos] {
+			attribute(ref, ctes, scope, kinds, everyKind, evidence, used)
+		}
 	}
 }
 
@@ -329,7 +318,16 @@ func attribute(ref relationRef, ctes map[string][]span, scope censusScope, kinds
 	if _, ok := sqlWords[name]; ok || ref.isFunction {
 		return
 	}
-	if _, ok := structuralTables[name]; ok || isSystemCatalog(name) {
+	if _, ok := structuralTables[name]; ok {
+		if used.Structural == nil {
+			used.Structural = map[string]string{}
+		}
+		if _, seen := used.Structural[name]; !seen {
+			used.Structural[name] = evidence
+		}
+		return
+	}
+	if isSystemCatalog(name) {
 		return
 	}
 	if name == factRecordsTable {

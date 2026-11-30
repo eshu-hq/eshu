@@ -56,6 +56,7 @@ var sectionRoutes = map[string]map[string]sectionRoute{
 				"impact.PostgresAggregateStore, is probed through that source with the winners read gate off and on",
 		},
 	},
+	"incident.context.read": {intelligenceReportRoute: incidentsSectionRoute},
 }
 
 // routeCoverageAllowances merges the reasons of routeCoverageExemptions and

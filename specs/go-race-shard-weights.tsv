@@ -21,7 +21,7 @@ github.com/eshu-hq/eshu/go/internal/graph	93.05
 github.com/eshu-hq/eshu/go/internal/cigates	90.95
 github.com/eshu-hq/eshu/go/internal/parser/shared/toml/nesting	85.95
 github.com/eshu-hq/eshu/go/internal/query	75.37
-github.com/eshu-hq/eshu/go/internal/query/store/audit	115.5
+github.com/eshu-hq/eshu/go/internal/query/store/audit	151.7
 github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog	69.12
 github.com/eshu-hq/eshu/go/internal/storage/cypher	68.84
 github.com/eshu-hq/eshu/go/internal/collector/terraformstate	63.31

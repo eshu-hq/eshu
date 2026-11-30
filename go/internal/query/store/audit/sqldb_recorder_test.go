@@ -29,14 +29,29 @@ import (
 // no affected rows. A Recorder.Rows hook that answers a statement with a row
 // panics after the statement is recorded, because a db.Rows cursor carries no
 // column list for database/sql and answering empty would hide the branch the
-// row drives. A ping and a begin are not statements and record nothing.
+// row drives; recordingDBAnswering seeds rows as driver values instead. A
+// ping and a begin are not statements and record nothing.
 //
 // The handle closes itself once rec is unreachable: the connector holds rec
 // through a weak pointer, so the cleanup that closes the pool can run. That
 // keeps a replay that builds thousands of handlers from leaking the pool's
 // opener goroutine per handler.
-func recordingDB(rec *audit.Recorder) *sql.DB {
-	database := sql.OpenDB(recordingConnector{rec: weak.Make(rec)})
+func recordingDB(rec *audit.Recorder) *sql.DB { return recordingDBAnswering(rec, nil) }
+
+// sqlAnswer returns the rows one recorded query answers with, or nil for the
+// empty answer. Each row holds driver values (string, int64, float64, bool,
+// []byte, time.Time or nil), every row as wide as the first.
+type sqlAnswer func(query string) [][]driver.Value
+
+// recordingDBAnswering is recordingDB whose queries answer the rows answer
+// returns, so a store that reads only through a *sql.DB (the manifest
+// dependency store, whose overlay statements run only after earlier ones
+// return rows) can be walked past its first read. The statement is recorded
+// first, exactly as recordingDB records it, and a Recorder.Rows hook that
+// answers a row still panics. An exec still affects no rows. The column names
+// are synthetic (c1, c2, ...): database/sql scans by position.
+func recordingDBAnswering(rec *audit.Recorder, answer sqlAnswer) *sql.DB {
+	database := sql.OpenDB(recordingConnector{rec: weak.Make(rec), answer: answer})
 	runtime.AddCleanup(rec, func(d *sql.DB) { _ = d.Close() }, database)
 	return database
 }
@@ -46,7 +61,10 @@ func recordingDB(rec *audit.Recorder) *sql.DB {
 var errRecorderGone = errors.New("audit: recording *sql.DB used after its Recorder was dropped")
 
 // recordingConnector opens connections that record on one Recorder.
-type recordingConnector struct{ rec weak.Pointer[audit.Recorder] }
+type recordingConnector struct {
+	rec    weak.Pointer[audit.Recorder]
+	answer sqlAnswer
+}
 
 func (c recordingConnector) Connect(context.Context) (driver.Conn, error) {
 	return recordingConn(c), nil
@@ -62,8 +80,12 @@ func (recordingDriver) Open(string) (driver.Conn, error) {
 	return nil, errors.New("audit: open the recording *sql.DB with recordingDB")
 }
 
-// recordingConn records every statement and answers it with no rows.
-type recordingConn struct{ rec weak.Pointer[audit.Recorder] }
+// recordingConn records every statement and answers it with no rows, or with
+// the rows its answer function seeds for a query.
+type recordingConn struct {
+	rec    weak.Pointer[audit.Recorder]
+	answer sqlAnswer
+}
 
 var (
 	_ driver.QueryerContext     = recordingConn{}
@@ -93,7 +115,7 @@ func (c recordingConn) record(ctx context.Context, query string, args []driver.N
 		_ = rows.Close()
 		panic(fmt.Sprintf("audit: a Recorder.Rows hook answered a recordingDB statement with a row, "+
 			"which cannot reach database/sql (a db.Rows cursor has no column list); "+
-			"answer it through a db.ReadStore port instead: %s", query))
+			"seed it with recordingDBAnswering or answer it through a db.ReadStore port instead: %s", query))
 	}
 	return rows.Close()
 }
@@ -101,6 +123,11 @@ func (c recordingConn) record(ctx context.Context, query string, args []driver.N
 func (c recordingConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	if err := c.record(ctx, query, args); err != nil {
 		return nil, err
+	}
+	if c.answer != nil {
+		if rows := c.answer(query); len(rows) > 0 {
+			return newSeededDriverRows(rows)
+		}
 	}
 	return emptyDriverRows{}, nil
 }
@@ -193,3 +220,37 @@ type emptyDriverRows struct{}
 func (emptyDriverRows) Columns() []string         { return nil }
 func (emptyDriverRows) Close() error              { return nil }
 func (emptyDriverRows) Next([]driver.Value) error { return io.EOF }
+
+// seededDriverRows is a cursor over the rows an answer function seeded.
+type seededDriverRows struct {
+	columns []string
+	rows    [][]driver.Value
+}
+
+// newSeededDriverRows names one synthetic column per value of the first row
+// and refuses a row of another width, which database/sql would otherwise
+// report as a confusing scan error far from the seed.
+func newSeededDriverRows(rows [][]driver.Value) (*seededDriverRows, error) {
+	columns := make([]string, len(rows[0]))
+	for i := range columns {
+		columns[i] = fmt.Sprintf("c%d", i+1)
+	}
+	for i, row := range rows {
+		if len(row) != len(columns) {
+			return nil, fmt.Errorf("audit: seeded row %d has %d values, want %d", i, len(row), len(columns))
+		}
+	}
+	return &seededDriverRows{columns: columns, rows: rows}, nil
+}
+
+func (r *seededDriverRows) Columns() []string { return r.columns }
+func (r *seededDriverRows) Close() error      { return nil }
+
+func (r *seededDriverRows) Next(dest []driver.Value) error {
+	if len(r.rows) == 0 {
+		return io.EOF
+	}
+	copy(dest, r.rows[0])
+	r.rows = r.rows[1:]
+	return nil
+}

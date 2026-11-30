@@ -126,6 +126,14 @@ func wiredEntityHandler(store db.ReadStore, graph *audit.GraphRecorder) *query.E
 }
 
 func wiredRepositoryHandler(store *audit.Recorder, graph *audit.GraphRecorder) *repository.Handler {
+	return wiredRepositoryHandlerAnswering(store, graph, nil)
+}
+
+// wiredRepositoryHandlerAnswering is wiredRepositoryHandler whose manifest
+// dependency port reads through a recordingDBAnswering handle, so answer can
+// walk the repository context route's manifest section through the delta
+// overlay (manifestDeltaAnswer); a nil answer is the empty database.
+func wiredRepositoryHandlerAnswering(store *audit.Recorder, graph *audit.GraphRecorder, answer sqlAnswer) *repository.Handler {
 	return &repository.Handler{
 		Neo4j:                      graph,
 		Content:                    query.NewContentReaderWithReadStore(store),
@@ -134,7 +142,7 @@ func wiredRepositoryHandler(store *audit.Recorder, graph *audit.GraphRecorder) *
 		Freshness:                  pgstatus.NewInstrumentedRepositoryFreshnessStore(store, nil),
 		Selections:                 pgstatus.NewPageSelectionStore(store),
 		Retirements:                pgstatus.NewRetirementStore(store),
-		ManifestDependencies:       manifest.NewPostgresManifestDependencyStore(recordingDB(store), nil, nil),
+		ManifestDependencies:       manifest.NewPostgresManifestDependencyStore(recordingDBAnswering(store, answer), nil, nil),
 	}
 }
 

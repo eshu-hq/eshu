@@ -32,9 +32,10 @@ type mounter interface{ Mount(*http.ServeMux) }
 
 // serve sends one request through h's routes, drops the response, and returns
 // h: the audit reads what the handler asked the stores, not what it answered.
-// An empty body sends a GET, a body a POST, and the request carries no auth
-// context (an unscoped caller, as in the local profile) unless the probe runs
-// under a scoped grant (probes_handler_scoped_test.go).
+// An empty body sends a GET, a body a POST, the request carries any headers
+// withProbeHeaders put in ctx, and it carries no auth context (an unscoped
+// caller, as in the local profile) unless the probe runs under a scoped grant
+// (probes_handler_scoped_test.go).
 func serve(ctx context.Context, h mounter, target, body string) mounter {
 	return serveAccept(ctx, h, target, body, "")
 }
@@ -59,12 +60,28 @@ func serveAccept(ctx context.Context, h mounter, target, body, accept string) mo
 	if accept != "" {
 		req.Header.Set("Accept", accept)
 	}
+	if headers, ok := ctx.Value(probeHeadersKey{}).(map[string]string); ok {
+		for name, value := range headers {
+			req.Header.Set(name, value)
+		}
+	}
 	if record, ok := ctx.Value(routeRecorderKey{}).(*[]string); ok {
 		_, pattern := mux.Handler(req)
 		*record = append(*record, pattern)
 	}
 	mux.ServeHTTP(httptest.NewRecorder(), req)
 	return h
+}
+
+// probeHeadersKey carries a map[string]string of request headers in a probe's
+// context. serve sets each one on the request it sends, so a probe of a route
+// that branches on a header (the Idempotency-Key of an admin mutation) drives
+// that branch through serve, under every derived variant.
+type probeHeadersKey struct{}
+
+// withProbeHeaders returns ctx carrying headers for serve to send.
+func withProbeHeaders(ctx context.Context, headers map[string]string) context.Context {
+	return context.WithValue(ctx, probeHeadersKey{}, headers)
 }
 
 // routeRecorderKey carries a *[]string in a probe's context. serve appends the
@@ -123,11 +140,15 @@ var handlerProbeFamilies = []func() []handlerProbe{
 	cicdHandlerProbes,
 	secretsIAMHandlerProbes,
 	iacManagementHandlerProbes,
+	adminCatalogHandlerProbes,
 	noStoreHandlerProbes,
 	codeGraphHandlerProbes,
 	l1GraphHandlerProbes,
 	statusHandlerProbes,
 	graphHandlerProbes,
+	manifestDependencyHandlerProbes,
+	factHandlerProbes,
+	contextOverviewHandlerProbes, incidentHandlerProbes,
 }
 
 // handlerProbes lists every capability a handler probe drives. A capability

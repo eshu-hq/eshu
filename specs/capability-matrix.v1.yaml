@@ -357,7 +357,7 @@ capabilities:
     # narrative tools are bounded readbacks of the same authoritative context, so
     # they are declared surfaces of this capability rather than separate rows.
     tools: [get_repo_context, get_service_context, get_ecosystem_overview, get_repo_story, get_repo_summary, get_service_story, list_service_api_endpoints, list_service_downstream_consumers, get_service_intelligence_report, get_workload_context, get_workload_story, investigate_service]
-    answering_stores: [graph, fact_records_reducer, fact_records_collector]
+    answering_stores: [graph, fact_records_reducer, fact_records_collector, content_search, read_table:resolved_relationships, read_table:relationship_generations, read_table:repository_refs, read_table:repository_retirements, read_table:supply_chain_impact_finding_supports, read_table:supply_chain_impact_canonical_winners, read_table:generation_retention_events]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-context-overview}], notes: requires full platform context truth}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 4000, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query}], notes: authoritative local repository, service, workload, and ecosystem context plus bounded repo/service/workload story, summary, dossier, intelligence-report, and investigation readbacks over the same context truth}
@@ -413,7 +413,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 3000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-catalog}], notes: bounded repository, workload, and service handles from the authoritative graph}
   - capability: relationship_evidence.drilldown
     tools: [get_repo_context, get_relationship_evidence]
-    answering_stores: [graph, read_table:resolved_relationships, read_table:relationship_generations]
+    answering_stores: [graph, read_table:resolved_relationships, read_table:relationship_generations, content_search, fact_records_collector, read_table:generation_retention_events]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-relationship-evidence}], notes: requires durable relationship read model}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: resolved_relationships drilldown by resolved_id}
@@ -525,7 +525,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: optional_package_and_ecosystem_scope, verification: [{remote_validation: prod-dependencies}], notes: bounded forward and reverse package dependency inventory anchored on Package.normalized_name with deterministic keyset paging}
   - capability: manifest.dependencies.list
     tools: []
-    answering_stores: [graph]
+    answering_stores: [fact_records_collector, read_table:generation_retention_events]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-manifest-dependencies}], notes: requires the authoritative store profile}
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: repository_id, verification: [{go_test: ./internal/query/manifest}, {go_test: ./internal/storage/postgres}], notes: bounded repository-scoped declared manifest dependency page anchored by repository_id with deterministic (observed_at, fact_id) keyset paging; rows are declared, not resolved}
@@ -789,7 +789,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 7000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-impact-surface}], notes: hybrid graph plus infra truth}
   - capability: incident.context.read
     tools: [get_incident_context]
-    answering_stores: [fact_records_collector]
+    answering_stores: [fact_records_collector, fact_records_reducer, content_search]
     profiles:
       local_lightweight: {status: supported, max_truth_level: derived, required_runtime: local_host_postgres, p95_latency_ms: 1000, max_scope_size: incident_or_service_time_window, verification: [{go_test: ./internal/query}], notes: bounded active incident and incident-routing source fact read with explicit missing evidence slots; no provider API calls}
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: incident_or_service_time_window, verification: [{go_test: ./internal/query}], notes: bounded active incident and incident-routing source fact read with explicit missing evidence slots; graph is not required}
@@ -861,7 +861,7 @@ capabilities:
       production: {status: experimental, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: scope_work_item_failure_class_window, verification: [{go_test: ./internal/query}], notes: "the read surface is proven by handler tests only (#8176). Stays experimental until a deployed run proves a live replay-event row read end to end"}
   - capability: operator.repository_catalog.lookup
     tools: []
-    answering_stores: [fact_records_reducer]
+    answering_stores: [read_table:ingestion_scopes, read_table:admin_replay_requests]
     profiles:
       local_lightweight: {status: supported, max_truth_level: exact, required_runtime: local_host_postgres, p95_latency_ms: 1000, max_scope_size: repository_selector_scope, verification: [{go_test: ./internal/query}], notes: repository-catalog selector lookup backing repository-scoped reindex; each selector must resolve to exactly one git default-branch repository scope}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: repository_selector_scope, verification: [{go_test: ./internal/query}], notes: graph is not required; exact means the content-reader catalog match for the selector}
@@ -877,7 +877,7 @@ capabilities:
       production: {status: experimental, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: explicit_scope_filter_repository_cap, verification: [{go_test: ./internal/query/admin}], notes: "the graph-read verdict mapping is proven by handler tests only (#8292). Stays experimental until a deployed run proves a live graph outage or deadline verdict end to end"}
   - capability: freshness.generation_lifecycle
     tools: [get_generation_lifecycle]
-    answering_stores: [read_table:scope_generations, read_table:fact_work_items]
+    answering_stores: [read_table:scope_generations, read_table:fact_work_items, read_table:ingestion_scopes]
     profiles:
       local_lightweight: {status: supported, max_truth_level: exact, required_runtime: local_host_postgres, p95_latency_ms: 1000, max_scope_size: scope_repository_collector_source_generation_or_status, verification: [{go_test: ./internal/query}], notes: bounded scope_generations drilldown joined with per-generation fact_work_items queue status and latest failure; no graph required}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: scope_repository_collector_source_generation_or_status, verification: [{go_test: ./internal/query}], notes: graph is not required; exact means exact persisted generation and queue truth from Postgres}
@@ -885,15 +885,15 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: scope_repository_collector_source_generation_or_status, verification: [{remote_validation: prod-freshness-generation-lifecycle}], notes: bounded generation lifecycle drilldown; unknown scope/repository/generation selectors return explicit not-found instead of empty confidence}
   - capability: freshness.changed_since
     tools: [get_changed_since]
-    answering_stores: [read_table:scope_generations, read_table:ingestion_scopes]
+    answering_stores: [read_table:scope_generations, read_table:ingestion_scopes, fact_records_collector, read_table:generation_retention_events, read_table:changed_since_scope_cursor, read_table:changed_since_links, read_table:changed_since_link_deltas, read_table:changed_since_key_state]
     profiles:
-      local_lightweight: {status: supported, max_truth_level: exact, required_runtime: local_host_postgres, p95_latency_ms: 1000, max_scope_size: repository_scope_since_generation_or_observed_at, verification: [{go_test: ./internal/query}], notes: bounded repository-scope changed-since delta diffing the prior generation fact set against the current active generation fact set in fact_records; added/updated/unchanged/retired/superseded counts with bounded sample handles; no graph required}
+      local_lightweight: {status: supported, max_truth_level: exact, required_runtime: local_host_postgres, p95_latency_ms: 1000, max_scope_size: repository_scope_since_generation_or_observed_at, verification: [{go_test: ./internal/query}], notes: "bounded repository-scope changed-since delta diffing the prior generation fact set against the current active generation fact set in fact_records; added/updated/unchanged/retired/superseded counts with bounded sample handles; no graph required; the changed_since_* ledger tables are read only with ESHU_CHANGED_SINCE_LEDGER_READ_ENABLED on (dark; see #7127)"}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: repository_scope_since_generation_or_observed_at, verification: [{go_test: ./internal/query}], notes: graph is not required; exact means exact persisted fact-record diff keyed by stable_fact_key; service-scope deltas are tracked separately and not computed here}
       local_full_stack: {status: supported, max_truth_level: exact, required_runtime: full_stack, p95_latency_ms: 1000, max_scope_size: repository_scope_since_generation_or_observed_at, verification: [{go_test: ./internal/query}], notes: bounded changed-since delta with explicit unavailable when no current active generation exists; retired and superseded are never collapsed into unchanged}
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: repository_scope_since_generation_or_observed_at, verification: [{remote_validation: prod-freshness-changed-since}], notes: unknown scope/repository returns scope_not_found and an unresolved since reference returns not_found; no current active generation returns an explicit unavailable diff instead of zero deltas}
   - capability: freshness.service_changed_since
     tools: [get_service_changed_since]
-    answering_stores: [read_table:scope_generations, read_table:ingestion_scopes, read_table:service_materialization_generations, read_table:service_evidence_snapshots]
+    answering_stores: [read_table:service_materialization_generations, read_table:service_evidence_snapshots]
     profiles:
       local_lightweight: {status: supported, max_truth_level: exact, required_runtime: local_host_postgres, p95_latency_ms: 1000, max_scope_size: service_id_since_service_generation, verification: [{go_test: ./internal/query}], notes: bounded service-scope changed-since delta (#1943) diffing a prior service materialization generation's evidence snapshot set against the current active generation's set in service_evidence_snapshots; all seven evidence families (ownership, deployment, runtime, dependencies, docs, incidents, vulnerabilities); added/updated/unchanged/retired/superseded counts with bounded sample handles; no graph required}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: service_id_since_service_generation, verification: [{go_test: ./internal/query}], notes: graph is not required; exact means exact persisted snapshot diff keyed by service_evidence_key; all seven evidence families classify, reporting zero counts when a family has no rows}

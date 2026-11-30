@@ -208,7 +208,7 @@ func handlerProbeProblemsOf(declared map[string][]string, noStore map[string]boo
 			problems = append(problems, fmt.Sprintf("%s / %s issued no read: the probe drives nothing", p.capability, p.variant))
 			continue
 		}
-		for _, violation := range audit.Undeclared(stores, used) {
+		for _, violation := range audit.UndeclaredFor(p.capability, stores, used) {
 			problems = append(problems, fmt.Sprintf("%s / %s reads %s but declares %v", p.capability, p.variant, violation, stores))
 		}
 	}

@@ -76,7 +76,7 @@ func TestColumnListCTEIsALocalBindingNotATable(t *testing.T) {
 		if got := storeSet(used); !slices.Equal(got, tc.want) || len(used.Unresolved) != 0 {
 			t.Errorf("%s: stores = %v unresolved = %v, want only %v", name, got, used.Unresolved, tc.want)
 		}
-		if got := audit.Undeclared(tc.want, used); len(got) != 0 {
+		if got := audit.UndeclaredFor("", tc.want, used); len(got) != 0 {
 			t.Errorf("GREEN %s: the real reads, declared, still fail: %v", name, got)
 		}
 	}

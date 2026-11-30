@@ -55,12 +55,12 @@ func TestPinnedKindFreeReadAttributesEveryKind(t *testing.T) {
 		{audit.StoreGraph, audit.StoreFactRecordsCollector},
 		{audit.StoreGraph, audit.StoreFactRecordsReducer},
 	} {
-		if got := audit.Undeclared(declared, used); len(got) == 0 {
+		if got := audit.UndeclaredFor("", declared, used); len(got) == 0 {
 			t.Errorf("RED: the pinned kind-free read passed under %v", declared)
 		}
 	}
 	all := []string{audit.StoreGraph, audit.StoreFactRecordsCollector, audit.StoreFactRecordsReducer}
-	if got := audit.Undeclared(all, used); len(got) != 0 {
+	if got := audit.UndeclaredFor("", all, used); len(got) != 0 {
 		t.Errorf("GREEN: the pinned kind-free read failed under %v: %v", all, got)
 	}
 	for _, token := range []string{audit.StoreFactRecordsCollector, audit.StoreFactRecordsReducer} {
@@ -74,7 +74,7 @@ func TestUnpinnedOrRestrictedKindFreeReadIsNotEveryKind(t *testing.T) {
 	t.Parallel()
 	all := []string{audit.StoreGraph, audit.StoreFactRecordsCollector, audit.StoreFactRecordsReducer}
 	unpinned := audit.ClassifyWithKindFreeReads(nil, audit.Statement{SQL: deltaUnionShape, Args: deltaUnionArgs})
-	if !hasNoKindReason(unpinned) || len(audit.Undeclared(all, unpinned)) == 0 {
+	if !hasNoKindReason(unpinned) || len(audit.UndeclaredFor("", all, unpinned)) == 0 {
 		t.Errorf("RED: an unpinned kind-free read passed: stores %v unresolved %v", unpinned.Stores, unpinned.Unresolved)
 	}
 	pins := []audit.KindFreeRead{deltaUnionPin}
