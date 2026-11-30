@@ -15,9 +15,10 @@ import (
 )
 
 // errGenerationRetentionLeaseLost marks a pass whose partition lease renewal
-// returned false (another owner took the lease). The heartbeat cancels the
-// pass context with this cause so in-flight pruning and post-prune sweeps stop
-// immediately instead of violating single-owner exclusion (#10792, #4449).
+// returned false (another owner took the lease) or failed with a non-cancel
+// error (ownership can no longer be confirmed before TTL expiry). The heartbeat
+// cancels the pass context with this cause so in-flight pruning and post-prune
+// sweeps stop immediately instead of violating single-owner exclusion (#10792, #4449).
 var errGenerationRetentionLeaseLost = errors.New("generation retention partition lease lost during renewal")
 
 // PartitionLeaseManager manages cluster-wide single-owner partition leases for
@@ -40,7 +41,20 @@ const (
 	// generationRetentionLeaseReleaseTimeout bounds the lease release that runs
 	// after the pass context is canceled, matching orphan.Runner (#6747 shape A).
 	generationRetentionLeaseReleaseTimeout = 10 * time.Second
+
+	// generationRetentionLeaseRenewMaxTimeout caps each individual renewal RPC
+	// so a hung database call cannot stall the heartbeat past lease_expires_at
+	// while keeping the pass context alive (#10792).
+	generationRetentionLeaseRenewMaxTimeout = 15 * time.Second
 )
+
+func generationRetentionLeaseRenewTimeout(interval time.Duration) time.Duration {
+	timeout := interval / 2
+	if timeout <= 0 {
+		timeout = interval
+	}
+	return min(timeout, generationRetentionLeaseRenewMaxTimeout)
+}
 
 func (c Config) leaseTTL() time.Duration {
 	if c.LeaseTTL <= 0 {
@@ -126,6 +140,7 @@ func (r *Runner) renewPartitionLeaseLoop(
 	if interval <= 0 {
 		return
 	}
+	renewTimeout := generationRetentionLeaseRenewTimeout(interval)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -133,14 +148,16 @@ func (r *Runner) renewPartitionLeaseLoop(
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			renewCtx, renewCancel := context.WithTimeout(ctx, renewTimeout)
 			renewed, err := r.LeaseManager.ClaimPartitionLease(
-				ctx,
+				renewCtx,
 				generationRetentionLeaseDomain,
 				generationRetentionLeasePartitionID,
 				generationRetentionLeasePartitionCount,
 				r.Config.LeaseOwner,
 				ttl,
 			)
+			renewCancel()
 			if err != nil {
 				if ctx.Err() != nil {
 					return
@@ -157,7 +174,8 @@ func (r *Runner) renewPartitionLeaseLoop(
 						telemetry.PhaseAttr(telemetry.PhaseReduction),
 					)
 				}
-				continue
+				cancelPass(errGenerationRetentionLeaseLost)
+				return
 			}
 			if !renewed {
 				if r.Logger != nil {

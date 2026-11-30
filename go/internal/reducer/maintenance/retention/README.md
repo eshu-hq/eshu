@@ -18,7 +18,7 @@ side-runner startup loop in the reducer root.
 ## Exported surface
 
 - `Runner`, `Config` — the drain loop, `BatchCooldown` inter-batch yield (#10792), and partition lease settings (`LeaseOwner`, `LeaseTTL`)
-- `PartitionLeaseManager` — optional single-owner partition lease port (`generation_retention`, partition `0/1`) claimed around `RunOnce`, renewed at `TTL/2`, canceling the pass context immediately if renewal loses ownership (#4449), and released with `context.WithoutCancel` on exit (#10792)
+- `PartitionLeaseManager` — optional single-owner partition lease port (`generation_retention`, partition `0/1`) claimed around `RunOnce`, renewed at `TTL/2` with a bounded per-call renewal timeout, canceling the pass context immediately if renewal loses ownership or fails with a non-cancel error (#4449), and released with `context.WithoutCancel` on exit (#10792)
 - `Policy` — retained count/age bounds, batch limits, and the #7427
   search index pre-delete deadline (a quarter of the poll interval when unset)
 - `Result` — pruned counts, skips, ledger share, lock hold
@@ -51,7 +51,7 @@ Never `internal/reducer`.
 
 - Metrics: `eshu_dp_generation_retention_generations_pruned_total`,
   `eshu_dp_generation_retention_rows_pruned_total{table}`,
-  `eshu_dp_generation_retention_failures_total{reason}`,
+  `eshu_dp_generation_retention_failures_total{reason}` (includes `lease_lost` when partition lease renewal loses ownership or fails with a non-cancel error and cancels the in-flight pass, #10792),
   `eshu_dp_generation_retention_skipped_total{reason}`,
   `eshu_dp_generation_retention_duration_seconds`,
   `eshu_dp_generation_retention_batch_size`,
@@ -78,8 +78,8 @@ Never `internal/reducer`.
 - Spans: none here; the drain runs inline in the side-runner goroutine, and
   the relationship sweep's pass span `generation_retention.relationship_sweep`
   is opened by the storage leaf (`storage/postgres/retention/relationships`)
-- Logs: `generation retention cycle completed` (pruned/skipped totals,
-  ledger share, lock hold, `search_index_batches`); WARN when the ledger delete differs from
+- Logs: `generation retention cycle completed` (`lease_acquired`, pruned/skipped totals,
+  ledger share, lock hold, `search_index_batches`); INFO `generation retention partition lease held by another owner` (`partition_id`, `partition_count`, `lease_owner`, `lease_ttl_seconds`) on contention; WARN `generation retention partition lease renewal failed`, WARN `generation retention partition lease lost during renewal`, WARN `generation retention partition lease release failed; the lease expires on its TTL`, and ERROR `generation retention cycle aborted: partition lease lost during renewal` (`failure_class=generation_retention_lease_lost`, #10792); WARN when the ledger delete differs from
   its pre-count; WARN `generation retention fact key delete differs from
   its pre-count` (`fact_key_rows_pruned`, `fact_key_rows_counted`) when the
   #7420 whole-generation key sidecar delete removes a different number of

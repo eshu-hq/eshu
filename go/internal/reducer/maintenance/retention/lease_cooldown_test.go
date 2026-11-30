@@ -23,6 +23,7 @@ type fakePartitionLeaseManager struct {
 	releaseCalls int
 	claimErr     error
 	releaseErr   error
+	claimHook    func(ctx context.Context, leaseOwner string) (bool, error)
 	lastDomain   string
 	lastPartID   int
 	lastPartCnt  int
@@ -31,19 +32,25 @@ type fakePartitionLeaseManager struct {
 }
 
 func (m *fakePartitionLeaseManager) ClaimPartitionLease(
-	_ context.Context,
+	ctx context.Context,
 	domain string,
 	partitionID, partitionCount int,
 	leaseOwner string,
 	leaseTTL time.Duration,
 ) (bool, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.claimCalls++
 	m.lastDomain = domain
 	m.lastPartID = partitionID
 	m.lastPartCnt = partitionCount
 	m.lastTTL = leaseTTL
+	hook := m.claimHook
+	m.mu.Unlock()
+	if hook != nil {
+		return hook(ctx, leaseOwner)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.claimErr != nil {
 		return false, m.claimErr
 	}
@@ -77,6 +84,12 @@ func (m *fakePartitionLeaseManager) currentOwner() string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.owner
+}
+
+func (m *fakePartitionLeaseManager) releaseCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.releaseCalls
 }
 
 func TestGenerationRetentionRunnerRequiresLeaseOwnerWhenLeaseManagerWired(t *testing.T) {
@@ -320,125 +333,6 @@ func TestGenerationRetentionRunnerBatchCooldownYieldsAndHonorsCancel(t *testing.
 		err := runner.Run(context.Background())
 		require.ErrorIs(t, err, boom)
 	})
-}
-
-func TestGenerationRetentionRunnerRenewsLeaseDuringLongPass(t *testing.T) {
-	t.Parallel()
-
-	leaseMgr := &fakePartitionLeaseManager{}
-	pruner := &blockingPruner{
-		fn: func(_ context.Context, _ Policy) (Result, error) {
-			time.Sleep(60 * time.Millisecond)
-			return Result{GenerationsPruned: 1, RowsPruned: map[string]int64{"scope_generations": 1}}, nil
-		},
-	}
-	runner := &Runner{
-		Pruner:       pruner,
-		LeaseManager: leaseMgr,
-		Config: Config{
-			PollInterval: time.Hour,
-			LeaseOwner:   "pod-long-pass",
-			LeaseTTL:     30 * time.Millisecond,
-		},
-	}
-
-	res, err := runner.RunOnce(context.Background())
-	require.NoError(t, err)
-	require.True(t, res.LeaseAcquired)
-	require.Empty(t, leaseMgr.currentOwner())
-	leaseMgr.mu.Lock()
-	claims := leaseMgr.claimCalls
-	releases := leaseMgr.releaseCalls
-	leaseMgr.mu.Unlock()
-	require.GreaterOrEqual(t, claims, 2, "heartbeat should renew the lease at least once during a pass longer than TTL/2")
-	require.Equal(t, 1, releases)
-}
-
-func TestGenerationRetentionRunnerLeaseLostCancelsInFlightPass(t *testing.T) {
-	t.Parallel()
-
-	leaseMgr := &fakePartitionLeaseManager{}
-	var orphanCalls atomic.Int32
-	var supersededCalls atomic.Int32
-	var relationshipCalls atomic.Int32
-
-	prunerCtxErr := make(chan error, 1)
-	pruner := &blockingPruner{
-		fn: func(runCtx context.Context, _ Policy) (Result, error) {
-			// Simulate another worker taking ownership before the TTL/2 renewal fires.
-			leaseMgr.mu.Lock()
-			leaseMgr.owner = "other-pod"
-			leaseMgr.mu.Unlock()
-
-			select {
-			case <-runCtx.Done():
-				prunerCtxErr <- runCtx.Err()
-				return Result{}, runCtx.Err()
-			case <-time.After(2 * time.Second):
-				prunerCtxErr <- nil
-				return Result{GenerationsPruned: 1}, nil
-			}
-		},
-	}
-
-	var logBuf bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	runner := &Runner{
-		Pruner:              pruner,
-		LeaseManager:        leaseMgr,
-		OrphanSweeper:       &countingOrphanSweeper{calls: &orphanCalls},
-		SupersededSweeper:   &countingSupersededSweeper{calls: &supersededCalls},
-		RelationshipSweeper: &countingRelationshipSweeper{calls: &relationshipCalls},
-		Config: Config{
-			PollInterval: time.Hour,
-			LeaseOwner:   "pod-loses-lease",
-			LeaseTTL:     40 * time.Millisecond,
-			Policy: Policy{
-				SearchIndexSupersededSweepEnabled: true,
-				RelationshipRetentionSweepEnabled: true,
-			},
-		},
-		Logger: logger,
-	}
-
-	res, err := runner.RunOnce(context.Background())
-	require.Error(t, err)
-	require.False(t, res.LeaseAcquired)
-	require.ErrorIs(t, <-prunerCtxErr, context.Canceled, "in-flight prune context must cancel promptly when lease renewal returns false")
-	require.Zero(t, orphanCalls.Load(), "orphan sweep must not run after lease loss")
-	require.Zero(t, supersededCalls.Load(), "superseded sweep must not run after lease loss")
-	require.Zero(t, relationshipCalls.Load(), "relationship sweep must not run after lease loss")
-	require.Equal(t, "other-pod", leaseMgr.currentOwner(), "lost-lease runner must not clear the new owner's lease")
-	require.Contains(t, logBuf.String(), "level=WARN")
-	require.Contains(t, logBuf.String(), "generation retention partition lease lost during renewal")
-	require.NotContains(t, logBuf.String(), "generation retention cycle completed")
-}
-
-type countingOrphanSweeper struct {
-	calls *atomic.Int32
-}
-
-func (s *countingOrphanSweeper) SweepSearchIndexOrphans(context.Context, time.Duration, int64) (OrphanSweepResult, error) {
-	s.calls.Add(1)
-	return OrphanSweepResult{}, nil
-}
-
-type countingSupersededSweeper struct {
-	calls *atomic.Int32
-}
-
-func (s *countingSupersededSweeper) SweepSearchIndexSuperseded(context.Context, time.Duration, int64) (SupersededSweepResult, error) {
-	s.calls.Add(1)
-	return SupersededSweepResult{}, nil
-}
-
-type countingRelationshipSweeper struct {
-	calls *atomic.Int32
-}
-
-func (s *countingRelationshipSweeper) SweepRelationships(context.Context, RelationshipSweepRequest) (RelationshipSweepResult, error) {
-	s.calls.Add(1)
-	return RelationshipSweepResult{}, nil
 }
 
 type blockingPruner struct {

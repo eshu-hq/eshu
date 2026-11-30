@@ -156,21 +156,22 @@ func (p *liveSQLRetentionPruner) PruneSupersededGenerations(
 func runRetentionBeforeAfterLivePostgres(t *testing.T, dsn string, statsDB *sql.DB) {
 	const (
 		window       = 1500 * time.Millisecond
+		pollInterval = 500 * time.Millisecond
 		batchSize    = 5
 		numScopes    = 30
 		gensPerScope = 10  // 300 superseded generations total
 		factsPerGen  = 200 // 60,000 superseded fact_records total
 	)
 
-	before := measureRetentionLiveScenario(t, dsn, statsDB, "before_unleased", false, 0, 50*time.Millisecond, window, batchSize, numScopes, gensPerScope, factsPerGen)
-	after := measureRetentionLiveScenario(t, dsn, statsDB, "after_leased_paced", true, 200*time.Millisecond, 500*time.Millisecond, window, batchSize, numScopes, gensPerScope, factsPerGen)
+	before := measureRetentionLiveScenario(t, dsn, statsDB, "before_unleased", false, 0, pollInterval, window, batchSize, numScopes, gensPerScope, factsPerGen)
+	after := measureRetentionLiveScenario(t, dsn, statsDB, "after_leased_paced", true, 200*time.Millisecond, pollInterval, window, batchSize, numScopes, gensPerScope, factsPerGen)
 
-	t.Logf("BEFORE (2 un-leased runners, BatchCooldown=0, window=%s, dataset=%d superseded gens / %d fact_records): max_concurrent=%d overlap_passes=%d passes=%d gens_pruned=%d facts_pruned=%d avg_inter_batch=%s shared_blks_hit=%d shared_blks_read=%d idx_scans=%d explain=%s",
-		window, numScopes*gensPerScope, numScopes*gensPerScope*factsPerGen,
+	t.Logf("BEFORE (2 un-leased runners, BatchCooldown=0, poll=%s, window=%s, dataset=%d superseded gens / %d fact_records): max_concurrent=%d overlap_passes=%d passes=%d gens_pruned=%d facts_pruned=%d avg_inter_batch=%s shared_blks_hit=%d shared_blks_read=%d idx_scans=%d explain=%s",
+		pollInterval, window, numScopes*gensPerScope, numScopes*gensPerScope*factsPerGen,
 		before.maxConcurrent, before.overlapPasses, before.passesCompleted, before.generationsPruned, before.factRowsPruned,
 		before.avgInterBatch.Round(time.Millisecond), before.sharedBlockHits, before.sharedBlockReads, before.idxScans, before.explainSummary)
-	t.Logf("AFTER  (2 leased runners, PartitionLease + BatchCooldown=200ms, window=%s, dataset=%d superseded gens / %d fact_records): max_concurrent=%d overlap_passes=%d contention_skips=%d passes=%d gens_pruned=%d facts_pruned=%d avg_inter_batch=%s shared_blks_hit=%d shared_blks_read=%d idx_scans=%d explain=%s",
-		window, numScopes*gensPerScope, numScopes*gensPerScope*factsPerGen,
+	t.Logf("AFTER  (2 leased runners, PartitionLease + BatchCooldown=200ms, poll=%s, window=%s, dataset=%d superseded gens / %d fact_records): max_concurrent=%d overlap_passes=%d contention_skips=%d passes=%d gens_pruned=%d facts_pruned=%d avg_inter_batch=%s shared_blks_hit=%d shared_blks_read=%d idx_scans=%d explain=%s",
+		pollInterval, window, numScopes*gensPerScope, numScopes*gensPerScope*factsPerGen,
 		after.maxConcurrent, after.overlapPasses, after.contentionSkips, after.passesCompleted, after.generationsPruned, after.factRowsPruned,
 		after.avgInterBatch.Round(time.Millisecond), after.sharedBlockHits, after.sharedBlockReads, after.idxScans, after.explainSummary)
 

@@ -288,7 +288,7 @@ Pool Split By Class (#4448)" for the full design note and evidence.
 | --- | --- | --- |
 | `ESHU_GENERATION_RETENTION_ENABLED` | `true` | Run the bounded superseded-generation cleanup loop beside reducer work. `false` requires an explicit local `ESHU_QUERY_PROFILE`; production/default binaries and Helm renders reject disabled retention. |
 | `ESHU_GENERATION_RETENTION_POLL_INTERVAL` | `1h` | Delay between empty or failed cleanup cycles |
-| `ESHU_GENERATION_RETENTION_BATCH_COOLDOWN` | `5s` | Pause between consecutive pruned retention batches so primary Postgres IO recovers (#10792); `0` / `0s` disables; negative or unparsable fails startup |
+| `ESHU_GENERATION_RETENTION_BATCH_COOLDOWN` | `5s` | Per-pod pause between consecutive pruned retention batches so primary Postgres IO recovers (#10792); runs after releasing the partition lease so a cooling pod never stalls failover (multi-replica retention lanes interleave per pod unless single-replica/split-lane); `0` / `0s` disables; negative or unparsable fails startup |
 | `ESHU_GENERATION_RETENTION_LEASE_OWNER` | `generation-retention-runner:<host>:<pid>:<nonce>` | Prefix for the single-owner `generation_retention` partition lease (#10792) |
 | `ESHU_GENERATION_RETENTION_LEASE_TTL` | `5m` | TTL for the single-owner `generation_retention` partition lease (renewed at `TTL/2`, released on exit, #10792) |
 | `ESHU_GENERATION_RETENTION_MIN_SUPERSEDED_GENERATIONS` | `24` | Minimum superseded generations retained per scope after the active one |
