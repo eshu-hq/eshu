@@ -18,8 +18,10 @@ import (
 // and work-item reads, and the declared, applied and observed PagerDuty
 // routing reads (the applied row lives in an ungranted Terraform state scope;
 // one observed row comes from another PagerDuty account scope and one from
-// the incident's own). Every other read (timeline, changes, coverage
-// warnings, work-item metadata) gets the routed driver's empty answer.
+// the incident's own), and the related-change read for the incident's own
+// service and for another service in its account scope. Every other read
+// (timeline, coverage warnings, work-item metadata) gets the routed driver's
+// empty answer.
 //
 // The catalog, image and CI/CD answers honor the repository-grant arrays
 // their stores bind, the way the stores' SQL predicates do: a scoped read
@@ -71,6 +73,18 @@ const (
 	// IncidentObservedOwnSourceURL is the observation from the incident's own
 	// PagerDuty account scope.
 	IncidentObservedOwnSourceURL = "https://example.pagerduty.com/services/PSVC1/observed"
+	// IncidentServiceID is the incident's own PagerDuty service id.
+	IncidentServiceID = "PSVC1"
+	// IncidentOtherServiceID is another PagerDuty service in the same account
+	// scope, owned by a repository no test grant names.
+	IncidentOtherServiceID = "PSVC_OTHER"
+	// IncidentOwnChangeURL is the source URL of the change on the incident's
+	// own service.
+	IncidentOwnChangeURL = "https://github.com/eshu/checkout/commit/own123"
+	// IncidentForeignChangeID is the change id on the other service.
+	IncidentForeignChangeID = "OTHER-TEAM-SECRET-CHANGE"
+	// IncidentForeignChangeURL is that change's source URL.
+	IncidentForeignChangeURL = "https://github.com/secret-org/payroll/commit/deadbeef"
 
 	// IncidentCatalogCorrelationFactKind is the first bind value of the
 	// service-catalog correlation read.
@@ -94,6 +108,8 @@ const (
 	// IncidentDeclaredRoutingQueryFragment identifies the declared PagerDuty
 	// routing read.
 	IncidentDeclaredRoutingQueryFragment = "entity_type = 'PagerDutyDeclaration'"
+	// IncidentChangeQueryFragment identifies the related-change read.
+	IncidentChangeQueryFragment = "fact.fact_kind = 'change.record'"
 	// IncidentAppliedRoutingQueryFragment identifies the applied PagerDuty
 	// routing read.
 	IncidentAppliedRoutingQueryFragment = "fact.fact_kind = 'incident_routing.applied_pagerduty_resource'"
@@ -254,10 +270,14 @@ func IncidentRuntimeAnswers(links int, opts IncidentRuntimeOptions) []RoutedQuer
 	}, incidentRoutingAnswers(factColumns, observedAt)...)
 }
 
-// incidentRoutingAnswers routes the declared, applied and observed PagerDuty
+// incidentRoutingAnswers routes the related-change read (bound by service id
+// as $1: one change on the incident's own service, one on another service in
+// the same account scope) and the declared, applied and observed PagerDuty
 // routing reads.
 func incidentRoutingAnswers(factColumns []string, observedAt time.Time) []RoutedQueryAnswer {
 	return []RoutedQueryAnswer{
+		changeAnswer(factColumns, observedAt, IncidentServiceID, "CHG-OWN-1", IncidentOwnChangeURL),
+		changeAnswer(factColumns, observedAt, IncidentOtherServiceID, IncidentForeignChangeID, IncidentForeignChangeURL),
 		{
 			QueryContains: IncidentDeclaredRoutingQueryFragment,
 			Columns: []string{
@@ -294,6 +314,25 @@ func incidentRoutingAnswers(factColumns []string, observedAt time.Time) []Routed
 				observedRoutingRow("observed-own", IncidentAnchorScopeID, IncidentObservedOwnSourceURL, observedAt),
 			},
 		},
+	}
+}
+
+// changeAnswer answers the related-change read bound to serviceID with one
+// change.record fact for that service.
+func changeAnswer(factColumns []string, observedAt time.Time, serviceID, changeID, sourceURL string) RoutedQueryAnswer {
+	return RoutedQueryAnswer{
+		QueryContains: IncidentChangeQueryFragment,
+		FirstArg:      serviceID,
+		Columns:       factColumns,
+		Rows: [][]driver.Value{{
+			"change-" + changeID, IncidentAnchorScopeID, "generation-1", "reported", sourceURL, changeID,
+			observedAt, "1.0.0",
+			[]byte(fmt.Sprintf(
+				`{"provider":"pagerduty","provider_change_id":%q,"summary":"deploy","services":[{"id":%q}],`+
+					`"timestamp":"2026-06-01T11:30:00Z","source_url":%q}`,
+				changeID, serviceID, sourceURL,
+			)),
+		}},
 	}
 }
 

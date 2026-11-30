@@ -271,7 +271,7 @@ func (s PostgresIncidentContextStore) readIncidentChangeCandidates(
 	incidentRow incidentContextFactRow,
 ) ([]model.IncidentContextChangeCandidate, bool, error) {
 	serviceID := querycontract.FirstNonEmpty(filter.ServiceID, incident.Service.ID)
-	if serviceID == "" {
+	if serviceID == "" || !changeServiceAllowed(serviceID, incident, querycontract.RepositoryAccessFilterFromContext(ctx)) {
 		return nil, false, nil
 	}
 	since, until := incidentChangeWindow(filter, incident)

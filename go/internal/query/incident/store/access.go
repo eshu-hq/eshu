@@ -31,6 +31,10 @@ import (
 //     account scope; a scoped caller keeps only facts from the incident
 //     anchor's own PagerDuty scope, the scope the authorizer admitted and the
 //     coverage-warning read already binds.
+//   - The related-change read takes its service id from the caller's
+//     service_id when set. The authorizer admitted the incident through its
+//     own service's repository edge, so a scoped caller naming another
+//     service reads no changes (#11848 round-4 P1-A).
 //   - The review stage matches merged pull requests by commit SHA and work
 //     items by issue key across every repository and scope, with nothing to
 //     bind a grant to. A scoped caller reads none of it, matching the
@@ -97,6 +101,17 @@ func cicdRowByImageRefAllowed(
 // when its repository is in the caller's grant.
 func declaredRoutingRowAllowed(repoID string, access querycontract.RepositoryAccessFilter) bool {
 	return !access.Scoped() || access.AllowsRepositoryID(repoID)
+}
+
+// changeServiceAllowed reports whether the related-change read may run for
+// serviceID: always for an unscoped caller, and for a scoped caller only when
+// serviceID is the incident's own service.
+func changeServiceAllowed(
+	serviceID string,
+	incident model.IncidentContextIncident,
+	access querycontract.RepositoryAccessFilter,
+) bool {
+	return !access.Scoped() || strings.TrimSpace(serviceID) == strings.TrimSpace(incident.Service.ID)
 }
 
 // observedRoutingRowAllowed keeps an observed PagerDuty service fact for a

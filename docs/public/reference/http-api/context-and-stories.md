@@ -186,22 +186,19 @@ repository and scope grants cover; out-of-grant slots report missing:
 
 - The catalog, image, and digest-keyed CI/CD reads bind the grant in their
   queries, the same way their own list routes do.
-- The Kubernetes and image-reference CI/CD reads filter their rows after the
-  query's 26-row limit. When more than 26 rows match, out-of-grant rows can
-  push in-grant ones past the limit, so those slots can report missing even
-  though in-grant evidence exists.
-- Terraform PagerDuty declarations in ungranted repositories are dropped from
-  `intended_routing`.
-- `applied_routing` always reports missing for a scoped token. Its Terraform
-  state facts come from state scopes that no grant names.
-- `live_routing` uses only PagerDuty service observations from the
-  incident's own PagerDuty scope.
-- The pull-request and work-item slots always report missing for a scoped
-  token. Those reads match by commit SHA and issue key across every repository.
-- An ambiguous service-catalog link lists no candidate entities.
-- When a scoped token omits `scope_id` and the incident ID matches more than
-  one provider scope, the `409 ambiguous` response keeps its message but
-  omits `details.candidates`.
+- The Kubernetes, image-reference CI/CD, declared-routing, and observed-routing
+  reads filter after the query's 26-row limit. When more than 26 rows match,
+  those slots can report missing although in-grant evidence exists.
+- `intended_routing` drops declarations in ungranted repositories,
+  `live_routing` uses only observations from the incident's own PagerDuty
+  scope, and `applied_routing` always reports missing (no grant names a
+  Terraform state scope).
+- `pull_request` and `work_item` always report missing. Those reads match by
+  commit SHA and issue key across every repository.
+- A `service_id` other than the incident's own service returns no related
+  changes.
+- An ambiguous catalog link lists no candidates. A `409 ambiguous` answer to a
+  token that omits `scope_id` omits `details.candidates`.
 
 ```bash
 cd go && go test ./internal/query/incident/store -run 'TestPostgresIncidentContextStoreReadsCollectedPagerDutyIncidentBySourceRecordID|TestPostgresIncidentContextStoreReturnsAmbiguousSourceRecordMatches' -count=1

@@ -114,7 +114,8 @@ See `doc.go` for the godoc contract.
   it to build a handler through its production `*sql.DB` constructor.
 - `IncidentRuntimeAnswers` and `IncidentRuntimeOptions` — the #11848
   incident runtime fixture (anchor, operational links, catalog, image, CI/CD,
-  Kubernetes, merged pull request, work item, and declared, applied and
+  Kubernetes, merged pull request, work item, related change (the
+  incident's own service and another service), and declared, applied and
   observed PagerDuty routing rows, with per-sub-store failures and repository
   overrides).
   The catalog, image and CI/CD answers honor the repository-grant arrays their

@@ -58,6 +58,8 @@ later stages read evidence keyed by something else (`access.go`, #11848):
   image-ref CI/CD and Kubernetes rows, whose SQL binds no grant, are filtered
   on the decoded repository or fact scope. That filter runs after the row
   limit, so a scoped slot can read missing when more than the limit match.
+  The declared and observed routing filters below have the same post-limit
+  caveat.
 - Declared routing: PagerDuty declarations match by service name in every
   repository. Scoped callers keep only rows in a granted repository.
 - Applied routing: Terraform state facts match by provider object id or name
@@ -72,6 +74,10 @@ later stages read evidence keyed by something else (`access.go`, #11848):
   read none of it, matching the work-item route's rule that a fact with no
   linked repository stays invisible to scoped tokens.
 - An ambiguous operational-link edge drops its candidates for scoped callers.
+- Related changes: the read takes the caller's `service_id` when set. A scoped
+  `service_id` that differs from the incident's own service returns no
+  related changes, because the authorizer admitted the incident through its
+  own service.
 
 A scoped caller with no grant reads no runtime or declared-routing evidence.
 Never add a read here without binding or filtering the grant.
