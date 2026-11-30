@@ -285,6 +285,8 @@ func TestIncidentContextRuntimeQueriesStayBoundedToExplicitEvidence(t *testing.T
 		"COALESCE(cardinality($5::text[]), 0) = 0",
 		"fact.scope_id = ANY($4::text[])",
 		"fact.scope_id = ANY($5::text[])",
+		"OR fact.scope_id = ANY($4::text[])",
+		"OR fact.scope_id = ANY($5::text[])",
 		"LIMIT $3",
 	} {
 		queryText := incidentsql.ListKubernetesCorrelationsByImageQuery
@@ -300,6 +302,8 @@ func TestIncidentContextRuntimeQueriesStayBoundedToExplicitEvidence(t *testing.T
 		"COALESCE(cardinality($4::text[]), 0) = 0",
 		"fact.payload->>'repository_id' = ANY($3::text[])",
 		"fact.scope_id = ANY($4::text[])",
+		"OR fact.payload->>'repository_id' = ANY($3::text[])",
+		"OR fact.scope_id = ANY($4::text[])",
 		"LIMIT $2",
 	} {
 		queryText := incidentsql.ListCICDRunCorrelationsByImageRefQuery

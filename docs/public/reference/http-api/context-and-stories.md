@@ -186,9 +186,12 @@ repository and scope grants cover; out-of-grant slots report missing:
 
 - The catalog, image, and digest-keyed CI/CD reads bind the grant in their
   queries, the same way their own list routes do.
-- The Kubernetes, image-reference CI/CD, declared-routing, and observed-routing
-  reads filter after the query's 26-row limit. When more than 26 rows match,
-  those slots can report missing although in-grant evidence exists.
+- The Kubernetes and image-reference CI/CD reads bind the grant in their
+  queries before the 26-row limit (same as the catalog/image/digest-keyed
+  reads above), so in-grant rows cannot be hidden by out-of-grant rows.
+- The declared-routing and observed-routing reads filter after the query's
+  26-row limit. When more than 26 rows match, those slots can report missing
+  although in-grant evidence exists.
 - `intended_routing` drops declarations in ungranted repositories,
   `live_routing` uses only observations from the incident's own PagerDuty
   scope, and `applied_routing` always reports missing (no grant names a
