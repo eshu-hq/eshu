@@ -88,7 +88,7 @@ func TestRepositoryRetirementsLeastPrivilegeLive(t *testing.T) {
 	})
 
 	t.Run("concurrent posts of one key", func(t *testing.T) {
-		requireConcurrentRetirement(t, db, grants, auditRole)
+		requireConcurrentRetirement(t, db, grants)
 	})
 
 	t.Run("schema probe", func(t *testing.T) {
@@ -208,12 +208,24 @@ func requireRetirementUnitNecessary(t *testing.T, db *liveDatabase, grants []mut
 
 // requireCascadeTriggers walks the ON DELETE closure of every table the
 // manifest deletes from and pins the user DELETE triggers on the cascaded
-// children to the three measured ones. PostgreSQL runs a cascade as the
-// child table's owner, so these fire with the owner's privileges, never the
-// role's: the manifest holds no row for them. A SET NULL child would fire
-// UPDATE triggers the same way; there is one, and it has none.
+// children to the three measured ones. The manifest holds no row for the
+// two SECURITY DEFINER ones on any version. The SECURITY INVOKER one, on
+// fact_records, runs as the table owner only on PostgreSQL 18 and later,
+// where AFTER triggers fire as the role that was active when the trigger
+// event was queued (the cascade's owner); before 18 it runs as the calling
+// role and the manifest would need its rows. The test therefore fails fast
+// below PostgreSQL 18 instead of reporting that gap as a missing grant. A
+// SET NULL child would fire UPDATE triggers the same way; there is one, and
+// it has none.
 func requireCascadeTriggers(t *testing.T, db *liveDatabase, grants []mutation.Grant) {
 	t.Helper()
+	var versionNum int
+	if err := db.admin.QueryRowContext(db.ctx, `SELECT current_setting('server_version_num')::int`).Scan(&versionNum); err != nil {
+		t.Fatalf("read server_version_num: %v", err)
+	}
+	if versionNum < 180000 {
+		t.Fatalf("server_version_num = %d: the manifest relies on PostgreSQL 18 firing the cascaded fact_records AFTER trigger as the table owner; below 18 it needs the dirty-scope rows", versionNum)
+	}
 	var deleted []string
 	for _, g := range grants {
 		if g.Privilege == mutation.PrivilegeDelete {
@@ -272,5 +284,11 @@ LEFT JOIN pg_proc AS p ON p.oid = t.tgfoid`, deleted)
 	if got := slices.Sorted(maps.Keys(setNull)); !slices.Equal(got, []string{"fact_backfill_requests"}) || len(setNullTriggers) != 0 {
 		t.Fatalf("SET NULL children %v with UPDATE triggers %v, want fact_backfill_requests with none", got, setNullTriggers)
 	}
-	t.Logf("cascade closure: %d tables reached by ON DELETE CASCADE from %d DELETE rows", len(cascaded), len(deleted))
+	var publicTables int
+	if err := db.admin.QueryRowContext(db.ctx, `SELECT count(*) FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')`).Scan(&publicTables); err != nil {
+		t.Fatalf("count public tables: %v", err)
+	}
+	t.Logf("cascade closure: server_version_num %d, %d tables reached by ON DELETE CASCADE from %d DELETE rows, %d tables in public",
+		versionNum, len(cascaded), len(deleted), publicTables)
 }

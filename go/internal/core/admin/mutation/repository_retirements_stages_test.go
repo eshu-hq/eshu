@@ -84,14 +84,15 @@ func requireStageDenials(t *testing.T, db *liveDatabase, grants []mutation.Grant
 
 // requireConcurrentRetirement posts one key six times at once and checks
 // invariants only, because three reply classes are legitimate: 202 completed
-// for the request that purges, 202 blocked scope_lock_busy for one whose
-// NOWAIT scope lock lost, and 400 or 500 for one whose catalog match or
-// fence ran after the purge committed. No permission error and no deadlock
-// may occur, exactly one tombstone ends complete, and the scopes are purged
-// once.
-func requireConcurrentRetirement(t *testing.T, db *liveDatabase, grants []mutation.Grant, auditRole string) {
+// for the request that purges, 202 blocked with blocked_reason
+// scope_lock_busy for one whose NOWAIT scope lock lost, and 400 or 500 for
+// one whose catalog match or fence ran after the purge committed. A blocked
+// entry with any other reason fails: a loser of a same-key race meets the
+// scope lock before the derive locks, and the generations are already
+// superseded by the fence. No permission error and no deadlock may occur,
+// exactly one tombstone ends complete, and the scopes are purged once.
+func requireConcurrentRetirement(t *testing.T, db *liveDatabase, grants []mutation.Grant) {
 	t.Helper()
-	_ = auditRole
 	s := db.seedRetirement(t, "rc")
 	recorder := &sqlStateRecorder{}
 	mux := tracedOpMux(t, db, mutation.MountRepositoryRetirements, db.createRole(t, grants), recorder)
@@ -103,6 +104,12 @@ func requireConcurrentRetirement(t *testing.T, db *liveDatabase, grants []mutati
 			class = retirementOutcomes(r)[s.repo]
 			if class != "completed" && class != "blocked" {
 				t.Fatalf("concurrent post answered 202 with outcome %q: %s", class, r.raw)
+			}
+			if class == "blocked" {
+				if reason := retirementBlockedReason(r, s.repo); reason != "scope_lock_busy" {
+					t.Fatalf("concurrent post blocked with %q, want scope_lock_busy: %s", reason, r.raw)
+				}
+				class = "blocked/scope_lock_busy"
 			}
 		case http.StatusBadRequest, http.StatusInternalServerError:
 		default:

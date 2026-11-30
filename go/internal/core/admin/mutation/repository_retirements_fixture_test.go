@@ -244,6 +244,20 @@ func retirementOutcomes(r adminReply) map[string]string {
 	return out
 }
 
+// retirementBlockedReason returns the blocked_reason of the entry for repo,
+// empty when the entry has none.
+func retirementBlockedReason(r adminReply, repo string) string {
+	entries, _ := r.body["retirements"].([]any)
+	for _, raw := range entries {
+		entry, _ := raw.(map[string]any)
+		if id, _ := entry["repository_id"].(string); id == repo {
+			reason, _ := entry["blocked_reason"].(string)
+			return reason
+		}
+	}
+	return ""
+}
+
 // requireCompleted fails unless r is a 202 whose duplicate flag is dup and
 // that names every seed completed.
 func requireCompleted(t *testing.T, what string, r adminReply, dup bool, seeds ...retirementSeed) {
