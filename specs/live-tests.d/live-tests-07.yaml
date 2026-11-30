@@ -840,7 +840,7 @@ tests:
   - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_uniform_hot_drain_live_test.go
     tag: ~
     class: scheduled
-    reason: "#11867: RED-by-design drain acceptance held OUT of must-pass enrollment until the fill-completion plus budget lever lands in the same change (P1-1); name drops the WinnersResweep alternation so no gate -run filter selects it, absent from the contention inventory, guard carries the locked held-out exemption; run locally against disposable PostgreSQL, RED demonstrated failing-first with the same fixture"
+    reason: "#11867: RED-by-design drain acceptance held OUT of must-pass enrollment while the locked held-out exemption stands (P1-1); name drops the WinnersResweep alternation so no gate -run filter selects it, absent from the contention inventory, guard fails only on a stale exemption or a filter reselecting it; the lever PR removes the exemption and moves this row to dedicated_ci when it re-enrolls the drain; run locally against disposable PostgreSQL, RED demonstrated failing-first with the same fixture"
   - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_uniform_hot_live_test.go
     tag: ~
     class: dedicated_ci

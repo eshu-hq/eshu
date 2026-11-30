@@ -69,20 +69,28 @@ func TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate(t *testing.T) 
 }
 
 // supplyChainImpactHeldOutProofs names RED-by-design proofs a later lever
-// turns green, held OUT of must-pass gate enrollment until that lever lands
-// in the same change. A held-out proof keeps its Live suffix (it opens a
+// turns green, held OUT of must-pass gate enrollment while the exemption
+// stands. A held-out proof keeps its Live suffix (it opens a
 // proof database, so the proof-file rule still applies), stays out of the
 // contention inventory and the dedicated_ci ledger, rides a scheduled
-// ledger row, and matches no gate -run filter. The map value records the
-// owning issue and the lever that re-enrolls it. Keep this list empty
-// unless a review verdict explicitly holds a RED proof out: silent
-// unenrollment is exactly what this guard exists to prevent.
+// ledger row, and matches no gate -run filter. The lock enforces only
+// this much: the exemption fails when a held-out name is no longer
+// declared (a stale exemption) or a gate -run filter selects it again
+// while the exemption remains. It does NOT watch for the lever landing
+// without re-enrolling the proof; that check belongs to the lever PR's
+// review, which must remove the map entry and move the ledger row from
+// scheduled to dedicated_ci before the owning issue closes. The map value
+// records the owning issue and the lever that re-enrolls it. Keep this
+// list empty unless a review verdict explicitly holds a RED proof out:
+// silent unenrollment is exactly what this guard exists to prevent.
 var supplyChainImpactHeldOutProofs = map[string]string{
 	// P1-1 (#11867 review): the uniform-hot drain acceptance is RED until
 	// the fill-completion plus budget lever lands. Enrolling it as
 	// must-pass would block the probe PR on a RED it cannot yet turn
 	// green; the gate pattern, inventory, and ledger must not select it
-	// until the lever lands in the same change.
+	// while this exemption stands. The lever PR (#11867) removes this
+	// entry and moves the ledger row to dedicated_ci when it re-enrolls
+	// the drain as must-pass.
 	"TestSupplyChainImpactUniformHotDrainAcceptanceLive": "#11867 drain acceptance, RED until the fill-completion plus budget lever lands",
 }
 
@@ -99,16 +107,16 @@ func partitionHeldOutProofs(unselected []string, heldOut map[string]string) (hel
 	return held, unexpected
 }
 
-// assertHeldOutProofsLocked locks the hold-out in both directions: every
-// declared held-out proof must still be declared in a proof file (so a
-// lever-time rename or re-enrollment cannot silently leave a stale
-// exemption), and it must still match no gate filter (so a re-enrollment
-// without an exemption removal fails loudly here instead of running RED
-// as must-pass). The check itself lives in heldOutLockViolation
-// (supply_chain_impact_held_out_lock_test.go), whose seeded pair pins both
-// directions; selected there is proofs-minus-unselected, never built from
+// assertHeldOutProofsLocked locks the hold-out exemption against silent
+// drift: every declared held-out proof must still be declared in a proof
+// file (so a lever-time rename cannot silently leave a stale exemption),
+// and it must still match no gate filter (so a re-enrollment without an
+// exemption removal fails loudly here instead of running RED as
+// must-pass). The check itself lives in heldOutLockViolation
+// (supply_chain_impact_held_out_lock_test.go), whose seeded pair pins the
+// two checks; selected there is proofs-minus-unselected, never built from
 // held (held is a subset of unselected, so that construction is always
-// empty and the re-enrollment direction is dead code).
+// empty and only the two declared checks run).
 func assertHeldOutProofsLocked(t *testing.T, proofs, unselected []string) {
 	t.Helper()
 	if msg := heldOutLockViolation(proofs, unselected, supplyChainImpactHeldOutProofs); msg != "" {
