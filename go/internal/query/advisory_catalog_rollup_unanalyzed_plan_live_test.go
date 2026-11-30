@@ -351,6 +351,18 @@ func rebuildRollupExpressionIndexesUnanalyzed(t *testing.T, ctx context.Context,
 	if _, err := db.ExecContext(ctx, `ANALYZE fact_records; ANALYZE ingestion_scopes; ANALYZE scope_generations;`); err != nil {
 		t.Fatalf("ANALYZE before recreating expression indexes: %v", err)
 	}
+	const exprIndexStatsSQL = `
+		SELECT COUNT(*) FROM pg_stats
+		WHERE schemaname = current_schema()
+		  AND tablename IN ('fact_records_vuln_advisory_key_active_idx', 'fact_records_vuln_ghsa_norm_active_idx')
+	`
+	var preDropStatRows int
+	if err := db.QueryRowContext(ctx, exprIndexStatsSQL).Scan(&preDropStatRows); err != nil {
+		t.Fatalf("check analyzed expression index stats before drop: %v", err)
+	}
+	if preDropStatRows < 2 {
+		t.Fatalf("expected >= 2 pg_stats rows for analyzed expression indexes before drop (proving guard non-vacuity), got %d", preDropStatRows)
+	}
 	for _, indexName := range []string{
 		"fact_records_vuln_advisory_key_active_idx",
 		"fact_records_vuln_ghsa_norm_active_idx",
@@ -368,11 +380,7 @@ func rebuildRollupExpressionIndexesUnanalyzed(t *testing.T, ctx context.Context,
 	}
 
 	var statRows int
-	if err := db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM pg_stats
-		WHERE schemaname = current_schema()
-		  AND tablename IN ('fact_records_vuln_advisory_key_active_idx', 'fact_records_vuln_ghsa_norm_active_idx')
-	`).Scan(&statRows); err != nil {
+	if err := db.QueryRowContext(ctx, exprIndexStatsSQL).Scan(&statRows); err != nil {
 		t.Fatalf("check expression index stats: %v", err)
 	}
 	if statRows != 0 {
