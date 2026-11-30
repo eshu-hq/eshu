@@ -16,7 +16,8 @@ type Privilege string
 
 // The privileges the current manifests use.
 const (
-	// PrivilegeUsage is schema USAGE: name lookup in the schema.
+	// PrivilegeUsage is schema USAGE (name lookup in the schema) or, on a
+	// sequence row, sequence USAGE (nextval and currval).
 	PrivilegeUsage Privilege = "USAGE"
 	// PrivilegeSelect is column-level SELECT.
 	PrivilegeSelect Privilege = "SELECT"
@@ -41,7 +42,8 @@ const (
 	// ObjectTable targets a table; the row carries the table and, except
 	// for a DELETE row, its columns.
 	ObjectTable ObjectKind = "table"
-	// ObjectSequence is a stub until the row kind is implemented.
+	// ObjectSequence targets a sequence; the row carries the sequence name in
+	// Table, grants only USAGE, and names no columns.
 	ObjectSequence ObjectKind = "sequence"
 )
 
@@ -53,7 +55,8 @@ const (
 // grants are refused, so a role cannot quietly gain every current and future
 // column of a table. The one exception is a DELETE row, which must name no
 // columns, because PostgreSQL grants DELETE only on a whole table. A schema
-// row names no columns. Trigger names the table
+// row names no columns. A sequence row names the sequence in Table, grants
+// only USAGE and names no columns. Trigger names the table
 // trigger whose SECURITY INVOKER function needs this row when the operation's
 // own statements do not; empty means the operation's statements need it.
 //
@@ -77,8 +80,9 @@ type Grant struct {
 // Statement renders the row as one GRANT statement to role, with every
 // identifier double-quoted. It returns an error, and no text, for an empty
 // role or schema, an unknown kind or privilege, USAGE on a table or any other
-// privilege on a schema, a schema row that names a table or columns, a table
-// row with no table, a SELECT, INSERT or UPDATE table row with no columns, a
+// privilege on a schema or a sequence, a schema row that names a table or
+// columns, a sequence row with no name or with columns, a table row with no
+// table, a SELECT, INSERT or UPDATE table row with no columns, a
 // DELETE row with columns, an empty column name, and a RetiredBy that
 // is set but is not a bare ".sql" file name. Trigger and RetiredBy do not
 // change the rendered text. Statement runs no SQL.
@@ -86,8 +90,13 @@ func (g Grant) Statement(role string) (string, error) {
 	if err := g.validate(role); err != nil {
 		return "", fmt.Errorf("grant %s on %s %q: %w", g.Privilege, g.Kind, g.objectName(), err)
 	}
-	if g.Kind == ObjectSchema {
+	switch g.Kind {
+	case ObjectSchema:
 		return fmt.Sprintf("GRANT %s ON SCHEMA %s TO %s", g.Privilege, quoteIdent(g.Schema), quoteIdent(role)), nil
+	case ObjectSequence:
+		return fmt.Sprintf("GRANT USAGE ON SEQUENCE %s.%s TO %s", quoteIdent(g.Schema), quoteIdent(g.Table), quoteIdent(role)), nil
+	case ObjectTable:
+		// Rendered below: a DELETE row or a column list.
 	}
 	if g.Privilege == PrivilegeDelete {
 		return fmt.Sprintf("GRANT DELETE ON TABLE %s.%s TO %s", quoteIdent(g.Schema), quoteIdent(g.Table), quoteIdent(role)), nil
@@ -119,6 +128,16 @@ func (g Grant) validate(role string) error {
 		}
 		if g.Table != "" || len(g.Columns) != 0 {
 			return errors.New("a schema row names no table and no columns")
+		}
+	case ObjectSequence:
+		if g.Privilege != PrivilegeUsage {
+			return errors.New("a sequence row grants only USAGE")
+		}
+		if strings.TrimSpace(g.Table) == "" {
+			return errors.New("sequence name is empty")
+		}
+		if len(g.Columns) != 0 {
+			return errors.New("a sequence row names no columns")
 		}
 	case ObjectTable:
 		if g.Privilege == PrivilegeUsage {
@@ -159,10 +178,10 @@ func isMigrationFileName(name string) bool {
 }
 
 func (g Grant) objectName() string {
-	if g.Kind == ObjectTable {
-		return g.Schema + "." + g.Table
+	if g.Kind == ObjectSchema {
+		return g.Schema
 	}
-	return g.Schema
+	return g.Schema + "." + g.Table
 }
 
 // quoteIdent double-quotes a PostgreSQL identifier, doubling embedded quotes.

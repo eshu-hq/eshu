@@ -41,6 +41,15 @@ WHERE n.nspname = $1 AND c.relname = ANY($2::text[]) AND c.relkind IN ('r','p')
   AND a.attnum > 0 AND NOT a.attisdropped
 ORDER BY c.relname, a.attnum`
 
+	// probeSequencesQuery returns each sequence named in $2 within schema $1,
+	// carrying whether the session role holds USAGE on it. It runs only for
+	// a manifest that names a sequence.
+	probeSequencesQuery = `SELECT c.relname::text, pg_catalog.has_sequence_privilege(c.oid, 'USAGE')
+FROM pg_catalog.pg_namespace AS n
+JOIN pg_catalog.pg_class AS c ON c.relnamespace = n.oid
+WHERE n.nspname = $1 AND c.relname = ANY($2::text[]) AND c.relkind = 'S'
+ORDER BY c.relname`
+
 	// probeLedgerQuery reads the migration ledger. It runs only after the
 	// catalog shows the session role can read these three columns.
 	probeLedgerQuery = `SELECT path, variant, checksum_sha256 FROM public.eshu_schema_migrations`
@@ -74,7 +83,8 @@ type ledgerRow struct {
 	Checksum string
 }
 
-// catalogSequence is a stub until the sequence read is implemented.
+// catalogSequence is one row of probeSequencesQuery. A NULL USAGE answer
+// reads as not held.
 type catalogSequence struct {
 	Schema string
 	Name   string
@@ -104,7 +114,7 @@ func readCatalog(ctx context.Context, db *sql.DB, grants []Grant) (catalog, erro
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	schemas, relations := probedObjects(grants)
+	schemas, relations, sequences := probedObjects(grants)
 	cat := catalog{Schemas: make(map[string]schemaState, len(schemas))}
 	for _, schema := range schemas {
 		state, err := readSchema(ctx, tx, schema)
@@ -121,6 +131,16 @@ func readCatalog(ctx context.Context, db *sql.DB, grants []Grant) (catalog, erro
 		}
 		cat.Columns = append(cat.Columns, columns...)
 	}
+	for _, schema := range schemas {
+		if len(sequences[schema]) == 0 {
+			continue
+		}
+		found, err := readSequences(ctx, tx, schema, sequences[schema])
+		if err != nil {
+			return catalog{}, err
+		}
+		cat.Sequences = append(cat.Sequences, found...)
+	}
 	if ledgerReadable(cat) {
 		ledger, err := readLedger(ctx, tx)
 		if err != nil {
@@ -132,23 +152,36 @@ func readCatalog(ctx context.Context, db *sql.DB, grants []Grant) (catalog, erro
 }
 
 // probedObjects returns the sorted schemas the rows name and, per schema,
-// the sorted tables.
-func probedObjects(grants []Grant) ([]string, map[string][]string) {
+// the sorted tables and the sorted sequences. A sequence row never names a
+// table.
+func probedObjects(grants []Grant) ([]string, map[string][]string, map[string][]string) {
 	var schemas []string
 	relations := map[string][]string{}
+	sequences := map[string][]string{}
 	for _, g := range grants {
 		if !slices.Contains(schemas, g.Schema) {
 			schemas = append(schemas, g.Schema)
 		}
-		if g.Kind == ObjectTable && !slices.Contains(relations[g.Schema], g.Table) {
-			relations[g.Schema] = append(relations[g.Schema], g.Table)
+		switch g.Kind {
+		case ObjectTable:
+			if !slices.Contains(relations[g.Schema], g.Table) {
+				relations[g.Schema] = append(relations[g.Schema], g.Table)
+			}
+		case ObjectSequence:
+			if !slices.Contains(sequences[g.Schema], g.Table) {
+				sequences[g.Schema] = append(sequences[g.Schema], g.Table)
+			}
+		case ObjectSchema:
+			// The schema itself is listed above.
 		}
 	}
 	slices.Sort(schemas)
-	for _, tables := range relations {
-		slices.Sort(tables)
+	for _, names := range [2]map[string][]string{relations, sequences} {
+		for _, list := range names {
+			slices.Sort(list)
+		}
 	}
-	return schemas, relations
+	return schemas, relations, sequences
 }
 
 // readSchema runs probeSchemaQuery for one schema.
@@ -206,6 +239,32 @@ func readRelations(ctx context.Context, q queryer, schema string, relations []st
 		return nil, err
 	}
 	return columns, nil
+}
+
+// readSequences runs probeSequencesQuery for the sequences of one schema.
+func readSequences(ctx context.Context, q queryer, schema string, names []string) ([]catalogSequence, error) {
+	rows, err := q.QueryContext(ctx, probeSequencesQuery, schema, names)
+	if err != nil {
+		return nil, probeError("read sequences", err)
+	}
+	var sequences []catalogSequence
+	for rows.Next() {
+		var (
+			s     catalogSequence
+			usage sql.NullBool
+		)
+		if err := rows.Scan(&s.Name, &usage); err != nil {
+			_ = rows.Close()
+			return nil, probeError("scan sequences", err)
+		}
+		s.Schema = schema
+		s.Usage = usage.Valid && usage.Bool
+		sequences = append(sequences, s)
+	}
+	if err := closeRows(rows, "read sequences"); err != nil {
+		return nil, err
+	}
+	return sequences, nil
 }
 
 // readLedger runs probeLedgerQuery.
