@@ -168,3 +168,29 @@ func TestKindCanaryAcceptsOnlyAnExercisedKindFreePin(t *testing.T) {
 		t.Errorf("RED: a pin whose statement now restricts a kind did not read as stale: %v", restricted)
 	}
 }
+
+// TestKindCanaryVerdictCacheKeepsEveryStatement is the seeded pair for the
+// canary's verdict cache (one judgement per classifyMemo key, which holds the
+// SQL text and the arguments the classifier reads, so AppliedTo sees what
+// Classify sees). GREEN: the pinned statement, sent twice, passes and its pin
+// counts as exercised. RED: one flagged text under two labels reports both
+// labels, not only the label of the statement that filled the cache.
+func TestKindCanaryVerdictCacheKeepsEveryStatement(t *testing.T) {
+	t.Parallel()
+	pins := []audit.KindFreeRead{deltaUnionPin}
+	const flagged = `SELECT f.payload FROM fact_records AS f WHERE f.scope_id = $1`
+	got := kindCanaryProblems([]canaryStatement{
+		{"pinned", deltaUnionShape, deltaUnionArgs},
+		{"pinned again", deltaUnionShape, deltaUnionArgs},
+		{"first", flagged, []any{"s"}},
+		{"second", flagged, []any{"s"}},
+	}, nil, pins)
+	for _, label := range []string{"first", "second"} {
+		if !slices.ContainsFunc(got, func(p string) bool { return strings.HasPrefix(p, label+": fact_records alias \"f\"") }) {
+			t.Errorf("RED: the cached verdict dropped the %q statement: %v", label, got)
+		}
+	}
+	if len(got) != 2 {
+		t.Errorf("GREEN: want exactly the two flagged statements, got %v", got)
+	}
+}
