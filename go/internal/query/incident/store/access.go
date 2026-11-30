@@ -147,3 +147,25 @@ func observedRoutingRowAllowed(
 func kubernetesRowAllowed(row incidentContextFactRow, access querycontract.RepositoryAccessFilter) bool {
 	return !access.Scoped() || access.AllowsRepositoryID(row.ScopeID)
 }
+
+// anchorDecodeDropFailsScopedRead reports whether dropped anchor rows fail the
+// read for this caller (#11853). The authorizer admits through the same typed-
+// decode predicate the anchor selection applies, and the handler rechecks the
+// selected anchor's scope after the read; this is the third leg: when any
+// matched row failed decode and the scoped caller named no scope to
+// disambiguate with, the sole survivor may come from a foreign scope, so the
+// read answers not-found rather than risk serving foreign data. Unscoped
+// callers are unaffected, a scoped caller who named a scope keeps the usual
+// selection outcome, and a read with no drops is never affected. A scoped
+// caller denied here recovers by naming the scope.
+func anchorDecodeDropFailsScopedRead(
+	access querycontract.RepositoryAccessFilter,
+	scopeID string,
+	matched int,
+	wellFormed int,
+) bool {
+	if matched <= wellFormed || strings.TrimSpace(scopeID) != "" {
+		return false
+	}
+	return access.Scoped() && !access.Empty()
+}

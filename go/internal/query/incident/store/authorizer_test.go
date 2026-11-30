@@ -36,6 +36,11 @@ func TestResolveDurableIncidentRepositoriesQueryShape(t *testing.T) {
 		"correlation.payload->>'provenance_only' = 'false'",
 		"NULLIF(correlation.payload->>'repository_id', '') IS NOT NULL",
 		"generation.status = 'active'",
+		// The shared typed-decode predicate (#11853): the authorizer admits
+		// only rows the anchor selection can decode.
+		"fact.payload->>'provider' IS NOT NULL",
+		"strpos(fact.schema_version, '.') > 0",
+		"split_part(fact.schema_version, '.', 1) = '1'",
 	} {
 		if !strings.Contains(resolveDurableIncidentRepositoriesQuery, fragment) {
 			t.Fatalf("durable incident repository query missing %q:\n%s", fragment, resolveDurableIncidentRepositoriesQuery)

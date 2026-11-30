@@ -135,6 +135,18 @@ func (s PostgresIncidentContextStore) ReadIncidentContext(
 	// turns "here is your incident" into a 409 whose candidate list the caller
 	// cannot act on (#4830).
 	selection := selectIncidentContextAnchor(incidentRows)
+	// A dropped row beside surviving anchors is a decode disagreement the
+	// authorizer may have resolved differently (#11853). A scoped caller that
+	// omitted scope_id gets not-found rather than a possibly foreign
+	// survivor; unscoped callers and scope-named reads keep the survivor.
+	if anchorDecodeDropFailsScopedRead(
+		querycontract.RepositoryAccessFilterFromContext(ctx),
+		filter.ScopeID,
+		len(incidentRows),
+		len(selection.WellFormed),
+	) {
+		return model.IncidentContextSnapshot{}, model.ErrIncidentContextNotFound
+	}
 	if selection.Ambiguous {
 		return model.IncidentContextSnapshot{}, model.IncidentContextAmbiguousError{
 			ProviderIncidentID: filter.ProviderIncidentID,

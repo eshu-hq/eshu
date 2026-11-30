@@ -120,6 +120,9 @@ func (h *IncidentHandler) getIncidentContext(w http.ResponseWriter, r *http.Requ
 		h.writeIncidentContextError(w, r, err)
 		return
 	}
+	if !h.authorizeScopedIncidentContextSelection(w, r, filter, snapshot) {
+		return
+	}
 	snapshot = trimIncidentContextSnapshot(snapshot, limit)
 	snapshot.Query.Limit = limit
 	response := model.BuildIncidentContextResponse(snapshot)
