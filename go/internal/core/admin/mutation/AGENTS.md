@@ -80,7 +80,11 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   repository's ingest until a same-key re-post completes it. Its live proof
   derives each denied unit's stage from durable state, and a cascade
   census pins the three user DELETE triggers on cascaded children; a new
-  one turns it red.
+  one turns it red. The manifest holds no row for the cascaded
+  `fact_records` invoker trigger because PostgreSQL 18 fires it as the
+  table owner; it fails the census below 18, and no row may be added for
+  the pre-18 case (necessity would fail on 18). See
+  `repository-retirements.md`, Cascade.
 - **Keyed skip reads the generation.** A keyed skip resolves the selector
   and its active generation before the claim, so its manifest holds
   `scope_generations` SELECT and `ingestion_scopes(active_generation_id)`.

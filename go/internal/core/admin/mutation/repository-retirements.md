@@ -10,7 +10,8 @@ UPDATE row is column-level. All 179 units were measured necessary under
 `force_generic_plan` through the mounted route. The whole manifest was
 measured sufficient under `force_generic_plan`, `force_custom_plan` and
 `auto`. Both measurements ran on PostgreSQL 18.7 in
-`TestRepositoryRetirementsLeastPrivilegeLive`.
+`TestRepositoryRetirementsLeastPrivilegeLive`. The manifest needs PostgreSQL
+18 or later; see Cascade.
 
 ## The request
 
@@ -154,10 +155,9 @@ The trigger-accounting test exempts the rest against the catalog:
 
 The `ingestion_scopes` delete cascades into 111 tables, 64 of them
 `eshu_search_index_terms` partitions. With the other DELETE rows, the closure
-reaches 113 tables of the 305 in `public`. The cascade needs no grant:
-PostgreSQL runs a referential action as the child table's owner, so triggers
-on cascaded children also run as the owner. The cascade census pins the
-user DELETE triggers on cascaded children to three:
+reaches 113 tables of the 305 in `public`. The cascade itself needs no grant:
+PostgreSQL runs a referential action as the child table's owner. The census
+pins the user DELETE triggers on cascaded children to three:
 
 - `fact_records.package_manifest_consumption_keys_dirty_delete` (invoker);
 - `scope_generations.scope_generations_advisory_catalog_dirty_capture`
@@ -165,19 +165,50 @@ user DELETE triggers on cascaded children to three:
 - `tenant_scope_grants.scanner_scope_grant_authority_epoch` (definer).
 
 It also pins the one SET NULL child, `fact_backfill_requests`, to no UPDATE
-trigger. The first trigger is measured through the route: the role holds no
-INSERT on `package_manifest_consumption_key_dirty_scopes`, yet the cascade
-marks both scopes. The purge's later delete then reports 2 in the ledger. A
-direct `DELETE FROM fact_records` as the role is denied.
+trigger. The two definer triggers run as their function owner on every
+version. The invoker trigger, added by migration 143, inserts into
+`package_manifest_consumption_key_dirty_scopes`. Whose privileges it uses
+depends on the server version:
+
+- **PostgreSQL 18 and later.** AFTER triggers fire as the role that was active
+  when the trigger event was queued, here the owner running the cascade (the
+  PostgreSQL 18 release note "Execute AFTER triggers as the role that was
+  active when trigger events were queued"). The manifest holds no row for it.
+  It is measured through the route: the role holds no INSERT on
+  `package_manifest_consumption_key_dirty_scopes`, yet the cascade marks both
+  scopes and the purge's later delete reports 2 in the ledger. A direct
+  `DELETE FROM fact_records` as the role is denied.
+- **PostgreSQL 17 and earlier.** The queued trigger fires after the
+  referential action has restored the session role, so it runs as the
+  calling role. A disposable PostgreSQL 17.12 with a model of the same shape
+  (parent to child `ON DELETE CASCADE`, an invoker AFTER DELETE row trigger
+  on the child running `INSERT ... ON CONFLICT (scope_id) DO UPDATE SET
+  marked_at = EXCLUDED.marked_at`, a role holding only SELECT and DELETE on
+  the parent) failed the cascade DELETE with `permission denied for table`
+  on the marks table; the same script succeeded on 18.7. It took INSERT
+  (`scope_id`), UPDATE (`marked_at`), SELECT (`scope_id`) and SELECT
+  (`marked_at`) on the marks table to pass on 17.12. The manifest already
+  holds SELECT (`scope_id`) there, so the pre-18 addition is INSERT
+  (`scope_id`), UPDATE (`marked_at`) and SELECT (`marked_at`). That set is
+  measured on the model only, not on the production schema.
+
+No row is added for the pre-18 case: under `force_generic_plan` it would be
+unnecessary on 18, and the necessity test would rightly fail. Core declares
+no PostgreSQL floor of its own. Every CI lane, the Compose tag and the
+deployment docs use PostgreSQL 18, and the only enforced floor is 18.7 for
+reader snapshot export. `ProbeSchema` cannot see the pre-18 gap, because no
+manifest row covers it. The live cascade census fails below
+`server_version_num` 180000 instead of reporting the gap as a missing grant.
 
 ### Locks and settings
 
 - `LOCK TABLE` needs a table-level privilege. Measured on this schema:
   column UPDATE is denied, while table DELETE or MAINTAIN each take EXCLUSIVE,
   and DELETE takes ACCESS EXCLUSIVE too. The manifest uses DELETE, as
-  refinalize does. MAINTAIN exists only on PostgreSQL 17 and later, and the
-  role's `ingestion_scopes` DELETE already reaches every `fact_work_items`
-  row through the cascade.
+  refinalize does. The role's `ingestion_scopes` DELETE already reaches
+  every `fact_work_items` row through the cascade, so the table-level DELETE
+  on `fact_work_items` adds no deletable data. MAINTAIN would need
+  PostgreSQL 17 or later and probe support for the privilege.
 - The advisory locks (`pg_advisory_xact_lock` and the try form) and
   `set_config` of `lock_timeout` and `eshu.purge_prior_lock_timeout` need no
   grant; measured as a role holding only schema USAGE.
@@ -210,15 +241,19 @@ matched" and opens nothing.
 
 ## Concurrency
 
-Six concurrent posts of one key: in every measured run one answered 202
-`completed` and five 202 `blocked` with `scope_lock_busy`. There was one
-tombstone, no 40P01 and no 42501, and the ledger counted the two scopes
-once. The proof asserts these invariants, not the counts, because two more
-classes are legitimate. A request whose catalog match follows the purge
-commit answers 400. A request whose catalog match precedes another request's
-purge commit, but whose fence follows it, finds no lockable scope and
-answers 500 `refused`. That last class is read from core's fence source
-(the marker-scope check in `fenceAcquire`) and was not reproduced.
+Six concurrent posts of one key. The reply mix varies. Five repeats on
+PostgreSQL 18.7 gave: 1 `completed` and 5 `blocked` with `scope_lock_busy`
+(three runs); 1 `completed`, 4 `blocked` and one 500 (one run); and 3
+`completed` with three 500s (one run). The proof asserts invariants, not the
+counts: every 202 is `completed` or `blocked` with `scope_lock_busy` (any
+other blocked reason fails), at least one completes, there is one
+tombstone, no 40P01 and no 42501, and the ledger counts the two scopes once.
+Two more classes are legitimate. A request whose catalog match follows the
+purge commit answers 400. A request whose catalog match precedes another
+request's purge commit, but whose fence follows it, finds no lockable scope
+and answers 500 `refused`; that is read from core's fence source (the
+marker-scope check in `fenceAcquire`). The 500s in the repeats were counted
+by status only, so which class they were is not recorded.
 
 Lock order on the route: advisory repository keys (sorted), then scope rows
 (sorted), then `fact_work_items` in EXCLUSIVE mode, inside the fence. In each
@@ -252,13 +287,27 @@ of the role can:
 7. Leave an open `pending/fenced` tombstone behind: any missing fence or
    purge grant does this, and core's commit gate treats the repository as
    retiring until a correctly provisioned same-key re-post completes it.
-   `ProbeSchema` at boot, which sees the sequence row, is the guard.
+   `ProbeSchema` at boot, which sees the sequence row, is the guard for a
+   missing grant, not for item 8.
+8. Fail on PostgreSQL 17 or earlier with no probe finding: the cascade's
+   `fact_records` invoker trigger then needs rows the manifest omits (see
+   Cascade), and the route fails at the purge's `ingestion_scopes` delete.
+   The mark and fence have committed by then, so an open tombstone remains.
+   The choice between a PostgreSQL 18 floor for this manifest and a second
+   manifest with the pre-18 rows is an owner decision. Until it is made the
+   floor is a deployment fact, not a probed one. A cheap guard is a
+   `server_version_num >= 180000` check by the satellite host before it
+   mounts the route. Putting it in `ProbeSchema` needs a per-manifest floor
+   in the probe input and a new finding kind, which would change the
+   report for every manifest, so it is recommended as a follow-up and not
+   done here.
 
 The role cannot run DDL or TRUNCATE, delete or readmit a tombstone, touch
 audit rows, write cascaded tables directly, move the sequence with `setval`,
 or read content or fact payloads. MAINTAIN on `fact_work_items` in place of
-DELETE would narrow item 2 for that table only; it needs a declared
-PostgreSQL 17 floor and probe support for the privilege.
+DELETE would narrow item 2 for that table only and nothing in item 1, since
+`ingestion_scopes` DELETE already reaches its rows. It needs PostgreSQL 17 or
+later and probe support for the privilege.
 
 No metric is added. Only `eshu_dp_repository_retirements_total` reaches the
 host: core builds the purger without instruments, so the purged and

@@ -28,6 +28,11 @@
 // repository_retirements tombstone, and the route commits the mark, the
 // fence and one purge per repository in separate transactions, so a later
 // failure leaves the earlier steps durable for a same-key re-post to resume.
+// That manifest needs PostgreSQL 18 or later: its scope delete cascades into
+// fact_records, whose SECURITY INVOKER AFTER DELETE trigger fires as the
+// table owner only from PostgreSQL 18, and before 18 the role would also
+// need rows on package_manifest_consumption_key_dirty_scopes that ProbeSchema
+// cannot detect missing.
 // AuditAppendGrants is the manifest of the separate audit role that appends
 // governance audit events; no operation role holds anything on the audit
 // table, and the audit role holds nothing else except SchemaProbeGrants.

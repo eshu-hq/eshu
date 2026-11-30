@@ -24,8 +24,14 @@ func deleteWhere(table string, predicate ...string) []Grant {
 // the four per-fact key sidecar prunes. Every DELETE is table-level because
 // PostgreSQL has no column DELETE; each comes with SELECT on the columns its
 // WHERE clause reads. The ingestion_scopes delete cascades to its children
-// with no further grant: PostgreSQL runs the cascade as the child table's
-// owner.
+// with no further grant: PostgreSQL runs the referential action as the child
+// table's owner, and from PostgreSQL 18 the SECURITY INVOKER AFTER DELETE
+// trigger on fact_records (package_manifest_consumption_keys_dirty_delete)
+// that the cascade queues fires as that owner too. This manifest therefore
+// requires PostgreSQL 18 or later. Before 18 that trigger runs as the calling
+// role and the role would also need rows on
+// package_manifest_consumption_key_dirty_scopes; ProbeSchema cannot see that
+// gap, because no row here covers it. See repository-retirements.md, Cascade.
 var retirementPurgeGrants = slices.Concat(
 	[]Grant{
 		{Kind: ObjectTable, Schema: "public", Table: "tenant_scope_grants", Privilege: PrivilegeSelect, Columns: []string{"scope_id"}},

@@ -209,9 +209,9 @@ denied-stage outcomes and owner residuals are in
 [header-keyed-operations.md](header-keyed-operations.md). All four are
 column-level only; reindex holds a SELECT on a payload column.
 
-The repository_retirements manifest (104 rows, 179 units, 40 DELETE rows and
-one sequence row), its triggers and cascade, denied stages and owner
-residuals are in [repository-retirements.md](repository-retirements.md).
+The repository_retirements manifest (104 rows, 179 units, 40 DELETE rows, one
+sequence row; needs PostgreSQL 18), its triggers, cascade, denied stages and
+owner residuals are in [repository-retirements.md](repository-retirements.md).
 
 ### Shared ledger rows
 
