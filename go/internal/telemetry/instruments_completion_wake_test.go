@@ -16,8 +16,12 @@ import (
 func TestCompletionWakeContract(t *testing.T) {
 	t.Parallel()
 
-	if got, want := []string{CompletionWakeOutcomeReopened, CompletionWakeOutcomeNoop, CompletionWakeOutcomeError},
-		[]string{"reopened", "noop", "error"}; !slices.Equal(got, want) {
+	if got, want := []string{
+		CompletionWakeOutcomeReopened,
+		CompletionWakeOutcomeNoop,
+		CompletionWakeOutcomeContention,
+		CompletionWakeOutcomeError,
+	}, []string{"reopened", "noop", "contention", "error"}; !slices.Equal(got, want) {
 		t.Fatalf("completion wake outcomes = %v, want the closed set %v", got, want)
 	}
 

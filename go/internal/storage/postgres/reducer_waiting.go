@@ -332,6 +332,17 @@ func WaitingDeferralMap() []WaitingDeferral {
 		// #11327: not parked; the retry timer re-claims the row and the pass reloads the Go evidence.
 		{FailureClass: supplychaincore.SupplyChainImpactGoEvidenceChangedFailureClass, WaitsForKind: WaitingKindTargetCommitted, WakeSite: WaitingWakeSiteNotAWait, ProvidingSave: "a Go-modules fence or go-reachability successor activation committing; never parked"},
 		{
+			// #11875: not parked. Momentary row-lock contention during the
+			// cross-repo completion wake clears when the competing locker
+			// commits or rolls back; the retry timer re-claims the row inside
+			// the 30-minute deferral bound before transitioning to the
+			// counting completion_wake_lock_contention_stale class.
+			FailureClass:  crossrepo.CompletionWakeLockContentionFailureClass,
+			WaitsForKind:  WaitingKindTargetCommitted,
+			WakeSite:      WaitingWakeSiteNotAWait,
+			ProvidingSave: "none: competing row-lock holder commits or rolls back; never parked, retry timer re-claims inside the 30-minute bound",
+		},
+		{
 			// #10880 PR-C0: not parked. The refusal means this pod's image is older
 			// than the schema; no save wakes it, the retry timer re-claims the row
 			// and a pod on the new image takes it.

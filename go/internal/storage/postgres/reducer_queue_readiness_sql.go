@@ -178,6 +178,13 @@ var nonCountingReducerRetryFailureClasses = []string{
 	// it would dead-letter a still-pending scope that nothing reopens, and
 	// returning success instead would strand it with no resolved output.
 	crossrepo.CrossRepoBackwardEvidenceNotReadyFailureClass,
+	// #11875: cross-repo completion wake hit 55P03/40P01 row-lock contention
+	// inside its 30-minute post-claim deferral bound. Enrolled here so
+	// momentary contention does not burn the resolution item's attempt budget;
+	// past 30 minutes crossrepo transitions to the counting
+	// CompletionWakeLockContentionStaleFailureClass (deliberately NOT enrolled
+	// here) so a genuinely wedged lock dead-letters visibly after 3 attempts.
+	crossrepo.CompletionWakeLockContentionFailureClass,
 	// #6184: deployable-unit correlation deferred until the scope's own
 	// relationship generation activates. Evaluating on the partial
 	// resolved set instead succeeds reduced and is never reopened.

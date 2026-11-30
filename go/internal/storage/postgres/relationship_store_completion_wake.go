@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"strconv"
 	"time"
 
@@ -22,21 +23,29 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// defaultCompletionWakeLockTimeout bounds how long one completion-wake
-// transaction waits on a contended work-item row before giving up with
-// 55P03 and letting the resolution item retry. It matches the #7597
-// activation wake's bound.
-const defaultCompletionWakeLockTimeout = 2 * time.Second
+const (
+	// defaultCompletionWakeLockTimeout bounds how long one completion-wake
+	// transaction waits on a contended work-item row before giving up with
+	// 55P03 and letting the retry loop or queue handle it. It matches the
+	// #7597 activation wake's bound.
+	defaultCompletionWakeLockTimeout = 2 * time.Second
+
+	// completionWakeMaxContentionRetries bounds in-handler retries per domain
+	// transaction on 55P03 (lock_timeout) or 40P01 (deadlock) before returning
+	// CompletionWakeContentionError to the queue (#11875-D2).
+	completionWakeMaxContentionRetries = 2
+	completionWakeRetryMinDelay        = 50 * time.Millisecond
+	completionWakeRetryMaxDelay        = 150 * time.Millisecond
+)
 
 // completionWakeInputChangedFor is the #8283 changed-evidence verdict over
-// one candidate's LEFT JOINed fingerprint row in one gated domain's
-// fingerprint table: missing row, moved logic version, or a fingerprint
-// that differs from the recompute over the recorded repository set. It
-// renders the same ResolvedInputFingerprintSQL the maintenance gate renders,
-// so the two wakes can never disagree about whether an item's input changed.
+// one candidate's INNER JOINed fingerprint row in one gated domain's
+// fingerprint table (#11875-D1): moved logic version, or a fingerprint that
+// differs from the recompute over the recorded repository set. It renders the
+// same ResolvedInputFingerprintSQL the maintenance gate renders, so the two
+// wakes can never disagree about whether a fingerprinted item's input changed.
 func completionWakeInputChangedFor(logicVersion int) string {
-	return `(fingerprint.work_item_id IS NULL
-        OR fingerprint.logic_version IS DISTINCT FROM ` +
+	return `(fingerprint.logic_version IS DISTINCT FROM ` +
 		strconv.Itoa(logicVersion) + `
         OR fingerprint.input_fingerprint IS DISTINCT FROM ` +
 		backfill.ResolvedInputFingerprintSQL("fingerprint.repo_ids") + `)`
@@ -65,25 +74,27 @@ var corpusCompletionWakeDomains = []corpusCompletionWakeDomain{
 // ScopeReplayFloorJoins, the bound every floored reopen listing uses), the
 // failed-generation exclusion, and the floor tuple predicate, so the write
 // set is the at-or-above-floor items only — never the accumulated succeeded
-// history below each scope's floor. A fingerprinted item must overlap the
-// wake's repositories; an item with no fingerprint row has no recorded set
-// to overlap, and the succeeded arm keeps maintenance's missing-as-always-
-// reopen treatment for it, so the floor alone bounds that arm. The in-flight
-// arm additionally requires a recorded fingerprint row (see the flag query):
-// without recorded input there is nothing to prove stale, and flagging a
-// mid-first-execution claim forces a redundant replay whose ACK the
-// migration 093 trigger diverts to pending with attempt_count reset —
-// erasing a killed claim's reclaim evidence. Both arms additionally require
-// the changed-evidence verdict, which is what makes a re-run wake a no-op.
+// history below each scope's floor.
+//
+// Both arms INNER JOIN the domain's fingerprint table and filter by
+// fingerprint.repo_ids && $2::text[] (#11875-D1): a fingerprinted item must
+// overlap the wake's repositories, and an item with no fingerprint row is
+// skipped by the completion wake. For in-flight items (#8608), skipping
+// un-fingerprinted first-execution claims preserves kill-recovery reclaim
+// evidence; for succeeded items, leaving missing-fingerprint rows to
+// RunDeferredRelationshipMaintenance keeps un-fingerprinted corpus backlogs
+// from turning every completion wake into a full-domain scan and cross-repo
+// 55P03 lock storm. Both arms additionally require the #8283 changed-evidence
+// verdict, which makes a re-run wake a no-op.
+//
 // Rows lock FOR UPDATE in work_item_id C order, the order every multi-row
 // reducer locker uses, so two ordered lockers cannot form a lock cycle;
-// under Read Committed the lock rechecks this level's quals
-// (EvalPlanQual), so a row another transaction reopened, claimed, or
-// superseded between the snapshot and the lock drops out instead of being
-// rewritten.
+// under Read Committed the lock rechecks this level's quals (EvalPlanQual),
+// so a row another transaction reopened, claimed, or superseded between the
+// snapshot and the lock drops out instead of being rewritten.
 func completionWakeCandidateIDsSQLForDomain(statusPredicate, domain, table string, logicVersion int) string {
 	return `SELECT work.work_item_id
-` + backfill.ScopeReplayFloorJoins + `LEFT JOIN ` + table + ` AS fingerprint
+` + backfill.ScopeReplayFloorJoins + `JOIN ` + table + ` AS fingerprint
   ON fingerprint.work_item_id = work.work_item_id
 WHERE work.stage = 'reducer'
   AND work.domain = '` + domain + `'
@@ -91,7 +102,7 @@ WHERE work.stage = 'reducer'
   AND work_generation.status <> 'failed'
   AND (work_generation.ingested_at, work_generation.generation_id)
       >= (floor.floor_ingested_at, floor.floor_generation_id)
-  AND (fingerprint.work_item_id IS NULL OR fingerprint.repo_ids && $2::text[])
+  AND fingerprint.repo_ids && $2::text[]
   AND ` + completionWakeInputChangedFor(logicVersion) + `
 ORDER BY work.work_item_id COLLATE "C"
 FOR UPDATE OF work`
@@ -112,14 +123,8 @@ var reopenDeployableUnitCorrelationsForReposQuery = completionWakeReopenQueryFor
 // input. The SET list names no status column: the trigger fires BEFORE
 // UPDATE OF status, and this statement must not trip it early. Items already
 // flagged are excluded so a repeat wake neither locks nor rewrites them.
-// Items with no fingerprint row are excluded too: with no recorded input
-// there is nothing to prove stale — the running execution is the first
-// derivation and records its fingerprint on success — and flagging it would
-// force a redundant replay whose diverted ACK resets attempt_count, erasing
-// kill-recovery reclaim evidence (fault-injection shard 3/4
-// killworkerdeployableunit: a pass that inserted nothing flagged the
-// admission-blocked victim, and the replacement's reclaimed attempt read back
-// as the reset instead of above the kill-time value).
+// Items with no fingerprint row are excluded by the INNER JOIN in
+// completionWakeCandidateIDsSQLForDomain (#8608, #11875-D1).
 func completionWakeFlagQueryForDomain(domain, table string, logicVersion int) string {
 	return backfill.ScopeReplayFloorCTE + `UPDATE fact_work_items
 SET cross_scope_replay_required = TRUE,
@@ -127,8 +132,7 @@ SET cross_scope_replay_required = TRUE,
     updated_at = $1
 WHERE work_item_id IN (` +
 		completionWakeCandidateIDsSQLForDomain(`work.status IN ('claimed', 'running')
-  AND NOT work.cross_scope_replay_required
-  AND fingerprint.work_item_id IS NOT NULL`, domain, table, logicVersion) + `
+  AND NOT work.cross_scope_replay_required`, domain, table, logicVersion) + `
 )
 `
 }
@@ -146,10 +150,11 @@ WHERE work_item_id IN (` +
 }
 
 // CompletionWakeContentionError reports a completion-wake transaction that
-// hit lock_timeout (55P03) or a deadlock (40P01) and rolled back (#8294).
-// It is Retryable with no class, so the resolution item re-runs on its
-// ordinary counted budget; the wake is fingerprint-gated, so the retry's
-// re-run converges.
+// hit lock_timeout (55P03) or a deadlock (40P01) and rolled back (#8294,
+// #11875-D2). It self-classifies as the non-counting
+// CompletionWakeLockContentionFailureClass; crossrepo wraps it with a durable
+// deferral marker so sustained contention past 30 minutes transitions to the
+// counting stale class and dead-letters visibly.
 type CompletionWakeContentionError struct {
 	err error
 }
@@ -162,8 +167,22 @@ func (e CompletionWakeContentionError) Error() string {
 // Unwrap exposes the driver error.
 func (e CompletionWakeContentionError) Unwrap() error { return e.err }
 
-// Retryable opts the rolled-back wake into the counted retry path.
+// Retryable opts the rolled-back wake into the durable retry path.
 func (CompletionWakeContentionError) Retryable() bool { return true }
+
+// FailureClass classifies lock contention under the enrolled non-counting
+// retry class (#11875-D2).
+func (CompletionWakeContentionError) FailureClass() string {
+	return crossrepo.CompletionWakeLockContentionFailureClass
+}
+
+// ExpectedWait marks transient completion-wake lock contention as an expected
+// wait rather than an error-level failure (#11875-D2).
+func (CompletionWakeContentionError) ExpectedWait() bool { return true }
+
+// FailureDetails returns the contention message for callers that do not pass
+// through crossrepo's 30-minute deferral wrapper.
+func (e CompletionWakeContentionError) FailureDetails() string { return e.Error() }
 
 // classifyCompletionWakeError makes lock_timeout and deadlock retryable and
 // returns every other error unchanged.
@@ -175,34 +194,55 @@ func classifyCompletionWakeError(err error) error {
 	return err
 }
 
+func completionWakeErrorOutcome(err error) string {
+	var contention CompletionWakeContentionError
+	if errors.As(err, &contention) {
+		return telemetry.CompletionWakeOutcomeContention
+	}
+	return telemetry.CompletionWakeOutcomeError
+}
+
+func completionWakeContentionBackoff() time.Duration {
+	span := completionWakeRetryMaxDelay - completionWakeRetryMinDelay
+	if span <= 0 {
+		return completionWakeRetryMinDelay
+	}
+	// #nosec G404 -- jitter only spreads retry timing for transient 55P03/40P01 lock contention and makes no security decision.
+	return completionWakeRetryMinDelay + time.Duration(rand.Int64N(int64(span)+1))
+}
+
+func waitCompletionWakeRetry(ctx context.Context, delay time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
 // ReopenDeployableUnitCorrelationsForRepos is the completion-driven wake
-// (#8294): one lock_timeout-bounded transaction that flags in-flight
-// deployable_unit_correlation items with recorded input for replay after
-// their ACK, then reopens the succeeded ones, over the resolution pass's
-// repository scope. Both arms are bounded by the scope replay floor and the
-// #8283 changed-evidence verdict, so the wake is runnable on any resolution
-// pass — including a retry that inserted nothing — and converges: an item
-// that already re-read the appended rows has a matching fingerprint and is
-// left alone, as is an in-flight item with no recorded fingerprint (its
-// running execution is the first derivation). The in-flight arm runs first
-// and locks its rows, so an ACK that would land between the two arms waits
-// on the lock and then sees the replay flag; an item that ACKed before the
-// wake is succeeded and the second arm reopens it. Empty input reopens
-// nothing without touching the database. No worker count, batch size, or
-// claim shape changes: this is one extra transaction per resolution pass
-// that resolved rows.
+// (#8294, #11875): one lock_timeout-bounded transaction per gated domain
+// (with at most 2 brief jittered retries on 55P03/40P01) that flags in-flight
+// items with recorded input for replay after their ACK, then reopens the
+// succeeded ones, over the resolution pass's repository scope. Both arms are
+// bounded by the scope replay floor, the fingerprinted INNER JOIN (#11875-D1),
+// and the #8283 changed-evidence verdict, so the wake is runnable on any
+// resolution pass — including a retry that inserted nothing — and converges.
+// Empty input reopens nothing without touching the database.
 //
-// First-execution bound (#8608): the unflagged first-execution item lands
+// First-execution bound (#8608): an unflagged first-execution item lands
 // succeeded on stale input and converges on the next pass, when its recorded
-// fingerprint mismatches and the succeeded arm reopens it. Flagging it
-// instead would force a redundant replay whose diverted ACK resets
-// attempt_count (migration 093 trigger), erasing killed-claim reclaim
-// evidence; only a run with no further pass keeps the stale success.
+// fingerprint mismatches and the succeeded arm reopens it.
 //
 // Telemetry: one eshu_dp_reducer_completion_wake_total increment per
-// transaction by outcome, plus the reopened row count on
-// eshu_dp_correlation_reopened_total{domain="deployable_unit_correlation"},
-// the counter the maintenance reopen already feeds.
+// transaction by outcome (reopened, noop, contention, error), plus the
+// reopened row count on eshu_dp_correlation_reopened_total{domain=...} and
+// post-commit requeue counts on eshu_dp_reducer_requeue_total (#11615).
 func (s *RelationshipStore) ReopenDeployableUnitCorrelationsForRepos(
 	ctx context.Context,
 	repoIDs []string,
@@ -219,20 +259,14 @@ func (s *RelationshipStore) ReopenDeployableUnitCorrelationsForRepos(
 	if timeout <= 0 {
 		timeout = defaultCompletionWakeLockTimeout
 	}
-	// One lock_timeout-bounded transaction per gated domain: an in-flight
-	// item with recorded input is flagged for replay after its ACK, then
-	// the succeeded ones reopen, over the resolution pass's repository
-	// scope. Per-domain transactions keep contention classification precise;
-	// every arm is fingerprint-gated, so a repeat is a no-op once the items
-	// re-read the appended rows.
-	now := time.Now().UTC()
 	reposArg := array.StringArray(repos)
 	var woken crossrepo.CompletionWakeResult
 	for _, gated := range corpusCompletionWakeDomains {
 		flagQuery := completionWakeFlagQueryForDomain(gated.domain, gated.table, gated.logicVersion)
 		reopenQuery := completionWakeReopenQueryForDomain(gated.domain, gated.table, gated.logicVersion)
-		flagged, reopened, err := s.reopenCorpusCorrelationsForReposInTx(ctx, beginner, timeout, now, reposArg,
-			gated.domain, flagQuery, reopenQuery)
+		flagged, reopened, err := s.reopenCorpusCorrelationsForReposWithRetry(
+			ctx, beginner, timeout, reposArg, gated.domain, flagQuery, reopenQuery,
+		)
 		if err != nil {
 			return crossrepo.CompletionWakeResult{}, err
 		}
@@ -240,6 +274,35 @@ func (s *RelationshipStore) ReopenDeployableUnitCorrelationsForRepos(
 		woken.Reopened += reopened
 	}
 	return woken, nil
+}
+
+// reopenCorpusCorrelationsForReposWithRetry runs one domain's completion-wake
+// transaction with at most completionWakeMaxContentionRetries short jittered
+// retries on 55P03/40P01 (#11875-D2) so momentary row-lock collisions clear
+// without a 30-second queue round-trip.
+func (s *RelationshipStore) reopenCorpusCorrelationsForReposWithRetry(
+	ctx context.Context,
+	beginner db.Beginner,
+	timeout time.Duration,
+	reposArg array.StringArray,
+	domain, flagQuery, reopenQuery string,
+) (flagged, reopened int64, err error) {
+	for attempt := 0; ; attempt++ {
+		flagged, reopened, err = s.reopenCorpusCorrelationsForReposInTx(
+			ctx, beginner, timeout, time.Now().UTC(), reposArg,
+			domain, flagQuery, reopenQuery,
+		)
+		if err == nil {
+			return flagged, reopened, nil
+		}
+		var contention CompletionWakeContentionError
+		if !errors.As(err, &contention) || attempt >= completionWakeMaxContentionRetries {
+			return 0, 0, err
+		}
+		if waitErr := waitCompletionWakeRetry(ctx, completionWakeContentionBackoff()); waitErr != nil {
+			return 0, 0, waitErr
+		}
+	}
 }
 
 // reopenCorpusCorrelationsForReposInTx runs one domain's completion-wake
@@ -269,9 +332,10 @@ func (s *RelationshipStore) reopenCorpusCorrelationsForReposInTx(
 	}
 	flagResult, err := tx.ExecContext(ctx, flagQuery, now, reposArg)
 	if err != nil {
-		s.recordCompletionWakeForDomain(ctx, domain, telemetry.CompletionWakeOutcomeError, 0)
-		return 0, 0, classifyCompletionWakeError(
+		classified := classifyCompletionWakeError(
 			fmt.Errorf("flag in-flight %s items for replay: %w", domain, err))
+		s.recordCompletionWakeForDomain(ctx, domain, completionWakeErrorOutcome(classified), 0)
+		return 0, 0, classified
 	}
 	if flagged, err = flagResult.RowsAffected(); err != nil {
 		s.recordCompletionWakeForDomain(ctx, domain, telemetry.CompletionWakeOutcomeError, 0)
@@ -279,18 +343,20 @@ func (s *RelationshipStore) reopenCorpusCorrelationsForReposInTx(
 	}
 	reopenResult, err := tx.ExecContext(ctx, reopenQuery, now, reposArg)
 	if err != nil {
-		s.recordCompletionWakeForDomain(ctx, domain, telemetry.CompletionWakeOutcomeError, 0)
-		return 0, 0, classifyCompletionWakeError(
+		classified := classifyCompletionWakeError(
 			fmt.Errorf("reopen %s items for appended resolved rows: %w", domain, err))
+		s.recordCompletionWakeForDomain(ctx, domain, completionWakeErrorOutcome(classified), 0)
+		return 0, 0, classified
 	}
 	if reopened, err = reopenResult.RowsAffected(); err != nil {
 		s.recordCompletionWakeForDomain(ctx, domain, telemetry.CompletionWakeOutcomeError, 0)
 		return 0, 0, fmt.Errorf("reopen %s items for appended resolved rows: rows affected: %w", domain, err)
 	}
 	if err := tx.Commit(); err != nil {
-		s.recordCompletionWakeForDomain(ctx, domain, telemetry.CompletionWakeOutcomeError, 0)
-		return 0, 0, classifyCompletionWakeError(
+		classified := classifyCompletionWakeError(
 			fmt.Errorf("commit completion wake: %w", err))
+		s.recordCompletionWakeForDomain(ctx, domain, completionWakeErrorOutcome(classified), 0)
+		return 0, 0, classified
 	}
 	committed = true
 	s.recordCompletionWakeForDomain(ctx, domain, wakeOutcomeForCompletion(crossrepo.CompletionWakeResult{

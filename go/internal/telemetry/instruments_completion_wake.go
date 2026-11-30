@@ -19,8 +19,11 @@ const (
 	// CompletionWakeOutcomeNoop means the wake transaction ran and matched
 	// nobody: every overlapping item's recorded input still holds.
 	CompletionWakeOutcomeNoop = "noop"
-	// CompletionWakeOutcomeError means the wake transaction failed and
-	// rolled back; the resolution item retries and re-runs the wake.
+	// CompletionWakeOutcomeContention means the wake transaction hit
+	// lock_timeout (55P03) or deadlock (40P01) and rolled back (#11875).
+	CompletionWakeOutcomeContention = "contention"
+	// CompletionWakeOutcomeError means the wake transaction failed for a
+	// non-contention reason and rolled back; the resolution item retries.
 	CompletionWakeOutcomeError = "error"
 )
 
@@ -33,7 +36,7 @@ func registerCompletionWakeInstruments(meter metric.Meter, inst *Instruments) er
 	var err error
 	if inst.ReducerCompletionWake, err = meter.Int64Counter(
 		"eshu_dp_reducer_completion_wake_total",
-		metric.WithDescription("Completion-driven deployable_unit_correlation wake transactions after resolved-relationship resolution by outcome (reopened, noop, error) (#8294)"),
+		metric.WithDescription("Completion-driven deployable_unit_correlation wake transactions after resolved-relationship resolution by outcome (reopened, noop, contention, error) (#8294, #11875)"),
 	); err != nil {
 		return fmt.Errorf("register ReducerCompletionWake counter: %w", err)
 	}

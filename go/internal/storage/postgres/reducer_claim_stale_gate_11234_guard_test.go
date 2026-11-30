@@ -35,11 +35,13 @@ import (
 // from 8aa7 to 2f84 for exactly that enrollment and nothing else. Both the
 // batch and the single digests move again for #11615: the claim SELECTs
 // carry work.last_requeue_reason read-only (outer SELECT included), and
-// nothing else outside the gate changes.
+// nothing else outside the gate changes. Both digests move again for #11875:
+// enrolling completion_wake_lock_contention in nonCountingReducerRetryFailureClasses
+// adds its predicate to reducerClaimAttemptCountCaseSQL in both claim statements.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "46a984126c67371ed10705b258c6e38ea6cff9d55713a4d959908bd607db74ac"
-	staleGate11234BaseSingleSHA = "d56ee1b628b78f6287c3907d29270a200e63662d6e878622a13e39370cfe93eb"
+	staleGate11234BaseBatchSHA  = "bf6cbc7fe31aa662496ccd846aa22c79bfbb7004df9424ccde54812714adc5cd"
+	staleGate11234BaseSingleSHA = "650d64656ae3e2d5ef8fd160614fcf43d804d5bd9ac08ff55f601daeefde052f"
 	staleGate11234BaseFunnelSHA = "53bf5acdcabd4b6d3cf77e343c3638de3b7fb3066ed02c8829df49258369597f"
 )
 

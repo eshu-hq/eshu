@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #8294 completion-driven deployable_unit_correlation wake on the full bootstrap schema through the production RelationshipStore: the scope replay floor leaves below-floor succeeded history succeeded while an at-floor item reopens (EXPLAIN of the production statement locks only the at-floor row), a missing fingerprint row reopens, an unchanged fingerprint stays succeeded on a retry wake, a live re-run of UpsertResolved reports Inserted=0 yet the retry wake still reopens and then converges, a running item with a recorded fingerprint keeps its lease with cross_scope_replay_required set so its ACK returns it to pending, and a claimed item with no recorded fingerprint is left unflagged (kill-worker reclaim evidence); isolated schema per subtest from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; about 15 s for the file on local PostgreSQL 18 on 2026-10-19; enrolled in the live-postgres-readiness runner
+//eshu:readiness:reason #8294/#11875 completion-driven deployable_unit_correlation wake on the full bootstrap schema through the production RelationshipStore: the scope replay floor leaves below-floor succeeded history succeeded while an at-floor item reopens (EXPLAIN of the production statement locks only the at-floor row), a missing fingerprint row is skipped by the fingerprinted INNER JOIN wake (#11875-D1) and still reopened by RunDeferredRelationshipMaintenance, an unchanged fingerprint stays succeeded on a retry wake, a live re-run of UpsertResolved reports Inserted=0 yet the retry wake still reopens and then converges, a running item with a recorded fingerprint keeps its lease with cross_scope_replay_required set so its ACK returns it to pending, and a claimed item with no recorded fingerprint is left unflagged (kill-worker reclaim evidence); isolated schema per subtest from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; about 15 s for the file on local PostgreSQL 18; enrolled in the live-postgres-readiness runner
 //eshu:readiness:env ESHU_POSTGRES_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 import (
@@ -136,9 +136,9 @@ WHERE domain = 'deployable_unit_correlation' AND status = 'pending'
 		}
 	})
 
-	t.Run("missing_fingerprint_row_reopens", func(t *testing.T) {
+	t.Run("missing_fingerprint_row_skipped_by_wake_reopened_by_maintenance", func(t *testing.T) {
 		db, _ := openReducerFairnessDBWithSchema(t, ctx, dsn)
-		seedFingerprintGateWorld(t, ctx, db)
+		w := seedFingerprintGateWorld(t, ctx, db)
 		if _, err := db.ExecContext(ctx,
 			`DELETE FROM deployable_unit_reopen_fingerprints WHERE work_item_id = 'duc-a'`); err != nil {
 			t.Fatalf("drop duc-a fingerprint: %v", err)
@@ -147,8 +147,12 @@ WHERE domain = 'deployable_unit_correlation' AND status = 'pending'
 			ctx, []string{"repo-a"}); err != nil {
 			t.Fatalf("completion wake: %v", err)
 		}
+		if got := workItemStatus(t, ctx, db, "duc-a"); got != "succeeded" {
+			t.Errorf("duc-a (missing fingerprint) status after completion wake = %q, want succeeded (#11875-D1 INNER JOIN)", got)
+		}
+		runFingerprintGatePass(t, ctx, db, w.at.Add(time.Minute))
 		if got := workItemStatus(t, ctx, db, "duc-a"); got != "pending" {
-			t.Errorf("duc-a (missing fingerprint) status = %q, want pending", got)
+			t.Errorf("duc-a (missing fingerprint) status after maintenance = %q, want pending", got)
 		}
 	})
 

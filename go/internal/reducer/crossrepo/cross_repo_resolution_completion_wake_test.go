@@ -5,9 +5,13 @@ package crossrepo
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -190,5 +194,114 @@ func TestCrossRepoResolutionWithoutWakerSucceeds(t *testing.T) {
 
 	if _, err := handler.Resolve(context.Background(), "scope-1", "gen-1"); err != nil {
 		t.Fatalf("Resolve() without a waker error = %v, want nil", err)
+	}
+}
+
+type fakeContentionWakeErr struct{ msg string }
+
+func (e fakeContentionWakeErr) Error() string          { return e.msg }
+func (fakeContentionWakeErr) Retryable() bool          { return true }
+func (fakeContentionWakeErr) ExpectedWait() bool       { return true }
+func (fakeContentionWakeErr) FailureClass() string     { return CompletionWakeLockContentionFailureClass }
+func (e fakeContentionWakeErr) FailureDetails() string { return e.msg }
+
+// TestCrossRepoResolutionCompletionWakeContentionBound proves the #11875-D2
+// 30-minute deferral bound: inside 30 minutes lock contention stays
+// non-counting and expected-wait with a durable deferral marker; past 30
+// minutes it transitions to the counting stale class; a reopen (new
+// CycleStartedAt) resets the clock fresh.
+func TestCrossRepoResolutionCompletionWakeContentionBound(t *testing.T) {
+	t.Parallel()
+
+	t0 := time.Date(2026, time.November, 30, 12, 0, 0, 0, time.UTC)
+	claimedAt := t0
+	makeHandler := func(now time.Time) CrossRepoRelationshipHandler {
+		return CrossRepoRelationshipHandler{
+			EvidenceLoader: &fakeEvidenceFactLoader{
+				facts: []relationships.EvidenceFact{{
+					EvidenceKind:     relationships.EvidenceKindTerraformAppRepo,
+					RelationshipType: relationships.RelProvisionsDependencyFor,
+					SourceRepoID:     "infra-repo",
+					TargetRepoID:     "app-repo",
+					Confidence:       0.99,
+				}},
+			},
+			IntentWriter: &recordingRepoDependencyIntentWriter{},
+			Persister: &stubCompletionPersister{
+				upsertResult: ResolvedUpsertResult{Inserted: 1, RepoIDs: []string{"infra-repo", "app-repo"}},
+			},
+			CorrelationWake: &stubCorrelationWaker{wakeErr: fakeContentionWakeErr{msg: "55P03 lock timeout"}},
+			Now:             func() time.Time { return now },
+		}
+	}
+
+	// First contention: non-counting, ExpectedWait=true, persists marker at t0.
+	intent := reducercontract.Intent{
+		IntentID:       "work-11875",
+		ScopeID:        "scope-1",
+		GenerationID:   "gen-1",
+		ClaimedAt:      &claimedAt,
+		CycleStartedAt: t0,
+	}
+	h1 := makeHandler(t0)
+	_, err1 := h1.ResolveClaimed(context.Background(), intent)
+	if err1 == nil {
+		t.Fatal("first contention error = nil, want deferral error")
+	}
+	if !reducercontract.IsRetryable(err1) || !reducercontract.IsExpectedWait(err1) {
+		t.Fatalf("first contention retryable=%v expectedWait=%v, want true/true",
+			reducercontract.IsRetryable(err1), reducercontract.IsExpectedWait(err1))
+	}
+	var classed interface{ FailureClass() string }
+	if !errors.As(err1, &classed) || classed.FailureClass() != CompletionWakeLockContentionFailureClass {
+		t.Fatalf("first contention class = %v, want %q", err1, CompletionWakeLockContentionFailureClass)
+	}
+	var detailed interface{ FailureDetails() string }
+	if !errors.As(err1, &detailed) || !strings.Contains(detailed.FailureDetails(), completionWakeContentionDeferralMarkerPrefix) {
+		t.Fatalf("first contention details missing deferral marker: %v", err1)
+	}
+	var cause fakeContentionWakeErr
+	if !errors.As(err1, &cause) {
+		t.Fatalf("first contention lost underlying contention cause: %v", err1)
+	}
+
+	// At +29m in the same cycle: still non-counting, ExpectedWait=true, keeps t0 anchor.
+	intent.Failure = &reducercontract.FailureRecord{
+		FailureClass: classed.FailureClass(),
+		Details:      detailed.FailureDetails(),
+	}
+	h2 := makeHandler(t0.Add(29 * time.Minute))
+	_, err2 := h2.ResolveClaimed(context.Background(), intent)
+	if !reducercontract.IsExpectedWait(err2) {
+		t.Fatalf("at +29m expectedWait=false, want true: %v", err2)
+	}
+	classed = nil
+	if !errors.As(err2, &classed) || classed.FailureClass() != CompletionWakeLockContentionFailureClass {
+		t.Fatalf("at +29m class = %v, want %q", err2, CompletionWakeLockContentionFailureClass)
+	}
+
+	// At +31m in the same cycle: past 30m bound -> counting stale class, ExpectedWait=false.
+	h3 := makeHandler(t0.Add(31 * time.Minute))
+	_, err3 := h3.ResolveClaimed(context.Background(), intent)
+	if !reducercontract.IsRetryable(err3) || reducercontract.IsExpectedWait(err3) {
+		t.Fatalf("at +31m retryable=%v expectedWait=%v, want true/false",
+			reducercontract.IsRetryable(err3), reducercontract.IsExpectedWait(err3))
+	}
+	classed = nil
+	if !errors.As(err3, &classed) || classed.FailureClass() != CompletionWakeLockContentionStaleFailureClass {
+		t.Fatalf("at +31m class = %v, want %q", err3, CompletionWakeLockContentionStaleFailureClass)
+	}
+
+	// Reopened row (new CycleStartedAt): prior-cycle marker resets clock fresh.
+	reopened := intent
+	reopened.CycleStartedAt = t0.Add(30 * time.Minute)
+	h4 := makeHandler(t0.Add(35 * time.Minute))
+	_, err4 := h4.ResolveClaimed(context.Background(), reopened)
+	if !reducercontract.IsExpectedWait(err4) {
+		t.Fatalf("reopened cycle expectedWait=false, want true: %v", err4)
+	}
+	classed = nil
+	if !errors.As(err4, &classed) || classed.FailureClass() != CompletionWakeLockContentionFailureClass {
+		t.Fatalf("reopened cycle class = %v, want %q", err4, CompletionWakeLockContentionFailureClass)
 	}
 }

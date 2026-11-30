@@ -137,6 +137,9 @@ var preMaintenanceToleratedFailureClasses = map[string]string{
 	// #6759 and #7268: waiting on a graph target of an already-resolved write.
 	"workload_materialization_deployment_source_target_not_ready": toleratedResolvedTarget,
 	"shared_edge_target_not_ready":                                toleratedResolvedTarget,
+	// #11875: cross-repo completion-wake lock contention only occurs after
+	// resolved relationships exist to wake downstream correlations.
+	"completion_wake_lock_contention": toleratedResolvedTarget,
 	// #6785.
 	"workload_cloud_relationship_instances_not_ready": toleratedCloudRelationshipEndpoint,
 	"iam_can_perform_target_not_ready":                toleratedCloudRelationshipEndpoint,

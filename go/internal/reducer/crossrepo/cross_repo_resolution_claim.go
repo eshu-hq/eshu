@@ -16,8 +16,10 @@ import (
 )
 
 type resolutionClaim struct {
-	workItemID string
-	claimedAt  time.Time
+	workItemID     string
+	claimedAt      time.Time
+	cycleStartedAt time.Time
+	failure        *reducercontract.FailureRecord
 }
 
 // ResolutionPersister persists resolution outputs (candidates and resolved
@@ -67,8 +69,10 @@ func (h *CrossRepoRelationshipHandler) ResolveClaimed(
 		return 0, fmt.Errorf("cross-repo resolution requires claimed_at: %w", reducercontract.ErrExecutionClaimRejected)
 	}
 	writes, _, err := h.resolve(ctx, intent.ScopeID, intent.GenerationID, &resolutionClaim{
-		workItemID: intent.IntentID,
-		claimedAt:  intent.ClaimedAt.UTC(),
+		workItemID:     intent.IntentID,
+		claimedAt:      intent.ClaimedAt.UTC(),
+		cycleStartedAt: intent.CycleStartedAt,
+		failure:        intent.Failure,
 	})
 	return writes, err
 }
@@ -97,8 +101,10 @@ func (h *CrossRepoRelationshipHandler) ResolveClaimedWithDigest(
 		return 0, "", fmt.Errorf("cross-repo resolution requires claimed_at: %w", reducercontract.ErrExecutionClaimRejected)
 	}
 	return h.resolve(ctx, intent.ScopeID, intent.GenerationID, &resolutionClaim{
-		workItemID: intent.IntentID,
-		claimedAt:  intent.ClaimedAt.UTC(),
+		workItemID:     intent.IntentID,
+		claimedAt:      intent.ClaimedAt.UTC(),
+		cycleStartedAt: intent.CycleStartedAt,
+		failure:        intent.Failure,
 	})
 }
 
