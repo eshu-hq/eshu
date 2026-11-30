@@ -235,8 +235,9 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 	workCtx, stopHeartbeat := r.startLeaseHeartbeat(cycleCtx)
 	defer func() { _ = stopHeartbeat() }()
 
+	probeCache := r.newCycleProbeCache()
 	selectionStart := time.Now()
-	acceptanceUnitID, selectionDrained, selectionTornIDs, err := r.selectAcceptanceUnitWork(workCtx, now)
+	acceptanceUnitID, selectionDrained, selectionTornIDs, err := r.selectAcceptanceUnitWorkWithCache(workCtx, now, probeCache)
 	result.SelectionDurationSeconds = time.Since(selectionStart).Seconds()
 	if err != nil {
 		result.LeaseAcquired = true
@@ -281,8 +282,8 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 		},
 		func(gateCtx context.Context, reader RepoDependencyProjectionIntentReader) error {
 			var processErr error
-			processed, active, writtenGroups, processErr = r.processAcceptanceUnit(
-				gateCtx, now, acceptanceUnitID, reader, result, cycleStart, reportedTorn,
+			processed, active, writtenGroups, processErr = r.processAcceptanceUnitWithCache(
+				gateCtx, now, acceptanceUnitID, reader, result, cycleStart, reportedTorn, probeCache,
 			)
 			return processErr
 		},
@@ -309,19 +310,18 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 	return processed, nil
 }
 
-func (r *RepoDependencyProjectionRunner) quarantineLease(err error) error {
-	if err == nil {
-		return nil
-	}
-	return &repoDependencyLeaseQuarantineError{delay: r.Config.leaseTTL(), cause: err}
-}
-
-func (r *RepoDependencyProjectionRunner) selectAcceptanceUnitWork(ctx context.Context, now time.Time) (string, int, []string, error) {
+func (r *RepoDependencyProjectionRunner) selectAcceptanceUnitWorkWithCache(
+	ctx context.Context,
+	now time.Time,
+	probeCache *repoDependencyCycleProbeCache,
+) (string, int, []string, error) {
 	scanLimit := r.Config.batchLimit()
 	if scanLimit > maxRepoDependencyAcceptanceScanLimit {
 		scanLimit = maxRepoDependencyAcceptanceScanLimit
 	}
-	freshness := r.newGenerationFreshness()
+	if probeCache == nil {
+		probeCache = r.newCycleProbeCache()
+	}
 	skippedThisScan := make(map[string]struct{})
 
 	// absentRows accumulates the pending rows skipped for absent acceptance
@@ -431,7 +431,7 @@ func (r *RepoDependencyProjectionRunner) selectAcceptanceUnitWork(ctx context.Co
 				deferredUnits++
 				continue
 			}
-			deferredReq, err := r.findDeadLetteredWorkloadRequest(ctx, acceptedRows, freshness)
+			deferredReq, err := r.findDeadLetteredWorkloadRequest(ctx, acceptedRows, probeCache)
 			if err != nil {
 				return "", 0, nil, err
 			}

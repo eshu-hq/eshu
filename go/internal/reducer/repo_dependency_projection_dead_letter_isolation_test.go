@@ -46,12 +46,12 @@ func (s *deadLetterTestIntentStore) releaseCount() int {
 // and WorkloadMaterializationDeadLetterChecker so tests cover both the read-only
 // pre-write/selection probe and the fenced replay outcome contract.
 type deadLetterAwareWorkloadReplayer struct {
-	mu           sync.Mutex
-	calls        []workloadMaterializationReplayCall
-	probeCalls   int
-	probeHook    func(call int, generationID string) bool
-	deadLettered map[string]bool
-	outcomes     map[string]WorkloadMaterializationReplayOutcome
+	mu              sync.Mutex
+	calls           []workloadMaterializationReplayCall
+	probeCalls      int
+	probeCallsByGen map[string]int
+	deadLettered    map[string]bool
+	outcomes        map[string]WorkloadMaterializationReplayOutcome
 }
 
 func (r *deadLetterAwareWorkloadReplayer) IsWorkloadMaterializationDeadLettered(
@@ -61,10 +61,17 @@ func (r *deadLetterAwareWorkloadReplayer) IsWorkloadMaterializationDeadLettered(
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.probeCalls++
-	if r.probeHook != nil {
-		return r.probeHook(r.probeCalls, generationID), nil
+	if r.probeCallsByGen == nil {
+		r.probeCallsByGen = make(map[string]int)
 	}
+	r.probeCallsByGen[generationID]++
 	return r.deadLettered[generationID], nil
+}
+
+func (r *deadLetterAwareWorkloadReplayer) probeCountFor(generationID string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.probeCallsByGen[generationID]
 }
 
 func (r *deadLetterAwareWorkloadReplayer) ReplayWorkloadMaterialization(
@@ -254,14 +261,18 @@ func TestRepoDependencyDeadLetterPreWriteInsideAcceptanceUnitSkipsGraphWrite(t *
 	t.Parallel()
 
 	store, writer, now := deadLetterTwoRepoFixture("DEPENDS_ON")
-	// Selection probe (call 1) sees gen-a healthy; pre-write probe inside
-	// processAcceptanceUnit (call 2) sees gen-a dead-lettered.
+	// Selection sees only gen-a (healthy); loadAllAcceptanceUnitIntents inside
+	// processAcceptanceUnit loads an additional active row (gen-a-dead) that was
+	// not in the selection window, so pre-write probes it and defers before
+	// any Neo4j writes.
+	const repoA = "repository:r_repo_a"
+	rowADead := repoDependencyIntentRow("intent-a-dead", "scope-a-dead", repoA, repoA, "run-gen-a-dead", "gen-a-dead", now.Add(2*time.Second), deadLetterRowPayload(repoA, "DEPENDS_ON"))
+	store.pendingByAcceptanceUnit[repoA] = append(store.pendingByAcceptanceUnit[repoA], rowADead)
+
 	replayer := &deadLetterAwareWorkloadReplayer{
-		probeHook: func(call int, generationID string) bool {
-			return generationID == "gen-a" && call >= 2
-		},
+		deadLettered: map[string]bool{"gen-a-dead": true},
 	}
-	freshness := &freshnessByGeneration{current: map[string]bool{"gen-a": true, "gen-b": true}}
+	freshness := &freshnessByGeneration{current: map[string]bool{"gen-a": true, "gen-a-dead": true, "gen-b": true}}
 	instruments, metricReader := newReplaySkipInstruments(t)
 	runner := RepoDependencyProjectionRunner{
 		IntentReader:                    store,

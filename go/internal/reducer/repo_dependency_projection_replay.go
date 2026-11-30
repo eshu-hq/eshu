@@ -396,9 +396,16 @@ func (r *RepoDependencyProjectionRunner) projectActiveAcceptanceRows(
 	staleIDs []string,
 	result worker.PartitionProcessResult,
 	cycleStart time.Time,
+	probeCache *repoDependencyCycleProbeCache,
 ) (worker.PartitionProcessResult, int, bool, error) {
-	freshness := r.newGenerationFreshness()
-	deferredReq, err := r.findDeadLetteredWorkloadRequest(ctx, active, freshness)
+	if probeCache == nil {
+		probeCache = r.newCycleProbeCache()
+	}
+	if probeCache.freshness == nil {
+		probeCache.freshness = r.newGenerationFreshness()
+	}
+	freshness := probeCache.freshness
+	deferredReq, err := r.findDeadLetteredWorkloadRequest(ctx, active, probeCache)
 	if err != nil {
 		return result, 0, false, err
 	}

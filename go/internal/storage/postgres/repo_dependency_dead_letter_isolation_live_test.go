@@ -3,11 +3,17 @@
 
 package postgres
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #11874 live PostgreSQL proofs: read-only dead-letter probe and replay outcome classification on fact_work_items with PK index-scan EXPLAIN (ANALYZE, BUFFERS), single- and two-worker head-of-line dead-letter isolation and recovery, and healthy-partition per-cycle probe overhead; untagged, bootstraps an isolated schema per test on a disposable PostgreSQL database
+//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
+
 import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -157,6 +163,141 @@ func TestRepoDependencyDeadLetterQueueOutcomesAndExplainAgainstPostgres(t *testi
 	if !strings.Contains(plan, "Index Scan") && !strings.Contains(plan, "Index Only Scan") {
 		t.Fatalf("expected Index Scan in workloadMaterializationDeadLetteredQuery plan:\n%s", plan)
 	}
+
+	// Measure 100 PK-indexed healthy-row dead-letter probes against the 5,001-row table.
+	if _, err := database.ExecContext(ctx, `UPDATE fact_work_items SET status = 'succeeded' WHERE work_item_id = $1`, workItemID); err != nil {
+		t.Fatalf("set succeeded for probe latency check: %v", err)
+	}
+	const probeSamples = 100
+	durations := make([]time.Duration, 0, probeSamples)
+	var totalProbe time.Duration
+	for range probeSamples {
+		start := time.Now()
+		dead, err := queue.IsWorkloadMaterializationDeadLettered(ctx, scopeID, generationID, entityKey)
+		elapsed := time.Since(start)
+		if err != nil || dead {
+			t.Fatalf("healthy probe sample = (%v, %v), want (false, nil)", dead, err)
+		}
+		durations = append(durations, elapsed)
+		totalProbe += elapsed
+	}
+	sort.Slice(durations, func(i, j int) bool { return durations[i] < durations[j] })
+	t.Logf("healthy IsWorkloadMaterializationDeadLettered PK lookup (n=%d, 5001 rows): avg=%s p50=%s p95=%s max=%s",
+		probeSamples, totalProbe/probeSamples, durations[probeSamples/2], durations[95], durations[probeSamples-1])
+}
+
+type countingDeadLetterLiveQueue struct {
+	ReducerQueue
+	mu         sync.Mutex
+	probeCount int
+	probeTotal time.Duration
+}
+
+func (q *countingDeadLetterLiveQueue) IsWorkloadMaterializationDeadLettered(
+	ctx context.Context,
+	scopeID, generationID, entityKey string,
+) (bool, error) {
+	start := time.Now()
+	dead, err := q.ReducerQueue.IsWorkloadMaterializationDeadLettered(ctx, scopeID, generationID, entityKey)
+	elapsed := time.Since(start)
+	q.mu.Lock()
+	q.probeCount++
+	q.probeTotal += elapsed
+	q.mu.Unlock()
+	return dead, err
+}
+
+func (q *countingDeadLetterLiveQueue) stats() (int, time.Duration) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.probeCount, q.probeTotal
+}
+
+// TestRepoDependencyDeadLetterHealthyPartitionProbeOverheadAgainstPostgres
+// proves against live PostgreSQL that a healthy acceptance unit pays exactly
+// 1 dead-letter probe and 1 generation-freshness check per cycle (reduced from
+// 2 each via the per-cycle probe cache) and logs exact wall-clock overhead.
+func TestRepoDependencyDeadLetterHealthyPartitionProbeOverheadAgainstPostgres(t *testing.T) {
+	database, ctx := refinalizeRebuildResetLiveDB(t)
+	suffix := testSuffix(t)
+	scopeID, genID, _ := refinalizeResetScope(t, ctx, database, suffix+"-healthy")
+	repoID := "repo:dl-healthy-" + suffix
+	now := time.Now().UTC()
+
+	intentID := "dl-healthy-" + suffix
+	if err := NewSharedIntentAcceptanceWriter(SQLDB{DB: database}).UpsertIntents(ctx, []sharedintent.Row{{
+		IntentID:         intentID,
+		ProjectionDomain: reducercontract.DomainRepoDependency,
+		PartitionKey:     "dep:" + repoID + "->target-0",
+		ScopeID:          scopeID,
+		AcceptanceUnitID: repoID,
+		RepositoryID:     repoID,
+		SourceRunID:      "repo_dependency:" + scopeID,
+		GenerationID:     genID,
+		CreatedAt:        now,
+		Payload: map[string]any{
+			"repo_id":           repoID,
+			"target_repo_id":    "repo:target-healthy",
+			"relationship_type": "DEPENDS_ON",
+			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+		},
+	}}); err != nil {
+		t.Fatalf("seed healthy repo_dependency intent: %v", err)
+	}
+
+	baseQueue := NewReducerQueue(SQLDB{DB: database}, "dl-healthy-"+suffix, time.Minute)
+	workloadIntent := runtime.ReducerIntent{
+		ScopeID: scopeID, GenerationID: genID,
+		Domain: reducer.DomainWorkloadMaterialization, EntityKey: repoID,
+		Reason: workloadMaterializationReplayReason, SourceSystem: "reducer",
+	}
+	if _, err := baseQueue.Enqueue(ctx, []runtime.ReducerIntent{workloadIntent}); err != nil {
+		t.Fatalf("enqueue healthy workload item: %v", err)
+	}
+	countingQueue := &countingDeadLetterLiveQueue{ReducerQueue: baseQueue}
+
+	baseFreshness := NewGenerationFreshnessCheck(SQLDB{DB: database})
+	var freshnessMu sync.Mutex
+	var freshnessCount int
+	var freshnessTotal time.Duration
+	countingFreshness := func(ctx context.Context, sID, gID string) (bool, error) {
+		start := time.Now()
+		current, err := baseFreshness(ctx, sID, gID)
+		elapsed := time.Since(start)
+		freshnessMu.Lock()
+		freshnessCount++
+		freshnessTotal += elapsed
+		freshnessMu.Unlock()
+		return current, err
+	}
+
+	writer := &causalFenceEdgeWriter{}
+	runner := deadLetterLiveRunner(database, baseQueue, writer, suffix+"-healthy", 1)
+	runner.WorkloadMaterializationReplayer = countingQueue
+	runner.GenerationFreshness = countingFreshness
+
+	cycleStart := time.Now()
+	stop := startCausalFenceRunner(ctx, t, runner)
+	waitForCausalFence(t, ctx, func() bool {
+		return sharedIntentCompleted(t, ctx, database, intentID)
+	})
+	stop()
+	cycleElapsed := time.Since(cycleStart)
+
+	probeCount, probeTotal := countingQueue.stats()
+	freshnessMu.Lock()
+	gotFreshnessCount := freshnessCount
+	gotFreshnessTotal := freshnessTotal
+	freshnessMu.Unlock()
+
+	if probeCount != 1 {
+		t.Fatalf("healthy unit dead-letter probes = %d, want 1 (per-cycle cache must eliminate duplicate pre-write probe)", probeCount)
+	}
+	if gotFreshnessCount != 1 {
+		t.Fatalf("healthy unit generation-freshness checks = %d, want 1 (per-cycle cache must eliminate duplicate freshness check)", gotFreshnessCount)
+	}
+	t.Logf("healthy-unit live cycle overhead: dead_letter_probes=%d (%s) freshness_checks=%d (%s) cycle_wall=%s writes=%d",
+		probeCount, probeTotal, gotFreshnessCount, gotFreshnessTotal, cycleElapsed.Round(time.Millisecond), writer.writeCount())
 }
 
 // TestRepoDependencyDeadLetterIsolationContentionAndRecoveryAgainstPostgres

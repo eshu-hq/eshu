@@ -284,6 +284,11 @@ TABLE = {
         "go/internal/storage/postgres/reopen_stamp_writers_live_test.go": (
             "TestTerminalReopenWritersStampReopenedAtLive",
         ),
+        "go/internal/storage/postgres/repo_dependency_dead_letter_isolation_live_test.go": (
+            "TestRepoDependencyDeadLetterQueueOutcomesAndExplainAgainstPostgres",
+            "TestRepoDependencyDeadLetterHealthyPartitionProbeOverheadAgainstPostgres",
+            "TestRepoDependencyDeadLetterIsolationContentionAndRecoveryAgainstPostgres",
+        ),
         "go/internal/storage/postgres/repository_catalog_projection_live_test.go": (
             "TestLoadRepositoryCatalogProjectionMatchesWholePayloadDecode",
         ),

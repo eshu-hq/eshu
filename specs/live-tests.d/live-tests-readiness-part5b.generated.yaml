@@ -364,6 +364,11 @@ tests:
     class: postgres_ci
     reason: "#9320 PostgreSQL 18.6 full-bootstrap proof that every terminal-to-outstanding fact_work_items writer stamps reopened_at: the recovery replay, the bounded dead-letter drain, the poison sweep, the reconcile re-projection, the generation-liveness re-drive, the zombie heal, and the refinalize re-enqueue, each beside an expired claimed or running row that keeps its earlier stamp, plus a refinalize-reopened shared projection intent that ages from the reopen; seven subtests, about 1-2 s locally in an isolated schema"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/repo_dependency_dead_letter_isolation_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11874 live PostgreSQL proofs: read-only dead-letter probe and replay outcome classification on fact_work_items with PK index-scan EXPLAIN (ANALYZE, BUFFERS), single- and two-worker head-of-line dead-letter isolation and recovery, and healthy-partition per-cycle probe overhead; untagged, bootstraps an isolated schema per test on a disposable PostgreSQL database"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/repository_catalog_projection_live_test.go
     tag: ~
     class: postgres_ci

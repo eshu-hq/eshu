@@ -26,6 +26,21 @@ func (r *RepoDependencyProjectionRunner) processAcceptanceUnit(
 	cycleStart time.Time,
 	alreadyReportedTorn map[string]struct{},
 ) (worker.PartitionProcessResult, []sharedintent.Row, int, error) {
+	return r.processAcceptanceUnitWithCache(
+		ctx, now, acceptanceUnitID, reader, result, cycleStart, alreadyReportedTorn, r.newCycleProbeCache(),
+	)
+}
+
+func (r *RepoDependencyProjectionRunner) processAcceptanceUnitWithCache(
+	ctx context.Context,
+	now time.Time,
+	acceptanceUnitID string,
+	reader RepoDependencyProjectionIntentReader,
+	result worker.PartitionProcessResult,
+	cycleStart time.Time,
+	alreadyReportedTorn map[string]struct{},
+	probeCache *repoDependencyCycleProbeCache,
+) (worker.PartitionProcessResult, []sharedintent.Row, int, error) {
 	loadAllStart := time.Now()
 	rows, err := r.loadAllAcceptanceUnitIntents(ctx, reader, acceptanceUnitID)
 	result.LoadAllDurationSeconds = time.Since(loadAllStart).Seconds()
@@ -94,7 +109,7 @@ func (r *RepoDependencyProjectionRunner) processAcceptanceUnit(
 	if len(active) > 0 {
 		var deferred bool
 		result, writtenGroups, deferred, err = r.projectActiveAcceptanceRows(
-			ctx, now, acceptanceUnitID, rows, active, staleIDs, result, cycleStart,
+			ctx, now, acceptanceUnitID, rows, active, staleIDs, result, cycleStart, probeCache,
 		)
 		if err != nil {
 			return result, active, writtenGroups, err

@@ -91,6 +91,13 @@ func (r *RepoDependencyProjectionRunner) releasePartitionLease(ctx context.Conte
 	}
 }
 
+func (r *RepoDependencyProjectionRunner) quarantineLease(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &repoDependencyLeaseQuarantineError{delay: r.Config.leaseTTL(), cause: err}
+}
+
 // repoDependencyLeaseQuarantineError keeps an uncertain shard owner from
 // re-entering before every canceled or ambiguous graph transaction has had the
 // full lease window to quiesce.
@@ -205,6 +212,28 @@ func (r *RepoDependencyProjectionRunner) deferDeadLetteredAcceptanceUnit(
 	r.recordRepoDependencyDeadLetterDeferred(ctx, acceptanceUnitID, request)
 }
 
+// repoDependencyCycleProbeCache shares generation-freshness and read-only
+// dead-letter probe answers across selection widen rounds and acceptance-unit
+// projection within a single processOnce cycle (#11874). Keys already proven
+// healthy in selection hit the cache during pre-write projection with zero
+// extra database queries, while keys newly loaded inside processAcceptanceUnit
+// (for example beyond BatchLimit) are still probed before graph writes.
+type repoDependencyCycleProbeCache struct {
+	freshness    *repoDependencyGenerationFreshness
+	deadLettered map[workloadMaterializationReplayRequest]bool
+}
+
+func (r *RepoDependencyProjectionRunner) newCycleProbeCache() *repoDependencyCycleProbeCache {
+	return &repoDependencyCycleProbeCache{
+		freshness:    r.newGenerationFreshness(),
+		deadLettered: make(map[workloadMaterializationReplayRequest]bool),
+	}
+}
+
+func (r *RepoDependencyProjectionRunner) selectAcceptanceUnitWork(ctx context.Context, now time.Time) (string, int, []string, error) {
+	return r.selectAcceptanceUnitWorkWithCache(ctx, now, r.newCycleProbeCache())
+}
+
 // findDeadLetteredWorkloadRequest checks read-only whether any active-generation
 // workload_materialization target for rows is already in status = 'dead_letter'
 // without scheduling a replay (#11874). Retired generations are skipped cleanly
@@ -212,34 +241,47 @@ func (r *RepoDependencyProjectionRunner) deferDeadLetteredAcceptanceUnit(
 func (r *RepoDependencyProjectionRunner) findDeadLetteredWorkloadRequest(
 	ctx context.Context,
 	rows []sharedintent.Row,
-	freshness *repoDependencyGenerationFreshness,
+	probeCache *repoDependencyCycleProbeCache,
 ) (*workloadMaterializationReplayRequest, error) {
 	checker, ok := r.WorkloadMaterializationReplayer.(WorkloadMaterializationDeadLetterChecker)
 	if !ok {
 		return nil, nil
 	}
+	if probeCache == nil {
+		probeCache = r.newCycleProbeCache()
+	}
+	if probeCache.freshness == nil {
+		probeCache.freshness = r.newGenerationFreshness()
+	}
+	if probeCache.deadLettered == nil {
+		probeCache.deadLettered = make(map[workloadMaterializationReplayRequest]bool)
+	}
 	requests := repoDependencyDeadLetterProbeRequests(rows)
 	for _, request := range requests {
-		retired, err := freshness.retired(ctx, request.scopeID, request.generationID)
+		retired, err := probeCache.freshness.retired(ctx, request.scopeID, request.generationID)
 		if err != nil {
 			return nil, err
 		}
 		if retired {
 			continue
 		}
-		deadLettered, err := checker.IsWorkloadMaterializationDeadLettered(
-			ctx, request.scopeID, request.generationID, request.entityKey,
-		)
-		if err != nil {
-			return nil, fmt.Errorf(
-				"check dead-lettered workload materialization for scope %q generation %q entity %q: %w",
-				request.scopeID, request.generationID, request.entityKey, err,
+		deadLettered, cached := probeCache.deadLettered[request]
+		if !cached {
+			deadLettered, err = checker.IsWorkloadMaterializationDeadLettered(
+				ctx, request.scopeID, request.generationID, request.entityKey,
 			)
+			if err != nil {
+				return nil, fmt.Errorf(
+					"check dead-lettered workload materialization for scope %q generation %q entity %q: %w",
+					request.scopeID, request.generationID, request.entityKey, err,
+				)
+			}
+			probeCache.deadLettered[request] = deadLettered
 		}
 		if !deadLettered {
 			continue
 		}
-		retiredNow, err := freshness.retiredNow(ctx, request.scopeID, request.generationID)
+		retiredNow, err := probeCache.freshness.retiredNow(ctx, request.scopeID, request.generationID)
 		if err != nil {
 			return nil, err
 		}
