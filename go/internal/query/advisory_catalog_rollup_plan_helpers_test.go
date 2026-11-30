@@ -307,42 +307,24 @@ func rebuildRollupExpressionIndexesUnanalyzed(t *testing.T, ctx context.Context,
 		t.Fatalf("ANALYZE before recreating expression indexes: %v", err)
 	}
 
-	// Recreate both partial expression indexes WITHOUT running ANALYZE afterward,
-	// reproducing the exact state immediately after migrations 376/377 run
-	// CREATE INDEX CONCURRENTLY on a populated deployment.
-	if _, err := db.ExecContext(ctx, `
-		DROP INDEX fact_records_vuln_advisory_key_active_idx;
-		CREATE INDEX fact_records_vuln_advisory_key_active_idx
-		    ON fact_records (
-		        (UPPER(BTRIM(COALESCE(
-		            NULLIF(BTRIM(payload->>'cve_id'), ''),
-		            NULLIF(BTRIM(payload->>'advisory_id'), ''),
-		            NULLIF(BTRIM(payload->>'ghsa_id'), '')
-		        )))),
-		        fact_kind,
-		        scope_id,
-		        generation_id
-		    )
-		    WHERE fact_kind IN ('vulnerability.cve', 'vulnerability.affected_package', 'vulnerability.known_exploited')
-		      AND is_tombstone = FALSE;
-
-		DROP INDEX fact_records_vuln_ghsa_norm_active_idx;
-		CREATE INDEX fact_records_vuln_ghsa_norm_active_idx
-		    ON fact_records (
-		        (UPPER(BTRIM(COALESCE(
-		            NULLIF(BTRIM(payload->>'advisory_id'), ''),
-		            NULLIF(BTRIM(payload->>'ghsa_id'), ''),
-		            NULLIF(BTRIM(payload->>'cve_id'), '')
-		        )))),
-		        fact_kind,
-		        scope_id,
-		        generation_id
-		    )
-		    WHERE fact_kind IN ('vulnerability.cve', 'vulnerability.affected_package')
-		      AND is_tombstone = FALSE
-		      AND LOWER(BTRIM(payload->>'source')) = 'ghsa';
-	`); err != nil {
-		t.Fatalf("recreate expression indexes without ANALYZE: %v", err)
+	// Recreate both partial expression indexes verbatim from pg_get_indexdef
+	// WITHOUT running ANALYZE afterward, reproducing the exact state immediately
+	// after migrations 376/377 run CREATE INDEX CONCURRENTLY on a populated
+	// deployment without duplicating index DDL in this test helper.
+	for _, indexName := range []string{
+		"fact_records_vuln_advisory_key_active_idx",
+		"fact_records_vuln_ghsa_norm_active_idx",
+	} {
+		var indexDef string
+		if err := db.QueryRowContext(ctx, `SELECT pg_get_indexdef($1::regclass)`, indexName).Scan(&indexDef); err != nil {
+			t.Fatalf("read pg_get_indexdef(%s): %v", indexName, err)
+		}
+		if _, err := db.ExecContext(ctx, "DROP INDEX "+indexName); err != nil {
+			t.Fatalf("drop %s: %v", indexName, err)
+		}
+		if _, err := db.ExecContext(ctx, indexDef); err != nil {
+			t.Fatalf("recreate %s without ANALYZE: %v", indexName, err)
+		}
 	}
 
 	var statRows int
