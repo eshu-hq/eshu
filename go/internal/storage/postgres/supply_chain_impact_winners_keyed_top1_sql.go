@@ -94,8 +94,8 @@ CREATE TEMP TABLE winners_keyed_top1_narrow (
 // consumed, no heap fetch), so the probe runs once per identifier and no
 // second count statement re-reads the probe. The counted unit is redefined
 // from pre-filter heap copies to pre-filter index tuples (decision 5); the
-// bound value, the metering loop, and the stop behavior are unchanged, so a
-// tick still stops at a finite, defaulted, test-pinned bound.
+// metering loop and stop behavior stay 1-by-1 with a finite, test-pinned
+// bound (40,000 default on top1 per #11867; 10,000 on fallback).
 var insertWinnersKeyedTop1NarrowBatchSQL = `INSERT INTO ` + winnersKeyedTop1NarrowTable + `
 ` + winnersTop1NarrowProbeSelect(winnersKeyedBatchIdentsTable)
 
@@ -257,7 +257,7 @@ var winnersKeyedStreamedFinalSelectSQL = extractWinnersKeyedStreamedFinal()
 // tick probes once: the build and this count read the same rows from the
 // same transaction and snapshot. Under the redefined budget the counted unit
 // is index tuples consumed (no heap fetch), not pre-filter heap copies; the
-// bound value, the metering loop, and the stop behavior are unchanged.
+// metering loop and stop behavior stay 1-by-1 (40,000 default on top1 per #11867).
 const countWinnersKeyedTop1ScannedCopiesSQL = `
 SELECT count(*) FROM ` + winnersKeyedTop1NarrowTable + `
 `

@@ -38,9 +38,9 @@ import (
 //     (ANALYZE, BUFFERS) pair reported, not pinned.
 //
 // The drain acceptance lives in
-// supply_chain_impact_winners_keyed_uniform_hot_drain_live_test.go, held
-// OUT of must-pass enrollment (RED by design until the lever lands), and
-// the lever predicate's hermetic proof lives in
+// supply_chain_impact_winners_keyed_uniform_hot_drain_live_test.go, enrolled in
+// the must-pass reducer contention gate (#11867, #11868), and the lever
+// predicate's hermetic proof lives in
 // supply_chain_impact_winners_keyed_uniform_hot_lever_test.go.
 const (
 	// uniformHotLiveGen is the index of the single live generation: g0 plus
