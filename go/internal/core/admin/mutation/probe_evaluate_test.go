@@ -26,6 +26,7 @@ func probedGrants(grants []mutation.Grant) []mutation.Grant {
 func compatibleCatalog() mutation.Catalog {
 	cat := mutation.Catalog{
 		Schemas:    map[string]mutation.SchemaState{"public": {Present: true, Usage: true}},
+		Sequences:  []mutation.CatalogSequence{{Schema: "public", Name: epochSequence, Usage: true}},
 		LedgerRead: true,
 	}
 	for _, s := range mutation.RelationShapes() {
@@ -238,6 +239,9 @@ func TestEvaluateEveryPrivilegeUnit(t *testing.T) {
 				switch {
 				case g.Kind == mutation.ObjectSchema:
 					cat.Schemas[g.Schema] = mutation.SchemaState{Present: true}
+				case g.Kind == mutation.ObjectSequence:
+					want.Relation = g.Table
+					cat.Sequences = []mutation.CatalogSequence{{Schema: g.Schema, Name: g.Table}}
 				case g.Privilege == mutation.PrivilegeDelete:
 					want.Relation = g.Table
 					revokeTableDelete(&cat, g.Table)

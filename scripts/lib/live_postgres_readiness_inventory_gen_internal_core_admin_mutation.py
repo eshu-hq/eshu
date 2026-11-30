@@ -40,6 +40,9 @@ TABLE = {
         "go/internal/core/admin/mutation/replay_live_test.go": (
             "TestReplayLeastPrivilegeLive",
         ),
+        "go/internal/core/admin/mutation/repository_retirements_live_test.go": (
+            "TestRepositoryRetirementsLeastPrivilegeLive",
+        ),
         "go/internal/core/admin/mutation/retire_unclaimed_live_test.go": (
             "TestWorkflowRetireUnclaimedLeastPrivilegeLive",
         ),

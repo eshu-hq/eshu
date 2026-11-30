@@ -83,6 +83,10 @@ func evaluate(grants []Grant, cat catalog, expected []expectedMigration) SchemaR
 		present[key] = append(present[key], c)
 	}
 	inserted := map[relationKey]map[string]bool{}
+	sequences := make(map[relationKey]catalogSequence, len(cat.Sequences))
+	for _, s := range cat.Sequences {
+		sequences[relationKey{s.Schema, s.Name}] = s
+	}
 
 	for _, g := range grants {
 		if g.Kind == ObjectSchema {
@@ -95,6 +99,17 @@ func evaluate(grants []Grant, cat catalog, expected []expectedMigration) SchemaR
 			continue
 		}
 		rel := relationKey{g.Schema, g.Table}
+		if g.Kind == ObjectSequence {
+			// A sequence row is checked against the sequence read only: a
+			// table of the same name is not the sequence.
+			switch s, ok := sequences[rel]; {
+			case !ok:
+				add(SchemaFinding{Kind: FindingRelationMissing, Schema: g.Schema, Relation: g.Table})
+			case !s.Usage:
+				add(SchemaFinding{Kind: FindingPrivilegeMissing, Schema: g.Schema, Relation: g.Table, Privilege: g.Privilege})
+			}
+			continue
+		}
 		if _, ok := present[rel]; !ok {
 			add(SchemaFinding{Kind: FindingRelationMissing, Schema: g.Schema, Relation: g.Table})
 			continue

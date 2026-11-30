@@ -15,14 +15,24 @@
 // Reopen, mounted by MountReopen; Refinalize, mounted by MountRefinalize;
 // RecoverGenerations, mounted by MountRecoverGenerations; Backfill, mounted
 // by MountBackfill; DeadLetter, mounted by MountDeadLetter; Skip, mounted by
-// MountSkip; and Reindex, mounted by MountReindex. Replay, Reopen and
+// MountSkip; Reindex, mounted by MountReindex; and RepositoryRetirements,
+// mounted by MountRepositoryRetirements. Replay, Reopen and
 // RecoverGenerations claim the mandatory body idempotency_key on the shared
 // admin_replay_requests ledger. Backfill, DeadLetter, Skip and Reindex take
 // an optional Idempotency-Key header and claim it on the same ledger only
 // when a request sends it. All seven manifests carry the ledger rows, and a
 // key one request used answers 409 on any other. Refinalize and
 // RecoverGenerations run core's one refinalize transaction; Refinalize
-// claims no key and appends no audit event.
+// claims no key and appends no audit event. RepositoryRetirements holds no
+// ledger row: its mandatory body idempotency_key keys core's
+// repository_retirements tombstone, and the route commits the mark, the
+// fence and one purge per repository in separate transactions, so a later
+// failure leaves the earlier steps durable for a same-key re-post to resume.
+// That manifest needs PostgreSQL 18 or later: its scope delete cascades into
+// fact_records, whose SECURITY INVOKER AFTER DELETE trigger fires as the
+// table owner only from PostgreSQL 18, and before 18 the role would also
+// need rows on package_manifest_consumption_key_dirty_scopes that ProbeSchema
+// cannot detect missing.
 // AuditAppendGrants is the manifest of the separate audit role that appends
 // governance audit events; no operation role holds anything on the audit
 // table, and the audit role holds nothing else except SchemaProbeGrants.
@@ -40,13 +50,14 @@
 // A Grant is one privilege on one object. Table rows are column-level and
 // must name columns, except a PrivilegeDelete row, which must name none
 // because PostgreSQL grants DELETE only on a whole table; schema rows grant
-// USAGE only. Table-level DELETE is also what lets core's refinalize take its
-// claim fence, LOCK TABLE fact_work_items IN EXCLUSIVE MODE: no column
+// USAGE only, and so do ObjectSequence rows, which a trigger's nextval needs.
+// Table-level DELETE is also what lets core's refinalize and the retirement
+// fence take LOCK TABLE fact_work_items IN EXCLUSIVE MODE: no column
 // privilege satisfies LOCK TABLE. Grant.Statement renders a
 // row as GRANT text with quoted identifiers. The package runs no GRANT, no
 // DDL and no write, and creates no role: the host's role provisioning
-// applies the statements. Its only SQL is the schema probe's three fixed
-// read-only statements.
+// applies the statements. Its only SQL is the schema probe's at most four
+// fixed read-only statements.
 //
 // A manifest covers more than the operation's own statements. PostgreSQL
 // checks privileges for SECURITY INVOKER trigger functions as the calling
@@ -73,7 +84,8 @@
 // shared principal ("admin store not configured", "recovery handler not
 // configured" on the two refinalize routes, and "reindex handler not
 // configured" or "repository reindex handler not configured" on the reindex
-// route, after core validates the body); a missing or non-shared auth
+// route, after core validates the body, and "repository retirement handler
+// not configured" before the body is read); a missing or non-shared auth
 // context is refused by the
 // guard before any SQL or audit append. A nil Deps.Audit turns audit off, as
 // in core; a typed-nil appender pointer panics at request time. A missing
@@ -92,8 +104,9 @@
 // of only those columns, and the migration ledger holds every migration
 // the library embeds. It runs in one read-only, repeatable-read
 // transaction that it rolls back, uses only the OID forms of
-// has_schema_privilege, has_column_privilege and has_table_privilege (for
-// DELETE rows), and reads the ledger only
+// has_schema_privilege, has_column_privilege, has_table_privilege (for
+// DELETE rows) and has_sequence_privilege (for sequence rows, in a fourth
+// statement that runs only when a row names a sequence), and reads the ledger only
 // when the catalog shows the role can. SchemaReport.Verdict is
 // SchemaIncompatible for any missing or wrong object, privilege or
 // embedded migration, SchemaUnknown when only the ledger holds a change
@@ -107,6 +120,6 @@
 // The stores' existing counters and log lines (the retire counter, the
 // acknowledgement outcome counter, the reducer requeue counter, the
 // recovery delta-active counter) and the handlers' superseded-generation
-// fence and recovery skipped-scope counters reach the host through
-// Deps.Instruments.
+// fence and recovery skipped-scope counters, and the retirement trigger's
+// outcome counter, reach the host through Deps.Instruments.
 package mutation

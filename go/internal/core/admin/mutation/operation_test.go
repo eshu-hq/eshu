@@ -40,6 +40,7 @@ func TestOperationsListsOnlyProvenOperations(t *testing.T) {
 		{mutation.DeadLetter, "dead_letter", "/api/v0/admin/dead-letter", true},
 		{mutation.Skip, "skip", "/api/v0/admin/skip", true},
 		{mutation.Reindex, "reindex", "/api/v0/admin/reindex", true},
+		{mutation.RepositoryRetirements, "repository_retirements", "/api/v0/admin/repository-retirements", true},
 	}
 	ops := mutation.Operations()
 	if len(ops) != len(want) {
@@ -185,13 +186,34 @@ func TestLiveScenarioCoverage(t *testing.T) {
 	}
 }
 
-// deleteTables are the only tables a manifest may hold table-level DELETE
-// on: the three core's refinalize transaction deletes from.
+// deleteTables are the tables the refinalize manifests may hold table-level
+// DELETE on: the three core's refinalize transaction deletes from.
 var deleteTables = []string{"fact_work_items", "graph_projection_phase_state", "shared_projection_acceptance"}
 
-// TestDeleteRowsOnlyWhereCoreDeletes keeps table-level DELETE to the two
-// operations that run core's refinalize transaction, on exactly its three
-// tables.
+// retirementDeleteTables are the 40 tables the retirement manifest holds
+// table-level DELETE on: the 33 the purge deletes from, the four key
+// sidecars, the fence's lease-mirror delete, the fence-pending rows the
+// commit trigger deletes, and fact_work_items, whose DELETE authorizes only
+// the fence's LOCK TABLE.
+var retirementDeleteTables = []string{
+	"code_fingerprint_band", "code_function_fingerprint", "collector_generation_dead_letters", "config_artifact_fence_pending",
+	"config_artifact_paths", "content_entities", "content_file_ref_delta_bases", "content_file_ref_deltas",
+	"content_file_references", "content_files", "crossplane_satisfied_by_redrive_state",
+	"crossplane_satisfied_by_redrive_target_ledger", "fact_work_item_leases", "fact_work_items", "function_graph_ids",
+	"function_sources", "function_summaries", "infra_resource_entities", "infra_resource_entity_dirty_repos",
+	"ingestion_scopes", "package_manifest_consumption_key_dirty_scopes", "package_manifest_consumption_keys",
+	"package_registry_identity_keys", "projection_decision_evidence", "projection_decisions", "reducer_readiness_waits",
+	"reducer_waiting_items", "relationship_candidates", "relationship_evidence_facts", "relationship_generations",
+	"relationship_reference_candidate_keys", "repository_refs", "repository_reindex_requests",
+	"repository_selection_observations", "security_alert_reconciliation_keys", "service_materialization_generations",
+	"shared_projection_intents", "shared_projection_unroutable_intents", "supply_chain_impact_scope_pass_state",
+	"supply_chain_impact_write_admission",
+}
+
+// TestDeleteRowsOnlyWhereCoreDeletes keeps table-level DELETE to the three
+// operations whose core statements delete: the two that run core's
+// refinalize transaction, on exactly its three tables, and the retirement,
+// on exactly its 40.
 func TestDeleteRowsOnlyWhereCoreDeletes(t *testing.T) {
 	t.Parallel()
 	for _, op := range mutation.Operations() {
@@ -207,9 +229,13 @@ func TestDeleteRowsOnlyWhereCoreDeletes(t *testing.T) {
 			if !slices.Equal(tables, deleteTables) {
 				t.Fatalf("%s DELETE rows on %v, want exactly %v", op.ID, tables, deleteTables)
 			}
+		case mutation.RepositoryRetirements:
+			if len(retirementDeleteTables) != 40 || !slices.Equal(tables, retirementDeleteTables) {
+				t.Fatalf("%s DELETE rows on %v, want exactly the %d tables %v", op.ID, tables, len(retirementDeleteTables), retirementDeleteTables)
+			}
 		default:
 			if len(tables) != 0 {
-				t.Fatalf("%s holds DELETE on %v; only refinalize and recover_generations delete", op.ID, tables)
+				t.Fatalf("%s holds DELETE on %v; only refinalize, recover_generations and repository_retirements delete", op.ID, tables)
 			}
 		}
 	}

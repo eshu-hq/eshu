@@ -10,11 +10,13 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 3. `operation.go` — the registry.
 4. `retire_unclaimed.go`, `acknowledge.go`, `replay.go`, `reopen.go`,
    `refinalize.go`, `recover_generations.go`, `backfill.go`,
-   `dead_letter.go`, `skip.go`, `reindex.go` — the mounts and their
+   `dead_letter.go`, `skip.go`, `reindex.go`, `repository_retirements.go`,
+   `repository_retirements_purge.go` — the mounts and their
    manifests; `replay_ledger.go` — the `admin_replay_requests` rows every
    keyed operation shares; `reader.go` — the collector-failure reader and
    its manifest; `header-keyed-operations.md` — the four header-keyed
-   manifests and their residuals.
+   manifests and their residuals; `repository-retirements.md` — the
+   retirement manifest, its triggers, cascade, stages and residuals.
 5. `probe.go`, `probe_read.go`, `probe_evaluate.go` — the schema probe:
    surface, its only SQL, and the pure evaluation.
 6. `go/internal/query/admin/mutation_mounts.go` — the guarded mounts this
@@ -33,13 +35,16 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 - **DELETE rows are whole-table, name no columns, and exist only where
   core's statement deletes.** PostgreSQL has no column DELETE, so
   `Grant.Statement` refuses a DELETE row with columns.
-  A hermetic test in `operation_test.go` pins DELETE to refinalize and
-  recover_generations on `fact_work_items`, `graph_projection_phase_state`
-  and `shared_projection_acceptance`. Never add UPDATE, TRUNCATE, MAINTAIN
-  or another table-level privilege to authorize a lock.
+  A hermetic test in `operation_test.go` pins DELETE to three operations:
+  refinalize and recover_generations on `fact_work_items`,
+  `graph_projection_phase_state` and `shared_projection_acceptance`, and
+  repository_retirements on exactly its 40 tables. Never add UPDATE,
+  TRUNCATE, MAINTAIN or another table-level privilege to authorize a lock.
 - **The refinalize fence is a table lock.** Core's claim fence is
   `LOCK TABLE fact_work_items IN EXCLUSIVE MODE`; no advisory lock exists on
-  the path. Only the table-level DELETE row lets the role take it. Do not
+  the path. Only the table-level DELETE row lets the role take it. The
+  retirement fence takes the same lock, after advisory keys that need no
+  grant, through the same row. Do not
   replace it with a SECURITY DEFINER helper or a rewrite of core's SQL here:
   that is a core change and an owner decision.
 - **Separate audit role.** No operation manifest touches
@@ -62,9 +67,24 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   dead_letter, skip and reindex hold no table-level privilege, no DELETE
   row and no lock authority; none of them opens a transaction or takes
   `LOCK TABLE`.
-- **Reindex is the only payload reader.** Its `ingestion_scopes` SELECT
-  names `payload` because core's catalog matcher reads it. A hermetic test
-  in `header_key_test.go` fails if any other row reads a payload column.
+- **The catalog matchers are the only payload readers.** The reindex and
+  repository_retirements `ingestion_scopes` SELECT rows name `payload`
+  because core's catalog matcher reads it. A hermetic test in
+  `header_key_test.go` fails if any other row reads a payload column.
+- **A sequence row grants USAGE only.** `ObjectSequence` exists for the
+  retirement fence's reset trigger, whose body calls `nextval`. Never add
+  another privilege on a sequence; `setval` stays denied.
+- **The retirement route is multi-transaction.** The mark, the fence and
+  each repository's purge commit separately, so a missing grant after the
+  mark leaves an open `pending/fenced` tombstone that gates the
+  repository's ingest until a same-key re-post completes it. Its live proof
+  derives each denied unit's stage from durable state, and a cascade
+  census pins the three user DELETE triggers on cascaded children; a new
+  one turns it red. The manifest holds no row for the cascaded
+  `fact_records` invoker trigger because PostgreSQL 18 fires it as the
+  table owner; it fails the census below 18, and no row may be added for
+  the pre-18 case (necessity would fail on 18). See
+  `repository-retirements.md`, Cascade.
 - **Keyed skip reads the generation.** A keyed skip resolves the selector
   and its active generation before the claim, so its manifest holds
   `scope_generations` SELECT and `ingestion_scopes(active_generation_id)`.
@@ -72,7 +92,7 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 - **The four header-keyed live proofs are enrolled like their siblings.**
   Their files carry the `//eshu:readiness` marker, and the generated
   ledger rows replay them in the scheduled `live-postgres-readiness`
-  workflow. The required `go-core` job runs all 14 mutation live proofs on
+  workflow. The required `go-core` job runs all 15 mutation live proofs on
   every PR through `scripts/run-coreserve-live-consumer.sh`. Regenerate
   with `scripts/generate-live-postgres-readiness.py`; never hand-edit.
 - **The registry lists only proven operations.** Add an operation together
@@ -117,7 +137,7 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   hash only after reassessing the manifest against the new definition.
 - **The ledger rows are shared.** Replay, reopen, recover_generations,
   backfill, dead_letter, skip and reindex append the same
-  `replayLedgerGrants`. Change them in one place, and only with all seven
+  `replayLedgerGrants`; repository_retirements holds none. Change them in one place, and only with all seven
   live proofs green; the necessity scenario must claim one key twice,
   because three SELECT units serve only the duplicate read.
 - **Two refinalize roles.** recover_generations is
@@ -128,13 +148,14 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   it, and never pick `active_generation_id`.
 - **No behavior here.** Mounts compose core's handler, store and guard. No
   GRANT, DDL, write, auth injection, telemetry, or retry belongs in this
-  package. The only SQL is the probe's three fixed read-only statements in
+  package. The only SQL is the probe's at most four fixed read-only statements in
   `probe_read.go`; keep them SELECTs, keep the transaction read-only, and
   review any edit there against that rule. A hermetic fake-driver test
   (`TestProbeSchemaBeginsReadOnlyRepeatableReadTransaction`) fails if the
   transaction loses `ReadOnly` or repeatable-read isolation.
-- **OID privilege forms only.** The probe calls `has_schema_privilege` and
-  `has_column_privilege` with OIDs from catalog joins. The name forms, and
+- **OID privilege forms only.** The probe calls `has_schema_privilege`,
+  `has_column_privilege`, `has_table_privilege` and `has_sequence_privilege`
+  with OIDs from catalog joins. The name forms, and
   `to_regclass`, raise 42501 for a role without schema USAGE.
 - **Ledger expectations come from the embed.** Derive them from
   `migrations.BootstrapDefinitions` and `migrations.Checksum`. Never write a
