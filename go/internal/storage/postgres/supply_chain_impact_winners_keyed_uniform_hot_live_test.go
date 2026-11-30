@@ -25,19 +25,23 @@ import (
 // generations per scope (exactly one live), i.e. scopes*generations scanned
 // copies per identifier with one live generation each.
 //
-// Three tests share the seeder:
-//   - UniformHotDrainLive is the failing-first acceptance RED: a binding
-//     front plus sustained churn inflow must drain to zero. It FAILS on
-//     current defaults (admission ~= 50 idents/tick matches inflow, depth
-//     stays flat) and turns GREEN under any lever that raises admitted
-//     idents per tick (live-generation probe prune, budget, or cheaper
-//     probe amortized over more idents).
-//   - UniformHotShimACostLive is Shim A (local leg): tick wall at three
-//     scanned volumes on one density, fitting wall = F + c*scanned so the
-//     arbiter decision rule can weigh fixed overhead against per-copy cost.
-//   - UniformHotTop1VsFallbackLive is Shim B (local leg): fallback vs
+// Two green legs share the seeder (both enrolled in the reducer-contention
+// gate via the WinnersResweep alternation):
+//   - UniformHotShimACostLive is Shim A (local leg): three budgeted ticks
+//     over one density log the tick wall series the budget-vs-guard
+//     decision rule fits as wall = F + c*scanned. The series is LOGGED,
+//     not gated: wall timing is machine-dependent, so no slope assertion
+//     rides it; each tick's scanned-copies truncation IS asserted.
+//   - UniformHotProbeABLive is Shim B (local leg): fallback vs
 //     marker-gated TOP-1 tick wall on the same density, with the variant
-//     read back from the tick result.
+//     read back from the tick result, plus a per-identifier EXPLAIN
+//     (ANALYZE, BUFFERS) pair reported, not pinned.
+//
+// The drain acceptance lives in
+// supply_chain_impact_winners_keyed_uniform_hot_drain_live_test.go, held
+// OUT of must-pass enrollment (RED by design until the lever lands), and
+// the lever predicate's hermetic proof lives in
+// supply_chain_impact_winners_keyed_uniform_hot_lever_test.go.
 const (
 	// uniformHotLiveGen is the index of the single live generation: g0 plus
 	// g1..g7 seeded directly as superseded, then the live gen on top
@@ -50,10 +54,6 @@ const (
 // below produces: every generation carries the same-key finding.
 const uniformHotScannedPerIdent = uniformHotScopesPerHot * (uniformHotLiveGen + 1)
 
-// seedUniformHotFront writes keys identifiers of QA-front density: each
-// identifier holds the same-key finding in uniformHotScopesPerHot scopes,
-// each scope chaining nine generations (g0..g8) so exactly one
-// generation stays live. It returns the identifiers seeded.
 // seedUniformHotFront writes keys identifiers of QA-front density: each
 // identifier holds the same-key finding in uniformHotScopesPerHot scopes,
 // each scope chaining nine generations (g0..g8) so exactly one
@@ -104,166 +104,46 @@ func uniformHotBump(h *keyedHarness, prefix string, keys int) {
 	}
 }
 
-// TestSupplyChainImpactWinnersResweepUniformHotDrainLive is the #11867
-// failing-first acceptance test: a binding uniform-hot front plus sustained
-// churn inflow must drain to zero. On current defaults the tick admits
-// budget/scannedPerIdent idents per tick while the inflow re-dirties at
-// least that many, so the depth stays flat and this test FAILS. Any lever
-// that raises admitted idents per tick (live-generation probe prune,
-// budget, or a cheaper probe) turns it GREEN.
-func TestSupplyChainImpactWinnersResweepUniformHotDrainLive(t *testing.T) {
-	h := newKeyedHarness(t, "#11867 uniform-hot drain acceptance")
-	if uniformHotScannedPerIdent != 225 {
-		t.Fatalf("fixture density = %d scanned/ident, want 225 (>=200 copies/ident per ruling)", uniformHotScannedPerIdent)
-	}
-	const idents = 56
-	seedUniformHotFront(h, "drain", idents)
-	// Captures stage first (direction C) and collapse on the first tick
-	// folds them into one dirty row per identifier, the QA backlog shape.
-	t.Logf("seeded: dirty=%d staging=%d pending=%d", h.dirtyDepth(), h.stagingDepth(), h.pendingDepth())
-
-	start := time.Now()
-	first := chunkedTick(h)
-	firstWall := time.Since(start)
-	t.Logf("tick1: admitted=%d scanned=%d kept=%d wall=%.1fs variant=%s truncated=%s dirty=%d staging=%d",
-		first.ChunkIdentifiers, first.ChunkScannedCopies, first.ChunkKeptRows,
-		firstWall.Seconds(), first.ProbeVariant, first.ChunkTruncatedBy,
-		h.dirtyDepth(), h.stagingDepth())
-	if first.ChunkIdentifiers != 45 || first.ChunkScannedCopies != 10125 {
-		t.Fatalf("fixture not binding: tick1 admitted=%d scanned=%d, want 45/10125 (225 scanned/ident at the 10k default: 44 fill 9900, 45th overshoots)",
-			first.ChunkIdentifiers, first.ChunkScannedCopies)
-	}
-	// Sustained churn inflow: re-dirty every identifier of the front.
-	uniformHotBump(h, "drain", idents)
-	t.Logf("after inflow: dirty=%d staging=%d", h.dirtyDepth(), h.stagingDepth())
-
-	start = time.Now()
-	second := chunkedTick(h)
-	secondWall := time.Since(start)
-	t.Logf("tick2: admitted=%d scanned=%d kept=%d wall=%.1fs variant=%s truncated=%s dirty=%d staging=%d",
-		second.ChunkIdentifiers, second.ChunkScannedCopies, second.ChunkKeptRows,
-		secondWall.Seconds(), second.ProbeVariant, second.ChunkTruncatedBy,
-		h.dirtyDepth(), h.stagingDepth())
-	// Pre-fill gate pinned: the key-presence marker is absent on the
-	// disposable database, so both ticks must run the shipped fallback text.
-	// TOP-1 must never run on unfilled rows (arbiter decision 3).
-	for name, tick := range map[string]struct {
-		variant   string
-		truncated string
-	}{
-		"tick1": {first.ProbeVariant, first.ChunkTruncatedBy},
-		"tick2": {second.ProbeVariant, second.ChunkTruncatedBy},
-	} {
-		if tick.variant != supplychaincore.WinnersProbeVariantFallback {
-			t.Errorf("%s probe variant = %q, want %q (marker absent: TOP-1 must never run on unfilled rows)", name, tick.variant, supplychaincore.WinnersProbeVariantFallback)
-		}
-		if tick.truncated != supplychaincore.WinnersChunkTruncatedByScannedCopies {
-			t.Errorf("%s truncated by = %q, want %q (the binding fixture must stop at the scanned-copies budget)", name, tick.truncated, supplychaincore.WinnersChunkTruncatedByScannedCopies)
-		}
-	}
-	// Physical rate, not metered scanned: wall per admitted identifier is the
-	// local proxy for the per-copy cost the budget-vs-guard co-design fits.
-	// A metering-only scanned reduction leaves this flat, so it can never
-	// satisfy the acceptance below (Decision-6 negative leg).
-	firstPerAdmitted := firstWall.Seconds() / float64(max(first.ChunkIdentifiers, 1))
-	secondPerAdmitted := secondWall.Seconds() / float64(max(second.ChunkIdentifiers, 1))
-	t.Logf("drain rate: tick1 wall/admitted=%.3fs tick2 wall/admitted=%.3fs", firstPerAdmitted, secondPerAdmitted)
-	if got := h.dirtyDepth(); got != 0 {
-		t.Errorf("RED (#11867): dirty depth after drain+inflow cycle = %d, want 0: admission matches inflow, no headroom", got)
-	}
-	if !uniformHotLeverAccepts(first.ChunkIdentifiers, second.ChunkIdentifiers, firstPerAdmitted, secondPerAdmitted) {
-		t.Errorf("RED (#11867): no physical lever this cycle: admitted %d->%d, wall/admitted %.3fs->%.3fs (need admitted up AND physical cost per admitted down; a metered scanned cut alone stays RED per Decision-6)",
-			first.ChunkIdentifiers, second.ChunkIdentifiers, firstPerAdmitted, secondPerAdmitted)
-	}
-}
-
-// uniformHotLeverAccepts reports whether a before/after tick pair proves a
-// real drain lever: admission per tick rose AND a physical per-admitted cost
-// fell. The cost must be a physical rate — shared buffers or wall per
-// admitted identifier — never metered scanned copies. Decision-6 is the
-// negative shape this encodes: a ~9x metered scanned cut (225->25) with flat
-// admission and flat buffers (73->71 fallback, 23->23 TOP-1, issue record)
-// must stay RED, so accounting-only shaping can never flip it.
-func uniformHotLeverAccepts(admittedBefore, admittedAfter int64, costPerAdmittedBefore, costPerAdmittedAfter float64) bool {
-	if admittedBefore <= 0 || admittedAfter <= 0 {
-		return false
-	}
-	if costPerAdmittedBefore <= 0 || costPerAdmittedAfter <= 0 {
-		return false
-	}
-	return admittedAfter > admittedBefore && costPerAdmittedAfter < costPerAdmittedBefore
-}
-
-// TestSupplyChainImpactWinnersResweepUniformHotMeteringOnlyStaysRedLive is
-// the Decision-6 negative leg: it feeds the recorded live-generation-prune
-// numbers (metered scanned 225->25 per ident, buffers ~flat, admission flat
-// at the 10k budget) into the drain acceptance predicate and requires RED,
-// plus the degenerate-input and real-lever calibration rows. Hermetic on
-// purpose: the prune it encodes was rejected as a drain fix, so no live
-// re-run of it may green anything.
-func TestSupplyChainImpactWinnersResweepUniformHotMeteringOnlyStaysRedLive(t *testing.T) {
-	t.Parallel()
-	// Decision-6 issue-record numbers: the prune cut metered scanned copies
-	// 225->25 per identifier while shared buffers per admitted identifier
-	// barely moved and admission stayed flat — accounting only, must stay RED.
-	if uniformHotLeverAccepts(45, 45, 73.0/45, 71.0/45) {
-		t.Error("metering-only cut accepted on the fallback arm (45->45 admitted, buffers 73->71): Decision-6 must stay RED")
-	}
-	if uniformHotLeverAccepts(45, 45, 23.0/45, 23.0/45) {
-		t.Error("metering-only cut accepted on the TOP-1 arm (45->45 admitted, buffers 23->23): Decision-6 must stay RED")
-	}
-	// Degenerate inputs never accept.
-	for name, tc := range map[string][4]float64{
-		"zero baseline admission":  {0, 45, 2, 1},
-		"zero current admission":   {45, 0, 2, 1},
-		"zero baseline cost":       {45, 90, 0, 1},
-		"zero current cost":        {45, 90, 2, 0},
-		"negative baseline cost":   {45, 90, -2, 1},
-		"admission flat cost down": {45, 45, 2, 1},
-		"admission up cost flat":   {45, 90, 1, 1},
-		"admission down cost down": {90, 45, 2, 1},
-	} {
-		if uniformHotLeverAccepts(int64(tc[0]), int64(tc[1]), tc[2], tc[3]) {
-			t.Errorf("%s accepted: admitted %v->%v cost %v->%v must stay RED", name, tc[0], tc[1], tc[2], tc[3])
-		}
-	}
-	// A real lever — admission rises AND physical cost per admitted falls —
-	// accepts: the shape the fill-completion plus budget co-design must show.
-	if !uniformHotLeverAccepts(45, 135, 200.0, 100.0) {
-		t.Error("real lever rejected: admitted 45->135 with cost/admitted 200->100 must accept")
-	}
-}
-
 // uniformHotTickAt runs one keyed tick at the given scanned-copies budget
-// and reports its wall time with the admission it achieved.
-func uniformHotTickAt(h *keyedHarness, budget int) (wall time.Duration, admitted, scanned, kept int64) {
+// and reports the tick result with its wall time. Every Shim A tick must
+// stop at the scanned-copies budget (binding fixture), so the caller
+// asserts the truncation the tick reports.
+func uniformHotTickAt(h *keyedHarness, budget int) (wall time.Duration, tick supplychaincore.SupplyChainImpactWinnersResweep) {
 	h.t.Helper()
 	h.store.ChunkMaxScannedCopies = budget
 	start := time.Now()
-	tick := chunkedTick(h)
-	return time.Since(start), tick.ChunkIdentifiers, tick.ChunkScannedCopies, tick.ChunkKeptRows
+	tick = chunkedTick(h)
+	return time.Since(start), tick
 }
 
 // TestSupplyChainImpactWinnersResweepUniformHotShimACostLive is Shim A (local
-// leg): three budgeted ticks over one uniform-hot density give the
-// wall = F + c*scanned fit the budget-vs-guard decision rule needs. It
-// asserts the fit inputs are sane (binding ticks, positive slope) and logs
-// the series; the verdict (budget is/is not the lever) is computed from the
-// logged numbers, not asserted here.
+// leg): three budgeted ticks over one uniform-hot density log the
+// wall = F + c*scanned series the budget-vs-guard decision rule fits. The
+// series is LOGGED, not gated — wall timing is machine-dependent, so the
+// slope verdict is computed from the logged numbers at lever time, never
+// asserted here. Each tick's scanned-copies truncation IS asserted: the leg
+// only means what it says when every tick stops at the scanned budget.
 func TestSupplyChainImpactWinnersResweepUniformHotShimACostLive(t *testing.T) {
 	h := newKeyedHarness(t, "#11867 Shim A tick-cost curve")
-	seedUniformHotFront(h, "cost", 60)
-	// Budgets keep every tick binding (9/18/27 idents of 60, 225
-	// scanned/ident): 2025+4050+6075 = 12150 of 13500 seeded. Larger
+	seedStart := time.Now()
+	seedUniformHotFront(h, "cost", 56)
+	t.Logf("shimA: seeded 56 idents (12600 scanned) in %.1fs", time.Since(seedStart).Seconds())
+	// Budgets keep every tick binding (9/18/27 idents of 56, 225
+	// scanned/ident): 2025+4050+6075 = 12150 of 12600 seeded. Larger
 	// budgets are projections from the fit, not measured points: seeding
 	// 20k+ scanned at >=200 copies/ident exceeds the live-test time box.
 	for _, budget := range []int{2000, 4000, 6000} {
-		wall, admitted, scanned, kept := uniformHotTickAt(h, budget)
-		t.Logf("shimA: budget=%d admitted=%d scanned=%d kept=%d wall=%.2fs perCopy=%.3fms",
-			budget, admitted, scanned, kept, wall.Seconds(),
-			float64(wall.Microseconds())/float64(max(scanned, 1))/1000.0)
-		if admitted == 0 || scanned == 0 {
-			t.Errorf("shimA: budget=%d admitted nothing (admitted=%d scanned=%d)", budget, admitted, scanned)
+		wall, tick := uniformHotTickAt(h, budget)
+		t.Logf("shimA: budget=%d admitted=%d scanned=%d kept=%d wall=%.2fs perCopy=%.3fms truncated=%s",
+			budget, tick.ChunkIdentifiers, tick.ChunkScannedCopies, tick.ChunkKeptRows, wall.Seconds(),
+			float64(wall.Microseconds())/float64(max(tick.ChunkScannedCopies, 1))/1000.0,
+			tick.ChunkTruncatedBy)
+		if tick.ChunkIdentifiers == 0 || tick.ChunkScannedCopies == 0 {
+			t.Errorf("shimA: budget=%d admitted nothing (admitted=%d scanned=%d)", budget, tick.ChunkIdentifiers, tick.ChunkScannedCopies)
+		}
+		if tick.ChunkTruncatedBy != supplychaincore.WinnersChunkTruncatedByScannedCopies {
+			t.Errorf("shimA: budget=%d truncated by = %q, want %q (every leg tick must stop at the scanned-copies budget)",
+				budget, tick.ChunkTruncatedBy, supplychaincore.WinnersChunkTruncatedByScannedCopies)
 		}
 	}
 	t.Logf("shimA: remaining depth=%d", h.pendingDepth())
@@ -275,7 +155,9 @@ func TestSupplyChainImpactWinnersResweepUniformHotShimACostLive(t *testing.T) {
 // the tick's ProbeVariant and logging both walls for the A/B.
 func TestSupplyChainImpactWinnersResweepUniformHotProbeABLive(t *testing.T) {
 	h := newKeyedHarness(t, "#11867 Shim B probe A/B")
+	seedStart := time.Now()
 	seedUniformHotFront(h, "ab", 24)
+	t.Logf("shimB: seeded 24 idents (5400 scanned) in %.1fs", time.Since(seedStart).Seconds())
 
 	h.store.ChunkMaxScannedCopies = 2400
 	start := time.Now()
@@ -291,11 +173,11 @@ func TestSupplyChainImpactWinnersResweepUniformHotProbeABLive(t *testing.T) {
 		fallback.ProbeVariant, fallback.ChunkIdentifiers, fallback.ChunkScannedCopies, fallback.ChunkKeptRows, fallbackWall.Seconds())
 	t.Logf("shimB top1:     variant=%s admitted=%d scanned=%d kept=%d wall=%.2fs",
 		top1.ProbeVariant, top1.ChunkIdentifiers, top1.ChunkScannedCopies, top1.ChunkKeptRows, top1Wall.Seconds())
-	if fallback.ProbeVariant != "fallback" {
-		t.Errorf("shimB: first tick variant = %q, want %q (marker absent)", fallback.ProbeVariant, "fallback")
+	if fallback.ProbeVariant != supplychaincore.WinnersProbeVariantFallback {
+		t.Errorf("shimB: first tick variant = %q, want %q (marker absent)", fallback.ProbeVariant, supplychaincore.WinnersProbeVariantFallback)
 	}
-	if top1.ProbeVariant != "top1" {
-		t.Errorf("shimB: second tick variant = %q, want %q (marker complete)", top1.ProbeVariant, "top1")
+	if top1.ProbeVariant != supplychaincore.WinnersProbeVariantTop1 {
+		t.Errorf("shimB: second tick variant = %q, want %q (marker complete)", top1.ProbeVariant, supplychaincore.WinnersProbeVariantTop1)
 	}
 	if fallback.ChunkKeptRows != top1.ChunkKeptRows || fallback.ChunkScannedCopies != top1.ChunkScannedCopies {
 		t.Errorf("shimB: parity breach: fallback (kept=%d scanned=%d) vs top1 (kept=%d scanned=%d)",

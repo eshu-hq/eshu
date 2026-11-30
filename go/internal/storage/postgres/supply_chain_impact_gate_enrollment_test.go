@@ -60,8 +60,71 @@ func TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate(t *testing.T) 
 
 	proofs := supplyChainImpactLiveProofs(t)
 	filters := reducerContentionGateRunFilters(t, string(workflow))
-	if missing := proofsMissingFromFilters(t, filters, proofs); len(missing) > 0 {
-		t.Fatalf("the reducer contention gate's -run filters %q do not select the supply-chain impact live proofs %v", filters, missing)
+	unselected := proofsMissingFromFilters(t, filters, proofs)
+	held, unexpected := partitionHeldOutProofs(unselected, supplyChainImpactHeldOutProofs)
+	if len(unexpected) > 0 {
+		t.Fatalf("the reducer contention gate's -run filters %q do not select the supply-chain impact live proofs %v", filters, unexpected)
+	}
+	assertHeldOutProofsLocked(t, proofs, unselected, held)
+}
+
+// supplyChainImpactHeldOutProofs names RED-by-design proofs a later lever
+// turns green, held OUT of must-pass gate enrollment until that lever lands
+// in the same change. A held-out proof keeps its Live suffix (it opens a
+// proof database, so the proof-file rule still applies), stays out of the
+// contention inventory and the dedicated_ci ledger, rides a scheduled
+// ledger row, and matches no gate -run filter. The map value records the
+// owning issue and the lever that re-enrolls it. Keep this list empty
+// unless a review verdict explicitly holds a RED proof out: silent
+// unenrollment is exactly what this guard exists to prevent.
+var supplyChainImpactHeldOutProofs = map[string]string{
+	// P1-1 (#11867 review): the uniform-hot drain acceptance is RED until
+	// the fill-completion plus budget lever lands. Enrolling it as
+	// must-pass would block the probe PR on a RED it cannot yet turn
+	// green; the gate pattern, inventory, and ledger must not select it
+	// until the lever lands in the same change.
+	"TestSupplyChainImpactUniformHotDrainAcceptanceLive": "#11867 drain acceptance, RED until the fill-completion plus budget lever lands",
+}
+
+// partitionHeldOutProofs splits gate-unselected proofs into the declared
+// held-out REDs and the unexpected gaps that fail the gate.
+func partitionHeldOutProofs(unselected []string, heldOut map[string]string) (held, unexpected []string) {
+	for _, name := range unselected {
+		if _, ok := heldOut[name]; ok {
+			held = append(held, name)
+		} else {
+			unexpected = append(unexpected, name)
+		}
+	}
+	return held, unexpected
+}
+
+// assertHeldOutProofsLocked locks the hold-out in both directions: every
+// declared held-out proof must still be declared in a proof file (so a
+// lever-time rename or re-enrollment cannot silently leave a stale
+// exemption), and it must still match no gate filter (so a re-enrollment
+// without an exemption removal fails loudly here instead of running RED
+// as must-pass).
+func assertHeldOutProofsLocked(t *testing.T, proofs, unselected, held []string) {
+	t.Helper()
+	declared := map[string]bool{}
+	for _, name := range proofs {
+		declared[name] = true
+	}
+	selected := map[string]bool{}
+	for _, name := range held {
+		selected[name] = true
+	}
+	for _, name := range unselected {
+		delete(selected, name)
+	}
+	for name, reason := range supplyChainImpactHeldOutProofs {
+		if !declared[name] {
+			t.Fatalf("held-out proof %s (%s) is no longer declared: remove the exemption when the lever re-enrolls or renames it", name, reason)
+		}
+		if selected[name] {
+			t.Fatalf("held-out proof %s (%s) is selected by a gate filter again: remove the exemption when the lever re-enrolls it as must-pass", name, reason)
+		}
 	}
 }
 
@@ -167,6 +230,28 @@ func TestProofsMissingFromFilterRejectsAnUnselectedProof(t *testing.T) {
 	}
 	if green := proofsMissingFromFilter(t, "^(TestSupplyChainImpact[A-Za-z]*Live)", proofs); len(green) != 0 {
 		t.Fatalf("GREEN: a filter selecting every proof reported %v, want none", green)
+	}
+}
+
+// TestHeldOutProofPartitionKeepsDeclaredRedsOut is the seeded RED/GREEN
+// pair for the hold-out partition: a declared held-out RED must land in
+// held (never in unexpected), an undeclared gap must land in unexpected,
+// and an empty unselected set must partition empty. Without the RED half
+// the partition could wave every gap through as held out.
+func TestHeldOutProofPartitionKeepsDeclaredRedsOut(t *testing.T) {
+	t.Parallel()
+
+	heldOut := map[string]string{"TestHeldOutLive": "lever lands later"}
+	held, unexpected := partitionHeldOutProofs([]string{"TestHeldOutLive"}, heldOut)
+	if len(held) != 1 || held[0] != "TestHeldOutLive" || len(unexpected) != 0 {
+		t.Fatalf("RED: a declared held-out proof partitioned as held=%v unexpected=%v, want held=[TestHeldOutLive] unexpected=[]", held, unexpected)
+	}
+	held, unexpected = partitionHeldOutProofs([]string{"TestGapLive"}, heldOut)
+	if len(held) != 0 || len(unexpected) != 1 || unexpected[0] != "TestGapLive" {
+		t.Fatalf("RED: an undeclared gap partitioned as held=%v unexpected=%v, want held=[] unexpected=[TestGapLive]", held, unexpected)
+	}
+	if held, unexpected := partitionHeldOutProofs(nil, heldOut); len(held) != 0 || len(unexpected) != 0 {
+		t.Fatalf("GREEN: an empty unselected set partitioned as held=%v unexpected=%v, want both empty", held, unexpected)
 	}
 }
 
