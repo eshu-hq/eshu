@@ -20,10 +20,9 @@ limits.
   routes anchor the package on its reducer consumption correlation facts
   (`scoped_gates.go`) only for a scoped caller, and the unscoped audit missed it.
   A scoped variant may be refused before any read, so the no-read rule below
-  applies only to unscoped probes. Every route runs once with the recorders
-  answering as an empty database (`OneRowClass`; again with `Found` when an
-  EXISTS answered false) and once with the graph answering one wide row
-  (`probes_handler_hit_test.go`), so the reads behind a found entity, such as
+  applies only to unscoped probes. Every route runs with the recorders as an
+  empty database (`OneRowClass`, plus `Found`) and with the graph answering one
+  wide row (`probes_handler_hit_test.go`), so the reads behind a found entity, such as
   the content metadata hydration a transitive caller lookup does, are audited. A route that needs a request
   shape or a row the generic hit row cannot supply has its own probe there:
   the changed-paths change surface, the pre-change and developer-change-plan
@@ -116,8 +115,9 @@ limits.
   `TestDeltaUnionProbeReachesEveryRead`). An exec still affects no rows.
 - `serve` and the replay keep each response status: a 500 fails unless the
   shrink-only `probe500Routes` (`probes_status_test.go`) tags its route with a
-  cause and the state it fails in. Supply chain probes and the replay add the
-  ready state (gate on, fresh watermark: `winnersReadyState`).
+  cause and the state it fails in (route and state only: a new cause on a
+  listed route passes). G2 misses `recordingDB` single-row reads and an
+  undecided `QueryContext` read. Supply chain probes add `winnersReadyState`.
 - The admin reindex and repository retirement routes
   (`probes_handler_admin_test.go`, `wiredAdminReindexHandler` and
   `wiredAdminRetirementHandler`) record writes. A recorded write is
