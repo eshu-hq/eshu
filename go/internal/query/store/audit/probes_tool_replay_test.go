@@ -4,14 +4,12 @@
 package audit_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -22,7 +20,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
 	"github.com/eshu-hq/eshu/go/internal/mcp"
 	"github.com/eshu-hq/eshu/go/internal/mcp/router"
-	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 )
@@ -45,6 +42,8 @@ type toolReplay struct {
 	used                                      audit.Used
 	reads                                     int
 	served                                    bool
+	// states lists every replay state the request ran in, in order.
+	states []replayState
 }
 
 // toolReplayExemptions names, per capability, a "tool METHOD pattern" key
@@ -182,43 +181,6 @@ func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile que
 		wiredDocumentationHandler(sql), wiredSemanticEvidenceHandler(sql), wiredCloudInventoryHandler(sql), wiredFreshnessHandler(sql, profile != ""),
 		wiredEntityHandler(existsAnswering{sql}, graph), wiredGraphEntityInventoryHandler(graph), wiredReportHandler(existsAnswering{sql}, graph, profile != ""), wiredIncidentHandler(sql),
 	}, noStoreReplayBuilders(sql, graph, profile != "")...)
-}
-
-// replayToolRequest sends one captured request through the wired handler that
-// mounts its route, once per replay state, and returns what it read.
-func replayToolRequest(capability, tool string, req capturedToolRequest) toolReplay {
-	out := toolReplay{capability: capability, tool: tool, method: req.method, target: req.target, body: string(req.body)}
-	var parts []audit.Used
-	for _, grant := range replayAuthStates() {
-		ctx := context.Background()
-		if grant != nil {
-			ctx = auth.ContextWithAuthContext(ctx, *grant)
-		}
-		for _, hit := range []bool{false, true} {
-			for _, profile := range []querycontract.QueryProfile{"", querycontract.ProfileLocalAuthoritative} {
-				sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
-				if hit {
-					graph.Rows = func(string) []map[string]any { return []map[string]any{hitRow()} }
-				}
-				for _, h := range replayBuilders(sql, graph, profile) {
-					mux := http.NewServeMux()
-					h.Mount(mux)
-					httpReq := httptest.NewRequestWithContext(ctx, req.method, req.target, bytes.NewReader(req.body))
-					if _, pattern := mux.Handler(httpReq); pattern == "" {
-						continue
-					}
-					out.served = true
-					_, out.pattern = mux.Handler(httpReq)
-					mux.ServeHTTP(httptest.NewRecorder(), httpReq)
-					break
-				}
-				out.reads += len(sql.Statements()) + len(graph.Reads())
-				parts = append(parts, classifyStatements(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...))
-			}
-		}
-	}
-	out.used = audit.Union(parts...)
-	return out
 }
 
 // toolReplays replays every request shape of every MCP tool of every

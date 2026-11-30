@@ -4,7 +4,6 @@
 package audit_test
 
 import (
-	"context"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -40,10 +39,8 @@ var probedOnce = sync.OnceValue(func() probedRun {
 			run.statements = append(run.statements, canaryStatement{capability + " / " + variant, statement.SQL, statement.Args})
 		}
 	}
-	for _, p := range probes() {
-		recorder := &audit.Recorder{}
-		p.run(context.Background(), recorder)
-		keep(p.capability, p.variant, classifyStatements(recorder.Statements()...), recorder.Statements())
+	for _, r := range registeredStoreRuns() {
+		keep(r.probe.capability, r.probe.variant, classifyStatements(r.statements...), r.statements)
 	}
 	for _, r := range registeredProbeRuns() {
 		keep(r.probe.capability, r.probe.variant, r.used, r.statements)

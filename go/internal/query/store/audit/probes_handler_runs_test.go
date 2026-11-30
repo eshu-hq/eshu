@@ -19,31 +19,47 @@ import (
 var registeredProbeSet = sync.OnceValue(buildHandlerProbes)
 
 // probeRun is one recorded run of a handler probe: the handler it served, the
-// statements and graph reads it issued, the route patterns its requests
-// matched, and the classified used set and raw read count handlerUsed returns.
+// statements, answers and graph reads it issued, the route patterns its
+// requests matched, and the classified used set and raw read count
+// handlerUsed returns. found reports that the probe also ran in the Found
+// state, whose records follow the default run's.
 type probeRun struct {
 	probe      handlerProbe
 	handler    mounter
 	statements []audit.Statement
+	answers    []audit.Answer
 	graphReads []audit.GraphRead
 	routes     []string
 	used       audit.Used
 	reads      int
+	found      bool
 }
 
-// runProbe drives p once on fresh recorders with its matched routes recorded.
-// Recording the routes changes nothing a handler sees: serve appends to the
-// slice the context carries and sends the same request.
+// runProbe drives p on fresh recorders with its matched routes recorded, and
+// again on a Found Recorder when the first run scanned a default-false noFrom
+// answer, so the reads behind an EXISTS that finds its row are recorded too.
+// The two runs are read as one. Recording the routes changes nothing a
+// handler sees: serve appends to the slice the context carries and sends the
+// same request.
 func runProbe(p handlerProbe) probeRun {
-	sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
-	var routes []string
-	h := p.run(context.WithValue(context.Background(), routeRecorderKey{}, &routes), sql, graph)
-	statements, reads := sql.Statements(), graph.Reads()
-	return probeRun{
-		probe: p, handler: h, statements: statements, graphReads: reads, routes: routes,
-		used:  audit.Union(classifyStatements(statements...), audit.ClassifyGraph(reads...)),
-		reads: len(statements) + len(reads),
+	out := probeRun{probe: p}
+	for _, found := range []bool{false, true} {
+		sql, graph := &audit.Recorder{Found: found}, &audit.GraphRecorder{}
+		h := p.run(context.WithValue(context.Background(), routeRecorderKey{}, &out.routes), sql, graph)
+		if !found {
+			out.handler = h
+		}
+		out.found = found
+		out.statements = append(out.statements, sql.Statements()...)
+		out.answers = append(out.answers, sql.Answers()...)
+		out.graphReads = append(out.graphReads, graph.Reads()...)
+		if sql.DefaultFalse() == 0 {
+			break
+		}
 	}
+	out.used = audit.Union(classifyStatements(out.statements...), audit.ClassifyGraph(out.graphReads...))
+	out.reads = len(out.statements) + len(out.graphReads)
+	return out
 }
 
 // runProbes drives each probe once, in order. A seeded pair passes its planted

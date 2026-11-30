@@ -4,7 +4,6 @@
 package audit_test
 
 import (
-	"context"
 	"slices"
 	"testing"
 
@@ -16,14 +15,12 @@ func usedByCapability(t *testing.T, capability string) audit.Used {
 	t.Helper()
 	used := audit.Used{Stores: map[string]string{}}
 	found := false
-	for _, p := range probes() {
-		if p.capability != capability {
+	for _, r := range registeredStoreRuns() {
+		if r.probe.capability != capability {
 			continue
 		}
 		found = true
-		recorder := &audit.Recorder{}
-		p.run(context.Background(), recorder)
-		classified := classifyStatements(recorder.Statements()...)
+		classified := classifyStatements(r.statements...)
 		for store, evidence := range classified.Stores {
 			used.Stores[store] = evidence
 		}

@@ -90,12 +90,11 @@ func withProbeHeaders(ctx context.Context, headers map[string]string) context.Co
 // mux itself rather than from a hand-kept list.
 type routeRecorderKey struct{}
 
-// handlerUsed classifies one handler probe's reads into one used set.
+// handlerUsed classifies one handler probe's reads, in every state runProbe
+// drives, into one used set.
 func handlerUsed(p handlerProbe) (audit.Used, int) {
-	sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
-	p.run(context.Background(), sql, graph)
-	reads := len(sql.Statements()) + len(graph.Reads())
-	return audit.Union(classifyStatements(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...)), reads
+	run := runProbe(p)
+	return run.used, run.reads
 }
 
 // TestHandlerProbedCapabilitiesReadOnlyDeclaredStores is the handler half of

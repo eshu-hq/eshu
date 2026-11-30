@@ -4,7 +4,6 @@
 package audit_test
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -72,11 +71,9 @@ type canaryStatement struct {
 // still exercised.
 func TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate(t *testing.T) {
 	var all []canaryStatement
-	for _, p := range probes() {
-		recorder := &audit.Recorder{}
-		p.run(context.Background(), recorder)
-		for _, statement := range recorder.Statements() {
-			all = append(all, canaryStatement{p.capability + " / " + p.variant, statement.SQL, statement.Args})
+	for _, r := range registeredStoreRuns() {
+		for _, statement := range r.statements {
+			all = append(all, canaryStatement{r.probe.capability + " / " + r.probe.variant, statement.SQL, statement.Args})
 		}
 	}
 	for _, r := range registeredProbeRuns() {
