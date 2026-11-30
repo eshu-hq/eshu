@@ -123,6 +123,9 @@ func f() {
 	_ = audit.UndeclaredFor(c, declared[c], used)
 	_ = audit.Undeclared(declared[c], used)
 	_ = audit.Undeclared(stores, used)
+	declared := declaredStores(t)[c]
+	_ = audit.Undeclared(declared, used)
+	_ = audit.Undeclared(correction.after, used)
 }`
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "planted_test.go", source, 0)
@@ -130,8 +133,14 @@ func f() {
 		t.Fatal(err)
 	}
 	got := declarationComparisonProblems(fset, map[string]*ast.File{"planted_test.go": file})
-	if len(got) != 2 || !strings.Contains(got[0], "planted_test.go:6") || !strings.Contains(got[1], "planted_test.go:7") {
-		t.Errorf("want exactly the two bypassing calls (lines 6 and 7) flagged, got %v", got)
+	want := []string{"planted_test.go:6", "planted_test.go:7", "planted_test.go:9", "planted_test.go:10"}
+	if len(got) != len(want) {
+		t.Fatalf("want exactly the %d bypassing calls (lines 6, 7, 9 and 10) flagged, got %v", len(want), got)
+	}
+	for i, line := range want {
+		if !strings.Contains(got[i], line+":") {
+			t.Errorf("flag %d = %q, want %s", i, got[i], line)
+		}
 	}
 }
 

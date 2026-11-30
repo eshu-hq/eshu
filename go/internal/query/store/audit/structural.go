@@ -129,8 +129,9 @@ func PromoteStructural(capability string, used Used) Used {
 
 // UndeclaredFor compares what capability's probes used to its declaration
 // after the structural answers of that capability are promoted. Every
-// comparison against a matrix declaration uses it; Undeclared alone suits only
-// a classifier case with no capability.
+// comparison against a declaration that is not a literal at the call uses it;
+// the empty capability promotes nothing, for a classifier case with no
+// capability. Undeclared alone suits only a literal declaration.
 func UndeclaredFor(capability string, declared []string, used Used) []Violation {
 	return Undeclared(declared, PromoteStructural(capability, used))
 }

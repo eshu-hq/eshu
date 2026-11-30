@@ -103,7 +103,7 @@ func TestContentAndGraphReadsAuditTogether(t *testing.T) {
 		t.Fatalf("GREEN: graph plus content_search failed the audit: %v", got)
 	}
 	for _, partial := range [][]string{{audit.StoreGraph}, {audit.StoreContentSearch}} {
-		if got := audit.Undeclared(partial, used); len(got) != 1 {
+		if got := audit.UndeclaredFor("", partial, used); len(got) != 1 {
 			t.Fatalf("RED: declaration %v should miss exactly one store, got %v", partial, got)
 		}
 	}

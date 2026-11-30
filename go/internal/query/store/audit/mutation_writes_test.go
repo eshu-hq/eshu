@@ -39,7 +39,7 @@ func TestUnpinnedWriteIsUnresolvedUnderAnyDeclaration(t *testing.T) {
 		"read_table:admin_replay_requests", audit.StoreGraph, audit.StoreContentSearch,
 		audit.StoreFactRecordsCollector, audit.StoreFactRecordsReducer, statusFixed,
 	}
-	if got := audit.Undeclared(every, used); len(got) == 0 {
+	if got := audit.UndeclaredFor("", every, used); len(got) == 0 {
 		t.Errorf("RED: an unpinned INSERT passed under %v", every)
 	}
 	pinned := audit.ClassifyWithMutationWrites([]audit.MutationWrite{claimPin}, audit.Statement{SQL: claimShape})

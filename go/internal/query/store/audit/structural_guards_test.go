@@ -164,9 +164,14 @@ func TestEveryMutationWritePinIsExercised(t *testing.T) {
 }
 
 // declarationComparisonProblems is the choke-point guard: in the given test
-// sources, an audit.Undeclared call whose declaration is read from the matrix
-// (an index expression such as declared[capability], or a variable named
-// stores) bypasses UndeclaredFor and so the structural answers.
+// sources, an audit.Undeclared call whose declaration is anything but nil or a
+// composite literal bypasses UndeclaredFor and so the structural answers. A
+// declaration held in a variable or a field (declared[capability], a variable
+// assigned from declaredStores, a correction asserted equal to the matrix)
+// cannot be told apart from a matrix declaration by its syntax, so every such
+// comparison goes through UndeclaredFor; a classifier case with no capability
+// passes the empty capability, which promotes nothing. Only a literal written
+// at the call is left to Undeclared.
 func declarationComparisonProblems(fset *token.FileSet, files map[string]*ast.File) []string {
 	var problems []string
 	for _, name := range sortedKeys(files) {
@@ -182,20 +187,16 @@ func declarationComparisonProblems(fset *token.FileSet, files map[string]*ast.Fi
 			if pkg, isIdent := sel.X.(*ast.Ident); !isIdent || pkg.Name != "audit" {
 				return true
 			}
-			matrix := false
-			ast.Inspect(call.Args[0], func(arg ast.Node) bool {
-				switch arg := arg.(type) {
-				case *ast.IndexExpr:
-					matrix = true
-				case *ast.Ident:
-					matrix = matrix || arg.Name == "stores"
+			switch arg := call.Args[0].(type) {
+			case *ast.CompositeLit:
+				return true
+			case *ast.Ident:
+				if arg.Name == "nil" {
+					return true
 				}
-				return !matrix
-			})
-			if matrix {
-				problems = append(problems, fmt.Sprintf("%s: audit.Undeclared compares a matrix declaration; use audit.UndeclaredFor",
-					fset.Position(call.Pos())))
 			}
+			problems = append(problems, fmt.Sprintf("%s: audit.Undeclared compares a declaration that is not a literal; use audit.UndeclaredFor",
+				fset.Position(call.Pos())))
 			return true
 		})
 	}

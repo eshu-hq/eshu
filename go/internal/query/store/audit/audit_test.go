@@ -261,12 +261,20 @@ var (
 	}
 )
 
-func censusViolations(used audit.Used, declared []string, supporting map[string]string) []audit.Violation {
+// censusViolations compares a package's census to the union of its owner
+// capabilities' declarations and supporting tokens. The census cannot say
+// which capability a literal serves, so every owner's structural answers are
+// promoted before the comparison; the union has no one capability, so it
+// passes the empty one to UndeclaredFor, which promotes nothing more.
+func censusViolations(capabilities []string, used audit.Used, declared []string, supporting map[string]string) []audit.Violation {
 	allowed := slices.Clone(declared)
 	for token := range supporting {
 		allowed = append(allowed, token)
 	}
-	return audit.Undeclared(allowed, used)
+	for _, capability := range capabilities {
+		used = audit.PromoteStructural(capability, used)
+	}
+	return audit.UndeclaredFor("", allowed, used)
 }
 
 func TestCensusOwnedPackagesStayInsideTheirDeclarations(t *testing.T) {
@@ -286,7 +294,7 @@ func TestCensusOwnedPackagesStayInsideTheirDeclarations(t *testing.T) {
 			t.Errorf("census found no SQL in owned package %s: the owner entry is stale", pkg)
 			continue
 		}
-		for _, violation := range censusViolations(used, stores, owner.supporting) {
+		for _, violation := range censusViolations(owner.capabilities, used, stores, owner.supporting) {
 			t.Errorf("package %s reads %s outside the stores its capabilities declare %v", pkg, violation, stores)
 		}
 		for token := range owner.supporting {
@@ -356,10 +364,10 @@ WHERE fact.fact_kind = $1
 	if !ok {
 		t.Fatalf("census missed the fixture package: %v", found)
 	}
-	if got := censusViolations(used, []string{audit.StoreGraph}, nil); len(got) == 0 {
+	if got := censusViolations(nil, used, []string{audit.StoreGraph}, nil); len(got) == 0 {
 		t.Fatal("RED: a package reading fact_records with a reducer kind passed under a graph-only declaration")
 	}
-	if got := censusViolations(used, []string{audit.StoreFactRecordsReducer}, nil); len(got) != 0 {
+	if got := censusViolations(nil, used, []string{audit.StoreFactRecordsReducer}, nil); len(got) != 0 {
 		t.Fatalf("GREEN: declared reducer read still flagged: %v", got)
 	}
 }

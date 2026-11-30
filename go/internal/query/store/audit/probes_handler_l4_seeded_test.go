@@ -58,7 +58,7 @@ func TestChangedSinceDeclarationNamesEveryRecordedStore(t *testing.T) {
 	}
 	old := []string{audit.ReadTablePrefix + "scope_generations", audit.ReadTablePrefix + "ingestion_scopes"}
 	var missing []string
-	for _, violation := range audit.Undeclared(old, all) {
+	for _, violation := range audit.UndeclaredFor("freshness.changed_since", old, all) {
 		missing = append(missing, violation.Store)
 	}
 	if !slices.Equal(missing, changedSinceRecordedStores) {
@@ -141,7 +141,8 @@ func TestChangedSinceCanaryPinIsExercisedAndGoesStale(t *testing.T) {
 // check carries no AppSync exclusion, stay unresolved.
 func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 	t.Parallel()
-	declared := declaredStores(t)["platform_impact.cloud_resource_list"]
+	const cloudResourceList = "platform_impact.cloud_resource_list"
+	declared := declaredStores(t)[cloudResourceList]
 	if slices.Contains(declared, audit.StoreGraph) {
 		t.Errorf("the declaration %v names graph, but the route records no graph read", declared)
 	}
@@ -162,12 +163,12 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 		if got := storeSet(used); !slices.Equal(got, want) || len(used.Unresolved) != 0 {
 			t.Errorf("GREEN %s: stores = %v unresolved = %v, want %v", p.variant, got, used.Unresolved, want)
 		}
-		if got := audit.Undeclared(declared, used); len(got) != 0 {
+		if got := audit.UndeclaredFor(cloudResourceList, declared, used); len(got) != 0 {
 			t.Errorf("GREEN %s: reads %v beyond %v", p.variant, got, declared)
 		}
 		for _, drop := range []string{audit.StoreFactRecordsCollector, audit.StoreFactRecordsReducer} {
 			narrowed := slices.DeleteFunc(slices.Clone(declared), func(s string) bool { return s == drop })
-			if len(audit.Undeclared(narrowed, used)) == 0 {
+			if len(audit.UndeclaredFor(cloudResourceList, narrowed, used)) == 0 {
 				t.Errorf("RED %s: a declaration without %s passed", p.variant, drop)
 			}
 		}

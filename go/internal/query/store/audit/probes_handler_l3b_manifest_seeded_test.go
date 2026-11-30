@@ -121,13 +121,13 @@ func TestAuditCatchesTheManifestDeclaration(t *testing.T) {
 		if _, ok := used.Stores[store]; !ok {
 			t.Errorf("no manifest probe reads %s", store)
 		}
-		if !slices.ContainsFunc(audit.Undeclared(manifestCorrection.before, used), func(v audit.Violation) bool {
+		if !slices.ContainsFunc(audit.UndeclaredFor(manifestCapability, manifestCorrection.before, used), func(v audit.Violation) bool {
 			return v.Store == store
 		}) {
 			t.Errorf("RED: the old declaration %v does not fail on %s", manifestCorrection.before, store)
 		}
 	}
-	if violations := audit.Undeclared(manifestCorrection.after, used); len(violations) != 0 {
+	if violations := audit.UndeclaredFor(manifestCapability, manifestCorrection.after, used); len(violations) != 0 {
 		t.Errorf("GREEN: the corrected declaration fails: %v", violations)
 	}
 	got := slices.Sorted(slices.Values(declaredStores(t)[manifestCapability]))

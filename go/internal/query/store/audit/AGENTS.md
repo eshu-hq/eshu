@@ -32,7 +32,9 @@ handler probe, the port or route guard, the tool replay, or a no-store probe.
   reason) promotes it to `read_table:<table>` for that one capability, through
   `PromoteStructural`. Compare every matrix declaration with `UndeclaredFor`,
   never with `Undeclared`; `TestEveryDeclarationComparisonPromotesStructuralAnswers`
-  fails on a bypass. The guards in `structural_guards_test.go` fail a probed
+  fails on any `Undeclared` call whose declaration is not `nil` or a literal
+  written at the call (a classifier case passes `UndeclaredFor` the empty
+  capability). The guards in `structural_guards_test.go` fail a probed
   capability whose probes name no store after promotion (G1), a stale entry
   (G2), and a structural token declared without an entry or an entry without
   its token (G3). Do not add a table or an entry to hide a read that should be

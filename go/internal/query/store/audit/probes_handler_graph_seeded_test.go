@@ -168,7 +168,7 @@ func TestAuditCatchesTheGraphLaneDeclarations(t *testing.T) {
 		if got := slices.Sorted(slices.Values(declared[capability])); !slices.Equal(got, slices.Sorted(slices.Values(correction.after))) {
 			t.Errorf("%s: the matrix declares %v, want %v", capability, declared[capability], correction.after)
 		}
-		violations := audit.Undeclared(correction.before, used[capability])
+		violations := audit.UndeclaredFor(capability, correction.before, used[capability])
 		for _, store := range correction.after {
 			if slices.Contains(correction.before, store) {
 				continue
@@ -177,7 +177,7 @@ func TestAuditCatchesTheGraphLaneDeclarations(t *testing.T) {
 				t.Errorf("RED: %s under its old declaration %v did not fail on %s; got %v", capability, correction.before, store, violations)
 			}
 		}
-		if got := audit.Undeclared(correction.after, used[capability]); len(got) != 0 {
+		if got := audit.UndeclaredFor(capability, correction.after, used[capability]); len(got) != 0 {
 			t.Errorf("GREEN: %s fails under %v: %v", capability, correction.after, got)
 		}
 	}
