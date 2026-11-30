@@ -20,13 +20,17 @@ import (
 // TestAuditCatchesTheContextDeclarations is the seeded RED/GREEN pair for the
 // L6 declaration corrections (#11212). Before them the matrix declared
 // platform_impact.context_overview without the content, resolved relationship,
-// repository ref and retirement reads of its repository routes and the supply
-// chain section reads of its intelligence report; relationship_evidence.drilldown
-// without the content and content_entity fact reads its get_repo_context tool
-// makes; and incident.context.read without the reducer facts its scoped
-// authorizer and the report's incidents_support section read. Each capability
-// fails on the old declaration (the matrix minus the added stores) for every
-// added store and passes on the matrix.
+// repository ref and retirement reads of its repository routes, the supply
+// chain section reads of its intelligence report, and the retention prune
+// probe its repository context manifest section runs through the delta
+// overlay; relationship_evidence.drilldown without the content and
+// content_entity fact reads and that prune probe, which its get_repo_context
+// tool reaches on the same route; and incident.context.read without the
+// reducer facts its scoped authorizer and the report's incidents_support
+// section read and the declared PagerDuty routing read on content_entities
+// its found path issues. Each capability fails on the old declaration (the
+// matrix minus the added stores) for every added store and passes on the
+// matrix.
 func TestAuditCatchesTheContextDeclarations(t *testing.T) {
 	declared := declaredStores(t)
 	const drilldown = "relationship_evidence.drilldown"
@@ -39,9 +43,10 @@ func TestAuditCatchesTheContextDeclarations(t *testing.T) {
 			audit.ReadTablePrefix + "repository_retirements",
 			audit.ReadTablePrefix + "supply_chain_impact_finding_supports",
 			audit.ReadTablePrefix + "supply_chain_impact_canonical_winners",
+			audit.ReadTablePrefix + "generation_retention_events",
 		},
-		drilldown:               {audit.StoreContentSearch, audit.StoreFactRecordsCollector},
-		"incident.context.read": {audit.StoreFactRecordsReducer},
+		drilldown:               {audit.StoreContentSearch, audit.StoreFactRecordsCollector, audit.ReadTablePrefix + "generation_retention_events"},
+		"incident.context.read": {audit.StoreFactRecordsReducer, audit.StoreContentSearch},
 	}
 	// drilldown's added stores are read only by the repository context route
 	// its get_repo_context tool dispatches, which the tool replay audits.

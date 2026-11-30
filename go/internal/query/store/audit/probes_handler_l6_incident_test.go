@@ -5,7 +5,9 @@ package audit_test
 
 import (
 	"context"
+	"time"
 
+	incidentsql "github.com/eshu-hq/eshu/go/internal/query/incident/sql"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 	"github.com/eshu-hq/eshu/go/internal/serviceintelhttp"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -15,18 +17,48 @@ import (
 // incidentHandlerProbes drives the incident context route on the production
 // IncidentHandler (wiredIncidentHandler). The unscoped caller reads the
 // incident source facts; the derived scoped-grant variants also run the
-// incident-to-repository authorizer read first.
+// incident-to-repository authorizer read first. Each request shape runs twice:
+// on an empty database the anchor read answers no incident and the route stops
+// at not-found, and with incidentAnchorAnswer one well-formed incident.record
+// row with a PagerDuty service walks the found path (timeline, change
+// candidates, the declared, applied and observed routing reads, the routing
+// coverage warnings and the service catalog operational links).
 func incidentHandlerProbes() []handlerProbe {
-	route := func(variant, target string) handlerProbe {
+	route := func(variant, target string, found bool) handlerProbe {
 		return handlerProbe{"incident.context.read", variant, func(ctx context.Context, sql *audit.Recorder, _ *audit.GraphRecorder) mounter {
+			if found {
+				sql.Rows = incidentAnchorAnswer
+			}
 			return serve(ctx, wiredIncidentHandler(sql), target, "")
 		}}
 	}
 	const incident = "/api/v0/incidents/inc-1/context"
+	const byProvider = incident + "?provider=pagerduty&scope_id=scope:s&service_id=svc&limit=5"
 	return []handlerProbe{
-		route("by incident", incident),
-		route("by provider, scope and service", incident+"?provider=pagerduty&scope_id=scope:s&service_id=svc&limit=5"),
+		route("by incident", incident, false),
+		route("by provider, scope and service", byProvider, false),
+		route("by incident, incident found", incident, true),
+		route("by provider, scope and service, incident found", byProvider, true),
 	}
+}
+
+// incidentAnchorAnswer answers the incident anchor read with one well-formed
+// incident.record row, the only row the found path needs: every later read
+// answers empty and is still recorded. The incident names a PagerDuty
+// service by id, summary and URL, because each gates a read: the id the
+// change candidates and the applied and observed routing, the summary the
+// declared routing read on content_entities, and the URL the service catalog
+// operational link read.
+func incidentAnchorAnswer(query string) db.Rows {
+	if query != incidentsql.ListIncidentsQuery {
+		return nil
+	}
+	return audit.StaticRows([]any{
+		"fact:incident", "scope:s", "generation:g", "reported", "", "inc-1",
+		time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC), "1.0.0",
+		[]byte(`{"provider":"pagerduty","provider_incident_id":"inc-1",` +
+			`"service":{"id":"svc","summary":"checkout","url":"https://pagerduty.example/services/svc"}}`),
+	})
 }
 
 // intelligenceIncidentsSection is the variant prefix of the store probes that

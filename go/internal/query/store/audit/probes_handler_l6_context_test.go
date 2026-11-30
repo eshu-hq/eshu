@@ -22,7 +22,15 @@ import (
 // and the service intelligence report with the winners read gate off and on
 // (wiredReportHandler). The generic derivations in handlerProbes add the
 // name-selector, graph-hit and scoped-grant variants, so a found repository,
-// service or workload walks each route past its first lookup.
+// service or workload walks each route past its first lookup. The service and
+// workload context and story lookups accept a row only when it is the
+// workload the selector names (the id anchor check and the name-keyed
+// candidate read), so those probes select hitRow's own workload by its id and
+// its name; with any other selector the graph-hit variant answers not-found
+// and the enrichment reads go unaudited. The repository context route runs a
+// second time over the manifest delta overlay seed (manifestDeltaAnswer), so a
+// found repository reads its manifest dependency section as deeply as the
+// manifest route does.
 func contextOverviewHandlerProbes() []handlerProbe {
 	const capability = "platform_impact.context_overview"
 	route := func(variant, target, body string, build func(sql *audit.Recorder, graph *audit.GraphRecorder) mounter) handlerProbe {
@@ -32,6 +40,9 @@ func contextOverviewHandlerProbes() []handlerProbe {
 	}
 	repositories := func(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 		return wiredRepositoryHandler(sql, graph)
+	}
+	repositoriesDelta := func(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+		return wiredRepositoryHandlerAnswering(sql, graph, manifestDeltaAnswer("superseded"))
 	}
 	entities := func(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 		return wiredEntityHandler(existsAnswering{sql}, graph)
@@ -48,24 +59,28 @@ func contextOverviewHandlerProbes() []handlerProbe {
 	}
 	const repo = "/api/v0/repositories/" + canonicalProbeRepo
 	const svc = "/api/v0/services/svc"
+	hit := hitRow()
+	foundService := "/api/v0/services/" + hit["name"].(string)
+	foundWorkload := "/api/v0/workloads/" + hit["id"].(string)
 	return []handlerProbe{
 		route("repository list", "/api/v0/repositories?limit=10", "", repositories),
 		route("repository context", repo+"/context", "", repositories),
 		route("repository context, full evidence", repo+"/context?evidence_detail=full", "", repositories),
+		route(repositoryContextDeltaVariant, repo+"/context", "", repositoriesDelta),
 		route("repository story", repo+"/story", "", repositories),
 		route("repository story, full evidence", repo+"/story?evidence_detail=full", "", repositories),
 		route("repository stats", repo+"/stats", "", repositories),
 		route("repository coverage", repo+"/coverage", "", repositories),
 		route("repository tree", repo+"/tree", "", repositories),
 		route("repository branches", repo+"/branches", "", repositories),
-		route("service context", svc+"/context", "", entities),
-		route("service context, environment", svc+"/context?environment=prod&evidence_detail=full", "", entities),
+		route("service context", foundService+"/context", "", entities),
+		route("service context, environment", foundService+"/context?environment=prod&evidence_detail=full", "", entities),
 		route("service story", svc+"/story?repo="+canonicalProbeRepo, "", entities),
 		route("service api surface", svc+"/api-surface/endpoints?limit=10", "", entities),
 		route("service downstream consumers", svc+"/downstream-consumers?limit=10", "", entities),
 		route("service investigation", "/api/v0/investigations/services/svc?question=why", "", entities),
-		route("workload context", "/api/v0/workloads/w/context", "", entities),
-		route("workload story", "/api/v0/workloads/w/story", "", entities),
+		route("workload context", foundWorkload+"/context", "", entities),
+		route("workload story", foundWorkload+"/story", "", entities),
 		route("graph entity inventory", "/api/v0/graph/entities?limit=10", "", inventory),
 		route("graph entity inventory, kind and search", "/api/v0/graph/entities?kind=repositories&q=e&limit=10", "", inventory),
 		route("registry bundle search", "/api/v0/code/bundles", `{"query":"left-pad","limit":5}`, code),
@@ -74,6 +89,10 @@ func contextOverviewHandlerProbes() []handlerProbe {
 		route("service intelligence report"+winnersGateSuffix(true), svc+"/intelligence-report", "", report(true)),
 	}
 }
+
+// repositoryContextDeltaVariant is the repository context probe over the
+// manifest delta overlay seed.
+const repositoryContextDeltaVariant = "repository context, manifest delta overlay"
 
 // reportSectionsReady answers the statements that gate the report's two
 // section sources, so the report probe reads as deep as each section does in

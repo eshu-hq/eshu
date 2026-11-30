@@ -27,7 +27,11 @@ limits.
   shape or a row the generic hit row cannot supply has its own probe there:
   the changed-paths change surface, the pre-change and developer-change-plan
   routes, a found workload for the environment compare, and a single entity for
-  complexity. A probe that reads nothing fails, so a request that stops at a
+  complexity. The service and workload context and story probes select the hit
+  row's own workload (its id and name), because those lookups reject a row that
+  is not the selected workload; the incident context probe seeds one anchor row
+  (`incidentAnchorAnswer`). `probes_handler_l6_found_test.go` pins that each
+  reaches its found path. A probe that reads nothing fails, so a request that stops at a
   400 proves nothing. The exception is a capability that declares exactly
   `[status_fixed]`: its probe must read nothing (see "No-store probes"). Variants split the routes that choose a store by request:
   a repository-selected code search reads the graph, a global one reads content.
@@ -101,7 +105,10 @@ limits.
   `TestRecordingDBStatementsAreClassified` is the seeded pair.
   `recordingDBAnswering` seeds driver rows for a query instead, so a
   `*sql.DB`-only store is walked past a read that needs rows: the manifest
-  dependency delta overlay (`TestManifestProbeReachesEveryRead`) and the
+  dependency delta overlay, on the manifest route
+  (`TestManifestProbeReachesEveryRead`) and as the repository context section
+  (`wiredRepositoryHandlerAnswering`,
+  `TestRepositoryContextProbeReachesTheManifestOverlay`), and the
   delta-union completeness check, which reads through `pgstatus.SQLDB` on the
   admin writer as production builds it (`wiredAdminHandlerAnswering`,
   `TestDeltaUnionProbeReachesEveryRead`). An exec still affects no rows.

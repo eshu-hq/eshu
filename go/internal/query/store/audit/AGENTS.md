@@ -72,7 +72,9 @@ handler probe, the port or route guard, the tool replay, or a no-store probe.
   a row a real database can return, one that changes no store attribution
   (the content reference index `SELECT EXISTS`).
 - A store behind a found row gets a seeded probe that supplies the row, and
-  a test that pins the probe reaches it. Only the trace deployment chain
+  a test that pins the probe reaches it (`probes_handler_l6_found_test.go`
+  for the incident, service and workload context and repository context
+  manifest overlay routes). Only the trace deployment chain
   route reaches the ECS task and live pod template stores
   (`foundServiceProbes`, `TestFoundServiceProbeReachesTheLiveStores`).
 - A `FactStore` port that production builds over `pgstatus.SQLDB` on the

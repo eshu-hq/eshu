@@ -5682,7 +5682,8 @@
       "capability": "incident.context.read",
       "answering_stores": [
         "fact_records_collector",
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "content_search"
       ],
       "display_name": "Incident Context Read",
       "maturity": "general_availability",
@@ -8506,7 +8507,8 @@
         "read_table:repository_refs",
         "read_table:repository_retirements",
         "read_table:supply_chain_impact_finding_supports",
-        "read_table:supply_chain_impact_canonical_winners"
+        "read_table:supply_chain_impact_canonical_winners",
+        "read_table:generation_retention_events"
       ],
       "display_name": "Platform Impact Context Overview",
       "maturity": "general_availability",
@@ -10627,7 +10629,8 @@
         "read_table:resolved_relationships",
         "read_table:relationship_generations",
         "content_search",
-        "fact_records_collector"
+        "fact_records_collector",
+        "read_table:generation_retention_events"
       ],
       "display_name": "Relationship Evidence Drilldown",
       "maturity": "general_availability",
