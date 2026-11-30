@@ -5,7 +5,6 @@ admin/store
 cicd
 codemodel
 codequery/deadcode
-codetopicparallel
 iac
 impact/deployment
 incident/sql
