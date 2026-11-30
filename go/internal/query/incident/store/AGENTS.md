@@ -55,11 +55,10 @@ later stages read evidence keyed by something else (`access.go`, #11848):
 
 - Runtime: the catalog link can name any repository. The catalog, CI/CD, and
   image filters carry the grant like their sibling list handlers. The
-  image-ref CI/CD and Kubernetes rows, whose SQL binds no grant, are filtered
-  on the decoded repository or fact scope. That filter runs after the row
-  limit, so a scoped slot can read missing when more than the limit match.
-  The declared and observed routing filters below have the same post-limit
-  caveat.
+  image-ref CI/CD and Kubernetes rows bind the grant in SQL before the row
+  limit (#11852), with the decoded-repository/fact-scope Go check kept as
+  defense in depth. The declared and observed routing filters below still
+  have the post-limit caveat.
 - Declared routing: PagerDuty declarations match by service name in every
   repository. Scoped callers keep only rows in a granted repository.
 - Applied routing: Terraform state facts match by provider object id or name
