@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package mutation_test
+
+import (
+	"fmt"
+	"maps"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/core/admin/mutation"
+	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/query/admin"
+)
+
+// TestBackfillLeastPrivilegeLive proves the #318 manifest against the
+// production schema: enough to record backfill requests through the mounted
+// route in every plan mode, keyless and keyed, nothing in it removable,
+// nothing outside it usable, and no write trigger on the tables it writes.
+func TestBackfillLeastPrivilegeLive(t *testing.T) {
+	db := openLiveDatabase(t)
+	grants := operationGrants(t, mutation.Backfill)
+	auditRole := db.createRole(t, mutation.AuditAppendGrants())
+
+	t.Run("trigger accounting", func(t *testing.T) {
+		requireWriteTriggersAccounted(t, db, grants, noTriggerExemptions)
+	})
+
+	for _, mode := range planModes {
+		t.Run("sufficient/"+mode, func(t *testing.T) {
+			requireBackfillSufficient(t, db, grants, auditRole, mode)
+		})
+	}
+
+	units := columnUnits(grants)
+	t.Logf("backfill manifest: %d rows, %d units", len(grants), len(units))
+	for i, unit := range units {
+		t.Run("necessary/"+unit.label(grants), func(t *testing.T) {
+			prefix := fmt.Sprintf("bn%02d", i)
+			s := db.plantScope(t, prefix+"-scope", prefix+"-key", true)
+			store := query.NewPostgresAdminStore(db.rolePool(t, db.createRole(t, withoutUnit(grants, unit)), minimalityMode), nil)
+			key := prefix + "-key"
+			steps := append(ledgerClaimSteps(db, store, key), storeStep{name: "backfill", run: func() error {
+				_, err := store.RequestBackfill(db.ctx, admin.BackfillInput{ScopeID: s.scope, GenerationID: s.gen, OperatorNote: proofNote})
+				return err
+			}, unchanged: func(t *testing.T) {
+				requireBackfillRows(t, db, s.scope, 0)
+				requireKeyInProgress(t, db, key)
+			}}, ledgerCompleteStep(db, store, key))
+			requireFirstDenial(t, unit.label(grants), grants[unit.row].Kind == mutation.ObjectSchema, steps)
+		})
+	}
+
+	t.Run("denied outside the manifest", func(t *testing.T) {
+		opPool := db.rolePool(t, db.createRole(t, grants), minimalityMode)
+		if _, err := opPool.ExecContext(db.ctx, `INSERT INTO fact_backfill_requests (backfill_request_id, created_at) VALUES ('granted', now())`); err != nil {
+			t.Fatalf("backfill role cannot insert its granted columns: %v", err)
+		}
+		requireDenied(t, db, opPool, "backfill role", []string{
+			`SELECT backfill_request_id FROM fact_backfill_requests`,
+			`UPDATE fact_backfill_requests SET operator_note = 'denied'`,
+			`DELETE FROM fact_backfill_requests`,
+			`SELECT scope_id FROM ingestion_scopes`,
+			`SELECT generation_id FROM scope_generations`,
+			`SELECT work_item_id FROM fact_work_items`,
+			`UPDATE fact_work_items SET status = 'pending'`,
+			`SELECT completed_at FROM admin_replay_requests`,
+			`DELETE FROM admin_replay_requests`,
+			`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,
+		})
+	})
+
+	t.Run("ledger rows serve only the keyed path", func(t *testing.T) {
+		s := db.plantScope(t, "bl-scope", "bl-key", true)
+		requireLedgerOnlyForKeyed(t, db, mutation.MountBackfill, grants, backfillCase(s), auditRole, "bl-key")
+		requireBackfillRows(t, db, s.scope, 1)
+	})
+
+	t.Run("missing backfill grant over HTTP", func(t *testing.T) {
+		s := db.plantScope(t, "bh-scope", "bh-key", true)
+		short := withoutUnit(grants, findUnit(t, grants, "fact_backfill_requests", mutation.PrivilegeInsert, "operator_note"))
+		mux := opMux(t, db, mutation.MountBackfill, db.createRole(t, short), auditRole, minimalityMode, nil)
+		requireStrandedKey(t, db, mux, backfillRoute, "bh-key", backfillCase(s).body)
+		requireBackfillRows(t, db, s.scope, 0)
+	})
+
+	t.Run("missing finalize grant over HTTP", func(t *testing.T) {
+		s := db.plantScope(t, "bf-scope", "bf-key", true)
+		short := withoutUnit(grants, findUnit(t, grants, replayLedgerTable, mutation.PrivilegeUpdate, "completed_at"))
+		mux := opMux(t, db, mutation.MountBackfill, db.createRole(t, short), auditRole, minimalityMode, nil)
+		requireStrandedKey(t, db, mux, backfillRoute, "bf-key", backfillCase(s).body)
+		// The insert committed before the finalize failed.
+		requireBackfillRows(t, db, s.scope, 1)
+	})
+
+	t.Run("concurrent posts of one key", func(t *testing.T) {
+		s := db.plantScope(t, "bc-scope", "bc-key", true)
+		mux := opMux(t, db, mutation.MountBackfill, db.createRole(t, grants), auditRole, minimalityMode, nil)
+		requireOneFreshWinner(t, concurrentKeyedPosts(mux, backfillRoute, "bc-key", backfillCase(s).body, 8))
+		requireBackfillRows(t, db, s.scope, 1)
+		requireStates(t, "ledger", db.ledgerStatus(t, "bc-key"), []string{"bc-key"}, admin.ReplayRequestStatusCompleted)
+	})
+}
+
+// backfillCase is the keyed backfill of s; other changes only the note.
+func backfillCase(s scopeSeed) headerKeyCase {
+	body := map[string]any{"scope_id": s.scope, "generation_id": s.gen, "operator_note": proofNote}
+	other := maps.Clone(body)
+	other["operator_note"] = "another note"
+	return headerKeyCase{reason: "backfill", route: backfillRoute, success: http.StatusOK, accepted: "backfill_accepted", body: body, other: other}
+}
+
+func requireBackfillSufficient(t *testing.T, db *liveDatabase, grants []mutation.Grant, auditRole, mode string) {
+	t.Helper()
+	p := "bs-" + strings.ReplaceAll(mode, "_", "")
+	s := db.plantScope(t, p+"-scope", p+"-source", true)
+	mux := opMux(t, db, mutation.MountBackfill, db.createRole(t, grants), auditRole, mode, nil)
+	c := backfillCase(s)
+	before := db.auditReasons(t)
+
+	// Without a key, a re-run records a second request, by decision.
+	ids := map[string]bool{}
+	for range 2 {
+		r := requireReply(t, "keyless backfill", postAdmin(mux, backfillRoute, c.body), http.StatusOK)
+		if _, keyed := r.body["idempotency_key"]; keyed {
+			t.Fatalf("keyless backfill: %s, want no key fields", r.raw)
+		}
+		ids[backfillRequestID(r)] = true
+	}
+	if len(ids) != 2 {
+		t.Fatalf("two keyless backfills recorded request ids %v, want two distinct", ids)
+	}
+	requireBackfillRows(t, db, s.scope, 2)
+	requireAuditDelta(t, before, db.auditReasons(t), map[string]int{"backfill_accepted": 2})
+
+	fresh, dup := requireHeaderKeyContract(t, db, mux, c, p+"-key")
+	if id := backfillRequestID(fresh); id == "" || backfillRequestID(dup) != id {
+		t.Fatalf("duplicate answered request %q, want the first keyed request %q", backfillRequestID(dup), id)
+	}
+	// One keyed pair records one row; the refused requests record none.
+	requireBackfillRows(t, db, s.scope, 3)
+}
+
+func backfillRequestID(r adminReply) string {
+	request, _ := r.body["backfill_request"].(map[string]any)
+	id, _ := request["backfill_request_id"].(string)
+	return id
+}
+
+// requireBackfillRows fails unless the scope has exactly want backfill
+// request rows.
+func requireBackfillRows(t *testing.T, db *liveDatabase, scopeID string, want int) {
+	t.Helper()
+	var got int
+	if err := db.admin.QueryRowContext(db.ctx, `SELECT count(*) FROM fact_backfill_requests WHERE scope_id = $1`, scopeID).Scan(&got); err != nil {
+		t.Fatalf("count backfill requests: %v", err)
+	}
+	if got != want {
+		t.Fatalf("backfill requests for %s = %d, want %d", scopeID, got, want)
+	}
+}

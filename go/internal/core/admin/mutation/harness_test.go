@@ -53,6 +53,10 @@ var liveScenarios = map[mutation.OperationID]liveScenario{
 		mount: mutation.MountRecoverGenerations,
 		proof: TestRecoverGenerationsLeastPrivilegeLive,
 	},
+	mutation.Backfill:   {mount: mutation.MountBackfill, proof: TestBackfillLeastPrivilegeLive},
+	mutation.DeadLetter: {mount: mutation.MountDeadLetter, proof: TestDeadLetterLeastPrivilegeLive},
+	mutation.Skip:       {mount: mutation.MountSkip, proof: TestSkipLeastPrivilegeLive},
+	mutation.Reindex:    {mount: mutation.MountReindex, proof: TestReindexLeastPrivilegeLive},
 }
 
 // scenarioCoverageGaps returns the registry ids with no scenario (missing)
