@@ -23,11 +23,11 @@ scaffold keys each pool by the same operation name this package uses.
 - Nothing under `go/internal/query` imports this package.
   `go/coreserve` re-exports the names in the table below as identity aliases
   or one-line forwarders, so a host outside this module reaches them through
-  that nested module's tagged surface. `PrivilegeDelete`, `Refinalize`,
-  `MountRefinalize`, `RecoverGenerations` and `MountRecoverGenerations` reach
-  it only after `go/coreserve` re-pins this module past them, and so do
-  `Backfill`, `MountBackfill`, `DeadLetter`, `MountDeadLetter`, `Skip`,
-  `MountSkip`, `Reindex` and `MountReindex`.
+  that nested module's tagged surface. `go/coreserve` pins this module at a
+  commit that carries every name in the table and re-exports each one. The
+  names added after its v0.3.0 tag (`PrivilegeDelete` and the refinalize,
+  recover-generations, backfill, dead-letter, skip and reindex operations)
+  reach a host with its next tag.
 
 ## Exported surface
 

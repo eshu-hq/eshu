@@ -176,12 +176,13 @@ func MountAdminCollectorFailuresAcknowledge(mux *http.ServeMux, deps AdminMutati
 // admin store over deps.DB. deps.Instruments reaches the handler and the
 // store, as in core. It adds no SQL, auth, or telemetry of its own.
 //
-// Replay and reopen share the admin_replay_requests idempotency ledger: a
-// key one of them used answers 409 on the other. The guard answers as for
-// MountAdminWorkflowRetireUnclaimed. A nil deps.DB still mounts the route,
-// and a shared principal then gets 503 "admin store not configured". A nil
-// mux is an error and registers nothing. Mounting twice on one mux panics
-// in http.ServeMux.
+// Replay shares the admin_replay_requests idempotency ledger with reopen,
+// recover-generations, and every keyed backfill, dead-letter, skip and
+// reindex request: a key one of them used answers 409 on another. The guard
+// answers as for MountAdminWorkflowRetireUnclaimed. A nil deps.DB still
+// mounts the route, and a shared principal then gets 503 "admin store not
+// configured". A nil mux is an error and registers nothing. Mounting twice
+// on one mux panics in http.ServeMux.
 func MountAdminReplay(mux *http.ServeMux, deps AdminMutationDeps) error {
 	return mutation.MountReplay(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
 }
@@ -208,8 +209,9 @@ func MountAdminReopen(mux *http.ServeMux, deps AdminMutationDeps) error {
 // the body first: a body without scope_ids answers 400. A nil deps.DB still
 // mounts the route, and a shared principal with a valid body then gets 503
 // "recovery handler not configured". Core logs each completed run to
-// slog.Default, at WARN when it skipped a scope. A nil mux is an error and
-// registers nothing. Mounting twice on one mux panics in http.ServeMux.
+// slog.Default, at WARN when it skipped a scope or re-enqueued one through a
+// delta generation. A nil mux is an error and registers nothing. Mounting
+// twice on one mux panics in http.ServeMux.
 func MountAdminRefinalize(mux *http.ServeMux, deps AdminMutationDeps) error {
 	return mutation.MountRefinalize(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
 }
@@ -222,12 +224,14 @@ func MountAdminRefinalize(mux *http.ServeMux, deps AdminMutationDeps) error {
 // its own.
 //
 // The handler claims the body idempotency_key on the admin_replay_requests
-// ledger it shares with replay and reopen, so a key one of them used answers
+// ledger it shares with replay, reopen, and every keyed backfill,
+// dead-letter, skip and reindex request, so a key one of them used answers
 // 409. The guard answers as for MountAdminWorkflowRetireUnclaimed. A nil
 // deps.DB still mounts the route, and a shared principal then gets 503
 // "recovery handler not configured". Core logs each completed run to
-// slog.Default, at WARN when it skipped a scope. A nil mux is an error and
-// registers nothing. Mounting twice on one mux panics in http.ServeMux.
+// slog.Default, at WARN when it skipped a scope or re-enqueued one through a
+// delta generation. A nil mux is an error and registers nothing. Mounting
+// twice on one mux panics in http.ServeMux.
 func MountAdminRecoverGenerations(mux *http.ServeMux, deps AdminMutationDeps) error {
 	return mutation.MountRecoverGenerations(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
 }

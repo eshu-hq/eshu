@@ -5,8 +5,8 @@
 1. `doc.go` — package contract: alias and forwarder discipline, surface
    limits, the shared-principal duty, the probe-versus-pin note, module
    discipline, and the observability note.
-2. `README.md` — ownership, the v0.3.0 surface, tag sequence, and
-   verification commands.
+2. `README.md` — ownership, the v0.3.0 and v0.4.0 surfaces, tag
+   sequence, and verification commands.
 3. `coreserve.go` — the serving seam: `CoreServeDeps`, `CoreAuthWiring`,
    `NewCoreServeMux`.
 4. `types.go` — auth-safe provider and field types: `AuthProviderItem`,
@@ -51,18 +51,26 @@
    bounded failure emits one `postgres.store.error` record on the
    caller's logger, except a caller-canceled request, which logs nothing;
    timeouts and SQLSTATE class 22 and 23 log at WARN, the rest at ERROR.
-9. `mutation.go` (v0.3.0) — the admin mutation surface over
-   `internal/core/admin/mutation`: `AdminMutationDeps`,
-   `AdminMutationGrant`, `AdminMutationPrivilege` (four constants),
-   `AdminMutationObjectKind` (two constants), `AdminMutationOperation`,
-   `AdminMutationOperationID`, `AdminMutationOperations`,
-   `GovernanceAuditAppendGrants`, and four operations in registry order,
-   each an ID constant plus a mount:
+9. `mutation.go` (v0.3.0, widened in v0.4.0) — the admin mutation
+   surface over `internal/core/admin/mutation`: `AdminMutationDeps`,
+   `AdminMutationGrant`, `AdminMutationPrivilege` (five constants; v0.4.0
+   adds the table-level `AdminMutationPrivilegeDelete`, whose rows name no
+   columns), `AdminMutationObjectKind` (two constants),
+   `AdminMutationOperation`, `AdminMutationOperationID`,
+   `AdminMutationOperations`, `GovernanceAuditAppendGrants`, and ten
+   operations in registry order, each an ID constant plus a mount:
    `AdminMutationWorkflowRetireUnclaimed` /
    `MountAdminWorkflowRetireUnclaimed`,
    `AdminMutationCollectorFailuresAcknowledge` /
    `MountAdminCollectorFailuresAcknowledge`, `AdminMutationReplay` /
-   `MountAdminReplay`, and `AdminMutationReopen` / `MountAdminReopen`.
+   `MountAdminReplay`, `AdminMutationReopen` / `MountAdminReopen`, and
+   (v0.4.0) `AdminMutationRefinalize` / `MountAdminRefinalize`,
+   `AdminMutationRecoverGenerations` / `MountAdminRecoverGenerations`,
+   `AdminMutationBackfill` / `MountAdminBackfill`,
+   `AdminMutationDeadLetter` / `MountAdminDeadLetter`,
+   `AdminMutationSkip` / `MountAdminSkip`, and `AdminMutationReindex` /
+   `MountAdminReindex`. One naming rule: core `X` is `AdminMutation<X>`,
+   core `Mount<X>` is `MountAdmin<X>`.
 10. `reader.go` (v0.3.0) — `NewCollectorFailureReader`, core's read-only
     collector terminal-failure store (a literal nil for a nil pool), and
     `CollectorFailureReadGrants`, its role's four-row SELECT-only manifest.
@@ -90,14 +98,16 @@
   underlying query interfaces method-for-method.
 - **Pure delegation** — `NewCoreServeMux` forwards to the parent
   constructor and adds no middleware, routes, or runtime path.
-  Each of the four admin mutation mounts registers core's own route,
+  Each of the ten admin mutation mounts registers core's own route,
   guard, and store on the caller's mux and adds nothing, and
   `NewCollectorFailureReader` returns core's own store. Do not add any.
   No bounded-class helper, ack-store constructor, or dispatcher by
   operation ID is exported: the reader and the mounts carry them.
 - **Pinned surface** — `surface_guard_test.go` compares every exported
-  top-level name with a sorted list of 109 entries. A tag that widens the
-  surface edits that list on purpose; nothing else may change it.
+  top-level name with a sorted list of 122 entries. A tag that widens the
+  surface edits that list on purpose; nothing else may change it. The
+  names-mirror test fails any name in `mutation.go` that is not core's
+  own symbol under the naming rule.
 - **Frozen limits** — component policy, narration status, `APIRouter`,
   `ExtraMounts`, the first-admin seed, the OIDC session refresh worker,
   every bootstrap or migration function, and `ContextWithAuthContext`
@@ -116,8 +126,12 @@
   take their own role's pool, and every pool keeps `search_path` at
   public. Hosts run `ProbeAdminMutationSchema` per role at boot: a
   misprovisioned role can fail after a durable write and strand its
-  idempotency key, so the retry answers 409. Replay and reopen share
-  `admin_replay_requests`, so a key one used answers 409 on the other.
+  idempotency key, so the retry answers 409. Replay, reopen and
+  recover-generations always, and backfill, dead-letter, skip and
+  reindex when the optional `Idempotency-Key` header is sent, share
+  `admin_replay_requests`, so a key one used answers 409 on another.
+- **DELETE rows name no columns** — a host renders every manifest row
+  through `Statement` and never assumes a table row has columns.
 - **Secret boundary** — no secretcrypto type in the exported surface; the
   keyring is resolved inside `internal/core/auth` from `Getenv`, and an
   unset or malformed DEK fails `BuildAuthWiring` as it fails core-api. The
@@ -134,13 +148,16 @@
   mutation counters (`eshu_dp_workflow_unclaimed_retired_total`,
   `eshu_dp_collector_terminal_failure_acknowledgements_total`,
   `eshu_dp_reducer_requeue_total`,
-  `eshu_dp_superseded_generation_fence_total`) reach the host through
-  `AdminMutationDeps.Instruments`; core's retire, acknowledgement, replay and
-  reopen log lines go to `slog.Default`.
+  `eshu_dp_superseded_generation_fence_total`,
+  `eshu_dp_recovery_scopes_skipped_total`,
+  `eshu_dp_recovery_delta_active_scopes_total`) reach the host through
+  `AdminMutationDeps.Instruments`; core's retire, acknowledgement, replay,
+  reopen, refinalize and recover-generations log lines go to
+  `slog.Default`.
 - **Per-process state** — the OIDC rate limiter budget is per binary; the
   tracer is the `otel` global. Do not paper over either here.
 - **No replace directives** — `go.mod` carries none. The parent require
-  pins the pseudo-version of main commit `f0b5ae9a3661`;
+  pins the pseudo-version of main commit `fd679d081f52`;
   no parent `go/v*` tag is cut. Consumers pin the `go/coreserve/vX.Y.Z`
   tag.
 - **Docs travel with the contract** — `doc.go`, `README.md`, and this
@@ -166,7 +183,8 @@
   confirm no `replace` lines appear and the fork indirect line stays as
   documented, then run the verification block below (it disables any
   workspace file). A re-pin that adds operations changes the registry
-  test (four rows in v0.3.0) and the pinned list on purpose. Before the
+  test (ten rows) and the pinned list on purpose, in the same PR: the
+  module compiles only against its pin, so exports cannot precede it. Before the
   tag, diff the pin against main over the migrations and the admin
   packages: a later migration makes a database bootstrapped by newer core
   probe unknown, and a tag never moves, so a late re-pin needs a patch
@@ -183,7 +201,8 @@ bash scripts/verify-doc-claims.sh go/coreserve
 TestBoundedConnectorLive needs only `ESHU_POSTGRES_DSN` pointing at a
 password-auth PostgreSQL; it skips without the DSN and never checks the
 migration ledger. The live tests in `mutation_postgres_test.go`,
-`replay_postgres_test.go`, and `collector_failure_postgres_test.go` need
+`replay_postgres_test.go`, `collector_failure_postgres_test.go`,
+`recovery_postgres_test.go`, and `header_keyed_postgres_test.go` need
 `ESHU_POSTGRES_DSN` pointing at a database bootstrapped by core at the
 pinned commit plus ESHU_POSTGRES_DISPOSABLE=1; each skips without those
 two variables and fails, not skips, when the migration ledger is missing.

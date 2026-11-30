@@ -49,11 +49,11 @@ computes a given auth family.
 - The OIDC rate limiter is per process, so each binary has its own budget,
   and traces use the `otel` global tracer.
 
-## v0.3.0 (tag pending)
+## v0.3.0 (tagged)
 
-v0.3.0 adds 46 names (63 in the v0.2.0 tag, 109 here) and changes no
-v0.2.0 name or signature. It is one tag for the whole admin mutation
-scope: no interim tag is cut. No tag is cut by a PR; see Versioning.
+`go/coreserve/v0.3.0` is the annotated tag on merge commit `945e87d9266c`
+(eshu-hq/eshu#11832). v0.3.0 adds 46 names (63 in the v0.2.0 tag, 109
+there) and changes no v0.2.0 name or signature.
 
 - `postgres.go`: `NewBoundedConnector`, a one-line forwarder over core's
   bounded Postgres connector (`go/internal/storage/postgres/boundederr`),
@@ -130,16 +130,80 @@ Core's existing counters reach the host's meter provider through
 `eshu_dp_superseded_generation_fence_total`. Core's retire,
 acknowledgement, replay and reopen log lines go to `slog.Default`. No new signal is defined.
 
+## v0.4.0 (tag pending)
+
+v0.4.0 adds 13 names (109 in the v0.3.0 tag, 122 here) and changes no
+v0.3.0 name or signature. The parent pin moves to `fd679d081f52`, which
+carries the six operations core merged after the v0.3.0 pin. No tag is
+cut by a PR; see Versioning.
+
+- `mutation.go`: `AdminMutationPrivilegeDelete` and six operations, each
+  an ID constant plus a mount under one naming rule (core `X` is
+  `AdminMutation<X>`, core `Mount<X>` is `MountAdmin<X>`).
+  `AdminMutationOperations` lists ten rows, in the eshu-api adminwrite
+  order. The six new rows:
+
+  | Operation ID constant | Mount | Route | Manifest rows | Audits |
+  | --- | --- | --- | --- | --- |
+  | `AdminMutationRefinalize` | `MountAdminRefinalize` | POST /api/v0/admin/refinalize (eshu-hq/eshu-api#328) | 18 | no |
+  | `AdminMutationRecoverGenerations` | `MountAdminRecoverGenerations` | POST /api/v0/admin/recover-generations (#327) | 21 | yes |
+  | `AdminMutationBackfill` | `MountAdminBackfill` | POST /api/v0/admin/backfill (#318) | 5 | yes |
+  | `AdminMutationDeadLetter` | `MountAdminDeadLetter` | POST /api/v0/admin/dead-letter (#323) | 6 | yes |
+  | `AdminMutationSkip` | `MountAdminSkip` | POST /api/v0/admin/skip (#334) | 8 | yes |
+  | `AdminMutationReindex` | `MountAdminReindex` | POST /api/v0/admin/reindex (#329) | 11 | yes |
+
+- DELETE rows: `AdminMutationPrivilegeDelete` is table-level. A DELETE
+  row is an `AdminMutationObjectTable` row with no columns, and
+  `Statement` renders it as `GRANT DELETE ON TABLE "public"."<table>"`;
+  it refuses a DELETE row that names columns and a column privilege that
+  names none. Only the refinalize and recover_generations manifests carry
+  DELETE rows, on `fact_work_items`, `graph_projection_phase_state`, and
+  `shared_projection_acceptance`. Render every row through `Statement`
+  and do not assume a table row has columns.
+- Nil database: every new mount refuses a nil mux with core's error,
+  answers 503 without an auth context and 405 to other methods, and
+  panics when mounted twice on one mux. With a nil `DB` a shared
+  principal gets 503: "admin store not configured" from backfill,
+  dead-letter and skip; "recovery handler not configured" from
+  recover-generations, and from refinalize after it validates the body
+  (no `scope_ids` answers 400); "reindex handler not configured" from a
+  workspace reindex and "repository reindex handler not configured" from
+  a repository reindex. Reindex decodes the body strictly, so an unknown
+  field answers 400. Refinalize appends no audit event and ignores
+  `AdminMutationDeps.Audit`.
+- Shared ledger: replay, reopen and recover-generations always, and
+  backfill, dead-letter, skip and reindex when the optional
+  `Idempotency-Key` header is sent, share `admin_replay_requests`, so a
+  key one of them used answers 409 on another.
+- Observability: two more of core's existing counters reach the host
+  through `AdminMutationDeps.Instruments`:
+  `eshu_dp_recovery_scopes_skipped_total` and
+  `eshu_dp_recovery_delta_active_scopes_total`. Core logs each completed
+  refinalize and recover-generations run to `slog.Default`, at WARN when
+  a scope was skipped or re-enqueued through a delta generation. No new
+  signal is defined.
+- Probe follows the pin: the new pin embeds 402 migration ledger rows. A
+  database behind `fd679d081f52` probes incompatible for every operation,
+  including the four v0.3.0 ones, so a host that moves to this tag needs
+  core's database at or past that commit first.
+- The eshu package closure grows from 482 to 484 packages
+  (`go/internal/reducer/advisory/rollup` and
+  `go/internal/storage/postgres/advisory/rollup`), from the re-pin alone;
+  the forwarders add none. A consumer that keeps a closure golden
+  regenerates it on the bump.
+
 ## Versioning
 
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `f0b5ae9a3661` (`v0.0.0-20261129140621-f0b5ae9a3661`), which carries
-   the acknowledge, replay, and reopen mounts and the collector-failure
-   reader, replacing the earlier pin `ba29431fd7e6`, so it builds in a
-   plain checkout with no workspace file. The parent module resolves `go/apilib` through a
+   `fd679d081f52` (`v0.0.0-20261130035353-fd679d081f52`), which carries
+   all ten mounts and the collector-failure reader, replacing the v0.3.0
+   pin `f0b5ae9a3661`, so it builds in a plain checkout with no workspace
+   file. The pinned commit must already be on main; the PR that adds the
+   exports carries the re-pin because the module compiles only against
+   its pin. The parent module resolves `go/apilib` through a
    `replace` that dependents never see, so this module also requires
    `github.com/eshu-hq/eshu/go/apilib v0.5.0`, the version the pinned
    parent commit's `go.mod` requires, as a direct require because
@@ -150,9 +214,11 @@ nor the PR):
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.3.0`), an annotated tag on the merge commit of the
-   PR, cut by the coordinator after the owner agrees. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.3.0`.
+   `go/coreserve/v0.4.0`), an annotated tag on the merge commit of the
+   PR, cut by the coordinator after the owner agrees. Before the tag,
+   diff the pin against main over the migrations and the admin packages:
+   a later migration means a re-pin PR first, because a tag never moves.
+   Consumers add `require github.com/eshu-hq/eshu/go/coreserve v0.4.0`.
    Committed `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
@@ -166,8 +232,9 @@ cd go && go test ./internal/core/auth/... ./internal/core/admin/mutation/... ./i
 tree. TestBoundedConnectorLive (in `postgres_test.go`) needs only
 `ESHU_POSTGRES_DSN` pointing at a password-auth PostgreSQL; it skips
 without the DSN and never checks the migration ledger. The live tests in
-`mutation_postgres_test.go`, `replay_postgres_test.go`, and
-`collector_failure_postgres_test.go` need `ESHU_POSTGRES_DSN` pointing at
+`mutation_postgres_test.go`, `replay_postgres_test.go`,
+`collector_failure_postgres_test.go`, `recovery_postgres_test.go`, and
+`header_keyed_postgres_test.go` need `ESHU_POSTGRES_DSN` pointing at
 a database bootstrapped by core at the pinned commit and
 ESHU_POSTGRES_DISPOSABLE=1; each fails, not skips, when the migration
 ledger is missing. The eshu-api consumer
@@ -197,7 +264,7 @@ CI runs the live tests in the ruleset-required `go-core` job. The
    `*_test.go`. Each must pass exactly once, no test or subtest may skip
    or fail, and the package must pass.
 6. Prints one summary line, for example
-   `coreserve-live-consumer: 4/4 live tests passed, 0 skipped, parent=<version>, migrations=<rows>, postgres=18.7, elapsed=<s>s`,
+   `coreserve-live-consumer: 6/6 live tests passed, 0 skipped, parent=<version>, migrations=<rows>, postgres=18.7, elapsed=<s>s`,
    and always removes its own container (never one it does not own).
 7. Only after that line, runs core's whole admin mutation package from the
    parent module on the same fixture with the `/postgres` admin DSN,
