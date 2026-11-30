@@ -124,6 +124,12 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   here; the host owns that policy.
 - **A probed role holds its manifest plus `SchemaProbeGrants`.** That
   includes the audit role. Do not fold the probe rows into a manifest.
+- **Every test passes with a DSN set.** `go-core` runs this whole package
+  on an owned PostgreSQL 18 fixture (`scripts/run-coreserve-live-consumer.sh`)
+  and fails on any skip or fail, hermetic tests included. A func
+  Test...Live( name in this directory enrols a live proof, and one in a
+  subdirectory fails the inventory closed. Never add a skip path beyond the
+  blank-DSN skip in `openLiveDatabase` to make CI green.
 
 ## Anti-patterns
 
@@ -168,3 +174,10 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   the role lacks `SchemaProbeGrants`, or the database has no ledger (an
   untracked bootstrap). Fix: grant the probe rows, or bootstrap through the
   tracked executor.
+- Symptom: `go-core` fails at the live step with
+  `admin mutation live proofs failed: <Test>: skipped` (or `failed`, or
+  `pass events=0`). Cause: a test in this package skipped, failed, or did
+  not run on the fixture; a migration that changes a manifest column also
+  fails the shapes proof here. Fix the test or regenerate; the gate is fail
+  closed on purpose. Reproduce with
+  `bash scripts/run-coreserve-live-consumer.sh mutation-local`.

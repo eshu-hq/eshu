@@ -460,3 +460,20 @@ go test -count=1 -v -run 'Live' ./internal/core/admin/mutation/...
 The live tests revoke PUBLIC's rights on schema `public` in their own
 disposable database and create NOLOGIN roles, which are cluster-wide. They
 drop the roles on cleanup.
+
+On every PR, the required `go-core` job runs this whole package on an owned
+PostgreSQL 18 fixture through `scripts/run-coreserve-live-consumer.sh`. The
+runner runs the go/coreserve live phase first. On the same fixture it then
+runs `go test -json -count=1 -timeout=8m ./internal/core/admin/mutation/`
+from `go/` with the `/postgres` admin DSN and the disposable opt-in. It
+accounts the events fail closed: every func Test...Live( in this
+directory passes exactly once, and no test or subtest skips or fails. It
+prints `admin-mutation-live: N/N live tests passed, 0 skipped, postgres=18.x,
+elapsed=<s>s`. The scheduled `live-postgres-readiness` workflow still replays
+the same proofs from the `specs/live-tests.d` ledger. Reproduce the gate
+locally with Docker:
+
+```bash
+bash scripts/run-coreserve-live-consumer.sh mutation-local
+bash scripts/test-run-coreserve-live-consumer.sh
+```
