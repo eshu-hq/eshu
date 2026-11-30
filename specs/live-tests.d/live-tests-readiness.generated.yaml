@@ -99,6 +99,11 @@ tests:
     class: postgres_ci
     reason: "#11666 disposable PostgreSQL least-privilege proof of the admin replay manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role; every column unit is necessary under force_generic_plan through the production store; statements outside it are denied; every write trigger on the tables it writes is accounted for against pg_trigger; a missing grant answers 500 and strands the key in_progress; eight concurrent posts of one key replay each row once; the handler and store counters reach the host instruments; disposable bootstrapped database per test"
     runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/repository_retirements_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11666 disposable PostgreSQL least-privilege proof of the admin repository retirement manifest: the manifest retires one and two repositories through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role and the outcome counter; every unit, the sequence USAGE row included, is necessary under force_generic_plan with the denied stage read from durable state; statements outside it are denied; every write trigger and every cascaded-child DELETE trigger is accounted for; a denied catalog, mark, fence, purge statement or purge commit answers 500 and a same-key re-post completes it, a different key against an open tombstone answers 409; six concurrent posts of one key purge once with no deadlock; the schema probe sees the sequence row; disposable bootstrapped database per test"
+    runner: live-postgres-readiness
   - file: go/internal/core/admin/mutation/retire_unclaimed_live_test.go
     tag: ~
     class: postgres_ci

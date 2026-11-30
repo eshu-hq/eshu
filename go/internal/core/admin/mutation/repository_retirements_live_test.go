@@ -3,6 +3,10 @@
 
 package mutation_test
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #11666 disposable PostgreSQL least-privilege proof of the admin repository retirement manifest: the manifest retires one and two repositories through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role and the outcome counter; every unit, the sequence USAGE row included, is necessary under force_generic_plan with the denied stage read from durable state; statements outside it are denied; every write trigger and every cascaded-child DELETE trigger is accounted for; a denied catalog, mark, fence, purge statement or purge commit answers 500 and a same-key re-post completes it, a different key against an open tombstone answers 409; six concurrent posts of one key purge once with no deadlock; the schema probe sees the sequence row; disposable bootstrapped database per test
+//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
+
 import (
 	"fmt"
 	"maps"
