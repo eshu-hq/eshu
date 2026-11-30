@@ -18,7 +18,14 @@ import (
 // unresolved unless a mutationWrites pin names it. A pin exempts the write's
 // TARGET only: every other relation the statement names (an INSERT ... SELECT
 // source, an UPDATE ... FROM, a DELETE ... USING, a MERGE ... USING source) is
-// still classified as a read. A census fragment is never checked.
+// still classified as a read. A pin's fragment must start at the write's verb,
+// so one pin exempts one write, not every write to its target. A census
+// fragment is never checked.
+//
+// Named limits, all latent (no probed statement uses them): TRUNCATE a, b
+// checks only its first target, so a later one is neither pinned nor
+// reported; and COPY ... FROM, SELECT ... INTO, a DO block, and a call to a
+// function or procedure that writes are not detected as writes at all.
 
 // mutationWrite pins one recorded write statement.
 type mutationWrite struct {
@@ -75,6 +82,8 @@ var dmlVerb = regexp.MustCompile(`(?i)\b(?:insert\s+into|delete\s+from|merge\s+i
 // dmlWrite is one write a statement makes.
 type dmlWrite struct {
 	verb, target string
+	// at is the index of the verb, where a pin's fragment must start.
+	at int
 	// pos is the index of the target name, the position relationsOf gives the
 	// same name when the verb is DELETE FROM.
 	pos int
@@ -100,7 +109,7 @@ func writesOf(masked string) (writes []dmlWrite, reads []relationRef, problems [
 			problems = append(problems, "unparseable "+strings.ToUpper(verb)+" target: "+firstLine(masked[i:]))
 			continue
 		}
-		writes = append(writes, dmlWrite{verb: verb, target: strings.ToLower(strings.TrimPrefix(name, "public.")), pos: i})
+		writes = append(writes, dmlWrite{verb: verb, target: strings.ToLower(strings.TrimPrefix(name, "public.")), at: loc[0], pos: i})
 		end := i + len(name)
 		if verb == "update" && !hasWordAt(masked, skipAlias(masked, end), "set") {
 			// An UPDATE whose target is not followed by SET is not a statement
@@ -168,10 +177,9 @@ func checkWrites(masked string, pins []mutationWrite, problems []string) ([]rela
 	if len(writes) == 0 {
 		return reads, nil, problems
 	}
-	normalized := normalizeSpace(masked)
 	targets := map[int]bool{}
 	for _, write := range writes {
-		if pinnedWrite(pins, normalized, write.target) {
+		if pinnedWrite(pins, masked, write) {
 			targets[write.pos] = true
 			continue
 		}
@@ -180,11 +188,20 @@ func checkWrites(masked string, pins []mutationWrite, problems []string) ([]rela
 	return reads, targets, problems
 }
 
-// pinnedWrite reports whether a pin names target and its fragment appears in
-// the normalized masked statement.
-func pinnedWrite(pins []mutationWrite, normalized, target string) bool {
+// pinnedWrite reports whether a pin names the write's target and its fragment
+// starts at the write's verb in the normalized masked statement. Anchoring the
+// fragment at the verb keeps one pin from exempting a second write to the
+// same target elsewhere in the statement.
+func pinnedWrite(pins []mutationWrite, masked string, write dmlWrite) bool {
+	var normalized string
 	for _, pin := range pins {
-		if pin.target == target && strings.Contains(normalized, pin.statement) {
+		if pin.target != write.target {
+			continue
+		}
+		if normalized == "" {
+			normalized = normalizeSpace(masked[write.at:])
+		}
+		if strings.HasPrefix(normalized, pin.statement) {
 			return true
 		}
 	}

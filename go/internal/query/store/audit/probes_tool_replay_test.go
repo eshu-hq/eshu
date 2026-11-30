@@ -56,10 +56,12 @@ var toolReplayExemptions = map[string]map[string]string{}
 // probe (probes()) covers: no handler probe drives their routes, so their tool
 // requests are not replayed through production wiring. The supply chain,
 // CI/CD, IaC management, and secrets and IAM capabilities now have handler
-// probes (probes_handler_supply_test.go) and are replayed. The rest (the
+// probes (probes_handler_supply_test.go) and are replayed, as are the
+// documentation and freshness capabilities with handler probes. The rest (the
 // admission decision, operator, audit, drift, replatforming, reachability,
-// code flow, documentation, freshness, Kubernetes, observability and work item
-// reads) still skip, so a handler-side read of theirs is not audited.
+// code flow, documentation evidence packet and documentation findings,
+// generation lifecycle, Kubernetes, observability and work item reads) still
+// skip, so a handler-side read of theirs is not audited.
 const storeProbedReplayGap = "store-probed only: no handler probe drives its routes, so its " +
 	"production request shapes are not replayed"
 

@@ -74,16 +74,16 @@ func (w MutationWrite) Target() string { return w.pin.target }
 func (w MutationWrite) Reason() string { return w.pin.reason }
 
 // AppliedTo reports whether the pin exempts a write statement makes: the
-// statement scrubs, writes the pin's target, and holds its fragment.
+// statement scrubs, writes the pin's target, and holds its fragment at that
+// write's verb.
 func (w MutationWrite) AppliedTo(statement Statement) bool {
 	_, masked, err := scrub(statement.SQL)
 	if err != nil {
 		return false
 	}
 	writes, _, _ := writesOf(masked)
-	normalized := normalizeSpace(masked)
 	for _, write := range writes {
-		if pinnedWrite([]mutationWrite{w.pin}, normalized, write.target) {
+		if pinnedWrite([]mutationWrite{w.pin}, masked, write) {
 			return true
 		}
 	}

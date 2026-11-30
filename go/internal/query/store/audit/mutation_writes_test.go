@@ -148,3 +148,31 @@ func TestWriteRuleFindsEveryDMLForm(t *testing.T) {
 		t.Errorf("census: a write fragment was unresolved: %v", census.Unresolved)
 	}
 }
+
+// TestPinCoversOnlyTheWriteAtItsFragment is the seeded pair for the verb
+// position rule: a pin exempts the write whose statement starts with its
+// fragment, not every write to its target the statement makes. RED: a
+// statement that claims the key in a data-modifying CTE and then deletes from
+// the same table leaves the DELETE unresolved under the INSERT's pin. GREEN:
+// the INSERT alone passes under the pin, and a pin for the DELETE exempts it.
+func TestPinCoversOnlyTheWriteAtItsFragment(t *testing.T) {
+	t.Parallel()
+	const twoWrites = `WITH claimed AS (
+  INSERT INTO admin_replay_requests (idempotency_key, request_fingerprint, status, created_at)
+  VALUES ($1, $2, $3, $4) RETURNING idempotency_key)
+DELETE FROM admin_replay_requests WHERE idempotency_key = $5`
+	used := audit.ClassifyWithMutationWrites([]audit.MutationWrite{claimPin}, audit.Statement{SQL: twoWrites})
+	if !slices.ContainsFunc(used.Unresolved, func(reason string) bool {
+		return strings.Contains(reason, "(DELETE FROM admin_replay_requests)")
+	}) {
+		t.Errorf("RED: the INSERT's pin exempted the DELETE of the same target: unresolved %v", used.Unresolved)
+	}
+	if strings.Contains(strings.Join(used.Unresolved, "|"), "(INSERT INTO admin_replay_requests)") {
+		t.Errorf("GREEN: the pinned INSERT is unresolved: %v", used.Unresolved)
+	}
+	deletePin := audit.NewMutationWrite("DELETE FROM admin_replay_requests WHERE", "admin_replay_requests", "planted")
+	both := audit.ClassifyWithMutationWrites([]audit.MutationWrite{claimPin, deletePin}, audit.Statement{SQL: twoWrites})
+	if len(both.Unresolved) != 0 || len(both.Stores) != 0 {
+		t.Errorf("GREEN: both writes pinned gave stores %v unresolved %v, want none", both.Stores, both.Unresolved)
+	}
+}

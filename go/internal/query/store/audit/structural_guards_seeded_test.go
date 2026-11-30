@@ -178,3 +178,31 @@ func TestAuditCatchesTheCatalogLookupDeclaration(t *testing.T) {
 		t.Errorf("ingestion_scopes reached the store set without the entry: %v", storeSet(bare))
 	}
 }
+
+// TestAuditCatchesTheGenerationLifecycleScopeAnswer is the seeded pair for the
+// (freshness.generation_lifecycle, ingestion_scopes) structural answer. The
+// drilldown returns each generation's scope_kind, source_system,
+// collector_kind, current active generation id and is_active from the
+// ingestion_scopes row it joins, as freshness.changed_since reports its
+// resolved scope. RED: the declaration without read_table:ingestion_scopes
+// fails on the promoted read. GREEN: the matrix passes, and without the entry
+// the table never reaches the store set.
+func TestAuditCatchesTheGenerationLifecycleScopeAnswer(t *testing.T) {
+	const capability = "freshness.generation_lifecycle"
+	const token = audit.ReadTablePrefix + "ingestion_scopes"
+	used := probedOnce().used[capability]
+	if used.Structural["ingestion_scopes"] == "" {
+		t.Fatalf("no %s probe reads ingestion_scopes: structural reads %v", capability, used.Structural)
+	}
+	declared := declaredStores(t)[capability]
+	old := slices.DeleteFunc(slices.Clone(declared), func(store string) bool { return store == token })
+	if !slices.ContainsFunc(audit.UndeclaredFor(capability, old, used), func(v audit.Violation) bool { return v.Store == token }) {
+		t.Errorf("RED: the declaration %v without %s did not fail on it", old, token)
+	}
+	if got := audit.UndeclaredFor(capability, declared, used); len(got) != 0 {
+		t.Errorf("GREEN: the matrix declaration %v fails: %v", declared, got)
+	}
+	if bare := audit.PromoteStructuralWith(nil, capability, used); slices.Contains(storeSet(bare), token) {
+		t.Errorf("ingestion_scopes reached the store set without the entry: %v", storeSet(bare))
+	}
+}

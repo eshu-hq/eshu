@@ -69,6 +69,12 @@ var structuralAnswers = []structuralAnswer{
 		reason:     "the generation lifecycle drilldown lists scope_generations rows: they are the answer",
 	},
 	{
+		capability: "freshness.generation_lifecycle",
+		table:      "ingestion_scopes",
+		reason: "each drilldown row reports its scope's scope_kind, source_system, collector_kind, current active " +
+			"generation id and is_active, which listGenerationLifecycleQuery reads from the ingestion_scopes row it joins",
+	},
+	{
 		capability: "freshness.changed_since",
 		table:      "ingestion_scopes",
 		reason: "the changed-since response reports the resolved scope (scope_id, scope_kind, repository) and its " +

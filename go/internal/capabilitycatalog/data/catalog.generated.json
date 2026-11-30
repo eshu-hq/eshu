@@ -4869,7 +4869,8 @@
       "capability": "freshness.generation_lifecycle",
       "answering_stores": [
         "read_table:scope_generations",
-        "read_table:fact_work_items"
+        "read_table:fact_work_items",
+        "read_table:ingestion_scopes"
       ],
       "display_name": "Freshness Generation Lifecycle",
       "maturity": "general_availability",
