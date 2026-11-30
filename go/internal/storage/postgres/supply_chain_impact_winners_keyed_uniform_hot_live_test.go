@@ -100,14 +100,14 @@ func uniformHotBump(h *keyedHarness, prefix string, keys int) {
 	}
 }
 
-// TestSupplyChainImpactWinnersKeyedUniformHotDrainLive is the #11867
+// TestSupplyChainImpactWinnersResweepUniformHotDrainLive is the #11867
 // failing-first acceptance test: a binding uniform-hot front plus sustained
 // churn inflow must drain to zero. On current defaults the tick admits
 // budget/scannedPerIdent idents per tick while the inflow re-dirties at
 // least that many, so the depth stays flat and this test FAILS. Any lever
 // that raises admitted idents per tick (live-generation probe prune,
 // budget, or a cheaper probe) turns it GREEN.
-func TestSupplyChainImpactWinnersKeyedUniformHotDrainLive(t *testing.T) {
+func TestSupplyChainImpactWinnersResweepUniformHotDrainLive(t *testing.T) {
 	h := newKeyedHarness(t, "#11867 uniform-hot drain acceptance")
 	if uniformHotScannedPerIdent != 225 {
 		t.Fatalf("fixture density = %d scanned/ident, want 225 (>=200 copies/ident per ruling)", uniformHotScannedPerIdent)
@@ -155,13 +155,13 @@ func uniformHotTickAt(h *keyedHarness, budget int) (wall time.Duration, admitted
 	return time.Since(start), tick.ChunkIdentifiers, tick.ChunkScannedCopies, tick.ChunkKeptRows
 }
 
-// TestSupplyChainImpactWinnersKeyedUniformHotShimACostLive is Shim A (local
+// TestSupplyChainImpactWinnersResweepUniformHotShimACostLive is Shim A (local
 // leg): three budgeted ticks over one uniform-hot density give the
 // wall = F + c*scanned fit the budget-vs-guard decision rule needs. It
 // asserts the fit inputs are sane (binding ticks, positive slope) and logs
 // the series; the verdict (budget is/is not the lever) is computed from the
 // logged numbers, not asserted here.
-func TestSupplyChainImpactWinnersKeyedUniformHotShimACostLive(t *testing.T) {
+func TestSupplyChainImpactWinnersResweepUniformHotShimACostLive(t *testing.T) {
 	h := newKeyedHarness(t, "#11867 Shim A tick-cost curve")
 	seedUniformHotFront(h, "cost", 60)
 	// Budgets keep every tick binding (9/18/27 idents of 60, 225
@@ -180,11 +180,11 @@ func TestSupplyChainImpactWinnersKeyedUniformHotShimACostLive(t *testing.T) {
 	t.Logf("shimA: remaining depth=%d", h.pendingDepth())
 }
 
-// TestSupplyChainImpactWinnersKeyedUniformHotTop1VsFallbackLive is Shim B
+// TestSupplyChainImpactWinnersResweepUniformHotProbeABLive is Shim B
 // (local leg): the same density runs once under the pre-marker fallback
 // and once under the marker-gated TOP-1 text, proving which text ran via
 // the tick's ProbeVariant and logging both walls for the A/B.
-func TestSupplyChainImpactWinnersKeyedUniformHotTop1VsFallbackLive(t *testing.T) {
+func TestSupplyChainImpactWinnersResweepUniformHotProbeABLive(t *testing.T) {
 	h := newKeyedHarness(t, "#11867 Shim B probe A/B")
 	seedUniformHotFront(h, "ab", 24)
 
