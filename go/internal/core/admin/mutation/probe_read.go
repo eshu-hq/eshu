@@ -74,10 +74,18 @@ type ledgerRow struct {
 	Checksum string
 }
 
+// catalogSequence is a stub until the sequence read is implemented.
+type catalogSequence struct {
+	Schema string
+	Name   string
+	Usage  bool
+}
+
 // catalog is everything one probe read.
 type catalog struct {
 	Schemas    map[string]schemaState
 	Columns    []catalogColumn
+	Sequences  []catalogSequence
 	LedgerRead bool
 	Ledger     []ledgerRow
 }

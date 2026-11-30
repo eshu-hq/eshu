@@ -41,6 +41,8 @@ const (
 	// ObjectTable targets a table; the row carries the table and, except
 	// for a DELETE row, its columns.
 	ObjectTable ObjectKind = "table"
+	// ObjectSequence is a stub until the row kind is implemented.
+	ObjectSequence ObjectKind = "sequence"
 )
 
 // Grant is one privilege on one object, the unit a least-privilege role is

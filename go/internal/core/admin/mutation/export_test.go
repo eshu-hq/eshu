@@ -9,6 +9,7 @@ package mutation
 type (
 	Catalog           = catalog
 	CatalogColumn     = catalogColumn
+	CatalogSequence   = catalogSequence
 	SchemaState       = schemaState
 	LedgerRow         = ledgerRow
 	ExpectedMigration = expectedMigration

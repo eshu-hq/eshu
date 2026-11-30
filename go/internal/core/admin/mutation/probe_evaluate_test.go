@@ -26,6 +26,7 @@ func probedGrants(grants []mutation.Grant) []mutation.Grant {
 func compatibleCatalog() mutation.Catalog {
 	cat := mutation.Catalog{
 		Schemas:    map[string]mutation.SchemaState{"public": {Present: true, Usage: true}},
+		Sequences:  []mutation.CatalogSequence{{Schema: "public", Name: epochSequence, Usage: true}},
 		LedgerRead: true,
 	}
 	for _, s := range mutation.RelationShapes() {

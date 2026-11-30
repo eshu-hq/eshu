@@ -96,7 +96,7 @@ func TestSchemaProbeLive(t *testing.T) {
 			g := probed[unit.row]
 			t.Run("unit removed/"+name+"/"+unit.label(probed), func(t *testing.T) {
 				want := mutation.SchemaFinding{Kind: mutation.FindingPrivilegeMissing, Schema: g.Schema, Privilege: g.Privilege}
-				if g.Kind == mutation.ObjectTable {
+				if g.Kind != mutation.ObjectSchema {
 					want.Relation, want.Column = g.Table, unit.column
 				}
 				report := db.probeAs(t, withoutPrivilegeUnit(probed, g, unit.column), manifest)
@@ -113,6 +113,19 @@ func TestSchemaProbeLive(t *testing.T) {
 		if n := len(report.Findings); n != len(columnUnits(probedGrants(retire)))-1 {
 			t.Fatalf("no-grant role has %d findings, want one per privilege unit: %+v", n, report.Findings)
 		}
+	})
+
+	t.Run("sequence row", func(t *testing.T) {
+		manifest := []mutation.Grant{{Kind: mutation.ObjectSchema, Schema: "public", Privilege: mutation.PrivilegeUsage}, sequenceRow()}
+		requireFindings(t, db.probeAs(t, probedGrants(manifest), manifest), mutation.SchemaCompatible)
+		requireFindings(t, db.probeAs(t, mutation.SchemaProbeGrants(), manifest), mutation.SchemaIncompatible, mutation.SchemaFinding{
+			Kind: mutation.FindingPrivilegeMissing, Schema: "public", Relation: epochSequence, Privilege: mutation.PrivilegeUsage,
+		})
+		// A table is not a sequence, whatever the role holds on it.
+		asTable := sequenceRow()
+		asTable.Table = ledgerTable
+		requireFindings(t, db.probeAs(t, probedGrants(manifest), []mutation.Grant{manifest[0], asTable}), mutation.SchemaIncompatible,
+			mutation.SchemaFinding{Kind: mutation.FindingRelationMissing, Schema: "public", Relation: ledgerTable})
 	})
 
 	t.Run("table-level grants pass", func(t *testing.T) {
