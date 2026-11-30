@@ -51,8 +51,9 @@ var seededTables = map[string]string{
 // work; on the git scope an expired claimed container_image_identity reducer
 // row with its lease mirror, a content file, a TerraformResource content
 // entity (whose insert marks the repository infra-dirty), a reindex request,
-// a shared intent, a relationship generation, a consumption dirty mark and an
-// impact pass-state row.
+// a shared intent, a relationship generation and an impact pass-state row. It
+// plants no consumption dirty mark: the cascade's fact_records trigger writes
+// one per scope, as the table owner, and the purge deletes them.
 func (db *liveDatabase) seedRetirement(t *testing.T, p string) retirementSeed {
 	t.Helper()
 	now := time.Now().UTC()
@@ -78,7 +79,6 @@ VALUES ($1, $2, 'test', $3, $3, 'active', '{}'::jsonb)`, gen, sc.id, now)
 VALUES ($1, $2, $3, 'package_registry.package', $1, 'git', $1, $4, $4)`, sc.id+"-fact", sc.id, gen, now)
 		db.exec(`INSERT INTO package_registry_identity_keys (fact_id, scope_id, generation_id, ecosystem, package_name, package_id)
 VALUES ($1, $2, $3, 'npm', 'pkg', 'npm://pkg')`, sc.id+"-fact", sc.id, gen)
-		db.exec(`INSERT INTO package_manifest_consumption_key_dirty_scopes (scope_id) VALUES ($1) ON CONFLICT DO NOTHING`, sc.id)
 		for _, stage := range []string{"projector", "reducer"} {
 			db.exec(`INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, failure_message,
     created_at, updated_at)
