@@ -64,6 +64,16 @@ tests:
     class: postgres_ci
     reason: "#11666 disposable PostgreSQL least-privilege proof of the collector-failure read manifest: NewCollectorFailureReader under a role holding only CollectorFailureReadGrants answers ListTerminalFailures and ListTerminalFailureAcks exactly as core's configured store does under force_generic_plan, force_custom_plan and auto, including a hosted-sensitive acknowledgement of an extension-hosted instance; every one of the 26 column units is necessary under force_generic_plan; writes, actor_id_hash, configuration and the projection digest are denied; an enabled instance whose projection is not current fails the list closed, a disabled one lists nothing, and a hosted-sensitive acknowledgement of a not-current instance fails the acknowledgement read while a read of insensitive records is served; disposable bootstrapped database per test"
     runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/recover_generations_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11666 disposable PostgreSQL least-privilege proof of the admin recover-generations manifest: refinalize's manifest plus the shared ledger rows is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role, covering a fresh and a duplicate recovery, a key reused with other scopes or all_scopes, all_scopes, a replay-completed key refused on the shared ledger and the missing reason and key refusals with their exact audit reasons; every unit is necessary under force_generic_plan through the production store and recovery port in handler order; statements outside it are denied; a denied claim, refinalize, finalize or duplicate read each leave their documented state; eight concurrent posts of one key recover once; disposable bootstrapped database per test"
+    runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/refinalize_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11666 disposable PostgreSQL least-privilege proof of the admin refinalize manifest: the manifest, with its three table-level DELETE rows, is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto, including the EXCLUSIVE claim fence, the delta-active reindex watermark, the cascade delete and a convergent re-run; every column and table unit is necessary under force_generic_plan through core's recovery port with the seed left unchanged; statements outside it are denied; every INSERT, UPDATE and DELETE trigger on the tables it writes is accounted for against pg_trigger; a missing grant answers 500 with nothing changed; four concurrent posts converge with no deadlock; the skipped-scope and delta-active counters reach the host instruments; disposable bootstrapped database per test"
+    runner: live-postgres-readiness
   - file: go/internal/core/admin/mutation/reopen_live_test.go
     tag: ~
     class: postgres_ci
