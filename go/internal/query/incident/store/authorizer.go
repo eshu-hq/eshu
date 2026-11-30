@@ -25,7 +25,35 @@ import (
 // read. The incident anchor and the correlation edge live in different ingestion
 // scopes (the incident is in the PagerDuty scope; the edge is in the applied
 // Terraform-state scope), so the join is on the provider service id alone and
-// the optional $3 scope filter narrows only the incident anchor.
+// the optional $3 scope filter narrows only the incident anchor. The anchor is
+// fenced to rows the typed decode seam keeps
+// (incidentAnchorTypedDecodePredicate): a malformed granted-scope row
+// contributes no service id, so it cannot authorize a foreign anchor (#11853).
+//
+// incidentAnchorTypedDecodePredicate is the SQL mirror of the anchor's typed
+// decode seam (decodeIncidentContextIncident via decodeIncidentRecord): a row
+// the anchor selection would drop must not authorize a scoped read. It keeps
+// exactly the rows the Go decode keeps — a present (possibly empty) provider
+// and a major-1 schema version (empty normalizes to 1.0.0, and a dotless
+// version has no major per factschema.major) — while the identity branches of
+// the CTE already guarantee the provider_incident_id fallback the decode
+// applies. A payload that passes these checks but still fails decode (a
+// wrong-typed optional field) is dropped by the anchor selection, and the
+// store fails a scoped scope-less read closed on any such drop
+// (anchorDecodeDropFailsScopedRead). Keep the two in step:
+// TestDecodeIncidentContextIncidentAnchorDecodability pins the Go side,
+// TestResolveDurableIncidentRepositoriesQueryShape pins this text.
+const incidentAnchorTypedDecodePredicate = `
+      AND fact.payload->>'provider' IS NOT NULL
+      AND (
+          fact.schema_version = ''
+          OR (
+              strpos(fact.schema_version, '.') > 0
+              AND split_part(fact.schema_version, '.', 1) = '1'
+          )
+      )
+`
+
 const resolveDurableIncidentRepositoriesQuery = `
 WITH incident_service AS (
     SELECT DISTINCT fact.payload->'service'->>'id' AS provider_service_id
@@ -48,7 +76,7 @@ WITH incident_service AS (
       AND fact.fact_kind = 'incident.record'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
-      AND NULLIF(fact.payload->'service'->>'id', '') IS NOT NULL
+      AND NULLIF(fact.payload->'service'->>'id', '') IS NOT NULL` + incidentAnchorTypedDecodePredicate + `
 )
 SELECT DISTINCT correlation.payload->>'repository_id' AS repository_id
 FROM fact_records AS correlation

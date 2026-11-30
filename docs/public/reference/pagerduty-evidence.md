@@ -127,6 +127,11 @@ the service cannot read is not a rival answer, so:
 - two or more readable anchors are **ambiguous**, and the caller disambiguates
   with a `scope_id` drawn from the candidates.
 
+A scoped caller that omits `scope_id` is the exception: when any matched row
+fails decode, the read answers **not found** even beside a single readable
+anchor, because the survivor may come from a scope outside the grant (#11853).
+Naming the scope restores the rule above.
+
 The read is a bounded probe. If it comes back full and exactly one anchor
 decodes, another readable anchor may sit past the limit, so that case is
 reported ambiguous rather than answered with an incident that cannot be shown to

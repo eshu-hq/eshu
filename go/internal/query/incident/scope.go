@@ -5,6 +5,7 @@ package incident
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/incident/model"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -18,7 +19,10 @@ import (
 // whose durable owning repositories are all outside the grant — returns
 // not-found with no existence disclosure, so a scoped caller can never tell an
 // out-of-grant incident apart from one that does not exist. Shared, admin, and
-// local callers are unscoped and skip this boundary entirely.
+// local callers are unscoped and skip this boundary entirely. A second check
+// after the read re-resolves with the selected anchor's scope
+// (authorizeScopedIncidentContextSelection), so the pre-read decision and the
+// served row share one scope (#11853).
 
 // authorizeScopedIncidentContext reports whether the request may proceed to the
 // incident-context store read. It returns true for unscoped (shared/admin/local)
@@ -55,6 +59,50 @@ func (h *IncidentHandler) authorizeScopedIncidentContext(
 		provider,
 		providerIncidentID,
 		scopeID,
+	)
+	if err != nil {
+		writeIncidentReadFailure(w, r, err, incidentContextAuthorizationFailedMessage)
+		return false
+	}
+	for _, repositoryID := range repositories {
+		if access.AllowsRepositoryID(repositoryID) {
+			return true
+		}
+	}
+	h.writeScopedIncidentContextNotFound(w, r)
+	return false
+}
+
+// authorizeScopedIncidentContextSelection rechecks the served anchor's scope
+// against the durable edge (#11853). The pre-read check authorizes through
+// the scope filter the caller named — or, when scope_id is omitted, through
+// any matching scope — while the anchor selection may serve a row from a
+// different scope after dropping malformed rows. Re-resolving with the
+// selected anchor's scope binds both decisions to the same row: the read
+// proceeds only when the anchor's own scope correlates to a granted
+// repository. Unscoped callers and callers who named the anchor's scope skip
+// the second resolve; every denial writes the same not-found envelope.
+func (h *IncidentHandler) authorizeScopedIncidentContextSelection(
+	w http.ResponseWriter,
+	r *http.Request,
+	filter model.IncidentContextFilter,
+	snapshot model.IncidentContextSnapshot,
+) bool {
+	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
+	if !access.Scoped() || strings.TrimSpace(filter.ScopeID) != "" {
+		return true
+	}
+	if h.Authorizer == nil {
+		// A scoped token reached a route that cannot resolve the durable edge.
+		// Fail closed rather than serving an unauthorized incident.
+		h.writeScopedIncidentContextNotFound(w, r)
+		return false
+	}
+	repositories, err := h.Authorizer.ResolveDurableIncidentRepositories(
+		r.Context(),
+		filter.Provider,
+		filter.ProviderIncidentID,
+		snapshot.Incident.ScopeID,
 	)
 	if err != nil {
 		writeIncidentReadFailure(w, r, err, incidentContextAuthorizationFailedMessage)

@@ -37,6 +37,7 @@ type recordingIncidentRepositoryAuthorizer struct {
 	repositories       []string
 	err                error
 	called             bool
+	calls              int
 	provider           string
 	providerIncidentID string
 	scopeID            string
@@ -49,6 +50,7 @@ func (a *recordingIncidentRepositoryAuthorizer) ResolveDurableIncidentRepositori
 	scopeID string,
 ) ([]string, error) {
 	a.called = true
+	a.calls++
 	a.provider = provider
 	a.providerIncidentID = providerIncidentID
 	a.scopeID = scopeID
@@ -251,5 +253,126 @@ func assertNoIncidentIdentifierLeak(t *testing.T, body []byte) {
 	}
 	if envelope.Error.Details != nil {
 		t.Fatalf("not-found envelope leaked details: %#v", envelope.Error.Details)
+	}
+}
+
+// scopeSensitiveIncidentRepositoryAuthorizer resolves durable repositories per
+// scope, so a test can admit the pre-read authorization through one scope and
+// deny the selected anchor's scope.
+type scopeSensitiveIncidentRepositoryAuthorizer struct {
+	byScope map[string][]string
+	calls   []string
+}
+
+func (a *scopeSensitiveIncidentRepositoryAuthorizer) ResolveDurableIncidentRepositories(
+	_ context.Context,
+	_ string,
+	_ string,
+	scopeID string,
+) ([]string, error) {
+	a.calls = append(a.calls, scopeID)
+	return a.byScope[scopeID], nil
+}
+
+// TestIncidentContextScopedForeignAnchorScopeDeniedAfterRead is the #11853
+// handler regression: the pre-read authorization admits the incident, but the
+// store serves an anchor from a foreign scope. The selected anchor's scope is
+// passed back through the authorizer, so the scoped caller gets not-found
+// instead of the foreign incident.
+func TestIncidentContextScopedForeignAnchorScopeDeniedAfterRead(t *testing.T) {
+	t.Parallel()
+
+	store := &recordingIncidentContextStore{
+		snapshot: model.IncidentContextSnapshot{
+			Query: model.IncidentContextQuery{
+				Provider:           "pagerduty",
+				ProviderIncidentID: "PABC123",
+				Limit:              6,
+			},
+			Incident: model.IncidentContextIncident{
+				Provider:           "pagerduty",
+				ProviderIncidentID: "PABC123",
+				ScopeID:            "pd:foreign",
+				Title:              "foreign incident",
+				Service:            model.IncidentContextReference{ID: "P-FOREIGN", Summary: "foreign-service"},
+				EvidenceFactID:     "incident-fact-foreign",
+			},
+		},
+	}
+	authorizer := &scopeSensitiveIncidentRepositoryAuthorizer{byScope: map[string][]string{
+		"":           {"repo-team-a"},
+		"pd:foreign": {"repo-owner-x"},
+	}}
+	handler := &IncidentHandler{Context: store, Authorizer: authorizer, Profile: querycontract.ProfileProduction}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/incidents/PABC123/context?limit=5", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	req = req.WithContext(auth.ContextWithAuthContext(req.Context(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		TenantID:             "tenant-a",
+		WorkspaceID:          "workspace-a",
+		AllowedRepositoryIDs: []string{"repo-team-a"},
+	}))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if got, want := rec.Code, http.StatusNotFound; got != want {
+		t.Fatalf("status = %d, want %d; body = %s", got, want, rec.Body.String())
+	}
+	if len(authorizer.calls) != 2 || authorizer.calls[1] != "pd:foreign" {
+		t.Fatalf("authorizer scopes = %v, want the pre-read check and the anchor-scope recheck", authorizer.calls)
+	}
+	if body := rec.Body.String(); strings.Contains(body, "incident-fact-foreign") || strings.Contains(body, "foreign incident") {
+		t.Fatalf("denial leaked the foreign incident: %s", body)
+	}
+	assertNoIncidentIdentifierLeak(t, rec.Body.Bytes())
+}
+
+// TestIncidentContextScopedExplicitScopeSkipsAnchorRecheck pins that a scoped
+// caller who names scope_id pays for one authorization: the pre-read check
+// already bound that scope, so the served anchor needs no second resolve.
+func TestIncidentContextScopedExplicitScopeSkipsAnchorRecheck(t *testing.T) {
+	t.Parallel()
+
+	store := &recordingIncidentContextStore{
+		snapshot: model.IncidentContextSnapshot{
+			Query: model.IncidentContextQuery{
+				Provider:           "pagerduty",
+				ProviderIncidentID: "PABC123",
+				ScopeID:            "pd-prod",
+				Limit:              6,
+			},
+			Incident: model.IncidentContextIncident{
+				Provider:           "pagerduty",
+				ProviderIncidentID: "PABC123",
+				ScopeID:            "pd-prod",
+				Service:            model.IncidentContextReference{ID: "P-SVC", Summary: "checkout-api"},
+				EvidenceFactID:     "incident-fact",
+			},
+		},
+	}
+	authorizer := &recordingIncidentRepositoryAuthorizer{repositories: []string{"repo-team-a"}}
+	handler := &IncidentHandler{Context: store, Authorizer: authorizer, Profile: querycontract.ProfileProduction}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/incidents/PABC123/context?scope_id=pd-prod&limit=5", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	req = req.WithContext(auth.ContextWithAuthContext(req.Context(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		TenantID:             "tenant-a",
+		WorkspaceID:          "workspace-a",
+		AllowedRepositoryIDs: []string{"repo-team-a"},
+	}))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if got, want := rec.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d; body = %s", got, want, rec.Body.String())
+	}
+	if authorizer.calls != 1 {
+		t.Fatalf("authorizer calls = %d, want exactly the pre-read check", authorizer.calls)
 	}
 }
