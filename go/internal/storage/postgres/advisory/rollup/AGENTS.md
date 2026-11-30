@@ -24,12 +24,13 @@
 - Never place triggers on `fact_records`; dirty capture belongs only to the
   lightweight `ingestion_scopes` and `scope_generations` triggers in migration
   375.
-- Keep each `fact_records` probe in `RecomputeKeysQuery` and
+- Keep each batch `fact_records` scan in `RecomputeKeysQuery` and
   `ExpandNormsFromActiveFactsSQL` inside an `AS MATERIALIZED` CTE using an
   `OFFSET 0` `LATERAL` single-key/norm lookup before joining `ingestion_scopes`
   and `scope_generations` (#11857); flattening those joins or using a bare
   `= ANY($1)` on an un-analyzed expression index regresses to active-scope or
-  broad `fact_kind` scans.
+  broad `fact_kind` scans (the `winner_has_package` `EXISTS` stays a correlated
+  single-row probe by design and must not rejoin `ingestion_scopes`).
 
 ## Verification
 
