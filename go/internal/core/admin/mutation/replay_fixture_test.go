@@ -179,11 +179,21 @@ func (r adminReply) duplicate() bool { b, _ := r.body["duplicate"].(bool); retur
 
 func (r adminReply) number(field string) int { n, _ := r.body[field].(float64); return int(n) }
 
-// postAdmin posts body to route as the shared principal. It never calls
-// t.Fatal, so it is safe from goroutines.
+// postAdmin posts body to route as the shared principal with no
+// Idempotency-Key header. It never calls t.Fatal, so it is safe from
+// goroutines.
 func postAdmin(mux *http.ServeMux, route string, body map[string]any) adminReply {
+	return postKeyed(mux, route, "", body)
+}
+
+// postKeyed is postAdmin with an Idempotency-Key header; an empty key sends
+// none. It never calls t.Fatal, so it is safe from goroutines.
+func postKeyed(mux *http.ServeMux, route, key string, body map[string]any) adminReply {
 	payload, _ := json.Marshal(body)
 	req := httptest.NewRequest(http.MethodPost, route, strings.NewReader(string(payload)))
+	if key != "" {
+		req.Header.Set(idempotencyKeyHeader, key)
+	}
 	req = req.WithContext(query.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
@@ -204,6 +214,12 @@ func requireReply(t *testing.T, what string, got adminReply, want int) adminRepl
 // concurrentPosts posts the same body n times at once and returns the
 // replies.
 func concurrentPosts(mux *http.ServeMux, route string, body map[string]any, n int) []adminReply {
+	return concurrentKeyedPosts(mux, route, "", body, n)
+}
+
+// concurrentKeyedPosts is concurrentPosts with an Idempotency-Key header on
+// every post; an empty key sends none.
+func concurrentKeyedPosts(mux *http.ServeMux, route, key string, body map[string]any, n int) []adminReply {
 	replies := make([]adminReply, n)
 	start := make(chan struct{})
 	var wg sync.WaitGroup
@@ -212,7 +228,7 @@ func concurrentPosts(mux *http.ServeMux, route string, body map[string]any, n in
 		go func() {
 			defer wg.Done()
 			<-start
-			replies[i] = postAdmin(mux, route, body)
+			replies[i] = postKeyed(mux, route, key, body)
 		}()
 	}
 	close(start)
@@ -224,18 +240,25 @@ func concurrentPosts(mux *http.ServeMux, route string, body map[string]any, n in
 // every other one is a 409 or a duplicate 200. It returns the winner.
 func requireOneFreshWinner(t *testing.T, replies []adminReply) adminReply {
 	t.Helper()
+	return requireOneFreshWinnerAt(t, replies, http.StatusOK)
+}
+
+// requireOneFreshWinnerAt is requireOneFreshWinner for a route whose
+// success status is success (reindex answers 202).
+func requireOneFreshWinnerAt(t *testing.T, replies []adminReply, success int) adminReply {
+	t.Helper()
 	var fresh []adminReply
 	for _, r := range replies {
 		switch {
-		case r.code == http.StatusOK && !r.duplicate():
+		case r.code == success && !r.duplicate():
 			fresh = append(fresh, r)
-		case r.code == http.StatusOK, r.code == http.StatusConflict:
+		case r.code == success, r.code == http.StatusConflict:
 		default:
-			t.Fatalf("concurrent post answered %d (%s), want 200 or 409", r.code, r.raw)
+			t.Fatalf("concurrent post answered %d (%s), want %d or 409", r.code, r.raw, success)
 		}
 	}
 	if len(fresh) != 1 {
-		t.Fatalf("concurrent posts with one key gave %d fresh 200s, want 1: %+v", len(fresh), replies)
+		t.Fatalf("concurrent posts with one key gave %d fresh %ds, want 1: %+v", len(fresh), success, replies)
 	}
 	return fresh[0]
 }

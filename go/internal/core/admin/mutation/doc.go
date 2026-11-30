@@ -13,10 +13,14 @@
 // CollectorFailuresAcknowledge, mounted by
 // MountCollectorFailuresAcknowledge; Replay, mounted by MountReplay;
 // Reopen, mounted by MountReopen; Refinalize, mounted by MountRefinalize;
-// and RecoverGenerations, mounted by MountRecoverGenerations. Replay, Reopen
-// and RecoverGenerations claim the request's idempotency_key on the shared
-// admin_replay_requests ledger, so their manifests carry its rows and a key
-// one of them used answers 409 on the others. Refinalize and
+// RecoverGenerations, mounted by MountRecoverGenerations; Backfill, mounted
+// by MountBackfill; DeadLetter, mounted by MountDeadLetter; Skip, mounted by
+// MountSkip; and Reindex, mounted by MountReindex. Replay, Reopen and
+// RecoverGenerations claim the mandatory body idempotency_key on the shared
+// admin_replay_requests ledger. Backfill, DeadLetter, Skip and Reindex take
+// an optional Idempotency-Key header and claim it on the same ledger only
+// when a request sends it. All seven manifests carry the ledger rows, and a
+// key one request used answers 409 on any other. Refinalize and
 // RecoverGenerations run core's one refinalize transaction; Refinalize
 // claims no key and appends no audit event.
 // AuditAppendGrants is the manifest of the separate audit role that appends
@@ -66,8 +70,10 @@
 //
 // Mounts compose core's admin handler and guard unchanged. A nil mux is an
 // error. A nil Deps.DB still mounts the route, which then answers 503 to a
-// shared principal ("admin store not configured", or "recovery handler not
-// configured" on the two refinalize routes); a missing or non-shared auth
+// shared principal ("admin store not configured", "recovery handler not
+// configured" on the two refinalize routes, and "reindex handler not
+// configured" or "repository reindex handler not configured" on the reindex
+// route, after core validates the body); a missing or non-shared auth
 // context is refused by the
 // guard before any SQL or audit append. A nil Deps.Audit turns audit off, as
 // in core; a typed-nil appender pointer panics at request time. A missing

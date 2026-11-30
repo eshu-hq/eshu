@@ -54,6 +54,16 @@ tests:
     class: postgres_ci
     reason: "#11666 disposable PostgreSQL least-privilege proof of the governance audit-append manifest: an insert and its ON CONFLICT replay succeed under force_generic_plan, force_custom_plan and auto; every column unit is necessary under force_generic_plan; reads of other columns, UPDATE and DELETE are denied; disposable bootstrapped database per test"
     runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/backfill_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11666 disposable PostgreSQL least-privilege proof of the admin backfill manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role, keyless and keyed; every column unit is necessary under force_generic_plan through the production store; statements outside it are denied; no write trigger on the tables it writes; ledger rows serve only the keyed path; a missing operation grant or a missing finalize grant answers 500 and strands the key in_progress; eight concurrent posts of one key apply it once; disposable bootstrapped database per test"
+    runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/dead_letter_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11666 disposable PostgreSQL least-privilege proof of the admin dead-letter manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role, keyless and keyed; every column unit is necessary under force_generic_plan through the production store; statements outside it, including a table lock on fact_work_items, are denied; every write trigger on the tables it writes is accounted for against pg_trigger; ledger rows serve only the keyed path; a missing operation grant or a missing finalize grant answers 500 and strands the key in_progress; eight concurrent posts of one key apply it once; disposable bootstrapped database per test"
+    runner: live-postgres-readiness
   - file: go/internal/core/admin/mutation/probe_live_test.go
     tag: ~
     class: postgres_ci
@@ -74,6 +84,11 @@ tests:
     class: postgres_ci
     reason: "#11666 disposable PostgreSQL least-privilege proof of the admin refinalize manifest: the manifest, with its three table-level DELETE rows, is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto, including the EXCLUSIVE claim fence, the delta-active reindex watermark, the cascade delete and a convergent re-run; every column and table unit is necessary under force_generic_plan through core's recovery port with the seed left unchanged; statements outside it are denied; every INSERT, UPDATE and DELETE trigger on the tables it writes is accounted for against pg_trigger; a missing grant answers 500 with nothing changed; four concurrent posts converge with no deadlock; the skipped-scope and delta-active counters reach the host instruments; disposable bootstrapped database per test"
     runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/reindex_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11666 disposable PostgreSQL least-privilege proof of the admin reindex manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role, for the fleet and the repository watermark, keyless and keyed; every column unit is necessary under force_generic_plan through the production store; statements outside it are denied; no write trigger on the tables it writes; ledger rows serve only the keyed path; a denied reindex leaves the fleet watermark unmoved; a missing operation grant or a missing finalize grant answers 500 and strands the key in_progress; eight concurrent posts of one key apply it once; disposable bootstrapped database per test"
+    runner: live-postgres-readiness
   - file: go/internal/core/admin/mutation/reopen_live_test.go
     tag: ~
     class: postgres_ci
@@ -93,6 +108,11 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#11666 disposable PostgreSQL regeneration of the schema probe's expected relation shapes: reads every manifest column type through the production catalog reader on a freshly bootstrapped schema and compares the rendered table byte for byte with the committed generated file; disposable bootstrapped database per test"
+    runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/skip_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11666 disposable PostgreSQL least-privilege proof of the admin skip manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role, keyless and keyed, and a keyless skip reads no generation; every column unit is necessary under force_generic_plan through the production store; statements outside it, including a table lock on fact_work_items, are denied; every write trigger on the tables it writes is accounted for against pg_trigger; ledger rows serve only the keyed path; a missing operation grant or a missing finalize grant answers 500 and strands the key in_progress; eight concurrent posts of one key apply it once; disposable bootstrapped database per test"
     runner: live-postgres-readiness
   - file: go/internal/query/active_generation_dependency_count_live_test.go
     tag: ~

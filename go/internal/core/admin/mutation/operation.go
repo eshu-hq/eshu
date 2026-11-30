@@ -51,6 +51,10 @@ var operations = []Operation{
 		Audits: true,
 		Grants: recoverGenerationsGrants,
 	},
+	{ID: Backfill, Method: "POST", Path: "/api/v0/admin/backfill", Audits: true, Grants: backfillGrants},
+	{ID: DeadLetter, Method: "POST", Path: "/api/v0/admin/dead-letter", Audits: true, Grants: deadLetterGrants},
+	{ID: Skip, Method: "POST", Path: "/api/v0/admin/skip", Audits: true, Grants: skipGrants},
+	{ID: Reindex, Method: "POST", Path: "/api/v0/admin/reindex", Audits: true, Grants: reindexGrants},
 }
 
 // Operations returns every operation with a proven manifest, in stable

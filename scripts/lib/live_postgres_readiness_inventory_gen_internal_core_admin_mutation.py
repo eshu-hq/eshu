@@ -13,6 +13,12 @@ TABLE = {
         "go/internal/core/admin/mutation/audit_append_live_test.go": (
             "TestAuditAppendLeastPrivilegeLive",
         ),
+        "go/internal/core/admin/mutation/backfill_live_test.go": (
+            "TestBackfillLeastPrivilegeLive",
+        ),
+        "go/internal/core/admin/mutation/dead_letter_live_test.go": (
+            "TestDeadLetterLeastPrivilegeLive",
+        ),
         "go/internal/core/admin/mutation/probe_live_test.go": (
             "TestSchemaProbeLive",
         ),
@@ -25,6 +31,9 @@ TABLE = {
         "go/internal/core/admin/mutation/refinalize_live_test.go": (
             "TestRefinalizeLeastPrivilegeLive",
         ),
+        "go/internal/core/admin/mutation/reindex_live_test.go": (
+            "TestReindexLeastPrivilegeLive",
+        ),
         "go/internal/core/admin/mutation/reopen_live_test.go": (
             "TestReopenLeastPrivilegeLive",
         ),
@@ -36,6 +45,9 @@ TABLE = {
         ),
         "go/internal/core/admin/mutation/shapes_live_test.go": (
             "TestRelationShapesRegenerateLive",
+        ),
+        "go/internal/core/admin/mutation/skip_live_test.go": (
+            "TestSkipLeastPrivilegeLive",
         ),
     },
 }

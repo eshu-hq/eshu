@@ -36,6 +36,10 @@ func TestOperationsListsOnlyProvenOperations(t *testing.T) {
 		{mutation.Reopen, "reopen", "/api/v0/admin/reopen", true},
 		{mutation.Refinalize, "refinalize", "/api/v0/admin/refinalize", false},
 		{mutation.RecoverGenerations, "recover_generations", "/api/v0/admin/recover-generations", true},
+		{mutation.Backfill, "backfill", "/api/v0/admin/backfill", true},
+		{mutation.DeadLetter, "dead_letter", "/api/v0/admin/dead-letter", true},
+		{mutation.Skip, "skip", "/api/v0/admin/skip", true},
+		{mutation.Reindex, "reindex", "/api/v0/admin/reindex", true},
 	}
 	ops := mutation.Operations()
 	if len(ops) != len(want) {

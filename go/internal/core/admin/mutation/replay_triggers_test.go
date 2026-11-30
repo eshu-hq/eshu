@@ -55,8 +55,10 @@ const (
 
 // No operation moves a row out of claimed or running: replay takes
 // dead_letter and failed rows to pending, reopen takes succeeded rows to
-// pending, and refinalize's upsert updates only a projector row. That leaves
-// the three WHEN clauses below unsatisfiable.
+// pending, refinalize's upsert updates only a projector row, dead-letter
+// takes dead_letter and failed rows to dead_letter, and skip takes pending,
+// retrying and failed rows to dead_letter. That leaves the three WHEN
+// clauses below unsatisfiable.
 var factWorkItemsCommonExemptions = map[string]triggerExemption{
 	"fact_work_items.fact_work_items_container_image_identity_claim_epoch_advance": {kind: exemptColumns},
 	"fact_work_items.fact_work_items_cross_scope_completion":                       {kind: exemptWhen, def: crossScopeCompletionDef},
@@ -99,6 +101,19 @@ var refinalizeTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, 
 	"fact_work_items.fact_work_items_require_provenance_edge_identity_update": {kind: exemptWhen, def: requireProvenanceUpdateDef},
 	"fact_work_items.fact_work_items_require_provenance_edge_identity_insert": {kind: exemptWhen, def: requireProvenanceInsertDef},
 })
+
+// deadLetterSkipTriggerExemptions: dead-letter and skip update only
+// fact_work_items, and both set status to dead_letter, outside the
+// provenance update trigger's WHEN list (pending, retrying, claimed,
+// running). Neither inserts into fact_work_items.
+var deadLetterSkipTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, map[string]triggerExemption{
+	"fact_work_items.fact_work_items_require_provenance_edge_identity_update": {kind: exemptWhen, def: requireProvenanceUpdateDef},
+})
+
+// noTriggerExemptions: backfill writes fact_backfill_requests and reindex
+// writes runtime_ingester_control and repository_reindex_requests; with
+// admin_replay_requests, none of them has a write trigger.
+var noTriggerExemptions = map[string]triggerExemption{}
 
 func withExemptions(base, extra map[string]triggerExemption) map[string]triggerExemption {
 	out := maps.Clone(base)

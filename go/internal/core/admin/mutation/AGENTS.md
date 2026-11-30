@@ -9,10 +9,12 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 2. `grant.go` — the `Grant` row and what `Grant.Statement` refuses.
 3. `operation.go` — the registry.
 4. `retire_unclaimed.go`, `acknowledge.go`, `replay.go`, `reopen.go`,
-   `refinalize.go`, `recover_generations.go` — the mounts and their
-   manifests; `replay_ledger.go` — the `admin_replay_requests` rows replay,
-   reopen and recover_generations share; `reader.go` — the collector-failure
-   reader and its manifest.
+   `refinalize.go`, `recover_generations.go`, `backfill.go`,
+   `dead_letter.go`, `skip.go`, `reindex.go` — the mounts and their
+   manifests; `replay_ledger.go` — the `admin_replay_requests` rows every
+   keyed operation shares; `reader.go` — the collector-failure reader and
+   its manifest; `header-keyed-operations.md` — the four header-keyed
+   manifests and their residuals.
 5. `probe.go`, `probe_read.go`, `probe_evaluate.go` — the schema probe:
    surface, its only SQL, and the pure evaluation.
 6. `go/internal/query/admin/mutation_mounts.go` — the guarded mounts this
@@ -51,8 +53,28 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   reads every `EXCLUDED` column, so SELECT on all 11 acknowledgement columns,
   `reason` and `actor_id_hash` included, is measured as necessary. Do not
   rewrite core's upsert to hide them. The reader never holds `actor_id_hash`.
-- **Idempotency key stays mandatory.** The ledger-backed routes require the
-  body `idempotency_key`; a mount never relaxes it.
+- **Idempotency key rules stay core's.** Replay, reopen and
+  recover_generations require the body `idempotency_key`. Backfill,
+  dead_letter, skip and reindex take an optional `Idempotency-Key` header
+  and run no ledger statement without it. A mount never relaxes, requires,
+  or strips either one.
+- **The header-keyed manifests are column-level only.** Backfill,
+  dead_letter, skip and reindex hold no table-level privilege, no DELETE
+  row and no lock authority; none of them opens a transaction or takes
+  `LOCK TABLE`.
+- **Reindex is the only payload reader.** Its `ingestion_scopes` SELECT
+  names `payload` because core's catalog matcher reads it. A hermetic test
+  in `header_key_test.go` fails if any other row reads a payload column.
+- **Keyed skip reads the generation.** A keyed skip resolves the selector
+  and its active generation before the claim, so its manifest holds
+  `scope_generations` SELECT and `ingestion_scopes(active_generation_id)`.
+  A keyless skip needs neither; the live proof shows both directions.
+- **The four header-keyed live proofs are enrolled like their siblings.**
+  Their files carry the `//eshu:readiness` marker, and the generated
+  ledger rows replay them in the scheduled `live-postgres-readiness`
+  workflow. The required `go-core` job runs all 14 mutation live proofs on
+  every PR through `scripts/run-coreserve-live-consumer.sh`. Regenerate
+  with `scripts/generate-live-postgres-readiness.py`; never hand-edit.
 - **The registry lists only proven operations.** Add an operation together
   with its live least-privilege scenario. Never add a placeholder row: an
   empty manifest reads as "needs nothing".
@@ -86,17 +108,18 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   attempt trigger's rows look unneeded.
 - **Account for triggers.** A new INSERT or UPDATE trigger on a table a
   manifest writes turns the trigger-accounting test red. Reassess the
-  manifest; do not edit the expected set by hand. Replay, reopen,
-  refinalize and recover_generations use `requireWriteTriggersAccounted`,
+  manifest; do not edit the expected set by hand. Every operation except
+  the retire and the acknowledgement uses `requireWriteTriggersAccounted`,
   which also covers INSERT triggers, and DELETE triggers for a DELETE row,
   and takes catalog-checked exemptions (definer, columns, when, fires) for
   triggers that need no privilege. A columns exemption never covers a
   trigger reached through INSERT or DELETE. Change a pinned trigger text or body
   hash only after reassessing the manifest against the new definition.
-- **The ledger rows are shared.** Replay, reopen and recover_generations
-  append the same `replayLedgerGrants`. Change them in one place, and only
-  with all three live proofs green; the necessity scenario must claim one key twice, because
-  three SELECT units serve only the duplicate read.
+- **The ledger rows are shared.** Replay, reopen, recover_generations,
+  backfill, dead_letter, skip and reindex append the same
+  `replayLedgerGrants`. Change them in one place, and only with all seven
+  live proofs green; the necessity scenario must claim one key twice,
+  because three SELECT units serve only the duplicate read.
 - **Two refinalize roles.** recover_generations is
   `slices.Concat(refinalizeGrants, replayLedgerGrants)`; never append onto
   `refinalizeGrants` in place. The refinalize role holds no ledger row.
