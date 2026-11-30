@@ -100,6 +100,25 @@ WHERE work_item_id = $1
   AND stage = 'reducer'
 `
 
+// workloadMaterializationDeadLetteredQuery checks read-only whether the stable
+// workload_materialization work item is currently in status = 'dead_letter'
+// (#11874). Filtering on status = 'dead_letter' with (scope_id, generation_id)
+// aligns with fact_work_items_dead_letter_poison_idx while work_item_id = $1
+// anchors on the primary key.
+const workloadMaterializationDeadLetteredQuery = `
+SELECT 1
+FROM fact_work_items
+WHERE work_item_id = $1
+  AND scope_id = $2
+  AND generation_id = $3
+  AND stage = 'reducer'
+  AND domain = 'workload_materialization'
+  AND status = 'dead_letter'
+LIMIT 1
+`
+
+var _ reducer.WorkloadMaterializationDeadLetterChecker = ReducerQueue{}
+
 const countInFlightReducerWorkByDomainQuery = `
 SELECT COUNT(*)
 FROM fact_work_items
@@ -224,12 +243,10 @@ func (q ReducerQueue) ReplayWorkloadMaterialization(
 // ReplayWorkloadMaterializationOutcome schedules the same replay as
 // [ReducerQueue.ReplayWorkloadMaterialization] and reports the closed outcome.
 // A terminally superseded stable item reports
-// [reducer.WorkloadMaterializationReplaySuperseded]: no UPDATE matches it and
-// the enqueue conflicts on the stable identity, so the queue will never run it.
-// The store does not say whether that is owed. The repo-dependency runner
-// decides: it skips only a retired generation and fails closed on the active
-// one (#7670). Every other unscheduled state, including a dead-lettered item or
-// a missing row after an enqueue conflict, reports
+// [reducer.WorkloadMaterializationReplaySuperseded]; a dead-lettered stable
+// item reports [reducer.WorkloadMaterializationReplayDeadLettered] (#11874);
+// every other unscheduled state, including a failed item or a missing row
+// after an enqueue conflict, reports
 // [reducer.WorkloadMaterializationReplayNotScheduled].
 func (q ReducerQueue) ReplayWorkloadMaterializationOutcome(
 	ctx context.Context,
@@ -331,9 +348,66 @@ func (q ReducerQueue) workloadMaterializationReplayOutcome(
 		return reducer.WorkloadMaterializationReplayScheduled, nil
 	case "superseded":
 		return reducer.WorkloadMaterializationReplaySuperseded, nil
+	case "dead_letter":
+		return reducer.WorkloadMaterializationReplayDeadLettered, nil
 	default:
 		return reducer.WorkloadMaterializationReplayNotScheduled, nil
 	}
+}
+
+// IsWorkloadMaterializationDeadLettered checks read-only whether the stable
+// workload-materialization work item for (scopeID, generationID, entityKey) is
+// currently in status = 'dead_letter' without scheduling or mutating the row
+// (#11874).
+func (q ReducerQueue) IsWorkloadMaterializationDeadLettered(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	entityKey string,
+) (bool, error) {
+	if err := q.validateDB(); err != nil {
+		return false, err
+	}
+	if strings.TrimSpace(scopeID) == "" {
+		return false, errors.New("workload materialization dead-letter check scope id is required")
+	}
+	if strings.TrimSpace(generationID) == "" {
+		return false, errors.New("workload materialization dead-letter check generation id is required")
+	}
+	if strings.TrimSpace(entityKey) == "" {
+		return false, errors.New("workload materialization dead-letter check entity key is required")
+	}
+
+	intent := runtime.ReducerIntent{
+		ScopeID:      scopeID,
+		GenerationID: generationID,
+		Domain:       reducer.DomainWorkloadMaterialization,
+		EntityKey:    entityKey,
+		Reason:       workloadMaterializationReplayReason,
+		SourceSystem: "reducer",
+	}
+	workItemID := reducerWorkItemID(intent)
+
+	rows, err := q.database.QueryContext(ctx, workloadMaterializationDeadLetteredQuery, workItemID, scopeID, generationID)
+	if err != nil {
+		return false, fmt.Errorf("check dead-lettered workload materialization work item: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return false, fmt.Errorf("iterate dead-lettered workload materialization work item: %w", err)
+		}
+		return false, nil
+	}
+	var marker int
+	if err := rows.Scan(&marker); err != nil {
+		return false, fmt.Errorf("scan dead-lettered workload materialization work item: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("iterate dead-lettered workload materialization work item: %w", err)
+	}
+	return true, nil
 }
 
 // ReplayCrossplaneSatisfiedByMaterialization schedules one target Claim

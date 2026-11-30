@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -125,4 +127,170 @@ func repoDependencyLeaseQuarantineReason(err error) string {
 		return "heartbeat_lost"
 	}
 	return "cycle_error"
+}
+
+// repoDependencyDeadLetterCooldown remembers one acceptance unit temporarily
+// skipped in selection because its active-generation workload_materialization
+// item is dead-lettered (#11874). Storing the unit's accepted generation
+// signature lets a newer accepted generation clear the cooldown immediately
+// without waiting for until to expire.
+type repoDependencyDeadLetterCooldown struct {
+	until               time.Time
+	generationSignature string
+}
+
+func (r *RepoDependencyProjectionRunner) isDeadLetterDeferred(
+	acceptanceUnitID string,
+	generationSignature string,
+	now time.Time,
+) bool {
+	if len(r.deadLetterCooldowns) == 0 {
+		return false
+	}
+	entry, ok := r.deadLetterCooldowns[acceptanceUnitID]
+	if !ok {
+		return false
+	}
+	if !now.Before(entry.until) || (generationSignature != "" && entry.generationSignature != "" && entry.generationSignature != generationSignature) {
+		delete(r.deadLetterCooldowns, acceptanceUnitID)
+		return false
+	}
+	return true
+}
+
+func (r *RepoDependencyProjectionRunner) markDeadLetterDeferred(
+	acceptanceUnitID string,
+	generationSignature string,
+	now time.Time,
+) {
+	if r.deadLetterCooldowns == nil {
+		r.deadLetterCooldowns = make(map[string]repoDependencyDeadLetterCooldown)
+	}
+	for unitID, entry := range r.deadLetterCooldowns {
+		if !now.Before(entry.until) {
+			delete(r.deadLetterCooldowns, unitID)
+		}
+	}
+	r.deadLetterCooldowns[acceptanceUnitID] = repoDependencyDeadLetterCooldown{
+		until:               now.Add(r.Config.deadLetterCooldown()),
+		generationSignature: generationSignature,
+	}
+}
+
+func (r *RepoDependencyProjectionRunner) clearDeadLetterDeferred(acceptanceUnitID string) {
+	delete(r.deadLetterCooldowns, acceptanceUnitID)
+}
+
+func (r *RepoDependencyProjectionRunner) deferDeadLetteredAcceptanceUnit(
+	ctx context.Context,
+	acceptanceUnitID string,
+	request workloadMaterializationReplayRequest,
+	now time.Time,
+	rows []sharedintent.Row,
+) {
+	r.markDeadLetterDeferred(acceptanceUnitID, repoDependencyUnitGenerationSignature(rows), now)
+	r.recordRepoDependencyDeadLetterDeferred(ctx, acceptanceUnitID, request)
+}
+
+// findDeadLetteredWorkloadRequest checks read-only whether any active-generation
+// workload_materialization target for rows is already in status = 'dead_letter'
+// without scheduling a replay (#11874). Retired generations are skipped cleanly
+// so #7670 retirement drain still proceeds.
+func (r *RepoDependencyProjectionRunner) findDeadLetteredWorkloadRequest(
+	ctx context.Context,
+	rows []sharedintent.Row,
+	freshness *repoDependencyGenerationFreshness,
+) (*workloadMaterializationReplayRequest, error) {
+	checker, ok := r.WorkloadMaterializationReplayer.(WorkloadMaterializationDeadLetterChecker)
+	if !ok {
+		return nil, nil
+	}
+	requests := repoDependencyDeadLetterProbeRequests(rows)
+	for _, request := range requests {
+		retired, err := freshness.retired(ctx, request.scopeID, request.generationID)
+		if err != nil {
+			return nil, err
+		}
+		if retired {
+			continue
+		}
+		deadLettered, err := checker.IsWorkloadMaterializationDeadLettered(
+			ctx, request.scopeID, request.generationID, request.entityKey,
+		)
+		if err != nil {
+			return nil, fmt.Errorf(
+				"check dead-lettered workload materialization for scope %q generation %q entity %q: %w",
+				request.scopeID, request.generationID, request.entityKey, err,
+			)
+		}
+		if !deadLettered {
+			continue
+		}
+		retiredNow, err := freshness.retiredNow(ctx, request.scopeID, request.generationID)
+		if err != nil {
+			return nil, err
+		}
+		if retiredNow {
+			// Retired generations are not dead-letter-blocked; let
+			// dropRetiredFenceRequests record the single inactive_generation
+			// skip when the unit projects.
+			continue
+		}
+		deferred := request
+		return &deferred, nil
+	}
+	return nil, nil
+}
+
+func repoDependencyDeadLetterProbeRequests(rows []sharedintent.Row) []workloadMaterializationReplayRequest {
+	seen := make(map[string]struct{}, len(rows))
+	requests := make([]workloadMaterializationReplayRequest, 0, len(rows))
+	for _, row := range rows {
+		scopeID := strings.TrimSpace(row.ScopeID)
+		generationID := strings.TrimSpace(row.GenerationID)
+		entityKey := repoDependencyReplayEntityKey(row)
+		if scopeID == "" || generationID == "" || entityKey == "" {
+			continue
+		}
+		key := scopeID + "\x00" + generationID + "\x00" + entityKey
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		requests = append(requests, workloadMaterializationReplayRequest{
+			scopeID:      scopeID,
+			generationID: generationID,
+			entityKey:    entityKey,
+		})
+	}
+	sort.Slice(requests, func(i, j int) bool {
+		if requests[i].scopeID != requests[j].scopeID {
+			return requests[i].scopeID < requests[j].scopeID
+		}
+		if requests[i].generationID != requests[j].generationID {
+			return requests[i].generationID < requests[j].generationID
+		}
+		return requests[i].entityKey < requests[j].entityKey
+	})
+	return requests
+}
+
+func repoDependencyUnitGenerationSignature(rows []sharedintent.Row) string {
+	seen := make(map[string]struct{}, len(rows))
+	keys := make([]string, 0, len(rows))
+	for _, row := range rows {
+		scopeID := strings.TrimSpace(row.ScopeID)
+		generationID := strings.TrimSpace(row.GenerationID)
+		if scopeID == "" || generationID == "" {
+			continue
+		}
+		key := scopeID + "\x00" + generationID
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return strings.Join(keys, "\x01")
 }

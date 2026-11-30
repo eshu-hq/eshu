@@ -461,3 +461,32 @@ func (r *RepoDependencyProjectionRunner) recordRepoDependencyGenerationAnomaly(
 		)
 	}
 }
+
+// recordRepoDependencyDeadLetterDeferred counts and logs one active-generation
+// acceptance unit deferred because its target workload-materialization work
+// item is in status = 'dead_letter' (#11874). Only that unit is deferred and
+// the partition lease is released cleanly without quarantine.
+func (r *RepoDependencyProjectionRunner) recordRepoDependencyDeadLetterDeferred(
+	ctx context.Context,
+	acceptanceUnitID string,
+	request workloadMaterializationReplayRequest,
+) {
+	if r.Instruments != nil && r.Instruments.RepoDependencyGenerationAnomalies != nil {
+		r.Instruments.RepoDependencyGenerationAnomalies.Add(
+			context.WithoutCancel(ctx), 1,
+			metric.WithAttributes(telemetry.AttrReason(telemetry.RepoDependencyAnomalyDeadLetteredItemOnActiveGeneration)),
+		)
+	}
+	if r.Logger != nil {
+		r.Logger.WarnContext(
+			ctx, "repo dependency acceptance unit deferred: active-generation workload materialization is dead-lettered",
+			slog.String("acceptance_unit_id", acceptanceUnitID),
+			log.ScopeID(request.scopeID),
+			log.GenerationID(request.generationID),
+			log.Domain(reducercontract.DomainRepoDependency),
+			slog.String("entity_key", request.entityKey),
+			slog.String(telemetry.MetricDimensionReason, telemetry.RepoDependencyAnomalyDeadLetteredItemOnActiveGeneration),
+			telemetry.PhaseAttr(telemetry.PhaseReduction),
+		)
+	}
+}

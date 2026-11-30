@@ -64,9 +64,10 @@ func TestRepoDependencyRunsOnFencedReplayCountsSupersededItemOnActiveGeneration(
 }
 
 // TestRepoDependencyRunsOnFencedReplayCountsDeadLetteredItemAsUnscheduled pins
-// the other half of the split: a fenced replay that reports anything but
-// scheduled or superseded (a dead-lettered stable item here) keeps counting
-// as unscheduled_fenced_replay_on_active_generation and fails closed.
+// the generic unscheduled branch: a fenced replay that reports generic
+// WorkloadMaterializationReplayNotScheduled (such as a failed or missing item)
+// keeps counting as unscheduled_fenced_replay_on_active_generation and fails
+// closed with a lease quarantine (#11874 separates proven dead_letter items).
 func TestRepoDependencyRunsOnFencedReplayCountsDeadLetteredItemAsUnscheduled(t *testing.T) {
 	t.Parallel()
 

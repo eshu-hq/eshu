@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package reducer //nolint:filelength // 524 lines (base 458): the #7853 absent-acceptance accumulation, drain closure, and cap-rescan in selectAcceptanceUnitWork close over the scan loop's locals; extracting them would split one scan's progress proof across files.
+package reducer
 
 import (
 	"context"
@@ -82,6 +82,13 @@ type RepoDependencyProjectionRunner struct {
 	// rather than once per poll. Each fixed shard copies the runner and owns
 	// its own flag; only the runner's own goroutine touches it.
 	leaseContended bool
+
+	// deadLetterCooldowns remembers acceptance units deferred because their
+	// active-generation workload_materialization item is dead-lettered (#11874),
+	// so selection rotates past them without stalling healthy repositories or
+	// re-probing Postgres on every cycle. Owned exclusively by this runner's
+	// goroutine; runRepoDependencyProjection clears it on each shard copy.
+	deadLetterCooldowns map[string]repoDependencyDeadLetterCooldown
 }
 
 // Run drains repo-dependency work until the context is canceled.
@@ -309,24 +316,13 @@ func (r *RepoDependencyProjectionRunner) quarantineLease(err error) error {
 	return &repoDependencyLeaseQuarantineError{delay: r.Config.leaseTTL(), cause: err}
 }
 
-func repoDependencyNeedsRetract(rows []sharedintent.Row, staleIDs []string) bool {
-	if len(staleIDs) > 0 {
-		return true
-	}
-	for _, row := range rows {
-		action := strings.TrimSpace(repoDependencyPayloadString(row, "action"))
-		if action == "delete" || action == "retract" {
-			return true
-		}
-	}
-	return false
-}
-
 func (r *RepoDependencyProjectionRunner) selectAcceptanceUnitWork(ctx context.Context, now time.Time) (string, int, []string, error) {
 	scanLimit := r.Config.batchLimit()
 	if scanLimit > maxRepoDependencyAcceptanceScanLimit {
 		scanLimit = maxRepoDependencyAcceptanceScanLimit
 	}
+	freshness := r.newGenerationFreshness()
+	skippedThisScan := make(map[string]struct{})
 
 	// absentRows accumulates the pending rows skipped for absent acceptance
 	// across widen rounds, keyed by intent id. The #7853 drain below marks
@@ -388,6 +384,7 @@ func (r *RepoDependencyProjectionRunner) selectAcceptanceUnitWork(ctx context.Co
 		}
 
 		acceptedByUnit := make(map[string]bool, len(pending))
+		acceptedRowsByUnit := make(map[string][]sharedintent.Row, len(pending))
 		order := make([]string, 0, len(pending))
 		for _, row := range pending {
 			unitID, ok := repoDependencyAcceptanceUnitID(row)
@@ -415,20 +412,42 @@ func (r *RepoDependencyProjectionRunner) selectAcceptanceUnitWork(ctx context.Co
 			}
 			if strings.TrimSpace(row.GenerationID) == strings.TrimSpace(acceptedGeneration) {
 				acceptedByUnit[unitID] = true
+				acceptedRowsByUnit[unitID] = append(acceptedRowsByUnit[unitID], row)
 			}
 		}
 
+		deferredUnits := 0
 		for _, unitID := range order {
-			if acceptedByUnit[unitID] {
-				// Drain the generation-gone orphans scanned on the way to
-				// this unit before returning it; a drain error fails the
-				// cycle rather than dropping or keeping rows.
-				_, kept, err := drainAbsent()
-				if err != nil {
-					return "", 0, nil, err
-				}
-				return unitID, absentDrained, kept, nil
+			if !acceptedByUnit[unitID] {
+				continue
 			}
+			if _, skipped := skippedThisScan[unitID]; skipped {
+				deferredUnits++
+				continue
+			}
+			acceptedRows := acceptedRowsByUnit[unitID]
+			if r.isDeadLetterDeferred(unitID, repoDependencyUnitGenerationSignature(acceptedRows), now) {
+				deferredUnits++
+				continue
+			}
+			deferredReq, err := r.findDeadLetteredWorkloadRequest(ctx, acceptedRows, freshness)
+			if err != nil {
+				return "", 0, nil, err
+			}
+			if deferredReq != nil {
+				r.deferDeadLetteredAcceptanceUnit(ctx, unitID, *deferredReq, now, acceptedRows)
+				skippedThisScan[unitID] = struct{}{}
+				deferredUnits++
+				continue
+			}
+			// Drain the generation-gone orphans scanned on the way to
+			// this unit before returning it; a drain error fails the
+			// cycle rather than dropping or keeping rows.
+			_, kept, err := drainAbsent()
+			if err != nil {
+				return "", 0, nil, err
+			}
+			return unitID, absentDrained, kept, nil
 		}
 
 		if len(pending) < scanLimit {
@@ -444,15 +463,19 @@ func (r *RepoDependencyProjectionRunner) selectAcceptanceUnitWork(ctx context.Co
 			// At the cap with absent rows, drain the generation-gone subset
 			// and rescan instead of erroring: the drained window advancing
 			// is progress, and the healthy unit past it becomes selectable.
-			// Only a cap with nothing newly drainable still errors; the
-			// per-call (not cumulative) count is what proves progress and
-			// keeps a torn-write backlog from rescanning forever.
-			newlyDrained, _, err := drainAbsent()
+			// Only a cap with nothing newly drainable and no dead-letter
+			// deferred units still errors; the per-call (not cumulative)
+			// count proves progress and keeps a torn-write backlog from
+			// rescanning forever.
+			newlyDrained, kept, err := drainAbsent()
 			if err != nil {
 				return "", 0, nil, err
 			}
 			if len(newlyDrained) > 0 {
 				continue
+			}
+			if deferredUnits > 0 {
+				return "", absentDrained, kept, nil
 			}
 			return "", 0, nil, fmt.Errorf(
 				"repo dependency acceptance scan reached cap (%d) before locating accepted work",
@@ -466,83 +489,4 @@ func (r *RepoDependencyProjectionRunner) selectAcceptanceUnitWork(ctx context.Co
 		}
 		scanLimit = nextLimit
 	}
-}
-
-func (r *RepoDependencyProjectionRunner) loadAllAcceptanceUnitIntents(
-	ctx context.Context,
-	reader RepoDependencyProjectionIntentReader,
-	acceptanceUnitID string,
-) ([]sharedintent.Row, error) {
-	limit := r.Config.batchLimit()
-	if limit > maxRepoDependencyAcceptanceScanLimit {
-		limit = maxRepoDependencyAcceptanceScanLimit
-	}
-	for {
-		rows, err := reader.ListAcceptanceUnitDomainIntents(ctx, acceptanceUnitID, reducercontract.DomainRepoDependency, limit)
-		if err != nil {
-			return nil, fmt.Errorf("list repo dependency acceptance intents: %w", err)
-		}
-		if len(rows) < limit {
-			return rows, nil
-		}
-		if limit >= maxRepoDependencyAcceptanceScanLimit {
-			return nil, fmt.Errorf(
-				"repo dependency acceptance intent scan reached cap (%d) for unit %q",
-				maxRepoDependencyAcceptanceScanLimit,
-				acceptanceUnitID,
-			)
-		}
-		nextLimit := limit * 2
-		if nextLimit > maxRepoDependencyAcceptanceScanLimit {
-			nextLimit = maxRepoDependencyAcceptanceScanLimit
-		}
-		limit = nextLimit
-	}
-}
-
-func (r *RepoDependencyProjectionRunner) retractRepo(ctx context.Context, rows []sharedintent.Row) (int, error) {
-	retractRows := buildRepoDependencyRetractRows(sharedintent.UniqueRepositoryIDs(rows))
-	if len(retractRows) == 0 {
-		return 0, nil
-	}
-	sources := repoDependencyEvidenceSources(rows)
-	for _, source := range sources {
-		if err := r.EdgeWriter.RetractEdges(ctx, reducercontract.DomainRepoDependency, retractRows, source); err != nil {
-			return 0, fmt.Errorf("retract repo dependency edges for %s: %w", source, err)
-		}
-	}
-	return len(retractRows) * len(sources), nil
-}
-
-func (r *RepoDependencyProjectionRunner) writeActiveRows(ctx context.Context, rows []sharedintent.Row) (int, int, error) {
-	groups := groupRepoDependencyUpsertRows(rows)
-	if len(groups) == 0 {
-		return 0, 0, nil
-	}
-
-	sources := make([]string, 0, len(groups))
-	for source := range groups {
-		sources = append(sources, source)
-	}
-	sort.Strings(sources)
-
-	writtenRows := 0
-	for _, source := range sources {
-		group := groups[source]
-		if len(group) == 0 {
-			continue
-		}
-		// #5984: this handler has no unroutable-intent sink wired, so the write
-		// report is deliberately discarded here and the rejected rows remain
-		// visible only through the writer's WARN and
-		// eshu_dp_shared_edge_unroutable_rows_total counter. That is unchanged
-		// behaviour for this path, not a new loss -- but it IS a remaining gap,
-		// and the compile-forced report is what makes it visible instead of
-		// implicit. Wiring the sink here needs this handler's own proof.
-		if _, err := r.EdgeWriter.WriteEdges(ctx, reducercontract.DomainRepoDependency, group, source); err != nil {
-			return 0, 0, fmt.Errorf("write repo dependency edges for %s: %w", source, err)
-		}
-		writtenRows += len(group)
-	}
-	return writtenRows, len(sources), nil
 }

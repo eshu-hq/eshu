@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package reducer //nolint:filelength // 538 lines (base 477): the #7853 unit-level absent-acceptance drain and mark-count WARN live in processAcceptanceUnit next to the batch they mark; extracting them would split one unit's mark path across files.
+package reducer
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -91,45 +90,17 @@ func (r *RepoDependencyProjectionRunner) processAcceptanceUnit(
 	}
 
 	result.LeaseAcquired = true
-	writtenRows := 0
 	writtenGroups := 0
 	if len(active) > 0 {
-		freshness := r.newGenerationFreshness()
-		ready, replayRequests, replayDuration, err := r.ensureRunsOnWorkloadReadiness(ctx, active, freshness)
-		result.ReplayDurationSeconds = replayDuration.Seconds()
-		result.ReplayRequests = replayRequests
+		var deferred bool
+		result, writtenGroups, deferred, err = r.projectActiveAcceptanceRows(
+			ctx, now, acceptanceUnitID, rows, active, staleIDs, result, cycleStart,
+		)
 		if err != nil {
 			return result, active, writtenGroups, err
 		}
-		if !ready {
-			result.BlockedReadiness = 1
-			r.recordRepoDependencyWorkloadReadinessBlocked(ctx, acceptanceUnitID, cycleStart)
+		if deferred {
 			return result, nil, writtenGroups, nil
-		}
-		if repoDependencyNeedsRetract(rows, staleIDs) {
-			retractStart := time.Now()
-			retractedRows, err := r.retractRepo(ctx, active)
-			result.RetractDurationSeconds = time.Since(retractStart).Seconds()
-			if err != nil {
-				return result, active, writtenGroups, err
-			}
-			result.RetractedRows = retractedRows
-		}
-		r.recordInactiveAcceptedGenerationRows(ctx, active, freshness)
-		writeStart := time.Now()
-		writtenRows, writtenGroups, err = r.writeActiveRows(ctx, active)
-		result.WriteDurationSeconds = time.Since(writeStart).Seconds()
-		if err != nil {
-			return result, active, writtenGroups, err
-		}
-		result.UpsertedRows = writtenRows
-		if r.WorkloadMaterializationReplayer != nil {
-			replayRequests, replayDuration, err := r.replayWorkloadMaterializationAfterWrite(ctx, active, freshness)
-			result.ReplayDurationSeconds += replayDuration.Seconds()
-			result.ReplayRequests += replayRequests
-			if err != nil {
-				return result, active, writtenGroups, err
-			}
 		}
 	}
 	// #7736 F5 drain-forced-retract marker: a pure-drain cycle (nothing
@@ -180,6 +151,7 @@ func (r *RepoDependencyProjectionRunner) processAcceptanceUnit(
 			)
 		}
 	}
+	r.clearDeadLetterDeferred(acceptanceUnitID)
 	result.ProcessedIntents = len(processedIDs)
 	result.ProcessingDurationSeconds = time.Since(cycleStart).Seconds()
 	return result, active, writtenGroups, nil
@@ -314,96 +286,6 @@ func errRepoDependencyFencedReplayNotScheduled(request workloadMaterializationFe
 	)
 }
 
-// repoDependencyGenerationFreshness answers, for one acceptance-unit cycle,
-// whether a scope generation is still the scope's active generation (#7670).
-// The acceptance row the runner reads is written once and not rewritten when
-// recover-generations retires the generation, so an accepted generation can
-// name a retired one and its workload replay is then nothing to replay.
-//
-// It wraps [GenerationFreshnessCheck], the runtime's own guard: an unknown
-// scope, or a scope with no active generation whose generation row still
-// exists and is not terminal, reads as current (a missing row is retired,
-// #7427), and a newer pending
-// generation reports [reducercontract.GenerationNotYetActiveError], which is
-// not retired because the replay is still owed once it activates. Any other
-// lookup error is returned and fails the cycle closed. Answers are cached per
-// scope generation for this cycle only: the value is built per cycle, so a
-// scope that activates a new generation between cycles is re-checked.
-type repoDependencyGenerationFreshness struct {
-	check GenerationFreshnessCheck
-	cache map[string]bool
-	// skipped records the replay requests already counted as skipped this
-	// cycle, so a RUNS_ON row's fenced and plain request for the same scope,
-	// generation and entity count once.
-	skipped map[string]bool
-}
-
-func (r *RepoDependencyProjectionRunner) newGenerationFreshness() *repoDependencyGenerationFreshness {
-	return &repoDependencyGenerationFreshness{
-		check:   r.GenerationFreshness,
-		cache:   make(map[string]bool),
-		skipped: make(map[string]bool),
-	}
-}
-
-// firstSkip reports whether the request has not yet been counted as skipped
-// this cycle, and marks it counted.
-func (f *repoDependencyGenerationFreshness) firstSkip(request workloadMaterializationReplayRequest) bool {
-	if f == nil {
-		return true
-	}
-	key := request.scopeID + "\x00" + request.generationID + "\x00" + request.entityKey
-	if f.skipped[key] {
-		return false
-	}
-	f.skipped[key] = true
-	return true
-}
-
-// retired reports whether the generation is no longer active, using the cycle
-// cache. A nil check never reports retired, so every request stays on the
-// replayer and fails closed when it cannot be scheduled.
-func (f *repoDependencyGenerationFreshness) retired(
-	ctx context.Context,
-	scopeID, generationID string,
-) (bool, error) {
-	if f == nil || f.check == nil {
-		return false, nil
-	}
-	key := scopeID + "\x00" + generationID
-	if retired, ok := f.cache[key]; ok {
-		return retired, nil
-	}
-	return f.retiredNow(ctx, scopeID, generationID)
-}
-
-// retiredNow runs the check without reading the cache and refreshes the cache
-// with the answer. It re-checks a generation whose replay just reported a
-// superseded stable item, so a supersede that landed after the first check is
-// not reported as an active-generation failure.
-func (f *repoDependencyGenerationFreshness) retiredNow(
-	ctx context.Context,
-	scopeID, generationID string,
-) (bool, error) {
-	if f == nil || f.check == nil {
-		return false, nil
-	}
-	key := scopeID + "\x00" + generationID
-	current, err := f.check(ctx, scopeID, generationID)
-	if err != nil {
-		if errors.Is(err, reducercontract.ErrGenerationNotYetActive) {
-			f.cache[key] = false
-			return false, nil
-		}
-		return false, fmt.Errorf(
-			"check generation freshness for scope %q generation %q for workload materialization replay: %w",
-			scopeID, generationID, err,
-		)
-	}
-	f.cache[key] = !current
-	return !current, nil
-}
-
 // dropRetiredFenceRequests removes the fenced replay requests whose generation
 // is no longer the scope's active generation, counting each as skipped.
 func (r *RepoDependencyProjectionRunner) dropRetiredFenceRequests(
@@ -472,44 +354,61 @@ func (r *RepoDependencyProjectionRunner) recordInactiveAcceptedGenerationRows(
 // the stored fence and leaves the succeeded verdict alone, while a pure
 // non-RUNS_ON change still re-materializes workload instead of stranding a
 // stale verdict (#10972). Retired generations are dropped before any replay,
-// and a replay the queue cannot schedule fails the cycle closed.
+// active-generation dead-lettered items defer only this unit (#11874), and
+// any other unscheduled active replay fails the cycle closed.
 func (r *RepoDependencyProjectionRunner) replayWorkloadMaterializationAfterWrite(
 	ctx context.Context,
 	active []sharedintent.Row,
 	freshness *repoDependencyGenerationFreshness,
-) (int, time.Duration, error) {
+) (int, time.Duration, *workloadMaterializationReplayRequest, error) {
 	replayStart := time.Now()
 	fenceRequests, err := repoDependencyFenceRequests(active)
 	if err != nil {
-		return 0, 0, fmt.Errorf("replay workload materialization after repo dependency projection: %w", err)
+		return 0, 0, nil, fmt.Errorf("replay workload materialization after repo dependency projection: %w", err)
 	}
 	fenceRequests, err = r.dropRetiredFenceRequests(ctx, fenceRequests, freshness)
 	if err != nil {
-		return 0, 0, fmt.Errorf("replay workload materialization after repo dependency projection: %w", err)
+		return 0, 0, nil, fmt.Errorf("replay workload materialization after repo dependency projection: %w", err)
 	}
-	replayRequests, err := r.replayWorkloadMaterializationForFence(ctx, fenceRequests, freshness)
+	replayRequests, deferredReq, err := r.replayWorkloadMaterializationForFence(ctx, fenceRequests, freshness)
 	if err != nil {
-		return replayRequests, time.Since(replayStart), fmt.Errorf("replay workload materialization after repo dependency projection: %w", err)
+		return replayRequests, time.Since(replayStart), nil, fmt.Errorf("replay workload materialization after repo dependency projection: %w", err)
 	}
-	return replayRequests, time.Since(replayStart), nil
+	return replayRequests, time.Since(replayStart), deferredReq, nil
 }
 
 func (r *RepoDependencyProjectionRunner) replayWorkloadMaterializationForFence(
 	ctx context.Context,
 	requests []workloadMaterializationFenceRequest,
 	freshness *repoDependencyGenerationFreshness,
-) (int, error) {
+) (int, *workloadMaterializationReplayRequest, error) {
 	replayer, ok := r.WorkloadMaterializationReplayer.(WorkloadMaterializationFenceReplayer)
 	if !ok {
-		return 0, fmt.Errorf("repo dependency RUNS_ON workload replayer does not support readiness fences")
+		return 0, nil, fmt.Errorf("repo dependency RUNS_ON workload replayer does not support readiness fences")
 	}
 	for i, request := range requests {
 		outcome, err := replayWorkloadMaterializationFenceRequest(ctx, replayer, request)
 		if err != nil {
-			return i + 1, err
+			return i + 1, nil, err
 		}
 		switch outcome {
 		case WorkloadMaterializationReplayScheduled:
+		case WorkloadMaterializationReplayDeadLettered:
+			// A dead-lettered stable item on a retired generation has nothing
+			// left to replay (#7670). On an active generation defer only this
+			// acceptance unit without quarantining the partition lease (#11874).
+			retiredNow, err := freshness.retiredNow(ctx, request.scopeID, request.generationID)
+			if err != nil {
+				return i + 1, nil, err
+			}
+			if retiredNow {
+				if freshness.firstSkip(request.workloadMaterializationReplayRequest) {
+					r.recordRepoDependencyReplaySkipped(ctx, request.workloadMaterializationReplayRequest, true)
+				}
+				continue
+			}
+			deferred := request.workloadMaterializationReplayRequest
+			return i + 1, &deferred, nil
 		case WorkloadMaterializationReplaySuperseded:
 			// A superseded stable item is nothing to replay only when the
 			// generation is retired. Re-check, because a supersede can land
@@ -519,25 +418,25 @@ func (r *RepoDependencyProjectionRunner) replayWorkloadMaterializationForFence(
 			// fail closed.
 			skipped, err := r.skipFencedReplayIfRetired(ctx, freshness, request, telemetry.RepoDependencyAnomalySupersededItemOnActiveGeneration)
 			if err != nil {
-				return i + 1, err
+				return i + 1, nil, err
 			}
 			if skipped {
 				continue
 			}
-			return i + 1, errRepoDependencyFencedReplayNotScheduled(request)
+			return i + 1, nil, errRepoDependencyFencedReplayNotScheduled(request)
 		default:
 			// Any other unscheduled replay keeps failing: re-check, skip
 			// when retired, else count it under the fenced reason and fail
 			// closed.
 			skipped, err := r.skipFencedReplayIfRetired(ctx, freshness, request, telemetry.RepoDependencyAnomalyUnscheduledFencedReplayOnActiveGeneration)
 			if err != nil {
-				return i + 1, err
+				return i + 1, nil, err
 			}
 			if skipped {
 				continue
 			}
-			return i + 1, errRepoDependencyFencedReplayNotScheduled(request)
+			return i + 1, nil, errRepoDependencyFencedReplayNotScheduled(request)
 		}
 	}
-	return len(requests), nil
+	return len(requests), nil, nil
 }

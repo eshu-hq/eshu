@@ -7,9 +7,12 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
@@ -35,6 +38,7 @@ func runRepoDependencyProjection(ctx context.Context, runner *RepoDependencyProj
 	)
 	for workerID := range workers {
 		worker := *runner
+		worker.deadLetterCooldowns = nil
 		worker.Config.Workers = 1
 		worker.Config.PartitionID = workerID
 		worker.Config.PartitionCount = workers
@@ -196,4 +200,96 @@ func ifaRepoDependencyAcceptanceShard(acceptanceUnitID string, shardCount int) i
 	hasher := fnv.New32a()
 	_, _ = hasher.Write([]byte(acceptanceUnitID))
 	return int(hasher.Sum32() % uint32(shardCount)) // #nosec G115 -- bounded: shardCount is workers > 1 (early return above), so the modulo result fits int
+}
+
+func repoDependencyNeedsRetract(rows []sharedintent.Row, staleIDs []string) bool {
+	if len(staleIDs) > 0 {
+		return true
+	}
+	for _, row := range rows {
+		action := strings.TrimSpace(repoDependencyPayloadString(row, "action"))
+		if action == "delete" || action == "retract" {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *RepoDependencyProjectionRunner) loadAllAcceptanceUnitIntents(
+	ctx context.Context,
+	reader RepoDependencyProjectionIntentReader,
+	acceptanceUnitID string,
+) ([]sharedintent.Row, error) {
+	limit := r.Config.batchLimit()
+	if limit > maxRepoDependencyAcceptanceScanLimit {
+		limit = maxRepoDependencyAcceptanceScanLimit
+	}
+	for {
+		rows, err := reader.ListAcceptanceUnitDomainIntents(ctx, acceptanceUnitID, reducercontract.DomainRepoDependency, limit)
+		if err != nil {
+			return nil, fmt.Errorf("list repo dependency acceptance intents: %w", err)
+		}
+		if len(rows) < limit {
+			return rows, nil
+		}
+		if limit >= maxRepoDependencyAcceptanceScanLimit {
+			return nil, fmt.Errorf(
+				"repo dependency acceptance intent scan reached cap (%d) for unit %q",
+				maxRepoDependencyAcceptanceScanLimit,
+				acceptanceUnitID,
+			)
+		}
+		nextLimit := limit * 2
+		if nextLimit > maxRepoDependencyAcceptanceScanLimit {
+			nextLimit = maxRepoDependencyAcceptanceScanLimit
+		}
+		limit = nextLimit
+	}
+}
+
+func (r *RepoDependencyProjectionRunner) retractRepo(ctx context.Context, rows []sharedintent.Row) (int, error) {
+	retractRows := buildRepoDependencyRetractRows(sharedintent.UniqueRepositoryIDs(rows))
+	if len(retractRows) == 0 {
+		return 0, nil
+	}
+	sources := repoDependencyEvidenceSources(rows)
+	for _, source := range sources {
+		if err := r.EdgeWriter.RetractEdges(ctx, reducercontract.DomainRepoDependency, retractRows, source); err != nil {
+			return 0, fmt.Errorf("retract repo dependency edges for %s: %w", source, err)
+		}
+	}
+	return len(retractRows) * len(sources), nil
+}
+
+func (r *RepoDependencyProjectionRunner) writeActiveRows(ctx context.Context, rows []sharedintent.Row) (int, int, error) {
+	groups := groupRepoDependencyUpsertRows(rows)
+	if len(groups) == 0 {
+		return 0, 0, nil
+	}
+
+	sources := make([]string, 0, len(groups))
+	for source := range groups {
+		sources = append(sources, source)
+	}
+	sort.Strings(sources)
+
+	writtenRows := 0
+	for _, source := range sources {
+		group := groups[source]
+		if len(group) == 0 {
+			continue
+		}
+		// #5984: this handler has no unroutable-intent sink wired, so the write
+		// report is deliberately discarded here and the rejected rows remain
+		// visible only through the writer's WARN and
+		// eshu_dp_shared_edge_unroutable_rows_total counter. That is unchanged
+		// behaviour for this path, not a new loss -- but it IS a remaining gap,
+		// and the compile-forced report is what makes it visible instead of
+		// implicit. Wiring the sink here needs this handler's own proof.
+		if _, err := r.EdgeWriter.WriteEdges(ctx, reducercontract.DomainRepoDependency, group, source); err != nil {
+			return 0, 0, fmt.Errorf("write repo dependency edges for %s: %w", source, err)
+		}
+		writtenRows += len(group)
+	}
+	return writtenRows, len(sources), nil
 }

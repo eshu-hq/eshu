@@ -322,28 +322,29 @@ func (r *RepoDependencyProjectionRunner) ensureRunsOnWorkloadReadiness(
 	ctx context.Context,
 	rows []sharedintent.Row,
 	freshness *repoDependencyGenerationFreshness,
-) (bool, int, time.Duration, error) {
+) (bool, int, time.Duration, *workloadMaterializationReplayRequest, error) {
 	runsOn := repoDependencyRunsOnRows(rows)
 	if len(runsOn) == 0 {
-		return true, 0, 0, nil
+		return true, 0, 0, nil, nil
 	}
 	if r.WorkloadReadinessPrefetch == nil {
-		return false, 0, 0, fmt.Errorf("repo dependency RUNS_ON workload readiness prefetch is required")
+		return false, 0, 0, nil, fmt.Errorf("repo dependency RUNS_ON workload readiness prefetch is required")
 	}
 	requests, err := repoDependencyFenceRequests(runsOn)
 	if err != nil {
-		return false, 0, 0, err
+		return false, 0, 0, nil, err
 	}
 	// A retired generation never materializes workloads, so no fenced replay
 	// can publish its readiness and waiting on it would hold the lane forever.
 	// The request is skipped and not waited on (#7670); an active generation's
-	// request that cannot be scheduled still fails the cycle below.
+	// dead-lettered target defers only this unit (#11874), while any other
+	// unscheduled active request still fails the cycle closed below.
 	requests, err = r.dropRetiredFenceRequests(ctx, requests, freshness)
 	if err != nil {
-		return false, 0, 0, err
+		return false, 0, 0, nil, err
 	}
 	if len(requests) == 0 {
-		return true, 0, 0, nil
+		return true, 0, 0, nil, nil
 	}
 	keys := make([]gpphase.PhaseKey, 0, len(requests))
 	for _, request := range requests {
@@ -355,10 +356,10 @@ func (r *RepoDependencyProjectionRunner) ensureRunsOnWorkloadReadiness(
 		gpphase.PhaseWorkloadMaterialization,
 	)
 	if err != nil {
-		return false, 0, 0, fmt.Errorf("prefetch repo dependency RUNS_ON workload readiness: %w", err)
+		return false, 0, 0, nil, fmt.Errorf("prefetch repo dependency RUNS_ON workload readiness: %w", err)
 	}
 	if lookup == nil {
-		return false, 0, 0, fmt.Errorf("prefetch repo dependency RUNS_ON workload readiness returned nil lookup")
+		return false, 0, 0, nil, fmt.Errorf("prefetch repo dependency RUNS_ON workload readiness returned nil lookup")
 	}
 	missing := make([]workloadMaterializationFenceRequest, 0, len(requests))
 	for _, request := range requests {
@@ -369,16 +370,85 @@ func (r *RepoDependencyProjectionRunner) ensureRunsOnWorkloadReadiness(
 		missing = append(missing, request)
 	}
 	if len(missing) == 0 {
-		return true, 0, 0, nil
+		return true, 0, 0, nil, nil
 	}
 	if r.WorkloadMaterializationReplayer == nil {
-		return false, 0, 0, fmt.Errorf("repo dependency RUNS_ON workload readiness requires workload replayer")
+		return false, 0, 0, nil, fmt.Errorf("repo dependency RUNS_ON workload readiness requires workload replayer")
 	}
 	replayStart := time.Now()
-	replayed, err := r.replayWorkloadMaterializationForFence(ctx, missing, freshness)
+	replayed, deferredReq, err := r.replayWorkloadMaterializationForFence(ctx, missing, freshness)
 	replayDuration := time.Since(replayStart)
 	if err != nil {
-		return false, replayed, replayDuration, fmt.Errorf("replay workload materialization for RUNS_ON readiness: %w", err)
+		return false, replayed, replayDuration, nil, fmt.Errorf("replay workload materialization for RUNS_ON readiness: %w", err)
 	}
-	return false, replayed, replayDuration, nil
+	if deferredReq != nil {
+		return false, replayed, replayDuration, deferredReq, nil
+	}
+	return false, replayed, replayDuration, nil, nil
+}
+
+func (r *RepoDependencyProjectionRunner) projectActiveAcceptanceRows(
+	ctx context.Context,
+	now time.Time,
+	acceptanceUnitID string,
+	rows []sharedintent.Row,
+	active []sharedintent.Row,
+	staleIDs []string,
+	result worker.PartitionProcessResult,
+	cycleStart time.Time,
+) (worker.PartitionProcessResult, int, bool, error) {
+	freshness := r.newGenerationFreshness()
+	deferredReq, err := r.findDeadLetteredWorkloadRequest(ctx, active, freshness)
+	if err != nil {
+		return result, 0, false, err
+	}
+	if deferredReq != nil {
+		r.deferDeadLetteredAcceptanceUnit(ctx, acceptanceUnitID, *deferredReq, now, active)
+		return result, 0, true, nil
+	}
+	ready, replayRequests, replayDuration, deferredReq, err := r.ensureRunsOnWorkloadReadiness(ctx, active, freshness)
+	result.ReplayDurationSeconds = replayDuration.Seconds()
+	result.ReplayRequests = replayRequests
+	if err != nil {
+		return result, 0, false, err
+	}
+	if deferredReq != nil {
+		r.deferDeadLetteredAcceptanceUnit(ctx, acceptanceUnitID, *deferredReq, now, active)
+		return result, 0, true, nil
+	}
+	if !ready {
+		result.BlockedReadiness = 1
+		r.recordRepoDependencyWorkloadReadinessBlocked(ctx, acceptanceUnitID, cycleStart)
+		return result, 0, true, nil
+	}
+	if repoDependencyNeedsRetract(rows, staleIDs) {
+		retractStart := time.Now()
+		retractedRows, err := r.retractRepo(ctx, active)
+		result.RetractDurationSeconds = time.Since(retractStart).Seconds()
+		if err != nil {
+			return result, 0, false, err
+		}
+		result.RetractedRows = retractedRows
+	}
+	r.recordInactiveAcceptedGenerationRows(ctx, active, freshness)
+	writeStart := time.Now()
+	writtenRows, writtenGroups, err := r.writeActiveRows(ctx, active)
+	result.WriteDurationSeconds = time.Since(writeStart).Seconds()
+	if err != nil {
+		return result, writtenGroups, false, err
+	}
+	result.UpsertedRows = writtenRows
+	if r.WorkloadMaterializationReplayer != nil {
+		replayRequests, replayDuration, deferredReq, err := r.replayWorkloadMaterializationAfterWrite(ctx, active, freshness)
+		result.ReplayDurationSeconds += replayDuration.Seconds()
+		result.ReplayRequests += replayRequests
+		if err != nil {
+			return result, writtenGroups, false, err
+		}
+		if deferredReq != nil {
+			r.deferDeadLetteredAcceptanceUnit(ctx, acceptanceUnitID, *deferredReq, now, active)
+			return result, writtenGroups, true, nil
+		}
+	}
+	return result, writtenGroups, false, nil
 }
