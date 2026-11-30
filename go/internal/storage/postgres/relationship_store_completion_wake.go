@@ -207,6 +207,7 @@ func completionWakeContentionBackoff() time.Duration {
 	if span <= 0 {
 		return completionWakeRetryMinDelay
 	}
+	// #nosec G404 -- jitter only spreads retry timing for transient 55P03/40P01 lock contention and makes no security decision.
 	return completionWakeRetryMinDelay + time.Duration(rand.Int64N(int64(span)+1))
 }
 
