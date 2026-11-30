@@ -154,17 +154,16 @@ type IncidentContextAmbiguousError = model.IncidentContextAmbiguousError
 type IncidentHandler = incident.IncidentHandler
 
 // PostgresIncidentContextStore reads active PagerDuty incident source facts.
-// Its home is incident/store/; this alias keeps the cmd/api and
-// cmd/mcp-server wiring spelling query.PostgresIncidentContextStore
-// unchanged. See #6060.
+// Its home is incident/store/; this alias keeps root callers spelling
+// query.PostgresIncidentContextStore unchanged. See #6060.
 type PostgresIncidentContextStore = store.PostgresIncidentContextStore
 
 // NewPostgresIncidentContextStore creates the Postgres incident-context
-// store. Its home is incident/store/ (NewStore); this forwarder builds the
-// service-catalog, CI/CD run correlation, and container image identity
-// sub-stores the runtime evidence reads through, keeping the cmd/api and
-// cmd/mcp-server wiring calling query.NewPostgresIncidentContextStore
-// unchanged. See #6060.
+// store over a raw *sql.DB. Its home is incident/store/ (NewStore); this
+// forwarder builds the service-catalog, CI/CD run correlation, and container
+// image identity sub-stores the runtime evidence reads through. No router
+// wiring calls it: both API wirings use
+// NewPostgresIncidentContextStoreWithReadStore. See #6060.
 func NewPostgresIncidentContextStore(db *sql.DB) PostgresIncidentContextStore {
 	return store.NewStore(db).
 		WithCatalog(service.NewPostgresServiceCatalogCorrelationStore(db)).
@@ -178,8 +177,9 @@ func NewPostgresIncidentContextStore(db *sql.DB) PostgresIncidentContextStore {
 // CI/CD run correlation and container image identity sub-stores the runtime
 // evidence reads, all over that same reader. A store built with
 // store.NewStoreWithReadStore alone has no sub-stores, so an incident whose
-// service URL matches exactly one catalog operational link fails its
-// runtime read with a required-store error.
+// service.url is non-empty and whose operational-link read decodes exactly
+// one link fails its runtime read with a required-store error. The runtime
+// reads bind the caller's repository grant inside the store.
 func NewPostgresIncidentContextStoreWithReadStore(reader db.Queryer) PostgresIncidentContextStore {
 	return store.NewStoreWithReadStore(reader).
 		WithCatalog(service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader)).

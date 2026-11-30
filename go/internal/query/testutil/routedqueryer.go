@@ -32,6 +32,10 @@ type RoutedQueryAnswer struct {
 	Rows [][]driver.Value
 	// Err, when non-nil, fails the matched query instead of returning rows.
 	Err error
+	// Admit, when non-nil, decides from the bound values whether the matched
+	// query sees Rows or an empty result. It stands in for a SQL predicate the
+	// fake does not evaluate, such as a repository-grant array.
+	Admit func(args []driver.Value) bool
 }
 
 var routedQueryerDriverSeq uint64
@@ -91,6 +95,9 @@ func (c *routedQueryerConn) QueryContext(_ context.Context, query string, args [
 		if answer.Err != nil {
 			return nil, answer.Err
 		}
+		if answer.Admit != nil && !answer.Admit(namedValues(args)) {
+			return &scopeQueryerRows{columns: answer.Columns}, nil
+		}
 		return &scopeQueryerRows{columns: answer.Columns, rows: append([][]driver.Value(nil), answer.Rows...)}, nil
 	}
 	return &scopeQueryerRows{}, nil
@@ -108,4 +115,30 @@ func routedAnswerMatches(answer RoutedQueryAnswer, query string, args []driver.N
 	}
 	first, ok := args[0].Value.(string)
 	return ok && first == answer.FirstArg
+}
+
+func namedValues(args []driver.NamedValue) []driver.Value {
+	out := make([]driver.Value, 0, len(args))
+	for _, arg := range args {
+		out = append(out, arg.Value)
+	}
+	return out
+}
+
+// GrantArrayContains decodes a bound Postgres text-array value (the
+// array.Of encoding, for example {"repo-a","repo-b"}) and reports whether it
+// holds id, plus whether the array is unset or empty. An unset or empty grant
+// array means an unscoped read in the stores that bind one.
+func GrantArrayContains(arg driver.Value, id string) (contains bool, empty bool) {
+	raw, _ := arg.(string)
+	raw = strings.TrimSuffix(strings.TrimPrefix(raw, "{"), "}")
+	if raw == "" {
+		return false, true
+	}
+	for _, item := range strings.Split(raw, ",") {
+		if strings.Trim(item, `"`) == id {
+			return true, false
+		}
+	}
+	return false, false
 }

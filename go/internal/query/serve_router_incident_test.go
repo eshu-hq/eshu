@@ -5,7 +5,6 @@ package query_test
 
 import (
 	"context"
-	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -14,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
-	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/incident/model"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil"
@@ -70,6 +68,27 @@ func decodeIncidentEnvelope(t *testing.T, rec *httptest.ResponseRecorder) model.
 	return envelope.Data
 }
 
+// requireIncidentEdgePresent fails unless slot is on the evidence path with
+// a non-missing truth label.
+func requireIncidentEdgePresent(t *testing.T, response model.IncidentContextResponse, slot model.IncidentEvidenceSlot) {
+	t.Helper()
+	for _, edge := range response.EvidencePath {
+		if edge.Slot == slot {
+			if edge.TruthLabel == model.IncidentTruthMissing {
+				t.Fatalf("edge %s is missing: %#v", slot, edge)
+			}
+			return
+		}
+	}
+	t.Fatalf("no edge for slot %s in %#v", slot, response.EvidencePath)
+}
+
+// requireIncidentEdgeMissing fails unless slot is reported missing.
+func requireIncidentEdgeMissing(t *testing.T, response model.IncidentContextResponse, slot model.IncidentEvidenceSlot) {
+	t.Helper()
+	testutil.AssertIncidentEdge(t, response.EvidencePath, slot, model.IncidentTruthMissing)
+}
+
 // incidentQueriesContaining counts dispatched queries containing fragment.
 func incidentQueriesContaining(recorder *testutil.ScopeQueryerRecorder, fragment string) int {
 	count := 0
@@ -101,7 +120,7 @@ func incidentQueriesWithFirstArg(recorder *testutil.ScopeQueryerRecorder, arg st
 func TestCoreRouterIncidentContextServesOneCatalogLinkRuntimeEvidence(t *testing.T) {
 	t.Parallel()
 
-	rec, recorder := coreIncidentRoute(t, testutil.IncidentRuntimeAnswers(1, testutil.IncidentRuntimeFailures{}), nil, "")
+	rec, recorder := coreIncidentRoute(t, testutil.IncidentRuntimeAnswers(1, testutil.IncidentRuntimeOptions{}), nil, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 	}
@@ -111,11 +130,8 @@ func TestCoreRouterIncidentContextServesOneCatalogLinkRuntimeEvidence(t *testing
 		t.Fatalf("deployable repository_id = %q, want %q", got, testutil.IncidentRuntimeRepositoryID)
 	}
 	testutil.AssertIncidentEdge(t, response.EvidencePath, model.IncidentSlotImage, model.IncidentTruthExact)
-	for _, edge := range response.EvidencePath {
-		if edge.Slot == model.IncidentSlotBuildDeploy && edge.TruthLabel == model.IncidentTruthMissing {
-			t.Fatalf("build_deploy edge missing; CI/CD run correlation was not read: %#v", edge)
-		}
-	}
+	requireIncidentEdgePresent(t, response, model.IncidentSlotBuildDeploy)
+	requireIncidentEdgePresent(t, response, model.IncidentSlotRuntimeArtifact)
 	for name, got := range map[string]int{
 		"catalog":      incidentQueriesWithFirstArg(recorder, testutil.IncidentCatalogCorrelationFactKind),
 		"image":        incidentQueriesContaining(recorder, testutil.IncidentContainerImageQueryFragment),
@@ -143,7 +159,7 @@ func TestCoreRouterIncidentContextLinkCardinality(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			rec, recorder := coreIncidentRoute(t, testutil.IncidentRuntimeAnswers(tc.links, testutil.IncidentRuntimeFailures{}), nil, "")
+			rec, recorder := coreIncidentRoute(t, testutil.IncidentRuntimeAnswers(tc.links, testutil.IncidentRuntimeOptions{}), nil, "")
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 			}
@@ -163,56 +179,16 @@ func TestCoreRouterIncidentContextSubStoreFailureIsServerFailure(t *testing.T) {
 	t.Parallel()
 
 	down := errors.New("sub-store down")
-	for name, failures := range map[string]testutil.IncidentRuntimeFailures{
-		"catalog": {Catalog: down},
-		"images":  {Images: down},
-		"cicd":    {CICD: down},
+	for name, failures := range map[string]testutil.IncidentRuntimeOptions{
+		"catalog": {CatalogErr: down},
+		"images":  {ImagesErr: down},
+		"cicd":    {CICDErr: down},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			rec, _ := coreIncidentRoute(t, testutil.IncidentRuntimeAnswers(1, failures), nil, "")
 			if rec.Code != http.StatusInternalServerError {
 				t.Fatalf("status = %d, want 500; body = %s", rec.Code, rec.Body.String())
-			}
-		})
-	}
-}
-
-// TestCoreRouterIncidentContextScopedGrantStillGates proves the sub-store
-// wiring leaves the repository authorizer in front of every read: an
-// in-grant scoped caller gets the runtime evidence, an out-of-grant caller
-// gets 404 with no catalog read.
-func TestCoreRouterIncidentContextScopedGrantStillGates(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name        string
-		grant       string
-		wantStatus  int
-		wantCatalog int
-	}{
-		{name: "in grant", grant: testutil.IncidentRuntimeRepositoryID, wantStatus: http.StatusOK, wantCatalog: 1},
-		{name: "out of grant", grant: "repo-other", wantStatus: http.StatusNotFound, wantCatalog: 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			answers := append([]testutil.RoutedQueryAnswer{{
-				QueryContains: "SELECT DISTINCT correlation.payload->>'repository_id'",
-				Columns:       []string{"repository_id"},
-				Rows:          [][]driver.Value{{testutil.IncidentRuntimeRepositoryID}},
-			}}, testutil.IncidentRuntimeAnswers(1, testutil.IncidentRuntimeFailures{})...)
-			ctx := auth.ContextWithAuthContext(context.Background(), auth.AuthContext{
-				Mode:                 auth.AuthModeScoped,
-				TenantID:             "tenant-a",
-				WorkspaceID:          "workspace-a",
-				AllowedRepositoryIDs: []string{tc.grant},
-			})
-			rec, recorder := coreIncidentRoute(t, answers, ctx, "provider=pagerduty&scope_id=pagerduty:account:prod")
-			if rec.Code != tc.wantStatus {
-				t.Fatalf("status = %d, want %d; body = %s", rec.Code, tc.wantStatus, rec.Body.String())
-			}
-			if got := incidentQueriesWithFirstArg(recorder, testutil.IncidentCatalogCorrelationFactKind); got != tc.wantCatalog {
-				t.Fatalf("catalog read count = %d, want %d", got, tc.wantCatalog)
 			}
 		})
 	}

@@ -181,6 +181,11 @@ pull-request identity. Fallback change candidates are labeled separately from
 exact provider evidence and from derived reducer edges, and name-only service or
 tag matches are not promoted.
 
+For a scoped token, the catalog, image, CI/CD, and Kubernetes reads bind the
+token's repository and scope grants the same way their own list routes do. A
+catalog link that points at a repository outside the grant leaves those slots
+missing instead of returning that repository's evidence.
+
 ```bash
 cd go && go test ./internal/query -run 'TestPostgresIncidentContextStoreReadsCollectedPagerDutyIncidentBySourceRecordID|TestPostgresIncidentContextStoreReturnsAmbiguousSourceRecordMatches|TestIncidentContext(ChangeCandidateQueryCastsServiceIDParameter|ChangeCandidateQueryCastsNullableTimeParametersEverywhere|QueriesStayBoundedToActiveFacts|HandlerUsesBoundedStore|HandlerReturnsAmbiguousCandidates|HandlerRequiresIncidentIDAndLimit|RuntimeQueriesStayBoundedToExplicitEvidence)' -count=1
 cd go && go test ./internal/mcp -run 'TestResolveRouteMapsIncidentContextToBoundedQuery|TestDispatchToolIncidentContextReturnsStructuredEnvelopeData' -count=1

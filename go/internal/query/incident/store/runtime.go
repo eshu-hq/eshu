@@ -25,6 +25,12 @@ func (s PostgresIncidentContextStore) readIncidentRuntimeEvidence(
 	if serviceURL == "" {
 		return nil, nil
 	}
+	// A scoped caller with no grant reads no runtime evidence: every
+	// sub-store below would otherwise run with empty grant arrays, which their
+	// SQL treats as unscoped.
+	if querycontract.RepositoryAccessFilterFromContext(ctx).Empty() {
+		return nil, nil
+	}
 
 	links, err := s.readIncidentServiceCatalogLinks(ctx, serviceURL)
 	if err != nil {
@@ -103,11 +109,11 @@ func (s PostgresIncidentContextStore) readIncidentServiceCatalogCorrelations(
 	if s.catalog == nil {
 		return nil, fmt.Errorf("incident service catalog store is required")
 	}
-	rows, err := s.catalog.ListServiceCatalogCorrelations(ctx, querycontract.ServiceCatalogCorrelationFilter{
+	rows, err := s.catalog.ListServiceCatalogCorrelations(ctx, catalogFilterWithAccess(querycontract.ServiceCatalogCorrelationFilter{
 		Provider:  link.Provider,
 		EntityRef: link.EntityRef,
 		Limit:     incidentRuntimeEvidenceLimit + 1,
-	})
+	}, querycontract.RepositoryAccessFilterFromContext(ctx)))
 	if err != nil {
 		return nil, fmt.Errorf("list incident service catalog correlations: %w", err)
 	}
@@ -139,10 +145,10 @@ func (s PostgresIncidentContextStore) readIncidentContainerImageIdentities(
 	if s.images == nil {
 		return nil, fmt.Errorf("incident container image store is required")
 	}
-	rows, err := s.images.ListContainerImageIdentities(ctx, supplychain.ContainerImageIdentityFilter{
+	rows, err := s.images.ListContainerImageIdentities(ctx, imageFilterWithAccess(supplychain.ContainerImageIdentityFilter{
 		RepositoryID: repositoryID,
 		Limit:        incidentRuntimeEvidenceLimit + 1,
-	})
+	}, querycontract.RepositoryAccessFilterFromContext(ctx)))
 	if err != nil {
 		return nil, fmt.Errorf("list incident container image identities: %w", err)
 	}
@@ -167,14 +173,15 @@ func (s PostgresIncidentContextStore) readIncidentCICDRunCorrelations(
 	ctx context.Context,
 	image incidentContainerImageIdentity,
 ) ([]incidentCICDRunCorrelation, error) {
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
 	if image.Digest != "" {
 		if s.cicd == nil {
 			return nil, fmt.Errorf("incident CI/CD run correlation store is required")
 		}
-		rows, err := s.cicd.ListCICDRunCorrelations(ctx, querycontract.CICDRunCorrelationFilter{
+		rows, err := s.cicd.ListCICDRunCorrelations(ctx, cicdFilterWithAccess(querycontract.CICDRunCorrelationFilter{
 			ArtifactDigest: image.Digest,
 			Limit:          incidentRuntimeEvidenceLimit + 1,
-		})
+		}, access))
 		if err != nil {
 			return nil, fmt.Errorf("list incident ci/cd run correlations: %w", err)
 		}
@@ -194,7 +201,11 @@ func (s PostgresIncidentContextStore) readIncidentCICDRunCorrelations(
 	}
 	correlations := make([]incidentCICDRunCorrelation, 0, len(rows))
 	for _, row := range rows {
-		correlations = append(correlations, decodeIncidentCICDRunCorrelation(row))
+		correlation := decodeIncidentCICDRunCorrelation(row)
+		if !cicdRowByImageRefAllowed(row, correlation, access) {
+			continue
+		}
+		correlations = append(correlations, correlation)
 	}
 	return correlations, nil
 }
@@ -216,8 +227,12 @@ func (s PostgresIncidentContextStore) readIncidentKubernetesCorrelations(
 	if err != nil {
 		return nil, fmt.Errorf("list incident kubernetes correlations: %w", err)
 	}
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
 	correlations := make([]incidentKubernetesCorrelation, 0, len(rows))
 	for _, row := range rows {
+		if !kubernetesRowAllowed(row, access) {
+			continue
+		}
 		correlations = append(correlations, decodeIncidentKubernetesCorrelation(row))
 	}
 	return correlations, nil

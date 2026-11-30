@@ -9,13 +9,19 @@ import (
 	"time"
 )
 
-// Incident runtime wiring fixture (#11848). Root query's core-router test and
+// Incident runtime wiring fixture (#11848). Root query's core-router tests and
 // cmd/eshu-local-api's handler-wiring test both build the incident handler
 // through its production constructor over one *sql.DB and drive an incident
 // whose PagerDuty service URL matches catalog operational links. The answers
 // below route the incident store's direct reads plus its injected catalog,
 // container image and CI/CD sub-store reads. Every other read (timeline,
-// changes, routing, Kubernetes, review) gets the routed driver's empty answer.
+// changes, routing, review) gets the routed driver's empty answer.
+//
+// The catalog, image and CI/CD answers honor the repository-grant arrays
+// their stores bind, the way the stores' SQL predicates do: a scoped read
+// whose grant does not name the row's repository sees no rows. The
+// Kubernetes answer has no grant argument; its rows carry a cluster scope id
+// that the incident store must check itself.
 
 // Route keys and identities the incident runtime fixture answers.
 const (
@@ -30,6 +36,11 @@ const (
 	IncidentRuntimeDigest = "sha256:runtime"
 	// IncidentRuntimeCommitSHA is the commit the CI/CD run built.
 	IncidentRuntimeCommitSHA = "abc123def456"
+	// IncidentRuntimeClusterScopeID is the scope of the Kubernetes
+	// correlation fact.
+	IncidentRuntimeClusterScopeID = "kubernetes:cluster:prod"
+	// IncidentRuntimeWorkloadName is the Kubernetes workload running the image.
+	IncidentRuntimeWorkloadName = "checkout-api-workload"
 
 	// IncidentCatalogCorrelationFactKind is the first bind value of the
 	// service-catalog correlation read.
@@ -42,26 +53,46 @@ const (
 	IncidentContainerImageQueryFragment = "container_image_identity_current_supports"
 	// IncidentOperationalLinkQueryFragment identifies the operational-link read.
 	IncidentOperationalLinkQueryFragment = "fact.fact_kind = 'service_catalog.operational_link'"
+	// IncidentKubernetesQueryFragment identifies the Kubernetes correlation read.
+	IncidentKubernetesQueryFragment = "fact.fact_kind = 'reducer_kubernetes_correlation'"
 	// IncidentPullRequestQueryFragment identifies the review stage's
 	// pull-request-by-commit read.
 	IncidentPullRequestQueryFragment = "event_kind = 'pull_request_merged'"
+
+	// IncidentCorrelationGrantArgIndex is the zero-based bind index of the
+	// AllowedRepositoryIDs array on the catalog and CI/CD reads ($13).
+	IncidentCorrelationGrantArgIndex = 12
+	// IncidentCorrelationScopeGrantArgIndex is the zero-based bind index of
+	// the AllowedScopeIDs array on the catalog and CI/CD reads ($14).
+	IncidentCorrelationScopeGrantArgIndex = 13
+	// IncidentImageGrantArgIndex is the zero-based bind index of the
+	// AllowedSourceRepositoryIDs array on the image read ($8).
+	IncidentImageGrantArgIndex = 7
 )
 
-// IncidentRuntimeFailures fails one injected sub-store read when set.
-type IncidentRuntimeFailures struct {
-	// Catalog fails the service-catalog correlation read.
-	Catalog error
-	// Images fails the container image identity read.
-	Images error
-	// CICD fails the CI/CD run correlation read.
-	CICD error
+// IncidentRuntimeOptions varies the incident runtime fixture.
+type IncidentRuntimeOptions struct {
+	// CatalogErr fails the service-catalog correlation read.
+	CatalogErr error
+	// ImagesErr fails the container image identity read.
+	ImagesErr error
+	// CICDErr fails the CI/CD run correlation read.
+	CICDErr error
+	// ImageSourceRepositoryID overrides the image row's source repository
+	// (default IncidentRuntimeRepositoryID).
+	ImageSourceRepositoryID string
+	// CICDRepositoryID overrides the CI/CD row's repository (default
+	// IncidentRuntimeRepositoryID).
+	CICDRepositoryID string
 }
 
 // IncidentRuntimeAnswers returns routed answers for one active PagerDuty
 // incident whose service URL matches links operational-link rows, plus one
-// exact catalog correlation, one exact image identity, and one exact CI/CD
-// run for that image. failures replaces a sub-store answer with its error.
-func IncidentRuntimeAnswers(links int, failures IncidentRuntimeFailures) []RoutedQueryAnswer {
+// exact catalog correlation, one exact image identity, one exact CI/CD run
+// and one exact Kubernetes correlation for that image.
+func IncidentRuntimeAnswers(links int, opts IncidentRuntimeOptions) []RoutedQueryAnswer {
+	imageSource := firstNonEmptyFixture(opts.ImageSourceRepositoryID, IncidentRuntimeRepositoryID)
+	cicdRepository := firstNonEmptyFixture(opts.CICDRepositoryID, IncidentRuntimeRepositoryID)
 	observedAt := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	factColumns := []string{
 		"fact_id", "scope_id", "generation_id", "source_confidence", "source_uri",
@@ -109,7 +140,8 @@ func IncidentRuntimeAnswers(links int, failures IncidentRuntimeFailures) []Route
 					IncidentRuntimeRepositoryID,
 				)),
 			}},
-			Err: failures.Catalog,
+			Err:   opts.CatalogErr,
+			Admit: correlationGrantAdmits(IncidentRuntimeRepositoryID),
 		},
 		{
 			QueryContains: IncidentContainerImageQueryFragment,
@@ -117,11 +149,15 @@ func IncidentRuntimeAnswers(links int, failures IncidentRuntimeFailures) []Route
 			Rows: [][]driver.Value{{
 				"image-identity", "derived",
 				[]byte(fmt.Sprintf(
-					`{"digest":%q,"image_ref":"registry.example/checkout@%s","repository_id":%q,"outcome":"exact","identity_strength":"digest"}`,
-					IncidentRuntimeDigest, IncidentRuntimeDigest, IncidentRuntimeRepositoryID,
+					`{"digest":%q,"image_ref":"registry.example/checkout@%s","repository_id":%q,`+
+						`"source_repository_ids":[%q],"outcome":"exact","identity_strength":"digest"}`,
+					IncidentRuntimeDigest, IncidentRuntimeDigest, IncidentRuntimeRepositoryID, imageSource,
 				)),
 			}},
-			Err: failures.Images,
+			Err: opts.ImagesErr,
+			Admit: func(args []driver.Value) bool {
+				return arrayAdmits(args, IncidentImageGrantArgIndex, imageSource)
+			},
 		},
 		{
 			FirstArg: IncidentCICDRunCorrelationFactKind,
@@ -130,10 +166,55 @@ func IncidentRuntimeAnswers(links int, failures IncidentRuntimeFailures) []Route
 				"cicd-run",
 				[]byte(fmt.Sprintf(
 					`{"provider":"github","run_id":"42","repository_id":%q,"commit_sha":%q,"artifact_digest":%q,"outcome":"exact"}`,
-					IncidentRuntimeRepositoryID, IncidentRuntimeCommitSHA, IncidentRuntimeDigest,
+					cicdRepository, IncidentRuntimeCommitSHA, IncidentRuntimeDigest,
 				)),
 			}},
-			Err: failures.CICD,
+			Err:   opts.CICDErr,
+			Admit: correlationGrantAdmits(cicdRepository),
+		},
+		{
+			QueryContains: IncidentKubernetesQueryFragment,
+			Columns:       factColumns,
+			Rows: [][]driver.Value{{
+				"k8s-correlation", IncidentRuntimeClusterScopeID, "generation-k8s", "derived",
+				"kubernetes://prod", "k8s-correlation", observedAt, "1.0.0",
+				[]byte(fmt.Sprintf(
+					`{"cluster_id":"prod","namespace":"payments","workload_name":%q,`+
+						`"workload_object_id":"k8s://prod/apps/v1/deployments/payments/checkout-api",`+
+						`"image_ref":"registry.example/checkout@%s","source_digest":%q,"outcome":"exact"}`,
+					IncidentRuntimeWorkloadName, IncidentRuntimeDigest, IncidentRuntimeDigest,
+				)),
+			}},
 		},
 	}
+}
+
+// correlationGrantAdmits mirrors the catalog and CI/CD grant predicate for a
+// row whose repository is repositoryID and whose scope no grant names:
+// unscoped when both grant arrays are empty, else the repository array must
+// hold the row's repository.
+func correlationGrantAdmits(repositoryID string) func([]driver.Value) bool {
+	return func(args []driver.Value) bool {
+		if len(args) <= IncidentCorrelationScopeGrantArgIndex {
+			return false
+		}
+		inRepos, reposEmpty := GrantArrayContains(args[IncidentCorrelationGrantArgIndex], repositoryID)
+		_, scopesEmpty := GrantArrayContains(args[IncidentCorrelationScopeGrantArgIndex], "")
+		return (reposEmpty && scopesEmpty) || inRepos
+	}
+}
+
+func arrayAdmits(args []driver.Value, index int, id string) bool {
+	if len(args) <= index {
+		return false
+	}
+	contains, empty := GrantArrayContains(args[index], id)
+	return empty || contains
+}
+
+func firstNonEmptyFixture(value, fallback string) string {
+	if value != "" {
+		return value
+	}
+	return fallback
 }

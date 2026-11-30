@@ -23,10 +23,15 @@ The response types live in `incident/model/`, the query text in
 `incident/sql/`, the HTTP surface in `incident/`. The service-catalog,
 CI/CD run, and container image sub-reads behind the runtime evidence arrive
 as injected ports (`WithCatalog`, `WithCICD`, `WithImages`); the query
-root's `NewPostgresIncidentContextStoreWithReadStore` forwarder (the API
-wirings) and its `*sql.DB` twin `NewPostgresIncidentContextStore` build the production
-concretes, and a nil port fails its read loudly instead of thinning the
-evidence path silently.
+root's `NewPostgresIncidentContextStoreWithReadStore` forwarder builds the
+production concretes for both API wirings (its `*sql.DB` twin
+`NewPostgresIncidentContextStore` has no router caller), and a nil port fails
+its read loudly instead of thinning the evidence path silently.
+
+The runtime reads bind the caller's repository grant (`runtime_access.go`),
+because the catalog link can point at a repository other than the incident's
+authorized owner. Scoped callers see only in-grant evidence; an out-of-grant
+slot reports missing. See #11848.
 
 ## PostgreSQL read access
 

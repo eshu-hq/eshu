@@ -45,7 +45,19 @@ API/MCP business wiring uses the query root's
 `NewStoreWithReadStore` and attaches the catalog, CI/CD, and image ports over
 the same reader) and `NewPostgresIncidentRepositoryAuthorizerWithReadStore`
 with `db.Queryer`. A bare `NewStoreWithReadStore` in a wiring answers 500 for
-any incident with exactly one catalog operational link (#11848).
+an incident whose `service.url` is non-empty and whose operational-link read
+decodes exactly one link (#11848).
+
+## Repository grants
+
+The runtime stage follows the catalog link to whatever repository the catalog
+correlation names, which can differ from the owning repository the handler
+authorized. Every runtime read binds the caller's grant (`runtime_access.go`):
+the catalog, CI/CD, and image filters carry it like their sibling list
+handlers, and the image-ref CI/CD and Kubernetes rows, whose SQL binds no
+grant, are filtered on the decoded repository or fact scope. A scoped caller
+with no grant reads nothing. Never add a runtime read without binding the
+grant.
 Every direct incident SQL read uses the selected reader; injected catalog,
 CI/CD, and image ports must use the same guarded read boundary. A guard error
 propagates; never retry it on the writer. Legacy constructors remain compatible.
