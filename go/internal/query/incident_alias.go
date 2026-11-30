@@ -19,8 +19,8 @@ import (
 // constants, and the response assembly moved to incident/model/; the
 // Postgres stores move to incident/store/ and the query text to
 // incident/sql/; the HTTP surface moves to incident/. Names the rest of the
-// program still spells `query.X` (APIRouter wiring, cmd/api and
-// cmd/mcp-server constructors, staying callers and tests) alias here so the
+// program still spells `query.X` (APIRouter wiring, the core
+// router and local API constructors, staying callers and tests) alias here so the
 // move touches no caller outside the family.
 //
 // One home per symbol: nothing here implements behavior, it only aliases or
@@ -149,7 +149,7 @@ var ErrIncidentContextNotFound = model.ErrIncidentContextNotFound
 type IncidentContextAmbiguousError = model.IncidentContextAmbiguousError
 
 // IncidentHandler exposes incident-context read-model routes. Its home is
-// incident/; this alias keeps the cmd/api and cmd/mcp-server wiring
+// incident/; this alias keeps the router wiring
 // spelling query.IncidentHandler unchanged. See #6060.
 type IncidentHandler = incident.IncidentHandler
 
@@ -189,13 +189,13 @@ func NewPostgresIncidentContextStoreWithReadStore(reader db.Queryer) PostgresInc
 
 // PostgresIncidentRepositoryAuthorizer resolves an incident's durable owning
 // repositories from the reducer-owned correlation edge. Its home is
-// incident/store/; this alias keeps the cmd/api and cmd/mcp-server wiring
+// incident/store/; this alias keeps the router wiring
 // spelling query.PostgresIncidentRepositoryAuthorizer unchanged. See #6060.
 type PostgresIncidentRepositoryAuthorizer = store.PostgresIncidentRepositoryAuthorizer
 
 // NewPostgresIncidentRepositoryAuthorizer creates the Postgres incident
 // repository authorizer over the shared fact store. Its home is
-// incident/store/; this forwarder keeps the cmd/api and cmd/mcp-server
+// incident/store/; this forwarder keeps the router
 // wiring calling query.NewPostgresIncidentRepositoryAuthorizer unchanged.
 // See #6060.
 func NewPostgresIncidentRepositoryAuthorizer(db *sql.DB) PostgresIncidentRepositoryAuthorizer {

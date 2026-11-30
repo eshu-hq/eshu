@@ -197,8 +197,8 @@ repository and scope grants cover; out-of-grant slots report missing:
   commit SHA and issue key across every repository.
 - A `service_id` other than the incident's own service returns no related
   changes.
-- An ambiguous catalog link lists no candidates. A `409 ambiguous` answer to a
-  token that omits `scope_id` omits `details.candidates`.
+- An ambiguous catalog link lists no candidates. Any `409 ambiguous` answer to a
+  scoped token omits `details.candidates`.
 
 ```bash
 cd go && go test ./internal/query/incident/store -run 'TestPostgresIncidentContextStoreReadsCollectedPagerDutyIncidentBySourceRecordID|TestPostgresIncidentContextStoreReturnsAmbiguousSourceRecordMatches' -count=1
