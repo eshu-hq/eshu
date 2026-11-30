@@ -3,6 +3,10 @@
 
 package retention_test
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #10792: two-worker live PostgreSQL partition lease contention and release proof for GenerationRetentionRunner
+//eshu:readiness:env ESHU_POSTGRES_DSN
+
 import (
 	"context"
 	"database/sql"
