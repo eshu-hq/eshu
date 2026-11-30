@@ -8,8 +8,11 @@ package query
 //eshu:readiness:env ESHU_POSTGRES_DSN
 
 import (
+	"context"
+	"database/sql"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/advisory/rollup"
@@ -21,161 +24,7 @@ func TestAdvisoryCatalogRollupConcurrencyAndExplainLive(t *testing.T) {
 	store := rollup.NewStore(db)
 	store.BatchSize = 500
 
-	// Seed 5,000 NVD advisories + 200 GHSA advisories (with lowercase bodies)
-	// to exercise realistic planner index selection across rollup and fact_records.
-	seedCatalogScope(t, ctx, db, now, "vuln-intel://proof/scale-main", "generation:scale-1")
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO fact_records
-			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-		SELECT
-			'scale-cve-' || g,
-			'vuln-intel://proof/scale-main',
-			'generation:scale-1',
-			'vulnerability.cve',
-			'scale-cve-' || g,
-			'vulnerability_intelligence',
-			'scale-cve-' || g,
-			$1, $1, FALSE,
-			jsonb_build_object(
-				'cve_id', 'CVE-2026-' || lpad(g::text, 5, '0'),
-				'ghsa_id', 'GHSA-aaaa-' || lpad((g / 100)::text, 4, '0') || '-' || lpad((g % 100)::text, 4, '0'),
-				'source', 'nvd',
-				'severity_label', CASE WHEN g % 10 = 0 THEN 'CRITICAL' WHEN g % 3 = 0 THEN 'HIGH' ELSE 'MEDIUM' END,
-				'cvss_score', round(((g % 100)::numeric / 10.0), 1),
-				'published_at', '2026-01-01T00:00:00Z'
-			)
-		FROM generate_series(1, 5000) AS g
-	`, now); err != nil {
-		t.Fatalf("seed 5000 scale cves: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO fact_records
-			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-		SELECT
-			'scale-pkg-' || g,
-			'vuln-intel://proof/scale-main',
-			'generation:scale-1',
-			'vulnerability.affected_package',
-			'scale-pkg-' || g,
-			'vulnerability_intelligence',
-			'scale-pkg-' || g,
-			$1, $1, FALSE,
-			jsonb_build_object(
-				'cve_id', 'CVE-2026-' || lpad(g::text, 5, '0'),
-				'source', 'nvd',
-				'ecosystem', CASE WHEN g <= 5 THEN 'erlang' WHEN g % 2 = 0 THEN 'npm' ELSE 'pypi' END,
-				'package_id', 'pkg:npm/lib-' || lpad(g::text, 5, '0'),
-				'purl', 'pkg:npm/lib-' || lpad(g::text, 5, '0') || '@1.0.0'
-			)
-		FROM generate_series(1, 5000) AS g
-	`, now); err != nil {
-		t.Fatalf("seed 5000 scale pkgs: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO fact_records
-			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-		SELECT
-			'scale-kev-' || g,
-			'vuln-intel://proof/scale-main',
-			'generation:scale-1',
-			'vulnerability.known_exploited',
-			'scale-kev-' || g,
-			'vulnerability_intelligence',
-			'scale-kev-' || g,
-			$1, $1, FALSE,
-			jsonb_build_object('cve_id', 'CVE-2026-' || lpad(g::text, 5, '0'), 'source', 'cisa')
-		FROM generate_series(1, 50) AS g
-	`, now); err != nil {
-		t.Fatalf("seed 50 scale kevs: %v", err)
-	}
-
-	seedCatalogScope(t, ctx, db, now, "vuln-intel://ghsa/reviewed/_window/scale-ghsa", "generation:scale-ghsa-1")
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO fact_records
-			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-		SELECT
-			'scale-ghsa-cve-' || g,
-			'vuln-intel://ghsa/reviewed/_window/scale-ghsa',
-			'generation:scale-ghsa-1',
-			'vulnerability.cve',
-			'scale-ghsa-cve-' || g,
-			'vulnerability_intelligence',
-			'scale-ghsa-cve-' || g,
-			$1, $1, FALSE,
-			jsonb_build_object(
-				'advisory_id', 'GHSA-bbbb-' || lpad((g / 100)::text, 4, '0') || '-' || lpad((g % 100)::text, 4, '0'),
-				'ghsa_id', 'GHSA-bbbb-' || lpad((g / 100)::text, 4, '0') || '-' || lpad((g % 100)::text, 4, '0'),
-				'source', 'ghsa',
-				'modified_at', '2026-10-01T00:00:00Z',
-				'severity_label', 'HIGH',
-				'cvss_score', 7.4
-			)
-		FROM generate_series(1, 200) AS g
-	`, now); err != nil {
-		t.Fatalf("seed 200 scale ghsa cves: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO fact_records
-			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-		SELECT
-			'scale-ghsa-pkg-' || g,
-			'vuln-intel://ghsa/reviewed/_window/scale-ghsa',
-			'generation:scale-ghsa-1',
-			'vulnerability.affected_package',
-			'scale-ghsa-pkg-' || g,
-			'vulnerability_intelligence',
-			'scale-ghsa-pkg-' || g,
-			$1, $1, FALSE,
-			jsonb_build_object(
-				'advisory_id', 'GHSA-bbbb-' || lpad((g / 100)::text, 4, '0') || '-' || lpad((g % 100)::text, 4, '0'),
-				'ghsa_id', 'GHSA-bbbb-' || lpad((g / 100)::text, 4, '0') || '-' || lpad((g % 100)::text, 4, '0'),
-				'source', 'ghsa',
-				'ecosystem', 'npm',
-				'package_id', 'pkg:npm/ghsa-lib-' || lpad(g::text, 4, '0')
-			)
-		FROM generate_series(1, 200) AS g
-	`, now); err != nil {
-		t.Fatalf("seed 200 scale ghsa pkgs: %v", err)
-	}
-
-	// Seed a superseded GHSA copy across two active scopes for the same GHSA id
-	// (both copies carry vulnerability.cve and vulnerability.affected_package) so
-	// RecomputeKeysQuery exercises every GHSA newest-copy keep branch during EXPLAIN.
-	seedCatalogScope(t, ctx, db, now, "vuln-intel://ghsa/reviewed/_window/scale-ghsa-old", "generation:scale-ghsa-old-1")
-	seedCatalogScope(t, ctx, db, now, "vuln-intel://ghsa/reviewed/_window/scale-ghsa-new", "generation:scale-ghsa-new-1")
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO fact_records
-			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-		VALUES
-			('scale-ghsa-sup-cve-old', 'vuln-intel://ghsa/reviewed/_window/scale-ghsa-old', 'generation:scale-ghsa-old-1',
-			 'vulnerability.cve', 'scale-ghsa-sup-cve-old', 'vulnerability_intelligence', 'scale-ghsa-sup-cve-old',
-			 $1, $1, FALSE,
-			 jsonb_build_object('advisory_id', 'GHSA-cccc-0000-0001', 'ghsa_id', 'GHSA-cccc-0000-0001', 'source', 'ghsa',
-			                    'modified_at', '2026-09-01T00:00:00Z', 'severity_label', 'MEDIUM', 'cvss_score', 5.5)),
-			('scale-ghsa-sup-pkg-old', 'vuln-intel://ghsa/reviewed/_window/scale-ghsa-old', 'generation:scale-ghsa-old-1',
-			 'vulnerability.affected_package', 'scale-ghsa-sup-pkg-old', 'vulnerability_intelligence', 'scale-ghsa-sup-pkg-old',
-			 $1, $1, FALSE,
-			 jsonb_build_object('advisory_id', 'GHSA-cccc-0000-0001', 'ghsa_id', 'GHSA-cccc-0000-0001', 'source', 'ghsa',
-			                    'ecosystem', 'npm', 'package_id', 'pkg:npm/ghsa-sup-old')),
-			('scale-ghsa-sup-cve-new', 'vuln-intel://ghsa/reviewed/_window/scale-ghsa-new', 'generation:scale-ghsa-new-1',
-			 'vulnerability.cve', 'scale-ghsa-sup-cve-new', 'vulnerability_intelligence', 'scale-ghsa-sup-cve-new',
-			 $1, $1, FALSE,
-			 jsonb_build_object('advisory_id', 'GHSA-cccc-0000-0001', 'ghsa_id', 'GHSA-cccc-0000-0001', 'source', 'ghsa',
-			                    'modified_at', '2026-10-15T00:00:00Z', 'severity_label', 'HIGH', 'cvss_score', 8.2)),
-			('scale-ghsa-sup-pkg-new', 'vuln-intel://ghsa/reviewed/_window/scale-ghsa-new', 'generation:scale-ghsa-new-1',
-			 'vulnerability.affected_package', 'scale-ghsa-sup-pkg-new', 'vulnerability_intelligence', 'scale-ghsa-sup-pkg-new',
-			 $1, $1, FALSE,
-			 jsonb_build_object('advisory_id', 'GHSA-cccc-0000-0001', 'ghsa_id', 'GHSA-cccc-0000-0001', 'source', 'ghsa',
-			                    'ecosystem', 'npm', 'package_id', 'pkg:npm/ghsa-sup-new'))
-	`, now); err != nil {
-		t.Fatalf("seed superseded GHSA copy: %v", err)
-	}
+	seedRollupScaleCatalogFacts(t, ctx, db, now)
 
 	if _, err := store.RunFullSweep(ctx); err != nil {
 		t.Fatalf("scale RunFullSweep: %v", err)
@@ -360,4 +209,164 @@ func TestAdvisoryCatalogRollupConcurrencyAndExplainLive(t *testing.T) {
 	// 6. #11857 proof: edge-case parity and un-analyzed expression index EXPLAIN
 	// regression guard for 1,000-key batches under custom and generic plans.
 	proveRollupRecomputeUnanalyzedIndexProbePlans(t, ctx, db, now)
+}
+
+func seedRollupScaleCatalogFacts(t *testing.T, ctx context.Context, db *sql.DB, now time.Time) {
+	t.Helper()
+
+	// Seed 5,000 NVD advisories + 200 GHSA advisories (with lowercase bodies)
+	// to exercise realistic planner index selection across rollup and fact_records.
+	seedCatalogScope(t, ctx, db, now, "vuln-intel://proof/scale-main", "generation:scale-1")
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO fact_records
+			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		SELECT
+			'scale-cve-' || g,
+			'vuln-intel://proof/scale-main',
+			'generation:scale-1',
+			'vulnerability.cve',
+			'scale-cve-' || g,
+			'vulnerability_intelligence',
+			'scale-cve-' || g,
+			$1, $1, FALSE,
+			jsonb_build_object(
+				'cve_id', 'CVE-2026-' || lpad(g::text, 5, '0'),
+				'ghsa_id', 'GHSA-aaaa-' || lpad((g / 100)::text, 4, '0') || '-' || lpad((g % 100)::text, 4, '0'),
+				'source', 'nvd',
+				'severity_label', CASE WHEN g % 10 = 0 THEN 'CRITICAL' WHEN g % 3 = 0 THEN 'HIGH' ELSE 'MEDIUM' END,
+				'cvss_score', round(((g % 100)::numeric / 10.0), 1),
+				'published_at', '2026-01-01T00:00:00Z'
+			)
+		FROM generate_series(1, 5000) AS g
+	`, now); err != nil {
+		t.Fatalf("seed 5000 scale cves: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO fact_records
+			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		SELECT
+			'scale-pkg-' || g,
+			'vuln-intel://proof/scale-main',
+			'generation:scale-1',
+			'vulnerability.affected_package',
+			'scale-pkg-' || g,
+			'vulnerability_intelligence',
+			'scale-pkg-' || g,
+			$1, $1, FALSE,
+			jsonb_build_object(
+				'cve_id', 'CVE-2026-' || lpad(g::text, 5, '0'),
+				'source', 'nvd',
+				'ecosystem', CASE WHEN g <= 5 THEN 'erlang' WHEN g % 2 = 0 THEN 'npm' ELSE 'pypi' END,
+				'package_id', 'pkg:npm/lib-' || lpad(g::text, 5, '0'),
+				'purl', 'pkg:npm/lib-' || lpad(g::text, 5, '0') || '@1.0.0'
+			)
+		FROM generate_series(1, 5000) AS g
+	`, now); err != nil {
+		t.Fatalf("seed 5000 scale pkgs: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO fact_records
+			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		SELECT
+			'scale-kev-' || g,
+			'vuln-intel://proof/scale-main',
+			'generation:scale-1',
+			'vulnerability.known_exploited',
+			'scale-kev-' || g,
+			'vulnerability_intelligence',
+			'scale-kev-' || g,
+			$1, $1, FALSE,
+			jsonb_build_object('cve_id', 'CVE-2026-' || lpad(g::text, 5, '0'), 'source', 'cisa')
+		FROM generate_series(1, 50) AS g
+	`, now); err != nil {
+		t.Fatalf("seed 50 scale kevs: %v", err)
+	}
+
+	seedCatalogScope(t, ctx, db, now, "vuln-intel://ghsa/reviewed/_window/scale-ghsa", "generation:scale-ghsa-1")
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO fact_records
+			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		SELECT
+			'scale-ghsa-cve-' || g,
+			'vuln-intel://ghsa/reviewed/_window/scale-ghsa',
+			'generation:scale-ghsa-1',
+			'vulnerability.cve',
+			'scale-ghsa-cve-' || g,
+			'vulnerability_intelligence',
+			'scale-ghsa-cve-' || g,
+			$1, $1, FALSE,
+			jsonb_build_object(
+				'advisory_id', 'GHSA-bbbb-' || lpad((g / 100)::text, 4, '0') || '-' || lpad((g % 100)::text, 4, '0'),
+				'ghsa_id', 'GHSA-bbbb-' || lpad((g / 100)::text, 4, '0') || '-' || lpad((g % 100)::text, 4, '0'),
+				'source', 'ghsa',
+				'modified_at', '2026-10-01T00:00:00Z',
+				'severity_label', 'HIGH',
+				'cvss_score', 7.4
+			)
+		FROM generate_series(1, 200) AS g
+	`, now); err != nil {
+		t.Fatalf("seed 200 scale ghsa cves: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO fact_records
+			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		SELECT
+			'scale-ghsa-pkg-' || g,
+			'vuln-intel://ghsa/reviewed/_window/scale-ghsa',
+			'generation:scale-ghsa-1',
+			'vulnerability.affected_package',
+			'scale-ghsa-pkg-' || g,
+			'vulnerability_intelligence',
+			'scale-ghsa-pkg-' || g,
+			$1, $1, FALSE,
+			jsonb_build_object(
+				'advisory_id', 'GHSA-bbbb-' || lpad((g / 100)::text, 4, '0') || '-' || lpad((g % 100)::text, 4, '0'),
+				'ghsa_id', 'GHSA-bbbb-' || lpad((g / 100)::text, 4, '0') || '-' || lpad((g % 100)::text, 4, '0'),
+				'source', 'ghsa',
+				'ecosystem', 'npm',
+				'package_id', 'pkg:npm/ghsa-lib-' || lpad(g::text, 4, '0')
+			)
+		FROM generate_series(1, 200) AS g
+	`, now); err != nil {
+		t.Fatalf("seed 200 scale ghsa pkgs: %v", err)
+	}
+
+	// Seed a superseded GHSA copy across two active scopes for the same GHSA id
+	// (both copies carry vulnerability.cve and vulnerability.affected_package) so
+	// RecomputeKeysQuery exercises every GHSA newest-copy keep branch during EXPLAIN.
+	seedCatalogScope(t, ctx, db, now, "vuln-intel://ghsa/reviewed/_window/scale-ghsa-old", "generation:scale-ghsa-old-1")
+	seedCatalogScope(t, ctx, db, now, "vuln-intel://ghsa/reviewed/_window/scale-ghsa-new", "generation:scale-ghsa-new-1")
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO fact_records
+			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		VALUES
+			('scale-ghsa-sup-cve-old', 'vuln-intel://ghsa/reviewed/_window/scale-ghsa-old', 'generation:scale-ghsa-old-1',
+			 'vulnerability.cve', 'scale-ghsa-sup-cve-old', 'vulnerability_intelligence', 'scale-ghsa-sup-cve-old',
+			 $1, $1, FALSE,
+			 jsonb_build_object('advisory_id', 'GHSA-cccc-0000-0001', 'ghsa_id', 'GHSA-cccc-0000-0001', 'source', 'ghsa',
+			                    'modified_at', '2026-09-01T00:00:00Z', 'severity_label', 'MEDIUM', 'cvss_score', 5.5)),
+			('scale-ghsa-sup-pkg-old', 'vuln-intel://ghsa/reviewed/_window/scale-ghsa-old', 'generation:scale-ghsa-old-1',
+			 'vulnerability.affected_package', 'scale-ghsa-sup-pkg-old', 'vulnerability_intelligence', 'scale-ghsa-sup-pkg-old',
+			 $1, $1, FALSE,
+			 jsonb_build_object('advisory_id', 'GHSA-cccc-0000-0001', 'ghsa_id', 'GHSA-cccc-0000-0001', 'source', 'ghsa',
+			                    'ecosystem', 'npm', 'package_id', 'pkg:npm/ghsa-sup-old')),
+			('scale-ghsa-sup-cve-new', 'vuln-intel://ghsa/reviewed/_window/scale-ghsa-new', 'generation:scale-ghsa-new-1',
+			 'vulnerability.cve', 'scale-ghsa-sup-cve-new', 'vulnerability_intelligence', 'scale-ghsa-sup-cve-new',
+			 $1, $1, FALSE,
+			 jsonb_build_object('advisory_id', 'GHSA-cccc-0000-0001', 'ghsa_id', 'GHSA-cccc-0000-0001', 'source', 'ghsa',
+			                    'modified_at', '2026-10-15T00:00:00Z', 'severity_label', 'HIGH', 'cvss_score', 8.2)),
+			('scale-ghsa-sup-pkg-new', 'vuln-intel://ghsa/reviewed/_window/scale-ghsa-new', 'generation:scale-ghsa-new-1',
+			 'vulnerability.affected_package', 'scale-ghsa-sup-pkg-new', 'vulnerability_intelligence', 'scale-ghsa-sup-pkg-new',
+			 $1, $1, FALSE,
+			 jsonb_build_object('advisory_id', 'GHSA-cccc-0000-0001', 'ghsa_id', 'GHSA-cccc-0000-0001', 'source', 'ghsa',
+			                    'ecosystem', 'npm', 'package_id', 'pkg:npm/ghsa-sup-new'))
+	`, now); err != nil {
+		t.Fatalf("seed superseded GHSA copy: %v", err)
+	}
 }

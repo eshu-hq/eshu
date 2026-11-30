@@ -1,4 +1,11 @@
 {
+  "go/internal/query/advisory_catalog_rollup_unanalyzed_plan_live_test.go": {
+    "group": "disposable_query",
+    "package": "github.com/eshu-hq/eshu/go/internal/query",
+    "tests": [
+      "TestAdvisoryCatalogRollupUnanalyzedPlanAndParityLive"
+    ]
+  },
   "go/internal/query/code_topic_path_first_live_test.go": {
     "group": "disposable_query",
     "package": "github.com/eshu-hq/eshu/go/internal/query",

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -103,6 +104,64 @@ func sqlLiteralForExecute(t *testing.T, v any) string {
 		t.Fatalf("unsupported EXPLAIN EXECUTE arg type %T", v)
 		return ""
 	}
+}
+
+type explainStats struct {
+	execMS      float64
+	sharedHits  int64
+	sharedReads int64
+}
+
+func (s explainStats) totalSharedBuffers() int64 {
+	return s.sharedHits + s.sharedReads
+}
+
+func parseExplainStats(t *testing.T, label, plan string) explainStats {
+	t.Helper()
+	var stats explainStats
+	inRoot := true
+	seenExec := false
+	for _, line := range strings.Split(plan, "\n") {
+		if inRoot && (strings.Contains(line, "->") || strings.HasPrefix(line, "Planning")) {
+			inRoot = false
+		}
+		if inRoot && strings.HasPrefix(line, "  Buffers:") {
+			if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "Buffers:"); ok {
+				if shared, _, _ := strings.Cut(rest, ","); strings.Contains(shared, "shared") {
+					for _, tok := range strings.Fields(shared) {
+						if v, ok := strings.CutPrefix(tok, "hit="); ok {
+							n, err := strconv.ParseInt(v, 10, 64)
+							if err != nil {
+								t.Fatalf("parse shared hit in %s (%q): %v", label, line, err)
+							}
+							stats.sharedHits = n
+						} else if v, ok := strings.CutPrefix(tok, "read="); ok {
+							n, err := strconv.ParseInt(v, 10, 64)
+							if err != nil {
+								t.Fatalf("parse shared read in %s (%q): %v", label, line, err)
+							}
+							stats.sharedReads = n
+						}
+					}
+				}
+			}
+		}
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "Execution Time:"); ok {
+			fields := strings.Fields(rest)
+			if len(fields) >= 2 && fields[1] == "ms" {
+				ms, err := strconv.ParseFloat(fields[0], 64)
+				if err != nil {
+					t.Fatalf("parse Execution Time in %s (%q): %v", label, line, err)
+				}
+				stats.execMS = ms
+				seenExec = true
+			}
+		}
+	}
+	if !seenExec {
+		t.Fatalf("EXPLAIN (%s) missing Execution Time line:\n%s", label, plan)
+	}
+	return stats
 }
 
 func proveSweepFlightLockAndMidSweepConvergence(

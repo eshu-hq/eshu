@@ -1,4 +1,9 @@
 tests:
+  - file: go/internal/query/advisory_catalog_rollup_unanalyzed_plan_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11857 disposable PostgreSQL proof of RecomputeKeysQuery and ExpandNormsFromActiveFactsSQL row-for-row parity and BEFORE/AFTER EXPLAIN (ANALYZE, BUFFERS) direct index probes on un-analyzed partial expression indexes at 1,000-key and 100-norm batches under custom and generic plans; runs in postgres-scheduled disposable_query group (~4s under -race)"
+    runner: postgres-scheduled
   - file: go/internal/query/content_reader_entity_search_plan_live_test.go
     tag: ~
     class: verified_scheduled
