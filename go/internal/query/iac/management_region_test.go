@@ -5,12 +5,13 @@ package iac
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // managementRegionRoutes are the routes that share normalizeIaCManagementRequest
@@ -65,19 +66,54 @@ func TestManagementRoutesValidateRegionWhenSet(t *testing.T) {
 	}
 }
 
-// TestManagementRegionRuleMatchesStore fails if the handler and the drift
+// emptyRegionRows is a db.Rows with no rows, so an accepted filter reads as an
+// empty page instead of failing the store call.
+type emptyRegionRows struct{}
+
+func (emptyRegionRows) Next() bool        { return false }
+func (emptyRegionRows) Scan(...any) error { return nil }
+func (emptyRegionRows) Err() error        { return nil }
+func (emptyRegionRows) Close() error      { return nil }
+
+// regionParityQueryer records every statement the store sends so a test can
+// tell a store-side rejection (no SQL) from an accepted filter (SQL issued).
+type regionParityQueryer struct{ statements *int }
+
+func (q regionParityQueryer) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	*q.statements++
+	return emptyRegionRows{}, nil
+}
+
+// TestManagementRegionRuleMatchesStore fails if the handler and the real drift
 // store ever disagree on which regions are valid: a divergence turns a store
-// rejection into an HTTP 500.
+// rejection into an HTTP 500. It drives the store's own filter validation
+// through the production adapter, not the exported helper the handler calls,
+// so a store-only rule the helper does not know about turns it red.
 func TestManagementRegionRuleMatchesStore(t *testing.T) {
 	t.Parallel()
 
-	for _, region := range []string{"us-east-1", "eu-west-2", "US_EAST_1", "us east", "us-east-1/", "ap-southeast-3", "-", "a%"} {
-		_, err := normalizeIaCManagementRequest(managementRequest{
-			ScopeID: "aws:123456789012:us-east-1:lambda",
-			Region:  region,
-		})
-		if got, want := err == nil, postgres.ValidAWSCloudRuntimeDriftRegion(region); got != want {
-			t.Errorf("region %q: handler accepts = %t, store accepts = %t", region, got, want)
+	const scopeID = "aws:123456789012:us-east-1:lambda"
+	regions := []string{"us-east-1", "eu-west-2", "ap-southeast-3", "us-gov-west-1-long-region-name", "", "US_EAST_1", "us east", "us-east-1/", "a%", "-"}
+	for _, region := range regions {
+		_, handlerErr := normalizeIaCManagementRequest(managementRequest{ScopeID: scopeID, Region: region})
+
+		statements := 0
+		store := NewPostgresIaCManagementStoreWithReadStore(regionParityQueryer{statements: &statements})
+		filter := ManagementFilter{ScopeID: scopeID, Region: region, Limit: 1}
+		_, listErr := store.ListUnmanagedCloudResources(context.Background(), filter)
+		_, countErr := store.CountUnmanagedCloudResources(context.Background(), filter)
+
+		if (listErr == nil) != (countErr == nil) {
+			t.Errorf("region %q: store list error = %v, count error = %v, want both or neither", region, listErr, countErr)
+		}
+		if got, want := handlerErr == nil, listErr == nil; got != want {
+			t.Errorf("region %q: handler accepts = %t (err=%v), store accepts = %t (err=%v)", region, got, handlerErr, want, listErr)
+		}
+		if listErr != nil && statements != 0 {
+			t.Errorf("region %q: store rejected the filter but %d SQL statement(s) ran", region, statements)
+		}
+		if listErr == nil && statements != 2 {
+			t.Errorf("region %q: store accepted the filter but %d SQL statement(s) ran, want 2", region, statements)
 		}
 	}
 }
