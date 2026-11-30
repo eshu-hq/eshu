@@ -83,14 +83,14 @@ func TestAuditCatchesTheContextDeclarations(t *testing.T) {
 }
 
 // TestExistsAnsweringReachesTheReportSections is the seeded pair for
-// existsAnswering. RED: on the bare recorder a found service's report stops
-// at the content reference EXISTS (sql.ErrNoRows) with a 500, so neither
+// existsAnswering. RED: on a recorder with no default answer a found service's
+// report stops at the content reference EXISTS (sql.ErrNoRows) with a 500, so neither
 // section source reads anything and the supply chain reads go unaudited.
 // GREEN: through existsAnswering the report answers 200 and reaches the
 // supply chain readiness read and the incident catalog resolver.
 func TestExistsAnsweringReachesTheReportSections(t *testing.T) {
 	run := func(wrap bool) (int, audit.Used, []audit.Statement) {
-		sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
+		sql, graph := &audit.Recorder{NoDefault: !wrap}, &audit.GraphRecorder{}
 		graph.Rows = func(string) []map[string]any { return []map[string]any{hitRow()} }
 		reportSectionsReady(sql)
 		var h *serviceintelhttp.ReportHandler
@@ -111,7 +111,7 @@ func TestExistsAnsweringReachesTheReportSections(t *testing.T) {
 	}
 	code, used, statements := run(false)
 	if _, ok := used.Stores[supports]; code != http.StatusInternalServerError || ok || resolver(statements) {
-		t.Fatalf("RED: the bare recorder answered %d, read supports %v, reached the resolver %v; want a 500 before both sections",
+		t.Fatalf("RED: the recorder with no default answer answered %d, read supports %v, reached the resolver %v; want a 500 before both sections",
 			code, ok, resolver(statements))
 	}
 	code, used, statements = run(true)

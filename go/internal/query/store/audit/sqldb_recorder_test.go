@@ -24,9 +24,10 @@ import (
 // its connections answer instead of refusing.
 //
 // A query, a single-row query, an exec, a prepared statement and a statement
-// inside a transaction all record through rec.QueryContext, so a write sent
+// inside a transaction all record through rec.RecordAnswered, so a write sent
 // through the handle is recorded too. Every statement answers with no rows and
-// no affected rows. A Recorder.Rows hook that answers a statement with a row
+// no affected rows, and gets no one-row class answer (database/sql needs typed
+// columns): a one-row statement a query leaves unseeded is logged empty. A Recorder.Rows hook that answers a statement with a row
 // panics after the statement is recorded, because a db.Rows cursor carries no
 // column list for database/sql and answering empty would hide the branch the
 // row drives; recordingDBAnswering seeds rows as driver values instead. A
@@ -97,8 +98,11 @@ var (
 )
 
 // record sends one statement through the Recorder, so it lands in the same
-// ordered statement list as the probe's db.ReadStore reads.
-func (c recordingConn) record(ctx context.Context, query string, args []driver.NamedValue) error {
+// ordered statement list as the probe's db.ReadStore reads. answered reports
+// whether the connection answers it with a seeded row or reads no result (an
+// exec): the Recorder applies no class answer here, so a one-row statement a
+// query leaves unseeded is logged empty and fails the one-row guard.
+func (c recordingConn) record(query string, args []driver.NamedValue, answered bool) error {
 	rec := c.rec.Value()
 	if rec == nil {
 		return errRecorderGone
@@ -107,9 +111,9 @@ func (c recordingConn) record(ctx context.Context, query string, args []driver.N
 	for i, arg := range args {
 		values[i] = arg.Value
 	}
-	rows, err := rec.QueryContext(ctx, query, values...)
-	if err != nil {
-		return err
+	rows := rec.RecordAnswered(query, values, answered)
+	if rows == nil {
+		return nil
 	}
 	if rows.Next() {
 		_ = rows.Close()
@@ -120,20 +124,22 @@ func (c recordingConn) record(ctx context.Context, query string, args []driver.N
 	return rows.Close()
 }
 
-func (c recordingConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
-	if err := c.record(ctx, query, args); err != nil {
+func (c recordingConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	var seeded [][]driver.Value
+	if c.answer != nil {
+		seeded = c.answer(query)
+	}
+	if err := c.record(query, args, len(seeded) > 0); err != nil {
 		return nil, err
 	}
-	if c.answer != nil {
-		if rows := c.answer(query); len(rows) > 0 {
-			return newSeededDriverRows(rows)
-		}
+	if len(seeded) > 0 {
+		return newSeededDriverRows(seeded)
 	}
 	return emptyDriverRows{}, nil
 }
 
-func (c recordingConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
-	if err := c.record(ctx, query, args); err != nil {
+func (c recordingConn) ExecContext(_ context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	if err := c.record(query, args, true); err != nil {
 		return nil, err
 	}
 	return driver.RowsAffected(0), nil

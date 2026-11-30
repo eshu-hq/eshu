@@ -186,8 +186,9 @@ func TestAuditCatchesTheGraphLaneDeclarations(t *testing.T) {
 // TestFoundServiceProbeReachesTheLiveStores pins that foundServiceProbes drives
 // the trace into the ECS task and live pod template stores, the reads no other
 // probe reaches. GREEN: the found-service trace issues both stores'
-// statements. RED: the same request on the plain Recorder stops at the content
-// reference index check, so neither statement is issued.
+// statements. RED: the same request on a Recorder with no default answer
+// (NoDefault) stops at the content reference index check, so neither
+// statement is issued.
 func TestFoundServiceProbeReachesTheLiveStores(t *testing.T) {
 	t.Parallel()
 	// Fragments unique to each store: the ECS task store's service CTE (its
@@ -209,11 +210,11 @@ func TestFoundServiceProbeReachesTheLiveStores(t *testing.T) {
 		t.Fatalf("GREEN: the found-service trace issued ECS=%v pod template=%v; want both", sawECS, sawPod)
 	}
 
-	plain, plainGraph := &audit.Recorder{Rows: k8sDeploymentEntity}, &audit.GraphRecorder{}
+	plain, plainGraph := &audit.Recorder{Rows: k8sDeploymentEntity, NoDefault: true}, &audit.GraphRecorder{}
 	plainGraph.Rows = func(string) []map[string]any { return []map[string]any{deployedServiceRow()} }
 	serve(context.Background(), wiredImpactHandler(plain, plainGraph), "/api/v0/impact/trace-deployment-chain", body)
 	if sawECS, sawPod := issued(plain.Statements()); sawECS || sawPod {
-		t.Fatalf("RED: the plain Recorder reached ECS=%v pod template=%v; the reference index answer is not what walks the trace", sawECS, sawPod)
+		t.Fatalf("RED: the Recorder with no default answer reached ECS=%v pod template=%v; the reference index answer is not what walks the trace", sawECS, sawPod)
 	}
 }
 

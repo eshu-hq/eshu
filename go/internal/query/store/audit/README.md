@@ -10,7 +10,9 @@ not declare. It is the layer-2 audit of the #10880 design record.
 
 ## How it works
 
-- `Recorder` implements `db.ReadStore` and returns empty results. A probe in
+- `Recorder` implements `db.ReadStore` and answers as an empty PostgreSQL
+  does: by its `OneRowClass` (`one_row.go`) an EXISTS, `set_config` or
+  ungrouped aggregate gets one row, any other statement no row. A probe in
   `probes_test.go` builds a production store on it and drives one branch, then
   reads back the SQL and arguments the store actually issued.
 - `GraphRecorder` records graph reads. Its `Run` and `RunSingle` have the
