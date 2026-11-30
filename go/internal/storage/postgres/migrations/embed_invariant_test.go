@@ -450,9 +450,12 @@ import (
 // expression indexes on fact_records serving incremental rollup recomputation
 // and GHSA 1-hop norm expansion, each built CONCURRENTLY. Count 402 is 399
 // plus 375, 376, and 377.
+// 378_fact_work_items_reducer_claimable_source_idx.sql (#11512) adds the
+// partial claimable-source btree on fact_work_items, built CONCURRENTLY.
+// Count 403 is 402 plus 378.
 const (
-	goldenBootstrapDefinitionsDigest = "c755b2c5dafdd3ce357b870c62148b796568822b3c658c7ad8f7b7af94660d47"
-	goldenBootstrapDefinitionsCount  = 402
+	goldenBootstrapDefinitionsDigest = "26d7b69e38d6b1aa5a82b1ecba8d7544d0ca3f1c53fceac2d33f275a0777dcc0"
+	goldenBootstrapDefinitionsCount  = 403
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

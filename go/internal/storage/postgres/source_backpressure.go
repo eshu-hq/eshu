@@ -52,47 +52,27 @@ const parkedWaitProbeSQL = `LEFT JOIN LATERAL (
 `
 
 // sourceClaimableSignalQuery reads the per-source claimable reducer signal
-// in one grouped statement (#10882 decision 1): for every source system, the
-// age of its oldest claimable outstanding reducer row and its claimable
-// depth. Claimable means active generation, pending or retrying, visible
-// now, and passing the reducer claim's readiness gate, so deliberately gated
+// in one grouped statement (#10882 decision 1, #11512): for every source
+// system, the age of its oldest claimable outstanding reducer row and its
+// claimable depth. Claimable means active generation (per the shared
+// active_fact_work_items semantics), pending or retrying, visible now, and
+// passing the reducer claim's readiness gate, so deliberately gated
 // future-visible rows and rows still waiting on canonical phases never
 // throttle a source. Conflict-fenced rows stay counted: they wait on a holder
 // the reducer itself finishes, so they drain without intake. Source
 // attribution matches the queue observer: payload source_system, falling back
 // to the scope's source_system.
 //
-// It uses the per-row active form, not the materialized one: the matching
-// set is the bounded claimable backlog (reducer pending|retrying and
-// visible), so like the graph-write-pressure count it probes scope and
-// generation only for matching rows instead of building one scope-state
-// row per ingestion scope (#6794 selective-probe precedent). The two forms
-// select the same rows (TestActiveFactWorkItemsFormsSelectTheSameRows).
-//
-// The grouped form serves status publication (readSourcePacingStatus inside
-// the coordinator snapshot), which needs every source and does not run per
-// claim. The claim-hot consult path uses the bounded per-source probe
-// (boundedSourceSignalQuery, S0 verdict): the grouped scan is the slow one, p50
-// about 266 ms at 10x replay scale (87,130 claimable rows) against about 92 ms
-// for the bounded probe over about 13k rows of one source, same session on a
-// busy host. Read the ratio, not the milliseconds: both move with host load.
-var sourceClaimableSignalQuery = `
-WITH ` + activeFactWorkItemsPerRowCTE + `,
-` + reducerClaimReadinessRequirementsCTE() + `
-SELECT COALESCE(NULLIF(BTRIM(work.payload->>'source_system'), ''), NULLIF(BTRIM(scope.source_system), ''), 'unknown') AS source_system,
-       COALESCE(EXTRACT(EPOCH FROM ($1 - MIN(COALESCE(work.reopened_at, work.created_at)) FILTER (WHERE ` + claimableReadySQL + `))), 0) AS oldest_age_seconds,
-       COUNT(*) FILTER (WHERE ` + claimableReadySQL + `) AS claimable_depth,
-       COUNT(*) FILTER (WHERE COALESCE(work.reopened_at, work.created_at) < $2 AND ` + claimableReadySQL + `) AS rows_past_engage_age,
-       COUNT(*) FILTER (WHERE COALESCE(work.reopened_at, work.created_at) < $3 AND ` + claimableReadySQL + `) AS rows_past_release_age
-FROM active_fact_work_items AS work
-JOIN ingestion_scopes AS scope
-  ON scope.scope_id = work.scope_id
-` + parkedWaitProbeSQL + `WHERE work.stage = 'reducer'
-  AND work.status IN ('pending', 'retrying')
-  AND (work.visible_at IS NULL OR work.visible_at <= $1)
-GROUP BY 1
-ORDER BY source_system
-`
+// Both the grouped publication query and the bounded claim-hot consult probe
+// (boundedSourceSignalQuery) are assembled by buildSourceClaimableSignalQuery
+// so candidate selection, active-generation filtering, parked-wait probing,
+// readiness gating, and aggregate columns stay byte-identical and cannot drift.
+// Materializing candidate_work first lets PostgreSQL drive the single-table
+// scan from the partial claimable-source index
+// (fact_work_items_reducer_claimable_source_idx, migration 378), excluding
+// historical succeeded rows, and resolves ingestion_scopes and scope_generations
+// once per distinct (scope_id, generation_id) instead of once per work item.
+var sourceClaimableSignalQuery = buildSourceClaimableSignalQuery(false)
 
 // familyPendingSourcesQuery names the source systems with pending workflow
 // work in one collector family, so a pacing consult resolves

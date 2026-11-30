@@ -71,21 +71,6 @@ func TestSourceBackpressureS0SignalCost(t *testing.T) {
 	plan, rows := explainSignalQuery(t, ctx, sqlConn, sourceClaimableSignalQuery, now)
 	t.Logf("S0 replay-scale (%d rows): groups=%d plan:\n%s", seeded, len(rows), plan)
 
-	// The #6794 doctrine reserves the per-row CTE for selective probes
-	// and the materialized form for full-set aggregates. This signal is
-	// a full-set aggregate, so the probe measures the materialized
-	// form derived from the shipped constant on the same fixture.
-	materialized := strings.Replace(sourceClaimableSignalQuery, activeFactWorkItemsPerRowCTE, activeFactWorkItemsCTE, 1)
-	if materialized == sourceClaimableSignalQuery {
-		t.Fatal("materialized S0 variant did not replace the per-row CTE")
-	}
-	matPlan, matRows := explainSignalQuery(t, ctx, sqlConn, materialized, now)
-	matP50 := timeQuery(t, ctx, sqlConn, materialized, now, 25)
-	t.Logf("S0 replay-scale materialized: groups=%d p50=%s plan:\n%s", len(matRows), matP50, matPlan)
-	if len(matRows) != len(rows) {
-		t.Fatalf("materialized groups = %d, want %d (per-row form)", len(matRows), len(rows))
-	}
-
 	signalP50 := timeQuery(t, ctx, sqlConn, sourceClaimableSignalQuery, now, 25)
 	claimP50 := timeClaimProbe(t, ctx, sqlConn, now, 25)
 	t.Logf("S0 replay-scale wall: signal p50=%s claim-probe p50=%s", signalP50, claimP50)
@@ -116,10 +101,9 @@ func TestSourceBackpressureS0SignalCost(t *testing.T) {
 	plan10x, rows10x := explainSignalQuery(t, ctx, sqlConn, sourceClaimableSignalQuery, now)
 	t.Logf("S0 10x-scale: groups=%d plan:\n%s", len(rows10x), plan10x)
 	signal10xP50 := timeQuery(t, ctx, sqlConn, sourceClaimableSignalQuery, now, 25)
-	mat10xP50 := timeQuery(t, ctx, sqlConn, materialized, now, 25)
 	claim10xP50 := timeClaimProbe(t, ctx, sqlConn, now, 25)
-	t.Logf("S0 10x-scale wall: per-row signal p50=%s materialized p50=%s claim-probe p50=%s",
-		signal10xP50, mat10xP50, claim10xP50)
+	t.Logf("S0 10x-scale wall: grouped signal p50=%s claim-probe p50=%s",
+		signal10xP50, claim10xP50)
 
 	// The replay seed's single 'replay' group persists beside the six
 	// synthetic sources.

@@ -18,23 +18,38 @@ var readinessGateMarkers = []string{
 	"parked_wait",
 }
 
-// signalSections splits one signal query into its aggregate select list, its
-// FROM section (through the join that precedes the WHERE), and its WHERE clause
-// (through the end of the statement for the bounded probe, which has no GROUP
-// BY).
-func signalSections(t *testing.T, name, query string) (selectList, from, where string) {
+// signalSections splits one signal query into its candidate_work CTE WHERE,
+// its outer aggregate select list, its outer FROM section (through the join
+// that precedes the outer WHERE/GROUP BY), and its outer WHERE clause (empty
+// for the grouped query, which has no outer WHERE).
+func signalSections(t *testing.T, name, query string) (candidateWhere, selectList, from, where string) {
 	t.Helper()
-	selectStart := strings.Index(query, "\nSELECT")
-	fromAt := strings.Index(query, "\nFROM active_fact_work_items AS work")
-	whereAt := strings.Index(query, "\nWHERE work.stage = 'reducer'")
-	if selectStart < 0 || fromAt < selectStart || whereAt < fromAt {
-		t.Fatalf("%s: could not locate the SELECT, FROM, and WHERE sections", name)
+	selectStart := strings.LastIndex(query, "\nSELECT")
+	fromAt := strings.Index(query, "\nFROM candidate_work AS work")
+	if selectStart < 0 || fromAt < selectStart {
+		t.Fatalf("%s: could not locate the outer SELECT and FROM sections", name)
 	}
-	where = query[whereAt:]
+	cteStart := strings.Index(query, "WITH candidate_work AS MATERIALIZED (")
+	cteEnd := strings.Index(query, "\n),\ndistinct_work_scopes")
+	if cteStart < 0 || cteEnd < cteStart {
+		t.Fatalf("%s: could not locate the candidate_work CTE section", name)
+	}
+	candidateWhere = query[cteStart:cteEnd]
+
+	tail := query[fromAt:]
+	tailSplit := strings.Index(tail, "\nWHERE ")
+	if tailSplit < 0 {
+		tailSplit = strings.Index(tail, "\nGROUP BY")
+	}
+	if tailSplit < 0 {
+		t.Fatalf("%s: could not locate the outer WHERE or GROUP BY section", name)
+	}
+	from = tail[:tailSplit]
+	where = tail[tailSplit:]
 	if group := strings.Index(where, "\nGROUP BY"); group >= 0 {
 		where = where[:group]
 	}
-	return query[selectStart:fromAt], query[fromAt:whereAt], where
+	return candidateWhere, query[selectStart:fromAt], from, where
 }
 
 // TestSignalReadinessGateSitsInTheAggregateFilters pins the measured #11187
@@ -59,11 +74,14 @@ func TestSignalReadinessGateSitsInTheAggregateFilters(t *testing.T) {
 		"grouped": sourceClaimableSignalQuery,
 		"bounded": boundedSourceSignalQuery(),
 	} {
-		selectList, from, where := signalSections(t, name, query)
+		candidateWhere, selectList, from, where := signalSections(t, name, query)
 		if got := strings.Count(selectList, claimableReadySQL); got != 4 {
 			t.Fatalf("%s: the takeability test appears in %d aggregate FILTERs, want 4 (oldest age, depth, past-engage, past-release)", name, got)
 		}
 		for _, marker := range readinessGateMarkers {
+			if strings.Contains(candidateWhere, marker) {
+				t.Fatalf("%s: %q appears in candidate_work WHERE: keep the takeability test in aggregate FILTERs", name, marker)
+			}
 			if strings.Contains(where, marker) {
 				t.Fatalf("%s: %q appears in the WHERE: a subplan there flips the grouped plan to a spilling sort aggregate (235 ms to 610 ms at 10x)", name, marker)
 			}
