@@ -15,9 +15,11 @@
 // fixture Store implementations written against this package satisfy the
 // underlying query interfaces directly. NewCoreServeMux delegates to
 // query.NewCoreServeMux; this package adds no middleware, no routes, and
-// no runtime path of its own. The four admin mutation mounts
+// no runtime path of its own. The ten admin mutation mounts
 // (MountAdminWorkflowRetireUnclaimed, MountAdminCollectorFailuresAcknowledge,
-// MountAdminReplay, MountAdminReopen) each register core's own route on the
+// MountAdminReplay, MountAdminReopen, MountAdminRefinalize,
+// MountAdminRecoverGenerations, MountAdminBackfill, MountAdminDeadLetter,
+// MountAdminSkip, MountAdminReindex) each register core's own route on the
 // caller's mux.
 //
 // The surface splits across nine files: coreserve.go carries the serving
@@ -40,7 +42,7 @@
 // behind Unwrap while the caller sees one fixed text per failure class.
 // The caller owns DSN parsing and pool sizing.
 //
-// Admin mutation surface (v0.3.0, tag pending): mutation.go carries the
+// Admin mutation surface (v0.3.0, tagged go/coreserve/v0.3.0): mutation.go carries the
 // per-operation mount inputs and manifests over
 // go/internal/core/admin/mutation (AdminMutationDeps, AdminMutationGrant,
 // AdminMutationPrivilege, AdminMutationObjectKind, AdminMutationOperation,
@@ -65,15 +67,31 @@
 // Audit through NewGovernanceAuditAppender over NewGovernanceAuditStore,
 // and Instruments through NewInstruments.
 //
+// Admin mutation widening (v0.4.0, tag pending): mutation.go adds six more
+// operations in registry order, each an ID constant with its mount:
+// AdminMutationRefinalize with MountAdminRefinalize (#328),
+// AdminMutationRecoverGenerations with MountAdminRecoverGenerations (#327),
+// AdminMutationBackfill with MountAdminBackfill (#318),
+// AdminMutationDeadLetter with MountAdminDeadLetter (#323),
+// AdminMutationSkip with MountAdminSkip (#334), and AdminMutationReindex with
+// MountAdminReindex (#329), plus AdminMutationPrivilegeDelete, the one
+// table-level privilege: a DELETE row names no columns and Statement renders
+// it as GRANT DELETE ON TABLE. Only the refinalize and recover_generations
+// manifests carry DELETE rows. AdminMutationOperations lists ten rows, and
+// every row but refinalize audits. A host renders every manifest row through
+// Statement and does not assume a table row has columns. The naming rule is
+// one rule: core X is AdminMutation<X>, and core Mount<X> is MountAdmin<X>.
+//
 // Roles and pools: each mount takes that operation's own pool, connected as
 // a role holding that operation's manifest; the reader and the audit
 // appender each take their own role's pool too. Every pool keeps
 // search_path at public. Run ProbeAdminMutationSchema at boot for each role
 // with its manifest: a misprovisioned role can fail after a durable write
-// and leave its idempotency key in progress, so a retry answers 409. Replay
-// and reopen share the admin_replay_requests idempotency ledger, so a key
-// one of them used answers 409 on the other. The host owns any standby
-// check for the reader.
+// and leave its idempotency key in progress, so a retry answers 409. Replay,
+// reopen and recover-generations always, and backfill, dead-letter, skip and
+// reindex when the optional Idempotency-Key header is sent, share the
+// admin_replay_requests idempotency ledger, so a key one of them used
+// answers 409 on another. The host owns any standby check for the reader.
 //
 // Shared principal: ContextWithSharedAuthContext grants the all-scope
 // shared admin principal and checks nothing itself. The host must
@@ -84,7 +102,10 @@
 // Probe and pin: ProbeAdminMutationSchema compares the database with the
 // migrations embedded at the pinned parent commit. A database bootstrapped
 // by a newer core probes unknown, and one behind the pin probes
-// incompatible.
+// incompatible. The probe checks a DELETE row as a table privilege. Because
+// the probe follows the pin, a host that moves to a newer tag needs a core
+// database at or past that tag's pin first, for every operation, including
+// the ones it already ran.
 //
 // Governance posture: consumers must derive CoreServeDeps.Governance from
 // GovernanceStatusConfigFromEnv, as core-api does, and not leave it zero. The
@@ -116,7 +137,7 @@
 //
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
-// parent require pins the pseudo-version of main commit f0b5ae9a3661, which
+// parent require pins the pseudo-version of main commit fd679d081f52, which
 // carries every exported operation and the reader (no parent go/v* tag is
 // ever cut), and consumers pin the go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
@@ -138,8 +159,13 @@
 // provider through AdminMutationDeps.Instruments:
 // eshu_dp_workflow_unclaimed_retired_total (retire),
 // eshu_dp_collector_terminal_failure_acknowledgements_total (acknowledge),
-// eshu_dp_reducer_requeue_total (replay and reopen), and
-// eshu_dp_superseded_generation_fence_total (replay). Core's retire,
-// acknowledgement, replay and reopen log lines go to slog.Default, so the host owns the
-// process default logger.
+// eshu_dp_reducer_requeue_total (replay and reopen),
+// eshu_dp_superseded_generation_fence_total (replay),
+// eshu_dp_recovery_scopes_skipped_total (refinalize and recover-generations,
+// one per skipped scope), and eshu_dp_recovery_delta_active_scopes_total
+// (scopes a rebuild re-enqueued through a delta generation). Core's retire,
+// acknowledgement, replay, reopen, refinalize and recover-generations log
+// lines go to slog.Default; refinalize and recover-generations log each
+// completed run at INFO, or at WARN when a scope was skipped or re-enqueued
+// through a delta generation. The host owns the process default logger.
 package coreserve

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -119,46 +120,51 @@ func TestContextWithSharedAuthContextRoundTrip(t *testing.T) {
 	}
 }
 
-// TestAdminMutationOperationsRegistry pins the v0.3.0 registry: retire,
-// acknowledge, replay, and reopen in that order, each with its route and a
-// manifest that renders.
+// TestAdminMutationOperationsRegistry pins the registry at the pinned parent:
+// the ten operations in core's order, which is the eshu-api adminwrite order,
+// each with its route, its audit flag, and a manifest that renders.
 func TestAdminMutationOperationsRegistry(t *testing.T) {
 	want := []struct {
-		id   string
-		path string
-		rows int
+		id     coreserve.AdminMutationOperationID
+		wireID string
+		path   string
+		audits bool
+		rows   int
 	}{
-		{"workflow_retire_unclaimed", retireUnclaimedRoute, 7},
-		{"collector_failures_acknowledge", "/api/v0/admin/collector-failures/acknowledge", 9},
-		{"replay", "/api/v0/admin/replay", 8},
-		{"reopen", "/api/v0/admin/reopen", 12},
+		{coreserve.AdminMutationWorkflowRetireUnclaimed, "workflow_retire_unclaimed", retireUnclaimedRoute, true, 7},
+		{coreserve.AdminMutationCollectorFailuresAcknowledge, "collector_failures_acknowledge", "/api/v0/admin/collector-failures/acknowledge", true, 9},
+		{coreserve.AdminMutationReplay, "replay", "/api/v0/admin/replay", true, 8},
+		{coreserve.AdminMutationReopen, "reopen", "/api/v0/admin/reopen", true, 12},
+		{coreserve.AdminMutationRefinalize, "refinalize", "/api/v0/admin/refinalize", false, 18},
+		{coreserve.AdminMutationRecoverGenerations, "recover_generations", "/api/v0/admin/recover-generations", true, 21},
+		{coreserve.AdminMutationBackfill, "backfill", "/api/v0/admin/backfill", true, 5},
+		{coreserve.AdminMutationDeadLetter, "dead_letter", "/api/v0/admin/dead-letter", true, 6},
+		{coreserve.AdminMutationSkip, "skip", "/api/v0/admin/skip", true, 8},
+		{coreserve.AdminMutationReindex, "reindex", "/api/v0/admin/reindex", true, 11},
 	}
 	ops := coreserve.AdminMutationOperations()
 	if len(ops) != len(want) {
-		t.Fatalf("operations = %d; want %d (retire, acknowledge, replay, reopen)", len(ops), len(want))
+		t.Fatalf("operations = %d; want %d", len(ops), len(want))
 	}
 	for i, w := range want {
 		op := ops[i]
-		if string(op.ID) != w.id {
-			t.Errorf("operation %d ID = %q; want %q", i, op.ID, w.id)
+		if op.ID != w.id || string(op.ID) != w.wireID {
+			t.Errorf("operation %d ID = %q; want %q, equal to its exported constant %q", i, op.ID, w.wireID, w.id)
 		}
-		if op.Method != http.MethodPost || op.Path != w.path || !op.Audits {
-			t.Errorf("%s route = %s %s audits=%v; want POST %s audits=true", w.id, op.Method, op.Path, op.Audits, w.path)
+		if op.Method != http.MethodPost || op.Path != w.path || op.Audits != w.audits {
+			t.Errorf("%s route = %s %s audits=%v; want POST %s audits=%v", w.wireID, op.Method, op.Path, op.Audits, w.path, w.audits)
 		}
 		if len(op.Grants) != w.rows {
-			t.Errorf("%s grant rows = %d; want %d", w.id, len(op.Grants), w.rows)
+			t.Errorf("%s grant rows = %d; want %d", w.wireID, len(op.Grants), w.rows)
 		}
 		for _, g := range op.Grants {
 			if g.Table == "governance_audit_events" {
-				t.Errorf("%s manifest names governance_audit_events; audit rows belong to the audit role", w.id)
+				t.Errorf("%s manifest names governance_audit_events; audit rows belong to the audit role", w.wireID)
 			}
 			if _, err := g.Statement("eshu_fixture_role"); err != nil {
-				t.Errorf("%s Statement(%+v) = %v; want a GRANT", w.id, g, err)
+				t.Errorf("%s Statement(%+v) = %v; want a GRANT", w.wireID, g, err)
 			}
 		}
-	}
-	if ops[0].ID != coreserve.AdminMutationWorkflowRetireUnclaimed {
-		t.Errorf("first operation = %q; want AdminMutationWorkflowRetireUnclaimed", ops[0].ID)
 	}
 }
 
@@ -175,6 +181,12 @@ func TestAdminMutationManifestsAreDeepCopies(t *testing.T) {
 		{"acknowledge", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[1].Grants }, "collector_terminal_failure_acknowledgements"},
 		{"replay", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[2].Grants }, "fact_replay_events"},
 		{"reopen", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[3].Grants }, "shared_projection_intents"},
+		{"refinalize", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[4].Grants }, "graph_projection_phase_state"},
+		{"recover_generations", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[5].Grants }, "admin_replay_requests"},
+		{"backfill", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[6].Grants }, "fact_backfill_requests"},
+		{"dead_letter", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[7].Grants }, "fact_work_items"},
+		{"skip", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[8].Grants }, "scope_generations"},
+		{"reindex", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[9].Grants }, "runtime_ingester_control"},
 		{"reader", coreserve.CollectorFailureReadGrants, "collector_terminal_failure_acknowledgements"},
 		{"audit", coreserve.GovernanceAuditAppendGrants, "governance_audit_events"},
 		{"probe", coreserve.AdminMutationSchemaProbeGrants, "eshu_schema_migrations"},
@@ -220,6 +232,68 @@ func firstTableRow(t *testing.T, grants []coreserve.AdminMutationGrant) int {
 	}
 	t.Fatal("manifest has no table row")
 	return -1
+}
+
+// TestAdminMutationDeleteRows pins the one table-level privilege: refinalize
+// and recover_generations each carry exactly three DELETE rows, each a table
+// row with no columns that renders as a table GRANT, and no other operation
+// carries one. A DELETE row that names columns, or a column privilege that
+// names none, is refused before any SQL.
+func TestAdminMutationDeleteRows(t *testing.T) {
+	wantTables := []string{"fact_work_items", "graph_projection_phase_state", "shared_projection_acceptance"}
+	for _, op := range coreserve.AdminMutationOperations() {
+		var tables []string
+		for _, g := range op.Grants {
+			if g.Privilege != coreserve.AdminMutationPrivilegeDelete {
+				continue
+			}
+			tables = append(tables, g.Table)
+			if g.Kind != coreserve.AdminMutationObjectTable || len(g.Columns) != 0 {
+				t.Errorf("%s DELETE row = %+v; want a table row with no columns", op.ID, g)
+			}
+			got, err := g.Statement("eshu_fixture_role")
+			want := `GRANT DELETE ON TABLE "public".` + `"` + g.Table + `" TO "eshu_fixture_role"`
+			if err != nil || got != want {
+				t.Errorf("%s Statement = %q, %v; want %q", op.ID, got, err, want)
+			}
+		}
+		slices.Sort(tables)
+		switch op.ID {
+		case coreserve.AdminMutationRefinalize, coreserve.AdminMutationRecoverGenerations:
+			if !slices.Equal(tables, wantTables) {
+				t.Errorf("%s DELETE tables = %v; want %v", op.ID, tables, wantTables)
+			}
+		default:
+			if len(tables) != 0 {
+				t.Errorf("%s DELETE tables = %v; want none", op.ID, tables)
+			}
+		}
+	}
+
+	row := func(p coreserve.AdminMutationPrivilege, cols ...string) coreserve.AdminMutationGrant {
+		return coreserve.AdminMutationGrant{
+			Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_work_items",
+			Privilege: p, Columns: cols,
+		}
+	}
+	accepted := []coreserve.AdminMutationGrant{
+		row(coreserve.AdminMutationPrivilegeDelete),
+		row(coreserve.AdminMutationPrivilegeSelect, "work_item_id"),
+	}
+	for _, g := range accepted {
+		if _, err := g.Statement("eshu_fixture_role"); err != nil {
+			t.Errorf("Statement(%s, columns %v) = %v; want a GRANT", g.Privilege, g.Columns, err)
+		}
+	}
+	refused := []coreserve.AdminMutationGrant{
+		row(coreserve.AdminMutationPrivilegeDelete, "work_item_id"),
+		row(coreserve.AdminMutationPrivilegeSelect),
+	}
+	for _, g := range refused {
+		if got, err := g.Statement("eshu_fixture_role"); err == nil {
+			t.Errorf("Statement(%s, columns %v) = %q; want a refusal", g.Privilege, g.Columns, got)
+		}
+	}
 }
 
 // TestProbeAdminMutationSchemaRefusesInput proves input refusals happen
@@ -282,12 +356,19 @@ func TestAdminMutationWireValues(t *testing.T) {
 		{string(coreserve.AdminMutationPrivilegeSelect), "SELECT"},
 		{string(coreserve.AdminMutationPrivilegeInsert), "INSERT"},
 		{string(coreserve.AdminMutationPrivilegeUpdate), "UPDATE"},
+		{string(coreserve.AdminMutationPrivilegeDelete), "DELETE"},
 		{string(coreserve.AdminMutationObjectSchema), "schema"},
 		{string(coreserve.AdminMutationObjectTable), "table"},
 		{string(coreserve.AdminMutationWorkflowRetireUnclaimed), "workflow_retire_unclaimed"},
 		{string(coreserve.AdminMutationCollectorFailuresAcknowledge), "collector_failures_acknowledge"},
 		{string(coreserve.AdminMutationReplay), "replay"},
 		{string(coreserve.AdminMutationReopen), "reopen"},
+		{string(coreserve.AdminMutationRefinalize), "refinalize"},
+		{string(coreserve.AdminMutationRecoverGenerations), "recover_generations"},
+		{string(coreserve.AdminMutationBackfill), "backfill"},
+		{string(coreserve.AdminMutationDeadLetter), "dead_letter"},
+		{string(coreserve.AdminMutationSkip), "skip"},
+		{string(coreserve.AdminMutationReindex), "reindex"},
 	}
 	for _, c := range cases {
 		if c.got != c.want {
