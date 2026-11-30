@@ -63,12 +63,12 @@ func TestRepoDependencyRunsOnFencedReplayCountsSupersededItemOnActiveGeneration(
 	}
 }
 
-// TestRepoDependencyRunsOnFencedReplayCountsDeadLetteredItemAsUnscheduled pins
+// TestRepoDependencyRunsOnFencedReplayCountsGenericNotScheduledAsUnscheduled pins
 // the generic unscheduled branch: a fenced replay that reports generic
 // WorkloadMaterializationReplayNotScheduled (such as a failed or missing item)
 // keeps counting as unscheduled_fenced_replay_on_active_generation and fails
 // closed with a lease quarantine (#11874 separates proven dead_letter items).
-func TestRepoDependencyRunsOnFencedReplayCountsDeadLetteredItemAsUnscheduled(t *testing.T) {
+func TestRepoDependencyRunsOnFencedReplayCountsGenericNotScheduledAsUnscheduled(t *testing.T) {
 	t.Parallel()
 
 	reader, writer, now := runsOnRetiredGenerationFixture(t, "gen-active")
@@ -102,7 +102,7 @@ func TestRepoDependencyRunsOnFencedReplayCountsDeadLetteredItemAsUnscheduled(t *
 		t.Fatalf("unscheduled_fenced_replay_on_active_generation counter = %d, want 1", got)
 	}
 	if got := generationAnomalyCounter(t, metricReader, telemetry.RepoDependencyAnomalySupersededItemOnActiveGeneration); got != 0 {
-		t.Fatalf("superseded_item_on_active_generation counter = %d, want 0 for a dead-lettered item", got)
+		t.Fatalf("superseded_item_on_active_generation counter = %d, want 0 for a generic NotScheduled item", got)
 	}
 }
 

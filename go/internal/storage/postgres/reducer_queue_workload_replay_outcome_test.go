@@ -152,7 +152,7 @@ func TestReducerQueueReplayStatusQueryReadsStableItemStatus(t *testing.T) {
 // twin of the closed outcome: the RUNS_ON readiness replay reports scheduled,
 // superseded, or not scheduled exactly like the plain path, so the runner can
 // tell a superseded stable item (re-check freshness, #7670) from a
-// dead-lettered one (fail closed). The fenced conflict shape is update miss,
+// dead-lettered one (deferred without quarantine, #11874). The fenced conflict shape is update miss,
 // enqueue conflict, one update retry, then the shared status probe.
 func TestReducerQueueReplayWorkloadMaterializationForFenceOutcome(t *testing.T) {
 	t.Parallel()

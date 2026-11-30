@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #7597 each relationship-generation activation writer (claim-fenced, plain, CommitGeneration) reopens in the same transaction only the same scope-generation consumers dead-lettered in an own-gate counting class, keeps retry evidence and stamps reopened_at; the repo-dependency workload replay flips from NotScheduled to Scheduled and the woken workload item succeeds; isolated schema per subtest, about 4 s locally; enrolled in the live-postgres-readiness runner
+//eshu:readiness:reason #7597 each relationship-generation activation writer (claim-fenced, plain, CommitGeneration) reopens in the same transaction only the same scope-generation consumers dead-lettered in an own-gate counting class, keeps retry evidence and stamps reopened_at; the repo-dependency workload replay flips from DeadLettered to Scheduled and the woken workload item succeeds; isolated schema per subtest, about 4 s locally; enrolled in the live-postgres-readiness runner
 //eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 import (
@@ -148,8 +148,8 @@ func TestReplayOfDeadLetteredProductionItemIsNotACollisionLive(t *testing.T) {
 		t.Fatalf("stored payload.entity_key = %q, %v, want %q", stored, err, f.wmEntity)
 	}
 	got, err := newOwnGateQueue(db, &clock).ReplayWorkloadMaterializationOutcome(ctx, f.scope, f.gen, f.wmEntity)
-	if err != nil || got != reducer.WorkloadMaterializationReplayNotScheduled {
-		t.Fatalf("replay of the same dead-lettered intent = %v, %v; want NotScheduled with no collision", got, err)
+	if err != nil || got != reducer.WorkloadMaterializationReplayDeadLettered {
+		t.Fatalf("replay of the same dead-lettered intent = %v, %v; want DeadLettered with no collision", got, err)
 	}
 }
 
@@ -208,8 +208,8 @@ func TestActivationWakesOwnGateConsumersLive(t *testing.T) {
 			f := seedWakeFixture(t, ctx, db, clock.Add(-2*time.Hour))
 			q := newOwnGateQueue(db, &clock)
 			before, err := q.ReplayWorkloadMaterializationOutcome(ctx, f.scope, f.gen, f.wmEntity)
-			if err != nil || before != reducer.WorkloadMaterializationReplayNotScheduled {
-				t.Fatalf("pre-activation workload replay = %v, %v; want NotScheduled", before, err)
+			if err != nil || before != reducer.WorkloadMaterializationReplayDeadLettered {
+				t.Fatalf("pre-activation workload replay = %v, %v; want DeadLettered", before, err)
 			}
 
 			start := time.Now().UTC().Add(-time.Second)
