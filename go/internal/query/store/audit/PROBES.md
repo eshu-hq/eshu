@@ -27,7 +27,7 @@ limits.
   shape or a row the generic hit row cannot supply has its own probe there:
   the changed-paths change surface, the pre-change and developer-change-plan
   routes, a found workload for the environment compare, and a single entity for
-  complexity. The service and workload context and story probes select the hit
+  complexity. The service context, workload context and workload story probes select the hit
   row's own workload (its id and name), because those lookups reject a row that
   is not the selected workload; the incident context probe seeds one anchor row
   (`incidentAnchorAnswer`). `probes_handler_l6_found_test.go` pins that each
