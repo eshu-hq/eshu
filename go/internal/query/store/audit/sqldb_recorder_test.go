@@ -29,11 +29,12 @@ import (
 // no affected rows, and gets no one-row class answer (database/sql needs typed
 // columns): a one-row statement a query leaves unseeded is logged empty. A
 // statement sent under a database/sql QueryRowContext is logged single-row
-// (calledFromQueryRow), so G2 sees an undecided one. A Recorder.Rows hook that answers a statement with a row
-// panics after the statement is recorded, because a db.Rows cursor carries no
-// column list for database/sql and answering empty would hide the branch the
-// row drives; recordingDBAnswering seeds rows as driver values instead. A
-// ping and a begin are not statements and record nothing.
+// (calledFromQueryRow), so G2 sees an undecided one. A Recorder.Rows hook
+// that answers a statement with a row panics after the statement is
+// recorded, because a db.Rows cursor carries no column list for database/sql
+// and answering empty would hide the branch the row drives;
+// recordingDBAnswering seeds rows as driver values instead. A ping and a
+// begin are not statements and record nothing.
 //
 // The handle closes itself once rec is unreachable: the connector holds rec
 // through a weak pointer, so the cleanup that closes the pool can run. That

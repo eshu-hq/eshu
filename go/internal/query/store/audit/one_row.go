@@ -268,7 +268,8 @@ type blockWord struct {
 
 // depthZeroWords returns the words of text[lo:hi] outside every parenthesis,
 // with the FROM of IS [NOT] DISTINCT FROM and the GROUP of an ordered-set
-// aggregate's WITHIN GROUP dropped: neither is a clause.
+// aggregate's WITHIN GROUP (WITHIN right after a ")" and GROUP right before a
+// "(") dropped: neither is a clause.
 func depthZeroWords(text string, lo, hi int) []blockWord {
 	var out []blockWord
 	depth := 0
@@ -280,11 +281,18 @@ func depthZeroWords(text string, lo, hi int) []blockWord {
 			depth--
 		case depth == 0 && isWordStart(text, i):
 			w := wordAt(text, i, hi)
-			prev := ""
+			prev, prevAt := "", 0
 			if len(out) > 0 {
-				prev = out[len(out)-1].word
+				prev, prevAt = out[len(out)-1].word, out[len(out)-1].at
 			}
-			notClause := (w == "from" && prev == "distinct") || (w == "group" && prev == "within")
+			// A real WITHIN GROUP follows an aggregate's argument list and
+			// opens its own "(ORDER BY ...)"; within is an unreserved keyword,
+			// so an alias or column named within, even after a ")", is not
+			// one: a GROUP BY follows it. Scrubbing blanked any comment.
+			next := skipSpaces(text, i+len(w))
+			withinGroup := w == "group" && prev == "within" && precededByClose(text, prevAt) &&
+				next < hi && text[next] == '('
+			notClause := (w == "from" && prev == "distinct") || withinGroup
 			if !notClause {
 				out = append(out, blockWord{w, i})
 			}
@@ -292,6 +300,12 @@ func depthZeroWords(text string, lo, hi int) []blockWord {
 		}
 	}
 	return out
+}
+
+// precededByClose reports whether the last non-space byte before at is ")".
+func precededByClose(text string, at int) bool {
+	i := lastNonSpace(text, at)
+	return i >= 0 && text[i] == ')'
 }
 
 // listCalls is what a select list calls outside its subqueries.

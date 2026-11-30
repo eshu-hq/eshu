@@ -51,6 +51,19 @@ func TestClassifyOneRowReadsTheOutermostBlock(t *testing.T) {
 		// WITHIN GROUP is not a clause; a GROUP BY after it still is.
 		{"SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY x) FROM t", audit.ClassUngroupedAggregate},
 		{"SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY x) FROM t GROUP BY a", audit.ClassUndecided},
+		// within is an unreserved keyword: as an alias or a column it is not a
+		// WITHIN GROUP, so the GROUP BY after it still counts. A comment
+		// between the argument list and WITHIN keeps a real WITHIN GROUP.
+		{"SELECT count(*) FROM t within GROUP BY y", audit.ClassUndecided},
+		{"SELECT count(*) FROM t AS within GROUP BY y", audit.ClassUndecided},
+		{"SELECT count(*) FROM t WHERE a = within GROUP BY y", audit.ClassUndecided},
+		// An alias named within after a ")" (a derived table, a FROM function)
+		// is followed by GROUP BY, not the "(" a real WITHIN GROUP takes.
+		{"SELECT count(*) FROM (SELECT 1 AS y) within GROUP BY y", audit.ClassUndecided},
+		{"SELECT count(*) FROM (SELECT 1 AS y) /*c*/ within GROUP BY y", audit.ClassUndecided},
+		{"SELECT count(*) FROM generate_series(1,3) within GROUP BY y", audit.ClassUndecided},
+		{"SELECT mode()\n\tWITHIN\tGROUP\n (ORDER BY x) FROM t", audit.ClassUngroupedAggregate},
+		{"SELECT mode() /* c */ WITHIN GROUP (ORDER BY x) FROM t", audit.ClassUngroupedAggregate},
 		// An aggregate only inside a subquery does not make the block one row.
 		{"SELECT a, (SELECT count(*) FROM u) FROM t", audit.ClassRows},
 		// rows: plain relations, joins, schema-qualified, a CTE that reads rows.
