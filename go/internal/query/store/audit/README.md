@@ -199,15 +199,9 @@ on a later read's rows stays unreached. The incident route's service catalog
 correlation, image, CI/CD and review reads sit behind exactly one catalog
 link, where the production wiring attaches no catalog store.
 
-Three gaps are open #10880 acceptance criterion 1 work, not covered by the
+Two gaps are open #10880 acceptance criterion 1 work, not covered by the
 empty waiver list. The 35 store-probed capabilities in the replay gap
 (`storeProbedReplayGap`, see "Tool replay" in [PROBES.md](PROBES.md)) have no
 handler probe, so their handler-side reads and tool request shapes are not
 audited. The 18 packages in `testdata/census-waivers.txt` have no census owner,
-so their SQL literals are not checked against any declaration. And
-`Recorder.QueryRowContext` answers every statement with `sql.ErrNoRows`, so
-the JIT-off switch (`setJITOff`, `supply/chain/impact/jit_off.go`) fails and
-no read after it is recorded: the five `supply_chain.impact_findings.aggregate`
-store probes that take that path end on it, and the three winners-on
-intelligence report runs never record their aggregate read. Those probes pass
-without auditing those reads; the recorder lane on #11212 tracks the fix.
+so their SQL literals are not checked against any declaration.
