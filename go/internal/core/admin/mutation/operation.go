@@ -43,6 +43,14 @@ var operations = []Operation{
 	},
 	{ID: Replay, Method: "POST", Path: "/api/v0/admin/replay", Audits: true, Grants: replayGrants},
 	{ID: Reopen, Method: "POST", Path: "/api/v0/admin/reopen", Audits: true, Grants: reopenGrants},
+	{ID: Refinalize, Method: "POST", Path: "/api/v0/admin/refinalize", Audits: false, Grants: refinalizeGrants},
+	{
+		ID:     RecoverGenerations,
+		Method: "POST",
+		Path:   "/api/v0/admin/recover-generations",
+		Audits: true,
+		Grants: recoverGenerationsGrants,
+	},
 }
 
 // Operations returns every operation with a proven manifest, in stable

@@ -99,6 +99,14 @@ func evaluate(grants []Grant, cat catalog, expected []expectedMigration) SchemaR
 			add(SchemaFinding{Kind: FindingRelationMissing, Schema: g.Schema, Relation: g.Table})
 			continue
 		}
+		if g.Privilege == PrivilegeDelete {
+			// A DELETE row names no columns: the table-level answer is on
+			// every column the catalog returned for the relation.
+			if !present[rel][0].Delete {
+				add(SchemaFinding{Kind: FindingPrivilegeMissing, Schema: g.Schema, Relation: g.Table, Privilege: g.Privilege})
+			}
+			continue
+		}
 		if g.Privilege == PrivilegeInsert {
 			if inserted[rel] == nil {
 				inserted[rel] = map[string]bool{}
@@ -203,7 +211,8 @@ func appendCapped(findings []SchemaFinding, f SchemaFinding) []SchemaFinding {
 }
 
 // holds reports whether a catalog column grants privilege to the session
-// role. Only column privileges reach here; USAGE is a schema privilege.
+// role. Only column privileges reach here; USAGE is a schema privilege and
+// evaluate checks a DELETE row against the relation.
 func holds(c catalogColumn, privilege Privilege) bool {
 	switch privilege {
 	case PrivilegeSelect:
