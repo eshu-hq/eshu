@@ -36,10 +36,13 @@ import (
 //     own service's repository edge, so a scoped caller naming another
 //     service reads no changes (#11848 round-4 P1-A).
 //   - The review stage matches merged pull requests by commit SHA and work
-//     items by issue key across every repository and scope, with nothing to
-//     bind a grant to. A scoped caller reads none of it, matching the
-//     work-item route's rule that a fact with no linked repository stays
-//     invisible to scoped tokens.
+//     items by issue key, then binds the grant in SQL before the limit
+//     (#11871): a pull request authorizes through a live generation-fenced
+//     repository fact whose slug names it, and a work item through a live
+//     same-scope, same-generation external link on provider_work_item_id. A
+//     scoped caller with no grant reads none of it, matching the work-item
+//     route's rule that a fact with no linked repository stays invisible to
+//     scoped tokens.
 //
 // A scoped caller with no grant reads nothing at all: ReadIncidentContext
 // answers not found before the anchor read (the handler already answers 404

@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/incident/model"
 	incidentsql "github.com/eshu-hq/eshu/go/internal/query/incident/sql"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
 func (s PostgresIncidentContextStore) readIncidentReviewWorkItemEvidence(
@@ -23,9 +24,11 @@ func (s PostgresIncidentContextStore) readIncidentReviewWorkItemEvidence(
 	if commitSHA == "" {
 		return nil, nil
 	}
-	// The pull-request and work-item reads bind no repository grant (see
-	// access.go), so a scoped caller reads none of them.
-	if querycontract.RepositoryAccessFilterFromContext(ctx).Scoped() {
+	// A scoped caller with no grant reads no review evidence: every read
+	// below would otherwise run with empty grant arrays, which their SQL
+	// reads as unscoped (see access.go).
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() {
 		return nil, nil
 	}
 	pullRequests, err := s.readIncidentPullRequestsByCommit(ctx, commitSHA)
@@ -73,11 +76,20 @@ func (s PostgresIncidentContextStore) readIncidentPullRequestsByCommit(
 	ctx context.Context,
 	commitSHA string,
 ) ([]incidentPullRequestEvidence, error) {
+	// The grant binds in SQL before the limit (#11871): without it,
+	// out-of-grant rows fill the LIMIT window and hide in-grant rows from a
+	// scoped caller. An empty grant reads nothing at all.
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() {
+		return nil, nil
+	}
 	rows, err := s.queryer().QueryContext(
 		ctx,
 		incidentsql.ListPullRequestsByCommitQuery,
 		commitSHA,
 		incidentRuntimeEvidenceLimit+1,
+		array.Of(access.AllowedRepositoryIDs),
+		array.Of(access.AllowedScopeIDs),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list incident pull requests by commit: %w", err)
@@ -109,6 +121,13 @@ func (s PostgresIncidentContextStore) readIncidentWorkItemsByKeys(
 	ctx context.Context,
 	keys []string,
 ) ([]incidentWorkItemRecord, error) {
+	// The grant binds in SQL before the limit (#11871): without it,
+	// out-of-grant rows fill the LIMIT window and hide in-grant rows from a
+	// scoped caller. An empty grant reads nothing at all.
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() {
+		return nil, nil
+	}
 	records := make([]incidentWorkItemRecord, 0)
 	for _, key := range keys {
 		rows, err := s.queryIncidentContextRows(
@@ -116,6 +135,8 @@ func (s PostgresIncidentContextStore) readIncidentWorkItemsByKeys(
 			incidentsql.ListWorkItemRecordsByKeyQuery,
 			key,
 			incidentRuntimeEvidenceLimit+1,
+			array.Of(access.AllowedRepositoryIDs),
+			array.Of(access.AllowedScopeIDs),
 		)
 		if err != nil {
 			return nil, fmt.Errorf("list incident work item records: %w", err)

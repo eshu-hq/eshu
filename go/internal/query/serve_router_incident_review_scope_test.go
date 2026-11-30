@@ -13,9 +13,10 @@ import (
 )
 
 // TestCoreRouterIncidentContextScopedReviewReadsNothing is the #11848
-// review F2 regression: the pull-request and work-item reads match by commit
-// SHA and issue key across every repository and scope, so a scoped caller
-// reads neither and both slots report missing.
+// review F2 regression: the pull-request and work-item reads bind the grant
+// before the limit (#11871), so a scoped caller granted only the incident's
+// owning repository reads neither out-of-grant row and both slots report
+// missing.
 func TestCoreRouterIncidentContextScopedReviewReadsNothing(t *testing.T) {
 	t.Parallel()
 
@@ -34,13 +35,27 @@ func TestCoreRouterIncidentContextScopedReviewReadsNothing(t *testing.T) {
 	requireIncidentEdgePresent(t, response, model.IncidentSlotCommit)
 	requireIncidentEdgeMissing(t, response, model.IncidentSlotPullRequest)
 	requireIncidentEdgeMissing(t, response, model.IncidentSlotWorkItem)
-	for name, fragment := range map[string]string{
-		"pull request": testutil.IncidentPullRequestQueryFragment,
-		"work item":    testutil.IncidentWorkItemQueryFragment,
-	} {
-		if got := incidentQueriesContaining(recorder, fragment); got != 0 {
-			t.Fatalf("%s read count = %d, want 0", name, got)
+	// The reads must still run (grants are enforced in SQL, not by skipping
+	// the read) and must not take the unscoped path: both grant arrays empty
+	// reads every row, so a scoped call must bind at least one.
+	seen := false
+	for i, q := range recorder.Queries() {
+		if !strings.Contains(q, testutil.IncidentPullRequestQueryFragment) {
+			continue
 		}
+		seen = true
+		args := recorder.Args()[i]
+		if len(args) <= 3 {
+			t.Fatalf("pull-request read has %d args, want grant arrays at 2 and 3", len(args))
+		}
+		_, reposEmpty := testutil.GrantArrayContains(args[2], "")
+		_, scopesEmpty := testutil.GrantArrayContains(args[3], "")
+		if reposEmpty && scopesEmpty {
+			t.Fatalf("pull-request read bound empty grants for a scoped caller")
+		}
+	}
+	if !seen {
+		t.Fatalf("pull-request read was not issued")
 	}
 }
 
