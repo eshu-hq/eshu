@@ -42,6 +42,9 @@ var factTruncateSites = map[string]factTruncateSite{
 		keyTables: []string{"relationship_reference_candidate_keys"},
 		reason:    "the proof schema (deferredPartitionProofSchemaSQL) holds fact_records and only the relationship key sidecar",
 	},
+	"internal/core/admin/mutation/repository_retirements_live_test.go:retirementDenied": {
+		reason: "statements the retirement role must be denied: the role holds no TRUNCATE, so each is refused with 42501 and nothing is emptied",
+	},
 	"internal/storage/postgres/supersede_prior_failure_cost_live_test.go:costReset": {
 		reason: "seeds only scopes, generations and queue rows; it writes no facts or key rows",
 	},
