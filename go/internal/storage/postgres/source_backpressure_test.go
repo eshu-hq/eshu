@@ -237,23 +237,46 @@ func TestSourcePacingStatesPublishesSlowedStateAndReason(t *testing.T) {
 	}
 }
 
-// TestBoundedSourceSignalQueryDerivesFromGrouped pins the S0 contract:
-// the bounded probe is the shipped grouped signal with only the SELECT
-// head, the source restriction, and the grouping rewritten. The CTE, the
-// claimable predicate, and the exact attribution stay byte-identical so
-// the two cannot drift; a shipped-query edit that moves a marker fails
-// here instead of silently forking the consult.
+// TestBoundedSourceSignalQueryDerivesFromGrouped pins the S0/#11512 contract:
+// both sourceClaimableSignalQuery and boundedSourceSignalQuery are assembled
+// from the same shared candidate-work, active-scope, readiness, parked-wait,
+// and aggregate fragments so the grouped publication read and the claim-hot
+// bounded probe cannot drift.
 func TestBoundedSourceSignalQueryDerivesFromGrouped(t *testing.T) {
 	t.Parallel()
 
 	grouped := sourceClaimableSignalQuery
+	bounded := boundedSourceSignalQuery()
+
+	sharedFragments := []struct {
+		name string
+		sql  string
+	}{
+		{"candidate_work CTE header", "WITH candidate_work AS MATERIALIZED ("},
+		{"candidate_work base predicate", sourceClaimableCandidateSelectSQL},
+		{"distinct_work_scopes CTE header", "distinct_work_scopes AS MATERIALIZED ("},
+		{"active_work_scopes CTE header", "active_work_scopes AS MATERIALIZED ("},
+		{"active_work_scopes filter body", sourceClaimableActiveScopesBodySQL},
+		{"readiness requirements CTE", reducerClaimReadinessRequirementsCTE()},
+		{"aggregate select columns", sourceClaimableAggregateColumnsSQL},
+		{"outer FROM + parked_wait lateral", sourceClaimableFromSQL},
+	}
+	for _, frag := range sharedFragments {
+		if !strings.Contains(grouped, frag.sql) {
+			t.Fatalf("grouped signal lost shared fragment %q", frag.name)
+		}
+		if !strings.Contains(bounded, frag.sql) {
+			t.Fatalf("bounded probe lost shared fragment %q", frag.name)
+		}
+	}
+
 	for _, marker := range []string{
 		boundedSourceSignalSelectHead,
 		boundedSourceSignalGroupTail,
-		"AND (work.visible_at IS NULL OR work.visible_at <= $1)",
+		"AND " + sourceClaimablePayloadSourceExpr + " >= ''",
 	} {
 		if !strings.Contains(grouped, marker) {
-			t.Fatalf("grouped signal lost marker %q: bounded probe would fork", marker)
+			t.Fatalf("grouped signal lost marker %q", marker)
 		}
 	}
 	for _, column := range []string{
@@ -264,26 +287,23 @@ func TestBoundedSourceSignalQueryDerivesFromGrouped(t *testing.T) {
 		if !strings.Contains(grouped, column) {
 			t.Fatalf("grouped signal lost the aged-row or readiness column %q (#10882 F5, #11187)", column)
 		}
-	}
-	if strings.Contains(grouped, "\nWHERE work.stage = 'reducer'\n  AND work.status IN ('pending', 'retrying')\n  AND (work.visible_at IS NULL OR work.visible_at <= $1)\n  AND (work.domain") {
-		t.Fatal("the readiness test moved into the WHERE: a subplan there flips the grouped plan to a spilling sort aggregate")
+		if !strings.Contains(bounded, column) {
+			t.Fatalf("bounded probe lost the aged-row or readiness column %q (#10882 F5, #11187)", column)
+		}
 	}
 	if strings.Contains(grouped, "= $4") {
 		t.Fatal("grouped signal takes a source parameter, want whole-backlog scan")
 	}
-	bounded := boundedSourceSignalQuery()
 	for _, marker := range []string{
-		"AND (work.visible_at IS NULL OR work.visible_at <= $1)",
-		"COALESCE(NULLIF(BTRIM(work.payload->>'source_system'), ''), 'unknown') IN ($4, 'unknown')",
-		"COALESCE(NULLIF(BTRIM(work.payload->>'source_system'), ''), NULLIF(BTRIM(scope.source_system), ''), 'unknown') = $4",
-		"AS rows_past_engage_age",
-		"AS rows_past_release_age",
+		"AND " + sourceClaimablePayloadSourceExpr + " IN ($4, 'unknown')",
+		"WHERE " + sourceClaimableAttributedSourceExpr + " = $4",
+		"BOOL_OR(NULLIF(BTRIM(payload->>'source_system'), '') = $4) AS has_explicit_source",
 	} {
 		if !strings.Contains(bounded, marker) {
 			t.Fatalf("bounded probe lost marker %q", marker)
 		}
 	}
-	for _, banned := range []string{"GROUP BY", "ORDER BY", "AS source_system"} {
+	for _, banned := range []string{"GROUP BY 1", "ORDER BY", "AS source_system"} {
 		if strings.Contains(bounded, banned) {
 			t.Fatalf("bounded probe contains %q, want single-source aggregate", banned)
 		}

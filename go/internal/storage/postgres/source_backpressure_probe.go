@@ -6,7 +6,6 @@ package postgres
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,45 +13,151 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
-// Bounded per-source claimable signal (#10882 S0 verdict). The grouped
-// signal (sourceClaimableSignalQuery) is not low-millisecond at 10x replay
-// scale on the S0 fixture, so the claim-hot consult
-// path probes one source at a time instead of scanning the whole
-// claimable backlog per consult. Measured on the same fixture, same session:
-// p50 about 92 ms over about 13k claimable rows of one source vs about
-// 266 ms grouped over 87,130 rows (a busy host; read the ratio, not the
-// milliseconds), row-equivalent (TestSourceBackpressureS0SignalCost,
-// TestSourceBackpressureProbeMatchesGroupedAndVerdicts).
+// Bounded per-source claimable signal (#10882 S0 verdict, #11512 Option 1A).
+// Both the grouped publication query (sourceClaimableSignalQuery) and the
+// claim-hot single-source probe (boundedSourceSignalQuery) share one builder
+// and one set of SQL fragments so candidate selection, active-generation
+// filtering, parked-wait probing, readiness gating, and aggregate columns
+// cannot drift.
 //
-// The probe reuses the shipped fact_work_items_reducer_source_claim_idx:
-// the redundant payload-only prefilter below is spelled in that index's
-// expression terms, while the exact COALESCE attribution (payload,
-// falling back to the scope) stays the correctness predicate, so
-// empty-payload rows resolved via their scope are never pruned.
-//
-// The grouped query stays for status publication (readSourcePacingStatus,
-// inside the coordinator snapshot), which needs every source and does not run
-// per claim.
+// Each query materializes candidate_work first against the partial
+// claimable-source index (fact_work_items_reducer_claimable_source_idx,
+// migration 378), which excludes terminal rows ('succeeded', 'dead_letter',
+// 'failed'). It then deduplicates (scope_id, generation_id) into
+// distinct_work_scopes and applies the active-generation filter once per
+// distinct scope/generation in active_work_scopes instead of once per work
+// row. The grouped query uses the sargable lower-bound `>= ”` on the leading
+// expression key (always true because COALESCE(..., 'unknown') is non-null and
+// ” is the minimal text key) so PostgreSQL picks a single Bitmap Index Scan
+// on the partial index rather than falling back to a full-history index. The
+// bounded probe restricts candidate_work to IN ($4, 'unknown') and filters
+// blank-payload scopes on ingestion_scopes.source_system before touching
+// scope_generations, keeping the exact COALESCE attribution predicate on the
+// outer WHERE so blank-payload rows resolved through scope.source_system are
+// never pruned.
 const (
-	boundedSourceSignalSelectHead = "SELECT COALESCE(NULLIF(BTRIM(work.payload->>'source_system'), ''), NULLIF(BTRIM(scope.source_system), ''), 'unknown') AS source_system,"
+	sourceClaimablePayloadSourceExpr    = "COALESCE(NULLIF(BTRIM(work.payload->>'source_system'), ''), 'unknown')"
+	sourceClaimableAttributedSourceExpr = "COALESCE(NULLIF(BTRIM(work.payload->>'source_system'), ''), NULLIF(BTRIM(scope.source_system), ''), 'unknown')"
+
+	boundedSourceSignalSelectHead = "SELECT " + sourceClaimableAttributedSourceExpr + " AS source_system,"
 	boundedSourceSignalGroupTail  = "GROUP BY 1\nORDER BY source_system"
+
+	sourceClaimableCandidateSelectSQL = `  SELECT work.work_item_id,
+         work.scope_id,
+         work.generation_id,
+         work.domain,
+         work.status,
+         work.payload,
+         work.created_at,
+         work.reopened_at
+  FROM fact_work_items AS work
+  WHERE work.stage = 'reducer'
+    AND work.status IN ('pending', 'retrying')
+    AND (work.visible_at IS NULL OR work.visible_at <= $1)`
+
+	// sourceClaimableActiveScopesBodySQL mirrors activeFactWorkItemsPerRowCTE's
+	// active-generation filter once per distinct (scope_id, generation_id).
+	// Every row in candidate_work already has stage = 'reducer' and status IN
+	// ('pending', 'retrying'), so the stale-generation exclusion depends only
+	// on (scope_id, generation_id) and the scope's active generation. Guarding
+	// the LATERAL active_generation lookup with ws.generation_id <>
+	// scope.active_generation_id skips the second scope_generations lookup for
+	// active-generation rows while preserving identical row semantics.
+	sourceClaimableActiveScopesBodySQL = `  JOIN scope_generations AS stale_generation
+    ON stale_generation.generation_id = ws.generation_id
+   AND stale_generation.scope_id = ws.scope_id
+  LEFT JOIN LATERAL (
+    SELECT generation.generation_id, generation.ingested_at
+    FROM scope_generations AS generation
+    WHERE ws.generation_id <> scope.active_generation_id
+      AND generation.generation_id = scope.active_generation_id
+      AND generation.scope_id = scope.scope_id
+    LIMIT 1
+  ) AS active_generation ON TRUE
+  WHERE NOT (
+    (
+      active_generation.generation_id IS NOT NULL
+      AND ws.generation_id <> scope.active_generation_id
+      AND (
+        stale_generation.ingested_at < active_generation.ingested_at
+        OR (
+          stale_generation.ingested_at = active_generation.ingested_at
+          AND stale_generation.generation_id < active_generation.generation_id
+        )
+      )
+    )
+    OR (
+      scope.active_generation_id IS NULL
+      AND stale_generation.status = 'superseded'
+    )
+  )`
+
+	sourceClaimableFromSQL = `FROM candidate_work AS work
+JOIN active_work_scopes AS scope
+  ON scope.scope_id = work.scope_id
+ AND scope.generation_id = work.generation_id
+` + parkedWaitProbeSQL
 )
 
-// boundedSourceSignalPrefilter is the redundant sargable prefilter. It
-// admits no false negatives: a row the exact predicate attributes to the
-// bound source has either a matching payload source or an empty one the
-// scope fallback resolves ('unknown' arm).
-const boundedSourceSignalPrefilter = `AND COALESCE(NULLIF(BTRIM(work.payload->>'source_system'), ''), 'unknown') IN ($4, 'unknown')
-  AND COALESCE(NULLIF(BTRIM(work.payload->>'source_system'), ''), NULLIF(BTRIM(scope.source_system), ''), 'unknown') = $4`
+// sourceClaimableAggregateColumnsSQL holds the four shared signal aggregate
+// columns so the grouped publication read and the bounded consult probe
+// evaluate the exact same readiness and parked-wait FILTER expressions.
+var sourceClaimableAggregateColumnsSQL = "       COALESCE(EXTRACT(EPOCH FROM ($1 - MIN(COALESCE(work.reopened_at, work.created_at)) FILTER (WHERE " + claimableReadySQL + "))), 0) AS oldest_age_seconds,\n" +
+	"       COUNT(*) FILTER (WHERE " + claimableReadySQL + ") AS claimable_depth,\n" +
+	"       COUNT(*) FILTER (WHERE COALESCE(work.reopened_at, work.created_at) < $2 AND " + claimableReadySQL + ") AS rows_past_engage_age,\n" +
+	"       COUNT(*) FILTER (WHERE COALESCE(work.reopened_at, work.created_at) < $3 AND " + claimableReadySQL + ") AS rows_past_release_age"
 
-// boundedSourceSignalQuery builds the single-source claimable signal
-// from the shipped grouped constant, so the two cannot drift: the CTE,
-// the claimable predicate, and the exact attribution stay byte-identical,
-// and only the SELECT head (no per-source column), the prefilter, and the
-// grouping change.
+// buildSourceClaimableSignalQuery assembles either the grouped publication
+// query (bounded=false) or the single-source consult probe (bounded=true) from
+// the shared CTE, join, readiness-gate, and aggregate fragments.
+func buildSourceClaimableSignalQuery(bounded bool) string {
+	var candidateFilter, distinctScopes, scopeJoin, selectHead, tail string
+	if bounded {
+		candidateFilter = "\n    AND " + sourceClaimablePayloadSourceExpr + " IN ($4, 'unknown')"
+		distinctScopes = `distinct_work_scopes AS MATERIALIZED (
+  SELECT scope_id,
+         generation_id,
+         BOOL_OR(NULLIF(BTRIM(payload->>'source_system'), '') = $4) AS has_explicit_source
+  FROM candidate_work
+  GROUP BY scope_id, generation_id
+)`
+		scopeJoin = `  JOIN ingestion_scopes AS scope
+    ON scope.scope_id = ws.scope_id
+   AND (ws.has_explicit_source OR COALESCE(NULLIF(BTRIM(scope.source_system), ''), 'unknown') = $4)`
+		selectHead = "SELECT\n"
+		tail = "WHERE " + sourceClaimableAttributedSourceExpr + " = $4\n"
+	} else {
+		candidateFilter = "\n    AND " + sourceClaimablePayloadSourceExpr + " >= ''"
+		distinctScopes = `distinct_work_scopes AS MATERIALIZED (
+  SELECT DISTINCT scope_id, generation_id
+  FROM candidate_work
+)`
+		scopeJoin = `  JOIN ingestion_scopes AS scope
+    ON scope.scope_id = ws.scope_id`
+		selectHead = boundedSourceSignalSelectHead + "\n"
+		tail = boundedSourceSignalGroupTail + "\n"
+	}
+	return "\nWITH candidate_work AS MATERIALIZED (\n" +
+		sourceClaimableCandidateSelectSQL + candidateFilter + "\n),\n" +
+		distinctScopes + ",\n" +
+		"active_work_scopes AS MATERIALIZED (\n" +
+		"  SELECT ws.scope_id,\n" +
+		"         ws.generation_id,\n" +
+		"         scope.source_system\n" +
+		"  FROM distinct_work_scopes AS ws\n" +
+		scopeJoin + "\n" +
+		sourceClaimableActiveScopesBodySQL + "\n),\n" +
+		reducerClaimReadinessRequirementsCTE() + "\n" +
+		selectHead +
+		sourceClaimableAggregateColumnsSQL + "\n" +
+		sourceClaimableFromSQL +
+		tail
+}
+
+// boundedSourceSignalQuery returns the single-source claimable signal query
+// built from the same shared fragments as sourceClaimableSignalQuery.
 func boundedSourceSignalQuery() string {
-	query := strings.Replace(sourceClaimableSignalQuery, boundedSourceSignalSelectHead, "SELECT", 1)
-	return strings.Replace(query, boundedSourceSignalGroupTail, boundedSourceSignalPrefilter, 1)
+	return buildSourceClaimableSignalQuery(true)
 }
 
 // unpreparedSignalArgs prefixes a signal query's arguments with

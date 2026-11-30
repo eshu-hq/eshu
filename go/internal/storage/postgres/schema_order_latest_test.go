@@ -292,4 +292,7 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// ExpandNormsFromActiveFactsSQL), each built CONCURRENTLY.
 	"fact_records_vuln_advisory_key_active_idx",
 	"fact_records_vuln_ghsa_norm_active_idx",
+	// Migration 378 (#11512) adds the partial claimable-source btree on
+	// fact_work_items backing source-backpressure consults, built CONCURRENTLY.
+	"fact_work_items_reducer_claimable_source_idx",
 }

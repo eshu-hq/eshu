@@ -594,6 +594,9 @@ var migrationShippedChecksums = map[string]string{
 	// advisory_catalog_rollup recomputation and GHSA 1-hop norm expansion.
 	"376_fact_records_vuln_advisory_key_active_idx.sql": "09e867e0c02183214e495cc192e01b7758d0584f5ccb91afaf7e42a06ffa1e79",
 	"377_fact_records_vuln_ghsa_norm_active_idx.sql":    "1a00c23cf42f6538caaf97aa5b2eed2b4ecf1cd966bcebe30d5a0b4a7d6df775",
+	// #11512: partial claimable-source btree on fact_work_items backing
+	// per-source reducer backpressure consults, built CONCURRENTLY.
+	"378_fact_work_items_reducer_claimable_source_idx.sql": "722f641801f851218e94126e55e0db0548028b5320a4127cddc0207792451b46",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition
