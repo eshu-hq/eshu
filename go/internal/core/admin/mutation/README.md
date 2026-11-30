@@ -469,8 +469,11 @@ from `go/` with the `/postgres` admin DSN and the disposable opt-in. It
 accounts the events fail closed: every func Test...Live( in this
 directory passes exactly once, and no test or subtest skips or fails. It
 prints `admin-mutation-live: N/N live tests passed, 0 skipped, postgres=18.x,
-elapsed=<s>s`. The scheduled `live-postgres-readiness` workflow still replays
-the same proofs from the `specs/live-tests.d` ledger. Reproduce the gate
+elapsed=<s>s`. The line has no `migrations=` count: each test applies this
+checkout's own migrations to its own scratch database, so the runner's
+pinned-parent coreserve database count would not describe it. The scheduled
+`live-postgres-readiness` workflow still replays the same proofs from the
+`specs/live-tests.d` ledger. Reproduce the gate
 locally with Docker:
 
 ```bash
