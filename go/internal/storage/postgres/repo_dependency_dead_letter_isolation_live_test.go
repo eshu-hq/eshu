@@ -383,8 +383,19 @@ func TestRepoDependencyDeadLetterIsolationContentionAndRecoveryAgainstPostgres(t
 			phase1Start := time.Now()
 			stop := startCausalFenceRunner(ctx, t, runner)
 			waitForCausalFence(t, ctx, func() bool {
-				return sharedIntentCompleted(t, ctx, database, fmt.Sprintf("dl-b-%s-00", suffix)) &&
-					sharedIntentCompleted(t, ctx, database, fmt.Sprintf("dl-b-%s-01", suffix))
+				if !sharedIntentCompleted(t, ctx, database, fmt.Sprintf("dl-b-%s-00", suffix)) ||
+					!sharedIntentCompleted(t, ctx, database, fmt.Sprintf("dl-b-%s-01", suffix)) {
+					return false
+				}
+				// Wait for the completing worker to exit WithAcceptanceUnit and
+				// release its partition lease before stop() cancels runCtx; an
+				// in-gate shutdown intentionally quarantines per evidence-5122.
+				var held int
+				err := database.QueryRowContext(ctx, `
+					SELECT COUNT(*) FROM shared_projection_partition_leases
+					WHERE projection_domain = $1 AND lease_owner IS NOT NULL AND lease_expires_at > clock_timestamp()
+				`, reducercontract.DomainRepoDependency).Scan(&held)
+				return err == nil && held == 0
 			})
 			stop()
 			phase1Elapsed := time.Since(phase1Start)
