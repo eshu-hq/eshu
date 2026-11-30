@@ -3,6 +3,10 @@
 
 package mutation_test
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #11666 disposable PostgreSQL least-privilege proof of the admin reindex manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role, for the fleet and the repository watermark, keyless and keyed; every column unit is necessary under force_generic_plan through the production store; statements outside it are denied; no write trigger on the tables it writes; ledger rows serve only the keyed path; a denied reindex leaves the fleet watermark unmoved; a missing operation grant or a missing finalize grant answers 500 and strands the key in_progress; eight concurrent posts of one key apply it once; disposable bootstrapped database per test
+//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
+
 import (
 	"fmt"
 	"maps"
