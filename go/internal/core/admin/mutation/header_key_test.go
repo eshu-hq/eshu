@@ -51,10 +51,11 @@ func TestHeaderKeyedOperationsEndWithTheLedgerRows(t *testing.T) {
 	}
 }
 
-// TestOnlyReindexReadsAPayloadColumn keeps payload reads to the one row
-// core's repository catalog matcher needs: reindex's ingestion_scopes
-// SELECT. No other manifest, of any operation, may read a payload column.
-func TestOnlyReindexReadsAPayloadColumn(t *testing.T) {
+// TestOnlyCatalogMatchersReadAPayloadColumn keeps payload reads to the row
+// core's repository catalog matcher needs: the ingestion_scopes SELECT of
+// reindex and of repository_retirements, the two operations that resolve
+// repository selectors. No other row may read a payload column.
+func TestOnlyCatalogMatchersReadAPayloadColumn(t *testing.T) {
 	t.Parallel()
 	var readers []string
 	for _, op := range mutation.Operations() {
@@ -64,7 +65,8 @@ func TestOnlyReindexReadsAPayloadColumn(t *testing.T) {
 			}
 		}
 	}
-	if want := []string{string(mutation.Reindex) + ":ingestion_scopes"}; !slices.Equal(readers, want) {
+	want := []string{string(mutation.Reindex) + ":ingestion_scopes", string(mutation.RepositoryRetirements) + ":ingestion_scopes"}
+	if !slices.Equal(readers, want) {
 		t.Fatalf("SELECT(%s) rows = %v, want exactly %v", payloadField, readers, want)
 	}
 }

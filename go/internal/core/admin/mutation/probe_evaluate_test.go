@@ -239,6 +239,9 @@ func TestEvaluateEveryPrivilegeUnit(t *testing.T) {
 				switch {
 				case g.Kind == mutation.ObjectSchema:
 					cat.Schemas[g.Schema] = mutation.SchemaState{Present: true}
+				case g.Kind == mutation.ObjectSequence:
+					want.Relation = g.Table
+					cat.Sequences = []mutation.CatalogSequence{{Schema: g.Schema, Name: g.Table}}
 				case g.Privilege == mutation.PrivilegeDelete:
 					want.Relation = g.Table
 					revokeTableDelete(&cat, g.Table)
