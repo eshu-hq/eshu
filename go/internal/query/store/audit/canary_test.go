@@ -5,6 +5,7 @@ package audit_test
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -96,15 +97,30 @@ func kindCanaryProblems(statements []canaryStatement, joinBacks []kindJoinBack, 
 	// statement's verdict (its unaccepted aliases and the pins it exercises)
 	// depends only on its SQL text and the arguments the classifier reads,
 	// which is the classifyMemo key, so each key is judged once and every
-	// statement still reports under its own label.
-	judged := map[string]canaryVerdict{}
+	// statement still reports under its own label. The first statement of a
+	// key whose raw arguments differ from the cached one's is judged live too,
+	// and a different verdict is a classifyMemo mismatch TestMain fails on.
+	type judgement struct {
+		verdict  canaryVerdict
+		rawArgs  string
+		verified bool
+	}
+	judged := map[string]*judgement{}
 	for _, statement := range statements {
 		key := classifyCacheKey(audit.Statement{SQL: statement.sql, Args: statement.args})
-		v, ok := judged[key]
+		raw := fmt.Sprintf("%#v", statement.args)
+		j, ok := judged[key]
 		if !ok {
-			v = judgeCanaryStatement(statement, joinBacks, kindFree)
-			judged[key] = v
+			j = &judgement{verdict: judgeCanaryStatement(statement, joinBacks, kindFree), rawArgs: raw}
+			judged[key] = j
+		} else if raw != j.rawArgs && !j.verified {
+			j.verified = true
+			if live := judgeCanaryStatement(statement, joinBacks, kindFree); !reflect.DeepEqual(live, j.verdict) {
+				classifyMemo.mismatch(fmt.Sprintf("kind canary cache: %.80q with args %s judges %+v, but the cache holds %+v from args %s",
+					statement.sql, raw, live, j.verdict, j.rawArgs))
+			}
 		}
+		v := j.verdict
 		if v.err != nil {
 			problems = append(problems, fmt.Sprintf("%s: canary cannot read a statement: %v", statement.label, v.err))
 			continue

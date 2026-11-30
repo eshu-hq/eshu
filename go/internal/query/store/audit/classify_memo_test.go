@@ -69,11 +69,9 @@ func (c *classifyCache) one(statement audit.Statement) audit.Used {
 		entry := cached.(*classifyCacheEntry)
 		if raw != entry.rawArgs && entry.verified.CompareAndSwap(false, true) {
 			if live := audit.Classify(statement); !reflect.DeepEqual(live, entry.used) {
-				c.mu.Lock()
-				c.mismatches = append(c.mismatches, fmt.Sprintf(
+				c.mismatch(fmt.Sprintf(
 					"Classify cache: %.80q with args %s classifies to %v, but the cache holds %v from args %s",
 					statement.SQL, raw, live, entry.used, entry.rawArgs))
-				c.mu.Unlock()
 			}
 		}
 		return entry.used
@@ -91,6 +89,14 @@ func classifyCacheKey(statement audit.Statement) string {
 // plant stores used as the cached result of statement, for the seeded test.
 func (c *classifyCache) plant(statement audit.Statement, used audit.Used) {
 	c.entries.Store(classifyCacheKey(statement), &classifyCacheEntry{used: used, rawArgs: fmt.Sprintf("%#v", statement.Args)})
+}
+
+// mismatch records one cache mismatch for TestMain to fail on. A cache that
+// shares classifyCacheKey (the kind canary's verdict cache) reports here.
+func (c *classifyCache) mismatch(problem string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.mismatches = append(c.mismatches, problem)
 }
 
 // problems returns the recorded mismatches.
