@@ -844,7 +844,7 @@ tests:
   - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_uniform_hot_live_test.go
     tag: ~
     class: dedicated_ci
-    reason: "#11867: reducer-contention covers 2 named Go test(s) via the WinnersResweep alternation in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed for both green legs (ShimA cost curve with per-tick scanned-copies truncation asserted and the slope series logged not gated, ShimB probe A/B with per-ident EXPLAIN BUFFERS); the Decision-6 metering-only negative leg moved to the hermetic unit test in supply_chain_impact_winners_keyed_uniform_hot_lever_test.go and the RED drain leg moved to the scheduled row above"
+    reason: "#11867: reducer-contention covers 2 named Go test(s) via the WinnersResweep alternation in the -run filter of .github/workflows/reducer-contention-gate.yml (filter selection pinned hermetically by TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate); gate execution evidence for this head is recorded in the PR packet from a workflow_dispatch run of the gate at this head (ShimA cost curve with per-tick scanned-copies truncation asserted and the slope series logged not gated, ShimB probe A/B with per-ident EXPLAIN BUFFERS); the Decision-6 metering-only negative leg moved to the hermetic unit test in supply_chain_impact_winners_keyed_uniform_hot_lever_test.go and the RED drain leg moved to the scheduled row above"
     runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_contract_live_test.go
     tag: ~
