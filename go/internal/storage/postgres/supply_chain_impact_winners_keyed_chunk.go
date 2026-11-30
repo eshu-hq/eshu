@@ -57,23 +57,35 @@ const (
 	// buildWinnersKeyedChunk and eshu-hq/eshu#11442); the tick log
 	// reports the actual scanned count, so the overshoot stays visible.
 	defaultWinnersChunkMaxScannedCopies = 10000
+	// defaultWinnersChunkMaxScannedCopiesTop1 is the per-tick scanned-copies
+	// budget when the marker-gated TOP-1 covering-index probe is active
+	// (#11867): 40,000 pre-filter index tuples. Live post-fill QA
+	// evidence (2026-11-30, 33/33 committed top1 ticks): mean 10,111.5
+	// scanned copies in 12.25 s mean (18.99 s max against the 120 s
+	// statement timeout), 1.21 s per 1k copies; 40k index tuples project
+	// ~48 s (~2.5x under the 120 s guard) while draining the uniform-hot
+	// front (~194-227 copies/ident) instead of stalling at 45 idents/tick.
+	// Pre-marker fallback (!keyPresenceProbe) stays at 10,000.
+	defaultWinnersChunkMaxScannedCopiesTop1 = 40000
 )
 
 // winnersChunkBounds is one keyed transaction's resolved chunk bounds.
 type winnersChunkBounds struct {
-	dirtyRows     int64
-	identifiers   int64
-	scannedCopies int64
+	dirtyRows         int64
+	identifiers       int64
+	scannedCopies     int64
+	scannedCopiesTop1 int64
 	// scopeRows is the scope-expansion budget in supports rows (#11836).
 	scopeRows int64
 }
 
 func (s SupplyChainImpactWinnersStore) chunkBounds() winnersChunkBounds {
 	b := winnersChunkBounds{
-		dirtyRows:     int64(s.ChunkMaxDirtyRows),
-		identifiers:   int64(s.ChunkMaxIdentifiers),
-		scannedCopies: int64(s.ChunkMaxScannedCopies),
-		scopeRows:     int64(s.ChunkMaxScopeRows),
+		dirtyRows:         int64(s.ChunkMaxDirtyRows),
+		identifiers:       int64(s.ChunkMaxIdentifiers),
+		scannedCopies:     int64(s.ChunkMaxScannedCopies),
+		scannedCopiesTop1: int64(s.ChunkMaxScannedCopies),
+		scopeRows:         int64(s.ChunkMaxScopeRows),
 	}
 	if b.scopeRows <= 0 {
 		b.scopeRows = defaultWinnersChunkMaxScopeRows
@@ -87,7 +99,31 @@ func (s SupplyChainImpactWinnersStore) chunkBounds() winnersChunkBounds {
 	if b.scannedCopies <= 0 {
 		b.scannedCopies = defaultWinnersChunkMaxScannedCopies
 	}
+	if b.scannedCopiesTop1 <= 0 {
+		b.scannedCopiesTop1 = defaultWinnersChunkMaxScannedCopiesTop1
+	}
 	return b
+}
+
+// resolveWinnersChunkScannedBudget picks the scanned-copies budget for one
+// keyed tick: marker-gated TOP-1 defaults to 40,000 index tuples (#11867)
+// while pre-marker fallback stays at 10,000 copies. An explicit positive
+// ChunkMaxScannedCopies override (carried in both fields by chunkBounds)
+// applies to whichever probe runs.
+func resolveWinnersChunkScannedBudget(bounds winnersChunkBounds, keyPresenceProbe bool) int64 {
+	if keyPresenceProbe {
+		if bounds.scannedCopiesTop1 > 0 {
+			return bounds.scannedCopiesTop1
+		}
+		if bounds.scannedCopies > 0 {
+			return bounds.scannedCopies
+		}
+		return defaultWinnersChunkMaxScannedCopiesTop1
+	}
+	if bounds.scannedCopies > 0 {
+		return bounds.scannedCopies
+	}
+	return defaultWinnersChunkMaxScannedCopies
 }
 
 // winnersChunkOutcome is what one bounded build admitted: the identifiers it
@@ -247,10 +283,7 @@ func buildWinnersKeyedChunk(
 	// identifiers reach the chunk table below. A non-positive budget
 	// resolves to the default, the same rule as chunkBounds: admission is
 	// always bounded.
-	budget := bounds.scannedCopies
-	if budget <= 0 {
-		budget = defaultWinnersChunkMaxScannedCopies
-	}
+	budget := resolveWinnersChunkScannedBudget(bounds, outcome.keyPresenceProbe)
 	var admitted []winnersKeyedChunkIdent
 	var scanned int64
 	for i, id := range idents {

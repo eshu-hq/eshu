@@ -1,4 +1,4 @@
-"""Cases for the owner-job split of the reducer contention gate (#11252, #11696)."""
+"""Cases for the owner-job split of the reducer contention gate (#11252, #11696, #11867)."""
 
 from pathlib import Path
 import shutil
@@ -10,7 +10,7 @@ def build(module):
     """Return the TestCase bound to the loaded reducer_contention_events module."""
 
     class TwoJobSplitTest(unittest.TestCase):
-        """The storage/postgres suite runs as three owner jobs that must stay disjoint."""
+        """The storage/postgres suite runs as four owner jobs that must stay disjoint."""
 
         repo = Path(__file__).resolve().parents[2]
         job_b = "  contention-gate-storage-b:\n"
