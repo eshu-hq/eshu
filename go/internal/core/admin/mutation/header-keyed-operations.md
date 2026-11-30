@@ -173,7 +173,7 @@ necessary:
 6. Each operation has its own role. A shared dead_letter and skip role
    would give each the other's extra columns.
 7. The four live proofs are enrolled like their siblings. The required
-   `go-core` job runs all 14 mutation live proofs on every PR through
+   `go-core` job runs all 15 mutation live proofs on every PR through
    `scripts/run-coreserve-live-consumer.sh`, and the scheduled
    `live-postgres-readiness` workflow still replays them from the
    `specs/live-tests.d` ledger.

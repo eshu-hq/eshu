@@ -18,23 +18,24 @@ scaffold keys each pool by the same operation name this package uses.
   wires them together and adds no behavior.
 - The manifests are data. The package runs no GRANT, no DDL and no write,
   and creates no role. The host's role provisioning renders each row with
-  `Grant.Statement` and applies it. The only SQL is the schema probe's three
-  fixed read-only statements in `probe_read.go`.
+  `Grant.Statement` and applies it. The only SQL is the schema probe's at
+  most four fixed read-only statements in `probe_read.go`.
 - Nothing under `go/internal/query` imports this package.
   `go/coreserve` re-exports the names in the table below as identity aliases
   or one-line forwarders, so a host outside this module reaches them through
   that nested module's tagged surface. `go/coreserve` pins this module at a
   commit that carries every name in the table and re-exports each one. The
-  names added after its v0.3.0 tag (`PrivilegeDelete` and the refinalize,
-  recover-generations, backfill, dead-letter, skip and reindex operations)
-  reach a host with its next tag.
+  names added after its v0.3.0 tag (`PrivilegeDelete`, the refinalize,
+  recover-generations, backfill, dead-letter, skip and reindex operations,
+  plus `RepositoryRetirements`, `MountRepositoryRetirements` and
+  `ObjectSequence`) reach a host with its next tag.
 
 ## Exported surface
 
 | Name | What it is |
 | --- | --- |
 | `Deps` | `DB` (the operation's writer pool), `Audit` (the audit appender), `Instruments` |
-| `Grant`, `Privilege`, `ObjectKind` | One privilege on one object; `Grant.Statement` renders it. `PrivilegeDelete` is the one table-level privilege |
+| `Grant`, `Privilege`, `ObjectKind` | One privilege on one object; `Grant.Statement` renders it. `PrivilegeDelete` is the one table-level privilege; `ObjectSequence` rows grant sequence USAGE |
 | `Operation`, `OperationID`, `Operations` | The registry of operations with a live least-privilege proof |
 | `WorkflowRetireUnclaimed`, `MountWorkflowRetireUnclaimed` | The never-claimed work item retirement (eshu-hq/eshu-api#336) |
 | `CollectorFailuresAcknowledge`, `MountCollectorFailuresAcknowledge` | The collector terminal-failure acknowledgement (eshu-hq/eshu-api#320) |
@@ -47,6 +48,7 @@ scaffold keys each pool by the same operation name this package uses.
 | `DeadLetter`, `MountDeadLetter` | The terminal fact work item dead-letter (eshu-hq/eshu-api#323) |
 | `Skip`, `MountSkip` | The repository work item skip (eshu-hq/eshu-api#334) |
 | `Reindex`, `MountReindex` | The fleet and repository reindex request (eshu-hq/eshu-api#329) |
+| `RepositoryRetirements`, `MountRepositoryRetirements` | The operator repository retirement purge (eshu-hq/eshu-api#333) |
 | `AuditAppendGrants` | The manifest of the separate audit role |
 | `ProbeSchema`, `SchemaProbeGrants`, `ErrSchemaProbeInput` | The read-only schema probe and the rows every probed role also holds |
 | `SchemaReport`, `SchemaFinding`, `SchemaVerdict`, `SchemaFindingKind` | The probe's result, as data |
@@ -63,9 +65,9 @@ against the catalog (see [Write triggers](#write-triggers)).
 
 Table rows are column-level, with one exception. PostgreSQL has no
 column-level DELETE, so a DELETE row names the table and no columns and
-renders as `GRANT DELETE ON TABLE "public"."t" TO "role"`. Only the
-refinalize and recover_generations manifests hold one, and only on the three
-tables core's refinalize transaction deletes from.
+renders as `GRANT DELETE ON TABLE "public"."t" TO "role"`. Refinalize and
+recover_generations hold one on the three tables core's refinalize
+transaction deletes from; repository_retirements on the 40 its route needs.
 
 `workflow_retire_unclaimed` (POST `/api/v0/admin/workflow-retire-unclaimed`,
 audits):
@@ -205,7 +207,11 @@ Backfill, dead_letter, skip and reindex take an optional `Idempotency-Key`
 header. Their manifests (19, 42, 47 and 34 units), trigger notes,
 denied-stage outcomes and owner residuals are in
 [header-keyed-operations.md](header-keyed-operations.md). All four are
-column-level only; reindex holds the one SELECT on a payload column.
+column-level only; reindex holds a SELECT on a payload column.
+
+The repository_retirements manifest (104 rows, 179 units, 40 DELETE rows and
+one sequence row), its triggers and cascade, denied stages and owner
+residuals are in [repository-retirements.md](repository-retirements.md).
 
 ### Shared ledger rows
 
@@ -297,6 +303,7 @@ It checks the manifest plus those rows:
   `privilege_missing` finding with `Relation` set and `Column` empty. A
   superuser or a table-level grant passes: the probe proves sufficiency, not
   minimality.
+- Each sequence a sequence row names exists, and the role holds USAGE on it.
 - For an INSERT row, no other column of the table is NOT NULL without a
   default, identity or generation.
 - The ledger holds a row for every migration `migrations.BootstrapDefinitions`
@@ -320,10 +327,11 @@ per column, and capped at 16 per migration kind. The report's
 `MigrationsMissing`, `MigrationsChanged` and `MigrationsUnrecognized` totals
 count every migration of their kind, past the cap.
 
-The probe runs at most three fixed SELECT statements in one transaction
-opened read-only at repeatable read and always rolled back. It reads
-privileges through the OID forms of `has_schema_privilege`,
-`has_column_privilege` and `has_table_privilege` over `pg_namespace`,
+The probe runs at most four fixed SELECT statements in one transaction
+opened read-only at repeatable read and always rolled back; the sequence
+statement runs only when a row names a sequence. It reads privileges through
+the OID forms of `has_schema_privilege`, `has_column_privilege`,
+`has_table_privilege` and `has_sequence_privilege` over `pg_namespace`,
 `pg_class` and `pg_attribute`.
 The name forms resolve through the schema and raise SQLSTATE 42501 for a role
 without USAGE. It reads the ledger only when the catalog shows the role can,
@@ -334,27 +342,16 @@ behind `errors.Is` and `errors.As`. `has_*_privilege` reads the catalog
 cache rather than the transaction snapshot, so a grant that commits during
 the probe can make one report mix two instants.
 
-### Regenerating the shapes
-
-`shapes_generated.go` holds exactly the columns `Operations`,
-`AuditAppendGrants`, `CollectorFailureReadGrants` and `SchemaProbeGrants`
-name. Regenerate it after a
-manifest or a migration changes one of them, and on any rebase conflict.
-Never edit or hand-merge it:
-
-```bash
-cd go
-ESHU_POSTGRES_DSN='postgres://USER:PASS@HOST:PORT/postgres?sslmode=disable' \
-ESHU_POSTGRES_DISPOSABLE=1 \
-go test -count=1 -run TestRelationShapesRegenerateLive ./internal/core/admin/mutation/ -update-shapes
-```
+`shapes_generated.go` is generated, never edited: see
+[regenerating-shapes.md](regenerating-shapes.md).
 
 ## Operational behavior
 
 - A nil `Deps.DB` still mounts the route. A shared principal then gets
   core's 503, so a host never falls through to a relay by accident: "admin
   store not configured", or "recovery handler not configured" on refinalize
-  and recover-generations (refinalize checks `scope_ids` first).
+  and recover-generations (refinalize checks `scope_ids` first), or
+  "repository retirement handler not configured" before the body is read.
 - The guard answers 503 when the request carries no auth context and 403 for
   a scoped token, a browser session, or a shared context without all
   scopes. Neither path runs SQL or appends audit.
@@ -446,7 +443,8 @@ go test -count=1 -run TestRelationShapesRegenerateLive ./internal/core/admin/mut
   `eshu_dp_superseded_generation_fence_total` comes from the handler. The
   refinalize and recover-generations handler's
   `eshu_dp_recovery_scopes_skipped_total` and the recovery store's
-  `eshu_dp_recovery_delta_active_scopes_total` come from core too. All
+  `eshu_dp_recovery_delta_active_scopes_total` come from core too, and so
+  does the retirement trigger's `eshu_dp_repository_retirements_total`. All
   reach the host through `Deps.Instruments`.
 
 ## Adding an operation
