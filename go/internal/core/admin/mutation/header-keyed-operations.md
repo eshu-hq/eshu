@@ -17,7 +17,9 @@ proof and sufficient under `force_generic_plan`, `force_custom_plan` and
   [ledger rows](README.md#shared-ledger-rows) replay, reopen and
   recover_generations hold.
 - The header must be one value of 1 to 255 visible ASCII bytes after
-  trimming. Anything else answers 400 before any side effect.
+  trimming. Anything else answers 400 with a deny audit event
+  (`<op>_refused_invalid_idempotency_key`), before any ledger or mutation
+  statement.
 - The fingerprint names the operation, so a key any other request used
   answers 409 with `<op>_idempotency_key_reused`. A key whose first request
   has not finalized answers 409 with no audit event.
@@ -170,6 +172,8 @@ necessary:
    census. Enabling the backfill route is a product decision.
 6. Each operation has its own role. A shared dead_letter and skip role
    would give each the other's extra columns.
-7. The four live proofs run in the PR-triggered postgres-scheduled lane
-   (group `admin_mutation`); the sibling proofs stay in the readiness lane
-   until a later change moves them.
+7. The four live proofs are enrolled like their siblings. The required
+   `go-core` job runs all 14 mutation live proofs on every PR through
+   `scripts/run-coreserve-live-consumer.sh`, and the scheduled
+   `live-postgres-readiness` workflow still replays them from the
+   `specs/live-tests.d` ledger.

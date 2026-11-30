@@ -69,10 +69,12 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   and its active generation before the claim, so its manifest holds
   `scope_generations` SELECT and `ingestion_scopes(active_generation_id)`.
   A keyless skip needs neither; the live proof shows both directions.
-- **The four header-keyed live proofs stay out of the readiness lane.**
-  Their files carry no readiness marker. They run in the PR-triggered
-  postgres-scheduled lane, group `admin_mutation`
-  (`scripts/lib/postgres_scheduled_inventory.d/admin_mutation.json`).
+- **The four header-keyed live proofs are enrolled like their siblings.**
+  Their files carry the `//eshu:readiness` marker, and the generated
+  ledger rows replay them in the scheduled `live-postgres-readiness`
+  workflow. The required `go-core` job runs all 14 mutation live proofs on
+  every PR through `scripts/run-coreserve-live-consumer.sh`. Regenerate
+  with `scripts/generate-live-postgres-readiness.py`; never hand-edit.
 - **The registry lists only proven operations.** Add an operation together
   with its live least-privilege scenario. Never add a placeholder row: an
   empty manifest reads as "needs nothing".
