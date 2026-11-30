@@ -243,21 +243,32 @@ func resolveGrantPrelimitSet(value driver.Value) (map[string]struct{}, bool) {
 
 // grantPrelimitRowAllowed mirrors the fixed SQL predicate: a row passes when
 // every bound grant array is empty (the unscoped passthrough) or when the
-// row's grant key appears in any bound set. The CI/CD read keys on the
-// payload repository_id or the fact scope; the Kubernetes read keys on the
-// fact scope, the way the Kubernetes store binds it.
+// row's grant key appears in its paired set. Pairing is positional, the way
+// the store binds the arrays: grantSets[0] is the repository array,
+// grantSets[1] the scope array. The CI/CD read pairs the payload
+// repository_id with the repository array and the fact scope with the scope
+// array, so a store binding-order swap fails instead of silently passing;
+// the Kubernetes read keys the fact scope against either array, exactly as
+// its SQL does.
 func grantPrelimitRowAllowed(factKind string, row []driver.Value, grantSets []map[string]struct{}) bool {
-	nonEmpty := grantSets[:0]
+	bound := false
 	for _, set := range grantSets {
 		if len(set) > 0 {
-			nonEmpty = append(nonEmpty, set)
+			bound = true
+			break
 		}
 	}
-	if len(nonEmpty) == 0 {
+	if !bound {
 		return true
 	}
+	var repoSet, scopeSet map[string]struct{}
+	if len(grantSets) > 0 {
+		repoSet = grantSets[0]
+	}
+	if len(grantSets) > 1 {
+		scopeSet = grantSets[1]
+	}
 	scopeID, _ := row[1].(string)
-	keys := []string{scopeID}
 	if factKind == "reducer_ci_cd_run_correlation" {
 		var payload map[string]any
 		switch p := row[8].(type) {
@@ -267,15 +278,38 @@ func grantPrelimitRowAllowed(factKind string, row []driver.Value, grantSets []ma
 			_ = json.Unmarshal([]byte(p), &payload)
 		}
 		if repoID, _ := payload["repository_id"].(string); repoID != "" {
-			keys = append(keys, repoID)
-		}
-	}
-	for _, key := range keys {
-		for _, set := range nonEmpty {
-			if _, ok := set[key]; ok {
+			if _, ok := repoSet[repoID]; ok {
 				return true
 			}
 		}
+		if _, ok := scopeSet[scopeID]; ok {
+			return true
+		}
+		return false
+	}
+	if _, ok := repoSet[scopeID]; ok {
+		return true
+	}
+	if _, ok := scopeSet[scopeID]; ok {
+		return true
 	}
 	return false
+}
+
+func TestGrantPrelimitRowAllowedPairsArraysPositionally(t *testing.T) {
+	t.Parallel()
+
+	row := []driver.Value{
+		"fact-1", "ci:scope-a", "g", "derived", "u", "run-a", time.Now(), "1.0.0",
+		[]byte(`{"repository_id":"repo-a"}`),
+	}
+	cicd := "reducer_ci_cd_run_correlation"
+	repoFirst := []map[string]struct{}{{"repo-a": {}}, {"other-scope": {}}}
+	if !grantPrelimitRowAllowed(cicd, row, repoFirst) {
+		t.Fatalf("correctly paired grants must admit the row")
+	}
+	swapped := []map[string]struct{}{{"other-scope": {}}, {"repo-a": {}}}
+	if grantPrelimitRowAllowed(cicd, row, swapped) {
+		t.Fatalf("swapped repo/scope grant arrays must not admit the row")
+	}
 }
