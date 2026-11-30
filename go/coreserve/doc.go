@@ -81,6 +81,14 @@
 // every row but refinalize audits. A host renders every manifest row through
 // Statement and does not assume a table row has columns. The naming rule is
 // one rule: core X is AdminMutation<X>, and core Mount<X> is MountAdmin<X>.
+// The same pin carries AuthWiringDeps.ProbeHTTPClient through the auth.go
+// alias: the host client is used only for provider connection-test probes
+// (OIDC discovery/JWKS document fetch, SAML metadata_url fetch, and the
+// GitHub API-root GET), never by login connectors, and the host owns its
+// timeout, redirect policy, TLS (TLS >= 1.2), and dial/SSRF policy. A nil
+// client disables test-connection/enable with the existing audited 503; core
+// never falls back to http.DefaultClient. It is a struct field, not a new
+// top-level name, so the pinned surface stays 122.
 //
 // Roles and pools: each mount takes that operation's own pool, connected as
 // a role holding that operation's manifest; the reader and the audit
@@ -137,7 +145,7 @@
 //
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
-// parent require pins the pseudo-version of main commit fd679d081f52, which
+// parent require pins the pseudo-version of main commit ff8dd3c7b7a7, which
 // carries every exported operation and the reader (no parent go/v* tag is
 // ever cut), and consumers pin the go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a

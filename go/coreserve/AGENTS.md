@@ -157,7 +157,7 @@
 - **Per-process state** — the OIDC rate limiter budget is per binary; the
   tracer is the `otel` global. Do not paper over either here.
 - **No replace directives** — `go.mod` carries none. The parent require
-  pins the pseudo-version of main commit `fd679d081f52`;
+  pins the pseudo-version of main commit `ff8dd3c7b7a7`;
   no parent `go/v*` tag is cut. Consumers pin the `go/coreserve/vX.Y.Z`
   tag.
 - **Docs travel with the contract** — `doc.go`, `README.md`, and this

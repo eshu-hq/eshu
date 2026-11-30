@@ -202,6 +202,26 @@ func TestBuildAuthWiringRequiresDEK(t *testing.T) {
 	}
 }
 
+// TestBuildAuthWiringAcceptsProbeHTTPClient pins the v0.4.0 probe seam
+// through the exported surface only: a host supplies its own client for
+// provider connection-test probes via AuthWiringDeps.ProbeHTTPClient, and
+// a nil client still builds (test-connection/enable then fail closed with
+// the audited 503 at request time).
+func TestBuildAuthWiringAcceptsProbeHTTPClient(t *testing.T) {
+	probe := &http.Client{Timeout: 15 * time.Second}
+	wiring, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{
+		Getenv:          validDEKEnv,
+		ProbeHTTPClient: probe,
+	})
+	if err != nil || wiring == nil {
+		t.Fatalf("BuildAuthWiring(with ProbeHTTPClient) = (%v, %v), want wiring", wiring, err)
+	}
+	wiring, err = coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{Getenv: validDEKEnv})
+	if err != nil || wiring == nil {
+		t.Fatalf("BuildAuthWiring(nil ProbeHTTPClient) = (%v, %v), want wiring", wiring, err)
+	}
+}
+
 // TestExportedConstructorsAreNilTolerant pins the nil semantics eshu-api
 // relies on when a dependency is unwired.
 func TestExportedConstructorsAreNilTolerant(t *testing.T) {
