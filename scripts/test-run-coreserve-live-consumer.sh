@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Hermetic, fail-closed checks for scripts/run-coreserve-live-consumer.sh.
+# Hermetic, fail-closed checks for scripts/run-coreserve-live-consumer.sh:
+# its go/coreserve phase and its core admin mutation phase on one fixture.
 # Fake docker, go, openssl, and sleep on PATH; no network, no container.
 set -euo pipefail
 
@@ -44,10 +45,17 @@ live_tests="${live_tests% }"
 read -r -a live_names <<<"${live_tests}"
 live_count="${#live_names[@]}"
 [[ "${live_count}" -ge 1 ]] || fail 'go/coreserve declares no Test*Live functions'
+mutation_dir="${root}/go/internal/core/admin/mutation"
+mutation_tests="$(rg --no-filename -o -r '$1' '^func (Test\w*Live)\(' "${mutation_dir}"/*_test.go | sort | tr '\n' ' ')"
+mutation_tests="${mutation_tests% }"
+read -r -a mutation_names <<<"${mutation_tests}"
+mutation_count="${#mutation_names[@]}"
+[[ "${mutation_count}" -ge 1 ]] || fail 'go/internal/core/admin/mutation declares no Test*Live functions'
 
 export FAKE_CALLS="${scratch}/calls" FAKE_CONTAINER="${scratch}/container"
 export FAKE_CONTAINER_TOKEN="${scratch}/container-token" FAKE_ENVFILE_INFO="${scratch}/envfile-info"
 export FAKE_OPENSSL_STATE="${scratch}/openssl-state" FAKE_LIVE_TESTS="${live_tests}"
+export FAKE_MUTATION_LIVE_TESTS="${mutation_tests}"
 export PATH="${scratch}/bin:${PATH}"
 for variable in $(compgen -e); do
   [[ "${variable}" != PG* ]] || unset "${variable}"
@@ -70,6 +78,8 @@ export FAKE_GO_MODE=pass
 run_case || fail "all-pass stream rejected: ${output}"
 want="coreserve-live-consumer: ${live_count}/${live_count} live tests passed, 0 skipped, parent=v0.0.0-20990101000000-000000000000, migrations=42, postgres=18.7"
 [[ "${output}" == *"${want}"* ]] || fail "summary absent or wrong: ${output}"
+want="admin-mutation-live: ${mutation_count}/${mutation_count} live tests passed, 0 skipped, postgres=18.7, elapsed="
+[[ "${output}" == *"${want}"* ]] || fail "admin mutation summary absent or wrong: ${output}"
 [[ ! -f "${FAKE_CONTAINER}" ]] || fail 'success left the fixture container'
 rg -q '^rm -f 0{64}$' "${FAKE_CALLS}" || fail 'success did not remove the owned container ID'
 rg -q '^pull ghcr\.io/eshu-hq/ci-postgres-alpine@sha256:[0-9a-f]{64}$' "${FAKE_CALLS}" ||
@@ -100,9 +110,15 @@ rg -q -F "${password}" "${FAKE_CALLS}" && fail 'argv log carries the password un
 rm -f "${FAKE_ENVFILE_INFO}"
 rg -q 'POSTGRES_HOST_AUTH_METHOD' "${FAKE_CALLS}" && fail 'runner weakened fixture auth; the bounded connector test needs password auth'
 rg -q '^go run \./internal/corebootstrap -disposable$' "${FAKE_CALLS}" || fail 'runner did not bootstrap'
+coreserve_test='^go test -json -count=1 -timeout=4m \.$'
+mutation_test='^go test -json -count=1 -timeout=8m \./internal/core/admin/mutation/$'
 bootstrap_line="$(rg -n '^go run ' "${FAKE_CALLS}" | cut -d: -f1)"
-test_line="$(rg -n '^go test ' "${FAKE_CALLS}" | cut -d: -f1)"
+test_line="$(rg -n "${coreserve_test}" "${FAKE_CALLS}" | cut -d: -f1)"
+mutation_line="$(rg -n "${mutation_test}" "${FAKE_CALLS}" | cut -d: -f1)"
+[[ -n "${test_line}" && -n "${mutation_line}" ]] || fail 'runner did not run both go test phases'
+[[ "$(rg -c '^go test ' "${FAKE_CALLS}")" -eq 2 ]] || fail 'runner did not run exactly two go test phases'
 [[ "${bootstrap_line}" -lt "${test_line}" ]] || fail 'go test ran before the bootstrap'
+[[ "${test_line}" -lt "${mutation_line}" ]] || fail 'admin mutation phase ran before the coreserve phase'
 
 export FAKE_GO_MODE=skip
 expect_rejected 'skipped live test' "${live_names[0]}"
@@ -116,6 +132,7 @@ export FAKE_GO_MODE=duplicate
 expect_rejected 'duplicated live pass' "${live_names[0]}"
 export FAKE_GO_MODE=fail
 expect_rejected 'failing live test' "${live_names[0]}"
+rg -q "${mutation_test}" "${FAKE_CALLS}" && fail 'admin mutation phase ran after a failed coreserve phase'
 export FAKE_GO_MODE=no_package
 expect_rejected 'missing package pass' 'package terminals'
 export FAKE_GO_MODE=build_fail
@@ -126,6 +143,31 @@ export FAKE_GO_MODE=bootstrap_fail
 expect_rejected 'bootstrap failure' 'bootstrap'
 rg -q '^go test ' "${FAKE_CALLS}" && fail 'go test ran after a failed bootstrap'
 export FAKE_GO_MODE=pass
+
+# The admin mutation phase is accounted on its own expected set and import
+# path, after a passing coreserve phase, with the same fail-closed rules.
+expect_mutation_rejected() {
+  local mode="$1" detail="$2"
+  export FAKE_MUTATION_MODE="${mode}"
+  expect_rejected "admin mutation ${mode}" "${detail}"
+  [[ "${output}" == *'coreserve-live-consumer: '*' live tests passed'* ]] ||
+    fail "admin mutation ${mode} did not follow a passing coreserve phase: ${output}"
+  [[ "${output}" == *'admin mutation: go test exited'* ]] ||
+    fail "admin mutation ${mode} did not name the admin mutation phase: ${output}"
+  [[ "${output}" != *'admin-mutation-live: '* ]] || fail "admin mutation ${mode} printed a pass summary: ${output}"
+}
+expect_mutation_rejected skip "${mutation_names[0]}: skipped"
+[[ "${output}" == *'admin mutation live proofs failed: '* ]] || fail "admin mutation lane failure not named: ${output}"
+expect_mutation_rejected skip_subtest "${mutation_names[0]}/child: skipped"
+expect_mutation_rejected skip_other 'TestHermeticNeighbour: skipped'
+expect_mutation_rejected omit "${mutation_names[0]}: pass events=0, want 1"
+expect_mutation_rejected duplicate "${mutation_names[0]}: pass events=2, want 1"
+expect_mutation_rejected fail "${mutation_names[0]}: failed"
+expect_mutation_rejected no_package 'package terminals=[], want [github.com/eshu-hq/eshu/go/internal/core/admin/mutation:pass]'
+expect_mutation_rejected build_fail 'package terminals'
+expect_mutation_rejected malformed 'admin-mutation live events invalid at line 2'
+expect_mutation_rejected wrong_package "package terminals=['github.com/eshu-hq/eshu/go/coreserve:pass']"
+unset FAKE_MUTATION_MODE
 
 export FAKE_DOCKER_MIGRATIONS=0
 expect_rejected 'empty migration ledger' 'eshu_schema_migrations'
@@ -185,4 +227,27 @@ inventory="$(python3 -I "${checker}" verify-events "${scratch}/tree-events.jsonl
   fail "verify-events accepted a Live test in a subpackage: ${inventory}"
 [[ "${inventory}" == *'TestNestedLive'* ]] || fail "verify-events refusal did not name the test: ${inventory}"
 
-printf 'test-run-coreserve-live-consumer: PASS (%s live tests in the expected set)\n' "${live_count}"
+inventory="$(python3 -I "${checker}" verify-events "${scratch}/tree-events.jsonl" "${tree}" admin-mutation 2>&1)" &&
+  fail "admin-mutation lane accepted a Live test in a subpackage: ${inventory}"
+[[ "${inventory}" == *'admin-mutation live inventory invalid'*'TestNestedLive'* ]] ||
+  fail "admin-mutation subpackage refusal did not name the lane and test: ${inventory}"
+mkdir -p "${scratch}/empty"
+printf '%s\n' 'package empty' 'func TestPlain(t *testing.T) {}' >"${scratch}/empty/plain_test.go"
+inventory="$(python3 -I "${checker}" verify-events "${scratch}/tree-events.jsonl" "${scratch}/empty" admin-mutation 2>&1)" &&
+  fail "admin-mutation lane accepted an empty inventory: ${inventory}"
+[[ "${inventory}" == *'admin-mutation live inventory is empty'* ]] || fail "empty inventory not named: ${inventory}"
+inventory="$(python3 -I "${checker}" expected "${scratch}/empty" admin-mutation 2>&1)" &&
+  fail "expected accepted an empty admin-mutation inventory: ${inventory}"
+[[ "${inventory}" == *'admin-mutation live inventory is empty'* ]] || fail "empty expected set not named: ${inventory}"
+inventory="$(python3 -I "${checker}" expected "${mutation_dir}" admin-mutation 2>&1)" ||
+  fail "real admin mutation inventory rejected: ${inventory}"
+[[ "$(printf '%s\n' "${inventory}" | tr '\n' ' ')" == "${mutation_tests} " ]] ||
+  fail "admin mutation inventory differs from the declared Test*Live set: ${inventory}"
+set +e
+python3 -I "${checker}" verify-events "${scratch}/tree-events.jsonl" "${tree}" bogus >/dev/null 2>&1
+lane_status=$?
+set -e
+[[ "${lane_status}" -eq 2 ]] || fail "unknown lane exited ${lane_status}; want 2"
+
+printf 'test-run-coreserve-live-consumer: PASS (%s coreserve and %s admin mutation live tests in the expected sets)\n' \
+  "${live_count}" "${mutation_count}"
