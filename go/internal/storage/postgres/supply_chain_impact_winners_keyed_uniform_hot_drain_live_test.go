@@ -27,7 +27,7 @@ import (
 // maps a drained tick to "" because budgetTruncated is set only when the
 // chunk loop breaks early.
 func TestSupplyChainImpactUniformHotDrainAcceptanceLive(t *testing.T) {
-	h := newKeyedHarness(t, "#11867 uniform-hot drain acceptance")
+	h := newKeyedHarnessWithTimeout(t, "#11867 uniform-hot drain acceptance", 15*time.Minute)
 	if uniformHotScannedPerIdent != 225 {
 		t.Fatalf("fixture density = %d scanned/ident, want 225 (>=200 copies/ident per ruling)", uniformHotScannedPerIdent)
 	}

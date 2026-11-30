@@ -55,7 +55,7 @@ def build(events, shards):
         def test_real_workflow_matches_the_shard_source(self) -> None:
             """GREEN: the committed workflow filters are the shard file rendered."""
             data = shards.load_shards()
-            self.assertEqual(len(data["shards"]), 3)
+            self.assertEqual(len(data["shards"]), 4)
             events.verify_shards(repo, events.load_inventory())
 
         def test_rewrite_is_idempotent_on_the_real_workflow(self) -> None:

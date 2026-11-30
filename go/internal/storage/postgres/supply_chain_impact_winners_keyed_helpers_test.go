@@ -41,8 +41,16 @@ type keyedHarness struct {
 
 func newKeyedHarness(t *testing.T, proof string) *keyedHarness {
 	t.Helper()
+	return newKeyedHarnessWithTimeout(t, proof, 5*time.Minute)
+}
+
+// newKeyedHarnessWithTimeout builds the harness with a longer proof budget
+// for fixtures whose seeding alone outlives the default on CI (#11867 drain
+// acceptance seeds 174 idents before its first tick).
+func newKeyedHarnessWithTimeout(t *testing.T, proof string, timeout time.Duration) *keyedHarness {
+	t.Helper()
 	_ = supplyChainImpactLiveDSN(t, proof)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	t.Cleanup(cancel)
 	db := openAdvisorySuppressionIsolatedDB(t)
 	return &keyedHarness{

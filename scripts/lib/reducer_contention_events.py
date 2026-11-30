@@ -21,7 +21,7 @@ TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 # 1.7x runner-speed spread. Every job is an owner job: each is parsed with the
 # same fail-closed grammar and its steps join one name space (a step name may
 # appear once).
-OWNER_JOB_IDS = ("contention-gate", "contention-gate-storage-b", "contention-gate-storage-c")
+OWNER_JOB_IDS = ("contention-gate", "contention-gate-storage-b", "contention-gate-storage-c", "contention-gate-storage-d")
 OWNER_JOB = {
     job_id: re.compile(
         rf"(?ms)^  {re.escape(job_id)}:\n(?P<body>.*?)(?=^  [A-Za-z][\w-]*:\n|\Z)"
@@ -38,6 +38,7 @@ PROOF_STEPS = {
         "Run supply-chain and holder fan-out proofs",
         "Run fan-out stress proof",
         "Run storage contention shard 3 proofs",
+        "Run storage contention shard 4 proofs",
     ),
     "github.com/eshu-hq/eshu/go/internal/query": (
         "Run story target-support semantics proof",
@@ -46,10 +47,10 @@ PROOF_STEPS = {
         "Run readiness wait ledger proofs",
     ),
 }
-# Indexes into the storage/postgres PROOF_STEPS entry of the three shards
-# (#11252, #11696). reducer_contention_shards.json assigns alternatives to them.
+# Indexes into the storage/postgres PROOF_STEPS entry of the four shards
+# (#11252, #11696; fourth shard added by #11867 enrollment). reducer_contention_shards.json assigns alternatives to them.
 SUITE_SHARDS = {
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres": (0, 1, 3),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres": (0, 1, 3, 4),
 }
 # A step's -timeout may not exceed this bound (#11252, #11696). The job cap is
 # 45 min and its worst case is 1 min setup + 13 min cold build + the step cap +

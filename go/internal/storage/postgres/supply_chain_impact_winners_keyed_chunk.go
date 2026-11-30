@@ -54,8 +54,9 @@ const (
 	// untouched (arbiter rulings on #11867; the 15 s design bar is retired
 	// as falsified). Sustained inflow upper p95 ~= 2.4 idents/s needs a
 	// 3.6/s drain; measured 5.30 idents/s already clears it, so the budget
-	// buys lab depth-0 (174-ident A/B: 3 ticks of 58 x 225 ~= 13,050
-	// admitted per tick at the 13k default vs 4 ticks at 10k), not rate.
+	// buys lab depth-0 (174-ident A/B: 3 ticks of 58 idents at 225 scanned
+	// each, ~13,050 scanned per tick at the 13k default, vs 4 ticks at
+	// 10k), not rate.
 	// A tick may admit one identifier past the budget
 	// (the current identifier is always admitted and never split, iff its
 	// probe finishes within ResweepStatementTimeout — see

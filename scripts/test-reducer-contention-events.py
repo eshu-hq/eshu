@@ -203,15 +203,8 @@ class EventProofTest(unittest.TestCase):
                     "contention-storage_postgres_stress",
                 ),
             )
-            + job(
-                "contention-gate-storage-c",
-                proof_step(
-                    "Run storage contention shard 3 proofs",
-                    "./internal/storage/postgres/",
-                    "^(TestThirdShardLive)$",
-                    "contention-storage_postgres_shard3",
-                ),
-            )
+            + job("contention-gate-storage-c", proof_step("Run storage contention shard 3 proofs", "./internal/storage/postgres/", "^(TestThirdShardLive)$", "contention-storage_postgres_shard3"))
+            + job("contention-gate-storage-d", proof_step("Run storage contention shard 4 proofs", "./internal/storage/postgres/", "^(TestFourthShardLive)$", "contention-storage_postgres_shard4"))
         )
         stress_verifier = (
             "python3 ../scripts/lib/reducer_contention_events.py "
@@ -230,6 +223,7 @@ class EventProofTest(unittest.TestCase):
                     "func TestSecondHalfLive(t *testing.T) {}\n"
                     "func TestStressLive(t *testing.T) {}\n"
                     "func TestThirdShardLive(t *testing.T) {}\n"
+                    "func TestFourthShardLive(t *testing.T) {}\n"
                 ),
                 "go/internal/query/proof_live_test.go": (
                     "package query\nfunc TestStoryLive(t *testing.T) {}\n"
@@ -245,7 +239,7 @@ class EventProofTest(unittest.TestCase):
             inventory = {
                 "go/internal/storage/postgres/proof_live_test.go": {
                     "package": package,
-                    "tests": ["TestMainLive", "TestSecondHalfLive", "TestStressLive", "TestThirdShardLive"],
+                    "tests": ["TestFourthShardLive", "TestMainLive", "TestSecondHalfLive", "TestStressLive", "TestThirdShardLive"],
                 },
                 "go/internal/query/proof_live_test.go": {
                     "package": "github.com/eshu-hq/eshu/go/internal/query",
@@ -306,6 +300,7 @@ class EventProofTest(unittest.TestCase):
             "Run supply-chain and holder fan-out proofs",
             "Run fan-out stress proof",
             "Run storage contention shard 3 proofs",
+            "Run storage contention shard 4 proofs",
         )
         contract = "Verify contention runner contract"
         # Proof steps run unconditionally: disabling one means adding a guard.
