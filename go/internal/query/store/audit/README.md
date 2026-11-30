@@ -201,7 +201,7 @@ Three gaps are open #10880 acceptance criterion 1 work, not covered by the
 empty waiver list. The 35 store-probed capabilities in the replay gap
 (`storeProbedReplayGap`, see "Tool replay" in [PROBES.md](PROBES.md)) have no
 handler probe, so their handler-side reads and tool request shapes are not
-audited. The 15 packages in `testdata/census-waivers.txt` have no census owner,
+audited. The 14 packages in `testdata/census-waivers.txt` have no census owner,
 so their SQL literals are not checked against any declaration. The reads behind
 a `probe500Routes` 500 go unaudited: 5 graph one-row counts, 2 write RETURNING
 reads and 6 hitRow misfits.
