@@ -61,11 +61,11 @@ func TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate(t *testing.T) 
 	proofs := supplyChainImpactLiveProofs(t)
 	filters := reducerContentionGateRunFilters(t, string(workflow))
 	unselected := proofsMissingFromFilters(t, filters, proofs)
-	held, unexpected := partitionHeldOutProofs(unselected, supplyChainImpactHeldOutProofs)
+	_, unexpected := partitionHeldOutProofs(unselected, supplyChainImpactHeldOutProofs)
 	if len(unexpected) > 0 {
 		t.Fatalf("the reducer contention gate's -run filters %q do not select the supply-chain impact live proofs %v", filters, unexpected)
 	}
-	assertHeldOutProofsLocked(t, proofs, unselected, held)
+	assertHeldOutProofsLocked(t, proofs, unselected)
 }
 
 // supplyChainImpactHeldOutProofs names RED-by-design proofs a later lever
@@ -104,27 +104,15 @@ func partitionHeldOutProofs(unselected []string, heldOut map[string]string) (hel
 // lever-time rename or re-enrollment cannot silently leave a stale
 // exemption), and it must still match no gate filter (so a re-enrollment
 // without an exemption removal fails loudly here instead of running RED
-// as must-pass).
-func assertHeldOutProofsLocked(t *testing.T, proofs, unselected, held []string) {
+// as must-pass). The check itself lives in heldOutLockViolation
+// (supply_chain_impact_held_out_lock_test.go), whose seeded pair pins both
+// directions; selected there is proofs-minus-unselected, never built from
+// held (held is a subset of unselected, so that construction is always
+// empty and the re-enrollment direction is dead code).
+func assertHeldOutProofsLocked(t *testing.T, proofs, unselected []string) {
 	t.Helper()
-	declared := map[string]bool{}
-	for _, name := range proofs {
-		declared[name] = true
-	}
-	selected := map[string]bool{}
-	for _, name := range held {
-		selected[name] = true
-	}
-	for _, name := range unselected {
-		delete(selected, name)
-	}
-	for name, reason := range supplyChainImpactHeldOutProofs {
-		if !declared[name] {
-			t.Fatalf("held-out proof %s (%s) is no longer declared: remove the exemption when the lever re-enrolls or renames it", name, reason)
-		}
-		if selected[name] {
-			t.Fatalf("held-out proof %s (%s) is selected by a gate filter again: remove the exemption when the lever re-enrolls it as must-pass", name, reason)
-		}
+	if msg := heldOutLockViolation(proofs, unselected, supplyChainImpactHeldOutProofs); msg != "" {
+		t.Fatalf("%s", msg)
 	}
 }
 

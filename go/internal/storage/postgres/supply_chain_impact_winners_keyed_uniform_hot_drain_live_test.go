@@ -38,21 +38,31 @@ const (
 	// disposable-database fixture. LAB-MEASURED 2026-11-30 (localhost
 	// PostgreSQL 18, same fixture): tick1 wall 0.3s for 45 admitted
 	// (cold cache) = 0.0067s/admitted, tick2 wall 0.1s for 45 admitted
-	// (warm cache) = 0.0022s/admitted; pinned at the cold tick1 rate
-	// rounded up. RE-PIN from a local run at lever time, when the
-	// exact-45 pin also relaxes per uniformHotLeverLanded; the lever
-	// must then beat the re-pinned rate past the predicate margin.
-	uniformHotPreLeverWallPerAdmittedSecs = 0.007
+	// (warm cache) = 0.0022s/admitted. Pinned at the WARM tick2-equivalent
+	// rate: the lever check runs against the warm post-inflow tick, so a
+	// cold pin would let cache warmth alone clear the cost leg past the
+	// margin with no lever (lab warm tick2 0.0022 already beats 0.007 past
+	// the 10% margin). RE-PIN from a warm-cache tick2-equivalent run at
+	// lever time, when the exact-45 pin also relaxes per
+	// uniformHotLeverLanded; the lever must then beat the re-pinned warm
+	// rate past the predicate margin.
+	uniformHotPreLeverWallPerAdmittedSecs = 0.0022
 )
 
 // TestSupplyChainImpactUniformHotDrainAcceptanceLive is the #11867
 // failing-first drain acceptance. Unlike its predecessor revision, the
 // lever check compares the post-inflow tick against the PINNED pre-lever
 // baseline above — never tick1-vs-tick2 of the same run, where both ticks
-// run the same code and no lever can ever show. A real lever CAN green
-// this: admission above the pin with cost per admitted below the pin
-// (past the margin) satisfies uniformHotLeverAccepts, and the drained
-// depth satisfies the zero-depth gate.
+// run the same code and no lever can ever show. A real lever greens this
+// only through the draining tick: admission above the pin with warm-cache
+// cost per admitted below the re-pinned warm rate (past the margin)
+// satisfies uniformHotLeverAccepts, the tick that consumes its whole window
+// reports no truncation reason, and the depth gate reaches zero. Asserting
+// scanned_copies on the draining tick would keep even that lever RED —
+// winnersChunkTruncatedBy maps a drained tick to "" because budgetTruncated
+// is set only when the chunk loop breaks early — so the truncation asserts
+// below split on uniformHotLeverLanded: both ticks must stop at the budget
+// pre-lever, while post-lever the drained tick must report "".
 func TestSupplyChainImpactUniformHotDrainAcceptanceLive(t *testing.T) {
 	h := newKeyedHarness(t, "#11867 uniform-hot drain acceptance")
 	if uniformHotScannedPerIdent != 225 {
@@ -96,19 +106,27 @@ func TestSupplyChainImpactUniformHotDrainAcceptanceLive(t *testing.T) {
 	// Pre-fill gate pinned: the key-presence marker is absent on the
 	// disposable database, so both ticks must run the shipped fallback text.
 	// TOP-1 must never run on unfilled rows (arbiter decision 3).
-	for name, tick := range map[string]struct {
-		variant   string
-		truncated string
-	}{
-		"tick1": {first.ProbeVariant, first.ChunkTruncatedBy},
-		"tick2": {second.ProbeVariant, second.ChunkTruncatedBy},
+	for name, variant := range map[string]string{
+		"tick1": first.ProbeVariant,
+		"tick2": second.ProbeVariant,
 	} {
-		if tick.variant != supplychaincore.WinnersProbeVariantFallback {
-			t.Errorf("%s probe variant = %q, want %q (marker absent: TOP-1 must never run on unfilled rows)", name, tick.variant, supplychaincore.WinnersProbeVariantFallback)
+		if variant != supplychaincore.WinnersProbeVariantFallback {
+			t.Errorf("%s probe variant = %q, want %q (marker absent: TOP-1 must never run on unfilled rows)", name, variant, supplychaincore.WinnersProbeVariantFallback)
 		}
-		if tick.truncated != supplychaincore.WinnersChunkTruncatedByScannedCopies {
-			t.Errorf("%s truncated by = %q, want %q (the binding fixture must stop at the scanned-copies budget)", name, tick.truncated, supplychaincore.WinnersChunkTruncatedByScannedCopies)
+	}
+	// Truncation follows the drain state. Pre-lever both ticks stop early
+	// at the scanned-copies budget; post-lever the tick that drains its
+	// window reports "" (no budget trip), so requiring scanned_copies there
+	// would make a real lever un-greenable.
+	if uniformHotLeverLanded() {
+		if h.dirtyDepth() == 0 && second.ChunkTruncatedBy != "" {
+			t.Errorf("tick2 truncated by = %q, want %q (the draining tick consumed its window: no budget trip to report)", second.ChunkTruncatedBy, "")
 		}
+	} else if first.ChunkTruncatedBy != supplychaincore.WinnersChunkTruncatedByScannedCopies ||
+		second.ChunkTruncatedBy != supplychaincore.WinnersChunkTruncatedByScannedCopies {
+		t.Errorf("tick1/tick2 truncated by = %q/%q, want %q/%q (the binding fixture must stop at the scanned-copies budget)",
+			first.ChunkTruncatedBy, second.ChunkTruncatedBy,
+			supplychaincore.WinnersChunkTruncatedByScannedCopies, supplychaincore.WinnersChunkTruncatedByScannedCopies)
 	}
 	// Physical rate, not metered scanned: wall per admitted identifier is the
 	// local proxy for the per-copy cost the budget-vs-guard co-design fits.
