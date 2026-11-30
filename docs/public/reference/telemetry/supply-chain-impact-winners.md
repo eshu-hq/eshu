@@ -75,9 +75,9 @@ One keyed tick is chunk-bounded (#9805, Dec 6(ii)): it reads the DB-clock tick s
 admits the 5,000 dirty-log rows with the oldest capture times (ordered by
 `captured_at`, then `seq`, #11075) as candidates, then admits the oldest-first
 budgeted prefix of the post-expansion identifiers: at most 200 identifiers
-and at most 10,000 pre-filter scanned index tuples (the primary bound against
-scope-expanded fan-out; #11120 redefined the unit from heap copies to index
-tuples consumed, still bounding both heap terms). The tick probes identifiers
+and at most 40,000 pre-filter scanned index tuples on `probe_variant="top1"`
+(#11867; 10,000 on pre-marker `fallback`; #11120 redefined the unit from heap
+copies to index tuples consumed, still bounding both heap terms). The tick probes identifiers
 one at a time and stops admitting new ones once the budget is spent (the
 current identifier is always admitted and never split, completing iff its
 probe stays within the 120 s statement guard — see #11442), then deletes

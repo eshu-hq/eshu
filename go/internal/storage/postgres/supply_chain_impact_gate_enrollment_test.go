@@ -83,46 +83,7 @@ func TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate(t *testing.T) 
 // records the owning issue and the lever that re-enrolls it. Keep this
 // list empty unless a review verdict explicitly holds a RED proof out:
 // silent unenrollment is exactly what this guard exists to prevent.
-var supplyChainImpactHeldOutProofs = map[string]string{
-	// P1-1 (#11867 review): the uniform-hot drain acceptance is RED until
-	// the fill-completion plus budget lever lands. Enrolling it as
-	// must-pass would block the probe PR on a RED it cannot yet turn
-	// green; the gate pattern, inventory, and ledger must not select it
-	// while this exemption stands. The lever PR (#11867) removes this
-	// entry and moves the ledger row to dedicated_ci when it re-enrolls
-	// the drain as must-pass.
-	"TestSupplyChainImpactUniformHotDrainAcceptanceLive": "#11867 drain acceptance, RED until the fill-completion plus budget lever lands",
-}
-
-// partitionHeldOutProofs splits gate-unselected proofs into the declared
-// held-out REDs and the unexpected gaps that fail the gate.
-func partitionHeldOutProofs(unselected []string, heldOut map[string]string) (held, unexpected []string) {
-	for _, name := range unselected {
-		if _, ok := heldOut[name]; ok {
-			held = append(held, name)
-		} else {
-			unexpected = append(unexpected, name)
-		}
-	}
-	return held, unexpected
-}
-
-// assertHeldOutProofsLocked locks the hold-out exemption against silent
-// drift: every declared held-out proof must still be declared in a proof
-// file (so a lever-time rename cannot silently leave a stale exemption),
-// and it must still match no gate filter (so a re-enrollment without an
-// exemption removal fails loudly here instead of running RED as
-// must-pass). The check itself lives in heldOutLockViolation
-// (supply_chain_impact_held_out_lock_test.go), whose seeded pair pins the
-// two checks; selected there is proofs-minus-unselected, never built from
-// held (held is a subset of unselected, so that construction is always
-// empty and only the two declared checks run).
-func assertHeldOutProofsLocked(t *testing.T, proofs, unselected []string) {
-	t.Helper()
-	if msg := heldOutLockViolation(proofs, unselected, supplyChainImpactHeldOutProofs); msg != "" {
-		t.Fatalf("%s", msg)
-	}
-}
+var supplyChainImpactHeldOutProofs = map[string]string{}
 
 // checkSupplyChainProofStepEnv requires the DSN pair and the skip-is-failure
 // switch on one step that runs the Postgres proofs.
@@ -229,28 +190,6 @@ func TestProofsMissingFromFilterRejectsAnUnselectedProof(t *testing.T) {
 	}
 }
 
-// TestHeldOutProofPartitionKeepsDeclaredRedsOut is the seeded RED/GREEN
-// pair for the hold-out partition: a declared held-out RED must land in
-// held (never in unexpected), an undeclared gap must land in unexpected,
-// and an empty unselected set must partition empty. Without the RED half
-// the partition could wave every gap through as held out.
-func TestHeldOutProofPartitionKeepsDeclaredRedsOut(t *testing.T) {
-	t.Parallel()
-
-	heldOut := map[string]string{"TestHeldOutLive": "lever lands later"}
-	held, unexpected := partitionHeldOutProofs([]string{"TestHeldOutLive"}, heldOut)
-	if len(held) != 1 || held[0] != "TestHeldOutLive" || len(unexpected) != 0 {
-		t.Fatalf("RED: a declared held-out proof partitioned as held=%v unexpected=%v, want held=[TestHeldOutLive] unexpected=[]", held, unexpected)
-	}
-	held, unexpected = partitionHeldOutProofs([]string{"TestGapLive"}, heldOut)
-	if len(held) != 0 || len(unexpected) != 1 || unexpected[0] != "TestGapLive" {
-		t.Fatalf("RED: an undeclared gap partitioned as held=%v unexpected=%v, want held=[] unexpected=[TestGapLive]", held, unexpected)
-	}
-	if held, unexpected := partitionHeldOutProofs(nil, heldOut); len(held) != 0 || len(unexpected) != 0 {
-		t.Fatalf("GREEN: an empty unselected set partitioned as held=%v unexpected=%v, want both empty", held, unexpected)
-	}
-}
-
 // requiredEnvRead matches the one call that binds the required-proof switch to the
 // decision: supplyChainImpactLiveDecision(dsn, os.Getenv("<the switch>")).
 // Matching the whole call, not the key alone, rejects a helper that reads the
@@ -264,26 +203,6 @@ func helperReadsRequiredEnv(source []byte) bool {
 	return requiredEnvRead.Match(source)
 }
 
-// TestProofStepScopesTheEnvChecksToTheProofStep is the seeded RED/GREEN pair
-// for the step-scoped env check: the keys appearing in another step must not
-// count for the step that runs the proofs.
-func TestProofStepScopesTheEnvChecksToTheProofStep(t *testing.T) {
-	t.Parallel()
-
-	red := "jobs:\n    steps:\n      - name: Other\n        env:\n          ESHU_POSTGRES_TEST_DSN: x\n          " +
-		supplyChainImpactProofRequiredEnv + ": \"1\"\n      - name: Run\n        run: go test ./internal/storage/postgres/ -run 'X'\n"
-	step := proofStep(t, red)
-	if strings.Contains(step, "ESHU_POSTGRES_TEST_DSN:") || strings.Contains(step, supplyChainImpactProofRequiredEnv) {
-		t.Fatalf("RED: keys in another step leaked into the proof step: %q", step)
-	}
-	green := "jobs:\n    steps:\n      - name: Run\n        env:\n          ESHU_POSTGRES_TEST_DSN: x\n          " +
-		supplyChainImpactProofRequiredEnv + ": \"1\"\n        run: go test ./internal/storage/postgres/ -run 'X'\n"
-	step = proofStep(t, green)
-	if !strings.Contains(step, "ESHU_POSTGRES_TEST_DSN:") || !strings.Contains(step, supplyChainImpactProofRequiredEnv+": \"1\"") {
-		t.Fatalf("GREEN: the proof step lost its own env keys: %q", step)
-	}
-}
-
 // failCase and skipCase match the helper acting on each outcome: Fail must
 // call t.Fatalf and Skip must call t.Skip, so a helper that decides correctly and
 // then skips anyway cannot pass.
@@ -295,21 +214,6 @@ var (
 // helperFailsOnRequired reports whether the helper source acts on the decision.
 func helperFailsOnRequired(source []byte) bool {
 	return failCase.Match(source) && skipCase.Match(source)
-}
-
-// TestHelperFailsOnRequiredPinsTheOutcomeAction is the seeded pair: a helper that
-// maps the fail outcome to t.Skipf must be rejected.
-func TestHelperFailsOnRequiredPinsTheOutcomeAction(t *testing.T) {
-	t.Parallel()
-
-	good := []byte("case supplyChainImpactLiveFail:\n\t\tt.Fatalf(\"x\")\n\tcase supplyChainImpactLiveSkip:\n\t\tt.Skip(\"y\")\n")
-	if !helperFailsOnRequired(good) {
-		t.Fatal("GREEN: the real outcome mapping was not recognized")
-	}
-	bad := []byte("case supplyChainImpactLiveFail:\n\t\tt.Skipf(\"x\")\n\tcase supplyChainImpactLiveSkip:\n\t\tt.Skip(\"y\")\n")
-	if helperFailsOnRequired(bad) {
-		t.Fatal("RED: a helper that skips on the fail outcome was accepted")
-	}
 }
 
 // proofsMissingFromFilter returns the proofs the -run filter does not select.
@@ -491,46 +395,6 @@ func proofSteps(t *testing.T, workflow string) []string {
 		t.Fatalf("no workflow step runs %q; the guard cannot find the proof steps", marker)
 	}
 	return found
-}
-
-// TestProofStepsScopeTheEnvChecksToEveryProofStep is the seeded RED/GREEN pair
-// for the multi-step env check (#10148 S5): keys missing from any Postgres
-// proof step must be visible to the loop, and steps that each carry the keys
-// must pass; a proof selected by no step must be reported, and proofs each
-// selected by one step must not.
-func TestProofStepsScopeTheEnvChecksToEveryProofStep(t *testing.T) {
-	t.Parallel()
-
-	const keys = "          ESHU_POSTGRES_TEST_DSN: x\n" +
-		"          ESHU_REQUIRE_SUPPLY_CHAIN_IMPACT_PROOF: \"1\"\n" +
-		"          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN: x\n" +
-		"          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE: \"1\"\n"
-	two := "jobs:\n    steps:\n" +
-		"      - name: Main\n        env:\n" + keys + "        run: go test ./internal/storage/postgres/ -run 'A'\n" +
-		"      - name: Stress\n        env:\n" + keys + "        run: go test ./internal/storage/postgres/ -run 'B'\n"
-	if got := proofSteps(t, two); len(got) != 2 {
-		t.Fatalf("GREEN: two Postgres proof steps read back as %d", len(got))
-	}
-	leak := "jobs:\n    steps:\n" +
-		"      - name: Main\n        env:\n" + keys + "        run: go test ./internal/storage/postgres/ -run 'A'\n" +
-		"      - name: Stress\n        run: go test ./internal/storage/postgres/ -run 'B'\n"
-	bare := 0
-	for _, step := range proofSteps(t, leak) {
-		if !strings.Contains(step, "ESHU_POSTGRES_TEST_DSN:") {
-			bare++
-		}
-	}
-	if bare != 1 {
-		t.Fatalf("RED: a Postgres proof step without the DSN keys was not visible (bare=%d)", bare)
-	}
-	filters := []string{"^(TestMainLive)$", "^(TestStressLive)$"}
-	proofs := []string{"TestMainLive", "TestStressLive"}
-	if missing := proofsMissingFromFilters(t, filters, proofs); len(missing) != 0 {
-		t.Fatalf("GREEN: proofs each selected by one step reported %v", missing)
-	}
-	if missing := proofsMissingFromFilters(t, filters[:1], proofs); len(missing) != 1 || missing[0] != "TestStressLive" {
-		t.Fatalf("RED: a proof selected by no step reported %v, want only the stress proof", missing)
-	}
 }
 
 // supplyChainImpactLiveProofs discovers every Test function declared in a

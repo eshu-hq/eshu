@@ -44,32 +44,78 @@ func (r *chunkBatchFakeRows) Err() error { return nil }
 
 func (r *chunkBatchFakeRows) Close() error { return nil }
 
+type chunkBatchFakeBoolRows struct {
+	val  bool
+	done bool
+}
+
+func (r *chunkBatchFakeBoolRows) Next() bool {
+	if r.done {
+		return false
+	}
+	r.done = true
+	return true
+}
+
+func (r *chunkBatchFakeBoolRows) Scan(dest ...any) error {
+	ptr, ok := dest[0].(*bool)
+	if !ok {
+		return fmt.Errorf("bool fake rows scan destination is not *bool")
+	}
+	*ptr = r.val
+	return nil
+}
+
+func (r *chunkBatchFakeBoolRows) Err() error   { return nil }
+func (r *chunkBatchFakeBoolRows) Close() error { return nil }
+
 // chunkBatchFakeTx records every Exec and serves one canned identifier list
 // for the chunk's SELECT. It proves the tick's statement shape without a
 // database: the capacity lane (#10839) bounds on per-tick round trips.
 type chunkBatchFakeTx struct {
-	idents [][5]string
-	execs  []string
-	args   [][]any
+	idents           [][5]string
+	execs            []string
+	args             [][]any
+	keyPresenceReady bool
 	// probeScanned scripts RowsAffected for successive narrow-probe INSERTs,
 	// oldest-first: the budgeted admission loop meters the scanned-copies
 	// budget from these counts. Empty (the default) reads 0, so admission
 	// never trips the budget on these fakes.
 	probeScanned []int64
+	stagedCount  int
+	maxStaged    int
+	identCursor  int
 	probes       int
 }
 
-func (f *chunkBatchFakeTx) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+func (f *chunkBatchFakeTx) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	if strings.Contains(query, "supply_chain_impact_finding_supports_backfill") {
+		return &chunkBatchFakeBoolRows{val: f.keyPresenceReady}, nil
+	}
 	return &chunkBatchFakeRows{idents: f.idents}, nil
 }
 
 func (f *chunkBatchFakeTx) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
 	f.execs = append(f.execs, query)
 	f.args = append(f.args, args)
+	if strings.HasPrefix(strings.TrimSpace(query), insertWinnersKeyedBatchIdentPrefix) {
+		f.stagedCount = len(args) / 5
+		if f.stagedCount > f.maxStaged {
+			f.maxStaged = f.stagedCount
+		}
+		return fakeChunkBatchResult{}, nil
+	}
 	if isChunkNarrowProbeInsert(query) {
-		n := int64(0)
-		if f.probes < len(f.probeScanned) {
-			n = f.probeScanned[f.probes]
+		count := f.stagedCount
+		if count <= 0 {
+			count = 1
+		}
+		var n int64
+		for k := 0; k < count; k++ {
+			if f.identCursor < len(f.probeScanned) {
+				n += f.probeScanned[f.identCursor]
+			}
+			f.identCursor++
 		}
 		f.probes++
 		return fakeChunkBatchRowsAffected{n: n}, nil
@@ -363,5 +409,69 @@ func TestWinnersChunkTruncatedByReason(t *testing.T) {
 		if got := winnersChunkTruncatedBy(tc.outcome); got != tc.want {
 			t.Errorf("%s: truncated by = %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+// TestWinnersChunkTop1BudgetAndSingleIdentProbing pins the #11867 TOP-1 budget
+// (40,000 index tuples when marker-complete, 10,000 when marker-absent,
+// explicit override honored on both) and proves both variants keep strictly
+// one-identifier-at-a-time probing so skewed [sparse, dense...] queues never
+// burst multiple heavy identifiers past the scanned-copies budget (#11442).
+func TestWinnersChunkTop1BudgetAndSingleIdentProbing(t *testing.T) {
+	var def SupplyChainImpactWinnersStore
+	bounds := def.chunkBounds()
+	if bounds.scannedCopies != 10000 || bounds.scannedCopiesTop1 != 40000 {
+		t.Fatalf("default scanned bounds = fallback:%d top1:%d, want 10000/40000", bounds.scannedCopies, bounds.scannedCopiesTop1)
+	}
+	explicit := SupplyChainImpactWinnersStore{ChunkMaxScannedCopies: 2400}.chunkBounds()
+	if resolveWinnersChunkScannedBudget(explicit, false) != 2400 || resolveWinnersChunkScannedBudget(explicit, true) != 2400 {
+		t.Fatalf("explicit override not honored on both variants: %+v", explicit)
+	}
+	scanned56 := make([]int64, 56)
+	for i := range scanned56 {
+		scanned56[i] = 225
+	}
+	// Fallback (!keyPresenceReady) stops at 45 idents (10k budget) with 45 single-ident probes.
+	fb := &chunkBatchFakeTx{idents: chunkBatchIdents(56), probeScanned: scanned56, keyPresenceReady: false}
+	fbOut, err := buildWinnersKeyedChunk(context.Background(), fb, bounds)
+	if err != nil {
+		t.Fatalf("fallback buildWinnersKeyedChunk: %v", err)
+	}
+	if fbOut.keyPresenceProbe || fbOut.identifiers != 45 || !fbOut.budgetTruncated || fb.probes != 45 || fb.maxStaged != 1 {
+		t.Fatalf("fallback outcome=%+v probes=%d maxStaged=%d, want keyPresence=false idents=45 budgetTruncated=true probes=45 maxStaged=1", fbOut, fb.probes, fb.maxStaged)
+	}
+	// TOP-1 (keyPresenceReady) drains all 56 idents under 40k budget strictly 1-by-1.
+	top1 := &chunkBatchFakeTx{idents: chunkBatchIdents(56), probeScanned: scanned56, keyPresenceReady: true}
+	top1Out, err := buildWinnersKeyedChunk(context.Background(), top1, bounds)
+	if err != nil {
+		t.Fatalf("top1 buildWinnersKeyedChunk: %v", err)
+	}
+	if !top1Out.keyPresenceProbe || top1Out.identifiers != 56 || top1Out.budgetTruncated || top1.probes != 56 || top1.maxStaged != 1 {
+		t.Fatalf("top1 outcome=%+v probes=%d maxStaged=%d, want keyPresence=true idents=56 budgetTruncated=false probes=56 maxStaged=1", top1Out, top1.probes, top1.maxStaged)
+	}
+	// Skewed queue ([1, 15000, 15000, ...]): sparse index 0 must never trigger
+	// multi-ident burst; admission stops at 4 idents (45,001 >= 40,000), never 17.
+	skewed := make([]int64, 17)
+	skewed[0] = 1
+	for i := 1; i < len(skewed); i++ {
+		skewed[i] = 15000
+	}
+	skew := &chunkBatchFakeTx{idents: chunkBatchIdents(len(skewed)), probeScanned: skewed, keyPresenceReady: true}
+	skewOut, err := buildWinnersKeyedChunk(context.Background(), skew, bounds)
+	if err != nil {
+		t.Fatalf("skewed buildWinnersKeyedChunk: %v", err)
+	}
+	if skewOut.identifiers != 4 || !skewOut.budgetTruncated || skew.probes != 4 || skew.maxStaged != 1 {
+		t.Fatalf("skewed outcome=%+v probes=%d maxStaged=%d, want idents=4 budgetTruncated=true probes=4 maxStaged=1", skewOut, skew.probes, skew.maxStaged)
+	}
+	// Explicit TOP-1 override (5,000) on skewed [1, 15000, 15000] stops at 2 idents (15,001 >= 5,000).
+	tightBounds := SupplyChainImpactWinnersStore{ChunkMaxScannedCopies: 5000}.chunkBounds()
+	tight := &chunkBatchFakeTx{idents: chunkBatchIdents(3), probeScanned: []int64{1, 15000, 15000}, keyPresenceReady: true}
+	tightOut, err := buildWinnersKeyedChunk(context.Background(), tight, tightBounds)
+	if err != nil {
+		t.Fatalf("tight skewed buildWinnersKeyedChunk: %v", err)
+	}
+	if tightOut.identifiers != 2 || !tightOut.budgetTruncated || tight.probes != 2 || tight.maxStaged != 1 {
+		t.Fatalf("tight skewed outcome=%+v probes=%d maxStaged=%d, want idents=2 budgetTruncated=true probes=2 maxStaged=1", tightOut, tight.probes, tight.maxStaged)
 	}
 }

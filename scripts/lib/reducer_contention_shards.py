@@ -4,7 +4,8 @@
 #11696: the reducer contention gate runs the storage/postgres live proofs as
 parallel jobs, one `go test -run` per job. Two jobs could not absorb the 1.7x
 runner-speed spread (the same tests took 690 s on a fast runner and 1158.6 s on
-a slow one against a 1200 s step cap), so the suite is three shards.
+a slow one against a 1200 s step cap), and #11867/#11868 added the uniform-hot
+drain acceptance proofs, so the suite is four shards.
 
 The single source of truth is `reducer_contention_shards.json`. It lists every
 `-run` alternative with its measured seconds (the slowest observed per test,

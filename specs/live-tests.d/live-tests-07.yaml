@@ -839,12 +839,13 @@ tests:
     runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_uniform_hot_drain_live_test.go
     tag: ~
-    class: scheduled
-    reason: "#11867: RED-by-design drain acceptance held OUT of must-pass enrollment while the locked held-out exemption stands (P1-1); name drops the WinnersResweep alternation so no gate -run filter selects it, absent from the contention inventory, guard fails only on a stale exemption or a filter reselecting it; the lever PR removes the exemption and moves this row to dedicated_ci when it re-enrolls the drain; run locally against disposable PostgreSQL, RED demonstrated failing-first with the same fixture"
+    class: dedicated_ci
+    reason: "#11867, #11868: reducer-contention covers 1 named Go test (TestSupplyChainImpactWinnersResweepUniformHotDrainAcceptanceLive) as its own balanced shard alternative in scripts/lib/reducer_contention_shards.json and .github/workflows/reducer-contention-gate.yml (filter selection pinned hermetically by TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate, held-out exemption removed); local -race run against disposable PostgreSQL 18.7 passed (marker-absent fallback stops at 10k / 45 admitted, marker-complete TOP-1 drains all 56 idents / 12,600 scanned to dirty depth 0 with exact parity and >10% physical shared-buffer drop)"
+    runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_uniform_hot_live_test.go
     tag: ~
     class: dedicated_ci
-    reason: "#11867: reducer-contention covers 2 named Go test(s) via the WinnersResweep alternation in the -run filter of .github/workflows/reducer-contention-gate.yml (filter selection pinned hermetically by TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate); gate execution evidence for this head is recorded in the PR packet from a workflow_dispatch run of the gate at this head (ShimA cost curve with per-tick scanned-copies truncation asserted and the slope series logged not gated, ShimB probe A/B with per-ident EXPLAIN BUFFERS); the Decision-6 metering-only negative leg moved to the hermetic unit test in supply_chain_impact_winners_keyed_uniform_hot_lever_test.go and the RED drain leg moved to the scheduled row above"
+    reason: "#11867: reducer-contention covers 2 named Go tests (TestSupplyChainImpactWinnersResweepUniformHotShimACostLive and TestSupplyChainImpactWinnersResweepUniformHotProbeABLive) as individual balanced shard alternatives in scripts/lib/reducer_contention_shards.json and .github/workflows/reducer-contention-gate.yml (filter selection pinned hermetically by TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate); local -race runs against disposable PostgreSQL 18.7 passed (ShimA cost curve with per-tick scanned-copies truncation asserted and slope series logged, ShimB probe A/B with per-ident EXPLAIN BUFFERS); the Decision-6 metering-only negative leg lives in supply_chain_impact_winners_keyed_uniform_hot_lever_test.go and the re-enrolled drain leg rides the dedicated_ci row above"
     runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_contract_live_test.go
     tag: ~

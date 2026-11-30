@@ -38,9 +38,9 @@ import (
 //     (ANALYZE, BUFFERS) pair reported, not pinned.
 //
 // The drain acceptance lives in
-// supply_chain_impact_winners_keyed_uniform_hot_drain_live_test.go, held
-// OUT of must-pass enrollment (RED by design until the lever lands), and
-// the lever predicate's hermetic proof lives in
+// supply_chain_impact_winners_keyed_uniform_hot_drain_live_test.go, enrolled in
+// the must-pass reducer contention gate (#11867, #11868), and the lever
+// predicate's hermetic proof lives in
 // supply_chain_impact_winners_keyed_uniform_hot_lever_test.go.
 const (
 	// uniformHotLiveGen is the index of the single live generation: g0 plus
@@ -93,13 +93,21 @@ func seedUniformHotFront(h *keyedHarness, prefix string, keys int) {
 // keys go dirty again at the tail of the log.
 func uniformHotBump(h *keyedHarness, prefix string, keys int) {
 	h.t.Helper()
+	uniformHotBumpAt(h, prefix, keys, 1000)
+}
+
+// uniformHotBumpAt re-marks every identifier of a seeded front using
+// priorityBase+i so successive churn waves actually change stored priority
+// past the writer's unchanged-row skip guard.
+func uniformHotBumpAt(h *keyedHarness, prefix string, keys, priorityBase int) {
+	h.t.Helper()
 	for j := 0; j < keys; j++ {
 		cve := fmt.Sprintf("CVE-2026-HOT-%s-%03d", prefix, j)
 		pkg := fmt.Sprintf("pkg:npm/hot-%s-%03d", prefix, j)
 		for i := 0; i < uniformHotScopesPerHot; i++ {
 			scope := fmt.Sprintf("vuln-intel://uniform-hot/%s/%03d/%03d", prefix, j, i)
 			live := fmt.Sprintf("%s/g%d", scope, uniformHotLiveGen)
-			h.write(scope, live, keyedFinding(cve, pkg, 1000+i))
+			h.write(scope, live, keyedFinding(cve, pkg, priorityBase+i))
 		}
 	}
 }
