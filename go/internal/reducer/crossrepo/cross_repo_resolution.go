@@ -108,6 +108,9 @@ type CrossRepoRelationshipHandler struct {
 	ScopeRepos        ScopeRepositoryReader
 	Tracer            trace.Tracer
 	Instruments       *telemetry.Instruments
+	// Now supplies the wall clock for bounded completion-wake contention
+	// deferral (#11875). Nil uses time.Now; tests pin it.
+	Now func() time.Time
 }
 
 func (h *CrossRepoRelationshipHandler) resolve(
@@ -307,7 +310,7 @@ func (h *CrossRepoRelationshipHandler) resolve(
 		// retry that inserts nothing re-runs it, so a wake lost to a crash
 		// or a failed first attempt still converges instead of waiting for
 		// a maintenance pass a one-shot run may never get.
-		if err := h.wakeDeployableUnitCorrelations(ctx, scopeID, generationID, upsertResult); err != nil {
+		if err := h.wakeDeployableUnitCorrelations(ctx, scopeID, generationID, upsertResult, claim); err != nil {
 			return 0, "", err
 		}
 	}

@@ -11,10 +11,13 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // Regression test for #8294: UpsertResolved reports how many rows it
@@ -183,12 +186,19 @@ func TestReopenDeployableUnitCorrelationsForReposReopensOverlappingSucceeded(t *
 				for _, want := range []string{
 					"UPDATE fact_work_items",
 					"work.status = 'succeeded'",
-					table,
-					"repo_ids &&",
-					"fingerprint.work_item_id IS NULL",
+					"JOIN " + table + " AS fingerprint",
+					"AND fingerprint.repo_ids && $2::text[]",
 				} {
 					if !strings.Contains(reopenQuery, want) {
 						t.Fatalf("reopen-arm query missing %q:\n%s", want, reopenQuery)
+					}
+				}
+				for _, forbid := range []string{
+					"LEFT JOIN " + table,
+					"fingerprint.work_item_id IS NULL",
+				} {
+					if strings.Contains(reopenQuery, forbid) {
+						t.Fatalf("reopen-arm query must not contain %q (#11875-D1):\n%s", forbid, reopenQuery)
 					}
 				}
 			}
@@ -206,16 +216,11 @@ func TestReopenDeployableUnitCorrelationsForReposReopensOverlappingSucceeded(t *
 	}
 }
 
-// The in-flight flag arm must require a recorded fingerprint row: a
-// claimed/running item with no fingerprint row is mid-first-execution (its
-// handler records the fingerprint only after the admission write, so a
-// blocked or killed-then-reclaimed claim has none yet). Flagging it forces a
-// redundant replay, and the migration 093 ACK trigger's attempt reset then
-// erases the replacement's reclaim evidence, failing the kill-worker
-// fault cell's killed-claims-reexecuted proof (want attempt_count above the
-// kill-time value; got the reset). The succeeded arm still reopens missing
-// fingerprints (pinned by the live missing_fingerprint_row_reopens proof);
-// only the in-flight arm needs recorded input to prove staleness.
+// Both wake arms INNER JOIN the domain's reopen fingerprint table (#11875-D1):
+// an in-flight item with no fingerprint row is mid-first-execution (#8608),
+// and a succeeded item with no fingerprint row is left to
+// RunDeferredRelationshipMaintenance so un-fingerprinted backlogs cannot turn
+// every completion wake into a full-domain scan and 55P03 lock storm.
 func TestCompletionWakeFlagArmRequiresRecordedFingerprint(t *testing.T) {
 	t.Parallel()
 
@@ -244,14 +249,15 @@ func TestCompletionWakeFlagArmRequiresRecordedFingerprint(t *testing.T) {
 	}
 	for i := 1; i < 9; i += 3 {
 		flagQuery := database.execs[i].query
-		if !strings.Contains(flagQuery, "fingerprint.work_item_id IS NOT NULL") {
-			t.Fatalf("flag arm %d does not require a recorded fingerprint row; "+
-				"a claimed/running item with no fingerprint row would be flagged:\n%s", i, flagQuery)
+		if strings.Contains(flagQuery, "LEFT JOIN "+corpusCompletionWakeDomains[(i-1)/3].table) ||
+			strings.Contains(flagQuery, "fingerprint.work_item_id IS NULL") {
+			t.Fatalf("flag arm %d must INNER JOIN the fingerprint table (#11875-D1):\n%s", i, flagQuery)
 		}
 		for _, want := range []string{
+			"JOIN " + corpusCompletionWakeDomains[(i-1)/3].table + " AS fingerprint",
 			"work.status IN ('claimed', 'running')",
 			"NOT work.cross_scope_replay_required",
-			"repo_ids &&",
+			"AND fingerprint.repo_ids && $2::text[]",
 		} {
 			if !strings.Contains(flagQuery, want) {
 				t.Fatalf("flag arm %d missing %q:\n%s", i, want, flagQuery)
@@ -305,8 +311,9 @@ func TestCompletionWakeQueriesComposeFloorAndOrderedLock(t *testing.T) {
 	}
 }
 
-// Lock contention (55P03/40P01) classifies retryable; every other error
-// passes through unchanged (#8294 review F2).
+// Lock contention (55P03/40P01) classifies retryable under
+// CompletionWakeLockContentionFailureClass with ExpectedWait()=true; every
+// other error passes through unchanged (#8294, #11875-D2).
 func TestClassifyCompletionWakeError(t *testing.T) {
 	t.Parallel()
 
@@ -315,6 +322,15 @@ func TestClassifyCompletionWakeError(t *testing.T) {
 		var contention CompletionWakeContentionError
 		if !errors.As(err, &contention) || !contention.Retryable() {
 			t.Fatalf("classify(%s) = %v, want retryable CompletionWakeContentionError", code, err)
+		}
+		if got := contention.FailureClass(); got != crossrepo.CompletionWakeLockContentionFailureClass {
+			t.Fatalf("classify(%s) FailureClass() = %q, want %q", code, got, crossrepo.CompletionWakeLockContentionFailureClass)
+		}
+		if !contention.ExpectedWait() {
+			t.Fatalf("classify(%s) ExpectedWait() = false, want true", code)
+		}
+		if contention.FailureDetails() == "" {
+			t.Fatalf("classify(%s) FailureDetails() is empty", code)
 		}
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != code {
@@ -325,4 +341,149 @@ func TestClassifyCompletionWakeError(t *testing.T) {
 	if got := classifyCompletionWakeError(plain); got != plain {
 		t.Fatalf("classify(plain) = %v, want unchanged", got)
 	}
+}
+
+type completionWakeExecStep struct {
+	rows int64
+	err  error
+}
+
+type fakeCompletionWakeBeginner struct {
+	steps []completionWakeExecStep
+	execs int
+}
+
+func (f *fakeCompletionWakeBeginner) Begin(context.Context) (db.Transaction, error) {
+	return f, nil
+}
+
+func (f *fakeCompletionWakeBeginner) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	idx := f.execs
+	f.execs++
+	if idx < len(f.steps) {
+		step := f.steps[idx]
+		if step.err != nil {
+			return nil, step.err
+		}
+		return fakeResultWithRowsAffected{rowsAffected: step.rows}, nil
+	}
+	return fakeResultWithRowsAffected{}, nil
+}
+
+func (f *fakeCompletionWakeBeginner) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return nil, errors.New("unexpected query")
+}
+
+func (f *fakeCompletionWakeBeginner) Commit() error   { return nil }
+func (f *fakeCompletionWakeBeginner) Rollback() error { return nil }
+
+// TestReopenDeployableUnitCorrelationsForReposRetriesContentionAndEmitsOutcome
+// proves the #11875-D2 in-handler retry bound and outcome="contention" metric:
+//   - Transient 55P03/40P01 clears within 2 retries without surfacing an error
+//     and records outcome="contention" for each rolled-back attempt.
+//   - Persistent 55P03 exhausts initial + 2 retries (3 total) and returns
+//     CompletionWakeContentionError with outcome="contention" == 3 and error == 0.
+//   - Non-contention errors do not retry and record outcome="error" == 1.
+func TestReopenDeployableUnitCorrelationsForReposRetriesContentionAndEmitsOutcome(t *testing.T) {
+	t.Parallel()
+
+	t.Run("transient_contention_recovers_within_two_retries", func(t *testing.T) {
+		t.Parallel()
+		inst, reader := newDeltaUnionTestInstruments(t)
+		database := &fakeCompletionWakeBeginner{
+			steps: []completionWakeExecStep{
+				{}, {err: &pgconn.PgError{Code: "55P03"}}, // DU attempt 1: flag fails 55P03
+				{}, {}, {err: &pgconn.PgError{Code: "40P01"}}, // DU attempt 2: reopen fails 40P01
+				{}, {rows: 1}, {rows: 2}, // DU attempt 3: succeeds
+				{}, {}, {}, // WL: succeeds
+				{}, {}, {}, // SC: succeeds
+			},
+		}
+		store := NewRelationshipStore(database).WithInstruments(inst)
+		woken, err := store.ReopenDeployableUnitCorrelationsForRepos(context.Background(), []string{"repo-a"})
+		if err != nil {
+			t.Fatalf("transient contention error = %v, want nil after retry recovery", err)
+		}
+		if woken.ReplayFlagged != 1 || woken.Reopened != 2 {
+			t.Fatalf("woken = %+v, want {Reopened:2 ReplayFlagged:1}", woken)
+		}
+		var rm metricdata.ResourceMetrics
+		if err := reader.Collect(context.Background(), &rm); err != nil {
+			t.Fatalf("collect metrics: %v", err)
+		}
+		if got := completionWakeMetricValue(t, rm, "eshu_dp_reducer_completion_wake_total", "outcome", "contention"); got != 2 {
+			t.Errorf("completion_wake{contention} = %d, want 2", got)
+		}
+		if got := completionWakeMetricValue(t, rm, "eshu_dp_reducer_completion_wake_total", "outcome", "reopened"); got != 1 {
+			t.Errorf("completion_wake{reopened} = %d, want 1", got)
+		}
+		if got := completionWakeMetricValue(t, rm, "eshu_dp_reducer_completion_wake_total", "outcome", "noop"); got != 2 {
+			t.Errorf("completion_wake{noop} = %d, want 2", got)
+		}
+		if got := completionWakeMetricValue(t, rm, "eshu_dp_reducer_completion_wake_total", "outcome", "error"); got != 0 {
+			t.Errorf("completion_wake{error} = %d, want 0", got)
+		}
+	})
+
+	t.Run("persistent_contention_caps_at_two_retries", func(t *testing.T) {
+		t.Parallel()
+		inst, reader := newDeltaUnionTestInstruments(t)
+		database := &fakeCompletionWakeBeginner{
+			steps: []completionWakeExecStep{
+				{},
+				{err: &pgconn.PgError{Code: "55P03"}},
+				{},
+				{err: &pgconn.PgError{Code: "55P03"}},
+				{},
+				{err: &pgconn.PgError{Code: "55P03"}},
+			},
+		}
+		store := NewRelationshipStore(database).WithInstruments(inst)
+		_, err := store.ReopenDeployableUnitCorrelationsForRepos(context.Background(), []string{"repo-a"})
+		var contention CompletionWakeContentionError
+		if !errors.As(err, &contention) {
+			t.Fatalf("persistent contention error = %v, want CompletionWakeContentionError", err)
+		}
+		if got := database.execs; got != 6 {
+			t.Fatalf("execs = %d, want 6 (3 attempts * 2 statements)", got)
+		}
+		var rm metricdata.ResourceMetrics
+		if err := reader.Collect(context.Background(), &rm); err != nil {
+			t.Fatalf("collect metrics: %v", err)
+		}
+		if got := completionWakeMetricValue(t, rm, "eshu_dp_reducer_completion_wake_total", "outcome", "contention"); got != 3 {
+			t.Errorf("completion_wake{contention} = %d, want 3", got)
+		}
+		if got := completionWakeMetricValue(t, rm, "eshu_dp_reducer_completion_wake_total", "outcome", "error"); got != 0 {
+			t.Errorf("completion_wake{error} = %d, want 0", got)
+		}
+	})
+
+	t.Run("non_contention_error_does_not_retry", func(t *testing.T) {
+		t.Parallel()
+		inst, reader := newDeltaUnionTestInstruments(t)
+		database := &fakeCompletionWakeBeginner{
+			steps: []completionWakeExecStep{
+				{}, {err: errors.New("connection reset")},
+			},
+		}
+		store := NewRelationshipStore(database).WithInstruments(inst)
+		_, err := store.ReopenDeployableUnitCorrelationsForRepos(context.Background(), []string{"repo-a"})
+		if err == nil {
+			t.Fatal("non-contention error = nil, want error")
+		}
+		if got := database.execs; got != 2 {
+			t.Fatalf("execs = %d, want 2 (no retry on non-contention error)", got)
+		}
+		var rm metricdata.ResourceMetrics
+		if err := reader.Collect(context.Background(), &rm); err != nil {
+			t.Fatalf("collect metrics: %v", err)
+		}
+		if got := completionWakeMetricValue(t, rm, "eshu_dp_reducer_completion_wake_total", "outcome", "error"); got != 1 {
+			t.Errorf("completion_wake{error} = %d, want 1", got)
+		}
+		if got := completionWakeMetricValue(t, rm, "eshu_dp_reducer_completion_wake_total", "outcome", "contention"); got != 0 {
+			t.Errorf("completion_wake{contention} = %d, want 0", got)
+		}
+	})
 }
