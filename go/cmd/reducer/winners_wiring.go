@@ -14,11 +14,13 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	advisoryrollup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/rollup"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgadvisoryrollup "github.com/eshu-hq/eshu/go/internal/storage/postgres/advisory/rollup"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/metric"
@@ -423,6 +425,11 @@ func supplyChainImpactWinnersMaintainerFor(
 	logger *slog.Logger,
 ) *supplychaincore.SupplyChainImpactWinnersMaintainer {
 	if !loadSupplyChainImpactWinnersEnabled(getenv) {
+		if logger != nil {
+			logger.Warn(
+				"supply-chain impact winners maintainer disabled (ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED=false); supply-chain impact winners reconciliation and stale-access rebuild are stopped on this lane; at least one production reducer lane must keep ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED=true",
+			)
+		}
 		return nil
 	}
 	return &supplychaincore.SupplyChainImpactWinnersMaintainer{
@@ -440,5 +447,35 @@ func supplyChainImpactWinnersMaintainerFor(
 		Logger:          logger,
 		Instruments:     instruments,
 		Tracer:          tracer,
+	}
+}
+
+func advisoryCatalogRollupMaintainerFor(
+	database db.ExecQueryer,
+	leaseManager *postgres.SharedIntentStore,
+	getenv func(string) string,
+	tracer trace.Tracer,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) *advisoryrollup.Maintainer {
+	if !loadAdvisoryCatalogRollupMaintainerEnabled(getenv) {
+		if logger != nil {
+			disabledBy := advisoryCatalogRollupEnabledEnv + "=false"
+			if getenv != nil && loadBoolOrDefault(getenv, advisoryCatalogRollupEnabledEnv, true) {
+				disabledBy = advisoryCatalogRollupMaintainerEnabledEnv + "=false"
+			}
+			logger.Warn(
+				"advisory catalog rollup maintainer disabled (" + disabledBy + "); advisory catalog rollup reconciliation is stopped on this lane; at least one production reducer lane must keep ESHU_ADVISORY_CATALOG_ROLLUP_ENABLED=true",
+			)
+		}
+		return nil
+	}
+	return &advisoryrollup.Maintainer{
+		Store:        pgadvisoryrollup.NewStoreWithExecQueryer(database),
+		LeaseManager: leaseManager,
+		LeaseOwner:   defaultAdvisoryCatalogRollupLeaseOwner(),
+		Logger:       logger,
+		Instruments:  instruments,
+		Tracer:       tracer,
 	}
 }

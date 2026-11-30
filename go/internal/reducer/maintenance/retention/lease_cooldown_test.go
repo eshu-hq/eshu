@@ -14,6 +14,11 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/testutil"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 type fakePartitionLeaseManager struct {
@@ -341,4 +346,109 @@ type blockingPruner struct {
 
 func (p *blockingPruner) PruneSupersededGenerations(ctx context.Context, policy Policy) (Result, error) {
 	return p.fn(ctx, policy)
+}
+
+func TestGenerationRetentionRunnerRecordsLeaseContendedSkipMetric(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	instruments, err := telemetry.NewInstruments(provider.Meter("test"))
+	require.NoError(t, err)
+
+	leaseMgr := &fakePartitionLeaseManager{}
+	entered := make(chan struct{})
+	proceed := make(chan struct{})
+
+	runnerA := &Runner{
+		Pruner: &blockingPruner{
+			fn: func(context.Context, Policy) (Result, error) {
+				close(entered)
+				<-proceed
+				return Result{GenerationsPruned: 1, RowsPruned: map[string]int64{"scope_generations": 1}}, nil
+			},
+		},
+		LeaseManager: leaseMgr,
+		Config: Config{
+			PollInterval: time.Hour,
+			LeaseOwner:   "pod-a",
+			LeaseTTL:     5 * time.Minute,
+		},
+		Instruments: instruments,
+	}
+	runnerB := &Runner{
+		Pruner: &fakeGenerationRetentionPruner{
+			results: []Result{{GenerationsPruned: 1, RowsPruned: map[string]int64{"scope_generations": 1}}},
+		},
+		LeaseManager: leaseMgr,
+		Config: Config{
+			PollInterval: time.Hour,
+			LeaseOwner:   "pod-b",
+			LeaseTTL:     5 * time.Minute,
+		},
+		Instruments: instruments,
+	}
+
+	doneA := make(chan error, 1)
+	go func() {
+		_, runErr := runnerA.RunOnce(context.Background())
+		doneA <- runErr
+	}()
+	<-entered
+
+	// Before contention, the acquired pass has not emitted lease_contended.
+	var rm metricdata.ResourceMetrics
+	require.NoError(t, reader.Collect(context.Background(), &rm))
+	require.Equal(t, int64(0), optionalCounterValue(rm, "eshu_dp_generation_retention_skipped_total", map[string]string{"reason": "lease_contended"}))
+
+	// Contended pass must skip and increment eshu_dp_generation_retention_skipped_total{reason="lease_contended"} by 1.
+	resB, errB := runnerB.RunOnce(context.Background())
+	require.NoError(t, errB)
+	require.False(t, resB.LeaseAcquired)
+
+	rm = metricdata.ResourceMetrics{}
+	require.NoError(t, reader.Collect(context.Background(), &rm))
+	require.Equal(t, int64(1), testutil.CounterValue(
+		t,
+		rm,
+		"eshu_dp_generation_retention_skipped_total",
+		map[string]string{"reason": "lease_contended"},
+	))
+
+	// Release runnerA and run an acquired pass on runnerB; the counter must stay at 1.
+	close(proceed)
+	require.NoError(t, <-doneA)
+
+	resB2, errB2 := runnerB.RunOnce(context.Background())
+	require.NoError(t, errB2)
+	require.True(t, resB2.LeaseAcquired)
+
+	rm = metricdata.ResourceMetrics{}
+	require.NoError(t, reader.Collect(context.Background(), &rm))
+	require.Equal(t, int64(1), testutil.CounterValue(
+		t,
+		rm,
+		"eshu_dp_generation_retention_skipped_total",
+		map[string]string{"reason": "lease_contended"},
+	))
+}
+
+func optionalCounterValue(rm metricdata.ResourceMetrics, metricName string, wantAttrs map[string]string) int64 {
+	for _, scopeMetrics := range rm.ScopeMetrics {
+		for _, m := range scopeMetrics.Metrics {
+			if m.Name != metricName {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				continue
+			}
+			for _, dp := range sum.DataPoints {
+				if testutil.HasAttrs(dp.Attributes.ToSlice(), wantAttrs) {
+					return dp.Value
+				}
+			}
+		}
+	}
+	return 0
 }

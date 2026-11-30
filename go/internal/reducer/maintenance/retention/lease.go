@@ -10,6 +10,9 @@ import (
 	"log/slog"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -227,6 +230,13 @@ func (r *Runner) runPostPruneSweeps(ctx context.Context, policy Policy) error {
 }
 
 func (r *Runner) recordLeaseContended(ctx context.Context) {
+	if r.Instruments != nil && r.Instruments.GenerationRetentionSkipped != nil {
+		r.Instruments.GenerationRetentionSkipped.Add(
+			ctx,
+			1,
+			metric.WithAttributes(attribute.String("reason", "lease_contended")),
+		)
+	}
 	if r.Logger == nil {
 		return
 	}

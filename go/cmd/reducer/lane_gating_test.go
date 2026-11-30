@@ -255,6 +255,8 @@ func TestBuildReducerServiceWinnersAndRollupLaneOptOuts(t *testing.T) {
 		advisoryCatalogRollupEnabledEnv:        "false",
 		activationObligationConsumerEnabledEnv: "false",
 	}
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	db := &fakeReducerDB{}
 	service, err := buildReducerService(
 		context.Background(),
@@ -267,7 +269,7 @@ func TestBuildReducerServiceWinnersAndRollupLaneOptOuts(t *testing.T) {
 		func(key string) string { return env[key] },
 		nil,
 		nil,
-		nil,
+		logger,
 		nil,
 	)
 	require.NoError(t, err)
@@ -277,4 +279,13 @@ func TestBuildReducerServiceWinnersAndRollupLaneOptOuts(t *testing.T) {
 	require.NotNil(t, service.GenerationRetentionRunner)
 	require.NotNil(t, service.SharedProjectionRunner)
 	require.NotNil(t, service.GraphOrphanSweepRunner)
+
+	logOutput := logBuf.String()
+	require.Contains(t, logOutput, "level=WARN")
+	require.Contains(t, logOutput, "ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED=false")
+	require.Contains(t, logOutput, "supply-chain impact winners reconciliation and stale-access rebuild are stopped on this lane")
+	require.Contains(t, logOutput, "ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED=true")
+	require.Contains(t, logOutput, "ESHU_ADVISORY_CATALOG_ROLLUP_ENABLED=false")
+	require.Contains(t, logOutput, "advisory catalog rollup reconciliation is stopped on this lane")
+	require.Contains(t, logOutput, "ESHU_ADVISORY_CATALOG_ROLLUP_ENABLED=true")
 }
