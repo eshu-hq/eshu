@@ -46,17 +46,21 @@ const (
 	defaultWinnersChunkMaxDirtyRows = 5000
 	defaultWinnersChunkMaxIdents    = 200
 	// defaultWinnersChunkMaxScannedCopies is the per-tick scanned-copies
-	// budget (Dec 6(ii)): about 10,000 pre-filter copies. Sized from the
-	// Dec 5(a) theory proof on the oldest-first representative chunk: the
-	// active-facts build costs about 0.97 ms per kept fact at cold I/O, so
-	// 10k kept facts fit the 15 s per-tick bar, and live scanned copies
-	// run about equal to kept facts, so one scanned-copies unit covers
-	// both heap terms. A tick may admit one identifier past the budget
+	// budget (#11867 lever, 2026-11-30): 13,000 pre-filter copies. Derived
+	// from post-fill QA top1 ticks (52-tick series: wall p50 10.79 s, p95
+	// 18.47 s at 10,000 scanned, c ~= 1.82 ms/scanned, F ~= 0):
+	// 13,000 x 1.82 ms ~= 23.7 s p95 tick wall, inside the governing
+	// p95 <= 24 s / min-cadence bar with the 120 s statement guard
+	// untouched (arbiter rulings on #11867; the 15 s design bar is retired
+	// as falsified). Sustained inflow upper p95 ~= 2.4 idents/s needs a
+	// 3.6/s drain; measured 5.30 idents/s already clears it, so the budget
+	// buys lab depth-0 (56 x 225 = 12,600 scanned in tick 2), not rate.
+	// A tick may admit one identifier past the budget
 	// (the current identifier is always admitted and never split, iff its
 	// probe finishes within ResweepStatementTimeout — see
 	// buildWinnersKeyedChunk and eshu-hq/eshu#11442); the tick log
 	// reports the actual scanned count, so the overshoot stays visible.
-	defaultWinnersChunkMaxScannedCopies = 10000
+	defaultWinnersChunkMaxScannedCopies = 13000
 )
 
 // winnersChunkBounds is one keyed transaction's resolved chunk bounds.

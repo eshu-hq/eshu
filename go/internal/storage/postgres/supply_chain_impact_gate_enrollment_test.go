@@ -84,14 +84,10 @@ func TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate(t *testing.T) 
 // list empty unless a review verdict explicitly holds a RED proof out:
 // silent unenrollment is exactly what this guard exists to prevent.
 var supplyChainImpactHeldOutProofs = map[string]string{
-	// P1-1 (#11867 review): the uniform-hot drain acceptance is RED until
-	// the fill-completion plus budget lever lands. Enrolling it as
-	// must-pass would block the probe PR on a RED it cannot yet turn
-	// green; the gate pattern, inventory, and ledger must not select it
-	// while this exemption stands. The lever PR (#11867) removes this
-	// entry and moves the ledger row to dedicated_ci when it re-enrolls
-	// the drain as must-pass.
-	"TestSupplyChainImpactUniformHotDrainAcceptanceLive": "#11867 drain acceptance, RED until the fill-completion plus budget lever lands",
+	// P1-1 (#11867 review) resolved by the budget lever: the uniform-hot
+	// drain acceptance went green at the 13k budget, so the exemption is
+	// removed and the drain is enrolled must-pass (gate filter, contention
+	// inventory, dedicated_ci ledger row).
 }
 
 // partitionHeldOutProofs splits gate-unselected proofs into the declared

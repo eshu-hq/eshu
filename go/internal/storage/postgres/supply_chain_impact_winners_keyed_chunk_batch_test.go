@@ -234,16 +234,18 @@ func TestBuildWinnersKeyedChunkBatchClampAboveParameterCeiling(t *testing.T) {
 // Dec 6(ii)). The identifier bound stays 200: a 1000 bound was tried on QA and
 // rolled back (the first tick took 710.8 s for 237,063 kept rows, 1.8x the
 // per-kept-row cost of the 200 bound). The scanned-copies budget defaults to
-// 10,000 pre-filter copies (Dec 5(a) unit cost over the 15 s bar). The
-// zero-value store must resolve all three defaults, the default batch stays
-// one INSERT far under the Postgres parameter ceiling (200 x 5 = 1000 params
-// vs the 13107-row clamp), and a saturated default-bound tick admits exactly
-// the bound in one statement with truncation (oldest-first order is pinned
-// element-wise by TestBuildWinnersKeyedChunkBatchesIdentifierInserts).
+// 13,000 pre-filter copies (#11867 lever: 13,000 x 1.82 ms ~= 23.7 s p95 tick
+// wall inside the governing p95 <= 24 s bar; the 15 s design bar is retired
+// as falsified). The zero-value store must resolve all three defaults, the
+// default batch stays one INSERT far under the Postgres parameter ceiling
+// (200 x 5 = 1000 params vs the 13107-row clamp), and a saturated
+// default-bound tick admits exactly the bound in one statement with truncation
+// (oldest-first order is pinned element-wise by
+// TestBuildWinnersKeyedChunkBatchesIdentifierInserts).
 func TestWinnersChunkDefaults(t *testing.T) {
 	var empty SupplyChainImpactWinnersStore
-	if got := empty.chunkBounds(); got.identifiers != 200 || got.dirtyRows != 5000 || got.scannedCopies != 10000 {
-		t.Fatalf("default chunkBounds() = %+v, want {dirtyRows:5000 identifiers:200 scannedCopies:10000}", got)
+	if got := empty.chunkBounds(); got.identifiers != 200 || got.dirtyRows != 5000 || got.scannedCopies != 13000 {
+		t.Fatalf("default chunkBounds() = %+v, want {dirtyRows:5000 identifiers:200 scannedCopies:13000}", got)
 	}
 	if params := empty.chunkBounds().identifiers * 5; params > 65535 || empty.chunkBounds().identifiers > int64(maxWinnersKeyedChunkBatchIdents) {
 		t.Fatalf("default batch is 1000 params at 200 identifiers, want under the 65535 parameter ceiling and the %d-row clamp", maxWinnersKeyedChunkBatchIdents)

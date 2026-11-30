@@ -4,20 +4,8 @@
 package postgres_test
 
 import (
-	"os"
 	"testing"
 )
-
-// uniformHotLeverLanded reports whether the drain lever has landed in this
-// tree. The drain acceptance pins the exact pre-lever binding admission
-// (45 idents) while the lever is absent; once the lever lands, the pin
-// relaxes to a lower bound so the higher admission the lever exists to
-// deliver does not fail the fixture. It lives here, not in the drain live
-// test, because a proof file that reads the environment directly is
-// flagged mixed-mechanism by the enrollment guard.
-func uniformHotLeverLanded() bool {
-	return os.Getenv("ESHU_UNIFORM_HOT_LEVER_LANDED") != ""
-}
 
 // uniformHotLeverCostMargin is the physical-cost improvement a candidate
 // drain lever must show beyond admission growth before the drain acceptance

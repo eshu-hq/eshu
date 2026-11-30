@@ -90,8 +90,10 @@ func seedUniformHotFront(h *keyedHarness, prefix string, keys int) {
 
 // uniformHotBump re-marks every identifier of a seeded front with a bumped
 // priority, modelling sustained churn inflow without new scopes: the same
-// keys go dirty again at the tail of the log.
-func uniformHotBump(h *keyedHarness, prefix string, keys int) {
+// keys go dirty again at the tail of the log. The base must rise on every
+// call that must re-dirty: an identical rewrite is a content no-op, so a
+// fixed base re-dirties exactly once.
+func uniformHotBump(h *keyedHarness, prefix string, keys, base int) {
 	h.t.Helper()
 	for j := 0; j < keys; j++ {
 		cve := fmt.Sprintf("CVE-2026-HOT-%s-%03d", prefix, j)
@@ -99,7 +101,7 @@ func uniformHotBump(h *keyedHarness, prefix string, keys int) {
 		for i := 0; i < uniformHotScopesPerHot; i++ {
 			scope := fmt.Sprintf("vuln-intel://uniform-hot/%s/%03d/%03d", prefix, j, i)
 			live := fmt.Sprintf("%s/g%d", scope, uniformHotLiveGen)
-			h.write(scope, live, keyedFinding(cve, pkg, 1000+i))
+			h.write(scope, live, keyedFinding(cve, pkg, base+i))
 		}
 	}
 }
