@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"reflect"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
@@ -18,7 +19,8 @@ import (
 
 // Deps carries everything BuildWiring needs. Every field is optional: a nil
 // DB yields fail-closed handlers, a nil Getenv reads as an empty
-// environment, and a nil Logger falls back to the process default.
+// environment, a nil Logger falls back to the process default, and a nil
+// ProbeHTTPClient disables provider-config test-connection/enable (503).
 type Deps struct {
 	// Getenv reads operator configuration. The provider-config DEK keyring
 	// is resolved from it inside BuildWiring, so no secretcrypto type
@@ -37,6 +39,15 @@ type Deps struct {
 	GovernanceAudit query.GovernanceAuditSummaryReader
 	// Logger receives operator-visible wiring logs.
 	Logger *slog.Logger
+	// ProbeHTTPClient is used ONLY for provider connection-test probes:
+	// OIDC discovery/JWKS document fetch, SAML metadata_url fetch, and the
+	// GitHub API-root GET. Login connectors do not use it. The host client
+	// owns timeout, redirect policy, TLS (it must enforce TLS >= 1.2), and
+	// dial/SSRF policy — core adds none of those and uses the client
+	// exactly as given. Nil disables test-connection/enable, which then
+	// fail closed with the existing audited 503; core never falls back to
+	// http.DefaultClient.
+	ProbeHTTPClient *http.Client
 }
 
 // nonNilGetenv returns getenv, or a reader of an empty environment when nil.
@@ -242,7 +253,7 @@ func BuildWiring(deps Deps) (*query.CoreAuthWiring, error) {
 		AdminProviderConfigReads: newCoreAdminProviderConfigReadHandler(rawDB, oidcLoginHandler, samlHandler, logger),
 		AdminProviderConfigMutations: newCoreAdminProviderConfigMutationHandler(
 			rawDB, governanceAudit, keyring,
-			newCoreProviderConfigConnectionTester(rawDB, keyring),
+			newCoreProviderConfigConnectionTester(rawDB, keyring, deps.ProbeHTTPClient),
 			oidcLoginHandler, samlHandler, logger,
 		),
 	}, nil

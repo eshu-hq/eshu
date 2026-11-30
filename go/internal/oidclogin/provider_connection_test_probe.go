@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -42,9 +43,9 @@ type ConnectionTestResult struct {
 }
 
 // discoverFunc abstracts OIDC issuer discovery so TestConnection is testable
-// without a live network call. Production callers pass nil to use the real
-// coreos/go-oidc discovery client (the same one connector.go's
-// NewOIDCConnector uses for the login flow).
+// without a live network call. The production seam (discover == nil) runs
+// the real coreos/go-oidc discovery through the caller-supplied probe HTTP
+// client via oidc.ClientContext; there is no default-client fallback.
 type discoverFunc func(ctx context.Context, issuer string) error
 
 // TestConnection validates an OIDC provider's discoverability/JWKS
@@ -65,16 +66,24 @@ type discoverFunc func(ctx context.Context, issuer string) error
 // non-empty client_secret. A full live-flow test is a deliberate, narrower
 // interpretation of the original "full code-flow round trip" contract
 // language, flagged explicitly rather than guessed at.
+//
+// Probe client (issue #11862): discovery runs ONLY through the supplied
+// probe *http.Client, used exactly as given (never cloned or wrapped). The
+// probe serves connection-test probes only — login connectors do not use
+// it. A nil probe fails closed with an error; http.DefaultClient is never
+// substituted (oidc.ClientContext(ctx, nil) would silently re-select it).
 func TestConnection(
 	ctx context.Context,
+	probe *http.Client,
 	keyring *secretcrypto.Keyring,
 	providerConfigID, revisionID, issuer, sealedSecret string,
 ) (ConnectionTestResult, error) {
-	return testConnection(ctx, keyring, providerConfigID, revisionID, issuer, sealedSecret, nil)
+	return testConnection(ctx, probe, keyring, providerConfigID, revisionID, issuer, sealedSecret, nil)
 }
 
 func testConnection(
 	ctx context.Context,
+	probe *http.Client,
 	keyring *secretcrypto.Keyring,
 	providerConfigID, revisionID, issuer, sealedSecret string,
 	discover discoverFunc,
@@ -82,13 +91,16 @@ func testConnection(
 	if keyring == nil {
 		return ConnectionTestResult{}, fmt.Errorf("oidclogin: connection test requires a configured keyring")
 	}
+	if discover == nil && probe == nil {
+		return ConnectionTestResult{}, fmt.Errorf("oidclogin: connection test requires a configured probe HTTP client")
+	}
 	issuer = strings.TrimSpace(issuer)
 	if issuer == "" {
 		return ConnectionTestResult{OK: false, Detail: "issuer is required"}, nil
 	}
 	if discover == nil {
 		discover = func(ctx context.Context, issuer string) error {
-			_, err := oidc.NewProvider(ctx, issuer)
+			_, err := oidc.NewProvider(oidc.ClientContext(ctx, probe), issuer)
 			return err
 		}
 	}

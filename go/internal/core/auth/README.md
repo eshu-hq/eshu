@@ -23,7 +23,10 @@ It lives outside `internal/query` because
 
 - `Deps`, `BuildWiring(Deps) (*query.CoreAuthWiring, error)` — builds every
   auth-family handler. The keyring is resolved from `Deps.Getenv`; no
-  secretcrypto type appears in a signature.
+  secretcrypto type appears in a signature. `Deps.ProbeHTTPClient` is the
+  host-supplied HTTP client used only for provider connection-test probes
+  (OIDC discovery/JWKS, SAML `metadata_url`, GitHub API root); login
+  connectors never use it.
 - `ScopedTokenDeps`, `ScopedTokenChain`, `BuildScopedTokenChain(ctx, deps)` —
   scoped-token resolver chain plus the enforcement verdict.
 - `NewBrowserSessionResolver(db, instruments)` — session resolver for the
@@ -49,6 +52,12 @@ It lives outside `internal/query` because
 - Malformed DEK: `BuildWiring` fails with
   `configure provider secret keyring`. The DEK variables are documented in
   `internal/secretcrypto`.
+- Nil `ProbeHTTPClient`: provider-config test-connection and enable fail
+  closed with the existing audited 503
+  (`provider_config_connection_tester_unavailable`); every other route is
+  unaffected. Core never falls back to `http.DefaultClient` for probes —
+  the host client owns timeout, redirect policy, TLS (>= 1.2), and
+  dial/SSRF policy, and core uses it exactly as given.
 - The OIDC rate limiter is per process: each binary keeps its own budget.
 - Store spans use the `otel` global tracer, so the caller's global
   `TracerProvider` applies.

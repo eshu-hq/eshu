@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net/http"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
@@ -33,15 +34,23 @@ import (
 type providerConfigConnectionTester struct {
 	store   *pgstatus.IdentitySubjectStore
 	keyring *secretcrypto.Keyring
+	// probe is the host-supplied connection-test client, used exactly as
+	// given by the protocol testers. http.Client is safe for concurrent use.
+	probe *http.Client
 }
 
-func newProviderConfigConnectionTester(rawDB *sql.DB, keyring *secretcrypto.Keyring) query.ProviderConfigConnectionTester {
-	if rawDB == nil {
+// newProviderConfigConnectionTester builds the tester, or literal nil
+// without a database or without a probe client (enable/test-connection
+// then fail closed 503). Mirrors core/auth's tester constructor; no
+// default client is ever synthesized here.
+func newProviderConfigConnectionTester(rawDB *sql.DB, keyring *secretcrypto.Keyring, probe *http.Client) query.ProviderConfigConnectionTester {
+	if rawDB == nil || probe == nil {
 		return nil
 	}
 	return &providerConfigConnectionTester{
 		store:   pgstatus.NewIdentitySubjectStore(db.ExecQueryer(pgstatus.SQLDB{DB: rawDB})),
 		keyring: keyring,
+		probe:   probe,
 	}
 }
 
@@ -66,7 +75,7 @@ func (t *providerConfigConnectionTester) TestProviderConnection(
 			Issuer string `json:"issuer"`
 		}
 		_ = json.Unmarshal([]byte(material.Configuration), &cfg)
-		result, err := oidclogin.TestConnection(ctx, t.keyring, providerConfigID, material.RevisionID, cfg.Issuer, material.SealedSecret)
+		result, err := oidclogin.TestConnection(ctx, t.probe, t.keyring, providerConfigID, material.RevisionID, cfg.Issuer, material.SealedSecret)
 		if err != nil {
 			return query.AdminProviderConfigConnectionTestResult{}, err
 		}
@@ -81,7 +90,7 @@ func (t *providerConfigConnectionTester) TestProviderConnection(
 			MetadataXML string `json:"metadata_xml"`
 		}
 		_ = json.Unmarshal([]byte(material.Configuration), &cfg)
-		result, err := samlauth.TestConnection(ctx, t.keyring, providerConfigID, material.RevisionID, cfg.EntityID, cfg.MetadataURL, cfg.MetadataXML, material.SealedSecret)
+		result, err := samlauth.TestConnection(ctx, t.probe, t.keyring, providerConfigID, material.RevisionID, cfg.EntityID, cfg.MetadataURL, cfg.MetadataXML, material.SealedSecret)
 		if err != nil {
 			return query.AdminProviderConfigConnectionTestResult{}, err
 		}
@@ -93,7 +102,7 @@ func (t *providerConfigConnectionTester) TestProviderConnection(
 		// <base_url>/api/v3 — the exact host login will call — instead of the
 		// api.github.com default, which would be a false-green (issue #5166).
 		apiBase := githubConnectionTestAPIBase(material.Configuration)
-		result, err := githublogin.TestConnection(ctx, t.keyring, providerConfigID, material.RevisionID, apiBase, material.SealedSecret)
+		result, err := githublogin.TestConnection(ctx, t.probe, t.keyring, providerConfigID, material.RevisionID, apiBase, material.SealedSecret)
 		if err != nil {
 			return query.AdminProviderConfigConnectionTestResult{}, err
 		}

@@ -5,7 +5,6 @@ package samlauth
 
 import (
 	"context"
-	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
@@ -44,7 +43,9 @@ type ConnectionTestResult struct {
 }
 
 // metadataFetcher abstracts fetching IdP metadata XML from a URL, so
-// TestConnection is testable without a live network call.
+// TestConnection is testable without a live network call. The production
+// seam (fetch == nil) binds the caller-supplied probe HTTP client; there
+// is no self-built transport and no default-client fallback.
 type metadataFetcher func(ctx context.Context, url string) ([]byte, error)
 
 // TestConnection validates SAML IdP metadata and the decrypted SP signing
@@ -65,16 +66,25 @@ type metadataFetcher func(ctx context.Context, url string) ([]byte, error)
 // metadataXML) parses via the same ValidateIdentityProviderMetadata this
 // package's login path uses, and (2) the stored SP private key and
 // certificate decrypt to valid PEM/X.509 material.
+//
+// Probe client (issue #11862): a metadata_url fetch runs ONLY through the
+// supplied probe *http.Client, used exactly as given (never cloned or
+// wrapped); the host client owns timeout, TLS (>= 1.2), redirect, and
+// dial/SSRF policy. The nil-probe guard sits at the point of need: inline
+// metadataXML validation is genuinely offline and proceeds with a nil
+// probe, while a required fetch with a nil probe fails closed.
 func TestConnection(
 	ctx context.Context,
+	probe *http.Client,
 	keyring *secretcrypto.Keyring,
 	providerConfigID, revisionID, entityID, metadataURL, metadataXML, sealedSecret string,
 ) (ConnectionTestResult, error) {
-	return testConnection(ctx, keyring, providerConfigID, revisionID, entityID, metadataURL, metadataXML, sealedSecret, nil)
+	return testConnection(ctx, probe, keyring, providerConfigID, revisionID, entityID, metadataURL, metadataXML, sealedSecret, nil)
 }
 
 func testConnection(
 	ctx context.Context,
+	probe *http.Client,
 	keyring *secretcrypto.Keyring,
 	providerConfigID, revisionID, entityID, metadataURL, metadataXML, sealedSecret string,
 	fetch metadataFetcher,
@@ -89,7 +99,12 @@ func testConnection(
 			return ConnectionTestResult{OK: false, Detail: "metadata_url or metadata_xml is required"}, nil
 		}
 		if fetch == nil {
-			fetch = httpFetchMetadata
+			if probe == nil {
+				return ConnectionTestResult{}, fmt.Errorf("samlauth: connection test requires a configured probe HTTP client")
+			}
+			fetch = func(ctx context.Context, url string) ([]byte, error) {
+				return httpFetchMetadata(ctx, probe, url)
+			}
 		}
 		fetched, err := fetch(ctx, metadataURL)
 		if err != nil {
@@ -138,18 +153,15 @@ func parseableSPSigningMaterial(secret samlConnectionTestSecret) (bool, string) 
 	return true, ""
 }
 
-func httpFetchMetadata(ctx context.Context, url string) ([]byte, error) {
+// httpFetchMetadata fetches IdP metadata XML through the supplied probe
+// client exactly as given. Timeout, TLS floor, redirect, and dial/SSRF
+// policy are the host client's responsibility (issue #11862).
+func httpFetchMetadata(ctx context.Context, probe *http.Client, url string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
-	client := &http.Client{
-		Timeout: 10 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12},
-		},
-	}
-	resp, err := client.Do(req)
+	resp, err := probe.Do(req)
 	if err != nil {
 		return nil, err
 	}

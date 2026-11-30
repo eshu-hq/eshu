@@ -258,6 +258,12 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 		BootstrapMode:   bootstrapMode,
 		GovernanceAudit: auditStore,
 		Logger:          logger,
+		// ProbeHTTPClient serves provider connection-test probes only.
+		// This host has not yet adopted a dial guard: the plain client is
+		// status-quo-ante (15s matches the slowest prior probe timeout),
+		// and a core-side guard is tracked as a follow-up. Passing nil
+		// would silently disable test-connection/enable (503).
+		ProbeHTTPClient: &http.Client{Timeout: 15 * time.Second},
 	})
 	if err != nil {
 		return fmt.Errorf("wire auth handlers: %w", err)
