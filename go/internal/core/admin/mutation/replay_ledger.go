@@ -4,11 +4,15 @@
 package mutation
 
 // replayLedgerGrants are the admin_replay_requests rows every operation that
-// claims its body idempotency_key on the shared ledger holds: the claim
+// claims an idempotency key on the shared ledger holds: the claim
 // INSERT ... ON CONFLICT DO NOTHING, the duplicate-key read, and the
-// finalize UPDATE. Replay and reopen share the ledger, so a key one of them
-// used answers 409 on the other. The replayed_count, request_fingerprint and
-// work_item_ids SELECT units are needed only by the duplicate-key read.
+// finalize UPDATE. Replay, reopen and recover_generations claim the
+// mandatory body idempotency_key; backfill, dead_letter, skip and reindex
+// claim the optional Idempotency-Key header only when a request sends it,
+// and run no ledger statement otherwise. The fingerprint names the
+// operation, so a key one operation used answers 409 on another. The
+// replayed_count, request_fingerprint and work_item_ids SELECT units are
+// needed only by the duplicate-key read.
 var replayLedgerGrants = []Grant{
 	{
 		Kind: ObjectTable, Schema: "public", Table: "admin_replay_requests", Privilege: PrivilegeInsert,
