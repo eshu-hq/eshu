@@ -14,5 +14,4 @@ package/registry
 search/unscoped
 secrets
 service
-support
 workitem
