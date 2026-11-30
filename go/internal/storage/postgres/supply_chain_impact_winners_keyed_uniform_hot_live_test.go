@@ -13,8 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
-// Uniform-hot front proofs for eshu-hq/eshu#11867 (arbiter co-design,
-// shims-first: NO production edit rides with these tests).
+// Uniform-hot front proofs for eshu-hq/eshu#11867 (arbiter co-design).
 //
 // Fixture shape (QA-rated front, 2026-11-30 replica read): the oldest 20
 // dirty idents carry 110-112 copies each with only ~7 live (94% superseded
@@ -38,10 +37,10 @@ import (
 //     (ANALYZE, BUFFERS) pair reported, not pinned.
 //
 // The drain acceptance lives in
-// supply_chain_impact_winners_keyed_uniform_hot_drain_live_test.go, held
-// OUT of must-pass enrollment (RED by design until the lever lands), and
-// the lever predicate's hermetic proof lives in
-// supply_chain_impact_winners_keyed_uniform_hot_lever_test.go.
+// supply_chain_impact_winners_keyed_uniform_hot_drain_live_test.go, now
+// enrolled must-pass (gate filter, contention inventory, dedicated_ci
+// ledger row) post-lever, and the lever predicate's hermetic proof lives
+// in supply_chain_impact_winners_keyed_uniform_hot_lever_test.go.
 const (
 	// uniformHotLiveGen is the index of the single live generation: g0 plus
 	// g1..g7 seeded directly as superseded, then the live gen on top
