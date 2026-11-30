@@ -7,6 +7,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 )
@@ -84,6 +85,31 @@ func probesOf(runs []probeRun) []handlerProbe {
 	out := make([]handlerProbe, len(runs))
 	for i, r := range runs {
 		out[i] = r.probe
+	}
+	return out
+}
+
+// registeredRunsFor returns the registered run of each probe in probes, in
+// order, matched by capability and variant. A seeded pair that names a subset
+// of the registered probes (one family, with its scoped grants) reads their
+// runs here instead of driving them again. It fails the test when a probe is
+// not registered exactly once under its capability and variant, so a subset
+// that drifts from the registered set is caught rather than read from the
+// wrong run.
+func registeredRunsFor(t testing.TB, probes []handlerProbe) []probeRun {
+	t.Helper()
+	byKey := map[[2]string][]probeRun{}
+	for _, r := range registeredProbeRuns() {
+		key := [2]string{r.probe.capability, r.probe.variant}
+		byKey[key] = append(byKey[key], r)
+	}
+	out := make([]probeRun, 0, len(probes))
+	for _, p := range probes {
+		runs := byKey[[2]string{p.capability, p.variant}]
+		if len(runs) != 1 {
+			t.Fatalf("%s / %s is registered %d times, want once", p.capability, p.variant, len(runs))
+		}
+		out = append(out, runs[0])
 	}
 	return out
 }

@@ -43,12 +43,11 @@ func withScopedGrants(base []handlerProbe) []handlerProbe {
 func TestChangedSinceDeclarationNamesEveryRecordedStore(t *testing.T) {
 	probes := withScopedGrants(changedSinceHandlerProbes())
 	var parts []audit.Used
-	for _, p := range probes {
-		used, reads := handlerUsed(p)
-		if reads == 0 && !scopedVariant(p.variant) {
-			t.Errorf("%s issued no read: the probe drives nothing", p.variant)
+	for _, r := range registeredRunsFor(t, probes) {
+		if r.reads == 0 && !scopedVariant(r.probe.variant) {
+			t.Errorf("%s issued no read: the probe drives nothing", r.probe.variant)
 		}
-		parts = append(parts, used)
+		parts = append(parts, r.used)
 	}
 	all := audit.Union(parts...)
 	if len(all.Unresolved) != 0 {
@@ -73,15 +72,14 @@ func TestChangedSinceDeclarationNamesEveryRecordedStore(t *testing.T) {
 	}
 }
 
-// changedSinceCanaryStatements records every statement the changed-since
-// probes issue, labelled by variant.
-func changedSinceCanaryStatements() []canaryStatement {
+// changedSinceCanaryStatements returns every statement the changed-since
+// probes issue, labelled by variant, from their registered runs.
+func changedSinceCanaryStatements(t testing.TB) []canaryStatement {
+	t.Helper()
 	var out []canaryStatement
-	for _, p := range changedSinceHandlerProbes() {
-		recorder := &audit.Recorder{}
-		p.run(context.Background(), recorder, &audit.GraphRecorder{})
-		for _, statement := range recorder.Statements() {
-			out = append(out, canaryStatement{p.variant, statement.SQL, statement.Args})
+	for _, r := range registeredRunsFor(t, changedSinceHandlerProbes()) {
+		for _, statement := range r.statements {
+			out = append(out, canaryStatement{r.probe.variant, statement.SQL, statement.Args})
 		}
 	}
 	return out
@@ -95,7 +93,7 @@ func changedSinceCanaryStatements() []canaryStatement {
 // leaves the pin stale and alias fact flagged again.
 func TestChangedSinceCanaryPinIsExercisedAndGoesStale(t *testing.T) {
 	t.Parallel()
-	statements := changedSinceCanaryStatements()
+	statements := changedSinceCanaryStatements(t)
 	unpinned := kindCanaryProblems(statements, nil, nil)
 	if len(unpinned) == 0 {
 		t.Fatal("RED: the canary accepted the changed-since statements with no pin")
@@ -148,20 +146,19 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 		t.Errorf("the declaration %v names graph, but the route records no graph read", declared)
 	}
 	want := []string{audit.StoreFactRecordsCollector, audit.StoreFactRecordsReducer, audit.ReadTablePrefix + "graph_node_owner"}
-	for _, p := range withScopedGrants(cloudResourceListHandlerProbes()) {
-		sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
-		p.run(context.Background(), sql, graph)
-		if len(graph.Reads()) != 0 {
-			t.Errorf("%s: recorded %d graph reads", p.variant, len(graph.Reads()))
+	for _, r := range registeredRunsFor(t, withScopedGrants(cloudResourceListHandlerProbes())) {
+		p := r.probe
+		if len(r.graphReads) != 0 {
+			t.Errorf("%s: recorded %d graph reads", p.variant, len(r.graphReads))
 		}
-		if len(sql.Statements()) == 0 {
+		if len(r.statements) == 0 {
 			t.Fatalf("%s issued no read", p.variant)
 		}
-		unpinned := audit.ClassifyWithKindFreeReads(nil, sql.Statements()...)
+		unpinned := audit.ClassifyWithKindFreeReads(nil, r.statements...)
 		if !hasNoKindReason(unpinned) {
 			t.Errorf("RED %s: the unpinned list read resolved: stores %v", p.variant, storeSet(unpinned))
 		}
-		used := audit.Classify(sql.Statements()...)
+		used := classifyStatements(r.statements...)
 		if got := storeSet(used); !slices.Equal(got, want) || len(used.Unresolved) != 0 {
 			t.Errorf("GREEN %s: stores = %v unresolved = %v, want %v", p.variant, got, used.Unresolved, want)
 		}

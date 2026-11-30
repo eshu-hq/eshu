@@ -114,15 +114,25 @@ func structuralAnswerProblems(entries []audit.StructuralAnswer, declared map[str
 }
 
 // mutationPinProblems fails a pin with no reason and a pin no recorded
-// statement exercises.
+// statement exercises. AppliedTo reads only the SQL text, so each distinct
+// text is checked once: the probes record the same few hundred texts
+// thousands of times.
 func mutationPinProblems(statements []canaryStatement, pins []audit.MutationWrite) []string {
+	var texts []string
+	seen := map[string]bool{}
+	for _, s := range statements {
+		if !seen[s.sql] {
+			seen[s.sql] = true
+			texts = append(texts, s.sql)
+		}
+	}
 	var problems []string
 	for _, pin := range pins {
 		if strings.TrimSpace(pin.Reason()) == "" {
 			problems = append(problems, fmt.Sprintf("mutation write %q (%s) has no reason", pin.Target(), pin.Statement()))
 		}
-		if !slices.ContainsFunc(statements, func(s canaryStatement) bool {
-			return pin.AppliedTo(audit.Statement{SQL: s.sql, Args: s.args})
+		if !slices.ContainsFunc(texts, func(sql string) bool {
+			return pin.AppliedTo(audit.Statement{SQL: sql})
 		}) {
 			problems = append(problems, fmt.Sprintf("mutation write %q (%s) is no longer exercised: delete the mutationWrites entry",
 				pin.Target(), pin.Statement()))

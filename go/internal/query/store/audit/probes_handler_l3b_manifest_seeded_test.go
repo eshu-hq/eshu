@@ -111,11 +111,8 @@ func TestManifestProbeReachesEveryRead(t *testing.T) {
 // token is declared without a probe that needs it.
 func TestAuditCatchesTheManifestDeclaration(t *testing.T) {
 	var used audit.Used
-	for _, p := range handlerProbes() {
-		if p.capability == manifestCapability {
-			probeUsed, _ := handlerUsed(p)
-			used = audit.Union(used, probeUsed)
-		}
+	for _, r := range registeredRunsOf(manifestCapability) {
+		used = audit.Union(used, r.used)
 	}
 	if len(used.Unresolved) != 0 {
 		t.Errorf("unresolved manifest reads: %v", used.Unresolved)
