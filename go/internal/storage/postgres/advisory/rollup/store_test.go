@@ -133,6 +133,14 @@ func TestRecomputeAndSweepSQLShapeGuards(t *testing.T) {
 
 	combinedSQL := RecomputeKeysQuery + UpsertRollupBatchSQL
 	for _, marker := range []string{
+		"WITH target_keys AS MATERIALIZED (",
+		"target_key_facts AS MATERIALIZED (",
+		"target_active_facts AS MATERIALIZED (",
+		"target_ghsa_norms AS MATERIALIZED (",
+		"target_ghsa_raw AS MATERIALIZED (",
+		"target_ghsa_cves AS MATERIALIZED (",
+		"CROSS JOIN LATERAL (",
+		"OFFSET 0",
 		"HAVING bool_or(fact_kind = 'vulnerability.cve')",
 		"WHERE fact.fact_kind = 'vulnerability.cve'",
 		"WHERE fact.fact_kind = 'vulnerability.affected_package'",
@@ -142,6 +150,32 @@ func TestRecomputeAndSweepSQLShapeGuards(t *testing.T) {
 		if !strings.Contains(combinedSQL, marker) {
 			t.Fatalf("rollup SQL missing required marker %q", marker)
 		}
+	}
+	if got := strings.Count(RecomputeKeysQuery, "CROSS JOIN LATERAL ("); got != 2 {
+		t.Fatalf("RecomputeKeysQuery CROSS JOIN LATERAL count = %d, want 2 (target_key_facts + target_ghsa_raw)", got)
+	}
+	if got := strings.Count(RecomputeKeysQuery, "OFFSET 0"); got != 2 {
+		t.Fatalf("RecomputeKeysQuery OFFSET 0 count = %d, want 2 (target_key_facts + target_ghsa_raw)", got)
+	}
+	if strings.Contains(RecomputeKeysQuery, "JOIN ingestion_scopes AS pscope") {
+		t.Fatal("RecomputeKeysQuery winner_has_package EXISTS must not redundantly join ingestion_scopes")
+	}
+	for _, marker := range []string{
+		"WITH target_norms AS MATERIALIZED (",
+		"matched AS MATERIALIZED (",
+		"CROSS JOIN LATERAL (",
+		"fact.fact_kind IN ('vulnerability.cve', 'vulnerability.affected_package')",
+		"OFFSET 0",
+	} {
+		if !strings.Contains(ExpandNormsFromActiveFactsSQL, marker) {
+			t.Fatalf("ExpandNormsFromActiveFactsSQL missing required marker %q", marker)
+		}
+	}
+	if got := strings.Count(ExpandNormsFromActiveFactsSQL, "CROSS JOIN LATERAL ("); got != 1 {
+		t.Fatalf("ExpandNormsFromActiveFactsSQL CROSS JOIN LATERAL count = %d, want 1", got)
+	}
+	if got := strings.Count(ExpandNormsFromActiveFactsSQL, "OFFSET 0"); got != 1 {
+		t.Fatalf("ExpandNormsFromActiveFactsSQL OFFSET 0 count = %d, want 1", got)
 	}
 	if !strings.Contains(StateReadyCheckSQL, "contract_version > $1") {
 		t.Fatal("StateReadyCheckSQL must guard against higher contract_version")

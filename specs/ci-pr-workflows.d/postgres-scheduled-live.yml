@@ -21,6 +21,7 @@ workflows:
   - go/internal/query/admin/replay_failure_class_live_test.go
   - go/internal/query/admin/replay_fence_live_test.go
   - go/internal/query/admin/replay_superseded_live_test.go
+  - go/internal/query/advisory_catalog_rollup_unanalyzed_plan_live_test.go
   - go/internal/query/code_topic_path_first_live_test.go
   - go/internal/query/content_reader_entity_search_plan_live_test.go
   - go/internal/query/content_reader_fingerprint_metadata_live_test.go
