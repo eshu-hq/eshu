@@ -277,7 +277,7 @@ tests:
   - file: go/internal/reducer/maintenance/retention/lease_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#10792: two-worker live PostgreSQL partition lease contention and release proof for GenerationRetentionRunner"
+    reason: "#10792: two-worker live PostgreSQL partition lease contention, release, and before/after IO pacing proof for GenerationRetentionRunner"
     runner: live-postgres-readiness
   - file: go/internal/reducer/status/summary/contention_live_test.go
     tag: ~

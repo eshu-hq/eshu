@@ -293,7 +293,7 @@ func (r *Runner) RunOnce(ctx context.Context) (Result, error) {
 	if err := r.validate(); err != nil {
 		return Result{}, err
 	}
-	claimed, release, err := r.acquirePartitionLease(ctx)
+	passCtx, claimed, release, err := r.acquirePartitionLease(ctx)
 	if err != nil {
 		return Result{}, err
 	}
@@ -309,22 +309,15 @@ func (r *Runner) RunOnce(ctx context.Context) (Result, error) {
 	if policy.ChunkPredeleteDeadline <= 0 {
 		policy.ChunkPredeleteDeadline = r.Config.pollInterval() / generationRetentionPredeleteDeadlineDivisor
 	}
-	result, err := r.Pruner.PruneSupersededGenerations(ctx, policy)
-	// The orphan sweep runs after the prune transaction has ended, so it
-	// never holds or waits on a retention scope lock, and it runs even when
-	// the prune failed: it depends on neither the prune nor its key indexes.
-	r.sweepOrphansIfDue(ctx, policy.SearchIndexPredeleteDeadline, policy.SearchIndexPredeleteRowCap)
-	// The superseded sweep (#8231) follows the orphan sweep under its own
-	// flag and cadence, still outside the prune transaction.
-	r.sweepSupersededIfDue(ctx, policy.SearchIndexPredeleteDeadline, policy.SearchIndexPredeleteRowCap)
-	// The relationship sweep (#10823) takes its census on every pass it is due,
-	// and deletes only when the policy enables it.
-	r.sweepRelationshipsIfDue(ctx, policy)
+	result, err := r.Pruner.PruneSupersededGenerations(passCtx, policy)
+	if leaseErr := r.runPostPruneSweeps(passCtx, policy); leaseErr != nil {
+		return Result{}, leaseErr
+	}
 	if err != nil {
 		return Result{}, fmt.Errorf("prune superseded generations: %w", err)
 	}
 	result.LeaseAcquired = true
-	r.recordResult(ctx, result)
+	r.recordResult(passCtx, result)
 	return result, nil
 }
 
@@ -468,6 +461,10 @@ func (r *Runner) recordFailure(ctx context.Context, err error) {
 		reason = "key_index_unavailable"
 		failureClass = "generation_retention_key_index_unavailable"
 		message = "generation retention cycle refused: retention key index missing or invalid"
+	} else if errors.Is(err, errGenerationRetentionLeaseLost) {
+		reason = "lease_lost"
+		failureClass = "generation_retention_lease_lost"
+		message = "generation retention cycle aborted: partition lease lost during renewal"
 	}
 	if r.Instruments != nil {
 		r.Instruments.GenerationRetentionFailures.Add(ctx, 1, metric.WithAttributes(

@@ -4,7 +4,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -100,6 +102,8 @@ func TestBuildReducerServiceDisablesGeneralMaintenanceOnDomainRestrictedLane(t *
 	}
 	getenv := func(key string) string { return env[key] }
 
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	db := &fakeReducerBeginnerDB{}
 	intentStore := postgres.NewSharedIntentStore(db)
 	service, err := buildReducerService(
@@ -113,10 +117,19 @@ func TestBuildReducerServiceDisablesGeneralMaintenanceOnDomainRestrictedLane(t *
 		getenv,
 		nil,
 		nil,
-		nil,
+		logger,
 		nil,
 	)
 	require.NoError(t, err)
+
+	logOutput := logBuf.String()
+	require.Contains(t, logOutput, "level=WARN")
+	require.Contains(t, logOutput, "reducer general maintenance side runners disabled")
+	require.Contains(t, logOutput, "generation retention")
+	require.Contains(t, logOutput, "liveness sweep")
+	require.Contains(t, logOutput, "poison recovery")
+	require.Contains(t, logOutput, "status-summary maintenance")
+	require.Contains(t, logOutput, "ESHU_REDUCER_MAINTENANCE_ENABLED=true")
 
 	// General maintenance side runners must all be disabled on this lane.
 	require.Nil(t, service.GenerationRetentionRunner)

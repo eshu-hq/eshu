@@ -5,6 +5,7 @@ package retention
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -12,6 +13,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
+
+// errGenerationRetentionLeaseLost marks a pass whose partition lease renewal
+// returned false (another owner took the lease). The heartbeat cancels the
+// pass context with this cause so in-flight pruning and post-prune sweeps stop
+// immediately instead of violating single-owner exclusion (#10792, #4449).
+var errGenerationRetentionLeaseLost = errors.New("generation retention partition lease lost during renewal")
 
 // PartitionLeaseManager manages cluster-wide single-owner partition leases for
 // generation retention (#10792). It mirrors sharedintent.PartitionLeaseManager
@@ -43,12 +50,13 @@ func (c Config) leaseTTL() time.Duration {
 }
 
 // acquirePartitionLease claims the single-owner retention partition lease when
-// LeaseManager is wired. On success it starts a TTL/2 renewal heartbeat and
-// returns a release function that stops the heartbeat and releases the lease
-// using context.WithoutCancel so a canceled pass never strands the lease.
-func (r *Runner) acquirePartitionLease(ctx context.Context) (bool, func(), error) {
+// LeaseManager is wired. On success it derives a cancel-on-lease-loss pass
+// context, starts a TTL/2 renewal heartbeat, and returns a release function
+// that stops the heartbeat and releases the lease using context.WithoutCancel
+// so a canceled pass never strands the lease.
+func (r *Runner) acquirePartitionLease(ctx context.Context) (context.Context, bool, func(), error) {
 	if r.LeaseManager == nil {
-		return true, func() {}, nil
+		return ctx, true, func() {}, nil
 	}
 	ttl := r.Config.leaseTTL()
 	claimed, err := r.LeaseManager.ClaimPartitionLease(
@@ -60,20 +68,26 @@ func (r *Runner) acquirePartitionLease(ctx context.Context) (bool, func(), error
 		ttl,
 	)
 	if err != nil {
-		return false, nil, fmt.Errorf("claim generation retention lease: %w", err)
+		return nil, false, nil, fmt.Errorf("claim generation retention lease: %w", err)
 	}
 	if !claimed {
 		r.recordLeaseContended(ctx)
-		return false, func() {}, nil
+		return nil, false, func() {}, nil
 	}
 
-	hbCtx, hbCancel := context.WithCancel(ctx)
+	passCtx, cancelPass := context.WithCancelCause(ctx)
+	hbCtx, hbCancel := context.WithCancel(passCtx)
 	hbDone := make(chan struct{})
-	go r.renewPartitionLeaseLoop(hbCtx, hbDone, ttl)
+	go r.renewPartitionLeaseLoop(hbCtx, cancelPass, hbDone, ttl)
 
 	release := func() {
 		hbCancel()
 		<-hbDone
+		lost := generationRetentionLeaseLost(passCtx)
+		cancelPass(nil)
+		if lost {
+			return
+		}
 		releaseCtx, releaseCancel := context.WithTimeout(
 			context.WithoutCancel(ctx),
 			generationRetentionLeaseReleaseTimeout,
@@ -98,10 +112,15 @@ func (r *Runner) acquirePartitionLease(ctx context.Context) (bool, func(), error
 			)
 		}
 	}
-	return true, release, nil
+	return passCtx, true, release, nil
 }
 
-func (r *Runner) renewPartitionLeaseLoop(ctx context.Context, done chan struct{}, ttl time.Duration) {
+func (r *Runner) renewPartitionLeaseLoop(
+	ctx context.Context,
+	cancelPass context.CancelCauseFunc,
+	done chan struct{},
+	ttl time.Duration,
+) {
 	defer close(done)
 	interval := ttl / 2
 	if interval <= 0 {
@@ -140,19 +159,53 @@ func (r *Runner) renewPartitionLeaseLoop(ctx context.Context, done chan struct{}
 				}
 				continue
 			}
-			if !renewed && r.Logger != nil {
-				r.Logger.WarnContext(
-					ctx,
-					"generation retention partition lease lost during renewal",
-					slog.Int("partition_id", generationRetentionLeasePartitionID),
-					slog.Int("partition_count", generationRetentionLeasePartitionCount),
-					slog.String("lease_owner", r.Config.LeaseOwner),
-					slog.Float64(telemetry.LogKeyLeaseTTLSeconds, ttl.Seconds()),
-					telemetry.PhaseAttr(telemetry.PhaseReduction),
-				)
+			if !renewed {
+				if r.Logger != nil {
+					r.Logger.WarnContext(
+						ctx,
+						"generation retention partition lease lost during renewal",
+						slog.Int("partition_id", generationRetentionLeasePartitionID),
+						slog.Int("partition_count", generationRetentionLeasePartitionCount),
+						slog.String("lease_owner", r.Config.LeaseOwner),
+						slog.Float64(telemetry.LogKeyLeaseTTLSeconds, ttl.Seconds()),
+						telemetry.PhaseAttr(telemetry.PhaseReduction),
+					)
+				}
+				cancelPass(errGenerationRetentionLeaseLost)
+				return
 			}
 		}
 	}
+}
+
+func generationRetentionLeaseLost(ctx context.Context) bool {
+	return errors.Is(context.Cause(ctx), errGenerationRetentionLeaseLost)
+}
+
+func (r *Runner) runPostPruneSweeps(ctx context.Context, policy Policy) error {
+	if generationRetentionLeaseLost(ctx) {
+		return fmt.Errorf("prune superseded generations: %w", errGenerationRetentionLeaseLost)
+	}
+	// The orphan sweep runs after the prune transaction has ended, so it
+	// never holds or waits on a retention scope lock, and it runs even when
+	// the prune failed: it depends on neither the prune nor its key indexes.
+	r.sweepOrphansIfDue(ctx, policy.SearchIndexPredeleteDeadline, policy.SearchIndexPredeleteRowCap)
+	if generationRetentionLeaseLost(ctx) {
+		return fmt.Errorf("generation retention pass: %w", errGenerationRetentionLeaseLost)
+	}
+	// The superseded sweep (#8231) follows the orphan sweep under its own
+	// flag and cadence, still outside the prune transaction.
+	r.sweepSupersededIfDue(ctx, policy.SearchIndexPredeleteDeadline, policy.SearchIndexPredeleteRowCap)
+	if generationRetentionLeaseLost(ctx) {
+		return fmt.Errorf("generation retention pass: %w", errGenerationRetentionLeaseLost)
+	}
+	// The relationship sweep (#10823) takes its census on every pass it is due,
+	// and deletes only when the policy enables it.
+	r.sweepRelationshipsIfDue(ctx, policy)
+	if generationRetentionLeaseLost(ctx) {
+		return fmt.Errorf("generation retention pass: %w", errGenerationRetentionLeaseLost)
+	}
+	return nil
 }
 
 func (r *Runner) recordLeaseContended(ctx context.Context) {

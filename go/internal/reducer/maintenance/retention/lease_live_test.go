@@ -4,7 +4,7 @@
 package retention_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10792: two-worker live PostgreSQL partition lease contention and release proof for GenerationRetentionRunner
+//eshu:readiness:reason #10792: two-worker live PostgreSQL partition lease contention, release, and before/after IO pacing proof for GenerationRetentionRunner
 //eshu:readiness:env ESHU_POSTGRES_DSN
 
 import (
@@ -165,4 +165,8 @@ func TestGenerationRetentionRunnerPartitionLeaseLivePostgres(t *testing.T) {
 	).Scan(&afterOwner)
 	require.NoError(t, err)
 	require.False(t, afterOwner.Valid, "lease_owner should be NULL after clean release")
+
+	t.Run("before_vs_after_io_and_concurrency", func(t *testing.T) {
+		runRetentionBeforeAfterLivePostgres(t, dsn, db)
+	})
 }

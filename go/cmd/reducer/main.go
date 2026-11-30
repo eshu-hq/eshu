@@ -106,7 +106,10 @@ func buildReducerService(
 			return reducer.Service{}, err
 		}
 	} else if logger != nil {
-		logger.Info("reducer general maintenance side runners disabled", "domains", reducerDomainStrings(claimDomains))
+		logger.Warn(
+			"reducer general maintenance side runners disabled; generation retention, liveness sweep, poison recovery, and status-summary maintenance are off on this lane; at least one reducer lane in production must keep ESHU_REDUCER_MAINTENANCE_ENABLED=true",
+			"domains", reducerDomainStrings(claimDomains),
+		)
 	}
 	codeCallEdgeBatchSize, codeCallEdgeGroupBatchSize := loadCodeCallEdgeWriterTuning(getenv)
 	inheritanceEdgeGroupBatchSize, sqlRelationshipEdgeGroupBatchSize := loadSharedEdgeWriterGroupTuning(getenv)
