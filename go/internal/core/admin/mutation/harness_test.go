@@ -46,8 +46,13 @@ var liveScenarios = map[mutation.OperationID]liveScenario{
 		mount: mutation.MountCollectorFailuresAcknowledge,
 		proof: TestCollectorFailuresAcknowledgeLeastPrivilegeLive,
 	},
-	mutation.Replay: {mount: mutation.MountReplay, proof: TestReplayLeastPrivilegeLive},
-	mutation.Reopen: {mount: mutation.MountReopen, proof: TestReopenLeastPrivilegeLive},
+	mutation.Replay:     {mount: mutation.MountReplay, proof: TestReplayLeastPrivilegeLive},
+	mutation.Reopen:     {mount: mutation.MountReopen, proof: TestReopenLeastPrivilegeLive},
+	mutation.Refinalize: {mount: mutation.MountRefinalize, proof: TestRefinalizeLeastPrivilegeLive},
+	mutation.RecoverGenerations: {
+		mount: mutation.MountRecoverGenerations,
+		proof: TestRecoverGenerationsLeastPrivilegeLive,
+	},
 }
 
 // scenarioCoverageGaps returns the registry ids with no scenario (missing)
@@ -244,67 +249,6 @@ func (db *liveDatabase) migrationApplied(t *testing.T, file string) bool {
 		t.Fatalf("read migration ledger for %s: %v", file, err)
 	}
 	return applied
-}
-
-// grantUnit is one removable unit of a manifest: a column of a table row, or
-// a whole schema row (column empty).
-type grantUnit struct {
-	row    int
-	column string
-}
-
-func (u grantUnit) label(grants []mutation.Grant) string {
-	g := grants[u.row]
-	if g.Kind == mutation.ObjectSchema {
-		return fmt.Sprintf("%s schema %s", g.Privilege, g.Schema)
-	}
-	return fmt.Sprintf("%s %s.%s(%s)", g.Privilege, g.Schema, g.Table, u.column)
-}
-
-func columnUnits(grants []mutation.Grant) []grantUnit {
-	var units []grantUnit
-	for i, g := range grants {
-		if g.Kind == mutation.ObjectSchema {
-			units = append(units, grantUnit{row: i})
-			continue
-		}
-		for _, c := range g.Columns {
-			units = append(units, grantUnit{row: i, column: c})
-		}
-	}
-	return units
-}
-
-// withoutUnit returns a deep copy of grants minus one unit. A row left with
-// no columns is dropped, never widened to a whole-table grant.
-func withoutUnit(grants []mutation.Grant, u grantUnit) []mutation.Grant {
-	out := make([]mutation.Grant, 0, len(grants))
-	for i, g := range grants {
-		g.Columns = slices.Clone(g.Columns)
-		if i == u.row {
-			if g.Kind == mutation.ObjectSchema {
-				continue
-			}
-			g.Columns = slices.DeleteFunc(g.Columns, func(c string) bool { return c == u.column })
-			if len(g.Columns) == 0 {
-				continue
-			}
-		}
-		out = append(out, g)
-	}
-	return out
-}
-
-// findUnit locates the unit for one table column privilege.
-func findUnit(t *testing.T, grants []mutation.Grant, table string, privilege mutation.Privilege, column string) grantUnit {
-	t.Helper()
-	for i, g := range grants {
-		if g.Table == table && g.Privilege == privilege && slices.Contains(g.Columns, column) {
-			return grantUnit{row: i, column: column}
-		}
-	}
-	t.Fatalf("manifest has no %s %s(%s)", privilege, table, column)
-	return grantUnit{}
 }
 
 func operationGrants(t *testing.T, id mutation.OperationID) []mutation.Grant {

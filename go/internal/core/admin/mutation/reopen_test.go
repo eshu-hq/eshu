@@ -22,7 +22,7 @@ func TestMountReopenRejectsNilMux(t *testing.T) {
 func TestMountReopenGuardAndNilStore(t *testing.T) {
 	t.Parallel()
 	requireGuardAndNilStore(t, mutation.MountReopen, reopenRoute,
-		`{"domain":"workload_materialization","scope_id":"s","reason":"r","idempotency_key":"k"}`)
+		`{"domain":"workload_materialization","scope_id":"s","reason":"r","idempotency_key":"k"}`, nilStoreDetail)
 }
 
 // TestReopenScopeRowLockColumnIsIngestedAt pins the one ingestion_scopes

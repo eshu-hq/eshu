@@ -32,13 +32,21 @@ func TestMountReplayRejectsNilMux(t *testing.T) {
 func TestMountReplayGuardAndNilStore(t *testing.T) {
 	t.Parallel()
 	requireGuardAndNilStore(t, mutation.MountReplay, replayRoute,
-		`{"scope_id":"s","reason":"r","idempotency_key":"k"}`)
+		`{"scope_id":"s","reason":"r","idempotency_key":"k"}`, nilStoreDetail)
 }
+
+// The 503 details core answers a shared principal with over a nil DB: the
+// admin store's, and the recovery port's for the routes that need it.
+const (
+	nilStoreDetail    = "admin store not configured"
+	nilRecoveryDetail = "recovery handler not configured"
+)
 
 // requireGuardAndNilStore checks a mount's refusals: no auth context and a
 // non-shared principal are refused by the guard, and a shared principal over
-// a nil DB gets core's 503. None of them appends an audit event.
-func requireGuardAndNilStore(t *testing.T, mount func(*http.ServeMux, mutation.Deps) error, route, body string) {
+// a nil DB gets core's 503 with nilDetail. None of them appends an audit
+// event.
+func requireGuardAndNilStore(t *testing.T, mount func(*http.ServeMux, mutation.Deps) error, route, body, nilDetail string) {
 	t.Helper()
 	shared := query.ContextWithSharedAuthContext
 	withAuth := func(a query.AuthContext) func(context.Context) context.Context {
@@ -50,7 +58,7 @@ func requireGuardAndNilStore(t *testing.T, mount func(*http.ServeMux, mutation.D
 		wantStatus int
 		wantDetail string
 	}{
-		{name: "shared principal reaches the nil store", ctx: shared, wantStatus: http.StatusServiceUnavailable, wantDetail: "admin store not configured"},
+		{name: "shared principal reaches the nil store", ctx: shared, wantStatus: http.StatusServiceUnavailable, wantDetail: nilDetail},
 		{name: "no auth context", ctx: func(ctx context.Context) context.Context { return ctx }, wantStatus: http.StatusServiceUnavailable, wantDetail: "authorization context is not configured"},
 		{name: "scoped token", ctx: withAuth(query.AuthContext{Mode: query.AuthModeScoped, AllScopes: true}), wantStatus: http.StatusForbidden},
 		{name: "browser session", ctx: withAuth(query.AuthContext{Mode: query.AuthModeBrowserSession, AllScopes: true}), wantStatus: http.StatusForbidden},

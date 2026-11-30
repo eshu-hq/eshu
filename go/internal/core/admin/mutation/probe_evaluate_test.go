@@ -31,7 +31,7 @@ func compatibleCatalog() mutation.Catalog {
 	for _, s := range mutation.RelationShapes() {
 		cat.Columns = append(cat.Columns, mutation.CatalogColumn{
 			Schema: s.Schema, Relation: s.Relation, Column: s.Column, Type: s.Type,
-			Select: true, Insert: true, Update: true,
+			Select: true, Insert: true, Update: true, Delete: true,
 		})
 	}
 	for _, m := range mutation.ExpectedMigrations() {
@@ -235,9 +235,13 @@ func TestEvaluateEveryPrivilegeUnit(t *testing.T) {
 			t.Run(unit.label(probed), func(t *testing.T) {
 				cat := compatibleCatalog()
 				want := mutation.SchemaFinding{Kind: mutation.FindingPrivilegeMissing, Schema: g.Schema, Privilege: g.Privilege}
-				if g.Kind == mutation.ObjectSchema {
+				switch {
+				case g.Kind == mutation.ObjectSchema:
 					cat.Schemas[g.Schema] = mutation.SchemaState{Present: true}
-				} else {
+				case g.Privilege == mutation.PrivilegeDelete:
+					want.Relation = g.Table
+					revokeTableDelete(&cat, g.Table)
+				default:
 					want.Relation, want.Column = g.Table, unit.column
 					editColumn(t, &cat, g.Table, unit.column, func(c *mutation.CatalogColumn) {
 						switch g.Privilege {
@@ -262,7 +266,9 @@ func TestEvaluateEveryPrivilegeUnit(t *testing.T) {
 			})
 		}
 	}
-	for _, p := range []mutation.Privilege{mutation.PrivilegeUsage, mutation.PrivilegeSelect, mutation.PrivilegeInsert, mutation.PrivilegeUpdate} {
+	for _, p := range []mutation.Privilege{
+		mutation.PrivilegeUsage, mutation.PrivilegeSelect, mutation.PrivilegeInsert, mutation.PrivilegeUpdate, mutation.PrivilegeDelete,
+	} {
 		if !seen[p] {
 			t.Errorf("no manifest unit exercises privilege %s", p)
 		}

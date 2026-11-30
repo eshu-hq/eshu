@@ -25,6 +25,9 @@ const (
 	// PrivilegeUpdate is column-level UPDATE. It also satisfies the
 	// row-lock check of SELECT ... FOR NO KEY UPDATE.
 	PrivilegeUpdate Privilege = "UPDATE"
+	// PrivilegeDelete is table-level DELETE. Not yet accepted by
+	// Grant.Statement.
+	PrivilegeDelete Privilege = "DELETE"
 )
 
 // ObjectKind is the kind of database object a Grant row targets.

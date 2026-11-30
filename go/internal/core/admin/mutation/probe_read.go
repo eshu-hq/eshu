@@ -61,6 +61,7 @@ type catalogColumn struct {
 	Select   bool
 	Insert   bool
 	Update   bool
+	Delete   bool
 }
 
 // ledgerRow is one row of the migration ledger.

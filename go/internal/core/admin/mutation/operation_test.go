@@ -21,17 +21,21 @@ const auditTable = "governance_audit_events"
 
 func TestOperationsListsOnlyProvenOperations(t *testing.T) {
 	t.Parallel()
-	// One row per operation, in registry order. Each name is the satellite
-	// adminwrite name; every operation is POST and appends audit events.
+	// One row per operation, in registry order: the satellite adminwrite
+	// order. Each name is the satellite adminwrite name; every operation is
+	// POST. Refinalize is the one that appends no audit event.
 	want := []struct {
-		id   mutation.OperationID
-		name string
-		path string
+		id     mutation.OperationID
+		name   string
+		path   string
+		audits bool
 	}{
-		{mutation.WorkflowRetireUnclaimed, "workflow_retire_unclaimed", "/api/v0/admin/workflow-retire-unclaimed"},
-		{mutation.CollectorFailuresAcknowledge, "collector_failures_acknowledge", "/api/v0/admin/collector-failures/acknowledge"},
-		{mutation.Replay, "replay", "/api/v0/admin/replay"},
-		{mutation.Reopen, "reopen", "/api/v0/admin/reopen"},
+		{mutation.WorkflowRetireUnclaimed, "workflow_retire_unclaimed", "/api/v0/admin/workflow-retire-unclaimed", true},
+		{mutation.CollectorFailuresAcknowledge, "collector_failures_acknowledge", "/api/v0/admin/collector-failures/acknowledge", true},
+		{mutation.Replay, "replay", "/api/v0/admin/replay", true},
+		{mutation.Reopen, "reopen", "/api/v0/admin/reopen", true},
+		{mutation.Refinalize, "refinalize", "/api/v0/admin/refinalize", false},
+		{mutation.RecoverGenerations, "recover_generations", "/api/v0/admin/recover-generations", true},
 	}
 	ops := mutation.Operations()
 	if len(ops) != len(want) {
@@ -45,8 +49,8 @@ func TestOperationsListsOnlyProvenOperations(t *testing.T) {
 		if op.Method != "POST" || op.Path != w.path {
 			t.Fatalf("%s route = %s %s, want POST %s", op.ID, op.Method, op.Path, w.path)
 		}
-		if !op.Audits {
-			t.Fatalf("%s appends governance audit events; Audits must be true", op.ID)
+		if op.Audits != w.audits {
+			t.Fatalf("%s Audits = %t, want %t (whether core's handler appends governance audit events)", op.ID, op.Audits, w.audits)
 		}
 	}
 }
@@ -97,8 +101,8 @@ func TestAuditAppendGrantsTouchOnlyTheAuditTable(t *testing.T) {
 
 // checkManifestRules applies the package invariants to one manifest: every
 // row renders, one row per (object, privilege), sorted unique columns,
-// column-level grants on tables, a schema USAGE row, and the sensitive-table
-// rule.
+// column-level grants on tables except table-level DELETE, a schema USAGE
+// row, and the sensitive-table rule.
 func checkManifestRules(t *testing.T, name string, grants []mutation.Grant) {
 	t.Helper()
 	type key struct {
@@ -124,7 +128,7 @@ func checkManifestRules(t *testing.T, name string, grants []mutation.Grant) {
 		if !slices.IsSorted(g.Columns) || len(slices.Compact(slices.Clone(g.Columns))) != len(g.Columns) {
 			t.Fatalf("%s: columns of %s %s are not sorted and unique: %v", name, g.Privilege, g.Table, g.Columns)
 		}
-		if slices.Contains(sensitiveTables, g.Table) && len(g.Columns) == 0 {
+		if slices.Contains(sensitiveTables, g.Table) && (len(g.Columns) == 0 || g.Privilege == mutation.PrivilegeDelete) {
 			t.Fatalf("%s: %s on sensitive table %s must be column-level", name, g.Privilege, g.Table)
 		}
 		if g.Privilege == mutation.PrivilegeSelect {
@@ -175,4 +179,71 @@ func TestLiveScenarioCoverage(t *testing.T) {
 	if len(extra) != len(liveScenarios) {
 		t.Fatalf("coverage guard missed a scenario with no registry row: extra %v", extra)
 	}
+}
+
+// deleteTables are the only tables a manifest may hold table-level DELETE
+// on: the three core's refinalize transaction deletes from.
+var deleteTables = []string{"fact_work_items", "graph_projection_phase_state", "shared_projection_acceptance"}
+
+// TestDeleteRowsOnlyWhereCoreDeletes keeps table-level DELETE to the two
+// operations that run core's refinalize transaction, on exactly its three
+// tables.
+func TestDeleteRowsOnlyWhereCoreDeletes(t *testing.T) {
+	t.Parallel()
+	for _, op := range mutation.Operations() {
+		var tables []string
+		for _, g := range op.Grants {
+			if g.Privilege == mutation.PrivilegeDelete {
+				tables = append(tables, g.Table)
+			}
+		}
+		slices.Sort(tables)
+		switch op.ID {
+		case mutation.Refinalize, mutation.RecoverGenerations:
+			if !slices.Equal(tables, deleteTables) {
+				t.Fatalf("%s DELETE rows on %v, want exactly %v", op.ID, tables, deleteTables)
+			}
+		default:
+			if len(tables) != 0 {
+				t.Fatalf("%s holds DELETE on %v; only refinalize and recover_generations delete", op.ID, tables)
+			}
+		}
+	}
+	for _, g := range mutation.AuditAppendGrants() {
+		if g.Privilege == mutation.PrivilegeDelete {
+			t.Fatalf("audit role holds DELETE on %s", g.Table)
+		}
+	}
+}
+
+// TestRecoverGenerationsIsRefinalizePlusTheLedger pins how the two
+// manifests relate: refinalize holds nothing on the ledger, and
+// recover_generations is refinalize's rows followed by the ledger rows
+// replay and reopen hold.
+func TestRecoverGenerationsIsRefinalizePlusTheLedger(t *testing.T) {
+	t.Parallel()
+	refinalize := operationGrants(t, mutation.Refinalize)
+	for _, g := range refinalize {
+		if g.Table == replayLedgerTable {
+			t.Fatalf("refinalize grants %s on %s; it claims no key", g.Privilege, replayLedgerTable)
+		}
+		if g.Trigger != "" || g.RetiredBy != "" {
+			t.Fatalf("refinalize row %s %s names Trigger %q RetiredBy %q; no trigger needs a privilege", g.Privilege, g.Table, g.Trigger, g.RetiredBy)
+		}
+	}
+	var ledger []mutation.Grant
+	for _, g := range operationGrants(t, mutation.Replay) {
+		if g.Table == replayLedgerTable {
+			ledger = append(ledger, g)
+		}
+	}
+	want := slices.Concat(refinalize, ledger)
+	if got := operationGrants(t, mutation.RecoverGenerations); !slices.EqualFunc(got, want, sameGrant) {
+		t.Fatalf("recover_generations grants:\n got  %+v\n want %+v", got, want)
+	}
+}
+
+func sameGrant(a, b mutation.Grant) bool {
+	return a.Kind == b.Kind && a.Schema == b.Schema && a.Table == b.Table && a.Privilege == b.Privilege &&
+		slices.Equal(a.Columns, b.Columns) && a.Trigger == b.Trigger && a.RetiredBy == b.RetiredBy
 }
