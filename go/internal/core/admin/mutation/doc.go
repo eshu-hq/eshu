@@ -11,11 +11,14 @@
 // least-privilege proof, and nothing else. Today that is
 // WorkflowRetireUnclaimed, mounted by MountWorkflowRetireUnclaimed;
 // CollectorFailuresAcknowledge, mounted by
-// MountCollectorFailuresAcknowledge; Replay, mounted by MountReplay; and
-// Reopen, mounted by MountReopen. Replay and Reopen claim the request's
-// idempotency_key on the shared admin_replay_requests ledger, so both
-// manifests carry its rows and a key one of them used answers 409 on the
-// other.
+// MountCollectorFailuresAcknowledge; Replay, mounted by MountReplay;
+// Reopen, mounted by MountReopen; Refinalize, mounted by MountRefinalize;
+// and RecoverGenerations, mounted by MountRecoverGenerations. Replay, Reopen
+// and RecoverGenerations claim the request's idempotency_key on the shared
+// admin_replay_requests ledger, so their manifests carry its rows and a key
+// one of them used answers 409 on the others. Refinalize and
+// RecoverGenerations run core's one refinalize transaction; Refinalize
+// claims no key and appends no audit event.
 // AuditAppendGrants is the manifest of the separate audit role that appends
 // governance audit events; no operation role holds anything on the audit
 // table, and the audit role holds nothing else except SchemaProbeGrants.
@@ -31,7 +34,11 @@
 // manifest is CollectorFailureReadGrants, cannot read actor_id_hash.
 //
 // A Grant is one privilege on one object. Table rows are column-level and
-// must name columns; schema rows grant USAGE only. Grant.Statement renders a
+// must name columns, except a PrivilegeDelete row, which must name none
+// because PostgreSQL grants DELETE only on a whole table; schema rows grant
+// USAGE only. Table-level DELETE is also what lets core's refinalize take its
+// claim fence, LOCK TABLE fact_work_items IN EXCLUSIVE MODE: no column
+// privilege satisfies LOCK TABLE. Grant.Statement renders a
 // row as GRANT text with quoted identifiers. The package runs no GRANT, no
 // DDL and no write, and creates no role: the host's role provisioning
 // applies the statements. Its only SQL is the schema probe's three fixed
@@ -40,7 +47,8 @@
 // A manifest covers more than the operation's own statements. PostgreSQL
 // checks privileges for SECURITY INVOKER trigger functions as the calling
 // role, so every INSERT or UPDATE trigger on a table the operation writes
-// adds the rows its body needs; Grant.Trigger names that trigger. A write
+// adds the rows its body needs, and so does every DELETE trigger on a table
+// it deletes from; Grant.Trigger names that trigger. A write
 // trigger that needs no privilege carries no row: a SECURITY DEFINER
 // function, an UPDATE OF list the manifest cannot update, a WHEN clause the
 // operation cannot satisfy, or a body that only assigns NEW. The live proof
@@ -58,7 +66,9 @@
 //
 // Mounts compose core's admin handler and guard unchanged. A nil mux is an
 // error. A nil Deps.DB still mounts the route, which then answers 503 to a
-// shared principal; a missing or non-shared auth context is refused by the
+// shared principal ("admin store not configured", or "recovery handler not
+// configured" on the two refinalize routes); a missing or non-shared auth
+// context is refused by the
 // guard before any SQL or audit append. A nil Deps.Audit turns audit off, as
 // in core; a typed-nil appender pointer panics at request time. A missing
 // grant at request time surfaces as core's 500. The retire then changes no
@@ -76,7 +86,8 @@
 // of only those columns, and the migration ledger holds every migration
 // the library embeds. It runs in one read-only, repeatable-read
 // transaction that it rolls back, uses only the OID forms of
-// has_schema_privilege and has_column_privilege, and reads the ledger only
+// has_schema_privilege, has_column_privilege and has_table_privilege (for
+// DELETE rows), and reads the ledger only
 // when the catalog shows the role can. SchemaReport.Verdict is
 // SchemaIncompatible for any missing or wrong object, privilege or
 // embedded migration, SchemaUnknown when only the ledger holds a change
@@ -88,7 +99,8 @@
 // No-observability-change: the package adds no metric, span, or log key.
 // ProbeSchema logs nothing and returns its report as data.
 // The stores' existing counters and log lines (the retire counter, the
-// acknowledgement outcome counter, the reducer requeue counter) and the
-// handler's superseded-generation fence counter reach the host through
+// acknowledgement outcome counter, the reducer requeue counter, the
+// recovery delta-active counter) and the handlers' superseded-generation
+// fence and recovery skipped-scope counters reach the host through
 // Deps.Instruments.
 package mutation

@@ -21,22 +21,26 @@ scaffold keys each pool by the same operation name this package uses.
   `Grant.Statement` and applies it. The only SQL is the schema probe's three
   fixed read-only statements in `probe_read.go`.
 - Nothing under `go/internal/query` imports this package.
-  `go/coreserve` re-exports every name in the table below as an identity
-  alias or a one-line forwarder, so a host outside this module reaches it
-  through that nested module's tagged surface.
+  `go/coreserve` re-exports the names in the table below as identity aliases
+  or one-line forwarders, so a host outside this module reaches them through
+  that nested module's tagged surface. `PrivilegeDelete`, `Refinalize`,
+  `MountRefinalize`, `RecoverGenerations` and `MountRecoverGenerations` reach
+  it only after `go/coreserve` re-pins this module past them.
 
 ## Exported surface
 
 | Name | What it is |
 | --- | --- |
 | `Deps` | `DB` (the operation's writer pool), `Audit` (the audit appender), `Instruments` |
-| `Grant`, `Privilege`, `ObjectKind` | One privilege on one object; `Grant.Statement` renders it |
+| `Grant`, `Privilege`, `ObjectKind` | One privilege on one object; `Grant.Statement` renders it. `PrivilegeDelete` is the one table-level privilege |
 | `Operation`, `OperationID`, `Operations` | The registry of operations with a live least-privilege proof |
 | `WorkflowRetireUnclaimed`, `MountWorkflowRetireUnclaimed` | The never-claimed work item retirement (eshu-hq/eshu-api#336) |
 | `CollectorFailuresAcknowledge`, `MountCollectorFailuresAcknowledge` | The collector terminal-failure acknowledgement (eshu-hq/eshu-api#320) |
 | `NewCollectorFailureReader`, `CollectorFailureReadGrants` | The read-only store of the two collector-failure reads (#321, #322) and its role's manifest |
 | `Replay`, `MountReplay` | The terminal fact work item replay (eshu-hq/eshu-api#331) |
 | `Reopen`, `MountReopen` | The completed reducer and shared-projection work reopen (eshu-hq/eshu-api#330) |
+| `Refinalize`, `MountRefinalize` | The scope projection re-enqueue and rebuild reset (eshu-hq/eshu-api#328) |
+| `RecoverGenerations`, `MountRecoverGenerations` | The wedged-generation recovery over the same transaction, with the shared ledger (eshu-hq/eshu-api#327) |
 | `AuditAppendGrants` | The manifest of the separate audit role |
 | `ProbeSchema`, `SchemaProbeGrants`, `ErrSchemaProbeInput` | The read-only schema probe and the rows every probed role also holds |
 | `SchemaReport`, `SchemaFinding`, `SchemaVerdict`, `SchemaFindingKind` | The probe's result, as data |
@@ -50,6 +54,12 @@ All rows are in schema `public`. A row with a trigger exists because that
 SECURITY INVOKER trigger function runs as the operation's role. A write
 trigger that needs no privilege has no row; the live proof checks why
 against the catalog (see [Write triggers](#write-triggers)).
+
+Table rows are column-level, with one exception. PostgreSQL has no
+column-level DELETE, so a DELETE row names the table and no columns and
+renders as `GRANT DELETE ON TABLE "public"."t" TO "role"`. Only the
+refinalize and recover_generations manifests hold one, and only on the three
+tables core's refinalize transaction deletes from.
 
 `workflow_retire_unclaimed` (POST `/api/v0/admin/workflow-retire-unclaimed`,
 audits):
@@ -144,10 +154,49 @@ nil, so apilib's nil-store 503 applies. The host owns any standby check.
 | `shared_projection_acceptance` | SELECT | `acceptance_unit_id`, `scope_id`, `source_run_id`, `updated_at` | the accepted-unit join |
 | `admin_replay_requests` | INSERT, SELECT, UPDATE | the [ledger rows](#shared-ledger-rows) | the key claim, duplicate read and finalize |
 
+`refinalize` (POST `/api/v0/admin/refinalize`, no audit) runs core's
+refinalize transaction (`storage/postgres` `RecoveryStore`, through
+`query.NewCoreAdminRecovery`):
+
+| Object | Privilege | Columns | Needed by |
+| --- | --- | --- | --- |
+| schema `public` | USAGE | | every statement |
+| `ingestion_scopes` | SELECT | `active_generation_id`, `scope_id`, `status` | the affected-generation read |
+| `scope_generations` | SELECT | `generation_id`, `ingested_at`, `is_delta`, `scope_id`, `status` | the affected-generation read |
+| `fact_work_items` | SELECT | `claim_until`, `generation_id`, `reopened_at`, `scope_id`, `stage`, `status`, `updated_at`, `visible_at`, `work_item_id` | the drain count and sample, the upsert's conflict target, `EXCLUDED` reads and RETURNING, the delete predicate, the retirement guard |
+| `fact_work_items` | INSERT | `admission_wait_attempts`, `attempt_count`, `claim_until`, `created_at`, `domain`, `failure_class`, `failure_details`, `failure_message`, `generation_id`, `last_attempt_at`, `lease_owner`, `next_attempt_at`, `payload`, `scope_id`, `source_paced_waits`, `stage`, `status`, `updated_at`, `visible_at`, `work_item_id` | the projector re-enqueue |
+| `fact_work_items` | UPDATE | `admission_wait_attempts`, `attempt_count`, `claim_until`, `failure_class`, `failure_details`, `failure_message`, `lease_owner`, `reopened_at`, `replay_attempt_baseline`, `source_paced_waits`, `status`, `updated_at`, `visible_at` | the re-enqueue's `DO UPDATE` |
+| `fact_work_items` | DELETE (table) | | the claim fence `LOCK TABLE ... IN EXCLUSIVE MODE` and the succeeded-reducer delete |
+| `repository_reindex_requests` | INSERT | `requested_at`, `scope_id` | the reindex watermark for a delta-active git default-branch scope |
+| `repository_reindex_requests` | SELECT | `requested_at`, `scope_id` | the watermark's conflict target, `GREATEST` and RETURNING |
+| `repository_reindex_requests` | UPDATE | `requested_at` | the watermark's `DO UPDATE` |
+| `shared_projection_intents` | SELECT | `completed_at`, `generation_id`, `scope_id` | the intent reopen predicate |
+| `shared_projection_intents` | UPDATE | `completed_at`, `reopened_at` | the intent reopen |
+| `graph_projection_phase_state` | SELECT | `generation_id`, `keyspace`, `scope_id` | the phase delete predicate |
+| `graph_projection_phase_state` | DELETE (table) | | the phase delete, which spares `cross_repo_evidence` |
+| `shared_projection_acceptance` | SELECT | `generation_id`, `scope_id` | the acceptance delete predicate |
+| `shared_projection_acceptance` | DELETE (table) | | the acceptance delete |
+| `relationship_generations` | SELECT | `generation_id`, `scope`, `status` | the retirement predicate |
+| `relationship_generations` | UPDATE | `status` | the retirement |
+
+There is no advisory lock on this path. The fence is the table lock, and no
+column privilege satisfies `LOCK TABLE` in any mode (measured: column
+SELECT, INSERT and UPDATE are refused in EXCLUSIVE, ROW EXCLUSIVE and ACCESS
+SHARE mode; table DELETE allows every mode). A filtered `DELETE` also needs
+SELECT on its predicate columns. `set_config('lock_timeout', ..., true)`
+needs no grant. 73 units, each measured necessary under
+`force_generic_plan`. `all_scopes` drops a predicate and needs nothing more.
+
+`recover_generations` (POST `/api/v0/admin/recover-generations`, audits) is
+the refinalize manifest followed by the three [ledger rows](#shared-ledger-rows):
+21 rows, 86 units, each measured necessary. The handler claims the key,
+runs the same transaction, and finalizes the key as separate statements. It
+uses its own role and pool; the refinalize role holds no ledger row.
+
 ### Shared ledger rows
 
-Replay and reopen both claim the body `idempotency_key` on
-`admin_replay_requests`, so both manifests end with the same three rows:
+Replay, reopen and recover_generations claim the body `idempotency_key` on
+`admin_replay_requests`, so their manifests end with the same three rows:
 
 | Privilege | Columns |
 | --- | --- |
@@ -156,33 +205,45 @@ Replay and reopen both claim the body `idempotency_key` on
 | UPDATE | `completed_at`, `replayed_count`, `status`, `work_item_ids` |
 
 `replayed_count`, `request_fingerprint` and `work_item_ids` are read only
-when a key already exists (the duplicate read).
+when a key already exists (the duplicate read). recover_generations stores
+its scope ids in `work_item_ids` and its enqueued count in `replayed_count`.
 
 ### Write triggers
 
-Neither replay nor reopen needs a trigger row. The live proofs list every
-UPDATE trigger on a table the manifest updates and every INSERT trigger on
-a table it inserts into, and require each one to be named by a
-`Grant.Trigger` row or to carry an exemption the catalog confirms:
+No replay, reopen, refinalize or recover_generations row is a trigger row.
+The live proofs list every UPDATE trigger on a table the manifest updates,
+every INSERT trigger on a table it inserts into, and every DELETE trigger
+on a table it deletes from, and require each one to be named by a
+`Grant.Trigger` row or to carry an exemption the catalog confirms. A
+`columns` exemption never covers a trigger reached through INSERT or
+DELETE. Refinalize and recover_generations share one set (column R):
 
-| Trigger | Replay | Reopen | Why no row |
-| --- | --- | --- | --- |
-| `fact_work_items_container_image_identity_claim_epoch_advance` | columns | columns | `UPDATE OF last_attempt_at, container_image_identity_claim_epoch`, which neither manifest updates |
-| `fact_work_items_cross_scope_completion` | when | when | needs `old.status` claimed or running |
-| `fact_work_items_enforce_cross_scope_required_replay` | when | when | needs `old.status` claimed or running |
-| `fact_work_items_enforce_provenance_edge_identity_upgrade` | when | when | needs `old.status` claimed or running |
-| `fact_work_items_require_provenance_edge_identity_update` | fires | when | the body only sets `NEW.provenance_edge_identity_upgrade_required`; reopen's domains are outside its list |
-| `ingestion_scopes_advisory_catalog_dirty_capture` | | columns | `UPDATE OF active_generation_id` (it also fires on INSERT and DELETE, which reopen never runs) |
-| `ingestion_scopes_container_image_identity_state_reset` | | columns | `UPDATE OF active_generation_id` |
-| `ingestion_scopes_winners_dirty_capture` | | columns | `UPDATE OF active_generation_id` |
-| `scanner_advisory_scope_authority_epoch` | | definer | SECURITY DEFINER |
+| Trigger | Replay | Reopen | R | Why no row |
+| --- | --- | --- | --- | --- |
+| `fact_work_items_container_image_identity_claim_epoch_advance` | columns | columns | columns | `UPDATE OF last_attempt_at, container_image_identity_claim_epoch`, which no manifest updates |
+| `fact_work_items_cross_scope_completion` | when | when | when | needs `old.status` claimed or running |
+| `fact_work_items_enforce_cross_scope_required_replay` | when | when | when | needs `old.status` claimed or running |
+| `fact_work_items_enforce_provenance_edge_identity_upgrade` | when | when | when | needs `old.status` claimed or running |
+| `fact_work_items_require_provenance_edge_identity_update` | fires | when | when | the body only sets `NEW.provenance_edge_identity_upgrade_required`; reopen's domains are outside its list; refinalize updates only a projector row |
+| `fact_work_items_require_provenance_edge_identity_insert` | | | when | needs a reducer row; refinalize inserts stage `projector`, domain `source_local` |
+| `ingestion_scopes_advisory_catalog_dirty_capture` | | columns | | `UPDATE OF active_generation_id` (it also fires on INSERT and DELETE, which reopen never runs) |
+| `ingestion_scopes_container_image_identity_state_reset` | | columns | | `UPDATE OF active_generation_id` |
+| `ingestion_scopes_winners_dirty_capture` | | columns | | `UPDATE OF active_generation_id` |
+| `scanner_advisory_scope_authority_epoch` | | definer | | SECURITY DEFINER |
 
 `when` and `fires` pin the exact `pg_get_triggerdef` text, and `fires`
 also pins the SHA-256 of `prosrc` (`sha256`, not `md5`, which FIPS builds
 reject). The replay seed proves the provenance trigger
 fires on both provenance domains. `admin_replay_requests`,
-`fact_replay_events` and `shared_projection_intents` have no write
-triggers.
+`fact_replay_events`, `shared_projection_intents`,
+`graph_projection_phase_state`, `shared_projection_acceptance`,
+`relationship_generations` and `repository_reindex_requests` have no write
+triggers, and `fact_work_items` has no DELETE trigger.
+
+The succeeded-reducer delete cascades into the seven `ON DELETE CASCADE`
+children of `fact_work_items` (`fact_replay_events` and
+`fact_work_item_leases` among them). They need no grant: the cascade runs
+as the child table's owner, and none of them has a user trigger.
 
 Audit append (the separate audit role):
 
@@ -214,8 +275,10 @@ It checks the manifest plus those rows:
   column exists with the canonical type in `shapes_generated.go`
   (`namespace.typname`, plus `/typmod=N` when a modifier is set). Extra
   columns are ignored.
-- The role holds each granted privilege on each named column. A superuser
-  or a table-level grant passes: the probe proves sufficiency, not
+- The role holds each granted privilege on each named column, and DELETE
+  on each table a DELETE row names; a missing DELETE is a
+  `privilege_missing` finding with `Relation` set and `Column` empty. A
+  superuser or a table-level grant passes: the probe proves sufficiency, not
   minimality.
 - For an INSERT row, no other column of the table is NOT NULL without a
   default, identity or generation.
@@ -242,8 +305,9 @@ count every migration of their kind, past the cap.
 
 The probe runs at most three fixed SELECT statements in one transaction
 opened read-only at repeatable read and always rolled back. It reads
-privileges through the OID forms of `has_schema_privilege` and
-`has_column_privilege` over `pg_namespace`, `pg_class` and `pg_attribute`.
+privileges through the OID forms of `has_schema_privilege`,
+`has_column_privilege` and `has_table_privilege` over `pg_namespace`,
+`pg_class` and `pg_attribute`.
 The name forms resolve through the schema and raise SQLSTATE 42501 for a role
 without USAGE. It reads the ledger only when the catalog shows the role can,
 so a missing grant is a finding, never a permission error. Input it refuses
@@ -271,8 +335,9 @@ go test -count=1 -run TestRelationShapesRegenerateLive ./internal/core/admin/mut
 ## Operational behavior
 
 - A nil `Deps.DB` still mounts the route. A shared principal then gets
-  core's 503 "admin store not configured", so a host never falls through to
-  a relay by accident.
+  core's 503, so a host never falls through to a relay by accident: "admin
+  store not configured", or "recovery handler not configured" on refinalize
+  and recover-generations (refinalize checks `scope_ids` first).
 - The guard answers 503 when the request carries no auth context and 403 for
   a scoped token, a browser session, or a shared context without all
   scopes. Neither path runs SQL or appends audit.
@@ -303,8 +368,43 @@ go test -count=1 -run TestRelationShapesRegenerateLive ./internal/core/admin/mut
 - The trigger function `mark_scanner_image_target_attempt` has no pinned
   search path, and every store statement names its tables unqualified. A
   writer or reader pool must keep `search_path` at `public`.
-- Replay and reopen share `admin_replay_requests`. A key either one used
-  answers 409 on the other, and ledger rows never expire.
+- Replay, reopen and recover_generations share `admin_replay_requests`. A
+  key one of them used answers 409 on the others, and ledger rows never
+  expire. Refinalize claims no key and appends no audit event; a second run
+  over the same scopes converges (zero deletes, reopens and retirements).
+- A refinalize missing any grant answers 500 "refinalize failed" and its
+  transaction rolls back: nothing changes and nothing is audited. A fence
+  that cannot be taken within core's 30 s admission budget answers 409
+  `blocked/claim_fence_busy`. The recover_generations outcomes, as the live
+  proof checks:
+
+  | Stage denied | Answer | Audit | Durable state |
+  | --- | --- | --- | --- |
+  | Claim | 500 | none | nothing written |
+  | Refinalize | 500 "recover-generations failed" | none | rolled back; key `in_progress`, a retry answers 409 |
+  | Finalize | 500 "recover-generations applied but recording its idempotency outcome failed" | none | rebuild committed; key `in_progress` |
+  | Duplicate read | first 200, same-key retry 500 | `recover_generations_accepted_partial` (or `_accepted`) for the first | rebuild and completed ledger row |
+
+  Its audit reasons are `recover_generations_refused_missing_reason`,
+  `recover_generations_refused_missing_idempotency_key`,
+  `recover_generations_refused_unauthorized` (unreachable behind the guard),
+  `recover_generations_idempotency_key_reused`,
+  `recover_generations_idempotent_replay`, `recover_generations_accepted` and
+  `recover_generations_accepted_partial` (some scopes skipped).
+- The refinalize and recover_generations roles hold more than their
+  statements need, because the minimum for core's unchanged SQL is
+  table-level DELETE on `fact_work_items`, `graph_projection_phase_state`
+  and `shared_projection_acceptance`. Such a role can take any lock mode up
+  to ACCESS EXCLUSIVE on those tables, delete any of their rows (cascading
+  into the seven children of `fact_work_items`), insert `fact_work_items`
+  rows over 20 columns, update 13 columns of any work item, supersede any
+  relationship generation and write reindex watermarks. Enabling it is the
+  host owner's decision; narrowing it needs a core change.
+- The transaction holds one pooled connection for its whole run, including
+  core's reducer drain (up to 5 minutes while a refinalized generation has a
+  live reducer lease), and holds `fact_work_items` in EXCLUSIVE mode from the
+  fence to commit, which blocks every other writer of that table. Size the
+  pool and the route deadline for that.
 - A misprovisioned replay role can fail after the requeue: a missing
   `fact_replay_events` grant answers 500 with the rows already pending, no
   event, and the key stuck `in_progress`, so a retry answers 409. A missing
@@ -319,14 +419,17 @@ go test -count=1 -run TestRelationShapesRegenerateLive ./internal/core/admin/mut
 - The reopen role can write `ingestion_scopes.ingested_at`; it needs that
   only for the fence's row lock. Such a write would also fire the
   SECURITY DEFINER `scanner_advisory_scope_authority_epoch` trigger.
-- No replay or reopen manifest row depends on the plan mode; the proofs
-  still run sufficiency in all three modes.
+- No replay, reopen, refinalize or recover_generations manifest row depends
+  on the plan mode; the proofs still run sufficiency in all three modes.
 - No new metric, span, or log key. The retire counter
   `eshu_dp_workflow_unclaimed_retired_total`, the acknowledgement outcome
   counter, the reducer requeue counter `eshu_dp_reducer_requeue_total`
   (reasons `admin_replay`, `admin_reopen`) and their log lines come from
   core's stores; the replay handler's
-  `eshu_dp_superseded_generation_fence_total` comes from the handler. All
+  `eshu_dp_superseded_generation_fence_total` comes from the handler. The
+  refinalize and recover-generations handler's
+  `eshu_dp_recovery_scopes_skipped_total` and the recovery store's
+  `eshu_dp_recovery_delta_active_scopes_total` come from core too. All
   reach the host through `Deps.Instruments`.
 
 ## Adding an operation

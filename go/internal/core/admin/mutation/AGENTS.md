@@ -8,10 +8,11 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 1. `doc.go` — package contract.
 2. `grant.go` — the `Grant` row and what `Grant.Statement` refuses.
 3. `operation.go` — the registry.
-4. `retire_unclaimed.go`, `acknowledge.go`, `replay.go`, `reopen.go` — the
-   mounts and their manifests; `replay_ledger.go` — the
-   `admin_replay_requests` rows replay and reopen share; `reader.go` — the
-   collector-failure reader and its manifest.
+4. `retire_unclaimed.go`, `acknowledge.go`, `replay.go`, `reopen.go`,
+   `refinalize.go`, `recover_generations.go` — the mounts and their
+   manifests; `replay_ledger.go` — the `admin_replay_requests` rows replay,
+   reopen and recover_generations share; `reader.go` — the collector-failure
+   reader and its manifest.
 5. `probe.go`, `probe_read.go`, `probe_evaluate.go` — the schema probe:
    surface, its only SQL, and the pure evaluation.
 6. `go/internal/query/admin/mutation_mounts.go` — the guarded mounts this
@@ -23,9 +24,22 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 
 - **One privilege per row.** Merge columns into the row for that object and
   privilege; never split one privilege across rows.
-- **Column-level on tables.** `Grant.Statement` refuses a table row without
-  columns. On `collector_instances` and `workflow_work_items` no role may
-  read `configuration`, `last_failure_message` or `last_failure_status_code`.
+- **Column-level on tables.** `Grant.Statement` refuses a SELECT, INSERT or
+  UPDATE table row without columns. On `collector_instances` and
+  `workflow_work_items` no role may read `configuration`,
+  `last_failure_message` or `last_failure_status_code`.
+- **DELETE rows are whole-table, name no columns, and exist only where
+  core's statement deletes.** PostgreSQL has no column DELETE, so
+  `Grant.Statement` refuses a DELETE row with columns.
+  `TestDeleteRowsOnlyWhereCoreDeletes` pins DELETE to refinalize and
+  recover_generations on `fact_work_items`, `graph_projection_phase_state`
+  and `shared_projection_acceptance`. Never add UPDATE, TRUNCATE, MAINTAIN
+  or another table-level privilege to authorize a lock.
+- **The refinalize fence is a table lock.** Core's claim fence is
+  `LOCK TABLE fact_work_items IN EXCLUSIVE MODE`; no advisory lock exists on
+  the path. Only the table-level DELETE row lets the role take it. Do not
+  replace it with a SECURITY DEFINER helper or a rewrite of core's SQL here:
+  that is a core change and an owner decision.
 - **Separate audit role.** No operation manifest touches
   `governance_audit_events`; the audit manifest touches nothing else.
 - **No configuration, ever.** The acknowledge mount and the reader use
@@ -72,15 +86,20 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   attempt trigger's rows look unneeded.
 - **Account for triggers.** A new INSERT or UPDATE trigger on a table a
   manifest writes turns the trigger-accounting test red. Reassess the
-  manifest; do not edit the expected set by hand. Replay and reopen use
-  `requireWriteTriggersAccounted`, which also covers INSERT triggers and
-  takes catalog-checked exemptions (definer, columns, when, fires) for
-  triggers that need no privilege. Change a pinned trigger text or body
+  manifest; do not edit the expected set by hand. Replay, reopen,
+  refinalize and recover_generations use `requireWriteTriggersAccounted`,
+  which also covers INSERT triggers, and DELETE triggers for a DELETE row,
+  and takes catalog-checked exemptions (definer, columns, when, fires) for
+  triggers that need no privilege. A columns exemption never covers a
+  trigger reached through INSERT or DELETE. Change a pinned trigger text or body
   hash only after reassessing the manifest against the new definition.
-- **The ledger rows are shared.** Replay and reopen append the same
-  `replayLedgerGrants`. Change them in one place, and only with both live
-  proofs green; the necessity scenario must claim one key twice, because
+- **The ledger rows are shared.** Replay, reopen and recover_generations
+  append the same `replayLedgerGrants`. Change them in one place, and only
+  with all three live proofs green; the necessity scenario must claim one key twice, because
   three SELECT units serve only the duplicate read.
+- **Two refinalize roles.** recover_generations is
+  `slices.Concat(refinalizeGrants, replayLedgerGrants)`; never append onto
+  `refinalizeGrants` in place. The refinalize role holds no ledger row.
 - **The reopen fence column is `ingested_at`.** The rollover fence's
   `FOR UPDATE` needs UPDATE on one `ingestion_scopes` column. Never widen
   it, and never pick `active_generation_id`.
@@ -108,8 +127,8 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 
 ## Anti-patterns
 
-- A table-level grant, or "grant what the core writer has", to make a test
-  pass.
+- A table-level grant other than a DELETE row core's statement needs, or
+  "grant what the core writer has", to make a test pass.
 - Adding a registry row for an operation that has no live proof yet.
 - Injecting the shared auth context inside a mount. The host authenticates
   and injects it.
@@ -130,8 +149,8 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
   trigger row that only a generic plan needs. Fix: compare the role's grants
   with the manifest, for example with `has_column_privilege`.
 - Symptom: the trigger-accounting test fails after a migration. Cause: a new
-  INSERT or UPDATE trigger on a written table, or a changed trigger a
-  replay or reopen exemption pins. Fix: find what its function reads and
+  INSERT, UPDATE or DELETE trigger on a written table, or a changed trigger
+  an exemption pins. Fix: find what its function reads and
   writes, add rows under live proof, or re-justify the exemption against
   the new text.
 - Symptom: the shape coverage test in shapes_test.go or
