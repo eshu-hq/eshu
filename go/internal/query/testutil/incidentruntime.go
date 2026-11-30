@@ -232,6 +232,7 @@ func IncidentRuntimeAnswers(links int, opts IncidentRuntimeOptions) []RoutedQuer
 		},
 		{
 			QueryContains: IncidentPullRequestQueryFragment,
+			Admit:         reviewGrantAdmitsUnscopedOnly,
 			Columns: []string{
 				"trigger_id", "provider", "repository_full_name", "target_sha",
 				"pull_request_number", "pull_request_url", "pull_request_title",
@@ -243,6 +244,7 @@ func IncidentRuntimeAnswers(links int, opts IncidentRuntimeOptions) []RoutedQuer
 		},
 		{
 			QueryContains: IncidentWorkItemQueryFragment,
+			Admit:         reviewGrantAdmitsUnscopedOnly,
 			Columns:       factColumns,
 			Rows: [][]driver.Value{{
 				"work-item-fact", "jira:cloud:secret", "generation-wi", "reported",
@@ -371,6 +373,20 @@ func arrayAdmits(args []driver.Value, index int, id string) bool {
 	}
 	contains, empty := GrantArrayContains(args[index], id)
 	return empty || contains
+}
+
+// reviewGrantAdmitsUnscopedOnly models the review-stage grant bridge in the
+// routed fake: this fixture seeds no repository fact or external link that
+// could authorize a scoped row, so only the unscoped empty-grant call reads.
+// A scoped call binds non-empty grant arrays and reads nothing here; the
+// live tests prove the granted path against real Postgres.
+func reviewGrantAdmitsUnscopedOnly(args []driver.Value) bool {
+	if len(args) <= 3 {
+		return false
+	}
+	_, reposEmpty := GrantArrayContains(args[2], "")
+	_, scopesEmpty := GrantArrayContains(args[3], "")
+	return reposEmpty && scopesEmpty
 }
 
 func firstNonEmptyFixture(value, fallback string) string {
