@@ -6,10 +6,12 @@ package query //nolint:dirgate // S2 root alias shim for #6060: type aliases and
 import (
 	"database/sql"
 
+	"github.com/eshu-hq/eshu/go/internal/query/cicd"
 	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/incident/model"
 	"github.com/eshu-hq/eshu/go/internal/query/incident/store"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // incident_alias.go is the root alias shim for the incident-context handler
@@ -168,6 +170,21 @@ func NewPostgresIncidentContextStore(db *sql.DB) PostgresIncidentContextStore {
 		WithCatalog(service.NewPostgresServiceCatalogCorrelationStore(db)).
 		WithCICD(NewPostgresCICDRunCorrelationStore(db)).
 		WithImages(NewPostgresContainerImageIdentityStore(db))
+}
+
+// NewPostgresIncidentContextStoreWithReadStore creates the incident-context
+// store the API wirings serve (#11848): the guarded read port behind the
+// anchor, timeline, routing and review reads, plus the service-catalog,
+// CI/CD run correlation and container image identity sub-stores the runtime
+// evidence reads, all over that same reader. A store built with
+// store.NewStoreWithReadStore alone has no sub-stores, so an incident whose
+// service URL matches exactly one catalog operational link fails its
+// runtime read with a required-store error.
+func NewPostgresIncidentContextStoreWithReadStore(reader db.Queryer) PostgresIncidentContextStore {
+	return store.NewStoreWithReadStore(reader).
+		WithCatalog(service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader)).
+		WithCICD(cicd.NewPostgresRunCorrelationStoreWithReadStore(reader)).
+		WithImages(NewPostgresContainerImageIdentityStoreWithReadStore(reader))
 }
 
 // PostgresIncidentRepositoryAuthorizer resolves an incident's durable owning

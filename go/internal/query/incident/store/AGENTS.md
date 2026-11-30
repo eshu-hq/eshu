@@ -40,8 +40,12 @@ every old exported spelling for staying callers.
 
 ## Reader access
 
-API/MCP business wiring uses `NewStoreWithReadStore` and
-`NewPostgresIncidentRepositoryAuthorizerWithReadStore` with `db.Queryer`.
+API/MCP business wiring uses the query root's
+`NewPostgresIncidentContextStoreWithReadStore` (which calls
+`NewStoreWithReadStore` and attaches the catalog, CI/CD, and image ports over
+the same reader) and `NewPostgresIncidentRepositoryAuthorizerWithReadStore`
+with `db.Queryer`. A bare `NewStoreWithReadStore` in a wiring answers 500 for
+any incident with exactly one catalog operational link (#11848).
 Every direct incident SQL read uses the selected reader; injected catalog,
 CI/CD, and image ports must use the same guarded read boundary. A guard error
 propagates; never retry it on the writer. Legacy constructors remain compatible.

@@ -23,7 +23,8 @@ The response types live in `incident/model/`, the query text in
 `incident/sql/`, the HTTP surface in `incident/`. The service-catalog,
 CI/CD run, and container image sub-reads behind the runtime evidence arrive
 as injected ports (`WithCatalog`, `WithCICD`, `WithImages`); the query
-root's `NewPostgresIncidentContextStore` forwarder builds the production
+root's `NewPostgresIncidentContextStoreWithReadStore` forwarder (the API
+wirings) and its `*sql.DB` twin `NewPostgresIncidentContextStore` build the production
 concretes, and a nil port fails its read loudly instead of thinning the
 evidence path silently.
 

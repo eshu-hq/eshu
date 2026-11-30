@@ -245,10 +245,11 @@ func newObservabilityCoverageHandler(reader db.ReadStore, contentReader query.Co
 }
 
 // newIncidentHandler builds the incident read handler over the Postgres incident
-// context store and the repository authorizer that gates incident access.
+// context store (with its catalog, CI/CD and image sub-stores, #11848) and the
+// repository authorizer that gates incident access.
 func newIncidentHandler(reader db.ReadStore, profile query.QueryProfile) *query.IncidentHandler {
 	return &query.IncidentHandler{
-		Context:    store.NewStoreWithReadStore(reader),
+		Context:    query.NewPostgresIncidentContextStoreWithReadStore(reader),
 		Authorizer: store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),
 		Profile:    profile,
 	}

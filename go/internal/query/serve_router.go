@@ -397,7 +397,7 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		router.SupplyChain.AdvisoryCatalog = catalogStore
 	}
 	router.Incident = &IncidentHandler{
-		Context:    store.NewStoreWithReadStore(reader),
+		Context:    NewPostgresIncidentContextStoreWithReadStore(reader),
 		Authorizer: store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),
 		Profile:    profile,
 	}
