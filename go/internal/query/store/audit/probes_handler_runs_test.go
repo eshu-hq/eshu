@@ -30,6 +30,7 @@ type probeRun struct {
 	answers    []audit.Answer
 	graphReads []audit.GraphRead
 	routes     []string
+	statuses   []routeStatus
 	used       audit.Used
 	reads      int
 	found      bool
@@ -45,9 +46,15 @@ func runProbe(p handlerProbe) probeRun {
 	out := probeRun{probe: p}
 	for _, found := range []bool{false, true} {
 		sql, graph := &audit.Recorder{Found: found}, &audit.GraphRecorder{}
-		h := p.run(context.WithValue(context.Background(), routeRecorderKey{}, &out.routes), sql, graph)
+		var statuses []routeStatus
+		ctx := context.WithValue(context.Background(), routeRecorderKey{}, &out.routes)
+		h := p.run(context.WithValue(ctx, statusRecorderKey{}, &statuses), sql, graph)
 		if !found {
 			out.handler = h
+		}
+		for _, s := range statuses {
+			s.found, s.hit = found, graph.Rows != nil
+			out.statuses = append(out.statuses, s)
 		}
 		out.found = found
 		out.statements = append(out.statements, sql.Statements()...)

@@ -44,6 +44,11 @@ type toolReplay struct {
 	served                                    bool
 	// states lists every replay state the request ran in, in order.
 	states []replayState
+	// answers holds the answers the one-row guards fail on (oneRowGuarded),
+	// from every state.
+	answers []audit.Answer
+	// statuses holds the response status of every state that served it.
+	statuses []routeStatus
 }
 
 // toolReplayExemptions names, per capability, a "tool METHOD pattern" key

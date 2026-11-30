@@ -82,8 +82,17 @@ func replayOnce(ctx context.Context, req capturedToolRequest, state replayState,
 		}
 		out.served = true
 		_, out.pattern = mux.Handler(httpReq)
-		mux.ServeHTTP(httptest.NewRecorder(), httpReq)
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, httpReq)
+		status := newRouteStatus(out.pattern, response)
+		status.found, status.hit = state.found, state.hit
+		out.statuses = append(out.statuses, status)
 		break
+	}
+	for _, answer := range sql.Answers() {
+		if oneRowGuarded(answer) {
+			out.answers = append(out.answers, answer)
+		}
 	}
 	out.reads += len(sql.Statements()) + len(graph.Reads())
 	*parts = append(*parts, classifyStatements(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...))
