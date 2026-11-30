@@ -281,6 +281,8 @@ func TestIncidentContextRuntimeQueriesStayBoundedToExplicitEvidence(t *testing.T
 		"fact.payload->>'source_digest' = $1",
 		"fact.payload->>'image_ref' = $2",
 		"fact.payload->>'outcome' IN ('exact', 'derived', 'ambiguous')",
+		"fact.scope_id = ANY($4::text[])",
+		"fact.scope_id = ANY($5::text[])",
 		"LIMIT $3",
 	} {
 		queryText := incidentsql.ListKubernetesCorrelationsByImageQuery
@@ -292,6 +294,8 @@ func TestIncidentContextRuntimeQueriesStayBoundedToExplicitEvidence(t *testing.T
 		"fact.fact_kind = 'reducer_ci_cd_run_correlation'",
 		"fact.payload->>'image_ref' = $1",
 		"fact.payload->>'outcome' IN ('exact', 'derived', 'ambiguous')",
+		"fact.payload->>'repository_id' = ANY($3::text[])",
+		"fact.scope_id = ANY($4::text[])",
 		"LIMIT $2",
 	} {
 		queryText := incidentsql.ListCICDRunCorrelationsByImageRefQuery
