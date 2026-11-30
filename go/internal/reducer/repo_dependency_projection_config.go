@@ -5,6 +5,7 @@ package reducer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -79,6 +80,7 @@ func deployableUnitCanonicalReposReady(
 type RepoDependencyProjectionRunnerConfig struct {
 	LeaseOwner            string
 	PollInterval          time.Duration
+	DeadLetterCooldown    time.Duration
 	LeaseTTL              time.Duration
 	CycleTimeout          time.Duration
 	GraphQuiescenceBudget time.Duration
@@ -93,6 +95,17 @@ func (c RepoDependencyProjectionRunnerConfig) pollInterval() time.Duration {
 		return worker.DefaultPollInterval
 	}
 	return c.PollInterval
+}
+
+func (c RepoDependencyProjectionRunnerConfig) deadLetterCooldown() time.Duration {
+	if c.DeadLetterCooldown > 0 {
+		return c.DeadLetterCooldown
+	}
+	cooldown := c.pollInterval() * 10
+	if cooldown > 30*time.Second {
+		cooldown = 30 * time.Second
+	}
+	return cooldown
 }
 
 func (c RepoDependencyProjectionRunnerConfig) leaseTTL() time.Duration {
@@ -172,14 +185,21 @@ const (
 	// re-checks freshness, skips only if the generation has since retired, and
 	// otherwise fails the cycle closed and counts the anomaly.
 	WorkloadMaterializationReplaySuperseded WorkloadMaterializationReplayOutcome = "superseded"
+	// WorkloadMaterializationReplayDeadLettered means the stable work item is
+	// in status = 'dead_letter' (#11874). On the active generation the
+	// repo-dependency runner defers only the affected acceptance unit without
+	// quarantining the partition lease, so healthy repositories keep projecting.
+	WorkloadMaterializationReplayDeadLettered WorkloadMaterializationReplayOutcome = "dead_lettered"
 	// WorkloadMaterializationReplayNotScheduled means the replay could not be
-	// scheduled for any other reason, such as a dead-lettered stable item.
+	// scheduled for any other reason, such as a failed or missing stable item,
+	// or a replayer without outcome reporting. The runner fails closed and
+	// quarantines the partition lease.
 	WorkloadMaterializationReplayNotScheduled WorkloadMaterializationReplayOutcome = "not_scheduled"
 )
 
 // WorkloadMaterializationOutcomeReplayer is the optional replayer extension
-// that distinguishes a superseded stable work item from other unscheduled
-// outcomes. A replayer without it reports only a boolean.
+// that distinguishes superseded and dead-lettered stable work items from other
+// unscheduled outcomes. A replayer without it reports only a boolean.
 type WorkloadMaterializationOutcomeReplayer interface {
 	ReplayWorkloadMaterializationOutcome(
 		ctx context.Context,
@@ -187,4 +207,107 @@ type WorkloadMaterializationOutcomeReplayer interface {
 		generationID string,
 		entityKey string,
 	) (WorkloadMaterializationReplayOutcome, error)
+}
+
+// WorkloadMaterializationDeadLetterChecker is the optional read-only replayer
+// extension that reports whether a stable workload-materialization work item
+// is already in status = 'dead_letter' without scheduling or mutating the row
+// (#11874).
+type WorkloadMaterializationDeadLetterChecker interface {
+	IsWorkloadMaterializationDeadLettered(
+		ctx context.Context,
+		scopeID string,
+		generationID string,
+		entityKey string,
+	) (bool, error)
+}
+
+// repoDependencyGenerationFreshness answers, for one acceptance-unit cycle,
+// whether a scope generation is still the scope's active generation (#7670).
+// The acceptance row the runner reads is written once and not rewritten when
+// recover-generations retires the generation, so an accepted generation can
+// name a retired one and its workload replay is then nothing to replay.
+//
+// It wraps [GenerationFreshnessCheck], the runtime's own guard: an unknown
+// scope, or a scope with no active generation whose generation row still
+// exists and is not terminal, reads as current (a missing row is retired,
+// #7427), and a newer pending generation reports
+// [reducercontract.GenerationNotYetActiveError], which is not retired because
+// the replay is still owed once it activates. Any other lookup error is
+// returned and fails the cycle closed. Answers are cached per scope generation
+// for this cycle only: the value is built per cycle, so a scope that activates
+// a new generation between cycles is re-checked.
+type repoDependencyGenerationFreshness struct {
+	check GenerationFreshnessCheck
+	cache map[string]bool
+	// skipped records the replay requests already counted as skipped this
+	// cycle, so a RUNS_ON row's fenced and plain request for the same scope,
+	// generation and entity count once.
+	skipped map[string]bool
+}
+
+func (r *RepoDependencyProjectionRunner) newGenerationFreshness() *repoDependencyGenerationFreshness {
+	return &repoDependencyGenerationFreshness{
+		check:   r.GenerationFreshness,
+		cache:   make(map[string]bool),
+		skipped: make(map[string]bool),
+	}
+}
+
+// firstSkip reports whether the request has not yet been counted as skipped
+// this cycle, and marks it counted.
+func (f *repoDependencyGenerationFreshness) firstSkip(request workloadMaterializationReplayRequest) bool {
+	if f == nil {
+		return true
+	}
+	key := request.scopeID + "\x00" + request.generationID + "\x00" + request.entityKey
+	if f.skipped[key] {
+		return false
+	}
+	f.skipped[key] = true
+	return true
+}
+
+// retired reports whether the generation is no longer active, using the cycle
+// cache. A nil check never reports retired, so every request stays on the
+// replayer and fails closed when it cannot be scheduled.
+func (f *repoDependencyGenerationFreshness) retired(
+	ctx context.Context,
+	scopeID, generationID string,
+) (bool, error) {
+	if f == nil || f.check == nil {
+		return false, nil
+	}
+	key := scopeID + "\x00" + generationID
+	if retired, ok := f.cache[key]; ok {
+		return retired, nil
+	}
+	return f.retiredNow(ctx, scopeID, generationID)
+}
+
+// retiredNow runs the check without reading the cache and refreshes the cache
+// with the answer. It re-checks a generation whose replay just reported a
+// superseded or dead-lettered stable item, so a supersede that landed after
+// the first check is not reported as an active-generation anomaly.
+func (f *repoDependencyGenerationFreshness) retiredNow(
+	ctx context.Context,
+	scopeID, generationID string,
+) (bool, error) {
+	if f == nil || f.check == nil {
+		return false, nil
+	}
+	key := scopeID + "\x00" + generationID
+	current, err := f.check(ctx, scopeID, generationID)
+	if err != nil {
+		if errors.Is(err, reducercontract.ErrGenerationNotYetActive) {
+			f.cache[key] = false
+			return false, nil
+		}
+		return false, fmt.Errorf(
+			"check generation freshness for scope %q generation %q for workload materialization replay: %w",
+			scopeID, generationID, err,
+		)
+	}
+	f.cache[key] = !current
+	return !current, nil
 }

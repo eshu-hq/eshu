@@ -340,9 +340,13 @@ repository unit pending; a legacy same-generation phase cannot satisfy it.
 Replaying an older active claim sets the existing cross-scope dirty bit without
 stealing its lease, so its ACK returns the token-bearing work to pending. The
 workload handler publishes the token phase only after graph writes commit.
-Unrelated repository shards continue concurrently. A replay that cannot be
-scheduled, including conflict with a dead-lettered workload item, fails the
-cycle and quarantines its partition lease instead of polling a permanently
+Unrelated repository shards continue concurrently. When an active-generation
+workload item is in `status = 'dead_letter'` (#11874), the runner defers only
+the affected acceptance unit with a per-unit cooldown, leaves its intents
+pending, and releases the partition lease cleanly so healthy repositories keep
+projecting. Any other replay that cannot be scheduled (including a generic
+`NotScheduled` or active-generation `Superseded` outcome) still fails the cycle
+closed and quarantines its partition lease instead of polling a permanently
 closed gate. The readiness block is logged with the acceptance-unit identity
 and remains visible through `BlockedReadiness` plus shared-intent queue
 age/depth.

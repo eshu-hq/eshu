@@ -89,24 +89,35 @@ moving them would push that file over the 500-line cap.
 - **Generation supersession** — `Runtime.execute` calls `GenerationCheck`
   before dispatching to a handler; stale intents return
   `ResultStatusSuperseded` without touching the graph.
-- **A retired generation owes no workload replay (#7670)** — the
+- **A retired generation owes no workload replay (#7670); active-generation dead letters isolate one unit (#11874)** — the
   repo-dependency runner replays `workload_materialization` for every scope
   generation its cycle wrote, and its acceptance row is not rewritten when
   recover-generations retires that generation. `RepoDependencyProjectionRunner`
   builds a per-cycle `GenerationFreshness` cache and skips a replay request
   (plain or RUNS_ON fenced) whose generation is no longer the scope's active
   generation; a retired generation is also not waited on for RUNS_ON readiness.
-  Skips count on `eshu_dp_repo_dependency_replay_skipped_total`. Nothing else
-  is skipped: an unscheduled request on the active generation, including a
-  stable item that `ReducerQueue.ReplayWorkloadMaterializationOutcome` reports
-  `superseded` (plain replay only; counted on
+  Skips count on `eshu_dp_repo_dependency_replay_skipped_total`. When an
+  active-generation target `workload_materialization` row is proven
+  `status = 'dead_letter'` (via the read-only pre-write/selection check
+  `WorkloadMaterializationDeadLetterChecker` or the explicit
+  `WorkloadMaterializationReplayDeadLettered` outcome), the runner defers ONLY
+  that acceptance unit: its intents remain pending, no partition lease
+  quarantine fires, the lease releases cleanly, the anomaly counts on
   `eshu_dp_repo_dependency_generation_anomalies_total` as
-  `superseded_item_on_active_generation`), an unscheduled RUNS_ON fenced replay
-  (the fenced path reports only a boolean, so a superseded item there counts as
-  `unscheduled_fenced_replay_on_active_generation`), a dead-lettered item, and a
-  freshness lookup error all still fail the cycle and quarantine the lease.
-  Rows on a retired accepted generation still project and count as
-  `inactive_accepted_generation`.
+  `dead_lettered_item_on_active_generation` (with a WARN naming
+  `acceptance.unit_id`, `scope_id`, `generation_id`, and `entity_key`), and
+  selection rotates past cooled-down units (widening `ScanLimit` up to 10,000)
+  so healthy repositories keep projecting. If every pending unit in the
+  partition is dead-letter-blocked, the runner releases the lease cleanly and
+  uses bounded poll backoff (up to 5 s). Replaying the dead-lettered item back
+  to `pending` or activating a newer generation unblocks and converges the
+  repository without manual lease intervention. Every other unscheduled active
+  request still fails the cycle closed and quarantines the lease: a superseded
+  stable item (`superseded_item_on_active_generation`), generic
+  `NotScheduled` / `"failed"` / missing items or boolean-only replayers
+  (`unscheduled_fenced_replay_on_active_generation`), and freshness or
+  dead-letter lookup errors. Rows on a retired accepted generation still
+  project and count as `inactive_accepted_generation`.
 - **`deployment_mapping` requires post-Phase-3 reopen** — the domain
   cannot produce `resolved_relationships` until after
   ReopenDeploymentMappingWorkItems runs in the bootstrap pipeline

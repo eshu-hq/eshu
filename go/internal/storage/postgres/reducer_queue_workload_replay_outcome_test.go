@@ -36,7 +36,7 @@ func TestReducerQueueReplayWorkloadMaterializationOutcome(t *testing.T) {
 		{name: "retrying", schedule: [][]any{{false}}, probe: nil, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
 		{name: "succeeded", schedule: [][]any{{true}}, probe: nil, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
 		{name: "superseded", schedule: nil, probe: [][]any{{"superseded"}}, wantOutcome: reducer.WorkloadMaterializationReplaySuperseded},
-		{name: "dead letter", schedule: nil, probe: [][]any{{"dead_letter"}}, wantOutcome: reducer.WorkloadMaterializationReplayNotScheduled},
+		{name: "dead letter", schedule: nil, probe: [][]any{{"dead_letter"}}, wantOutcome: reducer.WorkloadMaterializationReplayDeadLettered},
 		{name: "failed", schedule: nil, probe: [][]any{{"failed"}}, wantOutcome: reducer.WorkloadMaterializationReplayNotScheduled},
 	}
 	for _, tt := range tests {
@@ -152,7 +152,7 @@ func TestReducerQueueReplayStatusQueryReadsStableItemStatus(t *testing.T) {
 // twin of the closed outcome: the RUNS_ON readiness replay reports scheduled,
 // superseded, or not scheduled exactly like the plain path, so the runner can
 // tell a superseded stable item (re-check freshness, #7670) from a
-// dead-lettered one (fail closed). The fenced conflict shape is update miss,
+// dead-lettered one (deferred without quarantine, #11874). The fenced conflict shape is update miss,
 // enqueue conflict, one update retry, then the shared status probe.
 func TestReducerQueueReplayWorkloadMaterializationForFenceOutcome(t *testing.T) {
 	t.Parallel()
@@ -176,7 +176,7 @@ func TestReducerQueueReplayWorkloadMaterializationForFenceOutcome(t *testing.T) 
 		{name: "retrying", schedule: [][]any{{false}}, probe: nil, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
 		{name: "succeeded", schedule: [][]any{{true}}, probe: nil, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
 		{name: "superseded", schedule: nil, probe: [][]any{{"superseded"}}, wantOutcome: reducer.WorkloadMaterializationReplaySuperseded},
-		{name: "dead letter", schedule: nil, probe: [][]any{{"dead_letter"}}, wantOutcome: reducer.WorkloadMaterializationReplayNotScheduled},
+		{name: "dead letter", schedule: nil, probe: [][]any{{"dead_letter"}}, wantOutcome: reducer.WorkloadMaterializationReplayDeadLettered},
 		{name: "failed", schedule: nil, probe: [][]any{{"failed"}}, wantOutcome: reducer.WorkloadMaterializationReplayNotScheduled},
 	}
 	for _, tt := range tests {
@@ -253,4 +253,74 @@ func TestReducerQueueReplayWorkloadMaterializationForFenceOutcomeScheduledByUpda
 	if got := len(db.execs); got != 0 {
 		t.Fatalf("exec count = %d, want 0: an updated row needs no enqueue", got)
 	}
+}
+
+func TestReducerQueueIsWorkloadMaterializationDeadLettered(t *testing.T) {
+	t.Parallel()
+
+	t.Run("dead lettered returns true and pins read-only index predicate", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{1}}}}}
+		queue := ReducerQueue{database: db}
+
+		deadLettered, err := queue.IsWorkloadMaterializationDeadLettered(
+			context.Background(), "scope-1", "gen-1", "repo:service-gha",
+		)
+		if err != nil {
+			t.Fatalf("IsWorkloadMaterializationDeadLettered() error = %v", err)
+		}
+		if !deadLettered {
+			t.Fatal("IsWorkloadMaterializationDeadLettered() = false, want true")
+		}
+		if got := len(db.execs); got != 0 {
+			t.Fatalf("exec count = %d, want 0 for read-only check", got)
+		}
+		if got := len(db.queries); got != 1 {
+			t.Fatalf("query count = %d, want 1", got)
+		}
+		for _, want := range []string{
+			"work_item_id = $1",
+			"scope_id = $2",
+			"generation_id = $3",
+			"stage = 'reducer'",
+			"domain = 'workload_materialization'",
+			"status = 'dead_letter'",
+		} {
+			if !strings.Contains(db.queries[0].query, want) {
+				t.Fatalf("dead-letter query missing %q:\n%s", want, db.queries[0].query)
+			}
+		}
+	})
+
+	t.Run("not dead lettered returns false", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{{}}}
+		queue := ReducerQueue{database: db}
+
+		deadLettered, err := queue.IsWorkloadMaterializationDeadLettered(
+			context.Background(), "scope-1", "gen-1", "repo:service-gha",
+		)
+		if err != nil {
+			t.Fatalf("IsWorkloadMaterializationDeadLettered() error = %v", err)
+		}
+		if deadLettered {
+			t.Fatal("IsWorkloadMaterializationDeadLettered() = true, want false")
+		}
+	})
+
+	t.Run("rejects blank keys", func(t *testing.T) {
+		t.Parallel()
+		queue := ReducerQueue{database: &fakeExecQueryer{}}
+		for _, tc := range []struct {
+			scope, gen, entity string
+		}{
+			{"", "gen-1", "repo:a"},
+			{"scope-1", "", "repo:a"},
+			{"scope-1", "gen-1", ""},
+		} {
+			if _, err := queue.IsWorkloadMaterializationDeadLettered(context.Background(), tc.scope, tc.gen, tc.entity); err == nil {
+				t.Fatalf("IsWorkloadMaterializationDeadLettered(%q,%q,%q) error = nil, want validation error", tc.scope, tc.gen, tc.entity)
+			}
+		}
+	})
 }
