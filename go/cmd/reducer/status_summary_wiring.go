@@ -71,6 +71,14 @@ func withStatusSummaryWriter(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (reducer.Service, error) {
+	maintenanceEnabled, err := loadReducerMaintenanceEnabled(getenv)
+	if err != nil {
+		return reducer.Service{}, err
+	}
+	if !maintenanceEnabled {
+		service.StatusSummaryWriter = nil
+		return service, nil
+	}
 	writer, err := statusSummaryWriterFor(getenv, database, tracer, instruments, logger)
 	if err != nil {
 		return reducer.Service{}, err

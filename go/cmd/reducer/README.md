@@ -129,6 +129,9 @@ All env vars parsed in `config.go` and `neo4j_wiring.go`.
 | `ESHU_REDUCER_BATCH_CLAIM_SIZE` | `workers` NornicDB / `workers×4 (max 64)` Neo4j | Items per claim batch |
 | `ESHU_REDUCER_CLAIM_DOMAIN` | `""` (all domains) | Restrict claims to one `Domain`; kept for older single-lane deployments |
 | `ESHU_REDUCER_CLAIM_DOMAINS` | `""` (all domains) | Comma-separated `Domain` allowlist for a domain-specific reducer lane |
+| `ESHU_REDUCER_MAINTENANCE_ENABLED` | `true` | Disable general maintenance side runners on a domain-restricted lane (`ESHU_REDUCER_CLAIM_DOMAINS` set) without tripping the production retention guard (#10792). Disables `GenerationRetentionRunner`, `ChangedSinceLinkRunner`, `InfraInventoryReconcileRunner`, `InfraInventoryBackfillRunner`, `ConfigArtifactWalkerRunner`, `GenerationLivenessRunner`, `PoisonLivenessRunner`, `GraphOrphanSweepRunner`, `CodeValueFlowStaleCleanupRunner`, `SearchVectorBuildRunner`, `SharedProjectionRunner`, `CodeCallProjectionRunner`, `RepoDependencyProjectionRunner`, `CodeReachabilityProjectionRunner`, `GraphProjectionPhaseRepairer`, `CollectorEvidenceSummaryMaintainer`, `CrossScopeCompletionRunner`, `ActivationObligationRunner`, `ProducerActivationRunner`, `StatusSummaryWriter`, and the `run.go` general startup sweepers (`package_manifest_backfill`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`, `stale_generation_sweeper`, `waiting_auditor`). Fails closed in production if `ESHU_REDUCER_CLAIM_DOMAINS` is empty. |
+| `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED` | `true` | Wire `SupplyChainImpactWinnersMaintainer` and the supports backfill loop (#10792); set `false` on a general lane when a vulnerability lane owns them |
+| `ESHU_ADVISORY_CATALOG_ROLLUP_ENABLED` | `true` | Wire `AdvisoryCatalogRollupMaintainer` (#10792); set `false` on a general lane when a vulnerability lane owns it (honored alongside `ESHU_ADVISORY_CATALOG_ROLLUP_MAINTAINER_ENABLED`) |
 
 Set only one claim-domain variable. The reducer fails startup when both are
 present so a global legacy value cannot silently override a Helm lane allowlist.
@@ -285,6 +288,9 @@ Pool Split By Class (#4448)" for the full design note and evidence.
 | --- | --- | --- |
 | `ESHU_GENERATION_RETENTION_ENABLED` | `true` | Run the bounded superseded-generation cleanup loop beside reducer work. `false` requires an explicit local `ESHU_QUERY_PROFILE`; production/default binaries and Helm renders reject disabled retention. |
 | `ESHU_GENERATION_RETENTION_POLL_INTERVAL` | `1h` | Delay between empty or failed cleanup cycles |
+| `ESHU_GENERATION_RETENTION_BATCH_COOLDOWN` | `5s` | Pause between consecutive pruned retention batches so primary Postgres IO recovers (#10792); `0` / `0s` disables; negative or unparsable fails startup |
+| `ESHU_GENERATION_RETENTION_LEASE_OWNER` | `generation-retention-runner:<host>:<pid>:<nonce>` | Prefix for the single-owner `generation_retention` partition lease (#10792) |
+| `ESHU_GENERATION_RETENTION_LEASE_TTL` | `5m` | TTL for the single-owner `generation_retention` partition lease (renewed at `TTL/2`, released on exit, #10792) |
 | `ESHU_GENERATION_RETENTION_MIN_SUPERSEDED_GENERATIONS` | `24` | Minimum superseded generations retained per scope after the active one |
 | `ESHU_GENERATION_RETENTION_MAX_SUPERSEDED_AGE` | `168h` | Superseded generations newer than this remain retained |
 | `ESHU_GENERATION_RETENTION_HARD_MAX_SUPERSEDED_AGE` | `2160h` | Hard history ceiling (#7585): ordinary superseded history older than this is eligible even when the retained count would keep it; unset resolves to `2160h`, or to `ESHU_GENERATION_RETENTION_MAX_SUPERSEDED_AGE` when that is longer (#7611, logged once at startup); an explicit value below `ESHU_GENERATION_RETENTION_MAX_SUPERSEDED_AGE` is rejected |

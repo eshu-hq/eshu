@@ -62,8 +62,8 @@ func TestGenerationRetentionRunnerForWiresRelationshipSweeper(t *testing.T) {
 		Enabled: true,
 		Runner:  loadGenerationRetentionConfig(func(string) string { return "" }).Runner,
 	}
-	require.Nil(t, generationRetentionRunnerFor(&fakeReducerDB{}, cfg, nil, nil).RelationshipSweeper)
-	require.NotNil(t, generationRetentionRunnerFor(&fakeReducerBeginnerDB{}, cfg, nil, nil).RelationshipSweeper)
+	require.Nil(t, generationRetentionRunnerFor(&fakeReducerDB{}, nil, cfg, nil, nil).RelationshipSweeper)
+	require.NotNil(t, generationRetentionRunnerFor(&fakeReducerBeginnerDB{}, nil, cfg, nil, nil).RelationshipSweeper)
 }
 
 // relationshipSweepFakeDB answers the census (and, with orphans, the sweep

@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package retention_test
+
+import (
+	"context"
+	"database/sql"
+	"os"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/stretchr/testify/require"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+)
+
+type liveBlockingPruner struct {
+	fn func(context.Context, retention.Policy) (retention.Result, error)
+}
+
+func (p *liveBlockingPruner) PruneSupersededGenerations(
+	ctx context.Context,
+	policy retention.Policy,
+) (retention.Result, error) {
+	return p.fn(ctx, policy)
+}
+
+func TestGenerationRetentionRunnerPartitionLeaseLivePostgres(t *testing.T) {
+	dsn := os.Getenv("ESHU_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("ESHU_POSTGRES_DSN not set; skipping live Postgres retention lease proof")
+	}
+
+	db, err := sql.Open("pgx", dsn)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	require.NoError(t, db.PingContext(ctx))
+
+	_, err = db.ExecContext(ctx, postgres.SharedIntentSchemaSQL())
+	require.NoError(t, err)
+
+	cleanLease := func() {
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cleanCancel()
+		_, _ = db.ExecContext(
+			cleanCtx,
+			`DELETE FROM shared_projection_partition_leases WHERE projection_domain = 'generation_retention'`,
+		)
+	}
+	cleanLease()
+	t.Cleanup(cleanLease)
+
+	leaseStore := postgres.NewSharedIntentStore(postgres.SQLDB{DB: db})
+
+	entered := make(chan struct{})
+	proceed := make(chan struct{})
+	var active atomic.Int32
+	var maxActive atomic.Int32
+	var runsB atomic.Int32
+
+	runnerA := &retention.Runner{
+		Pruner: &liveBlockingPruner{
+			fn: func(_ context.Context, _ retention.Policy) (retention.Result, error) {
+				cur := active.Add(1)
+				for {
+					prev := maxActive.Load()
+					if cur <= prev || maxActive.CompareAndSwap(prev, cur) {
+						break
+					}
+				}
+				defer active.Add(-1)
+				close(entered)
+				<-proceed
+				return retention.Result{
+					GenerationsPruned: 1,
+					RowsPruned:        map[string]int64{"scope_generations": 1},
+				}, nil
+			},
+		},
+		LeaseManager: leaseStore,
+		Config: retention.Config{
+			PollInterval: time.Hour,
+			LeaseOwner:   "live-test-general:1",
+			LeaseTTL:     5 * time.Minute,
+		},
+	}
+
+	runnerB := &retention.Runner{
+		Pruner: &liveBlockingPruner{
+			fn: func(_ context.Context, _ retention.Policy) (retention.Result, error) {
+				runsB.Add(1)
+				return retention.Result{
+					GenerationsPruned: 1,
+					RowsPruned:        map[string]int64{"scope_generations": 1},
+				}, nil
+			},
+		},
+		LeaseManager: leaseStore,
+		Config: retention.Config{
+			PollInterval: time.Hour,
+			LeaseOwner:   "live-test-vulnerability:2",
+			LeaseTTL:     5 * time.Minute,
+		},
+	}
+
+	type outcome struct {
+		res retention.Result
+		err error
+	}
+	doneA := make(chan outcome, 1)
+	go func() {
+		res, runErr := runnerA.RunOnce(ctx)
+		doneA <- outcome{res: res, err: runErr}
+	}()
+
+	<-entered
+
+	// Verify the live Postgres lease row is held by runnerA.
+	var heldOwner sql.NullString
+	err = db.QueryRowContext(
+		ctx,
+		`SELECT lease_owner FROM shared_projection_partition_leases
+		 WHERE projection_domain = 'generation_retention' AND partition_id = 0 AND partition_count = 1`,
+	).Scan(&heldOwner)
+	require.NoError(t, err)
+	require.True(t, heldOwner.Valid)
+	require.Equal(t, "live-test-general:1", heldOwner.String)
+
+	// Runner B must observe contention and skip without invoking its pruner.
+	resB, errB := runnerB.RunOnce(ctx)
+	require.NoError(t, errB)
+	require.False(t, resB.LeaseAcquired)
+	require.Equal(t, int32(0), runsB.Load())
+
+	// Release runnerA and confirm Postgres lease is cleared on exit.
+	close(proceed)
+	outA := <-doneA
+	require.NoError(t, outA.err)
+	require.True(t, outA.res.LeaseAcquired)
+	require.Equal(t, int32(1), maxActive.Load())
+
+	// Runner B must now acquire the released lease and execute.
+	resB2, errB2 := runnerB.RunOnce(ctx)
+	require.NoError(t, errB2)
+	require.True(t, resB2.LeaseAcquired)
+	require.Equal(t, int32(1), runsB.Load())
+
+	// After Runner B finishes, lease must be released again.
+	var afterOwner sql.NullString
+	err = db.QueryRowContext(
+		ctx,
+		`SELECT lease_owner FROM shared_projection_partition_leases
+		 WHERE projection_domain = 'generation_retention' AND partition_id = 0 AND partition_count = 1`,
+	).Scan(&afterOwner)
+	require.NoError(t, err)
+	require.False(t, afterOwner.Valid, "lease_owner should be NULL after clean release")
+}

@@ -10,8 +10,14 @@ import (
 	"time"
 
 	advisoryrollup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/rollup"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/cleanup"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/config/artifacts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/liveness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/orphan"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/poison"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
+	"github.com/eshu-hq/eshu/go/internal/reducer/searchvector"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
@@ -57,30 +63,50 @@ func buildReducerService(
 	if err != nil {
 		return reducer.Service{}, err
 	}
+	claimDomains, err := loadReducerClaimDomains(getenv)
+	if err != nil {
+		return reducer.Service{}, fmt.Errorf("load reducer claim domains: %w", err)
+	}
+	maintenanceEnabled, err := loadReducerMaintenanceEnabled(getenv)
+	if err != nil {
+		return reducer.Service{}, err
+	}
+	if err := validateReducerMaintenanceConfig(getenv, maintenanceEnabled, claimDomains); err != nil {
+		return reducer.Service{}, err
+	}
 	sharedCfg := worker.LoadConfig(getenv)
 	sharedCfg.LeaseOwner = loadSharedProjectionLeaseOwner(getenv)
 	codeCallCfg := loadCodeCallProjectionConfig(getenv)
 	repoDependencyCfg := loadRepoDependencyProjectionConfig(getenv, graphBackend)
 	repairCfg := loadGraphProjectionPhaseRepairConfig(getenv)
-	generationRetentionCfg := loadGenerationRetentionConfig(getenv)
-	if err := validateGenerationRetentionConfig(getenv, generationRetentionCfg); err != nil {
-		return reducer.Service{}, err
-	}
-	logGenerationRetentionHardCeilingLift(ctx, logger, generationRetentionCfg)
-	generationLivenessCfg := loadGenerationLivenessConfig(getenv)
-	warnGenerationLivenessProgressWindowClamp(ctx, logger, generationLivenessCfg)
-	poisonLivenessCfg := loadPoisonLivenessConfig(getenv)
-	graphOrphanSweepCfg := loadGraphOrphanSweepConfig(getenv)
-	codeValueFlowStaleCleanupCfg := loadCodeValueFlowStaleCleanupConfig(getenv)
-	searchVectorBuildRunner, err := searchVectorBuildRunnerFor(database, getenv, logger, instruments)
-	if err != nil {
-		return reducer.Service{}, err
-	}
-	// #4233: seed search vector scope state exactly once at startup, after
-	// schema apply and before the SearchVectorBuildRunner starts. Gated on the
-	// same condition that wires the runner (disabled when vectors are off).
-	if err := seedSearchVectorScopeState(ctx, searchVectorBuildRunner, database, logger); err != nil {
-		return reducer.Service{}, err
+	var (
+		generationRetentionCfg       generationRetentionConfig
+		generationLivenessCfg        generationLivenessConfig
+		poisonLivenessCfg            poisonLivenessConfig
+		graphOrphanSweepCfg          graphOrphanSweepConfig
+		codeValueFlowStaleCleanupCfg codeValueFlowStaleCleanupConfig
+		searchVectorBuildRunner      *searchvector.SearchVectorBuildRunner
+	)
+	if maintenanceEnabled {
+		generationRetentionCfg = loadGenerationRetentionConfig(getenv)
+		if err := validateGenerationRetentionConfig(getenv, generationRetentionCfg); err != nil {
+			return reducer.Service{}, err
+		}
+		logGenerationRetentionHardCeilingLift(ctx, logger, generationRetentionCfg)
+		generationLivenessCfg = loadGenerationLivenessConfig(getenv)
+		warnGenerationLivenessProgressWindowClamp(ctx, logger, generationLivenessCfg)
+		poisonLivenessCfg = loadPoisonLivenessConfig(getenv)
+		graphOrphanSweepCfg = loadGraphOrphanSweepConfig(getenv)
+		codeValueFlowStaleCleanupCfg = loadCodeValueFlowStaleCleanupConfig(getenv)
+		searchVectorBuildRunner, err = searchVectorBuildRunnerFor(database, getenv, logger, instruments)
+		if err != nil {
+			return reducer.Service{}, err
+		}
+		if err := seedSearchVectorScopeState(ctx, searchVectorBuildRunner, database, logger); err != nil {
+			return reducer.Service{}, err
+		}
+	} else if logger != nil {
+		logger.Info("reducer general maintenance side runners disabled", "domains", reducerDomainStrings(claimDomains))
 	}
 	codeCallEdgeBatchSize, codeCallEdgeGroupBatchSize := loadCodeCallEdgeWriterTuning(getenv)
 	inheritanceEdgeGroupBatchSize, sqlRelationshipEdgeGroupBatchSize := loadSharedEdgeWriterGroupTuning(getenv)
@@ -132,40 +158,50 @@ func buildReducerService(
 	graphProjectionRepairQueue := configureGraphProjectionRepairQueue(database, clk)
 	graphProjectionReadinessLookup := postgres.NewGraphProjectionReadinessLookup(database)
 	graphProjectionReadinessPrefetch := postgres.NewGraphProjectionReadinessPrefetch(database)
-	generationRetentionRunner := generationRetentionRunnerFor(database, generationRetentionCfg, logger, tracer)
-	if generationRetentionRunner != nil {
-		generationRetentionRunner.Instruments = instruments
-		generationRetentionRunner.Logger = logger
-	}
-	generationLivenessRunner := generationLivenessRunnerFor(database, generationLivenessCfg)
-	if generationLivenessRunner != nil {
-		generationLivenessRunner.Instruments = instruments
-		generationLivenessRunner.Logger = logger
-	}
-	runners, err := activationRunnersFor(getenv, database, tracer, instruments, logger)
-	if err != nil {
-		return reducer.Service{}, err
-	}
-	poisonLivenessRunner := poisonLivenessRunnerFor(database, poisonLivenessCfg)
-	if poisonLivenessRunner != nil {
-		poisonLivenessRunner.Instruments = instruments
-		poisonLivenessRunner.Logger = logger
-	}
-	graphOrphanSweepRunner := graphOrphanSweepRunnerFor(neo4jExec, graphReader, intentStore, graphOrphanSweepCfg, relationshipStore)
-	if graphOrphanSweepRunner != nil {
-		graphOrphanSweepRunner.Logger = logger
-	}
-	codeValueFlowStaleCleanupRunner := codeValueFlowStaleCleanupRunnerFor(
-		database,
-		graphWriters.codeTaintEvidence,
-		graphWriters.codeTaintEvidence,
-		graphWriters.codeInterprocEvidence,
-		graphWriters.codeInterprocEvidence,
-		intentStore,
-		codeValueFlowStaleCleanupCfg,
+	var (
+		generationRetentionRunner       *retention.Runner
+		generationLivenessRunner        *liveness.Runner
+		runners                         activationRunners
+		poisonLivenessRunner            *poison.Runner
+		graphOrphanSweepRunner          *orphan.Runner
+		codeValueFlowStaleCleanupRunner *cleanup.Runner
 	)
-	if codeValueFlowStaleCleanupRunner != nil {
-		codeValueFlowStaleCleanupRunner.Logger = logger
+	if maintenanceEnabled {
+		generationRetentionRunner = generationRetentionRunnerFor(database, intentStore, generationRetentionCfg, logger, tracer)
+		if generationRetentionRunner != nil {
+			generationRetentionRunner.Instruments = instruments
+			generationRetentionRunner.Logger = logger
+		}
+		generationLivenessRunner = generationLivenessRunnerFor(database, generationLivenessCfg)
+		if generationLivenessRunner != nil {
+			generationLivenessRunner.Instruments = instruments
+			generationLivenessRunner.Logger = logger
+		}
+		runners, err = activationRunnersFor(getenv, database, tracer, instruments, logger)
+		if err != nil {
+			return reducer.Service{}, err
+		}
+		poisonLivenessRunner = poisonLivenessRunnerFor(database, poisonLivenessCfg)
+		if poisonLivenessRunner != nil {
+			poisonLivenessRunner.Instruments = instruments
+			poisonLivenessRunner.Logger = logger
+		}
+		graphOrphanSweepRunner = graphOrphanSweepRunnerFor(neo4jExec, graphReader, intentStore, graphOrphanSweepCfg, relationshipStore)
+		if graphOrphanSweepRunner != nil {
+			graphOrphanSweepRunner.Logger = logger
+		}
+		codeValueFlowStaleCleanupRunner = codeValueFlowStaleCleanupRunnerFor(
+			database,
+			graphWriters.codeTaintEvidence,
+			graphWriters.codeTaintEvidence,
+			graphWriters.codeInterprocEvidence,
+			graphWriters.codeInterprocEvidence,
+			intentStore,
+			codeValueFlowStaleCleanupCfg,
+		)
+		if codeValueFlowStaleCleanupRunner != nil {
+			codeValueFlowStaleCleanupRunner.Logger = logger
+		}
 	}
 	// Seed the projected-edge/node/source-edge ledgers from existing graph state
 	// (one-time, idempotent backfills; see seedReducerProjectedSourceLedgers'
@@ -207,10 +243,6 @@ func buildReducerService(
 			"graph_backend", string(graphBackend),
 			"query_profile", string(querycontract.ProfileLocalAuthoritative),
 		)
-	}
-	claimDomains, err := loadReducerClaimDomains(getenv)
-	if err != nil {
-		return reducer.Service{}, fmt.Errorf("load reducer claim domains: %w", err)
 	}
 	handlerTimeout, err := loadReducerHandlerTimeout(getenv)
 	if err != nil {
@@ -453,145 +485,109 @@ func buildReducerService(
 
 	reducerGraphDrain := reducerGraphDrainFor(projectorDrainGate, database)
 
-	configArtifactWalker, err := configArtifactWalkerRunnerFor(ctx, getenv, database, tracer, instruments, logger)
-	if err != nil {
-		return reducer.Service{}, err
+	var configArtifactWalker *artifacts.Runner
+	if maintenanceEnabled {
+		configArtifactWalker, err = configArtifactWalkerRunnerFor(ctx, getenv, database, tracer, instruments, logger)
+		if err != nil {
+			return reducer.Service{}, err
+		}
 	}
 
 	workers := loadReducerWorkerCount(getenv, graphBackend)
-	return reducer.Service{
-		PollInterval:               time.Second,
-		WorkSource:                 workQueue,
-		Executor:                   serviceExecutor,
-		WorkSink:                   workQueue,
-		Heartbeater:                workQueue,
-		HeartbeatInterval:          reducerHeartbeatInterval,
-		HandlerTimeout:             handlerTimeout,
-		HandlerTimeoutOverrides:    handlerTimeoutOverrides,
-		SharedProjectionEdgeWriter: edgeWriter,
-		SharedProjectionRunner: &worker.Runner{
-			IntentReader:        intentStore,
-			LeaseManager:        intentStore,
-			EdgeWriter:          edgeWriter,
-			AcceptedGen:         postgres.NewAcceptedGenerationLookup(database),
-			AcceptedGenPrefetch: acceptedGenerationPrefetch,
-			ReadinessLookup:     graphProjectionReadinessLookup,
-			ReadinessPrefetch:   graphProjectionReadinessPrefetch,
-			// handles_route gate (#2809) — independent of the secrets/IAM lookup.
-			EndpointPresenceLookup: presence.handlesRouteLookup,
-			// repo-wide-retract fence (#2898/#2910): the intent store records the
-			// per-repo refresh completion the worker holds per-edge writes behind.
-			RefreshFenceLookup: intentStore,
-			// first-projection retract skip (#3624): a scope whose only
-			// generation is the current one has zero prior edges, so its
-			// whole-scope retract (a NornicDB full-store scan) is a guaranteed
-			// no-op and is skipped. Nil leaves the retract running, byte-identical.
-			FirstProjectionLookup: intentStore,
-			// #5984: durable record of intents no edge write could route. The
-			// worker persists these BEFORE completing the intent, and fails the
-			// cycle if the write fails -- completion is permanent, so this row
-			// is the only lasting evidence that the intent produced no edge.
-			UnroutableWriter: postgres.NewSharedProjectionUnroutableIntentStore(database),
-			Config:           sharedCfg,
-			Tracer:           tracer,
-			Instruments:      instruments,
-			Logger:           logger,
-		},
-		SupplyChainImpactWinnersMaintainer: &supplychaincore.SupplyChainImpactWinnersMaintainer{
-			Rebuilder:       postgres.NewSupplyChainImpactWinnersStore(database),
-			WatermarkReader: postgres.NewSupplyChainImpactWinnersStore(database),
-			// #9805: keyed ticks from the dirty log once a full under this
-			// binary's winners contract has committed (#11117), with a
-			// full-recompute audit as the backstop.
-			KeyedRebuilder: postgres.NewSupplyChainImpactWinnersStore(database).WithInstruments(instruments),
-			// The stale candidate source is attached post-construction in
-			// buildObservedReducerService when routing admits stale audits
-			// (#10416 slice 1); default off leaves this writer-backed.
-			Auditor:         postgres.NewSupplyChainImpactWinnersStore(database),
-			AuditInterval:   loadSupplyChainImpactWinnersAuditInterval(getenv),
-			AuditTickBudget: loadSupplyChainImpactWinnersAuditTickBudget(getenv),
-			DirtyLogReader:  postgres.NewSupplyChainImpactWinnersStore(database),
-			// #11117: every tick decides from the persisted winners contract,
-			// so a roll with an unchanged contract runs no full resweep.
-			Contract: postgres.NewSupplyChainImpactWinnersStore(database).WithInstruments(instruments).WithLogger(logger),
-			// #10880 PR-C1: the maintainer's inputs read the supports table, so
-			// every tick and the audit wait for its readiness.
-			SupportsGate: postgres.NewSupplyChainImpactWinnersStore(database),
-			LeaseManager: intentStore,
-			LeaseOwner:   defaultSupplyChainImpactWinnersLeaseOwner(),
-			Logger:       logger,
-			Instruments:  instruments,
-			Tracer:       tracer,
-		},
-		AdvisoryCatalogRollupMaintainer: advisoryCatalogRollupMaintainerFor(database, intentStore, getenv, tracer, instruments, logger),
-		CollectorEvidenceSummaryMaintainer: &evidence.Maintainer{
-			Rebuilder:    postgres.NewCollectorEvidenceSummaryStore(database),
-			Freshness:    postgres.NewCollectorEvidenceSummaryStore(database),
-			LeaseManager: intentStore,
-			LeaseOwner:   defaultCollectorEvidenceSummaryLeaseOwner(),
-			Logger:       logger,
-		},
-		CodeCallProjectionRunner: &projection.Runner{
-			IntentReader: intentStore,
-			LeaseManager: intentStore,
-			EdgeWriter:   edgeWriter,
-			// #10947: durable dead-letter row per active intent when a
-			// shortfall park reaches its elapsed bound, written BEFORE
-			// MarkIntentsCompleted. Shares the #5984 unroutable store with
-			// the shared runner.
-			UnroutableWriter:    postgres.NewSharedProjectionUnroutableIntentStore(database),
-			AcceptedGen:         postgres.NewAcceptedGenerationLookup(database),
-			AcceptedGenPrefetch: acceptedGenerationPrefetch,
-			ReadinessLookup:     graphProjectionReadinessLookup,
-			ReadinessPrefetch:   graphProjectionReadinessPrefetch,
-			ReducerGraphDrain:   reducerGraphDrain,
-			// #6184: cross-repo CALLS loss happens on every backend/profile,
-			// so quiescence is wired unconditionally while the contention
-			// half of the drain stays behind the projector drain gate.
-			CanonicalQuiescence: postgres.NewReducerGraphDrain(database),
-			Config:              codeCallCfg,
-			Tracer:              tracer,
-			Instruments:         instruments,
-			Logger:              logger,
-		},
-		RepoDependencyProjectionRunner: newRepoDependencyProjectionRunner(
-			intentStore, database, edgeWriter, workQueue,
-			relationshipGenerationActive, acceptedGenerationPrefetch,
-			graphProjectionReadinessPrefetch,
-			repoDependencyCfg, tracer, instruments, logger,
-		),
-		CodeReachabilityProjectionRunner: codeReachabilityProjectionRunnerFor(database, sharedCfg, workers, getenv, instruments, logger),
-		GraphProjectionPhaseRepairer: graphProjectionPhaseRepairerFor(
-			graphProjectionRepairQueue, database, graphProjectionStateStore, repairCfg, clk, instruments, logger,
-		),
-		GenerationRetentionRunner:       generationRetentionRunner,
-		ChangedSinceLinkRunner:          changedSinceLinkRunnerFor(getenv, database, tracer, instruments, logger),
-		InfraInventoryReconcileRunner:   infraInventoryReconcileRunnerFor(getenv, database, tracer, instruments, logger),
-		InfraInventoryBackfillRunner:    infraInventoryBackfillRunnerFor(database, instruments, logger),
-		ConfigArtifactWalkerRunner:      configArtifactWalker,
-		GenerationLivenessRunner:        generationLivenessRunner,
-		PoisonLivenessRunner:            poisonLivenessRunner,
-		ActivationObligationRunner:      runners.obligation,
-		ProducerActivationRunner:        runners.producer,
-		GraphOrphanSweepRunner:          graphOrphanSweepRunner,
-		CodeValueFlowStaleCleanupRunner: codeValueFlowStaleCleanupRunner,
-		SearchVectorBuildRunner:         searchVectorBuildRunner,
-		CrossScopeCompletionRunner: &reducer.CrossScopeCompletionRunner{
-			Queue:       newCrossScopeCompletionStore(database, logger),
-			LeaseOwner:  defaultCrossScopeCompletionLeaseOwner(),
-			Logger:      logger,
-			Instruments: instruments,
-		},
-		QuarantineWriter:       postgres.NewReducerInputInvalidFactStore(database),
-		IsDeferredFailureClass: postgres.IsNonCountingReducerRetryFailureClass,
-		RetryMaxAttempts:       retryCfg.MaxAttempts,
-		Workers:                workers,
-		BatchClaimSize:         loadReducerBatchClaimSize(getenv, workers, graphBackend),
-		BatchPrefetchDepth:     loadReducerBatchPrefetchDepth(getenv, workers, loadReducerBatchClaimSize(getenv, workers, graphBackend)),
+	service := reducer.Service{
+		PollInterval:                       time.Second,
+		WorkSource:                         workQueue,
+		Executor:                           serviceExecutor,
+		WorkSink:                           workQueue,
+		Heartbeater:                        workQueue,
+		HeartbeatInterval:                  reducerHeartbeatInterval,
+		HandlerTimeout:                     handlerTimeout,
+		HandlerTimeoutOverrides:            handlerTimeoutOverrides,
+		SharedProjectionEdgeWriter:         edgeWriter,
+		SupplyChainImpactWinnersMaintainer: supplyChainImpactWinnersMaintainerFor(database, intentStore, getenv, tracer, instruments, logger),
+		AdvisoryCatalogRollupMaintainer:    advisoryCatalogRollupMaintainerFor(database, intentStore, getenv, tracer, instruments, logger),
+		QuarantineWriter:                   postgres.NewReducerInputInvalidFactStore(database),
+		IsDeferredFailureClass:             postgres.IsNonCountingReducerRetryFailureClass,
+		RetryMaxAttempts:                   retryCfg.MaxAttempts,
+		Workers:                            workers,
+		BatchClaimSize:                     loadReducerBatchClaimSize(getenv, workers, graphBackend),
+		BatchPrefetchDepth:                 loadReducerBatchPrefetchDepth(getenv, workers, loadReducerBatchClaimSize(getenv, workers, graphBackend)),
+		Tracer:                             tracer,
+		Instruments:                        instruments,
+		Logger:                             logger,
+	}
+	if !maintenanceEnabled {
+		return service, nil
+	}
+	service.SharedProjectionRunner = &worker.Runner{
+		IntentReader:           intentStore,
+		LeaseManager:           intentStore,
+		EdgeWriter:             edgeWriter,
+		AcceptedGen:            postgres.NewAcceptedGenerationLookup(database),
+		AcceptedGenPrefetch:    acceptedGenerationPrefetch,
+		ReadinessLookup:        graphProjectionReadinessLookup,
+		ReadinessPrefetch:      graphProjectionReadinessPrefetch,
+		EndpointPresenceLookup: presence.handlesRouteLookup,
+		RefreshFenceLookup:     intentStore,
+		FirstProjectionLookup:  intentStore,
+		UnroutableWriter:       postgres.NewSharedProjectionUnroutableIntentStore(database),
+		Config:                 sharedCfg,
 		Tracer:                 tracer,
 		Instruments:            instruments,
 		Logger:                 logger,
-	}, nil
+	}
+	service.CollectorEvidenceSummaryMaintainer = &evidence.Maintainer{
+		Rebuilder:    postgres.NewCollectorEvidenceSummaryStore(database),
+		Freshness:    postgres.NewCollectorEvidenceSummaryStore(database),
+		LeaseManager: intentStore,
+		LeaseOwner:   defaultCollectorEvidenceSummaryLeaseOwner(),
+		Logger:       logger,
+	}
+	service.CodeCallProjectionRunner = &projection.Runner{
+		IntentReader:        intentStore,
+		LeaseManager:        intentStore,
+		EdgeWriter:          edgeWriter,
+		UnroutableWriter:    postgres.NewSharedProjectionUnroutableIntentStore(database),
+		AcceptedGen:         postgres.NewAcceptedGenerationLookup(database),
+		AcceptedGenPrefetch: acceptedGenerationPrefetch,
+		ReadinessLookup:     graphProjectionReadinessLookup,
+		ReadinessPrefetch:   graphProjectionReadinessPrefetch,
+		ReducerGraphDrain:   reducerGraphDrain,
+		CanonicalQuiescence: postgres.NewReducerGraphDrain(database),
+		Config:              codeCallCfg,
+		Tracer:              tracer,
+		Instruments:         instruments,
+		Logger:              logger,
+	}
+	service.RepoDependencyProjectionRunner = newRepoDependencyProjectionRunner(
+		intentStore, database, edgeWriter, workQueue,
+		relationshipGenerationActive, acceptedGenerationPrefetch,
+		graphProjectionReadinessPrefetch,
+		repoDependencyCfg, tracer, instruments, logger,
+	)
+	service.CodeReachabilityProjectionRunner = codeReachabilityProjectionRunnerFor(database, sharedCfg, workers, getenv, instruments, logger)
+	service.GraphProjectionPhaseRepairer = graphProjectionPhaseRepairerFor(
+		graphProjectionRepairQueue, database, graphProjectionStateStore, repairCfg, clk, instruments, logger,
+	)
+	service.GenerationRetentionRunner = generationRetentionRunner
+	service.ChangedSinceLinkRunner = changedSinceLinkRunnerFor(getenv, database, tracer, instruments, logger)
+	service.InfraInventoryReconcileRunner = infraInventoryReconcileRunnerFor(getenv, database, tracer, instruments, logger)
+	service.InfraInventoryBackfillRunner = infraInventoryBackfillRunnerFor(database, instruments, logger)
+	service.ConfigArtifactWalkerRunner = configArtifactWalker
+	service.GenerationLivenessRunner = generationLivenessRunner
+	service.PoisonLivenessRunner = poisonLivenessRunner
+	service.ActivationObligationRunner = runners.obligation
+	service.ProducerActivationRunner = runners.producer
+	service.GraphOrphanSweepRunner = graphOrphanSweepRunner
+	service.CodeValueFlowStaleCleanupRunner = codeValueFlowStaleCleanupRunner
+	service.SearchVectorBuildRunner = searchVectorBuildRunner
+	service.CrossScopeCompletionRunner = &reducer.CrossScopeCompletionRunner{
+		Queue:       newCrossScopeCompletionStore(database, logger),
+		LeaseOwner:  defaultCrossScopeCompletionLeaseOwner(),
+		Logger:      logger,
+		Instruments: instruments,
+	}
+	return service, nil
 }
 
 // reducerDomainStrings lives in main_helpers.go to keep this file within the

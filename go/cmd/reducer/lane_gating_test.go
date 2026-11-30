@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+)
+
+func TestGenerationRetentionBatchCooldownAndLeaseConfig(t *testing.T) {
+	t.Parallel()
+
+	defaults := loadGenerationRetentionConfig(func(string) string { return "" })
+	require.Equal(t, 5*time.Second, defaults.Runner.BatchCooldown)
+	require.Equal(t, 5*time.Minute, defaults.Runner.LeaseTTL)
+	require.True(t, strings.HasPrefix(defaults.Runner.LeaseOwner, "generation-retention-runner:"))
+	require.NoError(t, validateGenerationRetentionConfig(func(string) string { return "" }, defaults))
+
+	zeroEnv := func(key string) string {
+		if key == generationRetentionBatchCooldownEnv {
+			return "0"
+		}
+		return ""
+	}
+	zeroCfg := loadGenerationRetentionConfig(zeroEnv)
+	require.Zero(t, zeroCfg.Runner.BatchCooldown)
+	require.NoError(t, validateGenerationRetentionConfig(zeroEnv, zeroCfg))
+
+	overrideEnv := map[string]string{
+		generationRetentionBatchCooldownEnv: "12s",
+		generationRetentionLeaseOwnerEnv:    "retention-lane",
+		generationRetentionLeaseTTLEnv:      "8m",
+	}
+	overrideGetenv := func(key string) string { return overrideEnv[key] }
+	overrideCfg := loadGenerationRetentionConfig(overrideGetenv)
+	require.Equal(t, 12*time.Second, overrideCfg.Runner.BatchCooldown)
+	require.Equal(t, 8*time.Minute, overrideCfg.Runner.LeaseTTL)
+	require.True(t, strings.HasPrefix(overrideCfg.Runner.LeaseOwner, "retention-lane:"))
+	require.NoError(t, validateGenerationRetentionConfig(overrideGetenv, overrideCfg))
+
+	for _, bad := range []string{"-1s", "5", "nope"} {
+		badEnv := func(key string) string {
+			if key == generationRetentionBatchCooldownEnv {
+				return bad
+			}
+			return ""
+		}
+		badCfg := loadGenerationRetentionConfig(badEnv)
+		require.ErrorContains(t, validateGenerationRetentionConfig(badEnv, badCfg), generationRetentionBatchCooldownEnv, "bad cooldown %q", bad)
+	}
+}
+
+func TestBuildReducerServiceWiresRetentionLeaseAndCooldown(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeReducerDB{}
+	intentStore := postgres.NewSharedIntentStore(db)
+	service, err := buildReducerService(
+		context.Background(),
+		db,
+		stubGraphExecutor{},
+		stubCypherExecutor{},
+		intentStore,
+		stubCypherReader{},
+		stubCypherReader{},
+		obligationConsumerDisabledGetenv(func(string) string { return "" }),
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	require.NoError(t, err)
+	require.NotNil(t, service.GenerationRetentionRunner)
+	require.Equal(t, intentStore, service.GenerationRetentionRunner.LeaseManager)
+	require.Equal(t, 5*time.Second, service.GenerationRetentionRunner.Config.BatchCooldown)
+	require.Equal(t, 5*time.Minute, service.GenerationRetentionRunner.Config.LeaseTTL)
+	require.True(t, strings.HasPrefix(service.GenerationRetentionRunner.Config.LeaseOwner, "generation-retention-runner:"))
+}
+
+func TestBuildReducerServiceDisablesGeneralMaintenanceOnDomainRestrictedLane(t *testing.T) {
+	t.Parallel()
+
+	env := map[string]string{
+		reducerClaimDomainsEnv:            string(reducer.DomainSupplyChainImpact),
+		reducerMaintenanceEnabledEnv:      "false",
+		queryProfileEnv:                   string(query.ProfileProduction),
+		statusSummaryWriterEnabledEnv:     "true",
+		generationRetentionEnabledEnv:     "false",
+		changedSinceLinkEnabledEnv:        "true",
+		poisonLivenessAutoRetryEnabledEnv: "true",
+	}
+	getenv := func(key string) string { return env[key] }
+
+	db := &fakeReducerBeginnerDB{}
+	intentStore := postgres.NewSharedIntentStore(db)
+	service, err := buildReducerService(
+		context.Background(),
+		db,
+		stubGraphExecutor{},
+		stubCypherExecutor{},
+		intentStore,
+		stubCypherReader{},
+		stubCypherReader{},
+		getenv,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	require.NoError(t, err)
+
+	// General maintenance side runners must all be disabled on this lane.
+	require.Nil(t, service.GenerationRetentionRunner)
+	require.Nil(t, service.ChangedSinceLinkRunner)
+	require.Nil(t, service.InfraInventoryReconcileRunner)
+	require.Nil(t, service.InfraInventoryBackfillRunner)
+	require.Nil(t, service.ConfigArtifactWalkerRunner)
+	require.Nil(t, service.GenerationLivenessRunner)
+	require.Nil(t, service.PoisonLivenessRunner)
+	require.Nil(t, service.GraphOrphanSweepRunner)
+	require.Nil(t, service.CodeValueFlowStaleCleanupRunner)
+	require.Nil(t, service.SearchVectorBuildRunner)
+	require.Nil(t, service.SharedProjectionRunner)
+	require.Nil(t, service.CodeCallProjectionRunner)
+	require.Nil(t, service.RepoDependencyProjectionRunner)
+	require.Nil(t, service.CodeReachabilityProjectionRunner)
+	require.Nil(t, service.GraphProjectionPhaseRepairer)
+	require.Nil(t, service.CollectorEvidenceSummaryMaintainer)
+	require.Nil(t, service.CrossScopeCompletionRunner)
+	require.Nil(t, service.ActivationObligationRunner)
+	require.Nil(t, service.ProducerActivationRunner)
+
+	// Vulnerability-lane maintainers stay enabled by default.
+	require.NotNil(t, service.SupplyChainImpactWinnersMaintainer)
+	require.NotNil(t, service.AdvisoryCatalogRollupMaintainer)
+
+	// Status summary writer must also stay nil when maintenance is disabled.
+	withSummary, err := withStatusSummaryWriter(service, getenv, db, nil, nil, nil)
+	require.NoError(t, err)
+	require.Nil(t, withSummary.StatusSummaryWriter)
+}
+
+func TestBuildReducerServiceRejectsDisabledMaintenanceWithoutClaimDomainsInProduction(t *testing.T) {
+	t.Parallel()
+
+	for _, profile := range []string{"", string(query.ProfileProduction)} {
+		profile := profile
+		t.Run("profile_"+profile, func(t *testing.T) {
+			t.Parallel()
+			env := map[string]string{
+				reducerMaintenanceEnabledEnv:           "false",
+				queryProfileEnv:                        profile,
+				activationObligationConsumerEnabledEnv: "false",
+			}
+			db := &fakeReducerDB{}
+			_, err := buildReducerService(
+				context.Background(),
+				db,
+				stubGraphExecutor{},
+				stubCypherExecutor{},
+				postgres.NewSharedIntentStore(db),
+				stubCypherReader{},
+				stubCypherReader{},
+				func(key string) string { return env[key] },
+				nil,
+				nil,
+				nil,
+				nil,
+			)
+			require.Error(t, err)
+			require.ErrorContains(t, err, reducerMaintenanceEnabledEnv)
+			require.ErrorContains(t, err, reducerClaimDomainsEnv)
+		})
+	}
+
+	t.Run("invalid boolean fails closed", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeReducerDB{}
+		_, err := buildReducerService(
+			context.Background(),
+			db,
+			stubGraphExecutor{},
+			stubCypherExecutor{},
+			postgres.NewSharedIntentStore(db),
+			stubCypherReader{},
+			stubCypherReader{},
+			obligationConsumerDisabledGetenv(func(key string) string {
+				if key == reducerMaintenanceEnabledEnv {
+					return "not-a-bool"
+				}
+				return ""
+			}),
+			nil,
+			nil,
+			nil,
+			nil,
+		)
+		require.ErrorContains(t, err, reducerMaintenanceEnabledEnv)
+	})
+
+	t.Run("allowed on explicit local profile without claim domains", func(t *testing.T) {
+		t.Parallel()
+		env := map[string]string{
+			reducerMaintenanceEnabledEnv: "false",
+			queryProfileEnv:              string(query.ProfileLocalAuthoritative),
+		}
+		db := &fakeReducerDB{}
+		service, err := buildReducerService(
+			context.Background(),
+			db,
+			stubGraphExecutor{},
+			stubCypherExecutor{},
+			postgres.NewSharedIntentStore(db),
+			stubCypherReader{},
+			stubCypherReader{},
+			func(key string) string { return env[key] },
+			nil,
+			nil,
+			nil,
+			nil,
+		)
+		require.NoError(t, err)
+		require.Nil(t, service.GenerationRetentionRunner)
+		require.Nil(t, service.SharedProjectionRunner)
+	})
+}
+
+func TestBuildReducerServiceWinnersAndRollupLaneOptOuts(t *testing.T) {
+	t.Parallel()
+
+	env := map[string]string{
+		supplyChainImpactWinnersEnabledEnv:     "false",
+		advisoryCatalogRollupEnabledEnv:        "false",
+		activationObligationConsumerEnabledEnv: "false",
+	}
+	db := &fakeReducerDB{}
+	service, err := buildReducerService(
+		context.Background(),
+		db,
+		stubGraphExecutor{},
+		stubCypherExecutor{},
+		postgres.NewSharedIntentStore(db),
+		stubCypherReader{},
+		stubCypherReader{},
+		func(key string) string { return env[key] },
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	require.NoError(t, err)
+	require.Nil(t, service.SupplyChainImpactWinnersMaintainer)
+	require.Nil(t, service.AdvisoryCatalogRollupMaintainer)
+	// General maintenance runners stay active on the general lane.
+	require.NotNil(t, service.GenerationRetentionRunner)
+	require.NotNil(t, service.SharedProjectionRunner)
+	require.NotNil(t, service.GraphOrphanSweepRunner)
+}

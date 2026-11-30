@@ -11,6 +11,14 @@ transitively.
 
 ## What must stay conservative
 
+- `Runner` MUST claim partition lease `("generation_retention", 0, 1)` when
+  `LeaseManager` is wired, renew it at `TTL/2`, and release it through
+  `context.WithoutCancel` on exit (#10792); a contended runner skips without
+  running `Pruner` or post-prune sweeps and sleeps `PollInterval`.
+- `Runner` MUST wait `Config.BatchCooldown` after a pass with
+  `GenerationsPruned > 0` when `BatchCooldown > 0`, honoring context
+  cancellation (#10792); `0` keeps zero-sleep draining for explicit overrides
+  and unit tests.
 - `Runner` MUST retry a pass that pruned nothing but reported skipped
   candidates soon (1m doubling per consecutive skipped-only pass,
   capped at the poll interval) instead of sleeping the full interval

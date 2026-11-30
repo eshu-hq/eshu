@@ -87,7 +87,7 @@ func buildObservedReducerService(
 		return reducer.Service{}, nil, nil, nil, err
 	}
 	staleGate := newWinnersStaleAccessDeferred(
-		winnersStaleAccessAdmitted(getenv),
+		winnersStaleAccessAdmitted(getenv) && serviceRunner.SupplyChainImpactWinnersMaintainer != nil,
 		func(openCtx context.Context) (*pgaccess.Access, func(), error) {
 			return openWinnersStaleAccessIfEnabled(openCtx, getenv, meter, tracer, logger)
 		},

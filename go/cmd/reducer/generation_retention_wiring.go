@@ -37,6 +37,13 @@ const (
 	// pass deletes. An unset, unparsable or non-positive value keeps the
 	// 100,000-row default (about 170 MB of WAL per pass).
 	generationRetentionRelationshipSweepRowCapEnv = "ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ROW_CAP"
+
+	// Retention IO pacing and single-owner lease knobs (#10792).
+	generationRetentionBatchCooldownEnv     = "ESHU_GENERATION_RETENTION_BATCH_COOLDOWN"
+	generationRetentionLeaseOwnerEnv        = "ESHU_GENERATION_RETENTION_LEASE_OWNER"
+	generationRetentionLeaseTTLEnv          = "ESHU_GENERATION_RETENTION_LEASE_TTL"
+	defaultGenerationRetentionBatchCooldown = 5 * time.Second
+	defaultGenerationRetentionLeaseTTL      = 5 * time.Minute
 )
 
 // loadGenerationRetentionConfig reads the generation retention env settings.
@@ -55,10 +62,19 @@ func loadGenerationRetentionConfig(getenv func(string) string) generationRetenti
 		hardMaxAge = postgres.DefaultGenerationRetentionHardMaxAge(maxAge)
 		lifted = hardMaxAge > defaults.HardMaxSupersededAge
 	}
+	batchCooldown := defaultGenerationRetentionBatchCooldown
+	if raw := strings.TrimSpace(getenv(generationRetentionBatchCooldownEnv)); raw != "" {
+		if d, err := time.ParseDuration(raw); err == nil {
+			batchCooldown = d
+		}
+	}
 	return generationRetentionConfig{
 		Enabled: loadBoolOrDefault(getenv, generationRetentionEnabledEnv, true),
 		Runner: retention.Config{
-			PollInterval: loadDurationOrDefault(getenv, generationRetentionPollIntervalEnv, defaultGenerationRetentionPollInterval),
+			PollInterval:  loadDurationOrDefault(getenv, generationRetentionPollIntervalEnv, defaultGenerationRetentionPollInterval),
+			BatchCooldown: batchCooldown,
+			LeaseOwner:    loadProcessUniqueProjectionLeaseOwner(getenv, generationRetentionLeaseOwnerEnv, "generation-retention-runner"),
+			LeaseTTL:      loadDurationOrDefault(getenv, generationRetentionLeaseTTLEnv, defaultGenerationRetentionLeaseTTL),
 			Policy: retention.Policy{
 				MinSupersededGenerations: loadPositiveIntOrDefault(getenv, generationRetentionMinSupersededGenerationsEnv, defaults.MinSupersededGenerations),
 				MaxSupersededAge:         maxAge,
@@ -84,6 +100,18 @@ func validateGenerationRetentionConfig(
 	getenv func(string) string,
 	cfg generationRetentionConfig,
 ) error {
+	if getenv == nil {
+		getenv = func(string) string { return "" }
+	}
+	if raw := strings.TrimSpace(getenv(generationRetentionBatchCooldownEnv)); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < 0 {
+			return fmt.Errorf("%s=%q: want a non-negative Go duration (e.g. 5s or 0s)", generationRetentionBatchCooldownEnv, raw)
+		}
+	}
+	if cfg.Runner.BatchCooldown < 0 {
+		return fmt.Errorf("%s (%v) must not be negative", generationRetentionBatchCooldownEnv, cfg.Runner.BatchCooldown)
+	}
 	// The hard history ceiling (#7585) caps the soft keep window: a hard
 	// ceiling below the soft age promises retention the ceiling denies, so
 	// that combination fails closed instead of silently deleting what the
@@ -95,9 +123,6 @@ func validateGenerationRetentionConfig(
 	}
 	if cfg.Enabled {
 		return nil
-	}
-	if getenv == nil {
-		getenv = func(string) string { return "" }
 	}
 	profile, err := querycontract.ParseQueryProfile(getenv(queryProfileEnv))
 	if err != nil {
@@ -139,6 +164,7 @@ type postgresGenerationRetentionPruner struct {
 // allowed). The caller sets the runner's own logger.
 func generationRetentionRunnerFor(
 	database db.ExecQueryer,
+	leaseManager retention.PartitionLeaseManager,
 	cfg generationRetentionConfig,
 	logger *slog.Logger,
 	tracer trace.Tracer,
@@ -150,7 +176,8 @@ func generationRetentionRunnerFor(
 		Pruner: postgresGenerationRetentionPruner{
 			store: postgres.NewGenerationRetentionStore(database).WithLogger(logger),
 		},
-		Config: cfg.Runner,
+		LeaseManager: leaseManager,
+		Config:       cfg.Runner,
 	}
 	// The search index orphan sweep (#7427 PR2) and the superseded sweep
 	// (#8231) run their batches in their own transactions, so they need a

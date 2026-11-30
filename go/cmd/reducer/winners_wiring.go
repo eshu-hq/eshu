@@ -13,9 +13,14 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -328,4 +333,112 @@ func loadSupplyChainImpactWinnersAuditTickBudget(getenv func(string) string) tim
 		return 0
 	}
 	return value
+}
+
+// Split-lane side-runner controls (#10792): all default true so single-lane
+// deployments behave unchanged.
+const (
+	reducerMaintenanceEnabledEnv              = "ESHU_REDUCER_MAINTENANCE_ENABLED"
+	supplyChainImpactWinnersEnabledEnv        = "ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED"
+	advisoryCatalogRollupEnabledEnv           = "ESHU_ADVISORY_CATALOG_ROLLUP_ENABLED"
+	advisoryCatalogRollupMaintainerEnabledEnv = "ESHU_ADVISORY_CATALOG_ROLLUP_MAINTAINER_ENABLED"
+)
+
+// loadReducerMaintenanceEnabled parses ESHU_REDUCER_MAINTENANCE_ENABLED
+// (default true). An unparsable value fails closed at startup.
+func loadReducerMaintenanceEnabled(getenv func(string) string) (bool, error) {
+	if getenv == nil {
+		return true, nil
+	}
+	raw := strings.TrimSpace(getenv(reducerMaintenanceEnabledEnv))
+	if raw == "" {
+		return true, nil
+	}
+	enabled, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, fmt.Errorf("%s=%q: want a boolean (true/false)", reducerMaintenanceEnabledEnv, raw)
+	}
+	return enabled, nil
+}
+
+// validateReducerMaintenanceConfig fails closed when maintenance is disabled
+// on an unrestricted production reducer (#10792). Domain-restricted lanes
+// (ESHU_REDUCER_CLAIM_DOMAINS set) or explicit local profiles may disable
+// general maintenance so a dedicated worker lane does not duplicate primary
+// Postgres IO alongside the general lane.
+func validateReducerMaintenanceConfig(
+	getenv func(string) string,
+	enabled bool,
+	claimDomains []reducercontract.Domain,
+) error {
+	if enabled || len(claimDomains) > 0 {
+		return nil
+	}
+	if getenv == nil {
+		getenv = func(string) string { return "" }
+	}
+	profile, err := querycontract.ParseQueryProfile(getenv(queryProfileEnv))
+	if err != nil {
+		return err
+	}
+	switch profile {
+	case querycontract.ProfileLocalLightweight, querycontract.ProfileLocalAuthoritative, querycontract.ProfileLocalFullStack:
+		return nil
+	default:
+		return fmt.Errorf(
+			"%s=false requires %s to be set or an explicit local %s profile; unrestricted production reducers must run maintenance",
+			reducerMaintenanceEnabledEnv, reducerClaimDomainsEnv, queryProfileEnv,
+		)
+	}
+}
+
+// loadSupplyChainImpactWinnersEnabled parses ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED
+// (default true). Setting false skips SupplyChainImpactWinnersMaintainer so a
+// general lane does not compete with a dedicated vulnerability lane (#10792).
+func loadSupplyChainImpactWinnersEnabled(getenv func(string) string) bool {
+	if getenv == nil {
+		return true
+	}
+	return loadBoolOrDefault(getenv, supplyChainImpactWinnersEnabledEnv, true)
+}
+
+// loadAdvisoryCatalogRollupMaintainerEnabled parses both
+// ESHU_ADVISORY_CATALOG_ROLLUP_ENABLED (#10792) and the existing
+// ESHU_ADVISORY_CATALOG_ROLLUP_MAINTAINER_ENABLED (#11492), defaulting true.
+// Setting either to false disables AdvisoryCatalogRollupMaintainer.
+func loadAdvisoryCatalogRollupMaintainerEnabled(getenv func(string) string) bool {
+	if getenv == nil {
+		return true
+	}
+	return loadBoolOrDefault(getenv, advisoryCatalogRollupEnabledEnv, true) &&
+		loadBoolOrDefault(getenv, advisoryCatalogRollupMaintainerEnabledEnv, true)
+}
+
+func supplyChainImpactWinnersMaintainerFor(
+	database db.ExecQueryer,
+	leaseManager *postgres.SharedIntentStore,
+	getenv func(string) string,
+	tracer trace.Tracer,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) *supplychaincore.SupplyChainImpactWinnersMaintainer {
+	if !loadSupplyChainImpactWinnersEnabled(getenv) {
+		return nil
+	}
+	return &supplychaincore.SupplyChainImpactWinnersMaintainer{
+		Rebuilder:       postgres.NewSupplyChainImpactWinnersStore(database),
+		WatermarkReader: postgres.NewSupplyChainImpactWinnersStore(database),
+		KeyedRebuilder:  postgres.NewSupplyChainImpactWinnersStore(database).WithInstruments(instruments),
+		Auditor:         postgres.NewSupplyChainImpactWinnersStore(database),
+		AuditInterval:   loadSupplyChainImpactWinnersAuditInterval(getenv),
+		AuditTickBudget: loadSupplyChainImpactWinnersAuditTickBudget(getenv),
+		DirtyLogReader:  postgres.NewSupplyChainImpactWinnersStore(database),
+		Contract:        postgres.NewSupplyChainImpactWinnersStore(database).WithInstruments(instruments).WithLogger(logger),
+		SupportsGate:    postgres.NewSupplyChainImpactWinnersStore(database),
+		LeaseManager:    leaseManager,
+		LeaseOwner:      defaultSupplyChainImpactWinnersLeaseOwner(),
+		Logger:          logger,
+		Instruments:     instruments,
+		Tracer:          tracer,
+	}
 }

@@ -17,7 +17,8 @@ side-runner startup loop in the reducer root.
 
 ## Exported surface
 
-- `Runner`, `Config` — the drain loop and its bounds
+- `Runner`, `Config` — the drain loop, `BatchCooldown` inter-batch yield (#10792), and partition lease settings (`LeaseOwner`, `LeaseTTL`)
+- `PartitionLeaseManager` — optional single-owner partition lease port (`generation_retention`, partition `0/1`) claimed around `RunOnce`, renewed at `TTL/2`, and released with `context.WithoutCancel` on exit (#10792)
 - `Policy` — retained count/age bounds, batch limits, and the #7427
   search index pre-delete deadline (a quarter of the poll interval when unset)
 - `Result` — pruned counts, skips, ledger share, lock hold

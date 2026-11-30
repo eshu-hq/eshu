@@ -136,10 +136,10 @@ func TestLoadGenerationRetentionConfigAllowsLocalDisable(t *testing.T) {
 }
 
 func TestGenerationRetentionRunnerForConfig(t *testing.T) {
-	disabled := generationRetentionRunnerFor(&fakeReducerDB{}, generationRetentionConfig{}, nil, nil)
+	disabled := generationRetentionRunnerFor(&fakeReducerDB{}, nil, generationRetentionConfig{}, nil, nil)
 	require.Nil(t, disabled)
 
-	enabled := generationRetentionRunnerFor(&fakeReducerDB{}, generationRetentionConfig{
+	enabled := generationRetentionRunnerFor(&fakeReducerDB{}, nil, generationRetentionConfig{
 		Enabled: true,
 		Runner:  loadGenerationRetentionConfig(func(string) string { return "" }).Runner,
 	}, nil, nil)
@@ -163,6 +163,6 @@ func TestGenerationRetentionRunnerForWiresOrphanSweeper(t *testing.T) {
 		Enabled: true,
 		Runner:  loadGenerationRetentionConfig(func(string) string { return "" }).Runner,
 	}
-	require.Nil(t, generationRetentionRunnerFor(&fakeReducerDB{}, cfg, nil, nil).OrphanSweeper)
-	require.NotNil(t, generationRetentionRunnerFor(&fakeReducerBeginnerDB{}, cfg, nil, nil).OrphanSweeper)
+	require.Nil(t, generationRetentionRunnerFor(&fakeReducerDB{}, nil, cfg, nil, nil).OrphanSweeper)
+	require.NotNil(t, generationRetentionRunnerFor(&fakeReducerBeginnerDB{}, nil, cfg, nil, nil).OrphanSweeper)
 }
