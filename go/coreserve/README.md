@@ -133,9 +133,10 @@ acknowledgement, replay and reopen log lines go to `slog.Default`. No new signal
 ## v0.4.0 (tag pending)
 
 v0.4.0 adds 13 names (109 in the v0.3.0 tag, 122 here) and changes no
-v0.3.0 name or signature. The parent pin moves to `fd679d081f52`, which
-carries the six operations core merged after the v0.3.0 pin. No tag is
-cut by a PR; see Versioning.
+v0.3.0 name or signature. The parent pin moves to `ff8dd3c7b7a7`, which
+carries the six operations core merged after the v0.3.0 pin and the
+provider connection-test probe seam below. No tag is cut by a PR; see
+Versioning.
 
 - `mutation.go`: `AdminMutationPrivilegeDelete` and six operations, each
   an ID constant plus a mount under one naming rule (core `X` is
@@ -182,8 +183,17 @@ cut by a PR; see Versioning.
   refinalize and recover-generations run to `slog.Default`, at WARN when
   a scope was skipped or re-enqueued through a delta generation. No new
   signal is defined.
-- Probe follows the pin: the new pin embeds 402 migration ledger rows. A
-  database behind `fd679d081f52` probes incompatible for every operation,
+- `auth.go`: `AuthWiringDeps.ProbeHTTPClient` carries the host client
+  for provider connection-test probes (OIDC discovery/JWKS document
+  fetch, SAML `metadata_url` fetch, and the GitHub API-root GET) through
+  the existing alias, so no top-level name is added and the pinned
+  surface stays 122. Login connectors do not use it. The host client owns
+  timeout, redirect policy, TLS (it must enforce TLS >= 1.2), and
+  dial/SSRF policy, and core uses it exactly as given. A nil client
+  disables test-connection/enable, which then fail closed with the
+  existing audited 503; core never falls back to `http.DefaultClient`.
+- Probe follows the pin: the new pin embeds 403 migration ledger rows. A
+  database behind `ff8dd3c7b7a7` probes incompatible for every operation,
   including the four v0.3.0 ones, so a host that moves to this tag needs
   core's database at or past that commit first.
 - The eshu package closure grows from 482 to 484 packages
@@ -198,8 +208,9 @@ Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `fd679d081f52` (`v0.0.0-20261130035353-fd679d081f52`), which carries
-   all ten mounts and the collector-failure reader, replacing the v0.3.0
+   `ff8dd3c7b7a7` (`v0.0.0-20261130151331-ff8dd3c7b7a7`), which carries
+   all ten mounts, the collector-failure reader, and the
+   `AuthWiringDeps.ProbeHTTPClient` probe seam, replacing the v0.3.0
    pin `f0b5ae9a3661`, so it builds in a plain checkout with no workspace
    file. The pinned commit must already be on main; the PR that adds the
    exports carries the re-pin because the module compiles only against

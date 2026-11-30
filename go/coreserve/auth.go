@@ -22,7 +22,15 @@ import (
 // routes answer 503, setup routes answer 500, as core-api does). A nil
 // Getenv reads as an empty environment. The provider-config keyring is
 // resolved from Getenv inside the builder, so no secret-bearing type
-// crosses this package; Getenv must supply a valid DEK.
+// crosses this package; Getenv must supply a valid DEK. ProbeHTTPClient
+// (v0.4.0) is used only for provider connection-test probes (OIDC
+// discovery/JWKS document fetch, SAML metadata_url fetch, and the GitHub
+// API-root GET); login connectors do not use it. The host client owns
+// timeout, redirect policy, TLS (it must enforce TLS >= 1.2), and
+// dial/SSRF policy, and core uses it exactly as given. A nil
+// ProbeHTTPClient disables test-connection/enable, which then fail closed
+// with the existing audited 503; core never falls back to
+// http.DefaultClient.
 type AuthWiringDeps = auth.Deps
 
 // ScopedTokenDeps carries the inputs BuildScopedTokenAuth needs. Every
