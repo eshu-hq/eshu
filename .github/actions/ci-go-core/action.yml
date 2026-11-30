@@ -67,9 +67,14 @@ runs:
     # DSN-gated Test*Live functions skip there; the live consumer step
     # runs every test in the package again on an owned PostgreSQL 18
     # fixture bootstrapped at the go.mod-pinned parent and fails on any
-    # skip. It stays unconditional: pr-plan reads the default branch, so
-    # a path or gate-id condition would silently drop it on the PR that
-    # adds or changes it.
+    # skip. On the same fixture it then runs core's whole admin mutation
+    # package (go/internal/core/admin/mutation) with the /postgres admin
+    # DSN, so its least-privilege Test*Live proofs run on every PR head,
+    # not only in the scheduled live-postgres-readiness replay; that phase
+    # is accounted the same fail-closed way and runs only after the
+    # coreserve phase passes. It stays unconditional: pr-plan reads the
+    # default branch, so a path or gate-id condition would silently drop
+    # it on the PR that adds or changes it.
     - name: Build all Go binaries
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-build')) }}
       working-directory: go
@@ -100,7 +105,7 @@ runs:
       if: ${{ !cancelled() }}
       shell: bash
       run: test -z "$(gofmt -l go/coreserve)"
-    - name: Run go/coreserve live consumer tests on owned PostgreSQL 18
+    - name: Run go/coreserve live consumer and core admin mutation live proofs on owned PostgreSQL 18
       if: ${{ !cancelled() }}
       shell: bash
       run: bash scripts/run-coreserve-live-consumer.sh "go-core-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"

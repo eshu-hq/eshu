@@ -1,20 +1,45 @@
 #!/usr/bin/env python3
-"""Fail-closed test2json accounting for the go/coreserve live consumer lane.
+"""Fail-closed test2json accounting for the live runner's package lanes.
 
-The expected set is every ``func Test...Live(`` declared in the package's
-top-level ``*_test.go`` files, so a new DSN-gated live test joins the gate by
-its name alone. The scan is recursive and fails closed on a Live test in a
-subdirectory, because the runner only executes the top-level package. A run passes only when each expected test has exactly one
-pass event, no test or subtest anywhere in the package skipped or failed, and
-the package itself passed.
+Two lanes share the accounting: ``coreserve`` (the go/coreserve live
+consumer tests) and ``admin-mutation`` (core's admin mutation
+least-privilege proofs). The expected set of a lane is every
+``func Test...Live(`` declared in its package's top-level ``*_test.go``
+files, so a new DSN-gated live test joins the gate by its name alone. The
+scan is recursive and fails closed on a Live test in a subdirectory, because
+the runner only executes the top-level package. A run passes only when each
+expected test has exactly one pass event, no test or subtest anywhere in the
+package skipped or failed, and the package itself passed.
 """
 
 import json
 import pathlib
 import re
 import sys
+import typing
 
 MODULE_PACKAGE = "github.com/eshu-hq/eshu/go/coreserve"
+
+
+class Lane(typing.NamedTuple):
+    """One package the runner executes and accounts.
+
+    Attributes:
+        package: The Go import path whose package terminal must pass.
+        failure: The stderr prefix of a failed accounting.
+    """
+
+    package: str
+    failure: str
+
+
+LANES = {
+    "coreserve": Lane(MODULE_PACKAGE, "coreserve live consumer failed"),
+    "admin-mutation": Lane(
+        "github.com/eshu-hq/eshu/go/internal/core/admin/mutation",
+        "admin mutation live proofs failed",
+    ),
+}
 _LIVE_TEST = re.compile(r"^func (Test\w*Live)\(", re.M)
 _TERMINAL = frozenset({"pass", "fail", "skip"})
 
@@ -23,11 +48,11 @@ def expected_live_tests(package_dir: pathlib.Path) -> list[str]:
     """Returns the sorted Test*Live names declared in package_dir.
 
     The scan is recursive so no Live test hides in a subdirectory, but the
-    runner only executes the top-level package (``go test .``). A Live test
-    anywhere else would never run, so it is refused instead of counted.
+    runner only executes the top-level package. A Live test anywhere else
+    would never run, so it is refused instead of counted.
 
     Args:
-        package_dir: The go/coreserve package directory.
+        package_dir: The lane's package directory.
 
     Returns:
         The sorted, de-duplicated live test names.
@@ -48,29 +73,39 @@ def expected_live_tests(package_dir: pathlib.Path) -> list[str]:
     if unreachable:
         raise ValueError(
             "Test*Live declared outside the top-level package, where the runner "
-            "(go test .) never executes it: " + "; ".join(unreachable)
+            "(top-level package only) never executes it: " + "; ".join(unreachable)
         )
     return sorted(names)
 
 
-def verify_events(events_path: pathlib.Path, package_dir: pathlib.Path) -> int:
+def _lane_inventory(package_dir: pathlib.Path, lane: str) -> list[str] | None:
+    """Returns the lane's non-empty expected set, or None after reporting why."""
+    try:
+        names = expected_live_tests(package_dir)
+    except (OSError, ValueError) as error:
+        print(f"{lane} live inventory invalid: {error}", file=sys.stderr)
+        return None
+    if not names:
+        print(f"{lane} live inventory is empty: no func Test*Live in the package", file=sys.stderr)
+        return None
+    return names
+
+
+def verify_events(events_path: pathlib.Path, package_dir: pathlib.Path, lane: str = "coreserve") -> int:
     """Checks one ``go test -json`` stream against the expected live set.
 
     Args:
         events_path: The test2json event stream of the package run.
-        package_dir: The go/coreserve package directory.
+        package_dir: The lane's package directory.
+        lane: A key of LANES naming the package the stream must come from.
 
     Returns:
         0 when every live test passed exactly once with no skip or fail
         anywhere in the run, 1 otherwise.
     """
-    try:
-        expected = expected_live_tests(package_dir)
-    except (OSError, ValueError) as error:
-        print(f"coreserve live inventory invalid: {error}", file=sys.stderr)
-        return 1
-    if not expected:
-        print("coreserve live inventory is empty: no func Test*Live in the package", file=sys.stderr)
+    package = LANES[lane].package
+    expected = _lane_inventory(package_dir, lane)
+    if expected is None:
         return 1
     passes = {name: 0 for name in expected}
     skipped: list[str] = []
@@ -96,15 +131,15 @@ def verify_events(events_path: pathlib.Path, package_dir: pathlib.Path) -> int:
                 elif test in passes:
                     passes[test] += 1
     except (OSError, ValueError) as error:
-        print(f"coreserve live events invalid at line {number}: {error}", file=sys.stderr)
+        print(f"{lane} live events invalid at line {number}: {error}", file=sys.stderr)
         return 1
     bad = [f"{name}: pass events={count}, want 1" for name, count in passes.items() if count != 1]
     bad.extend(f"{name}: skipped" for name in skipped)
     bad.extend(f"{name}: failed" for name in failed)
-    if packages != [f"{MODULE_PACKAGE}:pass"]:
-        bad.append(f"package terminals={packages}, want [{MODULE_PACKAGE}:pass]")
+    if packages != [f"{package}:pass"]:
+        bad.append(f"package terminals={packages}, want [{package}:pass]")
     if bad:
-        print("coreserve live consumer failed: " + "; ".join(bad), file=sys.stderr)
+        print(f"{LANES[lane].failure}: " + "; ".join(bad), file=sys.stderr)
         return 1
     print(f"{len(expected)}/{len(expected)}")
     return 0
@@ -112,22 +147,19 @@ def verify_events(events_path: pathlib.Path, package_dir: pathlib.Path) -> int:
 
 def main() -> int:
     """Exposes the inventory and event checks to the shell runner."""
-    if len(sys.argv) == 3 and sys.argv[1] == "expected":
-        try:
-            names = expected_live_tests(pathlib.Path(sys.argv[2]))
-        except (OSError, ValueError) as error:
-            print(f"coreserve live inventory invalid: {error}", file=sys.stderr)
-            return 1
-        if not names:
-            print("coreserve live inventory is empty: no func Test*Live in the package", file=sys.stderr)
+    args = sys.argv[1:]
+    if args[:1] == ["expected"] and len(args) in (2, 3) and (len(args) == 2 or args[2] in LANES):
+        names = _lane_inventory(pathlib.Path(args[1]), args[2] if len(args) == 3 else "coreserve")
+        if names is None:
             return 1
         print("\n".join(names))
         return 0
-    if len(sys.argv) == 4 and sys.argv[1] == "verify-events":
-        return verify_events(pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]))
+    if args[:1] == ["verify-events"] and len(args) in (3, 4) and (len(args) == 3 or args[3] in LANES):
+        lane = args[3] if len(args) == 4 else "coreserve"
+        return verify_events(pathlib.Path(args[1]), pathlib.Path(args[2]), lane)
     print(
-        "usage: coreserve_live_consumer.py expected PACKAGE_DIR "
-        "| verify-events JSONL PACKAGE_DIR",
+        "usage: coreserve_live_consumer.py expected PACKAGE_DIR [LANE] "
+        "| verify-events JSONL PACKAGE_DIR [LANE]; LANE is one of " + ", ".join(sorted(LANES)),
         file=sys.stderr,
     )
     return 2

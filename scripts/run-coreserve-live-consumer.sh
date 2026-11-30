@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # Run go/coreserve's DSN-gated live consumer tests on one owned PostgreSQL 18
-# fixture bootstrapped by core at the go.mod-pinned parent commit. Every
-# test in the package runs; the accounting fails closed on any skip, any
-# fail, or any Test*Live without exactly one pass.
+# fixture bootstrapped by core at the go.mod-pinned parent commit, then, on
+# the same fixture, core's admin mutation least-privilege proofs from this
+# checkout (go/internal/core/admin/mutation, which creates, bootstraps, and
+# drops its own disposable databases through the /postgres admin DSN). The
+# phases run serially and the second runs only after the first passes.
+# Every test in each package runs; the accounting fails closed on any skip,
+# any fail, or any Test*Live without exactly one pass.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 checker="${root}/scripts/lib/coreserve_live_consumer.py"
 module_dir="${root}/go/coreserve"
+mutation_dir="${root}/go/internal/core/admin/mutation"
 die() { printf 'coreserve-live-consumer: %s\n' "$*" >&2; exit 1; }
 
 [[ $# -eq 1 ]] || die 'usage: run-coreserve-live-consumer.sh FIXTURE_ID'
@@ -31,6 +36,8 @@ done <<<"${pins}"
 [[ "${image}" =~ ^ghcr\.io/eshu-hq/ci-postgres-alpine@sha256:[0-9a-f]{64}$ ]] ||
   die "PostgreSQL image is not the digest-pinned owned mirror: ${image:-<none>}"
 python3 -I "${checker}" expected "${module_dir}" >/dev/null || die 'live test inventory is invalid'
+python3 -I "${checker}" expected "${mutation_dir}" admin-mutation >/dev/null ||
+  die 'admin mutation live test inventory is invalid'
 
 name="eshu-coreserve-live-consumer-${fixture_id}"
 docker inspect "${name}" >/dev/null 2>&1 && die "fixture container ${name} already exists"
@@ -136,22 +143,41 @@ migrations="$(docker exec -u postgres "${name}" psql -X -Atq -v ON_ERROR_STOP=1 
   -c 'SELECT count(*) FROM eshu_schema_migrations')" || die 'cannot count eshu_schema_migrations rows'
 [[ "${migrations}" =~ ^[1-9][0-9]*$ ]] || die "eshu_schema_migrations holds no rows after bootstrap: ${migrations}"
 
-events="${scratch}/events.jsonl"
-if (cd "${module_dir}" && ESHU_POSTGRES_DSN="${dsn}" ESHU_POSTGRES_DISPOSABLE=1 GOWORK=off GOFLAGS=-mod=readonly \
-  go test -json -count=1 -timeout=4m .) >"${events}" 2>"${scratch}/stderr" </dev/null; then
-  test_status=0
-else
-  test_status=$?
-fi
-if passed="$(python3 -I "${checker}" verify-events "${events}" "${module_dir}")"; then
-  event_status=0
-else
-  event_status=$?
-fi
-if [[ "${test_status}" -ne 0 || "${event_status}" -ne 0 ]]; then
-  sed -n '1,30p' "${scratch}/stderr" >&2
-  tail -n 30 "${events}" | cut -c 1-300 >&2
-  die "go test exited ${test_status}; event accounting exited ${event_status}"
-fi
+# live_phase LANE LABEL DIR DSN TIMEOUT TARGET: runs one package's go test
+# -json on the fixture from DIR and accounts its events against the lane's
+# expected set in the package directory DIR/TARGET; sets passed or dies.
+live_phase() {
+  local lane="$1" label="$2" dir="$3" phase_dsn="$4" timeout="$5" target="$6"
+  local events="${scratch}/${lane}-events.jsonl" stderr="${scratch}/${lane}-stderr" test_status event_status
+  if (cd "${dir}" && ESHU_POSTGRES_DSN="${phase_dsn}" ESHU_POSTGRES_DISPOSABLE=1 GOWORK=off GOFLAGS=-mod=readonly \
+    go test -json -count=1 "-timeout=${timeout}" "${target}") >"${events}" 2>"${stderr}" </dev/null; then
+    test_status=0
+  else
+    test_status=$?
+  fi
+  if passed="$(python3 -I "${checker}" verify-events "${events}" "${dir}/${target}" "${lane}")"; then
+    event_status=0
+  else
+    event_status=$?
+  fi
+  if [[ "${test_status}" -ne 0 || "${event_status}" -ne 0 ]]; then
+    sed -n '1,30p' "${stderr}" >&2
+    tail -n 30 "${events}" | cut -c 1-300 >&2
+    die "${label}go test exited ${test_status}; event accounting exited ${event_status}"
+  fi
+}
+
+passed=''
+live_phase coreserve '' "${module_dir}" "${dsn}" 4m .
 printf 'coreserve-live-consumer: %s live tests passed, 0 skipped, parent=%s, migrations=%s, postgres=%s, elapsed=%ss\n' \
   "${passed}" "${parent}" "${migrations}" "${postgres_version}" "$((SECONDS - start_seconds))"
+
+# The admin mutation proofs take the cluster's administrative DSN: the
+# package refuses any other database, then creates its own template0
+# database, applies this checkout's bootstrap, and force-drops it. It needs
+# no runner bootstrap and leaves the coreserve database untouched.
+mutation_seconds="${SECONDS}"
+admin_dsn="postgres://postgres:${password}@127.0.0.1:${port}/postgres?sslmode=disable"
+live_phase admin-mutation 'admin mutation: ' "${root}/go" "${admin_dsn}" 8m ./internal/core/admin/mutation/
+printf 'admin-mutation-live: %s live tests passed, 0 skipped, postgres=%s, elapsed=%ss\n' \
+  "${passed}" "${postgres_version}" "$((SECONDS - mutation_seconds))"
