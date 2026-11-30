@@ -131,3 +131,34 @@ var FailProjectorWorkSQLForTest = failProjectorWorkQuery
 // UpsertIngestionScopeSQLForTest exposes the collector commit statement whose
 // conflict arm moves the active pointer when the incoming one is not NULL.
 const UpsertIngestionScopeSQLForTest = upsertIngestionScopeQuery
+
+// WinnersKeyedBatchIdentsTableForTest names the one-identifier staging table
+// the budgeted probe admits next, so a buffers proof can stage the exact row
+// the tick's admission loop stages.
+const WinnersKeyedBatchIdentsTableForTest = winnersKeyedBatchIdentsTable
+
+// CreateWinnersKeyedBatchIdentsSQLForTest exposes the staging-table DDL for
+// the budgeted per-identifier probe.
+const CreateWinnersKeyedBatchIdentsSQLForTest = createWinnersKeyedBatchIdentsSQL
+
+// WinnersKeyedBatchFallbackInsertSQLForTest exposes the shipped budgeted
+// per-identifier probe insert, so a buffers proof can EXPLAIN the exact text
+// the pre-marker fallback tick runs.
+var WinnersKeyedBatchFallbackInsertSQLForTest = insertWinnersKeyedNarrowBatchSQL
+
+// CreateWinnersKeyedNarrowSQLForTest exposes the fallback narrow temp DDL
+// the budgeted probe insert targets.
+const CreateWinnersKeyedNarrowSQLForTest = createWinnersKeyedNarrowSQL
+
+// WinnersKeyedBatchTop1InsertSQLForTest exposes the marker-gated TOP-1
+// budgeted per-identifier probe insert, so a buffers proof can EXPLAIN the
+// exact text the post-marker tick runs.
+var WinnersKeyedBatchTop1InsertSQLForTest = insertWinnersKeyedTop1NarrowBatchSQL
+
+// CreateWinnersKeyedTop1NarrowSQLForTest exposes the TOP-1 narrow temp DDL
+// the marker-gated probe insert targets.
+const CreateWinnersKeyedTop1NarrowSQLForTest = createWinnersKeyedTop1NarrowSQL
+
+// WinnersKeyedTop1NarrowTableForTest names the TOP-1 probe temp table, so a
+// buffers proof can count and compare the copies each probe text staged.
+const WinnersKeyedTop1NarrowTableForTest = winnersKeyedTop1NarrowTable

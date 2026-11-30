@@ -840,7 +840,7 @@ tests:
   - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_uniform_hot_live_test.go
     tag: ~
     class: dedicated_ci
-    reason: "#11867: reducer-contention covers 3 named Go test(s) via the WinnersResweep alternation in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed for the two green legs (ShimA cost curve, ShimB probe A/B), RED drain leg demonstrated failing-first locally with the same fixture, green pending the chosen lever"
+    reason: "#11867: reducer-contention covers 4 named Go test(s) via the WinnersResweep alternation in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed for the three green legs (ShimA cost curve, ShimB probe A/B with per-ident EXPLAIN BUFFERS, Decision-6 metering-only negative leg), RED drain leg demonstrated failing-first locally with the same fixture, green pending the chosen lever"
     runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_contract_live_test.go
     tag: ~

@@ -4,9 +4,13 @@
 package postgres_test
 
 import (
+	"database/sql"
 	"fmt"
 	"testing"
 	"time"
+
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // Uniform-hot front proofs for eshu-hq/eshu#11867 (arbiter co-design,
@@ -140,8 +144,93 @@ func TestSupplyChainImpactWinnersResweepUniformHotDrainLive(t *testing.T) {
 		second.ChunkIdentifiers, second.ChunkScannedCopies, second.ChunkKeptRows,
 		secondWall.Seconds(), second.ProbeVariant, second.ChunkTruncatedBy,
 		h.dirtyDepth(), h.stagingDepth())
+	// Pre-fill gate pinned: the key-presence marker is absent on the
+	// disposable database, so both ticks must run the shipped fallback text.
+	// TOP-1 must never run on unfilled rows (arbiter decision 3).
+	for name, tick := range map[string]struct {
+		variant   string
+		truncated string
+	}{
+		"tick1": {first.ProbeVariant, first.ChunkTruncatedBy},
+		"tick2": {second.ProbeVariant, second.ChunkTruncatedBy},
+	} {
+		if tick.variant != supplychaincore.WinnersProbeVariantFallback {
+			t.Errorf("%s probe variant = %q, want %q (marker absent: TOP-1 must never run on unfilled rows)", name, tick.variant, supplychaincore.WinnersProbeVariantFallback)
+		}
+		if tick.truncated != supplychaincore.WinnersChunkTruncatedByScannedCopies {
+			t.Errorf("%s truncated by = %q, want %q (the binding fixture must stop at the scanned-copies budget)", name, tick.truncated, supplychaincore.WinnersChunkTruncatedByScannedCopies)
+		}
+	}
+	// Physical rate, not metered scanned: wall per admitted identifier is the
+	// local proxy for the per-copy cost the budget-vs-guard co-design fits.
+	// A metering-only scanned reduction leaves this flat, so it can never
+	// satisfy the acceptance below (Decision-6 negative leg).
+	firstPerAdmitted := firstWall.Seconds() / float64(max(first.ChunkIdentifiers, 1))
+	secondPerAdmitted := secondWall.Seconds() / float64(max(second.ChunkIdentifiers, 1))
+	t.Logf("drain rate: tick1 wall/admitted=%.3fs tick2 wall/admitted=%.3fs", firstPerAdmitted, secondPerAdmitted)
 	if got := h.dirtyDepth(); got != 0 {
 		t.Errorf("RED (#11867): dirty depth after drain+inflow cycle = %d, want 0: admission matches inflow, no headroom", got)
+	}
+	if !uniformHotLeverAccepts(first.ChunkIdentifiers, second.ChunkIdentifiers, firstPerAdmitted, secondPerAdmitted) {
+		t.Errorf("RED (#11867): no physical lever this cycle: admitted %d->%d, wall/admitted %.3fs->%.3fs (need admitted up AND physical cost per admitted down; a metered scanned cut alone stays RED per Decision-6)",
+			first.ChunkIdentifiers, second.ChunkIdentifiers, firstPerAdmitted, secondPerAdmitted)
+	}
+}
+
+// uniformHotLeverAccepts reports whether a before/after tick pair proves a
+// real drain lever: admission per tick rose AND a physical per-admitted cost
+// fell. The cost must be a physical rate — shared buffers or wall per
+// admitted identifier — never metered scanned copies. Decision-6 is the
+// negative shape this encodes: a ~9x metered scanned cut (225->25) with flat
+// admission and flat buffers (73->71 fallback, 23->23 TOP-1, issue record)
+// must stay RED, so accounting-only shaping can never flip it.
+func uniformHotLeverAccepts(admittedBefore, admittedAfter int64, costPerAdmittedBefore, costPerAdmittedAfter float64) bool {
+	if admittedBefore <= 0 || admittedAfter <= 0 {
+		return false
+	}
+	if costPerAdmittedBefore <= 0 || costPerAdmittedAfter <= 0 {
+		return false
+	}
+	return admittedAfter > admittedBefore && costPerAdmittedAfter < costPerAdmittedBefore
+}
+
+// TestSupplyChainImpactWinnersResweepUniformHotMeteringOnlyStaysRedLive is
+// the Decision-6 negative leg: it feeds the recorded live-generation-prune
+// numbers (metered scanned 225->25 per ident, buffers ~flat, admission flat
+// at the 10k budget) into the drain acceptance predicate and requires RED,
+// plus the degenerate-input and real-lever calibration rows. Hermetic on
+// purpose: the prune it encodes was rejected as a drain fix, so no live
+// re-run of it may green anything.
+func TestSupplyChainImpactWinnersResweepUniformHotMeteringOnlyStaysRedLive(t *testing.T) {
+	t.Parallel()
+	// Decision-6 issue-record numbers: the prune cut metered scanned copies
+	// 225->25 per identifier while shared buffers per admitted identifier
+	// barely moved and admission stayed flat — accounting only, must stay RED.
+	if uniformHotLeverAccepts(45, 45, 73.0/45, 71.0/45) {
+		t.Error("metering-only cut accepted on the fallback arm (45->45 admitted, buffers 73->71): Decision-6 must stay RED")
+	}
+	if uniformHotLeverAccepts(45, 45, 23.0/45, 23.0/45) {
+		t.Error("metering-only cut accepted on the TOP-1 arm (45->45 admitted, buffers 23->23): Decision-6 must stay RED")
+	}
+	// Degenerate inputs never accept.
+	for name, tc := range map[string][4]float64{
+		"zero baseline admission":  {0, 45, 2, 1},
+		"zero current admission":   {45, 0, 2, 1},
+		"zero baseline cost":       {45, 90, 0, 1},
+		"zero current cost":        {45, 90, 2, 0},
+		"negative baseline cost":   {45, 90, -2, 1},
+		"admission flat cost down": {45, 45, 2, 1},
+		"admission up cost flat":   {45, 90, 1, 1},
+		"admission down cost down": {90, 45, 2, 1},
+	} {
+		if uniformHotLeverAccepts(int64(tc[0]), int64(tc[1]), tc[2], tc[3]) {
+			t.Errorf("%s accepted: admitted %v->%v cost %v->%v must stay RED", name, tc[0], tc[1], tc[2], tc[3])
+		}
+	}
+	// A real lever — admission rises AND physical cost per admitted falls —
+	// accepts: the shape the fill-completion plus budget co-design must show.
+	if !uniformHotLeverAccepts(45, 135, 200.0, 100.0) {
+		t.Error("real lever rejected: admitted 45->135 with cost/admitted 200->100 must accept")
 	}
 }
 
@@ -212,4 +301,110 @@ func TestSupplyChainImpactWinnersResweepUniformHotProbeABLive(t *testing.T) {
 		t.Errorf("shimB: parity breach: fallback (kept=%d scanned=%d) vs top1 (kept=%d scanned=%d)",
 			fallback.ChunkKeptRows, fallback.ChunkScannedCopies, top1.ChunkKeptRows, top1.ChunkScannedCopies)
 	}
+	// Buffers leg (arbiter decision 2a): wall alone cannot distinguish a
+	// cheaper probe from a faster disk, so each budgeted probe text runs once
+	// under EXPLAIN (ANALYZE, BUFFERS) over one staged uniform-hot
+	// identifier at the same 225-copy density the ticks above admitted. The
+	// pair reports physical shared buffers; the EXCEPT both ways proves both
+	// texts probe the same copies. Lab numbers are reported, not pinned as
+	// acceptance: the decision-grade comparison is the post-fill QA
+	// before/after tick pair, not this leg.
+	buffers := measureUniformHotProbeBuffers(t, h)
+	t.Logf("shimB buffers: fallback=%d top1=%d shared buffers per staged identifier (%.1fx), rows fallback=%d top1=%d",
+		buffers.fallback, buffers.top1,
+		float64(buffers.fallback)/float64(max(buffers.top1, 1)),
+		buffers.fallbackRows, buffers.top1Rows)
+	if buffers.fallback <= 0 || buffers.top1 <= 0 {
+		t.Errorf("shimB buffers: fallback=%d top1=%d, want both positive (an empty probe would report ~zero and vacate the leg)", buffers.fallback, buffers.top1)
+	}
+	if buffers.fallbackRows != uniformHotScannedPerIdent || buffers.top1Rows != uniformHotScannedPerIdent {
+		t.Errorf("shimB buffers: probed rows fallback=%d top1=%d, want %d each (the leg must run at the QA density the ticks admitted)",
+			buffers.fallbackRows, buffers.top1Rows, uniformHotScannedPerIdent)
+	}
+}
+
+// uniformHotProbeBuffersAB holds one EXPLAIN (ANALYZE, BUFFERS) shared-buffer
+// total per budgeted probe text over the same staged uniform-hot identifier,
+// with the rows each probe insert staged.
+type uniformHotProbeBuffersAB struct {
+	fallback, top1         int64
+	fallbackRows, top1Rows int
+}
+
+// measureUniformHotProbeBuffers runs both budgeted probe texts over one
+// staged uniform-hot identifier in a single rolled-back transaction, so the
+// EXCEPT both ways compares the two fact sets over the same snapshot. The
+// staged identifier comes from the seeded front: the probes must read the
+// fixture density, not a hand-built tuple. The seeded front is unchanged
+// afterwards.
+func measureUniformHotProbeBuffers(t *testing.T, h *keyedHarness) uniformHotProbeBuffersAB {
+	t.Helper()
+	var out uniformHotProbeBuffersAB
+	// A fresh disposable database has no planner statistics while production
+	// carries them through autovacuum: analyze the probe's row source first,
+	// mirroring the streaming buffer proof, so the explained plans are the
+	// planned shape, not the missing-statistics shape.
+	h.exec(`VACUUM (ANALYZE) supply_chain_impact_finding_supports`)
+	conn, err := h.db.Conn(h.ctx)
+	if err != nil {
+		t.Fatalf("open probe connection: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	var tx *sql.Tx
+	if tx, err = conn.BeginTx(h.ctx, nil); err != nil {
+		t.Fatalf("begin probe transaction: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for name, stmt := range map[string]string{
+		"batch idents":    postgres.CreateWinnersKeyedBatchIdentsSQLForTest,
+		"fallback narrow": postgres.CreateWinnersKeyedNarrowSQLForTest,
+		"top1 narrow":     postgres.CreateWinnersKeyedTop1NarrowSQLForTest,
+	} {
+		if _, err := tx.ExecContext(h.ctx, stmt); err != nil {
+			t.Fatalf("create %s temp table: %v", name, err)
+		}
+	}
+	// The c0 expression is the probe's own five-tuple shape (package,
+	// repository, digest, c0, advisory).
+	if _, err := tx.ExecContext(h.ctx, `INSERT INTO `+postgres.WinnersKeyedBatchIdentsTableForTest+`
+SELECT package_id, repository_id, subject_digest,
+  COALESCE(NULLIF(cve_id, ''), NULLIF(advisory_id, ''), ''), advisory_id
+FROM supply_chain_impact_finding_supports WHERE scope_id LIKE 'vuln-intel://uniform-hot/ab/%' LIMIT 1`); err != nil {
+		t.Fatalf("stage uniform-hot identifier: %v", err)
+	}
+	// EXPLAIN ANALYZE executes each insert into its own narrow table; both
+	// read the same staged identifier row.
+	out.fallback = streamExplainSharedBuffers(t, h, tx, postgres.WinnersKeyedBatchFallbackInsertSQLForTest)
+	out.top1 = streamExplainSharedBuffers(t, h, tx, postgres.WinnersKeyedBatchTop1InsertSQLForTest)
+	for name, tc := range map[string]struct {
+		table string
+		rows  *int
+	}{
+		"fallback": {postgres.WinnersKeyedNarrowTableForTest, &out.fallbackRows},
+		"top1":     {postgres.WinnersKeyedTop1NarrowTableForTest, &out.top1Rows},
+	} {
+		if err := tx.QueryRowContext(h.ctx, `SELECT count(*) FROM `+tc.table).Scan(tc.rows); err != nil {
+			t.Fatalf("count %s probed rows: %v", name, err)
+		}
+	}
+	// Set parity: both texts must probe the same copies (the tick-level parity
+	// above compares counts; this compares the copy sets).
+	for name, q := range map[string]string{
+		"fallback-only": `SELECT count(*) FROM (SELECT fact_id FROM ` + postgres.WinnersKeyedNarrowTableForTest +
+			` EXCEPT SELECT fact_id FROM ` + postgres.WinnersKeyedTop1NarrowTableForTest + `) AS d`,
+		"top1-only": `SELECT count(*) FROM (SELECT fact_id FROM ` + postgres.WinnersKeyedTop1NarrowTableForTest +
+			` EXCEPT SELECT fact_id FROM ` + postgres.WinnersKeyedNarrowTableForTest + `) AS d`,
+	} {
+		var n int
+		if err := tx.QueryRowContext(h.ctx, q).Scan(&n); err != nil {
+			t.Fatalf("except %s: %v", name, err)
+		}
+		if n != 0 {
+			t.Errorf("shimB buffers: EXCEPT %s = %d, want 0 (both probe texts must reach the same copies)", name, n)
+		}
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatalf("rollback probe transaction: %v", err)
+	}
+	return out
 }
