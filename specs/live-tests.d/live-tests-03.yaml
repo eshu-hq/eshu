@@ -31,6 +31,18 @@ tests:
     tag: ~
     class: scheduled
     reason: "#10410 hermetic PostgreSQL 18 EXPLAIN proof of the structural recognizer: the seed/matched CTEs probe the three identity v2 lookup indexes (plus package/purl v2) with no fact_records seq scan for CVE and PYSEC lookups; isolated schema with cleanup on pass and fail; local runs took 0.4-0.6s — promote to blocking with repeated timing evidence"
+  - file: go/internal/query/incident/store/review_grant_prelimit_live_test.go
+    tag: ~
+    class: scheduled
+    reason: "#11871 hermetic PostgreSQL 18 RED-first proof that scoped incident review reads bind the grant before LIMIT (in-grant rows survive an out-of-grant-filled window, slug matching is case-insensitive, unscoped reads stay complete) — promote to blocking with repeated timing evidence"
+  - file: go/internal/query/incident/store/review_grant_scope_matrix_live_test.go
+    tag: ~
+    class: scheduled
+    reason: "#11871 hermetic PostgreSQL 18 proof of the review grant scope matrix for pull requests and work items (in-grant visible, out-of-grant invisible, empty grant reads nothing) — promote to blocking with repeated timing evidence"
+  - file: go/internal/query/incident/store/review_grant_plan_live_test.go
+    tag: ~
+    class: scheduled
+    reason: "#11871 hermetic PostgreSQL 18 plan proof that the review grant predicates ride indexes with no fact_records seq scan and unscoped reads match legacy rows — promote to blocking with repeated timing evidence"
   - file: go/internal/query/tag_history_nornicdb_live_test.go
     tag: ~
     class: scheduled
