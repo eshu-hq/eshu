@@ -25,7 +25,9 @@ scaffold keys each pool by the same operation name this package uses.
   or one-line forwarders, so a host outside this module reaches them through
   that nested module's tagged surface. `PrivilegeDelete`, `Refinalize`,
   `MountRefinalize`, `RecoverGenerations` and `MountRecoverGenerations` reach
-  it only after `go/coreserve` re-pins this module past them.
+  it only after `go/coreserve` re-pins this module past them, and so do
+  `Backfill`, `MountBackfill`, `DeadLetter`, `MountDeadLetter`, `Skip`,
+  `MountSkip`, `Reindex` and `MountReindex`.
 
 ## Exported surface
 
@@ -41,6 +43,10 @@ scaffold keys each pool by the same operation name this package uses.
 | `Reopen`, `MountReopen` | The completed reducer and shared-projection work reopen (eshu-hq/eshu-api#330) |
 | `Refinalize`, `MountRefinalize` | The scope projection re-enqueue and rebuild reset (eshu-hq/eshu-api#328) |
 | `RecoverGenerations`, `MountRecoverGenerations` | The wedged-generation recovery over the same transaction, with the shared ledger (eshu-hq/eshu-api#327) |
+| `Backfill`, `MountBackfill` | The operator backfill request (eshu-hq/eshu-api#318) |
+| `DeadLetter`, `MountDeadLetter` | The terminal fact work item dead-letter (eshu-hq/eshu-api#323) |
+| `Skip`, `MountSkip` | The repository work item skip (eshu-hq/eshu-api#334) |
+| `Reindex`, `MountReindex` | The fleet and repository reindex request (eshu-hq/eshu-api#329) |
 | `AuditAppendGrants` | The manifest of the separate audit role |
 | `ProbeSchema`, `SchemaProbeGrants`, `ErrSchemaProbeInput` | The read-only schema probe and the rows every probed role also holds |
 | `SchemaReport`, `SchemaFinding`, `SchemaVerdict`, `SchemaFindingKind` | The probe's result, as data |
@@ -195,6 +201,12 @@ the refinalize manifest followed by the three [ledger rows](#shared-ledger-rows)
 runs the same transaction, and finalizes the key as separate statements. It
 uses its own role and pool; the refinalize role holds no ledger row.
 
+Backfill, dead_letter, skip and reindex take an optional `Idempotency-Key`
+header. Their manifests (19, 42, 47 and 34 units), trigger notes,
+denied-stage outcomes and owner residuals are in
+[header-keyed-operations.md](header-keyed-operations.md). All four are
+column-level only; reindex holds the one SELECT on a payload column.
+
 ### Shared ledger rows
 
 Replay, reopen and recover_generations claim the body `idempotency_key` on
@@ -205,6 +217,9 @@ Replay, reopen and recover_generations claim the body `idempotency_key` on
 | INSERT | `created_at`, `idempotency_key`, `request_fingerprint`, `status` |
 | SELECT | `idempotency_key`, `replayed_count`, `request_fingerprint`, `status`, `work_item_ids` |
 | UPDATE | `completed_at`, `replayed_count`, `status`, `work_item_ids` |
+
+Backfill, dead_letter, skip and reindex end with the same rows and use
+them only when a request sends the `Idempotency-Key` header.
 
 `replayed_count`, `request_fingerprint` and `work_item_ids` are read only
 when a key already exists (the duplicate read). recover_generations stores
