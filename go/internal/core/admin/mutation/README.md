@@ -180,9 +180,11 @@ refinalize transaction (core's Postgres recovery store, through
 | `relationship_generations` | UPDATE | `status` | the retirement |
 
 There is no advisory lock on this path. The fence is the table lock, and no
-column privilege satisfies `LOCK TABLE` in any mode (measured: column
-SELECT, INSERT and UPDATE are refused in EXCLUSIVE, ROW EXCLUSIVE and ACCESS
-SHARE mode; table DELETE allows every mode). A filtered `DELETE` also needs
+column privilege satisfies `LOCK TABLE` in EXCLUSIVE mode, the mode the
+fence takes (proved by the `fact_work_items` DELETE necessity unit, which
+fails at the fence without the table-level DELETE; PostgreSQL's LOCK
+documentation requires a table-level privilege for every lock mode). A
+filtered `DELETE` also needs
 SELECT on its predicate columns. `set_config('lock_timeout', ..., true)`
 needs no grant. 73 units, each measured necessary under
 `force_generic_plan`. `all_scopes` drops a predicate and needs nothing more.
