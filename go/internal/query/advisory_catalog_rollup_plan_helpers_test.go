@@ -274,13 +274,22 @@ func verifyRollupQueryEdgeCaseParity(t *testing.T, ctx context.Context, db *sql.
 		return out
 	}
 
-	if got := queryExpandNorms(array.StringArray{}); len(got) != 0 {
-		t.Fatalf("ExpandNormsFromActiveFactsSQL(empty) = %v, want 0 rows", got)
+	for _, tc := range []struct {
+		name string
+		arg  any
+	}{
+		{name: "empty array", arg: array.StringArray{}},
+		{name: "blank elements", arg: array.StringArray{"", "   "}},
+		{name: "sql null array", arg: nil},
+		{name: "superseded generation norm", arg: array.StringArray{"GHSA-DEAD-0000-0001"}},
+	} {
+		if got := queryExpandNorms(tc.arg); len(got) != 0 {
+			t.Fatalf("ExpandNormsFromActiveFactsSQL(%s) = %v, want 0 rows", tc.name, got)
+		}
 	}
-	if got := queryExpandNorms(array.StringArray{"GHSA-DEAD-0000-0001"}); len(got) != 0 {
-		t.Fatalf("ExpandNormsFromActiveFactsSQL(superseded) = %v, want 0 rows", got)
-	}
-	gotExpanded := queryExpandNorms(array.StringArray{"GHSA-BBBB-0000-0001", "GHSA-CCCC-0000-0001", "GHSA-DEAD-0000-0001"})
+	gotExpanded := queryExpandNorms(array.StringArray{
+		"", "   ", "GHSA-BBBB-0000-0001", "GHSA-BBBB-0000-0001", "GHSA-CCCC-0000-0001", "GHSA-DEAD-0000-0001",
+	})
 	wantExpanded := []string{"GHSA-BBBB-0000-0001", "GHSA-CCCC-0000-0001"}
 	if !slices.Equal(gotExpanded, wantExpanded) {
 		t.Fatalf("ExpandNormsFromActiveFactsSQL parity = %v, want %v", gotExpanded, wantExpanded)
