@@ -52,7 +52,7 @@ const updateWaiversEnv = "ESHU_UPDATE_STOREAUDIT_WAIVERS"
 // with its probe and probe-waivers.txt stays empty.
 const (
 	probeWaiverCeiling  = 0
-	censusWaiverCeiling = 18
+	censusWaiverCeiling = 17
 )
 
 func waiverPath(name string) string { return filepath.Join("testdata", name) }
@@ -202,6 +202,11 @@ var censusOwners = map[string]struct {
 		capabilities: []string{
 			"supply_chain.security_alert_reconciliations.list",
 			"supply_chain.security_alert_reconciliations.aggregate",
+		},
+	},
+	"observability/coverage": {
+		capabilities: []string{
+			"observability.coverage.correlations.list",
 		},
 	},
 }
