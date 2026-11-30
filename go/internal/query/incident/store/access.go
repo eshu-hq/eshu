@@ -91,8 +91,9 @@ func imageFilterWithAccess(
 }
 
 // cicdRowByImageRefAllowed applies the CI/CD grant predicate to a row read by
-// image reference, whose SQL binds no grant: the row's repository must be a
-// granted repository or its scope a granted scope.
+// image reference as defense in depth: the SQL already binds the grant before
+// the limit, so this second check only sees granted rows. The row's repository
+// must be a granted repository or its scope a granted scope.
 func cicdRowByImageRefAllowed(
 	row incidentContextFactRow,
 	correlation incidentCICDRunCorrelation,
@@ -141,7 +142,8 @@ func observedRoutingRowAllowed(
 
 // kubernetesRowAllowed applies the Kubernetes correlation grant predicate
 // (fact scope in the repository or scope grant, as the Kubernetes
-// correlation store binds it) to a row whose SQL binds no grant.
+// correlation store binds it) as defense in depth: the SQL already binds the
+// grant before the limit, so this second check only sees granted rows.
 func kubernetesRowAllowed(row incidentContextFactRow, access querycontract.RepositoryAccessFilter) bool {
 	return !access.Scoped() || access.AllowsRepositoryID(row.ScopeID)
 }

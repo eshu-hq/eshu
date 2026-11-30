@@ -61,8 +61,8 @@ func TestIncidentRuntimeFiltersBindRepositoryGrant(t *testing.T) {
 }
 
 // TestIncidentRuntimeCICDByImageRefDropsUngrantedRows covers the image-ref
-// CI/CD read, whose SQL binds no grant: a scoped caller keeps only rows whose
-// repository or scope it holds.
+// CI/CD read's Go defense-in-depth check (the SQL binds the grant before the
+// limit): a scoped caller keeps only rows whose repository or scope it holds.
 func TestIncidentRuntimeCICDByImageRefDropsUngrantedRows(t *testing.T) {
 	t.Parallel()
 

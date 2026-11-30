@@ -35,11 +35,12 @@ PagerDuty declarations, Terraform state and live services in any repository
 or scope, and review matches pull requests and work items by commit SHA and
 issue key. So:
 
-- The runtime reads bind or filter the grant. Two of them (image-ref CI/CD
-  and Kubernetes) filter after the row limit, and so do the declared and
-  observed routing reads. Their slots (`build_deploy`, `runtime_artifact`,
-  `intended_routing`, `live_routing`) can report missing when more rows match
-  than the limit.
+- The runtime reads bind or filter the grant. The image-ref CI/CD and
+  Kubernetes reads bind the grant in SQL before the row limit (#11852), with
+  the decoded-repository/fact-scope Go check kept as defense in depth. The
+  declared and observed routing reads still filter after the limit: their
+  slots (`intended_routing`, `live_routing`) can report missing when more
+  rows match than the limit.
 - Declared routing drops declarations outside the grant.
 - Applied routing reads nothing for a scoped caller: Terraform state facts
   live in state scopes no grant names. Binding the exact provider object id

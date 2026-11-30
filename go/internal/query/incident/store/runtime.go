@@ -13,6 +13,7 @@ import (
 	incidentsql "github.com/eshu-hq/eshu/go/internal/query/incident/sql"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
 const incidentRuntimeEvidenceLimit = 25
@@ -197,11 +198,16 @@ func (s PostgresIncidentContextStore) readIncidentCICDRunCorrelations(
 	if image.ImageRef == "" {
 		return nil, nil
 	}
+	// The grant binds in SQL before the limit (#11852): without it,
+	// out-of-grant rows fill the LIMIT window and hide in-grant rows from a
+	// scoped caller. The Go check below stays as defense in depth.
 	rows, err := s.queryIncidentContextRows(
 		ctx,
 		incidentsql.ListCICDRunCorrelationsByImageRefQuery,
 		image.ImageRef,
 		incidentRuntimeEvidenceLimit+1,
+		array.Of(access.AllowedRepositoryIDs),
+		array.Of(access.AllowedScopeIDs),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list incident ci/cd run correlations by image ref: %w", err)
@@ -224,17 +230,22 @@ func (s PostgresIncidentContextStore) readIncidentKubernetesCorrelations(
 	if image.Digest == "" && image.ImageRef == "" {
 		return nil, nil
 	}
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	// The grant binds in SQL before the limit (#11852): without it,
+	// out-of-grant rows fill the LIMIT window and hide in-grant rows from a
+	// scoped caller. The Go check below stays as defense in depth.
 	rows, err := s.queryIncidentContextRows(
 		ctx,
 		incidentsql.ListKubernetesCorrelationsByImageQuery,
 		image.Digest,
 		image.ImageRef,
 		incidentRuntimeEvidenceLimit+1,
+		array.Of(access.AllowedRepositoryIDs),
+		array.Of(access.AllowedScopeIDs),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list incident kubernetes correlations: %w", err)
 	}
-	access := querycontract.RepositoryAccessFilterFromContext(ctx)
 	correlations := make([]incidentKubernetesCorrelation, 0, len(rows))
 	for _, row := range rows {
 		if !kubernetesRowAllowed(row, access) {

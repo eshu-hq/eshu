@@ -20,7 +20,12 @@ ORDER BY fact.fact_id ASC
 LIMIT $2
 `
 
-// ListKubernetesCorrelationsByImageQuery lists Kubernetes correlations for one image.
+// ListKubernetesCorrelationsByImageQuery lists Kubernetes correlations for one
+// image. $4/$5 carry the caller's repository and scope grants as text arrays
+// (#11852, mirrors the Kubernetes store scoped predicate): the grant filters
+// BEFORE the limit so out-of-grant rows cannot fill the LIMIT window and hide
+// in-grant rows from a scoped caller. Empty arrays read as unscoped, so
+// unscoped callers bind empty and see every row.
 const ListKubernetesCorrelationsByImageQuery = FactSelect + `
 FROM fact_records AS fact
 JOIN ingestion_scopes AS scope
@@ -37,11 +42,22 @@ WHERE fact.fact_kind = 'reducer_kubernetes_correlation'
     OR ($2 <> '' AND fact.payload->>'image_ref' = $2)
   )
   AND fact.payload->>'outcome' IN ('exact', 'derived', 'ambiguous')
+  AND (
+    (COALESCE(cardinality($4::text[]), 0) = 0 AND COALESCE(cardinality($5::text[]), 0) = 0)
+    OR fact.scope_id = ANY($4::text[])
+    OR fact.scope_id = ANY($5::text[])
+  )
 ORDER BY fact.fact_id ASC
 LIMIT $3
 `
 
-// ListCICDRunCorrelationsByImageRefQuery lists CI/CD run correlations for one image reference.
+// ListCICDRunCorrelationsByImageRefQuery lists CI/CD run correlations for one
+// image reference. $3/$4 carry the caller's repository and scope grants as
+// text arrays (#11852, mirrors the CI/CD store predicate on
+// reducer_ci_cd_run_correlation): the grant filters BEFORE the limit so
+// out-of-grant rows cannot fill the LIMIT window and hide in-grant rows from
+// a scoped caller. Empty arrays read as unscoped, so unscoped callers bind
+// empty and see every row.
 const ListCICDRunCorrelationsByImageRefQuery = FactSelect + `
 FROM fact_records AS fact
 JOIN ingestion_scopes AS scope
@@ -55,6 +71,11 @@ WHERE fact.fact_kind = 'reducer_ci_cd_run_correlation'
   AND generation.status = 'active'
   AND fact.payload->>'image_ref' = $1
   AND fact.payload->>'outcome' IN ('exact', 'derived', 'ambiguous')
+  AND (
+    (COALESCE(cardinality($3::text[]), 0) = 0 AND COALESCE(cardinality($4::text[]), 0) = 0)
+    OR fact.payload->>'repository_id' = ANY($3::text[])
+    OR fact.scope_id = ANY($4::text[])
+  )
 ORDER BY fact.fact_id ASC
 LIMIT $2
 `
