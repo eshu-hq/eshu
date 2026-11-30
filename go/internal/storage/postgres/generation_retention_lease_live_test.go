@@ -95,7 +95,7 @@ func (p *liveRetentionStorePruner) PruneSupersededGenerations(
 	if err != nil {
 		return retention.Result{}, err
 	}
-	if p.passes != nil {
+	if p.passes != nil && res.GenerationsPruned > 0 {
 		p.passes.Add(1)
 	}
 	if p.gensPruned != nil {
@@ -359,7 +359,7 @@ func runRealRetentionIOBench(
 		require.NoError(t, execErr)
 		queryErr := db.QueryRowContext(ctx, `
 			SELECT
-				COALESCE(SUM(io.heap_blks_hit + io.idx_blks_hit), 0),
+				COALESCE(SUM(io.heap_blks_hit + io.heap_blks_read + io.idx_blks_hit + io.idx_blks_read), 0),
 				COALESCE(SUM(st.idx_scan + st.seq_scan), 0)
 			FROM pg_statio_user_tables io
 			JOIN pg_stat_user_tables st
@@ -443,33 +443,38 @@ func TestGenerationRetentionStoreRealPruneBeforeAfterIOLive(t *testing.T) {
 	afterDB, afterCtx := openGenerationRetentionLeaseLiveDB(t)
 
 	const (
-		scopes             = 60
-		supersededPerScope = 3
-		factsPerGen        = 20
-		workPerGen         = 5
+		scopes             = 120
+		supersededPerScope = 5
+		factsPerGen        = 10
+		workPerGen         = 3
+		batchGenLimit      = 20
 		pollInterval       = 150 * time.Millisecond
 		window             = 1500 * time.Millisecond
 	)
 	seedRetentionLeaseCorpus(t, beforeCtx, beforeDB, scopes, supersededPerScope, factsPerGen, workPerGen)
 	seedRetentionLeaseCorpus(t, afterCtx, afterDB, scopes, supersededPerScope, factsPerGen, workPerGen)
 
-	before := runRealRetentionIOBench(t, beforeCtx, beforeDB, false, 0, 100, pollInterval, window)
-	after := runRealRetentionIOBench(t, afterCtx, afterDB, true, 200*time.Millisecond, 20, pollInterval, window)
+	before := runRealRetentionIOBench(t, beforeCtx, beforeDB, false, 0, batchGenLimit, pollInterval, window)
+	after := runRealRetentionIOBench(t, afterCtx, afterDB, true, 200*time.Millisecond, batchGenLimit, pollInterval, window)
 
 	t.Logf(
-		"real GenerationRetentionStore IO proof (60 scopes x 3 superseded gens = 180 gens, 3600 facts, 900 work_items; window=%s, poll=%s)\n"+
-			"  before (unleased, cooldown=0, batch_limit=100): max_concurrent=%d overlaps=%d passes=%d gens_pruned=%d buffer_hits=%d table_scans=%d\n"+
-			"  after  (leased, cooldown=200ms, batch_limit=20): max_concurrent=%d overlaps=%d passes=%d gens_pruned=%d buffer_hits=%d table_scans=%d",
-		window, pollInterval,
-		before.maxConcurrent, before.overlapPasses, before.passesCompleted, before.generationsPruned, before.bufferHits, before.tableScans,
-		after.maxConcurrent, after.overlapPasses, after.passesCompleted, after.generationsPruned, after.bufferHits, after.tableScans,
+		"real GenerationRetentionStore IO proof (%d scopes x %d superseded gens = %d gens, %d facts, %d work_items; window=%s, poll=%s, batch_limit=%d matched)\n"+
+			"  before (unleased, cooldown=0, batch_limit=%d): max_concurrent=%d overlaps=%d non_empty_passes=%d gens_pruned=%d block_touches=%d table_scans=%d\n"+
+			"  after  (leased, cooldown=200ms, batch_limit=%d): max_concurrent=%d overlaps=%d non_empty_passes=%d gens_pruned=%d block_touches=%d table_scans=%d",
+		scopes, supersededPerScope, scopes*supersededPerScope,
+		scopes*supersededPerScope*factsPerGen, scopes*supersededPerScope*workPerGen,
+		window, pollInterval, batchGenLimit,
+		batchGenLimit, before.maxConcurrent, before.overlapPasses, before.passesCompleted, before.generationsPruned, before.bufferHits, before.tableScans,
+		batchGenLimit, after.maxConcurrent, after.overlapPasses, after.passesCompleted, after.generationsPruned, after.bufferHits, after.tableScans,
 	)
 
 	require.GreaterOrEqual(t, before.maxConcurrent, int32(2), "unleased 2-lane retention must overlap concurrently")
 	require.Greater(t, before.overlapPasses, int32(0), "unleased 2-lane retention must record overlapping passes")
+	require.Less(t, before.generationsPruned, int64(scopes*supersededPerScope), "before arm must stay backlogged across the matched window")
 	require.LessOrEqual(t, after.maxConcurrent, int32(1), "leased 2-lane retention must enforce single-owner exclusion")
 	require.Equal(t, int32(0), after.overlapPasses, "leased 2-lane retention must have zero overlapping passes")
 	require.Greater(t, after.generationsPruned, int64(0), "leased retention must still make forward pruning progress")
-	require.Less(t, after.bufferHits, before.bufferHits, "leased+cooled retention must reduce pg_statio_user_tables buffer hits in the matched window")
+	require.Less(t, after.passesCompleted, before.passesCompleted, "leased+cooled retention must pace non-empty prune passes in the matched window")
+	require.Less(t, after.bufferHits, before.bufferHits, "leased+cooled retention must reduce pg_statio_user_tables block touches in the matched window")
 	require.Less(t, after.tableScans, before.tableScans, "leased+cooled retention must reduce pg_stat_user_tables scan count in the matched window")
 }
