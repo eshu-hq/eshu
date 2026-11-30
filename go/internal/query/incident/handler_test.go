@@ -306,6 +306,12 @@ func TestIncidentContextRuntimeQueriesStayBoundedToExplicitEvidence(t *testing.T
 		"decision = 'accepted'",
 		"target_sha = $1",
 		"pull_request_url <> ''",
+		"COALESCE(cardinality($3::text[]), 0) = 0 AND COALESCE(cardinality($4::text[]), 0) = 0",
+		"repofact.fact_kind = 'repository'",
+		"LOWER(repofact.payload->>'repo_slug') = LOWER(webhook_refresh_triggers.repository_full_name)",
+		"COUNT(DISTINCT repofact.payload->>'repo_id') = 1",
+		"repofact.payload->>'repo_id' = ANY($3::text[])",
+		"reposcope.scope_id = ANY($4::text[])",
 		"LIMIT $2",
 	} {
 		queryText := incidentsql.ListPullRequestsByCommitQuery
@@ -316,6 +322,10 @@ func TestIncidentContextRuntimeQueriesStayBoundedToExplicitEvidence(t *testing.T
 	for _, want := range []string{
 		"fact.fact_kind = 'work_item.record'",
 		"fact.payload->>'work_item_key' = $1",
+		"COALESCE(cardinality($3::text[]), 0) = 0 AND COALESCE(cardinality($4::text[]), 0) = 0",
+		"link.fact_kind = 'work_item.external_link'",
+		"link.payload->>'provider_work_item_id' = fact.payload->>'provider_work_item_id'",
+		"link.payload->>'linked_repository_id' = ANY($3::text[])",
 		"LIMIT $2",
 	} {
 		queryText := incidentsql.ListWorkItemRecordsByKeyQuery
