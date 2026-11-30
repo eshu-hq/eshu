@@ -239,7 +239,7 @@ func MountAdminRecoverGenerations(mux *http.ServeMux, deps AdminMutationDeps) er
 // MountAdminBackfill registers core's own POST /api/v0/admin/backfill route
 // on mux, behind core's shared-principal guard and backed by core's Postgres
 // admin store over deps.DB. The handler records one fact_backfill_requests
-// row per request. It adds no SQL, auth, or telemetry of its own.
+// row per accepted request; a same-key retry answers the recorded row. It adds no SQL, auth, or telemetry of its own.
 //
 // With the optional Idempotency-Key header the handler claims the key on the
 // shared admin_replay_requests ledger first, so a key another ledger
@@ -258,9 +258,9 @@ func MountAdminBackfill(mux *http.ServeMux, deps AdminMutationDeps) error {
 // its own.
 //
 // The optional Idempotency-Key header shares the admin_replay_requests
-// ledger, as for MountAdminBackfill. The guard and the nil-DB and nil-mux
-// answers are those of MountAdminBackfill. Mounting twice on one mux panics
-// in http.ServeMux.
+// ledger, as for MountAdminBackfill. The guard and the nil-DB answers are those
+// of MountAdminBackfill, and a nil mux is refused with core's error. Mounting
+// twice on one mux panics in http.ServeMux.
 func MountAdminDeadLetter(mux *http.ServeMux, deps AdminMutationDeps) error {
 	return mutation.MountDeadLetter(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
 }
@@ -272,8 +272,8 @@ func MountAdminDeadLetter(mux *http.ServeMux, deps AdminMutationDeps) error {
 // With the optional Idempotency-Key header the handler resolves the selector
 // first, so an ambiguous selector leaves the key unconsumed, then claims the
 // key on the shared admin_replay_requests ledger. The guard and the nil-DB
-// and nil-mux answers are those of MountAdminBackfill. Mounting twice on one
-// mux panics in http.ServeMux.
+// answers are those of MountAdminBackfill, and a nil mux is refused with
+// core's error. Mounting twice on one mux panics in http.ServeMux.
 func MountAdminSkip(mux *http.ServeMux, deps AdminMutationDeps) error {
 	return mutation.MountSkip(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
 }
