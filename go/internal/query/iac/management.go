@@ -364,13 +364,16 @@ func normalizeIaCManagementRequest(req managementRequest) (ManagementFilter, err
 	if filter.ScopeID == "" && filter.AccountID == "" {
 		return ManagementFilter{}, fmt.Errorf("scope_id or account_id is required")
 	}
-	if filter.AccountID != "" && !validAWSAccountID(filter.AccountID) {
+	if filter.AccountID != "" && !postgres.ValidAWSCloudRuntimeDriftAccountID(filter.AccountID) {
 		return ManagementFilter{}, fmt.Errorf("account_id must be a 12-digit AWS account ID")
 	}
 	if filter.Region != "" && filter.AccountID == "" && filter.ScopeID == "" {
 		return ManagementFilter{}, fmt.Errorf("region requires account_id or scope_id")
 	}
-	if filter.AccountID != "" && filter.Region != "" && !validAWSRegion(filter.Region) {
+	// The region rule is the drift store's own, applied whenever a region is
+	// set: the store rejects a malformed region for any filter, and a store
+	// rejection would answer HTTP 500 for the caller's bad input (#11850).
+	if filter.Region != "" && !postgres.ValidAWSCloudRuntimeDriftRegion(filter.Region) {
 		return ManagementFilter{}, fmt.Errorf("region must contain only lowercase letters, digits, and hyphens")
 	}
 	if filter.Limit <= 0 {
@@ -391,28 +394,6 @@ func normalizeIaCManagementRequest(req managementRequest) (ManagementFilter, err
 		}
 	}
 	return filter, nil
-}
-
-func validAWSAccountID(accountID string) bool {
-	if len(accountID) != 12 {
-		return false
-	}
-	for _, r := range accountID {
-		if r < '0' || r > '9' {
-			return false
-		}
-	}
-	return true
-}
-
-func validAWSRegion(region string) bool {
-	for _, r := range region {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
-			continue
-		}
-		return false
-	}
-	return region != ""
 }
 
 func NormalizeManagementFindingKinds(raw []string) ([]string, error) {

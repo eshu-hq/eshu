@@ -46,7 +46,9 @@ the concrete adapters stay here.
   `reducer_aws_cloud_runtime_drift_finding` facts for the IaC management API;
   filters must include `scope_id` or a 12-digit `account_id`, optional regions
   must use AWS region characters only, exact `arn` filters use payload equality,
-  and direct list reads cap at 500 rows.
+  and direct list reads cap at 500 rows. `ValidAWSCloudRuntimeDriftAccountID`
+  and `ValidAWSCloudRuntimeDriftRegion` export those two rules so the IaC
+  handler rejects bad input with 400 before the store would fail it.
   The decoded row preserves optional #124 read-model payload fields such as
   `management_status`, matched Terraform state/config handles, candidate
   service/environment labels, dependency paths, warning flags, missing

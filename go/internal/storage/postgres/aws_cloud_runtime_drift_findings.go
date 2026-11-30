@@ -339,16 +339,20 @@ func validateAWSCloudRuntimeDriftFindingFilter(
 	if filter.ScopeID == "" && filter.AccountID == "" {
 		return fmt.Errorf("aws cloud runtime drift finding filter requires scope_id or account_id")
 	}
-	if filter.AccountID != "" && !validAWSCloudRuntimeDriftAccountID(filter.AccountID) {
+	if filter.AccountID != "" && !ValidAWSCloudRuntimeDriftAccountID(filter.AccountID) {
 		return fmt.Errorf("aws cloud runtime drift finding filter account_id must be a 12-digit AWS account ID")
 	}
-	if filter.Region != "" && !validAWSCloudRuntimeDriftRegion(filter.Region) {
+	if filter.Region != "" && !ValidAWSCloudRuntimeDriftRegion(filter.Region) {
 		return fmt.Errorf("aws cloud runtime drift finding filter region must contain only lowercase letters, digits, and hyphens")
 	}
 	return nil
 }
 
-func validAWSCloudRuntimeDriftAccountID(accountID string) bool {
+// ValidAWSCloudRuntimeDriftAccountID reports whether accountID is a 12-digit
+// AWS account ID. It is the single account rule for the drift finding store
+// and for the query handlers that build its filter, so a handler cannot accept
+// an account the store then rejects.
+func ValidAWSCloudRuntimeDriftAccountID(accountID string) bool {
 	if len(accountID) != 12 {
 		return false
 	}
@@ -360,7 +364,12 @@ func validAWSCloudRuntimeDriftAccountID(accountID string) bool {
 	return true
 }
 
-func validAWSCloudRuntimeDriftRegion(region string) bool {
+// ValidAWSCloudRuntimeDriftRegion reports whether region is a non-empty string
+// of lowercase letters, digits, and hyphens. It is the single region rule for
+// the drift finding store and for the query handlers that build its filter: a
+// handler that accepts a region this rejects turns caller input into a store
+// error and an HTTP 500 (#11850).
+func ValidAWSCloudRuntimeDriftRegion(region string) bool {
 	if region == "" {
 		return false
 	}
