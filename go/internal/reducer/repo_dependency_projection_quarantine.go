@@ -131,17 +131,20 @@ func repoDependencyLeaseQuarantineReason(err error) string {
 
 // repoDependencyDeadLetterCooldown remembers one acceptance unit temporarily
 // skipped in selection because its active-generation workload_materialization
-// item is dead-lettered (#11874). Storing the unit's accepted generation
-// signature lets a newer accepted generation clear the cooldown immediately
-// without waiting for until to expire.
+// item is dead-lettered (#11874). Storing the exact blocked acceptance keys
+// and generation lets a newer accepted generation for the blocked scope/run
+// clear the cooldown immediately without false invalidation when selection
+// slices are truncated at BatchLimit or SplitCoveredByFullSuccessorRows drains
+// older full generations from active rows.
 type repoDependencyDeadLetterCooldown struct {
 	until               time.Time
-	generationSignature string
+	blockedGenerationID string
+	blockedKeys         []sharedintent.AcceptanceKey
 }
 
 func (r *RepoDependencyProjectionRunner) isDeadLetterDeferred(
 	acceptanceUnitID string,
-	generationSignature string,
+	observedAcceptance map[sharedintent.AcceptanceKey]string,
 	now time.Time,
 ) bool {
 	if len(r.deadLetterCooldowns) == 0 {
@@ -151,16 +154,24 @@ func (r *RepoDependencyProjectionRunner) isDeadLetterDeferred(
 	if !ok {
 		return false
 	}
-	if !now.Before(entry.until) || (generationSignature != "" && entry.generationSignature != "" && entry.generationSignature != generationSignature) {
+	if !now.Before(entry.until) {
 		delete(r.deadLetterCooldowns, acceptanceUnitID)
 		return false
+	}
+	for _, key := range entry.blockedKeys {
+		acceptedGen, observed := observedAcceptance[key]
+		if observed && acceptedGen != entry.blockedGenerationID {
+			delete(r.deadLetterCooldowns, acceptanceUnitID)
+			return false
+		}
 	}
 	return true
 }
 
 func (r *RepoDependencyProjectionRunner) markDeadLetterDeferred(
 	acceptanceUnitID string,
-	generationSignature string,
+	blockedGenerationID string,
+	blockedKeys []sharedintent.AcceptanceKey,
 	now time.Time,
 ) {
 	if r.deadLetterCooldowns == nil {
@@ -173,7 +184,8 @@ func (r *RepoDependencyProjectionRunner) markDeadLetterDeferred(
 	}
 	r.deadLetterCooldowns[acceptanceUnitID] = repoDependencyDeadLetterCooldown{
 		until:               now.Add(r.Config.deadLetterCooldown()),
-		generationSignature: generationSignature,
+		blockedGenerationID: blockedGenerationID,
+		blockedKeys:         blockedKeys,
 	}
 }
 
@@ -188,7 +200,8 @@ func (r *RepoDependencyProjectionRunner) deferDeadLetteredAcceptanceUnit(
 	now time.Time,
 	rows []sharedintent.Row,
 ) {
-	r.markDeadLetterDeferred(acceptanceUnitID, repoDependencyUnitGenerationSignature(rows), now)
+	blockedKeys := repoDependencyBlockedAcceptanceKeys(rows, request)
+	r.markDeadLetterDeferred(acceptanceUnitID, strings.TrimSpace(request.generationID), blockedKeys, now)
 	r.recordRepoDependencyDeadLetterDeferred(ctx, acceptanceUnitID, request)
 }
 
@@ -275,22 +288,41 @@ func repoDependencyDeadLetterProbeRequests(rows []sharedintent.Row) []workloadMa
 	return requests
 }
 
-func repoDependencyUnitGenerationSignature(rows []sharedintent.Row) string {
-	seen := make(map[string]struct{}, len(rows))
-	keys := make([]string, 0, len(rows))
+func repoDependencyBlockedAcceptanceKeys(
+	rows []sharedintent.Row,
+	request workloadMaterializationReplayRequest,
+) []sharedintent.AcceptanceKey {
+	scopeID := strings.TrimSpace(request.scopeID)
+	generationID := strings.TrimSpace(request.generationID)
+	seen := make(map[sharedintent.AcceptanceKey]struct{})
+	keys := make([]sharedintent.AcceptanceKey, 0, 1)
 	for _, row := range rows {
-		scopeID := strings.TrimSpace(row.ScopeID)
-		generationID := strings.TrimSpace(row.GenerationID)
-		if scopeID == "" || generationID == "" {
+		if strings.TrimSpace(row.ScopeID) != scopeID || strings.TrimSpace(row.GenerationID) != generationID {
 			continue
 		}
-		key := scopeID + "\x00" + generationID
-		if _, ok := seen[key]; ok {
+		key, ok := row.AcceptanceKey()
+		if !ok {
+			continue
+		}
+		if _, dup := seen[key]; dup {
 			continue
 		}
 		seen[key] = struct{}{}
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
-	return strings.Join(keys, "\x01")
+	return keys
+}
+
+func recordObservedRepoDependencyAcceptance(
+	observedByUnit map[string]map[sharedintent.AcceptanceKey]string,
+	unitID string,
+	key sharedintent.AcceptanceKey,
+	acceptedGeneration string,
+) {
+	unitMap := observedByUnit[unitID]
+	if unitMap == nil {
+		unitMap = make(map[sharedintent.AcceptanceKey]string)
+		observedByUnit[unitID] = unitMap
+	}
+	unitMap[key] = strings.TrimSpace(acceptedGeneration)
 }

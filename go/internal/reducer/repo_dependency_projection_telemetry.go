@@ -480,7 +480,7 @@ func (r *RepoDependencyProjectionRunner) recordRepoDependencyDeadLetterDeferred(
 	if r.Logger != nil {
 		r.Logger.WarnContext(
 			ctx, "repo dependency acceptance unit deferred: active-generation workload materialization is dead-lettered",
-			slog.String("acceptance_unit_id", acceptanceUnitID),
+			slog.String(telemetry.LogKeyAcceptanceUnitID, acceptanceUnitID),
 			log.ScopeID(request.scopeID),
 			log.GenerationID(request.generationID),
 			log.Domain(reducercontract.DomainRepoDependency),

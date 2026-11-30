@@ -385,6 +385,7 @@ func (r *RepoDependencyProjectionRunner) selectAcceptanceUnitWork(ctx context.Co
 
 		acceptedByUnit := make(map[string]bool, len(pending))
 		acceptedRowsByUnit := make(map[string][]sharedintent.Row, len(pending))
+		observedAcceptanceByUnit := make(map[string]map[sharedintent.AcceptanceKey]string, len(pending))
 		order := make([]string, 0, len(pending))
 		for _, row := range pending {
 			unitID, ok := repoDependencyAcceptanceUnitID(row)
@@ -404,13 +405,13 @@ func (r *RepoDependencyProjectionRunner) selectAcceptanceUnitWork(ctx context.Co
 			}
 			acceptedGeneration, ok := lookup(key)
 			if !ok {
-				// Absent acceptance: accumulate for the #7853 drain at the
-				// exit paths. Keyless rows already errored above, so every
-				// row here carries a key.
+				recordObservedRepoDependencyAcceptance(observedAcceptanceByUnit, unitID, key, "")
 				absentRows[row.IntentID] = row
 				continue
 			}
-			if strings.TrimSpace(row.GenerationID) == strings.TrimSpace(acceptedGeneration) {
+			acceptedGeneration = strings.TrimSpace(acceptedGeneration)
+			recordObservedRepoDependencyAcceptance(observedAcceptanceByUnit, unitID, key, acceptedGeneration)
+			if strings.TrimSpace(row.GenerationID) == acceptedGeneration {
 				acceptedByUnit[unitID] = true
 				acceptedRowsByUnit[unitID] = append(acceptedRowsByUnit[unitID], row)
 			}
@@ -426,7 +427,7 @@ func (r *RepoDependencyProjectionRunner) selectAcceptanceUnitWork(ctx context.Co
 				continue
 			}
 			acceptedRows := acceptedRowsByUnit[unitID]
-			if r.isDeadLetterDeferred(unitID, repoDependencyUnitGenerationSignature(acceptedRows), now) {
+			if r.isDeadLetterDeferred(unitID, observedAcceptanceByUnit[unitID], now) {
 				deferredUnits++
 				continue
 			}

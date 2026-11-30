@@ -278,3 +278,196 @@ func TestRepoDependencyDeadLetterMultiWorkerRaceIsolation(t *testing.T) {
 		t.Fatalf("marked = %v, want [intent-b]", marked)
 	}
 }
+
+type coveredSuccessorDeadLetterStore struct {
+	*deadLetterTestIntentStore
+	covered map[string]struct{}
+}
+
+func (s *coveredSuccessorDeadLetterStore) WithAcceptanceUnit(
+	ctx context.Context,
+	key RepoDependencyAcceptanceUnitGateKey,
+	fn func(context.Context, RepoDependencyProjectionIntentReader) error,
+) (bool, error) {
+	return s.deadLetterTestIntentStore.WithAcceptanceUnit(ctx, key, func(gateCtx context.Context, _ RepoDependencyProjectionIntentReader) error {
+		return fn(gateCtx, s)
+	})
+}
+
+func (s *coveredSuccessorDeadLetterStore) CoveredByEmittedFullSuccessorIDs(
+	_ context.Context,
+	_ string,
+	generationIDs []string,
+) (map[string]struct{}, error) {
+	out := make(map[string]struct{})
+	for _, id := range generationIDs {
+		if _, ok := s.covered[id]; ok {
+			out[id] = struct{}{}
+		}
+	}
+	return out, nil
+}
+
+func TestRepoDependencyDeadLetterCooldownSurvivesTruncationAndSuccessorSplit(t *testing.T) {
+	t.Parallel()
+
+	t.Run("multi-scope unit exceeding BatchLimit keeps cooldown and rotates to repo B", func(t *testing.T) {
+		t.Parallel()
+
+		now := time.Date(2026, time.November, 30, 12, 0, 0, 0, time.UTC)
+		const (
+			repoA = "repository:r_repo_a"
+			repoB = "repository:r_repo_b"
+		)
+		rowA1 := repoDependencyIntentRow("intent-a1", "scope-a-ok", repoA, repoA, "run-gen-a-ok", "gen-a-ok", now, deadLetterRowPayload(repoA, "DEPENDS_ON"))
+		rowA2 := repoDependencyIntentRow("intent-a2", "scope-a-ok", repoA, repoA, "run-gen-a-ok", "gen-a-ok", now.Add(time.Second), deadLetterRowPayload(repoA, "DEPENDS_ON"))
+		rowA3 := repoDependencyIntentRow("intent-a3", "scope-a-ok", repoA, repoA, "run-gen-a-ok", "gen-a-ok", now.Add(2*time.Second), deadLetterRowPayload(repoA, "DEPENDS_ON"))
+		rowADead := repoDependencyIntentRow("intent-a-dead", "scope-a-dead", repoA, repoA, "run-gen-a-dead", "gen-a-dead", now.Add(3*time.Second), deadLetterRowPayload(repoA, "DEPENDS_ON"))
+		rowB := repoDependencyIntentRow("intent-b", "scope-b", repoB, repoB, "run-gen-b", "gen-b", now.Add(4*time.Second), deadLetterRowPayload(repoB, "DEPENDS_ON"))
+
+		store := &deadLetterTestIntentStore{
+			fakeRepoDependencyIntentStore: &fakeRepoDependencyIntentStore{
+				pendingByDomain: []sharedintent.Row{rowA1, rowA2, rowA3, rowADead, rowB},
+				pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+					repoA: {rowA1, rowA2, rowA3, rowADead},
+					repoB: {rowB},
+				},
+				leaseGranted: true,
+			},
+		}
+		replayer := &deadLetterAwareWorkloadReplayer{deadLettered: map[string]bool{"gen-a-dead": true}}
+		freshness := &freshnessByGeneration{current: map[string]bool{
+			"gen-a-ok": true, "gen-a-dead": true, "gen-b": true,
+		}}
+		instruments, metricReader := newReplaySkipInstruments(t)
+		runner := RepoDependencyProjectionRunner{
+			IntentReader:                    store,
+			LeaseManager:                    store,
+			AcceptanceUnitGate:              store,
+			EdgeWriter:                      &recordingCodeCallProjectionEdgeWriter{},
+			WorkloadMaterializationReplayer: replayer,
+			WorkloadReadinessPrefetch:       readyRepoDependencyWorkloadPrefetch,
+			GenerationFreshness:             freshness.check,
+			AcceptedGen:                     acceptByRunSuffix,
+			Instruments:                     instruments,
+			Config: RepoDependencyProjectionRunnerConfig{
+				BatchLimit:         2,
+				PollInterval:       10 * time.Millisecond,
+				DeadLetterCooldown: time.Minute,
+			},
+		}
+
+		// Cycle 1 selects repo A from the truncated 2-row slice (only scope-a-ok
+		// visible), loads all 4 rows inside processAcceptanceUnit, and defers
+		// repo A on (scope-a-dead, gen-a-dead).
+		res1, err := runner.processOnce(context.Background(), now)
+		if err != nil {
+			t.Fatalf("cycle 1 processOnce() error = %v", err)
+		}
+		if res1.ProcessedIntents != 0 {
+			t.Fatalf("cycle 1 ProcessedIntents = %d, want 0", res1.ProcessedIntents)
+		}
+		if got := generationAnomalyCounter(t, metricReader, telemetry.RepoDependencyAnomalyDeadLetteredItemOnActiveGeneration); got != 1 {
+			t.Fatalf("after cycle 1 anomaly counter = %d, want 1", got)
+		}
+
+		// Cycle 2 sees the same truncated 2-row slice for repo A; cooldown must
+		// NOT clear, so selection widens past repo A and projects healthy repo B.
+		res2, err := runner.processOnce(context.Background(), now.Add(time.Millisecond))
+		if err != nil {
+			t.Fatalf("cycle 2 processOnce() error = %v", err)
+		}
+		if res2.ProcessedIntents != 1 {
+			t.Fatalf("cycle 2 ProcessedIntents = %d, want 1 (repo B projected)", res2.ProcessedIntents)
+		}
+		if got := len(store.marked); got != 1 || store.marked[0] != "intent-b" {
+			t.Fatalf("marked = %v, want [intent-b]", store.marked)
+		}
+		if got := generationAnomalyCounter(t, metricReader, telemetry.RepoDependencyAnomalyDeadLetteredItemOnActiveGeneration); got != 1 {
+			t.Fatalf("after cycle 2 anomaly counter = %d, want 1 (cooldown must hold without re-deferring repo A)", got)
+		}
+	})
+
+	t.Run("unit drained by SplitCoveredByFullSuccessorRows keeps cooldown and rotates to repo B", func(t *testing.T) {
+		t.Parallel()
+
+		now := time.Date(2026, time.November, 30, 12, 0, 0, 0, time.UTC)
+		const (
+			repoA = "repository:r_repo_a"
+			repoB = "repository:r_repo_b"
+		)
+		rowAOld := repoDependencyIntentRow("intent-a-old", "scope-a-old", repoA, repoA, "run-gen-a-old", "gen-a-old", now, deadLetterRowPayload(repoA, "DEPENDS_ON"))
+		rowADead := repoDependencyIntentRow("intent-a-dead", "scope-a-dead", repoA, repoA, "run-gen-a-dead", "gen-a-dead", now.Add(time.Second), deadLetterRowPayload(repoA, "DEPENDS_ON"))
+		rowB := repoDependencyIntentRow("intent-b", "scope-b", repoB, repoB, "run-gen-b", "gen-b", now.Add(2*time.Second), deadLetterRowPayload(repoB, "DEPENDS_ON"))
+
+		store := &coveredSuccessorDeadLetterStore{
+			deadLetterTestIntentStore: &deadLetterTestIntentStore{
+				fakeRepoDependencyIntentStore: &fakeRepoDependencyIntentStore{
+					pendingByDomain: []sharedintent.Row{rowAOld, rowADead, rowB},
+					pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+						repoA: {rowAOld, rowADead},
+						repoB: {rowB},
+					},
+					leaseGranted: true,
+				},
+			},
+			covered: map[string]struct{}{"gen-a-old": {}},
+		}
+		// Outcome-only replayer defers post-split inside projectActiveAcceptanceRows
+		// so active has only (scope-a-dead, gen-a-dead) while selection sees both
+		// (scope-a-old, gen-a-old) and (scope-a-dead, gen-a-dead).
+		replayer := &outcomeFenceWorkloadReplayer{outcomes: map[string]WorkloadMaterializationReplayOutcome{
+			"gen-a-dead": WorkloadMaterializationReplayDeadLettered,
+			"gen-b":      WorkloadMaterializationReplayScheduled,
+		}}
+		freshness := &freshnessByGeneration{current: map[string]bool{
+			"gen-a-old": true, "gen-a-dead": true, "gen-b": true,
+		}}
+		instruments, metricReader := newReplaySkipInstruments(t)
+		runner := RepoDependencyProjectionRunner{
+			IntentReader:                    store,
+			LeaseManager:                    store,
+			AcceptanceUnitGate:              store,
+			EdgeWriter:                      &recordingCodeCallProjectionEdgeWriter{},
+			WorkloadMaterializationReplayer: replayer,
+			WorkloadReadinessPrefetch:       readyRepoDependencyWorkloadPrefetch,
+			GenerationFreshness:             freshness.check,
+			AcceptedGen:                     acceptByRunSuffix,
+			Instruments:                     instruments,
+			Config: RepoDependencyProjectionRunnerConfig{
+				PollInterval:       10 * time.Millisecond,
+				DeadLetterCooldown: time.Minute,
+			},
+		}
+
+		res1, err := runner.processOnce(context.Background(), now)
+		if err != nil {
+			t.Fatalf("cycle 1 processOnce() error = %v", err)
+		}
+		if res1.CoveredByFullSuccessorIntents != 1 {
+			t.Fatalf("cycle 1 CoveredByFullSuccessorIntents = %d, want 1", res1.CoveredByFullSuccessorIntents)
+		}
+		if res1.ProcessedIntents != 0 {
+			t.Fatalf("cycle 1 ProcessedIntents = %d, want 0", res1.ProcessedIntents)
+		}
+		if got := generationAnomalyCounter(t, metricReader, telemetry.RepoDependencyAnomalyDeadLetteredItemOnActiveGeneration); got != 1 {
+			t.Fatalf("after cycle 1 anomaly counter = %d, want 1", got)
+		}
+
+		// Cycle 2 sees both gen-a-old and gen-a-dead pre-split; cooldown must
+		// NOT clear, so selection skips repo A and projects healthy repo B.
+		res2, err := runner.processOnce(context.Background(), now.Add(time.Millisecond))
+		if err != nil {
+			t.Fatalf("cycle 2 processOnce() error = %v", err)
+		}
+		if res2.ProcessedIntents != 1 {
+			t.Fatalf("cycle 2 ProcessedIntents = %d, want 1 (repo B projected)", res2.ProcessedIntents)
+		}
+		if got := len(store.marked); got != 1 || store.marked[0] != "intent-b" {
+			t.Fatalf("marked = %v, want [intent-b]", store.marked)
+		}
+		if got := generationAnomalyCounter(t, metricReader, telemetry.RepoDependencyAnomalyDeadLetteredItemOnActiveGeneration); got != 1 {
+			t.Fatalf("after cycle 2 anomaly counter = %d, want 1 (cooldown must hold without re-deferring repo A)", got)
+		}
+	})
+}

@@ -105,7 +105,7 @@ moving them would push that file over the 500-line cap.
   quarantine fires, the lease releases cleanly, the anomaly counts on
   `eshu_dp_repo_dependency_generation_anomalies_total` as
   `dead_lettered_item_on_active_generation` (with a WARN naming
-  `acceptance_unit_id`, `scope_id`, `generation_id`, and `entity_key`), and
+  `acceptance.unit_id`, `scope_id`, `generation_id`, and `entity_key`), and
   selection rotates past cooled-down units (widening `ScanLimit` up to 10,000)
   so healthy repositories keep projecting. If every pending unit in the
   partition is dead-letter-blocked, the runner releases the lease cleanly and

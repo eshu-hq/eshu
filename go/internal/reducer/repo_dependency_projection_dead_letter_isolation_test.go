@@ -232,7 +232,7 @@ func TestRepoDependencyDeadLetterIsolationTwoReposPreAndPostWrite(t *testing.T) 
 				}
 				logText := logs.String()
 				for _, want := range []string{
-					`"acceptance_unit_id":"repository:r_repo_a"`,
+					`"` + telemetry.LogKeyAcceptanceUnitID + `":"repository:r_repo_a"`,
 					`"scope_id":"scope-a"`,
 					`"generation_id":"gen-a"`,
 					`"entity_key":"repo:r_repo_a"`,
