@@ -133,6 +133,14 @@ func TestRecomputeAndSweepSQLShapeGuards(t *testing.T) {
 
 	combinedSQL := RecomputeKeysQuery + UpsertRollupBatchSQL
 	for _, marker := range []string{
+		"WITH target_keys AS MATERIALIZED (",
+		"target_key_facts AS MATERIALIZED (",
+		"target_active_facts AS MATERIALIZED (",
+		"target_ghsa_norms AS MATERIALIZED (",
+		"target_ghsa_raw AS MATERIALIZED (",
+		"target_ghsa_cves AS MATERIALIZED (",
+		"CROSS JOIN LATERAL (",
+		"OFFSET 0",
 		"HAVING bool_or(fact_kind = 'vulnerability.cve')",
 		"WHERE fact.fact_kind = 'vulnerability.cve'",
 		"WHERE fact.fact_kind = 'vulnerability.affected_package'",
@@ -141,6 +149,17 @@ func TestRecomputeAndSweepSQLShapeGuards(t *testing.T) {
 	} {
 		if !strings.Contains(combinedSQL, marker) {
 			t.Fatalf("rollup SQL missing required marker %q", marker)
+		}
+	}
+	for _, marker := range []string{
+		"WITH target_norms AS MATERIALIZED (",
+		"matched AS MATERIALIZED (",
+		"CROSS JOIN LATERAL (",
+		"fact.fact_kind IN ('vulnerability.cve', 'vulnerability.affected_package')",
+		"OFFSET 0",
+	} {
+		if !strings.Contains(ExpandNormsFromActiveFactsSQL, marker) {
+			t.Fatalf("ExpandNormsFromActiveFactsSQL missing required marker %q", marker)
 		}
 	}
 	if !strings.Contains(StateReadyCheckSQL, "contract_version > $1") {

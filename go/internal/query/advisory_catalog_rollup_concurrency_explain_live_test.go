@@ -311,6 +311,8 @@ func TestAdvisoryCatalogRollupConcurrencyAndExplainLive(t *testing.T) {
 		}
 		for _, bad := range []string{
 			"Seq Scan on fact_records",
+			"fact_records_scope_generation_idx",
+			"fact_records_scope_generation_keyset_idx",
 			"fact_records_vulnerability_cve_active_scan_idx",
 			"fact_records_vulnerability_affected_package_active_scan_idx",
 			"fact_records_vulnerability_known_exploited_active_scan_idx",
@@ -330,6 +332,8 @@ func TestAdvisoryCatalogRollupConcurrencyAndExplainLive(t *testing.T) {
 		}
 		for _, bad := range []string{
 			"Seq Scan on fact_records",
+			"fact_records_scope_generation_idx",
+			"fact_records_scope_generation_keyset_idx",
 			"fact_records_vulnerability_cve_active_scan_idx",
 			"fact_records_vulnerability_affected_package_active_scan_idx",
 		} {
@@ -352,4 +356,8 @@ func TestAdvisoryCatalogRollupConcurrencyAndExplainLive(t *testing.T) {
 	// 5. P1-3 proof: multi-replica Maintainer + real SharedIntentStore lease contention/takeover,
 	// 60-scope concurrent producer-consumer drain, and end-to-end HTTP SupplyChainHandler read.
 	proveMaintainerLeaseContentionAndProducerConsumerHTTP(t, ctx, db, now)
+
+	// 6. #11857 proof: edge-case parity and un-analyzed expression index EXPLAIN
+	// regression guard for 1,000-key batches under custom and generic plans.
+	proveRollupRecomputeUnanalyzedIndexProbePlans(t, ctx, db, now)
 }

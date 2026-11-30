@@ -46,9 +46,15 @@ const recomputeGHSAPackageKeepPredicate = `(
 
 // RecomputeKeysQuery computes the exact rollup rows, normalized package/purl
 // search tokens, and contributing scope_ids for the advisory_key batch in $1.
-// target_keys is materialized and joined once onto fact_records through
-// fact_records_vuln_advisory_key_active_idx so both custom and generic plans
-// avoid per-kind active-scan fallbacks and fact_records Seq Scan SubPlans.
+// Each fact_records lookup is isolated inside a single-table AS MATERIALIZED
+// CTE that probes fact_records_vuln_advisory_key_active_idx or
+// fact_records_vuln_ghsa_norm_active_idx one key/norm at a time through an
+// OFFSET 0 LATERAL subquery before joining ingestion_scopes and
+// scope_generations (#11857). The MATERIALIZED boundary stops Postgres from
+// reordering the join into an active-scope scan when expression-index
+// statistics are absent (e.g. right after CREATE INDEX CONCURRENTLY), and the
+// OFFSET 0 LATERAL keeps single-key equality selectivity so 1,000-key custom
+// plans never fall back to a broad fact_kind bitmap scan via scalararraysel.
 // Its vuln_facts projection, GHSA newest-copy election/keep semantics, and
 // joined aggregates match ListCatalogQuery.
 const RecomputeKeysQuery = `WITH target_keys AS MATERIALIZED (
@@ -56,24 +62,40 @@ const RecomputeKeysQuery = `WITH target_keys AS MATERIALIZED (
     FROM unnest($1::text[]) AS t(advisory_key)
     WHERE advisory_key IS NOT NULL AND advisory_key <> ''
 ),
-target_active_facts AS MATERIALIZED (
+target_key_facts AS MATERIALIZED (
     SELECT
         fact.fact_kind,
         fact.scope_id,
         fact.generation_id,
         fact.payload
     FROM target_keys AS tk
-    JOIN fact_records AS fact
-      ON ` + AdvisoryKeyExprSQL + ` = tk.advisory_key
+    CROSS JOIN LATERAL (
+        SELECT
+            fact.fact_kind,
+            fact.scope_id,
+            fact.generation_id,
+            fact.payload
+        FROM fact_records AS fact
+        WHERE fact.fact_kind IN ('vulnerability.cve', 'vulnerability.affected_package', 'vulnerability.known_exploited')
+          AND fact.is_tombstone = FALSE
+          AND ` + AdvisoryKeyExprSQL + ` = tk.advisory_key
+        OFFSET 0
+    ) AS fact
+),
+target_active_facts AS MATERIALIZED (
+    SELECT
+        fact.fact_kind,
+        fact.scope_id,
+        fact.generation_id,
+        fact.payload
+    FROM target_key_facts AS fact
     JOIN ingestion_scopes AS scope
       ON fact.scope_id = scope.scope_id
      AND scope.active_generation_id = fact.generation_id
     JOIN scope_generations AS generation
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
-    WHERE fact.fact_kind IN ('vulnerability.cve', 'vulnerability.affected_package', 'vulnerability.known_exploited')
-      AND fact.is_tombstone = FALSE
-      AND generation.status = 'active'
+    WHERE generation.status = 'active'
 ),
 target_ghsa_norms AS MATERIALIZED (
     SELECT DISTINCT ` + GHSACopyNormExprSQL + ` AS advisory_norm
@@ -82,43 +104,60 @@ target_ghsa_norms AS MATERIALIZED (
       AND LOWER(TRIM(fact.payload->>'source')) = 'ghsa'
       AND ` + GHSACopyNormExprSQL + ` IS NOT NULL
 ),
+target_ghsa_raw AS MATERIALIZED (
+    SELECT
+        fact.scope_id,
+        fact.generation_id,
+        fact.fact_id,
+        fact.raw_source,
+        fact.raw_advisory_id,
+        fact.advisory_norm,
+        fact.modified_ts,
+        fact.retracted
+    FROM target_ghsa_norms AS tn
+    CROSS JOIN LATERAL (
+        SELECT
+            fact.scope_id,
+            fact.generation_id,
+            fact.fact_id,
+            fact.payload->>'source' AS raw_source,
+            fact.payload->>'advisory_id' AS raw_advisory_id,
+            ` + GHSACopyNormExprSQL + ` AS advisory_norm,
+            ` + GHSACopyModifiedExprSQL + ` AS modified_ts,
+            ` + GHSACopyRetractedExprSQL + ` AS retracted
+        FROM fact_records AS fact
+        WHERE fact.fact_kind = 'vulnerability.cve'
+          AND fact.is_tombstone = FALSE
+          AND LOWER(TRIM(fact.payload->>'source')) = 'ghsa'
+          AND ` + GHSACopyNormExprSQL + ` = tn.advisory_norm
+        OFFSET 0
+    ) AS fact
+),
 target_ghsa_cves AS MATERIALIZED (
     SELECT
         fact.scope_id,
         fact.generation_id,
         fact.fact_id,
-        fact.payload->>'source' AS raw_source,
-        fact.payload->>'advisory_id' AS raw_advisory_id,
-        ` + GHSACopyNormExprSQL + ` AS advisory_norm,
-        ` + GHSACopyModifiedExprSQL + ` AS modified_ts,
-        ` + GHSACopyRetractedExprSQL + ` AS retracted
-    FROM target_ghsa_norms AS tn
-    JOIN fact_records AS fact
-      ON ` + GHSACopyNormExprSQL + ` = tn.advisory_norm
+        fact.raw_source,
+        fact.raw_advisory_id,
+        fact.advisory_norm,
+        fact.modified_ts,
+        fact.retracted
+    FROM target_ghsa_raw AS fact
     JOIN ingestion_scopes AS scope
       ON fact.scope_id = scope.scope_id
      AND scope.active_generation_id = fact.generation_id
     JOIN scope_generations AS generation
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
-    WHERE fact.fact_kind = 'vulnerability.cve'
-      AND fact.is_tombstone = FALSE
-      AND generation.status = 'active'
-      AND LOWER(TRIM(fact.payload->>'source')) = 'ghsa'
+    WHERE generation.status = 'active'
 ),
 ghsa_newest_copy AS (
     SELECT DISTINCT ON (ranked.advisory_norm) ranked.advisory_norm, ranked.scope_id, ranked.generation_id,
         EXISTS (
             SELECT 1 FROM fact_records AS pkg
-            JOIN ingestion_scopes AS pscope
-              ON pkg.scope_id = pscope.scope_id
-             AND pscope.active_generation_id = pkg.generation_id
-            JOIN scope_generations AS pgeneration
-              ON pgeneration.scope_id = pkg.scope_id
-             AND pgeneration.generation_id = pkg.generation_id
             WHERE pkg.fact_kind = 'vulnerability.affected_package'
               AND pkg.is_tombstone = FALSE
-              AND pgeneration.status = 'active'
               AND LOWER(TRIM(pkg.payload->>'source')) = 'ghsa'
               AND UPPER(TRIM(COALESCE(NULLIF(TRIM(pkg.payload->>'advisory_id'), ''), NULLIF(TRIM(pkg.payload->>'ghsa_id'), ''), NULLIF(TRIM(pkg.payload->>'cve_id'), '')))) = ranked.advisory_norm
               AND pkg.scope_id = ranked.scope_id

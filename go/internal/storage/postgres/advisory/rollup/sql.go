@@ -235,35 +235,41 @@ WHERE advisory_key = ANY($1)
 
 // ExpandNormsFromActiveFactsSQL expands one hop across active GHSA
 // vulnerability.cve and vulnerability.affected_package facts to find sibling
-// advisory_keys sharing a touched advisory_norm in $1.
-const ExpandNormsFromActiveFactsSQL = `SELECT DISTINCT advisory_key
-FROM (
-    SELECT ` + AdvisoryKeyExprSQL + ` AS advisory_key
-    FROM fact_records AS fact
-    JOIN ingestion_scopes AS scope
-      ON fact.scope_id = scope.scope_id
-     AND scope.active_generation_id = fact.generation_id
-    JOIN scope_generations AS generation
-      ON generation.scope_id = fact.scope_id
-     AND generation.generation_id = fact.generation_id
-    WHERE fact.fact_kind = 'vulnerability.cve'
-      AND fact.is_tombstone = FALSE
-      AND generation.status = 'active'
-      AND LOWER(TRIM(fact.payload->>'source')) = 'ghsa'
-      AND ` + GHSACopyNormExprSQL + ` = ANY($1)
-    UNION ALL
-    SELECT ` + AdvisoryKeyExprSQL + ` AS advisory_key
-    FROM fact_records AS fact
-    JOIN ingestion_scopes AS scope
-      ON fact.scope_id = scope.scope_id
-     AND scope.active_generation_id = fact.generation_id
-    JOIN scope_generations AS generation
-      ON generation.scope_id = fact.scope_id
-     AND generation.generation_id = fact.generation_id
-    WHERE fact.fact_kind = 'vulnerability.affected_package'
-      AND fact.is_tombstone = FALSE
-      AND generation.status = 'active'
-      AND LOWER(TRIM(fact.payload->>'source')) = 'ghsa'
-      AND ` + GHSACopyNormExprSQL + ` = ANY($1)
-) AS expanded
-WHERE advisory_key IS NOT NULL`
+// advisory_keys sharing a touched advisory_norm in $1. The MATERIALIZED
+// OFFSET 0 LATERAL probe forces per-norm index lookups on
+// fact_records_vuln_ghsa_norm_active_idx before joining ingestion_scopes and
+// scope_generations even when expression-index statistics are absent (#11857).
+const ExpandNormsFromActiveFactsSQL = `WITH target_norms AS MATERIALIZED (
+    SELECT DISTINCT advisory_norm
+    FROM unnest($1::text[]) AS t(advisory_norm)
+    WHERE advisory_norm IS NOT NULL AND advisory_norm <> ''
+),
+matched AS MATERIALIZED (
+    SELECT
+        fact.scope_id,
+        fact.generation_id,
+        fact.advisory_key
+    FROM target_norms AS tn
+    CROSS JOIN LATERAL (
+        SELECT
+            fact.scope_id,
+            fact.generation_id,
+            ` + AdvisoryKeyExprSQL + ` AS advisory_key
+        FROM fact_records AS fact
+        WHERE fact.fact_kind IN ('vulnerability.cve', 'vulnerability.affected_package')
+          AND fact.is_tombstone = FALSE
+          AND LOWER(TRIM(fact.payload->>'source')) = 'ghsa'
+          AND ` + GHSACopyNormExprSQL + ` = tn.advisory_norm
+        OFFSET 0
+    ) AS fact
+)
+SELECT DISTINCT matched.advisory_key
+FROM matched
+JOIN ingestion_scopes AS scope
+  ON matched.scope_id = scope.scope_id
+ AND scope.active_generation_id = matched.generation_id
+JOIN scope_generations AS generation
+  ON generation.scope_id = matched.scope_id
+ AND generation.generation_id = matched.generation_id
+WHERE generation.status = 'active'
+  AND matched.advisory_key IS NOT NULL`
