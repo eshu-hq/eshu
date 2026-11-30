@@ -17,11 +17,19 @@ const (
 	acknowledgeRoute = "/api/v0/admin/collector-failures/acknowledge"
 	replayRoute      = "/api/v0/admin/replay"
 	reopenRoute      = "/api/v0/admin/reopen"
+
+	refinalizeRoute         = "/api/v0/admin/refinalize"
+	recoverGenerationsRoute = "/api/v0/admin/recover-generations"
+	backfillRoute           = "/api/v0/admin/backfill"
+	deadLetterRoute         = "/api/v0/admin/dead-letter"
+	skipRoute               = "/api/v0/admin/skip"
+	reindexRoute            = "/api/v0/admin/reindex"
 )
 
-// ledgerMount is one of the three ledger-backed admin mutation mounts that
-// v0.3.0 adds next to the #336 retire mount.
-type ledgerMount struct {
+// adminMount is one admin mutation mount other than the #336 retire mount,
+// which mutation_test.go drives on its own, with a body that passes core's
+// validation and reaches the mount's nil-store answer.
+type adminMount struct {
 	name       string
 	mount      func(*http.ServeMux, coreserve.AdminMutationDeps) error
 	route      string
@@ -30,8 +38,8 @@ type ledgerMount struct {
 	nilDBError string
 }
 
-func ledgerMounts() []ledgerMount {
-	return []ledgerMount{
+func adminMounts() []adminMount {
+	return []adminMount{
 		{
 			name:       "acknowledge",
 			mount:      coreserve.MountAdminCollectorFailuresAcknowledge,
@@ -56,6 +64,54 @@ func ledgerMounts() []ledgerMount {
 			nilMuxErr:  "mount reopen: nil mux",
 			nilDBError: "admin store not configured",
 		},
+		{
+			name:       "refinalize",
+			mount:      coreserve.MountAdminRefinalize,
+			route:      refinalizeRoute,
+			body:       `{"scope_ids":["s"]}`,
+			nilMuxErr:  "mount refinalize: nil mux",
+			nilDBError: "recovery handler not configured",
+		},
+		{
+			name:       "recover_generations",
+			mount:      coreserve.MountAdminRecoverGenerations,
+			route:      recoverGenerationsRoute,
+			body:       `{"scope_ids":["s"],"reason":"r","idempotency_key":"k"}`,
+			nilMuxErr:  "mount recover-generations: nil mux",
+			nilDBError: "recovery handler not configured",
+		},
+		{
+			name:       "backfill",
+			mount:      coreserve.MountAdminBackfill,
+			route:      backfillRoute,
+			body:       `{"scope_id":"s","generation_id":"g","operator_note":"n"}`,
+			nilMuxErr:  "mount backfill: nil mux",
+			nilDBError: "admin store not configured",
+		},
+		{
+			name:       "dead_letter",
+			mount:      coreserve.MountAdminDeadLetter,
+			route:      deadLetterRoute,
+			body:       `{"work_item_ids":["w"],"stage":"reducer","limit":10,"operator_note":"n"}`,
+			nilMuxErr:  "mount dead-letter: nil mux",
+			nilDBError: "admin store not configured",
+		},
+		{
+			name:       "skip",
+			mount:      coreserve.MountAdminSkip,
+			route:      skipRoute,
+			body:       `{"repository_id":"s","operator_note":"n"}`,
+			nilMuxErr:  "mount skip: nil mux",
+			nilDBError: "admin store not configured",
+		},
+		{
+			name:       "reindex",
+			mount:      coreserve.MountAdminReindex,
+			route:      reindexRoute,
+			body:       `{}`,
+			nilMuxErr:  "mount reindex: nil mux",
+			nilDBError: "reindex handler not configured",
+		},
 	}
 }
 
@@ -76,10 +132,10 @@ func serveMounted(t *testing.T, mux http.Handler, method, route, body string, sh
 	return rec.Code, payload.Detail
 }
 
-// TestLedgerMountsRefuseNilMux pairs each nil-mux refusal, which carries
+// TestAdminMutationMountsRefuseNilMux pairs each nil-mux refusal, which carries
 // core's own error text, with a successful mount on a real mux.
-func TestLedgerMountsRefuseNilMux(t *testing.T) {
-	for _, m := range ledgerMounts() {
+func TestAdminMutationMountsRefuseNilMux(t *testing.T) {
+	for _, m := range adminMounts() {
 		t.Run(m.name, func(t *testing.T) {
 			err := m.mount(nil, coreserve.AdminMutationDeps{})
 			if err == nil || err.Error() != m.nilMuxErr {
@@ -96,12 +152,12 @@ func TestLedgerMountsRefuseNilMux(t *testing.T) {
 	}
 }
 
-// TestLedgerMountsGuardMatrix drives each mounted route with no database,
+// TestAdminMutationMountsGuardMatrix drives each mounted route with no database,
 // the way a host that has not wired its pool would. The guard answers before
 // the store: a request without an auth context is a host configuration
 // fault, and a shared principal reaches core's nil-store answer.
-func TestLedgerMountsGuardMatrix(t *testing.T) {
-	for _, m := range ledgerMounts() {
+func TestAdminMutationMountsGuardMatrix(t *testing.T) {
+	for _, m := range adminMounts() {
 		mux := http.NewServeMux()
 		if err := m.mount(mux, coreserve.AdminMutationDeps{}); err != nil {
 			t.Fatalf("%s mount: %v", m.name, err)
@@ -131,10 +187,10 @@ func TestLedgerMountsGuardMatrix(t *testing.T) {
 	}
 }
 
-// TestLedgerMountsTwicePanics records that each mount registers core's own
+// TestAdminMutationMountsTwicePanics records that each mount registers core's own
 // pattern on the caller's mux: a second mount of one route collides.
-func TestLedgerMountsTwicePanics(t *testing.T) {
-	for _, m := range ledgerMounts() {
+func TestAdminMutationMountsTwicePanics(t *testing.T) {
+	for _, m := range adminMounts() {
 		t.Run(m.name, func(t *testing.T) {
 			mux := http.NewServeMux()
 			if err := m.mount(mux, coreserve.AdminMutationDeps{}); err != nil {
@@ -150,8 +206,8 @@ func TestLedgerMountsTwicePanics(t *testing.T) {
 	}
 }
 
-// TestAllAdminMutationMountsShareOneMux proves the four v0.3.0 mounts use
-// distinct patterns: a host can serve every operation from one mux, and the
+// TestAllAdminMutationMountsShareOneMux proves every exported mount uses a
+// distinct pattern: a host can serve every operation from one mux, and the
 // mounted routes match the registry paths.
 func TestAllAdminMutationMountsShareOneMux(t *testing.T) {
 	mux := http.NewServeMux()
@@ -160,6 +216,12 @@ func TestAllAdminMutationMountsShareOneMux(t *testing.T) {
 		coreserve.AdminMutationCollectorFailuresAcknowledge: coreserve.MountAdminCollectorFailuresAcknowledge,
 		coreserve.AdminMutationReplay:                       coreserve.MountAdminReplay,
 		coreserve.AdminMutationReopen:                       coreserve.MountAdminReopen,
+		coreserve.AdminMutationRefinalize:                   coreserve.MountAdminRefinalize,
+		coreserve.AdminMutationRecoverGenerations:           coreserve.MountAdminRecoverGenerations,
+		coreserve.AdminMutationBackfill:                     coreserve.MountAdminBackfill,
+		coreserve.AdminMutationDeadLetter:                   coreserve.MountAdminDeadLetter,
+		coreserve.AdminMutationSkip:                         coreserve.MountAdminSkip,
+		coreserve.AdminMutationReindex:                      coreserve.MountAdminReindex,
 	}
 	ops := coreserve.AdminMutationOperations()
 	if len(ops) != len(mounts) {
@@ -178,5 +240,42 @@ func TestAllAdminMutationMountsShareOneMux(t *testing.T) {
 		if _, pattern := mux.Handler(httptest.NewRequest(op.Method, op.Path, nil)); pattern != op.Method+" "+op.Path {
 			t.Errorf("%s pattern = %q; want %s %s", op.ID, pattern, op.Method, op.Path)
 		}
+	}
+}
+
+// TestAdminMutationMountsValidateBeforeStore records the nil-DB answers that
+// depend on the body: refinalize and reindex validate the body before they
+// reach the store, and a repository reindex has its own nil-store answer. A
+// valid body for each reaches the store, as TestAdminMutationMountsGuardMatrix
+// shows.
+func TestAdminMutationMountsValidateBeforeStore(t *testing.T) {
+	mux := http.NewServeMux()
+	if err := coreserve.MountAdminRefinalize(mux, coreserve.AdminMutationDeps{}); err != nil {
+		t.Fatalf("mount refinalize: %v", err)
+	}
+	if err := coreserve.MountAdminReindex(mux, coreserve.AdminMutationDeps{}); err != nil {
+		t.Fatalf("mount reindex: %v", err)
+	}
+	cases := []struct {
+		name       string
+		route      string
+		body       string
+		wantCode   int
+		wantDetail string
+	}{
+		{"refinalize without scope_ids", refinalizeRoute, `{}`, http.StatusBadRequest, "scope_ids is required and must not be empty"},
+		{"reindex with an unknown field", reindexRoute, `{"no_such_field":1}`, http.StatusBadRequest, ""},
+		{"repository reindex without a database", reindexRoute, `{"scope":"repository","repositories":["r"]}`, http.StatusServiceUnavailable, "repository reindex handler not configured"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code, detail := serveMounted(t, mux, http.MethodPost, tc.route, tc.body, true)
+			if code != tc.wantCode {
+				t.Fatalf("status = %d (detail %q); want %d", code, detail, tc.wantCode)
+			}
+			if tc.wantDetail != "" && detail != tc.wantDetail {
+				t.Fatalf("detail = %q; want %q", detail, tc.wantDetail)
+			}
+		})
 	}
 }

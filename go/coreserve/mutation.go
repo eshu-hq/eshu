@@ -9,23 +9,29 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/core/admin/mutation"
 )
 
-// Admin mutation foundation (v0.3.0): the per-operation mount inputs, the
-// least-privilege manifest types, and the operation registry over
-// internal/core/admin/mutation. Identity aliases only.
+// Admin mutation surface (v0.3.0, widened in v0.4.0): the per-operation mount
+// inputs, the least-privilege manifest types, and the operation registry over
+// internal/core/admin/mutation. Identity aliases only. Naming rule: core X is
+// AdminMutation<X>, and core Mount<X> is MountAdmin<X>.
 type (
 	// AdminMutationDeps carries what one admin mutation mount needs. Every
 	// field is optional. DB is the operation's own writer pool, connected
 	// as a role that holds the operation's manifest; a nil DB still mounts
-	// the route and a shared principal then gets 503 "admin store not
-	// configured". Audit must be a literal nil or a working appender built
+	// the route, and each mount's godoc names the 503 a shared principal
+	// then gets. Audit must be a literal nil or a working appender built
 	// with NewGovernanceAuditAppender over NewGovernanceAuditStore: nil
 	// turns audit off, and a typed-nil pointer panics at request time.
-	// Instruments carries core's existing store counters to the host's
-	// meter provider; build it with NewInstruments.
+	// MountAdminRefinalize ignores Audit. Instruments carries core's
+	// existing counters to the host's meter provider; build it with
+	// NewInstruments.
 	AdminMutationDeps = mutation.Deps
 	// AdminMutationGrant is one privilege on one database object, the
 	// unit a least-privilege role is built from. Its Statement method
-	// renders the row as one GRANT statement to a role and runs no SQL.
+	// renders the row as one GRANT statement to a role and runs no SQL. A
+	// table row names its columns, except a DELETE row, which names none
+	// and renders a table-level GRANT DELETE; Statement refuses a DELETE
+	// row with columns and a column privilege without them. Render every
+	// row through Statement; do not assume a table row has columns.
 	// RetiredBy names the migration whose application makes the row
 	// unnecessary; the row still renders.
 	AdminMutationGrant = mutation.Grant
@@ -44,7 +50,9 @@ type (
 	AdminMutationOperationID = mutation.OperationID
 )
 
-// AdminMutationPrivilege values the current manifests use.
+// AdminMutationPrivilege values the current manifests use. USAGE is
+// schema-level, SELECT, INSERT and UPDATE are column-level, and DELETE is
+// table-level.
 const (
 	// AdminMutationPrivilegeUsage is schema USAGE.
 	AdminMutationPrivilegeUsage = mutation.PrivilegeUsage
@@ -54,6 +62,11 @@ const (
 	AdminMutationPrivilegeInsert = mutation.PrivilegeInsert
 	// AdminMutationPrivilegeUpdate is column-level UPDATE.
 	AdminMutationPrivilegeUpdate = mutation.PrivilegeUpdate
+	// AdminMutationPrivilegeDelete is table-level DELETE (v0.4.0), the one
+	// privilege PostgreSQL has no column form of. A DELETE row names no
+	// columns. Only the refinalize and recover_generations manifests carry
+	// it.
+	AdminMutationPrivilegeDelete = mutation.PrivilegeDelete
 )
 
 // AdminMutationObjectKind values a grant row may target.
@@ -61,7 +74,8 @@ const (
 	// AdminMutationObjectSchema targets a schema; the row names no table
 	// and no columns.
 	AdminMutationObjectSchema = mutation.ObjectSchema
-	// AdminMutationObjectTable targets a table and names its columns.
+	// AdminMutationObjectTable targets a table and names its columns,
+	// except in a DELETE row, which names none.
 	AdminMutationObjectTable = mutation.ObjectTable
 )
 
@@ -82,13 +96,37 @@ const (
 	// AdminMutationReopen is the completed reducer and shared-projection
 	// work reopen (eshu-hq/eshu-api#330), POST /api/v0/admin/reopen.
 	AdminMutationReopen = mutation.Reopen
+	// AdminMutationRefinalize is the scope projection re-enqueue and
+	// rebuild reset (eshu-hq/eshu-api#328), POST /api/v0/admin/refinalize
+	// (v0.4.0).
+	AdminMutationRefinalize = mutation.Refinalize
+	// AdminMutationRecoverGenerations is the wedged-generation recovery
+	// (eshu-hq/eshu-api#327), POST /api/v0/admin/recover-generations
+	// (v0.4.0).
+	AdminMutationRecoverGenerations = mutation.RecoverGenerations
+	// AdminMutationBackfill is the operator backfill request
+	// (eshu-hq/eshu-api#318), POST /api/v0/admin/backfill (v0.4.0).
+	AdminMutationBackfill = mutation.Backfill
+	// AdminMutationDeadLetter is the terminal fact work item dead-letter
+	// (eshu-hq/eshu-api#323), POST /api/v0/admin/dead-letter (v0.4.0).
+	AdminMutationDeadLetter = mutation.DeadLetter
+	// AdminMutationSkip is the repository work item skip
+	// (eshu-hq/eshu-api#334), POST /api/v0/admin/skip (v0.4.0).
+	AdminMutationSkip = mutation.Skip
+	// AdminMutationReindex is the fleet and repository reindex request
+	// (eshu-hq/eshu-api#329), POST /api/v0/admin/reindex (v0.4.0).
+	AdminMutationReindex = mutation.Reindex
 )
 
 // AdminMutationOperations returns every admin mutation operation whose
-// manifest has a live least-privilege proof, in stable order. v0.3.0 lists
-// four rows: AdminMutationWorkflowRetireUnclaimed,
-// AdminMutationCollectorFailuresAcknowledge, AdminMutationReplay, and
-// AdminMutationReopen, in that order. The result is a deep copy.
+// manifest has a live least-privilege proof, in stable order. v0.4.0 lists
+// ten rows: AdminMutationWorkflowRetireUnclaimed,
+// AdminMutationCollectorFailuresAcknowledge, AdminMutationReplay,
+// AdminMutationReopen, AdminMutationRefinalize,
+// AdminMutationRecoverGenerations, AdminMutationBackfill,
+// AdminMutationDeadLetter, AdminMutationSkip, and AdminMutationReindex, in
+// that order, which is the eshu-api adminwrite order. Every row but
+// AdminMutationRefinalize audits. The result is a deep copy.
 func AdminMutationOperations() []AdminMutationOperation {
 	return mutation.Operations()
 }
@@ -158,4 +196,98 @@ func MountAdminReplay(mux *http.ServeMux, deps AdminMutationDeps) error {
 // MountAdminReplay. Mounting twice on one mux panics in http.ServeMux.
 func MountAdminReopen(mux *http.ServeMux, deps AdminMutationDeps) error {
 	return mutation.MountReopen(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// MountAdminRefinalize registers core's own POST /api/v0/admin/refinalize
+// route on mux, behind core's shared-principal guard and backed by core's
+// recovery port over deps.DB. deps.Instruments reaches the handler and the
+// store, as in core. The handler appends no audit event, so deps.Audit is
+// ignored. It adds no SQL, auth, or telemetry of its own.
+//
+// The guard answers as for MountAdminWorkflowRetireUnclaimed. Core validates
+// the body first: a body without scope_ids answers 400. A nil deps.DB still
+// mounts the route, and a shared principal with a valid body then gets 503
+// "recovery handler not configured". Core logs each completed run to
+// slog.Default, at WARN when it skipped a scope. A nil mux is an error and
+// registers nothing. Mounting twice on one mux panics in http.ServeMux.
+func MountAdminRefinalize(mux *http.ServeMux, deps AdminMutationDeps) error {
+	return mutation.MountRefinalize(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// MountAdminRecoverGenerations registers core's own POST
+// /api/v0/admin/recover-generations route on mux, behind core's
+// shared-principal guard and backed by core's recovery port and Postgres
+// admin store, both over deps.DB. deps.Audit and deps.Instruments reach the
+// handler and the stores, as in core. It adds no SQL, auth, or telemetry of
+// its own.
+//
+// The handler claims the body idempotency_key on the admin_replay_requests
+// ledger it shares with replay and reopen, so a key one of them used answers
+// 409. The guard answers as for MountAdminWorkflowRetireUnclaimed. A nil
+// deps.DB still mounts the route, and a shared principal then gets 503
+// "recovery handler not configured". Core logs each completed run to
+// slog.Default, at WARN when it skipped a scope. A nil mux is an error and
+// registers nothing. Mounting twice on one mux panics in http.ServeMux.
+func MountAdminRecoverGenerations(mux *http.ServeMux, deps AdminMutationDeps) error {
+	return mutation.MountRecoverGenerations(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// MountAdminBackfill registers core's own POST /api/v0/admin/backfill route
+// on mux, behind core's shared-principal guard and backed by core's Postgres
+// admin store over deps.DB. The handler records one fact_backfill_requests
+// row per request. It adds no SQL, auth, or telemetry of its own.
+//
+// With the optional Idempotency-Key header the handler claims the key on the
+// shared admin_replay_requests ledger first, so a key another ledger
+// operation used answers 409. The guard answers as for
+// MountAdminWorkflowRetireUnclaimed. A nil deps.DB still mounts the route,
+// and a shared principal then gets 503 "admin store not configured". A nil
+// mux is an error and registers nothing. Mounting twice on one mux panics in
+// http.ServeMux.
+func MountAdminBackfill(mux *http.ServeMux, deps AdminMutationDeps) error {
+	return mutation.MountBackfill(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// MountAdminDeadLetter registers core's own POST /api/v0/admin/dead-letter
+// route on mux, behind core's shared-principal guard and backed by core's
+// Postgres admin store over deps.DB. It adds no SQL, auth, or telemetry of
+// its own.
+//
+// The optional Idempotency-Key header shares the admin_replay_requests
+// ledger, as for MountAdminBackfill. The guard and the nil-DB and nil-mux
+// answers are those of MountAdminBackfill. Mounting twice on one mux panics
+// in http.ServeMux.
+func MountAdminDeadLetter(mux *http.ServeMux, deps AdminMutationDeps) error {
+	return mutation.MountDeadLetter(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// MountAdminSkip registers core's own POST /api/v0/admin/skip route on mux,
+// behind core's shared-principal guard and backed by core's Postgres admin
+// store over deps.DB. It adds no SQL, auth, or telemetry of its own.
+//
+// With the optional Idempotency-Key header the handler resolves the selector
+// first, so an ambiguous selector leaves the key unconsumed, then claims the
+// key on the shared admin_replay_requests ledger. The guard and the nil-DB
+// and nil-mux answers are those of MountAdminBackfill. Mounting twice on one
+// mux panics in http.ServeMux.
+func MountAdminSkip(mux *http.ServeMux, deps AdminMutationDeps) error {
+	return mutation.MountSkip(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// MountAdminReindex registers core's own POST /api/v0/admin/reindex route on
+// mux, behind core's shared-principal guard, with the fleet reindexer, the
+// repository catalog matcher, the per-repository reindexer, and the Postgres
+// admin store core builds, all over deps.DB. It adds no SQL, auth, or
+// telemetry of its own, and does not mount the reindex progress read.
+//
+// Core decodes the body strictly: an unknown field answers 400. The optional
+// Idempotency-Key header shares the admin_replay_requests ledger, as for
+// MountAdminBackfill. The guard answers as for
+// MountAdminWorkflowRetireUnclaimed. A nil deps.DB still mounts the route: a
+// workspace request then answers 503 "reindex handler not configured" and a
+// repository request "repository reindex handler not configured", after core
+// validates the body. A nil mux is an error and registers nothing. Mounting
+// twice on one mux panics in http.ServeMux.
+func MountAdminReindex(mux *http.ServeMux, deps AdminMutationDeps) error {
+	return mutation.MountReindex(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
 }
