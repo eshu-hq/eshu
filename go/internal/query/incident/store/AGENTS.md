@@ -40,8 +40,49 @@ every old exported spelling for staying callers.
 
 ## Reader access
 
-API/MCP business wiring uses `NewStoreWithReadStore` and
-`NewPostgresIncidentRepositoryAuthorizerWithReadStore` with `db.Queryer`.
+API/MCP business wiring uses the query root's
+`NewPostgresIncidentContextStoreWithReadStore` (which calls
+`NewStoreWithReadStore` and attaches the catalog, CI/CD, and image ports over
+the same reader) and `NewPostgresIncidentRepositoryAuthorizerWithReadStore`
+with `db.Queryer`. A bare `NewStoreWithReadStore` in a wiring answers 500 for
+an incident whose `service.url` is non-empty and whose operational-link read
+decodes exactly one link (#11848).
+
+## Repository grants
+
+The handler authorizes an incident through its durable owning repository, but
+later stages read evidence keyed by something else (`access.go`, #11848):
+
+- Runtime: the catalog link can name any repository. The catalog, CI/CD, and
+  image filters carry the grant like their sibling list handlers. The
+  image-ref CI/CD and Kubernetes rows, whose SQL binds no grant, are filtered
+  on the decoded repository or fact scope. That filter runs after the row
+  limit, so a scoped slot can read missing when more than the limit match.
+  The declared and observed routing filters below have the same post-limit
+  caveat.
+- Declared routing: PagerDuty declarations match by service name in every
+  repository. Scoped callers keep only rows in a granted repository.
+- Applied routing: Terraform state facts match by provider object id or name
+  fingerprint in every state scope, and no grant names a state scope. Scoped
+  callers read none. Binding the exact provider object id alone is a possible
+  later refinement once its staleness behavior is proven.
+- Observed routing: PagerDuty service facts match in every account scope.
+  Scoped callers keep only facts from the incident anchor's own scope, the
+  scope the authorizer admitted and the coverage-warning read binds.
+- Review: pull requests match by commit SHA and work items by issue key
+  across every repository and scope, with no grant to bind. Scoped callers
+  read none of it, matching the work-item route's rule that a fact with no
+  linked repository stays invisible to scoped tokens.
+- An ambiguous operational-link edge drops its candidates for scoped callers.
+- Related changes: the read takes the caller's `service_id` when set. A scoped
+  `service_id` that differs from the incident's own service returns no
+  related changes, because the authorizer admitted the incident through its
+  own service.
+
+A scoped caller with no grant reads nothing: `ReadIncidentContext` answers
+not found before the anchor read, and every stage read also fails closed on
+its own (`empty_grant_test.go` pins each one).
+Never add a read here without binding or filtering the grant.
 Every direct incident SQL read uses the selected reader; injected catalog,
 CI/CD, and image ports must use the same guarded read boundary. A guard error
 propagates; never retry it on the writer. Legacy constructors remain compatible.

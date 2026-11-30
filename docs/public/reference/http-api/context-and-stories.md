@@ -181,8 +181,28 @@ pull-request identity. Fallback change candidates are labeled separately from
 exact provider evidence and from derived reducer edges, and name-only service or
 tag matches are not promoted.
 
+For a scoped token, the incident answer holds only evidence the token's
+repository and scope grants cover; out-of-grant slots report missing:
+
+- The catalog, image, and digest-keyed CI/CD reads bind the grant in their
+  queries, the same way their own list routes do.
+- The Kubernetes, image-reference CI/CD, declared-routing, and observed-routing
+  reads filter after the query's 26-row limit. When more than 26 rows match,
+  those slots can report missing although in-grant evidence exists.
+- `intended_routing` drops declarations in ungranted repositories,
+  `live_routing` uses only observations from the incident's own PagerDuty
+  scope, and `applied_routing` always reports missing (no grant names a
+  Terraform state scope).
+- `pull_request` and `work_item` always report missing. Those reads match by
+  commit SHA and issue key across every repository.
+- A `service_id` other than the incident's own service returns no related
+  changes.
+- An ambiguous catalog link lists no candidates. Any `409 ambiguous` answer to a
+  scoped token omits `details.candidates`.
+
 ```bash
-cd go && go test ./internal/query -run 'TestPostgresIncidentContextStoreReadsCollectedPagerDutyIncidentBySourceRecordID|TestPostgresIncidentContextStoreReturnsAmbiguousSourceRecordMatches|TestIncidentContext(ChangeCandidateQueryCastsServiceIDParameter|ChangeCandidateQueryCastsNullableTimeParametersEverywhere|QueriesStayBoundedToActiveFacts|HandlerUsesBoundedStore|HandlerReturnsAmbiguousCandidates|HandlerRequiresIncidentIDAndLimit|RuntimeQueriesStayBoundedToExplicitEvidence)' -count=1
+cd go && go test ./internal/query/incident/store -run 'TestPostgresIncidentContextStoreReadsCollectedPagerDutyIncidentBySourceRecordID|TestPostgresIncidentContextStoreReturnsAmbiguousSourceRecordMatches' -count=1
+cd go && go test ./internal/query/incident -run 'TestIncidentContext(ChangeCandidateQueryCastsServiceIDParameter|ChangeCandidateQueryCastsNullableTimeParametersEverywhere|QueriesStayBoundedToActiveFacts|HandlerUsesBoundedStore|HandlerReturnsAmbiguousCandidates|HandlerRequiresIncidentIDAndLimit|RuntimeQueriesStayBoundedToExplicitEvidence)' -count=1
 cd go && go test ./internal/mcp -run 'TestResolveRouteMapsIncidentContextToBoundedQuery|TestDispatchToolIncidentContextReturnsStructuredEnvelopeData' -count=1
 cd go && go test ./internal/storage/postgres -run TestFactRecordSchemaIncludesIncidentContextSourceRecordFallbackIndex -count=1
 ```

@@ -108,6 +108,9 @@ func (s PostgresIncidentContextStore) ReadIncidentContext(
 	if _, err := parseIncidentContextBound(filter.Until); err != nil {
 		return model.IncidentContextSnapshot{}, fmt.Errorf("until must be RFC3339: %w", err)
 	}
+	if querycontract.RepositoryAccessFilterFromContext(ctx).Empty() {
+		return model.IncidentContextSnapshot{}, model.ErrIncidentContextNotFound // access.go
+	}
 
 	stageStarted := time.Now()
 	incidentRows, err := s.queryIncidentContextRows(
@@ -214,6 +217,9 @@ func (s PostgresIncidentContextStore) readIncidentTimeline(
 	filter model.IncidentContextFilter,
 	incident incidentContextFactRow,
 ) ([]model.IncidentContextTimelineEvent, bool, error) {
+	if querycontract.RepositoryAccessFilterFromContext(ctx).Empty() {
+		return nil, false, nil
+	}
 	rows, err := s.queryIncidentContextRows(
 		ctx,
 		incidentsql.ListTimelineQuery,
@@ -271,7 +277,7 @@ func (s PostgresIncidentContextStore) readIncidentChangeCandidates(
 	incidentRow incidentContextFactRow,
 ) ([]model.IncidentContextChangeCandidate, bool, error) {
 	serviceID := querycontract.FirstNonEmpty(filter.ServiceID, incident.Service.ID)
-	if serviceID == "" {
+	if serviceID == "" || !changeServiceAllowed(serviceID, incident, querycontract.RepositoryAccessFilterFromContext(ctx)) {
 		return nil, false, nil
 	}
 	since, until := incidentChangeWindow(filter, incident)

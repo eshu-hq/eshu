@@ -6,10 +6,12 @@ package query //nolint:dirgate // S2 root alias shim for #6060: type aliases and
 import (
 	"database/sql"
 
+	"github.com/eshu-hq/eshu/go/internal/query/cicd"
 	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/incident/model"
 	"github.com/eshu-hq/eshu/go/internal/query/incident/store"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // incident_alias.go is the root alias shim for the incident-context handler
@@ -17,8 +19,8 @@ import (
 // constants, and the response assembly moved to incident/model/; the
 // Postgres stores move to incident/store/ and the query text to
 // incident/sql/; the HTTP surface moves to incident/. Names the rest of the
-// program still spells `query.X` (APIRouter wiring, cmd/api and
-// cmd/mcp-server constructors, staying callers and tests) alias here so the
+// program still spells `query.X` (APIRouter wiring, the core
+// router and local API constructors, staying callers and tests) alias here so the
 // move touches no caller outside the family.
 //
 // One home per symbol: nothing here implements behavior, it only aliases or
@@ -147,22 +149,21 @@ var ErrIncidentContextNotFound = model.ErrIncidentContextNotFound
 type IncidentContextAmbiguousError = model.IncidentContextAmbiguousError
 
 // IncidentHandler exposes incident-context read-model routes. Its home is
-// incident/; this alias keeps the cmd/api and cmd/mcp-server wiring
+// incident/; this alias keeps the router wiring
 // spelling query.IncidentHandler unchanged. See #6060.
 type IncidentHandler = incident.IncidentHandler
 
 // PostgresIncidentContextStore reads active PagerDuty incident source facts.
-// Its home is incident/store/; this alias keeps the cmd/api and
-// cmd/mcp-server wiring spelling query.PostgresIncidentContextStore
-// unchanged. See #6060.
+// Its home is incident/store/; this alias keeps root callers spelling
+// query.PostgresIncidentContextStore unchanged. See #6060.
 type PostgresIncidentContextStore = store.PostgresIncidentContextStore
 
 // NewPostgresIncidentContextStore creates the Postgres incident-context
-// store. Its home is incident/store/ (NewStore); this forwarder builds the
-// service-catalog, CI/CD run correlation, and container image identity
-// sub-stores the runtime evidence reads through, keeping the cmd/api and
-// cmd/mcp-server wiring calling query.NewPostgresIncidentContextStore
-// unchanged. See #6060.
+// store over a raw *sql.DB. Its home is incident/store/ (NewStore); this
+// forwarder builds the service-catalog, CI/CD run correlation, and container
+// image identity sub-stores the runtime evidence reads through. No router
+// wiring calls it: both API wirings use
+// NewPostgresIncidentContextStoreWithReadStore. See #6060.
 func NewPostgresIncidentContextStore(db *sql.DB) PostgresIncidentContextStore {
 	return store.NewStore(db).
 		WithCatalog(service.NewPostgresServiceCatalogCorrelationStore(db)).
@@ -170,15 +171,31 @@ func NewPostgresIncidentContextStore(db *sql.DB) PostgresIncidentContextStore {
 		WithImages(NewPostgresContainerImageIdentityStore(db))
 }
 
+// NewPostgresIncidentContextStoreWithReadStore creates the incident-context
+// store the API wirings serve (#11848): the guarded read port behind the
+// anchor, timeline, routing and review reads, plus the service-catalog,
+// CI/CD run correlation and container image identity sub-stores the runtime
+// evidence reads, all over that same reader. A store built with
+// store.NewStoreWithReadStore alone has no sub-stores, so an incident whose
+// service.url is non-empty and whose operational-link read decodes exactly
+// one link fails its runtime read with a required-store error. The runtime
+// reads bind the caller's repository grant inside the store.
+func NewPostgresIncidentContextStoreWithReadStore(reader db.Queryer) PostgresIncidentContextStore {
+	return store.NewStoreWithReadStore(reader).
+		WithCatalog(service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader)).
+		WithCICD(cicd.NewPostgresRunCorrelationStoreWithReadStore(reader)).
+		WithImages(NewPostgresContainerImageIdentityStoreWithReadStore(reader))
+}
+
 // PostgresIncidentRepositoryAuthorizer resolves an incident's durable owning
 // repositories from the reducer-owned correlation edge. Its home is
-// incident/store/; this alias keeps the cmd/api and cmd/mcp-server wiring
+// incident/store/; this alias keeps the router wiring
 // spelling query.PostgresIncidentRepositoryAuthorizer unchanged. See #6060.
 type PostgresIncidentRepositoryAuthorizer = store.PostgresIncidentRepositoryAuthorizer
 
 // NewPostgresIncidentRepositoryAuthorizer creates the Postgres incident
 // repository authorizer over the shared fact store. Its home is
-// incident/store/; this forwarder keeps the cmd/api and cmd/mcp-server
+// incident/store/; this forwarder keeps the router
 // wiring calling query.NewPostgresIncidentRepositoryAuthorizer unchanged.
 // See #6060.
 func NewPostgresIncidentRepositoryAuthorizer(db *sql.DB) PostgresIncidentRepositoryAuthorizer {

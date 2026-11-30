@@ -56,6 +56,10 @@ func (s PostgresIncidentContextStore) readIncidentDeclaredPagerDutyRouting(
 	if serviceName == "" {
 		return nil, nil
 	}
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() {
+		return nil, nil
+	}
 	rows, err := s.queryer().QueryContext(
 		ctx,
 		incidentsql.ListDeclaredPagerDutyRoutingQuery,
@@ -98,6 +102,9 @@ func (s PostgresIncidentContextStore) readIncidentDeclaredPagerDutyRouting(
 		item.RedactionState = querycontract.StringVal(metadata, "redaction_state")
 		item.UnsupportedReason = querycontract.StringVal(metadata, "unsupported_reason")
 		item.DuplicateServiceName = querycontract.BoolVal(metadata, "duplicate_service_name")
+		if !declaredRoutingRowAllowed(item.RepoID, access) {
+			continue
+		}
 		out = append(out, item)
 	}
 	if err := rows.Err(); err != nil {
@@ -113,6 +120,11 @@ func (s PostgresIncidentContextStore) readIncidentAppliedPagerDutyRouting(
 	serviceID := strings.TrimSpace(incident.Service.ID)
 	serviceFingerprint := incidentRoutingShortFingerprint(incident.Service.Summary)
 	if serviceID == "" && serviceFingerprint == "" {
+		return nil, nil
+	}
+	// Applied routing matches Terraform state facts in every state scope and
+	// no grant names a state scope, so a scoped caller reads none (access.go).
+	if querycontract.RepositoryAccessFilterFromContext(ctx).Scoped() {
 		return nil, nil
 	}
 	rows, err := s.queryIncidentContextRows(
@@ -145,6 +157,10 @@ func (s PostgresIncidentContextStore) readIncidentObservedPagerDutyRouting(
 	if serviceID == "" && serviceFingerprint == "" {
 		return nil, nil
 	}
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() || (access.Scoped() && strings.TrimSpace(incident.ScopeID) == "") {
+		return nil, nil
+	}
 	rows, err := s.queryIncidentContextRows(
 		ctx,
 		incidentsql.ListObservedPagerDutyRoutingQuery,
@@ -157,6 +173,9 @@ func (s PostgresIncidentContextStore) readIncidentObservedPagerDutyRouting(
 	}
 	out := make([]incidentObservedPagerDutyRouting, 0, len(rows))
 	for _, row := range rows {
+		if !observedRoutingRowAllowed(row, incident, access) {
+			continue
+		}
 		decoded, ok := buildIncidentObservedPagerDutyRouting(row)
 		if !ok {
 			continue
@@ -170,7 +189,7 @@ func (s PostgresIncidentContextStore) readIncidentRoutingCoverageWarnings(
 	ctx context.Context,
 	incident model.IncidentContextIncident,
 ) ([]incidentRoutingCoverageWarning, error) {
-	if strings.TrimSpace(incident.ScopeID) == "" {
+	if strings.TrimSpace(incident.ScopeID) == "" || querycontract.RepositoryAccessFilterFromContext(ctx).Empty() {
 		return nil, nil
 	}
 	rows, err := s.queryIncidentContextRows(

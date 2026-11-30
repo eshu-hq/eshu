@@ -23,9 +23,40 @@ The response types live in `incident/model/`, the query text in
 `incident/sql/`, the HTTP surface in `incident/`. The service-catalog,
 CI/CD run, and container image sub-reads behind the runtime evidence arrive
 as injected ports (`WithCatalog`, `WithCICD`, `WithImages`); the query
-root's `NewPostgresIncidentContextStore` forwarder builds the production
-concretes, and a nil port fails its read loudly instead of thinning the
-evidence path silently.
+root's `NewPostgresIncidentContextStoreWithReadStore` forwarder builds the
+production concretes for both API wirings (its `*sql.DB` twin
+`NewPostgresIncidentContextStore` has no router caller), and a nil port fails
+its read loudly instead of thinning the evidence path silently.
+
+Scoped callers see only in-grant evidence (`access.go`, #11848). The
+handler authorizes the incident through its owning repository, but the
+runtime stage follows the catalog link to any repository, routing matches
+PagerDuty declarations, Terraform state and live services in any repository
+or scope, and review matches pull requests and work items by commit SHA and
+issue key. So:
+
+- The runtime reads bind or filter the grant. Two of them (image-ref CI/CD
+  and Kubernetes) filter after the row limit, and so do the declared and
+  observed routing reads. Their slots (`build_deploy`, `runtime_artifact`,
+  `intended_routing`, `live_routing`) can report missing when more rows match
+  than the limit.
+- Declared routing drops declarations outside the grant.
+- Applied routing reads nothing for a scoped caller: Terraform state facts
+  live in state scopes no grant names. Binding the exact provider object id
+  alone is a possible later refinement once its staleness behavior is proven.
+- Observed routing keeps only facts from the incident anchor's own PagerDuty
+  scope.
+- The review stage reads nothing for a scoped caller: the pull-request and
+  work-item slots report missing, because those reads have no repository to
+  check.
+- An ambiguous operational-link edge drops its candidates for scoped callers.
+- A scoped `service_id` that differs from the incident's own service returns
+  no related changes. The authorizer admitted the incident through its own
+  service's repository edge.
+
+Out-of-grant slots report missing. A scoped caller with no grant reads
+nothing: the store answers not found before the anchor read, and each stage
+read also fails closed on its own. Unscoped callers are unchanged.
 
 ## PostgreSQL read access
 

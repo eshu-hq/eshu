@@ -104,6 +104,23 @@ See `doc.go` for the godoc contract.
   trace_deployment_chain workload context, shared by the deployment
   package's size tests and the MCP dispatch-budget test. Row widths are
   hand-built from producer code, not recorded.
+- `OpenRoutedQueryTestDB` and `RoutedQueryAnswer` — a fake `database/sql`
+  driver that routes each query to the first answer matching its SQL text
+  fragment and first bind value, answers unmatched queries with an empty
+  result, and records every query in a `ScopeQueryerRecorder`. An answer's
+  optional `Admit` decides from the bound values whether rows come back,
+  standing in for a SQL predicate the fake does not evaluate;
+  `GrantArrayContains` decodes a bound grant array for it. Wiring tests use
+  it to build a handler through its production `*sql.DB` constructor.
+- `IncidentRuntimeAnswers` and `IncidentRuntimeOptions` — the #11848
+  incident runtime fixture (anchor, operational links, catalog, image, CI/CD,
+  Kubernetes, merged pull request, work item, related change (the
+  incident's own service and another service), and declared, applied and
+  observed PagerDuty routing rows, with per-sub-store failures and repository
+  overrides).
+  The catalog, image and CI/CD answers honor the repository-grant arrays their
+  stores bind. Root's core-router incident tests and `cmd/eshu-local-api`'s
+  incident wiring test share it.
 - `MockLanguageQueryGraphReader` — minimal `querycontract.GraphQuery` double
   answering `Run`/`RunSingle` from `Rows`; package query forwards it as
   `mockLanguageQueryGraphReader`.

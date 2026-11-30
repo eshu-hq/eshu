@@ -97,7 +97,8 @@ func TestIncidentContextReadAdmissionWireShapesAreSealed(t *testing.T) {
 }
 
 // The satisfier assertions name the production adapters the wiring builds
-// today (store.NewStoreWithReadStore plus
+// today (store.NewStoreWithReadStore, with its catalog, CI/CD and image ports
+// attached by query.NewPostgresIncidentContextStoreWithReadStore, plus
 // store.NewPostgresIncidentRepositoryAuthorizerWithReadStore in
 // go/cmd/eshu-local-api/wiring_handlers.go). This test file may import the store — the
 // pin file itself must not, per this package's ownership rule — so the
