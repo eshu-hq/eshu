@@ -31,7 +31,7 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 - **DELETE rows are whole-table, name no columns, and exist only where
   core's statement deletes.** PostgreSQL has no column DELETE, so
   `Grant.Statement` refuses a DELETE row with columns.
-  `TestDeleteRowsOnlyWhereCoreDeletes` pins DELETE to refinalize and
+  A hermetic test in `operation_test.go` pins DELETE to refinalize and
   recover_generations on `fact_work_items`, `graph_projection_phase_state`
   and `shared_projection_acceptance`. Never add UPDATE, TRUNCATE, MAINTAIN
   or another table-level privilege to authorize a lock.

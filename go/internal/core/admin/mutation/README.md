@@ -155,7 +155,7 @@ nil, so apilib's nil-store 503 applies. The host owns any standby check.
 | `admin_replay_requests` | INSERT, SELECT, UPDATE | the [ledger rows](#shared-ledger-rows) | the key claim, duplicate read and finalize |
 
 `refinalize` (POST `/api/v0/admin/refinalize`, no audit) runs core's
-refinalize transaction (`storage/postgres` `RecoveryStore`, through
+refinalize transaction (core's Postgres recovery store, through
 `query.NewCoreAdminRecovery`):
 
 | Object | Privilege | Columns | Needed by |
@@ -168,7 +168,7 @@ refinalize transaction (`storage/postgres` `RecoveryStore`, through
 | `fact_work_items` | UPDATE | `admission_wait_attempts`, `attempt_count`, `claim_until`, `failure_class`, `failure_details`, `failure_message`, `lease_owner`, `reopened_at`, `replay_attempt_baseline`, `source_paced_waits`, `status`, `updated_at`, `visible_at` | the re-enqueue's `DO UPDATE` |
 | `fact_work_items` | DELETE (table) | | the claim fence `LOCK TABLE ... IN EXCLUSIVE MODE` and the succeeded-reducer delete |
 | `repository_reindex_requests` | INSERT | `requested_at`, `scope_id` | the reindex watermark for a delta-active git default-branch scope |
-| `repository_reindex_requests` | SELECT | `requested_at`, `scope_id` | the watermark's conflict target, `GREATEST` and RETURNING |
+| `repository_reindex_requests` | SELECT | `requested_at`, `scope_id` | the watermark's conflict target, its GREATEST over the stored value, and RETURNING |
 | `repository_reindex_requests` | UPDATE | `requested_at` | the watermark's `DO UPDATE` |
 | `shared_projection_intents` | SELECT | `completed_at`, `generation_id`, `scope_id` | the intent reopen predicate |
 | `shared_projection_intents` | UPDATE | `completed_at`, `reopened_at` | the intent reopen |
