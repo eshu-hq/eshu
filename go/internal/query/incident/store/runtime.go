@@ -28,7 +28,8 @@ func (s PostgresIncidentContextStore) readIncidentRuntimeEvidence(
 	// A scoped caller with no grant reads no runtime evidence: every
 	// sub-store below would otherwise run with empty grant arrays, which their
 	// SQL treats as unscoped.
-	if querycontract.RepositoryAccessFilterFromContext(ctx).Empty() {
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() {
 		return nil, nil
 	}
 
@@ -40,7 +41,13 @@ func (s PostgresIncidentContextStore) readIncidentRuntimeEvidence(
 		return nil, nil
 	}
 	if len(links) > 1 {
-		return []model.IncidentContextEvidenceEdge{ambiguousIncidentServiceLinkEdge(links)}, nil
+		edge := ambiguousIncidentServiceLinkEdge(links)
+		if access.Scoped() {
+			// The operational-link read binds no grant, so the candidate
+			// catalog entities stay out of a scoped answer.
+			edge.Candidates = nil
+		}
+		return []model.IncidentContextEvidenceEdge{edge}, nil
 	}
 
 	link := links[0]

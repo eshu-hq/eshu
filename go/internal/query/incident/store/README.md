@@ -28,10 +28,22 @@ production concretes for both API wirings (its `*sql.DB` twin
 `NewPostgresIncidentContextStore` has no router caller), and a nil port fails
 its read loudly instead of thinning the evidence path silently.
 
-The runtime reads bind the caller's repository grant (`runtime_access.go`),
-because the catalog link can point at a repository other than the incident's
-authorized owner. Scoped callers see only in-grant evidence; an out-of-grant
-slot reports missing. See #11848.
+Scoped callers see only in-grant evidence (`access.go`, #11848). The
+handler authorizes the incident through its owning repository, but the
+runtime stage follows the catalog link to any repository, declared routing
+matches PagerDuty declarations in any repository, and review matches pull
+requests and work items by commit SHA and issue key. So:
+
+- The runtime reads bind or filter the grant. Two of them (image-ref CI/CD
+  and Kubernetes) filter after the row limit, so they can report missing
+  when more rows match than the limit.
+- Declared routing drops declarations outside the grant.
+- The review stage reads nothing for a scoped caller: the pull-request and
+  work-item slots report missing, because those reads have no repository to
+  check.
+- An ambiguous operational-link edge drops its candidates for scoped callers.
+
+Out-of-grant slots report missing. Unscoped callers are unchanged.
 
 ## PostgreSQL read access
 

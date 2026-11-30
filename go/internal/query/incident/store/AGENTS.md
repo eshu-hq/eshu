@@ -50,14 +50,24 @@ decodes exactly one link (#11848).
 
 ## Repository grants
 
-The runtime stage follows the catalog link to whatever repository the catalog
-correlation names, which can differ from the owning repository the handler
-authorized. Every runtime read binds the caller's grant (`runtime_access.go`):
-the catalog, CI/CD, and image filters carry it like their sibling list
-handlers, and the image-ref CI/CD and Kubernetes rows, whose SQL binds no
-grant, are filtered on the decoded repository or fact scope. A scoped caller
-with no grant reads nothing. Never add a runtime read without binding the
-grant.
+The handler authorizes an incident through its durable owning repository, but
+later stages read evidence keyed by something else (`access.go`, #11848):
+
+- Runtime: the catalog link can name any repository. The catalog, CI/CD, and
+  image filters carry the grant like their sibling list handlers. The
+  image-ref CI/CD and Kubernetes rows, whose SQL binds no grant, are filtered
+  on the decoded repository or fact scope. That filter runs after the row
+  limit, so a scoped slot can read missing when more than the limit match.
+- Declared routing: PagerDuty declarations match by service name in every
+  repository. Scoped callers keep only rows in a granted repository.
+- Review: pull requests match by commit SHA and work items by issue key
+  across every repository and scope, with no grant to bind. Scoped callers
+  read none of it, matching the work-item route's rule that a fact with no
+  linked repository stays invisible to scoped tokens.
+- An ambiguous operational-link edge drops its candidates for scoped callers.
+
+A scoped caller with no grant reads no runtime or declared-routing evidence.
+Never add a read here without binding or filtering the grant.
 Every direct incident SQL read uses the selected reader; injected catalog,
 CI/CD, and image ports must use the same guarded read boundary. A guard error
 propagates; never retry it on the writer. Legacy constructors remain compatible.

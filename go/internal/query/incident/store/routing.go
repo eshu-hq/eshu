@@ -56,6 +56,10 @@ func (s PostgresIncidentContextStore) readIncidentDeclaredPagerDutyRouting(
 	if serviceName == "" {
 		return nil, nil
 	}
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() {
+		return nil, nil
+	}
 	rows, err := s.queryer().QueryContext(
 		ctx,
 		incidentsql.ListDeclaredPagerDutyRoutingQuery,
@@ -98,6 +102,9 @@ func (s PostgresIncidentContextStore) readIncidentDeclaredPagerDutyRouting(
 		item.RedactionState = querycontract.StringVal(metadata, "redaction_state")
 		item.UnsupportedReason = querycontract.StringVal(metadata, "unsupported_reason")
 		item.DuplicateServiceName = querycontract.BoolVal(metadata, "duplicate_service_name")
+		if !declaredRoutingRowAllowed(item.RepoID, access) {
+			continue
+		}
 		out = append(out, item)
 	}
 	if err := rows.Err(); err != nil {

@@ -118,3 +118,21 @@ func TestIncidentRuntimeEmptyScopedGrantReadsNothing(t *testing.T) {
 		t.Fatalf("queries = %d, want 0", len(recorder.queries))
 	}
 }
+
+// TestIncidentDeclaredRoutingEmptyScopedGrantReadsNothing proves a scoped
+// caller with no grant never reaches the declared-routing read, whose SQL
+// matches declarations in every repository.
+func TestIncidentDeclaredRoutingEmptyScopedGrantReadsNothing(t *testing.T) {
+	t.Parallel()
+
+	db, recorder := openIncidentContextStoreTestDB(t, nil)
+	incident := model.IncidentContextIncident{}
+	incident.Service.Summary = "checkout-api"
+	got, err := NewStore(db).readIncidentDeclaredPagerDutyRouting(scopedRuntimeContext(nil, nil), incident)
+	if err != nil || got != nil {
+		t.Fatalf("declared routing = %v, %v; want nil, nil", got, err)
+	}
+	if len(recorder.queries) != 0 {
+		t.Fatalf("queries = %d, want 0", len(recorder.queries))
+	}
+}

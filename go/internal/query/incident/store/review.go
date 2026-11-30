@@ -12,6 +12,7 @@ import (
 	workitemdecode "github.com/eshu-hq/eshu/go/internal/query/decode/workitem"
 	"github.com/eshu-hq/eshu/go/internal/query/incident/model"
 	incidentsql "github.com/eshu-hq/eshu/go/internal/query/incident/sql"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 func (s PostgresIncidentContextStore) readIncidentReviewWorkItemEvidence(
@@ -20,6 +21,11 @@ func (s PostgresIncidentContextStore) readIncidentReviewWorkItemEvidence(
 ) ([]model.IncidentContextEvidenceEdge, error) {
 	commitSHA := incidentSelectedCommitSHA(evidence)
 	if commitSHA == "" {
+		return nil, nil
+	}
+	// The pull-request and work-item reads bind no repository grant (see
+	// access.go), so a scoped caller reads none of them.
+	if querycontract.RepositoryAccessFilterFromContext(ctx).Scoped() {
 		return nil, nil
 	}
 	pullRequests, err := s.readIncidentPullRequestsByCommit(ctx, commitSHA)

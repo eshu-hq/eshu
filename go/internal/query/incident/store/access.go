@@ -8,14 +8,26 @@ import (
 	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
 )
 
-// The runtime stage follows the incident's catalog link to whichever
-// repository the catalog correlation names, which need not be the incident's
-// durable owning repository the handler authorized (#11848 review F1). Every
-// runtime read therefore binds the caller's repository grant the way the
-// sibling list handlers do (service catalog, CI/CD runs, container image
-// identities, Kubernetes correlations), so a scoped caller sees only
-// evidence its grant covers and an out-of-grant slot reports missing.
-// Unscoped callers (shared, admin, local) read unchanged.
+// The handler authorizes an incident through its durable owning repository,
+// but several stages then read evidence keyed by something else (#11848
+// review F1-F3):
+//
+//   - The runtime stage follows the catalog link to whichever repository the
+//     catalog correlation names. Every runtime read binds the caller's
+//     repository grant the way the sibling list handlers do (service
+//     catalog, CI/CD runs, container image identities, Kubernetes
+//     correlations).
+//   - The declared-routing read matches Terraform PagerDuty declarations by
+//     service name in every repository; a scoped caller keeps only rows in a
+//     granted repository.
+//   - The review stage matches merged pull requests by commit SHA and work
+//     items by issue key across every repository and scope, with nothing to
+//     bind a grant to. A scoped caller reads none of it, matching the
+//     work-item route's rule that a fact with no linked repository stays
+//     invisible to scoped tokens.
+//
+// Out-of-grant slots report missing. Unscoped callers (shared, admin, local)
+// read unchanged.
 
 // catalogFilterWithAccess binds the grant on a service-catalog correlation
 // read, matching service.serviceCatalogCorrelationFilterWithRepositoryAccess.
@@ -68,6 +80,12 @@ func cicdRowByImageRefAllowed(
 	}
 	return access.AllowsCanonicalRepositoryID(correlation.RepositoryID) ||
 		access.AllowsDirectScopeID(row.ScopeID)
+}
+
+// declaredRoutingRowAllowed keeps a Terraform PagerDuty declaration only
+// when its repository is in the caller's grant.
+func declaredRoutingRowAllowed(repoID string, access querycontract.RepositoryAccessFilter) bool {
+	return !access.Scoped() || access.AllowsRepositoryID(repoID)
 }
 
 // kubernetesRowAllowed applies the Kubernetes correlation grant predicate

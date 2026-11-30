@@ -181,10 +181,20 @@ pull-request identity. Fallback change candidates are labeled separately from
 exact provider evidence and from derived reducer edges, and name-only service or
 tag matches are not promoted.
 
-For a scoped token, the catalog, image, CI/CD, and Kubernetes reads bind the
-token's repository and scope grants the same way their own list routes do. A
-catalog link that points at a repository outside the grant leaves those slots
-missing instead of returning that repository's evidence.
+For a scoped token, the incident answer holds only evidence the token's
+repository and scope grants cover; out-of-grant slots report missing:
+
+- The catalog, image, and digest-keyed CI/CD reads bind the grant in their
+  queries, the same way their own list routes do.
+- The Kubernetes and image-reference CI/CD reads filter their rows after the
+  query's 26-row limit. When more than 26 rows match, out-of-grant rows can
+  push in-grant ones past the limit, so those slots can report missing even
+  though in-grant evidence exists.
+- Terraform PagerDuty declarations in ungranted repositories are dropped from
+  `intended_routing`.
+- The pull-request and work-item slots always report missing for a scoped
+  token. Those reads match by commit SHA and issue key across every repository.
+- An ambiguous service-catalog link lists no candidate entities.
 
 ```bash
 cd go && go test ./internal/query -run 'TestPostgresIncidentContextStoreReadsCollectedPagerDutyIncidentBySourceRecordID|TestPostgresIncidentContextStoreReturnsAmbiguousSourceRecordMatches|TestIncidentContext(ChangeCandidateQueryCastsServiceIDParameter|ChangeCandidateQueryCastsNullableTimeParametersEverywhere|QueriesStayBoundedToActiveFacts|HandlerUsesBoundedStore|HandlerReturnsAmbiguousCandidates|HandlerRequiresIncidentIDAndLimit|RuntimeQueriesStayBoundedToExplicitEvidence)' -count=1

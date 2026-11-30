@@ -14,8 +14,10 @@ import (
 // through its production constructor over one *sql.DB and drive an incident
 // whose PagerDuty service URL matches catalog operational links. The answers
 // below route the incident store's direct reads plus its injected catalog,
-// container image and CI/CD sub-store reads. Every other read (timeline,
-// changes, routing, review) gets the routed driver's empty answer.
+// container image and CI/CD sub-store reads, the review stage's pull-request
+// and work-item reads, and the declared PagerDuty routing read. Every other
+// read (timeline, changes, applied and observed routing, work-item metadata)
+// gets the routed driver's empty answer.
 //
 // The catalog, image and CI/CD answers honor the repository-grant arrays
 // their stores bind, the way the stores' SQL predicates do: a scoped read
@@ -41,6 +43,17 @@ const (
 	IncidentRuntimeClusterScopeID = "kubernetes:cluster:prod"
 	// IncidentRuntimeWorkloadName is the Kubernetes workload running the image.
 	IncidentRuntimeWorkloadName = "checkout-api-workload"
+	// IncidentReviewPullRequestRepository is the GitHub repository of the
+	// merged pull request that names the built commit; no grant names it.
+	IncidentReviewPullRequestRepository = "secret-org/ungranted-repo"
+	// IncidentReviewWorkItemSummary is the Jira summary of the work item the
+	// pull request title names.
+	IncidentReviewWorkItemSummary = "TOPSECRET work item summary"
+	// IncidentDeclaredRoutingRepositoryID is the repository holding the
+	// Terraform PagerDuty declaration for the incident service.
+	IncidentDeclaredRoutingRepositoryID = "repo-pagerduty-config"
+	// IncidentDeclaredRoutingPath is that declaration's file path.
+	IncidentDeclaredRoutingPath = "infra/pagerduty-secret.tf"
 
 	// IncidentCatalogCorrelationFactKind is the first bind value of the
 	// service-catalog correlation read.
@@ -58,6 +71,12 @@ const (
 	// IncidentPullRequestQueryFragment identifies the review stage's
 	// pull-request-by-commit read.
 	IncidentPullRequestQueryFragment = "event_kind = 'pull_request_merged'"
+	// IncidentWorkItemQueryFragment identifies the review stage's work-item
+	// record read.
+	IncidentWorkItemQueryFragment = "fact.fact_kind = 'work_item.record'"
+	// IncidentDeclaredRoutingQueryFragment identifies the declared PagerDuty
+	// routing read.
+	IncidentDeclaredRoutingQueryFragment = "entity_type = 'PagerDutyDeclaration'"
 
 	// IncidentCorrelationGrantArgIndex is the zero-based bind index of the
 	// AllowedRepositoryIDs array on the catalog and CI/CD reads ($13).
@@ -171,6 +190,41 @@ func IncidentRuntimeAnswers(links int, opts IncidentRuntimeOptions) []RoutedQuer
 			}},
 			Err:   opts.CICDErr,
 			Admit: correlationGrantAdmits(cicdRepository),
+		},
+		{
+			QueryContains: IncidentPullRequestQueryFragment,
+			Columns: []string{
+				"trigger_id", "provider", "repository_full_name", "target_sha",
+				"pull_request_number", "pull_request_url", "pull_request_title",
+			},
+			Rows: [][]driver.Value{{
+				"trigger-1", "github", IncidentReviewPullRequestRepository, IncidentRuntimeCommitSHA,
+				"42", "https://github.com/" + IncidentReviewPullRequestRepository + "/pull/42", "Fix OPS-123",
+			}},
+		},
+		{
+			QueryContains: IncidentWorkItemQueryFragment,
+			Columns:       factColumns,
+			Rows: [][]driver.Value{{
+				"work-item-fact", "jira:cloud:secret", "generation-wi", "reported",
+				"jira://OPS-123", "OPS-123", observedAt, "1.0.0",
+				[]byte(fmt.Sprintf(
+					`{"provider":"jira_cloud","provider_work_item_id":"10001","work_item_key":"OPS-123","summary":%q}`,
+					IncidentReviewWorkItemSummary,
+				)),
+			}},
+		},
+		{
+			QueryContains: IncidentDeclaredRoutingQueryFragment,
+			Columns: []string{
+				"entity_id", "repo_id", "relative_path", "entity_name", "start_line", "end_line", "metadata",
+			},
+			Rows: [][]driver.Value{{
+				"declared-entity", IncidentDeclaredRoutingRepositoryID, IncidentDeclaredRoutingPath,
+				"checkout_api", int64(1), int64(12),
+				[]byte(`{"source_class":"declared","service_name":"checkout-api","service_name_resolution":"literal",` +
+					`"outcome":"exact","declaration_kind":"pagerduty_service"}`),
+			}},
 		},
 		{
 			QueryContains: IncidentKubernetesQueryFragment,
