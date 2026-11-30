@@ -91,6 +91,18 @@ func TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate(t *testing.T) {
 // can plant pins: a kindless alias that neither a join-back nor a kind-free pin
 // accepts, and a pin that no statement exercises.
 func kindCanaryProblems(statements []canaryStatement, joinBacks []kindJoinBack, kindFree []audit.KindFreeRead) []string {
+	return kindCanaryProblemsCached(statements, joinBacks, kindFree, classifyMemo, judgeCanaryStatement)
+}
+
+// canaryJudge is the canary's judgement of one statement (judgeCanaryStatement
+// in production, a planted judge in the seeded pair).
+type canaryJudge func(canaryStatement, []kindJoinBack, []audit.KindFreeRead) canaryVerdict
+
+// kindCanaryProblemsCached is kindCanaryProblems with its judge and the memo
+// that records a cache mismatch passed in.
+func kindCanaryProblemsCached(statements []canaryStatement, joinBacks []kindJoinBack, kindFree []audit.KindFreeRead,
+	memo *classifyCache, judge canaryJudge,
+) []string {
 	var problems []string
 	usedJoinBack, usedPin := map[int]bool{}, map[int]bool{}
 	// The probes record a few hundred statements thousands of times. A
@@ -111,12 +123,12 @@ func kindCanaryProblems(statements []canaryStatement, joinBacks []kindJoinBack, 
 		raw := fmt.Sprintf("%#v", statement.args)
 		j, ok := judged[key]
 		if !ok {
-			j = &judgement{verdict: judgeCanaryStatement(statement, joinBacks, kindFree), rawArgs: raw}
+			j = &judgement{verdict: judge(statement, joinBacks, kindFree), rawArgs: raw}
 			judged[key] = j
 		} else if raw != j.rawArgs && !j.verified {
 			j.verified = true
-			if live := judgeCanaryStatement(statement, joinBacks, kindFree); !reflect.DeepEqual(live, j.verdict) {
-				classifyMemo.mismatch(fmt.Sprintf("kind canary cache: %.80q with args %s judges %+v, but the cache holds %+v from args %s",
+			if live := judge(statement, joinBacks, kindFree); !reflect.DeepEqual(live, j.verdict) {
+				memo.mismatch(fmt.Sprintf("kind canary cache: %.80q with args %s judges %+v, but the cache holds %+v from args %s",
 					statement.sql, raw, live, j.verdict, j.rawArgs))
 			}
 		}

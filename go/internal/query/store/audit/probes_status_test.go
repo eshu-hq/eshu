@@ -163,8 +163,12 @@ func probe500Problems(served []served500, routes map[string]probe500, ceiling in
 			problems = append(problems, fmt.Sprintf("G3: probe500Routes entry %s is tagged %q but answers 500 in %q", pattern, entry.state, got))
 		}
 	}
-	if len(routes) > ceiling {
+	switch {
+	case len(routes) > ceiling:
 		problems = append(problems, fmt.Sprintf("G3: probe500Routes has %d entries, over its ceiling %d; it may only shrink", len(routes), ceiling))
+	case len(routes) < ceiling:
+		problems = append(problems, fmt.Sprintf("G3: probe500Routes has %d entries, below its ceiling %d; lower probe500Ceiling to %d so the shrink holds",
+			len(routes), ceiling, len(routes)))
 	}
 	sort.Strings(problems)
 	return problems
@@ -181,7 +185,7 @@ func TestNoProbeAnswers500OutsideItsListedState(t *testing.T) {
 // TestProbe500GuardCatchesEachPlantedFailure is the seeded RED/GREEN pair for
 // G3. GREEN: the real runs pass the real list. RED: a 500 on an unlisted
 // route, a 500 outside an entry's tagged state, a stale entry, an entry with
-// no cause, and a list over its ceiling each fail.
+// no cause, and a list over or below its ceiling each fail.
 func TestProbe500GuardCatchesEachPlantedFailure(t *testing.T) {
 	served := registered500s(t)
 	if got := probe500Problems(served, probe500Routes, probe500Ceiling); len(got) != 0 {
@@ -204,6 +208,8 @@ func TestProbe500GuardCatchesEachPlantedFailure(t *testing.T) {
 	routes[route] = probe500{"graph empty, probe", "planted"}
 	wantProblem("state mismatch", probe500Problems(planted, routes, probe500Ceiling+1), `is tagged "graph empty, probe" but answers 500 in "graph hit, probe"`)
 	wantProblem("over the ceiling", probe500Problems(planted, routes, probe500Ceiling), "over its ceiling")
+	wantProblem("below the ceiling", probe500Problems(served, probe500Routes, probe500Ceiling+1),
+		fmt.Sprintf("lower probe500Ceiling to %d", len(probe500Routes)))
 	routes[route] = probe500{"graph hit, probe", " "}
 	wantProblem("no cause", probe500Problems(planted, routes, probe500Ceiling+1), route+" has no cause")
 	wantProblem("stale entry", probe500Problems(served, routes, probe500Ceiling+1), route+" is stale")
