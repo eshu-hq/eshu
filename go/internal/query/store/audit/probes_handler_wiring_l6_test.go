@@ -4,9 +4,6 @@
 package audit_test
 
 import (
-	"context"
-	"strings"
-
 	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/query/incident/store"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
@@ -51,22 +48,4 @@ func wiredReportHandler(reader db.ReadStore, graph *audit.GraphRecorder, winners
 		SupplyChain: serviceintelhttp.NewDurableSupplyChainEvidenceSource(
 			impact.NewPostgresAggregateStoreWithReadStore(reader, winners), nil),
 	}
-}
-
-// existsAnswering wraps a probe's recorder so a single-row SELECT EXISTS
-// read answers one row (true), as Postgres always does, instead of the
-// recorder's sql.ErrNoRows: an EXISTS that errors fails the service story
-// enrichment with a 500 before the reads that follow it, which production
-// never does. Every statement still records on the recorder.
-type existsAnswering struct{ *audit.Recorder }
-
-// QueryRowContext records the statement and answers a SELECT EXISTS with true.
-func (s existsAnswering) QueryRowContext(ctx context.Context, query string, args ...any) db.Row {
-	row := s.Recorder.QueryRowContext(ctx, query, args...)
-	if !strings.HasPrefix(strings.TrimSpace(query), "SELECT EXISTS") {
-		return row
-	}
-	answer := audit.StaticRows([]any{true})
-	answer.Next()
-	return answer
 }

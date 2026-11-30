@@ -189,6 +189,8 @@ the routes they drive (`partialHandlerCapabilities` is empty today). Reads
 behind a successful write (the retirement fence and purge, the post-upsert
 steps) are not reached: `recordingDB` answers every write with no rows, and
 only a query a probe seeds through `recordingDBAnswering` returns rows.
+The `Found` rerun answers every default EXISTS of a request true at once, so a
+branch that needs mixed truth across several EXISTS is not reached.
 `ClassifyGraph` does not inspect procedure calls, so a `CALL` to a writing
 procedure reads as a graph read. The census reads SQL literals only, not Cypher.
 

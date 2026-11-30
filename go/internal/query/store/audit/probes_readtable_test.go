@@ -53,10 +53,9 @@ func readTableProbes() []probe {
 	}
 	imageAggregate := func(filter supplychain.ContainerImageIdentityAggregateFilter) func(context.Context, *audit.Recorder) {
 		return func(ctx context.Context, recorder *audit.Recorder) {
-			store := query.NewPostgresContainerImageIdentityAggregateStoreWithReadStore(rowReadStore{
-				Recorder: recorder,
-				row:      func(string) []any { return []any{sql.NullInt64{Int64: 1, Valid: true}} },
-			})
+			// The total answers a non-zero count so the bucket statements behind it run.
+			recorder.Rows = canned(cannedRead{"SELECT COUNT(DISTINCT digest) AS total\nFROM filtered_supports", row(sql.NullInt64{Int64: 1, Valid: true})})
+			store := query.NewPostgresContainerImageIdentityAggregateStoreWithReadStore(recorder)
 			_, _ = store.CountContainerImageIdentities(ctx, filter)
 			for _, dimension := range []supplychain.ContainerImageIdentityInventoryDimension{
 				supplychain.ContainerImageIdentityInventoryByOutcome,

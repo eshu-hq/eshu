@@ -27,9 +27,11 @@
 // declaration. Each route runs as an unscoped caller with no auth context and
 // again under each scoped grant (a scoped token with repository and scope ids,
 // one with scope ids only, and a browser session), because a grant can add a
-// visibility read the unscoped caller skips. Each route runs once with no rows
-// and once with the graph answering one row, so the reads behind a found
-// entity are audited too. A capability that declares only status_fixed (no
+// visibility read the unscoped caller skips. Each route runs once with the
+// Recorder answering as an empty database does (OneRowClass: an EXISTS, a
+// set_config or an ungrouped count gets its one row) and once with the graph
+// answering one row, and runs again in the Found state when an EXISTS answered
+// false, so the reads behind a found entity are audited too. A capability that declares only status_fixed (no
 // Eshu store) is driven by a no-store probe instead, which fails on any
 // recorded SQL or graph read in any of those states. A capability that
 // declares only delegated (its handler dispatches other capabilities'

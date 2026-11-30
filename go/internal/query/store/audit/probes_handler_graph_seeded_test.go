@@ -15,53 +15,29 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// rowAnsweringStore records every statement through the probe's Recorder, like
-// the Recorder itself, but answers a single-row read whose SQL contains a key
-// of rows with that row instead of sql.ErrNoRows. A `SELECT EXISTS (...)`
-// always returns one row in Postgres; the Recorder's empty single-row answer
-// is an error no production database gives, and the handler stops there.
-type rowAnsweringStore struct {
-	*audit.Recorder
-	rows map[string][]any
-}
-
-var _ db.ReadStore = rowAnsweringStore{}
-
-// QueryRowContext records the statement and answers it from rows.
-func (s rowAnsweringStore) QueryRowContext(ctx context.Context, query string, args ...any) db.Row {
-	empty := s.Recorder.QueryRowContext(ctx, query, args...)
-	for fragment, row := range s.rows {
-		if strings.Contains(query, fragment) {
-			cursor := audit.StaticRows(row)
-			cursor.Next()
-			return cursor
-		}
+// contentReferenceIndexPresent answers the content file reference index
+// check (ContentReader.SearchFileReferenceAnyRepo, a SELECT EXISTS) as
+// present, so a found service walks past it into the deployment source,
+// Kubernetes, ECS and image reads. It answers only that EXISTS: the reference
+// read behind it names the same table and gets the Recorder's answer.
+func contentReferenceIndexPresent(query string) db.Rows {
+	if audit.ClassifyOneRow(query) == audit.ClassNoFrom && strings.Contains(query, "FROM content_file_references") {
+		return audit.StaticRows([]any{true})
 	}
-	return empty
+	return nil
 }
 
-// BeginReadOnlySnapshot returns a transaction that reads through s.
-func (s rowAnsweringStore) BeginReadOnlySnapshot(context.Context) (db.ReadTransaction, error) {
-	return answeringSnapshot{s}, nil
+// firstRows answers a statement with the first hook that answers it.
+func firstRows(hooks ...func(string) db.Rows) func(string) db.Rows {
+	return func(query string) db.Rows {
+		for _, hook := range hooks {
+			if rows := hook(query); rows != nil {
+				return rows
+			}
+		}
+		return nil
+	}
 }
-
-type answeringSnapshot struct{ store rowAnsweringStore }
-
-func (a answeringSnapshot) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
-	return a.store.QueryContext(ctx, query, args...)
-}
-
-func (a answeringSnapshot) QueryRowContext(ctx context.Context, query string, args ...any) db.Row {
-	return a.store.QueryRowContext(ctx, query, args...)
-}
-
-func (answeringSnapshot) Commit() error   { return nil }
-func (answeringSnapshot) Rollback() error { return nil }
-
-// contentReferenceIndexRows answers the content file reference index check
-// (ContentReader.SearchFileReferenceAnyRepo) as present, so a found service
-// walks past it into the deployment source, Kubernetes, ECS and image reads.
-var contentReferenceIndexRows = map[string][]any{"FROM content_file_references": {true}}
 
 // deployedServiceRow is hitRow widened with an ECS service cloud resource and a
 // Kubernetes Deployment: the anchors the trace needs before it reads the ECS
@@ -104,9 +80,8 @@ func foundServiceProbes() []handlerProbe {
 	found := func(capability, variant, target, body string) handlerProbe {
 		return handlerProbe{capability, variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 			graph.Rows = func(string) []map[string]any { return []map[string]any{deployedServiceRow()} }
-			sql.Rows = k8sDeploymentEntity
-			store := rowAnsweringStore{Recorder: sql, rows: contentReferenceIndexRows}
-			return serve(ctx, wiredImpactHandler(store, graph), target, body)
+			sql.Rows = firstRows(k8sDeploymentEntity, contentReferenceIndexPresent)
+			return serve(ctx, wiredImpactHandler(sql, graph), target, body)
 		}}
 	}
 	return []handlerProbe{

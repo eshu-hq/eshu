@@ -82,23 +82,19 @@ func TestAuditCatchesTheContextDeclarations(t *testing.T) {
 	}
 }
 
-// TestExistsAnsweringReachesTheReportSections is the seeded pair for
-// existsAnswering. RED: on a recorder with no default answer a found service's
-// report stops at the content reference EXISTS (sql.ErrNoRows) with a 500, so neither
-// section source reads anything and the supply chain reads go unaudited.
-// GREEN: through existsAnswering the report answers 200 and reaches the
-// supply chain readiness read and the incident catalog resolver.
-func TestExistsAnsweringReachesTheReportSections(t *testing.T) {
-	run := func(wrap bool) (int, audit.Used, []audit.Statement) {
-		sql, graph := &audit.Recorder{NoDefault: !wrap}, &audit.GraphRecorder{}
+// TestFoundStateReachesTheReportSections is the seeded pair for the report
+// sections behind the content reference EXISTS. RED: on a recorder with no
+// default answer a found service's report stops at that EXISTS
+// (sql.ErrNoRows) with a 500, so neither section source reads anything and
+// the supply chain reads go unaudited. GREEN: in the Found state the EXISTS
+// answers true, and the report answers 200 and reaches the supply chain
+// readiness read and the incident catalog resolver.
+func TestFoundStateReachesTheReportSections(t *testing.T) {
+	run := func(found bool) (int, audit.Used, []audit.Statement) {
+		sql, graph := &audit.Recorder{NoDefault: !found, Found: found}, &audit.GraphRecorder{}
 		graph.Rows = func(string) []map[string]any { return []map[string]any{hitRow()} }
 		reportSectionsReady(sql)
-		var h *serviceintelhttp.ReportHandler
-		if wrap {
-			h = wiredReportHandler(existsAnswering{sql}, graph, true)
-		} else {
-			h = wiredReportHandler(sql, graph, true)
-		}
+		h := wiredReportHandler(sql, graph, true)
 		mux := http.NewServeMux()
 		h.Mount(mux)
 		rec := httptest.NewRecorder()
@@ -116,7 +112,7 @@ func TestExistsAnsweringReachesTheReportSections(t *testing.T) {
 	}
 	code, used, statements = run(true)
 	if _, ok := used.Stores[supports]; code != http.StatusOK || !ok || !resolver(statements) {
-		t.Fatalf("GREEN: existsAnswering answered %d, read supports %v, reached the resolver %v; want 200 and both sections",
+		t.Fatalf("GREEN: the Found state answered %d, read supports %v, reached the resolver %v; want 200 and both sections",
 			code, ok, resolver(statements))
 	}
 }

@@ -184,7 +184,7 @@ func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile que
 		wiredStatusHandlerState(sql, graph, profile != ""),
 		wiredTagHistoryHandler(graph), wiredRuntimeDeclarationHandler(graph), wiredSSMHostInventoryHandler(sql, graph),
 		wiredDocumentationHandler(sql), wiredSemanticEvidenceHandler(sql), wiredCloudInventoryHandler(sql), wiredFreshnessHandler(sql, profile != ""),
-		wiredEntityHandler(existsAnswering{sql}, graph), wiredGraphEntityInventoryHandler(graph), wiredReportHandler(existsAnswering{sql}, graph, profile != ""), wiredIncidentHandler(sql),
+		wiredEntityHandler(sql, graph), wiredGraphEntityInventoryHandler(graph), wiredReportHandler(sql, graph, profile != ""), wiredIncidentHandler(sql),
 	}, noStoreReplayBuilders(sql, graph, profile != "")...)
 }
 

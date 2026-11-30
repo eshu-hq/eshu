@@ -69,10 +69,9 @@ handler probe, the port or route guard, the tool replay, or a no-store probe.
 - Record content-store reads with the production `query.ContentReader` on a
   `Recorder` (`newContentRecorder`), never with a fake that tags every port
   call `content_search`. A port method can read only structural tables.
-- A test store that answers a statement for the `Recorder`
-  (`rowAnsweringStore`) records through the same `Recorder` and answers only
-  a row a real database can return, one that changes no store attribution
-  (the content reference index `SELECT EXISTS`).
+- Never wrap a `Recorder` to answer a statement: seed it through
+  `Recorder.Rows`, which both APIs consult first, and only with a row a real
+  database can return (the content reference index `SELECT EXISTS`).
 - A store behind a found row gets a seeded probe that supplies the row, and
   a test that pins the probe reaches it (`probes_handler_l6_found_test.go`
   for the incident, service and workload context and repository context
@@ -138,12 +137,12 @@ handler probe, the port or route guard, the tool replay, or a no-store probe.
   dependency delta overlay), seed driver values with `recordingDBAnswering`
   and pin in a test that each seeded statement fires
   (`TestManifestProbeReachesEveryRead`).
-- The `Recorder` answers every `QueryRowContext` with `sql.ErrNoRows`, which a
-  single-row read never returns in production. `existsAnswering`
-  (`probes_handler_wiring_l6_test.go`) answers a `SELECT EXISTS` with one row so
-  the service story, context and report routes reach the reads after it; it
-  still records every statement. Do not widen it to answer other statements:
-  a probe that needs a row answers it through `Recorder.Rows`.
+- The `Recorder` answers as an empty Postgres does (`OneRowClass`,
+  `one_row.go`). A run that scanned a default-false EXISTS runs again with
+  `Found` (store-probe loop, `runProbe`, replay). G1 fails a one-row statement
+  answered with no row, G2 an undecided `QueryRowContext` no `oneRowPins` entry
+  names, G3 a 500 outside the shrink-only `probe500Routes`. Never add a pin or
+  an entry to pass a new probe; fix the probe or the read.
 - A handler-probed capability counts as probed only when its probes drive
   every route that serves it. `TestHandlerProbesCoverEveryCapabilityRoute`
   derives those routes from the source and the matrix tools; do not keep a

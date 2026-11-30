@@ -44,11 +44,9 @@ func cicdProbes() []probe {
 	}
 	runAggregate := func(mutate func(*cicd.RunCorrelationAggregateFilter)) func(context.Context, *audit.Recorder) {
 		return func(ctx context.Context, recorder *audit.Recorder) {
-			// The total answers a row so the three bucket statements behind it run.
-			store := cicd.NewPostgresRunCorrelationAggregateStoreWithReadStore(rowReadStore{
-				Recorder: recorder,
-				row:      func(string) []any { return []any{sql.NullInt64{Int64: 1, Valid: true}} },
-			})
+			// The total answers a non-zero count so the bucket statements behind it run.
+			recorder.Rows = canned(cannedRead{"SELECT COUNT(*) AS total\nFROM fact_records AS fact", row(sql.NullInt64{Int64: 1, Valid: true})})
+			store := cicd.NewPostgresRunCorrelationAggregateStoreWithReadStore(recorder)
 			_, _ = store.CountRunCorrelations(ctx, aggFilter(mutate))
 			for _, dimension := range []cicd.RunCorrelationInventoryDimension{
 				cicd.RunCorrelationInventoryByOutcome, cicd.RunCorrelationInventoryByEnvironment,
