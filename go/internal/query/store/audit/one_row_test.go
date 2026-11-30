@@ -48,6 +48,9 @@ func TestClassifyOneRowReadsTheOutermostBlock(t *testing.T) {
 		{"SELECT count(*) FROM t HAVING count(*) > 1", audit.ClassUndecided},
 		{"SELECT count(*) FROM t OFFSET 1", audit.ClassUndecided},
 		{"SELECT count(*), unnest($1::text[]) FROM t", audit.ClassUndecided},
+		// WITHIN GROUP is not a clause; a GROUP BY after it still is.
+		{"SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY x) FROM t", audit.ClassUngroupedAggregate},
+		{"SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY x) FROM t GROUP BY a", audit.ClassUndecided},
 		// An aggregate only inside a subquery does not make the block one row.
 		{"SELECT a, (SELECT count(*) FROM u) FROM t", audit.ClassRows},
 		// rows: plain relations, joins, schema-qualified, a CTE that reads rows.

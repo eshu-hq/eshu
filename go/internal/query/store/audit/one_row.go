@@ -103,11 +103,25 @@ var setConfigStatement = regexp.MustCompile(`(?is)^\s*select\s+set_config\s*\(\s
 	`(?:'((?:[^']|'')*)'|\$([1-9][0-9]*))\s*,\s*(?:true|false)\s*\)\s*;?\s*$`)
 
 // oneRowAggregates is the closed list of aggregate functions an ungrouped
-// select list may call: each returns one row over an empty input.
-var oneRowAggregates = setOf("count", "sum", "avg", "min", "max", "bool_and", "bool_or", "every",
-	"array_agg", "string_agg", "json_agg", "jsonb_agg", "json_object_agg", "jsonb_object_agg",
-	"bit_and", "bit_or", "bit_xor", "stddev", "stddev_pop", "stddev_samp", "variance", "var_pop",
-	"var_samp", "percentile_cont", "percentile_disc", "mode", "any_value", "xmlagg")
+// select list may call: each returns one row over an empty input. It is every
+// built-in aggregate in section 9.21 "Aggregate Functions" of the PostgreSQL 18
+// documentation (Tables 9.62 to 9.65: general-purpose, statistics,
+// ordered-set and hypothetical-set); TestOneRowAggregatesAreThePostgresBuiltins
+// pins it to that list. The schema defines no aggregate of its own.
+var oneRowAggregates = setOf(
+	// Table 9.62, general-purpose.
+	"any_value", "array_agg", "avg", "bit_and", "bit_or", "bit_xor", "bool_and", "bool_or", "count",
+	"every", "json_agg", "json_agg_strict", "json_arrayagg", "json_object_agg", "json_object_agg_strict",
+	"json_object_agg_unique", "json_object_agg_unique_strict", "json_objectagg", "jsonb_agg",
+	"jsonb_agg_strict", "jsonb_object_agg", "jsonb_object_agg_strict", "jsonb_object_agg_unique",
+	"jsonb_object_agg_unique_strict", "max", "min", "range_agg", "range_intersect_agg", "string_agg",
+	"sum", "xmlagg",
+	// Table 9.63, statistics.
+	"corr", "covar_pop", "covar_samp", "regr_avgx", "regr_avgy", "regr_count", "regr_intercept",
+	"regr_r2", "regr_slope", "regr_sxx", "regr_sxy", "regr_syy", "stddev", "stddev_pop",
+	"stddev_samp", "var_pop", "var_samp", "variance",
+	// Tables 9.64 and 9.65, ordered-set and hypothetical-set (WITHIN GROUP).
+	"mode", "percentile_cont", "percentile_disc", "cume_dist", "dense_rank", "percent_rank", "rank")
 
 // setReturningFunctions is the closed list of set-returning functions a
 // select list with no FROM may not call: each can return zero or many rows.
@@ -253,7 +267,8 @@ type blockWord struct {
 }
 
 // depthZeroWords returns the words of text[lo:hi] outside every parenthesis,
-// with the FROM of IS [NOT] DISTINCT FROM dropped.
+// with the FROM of IS [NOT] DISTINCT FROM and the GROUP of an ordered-set
+// aggregate's WITHIN GROUP dropped: neither is a clause.
 func depthZeroWords(text string, lo, hi int) []blockWord {
 	var out []blockWord
 	depth := 0
@@ -265,7 +280,12 @@ func depthZeroWords(text string, lo, hi int) []blockWord {
 			depth--
 		case depth == 0 && isWordStart(text, i):
 			w := wordAt(text, i, hi)
-			if w != "from" || len(out) == 0 || out[len(out)-1].word != "distinct" {
+			prev := ""
+			if len(out) > 0 {
+				prev = out[len(out)-1].word
+			}
+			notClause := (w == "from" && prev == "distinct") || (w == "group" && prev == "within")
+			if !notClause {
 				out = append(out, blockWord{w, i})
 			}
 			i += len(w) - 1
