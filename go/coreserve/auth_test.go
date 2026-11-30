@@ -205,8 +205,10 @@ func TestBuildAuthWiringRequiresDEK(t *testing.T) {
 // TestBuildAuthWiringAcceptsProbeHTTPClient pins the v0.4.0 probe seam
 // through the exported surface only: a host supplies its own client for
 // provider connection-test probes via AuthWiringDeps.ProbeHTTPClient, and
-// a nil client still builds (test-connection/enable then fail closed with
-// the audited 503 at request time).
+// a nil client still builds. It asserts build tolerance, not the
+// request-time fail-closed path: the tester is internal to the wiring, so
+// the nil-client 503 is pinned by the core-side constructor tests (nil
+// probe yields a nil tester) and the handler 503 legs, not here.
 func TestBuildAuthWiringAcceptsProbeHTTPClient(t *testing.T) {
 	probe := &http.Client{Timeout: 15 * time.Second}
 	wiring, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{
