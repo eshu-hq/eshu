@@ -9,8 +9,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 const (
@@ -33,6 +36,11 @@ const (
 // read gate off and on, and every probe that names repository:r gets a
 // name-selector variant (nameSelectorProbes), the shape that resolves the
 // repository in the graph.
+//
+// The gate-on state answers supports readiness false (the EXISTS default), so
+// a supports route refuses with 503 there; runProbe's Found rerun answers it
+// true. The third state, winnersReadyState, also seeds a fresh winners
+// watermark, so a gate-on route reaches the read behind the watermark check.
 func supplyChainHandlerProbes() []handlerProbe {
 	route := func(capability, variant, target string) []handlerProbe {
 		var out []handlerProbe
@@ -41,7 +49,10 @@ func supplyChainHandlerProbes() []handlerProbe {
 				return serve(ctx, wiredSupplyChainHandler(sql, graph, winners), target, "")
 			}})
 		}
-		return out
+		return append(out, handlerProbe{capability, variant + winnersReadyState, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+			sql.Rows = freshWatermark
+			return serve(ctx, wiredSupplyChainHandler(sql, graph, true), target, "")
+		}})
 	}
 	const repo = "repository_id=" + canonicalProbeRepo
 	var out []handlerProbe
@@ -74,6 +85,26 @@ func supplyChainHandlerProbes() []handlerProbe {
 		out = append(out, route(r.capability, r.variant, r.target)...)
 	}
 	return out
+}
+
+// winnersReadyState names the supply chain ready state in a probe variant:
+// the winners read gate on and a fresh winners watermark.
+const winnersReadyState = ", winners on, fresh watermark"
+
+// freshWatermark answers the winners watermark read with a fresh timestamp and
+// leaves every other statement to the Recorder's class answer.
+func freshWatermark(query string) db.Rows {
+	if query == impact.SelectWinnersWatermarkQuery {
+		return audit.StaticRows([]any{time.Now().UTC()})
+	}
+	return nil
+}
+
+// recordedWatermark reports whether rec recorded the winners watermark read.
+func recordedWatermark(rec *audit.Recorder) bool {
+	return slices.ContainsFunc(rec.Statements(), func(s audit.Statement) bool {
+		return s.SQL == impact.SelectWinnersWatermarkQuery
+	})
 }
 
 // getHandlerProbe is a handler probe that sends one GET to target through the

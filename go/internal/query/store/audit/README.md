@@ -10,9 +10,9 @@ not declare. It is the layer-2 audit of the #10880 design record.
 
 ## How it works
 
-- `Recorder` implements `db.ReadStore` and returns empty results. A probe in
-  `probes_test.go` builds a production store on it and drives one branch, then
-  reads back the SQL and arguments the store actually issued.
+- `Recorder` implements `db.ReadStore` and answers as an empty PostgreSQL does
+  (`OneRowClass`, `one_row.go`). A probe in `probes_test.go` builds a
+  production store on it, drives one branch, and reads back the SQL it issued.
 - `GraphRecorder` records graph reads. Its `Run` and `RunSingle` have the
   signatures of `querycontract.GraphQuery`, the graph read port that
   production graph stores take, so it satisfies that port structurally and this
@@ -187,6 +187,8 @@ the routes they drive (`partialHandlerCapabilities` is empty today). Reads
 behind a successful write (the retirement fence and purge, the post-upsert
 steps) are not reached: `recordingDB` answers every write with no rows, and
 only a query a probe seeds through `recordingDBAnswering` returns rows.
+`Found` flips every EXISTS of a request at once (not one inside an aggregate),
+and an aggregate's zero row can differ (`COALESCE(bool_and(...), TRUE)` false).
 `ClassifyGraph` does not inspect procedure calls, so a `CALL` to a writing
 procedure reads as a graph read. The census reads SQL literals only, not Cypher.
 
@@ -200,10 +202,6 @@ empty waiver list. The 35 store-probed capabilities in the replay gap
 (`storeProbedReplayGap`, see "Tool replay" in [PROBES.md](PROBES.md)) have no
 handler probe, so their handler-side reads and tool request shapes are not
 audited. The 18 packages in `testdata/census-waivers.txt` have no census owner,
-so their SQL literals are not checked against any declaration. And
-`Recorder.QueryRowContext` answers every statement with `sql.ErrNoRows`, so
-the JIT-off switch (`setJITOff`, `supply/chain/impact/jit_off.go`) fails and
-no read after it is recorded: the five `supply_chain.impact_findings.aggregate`
-store probes that take that path end on it, and the three winners-on
-intelligence report runs never record their aggregate read. Those probes pass
-without auditing those reads; the recorder lane on #11212 tracks the fix.
+so their SQL literals are not checked against any declaration. The reads behind
+a `probe500Routes` 500 go unaudited: 5 graph one-row counts, 2 write RETURNING
+reads and 6 hitRow misfits.

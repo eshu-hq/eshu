@@ -50,7 +50,7 @@ const (
 	deltasMarker      = "FROM changed_since_link_deltas\nWHERE scope_id = $1"
 	lineageMarker     = "WITH lineage AS"
 	servicePrior      = "SELECT generation_id, observed_at\nFROM service_materialization_generations"
-	serviceCounts     = "WITH prior_keys AS (\n    SELECT evidence_family"
+	serviceCounts     = "COUNT(*) AS key_count\nFROM classified"
 	probeCurrentGenID = "gen:current"
 	probePriorGenID   = "gen:prior"
 )

@@ -4,6 +4,7 @@
 package audit_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -166,5 +167,57 @@ func TestKindCanaryAcceptsOnlyAnExercisedKindFreePin(t *testing.T) {
 	restricted := kindCanaryProblems([]canaryStatement{{"restricted", deltaUnionShape + "\nWHERE fr.fact_kind = 'file'", deltaUnionArgs}}, nil, pins)
 	if !slices.ContainsFunc(restricted, func(p string) bool { return strings.Contains(p, "no longer exercised") }) {
 		t.Errorf("RED: a pin whose statement now restricts a kind did not read as stale: %v", restricted)
+	}
+}
+
+// TestKindCanaryVerdictCacheKeepsEveryStatement is the seeded pair for the
+// canary's verdict cache (one judgement per classifyMemo key, which holds the
+// SQL text and the arguments the classifier reads, so AppliedTo sees what
+// Classify sees). GREEN: the pinned statement, sent twice, passes and its pin
+// counts as exercised. RED: one flagged text under two labels reports both
+// labels, not only the label of the statement that filled the cache.
+func TestKindCanaryVerdictCacheKeepsEveryStatement(t *testing.T) {
+	t.Parallel()
+	pins := []audit.KindFreeRead{deltaUnionPin}
+	const flagged = `SELECT f.payload FROM fact_records AS f WHERE f.scope_id = $1`
+	got := kindCanaryProblems([]canaryStatement{
+		{"pinned", deltaUnionShape, deltaUnionArgs},
+		{"pinned again", deltaUnionShape, deltaUnionArgs},
+		{"first", flagged, []any{"s"}},
+		{"second", flagged, []any{"s"}},
+	}, nil, pins)
+	for _, label := range []string{"first", "second"} {
+		if !slices.ContainsFunc(got, func(p string) bool { return strings.HasPrefix(p, label+": fact_records alias \"f\"") }) {
+			t.Errorf("RED: the cached verdict dropped the %q statement: %v", label, got)
+		}
+	}
+	if len(got) != 2 {
+		t.Errorf("GREEN: want exactly the two flagged statements, got %v", got)
+	}
+}
+
+// TestKindCanaryCacheRecheckCatchesAStaleVerdict is the seeded pair for the
+// canary cache's live re-check. Two statements share one classifyMemo key
+// (no kind predicate, so the argument view drops their scope binds) but
+// differ in raw arguments. GREEN: a judge that ignores the arguments records
+// no mismatch. RED: a judge whose verdict changes with the raw arguments (the
+// cached one is stale for the second statement) records one, which TestMain
+// fails on.
+func TestKindCanaryCacheRecheckCatchesAStaleVerdict(t *testing.T) {
+	t.Parallel()
+	const text = `SELECT f.payload FROM fact_records AS f WHERE f.scope_id = $1`
+	statements := []canaryStatement{{"first", text, []any{"scope:a"}}, {"second", text, []any{"scope:b"}}}
+	clean := &classifyCache{}
+	kindCanaryProblemsCached(statements, nil, nil, clean, judgeCanaryStatement)
+	if got := clean.problems(); len(got) != 0 {
+		t.Fatalf("GREEN: an argument-free verdict recorded mismatches: %v", got)
+	}
+	stale := &classifyCache{}
+	byArgs := func(s canaryStatement, _ []kindJoinBack, _ []audit.KindFreeRead) canaryVerdict {
+		return canaryVerdict{flagged: []string{fmt.Sprint(s.args...)}}
+	}
+	kindCanaryProblemsCached(statements, nil, nil, stale, byArgs)
+	if got := stale.problems(); len(got) != 1 || !strings.Contains(got[0], "kind canary cache") {
+		t.Fatalf("RED: a stale cached verdict recorded %v; want one kind canary cache mismatch", got)
 	}
 }

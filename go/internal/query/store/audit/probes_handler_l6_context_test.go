@@ -45,7 +45,7 @@ func contextOverviewHandlerProbes() []handlerProbe {
 		return wiredRepositoryHandlerAnswering(sql, graph, manifestDeltaAnswer("superseded"))
 	}
 	entities := func(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
-		return wiredEntityHandler(existsAnswering{sql}, graph)
+		return wiredEntityHandler(sql, graph)
 	}
 	inventory := func(_ *audit.Recorder, graph *audit.GraphRecorder) mounter {
 		return wiredGraphEntityInventoryHandler(graph)
@@ -54,7 +54,7 @@ func contextOverviewHandlerProbes() []handlerProbe {
 	report := func(winners bool) func(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 		return func(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 			reportSectionsReady(sql)
-			return wiredReportHandler(existsAnswering{sql}, graph, winners)
+			return wiredReportHandler(sql, graph, winners)
 		}
 	}
 	const repo = "/api/v0/repositories/" + canonicalProbeRepo

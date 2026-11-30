@@ -20,16 +20,17 @@ limits.
   routes anchor the package on its reducer consumption correlation facts
   (`scoped_gates.go`) only for a scoped caller, and the unscoped audit missed it.
   A scoped variant may be refused before any read, so the no-read rule below
-  applies only to unscoped probes. Every route runs once with the recorders
-  returning no rows and once with the graph answering one wide row
-  (`probes_handler_hit_test.go`), so the reads behind a found entity, such as
+  applies only to unscoped probes. Every route runs with the recorders as an
+  empty database (`OneRowClass`, plus `Found`) and with the graph answering one
+  wide row (`probes_handler_hit_test.go`), so the reads behind a found entity, such as
   the content metadata hydration a transitive caller lookup does, are audited. A route that needs a request
   shape or a row the generic hit row cannot supply has its own probe there:
   the changed-paths change surface, the pre-change and developer-change-plan
   routes, a found workload for the environment compare, and a single entity for
-  complexity. The service context, workload context and workload story probes select the hit
-  row's own workload (its id and name), because those lookups reject a row that
-  is not the selected workload; the incident context probe seeds one anchor row
+  complexity. The `service context`, `service context, environment`, `workload
+  context` and `workload story` probes select the hit row's own workload (its
+  id and name), because those lookups reject a row that is not the selected
+  workload; the incident context probe seeds one anchor row
   (`incidentAnchorAnswer`). `probes_handler_l6_found_test.go` pins that each
   reaches its found path. A probe that reads nothing fails, so a request that stops at a
   400 proves nothing. The exception is a capability that declares exactly
@@ -93,7 +94,7 @@ limits.
   (`sqldb_recorder_test.go`): a `*sql.DB` over a `driver.Connector` whose
   connections send every statement (a query, a single-row query, an exec, a
   prepared statement, a statement inside a transaction) through the probe's
-  `Recorder`, with its bind arguments unconverted, and answer it with no rows.
+  `Recorder` (`RecordAnswered`: no class answer), unconverted, with no rows.
   `wiredRepositoryHandler` wires `ManifestDependencies` with it, and
   `wiredStatusHandler` and `wiredManifestDependenciesHandler`
   (`probes_handler_wiring_status_test.go`) mirror `serve_router.go`: the status
@@ -112,6 +113,11 @@ limits.
   delta-union completeness check, which reads through `pgstatus.SQLDB` on the
   admin writer as production builds it (`wiredAdminHandlerAnswering`,
   `TestDeltaUnionProbeReachesEveryRead`). An exec still affects no rows.
+- `serve` and the replay keep each response status: a 500 fails unless the
+  shrink-only `probe500Routes` (`probes_status_test.go`) tags its route with a
+  cause and the state it fails in (route and state only: a new cause on a
+  listed route passes). G2 misses an undecided `QueryContext` read of one row
+  (not a `recordingDB` QueryRowContext); supply probes add `winnersReadyState`.
 - The admin reindex and repository retirement routes
   (`probes_handler_admin_test.go`, `wiredAdminReindexHandler` and
   `wiredAdminRetirementHandler`) record writes. A recorded write is

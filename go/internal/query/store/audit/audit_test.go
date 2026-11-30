@@ -5,7 +5,6 @@ package audit_test
 
 import (
 	"bufio"
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -96,19 +95,18 @@ func writeWaivers(t *testing.T, name, header string, entries []string) {
 // declares in the matrix.
 func TestProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
 	declared := declaredStores(t)
-	for _, p := range probes() {
+	for _, r := range registeredStoreRuns() {
+		p := r.probe
 		stores, ok := declared[p.capability]
 		if !ok {
 			t.Errorf("probe names capability %q, which is not in the matrix", p.capability)
 			continue
 		}
-		recorder := &audit.Recorder{}
-		p.run(context.Background(), recorder)
-		if len(recorder.Statements()) == 0 {
+		if len(r.statements) == 0 {
 			t.Errorf("%s / %s issued no statement: the probe drives nothing", p.capability, p.variant)
 			continue
 		}
-		used := classifyStatements(recorder.Statements()...)
+		used := classifyStatements(r.statements...)
 		for _, violation := range audit.UndeclaredFor(p.capability, stores, used) {
 			t.Errorf("%s / %s reads %s but declares %v", p.capability, p.variant, violation, stores)
 		}
@@ -123,13 +121,11 @@ func TestProbedCapabilitiesReadOnlyDeclaredStores(t *testing.T) {
 func TestAuditCatchesTheAdvisoryEvidenceDeclaration(t *testing.T) {
 	const capability = "supply_chain.advisory_evidence.list"
 	var used audit.Used
-	for _, p := range probes() {
-		if p.capability != capability {
+	for _, r := range registeredStoreRuns() {
+		if r.probe.capability != capability {
 			continue
 		}
-		recorder := &audit.Recorder{}
-		p.run(context.Background(), recorder)
-		for store, evidence := range classifyStatements(recorder.Statements()...).Stores {
+		for store, evidence := range classifyStatements(r.statements...).Stores {
 			if used.Stores == nil {
 				used.Stores = map[string]string{}
 			}

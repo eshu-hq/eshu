@@ -23,10 +23,12 @@ func codeHandlerProbes() []handlerProbe {
 	}
 	secrets := func(variant string, ready bool) handlerProbe {
 		return handlerProbe{"security.hardcoded_secrets", variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
-			// The readiness statement answers one bool: true reads the side table
-			// through a snapshot, false runs the legacy content_files scan.
-			store := snapshotRowReadStore{rowReadStore{Recorder: sql, row: func(string) []any { return []any{ready} }}}
-			return serve(ctx, wiredCodeHandler(store, graph, ""), "/api/v0/code/security/secrets/investigate", `{"repo_id":"repository:r","limit":5}`)
+			// The readiness EXISTS (also rechecked inside the snapshot) answers
+			// ready: true reads the side table, false runs the legacy content_files
+			// scan. A seeded answer is not a default one, so neither variant reruns
+			// in the Found state.
+			sql.Rows = canned(cannedRead{"FROM content_file_secret_lines_state", row(ready)})
+			return serve(ctx, wiredCodeHandler(sql, graph, ""), "/api/v0/code/security/secrets/investigate", `{"repo_id":"repository:r","limit":5}`)
 		}}
 	}
 	prod := func(capability, variant, target, body string) handlerProbe {

@@ -4,8 +4,8 @@
 package audit_test
 
 import (
-	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -72,11 +72,9 @@ type canaryStatement struct {
 // still exercised.
 func TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate(t *testing.T) {
 	var all []canaryStatement
-	for _, p := range probes() {
-		recorder := &audit.Recorder{}
-		p.run(context.Background(), recorder)
-		for _, statement := range recorder.Statements() {
-			all = append(all, canaryStatement{p.capability + " / " + p.variant, statement.SQL, statement.Args})
+	for _, r := range registeredStoreRuns() {
+		for _, statement := range r.statements {
+			all = append(all, canaryStatement{r.probe.capability + " / " + r.probe.variant, statement.SQL, statement.Args})
 		}
 	}
 	for _, r := range registeredProbeRuns() {
@@ -93,43 +91,61 @@ func TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate(t *testing.T) {
 // can plant pins: a kindless alias that neither a join-back nor a kind-free pin
 // accepts, and a pin that no statement exercises.
 func kindCanaryProblems(statements []canaryStatement, joinBacks []kindJoinBack, kindFree []audit.KindFreeRead) []string {
+	return kindCanaryProblemsCached(statements, joinBacks, kindFree, classifyMemo, judgeCanaryStatement)
+}
+
+// canaryJudge is the canary's judgement of one statement (judgeCanaryStatement
+// in production, a planted judge in the seeded pair).
+type canaryJudge func(canaryStatement, []kindJoinBack, []audit.KindFreeRead) canaryVerdict
+
+// kindCanaryProblemsCached is kindCanaryProblems with its judge and the memo
+// that records a cache mismatch passed in.
+func kindCanaryProblemsCached(statements []canaryStatement, joinBacks []kindJoinBack, kindFree []audit.KindFreeRead,
+	memo *classifyCache, judge canaryJudge,
+) []string {
 	var problems []string
 	usedJoinBack, usedPin := map[int]bool{}, map[int]bool{}
-	// The probes record a few hundred statement texts thousands of times, and
-	// the alias scan depends only on the text, so each text is scanned once.
-	type scan struct {
-		aliases []string
-		err     error
+	// The probes record a few hundred statements thousands of times. A
+	// statement's verdict (its unaccepted aliases and the pins it exercises)
+	// depends only on its SQL text and the arguments the classifier reads,
+	// which is the classifyMemo key, so each key is judged once and every
+	// statement still reports under its own label. The first statement of a
+	// key whose raw arguments differ from the cached one's is judged live too,
+	// and a different verdict is a classifyMemo mismatch TestMain fails on.
+	type judgement struct {
+		verdict  canaryVerdict
+		rawArgs  string
+		verified bool
 	}
-	scanned := map[string]scan{}
+	judged := map[string]*judgement{}
 	for _, statement := range statements {
-		result, ok := scanned[statement.sql]
+		key := classifyCacheKey(audit.Statement{SQL: statement.sql, Args: statement.args})
+		raw := fmt.Sprintf("%#v", statement.args)
+		j, ok := judged[key]
 		if !ok {
-			result.aliases, result.err = audit.KindlessFactRecordsAliases(statement.sql)
-			scanned[statement.sql] = result
+			j = &judgement{verdict: judge(statement, joinBacks, kindFree), rawArgs: raw}
+			judged[key] = j
+		} else if raw != j.rawArgs && !j.verified {
+			j.verified = true
+			if live := judge(statement, joinBacks, kindFree); !reflect.DeepEqual(live, j.verdict) {
+				memo.mismatch(fmt.Sprintf("kind canary cache: %.80q with args %s judges %+v, but the cache holds %+v from args %s",
+					statement.sql, raw, live, j.verdict, j.rawArgs))
+			}
 		}
-		aliases, err := result.aliases, result.err
-		if err != nil {
-			problems = append(problems, fmt.Sprintf("%s: canary cannot read a statement: %v", statement.label, err))
+		v := j.verdict
+		if v.err != nil {
+			problems = append(problems, fmt.Sprintf("%s: canary cannot read a statement: %v", statement.label, v.err))
 			continue
 		}
-		for _, alias := range aliases {
-			allowed := false
-			for i, joinBack := range joinBacks {
-				if alias == joinBack.alias && strings.Contains(normalized(statement.sql), joinBack.statement) {
-					allowed, usedJoinBack[i] = true, true
-				}
-			}
-			for i, pin := range kindFree {
-				if alias == pin.Alias() && pin.AppliedTo(audit.Statement{SQL: statement.sql, Args: statement.args}) {
-					allowed, usedPin[i] = true, true
-				}
-			}
-			if !allowed {
-				text := strings.TrimSpace(statement.sql)
-				problems = append(problems, fmt.Sprintf("%s: fact_records alias %q has no recognized kind predicate (=, IN, = ANY($n)) of its own: %s",
-					statement.label, alias, text[:min(100, len(text))]))
-			}
+		for _, i := range v.joinBacks {
+			usedJoinBack[i] = true
+		}
+		for _, i := range v.pins {
+			usedPin[i] = true
+		}
+		for _, alias := range v.flagged {
+			problems = append(problems, fmt.Sprintf("%s: fact_records alias %q has no recognized kind predicate (=, IN, = ANY($n)) of its own: %s",
+				statement.label, alias, v.evidenceText))
 		}
 	}
 	for i, joinBack := range joinBacks {
@@ -143,6 +159,50 @@ func kindCanaryProblems(statements []canaryStatement, joinBacks []kindJoinBack, 
 		}
 	}
 	return problems
+}
+
+// canaryVerdict is the canary's judgement of one statement: its flagged
+// aliases, the join-backs and kind-free pins it exercises, a scan error, and
+// the evidence text a problem prints.
+type canaryVerdict struct {
+	flagged      []string
+	joinBacks    []int
+	pins         []int
+	err          error
+	evidenceText string
+}
+
+// judgeCanaryStatement returns the canary verdict of one statement: each
+// kindless fact_records alias no join-back or kind-free pin accepts, and the
+// indexes of the join-backs and pins that accept one of its aliases.
+func judgeCanaryStatement(statement canaryStatement, joinBacks []kindJoinBack, kindFree []audit.KindFreeRead) (v canaryVerdict) {
+	aliases, err := audit.KindlessFactRecordsAliases(statement.sql)
+	if err != nil {
+		v.err = err
+		return v
+	}
+	text := strings.TrimSpace(statement.sql)
+	v.evidenceText = text[:min(100, len(text))]
+	flat := normalized(statement.sql)
+	for _, alias := range aliases {
+		allowed := false
+		for i, joinBack := range joinBacks {
+			if alias == joinBack.alias && strings.Contains(flat, joinBack.statement) {
+				allowed = true
+				v.joinBacks = append(v.joinBacks, i)
+			}
+		}
+		for i, pin := range kindFree {
+			if alias == pin.Alias() && pin.AppliedTo(audit.Statement{SQL: statement.sql, Args: statement.args}) {
+				allowed = true
+				v.pins = append(v.pins, i)
+			}
+		}
+		if !allowed {
+			v.flagged = append(v.flagged, alias)
+		}
+	}
+	return v
 }
 
 // TestKindCanaryRejectsEveryHiddenKindForm is the seeded RED set: each form

@@ -65,12 +65,41 @@ func serveAccept(ctx context.Context, h mounter, target, body, accept string) mo
 			req.Header.Set(name, value)
 		}
 	}
+	_, pattern := mux.Handler(req)
 	if record, ok := ctx.Value(routeRecorderKey{}).(*[]string); ok {
-		_, pattern := mux.Handler(req)
 		*record = append(*record, pattern)
 	}
-	mux.ServeHTTP(httptest.NewRecorder(), req)
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, req)
+	if record, ok := ctx.Value(statusRecorderKey{}).(*[]routeStatus); ok {
+		*record = append(*record, newRouteStatus(pattern, response))
+	}
 	return h
+}
+
+// statusRecorderKey carries a *[]routeStatus in a probe's context. serve
+// appends the route pattern and response status of each request, so the
+// status guard (probes_status_test.go) fails a probe that answers 500.
+type statusRecorderKey struct{}
+
+// routeStatus is one served request's route pattern and response status, the
+// start of a 5xx body (the error an operator reads), and the state it ran in:
+// the Found answer, and the graph answering rows.
+type routeStatus struct {
+	pattern    string
+	code       int
+	body       string
+	found, hit bool
+}
+
+// newRouteStatus returns the status of one served response.
+func newRouteStatus(pattern string, response *httptest.ResponseRecorder) routeStatus {
+	out := routeStatus{pattern: pattern, code: response.Code}
+	if response.Code >= http.StatusInternalServerError {
+		body := strings.Join(strings.Fields(response.Body.String()), " ")
+		out.body = body[:min(160, len(body))]
+	}
+	return out
 }
 
 // probeHeadersKey carries a map[string]string of request headers in a probe's
@@ -90,12 +119,11 @@ func withProbeHeaders(ctx context.Context, headers map[string]string) context.Co
 // mux itself rather than from a hand-kept list.
 type routeRecorderKey struct{}
 
-// handlerUsed classifies one handler probe's reads into one used set.
+// handlerUsed classifies one handler probe's reads, in every state runProbe
+// drives, into one used set.
 func handlerUsed(p handlerProbe) (audit.Used, int) {
-	sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
-	p.run(context.Background(), sql, graph)
-	reads := len(sql.Statements()) + len(graph.Reads())
-	return audit.Union(classifyStatements(sql.Statements()...), audit.ClassifyGraph(graph.Reads()...)), reads
+	run := runProbe(p)
+	return run.used, run.reads
 }
 
 // TestHandlerProbedCapabilitiesReadOnlyDeclaredStores is the handler half of

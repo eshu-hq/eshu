@@ -92,7 +92,7 @@ func TestContextFoundPathProbesReachTheEnrichment(t *testing.T) {
 	former := withGraphHit(handlerProbe{
 		"platform_impact.context_overview", "workload context, former selector",
 		func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
-			return serve(ctx, wiredEntityHandler(existsAnswering{sql}, graph), "/api/v0/workloads/w/context", "")
+			return serve(ctx, wiredEntityHandler(sql, graph), "/api/v0/workloads/w/context", "")
 		},
 	})
 	if enriched(runProbe(former)) {
