@@ -10,5 +10,4 @@ incident/sql
 incident/store
 kubernetes
 package/registry
-secrets
 service
