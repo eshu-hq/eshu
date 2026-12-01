@@ -16,6 +16,30 @@ var censusOwners = map[string]struct {
 	capabilities []string
 	supporting   map[string]string
 }{
+	".": {
+		capabilities: []string{
+			"code_quality.dead_code",
+			"platform_impact.context_overview",
+			"platform_impact.cloud_resource_list",
+			"relationship_evidence.drilldown",
+			"supply_chain.container_image_identities.list",
+			"supply_chain.container_image_identities.aggregate",
+			"supply_chain.impact_explanation.read",
+			"supply_chain.impact_findings.list",
+			"supply_chain.sbom_attestation_attachments.list",
+			"supply_chain.sbom_attestation_attachments.aggregate",
+			"supply_chain.security_alert_reconciliations.list",
+			"supply_chain.security_alert_reconciliations.aggregate",
+		},
+		supporting: map[string]string{
+			// Acceptance scoping CTE in deadCodeIncomingBoundQuery
+			// (content_reader_dead_code_candidates.go): acceptance
+			// contributes only (scope_id, source_run_id, generation_id)
+			// pair keys to active_run; is_delta comes from
+			// scope_generations and no acceptance column is projected.
+			audit.ReadTablePrefix + "shared_projection_acceptance": "dead-code bound-gate scoping keys only; no projected column",
+		},
+	},
 	"supply/chain/impact": {
 		capabilities: []string{
 			"supply_chain.impact_findings.list",
