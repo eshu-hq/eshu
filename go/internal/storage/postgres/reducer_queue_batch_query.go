@@ -225,6 +225,7 @@ source_heads AS MATERIALIZED (
               FROM live_fence_keys
               WHERE live_fence_keys.conflict_domain = reps.conflict_domain
                 AND live_fence_keys.ckey = reps.ckey
+                AND live_fence_keys.work_item_id <> reps.work_item_id
           )
     ) sh
     WHERE sh.src_rn = 1
@@ -266,19 +267,18 @@ candidate AS (
     WHERE reps.same_rn = 1
       AND reps.projector_ok
       AND reps.semantic_ok
-      -- #10630 step 2: the #4137 live-lease fence reads the once-per-claim
-      -- live_fence_keys set instead of re-probing fact_work_items once per
-      -- representative. The key comparison reads reps.conflict_domain and
-      -- reps.ckey (#10916), which base computed as the shipped
-      -- (conflict_domain, COALESCE(conflict_key, scope_id)) pair verbatim;
-      -- the shipped work_item_id self-exclusion is vacuous here because
-      -- base pre-filters to unleased rows (see
-      -- reducerClaimLiveFenceKeysCTE).
+      -- #10630 step 2, #11916: the #4137 lease fence reads the once-per-claim
+      -- live_fence_keys set (all claimed/running reducer rows regardless of
+      -- claim_until, matching fact_work_items_reducer_live_lease_uniq and
+      -- single-claim). Comparing live_fence_keys.work_item_id <> reps.work_item_id
+      -- fences every sibling behind an expired unready or cross-domain holder
+      -- while letting a ready expired holder reclaim itself cleanly.
       AND NOT EXISTS (
           SELECT 1
           FROM live_fence_keys
           WHERE live_fence_keys.conflict_domain = reps.conflict_domain
             AND live_fence_keys.ckey = reps.ckey
+            AND live_fence_keys.work_item_id <> reps.work_item_id
       )
 )`
 }

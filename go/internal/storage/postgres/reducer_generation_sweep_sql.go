@@ -3,6 +3,28 @@
 
 package postgres
 
+// supersedeInactiveReducerExpiredHoldSQL matches a reducer work item whose
+// claimed/running lease has already expired (or was never stamped) at the
+// sweep clock $1 (#11916). A live lease (claim_until > $1) never matches.
+const supersedeInactiveReducerExpiredHoldSQL = `(stale.status IN ('claimed', 'running') AND (stale.claim_until IS NULL OR stale.claim_until <= $1))`
+
+// supersedeInactiveReducerSweepableStatusSQL matches the unleased statuses
+// plus expired claimed/running holds (#11916). Keeping the unleased IN list
+// intact and gating claimed/running strictly on expiry against $1 prevents
+// the sweep from ever touching a live lease while freeing conflict keys held
+// by expired stale rows.
+const supersedeInactiveReducerSweepableStatusSQL = `(stale.status IN ('pending', 'retrying', 'failed', 'dead_letter') OR ` + supersedeInactiveReducerExpiredHoldSQL + `)`
+
+// supersededStaleReducerLeaseClearCTE deletes any matching
+// fact_work_item_leases mirror rows for items terminalized by
+// superseded_stale_reducer_generations in the same statement (#11916),
+// preserving the global fact_work_items -> fact_work_item_leases lock order.
+const supersededStaleReducerLeaseClearCTE = `superseded_stale_reducer_leases_cleared AS (
+    DELETE FROM fact_work_item_leases AS lease
+    USING superseded_stale_reducer_generations
+    WHERE lease.work_item_id = superseded_stale_reducer_generations.work_item_id
+)`
+
 // supersedeInactiveReducerLockedColumnsSQL is the sweep lock step's SELECT
 // list: the row identity the UPDATE terminalizes plus the generation columns
 // the carrier CTE reads. Shared by the claim's sweep and the funnel's
@@ -45,7 +67,8 @@ const supersedeInactiveReducerCarrierArmSQL = `       -- #10269 carrier arm: als
                AND ($2::text[] IS NULL OR older_sibling.domain = ANY($2::text[]))
                AND older_sibling.scope_id = stale.scope_id
                AND older_sibling.work_item_id <> stale.work_item_id
-               AND older_sibling.status IN ('pending', 'retrying', 'failed', 'dead_letter')
+               AND (older_sibling.status IN ('pending', 'retrying', 'failed', 'dead_letter')
+                    OR (older_sibling.status IN ('claimed', 'running') AND (older_sibling.claim_until IS NULL OR older_sibling.claim_until <= $1)))
                AND (older_generation.ingested_at < stale_generation.ingested_at
                     OR (older_generation.ingested_at = stale_generation.ingested_at
                         AND older_generation.generation_id < stale_generation.generation_id))))`
@@ -89,7 +112,7 @@ superseded_crossplane_newest_carrier AS MATERIALIZED (
 // prefix.
 const supersedeInactiveReducerUpdateRowFiltersSQL = `scope.scope_id = stale.scope_id
       AND stale.stage = 'reducer'
-      AND stale.status IN ('pending', 'retrying', 'failed', 'dead_letter')
+      AND ` + supersedeInactiveReducerSweepableStatusSQL + `
       -- The lock step also locks active-generation Crossplane carriers
       -- (#10269 arm above); they are never themselves superseded. Every
       -- other locked row passed the lock predicate's generation guard

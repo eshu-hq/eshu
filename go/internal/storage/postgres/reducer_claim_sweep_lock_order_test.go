@@ -56,9 +56,11 @@ func TestSupersedeSweepLocksStaleRowsInWorkItemOrder(t *testing.T) {
 	update := cte[end:]
 	for _, want := range []string{
 		"WHERE stale.work_item_id = ANY(ARRAY(SELECT work_item_id FROM superseded_stale_reducer_locked))",
-		"AND stale.status IN ('pending', 'retrying', 'failed', 'dead_letter')",
+		"AND " + supersedeInactiveReducerSweepableStatusSQL,
 		"AND stale.generation_id IS DISTINCT FROM scope.active_generation_id",
 		"FROM superseded_crossplane_newest_carrier AS carrier",
+		"superseded_stale_reducer_leases_cleared AS (",
+		"DELETE FROM fact_work_item_leases AS lease",
 	} {
 		if !strings.Contains(update, want) {
 			t.Errorf("sweep UPDATE lacks %q:\n%s", want, update)

@@ -311,11 +311,10 @@ base AS MATERIALIZED (
 -- because the gate precomputes above feed `base` while this set feeds
 -- the fence below; WITH order only requires it before `candidate`.
 live_fence_keys AS MATERIALIZED (
-    SELECT DISTINCT conflict_domain, COALESCE(conflict_key, scope_id) AS ckey
+    SELECT conflict_domain, COALESCE(conflict_key, scope_id) AS ckey, work_item_id
     FROM fact_work_items
     WHERE stage = 'reducer'
       AND status IN ('claimed', 'running')
-      AND claim_until > $1
 ),
 -- reps_ranked / reps: representative and fairness windows computed once over
 -- the whole readiness-gated candidate set, replacing the correlated
@@ -383,6 +382,7 @@ source_heads AS MATERIALIZED (
               FROM live_fence_keys
               WHERE live_fence_keys.conflict_domain = reps.conflict_domain
                 AND live_fence_keys.ckey = reps.ckey
+                AND live_fence_keys.work_item_id <> reps.work_item_id
           )
     ) sh
     WHERE sh.src_rn = 1
@@ -417,6 +417,7 @@ candidate AS (
           FROM live_fence_keys
           WHERE live_fence_keys.conflict_domain = fact_work_items.conflict_domain
             AND live_fence_keys.ckey = COALESCE(fact_work_items.conflict_key, fact_work_items.scope_id)
+            AND live_fence_keys.work_item_id <> fact_work_items.work_item_id
       )
 )
 SELECT work_item_id

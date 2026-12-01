@@ -150,17 +150,17 @@ func TestClaimBatchLiveFenceKeysStayGlobalAcrossDomains(t *testing.T) {
 		t.Fatalf("batch claim query missing live_fence_keys CTE:\n%s", query)
 	}
 	for _, want := range []string{
+		"SELECT conflict_domain, COALESCE(conflict_key, scope_id) AS ckey, work_item_id",
 		"WHERE stage = 'reducer'",
 		"AND status IN ('claimed', 'running')",
-		"AND claim_until > $1",
 	} {
 		if !strings.Contains(fenceBody, want) {
-			t.Fatalf("live_fence_keys CTE body missing live predicate %q:\n%s", want, fenceBody)
+			t.Fatalf("live_fence_keys CTE body missing fence predicate %q:\n%s", want, fenceBody)
 		}
 	}
-	for _, forbidden := range []string{"$2", "ANY(", "domain ="} {
+	for _, forbidden := range []string{"claim_until", "$2", "ANY(", "domain ="} {
 		if strings.Contains(fenceBody, forbidden) {
-			t.Fatalf("live_fence_keys CTE body must stay global across domains, found %q:\n%s", forbidden, fenceBody)
+			t.Fatalf("live_fence_keys CTE body must stay global across domains and cover expired holds (#11916), found %q:\n%s", forbidden, fenceBody)
 		}
 	}
 }

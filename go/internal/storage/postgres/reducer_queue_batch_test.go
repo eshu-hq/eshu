@@ -211,22 +211,26 @@ func TestClaimBatchFencesSameConflictCandidates(t *testing.T) {
 			t.Fatalf("batch claim query missing %q:\n%s", want, query)
 		}
 	}
-	// #10630 step 2: the live-lease predicate arms (stage, live status,
-	// live lease) live in the live_fence_keys CTE body, not in the
-	// candidate fence. Pinned scoped to the CTE body: the status text
-	// legitimately appears in base and the in-flight tallies, so a
-	// whole-query contains proves nothing about which CTE carries the
-	// live set.
+	// #10630 step 2, #11916: the lease-fence predicate arms (stage, claimed/running
+	// regardless of claim_until, carrying work_item_id for self-exclusion) live in
+	// the live_fence_keys CTE body. Pinned scoped to the CTE body: the status text
+	// legitimately appears in base and the in-flight tallies, so a whole-query
+	// contains proves nothing about which CTE carries the fence set.
 	fenceBody := cteBody(query, "live_fence_keys AS MATERIALIZED (", "reps_ranked AS MATERIALIZED (")
 	for _, want := range []string{
-		"SELECT DISTINCT conflict_domain, COALESCE(conflict_key, scope_id) AS ckey",
+		"SELECT conflict_domain, COALESCE(conflict_key, scope_id) AS ckey, work_item_id",
 		"WHERE stage = 'reducer'",
 		"AND status IN ('claimed', 'running')",
-		"AND claim_until > $1",
 	} {
 		if !strings.Contains(fenceBody, want) {
-			t.Fatalf("live_fence_keys CTE body missing live predicate %q:\n%s", want, fenceBody)
+			t.Fatalf("live_fence_keys CTE body missing fence predicate %q:\n%s", want, fenceBody)
 		}
+	}
+	if strings.Contains(fenceBody, "claim_until") {
+		t.Fatalf("live_fence_keys CTE body must not filter on claim_until (#11916):\n%s", fenceBody)
+	}
+	if got := strings.Count(stripSQLComments(query), "live_fence_keys.work_item_id <> reps.work_item_id"); got != 2 {
+		t.Fatalf("batch claim live_fence_keys self-exclusion count = %d, want 2 (source_heads and candidate)", got)
 	}
 	// #6828 (F4, F5): the precomputed semantic_ranked CTE carries the same
 	// stamp-clock visibility as the base filter, or a skewed reopen would
