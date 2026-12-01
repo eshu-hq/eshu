@@ -171,6 +171,13 @@ waiver line.
   receipt chain that way.
 - A quoted identifier named `true` or `false` fails closed, because unquoting
   would read it as the boolean literal.
+- The census fragment gate recognizes a relation only when an `AS` alias or a
+  clause keyword follows it. A census fragment that names a relation with a
+  bare alias (such as `FROM table t`) is skipped entirely: it yields no store
+  token and no unresolved entry, so the read is invisible to the census. The
+  known bare-alias instances (the code-divergence fingerprint reads in
+  `content_reader_code_divergence.go`) are written in `AS` form so the census
+  sees them; the general fix is #11960.
 
 ## What the audit claims
 

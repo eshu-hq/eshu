@@ -35,7 +35,7 @@ func divergenceGroupStatsQuery(fingerprintColumn string) string {
 	// #nosec G201 -- fingerprintColumn is one of two literals validated above; the rest is static SQL with $N args
 	return fmt.Sprintf(`
 		SELECT f.%[1]s AS fp, count(*) AS members, max(f.token_count) AS tokens
-		FROM code_function_fingerprint f
+		FROM code_function_fingerprint AS f
 		WHERE f.repo_id = $1 AND f.token_count >= $2 %[2]s
 		GROUP BY f.%[1]s HAVING count(*) > 1
 	`, fingerprintColumn, nullFilter)
@@ -48,8 +48,8 @@ const divergenceMembersQuery = `
 	SELECT %s AS fp, e.entity_id, e.entity_name, e.entity_type,
 	       e.relative_path, coalesce(e.language, ''), f.token_count,
 	       e.start_line, e.end_line
-	FROM code_function_fingerprint f
-	JOIN content_entities e ON e.entity_id = f.entity_id AND e.repo_id = f.repo_id
+	FROM code_function_fingerprint AS f
+	JOIN content_entities AS e ON e.entity_id = f.entity_id AND e.repo_id = f.repo_id
 	WHERE f.repo_id = $1 AND %s = ANY($2)
 	ORDER BY %s, e.entity_id
 `
@@ -132,8 +132,8 @@ func (cr *ContentReader) DivergenceMembersByEntityID(ctx context.Context, repoID
 	SELECT e.entity_id, e.entity_name, e.entity_type,
 	       e.relative_path, coalesce(e.language, ''), f.token_count,
 	       e.start_line, e.end_line
-	FROM code_function_fingerprint f
-	JOIN content_entities e ON e.entity_id = f.entity_id AND e.repo_id = f.repo_id
+	FROM code_function_fingerprint AS f
+	JOIN content_entities AS e ON e.entity_id = f.entity_id AND e.repo_id = f.repo_id
 	WHERE f.repo_id = $1 AND f.entity_id = ANY($2)
 	ORDER BY e.entity_id
 `

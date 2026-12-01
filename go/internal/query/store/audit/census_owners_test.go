@@ -18,6 +18,7 @@ var censusOwners = map[string]struct {
 }{
 	".": {
 		capabilities: []string{
+			"code_divergence.findings",
 			"code_quality.dead_code",
 			"platform_impact.context_overview",
 			"platform_impact.cloud_resource_list",
