@@ -199,6 +199,14 @@ func TestSupplyChainImpactCoveringIndexCoverageHelpersRejectViolations(t *testin
 		t.Errorf("planting s.payload gave missing = %v, want [payload]", missing)
 	}
 
+	wildcardProbe := strings.Replace(top1Probe, "s.fact_id,", "s.fact_id, s.*,", 1)
+	if wildcardProbe == top1Probe {
+		t.Fatal("failed to plant s.* wildcard into TOP-1 probe")
+	}
+	if missing := missingSupportsColumns(wildcardProbe, covered366); !slices.Equal(missing, []string{"*"}) {
+		t.Errorf("planting s.* wildcard gave missing = %v, want [*]", missing)
+	}
+
 	descRange := strings.Replace(winnersFullSweepFirstRangeSQL, "ORDER BY s.package_id,", "ORDER BY s.package_id DESC,", 1)
 	if descRange == winnersFullSweepFirstRangeSQL {
 		t.Fatal("failed to plant DESC into range_raw ORDER BY")
@@ -353,8 +361,13 @@ func referencedSupportsColumns(sqlText string) []string {
 	return cols
 }
 
+var supportsWildcardPattern = regexp.MustCompile(`\bs\.\*`)
+
 func missingSupportsColumns(sqlText string, covered map[string]bool) []string {
 	var missing []string
+	if supportsWildcardPattern.MatchString(sqlText) {
+		missing = append(missing, "*")
+	}
 	for _, col := range referencedSupportsColumns(sqlText) {
 		if !covered[col] {
 			missing = append(missing, col)
