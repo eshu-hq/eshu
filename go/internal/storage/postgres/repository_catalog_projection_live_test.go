@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #8082 disposable PostgreSQL 18 differential proof that the repository-catalog loader's SQL key projection returns the same entries and observed_at freshness keys as the pre-#8082 whole-payload statement and Go decode over a numeric repo_id, an absent name, a JSON-null slug, a whitespace-only remote_url, two generations and a same-timestamp tie of one repository, and array, string and null payloads, and that the loader ships no row over 4 KiB although two 1 MiB payloads are seeded; reuses the ESHU_TARGETED_MAINTENANCE_PROOF_DSN disposable server; enrolled in the live-postgres-readiness runner; wall time is logged, not gated
+//eshu:readiness:reason #8082/#11902 disposable PostgreSQL 18 differential proof that the repository-catalog loader's SQL key projection returns the same entries and observed_at freshness keys as the whole-payload statement and Go decode over git repository facts, excludes non-git repository facts without shadowing git rows, and ships no row over 4 KiB although two 1 MiB payloads are seeded; reuses the ESHU_TARGETED_MAINTENANCE_PROOF_DSN disposable server; enrolled in the live-postgres-readiness runner; wall time is logged, not gated
 //eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN ESHU_TARGETED_MAINTENANCE_PROOF_DISPOSABLE ESHU_TARGETED_MAINTENANCE_PROOF_DSN
 
 // Live differential for the repository-catalog key projection (#8082).
@@ -34,13 +34,15 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// repositoryCatalogOracleQuery is the statement LoadRepositoryCatalog shipped
-// before #8082. It stays here as the oracle the projected statement is
-// compared with; production code must never use it.
+// repositoryCatalogOracleQuery is the whole-payload statement paired with the
+// pre-#8082 Go decode, narrowed to source_system = 'git' alongside #11902. It
+// stays here as the oracle the projected statement is compared with;
+// production code must never use it.
 const repositoryCatalogOracleQuery = `
 SELECT payload, observed_at
 FROM fact_records
 WHERE fact_kind = 'repository'
+  AND source_system = 'git'
 ORDER BY observed_at DESC, fact_id DESC
 `
 
@@ -132,10 +134,11 @@ func repositoryCatalogOracle(
 }
 
 type repositoryCatalogSeedFact struct {
-	factID  string
-	repoKey string
-	at      time.Time
-	payload string
+	factID       string
+	repoKey      string
+	at           time.Time
+	payload      string
+	sourceSystem string // defaults to "git" when empty
 }
 
 // seedRepositoryCatalogFacts inserts each fact under its own generation so
@@ -145,14 +148,18 @@ func seedRepositoryCatalogFacts(
 ) {
 	t.Helper()
 	for _, fact := range facts {
-		scopeID := "git:" + fact.repoKey
+		sourceSystem := fact.sourceSystem
+		if sourceSystem == "" {
+			sourceSystem = "git"
+		}
+		scopeID := sourceSystem + ":" + fact.repoKey
 		generationID := "gen-" + fact.factID
 		if _, err := database.ExecContext(ctx,
 			`INSERT INTO ingestion_scopes
   (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
-VALUES ($1, 'repository', 'git', $1, 'git', $1, $2, $2, 'active', NULL)
+VALUES ($1, 'repository', $2, $1, $2, $1, $3, $3, 'active', NULL)
 ON CONFLICT DO NOTHING`,
-			scopeID, fact.at); err != nil {
+			scopeID, sourceSystem, fact.at); err != nil {
 			t.Fatalf("seed scope %q: %v", scopeID, err)
 		}
 		if _, err := database.ExecContext(ctx,
@@ -165,8 +172,8 @@ VALUES ($1, $2, 'poll', $3, $3, 'pending')`,
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'repository', $1, 'git', $1, $4, $4, $5::jsonb)`,
-			fact.factID, scopeID, generationID, fact.at, fact.payload); err != nil {
+VALUES ($1, $2, $3, 'repository', $1, $4, $1, $5, $5, $6::jsonb)`,
+			fact.factID, scopeID, generationID, sourceSystem, fact.at, fact.payload); err != nil {
 			t.Fatalf("seed repository fact %q: %v", fact.factID, err)
 		}
 	}
@@ -187,30 +194,30 @@ func TestLoadRepositoryCatalogProjectionMatchesWholePayloadDecode(t *testing.T) 
 	facts := []repositoryCatalogSeedFact{
 		// Two generations of one repository: the newer one must win, and
 		// only the newer one's observed_at may reach the freshness map.
-		{"f-big-old", "big", base, fmt.Sprintf(
+		{factID: "f-big-old", repoKey: "big", at: base, payload: fmt.Sprintf(
 			`{"repo_id":"repo-big","name":"big-old","blob":%q,"remote_url":"https://github.com/Org/Big.git"}`, bigBlob)},
-		{"f-big-new", "big", base.Add(time.Hour), fmt.Sprintf(
+		{factID: "f-big-new", repoKey: "big", at: base.Add(time.Hour), payload: fmt.Sprintf(
 			`{"repo_id":"repo-big","name":"big","repo_slug":"org/big","blob":%q,"remote_url":"https://github.com/Org/Big.git"}`, bigBlob)},
 		// Same repository, identical observed_at: fact_id DESC decides.
-		{"f-tie-a", "tie", base, `{"repo_id":"repo-tie","name":"tie-a"}`},
-		{"f-tie-b", "tie", base, `{"repo_id":"repo-tie","name":"tie-b"}`},
+		{factID: "f-tie-a", repoKey: "tie", at: base, payload: `{"repo_id":"repo-tie","name":"tie-a"}`},
+		{factID: "f-tie-b", repoKey: "tie", at: base, payload: `{"repo_id":"repo-tie","name":"tie-b"}`},
 		// A numeric repo_id is not a string: the entry falls back to name.
-		{"f-numeric", "numeric", base, `{"repo_id":42,"name":"numeric-id"}`},
+		{factID: "f-numeric", repoKey: "numeric", at: base, payload: `{"repo_id":42,"name":"numeric-id"}`},
 		// name absent: repo_id and graph_id still identify the repository.
-		{"f-noname", "noname", base, `{"repo_id":"repo-noname","graph_id":"graph-noname"}`},
-		{"f-graph-only", "graphonly", base, `{"graph_id":"graph-only","repo_name":"graph-only-name"}`},
+		{factID: "f-noname", repoKey: "noname", at: base, payload: `{"repo_id":"repo-noname","graph_id":"graph-noname"}`},
+		{factID: "f-graph-only", repoKey: "graphonly", at: base, payload: `{"graph_id":"graph-only","repo_name":"graph-only-name"}`},
 		// JSON null and a whitespace-only value read like an absent key.
-		{"f-null-slug", "nullslug", base, `{"repo_id":"repo-nullslug","name":"null-slug","repo_slug":null}`},
-		{"f-ws-url", "wsurl", base, `{"repo_id":"repo-ws","name":"ws","remote_url":"   "}`},
+		{factID: "f-null-slug", repoKey: "nullslug", at: base, payload: `{"repo_id":"repo-nullslug","name":"null-slug","repo_slug":null}`},
+		{factID: "f-ws-url", repoKey: "wsurl", at: base, payload: `{"repo_id":"repo-ws","name":"ws","remote_url":"   "}`},
 		// A non-string name is skipped; repo_name still aliases.
-		{"f-obj-name", "objname", base, `{"repo_id":"repo-objname","name":{"x":1},"repo_name":"fallback-name"}`},
-		{"f-unicode", "unicode", base, `{"repo_id":"repo-uni","name":"café \"q\"","repo_slug":"org/café"}`},
+		{factID: "f-obj-name", repoKey: "objname", at: base, payload: `{"repo_id":"repo-objname","name":{"x":1},"repo_name":"fallback-name"}`},
+		{factID: "f-unicode", repoKey: "unicode", at: base, payload: `{"repo_id":"repo-uni","name":"café \"q\"","repo_slug":"org/café"}`},
 		// Nothing identifying: skipped by both.
-		{"f-empty", "empty", base, `{}`},
+		{factID: "f-empty", repoKey: "empty", at: base, payload: `{}`},
 		// Non-object payloads: skipped by the old decode into a map.
-		{"f-array", "array", base, `[1,2,3]`},
-		{"f-string", "string", base, `"repo-from-string"`},
-		{"f-null", "jsonnull", base, `null`},
+		{factID: "f-array", repoKey: "array", at: base, payload: `[1,2,3]`},
+		{factID: "f-string", repoKey: "string", at: base, payload: `"repo-from-string"`},
+		{factID: "f-null", repoKey: "jsonnull", at: base, payload: `null`},
 	}
 	seedRepositoryCatalogFacts(ctx, t, database, facts)
 
@@ -266,4 +273,99 @@ func TestLoadRepositoryCatalogProjectionMatchesWholePayloadDecode(t *testing.T) 
 	}
 	t.Logf("projected catalog entries=%d shipped_bytes=%d max_row_bytes=%d",
 		len(gotCatalog), counting.totalBytes, counting.maxPayload)
+}
+
+// TestLoadRepositoryCatalogExcludesNonGitRepositoryFacts proves #11902:
+// LoadRepositoryCatalog filters to source_system = 'git' so non-git
+// repository facts are excluded and cannot shadow git rows, while git rows
+// keep exact newest-wins ordering and projected aliases.
+func TestLoadRepositoryCatalogExcludesNonGitRepositoryFacts(t *testing.T) {
+	dsn := targetedMaintenanceProofDSN(t)
+	database := openIsolatedBootstrapSchema(t, dsn, os.Getenv("ESHU_TARGETED_MAINTENANCE_PROOF_DISPOSABLE"), "catalog11902")
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	t.Cleanup(cancel)
+
+	base := time.Date(2026, time.October, 1, 12, 0, 0, 0, time.UTC)
+	gitNewAt := base.Add(time.Hour)
+	nonGitShadowAt := base.Add(2 * time.Hour)
+	gitOnlyAt := base.Add(-time.Hour)
+	facts := []repositoryCatalogSeedFact{
+		// Two git generations of one repository: newer git generation wins.
+		{
+			factID: "f-git-old", repoKey: "multi", at: base, sourceSystem: "git",
+			payload: `{"repo_id":"repo-multi","name":"multi-old","remote_url":"https://github.com/Org/Multi.git"}`,
+		},
+		{
+			factID: "f-git-new", repoKey: "multi", at: gitNewAt, sourceSystem: "git",
+			payload: `{"repo_id":"repo-multi","name":"multi-new","repo_slug":"org/multi","remote_url":"https://github.com/Org/Multi.git"}`,
+		},
+		// Newer non-git repository fact for the same repo_id must be ignored
+		// and must not shadow the git row's aliases or observed_at.
+		{
+			factID: "f-github-shadow", repoKey: "multi", at: nonGitShadowAt, sourceSystem: "github",
+			payload: `{"repo_id":"repo-multi","name":"shadow-name","repo_slug":"org/shadow"}`,
+		},
+		// Same-timestamp git tie: fact_id DESC decides (f-git-tie-b wins).
+		{
+			factID: "f-git-tie-a", repoKey: "tie", at: base, sourceSystem: "git",
+			payload: `{"repo_id":"repo-tie","name":"tie-a"}`,
+		},
+		{
+			factID: "f-git-tie-b", repoKey: "tie", at: base, sourceSystem: "git",
+			payload: `{"repo_id":"repo-tie","name":"tie-b"}`,
+		},
+		// Distinct non-git repository fact must be excluded entirely.
+		{
+			factID: "f-argocd-only", repoKey: "argocd-only", at: nonGitShadowAt, sourceSystem: "argocd",
+			payload: `{"repo_id":"repo-argocd-only","name":"argocd-only","repo_slug":"org/argocd-only"}`,
+		},
+		// Older git-only repository fact remains present in newest-first order.
+		{
+			factID: "f-git-only", repoKey: "git-only", at: gitOnlyAt, sourceSystem: "git",
+			payload: `{"repo_id":"repo-git-only","name":"git-only"}`,
+		},
+	}
+	seedRepositoryCatalogFacts(ctx, t, database, facts)
+
+	wantCatalog, wantObservedAt := repositoryCatalogOracle(ctx, t, database)
+	gotCatalog, gotObservedAt, err := backfill.LoadRepositoryCatalog(ctx, SQLDB{DB: database})
+	if err != nil {
+		t.Fatalf("LoadRepositoryCatalog() error = %v", err)
+	}
+
+	if !reflect.DeepEqual(gotCatalog, wantCatalog) {
+		t.Fatalf("catalog differs from git-only oracle:\n got  %#v\n want %#v", gotCatalog, wantCatalog)
+	}
+	if len(gotCatalog) != 3 {
+		t.Fatalf("len(catalog) = %d, want 3 git repositories: %#v", len(gotCatalog), gotCatalog)
+	}
+	gotOrder := []string{gotCatalog[0].RepoID, gotCatalog[1].RepoID, gotCatalog[2].RepoID}
+	wantOrder := []string{"repo-multi", "repo-tie", "repo-git-only"}
+	if !reflect.DeepEqual(gotOrder, wantOrder) {
+		t.Fatalf("catalog order = %v, want %v", gotOrder, wantOrder)
+	}
+	if _, exists := gotObservedAt["repo-argocd-only"]; exists {
+		t.Fatalf("non-git repository repo-argocd-only leaked into catalog")
+	}
+	if !gotObservedAt["repo-multi"].Equal(gitNewAt) {
+		t.Fatalf("repo-multi observed_at = %v, want git generation %v (shadowed by non-git %v?)",
+			gotObservedAt["repo-multi"], gitNewAt, nonGitShadowAt)
+	}
+	for _, alias := range gotCatalog[0].Aliases {
+		if alias == "shadow-name" || alias == "org/shadow" {
+			t.Fatalf("repo-multi aliases = %v, leaked non-git alias %q", gotCatalog[0].Aliases, alias)
+		}
+	}
+	if !reflect.DeepEqual(gotCatalog[1].Aliases, []string{"repo-tie", "tie-b"}) {
+		t.Fatalf("repo-tie aliases = %v, want [repo-tie tie-b] from f-git-tie-b", gotCatalog[1].Aliases)
+	}
+	if len(gotObservedAt) != len(wantObservedAt) {
+		t.Fatalf("observedAt size = %d, want %d", len(gotObservedAt), len(wantObservedAt))
+	}
+	for repoID, want := range wantObservedAt {
+		got, ok := gotObservedAt[repoID]
+		if !ok || !got.Equal(want) {
+			t.Fatalf("observedAt[%q] = %v (present=%t), want %v", repoID, got, ok, want)
+		}
+	}
 }

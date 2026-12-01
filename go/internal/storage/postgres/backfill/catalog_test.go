@@ -62,6 +62,7 @@ func TestListRepositoryCatalogQueryProjectsExactlyTheCatalogKeys(t *testing.T) {
 		"FROM fact_records AS f",
 		"LATERAL jsonb_to_record(f.payload)",
 		"f.fact_kind = 'repository'",
+		"f.source_system = 'git'",
 		"jsonb_typeof(f.payload) = 'object'",
 		"ORDER BY f.observed_at DESC, f.fact_id DESC",
 	} {
