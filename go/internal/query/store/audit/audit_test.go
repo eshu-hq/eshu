@@ -52,7 +52,7 @@ const updateWaiversEnv = "ESHU_UPDATE_STOREAUDIT_WAIVERS"
 // with its probe and probe-waivers.txt stays empty.
 const (
 	probeWaiverCeiling  = 0
-	censusWaiverCeiling = 6
+	censusWaiverCeiling = 5
 )
 
 func waiverPath(name string) string { return filepath.Join("testdata", name) }
@@ -272,6 +272,21 @@ var censusOwners = map[string]struct {
 			"iac_management.propose_terraform_import_plan",
 			"aws_runtime_drift.findings.list",
 			"iac_inventory.resources.list",
+		},
+	},
+	"kubernetes": {
+		capabilities: []string{
+			"kubernetes.correlations.list",
+		},
+		supporting: map[string]string{
+			// Owner-ledger liveness join in PostgresRuntimeWorkloadStore
+			// (runtime_workload_store.go): the supply-chain runtime admission
+			// gate re-reads each candidate owner's winning-row source fact to
+			// prove it is live in an active generation and visible to the
+			// caller. A supply handler probe wires this store, but the
+			// recorder yields no impact candidates, so it is wired yet
+			// unexercised today; the ledger is supporting, not declared.
+			audit.ReadTablePrefix + "graph_node_owner": "supply-chain runtime admission liveness join; wired but unexercised by probes today",
 		},
 	},
 }
