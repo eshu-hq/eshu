@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	dsig "github.com/russellhaering/goxmldsig"
+
 	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/samlauth"
 )
@@ -397,5 +399,18 @@ func TestMockSAMLEphemeralKeyRotatesPerBoot(t *testing.T) {
 	_, second := newTestServer(t, ServerConfig{})
 	if bytes.Equal(first.certificate.Raw, second.certificate.Raw) {
 		t.Fatal("two boots share one signing certificate; the key must be ephemeral per boot")
+	}
+}
+
+// TestMockSAMLSignatureMethodPinnedToRSASHA256 pins the explicit RSA-SHA256
+// override: crewjam defaults to RSA-SHA1, and the production verifier sets
+// no minimum-algorithm floor, so dropping the override would keep every
+// other test green while reintroducing a weak algorithm.
+func TestMockSAMLSignatureMethodPinnedToRSASHA256(t *testing.T) {
+	t.Parallel()
+
+	_, srv := newTestServer(t, ServerConfig{})
+	if srv.idp.SignatureMethod != dsig.RSASHA256SignatureMethod {
+		t.Fatalf("SignatureMethod = %q, want the RSA-SHA256 override (crewjam defaults to RSA-SHA1)", srv.idp.SignatureMethod)
 	}
 }
