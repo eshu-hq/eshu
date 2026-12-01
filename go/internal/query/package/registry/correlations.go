@@ -245,6 +245,8 @@ ORDER BY fact.fact_id ASC
 LIMIT $6
 `
 
+// packageRegistryCorrelationFactKinds lists every reducer fact kind the
+// correlation read binds: package ownership, consumption, and publication.
 func packageRegistryCorrelationFactKinds() []string {
 	return []string{
 		packageOwnershipCorrelationFactKind,
