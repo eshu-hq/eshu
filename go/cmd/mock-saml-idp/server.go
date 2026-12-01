@@ -83,8 +83,8 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		return nil, err
 	}
 	metadataURL, err := url.Parse(entityID)
-	if err != nil {
-		return nil, fmt.Errorf("mock-saml-idp: entity ID must parse as a URL: %w", err)
+	if err != nil || !metadataURL.IsAbs() {
+		return nil, fmt.Errorf("mock-saml-idp: entity ID must be an absolute URI: %q", cfg.EntityID)
 	}
 	ssoURL, err := url.Parse(baseURL + "/sso")
 	if err != nil {

@@ -402,6 +402,26 @@ func TestMockSAMLEphemeralKeyRotatesPerBoot(t *testing.T) {
 	}
 }
 
+// TestMockSAMLRejectsRelativeEntityID pins the entity-ID absoluteness check
+// to the same bar as the base URL: a relative entity ID would render
+// metadata no SP can match, so NewServer must refuse it at boot.
+func TestMockSAMLRejectsRelativeEntityID(t *testing.T) {
+	t.Parallel()
+
+	cfg := ServerConfig{
+		EntityID: "relative/metadata",
+		BaseURL:  "http://mock-saml-idp.example.test:8080",
+		Identity: IdentityConfig{
+			Subject: "member-user-1",
+			Email:   "member.user@example.test",
+			Groups:  []string{"member"},
+		},
+	}
+	if _, err := NewServer(cfg); err == nil {
+		t.Fatal("NewServer accepted a relative entity ID, want an absolute-URI refusal")
+	}
+}
+
 // TestMockSAMLSignatureMethodPinnedToRSASHA256 pins the explicit RSA-SHA256
 // override: crewjam defaults to RSA-SHA1, and the production verifier sets
 // no minimum-algorithm floor, so dropping the override would keep every
