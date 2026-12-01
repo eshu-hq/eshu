@@ -15,6 +15,9 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 const shardedWinnersCompareCols = `canonical_key, winner_fact_id, winner_scope_id, finding_id, priority_score,
@@ -247,7 +250,14 @@ func TestSupplyChainImpactWinnersResweepShardedScopeMetricsNoInflationLive(t *te
 VALUES ($1, $2, $3, $3)
 ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_version, completed_at = EXCLUDED.completed_at, updated_at = EXCLUDED.updated_at`,
 		postgres.SupplyChainImpactSupportsBackfillMarker, postgres.SupplyChainImpactSupportsContractVersion, keyedNow)
-	shardStore := h.store.WithShardCount(postgres.SupplyChainImpactWinnersShardCount)
+	reader := sdkmetric.NewManualReader()
+	meterProvider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = meterProvider.Shutdown(context.Background()) })
+	instruments, err := telemetry.NewInstruments(meterProvider.Meter("sharded-scope-metrics-test"))
+	if err != nil {
+		t.Fatalf("telemetry.NewInstruments: %v", err)
+	}
+	shardStore := h.store.WithShardCount(postgres.SupplyChainImpactWinnersShardCount).WithInstruments(instruments)
 	if got, err := shardStore.ResweepWinners(h.ctx); err != nil || got.Skipped {
 		t.Fatalf("seed K=16 baseline = %+v, %v", got, err)
 	}
@@ -297,6 +307,33 @@ ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_ver
 	}
 	if totalActivation != 1 {
 		t.Fatalf("sum TriggerCaptured.Activation across 16 shards = %d, want 1", totalActivation)
+	}
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(h.ctx, &rm); err != nil {
+		t.Fatalf("collect metrics: %v", err)
+	}
+	var scopePairsTotal, scopeRowsTotal int64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				continue
+			}
+			for _, dp := range sum.DataPoints {
+				switch m.Name {
+				case "eshu_dp_supply_chain_impact_winners_scope_pairs_total":
+					scopePairsTotal += dp.Value
+				case "eshu_dp_supply_chain_impact_winners_scope_rows_expanded_total":
+					scopeRowsTotal += dp.Value
+				}
+			}
+		}
+	}
+	if scopePairsTotal != 1 {
+		t.Fatalf("scope_pairs_total across 16 shards = %d, want 1 (must not be 16x inflated)", scopePairsTotal)
+	}
+	if scopeRowsTotal != 1 {
+		t.Fatalf("scope_rows_expanded_total across 16 shards = %d, want 1 (conserved across all shards)", scopeRowsTotal)
 	}
 	afterSample, err := sampler.SampleNVDBaselineTrip(h.ctx, time.Now().UTC())
 	if err != nil {

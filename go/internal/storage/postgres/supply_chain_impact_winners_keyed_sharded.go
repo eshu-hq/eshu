@@ -329,8 +329,16 @@ func (s SupplyChainImpactWinnersStore) runKeyedShard(
 		result.ScopePairsExpanded = expansion.pairsExpanded
 		result.ScopePairsDeferred = expansion.pairsDeferred
 		result.ScopeRowsExpanded = expansion.rowsExpanded
-		s.Instruments.RecordSupplyChainImpactWinnersScopeExpansion(ctx,
-			expansion.pairsExpanded-expansion.pairsEmpty, expansion.pairsEmpty, expansion.pairsDeferred, expansion.rowsExpanded)
+		// Record scope-pair outcome counts on shard 0 only so K=16 fan-out
+		// preserves 1x scope_pairs_total semantics (mirroring ScopeMarks,
+		// NVDScopeRowsPerHour, and TriggerCaptured), while every shard records
+		// its own rowsExpanded so total expanded rows stay conserved.
+		if shardID == 0 {
+			s.Instruments.RecordSupplyChainImpactWinnersScopeExpansion(ctx,
+				expansion.pairsExpanded-expansion.pairsEmpty, expansion.pairsEmpty, expansion.pairsDeferred, expansion.rowsExpanded)
+		} else if expansion.rowsExpanded > 0 {
+			s.Instruments.RecordSupplyChainImpactWinnersScopeExpansion(ctx, 0, 0, 0, expansion.rowsExpanded)
+		}
 		idents, err := scanWinnersInt64(ctx, tx, countWinnersKeyedIdentsSQL, "count keyed shard identifiers")
 		if err != nil {
 			return err
