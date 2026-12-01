@@ -1,0 +1,34 @@
+-- SPDX-License-Identifier: MIT
+-- Copyright (c) 2025-2026 eshu-hq
+
+-- #11905 (Refs #11867, #11120): retire supply_chain_impact_finding_supports_keyed_triple_guard_idx.
+--
+-- Migration 366 built supply_chain_impact_finding_supports_covering_winner_idx
+-- with the exact same five-column identifier prefix:
+--   (package_id, repository_id, subject_digest,
+--    COALESCE(NULLIF(cve_id, ''), NULLIF(advisory_id, ''), ''), advisory_id)
+-- followed by the TOP-1 ranking key (canonical_key, priority_score DESC,
+-- has_payload_finding_id DESC, fact_id ASC) and
+-- INCLUDE (scope_id, generation_id, key_presence, cve_id).
+--
+-- Because covering_winner_idx is a strict superset of keyed_triple_guard_idx
+-- in both leading key order and covered columns, it serves all four supports
+-- probe shapes as an Index Only Scan with zero Sort nodes on supports and
+-- Heap Fetches: 0: winnersTop1NarrowProbeSelect, winnersFullSweepFirstRangeSQL,
+-- winnersFullSweepNextRangeSQL, and buildWinnersKeyedNarrowKeyPresenceSQL.
+-- Retaining the narrower 363 index let the planner pick an Index Scan over
+-- keyed_triple_guard_idx (with heap fetches for the ranking columns) whenever
+-- visibility-map lag raised the estimated cost of Index Only Scan on
+-- covering_winner_idx, and added one redundant B-tree write per support row.
+-- The Option W2a ruling retires 363 concurrently without changing TOP-1 SQL or
+-- bumping SupplyChainImpactWinnersContractVersion.
+--
+-- CONCURRENTLY so the drop never blocks impact writers on a populated
+-- deployment. IF EXISTS so fresh databases (which run 363, then 366, then this
+-- file over an empty table) and installs that already dropped the index
+-- converge to the same state. Keep this the lone statement in the file so the
+-- migration coordinator runs it outside a transaction
+-- (coordination.IsSoleConcurrentIndexStatement). Migration 363 stays
+-- byte-identical per #7002, so an untracked replay rebuilds the index in 363
+-- and drops it again here (recorded in replayRebuiltIndexNames).
+DROP INDEX CONCURRENTLY IF EXISTS supply_chain_impact_finding_supports_keyed_triple_guard_idx;
