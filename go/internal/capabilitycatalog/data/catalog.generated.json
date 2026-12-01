@@ -12779,6 +12779,7 @@
         "fact_records_reducer",
         "graph",
         "read_table:collector_instances",
+        "read_table:fact_work_items",
         "read_table:security_alert_target_read_states",
         "read_table:security_alert_unread_repositories",
         "read_table:workflow_work_items"
@@ -12865,6 +12866,7 @@
         "fact_records_reducer",
         "graph",
         "read_table:collector_instances",
+        "read_table:fact_work_items",
         "read_table:security_alert_target_read_states",
         "read_table:security_alert_unread_repositories",
         "read_table:workflow_work_items"
