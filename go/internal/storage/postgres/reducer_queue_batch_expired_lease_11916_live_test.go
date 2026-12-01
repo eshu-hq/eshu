@@ -308,6 +308,33 @@ func TestSupersedeSweepClearsExpiredClaimedAndProtectsLiveLeases11916Live(t *tes
 		updatedAt:      now.Add(-2 * time.Hour),
 	}, "running", "dead-retired-owner", expiredAt, now.Add(-time.Hour))
 
+	// NULL claim_until expired-hold arm on a superseded generation with active sibling.
+	scopeNullClock := "scope-11916-null-clock"
+	seedStaleGateScope(t, ctx, db, scopeNullClock, now)
+	seedClaimed11916Item(t, ctx, db, reducerFairnessWorkItem{
+		workItemID:     "wi-11916-stale-null-clock",
+		scopeID:        scopeNullClock,
+		generationID:   "gen-old-" + scopeNullClock,
+		domain:         string(reducer.DomainAWSCloudImageMaterialization),
+		conflictDomain: reducerConflictDomainScope,
+		conflictKey:    scopeNullClock,
+		sourceSystem:   "aws",
+		updatedAt:      now.Add(-2 * time.Hour),
+	}, "claimed", "dead-null-clock-owner", expiredAt, now.Add(-time.Hour))
+	if _, err := db.ExecContext(ctx, `UPDATE fact_work_items SET claim_until = NULL WHERE work_item_id = 'wi-11916-stale-null-clock'`); err != nil {
+		t.Fatalf("clear claim_until on null-clock hold: %v", err)
+	}
+	insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
+		workItemID:     "wi-11916-null-clock-sibling",
+		scopeID:        scopeNullClock,
+		generationID:   "gen-active-" + scopeNullClock,
+		domain:         string(reducer.DomainWorkloadMaterialization),
+		conflictDomain: reducerConflictDomainScope,
+		conflictKey:    scopeNullClock,
+		sourceSystem:   "aws",
+		updatedAt:      now,
+	})
+
 	scopeLive := "scope-11916-live-stale"
 	seedStaleGateScope(t, ctx, db, scopeLive, now)
 	seedClaimed11916Item(t, ctx, db, reducerFairnessWorkItem{
@@ -347,11 +374,11 @@ func TestSupersedeSweepClearsExpiredClaimedAndProtectsLiveLeases11916Live(t *tes
 	if err != nil {
 		t.Fatalf("SupersedeStaleReducerGenerations: %v", err)
 	}
-	if swept != 2 {
-		t.Fatalf("SupersedeStaleReducerGenerations = %d, want 2 (both expired stale rows)", swept)
+	if swept != 3 {
+		t.Fatalf("SupersedeStaleReducerGenerations = %d, want 3 (expired, retired, and NULL claim_until stale rows)", swept)
 	}
 
-	for _, id := range []string{"wi-11916-stale-expired-img", "wi-11916-retired-expired-run"} {
+	for _, id := range []string{"wi-11916-stale-expired-img", "wi-11916-retired-expired-run", "wi-11916-stale-null-clock"} {
 		var status string
 		var owner sql.NullString
 		var until sql.NullTime
@@ -388,9 +415,12 @@ func TestSupersedeSweepClearsExpiredClaimedAndProtectsLiveLeases11916Live(t *tes
 	if err != nil {
 		t.Fatalf("post-sweep ClaimBatch: %v", err)
 	}
-	assertClaimedIDs(t, postBatch, "wi-11916-active-sibling")
+	assertClaimedIDs(t, postBatch, "wi-11916-active-sibling", "wi-11916-null-clock-sibling")
 	if n := countLeaseMirrorRows11916(t, ctx, db, "wi-11916-active-sibling"); n != 1 {
 		t.Fatalf("claimed active sibling lease mirror count = %d, want 1", n)
+	}
+	if n := countLeaseMirrorRows11916(t, ctx, db, "wi-11916-null-clock-sibling"); n != 1 {
+		t.Fatalf("claimed null-clock sibling lease mirror count = %d, want 1", n)
 	}
 
 	// EvalPlanQual proof: concurrent lease renewal wins over the blocking sweep.
