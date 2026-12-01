@@ -53,8 +53,18 @@ func TestHolderMassProbeQueryIsCappedSingleStatement(t *testing.T) {
 		t.Fatalf("probe lost the group-members arm")
 	}
 	capDigits := strconv.FormatInt(supplychaincore.HolderMassProbeCap, 10)
-	if got := strings.Count(q, capDigits); got != 5 {
-		t.Fatalf("probe carries the cap %d times, want 5 (LEAST total, three CASE saturation values, already-hot short-circuit)", got)
+	if got := strings.Count(q, capDigits); got != 6 {
+		t.Fatalf("probe carries the cap %d times, want 6 (LEAST total, three CASE saturation values, adv short-circuit, m3 short-circuit)", got)
+	}
+	for _, want := range []string{
+		"WHERE COALESCE(cve.mass, 0) < " + capDigits,
+		"WHERE (COALESCE(cve.mass, 0) + COALESCE(adv.mass, 0)) < " + capDigits,
+		") AS adv ON TRUE",
+		") AS m3 ON TRUE",
+	} {
+		if !strings.Contains(q, want) {
+			t.Fatalf("probe lost short-circuit clause %q:\n%s", want, q)
+		}
 	}
 }
 

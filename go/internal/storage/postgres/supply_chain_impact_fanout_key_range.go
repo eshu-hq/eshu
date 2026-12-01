@@ -16,25 +16,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// holderKeyRangeArm is one btree arm of the holder read
-// (FindSupplyChainImpactHoldersQuery) limited to a fact_id key range, on the
-// supports table (#11197): the cve_id or advisory_id column with the literal
-// non-empty predicate that proves the partial index under a generic plan, plus
-// the range on fact_id, the index's second key column. $1 lookup ids, $3 lower
-// bound, $4 upper bound when bounded.
-func holderKeyRangeArm(column string, bounded bool) string {
-	upper := ""
-	if bounded {
-		upper = "\n      AND support.fact_id < $4"
-	}
-	return `
-    SELECT support.scope_id, support.generation_id
-    FROM supply_chain_impact_finding_supports AS support
-    WHERE support.` + column + ` <> ''
-      AND support.` + column + ` = ANY($1::text[])
-      AND support.fact_id >= $3` + upper
-}
-
 // holderMemberTokenArm is the member arm of the holder read as a
 // foreign-member token arm (#10643 PR 2), now over the supports table: the
 // supports whose token function output overlaps the statement's lookup tokens,
@@ -42,7 +23,8 @@ func holderKeyRangeArm(column string, bounded bool) string {
 // bound: the token's bucket, not the key range, splits the foreign rows over
 // the statements (HolderMemberTokens), and the union over all statements on one
 // snapshot is what makes the read exact. Own-key rows never carry a token; the
-// cve_id and advisory_id arms return them. param is the tokens parameter.
+// cve_id and advisory_id loose-index-scan arms return them once in the open
+// statement. param is the tokens parameter.
 func holderMemberTokenArm(param string) string {
 	return `
     SELECT support.scope_id, support.generation_id
@@ -117,37 +99,36 @@ WHERE candidates.scope_id <> $2
 ORDER BY candidates.scope_id
 `
 
-// FindSupplyChainImpactHolderKeyRangeQuery is the cve_id and advisory_id arms
-// of the shipped holder read over one bounded fact_id key range [$3, $4),
-// plus its member arm as the foreign-member token arm on lookup tokens $5
-// (#10643). A hot singleton id runs it once per range with
-// FindSupplyChainImpactHolderOpenKeyRangeQuery for the last range; on one
-// snapshot their union is the shipped read. Exported for plan-shape and
-// differential proofs.
+// FindSupplyChainImpactHolderKeyRangeQuery runs one foreign-member token bucket
+// ($1 lookup tokens, $2 asking scope) for a bounded range of a hot-id holder
+// read (#10643). Because the cve_id and advisory_id arms use WITH RECURSIVE
+// loose index scans over (cve_id/advisory_id, scope_id, generation_id), they
+// run once in FindSupplyChainImpactHolderOpenKeyRangeQuery instead of 16 times,
+// while only the foreign-member token arm is bucketed across statements inside
+// one REPEATABLE READ snapshot. Exported for plan-shape and differential proofs.
 var FindSupplyChainImpactHolderKeyRangeQuery = `
-WITH candidates AS MATERIALIZED (` + holderKeyRangeArm("cve_id", true) + `
-    UNION` + holderKeyRangeArm("advisory_id", true) + `
-    UNION` + holderMemberTokenArm("$5") + `
+WITH candidates AS MATERIALIZED (` + holderMemberTokenArm("$1") + `
 )` + holderActiveScopesTail
 
-// FindSupplyChainImpactHolderOpenKeyRangeQuery is
-// FindSupplyChainImpactHolderKeyRangeQuery for the last, unbounded-above range
-// [$3, +inf), its lookup tokens in $4. A separate text, not an "upper is
-// empty OR" clause, keeps the lower bound an index condition under a generic
-// plan.
-var FindSupplyChainImpactHolderOpenKeyRangeQuery = `
-WITH candidates AS MATERIALIZED (` + holderKeyRangeArm("cve_id", false) + `
-    UNION` + holderKeyRangeArm("advisory_id", false) + `
-    UNION` + holderMemberTokenArm("$4") + `
+// FindSupplyChainImpactHolderOpenKeyRangeQuery runs the direct cve_id and
+// advisory_id WITH RECURSIVE loose index scan arms ONCE ($1 lookup ids) plus
+// the final foreign-member token bucket ($3 lookup tokens) against the active
+// scopes ($2 asking scope) on the same REPEATABLE READ snapshot (#10643).
+// Together with FindSupplyChainImpactHolderKeyRangeQuery over the remaining
+// token buckets, their union equals FindSupplyChainImpactHoldersQuery.
+var FindSupplyChainImpactHolderOpenKeyRangeQuery = holderDirectLooseIndexScanCTEs + `
+candidates AS MATERIALIZED (
+    SELECT scope_id, generation_id FROM cve_pairs
+    UNION
+    SELECT scope_id, generation_id FROM advisory_pairs
+    UNION` + holderMemberTokenArm("$3") + `
 )` + holderActiveScopesTail
 
 // HolderKeyRangePlanCacheMode is the plan_cache_mode every key-range read
-// runs under. A generic plan cannot see the fact_id bounds, so PostgreSQL
-// 18.6 prices the range at its default selectivity and reads it through
-// the supports primary key: a scan of a 1/16 slice of the whole table instead of a
-// slice of one id's rows (TestSupplyChainImpactSupportsHolderPlanShapeLive). A custom
-// plan sees the bounds and reads each arm's own lookup index with its lookup
-// expression and both fact_id bounds in the Index Cond.
+// runs under. A custom plan inspects the exact lookup/token parameter arrays
+// so PostgreSQL 18.6 chooses Index Only Scan on the loose-scan indexes
+// (migrations 380–381) and the foreign-member token index on every range
+// statement (TestSupplyChainImpactSupportsHolderPlanShapeLive).
 const HolderKeyRangePlanCacheMode = "force_custom_plan"
 
 // setHolderKeyRangePlanModeQuery scopes the plan mode to the read
@@ -159,18 +140,21 @@ const setHolderKeyRangePlanModeQuery = `SELECT set_config('plan_cache_mode', $1,
 const setHolderKeyRangeSnapshotQuery = `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`
 
 // FindHolderScopesByKeyRange implements supplychaincore.HolderKeyRangeReader
-// (#10643): the hot singleton's cve_id, advisory_id and foreign-member token
-// arms as one statement per key range, all in one read-only REPEATABLE READ
-// transaction under HolderKeyRangePlanCacheMode. Statement i carries the
-// lookup tokens HolderMemberTokens(lookupIDs, i, len(ranges)), so the token
-// arms together read every foreign-member row once. It runs on the primary (the
-// reducer's own database), so the snapshot holds xmin for the whole read. One snapshot makes the union equal the shipped single
-// statement on that snapshot, a generation flip mid-read included. Each
-// statement runs under the same statement timeout as the holder read and
-// fails with supplychaincore.ErrFanOutReadTimeout; the snapshot is held for
-// at most len(ranges) statement timeouts. An empty ranges is an error: no
-// statement would read the member arm. The returned read lists every
-// statement that ran, including a failed last one.
+// (#10643): executes the foreign-member token arm across len(ranges) bucketed
+// statements (FindSupplyChainImpactHolderKeyRangeQuery for bounded buckets) and
+// runs the direct cve_id and advisory_id WITH RECURSIVE loose index scans once
+// in the final open statement (FindSupplyChainImpactHolderOpenKeyRangeQuery),
+// all inside one read-only REPEATABLE READ transaction under
+// HolderKeyRangePlanCacheMode. Statement i carries the lookup tokens
+// HolderMemberTokens(lookupIDs, i, len(ranges)), so the token arms together
+// read every foreign-member row once. It runs on the primary (the reducer's own
+// database), so the snapshot holds xmin for the whole read. One snapshot makes
+// the union equal the shipped single statement on that snapshot, a generation
+// flip mid-read included. Each statement runs under the same statement timeout
+// as the holder read and fails with supplychaincore.ErrFanOutReadTimeout; the
+// snapshot is held for at most len(ranges) statement timeouts. An empty ranges
+// is an error: no statement would read the member arm. The returned read lists
+// every statement that ran, including a failed last one.
 //
 // A lookup set holding an id over HolderMemberTokenMaxBytes bytes cannot be
 // read through tokens: the token function never stores one for it (arbiter
@@ -245,9 +229,9 @@ func (s SupplyChainImpactFanOutStore) FindHolderScopesByKeyRange(
 		var err error
 		tokens := HolderMemberTokens(lookupIDs, i, len(ranges))
 		if keyRange.Upper == "" {
-			err = run(i+1, telemetry.FanOutReadKindHoldersKeyRange, FindSupplyChainImpactHolderOpenKeyRangeQuery, lookupIDs, ownScopeID, keyRange.Lower, tokens)
+			err = run(i+1, telemetry.FanOutReadKindHoldersKeyRange, FindSupplyChainImpactHolderOpenKeyRangeQuery, lookupIDs, ownScopeID, tokens)
 		} else {
-			err = run(i+1, telemetry.FanOutReadKindHoldersKeyRange, FindSupplyChainImpactHolderKeyRangeQuery, lookupIDs, ownScopeID, keyRange.Lower, keyRange.Upper, tokens)
+			err = run(i+1, telemetry.FanOutReadKindHoldersKeyRange, FindSupplyChainImpactHolderKeyRangeQuery, tokens, ownScopeID)
 		}
 		if err != nil {
 			// The kind and range index reach the dead letter's failure message,

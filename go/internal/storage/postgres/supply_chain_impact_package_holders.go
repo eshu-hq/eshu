@@ -16,40 +16,51 @@ import (
 // FindPackageHolderCandidatesQuery returns the active affected-package
 // identities, outside the asking scope, whose folded ecosystem spelling is one
 // of $1 (every alias of the requested ecosystems, see ecosystemSpellings): the
-// #9874 package-keyed holder read. The ecosystem predicate is served by
-// fact_records_vuln_pkg_eco_scope_gen_active_idx (#11376), whose leading
-// expression is byte-identical to the LOWER(BTRIM(...)) fold below: with many
-// scopes the planner bitmap-scans that index for the requested spellings
-// instead of the whole affected-package partial index (superseded rows
-// included), so cost follows the requested ecosystems instead of every
-// retained affected-package row. At small scope counts the planner may still
-// probe each scope's active generation through a scope-generation index. The handler
-// matches names with the findings pass's own consumption-key join, so this
-// read stays a coarse prefilter and never under-matches a name spelling.
-// There is no DISTINCT and no ORDER BY on purpose: the text sort was most of
-// the statement at 10x; the store dedupes.
+// #9874 package-keyed holder read. Active scopes are materialized first and
+// probed per (scope_id, active_generation_id) through an OFFSET 0 LATERAL
+// (#10643 Stage 1) so PostgreSQL executes a Nested Loop over active scopes into
+// fact_records_vuln_pkg_eco_scope_gen_active_idx (migration 347) and never
+// scans superseded generations or spills a Merge Join sort across retained
+// generations (proven live on QA npm: >25,000 ms timeout -> 4,701 ms cold /
+// 227.7 ms warm). The folded ecosystem expression is byte-identical to
+// fact_records_vuln_pkg_eco_scope_gen_active_idx so all three columns
+// (ecosystem, scope_id, generation_id) ride as Index Cond. The handler matches
+// names with the findings pass's own consumption-key join, so this read stays a
+// coarse prefilter and never under-matches a name spelling. There is no
+// DISTINCT and no ORDER BY on purpose: the text sort was most of the statement
+// at 10x; the store dedupes.
 //
-// It is exported so the #11376 plan pin explains the shipped text instead of
-// a hand-frozen copy, which would drift and go false-green.
-//
-// Performance Evidence: (#9874)
-// (PG 18.6, synthetic 50,000 active plus 50,000 superseded affected-package
-// rows: median 46.6 ms over 1,101 scopes, median 65.3 ms over 20,601 scopes;
-// under the 10 s holder-read statement timeout).
+// It is exported so the #11376/#10643 plan pin explains the shipped text
+// instead of a hand-frozen copy, which would drift and go false-green.
 const FindPackageHolderCandidatesQuery = `
+WITH active_scopes AS MATERIALIZED (
+    SELECT scope.scope_id, scope.active_generation_id
+    FROM ingestion_scopes AS scope
+    WHERE scope.active_generation_id IS NOT NULL
+      AND scope.scope_id <> $2
+),
+ecos(eco) AS MATERIALIZED (
+    SELECT DISTINCT e
+    FROM unnest($1::text[]) AS t(e)
+    WHERE e IS NOT NULL
+)
 SELECT fact.scope_id,
        COALESCE(fact.payload->>'ecosystem', ''),
        COALESCE(fact.payload->>'package_name', ''),
        COALESCE(fact.payload->>'purl', ''),
        COALESCE(fact.payload->>'package_id', '')
-FROM fact_records AS fact
-JOIN ingestion_scopes AS scope
-  ON scope.scope_id = fact.scope_id
- AND scope.active_generation_id = fact.generation_id
-WHERE fact.fact_kind = 'vulnerability.affected_package'
-  AND fact.is_tombstone = FALSE
-  AND fact.scope_id <> $2
-  AND (LOWER(BTRIM(fact.payload->>'ecosystem') COLLATE "C") COLLATE "default") = ANY($1::text[])
+FROM active_scopes AS scope
+CROSS JOIN ecos
+CROSS JOIN LATERAL (
+    SELECT fact.scope_id, fact.payload
+    FROM fact_records AS fact
+    WHERE fact.fact_kind = 'vulnerability.affected_package'
+      AND fact.is_tombstone = FALSE
+      AND (LOWER(BTRIM(fact.payload->>'ecosystem') COLLATE "C") COLLATE "default") = ecos.eco
+      AND fact.scope_id = scope.scope_id
+      AND fact.generation_id = scope.active_generation_id
+    OFFSET 0
+) AS fact
 `
 
 // findAlertHolderCandidatesQuery returns the active repository-alert

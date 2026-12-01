@@ -24,9 +24,13 @@ import (
 // scope join and DISTINCT sort of a second full read; the uncapped shape
 // measured 6067 ms cold / 218 ms warm at production mass (see the evidence
 // note), bounded by the same guard with fail-closed errors. Each arm
-// reports the probe cap above K rows and stays exact at or under K. The
-// member-arm ON gate excludes its contribution once the filled cheap arms
-// already reach the cap, and LEAST caps the total; the heap-fetch bound
+// reports the probe cap above K rows and stays exact at or under K. Each
+// later arm guards its own scan with a correlated WHERE predicate
+// (COALESCE(cve.mass, 0) < saturation on adv, and
+// (COALESCE(cve.mass, 0) + COALESCE(adv.mass, 0)) < saturation on m3, both
+// with ON TRUE on the LEFT JOIN LATERAL) so PostgreSQL emits a Result ->
+// One-Time Filter and skips adv and m3 completely once earlier arms already
+// reached saturation (#10643); LEAST caps the total, and the heap-fetch bound
 // comes from the per-id LIMITs, so worst-case probe work is five chunk ids
 // times three arms times K+1 rows, independent of true mass. A cheap-arm
 // count in (K, threshold] saturates to the cap (arbiter Shape-B ruling on
@@ -67,7 +71,8 @@ LEFT JOIN LATERAL (
     FROM (
         SELECT 1
         FROM supply_chain_impact_finding_supports AS support
-        WHERE support.advisory_id <> ''
+        WHERE COALESCE(cve.mass, 0) < %d
+          AND support.advisory_id <> ''
           AND support.advisory_id = ids.id
         LIMIT %d
     ) AS limited
@@ -77,28 +82,28 @@ LEFT JOIN LATERAL (
     FROM (
         SELECT 1
         FROM supply_chain_impact_finding_supports AS support
-        WHERE support.payload #> '{provenance,advisory_group_members}' ? ids.id
+        WHERE (COALESCE(cve.mass, 0) + COALESCE(adv.mass, 0)) < %d
+          AND support.payload #> '{provenance,advisory_group_members}' ? ids.id
         LIMIT %d
     ) AS limited
-) AS m3 ON (COALESCE(cve.mass, 0) + COALESCE(adv.mass, 0)) < %d
+) AS m3 ON TRUE
 `
 
 // buildHolderMassQuery renders the holder-mass template from its single
-// sources: the LEAST total, every saturation value, and the already-hot
-// short-circuit take saturation, while every fill threshold and arm LIMIT
-// (threshold + 1) takes a fill bound, so a threshold or sample change moves
-// every site together. The direct (cve_id, advisory_id) arms take fillRows;
-// the group-members arm takes memberFillRows, so the routing count can bound
-// the member heap fetch at probe cost while keeping the direct arms
-// exact-to-gate (#10972 H2 Lane-1b: the gate-sized member fetch is the
-// measured defect, not a tunable).
+// sources: the LEAST total, every saturation value, and both already-hot
+// short-circuit WHERE predicates take saturation, while every fill threshold
+// and arm LIMIT (threshold + 1) takes a fill bound, so a threshold or sample
+// change moves every site together. The direct (cve_id, advisory_id) arms
+// take fillRows; the group-members arm takes memberFillRows, so the routing
+// count can bound the member heap fetch at probe cost while keeping the
+// direct arms exact-to-gate (#10972 H2 Lane-1b: the gate-sized member fetch
+// is the measured defect, not a tunable).
 func buildHolderMassQuery(saturation, fillRows, memberFillRows int) string {
 	return fmt.Sprintf(holderMassProbeQueryTemplate,
 		saturation,
 		fillRows, saturation, fillRows+1,
-		fillRows, saturation, fillRows+1,
-		memberFillRows, saturation, memberFillRows+1,
-		saturation)
+		fillRows, saturation, saturation, fillRows+1,
+		memberFillRows, saturation, saturation, memberFillRows+1)
 }
 
 // buildHolderMassProbeQuery renders the probe from its two single sources:

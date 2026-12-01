@@ -113,9 +113,9 @@ func shippedTokenStatement(ids []string, n int) tokenStatement {
 	return func(i int, r supplychaincore.HolderKeyRange) (string, []any) {
 		tokens := postgres.HolderMemberTokens(ids, i, n)
 		if r.Upper == "" {
-			return postgres.FindSupplyChainImpactHolderOpenKeyRangeQuery, []any{ids, tokenOwn, r.Lower, tokens}
+			return postgres.FindSupplyChainImpactHolderOpenKeyRangeQuery, []any{ids, tokenOwn, tokens}
 		}
-		return postgres.FindSupplyChainImpactHolderKeyRangeQuery, []any{ids, tokenOwn, r.Lower, r.Upper, tokens}
+		return postgres.FindSupplyChainImpactHolderKeyRangeQuery, []any{tokens, tokenOwn}
 	}
 }
 
@@ -210,13 +210,20 @@ func TestHolderKeyRangeTokenReadMatchesShippedLive(t *testing.T) {
 	}
 	dropBucket0 := tokenRead(t, ctx, sqldb, func(i int, r supplychaincore.HolderKeyRange) (string, []any) {
 		query, args := shipped(i, r)
-		tokens := args[len(args)-1].([]string)
-		args[len(args)-1] = slices.DeleteFunc(slices.Clone(tokens), func(s string) bool { return strings.HasPrefix(s, "0:") })
+		tokenIdx := 0
+		if r.Upper == "" {
+			tokenIdx = len(args) - 1
+		}
+		tokens := args[tokenIdx].([]string)
+		args[tokenIdx] = slices.DeleteFunc(slices.Clone(tokens), func(s string) bool { return strings.HasPrefix(s, "0:") })
 		return query, args
 	})
 	lost("drop bucket 0", dropBucket0, "tok:bucket0", "tok:upper")
 	dropArm := tokenRead(t, ctx, sqldb, func(i int, r supplychaincore.HolderKeyRange) (string, []any) {
 		query, args := shipped(i, r)
+		if r.Upper != "" {
+			return `SELECT scope_id FROM ingestion_scopes WHERE FALSE`, nil
+		}
 		cut := strings.LastIndex(query, "\n    UNION")
 		end := cut + strings.Index(query[cut:], "\n)")
 		return query[:cut] + query[end:], args[:len(args)-1]

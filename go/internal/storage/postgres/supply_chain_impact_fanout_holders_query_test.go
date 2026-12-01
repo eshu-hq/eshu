@@ -10,55 +10,55 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
-// TestFindSupplyChainImpactHoldersQueryUsesMaterializedPairUnion pins the H3
-// holder-read shape (#10564): one MATERIALIZED candidate CTE that UNIONs the
-// three lookup arms projecting only (scope_id, generation_id) pairs, then a
-// single active-generation join. Materialization is what puts the
-// advisory-group-members arm on its GIN bitmap instead of a scope nested
-// loop, and the UNION deduplicates pairs before the heap-heavy join. The
-// statement reads the per-support table (#11197): no arm reads a finding fact,
-// and the two btree arms carry the literal non-empty predicate that proves the
-// partial index under a generic plan.
+// TestFindSupplyChainImpactHoldersQueryUsesMaterializedPairUnion pins the
+// #10564/#10643 holder-read shape: WITH RECURSIVE loose index scans for
+// cve_pairs and advisory_pairs over the covering (cve_id/advisory_id,
+// scope_id, generation_id) partial indexes, feeding one MATERIALIZED
+// candidates CTE that UNIONs the three lookup arms projecting only
+// (scope_id, generation_id) pairs, then a single active-generation join.
+// Materialization keeps the advisory-group-members arm on its GIN bitmap and
+// deduplicates pairs before the active-generation join. The statement reads
+// the per-support table (#11197): no arm reads a finding fact, and the two
+// btree arms carry the literal non-empty predicate that proves their partial
+// indexes under a generic plan.
 func TestFindSupplyChainImpactHoldersQueryUsesMaterializedPairUnion(t *testing.T) {
 	t.Parallel()
 
 	q := FindSupplyChainImpactHoldersQuery
-	if !strings.Contains(q, "AS MATERIALIZED") {
-		t.Fatalf("holders query does not materialize its candidate set:\n%s", q)
-	}
-	if got := strings.Count(q, "UNION"); got != 2 {
-		t.Fatalf("holders query has %d UNIONs, want 2 separating the three lookup arms", got)
-	}
-	if strings.Contains(q, "UNION ALL") {
-		t.Fatalf("holders query must deduplicate (scope_id, generation_id) pairs with UNION, not UNION ALL")
+	for _, want := range []string{
+		"WITH RECURSIVE",
+		"lookup_ids(id) AS MATERIALIZED",
+		"cve_pairs(cve_id, scope_id, generation_id) AS",
+		"advisory_pairs(advisory_id, scope_id, generation_id) AS",
+		"candidates AS MATERIALIZED",
+		"ORDER BY s.cve_id, s.scope_id, s.generation_id\n        LIMIT 1",
+		"ORDER BY s.advisory_id, s.scope_id, s.generation_id\n        LIMIT 1",
+		"(s.scope_id, s.generation_id) > (prev.scope_id, prev.generation_id)",
+		"SELECT scope_id, generation_id FROM cve_pairs",
+		"SELECT scope_id, generation_id FROM advisory_pairs",
+		"support.payload #> '{provenance,advisory_group_members}' ?| $1::text[]",
+		"scope.active_generation_id",
+		"SELECT DISTINCT",
+	} {
+		if !strings.Contains(q, want) {
+			t.Fatalf("holders query lost %q:\n%s", want, q)
+		}
 	}
 	if got := strings.Count(q, "JOIN ingestion_scopes"); got != 1 {
 		t.Fatalf("holders query joins ingestion_scopes %d times, want exactly 1 on the pair set", got)
 	}
-	if !strings.Contains(q, "scope.active_generation_id") {
-		t.Fatalf("holders query lost the active-generation join:\n%s", q)
+	if got := strings.Count(q, "UNION ALL"); got != 2 {
+		t.Fatalf("holders query has %d UNION ALLs, want 2 (one per recursive loose index scan CTE)", got)
 	}
-	if got := strings.Count(q, "FROM supply_chain_impact_finding_supports AS support"); got != 3 {
-		t.Fatalf("holders query reads the supports table %d times, want 3 (one per arm)", got)
+	if got := strings.Count(q, "\n    UNION\n"); got != 2 {
+		t.Fatalf("holders query has %d deduplicating UNIONs in candidates, want 2 separating the three arms", got)
 	}
 	for _, banned := range []string{"fact_records", facts.ReducerSupplyChainImpactFindingFactKind, "is_tombstone"} {
 		if strings.Contains(q, banned) {
 			t.Fatalf("holders query still reads the finding facts (%q)", banned)
 		}
 	}
-	for _, arm := range []string{
-		"support.cve_id <> ''\n      AND support.cve_id = ANY($1::text[])",
-		"support.advisory_id <> ''\n      AND support.advisory_id = ANY($1::text[])",
-		"support.payload #> '{provenance,advisory_group_members}' ?| $1::text[]",
-	} {
-		if !strings.Contains(q, arm) {
-			t.Fatalf("holders query lost the %q arm", arm)
-		}
-	}
 	if strings.Contains(q, "OR support.") {
 		t.Fatalf("holders query still ORs the three arms in one WHERE clause instead of unioning pair sets")
-	}
-	if !strings.Contains(q, "SELECT DISTINCT") {
-		t.Fatalf("holders query lost its DISTINCT scope reporting")
 	}
 }

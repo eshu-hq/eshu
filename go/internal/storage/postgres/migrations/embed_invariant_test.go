@@ -456,9 +456,14 @@ import (
 // 379_drop_supply_chain_impact_supports_keyed_triple_guard_idx.sql (#11905)
 // retires the redundant 363 triple-guard index concurrently in favor of 366's
 // covering_winner_idx. Count 404 is 403 plus 379.
+// 380_supply_chain_impact_finding_supports_cve_scope_gen_idx.sql and
+// 381_supply_chain_impact_finding_supports_advisory_scope_gen_idx.sql (#10643)
+// add the covering (cve_id/advisory_id, scope_id, generation_id) partial btrees
+// for the WITH RECURSIVE loose index scan holder reads. Count 406 is 404 plus
+// 380 and 381.
 const (
-	goldenBootstrapDefinitionsDigest = "bc3bf976d33fdba3e1c4d9e8f12c39023279749b4cc631696f2c2f2d2a1a90db"
-	goldenBootstrapDefinitionsCount  = 404
+	goldenBootstrapDefinitionsDigest = "c424594db1475b3432b4738e4aa5f2b0dc7bf58e2f6f6b099dbedfcfd929c6c9"
+	goldenBootstrapDefinitionsCount  = 406
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

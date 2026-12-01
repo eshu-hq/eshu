@@ -32,6 +32,68 @@ const supplyChainImpactFanOutReadTimeout = 10 * time.Second
 // read transaction, so a pooled connection never carries it away.
 const setSupplyChainImpactFanOutReadTimeoutQuery = `SELECT set_config('statement_timeout', $1, true)`
 
+// holderDirectLooseIndexScanCTEs defines the WITH RECURSIVE loose index scan
+// CTEs for the cve_id and advisory_id holder-lookup arms (#10643). Each arm
+// jumps directly to each distinct (scope_id, generation_id) pair via Index
+// Only Scan on supply_chain_impact_finding_supports_cve_scope_gen_idx (migration
+// 380) and _advisory_scope_gen_idx (migration 381), instead of scanning every
+// support row of a hot CVE or advisory. Shared by FindSupplyChainImpactHoldersQuery
+// and FindSupplyChainImpactHolderOpenKeyRangeQuery so direct-arm semantics stay
+// single-sourced.
+const holderDirectLooseIndexScanCTEs = `
+WITH RECURSIVE
+lookup_ids(id) AS MATERIALIZED (
+    SELECT DISTINCT id FROM unnest($1::text[]) AS t(id) WHERE id <> ''
+),
+cve_pairs(cve_id, scope_id, generation_id) AS (
+    SELECT first_row.cve_id, first_row.scope_id, first_row.generation_id
+    FROM lookup_ids AS k
+    CROSS JOIN LATERAL (
+        SELECT s.cve_id, s.scope_id, s.generation_id
+        FROM supply_chain_impact_finding_supports AS s
+        WHERE s.cve_id <> ''
+          AND s.cve_id = k.id
+        ORDER BY s.cve_id, s.scope_id, s.generation_id
+        LIMIT 1
+    ) AS first_row
+    UNION ALL
+    SELECT next_row.cve_id, next_row.scope_id, next_row.generation_id
+    FROM cve_pairs AS prev
+    CROSS JOIN LATERAL (
+        SELECT s.cve_id, s.scope_id, s.generation_id
+        FROM supply_chain_impact_finding_supports AS s
+        WHERE s.cve_id <> ''
+          AND s.cve_id = prev.cve_id
+          AND (s.scope_id, s.generation_id) > (prev.scope_id, prev.generation_id)
+        ORDER BY s.cve_id, s.scope_id, s.generation_id
+        LIMIT 1
+    ) AS next_row
+),
+advisory_pairs(advisory_id, scope_id, generation_id) AS (
+    SELECT first_row.advisory_id, first_row.scope_id, first_row.generation_id
+    FROM lookup_ids AS k
+    CROSS JOIN LATERAL (
+        SELECT s.advisory_id, s.scope_id, s.generation_id
+        FROM supply_chain_impact_finding_supports AS s
+        WHERE s.advisory_id <> ''
+          AND s.advisory_id = k.id
+        ORDER BY s.advisory_id, s.scope_id, s.generation_id
+        LIMIT 1
+    ) AS first_row
+    UNION ALL
+    SELECT next_row.advisory_id, next_row.scope_id, next_row.generation_id
+    FROM advisory_pairs AS prev
+    CROSS JOIN LATERAL (
+        SELECT s.advisory_id, s.scope_id, s.generation_id
+        FROM supply_chain_impact_finding_supports AS s
+        WHERE s.advisory_id <> ''
+          AND s.advisory_id = prev.advisory_id
+          AND (s.scope_id, s.generation_id) > (prev.scope_id, prev.generation_id)
+        ORDER BY s.advisory_id, s.scope_id, s.generation_id
+        LIMIT 1
+    ) AS next_row
+),`
+
 // FindSupplyChainImpactHoldersQuery returns the scopes that hold an active
 // finding support matching any of the given lookup ids, other than the asking
 // scope. A support matches on its cve_id, its advisory_id, or its stored
@@ -39,34 +101,26 @@ const setSupplyChainImpactFanOutReadTimeoutQuery = `SELECT set_config('statement
 // no replacement row names, and holders keyed by those ids — a dropped
 // member's fallback singleton, an advisory-keyed GHSA-only row, a holder
 // whose deciding record names the fragment — are reachable only through the
-// second and third arms. The three arms UNION (scope_id, generation_id)
-// pairs inside one MATERIALIZED candidate set (#10564 H3) instead of ORing
-// in one WHERE clause: the OR shape let the planner pick a scope nested loop
-// and never touched the advisory and group-members indexes, while
-// materialization puts the members arm on its GIN bitmap and deduplicates
-// pairs before the heap-heavy join. One join of the pair set against the
-// scope's active generation then drops rows left behind by superseded
-// generations. The statement reads the per-support table (#11197): the table
-// holds live finding facts only, so no tombstone predicate applies. Each arm
-// reads its own index (supply_chain_impact_finding_supports_cve_idx and
-// _advisory_idx, partial on the non-empty id, and the _members_idx and
-// _tokens_idx GINs on the payload), so the partial arms carry the literal
-// predicate <> ” that proves the partial index under a generic plan; the
-// store drops blank lookup ids, so the predicate never changes an answer. The
-// operator suppression scope is a holder like any other: its copies are
-// ordinary supports that carry cve_id. Exported for plan-shape proofs:
-// EXPLAIN tests concatenate it instead of hand-copying it.
-const FindSupplyChainImpactHoldersQuery = `
-WITH candidates AS MATERIALIZED (
-    SELECT support.scope_id, support.generation_id
-    FROM supply_chain_impact_finding_supports AS support
-    WHERE support.cve_id <> ''
-      AND support.cve_id = ANY($1::text[])
+// second and third arms. The cve_id and advisory_id arms run through
+// WITH RECURSIVE loose index scans over
+// supply_chain_impact_finding_supports_cve_scope_gen_idx (migration 380) and
+// _advisory_scope_gen_idx (migration 381) (#10643), jumping directly between
+// distinct (scope_id, generation_id) pairs via Index Only Scan. The three arms
+// UNION (scope_id, generation_id) pairs inside one MATERIALIZED candidate set
+// (#10564 H3) so the members arm stays on its GIN bitmap (_members_idx) and
+// deduplicates pairs before the active-generation join. One join of the pair
+// set against the scope's active generation then drops rows left behind by
+// superseded generations. The statement reads the per-support table (#11197):
+// the table holds live finding facts only, so no tombstone predicate applies.
+// The partial arms carry the literal predicate <> ” that proves the partial
+// index under a generic plan; the store drops blank lookup ids, so the
+// predicate never changes an answer. Exported for plan-shape proofs: EXPLAIN
+// tests concatenate it instead of hand-copying it.
+const FindSupplyChainImpactHoldersQuery = holderDirectLooseIndexScanCTEs + `
+candidates AS MATERIALIZED (
+    SELECT scope_id, generation_id FROM cve_pairs
     UNION
-    SELECT support.scope_id, support.generation_id
-    FROM supply_chain_impact_finding_supports AS support
-    WHERE support.advisory_id <> ''
-      AND support.advisory_id = ANY($1::text[])
+    SELECT scope_id, generation_id FROM advisory_pairs
     UNION
     SELECT support.scope_id, support.generation_id
     FROM supply_chain_impact_finding_supports AS support

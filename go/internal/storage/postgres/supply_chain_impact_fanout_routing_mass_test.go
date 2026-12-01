@@ -83,11 +83,21 @@ func TestHolderRoutingMassQueryBoundsMemberArm(t *testing.T) {
 	if got := strings.Count(q, "LIMIT "+strconv.FormatInt(int64(supplychaincore.HolderMassProbeFillToCapRows)+1, 10)); got != 1 {
 		t.Fatalf("routing-mass count carries %d probe-cost member fetches, want 1 (LIMIT 101):\n%s", got, q)
 	}
-	// The bound reads 7 times: the LEAST total, two direct comparisons,
+	// The bound reads 8 times: the LEAST total, two direct comparisons,
 	// two direct CASE saturation values, the member CASE saturation value,
-	// and the already-hot short-circuit.
-	if got := strings.Count(q, boundDigits); got != 7 {
-		t.Fatalf("routing-mass count carries the bound %d times, want 7 (LEAST total, two direct comparisons, two direct saturation values, one member saturation value, already-hot short-circuit)", got)
+	// and both already-hot short-circuit WHERE predicates (adv and m3).
+	if got := strings.Count(q, boundDigits); got != 8 {
+		t.Fatalf("routing-mass count carries the bound %d times, want 8 (LEAST total, two direct comparisons, two direct saturation values, one member saturation value, two already-hot short-circuits)", got)
+	}
+	for _, want := range []string{
+		"WHERE COALESCE(cve.mass, 0) < " + boundDigits,
+		"WHERE (COALESCE(cve.mass, 0) + COALESCE(adv.mass, 0)) < " + boundDigits,
+		") AS adv ON TRUE",
+		") AS m3 ON TRUE",
+	} {
+		if !strings.Contains(q, want) {
+			t.Fatalf("routing-mass count lost short-circuit clause %q:\n%s", want, q)
+		}
 	}
 	for _, banned := range []string{"fact_records", "is_tombstone"} {
 		if strings.Contains(q, banned) {
@@ -97,10 +107,10 @@ func TestHolderRoutingMassQueryBoundsMemberArm(t *testing.T) {
 }
 
 // TestHolderRoutingMassBoundIsSingleSourced fails a duplicated bound
-// literal: the template carries 11 %d verbs (LEAST total, three per-arm
-// threshold/saturation/LIMIT triples, already-hot short-circuit), and every
-// bound flows from supplychaincore.HolderKeyRangeMassGate (direct arms) or
-// supplychaincore.HolderMassProbeFillToCapRows (member arm).
+// literal: the template carries 12 %d verbs (LEAST total, three per-arm
+// threshold/saturation/LIMIT triples, two already-hot short-circuits), and
+// every bound flows from supplychaincore.HolderKeyRangeMassGate (direct arms)
+// or supplychaincore.HolderMassProbeFillToCapRows (member arm).
 func TestHolderRoutingMassBoundIsSingleSourced(t *testing.T) {
 	t.Parallel()
 
@@ -128,8 +138,8 @@ func TestHolderRoutingMassBoundIsSingleSourced(t *testing.T) {
 	if end := strings.Index(template, "`"); end > 0 {
 		template = template[:end]
 	}
-	if got := strings.Count(template, "%d"); got != 11 {
-		t.Fatalf("holder-mass template carries %d %%d verbs, want 11 (LEAST total, three per-arm triples, already-hot short-circuit): a hardcoded literal bypasses the single sources", got)
+	if got := strings.Count(template, "%d"); got != 12 {
+		t.Fatalf("holder-mass template carries %d %%d verbs, want 12 (LEAST total, three per-arm triples, two already-hot short-circuits): a hardcoded literal bypasses the single sources", got)
 	}
 }
 

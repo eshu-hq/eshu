@@ -9,129 +9,72 @@ import (
 	"testing"
 )
 
-// holderArmSegments returns the text of each child of the plan's Append node:
-// one segment per key-range arm. A child is a line at the Append line's indent
-// plus six, with its deeper lines.
-func holderArmSegments(plan string) []string {
-	lines := strings.Split(plan, "\n")
-	indent := func(s string) int { return len(s) - len(strings.TrimLeft(s, " ")) }
-	var segments []string
-	appendIndent := -1
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		switch {
-		case appendIndent < 0:
-			if strings.HasPrefix(trimmed, "->  Append") {
-				appendIndent = indent(line)
-			}
-		case trimmed != "" && indent(line) <= appendIndent:
-			return segments
-		case strings.HasPrefix(trimmed, "->") && indent(line) == appendIndent+6:
-			segments = append(segments, line)
-		case len(segments) > 0:
-			segments[len(segments)-1] += "\n" + line
-		}
-	}
-	return segments
-}
-
-// holderKeyRangeArms are the three arms of the key-range statements on the
-// supports table, in plan order: the lookup expression each reads and the index
-// that keys it. The cve and advisory arms carry both fact_id bounds in their
-// Index Cond (lower only on the open statement); the foreign-member token arm
-// reads the token GIN with the && overlap and no fact_id bound, because the
-// token's bucket, not the key range, partitions the foreign rows over the
-// statements (#10643).
-var holderKeyRangeArms = []struct {
-	name, expr, index string
-	bounded           bool
-}{
-	{"cve_id", "cve_id = ANY", holderCveIdx, true},
-	{"advisory_id", "advisory_id = ANY", holderAdvisoryIdx, true},
-	{"token", "eshu_sci_foreign_member_tokens_v4(fact_id, payload) &&", holderTokensIdx, false},
-}
-
-// holderKeyRangePlanViolation returns why plan is not the key-range shape of the
-// supports table, or "" when it is: no sequential or primary-key scan of the
-// table, each arm on its named index with its lookup expression and both
-// fact_id bounds in one Index Cond line (lower only when open), no bound or
-// lookup expression pushed into a Filter, and no fact_id bound on the token arm.
+// holderKeyRangePlanViolation returns why plan is not the #10643 key-range
+// shape on the supports table, or "" when it is:
+//   - No sequential or primary-key scan of the supports table.
+//   - Bounded statement (open=false): token-bucket only — reads holderTokensIdx
+//     with the foreign-member token overlap in Index Cond, no fact_id bound, and
+//     no cve_id/advisory_id scan.
+//   - Open statement (open=true): runs WITH RECURSIVE loose index scans once on
+//     holderCveScopeGenIdx and holderAdvisoryScopeGenIdx (both Index Only Scan)
+//     plus holderTokensIdx with the foreign-member token overlap in Index Cond
+//     and no fact_id bound.
 func holderKeyRangePlanViolation(plan string, open bool) string {
 	for _, banned := range []string{"Seq Scan on " + holderSupportsTbl, holderSupportsTbl + "_pkey"} {
 		if strings.Contains(plan, banned) {
 			return fmt.Sprintf("plan reads %q", banned)
 		}
 	}
-	segments := holderArmSegments(plan)
-	if len(segments) != len(holderKeyRangeArms) {
-		return fmt.Sprintf("plan has %d key-range arms under Append, want %d (cve_id, advisory_id, token)", len(segments), len(holderKeyRangeArms))
+	if !strings.Contains(plan, holderTokensIdx) {
+		return fmt.Sprintf("token arm does not read %s", holderTokensIdx)
 	}
-	for i, segment := range segments {
-		arm := holderKeyRangeArms[i]
-		if !strings.Contains(segment, arm.index) {
-			return fmt.Sprintf("%s arm does not read %s", arm.name, arm.index)
+	tokenExpr := "eshu_sci_foreign_member_tokens_v4(fact_id, payload) &&"
+	tokenKeyed := false
+	for _, line := range strings.Split(plan, "\n") {
+		cond := strings.TrimSpace(line)
+		if strings.HasPrefix(cond, "Filter:") && strings.Contains(cond, tokenExpr) {
+			return "token arm: the lookup expression is a heap filter, not an index condition"
 		}
-		keyed := false
-		for _, line := range strings.Split(segment, "\n") {
-			cond := strings.TrimSpace(line)
-			if strings.HasPrefix(cond, "Filter:") && (strings.Contains(cond, "fact_id") || strings.Contains(cond, arm.expr)) {
-				return fmt.Sprintf("%s arm: the lookup expression or fact_id bounds are a heap filter, not an index condition", arm.name)
+		if strings.HasPrefix(cond, "Index Cond:") && strings.Contains(cond, tokenExpr) {
+			if strings.Contains(cond, "fact_id >=") || strings.Contains(cond, "fact_id <") {
+				return "token arm: the Index Cond carries a fact_id bound the token arm must not have"
 			}
-			if !strings.HasPrefix(cond, "Index Cond:") || !strings.Contains(cond, arm.expr) {
-				continue
-			}
-			bounds := strings.Contains(cond, "fact_id >=") && strings.Contains(cond, "fact_id <")
-			if open {
-				if strings.Contains(cond, "fact_id <") {
-					return fmt.Sprintf("%s arm: the open statement's Index Cond carries an upper fact_id bound", arm.name)
-				}
-				bounds = strings.Contains(cond, "fact_id >=")
-			}
-			if !arm.bounded && strings.Contains(cond, "fact_id >=") {
-				return fmt.Sprintf("%s arm: the Index Cond carries a fact_id bound the token arm must not have", arm.name)
-			}
-			if bounds || !arm.bounded {
-				keyed = true
-			}
+			tokenKeyed = true
 		}
-		if !keyed && arm.bounded {
-			want := "both fact_id bounds"
-			if open {
-				want = "the lower fact_id bound"
-			}
-			return fmt.Sprintf("%s arm: no Index Cond line holds %s together with %s", arm.name, arm.expr, want)
+	}
+	if !tokenKeyed {
+		return fmt.Sprintf("token arm: no Index Cond line holds %s", tokenExpr)
+	}
+	if !open {
+		if strings.Contains(plan, "Recursive Union") {
+			return "bounded token-only statement unexpectedly runs Recursive Union"
 		}
-		if !keyed {
-			return fmt.Sprintf("%s arm: no Index Cond line holds %s", arm.name, arm.expr)
+		return ""
+	}
+	if strings.Count(plan, "Recursive Union") < 2 {
+		return "open statement does not run both WITH RECURSIVE loose index scans (want 2 Recursive Union nodes)"
+	}
+	for _, idx := range []string{holderCveScopeGenIdx, holderAdvisoryScopeGenIdx} {
+		if !strings.Contains(plan, "Index Only Scan using "+idx) {
+			return fmt.Sprintf("open statement does not run Index Only Scan using %s", idx)
 		}
 	}
 	return ""
 }
 
-const holderPlanHead = `Unique
-  CTE candidates
-    ->  HashAggregate
-          ->  Append
-`
-
-// holderPlanArm renders one Append child in the shape PostgreSQL prints for an
-// Index Scan, with the given Index Cond (and Filter when set).
-func holderPlanArm(index, cond, filter string) string {
-	out := "                ->  Index Scan using " + index + " on supply_chain_impact_finding_supports support\n" +
-		"                      Index Cond: (" + cond + ")\n"
-	if filter != "" {
-		out += "                      Filter: (" + filter + ")\n"
+// holderLooseIndexScanPlanViolation returns why plan does not run WITH RECURSIVE
+// loose index scans via Index Only Scan on both covering scope_gen indexes.
+func holderLooseIndexScanPlanViolation(plan string) string {
+	if strings.Count(plan, "Recursive Union") < 2 {
+		return "plan does not run both WITH RECURSIVE loose index scans (want 2 Recursive Union nodes)"
 	}
-	return out
+	for _, idx := range []string{holderCveScopeGenIdx, holderAdvisoryScopeGenIdx} {
+		if !strings.Contains(plan, "Index Only Scan using "+idx) {
+			return fmt.Sprintf("plan does not run Index Only Scan using %s", idx)
+		}
+	}
+	return ""
 }
-
-const (
-	holderCveBounded = "cve_id = ANY ('{x}'::text[])) AND (fact_id >= 'a'::text) AND (fact_id < 'b'::text"
-	holderAdvBounded = "advisory_id = ANY ('{x}'::text[])) AND (fact_id >= 'a'::text) AND (fact_id < 'b'::text"
-	holderCveOpen    = "cve_id = ANY ('{x}'::text[])) AND (fact_id >= 'a'::text"
-	holderAdvOpen    = "advisory_id = ANY ('{x}'::text[])) AND (fact_id >= 'a'::text"
-	holderTokenCond  = "eshu_sci_foreign_member_tokens_v4(fact_id, payload) && '{1:x}'::text[]"
-)
 
 // TestHolderKeyRangePlanViolationShapes seeds the plan-shape assertion with the
 // good plans (green) and the bad ones (red), so the live plan test cannot pass
@@ -139,14 +82,25 @@ const (
 func TestHolderKeyRangePlanViolationShapes(t *testing.T) {
 	t.Parallel()
 
-	good := holderPlanHead +
-		holderPlanArm(holderCveIdx, holderCveBounded, "") +
-		holderPlanArm(holderAdvisoryIdx, holderAdvBounded, "") +
-		holderPlanArm(holderTokensIdx, holderTokenCond, "")
-	goodOpen := holderPlanHead +
-		holderPlanArm(holderCveIdx, holderCveOpen, "") +
-		holderPlanArm(holderAdvisoryIdx, holderAdvOpen, "") +
-		holderPlanArm(holderTokensIdx, holderTokenCond, "")
+	tokenOnly := `Unique
+  CTE candidates
+    ->  Bitmap Heap Scan on supply_chain_impact_finding_supports support
+          ->  Bitmap Index Scan on supply_chain_impact_finding_supports_tokens_idx
+                Index Cond: (eshu_sci_foreign_member_tokens_v4(fact_id, payload) && '{1:x}'::text[])
+`
+	openGood := `Unique
+  CTE cve_pairs
+    ->  Recursive Union
+          ->  Index Only Scan using supply_chain_impact_finding_supports_cve_scope_gen_idx on supply_chain_impact_finding_supports s
+          ->  Index Only Scan using supply_chain_impact_finding_supports_cve_scope_gen_idx on supply_chain_impact_finding_supports s_1
+  CTE advisory_pairs
+    ->  Recursive Union
+          ->  Index Only Scan using supply_chain_impact_finding_supports_advisory_scope_gen_idx on supply_chain_impact_finding_supports s_2
+          ->  Index Only Scan using supply_chain_impact_finding_supports_advisory_scope_gen_idx on supply_chain_impact_finding_supports s_3
+  CTE candidates
+    ->  Bitmap Index Scan on supply_chain_impact_finding_supports_tokens_idx
+          Index Cond: (eshu_sci_foreign_member_tokens_v4(fact_id, payload) && '{16:x}'::text[])
+`
 
 	tests := []struct {
 		name string
@@ -154,34 +108,15 @@ func TestHolderKeyRangePlanViolationShapes(t *testing.T) {
 		open bool
 		want string
 	}{
-		{"bounded green", good, false, ""},
-		{"open green", goodOpen, true, ""},
-		{"upper bound in a filter", holderPlanHead +
-			holderPlanArm(holderCveIdx, "cve_id = ANY ('{x}'::text[])) AND (fact_id >= 'a'::text", "fact_id < 'b'::text") +
-			holderPlanArm(holderAdvisoryIdx, holderAdvBounded, "") +
-			holderPlanArm(holderTokensIdx, holderTokenCond, ""), false, "heap filter"},
-		{"lookup expression in a filter", holderPlanHead +
-			holderPlanArm(holderCveIdx, "fact_id >= 'a'::text) AND (fact_id < 'b'::text", "cve_id = ANY ('{x}'::text[])") +
-			holderPlanArm(holderAdvisoryIdx, holderAdvBounded, "") +
-			holderPlanArm(holderTokensIdx, holderTokenCond, ""), false, "heap filter"},
-		{"open statement with an upper bound", good, true, "upper fact_id bound"},
-		{"bounded statement with only a lower bound", goodOpen, false, "no Index Cond line holds"},
-		{"fact_id bound on the token arm", holderPlanHead +
-			holderPlanArm(holderCveIdx, holderCveBounded, "") +
-			holderPlanArm(holderAdvisoryIdx, holderAdvBounded, "") +
-			holderPlanArm(holderTokensIdx, holderTokenCond+") AND (fact_id >= 'a'::text", ""), false, "token arm must not have"},
-		{"cve arm on the wrong index", holderPlanHead +
-			holderPlanArm(holderAdvisoryIdx, holderCveBounded, "") +
-			holderPlanArm(holderAdvisoryIdx, holderAdvBounded, "") +
-			holderPlanArm(holderTokensIdx, holderTokenCond, ""), false, "cve_id arm does not read"},
-		{"primary-key scan", holderPlanHead +
-			holderPlanArm(holderSupportsTbl+"_pkey", holderCveBounded, "") +
-			holderPlanArm(holderAdvisoryIdx, holderAdvBounded, "") +
-			holderPlanArm(holderTokensIdx, holderTokenCond, ""), false, "_pkey"},
-		{"sequential scan", good + "                ->  Seq Scan on " + holderSupportsTbl + " support\n", false, "Seq Scan"},
-		{"missing token arm", holderPlanHead +
-			holderPlanArm(holderCveIdx, holderCveBounded, "") +
-			holderPlanArm(holderAdvisoryIdx, holderAdvBounded, ""), false, "2 key-range arms"},
+		{"bounded token-only green", tokenOnly, false, ""},
+		{"open loose-scan+token green", openGood, true, ""},
+		{"bounded with recursive union rejected", openGood, false, "unexpectedly runs Recursive Union"},
+		{"open missing recursive union", tokenOnly, true, "want 2 Recursive Union"},
+		{"open missing cve Index Only Scan", strings.ReplaceAll(openGood, "Index Only Scan using "+holderCveScopeGenIdx, "Index Scan using "+holderCveIdx), true, "Index Only Scan using " + holderCveScopeGenIdx},
+		{"token arm in heap filter", strings.Replace(tokenOnly, "Index Cond:", "Filter:", 1), false, "heap filter"},
+		{"fact_id bound on token arm", strings.Replace(tokenOnly, "'{1:x}'::text[])", "'{1:x}'::text[]) AND (fact_id >= 'a'::text)", 1), false, "token arm must not have"},
+		{"primary-key scan", tokenOnly + "  ->  Index Scan using " + holderSupportsTbl + "_pkey\n", false, "_pkey"},
+		{"sequential scan", tokenOnly + "  ->  Seq Scan on " + holderSupportsTbl + " support\n", false, "Seq Scan"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

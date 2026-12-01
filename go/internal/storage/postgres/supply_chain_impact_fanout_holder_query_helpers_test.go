@@ -9,10 +9,11 @@ import (
 	"testing"
 )
 
-// holderCoveringCTEHead is the byte-prefix of the holder statement's MATERIALIZED
-// candidate set: the proofs that split the statement by parameter restriction pin
-// it so a change to the query shape fails them instead of skewing one side.
-const holderCoveringCTEHead = "WITH candidates AS MATERIALIZED ("
+// holderCoveringCTEHead is the byte-prefix of the holder statement's recursive
+// loose-index-scan CTE head: the proofs that split the statement by parameter
+// restriction pin it so a change to the query shape fails them instead of
+// skewing one side.
+const holderCoveringCTEHead = "WITH RECURSIVE\nlookup_ids(id) AS MATERIALIZED ("
 
 // holderQueryRunner is the QueryContext surface shared by *sql.DB and
 // *sql.Tx.
