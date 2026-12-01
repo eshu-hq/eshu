@@ -127,6 +127,9 @@ func TestSourceBackpressureConsultUsesClaimableSourceIndexAndMatchesLegacy(t *te
 	for _, src := range sources {
 		plan := explainOne(t, ctx, sqlConn, boundedSourceSignalQuery(), now, engageCutoff, releaseCutoff, src)
 		assertConsultIndexPlan(t, "bounded:"+src+" (unprepared)", plan)
+		if src == "git" || src == "reducer" || src == "unknown" {
+			assertScopeGenerationsNeverExecuted(t, "bounded:"+src+" (unprepared)", plan)
+		}
 	}
 
 	// 2. Live EXPLAIN plan assertions under SET LOCAL plan_cache_mode = force_generic_plan.
@@ -134,6 +137,9 @@ func TestSourceBackpressureConsultUsesClaimableSourceIndexAndMatchesLegacy(t *te
 	for _, src := range sources {
 		plan := explainForceGeneric(t, ctx, sqlConn, boundedSourceSignalQuery(), now, engageCutoff, releaseCutoff, src)
 		assertConsultIndexPlan(t, "bounded:"+src+" (force_generic_plan)", plan)
+		if src == "git" || src == "reducer" || src == "unknown" {
+			assertScopeGenerationsNeverExecuted(t, "bounded:"+src+" (force_generic_plan)", plan)
+		}
 	}
 
 	// 3. EXCEPT ALL row-set equivalence (both directions = 0 diffs) vs legacy query.
@@ -142,7 +148,9 @@ func TestSourceBackpressureConsultUsesClaimableSourceIndexAndMatchesLegacy(t *te
 		assertExceptAllZero(t, ctx, sqlConn, "bounded:"+src, legacySourceClaimableSignalQuery(true), boundedSourceSignalQuery(), now, engageCutoff, releaseCutoff, src)
 	}
 
-	// 4. Go store parity: grouped vs bounded signals match identically.
+	// 4. Go store parity: grouped vs bounded signals match identically, and the
+	// explicit literal payload source_system='unknown' row on sc-1 stays under
+	// 'unknown' (6h oldest age) instead of falling back to sc-1's scope source.
 	store := NewWorkflowControlStore(conn)
 	grouped, err := store.sourceClaimableSignals(ctx, cfg, now)
 	if err != nil {
@@ -151,6 +159,9 @@ func TestSourceBackpressureConsultUsesClaimableSourceIndexAndMatchesLegacy(t *te
 	bySource := make(map[string]workflow.SourceQueueSignal, len(grouped))
 	for _, sig := range grouped {
 		bySource[sig.SourceSystem] = sig
+	}
+	if got := bySource["unknown"].OldestClaimableAge; got != 6*time.Hour {
+		t.Fatalf("unknown oldest claimable age = %s, want 6h from explicit payload='unknown' row on sc-1", got)
 	}
 	for _, src := range append(append([]string(nil), sources...), "nonexistent-source") {
 		bounded, err := store.sourceClaimableSignalForSource(ctx, cfg, src, now)
@@ -173,6 +184,18 @@ func TestSourceBackpressureConsultUsesClaimableSourceIndexAndMatchesLegacy(t *te
 	}
 	assertConsultIndexPlan(t, "grouped (un-analyzed)", explainOne(t, ctx, sqlConn, sourceClaimableSignalQuery, now, engageCutoff, releaseCutoff))
 	assertConsultIndexPlan(t, "bounded:vulnerability_intelligence (un-analyzed)", explainOne(t, ctx, sqlConn, boundedSourceSignalQuery(), now, engageCutoff, releaseCutoff, "vulnerability_intelligence"))
+
+	// 6. When all candidate work rows are on active generations, the guarded
+	// gen_check lateral never probes scope_generations on either grouped or bounded.
+	if _, err := conn.ExecContext(ctx, "DELETE FROM fact_work_items WHERE work_item_id LIKE 'edge-%'"); err != nil {
+		t.Fatalf("delete edge-generation rows: %v", err)
+	}
+	groupedActiveOnly := explainOne(t, ctx, sqlConn, sourceClaimableSignalQuery, now, engageCutoff, releaseCutoff)
+	assertConsultIndexPlan(t, "grouped (active-only)", groupedActiveOnly)
+	assertScopeGenerationsNeverExecuted(t, "grouped (active-only)", groupedActiveOnly)
+	vulnActiveOnly := explainOne(t, ctx, sqlConn, boundedSourceSignalQuery(), now, engageCutoff, releaseCutoff, "vulnerability_intelligence")
+	assertConsultIndexPlan(t, "bounded:vulnerability_intelligence (active-only)", vulnActiveOnly)
+	assertScopeGenerationsNeverExecuted(t, "bounded:vulnerability_intelligence (active-only)", vulnActiveOnly)
 }
 
 func assertConsultIndexPlan(t *testing.T, label, plan string) {
@@ -191,6 +214,45 @@ func assertConsultIndexPlan(t *testing.T, label, plan string) {
 		if strings.Contains(plan, banned) {
 			t.Fatalf("%s: plan used banned scan %q:\n%s", label, banned, plan)
 		}
+	}
+	assertCandidateScopesUsesPkeyAny(t, label, plan)
+}
+
+func assertCandidateScopesUsesPkeyAny(t *testing.T, label, plan string) {
+	t.Helper()
+	_, after, found := strings.Cut(plan, "CTE candidate_scopes")
+	if !found {
+		t.Fatalf("%s: plan missing CTE candidate_scopes:\n%s", label, plan)
+	}
+	section := after
+	if next, _, hasNext := strings.Cut(after, "CTE active_work_scopes"); hasNext {
+		section = next
+	}
+	if !strings.Contains(section, "ingestion_scopes_pkey") || !strings.Contains(section, "= ANY") {
+		t.Fatalf("%s: CTE candidate_scopes did not use ingestion_scopes_pkey with = ANY:\n%s", label, section)
+	}
+}
+
+func assertScopeGenerationsNeverExecuted(t *testing.T, label, plan string) {
+	t.Helper()
+	lines := strings.Split(plan, "\n")
+	sawScopeGenerations := false
+	for i, line := range lines {
+		if !strings.Contains(line, "scope_generations") {
+			continue
+		}
+		sawScopeGenerations = true
+		if strings.Contains(line, "never executed") {
+			continue
+		}
+		// PG18 also reports Index Searches: 0 on the line following an unexecuted index scan.
+		if i+1 < len(lines) && strings.Contains(lines[i+1], "Index Searches: 0") {
+			continue
+		}
+		t.Fatalf("%s: scope_generations node executed despite all candidate rows being on active generations:\nline: %s\nplan:\n%s", label, line, plan)
+	}
+	if !sawScopeGenerations {
+		t.Fatalf("%s: plan never mentions scope_generations (gen_check lateral missing):\n%s", label, plan)
 	}
 }
 
@@ -358,6 +420,21 @@ CROSS JOIN LATERAL (
   END AS sid
 ) AS s`, now); err != nil {
 		t.Fatalf("seed active rows: %v", err)
+	}
+	// Explicit literal payload source_system='unknown' under a 'vulnerability_intelligence'
+	// scope: must attribute to 'unknown' (never falling back to scope.source_system).
+	if _, err := conn.ExecContext(ctx, `
+INSERT INTO fact_work_items (
+  work_item_id, scope_id, generation_id, stage, domain, conflict_domain,
+  status, attempt_count, payload, created_at, updated_at
+)
+VALUES (
+  'act-explicit-unknown-vuln', 'sc-1', 'gen-act-1', 'reducer',
+  'supply_chain_impact', 'scope', 'pending', 0,
+  jsonb_build_object('entity_key', 'explicit-unknown-vuln', 'source_system', 'unknown'),
+  $1::timestamptz - interval '6 hours', $1::timestamptz
+)`, now); err != nil {
+		t.Fatalf("seed explicit unknown payload row: %v", err)
 	}
 	// Edge generations: superseded older (excluded), newer pending (included), null-active superseded (excluded), null-active pending (included).
 	if _, err := conn.ExecContext(ctx, `
