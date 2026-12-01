@@ -15,6 +15,11 @@
 -- join), written by a temporary dump test that ran the derivation in this
 -- tree; the candidate CTE and everything after it are still the frozen
 -- pre-#10916 bytes with the rejoin intact.
+-- #11891 re-derivation: source_heads before the candidate CTE follows the
+-- shipped admitted-representative filter (same_rn = 1, projector_ok,
+-- semantic_ok, not live-fenced) so oldUpstream matches newUpstream byte for
+-- byte and the differential still isolates only the #10916 rejoin removal;
+-- the candidate CTE and everything after it keep the frozen pre-#10916 bytes.
 
 
 WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_source, acceptance_unit_prefix) AS (
@@ -350,9 +355,11 @@ reps AS MATERIALIZED (
 -- subquery, which was the #3624 O(N^2) per-candidate re-scan and is removed.
 -- The live-lease fence below it reads the once-per-claim live_fence_keys
 -- set (#10630 step 2) instead of re-probing fact_work_items per row.
--- source_heads: unchanged in shape from the pre-rewrite query (cheap; one
--- row_number() pass over reps), kept as its own CTE so the planner does not
--- re-inline it into candidate.
+-- source_heads (#11891): filter to admitted representatives (same_rn = 1,
+-- projector_ok, semantic_ok, not live-fenced) so a shadowed or live-fenced
+-- oldest row never strips reducer_source_fair_rank = 0 from its
+-- (domain, reducer_source_system) pair; kept materialized so the planner does
+-- not re-inline it into candidate.
 source_heads AS MATERIALIZED (
     SELECT work_item_id
     FROM (
@@ -363,6 +370,15 @@ source_heads AS MATERIALIZED (
                 ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC
             ) AS src_rn
         FROM reps
+        WHERE reps.same_rn = 1
+          AND reps.projector_ok
+          AND reps.semantic_ok
+          AND NOT EXISTS (
+              SELECT 1
+              FROM live_fence_keys
+              WHERE live_fence_keys.conflict_domain = reps.conflict_domain
+                AND live_fence_keys.ckey = reps.ckey
+          )
     ) sh
     WHERE sh.src_rn = 1
 ),

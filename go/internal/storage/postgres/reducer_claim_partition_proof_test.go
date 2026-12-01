@@ -255,7 +255,7 @@ func TestPartitionPredicateBelongsOnSnapshotSide(t *testing.T) {
 		t.Fatalf("PK join to the snapshot candidate side appears %d times, want exactly 2 "+
 			"(both arms must lock through ordered_candidate or a lane predicate will not partition them)", got)
 	}
-	if got := strings.Count(uncommented, "reps.same_rn = 1"); got != 1 {
-		t.Fatalf("representative fence reps.same_rn = 1 appears %d times, want exactly 1", got)
+	if got := strings.Count(uncommented, "reps.same_rn = 1"); got != 2 {
+		t.Fatalf("representative fence reps.same_rn = 1 appears %d times, want exactly 2 (source_heads per #11891 and candidate)", got)
 	}
 }

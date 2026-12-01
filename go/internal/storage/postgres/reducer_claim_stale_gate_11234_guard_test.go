@@ -38,11 +38,15 @@ import (
 // nothing else outside the gate changes. Both digests move again for #11875:
 // enrolling completion_wake_lock_contention in nonCountingReducerRetryFailureClasses
 // adds its predicate to reducerClaimAttemptCountCaseSQL in both claim statements.
+// The batch and funnel digests move for #11891: filtering source_heads to
+// admitted representatives updates reducerClaimBatchRepresentativeCTEs(),
+// which both claimReducerWorkBatchQuery and reducerClaimBatchFunnelQuery
+// compose; the single-claim statement is untouched.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "bf6cbc7fe31aa662496ccd846aa22c79bfbb7004df9424ccde54812714adc5cd"
+	staleGate11234BaseBatchSHA  = "f1ed2a2de59cbea7a7d28c3af90f9aca67f0eb017b80bd22099c9f0d1c98ca0e"
 	staleGate11234BaseSingleSHA = "650d64656ae3e2d5ef8fd160614fcf43d804d5bd9ac08ff55f601daeefde052f"
-	staleGate11234BaseFunnelSHA = "53bf5acdcabd4b6d3cf77e343c3638de3b7fb3066ed02c8829df49258369597f"
+	staleGate11234BaseFunnelSHA = "946bd74030b1d17fcce102f05760d10b5f36656aa23c2f7941ce7a274f8f969c"
 )
 
 func staleGate11234Digest(s string) string {

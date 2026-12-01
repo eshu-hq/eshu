@@ -70,6 +70,10 @@ TABLE = {
         "go/internal/storage/postgres/reducer_queue_batch_rank_once_diff_live_test.go": (
             "TestClaimBatchRankOnceRewriteMatchesPreRewriteCandidateSetAndOrder",
         ),
+        "go/internal/storage/postgres/reducer_queue_batch_source_heads_live_test.go": (
+            "TestClaimBatchSourceHeadsSkipsShadowedAndFencedRepresentativesLive",
+            "TestClaimBatchSourceHeadsConcurrentContentionLive",
+        ),
         "go/internal/storage/postgres/reducer_queue_batch_wide_fail_live_test.go": (
             "TestFailBatchWideBlockingSetParksCleanlyLive",
             "TestFailBatchScaledAllWideParksCleanlyLive",
