@@ -46,9 +46,9 @@ func TestBuildWiringNilLoginClientDisablesLogin(t *testing.T) {
 	if wiring.GitHubLogin == nil || wiring.GitHubLogin.Service != nil {
 		t.Fatalf("GitHubLogin = %+v, want empty fail-closed handler (nil Service)", wiring.GitHubLogin)
 	}
-	logged := strings.ToLower(logBuf.String())
-	if !strings.Contains(logged, "oidc") || !strings.Contains(logged, "github") || !strings.Contains(logged, "login") {
-		t.Fatalf("wiring log = %q, want warns naming disabled oidc and github login", logBuf.String())
+	logged := logBuf.String()
+	if !strings.Contains(logged, "auth.oidc.login_client_missing") || !strings.Contains(logged, "auth.github.login_client_missing") {
+		t.Fatalf("wiring log = %q, want warns with exact disabled login event keys", logBuf.String())
 	}
 
 	wiring, err = BuildWiring(Deps{
