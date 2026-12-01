@@ -96,7 +96,7 @@ func TestConnectorExchangeAndFetchIdentity(t *testing.T) {
 		ClientSecret:     "client-secret",
 		RedirectURL:      "https://eshu.example.test/api/v0/auth/github/callback",
 		AllowedOrgs:      []string{"eshu-hq"},
-	})
+	}, testLoginHTTPClient())
 	if err != nil {
 		t.Fatalf("NewGitHubConnector() error = %v", err)
 	}
@@ -190,7 +190,7 @@ func TestConnectorPaginatesOrgMembershipsAllowedOrgOnPageTwo(t *testing.T) {
 		ClientSecret: "client-secret",
 		RedirectURL:  "https://eshu.example.test/callback",
 		AllowedOrgs:  []string{"eshu-hq"},
-	})
+	}, testLoginHTTPClient())
 	if err != nil {
 		t.Fatalf("NewGitHubConnector() error = %v", err)
 	}
@@ -226,7 +226,7 @@ func TestConnectorExchangeSurfacesGitHubErrorResponse(t *testing.T) {
 		ClientSecret: "client-secret",
 		RedirectURL:  "https://eshu.example.test/callback",
 		AllowedOrgs:  []string{"eshu-hq"},
-	})
+	}, testLoginHTTPClient())
 	if err != nil {
 		t.Fatalf("NewGitHubConnector() error = %v", err)
 	}
@@ -243,7 +243,7 @@ func TestNewGitHubConnectorRequiresClientSecret(t *testing.T) {
 		ClientID:    "client-id",
 		RedirectURL: "https://eshu.example.test/callback",
 		AllowedOrgs: []string{"eshu-hq"},
-	})
+	}, testLoginHTTPClient())
 	if err == nil {
 		t.Fatal("NewGitHubConnector() error = nil, want error when no client secret is configured")
 	}
@@ -267,7 +267,7 @@ func TestConnectorFetchIdentityRejectsNonOKStatus(t *testing.T) {
 		ClientSecret: "client-secret",
 		RedirectURL:  "https://eshu.example.test/callback",
 		AllowedOrgs:  []string{"eshu-hq"},
-	})
+	}, testLoginHTTPClient())
 	if err != nil {
 		t.Fatalf("NewGitHubConnector() error = %v", err)
 	}

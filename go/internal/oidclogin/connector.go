@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 
@@ -15,6 +16,7 @@ import (
 )
 
 type oidcConnector struct {
+	client       *http.Client
 	oauth2Config oauth2.Config
 	verifier     *oidc.IDTokenVerifier
 	subjectClaim string
@@ -23,8 +25,15 @@ type oidcConnector struct {
 }
 
 // NewOIDCConnector constructs a connector backed by provider discovery and
-// JWKS verification.
-func NewOIDCConnector(ctx context.Context, provider ProviderConfig) (Connector, error) {
+// JWKS verification. The login client carries every login egress leg:
+// discovery, the token exchange, and JWKS fetches during ID-token
+// verification (go-oidc binds the discovery client into its lazy remote
+// key set). It is used exactly as given; a nil client fails closed before
+// any secret read or network call, and http.DefaultClient is never used.
+func NewOIDCConnector(ctx context.Context, provider ProviderConfig, client *http.Client) (Connector, error) {
+	if client == nil {
+		return nil, errors.New("oidc login http client is required")
+	}
 	// A DB-backed provider (#4966) supplies its decrypted secret in-process
 	// via ProviderConfig.ClientSecret rather than a file path; prefer it when
 	// set. Env-file providers never populate ClientSecret, so this is a no-op
@@ -37,7 +46,7 @@ func NewOIDCConnector(ctx context.Context, provider ProviderConfig) (Connector, 
 			return nil, err
 		}
 	}
-	oidcProvider, err := oidc.NewProvider(ctx, provider.IssuerURL)
+	oidcProvider, err := oidc.NewProvider(oidc.ClientContext(ctx, client), provider.IssuerURL)
 	if err != nil {
 		return nil, fmt.Errorf("discover oidc provider: %w", err)
 	}
@@ -49,6 +58,7 @@ func NewOIDCConnector(ctx context.Context, provider ProviderConfig) (Connector, 
 		Scopes:       append([]string(nil), provider.Scopes...),
 	}
 	return &oidcConnector{
+		client:       client,
 		oauth2Config: oauth2Config,
 		verifier:     oidcProvider.Verifier(&oidc.Config{ClientID: provider.ClientID}),
 		subjectClaim: provider.SubjectClaim,
@@ -62,7 +72,7 @@ func (c *oidcConnector) AuthCodeURL(state string, nonce string) string {
 }
 
 func (c *oidcConnector) Exchange(ctx context.Context, code string) (TokenSet, error) {
-	token, err := c.oauth2Config.Exchange(ctx, code)
+	token, err := c.oauth2Config.Exchange(oidc.ClientContext(ctx, c.client), code)
 	if err != nil {
 		return TokenSet{}, fmt.Errorf("exchange authorization code: %w", err)
 	}

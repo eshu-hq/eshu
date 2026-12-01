@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strconv"
 	"time"
 
@@ -78,13 +79,16 @@ func coreOIDCLoginAdmission(service *oidclogin.Service) query.OIDCLoginAdmission
 }
 
 // newCoreOIDCLoginHandler builds the OIDC login handler. It returns nil when
-// neither a config file nor ESHU_AUTH_OIDC_ENABLED=true activates it.
+// neither a config file nor ESHU_AUTH_OIDC_ENABLED=true activates it, and
+// also when login is activated but no LoginHTTPClient is configured: OIDC
+// login then fails closed (503) instead of falling back to a default client.
 func newCoreOIDCLoginHandler(
 	getenv func(string) string,
 	database *sql.DB,
 	instruments *telemetry.Instruments,
 	providerSecretKeyring *secretcrypto.Keyring,
 	logger *slog.Logger,
+	loginClient *http.Client,
 ) (*query.OIDCLoginHandler, error) {
 	enabled := false
 	if rawEnabled := EnvOrEmpty(getenv, coreEnvAuthOIDCEnabled); rawEnabled != "" {
@@ -147,6 +151,15 @@ func newCoreOIDCLoginHandler(
 	}
 	config = normalized
 
+	if loginClient == nil {
+		if logger != nil {
+			logger.Warn(
+				"oidc login disabled: no login http client configured",
+				telemetry.EventAttr("auth.oidc.login_client_missing"),
+			)
+		}
+		return nil, nil
+	}
 	store := newCorePostgresOIDCStoreAdapter(database, instruments)
 	var serviceOptions []oidclogin.Option
 	if resolver := newCoreOIDCDBProviderResolver(database, providerSecretKeyring); resolver != nil {
@@ -156,7 +169,9 @@ func newCoreOIDCLoginHandler(
 		config,
 		store,
 		coreFallbackOIDCGrantResolver{primary: store, fallback: staticResolver},
-		oidclogin.NewOIDCConnector,
+		func(ctx context.Context, provider oidclogin.ProviderConfig) (oidclogin.Connector, error) {
+			return oidclogin.NewOIDCConnector(ctx, provider, loginClient)
+		},
 		serviceOptions...,
 	)
 	cookieSecureMode, err := query.ValidateCookieSecureMode(EnvOrEmpty(getenv, query.CookieSecureModeEnv))

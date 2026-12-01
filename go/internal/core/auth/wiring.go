@@ -19,8 +19,9 @@ import (
 
 // Deps carries everything BuildWiring needs. Every field is optional: a nil
 // DB yields fail-closed handlers, a nil Getenv reads as an empty
-// environment, a nil Logger falls back to the process default, and a nil
-// ProbeHTTPClient disables provider-config test-connection/enable (503).
+// environment, a nil Logger falls back to the process default, a nil
+// ProbeHTTPClient disables provider-config test-connection/enable (503),
+// and a nil LoginHTTPClient disables OIDC and GitHub login (503).
 type Deps struct {
 	// Getenv reads operator configuration. The provider-config DEK keyring
 	// is resolved from it inside BuildWiring, so no secretcrypto type
@@ -48,6 +49,16 @@ type Deps struct {
 	// fail closed with the existing audited 503; core never falls back to
 	// http.DefaultClient.
 	ProbeHTTPClient *http.Client
+	// LoginHTTPClient is used ONLY for OIDC and GitHub login egress:
+	// OIDC discovery, JWKS fetches during ID-token verification, and the
+	// token exchange, plus the GitHub token exchange and its user,
+	// emails, org-membership, and teams calls. Connection-test probes do
+	// not use it. The host client owns timeout, redirect policy, TLS (it
+	// must enforce TLS >= 1.2), and dial/SSRF policy — core adds none of
+	// those and uses the client exactly as given. Nil disables OIDC and
+	// GitHub login, which then fail closed (503) while every other route
+	// keeps working; core never falls back to http.DefaultClient.
+	LoginHTTPClient *http.Client
 }
 
 // nonNilGetenv returns getenv, or a reader of an empty environment when nil.
@@ -189,7 +200,7 @@ func BuildWiring(deps Deps) (*query.CoreAuthWiring, error) {
 		rawDB, instruments, governanceAudit, cookieSecureMode, bootstrapMode,
 	)
 
-	oidcLoginHandler, err := newCoreOIDCLoginHandler(getenv, rawDB, instruments, keyring, logger)
+	oidcLoginHandler, err := newCoreOIDCLoginHandler(getenv, rawDB, instruments, keyring, logger, deps.LoginHTTPClient)
 	if err != nil {
 		return nil, fmt.Errorf("configure oidc login: %w", err)
 	}
@@ -219,7 +230,7 @@ func BuildWiring(deps Deps) (*query.CoreAuthWiring, error) {
 		samlHandler.Audit = audit
 	}
 
-	githubLoginHandler, err := newCoreGitHubLoginHandler(getenv, rawDB, instruments, keyring)
+	githubLoginHandler, err := newCoreGitHubLoginHandler(getenv, rawDB, instruments, keyring, logger, deps.LoginHTTPClient)
 	if err != nil {
 		return nil, fmt.Errorf("configure github login: %w", err)
 	}
