@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11901 row-differential and EXPLAIN proof for ActiveTerraformBackendCanonicalQuery and its derived delta-overlay base query on disposable PostgreSQL: repo_local_paths joins distinct (scope_id, generation_id) pairs via fact_records_scope_generation_idx and backend_with_path pre-joins repo_local_paths before the outer arm with zero rescan
-//eshu:readiness:env ESHU_POSTGRES_DSN
-
 import (
 	"context"
 	"database/sql"
@@ -21,6 +17,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
@@ -256,12 +253,20 @@ func assertOverlayCanonicalPlan(t *testing.T, ctx context.Context, db *sql.DB, l
 	}
 }
 
+type canonicalRecordingQueryer struct {
+	inner     db.Queryer
+	lastQuery string
+}
+
+func (r *canonicalRecordingQueryer) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	r.lastQuery = query
+	return r.inner.QueryContext(ctx, query, args...)
+}
+
 // TestDeltaOverlayTerraformBackendCanonicalDifferential proves on live PG18
-// that ActiveTerraformBackendCanonicalQuery and its derived base-overlay query
-// return the exact same rows as the pre-#11901 SQL across multi-repo scopes,
-// historical generations, delta+base overlay, and missing repo_local_path,
-// while EXPLAIN (ANALYZE, BUFFERS) confirms zero rescan of repo_local_paths
-// and index scan on (scope_id, generation_id).
+// that ActiveTerraformBackendCanonicalQuery, its derived base-overlay query,
+// and listTerraformBackendCanonicalRowsQuery match pre-#11901 SQL rows and
+// EXPLAIN (ANALYZE, BUFFERS) plans (zero repo_local_paths rescan, index scan).
 func TestDeltaOverlayTerraformBackendCanonicalDifferential(t *testing.T) {
 	dsn := os.Getenv("ESHU_POSTGRES_DSN")
 	if dsn == "" {
@@ -451,4 +456,42 @@ FROM generate_series(1, 3000) AS g`, baseTime)
 
 	assertOverlayCanonicalPlan(t, ctx, sqlDB, "ActiveTerraformBackendCanonicalQuery", 2, tfstate.ActiveTerraformBackendCanonicalQuery)
 	assertOverlayCanonicalPlan(t, ctx, sqlDB, "DerivedBaseTerraformBackendCanonicalQuery", 1, gotBaseSQL, baseGens)
+
+	t.Run("listTerraformBackendCanonicalRowsQuery", func(t *testing.T) {
+		rec := &canonicalRecordingQueryer{inner: SQLDB{DB: sqlDB}}
+		alphaHash := terraformstate.ScopeLocatorHash(terraformstate.BackendS3, "s3://ov-bucket/alpha.tfstate")
+		got, err := (tfstate.PostgresTerraformBackendQuery{DB: rec}).ListTerraformBackendsByLocator(ctx, "s3", alphaHash)
+		if err != nil {
+			t.Fatalf("ListTerraformBackendsByLocator(alpha) error = %v", err)
+		}
+		if len(got) != 1 || got[0].RepoID != "ov-alpha" || got[0].CommitID != "gen-ov-multi-live" {
+			t.Fatalf("canonical backend = %#v, want (ov-alpha, gen-ov-multi-live)", got)
+		}
+		rows, err := sqlDB.QueryContext(ctx, rec.lastQuery)
+		if err != nil {
+			t.Fatalf("query listTerraformBackendCanonicalRowsQuery: %v", err)
+		}
+		defer func() { _ = rows.Close() }()
+		var idx int
+		for rows.Next() {
+			var r overlayCanonicalDifferentialRow
+			if err := rows.Scan(&r.repoID, &r.scopeID, &r.generationID, &r.observedAt, &r.repoLocalPath, &r.contextJSON); err != nil {
+				t.Fatalf("scan canonical row: %v", err)
+			}
+			r.observedAt = r.observedAt.UTC()
+			if idx >= len(wantActive) {
+				t.Fatalf("extra canonical row %d: %#v", idx, r)
+			}
+			w := wantActive[idx]
+			w.factID, w.stableFactKey, w.isTombstone, w.relativePath = "", "", false, sql.NullString{}
+			if !reflect.DeepEqual(r, w) {
+				t.Fatalf("canonical row %d mismatch:\ngot  %#v\nwant %#v", idx, r, w)
+			}
+			idx++
+		}
+		if err := rows.Err(); err != nil || idx != len(wantActive) {
+			t.Fatalf("canonical rows err=%v count=%d want=%d", err, idx, len(wantActive))
+		}
+		assertOverlayCanonicalPlan(t, ctx, sqlDB, "listTerraformBackendCanonicalRowsQuery", 2, rec.lastQuery)
+	})
 }
