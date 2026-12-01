@@ -294,6 +294,7 @@ TABLE = {
         ),
         "go/internal/storage/postgres/repository_catalog_projection_live_test.go": (
             "TestLoadRepositoryCatalogProjectionMatchesWholePayloadDecode",
+            "TestLoadRepositoryCatalogExcludesNonGitRepositoryFacts",
         ),
         "go/internal/storage/postgres/repository_retirements_census_live_test.go": (
             "TestRetirementPurgeCensus2eTablesLive",
