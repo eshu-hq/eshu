@@ -340,13 +340,13 @@ func explainCommittedLSNPKLookup(t *testing.T, ctx context.Context, primaryDB *s
 	if _, err := primaryDB.ExecContext(ctx, `
 		INSERT INTO ingestion_scopes (scope_id, source_system, scope_kind, source_key, collector_kind, partition_key, observed_at, status, ingested_at, payload)
 		SELECT 'lsn11938:filler:' || g, 'git', 'repository', 'lsn11938:filler:' || g, 'git', 'lsn11938:filler:' || g, $1, 'active', $1, '{}'::jsonb
-		FROM generate_series(1, 200) AS g ON CONFLICT (scope_id) DO NOTHING`, now); err != nil {
+		FROM generate_series(1, 1000) AS g ON CONFLICT (scope_id) DO NOTHING`, now); err != nil {
 		t.Fatalf("seed filler scopes: %v", err)
 	}
 	if _, err := primaryDB.ExecContext(ctx, `
 		INSERT INTO scope_generations (scope_id, generation_id, trigger_kind, status, observed_at, ingested_at, activated_at, committed_lsn, payload)
 		SELECT 'lsn11938:filler:' || g, 'lsn11938:fgen:' || g, 'snapshot', 'active', $1, $1, $1, pg_current_wal_lsn(), '{}'::jsonb
-		FROM generate_series(1, 200) AS g ON CONFLICT (generation_id) DO NOTHING`, now); err != nil {
+		FROM generate_series(1, 1000) AS g ON CONFLICT (generation_id) DO NOTHING`, now); err != nil {
 		t.Fatalf("seed filler generations: %v", err)
 	}
 	if _, err := primaryDB.ExecContext(ctx, `ANALYZE scope_generations`); err != nil {
