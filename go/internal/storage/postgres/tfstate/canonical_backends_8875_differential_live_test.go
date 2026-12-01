@@ -119,7 +119,7 @@ func tf8875DerivedCountQuery() string {
 func TestTF8875CanonicalQueryDerivesFromShippedConstant(t *testing.T) {
 	t.Parallel()
 
-	const stableHead = "\nWITH backend_generations AS ("
+	const stableHead = "\nWITH backend_generations AS MATERIALIZED ("
 	if !strings.HasPrefix(listTerraformBackendCanonicalRowsQuery, stableHead) {
 		t.Fatalf("canonical query head drifted; re-derive the differential probe, do not hand-copy it")
 	}
