@@ -11,7 +11,7 @@ import (
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
-// Code-flow read surface (v0.5.0): the cfg-summary mount seam and its
+// Code-flow read surface (v0.6.0): the cfg-summary mount seam and its
 // read-only admission over internal/query/codequery, plus the
 // least-privilege manifest of the reader role.
 //

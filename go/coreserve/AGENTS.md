@@ -5,7 +5,7 @@
 1. `doc.go` — package contract: alias and forwarder discipline, surface
    limits, the shared-principal duty, the probe-versus-pin note, module
    discipline, and the observability note.
-2. `README.md` — ownership, the v0.3.0 and v0.4.0 surfaces, tag
+2. `README.md` — ownership, the v0.3.0 through v0.6.0 surfaces, tag
    sequence, and verification commands.
 3. `coreserve.go` — the serving seam: `CoreServeDeps`, `CoreAuthWiring`,
    `NewCoreServeMux`.
@@ -77,7 +77,7 @@
 10. `reader.go` (v0.3.0) — `NewCollectorFailureReader`, core's read-only
     collector terminal-failure store (a literal nil for a nil pool), and
     `CollectorFailureReadGrants`, its role's four-row SELECT-only manifest.
-11. `code.go` (v0.5.0) — the code-flow read surface:
+11. `code.go` (v0.6.0) — the code-flow read surface:
     `CodeFlowCfgSummaryDeps`, `MountCodeFlowCfgSummary` (the cfg-summary
     route only), `NewCodeFlowReader` (a literal nil for a nil pool), and
     `CodeFlowReadGrants`, its role's four-row SELECT-only manifest over
@@ -176,7 +176,7 @@
 - **Per-process state** — the OIDC rate limiter budget is per binary; the
   tracer is the `otel` global. Do not paper over either here.
 - **No replace directives** — `go.mod` carries none. The parent require
-  pins the pseudo-version of main commit `624a72c15be6`;
+  pins the pseudo-version of main commit `f7306cc36c72`;
   no parent `go/v*` tag is cut. Consumers pin the `go/coreserve/vX.Y.Z`
   tag.
 - **Docs travel with the contract** — `doc.go`, `README.md`, and this
