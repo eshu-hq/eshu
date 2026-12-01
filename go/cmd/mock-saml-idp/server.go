@@ -247,8 +247,8 @@ func authnRequestEndpoints(r *http.Request) (issuer, acsURL string, err error) {
 	default:
 		return "", "", fmt.Errorf("mock-saml-idp: unsupported method %s", r.Method)
 	}
-	// #nosec G709 -- parses only the Issuer/ACS routing attributes of the inbound test request to synthesize SP metadata; encoding/xml resolves no DTD/external entities
 	var request saml.AuthnRequest
+	// #nosec G709 -- parses only the Issuer/ACS routing attributes of the inbound test request to synthesize SP metadata; encoding/xml resolves no DTD/external entities
 	if err := xml.Unmarshal(raw, &request); err != nil {
 		return "", "", fmt.Errorf("mock-saml-idp: parse AuthnRequest: %w", err)
 	}
