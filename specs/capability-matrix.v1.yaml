@@ -693,7 +693,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: one_finding_or_advisory_package_repository_path, verification: [{remote_validation: prod-supply-chain-impact-explain}], notes: one reducer-owned finding explanation anchored by finding_id or advisory/CVE plus package, repository, or image digest; hydrates only referenced evidence fact ids}
   - capability: supply_chain.security_alert_reconciliations.list
     tools: [list_security_alert_reconciliations]
-    answering_stores: [fact_records_reducer, graph, read_table:collector_instances]
+    answering_stores: [fact_records_reducer, graph, read_table:collector_instances, read_table:security_alert_target_read_states, read_table:security_alert_unread_repositories, read_table:workflow_work_items]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-security-alert-reconciliations}], notes: requires reducer security alert reconciliation facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: repository_provider_package_or_advisory_scope, verification: [{go_test: ./internal/query}], notes: bounded provider alert reconciliation lookup anchored by repository, provider, package, CVE, or GHSA; provider state and reconciliation status filter anchored pages only}
@@ -701,7 +701,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: repository_provider_package_or_advisory_scope, verification: [{remote_validation: prod-security-alert-reconciliations}], notes: bounded provider alert reconciliation lookup anchored by repository, provider, package, CVE, or GHSA; provider state and reconciliation status filter anchored pages only}
   - capability: supply_chain.security_alert_reconciliations.aggregate
     tools: [count_security_alert_reconciliations, get_security_alert_reconciliation_inventory]
-    answering_stores: [fact_records_reducer, graph, read_table:collector_instances]
+    answering_stores: [fact_records_reducer, graph, read_table:collector_instances, read_table:security_alert_target_read_states, read_table:security_alert_unread_repositories, read_table:workflow_work_items]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-security-alert-reconciliation-aggregate}], notes: requires reducer security alert reconciliation facts}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: optional_repository_provider_package_or_advisory_scope, verification: [{go_test: ./internal/query}], notes: bounded reducer alert aggregate (count and grouped inventory by reconciliation_status, provider, provider_state, repository_id, or package_id); replaces page-and-iterate caller workflow for ecosystem totals questions}

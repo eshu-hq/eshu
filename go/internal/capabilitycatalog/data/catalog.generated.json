@@ -12778,7 +12778,10 @@
       "answering_stores": [
         "fact_records_reducer",
         "graph",
-        "read_table:collector_instances"
+        "read_table:collector_instances",
+        "read_table:security_alert_target_read_states",
+        "read_table:security_alert_unread_repositories",
+        "read_table:workflow_work_items"
       ],
       "display_name": "Supply Chain Security Alert Reconciliations Aggregate",
       "maturity": "general_availability",
@@ -12861,7 +12864,10 @@
       "answering_stores": [
         "fact_records_reducer",
         "graph",
-        "read_table:collector_instances"
+        "read_table:collector_instances",
+        "read_table:security_alert_target_read_states",
+        "read_table:security_alert_unread_repositories",
+        "read_table:workflow_work_items"
       ],
       "display_name": "Supply Chain Security Alert Reconciliations List",
       "owner_package": "internal/query",
