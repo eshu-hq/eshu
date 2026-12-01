@@ -92,9 +92,9 @@ func TestDeadCodeSeededProbeReachesTheVerdictAndIntentReads(t *testing.T) {
 // is active, whether its materialization work succeeded); no column of
 // either reaches the response, the same gating shape the census lists as
 // supporting for the consumer-coverage probe in codequery/deadcode. They
-// stay out of the declaration, so this test pins the remaining undeclared
-// set to exactly those two gates: a new answering read on this route fails
-// here until it is declared or dispositioned.
+// stay out of the declaration, so this test confines the remaining
+// undeclared set to a subset of those two gates: a new answering read on
+// this route fails here until it is declared or dispositioned.
 func TestDeadCodeVerdictAndIntentStoresAreDeclared(t *testing.T) {
 	const capability = "code_quality.dead_code"
 	recorder := deadCodeRootRecorder()
