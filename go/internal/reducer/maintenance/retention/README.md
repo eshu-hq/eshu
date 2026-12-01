@@ -52,7 +52,7 @@ Never `internal/reducer`.
 - Metrics: `eshu_dp_generation_retention_generations_pruned_total`,
   `eshu_dp_generation_retention_rows_pruned_total{table}`,
   `eshu_dp_generation_retention_failures_total{reason}` (includes `lease_lost` when partition lease renewal loses ownership or fails with a non-cancel error and cancels the in-flight pass, #10792),
-  `eshu_dp_generation_retention_skipped_total{reason}`,
+  `eshu_dp_generation_retention_skipped_total{reason}` (includes `lease_contended` when another pod holds the `generation_retention` partition lease, #10792),
   `eshu_dp_generation_retention_duration_seconds`,
   `eshu_dp_generation_retention_batch_size`,
   `eshu_dp_generation_retention_oldest_eligible_age_seconds`,
