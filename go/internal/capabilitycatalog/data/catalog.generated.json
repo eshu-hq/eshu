@@ -8513,7 +8513,8 @@
         "read_table:repository_retirements",
         "read_table:supply_chain_impact_finding_supports",
         "read_table:supply_chain_impact_canonical_winners",
-        "read_table:generation_retention_events"
+        "read_table:generation_retention_events",
+        "read_table:workflow_work_items"
       ],
       "display_name": "Platform Impact Context Overview",
       "maturity": "general_availability",
