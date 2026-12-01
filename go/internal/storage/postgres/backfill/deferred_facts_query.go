@@ -215,17 +215,22 @@ package backfill
 // TestDeferredScopedLatestLookupDerivesFromSharedCTE pins the lockstep so the
 // bounded text cannot drift from the shared selection.
 const DeferredScopedLatestGenerationCTE = `WITH latest_generations AS (
-    SELECT DISTINCT ON (generation.scope_id)
-        generation.scope_id,
+    SELECT
+        latest_gen.scope_id,
         COALESCE(
             scope.active_generation_id,
-            generation.generation_id
+            latest_gen.generation_id
         ) AS generation_id
-    FROM scope_generations AS generation
+    FROM (
+        SELECT DISTINCT ON (generation.scope_id)
+            generation.scope_id,
+            generation.generation_id
+        FROM scope_generations AS generation
+        WHERE generation.scope_id = $3
+        ORDER BY generation.scope_id, generation.ingested_at DESC, generation.generation_id DESC
+    ) AS latest_gen
     LEFT JOIN ingestion_scopes AS scope
-      ON scope.scope_id = generation.scope_id
-    WHERE generation.scope_id = $3
-    ORDER BY generation.scope_id, generation.ingested_at DESC, generation.generation_id DESC
+      ON scope.scope_id = latest_gen.scope_id
 )`
 
 const ListDeferredScopedRelationshipFactRecordsQuery = DeferredScopedLatestGenerationCTE + `,

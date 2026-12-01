@@ -38,15 +38,28 @@ package backfill
 // concurrent per-repository batch writes (writeDeferredBackfillInBatches in
 // ingestion_backfill.go) and the multi-row evidence INSERT batching
 // (UpsertEvidenceFacts in relationship_evidence_batch.go).
-const LatestGenerationCTE = `WITH latest_generations AS (
-    SELECT DISTINCT ON (generation.scope_id)
-        generation.scope_id,
+// latestGenerationSelectSQL is the shared SELECT body inside LatestGenerationCTE.
+//
+// Wrapping `SELECT DISTINCT ON (generation.scope_id)` over scope_generations
+// inside a subquery BEFORE `LEFT JOIN ingestion_scopes` (issue #11918) prevents
+// Postgres from choosing `Merge Left Join + Sort(Seq Scan ingestion_scopes)`
+// (a TOAST quicksort over every wide ingestion_scopes row) to satisfy the
+// DISTINCT ON ordering. Collapsing scope_generations first yields at most one
+// row per scope before probing ingestion_scopes by primary key.
+const latestGenerationSelectSQL = `    SELECT
+        latest_gen.scope_id,
         COALESCE(
             scope.active_generation_id,
-            generation.generation_id
+            latest_gen.generation_id
         ) AS generation_id
-    FROM scope_generations AS generation
+    FROM (
+        SELECT DISTINCT ON (generation.scope_id)
+            generation.scope_id,
+            generation.generation_id
+        FROM scope_generations AS generation
+        ORDER BY generation.scope_id, generation.ingested_at DESC, generation.generation_id DESC
+    ) AS latest_gen
     LEFT JOIN ingestion_scopes AS scope
-      ON scope.scope_id = generation.scope_id
-    ORDER BY generation.scope_id, generation.ingested_at DESC, generation.generation_id DESC
-)`
+      ON scope.scope_id = latest_gen.scope_id`
+
+const LatestGenerationCTE = "WITH latest_generations AS (\n" + latestGenerationSelectSQL + "\n)"

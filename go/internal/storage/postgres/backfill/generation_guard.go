@@ -99,15 +99,19 @@ func LoadAllActiveRepositoryGenerations(
 }
 
 // ActiveRepositoryGenerationsQuery lists the active generation per repository
-// through the shared LatestGenerationCTE, excluding non-relationship scope
-// kinds (in particular repository_ref, so a newer pinned @ref scope cannot
-// shadow the canonical repository scope and drift from
-// ActiveScopeGenerationPartitionsQuery; issue #11830).
+// through the shared latestGenerationSelectSQL, excluding non-relationship scope
+// kinds inside the latest_generations CTE itself (issue #11918) so non-relationship
+// scopes (in particular vulnerability_intelligence and repository_ref; issue #11830)
+// are dropped before joining fact_records and without a redundant outer LEFT JOIN
+// on ingestion_scopes.
 //
 // Keep the outer "WHERE repo_id <> ”" line verbatim: targeted/sql.go derives
 // activeRepositoryGenerationsForReposQuery by inserting its repo_id filter
 // directly after that marker.
-const ActiveRepositoryGenerationsQuery = LatestGenerationCTE + `
+const ActiveRepositoryGenerationsQuery = "WITH latest_generations AS (\n" +
+	latestGenerationSelectSQL + "\n" +
+	"    WHERE (scope.scope_kind NOT IN (" + excludedNonRelationshipScopeKindsSQL + ") OR scope.scope_kind IS NULL)\n" +
+	")" + `
 SELECT DISTINCT ON (repo_id)
     repo_id,
     fact.scope_id,
@@ -128,10 +132,7 @@ FROM (
     JOIN latest_generations AS latest
       ON latest.scope_id = fact.scope_id
      AND latest.generation_id = fact.generation_id
-    LEFT JOIN ingestion_scopes AS scope
-      ON scope.scope_id = fact.scope_id
     WHERE fact.fact_kind = 'repository'
-      AND (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
 ) AS fact
 WHERE repo_id <> ''
 ORDER BY repo_id, observed_at DESC, fact_id DESC
@@ -184,6 +185,47 @@ func LoadActiveGenerationForScope(ctx context.Context, queryer db.Queryer, scope
 		return "", err
 	}
 	return generationID, rows.Err()
+}
+
+// ActiveScopeGenerationStateQuery resolves ONE scope's currently active
+// generation ID together with that chosen generation's lifecycle status
+// (`pending`, `active`, etc.). Joining scope_generations by primary key on
+// scope.active_generation_id ensures that when active_generation_id points to
+// an older generation than the newest scope_generations row, the returned
+// status belongs to the active generation itself rather than the newest row
+// (issue #11918).
+const ActiveScopeGenerationStateQuery = `
+SELECT
+    COALESCE(scope.active_generation_id, generation.generation_id) AS generation_id,
+    COALESCE(active_gen.status, generation.status) AS status
+FROM scope_generations AS generation
+LEFT JOIN ingestion_scopes AS scope
+  ON scope.scope_id = generation.scope_id
+LEFT JOIN scope_generations AS active_gen
+  ON active_gen.generation_id = scope.active_generation_id
+WHERE generation.scope_id = $1
+ORDER BY generation.ingested_at DESC, generation.generation_id DESC
+LIMIT 1
+`
+
+// LoadActiveGenerationStateForScope returns the scope's active generation ID
+// and its lifecycle status. Empty strings with a nil error mean the scope has
+// no generation row at all.
+func LoadActiveGenerationStateForScope(ctx context.Context, queryer db.Queryer, scopeID string) (string, string, error) {
+	rows, err := queryer.QueryContext(ctx, ActiveScopeGenerationStateQuery, scopeID)
+	if err != nil {
+		return "", "", err
+	}
+	defer func() { _ = rows.Close() }()
+
+	if !rows.Next() {
+		return "", "", rows.Err()
+	}
+	var generationID, status string
+	if err := rows.Scan(&generationID, &status); err != nil {
+		return "", "", err
+	}
+	return generationID, status, rows.Err()
 }
 
 // storeReasonStreamDroppedCandidate is the reason DecideUnchangedGeneration

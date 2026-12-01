@@ -56,6 +56,10 @@ func (tx *postCommitWakeTx) QueryContext(_ context.Context, query string, args .
 		tx.scopeID, _ = args[0].(string)
 		return &queueFakeRows{rows: [][]any{{tx.database.generations[tx.scopeID]}}}, nil
 	}
+	if query == ActiveScopeGenerationStateQuery {
+		tx.scopeID, _ = args[0].(string)
+		return &queueFakeRows{rows: [][]any{{tx.database.generations[tx.scopeID], "active"}}}, nil
+	}
 	return nil, fmt.Errorf("unexpected tx query: %s", firstLine(query))
 }
 

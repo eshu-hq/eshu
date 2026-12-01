@@ -59,6 +59,14 @@ func (database *latencyBackfillDB) rowsFor(query string, args []any) ([][]any, e
 		return database.activeGenRows, nil
 	case strings.HasPrefix(query, ActiveScopeGenerationQuery):
 		return database.activeGenerationRowFor(args), nil
+	case strings.HasPrefix(query, ActiveScopeGenerationStateQuery):
+		rows := database.activeGenerationRowFor(args)
+		if len(rows) == 0 {
+			return nil, nil
+		}
+		return [][]any{{rows[0][0], "active"}}, nil
+	case query == ListArgoCDBearingPartitionsQuery:
+		return nil, nil
 	default:
 		return nil, fmt.Errorf(
 			"latencyBackfillDB: unrecognized query, add its column shape to rowsFor before benchmarking this path: %s",

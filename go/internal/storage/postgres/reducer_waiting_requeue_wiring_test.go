@@ -43,6 +43,9 @@ func (t requeueEngineTx) QueryContext(ctx context.Context, query string, args ..
 	if query == backfill.ActiveScopeGenerationQuery {
 		return &queueFakeRows{rows: [][]any{{t.generation}}}, nil
 	}
+	if query == backfill.ActiveScopeGenerationStateQuery {
+		return &queueFakeRows{rows: [][]any{{t.generation, "active"}}}, nil
+	}
 	return t.requeueWakeFakeTx.QueryContext(ctx, query, args...)
 }
 
