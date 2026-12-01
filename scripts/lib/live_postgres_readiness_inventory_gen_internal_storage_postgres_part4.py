@@ -52,9 +52,6 @@ TABLE = {
             "TestAdvisoryCoalescingLifecycleLive",
             "TestAdvisoryCoalescingTerminalReopenLive",
         ),
-        "go/internal/storage/postgres/reducer_queue_aws_cloud_image_readiness_live_test.go": (
-            "TestReducerQueueAWSCloudImageClaimGateReadinessLive",
-        ),
         "go/internal/storage/postgres/reducer_queue_batch_ack_reclaim_live_test.go": (
             "TestReducerQueueAckBatchFencesSupersededClaimLive",
             "TestReducerQueueExpiryInterleaveLive",

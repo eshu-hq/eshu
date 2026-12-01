@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11903 aws_cloud_image_materialization claim-time readiness gate proof on disposable PostgreSQL: verifies single and batch claim stay blocked until (cloud_resource_uid, canonical_nodes_committed, payload->>'entity_key') commits for the exact scope, generation, and entity key; gated by ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner
-//eshu:readiness:env ESHU_POSTGRES_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
-
 import (
 	"context"
 	"fmt"
