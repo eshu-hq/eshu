@@ -14,13 +14,14 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 )
 
-// Exercise ON CONFLICT against an existing queued event on both sides of its
-// capture. Before capture EPQ must include the increment; after capture the ACK
-// must leave a new durable event when the captured conflict row is deleted.
+// Exercise single-lease delete (#11920) against a concurrently queued pending
+// event and concurrent producer ACK: Fanout must delete only its leased event
+// without absorbing or blocking on the pending sibling event, while the
+// producer ACK coalesces cleanly onto the surviving pending event.
 func TestReducerContentionGateProducerAckCaptureHorizonLive(t *testing.T) {
 	for _, domain := range []reducercontract.Domain{reducer.DomainContainerImageIdentity, reducer.DomainCICDRunCorrelation} {
-		for _, afterCapture := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/after_capture=%t", domain, afterCapture), func(t *testing.T) {
+		for _, holdConsumer := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/hold_consumer=%t", domain, holdConsumer), func(t *testing.T) {
 				db := openReducerAckFanoutProofDB(t)
 				db.SetMaxOpenConns(8)
 				ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
@@ -39,15 +40,10 @@ func TestReducerContentionGateProducerAckCaptureHorizonLive(t *testing.T) {
 				}
 				claimed := insertCrossScopeCompletionEvent(t, ctx, db, domain, "claimed", "horizon-fanout", now.Add(time.Hour), 1, now)
 				queued := insertCrossScopeCompletionEvent(t, ctx, db, domain, "pending", "", time.Time{}, 0, now.Add(-time.Hour))
-				// Keep the old queued event eligible even if ACK refreshes its debounce.
 				if _, err := db.ExecContext(ctx, `UPDATE cross_scope_completion_events SET visible_at=$1 WHERE event_id=$2`, now.Add(-time.Minute), queued); err != nil {
 					t.Fatal(err)
 				}
 				worker := ackFanoutProbeConnection(t, ctx, db, "horizon-fanout")
-				var fanoutPID int
-				if err := worker.Conn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&fanoutPID); err != nil {
-					t.Fatal(err)
-				}
 				store := completionstore.NewCrossScopeCompletionStore(worker)
 				store.Now = func() time.Time { return now }
 				lease := reducer.CrossScopeCompletionLease{EventID: claimed, ProducerDomain: domain, LeaseOwner: "horizon-fanout", ClaimEpoch: 1}
@@ -58,16 +54,11 @@ func TestReducerContentionGateProducerAckCaptureHorizonLive(t *testing.T) {
 				}
 				fanoutDone := make(chan outcome, 1)
 				startFanout := func() { go func() { r, e := store.Fanout(ctx, lease, 2); fanoutDone <- outcome{r, e} }() }
-				expectedItems := int64(3)
-				expectedIntents := 1
-				var consumerDone chan error
-				if !afterCapture {
-					expectedIntents = 0
-					if _, err := db.ExecContext(ctx, `UPDATE fact_work_items SET status='running', lease_owner='consumer-ack',claim_until=$1,last_attempt_at=$2,cross_scope_replay_required=TRUE WHERE work_item_id='horizon-consumer'`, now.Add(time.Hour), now); err != nil {
-						t.Fatal(err)
-					}
-					// Execute the actual ACK statement but keep its event increment uncommitted
-					// until fanout reaches that event's row lock under its earlier snapshot.
+
+				if !holdConsumer {
+					// Producer ACK locks the pending sibling row in an uncommitted
+					// transaction: single-lease Fanout must complete immediately
+					// without waiting on the pending sibling event.
 					tx, err := db.BeginTx(ctx, nil)
 					if err != nil {
 						t.Fatal(err)
@@ -78,37 +69,17 @@ func TestReducerContentionGateProducerAckCaptureHorizonLive(t *testing.T) {
 						t.Fatal(err)
 					}
 					startFanout()
-					var producerPID int
-					if err := tx.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&producerPID); err != nil {
-						t.Fatal(err)
+					got := <-fanoutDone
+					if got.err != nil {
+						t.Fatal(got.err)
 					}
-					waitForReducerRowLockWaiter(t, ctx, db, fanoutPID, producerPID)
-					// Fanout must already own the consumer row while waiting for the event.
-					probe, err := db.BeginTx(ctx, nil)
-					if err != nil {
-						t.Fatal(err)
+					if got.result.EventsProcessed != 1 || got.result.ProducerItemsProcessed != 1 || got.result.IntentsEnqueued != 1 {
+						t.Fatalf("fanout=%+v, want events=1 items=1 intents=1", got.result)
 					}
-					_, lockErr := probe.ExecContext(ctx, `SELECT work_item_id FROM fact_work_items WHERE work_item_id='horizon-consumer' FOR UPDATE NOWAIT`)
-					_ = probe.Rollback()
-					if lockErr == nil {
-						t.Error("fanout waited on queued event before locking its consumer")
-					}
-					consumerConn := ackFanoutProbeConnection(t, ctx, db, "consumer-ack")
-					var consumerPID int
-					if err := consumerConn.Conn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&consumerPID); err != nil {
-						t.Fatal(err)
-					}
-					consumerQueue := ReducerQueue{database: consumerConn, LeaseOwner: "consumer-ack", LeaseDuration: time.Minute, Now: func() time.Time { return now }}
-					consumerDone = make(chan error, 1)
-					go func() {
-						consumerDone <- consumerQueue.AckBatch(ctx, []reducercontract.Intent{{IntentID: "horizon-consumer", Domain: reducer.DomainSupplyChainImpact, ClaimedAt: &now}}, nil)
-					}()
-					waitForReducerRowLockWaiter(t, ctx, db, consumerPID, fanoutPID)
 					if err := tx.Commit(); err != nil {
 						t.Fatal(err)
 					}
 				} else {
-					expectedItems = 2
 					const lockKey = 64885740
 					if _, err := db.ExecContext(ctx, fmt.Sprintf(`
 CREATE FUNCTION block_horizon_schedule() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -130,46 +101,33 @@ EXECUTE FUNCTION block_horizon_schedule()`, lockKey)); err != nil {
 					startFanout()
 					waitForCrossScopeAdvisoryWaiter(t, ctx, db, lockKey)
 					ack := ackFanoutProbeConnection(t, ctx, db, "horizon-ack")
-					var ackPID int
-					if err := ack.Conn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&ackPID); err != nil {
+					queue := ReducerQueue{database: ack, LeaseOwner: "horizon-ack", LeaseDuration: time.Minute, Now: func() time.Time { return now }}
+					// Single-lease Fanout does not lock the pending sibling row,
+					// so producer ACK completes while Fanout is still blocked.
+					if err := queue.AckBatch(ctx, intents, nil); err != nil {
 						t.Fatal(err)
 					}
-					queue := ReducerQueue{database: ack, LeaseOwner: "horizon-ack", LeaseDuration: time.Minute, Now: func() time.Time { return now }}
-					ackDone := make(chan error, 1)
-					go func() { ackDone <- queue.AckBatch(ctx, intents, nil) }()
-					waitForReducerRowLockWaiter(t, ctx, db, ackPID, fanoutPID)
 					if _, err := blocker.ExecContext(ctx, `SELECT pg_advisory_unlock($1)`, lockKey); err != nil {
 						t.Fatal(err)
 					}
-					if err := <-ackDone; err != nil {
-						t.Fatal(err)
+					got := <-fanoutDone
+					if got.err != nil {
+						t.Fatal(got.err)
+					}
+					if got.result.EventsProcessed != 1 || got.result.ProducerItemsProcessed != 1 || got.result.IntentsEnqueued != 1 {
+						t.Fatalf("fanout=%+v, want events=1 items=1 intents=1", got.result)
 					}
 				}
-				got := <-fanoutDone
-				if got.err != nil {
-					t.Fatal(got.err)
-				}
-				if got.result.EventsProcessed != 2 || got.result.ProducerItemsProcessed != expectedItems || got.result.IntentsEnqueued != expectedIntents {
-					t.Fatalf("fanout=%+v, want events=2 items=%d intents=%d", got.result, expectedItems, expectedIntents)
-				}
+
 				assertCrossScopeCompletionEventState(t, ctx, db, claimed, "")
-				assertCrossScopeCompletionEventState(t, ctx, db, queued, "")
-				if consumerDone != nil {
-					if err := <-consumerDone; err != nil {
-						t.Fatal(err)
-					}
-				}
+				assertCrossScopeCompletionEventState(t, ctx, db, queued, "pending")
 				assertCrossScopeConsumerState(t, ctx, db, "horizon-consumer", "pending", false)
 				var events, items int
 				if err := db.QueryRowContext(ctx, `SELECT count(*),COALESCE(sum(producer_item_count),0) FROM cross_scope_completion_events`).Scan(&events, &items); err != nil {
 					t.Fatal(err)
 				}
-				want := 0
-				if afterCapture {
-					want = 1
-				}
-				if events != want || items != want {
-					t.Fatalf("remaining events=%d items=%d, want %d each", events, items, want)
+				if events != 1 || items != 2 {
+					t.Fatalf("remaining events=%d items=%d, want events=1 items=2 (queued + concurrent ACK preserved)", events, items)
 				}
 			})
 		}

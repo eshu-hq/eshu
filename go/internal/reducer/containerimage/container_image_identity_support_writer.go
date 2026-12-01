@@ -36,12 +36,15 @@ type ContainerImageIdentityHeldSupportLoader interface {
 
 // ContainerImageIdentitySupportPublishResult is the support-set publish
 // verdict: the legacy cleanup count and claim validity the shared claimed
-// statement already returns, plus whether the resolved set differs from the
-// scope's previous last_set_id (#8284).
+// statement already returns, whether the resolved semantic hash differs from
+// the scope's previous last_semantic_hash (#8284, #11920), whether a prior
+// semantic hash existed, and the prior active supports JSON when changed.
 type ContainerImageIdentitySupportPublishResult struct {
-	LegacyRowsDeleted int
-	ClaimValid        bool
-	SupportChanged    bool
+	LegacyRowsDeleted   int
+	ClaimValid          bool
+	SupportChanged      bool
+	PrevHadSemanticHash bool
+	PrevSupportsJSON    []byte
 }
 
 // ContainerImageIdentitySupportPublishExecer runs the support-set publish
@@ -128,6 +131,7 @@ func (w PostgresContainerImageIdentitySupportWriter) WriteContainerImageIdentity
 		now,
 		containerImageIdentityFencingToken(write),
 		string(supportJSON),
+		supportSet.SemanticHash,
 	)
 	if err != nil {
 		return ContainerImageIdentityWriteResult{}, fmt.Errorf("publish container image identity support set: %w", err)
@@ -141,9 +145,38 @@ func (w PostgresContainerImageIdentitySupportWriter) WriteContainerImageIdentity
 		publish.LegacyRowsDeleted,
 		publish.SupportChanged,
 	)
+	applySupportPublishChangedKeys(&result, write.ScopeID, publish, supportSet.SemanticSupports)
 	result.effectiveSupports = supportSet.Supports
 	result.effectiveProjectionPresent = true
 	return result, nil
+}
+
+func applySupportPublishChangedKeys(
+	result *ContainerImageIdentityWriteResult,
+	scopeID string,
+	publish ContainerImageIdentitySupportPublishResult,
+	nextSemantic []containerImageIdentitySemanticSupport,
+) {
+	if !publish.SupportChanged {
+		result.ChangedKeysUnbounded = false
+		return
+	}
+	if !publish.PrevHadSemanticHash {
+		result.ChangedKeysUnbounded = true
+		return
+	}
+	var prevSemantic []containerImageIdentitySemanticSupport
+	if len(publish.PrevSupportsJSON) > 0 {
+		if err := json.Unmarshal(publish.PrevSupportsJSON, &prevSemantic); err != nil {
+			result.ChangedKeysUnbounded = true
+			return
+		}
+	}
+	diff := containerImageIdentitySemanticChangedKeys(scopeID, prevSemantic, nextSemantic)
+	result.ChangedDigests = diff.Digests
+	result.ChangedImageRefs = diff.ImageRefs
+	result.ChangedRepositoryIDs = diff.RepositoryIDs
+	result.ChangedKeysUnbounded = diff.Unbounded
 }
 
 func (w PostgresContainerImageIdentitySupportWriter) loadHeldContainerImageIdentitySupports(
@@ -196,7 +229,9 @@ func validateContainerImageIdentitySupportWrite(write ContainerImageIdentityWrit
 
 const containerImageIdentitySupportPublishQuery = `
 WITH current_state AS MATERIALIZED (
-    SELECT state.scope_id
+    SELECT state.scope_id,
+           state.last_set_id,
+           state.last_semantic_hash
     FROM container_image_identity_scope_state AS state
     JOIN container_image_identity_storage_cutover AS cutover
       ON cutover.singleton
@@ -327,22 +362,43 @@ written_support_count AS MATERIALIZED (
     LEFT JOIN inserted_supports ON TRUE
     GROUP BY existing_support_count.support_count
 ),
-prev_support_set AS MATERIALIZED (
-    -- Pre-update last_set_id read under the current_state row lock (#8284):
-    -- plain CTEs share the statement snapshot, so this still sees the
-    -- previous set even though the UPDATE below overwrites it. Comparing the
-    -- resolved set against this (not against active_set_id, which an
-    -- activation resets to NULL) keeps a byte-identical first publish after
-    -- an activation suppressed while a reverted-to-older-set publish counts
-    -- as changed even though its set row already existed.
-    SELECT state.last_set_id
-    FROM container_image_identity_scope_state AS state
-    JOIN current_state ON current_state.scope_id = state.scope_id
+prev_supports AS MATERIALIZED (
+    -- Pre-update semantic snapshot read under the current_state row lock
+    -- (#8284, #11920): skipped completely on semantic no-ops and on first
+    -- post-migration publishes where last_semantic_hash IS NULL.
+    SELECT COALESCE(
+        jsonb_agg(
+            jsonb_build_object(
+                'digest', support.digest,
+                'image_ref', support.image_ref,
+                'repository_id', support.repository_id,
+                'outcome', support.outcome,
+                'identity_strength', support.identity_strength,
+                'source_revision', support.source_revision,
+                'source_revision_provenance', support.source_revision_provenance,
+                'reason', support.reason,
+                'canonical_writes', support.canonical_writes,
+                'source_repository_ids', to_jsonb(support.source_repository_ids),
+                'build_provenance_repository_ids', to_jsonb(support.build_provenance_repository_ids),
+                'base_image_for_repository_ids', to_jsonb(support.base_image_for_repository_ids),
+                'workload_ids', to_jsonb(support.workload_ids),
+                'service_ids', to_jsonb(support.service_ids),
+                'missing_evidence', to_jsonb(support.missing_evidence)
+            )
+        ),
+        '[]'::jsonb
+    ) AS supports_json
+    FROM current_state
+    JOIN container_image_identity_supports AS support
+      ON support.set_id = current_state.last_set_id
+    WHERE current_state.last_semantic_hash IS NOT NULL
+      AND current_state.last_semantic_hash IS DISTINCT FROM $18
 )
 UPDATE container_image_identity_scope_state AS state
 SET active_set_id = resolved_set.set_id,
     last_set_id = resolved_set.set_id,
     last_set_hash = $4,
+    last_semantic_hash = $18,
     published_claim_epoch = $7,
     source_system = $9,
     collector_kind = $10,
@@ -357,10 +413,13 @@ FROM resolved_set
 JOIN current_claim ON TRUE
 JOIN written_support_count ON written_support_count.support_count = $5
 JOIN legacy_cleanup ON TRUE
-JOIN prev_support_set ON TRUE
+JOIN current_state ON TRUE
+JOIN prev_supports ON TRUE
 WHERE state.scope_id = $2
   AND state.active_generation_id = $3
   AND state.activation_epoch = $8
 RETURNING legacy_cleanup.deleted_count,
-    (resolved_set.set_id IS DISTINCT FROM prev_support_set.last_set_id) AS support_changed
+    (current_state.last_semantic_hash IS DISTINCT FROM $18) AS support_changed,
+    (current_state.last_semantic_hash IS NOT NULL) AS prev_had_semantic_hash,
+    prev_supports.supports_json
 `

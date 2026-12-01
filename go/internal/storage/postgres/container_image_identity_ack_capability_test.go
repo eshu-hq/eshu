@@ -42,7 +42,7 @@ func TestReducerQueueAckBindsContainerImageIdentityClaimEpoch(t *testing.T) {
 		t.Fatalf("Ack() exec count = %d, want %d", got, want)
 	}
 	assertContainerImageIdentityAttemptBoundAckQuery(t, db.execs[0].query)
-	if got, want := len(db.execs[0].args), 6; got != want {
+	if got, want := len(db.execs[0].args), 10; got != want {
 		t.Fatalf("target ACK arg count = %d, want %d", got, want)
 	}
 	if got, want := db.execs[0].args[3], int64(71); got != want {
@@ -114,8 +114,8 @@ func TestReducerQueueAckGatesIdentityEmissionOnSupportChanged(t *testing.T) {
 				t.Fatalf("Ack() exec count = %d, want %d", got, want)
 			}
 			args := db.execs[0].args
-			if got, want := len(args), 6; got != want {
-				t.Fatalf("target ACK arg count = %d, want %d (emit flag appended)", got, want)
+			if got, want := len(args), 10; got != want {
+				t.Fatalf("target ACK arg count = %d, want %d (emit flag + changed keys appended)", got, want)
 			}
 			if got, want := args[5], test.want; got != want {
 				t.Fatalf("target ACK emit arg = %#v, want %#v", got, want)
@@ -157,9 +157,9 @@ func TestReducerQueueAckBatchGatesIdentityEmissionOnSupportChanged(t *testing.T)
 		t.Fatalf("target batch ACK does not filter emission on emit-approved ids:\n%s", db.execs[0].query)
 	}
 	args := db.execs[0].args
-	emitIDs, ok := args[len(args)-1].([]string)
+	emitIDs, ok := args[len(args)-5].([]string)
 	if !ok {
-		t.Fatalf("target batch ACK last arg = %#v, want emit-approved []string", args[len(args)-1])
+		t.Fatalf("target batch ACK emit arg = %#v, want emit-approved []string", args[len(args)-5])
 	}
 	emit := map[string]bool{}
 	for _, id := range emitIDs {
@@ -351,19 +351,20 @@ func TestReducerQueueAckBatchBindsContainerImageIdentityClaimEpochs(t *testing.T
 						db.execs[0].query,
 					)
 				}
-				if strings.Contains(db.execs[0].query, "unnest(") {
+				lockSection, _, _ := strings.Cut(db.execs[0].query, "), emitted AS (")
+				if strings.Contains(lockSection, "unnest(") {
 					t.Fatalf(
-						"target batch ACK retained slower pair unnest:\n%s",
-						db.execs[0].query,
+						"target batch ACK retained slower pair unnest in lock section:\n%s",
+						lockSection,
 					)
 				}
-				// #8284 appends the emit-approved ids after the grouped claim
-				// triples, so the tail arg is not part of any triple.
-				if got := len(db.execs[0].args); got < 6 || (got-3)%3 != 0 {
-					t.Fatalf("target batch ACK arg count = %d, want grouped claim triples plus emit ids", got)
+				// #8284/#11920 append emit-approved ids plus 4 changed-key args
+				// after the grouped claim triples.
+				if got := len(db.execs[0].args); got < 10 || (got-7)%3 != 0 {
+					t.Fatalf("target batch ACK arg count = %d, want grouped claim triples plus emit/key tail", got)
 				}
 				gotPairs := make(map[string]int64, len(test.intents))
-				for argIndex := 2; argIndex < len(db.execs[0].args)-1; argIndex += 3 {
+				for argIndex := 2; argIndex < len(db.execs[0].args)-5; argIndex += 3 {
 					ids, ok := db.execs[0].args[argIndex].([]string)
 					if !ok {
 						t.Fatalf(

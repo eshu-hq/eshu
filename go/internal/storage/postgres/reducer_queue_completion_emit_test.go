@@ -12,27 +12,38 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
-// TestCompletionEmitArgsBindsOneFlagPerGatedDomain pins the single-ack $5
-// binding (#10972 PR-4): ci_cd and container_image_identity each bind one emit
-// flag, a missing verdict emits, and other domains bind nothing.
+// TestCompletionEmitArgsBindsOneFlagPerGatedDomain pins the single-ack emit
+// and changed-key bindings (#10972 PR-4, #11920): ci_cd and
+// container_image_identity each bind (emit, digests, image_refs, repo_ids,
+// unbounded), a missing verdict or missing changed keys fails open, and other
+// domains bind nothing.
 func TestCompletionEmitArgsBindsOneFlagPerGatedDomain(t *testing.T) {
 	t.Parallel()
 
+	empty := []string{}
 	unchanged := reducercontract.Result{SubSignals: map[string]float64{cicdrun.CompletionChangedSignal: 0}}
+	bounded := &reducercontract.CrossScopeChangedKeys{
+		Digests:       []string{"SHA256:A"},
+		ImageRefs:     []string{"GHCR.io/org/app:v1"},
+		RepositoryIDs: []string{"repository:org/app"},
+	}
 	cases := []struct {
 		name   string
 		domain reducercontract.Domain
 		result reducercontract.Result
 		want   []any
 	}{
-		{"ci_cd unchanged", reducer.DomainCICDRunCorrelation, unchanged, []any{false}},
+		{"ci_cd unchanged", reducer.DomainCICDRunCorrelation, unchanged, []any{false, empty, empty, empty, true}},
 		{
-			"ci_cd changed", reducer.DomainCICDRunCorrelation,
-			reducercontract.Result{SubSignals: map[string]float64{cicdrun.CompletionChangedSignal: 1}},
-			[]any{true},
+			"ci_cd changed bounded", reducer.DomainCICDRunCorrelation,
+			reducercontract.Result{
+				SubSignals:            map[string]float64{cicdrun.CompletionChangedSignal: 1},
+				CrossScopeChangedKeys: bounded,
+			},
+			[]any{true, []string{"sha256:a"}, []string{"ghcr.io/org/app:v1"}, []string{"org/app"}, false},
 		},
-		{"ci_cd without verdict", reducer.DomainCICDRunCorrelation, reducercontract.Result{}, []any{true}},
-		{"identity without verdict", reducer.DomainContainerImageIdentity, reducercontract.Result{}, []any{true}},
+		{"ci_cd without verdict", reducer.DomainCICDRunCorrelation, reducercontract.Result{}, []any{true, empty, empty, empty, true}},
+		{"identity without verdict", reducer.DomainContainerImageIdentity, reducercontract.Result{}, []any{true, empty, empty, empty, true}},
 		{"ungated domain", reducer.DomainWorkloadMaterialization, unchanged, nil},
 	}
 	for _, tc := range cases {

@@ -12,6 +12,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
 // The ci_cd completion change gate (#10972 PR-4). A ci_cd_run_correlation
@@ -94,8 +95,24 @@ func completionDigest(payload map[string]any) string {
 
 // storedCompletionRow is one existing row the writer is about to overwrite.
 type storedCompletionRow struct {
-	tombstone bool
-	digest    string
+	tombstone      bool
+	digest         string
+	artifactDigest string
+	imageRef       string
+	repositoryID   string
+}
+
+type newCompletionRow struct {
+	digest         string
+	artifactDigest string
+	imageRef       string
+	repositoryID   string
+}
+
+func completionRowKeys(payload map[string]any) (string, string, string) {
+	return payloadcore.PayloadStr(payload, "artifact_digest"),
+		payloadcore.PayloadStr(payload, "image_ref"),
+		payloadcore.PayloadStr(payload, "repository_id")
 }
 
 // completionChanged is the changed verdict of one write. A pass with no rows
@@ -115,4 +132,50 @@ func completionChanged(newDigests map[string]string, stored map[string]storedCom
 		}
 	}
 	return false
+}
+
+// completionChangedWithKeys computes the changed verdict plus the normalized
+// symmetric diff of (artifact_digest, image_ref, repository_id) across every
+// changed or newly inserted row (#11920). A pass with no rows fails open to
+// unbounded because it has no key set to target.
+func completionChangedWithKeys(
+	newRows map[string]newCompletionRow,
+	stored map[string]storedCompletionRow,
+) (bool, *reducercontract.CrossScopeChangedKeys) {
+	if len(newRows) == 0 {
+		return true, reducercontract.BuildCrossScopeChangedKeys(nil, nil, nil, true)
+	}
+	var digests, imageRefs, repos []string
+	changed := false
+	for factID, row := range newRows {
+		previous, ok := stored[factID]
+		if ok && !previous.tombstone && previous.digest != "" && previous.digest == row.digest {
+			continue
+		}
+		changed = true
+		if row.artifactDigest != "" {
+			digests = append(digests, row.artifactDigest)
+		}
+		if row.imageRef != "" {
+			imageRefs = append(imageRefs, row.imageRef)
+		}
+		if row.repositoryID != "" {
+			repos = append(repos, row.repositoryID)
+		}
+		if ok && !previous.tombstone {
+			if previous.artifactDigest != "" {
+				digests = append(digests, previous.artifactDigest)
+			}
+			if previous.imageRef != "" {
+				imageRefs = append(imageRefs, previous.imageRef)
+			}
+			if previous.repositoryID != "" {
+				repos = append(repos, previous.repositoryID)
+			}
+		}
+	}
+	if !changed {
+		return false, nil
+	}
+	return true, reducercontract.BuildCrossScopeChangedKeys(digests, imageRefs, repos, false)
 }

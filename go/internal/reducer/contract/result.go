@@ -31,4 +31,11 @@ type Result struct {
 	// operator never misreads a row count as a duration. Nil or empty means the
 	// handler did not populate signals; missing keys are omitted, not zeroed.
 	SubSignals map[string]float64
+	// CrossScopeChangedKeys carries the normalized producer keys changed by
+	// this execution for targeted cross-scope completion fanout (#11920). Nil
+	// fails open to unbounded.
+	CrossScopeChangedKeys *CrossScopeChangedKeys
+	// CrossScopeInterest carries the normalized consumer interest keys observed
+	// by this execution for targeted cross-scope completion fanout (#11920).
+	CrossScopeInterest *CrossScopeInterest
 }

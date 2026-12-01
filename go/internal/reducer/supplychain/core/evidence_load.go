@@ -202,14 +202,11 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 		pythonReachabilityPayloadBytes:  pythonReachability.foldedBytes,
 		jvmReachabilityFactCount:        jvmReachabilityFactCount,
 		goReachabilityFacts:             goReachabilityFactCount, goEvidence: goEvidence,
-		postSecurityAlertScopeFacts: postSecurityAlertScopeFacts,
-		securityAlertScopingApplied: securityAlertScopingApplied,
-		securityAlertScopedOutFacts: securityAlertScopedOutFacts,
-		floorArmed:                  floorArmed,
-		crossScopeProducerDelta:     producerDelta,
-		scoped:                      scoped,
-		scopedFallbackOutOfStamp:    scopedFallback,
-		expansionBounds:             bounds,
+		postSecurityAlertScopeFacts: postSecurityAlertScopeFacts, securityAlertScopingApplied: securityAlertScopingApplied,
+		securityAlertScopedOutFacts: securityAlertScopedOutFacts, floorArmed: floorArmed,
+		crossScopeProducerDelta: producerDelta, scoped: scoped,
+		scopedFallbackOutOfStamp: scopedFallback, expansionBounds: bounds,
+		filter: mergeSupplyChainImpactFactFilters(activeEvidenceFilter, supplyChainImpactFilter(envelopes)),
 	}, timing, nil
 }
 

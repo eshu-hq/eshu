@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 const crossScopeCompletionLiveDomainConstraint = "cross_scope_completion_events_live_domain_uniq"
@@ -82,14 +83,17 @@ WITH owned AS MATERIALIZED (
       AND lease_owner = $6
       AND claim_epoch = $7
       AND status IN ('claimed', 'running')
-    RETURNING producer_domain, producer_item_count, attempt_count, created_at
+    RETURNING producer_domain, producer_item_count, attempt_count, created_at,
+              changed_digests, changed_image_refs, changed_repository_ids, changed_keys_unbounded
 )
 INSERT INTO cross_scope_completion_events (
     producer_domain, producer_item_count, status, attempt_count,
-    visible_at, failure_message, created_at, updated_at
+    visible_at, failure_message, created_at, updated_at,
+    changed_digests, changed_image_refs, changed_repository_ids, changed_keys_unbounded
 )
 SELECT producer_domain, producer_item_count, 'retrying', attempt_count,
-       $1, $2, created_at, $3
+       $1, $2, created_at, $3,
+       changed_digests, changed_image_refs, changed_repository_ids, changed_keys_unbounded
 FROM owned
 ON CONFLICT (producer_domain) WHERE status IN ('pending', 'retrying') DO UPDATE SET
     producer_item_count =
@@ -111,6 +115,7 @@ ON CONFLICT (producer_domain) WHERE status IN ('pending', 'retrying') DO UPDATE 
         cross_scope_completion_events.created_at,
         EXCLUDED.created_at
     ),
+    ` + reducercontract.CrossScopeCompletionMergeKeysSQL + `,
     updated_at = EXCLUDED.updated_at
 `
 

@@ -200,50 +200,20 @@ func (q ReducerQueue) AckBatch(ctx context.Context, intents []reducercontract.In
 		}
 	}
 
-	if len(targetIntents) > 0 {
-		query, args := ackContainerImageIdentityReducerWorkBatchQuery(now, q.LeaseOwner, targetIntents, identityCompletionEmitIDs(targetIntents, resultByID))
-		result, err := q.database.ExecContext(ctx, query, args...)
-		if err != nil {
-			return fmt.Errorf(
-				"batch ack reducer work (%d target items): %w",
-				len(targetIntents),
-				err,
-			)
-		}
-		rowsAffected, err := result.RowsAffected()
-		if err != nil {
-			return fmt.Errorf("batch ack reducer work: rows affected: %w", err)
-		}
-		// Accumulate, never assign: claimRejected carries signals from the
-		// supersession count and the other domain blocks, and a clean target
-		// ack must not erase them (#6162 follow-up).
-		if rowsAffected != int64(len(targetIntents)) {
-			claimRejected = true
-			keptCommitted = false
-		}
+	if ok, err := q.ackBatchCompletionProducers(ctx, now, targetIntents, cicdIntents, resultByID); err != nil {
+		return err
+	} else if !ok {
+		claimRejected, keptCommitted = true, false
 	}
-	if len(cicdIntents) > 0 {
-		query, args := ackCICDRunCorrelationReducerWorkBatchQuery(
-			now,
-			q.LeaseOwner,
-			cicdIntents,
-			cicdCompletionEmitIDs(cicdIntents, resultByID),
-		)
-		result, err := q.database.ExecContext(ctx, query, args...)
+
+	sciIntents, unrelatedIntents := splitSupplyChainImpactInterestIntents(unrelatedIntents, resultByID)
+	if len(sciIntents) > 0 {
+		matched, err := q.ackSupplyChainImpactBatch(ctx, now, sciIntents, resultByID)
 		if err != nil {
-			return fmt.Errorf(
-				"batch ack reducer work (%d CI/CD items): %w",
-				len(cicdIntents),
-				err,
-			)
+			return err
 		}
-		rowsAffected, err := result.RowsAffected()
-		if err != nil {
-			return fmt.Errorf("batch ack reducer CI/CD work: rows affected: %w", err)
-		}
-		if rowsAffected != int64(len(cicdIntents)) {
-			claimRejected = true
-			keptCommitted = false
+		if matched != int64(len(sciIntents)) {
+			claimRejected, keptCommitted = true, false
 		}
 	}
 
@@ -292,11 +262,71 @@ func (q ReducerQueue) AckBatch(ctx context.Context, intents []reducercontract.In
 	return nil
 }
 
+func (q ReducerQueue) ackBatchCompletionProducers(
+	ctx context.Context,
+	now time.Time,
+	targetIntents []reducercontract.Intent,
+	cicdIntents []reducercontract.Intent,
+	resultByID map[string]reducercontract.Result,
+) (bool, error) {
+	allMatched := true
+	if len(targetIntents) > 0 {
+		emitIDs := identityCompletionEmitIDs(targetIntents, resultByID)
+		query, args := ackContainerImageIdentityReducerWorkBatchQueryWithKeys(
+			now, q.LeaseOwner, targetIntents, emitIDs, mergeEmittingChangedKeys(emitIDs, resultByID),
+		)
+		result, err := q.database.ExecContext(ctx, query, args...)
+		if err != nil {
+			return false, fmt.Errorf("batch ack reducer work (%d target items): %w", len(targetIntents), err)
+		}
+		rowsAffected, err := result.RowsAffected()
+		if err != nil {
+			return false, fmt.Errorf("batch ack reducer work: rows affected: %w", err)
+		}
+		if rowsAffected != int64(len(targetIntents)) {
+			allMatched = false
+		}
+	}
+	if len(cicdIntents) > 0 {
+		emitIDs := cicdCompletionEmitIDs(cicdIntents, resultByID)
+		query, args := ackCICDRunCorrelationReducerWorkBatchQueryWithKeys(
+			now, q.LeaseOwner, cicdIntents, emitIDs, mergeEmittingChangedKeys(emitIDs, resultByID),
+		)
+		result, err := q.database.ExecContext(ctx, query, args...)
+		if err != nil {
+			return false, fmt.Errorf("batch ack reducer work (%d CI/CD items): %w", len(cicdIntents), err)
+		}
+		rowsAffected, err := result.RowsAffected()
+		if err != nil {
+			return false, fmt.Errorf("batch ack reducer CI/CD work: rows affected: %w", err)
+		}
+		if rowsAffected != int64(len(cicdIntents)) {
+			allMatched = false
+		}
+	}
+	return allMatched, nil
+}
+
 func ackCICDRunCorrelationReducerWorkBatchQuery(
 	now time.Time,
 	leaseOwner string,
 	intents []reducercontract.Intent,
 	emitIDs []string,
+) (string, []any) {
+	return ackCICDRunCorrelationReducerWorkBatchQueryWithKeys(
+		now, leaseOwner, intents, emitIDs,
+		reducercontract.CrossScopeChangedKeys{
+			Digests: []string{}, ImageRefs: []string{}, RepositoryIDs: []string{}, Unbounded: true,
+		},
+	)
+}
+
+func ackCICDRunCorrelationReducerWorkBatchQueryWithKeys(
+	now time.Time,
+	leaseOwner string,
+	intents []reducercontract.Intent,
+	emitIDs []string,
+	changedKeys reducercontract.CrossScopeChangedKeys,
 ) (string, []any) {
 	ids := make([]string, 0, len(intents))
 	claimedAt := make([]time.Time, 0, len(intents))
@@ -304,9 +334,6 @@ func ackCICDRunCorrelationReducerWorkBatchQuery(
 		ids = append(ids, intent.IntentID)
 		claimedAt = append(claimedAt, claimedAtValue(intent))
 	}
-	// Bind fixed eligibility to the ordered requested rows to avoid the broad
-	// partial-index plan observed when startup statistics were absent.
-	// Each dependent lookup checks eligibility before acquiring its row lock.
 	return `
 WITH requested AS MATERIALIZED (
     SELECT id, claimed_at, 'reducer'::text AS expected_stage,
@@ -350,16 +377,21 @@ RETURNING work.work_item_id, work.status
 ), emitted AS (
 INSERT INTO cross_scope_completion_events (
     producer_domain, producer_item_count, status,
-    visible_at, created_at, updated_at
+    visible_at, created_at, updated_at,
+    changed_digests, changed_image_refs, changed_repository_ids, changed_keys_unbounded
 )
 SELECT 'ci_cd_run_correlation', count(*)::BIGINT, 'pending',
        emission_clock.emitted_at + INTERVAL '250 milliseconds',
-       emission_clock.emitted_at, emission_clock.emitted_at
+       emission_clock.emitted_at, emission_clock.emitted_at,
+       CASE WHEN ($9::boolean OR bool_or(locked_work.owed)) THEN '{}'::text[] ELSE $6::text[] END,
+       CASE WHEN ($9::boolean OR bool_or(locked_work.owed)) THEN '{}'::text[] ELSE $7::text[] END,
+       CASE WHEN ($9::boolean OR bool_or(locked_work.owed)) THEN '{}'::text[] ELSE $8::text[] END,
+       ($9::boolean OR bool_or(locked_work.owed))
 FROM acknowledged
+JOIN locked_work ON locked_work.work_item_id = acknowledged.work_item_id
 CROSS JOIN emission_clock
 WHERE acknowledged.status = 'succeeded'
-  AND (acknowledged.work_item_id = ANY($5::text[])
-       OR acknowledged.work_item_id IN (SELECT work_item_id FROM locked_work WHERE owed))
+  AND (acknowledged.work_item_id = ANY($5::text[]) OR locked_work.owed)
 GROUP BY emission_clock.emitted_at
 ON CONFLICT (producer_domain) WHERE status IN ('pending', 'retrying') DO UPDATE SET
     producer_item_count = cross_scope_completion_events.producer_item_count + EXCLUDED.producer_item_count,
@@ -368,11 +400,15 @@ ON CONFLICT (producer_domain) WHERE status IN ('pending', 'retrying') DO UPDATE 
             THEN cross_scope_completion_events.visible_at
         ELSE LEAST(cross_scope_completion_events.created_at + INTERVAL '2 seconds', EXCLUDED.visible_at)
     END,
+    ` + reducercontract.CrossScopeCompletionMergeKeysSQL + `,
     updated_at = EXCLUDED.updated_at
 RETURNING 1
 )` + ",\n" + reducerQueueLeaseClearCTE + `
 SELECT 1 FROM acknowledged
-`, []any{now, leaseOwner, ids, claimedAt, emitIDs}
+`, []any{
+			now, leaseOwner, ids, claimedAt, emitIDs,
+			changedKeys.Digests, changedKeys.ImageRefs, changedKeys.RepositoryIDs, changedKeys.Unbounded,
+		}
 }
 
 func ackReducerWorkBatchQuery() string {

@@ -157,4 +157,27 @@ func TestCrossScopeCompletionSchemaCoversCatalogDomainsExactly(t *testing.T) {
 	if fragment := "domain IN (" + consumerList + ")"; !strings.Contains(indexSQL, fragment) {
 		t.Fatalf("completion consumer catalog drift: index missing %q", fragment)
 	}
+
+	targetingSQL := MigrationSQL("cross_scope_completion_semantic_targeting")
+	for _, want := range []string{
+		"ADD COLUMN IF NOT EXISTS last_semantic_hash BYTEA NULL",
+		"ADD COLUMN IF NOT EXISTS changed_digests TEXT[] NOT NULL DEFAULT '{}'",
+		"ADD COLUMN IF NOT EXISTS changed_image_refs TEXT[] NOT NULL DEFAULT '{}'",
+		"ADD COLUMN IF NOT EXISTS changed_repository_ids TEXT[] NOT NULL DEFAULT '{}'",
+		"ADD COLUMN IF NOT EXISTS changed_keys_unbounded BOOLEAN NOT NULL DEFAULT TRUE",
+		"ADD COLUMN IF NOT EXISTS targeting_merge_epoch BIGINT NOT NULL DEFAULT 0",
+		"ADD COLUMN IF NOT EXISTS cross_scope_interest_unbounded BOOLEAN NOT NULL DEFAULT TRUE",
+		"ADD COLUMN IF NOT EXISTS cross_scope_producer_relevant BOOLEAN NOT NULL DEFAULT TRUE",
+		"ADD COLUMN IF NOT EXISTS interested_digests TEXT[] NOT NULL DEFAULT '{}'",
+		"ADD COLUMN IF NOT EXISTS interested_image_refs TEXT[] NOT NULL DEFAULT '{}'",
+		"ADD COLUMN IF NOT EXISTS interested_repository_ids TEXT[] NOT NULL DEFAULT '{}'",
+		"ADD COLUMN IF NOT EXISTS cross_scope_interest_ack_epoch BIGINT NOT NULL DEFAULT 0",
+		"CREATE OR REPLACE FUNCTION enqueue_cross_scope_completion_event()",
+		"CREATE OR REPLACE FUNCTION enforce_cross_scope_completion_unbounded_on_legacy_merge()",
+		"CREATE OR REPLACE FUNCTION enforce_cross_scope_interest_unbounded_on_legacy_ack()",
+	} {
+		if !strings.Contains(targetingSQL, want) {
+			t.Fatalf("migration 382 semantic targeting SQL missing %q:\n%s", want, targetingSQL)
+		}
+	}
 }

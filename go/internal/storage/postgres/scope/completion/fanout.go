@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 )
@@ -31,7 +32,12 @@ const manifestMarkerPredicate = `source.domain = '` + string(reducer.DomainSuppl
 // tests, which EXPLAIN the shipped query rather than a copy.
 const FanoutCrossScopeCompletionQuery = `
 WITH lease AS MATERIALIZED (
-    SELECT event_id, producer_domain
+    SELECT event_id,
+           producer_domain,
+           changed_digests,
+           changed_image_refs,
+           changed_repository_ids,
+           changed_keys_unbounded
     FROM cross_scope_completion_events
     WHERE event_id = $2
       AND producer_domain = $3
@@ -56,22 +62,31 @@ WITH lease AS MATERIALIZED (
     ` + activeGenerationJoin + `
     WHERE ` + consumerStatePredicate + `
       AND NOT (` + manifestMarkerPredicate + `)
+      AND (
+            source.domain <> '` + string(reducer.DomainSupplyChainImpact) + `'
+         OR source.status <> 'succeeded'
+         OR lease.changed_keys_unbounded
+         OR source.cross_scope_interest_unbounded
+         OR (
+               source.cross_scope_producer_relevant
+           AND (
+                 source.interested_digests && lease.changed_digests
+              OR source.interested_image_refs && lease.changed_image_refs
+              OR source.interested_repository_ids && lease.changed_repository_ids
+           )
+         )
+      )
     ORDER BY source.work_item_id COLLATE "C"
     FOR NO KEY UPDATE OF source
 ), captured AS MATERIALIZED (
+    -- Single-lease delete (#11920): never absorb a concurrently queued pending
+    -- sibling event whose changed keys were not evaluated against current_consumers.
     SELECT event.event_id, event.producer_item_count
     FROM cross_scope_completion_events AS event
     CROSS JOIN lease
-    WHERE event.producer_domain = lease.producer_domain
+    WHERE event.event_id = lease.event_id
       -- Drain the ordered row locks before acquiring queued event locks.
       AND (SELECT count(*) FROM current_consumers) >= 0
-      AND (
-            event.event_id = lease.event_id
-         OR (event.status IN ('pending', 'retrying')
-             AND (event.visible_at IS NULL OR event.visible_at <= $1))
-      )
-    ORDER BY CASE WHEN event.event_id = lease.event_id THEN 0 ELSE 1 END,
-             event.event_id
     LIMIT $6
     FOR UPDATE OF event
 ), scheduled AS (
@@ -83,6 +98,14 @@ WITH lease AS MATERIALIZED (
         attempt_count = CASE
             WHEN consumer.status = 'succeeded' THEN 0
             ELSE consumer.attempt_count
+        END,
+        container_image_identity_v2_authorized_status = CASE
+            WHEN consumer.status = 'succeeded' AND consumer.container_image_identity_v2_required THEN 'pending'
+            ELSE consumer.container_image_identity_v2_authorized_status
+        END,
+        container_image_identity_v3_authorized_status = CASE
+            WHEN consumer.status = 'succeeded' AND consumer.container_image_identity_v3_required THEN 'pending'
+            ELSE consumer.container_image_identity_v3_authorized_status
         END,
         lease_owner = CASE
             WHEN consumer.status = 'succeeded' THEN NULL
@@ -107,6 +130,12 @@ WITH lease AS MATERIALIZED (
         reopened_at = CASE
             WHEN consumer.status = 'succeeded' THEN $1
             ELSE consumer.reopened_at
+        END,
+        last_requeue_reason = CASE
+            WHEN consumer.status = 'succeeded'
+              OR (consumer.status IN ('claimed', 'running') AND NOT consumer.cross_scope_replay_required)
+                THEN '` + string(telemetry.RequeueReasonCompletionWake) + `'
+            ELSE consumer.last_requeue_reason
         END,
         cross_scope_replay_required = CASE
             WHEN consumer.status IN ('claimed', 'running') THEN TRUE

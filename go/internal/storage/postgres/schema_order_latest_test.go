@@ -303,4 +303,7 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// loose index scan holder reads, each built CONCURRENTLY.
 	"supply_chain_impact_finding_supports_cve_scope_gen_idx",
 	"supply_chain_impact_finding_supports_advisory_scope_gen_idx",
+	// Migration 382 (#11920) adds semantic hash and targeted cross-scope
+	// completion columns (metadata-only ADD COLUMN with fail-open defaults).
+	"cross_scope_completion_semantic_targeting",
 }

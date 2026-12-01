@@ -4,11 +4,15 @@
 package containerimage
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
 
+	"go.opentelemetry.io/otel/metric"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 func containerImageIdentityWriteResult(
@@ -18,10 +22,11 @@ func containerImageIdentityWriteResult(
 	supportChanged bool,
 ) ContainerImageIdentityWriteResult {
 	return ContainerImageIdentityWriteResult{
-		CanonicalWrites:    canonicalWrites,
-		RetirementAttempts: retirementAttempts,
-		LegacyRowsDeleted:  legacyRowsDeleted,
-		SupportChanged:     supportChanged,
+		CanonicalWrites:      canonicalWrites,
+		RetirementAttempts:   retirementAttempts,
+		LegacyRowsDeleted:    legacyRowsDeleted,
+		SupportChanged:       supportChanged,
+		ChangedKeysUnbounded: supportChanged,
 		EvidenceSummary: fmt.Sprintf(
 			"wrote container image identity decisions %d attempted retirements %d legacy rows deleted %d",
 			canonicalWrites,
@@ -29,6 +34,39 @@ func containerImageIdentityWriteResult(
 			legacyRowsDeleted,
 		),
 	}
+}
+
+func containerImageIdentityChangedKeysFromWrite(
+	writeResult ContainerImageIdentityWriteResult,
+) *reducercontract.CrossScopeChangedKeys {
+	if !writeResult.SupportChanged {
+		return nil
+	}
+	if writeResult.ChangedKeysUnbounded ||
+		(len(writeResult.ChangedDigests) == 0 &&
+			len(writeResult.ChangedImageRefs) == 0 &&
+			len(writeResult.ChangedRepositoryIDs) == 0) {
+		return reducercontract.BuildCrossScopeChangedKeys(nil, nil, nil, true)
+	}
+	return reducercontract.BuildCrossScopeChangedKeys(
+		writeResult.ChangedDigests,
+		writeResult.ChangedImageRefs,
+		writeResult.ChangedRepositoryIDs,
+		false,
+	)
+}
+
+func recordContainerImageIdentityCompletionSuppressed(
+	ctx context.Context,
+	instruments *telemetry.Instruments,
+	supportChanged bool,
+) {
+	if supportChanged || instruments == nil || instruments.CrossScopeCompletionSuppressed == nil {
+		return
+	}
+	instruments.CrossScopeCompletionSuppressed.Add(ctx, 1, metric.WithAttributes(
+		telemetry.AttrDomain(string(reducercontract.DomainContainerImageIdentity)),
+	))
 }
 
 // SupportChangedSignal is the Result.SubSignals key carrying whether this

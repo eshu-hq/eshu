@@ -88,9 +88,12 @@ type CICDRunCorrelationWriteResult struct {
 	// false when it rewrote the same consumer truth, nil when the writer has
 	// no transaction to compute it (the ack then emits).
 	CompletionChanged *bool
-	CanonicalWrites   int
-	FactsWritten      int
-	EvidenceSummary   string
+	// ChangedKeys carries the normalized symmetric diff of keys across rows
+	// inserted or changed by this write (#11920). Nil fails open to unbounded.
+	ChangedKeys     *reducercontract.CrossScopeChangedKeys
+	CanonicalWrites int
+	FactsWritten    int
+	EvidenceSummary string
 }
 
 // CICDRunCorrelationWriter persists reducer-owned CI/CD run correlations.
@@ -227,12 +230,13 @@ func (h CICDRunCorrelationHandler) Handle(ctx context.Context, intent reducercon
 	quarantinedCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainCICDRunCorrelation, intent.ScopeID, intent.GenerationID, quarantined)
 
 	return reducercontract.Result{
-		IntentID:        intent.IntentID,
-		Domain:          reducercontract.DomainCICDRunCorrelation,
-		Status:          reducercontract.ResultStatusSucceeded,
-		EvidenceSummary: cicdRunCorrelationSummary(evaluatedCount, preservedCount, counts, writeResult.CanonicalWrites),
-		CanonicalWrites: writeResult.CanonicalWrites,
-		SubSignals:      h.completionSubSignals(ctx, writeResult, factdecode.InputInvalidSubSignals(quarantinedCount)),
+		IntentID:              intent.IntentID,
+		Domain:                reducercontract.DomainCICDRunCorrelation,
+		Status:                reducercontract.ResultStatusSucceeded,
+		EvidenceSummary:       cicdRunCorrelationSummary(evaluatedCount, preservedCount, counts, writeResult.CanonicalWrites),
+		CanonicalWrites:       writeResult.CanonicalWrites,
+		SubSignals:            h.completionSubSignals(ctx, writeResult, factdecode.InputInvalidSubSignals(quarantinedCount)),
+		CrossScopeChangedKeys: writeResult.ChangedKeys,
 		SubDurations: map[string]float64{
 			"workflow_image_bridge_load": workflowBridgeLoadDuration.Seconds(),
 		},

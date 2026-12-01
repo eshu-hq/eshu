@@ -606,6 +606,9 @@ var migrationShippedChecksums = map[string]string{
 	// CONCURRENTLY.
 	"380_supply_chain_impact_finding_supports_cve_scope_gen_idx.sql":      "7297bdaf7d9c6c77457e582e6ced5a921868463bf0d65629d963e8acc5edfb37",
 	"381_supply_chain_impact_finding_supports_advisory_scope_gen_idx.sql": "e70ec08956508438f324bd6c093eda952d5a47f39905aa2a53916c901ff5bb05",
+	// #11920: semantic no-op hash and targeted cross-scope completion columns
+	// (metadata-only ADD COLUMN with fail-open defaults).
+	"382_cross_scope_completion_semantic_targeting.sql": "2d8fca4ea4dbc137cf0eba5d3ead364de78fa200b848e4dfcee1da003efd51fe",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

@@ -97,3 +97,51 @@ func (*drainingMarkerQueue) Fanout(
 ) (CrossScopeCompletionResult, error) {
 	return CrossScopeCompletionResult{EventsProcessed: 1, ManifestMarkersSkipped: 5}, nil
 }
+
+// TestCrossScopeCompletionRunnerRecordsCompletionWakeRequeue pins the #11920
+// post-commit requeue metric emission: each committed fan-out adds
+// IntentsEnqueued to eshu_dp_reducer_requeue_total{reason="completion_wake"}.
+func TestCrossScopeCompletionRunnerRecordsCompletionWakeRequeue(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	instruments, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v", err)
+	}
+	for _, wakes := range []int{2, 0, 5} {
+		queue := &fakeCrossScopeCompletionQueue{
+			claimed: true,
+			lease: CrossScopeCompletionLease{
+				EventID: 11, ProducerDomain: DomainContainerImageIdentity, ClaimEpoch: 1, AttemptCount: 1,
+			},
+			fanoutResult: CrossScopeCompletionResult{EventsProcessed: 1, IntentsEnqueued: wakes},
+		}
+		runner := CrossScopeCompletionRunner{Queue: queue, LeaseOwner: "runner-test", Instruments: instruments}
+		if _, _, err := runner.RunOnce(context.Background()); err != nil {
+			t.Fatalf("RunOnce() error = %v", err)
+		}
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	var total int64
+	for _, scope := range rm.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			if m.Name != "eshu_dp_reducer_requeue_total" {
+				continue
+			}
+			for _, point := range m.Data.(metricdata.Sum[int64]).DataPoints {
+				if reason, _ := point.Attributes.Value(telemetry.MetricDimensionReason); reason.AsString() != string(telemetry.RequeueReasonCompletionWake) {
+					t.Fatalf("requeue reason = %q, want completion_wake", reason.AsString())
+				}
+				total += point.Value
+			}
+		}
+	}
+	if total != 7 {
+		t.Fatalf("eshu_dp_reducer_requeue_total{reason=completion_wake} = %d, want 7", total)
+	}
+}

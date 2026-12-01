@@ -169,6 +169,7 @@ func (r CrossScopeCompletionRunner) RunOnce(
 	heartbeatErr := <-heartbeatDone
 	if fanoutErr == nil {
 		r.recordManifestMarkersSkipped(ctx, result)
+		telemetry.RecordReducerRequeue(ctx, r.Instruments, telemetry.RequeueReasonCompletionWake, int64(result.IntentsEnqueued))
 		return true, result, nil
 	}
 	fanoutErr = fmt.Errorf(

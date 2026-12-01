@@ -132,13 +132,21 @@ type ContainerImageIdentityWriteResult struct {
 	// execution. Held prior supports carried into a digest-v3 set are excluded.
 	CanonicalWrites int
 	// SupportChanged reports whether this execution's resolved support set
-	// differs from the scope's previous last_set_id (#8284). The publish
-	// compares under the scope-state row lock, so a revert to an older
-	// existing set still counts as changed, and an activation (which resets
-	// active_set_id but preserves last_set_id) does not fake one. The
-	// handler forwards this through SupportChangedSignal so the identity
-	// ACK can suppress the completion event for byte-identical replays.
+	// differs semantically from the scope's previous last_semantic_hash
+	// (#8284, #11920). The publish compares under the scope-state row lock, so
+	// a revert to an older existing set still counts as changed, an activation
+	// (which resets active_set_id but preserves last_semantic_hash) does not
+	// fake one, and a replay whose EvidenceFactIDs/SourceLayers changed without
+	// changing consumer-visible semantic truth stays suppressed.
 	SupportChanged bool
+	// ChangedDigests, ChangedImageRefs, ChangedRepositoryIDs, and
+	// ChangedKeysUnbounded carry the normalized symmetric diff of keys between
+	// the prior and new semantic support sets (#11920). First post-migration
+	// publishes and diffs exceeding the key cap set ChangedKeysUnbounded=true.
+	ChangedDigests       []string
+	ChangedImageRefs     []string
+	ChangedRepositoryIDs []string
+	ChangedKeysUnbounded bool
 	// RetirementAttempts counts logical identities this execution attempted to
 	// retire. A legacy writer may publish tombstones; a digest-v3 writer omits
 	// them from its complete set. This is deliberately not an applied-row count.

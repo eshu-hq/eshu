@@ -42,7 +42,7 @@ ORDER BY tgname
 	if err := rows.Err(); err != nil {
 		t.Fatalf("iterate fact work item trigger catalog: %v", err)
 	}
-	// Fail-closed drift guard: exactly these six user triggers, each pinned
+	// Fail-closed drift guard: exactly these seven user triggers, each pinned
 	// by timing, guard function, and one WHEN discriminator. An unknown
 	// trigger or a rebound definition fails here, not silently downstream.
 	wantFragments := map[string][]string{
@@ -56,6 +56,12 @@ ORDER BY tgname
 			"AFTER UPDATE OF status",
 			"new.status = 'succeeded'",
 			"enqueue_cross_scope_completion_event()",
+		},
+		"fact_work_items_enforce_cross_scope_interest_unbounded": {
+			"BEFORE UPDATE ON",
+			"new.domain = 'supply_chain_impact'",
+			"new.cross_scope_interest_ack_epoch = old.cross_scope_interest_ack_epoch",
+			"enforce_cross_scope_interest_unbounded_on_legacy_ack()",
 		},
 		"fact_work_items_enforce_cross_scope_required_replay": {
 			"BEFORE UPDATE OF status",

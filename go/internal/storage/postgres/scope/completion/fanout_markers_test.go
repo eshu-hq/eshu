@@ -178,3 +178,38 @@ func TestManifestMarkerCountQueryIsAPlainRead(t *testing.T) {
 		}
 	}
 }
+
+// TestFanoutQuerySemanticTargetingAndSingleLeaseShape pins the #11920 fan-out
+// contract: single-lease delete (never absorbing queued pending siblings),
+// supply_chain_impact targeted key overlap predicate with fail-open guards,
+// last_requeue_reason = 'completion_wake', and v2/v3 auth-status reset.
+func TestFanoutQuerySemanticTargetingAndSingleLeaseShape(t *testing.T) {
+	t.Parallel()
+
+	captured := between(FanoutCrossScopeCompletionQuery, "captured AS MATERIALIZED (", "), scheduled AS (")
+	if captured == "" {
+		t.Fatal("captured CTE missing")
+	}
+	if !strings.Contains(captured, "WHERE event.event_id = lease.event_id") {
+		t.Fatalf("captured CTE must delete only the leased event:\n%s", captured)
+	}
+	if strings.Contains(captured, "status IN ('pending', 'retrying')") {
+		t.Fatalf("captured CTE must not absorb queued sibling events:\n%s", captured)
+	}
+	for _, want := range []string{
+		"source.interested_digests && lease.changed_digests",
+		"source.interested_image_refs && lease.changed_image_refs",
+		"source.interested_repository_ids && lease.changed_repository_ids",
+		"lease.changed_keys_unbounded",
+		"source.cross_scope_interest_unbounded",
+		"source.cross_scope_producer_relevant",
+		"last_requeue_reason = CASE",
+		"'completion_wake'",
+		"container_image_identity_v2_authorized_status = CASE",
+		"container_image_identity_v3_authorized_status = CASE",
+	} {
+		if !strings.Contains(FanoutCrossScopeCompletionQuery, want) {
+			t.Errorf("FanoutCrossScopeCompletionQuery missing %q", want)
+		}
+	}
+}
