@@ -30,7 +30,15 @@ import (
 // dial/SSRF policy, and core uses it exactly as given. A nil
 // ProbeHTTPClient disables test-connection/enable, which then fail closed
 // with the existing audited 503; core never falls back to
-// http.DefaultClient.
+// http.DefaultClient. LoginHTTPClient (v0.6.0) is used only for OIDC and
+// GitHub login egress (OIDC discovery, JWKS fetches during ID-token
+// verification, and the token exchange, plus the GitHub token exchange and
+// its user, emails, org-membership, and teams calls); connection-test
+// probes do not use it. The host client owns timeout, redirect policy, TLS
+// (it must enforce TLS >= 1.2), and dial/SSRF policy, and core uses it
+// exactly as given. A nil LoginHTTPClient disables OIDC and GitHub login,
+// which then fail closed (503) while every other route keeps working; core
+// never falls back to http.DefaultClient.
 type AuthWiringDeps = auth.Deps
 
 // ScopedTokenDeps carries the inputs BuildScopedTokenAuth needs. Every
