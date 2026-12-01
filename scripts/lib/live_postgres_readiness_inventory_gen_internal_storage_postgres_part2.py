@@ -153,6 +153,12 @@ TABLE = {
             "TestGenerationRetentionCandidateReadQueryPreparesLive",
             "TestGenerationFreshnessFailsClosedForAPrunedGenerationLive",
         ),
+        "go/internal/storage/postgres/generation_retention_smart_retention_live_test.go": (
+            "TestGenerationRetentionSmartRetentionPlanProofLive",
+            "TestGenerationRetentionSmartRetentionPerClassAndFailedLive",
+            "TestGenerationRetentionSmartRetentionWinnersParityLive",
+            "TestGenerationRetentionSupportsPredrainConcurrencyLive",
+        ),
         "go/internal/storage/postgres/generation_retention_terms_foreign_key_live_test.go": (
             "TestGenerationRetentionPrunesWithoutTheTermsForeignKeyLive",
             "TestGenerationRetentionLateTermsWriterLeavesASweptInvisibleOrphanLive",

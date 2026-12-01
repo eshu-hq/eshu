@@ -110,3 +110,74 @@ func TestGenerationRetentionRunnerRecordsChunkPredeleteBatches(t *testing.T) {
 	require.Contains(t, logs.String(), `"predrained_over_limit_generations":2`)
 	require.Contains(t, logs.String(), `"predrained_skipped_rows":150`)
 }
+
+// TestGenerationRetentionRunnerRecordsPerClassAndSupportsPredrainTelemetry pins
+// the #11936 per-class pruned counter, supports predrain rows counter, supports
+// predrain batch duration histogram, and cycle structured log fields.
+func TestGenerationRetentionRunnerRecordsPerClassAndSupportsPredrainTelemetry(t *testing.T) {
+	reader := metric.NewManualReader()
+	instruments, err := telemetry.NewInstruments(metric.NewMeterProvider(metric.WithReader(reader)).Meter("test"))
+	require.NoError(t, err)
+	var logs bytes.Buffer
+	runner := &Runner{
+		Pruner: &fakeGenerationRetentionPruner{results: []Result{{
+			GenerationsPruned: 6,
+			GenerationsPrunedByClass: map[string]int{
+				"deactivated": 2,
+				"vuln_intel":  2,
+				"failed":      1,
+				"general":     1,
+			},
+			RowsPruned: map[string]int64{
+				"supply_chain_impact_finding_supports": 5000,
+				"scope_generations":                    6,
+			},
+			SupportsPredrainRows:           5000,
+			SupportsPredrainBatches:        3,
+			SupportsPredrainDuration:       600 * time.Millisecond,
+			SupportsPredrainBatchDurations: []time.Duration{150 * time.Millisecond, 200 * time.Millisecond, 250 * time.Millisecond},
+		}}},
+		Config:      Config{PollInterval: time.Hour},
+		Instruments: instruments,
+		Logger:      slog.New(slog.NewJSONHandler(&logs, nil)),
+	}
+	_, err = runner.RunOnce(context.Background())
+	require.NoError(t, err)
+
+	var rm metricdata.ResourceMetrics
+	require.NoError(t, reader.Collect(context.Background(), &rm))
+
+	classCounts := map[string]int64{}
+	var supportsRows int64
+	var supportsBatchCount uint64
+	var supportsBatchSum float64
+	for _, scope := range rm.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			switch m.Name {
+			case "eshu_dp_generation_retention_generations_pruned_by_class_total":
+				for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
+					if val, ok := dp.Attributes.Value("class"); ok {
+						classCounts[val.AsString()] = dp.Value
+					}
+				}
+			case "eshu_dp_generation_retention_supports_predrain_rows_total":
+				for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
+					supportsRows += dp.Value
+				}
+			case "eshu_dp_generation_retention_supports_predrain_batch_duration_seconds":
+				for _, dp := range m.Data.(metricdata.Histogram[float64]).DataPoints {
+					supportsBatchCount += dp.Count
+					supportsBatchSum += dp.Sum
+				}
+			}
+		}
+	}
+	require.Equal(t, map[string]int64{"deactivated": 2, "vuln_intel": 2, "failed": 1, "general": 1}, classCounts)
+	require.Equal(t, int64(5000), supportsRows)
+	require.Equal(t, uint64(3), supportsBatchCount)
+	require.InDelta(t, 0.6, supportsBatchSum, 1e-6)
+	require.Contains(t, logs.String(), `"generations_pruned_by_class"`)
+	require.Contains(t, logs.String(), `"supports_predrain_rows":5000`)
+	require.Contains(t, logs.String(), `"supports_predrain_batches":3`)
+	require.Contains(t, logs.String(), `"supports_predrain_duration_seconds":0.6`)
+}

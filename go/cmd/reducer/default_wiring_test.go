@@ -98,12 +98,15 @@ func orphanSweepLabelStrings(labels []orphan.OrphanSweepLabel) []string {
 
 func reducerGenerationRetentionPolicy(policy postgres.GenerationRetentionPolicy) retention.Policy {
 	return retention.Policy{
-		MinSupersededGenerations: policy.MinSupersededGenerations,
-		MaxSupersededAge:         policy.MaxSupersededAge,
-		HardMaxSupersededAge:     policy.HardMaxSupersededAge,
-		BatchGenerationLimit:     policy.BatchGenerationLimit,
-		BatchRowLimit:            policy.BatchRowLimit,
-		PolicyScope:              policy.PolicyScope,
-		PolicyRevision:           policy.PolicyRevision,
+		MinSupersededGenerations:          policy.MinSupersededGenerations,
+		VulnIntelMinSupersededGenerations: policy.VulnIntelMinSupersededGenerations,
+		MaxSupersededAge:                  policy.MaxSupersededAge,
+		DeactivatedMaxSupersededAge:       policy.DeactivatedMaxSupersededAge,
+		FailedMaxAge:                      policy.FailedMaxAge,
+		HardMaxSupersededAge:              policy.HardMaxSupersededAge,
+		BatchGenerationLimit:              policy.BatchGenerationLimit,
+		BatchRowLimit:                     policy.BatchRowLimit,
+		PolicyScope:                       policy.PolicyScope,
+		PolicyRevision:                    policy.PolicyRevision,
 	}
 }

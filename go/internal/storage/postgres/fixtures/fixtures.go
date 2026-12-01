@@ -49,11 +49,13 @@ func PadQueueFakeRow(row []any, columns int) []any {
 		row = append(row[:5:5], append([]any{int64(0)}, row[5:]...)...)
 	}
 	// Reducer claim rows now also return the persisted last_attempt_at token
-	// between cycle_started_at and payload. Older fixtures predate that output;
-	// use their cycle anchor as an explicit timestamp so they remain focused on
-	// the queue behavior they were written to cover. Dedicated claim-fence tests
-	// provide a distinct token and assert it exactly.
+	// between cycle_started_at and payload. Retention candidate rows gained an
+	// 11th retention_class column (#11936) after the 10th bool delta_protected
+	// column, so disambiguate 10->11 by checking row[9]'s type.
 	if columns == 11 && len(row) == 10 {
+		if _, isRetentionDeltaProtected := row[9].(bool); isRetentionDeltaProtected {
+			return append(row[:10:10], "general")
+		}
 		row = append(row[:9:9], append([]any{row[8]}, row[9:]...)...)
 	}
 	// Reducer claim rows now also return the prior verdict's failure
@@ -86,10 +88,15 @@ func PadQueueFakeRow(row []any, columns int) []any {
 	if columns == 15 && len(row) == 14 {
 		row = append(row[:13:13], append([]any{sql.NullString{}}, row[13:]...)...)
 	}
-	// Retention candidate rows carry ten columns: the #7981 identity triple
-	// then the #7802 delta_protected flag. Six-column fixtures zero-fill the
-	// triple (a zero identity never matches) and the flag; nine-column
-	// fixtures staged before the flag existed zero-fill only the flag.
+	// Retention candidate rows carry eleven columns: the #7981 identity triple,
+	// the #7802 delta_protected flag, and the #11936 retention_class. Older
+	// 6- and 9-column fixtures zero-fill the missing tail columns.
+	if columns == 11 && len(row) == 6 {
+		row = append(row[:6:6], "", false, "", false, "general")
+	}
+	if columns == 11 && len(row) == 9 {
+		row = append(row[:9:9], false, "general")
+	}
 	if columns == 10 && len(row) == 6 {
 		row = append(row[:6:6], "", false, "", false)
 	}

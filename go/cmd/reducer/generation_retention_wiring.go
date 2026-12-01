@@ -44,6 +44,11 @@ const (
 	generationRetentionLeaseTTLEnv          = "ESHU_GENERATION_RETENTION_LEASE_TTL"
 	defaultGenerationRetentionBatchCooldown = 5 * time.Second
 	defaultGenerationRetentionLeaseTTL      = 5 * time.Minute
+
+	// Per-class generation retention knobs (#11936).
+	generationRetentionVulnIntelMinSupersededGenerationsEnv = "ESHU_GENERATION_RETENTION_VULN_INTEL_MIN_SUPERSEDED_GENERATIONS"
+	generationRetentionDeactivatedMaxSupersededAgeEnv       = "ESHU_GENERATION_RETENTION_DEACTIVATED_MAX_SUPERSEDED_AGE"
+	generationRetentionFailedMaxAgeEnv                      = "ESHU_GENERATION_RETENTION_FAILED_MAX_AGE"
 )
 
 // loadGenerationRetentionConfig reads the generation retention env settings.
@@ -76,13 +81,16 @@ func loadGenerationRetentionConfig(getenv func(string) string) generationRetenti
 			LeaseOwner:    loadProcessUniqueProjectionLeaseOwner(getenv, generationRetentionLeaseOwnerEnv, "generation-retention-runner"),
 			LeaseTTL:      loadDurationOrDefault(getenv, generationRetentionLeaseTTLEnv, defaultGenerationRetentionLeaseTTL),
 			Policy: retention.Policy{
-				MinSupersededGenerations: loadPositiveIntOrDefault(getenv, generationRetentionMinSupersededGenerationsEnv, defaults.MinSupersededGenerations),
-				MaxSupersededAge:         maxAge,
-				HardMaxSupersededAge:     hardMaxAge,
-				BatchGenerationLimit:     loadPositiveIntOrDefault(getenv, generationRetentionBatchGenerationLimitEnv, defaults.BatchGenerationLimit),
-				BatchRowLimit:            loadPositiveIntOrDefault(getenv, generationRetentionBatchRowLimitEnv, defaults.BatchRowLimit),
-				PolicyScope:              loadStringOrDefault(getenv, generationRetentionPolicyScopeEnv, defaults.PolicyScope),
-				PolicyRevision:           loadStringOrDefault(getenv, generationRetentionPolicyRevisionEnv, defaults.PolicyRevision),
+				MinSupersededGenerations:          loadPositiveIntOrDefault(getenv, generationRetentionMinSupersededGenerationsEnv, defaults.MinSupersededGenerations),
+				VulnIntelMinSupersededGenerations: loadPositiveIntOrDefault(getenv, generationRetentionVulnIntelMinSupersededGenerationsEnv, defaults.VulnIntelMinSupersededGenerations),
+				MaxSupersededAge:                  maxAge,
+				DeactivatedMaxSupersededAge:       loadDurationOrDefault(getenv, generationRetentionDeactivatedMaxSupersededAgeEnv, defaults.DeactivatedMaxSupersededAge),
+				FailedMaxAge:                      loadDurationOrDefault(getenv, generationRetentionFailedMaxAgeEnv, defaults.FailedMaxAge),
+				HardMaxSupersededAge:              hardMaxAge,
+				BatchGenerationLimit:              loadPositiveIntOrDefault(getenv, generationRetentionBatchGenerationLimitEnv, defaults.BatchGenerationLimit),
+				BatchRowLimit:                     loadPositiveIntOrDefault(getenv, generationRetentionBatchRowLimitEnv, defaults.BatchRowLimit),
+				PolicyScope:                       loadStringOrDefault(getenv, generationRetentionPolicyScopeEnv, defaults.PolicyScope),
+				PolicyRevision:                    loadStringOrDefault(getenv, generationRetentionPolicyRevisionEnv, defaults.PolicyRevision),
 				// Off by default (#8231): an unset or unparsable value leaves
 				// the superseded sweep off and issuing no SQL.
 				SearchIndexSupersededSweepEnabled: loadBoolOrDefault(getenv, generationRetentionSearchIndexSupersededSweepEnabledEnv, false),
@@ -362,24 +370,22 @@ func (p postgresGenerationRetentionPruner) PruneSupersededGenerations(
 	policy retention.Policy,
 ) (retention.Result, error) {
 	result, err := p.store.PruneSupersededGenerations(ctx, postgres.GenerationRetentionPolicy{
-		MinSupersededGenerations: policy.MinSupersededGenerations,
-		MaxSupersededAge:         policy.MaxSupersededAge,
-		HardMaxSupersededAge:     policy.HardMaxSupersededAge,
-		BatchGenerationLimit:     policy.BatchGenerationLimit,
-		BatchRowLimit:            policy.BatchRowLimit,
-		PolicyScope:              policy.PolicyScope,
-		PolicyRevision:           policy.PolicyRevision,
-		// One row cap bounds the pre-delete and the orphan sweep (#8281
-		// review); unset keeps the store default. The deadline follows the
-		// runner's poll interval (#7427).
-		SearchIndexPredeleteRowCap:   policy.SearchIndexPredeleteRowCap,
-		SearchIndexPredeleteDeadline: policy.SearchIndexPredeleteDeadline,
-		ChunkPredeleteRowCap:         policy.ChunkPredeleteRowCap,
-		ChunkPredeleteDeadline:       policy.ChunkPredeleteDeadline,
+		MinSupersededGenerations:          policy.MinSupersededGenerations,
+		VulnIntelMinSupersededGenerations: policy.VulnIntelMinSupersededGenerations,
+		MaxSupersededAge:                  policy.MaxSupersededAge,
+		DeactivatedMaxSupersededAge:       policy.DeactivatedMaxSupersededAge,
+		FailedMaxAge:                      policy.FailedMaxAge,
+		HardMaxSupersededAge:              policy.HardMaxSupersededAge,
+		BatchGenerationLimit:              policy.BatchGenerationLimit,
+		BatchRowLimit:                     policy.BatchRowLimit,
+		PolicyScope:                       policy.PolicyScope,
+		PolicyRevision:                    policy.PolicyRevision,
+		SearchIndexPredeleteRowCap:        policy.SearchIndexPredeleteRowCap,
+		SearchIndexPredeleteDeadline:      policy.SearchIndexPredeleteDeadline,
+		ChunkPredeleteRowCap:              policy.ChunkPredeleteRowCap,
+		ChunkPredeleteDeadline:            policy.ChunkPredeleteDeadline,
 	})
 	if errors.Is(err, postgres.ErrGenerationRetentionKeyIndexUnavailable) {
-		// Carry the storage refusal into the runner's contract so it reports
-		// failure reason key_index_unavailable, not a generic store error.
 		return retention.Result{}, fmt.Errorf("%w: %w",
 			retention.ErrKeyIndexUnavailable, err)
 	}
@@ -388,6 +394,7 @@ func (p postgresGenerationRetentionPruner) PruneSupersededGenerations(
 	}
 	return retention.Result{
 		GenerationsPruned:              result.GenerationsPruned,
+		GenerationsPrunedByClass:       result.GenerationsPrunedByClass,
 		RowsPruned:                     result.RowsPruned,
 		Skipped:                        result.Skipped,
 		OldestEligibleAge:              result.OldestEligibleAge,
@@ -404,6 +411,10 @@ func (p postgresGenerationRetentionPruner) PruneSupersededGenerations(
 		ChunkPredeleteBatches:          result.ChunkPredeleteBatches,
 		PredrainedOverLimitGenerations: result.PredrainedOverLimitGenerations,
 		PredrainedSkippedRows:          result.PredrainedSkippedRows,
+		SupportsPredrainRows:           result.SupportsPredrainRows,
+		SupportsPredrainBatches:        result.SupportsPredrainBatches,
+		SupportsPredrainDuration:       result.SupportsPredrainDuration,
+		SupportsPredrainBatchDurations: result.SupportsPredrainBatchDurations,
 	}, nil
 }
 

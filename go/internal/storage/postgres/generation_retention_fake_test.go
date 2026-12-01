@@ -452,6 +452,9 @@ func (tx *generationRetentionFakeTx) ExecContext(_ context.Context, query string
 		tx.database.chunkDeleteFactsErr = nil
 		return nil, err
 	}
+	if strings.Contains(query, "retention: over-limit chunk supports delete") {
+		return fakeRowsAffected{}, nil
+	}
 	if strings.HasPrefix(query, factkeys.DeleteMarker) {
 		tx.database.factKeyExecs = append(tx.database.factKeyExecs, fakeExecCall{query: query, args: args})
 		for table, rows := range tx.database.factKeyRows {

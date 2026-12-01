@@ -26,7 +26,8 @@ func TestGenerationRetentionSameSHADupeLegShape(t *testing.T) {
 		"source_commit_sha",
 		"COALESCE(newer.freshness_hint, '')",
 		"newer.generation_id = scope.active_generation_id",
-		"superseded_rank > $2 OR",
+		"ranked.superseded_rank > $2)",
+		"ranked.superseded_rank > $5)",
 	} {
 		if !strings.Contains(generationRetentionCandidateQuery, want) {
 			t.Errorf("general candidate query missing same-SHA marker %q", want)

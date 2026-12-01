@@ -265,6 +265,9 @@ func TestGenerationRetentionTargetedLockPlanShapeLive(t *testing.T) {
 		[]string{"rlock-00", "rlock-01", "rlock-02"},
 		[]string{"rlock-00-g0", "rlock-01-g0", "rlock-02-g0"},
 		hardCutoff,
+		0,
+		cutoff,
+		cutoff,
 	}
 
 	if violations := targetedLockOrderViolations(generationRetentionTargetedCandidateQuery); len(violations) != 0 {
@@ -447,19 +450,19 @@ func runTargetedLockRaceCase(t *testing.T, ctx context.Context, database *sql.DB
 		}
 		defer func() { _ = tx.Rollback() }()
 		rows, err := tx.QueryContext(ctx, generationRetentionTargetedQueryBlockingLock,
-			cutoff, 0, []string{}, []string{scopeID}, []string{racedID, bystanderID}, hardCutoff) // blocks on the holder
+			cutoff, 0, []string{}, []string{scopeID}, []string{racedID, bystanderID}, hardCutoff, 0, cutoff, cutoff) // blocks on the holder
 		if err != nil {
 			lockErr = err
 			return
 		}
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
-			var scope, gotGenerationID, scopeKind string
+			var scope, gotGenerationID, scopeKind, retentionClass string
 			var supersededAt, observedAt time.Time
 			var uncovered, isDelta, deltaProtected bool
 			var sourceCommitSHA, freshnessHint string
 			if err := rows.Scan(&scope, &gotGenerationID, &scopeKind, &supersededAt, &observedAt, &uncovered,
-				&sourceCommitSHA, &isDelta, &freshnessHint, &deltaProtected); err != nil {
+				&sourceCommitSHA, &isDelta, &freshnessHint, &deltaProtected, &retentionClass); err != nil {
 				lockErr = err
 				return
 			}

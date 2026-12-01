@@ -509,11 +509,12 @@ type Instruments struct {
 	SharedProjectionPrefetchDuration metric.Float64Histogram
 	// SharedProjectionSelectionRounds counts selection widen rounds by
 	// domain (#7724).
-	SharedProjectionSelectionRounds metric.Int64Counter
-	GenerationRetentionPruned       metric.Int64Counter
-	GenerationRetentionRowsPruned   metric.Int64Counter
-	GenerationRetentionFailures     metric.Int64Counter
-	GenerationRetentionSkipped      metric.Int64Counter
+	SharedProjectionSelectionRounds  metric.Int64Counter
+	GenerationRetentionPruned        metric.Int64Counter
+	GenerationRetentionPrunedByClass metric.Int64Counter
+	GenerationRetentionRowsPruned    metric.Int64Counter
+	GenerationRetentionFailures      metric.Int64Counter
+	GenerationRetentionSkipped       metric.Int64Counter
 	// GenerationRetentionExpiredBlocked counts expired superseded
 	// generations retained by a safety exception (#7585 PR3), by the closed
 	// blocked reason (active_current, live_work, retrying, dependency_pin).
@@ -2809,6 +2810,14 @@ type Instruments struct {
 	// row_limit_chunked skip; this signal names them so rows_pruned_total
 	// reconciles against the retention events.
 	GenerationRetentionPredrainedSkippedRows metric.Int64Histogram
+	// GenerationRetentionSupportsPredrainRows counts rows deleted from
+	// supply_chain_impact_finding_supports in committed predrain batches
+	// (#11936).
+	GenerationRetentionSupportsPredrainRows metric.Int64Counter
+	// GenerationRetentionSupportsPredrainBatchDuration records the duration of
+	// each committed supply_chain_impact_finding_supports predrain batch
+	// (#11936).
+	GenerationRetentionSupportsPredrainBatchDuration metric.Float64Histogram
 	// SearchIndexOrphanGenerations and SearchIndexOrphanRowsSwept are the
 	// search index orphan census and sweep by table (#7427 PR2).
 	SearchIndexOrphanGenerations metric.Int64Gauge

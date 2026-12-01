@@ -69,13 +69,19 @@ const (
 	chunkPredrainStopLockTimeout chunkPredrainStopReason = "lock_timeout"
 )
 
+// generationRetentionChunkDeleteSupportsQuery deletes one bounded batch of
+// supply_chain_impact_finding_supports rows via the generation index and ctid
+// Tid Scan (#11936); see statements.SupportsPredrainDelete.
+const generationRetentionChunkDeleteSupportsQuery = statements.SupportsPredrainDelete
+
 // chunkPredrainBatchResult is one committed (or refused) predrain batch.
 type chunkPredrainBatchResult struct {
-	committed bool
-	drained   bool
-	stopped   chunkPredrainStopReason
-	chunk     generationRetentionChunk
-	elapsed   time.Duration
+	committed       bool
+	drained         bool
+	stopped         chunkPredrainStopReason
+	chunk           generationRetentionChunk
+	elapsed         time.Duration
+	supportsElapsed time.Duration
 }
 
 // predrainChunkedTarget drains one over-limit generation until a short page
@@ -118,6 +124,12 @@ func (s GenerationRetentionStore) predrainChunkedTarget(
 		predrain.batches++
 		budget.batches++
 		budget.rows += result.chunk.rows()
+		if result.chunk.supportsDeleted > 0 {
+			predrain.supportsRows += result.chunk.supportsDeleted
+			predrain.supportsBatches++
+			predrain.supportsDuration += result.supportsElapsed
+			predrain.supportsBatchDurations = append(predrain.supportsBatchDurations, result.supportsElapsed)
+		}
 		aggregate = aggregate.merged(result.chunk)
 		predrain.chunks[target.generationID] = aggregate
 		if result.drained {
@@ -179,9 +191,7 @@ func (s GenerationRetentionStore) predrainChunkBatch(
 		return finish(chunkPredrainBatchResult{stopped: chunkPredrainStopBusy}), nil
 	}
 	rows, err := tx.QueryContext(ctx, generationRetentionChunkPredrainLockQuery,
-		now.Add(-policy.MaxSupersededAge), policy.MinSupersededGenerations, []string{},
-		[]string{target.scopeID}, []string{target.generationID},
-		now.Add(-policy.HardMaxSupersededAge))
+		policy.targetedLockArgs(now, []string{}, []string{target.scopeID}, []string{target.generationID})...)
 	if err != nil {
 		return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: lock chunk predrain batch: %w", err)
 	}
@@ -208,69 +218,88 @@ func (s GenerationRetentionStore) predrainChunkBatch(
 	if err != nil {
 		return chunkPredrainBatchResult{}, err
 	}
-	if len(page.ids) == 0 {
-		if err := tx.Commit(); err != nil {
-			return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: commit empty chunk predrain batch: %w", err)
-		}
-		committed = true
-		return finish(chunkPredrainBatchResult{committed: true, drained: true}), nil
-	}
-	if s.beforeChunkPredrainPage != nil {
-		s.beforeChunkPredrainPage()
-	}
 	var chunk generationRetentionChunk
-	// The infra repository locks derive from the generation's facts, so
-	// they are taken before the page delete removes them; the orphan
-	// delete after the entity prune takes the page's repos explicitly.
-	if len(page.entityRepos) > 0 {
-		if err := inventory.LockRepositoriesForGenerations(ctx, tx, []string{target.generationID}); err != nil {
-			return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: lock chunk predrain repositories: %w", err)
+	var supportsElapsed time.Duration
+	if len(page.ids) > 0 {
+		if s.beforeChunkPredrainPage != nil {
+			s.beforeChunkPredrainPage()
 		}
-	}
-	if chunk.factKeysPruned, err = factkeys.DeletePage(ctx, tx, target.scopeID, target.generationID, page.ids); err != nil {
-		return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: %w", err)
-	}
-	deleted, err := execRowsAffected(ctx, tx, generationRetentionChunkDeleteFactsQuery, page.ids)
-	if err != nil {
-		return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: delete chunk predrain facts: %w", err)
-	}
-	chunk.factsDeleted = deleted
-	if len(page.fileRepos) > 0 {
-		var refs, files, secrets int64
-		if err := queryChunkPruneCounts(ctx, tx, generationRetentionChunkPruneFilesQuery,
-			page.fileRepos, page.filePaths, &refs, &files, &secrets); err != nil {
-			return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: prune chunk predrain files: %w", err)
+		// The infra repository locks derive from the generation's facts, so
+		// they are taken before the page delete removes them; the orphan
+		// delete after the entity prune takes the page's repos explicitly.
+		if len(page.entityRepos) > 0 {
+			if err := inventory.LockRepositoriesForGenerations(ctx, tx, []string{target.generationID}); err != nil {
+				return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: lock chunk predrain repositories: %w", err)
+			}
 		}
-		chunk.referencesPruned = refs
-		chunk.filesPruned = files
-		chunk.secretLinesPruned = secrets
-	}
-	if len(page.entityRepos) > 0 {
-		var entities int64
-		if err := queryChunkPruneCounts(ctx, tx, generationRetentionChunkPruneEntitiesQuery,
-			page.entityRepos, page.entityIDs, &entities); err != nil {
-			return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: prune chunk predrain entities: %w", err)
+		if chunk.factKeysPruned, err = factkeys.DeletePage(ctx, tx, target.scopeID, target.generationID, page.ids); err != nil {
+			return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: %w", err)
 		}
-		chunk.entitiesPruned = entities
-		mirror, err := execRowsAffected(ctx, tx,
-			generationRetentionChunkDeleteMirrorOrphansQuery, page.entityRepos)
+		deleted, err := execRowsAffected(ctx, tx, generationRetentionChunkDeleteFactsQuery, page.ids)
 		if err != nil {
-			return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: delete chunk predrain mirror orphans: %w", err)
+			return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: delete chunk predrain facts: %w", err)
 		}
-		chunk.mirrorPruned = mirror
+		chunk.factsDeleted = deleted
+		if len(page.fileRepos) > 0 {
+			var refs, files, secrets int64
+			if err := queryChunkPruneCounts(ctx, tx, generationRetentionChunkPruneFilesQuery,
+				page.fileRepos, page.filePaths, &refs, &files, &secrets); err != nil {
+				return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: prune chunk predrain files: %w", err)
+			}
+			chunk.referencesPruned = refs
+			chunk.filesPruned = files
+			chunk.secretLinesPruned = secrets
+		}
+		if len(page.entityRepos) > 0 {
+			var entities int64
+			if err := queryChunkPruneCounts(ctx, tx, generationRetentionChunkPruneEntitiesQuery,
+				page.entityRepos, page.entityIDs, &entities); err != nil {
+				return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: prune chunk predrain entities: %w", err)
+			}
+			chunk.entitiesPruned = entities
+			mirror, err := execRowsAffected(ctx, tx,
+				generationRetentionChunkDeleteMirrorOrphansQuery, page.entityRepos)
+			if err != nil {
+				return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: delete chunk predrain mirror orphans: %w", err)
+			}
+			chunk.mirrorPruned = mirror
+		}
+	}
+	supportsLimit := chunkRows - len(page.ids)
+	supportsDrained := false
+	if supportsLimit > 0 {
+		if s.beforeSupportsPredrainBatch != nil {
+			s.beforeSupportsPredrainBatch()
+		}
+		supportsStart := time.Now()
+		supportsDeleted, err := execRowsAffected(ctx, tx, generationRetentionChunkDeleteSupportsQuery,
+			target.generationID, supportsLimit)
+		if err != nil {
+			return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: delete chunk predrain supports: %w", err)
+		}
+		if supportsDeleted > 0 {
+			chunk.supportsDeleted = supportsDeleted
+			supportsElapsed = time.Since(supportsStart)
+		}
+		supportsDrained = supportsDeleted < int64(supportsLimit)
 	}
 	if err := tx.Commit(); err != nil {
 		return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: commit chunk predrain batch: %w", err)
 	}
 	committed = true
-	return finish(chunkPredrainBatchResult{committed: true, drained: len(page.ids) < chunkRows, chunk: chunk}), nil
+	return finish(chunkPredrainBatchResult{
+		committed:       true,
+		drained:         len(page.ids) < chunkRows && supportsDrained,
+		chunk:           chunk,
+		supportsElapsed: supportsElapsed,
+	}), nil
 }
 
 // generationRetentionChunk reports one bounded over-limit chunk prune: the
-// fact rows removed and the content rows that died with the page's keys, by
-// RowsPruned table name.
+// fact, supports, and content rows removed, by RowsPruned table name.
 type generationRetentionChunk struct {
 	factsDeleted     int64
+	supportsDeleted  int64
 	filesPruned      int64
 	referencesPruned int64
 	entitiesPruned   int64
@@ -282,10 +311,10 @@ type generationRetentionChunk struct {
 	factKeysPruned    map[string]int64 // #7420 key sidecar rows, by table
 }
 
-// rows reports every fact and content row one drained chunk removed, so one
-// budget number bounds the pass's pre-delete work.
+// rows reports every fact, supports, and content row one drained chunk removed,
+// so one budget number bounds the pass's pre-delete work.
 func (c generationRetentionChunk) rows() int64 {
-	total := c.factsDeleted + c.filesPruned + c.referencesPruned + c.entitiesPruned + c.mirrorPruned + c.secretLinesPruned
+	total := c.factsDeleted + c.supportsDeleted + c.filesPruned + c.referencesPruned + c.entitiesPruned + c.mirrorPruned + c.secretLinesPruned
 	for _, rows := range c.factKeysPruned {
 		total += rows
 	}
@@ -296,6 +325,7 @@ func (c generationRetentionChunk) rows() int64 {
 func (c generationRetentionChunk) merged(other generationRetentionChunk) generationRetentionChunk {
 	out := c
 	out.factsDeleted += other.factsDeleted
+	out.supportsDeleted += other.supportsDeleted
 	out.filesPruned += other.filesPruned
 	out.referencesPruned += other.referencesPruned
 	out.entitiesPruned += other.entitiesPruned

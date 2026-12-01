@@ -19,8 +19,11 @@ func TestLoadGenerationRetentionConfigDefaults(t *testing.T) {
 
 	require.True(t, cfg.Enabled)
 	require.Equal(t, time.Hour, cfg.Runner.PollInterval)
-	require.Equal(t, 24, cfg.Runner.Policy.MinSupersededGenerations)
+	require.Equal(t, 5, cfg.Runner.Policy.MinSupersededGenerations)
+	require.Equal(t, 2, cfg.Runner.Policy.VulnIntelMinSupersededGenerations)
 	require.Equal(t, 7*24*time.Hour, cfg.Runner.Policy.MaxSupersededAge)
+	require.Equal(t, 24*time.Hour, cfg.Runner.Policy.DeactivatedMaxSupersededAge)
+	require.Equal(t, 7*24*time.Hour, cfg.Runner.Policy.FailedMaxAge)
 	require.Equal(t, 90*24*time.Hour, cfg.Runner.Policy.HardMaxSupersededAge)
 	require.False(t, cfg.HardMaxSupersededAgeLifted)
 	require.Equal(t, 100, cfg.Runner.Policy.BatchGenerationLimit)
@@ -32,22 +35,28 @@ func TestLoadGenerationRetentionConfigDefaults(t *testing.T) {
 
 func TestLoadGenerationRetentionConfigOverrides(t *testing.T) {
 	env := map[string]string{
-		generationRetentionEnabledEnv:                  "true",
-		generationRetentionPollIntervalEnv:             "15m",
-		generationRetentionMinSupersededGenerationsEnv: "12",
-		generationRetentionMaxSupersededAgeEnv:         "72h",
-		generationRetentionHardMaxSupersededAgeEnv:     "720h",
-		generationRetentionBatchGenerationLimitEnv:     "25",
-		generationRetentionBatchRowLimitEnv:            "5000",
-		generationRetentionPolicyScopeEnv:              "collector-kind",
-		generationRetentionPolicyRevisionEnv:           "revision-2",
+		generationRetentionEnabledEnv:                           "true",
+		generationRetentionPollIntervalEnv:                      "15m",
+		generationRetentionMinSupersededGenerationsEnv:          "12",
+		generationRetentionVulnIntelMinSupersededGenerationsEnv: "3",
+		generationRetentionMaxSupersededAgeEnv:                  "72h",
+		generationRetentionDeactivatedMaxSupersededAgeEnv:       "48h",
+		generationRetentionFailedMaxAgeEnv:                      "96h",
+		generationRetentionHardMaxSupersededAgeEnv:              "720h",
+		generationRetentionBatchGenerationLimitEnv:              "25",
+		generationRetentionBatchRowLimitEnv:                     "5000",
+		generationRetentionPolicyScopeEnv:                       "collector-kind",
+		generationRetentionPolicyRevisionEnv:                    "revision-2",
 	}
 	cfg := loadGenerationRetentionConfig(func(key string) string { return env[key] })
 
 	require.True(t, cfg.Enabled)
 	require.Equal(t, 15*time.Minute, cfg.Runner.PollInterval)
 	require.Equal(t, 12, cfg.Runner.Policy.MinSupersededGenerations)
+	require.Equal(t, 3, cfg.Runner.Policy.VulnIntelMinSupersededGenerations)
 	require.Equal(t, 72*time.Hour, cfg.Runner.Policy.MaxSupersededAge)
+	require.Equal(t, 48*time.Hour, cfg.Runner.Policy.DeactivatedMaxSupersededAge)
+	require.Equal(t, 96*time.Hour, cfg.Runner.Policy.FailedMaxAge)
 	require.Equal(t, 720*time.Hour, cfg.Runner.Policy.HardMaxSupersededAge)
 	require.Equal(t, 25, cfg.Runner.Policy.BatchGenerationLimit)
 	require.Equal(t, 5000, cfg.Runner.Policy.BatchRowLimit)

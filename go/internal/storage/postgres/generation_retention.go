@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	defaultGenerationRetentionMinSuperseded = 24
+	defaultGenerationRetentionMinSuperseded = 5
 	defaultGenerationRetentionMaxAge        = 7 * 24 * time.Hour
 	// defaultGenerationRetentionHardMaxAge is the #7585 hard history ceiling
 	// floor; see DefaultGenerationRetentionHardMaxAge. 90 days preserves
@@ -315,10 +315,11 @@ type generationRetentionCandidate struct {
 	freshnessHint   string
 	// deltaProtected marks a reported-but-not-prunable row (#7802): the
 	// scope's active generation is a delta, and this row is its newest
-	// full generation or a delta in the chain after it. Pruning it would
-	// delete the only record of unchanged files past the hard ceiling,
-	// so it is counted as skipped and never locked or deleted.
+	// full generation or a delta in the chain after it.
 	deltaProtected bool
+	// retentionClass names the closed #11936 class that admitted this candidate:
+	// deactivated, vuln_intel, failed, or general.
+	retentionClass string
 }
 
 func (s GenerationRetentionStore) selectCandidates(
@@ -327,14 +328,7 @@ func (s GenerationRetentionStore) selectCandidates(
 	now time.Time,
 	policy GenerationRetentionPolicy,
 ) ([]generationRetentionCandidate, error) {
-	rows, err := tx.QueryContext(
-		ctx,
-		generationRetentionCandidateQuery,
-		now.Add(-policy.MaxSupersededAge),
-		policy.MinSupersededGenerations,
-		policy.BatchGenerationLimit,
-		now.Add(-policy.HardMaxSupersededAge),
-	)
+	rows, err := tx.QueryContext(ctx, generationRetentionCandidateQuery, policy.candidateQueryArgs(now)...)
 	if err != nil {
 		return nil, fmt.Errorf("generation retention: select candidates: %w", err)
 	}
@@ -481,6 +475,11 @@ func (s GenerationRetentionStore) pruneCandidates(
 		}
 	}
 	result.GenerationsPruned = int(result.RowsPruned["scope_generations"])
+	if result.GenerationsPruned > 0 {
+		for _, candidate := range candidates {
+			result.GenerationsPrunedByClass[normalizeRetentionClass(candidate.retentionClass)]++
+		}
+	}
 	return nil
 }
 

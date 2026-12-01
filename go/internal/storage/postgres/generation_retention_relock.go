@@ -122,9 +122,7 @@ func (s GenerationRetentionStore) relockRetentionSelection(
 	}
 	phaseStart := time.Now()
 	rows, err := tx.QueryContext(ctx, generationRetentionTargetedCandidateQuery,
-		now.Add(-policy.MaxSupersededAge), policy.MinSupersededGenerations, []string{},
-		retentionScopeIDs(candidates), retentionGenerationIDs(candidates),
-		now.Add(-policy.HardMaxSupersededAge))
+		policy.targetedLockArgs(now, []string{}, retentionScopeIDs(candidates), retentionGenerationIDs(candidates))...)
 	if err != nil {
 		return nil, nil, nil, false, fmt.Errorf("generation retention: lock candidates: %w", err)
 	}

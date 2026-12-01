@@ -34,6 +34,8 @@ func TestBatchStatementsStayOnOneGenerationAndLeaf(t *testing.T) {
 		for _, fragment := range []string{
 			"generation.status = 'superseded'",
 			"generation.superseded_at IS NOT NULL",
+			"generation.status = 'failed'",
+			"generation.activated_at IS NULL",
 			"scope.active_generation_id IS DISTINCT FROM $2",
 			"work.status IN ('claimed', 'running', 'retrying')",
 			"AND EXISTS (SELECT 1 FROM eligible)",

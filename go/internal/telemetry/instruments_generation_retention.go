@@ -103,6 +103,28 @@ func registerGenerationRetentionPhaseInstruments(meter metric.Meter, inst *Instr
 	); err != nil {
 		return fmt.Errorf("register GenerationRetentionPredrainedSkippedRows histogram: %w", err)
 	}
+	if inst.GenerationRetentionPrunedByClass, err = meter.Int64Counter(
+		"eshu_dp_generation_retention_generations_pruned_by_class_total",
+		metric.WithDescription("Generations pruned by bounded retention cleanup, by closed retention class (deactivated, vuln_intel, failed, general)"),
+		metric.WithUnit("{generation}"),
+	); err != nil {
+		return fmt.Errorf("register GenerationRetentionPrunedByClass counter: %w", err)
+	}
+	if inst.GenerationRetentionSupportsPredrainRows, err = meter.Int64Counter(
+		"eshu_dp_generation_retention_supports_predrain_rows_total",
+		metric.WithDescription("Rows deleted from supply_chain_impact_finding_supports in committed predrain batches before the prune transaction"),
+		metric.WithUnit("{row}"),
+	); err != nil {
+		return fmt.Errorf("register GenerationRetentionSupportsPredrainRows counter: %w", err)
+	}
+	if inst.GenerationRetentionSupportsPredrainBatchDuration, err = meter.Float64Histogram(
+		"eshu_dp_generation_retention_supports_predrain_batch_duration_seconds",
+		metric.WithDescription("Duration of one committed supply_chain_impact_finding_supports predrain batch"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(generationRetentionPhaseBuckets...),
+	); err != nil {
+		return fmt.Errorf("register GenerationRetentionSupportsPredrainBatchDuration histogram: %w", err)
+	}
 	if inst.SearchIndexOrphanGenerations, err = meter.Int64Gauge(
 		"eshu_dp_search_index_orphan_generations",
 		metric.WithDescription("Search index (scope_id, generation_id) pairs whose scope_generations row is gone, by table, at the last orphan census"),

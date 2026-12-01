@@ -8,19 +8,18 @@ each statement.
 
 | Constant | Used by | What it does |
 | --- | --- | --- |
-| `TargetedCandidateLock` | `generation_retention_relock.go` (as `generationRetentionTargetedCandidateQuery`) | Re-locks the provisionally selected candidates `FOR UPDATE OF generation, scope SKIP LOCKED`, in `(scope_id, generation_id)` order, and re-checks uncovered-writer coverage (#7903), delta-base protection (#7802) and the same-SHA exemption (#7981) at lock time. |
+| `CandidateQuery` | `generation_retention_sql.go` (as `generationRetentionCandidateQuery`) | Selects prunable generations oldest-first across the four retention classes (`deactivated`, `vuln_intel`, `failed`, `general`) while excluding `live_work`, `uncovered_writer`, `delta_base`, `active_generation_id`, and synthetic scopes. |
+| `TargetedCandidateLock` | `generation_retention_relock.go` (as `generationRetentionTargetedCandidateQuery`) | Re-locks the provisionally selected candidates `FOR UPDATE OF generation, scope SKIP LOCKED`, in `(scope_id, generation_id)` order, and re-checks per-class eligibility, uncovered-writer coverage (#7903), delta-base protection (#7802) and the same-SHA exemption (#7981) at lock time. |
+| `PrescreenOwnRows` | `generation_retention_events.go` (as `generationRetentionPrescreenQuery`) | Counts own `fact_records` plus `supply_chain_impact_finding_supports` rows per candidate generation unlocked before row-limit planning and pre-Begin predrain. |
+| `SupportsPredrainDelete` | `generation_retention_chunk_predrain_batch.go` | Deletes one bounded committed batch of `supply_chain_impact_finding_supports` rows for a generation via `supply_chain_impact_finding_supports_generation_idx` and a `ctid` Tid Scan before the prune transaction opens. |
 
 ## Why it is a separate package
 
-The parent directory is over the dirgate cap
-(`go/cmd/dirgate`), so a new file there needs a growth trailer, and its
-retention files sit at the 500-line cap. The move kept the statement text
-byte for byte (#7427 restack onto #8139).
+The parent directory is over the dirgate cap (`go/cmd/dirgate`), so a new file
+there needs a growth trailer, and its retention files sit at the 500-line cap.
 
 ## Changing a statement
 
-The statement must stay in lockstep with the parent's general candidate query
-(`generationRetentionCandidateQuery` in `generation_retention_sql.go`). The
-parent's tests read the text through the forwarding constant: the hard
-ceiling, same-SHA and delta-base shape tests, and the re-lock live tests that
-derive seeded variants from it. Run them after any edit.
+`TargetedCandidateLock` must stay in lockstep with `CandidateQuery`. The
+parent's tests read both through forwarding constants: the hard ceiling,
+same-SHA, delta-base, per-class, and re-lock live tests. Run them after any edit.

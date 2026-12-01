@@ -49,12 +49,46 @@ const (
 	// quarter of its configured interval; this default covers direct
 	// store callers.
 	defaultGenerationRetentionChunkPredeleteDeadline = 15 * time.Minute
+
+	// Per-class retention defaults (#11936).
+	defaultGenerationRetentionVulnIntelMinSuperseded = 2
+	defaultGenerationRetentionDeactivatedMaxAge      = 24 * time.Hour
+	defaultGenerationRetentionFailedMaxAge           = 7 * 24 * time.Hour
 )
 
-// GenerationRetentionPolicy bounds automated cleanup of superseded source-local
-// generations. The active generation and the newest superseded generations
-// inside the count or age window are never candidates, except past the hard
-// history ceiling (#7585), which never frees active, live-work, or
+// Closed retention class names emitted in GenerationRetentionResult and
+// operator telemetry (#11936).
+const (
+	// GenerationRetentionClassGeneral identifies superseded generations of
+	// active non-vulnerability-intelligence scopes.
+	GenerationRetentionClassGeneral = "general"
+	// GenerationRetentionClassVulnIntel identifies superseded generations of
+	// active vulnerability_intelligence scopes.
+	GenerationRetentionClassVulnIntel = "vuln_intel"
+	// GenerationRetentionClassDeactivated identifies superseded generations of
+	// scopes with active_generation_id IS NULL.
+	GenerationRetentionClassDeactivated = "deactivated"
+	// GenerationRetentionClassFailed identifies never-activated failed
+	// generations (status = 'failed' AND activated_at IS NULL).
+	GenerationRetentionClassFailed = "failed"
+)
+
+// normalizeRetentionClass maps any empty or unexpected retention class to
+// GenerationRetentionClassGeneral so telemetry labels stay closed.
+func normalizeRetentionClass(class string) string {
+	switch class {
+	case GenerationRetentionClassDeactivated, GenerationRetentionClassVulnIntel,
+		GenerationRetentionClassFailed, GenerationRetentionClassGeneral:
+		return class
+	default:
+		return GenerationRetentionClassGeneral
+	}
+}
+
+// GenerationRetentionPolicy bounds automated cleanup of superseded and failed
+// source-local generations. The active generation and the newest superseded
+// generations inside the count or age window are never candidates, except past
+// the hard history ceiling (#7585), which never frees active, live-work, or
 // dependency-pinned generations. Generations the reconcile probe still needs
 // (uncovered writers, #7472) are never candidates at any age. Neither is the
 // newest activated full generation of a delta-active scope nor the delta
@@ -62,7 +96,19 @@ const (
 // at any age.
 type GenerationRetentionPolicy struct {
 	MinSupersededGenerations int
-	MaxSupersededAge         time.Duration
+	// VulnIntelMinSupersededGenerations is the minimum superseded generations
+	// retained for active vulnerability_intelligence scopes (#11936). Unset
+	// resolves to min(2, MinSupersededGenerations).
+	VulnIntelMinSupersededGenerations int
+	MaxSupersededAge                  time.Duration
+	// DeactivatedMaxSupersededAge is the grace window before superseded
+	// generations of deactivated scopes (active_generation_id IS NULL) are
+	// pruned with 0 kept (#11936). Unset resolves to 24h.
+	DeactivatedMaxSupersededAge time.Duration
+	// FailedMaxAge is the grace window before never-activated failed
+	// generations (status = 'failed' AND activated_at IS NULL) become eligible
+	// for cleanup (#11936). Unset resolves to 168h (7d).
+	FailedMaxAge time.Duration
 	// HardMaxSupersededAge: superseded history older than this (from the
 	// original superseded_at) is eligible regardless of rank. Unset resolves
 	// to DefaultGenerationRetentionHardMaxAge(MaxSupersededAge).
@@ -83,12 +129,12 @@ type GenerationRetentionPolicy struct {
 	// no batch starts after it. Unset resolves to 15 minutes; the retention
 	// runner sets a quarter of its poll interval.
 	SearchIndexPredeleteDeadline time.Duration
-	// ChunkPredeleteRowCap bounds the fact and content rows one pass drains
-	// in committed pre-delete batches before the prune transaction
-	// (#10020): over-limit chunk targets and normal-batch generations
-	// alike, since both hold fact volume the prune must not cover. The
-	// first batch of a pass always runs, so every pass makes progress on
-	// its oldest undrained generation. Unset resolves to 500,000.
+	// ChunkPredeleteRowCap bounds the fact, supports, and content rows one
+	// pass drains in committed pre-delete batches before the prune transaction
+	// (#10020, #11936): over-limit chunk targets and normal-batch generations
+	// alike, since both hold row volume the prune must not cover. The first
+	// batch of a pass always runs, so every pass makes progress on its oldest
+	// undrained generation. Unset resolves to 500,000.
 	ChunkPredeleteRowCap int64
 	// ChunkPredeleteDeadline bounds the chunk pre-delete's wall time per
 	// pass; no batch starts after it. Unset resolves to 15 minutes; the
@@ -96,23 +142,28 @@ type GenerationRetentionPolicy struct {
 	ChunkPredeleteDeadline time.Duration
 }
 
-// DefaultGenerationRetentionPolicy returns the ADR #2248 default retention
-// window: keep the active generation plus the last 24 superseded generations or
-// any superseded generation newer than seven days, whichever keeps more,
-// bounded by the 90-day hard history ceiling (#7585).
+// DefaultGenerationRetentionPolicy returns the default per-class retention
+// window (#2248, #7585, #11936): keep the active generation plus the last 5
+// superseded generations (2 for vulnerability_intelligence) or any superseded
+// generation newer than seven days, bounded by the 90-day hard ceiling, while
+// pruning deactivated scopes after 24h (0 kept) and never-activated failed
+// generations after seven days.
 func DefaultGenerationRetentionPolicy() GenerationRetentionPolicy {
 	return GenerationRetentionPolicy{
-		MinSupersededGenerations:     defaultGenerationRetentionMinSuperseded,
-		MaxSupersededAge:             defaultGenerationRetentionMaxAge,
-		HardMaxSupersededAge:         defaultGenerationRetentionHardMaxAge,
-		BatchGenerationLimit:         defaultGenerationRetentionBatchLimit,
-		BatchRowLimit:                defaultGenerationRetentionRowLimit,
-		PolicyScope:                  defaultGenerationRetentionPolicyScope,
-		PolicyRevision:               defaultGenerationRetentionPolicyRev,
-		SearchIndexPredeleteRowCap:   defaultGenerationRetentionSearchIndexPredeleteRowCap,
-		SearchIndexPredeleteDeadline: defaultGenerationRetentionSearchIndexPredeleteDeadline,
-		ChunkPredeleteRowCap:         defaultGenerationRetentionChunkPredeleteRowCap,
-		ChunkPredeleteDeadline:       defaultGenerationRetentionChunkPredeleteDeadline,
+		MinSupersededGenerations:          defaultGenerationRetentionMinSuperseded,
+		VulnIntelMinSupersededGenerations: defaultGenerationRetentionVulnIntelMinSuperseded,
+		MaxSupersededAge:                  defaultGenerationRetentionMaxAge,
+		DeactivatedMaxSupersededAge:       defaultGenerationRetentionDeactivatedMaxAge,
+		FailedMaxAge:                      defaultGenerationRetentionFailedMaxAge,
+		HardMaxSupersededAge:              defaultGenerationRetentionHardMaxAge,
+		BatchGenerationLimit:              defaultGenerationRetentionBatchLimit,
+		BatchRowLimit:                     defaultGenerationRetentionRowLimit,
+		PolicyScope:                       defaultGenerationRetentionPolicyScope,
+		PolicyRevision:                    defaultGenerationRetentionPolicyRev,
+		SearchIndexPredeleteRowCap:        defaultGenerationRetentionSearchIndexPredeleteRowCap,
+		SearchIndexPredeleteDeadline:      defaultGenerationRetentionSearchIndexPredeleteDeadline,
+		ChunkPredeleteRowCap:              defaultGenerationRetentionChunkPredeleteRowCap,
+		ChunkPredeleteDeadline:            defaultGenerationRetentionChunkPredeleteDeadline,
 	}
 }
 
@@ -128,8 +179,17 @@ func (p GenerationRetentionPolicy) normalize() GenerationRetentionPolicy {
 	if p.MinSupersededGenerations < 0 {
 		p.MinSupersededGenerations = defaults.MinSupersededGenerations
 	}
+	if p.VulnIntelMinSupersededGenerations <= 0 {
+		p.VulnIntelMinSupersededGenerations = min(defaults.VulnIntelMinSupersededGenerations, p.MinSupersededGenerations)
+	}
 	if p.MaxSupersededAge <= 0 {
 		p.MaxSupersededAge = defaults.MaxSupersededAge
+	}
+	if p.DeactivatedMaxSupersededAge <= 0 {
+		p.DeactivatedMaxSupersededAge = defaults.DeactivatedMaxSupersededAge
+	}
+	if p.FailedMaxAge <= 0 {
+		p.FailedMaxAge = defaults.FailedMaxAge
 	}
 	if p.HardMaxSupersededAge <= 0 {
 		p.HardMaxSupersededAge = DefaultGenerationRetentionHardMaxAge(p.MaxSupersededAge)
@@ -161,6 +221,42 @@ func (p GenerationRetentionPolicy) normalize() GenerationRetentionPolicy {
 	return p
 }
 
+// candidateQueryArgs returns the positional arguments for
+// generationRetentionCandidateQuery and its weakened pre-delete reads so every
+// read path binds identical per-class cutoffs and count floors.
+func (p GenerationRetentionPolicy) candidateQueryArgs(now time.Time) []any {
+	return []any{
+		now.Add(-p.MaxSupersededAge),
+		p.MinSupersededGenerations,
+		p.BatchGenerationLimit,
+		now.Add(-p.HardMaxSupersededAge),
+		p.VulnIntelMinSupersededGenerations,
+		now.Add(-p.DeactivatedMaxSupersededAge),
+		now.Add(-p.FailedMaxAge),
+	}
+}
+
+// targetedLockArgs returns the positional arguments for
+// statements.TargetedCandidateLock and its weakened chunk predrain batch lock.
+func (p GenerationRetentionPolicy) targetedLockArgs(
+	now time.Time,
+	excluded []string,
+	scopeIDs []string,
+	generationIDs []string,
+) []any {
+	return []any{
+		now.Add(-p.MaxSupersededAge),
+		p.MinSupersededGenerations,
+		excluded,
+		scopeIDs,
+		generationIDs,
+		now.Add(-p.HardMaxSupersededAge),
+		p.VulnIntelMinSupersededGenerations,
+		now.Add(-p.DeactivatedMaxSupersededAge),
+		now.Add(-p.FailedMaxAge),
+	}
+}
+
 // weakenedCandidateReadQuery derives a pre-lock candidate read from a shipped
 // locking query: the given marker comment, then the query with each FOR
 // UPDATE row lock replaced by FOR NO KEY UPDATE, so the read skips (never
@@ -187,12 +283,15 @@ func weakenedCandidateReadQuery(marker, selection string) string {
 // (#7334). It is zero when the pass locks nothing.
 type GenerationRetentionResult struct {
 	GenerationsPruned int
-	RowsPruned        map[string]int64
-	Skipped           map[string]int
-	OldestEligibleAge time.Duration
-	Duration          time.Duration
-	PhaseDurations    map[string]time.Duration
-	ScopeLockHold     time.Duration
+	// GenerationsPrunedByClass breaks GenerationsPruned down by the closed
+	// retention class set (deactivated, vuln_intel, failed, general, #11936).
+	GenerationsPrunedByClass map[string]int
+	RowsPruned               map[string]int64
+	Skipped                  map[string]int
+	OldestEligibleAge        time.Duration
+	Duration                 time.Duration
+	PhaseDurations           map[string]time.Duration
+	ScopeLockHold            time.Duration
 	// LedgerRowsPruned and LedgerRowsCounted are the changed-since ledger's
 	// deleted rows and the batch's pre-count of them, by ledger table
 	// (#7127). They differ only when a link committed between the two.
@@ -232,12 +331,19 @@ type GenerationRetentionResult struct {
 	// (zero with ChunkPredeleteBatches > 0), since a fully drained
 	// over-limit generation prunes whole with no other trace.
 	PredrainedOverLimitGenerations int
-	// PredrainedSkippedRows counts the fact and content rows the chunk
-	// pre-delete drained for generations this pass did not prune (#10677).
+	// PredrainedSkippedRows counts the fact, supports, and content rows the
+	// chunk pre-delete drained for generations this pass did not prune (#10677).
 	// finish merges those rows into RowsPruned beside the row_limit_chunked
 	// skip; this counter names them so rows_pruned_total reconciles against
 	// the retention events, which cover pruned generations only.
 	PredrainedSkippedRows int64
+	// SupportsPredrainRows, SupportsPredrainBatches, SupportsPredrainDuration,
+	// and SupportsPredrainBatchDurations report the #11936 committed
+	// supply_chain_impact_finding_supports predrain volume and per-batch timing.
+	SupportsPredrainRows           int64
+	SupportsPredrainBatches        int
+	SupportsPredrainDuration       time.Duration
+	SupportsPredrainBatchDurations []time.Duration
 }
 
 // generationRetentionTestHooks are the ordering points the live retention
@@ -255,6 +361,9 @@ type generationRetentionTestHooks struct {
 	// can flip eligibility (or start a concurrent writer) mid-drain and
 	// prove the next batch re-checks.
 	beforeChunkPredrainPage func()
+	// beforeSupportsPredrainBatch runs in a predrain batch after it locks its
+	// generation and before it deletes a bounded supports page (#11936).
+	beforeSupportsPredrainBatch func()
 	// beforePruneTransaction runs after the search and chunk pre-deletes
 	// and before the prune transaction opens, so a test can change a
 	// drained generation's eligibility (delta base, uncovered writer) and
@@ -273,9 +382,10 @@ const generationRetentionTargetedCandidateQuery = statements.TargetedCandidateLo
 // allocated.
 func newGenerationRetentionResult() GenerationRetentionResult {
 	return GenerationRetentionResult{
-		RowsPruned:     make(map[string]int64),
-		Skipped:        make(map[string]int),
-		PhaseDurations: make(map[string]time.Duration),
+		GenerationsPrunedByClass: make(map[string]int),
+		RowsPruned:               make(map[string]int64),
+		Skipped:                  make(map[string]int),
+		PhaseDurations:           make(map[string]time.Duration),
 	}
 }
 

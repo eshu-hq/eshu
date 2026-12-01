@@ -99,9 +99,13 @@ type generationRetentionChunkPredrain struct {
 	// pruned generation this pass drained that was not over the limit on
 	// its own facts, so the recount-plus-carry equals the pre-drain total
 	// absent concurrent ledger writes between the read and the recount.
-	readOwnFacts map[string]int64
-	batches      int
-	duration     time.Duration
+	readOwnFacts           map[string]int64
+	batches                int
+	duration               time.Duration
+	supportsRows           int64
+	supportsBatches        int
+	supportsDuration       time.Duration
+	supportsBatchDurations []time.Duration
 }
 
 // overLimitCarry restores the ledger-driven over-limit signal the predrain
@@ -213,9 +217,7 @@ func (s GenerationRetentionStore) readChunkPredrainCandidates(
 	if _, err := tx.ExecContext(ctx, generationRetentionChunkPredrainReadWorkMemStatement); err != nil {
 		return nil, nil, nil, fmt.Errorf("generation retention: set chunk predrain candidate read work_mem: %w", err)
 	}
-	rows, err := tx.QueryContext(ctx, generationRetentionChunkPredrainReadQuery,
-		now.Add(-policy.MaxSupersededAge), policy.MinSupersededGenerations,
-		policy.BatchGenerationLimit, now.Add(-policy.HardMaxSupersededAge))
+	rows, err := tx.QueryContext(ctx, generationRetentionChunkPredrainReadQuery, policy.candidateQueryArgs(now)...)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("generation retention: read chunk predrain candidates: %w", err)
 	}
@@ -317,11 +319,14 @@ func (cp *generationRetentionChunkPredrain) eventCounts(
 		if !ok {
 			continue
 		}
-		changed := make(map[string]int64, len(tables)+6)
+		changed := make(map[string]int64, len(tables)+7)
 		for table, rows := range tables {
 			changed[table] = rows
 		}
 		changed["fact_records"] += chunk.factsDeleted
+		if chunk.supportsDeleted > 0 {
+			changed["supply_chain_impact_finding_supports"] += chunk.supportsDeleted
+		}
 		changed["content_files"] += chunk.filesPruned
 		changed["content_file_secret_lines"] += chunk.secretLinesPruned
 		changed["content_file_references"] += chunk.referencesPruned
@@ -364,6 +369,9 @@ func (cp *generationRetentionChunkPredrain) finish(
 		}
 		if prunedIDs[generationID] {
 			result.RowsPruned["fact_records"] += chunk.factsDeleted
+			if chunk.supportsDeleted > 0 {
+				result.RowsPruned["supply_chain_impact_finding_supports"] += chunk.supportsDeleted
+			}
 			result.RowsPruned["content_files"] += chunk.filesPruned
 			result.RowsPruned["content_file_references"] += chunk.referencesPruned
 			result.RowsPruned["content_entities"] += chunk.entitiesPruned
@@ -387,6 +395,10 @@ func (cp *generationRetentionChunkPredrain) finish(
 		}
 	}
 	result.ChunkPredeleteBatches = cp.batches
+	result.SupportsPredrainRows = cp.supportsRows
+	result.SupportsPredrainBatches = cp.supportsBatches
+	result.SupportsPredrainDuration = cp.supportsDuration
+	result.SupportsPredrainBatchDurations = cp.supportsBatchDurations
 	for generationID := range cp.overLimit {
 		if cp.touched[generationID] {
 			result.PredrainedOverLimitGenerations++

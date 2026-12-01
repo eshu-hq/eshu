@@ -134,9 +134,8 @@ func seedSameSHALockstepFixture(t *testing.T, ctx context.Context, database *sql
 // splits its rows into prunable and reported sets.
 func queryGeneralPrunable(t *testing.T, ctx context.Context, database *sql.DB, now time.Time, policy GenerationRetentionPolicy) (prunable, reported []string) {
 	t.Helper()
-	rows, err := database.QueryContext(ctx, generationRetentionCandidateQuery,
-		now.Add(-policy.MaxSupersededAge), policy.MinSupersededGenerations,
-		policy.BatchGenerationLimit, now.Add(-policy.HardMaxSupersededAge))
+	policy = policy.normalize()
+	rows, err := database.QueryContext(ctx, generationRetentionCandidateQuery, policy.candidateQueryArgs(now)...)
 	if err != nil {
 		t.Fatalf("general candidate query: %v", err)
 	}
@@ -160,9 +159,9 @@ func queryGeneralPrunable(t *testing.T, ctx context.Context, database *sql.DB, n
 // splits its rows the same way.
 func queryTargetedPrunable(t *testing.T, ctx context.Context, database *sql.DB, now time.Time, policy GenerationRetentionPolicy, scopeIDs, generationIDs []string) (prunable, reported []string) {
 	t.Helper()
+	policy = policy.normalize()
 	rows, err := database.QueryContext(ctx, generationRetentionTargetedCandidateQuery,
-		now.Add(-policy.MaxSupersededAge), policy.MinSupersededGenerations, []string{},
-		scopeIDs, generationIDs, now.Add(-policy.HardMaxSupersededAge))
+		policy.targetedLockArgs(now, []string{}, scopeIDs, generationIDs)...)
 	if err != nil {
 		t.Fatalf("targeted candidate query: %v", err)
 	}
