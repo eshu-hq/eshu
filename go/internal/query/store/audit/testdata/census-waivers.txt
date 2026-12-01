@@ -13,4 +13,3 @@ package/registry
 search/unscoped
 secrets
 service
-workitem
