@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/truth"
 )
@@ -18,8 +19,33 @@ import (
 type containerImageIdentitySupportSet struct {
 	SetID               []byte
 	ContentHash         []byte
+	SemanticHash        []byte
 	Supports            []containerImageIdentitySupport
+	SemanticSupports    []containerImageIdentitySemanticSupport
 	CurrentSupportCount int
+}
+
+// containerImageIdentitySemanticSupport is the consumer-visible semantic
+// projection of a support row (#11920). It excludes lineage/dedup-only fields
+// (SupportID, EvidenceFactIDs, SourceLayers) so re-publishing identical truth
+// under refreshed evidence fact IDs produces an identical SemanticHash and
+// suppresses spurious cross-scope completion fanout.
+type containerImageIdentitySemanticSupport struct {
+	Digest                       string   `json:"digest"`
+	ImageRef                     string   `json:"image_ref"`
+	RepositoryID                 string   `json:"repository_id"`
+	Outcome                      string   `json:"outcome"`
+	IdentityStrength             string   `json:"identity_strength"`
+	SourceRevision               string   `json:"source_revision"`
+	SourceRevisionProvenance     string   `json:"source_revision_provenance"`
+	Reason                       string   `json:"reason"`
+	CanonicalWrites              int      `json:"canonical_writes"`
+	SourceRepositoryIDs          []string `json:"source_repository_ids"`
+	BuildProvenanceRepositoryIDs []string `json:"build_provenance_repository_ids"`
+	BaseImageForRepositoryIDs    []string `json:"base_image_for_repository_ids"`
+	WorkloadIDs                  []string `json:"workload_ids"`
+	ServiceIDs                   []string `json:"service_ids"`
+	MissingEvidence              []string `json:"missing_evidence"`
 }
 
 // ContainerImageIdentityPriorSupport is one prior authoritative support row
@@ -121,12 +147,177 @@ func buildContainerImageIdentitySupportSet(
 	}
 	contentHash := sha256.Sum256(document)
 	setHash := sha256.Sum256([]byte(strings.TrimSpace(write.ScopeID) + "\x00" + hex.EncodeToString(contentHash[:])))
+	semanticSupports, semanticHash, err := buildContainerImageIdentitySemanticSupports(supports)
+	if err != nil {
+		return containerImageIdentitySupportSet{}, err
+	}
 	return containerImageIdentitySupportSet{
 		SetID:               setHash[:],
 		ContentHash:         contentHash[:],
+		SemanticHash:        semanticHash,
 		Supports:            supports,
+		SemanticSupports:    semanticSupports,
 		CurrentSupportCount: currentSupportCount,
 	}, nil
+}
+
+func nonNilUniqueSortedStrings(values []string) []string {
+	out := payloadcore.UniqueSortedStrings(values)
+	if len(out) == 0 {
+		return []string{}
+	}
+	return out
+}
+
+func normalizeContainerImageIdentitySemanticSupport(
+	row containerImageIdentitySemanticSupport,
+) containerImageIdentitySemanticSupport {
+	return containerImageIdentitySemanticSupport{
+		Digest:                       strings.TrimSpace(row.Digest),
+		ImageRef:                     strings.TrimSpace(row.ImageRef),
+		RepositoryID:                 strings.TrimSpace(row.RepositoryID),
+		Outcome:                      strings.TrimSpace(row.Outcome),
+		IdentityStrength:             strings.TrimSpace(row.IdentityStrength),
+		SourceRevision:               strings.TrimSpace(row.SourceRevision),
+		SourceRevisionProvenance:     strings.TrimSpace(row.SourceRevisionProvenance),
+		Reason:                       strings.TrimSpace(row.Reason),
+		CanonicalWrites:              row.CanonicalWrites,
+		SourceRepositoryIDs:          nonNilUniqueSortedStrings(row.SourceRepositoryIDs),
+		BuildProvenanceRepositoryIDs: nonNilUniqueSortedStrings(row.BuildProvenanceRepositoryIDs),
+		BaseImageForRepositoryIDs:    nonNilUniqueSortedStrings(row.BaseImageForRepositoryIDs),
+		WorkloadIDs:                  nonNilUniqueSortedStrings(row.WorkloadIDs),
+		ServiceIDs:                   nonNilUniqueSortedStrings(row.ServiceIDs),
+		MissingEvidence:              nonNilUniqueSortedStrings(row.MissingEvidence),
+	}
+}
+
+func semanticSupportFromRow(row containerImageIdentitySupport) containerImageIdentitySemanticSupport {
+	return normalizeContainerImageIdentitySemanticSupport(containerImageIdentitySemanticSupport{
+		Digest:                       row.Digest,
+		ImageRef:                     row.ImageRef,
+		RepositoryID:                 row.RepositoryID,
+		Outcome:                      row.Outcome,
+		IdentityStrength:             row.IdentityStrength,
+		SourceRevision:               row.SourceRevision,
+		SourceRevisionProvenance:     row.SourceRevisionProvenance,
+		Reason:                       row.Reason,
+		CanonicalWrites:              row.CanonicalWrites,
+		SourceRepositoryIDs:          row.SourceRepositoryIDs,
+		BuildProvenanceRepositoryIDs: row.BuildProvenanceRepositoryIDs,
+		BaseImageForRepositoryIDs:    row.BaseImageForRepositoryIDs,
+		WorkloadIDs:                  row.WorkloadIDs,
+		ServiceIDs:                   row.ServiceIDs,
+		MissingEvidence:              row.MissingEvidence,
+	})
+}
+
+func buildContainerImageIdentitySemanticSupports(
+	supports []containerImageIdentitySupport,
+) ([]containerImageIdentitySemanticSupport, []byte, error) {
+	type keyed struct {
+		key string
+		row containerImageIdentitySemanticSupport
+	}
+	seen := make(map[string]struct{}, len(supports))
+	entries := make([]keyed, 0, len(supports))
+	for _, support := range supports {
+		sem := semanticSupportFromRow(support)
+		encoded, err := json.Marshal(sem)
+		if err != nil {
+			return nil, nil, fmt.Errorf("marshal container image identity semantic support: %w", err)
+		}
+		key := string(encoded)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		entries = append(entries, keyed{key: key, row: sem})
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		return entries[i].key < entries[j].key
+	})
+	semantic := make([]containerImageIdentitySemanticSupport, len(entries))
+	for i, entry := range entries {
+		semantic[i] = entry.row
+	}
+	doc, err := json.Marshal(semantic)
+	if err != nil {
+		return nil, nil, fmt.Errorf("marshal container image identity semantic set: %w", err)
+	}
+	sum := sha256.Sum256(doc)
+	return semantic, sum[:], nil
+}
+
+// extractSemanticSupportKeys returns normalized (digests, image_refs,
+// repository_ids) across a slice of semantic support rows (#11920).
+func extractSemanticSupportKeys(
+	supports []containerImageIdentitySemanticSupport,
+) ([]string, []string, []string) {
+	var digests, imageRefs, repos []string
+	for _, row := range supports {
+		if row.Digest != "" {
+			digests = append(digests, row.Digest)
+		}
+		if row.ImageRef != "" {
+			imageRefs = append(imageRefs, row.ImageRef)
+		}
+		if row.RepositoryID != "" {
+			repos = append(repos, row.RepositoryID)
+		}
+		repos = append(repos, row.SourceRepositoryIDs...)
+		repos = append(repos, row.BuildProvenanceRepositoryIDs...)
+		repos = append(repos, row.BaseImageForRepositoryIDs...)
+	}
+	return reducercontract.NormalizeCrossScopeKeys(digests),
+		reducercontract.NormalizeCrossScopeKeys(imageRefs),
+		reducercontract.NormalizeCrossScopeRepositoryIDs(repos)
+}
+
+// containerImageIdentitySemanticChangedKeys computes the normalized changed
+// (digests, image_refs, repository_ids) across the symmetric difference of
+// prior and next semantic support rows (#11920).
+func containerImageIdentitySemanticChangedKeys(
+	scopeID string,
+	prev []containerImageIdentitySemanticSupport,
+	next []containerImageIdentitySemanticSupport,
+) *reducercontract.CrossScopeChangedKeys {
+	index := func(rows []containerImageIdentitySemanticSupport) (map[string]containerImageIdentitySemanticSupport, bool) {
+		byKey := make(map[string]containerImageIdentitySemanticSupport, len(rows))
+		for _, row := range rows {
+			norm := normalizeContainerImageIdentitySemanticSupport(row)
+			raw, err := json.Marshal(norm)
+			if err != nil {
+				return nil, false
+			}
+			byKey[string(raw)] = norm
+		}
+		return byKey, true
+	}
+	prevByKey, okPrev := index(prev)
+	nextByKey, okNext := index(next)
+	if !okPrev || !okNext {
+		return reducercontract.BuildCrossScopeChangedKeys(nil, nil, nil, true)
+	}
+	changed := make([]containerImageIdentitySemanticSupport, 0)
+	for key, row := range prevByKey {
+		if _, exists := nextByKey[key]; !exists {
+			changed = append(changed, row)
+		}
+	}
+	for key, row := range nextByKey {
+		if _, exists := prevByKey[key]; !exists {
+			changed = append(changed, row)
+		}
+	}
+	if len(changed) == 0 {
+		return reducercontract.BuildCrossScopeChangedKeys(nil, nil, nil, true)
+	}
+	digests, imageRefs, repos := extractSemanticSupportKeys(changed)
+	trimmedScope := strings.ToLower(strings.TrimSpace(scopeID))
+	if strings.HasPrefix(trimmedScope, "repository:") {
+		repos = append(repos, trimmedScope)
+	}
+	return reducercontract.BuildCrossScopeChangedKeys(digests, imageRefs, repos, false)
 }
 
 func containerImageIdentitySupportFromDecision(

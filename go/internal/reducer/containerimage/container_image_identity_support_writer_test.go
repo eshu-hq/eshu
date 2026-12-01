@@ -436,12 +436,13 @@ func TestSupportWriterReportsPreviousLastSetComparison(t *testing.T) {
 				t.Fatalf("SupportChanged = %v, want %v", result.SupportChanged, test.supportChanged)
 			}
 			for _, fragment := range []string{
-				"prev_support_set",
-				"IS DISTINCT FROM prev_support_set.last_set_id",
+				"prev_supports",
+				"current_state.last_semantic_hash IS DISTINCT FROM $18",
+				"last_semantic_hash = $18",
 				"support_changed",
 			} {
 				if !strings.Contains(db.execQuery, fragment) {
-					t.Errorf("publication SQL missing previous-last_set_id comparison %q", fragment)
+					t.Errorf("publication SQL missing semantic-hash comparison %q", fragment)
 				}
 			}
 		})
@@ -449,12 +450,15 @@ func TestSupportWriterReportsPreviousLastSetComparison(t *testing.T) {
 }
 
 type recordingContainerImageIdentitySupportDB struct {
-	execQuery       string
-	claimValid      bool
-	legacyDeleted   int
-	supportChanged  bool
-	supportJSON     string
-	activationEpoch int64
+	execQuery           string
+	claimValid          bool
+	legacyDeleted       int
+	supportChanged      bool
+	prevHadSemanticHash bool
+	prevSupportsJSON    []byte
+	supportJSON         string
+	semanticHash        []byte
+	activationEpoch     int64
 }
 
 func (db *recordingContainerImageIdentitySupportDB) ExecContainerImageIdentitySupportPublish(
@@ -463,13 +467,18 @@ func (db *recordingContainerImageIdentitySupportDB) ExecContainerImageIdentitySu
 	args ...any,
 ) (ContainerImageIdentitySupportPublishResult, error) {
 	db.execQuery = query
-	if len(args) == 17 {
+	if len(args) >= 17 {
 		db.supportJSON, _ = args[16].(string)
 	}
+	if len(args) >= 18 {
+		db.semanticHash, _ = args[17].([]byte)
+	}
 	return ContainerImageIdentitySupportPublishResult{
-		LegacyRowsDeleted: db.legacyDeleted,
-		ClaimValid:        db.claimValid,
-		SupportChanged:    db.supportChanged,
+		LegacyRowsDeleted:   db.legacyDeleted,
+		ClaimValid:          db.claimValid,
+		SupportChanged:      db.supportChanged,
+		PrevHadSemanticHash: db.prevHadSemanticHash,
+		PrevSupportsJSON:    db.prevSupportsJSON,
 	}, nil
 }
 
@@ -479,22 +488,4 @@ func (db *recordingContainerImageIdentitySupportDB) ContainerImageIdentityActiva
 	string,
 ) (int64, error) {
 	return db.activationEpoch, nil
-}
-
-type recordingContainerImageIdentityHeldSupportLoader struct {
-	calls     int
-	imageRefs []string
-	supports  []ContainerImageIdentityPriorSupport
-}
-
-func (loader *recordingContainerImageIdentityHeldSupportLoader) LoadHeldContainerImageIdentitySupports(
-	_ context.Context,
-	_ string,
-	_ string,
-	_ int64,
-	imageRefs []string,
-) ([]ContainerImageIdentityPriorSupport, error) {
-	loader.calls++
-	loader.imageRefs = append([]string(nil), imageRefs...)
-	return append([]ContainerImageIdentityPriorSupport(nil), loader.supports...), nil
 }

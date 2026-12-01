@@ -395,13 +395,14 @@ func (h SupplyChainImpactHandler) Handle(ctx context.Context, intent reducercont
 	subDurations := supplyChainImpactSubDurations(timing)
 	loaded.activeEvidence.mergeInto(subSignals, subDurations)
 	return reducercontract.Result{
-		IntentID:        intent.IntentID,
-		Domain:          reducercontract.DomainSupplyChainImpact,
-		Status:          reducercontract.ResultStatusSucceeded,
-		EvidenceSummary: evidenceSummary,
-		CanonicalWrites: writeResult.CanonicalWrites,
-		SubDurations:    subDurations,
-		SubSignals:      subSignals,
+		IntentID:           intent.IntentID,
+		Domain:             reducercontract.DomainSupplyChainImpact,
+		Status:             reducercontract.ResultStatusSucceeded,
+		EvidenceSummary:    evidenceSummary,
+		CanonicalWrites:    writeResult.CanonicalWrites,
+		SubDurations:       subDurations,
+		SubSignals:         subSignals,
+		CrossScopeInterest: supplyChainImpactCrossScopeInterest(intent, loaded),
 	}, nil
 }
 

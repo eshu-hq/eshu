@@ -138,6 +138,7 @@ trigger row fails the purge's COMMIT statement itself.
 The trigger-accounting test exempts the rest against the catalog:
 
 - `fact_work_items_cross_scope_completion`,
+  `fact_work_items_enforce_cross_scope_interest_unbounded`,
   `fact_work_items_enforce_cross_scope_required_replay`,
   `fact_work_items_enforce_provenance_edge_identity_upgrade` and
   `fact_work_items_require_provenance_edge_identity_update` are `when`

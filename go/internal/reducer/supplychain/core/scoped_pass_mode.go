@@ -49,3 +49,28 @@ func supplyChainImpactPassMode(intent reducercontract.Intent, loaded supplyChain
 	}
 	return passModeFull
 }
+
+// supplyChainImpactCrossScopeInterest derives the consumer targeting record
+// persisted on fact_work_items at Ack (#11920):
+//   - Partial passes fail open to unbounded.
+//   - #9779 scoped passes union their keys into existing stored keys so keys
+//     outside the stamp are never dropped.
+//   - Full complete passes replace stored keys; pure vulnerability_intelligence
+//     passes with zero digest/image_ref/repository_id keys record
+//     ProducerRelevant=false so completion fanout skips them.
+func supplyChainImpactCrossScopeInterest(
+	intent reducercontract.Intent,
+	loaded supplyChainImpactLoadedEvidence,
+) *reducercontract.CrossScopeInterest {
+	mode := reducercontract.CrossScopeInterestModeReplace
+	if supplyChainImpactPassMode(intent, loaded) == passModeScoped {
+		mode = reducercontract.CrossScopeInterestModeUnion
+	}
+	return reducercontract.BuildCrossScopeInterest(
+		mode,
+		loaded.filter.SubjectDigests,
+		loaded.filter.ImageRefs,
+		loaded.filter.RepositoryIDs,
+		loaded.truncation.partial(),
+	)
+}

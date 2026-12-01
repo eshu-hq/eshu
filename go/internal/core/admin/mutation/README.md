@@ -245,6 +245,7 @@ DELETE. Refinalize and recover_generations share one set (column R):
 | --- | --- | --- | --- | --- |
 | `fact_work_items_container_image_identity_claim_epoch_advance` | columns | columns | columns | `UPDATE OF last_attempt_at, container_image_identity_claim_epoch`, which no manifest updates |
 | `fact_work_items_cross_scope_completion` | when | when | when | needs `old.status` claimed or running |
+| `fact_work_items_enforce_cross_scope_interest_unbounded` | when | when | when | needs `old.status` claimed or running |
 | `fact_work_items_enforce_cross_scope_required_replay` | when | when | when | needs `old.status` claimed or running |
 | `fact_work_items_enforce_provenance_edge_identity_upgrade` | when | when | when | needs `old.status` claimed or running |
 | `fact_work_items_require_provenance_edge_identity_update` | fires | when | when | the body only sets `NEW.provenance_edge_identity_upgrade_required`; reopen's domains are outside its list; refinalize updates only a projector row |

@@ -185,13 +185,17 @@ func (h SupplyChainImpactHandler) loadAuthorizedSupplyChainImpactEvidence(
 	derivedFacts := 0
 	advisoryFacts := 0
 	analysisFacts := 0
+	targetFilters := make([]SupplyChainImpactFactFilter, 0, len(snapshot.Targets)*2+2)
+	targetFilters = append(targetFilters, staticLoaded.filter, supplyChainImpactFilter(snapshot.StaticEnvelopes))
 	for _, target := range snapshot.Targets {
 		derivedFacts += len(target.OSPackages) + len(target.Analyses) + len(target.Advisories)
 		advisoryFacts += len(target.Advisories)
 		analysisFacts += len(target.Analyses)
+		targetFilters = append(targetFilters, supplyChainImpactFilter(target.Analyses), supplyChainImpactFilter(target.OSPackages))
 	}
 	staticLoaded.envelopes = snapshot.StaticEnvelopes
 	staticLoaded.asAuthorized = &snapshot
+	staticLoaded.filter = mergeSupplyChainImpactFactFilters(targetFilters...)
 	staticLoaded.expansionEnvelopes += derivedFacts
 	staticLoaded.osPackageAdvisoryFacts += advisoryFacts
 	staticLoaded.scannerAnalysisScopeFacts += analysisFacts

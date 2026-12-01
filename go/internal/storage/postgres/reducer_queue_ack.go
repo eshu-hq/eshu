@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres //nolint:filelength // 508 lines (base 485): merged #11614 fence-diff const + #11615 reason/RETURNING port must stay beside the schedule statement they describe; split deferred to #11624 hoist which reshapes these funcs.
+package postgres
 
 import (
 	"context"
@@ -14,7 +14,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -75,14 +74,19 @@ WITH acknowledged AS MATERIALIZED (
 ), emitted AS (
     INSERT INTO cross_scope_completion_events (
         producer_domain, producer_item_count, status,
-        visible_at, created_at, updated_at
+        visible_at, created_at, updated_at,
+        changed_digests, changed_image_refs, changed_repository_ids, changed_keys_unbounded
     )
     SELECT 'container_image_identity', count(*)::BIGINT, 'pending',
            emission_clock.emitted_at + INTERVAL '250 milliseconds',
-           emission_clock.emitted_at, emission_clock.emitted_at
+           emission_clock.emitted_at, emission_clock.emitted_at,
+           CASE WHEN $10::boolean THEN '{}'::text[] ELSE $7::text[] END,
+           CASE WHEN $10::boolean THEN '{}'::text[] ELSE $8::text[] END,
+           CASE WHEN $10::boolean THEN '{}'::text[] ELSE $9::text[] END,
+           $10::boolean
     FROM acknowledged CROSS JOIN emission_clock
     WHERE acknowledged.status = 'succeeded'
-      -- #8284: the caller binds the paired run's support-changed verdict;
+      -- #8284/#11920: the caller binds the paired run's semantic support-changed verdict;
       -- an unchanged replay still ACKs, it just selects no event rows.
       AND $6
     GROUP BY emission_clock.emitted_at
@@ -93,6 +97,7 @@ WITH acknowledged AS MATERIALIZED (
                 THEN cross_scope_completion_events.visible_at
             ELSE LEAST(cross_scope_completion_events.created_at + INTERVAL '2 seconds', EXCLUDED.visible_at)
         END,
+        ` + reducercontract.CrossScopeCompletionMergeKeysSQL + `,
         updated_at = EXCLUDED.updated_at
     RETURNING 1
 )` + ",\n" + reducerQueueLeaseClearCTE + `
@@ -100,16 +105,34 @@ SELECT 1 FROM acknowledged
 `
 
 // ackContainerImageIdentityReducerWorkBatchQuery ACKs one batch of identity
-// work items and emits a completion event covering only the emit-approved
-// ids (#8284). Items outside emitIDs still transition to succeeded; with an
-// empty emitIDs the INSERT selects no rows, so no event row appears. The
-// emit ids bind last so unit tests can read them off the arg tail without
-// tracking the grouped claim triples.
+// work items with fail-open unbounded changed keys (compatibility wrapper for
+// callers that do not pair per-item changed keys).
 func ackContainerImageIdentityReducerWorkBatchQuery(
 	now time.Time,
 	leaseOwner string,
 	intents []reducercontract.Intent,
 	emitIDs []string,
+) (string, []any) {
+	return ackContainerImageIdentityReducerWorkBatchQueryWithKeys(
+		now,
+		leaseOwner,
+		intents,
+		emitIDs,
+		reducercontract.CrossScopeChangedKeys{
+			Digests:       []string{},
+			ImageRefs:     []string{},
+			RepositoryIDs: []string{},
+			Unbounded:     true,
+		},
+	)
+}
+
+func ackContainerImageIdentityReducerWorkBatchQueryWithKeys(
+	now time.Time,
+	leaseOwner string,
+	intents []reducercontract.Intent,
+	emitIDs []string,
+	changedKeys reducercontract.CrossScopeChangedKeys,
 ) (string, []any) {
 	type claimKey struct {
 		epoch     int64
@@ -152,6 +175,14 @@ func ackContainerImageIdentityReducerWorkBatchQuery(
 	}
 	emitPlaceholder := len(args) + 1
 	args = append(args, emitIDs)
+	digestsPlaceholder := len(args) + 1
+	args = append(args, changedKeys.Digests)
+	imageRefsPlaceholder := len(args) + 1
+	args = append(args, changedKeys.ImageRefs)
+	repoIDsPlaceholder := len(args) + 1
+	args = append(args, changedKeys.RepositoryIDs)
+	unboundedPlaceholder := len(args) + 1
+	args = append(args, changedKeys.Unbounded)
 
 	return fmt.Sprintf(`
 WITH locked_work AS MATERIALIZED (
@@ -195,11 +226,16 @@ RETURNING work.work_item_id, work.status
 ), emitted AS (
 INSERT INTO cross_scope_completion_events (
     producer_domain, producer_item_count, status,
-    visible_at, created_at, updated_at
+    visible_at, created_at, updated_at,
+    changed_digests, changed_image_refs, changed_repository_ids, changed_keys_unbounded
 )
 SELECT 'container_image_identity', count(*)::BIGINT, 'pending',
        emission_clock.emitted_at + INTERVAL '250 milliseconds',
-       emission_clock.emitted_at, emission_clock.emitted_at
+       emission_clock.emitted_at, emission_clock.emitted_at,
+       CASE WHEN $%d::boolean THEN '{}'::text[] ELSE $%d::text[] END,
+       CASE WHEN $%d::boolean THEN '{}'::text[] ELSE $%d::text[] END,
+       CASE WHEN $%d::boolean THEN '{}'::text[] ELSE $%d::text[] END,
+       $%d::boolean
 FROM acknowledged
 CROSS JOIN emission_clock
 WHERE acknowledged.status = 'succeeded'
@@ -212,77 +248,21 @@ ON CONFLICT (producer_domain) WHERE status IN ('pending', 'retrying') DO UPDATE 
             THEN cross_scope_completion_events.visible_at
         ELSE LEAST(cross_scope_completion_events.created_at + INTERVAL '2 seconds', EXCLUDED.visible_at)
     END,
+    `+reducercontract.CrossScopeCompletionMergeKeysSQL+`,
     updated_at = EXCLUDED.updated_at
 RETURNING 1
 )`+",\n"+reducerQueueLeaseClearCTE+`
 SELECT 1 FROM acknowledged
-`, emitPlaceholder), args
-}
-
-// identityCompletionEmitIDs returns the target ack ids whose paired run
-// earned a completion event (#8284). Every target item still ACKs to
-// succeeded; only the returned ids contribute to the event INSERT. A
-// missing paired result fails open: a bounded spurious refresh beats a
-// silent missed one, per the #6884 value-flow precedent — the production
-// call site always pairs results, so a missing entry is a future caller
-// bug that must surface, never starve consumers.
-func identityCompletionEmitIDs(
-	target []reducercontract.Intent,
-	resultByID map[string]reducercontract.Result,
-) []string {
-	emitIDs := make([]string, 0, len(target))
-	for _, intent := range target {
-		result, paired := resultByID[intent.IntentID]
-		if !paired || containerimage.ShouldEmitIdentityCompletion(result) {
-			emitIDs = append(emitIDs, intent.IntentID)
-		}
-	}
-	return emitIDs
-}
-
-// completionEmitArgs returns the single-ack emit flag of a gated completion
-// producer, appended after the claim identity. container_image_identity
-// carries the paired run's support-changed verdict (#8284) and ci_cd carries
-// the writer's changed verdict (#10972 PR-4); both mirror the value-flow $6
-// emit flag. An unwired (zero) result fails open so a missing gate never
-// starves downstream consumers. Other domains bind nothing.
-func completionEmitArgs(intent reducercontract.Intent, result reducercontract.Result) []any {
-	switch intent.Domain {
-	case reducer.DomainContainerImageIdentity:
-		return []any{containerimage.ShouldEmitIdentityCompletion(result)}
-	case reducer.DomainCICDRunCorrelation:
-		return []any{cicdrun.ShouldEmitCompletion(result)}
-	default:
-		return nil
-	}
-}
-
-// cicdCompletionEmitIDs returns the ci_cd batch ack ids whose paired result
-// earned a completion event (#10972 PR-4), the ci_cd twin of
-// identityCompletionEmitIDs: every item still ACKs to succeeded, a missing
-// paired result fails open and emits.
-func cicdCompletionEmitIDs(
-	target []reducercontract.Intent,
-	resultByID map[string]reducercontract.Result,
-) []string {
-	emitIDs := make([]string, 0, len(target))
-	for _, intent := range target {
-		result, paired := resultByID[intent.IntentID]
-		if !paired || cicdrun.ShouldEmitCompletion(result) {
-			emitIDs = append(emitIDs, intent.IntentID)
-		}
-	}
-	return emitIDs
+`, unboundedPlaceholder, digestsPlaceholder,
+		unboundedPlaceholder, imageRefsPlaceholder,
+		unboundedPlaceholder, repoIDsPlaceholder,
+		unboundedPlaceholder, emitPlaceholder), args
 }
 
 // ackCICDRunCorrelationReducerWorkQuery acknowledges one ci_cd pass and emits
-// the cross-scope completion event only when the pass earned it (#10972
-// PR-4): $5 is the paired result's changed verdict
-// (cicdrun.ShouldEmitCompletion; a missing verdict emits), and a pending
-// completion-owed marker on the item (a changed write whose attempt died
-// before its ack) emits too. The ack clears the marker. The epoch bump stays
-// unconditional, so the migration 093 rolling-upgrade trigger never fires for
-// a new-path ack, emitting or not.
+// the cross-scope completion event only when the pass earned it (#10972 PR-4,
+// #11920): $5 is the changed verdict, $6-$9 carry changed keys/unbounded, and
+// a pending completion-owed marker forces emission as unbounded.
 const ackCICDRunCorrelationReducerWorkQuery = `
 WITH owed AS MATERIALIZED (
     SELECT work_item_id
@@ -310,11 +290,16 @@ WITH owed AS MATERIALIZED (
 ), emitted AS (
     INSERT INTO cross_scope_completion_events (
         producer_domain, producer_item_count, status,
-        visible_at, created_at, updated_at
+        visible_at, created_at, updated_at,
+        changed_digests, changed_image_refs, changed_repository_ids, changed_keys_unbounded
     )
     SELECT 'ci_cd_run_correlation', count(*)::BIGINT, 'pending',
            emission_clock.emitted_at + INTERVAL '250 milliseconds',
-           emission_clock.emitted_at, emission_clock.emitted_at
+           emission_clock.emitted_at, emission_clock.emitted_at,
+           CASE WHEN ($9::boolean OR EXISTS (SELECT 1 FROM owed)) THEN '{}'::text[] ELSE $6::text[] END,
+           CASE WHEN ($9::boolean OR EXISTS (SELECT 1 FROM owed)) THEN '{}'::text[] ELSE $7::text[] END,
+           CASE WHEN ($9::boolean OR EXISTS (SELECT 1 FROM owed)) THEN '{}'::text[] ELSE $8::text[] END,
+           ($9::boolean OR EXISTS (SELECT 1 FROM owed))
     FROM acknowledged CROSS JOIN emission_clock
     WHERE acknowledged.status = 'succeeded'
       AND ($5::boolean OR acknowledged.work_item_id IN (SELECT work_item_id FROM owed))
@@ -326,6 +311,7 @@ WITH owed AS MATERIALIZED (
                 THEN cross_scope_completion_events.visible_at
             ELSE LEAST(cross_scope_completion_events.created_at + INTERVAL '2 seconds', EXCLUDED.visible_at)
         END,
+        ` + reducercontract.CrossScopeCompletionMergeKeysSQL + `,
         updated_at = EXCLUDED.updated_at
     RETURNING 1
 )` + ",\n" + reducerQueueLeaseClearCTE + `

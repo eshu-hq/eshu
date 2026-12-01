@@ -246,9 +246,10 @@ func (h ContainerImageIdentityHandler) Handle(ctx context.Context, intent reduce
 		subSignals[key] = value
 	}
 	// Always explicit, even zero: the identity ACK tells "unchanged support
-	// set, suppress the completion event" (#8284) apart from "producer ran
-	// before this gate existed, fail open".
+	// set, suppress the completion event" (#8284, #11920) apart from "producer
+	// ran before this gate existed, fail open".
 	subSignals = WithSupportChangedSignal(subSignals, writeResult.SupportChanged)
+	recordContainerImageIdentityCompletionSuppressed(ctx, h.Instruments, writeResult.SupportChanged)
 	return reducercontract.Result{
 		IntentID: intent.IntentID,
 		Domain:   reducercontract.DomainContainerImageIdentity,
@@ -258,8 +259,9 @@ func (h ContainerImageIdentityHandler) Handle(ctx context.Context, intent reduce
 			counts,
 			writeResult.CanonicalWrites,
 		),
-		CanonicalWrites: writeResult.CanonicalWrites,
-		SubSignals:      subSignals,
+		CanonicalWrites:       writeResult.CanonicalWrites,
+		SubSignals:            subSignals,
+		CrossScopeChangedKeys: containerImageIdentityChangedKeysFromWrite(writeResult),
 	}, nil
 }
 

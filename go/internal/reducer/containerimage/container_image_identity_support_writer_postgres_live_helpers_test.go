@@ -233,7 +233,12 @@ func (e containerImageIdentityLiveClaimedExecer) ExecContainerImageIdentitySuppo
 		return ContainerImageIdentitySupportPublishResult{}, rows.Err()
 	}
 	var publish ContainerImageIdentitySupportPublishResult
-	if err := rows.Scan(&publish.LegacyRowsDeleted, &publish.SupportChanged); err != nil {
+	if err := rows.Scan(
+		&publish.LegacyRowsDeleted,
+		&publish.SupportChanged,
+		&publish.PrevHadSemanticHash,
+		&publish.PrevSupportsJSON,
+	); err != nil {
 		return ContainerImageIdentitySupportPublishResult{}, err
 	}
 	publish.ClaimValid = true

@@ -60,7 +60,12 @@ func (e ContainerImageIdentityClaimedExecer) ExecContainerImageIdentitySupportPu
 		return containerimage.ContainerImageIdentitySupportPublishResult{}, nil
 	}
 	var publish containerimage.ContainerImageIdentitySupportPublishResult
-	if err := rows.Scan(&publish.LegacyRowsDeleted, &publish.SupportChanged); err != nil {
+	if err := rows.Scan(
+		&publish.LegacyRowsDeleted,
+		&publish.SupportChanged,
+		&publish.PrevHadSemanticHash,
+		&publish.PrevSupportsJSON,
+	); err != nil {
 		return containerimage.ContainerImageIdentitySupportPublishResult{}, err
 	}
 	if rows.Next() {

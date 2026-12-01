@@ -78,19 +78,24 @@ func (w PostgresCICDRunCorrelationWriter) WriteCICDRunCorrelations(
 	// Bounded chunked bulk insert: all decisions for the scope are upserted in
 	// O(N/batchSize) round-trips instead of one ExecContext per decision, so a
 	// large generation cannot monopolise a reducer worker with serial inserts.
-	var changed *bool
+	var (
+		changed     *bool
+		changedKeys *reducercontract.CrossScopeChangedKeys
+	)
 	if w.Beginner != nil {
-		verdict, err := w.writeWithVerdict(ctx, write, rows)
+		verdict, keys, err := w.writeWithVerdict(ctx, write, rows)
 		if err != nil {
 			return CICDRunCorrelationWriteResult{}, err
 		}
 		changed = &verdict
+		changedKeys = keys
 	} else if err := factwrite.BatchInsertFacts(ctx, w.DB, rows); err != nil {
 		return CICDRunCorrelationWriteResult{}, fmt.Errorf("write ci/cd run correlation fact: %w", err)
 	}
 	canonicalWrites := cicdRunCorrelationCanonicalWrites(write.Decisions)
 	return CICDRunCorrelationWriteResult{
 		CompletionChanged: changed,
+		ChangedKeys:       changedKeys,
 		CanonicalWrites:   canonicalWrites,
 		FactsWritten:      len(write.Decisions),
 		EvidenceSummary:   fmt.Sprintf("wrote ci/cd run correlations=%d canonical_writes=%d", len(write.Decisions), canonicalWrites),

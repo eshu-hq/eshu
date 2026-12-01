@@ -1105,3 +1105,13 @@ tests:
     class: dedicated_ci
     reason: "#11939: reducer-contention selects TestReducerContentionGateMultiLaneBatchClaimExplainLive and TestReducerContentionGateMultiLaneScalingAndMaintenanceIsolationLive via the TestReducerContentionGate prefix in .github/workflows/reducer-contention-gate.yml; live PG18 -race EXPLAIN (ANALYZE, BUFFERS) proof for all 4 canonical lane domain slices (ANY($2::text[])) plus 8 concurrent worker-lane replicas (2/lane, isolated bounded pools) + 1 MaintenanceOnly (Workers=0) replica proving zero cross-lane stealing, zero duplicates, zero maintenance claims"
     runner: reducer-contention
+  - file: go/internal/storage/postgres/cross_scope_completion_targeting_11920_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11920: reducer-contention enrolled TestCrossScopeCompletionOptionBSemanticHashLive, TestCrossScopeCompletionOptionCTargetedFanoutLive, TestCrossScopeCompletionTargetingExplain2000ConsumersLive in .github/workflows/reducer-contention-gate.yml; live PG18 -race proof of container_image_identity semantic-hash no-op suppression, symmetric-diff changed-key union on cross_scope_completion_events, atomic supply_chain_impact consumer interest at Ack (full/scoped/partial), targeted FanoutCrossScopeCompletionQuery single-lease delete + completion_wake, and 2,000-row EXPLAIN (38.8ms -> 6.9ms, 2,000 -> 5 woken)"
+    runner: reducer-contention
+  - file: go/internal/storage/postgres/cross_scope_completion_rolling_upgrade_11920_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11920: reducer-contention enrolled TestCrossScopeCompletionRollingUpgradeFailOpen11920Live in .github/workflows/reducer-contention-gate.yml; live PG18 -race proof of rolling-upgrade fail-open safety across 093 fallback trigger coalescing, legacy pre-#11920 producer event merge without targeting_merge_epoch bump, legacy pre-#11920 supply_chain_impact ACK without cross_scope_interest_ack_epoch bump, and contrast preservation for #11920 epoch-bumping writers"
+    runner: reducer-contention

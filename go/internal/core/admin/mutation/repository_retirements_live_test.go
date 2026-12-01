@@ -31,6 +31,7 @@ const retirementCounter = "eshu_dp_repository_retirements_total"
 var retirementTriggerExemptions = map[string]triggerExemption{
 	"fact_work_items.fact_work_items_container_image_identity_claim_epoch_advance": {kind: exemptColumns},
 	"fact_work_items.fact_work_items_cross_scope_completion":                       {kind: exemptWhen, def: crossScopeCompletionDef},
+	"fact_work_items.fact_work_items_enforce_cross_scope_interest_unbounded":       {kind: exemptWhen, def: enforceCrossScopeInterestDef},
 	"fact_work_items.fact_work_items_enforce_cross_scope_required_replay":          {kind: exemptWhen, def: enforceCrossScopeReplayDef},
 	"fact_work_items.fact_work_items_enforce_provenance_edge_identity_upgrade":     {kind: exemptWhen, def: enforceProvenanceUpgradeDef},
 	"fact_work_items.fact_work_items_require_provenance_edge_identity_update":      {kind: exemptWhen, def: requireProvenanceUpdateDef},

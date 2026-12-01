@@ -460,10 +460,11 @@ import (
 // 381_supply_chain_impact_finding_supports_advisory_scope_gen_idx.sql (#10643)
 // add the covering (cve_id/advisory_id, scope_id, generation_id) partial btrees
 // for the WITH RECURSIVE loose index scan holder reads. Count 406 is 404 plus
-// 380 and 381.
+// 380 and 381. 382_cross_scope_completion_semantic_targeting.sql (#11920) adds
+// semantic hash and targeted cross-scope completion columns (count 407).
 const (
-	goldenBootstrapDefinitionsDigest = "c424594db1475b3432b4738e4aa5f2b0dc7bf58e2f6f6b099dbedfcfd929c6c9"
-	goldenBootstrapDefinitionsCount  = 406
+	goldenBootstrapDefinitionsDigest = "d028744f7474e97da80d3070d8c0b4aee22e67bff2ee055f7ec15b8281514d4a"
+	goldenBootstrapDefinitionsCount  = 407
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

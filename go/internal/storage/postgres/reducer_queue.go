@@ -504,7 +504,11 @@ func (q ReducerQueue) Ack(ctx context.Context, intent reducercontract.Intent, re
 		}
 		return nil
 	}
-	if query == ackReducerWorkQuery {
+	if intent.Domain == reducer.DomainSupplyChainImpact && result.CrossScopeInterest != nil {
+		if err := q.ackSupplyChainImpactSingle(ctx, intent, result.CrossScopeInterest); err != nil {
+			return err
+		}
+	} else if query == ackReducerWorkQuery {
 		// The base ACK reports its main-table match count (phase 1,
 		// #10879): success depends only on the fence matching, never on
 		// mirror presence, so hand-inserted live rows and version-skewed

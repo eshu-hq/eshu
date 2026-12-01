@@ -96,4 +96,8 @@ type supplyChainImpactLoadedEvidence struct {
 	// provenance-bound telemetry of the until-stable loop. Each side is zero
 	// when its switch is nil.
 	expansionBounds supplyChainImpactBoundsOutcome
+	// filter captures the pass's final producer-join key set (digests, image
+	// refs, repository ids) across all loaded evidence so Handle can emit
+	// bounded CrossScopeInterest on Result (#11920).
+	filter SupplyChainImpactFactFilter
 }

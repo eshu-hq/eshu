@@ -117,7 +117,7 @@ mount serves only the POST route, not the reindex progress read.
 
 ## Write triggers
 
-The only write triggers on the tables these four write are the five UPDATE
+The only write triggers on the tables these four write are the six UPDATE
 triggers on `fact_work_items`. `fact_backfill_requests`,
 `runtime_ingester_control`, `repository_reindex_requests` and
 `admin_replay_requests` have none, so backfill and reindex take an empty
@@ -127,6 +127,7 @@ exemption set. Dead-letter and skip share one set:
 | --- | --- | --- |
 | `fact_work_items_container_image_identity_claim_epoch_advance` | columns | `UPDATE OF` columns the manifests cannot update |
 | `fact_work_items_cross_scope_completion` | when | needs `old.status` claimed or running |
+| `fact_work_items_enforce_cross_scope_interest_unbounded` | when | needs `old.status` claimed or running |
 | `fact_work_items_enforce_cross_scope_required_replay` | when | needs `old.status` claimed or running |
 | `fact_work_items_enforce_provenance_edge_identity_upgrade` | when | needs `old.status` claimed or running |
 | `fact_work_items_require_provenance_edge_identity_update` | when | the new status is `dead_letter`, outside its list |

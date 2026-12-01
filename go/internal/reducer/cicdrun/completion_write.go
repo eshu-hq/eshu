@@ -34,28 +34,34 @@ func (w PostgresCICDRunCorrelationWriter) writeWithVerdict(
 	ctx context.Context,
 	write CICDRunCorrelationWrite,
 	rows []factwrite.Row,
-) (bool, error) {
+) (bool, *reducercontract.CrossScopeChangedKeys, error) {
 	tx, err := w.Beginner.Begin(ctx)
 	if err != nil {
-		return false, fmt.Errorf("begin ci/cd run correlation write: %w", err)
+		return false, nil, fmt.Errorf("begin ci/cd run correlation write: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	newDigests := make(map[string]string, len(rows))
+	newRows := make(map[string]newCompletionRow, len(rows))
 	factIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
 		var payload map[string]any
 		if err := json.Unmarshal([]byte(row.Payload), &payload); err != nil {
-			return false, fmt.Errorf("decode ci/cd run correlation payload: %w", err)
+			return false, nil, fmt.Errorf("decode ci/cd run correlation payload: %w", err)
 		}
-		newDigests[row.FactID] = completionDigest(payload)
+		artDigest, imgRef, repoID := completionRowKeys(payload)
+		newRows[row.FactID] = newCompletionRow{
+			digest:         completionDigest(payload),
+			artifactDigest: artDigest,
+			imageRef:       imgRef,
+			repositoryID:   repoID,
+		}
 		factIDs = append(factIDs, row.FactID)
 	}
 	stored := make(map[string]storedCompletionRow, len(rows))
 	if len(factIDs) > 0 {
 		result, err := tx.QueryContext(ctx, listStoredCICDRunCorrelationRowsQuery, factIDs)
 		if err != nil {
-			return false, fmt.Errorf("read stored ci/cd run correlations: %w", err)
+			return false, nil, fmt.Errorf("read stored ci/cd run correlations: %w", err)
 		}
 		defer func() { _ = result.Close() }()
 		for result.Next() {
@@ -65,32 +71,39 @@ func (w PostgresCICDRunCorrelationWriter) writeWithVerdict(
 				raw       []byte
 			)
 			if err := result.Scan(&factID, &tombstone, &raw); err != nil {
-				return false, fmt.Errorf("scan stored ci/cd run correlation: %w", err)
+				return false, nil, fmt.Errorf("scan stored ci/cd run correlation: %w", err)
 			}
 			var payload map[string]any
 			if err := json.Unmarshal(raw, &payload); err != nil {
-				return false, fmt.Errorf("decode stored ci/cd run correlation %s: %w", factID, err)
+				return false, nil, fmt.Errorf("decode stored ci/cd run correlation %s: %w", factID, err)
 			}
-			stored[factID] = storedCompletionRow{tombstone: tombstone, digest: completionDigest(payload)}
+			artDigest, imgRef, repoID := completionRowKeys(payload)
+			stored[factID] = storedCompletionRow{
+				tombstone:      tombstone,
+				digest:         completionDigest(payload),
+				artifactDigest: artDigest,
+				imageRef:       imgRef,
+				repositoryID:   repoID,
+			}
 		}
 		if err := result.Err(); err != nil {
-			return false, fmt.Errorf("read stored ci/cd run correlations: %w", err)
+			return false, nil, fmt.Errorf("read stored ci/cd run correlations: %w", err)
 		}
 	}
-	changed := completionChanged(newDigests, stored)
+	changed, changedKeys := completionChangedWithKeys(newRows, stored)
 
 	if err := factwrite.BatchInsertFacts(ctx, tx, rows); err != nil {
-		return false, fmt.Errorf("write ci/cd run correlation fact: %w", err)
+		return false, nil, fmt.Errorf("write ci/cd run correlation fact: %w", err)
 	}
 	if changed && w.CompletionOwed != nil {
 		if err := w.CompletionOwed.Recorder(write.IntentID, write.ClaimedAt).RecordCompletionOwed(ctx, tx); err != nil {
-			return false, fmt.Errorf("record ci/cd completion owed: %w", err)
+			return false, nil, fmt.Errorf("record ci/cd completion owed: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("commit ci/cd run correlation write: %w", err)
+		return false, nil, fmt.Errorf("commit ci/cd run correlation write: %w", err)
 	}
-	return changed, nil
+	return changed, changedKeys, nil
 }
 
 // claimedAtOf returns the intent's claim identity, or the zero time.
