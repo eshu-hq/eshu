@@ -4,4 +4,3 @@
 admin/store
 codequery/deadcode
 incident/sql
-incident/store

@@ -52,7 +52,7 @@ const updateWaiversEnv = "ESHU_UPDATE_STOREAUDIT_WAIVERS"
 // with its probe and probe-waivers.txt stays empty.
 const (
 	probeWaiverCeiling  = 0
-	censusWaiverCeiling = 5
+	censusWaiverCeiling = 4
 )
 
 func waiverPath(name string) string { return filepath.Join("testdata", name) }
@@ -287,6 +287,11 @@ var censusOwners = map[string]struct {
 			// recorder yields no impact candidates, so it is wired yet
 			// unexercised today; the ledger is supporting, not declared.
 			audit.ReadTablePrefix + "graph_node_owner": "supply-chain runtime admission liveness join; wired but unexercised by probes today",
+		},
+	},
+	"incident/store": {
+		capabilities: []string{
+			"incident.context.read",
 		},
 	},
 }
