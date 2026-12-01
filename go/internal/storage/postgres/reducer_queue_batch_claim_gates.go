@@ -27,11 +27,13 @@ import "strings"
 //   - readiness_missing: work items failing the readiness gate, computed
 //     with the gate's own predicate text (outer NOT EXISTS flipped to
 //     EXISTS). Equivalence to the shipped gate is De Morgan exact.
-//   - live_fence_keys (#10630 step 2): the DISTINCT live-lease
-//     (conflict_domain, COALESCE(conflict_key, scope_id)) key set,
-//     computed once per claim. `candidate` anti-joins it instead of
-//     re-probing fact_work_items once per representative (the #4137 fence
-//     was the remaining per-row correlated scan after step 1).
+//   - live_fence_keys (#10630 step 2, #11916): all claimed/running
+//     reducer (conflict_domain, COALESCE(conflict_key, scope_id),
+//     work_item_id) holds regardless of claim_until, computed once per
+//     claim. `source_heads` and `candidate` anti-join it with
+//     work_item_id <> reps.work_item_id instead of re-probing
+//     fact_work_items once per representative (the #4137 fence was the
+//     remaining per-row correlated scan after step 1).
 //
 // Everything downstream of the fence (lock tail, claimed UPDATE) is
 // byte-identical, so the fairness contract (#3385 interleave, #8024

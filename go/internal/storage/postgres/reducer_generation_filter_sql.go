@@ -213,8 +213,8 @@ var supplyChainFanOutDebtSpareSQL = `NOT (
         )
       )`
 
-// supersedeInactiveReducerGenerationsCTE terminalizes unleased older-generation
-// reducer rows so audit history remains durable without letting obsolete
+// supersedeInactiveReducerGenerationsCTE terminalizes unleased and expired-lease
+// older-generation reducer rows so audit history remains durable without letting obsolete
 // work keep readiness in progress forever. It ran inside every claim until
 // #10863 moved cleanup to the standalone periodic sweep
 // (supersedeStaleReducerGenerationsQuery); claims now fence the same rows

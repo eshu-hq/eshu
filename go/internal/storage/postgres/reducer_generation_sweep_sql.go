@@ -126,7 +126,9 @@ const supersedeInactiveReducerUpdateRowFiltersSQL = `scope.scope_id = stale.scop
       -- rewrite), with the status the EvalPlanQual recheck confirmed at
       -- lock time still pending/retrying. The carrier set is
       -- conservative by design: claimed/running siblings are never in
-      -- the locked set (an in-flight carrier can still dead-letter, and
+      -- the carrier set (superseded_crossplane_newest_carrier admits
+      -- pending/retrying only, and live leases never enter the locked
+      -- set; an in-flight carrier can still dead-letter, and
       -- superseded is unreplayable, so pruning against it could destroy
       -- the only fallback), and a failed/dead_letter newest sibling
       -- absorbs nothing, so the older row survives to claim and rebind
