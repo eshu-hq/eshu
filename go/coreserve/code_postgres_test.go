@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package coreserve_test
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/eshu-hq/eshu/go/coreserve"
+)
+
+// TestCodeFlowConsumerLive mounts the cfg-summary seam over its own
+// least-privilege role and reads through NewCodeFlowReader over the read-only
+// reader role, both built from the exported surface only. The full-manifest
+// role serves ListCodeFlow over one seeded parser dataflow fact, a role
+// missing one manifest column fails the same read, and a write through the
+// reader pool is refused with 42501.
+//
+// It needs a database already bootstrapped by core at the pinned parent
+// commit and the disposable opt-in; see openLiveConsumer.
+func TestCodeFlowConsumerLive(t *testing.T) {
+	c := openLiveConsumer(t)
+	grants := coreserve.CodeFlowReadGrants()
+	pool := c.rolePool(t, grants)
+	store := coreserve.NewCodeFlowReader(pool)
+	if store == nil {
+		t.Fatal("NewCodeFlowReader(role pool) = nil; want a store")
+	}
+	mux := http.NewServeMux()
+	if err := coreserve.MountCodeFlowCfgSummary(mux, coreserve.CodeFlowCfgSummaryDeps{CodeFlow: store}); err != nil {
+		t.Fatalf("mount code-flow: %v", err)
+	}
+
+	prefix := "coreserve-" + randomSuffix(t)
+	fact, repo, fname := seedCodeFlow(t, c, prefix)
+	body := fmt.Sprintf(`{"repo_id":%q,"language":"go","symbol":%q,"limit":5}`, repo, fname)
+	code, resp := postCodeFlowLive(t, mux, body)
+	if code != http.StatusOK {
+		t.Fatalf("cfg-summary = %d %s; want 200", code, resp)
+	}
+	if !strings.Contains(resp, `"function_name":`+strconvQuote(fname)) {
+		t.Errorf("cfg-summary body = %s; want the seeded function %q", resp, fname)
+	}
+	if !strings.Contains(resp, `"repo_id":`+strconvQuote(repo)) {
+		t.Errorf("cfg-summary body = %s; want the seeded repo %q", resp, repo)
+	}
+
+	narrow := dropGrantColumn(t, grants, "fact_records", "payload")
+	narrowPool := c.rolePool(t, narrow)
+	narrowMux := http.NewServeMux()
+	if err := coreserve.MountCodeFlowCfgSummary(narrowMux, coreserve.CodeFlowCfgSummaryDeps{CodeFlow: coreserve.NewCodeFlowReader(narrowPool)}); err != nil {
+		t.Fatalf("mount code-flow over the narrowed role: %v", err)
+	}
+	if code, resp := postCodeFlowLive(t, narrowMux, body); code != http.StatusInternalServerError {
+		t.Fatalf("cfg-summary without the payload column = %d %s; want 500", code, resp)
+	} else if !strings.Contains(resp, "code-flow read failed") {
+		t.Errorf("cfg-summary without the payload column = %s; want the fixed %q", resp, "code-flow read failed")
+	}
+
+	_, err := pool.ExecContext(c.ctx, `UPDATE fact_records SET is_tombstone = TRUE WHERE fact_id = $1`, fact)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+		t.Fatalf("write through the reader pool = %v; want SQLSTATE 42501", err)
+	}
+}
+
+// strconvQuote quotes s as a JSON string. The seeds use hex and dashes only,
+// so a quoted Go string is a valid JSON string here.
+func strconvQuote(s string) string {
+	return `"` + s + `"`
+}
+
+// postCodeFlowLive posts body to the cfg-summary route with no auth context,
+// mirroring the parent seam test: the route carries no guard.
+func postCodeFlowLive(t *testing.T, mux http.Handler, body string) (int, string) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/code/flow/cfg-summary", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	return rec.Code, rec.Body.String()
+}
+
+// seedCodeFlow plants one repository scope with one active generation and one
+// active parser dataflow fact for repo, and returns the fact, repo, and
+// function ids.
+func seedCodeFlow(t *testing.T, c *liveConsumer, prefix string) (fact, repo, fname string) {
+	t.Helper()
+	scope, generation := prefix+"-scope", prefix+"-gen"
+	fact, repo, fname = prefix+"-fact", prefix+"-repo", prefix+"-handle"
+	now := time.Now().UTC()
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := c.admin.ExecContext(c.ctx, query, args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
+    partition_key, observed_at, ingested_at, status, payload)
+VALUES ($1, 'repository', 'git', $2, 'git', $2, $3, $3, 'active', '{}'::jsonb)`, scope, prefix+"-key", now)
+	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, payload)
+VALUES ($1, $2, 'test', $3, $3, 'active', '{}'::jsonb)`, generation, scope, now)
+	exec(`UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, scope, generation)
+	payload := fmt.Sprintf(`{"repo_id":%q,"relative_path":"main.go","function_name":%q,"language":"go"}`, repo, fname)
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ($1, $2, $3, 'code_dataflow_function', $4, 'git', 'seed', $5, $5, FALSE, $6::jsonb)`,
+		fact, scope, generation, prefix+"-key", now.Add(-5*time.Minute), payload)
+	return fact, repo, fname
+}
+
+// dropGrantColumn returns a copy of grants with column removed from the table
+// row, so the live test proves that column is necessary.
+func dropGrantColumn(t *testing.T, grants []coreserve.AdminMutationGrant, table, column string) []coreserve.AdminMutationGrant {
+	t.Helper()
+	out := make([]coreserve.AdminMutationGrant, 0, len(grants))
+	dropped := false
+	for _, g := range grants {
+		if g.Kind == coreserve.AdminMutationObjectTable && g.Table == table {
+			kept := make([]string, 0, len(g.Columns))
+			for _, col := range g.Columns {
+				if col != column {
+					kept = append(kept, col)
+				} else {
+					dropped = true
+				}
+			}
+			g.Columns = kept
+		}
+		out = append(out, g)
+	}
+	if !dropped {
+		t.Fatalf("column %s on %s not found in the manifest", column, table)
+	}
+	return out
+}
