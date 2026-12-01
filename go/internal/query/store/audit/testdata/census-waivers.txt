@@ -3,7 +3,6 @@
 .
 admin/store
 codequery/deadcode
-iac
 incident/sql
 incident/store
 kubernetes
