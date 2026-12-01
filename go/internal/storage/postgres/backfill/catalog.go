@@ -17,15 +17,19 @@ import (
 )
 
 // listRepositoryCatalogQuery loads, newest first, one projected object per
-// repository fact for the catalog loader below. The object carries only the
-// keys relationships.RepositoryCatalogPayloadKeys declares: reading six keys
-// from 28,000 payloads of 158 KB on average used to ship 4.4 GB and decode it
-// in Go (#8082). jsonb_to_record detoasts each payload once; six
-// payload->'key' calls would detoast it six times. Typed jsonb columns keep a
-// non-string value a non-string, and an absent key becomes JSON null, which
-// the Go reader skips exactly as it skips an absent key. The object guard
-// drops the rows the old whole-payload decode into a map skipped, because
-// jsonb_to_record raises on a non-object.
+// git repository fact for the catalog loader below. Filtering on
+// f.source_system = 'git' alongside f.fact_kind = 'repository' matches the
+// partial index fact_records_active_repository_idx (observed_at, fact_id,
+// generation_id) so PostgreSQL uses that partial index (Index Scan Backward or
+// Bitmap Index Scan) instead of scanning all of fact_records (#11902). The
+// object carries only the keys relationships.RepositoryCatalogPayloadKeys
+// declares: reading six keys from 28,000 payloads of 158 KB on average used to
+// ship 4.4 GB and decode it in Go (#8082). jsonb_to_record detoasts each
+// payload once; six payload->'key' calls would detoast it six times. Typed
+// jsonb columns keep a non-string value a non-string, and an absent key
+// becomes JSON null, which the Go reader skips exactly as it skips an absent
+// key. The object guard drops the rows the old whole-payload decode into a map
+// skipped, because jsonb_to_record raises on a non-object.
 var listRepositoryCatalogQuery = renderRepositoryCatalogQuery(relationships.RepositoryCatalogPayloadKeys())
 
 // renderRepositoryCatalogQuery renders the projecting catalog statement for
@@ -52,6 +56,7 @@ func renderRepositoryCatalogQuery(keys []string) string {
 		"FROM fact_records AS f,\n" +
 		"     LATERAL jsonb_to_record(f.payload) AS x(" + columns.String() + ")\n" +
 		"WHERE f.fact_kind = 'repository'\n" +
+		"  AND f.source_system = 'git'\n" +
 		"  AND jsonb_typeof(f.payload) = 'object'\n" +
 		"ORDER BY f.observed_at DESC, f.fact_id DESC\n"
 }
