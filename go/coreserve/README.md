@@ -262,22 +262,27 @@ v0.6.0.
 
 ## v0.6.0 (tag pending)
 
-v0.6.0 adds 4 names (125 in the v0.5.0 tag, 129 here) and changes no
-v0.5.0 name or signature. The parent pin moves to `f7306cc36c72`
-(`v0.0.0-20261201152046-f7306cc36c72`), which carries the code-flow
-cfg-summary mount seam and admission core merged after the v0.5.0 pin
-(eshu-hq/eshu-api#383, core #11921) plus migrations 380 and 381. No tag
-is cut by a PR; see Versioning.
+v0.6.0 adds 4 names (125 in the v0.5.0 tag, 129 here), all from the
+code-flow read surface below, and changes no v0.5.0 name or signature;
+the login seam below adds no top-level name. The parent pin moves to
+`294076df39ba` (`v0.0.0-20261201152459-294076df39ba`), which carries the
+cfg-summary mount seam and admission (eshu-hq/eshu-api#383, core #11921)
+that the code-flow read surface (core #11930) aliases, the OIDC and
+GitHub login client seam (core #11917), and migrations 380 and 381.
+v0.6.0 is the first tagged release carrying the code-flow surface,
+which landed on main after v0.5.0 was tagged. No tag is cut by a PR;
+see Versioning.
 
 - Probe follows the pin: the new pin embeds 406 migration ledger rows. A
-  database behind `f7306cc36c72` probes incompatible for every operation,
+  database behind `294076df39ba` probes incompatible for every operation,
   including the eleven v0.5.0 ones, so a host that moves to this tag needs
   core's database at or past that commit first.
-- The coreserve module closure holds at 1086 packages at all four pins
+- The coreserve module closure holds at 1086 packages
   (`cd go/coreserve && GOWORK=off go list -deps ./... | wc -l` prints
-  1086 at `ff8dd3c7b7a7`, at `9673ef548772`, at `624a72c15be6`, and at
-  `f7306cc36c72`); the forwarders add none. A consumer that keeps a
-  closure golden regenerates it on the bump.
+  1086 at `ff8dd3c7b7a7`, at `9673ef548772`, at `624a72c15be6`, at
+  `f7306cc36c72`, and at `294076df39ba`, and the sorted package lists at
+  `9673ef548772` and at `294076df39ba` are identical). The forwarders add
+  none. A consumer that keeps a closure golden regenerates it on the bump.
 
 ### Code-flow reads
 
@@ -305,15 +310,30 @@ read names.
 - Observability: the mount defines no new signal. Reads serve through core's
   existing handler path. No new signal is defined.
 
+- `auth.go`: `AuthWiringDeps.LoginHTTPClient` carries the host client for
+  OIDC and GitHub login egress (OIDC discovery, JWKS fetches during
+  ID-token verification, and the token exchange, plus the GitHub token
+  exchange and its user, emails, org-membership, and teams calls) through
+  the existing alias, so no top-level name is added. Connection-test
+  probes do not use it. The host
+  client owns timeout, redirect policy, TLS (it must enforce TLS >= 1.2),
+  and dial/SSRF policy, and core uses it exactly as given. A nil client
+  disables OIDC and GitHub login, which then fail closed (503) while
+  every other route keeps working, with one Warn per enabled family
+  (`auth.oidc.login_client_missing` and
+  `auth.github.login_client_missing`); core never falls back to
+  `http.DefaultClient`.
+
 ## Versioning
 
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `f7306cc36c72` (`v0.0.0-20261201152046-f7306cc36c72`), which carries
+   `294076df39ba` (`v0.0.0-20261201152459-294076df39ba`), which carries
    all eleven mounts, the collector-failure reader, the
-   `AuthWiringDeps.ProbeHTTPClient` probe seam, the code-flow mount
+   `AuthWiringDeps.ProbeHTTPClient` probe seam, the
+   `AuthWiringDeps.LoginHTTPClient` login seam, the code-flow mount
    seam and admission, and migrations 380 and 381, replacing the v0.5.0
    pin `9673ef548772`, so it builds in a plain checkout with no workspace
    file. The pinned commit must already be on main; the PR that adds the

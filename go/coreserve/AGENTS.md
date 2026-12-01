@@ -42,7 +42,7 @@
 7. `cookie.go` — v0.2.0 cookie-secure constants `CookieSecureAuto`,
    `CookieSecureAlways`, `CookieSecureModeEnv` and the
    `ValidateCookieSecureMode` forwarder.
-8. `postgres.go` — `NewBoundedConnector` (v0.3.0, tag pending), a
+8. `postgres.go` — `NewBoundedConnector` (v0.3.0), a
    one-line forwarder over core's bounded Postgres connector
    (`internal/storage/postgres/boundederr`), the wrapper core's writer
    pool uses. Inner must yield pgx stdlib connections, a nil logger uses
@@ -176,7 +176,7 @@
 - **Per-process state** — the OIDC rate limiter budget is per binary; the
   tracer is the `otel` global. Do not paper over either here.
 - **No replace directives** — `go.mod` carries none. The parent require
-  pins the pseudo-version of main commit `f7306cc36c72`;
+  pins the pseudo-version of main commit `294076df39ba`;
   no parent `go/v*` tag is cut. Consumers pin the `go/coreserve/vX.Y.Z`
   tag.
 - **Docs travel with the contract** — `doc.go`, `README.md`, and this

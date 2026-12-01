@@ -224,6 +224,34 @@ func TestBuildAuthWiringAcceptsProbeHTTPClient(t *testing.T) {
 	}
 }
 
+// TestBuildAuthWiringAcceptsLoginHTTPClient pins the v0.6.0 login seam
+// through the exported surface only: a host supplies its own client for
+// OIDC and GitHub login egress (OIDC discovery, JWKS fetches during
+// ID-token verification, and the token exchange, plus the GitHub token
+// exchange and its user, emails, org-membership, and teams calls) via
+// AuthWiringDeps.LoginHTTPClient, and a nil client still builds.
+// Connection-test probes never use it. It asserts build tolerance, not
+// the request-time fail-closed path: the nil-client fail-closed 503 and
+// the one Warn per enabled family (auth.oidc.login_client_missing and
+// auth.github.login_client_missing) are pinned core-side by the parent
+// login-client tests, not here. LoginHTTPClient is a struct field on
+// the AuthWiringDeps alias, not a new top-level name, so it adds no
+// name to the pinned surface.
+func TestBuildAuthWiringAcceptsLoginHTTPClient(t *testing.T) {
+	login := &http.Client{Timeout: 15 * time.Second}
+	wiring, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{
+		Getenv:          validDEKEnv,
+		LoginHTTPClient: login,
+	})
+	if err != nil || wiring == nil {
+		t.Fatalf("BuildAuthWiring(with LoginHTTPClient) = (%v, %v), want wiring", wiring, err)
+	}
+	wiring, err = coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{Getenv: validDEKEnv})
+	if err != nil || wiring == nil {
+		t.Fatalf("BuildAuthWiring(nil LoginHTTPClient) = (%v, %v), want wiring", wiring, err)
+	}
+}
+
 // TestExportedConstructorsAreNilTolerant pins the nil semantics eshu-api
 // relies on when a dependency is unwired.
 func TestExportedConstructorsAreNilTolerant(t *testing.T) {

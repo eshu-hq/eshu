@@ -116,12 +116,28 @@
 // /api/v0/code/flow/cfg-summary route only), NewCodeFlowReader (core's
 // admission over a guarded read-only port; a nil pool gives a literal nil),
 // and CodeFlowReadGrants, the reader role's four-row SELECT-only manifest
-// over ingestion_scopes, scope_generations, and fact_records. v0.6.0 adds
-// four names (125 in the v0.5.0 tag, 129 here) and changes no earlier name
-// or signature. The manifest literal lives in code.go, not in codequery or
-// codemodel: both sit under the query root the admin mutation package
-// imports, so a grant-typed manifest there would import-cycle, and this
-// module compiles only against its pinned parent.
+// over ingestion_scopes, scope_generations, and fact_records. Tagged
+// v0.5.0 adds three names (122 in the v0.4.x tags, 125 there); v0.6.0 adds
+// these four names (129 here) and changes no earlier name or signature.
+// v0.6.0 is the first tagged release carrying the code-flow surface, which
+// landed on main after v0.5.0 was tagged. The manifest literal lives in
+// code.go, not in codequery or codemodel: both sit under the query root
+// the admin mutation package imports, so a grant-typed manifest there
+// would import-cycle, and this module compiles only against its pinned
+// parent.
+//
+// Login seam (v0.6.0, tag pending): the same pin carries
+// AuthWiringDeps.LoginHTTPClient through the auth.go alias. The host client
+// is used only for OIDC and GitHub login egress (OIDC discovery, JWKS
+// fetches during ID-token verification, and the token exchange, plus the
+// GitHub token exchange and its user, emails, org-membership, and teams
+// calls), never by connection-test probes, and the host owns its timeout,
+// redirect policy, TLS (TLS >= 1.2), and dial/SSRF policy. A nil client
+// disables OIDC and GitHub login, which then fail closed (503) while every
+// other route keeps working, with one Warn per enabled family
+// (auth.oidc.login_client_missing and auth.github.login_client_missing);
+// core never falls back to http.DefaultClient. It is a struct field, not a
+// new top-level name, and it changes no v0.5.0 name or signature.
 //
 // Roles and pools: each mount takes that operation's own pool, connected as
 // a role holding that operation's manifest; each reader (collector-failure
@@ -179,9 +195,9 @@
 //
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
-// parent require pins the pseudo-version of main commit f7306cc36c72, which
-// carries every exported operation, the reader, and the code-flow mount seam
-// and admission (no parent go/v* tag is
+// parent require pins the pseudo-version of main commit 294076df39ba, which
+// carries every exported operation, the reader, the code-flow mount seam
+// and admission, and the login seam (no parent go/v* tag is
 // ever cut), and consumers pin the go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
 // replace that dependents never see, so this module requires the go/apilib
