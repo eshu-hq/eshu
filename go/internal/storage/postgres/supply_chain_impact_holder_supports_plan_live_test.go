@@ -16,11 +16,13 @@ import (
 )
 
 const (
-	holderCveIdx      = "supply_chain_impact_finding_supports_cve_idx"
-	holderAdvisoryIdx = "supply_chain_impact_finding_supports_advisory_idx"
-	holderMembersIdx  = "supply_chain_impact_finding_supports_members_idx"
-	holderTokensIdx   = "supply_chain_impact_finding_supports_tokens_idx"
-	holderSupportsTbl = "supply_chain_impact_finding_supports"
+	holderCveIdx              = "supply_chain_impact_finding_supports_cve_idx"
+	holderAdvisoryIdx         = "supply_chain_impact_finding_supports_advisory_idx"
+	holderCveScopeGenIdx      = "supply_chain_impact_finding_supports_cve_scope_gen_idx"
+	holderAdvisoryScopeGenIdx = "supply_chain_impact_finding_supports_advisory_scope_gen_idx"
+	holderMembersIdx          = "supply_chain_impact_finding_supports_members_idx"
+	holderTokensIdx           = "supply_chain_impact_finding_supports_tokens_idx"
+	holderSupportsTbl         = "supply_chain_impact_finding_supports"
 )
 
 // holderPlanViolation returns why plan does not read the supports table through
@@ -116,31 +118,31 @@ func holderPlanStatements() []holderPlanStatement {
 			"5-id holder statement, generic plan", postgres.FindSupplyChainImpactHoldersQuery, "force_generic_plan",
 			[]string{"text[]", "text"},
 			[]string{five, "'other-scope'"},
-			[]string{holderCveIdx, holderAdvisoryIdx, holderMembersIdx},
+			[]string{holderCveScopeGenIdx, holderAdvisoryScopeGenIdx, holderMembersIdx},
 		},
 		{
 			"key-range statement, custom plan", postgres.FindSupplyChainImpactHolderKeyRangeQuery, "force_custom_plan",
-			[]string{"text[]", "text", "text", "text", "text[]"},
-			[]string{hot, "'other-scope'", "'reducer_supply_chain_impact_finding:0'", "'reducer_supply_chain_impact_finding:8'", tokens},
-			[]string{holderCveIdx, holderAdvisoryIdx, holderTokensIdx},
+			[]string{"text[]", "text"},
+			[]string{tokens, "'other-scope'"},
+			[]string{holderTokensIdx},
 		},
 		{
 			"open key-range statement, custom plan", postgres.FindSupplyChainImpactHolderOpenKeyRangeQuery, "force_custom_plan",
-			[]string{"text[]", "text", "text", "text[]"},
-			[]string{hot, "'other-scope'", "'reducer_supply_chain_impact_finding:f'", tokens},
-			[]string{holderCveIdx, holderAdvisoryIdx, holderTokensIdx},
+			[]string{"text[]", "text", "text[]"},
+			[]string{hot, "'other-scope'", tokens},
+			[]string{holderCveScopeGenIdx, holderAdvisoryScopeGenIdx, holderTokensIdx},
 		},
 		{
 			"routing-mass count, generic plan", postgres.HolderRoutingMassQuery, "force_generic_plan",
 			[]string{"text[]"},
 			[]string{five},
-			[]string{holderCveIdx, holderAdvisoryIdx, holderMembersIdx},
+			[]string{holderCveScopeGenIdx, holderAdvisoryScopeGenIdx, holderMembersIdx},
 		},
 		{
 			"mass probe, generic plan", postgres.HolderMassProbeQuery, "force_generic_plan",
 			[]string{"text[]"},
 			[]string{five},
-			[]string{holderCveIdx, holderAdvisoryIdx, holderMembersIdx},
+			[]string{holderCveScopeGenIdx, holderAdvisoryScopeGenIdx, holderMembersIdx},
 		},
 	}
 }
@@ -200,32 +202,25 @@ func TestSupplyChainImpactSupportsHolderPlanShapeLive(t *testing.T) {
 		if v := holderPlanViolation(plan, st.indexes...); v != "" {
 			t.Errorf("%s: %s\n%s", st.name, v, plan)
 		}
+		if st.query == postgres.FindSupplyChainImpactHoldersQuery {
+			if v := holderLooseIndexScanPlanViolation(plan); v != "" {
+				t.Errorf("%s: %s\n%s", st.name, v, plan)
+			}
+		}
 		if strings.Contains(st.name, "key-range") {
 			if v := holderKeyRangePlanViolation(plan, strings.Contains(st.name, "open")); v != "" {
 				t.Errorf("%s: %s\n%s", st.name, v, plan)
 			}
 		}
+		if st.query == postgres.HolderMassProbeQuery || st.query == postgres.HolderRoutingMassQuery {
+			if strings.Count(plan, "One-Time Filter:") < 2 {
+				t.Errorf("%s: want 2 One-Time Filter short-circuit nodes (adv and m3):\n%s", st.name, plan)
+			}
+		}
 		t.Logf("%s:\n%s", st.name, plan)
 	}
 
-	// Seeded RED for the plan-mode pin: without it a prepared key-range statement
-	// gets the generic plan, which cannot see the fact_id bounds and reads the
-	// range through the primary key (why the store pins HolderKeyRangePlanCacheMode).
-	for _, st := range holderPlanStatements() {
-		// Only the bounded statement: its generic plan cannot see both bounds. The
-		// open statement carries one bound and keeps its indexes either way.
-		if st.query != postgres.FindSupplyChainImpactHolderKeyRangeQuery {
-			continue
-		}
-		generic := st
-		generic.mode = "force_generic_plan"
-		if holderPlanViolation(explainHolderStatement(t, ctx, conn, generic, false), st.indexes...) == "" {
-			t.Errorf("%s: the generic plan passed the check; re-check why the store pins %s",
-				st.name, postgres.HolderKeyRangePlanCacheMode)
-		}
-	}
-
-	for _, drop := range []string{holderCveIdx, holderAdvisoryIdx, holderMembersIdx, holderTokensIdx} {
+	for _, drop := range []string{holderCveScopeGenIdx, holderAdvisoryScopeGenIdx, holderMembersIdx, holderTokensIdx} {
 		tx, err := db.BeginTx(ctx, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -258,7 +253,7 @@ func TestSupplyChainImpactSupportsHolderPlanShapeLive(t *testing.T) {
 	// The drops were rolled back: the indexes are still there.
 	var present int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM pg_indexes WHERE indexname = ANY($1)`,
-		quotedPgArray(holderCveIdx, holderAdvisoryIdx, holderMembersIdx, holderTokensIdx)).Scan(&present); err != nil || present != 4 {
+		quotedPgArray(holderCveScopeGenIdx, holderAdvisoryScopeGenIdx, holderMembersIdx, holderTokensIdx)).Scan(&present); err != nil || present != 4 {
 		t.Fatalf("indexes after the rolled-back drops = %d, %v, want 4", present, err)
 	}
 }

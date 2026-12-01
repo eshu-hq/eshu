@@ -78,6 +78,10 @@ TABLE = {
             "TestGoEvidenceSuppressionPassAndFenceNeverDeadlockLive",
             "TestGoEvidenceSuppressionCandidateReadIgnoresATableLockLive",
         ),
+        "go/internal/storage/postgres/supply_chain_impact_holder_10643_live_test.go": (
+            "TestSupplyChainImpactSupportsHolderMassShortCircuitLive",
+            "TestSupplyChainImpactSupportsHolderLooseIndexScanLive",
+        ),
         "go/internal/storage/postgres/supply_chain_impact_protected_static_publish_live_test.go": (
             "TestSupplyChainImpactProtectedStaticPublishLive",
             "TestSupplyChainImpactProtectedPublishCapturesWinnersDirtyKeysLive",

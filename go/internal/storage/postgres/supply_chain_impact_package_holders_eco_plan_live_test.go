@@ -115,20 +115,40 @@ SELECT 'vulnerability.affected_package:eco-sup-' || g || '-' || n,
 FROM generate_series(1, $1) g CROSS JOIN generate_series(1, 100) n`, ecoPlanNoiseScopes); err != nil {
 		t.Fatalf("seed noise superseded facts: %v", err)
 	}
+	if _, err := sqldb.ExecContext(ctx, `ANALYZE ingestion_scopes`); err != nil {
+		t.Fatalf("analyze ingestion_scopes: %v", err)
+	}
 	if _, err := sqldb.ExecContext(ctx, `ANALYZE fact_records`); err != nil {
 		t.Fatalf("analyze: %v", err)
 	}
 }
 
-// TestFindPackageHolderCandidatesEcoIndexPlanLive pins the plan the #11376
-// bound rests on: the package-keyed holder read serves its ecosystem
-// predicate from fact_records_vuln_pkg_eco_scope_gen_active_idx with the
-// folded ecosystem expression and the ANY list in one Index Cond line, in
-// both the default planner regime and the forced whole-index-bitmap regime
-// that reproduces the many-scope breach choice. The seeded RED drops the
-// index in a rolled-back transaction and asserts the pin fails on the old
-// shape (whole affected-package partial index with the ecosystem as a heap
-// filter), so the pin cannot pass while proving nothing.
+// legacyFindPackageHolderCandidatesQuery freezes the pre-#10643 Stage 1
+// flat-join query so the live test proves 0/0 EXCEPT ALL multiset identity.
+const legacyFindPackageHolderCandidatesQuery = `
+SELECT fact.scope_id,
+       COALESCE(fact.payload->>'ecosystem', ''),
+       COALESCE(fact.payload->>'package_name', ''),
+       COALESCE(fact.payload->>'purl', ''),
+       COALESCE(fact.payload->>'package_id', '')
+FROM fact_records AS fact
+JOIN ingestion_scopes AS scope
+  ON scope.scope_id = fact.scope_id
+ AND scope.active_generation_id = fact.generation_id
+WHERE fact.fact_kind = 'vulnerability.affected_package'
+  AND fact.is_tombstone = FALSE
+  AND fact.scope_id <> $2
+  AND (LOWER(BTRIM(fact.payload->>'ecosystem') COLLATE "C") COLLATE "default") = ANY($1::text[])
+`
+
+// TestFindPackageHolderCandidatesEcoIndexPlanLive pins the plan the #11376/#10643
+// bound rests on: the package-keyed holder read materializes active
+// ingestion_scopes and drives a Nested Loop into
+// fact_records_vuln_pkg_eco_scope_gen_active_idx with ecosystem, scope_id, and
+// generation_id all in one Index Cond line (zero Merge Join over superseded
+// generations), in default, enable_nestloop=off, and enable_seqscan=off regimes.
+// It also proves 0/0 EXCEPT ALL bidirectional multiset identity against the
+// legacy flat-join query and verifies the seeded RED drops the index.
 func TestFindPackageHolderCandidatesEcoIndexPlanLive(t *testing.T) {
 	ctx, sqldb := fanOutLiveDB(t)
 	seedPackageHolderEcoPlan(t, ctx, sqldb)
@@ -137,6 +157,24 @@ func TestFindPackageHolderCandidatesEcoIndexPlanLive(t *testing.T) {
 		t.Fatalf("conn: %v", err)
 	}
 	defer func() { _ = conn.Close() }()
+	// Bidirectional EXCEPT ALL differential against the legacy flat-join query.
+	ecos := []string{"npm", "node", "nodejs", "javascript", "typescript", "npm"}
+	for _, tc := range []struct {
+		name, left, right string
+	}{
+		{"shipped EXCEPT ALL legacy", postgres.FindPackageHolderCandidatesQuery, legacyFindPackageHolderCandidatesQuery},
+		{"legacy EXCEPT ALL shipped", legacyFindPackageHolderCandidatesQuery, postgres.FindPackageHolderCandidatesQuery},
+	} {
+		var diff int64
+		if err := conn.QueryRowContext(ctx,
+			`SELECT count(*) FROM ((`+tc.left+`) EXCEPT ALL (`+tc.right+`)) d`,
+			ecos, ecoPlanOwn).Scan(&diff); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if diff != 0 {
+			t.Fatalf("%s = %d rows, want 0 (0/0 EXCEPT ALL identity)", tc.name, diff)
+		}
+	}
 	explain := func(setting string) string {
 		t.Helper()
 		if setting != "" {
@@ -153,9 +191,9 @@ func TestFindPackageHolderCandidatesEcoIndexPlanLive(t *testing.T) {
 	if why := packageHolderEcoPlanViolation(plan); why != "" {
 		t.Fatalf("pinned plan: %s:\n%s", why, plan)
 	}
+	t.Logf("package holder Stage 1 plan:\n%s", plan)
 	// The breach regime still adopts the anchor: with nested-loop and
-	// sequential scan off, the planner prices the whole-index bitmap, and
-	// the eco index must win that comparison.
+	// sequential scan off, the LATERAL OFFSET 0 keeps Nested Loop + eco index.
 	for _, setting := range []string{"enable_nestloop", "enable_seqscan"} {
 		breach := explain(setting)
 		if why := packageHolderEcoPlanViolation(breach); why != "" {

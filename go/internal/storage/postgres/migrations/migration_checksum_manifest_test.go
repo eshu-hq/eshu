@@ -601,6 +601,11 @@ var migrationShippedChecksums = map[string]string{
 	// index concurrently so TOP-1, full-sweep, and key-presence probes stay
 	// on covering_winner_idx (migration 366).
 	"379_drop_supply_chain_impact_supports_keyed_triple_guard_idx.sql": "23efd4f229a23afd22df70f0e34aa6aff9b4214d2c219e1afe6cd44778bf3cca",
+	// #10643: covering (cve_id/advisory_id, scope_id, generation_id) partial
+	// btrees serving the WITH RECURSIVE loose index scan holder reads, built
+	// CONCURRENTLY.
+	"380_supply_chain_impact_finding_supports_cve_scope_gen_idx.sql":      "7297bdaf7d9c6c77457e582e6ced5a921868463bf0d65629d963e8acc5edfb37",
+	"381_supply_chain_impact_finding_supports_advisory_scope_gen_idx.sql": "e70ec08956508438f324bd6c093eda952d5a47f39905aa2a53916c901ff5bb05",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

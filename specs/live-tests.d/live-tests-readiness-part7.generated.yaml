@@ -69,6 +69,11 @@ tests:
     class: postgres_ci
     reason: "#11327 real PostgreSQL proof for the suppression family before the go-evidence lock: 40 rounds of a pass whose suppression diff really runs racing a fence that reopens its work item with zero deadlocks and a clean recorded footprint, and the production suppression candidate read returning under a 1 s lock_timeout while a side transaction holds LOCK TABLE fact_work_items IN EXCLUSIVE MODE"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply_chain_impact_holder_10643_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10643 disposable PostgreSQL 18 proof for HolderMassProbeQuery/HolderRoutingMassQuery short-circuit (One-Time Filter + 0/0 EXCEPT ALL) and WITH RECURSIVE loose index scan on migrations 380/381 (0/0 EXCEPT ALL); isolated schemas; under 1 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/supply_chain_impact_protected_static_publish_live_test.go
     tag: ~
     class: postgres_ci

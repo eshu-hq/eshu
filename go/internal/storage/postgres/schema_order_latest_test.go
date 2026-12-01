@@ -298,4 +298,9 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// Migration 379 (#11905, Refs #11867, #11120) retires the redundant 363
 	// triple-guard index concurrently in favor of 366's covering_winner_idx.
 	"drop_supply_chain_impact_supports_keyed_triple_guard_idx",
+	// Migrations 380-381 (#10643) add the covering (cve_id/advisory_id,
+	// scope_id, generation_id) partial btrees backing the WITH RECURSIVE
+	// loose index scan holder reads, each built CONCURRENTLY.
+	"supply_chain_impact_finding_supports_cve_scope_gen_idx",
+	"supply_chain_impact_finding_supports_advisory_scope_gen_idx",
 }
