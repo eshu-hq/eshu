@@ -5,6 +5,7 @@ package core
 
 import (
 	"context"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
@@ -41,16 +42,20 @@ type scopedFindingPackageSource interface {
 // scopedSupplyChainImpactScope is what one re-derivation may load: the
 // stamped CVEs plus the package, advisory, and upstream identities those
 // CVEs reach through the scope's own advisories and finding rows.
+// Manifest dependency candidate names stay paired with their normalized
+// ecosystem in namesByEcosystem (#11904); fallbackNames holds names from seeds
+// carrying no ecosystem so they fold into each present ecosystem for parity.
 type scopedSupplyChainImpactScope struct {
-	cves        []string
-	packages    map[string]struct{}
-	purls       map[string]struct{}
-	osPackages  map[string]struct{}
-	osPURLs     map[string]struct{}
-	names       map[string]struct{}
-	ecosystems  map[string]struct{}
-	advisoryIDs map[string]struct{}
-	upstream    map[string]struct{}
+	cves             []string
+	packages         map[string]struct{}
+	purls            map[string]struct{}
+	osPackages       map[string]struct{}
+	osPURLs          map[string]struct{}
+	namesByEcosystem map[string]map[string]struct{}
+	fallbackNames    map[string]struct{}
+	ecosystems       map[string]struct{}
+	advisoryIDs      map[string]struct{}
+	upstream         map[string]struct{}
 }
 
 // seedScopedSupplyChainImpactScope collects the identities a scoped pass may
@@ -75,15 +80,16 @@ func seedScopedSupplyChainImpactScope(
 		stampSet[id] = struct{}{}
 	}
 	scope := &scopedSupplyChainImpactScope{
-		cves:        append([]string(nil), stamp...),
-		packages:    map[string]struct{}{},
-		purls:       map[string]struct{}{},
-		osPackages:  map[string]struct{}{},
-		osPURLs:     map[string]struct{}{},
-		names:       map[string]struct{}{},
-		ecosystems:  map[string]struct{}{},
-		advisoryIDs: map[string]struct{}{},
-		upstream:    map[string]struct{}{},
+		cves:             append([]string(nil), stamp...),
+		packages:         map[string]struct{}{},
+		purls:            map[string]struct{}{},
+		osPackages:       map[string]struct{}{},
+		osPURLs:          map[string]struct{}{},
+		namesByEcosystem: map[string]map[string]struct{}{},
+		fallbackNames:    map[string]struct{}{},
+		ecosystems:       map[string]struct{}{},
+		advisoryIDs:      map[string]struct{}{},
+		upstream:         map[string]struct{}{},
 	}
 	// A stamped CVE is always admissible on the upstream arm: the reopen
 	// names the CVE whose suppression and signals the pass must re-read,
@@ -119,12 +125,7 @@ func seedScopedSupplyChainImpactScope(
 			}
 		}
 		eco := string(packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(row.Ecosystem)))
-		if eco != "" {
-			scope.ecosystems[eco] = struct{}{}
-		}
-		for _, name := range scopedFindingPackageNameCandidates(row, eco) {
-			scope.names[name] = struct{}{}
-		}
+		scope.addManifestNames(eco, scopedFindingPackageNameCandidates(row, eco)...)
 	}
 	for _, envelope := range scopeEnvelopes {
 		switch envelope.FactKind {
@@ -213,17 +214,52 @@ func seedScopedAdvisoryPackage(scope *scopedSupplyChainImpactScope, envelope fac
 			scope.advisoryIDs[id] = struct{}{}
 		}
 		eco := string(packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(pkg.Ecosystem)))
-		if eco != "" {
-			scope.ecosystems[eco] = struct{}{}
-		}
+		var candidates []string
 		for _, name := range supplyChainAffectedPackageNameCandidates(pkg) {
-			for _, candidate := range correlation.PackageConsumptionNameCandidates(packageidentity.Ecosystem(eco), name) {
-				scope.names[candidate] = struct{}{}
-			}
+			candidates = append(candidates, correlation.PackageConsumptionNameCandidates(packageidentity.Ecosystem(eco), name)...)
 		}
+		scope.addManifestNames(eco, candidates...)
 	case facts.SecurityAlertRepositoryAlertFactKind:
 		if id := payloadcore.PayloadStr(envelope.Payload, "package_id"); id != "" {
 			scope.packages[id] = struct{}{}
+		}
+	}
+}
+
+// addManifestNames records manifest dependency candidate names under their
+// normalized ecosystem so multi-ecosystem scoped passes do not cross-multiply
+// names across ecosystems (#11904). Names from seeds carrying no ecosystem are
+// held in fallbackNames and folded into each present ecosystem for parity.
+func (s *scopedSupplyChainImpactScope) addManifestNames(eco string, candidates ...string) {
+	if eco != "" {
+		if s.ecosystems == nil {
+			s.ecosystems = map[string]struct{}{}
+		}
+		s.ecosystems[eco] = struct{}{}
+		if len(candidates) == 0 {
+			return
+		}
+		if s.namesByEcosystem == nil {
+			s.namesByEcosystem = map[string]map[string]struct{}{}
+		}
+		bucket := s.namesByEcosystem[eco]
+		if bucket == nil {
+			bucket = map[string]struct{}{}
+			s.namesByEcosystem[eco] = bucket
+		}
+		for _, candidate := range candidates {
+			if trimmed := strings.TrimSpace(candidate); trimmed != "" {
+				bucket[trimmed] = struct{}{}
+			}
+		}
+		return
+	}
+	for _, candidate := range candidates {
+		if trimmed := strings.TrimSpace(candidate); trimmed != "" {
+			if s.fallbackNames == nil {
+				s.fallbackNames = map[string]struct{}{}
+			}
+			s.fallbackNames[trimmed] = struct{}{}
 		}
 	}
 }

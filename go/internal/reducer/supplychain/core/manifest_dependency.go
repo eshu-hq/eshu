@@ -6,6 +6,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -18,6 +19,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
+// supplyChainManifestDependencyBucket pairs one normalized ecosystem with its
+// deduplicated, sorted manifest dependency name candidates (#11904).
+type supplyChainManifestDependencyBucket struct {
+	ecosystem    string
+	packageNames []string
+}
+
 // loadActivePackageManifestDependencyFacts loads the manifest dependencies
 // one pass matches against, and whether the read refused a reached
 // delta-active scope's base (#10109). This handler retracts superseded
@@ -27,30 +35,18 @@ import (
 // retryable probe failure stays an error so the queue retries it. A loader
 // without the seam is a forgotten wire, not an empty manifest set: fail
 // closed.
+//
+// Reads are grouped by normalized ecosystem (#11904) so multi-ecosystem passes
+// do not expand into a cross-ecosystem Cartesian probe product or force
+// non-Maven package names onto the Maven+SBT query path.
 func (h SupplyChainImpactHandler) loadActivePackageManifestDependencyFacts(
 	ctx context.Context,
 	envelopes []facts.Envelope,
 ) ([]facts.Envelope, bool, error) {
-	filter := supplyChainImpactManifestDependencyFilter(envelopes)
-	if len(filter.Ecosystems) == 0 || len(filter.PackageNames) == 0 {
-		return nil, false, nil
-	}
-	loader, ok := h.FactLoader.(correlation.ManifestDependencyRefusingLoader)
-	if !ok {
-		return nil, false, fmt.Errorf("supply chain impact manifest dependency refusing loader is required")
-	}
-	dependencies, refused, err := loader.ListActivePackageManifestDependencyFactsWithRefusals(
-		ctx,
-		filter.Ecosystems,
-		filter.PackageNames,
+	buckets := sortedManifestDependencyBuckets(
+		supplyChainImpactManifestDependencyNamesByEcosystem(envelopes),
 	)
-	if refused {
-		return nil, true, nil
-	}
-	if err != nil {
-		return nil, false, factload.ClassifyFactLoadError(err)
-	}
-	return dependencies, false, nil
+	return h.loadManifestDependencyBuckets(ctx, buckets)
 }
 
 // loadScopedPackageManifestDependencyFacts is the #9779 scoped manifest
@@ -66,31 +62,79 @@ func (h SupplyChainImpactHandler) loadScopedPackageManifestDependencyFacts(
 	if scoped == nil {
 		return h.loadActivePackageManifestDependencyFacts(ctx, envelopes)
 	}
-	filter := restrictManifestFilterToScope(supplyChainImpactManifestDependencyFilter(filterEnvelopes), scoped)
-	if len(filter.Ecosystems) == 0 || len(filter.PackageNames) == 0 {
+	buckets := sortedManifestDependencyBuckets(
+		restrictManifestFilterToScope(
+			supplyChainImpactManifestDependencyNamesByEcosystem(filterEnvelopes),
+			scoped,
+		),
+	)
+	return h.loadManifestDependencyBuckets(ctx, buckets)
+}
+
+// loadManifestDependencyBuckets queries each sorted normalized ecosystem bucket
+// sequentially over the shared loader handle (#11904). A refusal or error on
+// any bucket aborts immediately; multi-bucket results are deduplicated by
+// FactID in deterministic bucket order.
+func (h SupplyChainImpactHandler) loadManifestDependencyBuckets(
+	ctx context.Context,
+	buckets []supplyChainManifestDependencyBucket,
+) ([]facts.Envelope, bool, error) {
+	if len(buckets) == 0 {
 		return nil, false, nil
 	}
 	loader, ok := h.FactLoader.(correlation.ManifestDependencyRefusingLoader)
 	if !ok {
 		return nil, false, fmt.Errorf("supply chain impact manifest dependency refusing loader is required")
 	}
-	dependencies, refused, err := loader.ListActivePackageManifestDependencyFactsWithRefusals(
-		ctx,
-		filter.Ecosystems,
-		filter.PackageNames,
-	)
-	if refused {
-		return nil, true, nil
+	if len(buckets) == 1 {
+		dependencies, refused, err := loader.ListActivePackageManifestDependencyFactsWithRefusals(
+			ctx,
+			[]string{buckets[0].ecosystem},
+			buckets[0].packageNames,
+		)
+		if refused {
+			return nil, true, nil
+		}
+		if err != nil {
+			return nil, false, factload.ClassifyFactLoadError(err)
+		}
+		return dependencies, false, nil
 	}
-	if err != nil {
-		return nil, false, factload.ClassifyFactLoadError(err)
+
+	var combined []facts.Envelope
+	seenFactIDs := make(map[string]struct{})
+	for _, bucket := range buckets {
+		dependencies, refused, err := loader.ListActivePackageManifestDependencyFactsWithRefusals(
+			ctx,
+			[]string{bucket.ecosystem},
+			bucket.packageNames,
+		)
+		if refused {
+			return nil, true, nil
+		}
+		if err != nil {
+			return nil, false, factload.ClassifyFactLoadError(err)
+		}
+		for _, dep := range dependencies {
+			if dep.FactID != "" {
+				if _, exists := seenFactIDs[dep.FactID]; exists {
+					continue
+				}
+				seenFactIDs[dep.FactID] = struct{}{}
+			}
+			combined = append(combined, dep)
+		}
 	}
-	return dependencies, false, nil
+	return combined, false, nil
 }
 
-func supplyChainImpactManifestDependencyFilter(envelopes []facts.Envelope) correlation.PackageManifestDependencyFactFilter {
-	var ecosystems []string
-	var names []string
+func supplyChainImpactManifestDependencyNamesByEcosystem(envelopes []facts.Envelope) map[string]map[string]struct{} {
+	byEcosystem, _ := supplyChainImpactManifestDependencyParts(envelopes)
+	return byEcosystem
+}
+
+func supplyChainImpactManifestDependencyParts(envelopes []facts.Envelope) (map[string]map[string]struct{}, []string) {
+	byEcosystem := map[string]map[string]struct{}{}
 	var packageIDs []string
 	for _, envelope := range envelopes {
 		if envelope.IsTombstone {
@@ -104,10 +148,58 @@ func supplyChainImpactManifestDependencyFilter(envelopes []facts.Envelope) corre
 		if ecosystem == "" {
 			continue
 		}
-		ecosystems = append(ecosystems, string(ecosystem))
+		eco := string(ecosystem)
+		names := byEcosystem[eco]
+		if names == nil {
+			names = map[string]struct{}{}
+			byEcosystem[eco] = names
+		}
 		packageIDs = append(packageIDs, pkg.PackageID)
 		for _, name := range supplyChainAffectedPackageNameCandidates(pkg) {
-			names = append(names, correlation.PackageConsumptionNameCandidates(ecosystem, name)...)
+			for _, candidate := range correlation.PackageConsumptionNameCandidates(ecosystem, name) {
+				if trimmed := strings.TrimSpace(candidate); trimmed != "" {
+					names[trimmed] = struct{}{}
+				}
+			}
+		}
+	}
+	return byEcosystem, packageIDs
+}
+
+func sortedManifestDependencyBuckets(byEcosystem map[string]map[string]struct{}) []supplyChainManifestDependencyBucket {
+	if len(byEcosystem) == 0 {
+		return nil
+	}
+	ecosystems := make([]string, 0, len(byEcosystem))
+	for eco, names := range byEcosystem {
+		if eco == "" || len(names) == 0 {
+			continue
+		}
+		ecosystems = append(ecosystems, eco)
+	}
+	slices.Sort(ecosystems)
+	buckets := make([]supplyChainManifestDependencyBucket, 0, len(ecosystems))
+	for _, eco := range ecosystems {
+		names := setKeys(byEcosystem[eco])
+		if len(names) == 0 {
+			continue
+		}
+		buckets = append(buckets, supplyChainManifestDependencyBucket{
+			ecosystem:    eco,
+			packageNames: names,
+		})
+	}
+	return buckets
+}
+
+func supplyChainImpactManifestDependencyFilter(envelopes []facts.Envelope) correlation.PackageManifestDependencyFactFilter {
+	byEcosystem, packageIDs := supplyChainImpactManifestDependencyParts(envelopes)
+	ecosystems := make([]string, 0, len(byEcosystem))
+	var names []string
+	for eco, ecoNames := range byEcosystem {
+		ecosystems = append(ecosystems, eco)
+		for name := range ecoNames {
+			names = append(names, name)
 		}
 	}
 	return correlation.PackageManifestDependencyFactFilter{

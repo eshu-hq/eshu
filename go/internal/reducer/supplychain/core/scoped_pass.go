@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"sort"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
@@ -322,13 +323,56 @@ func restrictSupplyChainImpactFilter(filter SupplyChainImpactFactFilter, scope *
 }
 
 // restrictManifestFilterToScope unions the finding-row seeds into a manifest
-// filter derived from scope envelopes: finding rows name packages whose
-// advisories may live cross-scope, so envelope derivation alone would miss
-// their manifest names.
-func restrictManifestFilterToScope(filter correlation.PackageManifestDependencyFactFilter, scope *scopedSupplyChainImpactScope) correlation.PackageManifestDependencyFactFilter {
-	filter.Ecosystems = unionSortedStrings(filter.Ecosystems, setKeys(scope.ecosystems))
-	filter.PackageNames = unionSortedStrings(filter.PackageNames, setKeys(scope.names))
-	return filter
+// filter derived from scope envelopes while preserving each seed's normalized
+// ecosystem pairing (#11904): finding rows name packages whose advisories may
+// live cross-scope, so envelope derivation alone would miss their manifest
+// names. Any seed with no ecosystem folds into each present ecosystem as a
+// fallback for parity.
+func restrictManifestFilterToScope(
+	byEcosystem map[string]map[string]struct{},
+	scope *scopedSupplyChainImpactScope,
+) map[string]map[string]struct{} {
+	if byEcosystem == nil {
+		byEcosystem = map[string]map[string]struct{}{}
+	}
+	if scope == nil {
+		return byEcosystem
+	}
+	ensureBucket := func(eco string) map[string]struct{} {
+		names := byEcosystem[eco]
+		if names == nil {
+			names = map[string]struct{}{}
+			byEcosystem[eco] = names
+		}
+		return names
+	}
+	for eco := range scope.ecosystems {
+		if eco != "" {
+			ensureBucket(eco)
+		}
+	}
+	for eco, names := range scope.namesByEcosystem {
+		if eco == "" {
+			continue
+		}
+		bucket := ensureBucket(eco)
+		for name := range names {
+			if trimmed := strings.TrimSpace(name); trimmed != "" {
+				bucket[trimmed] = struct{}{}
+			}
+		}
+	}
+	if len(scope.fallbackNames) > 0 {
+		for eco := range byEcosystem {
+			bucket := byEcosystem[eco]
+			for name := range scope.fallbackNames {
+				if trimmed := strings.TrimSpace(name); trimmed != "" {
+					bucket[trimmed] = struct{}{}
+				}
+			}
+		}
+	}
+	return byEcosystem
 }
 
 // setKeys returns the sorted keys of a set.
