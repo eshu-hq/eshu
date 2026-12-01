@@ -9,5 +9,4 @@ impact/deployment
 incident/sql
 incident/store
 kubernetes
-package/registry
 service
