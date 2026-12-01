@@ -55,9 +55,11 @@
    surface over `internal/core/admin/mutation`: `AdminMutationDeps`,
    `AdminMutationGrant`, `AdminMutationPrivilege` (five constants; v0.4.0
    adds the table-level `AdminMutationPrivilegeDelete`, whose rows name no
-   columns), `AdminMutationObjectKind` (two constants),
+   columns), `AdminMutationObjectKind` (three constants: schema, table,
+   and the v0.5.0 sequence kind, whose row carries the sequence name,
+   grants only USAGE, and names no columns),
    `AdminMutationOperation`, `AdminMutationOperationID`,
-   `AdminMutationOperations`, `GovernanceAuditAppendGrants`, and ten
+   `AdminMutationOperations`, `GovernanceAuditAppendGrants`, and eleven
    operations in registry order, each an ID constant plus a mount:
    `AdminMutationWorkflowRetireUnclaimed` /
    `MountAdminWorkflowRetireUnclaimed`,
@@ -68,9 +70,10 @@
    `AdminMutationRecoverGenerations` / `MountAdminRecoverGenerations`,
    `AdminMutationBackfill` / `MountAdminBackfill`,
    `AdminMutationDeadLetter` / `MountAdminDeadLetter`,
-   `AdminMutationSkip` / `MountAdminSkip`, and `AdminMutationReindex` /
-   `MountAdminReindex`. One naming rule: core `X` is `AdminMutation<X>`,
-   core `Mount<X>` is `MountAdmin<X>`.
+   `AdminMutationSkip` / `MountAdminSkip`, `AdminMutationReindex` /
+   `MountAdminReindex`, and (v0.5.0) `AdminMutationRepositoryRetirements` /
+   `MountAdminRepositoryRetirements`. One naming rule: core `X` is
+   `AdminMutation<X>`, core `Mount<X>` is `MountAdmin<X>`.
 10. `reader.go` (v0.3.0) — `NewCollectorFailureReader`, core's read-only
     collector terminal-failure store (a literal nil for a nil pool), and
     `CollectorFailureReadGrants`, its role's four-row SELECT-only manifest.
@@ -98,13 +101,13 @@
   underlying query interfaces method-for-method.
 - **Pure delegation** — `NewCoreServeMux` forwards to the parent
   constructor and adds no middleware, routes, or runtime path.
-  Each of the ten admin mutation mounts registers core's own route,
+  Each of the eleven admin mutation mounts registers core's own route,
   guard, and store on the caller's mux and adds nothing, and
   `NewCollectorFailureReader` returns core's own store. Do not add any.
   No bounded-class helper, ack-store constructor, or dispatcher by
   operation ID is exported: the reader and the mounts carry them.
 - **Pinned surface** — `surface_guard_test.go` compares every exported
-  top-level name with a sorted list of 122 entries. A tag that widens the
+  top-level name with a sorted list of 125 entries. A tag that widens the
   surface edits that list on purpose; nothing else may change it. The
   names-mirror test fails any name in `mutation.go` that is not core's
   own symbol under the naming rule.
@@ -131,7 +134,9 @@
   reindex when the optional `Idempotency-Key` header is sent, share
   `admin_replay_requests`, so a key one used answers 409 on another.
 - **DELETE rows name no columns** — a host renders every manifest row
-  through `Statement` and never assumes a table row has columns.
+  through `Statement` and never assumes a table row has columns. A
+  sequence row carries the sequence name, grants only USAGE, and names no
+  columns; the probe checks it as a sequence privilege.
 - **Secret boundary** — no secretcrypto type in the exported surface; the
   keyring is resolved inside `internal/core/auth` from `Getenv`, and an
   unset or malformed DEK fails `BuildAuthWiring` as it fails core-api. The
@@ -150,14 +155,18 @@
   `eshu_dp_reducer_requeue_total`,
   `eshu_dp_superseded_generation_fence_total`,
   `eshu_dp_recovery_scopes_skipped_total`,
-  `eshu_dp_recovery_delta_active_scopes_total`) reach the host through
+  `eshu_dp_recovery_delta_active_scopes_total`, and
+  `eshu_dp_repository_retirements_total` (the retirement trigger outcome
+  counter)) reach the host through
   `AdminMutationDeps.Instruments`; core's retire, acknowledgement, replay,
-  reopen, refinalize and recover-generations log lines go to
-  `slog.Default`.
+  reopen, refinalize, recover-generations, and retirement trigger log lines
+  (mark failures and fence refusals at WARN) go to
+  `slog.Default`. The retirement `admin_retirement_action` audit events reach
+  the host audit store through `AdminMutationDeps.Audit`.
 - **Per-process state** — the OIDC rate limiter budget is per binary; the
   tracer is the `otel` global. Do not paper over either here.
 - **No replace directives** — `go.mod` carries none. The parent require
-  pins the pseudo-version of main commit `ff8dd3c7b7a7`;
+  pins the pseudo-version of main commit `9673ef548772`;
   no parent `go/v*` tag is cut. Consumers pin the `go/coreserve/vX.Y.Z`
   tag.
 - **Docs travel with the contract** — `doc.go`, `README.md`, and this
@@ -183,7 +192,7 @@
   confirm no `replace` lines appear and the fork indirect line stays as
   documented, then run the verification block below (it disables any
   workspace file). A re-pin that adds operations changes the registry
-  test (ten rows) and the pinned list on purpose, in the same PR: the
+  test (eleven rows) and the pinned list on purpose, in the same PR: the
   module compiles only against its pin, so exports cannot precede it. Before the
   tag, diff the pin against main over the migrations and the admin
   packages: a later migration makes a database bootstrapped by newer core

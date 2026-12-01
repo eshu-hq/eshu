@@ -130,13 +130,14 @@ Core's existing counters reach the host's meter provider through
 `eshu_dp_superseded_generation_fence_total`. Core's retire,
 acknowledgement, replay and reopen log lines go to `slog.Default`. No new signal is defined.
 
-## v0.4.0 (tag pending)
+## v0.4.0 (tagged)
 
-v0.4.0 adds 13 names (109 in the v0.3.0 tag, 122 here) and changes no
-v0.3.0 name or signature. The parent pin moves to `ff8dd3c7b7a7`, which
-carries the six operations core merged after the v0.3.0 pin and the
-provider connection-test probe seam below. No tag is cut by a PR; see
-Versioning.
+`go/coreserve/v0.4.0` (and `go/coreserve/v0.4.1`) is the annotated tag on
+merge commit `a91900be2b` (eshu-hq/eshu#11869). v0.4.0 adds 13 names (109
+in the v0.3.0 tag, 122 here) and changes no v0.3.0 name or signature. The
+parent pin moves to `ff8dd3c7b7a7`, which carries the six operations core
+merged after the v0.3.0 pin and the provider connection-test probe seam
+below.
 
 - `mutation.go`: `AdminMutationPrivilegeDelete` and six operations, each
   an ID constant plus a mount under one naming rule (core `X` is
@@ -202,16 +203,71 @@ Versioning.
   the forwarders add none. A consumer that keeps a closure golden
   regenerates it on the bump.
 
+## v0.5.0 (tag pending)
+
+v0.5.0 adds 3 names (122 in the v0.4.x tags, 125 here) and changes no
+v0.4.x name or signature. The parent pin moves to `9673ef548772`
+(`v0.0.0-20261201104524-9673ef548772`), which carries the
+repository-retirement operation core merged after the v0.4.x pin. No tag
+is cut by a PR; see Versioning.
+
+- `mutation.go`: `AdminMutationObjectSequence` and one operation, an ID
+  constant plus a mount under the same naming rule (core `X` is
+  `AdminMutation<X>`, core `Mount<X>` is `MountAdmin<X>`).
+  `AdminMutationOperations` lists eleven rows, in the eshu-api adminwrite
+  order. The new row:
+
+  | Operation ID constant | Mount | Route | Manifest rows | Audits |
+  | --- | --- | --- | --- | --- |
+  | `AdminMutationRepositoryRetirements` | `MountAdminRepositoryRetirements` | POST /api/v0/admin/repository-retirements (eshu-hq/eshu-api#333) | 104 | yes |
+
+- Sequence rows: `AdminMutationObjectSequence` is sequence-level. A
+  sequence row carries the sequence name, grants only USAGE, and names no
+  columns, and `Statement` renders it as a GRANT USAGE ON SEQUENCE. Only
+  the repository-retirements manifest carries one, the fence trigger's
+  reset row. Render every row through `Statement` and do not assume a
+  table row has columns.
+- DELETE rows: the repository-retirements manifest carries forty DELETE
+  rows across the scope, purge, and purge-trigger tables, and none on the
+  `repository_retirements` tombstone: the role must never erase one.
+  `Statement` renders each as a GRANT DELETE ON TABLE.
+- Tombstone idempotency: the retirement manifest holds no
+  `admin_replay_requests` row; the tombstone is its own idempotency
+  record, and a re-POST with the same `idempotency_key` resumes the open
+  tombstone. A host provisioning the writer role adds the purge DELETE
+  rows and the sequence USAGE row before mounting.
+- Nil database: the new mount refuses a nil mux with core's error,
+  answers 503 without an auth context and 405 to other methods, and
+  panics when mounted twice on one mux, or on a mux that also carries
+  core's full admin Mount. With a nil `DB` a shared principal gets 503
+  ("repository retirement handler not configured") before core reads the
+  body.
+- Observability: one more of core's existing counters reaches the host
+  through `AdminMutationDeps.Instruments`:
+  `eshu_dp_repository_retirements_total`, the trigger outcome counter.
+  Core's `admin_retirement_action` audit events reach the host audit
+  store through `AdminMutationDeps.Audit`. Core's retirement trigger logs
+  mark failures and fence refusals to `slog.Default` at WARN. No new
+  signal is defined.
+- Probe follows the pin: the new pin embeds 404 migration ledger rows. A
+  database behind `9673ef548772` probes incompatible for every operation,
+  including the ten v0.4.x ones, so a host that moves to this tag needs
+  core's database at or past that commit first.
+- The coreserve module closure holds at 1086 packages at both pins
+  (`cd go/coreserve && GOWORK=off go list -deps ./... | wc -l` prints
+  1086 at `ff8dd3c7b7a7` and at `9673ef548772`); the forwarders add none.
+  A consumer that keeps a closure golden regenerates it on the bump.
+
 ## Versioning
 
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `ff8dd3c7b7a7` (`v0.0.0-20261130151331-ff8dd3c7b7a7`), which carries
-   all ten mounts, the collector-failure reader, and the
-   `AuthWiringDeps.ProbeHTTPClient` probe seam, replacing the v0.3.0
-   pin `f0b5ae9a3661`, so it builds in a plain checkout with no workspace
+   `9673ef548772` (`v0.0.0-20261201104524-9673ef548772`), which carries
+   all eleven mounts, the collector-failure reader, and the
+   `AuthWiringDeps.ProbeHTTPClient` probe seam, replacing the v0.4.x
+   pin `ff8dd3c7b7a7`, so it builds in a plain checkout with no workspace
    file. The pinned commit must already be on main; the PR that adds the
    exports carries the re-pin because the module compiles only against
    its pin. The parent module resolves `go/apilib` through a
@@ -225,11 +281,11 @@ nor the PR):
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.4.0`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.5.0`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    diff the pin against main over the migrations and the admin packages:
    a later migration means a re-pin PR first, because a tag never moves.
-   Consumers add `require github.com/eshu-hq/eshu/go/coreserve v0.4.0`.
+   Consumers add `require github.com/eshu-hq/eshu/go/coreserve v0.5.0`.
    Committed `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
