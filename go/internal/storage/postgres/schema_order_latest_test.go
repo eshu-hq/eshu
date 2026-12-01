@@ -298,7 +298,4 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// Migration 379 (#11905, Refs #11867, #11120) retires the redundant 363
 	// triple-guard index concurrently in favor of 366's covering_winner_idx.
 	"drop_supply_chain_impact_supports_keyed_triple_guard_idx",
-	// Migration 380 (#11905, Refs #11867, #11120) lowers supports autovacuum
-	// vacuum and insert scale factors to 0.02 for visibility-map freshness.
-	"supply_chain_impact_supports_autovacuum_reloptions",
 }

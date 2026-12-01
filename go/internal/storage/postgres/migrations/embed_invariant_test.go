@@ -455,12 +455,10 @@ import (
 // Count 403 is 402 plus 378.
 // 379_drop_supply_chain_impact_supports_keyed_triple_guard_idx.sql (#11905)
 // retires the redundant 363 triple-guard index concurrently in favor of 366's
-// covering_winner_idx. 380_supply_chain_impact_supports_autovacuum_reloptions.sql
-// (#11905) tunes supply_chain_impact_finding_supports autovacuum vacuum and
-// insert scale factors to 0.02. Count 405 is 403 plus 379 and 380.
+// covering_winner_idx. Count 404 is 403 plus 379.
 const (
-	goldenBootstrapDefinitionsDigest = "bb59d1cf90a09ddf1aa946779058713a0b28e4876189b52664982e0ed3d67458"
-	goldenBootstrapDefinitionsCount  = 405
+	goldenBootstrapDefinitionsDigest = "bc3bf976d33fdba3e1c4d9e8f12c39023279749b4cc631696f2c2f2d2a1a90db"
+	goldenBootstrapDefinitionsCount  = 404
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
