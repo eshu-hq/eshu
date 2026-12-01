@@ -33,20 +33,17 @@ func lockOrderTx() *reopenProofTx {
 
 // TestTargetedReopenLocksRelationshipItemsInWorkItemIDOrder pins the
 // fact_work_items lock order of the targeted reopen transaction against the
-// whole pass's (#11728 family 1b). The whole pass reopens each relationship
-// domain's admitted items sorted by work item id
-// (planMaintenanceReopenWave in the root ingestion_reopen_owed_wave.go), one
+// whole pass's (#11728 family 1b, rule L1). The whole pass reopens each
+// relationship domain's admitted items sorted by work item id
+// (planMaintenanceReopenWave in the root ingestion_reopen_owed_wave.go) and
+// each correlation domain's items sorted by work item id
+// (reopenCorrelationDomain in the root ingestion_reopen_correlation.go), one
 // single-row UPDATE per id, so its row locks are taken in id order. The
-// targeted pass shares those rows, so it must update them in the same order:
-// listing order (updated_at) against id order on two shared rows is a
-// two-row lock cycle, 40P01. Each reopen call here is one UPDATE statement on
-// the reopen transaction, so the event order is the statement order.
-//
-// The correlation domains are the opposite case: the whole pass reopens them
-// in listing order (reopenCorrelationDomain in the root
-// ingestion_reopen_correlation.go), and the targeted listing carries the same
-// ORDER BY, so the targeted pass keeps listing order there. Sorting them by id
-// would cross the whole pass's correlation updates instead.
+// targeted pass shares those rows, so it must update every domain in the same
+// order: listing order (updated_at) against id order, or two concurrent passes
+// observing opposite updated_at snapshots on two shared rows, is a two-row
+// lock cycle, 40P01. Each reopen call here is one UPDATE statement on the
+// reopen transaction, so the event order is the statement order.
 func TestTargetedReopenLocksRelationshipItemsInWorkItemIDOrder(t *testing.T) {
 	affected := []backfill.ScopeGenerationPartition{
 		{ScopeID: "scope-a", GenerationID: "gen-a"},
@@ -64,12 +61,49 @@ func TestTargetedReopenLocksRelationshipItemsInWorkItemIDOrder(t *testing.T) {
 	want := []string{
 		"reopen wi-dm-a", "reopen wi-dm-b", "reopen wi-dm-c",
 		"reopen wi-ci-a", "reopen wi-ci-b",
-		"reopen wi-corr-b", "reopen wi-corr-a",
+		"reopen wi-corr-a", "reopen wi-corr-b",
 	}
 	if !reflect.DeepEqual(events, want) || !tx.committed {
 		t.Fatalf("reopen statement order = %v (committed=%t), want %v", events, tx.committed, want)
 	}
 	if reopened["deployment_mapping"] != 3 || reopened["code_import_repo_edge"] != 2 || reopened["correlation-a"] != 2 {
 		t.Fatalf("reopened counts = %v, want deployment_mapping=3 code_import_repo_edge=2 correlation-a=2", reopened)
+	}
+}
+
+// TestTargetedReopenLocksGatedCorrelationItemsInWorkItemIDOrder pins rule L1
+// for changed-evidence-gated correlation domains (deployable_unit_correlation,
+// workload_materialization, service_catalog_correlation) when the listing
+// returns changed candidates in reverse work item id order.
+func TestTargetedReopenLocksGatedCorrelationItemsInWorkItemIDOrder(t *testing.T) {
+	affected := []backfill.ScopeGenerationPartition{
+		{ScopeID: "scope-a", GenerationID: "gen-a"},
+		{ScopeID: "scope-b", GenerationID: "gen-b"},
+		{ScopeID: "scope-c", GenerationID: "gen-c"},
+	}
+	tx := &reopenProofTx{responses: []*reopenProofRows{
+		{},
+		{},
+		{data: [][]string{
+			{"wi-du-c", "true"},
+			{"wi-du-skip", "false"},
+			{"wi-du-b", "true"},
+			{"wi-du-a", "true"},
+		}},
+	}}
+	var events []string
+	store := owedOrderStore(tx, &events, nil)
+	store.ClearReopenOwed = nil
+	store.CorrelationDomains = []string{"deployable_unit_correlation"}
+	reopened, err := store.ReopenTargetedMaintenanceWorkItems(context.Background(), nil, nil, affected, map[backfill.ScopeGenerationPartition]struct{}{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"reopen wi-du-a", "reopen wi-du-b", "reopen wi-du-c"}
+	if !reflect.DeepEqual(events, want) || !tx.committed {
+		t.Fatalf("gated correlation reopen order = %v (committed=%t), want %v", events, tx.committed, want)
+	}
+	if reopened["deployable_unit_correlation"] != 3 {
+		t.Fatalf("reopened[deployable_unit_correlation] = %d, want 3", reopened["deployable_unit_correlation"])
 	}
 }

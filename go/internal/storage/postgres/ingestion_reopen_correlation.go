@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"sort"
 	"strings"
 	"time"
 
@@ -176,6 +177,12 @@ func (s IngestionStore) ReopenSucceededReducerWorkItems(
 // and container_image_identity (#10878) are behind the changed-evidence
 // gate: their listings return each candidate's input_changed verdict, and
 // the unchanged ones are counted as skipped_unchanged instead of re-opened.
+//
+// Lock-order rule L1 (#11728): each domain's listed ids are sorted in canonical
+// ascending work_item_id order before the per-row ReopenSucceeded UPDATE loop,
+// matching runMaintenanceReopenWave and ReopenTargetedMaintenanceWorkItems so
+// concurrent reopen transactions with flipped updated_at snapshots cannot form
+// a two-row lock cycle (40P01).
 func (s IngestionStore) reopenCorrelationDomain(
 	ctx context.Context,
 	tracer trace.Tracer,
@@ -210,6 +217,10 @@ func (s IngestionStore) reopenCorrelationDomain(
 	if err != nil {
 		return 0, err
 	}
+	// Lock-order rule L1 (#11728): update in work item id order rather than
+	// listing (updated_at) order so concurrent reopen transactions cannot cross
+	// on two shared correlation rows (40P01).
+	sort.Strings(workItemIDs)
 	for _, workItemID := range workItemIDs {
 		ok, err := queue.ReopenSucceeded(ctx, workItemID, telemetry.RequeueReasonMaintenanceReopen)
 		if err != nil {

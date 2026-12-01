@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -132,4 +133,81 @@ func got0Arg(args []any) any {
 		return nil
 	}
 	return args[0]
+}
+
+// TestReopenCorrelationDomainLocksInWorkItemIDOrder pins lock-order rule L1
+// (#11728) on the whole pass's reopenCorrelationDomain for both ungated and
+// changed-evidence-gated correlation domains: when a listing returns rows in
+// reverse work_item_id order (updated_at order), ReopenSucceeded UPDATEs must
+// still execute in canonical ascending work_item_id order so concurrent
+// maintenance reopen transactions cannot form a two-row lock cycle (40P01).
+func TestReopenCorrelationDomainLocksInWorkItemIDOrder(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.June, 26, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name   string
+		domain string
+		rows   [][]any
+	}{
+		{
+			name:   "ungated kubernetes_correlation_materialization",
+			domain: "kubernetes_correlation_materialization",
+			rows:   [][]any{{"work-item-c"}, {"work-item-b"}, {"work-item-a"}},
+		},
+		{
+			name:   "gated deployable_unit_correlation",
+			domain: "deployable_unit_correlation",
+			rows:   [][]any{{"work-item-c", true}, {"work-item-skip", false}, {"work-item-b", true}, {"work-item-a", true}},
+		},
+		{
+			name:   "gated aws_cloud_runtime_drift",
+			domain: "aws_cloud_runtime_drift",
+			rows:   [][]any{{"work-item-c", true}, {"work-item-skip", false}, {"work-item-b", true}, {"work-item-a", true}},
+		},
+		{
+			name:   "gated container_image_identity",
+			domain: "container_image_identity",
+			rows:   [][]any{{"work-item-c", true}, {"work-item-skip", false}, {"work-item-b", true}, {"work-item-a", true}},
+		},
+	}
+
+	want := []string{"work-item-a", "work-item-b", "work-item-c"}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			db := &fakeExecQueryer{
+				queryResponses: []queueFakeRows{{rows: tc.rows}},
+				execResults: []sql.Result{
+					rowsAffectedResult{rowsAffected: 1},
+					rowsAffectedResult{rowsAffected: 1},
+					rowsAffectedResult{rowsAffected: 1},
+				},
+			}
+			store := IngestionStore{database: db, Now: func() time.Time { return now }}
+			gotTransitioned, err := store.ReopenSucceededReducerWorkItems(
+				context.Background(), nil, nil, []string{tc.domain},
+			)
+			if err != nil {
+				t.Fatalf("ReopenSucceededReducerWorkItems(%s) error = %v, want nil", tc.domain, err)
+			}
+			if gotTransitioned != int64(len(want)) {
+				t.Fatalf("transitioned = %d, want %d", gotTransitioned, len(want))
+			}
+			gotOrder := make([]string, 0, len(db.execs))
+			for _, exec := range db.execs {
+				if len(exec.args) < 2 {
+					t.Fatalf("reopen exec args = %v, want [now, workItemID]", exec.args)
+				}
+				id, ok := exec.args[1].(string)
+				if !ok {
+					t.Fatalf("reopen exec arg[1] = %T (%v), want string", exec.args[1], exec.args[1])
+				}
+				gotOrder = append(gotOrder, id)
+			}
+			if !reflect.DeepEqual(gotOrder, want) {
+				t.Fatalf("%s reopen UPDATE order = %v, want %v", tc.domain, gotOrder, want)
+			}
+		})
+	}
 }

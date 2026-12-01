@@ -31,11 +31,14 @@ func (r *reopenProofRows) Scan(dest ...any) error {
 		return fmt.Errorf("scan columns = %d, want %d", len(dest), len(row))
 	}
 	for i, v := range row {
-		ptr, ok := dest[i].(*string)
-		if !ok {
+		switch ptr := dest[i].(type) {
+		case *string:
+			*ptr = v
+		case *bool:
+			*ptr = v == "true"
+		default:
 			return fmt.Errorf("scan destination %d type %T", i, dest[i])
 		}
-		*ptr = v
 	}
 	return nil
 }
