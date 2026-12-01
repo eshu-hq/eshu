@@ -35,8 +35,9 @@ const generationRetentionChunkPredrainLockMarker = "-- retention: chunk predrain
 // selection is still eligible here unless its row changed under it, and a
 // concurrent activation or work claim that commits between the batch's
 // snapshot and its row lock fails the re-check (EvalPlanQual) instead of
-// being deleted under. $1 soft cutoff, $2 minimum newer generations, $3
-// excluded ids, $4 scope ids, $5 generation ids, $6 hard-ceiling cutoff.
+// being deleted under. $1 soft cutoff, $2 general minimum newer generations,
+// $3 excluded ids, $4 scope ids, $5 generation ids, $6 hard-ceiling cutoff,
+// $7 vuln_intel minimum newer generations, $8 deactivated cutoff, $9 failed cutoff.
 var generationRetentionChunkPredrainLockQuery = generationRetentionChunkPredrainLockMarker + "\n" +
 	strings.ReplaceAll(statements.TargetedCandidateLock, "FOR UPDATE OF ", "FOR NO KEY UPDATE OF ")
 

@@ -271,16 +271,17 @@ func TestAdvisoryCoalescingLifecycleLive(t *testing.T) {
 
 	// A-2 retention half: the shipped candidate selection picks up the aged
 	// real superseded generation and never names the active genesis.
-	rows, err := db.QueryContext(ctx, generationRetentionCandidateQuery, time.Now().Add(-time.Hour), 0, 10, time.Now().Add(-time.Hour))
+	cutoff := time.Now().Add(-time.Hour)
+	rows, err := db.QueryContext(ctx, generationRetentionCandidateQuery, cutoff, 0, 10, cutoff, 0, cutoff, cutoff)
 	if err != nil {
 		t.Fatalf("retention candidates: %v", err)
 	}
 	selected := map[string]bool{}
 	for rows.Next() {
-		var scopeID, generationID, scopeKind, sourceSHA, freshness string
+		var scopeID, generationID, scopeKind, sourceSHA, freshness, retentionClass string
 		var supersededAt, observedAt time.Time
 		var uncovered, isDelta, deltaProtected bool
-		if err := rows.Scan(&scopeID, &generationID, &scopeKind, &supersededAt, &observedAt, &uncovered, &sourceSHA, &isDelta, &freshness, &deltaProtected); err != nil {
+		if err := rows.Scan(&scopeID, &generationID, &scopeKind, &supersededAt, &observedAt, &uncovered, &sourceSHA, &isDelta, &freshness, &deltaProtected, &retentionClass); err != nil {
 			_ = rows.Close()
 			t.Fatalf("scan candidate: %v", err)
 		}

@@ -392,9 +392,8 @@ func generationRetentionRowsTotal(rows map[string]int64) int64 {
 // order matches the selection queries: scope id, generation id, scope kind,
 // superseded at, observed at, uncovered, then the #7981 same-identity triple
 // (source commit SHA, is_delta, freshness hint, already COALESCE'd to an
-// empty string), then delta_protected (#7802). Six-column rows from older
-// fixtures keep scanning with zero identity values, which never match an
-// identity group. The caller wraps the error with its query context.
+// empty string), then delta_protected (#7802), then retention_class (#11936).
+// The caller wraps the error with its query context.
 func scanRetentionCandidates(rows db.Rows) ([]generationRetentionCandidate, error) {
 	var candidates []generationRetentionCandidate
 	for rows.Next() {

@@ -267,8 +267,9 @@ SELECT count(*) FROM (
 
 // TestGenerationRetentionSupportsPredrainConcurrencyLive proves under -race on
 // live Postgres 18 that a multi-batch supply_chain_impact_finding_supports
-// predrain runs cleanly under concurrent writers and keeps narrow
-// ScopeLockHold < 50ms.
+// predrain runs cleanly under concurrent writers and keeps
+// delete_scope_generations < 50ms and narrow ScopeLockHold < 500ms (accommodating
+// CI fsync jitter).
 func TestGenerationRetentionSupportsPredrainConcurrencyLive(t *testing.T) {
 	database, ctx := openGenerationRetentionMigratedSchema(t)
 	now := time.Now().UTC()
