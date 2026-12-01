@@ -52,7 +52,7 @@ const updateWaiversEnv = "ESHU_UPDATE_STOREAUDIT_WAIVERS"
 // with its probe and probe-waivers.txt stays empty.
 const (
 	probeWaiverCeiling  = 0
-	censusWaiverCeiling = 5
+	censusWaiverCeiling = 3
 )
 
 func waiverPath(name string) string { return filepath.Join("testdata", name) }
@@ -287,6 +287,32 @@ var censusOwners = map[string]struct {
 			// recorder yields no impact candidates, so it is wired yet
 			// unexercised today; the ledger is supporting, not declared.
 			audit.ReadTablePrefix + "graph_node_owner": "supply-chain runtime admission liveness join; wired but unexercised by probes today",
+		},
+	},
+	"incident/store": {
+		capabilities: []string{
+			"incident.context.read",
+		},
+	},
+	"admin/store": {
+		capabilities: []string{
+			"operator.dead_letters.list",
+			"operator.reducer_input_invalid_facts.list",
+			"operator.changed_since_poisoned_links.list",
+			"operator.work_items.list",
+			"operator.replay_events.list",
+			"operator.repository_catalog.lookup",
+		},
+		supporting: map[string]string{
+			// Candidate selection inside the ReopenCompletedWork mutation
+			// (reopen.go): the picked intent ids are the UPDATE...RETURNING
+			// outcome of that same mutation, so the intents table is the
+			// mutation's own target, not a declared read.
+			audit.ReadTablePrefix + "shared_projection_intents": "ReopenCompletedWork mutation candidate selection; returned ids are the UPDATE...RETURNING outcome",
+			// Acceptance join in the same candidate selection: acceptance
+			// contributes only join keys and ORDER BY recency, and no
+			// projected column reaches the response.
+			audit.ReadTablePrefix + "shared_projection_acceptance": "ReopenCompletedWork candidate join keys and ordering only; no projected column",
 		},
 	},
 }

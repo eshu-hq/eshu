@@ -335,6 +335,21 @@ func (s Store) publishDeferredBackfillPartition(
 	snapshotGenerations map[string]string,
 	catalogFingerprint string,
 ) (deferredFanInOutcome, error) {
+	// Hoist the ArgoCD probe outside the exclusive advisory-lock transaction
+	// for already-active (immutable) generations (#11918). Active generations
+	// cannot be rewritten in place (upsertScopeGenerationQuery requires
+	// status = 'pending'), so if the under-lock re-read confirms the same
+	// active generation, this pre-lock verdict is exact without holding locks
+	// across fact_records payload inspection.
+	var preProbe preLockArgoCDProbe
+	if catalogFingerprint != "" {
+		var err error
+		preProbe, err = probeArgoCDBearingBeforeLock(ctx, s.DB, partition)
+		if err != nil {
+			return deferredFanInOutcome{}, err
+		}
+	}
+
 	tx, err := s.Beginner.Begin(ctx)
 	if err != nil {
 		return deferredFanInOutcome{}, fmt.Errorf("begin deferred backfill readiness transaction: %w", err)
@@ -354,7 +369,7 @@ func (s Store) publishDeferredBackfillPartition(
 		return deferredFanInOutcome{}, fmt.Errorf("acquire deferred backfill readiness locks: %w", err)
 	}
 
-	activeGeneration, err := LoadActiveGenerationForScope(ctx, tx, partition.ScopeID)
+	activeGeneration, activeStatus, err := LoadActiveGenerationStateForScope(ctx, tx, partition.ScopeID)
 	if err != nil {
 		return deferredFanInOutcome{}, fmt.Errorf("reload active generation for scope %q under readiness lock: %w", partition.ScopeID, err)
 	}
@@ -402,28 +417,13 @@ func (s Store) publishDeferredBackfillPartition(
 		return deferredFanInOutcome{}, fmt.Errorf("publish backward evidence readiness: %w", err)
 	}
 
-	// Partition memo write (issue #3624 Track 1 / B'), committed in the SAME
-	// transaction as the phase row above and strictly after every evidence batch
-	// for this partition has committed. The invariant this ordering buys is that
-	// a memo row never exists unless the partition's evidence AND its readiness
-	// are already durable: memo and phase commit or roll back together, and both
-	// come last. The reverse direction — committed evidence with no memo row — is
-	// the tolerated, self-healing state; PublishDeferredBackfillPartitions's doc
-	// comment sets out why, and why the crash window between the last batch and
-	// this transaction lands there too.
-	//
-	// ArgoCD-bearing partitions (see ListArgoCDBearingPartitionsQuery) are
-	// deliberately EXCLUDED from the memo write, not merely gated at read time:
-	// their cross-repo evidence can change when a DIFFERENT repo (the external
-	// ArgoCD config repo) changes, so writing a memo row for them would still be
-	// safe today (the read-side gate always reloads ArgoCD-bearing partitions
-	// regardless of memo state) but would misleadingly claim "this partition's
-	// evidence is fully determined by its own catalog fingerprint," which is
-	// false for the ArgoCD carve-out. Omitting the write keeps that invariant
-	// visible in the durable memo state itself, not only in the gate's logic.
+	// Partition memo write (issue #3624 Track 1 / B'), committed atomically
+	// with the phase row above strictly after every evidence batch committed.
+	// ArgoCD-bearing partitions are excluded from the memo write; active
+	// generations reuse preProbe without re-probing under the lock (#11918).
 	if catalogFingerprint != "" {
-		if err := writeDeferredBackfillPartitionMemos(
-			ctx, tx, []ScopeGenerationPartition{partition}, catalogFingerprint, now,
+		if err := writeDeferredBackfillPartitionMemoForStatus(
+			ctx, tx, partition, activeStatus, preProbe, catalogFingerprint, now,
 		); err != nil {
 			return deferredFanInOutcome{}, err
 		}

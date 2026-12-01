@@ -32,7 +32,13 @@ type concurrencyProbeDB struct {
 	allEvidence []fakeExecCall
 }
 
-func (database *concurrencyProbeDB) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+func (database *concurrencyProbeDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+	if strings.HasPrefix(query, ListArgoCDBearingPartitionsQuery) {
+		return &queueFakeRows{}, nil
+	}
+	if strings.HasPrefix(query, ActiveScopeGenerationStateQuery) {
+		return &queueFakeRows{rows: activeGenerationStateRowsForScope(database.activeGenRows, args)}, nil
+	}
 	// The pre-batch active-generation load runs on the base handle.
 	return &queueFakeRows{rows: database.activeGenRows}, nil
 }
@@ -67,6 +73,9 @@ func (tx *concurrencyProbeTx) QueryContext(_ context.Context, query string, args
 		// non-bearing (empty result set) here.
 		return &queueFakeRows{}, nil
 	}
+	if strings.HasPrefix(query, ActiveScopeGenerationStateQuery) {
+		return &queueFakeRows{rows: activeGenerationStateRowsForScope(tx.gens, args)}, nil
+	}
 	if strings.HasPrefix(query, ActiveScopeGenerationQuery) {
 		// The fan-in's under-lock generation re-read
 		// (LoadActiveGenerationForScope) is a single-column lookup for ONE
@@ -78,6 +87,25 @@ func (tx *concurrencyProbeTx) QueryContext(_ context.Context, query string, args
 	}
 	// Each batch re-reads active generations under its lock.
 	return &queueFakeRows{rows: tx.gens}, nil
+}
+
+func activeGenerationStateRowsForScope(gens [][]any, args []any) [][]any {
+	if len(args) == 0 {
+		return nil
+	}
+	scopeID, ok := args[0].(string)
+	if !ok {
+		return nil
+	}
+	for _, row := range gens {
+		if len(row) < 3 {
+			continue
+		}
+		if rowScope, ok := row[1].(string); ok && rowScope == scopeID {
+			return [][]any{{row[2], "active"}}
+		}
+	}
+	return nil
 }
 
 // activeGenerationRowsForScope projects the seeded (repo, scope, generation)

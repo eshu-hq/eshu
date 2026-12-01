@@ -1,7 +1,5 @@
 # Query packages that read a store and have no census owner yet (package path under go/internal/query;
 # "." is the root package). Own a package in audit_test.go and delete its line; the list may only shrink (censusWaiverCeiling).
 .
-admin/store
 codequery/deadcode
 incident/sql
-incident/store

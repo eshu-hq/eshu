@@ -5,7 +5,7 @@
 1. `doc.go` — package contract: alias and forwarder discipline, surface
    limits, the shared-principal duty, the probe-versus-pin note, module
    discipline, and the observability note.
-2. `README.md` — ownership, the v0.3.0 and v0.4.0 surfaces, tag
+2. `README.md` — ownership, the v0.3.0 through v0.6.0 surfaces, tag
    sequence, and verification commands.
 3. `coreserve.go` — the serving seam: `CoreServeDeps`, `CoreAuthWiring`,
    `NewCoreServeMux`.
@@ -77,13 +77,19 @@
 10. `reader.go` (v0.3.0) — `NewCollectorFailureReader`, core's read-only
     collector terminal-failure store (a literal nil for a nil pool), and
     `CollectorFailureReadGrants`, its role's four-row SELECT-only manifest.
-11. `probe.go` (v0.3.0) — the read-only schema probe:
+11. `code.go` (v0.6.0) — the code-flow read surface:
+    `CodeFlowCfgSummaryDeps`, `MountCodeFlowCfgSummary` (the cfg-summary
+    route only), `NewCodeFlowReader` (a literal nil for a nil pool), and
+    `CodeFlowReadGrants`, its role's four-row SELECT-only manifest over
+    the read's tables. The manifest literal lives here: a grant-typed
+    parent-side manifest would import-cycle (see `code.go`).
+12. `probe.go` (v0.3.0) — the read-only schema probe:
     `ProbeAdminMutationSchema`, `AdminMutationSchemaProbeGrants`,
     `AdminMutationSchemaReport`, `AdminMutationSchemaFinding`,
     `AdminMutationSchemaVerdict` (three constants),
     `AdminMutationSchemaFindingKind` (nine constants), and
     `ErrAdminMutationSchemaProbeInput`.
-12. `serve.go` in the parent `internal/query` package and the
+13. `serve.go` in the parent `internal/query` package and the
     `internal/core/admin/mutation` package — the definitions this package
     aliases. Behavior changes land there, not here.
 
@@ -93,7 +99,10 @@
   `=` alias and every constant a re-declaration over `internal/query`,
   `internal/core/auth`, or `internal/core/admin/mutation`, and every
   function is a one-line forward to them or, for `NewBoundedConnector`, to
-  `internal/storage/postgres/boundederr`. The one exported variable,
+  `internal/storage/postgres/boundederr`, with no branching beyond the nil
+  guards (`NewInstruments`, `NewCollectorFailureReader`, `NewCodeFlowReader`)
+  and the manifest literal in `CodeFlowReadGrants` (see `code.go` for why it
+  lives here). The one exported variable,
   `ErrAdminMutationSchemaProbeInput`, is core's sentinel error value
   re-declared by identity. No structs, no conversion functions, no copied
   handler logic, no branching beyond the nil-provider guard in
@@ -102,15 +111,16 @@
 - **Pure delegation** — `NewCoreServeMux` forwards to the parent
   constructor and adds no middleware, routes, or runtime path.
   Each of the eleven admin mutation mounts registers core's own route,
-  guard, and store on the caller's mux and adds nothing, and
-  `NewCollectorFailureReader` returns core's own store. Do not add any.
-  No bounded-class helper, ack-store constructor, or dispatcher by
-  operation ID is exported: the reader and the mounts carry them.
+  guard, and store on the caller's mux and adds nothing, the cfg-summary
+  mount registers core's own route, and `NewCollectorFailureReader` and
+  `NewCodeFlowReader` return core's own store and admission. Do not add
+  any. No bounded-class helper, ack-store constructor, or dispatcher by
+  operation ID is exported: the readers and the mounts carry them.
 - **Pinned surface** — `surface_guard_test.go` compares every exported
-  top-level name with a sorted list of 125 entries. A tag that widens the
+  top-level name with a sorted list of 129 entries. A tag that widens the
   surface edits that list on purpose; nothing else may change it. The
-  names-mirror test fails any name in `mutation.go` that is not core's
-  own symbol under the naming rule.
+  names-mirror tests fail any name in `mutation.go` or `code.go` that is
+  not core's own symbol in the pinned shape.
 - **Frozen limits** — component policy, narration status, `APIRouter`,
   `ExtraMounts`, the first-admin seed, the OIDC session refresh worker,
   every bootstrap or migration function, and `ContextWithAuthContext`
@@ -166,7 +176,7 @@
 - **Per-process state** — the OIDC rate limiter budget is per binary; the
   tracer is the `otel` global. Do not paper over either here.
 - **No replace directives** — `go.mod` carries none. The parent require
-  pins the pseudo-version of main commit `9673ef548772`;
+  pins the pseudo-version of main commit `f7306cc36c72`;
   no parent `go/v*` tag is cut. Consumers pin the `go/coreserve/vX.Y.Z`
   tag.
 - **Docs travel with the contract** — `doc.go`, `README.md`, and this
@@ -178,7 +188,7 @@
 - **Widen the surface (new alias or forwarder)** → add the `=` alias or
   one-line forwarder in the file that owns its family (`types.go`,
   `handlers.go`, `auth.go`, `cookie.go`, `mutation.go`, `reader.go`,
-  `probe.go`), add
+  `code.go`, `probe.go`), add
   the name to the pinned list in `surface_guard_test.go`, record the
   version move in `doc.go` and `README.md`, then run the verification
   block below. Never copy the parent type or wrap it. Export only
@@ -211,7 +221,8 @@ TestBoundedConnectorLive needs only `ESHU_POSTGRES_DSN` pointing at a
 password-auth PostgreSQL; it skips without the DSN and never checks the
 migration ledger. The live tests in `mutation_postgres_test.go`,
 `replay_postgres_test.go`, `collector_failure_postgres_test.go`,
-`recovery_postgres_test.go`, and `header_keyed_postgres_test.go` need
+`code_postgres_test.go`, `recovery_postgres_test.go`, and
+`header_keyed_postgres_test.go` need
 `ESHU_POSTGRES_DSN` pointing at a database bootstrapped by core at the
 pinned commit plus ESHU_POSTGRES_DISPOSABLE=1; each skips without those
 two variables and fails, not skips, when the migration ledger is missing.

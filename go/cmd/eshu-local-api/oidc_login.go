@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -169,11 +170,16 @@ func newOIDCLoginHandler(
 	if resolver := newOIDCDBProviderResolver(database, providerSecretKeyring); resolver != nil {
 		serviceOptions = append(serviceOptions, oidclogin.WithDBProviderResolver(resolver))
 	}
+	// Explicit login client (status-quo-ante, no dial guard yet): login
+	// fails closed without one, so a bare factory would disable OIDC login.
+	loginClient := &http.Client{Timeout: 15 * time.Second}
 	service := oidclogin.NewService(
 		config,
 		store,
 		fallbackOIDCGrantResolver{primary: store, fallback: staticResolver},
-		oidclogin.NewOIDCConnector,
+		func(ctx context.Context, provider oidclogin.ProviderConfig) (oidclogin.Connector, error) {
+			return oidclogin.NewOIDCConnector(ctx, provider, loginClient)
+		},
 		serviceOptions...,
 	)
 	cookieSecureMode, err := query.ValidateCookieSecureMode(getenv(query.CookieSecureModeEnv))

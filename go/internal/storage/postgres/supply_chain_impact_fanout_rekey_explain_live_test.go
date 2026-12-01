@@ -131,8 +131,8 @@ CROSS JOIN generate_series(1, 30000) g`, facts.ReducerSupplyChainImpactFindingFa
 		id    string
 		index string
 	}{
-		{"cve", "CVE-2026-0001", "supply_chain_impact_finding_supports_cve_idx"},
-		{"advisory", "GHSA-0401-0003", "supply_chain_impact_finding_supports_advisory_idx"},
+		{"cve", "CVE-2026-0001", "supply_chain_impact_finding_supports_cve_scope_gen_idx"},
+		{"advisory", "GHSA-0401-0003", "supply_chain_impact_finding_supports_advisory_scope_gen_idx"},
 	} {
 		rows, err := db.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS) `+postgres.FindSupplyChainImpactHoldersQuery, []string{tc.id}, "scope:10408:bulk-a")
 		if err != nil {

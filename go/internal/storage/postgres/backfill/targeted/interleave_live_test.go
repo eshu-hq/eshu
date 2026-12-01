@@ -67,7 +67,7 @@ func TestTargetedMaintenanceInterleavingsMatchWholePass(t *testing.T) {
 			hooks: func(_ string, database *sql.DB) *hookBeginner {
 				fired := false
 				return &hookBeginner{OnQuery: func(query string, args []any) error {
-					if fired || query != backfill.ActiveScopeGenerationQuery || len(args) == 0 || args[0] != "git:tgt" {
+					if fired || query != backfill.ActiveScopeGenerationStateQuery || len(args) == 0 || args[0] != "git:tgt" {
 						return nil
 					}
 					fired = true

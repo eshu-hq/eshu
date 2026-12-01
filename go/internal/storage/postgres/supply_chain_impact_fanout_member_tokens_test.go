@@ -72,36 +72,39 @@ func keyRangeTokenArm(param string) string {
 }
 
 // TestHolderKeyRangeStatementsCarryTheTokenArm derives the arm structure
-// from the shipped statement constants: three arms each (cve_id, advisory_id,
-// foreign-member token), the token arm on the next free parameter, with no
-// fact_id bound of its own (the bucket, not the key range, partitions it).
+// from the shipped statement constants (#10643): the bounded statement carries
+// only the foreign-member token bucket arm ($1), while the open statement
+// carries the WITH RECURSIVE loose index scan cve_pairs + advisory_pairs once
+// ($1) plus its foreign-member token bucket arm ($3). Neither carries a
+// fact_id bound (the bucket partitions tokens, and loose index scan jumps
+// directly across distinct (scope_id, generation_id) pairs).
 func TestHolderKeyRangeStatementsCarryTheTokenArm(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
-		name, query, param string
-	}{
-		{"bounded", postgres.FindSupplyChainImpactHolderKeyRangeQuery, "$5"},
-		{"open", postgres.FindSupplyChainImpactHolderOpenKeyRangeQuery, "$4"},
+	bounded := postgres.FindSupplyChainImpactHolderKeyRangeQuery
+	if !strings.Contains(bounded, keyRangeTokenArm("$1")) {
+		t.Fatalf("bounded statement lacks %q:\n%s", keyRangeTokenArm("$1"), bounded)
+	}
+	for _, banned := range []string{"support.fact_id >=", "support.fact_id <", "cve_pairs", "advisory_pairs", "advisory_group_members"} {
+		if strings.Contains(bounded, banned) {
+			t.Fatalf("bounded statement carries unexpected %q:\n%s", banned, bounded)
+		}
+	}
+
+	open := postgres.FindSupplyChainImpactHolderOpenKeyRangeQuery
+	for _, want := range []string{
+		"WITH RECURSIVE",
+		"cve_pairs(cve_id, scope_id, generation_id)",
+		"advisory_pairs(advisory_id, scope_id, generation_id)",
+		keyRangeTokenArm("$3"),
 	} {
-		arms := strings.Split(tc.query, "FROM supply_chain_impact_finding_supports AS support")
-		if len(arms) != 4 {
-			t.Fatalf("%s statement has %d arms, want 3 (cve_id, advisory_id, token):\n%s", tc.name, len(arms)-1, tc.query)
+		if !strings.Contains(open, want) {
+			t.Fatalf("open statement lacks %q:\n%s", want, open)
 		}
-		token := arms[3]
-		if !strings.Contains(token, keyRangeTokenArm(tc.param)) {
-			t.Fatalf("%s statement token arm lacks %q:\n%s", tc.name, keyRangeTokenArm(tc.param), token)
-		}
-		if strings.Contains(token, "support.fact_id >=") || strings.Contains(token, "support.fact_id <") {
-			t.Fatalf("%s statement token arm carries a fact_id bound:\n%s", tc.name, token)
-		}
-		for _, arm := range arms[1:3] {
-			if strings.Contains(arm, postgres.SupplyChainImpactForeignMemberTokensFunction) {
-				t.Fatalf("%s statement: a btree arm reads the token function:\n%s", tc.name, arm)
-			}
-		}
-		if strings.Contains(tc.query, "advisory_group_members") {
-			t.Fatalf("%s statement still reads the lossy members expression:\n%s", tc.name, tc.query)
+	}
+	for _, banned := range []string{"support.fact_id >=", "support.fact_id <", "advisory_group_members"} {
+		if strings.Contains(open, banned) {
+			t.Fatalf("open statement carries unexpected %q:\n%s", banned, open)
 		}
 	}
 }

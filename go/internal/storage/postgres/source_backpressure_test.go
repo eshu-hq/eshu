@@ -253,10 +253,16 @@ func TestBoundedSourceSignalQueryDerivesFromGrouped(t *testing.T) {
 		sql  string
 	}{
 		{"candidate_work CTE header", "WITH candidate_work AS MATERIALIZED ("},
-		{"candidate_work base predicate", sourceClaimableCandidateSelectSQL},
+		{"candidate_work base columns", sourceClaimableCandidateColumnsSQL},
+		{"candidate_work base predicate", sourceClaimableCandidateFromWhereSQL},
 		{"distinct_work_scopes CTE header", "distinct_work_scopes AS MATERIALIZED ("},
+		{"candidate_scopes CTE header", "candidate_scopes AS MATERIALIZED ("},
+		{"candidate_scopes CTE", sourceClaimableCandidateScopesCTE},
 		{"active_work_scopes CTE header", "active_work_scopes AS MATERIALIZED ("},
 		{"active_work_scopes filter body", sourceClaimableActiveScopesBodySQL},
+		{"active_work_scopes guarded lateral", "gen_check"},
+		{"projected payload_source_system column", "payload_source_system"},
+		{"projected source attribution", sourceClaimableProjectedSourceExpr},
 		{"readiness requirements CTE", reducerClaimReadinessRequirementsCTE()},
 		{"aggregate select columns", sourceClaimableAggregateColumnsSQL},
 		{"outer FROM + parked_wait lateral", sourceClaimableFromSQL},
@@ -271,8 +277,9 @@ func TestBoundedSourceSignalQueryDerivesFromGrouped(t *testing.T) {
 	}
 
 	for _, marker := range []string{
-		boundedSourceSignalSelectHead,
+		sourceClaimableProjectedSelectHead,
 		boundedSourceSignalGroupTail,
+		"NULLIF(BTRIM(work.payload->>'source_system'), '') AS payload_source_system",
 		"AND " + sourceClaimablePayloadSourceExpr + " >= ''",
 	} {
 		if !strings.Contains(grouped, marker) {
@@ -295,9 +302,14 @@ func TestBoundedSourceSignalQueryDerivesFromGrouped(t *testing.T) {
 		t.Fatal("grouped signal takes a source parameter, want whole-backlog scan")
 	}
 	for _, marker := range []string{
-		"AND " + sourceClaimablePayloadSourceExpr + " IN ($4, 'unknown')",
-		"WHERE " + sourceClaimableAttributedSourceExpr + " = $4",
-		"BOOL_OR(NULLIF(BTRIM(payload->>'source_system'), '') = $4) AS has_explicit_source",
+		"$4::text AS payload_source_system",
+		"AND $4 <> 'unknown'",
+		"AND " + sourceClaimablePayloadSourceExpr + " = $4",
+		"UNION ALL",
+		"NULLIF(BTRIM(work.payload->>'source_system'), '') AS payload_source_system",
+		"AND " + sourceClaimablePayloadSourceExpr + " = 'unknown'",
+		"BOOL_OR(payload_source_system = $4) AS has_explicit_source",
+		"WHERE " + sourceClaimableProjectedSourceExpr + " = $4",
 	} {
 		if !strings.Contains(bounded, marker) {
 			t.Fatalf("bounded probe lost marker %q", marker)

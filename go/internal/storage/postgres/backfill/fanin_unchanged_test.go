@@ -40,7 +40,14 @@ type unchangedFanInDB struct {
 }
 
 func (d *unchangedFanInDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
-	if query != ListUnchangedPartitionsNeedingPublicationQuery {
+	switch query {
+	case ActiveScopeGenerationStateQuery:
+		scopeID, _ := args[0].(string)
+		return &queueFakeRows{rows: [][]any{{d.generations[scopeID], "active"}}}, nil
+	case ListArgoCDBearingPartitionsQuery:
+		return &queueFakeRows{}, nil
+	case ListUnchangedPartitionsNeedingPublicationQuery:
+	default:
 		return nil, fmt.Errorf("unexpected base-handle query: %s", firstLine(query))
 	}
 	d.mu.Lock()
@@ -83,6 +90,9 @@ func (tx *unchangedFanInTx) QueryContext(_ context.Context, query string, args .
 	case query == ActiveScopeGenerationQuery:
 		scopeID, _ := args[0].(string)
 		return &queueFakeRows{rows: [][]any{{tx.database.generations[scopeID]}}}, nil
+	case query == ActiveScopeGenerationStateQuery:
+		scopeID, _ := args[0].(string)
+		return &queueFakeRows{rows: [][]any{{tx.database.generations[scopeID], "active"}}}, nil
 	}
 	return nil, fmt.Errorf("unexpected tx query: %s", firstLine(query))
 }

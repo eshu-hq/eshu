@@ -179,6 +179,14 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 			}
 		}
 		return &probeRows{}, nil
+	case strings.HasPrefix(query, backfill.ActiveScopeGenerationStateQuery):
+		scopeID, _ := args[0].(string)
+		for i := 0; i < probeCorpusSize; i++ {
+			if probeScope(i) == scopeID {
+				return &probeRows{rows: [][]any{{probeGen(i), "active"}}}, nil
+			}
+		}
+		return &probeRows{}, nil
 	case strings.HasPrefix(query, "SELECT repo_id, scope_id, generation_id\nFROM (\n"):
 		scopes, _ := args[0].(array.StringArray)
 		return d.repoRows(func(i int) bool {

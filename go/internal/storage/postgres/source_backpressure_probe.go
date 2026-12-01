@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
-// Bounded per-source claimable signal (#10882 S0 verdict, #11512 Option 1A).
+// Bounded per-source claimable signal (#10882 S0 verdict, #11512).
 // Both the grouped publication query (sourceClaimableSignalQuery) and the
 // claim-hot single-source probe (boundedSourceSignalQuery) share one builder
 // and one set of SQL fragments so candidate selection, active-generation
@@ -23,74 +23,101 @@ import (
 // Each query materializes candidate_work first against the partial
 // claimable-source index (fact_work_items_reducer_claimable_source_idx,
 // migration 378), which excludes terminal rows ('succeeded', 'dead_letter',
-// 'failed'). It then deduplicates (scope_id, generation_id) into
-// distinct_work_scopes and applies the active-generation filter once per
-// distinct scope/generation in active_work_scopes instead of once per work
-// row. The grouped query uses the sargable lower-bound `>= ”` on the leading
-// expression key (always true because COALESCE(..., 'unknown') is non-null and
-// ” is the minimal text key) so PostgreSQL picks a single Bitmap Index Scan
-// on the partial index rather than falling back to a full-history index. The
-// bounded probe restricts candidate_work to IN ($4, 'unknown') and filters
-// blank-payload scopes on ingestion_scopes.source_system before touching
-// scope_generations, keeping the exact COALESCE attribution predicate on the
-// outer WHERE so blank-payload rows resolved through scope.source_system are
-// never pruned.
+// 'failed'), and projects payload_source_system once per row so downstream
+// CTEs and the outer attribution expression do not re-detoast work.payload.
+// The bounded probe splits candidate_work into two UNION ALL arms: an
+// explicit-source arm (gated by $4 <> 'unknown') that projects $4::text
+// directly, and an 'unknown' arm that projects the trimmed payload
+// source_system (empty mapped to NULL) so literal 'unknown' payloads stay
+// attributed to 'unknown' instead of falling back to scope.source_system. The
+// grouped query uses the sargable non-empty-or-empty lower bound on the leading
+// expression key so PostgreSQL picks a single Bitmap Index Scan on the partial
+// index.
+//
+// Both queries then deduplicate (scope_id, generation_id) into
+// distinct_work_scopes, probe ingestion_scopes once via the materialized
+// candidate_scopes = ANY(ARRAY(...)) lookup, and guard the scope_generations
+// LATERAL check with ws.generation_id IS DISTINCT FROM scope.active_generation_id
+// so active-generation scopes skip scope_generations lookups altogether.
 const (
 	sourceClaimablePayloadSourceExpr    = "COALESCE(NULLIF(BTRIM(work.payload->>'source_system'), ''), 'unknown')"
 	sourceClaimableAttributedSourceExpr = "COALESCE(NULLIF(BTRIM(work.payload->>'source_system'), ''), NULLIF(BTRIM(scope.source_system), ''), 'unknown')"
+	sourceClaimableProjectedSourceExpr  = "COALESCE(work.payload_source_system, NULLIF(BTRIM(scope.source_system), ''), 'unknown')"
 
-	boundedSourceSignalSelectHead = "SELECT " + sourceClaimableAttributedSourceExpr + " AS source_system,"
-	boundedSourceSignalGroupTail  = "GROUP BY 1\nORDER BY source_system"
+	boundedSourceSignalSelectHead      = "SELECT " + sourceClaimableAttributedSourceExpr + " AS source_system,"
+	sourceClaimableProjectedSelectHead = "SELECT " + sourceClaimableProjectedSourceExpr + " AS source_system,"
+	boundedSourceSignalGroupTail       = "GROUP BY 1\nORDER BY source_system"
 
-	sourceClaimableCandidateSelectSQL = `  SELECT work.work_item_id,
+	sourceClaimableCandidateColumnsSQL = `  SELECT work.work_item_id,
          work.scope_id,
          work.generation_id,
          work.domain,
          work.status,
          work.payload,
          work.created_at,
-         work.reopened_at
-  FROM fact_work_items AS work
+         work.reopened_at,`
+
+	sourceClaimableCandidateFromWhereSQL = `  FROM fact_work_items AS work
   WHERE work.stage = 'reducer'
     AND work.status IN ('pending', 'retrying')
     AND (work.visible_at IS NULL OR work.visible_at <= $1)`
+
+	sourceClaimableCandidateScopesCTE = `candidate_scopes AS MATERIALIZED (
+  SELECT scope.scope_id,
+         scope.active_generation_id,
+         scope.source_system
+  FROM ingestion_scopes AS scope
+  WHERE scope.scope_id = ANY (ARRAY(SELECT DISTINCT scope_id FROM distinct_work_scopes))
+)`
 
 	// sourceClaimableActiveScopesBodySQL mirrors activeFactWorkItemsPerRowCTE's
 	// active-generation filter once per distinct (scope_id, generation_id).
 	// Every row in candidate_work already has stage = 'reducer' and status IN
 	// ('pending', 'retrying'), so the stale-generation exclusion depends only
 	// on (scope_id, generation_id) and the scope's active generation. Guarding
-	// the LATERAL active_generation lookup with ws.generation_id <>
-	// scope.active_generation_id skips the second scope_generations lookup for
-	// active-generation rows while preserving identical row semantics.
-	sourceClaimableActiveScopesBodySQL = `  JOIN scope_generations AS stale_generation
-    ON stale_generation.generation_id = ws.generation_id
-   AND stale_generation.scope_id = ws.scope_id
-  LEFT JOIN LATERAL (
-    SELECT generation.generation_id, generation.ingested_at
-    FROM scope_generations AS generation
-    WHERE ws.generation_id <> scope.active_generation_id
-      AND generation.generation_id = scope.active_generation_id
-      AND generation.scope_id = scope.scope_id
+	// the single LATERAL lookup with ws.generation_id IS DISTINCT FROM
+	// scope.active_generation_id skips scope_generations altogether for
+	// active-generation rows (relying on fact_work_items.generation_id's FK to
+	// scope_generations(generation_id) ON DELETE CASCADE and global uniqueness
+	// of generation_id; active-generation rows intentionally omit a redundant
+	// scope_generations existence check) while preserving identical row
+	// semantics for superseded, newer-pending, and null-active generations.
+	sourceClaimableActiveScopesBodySQL = `  LEFT JOIN LATERAL (
+    SELECT stale_generation.generation_id,
+           stale_generation.status,
+           stale_generation.ingested_at,
+           active_generation.generation_id AS active_gen_id,
+           active_generation.ingested_at AS active_ingested_at
+    FROM scope_generations AS stale_generation
+    LEFT JOIN scope_generations AS active_generation
+      ON active_generation.generation_id = scope.active_generation_id
+     AND active_generation.scope_id = scope.scope_id
+    WHERE ws.generation_id IS DISTINCT FROM scope.active_generation_id
+      AND stale_generation.generation_id = ws.generation_id
+      AND stale_generation.scope_id = ws.scope_id
     LIMIT 1
-  ) AS active_generation ON TRUE
-  WHERE NOT (
-    (
-      active_generation.generation_id IS NOT NULL
-      AND ws.generation_id <> scope.active_generation_id
-      AND (
-        stale_generation.ingested_at < active_generation.ingested_at
-        OR (
-          stale_generation.ingested_at = active_generation.ingested_at
-          AND stale_generation.generation_id < active_generation.generation_id
-        )
-      )
-    )
-    OR (
-      scope.active_generation_id IS NULL
-      AND stale_generation.status = 'superseded'
-    )
-  )`
+  ) AS gen_check ON TRUE
+  WHERE ws.generation_id = scope.active_generation_id
+     OR (
+       gen_check.generation_id IS NOT NULL
+       AND NOT (
+         (
+           gen_check.active_gen_id IS NOT NULL
+           AND ws.generation_id <> scope.active_generation_id
+           AND (
+             gen_check.ingested_at < gen_check.active_ingested_at
+             OR (
+               gen_check.ingested_at = gen_check.active_ingested_at
+               AND gen_check.generation_id < gen_check.active_gen_id
+             )
+           )
+         )
+         OR (
+           scope.active_generation_id IS NULL
+           AND gen_check.status = 'superseded'
+         )
+       )
+     )`
 
 	sourceClaimableFromSQL = `FROM candidate_work AS work
 JOIN active_work_scopes AS scope
@@ -111,35 +138,48 @@ var sourceClaimableAggregateColumnsSQL = "       COALESCE(EXTRACT(EPOCH FROM ($1
 // query (bounded=false) or the single-source consult probe (bounded=true) from
 // the shared CTE, join, readiness-gate, and aggregate fragments.
 func buildSourceClaimableSignalQuery(bounded bool) string {
-	var candidateFilter, distinctScopes, scopeJoin, selectHead, tail string
+	var candidateWork, distinctScopes, scopeJoin, selectHead, tail string
 	if bounded {
-		candidateFilter = "\n    AND " + sourceClaimablePayloadSourceExpr + " IN ($4, 'unknown')"
+		candidateWork = sourceClaimableCandidateColumnsSQL + "\n" +
+			"         $4::text AS payload_source_system\n" +
+			sourceClaimableCandidateFromWhereSQL + "\n" +
+			"    AND $4 <> 'unknown'\n" +
+			"    AND " + sourceClaimablePayloadSourceExpr + " = $4\n" +
+			"  UNION ALL\n" +
+			sourceClaimableCandidateColumnsSQL + "\n" +
+			"         NULLIF(BTRIM(work.payload->>'source_system'), '') AS payload_source_system\n" +
+			sourceClaimableCandidateFromWhereSQL + "\n" +
+			"    AND " + sourceClaimablePayloadSourceExpr + " = 'unknown'"
 		distinctScopes = `distinct_work_scopes AS MATERIALIZED (
   SELECT scope_id,
          generation_id,
-         BOOL_OR(NULLIF(BTRIM(payload->>'source_system'), '') = $4) AS has_explicit_source
+         BOOL_OR(payload_source_system = $4) AS has_explicit_source
   FROM candidate_work
   GROUP BY scope_id, generation_id
 )`
-		scopeJoin = `  JOIN ingestion_scopes AS scope
+		scopeJoin = `  JOIN candidate_scopes AS scope
     ON scope.scope_id = ws.scope_id
    AND (ws.has_explicit_source OR COALESCE(NULLIF(BTRIM(scope.source_system), ''), 'unknown') = $4)`
 		selectHead = "SELECT\n"
-		tail = "WHERE " + sourceClaimableAttributedSourceExpr + " = $4\n"
+		tail = "WHERE " + sourceClaimableProjectedSourceExpr + " = $4\n"
 	} else {
-		candidateFilter = "\n    AND " + sourceClaimablePayloadSourceExpr + " >= ''"
+		candidateWork = sourceClaimableCandidateColumnsSQL + "\n" +
+			"         NULLIF(BTRIM(work.payload->>'source_system'), '') AS payload_source_system\n" +
+			sourceClaimableCandidateFromWhereSQL + "\n" +
+			"    AND " + sourceClaimablePayloadSourceExpr + " >= ''"
 		distinctScopes = `distinct_work_scopes AS MATERIALIZED (
   SELECT DISTINCT scope_id, generation_id
   FROM candidate_work
 )`
-		scopeJoin = `  JOIN ingestion_scopes AS scope
+		scopeJoin = `  JOIN candidate_scopes AS scope
     ON scope.scope_id = ws.scope_id`
-		selectHead = boundedSourceSignalSelectHead + "\n"
+		selectHead = sourceClaimableProjectedSelectHead + "\n"
 		tail = boundedSourceSignalGroupTail + "\n"
 	}
 	return "\nWITH candidate_work AS MATERIALIZED (\n" +
-		sourceClaimableCandidateSelectSQL + candidateFilter + "\n),\n" +
+		candidateWork + "\n),\n" +
 		distinctScopes + ",\n" +
+		sourceClaimableCandidateScopesCTE + ",\n" +
 		"active_work_scopes AS MATERIALIZED (\n" +
 		"  SELECT ws.scope_id,\n" +
 		"         ws.generation_id,\n" +

@@ -22,8 +22,11 @@
 // MountAdminSkip, MountAdminReindex, MountAdminRepositoryRetirements) each
 // register core's own route on the caller's mux.
 //
-// The surface splits across nine files: coreserve.go carries the serving
-// seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), types.go carries
+// The surface splits across ten files: coreserve.go carries the serving
+// seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), code.go (v0.6.0)
+// carries the code-flow read surface over codequery (CodeFlowCfgSummaryDeps,
+// MountCodeFlowCfgSummary, NewCodeFlowReader, CodeFlowReadGrants),
+// types.go carries
 // the provider, field, and value-type aliases an external binary needs to
 // populate the seam without importing package query (v0.2.0 adds AuthMode
 // and its constants for AuthContext.Mode), handlers.go carries
@@ -90,7 +93,8 @@
 // never falls back to http.DefaultClient. It is a struct field, not a new
 // top-level name, so the pinned surface stays 122.
 //
-// Admin mutation widening (v0.5.0, tag pending): mutation.go adds the
+// Admin mutation widening (v0.5.0, tagged go/coreserve/v0.5.0):
+// mutation.go adds the
 // operator repository retirement purge (eshu-hq/eshu-api#333), one operation
 // in registry order, an ID constant with its mount:
 // AdminMutationRepositoryRetirements with MountAdminRepositoryRetirements,
@@ -106,9 +110,23 @@
 // DELETE rows. The naming rule is one rule: core X is AdminMutation<X>, and
 // core Mount<X> is MountAdmin<X>.
 //
+// Code-flow read surface (v0.6.0, tag pending): code.go carries the
+// cfg-summary read over go/internal/query/codequery (eshu-hq/eshu-api#383):
+// CodeFlowCfgSummaryDeps, MountCodeFlowCfgSummary (the POST
+// /api/v0/code/flow/cfg-summary route only), NewCodeFlowReader (core's
+// admission over a guarded read-only port; a nil pool gives a literal nil),
+// and CodeFlowReadGrants, the reader role's four-row SELECT-only manifest
+// over ingestion_scopes, scope_generations, and fact_records. v0.6.0 adds
+// four names (125 in the v0.5.0 tag, 129 here) and changes no earlier name
+// or signature. The manifest literal lives in code.go, not in codequery or
+// codemodel: both sit under the query root the admin mutation package
+// imports, so a grant-typed manifest there would import-cycle, and this
+// module compiles only against its pinned parent.
+//
 // Roles and pools: each mount takes that operation's own pool, connected as
-// a role holding that operation's manifest; the reader and the audit
-// appender each take their own role's pool too. Every pool keeps
+// a role holding that operation's manifest; each reader (collector-failure
+// and code-flow) and the audit appender each take their own role's pool too.
+// Every pool keeps
 // search_path at public. Run ProbeAdminMutationSchema at boot for each role
 // with its manifest: a misprovisioned role can fail after a durable write
 // and leave its idempotency key in progress, so a retry answers 409. Replay,
@@ -161,8 +179,9 @@
 //
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
-// parent require pins the pseudo-version of main commit 9673ef548772, which
-// carries every exported operation and the reader (no parent go/v* tag is
+// parent require pins the pseudo-version of main commit f7306cc36c72, which
+// carries every exported operation, the reader, and the code-flow mount seam
+// and admission (no parent go/v* tag is
 // ever cut), and consumers pin the go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
 // replace that dependents never see, so this module requires the go/apilib
@@ -195,5 +214,7 @@
 // scope was skipped or re-enqueued through a delta generation. Core's
 // retirement trigger logs mark failures and fence refusals at WARN. Core's
 // admin_retirement_action audit events reach the host audit store through
-// AdminMutationDeps.Audit. The host owns the process default logger.
+// AdminMutationDeps.Audit. The code-flow mount defines no new signal: its
+// reads serve through core's existing handler path. The host owns the
+// process default logger.
 package coreserve

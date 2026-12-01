@@ -48,7 +48,7 @@ func TestDeferredScopedQueryBoundsLatestLookupToPartition(t *testing.T) {
 func TestDeferredScopedLatestLookupDerivesFromSharedCTE(t *testing.T) {
 	t.Parallel()
 
-	const boundLine = "\n    WHERE generation.scope_id = $3"
+	const boundLine = "\n        WHERE generation.scope_id = $3"
 	if got := strings.Count(DeferredScopedLatestGenerationCTE, boundLine); got != 1 {
 		t.Fatalf("bounded latest lookup must carry exactly one partition scope bound, got %d", got)
 	}

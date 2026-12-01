@@ -247,6 +247,14 @@ func (d *twoPassDB) answerQuery(query string, args []any) (db.Rows, error) {
 			}
 		}
 		return &queueFakeRows{}, nil
+	case strings.HasPrefix(query, backfill.ActiveScopeGenerationStateQuery):
+		scopeID, _ := args[0].(string)
+		for i := 0; i < twoPassPartitions; i++ {
+			if twoPassScope(i) == scopeID {
+				return &queueFakeRows{rows: [][]any{{twoPassGen(i), "active"}}}, nil
+			}
+		}
+		return &queueFakeRows{}, nil
 	case query == listSucceededDeploymentMappingWorkItemsQuery:
 		return &queueFakeRows{rows: twoPassListing("wi-dm-%02d")}, nil
 	case query == listSucceededCodeImportRepoEdgeWorkItemsQuery:

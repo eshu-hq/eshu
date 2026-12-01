@@ -143,9 +143,7 @@ func runHermeticDeferredMaintenanceObserved(
 	// re-read of the scope's active generation; answering gen-alpha keeps the
 	// partition live so this fixture exercises the publish path rather than the
 	// generation-advanced skip.
-	fanInTx := &fakeTx{
-		queryResponses: []queueFakeRows{{rows: [][]any{{"gen-alpha"}}}},
-	}
+	fanInTx := deferredFanInFakeTx("gen-alpha")
 	reopenTx = &fakeTx{}
 	db := &fakeTransactionalDB{
 		txs: []*fakeTx{backfillTx, fanInTx, reopenTx},
