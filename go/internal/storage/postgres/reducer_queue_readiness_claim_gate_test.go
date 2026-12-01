@@ -52,9 +52,6 @@ var claimGatedDomainsWithoutAClaimGate = map[string]string{
 		"(kubernetes_workload_uid and cloud_resource_uid) in " +
 		"SecretsIAMGraphProjectionHandler.checkEndpointReadiness, which a single-keyspace " +
 		"payload-derived CTE row cannot express",
-	"aws_cloud_image_materialization": "waits on cloud_resource_uid/canonical_nodes_committed " +
-		"via AWSCloudImageMaterializationHandler.sourceNodesReady, the same phase and keyspace " +
-		"aws_relationship_materialization gates on at claim time",
 	// #6184: waits on cross_repo_evidence/backward_evidence_committed via
 	// CrossRepoRelationshipHandler.Resolve before resolving or activating.
 	// No claim-time row names that keyspace yet; adding one changes
