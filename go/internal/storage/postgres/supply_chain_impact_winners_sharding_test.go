@@ -114,6 +114,9 @@ func ExplainWinnersShardPipelineForTest(ctx context.Context, rawDB *sql.DB, shar
 	if err != nil {
 		return plans, fmt.Errorf("explain staging collapse: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, `ANALYZE supply_chain_impact_winners_dirty_log`); err != nil {
+		return plans, fmt.Errorf("analyze dirty_log before admit explain: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, createWinnersKeyedConsumedSQL); err != nil {
 		return plans, fmt.Errorf("create consumed: %w", err)
 	}

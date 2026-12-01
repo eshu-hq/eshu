@@ -45,6 +45,11 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyedShard(
 	if !ok {
 		return none, fmt.Errorf("supply chain impact winners database must support transactions")
 	}
+	if ready, err := s.reconcileWinnersShardCutoverIfNeeded(ctx, beginner, shardCount); err != nil {
+		return none, err
+	} else if !ready {
+		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, ShardID: shardID, ShardCount: shardCount}, nil
+	}
 	if err := s.fanOutWinnersStagingScopeIfNeeded(ctx, beginner, shardCount); err != nil {
 		return none, err
 	}
@@ -64,7 +69,11 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyedShard(
 		return err
 	})
 	if tx != nil {
-		defer func() { _ = tx.Rollback() }()
+		defer func() {
+			if tx != nil {
+				_ = tx.Rollback()
+			}
+		}()
 	}
 	if err != nil {
 		return none, err
@@ -136,12 +145,12 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyedShard(
 			s.Instruments.RecordSupplyChainImpactWinnersFullSweepPrefold(ctx)
 		case capped:
 			// Never upgrade the shared resweep lock to exclusive in-tx; roll back
-			// and let the exclusive sweep-start path run cleanly on shard 0.
+			// and re-acquire the exclusive resweep lock to start or join the full sweep.
 			if err := tx.Rollback(); err != nil {
 				return none, fmt.Errorf("roll back over-cap shard %d tick before full sweep: %w", shardID, err)
 			}
 			tx = nil
-			return s.startKeyedCapSweepExclusive(ctx, beginner, tickStamp)
+			return s.startKeyedCapSweepExclusive(ctx, beginner, shardID, shardCount)
 		}
 	}
 	globalWatermark, err := readWinnersOptionalGlobalWatermark(ctx, tx)
@@ -150,7 +159,7 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyedShard(
 	}
 	result.Watermark = globalWatermark
 	wakeCtx, deferredRequeues := deferWakeRequeues(ctx)
-	if !globalWatermark.IsZero() && (prevGlobal.IsZero() || globalWatermark.After(prevGlobal)) {
+	if !globalWatermark.IsZero() && (shardID == 0 || prevGlobal.IsZero() || globalWatermark.After(prevGlobal)) {
 		if err := s.wakeWinnersWaits(wakeCtx, tx, globalWatermark); err != nil {
 			return none, err
 		}
@@ -227,34 +236,11 @@ func (s SupplyChainImpactWinnersStore) shardTickSweepExclusion(
 		if err := tx.Rollback(); err != nil {
 			return supplychaincore.SupplyChainImpactWinnersResweep{}, true, fmt.Errorf("roll back shard 0 before running full sweep: %w", err)
 		}
-		res, err := s.sweepWinnersFull(ctx, keyedCapSweepRequest)
+		res, err := s.WithShardCount(shardCount).sweepWinnersFull(ctx, keyedCapSweepRequest)
 		return res, true, err
 	default:
 		return supplychaincore.SupplyChainImpactWinnersResweep{}, false, nil
 	}
-}
-
-func (s SupplyChainImpactWinnersStore) startKeyedCapSweepExclusive(
-	ctx context.Context,
-	beginner db.Beginner,
-	tickStamp time.Time,
-) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
-	tx, err := beginner.Begin(ctx)
-	if err != nil {
-		return supplychaincore.SupplyChainImpactWinnersResweep{}, fmt.Errorf("begin exclusive keyed-cap sweep start: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := s.pinResweepStatementTimeout(ctx, tx); err != nil {
-		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
-	}
-	claimed, err := claimSupplyChainImpactWinnersResweep(ctx, tx)
-	if err != nil {
-		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
-	}
-	if !claimed {
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true}, nil
-	}
-	return s.startKeyedCapSweep(ctx, tx, tickStamp)
 }
 
 func collapseWinnersStagingShardFact(

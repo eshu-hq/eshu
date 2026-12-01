@@ -60,11 +60,16 @@ WITH locked AS (
     ORDER BY ` + winnersDirtyKeyOrderClause("d") + `
     FOR UPDATE OF d
 ),
-deleted AS (
+deleted_all AS (
     DELETE FROM supply_chain_impact_winners_dirty_log AS d
     USING locked AS l
     WHERE d.seq = l.seq
-    RETURNING d.source, d.dirty_version, d.kind, d.captured_at, d.advisory_id, d.scope_id
+    RETURNING d.shard_id, d.source, d.dirty_version, d.kind, d.captured_at, d.advisory_id, d.scope_id
+),
+deleted AS (
+    SELECT source, dirty_version, kind, captured_at, advisory_id, scope_id
+    FROM deleted_all
+    WHERE shard_id = 0
 )` + winnersDirtyTallyCTEs + `
 SELECT source, sum(dirty_version)::bigint FROM deleted GROUP BY source
 `

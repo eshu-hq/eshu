@@ -73,16 +73,22 @@ WHERE singleton = 1 AND shard_id = $1::smallint
 // exclusive lock held by full sweeps, K=1 ticks, and audits) together with the
 // exclusive per-shard advisory lock for $1 (#11940).
 const tryClaimSupplyChainImpactWinnersShardSQL = `
-SELECT pg_try_advisory_xact_lock_shared(hashtext('supply_chain_impact_winners'), hashtext('resweep'))
-   AND pg_try_advisory_xact_lock(hashtext('winners_shard'), $1::integer)
+SELECT CASE
+    WHEN pg_try_advisory_xact_lock_shared(hashtext('supply_chain_impact_winners'), hashtext('resweep'))
+    THEN pg_try_advisory_xact_lock(hashtext('winners_shard'), $1::integer)
+    ELSE false
+END
 `
 
 // tryClaimSupplyChainImpactWinnersScopeFanoutSQL serializes scope-mark fan-out
 // from dirty_staging into dirty_log across shards while staying mutually
 // exclusive with exclusive full sweeps (#11940).
 const tryClaimSupplyChainImpactWinnersScopeFanoutSQL = `
-SELECT pg_try_advisory_xact_lock_shared(hashtext('supply_chain_impact_winners'), hashtext('resweep'))
-   AND pg_try_advisory_xact_lock(hashtext('winners_shard'), -1)
+SELECT CASE
+    WHEN pg_try_advisory_xact_lock_shared(hashtext('supply_chain_impact_winners'), hashtext('resweep'))
+    THEN pg_try_advisory_xact_lock(hashtext('winners_shard'), -1)
+    ELSE false
+END
 `
 
 // hasWinnersStagingScopeMarksSQL probes the partial scope staging index
@@ -173,7 +179,8 @@ WITH staged AS (` + collapseWinnersStagingShardFactSelectSQL + `),
 merged AS (
     INSERT INTO supply_chain_impact_winners_dirty_log
         (shard_id, kind, source, package_id, repository_id, subject_digest, c0, advisory_id, captured_at, dirty_version)
-    SELECT $1::smallint, 'fact', first_source, package_id, repository_id, subject_digest, c0, advisory_id, first_mark, marks
+    SELECT eshu_supply_chain_impact_winners_shard(package_id, repository_id, subject_digest, c0, advisory_id),
+           'fact', first_source, package_id, repository_id, subject_digest, c0, advisory_id, first_mark, marks
     FROM staged
     ORDER BY package_id, repository_id, subject_digest, c0, advisory_id
     ON CONFLICT (package_id, repository_id, subject_digest, c0, advisory_id) WHERE kind = 'fact'
@@ -272,7 +279,7 @@ deleted AS (
     WHERE d.seq = l.seq
     RETURNING d.shard_id, d.source, d.dirty_version, d.kind, d.captured_at, d.advisory_id, d.scope_id
 )` + winnersDirtyTallyShardedCTEs + `
-SELECT source, sum(dirty_version)::bigint FROM deleted GROUP BY source
+SELECT source, sum(dirty_version)::bigint FROM deleted WHERE kind = 'fact' OR shard_id = 0 GROUP BY source
 `
 
 // selectWinnersShardResidualSQL reads shard $1's dirty_log residual, shard
@@ -305,69 +312,114 @@ SELECT log_res.c, log_res.m,
 FROM log_res, scope_res
 `
 
-// applyWinnersKeyedShardStampTail upserts shard $2's materialization row with
-// shard_count $3 and candidate watermark $1.
-const applyWinnersKeyedShardStampTail = `
-INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at)
-VALUES (1, $2::smallint, $3::smallint, $1)
-ON CONFLICT (singleton, shard_id) DO UPDATE SET
-    shard_count = EXCLUDED.shard_count,
-    materialized_at = GREATEST(supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at)
-RETURNING
-    (SELECT count(*) FROM changed WHERE is_new),
-    (SELECT count(*) FROM changed WHERE NOT is_new),
-    (SELECT count(*) FROM deleted),
-    (SELECT count(*) FROM winners_now) - (SELECT count(*) FROM changed),
-    (SELECT count(*) FROM winners_now) + (SELECT count(*) FROM deleted),
-    (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1 AND shard_id = $2::smallint)
+// collapseWinnersStagingScopeShardedSQL folds staged scope marks in [$1, $2]
+// into dirty_log across all shards 0..($3-1) for sharded full-sweep steps so
+// mid-sweep scope activations reach every shard (#11940).
+var collapseWinnersStagingScopeShardedSQL = `
+WITH staged AS (` + collapseWinnersStagingScopeSelectSQL + `),
+fanned AS (
+    SELECT gs.shard_id::smallint AS shard_id, s.first_source, s.scope_id, s.generation_id, s.first_mark, s.marks
+    FROM staged AS s
+    CROSS JOIN generate_series(0, $3::integer - 1) AS gs(shard_id)
+),
+merged AS (
+    INSERT INTO supply_chain_impact_winners_dirty_log
+        (shard_id, kind, source, scope_id, generation_id, captured_at, dirty_version)
+    SELECT shard_id, 'scope', first_source, scope_id, generation_id, first_mark, marks
+    FROM fanned
+    ORDER BY shard_id, scope_id, generation_id
+    ON CONFLICT (shard_id, scope_id, generation_id) WHERE kind = 'scope'
+    DO UPDATE SET
+        dirty_version = supply_chain_impact_winners_dirty_log.dirty_version + EXCLUDED.dirty_version,
+        captured_at = LEAST(supply_chain_impact_winners_dirty_log.captured_at, EXCLUDED.captured_at)
+    RETURNING 1
+),
+deleted AS (
+    DELETE FROM supply_chain_impact_winners_dirty_staging AS s
+    USING (SELECT unnest(seqs) AS seq FROM staged) AS u
+    WHERE s.seq = u.seq AND s.seq >= $1 AND s.seq <= $2
+    RETURNING 1
+)
+SELECT (SELECT count(*) FROM staged), (SELECT count(*) FROM deleted)
 `
 
-var (
-	applyWinnersKeyedShardSQL     = applyWinnersKeyedBodySQL + applyWinnersKeyedShardStampTail
-	applyWinnersKeyedTop1ShardSQL = applyWinnersKeyedTop1BodySQL + applyWinnersKeyedShardStampTail
+// needsWinnersShardCutoverSQL probes in ~0.01 ms whether a K=1 -> K=16 cutover
+// reconciliation is required before sharded ticks run (#11940). In steady-state
+// K=16 shard 0 carries shard_count = 16, short-circuiting both branches on a
+// single PK lookup.
+const needsWinnersShardCutoverSQL = `
+SELECT EXISTS (
+    SELECT 1 FROM supply_chain_impact_winners_materialization
+    WHERE singleton = 1 AND shard_id = 0 AND shard_count < $1::smallint
+) OR (
+    NOT EXISTS (SELECT 1 FROM supply_chain_impact_winners_materialization WHERE singleton = 1)
+    AND (
+        EXISTS (
+            SELECT 1 FROM supply_chain_impact_winners_dirty_log AS d
+            WHERE d.kind = 'scope' AND d.shard_id = 0
+              AND NOT EXISTS (
+                  SELECT 1 FROM supply_chain_impact_winners_dirty_log AS d2
+                  WHERE d2.kind = 'scope' AND d2.scope_id = d.scope_id AND d2.generation_id = d.generation_id AND d2.shard_id > 0
+              )
+        )
+        OR EXISTS (
+            SELECT 1 FROM supply_chain_impact_winners_dirty_log
+            WHERE kind = 'fact' AND shard_id = 0
+              AND shard_id <> eshu_supply_chain_impact_winners_shard(package_id, repository_id, subject_digest, c0, advisory_id)
+        )
+        OR EXISTS (
+            SELECT 1 FROM supply_chain_impact_winners_dirty_staging
+            WHERE kind = 'fact' AND shard_id = 0
+              AND shard_id <> eshu_supply_chain_impact_winners_shard(package_id, repository_id, subject_digest, c0, advisory_id)
+        )
+    )
 )
-
-// stampWinnersShardWatermarkSQL stamps an idle shard's watermark row ($1
-// candidate, $2 shard_id, $3 shard_count).
-// #nosec G101 -- SQL statement text, not a credential.
-const stampWinnersShardWatermarkSQL = `
-INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at)
-VALUES (1, $2::smallint, $3::smallint, $1)
-ON CONFLICT (singleton, shard_id) DO UPDATE SET
-    shard_count = EXCLUDED.shard_count,
-    materialized_at = GREATEST(supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at)
-RETURNING (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1 AND shard_id = $2::smallint)
 `
 
-// stampWinnersFullWatermarkShardedSQL stamps all active shards 0..($2-1) on a
-// full resweep or full-sweep final commit and removes any excess shard rows if
-// shard_count was scaled down (#11940).
-// #nosec G101 -- SQL watermark upsert; fully-parameterized statement with no credential literal.
-const stampWinnersFullWatermarkShardedSQL = `
-WITH stamp AS (
-    SELECT LEAST($1::timestamptz, (
-        SELECT min(r.captured_at) - interval '1 microsecond'
-        FROM (
-            SELECT min(captured_at) AS captured_at FROM supply_chain_impact_winners_dirty_log
-            UNION ALL
-            SELECT min(captured_at) FROM supply_chain_impact_winners_dirty_staging
-        ) AS r
-    )) AS at
-),
-pruned AS (
-    DELETE FROM supply_chain_impact_winners_materialization
-    WHERE singleton = 1 AND shard_id >= $2::smallint
-),
-upserted AS (
-    INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at)
-    SELECT 1, gs.shard_id::smallint, $2::smallint, stamp.at
-    FROM generate_series(0, $2::integer - 1) AS gs(shard_id), stamp
-    ON CONFLICT (singleton, shard_id) DO UPDATE SET
-        shard_count = EXCLUDED.shard_count,
-        materialized_at = GREATEST(supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at)
-    RETURNING materialized_at
+const cloneWinnersShardWatermarkCutoverSQL = `
+WITH base AS (
+    SELECT materialized_at, contract_version, contract_hash
+    FROM supply_chain_impact_winners_materialization
+    WHERE singleton = 1 AND shard_id = 0 AND shard_count < $1::smallint
 )
-SELECT min(materialized_at) FROM upserted
+INSERT INTO supply_chain_impact_winners_materialization
+    (singleton, shard_id, shard_count, materialized_at, contract_version, contract_hash)
+SELECT 1, gs.shard_id::smallint, $1::smallint, base.materialized_at, base.contract_version, base.contract_hash
+FROM base
+CROSS JOIN generate_series(0, $1::integer - 1) AS gs(shard_id)
+ON CONFLICT (singleton, shard_id) DO UPDATE SET
+    shard_count = EXCLUDED.shard_count,
+    materialized_at = GREATEST(supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at),
+    contract_version = COALESCE(supply_chain_impact_winners_materialization.contract_version, EXCLUDED.contract_version),
+    contract_hash = COALESCE(supply_chain_impact_winners_materialization.contract_hash, EXCLUDED.contract_hash)
+`
+
+const fanOutWinnersDirtyLogScopeCutoverSQL = `
+INSERT INTO supply_chain_impact_winners_dirty_log
+    (shard_id, kind, source, scope_id, generation_id, captured_at, dirty_version)
+SELECT gs.shard_id::smallint, 'scope', d.source, d.scope_id, d.generation_id, d.captured_at, d.dirty_version
+FROM supply_chain_impact_winners_dirty_log AS d
+CROSS JOIN generate_series(1, $1::integer - 1) AS gs(shard_id)
+WHERE d.kind = 'scope' AND d.shard_id = 0
+ORDER BY gs.shard_id, d.scope_id, d.generation_id
+ON CONFLICT (shard_id, scope_id, generation_id) WHERE kind = 'scope'
+DO UPDATE SET
+    dirty_version = GREATEST(supply_chain_impact_winners_dirty_log.dirty_version, EXCLUDED.dirty_version),
+    captured_at = LEAST(supply_chain_impact_winners_dirty_log.captured_at, EXCLUDED.captured_at)
+`
+
+const rehashWinnersDirtyStagingFactCutoverSQL = `
+UPDATE supply_chain_impact_winners_dirty_staging
+SET shard_id = eshu_supply_chain_impact_winners_shard(package_id, repository_id, subject_digest, c0, advisory_id)
+WHERE kind = 'fact'
+  AND shard_id <> eshu_supply_chain_impact_winners_shard(package_id, repository_id, subject_digest, c0, advisory_id)
+`
+
+const rehashWinnersDirtyLogFactCutoverSQL = `
+UPDATE supply_chain_impact_winners_dirty_log
+SET shard_id = eshu_supply_chain_impact_winners_shard(package_id, repository_id, subject_digest, c0, advisory_id)
+WHERE kind = 'fact'
+  AND shard_id <> eshu_supply_chain_impact_winners_shard(package_id, repository_id, subject_digest, c0, advisory_id)
 `
 
 func claimSupplyChainImpactWinnersShard(ctx context.Context, tx db.Transaction, shardID int) (bool, error) {

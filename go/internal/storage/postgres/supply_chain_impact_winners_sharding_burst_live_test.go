@@ -14,6 +14,7 @@ import (
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 )
 
 const shardedWinnersCompareCols = `canonical_key, winner_fact_id, winner_scope_id, finding_id, priority_score,
@@ -232,4 +233,96 @@ func TestSupplyChainImpactWinnersResweepShardedBurstAndExplainLive(t *testing.T)
 	}
 	assertExceptAllZeroVsRecompute(t, h1.ctx, h1.db, h1.store, "burst K=1 vs recompute")
 	assertExceptAllZeroVsRecompute(t, h16.ctx, h16.db, h16.store, "burst K=16 vs recompute")
+}
+
+// TestSupplyChainImpactWinnersResweepShardedScopeMetricsNoInflationLive proves F6:
+// a fanned-out NVD scope activation under K=16 reports ScopeMarks=1,
+// NVDScopeRowsPerHour=1 (before and after drain), and TriggerCaptured.Activation=1
+// (never 16x inflated) across both sharded keyed drains and bounded full sweeps.
+func TestSupplyChainImpactWinnersResweepShardedScopeMetricsNoInflationLive(t *testing.T) {
+	h := newKeyedHarness(t, "#11940 F6 zero 16x scope-mark/NVD inflation")
+	const nvdScope = "vuln-intel://nvd/11940-f6"
+	h.seedScope(nvdScope, nvdScope+"/g1")
+	h.exec(`INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at, updated_at)
+VALUES ($1, $2, $3, $3)
+ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_version, completed_at = EXCLUDED.completed_at, updated_at = EXCLUDED.updated_at`,
+		postgres.SupplyChainImpactSupportsBackfillMarker, postgres.SupplyChainImpactSupportsContractVersion, keyedNow)
+	shardStore := h.store.WithShardCount(postgres.SupplyChainImpactWinnersShardCount)
+	if got, err := shardStore.ResweepWinners(h.ctx); err != nil || got.Skipped {
+		t.Fatalf("seed K=16 baseline = %+v, %v", got, err)
+	}
+	h.exec(`DELETE FROM supply_chain_impact_winners_dirty_tally`)
+
+	// Stage exactly one NVD scope activation (NULL -> g2) so the mark fans out to 0..15.
+	h.exec(`UPDATE ingestion_scopes SET active_generation_id = NULL WHERE scope_id = $1`, nvdScope)
+	h.exec(`UPDATE scope_generations SET status = 'superseded', superseded_at = now() WHERE scope_id = $1 AND generation_id = $2`, nvdScope, nvdScope+"/g1")
+	h.exec(`DELETE FROM supply_chain_impact_winners_dirty_staging`)
+	h.exec(`DELETE FROM supply_chain_impact_winners_dirty_log`)
+	h.exec(`DELETE FROM supply_chain_impact_winners_dirty_tally`)
+	h.addGeneration(nvdScope, nvdScope+"/g2", "pending")
+	h.write(nvdScope, nvdScope+"/g2", keyedFinding("CVE-2026-6001", "pkg:npm/f6-a", 10))
+	h.exec(`DELETE FROM supply_chain_impact_winners_dirty_staging WHERE kind = 'fact'`)
+	h.exec(`UPDATE scope_generations SET status = 'active', activated_at = now() WHERE scope_id = $1 AND generation_id = $2`, nvdScope, nvdScope+"/g2")
+	h.exec(`UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, nvdScope, nvdScope+"/g2")
+	// Fan out via shard 15 first (leaving shard 0's scope mark live in dirty_log).
+	res15, err := shardStore.ResweepWinnersKeyedShard(h.ctx, 15, postgres.SupplyChainImpactWinnersShardCount)
+	if err != nil || res15.Skipped {
+		t.Fatalf("shard 15 tick = %+v, %v", res15, err)
+	}
+
+	stats, err := shardStore.DirtyLogStats(h.ctx)
+	if err != nil {
+		t.Fatalf("DirtyLogStats: %v", err)
+	}
+	if stats.ScopeMarks != 1 {
+		t.Fatalf("DirtyLogStats.ScopeMarks = %d, want 1 (must not be 16x inflated)", stats.ScopeMarks)
+	}
+	sampler := vulnerabilitystore.NewNVDBaselineTripSampler(postgres.SQLDB{DB: h.db})
+	beforeSample, err := sampler.SampleNVDBaselineTrip(h.ctx, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("SampleNVDBaselineTrip before drain: %v", err)
+	}
+	if beforeSample.NVDScopeRowsPerHour != 1 {
+		t.Fatalf("NVDScopeRowsPerHour before drain = %d, want 1", beforeSample.NVDScopeRowsPerHour)
+	}
+
+	// Drain remaining shards 0..14 and sum TriggerCaptured.Activation across all 16 shards.
+	totalActivation := res15.TriggerCaptured.Activation
+	for s := 0; s < 15; s++ {
+		res, err := shardStore.ResweepWinnersKeyedShard(h.ctx, s, postgres.SupplyChainImpactWinnersShardCount)
+		if err != nil || res.Skipped {
+			t.Fatalf("shard %d tick = %+v, %v", s, res, err)
+		}
+		totalActivation += res.TriggerCaptured.Activation
+	}
+	if totalActivation != 1 {
+		t.Fatalf("sum TriggerCaptured.Activation across 16 shards = %d, want 1", totalActivation)
+	}
+	afterSample, err := sampler.SampleNVDBaselineTrip(h.ctx, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("SampleNVDBaselineTrip after drain: %v", err)
+	}
+	if afterSample.NVDScopeRowsPerHour != 1 {
+		t.Fatalf("NVDScopeRowsPerHour after drain = %d, want 1", afterSample.NVDScopeRowsPerHour)
+	}
+
+	// Also verify bounded full sweep draining a fanned-out 16-shard NVD scope flip (g2->g3 = 2 marks, not 32).
+	h.exec(`DELETE FROM supply_chain_impact_winners_dirty_tally`)
+	h.addGeneration(nvdScope, nvdScope+"/g3", "pending")
+	h.activate(nvdScope, nvdScope+"/g2", nvdScope+"/g3")
+	h.exec(`UPDATE supply_chain_impact_winners_materialization SET contract_version = 0 WHERE singleton = 1`)
+	fullRes, err := shardStore.ResweepWinnersUnlessCurrent(h.ctx)
+	if err != nil || fullRes.Skipped {
+		t.Fatalf("full sweep with fanned-out NVD scope mark = %+v, %v", fullRes, err)
+	}
+	if fullRes.TriggerCaptured.Activation != 2 {
+		t.Fatalf("full sweep TriggerCaptured.Activation = %d, want 2 (old+new gen, not 32)", fullRes.TriggerCaptured.Activation)
+	}
+	fullSample, err := sampler.SampleNVDBaselineTrip(h.ctx, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("SampleNVDBaselineTrip after full sweep: %v", err)
+	}
+	if fullSample.NVDScopeRowsPerHour != 2 {
+		t.Fatalf("NVDScopeRowsPerHour after full sweep = %d, want 2 (not 32)", fullSample.NVDScopeRowsPerHour)
+	}
 }

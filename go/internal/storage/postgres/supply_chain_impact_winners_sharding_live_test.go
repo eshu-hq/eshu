@@ -317,10 +317,11 @@ func TestSupplyChainImpactWinnersResweepShardedParityAndOverlaysLive(t *testing.
 
 // TestSupplyChainImpactWinnersResweepShardedConcurrencyLive runs 16 concurrent
 // shard workers alongside concurrent supports/fact writers, retractions, scope
-// activations, and a global watermark monotonicity observer under -race.
+// generation activations, operator suppression overlay flips, and a global
+// watermark monotonicity observer under -race (#11940).
 func TestSupplyChainImpactWinnersResweepShardedConcurrencyLive(t *testing.T) {
 	h := newKeyedHarness(t, "#11940 16-shard concurrency race proof")
-	h.db.SetMaxOpenConns(40)
+	h.db.SetMaxOpenConns(48)
 	h.db.SetMaxIdleConns(24)
 
 	const numScopes = 4
@@ -329,6 +330,9 @@ func TestSupplyChainImpactWinnersResweepShardedConcurrencyLive(t *testing.T) {
 		scopes[i] = fmt.Sprintf("vuln-intel://11940-race/s%d", i)
 		h.seedScope(scopes[i], scopes[i]+"/g1")
 	}
+	h.seedOperator("op-race-g0", "", map[string]map[string]any{
+		"op-init": {"cve_id": "CVE-2026-9999", "suppression_state": "accepted_risk", "repository_id": "repo-9805"},
+	})
 	// Seed initial K=16 watermarks so the monotonicity observer tracks live ticks.
 	if got, err := h.store.WithShardCount(postgres.SupplyChainImpactWinnersShardCount).ResweepWinners(h.ctx); err != nil || got.Skipped {
 		t.Fatalf("seed initial K=16 full resweep = %+v, %v", got, err)
@@ -343,6 +347,7 @@ func TestSupplyChainImpactWinnersResweepShardedConcurrencyLive(t *testing.T) {
 		errMu       sync.Mutex
 		errs        []error
 		ticksDone   atomic.Int64
+		activations atomic.Int64
 	)
 	recordErr := func(err error) {
 		if err == nil || errors.Is(err, context.Canceled) {
@@ -409,15 +414,25 @@ func TestSupplyChainImpactWinnersResweepShardedConcurrencyLive(t *testing.T) {
 		}
 	}()
 
-	// Launch 4 concurrent writers performing inserts, priority updates, and retractions.
+	// Launch 4 concurrent writers performing inserts, retractions, and scope
+	// generation activations while all 16 shard workers are draining.
 	for i := 0; i < numScopes; i++ {
 		writerWG.Add(1)
 		go func(idx int) {
 			defer writerWG.Done()
 			scope := scopes[idx]
-			gen := scope + "/g1"
-			for round := 0; round < 8; round++ {
-				n := 24 - (round%3)*4 // alternates expansion & retraction
+			activeGen := scope + "/g1"
+			for round := 0; round < 6; round++ {
+				targetGen := activeGen
+				flip := round%2 == 1
+				if flip {
+					targetGen = fmt.Sprintf("%s/g%d", scope, round+2)
+					if err := addPendingGenErr(h.ctx, h.db, scope, targetGen); err != nil {
+						recordErr(fmt.Errorf("add gen scope %d round %d: %w", idx, round, err))
+						return
+					}
+				}
+				n := 24 - (round%3)*4
 				findings := make([]supplychaincore.SupplyChainImpactFinding, 0, n)
 				for j := 0; j < n; j++ {
 					cve := fmt.Sprintf("CVE-2026-%04d", idx*16+j)
@@ -425,20 +440,47 @@ func TestSupplyChainImpactWinnersResweepShardedConcurrencyLive(t *testing.T) {
 					findings = append(findings, keyedFinding(cve, pkg, (round*5+j)%30+1))
 				}
 				if _, err := h.writer.WriteSupplyChainImpactFindings(h.ctx, supplychaincore.SupplyChainImpactWrite{
-					IntentID: fmt.Sprintf("intent-race-%d-%d", idx, round), ScopeID: scope, GenerationID: gen,
+					IntentID: fmt.Sprintf("intent-race-%d-%d", idx, round), ScopeID: scope, GenerationID: targetGen,
 					SourceSystem: "vulnerability_intelligence", Cause: "11940 concurrency proof",
 					Findings: findings, FencingToken: keyedFenceTokens.Add(1),
 				}); err != nil {
 					recordErr(fmt.Errorf("writer scope %d round %d: %w", idx, round, err))
 					return
 				}
+				if flip {
+					if err := activateScopeErr(h.ctx, h.db, scope, activeGen, targetGen, keyedNow); err != nil {
+						recordErr(fmt.Errorf("activate scope %d round %d: %w", idx, round, err))
+						return
+					}
+					activeGen = targetGen
+					activations.Add(1)
+				}
 			}
 		}(i)
 	}
 
+	// Concurrently flip operator suppression overlays on the main goroutine
+	// while all 16 shard workers and 4 writer/activator goroutines run.
+	prevOp := "op-race-g0"
+	for opRound := 1; opRound <= 4; opRound++ {
+		nextOp := fmt.Sprintf("op-race-g%d", opRound)
+		payloads := map[string]map[string]any{
+			"op-noise": {"cve_id": "CVE-2026-9999", "suppression_state": "accepted_risk", "repository_id": "repo-9805"},
+		}
+		if opRound%2 == 1 {
+			payloads["op-suppress"] = map[string]any{
+				"cve_id": "CVE-2026-0000", "package_id": "pkg:npm/race-0", "impact_status": "affected_exact",
+				"observed_version": "1.0.0", "repository_id": "repo-9805", "suppression_state": "accepted_risk",
+				"suppression": map[string]any{"expires_at": "2099-01-01T00:00:00Z"},
+			}
+		}
+		h.seedOperator(nextOp, prevOp, payloads)
+		prevOp = nextOp
+		time.Sleep(15 * time.Millisecond)
+	}
+
 	writerWG.Wait()
 	writersDone.Store(true)
-	// Final convergence drain to guarantee zero residual backlog.
 	drainAllShards(t, h, shardStore)
 	cancelWorkers()
 	workerWG.Wait()
@@ -446,9 +488,10 @@ func TestSupplyChainImpactWinnersResweepShardedConcurrencyLive(t *testing.T) {
 	if len(errs) > 0 {
 		t.Fatalf("concurrent 16-shard run recorded %d error(s), first: %v", len(errs), errs[0])
 	}
-	if ticksDone.Load() == 0 {
-		t.Fatal("expected non-zero shard ticks during concurrent run")
+	if ticksDone.Load() == 0 || activations.Load() == 0 {
+		t.Fatalf("expected non-zero ticks (%d) and activations (%d)", ticksDone.Load(), activations.Load())
 	}
-	assertExceptAllZeroVsRecompute(t, h.ctx, h.db, h.store, "16-shard concurrent burst + retractions")
-	t.Logf("16-shard concurrency proof passed: %d committed shard ticks, 0 errors, EXCEPT ALL = 0/0", ticksDone.Load())
+	assertExceptAllZeroVsRecompute(t, h.ctx, h.db, h.store, "16-shard concurrent burst + activations + operator flips")
+	t.Logf("16-shard concurrency proof passed: %d committed ticks, %d scope activations, 4 operator flips, 0 errors, EXCEPT ALL = 0/0",
+		ticksDone.Load(), activations.Load())
 }

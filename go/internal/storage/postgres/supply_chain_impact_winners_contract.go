@@ -276,12 +276,11 @@ var supplyChainImpactWinnersContractPins = map[int64]string{
 	// contract_version. The sweep start's prefold changes no pinned text.
 	// The winner select, rank and apply bodies are unchanged.
 	// Re-pinned under v9 for #11940 (hash-sharded canonical winners maintainer):
-	// applyWinnersKeyedStampTail and stampWinnersFullWatermarkSQL target the
-	// composite materialization PK (singleton, shard_id) and
-	// convertWinnersKeyedScopeRemainderSQL records deterministic shard_id; the
-	// winner select, rank, and write semantics are unchanged, proven byte-identical
-	// (EXCEPT ALL = 0/0 both directions between K=1 and K=16 on live PG 18).
-	9: "92947bfdd31af93d7a50b3a79a56f65837d685080a3121cce7bc37c8dc406c5a",
+	// applyWinnersKeyedStampTail/stampWinnersFullWatermarkSQL prune shard_id>0
+	// on K=1 rollback, deleteWinnersFullSweepScopeMarksSQL tallies shard_id=0
+	// once, and convertWinnersKeyedScopeRemainderSQL records shard_id; winner
+	// output is unchanged (EXCEPT ALL = 0/0 both directions between K=1 & K=16).
+	9: "e685472e2f2a3a94460e0002aa5a06935c6f365291ad8aec6e2f7f5fc3a5106e",
 }
 
 // supplyChainImpactWinnersContractStatements returns, in a fixed order, the

@@ -42,9 +42,10 @@ const winnersLegacyContractPin = "25e4d8910be1951ac76980f97de64e5d5f9b483e9151a4
 // (the tick expands pairs through new plain-column statements, skipped
 // above), so the reversed list loses exactly that member.
 // Re-pinned for #11940: applyWinnersKeyedStampTail targets the composite PK
-// (singleton, shard_id) and convertWinnersKeyedScopeRemainderSQL records
-// deterministic shard_id; winner output is byte-identical (EXCEPT ALL = 0/0).
-const winnersKeyedLegacyReversedPin = "0193b2fc7e518646f92c388e1c162a283621077b199328e155e5e41fa941ad87"
+// (singleton, shard_id) and prunes shard_id>0 on K=1 rollback, and
+// convertWinnersKeyedScopeRemainderSQL records deterministic shard_id; winner
+// output is byte-identical (EXCEPT ALL = 0/0).
+const winnersKeyedLegacyReversedPin = "6e79b86d59a9836b6de7999ee142e2d1c6d43d9659f5484c569cbfe4be0add6e"
 
 // TestWinnersMaintainerStatementsReadNoFactRecords proves every statement
 // the winners contract names reads the supports table and not fact_records:

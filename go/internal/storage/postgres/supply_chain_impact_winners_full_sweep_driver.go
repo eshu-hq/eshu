@@ -417,7 +417,7 @@ func (s SupplyChainImpactWinnersStore) startWinnersFullSweepStep(
 	reason string,
 ) (winnersFullSweepOutcome, error) {
 	var none winnersFullSweepOutcome
-	collapsed, err := collapseWinnersStaging(ctx, tx, int64(s.StagingCollapseMaxRows))
+	collapsed, err := collapseWinnersStagingForShards(ctx, tx, int64(s.StagingCollapseMaxRows), s.effectiveShardCount())
 	if err != nil {
 		return none, err
 	}

@@ -470,7 +470,7 @@ const countWinnersKeyedIdentsSQL = `SELECT count(*) FROM ` + winnersKeyedIdentsT
 var selectWinnersDirtyLogStatsSQL = winnersStagingHeadCTE + `
 SELECT l.c, l.m, l.s, ` + winnersStagingResidualColumns + `,
        clock_timestamp()
-FROM (SELECT count(*) AS c, min(captured_at) AS m, count(*) FILTER (WHERE kind = 'scope') AS s
+FROM (SELECT count(*) AS c, min(captured_at) AS m, count(*) FILTER (WHERE kind = 'scope' AND shard_id = 0) AS s
       FROM supply_chain_impact_winners_dirty_log) AS l
 `
 
