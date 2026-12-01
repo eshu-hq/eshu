@@ -10,6 +10,5 @@ incident/sql
 incident/store
 kubernetes
 package/registry
-search/unscoped
 secrets
 service
