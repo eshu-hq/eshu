@@ -108,7 +108,8 @@ func TestContextWorkflowSeededProbeReachesTheExplanationRead(t *testing.T) {
 // read_table:container_image_identity_supports on this drive. That read
 // is the supply-chain identity evidence the story attaches, declared on
 // the supply_chain.container_image_identities capabilities; its
-// attribution to this capability is tracked separately from this pair, so
+// attribution to this capability is dispositioned by the final root
+// census slice of #11212, separately from this pair, so
 // the remaining-undeclared check confines what is left to that one token:
 // a new answering read on this route fails here until it is declared or
 // dispositioned.
