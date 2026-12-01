@@ -2,7 +2,6 @@
 # "." is the root package). Own a package in audit_test.go and delete its line; the list may only shrink (censusWaiverCeiling).
 .
 admin/store
-codemodel
 codequery/deadcode
 iac
 incident/sql
