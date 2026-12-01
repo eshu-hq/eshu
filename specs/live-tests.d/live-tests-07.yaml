@@ -997,6 +997,16 @@ tests:
     class: dedicated_ci
     reason: "#9805/#9975: reducer-contention enrolled 1 named Go test(s) via the WinnersKeyedStream alternation in the -run filter of .github/workflows/reducer-contention-gate.yml; local run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
+  - file: go/internal/storage/postgres/supply_chain_impact_winners_sharding_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11940: reducer-contention covers 5 named Go test(s) via the WinnersResweep alternation in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
+    runner: reducer-contention
+  - file: go/internal/storage/postgres/supply_chain_impact_winners_sharding_burst_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11940: reducer-contention covers 1 named Go test via the WinnersResweep alternation in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed (smoke corpus in CI; 14k burst measured)"
+    runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_winners_write_on_change_live_test.go
     tag: ~
     class: dedicated_ci

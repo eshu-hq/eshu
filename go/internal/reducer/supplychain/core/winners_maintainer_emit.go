@@ -97,6 +97,12 @@ func (m SupplyChainImpactWinnersMaintainer) emitResweep(
 		attribute.Int64("scope_pairs_deferred", r.ScopePairsDeferred),
 		attribute.Int64("scope_rows_expanded", r.ScopeRowsExpanded),
 	)
+	if r.ShardCount > 1 {
+		span.SetAttributes(
+			attribute.Int("shard_id", r.ShardID),
+			attribute.Int("shard_count", r.ShardCount),
+		)
+	}
 	// watermarkAge is -1 when the table had never been swept: there was no
 	// watermark to age.
 	watermarkAge := -1.0
@@ -129,7 +135,7 @@ func (m SupplyChainImpactWinnersMaintainer) emitResweep(
 	if m.Logger == nil {
 		return
 	}
-	m.Logger.InfoContext(ctx, "supply chain impact winners resweep committed",
+	logAttrs := []any{
 		slog.String("path", path),
 		slog.Int64("identifiers", r.Identifiers),
 		slog.Int64("keys", r.Keys),
@@ -153,5 +159,12 @@ func (m SupplyChainImpactWinnersMaintainer) emitResweep(
 		slog.Int64("scope_pairs_expanded", r.ScopePairsExpanded),
 		slog.Int64("scope_pairs_deferred", r.ScopePairsDeferred),
 		slog.Int64("scope_rows_expanded", r.ScopeRowsExpanded),
-	)
+	}
+	if r.ShardCount > 1 {
+		logAttrs = append(logAttrs,
+			slog.Int("shard_id", r.ShardID),
+			slog.Int("shard_count", r.ShardCount),
+		)
+	}
+	m.Logger.InfoContext(ctx, "supply chain impact winners resweep committed", logAttrs...)
 }

@@ -28,10 +28,9 @@ const (
 	baseCVEIDsQueryDigest   = "4ddd8b647ea5604443de05b555bfc4e514d415cc6d67c8ebde5d4b32f71c3d50"
 	baseGroupIDsQueryDigest = "c9b079f3198ea4933c820e54c2f36820871258c158c5da9346df5c40b294d504"
 	// baseRetractStagingTailDigest is the digest of both retraction statements from the
-	// dirty staging CTE to the end, with the key record removed, as they stood when the
-	// retraction tombstoned fact rows (origin/main 4c547ccff7 plus PR-C1). PR-C2 i changed
-	// only what feeds that tail, so the tail must still hash to it.
-	baseRetractStagingTailDigest = "c306941c58fae0bbef972065ee55a1efb4d31c7b2c0cd452a6b69d1e004bc4ca"
+	// dirty staging CTE to the end, with the key record removed. Updated for #11940
+	// to include deterministic shard_id computed by eshu_supply_chain_impact_winners_shard.
+	baseRetractStagingTailDigest = "a50baa2af8dd30e3a92c7c7cd786d0c4a5926f76de58d28c0c45bae3666d83ff"
 )
 
 // TestRetractionStatementsKeepTheStagingTailAndGainTheKeyFill proves both

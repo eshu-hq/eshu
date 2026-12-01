@@ -45,9 +45,9 @@ func (winnersWatermarkTestCause) FailureClass() string {
 func seedWinnersWatermark(t *testing.T, ctx context.Context, db *sql.DB, at time.Time) {
 	t.Helper()
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO supply_chain_impact_winners_materialization (singleton, materialized_at)
-VALUES (1, $1)
-ON CONFLICT (singleton) DO UPDATE SET materialized_at = EXCLUDED.materialized_at`, at); err != nil {
+INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at)
+VALUES (1, 0, 1, $1)
+ON CONFLICT (singleton, shard_id) DO UPDATE SET shard_count = 1, materialized_at = EXCLUDED.materialized_at`, at); err != nil {
 		t.Fatalf("seed winners watermark: %v", err)
 	}
 }

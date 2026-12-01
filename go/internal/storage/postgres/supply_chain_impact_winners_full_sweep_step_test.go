@@ -433,7 +433,7 @@ func TestWinnersSupportsGateFullNeededIsDischargedByTheLastSweep(t *testing.T) {
 	}
 	gate := strings.Join(strings.Fields(selectSupplyChainImpactWinnersSupportsGateSQL), " ")
 	for _, want := range []string{
-		"> GREATEST( COALESCE( (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1)",
+		"> GREATEST( COALESCE( (SELECT MIN(m.materialized_at) FROM supply_chain_impact_winners_materialization AS m WHERE m.singleton = 1",
 		"(SELECT last_full_s_start FROM " + winnersFullSweepTable + " WHERE singleton = 1), '-infinity'::timestamptz)) AS full_needed",
 	} {
 		if !strings.Contains(gate, want) {

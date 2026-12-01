@@ -103,13 +103,13 @@ func TestRebuildSupplyChainImpactWinnersChunkedReconcile(t *testing.T) {
 	for _, want := range []string{
 		// Unconditional watermark stamp is the final statement so it stamps even
 		// a zero-winner resweep.
-		"INSERT INTO supply_chain_impact_winners_materialization (singleton, materialized_at)",
+		"INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at)",
 		// #11117: the stamp is capped under the residual marks the walk
 		// still sees and never regresses the watermark.
-		"VALUES (1, LEAST($1::timestamptz, (",
+		"VALUES (1, 0, 1, LEAST($1::timestamptz, (",
 		"SELECT min(captured_at) AS captured_at FROM supply_chain_impact_winners_dirty_log",
 		"SELECT min(captured_at) FROM supply_chain_impact_winners_dirty_staging",
-		"ON CONFLICT (singleton) DO UPDATE SET materialized_at = GREATEST(\n    supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at)",
+		"ON CONFLICT (singleton, shard_id) DO UPDATE SET\n    shard_count = 1,\n    materialized_at = GREATEST(\n    supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at)",
 	} {
 		if !strings.Contains(stampWinnersFullWatermarkSQL, want) {
 			t.Fatalf("full watermark stamp SQL missing %q:\n%s", want, stampWinnersFullWatermarkSQL)

@@ -388,8 +388,9 @@ ordered AS (
 ),
 upserted AS (
     INSERT INTO supply_chain_impact_winners_dirty_staging
-        (kind, source, package_id, repository_id, subject_digest, c0, advisory_id)
-    SELECT 'fact', 'fact_retract', package_id, repository_id, subject_digest, c0, advisory_id
+        (kind, source, package_id, repository_id, subject_digest, c0, advisory_id, shard_id)
+    SELECT 'fact', 'fact_retract', package_id, repository_id, subject_digest, c0, advisory_id,
+           eshu_supply_chain_impact_winners_shard(package_id, repository_id, subject_digest, c0, advisory_id)
     FROM ordered
     RETURNING 1
 )`

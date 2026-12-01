@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -466,4 +467,22 @@ func newReducerFactStore(
 		store = postgres.NewFactStoreWithIdentityCache(database, identityCache)
 	}
 	return store.WithInstruments(instruments).WithLogger(logger)
+}
+
+const supplyChainImpactWinnersShardsEnv = "ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_SHARDS"
+
+// loadSupplyChainImpactWinnersShards parses ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_SHARDS
+// ("1" default, or "16" for 16 independent hash-sharded workers, #11940).
+func loadSupplyChainImpactWinnersShards(getenv func(string) string) (int, error) {
+	if getenv == nil {
+		return 1, nil
+	}
+	switch raw := strings.TrimSpace(getenv(supplyChainImpactWinnersShardsEnv)); raw {
+	case "", "1":
+		return 1, nil
+	case "16":
+		return postgres.SupplyChainImpactWinnersShardCount, nil
+	default:
+		return 0, fmt.Errorf("%s=%q: want 1 or %d", supplyChainImpactWinnersShardsEnv, raw, postgres.SupplyChainImpactWinnersShardCount)
+	}
 }

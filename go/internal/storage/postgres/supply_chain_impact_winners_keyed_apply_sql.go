@@ -65,16 +65,18 @@ const winnersStoredIdentMatch = `(w.package_id, w.repository_id, w.subject_diges
 // keys counts over the changed, deleted, and winners_now CTEs. Both the
 // legacy and the TOP-1 apply end in this text.
 const applyWinnersKeyedStampTail = `
-INSERT INTO supply_chain_impact_winners_materialization (singleton, materialized_at)
-VALUES (1, $1)
-ON CONFLICT (singleton) DO UPDATE SET materialized_at = GREATEST(supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at)
+INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at)
+VALUES (1, 0, 1, $1)
+ON CONFLICT (singleton, shard_id) DO UPDATE SET
+    shard_count = 1,
+    materialized_at = GREATEST(supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at)
 RETURNING
     (SELECT count(*) FROM changed WHERE is_new),
     (SELECT count(*) FROM changed WHERE NOT is_new),
     (SELECT count(*) FROM deleted),
     (SELECT count(*) FROM winners_now) - (SELECT count(*) FROM changed),
     (SELECT count(*) FROM winners_now) + (SELECT count(*) FROM deleted),
-    (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1)
+    (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1 AND shard_id = 0)
 `
 
 var applyWinnersKeyedSQL = applyWinnersKeyedBodySQL + applyWinnersKeyedStampTail
@@ -139,8 +141,10 @@ var applyWinnersKeyedTop1BodySQL = winnersKeyedApplyBodySQLFor(winnersKeyedTop1S
 // caller pre-reads the replaced value (#11515).
 // #nosec G101 -- SQL statement text, not a credential.
 const stampWinnersWatermarkSQL = `
-INSERT INTO supply_chain_impact_winners_materialization (singleton, materialized_at)
-VALUES (1, $1)
-ON CONFLICT (singleton) DO UPDATE SET materialized_at = GREATEST(supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at)
-RETURNING (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1)
+INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at)
+VALUES (1, 0, 1, $1)
+ON CONFLICT (singleton, shard_id) DO UPDATE SET
+    shard_count = 1,
+    materialized_at = GREATEST(supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at)
+RETURNING (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1 AND shard_id = 0)
 `

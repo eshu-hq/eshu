@@ -111,7 +111,8 @@ WITH chunk_applied AS MATERIALIZED (
       ON (chunk.package_id, chunk.repository_id, chunk.subject_digest, chunk.c0, chunk.advisory_id)
        = (si.package_id, si.repository_id, si.subject_digest, si.c0, si.advisory_id)
 )
-SELECT 'fact', MIN(c.source), si.package_id, si.repository_id, si.subject_digest, si.c0, si.advisory_id, MIN(c.captured_at)
+SELECT 'fact', MIN(c.source), si.package_id, si.repository_id, si.subject_digest, si.c0, si.advisory_id, MIN(c.captured_at),
+       eshu_supply_chain_impact_winners_shard(si.package_id, si.repository_id, si.subject_digest, si.c0, si.advisory_id)
 FROM ` + winnersKeyedConsumedTable + ` AS c
 JOIN ` + winnersKeyedScopeIdentsTable + ` AS si
   ON si.scope_id = c.scope_id AND si.generation_id = c.generation_id
@@ -127,9 +128,10 @@ ORDER BY si.package_id, si.repository_id, si.subject_digest, si.c0, si.advisory_
 
 var convertWinnersKeyedScopeRemainderSQL = `
 INSERT INTO supply_chain_impact_winners_dirty_log
-    (kind, source, package_id, repository_id, subject_digest, c0, advisory_id, captured_at)` + convertWinnersKeyedScopeRemainderSelectSQL + `
+    (kind, source, package_id, repository_id, subject_digest, c0, advisory_id, captured_at, shard_id)` + convertWinnersKeyedScopeRemainderSelectSQL + `
 ON CONFLICT (package_id, repository_id, subject_digest, c0, advisory_id) WHERE kind = 'fact'
 DO UPDATE SET dirty_version = supply_chain_impact_winners_dirty_log.dirty_version + 1,
+    shard_id = EXCLUDED.shard_id,
     captured_at = LEAST(supply_chain_impact_winners_dirty_log.captured_at, EXCLUDED.captured_at)
 `
 

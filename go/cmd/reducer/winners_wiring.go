@@ -346,8 +346,7 @@ const (
 	advisoryCatalogRollupMaintainerEnabledEnv = "ESHU_ADVISORY_CATALOG_ROLLUP_MAINTAINER_ENABLED"
 )
 
-// loadReducerMaintenanceEnabled parses ESHU_REDUCER_MAINTENANCE_ENABLED
-// (default true). An unparsable value fails closed at startup.
+// loadReducerMaintenanceEnabled parses ESHU_REDUCER_MAINTENANCE_ENABLED (default true).
 func loadReducerMaintenanceEnabled(getenv func(string) string) (bool, error) {
 	if getenv == nil {
 		return true, nil
@@ -398,10 +397,8 @@ func validateReducerMaintenanceConfig(
 	case querycontract.ProfileLocalLightweight, querycontract.ProfileLocalAuthoritative, querycontract.ProfileLocalFullStack:
 		return nil
 	default:
-		return fmt.Errorf(
-			"%s=false requires %s to be set or an explicit local %s profile; unrestricted production reducers must run maintenance",
-			reducerMaintenanceEnabledEnv, reducerClaimDomainsEnv, queryProfileEnv,
-		)
+		return fmt.Errorf("%s=false requires %s to be set or an explicit local %s profile; unrestricted production reducers must run maintenance",
+			reducerMaintenanceEnabledEnv, reducerClaimDomainsEnv, queryProfileEnv)
 	}
 }
 
@@ -434,31 +431,37 @@ func supplyChainImpactWinnersMaintainerFor(
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-) *supplychaincore.SupplyChainImpactWinnersMaintainer {
+) (*supplychaincore.SupplyChainImpactWinnersMaintainer, error) {
 	if !loadSupplyChainImpactWinnersEnabled(getenv) {
 		if logger != nil {
 			logger.Warn(
 				"supply-chain impact winners maintainer disabled (ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED=false); supply-chain impact winners reconciliation and stale-access rebuild are stopped on this lane; at least one production reducer lane must keep ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED=true",
 			)
 		}
-		return nil
+		return nil, nil
 	}
+	shards, err := loadSupplyChainImpactWinnersShards(getenv)
+	if err != nil {
+		return nil, err
+	}
+	store := postgres.NewSupplyChainImpactWinnersStore(database).WithShardCount(shards)
 	return &supplychaincore.SupplyChainImpactWinnersMaintainer{
-		Rebuilder:       postgres.NewSupplyChainImpactWinnersStore(database),
-		WatermarkReader: postgres.NewSupplyChainImpactWinnersStore(database),
-		KeyedRebuilder:  postgres.NewSupplyChainImpactWinnersStore(database).WithInstruments(instruments),
-		Auditor:         postgres.NewSupplyChainImpactWinnersStore(database),
+		Rebuilder:       store,
+		WatermarkReader: store,
+		KeyedRebuilder:  store.WithInstruments(instruments),
+		Auditor:         store,
 		AuditInterval:   loadSupplyChainImpactWinnersAuditInterval(getenv),
 		AuditTickBudget: loadSupplyChainImpactWinnersAuditTickBudget(getenv),
-		DirtyLogReader:  postgres.NewSupplyChainImpactWinnersStore(database),
-		Contract:        postgres.NewSupplyChainImpactWinnersStore(database).WithInstruments(instruments).WithLogger(logger),
-		SupportsGate:    postgres.NewSupplyChainImpactWinnersStore(database),
+		DirtyLogReader:  store,
+		Contract:        store.WithInstruments(instruments).WithLogger(logger),
+		SupportsGate:    store,
 		LeaseManager:    leaseManager,
 		LeaseOwner:      defaultSupplyChainImpactWinnersLeaseOwner(),
+		ShardCount:      shards,
 		Logger:          logger,
 		Instruments:     instruments,
 		Tracer:          tracer,
-	}
+	}, nil
 }
 
 func advisoryCatalogRollupMaintainerFor(

@@ -132,6 +132,29 @@ type winnersScopePair struct{ scope, generation string }
 // is always bounded. It returns what the expansion did; the caller reports
 // it and treats any deferred pair as a bounded tick.
 func buildWinnersKeyedIdentsPhase(ctx context.Context, tx db.Transaction, scopeRows int64) (winnersScopeExpansion, error) {
+	return buildWinnersKeyedIdentsPhaseWith(ctx, tx, scopeRows, func(ctx context.Context, tx db.Transaction, pair winnersScopePair) (int64, error) {
+		res, err := tx.ExecContext(ctx, insertWinnersKeyedScopePairIdentsSQL, pair.scope, pair.generation)
+		if err != nil {
+			return 0, fmt.Errorf("expand supply chain impact winners keyed scope pair: %w", err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return 0, fmt.Errorf("count supply chain impact winners keyed scope pair rows: %w", err)
+		}
+		return n, nil
+	})
+}
+
+// buildWinnersKeyedIdentsPhaseWith runs the budgeted build_idents phase using
+// expandPair to populate winners_keyed_scope_idents for each admitted pair.
+// K=1 passes insertWinnersKeyedScopePairIdentsSQL; K=16 passes the
+// shard-filtered insertWinnersKeyedScopePairIdentsShardSQL (#11940).
+func buildWinnersKeyedIdentsPhaseWith(
+	ctx context.Context,
+	tx db.Transaction,
+	scopeRows int64,
+	expandPair func(context.Context, db.Transaction, winnersScopePair) (int64, error),
+) (winnersScopeExpansion, error) {
 	var out winnersScopeExpansion
 	if scopeRows <= 0 {
 		scopeRows = defaultWinnersChunkMaxScopeRows
@@ -155,13 +178,9 @@ func buildWinnersKeyedIdentsPhase(ctx context.Context, tx db.Transaction, scopeR
 		if err := ctx.Err(); err != nil {
 			return out, fmt.Errorf("expand supply chain impact winners keyed scope pairs: %w", err)
 		}
-		res, err := tx.ExecContext(ctx, insertWinnersKeyedScopePairIdentsSQL, pair.scope, pair.generation)
+		n, err := expandPair(ctx, tx, pair)
 		if err != nil {
-			return out, fmt.Errorf("expand supply chain impact winners keyed scope pair: %w", err)
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return out, fmt.Errorf("count supply chain impact winners keyed scope pair rows: %w", err)
+			return out, err
 		}
 		out.pairsExpanded++
 		if n == 0 {

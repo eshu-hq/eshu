@@ -23,7 +23,8 @@ func TestWinnersSupportsGateEmbedsTheReadinessPredicateAndComparesDurableStamps(
 	}
 	for name, want := range map[string]string{
 		"marker completion stamp": "SELECT completed_at FROM supply_chain_impact_finding_supports_backfill WHERE marker_name = $1",
-		"winners watermark":       "SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1",
+		"winners watermark":       "SELECT MIN(m.materialized_at)",
+		"winners materialization": "FROM supply_chain_impact_winners_materialization AS m",
 		"never-built watermark":   "'-infinity'::timestamptz",
 		"gated on readiness":      "ready AND",
 	} {

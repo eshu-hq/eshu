@@ -275,7 +275,13 @@ var supplyChainImpactWinnersContractPins = map[int64]string{
 	// requires a bump, and the roll starts a new sweep with reason
 	// contract_version. The sweep start's prefold changes no pinned text.
 	// The winner select, rank and apply bodies are unchanged.
-	9: "f3f2504cd52d9c4acf1ebe508bfe5d6008fdd5bf2b32ebdfb0a0a41f4c6d2d11",
+	// Re-pinned under v9 for #11940 (hash-sharded canonical winners maintainer):
+	// applyWinnersKeyedStampTail and stampWinnersFullWatermarkSQL target the
+	// composite materialization PK (singleton, shard_id) and
+	// convertWinnersKeyedScopeRemainderSQL records deterministic shard_id; the
+	// winner select, rank, and write semantics are unchanged, proven byte-identical
+	// (EXCEPT ALL = 0/0 both directions between K=1 and K=16 on live PG 18).
+	9: "92947bfdd31af93d7a50b3a79a56f65837d685080a3121cce7bc37c8dc406c5a",
 }
 
 // supplyChainImpactWinnersContractStatements returns, in a fixed order, the
@@ -351,7 +357,7 @@ func verifyWinnersContractPin(version int64, statements []string, pins map[int64
 // maintainer's per-tick decision read, and the guarded full's re-read under
 // the resweep lock.
 const selectSupplyChainImpactWinnersContractSQL = `
-SELECT contract_version, contract_hash FROM supply_chain_impact_winners_materialization WHERE singleton = 1
+SELECT contract_version, contract_hash FROM supply_chain_impact_winners_materialization WHERE singleton = 1 AND shard_id = 0
 `
 
 // stampSupplyChainImpactWinnersContractSQL records the contract a full

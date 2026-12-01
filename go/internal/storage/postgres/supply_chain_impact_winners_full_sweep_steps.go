@@ -218,7 +218,7 @@ func (s SupplyChainImpactWinnersStore) finishWinnersFullSweepStep(
 	if err != nil {
 		return none, err
 	}
-	if err := runWinnersFullStamp(ctx, tx, sweep.SStart); err != nil {
+	if err := runWinnersFullStampForShards(ctx, tx, sweep.SStart, s.ShardCount); err != nil {
 		return none, err
 	}
 	if err := stampWinnersContract(ctx, tx); err != nil {

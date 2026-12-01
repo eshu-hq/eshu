@@ -462,9 +462,13 @@ import (
 // for the WITH RECURSIVE loose index scan holder reads. Count 406 is 404 plus
 // 380 and 381. 382_cross_scope_completion_semantic_targeting.sql (#11920) adds
 // semantic hash and targeted cross-scope completion columns (count 407).
+// 383-390 (#11940) add 16-shard winners maintenance: the deterministic 5-tuple
+// hash function, shard_id columns on staging/dirty_log/materialization, scanner
+// capture update, per-shard staging/dirty_log indexes, and the guarded
+// scope-key unique index redefinition. Count 415 is 407 plus 383..390.
 const (
-	goldenBootstrapDefinitionsDigest = "d028744f7474e97da80d3070d8c0b4aee22e67bff2ee055f7ec15b8281514d4a"
-	goldenBootstrapDefinitionsCount  = 407
+	goldenBootstrapDefinitionsDigest = "60b38a19f33be6087c9922a6b5ca3ff288a6bbeceabce9e4658367ca448e3bbb"
+	goldenBootstrapDefinitionsCount  = 415
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

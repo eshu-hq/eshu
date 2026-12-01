@@ -153,7 +153,7 @@ func TestCollapseWinnersStagingFactSQLPinsVersionArithmetic(t *testing.T) {
 		"array_agg(seq) AS seqs",
 		"ORDER BY package_id, repository_id, subject_digest, c0, advisory_id",
 		"ON CONFLICT (package_id, repository_id, subject_digest, c0, advisory_id) WHERE kind = 'fact'",
-		"DO UPDATE SET dirty_version = supply_chain_impact_winners_dirty_log.dirty_version + EXCLUDED.dirty_version",
+		"dirty_version = supply_chain_impact_winners_dirty_log.dirty_version + EXCLUDED.dirty_version",
 		"USING (SELECT unnest(seqs) AS seq FROM staged)",
 	} {
 		if !strings.Contains(collapseWinnersStagingFactSQL, want) {
@@ -176,7 +176,7 @@ func TestCollapseWinnersStagingScopeSQLIsTheScopeTwin(t *testing.T) {
 		"min(captured_at) AS first_mark",
 		"(array_agg(source ORDER BY seq))[1] AS first_source",
 		"ORDER BY scope_id, generation_id",
-		"ON CONFLICT (scope_id, generation_id) WHERE kind = 'scope'",
+		"ON CONFLICT (shard_id, scope_id, generation_id) WHERE kind = 'scope'",
 		"DO UPDATE SET dirty_version = supply_chain_impact_winners_dirty_log.dirty_version + EXCLUDED.dirty_version",
 		"USING (SELECT unnest(seqs) AS seq FROM staged) AS u",
 	} {

@@ -71,6 +71,7 @@ tallied AS (
     WHERE captured_at > clock_timestamp() - interval '2 hours'
       AND ((` + winnersNVDProxyRowPredicate + `) OR (` + winnersNVDScopeRowPredicate + `) OR (` + winnersGHSAProxyRowPredicate + `))
     GROUP BY 1
+    ORDER BY 1
     ON CONFLICT (bucket) DO UPDATE
     SET nvd_proxy_rows = t.nvd_proxy_rows + EXCLUDED.nvd_proxy_rows,
         nvd_scope_rows = t.nvd_scope_rows + EXCLUDED.nvd_scope_rows,
@@ -78,7 +79,12 @@ tallied AS (
 ),
 pruned AS (
     DELETE FROM supply_chain_impact_winners_dirty_tally
-    WHERE bucket < clock_timestamp() - interval '3 hours'
+    WHERE bucket IN (
+        SELECT bucket FROM supply_chain_impact_winners_dirty_tally
+        WHERE bucket < clock_timestamp() - interval '3 hours'
+        ORDER BY bucket
+        FOR UPDATE SKIP LOCKED
+    )
 )
 `
 

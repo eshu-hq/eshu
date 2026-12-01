@@ -33,7 +33,12 @@ SELECT gate.ready,
            '-infinity'::timestamptz)
          > GREATEST(
            COALESCE(
-             (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1),
+             (SELECT MIN(m.materialized_at)
+              FROM supply_chain_impact_winners_materialization AS m
+              WHERE m.singleton = 1
+                AND m.shard_id >= 0
+                AND m.shard_id < (SELECT MAX(shard_count) FROM supply_chain_impact_winners_materialization WHERE singleton = 1)
+              HAVING COUNT(*) = (SELECT MAX(shard_count) FROM supply_chain_impact_winners_materialization WHERE singleton = 1)),
              '-infinity'::timestamptz),
            COALESCE(
              (SELECT last_full_s_start FROM ` + winnersFullSweepTable + ` WHERE singleton = 1),

@@ -126,12 +126,15 @@ var collapseWinnersStagingFactSQL = `
 WITH staged AS (` + collapseWinnersStagingFactSelectSQL + `),
 merged AS (
     INSERT INTO supply_chain_impact_winners_dirty_log
-        (kind, source, package_id, repository_id, subject_digest, c0, advisory_id, captured_at, dirty_version)
-    SELECT 'fact', first_source, package_id, repository_id, subject_digest, c0, advisory_id, first_mark, marks
+        (shard_id, kind, source, package_id, repository_id, subject_digest, c0, advisory_id, captured_at, dirty_version)
+    SELECT eshu_supply_chain_impact_winners_shard(package_id, repository_id, subject_digest, c0, advisory_id),
+           'fact', first_source, package_id, repository_id, subject_digest, c0, advisory_id, first_mark, marks
     FROM staged
     ORDER BY package_id, repository_id, subject_digest, c0, advisory_id
     ON CONFLICT (package_id, repository_id, subject_digest, c0, advisory_id) WHERE kind = 'fact'
-    DO UPDATE SET dirty_version = supply_chain_impact_winners_dirty_log.dirty_version + EXCLUDED.dirty_version
+    DO UPDATE SET
+        dirty_version = supply_chain_impact_winners_dirty_log.dirty_version + EXCLUDED.dirty_version,
+        shard_id = EXCLUDED.shard_id
     RETURNING 1
 ),
 deleted AS (
@@ -163,11 +166,11 @@ var collapseWinnersStagingScopeSQL = `
 WITH staged AS (` + collapseWinnersStagingScopeSelectSQL + `),
 merged AS (
     INSERT INTO supply_chain_impact_winners_dirty_log
-        (kind, source, scope_id, generation_id, captured_at, dirty_version)
-    SELECT 'scope', first_source, scope_id, generation_id, first_mark, marks
+        (shard_id, kind, source, scope_id, generation_id, captured_at, dirty_version)
+    SELECT 0, 'scope', first_source, scope_id, generation_id, first_mark, marks
     FROM staged
     ORDER BY scope_id, generation_id
-    ON CONFLICT (scope_id, generation_id) WHERE kind = 'scope'
+    ON CONFLICT (shard_id, scope_id, generation_id) WHERE kind = 'scope'
     DO UPDATE SET dirty_version = supply_chain_impact_winners_dirty_log.dirty_version + EXCLUDED.dirty_version
     RETURNING 1
 ),

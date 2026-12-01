@@ -306,4 +306,16 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// Migration 382 (#11920) adds semantic hash and targeted cross-scope
 	// completion columns (metadata-only ADD COLUMN with fail-open defaults).
 	"cross_scope_completion_semantic_targeting",
+	// Migrations 383-390 (#11940) add 16-shard winners maintenance: the
+	// deterministic 5-tuple hash function, shard_id columns, scanner capture
+	// update, per-shard staging/dirty_log indexes, and the guarded scope-key
+	// unique index redefinition.
+	"supply_chain_impact_winners_sharding",
+	"supply_chain_impact_winners_scanner_sharding_capture",
+	"supply_chain_impact_winners_dirty_staging_shard_seq_idx",
+	"supply_chain_impact_winners_dirty_staging_shard_captured_at_idx",
+	"supply_chain_impact_winners_dirty_staging_scope_seq_idx",
+	"supply_chain_impact_winners_dirty_log_shard_captured_seq_idx",
+	"supply_chain_impact_winners_dirty_log_scope_shard_uniq_drop",
+	"supply_chain_impact_winners_dirty_log_scope_shard_uniq",
 }

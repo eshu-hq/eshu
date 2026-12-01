@@ -211,8 +211,21 @@ SELECT EXISTS (
     )
 ) OR (
     $1 = 'winners_watermark' AND $5 <> '' AND EXISTS (
-        SELECT 1 FROM supply_chain_impact_winners_materialization AS wm
-        WHERE wm.singleton = 1
+        SELECT 1
+        FROM (
+            SELECT MIN(m.materialized_at) AS materialized_at,
+                   COUNT(*) FILTER (WHERE m.shard_id >= 0 AND m.shard_id < t.k) AS present_shards,
+                   t.k AS expected_shards
+            FROM supply_chain_impact_winners_materialization AS m
+            CROSS JOIN (
+                SELECT MAX(shard_count) AS k
+                FROM supply_chain_impact_winners_materialization
+                WHERE singleton = 1
+            ) AS t
+            WHERE m.singleton = 1 AND t.k IS NOT NULL
+            GROUP BY t.k
+        ) AS wm
+        WHERE wm.present_shards = wm.expected_shards
           -- >=, not >: the handler proceeds when the watermark reaches the
           -- bound (!watermark.Before(required)), and the in-tx wake aligns
           -- the woken row's cycle start to the covering stamp, so the

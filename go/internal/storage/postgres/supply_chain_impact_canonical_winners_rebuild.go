@@ -118,10 +118,10 @@ SELECT pg_try_advisory_xact_lock(hashtext('supply_chain_impact_winners'), hashte
 // COMMITTED (#11117). It must be the transaction's first statement.
 const pinWinnersFullReadCommittedSQL = `SET TRANSACTION ISOLATION LEVEL READ COMMITTED`
 
-// selectSupplyChainImpactWinnersWatermarkSQL reads the singleton watermark row.
-const selectSupplyChainImpactWinnersWatermarkSQL = `
-SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1
-`
+// selectSupplyChainImpactWinnersWatermarkSQL reads the global read watermark
+// across all active shards (MIN(materialized_at) when all active shards are
+// present; zero rows when empty or any shard is missing).
+const selectSupplyChainImpactWinnersWatermarkSQL = selectWinnersGlobalWatermarkSQL
 
 // SupplyChainImpactWinnersStore maintains the supply_chain_impact_canonical_winners
 // read model from the active impact facts.
@@ -181,6 +181,10 @@ type SupplyChainImpactWinnersStore struct {
 	// budgets 1, 7, 50 and 1000. A batch that aborts on statement_timeout or
 	// the step deadline halves either budget, down to the floor.
 	FullSweepCopies int64
+	// ShardCount is the active winners shard count (1 or 16, #11940). Zero or
+	// one keeps the single-shard materialization row; 16 stamps all 16 shard
+	// rows on full sweeps so readers see the full sharded watermark.
+	ShardCount int
 	// Instruments records the wall time of each phase of a keyed tick (#9975).
 	// Nil records nothing and changes no statement.
 	Instruments *telemetry.Instruments
@@ -193,6 +197,13 @@ type SupplyChainImpactWinnersStore struct {
 // NewSupplyChainImpactWinnersStore wraps a DB handle for winner maintenance.
 func NewSupplyChainImpactWinnersStore(database db.Queryer) SupplyChainImpactWinnersStore {
 	return SupplyChainImpactWinnersStore{DB: database}
+}
+
+// WithShardCount returns the store configured with shardCount active shards
+// (#11940). It leaves the receiver unchanged.
+func (s SupplyChainImpactWinnersStore) WithShardCount(shardCount int) SupplyChainImpactWinnersStore {
+	s.ShardCount = shardCount
+	return s
 }
 
 // WithInstruments returns the store with the keyed tick's phase timers wired to
@@ -414,7 +425,7 @@ func (s SupplyChainImpactWinnersStore) runSupplyChainImpactWinnersRebuild(
 		return result, err
 	}
 	result.Inserted, result.Updated, result.Deleted, result.Unchanged = inserted, updated, deleted, unchanged
-	if err := runWinnersFullStamp(ctx, tx, stamp); err != nil {
+	if err := runWinnersFullStampForShards(ctx, tx, stamp, s.ShardCount); err != nil {
 		return result, err
 	}
 	result.PreviousWatermark = previous

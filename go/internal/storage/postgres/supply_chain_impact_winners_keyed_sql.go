@@ -111,11 +111,10 @@ const selectWinnersKeyedTickClockSQL = `
 SELECT clock_timestamp()
 `
 
-// selectWinnersWatermarkSQL reads the committed watermark: the exact value
-// the tick stamped, after GREATEST resolved it against the previous one.
-const selectWinnersWatermarkSQL = `
-SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1
-`
+// selectWinnersWatermarkSQL reads the committed global watermark across all
+// active shards (#11940): the exact value the tick stamped (K=1) or
+// MIN(materialized_at) across all K active shards (K=16).
+const selectWinnersWatermarkSQL = selectWinnersGlobalWatermarkSQL
 
 // winnersIdentExprs renders the five identifier columns over the
 // once-extracted record (#11120); the caller joins winnersDetoastFactLateral.
@@ -486,8 +485,9 @@ FROM (SELECT count(*) AS c, min(captured_at) AS m, count(*) FILTER (WHERE kind =
 // and no ON CONFLICT (no unique index on the hot path).
 const captureWinnersDirtyFactsSQL = `
 INSERT INTO supply_chain_impact_winners_dirty_staging
-    (kind, source, package_id, repository_id, subject_digest, c0, advisory_id)
-SELECT 'fact', 'fact_upsert', package_id, repository_id, subject_digest, c0, advisory_id
+    (kind, source, package_id, repository_id, subject_digest, c0, advisory_id, shard_id)
+SELECT 'fact', 'fact_upsert', package_id, repository_id, subject_digest, c0, advisory_id,
+       eshu_supply_chain_impact_winners_shard(package_id, repository_id, subject_digest, c0, advisory_id)
 FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])
      AS ident(package_id, repository_id, subject_digest, c0, advisory_id)
 `
