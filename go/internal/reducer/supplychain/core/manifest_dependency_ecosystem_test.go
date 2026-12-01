@@ -23,24 +23,11 @@ type manifestDependencyCall struct {
 
 type groupedManifestDependencyLoader struct {
 	*stubSupplyChainImpactFactLoader
-	seeds              []ScopedFindingPackage
 	calls              []manifestDependencyCall
 	resultsByEcosystem map[string][]facts.Envelope
 	refuseOnEcosystem  string
 	errOnEcosystem     string
 	errToReturn        error
-}
-
-func (l *groupedManifestDependencyLoader) ListScopedSupplyChainImpactFindingPackages(
-	_ context.Context, _, _ string, cveIDs []string,
-) ([]ScopedFindingPackage, error) {
-	var out []ScopedFindingPackage
-	for _, seed := range l.seeds {
-		if slices.Contains(cveIDs, seed.CVEID) {
-			out = append(out, seed)
-		}
-	}
-	return out, nil
 }
 
 func (l *groupedManifestDependencyLoader) ListActivePackageManifestDependencyFactsWithRefusals(
@@ -239,6 +226,45 @@ func TestLoadScopedPackageManifestDependencyFactsPreservesPerEcosystemSeeds(t *t
 	if !reflect.DeepEqual(loader.calls[3].packageNames, []string{"urllib3"}) {
 		t.Fatalf("pypi scoped names = %v, want [urllib3]", loader.calls[3].packageNames)
 	}
+
+	t.Run("advisory seed names survive nil filter envelopes", func(t *testing.T) {
+		t.Parallel()
+		advisoryEnvelopes := []facts.Envelope{
+			mavenOSVAffectedPackage(),
+			vulnerabilityAffectedPackageFact(
+				"affected-undici-seed", "CVE-2026-2004",
+				"npm://registry.npmjs.org/undici", "npm", "undici", "6.23.0", "6.23.1",
+			),
+		}
+		advisoryScoped, ok := seedScopedSupplyChainImpactScope(
+			advisoryEnvelopes, nil, []string{"CVE-2022-25647", "CVE-2026-2004"},
+		)
+		if !ok {
+			t.Fatal("seedScopedSupplyChainImpactScope() = false, want true")
+		}
+		advisoryLoader := &groupedManifestDependencyLoader{
+			stubSupplyChainImpactFactLoader: &stubSupplyChainImpactFactLoader{},
+			resultsByEcosystem:              map[string][]facts.Envelope{},
+		}
+		advisoryHandler := SupplyChainImpactHandler{FactLoader: advisoryLoader}
+		if _, refused, err := advisoryHandler.loadScopedPackageManifestDependencyFacts(
+			context.Background(), advisoryEnvelopes, nil, advisoryScoped,
+		); err != nil || refused {
+			t.Fatalf("loadScopedPackageManifestDependencyFacts() = (refused=%v, err=%v), want (false, nil)", refused, err)
+		}
+		if len(advisoryLoader.calls) != 2 {
+			t.Fatalf("loader calls = %d (%+v), want 2 (maven, npm)", len(advisoryLoader.calls), advisoryLoader.calls)
+		}
+		if !reflect.DeepEqual(advisoryLoader.calls[0].ecosystems, []string{"maven"}) ||
+			!slices.Contains(advisoryLoader.calls[0].packageNames, "com.google.code.gson:gson") ||
+			slices.Contains(advisoryLoader.calls[0].packageNames, "undici") {
+			t.Fatalf("maven call = %+v, want maven seed names without undici", advisoryLoader.calls[0])
+		}
+		if !reflect.DeepEqual(advisoryLoader.calls[1].ecosystems, []string{"npm"}) ||
+			!reflect.DeepEqual(advisoryLoader.calls[1].packageNames, []string{"undici"}) {
+			t.Fatalf("npm call = %+v, want [undici]", advisoryLoader.calls[1])
+		}
+	})
 }
 
 func TestLoadScopedPackageManifestDependencyFactsFoldsEmptyEcosystemSeedFallback(t *testing.T) {

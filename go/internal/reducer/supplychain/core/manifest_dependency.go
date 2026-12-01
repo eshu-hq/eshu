@@ -129,7 +129,13 @@ func (h SupplyChainImpactHandler) loadManifestDependencyBuckets(
 }
 
 func supplyChainImpactManifestDependencyNamesByEcosystem(envelopes []facts.Envelope) map[string]map[string]struct{} {
+	byEcosystem, _ := supplyChainImpactManifestDependencyParts(envelopes)
+	return byEcosystem
+}
+
+func supplyChainImpactManifestDependencyParts(envelopes []facts.Envelope) (map[string]map[string]struct{}, []string) {
 	byEcosystem := map[string]map[string]struct{}{}
+	var packageIDs []string
 	for _, envelope := range envelopes {
 		if envelope.IsTombstone {
 			continue
@@ -148,6 +154,7 @@ func supplyChainImpactManifestDependencyNamesByEcosystem(envelopes []facts.Envel
 			names = map[string]struct{}{}
 			byEcosystem[eco] = names
 		}
+		packageIDs = append(packageIDs, pkg.PackageID)
 		for _, name := range supplyChainAffectedPackageNameCandidates(pkg) {
 			for _, candidate := range correlation.PackageConsumptionNameCandidates(ecosystem, name) {
 				if trimmed := strings.TrimSpace(candidate); trimmed != "" {
@@ -156,7 +163,7 @@ func supplyChainImpactManifestDependencyNamesByEcosystem(envelopes []facts.Envel
 			}
 		}
 	}
-	return byEcosystem
+	return byEcosystem, packageIDs
 }
 
 func sortedManifestDependencyBuckets(byEcosystem map[string]map[string]struct{}) []supplyChainManifestDependencyBucket {
@@ -186,25 +193,13 @@ func sortedManifestDependencyBuckets(byEcosystem map[string]map[string]struct{})
 }
 
 func supplyChainImpactManifestDependencyFilter(envelopes []facts.Envelope) correlation.PackageManifestDependencyFactFilter {
-	var ecosystems []string
+	byEcosystem, packageIDs := supplyChainImpactManifestDependencyParts(envelopes)
+	ecosystems := make([]string, 0, len(byEcosystem))
 	var names []string
-	var packageIDs []string
-	for _, envelope := range envelopes {
-		if envelope.IsTombstone {
-			continue
-		}
-		pkg, ok := supplyChainImpactManifestDependencyPackage(envelope)
-		if !ok {
-			continue
-		}
-		ecosystem := packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(pkg.Ecosystem))
-		if ecosystem == "" {
-			continue
-		}
-		ecosystems = append(ecosystems, string(ecosystem))
-		packageIDs = append(packageIDs, pkg.PackageID)
-		for _, name := range supplyChainAffectedPackageNameCandidates(pkg) {
-			names = append(names, correlation.PackageConsumptionNameCandidates(ecosystem, name)...)
+	for eco, ecoNames := range byEcosystem {
+		ecosystems = append(ecosystems, eco)
+		for name := range ecoNames {
+			names = append(names, name)
 		}
 	}
 	return correlation.PackageManifestDependencyFactFilter{
