@@ -597,6 +597,10 @@ var migrationShippedChecksums = map[string]string{
 	// #11512: partial claimable-source btree on fact_work_items backing
 	// per-source reducer backpressure consults, built CONCURRENTLY.
 	"378_fact_work_items_reducer_claimable_source_idx.sql": "722f641801f851218e94126e55e0db0548028b5320a4127cddc0207792451b46",
+	// #11905 (Refs #11867, #11120): retire the redundant 363 triple-guard
+	// index concurrently so TOP-1, full-sweep, and key-presence probes stay
+	// on covering_winner_idx (migration 366).
+	"379_drop_supply_chain_impact_supports_keyed_triple_guard_idx.sql": "23efd4f229a23afd22df70f0e34aa6aff9b4214d2c219e1afe6cd44778bf3cca",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

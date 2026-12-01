@@ -21,7 +21,7 @@ import (
 // full_id and the five cursor columns with IS NOT DISTINCT FROM, so the NULL
 // start cursor matches NULL and a lost race updates zero rows.
 
-// Copies budget of one batch, in supports_keyed_triple_guard_idx entries.
+// Copies budget of one batch, in covering_winner_idx (migration 366) entries.
 // The sizes come from QA replica reads only (50K entries in 13.3 to 16.2 s at
 // three key positions, 100K in 25 to 31 s; the largest identifier holds 2,373
 // copies); the primary is unmeasured, so every call slow-starts at the floor

@@ -106,7 +106,7 @@ func registerSupplyChainImpactWinnersFullSweepInstruments(meter metric.Meter, in
 	}
 	if inst.SupplyChainImpactWinnersFullSweepCopiesScanned, err = meter.Int64Gauge(
 		"eshu_dp_supply_chain_impact_winners_full_sweep_copies_scanned",
-		metric.WithDescription("supports_keyed_triple_guard_idx entries the running bounded full winners sweep (#11119) has read, from the persisted sweep row as this process last read it; 0 when no sweep runs. Compare it with the supports row estimate to read progress."),
+		metric.WithDescription("covering_winner_idx entries the running bounded full winners sweep (#11119) has read, from the persisted sweep row as this process last read it; 0 when no sweep runs. Compare it with the supports row estimate to read progress."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepCopiesScanned gauge: %w", err)
 	}

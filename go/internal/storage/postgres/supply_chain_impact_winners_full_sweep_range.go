@@ -7,7 +7,7 @@ import "strings"
 
 // Batch range statement of the bounded full winners resweep (#11119, ruling
 // decisions 2 and 3). The range read is the probe: one statement reads the
-// next $1 supports_keyed_triple_guard_idx entries after the cursor ($2..$6),
+// next $1 covering_winner_idx (migration 366) entries after the cursor ($2..$6),
 // trims the last identifier when the budget cut through it, and stages the
 // batch for the shipped active-facts, operator, rank and apply statements:
 //

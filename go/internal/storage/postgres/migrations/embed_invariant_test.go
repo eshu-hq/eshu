@@ -453,9 +453,12 @@ import (
 // 378_fact_work_items_reducer_claimable_source_idx.sql (#11512) adds the
 // partial claimable-source btree on fact_work_items, built CONCURRENTLY.
 // Count 403 is 402 plus 378.
+// 379_drop_supply_chain_impact_supports_keyed_triple_guard_idx.sql (#11905)
+// retires the redundant 363 triple-guard index concurrently in favor of 366's
+// covering_winner_idx. Count 404 is 403 plus 379.
 const (
-	goldenBootstrapDefinitionsDigest = "26d7b69e38d6b1aa5a82b1ecba8d7544d0ca3f1c53fceac2d33f275a0777dcc0"
-	goldenBootstrapDefinitionsCount  = 403
+	goldenBootstrapDefinitionsDigest = "bc3bf976d33fdba3e1c4d9e8f12c39023279749b4cc631696f2c2f2d2a1a90db"
+	goldenBootstrapDefinitionsCount  = 404
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
