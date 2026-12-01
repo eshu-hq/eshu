@@ -164,11 +164,15 @@ func loadReducerBatchClaimSize(getenv func(string) string, workers int, graphBac
 }
 
 // loadReducerBatchPrefetchDepth resolves the lookahead buffer depth (#10867):
-// unset, unparsable, or negative keeps the worker count capped by the claim
-// size; explicit 0 disables the buffer and keeps idle-only claiming; a
-// positive value is capped by the claim size so one ClaimBatch call never
-// hands out more than it asked for.
+// workers <= 0 (maintenance-only mode, #11939) always returns 0; unset,
+// unparsable, or negative keeps the worker count capped by the claim size;
+// explicit 0 disables the buffer and keeps idle-only claiming; a positive value
+// is capped by the claim size so one ClaimBatch call never hands out more than
+// it asked for.
 func loadReducerBatchPrefetchDepth(getenv func(string) string, workers int, batchClaimSize int) int {
+	if workers <= 0 {
+		return 0
+	}
 	defaultDepth := workers
 	if defaultDepth > batchClaimSize {
 		defaultDepth = batchClaimSize
@@ -305,9 +309,11 @@ func loadReducerProjectorDrainGate(
 }
 
 func loadReducerWorkerCount(getenv func(string) string, graphBackend runtimecfg.GraphBackend) int {
-	if raw := strings.TrimSpace(getenv(reducerWorkersEnv)); raw != "" {
-		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
-			return n
+	if getenv != nil {
+		if raw := strings.TrimSpace(getenv(reducerWorkersEnv)); raw != "" {
+			if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
+				return n
+			}
 		}
 	}
 	if graphBackend == runtimecfg.GraphBackendNornicDB {

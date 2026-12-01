@@ -69,7 +69,8 @@ func buildReducerService(
 	if err != nil {
 		return reducer.Service{}, err
 	}
-	if err := validateReducerMaintenanceConfig(getenv, maintenanceEnabled, claimDomains); err != nil {
+	workers := loadReducerWorkerCount(getenv, graphBackend)
+	if err := validateReducerMaintenanceConfig(getenv, maintenanceEnabled, claimDomains, workers); err != nil {
 		return reducer.Service{}, err
 	}
 	sharedCfg := worker.LoadConfig(getenv)
@@ -494,7 +495,7 @@ func buildReducerService(
 		}
 	}
 
-	workers := loadReducerWorkerCount(getenv, graphBackend)
+	batchClaimSize := loadReducerBatchClaimSize(getenv, workers, graphBackend)
 	service := reducer.Service{
 		PollInterval:                       time.Second,
 		WorkSource:                         workQueue,
@@ -511,8 +512,9 @@ func buildReducerService(
 		IsDeferredFailureClass:             postgres.IsNonCountingReducerRetryFailureClass,
 		RetryMaxAttempts:                   retryCfg.MaxAttempts,
 		Workers:                            workers,
-		BatchClaimSize:                     loadReducerBatchClaimSize(getenv, workers, graphBackend),
-		BatchPrefetchDepth:                 loadReducerBatchPrefetchDepth(getenv, workers, loadReducerBatchClaimSize(getenv, workers, graphBackend)),
+		MaintenanceOnly:                    workers == 0,
+		BatchClaimSize:                     batchClaimSize,
+		BatchPrefetchDepth:                 loadReducerBatchPrefetchDepth(getenv, workers, batchClaimSize),
 		Tracer:                             tracer,
 		Instruments:                        instruments,
 		Logger:                             logger,

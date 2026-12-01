@@ -228,11 +228,16 @@ type Service struct {
 	RetryMaxAttempts int
 
 	// Telemetry fields (optional)
-	Tracer         trace.Tracer
-	Instruments    *telemetry.Instruments
-	Logger         *slog.Logger
-	Workers        int // concurrent worker count; 0 or 1 means sequential
-	BatchClaimSize int // items per ClaimBatch call; 0 uses default (Workers * 4, max 64)
+	Tracer      trace.Tracer
+	Instruments *telemetry.Instruments
+	Logger      *slog.Logger
+	Workers     int // concurrent worker count; 0 or 1 means sequential unless MaintenanceOnly is true
+	// MaintenanceOnly skips the main queue claim/execute/ack loop and runs only
+	// configured side runners until ctx is canceled (#11939). Set explicitly by
+	// cmd/reducer when ESHU_REDUCER_WORKERS=0 so zero-value Service{Workers: 0}
+	// literals preserve sequential single-worker behavior.
+	MaintenanceOnly bool
+	BatchClaimSize  int // items per ClaimBatch call; 0 uses default (Workers * 4, max 64)
 
 	// BatchPrefetchDepth bounds the lookahead buffer between the single
 	// claimer and the batch workers (#10867). A positive depth lets the
@@ -291,7 +296,10 @@ func (s Service) Run(ctx context.Context) error {
 	}
 
 	if s.Logger != nil {
-		s.Logger.Info("starting reducer", slog.Int("workers", s.Workers))
+		s.Logger.Info("starting reducer",
+			slog.Int("workers", s.Workers),
+			slog.Bool("maintenance_only", s.MaintenanceOnly),
+		)
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -331,6 +339,10 @@ func (s Service) Run(ctx context.Context) error {
 
 // runMainLoop is the main claim/execute/ack loop extracted for concurrent use.
 func (s Service) runMainLoop(ctx context.Context) error {
+	if s.MaintenanceOnly {
+		<-ctx.Done()
+		return nil
+	}
 	if s.Workers <= 1 {
 		return s.runSequential(ctx)
 	}
@@ -459,6 +471,12 @@ func (s Service) runPerItemConcurrent(ctx context.Context) error {
 }
 
 func (s Service) validate() error {
+	if s.MaintenanceOnly {
+		if s.Workers > 0 {
+			return errors.New("maintenance-only mode requires workers == 0")
+		}
+		return nil
+	}
 	if s.WorkSource == nil {
 		return errors.New("work source is required")
 	}
