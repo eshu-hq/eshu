@@ -205,10 +205,11 @@ below.
 
 ## v0.5.0 (tag pending)
 
-v0.5.0 adds 3 names (122 in the v0.4.x tags, 125 here) and changes no
-v0.4.x name or signature. The parent pin moves to `9673ef548772`
-(`v0.0.0-20261201104524-9673ef548772`), which carries the
-repository-retirement operation core merged after the v0.4.x pin. No tag
+v0.5.0 adds 7 names (122 in the v0.4.x tags, 129 here) and changes no
+v0.4.x name or signature. The parent pin moves to `624a72c15be6`
+(`v0.0.0-20261201142324-624a72c15be6`), which carries the
+repository-retirement operation and the cfg-summary mount seam and admission
+core merged after the v0.4.x pin (eshu-hq/eshu-api#383, core #11921). No tag
 is cut by a PR; see Versioning.
 
 - `mutation.go`: `AdminMutationObjectSequence` and one operation, an ID
@@ -250,13 +251,40 @@ is cut by a PR; see Versioning.
   mark failures and fence refusals to `slog.Default` at WARN. No new
   signal is defined.
 - Probe follows the pin: the new pin embeds 404 migration ledger rows. A
-  database behind `9673ef548772` probes incompatible for every operation,
+  database behind `624a72c15be6` probes incompatible for every operation,
   including the ten v0.4.x ones, so a host that moves to this tag needs
   core's database at or past that commit first.
-- The coreserve module closure holds at 1086 packages at both pins
+- The coreserve module closure holds at 1086 packages at all three pins
   (`cd go/coreserve && GOWORK=off go list -deps ./... | wc -l` prints
-  1086 at `ff8dd3c7b7a7` and at `9673ef548772`); the forwarders add none.
-  A consumer that keeps a closure golden regenerates it on the bump.
+  1086 at `ff8dd3c7b7a7`, at `9673ef548772`, and at `624a72c15be6`); the
+  forwarders add none. A consumer that keeps a closure golden regenerates
+  it on the bump.
+
+### Code-flow reads
+
+`code.go` carries the code-flow read surface (eshu-hq/eshu-api#383):
+`CodeFlowCfgSummaryDeps` (the narrow mount inputs), `MountCodeFlowCfgSummary`
+(the POST /api/v0/code/flow/cfg-summary route only),
+`NewCodeFlowReader` (core's read admission over a guarded read-only port; a
+nil pool gives a literal nil), and `CodeFlowReadGrants`, the reader role's
+manifest: schema USAGE plus column SELECT on `ingestion_scopes` (`scope_id`,
+`active_generation_id`), `scope_generations` (`scope_id`, `generation_id`,
+`ingested_at`, `status`), and `fact_records` (`scope_id`, `stable_fact_key`,
+`fact_id`, `generation_id`, `fact_kind`, `observed_at`, `is_tombstone`,
+`payload`). Those are exactly the columns the cumulative active code-flow
+read names.
+
+- Nil database: the mount refuses a nil mux with core's error and panics when
+  mounted twice on one mux. With a nil reader a request gets the staying 503
+  ("code-flow store is unavailable"); a backend failure answers the fixed
+  500 ("code-flow read failed").
+- The manifest literal lives in `code.go`, not in the parent query packages:
+  both sit under the query root the admin mutation package imports, so a
+  grant-typed manifest there would import-cycle, and this module compiles only
+  against its pinned parent. The getter returns a fresh slice per call, so
+  hosts share no backing array, exactly like the parent manifest getters.
+- Observability: the mount defines no new signal. Reads serve through core's
+  existing handler path. No new signal is defined.
 
 ## Versioning
 
@@ -264,9 +292,10 @@ Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `9673ef548772` (`v0.0.0-20261201104524-9673ef548772`), which carries
+   `624a72c15be6` (`v0.0.0-20261201142324-624a72c15be6`), which carries
    all eleven mounts, the collector-failure reader, and the
-   `AuthWiringDeps.ProbeHTTPClient` probe seam, replacing the v0.4.x
+   `AuthWiringDeps.ProbeHTTPClient` probe seam, and the code-flow mount
+   seam and admission, replacing the v0.4.x
    pin `ff8dd3c7b7a7`, so it builds in a plain checkout with no workspace
    file. The pinned commit must already be on main; the PR that adds the
    exports carries the re-pin because the module compiles only against
@@ -300,7 +329,8 @@ tree. TestBoundedConnectorLive (in `postgres_test.go`) needs only
 `ESHU_POSTGRES_DSN` pointing at a password-auth PostgreSQL; it skips
 without the DSN and never checks the migration ledger. The live tests in
 `mutation_postgres_test.go`, `replay_postgres_test.go`,
-`collector_failure_postgres_test.go`, `recovery_postgres_test.go`, and
+`collector_failure_postgres_test.go`, `code_postgres_test.go`,
+`recovery_postgres_test.go`, and
 `header_keyed_postgres_test.go` need `ESHU_POSTGRES_DSN` pointing at
 a database bootstrapped by core at the pinned commit and
 ESHU_POSTGRES_DISPOSABLE=1; each fails, not skips, when the migration

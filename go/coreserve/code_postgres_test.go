@@ -90,11 +90,13 @@ func postCodeFlowLive(t *testing.T, mux http.Handler, body string) (int, string)
 
 // seedCodeFlow plants one repository scope with one active generation and one
 // active parser dataflow fact for repo, and returns the fact, repo, and
-// function ids.
+// function ids. The repo id carries the canonical repo- prefix, so the
+// route's repository selector resolves it without a graph or content
+// backend, exactly like the parent seam test's repo-1.
 func seedCodeFlow(t *testing.T, c *liveConsumer, prefix string) (fact, repo, fname string) {
 	t.Helper()
 	scope, generation := prefix+"-scope", prefix+"-gen"
-	fact, repo, fname = prefix+"-fact", prefix+"-repo", prefix+"-handle"
+	fact, repo, fname = prefix+"-fact", "repo-"+strings.TrimPrefix(prefix, "coreserve-"), prefix+"-handle"
 	now := time.Now().UTC()
 	exec := func(query string, args ...any) {
 		t.Helper()
