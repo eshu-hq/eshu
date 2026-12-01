@@ -5,7 +5,6 @@ admin/store
 codemodel
 codequery/deadcode
 iac
-impact/deployment
 incident/sql
 incident/store
 kubernetes
