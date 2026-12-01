@@ -46,6 +46,7 @@ func TestLoadConfigAdmitsStagedAuditsRouting(t *testing.T) {
 		"off":           ReadRoutingOff,
 		"stale-audits":  ReadRoutingStaleAudits,
 		"staged-audits": ReadRoutingStagedAudits,
+		"lsn-fenced":    ReadRoutingLSNFenced,
 	} {
 		env := map[string]string{}
 		for k, v := range base {

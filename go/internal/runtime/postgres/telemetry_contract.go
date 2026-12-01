@@ -29,6 +29,13 @@ const (
 	// never replayed, or the standby was past the replay budget, by closed
 	// family (audits today).
 	MetricReaderStaleDeferrals = "eshu_dp_postgres_reader_stale_deferrals_total"
+	// MetricReaderLSNFencedDecisions counts LSN-fenced standby read routing
+	// decisions (#11938) by closed decision (standby_hit, fallback_lsn_lag,
+	// fallback_40001, fallback_error, disabled).
+	MetricReaderLSNFencedDecisions = "eshu_dp_postgres_reader_lsn_fenced_decisions_total"
+	// MetricReaderLSNFencedWaitTime records how long ReadAtOrAfterLSN waited
+	// for standby WAL replay catchup (#11938).
+	MetricReaderLSNFencedWaitTime = "eshu_dp_postgres_reader_lsn_fenced_wait_duration_seconds"
 )
 
 const (
@@ -39,6 +46,7 @@ const (
 	readerAttributeMemberOrdinal = "member_ordinal"
 	readerAttributeReason        = "reason"
 	readerAttributeFamily        = "family"
+	readerAttributeDecision      = "decision"
 	readerUnknown                = "unknown"
 	readerAccessSpanName         = "postgres.reader_access"
 	readerQueryStartEventName    = "postgres.reader_query_start"

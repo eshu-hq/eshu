@@ -52,6 +52,9 @@ type FactStore struct {
 	fleetShared *sharedFleetLoadGroup
 	instruments *telemetry.Instruments
 	logger      *slog.Logger
+	// lsnReader, when set, routes bounded heavy supply-chain reads to an
+	// LSN-fenced streaming standby with transparent primary fallback (#11938).
+	lsnReader db.LSNFencedReader
 	// impactStaticSnapshot freezes the static-evidence snapshot for the
 	// checkpoint-retry path (lane #9299); base fleetShared kept above.
 	impactStaticSnapshot bool
@@ -86,6 +89,19 @@ func (s FactStore) Instruments() *telemetry.Instruments {
 // decision with, or nil when the wiring left it unset and the log is skipped.
 func (s FactStore) Logger() *slog.Logger {
 	return s.logger
+}
+
+// WithLSNFencedReader returns a copy whose bounded heavy supply-chain reads
+// route through reader when not already pinned inside an outer snapshot (#11938).
+func (s FactStore) WithLSNFencedReader(reader db.LSNFencedReader) *FactStore {
+	s.lsnReader = reader
+	return &s
+}
+
+// LSNFencedReader returns the optional LSN-fenced standby reader wired on this
+// store, or nil when all reads stay on the primary.
+func (s FactStore) LSNFencedReader() db.LSNFencedReader {
+	return s.lsnReader
 }
 
 // CountFacts returns the number of facts for a scope generation without loading them.

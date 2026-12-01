@@ -196,6 +196,11 @@ type SupplyChainImpactFanOutStore struct {
 	// before the stop that keeps an old writer from writing facts exists. Nil skips the check
 	// (tests, and a deployment of a schema without the trigger).
 	FactWriteStop *SupplyChainImpactFactWriteStopWatch
+	// LSNReader, when set, routes bounded holder reads (FindHolderScopes and
+	// FindHolderScopesByKeyRange) to an LSN-fenced streaming standby with
+	// transparent primary fallback (#11938). Writes, reopens, and in-flight
+	// claim reads stay on the primary DB/Beginner.
+	LSNReader db.LSNFencedReader
 }
 
 // RequireSupportsReady is the handler-entry gate of the holder reads
@@ -303,12 +308,15 @@ func (s SupplyChainImpactFanOutStore) readScopeIDsFromSupports(ctx context.Conte
 // and checks readiness first.
 func (s SupplyChainImpactFanOutStore) readScopeIDsIn(ctx context.Context, reader, query string, args ...any) ([]string, error) {
 	fromSupports := reader != ""
-	if s.Beginner == nil {
-		return nil, errors.New("supply chain impact fan-out beginner is required")
-	}
 	timeout := s.ReadTimeout
 	if timeout <= 0 {
 		timeout = supplyChainImpactFanOutReadTimeout
+	}
+	if fromSupports && s.LSNReader != nil {
+		return s.readScopeIDsLSNFenced(ctx, reader, timeout, query, args...)
+	}
+	if s.Beginner == nil {
+		return nil, errors.New("supply chain impact fan-out beginner is required")
 	}
 	tx, err := s.Beginner.Begin(ctx)
 	if err != nil {
@@ -353,6 +361,49 @@ func (s SupplyChainImpactFanOutStore) readScopeIDsIn(ctx context.Context, reader
 	if fromSupports {
 		s.Instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadServed)
 	}
+	return scopes, nil
+}
+
+func (s SupplyChainImpactFanOutStore) readScopeIDsLSNFenced(
+	ctx context.Context,
+	reader string,
+	timeout time.Duration,
+	query string,
+	args ...any,
+) ([]string, error) {
+	minLSN, err := capturePrimaryWALLSN(ctx, s.DB, s.Beginner)
+	if err != nil {
+		return nil, err
+	}
+	var scopes []string
+	var notReadyErr error
+	err = s.LSNReader.ReadAtOrAfterLSN(ctx, minLSN, func(attemptCtx context.Context, queryer db.Queryer) error {
+		notReadyErr = nil
+		if err := setBoundedReadTimeout(attemptCtx, queryer, timeout); err != nil {
+			return fmt.Errorf("set supply chain impact fan-out read timeout: %w", err)
+		}
+		if err := requireSupplyChainImpactSupportsReady(attemptCtx, queryer, s.Instruments, reader); err != nil {
+			var refused *supplychaincore.SupplyChainImpactSupportsNotReadyError
+			if errors.As(err, &refused) {
+				notReadyErr = err
+				return nil
+			}
+			return err
+		}
+		found, err := queryScopeIDsRaw(attemptCtx, queryer, query, args...)
+		if err != nil {
+			return err
+		}
+		scopes = found
+		return nil
+	})
+	if err != nil {
+		return nil, classifyFanOutReadError(err)
+	}
+	if notReadyErr != nil {
+		return nil, notReadyErr
+	}
+	s.Instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadServed)
 	return scopes, nil
 }
 

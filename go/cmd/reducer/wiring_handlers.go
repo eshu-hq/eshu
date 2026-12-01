@@ -69,7 +69,7 @@ func supplyChainImpactWriterFor(database db.ExecQueryer, instruments *telemetry.
 // over the same database as the writer. It is nil exactly when the writer is
 // nil (no transaction beginner), in which case supply_chain_impact is not
 // registered at all, so the seam never ships inert on a registered handler.
-func supplyChainImpactFanOutFor(database db.ExecQueryer, instruments *telemetry.Instruments, factWriteStop *postgres.SupplyChainImpactFactWriteStopWatch) supplychaincore.SupplyChainImpactFanOut {
+func supplyChainImpactFanOutFor(database db.ExecQueryer, instruments *telemetry.Instruments, factWriteStop *postgres.SupplyChainImpactFactWriteStopWatch, lsnReader db.LSNFencedReader) supplychaincore.SupplyChainImpactFanOut {
 	beginner := reducerBeginner(database)
 	if beginner == nil {
 		return nil
@@ -84,6 +84,9 @@ func supplyChainImpactFanOutFor(database db.ExecQueryer, instruments *telemetry.
 		// The supports-only writer defers while the finding-fact reject trigger is not enabled
 		// (#10880 PR-C2 k); the watch is the one the reducer polls.
 		FactWriteStop: factWriteStop,
+		// LSNReader routes bounded holder reads to an LSN-fenced standby when
+		// ESHU_POSTGRES_READ_ROUTING=lsn-fenced (#11938).
+		LSNReader: lsnReader,
 	}
 }
 
@@ -277,17 +280,24 @@ func buildReducerSupplyChainSecurityHandlers(
 	presence endpointPresenceWirings,
 	instruments *telemetry.Instruments,
 ) reducer.SupplyChainSecurityHandlers {
+	lsnReader := factStore.LSNFencedReader()
+	authorizedLoader := postgres.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(database, instruments, factStore.Logger())
+	if lsnReader != nil {
+		if concrete, ok := authorizedLoader.(postgres.AuthorizedSupplyChainImpactEvidenceLoader); ok {
+			authorizedLoader = concrete.WithLSNFencedReader(lsnReader)
+		}
+	}
 	return reducer.SupplyChainSecurityHandlers{
 		SBOMAttestationAttachmentWriter: sbomattest.PostgresSBOMAttestationAttachmentWriter{
 			DB: database,
 		},
 		SupplyChainImpactWriter:                          supplyChainImpactWriterFor(database, instruments),
-		SupplyChainImpactAuthorizedEvidenceLoader:        postgres.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(database, instruments, factStore.Logger()),
+		SupplyChainImpactAuthorizedEvidenceLoader:        authorizedLoader,
 		RequireSupplyChainImpactAuthorizedEvidenceLoader: true,
 		// #9695: after its writer commit a pass reopens the scopes that hold stale
 		// copies of what it changed. Wired beside the writer; the registration test
 		// fails when either side of this line is dropped.
-		SupplyChainImpactFanOut: supplyChainImpactFanOutFor(database, instruments, factWriteStopWatchFor(database, instruments)),
+		SupplyChainImpactFanOut: supplyChainImpactFanOutFor(database, instruments, factWriteStopWatchFor(database, instruments), lsnReader),
 		// #10411: after the commit and before the fan-out (so a failed
 		// enqueue aborts while the owed marker stands), a pass admits one
 		// advisory_group_projection intent per advisory group it touched.

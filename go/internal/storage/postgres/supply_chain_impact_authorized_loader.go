@@ -86,6 +86,17 @@ type AuthorizedSupplyChainImpactEvidenceLoader struct {
 	database    db.ExecQueryer
 	instruments *telemetry.Instruments
 	logger      *slog.Logger
+	lsnReader   db.LSNFencedReader
+}
+
+// WithLSNFencedReader returns a copy whose disengaged FactStore routes bounded
+// heavy supply-chain reads through reader (#11938). Engaged snapshots stay on
+// their single outer transaction.
+func (l AuthorizedSupplyChainImpactEvidenceLoader) WithLSNFencedReader(
+	reader db.LSNFencedReader,
+) AuthorizedSupplyChainImpactEvidenceLoader {
+	l.lsnReader = reader
+	return l
 }
 
 // NewAuthorizedSupplyChainImpactEvidenceLoader constructs the protected
@@ -119,7 +130,7 @@ func NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(
 // factStore returns the loader's FactStore over its database, carrying the
 // loader's instruments and logger. The snapshot clone copies both.
 func (l AuthorizedSupplyChainImpactEvidenceLoader) factStore() *FactStore {
-	return NewFactStore(l.database).WithInstruments(l.instruments).WithLogger(l.logger)
+	return NewFactStore(l.database).WithInstruments(l.instruments).WithLogger(l.logger).WithLSNFencedReader(l.lsnReader)
 }
 
 // ListAuthorizedSupplyChainImpactEvidence expands static input and target

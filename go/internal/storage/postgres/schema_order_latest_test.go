@@ -318,4 +318,7 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	"supply_chain_impact_winners_dirty_log_shard_captured_seq_idx",
 	"supply_chain_impact_winners_dirty_log_scope_shard_uniq_drop",
 	"supply_chain_impact_winners_dirty_log_scope_shard_uniq",
+	// Migration 404 (#11938) adds nullable committed_lsn pg_lsn to
+	// scope_generations for LSN-fenced standby read routing.
+	"scope_generations_committed_lsn",
 }

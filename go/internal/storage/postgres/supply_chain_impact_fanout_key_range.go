@@ -175,12 +175,15 @@ func (s SupplyChainImpactFanOutStore) FindHolderScopesByKeyRange(
 	if len(ranges) == 0 {
 		return read, errors.New("supply chain impact holder key-range read needs at least one key range")
 	}
-	if s.Beginner == nil {
-		return read, errors.New("supply chain impact fan-out beginner is required")
-	}
 	timeout := s.ReadTimeout
 	if timeout <= 0 {
 		timeout = supplyChainImpactFanOutReadTimeout
+	}
+	if s.LSNReader != nil {
+		return s.findHolderScopesByKeyRangeLSNFenced(ctx, ownScopeID, lookupIDs, ranges, timeout)
+	}
+	if s.Beginner == nil {
+		return read, errors.New("supply chain impact fan-out beginner is required")
 	}
 	tx, err := s.Beginner.Begin(ctx)
 	if err != nil {
@@ -240,6 +243,91 @@ func (s SupplyChainImpactFanOutStore) FindHolderScopesByKeyRange(
 		}
 	}
 	read.Scopes = sortedScopes(seen)
+	s.Instruments.RecordSupplyChainImpactSupportsRead(ctx, telemetry.SupplyChainImpactSupportsReaderFanoutHoldersKeyRange, telemetry.SupplyChainImpactSupportsReadServed)
+	return read, nil
+}
+
+func (s SupplyChainImpactFanOutStore) findHolderScopesByKeyRangeLSNFenced(
+	ctx context.Context,
+	ownScopeID string,
+	lookupIDs []string,
+	ranges []supplychaincore.HolderKeyRange,
+	timeout time.Duration,
+) (supplychaincore.HolderKeyRangeRead, error) {
+	var read supplychaincore.HolderKeyRangeRead
+	minLSN, err := capturePrimaryWALLSN(ctx, s.DB, s.Beginner)
+	if err != nil {
+		return read, err
+	}
+	var notReadyErr error
+	err = s.LSNReader.ReadAtOrAfterLSN(ctx, minLSN, func(attemptCtx context.Context, queryer db.Queryer) error {
+		notReadyErr = nil
+		var attemptRead supplychaincore.HolderKeyRangeRead
+		if err := setBoundedReadTimeout(attemptCtx, queryer, timeout); err != nil {
+			return fmt.Errorf("set supply chain impact holder key-range timeout: %w", err)
+		}
+		if err := requireSupplyChainImpactSupportsReady(attemptCtx, queryer, s.Instruments, telemetry.SupplyChainImpactSupportsReaderFanoutHoldersKeyRange); err != nil {
+			var refused *supplychaincore.SupplyChainImpactSupportsNotReadyError
+			if errors.As(err, &refused) {
+				notReadyErr = err
+				return nil
+			}
+			return err
+		}
+		seen := make(map[string]struct{})
+		run := func(rangeIndex int, kind, query string, args ...any) error {
+			start := time.Now()
+			found, qErr := queryScopeIDsRaw(attemptCtx, queryer, query, args...)
+			if qErr != nil {
+				qErr = classifyFanOutReadError(qErr)
+			}
+			attemptRead.Statements = append(attemptRead.Statements, supplychaincore.HolderReadStatement{Kind: kind, Range: rangeIndex, Duration: time.Since(start), Err: qErr})
+			if qErr != nil {
+				return qErr
+			}
+			for _, id := range found {
+				seen[id] = struct{}{}
+			}
+			return nil
+		}
+		if HolderLookupExceedsTokenBytes(lookupIDs) {
+			attemptRead.Fallback = true
+			if err := run(1, telemetry.FanOutReadKindHolders, FindSupplyChainImpactHoldersQuery, lookupIDs, ownScopeID); err != nil {
+				read = attemptRead
+				return fmt.Errorf("%s fallback statement for a lookup id over %d bytes: %w", telemetry.FanOutReadKindHolders, HolderMemberTokenMaxBytes, err)
+			}
+			attemptRead.Scopes = sortedScopes(seen)
+			read = attemptRead
+			return nil
+		}
+		rows, err := queryer.QueryContext(attemptCtx, setHolderKeyRangePlanModeQuery, HolderKeyRangePlanCacheMode)
+		if err != nil {
+			return fmt.Errorf("set supply chain impact holder key-range plan mode: %w", err)
+		}
+		_ = rows.Close()
+		for i, keyRange := range ranges {
+			tokens := HolderMemberTokens(lookupIDs, i, len(ranges))
+			var stmtErr error
+			if keyRange.Upper == "" {
+				stmtErr = run(i+1, telemetry.FanOutReadKindHoldersKeyRange, FindSupplyChainImpactHolderOpenKeyRangeQuery, lookupIDs, ownScopeID, tokens)
+			} else {
+				stmtErr = run(i+1, telemetry.FanOutReadKindHoldersKeyRange, FindSupplyChainImpactHolderKeyRangeQuery, tokens, ownScopeID)
+			}
+			if stmtErr != nil {
+				read = attemptRead
+				return fmt.Errorf("%s statement %d of %d: %w", telemetry.FanOutReadKindHoldersKeyRange, i+1, len(ranges), stmtErr)
+			}
+		}
+		attemptRead.Scopes = sortedScopes(seen)
+		read = attemptRead
+		return nil
+	})
+	if err != nil {
+		return read, err
+	}
+	if notReadyErr != nil {
+		return read, notReadyErr
+	}
 	s.Instruments.RecordSupplyChainImpactSupportsRead(ctx, telemetry.SupplyChainImpactSupportsReaderFanoutHoldersKeyRange, telemetry.SupplyChainImpactSupportsReadServed)
 	return read, nil
 }

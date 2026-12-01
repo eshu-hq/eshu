@@ -64,6 +64,7 @@ UPDATE scope_generations
 SET status = 'active',
     activated_at = COALESCE(activated_at, $1),
     superseded_at = NULL,
+    committed_lsn = pg_current_wal_lsn(),
     payload = CASE
         WHEN activated_at IS NOT NULL
          AND (payload ->> 'reconcile_requested_at') IS NOT NULL

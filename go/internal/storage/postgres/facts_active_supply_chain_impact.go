@@ -91,30 +91,58 @@ func (s FactStore) ListActiveSupplyChainImpactFactsWithStats(
 		return nil, stats, nil
 	}
 	var loaded []facts.Envelope
-	err := withReadOnlyRepeatableRead(ctx, s.database, func(queryer db.Queryer) error {
-		resolved, err := s.resolveSupplyChainImpactFactIDs(ctx, queryer, filter, &stats)
-		if err != nil {
-			return err
-		}
-		core, err := s.loadSupplyChainImpactPayloadPages(ctx, queryer, resolved.core, &stats, filter.PayloadBytesLimit)
-		if err != nil {
-			return err
-		}
-		if err := s.foldSupplyChainImpactFilePages(ctx, queryer, resolved.files, filter.FileFold, &stats); err != nil {
-			return err
-		}
-		identity, err := s.loadSupplyChainImpactIdentityStream(ctx, queryer, filter, &stats)
-		if err != nil {
-			return err
-		}
-		suppressions, err := s.loadSupplyChainImpactPayloadPages(ctx, queryer, resolved.suppressions, &stats, filter.PayloadBytesLimit)
-		if err != nil {
-			return err
-		}
-		loaded = make([]facts.Envelope, 0, len(core)+len(identity)+len(suppressions))
-		loaded = append(append(append(loaded, core...), identity...), suppressions...)
-		return nil
-	})
+	var lsnReader db.LSNFencedReader
+	if !s.impactStaticSnapshot {
+		lsnReader = s.lsnReader
+	}
+	err := withLSNFencedOrRepeatableRead(
+		ctx,
+		s.database,
+		lsnReader,
+		func(lsnCtx context.Context) (string, error) {
+			return resolveActiveGenerationsMinLSN(lsnCtx, s.database)
+		},
+		func(attemptCtx context.Context, queryer db.Queryer) error {
+			var attemptStats supplychaincore.SupplyChainImpactActiveEvidenceLoadStats
+			attemptFilter := filter
+			var attemptFold *supplychaincore.FileReachabilityFold
+			if filter.FileFold != nil {
+				if lsnReader != nil {
+					attemptFold = filter.FileFold.Clone()
+					attemptFilter.FileFold = attemptFold
+				} else {
+					attemptFold = filter.FileFold
+				}
+			}
+			resolved, err := s.resolveSupplyChainImpactFactIDs(attemptCtx, queryer, attemptFilter, &attemptStats)
+			if err != nil {
+				return err
+			}
+			core, err := s.loadSupplyChainImpactPayloadPages(attemptCtx, queryer, resolved.core, &attemptStats, attemptFilter.PayloadBytesLimit)
+			if err != nil {
+				return err
+			}
+			if err := s.foldSupplyChainImpactFilePages(attemptCtx, queryer, resolved.files, attemptFilter.FileFold, &attemptStats); err != nil {
+				return err
+			}
+			identity, err := s.loadSupplyChainImpactIdentityStream(attemptCtx, queryer, attemptFilter, &attemptStats)
+			if err != nil {
+				return err
+			}
+			suppressions, err := s.loadSupplyChainImpactPayloadPages(attemptCtx, queryer, resolved.suppressions, &attemptStats, attemptFilter.PayloadBytesLimit)
+			if err != nil {
+				return err
+			}
+			attemptLoaded := make([]facts.Envelope, 0, len(core)+len(identity)+len(suppressions))
+			attemptLoaded = append(append(append(attemptLoaded, core...), identity...), suppressions...)
+			if filter.FileFold != nil && attemptFold != nil && attemptFold != filter.FileFold {
+				filter.FileFold.ReplaceFrom(attemptFold)
+			}
+			loaded = attemptLoaded
+			stats = attemptStats
+			return nil
+		},
+	)
 	if err != nil {
 		return nil, supplychaincore.SupplyChainImpactActiveEvidenceLoadStats{}, err
 	}
