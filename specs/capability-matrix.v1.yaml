@@ -789,7 +789,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 7000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-impact-surface}], notes: hybrid graph plus infra truth}
   - capability: incident.context.read
     tools: [get_incident_context]
-    answering_stores: [fact_records_collector, fact_records_reducer, content_search]
+    answering_stores: [fact_records_collector, fact_records_reducer, content_search, read_table:webhook_refresh_triggers]
     profiles:
       local_lightweight: {status: supported, max_truth_level: derived, required_runtime: local_host_postgres, p95_latency_ms: 1000, max_scope_size: incident_or_service_time_window, verification: [{go_test: ./internal/query}], notes: bounded active incident and incident-routing source fact read with explicit missing evidence slots; no provider API calls}
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: incident_or_service_time_window, verification: [{go_test: ./internal/query}], notes: bounded active incident and incident-routing source fact read with explicit missing evidence slots; graph is not required}

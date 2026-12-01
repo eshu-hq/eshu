@@ -26,11 +26,11 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.source_system = $1
+  AND fact.fact_kind = 'incident.record'
 `
 
 const incidentAnchorActiveFilter = `
   AND ($3 = '' OR fact.scope_id = $3)
-  AND fact.fact_kind = 'incident.record'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
 `

@@ -2,4 +2,3 @@
 # "." is the root package). Own a package in audit_test.go and delete its line; the list may only shrink (censusWaiverCeiling).
 .
 codequery/deadcode
-incident/sql
