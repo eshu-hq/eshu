@@ -24,6 +24,7 @@ const (
 	deadLetterRoute         = "/api/v0/admin/dead-letter"
 	skipRoute               = "/api/v0/admin/skip"
 	reindexRoute            = "/api/v0/admin/reindex"
+	retirementsRoute        = "/api/v0/admin/repository-retirements"
 )
 
 // adminMount is one admin mutation mount other than the #336 retire mount,
@@ -111,6 +112,14 @@ func adminMounts() []adminMount {
 			body:       `{}`,
 			nilMuxErr:  "mount reindex: nil mux",
 			nilDBError: "reindex handler not configured",
+		},
+		{
+			name:       "repository_retirements",
+			mount:      coreserve.MountAdminRepositoryRetirements,
+			route:      retirementsRoute,
+			body:       `{"repositories":["r"],"reason":"r","idempotency_key":"k"}`,
+			nilMuxErr:  "mount repository retirements: nil mux",
+			nilDBError: "repository retirement handler not configured",
 		},
 	}
 }
@@ -222,6 +231,7 @@ func TestAllAdminMutationMountsShareOneMux(t *testing.T) {
 		coreserve.AdminMutationDeadLetter:                   coreserve.MountAdminDeadLetter,
 		coreserve.AdminMutationSkip:                         coreserve.MountAdminSkip,
 		coreserve.AdminMutationReindex:                      coreserve.MountAdminReindex,
+		coreserve.AdminMutationRepositoryRetirements:        coreserve.MountAdminRepositoryRetirements,
 	}
 	ops := coreserve.AdminMutationOperations()
 	if len(ops) != len(mounts) {

@@ -15,12 +15,12 @@
 // fixture Store implementations written against this package satisfy the
 // underlying query interfaces directly. NewCoreServeMux delegates to
 // query.NewCoreServeMux; this package adds no middleware, no routes, and
-// no runtime path of its own. The ten admin mutation mounts
+// no runtime path of its own. The eleven admin mutation mounts
 // (MountAdminWorkflowRetireUnclaimed, MountAdminCollectorFailuresAcknowledge,
 // MountAdminReplay, MountAdminReopen, MountAdminRefinalize,
 // MountAdminRecoverGenerations, MountAdminBackfill, MountAdminDeadLetter,
-// MountAdminSkip, MountAdminReindex) each register core's own route on the
-// caller's mux.
+// MountAdminSkip, MountAdminReindex, MountAdminRepositoryRetirements) each
+// register core's own route on the caller's mux.
 //
 // The surface splits across nine files: coreserve.go carries the serving
 // seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), types.go carries
@@ -67,7 +67,7 @@
 // Audit through NewGovernanceAuditAppender over NewGovernanceAuditStore,
 // and Instruments through NewInstruments.
 //
-// Admin mutation widening (v0.4.0, tag pending): mutation.go adds six more
+// Admin mutation widening (v0.4.0, tagged go/coreserve/v0.4.0): mutation.go adds six more
 // operations in registry order, each an ID constant with its mount:
 // AdminMutationRefinalize with MountAdminRefinalize (#328),
 // AdminMutationRecoverGenerations with MountAdminRecoverGenerations (#327),
@@ -89,6 +89,22 @@
 // client disables test-connection/enable with the existing audited 503; core
 // never falls back to http.DefaultClient. It is a struct field, not a new
 // top-level name, so the pinned surface stays 122.
+//
+// Admin mutation widening (v0.5.0, tag pending): mutation.go adds the
+// operator repository retirement purge (eshu-hq/eshu-api#333), one operation
+// in registry order, an ID constant with its mount:
+// AdminMutationRepositoryRetirements with MountAdminRepositoryRetirements,
+// plus AdminMutationObjectSequence, the one sequence object kind: a sequence
+// row carries the sequence name in the grant table field, grants only USAGE,
+// and names no columns. AdminMutationOperations lists eleven rows, and every
+// row but refinalize audits. The retirement manifest holds no
+// admin_replay_requests row: the tombstone is its own idempotency record,
+// and a re-POST with the same idempotency_key resumes the open tombstone.
+// Only the retirement manifest carries a sequence row, the fence trigger's
+// reset row, and Statement renders it as a GRANT USAGE ON SEQUENCE. Only the
+// refinalize, recover_generations and repository_retirements manifests carry
+// DELETE rows. The naming rule is one rule: core X is AdminMutation<X>, and
+// core Mount<X> is MountAdmin<X>.
 //
 // Roles and pools: each mount takes that operation's own pool, connected as
 // a role holding that operation's manifest; the reader and the audit
@@ -145,7 +161,7 @@
 //
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
-// parent require pins the pseudo-version of main commit ff8dd3c7b7a7, which
+// parent require pins the pseudo-version of main commit 9673ef548772, which
 // carries every exported operation and the reader (no parent go/v* tag is
 // ever cut), and consumers pin the go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
@@ -170,10 +186,14 @@
 // eshu_dp_reducer_requeue_total (replay and reopen),
 // eshu_dp_superseded_generation_fence_total (replay),
 // eshu_dp_recovery_scopes_skipped_total (refinalize and recover-generations,
-// one per skipped scope), and eshu_dp_recovery_delta_active_scopes_total
-// (scopes a rebuild re-enqueued through a delta generation). Core's retire,
-// acknowledgement, replay, reopen, refinalize and recover-generations log
-// lines go to slog.Default; refinalize and recover-generations log each
-// completed run at INFO, or at WARN when a scope was skipped or re-enqueued
-// through a delta generation. The host owns the process default logger.
+// one per skipped scope), eshu_dp_recovery_delta_active_scopes_total
+// (scopes a rebuild re-enqueued through a delta generation), and
+// eshu_dp_repository_retirements_total (repository-retirements trigger
+// outcomes). Core's retire, acknowledgement, replay, reopen, refinalize and
+// recover-generations log lines go to slog.Default; refinalize and
+// recover-generations log each completed run at INFO, or at WARN when a
+// scope was skipped or re-enqueued through a delta generation. Core's
+// retirement trigger logs mark failures and fence refusals at WARN. Core's
+// admin_retirement_action audit events reach the host audit store through
+// AdminMutationDeps.Audit. The host owns the process default logger.
 package coreserve

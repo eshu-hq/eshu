@@ -9,10 +9,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/core/admin/mutation"
 )
 
-// Admin mutation surface (v0.3.0, widened in v0.4.0): the per-operation mount
-// inputs, the least-privilege manifest types, and the operation registry over
-// internal/core/admin/mutation. Identity aliases only. Naming rule: core X is
-// AdminMutation<X>, and core Mount<X> is MountAdmin<X>.
+// Admin mutation surface (v0.3.0, widened in v0.4.0 and v0.5.0): the
+// per-operation mount inputs, the least-privilege manifest types, and the
+// operation registry over internal/core/admin/mutation. Identity aliases
+// only. Naming rule: core X is AdminMutation<X>, and core Mount<X> is
+// MountAdmin<X>.
 type (
 	// AdminMutationDeps carries what one admin mutation mount needs. Every
 	// field is optional. DB is the operation's own writer pool, connected
@@ -64,8 +65,8 @@ const (
 	AdminMutationPrivilegeUpdate = mutation.PrivilegeUpdate
 	// AdminMutationPrivilegeDelete is table-level DELETE (v0.4.0), the one
 	// privilege PostgreSQL has no column form of. A DELETE row names no
-	// columns. Only the refinalize and recover_generations manifests carry
-	// it.
+	// columns. Only the refinalize, recover_generations and
+	// repository_retirements (v0.5.0) manifests carry it.
 	AdminMutationPrivilegeDelete = mutation.PrivilegeDelete
 )
 
@@ -77,6 +78,10 @@ const (
 	// AdminMutationObjectTable targets a table and names its columns,
 	// except in a DELETE row, which names none.
 	AdminMutationObjectTable = mutation.ObjectTable
+	// AdminMutationObjectSequence targets a sequence (v0.5.0); the row
+	// carries the sequence name in Table, grants only USAGE, and names no
+	// columns.
+	AdminMutationObjectSequence = mutation.ObjectSequence
 )
 
 // AdminMutationOperationID values, in registry order.
@@ -116,17 +121,25 @@ const (
 	// AdminMutationReindex is the fleet and repository reindex request
 	// (eshu-hq/eshu-api#329), POST /api/v0/admin/reindex (v0.4.0).
 	AdminMutationReindex = mutation.Reindex
+	// AdminMutationRepositoryRetirements is the operator repository
+	// retirement purge (eshu-hq/eshu-api#333), POST
+	// /api/v0/admin/repository-retirements (v0.5.0). The tombstone is its
+	// own idempotency record: the manifest holds no admin_replay_requests
+	// row, and a re-POST with the same idempotency_key resumes the open
+	// tombstone.
+	AdminMutationRepositoryRetirements = mutation.RepositoryRetirements
 )
 
 // AdminMutationOperations returns every admin mutation operation whose
-// manifest has a live least-privilege proof, in stable order. v0.4.0 lists
-// ten rows: AdminMutationWorkflowRetireUnclaimed,
+// manifest has a live least-privilege proof, in stable order. v0.5.0 lists
+// eleven rows: AdminMutationWorkflowRetireUnclaimed,
 // AdminMutationCollectorFailuresAcknowledge, AdminMutationReplay,
 // AdminMutationReopen, AdminMutationRefinalize,
 // AdminMutationRecoverGenerations, AdminMutationBackfill,
-// AdminMutationDeadLetter, AdminMutationSkip, and AdminMutationReindex, in
-// that order, which is the eshu-api adminwrite order. Every row but
-// AdminMutationRefinalize audits. The result is a deep copy.
+// AdminMutationDeadLetter, AdminMutationSkip, AdminMutationReindex, and
+// AdminMutationRepositoryRetirements, in that order, which is the eshu-api
+// adminwrite order. Every row but AdminMutationRefinalize audits. The result
+// is a deep copy.
 func AdminMutationOperations() []AdminMutationOperation {
 	return mutation.Operations()
 }
@@ -294,4 +307,28 @@ func MountAdminSkip(mux *http.ServeMux, deps AdminMutationDeps) error {
 // twice on one mux panics in http.ServeMux.
 func MountAdminReindex(mux *http.ServeMux, deps AdminMutationDeps) error {
 	return mutation.MountReindex(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// MountAdminRepositoryRetirements registers core's own POST
+// /api/v0/admin/repository-retirements route on mux, behind core's
+// shared-principal guard and backed by the handler core itself builds over
+// deps.DB: the repository catalog matcher, the tombstone mark, the phase-1
+// fence and the per-repository purge. deps.Audit receives the
+// admin_retirement_action events and deps.Instruments the trigger outcome
+// counter, as in core. It adds no SQL, auth, or telemetry of its own, and
+// no fence or purge budget: core's defaults apply.
+//
+// The route runs several transactions: the mark commits each tombstone on
+// its own, the fence commits in one transaction, and the purge commits one
+// transaction per repository. A step that fails leaves the earlier steps
+// durable, and a re-POST with the same idempotency_key resumes the open
+// tombstone instead of starting over.
+//
+// The guard answers as for MountAdminWorkflowRetireUnclaimed. A nil deps.DB
+// still mounts the route, which then answers core's 503 "repository
+// retirement handler not configured" before it reads the body. A nil mux is
+// an error and registers nothing. Mounting twice on one mux, or on a mux
+// that also carries core's full admin Mount, panics in http.ServeMux.
+func MountAdminRepositoryRetirements(mux *http.ServeMux, deps AdminMutationDeps) error {
+	return mutation.MountRepositoryRetirements(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
 }

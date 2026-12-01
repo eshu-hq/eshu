@@ -121,8 +121,8 @@ func TestContextWithSharedAuthContextRoundTrip(t *testing.T) {
 }
 
 // TestAdminMutationOperationsRegistry pins the registry at the pinned parent:
-// the ten operations in core's order, which is the eshu-api adminwrite order,
-// each with its route, its audit flag, and a manifest that renders.
+// the eleven operations in core's order, which is the eshu-api adminwrite
+// order, each with its route, its audit flag, and a manifest that renders.
 func TestAdminMutationOperationsRegistry(t *testing.T) {
 	want := []struct {
 		id     coreserve.AdminMutationOperationID
@@ -141,6 +141,7 @@ func TestAdminMutationOperationsRegistry(t *testing.T) {
 		{coreserve.AdminMutationDeadLetter, "dead_letter", "/api/v0/admin/dead-letter", true, 6},
 		{coreserve.AdminMutationSkip, "skip", "/api/v0/admin/skip", true, 8},
 		{coreserve.AdminMutationReindex, "reindex", "/api/v0/admin/reindex", true, 11},
+		{coreserve.AdminMutationRepositoryRetirements, "repository_retirements", "/api/v0/admin/repository-retirements", true, 104},
 	}
 	ops := coreserve.AdminMutationOperations()
 	if len(ops) != len(want) {
@@ -187,6 +188,7 @@ func TestAdminMutationManifestsAreDeepCopies(t *testing.T) {
 		{"dead_letter", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[7].Grants }, "fact_work_items"},
 		{"skip", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[8].Grants }, "scope_generations"},
 		{"reindex", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[9].Grants }, "runtime_ingester_control"},
+		{"repository_retirements", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[10].Grants }, "repository_retirements"},
 		{"reader", coreserve.CollectorFailureReadGrants, "collector_terminal_failure_acknowledgements"},
 		{"audit", coreserve.GovernanceAuditAppendGrants, "governance_audit_events"},
 		{"probe", coreserve.AdminMutationSchemaProbeGrants, "eshu_schema_migrations"},
@@ -235,12 +237,39 @@ func firstTableRow(t *testing.T, grants []coreserve.AdminMutationGrant) int {
 }
 
 // TestAdminMutationDeleteRows pins the one table-level privilege: refinalize
-// and recover_generations each carry exactly three DELETE rows, each a table
-// row with no columns that renders as a table GRANT, and no other operation
-// carries one. A DELETE row that names columns, or a column privilege that
-// names none, is refused before any SQL.
+// and recover_generations each carry exactly three DELETE rows, and
+// repository-retirements carries forty, each a table row with no columns
+// that renders as a table GRANT, and no other operation carries one. A
+// DELETE row that names columns, or a column privilege that names none, is
+// refused before any SQL. The retirement role never erases its own
+// tombstone: no DELETE row names repository_retirements.
 func TestAdminMutationDeleteRows(t *testing.T) {
 	wantTables := []string{"fact_work_items", "graph_projection_phase_state", "shared_projection_acceptance"}
+	wantRetirementTables := []string{
+		"code_fingerprint_band", "code_function_fingerprint",
+		"collector_generation_dead_letters", "config_artifact_fence_pending",
+		"config_artifact_paths", "content_entities",
+		"content_file_ref_delta_bases", "content_file_ref_deltas",
+		"content_file_references", "content_files",
+		"crossplane_satisfied_by_redrive_state",
+		"crossplane_satisfied_by_redrive_target_ledger",
+		"fact_work_item_leases", "fact_work_items", "function_graph_ids",
+		"function_sources", "function_summaries", "infra_resource_entities",
+		"infra_resource_entity_dirty_repos", "ingestion_scopes",
+		"package_manifest_consumption_key_dirty_scopes",
+		"package_manifest_consumption_keys", "package_registry_identity_keys",
+		"projection_decision_evidence", "projection_decisions",
+		"reducer_readiness_waits", "reducer_waiting_items",
+		"relationship_candidates", "relationship_evidence_facts",
+		"relationship_generations", "relationship_reference_candidate_keys",
+		"repository_refs", "repository_reindex_requests",
+		"repository_selection_observations",
+		"security_alert_reconciliation_keys",
+		"service_materialization_generations", "shared_projection_intents",
+		"shared_projection_unroutable_intents",
+		"supply_chain_impact_scope_pass_state",
+		"supply_chain_impact_write_admission",
+	}
 	for _, op := range coreserve.AdminMutationOperations() {
 		var tables []string
 		for _, g := range op.Grants {
@@ -248,6 +277,9 @@ func TestAdminMutationDeleteRows(t *testing.T) {
 				continue
 			}
 			tables = append(tables, g.Table)
+			if g.Table == "repository_retirements" {
+				t.Errorf("%s DELETE row names repository_retirements; the role must never erase a tombstone", op.ID)
+			}
 			if g.Kind != coreserve.AdminMutationObjectTable || len(g.Columns) != 0 {
 				t.Errorf("%s DELETE row = %+v; want a table row with no columns", op.ID, g)
 			}
@@ -262,6 +294,10 @@ func TestAdminMutationDeleteRows(t *testing.T) {
 		case coreserve.AdminMutationRefinalize, coreserve.AdminMutationRecoverGenerations:
 			if !slices.Equal(tables, wantTables) {
 				t.Errorf("%s DELETE tables = %v; want %v", op.ID, tables, wantTables)
+			}
+		case coreserve.AdminMutationRepositoryRetirements:
+			if !slices.Equal(tables, wantRetirementTables) {
+				t.Errorf("%s DELETE tables = %v; want %v", op.ID, tables, wantRetirementTables)
 			}
 		default:
 			if len(tables) != 0 {
@@ -359,6 +395,7 @@ func TestAdminMutationWireValues(t *testing.T) {
 		{string(coreserve.AdminMutationPrivilegeDelete), "DELETE"},
 		{string(coreserve.AdminMutationObjectSchema), "schema"},
 		{string(coreserve.AdminMutationObjectTable), "table"},
+		{string(coreserve.AdminMutationObjectSequence), "sequence"},
 		{string(coreserve.AdminMutationWorkflowRetireUnclaimed), "workflow_retire_unclaimed"},
 		{string(coreserve.AdminMutationCollectorFailuresAcknowledge), "collector_failures_acknowledge"},
 		{string(coreserve.AdminMutationReplay), "replay"},
@@ -369,6 +406,7 @@ func TestAdminMutationWireValues(t *testing.T) {
 		{string(coreserve.AdminMutationDeadLetter), "dead_letter"},
 		{string(coreserve.AdminMutationSkip), "skip"},
 		{string(coreserve.AdminMutationReindex), "reindex"},
+		{string(coreserve.AdminMutationRepositoryRetirements), "repository_retirements"},
 	}
 	for _, c := range cases {
 		if c.got != c.want {
