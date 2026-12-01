@@ -5,12 +5,16 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	noopmetric "go.opentelemetry.io/otel/metric/noop"
 	nooptrace "go.opentelemetry.io/otel/trace/noop"
 )
@@ -130,6 +134,69 @@ func TestBuildReducerServiceWithLSNReaderWiresSupplyChainStoresAndKeepsPrimaryHa
 	if service.SupplyChainImpactWinnersMaintainer != nil {
 		if _, ok := service.SupplyChainImpactWinnersMaintainer.Auditor.(postgres.SupplyChainImpactWinnersStore); !ok {
 			t.Fatalf("winners auditor = %T, want primary postgres.SupplyChainImpactWinnersStore", service.SupplyChainImpactWinnersMaintainer.Auditor)
+		}
+	}
+}
+
+type emptySQLDBConnector struct{}
+
+func (emptySQLDBConnector) Connect(context.Context) (driver.Conn, error) { return emptySQLConn{}, nil }
+func (emptySQLDBConnector) Driver() driver.Driver                        { return nil }
+
+type emptySQLConn struct{}
+
+func (emptySQLConn) Prepare(string) (driver.Stmt, error) { return nil, driver.ErrSkip }
+func (emptySQLConn) Close() error                        { return nil }
+func (emptySQLConn) Begin() (driver.Tx, error)           { return nil, driver.ErrSkip }
+func (emptySQLConn) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
+	return emptySQLRows{}, nil
+}
+
+func (emptySQLConn) ExecContext(context.Context, string, []driver.NamedValue) (driver.Result, error) {
+	return driver.RowsAffected(0), nil
+}
+
+type emptySQLRows struct{}
+
+func (emptySQLRows) Columns() []string         { return []string{"v"} }
+func (emptySQLRows) Close() error              { return nil }
+func (emptySQLRows) Next([]driver.Value) error { return io.EOF }
+
+func TestBuildObservedReducerServiceWithRoutingOffLeavesLSNReaderNil(t *testing.T) {
+	t.Parallel()
+
+	rawDB := sql.OpenDB(emptySQLDBConnector{})
+	t.Cleanup(func() { _ = rawDB.Close() })
+
+	meter := noopmetric.NewMeterProvider().Meter("lsn-fenced-wiring")
+	instruments, err := telemetry.NewInstruments(meter)
+	if err != nil {
+		t.Fatalf("telemetry.NewInstruments() error = %v", err)
+	}
+	service, _, _, _, err := buildObservedReducerService(
+		context.Background(),
+		rawDB,
+		stubGraphExecutor{},
+		stubCypherExecutor{},
+		stubCypherReader{},
+		stubCypherReader{},
+		obligationConsumerDisabledGetenv(func(string) string { return "" }),
+		nooptrace.NewTracerProvider().Tracer("lsn-fenced-wiring"),
+		instruments,
+		meter,
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("buildObservedReducerService() error = %v", err)
+	}
+	handler := supplyChainImpactRegisteredHandler(t, service)
+	for name, got := range map[string]reflect.Value{
+		"impact fact loader lsnReader":         wiringField(t, wiringField(t, handler, "FactLoader"), "lsnReader"),
+		"authorized evidence loader lsnReader": wiringField(t, wiringField(t, handler, "AuthorizedEvidenceLoader"), "lsnReader"),
+		"fan-out store LSNReader":              wiringField(t, wiringField(t, handler, "FanOut"), "LSNReader"),
+	} {
+		if !got.IsNil() {
+			t.Errorf("%s = %s (non-nil interface), want nil when ESHU_POSTGRES_READ_ROUTING=off", name, got.Elem().Type())
 		}
 	}
 }

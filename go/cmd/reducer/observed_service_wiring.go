@@ -21,7 +21,7 @@ import (
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 	"go.opentelemetry.io/otel/metric"
@@ -64,8 +64,10 @@ func buildObservedReducerService(
 	}
 	lsnFencedEnabled := lsnFencedRoutingAdmitted(getenv)
 	var lsnSlot *lsnFencedReaderSlot
+	var lsnReader pgdb.LSNFencedReader
 	if lsnFencedEnabled {
 		lsnSlot = newLSNFencedReaderSlot(instrumentedDB)
+		lsnReader = lsnSlot
 	}
 	serviceRunner, err := buildReducerServiceWithLSNReader(
 		ctx,
@@ -80,7 +82,7 @@ func buildObservedReducerService(
 		instruments,
 		logger,
 		identityCache,
-		lsnSlot,
+		lsnReader,
 	)
 	if err != nil {
 		return reducer.Service{}, nil, nil, nil, err
@@ -249,15 +251,15 @@ func openLSNFencedAccessIfEnabled(
 // stores (FactStore, AuthorizedSupplyChainImpactEvidenceLoader, and
 // SupplyChainImpactFanOutStore) before worker loops start (#11938).
 type lsnFencedReaderSlot struct {
-	reader   atomic.Pointer[db.LSNFencedReader]
-	fallback db.ExecQueryer
+	reader   atomic.Pointer[pgdb.LSNFencedReader]
+	fallback pgdb.ExecQueryer
 }
 
-func newLSNFencedReaderSlot(fallback db.ExecQueryer) *lsnFencedReaderSlot {
+func newLSNFencedReaderSlot(fallback pgdb.ExecQueryer) *lsnFencedReaderSlot {
 	return &lsnFencedReaderSlot{fallback: fallback}
 }
 
-func (s *lsnFencedReaderSlot) Set(reader db.LSNFencedReader) {
+func (s *lsnFencedReaderSlot) Set(reader pgdb.LSNFencedReader) {
 	if s == nil {
 		return
 	}
@@ -272,7 +274,7 @@ func (s *lsnFencedReaderSlot) Set(reader db.LSNFencedReader) {
 func (s *lsnFencedReaderSlot) ReadAtOrAfterLSN(
 	ctx context.Context,
 	minLSN string,
-	fn func(context.Context, db.Queryer) error,
+	fn func(context.Context, pgdb.Queryer) error,
 ) error {
 	if s == nil {
 		return errors.New("LSN-fenced reader slot is nil")
@@ -280,7 +282,7 @@ func (s *lsnFencedReaderSlot) ReadAtOrAfterLSN(
 	if ptr := s.reader.Load(); ptr != nil && *ptr != nil {
 		return (*ptr).ReadAtOrAfterLSN(ctx, minLSN, fn)
 	}
-	beginner, ok := s.fallback.(db.ReadOnlyRepeatableReadBeginner)
+	beginner, ok := s.fallback.(pgdb.ReadOnlyRepeatableReadBeginner)
 	if !ok {
 		return errors.New("primary fallback does not support read-only repeatable-read transactions")
 	}
