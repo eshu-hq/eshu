@@ -220,6 +220,11 @@ type SupplyChainImpactWinnersResweep struct {
 	// skipped or ran on a rebuilder that predates it, and the maintainer
 	// falls back to its own clock then.
 	Watermark time.Time
+	// ShardID and ShardCount identify the hash shard when the maintainer runs
+	// in sharded mode (ShardCount == 16, #11940). Both are zero in single-shard
+	// K=1 mode.
+	ShardID    int
+	ShardCount int
 }
 
 // WinnersTriggerCaptured is the dirty-log marks one keyed tick consumed
@@ -294,6 +299,11 @@ type SupplyChainImpactWinnersMaintainer struct {
 	// maintainer's inputs read (#10880 PR-C1). Nil disables the gate (tests of
 	// the maintainer's other contracts); production wiring always sets it.
 	SupportsGate SupplyChainImpactWinnersSupportsGateReader
+	// ShardCount selects the number of concurrent hash-sharded keyed workers
+	// (#11940). Zero or 1 runs the single-flight maintainer; 16 runs 16
+	// independent shard workers with per-shard partition leases and advisory
+	// locks.
+	ShardCount int
 }
 
 func (m SupplyChainImpactWinnersMaintainer) now() time.Time {
@@ -371,6 +381,11 @@ func (m SupplyChainImpactWinnersMaintainer) RunOnce(ctx context.Context) (rebuil
 func (m SupplyChainImpactWinnersMaintainer) Run(ctx context.Context) error {
 	if err := m.validate(); err != nil {
 		return err
+	}
+	if m.ShardCount > 1 && m.KeyedRebuilder != nil {
+		if sharded, ok := m.KeyedRebuilder.(SupplyChainImpactWinnersShardedKeyedRebuilder); ok {
+			return m.runSharded(ctx, sharded)
+		}
 	}
 	var audits sync.WaitGroup
 	if m.Auditor != nil && m.AuditInterval > 0 {

@@ -162,3 +162,135 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweep(
 	winnersFullSweepLoop{instruments: s.Instruments, logger: s.logger()}.logStart(ctx, out)
 	return s.sweepWinnersFull(ctx, keyedCapSweepRequest)
 }
+
+// effectiveShardCount returns the configured shard count (1 or 16).
+func (s SupplyChainImpactWinnersStore) effectiveShardCount() int {
+	if s.ShardCount > 1 {
+		return s.ShardCount
+	}
+	return 1
+}
+
+// startKeyedCapSweepExclusive handles an over-cap sharded tick by acquiring
+// the exclusive resweep lock in a fresh transaction, re-validating contract
+// and sweep-exclusion invariants, folding staging under #11836 ruling C, and
+// starting the bounded full sweep with a fresh tick clock (#11940).
+func (s SupplyChainImpactWinnersStore) startKeyedCapSweepExclusive(
+	ctx context.Context,
+	beginner db.Beginner,
+	shardID, shardCount int,
+) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return supplychaincore.SupplyChainImpactWinnersResweep{}, fmt.Errorf("begin exclusive keyed-cap sweep start: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := s.pinResweepStatementTimeout(ctx, tx); err != nil {
+		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+	}
+	claimed, err := claimSupplyChainImpactWinnersResweep(ctx, tx)
+	if err != nil {
+		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+	}
+	if !claimed {
+		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, ShardID: shardID, ShardCount: shardCount}, nil
+	}
+	stored, err := readWinnersContract(ctx, tx)
+	if err != nil {
+		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+	}
+	if stored.HasVersion && stored.StoredVersion > stored.BinaryVersion {
+		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true, ShardID: shardID, ShardCount: shardCount}, nil
+	}
+	shardedStore := s.WithShardCount(shardCount)
+	if swept, handled, err := shardedStore.keyedTickSweepExclusion(ctx, tx); err != nil || handled {
+		return swept, err
+	}
+	var collapsed winnersStagingCollapseOutcome
+	if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseCollapse, func() error {
+		var err error
+		collapsed, err = collapseWinnersStagingForShards(ctx, tx, int64(s.StagingCollapseMaxRows), shardCount)
+		return err
+	}); err != nil {
+		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+	}
+	s.Instruments.RecordSupplyChainImpactWinnersStagingCollapsed(ctx, collapsed.rows)
+	if collapsed.truncated() {
+		residual, err := countWinnersStagingResidual(ctx, tx, "count staging residual after keyed-cap shard prefold")
+		if err != nil {
+			return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+		}
+		if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseCommit, tx.Commit); err != nil {
+			return supplychaincore.SupplyChainImpactWinnersResweep{}, fmt.Errorf("commit exclusive keyed-cap sweep prefold: %w", err)
+		}
+		s.Instruments.RecordSupplyChainImpactWinnersFullSweepPrefold(ctx)
+		return supplychaincore.SupplyChainImpactWinnersResweep{
+			Path:                telemetry.SupplyChainImpactWinnersPathKeyed,
+			Bounded:             true,
+			Remaining:           residual.count,
+			RemainingUpperBound: residual.upperBound,
+			ShardID:             shardID,
+			ShardCount:          shardCount,
+		}, nil
+	}
+	tickStamp, err := scanWinnersTime(ctx, tx, selectWinnersKeyedTickClockSQL, "read exclusive keyed-cap sweep clock")
+	if err != nil {
+		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+	}
+	return shardedStore.startKeyedCapSweep(ctx, tx, tickStamp)
+}
+
+// reconcileWinnersShardCutoverIfNeeded performs one-shot atomic K=1 -> K=16
+// reconciliation under the exclusive resweep lock whenever shard 0 carries
+// shard_count < shardCount (or un-fanned/un-hashed pre-migration rows exist on
+// an uninitialized table): it clones shard 0's watermark row across 0..K-1 so
+// readers see zero 503 blip, fans out pending dirty_log scope marks at shard 0
+// to 1..K-1, and re-hashes any fact rows whose shard_id disagrees with the
+// deterministic 5-tuple hash (#11940). Returns (false, nil) if cutover is needed
+// but the exclusive lock is currently held elsewhere.
+func (s SupplyChainImpactWinnersStore) reconcileWinnersShardCutoverIfNeeded(
+	ctx context.Context,
+	beginner db.Beginner,
+	shardCount int,
+) (bool, error) {
+	var needed bool
+	if err := scanWinnersStagingRow(ctx, s.DB, needsWinnersShardCutoverSQL, "probe winners shard cutover", []any{shardCount}, &needed); err != nil || !needed {
+		return err == nil, err
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("begin supply chain impact winners shard cutover: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := s.pinResweepStatementTimeout(ctx, tx); err != nil {
+		return false, err
+	}
+	claimed, err := claimSupplyChainImpactWinnersResweep(ctx, tx)
+	if err != nil || !claimed {
+		return false, err
+	}
+	if err := scanWinnersStagingRow(ctx, tx, needsWinnersShardCutoverSQL, "recheck winners shard cutover", []any{shardCount}, &needed); err != nil {
+		return false, err
+	}
+	if !needed {
+		return true, nil
+	}
+	for _, step := range []struct {
+		what string
+		sql  string
+		args []any
+	}{
+		{"clone shard watermarks", cloneWinnersShardWatermarkCutoverSQL, []any{shardCount}},
+		{"fan out dirty_log scope marks", fanOutWinnersDirtyLogScopeCutoverSQL, []any{shardCount}},
+		{"rehash staged fact shard ids", rehashWinnersDirtyStagingFactCutoverSQL, nil},
+		{"rehash dirty_log fact shard ids", rehashWinnersDirtyLogFactCutoverSQL, nil},
+	} {
+		if _, err := tx.ExecContext(ctx, step.sql, step.args...); err != nil {
+			return false, fmt.Errorf("winners shard cutover (%s): %w", step.what, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit supply chain impact winners shard cutover: %w", err)
+	}
+	return true, nil
+}

@@ -141,69 +141,9 @@ func (s SupplyChainImpactWinnersStore) runKeyedOrFull(
 		// admitted is deleted and nothing is rebuilt in the tick.
 		return true, nil
 	}
-	var chunk winnersChunkOutcome
-	var kept, scanned int64
-	if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseBuildActiveFacts, func() error {
-		var err error
-		if chunk, err = buildWinnersKeyedChunk(ctx, tx, bounds); err != nil {
-			return err
-		}
-		if chunk.keyPresenceProbe {
-			// Marker-gated TOP-1 path (#11120 lane A): the budgeted
-			// admission above probed the admitted prefix one identifier at
-			// a time into the TOP-1 narrow table (plain ranking columns,
-			// index-only), so the probe ran once per admitted identifier
-			// and the scanned-copies count below reads the persisted rows
-			// instead of re-running it.
-			kept, scanned, err = s.buildWinnersKeyedTop1ActiveFacts(ctx, tx)
-			return err
-		}
-		// The budgeted admission above probed the admitted prefix one
-		// identifier at a time into the persisted narrow table (the same
-		// supports-swapped probe body the whole-chunk build runs,
-		// staged to the batch identifier table), so the probe ran once
-		// per admitted identifier and the scanned-copies count below reads
-		// the persisted rows instead of re-running it. No wholesale
-		// narrow build runs here: the table is already populated, and a
-		// second CREATE would fail. Analyze plans the final fetch on real
-		// statistics.
-		if _, err := tx.ExecContext(ctx, analyzeWinnersKeyedNarrowSQL); err != nil {
-			return fmt.Errorf("analyze supply chain impact winners keyed narrow probe: %w", err)
-		}
-		if _, err := tx.ExecContext(ctx, buildWinnersKeyedActiveFactsNarrowFromSupportsSQL); err != nil {
-			return fmt.Errorf("build supply chain impact winners keyed active facts: %w", err)
-		}
-		if kept, err = countWinnersKeyedKeptFacts(ctx, tx); err != nil {
-			return err
-		}
-		// The pre-filter scan count (#11308) rides the same phase: it
-		// counts the persisted narrow rows, so the build's phase sample
-		// keeps covering both reads while the probe runs once.
-		if scanned, err = countWinnersKeyedScannedCopies(ctx, tx); err != nil {
-			return err
-		}
-		for _, stmt := range []string{addWinnersKeyedOperatorFactsNarrowFromSupportsSQL, analyzeWinnersKeyedActiveFactsSQL} {
-			if _, err := tx.ExecContext(ctx, stmt); err != nil {
-				return fmt.Errorf("build supply chain impact winners keyed active facts: %w", err)
-			}
-		}
-		return nil
-	}); err != nil {
+	chunk, err := s.runKeyedActiveFactsPhase(ctx, tx, bounds, result)
+	if err != nil {
 		return false, err
-	}
-	result.ChunkIdentifiers = chunk.identifiers
-	result.ChunkKeptRows = kept
-	result.ChunkScannedCopies = scanned
-	result.ChunkTruncatedBy = winnersChunkTruncatedBy(chunk)
-	// ProbeVariant names which narrow probe the tick ran, so an operator
-	// can tell "TOP-1 active" from "pre-marker fallback active" at 3 AM
-	// (ruling proof 4): the marker row plus pg_stat_statements disambiguate
-	// the texts, and this field carries the tick's choice on its span and
-	// log line.
-	if chunk.keyPresenceProbe {
-		result.ProbeVariant = supplychaincore.WinnersProbeVariantTop1
-	} else {
-		result.ProbeVariant = supplychaincore.WinnersProbeVariantFallback
 	}
 	return false, s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseApply, func() error {
 		tally, remaining, remainingMin, upperBound, skips, err := settleWinnersKeyedDirtyLog(ctx, tx, false, &result.ScopeRemainderConverted)
@@ -261,4 +201,57 @@ func (s SupplyChainImpactWinnersStore) runKeyedOrFull(
 		result.Watermark = watermark
 		return nil
 	})
+}
+
+// runKeyedActiveFactsPhase executes the build_active_facts phase (chunk probe
+// plus TOP-1 or fallback active-facts build) and populates chunk metrics on
+// result. Shared verbatim by K=1 and K=16 keyed ticks (#11940).
+func (s SupplyChainImpactWinnersStore) runKeyedActiveFactsPhase(
+	ctx context.Context,
+	tx db.Transaction,
+	bounds winnersChunkBounds,
+	result *supplychaincore.SupplyChainImpactWinnersResweep,
+) (winnersChunkOutcome, error) {
+	var chunk winnersChunkOutcome
+	var kept, scanned int64
+	if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseBuildActiveFacts, func() error {
+		var err error
+		if chunk, err = buildWinnersKeyedChunk(ctx, tx, bounds); err != nil {
+			return err
+		}
+		if chunk.keyPresenceProbe {
+			kept, scanned, err = s.buildWinnersKeyedTop1ActiveFacts(ctx, tx)
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, analyzeWinnersKeyedNarrowSQL); err != nil {
+			return fmt.Errorf("analyze supply chain impact winners keyed narrow probe: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, buildWinnersKeyedActiveFactsNarrowFromSupportsSQL); err != nil {
+			return fmt.Errorf("build supply chain impact winners keyed active facts: %w", err)
+		}
+		if kept, err = countWinnersKeyedKeptFacts(ctx, tx); err != nil {
+			return err
+		}
+		if scanned, err = countWinnersKeyedScannedCopies(ctx, tx); err != nil {
+			return err
+		}
+		for _, stmt := range []string{addWinnersKeyedOperatorFactsNarrowFromSupportsSQL, analyzeWinnersKeyedActiveFactsSQL} {
+			if _, err := tx.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("build supply chain impact winners keyed active facts: %w", err)
+			}
+		}
+		return nil
+	}); err != nil {
+		return winnersChunkOutcome{}, err
+	}
+	result.ChunkIdentifiers = chunk.identifiers
+	result.ChunkKeptRows = kept
+	result.ChunkScannedCopies = scanned
+	result.ChunkTruncatedBy = winnersChunkTruncatedBy(chunk)
+	if chunk.keyPresenceProbe {
+		result.ProbeVariant = supplychaincore.WinnersProbeVariantTop1
+	} else {
+		result.ProbeVariant = supplychaincore.WinnersProbeVariantFallback
+	}
+	return chunk, nil
 }

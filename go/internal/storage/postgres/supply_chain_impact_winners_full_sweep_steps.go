@@ -130,7 +130,7 @@ func (s SupplyChainImpactWinnersStore) batchWinnersFullSweepStep(
 	// Fold staging into the dirty log first (#11119 M5 fallback): the range
 	// statement then drains the folded marks of its interval through the
 	// fact-key index, and staging needs no per-batch scan.
-	if _, err := collapseWinnersStaging(ctx, tx, int64(s.StagingCollapseMaxRows)); err != nil {
+	if _, err := collapseWinnersStagingForShards(ctx, tx, int64(s.StagingCollapseMaxRows), s.effectiveShardCount()); err != nil {
 		return none, err
 	}
 	for _, stmt := range createWinnersFullSweepTempsSQL {
@@ -204,7 +204,7 @@ func (s SupplyChainImpactWinnersStore) finishWinnersFullSweepStep(
 	sweep winnersFullSweep,
 ) (winnersFullSweepOutcome, error) {
 	var none winnersFullSweepOutcome
-	if _, err := collapseWinnersStaging(ctx, tx, int64(s.StagingCollapseMaxRows)); err != nil {
+	if _, err := collapseWinnersStagingForShards(ctx, tx, int64(s.StagingCollapseMaxRows), s.effectiveShardCount()); err != nil {
 		return none, err
 	}
 	// The recorded scope marks are deleted before the stamp reads the
@@ -218,7 +218,7 @@ func (s SupplyChainImpactWinnersStore) finishWinnersFullSweepStep(
 	if err != nil {
 		return none, err
 	}
-	if err := runWinnersFullStamp(ctx, tx, sweep.SStart); err != nil {
+	if err := runWinnersFullStampForShards(ctx, tx, sweep.SStart, s.ShardCount); err != nil {
 		return none, err
 	}
 	if err := stampWinnersContract(ctx, tx); err != nil {

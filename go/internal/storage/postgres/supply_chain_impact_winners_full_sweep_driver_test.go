@@ -183,15 +183,23 @@ func winnersDirtyLogWriterFiles(sources map[string]string) []string {
 }
 
 // winnersDirtyLogLockedWriters are the files whose dirty-log writes all run
-// after claimSupplyChainImpactWinnersResweep in the same transaction: the
-// staging collapse (keyed tick and sweep batch), the keyed settle drains and
-// scope-remainder convert, the sweep range drain, and the sweep final
-// transaction's recorded scope-mark drain. The capture functions
-// write staging only since migration 310 (latest definitions 310 and 355).
+// under the resweep lock discipline in the same transaction:
+//   - exclusive resweep lock (claimSupplyChainImpactWinnersResweep): full sweep
+//     range drain, final scope-mark drain, K=1 staging collapse, and K=1 settle
+//     drains/convert;
+//   - shared resweep lock + exclusive per-shard lock
+//     (claimSupplyChainImpactWinnersShard / claimSupplyChainImpactWinnersScopeFanout):
+//     K=16 sharded collapse, scope fan-out, and per-shard settle drain
+//     (supply_chain_impact_winners_sharding.go), which are mutually exclusive
+//     with any exclusive full sweep and strictly disjoint across shards (#11940).
+//
+// The capture functions write staging only since migration 310 (latest
+// definitions 310, 355, 383, and 384).
 var winnersDirtyLogLockedWriters = []string{
 	"supply_chain_impact_winners_full_sweep_marks.go",
 	"supply_chain_impact_winners_full_sweep_range.go",
 	"supply_chain_impact_winners_keyed_settle_sql.go",
+	"supply_chain_impact_winners_sharding.go",
 	"supply_chain_impact_winners_staging_collapse.go",
 }
 

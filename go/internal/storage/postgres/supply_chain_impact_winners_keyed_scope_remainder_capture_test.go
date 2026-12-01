@@ -19,10 +19,10 @@ func convertCarriesScopeCapture(stmt string) error {
 	if !ok {
 		return errors.New("no SELECT arm")
 	}
-	if !strings.Contains(header, "advisory_id, captured_at)") {
+	if !strings.Contains(header, "advisory_id, captured_at, shard_id)") {
 		return errors.New("INSERT column list does not name captured_at: the row takes a fresh clock_timestamp() default")
 	}
-	if !strings.Contains(stmt, "si.advisory_id, MIN(c.captured_at)\n") {
+	if !strings.Contains(stmt, "si.advisory_id, MIN(c.captured_at),") {
 		return errors.New("SELECT arm does not carry MIN(c.captured_at) of the scope rows")
 	}
 	_, tail, ok := strings.Cut(stmt, "DO UPDATE SET")
@@ -47,9 +47,9 @@ func TestWinnersConvertRemainderKeepsTheScopeCapture(t *testing.T) {
 	}
 	least := "captured_at = LEAST(supply_chain_impact_winners_dirty_log.captured_at, EXCLUDED.captured_at)"
 	for name, seeded := range map[string]string{
-		"fresh capture": strings.Replace(convertWinnersKeyedScopeRemainderSQL, "advisory_id, captured_at)", "advisory_id)", 1),
+		"fresh capture": strings.Replace(convertWinnersKeyedScopeRemainderSQL, "advisory_id, captured_at, shard_id)", "advisory_id, shard_id)", 1),
 		"conversion-time arm": strings.Replace(convertWinnersKeyedScopeRemainderSQL,
-			"MIN(c.captured_at)\n", "clock_timestamp()\n", 1),
+			"MIN(c.captured_at),", "clock_timestamp(),", 1),
 		"later wins": strings.Replace(convertWinnersKeyedScopeRemainderSQL, least,
 			"captured_at = GREATEST(supply_chain_impact_winners_dirty_log.captured_at, EXCLUDED.captured_at)", 1),
 		"overwrite": strings.Replace(convertWinnersKeyedScopeRemainderSQL, least, "captured_at = EXCLUDED.captured_at", 1),

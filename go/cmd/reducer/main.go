@@ -495,6 +495,10 @@ func buildReducerService(
 		}
 	}
 
+	winnersMaintainer, err := supplyChainImpactWinnersMaintainerFor(database, intentStore, getenv, tracer, instruments, logger)
+	if err != nil {
+		return reducer.Service{}, err
+	}
 	batchClaimSize := loadReducerBatchClaimSize(getenv, workers, graphBackend)
 	service := reducer.Service{
 		PollInterval:                       time.Second,
@@ -506,7 +510,7 @@ func buildReducerService(
 		HandlerTimeout:                     handlerTimeout,
 		HandlerTimeoutOverrides:            handlerTimeoutOverrides,
 		SharedProjectionEdgeWriter:         edgeWriter,
-		SupplyChainImpactWinnersMaintainer: supplyChainImpactWinnersMaintainerFor(database, intentStore, getenv, tracer, instruments, logger),
+		SupplyChainImpactWinnersMaintainer: winnersMaintainer,
 		AdvisoryCatalogRollupMaintainer:    advisoryCatalogRollupMaintainerFor(database, intentStore, getenv, tracer, instruments, logger),
 		QuarantineWriter:                   postgres.NewReducerInputInvalidFactStore(database),
 		IsDeferredFailureClass:             postgres.IsNonCountingReducerRetryFailureClass,

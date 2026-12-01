@@ -126,12 +126,15 @@ var collapseWinnersStagingFactSQL = `
 WITH staged AS (` + collapseWinnersStagingFactSelectSQL + `),
 merged AS (
     INSERT INTO supply_chain_impact_winners_dirty_log
-        (kind, source, package_id, repository_id, subject_digest, c0, advisory_id, captured_at, dirty_version)
-    SELECT 'fact', first_source, package_id, repository_id, subject_digest, c0, advisory_id, first_mark, marks
+        (shard_id, kind, source, package_id, repository_id, subject_digest, c0, advisory_id, captured_at, dirty_version)
+    SELECT eshu_supply_chain_impact_winners_shard(package_id, repository_id, subject_digest, c0, advisory_id),
+           'fact', first_source, package_id, repository_id, subject_digest, c0, advisory_id, first_mark, marks
     FROM staged
     ORDER BY package_id, repository_id, subject_digest, c0, advisory_id
     ON CONFLICT (package_id, repository_id, subject_digest, c0, advisory_id) WHERE kind = 'fact'
-    DO UPDATE SET dirty_version = supply_chain_impact_winners_dirty_log.dirty_version + EXCLUDED.dirty_version
+    DO UPDATE SET
+        dirty_version = supply_chain_impact_winners_dirty_log.dirty_version + EXCLUDED.dirty_version,
+        shard_id = EXCLUDED.shard_id
     RETURNING 1
 ),
 deleted AS (
@@ -163,11 +166,11 @@ var collapseWinnersStagingScopeSQL = `
 WITH staged AS (` + collapseWinnersStagingScopeSelectSQL + `),
 merged AS (
     INSERT INTO supply_chain_impact_winners_dirty_log
-        (kind, source, scope_id, generation_id, captured_at, dirty_version)
-    SELECT 'scope', first_source, scope_id, generation_id, first_mark, marks
+        (shard_id, kind, source, scope_id, generation_id, captured_at, dirty_version)
+    SELECT 0, 'scope', first_source, scope_id, generation_id, first_mark, marks
     FROM staged
     ORDER BY scope_id, generation_id
-    ON CONFLICT (scope_id, generation_id) WHERE kind = 'scope'
+    ON CONFLICT (shard_id, scope_id, generation_id) WHERE kind = 'scope'
     DO UPDATE SET dirty_version = supply_chain_impact_winners_dirty_log.dirty_version + EXCLUDED.dirty_version
     RETURNING 1
 ),
@@ -253,6 +256,14 @@ func (o winnersStagingCollapseOutcome) truncated() bool { return o.split }
 // split; otherwise the bound is the newest staged seq. Both arms then fold
 // the range [lo, bound].
 func collapseWinnersStaging(ctx context.Context, tx db.Transaction, maxRows int64) (winnersStagingCollapseOutcome, error) {
+	return collapseWinnersStagingForShards(ctx, tx, maxRows, 1)
+}
+
+// collapseWinnersStagingForShards folds at most maxRows staged rows into the
+// versioned dirty log. When shardCount > 1 it fans out staged scope marks
+// across all shards 0..shardCount-1 so mid-sweep activations reach every shard
+// (#11940); when shardCount <= 1 it runs the legacy single-shard scope collapse.
+func collapseWinnersStagingForShards(ctx context.Context, tx db.Transaction, maxRows int64, shardCount int) (winnersStagingCollapseOutcome, error) {
 	if maxRows <= 0 {
 		maxRows = defaultWinnersStagingCollapseMaxRows
 	}
@@ -260,7 +271,7 @@ func collapseWinnersStaging(ctx context.Context, tx db.Transaction, maxRows int6
 	if err != nil || staged == 0 {
 		return winnersStagingCollapseOutcome{}, err
 	}
-	outcome, err := foldWinnersStagingRange(ctx, tx, lo, bound)
+	outcome, err := foldWinnersStagingRangeForShards(ctx, tx, lo, bound, shardCount)
 	outcome.split = staged > maxRows
 	return outcome, err
 }
@@ -272,13 +283,19 @@ func readWinnersStagingCollapseBound(ctx context.Context, tx db.Transaction, max
 	return staged, lo, bound, err
 }
 
-// foldWinnersStagingRange runs both collapse arms over the seq range
+// foldWinnersStagingRange runs both collapse arms over the seq range [lo, bound]
+// in single-shard (K=1) mode.
+func foldWinnersStagingRange(ctx context.Context, tx db.Transaction, lo, bound int64) (winnersStagingCollapseOutcome, error) {
+	return foldWinnersStagingRangeForShards(ctx, tx, lo, bound, 1)
+}
+
+// foldWinnersStagingRangeForShards runs both collapse arms over the seq range
 // [lo, bound] under a transaction-local work_mem and restores the saved
 // value before it returns, so the statements after the collapse plan under
 // the session setting. A row that committed below lo after the bound read,
 // or inside the range after an arm's snapshot, is not folded and stays
 // staged for the residual read and the next tick.
-func foldWinnersStagingRange(ctx context.Context, tx db.Transaction, lo, bound int64) (winnersStagingCollapseOutcome, error) {
+func foldWinnersStagingRangeForShards(ctx context.Context, tx db.Transaction, lo, bound int64, shardCount int) (winnersStagingCollapseOutcome, error) {
 	var outcome winnersStagingCollapseOutcome
 	saved, err := scanWinnersStagingText(ctx, tx, readWinnersStagingWorkMemSQL, "read supply chain impact winners collapse work_mem")
 	if err != nil {
@@ -287,15 +304,22 @@ func foldWinnersStagingRange(ctx context.Context, tx db.Transaction, lo, bound i
 	if _, err := scanWinnersStagingText(ctx, tx, setWinnersStagingWorkMemSQL, "scope supply chain impact winners collapse work_mem", winnersStagingCollapseWorkMem); err != nil {
 		return outcome, err
 	}
+	scopeSQL := collapseWinnersStagingScopeSQL
+	scopeArgs := []any{lo, bound}
+	if shardCount > 1 {
+		scopeSQL = collapseWinnersStagingScopeShardedSQL
+		scopeArgs = []any{lo, bound, shardCount}
+	}
 	for _, arm := range []struct {
 		name string
 		sql  string
+		args []any
 	}{
-		{"fact", collapseWinnersStagingFactSQL},
-		{"scope", collapseWinnersStagingScopeSQL},
+		{"fact", collapseWinnersStagingFactSQL, []any{lo, bound}},
+		{"scope", scopeSQL, scopeArgs},
 	} {
 		var groups, rows int64
-		if err := scanWinnersStagingRow(ctx, tx, arm.sql, "collapse supply chain impact winners staging "+arm.name+" rows", []any{lo, bound}, &groups, &rows); err != nil {
+		if err := scanWinnersStagingRow(ctx, tx, arm.sql, "collapse supply chain impact winners staging "+arm.name+" rows", arm.args, &groups, &rows); err != nil {
 			return outcome, err
 		}
 		outcome.groups += groups

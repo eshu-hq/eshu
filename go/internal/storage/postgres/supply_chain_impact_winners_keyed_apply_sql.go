@@ -64,17 +64,35 @@ const winnersStoredIdentMatch = `(w.package_id, w.repository_id, w.subject_diges
 // apply: the watermark upsert plus the inserted/updated/deleted/unchanged/
 // keys counts over the changed, deleted, and winners_now CTEs. Both the
 // legacy and the TOP-1 apply end in this text.
-const applyWinnersKeyedStampTail = `
-INSERT INTO supply_chain_impact_winners_materialization (singleton, materialized_at)
-VALUES (1, $1)
-ON CONFLICT (singleton) DO UPDATE SET materialized_at = GREATEST(supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at)
+const applyWinnersKeyedStampTail = `,
+pruned AS (
+    DELETE FROM supply_chain_impact_winners_materialization
+    WHERE singleton = 1 AND shard_id > 0
+    RETURNING materialized_at
+),
+prev_floor AS (
+    SELECT MIN(materialized_at) AS min_at
+    FROM (
+        SELECT materialized_at FROM pruned
+        UNION ALL
+        SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1 AND shard_id = 0
+    ) AS all_shards
+)
+INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at)
+VALUES (1, 0, 1, $1)
+ON CONFLICT (singleton, shard_id) DO UPDATE SET
+    shard_count = 1,
+    materialized_at = GREATEST(
+        COALESCE((SELECT min_at FROM prev_floor), EXCLUDED.materialized_at),
+        EXCLUDED.materialized_at
+    )
 RETURNING
     (SELECT count(*) FROM changed WHERE is_new),
     (SELECT count(*) FROM changed WHERE NOT is_new),
     (SELECT count(*) FROM deleted),
     (SELECT count(*) FROM winners_now) - (SELECT count(*) FROM changed),
     (SELECT count(*) FROM winners_now) + (SELECT count(*) FROM deleted),
-    (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1)
+    (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1 AND shard_id = 0)
 `
 
 var applyWinnersKeyedSQL = applyWinnersKeyedBodySQL + applyWinnersKeyedStampTail
@@ -139,8 +157,91 @@ var applyWinnersKeyedTop1BodySQL = winnersKeyedApplyBodySQLFor(winnersKeyedTop1S
 // caller pre-reads the replaced value (#11515).
 // #nosec G101 -- SQL statement text, not a credential.
 const stampWinnersWatermarkSQL = `
-INSERT INTO supply_chain_impact_winners_materialization (singleton, materialized_at)
-VALUES (1, $1)
-ON CONFLICT (singleton) DO UPDATE SET materialized_at = GREATEST(supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at)
-RETURNING (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1)
+WITH pruned AS (
+    DELETE FROM supply_chain_impact_winners_materialization
+    WHERE singleton = 1 AND shard_id > 0
+    RETURNING materialized_at
+),
+prev_floor AS (
+    SELECT MIN(materialized_at) AS min_at
+    FROM (
+        SELECT materialized_at FROM pruned
+        UNION ALL
+        SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1 AND shard_id = 0
+    ) AS all_shards
+)
+INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at)
+VALUES (1, 0, 1, $1)
+ON CONFLICT (singleton, shard_id) DO UPDATE SET
+    shard_count = 1,
+    materialized_at = GREATEST(
+        COALESCE((SELECT min_at FROM prev_floor), EXCLUDED.materialized_at),
+        EXCLUDED.materialized_at
+    )
+RETURNING (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1 AND shard_id = 0)
+`
+
+// applyWinnersKeyedShardStampTail upserts shard $2's materialization row with
+// shard_count $3 and candidate watermark $1 (#11940).
+const applyWinnersKeyedShardStampTail = `
+INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at)
+VALUES (1, $2::smallint, $3::smallint, $1)
+ON CONFLICT (singleton, shard_id) DO UPDATE SET
+    shard_count = EXCLUDED.shard_count,
+    materialized_at = GREATEST(supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at)
+RETURNING
+    (SELECT count(*) FROM changed WHERE is_new),
+    (SELECT count(*) FROM changed WHERE NOT is_new),
+    (SELECT count(*) FROM deleted),
+    (SELECT count(*) FROM winners_now) - (SELECT count(*) FROM changed),
+    (SELECT count(*) FROM winners_now) + (SELECT count(*) FROM deleted),
+    (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1 AND shard_id = $2::smallint)
+`
+
+var (
+	applyWinnersKeyedShardSQL     = applyWinnersKeyedBodySQL + applyWinnersKeyedShardStampTail
+	applyWinnersKeyedTop1ShardSQL = applyWinnersKeyedTop1BodySQL + applyWinnersKeyedShardStampTail
+)
+
+// stampWinnersShardWatermarkSQL stamps an idle shard's watermark row ($1
+// candidate, $2 shard_id, $3 shard_count).
+// #nosec G101 -- SQL statement text, not a credential.
+const stampWinnersShardWatermarkSQL = `
+INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at)
+VALUES (1, $2::smallint, $3::smallint, $1)
+ON CONFLICT (singleton, shard_id) DO UPDATE SET
+    shard_count = EXCLUDED.shard_count,
+    materialized_at = GREATEST(supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at)
+RETURNING (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1 AND shard_id = $2::smallint)
+`
+
+// stampWinnersFullWatermarkShardedSQL stamps all active shards 0..($2-1) on a
+// full resweep or full-sweep final commit and removes any excess shard rows if
+// shard_count was scaled down (#11940).
+// #nosec G101 -- SQL watermark upsert; fully-parameterized statement with no credential literal.
+const stampWinnersFullWatermarkShardedSQL = `
+WITH stamp AS (
+    SELECT LEAST($1::timestamptz, (
+        SELECT min(r.captured_at) - interval '1 microsecond'
+        FROM (
+            SELECT min(captured_at) AS captured_at FROM supply_chain_impact_winners_dirty_log
+            UNION ALL
+            SELECT min(captured_at) FROM supply_chain_impact_winners_dirty_staging
+        ) AS r
+    )) AS at
+),
+pruned AS (
+    DELETE FROM supply_chain_impact_winners_materialization
+    WHERE singleton = 1 AND shard_id >= $2::smallint
+),
+upserted AS (
+    INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at)
+    SELECT 1, gs.shard_id::smallint, $2::smallint, stamp.at
+    FROM generate_series(0, $2::integer - 1) AS gs(shard_id), stamp
+    ON CONFLICT (singleton, shard_id) DO UPDATE SET
+        shard_count = EXCLUDED.shard_count,
+        materialized_at = GREATEST(supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at)
+    RETURNING materialized_at
+)
+SELECT min(materialized_at) FROM upserted
 `

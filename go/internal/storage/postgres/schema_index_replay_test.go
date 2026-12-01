@@ -131,6 +131,20 @@ var replayGuardedRedefinitions = map[string]replayGuardedRedefinition{
 		LiveMarker: "(language, repo_id) INCLUDE (indexed_at)",
 		LiveProof:  "TestContentFilesLanguageCoveringIndexReplayConvergesLive",
 	},
+	// supply_chain_impact_winners_dirty_log_scope_key_uniq (#11940): migration
+	// 306 is shipped and immutable and creates the name on (scope_id,
+	// generation_id). Sharding requires (shard_id, scope_id, generation_id) so
+	// scope marks fan out independently across shards 0..15; 389 drops the
+	// 2-column definition only while its indexdef lacks shard_id, and 390
+	// recreates it on (shard_id, scope_id, generation_id); after that, 306,
+	// 389, and 390 are all no-ops on replay.
+	"supply_chain_impact_winners_dirty_log_scope_key_uniq": {
+		DropPath:   "go/internal/storage/postgres/migrations/389_supply_chain_impact_winners_dirty_log_scope_shard_uniq_drop.sql",
+		Guard:      "indexdef NOT LIKE '%shard_id%'",
+		LivePath:   "go/internal/storage/postgres/migrations/390_supply_chain_impact_winners_dirty_log_scope_shard_uniq.sql",
+		LiveMarker: "(shard_id, scope_id, generation_id)",
+		LiveProof:  "TestSupplyChainImpactWinnersResweepShardedScopeIndexReplayConvergesLive",
+	},
 }
 
 // TestBootstrapDefinitionsDoNotRebuildIndexesOnEveryReplay fails when a

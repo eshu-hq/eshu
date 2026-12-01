@@ -57,6 +57,14 @@ type SupplyChainImpactWinnersKeyedRebuilder interface {
 	ResweepWinnersKeyed(ctx context.Context) (SupplyChainImpactWinnersResweep, error)
 }
 
+// SupplyChainImpactWinnersShardedKeyedRebuilder reconciles one hash-partitioned
+// shard (shardID in 0..shardCount-1) of the dirty log and canonical winners
+// under its own per-shard advisory lock (#11940). Implemented by
+// postgres.SupplyChainImpactWinnersStore.
+type SupplyChainImpactWinnersShardedKeyedRebuilder interface {
+	ResweepWinnersKeyedShard(ctx context.Context, shardID, shardCount int) (SupplyChainImpactWinnersResweep, error)
+}
+
 // SupplyChainImpactWinnersAudit is what one audit pass found.
 type SupplyChainImpactWinnersAudit struct {
 	// Repairs is the number of stale keys the audit queued for the next keyed

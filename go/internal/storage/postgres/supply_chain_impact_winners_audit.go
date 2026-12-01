@@ -118,8 +118,9 @@ UNION
 // never re-queued.
 const queueWinnersAuditRepairsSQL = `
 INSERT INTO supply_chain_impact_winners_dirty_staging
-    (kind, source, package_id, repository_id, subject_digest, c0, advisory_id)
-SELECT 'fact', 'audit', s.package_id, s.repository_id, s.subject_digest, s.c0, s.advisory_id
+    (kind, source, package_id, repository_id, subject_digest, c0, advisory_id, shard_id)
+SELECT 'fact', 'audit', s.package_id, s.repository_id, s.subject_digest, s.c0, s.advisory_id,
+       eshu_supply_chain_impact_winners_shard(s.package_id, s.repository_id, s.subject_digest, s.c0, s.advisory_id)
 FROM ` + winnersAuditStaleTable + ` AS s
 WHERE NOT EXISTS (
     SELECT 1 FROM ` + winnersAuditPendingTable + ` AS p

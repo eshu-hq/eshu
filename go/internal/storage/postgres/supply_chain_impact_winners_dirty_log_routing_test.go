@@ -22,11 +22,13 @@ import (
 var winnersDirtyLogInsertPattern = regexp.MustCompile(`(?i)\bINSERT\s+INTO\s+(?:public\.)?supply_chain_impact_winners_dirty_log\b`)
 
 // winnersDirtyLogWriterAllowlist names the only non-test Go files that may
-// write the versioned dirty log directly: the two collapse arms (fact and its
-// scope-kind twin) and the scope-remainder convert. A future capture owner
-// that adds a direct log write anywhere else fails this gate.
+// write the versioned dirty log directly: the two K=1 collapse arms, the K=16
+// sharded collapse/scope-fanout arms (#11940), and the scope-remainder convert.
+// A future capture owner that adds a direct log write anywhere else fails this
+// gate.
 var winnersDirtyLogWriterAllowlist = map[string]bool{
 	"supply_chain_impact_winners_staging_collapse.go": true,
+	"supply_chain_impact_winners_sharding.go":         true,
 	"supply_chain_impact_winners_keyed_settle_sql.go": true,
 }
 
@@ -91,7 +93,7 @@ func TestWinnersDirtyLogWritesStayInCollapseAndConvert(t *testing.T) {
 	if !strings.Contains(collapseWinnersStagingFactSQL, "ON CONFLICT (package_id, repository_id, subject_digest, c0, advisory_id) WHERE kind = 'fact'") {
 		t.Error("collapse lost its fact arm: the scope-kind twin needs both")
 	}
-	if !strings.Contains(collapseWinnersStagingScopeSQL, "ON CONFLICT (scope_id, generation_id) WHERE kind = 'scope'") {
+	if !strings.Contains(collapseWinnersStagingScopeSQL, "ON CONFLICT (shard_id, scope_id, generation_id) WHERE kind = 'scope'") {
 		t.Error("collapse lost its scope arm: the fact arm alone strands scope marks")
 	}
 	if !winnersDirtyLogInsertPattern.MatchString(convertWinnersKeyedScopeRemainderSQL) ||

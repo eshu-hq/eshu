@@ -609,6 +609,18 @@ var migrationShippedChecksums = map[string]string{
 	// #11920: semantic no-op hash and targeted cross-scope completion columns
 	// (metadata-only ADD COLUMN with fail-open defaults).
 	"382_cross_scope_completion_semantic_targeting.sql": "2d8fca4ea4dbc137cf0eba5d3ead364de78fa200b848e4dfcee1da003efd51fe",
+	// #11940: hash-sharded canonical winners maintainer (16 independent shards):
+	// deterministic 5-tuple hash function, shard_id columns on staging/dirty_log/
+	// materialization, per-shard indexes, guarded scope-key unique redefinition,
+	// and supports/scanner capture updates.
+	"383_supply_chain_impact_winners_sharding.sql":                            "9730d05e6383eead5d28287a4fee5b5f08ef2043808d8fab24984d76a34cb03e",
+	"384_supply_chain_impact_winners_scanner_sharding_capture.sql":            "e895c812042e93348c3be0c33d368e9da13d04567b76ca13183ad60cef853f10",
+	"385_supply_chain_impact_winners_dirty_staging_shard_seq_idx.sql":         "ad50dcb4876d9d77a401b1227692ba7e155a87c939404ac1be38b5724fc1c071",
+	"386_supply_chain_impact_winners_dirty_staging_shard_captured_at_idx.sql": "21289297d251f9bda3cc92133469fd415267c5868aec401f812189f3565d6486",
+	"387_supply_chain_impact_winners_dirty_staging_scope_seq_idx.sql":         "55bd0cbe739b1ebc5746b7a44eb7aebb71e62c395c67cb87b5101d9d81efae0d",
+	"388_supply_chain_impact_winners_dirty_log_shard_captured_seq_idx.sql":    "d06d070c34f0d27a18e3578eba805931eee338801a4388a64e33063842ea84bd",
+	"389_supply_chain_impact_winners_dirty_log_scope_shard_uniq_drop.sql":     "e312f3711cba97371c98296ecda78c7c22a272d864d25a7fd6cbdf7d4f3e3e3e",
+	"390_supply_chain_impact_winners_dirty_log_scope_shard_uniq.sql":          "5df5c1774f85b43f2daefb0e9529de3bdb02f4a2c04f8bea75be7dc6729ba96d",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

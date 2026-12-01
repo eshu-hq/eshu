@@ -172,17 +172,26 @@ func SuppressionReadAt(now func() time.Time) time.Time {
 	return now().UTC()
 }
 
-// SelectWinnersWatermarkQuery reads the maintainer watermark
-// from the singleton supply_chain_impact_winners_materialization row. The
-// watermark is upserted by the same atomic resweep that reconciles the winners
-// table, so it survives a resweep that produced zero active winners. Reading the
-// watermark (not winner-row presence) lets the caller distinguish "never
-// populated" (no row) from "reswept to zero findings" (row present, winners table
-// empty) — the latter is a legitimate fresh empty result, not a building state.
+// SelectWinnersWatermarkQuery reads the global maintainer read watermark from
+// supply_chain_impact_winners_materialization across all active shards
+// (0..MAX(shard_count)-1, #11940). It returns MIN(materialized_at) only when
+// every active shard row is present; if no row exists or any shard is missing,
+// it returns zero rows so readers fail safe as building/unavailable.
 const SelectWinnersWatermarkQuery = `
-SELECT materialized_at
-FROM supply_chain_impact_winners_materialization
-LIMIT 1`
+WITH target AS (
+    SELECT MAX(shard_count) AS k
+    FROM supply_chain_impact_winners_materialization
+    WHERE singleton = 1
+)
+SELECT MIN(m.materialized_at)
+FROM supply_chain_impact_winners_materialization AS m
+CROSS JOIN target AS t
+WHERE m.singleton = 1
+  AND t.k IS NOT NULL
+  AND m.shard_id >= 0
+  AND m.shard_id < t.k
+GROUP BY t.k
+HAVING COUNT(*) = t.k`
 
 // WinnersFreshness reports the freshness of the maintained
 // winners read model for the impact-findings list. ServingFromWinners is false

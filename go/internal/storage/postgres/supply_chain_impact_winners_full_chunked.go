@@ -245,8 +245,12 @@ SELECT
 // resweep whose chunks produced zero winners.
 // #nosec G101 -- SQL watermark upsert; fully-parameterized statement with no credential literal, flagged on heuristic.
 const stampWinnersFullWatermarkSQL = `
-INSERT INTO supply_chain_impact_winners_materialization (singleton, materialized_at)
-VALUES (1, LEAST($1::timestamptz, (
+WITH pruned AS (
+    DELETE FROM supply_chain_impact_winners_materialization
+    WHERE singleton = 1 AND shard_id > 0
+)
+INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at)
+VALUES (1, 0, 1, LEAST($1::timestamptz, (
     SELECT min(r.captured_at) - interval '1 microsecond'
     FROM (
         SELECT min(captured_at) AS captured_at FROM supply_chain_impact_winners_dirty_log
@@ -254,9 +258,11 @@ VALUES (1, LEAST($1::timestamptz, (
         SELECT min(captured_at) FROM supply_chain_impact_winners_dirty_staging
     ) AS r
 )))
-ON CONFLICT (singleton) DO UPDATE SET materialized_at = GREATEST(
+ON CONFLICT (singleton, shard_id) DO UPDATE SET
+    shard_count = 1,
+    materialized_at = GREATEST(
     supply_chain_impact_winners_materialization.materialized_at, EXCLUDED.materialized_at)
-RETURNING (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1)
+RETURNING (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1 AND shard_id = 0)
 `
 
 // fullChunkSupportsProbeReady reports whether the full-chunk probe may use
@@ -315,10 +321,16 @@ func winnersFullChunkContractStatements() []string {
 	}
 }
 
-// runWinnersFullStamp runs the final watermark stamp and reads its one
-// RETURNING row for arity: the value itself is re-read by the caller after
-// GREATEST resolves it.
-func runWinnersFullStamp(ctx context.Context, tx db.Transaction, stamp time.Time) error {
+// runWinnersFullStampForShards stamps the full resweep's watermark for
+// shardCount active shards (1 or 16, #11940). When shardCount <= 1 it runs the
+// single-shard stamp and removes any leftover shard rows > 0 from an earlier
+// sharded run.
+func runWinnersFullStampForShards(ctx context.Context, tx db.Transaction, stamp time.Time, shardCount int) error {
+	if shardCount > 1 {
+		var stamped sql.NullTime
+		return scanWinnersStagingRow(ctx, tx, stampWinnersFullWatermarkShardedSQL,
+			"stamp supply chain impact winners sharded full watermark", []any{stamp, shardCount}, &stamped)
+	}
 	rows, err := tx.QueryContext(ctx, stampWinnersFullWatermarkSQL, stamp)
 	if err != nil {
 		return fmt.Errorf("stamp supply chain impact winners full watermark: %w", err)

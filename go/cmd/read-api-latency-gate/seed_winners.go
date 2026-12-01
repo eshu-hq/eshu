@@ -13,6 +13,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
+	queryimpact "github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	pgstore "github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -306,7 +307,7 @@ func VerifyWinnersSeeded(ctx context.Context, db *sql.DB, wantWinners int64) err
 		return err
 	}
 	var watermark time.Time
-	if err := db.QueryRowContext(ctx, `SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1`).Scan(&watermark); err != nil {
+	if err := db.QueryRowContext(ctx, queryimpact.SelectWinnersWatermarkQuery).Scan(&watermark); err != nil {
 		return fmt.Errorf("read supply chain impact winners watermark: %w", err)
 	}
 	if watermark.IsZero() {
