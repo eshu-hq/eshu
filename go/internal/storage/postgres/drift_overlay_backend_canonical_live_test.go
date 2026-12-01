@@ -3,6 +3,10 @@
 
 package postgres
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #11901 row-differential and EXPLAIN proof for ActiveTerraformBackendCanonicalQuery and its derived delta-overlay base query on disposable PostgreSQL: repo_local_paths joins distinct (scope_id, generation_id) pairs via fact_records_scope_generation_idx and backend_with_path pre-joins repo_local_paths before the outer arm with zero rescan
+//eshu:readiness:env ESHU_POSTGRES_DSN
+
 import (
 	"context"
 	"database/sql"
@@ -109,45 +113,6 @@ WHERE backend_fact.fact_kind = 'file'
   ) > 0
 ORDER BY backend.repo_id ASC, backend_fact.scope_id ASC, backend_fact.generation_id ASC, backend_fact.observed_at ASC, backend_fact.fact_id ASC
 `
-
-// TestDeltaOverlayTerraformBackendCanonicalShape verifies that the #11901
-// canonical overlay query preserves deriveDeltaOverlayBaseQuery's exact shape
-// contract while constraining repo_local_paths by (scope_id, generation_id) and
-// pre-joining backend_with_path before the outer fact_records arm.
-func TestDeltaOverlayTerraformBackendCanonicalShape(t *testing.T) {
-	t.Parallel()
-
-	active := tfstate.ActiveTerraformBackendCanonicalQuery
-	if got := countDeltaOverlayFactBranches(active); got != 1 {
-		t.Fatalf("countDeltaOverlayFactBranches(active) = %d, want 1", got)
-	}
-	if placeholderUsed(active, 1) {
-		t.Fatalf("active query must leave $1 unbound")
-	}
-	if strings.Contains(active, "active_delta") {
-		t.Fatalf("active query must not reference active_delta")
-	}
-	base, err := deriveDeltaOverlayBaseQuery(active, 1)
-	if err != nil {
-		t.Fatalf("deriveDeltaOverlayBaseQuery() error = %v", err)
-	}
-	for _, fragment := range []string{
-		"WITH backend_generations AS MATERIALIZED (",
-		"repo_local_paths AS MATERIALIZED (",
-		"SELECT DISTINCT scope_id, generation_id",
-		"repository.scope_id = bg.scope_id",
-		"repository.generation_id = bg.generation_id",
-		"backend_with_path AS MATERIALIZED (",
-		"FROM backend_with_path AS backend",
-		"JOIN fact_records AS backend_fact",
-		"active_delta",
-		"fact.generation_id = ANY($1::text[])",
-	} {
-		if !strings.Contains(base, fragment) {
-			t.Errorf("derived base query missing %q", fragment)
-		}
-	}
-}
 
 type overlayCanonicalDifferentialRow struct {
 	repoID        string
@@ -433,6 +398,16 @@ FROM generate_series(1, 3000) AS g`, baseTime)
 	if len(gotActive) != 2 {
 		t.Fatalf("len(gotActive) = %d, want 2", len(gotActive))
 	}
+	activePaths := map[string]string{}
+	for _, r := range gotActive {
+		activePaths[r.repoID] = r.repoLocalPath
+	}
+	if got := activePaths["ov-alpha"]; got != "/repos/ov-alpha-live" {
+		t.Fatalf("ov-alpha repo_local_path = %q, want /repos/ov-alpha-live", got)
+	}
+	if got := activePaths["ov-beta"]; got != "/repos/ov-beta-live" {
+		t.Fatalf("ov-beta repo_local_path = %q, want /repos/ov-beta-live", got)
+	}
 
 	// Derived base-overlay leg row-set equivalence differential.
 	wantBaseSQL, err := deriveDeltaOverlayBaseQuery(pre11901ActiveTerraformBackendCanonicalQuery, 1)
@@ -451,6 +426,16 @@ FROM generate_series(1, 3000) AS g`, baseTime)
 	}
 	if len(gotBase) != 2 {
 		t.Fatalf("len(gotBase) = %d, want 2", len(gotBase))
+	}
+	basePaths := map[string]string{}
+	for _, r := range gotBase {
+		basePaths[r.repoID] = r.repoLocalPath
+	}
+	if got := basePaths["ov-delta"]; got != "/repos/ov-delta-base" {
+		t.Fatalf("ov-delta base repo_local_path = %q, want /repos/ov-delta-base", got)
+	}
+	if got := basePaths["ov-nopath"]; got != "" {
+		t.Fatalf("ov-nopath base repo_local_path = %q, want empty string", got)
 	}
 
 	// End-to-end overlay resolution for the delta-active scope.

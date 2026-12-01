@@ -3,6 +3,10 @@
 
 package tfstate
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #11901 row-differential and EXPLAIN proof for listTerraformBackendCanonicalRowsQuery on disposable PostgreSQL: repo_local_paths joins distinct (scope_id, generation_id) pairs via fact_records_scope_generation_idx and backend_with_path pre-joins repo_local_paths before the outer arm with zero rescan
+//eshu:readiness:env ESHU_POSTGRES_DSN
+
 import (
 	"context"
 	"database/sql"
@@ -100,56 +104,6 @@ WHERE fact.fact_kind = 'file'
   ) > 0
 ORDER BY backend.repo_id ASC, fact.scope_id ASC, fact.generation_id ASC, fact.observed_at ASC, fact.fact_id ASC
 `
-
-// TestTerraformBackendCanonicalQueriesConstrainRepoLocalPathsByGeneration pins
-// the #11901 query shape for both canonical Terraform backend readers:
-// backend_generations is MATERIALIZED, repo_local_paths joins distinct
-// (scope_id, generation_id) pairs rather than scanning every historical
-// generation of a scope, and backend_with_path pre-joins repo_local_paths
-// before the outer fact_records arm.
-func TestTerraformBackendCanonicalQueriesConstrainRepoLocalPathsByGeneration(t *testing.T) {
-	t.Parallel()
-
-	queries := []struct {
-		name string
-		sql  string
-	}{
-		{"listTerraformBackendCanonicalRowsQuery", listTerraformBackendCanonicalRowsQuery},
-		{"ActiveTerraformBackendCanonicalQuery", ActiveTerraformBackendCanonicalQuery},
-	}
-
-	for _, tc := range queries {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			required := []string{
-				"WITH backend_generations AS MATERIALIZED (",
-				"repo_local_paths AS MATERIALIZED (",
-				"SELECT DISTINCT scope_id, generation_id",
-				"FROM backend_generations",
-				") AS bg",
-				"JOIN fact_records AS repository",
-				"repository.scope_id = bg.scope_id",
-				"repository.generation_id = bg.generation_id",
-				"backend_with_path AS MATERIALIZED (",
-				"FROM backend_with_path AS backend",
-			}
-			for _, fragment := range required {
-				if !strings.Contains(tc.sql, fragment) {
-					t.Errorf("%s missing required fragment %q", tc.name, fragment)
-				}
-			}
-			if strings.Contains(tc.sql, "repository.scope_id IN (SELECT scope_id FROM backend_generations)") {
-				t.Errorf("%s still contains unconstrained scope_id IN subquery in repo_local_paths", tc.name)
-			}
-			if outerIdx := strings.Index(tc.sql, "FROM backend_with_path AS backend"); outerIdx >= 0 {
-				if strings.Contains(tc.sql[outerIdx:], "LEFT JOIN repo_local_paths") {
-					t.Errorf("%s still joins repo_local_paths in the outer SELECT instead of pre-joining in backend_with_path", tc.name)
-				}
-			}
-		})
-	}
-}
 
 type canonicalBackendDifferentialRow struct {
 	repoID        string
