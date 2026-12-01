@@ -77,7 +77,9 @@ func (s FactStore) ListActiveSupplyChainImpactFacts(
 // byte order, then suppression by byte order under the cap), and fetches the
 // payloads in 500-ID primary-key pages. The canonical identity stream keeps
 // its own cursor. Everything runs in one read-only repeatable-read snapshot
-// on the primary, so the IDs and the pages see one state.
+// routed through s.lsnReader when configured (with transparent primary
+// fallback) and otherwise on the primary, so the IDs and the pages see one
+// state.
 func (s FactStore) ListActiveSupplyChainImpactFactsWithStats(
 	ctx context.Context,
 	filter supplychaincore.SupplyChainImpactFactFilter,

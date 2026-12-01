@@ -101,6 +101,9 @@ func (a *Access) ReadAtOrAfterLSN(
 	caughtUp, err := a.waitStandbyLSN(waitCtx, conn.Conn, minLSN)
 	a.observeLSNFencedWait(ctx, time.Since(waitStarted))
 	if err != nil {
+		if errors.Is(err, ErrWrongTopology) {
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		}
 		_ = conn.Close()
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -218,43 +221,71 @@ func (a *Access) borrowLSNFencedFleet(ctx context.Context) (*readerConnection, e
 	if a.allocator == nil {
 		return a.borrowLSNFencedFrom(ctx, a.readerMembers[0].pool, &a.readerMembers[0])
 	}
-	order := a.memberOrder(1)
+	eligible := append([]int(nil), a.memberOrder(1)...)
 	var lastErr error
-	for _, memberIdx := range order {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		reservation, err := a.allocator.reserve(ctx, []int{memberIdx}, 1)
+	for len(eligible) > 0 && ctx.Err() == nil {
+		reserveStarted := time.Now()
+		reservation, err := a.allocator.reserve(ctx, eligible, 1)
 		if err != nil {
+			a.observe(ctx, "reader", StageReaderBorrow, reserveStarted, err)
 			lastErr = err
-			continue
+			break
 		}
 		member := &a.readerMembers[reservation.member]
-		borrowed := time.Now()
-		conn, err := member.pool.Conn(ctx)
-		a.observe(ctx, "reader", StageReaderBorrow, borrowed, err)
-		if err != nil {
-			reservation.ReleaseOne()
-			lastErr = err
-			continue
+		tryCtx, stop := fleetAttemptContext(ctx, len(eligible))
+		conn, attemptErr := a.borrowLSNFencedMember(tryCtx, member, reservation)
+		stop()
+		a.observeMemberAttempt(member.ordinal, attemptErr)
+		if attemptErr == nil {
+			return conn, nil
 		}
-		if a.lineage != nil {
-			if _, err := a.fenceReaderIdentity(ctx, conn, member, nil); err != nil {
-				if errors.Is(err, ErrWrongTopology) {
-					_ = conn.Raw(func(any) error { return driver.ErrBadConn })
-				}
-				_ = conn.Close()
-				reservation.ReleaseOne()
-				lastErr = err
-				continue
-			}
-		}
-		return &readerConnection{Conn: conn, reservation: reservation, member: member}, nil
+		reservation.Release()
+		lastErr = attemptErr
+		eligible = removeEligibleMember(eligible, reservation.member)
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
 	if lastErr == nil {
 		lastErr = ErrReaderUnavailable
 	}
 	return nil, privateFailure(failureReaderBorrow, errors.Join(ErrReaderUnavailable, lastErr))
+}
+
+func (a *Access) borrowLSNFencedMember(
+	ctx context.Context,
+	member *physicalReaderMember,
+	reservation *readerReservation,
+) (*readerConnection, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, privateFailure(failureReaderBorrow, errors.Join(ErrReaderUnavailable, err))
+	}
+	borrowed := time.Now()
+	conn, err := member.pool.Conn(ctx)
+	a.observe(ctx, "reader", StageReaderBorrow, borrowed, err)
+	if err != nil {
+		return nil, privateFailure(failureReaderBorrow, errors.Join(ErrReaderUnavailable, err))
+	}
+	if a.lineage != nil {
+		if _, err := a.fenceReaderIdentity(ctx, conn, member, nil); err != nil {
+			if errors.Is(err, ErrWrongTopology) {
+				_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+			}
+			_ = conn.Close()
+			return nil, err
+		}
+	}
+	return &readerConnection{Conn: conn, reservation: reservation, member: member}, nil
+}
+
+func removeEligibleMember(eligible []int, target int) []int {
+	out := eligible[:0]
+	for _, memberIdx := range eligible {
+		if memberIdx != target {
+			out = append(out, memberIdx)
+		}
+	}
+	return out
 }
 
 func (a *Access) waitStandbyLSN(ctx context.Context, conn *sql.Conn, minLSN string) (bool, error) {

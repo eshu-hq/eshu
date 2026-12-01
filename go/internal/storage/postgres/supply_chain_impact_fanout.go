@@ -376,19 +376,21 @@ func (s SupplyChainImpactFanOutStore) readScopeIDsLSNFenced(
 		return nil, err
 	}
 	var scopes []string
-	var notReadyErr error
+	var readinessChecked, readinessReady bool
+	var readinessErr error
 	err = s.LSNReader.ReadAtOrAfterLSN(ctx, minLSN, func(attemptCtx context.Context, queryer db.Queryer) error {
-		notReadyErr = nil
+		scopes = nil
+		readinessChecked, readinessReady, readinessErr = false, false, nil
 		if err := setBoundedReadTimeout(attemptCtx, queryer, timeout); err != nil {
 			return fmt.Errorf("set supply chain impact fan-out read timeout: %w", err)
 		}
-		if err := requireSupplyChainImpactSupportsReady(attemptCtx, queryer, s.Instruments, reader); err != nil {
-			var refused *supplychaincore.SupplyChainImpactSupportsNotReadyError
-			if errors.As(err, &refused) {
-				notReadyErr = err
-				return nil
-			}
-			return err
+		ready, probeErr := SupplyChainImpactSupportsReady(attemptCtx, queryer)
+		readinessChecked, readinessReady, readinessErr = true, ready, probeErr
+		if probeErr != nil {
+			return probeErr
+		}
+		if !ready {
+			return nil
 		}
 		found, err := queryScopeIDsRaw(attemptCtx, queryer, query, args...)
 		if err != nil {
@@ -398,10 +400,13 @@ func (s SupplyChainImpactFanOutStore) readScopeIDsLSNFenced(
 		return nil
 	})
 	if err != nil {
+		if readinessChecked && readinessErr != nil {
+			return nil, observeSupplyChainImpactSupportsReadiness(ctx, s.Instruments, reader, false, readinessErr)
+		}
 		return nil, classifyFanOutReadError(err)
 	}
-	if notReadyErr != nil {
-		return nil, notReadyErr
+	if readinessChecked && !readinessReady {
+		return nil, observeSupplyChainImpactSupportsReadiness(ctx, s.Instruments, reader, false, nil)
 	}
 	s.Instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadServed)
 	return scopes, nil

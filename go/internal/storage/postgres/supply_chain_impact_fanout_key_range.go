@@ -254,25 +254,28 @@ func (s SupplyChainImpactFanOutStore) findHolderScopesByKeyRangeLSNFenced(
 	ranges []supplychaincore.HolderKeyRange,
 	timeout time.Duration,
 ) (supplychaincore.HolderKeyRangeRead, error) {
+	const reader = telemetry.SupplyChainImpactSupportsReaderFanoutHoldersKeyRange
 	var read supplychaincore.HolderKeyRangeRead
 	minLSN, err := capturePrimaryWALLSN(ctx, s.DB, s.Beginner)
 	if err != nil {
 		return read, err
 	}
-	var notReadyErr error
+	var readinessChecked, readinessReady bool
+	var readinessErr error
 	err = s.LSNReader.ReadAtOrAfterLSN(ctx, minLSN, func(attemptCtx context.Context, queryer db.Queryer) error {
-		notReadyErr = nil
+		read = supplychaincore.HolderKeyRangeRead{}
+		readinessChecked, readinessReady, readinessErr = false, false, nil
 		var attemptRead supplychaincore.HolderKeyRangeRead
 		if err := setBoundedReadTimeout(attemptCtx, queryer, timeout); err != nil {
 			return fmt.Errorf("set supply chain impact holder key-range timeout: %w", err)
 		}
-		if err := requireSupplyChainImpactSupportsReady(attemptCtx, queryer, s.Instruments, telemetry.SupplyChainImpactSupportsReaderFanoutHoldersKeyRange); err != nil {
-			var refused *supplychaincore.SupplyChainImpactSupportsNotReadyError
-			if errors.As(err, &refused) {
-				notReadyErr = err
-				return nil
-			}
-			return err
+		ready, probeErr := SupplyChainImpactSupportsReady(attemptCtx, queryer)
+		readinessChecked, readinessReady, readinessErr = true, ready, probeErr
+		if probeErr != nil {
+			return probeErr
+		}
+		if !ready {
+			return nil
 		}
 		seen := make(map[string]struct{})
 		run := func(rangeIndex int, kind, query string, args ...any) error {
@@ -323,12 +326,15 @@ func (s SupplyChainImpactFanOutStore) findHolderScopesByKeyRangeLSNFenced(
 		return nil
 	})
 	if err != nil {
+		if readinessChecked && readinessErr != nil {
+			return read, observeSupplyChainImpactSupportsReadiness(ctx, s.Instruments, reader, false, readinessErr)
+		}
 		return read, err
 	}
-	if notReadyErr != nil {
-		return read, notReadyErr
+	if readinessChecked && !readinessReady {
+		return read, observeSupplyChainImpactSupportsReadiness(ctx, s.Instruments, reader, false, nil)
 	}
-	s.Instruments.RecordSupplyChainImpactSupportsRead(ctx, telemetry.SupplyChainImpactSupportsReaderFanoutHoldersKeyRange, telemetry.SupplyChainImpactSupportsReadServed)
+	s.Instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadServed)
 	return read, nil
 }
 

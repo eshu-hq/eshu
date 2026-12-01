@@ -9,8 +9,6 @@ import (
 	"database/sql/driver"
 	"errors"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,162 +18,6 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
-
-type lsnFencedFixtureConn struct {
-	mu              sync.Mutex
-	role            string
-	recovery        bool
-	caughtUp        bool
-	systemID        string
-	queryErr        error
-	execStmts       []string
-	txCommits       int
-	txRollbacks     int
-	businessQueries atomic.Int64
-}
-
-func (c *lsnFencedFixtureConn) Prepare(string) (driver.Stmt, error) { return nil, errors.New("unused") }
-func (c *lsnFencedFixtureConn) Close() error                        { return nil }
-func (c *lsnFencedFixtureConn) Begin() (driver.Tx, error)           { return &lsnFencedFixtureTx{conn: c}, nil }
-
-func (c *lsnFencedFixtureConn) BeginTx(context.Context, driver.TxOptions) (driver.Tx, error) {
-	return &lsnFencedFixtureTx{conn: c}, nil
-}
-
-func (c *lsnFencedFixtureConn) ExecContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Result, error) {
-	c.mu.Lock()
-	c.execStmts = append(c.execStmts, query)
-	c.mu.Unlock()
-	return driver.RowsAffected(0), nil
-}
-
-func (c *lsnFencedFixtureConn) QueryContext(_ context.Context, statement string, _ []driver.NamedValue) (driver.Rows, error) {
-	switch {
-	case strings.Contains(statement, "pg_control_system()"):
-		return &queryIdentityRows{
-			columns: []string{"read_only", "recovery", "system_id", "database", "server_version", "server_version_num"},
-			values:  []driver.Value{"on", c.recovery, c.systemID, "eshu", "18.7", int64(180007)},
-		}, nil
-	case strings.Contains(statement, "pg_last_wal_replay_lsn()"):
-		c.mu.Lock()
-		recovery, caughtUp := c.recovery, c.caughtUp
-		c.mu.Unlock()
-		return &queryIdentityRows{
-			columns: []string{"in_recovery", "caught_up"},
-			values:  []driver.Value{recovery, caughtUp},
-		}, nil
-	}
-	c.businessQueries.Add(1)
-	c.mu.Lock()
-	err := c.queryErr
-	role := c.role
-	c.mu.Unlock()
-	if err != nil {
-		return nil, err
-	}
-	return &queryIdentityRows{columns: []string{"role"}, values: []driver.Value{role}}, nil
-}
-
-type lsnFencedFixtureTx struct{ conn *lsnFencedFixtureConn }
-
-func (tx *lsnFencedFixtureTx) Commit() error {
-	tx.conn.mu.Lock()
-	tx.conn.txCommits++
-	tx.conn.mu.Unlock()
-	return nil
-}
-
-func (tx *lsnFencedFixtureTx) Rollback() error {
-	tx.conn.mu.Lock()
-	tx.conn.txRollbacks++
-	tx.conn.mu.Unlock()
-	return nil
-}
-
-type lsnFencedFixtureConnector struct{ conn *lsnFencedFixtureConn }
-
-func (c lsnFencedFixtureConnector) Connect(context.Context) (driver.Conn, error) { return c.conn, nil }
-
-func (lsnFencedFixtureConnector) Driver() driver.Driver { return terminalErrorDriver{} }
-
-type lsnFencedSpyObserver struct {
-	mu        sync.Mutex
-	decisions map[LSNFencedDecision]int
-	waits     []time.Duration
-}
-
-func newLSNFencedSpyObserver() *lsnFencedSpyObserver {
-	return &lsnFencedSpyObserver{decisions: map[LSNFencedDecision]int{}}
-}
-
-func (*lsnFencedSpyObserver) Observe(string, Stage, Outcome, time.Duration) {}
-
-func (s *lsnFencedSpyObserver) ObserveLSNFencedDecision(_ context.Context, decision LSNFencedDecision) {
-	s.mu.Lock()
-	s.decisions[decision]++
-	s.mu.Unlock()
-}
-
-func (s *lsnFencedSpyObserver) ObserveLSNFencedWait(_ context.Context, duration time.Duration) {
-	s.mu.Lock()
-	s.waits = append(s.waits, duration)
-	s.mu.Unlock()
-}
-
-func (s *lsnFencedSpyObserver) count(decision LSNFencedDecision) int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.decisions[decision]
-}
-
-func newLSNFencedFixtureAccess(
-	tb testing.TB,
-	routing ReadRouting,
-	primary *lsnFencedFixtureConn,
-	standby *lsnFencedFixtureConn,
-	observer Observer,
-) *Access {
-	tb.Helper()
-	writerPool := sql.OpenDB(lsnFencedFixtureConnector{conn: primary})
-	tb.Cleanup(func() { _ = writerPool.Close() })
-	var readerPool *sql.DB
-	var permits chan struct{}
-	if standby != nil {
-		readerPool = sql.OpenDB(lsnFencedFixtureConnector{conn: standby})
-		tb.Cleanup(func() { _ = readerPool.Close() })
-		permits = make(chan struct{}, 2)
-		permits <- struct{}{}
-		permits <- struct{}{}
-	}
-	return &Access{
-		writer:                  writerPool,
-		reader:                  readerPool,
-		readerPermits:           permits,
-		observer:                observer,
-		replayTimeout:           time.Second,
-		readRouting:             routing,
-		standbyStatementTimeout: 12 * time.Second,
-		lsnWaitTimeout:          40 * time.Millisecond,
-		lineage:                 newWriterLineage(physicalIdentity{systemID: "7", database: "eshu"}, lineageObservation{}, nil),
-		snapshotExport:          newSnapshotExportQualification(nil),
-	}
-}
-
-func queryFixtureRole(ctx context.Context, q db.Queryer) (string, error) {
-	rows, err := q.QueryContext(ctx, "SELECT 'probe'")
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = rows.Close() }()
-	if !rows.Next() {
-		return "", errors.New("expected one row")
-	}
-	var role string
-	if err := rows.Scan(&role); err != nil {
-		return "", err
-	}
-	return role, rows.Err()
-}
 
 func TestLoadConfigLSNFencedTimeoutsAndBounds(t *testing.T) {
 	t.Parallel()
@@ -378,6 +220,225 @@ func TestReadAtOrAfterLSN40001AndErrorRetryOnceOnPrimary(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReadAtOrAfterLSNFleetFailoverAndMemberAttempts(t *testing.T) {
+	t.Parallel()
+	t.Run("saturated member 0 fails over immediately to member 1", func(t *testing.T) {
+		t.Parallel()
+		primary := &lsnFencedFixtureConn{role: "primary", systemID: "7"}
+		m0 := &lsnFencedFixtureConn{role: "standby-0", recovery: true, caughtUp: true, systemID: "7"}
+		m1 := &lsnFencedFixtureConn{role: "standby-1", recovery: true, caughtUp: true, systemID: "7"}
+		writerPool := sql.OpenDB(lsnFencedFixtureConnector{conn: primary})
+		p0 := sql.OpenDB(lsnFencedFixtureConnector{conn: m0})
+		p1 := sql.OpenDB(lsnFencedFixtureConnector{conn: m1})
+		t.Cleanup(func() { _ = writerPool.Close(); _ = p0.Close(); _ = p1.Close() })
+
+		alloc := newReaderAllocator([]int{1, 1}, 2)
+		// Saturate member 0 so member 1 must be reserved without waiting for timeout.
+		held, err := alloc.reserve(context.Background(), []int{0}, 1)
+		if err != nil {
+			t.Fatalf("reserve member 0: %v", err)
+		}
+		defer held.Release()
+
+		obs := newLSNFencedSpyObserver()
+		access := &Access{
+			writer: writerPool,
+			readerMembers: []physicalReaderMember{
+				{ordinal: 1, pool: p0, maxOpen: 1},
+				{ordinal: 2, pool: p1, maxOpen: 1},
+			},
+			allocator:               alloc,
+			observer:                obs,
+			replayTimeout:           time.Second,
+			readRouting:             ReadRoutingLSNFenced,
+			standbyStatementTimeout: 12 * time.Second,
+			lsnWaitTimeout:          80 * time.Millisecond,
+			lineage:                 newWriterLineage(physicalIdentity{systemID: "7", database: "eshu"}, lineageObservation{}, nil),
+			snapshotExport:          newSnapshotExportQualification(nil),
+		}
+
+		var got string
+		if err := access.ReadAtOrAfterLSN(context.Background(), "0/100", func(ctx context.Context, q db.Queryer) error {
+			var qErr error
+			got, qErr = queryFixtureRole(ctx, q)
+			return qErr
+		}); err != nil {
+			t.Fatalf("ReadAtOrAfterLSN: %v", err)
+		}
+		if got != "standby-1" {
+			t.Fatalf("served by %q, want standby-1", got)
+		}
+		if obs.count(LSNFencedDecisionStandbyHit) != 1 {
+			t.Fatalf("standby_hit = %d, want 1", obs.count(LSNFencedDecisionStandbyHit))
+		}
+		attempts := obs.attempts()
+		if len(attempts) != 1 || attempts[0].ordinal != 2 || attempts[0].outcome != OutcomeOK {
+			t.Fatalf("member attempts = %+v, want [{ordinal:2 outcome:ok}]", attempts)
+		}
+	})
+
+	t.Run("slow or failing member 0 splits wait budget and fails over to member 1", func(t *testing.T) {
+		t.Parallel()
+		primary := &lsnFencedFixtureConn{role: "primary", systemID: "7"}
+		m0 := &lsnFencedFixtureConn{role: "standby-0", recovery: true, caughtUp: true, systemID: "7"}
+		m1 := &lsnFencedFixtureConn{role: "standby-1", recovery: true, caughtUp: true, systemID: "7"}
+		writerPool := sql.OpenDB(lsnFencedFixtureConnector{conn: primary})
+		// Member 0 hangs longer than the full wait budget; fleetAttemptContext must
+		// cap member 0's share so member 1 still succeeds inside the same wait window.
+		p0 := sql.OpenDB(lsnFencedFixtureConnector{conn: m0, connectDelay: 250 * time.Millisecond})
+		p1 := sql.OpenDB(lsnFencedFixtureConnector{conn: m1})
+		t.Cleanup(func() { _ = writerPool.Close(); _ = p0.Close(); _ = p1.Close() })
+
+		obs := newLSNFencedSpyObserver()
+		access := &Access{
+			writer: writerPool,
+			readerMembers: []physicalReaderMember{
+				{ordinal: 1, pool: p0, maxOpen: 2},
+				{ordinal: 2, pool: p1, maxOpen: 2},
+			},
+			allocator:               newReaderAllocator([]int{2, 2}, 4),
+			observer:                obs,
+			replayTimeout:           time.Second,
+			readRouting:             ReadRoutingLSNFenced,
+			standbyStatementTimeout: 12 * time.Second,
+			lsnWaitTimeout:          120 * time.Millisecond,
+			lineage:                 newWriterLineage(physicalIdentity{systemID: "7", database: "eshu"}, lineageObservation{}, nil),
+			snapshotExport:          newSnapshotExportQualification(nil),
+		}
+
+		var got string
+		if err := access.ReadAtOrAfterLSN(context.Background(), "0/100", func(ctx context.Context, q db.Queryer) error {
+			var qErr error
+			got, qErr = queryFixtureRole(ctx, q)
+			return qErr
+		}); err != nil {
+			t.Fatalf("ReadAtOrAfterLSN: %v", err)
+		}
+		if got != "standby-1" {
+			t.Fatalf("served by %q, want standby-1", got)
+		}
+		if obs.count(LSNFencedDecisionStandbyHit) != 1 {
+			t.Fatalf("standby_hit = %d, want 1", obs.count(LSNFencedDecisionStandbyHit))
+		}
+		attempts := obs.attempts()
+		if len(attempts) != 2 ||
+			attempts[0].ordinal != 1 || attempts[0].outcome != OutcomeDeadline ||
+			attempts[1].ordinal != 2 || attempts[1].outcome != OutcomeOK {
+			t.Fatalf("member attempts = %+v, want [{1 deadline} {2 ok}]", attempts)
+		}
+	})
+}
+
+func TestReadAtOrAfterLSNWrongTopologyInWaitStandbyEvictsConn(t *testing.T) {
+	t.Parallel()
+	primary := &lsnFencedFixtureConn{role: "primary", systemID: "7"}
+	standby := &lsnFencedFixtureConn{role: "standby", recovery: false, caughtUp: true, systemID: "7"}
+	obs := newLSNFencedSpyObserver()
+	access := newLSNFencedFixtureAccess(t, ReadRoutingLSNFenced, primary, standby, obs)
+	// Skip borrow-time identity check so the promoted standby (!inRecovery) is
+	// detected inside waitStandbyLSN (simulating promotion between borrow and probe).
+	access.lineage = nil
+
+	var got string
+	if err := access.ReadAtOrAfterLSN(context.Background(), "0/100", func(ctx context.Context, q db.Queryer) error {
+		var qErr error
+		got, qErr = queryFixtureRole(ctx, q)
+		return qErr
+	}); err != nil {
+		t.Fatalf("ReadAtOrAfterLSN: %v", err)
+	}
+	if got != "primary" {
+		t.Fatalf("served by %q, want primary fallback", got)
+	}
+	if obs.count(LSNFencedDecisionFallbackError) != 1 {
+		t.Fatalf("fallback_error = %d, want 1", obs.count(LSNFencedDecisionFallbackError))
+	}
+	if standby.closes.Load() != 1 {
+		t.Fatalf("standby underlying conn closes = %d, want 1 (evicted via driver.ErrBadConn)", standby.closes.Load())
+	}
+}
+
+func TestReadAtOrAfterLSNCallerCtxCanceledSkipsPrimaryAndFallback(t *testing.T) {
+	t.Parallel()
+	t.Run("canceled during borrow", func(t *testing.T) {
+		t.Parallel()
+		primary := &lsnFencedFixtureConn{role: "primary", systemID: "7"}
+		standby := &lsnFencedFixtureConn{role: "standby", recovery: true, caughtUp: true, systemID: "7"}
+		obs := newLSNFencedSpyObserver()
+		access := newLSNFencedFixtureAccess(t, ReadRoutingLSNFenced, primary, standby, obs)
+		// Drain permits so borrow blocks until caller cancels ctx.
+		<-access.readerPermits
+		<-access.readerPermits
+
+		ctx, cancel := context.WithCancel(context.Background())
+		go func() {
+			time.Sleep(10 * time.Millisecond)
+			cancel()
+		}()
+		err := access.ReadAtOrAfterLSN(ctx, "0/100", func(ctx context.Context, q db.Queryer) error {
+			_, qErr := queryFixtureRole(ctx, q)
+			return qErr
+		})
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled", err)
+		}
+		if primary.businessQueries.Load() != 0 || obs.totalDecisions() != 0 {
+			t.Fatalf("primaryQueries=%d decisions=%d, want 0/0", primary.businessQueries.Load(), obs.totalDecisions())
+		}
+	})
+
+	t.Run("canceled during LSN wait", func(t *testing.T) {
+		t.Parallel()
+		primary := &lsnFencedFixtureConn{role: "primary", systemID: "7"}
+		standby := &lsnFencedFixtureConn{role: "standby", recovery: true, caughtUp: false, systemID: "7", probeDelay: 20 * time.Millisecond}
+		obs := newLSNFencedSpyObserver()
+		access := newLSNFencedFixtureAccess(t, ReadRoutingLSNFenced, primary, standby, obs)
+		access.lsnWaitTimeout = 400 * time.Millisecond
+
+		ctx, cancel := context.WithCancel(context.Background())
+		go func() {
+			time.Sleep(10 * time.Millisecond)
+			cancel()
+		}()
+		err := access.ReadAtOrAfterLSN(ctx, "0/999", func(ctx context.Context, q db.Queryer) error {
+			_, qErr := queryFixtureRole(ctx, q)
+			return qErr
+		})
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled", err)
+		}
+		if primary.businessQueries.Load() != 0 || obs.totalDecisions() != 0 {
+			t.Fatalf("primaryQueries=%d decisions=%d, want 0/0", primary.businessQueries.Load(), obs.totalDecisions())
+		}
+	})
+
+	t.Run("canceled during standby tx", func(t *testing.T) {
+		t.Parallel()
+		primary := &lsnFencedFixtureConn{role: "primary", systemID: "7"}
+		ctx, cancel := context.WithCancel(context.Background())
+		standby := &lsnFencedFixtureConn{
+			role: "standby", recovery: true, caughtUp: true, systemID: "7",
+			queryHook: func(qCtx context.Context, _ string) (driver.Rows, error) {
+				cancel()
+				return nil, qCtx.Err()
+			},
+		}
+		obs := newLSNFencedSpyObserver()
+		access := newLSNFencedFixtureAccess(t, ReadRoutingLSNFenced, primary, standby, obs)
+
+		err := access.ReadAtOrAfterLSN(ctx, "0/100", func(ctx context.Context, q db.Queryer) error {
+			_, qErr := queryFixtureRole(ctx, q)
+			return qErr
+		})
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled", err)
+		}
+		if primary.businessQueries.Load() != 0 || obs.totalDecisions() != 0 {
+			t.Fatalf("primaryQueries=%d decisions=%d, want 0/0", primary.businessQueries.Load(), obs.totalDecisions())
+		}
+	})
 }
 
 func TestNewObserverEmitsLSNFencedMetrics(t *testing.T) {

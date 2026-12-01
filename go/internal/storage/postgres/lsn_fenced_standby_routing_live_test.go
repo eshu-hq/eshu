@@ -91,9 +91,9 @@ func TestLSNFencedGenerationActivationPopulatesCommittedLSNLive(t *testing.T) {
 		})
 	}
 
-	rows, err := f.primaryDB.QueryContext(f.ctx, `EXPLAIN (ANALYZE, BUFFERS) SELECT GREATEST(COALESCE(MAX(committed_lsn), '0/0'::pg_lsn), pg_current_wal_lsn())::text FROM scope_generations WHERE status = 'active'`)
+	rows, err := f.primaryDB.QueryContext(f.ctx, `EXPLAIN (ANALYZE, BUFFERS) SELECT pg_current_wal_lsn()::text`)
 	if err != nil {
-		t.Fatalf("EXPLAIN active minLSN: %v", err)
+		t.Fatalf("EXPLAIN primaryCurrentWALLSNQuery: %v", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var planLines []string
@@ -104,7 +104,16 @@ func TestLSNFencedGenerationActivationPopulatesCommittedLSNLive(t *testing.T) {
 		}
 		planLines = append(planLines, line)
 	}
-	t.Logf("EXPLAIN activeGenerationsMinLSNQuery:\n%s", strings.Join(planLines, "\n"))
+	planText := strings.Join(planLines, "\n")
+	if !strings.Contains(planText, "Result") {
+		t.Fatalf("expected O(1) Result plan for primaryCurrentWALLSNQuery, got:\n%s", planText)
+	}
+	for _, forbidden := range []string{"Seq Scan", "Index Scan", "scope_generations", "Buffers:"} {
+		if strings.Contains(planText, forbidden) {
+			t.Fatalf("primaryCurrentWALLSNQuery must be O(1) with 0 buffer hits and 0 table scan (found %q):\n%s", forbidden, planText)
+		}
+	}
+	t.Logf("EXPLAIN primaryCurrentWALLSNQuery:\n%s", planText)
 }
 
 func TestLSNFencedLagFallbackStandbyHitParityAnd40001Live(t *testing.T) {
@@ -119,6 +128,8 @@ func TestLSNFencedLagFallbackStandbyHitParityAnd40001Live(t *testing.T) {
 	}
 	seedActiveScopeEvidence(t, f.ctx, f.primaryDB,
 		"lsn11938:scope:a", "lsn11938:gen:a1", "repo-lsn-a", "CVE-2026-11938", "GHSA-1193-8001-aaaa", "lodash")
+	pyFactID := seedPythonFileFact(t, f.ctx, f.primaryDB,
+		"lsn11938:scope:a", "lsn11938:gen:a1", "repo-lsn-a", "requests")
 
 	fencedStore := postgres.NewFactStore(primarySQLDB).WithLSNFencedReader(f.access)
 	primaryStore := postgres.NewFactStore(primarySQLDB)
@@ -198,7 +209,7 @@ func TestLSNFencedLagFallbackStandbyHitParityAnd40001Live(t *testing.T) {
 	if err != nil {
 		t.Fatalf("standby ListActiveSupplyChainImpactFactsWithStats: %v", err)
 	}
-	primaryEnvs, _, err := primaryStore.ListActiveSupplyChainImpactFactsWithStats(f.ctx, primaryFilter)
+	primaryEnvs, primaryStats, err := primaryStore.ListActiveSupplyChainImpactFactsWithStats(f.ctx, primaryFilter)
 	if err != nil {
 		t.Fatalf("primary ListActiveSupplyChainImpactFactsWithStats: %v", err)
 	}
@@ -213,6 +224,44 @@ func TestLSNFencedLagFallbackStandbyHitParityAnd40001Live(t *testing.T) {
 	for _, wantBranch := range []string{"file_scope", "file_repo_id", "file_fold", "payload_page"} {
 		if !branchNames[wantBranch] {
 			t.Fatalf("standby stats missing branch %q (saw %v)", wantBranch, branchNames)
+		}
+	}
+
+	// Exercise FoldPythonReachabilityFiles on standby (standby_hit) and prove exact parity with primary.
+	decisionsBeforePy, _ := f.collectDecisions(t)
+	standbyPyFold := supplychaincore.NewFileReachabilityFold(nil)
+	primaryPyFold := supplychaincore.NewFileReachabilityFold(nil)
+	standbyPyFiles, standbyPyBytes, err := fencedStore.FoldPythonReachabilityFiles(
+		f.ctx, "lsn11938:scope:a", "lsn11938:gen:a1", "repo_id", []string{"repo-lsn-a"}, standbyPyFold,
+	)
+	if err != nil {
+		t.Fatalf("standby FoldPythonReachabilityFiles: %v", err)
+	}
+	primaryPyFiles, primaryPyBytes, err := primaryStore.FoldPythonReachabilityFiles(
+		f.ctx, "lsn11938:scope:a", "lsn11938:gen:a1", "repo_id", []string{"repo-lsn-a"}, primaryPyFold,
+	)
+	if err != nil {
+		t.Fatalf("primary FoldPythonReachabilityFiles: %v", err)
+	}
+	if standbyPyFiles != primaryPyFiles || standbyPyFiles < 2 || standbyPyBytes != primaryPyBytes || standbyPyBytes <= 0 || standbyPyFold.Files() != primaryPyFold.Files() {
+		t.Fatalf("FoldPythonReachabilityFiles parity mismatch: standby=(%d,%d,%d) primary=(%d,%d,%d)",
+			standbyPyFiles, standbyPyBytes, standbyPyFold.Files(), primaryPyFiles, primaryPyBytes, primaryPyFold.Files())
+	}
+	standbyPyDigest, sPyOK := standbyPyFold.PythonReachabilityDigestEnvelope()
+	primaryPyDigest, pPyOK := primaryPyFold.PythonReachabilityDigestEnvelope()
+	if !sPyOK || !pPyOK {
+		t.Fatalf("expected Python reachability digests: standby=%t primary=%t", sPyOK, pPyOK)
+	}
+	standbyPyIDs := supplychaincore.AppendEvidenceFactIDs(nil, standbyPyDigest)
+	primaryPyIDs := supplychaincore.AppendEvidenceFactIDs(nil, primaryPyDigest)
+	if !slices.Equal(standbyPyIDs, primaryPyIDs) || !slices.Contains(standbyPyIDs, pyFactID) {
+		t.Fatalf("Python digest fact IDs mismatch: standby=%v primary=%v want=%s", standbyPyIDs, primaryPyIDs, pyFactID)
+	}
+	if f.hasStandby {
+		decisionsAfterPy, _ := f.collectDecisions(t)
+		if decisionsAfterPy["standby_hit"] != decisionsBeforePy["standby_hit"]+1 {
+			t.Fatalf("FoldPythonReachabilityFiles standby_hit delta = %d, want 1 (before=%v after=%v)",
+				decisionsAfterPy["standby_hit"]-decisionsBeforePy["standby_hit"], decisionsBeforePy, decisionsAfterPy)
 		}
 	}
 
@@ -244,24 +293,27 @@ func TestLSNFencedLagFallbackStandbyHitParityAnd40001Live(t *testing.T) {
 		assertExceptAllZero(t, f.ctx, f.primaryDB, f.standbyDB, `SELECT fact_id, scope_id, generation_id, fact_kind, payload::text FROM fact_records WHERE scope_id LIKE 'lsn11938:%' ORDER BY fact_id`)
 		assertExceptAllZero(t, f.ctx, f.primaryDB, f.standbyDB, `SELECT fact_id, scope_id, generation_id, cve_id, advisory_id FROM supply_chain_impact_finding_supports WHERE scope_id LIKE 'lsn11938:%' ORDER BY fact_id`)
 
-		// Proof 4d: Injected SQLSTATE 40001 on standby transparently retries on primary with identical rows and zero caller error.
+		// Proof 4d: Injected SQLSTATE 40001 mid-callback (after standby file-fold mutates attemptFold)
+		// transparently retries on primary, discarding aborted standby fold state with exact parity.
 		waitStandbyCatchup(t, f.ctx, f.primaryDB, f.standbyDB)
 		inject40001 := &injectStandby40001Reader{inner: f.access}
 		faultFold := supplychaincore.NewFileReachabilityFold(nil)
 		faultFilter := filter
 		faultFilter.FileFold = faultFold
-		faultEnvs, _, err := postgres.NewFactStore(primarySQLDB).WithLSNFencedReader(inject40001).ListActiveSupplyChainImpactFactsWithStats(f.ctx, faultFilter)
+		faultEnvs, faultStats, err := postgres.NewFactStore(primarySQLDB).WithLSNFencedReader(inject40001).ListActiveSupplyChainImpactFactsWithStats(f.ctx, faultFilter)
 		if err != nil {
 			t.Fatalf("ListActiveSupplyChainImpactFactsWithStats with injected 40001: %v", err)
 		}
-		if !inject40001.injected.Load() {
-			t.Fatal("expected injected SQLSTATE 40001 to fire on a real standby connection")
+		if !inject40001.standbyFileFolded.Load() || !inject40001.injected.Load() {
+			t.Fatalf("expected standby file-fold + mid-callback 40001 injection, got folded=%t injected=%t",
+				inject40001.standbyFileFolded.Load(), inject40001.injected.Load())
 		}
-		if !reflect.DeepEqual(faultEnvs, primaryEnvs) || faultFold.Files() != primaryFold.Files() {
-			t.Fatalf("40001 fallback parity mismatch: envs=%d/%d folded=%d/%d", len(faultEnvs), len(primaryEnvs), faultFold.Files(), primaryFold.Files())
+		if !reflect.DeepEqual(faultEnvs, primaryEnvs) || faultFold.Files() != primaryFold.Files() || faultStats.FoldedFiles != primaryStats.FoldedFiles {
+			t.Fatalf("40001 fallback parity mismatch: envs=%d/%d folded=%d/%d statsFolded=%d/%d",
+				len(faultEnvs), len(primaryEnvs), faultFold.Files(), primaryFold.Files(), faultStats.FoldedFiles, primaryStats.FoldedFiles)
 		}
 		decisionsAfter, _ := f.collectDecisions(t)
-		if decisionsAfter["standby_hit"] < 4 || decisionsAfter["fallback_40001"] < 1 {
+		if decisionsAfter["standby_hit"] < 5 || decisionsAfter["fallback_40001"] < 1 {
 			t.Fatalf("unexpected final decisions: %v", decisionsAfter)
 		}
 		t.Logf("live decisions=%v", decisionsAfter)
@@ -306,7 +358,10 @@ func TestLSNFencedConcurrentWritersAndStandbyReadersRaceLive(t *testing.T) {
 				genID := "lsn11938:rgen:" + tag
 				repoID := "repo-race-" + tag
 				cveID := "CVE-2026-9" + fmt.Sprintf("%d%02d", workerID, i)
-				seedActiveScopeEvidence(t, f.ctx, f.primaryDB, scopeID, genID, repoID, cveID, "GHSA-RACE-"+tag, "pkg-"+tag)
+				if err := seedActiveScopeEvidenceErr(f.ctx, f.primaryDB, scopeID, genID, repoID, cveID, "GHSA-RACE-"+tag, "pkg-"+tag); err != nil {
+					recordErr(fmt.Errorf("seed active scope %s: %w", scopeID, err))
+					continue
+				}
 				workCh <- committedWork{scopeID: scopeID, repoID: repoID, cveID: cveID}
 			}
 		}(w)

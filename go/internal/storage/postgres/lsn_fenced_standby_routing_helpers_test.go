@@ -189,6 +189,12 @@ func (f *lsnStandbyFixture) collectDecisions(t *testing.T) (map[string]int64, ui
 
 func seedActiveScopeEvidence(t *testing.T, ctx context.Context, primaryDB *sql.DB, scopeID, genID, repoID, cveID, advisoryID, pkgID string) {
 	t.Helper()
+	if err := seedActiveScopeEvidenceErr(ctx, primaryDB, scopeID, genID, repoID, cveID, advisoryID, pkgID); err != nil {
+		t.Fatalf("%v", err)
+	}
+}
+
+func seedActiveScopeEvidenceErr(ctx context.Context, primaryDB *sql.DB, scopeID, genID, repoID, cveID, advisoryID, pkgID string) error {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	for _, stmt := range []struct {
 		sql  string
@@ -208,11 +214,11 @@ func seedActiveScopeEvidence(t *testing.T, ctx context.Context, primaryDB *sql.D
 		},
 	} {
 		if _, err := primaryDB.ExecContext(ctx, stmt.sql, stmt.args...); err != nil {
-			t.Fatalf("seed scope %s/%s: %v", scopeID, genID, err)
+			return fmt.Errorf("seed scope %s/%s: %w", scopeID, genID, err)
 		}
 	}
 
-	filePayload, _ := json.Marshal(map[string]any{
+	filePayload, err := json.Marshal(map[string]any{
 		"repo_id":       repoID,
 		"relative_path": "src/index.ts",
 		"language":      "typescript",
@@ -220,17 +226,26 @@ func seedActiveScopeEvidence(t *testing.T, ctx context.Context, primaryDB *sql.D
 			"imports": []map[string]any{{"source": pkgID, "specifiers": []string{"default"}}},
 		},
 	})
-	cvePayload, _ := json.Marshal(map[string]any{
+	if err != nil {
+		return fmt.Errorf("marshal file payload %s: %w", genID, err)
+	}
+	cvePayload, err := json.Marshal(map[string]any{
 		"cve_id":      cveID,
 		"advisory_id": advisoryID,
 		"severity":    "high",
 	})
-	suppPayload, _ := json.Marshal(map[string]any{
+	if err != nil {
+		return fmt.Errorf("marshal cve payload %s: %w", genID, err)
+	}
+	suppPayload, err := json.Marshal(map[string]any{
 		"suppression_id": "supp:" + genID,
 		"cve_id":         cveID,
 		"repository_id":  repoID,
 		"status":         "accepted",
 	})
+	if err != nil {
+		return fmt.Errorf("marshal suppression payload %s: %w", genID, err)
+	}
 	rows := []struct {
 		id, kind, stableKey string
 		payload             []byte
@@ -249,16 +264,19 @@ func seedActiveScopeEvidence(t *testing.T, ctx context.Context, primaryDB *sql.D
 			ON CONFLICT (fact_id) DO NOTHING`,
 			r.id, scopeID, genID, r.kind, r.stableKey, now, string(r.payload),
 		); err != nil {
-			t.Fatalf("insert fact %s: %v", r.id, err)
+			return fmt.Errorf("insert fact %s: %w", r.id, err)
 		}
 	}
 
-	supportPayload, _ := json.Marshal(map[string]any{
+	supportPayload, err := json.Marshal(map[string]any{
 		"finding_id":  "finding:" + genID,
 		"cve_id":      cveID,
 		"advisory_id": advisoryID,
 		"provenance":  map[string]any{"advisory_group_members": []string{cveID, advisoryID, "MEMBER-" + genID}},
 	})
+	if err != nil {
+		return fmt.Errorf("marshal support payload %s: %w", genID, err)
+	}
 	if _, err := primaryDB.ExecContext(ctx, `
 		INSERT INTO supply_chain_impact_finding_supports (
 			fact_id, canonical_key, scope_id, generation_id, finding_id,
@@ -269,8 +287,44 @@ func seedActiveScopeEvidence(t *testing.T, ctx context.Context, primaryDB *sql.D
 		"lsn11938:sup:"+genID, "key:"+genID, scopeID, genID, "finding:"+genID,
 		repoID, cveID, advisoryID, pkgID, "sup:"+genID, string(supportPayload),
 	); err != nil {
-		t.Fatalf("insert support %s: %v", genID, err)
+		return fmt.Errorf("insert support %s: %w", genID, err)
 	}
+	return nil
+}
+
+func seedPythonFileFact(t *testing.T, ctx context.Context, primaryDB *sql.DB, scopeID, genID, repoID, moduleName string) string {
+	t.Helper()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	factID := "lsn11938:pyfile:" + genID
+	pyPayload, err := json.Marshal(map[string]any{
+		"repo_id":       repoID,
+		"relative_path": "app/main.py",
+		"language":      "python",
+		"parsed_file_data": map[string]any{
+			"language": "python",
+			"imports": []map[string]any{
+				{"source": moduleName, "name": moduleName, "alias": moduleName, "import_type": "import", "lang": "python"},
+			},
+			"function_calls": []map[string]any{
+				{"full_name": moduleName + ".get", "name": "get"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("marshal python file payload: %v", err)
+	}
+	if _, err := primaryDB.ExecContext(ctx, `
+		INSERT INTO fact_records (
+			fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+			collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
+			source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload
+		) VALUES ($1, $2, $3, $4, $5, '1.0.0', 'git', 1, 1.0, 'git', $5, '', '', $6, $6, FALSE, $7::jsonb)
+		ON CONFLICT (fact_id) DO NOTHING`,
+		factID, scopeID, genID, factload.FactKindFile, "pyfile:"+genID, now, string(pyPayload),
+	); err != nil {
+		t.Fatalf("insert python file fact %s: %v", factID, err)
+	}
+	return factID
 }
 
 func assertExceptAllZero(t *testing.T, ctx context.Context, primaryDB, standbyDB *sql.DB, query string) {
@@ -302,9 +356,32 @@ func assertExceptAllZero(t *testing.T, ctx context.Context, primaryDB, standbyDB
 	}
 }
 
+// injectStandby40001Reader lets the standby attempt execute queries through the
+// file-fold page (so the attempt's FileReachabilityFold is mutated on standby),
+// then injects SQLSTATE 40001 on the next query inside the same callback to
+// prove Clone()/ReplaceFrom() discards partial standby fold state on fallback.
 type injectStandby40001Reader struct {
-	inner    *pgaccess.Access
-	injected atomic.Bool
+	inner             *pgaccess.Access
+	standbyFileFolded atomic.Bool
+	injected          atomic.Bool
+}
+
+type midCallback40001Queryer struct {
+	parent      *injectStandby40001Reader
+	inner       dbpkg.Queryer
+	sawFileFold bool
+}
+
+func (q *midCallback40001Queryer) QueryContext(ctx context.Context, query string, args ...any) (dbpkg.Rows, error) {
+	if q.sawFileFold && !q.parent.injected.Swap(true) {
+		return nil, &pgconn.PgError{Code: "40001", Message: "canceling statement due to conflict with recovery"}
+	}
+	rows, err := q.inner.QueryContext(ctx, query, args...)
+	if err == nil && strings.Contains(query, "ORDER BY convert_to(fact.fact_id, 'UTF8')") {
+		q.sawFileFold = true
+		q.parent.standbyFileFolded.Store(true)
+	}
+	return rows, err
 }
 
 func (r *injectStandby40001Reader) ReadAtOrAfterLSN(ctx context.Context, minLSN string, fn func(context.Context, dbpkg.Queryer) error) error {
@@ -319,8 +396,8 @@ func (r *injectStandby40001Reader) ReadAtOrAfterLSN(ctx context.Context, minLSN 
 				_ = rows.Scan(&inRecovery)
 			}
 			_ = rows.Close()
-			if inRecovery && !r.injected.Swap(true) {
-				return &pgconn.PgError{Code: "40001", Message: "canceling statement due to conflict with recovery"}
+			if inRecovery {
+				return fn(attemptCtx, &midCallback40001Queryer{parent: r, inner: q})
 			}
 		}
 		return fn(attemptCtx, q)

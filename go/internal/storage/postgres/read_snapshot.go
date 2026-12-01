@@ -15,35 +15,12 @@ import (
 )
 
 const (
-	// activeGenerationsMinLSNQuery resolves the minimum standby replay LSN for
-	// cross-scope active-generation reads (#11938). Taking GREATEST with
-	// pg_current_wal_lsn() covers both legacy NULL committed_lsn rows and any
-	// generation whose activation transaction committed just after its in-tx
-	// committed_lsn stamp, while still honoring any committed_lsn recorded on
-	// active scope_generations.
-	activeGenerationsMinLSNQuery = `
-SELECT GREATEST(
-    COALESCE(MAX(committed_lsn), '0/0'::pg_lsn),
-    pg_current_wal_lsn()
-)::text
-FROM scope_generations
-WHERE status = 'active'
-`
-
-	// scopeGenerationMinLSNQuery resolves the minimum standby replay LSN for a
-	// single scope generation read (#11938).
-	scopeGenerationMinLSNQuery = `
-SELECT GREATEST(
-    COALESCE((
-        SELECT committed_lsn
-        FROM scope_generations
-        WHERE scope_id = $1
-          AND generation_id = $2
-    ), '0/0'::pg_lsn),
-    pg_current_wal_lsn()
-)::text
-`
-
+	// primaryCurrentWALLSNQuery resolves the minimum standby replay LSN in O(1)
+	// with zero table scans and zero buffer hits (#11938). Activation stamps
+	// scope_generations.committed_lsn = pg_current_wal_lsn() inside the
+	// activation transaction prior to XLOG_XACT_COMMIT, so capturing
+	// pg_current_wal_lsn() on primary after commit is strictly >= every
+	// committed activation's commit LSN (and covers legacy NULL rows).
 	primaryCurrentWALLSNQuery = `SELECT pg_current_wal_lsn()::text`
 
 	// setBoundedReadTimeoutQuery narrows statement_timeout without widening an
@@ -87,15 +64,15 @@ func scanSingleText(ctx context.Context, queryer db.Queryer, query string, args 
 }
 
 func resolveActiveGenerationsMinLSN(ctx context.Context, database db.Queryer) (string, error) {
-	lsn, err := scanSingleText(ctx, database, activeGenerationsMinLSNQuery)
+	lsn, err := scanSingleText(ctx, database, primaryCurrentWALLSNQuery)
 	if err != nil {
 		return "", fmt.Errorf("resolve active generations minimum LSN: %w", err)
 	}
 	return lsn, nil
 }
 
-func resolveScopeGenerationMinLSN(ctx context.Context, database db.Queryer, scopeID, generationID string) (string, error) {
-	lsn, err := scanSingleText(ctx, database, scopeGenerationMinLSNQuery, scopeID, generationID)
+func resolveScopeGenerationMinLSN(ctx context.Context, database db.Queryer, _, _ string) (string, error) {
+	lsn, err := scanSingleText(ctx, database, primaryCurrentWALLSNQuery)
 	if err != nil {
 		return "", fmt.Errorf("resolve scope generation minimum LSN: %w", err)
 	}
