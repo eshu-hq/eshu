@@ -3042,6 +3042,7 @@
       "capability": "code_quality.dead_code",
       "answering_stores": [
         "read_table:code_reachability_rows",
+        "read_table:code_reachability_repository_watermarks",
         "content_search",
         "read_table:resolved_relationships",
         "read_table:relationship_generations",

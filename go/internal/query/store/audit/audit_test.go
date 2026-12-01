@@ -52,7 +52,7 @@ const updateWaiversEnv = "ESHU_UPDATE_STOREAUDIT_WAIVERS"
 // with its probe and probe-waivers.txt stays empty.
 const (
 	probeWaiverCeiling  = 0
-	censusWaiverCeiling = 2
+	censusWaiverCeiling = 1
 )
 
 func waiverPath(name string) string { return filepath.Join("testdata", name) }
@@ -318,6 +318,34 @@ var censusOwners = map[string]struct {
 			// contributes only join keys and ORDER BY recency, and no
 			// projected column reaches the response.
 			audit.ReadTablePrefix + "shared_projection_acceptance": "ReopenCompletedWork candidate join keys and ordering only; no projected column",
+		},
+	},
+	"codequery/deadcode": {
+		capabilities: []string{
+			"code_quality.dead_code",
+		},
+		supporting: map[string]string{
+			// Intent existence probe inside the consumer-coverage WHERE CASE
+			// (cross_repo_consumer_coverage_sql.go): a scalar LIMIT 1 probe
+			// over the scope's active-generation code_calls or
+			// inheritance_edges intents, reached only for a scope whose
+			// watermark is already missing, truncated, or older-epoch, that
+			// decides whether that watermark gap counts. No probe reaches it
+			// live: with an empty recorder the candidate scan yields no
+			// candidates, so the coverage check never runs.
+			audit.ReadTablePrefix + "shared_projection_intents": "consumer-coverage intent existence probe; gates whether a watermark gap counts, unreached by probes",
+			// Acceptance scoping join for the same intent probe: acceptance
+			// keys the intents to the scope's active generation and
+			// repository (acceptance_unit_id = source_key) and contributes
+			// only that scoping, never a projected column. Same gating and
+			// same unreached reason as the intents probe.
+			audit.ReadTablePrefix + "shared_projection_acceptance": "consumer-coverage intent probe scoping join only; unreached by probes",
+			// Reducer-work existence probe OR'd with the intent probe in the
+			// same WHERE CASE: a scalar LIMIT 1 probe for outstanding
+			// code_call or inheritance materialization work that keeps a
+			// watermark-gated scope a gap. Same gating and same unreached
+			// reason as the intents probe.
+			audit.ReadTablePrefix + "fact_work_items": "consumer-coverage reducer-work existence probe; gates whether a watermark gap counts, unreached by probes",
 		},
 	},
 }
