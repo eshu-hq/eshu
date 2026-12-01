@@ -281,9 +281,25 @@ stack, not pins.
    drains the projector queue, with its collection still off (scheduled sync
    disabled, entry criterion 7). The other fact producers (collectors, the
    coordinator, webhook intake) stay frozen. Watch both queues drain. Sample
-   `kubectl top pod` for the Neo4j pod every minute for the peak-memory row,
-   and scrape the `eshu_dp_neo4j_query_duration_seconds` histograms at start
-   and end for the latency rows.
+   `kubectl top pod -n eshu <neo4j-pod> --containers` for the Neo4j pod every
+   minute for the peak-memory row, and scrape the
+   `eshu_dp_neo4j_query_duration_seconds` histograms at start and end for the
+   latency rows. `kubectl top` needs metrics-server (`metrics.k8s.io`) in the
+   cluster; a missing server or an error is not a pass, it means no sample was
+   taken. `<neo4j-pod>` is resolved live at execution (workload discovery, as
+   in [Kubernetes execution shape](#kubernetes-execution-shape)) and the
+   resolved name is recorded in the evidence; no label selector is pinned here
+   because the chart labels live outside this repo. The reported peak is the
+   maximum of the 1-minute point samples over the drain window, with each
+   sample timestamped; it is a lower bound, since spikes shorter than a minute
+   can fall between samples. The peak source of record is the QA Prometheus
+   fallback, not the `kubectl top` samples: `max_over_time(
+   container_memory_working_set_bytes{container="neo4j"}[W])` for memory and
+   `max_over_time(rate(container_cpu_usage_seconds_total{container="neo4j"}
+   [5m])[W:5m])` for CPU with `W` set to the drain window, per
+   [Graph Backend Operations](../../public/reference/graph-backend-operations.md#sizing-neo4j-qa-measured).
+   Those queries use 30-second samples, and the 5-minute CPU rate averages out
+   bursts shorter than five minutes.
 6. Verify: zeroed queues, then the pre/post identity comparison and at least
    one real query, per the Compose procedure.
 
