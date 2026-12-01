@@ -169,14 +169,16 @@ func (s Store) writeTargetedMaintenanceEvidence(
 // in one order. The lock-order rules are defined on runMaintenanceReopenWave
 // and maintenanceReopenOwedDomains in the root ingestion_reopen_owed.go:
 //
-//   - L1: per relationship domain, the fact_work_items updates come first,
-//     in work item id order, and the owed statements come last. Each update is
+//   - L1: per domain (both relationship and correlation domains), the
+//     fact_work_items updates come first, in canonical work item id order, and
+//     for relationship domains the owed statements come last. Each update is
 //     one single-row UPDATE by work_item_id, so the row lock order is the
-//     statement order. The whole wave sorts its admitted items by id
-//     (planMaintenanceReopenWave); this pass sorts the gate output the same
-//     way. Listing order is updated_at order, and on two shared rows whose
-//     updated_at order is the reverse of their id order it would be a
-//     two-row lock cycle, 40P01.
+//     statement order. The whole pass sorts its admitted relationship items
+//     (planMaintenanceReopenWave) and its listed correlation items
+//     (reopenCorrelationDomain) by work item id; this pass sorts every domain's
+//     output the same way via sortedWorkItemIDs. Listing order is updated_at
+//     order, and on two shared rows whose updated_at order is reversed or flips
+//     between snapshots it would form a two-row lock cycle, 40P01.
 //   - L2: deployment_mapping before code_import_repo_edge, then the
 //     correlation domains in CorrelationDomains order, which the root wiring
 //     sets to the whole pass's CrossScopeCorrelationReopenDomains.
@@ -184,12 +186,6 @@ func (s Store) writeTargetedMaintenanceEvidence(
 //     owed insert, so it holds trivially. The delete's locking subquery takes
 //     the owed row locks in primary-key order and never waits on an owed
 //     writer's uncommitted insert, which its snapshot does not see.
-//
-// The correlation domains are not under L1. The whole pass reopens them in
-// listing order (reopenCorrelationDomain), and each targeted correlation
-// listing is the whole pass's listing with the same ORDER BY
-// work.updated_at, work.work_item_id, so this pass keeps listing order there.
-// Sorting them by id would cross the whole pass's correlation updates.
 func (s Store) ReopenTargetedMaintenanceWorkItems(
 	ctx context.Context,
 	tracer trace.Tracer,
@@ -287,6 +283,9 @@ func (s Store) ReopenTargetedMaintenanceWorkItems(
 			endTargetedCorrelationReopenBlock(block, err, domain, 0, 0)
 			return nil, err
 		}
+		// Lock-order rule L1: update in work item id order, matching the whole
+		// pass's reopenCorrelationDomain, not in listing (updated_at) order.
+		workItemIDs = sortedWorkItemIDs(workItemIDs)
 		for _, workItemID := range workItemIDs {
 			if ok, err := s.ReopenSucceeded(ctx, tx, workItemID); err != nil {
 				err = fmt.Errorf("reopen %s work items: %w", domain, err)

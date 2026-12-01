@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11728 family 1b targeted-versus-whole interleave: on real Postgres a whole maintenance pass and three partition-scoped passes run at once over the same changed partitions for ten rounds, each writing site A and site B owed rows and deleting the ones its reopen replays; no pass fails (no 40P01), every changed partition's items end each round reopened or owed (no lost replay), and drained whole passes empty the owed table; every round stamps updated_at in reverse work item id order, and a deterministic two-row proof has a whole-wave blocker lock item a, wait until the targeted reopen blocks behind it, then lock item b, which deadlocks (40P01) if the targeted reopen updates in listing order instead of id order (rule L1); disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner
+//eshu:readiness:reason #11728 family 1b targeted-versus-whole interleave: on real Postgres a whole maintenance pass and three partition-scoped passes run at once over the same changed partitions for ten rounds, each writing site A and site B owed rows and deleting the ones its reopen replays; no pass fails (no 40P01), every changed partition's items end each round reopened or owed (no lost replay), and drained whole passes empty the owed table; every round stamps updated_at in reverse work item id order, and deterministic two-row proofs have a blocker lock item a, wait until the targeted relationship reopen or the whole/targeted correlation reopen blocks behind it, then lock item b, which deadlocks (40P01) if any reopen updates in listing order instead of id order (rule L1); disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner
 //eshu:readiness:env ESHU_POSTGRES_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 import (
@@ -248,4 +248,152 @@ func TestTargetedReopenLocksInWholeWaveOrderLive(t *testing.T) {
 		}
 		t.Fatalf("targeted reopen: %v", err)
 	}
+}
+
+// runLockOrderBlockerLive runs the deterministic two-row rule L1 proof on real
+// Postgres: a blocker transaction locks itemA with the production reopen
+// UPDATE, starts runContender on a separate connection, waits until Postgres
+// reports the contender blocked behind the blocker, then updates itemB and
+// commits. A contender that updates in ascending id order waits on itemA while
+// holding no lock on itemB, so both commit; a contender that updates in
+// reverse-id listing order locks itemB first and triggers 40P01.
+func runLockOrderBlockerLive(
+	t *testing.T,
+	ctx context.Context,
+	observer *sql.DB,
+	targetDSN string,
+	at time.Time,
+	itemA, itemB, label string,
+	runContender func(*sql.DB) error,
+) {
+	t.Helper()
+	reopenSQL := reopenSucceededReducerWork(telemetry.RequeueReasonMaintenanceReopen)
+	blockerDB := openReducerFairnessClaimerDB(t, ctx, targetDSN)
+	blocker, err := blockerDB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin blocker: %v", err)
+	}
+	defer func() { _ = blocker.Rollback() }()
+	var blockerPID int
+	if err := blocker.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&blockerPID); err != nil {
+		t.Fatalf("blocker pid: %v", err)
+	}
+	if _, err := blocker.ExecContext(ctx, reopenSQL, at, itemA); err != nil {
+		t.Fatalf("blocker reopen %s: %v", itemA, err)
+	}
+
+	contenderDB := openReducerFairnessClaimerDB(t, ctx, targetDSN)
+	contenderDone := make(chan error, 1)
+	go func() {
+		contenderDone <- runContender(contenderDB)
+	}()
+
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		var waiting int
+		if err := observer.QueryRowContext(ctx,
+			`SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`, blockerPID).Scan(&waiting); err != nil {
+			t.Fatalf("poll blocked backends: %v", err)
+		}
+		if waiting > 0 {
+			break
+		}
+		select {
+		case err := <-contenderDone:
+			t.Fatalf("%s finished (err=%v) without waiting on the blocker's lock on %s", label, err, itemA)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s never blocked behind the blocker on %s", label, itemA)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err := blocker.ExecContext(ctx, reopenSQL, at, itemB); err != nil {
+		if isDeadlock(err) {
+			t.Fatalf("blocker hit 40P01 on %s: %s took locks out of id order: %v", itemB, label, err)
+		}
+		t.Fatalf("blocker reopen %s: %v", itemB, err)
+	}
+	if err := blocker.Commit(); err != nil {
+		t.Fatalf("commit blocker: %v", err)
+	}
+	if err := <-contenderDone; err != nil {
+		if isDeadlock(err) {
+			t.Fatalf("%s hit 40P01: it took locks out of id order: %v", label, err)
+		}
+		t.Fatalf("%s: %v", label, err)
+	}
+}
+
+// TestReopenCorrelationLocksInWorkItemIDOrderLive is the deterministic rule L1
+// proof for correlation domains (#11728) on both the targeted pass
+// (ReopenTargetedMaintenanceWorkItems) and the whole pass
+// (reopenCorrelationDomain via ReopenSucceededReducerWorkItems). Two succeeded
+// kubernetes_correlation_materialization items a < b by work_item_id are
+// stamped with reverse updated_at order so Postgres listings return b before a.
+// A blocker locks a, waits for the reopen transaction to block behind it, then
+// locks b and commits. Without L1 sorting, the reopen locks b first and waits
+// on a while the blocker waits on b, producing a deterministic 40P01 deadlock.
+func TestReopenCorrelationLocksInWorkItemIDOrderLive(t *testing.T) {
+	dsn := reducerDomainFairnessDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the #11728 correlation lock-order proof")
+	}
+	const (
+		domain = "kubernetes_correlation_materialization"
+		itemA  = "gen-f2-00/kubernetes_correlation_materialization"
+		itemB  = "gen-f2-01/kubernetes_correlation_materialization"
+	)
+	at := time.Date(2026, time.November, 29, 12, 0, 0, 0, time.UTC)
+	affected := []backfill.ScopeGenerationPartition{
+		{ScopeID: "git:f2-00", GenerationID: "gen-f2-00"},
+		{ScopeID: "git:f2-01", GenerationID: "gen-f2-01"},
+	}
+	seedCorrelation := func(t *testing.T, ctx context.Context, database *sql.DB) {
+		t.Helper()
+		seedF2LiveCorpus(t, ctx, database, at)
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, attempt_count, payload, created_at, updated_at)
+VALUES
+  ($1, 'git:f2-00', 'gen-f2-00', 'reducer', $3, 'succeeded', 1, '{}'::jsonb, $4, $4),
+  ($2, 'git:f2-01', 'gen-f2-01', 'reducer', $3, 'succeeded', 1, '{}'::jsonb, $4, $4)`,
+			itemA, itemB, domain, at); err != nil {
+			t.Fatalf("seed correlation work items: %v", err)
+		}
+		stampReverseIDOrderLive(t, ctx, database, at)
+	}
+
+	t.Run("targeted", func(t *testing.T) {
+		ctx := context.Background()
+		database, targetDSN := openReducerFairnessDBWithSchema(t, ctx, dsn)
+		seedCorrelation(t, ctx, database)
+		skipped := map[backfill.ScopeGenerationPartition]struct{}{
+			affected[0]: {},
+			affected[1]: {},
+		}
+		runLockOrderBlockerLive(t, ctx, database, targetDSN, at, itemA, itemB, "targeted correlation reopen", func(conn *sql.DB) error {
+			store := NewIngestionStore(SQLDB{DB: conn})
+			store.Now = func() time.Time { return at }
+			_, err := store.targetedStore().ReopenTargetedMaintenanceWorkItems(ctx, nil, nil, affected, skipped)
+			return err
+		})
+	})
+
+	t.Run("whole", func(t *testing.T) {
+		ctx := context.Background()
+		database, targetDSN := openReducerFairnessDBWithSchema(t, ctx, dsn)
+		seedCorrelation(t, ctx, database)
+		runLockOrderBlockerLive(t, ctx, database, targetDSN, at, itemA, itemB, "whole correlation reopen", func(conn *sql.DB) error {
+			tx, err := conn.BeginTx(ctx, nil)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = tx.Rollback() }()
+			store := IngestionStore{database: SQLTx{Tx: tx}, Now: func() time.Time { return at }}
+			if _, err := store.ReopenSucceededReducerWorkItems(ctx, nil, nil, []string{domain}); err != nil {
+				return err
+			}
+			return tx.Commit()
+		})
+	})
 }

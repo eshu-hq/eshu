@@ -32,13 +32,14 @@ next whole pass's bounded wave replays them. The completion line
 `owed_recorded` (site A partitions) and `owed_seconds` (site A wall time).
 
 The reopen transaction takes its locks in the whole pass's order, because the
-two transactions update the same rows and can run at the same time. Each
-relationship domain's items are updated in work item id order, one single-row
-`UPDATE` each, as the whole pass's bounded wave does. The listing returns
-them in `updated_at` order, and two shared rows in opposite orders would
-deadlock (40P01). Then comes that domain's owed delete. The correlation
-domains keep their listing order, which is also the whole pass's order for
-them. The rules are named L1 to L3 in the root `ingestion_reopen_owed.go`.
+two transactions update the same rows and can run at the same time. Every
+domain's items (both relationship and correlation domains) are updated in work
+item id order, one single-row `UPDATE` each, matching the whole pass's bounded
+wave and `reopenCorrelationDomain`. The listing returns them in `updated_at`
+order, and two shared rows updated in opposite orders under flipped snapshots
+would deadlock (40P01). After each relationship domain's updates comes that
+domain's owed delete. The rules are named L1 to L3 in the root
+`ingestion_reopen_owed.go`.
 
 Live differentials call the actual root whole and targeted entry points
 against isolated PostgreSQL schemas. Shared schema, seed, snapshot, and
