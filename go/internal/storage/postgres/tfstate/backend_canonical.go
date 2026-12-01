@@ -78,7 +78,7 @@ func recordBackendRead(ctx context.Context, inst *telemetry.Instruments, read st
 // and would re-evaluate the type check per row. Regression test:
 // TestPostgresTerraformBackendQuerySurvivesNullTerraformBackendsPath.
 const listTerraformBackendCanonicalRowsQuery = `
-WITH backend_generations AS (
+WITH backend_generations AS MATERIALIZED (
     SELECT DISTINCT
         fact.payload->>'repo_id' AS repo_id,
         fact.scope_id,
@@ -114,49 +114,64 @@ WITH backend_generations AS (
 -- pre-existing s3 candidate path. Both were caught by review before this
 -- landed; see issue #5594.
 --
--- The CTE is explicitly AS MATERIALIZED. Without the marker the planner
--- inlines it into the LEFT JOIN and re-evaluates the DISTINCT ON sort once
--- per outer row: 9,188 executions with 8,657,033 rows removed by the outer
--- join filter at production scale (99M-row fact_records, EXPLAIN ANALYZE,
--- issue #8875 lane 1). Materializing evaluates the ~2,179-row semi-join
--- once; the row set is unchanged, only the rescan disappears.
+-- The CTE is explicitly AS MATERIALIZED and joins against distinct
+-- (scope_id, generation_id) pairs from materialized backend_generations so
+-- fact_records_scope_generation_idx seeks only the target generations instead
+-- of walking every historical generation of each scope (#11901) while avoiding
+-- multi-repo row multiplication before DISTINCT ON. backend_with_path then
+-- pre-joins repo_local_paths onto backend_generations before the outer
+-- fact_records arm so repo_local_paths is never rescanned per outer file row
+-- (#8875, #11901).
 repo_local_paths AS MATERIALIZED (
     SELECT DISTINCT ON (repository.scope_id, repository.generation_id, repository.payload->>'repo_id')
         repository.scope_id,
         repository.generation_id,
         repository.payload->>'repo_id' AS repo_id,
         COALESCE(repository.payload->>'local_path', repository.source_uri, '') AS repo_local_path
-    FROM fact_records AS repository
+    FROM (
+        SELECT DISTINCT scope_id, generation_id
+        FROM backend_generations
+    ) AS bg
+    JOIN fact_records AS repository
+      ON repository.scope_id = bg.scope_id
+     AND repository.generation_id = bg.generation_id
     WHERE repository.fact_kind = 'repository'
       AND repository.source_system = 'git'
-      AND repository.scope_id IN (SELECT scope_id FROM backend_generations)
     ORDER BY
         repository.scope_id,
         repository.generation_id,
         repository.payload->>'repo_id',
         repository.observed_at DESC,
         repository.fact_id DESC
+),
+backend_with_path AS MATERIALIZED (
+    SELECT
+        backend.repo_id,
+        backend.scope_id,
+        backend.generation_id,
+        COALESCE(repo_local_paths.repo_local_path, '') AS repo_local_path
+    FROM backend_generations AS backend
+    LEFT JOIN repo_local_paths
+      ON repo_local_paths.scope_id = backend.scope_id
+     AND repo_local_paths.generation_id = backend.generation_id
+     AND repo_local_paths.repo_id = backend.repo_id
 )
 SELECT
     backend.repo_id                                           AS repo_id,
     fact.scope_id                                             AS scope_id,
     fact.generation_id                                        AS generation_id,
     fact.observed_at                                          AS observed_at,
-    COALESCE(repo_local_paths.repo_local_path, '')             AS repo_local_path,
+    backend.repo_local_path                                   AS repo_local_path,
     jsonb_build_object(
         'terraform_backends', COALESCE(fact.payload->'parsed_file_data'->'terraform_backends', '[]'::jsonb),
         'terraform_variables', COALESCE(fact.payload->'parsed_file_data'->'terraform_variables', '[]'::jsonb),
         'terraform_locals', COALESCE(fact.payload->'parsed_file_data'->'terraform_locals', '[]'::jsonb)
     )                                                         AS terraform_backend_context
-FROM backend_generations AS backend
+FROM backend_with_path AS backend
 JOIN fact_records AS fact
   ON fact.scope_id = backend.scope_id
  AND fact.generation_id = backend.generation_id
  AND fact.payload->>'repo_id' = backend.repo_id
-LEFT JOIN repo_local_paths
-  ON repo_local_paths.scope_id = backend.scope_id
- AND repo_local_paths.generation_id = backend.generation_id
- AND repo_local_paths.repo_id = backend.repo_id
 WHERE fact.fact_kind = 'file'
   AND fact.source_system = 'git'
   AND (

@@ -60,6 +60,63 @@ func TestTFStateOverlayTextsDerive(t *testing.T) {
 	}
 }
 
+// TestDeltaOverlayTerraformBackendCanonicalShape verifies that the #11901
+// canonical overlay query preserves deriveDeltaOverlayBaseQuery's exact shape
+// contract while constraining repo_local_paths by (scope_id, generation_id) and
+// pre-joining backend_with_path before the outer fact_records arm.
+func TestDeltaOverlayTerraformBackendCanonicalShape(t *testing.T) {
+	t.Parallel()
+
+	active := tfstate.ActiveTerraformBackendCanonicalQuery
+	if got := countDeltaOverlayFactBranches(active); got != 1 {
+		t.Fatalf("countDeltaOverlayFactBranches(active) = %d, want 1", got)
+	}
+	if placeholderUsed(active, 1) {
+		t.Fatalf("active query must leave $1 unbound")
+	}
+	if strings.Contains(active, "active_delta") {
+		t.Fatalf("active query must not reference active_delta")
+	}
+	base, err := deriveDeltaOverlayBaseQuery(active, 1)
+	if err != nil {
+		t.Fatalf("deriveDeltaOverlayBaseQuery() error = %v", err)
+	}
+	for _, fragment := range []string{
+		"WITH backend_generations AS MATERIALIZED (",
+		"repo_local_paths AS MATERIALIZED (",
+		"SELECT DISTINCT scope_id, generation_id",
+		"repository.scope_id = bg.scope_id",
+		"repository.generation_id = bg.generation_id",
+		"backend_with_path AS MATERIALIZED (",
+		"FROM backend_with_path AS backend",
+		"JOIN fact_records AS backend_fact",
+		"active_delta",
+		"fact.generation_id = ANY($1::text[])",
+	} {
+		if !strings.Contains(base, fragment) {
+			t.Errorf("derived base query missing %q", fragment)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		sql  string
+	}{
+		{"active", active},
+		{"derived_base", base},
+	} {
+		if strings.Contains(tc.sql, "repository.scope_id IN (SELECT scope_id FROM backend_generations)") {
+			t.Errorf("%s query still contains unconstrained scope_id IN subquery in repo_local_paths", tc.name)
+		}
+		outerIdx := strings.Index(tc.sql, "FROM backend_with_path AS backend")
+		if outerIdx < 0 {
+			t.Fatalf("%s query missing outer arm FROM backend_with_path AS backend", tc.name)
+		}
+		if strings.Contains(tc.sql[outerIdx:], "repo_local_paths") {
+			t.Errorf("%s query still references repo_local_paths in the outer SELECT instead of pre-joining in backend_with_path", tc.name)
+		}
+	}
+}
+
 // describeMetricData renders sum datapoints for failure output.
 func describeMetricData(data metricdata.Aggregation) string {
 	sum, ok := data.(metricdata.Sum[int64])

@@ -20,9 +20,9 @@ import (
 // arm presence. They do not pin the filter text; the predicate lockstep
 // guard after them does that.
 const (
-	tf8875OuterLegQueryHead   = "\nWITH backend_generations AS ("
+	tf8875OuterLegQueryHead   = "\nWITH backend_generations AS MATERIALIZED ("
 	tf8875OuterLegOrderMarker = "\nORDER BY backend.repo_id ASC"
-	tf8875OuterLegArm         = "FROM backend_generations AS backend"
+	tf8875OuterLegArm         = "FROM backend_with_path AS backend"
 )
 
 // normalizeSQLPredicate collapses every whitespace run to one blank so SQL

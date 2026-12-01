@@ -114,6 +114,11 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/drift_overlay_backend_canonical_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL search proof (#11901 Terraform backend canonical active, derived-base, and tfstate row-differential and EXPLAIN plans)"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/generation_retention_lease_live_test.go
     tag: ~
     class: verified_scheduled

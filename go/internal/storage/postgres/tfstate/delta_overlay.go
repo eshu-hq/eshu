@@ -57,7 +57,7 @@ package tfstate
 //
 // The delta-active scope ids bind at $1, unused by the active text.
 const ActiveTerraformBackendCanonicalQuery = `
-WITH backend_generations AS (
+WITH backend_generations AS MATERIALIZED (
     SELECT DISTINCT
         fact.payload->>'repo_id' AS repo_id,
         fact.scope_id,
@@ -84,23 +84,40 @@ repo_local_paths AS MATERIALIZED (
         repository.generation_id,
         repository.payload->>'repo_id' AS repo_id,
         COALESCE(repository.payload->>'local_path', repository.source_uri, '') AS repo_local_path
-    FROM fact_records AS repository
+    FROM (
+        SELECT DISTINCT scope_id, generation_id
+        FROM backend_generations
+    ) AS bg
+    JOIN fact_records AS repository
+      ON repository.scope_id = bg.scope_id
+     AND repository.generation_id = bg.generation_id
     WHERE repository.fact_kind = 'repository'
       AND repository.source_system = 'git'
-      AND repository.scope_id IN (SELECT scope_id FROM backend_generations)
     ORDER BY
         repository.scope_id,
         repository.generation_id,
         repository.payload->>'repo_id',
         repository.observed_at DESC,
         repository.fact_id DESC
+),
+backend_with_path AS MATERIALIZED (
+    SELECT
+        backend.repo_id,
+        backend.scope_id,
+        backend.generation_id,
+        COALESCE(repo_local_paths.repo_local_path, '') AS repo_local_path
+    FROM backend_generations AS backend
+    LEFT JOIN repo_local_paths
+      ON repo_local_paths.scope_id = backend.scope_id
+     AND repo_local_paths.generation_id = backend.generation_id
+     AND repo_local_paths.repo_id = backend.repo_id
 )
 SELECT
     backend.repo_id                                           AS repo_id,
     backend_fact.scope_id                                     AS scope_id,
     backend_fact.generation_id                                AS generation_id,
     backend_fact.observed_at                                  AS observed_at,
-    COALESCE(repo_local_paths.repo_local_path, '')             AS repo_local_path,
+    backend.repo_local_path                                   AS repo_local_path,
     jsonb_build_object(
         'terraform_backends', COALESCE(backend_fact.payload->'parsed_file_data'->'terraform_backends', '[]'::jsonb),
         'terraform_variables', COALESCE(backend_fact.payload->'parsed_file_data'->'terraform_variables', '[]'::jsonb),
@@ -110,15 +127,11 @@ SELECT
     backend_fact.stable_fact_key                              AS stable_fact_key,
     backend_fact.is_tombstone                                 AS is_tombstone,
     backend_fact.payload->>'relative_path'                   AS relative_path
-FROM backend_generations AS backend
+FROM backend_with_path AS backend
 JOIN fact_records AS backend_fact
   ON backend_fact.scope_id = backend.scope_id
  AND backend_fact.generation_id = backend.generation_id
  AND backend_fact.payload->>'repo_id' = backend.repo_id
-LEFT JOIN repo_local_paths
-  ON repo_local_paths.scope_id = backend.scope_id
- AND repo_local_paths.generation_id = backend.generation_id
- AND repo_local_paths.repo_id = backend.repo_id
 WHERE backend_fact.fact_kind = 'file'
   AND backend_fact.source_system = 'git'
   AND backend_fact.is_tombstone = FALSE

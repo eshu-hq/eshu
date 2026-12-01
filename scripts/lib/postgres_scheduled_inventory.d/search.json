@@ -1,4 +1,11 @@
 {
+  "go/internal/storage/postgres/drift_overlay_backend_canonical_live_test.go": {
+    "group": "search",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestDeltaOverlayTerraformBackendCanonicalDifferential"
+    ]
+  },
   "go/internal/storage/postgres/eshu_search_index_bm25_partition_live_test.go": {
     "group": "search",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

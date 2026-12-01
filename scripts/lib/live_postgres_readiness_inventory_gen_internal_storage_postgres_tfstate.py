@@ -7,6 +7,9 @@ Do not edit by hand; regenerate with
 
 TABLE = {
     "./internal/storage/postgres/tfstate": {
+        "go/internal/storage/postgres/tfstate/backend_canonical_generations_live_test.go": (
+            "TestTerraformBackendCanonicalGenerationConstraintDifferential",
+        ),
         "go/internal/storage/postgres/tfstate/canonical_backends_8875_differential_live_test.go": (
             "TestTF8875CanonicalQueryDerivesFromShippedConstant",
             "TestTF8875CanonicalRepoLocalPathsMaterialized",
