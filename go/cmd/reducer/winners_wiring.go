@@ -363,16 +363,27 @@ func loadReducerMaintenanceEnabled(getenv func(string) string) (bool, error) {
 	return enabled, nil
 }
 
-// validateReducerMaintenanceConfig fails closed when maintenance is disabled
-// on an unrestricted production reducer (#10792). Domain-restricted lanes
-// (ESHU_REDUCER_CLAIM_DOMAINS set) or explicit local profiles may disable
-// general maintenance so a dedicated worker lane does not duplicate primary
-// Postgres IO alongside the general lane.
+// validateReducerMaintenanceConfig fails closed on invalid maintenance and
+// worker-count combinations (#10792, #11939):
+//   - ESHU_REDUCER_WORKERS=0 requires ESHU_REDUCER_MAINTENANCE_ENABLED=true
+//     (refuses a silent idle pod) and rejects claim domain filters.
+//   - Disabling maintenance with workers > 0 requires claim domains or a local
+//     ESHU_QUERY_PROFILE.
 func validateReducerMaintenanceConfig(
 	getenv func(string) string,
 	enabled bool,
 	claimDomains []reducercontract.Domain,
+	workers int,
 ) error {
+	if workers == 0 {
+		if !enabled {
+			return fmt.Errorf("%s=0 (maintenance-only mode) requires %s=true; disabling both workers and maintenance would run an idle pod", reducerWorkersEnv, reducerMaintenanceEnabledEnv)
+		}
+		if len(claimDomains) > 0 {
+			return fmt.Errorf("%s=0 (maintenance-only mode) cannot be combined with %s or %s", reducerWorkersEnv, reducerClaimDomainEnv, reducerClaimDomainsEnv)
+		}
+		return nil
+	}
 	if enabled || len(claimDomains) > 0 {
 		return nil
 	}

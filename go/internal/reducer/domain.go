@@ -47,3 +47,146 @@ func AllDomains() []reducercontract.Domain {
 func ParseDomain(raw string) (reducercontract.Domain, error) {
 	return reducercontract.ParseDomain(raw)
 }
+
+const (
+	// WorkerLaneVulnImpact is the canonical stateless worker lane for
+	// vulnerability-impact and advisory-group projection work (#11939).
+	WorkerLaneVulnImpact = "reducer-vuln-impact"
+	// WorkerLaneCodeSearch is the canonical stateless worker lane for code
+	// graph, documentation, rationale, and search-document work (#11939).
+	WorkerLaneCodeSearch = "reducer-code-search"
+	// WorkerLaneCloudInfra is the canonical stateless worker lane for cloud
+	// resource, IAM, posture, Kubernetes, and runtime drift work (#11939).
+	WorkerLaneCloudInfra = "reducer-cloud-infra"
+	// WorkerLaneCorrelation is the canonical stateless worker lane for
+	// workload, deployment, service-catalog, package, CI/CD, incident, and
+	// observability correlation work (#11939).
+	WorkerLaneCorrelation = "reducer-correlation"
+)
+
+// WorkerLane identifies one canonical stateless reducer worker lane and the
+// disjoint subset of fact_work_items domains it claims (#11939).
+type WorkerLane struct {
+	// Name is the canonical Deployment/lane identifier (for example
+	// "reducer-vuln-impact").
+	Name string
+	// Domains lists the sorted, deduplicated fact_work_items domains assigned
+	// to this lane for ESHU_REDUCER_CLAIM_DOMAINS.
+	Domains []reducercontract.Domain
+}
+
+var canonicalWorkerLanes = []WorkerLane{
+	{
+		Name: WorkerLaneVulnImpact,
+		Domains: []reducercontract.Domain{
+			reducercontract.DomainAdvisoryGroupProjection,
+			reducercontract.DomainSupplyChainImpact,
+		},
+	},
+	{
+		Name: WorkerLaneCodeSearch,
+		Domains: []reducercontract.Domain{
+			reducercontract.DomainCodeCallMaterialization,
+			reducercontract.DomainCodeDrifted,
+			reducercontract.DomainCodeFunctionSummary,
+			reducercontract.DomainCodeImportRepoEdge,
+			reducercontract.DomainCodeInterprocEvidence,
+			reducercontract.DomainCodeTaintEvidence,
+			reducercontract.DomainCodeValueFlowRefresh,
+			reducercontract.DomainCodeownersOwnership,
+			reducercontract.DomainDocumentationMaterialization,
+			reducercontract.DomainEshuSearchDocument,
+			reducercontract.DomainInheritanceMaterialization,
+			reducercontract.DomainRationaleMaterialization,
+			reducercontract.DomainSemanticEntityMaterialization,
+			reducercontract.DomainShellExecMaterialization,
+			reducercontract.DomainSQLRelationshipMaterialization,
+			reducercontract.DomainSubmodulePin,
+		},
+	},
+	{
+		Name: WorkerLaneCloudInfra,
+		Domains: []reducercontract.Domain{
+			reducercontract.DomainAWSCloudImageMaterialization,
+			reducercontract.DomainAWSCloudRuntimeDrift,
+			reducercontract.DomainAWSRelationshipMaterialization,
+			reducercontract.DomainAWSResourceMaterialization,
+			reducercontract.DomainAzureRelationshipMaterialization,
+			reducercontract.DomainAzureResourceMaterialization,
+			reducercontract.DomainCloudAssetResolution,
+			reducercontract.DomainCloudInventoryAdmission,
+			reducercontract.DomainConfigStateDrift,
+			reducercontract.DomainCrossplaneSatisfiedByMaterialization,
+			reducercontract.DomainEC2BlockDeviceKMSPostureMaterialization,
+			reducercontract.DomainEC2InstanceIdentityMaterialization,
+			reducercontract.DomainEC2InstanceNodeMaterialization,
+			reducercontract.DomainEC2InternetExposureMaterialization,
+			reducercontract.DomainEC2UsesProfileMaterialization,
+			reducercontract.DomainGCPRelationshipMaterialization,
+			reducercontract.DomainGCPResourceMaterialization,
+			reducercontract.DomainIAMCanAssumeMaterialization,
+			reducercontract.DomainIAMCanPerformMaterialization,
+			reducercontract.DomainIAMEscalationMaterialization,
+			reducercontract.DomainIAMInstanceProfileRoleMaterialization,
+			reducercontract.DomainKubernetesCorrelation,
+			reducercontract.DomainKubernetesCorrelationMaterialization,
+			reducercontract.DomainKubernetesNamespaceMaterialization,
+			reducercontract.DomainKubernetesWorkloadMaterialization,
+			reducercontract.DomainMultiCloudRuntimeDrift,
+			reducercontract.DomainPlatformInfraMaterialization,
+			reducercontract.DomainRDSPostureMaterialization,
+			reducercontract.DomainS3ExternalPrincipalGrantMaterialization,
+			reducercontract.DomainS3InternetExposureMaterialization,
+			reducercontract.DomainS3LogsToMaterialization,
+			reducercontract.DomainSecretsIAMGraphProjection,
+			reducercontract.DomainSecretsIAMTrustChain,
+			reducercontract.DomainSecurityGroupCidrMaterialization,
+			reducercontract.DomainSecurityGroupReachabilityMaterialization,
+			reducercontract.DomainSecurityGroupRuleMaterialization,
+			reducercontract.DomainSSMHostInventoryMaterialization,
+		},
+	},
+	{
+		Name: WorkerLaneCorrelation,
+		Domains: []reducercontract.Domain{
+			reducercontract.DomainCICDRunCorrelation,
+			reducercontract.DomainContainerImageIdentity,
+			reducercontract.DomainDataLineage,
+			reducercontract.DomainDeployableUnitCorrelation,
+			reducercontract.DomainDeploymentMapping,
+			reducercontract.DomainGovernance,
+			reducercontract.DomainIncidentRepositoryCorrelation,
+			reducercontract.DomainIncidentRoutingMaterialization,
+			reducercontract.DomainObservabilityCoverageCorrelation,
+			reducercontract.DomainObservabilityCoverageMaterialization,
+			reducercontract.DomainOwnership,
+			reducercontract.DomainPackageSourceCorrelation,
+			reducercontract.DomainRuntimeDeclarationProjection,
+			reducercontract.DomainSBOMAttestationAttachment,
+			reducercontract.DomainSecurityAlertReconciliation,
+			reducercontract.DomainServiceCatalogCorrelation,
+			reducercontract.DomainWorkloadCloudRelationshipMaterialization,
+			reducercontract.DomainWorkloadIdentity,
+			reducercontract.DomainWorkloadMaterialization,
+		},
+	},
+}
+
+// CanonicalWorkerLanes returns the four canonical stateless reducer worker
+// lanes in deterministic order (#11939). Their domain slices partition
+// reducercontract.KnownDomains() into four pairwise-disjoint subsets with
+// zero overlap with reducercontract.ProjectionDomains() or
+// reducercontract.DomainSearchVectorBuild. Each call returns fresh slice
+// copies so callers cannot mutate the catalog.
+func CanonicalWorkerLanes() []WorkerLane {
+	lanes := make([]WorkerLane, len(canonicalWorkerLanes))
+	for i, lane := range canonicalWorkerLanes {
+		domains := make([]reducercontract.Domain, len(lane.Domains))
+		copy(domains, lane.Domains)
+		lanes[i] = WorkerLane{
+			Name:    lane.Name,
+			Domains: domains,
+		}
+	}
+	return lanes
+}

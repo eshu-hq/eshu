@@ -18,7 +18,7 @@ choices, use [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/d
 | Webhook Listener | Verified Git and AWS freshness trigger intake. | optional `Deployment` | [Core runtimes](service-runtimes-core.md) |
 | Webhook Intake Host | Authenticated satellite trigger admission and trigger-table schema ownership. | optional `Deployment` (ClusterIP only, no ingress) | [Core runtimes](service-runtimes-core.md) |
 | Workflow Coordinator | Collector instance reconciliation, claim creation, expired-claim reaping. | optional `Deployment` | [Core runtimes](service-runtimes-core.md) |
-| Resolution Engine | Durable queue drain, projection, retry, replay, recovery, bounded superseded-generation cleanup, package-consumption sidecar repair, hardcoded-secret side-table rebuild (#8833), and the infra read model backfill that records the marker on a fresh install, a wiped database, or a marker bump (#11196). | `Deployment` | [Resolution engine](../services/resolution-engine.md) |
+| Resolution Engine | Durable queue drain, projection, retry, replay, recovery, bounded superseded-generation cleanup, package-consumption sidecar repair, hardcoded-secret side-table rebuild (#8833), and the infra read model backfill that records the marker on a fresh install, a wiped database, or a marker bump (#11196). Deployed in production as four stateless domain worker lanes plus one isolated maintenance lane. | `Deployment` (4+1 lanes) | [Resolution engine](../services/resolution-engine.md) |
 | Hosted Collectors | Confluence, OCI registry, Terraform-state, AWS cloud, package-registry, SBOM, attestation, provider security-alert, PagerDuty incident-context, and Jira work-item fact intake. | optional `Deployment` | [Collector runtimes](service-runtimes-collectors.md) |
 | Scanner Worker (satellite) | Claim-driven CPU-heavy and memory-heavy security analyzers that emit source facts only; execution runs from the digest-pinned scanner component images (sources removed from eshu in #9741; the images are built and attested by `eshu-hq/eshu-scanner-worker`) while the coordinator still plans `scanner_worker` claims. | optional `Deployment` | [Security Intelligence](../reference/security-intelligence.md#scanner-worker-boundary) |
 | Bootstrap Index | One-shot initial indexing. | operator-run helper, not chart steady state | [Bootstrap runtimes](service-runtimes-bootstrap.md) |
@@ -257,6 +257,43 @@ configuration.
   Terraform-state, collector fact-evidence, and registry collector reads it
   never renders, with the reader on or off. See
   [Active Work Source](../reference/http-api/active-work-source.md).
+
+## Resolution Engine Lane Topology (4+1)
+
+Production Kubernetes deployments split the resolution engine into **four stateless worker lanes** and **one isolated maintenance lane** instead of scaling a single monolithic Deployment. Separating domain queue draining from background maintenance keeps per-lane Postgres connection pools bounded, lets each worker lane scale horizontally on its own queue backlog, and stops extra worker replicas from duplicating maintenance scans or competing for advisory locks.
+
+### Canonical Worker Lanes
+
+The four stateless worker lanes partition all 74 `fact_work_items` reducer domains (`reducer.CanonicalWorkerLanes()`) into pairwise-disjoint subsets with zero overlap against shared-projection domains (`ProjectionDomains()`) or `search_vector_build`:
+
+| Lane | Count | `ESHU_REDUCER_CLAIM_DOMAINS` |
+| --- | --- | --- |
+| `reducer-vuln-impact` | 2 | `advisory_group_projection`, `supply_chain_impact` |
+| `reducer-code-search` | 16 | `code_call_materialization`, `code_drifted`, `code_function_summary`, `code_import_repo_edge`, `code_interproc_evidence`, `code_taint_evidence`, `code_value_flow_refresh`, `codeowners_ownership`, `documentation_materialization`, `eshu_search_document`, `inheritance_materialization`, `rationale_materialization`, `semantic_entity_materialization`, `shell_exec_materialization`, `sql_relationship_materialization`, `submodule_pin` |
+| `reducer-cloud-infra` | 37 | `aws_cloud_image_materialization`, `aws_cloud_runtime_drift`, `aws_relationship_materialization`, `aws_resource_materialization`, `azure_relationship_materialization`, `azure_resource_materialization`, `cloud_asset_resolution`, `cloud_inventory_admission`, `config_state_drift`, `crossplane_satisfied_by_materialization`, `ec2_block_device_kms_posture_materialization`, `ec2_instance_identity_materialization`, `ec2_instance_node_materialization`, `ec2_internet_exposure_materialization`, `ec2_uses_profile_materialization`, `gcp_relationship_materialization`, `gcp_resource_materialization`, `iam_can_assume_materialization`, `iam_can_perform_materialization`, `iam_escalation_materialization`, `iam_instance_profile_role_materialization`, `kubernetes_correlation`, `kubernetes_correlation_materialization`, `kubernetes_namespace_materialization`, `kubernetes_workload_materialization`, `multi_cloud_runtime_drift`, `platform_infra_materialization`, `rds_posture_materialization`, `s3_external_principal_grant_materialization`, `s3_internet_exposure_materialization`, `s3_logs_to_materialization`, `secrets_iam_graph_projection`, `secrets_iam_trust_chain`, `security_group_cidr_materialization`, `security_group_reachability_materialization`, `security_group_rule_materialization`, `ssm_host_inventory_materialization` |
+| `reducer-correlation` | 19 | `ci_cd_run_correlation`, `container_image_identity`, `data_lineage`, `deployable_unit_correlation`, `deployment_mapping`, `governance`, `incident_repository_correlation`, `incident_routing_materialization`, `observability_coverage_correlation`, `observability_coverage_materialization`, `ownership`, `package_source_correlation`, `runtime_declaration_projection`, `sbom_attestation_attachment`, `security_alert_reconciliation`, `service_catalog_correlation`, `workload_cloud_relationship_materialization`, `workload_identity`, `workload_materialization` |
+
+### Worker Lane Flags vs. Maintenance Lane Flags
+
+Every stateless worker lane must set `ESHU_REDUCER_CLAIM_DOMAINS` to its lane's domain list, set a positive `ESHU_REDUCER_WORKERS`, and disable all four maintenance flags so the lane opens no background sweepers or extra secret-lines lock pool:
+
+| Variable | Stateless worker lanes (4) | Isolated maintenance lane (1) |
+| --- | --- | --- |
+| `ESHU_REDUCER_WORKERS` | `>= 1` (tuned per lane) | `0` (maintenance-only mode; skips `fact_work_items` claims) |
+| `ESHU_REDUCER_CLAIM_DOMAINS` | Exact lane slice from the table above | Unset (combining `0` with claim domains fails startup) |
+| `ESHU_REDUCER_MAINTENANCE_ENABLED` | `false` | `true` |
+| `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED` | `false` | `true` |
+| `ESHU_ADVISORY_CATALOG_ROLLUP_ENABLED` | `false` | `true` |
+| `ESHU_SECRET_LINES_REPAIR_ENABLED` | `false` | `true` |
+
+Startup validation fails closed when `ESHU_REDUCER_WORKERS=0` is paired with `ESHU_REDUCER_MAINTENANCE_ENABLED=false` (which would run an idle pod) or with `ESHU_REDUCER_CLAIM_DOMAIN` / `ESHU_REDUCER_CLAIM_DOMAINS` set. In maintenance-only mode, `loadReducerBatchPrefetchDepth` returns `0`, the main queue claim loop waits directly on shutdown without issuing `Claim` or `ClaimBatch` queries, and all shared-projection, retention, liveness, winners, rollup, status-summary, and secret-lines repair runners stay active on the maintenance Deployment.
+
+### Per-Lane Horizontal Scaling
+
+- Scale each worker lane's Deployment replicas independently based on its own domain queue depth (`eshu_dp_queue_depth`) and execution duration (`eshu_dp_reducer_run_duration_seconds`). For example, scale `reducer-vuln-impact` during NVD/advisory bursts or `reducer-code-search` during large repository backfills without adding replicas to unrelated domains.
+- Disjoint `ESHU_REDUCER_CLAIM_DOMAINS` filters guarantee zero cross-lane domain stealing; within a lane, multiple replicas share `FOR UPDATE SKIP LOCKED` batch claiming and conflict-domain lease fencing safely.
+- Size `ESHU_POSTGRES_MAX_OPEN_CONNS` per Deployment so the sum across all worker replicas plus the maintenance lane (and its dedicated 1-connection secret-lines lock pool) stays inside the Postgres `max_connections` budget.
+- Keep the isolated maintenance lane at one replica for steady state; every maintenance loop is lease-guarded if a second standby replica is run during rolling upgrades.
 
 ## Route Map
 

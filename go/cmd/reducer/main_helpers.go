@@ -295,9 +295,10 @@ func incidentRepositoryCorrelationWiring(database db.ExecQueryer, instruments *t
 // codeReachabilityProjectionRunnerFor wires the reachability read-model runner.
 // It reuses the backend-aware reducer worker count (ESHU_REDUCER_WORKERS) as the
 // disjoint-partition fan-out so operators tune both with one knob; the runner
-// clamps the value to the host CPU count. The #10870 idle-probe knobs (backoff
-// cap, audit cadence, kill-switch) flow from the environment with package
-// defaults.
+// resolves concurrency <= 0 (including ESHU_REDUCER_WORKERS=0 maintenance-only
+// mode, #11939) to its CPU-clamped default concurrency. The #10870 idle-probe
+// knobs (backoff cap, audit cadence, kill-switch) flow from the environment
+// with package defaults.
 func codeReachabilityProjectionRunnerFor(
 	database db.ExecQueryer,
 	sharedCfg worker.RunnerConfig,

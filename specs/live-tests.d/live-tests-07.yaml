@@ -1100,3 +1100,8 @@ tests:
     class: dedicated_ci
     reason: "#11916: reducer-contention enrolled TestClaimBatchExpiredLeaseFenceExplainBeforeAfter11916Live and TestSupersedeSweepExpiredHoldExplainBeforeAfter11916Live in .github/workflows/reducer-contention-gate.yml; live PG18 -race before/after EXPLAIN (ANALYZE, BUFFERS) x3 proof on >=10k rows for ClaimBatch and SupersedeStaleReducerGenerations (2.97s and 7.91s on CI PG18)"
     runner: reducer-contention
+  - file: go/internal/storage/postgres/reducer_queue_multi_lane_scaling_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11939: reducer-contention selects TestReducerContentionGateMultiLaneBatchClaimExplainLive and TestReducerContentionGateMultiLaneScalingAndMaintenanceIsolationLive via the TestReducerContentionGate prefix in .github/workflows/reducer-contention-gate.yml; live PG18 -race EXPLAIN (ANALYZE, BUFFERS) proof for all 4 canonical lane domain slices (ANY($2::text[])) plus 8 concurrent worker-lane replicas (2/lane, isolated bounded pools) + 1 MaintenanceOnly (Workers=0) replica proving zero cross-lane stealing, zero duplicates, zero maintenance claims"
+    runner: reducer-contention
