@@ -2,14 +2,15 @@
 set -euo pipefail
 
 # Selects the eshu-side docker-publish lanes (image, apkfloors, scannerpins,
-# satellites) from the changed paths. The Helm chart lane moved to
+# satellites, mocks) from the changed paths. The Helm chart lane moved to
 # eshu-hq/eshu-deploy under #8871: eshu-deploy's chart-release.yml owns chart
 # publication, so the chart lane and its triggers (deploy/helm/*,
 # push-helm-chart.sh) no longer live here. Only image, apkfloors,
-# scannerpins, and satellites remain. The satellites lane is build-only proof
+# scannerpins, satellites, and mocks remain. The satellites lane is build-only proof
 # (never published from this workflow): it proves the satellite digest gates
 # hold for every satellite x arch before merge; publication stays manual
-# until the Event-B publish lane lands (#8879).
+# until the Event-B publish lane lands (#8879). The mocks lane publishes the
+# three E2E-only mock IdP/counterparty images (issue #11889).
 
 if [[ "${GITHUB_REF_TYPE}" == tag || "${GITHUB_EVENT_NAME}" == workflow_dispatch ]]; then
   {
@@ -17,6 +18,7 @@ if [[ "${GITHUB_REF_TYPE}" == tag || "${GITHUB_EVENT_NAME}" == workflow_dispatch
     echo 'apkfloors=true'
     echo 'scannerpins=true'
     echo 'satellites=true'
+    echo 'mocks=true'
   } >> "${GITHUB_OUTPUT}"
   exit 0
 fi
@@ -52,12 +54,14 @@ image=false
 apkfloors=false
 scannerpins=false
 satellites=false
+mocks=false
 while IFS= read -r path; do
   case "${path}" in
     Dockerfile)
       image=true
       apkfloors=true
       scannerpins=true
+      mocks=true
       ;;
     .dockerignore)
       image=true
@@ -108,9 +112,11 @@ while IFS= read -r path; do
     # Lane self-test (#8879): the satellites-lane coverage lives in this
     # script, so a lone touch must run the satellites lane — otherwise the
     # registry selects satellite-gates while every publish job skips and
-    # the aggregator fails closed.
+    # the aggregator fails closed. The mocks-lane coverage lives here too
+    # (#11889), so the same touch selects the mocks lane as well.
     scripts/ci/test-docker-publish-extracted-steps.sh)
       satellites=true
+      mocks=true
       ;;
     # Satellite gates (#8879): the per-arch engine/library/model digests feed
     # the satellite digest-gate builds (satellites lane), and the satellite
@@ -132,6 +138,14 @@ while IFS= read -r path; do
       fi
       scannerpins=true
       ;;
+    # Mock counterparty images (#11889): a change confined to a mock's own
+    # package selects only the mocks lane. This arm stays above go/*, which
+    # matches the same paths first and would otherwise also select the image
+    # lane — but mock binaries never ship in the runtime image, so a
+    # mock-only change must not run the 45-minute image build.
+    go/cmd/mock-oidc-idp/**|go/cmd/mock-github/**|go/cmd/mock-saml-idp/**)
+      mocks=true
+      ;;
     go/*)
       if [[ "${merge_group_lane}" == false ]]; then
         image=true
@@ -142,6 +156,7 @@ while IFS= read -r path; do
       apkfloors=true
       scannerpins=true
       satellites=true
+      mocks=true
       ;;
   esac
 done < <(git diff --name-only "${base_sha}" "${head_sha}")
@@ -150,4 +165,5 @@ done < <(git diff --name-only "${base_sha}" "${head_sha}")
   echo "apkfloors=${apkfloors}"
   echo "scannerpins=${scannerpins}"
   echo "satellites=${satellites}"
+  echo "mocks=${mocks}"
 } >> "${GITHUB_OUTPUT}"

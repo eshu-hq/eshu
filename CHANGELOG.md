@@ -9,6 +9,20 @@ recent shipped work grouped by feature area.
 
 ## Unreleased
 
+### Mock SAML IdP joins the E2E publish lanes
+
+- **`eshu-mock-saml-idp` gives the SAML E2E stack a deterministic counterparty, published as `ghcr.io/eshu-hq/eshu-mock-saml-idp:sha-<SHA>`**
+  ([#11889](https://github.com/eshu-hq/eshu/issues/11889)). The new
+  `go/cmd/mock-saml-idp` binary serves `GET /metadata` and `/sso`
+  (HTTP-Redirect and HTTP-POST AuthnRequests) for one configured synthetic
+  identity, signing with an ephemeral per-boot RSA key over RSA-SHA256 — so
+  restarting the container invalidates sealed `metadata_xml` snapshots and
+  operators re-fetch `/metadata` and reseal. The `mocks` publish lane builds
+  and publishes all three mock images (`eshu-mock-oidc-idp`,
+  `eshu-mock-github`, `eshu-mock-saml-idp`) from one matrix job with
+  `sha-<full-SHA>` tags only, selected by mock-package, Dockerfile,
+  workflow, and selector changes.
+
 ### `eshu admin facts` flags now match the admin API
 
 - **`dead-letter`, `skip`, and `backfill` can run, and `list` honors its

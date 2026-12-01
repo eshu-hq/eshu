@@ -109,12 +109,13 @@ FROM ghcr.io/eshu-hq/eshu-api:sha-4565809840f689d552d2674a771e28a35326359c@sha25
 # boundary via an explicit `command:` override). It is built in its own stage
 # off `builder`, so /go-bin/ — and therefore the production stage's
 # `COPY --from=builder /go-bin/` below — never contains it. This stage and
-# mock-github's below it MUST stay before "Production stage": plain
-# `docker build .` / `docker compose build` without a target resolves to
-# whichever stage is LAST in this file: the production stage must remain
-# that last stage, with mock-oidc-idp reached only via an explicit
-# `--target mock-oidc-idp` (see compose/docker-compose.e2e.yaml under
-# $ESHU_DEPLOY_CHECKOUT; the stack moved to eshu-deploy under #8871).
+# the mock-github and mock-saml-idp stages below it MUST stay before
+# "Production stage": plain `docker build .` / `docker compose build`
+# without a target resolves to whichever stage is LAST in this file: the
+# production stage must remain that last stage, with mock-oidc-idp,
+# mock-github, and mock-saml-idp reached only via an explicit `--target`
+# (see compose/docker-compose.e2e.yaml under $ESHU_DEPLOY_CHECKOUT; the
+# stack moved to eshu-deploy under #8871).
 FROM builder AS mock-oidc-builder
 # Redeclare so a provided epoch reaches this stage's RUN too — ARGs do not
 # cross stage boundaries, and the builder stage no longer leaks it via ENV.
@@ -172,6 +173,35 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
 
 CMD ["eshu-mock-github"]
 
+# mock-saml-idp: E2E-only synthetic SAML 2.0 IdP (issue #11889), built and
+# shipped as its own image for the same reason mock-oidc-idp is: a no-auth,
+# any-caller identity-provider stand-in must not ship inside the released
+# Eshu image. Same "own stage off builder, own image, must stay before
+# Production stage" rules as mock-oidc-idp above.
+FROM builder AS mock-saml-builder
+ARG SOURCE_DATE_EPOCH
+RUN cd go \
+    && export CGO_ENABLED=1 \
+    && export GOFLAGS="-buildvcs=false" \
+    && LDFLAGS="-s -w -buildid= -extldflags '-static' -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${ESHU_VERSION}" \
+    && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /mock-bin/eshu-mock-saml-idp ./cmd/mock-saml-idp
+
+FROM ${ESHU_ALPINE_IMAGE} AS mock-saml-idp
+
+RUN apk add --no-cache curl
+
+COPY --from=mock-saml-builder /mock-bin/ /usr/local/bin/
+
+RUN adduser -D -u 10001 mock-saml-idp
+
+EXPOSE 8080
+
+USER mock-saml-idp
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -fsS http://localhost:8080/metadata || exit 1
+
+CMD ["eshu-mock-saml-idp"]
 
 # Production stage. MUST remain the last stage in this file — see the
 # mock-oidc-idp comment above. It is named `runtime` because

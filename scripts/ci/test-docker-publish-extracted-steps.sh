@@ -65,7 +65,7 @@ for mode in tag workflow_dispatch; do
   else
     run_selection workflow_dispatch "${base}"
   fi
-  for lane in image apkfloors scannerpins satellites; do
+  for lane in image apkfloors scannerpins satellites mocks; do
     rg -q "^${lane}=true$" "${scratch}/output"
   done
 done
@@ -74,6 +74,7 @@ rg -q '^image=true$' "${scratch}/output"
 rg -q '^apkfloors=true$' "${scratch}/output"
 rg -q '^scannerpins=true$' "${scratch}/output"
 rg -q '^satellites=false$' "${scratch}/output" # root Dockerfile is not a satellite path.
+rg -q '^mocks=true$' "${scratch}/output" # the mock stages live in the root Dockerfile.
 mkdir -p "${repo}/go"
 printf 'package sample\n' > "${repo}/go/sample.go"
 git -C "${repo}" add go/sample.go
@@ -100,6 +101,7 @@ rg -q '^image=true$' "${scratch}/output"
 rg -q '^apkfloors=true$' "${scratch}/output"
 rg -q '^scannerpins=true$' "${scratch}/output"
 rg -q '^satellites=true$' "${scratch}/output"
+rg -q '^mocks=true$' "${scratch}/output"
 git -C "${repo}" update-ref refs/remotes/origin/main "${selector_head}"
 # #8879: a lone touch to the lane self-test selects the satellites lane
 # (whose coverage it carries) and nothing else.
@@ -112,6 +114,37 @@ rg -q '^image=false$' "${scratch}/output"
 rg -q '^apkfloors=false$' "${scratch}/output"
 rg -q '^scannerpins=false$' "${scratch}/output"
 rg -q '^satellites=true$' "${scratch}/output"
+rg -q '^mocks=true$' "${scratch}/output"
+git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
+# #11889: a change confined to one mock's own package selects only the mocks
+# lane — the mock binaries never ship in the runtime image, so the image,
+# apkfloors, scannerpins, and satellites lanes stay off.
+for mock_path in go/cmd/mock-oidc-idp/main.go go/cmd/mock-github/server.go go/cmd/mock-saml-idp/server.go; do
+  mock_base="$(git -C "${repo}" rev-parse HEAD)"
+  mkdir -p "${repo}/$(dirname "${mock_path}")"
+  printf '# mock\n' >> "${repo}/${mock_path}"
+  git -C "${repo}" add "${mock_path}"
+  git -C "${repo}" commit -qm "${mock_path##*/}"
+  run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${mock_base}"
+  rg -q '^image=false$' "${scratch}/output"
+  rg -q '^apkfloors=false$' "${scratch}/output"
+  rg -q '^scannerpins=false$' "${scratch}/output"
+  rg -q '^satellites=false$' "${scratch}/output"
+  rg -q '^mocks=true$' "${scratch}/output"
+  git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
+done
+# #11889: a generic Go change outside the mock packages selects the image
+# lane but not the mocks lane. This uses its own path: the pre-existing
+# unrelated-go case below truncates go/internal/other/other.go with >, which
+# is a no-op once that file is committed.
+generic_base="$(git -C "${repo}" rev-parse HEAD)"
+mkdir -p "${repo}/go/internal/unrelated"
+printf 'package unrelated\n' > "${repo}/go/internal/unrelated/unrelated.go"
+git -C "${repo}" add go/internal/unrelated/unrelated.go
+git -C "${repo}" commit -qm unrelated-mock-go
+run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${generic_base}"
+rg -q '^image=true$' "${scratch}/output"
+rg -q '^mocks=false$' "${scratch}/output"
 git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
 
 # #7762: the runtime image tool verifier and its suite select the image lane,

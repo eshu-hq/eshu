@@ -2519,6 +2519,16 @@
     },
     {
       "category": "command",
+      "name": "mock-saml-idp",
+      "readiness": "fixture_only",
+      "owner": "cmd/mock-saml-idp",
+      "docs": [
+        "https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md"
+      ],
+      "notes": "Test-only synthetic SAML 2.0 IdP built solely for the #11889 auth E2E stack. Deliberately excluded from the released production image; not a production command. Serves a single fixed synthetic identity with no real authentication and an ephemeral per-boot signing key."
+    },
+    {
+      "category": "command",
       "name": "naming-glue-gate",
       "readiness": "implemented"
     },

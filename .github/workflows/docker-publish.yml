@@ -65,6 +65,7 @@ jobs:
       apkfloors: ${{ steps.filter.outputs.apkfloors }}
       scannerpins: ${{ steps.filter.outputs.scannerpins }}
       satellites: ${{ steps.filter.outputs.satellites }}
+      mocks: ${{ steps.filter.outputs.mocks }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -396,6 +397,87 @@ jobs:
           gh attestation verify "${OCI_IMAGE_REF}" \
             -R "${GITHUB_REPOSITORY}" \
             --predicate-type https://spdx.dev/Document/v2.3
+  # Mock counterparty images (#11889): the three E2E-only mock stages
+  # (mock-oidc-idp, mock-github, mock-saml-idp) publish as their own images,
+  # one matrix leg per target. Tags are exactly <image>:sha-<full SHA> — no
+  # metadata-action, no moving or semver tags — and there is no
+  # cosign/SBOM/promote tail: these are test fixtures, not release artifacts.
+  build-and-push-mock-images:
+    needs: [changes]
+    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'build-and-push-mock-images')) && ((github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.mocks == 'true') }}
+    env:
+      LANE_APPLIES: ${{ needs.changes.outputs.mocks }}
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      # The leg key is named `component`, not `target`: the #9632 cache
+      # wiring gate only accepts a per-target cache tag through
+      # format('<export>', matrix.component), so the target, the image
+      # suffix, and the cache tag all derive from it.
+      matrix:
+        include:
+          - component: mock-oidc-idp
+          - component: mock-github
+          - component: mock-saml-idp
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@v5
+      - name: Set up Docker Buildx
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
+      - name: Log in to Container Registry
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compute source date epoch
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: epoch
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+      - name: Build and push mock image
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: build
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          target: ${{ matrix.component }}
+          push: ${{ github.event_name != 'pull_request' }}
+          build-args: |
+            ESHU_XX_IMAGE=${{ env.ESHU_XX_IMAGE }}
+            ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}
+            ESHU_ALPINE_IMAGE=${{ env.ESHU_ALPINE_IMAGE }}
+            ESHU_VERSION=${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+            SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
+          provenance: false
+          tags: ${{ env.REGISTRY }}/eshu-hq/eshu-${{ matrix.component }}:sha-${{ github.sha }}
+          # #9632: per-target BuildKit cache in the eshu-buildcache GHCR
+          # package, mirroring the runtime image lane. Only a push event
+          # writes it; pull_request and workflow_dispatch get an empty
+          # cache-to and only read.
+          cache-from: |
+            type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:runtime
+            type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:${{ matrix.component }}
+          cache-to: ${{ github.event_name == 'push' && format('type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:{0},mode=max', matrix.component) || '' }}
+          platforms: ${{ env.IMAGE_PLATFORMS }}
+      - name: Generate artifact attestation
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: actions/attest-build-provenance@v1
+        with:
+          subject-name: ${{ env.REGISTRY }}/eshu-hq/eshu-${{ matrix.component }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
   promote-moving-tags:
     needs: [changes, build-and-push-image]
     if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'promote-moving-tags')) && ((github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')) }}

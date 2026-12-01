@@ -143,6 +143,26 @@ gates:
       - release_token
     ci_only_reason: "post-merge publication requires registry push credentials and cannot block its own merge"
 
+  - id: mock-image-publish
+    name: Mock image publication
+    category: release
+    layer: secondary
+    purpose: "Publishes the three E2E-only mock images after merge; the publish steps never block a pull request."
+    tier: manual
+    blocking: false
+    triggers:
+      - "Dockerfile"
+      - "go/cmd/mock-oidc-idp/**"
+      - "go/cmd/mock-github/**"
+      - "go/cmd/mock-saml-idp/**"
+    ci:
+      workflow: docker-publish.yml
+      job: "build-and-push-mock-images"
+    requirements:
+      - credentials
+      - release_token
+    ci_only_reason: "post-merge publication requires registry push credentials and cannot block its own merge"
+
   - id: satellite-gates
     name: Satellite digest gates hold for every satellite x arch
     category: exactness
