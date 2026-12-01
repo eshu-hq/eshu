@@ -102,6 +102,9 @@ func TestMountCodeFlowCfgSummaryEmptyProfileServes200Not501(t *testing.T) {
 	if env.Truth == nil || env.Truth.Capability != CodeFlowCFGSummaryCapability {
 		t.Fatalf("truth = %#v, want cfg-summary capability", env.Truth)
 	}
+	if env.Truth.Profile != ProfileProduction {
+		t.Fatalf("truth profile = %q, want %q (empty deps profile must default to production)", env.Truth.Profile, ProfileProduction)
+	}
 }
 
 // TestMountCodeFlowCfgSummaryNonEmptyProfilePassesThrough proves the mount
