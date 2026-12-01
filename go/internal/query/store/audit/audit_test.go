@@ -283,10 +283,10 @@ var censusOwners = map[string]struct {
 			// (runtime_workload_store.go): the supply-chain runtime admission
 			// gate re-reads each candidate owner's winning-row source fact to
 			// prove it is live in an active generation and visible to the
-			// caller. No probe drives this store (the kube probes drive
-			// ListKubernetesCorrelations only), so the ledger is supporting,
-			// not declared.
-			audit.ReadTablePrefix + "graph_node_owner": "supply-chain runtime admission liveness join; no probe reaches it live",
+			// caller. A supply handler probe wires this store, but the
+			// recorder yields no impact candidates, so it is wired yet
+			// unexercised today; the ledger is supporting, not declared.
+			audit.ReadTablePrefix + "graph_node_owner": "supply-chain runtime admission liveness join; wired but unexercised by probes today",
 		},
 	},
 }
