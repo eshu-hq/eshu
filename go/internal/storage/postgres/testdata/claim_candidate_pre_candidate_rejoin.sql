@@ -20,11 +20,16 @@
 -- semantic_ok, not live-fenced) so oldUpstream matches newUpstream byte for
 -- byte and the differential still isolates only the #10916 rejoin removal;
 -- the candidate CTE and everything after it keep the frozen pre-#10916 bytes.
+-- #11903 re-derivation: reducer_claim_readiness_requirements before the
+-- candidate CTE carries the newly enrolled aws_cloud_image_materialization row
+-- so oldUpstream stays byte-identical to newUpstream; the candidate CTE and
+-- everything after it keep the frozen pre-#10916 bytes.
 
 
 WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_source, acceptance_unit_prefix) AS (
     VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
+        ('aws_cloud_image_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('azure_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('gcp_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('workload_cloud_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),

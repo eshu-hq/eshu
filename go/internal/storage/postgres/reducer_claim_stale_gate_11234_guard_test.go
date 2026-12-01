@@ -41,12 +41,15 @@ import (
 // The batch and funnel digests move for #11891: filtering source_heads to
 // admitted representatives updates reducerClaimBatchRepresentativeCTEs(),
 // which both claimReducerWorkBatchQuery and reducerClaimBatchFunnelQuery
-// compose; the single-claim statement is untouched.
+// compose; the single-claim statement is untouched. All three digests (batch,
+// single, and funnel) move for #11903: enrolling aws_cloud_image_materialization
+// in reducerClaimReadinessRequirementsSQL adds one row to the readiness VALUES
+// CTE outside the stale gate in every claim statement.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "f1ed2a2de59cbea7a7d28c3af90f9aca67f0eb017b80bd22099c9f0d1c98ca0e"
-	staleGate11234BaseSingleSHA = "650d64656ae3e2d5ef8fd160614fcf43d804d5bd9ac08ff55f601daeefde052f"
-	staleGate11234BaseFunnelSHA = "946bd74030b1d17fcce102f05760d10b5f36656aa23c2f7941ce7a274f8f969c"
+	staleGate11234BaseBatchSHA  = "ff905a70088369c6a87888b1d46494f3f2342e4f4574eacadf0f1b0d22a9884d"
+	staleGate11234BaseSingleSHA = "4b7c926924f59c090112d5059b214e0628f83f1d4a30b6d899fe9f854b04667d"
+	staleGate11234BaseFunnelSHA = "c190e2448ff809426af0ecc97818c6ad9801401eeec9bbfbe48f0afd550a772a"
 )
 
 func staleGate11234Digest(s string) string {
