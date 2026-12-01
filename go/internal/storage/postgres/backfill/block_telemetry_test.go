@@ -118,6 +118,14 @@ func (d *blockPassDB) answer(query string, args []any) (db.Rows, error) {
 			}
 		}
 		return &queueFakeRows{}, nil
+	case strings.HasPrefix(query, ActiveScopeGenerationStateQuery):
+		scopeID, _ := args[0].(string)
+		for _, row := range d.activeGens {
+			if row[1] == scopeID {
+				return &queueFakeRows{rows: [][]any{{row[2], "active"}}}, nil
+			}
+		}
+		return &queueFakeRows{}, nil
 	default:
 		return nil, fmt.Errorf("blockPassDB: unrecognized query: %s", firstLine(query))
 	}

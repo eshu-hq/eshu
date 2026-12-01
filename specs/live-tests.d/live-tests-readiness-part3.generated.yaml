@@ -154,6 +154,11 @@ tests:
     class: postgres_ci
     reason: "#11460 disposable PostgreSQL 18 proof that the keyset-paged anchor load returns the whole matching corpus through bounded pages (EXPLAIN ANALYZE BUFFERS of both page shapes, loader mean/total), stamps the per-commit application_name on the wire, releases every snapshot before the next page, and lets a concurrent CREATE INDEX CONCURRENTLY build — the migration-354 shape — complete while the loader runs; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/backfill/memo_stall_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11918 disposable PostgreSQL 18 proof that LatestGenerationCTE, ActiveRepositoryGenerationsQuery, and ListArgoCDBearingPartitionsQuery produce 0/0 EXCEPT ALL differentials against their legacy shapes, that ListArgoCDBearingPartitionsQuery keeps fact_records_scope_generation_idx with (scope_id, generation_id, fact_kind) in Index Cond under both force_custom_plan and force_generic_plan, and that PublishDeferredBackfillPartitions probes active generations before taking exclusive repository advisory locks while skipping advanced generations and withholding stale memos for mutated pending generations; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/backfill/scoped_partitions_live_test.go
     tag: ~
     class: postgres_ci

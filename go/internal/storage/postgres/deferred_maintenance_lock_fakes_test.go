@@ -154,7 +154,17 @@ func (database *lockAwareMaintenanceDB) ExecContext(_ context.Context, query str
 	return nil, stubErr("unexpected exec on outer db")
 }
 
-func (database *lockAwareMaintenanceDB) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+func (database *lockAwareMaintenanceDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+	if strings.HasPrefix(query, backfill.ActiveScopeGenerationStateQuery) {
+		rows := database.activeGenerationRowFor(args)
+		if len(rows) == 0 {
+			return &queueFakeRows{}, nil
+		}
+		return &queueFakeRows{rows: [][]any{{rows[0][0], "active"}}}, nil
+	}
+	if query == backfill.ListArgoCDBearingPartitionsQuery {
+		return &queueFakeRows{}, nil
+	}
 	database.mu.Lock()
 	defer database.mu.Unlock()
 	if database.snapshotIdx >= len(database.snapshotRows) {
@@ -214,6 +224,12 @@ func (tx *lockAwareMaintenanceTx) ExecContext(_ context.Context, query string, a
 
 func (tx *lockAwareMaintenanceTx) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
 	switch {
+	case strings.HasPrefix(query, backfill.ActiveScopeGenerationStateQuery):
+		rows := tx.database.activeGenerationRowFor(args)
+		if len(rows) == 0 {
+			return &queueFakeRows{}, nil
+		}
+		return &queueFakeRows{rows: [][]any{{rows[0][0], "active"}}}, nil
 	case strings.HasPrefix(query, backfill.ActiveScopeGenerationQuery):
 		// The fan-in publication transaction's under-lock re-read of ONE scope's
 		// active generation. Answering it from the same batchActiveGens the batch

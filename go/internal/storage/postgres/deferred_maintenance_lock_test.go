@@ -87,8 +87,8 @@ func TestMaintenanceTakesPerRepoExclusiveLocksInOrder(t *testing.T) {
 	// transaction after the batch commits, in ScopeID order: scope-alpha then
 	// scope-zeta. Each answers one query, the under-lock re-read of its scope's
 	// active generation.
-	fanInAlphaTx := &fakeTx{queryResponses: []queueFakeRows{{rows: [][]any{{"gen-alpha"}}}}}
-	fanInZetaTx := &fakeTx{queryResponses: []queueFakeRows{{rows: [][]any{{"gen-zeta"}}}}}
+	fanInAlphaTx := deferredFanInFakeTx("gen-alpha")
+	fanInZetaTx := deferredFanInFakeTx("gen-zeta")
 	reopenTx := &fakeTx{
 		queryResponses: []queueFakeRows{
 			// ReopenDeploymentMappingWorkItems: no succeeded work items.

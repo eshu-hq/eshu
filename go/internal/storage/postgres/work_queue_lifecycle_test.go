@@ -315,6 +315,13 @@ func (f *fakeExecQueryer) QueryContext(
 		return &queueFakeRows{rows: f.contentFilePathRows}, nil
 	}
 
+	if strings.HasPrefix(query, backfill.ActiveScopeGenerationStateQuery) {
+		rows := f.stagedActiveGenerationRow(args)
+		if len(rows) == 0 {
+			return &queueFakeRows{}, nil
+		}
+		return &queueFakeRows{rows: [][]any{{rows[0][0], "active"}}}, nil
+	}
 	if strings.HasPrefix(query, backfill.ActiveScopeGenerationQuery) {
 		return &queueFakeRows{rows: f.stagedActiveGenerationRow(args)}, nil
 	}

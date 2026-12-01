@@ -391,6 +391,9 @@ func (f *fakeTransactionalDB) QueryContext(_ context.Context, query string, args
 		if strings.Contains(query, "FROM fact_records") && strings.Contains(query, "fact_kind = 'repository'") {
 			return &queueFakeRows{}, nil
 		}
+		if query == backfill.ActiveScopeGenerationStateQuery || query == backfill.ListArgoCDBearingPartitionsQuery {
+			return &queueFakeRows{}, nil
+		}
 		return nil, errors.New("unexpected QueryContext on outer db")
 	}
 
@@ -531,7 +534,7 @@ func (f *fakeTx) QueryContext(_ context.Context, query string, args ...any) (db.
 		// rows.
 		return &queueFakeRows{}, nil
 	}
-	if strings.HasPrefix(query, backfill.ActiveScopeGenerationQuery) {
+	if strings.HasPrefix(query, backfill.ActiveScopeGenerationQuery) || strings.HasPrefix(query, backfill.ActiveScopeGenerationStateQuery) {
 		// The deferred backfill fan-in's under-lock generation re-read: default
 		// to "this scope has no generation", the same empty answer the
 		// corpus-wide latest_generations default above gives, so a fixture that
@@ -549,7 +552,7 @@ func (f *fakeTx) QueryContext(_ context.Context, query string, args ...any) (db.
 // generationID keeps the partition live so the fixture exercises the publish
 // path rather than the generation-advanced skip.
 func deferredFanInFakeTx(generationID string) *fakeTx {
-	return &fakeTx{queryResponses: []queueFakeRows{{rows: [][]any{{generationID}}}}}
+	return &fakeTx{queryResponses: []queueFakeRows{{rows: [][]any{{generationID, "active"}}}}}
 }
 
 // fakeAcceptedFactIDRows extracts the fact_id ($1 of every columnsPerFactRow
