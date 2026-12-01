@@ -1080,3 +1080,8 @@ tests:
     class: dedicated_ci
     reason: "#10408 L4: reducer-contention enrolled TestRekeyTwoHolderScopesRekeySameComponentLive in the -run filter of .github/workflows/reducer-contention-gate.yml; local run against disposable PostgreSQL 18.6 passed (1.32s at HEAD); two holder scopes re-key the same component in overlapping passes with identical keys, no uniqueness or fencing errors, and both replays converging with no manual rerun"
     runner: reducer-contention
+  - file: go/internal/storage/postgres/source_backpressure_consult_index_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11512: reducer-contention enrolled TestSourceBackpressureConsultUsesClaimableSourceIndexAndMatchesLegacy in the -run filter of .github/workflows/reducer-contention-gate.yml; live PG18 -race proof of fact_work_items_reducer_claimable_source_idx plan selection (unprepared, force_generic_plan, un-analyzed), scope_generations skip on active-generation rows, and 0/0 EXCEPT ALL parity against the pre-#11512 legacy query (43.2s locally)"
+    runner: reducer-contention

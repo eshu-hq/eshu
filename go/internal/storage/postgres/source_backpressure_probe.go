@@ -77,8 +77,11 @@ const (
 	// on (scope_id, generation_id) and the scope's active generation. Guarding
 	// the single LATERAL lookup with ws.generation_id IS DISTINCT FROM
 	// scope.active_generation_id skips scope_generations altogether for
-	// active-generation rows while preserving identical row semantics for
-	// superseded, newer-pending, and null-active generations.
+	// active-generation rows (relying on fact_work_items.generation_id's FK to
+	// scope_generations(generation_id) ON DELETE CASCADE and global uniqueness
+	// of generation_id; active-generation rows intentionally omit a redundant
+	// scope_generations existence check) while preserving identical row
+	// semantics for superseded, newer-pending, and null-active generations.
 	sourceClaimableActiveScopesBodySQL = `  LEFT JOIN LATERAL (
     SELECT stale_generation.generation_id,
            stale_generation.status,
