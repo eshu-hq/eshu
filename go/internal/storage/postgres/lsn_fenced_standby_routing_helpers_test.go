@@ -208,8 +208,8 @@ func seedActiveScopeEvidenceErr(ctx context.Context, primaryDB *sql.DB, scopeID,
 		},
 		{
 			`INSERT INTO scope_generations (scope_id, generation_id, trigger_kind, status, observed_at, ingested_at, activated_at, committed_lsn, payload)
-			 VALUES ($1, $2, 'snapshot', 'active', $3, $3, $3, pg_current_wal_lsn(), '{}'::jsonb)
-			 ON CONFLICT (generation_id) DO UPDATE SET status = 'active', activated_at = EXCLUDED.activated_at, committed_lsn = pg_current_wal_lsn()`,
+			 VALUES ($1, $2, 'snapshot', 'active', $3, $3, $3, NULL, '{}'::jsonb)
+			 ON CONFLICT (generation_id) DO UPDATE SET status = 'active', activated_at = EXCLUDED.activated_at`,
 			[]any{scopeID, genID, now},
 		},
 	} {
@@ -289,6 +289,10 @@ func seedActiveScopeEvidenceErr(ctx context.Context, primaryDB *sql.DB, scopeID,
 	); err != nil {
 		return fmt.Errorf("insert support %s: %w", genID, err)
 	}
+	// Stamp committed_lsn after facts are written, matching production activation order.
+	if _, err := primaryDB.ExecContext(ctx, `UPDATE scope_generations SET committed_lsn = pg_current_wal_lsn() WHERE generation_id = $1`, genID); err != nil {
+		return fmt.Errorf("stamp committed_lsn %s: %w", genID, err)
+	}
 	return nil
 }
 
@@ -324,7 +328,57 @@ func seedPythonFileFact(t *testing.T, ctx context.Context, primaryDB *sql.DB, sc
 	); err != nil {
 		t.Fatalf("insert python file fact %s: %v", factID, err)
 	}
+	if _, err := primaryDB.ExecContext(ctx, `UPDATE scope_generations SET committed_lsn = pg_current_wal_lsn() WHERE generation_id = $1`, genID); err != nil {
+		t.Fatalf("refresh committed_lsn %s: %v", genID, err)
+	}
 	return factID
+}
+
+func explainCommittedLSNPKLookup(t *testing.T, ctx context.Context, primaryDB *sql.DB, scopeID, genID string) {
+	t.Helper()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	if _, err := primaryDB.ExecContext(ctx, `
+		INSERT INTO ingestion_scopes (scope_id, source_system, scope_kind, source_key, collector_kind, partition_key, observed_at, status, ingested_at, payload)
+		SELECT 'lsn11938:filler:' || g, 'git', 'repository', 'lsn11938:filler:' || g, 'git', 'lsn11938:filler:' || g, $1, 'active', $1, '{}'::jsonb
+		FROM generate_series(1, 200) AS g ON CONFLICT (scope_id) DO NOTHING`, now); err != nil {
+		t.Fatalf("seed filler scopes: %v", err)
+	}
+	if _, err := primaryDB.ExecContext(ctx, `
+		INSERT INTO scope_generations (scope_id, generation_id, trigger_kind, status, observed_at, ingested_at, activated_at, committed_lsn, payload)
+		SELECT 'lsn11938:filler:' || g, 'lsn11938:fgen:' || g, 'snapshot', 'active', $1, $1, $1, pg_current_wal_lsn(), '{}'::jsonb
+		FROM generate_series(1, 200) AS g ON CONFLICT (generation_id) DO NOTHING`, now); err != nil {
+		t.Fatalf("seed filler generations: %v", err)
+	}
+	if _, err := primaryDB.ExecContext(ctx, `ANALYZE scope_generations`); err != nil {
+		t.Fatalf("ANALYZE scope_generations: %v", err)
+	}
+	const q = `EXPLAIN (ANALYZE, BUFFERS) SELECT COALESCE(committed_lsn, pg_current_wal_lsn())::text FROM scope_generations WHERE generation_id = $1 AND ($2 = '' OR scope_id = $2)`
+	runPlan := func(label, sID string) string {
+		rows, err := primaryDB.QueryContext(ctx, q, genID, sID)
+		if err != nil {
+			t.Fatalf("EXPLAIN %s: %v", label, err)
+		}
+		defer func() { _ = rows.Close() }()
+		var lines []string
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				t.Fatalf("scan plan %s: %v", label, err)
+			}
+			lines = append(lines, line)
+		}
+		return strings.Join(lines, "\n")
+	}
+	pkPlan := runPlan("pk_empty_scope", "")
+	if !strings.Contains(pkPlan, "Index Scan using scope_generations_pkey") || strings.Contains(pkPlan, "Seq Scan") {
+		t.Fatalf("expected Index Scan using scope_generations_pkey (no Seq Scan), got:\n%s", pkPlan)
+	}
+	scopedPlan := runPlan("scoped_lookup", scopeID)
+	if !strings.Contains(scopedPlan, "Index Scan using scope_generations_") || strings.Contains(scopedPlan, "Seq Scan") {
+		t.Fatalf("expected Index Scan on scope_generations (no Seq Scan), got:\n%s", scopedPlan)
+	}
+	t.Logf("EXPLAIN scopeGenerationCommittedLSNQuery (empty scope_id -> PK):\n%s", pkPlan)
+	t.Logf("EXPLAIN scopeGenerationCommittedLSNQuery (with scope_id):\n%s", scopedPlan)
 }
 
 func assertExceptAllZero(t *testing.T, ctx context.Context, primaryDB, standbyDB *sql.DB, query string) {

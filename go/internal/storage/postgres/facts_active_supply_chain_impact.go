@@ -102,7 +102,7 @@ func (s FactStore) ListActiveSupplyChainImpactFactsWithStats(
 		s.database,
 		lsnReader,
 		func(lsnCtx context.Context) (string, error) {
-			return resolveActiveGenerationsMinLSN(lsnCtx, s.database)
+			return resolveCurrentPrimaryWALMinLSN(lsnCtx, s.database)
 		},
 		func(attemptCtx context.Context, queryer db.Queryer) error {
 			var attemptStats supplychaincore.SupplyChainImpactActiveEvidenceLoadStats

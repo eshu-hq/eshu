@@ -417,7 +417,7 @@ func (s SupplyChainImpactFanOutStore) readScopeIDsLSNFenced(
 func classifyFanOutReadError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &pgErr) && pgErr.Code == "57014") {
-		return fmt.Errorf("%w: %v", supplychaincore.ErrFanOutReadTimeout, err)
+		return fmt.Errorf("%w: %w", supplychaincore.ErrFanOutReadTimeout, err)
 	}
 	return fmt.Errorf("find supply chain impact holders: %w", err)
 }

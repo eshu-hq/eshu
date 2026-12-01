@@ -114,6 +114,10 @@ func TestLSNFencedGenerationActivationPopulatesCommittedLSNLive(t *testing.T) {
 		}
 	}
 	t.Logf("EXPLAIN primaryCurrentWALLSNQuery:\n%s", planText)
+
+	t.Run("committed_lsn PK lookup EXPLAIN", func(t *testing.T) {
+		explainCommittedLSNPKLookup(t, f.ctx, f.primaryDB, "lsn11938:act:plain", "lsn11938:gen:plain")
+	})
 }
 
 func TestLSNFencedLagFallbackStandbyHitParityAnd40001Live(t *testing.T) {
@@ -263,6 +267,55 @@ func TestLSNFencedLagFallbackStandbyHitParityAnd40001Live(t *testing.T) {
 			t.Fatalf("FoldPythonReachabilityFiles standby_hit delta = %d, want 1 (before=%v after=%v)",
 				decisionsAfterPy["standby_hit"]-decisionsBeforePy["standby_hit"], decisionsBeforePy, decisionsAfterPy)
 		}
+
+		// Prove single-generation committed_lsn precision: pause standby AFTER gen:a1's
+		// committed_lsn has replayed, advance primary WAL on an unrelated scope, and verify
+		// FoldPythonReachabilityFiles STILL hits standby (using gen:a1.committed_lsn, NOT
+		// pg_current_wal_lsn()), while multi-scope FindHolderScopes falls back on lag.
+		t.Run("single-generation committed_lsn avoids unrelated primary WAL stall", func(t *testing.T) {
+			if _, err := f.standbyDB.ExecContext(f.ctx, "SELECT pg_wal_replay_pause()"); err != nil {
+				t.Fatalf("pause standby replay: %v", err)
+			}
+			defer func() {
+				_, _ = f.standbyDB.ExecContext(f.ctx, "SELECT pg_wal_replay_resume()")
+				waitStandbyCatchup(t, f.ctx, f.primaryDB, f.standbyDB)
+			}()
+			seedActiveScopeEvidence(t, f.ctx, f.primaryDB,
+				"lsn11938:scope:unrelated", "lsn11938:gen:unrelated", "repo-lsn-unrelated", "CVE-2026-99999", "GHSA-9999-9999-zzzz", "chalk")
+
+			var genLSN, primaryTipLSN, standbyReplayLSN string
+			if err := f.primaryDB.QueryRowContext(f.ctx, `SELECT committed_lsn::text, pg_current_wal_lsn()::text FROM scope_generations WHERE generation_id = 'lsn11938:gen:a1'`).Scan(&genLSN, &primaryTipLSN); err != nil {
+				t.Fatalf("read gen/primary LSNs: %v", err)
+			}
+			if err := f.standbyDB.QueryRowContext(f.ctx, `SELECT pg_last_wal_replay_lsn()::text`).Scan(&standbyReplayLSN); err != nil {
+				t.Fatalf("read standby replay LSN: %v", err)
+			}
+			t.Logf("committed_lsn precision setup: gen_committed_lsn=%s standby_replay_lsn=%s primary_tip_lsn=%s", genLSN, standbyReplayLSN, primaryTipLSN)
+
+			beforeDec, _ := f.collectDecisions(t)
+			precisionFold := supplychaincore.NewFileReachabilityFold(nil)
+			pFiles, pBytes, err := fencedStore.FoldPythonReachabilityFiles(
+				f.ctx, "lsn11938:scope:a", "lsn11938:gen:a1", "repo_id", []string{"repo-lsn-a"}, precisionFold,
+			)
+			if err != nil {
+				t.Fatalf("FoldPythonReachabilityFiles under unrelated WAL lag: %v", err)
+			}
+			afterSingleDec, _ := f.collectDecisions(t)
+			if afterSingleDec["standby_hit"] != beforeDec["standby_hit"]+1 || afterSingleDec["fallback_lsn_lag"] != beforeDec["fallback_lsn_lag"] {
+				t.Fatalf("single-gen read stalled on unrelated WAL: before=%v after=%v", beforeDec, afterSingleDec)
+			}
+			if pFiles != primaryPyFiles || pBytes != primaryPyBytes || precisionFold.Files() != primaryPyFold.Files() {
+				t.Fatalf("precision parity mismatch: got=(%d,%d,%d) want=(%d,%d,%d)",
+					pFiles, pBytes, precisionFold.Files(), primaryPyFiles, primaryPyBytes, primaryPyFold.Files())
+			}
+			if _, err := fencedFanOut.FindHolderScopes(f.ctx, "lsn11938:scope:other", []string{"CVE-2026-11938"}); err != nil {
+				t.Fatalf("multi-scope FindHolderScopes under lag: %v", err)
+			}
+			afterMultiDec, _ := f.collectDecisions(t)
+			if afterMultiDec["fallback_lsn_lag"] != afterSingleDec["fallback_lsn_lag"]+1 {
+				t.Fatalf("expected multi-scope read to fallback on lag: before=%v after=%v", afterSingleDec, afterMultiDec)
+			}
+		})
 	}
 
 	standbyHolders, err := fencedFanOut.FindHolderScopes(f.ctx, "lsn11938:scope:other", []string{"CVE-2026-11938", "GHSA-1193-8001-aaaa", "MEMBER-lsn11938:gen:a1"})

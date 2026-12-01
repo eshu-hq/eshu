@@ -9,6 +9,8 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"strings"
 	"time"
 
@@ -58,10 +60,11 @@ const lsnFencedReplayProbeSQL = `SELECT pg_is_in_recovery(), COALESCE(pg_last_wa
 // LSN-fenced routing is disabled or no standby pool is configured, it records
 // disabled and runs on the primary. When the standby lags past the bounded wait
 // budget, it records fallback_lsn_lag and runs on the primary. When the standby
-// returns SQLSTATE 40001 (serialization / hot standby recovery conflict) or
-// another standby query/connection error, it rolls back the standby
-// transaction, records fallback_40001 or fallback_error, and transparently
-// retries fn once on the primary.
+// fails with SQLSTATE 40001 (serialization / hot standby recovery conflict) or
+// another standby transport, recovery, timeout, or serialization error, it
+// rolls back the standby transaction, records fallback_40001 or fallback_error,
+// and transparently retries fn once on the primary. Deterministic callback or
+// application errors are returned directly without retrying on the primary.
 func (a *Access) ReadAtOrAfterLSN(
 	ctx context.Context,
 	minLSN string,
@@ -126,6 +129,9 @@ func (a *Access) ReadAtOrAfterLSN(
 		return nil
 	}
 	if ctx.Err() != nil {
+		return standbyErr
+	}
+	if !isStandbyFallbackError(standbyErr) {
 		return standbyErr
 	}
 	if isSQLState40001(standbyErr) {
@@ -404,6 +410,57 @@ type lsnFencedTxQueryer struct {
 
 func (q lsnFencedTxQueryer) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
 	return q.tx.QueryContext(ctx, query, args...)
+}
+
+// isStandbyFallbackError reports whether err from a standby transaction is a
+// standby, recovery, transport, timeout, or serialization failure that should
+// transparently fall back to the primary (#11938). Deterministic callback or
+// application errors return false so ReadAtOrAfterLSN propagates them directly
+// without retrying on the primary. Callers must check parent ctx.Err() != nil
+// before calling this helper so caller cancellation or deadline expiry never
+// triggers fallback.
+func isStandbyFallbackError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if isSQLState40001(err) {
+		return true
+	}
+	if errors.Is(err, driver.ErrBadConn) ||
+		errors.Is(err, sql.ErrConnDone) ||
+		errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return true
+	}
+	var connectErr *pgconn.ConnectError
+	if errors.As(err, &connectErr) {
+		return true
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return isStandbyFallbackSQLState(pgErr.Code)
+	}
+	return false
+}
+
+func isStandbyFallbackSQLState(code string) bool {
+	if code == "25006" {
+		return true
+	}
+	if len(code) < 2 {
+		return false
+	}
+	switch code[:2] {
+	case "08", "40", "53", "57", "58":
+		return true
+	default:
+		return false
+	}
 }
 
 func isSQLState40001(err error) bool {

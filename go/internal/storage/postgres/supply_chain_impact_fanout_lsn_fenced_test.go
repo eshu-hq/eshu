@@ -186,3 +186,89 @@ func TestSupplyChainImpactFanOutLSNFencedReadiness40001RetryNoFalseFailedMetric(
 		}
 	})
 }
+
+func TestResolveScopeGenerationMinLSNUsesCommittedLSN(t *testing.T) {
+	t.Parallel()
+
+	t.Run("looks up generation committed_lsn by PK instead of current WAL", func(t *testing.T) {
+		t.Parallel()
+		dbFake := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: [][]any{{sql.NullString{String: "0/1A00", Valid: true}}}},
+		}}
+		lsn, err := resolveScopeGenerationMinLSN(context.Background(), dbFake, "scope-a", "gen-a1")
+		if err != nil {
+			t.Fatalf("resolveScopeGenerationMinLSN: %v", err)
+		}
+		if lsn != "0/1A00" {
+			t.Fatalf("lsn = %q, want 0/1A00", lsn)
+		}
+		if len(dbFake.queries) != 1 {
+			t.Fatalf("query count = %d, want 1", len(dbFake.queries))
+		}
+		q := dbFake.queries[0]
+		if !strings.Contains(q.query, "FROM scope_generations") || !strings.Contains(q.query, "COALESCE(committed_lsn, pg_current_wal_lsn())") {
+			t.Fatalf("unexpected query: %s", q.query)
+		}
+		if len(q.args) != 2 || q.args[0] != "gen-a1" || q.args[1] != "scope-a" {
+			t.Fatalf("args = %v, want [gen-a1 scope-a]", q.args)
+		}
+	})
+
+	t.Run("accepts empty scope_id for PK lookup", func(t *testing.T) {
+		t.Parallel()
+		dbFake := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: [][]any{{sql.NullString{String: "0/2B00", Valid: true}}}},
+		}}
+		lsn, err := resolveScopeGenerationMinLSN(context.Background(), dbFake, "", "gen-a1")
+		if err != nil {
+			t.Fatalf("resolveScopeGenerationMinLSN: %v", err)
+		}
+		if lsn != "0/2B00" {
+			t.Fatalf("lsn = %q, want 0/2B00", lsn)
+		}
+		if len(dbFake.queries) != 1 || len(dbFake.queries[0].args) != 2 || dbFake.queries[0].args[0] != "gen-a1" || dbFake.queries[0].args[1] != "" {
+			t.Fatalf("queries = %+v, want 1 PK lookup with [gen-a1 \"\"]", dbFake.queries)
+		}
+	})
+
+	t.Run("falls back to pg_current_wal_lsn when generation row missing", func(t *testing.T) {
+		t.Parallel()
+		dbFake := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: nil}, // zero rows
+			{rows: [][]any{{sql.NullString{String: "0/9F00", Valid: true}}}},
+		}}
+		lsn, err := resolveScopeGenerationMinLSN(context.Background(), dbFake, "scope-a", "gen-missing")
+		if err != nil {
+			t.Fatalf("resolveScopeGenerationMinLSN: %v", err)
+		}
+		if lsn != "0/9F00" {
+			t.Fatalf("lsn = %q, want 0/9F00", lsn)
+		}
+		if len(dbFake.queries) != 2 {
+			t.Fatalf("query count = %d, want 2 (PK lookup then WAL fallback)", len(dbFake.queries))
+		}
+		if !strings.Contains(dbFake.queries[0].query, "FROM scope_generations") {
+			t.Fatalf("query[0] = %s, want scope_generations lookup", dbFake.queries[0].query)
+		}
+		if dbFake.queries[1].query != primaryCurrentWALLSNQuery {
+			t.Fatalf("query[1] = %q, want %q", dbFake.queries[1].query, primaryCurrentWALLSNQuery)
+		}
+	})
+
+	t.Run("falls back to pg_current_wal_lsn when generation_id is empty", func(t *testing.T) {
+		t.Parallel()
+		dbFake := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: [][]any{{sql.NullString{String: "0/8E00", Valid: true}}}},
+		}}
+		lsn, err := resolveScopeGenerationMinLSN(context.Background(), dbFake, "scope-a", "")
+		if err != nil {
+			t.Fatalf("resolveScopeGenerationMinLSN: %v", err)
+		}
+		if lsn != "0/8E00" {
+			t.Fatalf("lsn = %q, want 0/8E00", lsn)
+		}
+		if len(dbFake.queries) != 1 || dbFake.queries[0].query != primaryCurrentWALLSNQuery {
+			t.Fatalf("queries = %+v, want single pg_current_wal_lsn query", dbFake.queries)
+		}
+	})
+}

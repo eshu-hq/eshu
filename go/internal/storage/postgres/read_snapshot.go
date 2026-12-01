@@ -16,12 +16,26 @@ import (
 
 const (
 	// primaryCurrentWALLSNQuery resolves the minimum standby replay LSN in O(1)
-	// with zero table scans and zero buffer hits (#11938). Activation stamps
-	// scope_generations.committed_lsn = pg_current_wal_lsn() inside the
-	// activation transaction prior to XLOG_XACT_COMMIT, so capturing
-	// pg_current_wal_lsn() on primary after commit is strictly >= every
-	// committed activation's commit LSN (and covers legacy NULL rows).
+	// with zero table scans and zero buffer hits (#11938). Multi-scope reads
+	// (FindHolderScopes, FindHolderScopesByKeyRange, and multi-scope
+	// ListActiveSupplyChainImpactFactsWithStats) have no single generation_id, so
+	// they fence on pg_current_wal_lsn() on primary, which is strictly >= every
+	// committed generation activation (and covers legacy NULL rows).
 	primaryCurrentWALLSNQuery = `SELECT pg_current_wal_lsn()::text`
+
+	// scopeGenerationCommittedLSNQuery resolves the fencing LSN for a single
+	// scope generation via a 1-row primary-key lookup on scope_generations
+	// (#11938). Single-generation reads (such as FoldPythonReachabilityFiles)
+	// fence on the target generation's committed_lsn rather than the primary's
+	// current WAL tip so unrelated primary WAL traffic cannot stall standby hits.
+	// Legacy or unactivated rows with NULL committed_lsn fall back to
+	// pg_current_wal_lsn() inline.
+	scopeGenerationCommittedLSNQuery = `
+SELECT COALESCE(committed_lsn, pg_current_wal_lsn())::text
+FROM scope_generations
+WHERE generation_id = $1
+  AND ($2 = '' OR scope_id = $2)
+`
 
 	// setBoundedReadTimeoutQuery narrows statement_timeout without widening an
 	// already-lower transaction timeout (such as the <=15s standby cap set by
@@ -41,38 +55,66 @@ SELECT set_config(
 `
 )
 
-func scanSingleText(ctx context.Context, queryer db.Queryer, query string, args ...any) (string, error) {
+func scanOptionalSingleText(ctx context.Context, queryer db.Queryer, query string, args ...any) (string, bool, error) {
 	rows, err := queryer.QueryContext(ctx, query, args...)
 	if err != nil {
-		return "", err
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", false, nil
+		}
+		return "", false, err
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return "", err
+			return "", false, err
 		}
-		return "", nil
+		return "", false, nil
 	}
 	var value sql.NullString
 	if err := rows.Scan(&value); err != nil {
-		return "", err
+		return "", false, err
 	}
 	if err := rows.Err(); err != nil {
-		return "", err
+		return "", false, err
 	}
-	return strings.TrimSpace(value.String), nil
+	return strings.TrimSpace(value.String), true, nil
 }
 
-func resolveActiveGenerationsMinLSN(ctx context.Context, database db.Queryer) (string, error) {
+func scanSingleText(ctx context.Context, queryer db.Queryer, query string, args ...any) (string, error) {
+	value, _, err := scanOptionalSingleText(ctx, queryer, query, args...)
+	return value, err
+}
+
+// resolveCurrentPrimaryWALMinLSN captures the primary's current WAL LSN for
+// multi-scope reads (FindHolderScopes, FindHolderScopesByKeyRange, and
+// multi-scope ListActiveSupplyChainImpactFactsWithStats) that span multiple
+// active generations and therefore have no single generation_id to fence on.
+func resolveCurrentPrimaryWALMinLSN(ctx context.Context, database db.Queryer) (string, error) {
 	lsn, err := scanSingleText(ctx, database, primaryCurrentWALLSNQuery)
 	if err != nil {
-		return "", fmt.Errorf("resolve active generations minimum LSN: %w", err)
+		return "", fmt.Errorf("resolve current primary WAL minimum LSN: %w", err)
 	}
 	return lsn, nil
 }
 
-func resolveScopeGenerationMinLSN(ctx context.Context, database db.Queryer, _, _ string) (string, error) {
-	lsn, err := scanSingleText(ctx, database, primaryCurrentWALLSNQuery)
+// resolveScopeGenerationMinLSN resolves the minimum standby replay LSN for a
+// single-generation read via a 1-row primary-key lookup on
+// scope_generations.committed_lsn (avoiding stalls on unrelated primary WAL).
+// When generationID is empty or no matching row exists, it falls back to
+// resolveCurrentPrimaryWALMinLSN.
+func resolveScopeGenerationMinLSN(ctx context.Context, database db.Queryer, scopeID, generationID string) (string, error) {
+	generationID = strings.TrimSpace(generationID)
+	scopeID = strings.TrimSpace(scopeID)
+	if generationID != "" {
+		lsn, found, err := scanOptionalSingleText(ctx, database, scopeGenerationCommittedLSNQuery, generationID, scopeID)
+		if err != nil {
+			return "", fmt.Errorf("resolve scope generation minimum LSN: %w", err)
+		}
+		if found && lsn != "" {
+			return lsn, nil
+		}
+	}
+	lsn, err := resolveCurrentPrimaryWALMinLSN(ctx, database)
 	if err != nil {
 		return "", fmt.Errorf("resolve scope generation minimum LSN: %w", err)
 	}

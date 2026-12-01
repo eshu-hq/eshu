@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"crypto/x509"
+	"database/sql"
 	"errors"
 	"fmt"
 	"syscall"
@@ -265,4 +266,113 @@ func TestFleetSkipsLaggedReaderWithinOneReplayBudget(t *testing.T) {
 	if got := access.readerMembers[1].pool.Stats().InUse; got != 4 {
 		t.Fatalf("healthy B holds %d snapshot connections, want 4", got)
 	}
+}
+
+func TestReadAtOrAfterLSNFleetFailoverAndMemberAttempts(t *testing.T) {
+	t.Parallel()
+	t.Run("saturated member 0 fails over immediately to member 1", func(t *testing.T) {
+		t.Parallel()
+		primary := &lsnFencedFixtureConn{role: "primary", systemID: "7"}
+		m0 := &lsnFencedFixtureConn{role: "standby-0", recovery: true, caughtUp: true, systemID: "7"}
+		m1 := &lsnFencedFixtureConn{role: "standby-1", recovery: true, caughtUp: true, systemID: "7"}
+		writerPool := sql.OpenDB(lsnFencedFixtureConnector{conn: primary})
+		p0 := sql.OpenDB(lsnFencedFixtureConnector{conn: m0})
+		p1 := sql.OpenDB(lsnFencedFixtureConnector{conn: m1})
+		t.Cleanup(func() { _ = writerPool.Close(); _ = p0.Close(); _ = p1.Close() })
+
+		alloc := newReaderAllocator([]int{1, 1}, 2)
+		// Saturate member 0 so member 1 must be reserved without waiting for timeout.
+		held, err := alloc.reserve(context.Background(), []int{0}, 1)
+		if err != nil {
+			t.Fatalf("reserve member 0: %v", err)
+		}
+		defer held.Release()
+
+		obs := newLSNFencedSpyObserver()
+		access := &Access{
+			writer: writerPool,
+			readerMembers: []physicalReaderMember{
+				{ordinal: 1, pool: p0, maxOpen: 1},
+				{ordinal: 2, pool: p1, maxOpen: 1},
+			},
+			allocator:               alloc,
+			observer:                obs,
+			replayTimeout:           time.Second,
+			readRouting:             ReadRoutingLSNFenced,
+			standbyStatementTimeout: 12 * time.Second,
+			lsnWaitTimeout:          80 * time.Millisecond,
+			lineage:                 newWriterLineage(physicalIdentity{systemID: "7", database: "eshu"}, lineageObservation{}, nil),
+			snapshotExport:          newSnapshotExportQualification(nil),
+		}
+
+		var got string
+		if err := access.ReadAtOrAfterLSN(context.Background(), "0/100", func(ctx context.Context, q db.Queryer) error {
+			var qErr error
+			got, qErr = queryFixtureRole(ctx, q)
+			return qErr
+		}); err != nil {
+			t.Fatalf("ReadAtOrAfterLSN: %v", err)
+		}
+		if got != "standby-1" {
+			t.Fatalf("served by %q, want standby-1", got)
+		}
+		if obs.count(LSNFencedDecisionStandbyHit) != 1 {
+			t.Fatalf("standby_hit = %d, want 1", obs.count(LSNFencedDecisionStandbyHit))
+		}
+		attempts := obs.attempts()
+		if len(attempts) != 1 || attempts[0].ordinal != 2 || attempts[0].outcome != OutcomeOK {
+			t.Fatalf("member attempts = %+v, want [{ordinal:2 outcome:ok}]", attempts)
+		}
+	})
+
+	t.Run("slow or failing member 0 splits wait budget and fails over to member 1", func(t *testing.T) {
+		t.Parallel()
+		primary := &lsnFencedFixtureConn{role: "primary", systemID: "7"}
+		m0 := &lsnFencedFixtureConn{role: "standby-0", recovery: true, caughtUp: true, systemID: "7"}
+		m1 := &lsnFencedFixtureConn{role: "standby-1", recovery: true, caughtUp: true, systemID: "7"}
+		writerPool := sql.OpenDB(lsnFencedFixtureConnector{conn: primary})
+		// Member 0 hangs longer than the full wait budget; fleetAttemptContext must
+		// cap member 0's share so member 1 still succeeds inside the same wait window.
+		p0 := sql.OpenDB(lsnFencedFixtureConnector{conn: m0, connectDelay: 250 * time.Millisecond})
+		p1 := sql.OpenDB(lsnFencedFixtureConnector{conn: m1})
+		t.Cleanup(func() { _ = writerPool.Close(); _ = p0.Close(); _ = p1.Close() })
+
+		obs := newLSNFencedSpyObserver()
+		access := &Access{
+			writer: writerPool,
+			readerMembers: []physicalReaderMember{
+				{ordinal: 1, pool: p0, maxOpen: 2},
+				{ordinal: 2, pool: p1, maxOpen: 2},
+			},
+			allocator:               newReaderAllocator([]int{2, 2}, 4),
+			observer:                obs,
+			replayTimeout:           time.Second,
+			readRouting:             ReadRoutingLSNFenced,
+			standbyStatementTimeout: 12 * time.Second,
+			lsnWaitTimeout:          120 * time.Millisecond,
+			lineage:                 newWriterLineage(physicalIdentity{systemID: "7", database: "eshu"}, lineageObservation{}, nil),
+			snapshotExport:          newSnapshotExportQualification(nil),
+		}
+
+		var got string
+		if err := access.ReadAtOrAfterLSN(context.Background(), "0/100", func(ctx context.Context, q db.Queryer) error {
+			var qErr error
+			got, qErr = queryFixtureRole(ctx, q)
+			return qErr
+		}); err != nil {
+			t.Fatalf("ReadAtOrAfterLSN: %v", err)
+		}
+		if got != "standby-1" {
+			t.Fatalf("served by %q, want standby-1", got)
+		}
+		if obs.count(LSNFencedDecisionStandbyHit) != 1 {
+			t.Fatalf("standby_hit = %d, want 1", obs.count(LSNFencedDecisionStandbyHit))
+		}
+		attempts := obs.attempts()
+		if len(attempts) != 2 ||
+			attempts[0].ordinal != 1 || attempts[0].outcome != OutcomeDeadline ||
+			attempts[1].ordinal != 2 || attempts[1].outcome != OutcomeOK {
+			t.Fatalf("member attempts = %+v, want [{1 deadline} {2 ok}]", attempts)
+		}
+	})
 }
