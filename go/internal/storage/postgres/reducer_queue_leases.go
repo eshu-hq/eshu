@@ -77,10 +77,12 @@ func queryTerminalMatchCount(
 // succeeded composers (reducer_queue_replay.go match status='succeeded'
 // only), waiting wakes (reducer_waiting_store.go,
 // reducer_waiting_winners_wake.go, relationship_store_resolved.go touch
-// succeeded/terminal sets only), supersede-inactive sweep
-// (reducer_generation_filter_sql.go:138 unleased-only predicate),
-// generation-liveness wedged recovery (generation_liveness_sql.go re-drives
-// projector-stage rows only; the lease mirror holds reducer rows). Full
+// succeeded/terminal sets only), generation-liveness wedged recovery
+// (generation_liveness_sql.go re-drives projector-stage rows only; the lease
+// mirror holds reducer rows). supersede-inactive sweep
+// (reducer_generation_filter_sql.go, #11916) sweeps expired claimed/running
+// holds on superseded generations and clears their mirror rows in the same
+// statement via supersededStaleReducerLeaseClearCTE (main-then-lease order). Full
 // census extension (#11081 executor pass, every UPDATE fact_work_items and
 // lease_owner=NULL writer read): poison recovery matches dead_letter only;
 // every projector_* writer is stage='projector' or a synthetic projector-id

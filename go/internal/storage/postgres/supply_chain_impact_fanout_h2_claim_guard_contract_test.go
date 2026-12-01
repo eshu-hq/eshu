@@ -53,16 +53,20 @@ func TestH2ClaimFencesUntouched(t *testing.T) {
 	for _, want := range []string{
 		"live_fence_keys AS MATERIALIZED",
 		"status IN ('claimed', 'running')",
-		"claim_until > $1",
+		"work_item_id",
 	} {
 		if !strings.Contains(fence, want) {
 			t.Fatalf("live-lease fence lost %q:\n%s", want, fence)
 		}
 	}
+	if strings.Contains(fence, "claim_until") {
+		t.Fatalf("live-lease fence must not exclude expired holds (#11916):\n%s", fence)
+	}
 	reps := reducerClaimBatchRepresentativeCTEs()
 	for _, want := range []string{
 		"reps.same_rn = 1",
 		"live_fence_keys",
+		"live_fence_keys.work_item_id <> reps.work_item_id",
 		"NOT EXISTS",
 	} {
 		if !strings.Contains(reps, want) {

@@ -58,8 +58,8 @@ SELECT (SELECT count(*) FROM superseded_stale_reducer_generations),
        COALESCE((SELECT max(work_item_id COLLATE "C") FROM superseded_stale_reducer_locked), '')
 `
 
-// SupersedeStaleReducerGenerations terminalizes up to limit unleased
-// older-generation reducer rows in one bounded statement and returns how
+// SupersedeStaleReducerGenerations terminalizes up to limit unleased and
+// expired-lease older-generation reducer rows in one bounded statement and returns how
 // many rows it superseded. It is the out-of-claim home of the cleanup the
 // reducer claims used to run inline (#10863); the claims themselves only
 // fence stale rows at hand-out now. A domain filter on the queue

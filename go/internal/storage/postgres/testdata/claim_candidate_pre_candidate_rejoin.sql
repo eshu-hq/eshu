@@ -24,6 +24,11 @@
 -- candidate CTE carries the newly enrolled aws_cloud_image_materialization row
 -- so oldUpstream stays byte-identical to newUpstream; the candidate CTE and
 -- everything after it keep the frozen pre-#10916 bytes.
+-- #11916 re-derivation: live_fence_keys before the candidate CTE drops
+-- claim_until > $1 and carries work_item_id, and source_heads plus the frozen
+-- candidate CTE apply live_fence_keys.work_item_id <> work_item_id so
+-- oldUpstream stays byte-identical to newUpstream and expired-hold fencing
+-- matches between both sides of the #10916 differential.
 
 
 WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_source, acceptance_unit_prefix) AS (
@@ -311,11 +316,10 @@ base AS MATERIALIZED (
 -- because the gate precomputes above feed `base` while this set feeds
 -- the fence below; WITH order only requires it before `candidate`.
 live_fence_keys AS MATERIALIZED (
-    SELECT DISTINCT conflict_domain, COALESCE(conflict_key, scope_id) AS ckey
+    SELECT conflict_domain, COALESCE(conflict_key, scope_id) AS ckey, work_item_id
     FROM fact_work_items
     WHERE stage = 'reducer'
       AND status IN ('claimed', 'running')
-      AND claim_until > $1
 ),
 -- reps_ranked / reps: representative and fairness windows computed once over
 -- the whole readiness-gated candidate set, replacing the correlated
@@ -383,6 +387,7 @@ source_heads AS MATERIALIZED (
               FROM live_fence_keys
               WHERE live_fence_keys.conflict_domain = reps.conflict_domain
                 AND live_fence_keys.ckey = reps.ckey
+                AND live_fence_keys.work_item_id <> reps.work_item_id
           )
     ) sh
     WHERE sh.src_rn = 1
@@ -407,16 +412,17 @@ candidate AS (
     WHERE reps.same_rn = 1
       AND reps.projector_ok
       AND reps.semantic_ok
-      -- #10630 step 2: the #4137 live-lease fence reads the once-per-claim
-      -- live_fence_keys set instead of re-probing fact_work_items once per
-      -- representative. The key comparison is the shipped one verbatim; the
-      -- shipped work_item_id self-exclusion is vacuous here because base
-      -- pre-filters to unleased rows (see reducerClaimLiveFenceKeysCTE).
+      -- #10630 step 2, #11916: the #4137 lease fence reads the once-per-claim
+      -- live_fence_keys set (all claimed/running reducer rows regardless of
+      -- claim_until) and excludes self via work_item_id <> fact_work_items.work_item_id
+      -- so expired unready/cross-domain holders fence siblings while ready
+      -- expired holders still reclaim themselves.
       AND NOT EXISTS (
           SELECT 1
           FROM live_fence_keys
           WHERE live_fence_keys.conflict_domain = fact_work_items.conflict_domain
             AND live_fence_keys.ckey = COALESCE(fact_work_items.conflict_key, fact_work_items.scope_id)
+            AND live_fence_keys.work_item_id <> fact_work_items.work_item_id
       )
 )
 SELECT work_item_id

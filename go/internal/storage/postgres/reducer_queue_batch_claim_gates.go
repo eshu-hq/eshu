@@ -27,11 +27,13 @@ import "strings"
 //   - readiness_missing: work items failing the readiness gate, computed
 //     with the gate's own predicate text (outer NOT EXISTS flipped to
 //     EXISTS). Equivalence to the shipped gate is De Morgan exact.
-//   - live_fence_keys (#10630 step 2): the DISTINCT live-lease
-//     (conflict_domain, COALESCE(conflict_key, scope_id)) key set,
-//     computed once per claim. `candidate` anti-joins it instead of
-//     re-probing fact_work_items once per representative (the #4137 fence
-//     was the remaining per-row correlated scan after step 1).
+//   - live_fence_keys (#10630 step 2, #11916): all claimed/running
+//     reducer (conflict_domain, COALESCE(conflict_key, scope_id),
+//     work_item_id) holds regardless of claim_until, computed once per
+//     claim. `source_heads` and `candidate` anti-join it with
+//     work_item_id <> reps.work_item_id instead of re-probing
+//     fact_work_items once per representative (the #4137 fence was the
+//     remaining per-row correlated scan after step 1).
 //
 // Everything downstream of the fence (lock tail, claimed UPDATE) is
 // byte-identical, so the fairness contract (#3385 interleave, #8024
@@ -137,51 +139,41 @@ func reducerClaimReadinessMissingPredicateSQL() string {
 	return flipped
 }
 
-// reducerClaimLiveFenceKeysCTE renders the once-per-claim live-lease
-// conflict-key fence set (#10630 step 2). `candidate` anti-joins this set
-// instead of running the #4137 correlated NOT EXISTS probe (one
+// reducerClaimLiveFenceKeysCTE renders the once-per-claim conflict-key lease
+// fence set (#10630 step 2, #11916). `source_heads` and `candidate` anti-join
+// this set instead of running the #4137 correlated NOT EXISTS probe (one
 // fact_work_items index probe per representative, ~5.2k/claim and 95%+ of
-// claim time on the live backlog per probe B) for every representative
-// row.
+// claim time on the live backlog per probe B) for every representative row.
 //
-// Equivalence to the shipped fence is exact, not approximate:
-//
-//   - The predicate arms move verbatim (stage, status, claim_until) into
-//     the set; the candidate anti-join keeps the shipped key comparison
-//     (conflict_domain plus COALESCE(conflict_key, scope_id)) unchanged.
-//   - The shipped self-exclusion (inflight.work_item_id <> ...) is vacuous
-//     over this set: `base` pre-filters to claim_until IS NULL OR <= $1,
-//     so no candidate-join row can ever satisfy the set's claim_until >
-//     $1 arm and count itself live. This is the same self-exclusion
-//     argument as the semantic scalars (see TestClaimBatchBaseExcludesLiveLeases,
-//     which pins the filter this relies on).
-//   - Set and anti-join evaluate in one statement on one snapshot, exactly
-//     like the correlated probe they replace; the lock-time race stays
-//     owned by the untouched locked-CTE EvalPlanQual recheck (I5).
+// Membership matches the partial unique index
+// fact_work_items_reducer_live_lease_uniq and single-claim
+// (claimReducerWorkQuery) verbatim: ANY reducer row in status IN ('claimed',
+// 'running') — regardless of claim_until — occupies its
+// (conflict_domain, COALESCE(conflict_key, scope_id)) slot in the unique
+// index (#11916). Filtering by claim_until > $1 previously excluded expired
+// claimed/running holders that left reps_ranked (e.g., failing readiness_ok
+// or outside the $2 domain filter), letting a pending sibling on the same key
+// enter candidate and trip SQLSTATE 23505 on the batch UPDATE, rolling back
+// every unrelated row in the batch. Carrying work_item_id lets the anti-join
+// apply work_item_id <> reps.work_item_id so a ready expired holder still
+// reclaims itself cleanly while fencing every other sibling on its key.
 //
 // AS MATERIALIZED is load-bearing: without it the planner inlines the set
-// under the anti-join and replays the live-lease scan per candidate row —
-// the exact per-row shape this removes (the same marker the #10863 stale
-// gate CTEs carry for the same reason).
+// under the anti-join and replays the scan per candidate row — the exact
+// per-row shape this removes (the same marker the #10863 stale gate CTEs
+// carry for the same reason).
 //
 // The set is intentionally GLOBAL across claim domains: it carries no $2
 // domain predicate, and none must ever be added (#10935). The fence keys on
-// (conflict_domain, ckey), not domain, so a live holder in one deployment
-// must fence a candidate sharing that key in another — that cross-domain
-// exclusion is the fence's purpose. Scoping it would not be saved by the
-// locked-CTE EvalPlanQual recheck (which covers row-self arms only): the
-// global live-lease unique index would fire 23505 on the conflicting
-// claimed UPDATE and abort the whole batch, starving it deterministically
-// while the other deployment's holder lives. Only admission (base,
-// single-claim twin, stale gate, sweep) is domain-scoped; every live-lease
-// fence (batch here, single-claim inflight probe) stays global by design.
+// (conflict_domain, ckey), not domain, so a holder in one deployment must
+// fence a candidate sharing that key in another — that cross-domain exclusion
+// is the fence's purpose.
 func reducerClaimLiveFenceKeysCTE() string {
 	return `live_fence_keys AS MATERIALIZED (
-    SELECT DISTINCT conflict_domain, COALESCE(conflict_key, scope_id) AS ckey
+    SELECT conflict_domain, COALESCE(conflict_key, scope_id) AS ckey, work_item_id
     FROM fact_work_items
     WHERE stage = 'reducer'
       AND status IN ('claimed', 'running')
-      AND claim_until > $1
 )`
 }
 

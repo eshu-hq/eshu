@@ -159,12 +159,14 @@ const supersedeInactiveReducerGenerationsJoin = `JOIN ingestion_scopes AS scope
         LIMIT 1
     ) AS active_generation ON TRUE`
 
-// supersedeInactiveReducerGenerationsPredicate selects the unleased rows of an
-// older, inactive generation — or a retired scope's terminally 'superseded'
-// generation when active_generation_id IS NULL (#11703) — that the sweep may
-// supersede, preserving readiness (#4445/#7664) and fan-out debt (#10060).
+// supersedeInactiveReducerGenerationsPredicate selects the unleased rows and
+// expired claimed/running holds (#11916) of an older, inactive generation — or
+// a retired scope's terminally 'superseded' generation when
+// active_generation_id IS NULL (#11703) — that the sweep may supersede,
+// preserving readiness (#4445/#7664) for unleased rows and fan-out debt
+// (#10060). Live leases (claim_until > $1) never match.
 var supersedeInactiveReducerGenerationsPredicate = `stale.stage = 'reducer'
-      AND stale.status IN ('pending', 'retrying', 'failed', 'dead_letter')
+      AND ` + supersedeInactiveReducerSweepableStatusSQL + `
       AND ($2::text[] IS NULL OR stale.domain = ANY($2::text[]))
       AND (
         (
@@ -178,7 +180,8 @@ var supersedeInactiveReducerGenerationsPredicate = `stale.stage = 'reducer'
             )
           )
           AND (
-            ` + reducerClaimReadinessGateSQL("stale", "supersede_readiness_req", "supersede_readiness_phase") + `
+            ` + supersedeInactiveReducerExpiredHoldSQL + `
+            OR ` + reducerClaimReadinessGateSQL("stale", "supersede_readiness_req", "supersede_readiness_phase") + `
             OR ` + reducerClaimReadinessGateForGenerationSQL("stale", "scope.active_generation_id", "supersede_active_readiness_req", "supersede_active_readiness_phase") + `
           )
         )
@@ -210,8 +213,8 @@ var supplyChainFanOutDebtSpareSQL = `NOT (
         )
       )`
 
-// supersedeInactiveReducerGenerationsCTE terminalizes unleased older-generation
-// reducer rows so audit history remains durable without letting obsolete
+// supersedeInactiveReducerGenerationsCTE terminalizes unleased and expired-lease
+// older-generation reducer rows so audit history remains durable without letting obsolete
 // work keep readiness in progress forever. It ran inside every claim until
 // #10863 moved cleanup to the standalone periodic sweep
 // (supersedeStaleReducerGenerationsQuery); claims now fence the same rows
@@ -349,10 +352,10 @@ func supersedeInactiveReducerGenerationsCTEs(lockTail string) string {
 // canonical text byte-for-byte, which the shape pins read.
 func supersedeInactiveReducerGenerationsCTEsAfter(lockTail string, afterParam string) string {
 	// Top-level prefilter implied by both arms lets Postgres scan only unleased
-	// reducer rows via fact_work_items_status_idx and skip LATERAL probes for
-	// live non-Crossplane rows (#11703).
+	// or expired-lease reducer rows and skip LATERAL probes for live rows
+	// (#11703, #11916).
 	lockPrefilter := `WHERE stale.stage = 'reducer'
-      AND stale.status IN ('pending', 'retrying', 'failed', 'dead_letter')
+      AND ` + supersedeInactiveReducerSweepableStatusSQL + `
       AND (
         stale.generation_id IS DISTINCT FROM scope.active_generation_id
         OR (stale.domain = 'crossplane_satisfied_by_materialization'
@@ -399,7 +402,8 @@ superseded_stale_reducer_generations AS (
     WHERE stale.work_item_id = ANY(ARRAY(SELECT work_item_id FROM superseded_stale_reducer_locked))
       AND ` + supersedeInactiveReducerUpdateRowFiltersSQL + `
     RETURNING stale.work_item_id
-)
+),
+` + supersededStaleReducerLeaseClearCTE + `
 `
 }
 
