@@ -366,7 +366,7 @@ func (awsCloudImageNodesNotReadyError) Retryable() bool { return true }
 // AWS cloud-image node intent ran before its upstream cloud-resource
 // canonical-nodes-committed phase published for the same acceptance unit. The
 // durable claim gate (reducerClaimReadinessRequirementsSQL) normally prevents
-// that (#11903), so sourceNodesReady below stays as defense in depth for the
+// that (#11903), so sourceNodesReady above stays as defense in depth for the
 // claim/handle race window where the handler's own ReadinessLookup disagrees
 // with the claim-time gate.
 //

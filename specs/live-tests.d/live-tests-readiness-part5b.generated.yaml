@@ -89,6 +89,11 @@ tests:
     class: postgres_ci
     reason: "#10566 disposable PostgreSQL proof for the advisory-coalescing re-homing design: a concurrent enqueue+retouch storm over one synthetic-slot group converges to one row with one insert and one live lease (A-1), the periodic stale-generation sweep retires real stale rows while never touching the synthetic active-generation row and N touches over M groups leave M rows with the synthetic genesis absent from the real retention-candidate selection (A-2), and fail-after-touch then retry reclaims the same slot with the winners-watermark bound covering the second touch (A-3); seeded rows carry a unique prefix with cleanup on both paths; wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_queue_aws_cloud_image_readiness_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11903 aws_cloud_image_materialization claim-time readiness gate proof on disposable PostgreSQL: verifies single and batch claim stay blocked until (cloud_resource_uid, canonical_nodes_committed, payload->>'entity_key') commits for the exact scope, generation, and entity key; gated by ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_queue_batch_ack_reclaim_live_test.go
     tag: ~
     class: postgres_ci
