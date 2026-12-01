@@ -40,7 +40,7 @@ An **Odù** is one of its scenarios: a set of recorded facts whose expected
 results are derived from the inputs rather than written by hand. See
 [the Ifá conformance platform](../concepts/ifa-conformance-platform.md).
 
-### Hygiene: Is the change well-formed? (45 gates)
+### Hygiene: Is the change well-formed? (46 gates)
 
 - `go-fmt` (blocking): Checks Go source is formatted with gofumpt so diffs stay consistent.
 - `go-lint` (blocking): Runs golangci-lint across the Go module to catch style and correctness issues.
@@ -82,6 +82,7 @@ results are derived from the inputs rather than written by hand. See
 - `golden-corpus-mirror` (advisory): Runs the golden-corpus gate's own hermetic test suite locally, with no Docker, as a static mirror of the real gate.
 - `trivy-image` (advisory): Scans the published GHCR container image for known vulnerabilities after publish.
 - `docker-image-build` (blocking): Smoke-tests that the Docker image still builds successfully in CI.
+- `mock-image-build` (blocking): Smoke-tests that the three E2E-only mock images (mock-oidc-idp, mock-github, mock-saml-idp) still build successfully in CI.
 - `docker-image-promotion` (advisory): Promotes the pushed per-commit digest to the moving main/latest tags behind an ancestry guard, after publish.
 - `cgo-cflags-guard` (blocking): Fails when a Go workflow, CGO_ENABLED=1 go script, or developer entrypoint lacks CGO_CFLAGS -std=gnu17, which keeps the perl grammar building on GCC 15 (#9066).
 - `nornicdb-ci-off` (blocking): Fails when a live CI job starts NornicDB, directly or via a script or composite action, or a disabled job keeps a blocking registry row (owner order, #7331).
@@ -171,7 +172,7 @@ results are derived from the inputs rather than written by hand. See
 - `ifa-load-saturation` (blocking): Checks the real backpressure gate holds under saturation load so overflow work waits and drains instead of dead-lettering.
 - `perf-evidence` (blocking): Requires hot-path PRs to record performance and observability markers in the GitHub PR description rather than committed Markdown files.
 
-### Secondary: What do we watch without blocking a merge? (11 gates)
+### Secondary: What do we watch without blocking a merge? (12 gates)
 
 - `docs-contradiction` (advisory): Advisory scan for self-contradicting statements across public docs, run as a burn-down baseline.
 - `release-sbom-attach` (advisory): Attaches the image SBOM to the GitHub Release after a tag publish; runs only on a tag push.
@@ -181,6 +182,7 @@ results are derived from the inputs rather than written by hand. See
 - `scanner-freshness-signal` (advisory): Compares the scanner manifest anchor to the latest successful satellite release weekly, so a stale anchor surfaces without a manifest change.
 - `ocr-sandbox-proof` (advisory): Rebuilds the OCR proof image and runs prove-ocr-sandbox.sh on proof-surface changes so a pin edit or base-image bump is proven at upgrade time.
 - `docker-publish` (advisory): Publishes the Docker image after merge; the publish steps never block a pull request. The Helm chart lane moved to eshu-hq/eshu-deploy.
+- `mock-image-publish` (advisory): Publishes the three E2E-only mock images after merge; the publish steps never block a pull request.
 - `macos-build` (advisory): Builds the project on macOS on a schedule as an extra-platform check with no bearing on merges.
 - `ghcr-buildcache-prune-run` (advisory): Deletes untagged eshu-buildcache versions older than 7 days, keeping the 4 newest; that GHCR package holds the docker-publish BuildKit cache (#9632).
 - `gha-codeql-cache-prune-run` (advisory): Deletes stale CodeQL overlay/trap (keep newest 4/family, >24h) and superseded Linux-X64 Go caches (keep newest 1/family, >12h) to protect the 10 GB cache store.
@@ -287,6 +289,7 @@ results are derived from the inputs rather than written by hand. See
 | `e2e-tests` | End-to-end tests (Docker stack) | exactness | ci-heavy | true | — (CI-only: requires Docker Compose service stack) | e2e-tests.yml / test (neo4j) | 14 path(s): go/**, scripts/verify_backend_conformance_live.sh, scripts/lib/nornic_conformance_events.py, … |
 | `trivy-image` | Trivy image scan (GHCR) | security | ci-heavy | false | — (CI-only: requires published container image and GHCR credentials) | security-scan.yml / Trivy image scan (ghcr.io/eshu-hq/eshu) | 2 path(s): go/**, Dockerfile |
 | `docker-image-build` | Docker image build smoke | build | ci-heavy | true | — (CI-only: requires hosted Docker Buildx; PR runs build with push disabled) | docker-publish.yml / build-and-push-image | 4 path(s): Dockerfile, .dockerignore, .github/workflows/docker-publish.yml, … |
+| `mock-image-build` | Mock image build smoke | build | ci-heavy | true | — (CI-only: requires hosted Docker Buildx; PR runs build with push disabled) | docker-publish.yml / build-and-push-mock-images | 7 path(s): Dockerfile, .github/workflows/docker-publish.yml, scripts/ci/select-docker-publish-lanes.sh, … |
 | `docker-image-reproducibility` | Docker image reproducibility | build | ci-heavy | true | — (CI-only: requires two clean hosted Docker Buildx builds) | docker-publish.yml / verify-reproducibility | 6 path(s): Dockerfile, .dockerignore, .github/workflows/docker-publish.yml, … |
 | `docker-image-promotion` | Moving image tag promotion | build | ci-heavy | false | — (CI-only: requires a pushed digest and GHCR write credentials; push-only job, never runs on PRs) | docker-publish.yml / promote-moving-tags | 5 path(s): Dockerfile, .dockerignore, .github/workflows/docker-publish.yml, … |
 | `release-sbom-attach` | Release SBOM attach | release | ci-heavy | false | — (CI-only: attaches a release asset with the workflow token; tag-push only, never runs on a pull_request or merge_group) | docker-publish.yml / attach-release-sbom | 3 path(s): Dockerfile, .dockerignore, .github/workflows/docker-publish.yml |
@@ -301,6 +304,7 @@ results are derived from the inputs rather than written by hand. See
 | `scanner-freshness-signal` | Scanner freshness signal (weekly) | exactness | ci-heavy | false | — (CI-only: weekly scheduled run against the live satellite release API; the hermetic mirror runs in the pre-push floor and the lane self-test step) | scanner-freshness.yml / Scanner freshness (weekly) | 3 path(s): .github/workflows/scanner-freshness.yml, scripts/check-scanner-freshness.sh, scripts/test-check-scanner-freshness.sh |
 | `ocr-sandbox-proof` | OCR sandbox proof | exactness | ci-heavy | false | — (CI-only: push-triggered docker build plus proof run against the live Alpine repository; the lane proves it locally before merge) | ocr-sandbox-proof.yml / OCR sandbox proof | 4 path(s): .github/workflows/ocr-sandbox-proof.yml, scripts/ocr-sandbox/Dockerfile, scripts/prove-ocr-sandbox.sh, … |
 | `docker-publish` | Docker image publication | release | manual | false | — (CI-only: post-merge publication requires registry push credentials and cannot block its own merge) | docker-publish.yml / build-and-push-image | 4 path(s): go/**, Dockerfile, docker/satellites/**, … |
+| `mock-image-publish` | Mock image publication | release | manual | false | — (CI-only: post-merge publication requires registry push credentials and cannot block its own merge) | docker-publish.yml / build-and-push-mock-images | 4 path(s): Dockerfile, go/cmd/mock-oidc-idp/**, go/cmd/mock-github/**, … |
 | `satellite-gates` | Satellite digest gates hold for every satellite x arch | exactness | ci-heavy | true | — (CI-only: multi-arch image builds (including emulated whisper builds) run CI-only; the pins and floors are proven locally by the digest-gate builds and floor audits before merge) | docker-publish.yml / verify-satellite-gates | 7 path(s): docker/satellites/ocr/Dockerfile, docker/satellites/transcription/Dockerfile, docker/satellites/README.md, … |
 | `macos-build` | macOS build verification (nightly) | build | ci-heavy | false | — (CI-only: requires macOS hosted runner; nightly/dispatch only and non-blocking (0 of 29 macOS failures since 2026-09-21 were macOS-only, ~30 macOS-min/day for the single nightly run)) | macos.yml / macos | 2 path(s): go/**, scripts/ci/go-mod-download-retry.sh |
 | `no-ephemeral-docs` | Block new ephemeral docs, stray go/ proofs, and PR-log H2 dumps | exactness | pre-commit | true | `bash scripts/verify-no-ephemeral-docs.sh`<br>then self-test: `bash scripts/test-verify-no-ephemeral-docs.sh` | test.yml / docs-helm-hygiene | 5 path(s): docs/**, go/**/*.md, scripts/verify-no-ephemeral-docs.sh, … |
