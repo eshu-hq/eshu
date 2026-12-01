@@ -3046,7 +3046,9 @@
         "content_search",
         "read_table:resolved_relationships",
         "read_table:relationship_generations",
-        "graph"
+        "graph",
+        "read_table:code_root_verdicts",
+        "read_table:shared_projection_intents"
       ],
       "display_name": "Code Quality Dead Code",
       "maturity": "general_availability",
