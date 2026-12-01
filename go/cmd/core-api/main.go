@@ -264,6 +264,11 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 		// and a core-side guard is tracked as a follow-up. Passing nil
 		// would silently disable test-connection/enable (503).
 		ProbeHTTPClient: &http.Client{Timeout: 15 * time.Second},
+		// LoginHTTPClient serves OIDC/GitHub login egress only. Same
+		// status-quo-ante posture as the probe client above: a plain
+		// 15-second client with no dial guard adopted yet. Passing nil
+		// would silently disable OIDC and GitHub login (503).
+		LoginHTTPClient: &http.Client{Timeout: 15 * time.Second},
 	})
 	if err != nil {
 		return fmt.Errorf("wire auth handlers: %w", err)

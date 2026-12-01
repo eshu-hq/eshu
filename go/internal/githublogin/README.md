@@ -49,7 +49,9 @@ The package depends on `internal/query` for `AuthContext` and on
 `internal/oidclogin` for the shared grant-resolution types only (no OIDC
 discovery or ID-token logic is imported). The real connector uses only the
 standard library `net/http` — GitHub's OAuth2 endpoints and REST API need no
-third-party OAuth2/OIDC client library.
+third-party OAuth2/OIDC client library. Every call uses the `*http.Client`
+the caller passes to `NewGitHubConnector`, so the host owns its timeout;
+a nil client fails closed and `http.DefaultClient` is never used.
 
 ## Telemetry
 

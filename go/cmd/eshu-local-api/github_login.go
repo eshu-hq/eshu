@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -188,11 +189,16 @@ func newGitHubLoginHandler(
 	if resolver := newGitHubDBProviderResolver(database, providerSecretKeyring); resolver != nil {
 		serviceOptions = append(serviceOptions, githublogin.WithDBProviderResolver(resolver))
 	}
+	// Explicit login client (status-quo-ante, no dial guard yet): login
+	// fails closed without one, so a bare factory would disable GitHub login.
+	loginClient := &http.Client{Timeout: 15 * time.Second}
 	service := githublogin.NewService(
 		config,
 		store,
 		githubGrantResolverAdapter{oidcStore: oidcStoreForGrants, fallback: staticResolver},
-		githublogin.NewGitHubConnector,
+		func(ctx context.Context, provider githublogin.ProviderConfig) (githublogin.Connector, error) {
+			return githublogin.NewGitHubConnector(ctx, provider, loginClient)
+		},
 		serviceOptions...,
 	)
 	cookieSecureMode, err := query.ValidateCookieSecureMode(getenv(query.CookieSecureModeEnv))

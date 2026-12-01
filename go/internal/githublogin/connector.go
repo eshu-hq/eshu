@@ -14,12 +14,10 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
 )
 
 const (
-	githubAPIVersion  = "2022-11-28"
-	githubHTTPTimeout = 15 * time.Second
+	githubAPIVersion = "2022-11-28"
 	// githubTeamPageSize matches GitHub's documented maximum per_page for
 	// /user/teams (see connector.go's fetchTeams doc comment).
 	githubTeamPageSize = 100
@@ -60,8 +58,15 @@ type githubConnector struct {
 }
 
 // NewGitHubConnector constructs a connector backed by the real GitHub OAuth2
-// and REST endpoints.
-func NewGitHubConnector(_ context.Context, provider ProviderConfig) (Connector, error) {
+// and REST endpoints. The login client carries every login egress leg: the
+// token exchange and the /user, /user/emails, /user/memberships/orgs, and
+// /user/teams calls. It is used exactly as given (the host owns its
+// timeout); a nil client fails closed before any secret read, and
+// http.DefaultClient is never used.
+func NewGitHubConnector(_ context.Context, provider ProviderConfig, client *http.Client) (Connector, error) {
+	if client == nil {
+		return nil, errors.New("github login http client is required")
+	}
 	clientSecret := strings.TrimSpace(provider.ClientSecret)
 	if clientSecret == "" {
 		var err error
@@ -74,7 +79,7 @@ func NewGitHubConnector(_ context.Context, provider ProviderConfig) (Connector, 
 		return nil, errors.New("github provider client secret is required")
 	}
 	return &githubConnector{
-		httpClient:   &http.Client{Timeout: githubHTTPTimeout},
+		httpClient:   client,
 		baseURL:      strings.TrimRight(provider.BaseURL, "/"),
 		apiBaseURL:   strings.TrimRight(provider.APIBaseURL, "/"),
 		clientID:     provider.ClientID,

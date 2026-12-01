@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strconv"
 	"time"
 
@@ -95,12 +96,17 @@ func (r coreGitHubGrantResolverAdapter) ResolveGroupGrants(
 }
 
 // newCoreGitHubLoginHandler builds the GitHub login handler. It returns nil
-// when neither a config file nor ESHU_AUTH_GITHUB_ENABLED=true activates it.
+// when neither a config file nor ESHU_AUTH_GITHUB_ENABLED=true activates
+// it, and also when login is activated but no LoginHTTPClient is
+// configured: GitHub login then fails closed (503) instead of falling back
+// to a default client.
 func newCoreGitHubLoginHandler(
 	getenv func(string) string,
 	database *sql.DB,
 	instruments *telemetry.Instruments,
 	providerSecretKeyring *secretcrypto.Keyring,
+	logger *slog.Logger,
+	loginClient *http.Client,
 ) (*query.GitHubLoginHandler, error) {
 	enabled := false
 	if rawEnabled := EnvOrEmpty(getenv, coreEnvAuthGitHubEnabled); rawEnabled != "" {
@@ -157,6 +163,15 @@ func newCoreGitHubLoginHandler(
 	}
 	config = normalized
 
+	if loginClient == nil {
+		if logger != nil {
+			logger.Warn(
+				"github login disabled: no login http client configured",
+				telemetry.EventAttr("auth.github.login_client_missing"),
+			)
+		}
+		return nil, nil
+	}
 	store := newCorePostgresGitHubStoreAdapter(database, instruments)
 	oidcStoreForGrants := newCorePostgresOIDCStoreAdapter(database, instruments).store
 	var serviceOptions []githublogin.Option
@@ -167,7 +182,9 @@ func newCoreGitHubLoginHandler(
 		config,
 		store,
 		coreGitHubGrantResolverAdapter{oidcStore: oidcStoreForGrants, fallback: staticResolver},
-		githublogin.NewGitHubConnector,
+		func(ctx context.Context, provider githublogin.ProviderConfig) (githublogin.Connector, error) {
+			return githublogin.NewGitHubConnector(ctx, provider, loginClient)
+		},
 		serviceOptions...,
 	)
 	cookieSecureMode, err := query.ValidateCookieSecureMode(EnvOrEmpty(getenv, query.CookieSecureModeEnv))

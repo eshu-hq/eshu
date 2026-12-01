@@ -55,7 +55,7 @@ func TestMockGitHubFullLoginFlowViaRealConnector(t *testing.T) {
 		ClientSecret: "unused-mock-secret",
 		RedirectURL:  "https://console.example.test/api/v0/auth/github/callback",
 		Scopes:       []string{"read:org", "user:email"},
-	})
+	}, ts.Client())
 	if err != nil {
 		t.Fatalf("NewGitHubConnector: %v", err)
 	}

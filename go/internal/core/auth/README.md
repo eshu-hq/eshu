@@ -26,7 +26,10 @@ It lives outside `internal/query` because
   secretcrypto type appears in a signature. `Deps.ProbeHTTPClient` is the
   host-supplied HTTP client used only for provider connection-test probes
   (OIDC discovery/JWKS, SAML `metadata_url`, GitHub API root); login
-  connectors never use it.
+  connectors never use it. `Deps.LoginHTTPClient` is the separate
+  host-supplied client used only for OIDC and GitHub login egress
+  (discovery, JWKS, token exchange, GitHub identity calls); probes never
+  use it.
 - `ScopedTokenDeps`, `ScopedTokenChain`, `BuildScopedTokenChain(ctx, deps)` —
   scoped-token resolver chain plus the enforcement verdict.
 - `NewBrowserSessionResolver(db, instruments)` — session resolver for the
@@ -58,6 +61,14 @@ It lives outside `internal/query` because
   unaffected. Core never falls back to `http.DefaultClient` for probes —
   the host client owns timeout, redirect policy, TLS (>= 1.2), and
   dial/SSRF policy, and core uses it exactly as given.
+- Nil `LoginHTTPClient`: OIDC and GitHub login are disabled when enabled —
+  `BuildWiring` still succeeds, one operator Warn per family names the
+  disabled login (`auth.oidc.login_client_missing`,
+  `auth.github.login_client_missing`), and the login routes answer 503
+  while every other route keeps working. Core never falls back to
+  `http.DefaultClient` for login, and each login connector also errors on
+  a nil client before any secret read or network call. The host client
+  owns timeout, redirect policy, TLS (>= 1.2), and dial/SSRF policy.
 - The OIDC rate limiter is per process: each binary keeps its own budget.
 - Store spans use the `otel` global tracer, so the caller's global
   `TracerProvider` applies.

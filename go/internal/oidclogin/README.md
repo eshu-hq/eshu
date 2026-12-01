@@ -37,8 +37,11 @@ surface `Refresher`, `RefreshConfig`, `RefreshOutcome`, `SessionRefreshStore`,
 The package depends on `internal/query` for auth context and handler error
 contracts. The real connector uses `github.com/coreos/go-oidc/v3/oidc` for
 issuer discovery, JWKS-backed ID token verification, and audience/expiry checks,
-plus `golang.org/x/oauth2` for Authorization Code exchange. Storage and
-browser-session writes stay behind interfaces supplied by `cmd/api`.
+plus `golang.org/x/oauth2` for Authorization Code exchange. Every egress
+leg (discovery, exchange, JWKS) uses the `*http.Client` the caller passes
+to `NewOIDCConnector`; a nil client fails closed and `http.DefaultClient`
+is never used. Storage and browser-session writes stay behind interfaces
+supplied by `cmd/api`.
 
 ## Telemetry
 
