@@ -31,8 +31,9 @@ func TestActiveWorkSummaryOracleIsThePinnedBaseline(t *testing.T) {
 // arbiter ruling S4 D3 C1, S5 D5.4). Any edit to the statement must re-pin
 // this with the re-rendered SHA-256 and rerun the oracle differential.
 // Re-pinned for #11703's NULL-active superseded generation arm in
-// activeFactWorkItemsScopeJoinWhere.
-const activeWorkSummaryQuerySHA256 = "bd3f2b27b6c75dfc689a67e46f44495c95d7e1e3ec861774c15fcfc3e708e552"
+// activeFactWorkItemsScopeJoinWhere and #11903's aws_cloud_image_materialization
+// row in reducerClaimReadinessRequirementsSQL.
+const activeWorkSummaryQuerySHA256 = "805923da6556b608a4d6c938641ec8aad051fb84c9c9dac1ea3c288aa626693d"
 
 // TestActiveWorkSummaryQueryIsThePinnedRender keeps the calibrated production
 // statement equal to the reviewed render.
