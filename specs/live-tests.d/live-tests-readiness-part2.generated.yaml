@@ -274,6 +274,11 @@ tests:
     class: postgres_ci
     reason: "#8836 changed-since poison, non-counting outcome and busy-slot runner proofs; six-root race proof on PostgreSQL 18.6 (#8836)."
     runner: live-postgres-readiness
+  - file: go/internal/reducer/maintenance/retention/lease_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10792: two-worker live PostgreSQL partition lease contention, release, and before/after IO pacing proof for GenerationRetentionRunner"
+    runner: live-postgres-readiness
   - file: go/internal/reducer/status/summary/contention_live_test.go
     tag: ~
     class: postgres_ci

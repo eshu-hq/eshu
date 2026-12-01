@@ -1,4 +1,12 @@
 {
+  "go/internal/storage/postgres/generation_retention_lease_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestGenerationRetentionPartitionLeaseContentionAndLossLive",
+      "TestGenerationRetentionStoreRealPruneBeforeAfterIOLive"
+    ]
+  },
   "go/internal/storage/postgres/reducer_queue_cross_scope_readiness_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

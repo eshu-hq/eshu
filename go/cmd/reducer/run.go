@@ -144,6 +144,11 @@ func run(parent context.Context) error {
 	if err != nil {
 		return err
 	}
+	maintenanceEnabled, err := loadReducerMaintenanceEnabled(os.Getenv)
+	if err != nil {
+		return err
+	}
+	winnersEnabled := loadSupplyChainImpactWinnersEnabled(os.Getenv)
 
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	// Start the gauge refreshers under the shutdown context and stop them
@@ -153,12 +158,8 @@ func run(parent context.Context) error {
 	// context when service.Run returns an error.
 	waitGraphRefresher := startGraphGaugeRefresher(ctx, graphRefresher)
 	waitPostgresRefresher := startPostgresGaugeRefresher(ctx, postgresRefresher)
-	waitPackageManifestBackfill := startPackageManifestConsumptionKeyBackfill(ctx, func(runCtx context.Context) error {
-		return runPackageManifestConsumptionKeyBackfill(runCtx, db, instruments, logger)
-	}, logger)
-	waitSupportsBackfill := startSupplyChainImpactSupportsBackfill(ctx, func(runCtx context.Context) error {
-		return runSupplyChainImpactSupportsBackfill(runCtx, db, instruments, logger)
-	}, logger)
+	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, maintenanceEnabled, db, graphBackend, neo4jReader, graphReader, instruments, logger)
+	waitSupportsBackfill := startSupportsBackfillIfEnabled(ctx, winnersEnabled, db, instruments, logger)
 	// The finding-fact write stop's armed check (#10880 PR-C2 k): read the reject trigger at start
 	// and on a 30 s poll, export the armed gauge, and let the impact entry gate defer while it is off.
 	waitFactWriteStop := startFactWriteStopPoll(ctx, factWriteStopWatchFor(postgres.SQLDB{DB: db}, instruments), logger)
@@ -174,9 +175,6 @@ func run(parent context.Context) error {
 	waitKeyPresenceFill := startSupplyChainImpactKeyPresenceFill(ctx, keyPresenceFillConfig, func(runCtx context.Context) error {
 		return runSupplyChainImpactKeyPresenceFill(runCtx, db, keyPresenceFillConfig, instruments, logger)
 	}, logger)
-	// The id-anchor census (#7212) reads the graph, so it stops before the
-	// deferred graph-driver close like the gauge refreshers above.
-	waitIDAnchorCensus := startIDAnchorCensus(ctx, loadIDAnchorCensusConfig(os.Getenv), graphBackend, idAnchorCensusReader(neo4jReader, graphReader), instruments, logger)
 	// The secret-lines repair (#8833) rebuilds the hardcoded-secret side table
 	// whenever its state is not ready. Its lock session comes from a dedicated
 	// pool, never the shared one, and both stop before the database closes.
@@ -192,8 +190,7 @@ func run(parent context.Context) error {
 		stop()
 		waitSecretLinesRepair()
 		closeSecretLinesLockPool(secretLinesLockPool)
-		waitIDAnchorCensus()
-		waitPackageManifestBackfill()
+		waitGeneralMaintenance()
 		waitKeyPresenceFill()
 		waitStableKeyFill()
 		waitSupportsBackfill()
@@ -202,12 +199,49 @@ func run(parent context.Context) error {
 		waitPostgresRefresher()
 	}()
 
+	return service.Run(ctx)
+}
+
+func startGeneralMaintenanceLoops(
+	ctx context.Context,
+	enabled bool,
+	db *sql.DB,
+	graphBackend runtimecfg.GraphBackend,
+	neo4jReader node.CypherReader,
+	graphReader querycontract.GraphQuery,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) func() {
+	if !enabled {
+		return func() {}
+	}
+	waitPackageManifestBackfill := startPackageManifestConsumptionKeyBackfill(ctx, func(runCtx context.Context) error {
+		return runPackageManifestConsumptionKeyBackfill(runCtx, db, instruments, logger)
+	}, logger)
+	waitIDAnchorCensus := startIDAnchorCensus(ctx, loadIDAnchorCensusConfig(os.Getenv), graphBackend, idAnchorCensusReader(neo4jReader, graphReader), instruments, logger)
 	startSearchDocumentSweeper(ctx, db, logger)
 	startConfigStateDriftCatchUpSweeper(ctx, db, instruments, logger)
 	startReducerStaleGenerationSweeper(ctx, db, instruments, logger)
 	startReducerWaitingAuditor(ctx, db, instruments, logger)
+	return func() {
+		waitIDAnchorCensus()
+		waitPackageManifestBackfill()
+	}
+}
 
-	return service.Run(ctx)
+func startSupportsBackfillIfEnabled(
+	ctx context.Context,
+	enabled bool,
+	db *sql.DB,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) func() {
+	if !enabled {
+		return func() {}
+	}
+	return startSupplyChainImpactSupportsBackfill(ctx, func(runCtx context.Context) error {
+		return runSupplyChainImpactSupportsBackfill(runCtx, db, instruments, logger)
+	}, logger)
 }
 
 // startIDAnchorCensus starts the id-anchor census loop (#7212) when it should

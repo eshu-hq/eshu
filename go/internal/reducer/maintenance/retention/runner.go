@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -88,6 +89,7 @@ type Policy struct {
 // is how long the transaction held its scope row locks, the window a concurrent
 // fact insert into one of those scopes waits out (#7279).
 type Result struct {
+	LeaseAcquired     bool
 	GenerationsPruned int
 	RowsPruned        map[string]int64
 	Skipped           map[string]int
@@ -156,8 +158,11 @@ type Pruner interface {
 
 // Config configures the retention cleanup loop.
 type Config struct {
-	PollInterval time.Duration
-	Policy       Policy
+	PollInterval  time.Duration
+	BatchCooldown time.Duration
+	LeaseOwner    string
+	LeaseTTL      time.Duration
+	Policy        Policy
 }
 
 func (c Config) pollInterval() time.Duration {
@@ -170,9 +175,10 @@ func (c Config) pollInterval() time.Duration {
 // Runner prunes superseded source-generation history in
 // bounded Postgres transactions beside normal reducer intent processing.
 type Runner struct {
-	Pruner Pruner
-	Config Config
-	Wait   func(context.Context, time.Duration) error
+	Pruner       Pruner
+	LeaseManager PartitionLeaseManager
+	Config       Config
+	Wait         func(context.Context, time.Duration) error
 
 	Instruments *telemetry.Instruments
 	Logger      *slog.Logger
@@ -231,8 +237,26 @@ func (r *Runner) Run(ctx context.Context) error {
 			}
 			continue
 		}
+		if !result.LeaseAcquired {
+			consecutiveSkipped = 0
+			if waitErr := r.wait(ctx, r.Config.pollInterval()); waitErr != nil {
+				if contextDone(ctx, waitErr) {
+					return nil
+				}
+				return fmt.Errorf("wait for generation retention lease retry: %w", waitErr)
+			}
+			continue
+		}
 		if result.GenerationsPruned > 0 {
 			consecutiveSkipped = 0
+			if cooldown := r.Config.BatchCooldown; cooldown > 0 {
+				if waitErr := r.wait(ctx, cooldown); waitErr != nil {
+					if contextDone(ctx, waitErr) {
+						return nil
+					}
+					return fmt.Errorf("wait for generation retention batch cooldown: %w", waitErr)
+				}
+			}
 			continue
 		}
 		if generationRetentionSkippedTotal(result.Skipped) > 0 {
@@ -269,6 +293,14 @@ func (r *Runner) RunOnce(ctx context.Context) (Result, error) {
 	if err := r.validate(); err != nil {
 		return Result{}, err
 	}
+	passCtx, claimed, release, err := r.acquirePartitionLease(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	if !claimed {
+		return Result{LeaseAcquired: false}, nil
+	}
+	defer release()
 
 	policy := r.Config.Policy
 	if policy.SearchIndexPredeleteDeadline <= 0 {
@@ -277,27 +309,24 @@ func (r *Runner) RunOnce(ctx context.Context) (Result, error) {
 	if policy.ChunkPredeleteDeadline <= 0 {
 		policy.ChunkPredeleteDeadline = r.Config.pollInterval() / generationRetentionPredeleteDeadlineDivisor
 	}
-	result, err := r.Pruner.PruneSupersededGenerations(ctx, policy)
-	// The orphan sweep runs after the prune transaction has ended, so it
-	// never holds or waits on a retention scope lock, and it runs even when
-	// the prune failed: it depends on neither the prune nor its key indexes.
-	r.sweepOrphansIfDue(ctx, policy.SearchIndexPredeleteDeadline, policy.SearchIndexPredeleteRowCap)
-	// The superseded sweep (#8231) follows the orphan sweep under its own
-	// flag and cadence, still outside the prune transaction.
-	r.sweepSupersededIfDue(ctx, policy.SearchIndexPredeleteDeadline, policy.SearchIndexPredeleteRowCap)
-	// The relationship sweep (#10823) takes its census on every pass it is due,
-	// and deletes only when the policy enables it.
-	r.sweepRelationshipsIfDue(ctx, policy)
+	result, err := r.Pruner.PruneSupersededGenerations(passCtx, policy)
+	if leaseErr := r.runPostPruneSweeps(passCtx, policy); leaseErr != nil {
+		return Result{}, leaseErr
+	}
 	if err != nil {
 		return Result{}, fmt.Errorf("prune superseded generations: %w", err)
 	}
-	r.recordResult(ctx, result)
+	result.LeaseAcquired = true
+	r.recordResult(passCtx, result)
 	return result, nil
 }
 
 func (r *Runner) validate() error {
 	if r.Pruner == nil {
 		return errors.New("generation retention pruner is required")
+	}
+	if r.LeaseManager != nil && strings.TrimSpace(r.Config.LeaseOwner) == "" {
+		return errors.New("generation retention lease owner is required")
 	}
 	return nil
 }
@@ -375,6 +404,7 @@ func (r *Runner) recordResult(ctx context.Context, result Result) {
 	r.Logger.InfoContext(
 		ctx,
 		"generation retention cycle completed",
+		slog.Bool("lease_acquired", result.LeaseAcquired),
 		slog.Int("generations_pruned", result.GenerationsPruned),
 		slog.Int64("rows_pruned_total", generationRetentionRowsPrunedTotal(result.RowsPruned)),
 		slog.Int("skipped_total", generationRetentionSkippedTotal(result.Skipped)),
@@ -431,6 +461,10 @@ func (r *Runner) recordFailure(ctx context.Context, err error) {
 		reason = "key_index_unavailable"
 		failureClass = "generation_retention_key_index_unavailable"
 		message = "generation retention cycle refused: retention key index missing or invalid"
+	} else if errors.Is(err, errGenerationRetentionLeaseLost) {
+		reason = "lease_lost"
+		failureClass = "generation_retention_lease_lost"
+		message = "generation retention cycle aborted: partition lease lost during renewal"
 	}
 	if r.Instruments != nil {
 		r.Instruments.GenerationRetentionFailures.Add(ctx, 1, metric.WithAttributes(

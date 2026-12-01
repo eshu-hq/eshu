@@ -109,6 +109,11 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/generation_retention_lease_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL readiness proof (#10792 real GenerationRetentionStore partition lease contention, loss, and before/after IO pacing)"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/reducer_queue_workload_replay_live_test.go
     tag: ~
     class: dedicated_ci
