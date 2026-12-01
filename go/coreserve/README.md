@@ -203,14 +203,15 @@ below.
   the forwarders add none. A consumer that keeps a closure golden
   regenerates it on the bump.
 
-## v0.5.0 (tag pending)
+## v0.5.0 (tagged)
 
-v0.5.0 adds 7 names (122 in the v0.4.x tags, 129 here) and changes no
-v0.4.x name or signature. The parent pin moves to `624a72c15be6`
-(`v0.0.0-20261201142324-624a72c15be6`), which carries the
-repository-retirement operation and the cfg-summary mount seam and admission
-core merged after the v0.4.x pin (eshu-hq/eshu-api#383, core #11921). No tag
-is cut by a PR; see Versioning.
+`go/coreserve/v0.5.0` is the annotated tag on merge commit `47849a69c52f`
+(eshu-hq/eshu#11922). v0.5.0 adds 3 names (122 in the v0.4.x tags, 125
+here) and changes no v0.4.x name or signature. The parent pin moves to
+`9673ef548772` (`v0.0.0-20261201104524-9673ef548772`), which carries the
+repository-retirement operation core merged after the v0.4.x pin. The
+tag tree holds no `code.go`: the code-flow read surface below ships in
+v0.6.0.
 
 - `mutation.go`: `AdminMutationObjectSequence` and one operation, an ID
   constant plus a mount under the same naming rule (core `X` is
@@ -251,14 +252,32 @@ is cut by a PR; see Versioning.
   mark failures and fence refusals to `slog.Default` at WARN. No new
   signal is defined.
 - Probe follows the pin: the new pin embeds 404 migration ledger rows. A
-  database behind `624a72c15be6` probes incompatible for every operation,
+  database behind `9673ef548772` probes incompatible for every operation,
   including the ten v0.4.x ones, so a host that moves to this tag needs
   core's database at or past that commit first.
-- The coreserve module closure holds at 1086 packages at all three pins
+- The coreserve module closure holds at 1086 packages at both pins
   (`cd go/coreserve && GOWORK=off go list -deps ./... | wc -l` prints
-  1086 at `ff8dd3c7b7a7`, at `9673ef548772`, and at `624a72c15be6`); the
-  forwarders add none. A consumer that keeps a closure golden regenerates
-  it on the bump.
+  1086 at `ff8dd3c7b7a7` and at `9673ef548772`); the forwarders add none.
+  A consumer that keeps a closure golden regenerates it on the bump.
+
+## v0.6.0 (tag pending)
+
+v0.6.0 adds 4 names (125 in the v0.5.0 tag, 129 here) and changes no
+v0.5.0 name or signature. The parent pin moves to `f7306cc36c72`
+(`v0.0.0-20261201152046-f7306cc36c72`), which carries the code-flow
+cfg-summary mount seam and admission core merged after the v0.5.0 pin
+(eshu-hq/eshu-api#383, core #11921) plus migrations 380 and 381. No tag
+is cut by a PR; see Versioning.
+
+- Probe follows the pin: the new pin embeds 406 migration ledger rows. A
+  database behind `f7306cc36c72` probes incompatible for every operation,
+  including the eleven v0.5.0 ones, so a host that moves to this tag needs
+  core's database at or past that commit first.
+- The coreserve module closure holds at 1086 packages at all four pins
+  (`cd go/coreserve && GOWORK=off go list -deps ./... | wc -l` prints
+  1086 at `ff8dd3c7b7a7`, at `9673ef548772`, at `624a72c15be6`, and at
+  `f7306cc36c72`); the forwarders add none. A consumer that keeps a
+  closure golden regenerates it on the bump.
 
 ### Code-flow reads
 
@@ -292,11 +311,11 @@ Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `624a72c15be6` (`v0.0.0-20261201142324-624a72c15be6`), which carries
-   all eleven mounts, the collector-failure reader, and the
-   `AuthWiringDeps.ProbeHTTPClient` probe seam, and the code-flow mount
-   seam and admission, replacing the v0.4.x
-   pin `ff8dd3c7b7a7`, so it builds in a plain checkout with no workspace
+   `f7306cc36c72` (`v0.0.0-20261201152046-f7306cc36c72`), which carries
+   all eleven mounts, the collector-failure reader, the
+   `AuthWiringDeps.ProbeHTTPClient` probe seam, the code-flow mount
+   seam and admission, and migrations 380 and 381, replacing the v0.5.0
+   pin `9673ef548772`, so it builds in a plain checkout with no workspace
    file. The pinned commit must already be on main; the PR that adds the
    exports carries the re-pin because the module compiles only against
    its pin. The parent module resolves `go/apilib` through a
@@ -310,11 +329,11 @@ nor the PR):
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.5.0`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.6.0`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    diff the pin against main over the migrations and the admin packages:
    a later migration means a re-pin PR first, because a tag never moves.
-   Consumers add `require github.com/eshu-hq/eshu/go/coreserve v0.5.0`.
+   Consumers add `require github.com/eshu-hq/eshu/go/coreserve v0.6.0`.
    Committed `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
