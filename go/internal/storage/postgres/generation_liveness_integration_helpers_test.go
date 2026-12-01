@@ -67,7 +67,7 @@ CREATE TABLE scope_generations (
     delta_union_base_commit_sha TEXT NULL,
     -- migration 149 (#7389)
     projection_write_started_at TIMESTAMPTZ NULL,
-    -- migration 382 (#11938)
+    -- migration 404 (#11938)
     committed_lsn PG_LSN NULL
 );
 
