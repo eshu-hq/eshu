@@ -32,10 +32,14 @@ workflows:
   - go/internal/collector/scannercomponent/manifest.go
   - go/internal/collector/scannercomponent/manifest_test.go
   - go/internal/collector/scannercomponent/**
+  - go/cmd/mock-oidc-idp/**
+  - go/cmd/mock-github/**
+  - go/cmd/mock-saml-idp/**
   - specs/ci-pr-workflows.d/docker-publish.yml
   jobs:
   - attach-release-sbom
   - build-and-push-image
+  - build-and-push-mock-images
   - changes
   - promote-moving-tags
   - publish-ci-service-mirrors

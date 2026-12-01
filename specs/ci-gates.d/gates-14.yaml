@@ -127,6 +127,28 @@ gates:
       - docker
     ci_only_reason: "requires hosted Docker Buildx; PR runs build with push disabled"
 
+  - id: mock-image-build
+    name: Mock image build smoke
+    category: build
+    layer: hygiene
+    purpose: "Smoke-tests that the three E2E-only mock images (mock-oidc-idp, mock-github, mock-saml-idp) still build successfully in CI."
+    tier: ci-heavy
+    blocking: true
+    triggers:
+      - "Dockerfile"
+      - ".github/workflows/docker-publish.yml"
+      - "scripts/ci/select-docker-publish-lanes.sh"
+      - "scripts/ci/test-docker-publish-extracted-steps.sh"
+      - "go/cmd/mock-oidc-idp/**"
+      - "go/cmd/mock-github/**"
+      - "go/cmd/mock-saml-idp/**"
+    ci:
+      workflow: docker-publish.yml
+      job: "build-and-push-mock-images"
+    requirements:
+      - docker
+    ci_only_reason: "requires hosted Docker Buildx; PR runs build with push disabled"
+
   - id: docker-image-reproducibility
     name: Docker image reproducibility
     category: build
