@@ -291,7 +291,10 @@ Pool Split By Class (#4448)" for the full design note and evidence.
 | `ESHU_GENERATION_RETENTION_BATCH_COOLDOWN` | `5s` | Per-pod pause between consecutive pruned retention batches so primary Postgres IO recovers (#10792); runs after releasing the partition lease so a cooling pod never stalls failover (multi-replica retention lanes interleave per pod unless single-replica/split-lane); `0` / `0s` disables; negative or unparsable fails startup |
 | `ESHU_GENERATION_RETENTION_LEASE_OWNER` | `generation-retention-runner:<host>:<pid>:<nonce>` | Prefix for the single-owner `generation_retention` partition lease (#10792) |
 | `ESHU_GENERATION_RETENTION_LEASE_TTL` | `5m` | TTL for the single-owner `generation_retention` partition lease (renewed at `TTL/2`, released on exit, #10792) |
-| `ESHU_GENERATION_RETENTION_MIN_SUPERSEDED_GENERATIONS` | `24` | Minimum superseded generations retained per scope after the active one |
+| `ESHU_GENERATION_RETENTION_MIN_SUPERSEDED_GENERATIONS` | `5` | Minimum superseded generations retained per active non-vulnerability-intelligence scope after the active one (#11936) |
+| `ESHU_GENERATION_RETENTION_VULN_INTEL_MIN_SUPERSEDED_GENERATIONS` | `2` | Minimum superseded generations retained per active `vulnerability_intelligence` scope after the active one (#11936) |
+| `ESHU_GENERATION_RETENTION_DEACTIVATED_MAX_SUPERSEDED_AGE` | `24h` | Grace window before superseded generations of deactivated scopes (`active_generation_id IS NULL`) prune with 0 kept (#11936) |
+| `ESHU_GENERATION_RETENTION_FAILED_MAX_AGE` | `168h` | Grace window before never-activated failed generations (`status = 'failed' AND activated_at IS NULL`) become eligible for cleanup (#11936) |
 | `ESHU_GENERATION_RETENTION_MAX_SUPERSEDED_AGE` | `168h` | Superseded generations newer than this remain retained |
 | `ESHU_GENERATION_RETENTION_HARD_MAX_SUPERSEDED_AGE` | `2160h` | Hard history ceiling (#7585): ordinary superseded history older than this is eligible even when the retained count would keep it; unset resolves to `2160h`, or to `ESHU_GENERATION_RETENTION_MAX_SUPERSEDED_AGE` when that is longer (#7611, logged once at startup); an explicit value below `ESHU_GENERATION_RETENTION_MAX_SUPERSEDED_AGE` is rejected |
 | `ESHU_GENERATION_RETENTION_BATCH_GENERATION_LIMIT` | `100` | Maximum candidate generations selected per cleanup transaction |

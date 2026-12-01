@@ -51,13 +51,14 @@ WHERE pg_try_advisory_xact_lock(7427, hashtext(candidate.generation_id))
 `
 
 // eligibleGenerationCTE re-reads, in the batch's own statement and snapshot,
-// that the generation is still a terminal superseded generation, is not the
-// scope's active generation, and has no claimed, running, or retrying work
-// item. The live-work test matches the retention selection's live_work
-// exactly (generation_id and status, no scope_id): fact_work_items carries
-// no (scope_id, generation_id) foreign key, so a work row's scope_id is not
-// guaranteed to equal its generation's. When it returns no row the batch
-// deletes nothing. $1 scope id, $2 generation id.
+// that the generation is still a terminal superseded generation or a terminal
+// never-activated failed generation (#11936), is not the scope's active
+// generation, and has no claimed, running, or retrying work item. The live-work
+// test matches the retention selection's live_work exactly (generation_id and
+// status, no scope_id): fact_work_items carries no (scope_id, generation_id)
+// foreign key, so a work row's scope_id is not guaranteed to equal its
+// generation's. When it returns no row the batch deletes nothing. $1 scope id,
+// $2 generation id.
 const eligibleGenerationCTE = `eligible AS MATERIALIZED (
     SELECT 1 AS ok
     FROM scope_generations AS generation
@@ -65,8 +66,10 @@ const eligibleGenerationCTE = `eligible AS MATERIALIZED (
       ON scope.scope_id = generation.scope_id
     WHERE generation.generation_id = $2
       AND generation.scope_id = $1
-      AND generation.status = 'superseded'
-      AND generation.superseded_at IS NOT NULL
+      AND (
+          (generation.status = 'superseded' AND generation.superseded_at IS NOT NULL)
+          OR (generation.status = 'failed' AND generation.activated_at IS NULL)
+      )
       AND scope.active_generation_id IS DISTINCT FROM $2
       AND NOT EXISTS (
           SELECT 1

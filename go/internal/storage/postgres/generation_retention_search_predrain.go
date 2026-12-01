@@ -118,9 +118,7 @@ func (s GenerationRetentionStore) readSearchIndexCandidates(
 	if _, err := tx.ExecContext(ctx, generationRetentionSearchIndexReadWorkMemStatement); err != nil {
 		return nil, fmt.Errorf("generation retention: set search index candidate read work_mem: %w", err)
 	}
-	rows, err := tx.QueryContext(ctx, generationRetentionSearchIndexReadQuery,
-		now.Add(-policy.MaxSupersededAge), policy.MinSupersededGenerations,
-		policy.BatchGenerationLimit, now.Add(-policy.HardMaxSupersededAge))
+	rows, err := tx.QueryContext(ctx, generationRetentionSearchIndexReadQuery, policy.candidateQueryArgs(now)...)
 	if err != nil {
 		return nil, fmt.Errorf("generation retention: read search index candidates: %w", err)
 	}

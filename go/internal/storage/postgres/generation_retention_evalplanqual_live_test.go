@@ -144,19 +144,19 @@ func runGenerationRetentionRaceCase(t *testing.T, ctx context.Context, database 
 			return
 		}
 		defer func() { _ = tx.Rollback() }()
-		rows, err := tx.QueryContext(ctx, generationRetentionCandidateQueryBlockingLock, cutoff, 0, 10, hardCutoff) // blocks on the holder
+		rows, err := tx.QueryContext(ctx, generationRetentionCandidateQueryBlockingLock, cutoff, 0, 10, hardCutoff, 0, cutoff, cutoff) // blocks on the holder
 		if err != nil {
 			lockErr = err
 			return
 		}
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
-			var scopeID, gotGenerationID, scopeKind string
+			var scopeID, gotGenerationID, scopeKind, retentionClass string
 			var supersededAt, observedAt time.Time
 			var uncovered, isDelta, deltaProtected bool
 			var sourceCommitSHA, freshnessHint string
 			if err := rows.Scan(&scopeID, &gotGenerationID, &scopeKind, &supersededAt, &observedAt, &uncovered,
-				&sourceCommitSHA, &isDelta, &freshnessHint, &deltaProtected); err != nil {
+				&sourceCommitSHA, &isDelta, &freshnessHint, &deltaProtected, &retentionClass); err != nil {
 				lockErr = err
 				return
 			}

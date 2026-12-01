@@ -38,6 +38,7 @@ var generationRetentionMigratedSchemaStatements = map[string]string{
 	"delete_scope_generations":         deleteScopeGenerationsForRetentionQuery,
 	"chunk_page":                       generationRetentionChunkPageQuery,
 	"chunk_delete_facts":               generationRetentionChunkDeleteFactsQuery,
+	"chunk_delete_supports":            generationRetentionChunkDeleteSupportsQuery,
 	"chunk_prune_files":                generationRetentionChunkPruneFilesQuery,
 	"chunk_prune_entities":             generationRetentionChunkPruneEntitiesQuery,
 	"chunk_mirror_orphans":             generationRetentionChunkDeleteMirrorOrphansQuery,

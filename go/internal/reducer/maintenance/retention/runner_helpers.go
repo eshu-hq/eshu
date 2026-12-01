@@ -7,7 +7,35 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+// recordSmartRetentionMetrics emits the #11936 per-class pruned counts and
+// supports predrain rows/batch-duration metrics when registered on inst.
+func recordSmartRetentionMetrics(ctx context.Context, inst *telemetry.Instruments, result Result) {
+	if inst.GenerationRetentionPrunedByClass != nil {
+		for class, count := range result.GenerationsPrunedByClass {
+			if count <= 0 {
+				continue
+			}
+			inst.GenerationRetentionPrunedByClass.Add(ctx, int64(count), metric.WithAttributes(
+				attribute.String("class", class),
+			))
+		}
+	}
+	if result.SupportsPredrainRows > 0 && inst.GenerationRetentionSupportsPredrainRows != nil {
+		inst.GenerationRetentionSupportsPredrainRows.Add(ctx, result.SupportsPredrainRows)
+	}
+	if inst.GenerationRetentionSupportsPredrainBatchDuration != nil {
+		for _, batchDuration := range result.SupportsPredrainBatchDurations {
+			inst.GenerationRetentionSupportsPredrainBatchDuration.Record(ctx, batchDuration.Seconds())
+		}
+	}
+}
 
 // generationRetentionPhaseSeconds converts phase durations to seconds for the
 // cycle log.

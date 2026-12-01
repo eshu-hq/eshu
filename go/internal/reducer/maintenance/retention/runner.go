@@ -47,13 +47,16 @@ const (
 // HardMaxSupersededAge (#7585) caps the count preference: ordinary superseded
 // history older than it is eligible even within the retained count.
 type Policy struct {
-	MinSupersededGenerations int
-	MaxSupersededAge         time.Duration
-	HardMaxSupersededAge     time.Duration
-	BatchGenerationLimit     int
-	BatchRowLimit            int
-	PolicyScope              string
-	PolicyRevision           string
+	MinSupersededGenerations          int
+	VulnIntelMinSupersededGenerations int
+	MaxSupersededAge                  time.Duration
+	DeactivatedMaxSupersededAge       time.Duration
+	FailedMaxAge                      time.Duration
+	HardMaxSupersededAge              time.Duration
+	BatchGenerationLimit              int
+	BatchRowLimit                     int
+	PolicyScope                       string
+	PolicyRevision                    string
 	// SearchIndexPredeleteDeadline bounds the wall time of one pass's search
 	// index pre-delete batches (#7427). RunOnce sets a quarter of the poll
 	// interval when it is unset.
@@ -89,59 +92,29 @@ type Policy struct {
 // is how long the transaction held its scope row locks, the window a concurrent
 // fact insert into one of those scopes waits out (#7279).
 type Result struct {
-	LeaseAcquired     bool
-	GenerationsPruned int
-	RowsPruned        map[string]int64
-	Skipped           map[string]int
-	OldestEligibleAge time.Duration
-	Duration          time.Duration
-	PhaseDurations    map[string]time.Duration
-	ScopeLockHold     time.Duration
-	// LedgerRowsPruned is the changed-since ledger's share of RowsPruned, by
-	// ledger table, as the one ledger delete statement returned it (#7127).
-	LedgerRowsPruned map[string]int64
-	// LedgerRowsCounted is the batch's pre-count of the same tables. It
-	// differs from LedgerRowsPruned only when a link committed between the
-	// count and the delete; the runner logs a WARN with both.
-	LedgerRowsCounted map[string]int64
-	// FactKeyRowsPruned is the rows the whole-generation key sidecar delete
-	// removed (#7420), by table; RowsPruned also counts any chunk page's
-	// keys. FactKeyRowsCounted is the batch's pre-count of the same tables.
-	// Since #10512 the pre-count reads the delete's (scope_id,
-	// generation_id) envelope, so they differ only when keys were written
-	// between the count and the delete; the runner logs a WARN with both.
-	FactKeyRowsPruned  map[string]int64
-	FactKeyRowsCounted map[string]int64
-	// RowsOverLimit is how far a batch of one generation exceeded
-	// BatchRowLimit because of its changed-since ledger rows (#7127), else
-	// 0. Since #10020 the packer counts post-drain rows, so a drainable
-	// combined-over generation that packs within the limit reports 0 here;
-	// ledger-alone overage on a lone batch still reports
-	// (arb-10020-batch-predrain-packing).
-	RowsOverLimit int64
-	// LockedScopeRows is the distinct scopes of the pruned batch (#7127).
-	// Since every pass releases the selection's locks before planning and
-	// re-locks only the selected set (#7334), this is usually the pass's
-	// full lock set; when the under-lock refit skips re-locked members,
-	// those stay held through the commit but uncounted here.
-	LockedScopeRows int
-	// SearchIndexBatches is the search index pre-delete batch transactions
-	// the pass committed before its prune transaction opened (#7427).
-	SearchIndexBatches int
-	// ChunkPredeleteBatches is the chunk pre-delete batch transactions the
-	// pass committed before its prune transaction opened (#10020).
-	ChunkPredeleteBatches int
-	// PredrainedOverLimitGenerations is the drain members that exceeded the
-	// row limit on own facts at the predrain read (#10020): Gate-3 tells a
-	// predrained-normal cycle (batches > 0, over-limit count 0) from a
-	// chunk-shaped one (nonzero) by this count.
+	LeaseAcquired                  bool
+	GenerationsPruned              int
+	GenerationsPrunedByClass       map[string]int
+	RowsPruned                     map[string]int64
+	Skipped                        map[string]int
+	OldestEligibleAge              time.Duration
+	Duration                       time.Duration
+	PhaseDurations                 map[string]time.Duration
+	ScopeLockHold                  time.Duration
+	LedgerRowsPruned               map[string]int64
+	LedgerRowsCounted              map[string]int64
+	FactKeyRowsPruned              map[string]int64
+	FactKeyRowsCounted             map[string]int64
+	RowsOverLimit                  int64
+	LockedScopeRows                int
+	SearchIndexBatches             int
+	ChunkPredeleteBatches          int
 	PredrainedOverLimitGenerations int
-	// PredrainedSkippedRows is the fact and content rows the chunk
-	// pre-delete drained for generations this pass did not prune (#10677).
-	// They merge into RowsPruned beside the row_limit_chunked skip; this
-	// field names them so rows_pruned_total reconciles against the
-	// retention events, which cover pruned generations only.
-	PredrainedSkippedRows int64
+	PredrainedSkippedRows          int64
+	SupportsPredrainRows           int64
+	SupportsPredrainBatches        int
+	SupportsPredrainDuration       time.Duration
+	SupportsPredrainBatchDurations []time.Duration
 }
 
 // ErrKeyIndexUnavailable marks a cycle the pruner refused
@@ -396,6 +369,7 @@ func (r *Runner) recordResult(ctx context.Context, result Result) {
 				attribute.String("reason", reason),
 			))
 		}
+		recordSmartRetentionMetrics(ctx, r.Instruments, result)
 	}
 
 	if r.Logger == nil {
@@ -406,6 +380,7 @@ func (r *Runner) recordResult(ctx context.Context, result Result) {
 		"generation retention cycle completed",
 		slog.Bool("lease_acquired", result.LeaseAcquired),
 		slog.Int("generations_pruned", result.GenerationsPruned),
+		slog.Any("generations_pruned_by_class", result.GenerationsPrunedByClass),
 		slog.Int64("rows_pruned_total", generationRetentionRowsPrunedTotal(result.RowsPruned)),
 		slog.Int("skipped_total", generationRetentionSkippedTotal(result.Skipped)),
 		slog.Any("skipped_by_reason", result.Skipped),
@@ -415,19 +390,14 @@ func (r *Runner) recordResult(ctx context.Context, result Result) {
 		slog.Any("phase_seconds", generationRetentionPhaseSeconds(result.PhaseDurations)),
 		slog.Any("changed_since_ledger_rows_pruned", result.LedgerRowsPruned),
 		slog.Int64("rows_over_batch_row_limit", result.RowsOverLimit),
-		// Scope rows the re-locked batch held: the pass's full lock set (#7334).
 		slog.Int("locked_scope_rows", result.LockedScopeRows),
-		// Search index pre-delete batches committed before the prune (#7427).
 		slog.Int("search_index_batches", result.SearchIndexBatches),
-		// Chunk pre-delete batches committed before the prune (#10020).
 		slog.Int("chunk_predelete_batches", result.ChunkPredeleteBatches),
-		// Drain members over the row limit at the predrain read: Gate-3
-		// tells a predrained-normal cycle from a chunk-shaped one (#10020).
 		slog.Int("predrained_over_limit_generations", result.PredrainedOverLimitGenerations),
-		// Predrained rows of generations this pass did not prune (#10677):
-		// merged with the row_limit_chunked skip, now visible beside
-		// rows_pruned_total.
 		slog.Int64("predrained_skipped_rows", result.PredrainedSkippedRows),
+		slog.Int64("supports_predrain_rows", result.SupportsPredrainRows),
+		slog.Int("supports_predrain_batches", result.SupportsPredrainBatches),
+		slog.Float64("supports_predrain_duration_seconds", result.SupportsPredrainDuration.Seconds()),
 		telemetry.PhaseAttr(telemetry.PhaseReduction),
 	)
 	if !maps.Equal(result.LedgerRowsPruned, result.LedgerRowsCounted) {

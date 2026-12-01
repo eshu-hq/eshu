@@ -25,6 +25,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 )
 
 const generationRetentionEventSchemaSQL = `
@@ -130,6 +131,15 @@ func (s GenerationRetentionStore) recordRetentionEvent(
 	scopeHash := retentionHashID("scope", candidate.scopeID)
 	generationHash := retentionHashID("generation", candidate.generationID)
 	eventID := retentionHashID("event", scopeHash+"\x00"+generationHash+"\x00"+policy.PolicyRevision)
+	reason := "superseded_window_expired"
+	var supersededAt any = candidate.supersededAt
+	switch normalizeRetentionClass(candidate.retentionClass) {
+	case GenerationRetentionClassDeactivated:
+		reason = "deactivated_scope_expired"
+	case GenerationRetentionClassFailed:
+		reason = "failed_generation_expired"
+		supersededAt = nil
+	}
 	if _, err := tx.ExecContext(
 		ctx,
 		insertGenerationRetentionEventQuery,
@@ -140,8 +150,8 @@ func (s GenerationRetentionStore) recordRetentionEvent(
 		policy.PolicyScope,
 		policy.PolicyRevision,
 		candidate.observedAt,
-		candidate.supersededAt,
-		"superseded_window_expired",
+		supersededAt,
+		reason,
 		rowCountsJSON,
 		eventNow,
 	); err != nil {
@@ -382,17 +392,17 @@ func generationRetentionRowsTotal(rows map[string]int64) int64 {
 // order matches the selection queries: scope id, generation id, scope kind,
 // superseded at, observed at, uncovered, then the #7981 same-identity triple
 // (source commit SHA, is_delta, freshness hint, already COALESCE'd to an
-// empty string), then delta_protected (#7802). Six-column rows from older
-// fixtures keep scanning with zero identity values, which never match an
-// identity group. The caller wraps the error with its query context.
+// empty string), then delta_protected (#7802), then retention_class (#11936).
+// The caller wraps the error with its query context.
 func scanRetentionCandidates(rows db.Rows) ([]generationRetentionCandidate, error) {
 	var candidates []generationRetentionCandidate
 	for rows.Next() {
 		var candidate generationRetentionCandidate
-		if err := rows.Scan(&candidate.scopeID, &candidate.generationID, &candidate.scopeKind, &candidate.supersededAt, &candidate.observedAt, &candidate.uncovered, &candidate.sourceCommitSHA, &candidate.isDelta, &candidate.freshnessHint, &candidate.deltaProtected); err != nil {
+		if err := rows.Scan(&candidate.scopeID, &candidate.generationID, &candidate.scopeKind, &candidate.supersededAt, &candidate.observedAt, &candidate.uncovered, &candidate.sourceCommitSHA, &candidate.isDelta, &candidate.freshnessHint, &candidate.deltaProtected, &candidate.retentionClass); err != nil {
 			_ = rows.Close()
 			return nil, fmt.Errorf("generation retention: scan candidate: %w", err)
 		}
+		candidate.retentionClass = normalizeRetentionClass(candidate.retentionClass)
 		candidates = append(candidates, candidate)
 	}
 	if err := rows.Err(); err != nil {
@@ -415,28 +425,10 @@ func sortRetentionCandidatesOldestFirst(candidates []generationRetentionCandidat
 	})
 }
 
-// generationRetentionPrescreenQuery counts own fact_records rows per
-// candidate generation (#7334 fix 2): the pre-screen runs unlocked right
-// after the selection's savepoint rollback, before the heavyweight row
-// count. A generation with more own facts than BatchRowLimit is over the
-// limit on facts alone: since #7981 it drains one bounded chunk per cycle
-// instead of skipping forever. Soundness: fact rows are a subset of the rows
-// outside the changed-since ledger, and every count arm is non-negative, so
-// own facts above the limit decisively exceed it. The join follows the
-// (scope_id, generation_id) index prefix; the LEFT JOIN keeps zero-fact
-// generations in the result with a zero count so they stay countable.
-//
-// $1 generation ids.
-const generationRetentionPrescreenQuery = `-- retention: own-fact pre-screen
-SELECT candidate.generation_id, COUNT(row.fact_id) AS own_facts
-FROM (SELECT unnest($1::text[]) AS generation_id) AS candidate
-LEFT JOIN scope_generations AS generation
-  ON generation.generation_id = candidate.generation_id
-LEFT JOIN fact_records AS row
-  ON row.scope_id = generation.scope_id
- AND row.generation_id = candidate.generation_id
-GROUP BY candidate.generation_id
-`
+// generationRetentionPrescreenQuery counts own fact_records and
+// supply_chain_impact_finding_supports rows per candidate generation
+// (#7334 fix 2, #11936); see statements.PrescreenOwnRows.
+const generationRetentionPrescreenQuery = statements.PrescreenOwnRows
 
 // mergeChunkProgress records one drained over-limit chunk on the cycle
 // result after pruneCandidates rebuilt the normal batch's counts: the
@@ -450,6 +442,9 @@ func mergeChunkProgress(
 	now time.Time,
 ) {
 	result.RowsPruned["fact_records"] += chunk.factsDeleted
+	if chunk.supportsDeleted > 0 {
+		result.RowsPruned["supply_chain_impact_finding_supports"] += chunk.supportsDeleted
+	}
 	result.RowsPruned["content_files"] += chunk.filesPruned
 	result.RowsPruned["content_file_references"] += chunk.referencesPruned
 	result.RowsPruned["content_entities"] += chunk.entitiesPruned

@@ -195,7 +195,7 @@ func explainCandidateCustom(t *testing.T, ctx context.Context, database *sql.DB,
 	}
 	defer func() { _ = tx.Rollback() }()
 	var plan []byte
-	if err := tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, FORMAT JSON, BUFFERS) "+query, cutoff, 0, 100, hardCutoff).Scan(&plan); err != nil {
+	if err := tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, FORMAT JSON, BUFFERS) "+query, cutoff, 0, 100, hardCutoff, 0, cutoff, cutoff).Scan(&plan); err != nil {
 		t.Fatalf("explain custom plan: %v", err)
 	}
 	return plan
@@ -212,7 +212,7 @@ func explainCandidateGeneric(t *testing.T, ctx context.Context, database *sql.DB
 	}
 	defer func() { _ = conn.Close() }()
 	if _, err := conn.ExecContext(ctx, "BEGIN; SET LOCAL plan_cache_mode = force_generic_plan; "+
-		"PREPARE retention_candidate_probe(timestamptz, int, int, timestamptz) AS "+query); err != nil {
+		"PREPARE retention_candidate_probe(timestamptz, int, int, timestamptz, int, timestamptz, timestamptz) AS "+query); err != nil {
 		t.Fatalf("prepare generic plan: %v", err)
 	}
 	defer func() {
@@ -225,7 +225,7 @@ func explainCandidateGeneric(t *testing.T, ctx context.Context, database *sql.DB
 	hardLiteral := "'" + hardCutoff.UTC().Format(time.RFC3339Nano) + "'::timestamptz"
 	var plan []byte
 	if err := conn.QueryRowContext(ctx,
-		"EXPLAIN (ANALYZE, FORMAT JSON, BUFFERS) EXECUTE retention_candidate_probe("+literal+", 0, 100, "+hardLiteral+")",
+		"EXPLAIN (ANALYZE, FORMAT JSON, BUFFERS) EXECUTE retention_candidate_probe("+literal+", 0, 100, "+hardLiteral+", 0, "+literal+", "+literal+")",
 	).Scan(&plan); err != nil {
 		t.Fatalf("explain generic plan: %v", err)
 	}

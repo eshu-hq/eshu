@@ -45,18 +45,18 @@ func TestGenerationRetentionLockSetMatchesEligibleScopesLive(t *testing.T) {
 		t.Fatalf("begin: %v", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	rows, err := tx.QueryContext(ctx, generationRetentionCandidateQuery, now.Add(-7*24*time.Hour), 0, 100, now.Add(-90*24*time.Hour))
+	rows, err := tx.QueryContext(ctx, generationRetentionCandidateQuery, now.Add(-7*24*time.Hour), 0, 100, now.Add(-90*24*time.Hour), 0, now.Add(-24*time.Hour), now.Add(-7*24*time.Hour))
 	if err != nil {
 		t.Fatalf("candidate query: %v", err)
 	}
 	candidateScopes := map[string]bool{}
 	for rows.Next() {
-		var scopeID, generationID, scopeKind string
+		var scopeID, generationID, scopeKind, retentionClass string
 		var supersededAt, observedAt time.Time
 		var uncovered, isDelta, deltaProtected bool
 		var sourceCommitSHA, freshnessHint string
 		if err := rows.Scan(&scopeID, &generationID, &scopeKind, &supersededAt, &observedAt, &uncovered,
-			&sourceCommitSHA, &isDelta, &freshnessHint, &deltaProtected); err != nil {
+			&sourceCommitSHA, &isDelta, &freshnessHint, &deltaProtected, &retentionClass); err != nil {
 			_ = rows.Close()
 			t.Fatalf("scan candidate: %v", err)
 		}

@@ -80,8 +80,8 @@ func TestGenerationRetentionStoreCandidateQueryRunsOncePerPass(t *testing.T) {
 		switch {
 		case strings.Contains(query.query, "ranked_superseded_generations"):
 			candidateQueries++
-			if got, want := len(query.args), 4; got != want {
-				t.Fatalf("candidate query arg count = %d, want %d (soft cutoff, count, limit, hard ceiling; no exclusion parameter)", got, want)
+			if got, want := len(query.args), 7; got != want {
+				t.Fatalf("candidate query arg count = %d, want %d (soft cutoff, count, limit, hard ceiling, vuln_intel count, deactivated cutoff, failed cutoff; no exclusion parameter)", got, want)
 			}
 		case strings.Contains(query.query, "generation_retention_row_counts"):
 			countQueries++

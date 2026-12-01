@@ -5,13 +5,17 @@
 // parent postgres package. It has no logic and no imports: each exported
 // constant is a statement the parent binds and runs in its own transaction.
 //
-// TargetedCandidateLock is the retention pass's targeted re-lock of the
-// provisionally selected candidates. It must stay in lockstep with the
-// parent's general candidate query (generationRetentionCandidateQuery): the
-// same eligibility rules, re-checked at lock time. The parent forwards it as
-// generationRetentionTargetedCandidateQuery.
+// CandidateQuery selects prunable generations across the four per-class
+// retention policies (deactivated, vuln_intel, failed, general) while
+// preserving live_work, uncovered_writer, delta_base, active_generation_id,
+// and synthetic-scope exclusions. TargetedCandidateLock re-locks the
+// provisionally selected candidates in lockstep with CandidateQuery.
+// PrescreenOwnRows counts own fact_records and supply_chain_impact_finding_supports
+// rows per candidate generation before planning and predrain, and
+// SupportsPredrainDelete deletes bounded batches of
+// supply_chain_impact_finding_supports rows via the generation index and ctid
+// Tid Scan before the prune transaction opens.
 //
 // The statements live here because the parent directory is over the dirgate
-// cap (go/cmd/dirgate) and its retention files sit at
-// the 500-line cap.
+// cap (go/cmd/dirgate) and its retention files sit at the 500-line cap.
 package statements
