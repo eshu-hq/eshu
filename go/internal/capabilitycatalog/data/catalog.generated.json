@@ -5684,7 +5684,8 @@
       "answering_stores": [
         "fact_records_collector",
         "fact_records_reducer",
-        "content_search"
+        "content_search",
+        "read_table:webhook_refresh_triggers"
       ],
       "display_name": "Incident Context Read",
       "maturity": "general_availability",
