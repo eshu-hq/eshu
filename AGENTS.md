@@ -48,7 +48,7 @@ check as NOT_CHECKED.
 ## Mandatory Pre-PR Code Review
 
 Before you open a PR, push a PR update, or say the work is ready to merge, run
-`eshu-code-review` on the final diff. Select proof by the changed contracts and
+`code-review` on the final diff. Select proof by the changed contracts and
 claims. Cover all applicable review surfaces, including the hostile read. Record
 severity, confidence, disposition, and evidence for every finding. Keep the
 review independent where the harness allows it. A small diff still needs
@@ -57,15 +57,15 @@ irrelevant runtime detail out of the report.
 
 Fix P0, P1, and blocking P2 findings before the expensive promotion gate. A P2
 blocks when it contradicts a PR claim or is cheap and in the same edit; a
-prose-form finding is P3 ([merge-bar.md](.claude/skills/eshu-code-review/references/merge-bar.md#prose-form)). Any
-other P2 needs a linked issue, the owner's agreement quoted in the PR, and its
-severity-table category. P3 findings do not block. The authoritative bar is
-[merge-bar.md](.claude/skills/eshu-code-review/references/merge-bar.md).
+prose-form finding is P3 (`references/merge-bar.md#prose-form` in the
+`code-review` skill). Any other P2 needs a linked issue, the owner's agreement
+quoted in the PR, and its severity-table category. P3 findings do not block.
+The authoritative bar is `references/merge-bar.md` in the `code-review` skill.
 
 The promotion order for the first push of a PR is:
 
 1. Run focused local proof.
-2. Run a clean preliminary `eshu-code-review`. Capture a `ci-gates review-attest`
+2. Run a clean preliminary `code-review`. Capture a `ci-gates review-attest`
    receipt. A rebase waiver note or scoped rebase verdict follows step 3 when the
    rebase runs the floor, and the focused proof when it does not.
 3. Run `make pre-push` (the fast local floor), once per PR.
@@ -80,12 +80,12 @@ the first run did not cover. A rebase follows the rebase rule below.
 
 An explicit owner order to push overrides the floor, the review, and the
 receipt for that push; record the order and what was skipped in the PR. Merge
-authority is unchanged ("Owner push order" in `eshu-code-review`).
+authority is unchanged ("Owner push order" in `code-review`).
 
 A change to the base, commit, tree, worktree, submodule, PR claims, packet, or
 verdict voids the receipt. Then rerun the affected proof and a full review.
 Never publish an unreviewed diff, except row 4a and tier S, which publish
-on their checks. A rebase follows the decision table in `eshu-code-review`
+on their checks. A rebase follows the decision table in `code-review`
 ("Rebase Waiver"), the single source:
 
 - Mechanical conflict (row 4a: at most 10 choice lines, or a conflict-recipe
@@ -127,9 +127,9 @@ publish. Do not open a speculative PR to see whether a change works.
 ## Mandatory PR And Issue Text
 
 Before a `gh pr create`, `gh pr edit`, `gh issue create`, or `gh issue edit`
-that sets title or body text, load the `eshu-publish` skill. Start from its
-template for your kind of PR or issue. Run
-`.claude/skills/eshu-publish/scripts/check-shape.sh` on the draft before you
+that sets title or body text, load the `publish` skill. Start from its
+template for your kind of PR or issue. Run `scripts/check-shape.sh` from the
+installed `publish` skill on the draft before you
 capture a `ci-gates review-attest` receipt, and fix every `FAIL` line. Use
 `--issue-checklist` for release or operational checklists. A PR body
 opens with `Refs #N.` or `Refs owner/repo#N.` and a bold lead. Add an "At a
@@ -466,11 +466,11 @@ tests, and [HTTP API Reference](docs/public/reference/http-api.md).
 MUST use [Local Testing](docs/public/reference/local-testing.md) as the source
 of truth for gates.
 
-After focused local proof and a preliminary full `eshu-code-review` with zero
+After focused local proof and a preliminary full `code-review` with zero
 P0/P1/P2-blocking findings, run `make pre-push` once per PR, immediately before
 the push that opens it (its scope: [Agent Verification Details](docs/internal/agent-verification-details.md)).
 Verify the review receipt against the exact post-`pre-push` inputs before the
-push. If verification fails, run a new full `eshu-code-review`.
+push. If verification fails, run a new full `code-review`.
 
 If `make pre-push` prints `DEFER-CI` for a blocking gate on the surface you
 changed, run that gate's registry `local.command` before you push. A `docs/**` or `go/**` diff always triggers the deferred blocking
@@ -505,7 +505,7 @@ check commands, see
 
 ## Orchestration, PR, And CI Discipline
 
-- For substantive implementation, review, and research, the orchestrator MUST use bounded subagents/workflows on two or more independent lanes (or record why inline is correct); single-lane work stays inline. On Muse this overrides the built-in inline preference (native spawns apply each definition's manifest model; workflow children take it per call), per the tier map in [Agent Orchestration Model](docs/internal/agent-orchestration.md#roles-models-and-tools). A subagent never downgrades its own model. Leaf agents do not dispatch. After every `gh pr create`, arm the CI watcher in the same turn (GHA failures, merge conflicts, any-author reviews/comments; `eshu-session-lifecycle` babysit-prs). NEVER request a GitHub Copilot review. Every issue created during a goal is captured in the goal's issue ledger and worked in that goal: the Stop hook refuses `DONE` while one is open without a `DEFER: #N <github-issue-comment-url>` line ([Issue Capture Hooks](docs/internal/agent-hooks-issues.md); never commit arbiter ruling files to git). Give it an existing label and link its epic when one exists (`eshu-issue-driver`). Before you file, fix what fits the files this PR already changes and search open issues for the same problem; each issue is one problem (`eshu-issue-driver`, "Before You File An Issue").
+- For substantive implementation, review, and research, the orchestrator MUST use bounded subagents/workflows on two or more independent lanes (or record why inline is correct); single-lane work stays inline. On Muse this overrides the built-in inline preference (native spawns apply each definition's manifest model; workflow children take it per call), per the tier map in [Agent Orchestration Model](docs/internal/agent-orchestration.md#roles-models-and-tools). A subagent never downgrades its own model. Leaf agents do not dispatch. After every `gh pr create`, arm the CI watcher in the same turn (GHA failures, merge conflicts, any-author reviews/comments; `session-lifecycle` babysit-prs). NEVER request a GitHub Copilot review. Every issue created during a goal is captured in the goal's issue ledger and worked in that goal: the Stop hook refuses `DONE` while one is open without a `DEFER: #N <github-issue-comment-url>` line ([Issue Capture Hooks](docs/internal/agent-hooks-issues.md); never commit arbiter ruling files to git). Give it an existing label and link its epic when one exists (`issue-driver`). Before you file, fix what fits the files this PR already changes and search open issues for the same problem; each issue is one problem (`issue-driver`, "Before You File An Issue").
 - Only the **orchestrator** runs `make pre-push`, once per PR, immediately
   before the push that opens it. It runs `make pre-pr` or `make pre-pr-full` only
   for a package move, a CI red it must reproduce, or when the owner asks.
@@ -524,7 +524,7 @@ check commands, see
   the final diff. The description MUST carry the before and after evidence. A
   wrong derivable figure is exempt when the verdict's P3 list (posted as a PR
   comment, not in the body) records the correct figure (see
-  [Derivable figures](.claude/skills/eshu-code-review/references/merge-bar.md#derivable-figures)).
+  `references/merge-bar.md#derivable-figures` in the `code-review` skill).
 - CI is complete ONLY after **two consecutive stable reads of the full check
   set** (`pending == 0` and an unchanged total). Large sets register in waves,
   so one `0-pending` read is a false done. State the query you used. Reconcile
