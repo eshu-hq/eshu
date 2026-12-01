@@ -33,37 +33,59 @@ const manifestGenerationColumns = `
 
 // manifestGenerationRepositoryQuery reads one generation's repository fact:
 // its repo_id anchors the dependency read, and a delta's copy names the
-// changed and deleted paths. Served by the (scope_id, generation_id,
-// fact_kind) prefix of fact_records_scope_generation_idx.
+// changed and deleted paths. Split into two scalar equality branches over
+// UNION ALL so PostgreSQL's generic plan uses the (scope_id, generation_id,
+// fact_kind) prefix of fact_records_scope_generation_idx on both arms instead
+// of falling back to fact_records_scope_generation_keyset_idx (#11958).
 const manifestGenerationRepositoryQuery = `SELECT` + manifestGenerationColumns + `
 FROM fact_records AS fact
 WHERE fact.scope_id = $1
   AND fact.generation_id = $2
-  AND fact.fact_kind IN ('repository', 'repositoryFact')
+  AND fact.fact_kind = 'repository'
+UNION ALL
+SELECT` + manifestGenerationColumns + `
+FROM fact_records AS fact
+WHERE fact.scope_id = $1
+  AND fact.generation_id = $2
+  AND fact.fact_kind = 'repositoryFact'
 `
 
 // manifestGenerationRepoIDsQuery returns the repo_id values one generation's
 // repository fact carries, the anchor of the dependency read. It reads the
-// same rows as manifestGenerationRepositoryQuery through the same index; the
-// value is extracted in SQL so the store never reads a raw payload key.
+// same rows as manifestGenerationRepositoryQuery through the same index via a
+// two-branch UNION ALL so PostgreSQL's generic plan stays on
+// fact_records_scope_generation_idx (#11958); the value is extracted in SQL so
+// the store never reads a raw payload key, and ORDER BY 1 makes iteration
+// deterministic.
 const manifestGenerationRepoIDsQuery = `
 SELECT DISTINCT BTRIM(fact.payload->>'repo_id')
-FROM fact_records AS fact
-WHERE fact.scope_id = $1
-  AND fact.generation_id = $2
-  AND fact.fact_kind IN ('repository', 'repositoryFact')
-  AND COALESCE(BTRIM(fact.payload->>'repo_id'), '') <> ''
+FROM (
+    SELECT fact.payload
+    FROM fact_records AS fact
+    WHERE fact.scope_id = $1
+      AND fact.generation_id = $2
+      AND fact.fact_kind = 'repository'
+      AND COALESCE(BTRIM(fact.payload->>'repo_id'), '') <> ''
+    UNION ALL
+    SELECT fact.payload
+    FROM fact_records AS fact
+    WHERE fact.scope_id = $1
+      AND fact.generation_id = $2
+      AND fact.fact_kind = 'repositoryFact'
+      AND COALESCE(BTRIM(fact.payload->>'repo_id'), '') <> ''
+) AS fact
+ORDER BY 1
 `
 
 // manifestGenerationDependencyQuery reads one generation's live git dependency
-// rows. The predicates are exactly the partial predicate of
-// fact_records_content_entity_dependency_variable_repo_idx (migration 121), and
-// repo_id = ANY($3) is its leading key, so the read seeks the generation's
-// dependency rows instead of walking every content entity: 1.1 ms against
-// 4.6 ms on a 3,000-entity generation in the #9874 shim.
+// rows for a single repo_id. The predicates are exactly the partial predicate
+// of fact_records_content_entity_dependency_variable_repo_idx (migration 121),
+// and scalar repo_id = $3 matches its leading key so PostgreSQL's generic plan
+// stays on that partial index instead of estimating = ANY($3::text[]) against
+// fact_records_collector_status_active_idx (#11958).
 const manifestGenerationDependencyQuery = `SELECT` + manifestGenerationColumns + `
 FROM fact_records AS fact
-WHERE (fact.payload->>'repo_id') = ANY($3::text[])
+WHERE (fact.payload->>'repo_id') = $3
   AND fact.scope_id = $1
   AND fact.generation_id = $2
   AND fact.fact_kind = 'content_entity'
@@ -293,8 +315,8 @@ func readManifestGenerationRows(ctx context.Context, tx db.Queryer, scopeID, gen
 	if err != nil {
 		return nil, err
 	}
-	if len(repoIDs) > 0 {
-		live, err := queryManifestEnvelopes(ctx, tx, manifestGenerationDependencyQuery, scopeID, generationID, repoIDs)
+	for _, repoID := range repoIDs {
+		live, err := queryManifestEnvelopes(ctx, tx, manifestGenerationDependencyQuery, scopeID, generationID, repoID)
 		if err != nil {
 			return nil, err
 		}

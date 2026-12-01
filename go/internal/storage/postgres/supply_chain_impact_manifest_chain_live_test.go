@@ -305,7 +305,7 @@ func (b manifestCountingBeginner) Begin(ctx context.Context) (db.Transaction, er
 }
 
 func (x manifestCountingTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
-	if strings.Contains(query, "(fact.payload->>'repo_id') = ANY") && len(args) > 1 {
+	if strings.Contains(query, "(fact.payload->>'repo_id') = $3") && len(args) > 1 {
 		x.reads[fmt.Sprint(args[1])]++
 	}
 	return x.Transaction.QueryContext(ctx, query, args...)
