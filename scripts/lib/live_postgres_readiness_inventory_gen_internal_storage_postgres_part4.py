@@ -56,18 +56,6 @@ TABLE = {
             "TestReducerQueueAckBatchFencesSupersededClaimLive",
             "TestReducerQueueExpiryInterleaveLive",
         ),
-        "go/internal/storage/postgres/reducer_queue_batch_expired_lease_11916_concurrent_live_test.go": (
-            "TestBatchClaimAndSweepConcurrentExpiredHolders11916Live",
-            "TestBatchClaimAndSweepAtScaleContention11916Live",
-        ),
-        "go/internal/storage/postgres/reducer_queue_batch_expired_lease_11916_live_test.go": (
-            "TestBatchClaimExpiredUnreadyHolderFencesSiblingNo23505Live",
-            "TestSupersedeSweepClearsExpiredClaimedAndProtectsLiveLeases11916Live",
-        ),
-        "go/internal/storage/postgres/reducer_queue_batch_expired_lease_11916_perf_live_test.go": (
-            "TestClaimBatchExpiredLeaseFenceExplainBeforeAfter11916Live",
-            "TestSupersedeSweepExpiredHoldExplainBeforeAfter11916Live",
-        ),
         "go/internal/storage/postgres/reducer_queue_batch_gate_priority_live_test.go": (
             "TestClaimBatchGatePriorityBoostsDrainingGenerationLive",
             "TestClaimBatchGatePriorityCapsAtOneBoostedRowLive",

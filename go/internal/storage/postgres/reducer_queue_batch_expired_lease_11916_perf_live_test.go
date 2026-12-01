@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11916 disposable PostgreSQL 18 scaled before/after EXPLAIN (ANALYZE, BUFFERS) x3 proof on >= 10,000-row fixtures with expired claimed/running holds, live leases, and active siblings comparing pre-11916 vs shipped ClaimBatch live_fence_keys and pre-11916 vs shipped SupersedeStaleReducerGenerations plans, buffers, index usage, and latency budgets; isolated schemas; under 5 s locally; enrolled in the live-postgres-readiness runner
-//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE ESHU_REDUCER_FAIRNESS_PROOF_DSN
-
 import (
 	"context"
 	"database/sql"

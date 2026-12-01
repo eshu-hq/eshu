@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11916 disposable PostgreSQL 18 concurrency proofs (unit-scale and >=10,500-row 5-condition at-scale contention) that concurrent ClaimBatch claimers, SupersedeStaleReducerGenerations sweepers, and live-lease Heartbeat renewals across re-pended generations, hot shared conflict keys, expired unready/ready holds, and active live leases preserve lock ordering (fact_work_items -> fact_work_item_leases), zero 23505 conflicts, zero 40P01 deadlocks, lease exclusivity, and zero orphaned fact_work_item_leases rows; isolated schemas; under 10 s locally; enrolled in the live-postgres-readiness runner
-//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE ESHU_REDUCER_FAIRNESS_PROOF_DSN
-
 import (
 	"context"
 	"fmt"

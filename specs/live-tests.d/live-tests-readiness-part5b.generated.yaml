@@ -94,21 +94,6 @@ tests:
     class: postgres_ci
     reason: "#8009 queue-fence proof that a stale reducer ACK cannot change its successor's row: the superseded-only ACK is rejected and leaves the row claimed, the duplicate-claim batch acks the survivor, and the expiry-interleave replacement claim completes while the stale heartbeat and ACK are rejected; disposable PostgreSQL databases through postgresproof with the production expiry helper; enrolled in the live-postgres-readiness runner; TestReducerQueueAckBatchFencesSupersededClaimLive 5.30s and TestReducerQueueExpiryInterleaveLive 10.27s (15.9s package) on local PostgreSQL 16.15 on 2026-10-12; CI PostgreSQL 18: TestReducerQueueAckBatchFencesSupersededClaimLive 2.160s and TestReducerQueueExpiryInterleaveLive 2.160s (242/242 PASS) in run 38359196081 on 2026-10-13"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_queue_batch_expired_lease_11916_concurrent_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11916 disposable PostgreSQL 18 concurrency proofs (unit-scale and >=10,500-row 5-condition at-scale contention) that concurrent ClaimBatch claimers, SupersedeStaleReducerGenerations sweepers, and live-lease Heartbeat renewals across re-pended generations, hot shared conflict keys, expired unready/ready holds, and active live leases preserve lock ordering (fact_work_items -> fact_work_item_leases), zero 23505 conflicts, zero 40P01 deadlocks, lease exclusivity, and zero orphaned fact_work_item_leases rows; isolated schemas; under 10 s locally; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_queue_batch_expired_lease_11916_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11916 disposable PostgreSQL 18 proof that ClaimBatch live_fence_keys fences expired claimed/running holders (including unready and cross-domain holders) without tripping 23505 while allowing ready expired holders to reclaim themselves, and that SupersedeStaleReducerGenerations terminalizes expired claimed/running rows on superseded generations and deletes their fact_work_item_leases rows while sparing live leases and honoring EvalPlanQual rechecks; isolated schemas; under 1 s locally; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_queue_batch_expired_lease_11916_perf_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11916 disposable PostgreSQL 18 scaled before/after EXPLAIN (ANALYZE, BUFFERS) x3 proof on >= 10,000-row fixtures with expired claimed/running holds, live leases, and active siblings comparing pre-11916 vs shipped ClaimBatch live_fence_keys and pre-11916 vs shipped SupersedeStaleReducerGenerations plans, buffers, index usage, and latency budgets; isolated schemas; under 5 s locally; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_queue_batch_gate_priority_live_test.go
     tag: ~
     class: postgres_ci

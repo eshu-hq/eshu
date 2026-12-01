@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11916 disposable PostgreSQL 18 proof that ClaimBatch live_fence_keys fences expired claimed/running holders (including unready and cross-domain holders) without tripping 23505 while allowing ready expired holders to reclaim themselves, and that SupersedeStaleReducerGenerations terminalizes expired claimed/running rows on superseded generations and deletes their fact_work_item_leases rows while sparing live leases and honoring EvalPlanQual rechecks; isolated schemas; under 1 s locally; enrolled in the live-postgres-readiness runner
-//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE ESHU_REDUCER_FAIRNESS_PROOF_DSN
-
 import (
 	"context"
 	"database/sql"

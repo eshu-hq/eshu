@@ -1085,3 +1085,18 @@ tests:
     class: dedicated_ci
     reason: "#11512: reducer-contention enrolled TestSourceBackpressureConsultUsesClaimableSourceIndexAndMatchesLegacy in the -run filter of .github/workflows/reducer-contention-gate.yml; live PG18 -race proof of fact_work_items_reducer_claimable_source_idx plan selection (unprepared, force_generic_plan, un-analyzed), scope_generations skip on active-generation rows, and 0/0 EXCEPT ALL parity against the pre-#11512 legacy query (43.2s locally)"
     runner: reducer-contention
+  - file: go/internal/storage/postgres/reducer_queue_batch_expired_lease_11916_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11916: reducer-contention enrolled TestBatchClaimExpiredUnreadyHolderFencesSiblingNo23505Live and TestSupersedeSweepClearsExpiredClaimedAndProtectsLiveLeases11916Live in .github/workflows/reducer-contention-gate.yml; live PG18 -race proof of expired-hold live_fence_keys parity (0 23505), NULL/expired claim_until stale-generation sweep with fact_work_item_leases deletion, live-lease protection, and EvalPlanQual renewal (0.33s on CI PG18)"
+    runner: reducer-contention
+  - file: go/internal/storage/postgres/reducer_queue_batch_expired_lease_11916_concurrent_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11916: reducer-contention enrolled TestBatchClaimAndSweepConcurrentExpiredHolders11916Live and TestBatchClaimAndSweepAtScaleContention11916Live in .github/workflows/reducer-contention-gate.yml; live PG18 -race 5-condition at-scale contention proof (10,520 seeded rows, 6 claimers + 3 sweepers + 1 heartbeat worker, 0 23505, 0 deadlocks, 0 orphan leases, 12.46s on CI PG18)"
+    runner: reducer-contention
+  - file: go/internal/storage/postgres/reducer_queue_batch_expired_lease_11916_perf_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11916: reducer-contention enrolled TestClaimBatchExpiredLeaseFenceExplainBeforeAfter11916Live and TestSupersedeSweepExpiredHoldExplainBeforeAfter11916Live in .github/workflows/reducer-contention-gate.yml; live PG18 -race before/after EXPLAIN (ANALYZE, BUFFERS) x3 proof on >=10k rows for ClaimBatch and SupersedeStaleReducerGenerations (2.97s and 7.91s on CI PG18)"
+    runner: reducer-contention
