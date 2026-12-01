@@ -8,7 +8,9 @@
 -- temporary dump test ran the derivation in a clean HEAD worktree and wrote
 -- these bytes verbatim. The "new" side of the differential always derives
 -- from the shipped query at test time, so this file only moves if history
--- is rewritten.
+-- is rewritten. #11891: source_heads aligned to admitted representatives
+-- using this snapshot's own correlated inflight fence so the differential
+-- isolates only the #10630 step-2 fence precompute.
 
 WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_source, acceptance_unit_prefix) AS (
     VALUES
@@ -429,9 +431,8 @@ reps AS MATERIALIZED (
 -- conflict key's representative" fence directly as reps.same_rn = 1 — no
 -- separate same-representative CTE and no correlated ORDER BY ... LIMIT 1
 -- subquery, which was the #3624 O(N^2) per-candidate re-scan and is removed.
--- source_heads: unchanged in shape from the pre-rewrite query (cheap; one
--- row_number() pass over reps), kept as its own CTE so the planner does not
--- re-inline it into candidate.
+-- source_heads (#11891): filter to admitted representatives using this
+-- snapshot's correlated inflight fence.
 source_heads AS MATERIALIZED (
     SELECT work_item_id
     FROM (
@@ -442,6 +443,19 @@ source_heads AS MATERIALIZED (
                 ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC
             ) AS src_rn
         FROM reps
+        WHERE reps.same_rn = 1
+          AND reps.projector_ok
+          AND reps.semantic_ok
+          AND NOT EXISTS (
+              SELECT 1
+              FROM fact_work_items AS inflight
+              WHERE inflight.stage = 'reducer'
+                AND inflight.conflict_domain = reps.conflict_domain
+                AND COALESCE(inflight.conflict_key, inflight.scope_id) = reps.ckey
+                AND inflight.work_item_id <> reps.work_item_id
+                AND inflight.status IN ('claimed', 'running')
+                AND inflight.claim_until > $1
+          )
     ) sh
     WHERE sh.src_rn = 1
 ),

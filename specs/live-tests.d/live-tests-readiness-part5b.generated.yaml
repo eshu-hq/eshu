@@ -109,6 +109,11 @@ tests:
     class: postgres_ci
     reason: "rank-once rewrite differential proof (the new candidate SELECT returns the identical work_item_id set as the pre-rewrite correlated-subquery candidate SELECT, in the identical order up to the intentional reclaim-first reorder, on multiple pending siblings sharing a conflict key, an expired claimed holder over an older pending sibling, and multi-domain fairness competition), gated by the ESHU_REDUCER_FAIRNESS_PROOF_DSN env Skip; Postgres only; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_queue_batch_source_heads_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11891 source_heads admitted-representative filter proofs on disposable PostgreSQL: shadowed same_rn>1, live_fence_keys, and projector-blocked oldest rows never strip reducer_source_fair_rank=0 from surviving (domain, source_system) representatives, funnel representative counts match candidate admission, and four concurrent single-connection claimers race across shared platform_graph keys without duplicate claims, lease theft, or deployment_mapping starvation; gated by ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_queue_batch_wide_fail_live_test.go
     tag: ~
     class: postgres_ci
