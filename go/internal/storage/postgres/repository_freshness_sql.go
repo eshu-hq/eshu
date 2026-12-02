@@ -4,36 +4,68 @@
 package postgres
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 // repositoryFreshnessResolveQuery resolves a canonical repository id to the
 // (scope_id, generation_id) pair backing GET
-// /api/v0/repositories/{id}/freshness (#5143). Like
-// backfill.ActiveRepositoryGenerationsQuery (generation_guard.go), it uses
-// backfill.LatestGenerationCTE to resolve each scope's currently active (or,
-// absent one, newest) generation and reads the repository fact's payload via
-// COALESCE(repo_id, graph_id, name), bounded to a single repository via a WHERE
-// predicate instead of DISTINCT ON over every repo. Unlike
-// ActiveRepositoryGenerationsQuery (which filters to relationship-eligible
-// canonical scopes and trims blank keys for cross-repo backfill, #11830),
-// freshness intentionally resolves the newest repository generation of any
-// scope kind without joining ingestion_scopes so freshness reports stay exact
-// even for non-backfill repository scopes.
+// /api/v0/repositories/{id}/freshness (#5143).
 //
-// The repo_id filter runs as a Filter over the existing partial index
-// fact_records_active_repository_idx (fact_kind = 'repository' AND
-// source_system = 'git'): that index already bounds the scan to one fact row
-// per repo per generation -- a set sized by repo count, not file count -- so
-// no new index is warranted here (Index Doctrine: add an index only when
-// evidence shows a hot, unbounded scan; this query reuses a proven bound).
+// Rather than scanning all scope_generations rows through a corpus-wide
+// DISTINCT ON CTE, candidate_scopes bounds the search to:
+//
+//   - Arm 1: the exact canonical git repository scope
+//     (scope.GitRepositoryScopePrefix || $1) via ingestion_scopes_pkey,
+//     naturally excluding branch-pinned repository_ref ("@<ref>") scopes.
+//   - Arm 2: non-prefixed, non-vulnerability_intelligence scopes (handling
+//     synthetic or legacy scopes whose scope_id does not carry the git prefix,
+//     including empty or NULL scope_kind via IS DISTINCT FROM).
+//
+// For each candidate scope, latest_generations resolves
+// COALESCE(scope.active_generation_id, latest_gen.generation_id) through a
+// single-row LATERAL index lookup on scope_generations_scope_latest_lookup_idx
+// (issue #11986), then probes fact_records via fact_records_scope_generation_idx
+// for fact_kind = 'repository' and matches COALESCE(repo_id, graph_id, name) =
+// $1.
 //
 // Keying downstream reads on the returned (scope_id, generation_id) pair,
 // never repo_id alone, avoids the documented COALESCE-collapse caveat
 // (generation_guard.go's backfill.ActiveRepositoryGenerationsQuery doc comment):
 // two distinct scopes whose COALESCE(repo_id, graph_id, name) collapses to
 // the same value would otherwise share one row.
-const repositoryFreshnessResolveQuery = backfill.LatestGenerationCTE + `
+const repositoryFreshnessResolveQuery = `WITH candidate_scopes AS (
+    SELECT
+        scope.scope_id,
+        scope.active_generation_id
+    FROM ingestion_scopes AS scope
+    WHERE scope.scope_id = '` + scope.GitRepositoryScopePrefix + `' || $1
+    UNION
+    SELECT
+        scope.scope_id,
+        scope.active_generation_id
+    FROM ingestion_scopes AS scope
+    WHERE CASE
+            WHEN scope.scope_kind IS DISTINCT FROM '` + string(scope.KindVulnerabilityIntelligence) + `'
+              THEN scope.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
+            ELSE FALSE
+          END
+),
+latest_generations AS (
+    SELECT
+        scope.scope_id,
+        COALESCE(
+            scope.active_generation_id,
+            latest_gen.generation_id
+        ) AS generation_id
+    FROM candidate_scopes AS scope
+    JOIN LATERAL (
+        SELECT generation.generation_id
+        FROM scope_generations AS generation
+        WHERE generation.scope_id = scope.scope_id
+        ORDER BY generation.ingested_at DESC, generation.generation_id DESC
+        LIMIT 1
+    ) AS latest_gen ON TRUE
+)
 SELECT resolved.scope_id, resolved.generation_id
 FROM (
     SELECT

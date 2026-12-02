@@ -38,7 +38,8 @@ var allExcludedNonRelationshipScopeKinds = []scope.ScopeKind{
 func assertExcludesAllNonRelationshipScopeKinds(t *testing.T, name, query string) {
 	t.Helper()
 	for _, want := range []string{
-		"LEFT JOIN ingestion_scopes AS scope",
+		"FROM ingestion_scopes AS scope",
+		"JOIN LATERAL (",
 		"scope.scope_kind NOT IN (",
 		"OR scope.scope_kind IS NULL)",
 	} {

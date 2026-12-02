@@ -260,13 +260,17 @@ func checkScopedArgoCDPlan(plan string, maxLoops int) error {
 	for _, want := range []string{
 		"CTE config_repo_generations",
 		"CTE Scan on config_repo_generations",
-		"Index Scan using fact_records_scope_generation",
+		"Index Scan using fact_records_scope_generation_idx",
 		"(scope_id = latest.scope_id)",
 		"(generation_id = latest.generation_id)",
+		"(fact_kind = latest.fact_kind)",
 	} {
 		if !strings.Contains(plan, want) {
 			return fmt.Errorf("plan missing %q", want)
 		}
+	}
+	if strings.Contains(plan, "Seq Scan on scope_generations") {
+		return fmt.Errorf("plan Seq Scans scope_generations")
 	}
 	m := argocdIndexScanLoopsRE.FindStringSubmatch(plan)
 	if len(m) != 2 {
@@ -441,10 +445,11 @@ func TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof(t *testing.T) {
 	configCursorSQL := fmt.Sprintf("%s, '%s'::timestamptz, '%s'::text, 5000",
 		configReposSQL, cursorRow.ObservedAt.UTC().Format(time.RFC3339Nano), cursorRow.FactID)
 
-	// Expected ArgoCD partitions: 5 prefixed target repos + 1 non-prefixed
-	// repository scope (git:custom-config) + 1 empty-kind scope = 7. All 10
-	// populated cloud account scopes and bootstrap singletons must be excluded.
-	const maxExpectedArgoCDLoops = 7
+	// Expected ArgoCD probes: 7 partitions (5 prefixed target repos + 1
+	// non-prefixed repository scope + 1 empty-kind scope) x 2 fact kinds
+	// ('content', 'file') = 14. All 10 populated cloud account scopes and
+	// bootstrap singletons must be excluded.
+	const maxExpectedArgoCDLoops = 14
 	checkArgoCD := func(plan string) error { return checkScopedArgoCDPlan(plan, maxExpectedArgoCDLoops) }
 	legacyConfigPlan := explainPreparedPlanMode(t, ctx, conn,
 		legacyUnscopedArgoCDConfigFirstPageQuery, "force_custom_plan", configReposSQL+", 5000")

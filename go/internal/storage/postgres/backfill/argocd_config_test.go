@@ -83,9 +83,12 @@ func TestArgoCDGeneratorConfigQueryShape(t *testing.T) {
 	query := ListArgoCDGeneratorConfigFactRecordsQuery
 	for _, want := range []string{
 		"fact.fact_kind IN ('content', 'file')",
+		"fact.fact_kind = latest.fact_kind",
 		"payload->>'repo_id'",
 		"= ANY($1)",
-		"latest_generations",
+		"candidate_scopes",
+		"config_repo_generations AS MATERIALIZED",
+		"JOIN LATERAL (",
 		".yaml",
 		".yml",
 		".json",
@@ -105,34 +108,36 @@ func TestArgoCDGeneratorConfigQueryBoundsLatestGenerationsToConfigRepos(t *testi
 		"cursor": ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
 	} {
 		const (
-			cteStartMarker = "config_repo_generations AS MATERIALIZED ("
+			cteStartMarker = "WITH candidate_scopes AS ("
 			cteEndMarker   = "FROM config_repo_generations AS latest"
 		)
 		startIdx := strings.Index(query, cteStartMarker)
 		endIdx := strings.Index(query, cteEndMarker)
 		if startIdx < 0 || endIdx <= startIdx {
-			t.Fatalf("argocd config %s query missing config_repo_generations CTE boundaries:\n%s", name, query)
+			t.Fatalf("argocd config %s query missing candidate_scopes/config_repo_generations CTE boundaries:\n%s", name, query)
 		}
 		cteBody := query[startIdx:endIdx]
 		for _, want := range []string{
 			"'" + scope.GitRepositoryScopePrefix + "' || target.repo_id",
-			"JOIN ingestion_scopes AS scope",
-			"latest.scope_id NOT LIKE '" + scope.GitRepositoryScopePrefix + "%'",
 			"scope.scope_id NOT LIKE '" + scope.GitRepositoryScopePrefix + "%'",
 			"(scope.scope_kind IN ('" + string(scope.KindRepository) + "', '') OR scope.scope_kind IS NULL)",
+			"config_repo_generations AS MATERIALIZED (",
+			"JOIN LATERAL (",
+			"CROSS JOIN (VALUES ('content'::text), ('file'::text)) AS kinds(fact_kind)",
 		} {
 			if !strings.Contains(cteBody, want) {
-				t.Fatalf("argocd config %s config_repo_generations CTE missing %q:\n%s", name, want, cteBody)
+				t.Fatalf("argocd config %s CTE missing %q:\n%s", name, want, cteBody)
 			}
 		}
 		for _, forbid := range []string{
 			"fact_records",
 			"LEFT JOIN ingestion_scopes",
+			"DISTINCT ON (generation.scope_id)",
 			"scope.scope_kind NOT IN",
 			"'" + string(scope.KindAccount) + "'",
 		} {
 			if strings.Contains(cteBody, forbid) {
-				t.Fatalf("argocd config %s config_repo_generations CTE must not contain %q:\n%s", name, forbid, cteBody)
+				t.Fatalf("argocd config %s CTE must not contain %q:\n%s", name, forbid, cteBody)
 			}
 		}
 	}
