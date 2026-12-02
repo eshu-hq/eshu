@@ -24,7 +24,14 @@ const (
 	DefaultWorkers                = 4
 	DefaultBackfillScopesPerCycle = 10
 	DefaultMaxLinksPerScope       = 16
-	orphanScopesPerCycle          = 100
+	// DefaultOrphanSafetyInterval bounds how often the low-frequency orphan
+	// safety sweep runs. Migration 400's AFTER DELETE trigger cleans deleted
+	// scopes atomically whenever their cursor is unlocked, so steady-state
+	// cycles issue zero orphanScopesQuery polls; this safety sweep runs only
+	// every 15 minutes to reap any race-window orphan whose cursor was held
+	// by an in-flight LinkWriter when the scope was deleted (#11937).
+	DefaultOrphanSafetyInterval = 15 * time.Minute
+	orphanScopesPerCycle        = 100
 	// orphanProbeInterval bounds how often the orphan probe runs. The probe
 	// scans the link, activation and bucket-count tables (about 100 ms at
 	// 25,000 links) and busy cycles follow each other at once, so it is
@@ -66,6 +73,18 @@ type Config struct {
 	// MaxAttempts is the counting-failure limit before an activation becomes
 	// a link_poisoned break (store.DefaultMaxAttempts when below 1).
 	MaxAttempts int
+	// OrphanSafetyInterval bounds how often the low-frequency safety sweep
+	// runs to reap race-window orphans skipped by migration 400's non-blocking
+	// SKIP LOCKED trigger. Non-positive values use DefaultOrphanSafetyInterval
+	// so the safety sweep cannot be disabled.
+	OrphanSafetyInterval time.Duration
+}
+
+func (c Config) orphanSafetyInterval() time.Duration {
+	if c.OrphanSafetyInterval <= 0 {
+		return DefaultOrphanSafetyInterval
+	}
+	return c.OrphanSafetyInterval
 }
 
 func (c Config) pollInterval() time.Duration {
@@ -112,9 +131,11 @@ type CycleResult struct {
 }
 
 // Runner is the changed_since_link reducer domain. Each cycle journals
-// activations, removes the ledger rows of deleted scopes, links each backlog
-// scope with at most Workers scopes at once, and samples the backlog and
-// state-table gauges. The store's per-scope cursor row is the writer fence
+// activations, links each backlog scope with at most Workers scopes at once,
+// and samples the backlog and state-table gauges. Scope deletion cleanup is
+// enforced atomically by the ingestion_scopes_changed_since_cleanup AFTER
+// DELETE trigger (migration 400, #11937), so steady-state cycles issue zero
+// orphan anti-join polls. The store's per-scope cursor row is the writer fence
 // and its advisory slots bound concurrent full links database-wide, so any
 // number of runners (replicas) may run.
 type Runner struct {
@@ -127,6 +148,9 @@ type Runner struct {
 	// a wrong classifier here to prove the gates see it (G16b).
 	Classify func(error) *store.FailureError
 
+	// Now supplies the clock for low-frequency safety checks; nil uses time.Now.
+	Now func() time.Time
+
 	Tracer      trace.Tracer
 	Instruments *telemetry.Instruments
 	Logger      *slog.Logger
@@ -134,6 +158,11 @@ type Runner struct {
 	// lastOrphanProbe is when recordGauges last ran the orphan probe. Only
 	// the goroutine running cycles touches it.
 	lastOrphanProbe time.Time
+	// lastOrphanSweep tracks the last low-frequency orphan safety sweep
+	// (#11937). Seeded on the first RunOnce so steady-state startup and normal
+	// cycles issue zero orphanScopesQuery polls until OrphanSafetyInterval
+	// elapses. Only the goroutine running cycles touches it.
+	lastOrphanSweep time.Time
 	// journalSkips counts the journal passes skipped in a row, since
 	// journalSkipSince; lastJournalSkipLog is when that streak last logged.
 	// Only the goroutine running cycles touches them (observeJournalPass).
@@ -169,7 +198,10 @@ func (r *Runner) Run(ctx context.Context) error {
 	}
 }
 
-// RunOnce runs one cycle: journal, orphan cleanup, the backlog, the gauges.
+// RunOnce runs one cycle: journal, the backlog, the gauges. Scope-deletion
+// ledger cleanup runs atomically in Postgres via the AFTER DELETE trigger on
+// ingestion_scopes (migration 400, #11937), so steady-state cycles never run
+// the periodic orphanScopesQuery anti-join poll.
 func (r *Runner) RunOnce(ctx context.Context) (CycleResult, error) {
 	if err := r.validate(); err != nil {
 		return CycleResult{}, err
@@ -188,7 +220,7 @@ func (r *Runner) RunOnce(ctx context.Context) (CycleResult, error) {
 	}
 	result.Journal = journal
 	r.observeJournalPass(ctx, journal)
-	result.Orphans = r.deleteOrphans(ctx)
+	result.Orphans = r.maybeDeleteOrphans(ctx)
 
 	scopes, err := r.Journal.BacklogScopes(ctx, r.Config.workers()*8)
 	if err != nil {
@@ -275,7 +307,17 @@ func CountingFailure(err error) *store.FailureError {
 	return nil
 }
 
-func (r *Runner) deleteOrphans(ctx context.Context) int {
+func (r *Runner) maybeDeleteOrphans(ctx context.Context) int {
+	interval := r.Config.orphanSafetyInterval()
+	now := r.now()
+	if r.lastOrphanSweep.IsZero() {
+		r.lastOrphanSweep = now
+		return 0
+	}
+	if now.Sub(r.lastOrphanSweep) < interval {
+		return 0
+	}
+	r.lastOrphanSweep = now
 	orphans, err := r.Journal.OrphanScopes(ctx, orphanScopesPerCycle)
 	if err != nil {
 		r.logReadError(ctx, "changed-since orphan scan failed", err)
@@ -293,6 +335,13 @@ func (r *Runner) deleteOrphans(ctx context.Context) int {
 		}
 	}
 	return deleted
+}
+
+func (r *Runner) now() time.Time {
+	if r.Now != nil {
+		return r.Now().UTC()
+	}
+	return time.Now().UTC()
 }
 
 func (r *Runner) validate() error {

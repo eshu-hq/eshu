@@ -1150,3 +1150,8 @@ tests:
     class: dedicated_ci
     reason: "#11937: reducer-contention enrolled TestGenerationRetentionRowCountCacheVolatileMutatorsParityLive and TestGenerationRetentionRowCountCachePruneAndTriggerContentionLive in .github/workflows/reducer-contention-gate.yml; live PG18 -race contention and mutator parity proofs for volatile table mutations and out-of-band cache fill with concurrent predrain/search-index Invalidate and reverse-ordered scope_generations DELETE (zero 55P03/40P01)"
     runner: reducer-contention
+  - file: go/internal/storage/postgres/changed_since_11937_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11937 Part 2: reducer-contention enrolled TestChangedSinceScopeDeleteTriggerAndZeroLockContentionLive and TestChangedSinceSameScopeLinkJournalDeleteContentionLive in .github/workflows/reducer-contention-gate.yml; live PG18 -race proofs of migration 400 non-blocking SKIP LOCKED AFTER DELETE trigger on ingestion_scopes with zero foreign keys (#7115), zero blocking stalls against LinkWriter (#7127), and zero deadlocks/orphans under concurrent LinkNext + JournalStore + DELETE races"
+    runner: reducer-contention

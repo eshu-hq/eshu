@@ -324,14 +324,22 @@ func TestRetentionRacesLinkWriter(t *testing.T) {
 // raceOffset is the start delay of race i's later side.
 func raceOffset(i int) time.Duration { return time.Duration((i/2)%8) * 2 * time.Millisecond }
 
-// seedOrphanScope links a chain on scopeID and then deletes its
-// ingestion_scopes row (cascading its generations), leaving ledger rows the
-// sweeper's orphan purge owns.
-func (l *ledgerDB) seedOrphanScope(t *testing.T, w *linksfreshnessstore.LinkWriter, scopeID string, gens []string) {
+// seedOrphanScope seeds synthetic orphan ledger rows without an ingestion_scopes
+// row (migration 400 cleans normal scope deletes atomically, #11937).
+func (l *ledgerDB) seedOrphanScope(t *testing.T, _ *linksfreshnessstore.LinkWriter, scopeID string, gens []string) {
 	t.Helper()
-	l.linkChain(t, w, scopeID, gens, time.Now().UTC())
-	l.exec(t, `DELETE FROM fact_records WHERE scope_id = $1`, scopeID)
-	l.exec(t, `DELETE FROM ingestion_scopes WHERE scope_id = $1`, scopeID)
+	l.exec(t, `INSERT INTO changed_since_scope_cursor (scope_id, state_generation_id, state_activation_seq, digest_version, updated_at) VALUES ($1, $2, 1, 1, now())`, scopeID, gens[len(gens)-1])
+	for i, gen := range gens {
+		prior := ""
+		if i > 0 {
+			prior = gens[i-1]
+		}
+		l.exec(t, `INSERT INTO changed_since_activations (scope_id, generation_id, prior_generation_id, source, activated_at) VALUES ($1, $2, NULLIF($3, ''), 'sweeper', now())`, scopeID, gen, prior)
+		l.exec(t, `INSERT INTO changed_since_links (scope_id, generation_id, prior_generation_id, link_kind, digest_version, delta_rows, files_keys, content_entities_keys, facts_keys, computed_at) VALUES ($1, $2, $3, 'root', 1, 1, 1, 0, 0, now())`, scopeID, gen, prior)
+		l.exec(t, `INSERT INTO changed_since_link_deltas (scope_id, generation_id, prior_generation_id, fact_category, classification, stable_fact_key, current_tombstoned) VALUES ($1, $2, $3, 'files', 'added', 'file:orphan', FALSE)`, scopeID, gen, prior)
+		l.exec(t, `INSERT INTO changed_since_link_bucket_counts (scope_id, generation_id, prior_generation_id, fact_category, classification, key_count) VALUES ($1, $2, $3, 'files', 'added', 1)`, scopeID, gen, prior)
+	}
+	l.exec(t, `INSERT INTO changed_since_key_state (scope_id, fact_category, stable_fact_key, fact_kind, state) VALUES ($1, 'files', 'file:orphan', 'file', '\x01'::bytea)`, scopeID)
 }
 
 // TestRetentionAndOrphanPurgeDoNotBlock proves retention and the orphan-scope

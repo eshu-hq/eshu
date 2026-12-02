@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+
+	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+)
+
+// TestChangedSinceScopeDeleteTriggerAndZeroLockContentionLive proves on live
+// Postgres 18 that migration 400's AFTER DELETE statement trigger removes rows
+// across all six changed_since_* ledger tables atomically, adds zero foreign
+// keys to ingestion_scopes (#7115), and runs race-free under concurrent load.
+func TestChangedSinceScopeDeleteTriggerAndZeroLockContentionLive(t *testing.T) {
+	database, ctx := openGenerationRetentionMigratedSchema(t)
+	ledgerTables := []string{
+		"changed_since_link_deltas",
+		"changed_since_link_bucket_counts",
+		"changed_since_links",
+		"changed_since_key_state",
+		"changed_since_activations",
+		"changed_since_scope_cursor",
+	}
+
+	// Gate G13 / #7115: zero foreign keys from any changed_since_* table.
+	if fkCount := mustQueryIntChangedSince(t, ctx, database, `
+SELECT count(*) FROM pg_constraint con
+JOIN pg_class rel ON rel.oid = con.conrelid
+JOIN pg_namespace ns ON ns.oid = rel.relnamespace AND ns.nspname = current_schema()
+WHERE con.contype = 'f' AND rel.relname = ANY($1::text[])`, ledgerTables); fkCount != 0 {
+		t.Fatalf("changed_since_* tables carry %d foreign keys, want 0 (#7115)", fkCount)
+	}
+
+	for i := range 12 {
+		scopeID, genID := fmt.Sprintf("cs-live-%02d", i), fmt.Sprintf("cs-gen-%02d", i)
+		execSQL(t, ctx, database, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload) VALUES ($1, 'repository', 'git', $1, 'git', $1, now(), now(), 'active', '{}'::jsonb)`, scopeID)
+		execSQL(t, ctx, database, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at) VALUES ($1, $2, 'snapshot', now(), now(), 'active', now())`, genID, scopeID)
+		execSQL(t, ctx, database, `UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = $2`, genID, scopeID)
+		execSQL(t, ctx, database, `INSERT INTO changed_since_scope_cursor (scope_id, state_generation_id, state_activation_seq, digest_version, updated_at) VALUES ($1, $2, 1, 1, now())`, scopeID, genID)
+		execSQL(t, ctx, database, `INSERT INTO changed_since_activations (scope_id, generation_id, source, activated_at) VALUES ($1, $2, 'ack', now())`, scopeID, genID)
+		execSQL(t, ctx, database, `INSERT INTO changed_since_key_state (scope_id, fact_category, stable_fact_key, fact_kind, state) VALUES ($1, 'files', 'k1', 'file', '\x01'::bytea)`, scopeID)
+		execSQL(t, ctx, database, `INSERT INTO changed_since_links (scope_id, generation_id, prior_generation_id, link_kind, digest_version, delta_rows, files_keys, content_entities_keys, facts_keys, computed_at) VALUES ($1, $2, '', 'root', 1, 1, 1, 0, 0, now())`, scopeID, genID)
+		execSQL(t, ctx, database, `INSERT INTO changed_since_link_deltas (scope_id, generation_id, prior_generation_id, fact_category, classification, stable_fact_key, current_tombstoned) VALUES ($1, $2, '', 'files', 'added', 'k1', FALSE)`, scopeID, genID)
+		execSQL(t, ctx, database, `INSERT INTO changed_since_link_bucket_counts (scope_id, generation_id, prior_generation_id, fact_category, classification, key_count) VALUES ($1, $2, '', 'files', 'added', 1)`, scopeID, genID)
+	}
+
+	execSQL(t, ctx, database, `DELETE FROM ingestion_scopes WHERE scope_id = 'cs-live-00'`)
+	execSQL(t, ctx, database, `DELETE FROM ingestion_scopes WHERE scope_id IN ('cs-live-01', 'cs-live-02', 'cs-live-03')`)
+
+	journal := linksfreshnessstore.NewJournalStore(SQLDB{DB: database})
+	if orphans, err := journal.OrphanScopes(ctx, 100); err != nil || len(orphans) != 0 {
+		t.Fatalf("OrphanScopes after triggered deletes = %v, %v; want empty", orphans, err)
+	}
+	for _, tbl := range ledgerTables {
+		if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM `+tbl+` WHERE scope_id IN ('cs-live-00','cs-live-01','cs-live-02','cs-live-03')`); n != 0 {
+			t.Fatalf("%s retained %d rows for deleted scopes", tbl, n)
+		}
+		if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM `+tbl+` WHERE scope_id LIKE 'cs-live-%'`); n != 8 {
+			t.Fatalf("%s has %d rows for surviving scopes, want 8", tbl, n)
+		}
+	}
+
+	// Concurrency proof (-race): update surviving scopes while writing ledger rows and deleting disjoint scopes.
+	var wg sync.WaitGroup
+	errCh := make(chan error, 16)
+	for worker := range 4 {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			target := fmt.Sprintf("cs-live-%02d", 4+id)
+			for step := range 20 {
+				if _, err := database.ExecContext(ctx,
+					`UPDATE ingestion_scopes SET payload = jsonb_build_object('tick', $2::int) WHERE scope_id = $1`,
+					target, step); err != nil {
+					errCh <- fmt.Errorf("update scope %s: %w", target, err)
+					return
+				}
+				if _, err := database.ExecContext(ctx,
+					`INSERT INTO changed_since_key_state (scope_id, fact_category, stable_fact_key, fact_kind, state) VALUES ($1, 'files', $2, 'file', '\x02'::bytea) ON CONFLICT (scope_id, fact_category, stable_fact_key) DO UPDATE SET state = EXCLUDED.state`,
+					target, fmt.Sprintf("k-%d", step)); err != nil {
+					errCh <- fmt.Errorf("upsert key_state %s: %w", target, err)
+					return
+				}
+			}
+		}(worker)
+	}
+	for delIdx := 8; delIdx < 12; delIdx++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			if _, err := database.ExecContext(ctx, `DELETE FROM ingestion_scopes WHERE scope_id = $1`,
+				fmt.Sprintf("cs-live-%02d", idx)); err != nil {
+				errCh <- fmt.Errorf("delete scope %d: %w", idx, err)
+			}
+		}(delIdx)
+	}
+	wg.Wait()
+	close(errCh)
+	for e := range errCh {
+		t.Fatal(e)
+	}
+	if orphans, err := journal.OrphanScopes(ctx, 100); err != nil || len(orphans) != 0 {
+		t.Fatalf("OrphanScopes after concurrent race = %v, %v; want empty", orphans, err)
+	}
+}
+
+// TestChangedSinceSameScopeLinkJournalDeleteContentionLive proves F3 on live
+// Postgres 18 under -race:
+//  1. DELETE FROM ingestion_scopes on a scope whose cursor is actively locked
+//     by an in-flight LinkWriter returns immediately (zero blocking stall), and
+//     the safety sweep reaps the skipped orphan once the link releases its lock.
+//  2. Racing LinkWriter.LinkNext, JournalStore.Journal, and DELETE FROM
+//     ingestion_scopes on the SAME scopes suffers zero 40P01 deadlocks, zero
+//     blocking stalls, and leaves zero orphans across all six changed_since_*
+//     tables after one safety sweep.
+func TestChangedSinceSameScopeLinkJournalDeleteContentionLive(t *testing.T) {
+	database, ctx := openGenerationRetentionMigratedSchema(t)
+	database.SetMaxOpenConns(16)
+	now := time.Now().UTC()
+
+	ledgerTables := []string{
+		"changed_since_link_deltas",
+		"changed_since_link_bucket_counts",
+		"changed_since_links",
+		"changed_since_key_state",
+		"changed_since_activations",
+		"changed_since_scope_cursor",
+	}
+
+	seedActiveScope := func(scopeID, genID string) {
+		execSQL(t, ctx, database, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload) VALUES ($1, 'repository', 'git', $1, 'git', $1, $2, $2, 'active', '{}'::jsonb)`, scopeID, now)
+		execSQL(t, ctx, database, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at) VALUES ($1, $2, 'snapshot', $3, $3, 'active', $3)`, genID, scopeID, now)
+		execSQL(t, ctx, database, `UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = $2`, genID, scopeID)
+		execSQL(t, ctx, database, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload) VALUES ($1 || '-f', $2, $1, 'file', 'f1', 'git', 'f1', $3, $3, jsonb_build_object('repo_id', $2::text, 'relative_path', 'a.go'))`, genID, scopeID, now)
+	}
+
+	journal := linksfreshnessstore.NewJournalStore(SQLDB{DB: database})
+	writer := linksfreshnessstore.NewLinkWriter(SQLDB{DB: database})
+
+	// Part 1: Held cursor lock makes migration 400 SKIP LOCKED without stalling;
+	// safety sweep reaps the skipped orphan once the cursor lock releases.
+	seedActiveScope("cs-busy", "cs-busy-g1")
+	if _, err := journal.Journal(ctx, 10); err != nil {
+		t.Fatalf("Journal(cs-busy): %v", err)
+	}
+	if _, err := writer.LinkNext(ctx, "cs-busy"); err != nil {
+		t.Fatalf("LinkNext(cs-busy): %v", err)
+	}
+
+	holderTx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin cursor holder: %v", err)
+	}
+	if _, err := holderTx.ExecContext(ctx, `SELECT 1 FROM changed_since_scope_cursor WHERE scope_id = 'cs-busy' FOR UPDATE`); err != nil {
+		_ = holderTx.Rollback()
+		t.Fatalf("lock cursor: %v", err)
+	}
+
+	delTx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		_ = holderTx.Rollback()
+		t.Fatalf("begin delete tx: %v", err)
+	}
+	if _, err := delTx.ExecContext(ctx, `SELECT set_config('lock_timeout', '500ms', true)`); err != nil {
+		_ = delTx.Rollback()
+		_ = holderTx.Rollback()
+		t.Fatalf("set lock_timeout: %v", err)
+	}
+	delStart := time.Now()
+	if _, err := delTx.ExecContext(ctx, `DELETE FROM ingestion_scopes WHERE scope_id = 'cs-busy'`); err != nil {
+		_ = delTx.Rollback()
+		_ = holderTx.Rollback()
+		t.Fatalf("DELETE ingestion_scopes while cursor locked stalled or failed: %v", err)
+	}
+	if err := delTx.Commit(); err != nil {
+		_ = holderTx.Rollback()
+		t.Fatalf("commit delete tx: %v", err)
+	}
+	if elapsed := time.Since(delStart); elapsed >= 300*time.Millisecond {
+		_ = holderTx.Rollback()
+		t.Fatalf("DELETE ingestion_scopes took %s under held cursor lock, want non-blocking", elapsed)
+	}
+	// While holderTx still holds the cursor, cs-busy appears as an orphan and DeleteOrphanScope skips it.
+	if deleted, err := journal.DeleteOrphanScope(ctx, "cs-busy"); err != nil || deleted {
+		_ = holderTx.Rollback()
+		t.Fatalf("DeleteOrphanScope while cursor held = (%v, %v), want (false, nil)", deleted, err)
+	}
+	_ = holderTx.Rollback()
+
+	// Safety sweep reaps cs-busy once the cursor lock releases.
+	orphans, err := journal.OrphanScopes(ctx, 100)
+	if err != nil || len(orphans) != 1 || orphans[0] != "cs-busy" {
+		t.Fatalf("OrphanScopes after skipped busy delete = %v, %v; want [cs-busy]", orphans, err)
+	}
+	if deleted, err := journal.DeleteOrphanScope(ctx, "cs-busy"); err != nil || !deleted {
+		t.Fatalf("DeleteOrphanScope after cursor release = (%v, %v), want (true, nil)", deleted, err)
+	}
+	for _, tbl := range ledgerTables {
+		if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM `+tbl+` WHERE scope_id = 'cs-busy'`); n != 0 {
+			t.Fatalf("%s retained %d rows for cs-busy after safety sweep", tbl, n)
+		}
+	}
+
+	// Part 2: Concurrent SAME-SCOPE race of LinkWriter.LinkNext + JournalStore.Journal + DELETE FROM ingestion_scopes.
+	const scopeCount = 12
+	scopes := make([]string, scopeCount)
+	for i := range scopeCount {
+		s := fmt.Sprintf("cs-race-%02d", i)
+		scopes[i] = s
+		seedActiveScope(s, fmt.Sprintf("cs-race-g-%02d", i))
+	}
+
+	var wg sync.WaitGroup
+	var deadlocks, deleteStalls atomic.Int64
+	start := make(chan struct{})
+	errCh := make(chan error, 64)
+
+	// LinkWriter workers racing on the SAME scopes being deleted.
+	for w := range 4 {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			<-start
+			for step := range 12 {
+				scopeID := scopes[(worker*3+step)%scopeCount]
+				if _, err := writer.LinkNext(ctx, scopeID); err != nil {
+					if isPGCodeChangedSince(err, "40P01") {
+						deadlocks.Add(1)
+						errCh <- fmt.Errorf("LinkNext(%s) deadlock: %w", scopeID, err)
+						return
+					}
+				}
+			}
+		}(w)
+	}
+
+	// JournalStore workers racing on the SAME scopes being deleted.
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			for range 10 {
+				if _, err := journal.Journal(ctx, 12); err != nil {
+					if isPGCodeChangedSince(err, "40P01") {
+						deadlocks.Add(1)
+						errCh <- fmt.Errorf("Journal deadlock: %w", err)
+						return
+					}
+				}
+			}
+		}()
+	}
+
+	// Scope deleters deleting all 12 scopes concurrently with bounded lock_timeout.
+	for _, scopeID := range scopes {
+		wg.Add(1)
+		go func(sid string) {
+			defer wg.Done()
+			<-start
+			tx, err := database.BeginTx(ctx, nil)
+			if err != nil {
+				errCh <- err
+				return
+			}
+			defer func() { _ = tx.Rollback() }()
+			if _, err := tx.ExecContext(ctx, `SELECT set_config('lock_timeout', '500ms', true)`); err != nil {
+				errCh <- err
+				return
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM ingestion_scopes WHERE scope_id = $1`, sid); err != nil {
+				if isPGCodeChangedSince(err, "40P01") {
+					deadlocks.Add(1)
+				}
+				if isPGCodeChangedSince(err, "55P03") {
+					deleteStalls.Add(1)
+				}
+				errCh <- fmt.Errorf("DELETE ingestion_scopes(%s): %w", sid, err)
+				return
+			}
+			if err := tx.Commit(); err != nil {
+				errCh <- err
+			}
+		}(scopeID)
+	}
+
+	close(start)
+	wg.Wait()
+	close(errCh)
+	for e := range errCh {
+		t.Fatal(e)
+	}
+	if deadlocks.Load() != 0 || deleteStalls.Load() != 0 {
+		t.Fatalf("same-scope race errors: deadlocks=%d deleteStalls=%d, want 0/0", deadlocks.Load(), deleteStalls.Load())
+	}
+
+	// Any race-window orphan skipped while a LinkWriter held its cursor is reaped cleanly by one safety sweep.
+	remainingOrphans, err := journal.OrphanScopes(ctx, 100)
+	if err != nil {
+		t.Fatalf("OrphanScopes after same-scope race: %v", err)
+	}
+	for _, sid := range remainingOrphans {
+		if deleted, err := journal.DeleteOrphanScope(ctx, sid); err != nil || !deleted {
+			t.Fatalf("DeleteOrphanScope(%s) = (%v, %v), want (true, nil)", sid, deleted, err)
+		}
+	}
+	for _, tbl := range ledgerTables {
+		if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM `+tbl+` WHERE scope_id LIKE 'cs-race-%'`); n != 0 {
+			t.Fatalf("%s retained %d orphan rows after safety sweep, want 0", tbl, n)
+		}
+	}
+}
+
+func mustQueryIntChangedSince(t *testing.T, ctx context.Context, db *sql.DB, query string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+		t.Fatalf("query int (%s): %v", query, err)
+	}
+	return n
+}
+
+func isPGCodeChangedSince(err error, code string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == code
+}

@@ -166,13 +166,17 @@ ON CONFLICT (scope_id, generation_id) DO NOTHING
 
 // createCursorsQuery creates the cursor row of every journaled scope that has
 // none, in the journal pass's short transaction, never in a link transaction.
+// The plain EXISTS check on ingestion_scopes (zero foreign keys, preserving
+// #7115) prevents racing scope deletions from leaving a freshly inserted
+// orphan cursor row behind (#11937).
 //
 // $1 digest_version, $2 updated_at.
 const createCursorsQuery = `
 INSERT INTO changed_since_scope_cursor (scope_id, state_generation_id, state_activation_seq, digest_version, updated_at)
 SELECT DISTINCT journal.scope_id, NULL::text, 0::bigint, $1::smallint, $2::timestamptz
 FROM changed_since_activations AS journal
-WHERE NOT EXISTS (SELECT 1 FROM changed_since_scope_cursor AS cursor WHERE cursor.scope_id = journal.scope_id)
+WHERE EXISTS (SELECT 1 FROM ingestion_scopes AS scope WHERE scope.scope_id = journal.scope_id)
+  AND NOT EXISTS (SELECT 1 FROM changed_since_scope_cursor AS cursor WHERE cursor.scope_id = journal.scope_id)
 ON CONFLICT (scope_id) DO NOTHING
 `
 

@@ -329,8 +329,11 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	"drop_fact_records_supply_chain_impact_advisory_lookup_idx",
 	"drop_fact_records_supply_chain_impact_group_members_idx",
 	"drop_fact_records_sci_foreign_member_tokens_v4_idx",
-	// Migrations 400-401 are reserved for the #11937 Part 2 changed_since orphan
-	// cleanup PR.
+	// Migrations 400-401 (#11937 Part 2) replace the changed_since orphan
+	// anti-join poll with an AFTER DELETE statement trigger on ingestion_scopes
+	// and a one-shot cleanup of pre-existing orphans.
+	"changed_since_scope_delete_cleanup",
+	"changed_since_orphan_cleanup",
 	// Migrations 402-403 (#11937) add the per-generation retention row count
 	// cache table and its scope_generations AFTER DELETE cleanup trigger.
 	"generation_retention_row_count_cache",

@@ -632,8 +632,11 @@ var migrationShippedChecksums = map[string]string{
 	"397_drop_fact_records_supply_chain_impact_advisory_lookup_idx.sql":   "418aa61a2b54d54bd65762d2ab7c0470507c90d596b1c5d2cf298c08c78fa16e",
 	"398_drop_fact_records_supply_chain_impact_group_members_idx.sql":     "8ed8008f6db803c2ad40471bc6210ec64e9755848ecfe7a6cfa4c7e39b8afd4e",
 	"399_drop_fact_records_sci_foreign_member_tokens_v4_idx.sql":          "4551e8dcec54547edfa7b5dfe7926c7e409f9f456029b4ec8d52710f1bd1cb5f",
-	// #11937: per-generation retention row count cache + atomic delete cleanup trigger
-	// (400-401 reserved for #11937 Part 2 changed_since orphan cleanup PR).
+	// #11937 Part 2: trigger-driven changed_since_* scope-delete cleanup +
+	// one-shot orphan cleanup (separated per #7961 lock-shape gate).
+	"400_changed_since_scope_delete_cleanup.sql": "2821370a0b2492050c26327852df02ae979d88d921503bfec7edf114821c68bb",
+	"401_changed_since_orphan_cleanup.sql":       "c46a7079973cc8726772c220d7eb24047b6556674448f16368787d27f37092f3",
+	// #11937: per-generation retention row count cache + atomic delete cleanup trigger.
 	"402_generation_retention_row_count_cache.sql":                 "a5475484963239553adecd95dda7bae8cf6dd4cc2a15c31a6e56b605c0b4dc90",
 	"403_generation_retention_row_count_cache_cleanup_trigger.sql": "a2aa9eb1dc9e580f3a2429a77b865cd06eedba383ca4116d2a17c9ed379fd10c",
 	// #11938: nullable committed_lsn pg_lsn on scope_generations for LSN-fenced
