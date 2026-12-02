@@ -9,11 +9,16 @@
 // migrations cannot disagree.
 //
 // The catalog replaces one statement that walked every active generation's
-// facts on every 500-row page. Each branch reads fact_records only through a
-// key-leading or kind-partial anchor in a MATERIALIZED candidate CTE, applies
-// the pre-#8880 active-generation join once per distinct (scope, generation)
-// pair, and returns (fact_id, fact_kind). The loader dedupes and orders the
-// IDs in Go and fetches payloads by primary key.
+// facts on every 500-row page. Every anchored branch reads fact_records only
+// through a key-leading or kind-partial anchor in a MATERIALIZED candidate
+// CTE, applies the pre-#8880 active-generation join once per distinct (scope,
+// generation) pair, and returns (fact_id, fact_kind). The sole exception is
+// file_repo_id (#11990), which runs a recursive loose index scan (repo_scopes)
+// over fact_records_jsts_reachability_repo_file_idx, resolves active
+// generations in a MATERIALIZED active_pairs CTE, and probes all three leading
+// columns (payload->>'repo_id', scope_id, generation_id) to skip retained
+// superseded generations. The loader dedupes and orders the IDs in Go and
+// fetches payloads by primary key.
 //
 // Kinds are classed by the #8880 census (Kinds): growth kinds get one key
 // probe per contract-carried key, with every other key cell routed to the
