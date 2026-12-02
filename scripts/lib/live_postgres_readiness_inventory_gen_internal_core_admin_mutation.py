@@ -19,6 +19,9 @@ TABLE = {
         "go/internal/core/admin/mutation/dead_letter_live_test.go": (
             "TestDeadLetterLeastPrivilegeLive",
         ),
+        "go/internal/core/admin/mutation/probe_function_live_test.go": (
+            "TestSchemaProbeFunctionRowLive",
+        ),
         "go/internal/core/admin/mutation/probe_live_test.go": (
             "TestSchemaProbeLive",
         ),
