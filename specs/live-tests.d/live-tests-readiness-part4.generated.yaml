@@ -194,6 +194,11 @@ tests:
     class: postgres_ci
     reason: "#9975 disposable PostgreSQL proof that migration 279 sets both fact_records autovacuum scale factors in pg_class.reloptions as a catalog-only change (same relation file, no rewrite), and that a ledger-less replay of the statement is a no-op"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/impact/file_repo_id_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11990 disposable PostgreSQL 18 proof that file_repo_id recursive loose index scan plus active-generation 3-column index probe matches legacy anchored file_repo_id with 0/0 symmetric EXCEPT ALL for both standard and ProtectedStaticBranches variants across multi-generation, multi-scope, tombstone, non-JS/TS, inactive, and image://derived scopes, and plans exclusively on fact_records_jsts_reachability_repo_file_idx under both force_custom_plan and force_generic_plan"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/gap_admitted_anchor_index_live_test.go
     tag: ~
     class: postgres_ci

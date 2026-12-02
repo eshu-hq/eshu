@@ -12,11 +12,20 @@
 
 - Keep the package a leaf: it renders SQL and runs none. Never import the
   parent `postgres` package.
-- Every statement reads `fact_records` only inside the MATERIALIZED
+- Every anchored statement reads `fact_records` only inside the MATERIALIZED
   `candidate` CTE, through its anchor. Do not inline the active-generation
   join into it: the planner misestimates that two-column join at one row and
   walks every active scope (ledger 8880-fixture-inlined-join-scope-walk-buffers:
-  55,127 buffers for 80 rows).
+  55,127 buffers for 80 rows). `file_repo_id` (#11990) is the sole exception:
+  it runs a recursive loose index scan (`repo_scopes`) over
+  `fact_records_jsts_reachability_repo_file_idx` to enumerate distinct
+  `scope_id`s per `repo_id`, resolves each scope's single active generation in
+  a MATERIALIZED `active_pairs` CTE, and probes the same index on all three
+  leading columns (`payload->>'repo_id'`, `scope_id`, `generation_id`) so
+  retained superseded generations are never scanned.
+- `ProtectedStaticBranches()` must apply `scope.scope_id NOT LIKE 'image://derived/%'`
+  to `file_repo_id` inside `active_pairs` via `fileRepoID(true)` rather than
+  string-replacing the first `WHERE` clause (which belongs to the `repos` CTE).
 - A key probe's literal kind list must equal or be a subset of its anchor's
   predicate list (`TestBranchKindsAreProvableByAnchors`).
 - The guard statement and the JS/TS file branches repeat their index
