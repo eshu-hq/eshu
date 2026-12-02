@@ -68,7 +68,7 @@ class ScheduledMatrixTest(unittest.TestCase):
         self.assertEqual(MODULE.root_storage_groups(blocks["scheduled-bulk"]), [])
         seeded = dict(blocks)
         seeded["scheduled-bulk"] = blocks["scheduled-bulk"] + (
-            "          go test -json -race -p=1 -count=1 -timeout=6m "
+            "          go test -json -race -count=1 -timeout=6m "
             "./internal/storage/postgres -run '^(TestSeeded)$' "
             "| tee \"${RUNNER_TEMP}/seeded.jsonl\"\n")
         with self.assertRaisesRegex(ValueError, "root storage -race build"):
@@ -112,6 +112,60 @@ class ScheduledMatrixTest(unittest.TestCase):
             with self.subTest(job=job):
                 self.assertEqual(WORKFLOW_CONTRACT.JOB_TIMEOUTS[job], "40")
                 self.assertIn("    timeout-minutes: 40\n", blocks[job])
+
+    def test_single_package_steps_reject_p1_build_serialization(self) -> None:
+        """#12005: single-package go test steps must not pass -p=1.
+
+        Passing -p=1 to a single-package go test invocation does not change
+        test-level parallelism (-parallel controls that) and serializes cold
+        -race/cgo compilation to 1 core instead of GOMAXPROCS.
+        """
+        workflow = (ROOT / MODULE.WORKFLOW).read_text()
+        expanded = MODULE.expand_actions(workflow, ROOT)
+        self.assertNotIn("-p=1", expanded)
+        blocks = MODULE.job_blocks(expanded)
+        claim_step = next(
+            step
+            for step in re.split(r"(?m)^      - name:", blocks["scheduled-storage"])
+            if "--group claim" in step
+        )
+        WORKFLOW_CONTRACT.verify_proof_step_exact(
+            "claim", claim_step, "./internal/storage/postgres", "6m", "",
+            MODULE.DSNS, MODULE.DATABASES, MODULE.ADMIN_ENVS,
+        )
+        seeded_claim = claim_step.replace(
+            "go test -json -race -count=1",
+            "go test -json -race -p=1 -count=1",
+            1,
+        )
+        self.assertNotEqual(seeded_claim, claim_step)
+        with self.assertRaisesRegex(ValueError, "non-fail-closed proof step command body"):
+            WORKFLOW_CONTRACT.verify_proof_step_exact(
+                "claim", seeded_claim, "./internal/storage/postgres", "6m", "",
+                MODULE.DSNS, MODULE.DATABASES, MODULE.ADMIN_ENVS,
+            )
+        scale_step = next(
+            step
+            for step in re.split(r"(?m)^      - name:", blocks["scheduled-freshness-scale"])
+            if "--group freshness_links_scale" in step
+        )
+        WORKFLOW_CONTRACT.verify_proof_step_exact(
+            "freshness_links_scale", scale_step,
+            "./internal/storage/postgres/freshness/links", "30m", "",
+            MODULE.DSNS, MODULE.DATABASES, MODULE.ADMIN_ENVS,
+        )
+        seeded_preamble = scale_step.replace(
+            "ESHU_RETENTION_TIMING_MODE=build go test -race -count=1",
+            "ESHU_RETENTION_TIMING_MODE=build go test -race -p=1 -count=1",
+            1,
+        )
+        self.assertNotEqual(seeded_preamble, scale_step)
+        with self.assertRaisesRegex(ValueError, "non-fail-closed proof step command body"):
+            WORKFLOW_CONTRACT.verify_proof_step_exact(
+                "freshness_links_scale", seeded_preamble,
+                "./internal/storage/postgres/freshness/links", "30m", "",
+                MODULE.DSNS, MODULE.DATABASES, MODULE.ADMIN_ENVS,
+            )
 
 
 if __name__ == "__main__":

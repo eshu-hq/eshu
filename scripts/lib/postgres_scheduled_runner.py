@@ -128,7 +128,7 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
         )
         pattern = re.compile(
             r"(?m)^\s*" + re.escape(selector_line) + r"\n\s*"
-            r"go test -json -race -p=1 -count=1 -timeout="
+            r"go test -json -race -count=1 -timeout="
             + timeout + " "
             + re.escape(package_path)
             + r' -run "\$\{selector\}"' + re.escape(arguments)
@@ -186,7 +186,7 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
                     'ESHU_CHANGED_SINCE_LINK_SCALE_VALID_ROUNDS: "1"',
                     'ESHU_CHANGED_SINCE_LINK_SCALE_DEADLINE: "30m"',
                     'ESHU_CHANGED_SINCE_LINK_SCALE_PROOF: "p3"',
-                    "ESHU_RETENTION_TIMING_MODE=build go test -race -p=1 -count=1 "
+                    "ESHU_RETENTION_TIMING_MODE=build go test -race -count=1 "
                     "-timeout=10m ./internal/storage/postgres/freshness/links "
                     "-run '^TestRetentionTimingP8$'",
                 ):

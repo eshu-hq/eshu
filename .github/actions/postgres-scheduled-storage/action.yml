@@ -27,7 +27,7 @@ runs:
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
         selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group claim)"
-        go test -json -race -p=1 -count=1 -timeout=6m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/claim.jsonl"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/claim.jsonl"
         python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/claim.jsonl" --group claim
         effective_config="$(go env GOFLAGS GOWORK)"
         test -z "$effective_config"
@@ -50,7 +50,7 @@ runs:
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
         selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group liveness)"
-        go test -json -race -p=1 -count=1 -timeout=6m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/liveness.jsonl"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/liveness.jsonl"
         python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/liveness.jsonl" --group liveness
         effective_config="$(go env GOFLAGS GOWORK)"
         test -z "$effective_config"
@@ -74,7 +74,7 @@ runs:
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
         selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group fanout)"
-        go test -json -race -p=1 -count=1 -timeout=6m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/fanout.jsonl"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/fanout.jsonl"
         python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/fanout.jsonl" --group fanout
         effective_config="$(go env GOFLAGS GOWORK)"
         test -z "$effective_config"
@@ -98,7 +98,7 @@ runs:
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
         selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group search)"
-        go test -json -race -p=1 -count=1 -timeout=6m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/search.jsonl"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/search.jsonl"
         python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/search.jsonl" --group search
         effective_config="$(go env GOFLAGS GOWORK)"
         test -z "$effective_config"
@@ -123,7 +123,7 @@ runs:
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
         selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group readiness)"
-        go test -json -race -p=1 -count=1 -timeout=6m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/readiness.jsonl"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/readiness.jsonl"
         python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/readiness.jsonl" --group readiness
         effective_config="$(go env GOFLAGS GOWORK)"
         test -z "$effective_config"
@@ -148,7 +148,7 @@ runs:
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
         selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group disposable_storage)"
-        go test -json -race -p=1 -count=1 -timeout=6m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/disposable_storage.jsonl"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/disposable_storage.jsonl"
         python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/disposable_storage.jsonl" --group disposable_storage
         effective_config="$(go env GOFLAGS GOWORK)"
         test -z "$effective_config"
