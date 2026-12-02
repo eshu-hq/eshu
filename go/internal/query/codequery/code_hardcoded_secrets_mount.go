@@ -17,7 +17,7 @@ import (
 // separate Deps from the sibling investigation deps on purpose: the
 // secret-line read stays on its own isolated least-privilege surface and
 // never bundles with the topic/structure pin. A nil Content keeps the
-// staying fail-closed 503 from hardcodedSecretRowsWithSource.
+// fail-closed 503 from hardcodedSecretRowsWithSource.
 type CodeHardcodedSecretsDeps struct {
 	Content ContentStore
 	Neo4j   GraphQuery

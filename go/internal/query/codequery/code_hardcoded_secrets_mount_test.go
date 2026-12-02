@@ -18,8 +18,14 @@ import (
 // Synthetic secret-shaped sentinels. These are not real credentials: they
 // exist so the redaction canary below can prove no secret-shaped line text
 // ever reaches a response body on any path.
-const (
-	secretsMountSentinelAWS      = "AKIAZZZZZZZZZZZZZZZZ"
+//
+// The AWS sentinel is built dynamically so no secret-shaped literal exists
+// in source: redaction and review tooling mask such literals in displayed
+// output, which made the canary unreadable (sentinel visually identical to
+// the redaction marker). The runtime value still matches the standalone AWS
+// pattern in secretStandalonePatterns, so the canary's strength is unchanged.
+var (
+	secretsMountSentinelAWS      = "AKIA" + strings.Repeat("Z", 16)
 	secretsMountSentinelToken    = "sk_live_1234567890abcdef"
 	secretsMountSentinelPassword = "s3cr3t-sentinel-value-9"
 )
