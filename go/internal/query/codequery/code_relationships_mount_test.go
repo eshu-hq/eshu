@@ -301,3 +301,75 @@ func TestMountCodeRelationshipsForwardsGraphContentAndBuilder(t *testing.T) {
 		}
 	})
 }
+
+// capturingRelationshipsGraph records every Cypher string the handler
+// issues (Run and RunSingle in call order) and answers no rows, so the
+// backend-forwarding leg can compare issued dialect text without a
+// live graph.
+type capturingRelationshipsGraph struct {
+	cyphers []string
+}
+
+func (g *capturingRelationshipsGraph) Run(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+	g.cyphers = append(g.cyphers, cypher)
+	return nil, nil
+}
+
+func (g *capturingRelationshipsGraph) RunSingle(_ context.Context, cypher string, _ map[string]any) (map[string]any, error) {
+	g.cyphers = append(g.cyphers, cypher)
+	return nil, nil
+}
+
+// TestMountCodeRelationshipsForwardsGraphBackend pins GraphBackend
+// forwarding, which status/body parity cannot see: every other leg wires
+// Neo4j (or empty, which resolves to Neo4j), so a seam that dropped the
+// field would stay green. With GraphBackendNornicDB the handler must take
+// the NornicDB branch (label-resolved metadata read in
+// relationships/nornicdb.go), issuing different Cypher than the Neo4j
+// anchor read. The leg compares the exact Cypher sequence the seam issues
+// against a direct CodeHandler.Mount on the same backend, and against the
+// seam itself on Neo4j: dropped forwarding collapses the first pair's
+// difference and breaks the second pair's equality.
+func TestMountCodeRelationshipsForwardsGraphBackend(t *testing.T) {
+	t.Parallel()
+
+	serve := func(t *testing.T, backend GraphBackend, direct bool) []string {
+		t.Helper()
+		graph := &capturingRelationshipsGraph{}
+		var mux *http.ServeMux
+		if direct {
+			mux = http.NewServeMux()
+			(&CodeHandler{
+				GraphBackend:         backend,
+				Neo4j:                graph,
+				Content:              &relGrantContentStore{entities: relGrantEntities()},
+				Profile:              ProfileLocalAuthoritative,
+				ContentRelationships: &relGrantContentBuilder{},
+			}).Mount(mux)
+		} else {
+			mux = mountRelationshipsOnly(t, CodeRelationshipsDeps{
+				GraphBackend:         backend,
+				Neo4j:                graph,
+				Content:              &relGrantContentStore{entities: relGrantEntities()},
+				Profile:              ProfileLocalAuthoritative,
+				ContentRelationships: &relGrantContentBuilder{},
+			})
+		}
+		serveMountedRequest(t, mux, "/api/v0/code/relationships", relationshipsMountBody, querycontract.EnvelopeMIMEType)
+		return graph.cyphers
+	}
+
+	seamNornic := serve(t, GraphBackendNornicDB, false)
+	directNornic := serve(t, GraphBackendNornicDB, true)
+	seamNeo4j := serve(t, GraphBackendNeo4j, false)
+
+	if len(seamNornic) == 0 {
+		t.Fatal("nornicdb seam leg issued no Cypher; the backend branch was not exercised")
+	}
+	if strings.Join(seamNornic, "\n") != strings.Join(directNornic, "\n") {
+		t.Fatalf("nornicdb Cypher differs:\n direct %q\n seam   %q", directNornic, seamNornic)
+	}
+	if strings.Join(seamNornic, "\n") == strings.Join(seamNeo4j, "\n") {
+		t.Fatalf("nornicdb seam Cypher equals the neo4j seam Cypher %q; GraphBackend is not reaching the handler", seamNeo4j)
+	}
+}
