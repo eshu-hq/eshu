@@ -8,31 +8,23 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 )
 
-// operatorHandlerProbes drives the six handler-probable operator inspection
+// operatorHandlerProbes drives the seven handler-probable operator inspection
 // reads through the production-wired AdminHandler (#11212). The store probes
 // (probes()) drive the store branches with canned rows; these drive the
 // handler, so the reads the handler makes before and around its store call
 // (the auth filter, the request validation, the evidence join) are audited.
 // Each probe POSTs the route's required shape: the bounded reads need limit
 // and timeout_ms, the input-invalid read needs scope_id and generation_id,
-// and the decisions read needs repository_id and source_run_id. The decisions
-// probes never set include_evidence: that branch reads
-// read_table:projection_decision_evidence, which operator.decisions.list
-// does not declare (see operator.decision_evidence.list below).
-//
-// operator.decision_evidence.list has no probe here on purpose: its only
-// serving route is POST /api/v0/admin/decisions/query with include_evidence,
-// which always reads ListDecisions (read_table:projection_decisions) first,
-// a store the evidence declaration does not name. A probe filed under the
-// evidence capability would fail the honesty audit against its declaration,
-// and a probe filed under the decisions capability with include_evidence
-// would fail against that one. Covering it needs either a dedicated
-// evidence-only route or a matrix declaration change, both outside this
-// test-only lane, so it stays in the replay-gap pin.
+// and the decisions reads need repository_id and source_run_id. The evidence
+// probe sets include_evidence and seeds one decision row, so the handler
+// walks the per-decision evidence join and both declared stores are measured;
+// an empty recorder would return zero decisions and the evidence loop would
+// never run.
 func operatorHandlerProbes() []handlerProbe {
 	post := func(capability, variant, target, body string) handlerProbe {
 		return handlerProbe{capability, variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
@@ -72,6 +64,19 @@ func operatorHandlerProbes() []handlerProbe {
 		post("operator.decisions.list", "decision type",
 			"/api/v0/admin/decisions/query",
 			`{"repository_id":"`+canonicalProbeRepo+`","source_run_id":"run","decision_type":"edge","limit":10}`),
+		{
+			"operator.decision_evidence.list", "include evidence",
+			func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+				sql.Rows = canned(cannedRead{"FROM projection_decisions", row(
+					"decision:1", "edge", canonicalProbeRepo, "run", "work:1",
+					"subject", 0.9, "reason", []byte(`{}`),
+					time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+				)})
+				return serve(ctx, wiredAdminHandlerAnswering(sql, graph, nil),
+					"/api/v0/admin/decisions/query",
+					`{"repository_id":"`+canonicalProbeRepo+`","source_run_id":"run","include_evidence":true,"limit":10}`)
+			},
+		},
 	}
 }
 
@@ -92,6 +97,8 @@ func TestOperatorHandlerProbesCatchUndeclaredRead(t *testing.T) {
 		{"operator.changed_since_poisoned_links.list", "read_table:changed_since_scope_cursor"},
 		{"operator.replay_events.list", "read_table:fact_replay_events"},
 		{"operator.decisions.list", "read_table:projection_decisions"},
+		{"operator.decision_evidence.list", "read_table:projection_decision_evidence"},
+		{"operator.decision_evidence.list", "read_table:projection_decisions"},
 	}
 	for _, d := range drops {
 		planted := map[string][]string{}

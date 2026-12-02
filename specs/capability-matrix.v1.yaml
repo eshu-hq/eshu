@@ -845,7 +845,7 @@ capabilities:
       production: {status: experimental, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: repository_source_run_scope, verification: [{go_test: ./internal/query}], notes: "the read surface is proven by handler tests only (#8176). Stays experimental until a deployed run proves a live decision row read end to end"}
   - capability: operator.decision_evidence.list
     tools: []
-    answering_stores: [read_table:projection_decision_evidence]
+    answering_stores: [read_table:projection_decisions, read_table:projection_decision_evidence]
     profiles:
       local_lightweight: {status: supported, max_truth_level: exact, required_runtime: local_host_postgres, p95_latency_ms: 1000, max_scope_size: decision_id_scope, verification: [{go_test: ./internal/query}], notes: bounded decision-evidence read backing include_evidence on the decisions query; no raw payload output}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: decision_id_scope, verification: [{go_test: ./internal/query}], notes: graph is not required; exact means persisted Postgres decision evidence state}

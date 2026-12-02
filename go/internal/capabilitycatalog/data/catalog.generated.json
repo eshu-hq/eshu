@@ -7034,6 +7034,7 @@
     {
       "capability": "operator.decision_evidence.list",
       "answering_stores": [
+        "read_table:projection_decisions",
         "read_table:projection_decision_evidence"
       ],
       "display_name": "Operator Decision Evidence List",

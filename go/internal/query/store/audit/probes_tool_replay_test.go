@@ -406,7 +406,7 @@ func shapeBlockedCapabilities(t *testing.T, declared map[string][]string) map[st
 // handler probe, whose tool request shapes the replay does not audit. The list
 // may only shrink: a new handler probe fails the ceiling until it is lowered
 // to match. Raising the ceiling is a code edit that only review catches.
-const replayGapCeiling = 29
+const replayGapCeiling = 28
 
 // replayGapCapabilities pins the gap: the exact outOfScope keys of
 // replayedCapabilities, so a new store-probed capability without a handler
@@ -421,7 +421,6 @@ var replayGapCapabilities = []string{
 	"documentation_findings.aggregate",
 	"freshness.generation_lifecycle",
 	"kubernetes.correlations.list", "observability.coverage.correlations.list",
-	"operator.decision_evidence.list",
 	"reachability.csharp.value_flow", "reachability.go.govulncheck",
 	"reachability.java.value_flow", "reachability.javascript.value_flow",
 	"reachability.jvm.bounded", "reachability.python.value_flow",
