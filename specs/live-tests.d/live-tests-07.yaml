@@ -1150,8 +1150,3 @@ tests:
     class: dedicated_ci
     reason: "#11937: reducer-contention enrolled TestGenerationRetentionRowCountCacheVolatileMutatorsParityLive and TestGenerationRetentionRowCountCachePruneAndTriggerContentionLive in .github/workflows/reducer-contention-gate.yml; live PG18 -race contention and mutator parity proofs for volatile table mutations and out-of-band cache fill with concurrent predrain/search-index Invalidate and reverse-ordered scope_generations DELETE (zero 55P03/40P01)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/cross_scope_completion_superseded_null_hash_11987_live_test.go
-    tag: ~
-    class: dedicated_ci
-    reason: "#11987: reducer-contention enrolled TestCrossScopeCompletionSupersededSuppressesWake11987Live and TestCrossScopeCompletionNullSemanticHashFirstPublish11987Live in .github/workflows/reducer-contention-gate.yml; live PG18 -race proof that superseded container_image_identity and ci_cd_run_correlation ACKs emit zero completion events (preserving bounded keys in mixed batches and prior cicd_completion_owed crash recovery) and that first post-migration container_image_identity publishes with last_semantic_hash IS NULL emit bounded symmetric diffs or suppress wake on empty/identical support sets"
-    runner: reducer-contention

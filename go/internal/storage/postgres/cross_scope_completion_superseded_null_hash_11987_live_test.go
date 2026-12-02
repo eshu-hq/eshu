@@ -44,7 +44,9 @@ func assertConsumerStatus11987(t *testing.T, ctx context.Context, db *sql.DB, id
 }
 
 func TestCrossScopeCompletionSupersededSuppressesWake11987Live(t *testing.T) {
-	db, ctx := openIsolatedLiveDB(t, "cscope_11987_superseded", "set ESHU_POSTGRES_DSN to run #11987 superseded live proof")
+	db := openReducerAckFanoutProofDB(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	const (
 		owner       = "worker-11987-sup"
@@ -178,7 +180,9 @@ SELECT changed_keys_unbounded FROM cross_scope_completion_events WHERE producer_
 }
 
 func TestCrossScopeCompletionNullSemanticHashFirstPublish11987Live(t *testing.T) {
-	db, ctx := openIsolatedLiveDB(t, "cscope_11987_null_hash", "set ESHU_POSTGRES_DSN to run #11987 null semantic hash live proof")
+	db := openReducerAckFanoutProofDB(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	const (
 		owner       = "worker-11987-nullhash"

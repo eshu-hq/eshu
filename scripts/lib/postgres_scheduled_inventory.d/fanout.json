@@ -6,6 +6,14 @@
       "TestReducerContentionGateProducerAckCaptureHorizonLive"
     ]
   },
+  "go/internal/storage/postgres/cross_scope_completion_superseded_null_hash_11987_live_test.go": {
+    "group": "fanout",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestCrossScopeCompletionNullSemanticHashFirstPublish11987Live",
+      "TestCrossScopeCompletionSupersededSuppressesWake11987Live"
+    ]
+  },
   "go/internal/storage/postgres/reducer_queue_ack_eligible_epq_postgres_live_test.go": {
     "group": "fanout",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

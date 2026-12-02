@@ -65,6 +65,7 @@ workflows:
   - go/internal/storage/postgres/cross_scope_completion_index_lifecycle_postgres_live_test.go
   - go/internal/storage/postgres/cross_scope_completion_postgres_live_test.go
   - go/internal/storage/postgres/cross_scope_completion_snapshot_postgres_live_test.go
+  - go/internal/storage/postgres/cross_scope_completion_superseded_null_hash_11987_live_test.go
   - go/internal/storage/postgres/cross_scope_completion_upgrade_postgres_live_test.go
   - go/internal/storage/postgres/cross_scope_completion_workflow_image_postgres_live_test.go
   - go/internal/storage/postgres/crossplane/ledger_live_test.go
