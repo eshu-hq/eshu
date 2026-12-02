@@ -139,6 +139,15 @@
 // core never falls back to http.DefaultClient. It is a struct field, not a
 // new top-level name, and it changes no v0.5.0 name or signature.
 //
+// Parent re-pin (v0.6.1, tag pending): v0.6.1 adds no names (129 here,
+// same as v0.6.0) and changes no v0.5.0 name or signature: parent re-pin
+// only. The parent pin moves to daa8cadef078, which carries migrations
+// 382 through 390 on top of the v0.6.0 pin. The new pin embeds 415
+// migration ledger rows (406 at the v0.6.0 pin, plus adds-only 382 and
+// 383-390 with no modifications); a database behind daa8cadef078 probes
+// incompatible for every operation, and the embedded set matches the
+// live ledger paths exactly at 415 rows.
+//
 // Roles and pools: each mount takes that operation's own pool, connected as
 // a role holding that operation's manifest; each reader (collector-failure
 // and code-flow) and the audit appender each take their own role's pool too.
@@ -195,9 +204,10 @@
 //
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
-// parent require pins the pseudo-version of main commit 294076df39ba, which
+// parent require pins the pseudo-version of main commit daa8cadef078, which
 // carries every exported operation, the reader, the code-flow mount seam
-// and admission, and the login seam (no parent go/v* tag is
+// and admission, the login seam, and migrations 382 through 390
+// (no parent go/v* tag is
 // ever cut), and consumers pin the go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
 // replace that dependents never see, so this module requires the go/apilib
