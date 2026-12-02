@@ -165,6 +165,7 @@ var handlerProbeFamilies = []func() []handlerProbe{
 	routeHandlerProbes,
 	entityHandlerProbes,
 	supplyChainHandlerProbes,
+	reachabilityHandlerProbes,
 	cicdHandlerProbes,
 	secretsIAMHandlerProbes,
 	iacManagementHandlerProbes,
