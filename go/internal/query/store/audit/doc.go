@@ -68,5 +68,8 @@
 // promotions.
 // ClassifyGraph fails closed the same way on a blank statement, an unterminated
 // literal or comment, and a write clause sent through the read-only port. The
-// census is a package-union floor and cannot attribute a read to one capability.
+// census is a package-union floor and cannot attribute a read to one
+// capability; see "Why the package-union floor is sufficient" in README.md
+// for why that floor holds and which residuals it accepts (sibling masking
+// and the non-first FROM-list-item admission escape).
 package audit
