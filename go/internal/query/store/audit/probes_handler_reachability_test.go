@@ -20,10 +20,11 @@ import (
 // count and inventory routes stay supply-chain-only probes).
 //
 // The targets avoid the repository selector on purpose: a name-selector
-// variant would resolve the repository through the content catalog and the
-// graph, stores the reachability rows do not declare. The CVE-anchored list
-// and explanation shapes reach the finding and explanation statements with
-// only the impact read stores, in every winners gate state.
+// variant would resolve the repository through the graph, and name-selector
+// coverage of these shared routes already rides the supply probes plus the
+// probeReplays cross-audit. The CVE-anchored list and explanation shapes reach
+// the finding and explanation statements with only the impact read stores,
+// in every winners gate state.
 func reachabilityHandlerProbes() []handlerProbe {
 	route := func(capability, variant, target string) []handlerProbe {
 		var out []handlerProbe
