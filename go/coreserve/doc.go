@@ -22,7 +22,38 @@
 // MountAdminSkip, MountAdminReindex, MountAdminRepositoryRetirements) each
 // register core's own route on the caller's mux.
 //
-// The surface splits across ten files: coreserve.go carries the serving
+// Code-read surface (v0.8.0, tag pending): the remaining merged mount
+// seams over go/internal/query/codequery and go/internal/query/language,
+// one route per mount, each a type alias plus an identity forwarder with
+// no logic of its own. code_cypher.go carries CodeCypherDeps,
+// MountCodeCypher, and MountCodeVisualize; code_dead_code.go carries
+// CodeDeadCodeDeps, MountCodeDeadCode, MountCodeDeadCodeCrossRepo, and
+// MountCodeDeadCodeInvestigate; code_divergence.go carries
+// CodeDivergenceDeps, MountCodeDivergenceFindings,
+// MountCodeDivergenceInvestigate, and MountCodeDivergenceReport;
+// code_graph.go carries CodeGraphDeps, MountCodeCallChain,
+// MountCodeCallChainCompare, MountCodeCallGraphMetrics, and
+// MountCodeRouteCallers; code_graph_scan.go carries CodeGraphScanDeps,
+// MountCodeBundles, MountCodeComplexity, MountCodeQualityInspect, and
+// MountCodeImportsInvestigate; code_secrets.go carries
+// CodeHardcodedSecretsDeps and MountCodeHardcodedSecrets;
+// code_investigation.go carries CodeInvestigationDeps,
+// MountCodeStructureInventory, and MountCodeTopicInvestigation;
+// code_relationships.go carries CodeRelationshipsDeps,
+// MountCodeRelationships, MountCodeRelationshipStory, and
+// NewCodeContentRelationshipBuilder (core's fallback builder, always
+// present); code_search.go carries CodeSearchDeps, MountCodeSearch, and
+// MountCodeSymbolSearch; code_language.go carries LanguageQueryDeps and
+// MountLanguageQuery (hosted in the language package upstream because
+// that package already imports codequery); code_content.go carries
+// NewCodeContentReader (core's content store over a guarded read-only
+// port; a nil pool gives a literal nil); and code_rank.go carries
+// NewCodeHybridRankerFromEnv (nil when the embedder config is disabled or
+// invalid, core's shipped local ranker when enabled). v0.8.0 adds 37 names
+// (133 in the v0.7.0 tag, 170 here) and changes no earlier name or
+// signature.
+//
+// The surface splits across twenty-two files: coreserve.go carries the serving
 // seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), code.go (v0.6.0;
 // trio mounts pending v0.7.0) carries the code-flow read surface over
 // codequery (CodeFlowCfgSummaryDeps, CodeFlowDeps, MountCodeFlowCfgSummary,

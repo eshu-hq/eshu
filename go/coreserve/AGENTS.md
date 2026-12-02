@@ -74,10 +74,21 @@
    `MountAdminReindex`, and (v0.5.0) `AdminMutationRepositoryRetirements` /
    `MountAdminRepositoryRetirements`. One naming rule: core `X` is
    `AdminMutation<X>`, core `Mount<X>` is `MountAdmin<X>`.
-10. `reader.go` (v0.3.0) — `NewCollectorFailureReader`, core's read-only
+10. `code_cypher.go`, `code_dead_code.go`, `code_divergence.go`,
+    `code_graph.go`, `code_graph_scan.go`, `code_secrets.go`,
+    `code_investigation.go`, `code_relationships.go`, `code_search.go`,
+    `code_language.go`, `code_content.go`, `code_rank.go` (v0.8.0) —
+    the remaining merged code mount seams: ten deps aliases plus one
+    mount forwarder per route (24 mounts), `NewCodeContentReader` (a
+    literal nil for a nil pool), `NewCodeContentRelationshipBuilder`
+    (always present), and `NewCodeHybridRankerFromEnv` (nil when the
+    embedder config is disabled or invalid). The manifest-free
+    discipline holds: no file here carries a grant literal but
+    `code.go`, and no mount adds SQL, auth, or telemetry.
+11. `reader.go` (v0.3.0) — `NewCollectorFailureReader`, core's read-only
     collector terminal-failure store (a literal nil for a nil pool), and
     `CollectorFailureReadGrants`, its role's four-row SELECT-only manifest.
-11. `code.go` (v0.6.0; trio mounts pending v0.7.0) — the code-flow read
+12. `code.go` (v0.6.0; trio mounts pending v0.7.0) — the code-flow read
     surface: `CodeFlowCfgSummaryDeps`, `MountCodeFlowCfgSummary` (the
     cfg-summary route only), `CodeFlowDeps`, `MountCodeFlowPdgSummary`,
     `MountCodeFlowReachingDef`, `MountCodeFlowTaintPath` (each its own
@@ -86,13 +97,13 @@
     four-row SELECT-only manifest over the read's tables. The manifest
     literal lives here: a grant-typed parent-side manifest would
     import-cycle (see `code.go`).
-12. `probe.go` (v0.3.0) — the read-only schema probe:
+13. `probe.go` (v0.3.0) — the read-only schema probe:
     `ProbeAdminMutationSchema`, `AdminMutationSchemaProbeGrants`,
     `AdminMutationSchemaReport`, `AdminMutationSchemaFinding`,
     `AdminMutationSchemaVerdict` (three constants),
     `AdminMutationSchemaFindingKind` (nine constants), and
     `ErrAdminMutationSchemaProbeInput`.
-13. `serve.go` in the parent `internal/query` package and the
+14. `serve.go` in the parent `internal/query` package and the
     `internal/core/admin/mutation` package — the definitions this package
     aliases. Behavior changes land there, not here.
 
@@ -120,7 +131,7 @@
   any. No bounded-class helper, ack-store constructor, or dispatcher by
   operation ID is exported: the readers and the mounts carry them.
 - **Pinned surface** — `surface_guard_test.go` compares every exported
-  top-level name with a sorted list of 133 entries. A tag that widens the
+  top-level name with a sorted list of 170 entries. A tag that widens the
   surface edits that list on purpose; nothing else may change it. The
   names-mirror tests fail any name in `mutation.go` or `code.go` that is
   not core's own symbol in the pinned shape.

@@ -355,6 +355,8 @@ github.com/eshu-hq/eshu-workflow v0.2.0 h1:ZBzeMONwvGc5gns2sa13J9Z0I7GuH1BDsMSGj
 github.com/eshu-hq/eshu-workflow v0.2.0/go.mod h1:75giclkExwlfslZf9p1nLK/5TnC+WHkN5jMoxJBohg0=
 github.com/eshu-hq/eshu/go v0.0.0-20261202141215-40ea787acb5d h1:PjzKRNSD4kQu+AKpipSI3InmyU8qDtFsXyyNYtUyjCU=
 github.com/eshu-hq/eshu/go v0.0.0-20261202141215-40ea787acb5d/go.mod h1:Y9hD1ZjKT/srESyqOkRYxqa1MtR94/eSAn7t3GTzjM0=
+github.com/eshu-hq/eshu/go v0.0.0-20261202215027-ea84c34ec864 h1:E9Vmv4gvdPgyFauY/TBOu0hW6ztBCiBOCn/q61JCNsc=
+github.com/eshu-hq/eshu/go v0.0.0-20261202215027-ea84c34ec864/go.mod h1:Y9hD1ZjKT/srESyqOkRYxqa1MtR94/eSAn7t3GTzjM0=
 github.com/eshu-hq/eshu/go/apilib v0.5.0 h1:TMeMczLZ5tBvUaEKiB5eQP7urtPCa9EViGd9KbNk5OQ=
 github.com/eshu-hq/eshu/go/apilib v0.5.0/go.mod h1:4Jf1OXsevL4cybLhejTkcCARDtDfSO1oitbvYCdR/ro=
 github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1 h1:zAupu1Xw37qOoIGN42D9kPT7bwJkZKzS3j4vwWYD+Ew=

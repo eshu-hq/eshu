@@ -388,6 +388,11 @@ fact_records index drops with the retention row-count cache
   Nil-mux, nil-reader 503, backend-failure 500, and observability
   behavior match the cfg-summary mount exactly.
 
+## v0.8.0 (tag pending)
+
+v0.8.0 adds 37 names (133 in the v0.7.0 tag, 170 here): the ten remaining code `Deps` aliases, one mount forwarder per merged route (cypher, dead-code, divergence, graph, graph-scan, secrets, investigation, relationships, search, language-query), plus `NewCodeContentReader`, `NewCodeContentRelationshipBuilder`, and `NewCodeHybridRankerFromEnv`.
+The parent pin moves to `ea84c34ec8` (`v0.0.0-20261202215027-ea84c34ec864`); the per-file contract lives in `doc.go`, and no tag is cut by a PR (see Versioning). It changes no earlier name or signature.
+
 ## Versioning
 
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
