@@ -243,6 +243,13 @@ func TestGatedActivationEpochClassifiesMiss(t *testing.T) {
 					!strings.Contains(result.EvidenceSummary, intent.ScopeID) {
 					t.Errorf("result summary = %q, want scope and generation", result.EvidenceSummary)
 				}
+				val, ok := result.SubSignals[SupportChangedSignal]
+				if !ok || val != 0 {
+					t.Errorf("result.SubSignals[%q] = (%v, %v), want (0, true)", SupportChangedSignal, val, ok)
+				}
+				if ShouldEmitIdentityCompletion(*result) {
+					t.Errorf("ShouldEmitIdentityCompletion(superseded) = true, want false")
+				}
 				return
 			}
 			if result != nil {

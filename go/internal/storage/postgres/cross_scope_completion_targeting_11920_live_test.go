@@ -136,17 +136,28 @@ ON CONFLICT (scope_id) DO UPDATE SET active_generation_id = EXCLUDED.active_gene
 		return res
 	}
 
-	// 1. First publish: last_semantic_hash IS NULL -> fail-open unbounded event.
+	// 1. First publish: last_semantic_hash IS NULL, last_set_id IS NULL -> exact bounded keys (#11987).
 	res1 := publish(1, now, containerimage.ContainerImageIdentityDecision{
 		Digest: "sha256:d1", ImageRef: "ghcr.io/org/app:v1", RepositoryID: "github.com/org/app",
 		Outcome: reducercontract.ContainerImageIdentityExactDigest, CanonicalWrites: 1, EvidenceFactIDs: []string{"ev-1"},
 	})
-	if !res1.SupportChanged || !res1.ChangedKeysUnbounded {
-		t.Fatalf("first publish = %+v, want SupportChanged=true ChangedKeysUnbounded=true", res1)
+	if !res1.SupportChanged || res1.ChangedKeysUnbounded {
+		t.Fatalf("first publish = %+v, want SupportChanged=true ChangedKeysUnbounded=false", res1)
 	}
 	var unbounded bool
-	if err := db.QueryRowContext(ctx, `SELECT changed_keys_unbounded FROM cross_scope_completion_events WHERE producer_domain='container_image_identity'`).Scan(&unbounded); err != nil || !unbounded {
-		t.Fatalf("first event unbounded = %v err=%v, want true", unbounded, err)
+	var rawFirstD, rawFirstR, rawFirstRepo []byte
+	if err := db.QueryRowContext(ctx, `
+SELECT array_to_json(changed_digests), array_to_json(changed_image_refs),
+       array_to_json(changed_repository_ids), changed_keys_unbounded
+FROM cross_scope_completion_events WHERE producer_domain='container_image_identity'`,
+	).Scan(&rawFirstD, &rawFirstR, &rawFirstRepo, &unbounded); err != nil {
+		t.Fatalf("read first event: %v", err)
+	}
+	if unbounded ||
+		!reflect.DeepEqual(unmarshalStringArray11920(t, rawFirstD), []string{"sha256:d1"}) ||
+		!reflect.DeepEqual(unmarshalStringArray11920(t, rawFirstR), []string{"ghcr.io/org/app:v1"}) ||
+		!reflect.DeepEqual(unmarshalStringArray11920(t, rawFirstRepo), []string{"github.com/org/app"}) {
+		t.Fatalf("first event mismatch: unbounded=%v d=%s r=%s repo=%s", unbounded, rawFirstD, rawFirstR, rawFirstRepo)
 	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM cross_scope_completion_events`); err != nil {
 		t.Fatal(err)

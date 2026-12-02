@@ -59,9 +59,15 @@ type CompletionOwedMarker interface {
 }
 
 // ShouldEmitCompletion reports whether an acknowledged ci_cd result earns a
-// completion event. A result without the verdict emits (fail open: a bounded
-// spurious refresh beats a silent missed one).
+// completion event. A superseded short-circuit wrote nothing and never emits
+// on its own (any prior crashed attempt's durable cicd_completion_owed marker
+// is still honored by the ACK SQL, #11987). A non-superseded result without
+// the verdict emits (fail open: a bounded spurious refresh beats a silent
+// missed one).
 func ShouldEmitCompletion(result reducercontract.Result) bool {
+	if result.Status == reducercontract.ResultStatusSuperseded {
+		return false
+	}
 	changed, ok := result.SubSignals[CompletionChangedSignal]
 	if !ok {
 		return true
