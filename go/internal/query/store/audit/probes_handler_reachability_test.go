@@ -20,9 +20,11 @@ import (
 // count and inventory routes stay supply-chain-only probes).
 //
 // The targets avoid the repository selector on purpose: a name-selector
-// variant would resolve the repository through the graph, and name-selector
-// coverage of these shared routes already rides the supply probes plus the
-// probeReplays cross-audit. The CVE-anchored list and explanation shapes reach
+// variant would resolve the repository through the content catalog first
+// and then the graph, and the reachability rows do not declare the content
+// catalog. Name-selector coverage of these shared routes already rides the
+// supply probes plus the probeReplays cross-audit. The CVE-anchored list and
+// explanation shapes reach
 // the finding and explanation statements with only the impact read stores,
 // in every winners gate state.
 func reachabilityHandlerProbes() []handlerProbe {
@@ -47,9 +49,10 @@ func reachabilityHandlerProbes() []handlerProbe {
 	return out
 }
 
-// TestReachabilityHandlerProbesCoverEveryEcosystem pins the family to the
-// reachability capability list: dropping an ecosystem from either side fails
-// here instead of silently reopening its replay gap.
+// TestReachabilityHandlerProbesCoverEveryEcosystem pins the probe loop to
+// the reachability capability list: editing the loop to skip an ecosystem
+// fails here; the family size itself is pinned by TestWinnersOnVariants and
+// the replay-gap inventory.
 func TestReachabilityHandlerProbesCoverEveryEcosystem(t *testing.T) {
 	var probed []string
 	seen := map[string]bool{}
