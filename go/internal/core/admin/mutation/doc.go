@@ -51,12 +51,15 @@
 // must name columns, except a PrivilegeDelete row, which must name none
 // because PostgreSQL grants DELETE only on a whole table; schema rows grant
 // USAGE only, and so do ObjectSequence rows, which a trigger's nextval needs.
+// ObjectFunction rows grant EXECUTE only, carry the argument type names, and
+// name no Trigger; no operation manifest carries one yet, the kind exists so
+// a reader manifest can name the SQL function its statements call.
 // Table-level DELETE is also what lets core's refinalize and the retirement
 // fence take LOCK TABLE fact_work_items IN EXCLUSIVE MODE: no column
 // privilege satisfies LOCK TABLE. Grant.Statement renders a
 // row as GRANT text with quoted identifiers. The package runs no GRANT, no
 // DDL and no write, and creates no role: the host's role provisioning
-// applies the statements. Its only SQL is the schema probe's at most four
+// applies the statements. Its only SQL is the schema probe's small set of
 // fixed read-only statements.
 //
 // A manifest covers more than the operation's own statements. PostgreSQL
@@ -105,8 +108,10 @@
 // the library embeds. It runs in one read-only, repeatable-read
 // transaction that it rolls back, uses only the OID forms of
 // has_schema_privilege, has_column_privilege, has_table_privilege (for
-// DELETE rows) and has_sequence_privilege (for sequence rows, in a fourth
-// statement that runs only when a row names a sequence), and reads the ledger only
+// DELETE rows), has_sequence_privilege (for sequence rows, in a statement
+// that runs only when a row names a sequence) and has_function_privilege
+// (for function rows, keyed by to_regprocedure once per named signature),
+// and reads the ledger only
 // when the catalog shows the role can. SchemaReport.Verdict is
 // SchemaIncompatible for any missing or wrong object, privilege or
 // embedded migration, SchemaUnknown when only the ledger holds a change

@@ -9,6 +9,25 @@ recent shipped work grouped by feature area.
 
 ## Unreleased
 
+### Admin mutation grants gain a function EXECUTE kind
+
+- **`ObjectFunction` and `PrivilegeExecute` let a manifest name the SQL
+  function its statements call**
+  ([#9669](https://github.com/eshu-hq/eshu/issues/9669)). A function row
+  carries the function name and its argument type names, grants EXECUTE
+  only, and renders as `GRANT EXECUTE ON FUNCTION "schema"."name"(args)
+  TO "role"`. The schema probe checks the signature through
+  `to_regprocedure` and `has_function_privilege`, reporting a missing
+  signature as `relation_missing` and a missing EXECUTE as
+  `privilege_missing` with the signature text in `Relation`. The probe's
+  expected column shapes now also cover the content tables
+  (`content_entities`, `content_files`, `content_file_secret_lines`,
+  `content_file_secret_lines_state`), so the code investigation and
+  hardcoded-secret reader manifests probe instead of being refused as
+  input. No operation manifest changes; the kind exists for the reader
+  roles whose corpus-wide reads call
+  `eshu_require_content_substring_indexes_ready()`.
+
 ### Mock SAML IdP joins the E2E publish lanes
 
 - **`eshu-mock-saml-idp` gives the SAML E2E stack a deterministic counterparty, published as `ghcr.io/eshu-hq/eshu-mock-saml-idp:sha-<SHA>`**

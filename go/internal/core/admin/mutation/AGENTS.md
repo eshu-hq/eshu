@@ -74,6 +74,11 @@ Scoped rules for the admin mutation mounts and grant manifests. Load
 - **A sequence row grants USAGE only.** `ObjectSequence` exists for the
   retirement fence's reset trigger, whose body calls `nextval`. Never add
   another privilege on a sequence; `setval` stays denied.
+- **A function row grants EXECUTE only.** `ObjectFunction` carries one
+  signature (argument type names in `Columns`, each one identifier) and
+  names no trigger. It exists for reader manifests whose statements call a
+  SQL function; the probe keys it by `to_regprocedure` and reports misses
+  with `Relation` the signature text.
 - **The retirement route is multi-transaction.** The mark, the fence and
   each repository's purge commit separately, so a missing grant after the
   mark leaves an open `pending/fenced` tombstone that gates the

@@ -18,8 +18,9 @@ scaffold keys each pool by the same operation name this package uses.
   wires them together and adds no behavior.
 - The manifests are data. The package runs no GRANT, no DDL and no write,
   and creates no role. The host's role provisioning renders each row with
-  `Grant.Statement` and applies it. The only SQL is the schema probe's at
-  most four fixed read-only statements in `probe_read.go`.
+  `Grant.Statement` and applies it. The only SQL is the schema probe's
+  small set of fixed read-only statements in `probe_read.go` (the function
+  statement runs once per distinct signature a row names).
 - Nothing under `go/internal/query` imports this package.
   `go/coreserve` re-exports the names in the table below as identity aliases
   or one-line forwarders, so a host outside this module reaches them through
@@ -28,14 +29,15 @@ scaffold keys each pool by the same operation name this package uses.
   names added after its v0.3.0 tag (`PrivilegeDelete`, the refinalize,
   recover-generations, backfill, dead-letter, skip and reindex operations,
   plus `RepositoryRetirements`, `MountRepositoryRetirements` and
-  `ObjectSequence`) reach a host with its next tag.
+  `ObjectSequence`), plus `PrivilegeExecute` and `ObjectFunction`, reach
+  a host with its next tag.
 
 ## Exported surface
 
 | Name | What it is |
 | --- | --- |
 | `Deps` | `DB` (the operation's writer pool), `Audit` (the audit appender), `Instruments` |
-| `Grant`, `Privilege`, `ObjectKind` | One privilege on one object; `Grant.Statement` renders it. `PrivilegeDelete` is the one table-level privilege; `ObjectSequence` rows grant sequence USAGE |
+| `Grant`, `Privilege`, `ObjectKind` | One privilege on one object; `Grant.Statement` renders it. `PrivilegeDelete` is the one table-level privilege; `ObjectSequence` rows grant sequence USAGE; `ObjectFunction` rows grant `PrivilegeExecute` on one signature (argument type names in `Columns`) |
 | `Operation`, `OperationID`, `Operations` | The registry of operations with a live least-privilege proof |
 | `WorkflowRetireUnclaimed`, `MountWorkflowRetireUnclaimed` | The never-claimed work item retirement (eshu-hq/eshu-api#336) |
 | `CollectorFailuresAcknowledge`, `MountCollectorFailuresAcknowledge` | The collector terminal-failure acknowledgement (eshu-hq/eshu-api#320) |
@@ -305,6 +307,7 @@ It checks the manifest plus those rows:
   superuser or a table-level grant passes: the probe proves sufficiency, not
   minimality.
 - Each sequence a sequence row names exists, and the role holds USAGE on it.
+- Each function signature a function row names exists and the role holds EXECUTE on it (misses carry the signature text in `Relation`). The shape table also covers the content-table columns the host library's code reader manifests name.
 - For an INSERT row, no other column of the table is NOT NULL without a
   default, identity or generation.
 - The ledger holds a row for every migration `migrations.BootstrapDefinitions`

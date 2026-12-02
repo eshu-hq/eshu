@@ -1,8 +1,10 @@
 # Regenerating the shapes
 
 `shapes_generated.go` holds exactly the columns `Operations`,
-`AuditAppendGrants`, `CollectorFailureReadGrants` and `SchemaProbeGrants`
-name. Regenerate it after a
+`AuditAppendGrants`, `CollectorFailureReadGrants`, `SchemaProbeGrants` and
+the content probe-shape rows (`contentProbeShapeGrants` in `shapes.go`, the
+content-table columns the host library's code reader manifests name) name.
+Regenerate it after a
 manifest or a migration changes one of them, and on any rebase conflict.
 Never edit or hand-merge it:
 

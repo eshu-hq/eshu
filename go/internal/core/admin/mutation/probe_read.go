@@ -4,6 +4,7 @@
 package mutation
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -50,6 +51,15 @@ JOIN pg_catalog.pg_class AS c ON c.relnamespace = n.oid
 WHERE n.nspname = $1 AND c.relname = ANY($2::text[]) AND c.relkind = 'S'
 ORDER BY c.relname`
 
+	// probeFunctionQuery answers one function signature ($1, the
+	// schema-qualified signature text): whether a function with that exact
+	// signature exists, and whether the session role holds EXECUTE on it.
+	// to_regprocedure resolves the signature to an OID without raising for
+	// an absent function, and the OID form of has_function_privilege never
+	// raises 42501. It runs once per distinct signature a manifest names.
+	probeFunctionQuery = `SELECT pg_catalog.to_regprocedure($1) IS NOT NULL,
+       pg_catalog.has_function_privilege(pg_catalog.to_regprocedure($1), 'EXECUTE')`
+
 	// probeLedgerQuery reads the migration ledger. It runs only after the
 	// catalog shows the session role can read these three columns.
 	probeLedgerQuery = `SELECT path, variant, checksum_sha256 FROM public.eshu_schema_migrations`
@@ -91,11 +101,21 @@ type catalogSequence struct {
 	Usage  bool
 }
 
+// catalogFunction is one probed function signature the catalog holds.
+// Signature is the row's "name(arg, ...)" text. A function the catalog does
+// not hold has no entry at all. A NULL EXECUTE answer reads as not held.
+type catalogFunction struct {
+	Schema    string
+	Signature string
+	Execute   bool
+}
+
 // catalog is everything one probe read.
 type catalog struct {
 	Schemas    map[string]schemaState
 	Columns    []catalogColumn
 	Sequences  []catalogSequence
+	Functions  []catalogFunction
 	LedgerRead bool
 	Ledger     []ledgerRow
 }
@@ -141,6 +161,11 @@ func readCatalog(ctx context.Context, db *sql.DB, grants []Grant) (catalog, erro
 		}
 		cat.Sequences = append(cat.Sequences, found...)
 	}
+	functions, err := readFunctions(ctx, tx, grants)
+	if err != nil {
+		return catalog{}, err
+	}
+	cat.Functions = functions
 	if ledgerReadable(cat) {
 		ledger, err := readLedger(ctx, tx)
 		if err != nil {
@@ -153,7 +178,8 @@ func readCatalog(ctx context.Context, db *sql.DB, grants []Grant) (catalog, erro
 
 // probedObjects returns the sorted schemas the rows name and, per schema,
 // the sorted tables and the sorted sequences. A sequence row never names a
-// table.
+// table, and a function row names neither: readFunctions reads function
+// rows straight from the grants.
 func probedObjects(grants []Grant) ([]string, map[string][]string, map[string][]string) {
 	var schemas []string
 	relations := map[string][]string{}
@@ -173,6 +199,8 @@ func probedObjects(grants []Grant) ([]string, map[string][]string, map[string][]
 			}
 		case ObjectSchema:
 			// The schema itself is listed above.
+		case ObjectFunction:
+			// readFunctions reads function rows straight from the grants.
 		}
 	}
 	slices.Sort(schemas)
@@ -265,6 +293,59 @@ func readSequences(ctx context.Context, q queryer, schema string, names []string
 		return nil, err
 	}
 	return sequences, nil
+}
+
+// readFunctions runs probeFunctionQuery once per distinct function
+// signature the rows name, in sorted order, and returns one entry per
+// signature the catalog holds. An absent signature returns no entry, which
+// evaluate reports as relation_missing.
+func readFunctions(ctx context.Context, q queryer, grants []Grant) ([]catalogFunction, error) {
+	var rows []Grant
+	seen := map[string]bool{}
+	for _, g := range grants {
+		if g.Kind != ObjectFunction {
+			continue
+		}
+		if text := g.Schema + "\x00" + functionSignature(g); !seen[text] {
+			seen[text] = true
+			rows = append(rows, g)
+		}
+	}
+	slices.SortFunc(rows, func(a, b Grant) int {
+		return cmp.Or(cmp.Compare(a.Schema, b.Schema), cmp.Compare(functionSignature(a), functionSignature(b)))
+	})
+	var functions []catalogFunction
+	for _, g := range rows {
+		found, execute, err := readFunction(ctx, q, g)
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			functions = append(functions, catalogFunction{Schema: g.Schema, Signature: functionSignature(g), Execute: execute})
+		}
+	}
+	return functions, nil
+}
+
+// readFunction runs probeFunctionQuery for one function row.
+func readFunction(ctx context.Context, q queryer, g Grant) (bool, bool, error) {
+	rows, err := q.QueryContext(ctx, probeFunctionQuery, qualifiedFunctionSignature(g))
+	if err != nil {
+		return false, false, probeError("read function", err)
+	}
+	var present, execute bool
+	for rows.Next() {
+		var canExecute sql.NullBool
+		if err := rows.Scan(&present, &canExecute); err != nil {
+			_ = rows.Close()
+			return false, false, probeError("scan function", err)
+		}
+		execute = canExecute.Valid && canExecute.Bool
+	}
+	if err := closeRows(rows, "read function"); err != nil {
+		return false, false, err
+	}
+	return present, execute, nil
 }
 
 // readLedger runs probeLedgerQuery.

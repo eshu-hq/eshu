@@ -87,6 +87,10 @@ func evaluate(grants []Grant, cat catalog, expected []expectedMigration) SchemaR
 	for _, s := range cat.Sequences {
 		sequences[relationKey{s.Schema, s.Name}] = s
 	}
+	functions := make(map[relationKey]catalogFunction, len(cat.Functions))
+	for _, f := range cat.Functions {
+		functions[relationKey{f.Schema, f.Signature}] = f
+	}
 
 	for _, g := range grants {
 		if g.Kind == ObjectSchema {
@@ -95,6 +99,19 @@ func evaluate(grants []Grant, cat catalog, expected []expectedMigration) SchemaR
 				add(SchemaFinding{Kind: FindingSchemaMissing, Schema: g.Schema})
 			case !s.Usage:
 				add(SchemaFinding{Kind: FindingPrivilegeMissing, Schema: g.Schema, Privilege: g.Privilege})
+			}
+			continue
+		}
+		if g.Kind == ObjectFunction {
+			// A function row is checked against the function read only,
+			// keyed by its full signature: a table, a sequence, or another
+			// overload of the same name is not the named function.
+			signature := functionSignature(g)
+			switch f, ok := functions[relationKey{g.Schema, signature}]; {
+			case !ok:
+				add(SchemaFinding{Kind: FindingRelationMissing, Schema: g.Schema, Relation: signature})
+			case !f.Execute:
+				add(SchemaFinding{Kind: FindingPrivilegeMissing, Schema: g.Schema, Relation: signature, Privilege: g.Privilege})
 			}
 			continue
 		}

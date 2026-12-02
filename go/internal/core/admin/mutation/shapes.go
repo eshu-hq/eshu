@@ -11,8 +11,8 @@ import (
 // columnShape is the expected canonical type of one column a manifest
 // names. relationShapes in shapes_generated.go lists one per column of
 // Operations, AuditAppendGrants, SchemaProbeGrants and
-// CollectorFailureReadGrants; the live regeneration test writes it from a
-// bootstrapped schema.
+// CollectorFailureReadGrants, plus the contentProbeShapeGrants columns
+// below; the live regeneration test writes it from a bootstrapped schema.
 type columnShape struct {
 	Schema   string
 	Relation string
@@ -39,6 +39,41 @@ var shapeIndex = sync.OnceValue(func() map[shapeKey]string {
 func shapeType(schema, relation, column string) (string, bool) {
 	t, ok := shapeIndex()[shapeKey{schema, relation, column}]
 	return t, ok
+}
+
+// contentProbeShapeGrants names exactly the content-table columns the
+// code investigation and hardcoded-secret reader manifests grant SELECT
+// on (the union of the two; those manifests are defined by the host
+// library over this package's Grant type). They are not a role this
+// package renders: they exist so relationShapes carries an expected type
+// for every column ProbeSchema may be asked to check for those readers.
+// Without them the probe refuses those manifests as invalid input before
+// any SQL, because probeInput requires a shape for every table column a
+// caller names. Keep the column lists equal to the reader manifests; the
+// shapes tests hold the generated table to exactly this union.
+var contentProbeShapeGrants = []Grant{
+	{
+		Kind: ObjectTable, Schema: "public", Table: "content_entities", Privilege: PrivilegeSelect,
+		Columns: []string{
+			"end_line", "entity_id", "entity_name", "entity_type", "language",
+			"metadata", "relative_path", "repo_id", "source_cache", "start_line",
+		},
+	},
+	{
+		Kind: ObjectTable, Schema: "public", Table: "content_files", Privilege: PrivilegeSelect,
+		Columns: []string{"content", "language", "line_count", "relative_path", "repo_id"},
+	},
+	{
+		Kind: ObjectTable, Schema: "public", Table: "content_file_secret_lines", Privilege: PrivilegeSelect,
+		Columns: []string{
+			"finding_kind", "language", "line_number", "line_text",
+			"relative_path", "repo_id", "suppressed",
+		},
+	},
+	{
+		Kind: ObjectTable, Schema: "public", Table: "content_file_secret_lines_state", Privilege: PrivilegeSelect,
+		Columns: []string{"singleton", "state"},
+	},
 }
 
 // canonicalType renders a column type as "namespace.typname", with
