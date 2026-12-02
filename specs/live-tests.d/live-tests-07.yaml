@@ -1135,3 +1135,8 @@ tests:
     class: dedicated_ci
     reason: "#11920: reducer-contention enrolled TestCrossScopeCompletionRollingUpgradeFailOpen11920Live in .github/workflows/reducer-contention-gate.yml; live PG18 -race proof of rolling-upgrade fail-open safety across 093 fallback trigger coalescing, legacy pre-#11920 producer event merge without targeting_merge_epoch bump, legacy pre-#11920 supply_chain_impact ACK without cross_scope_interest_ack_epoch bump, and contrast preservation for #11920 epoch-bumping writers"
     runner: reducer-contention
+  - file: go/internal/storage/postgres/cross_scope_completion_cicd_11966_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11966: reducer-contention enrolled TestCrossScopeCompletionCICDBoundedAndRecovery11966Live and TestCrossScopeCompletionUnboundedSkipsNonRelevant11966Live in .github/workflows/reducer-contention-gate.yml; live PG18 -race proof of ci_cd_run_correlation bounded changed-key preservation on same-attempt owed marker (single + batch + mixed batch), crash-recovery and legacy-marker fail-open to unbounded, and unbounded fanout skipping non-producer-relevant supply_chain_impact consumers"
+    runner: reducer-contention

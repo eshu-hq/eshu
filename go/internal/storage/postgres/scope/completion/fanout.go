@@ -65,12 +65,12 @@ WITH lease AS MATERIALIZED (
       AND (
             source.domain <> '` + string(reducer.DomainSupplyChainImpact) + `'
          OR source.status <> 'succeeded'
-         OR lease.changed_keys_unbounded
          OR source.cross_scope_interest_unbounded
          OR (
                source.cross_scope_producer_relevant
            AND (
-                 source.interested_digests && lease.changed_digests
+                 lease.changed_keys_unbounded
+              OR source.interested_digests && lease.changed_digests
               OR source.interested_image_refs && lease.changed_image_refs
               OR source.interested_repository_ids && lease.changed_repository_ids
            )

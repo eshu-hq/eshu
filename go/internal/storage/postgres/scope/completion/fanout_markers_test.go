@@ -212,4 +212,10 @@ func TestFanoutQuerySemanticTargetingAndSingleLeaseShape(t *testing.T) {
 			t.Errorf("FanoutCrossScopeCompletionQuery missing %q", want)
 		}
 	}
+	// #11966: lease.changed_keys_unbounded must be nested inside
+	// source.cross_scope_producer_relevant AND (...) so non-relevant consumers stay skipped.
+	consumers := strings.Join(strings.Fields(between(FanoutCrossScopeCompletionQuery, "current_consumers AS MATERIALIZED (", "), captured AS MATERIALIZED (")), " ")
+	if !strings.Contains(consumers, "source.cross_scope_producer_relevant AND ( lease.changed_keys_unbounded") {
+		t.Fatalf("lease.changed_keys_unbounded must be nested inside source.cross_scope_producer_relevant AND (...):\n%s", consumers)
+	}
 }

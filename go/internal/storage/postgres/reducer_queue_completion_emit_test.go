@@ -5,7 +5,9 @@ package postgres
 
 import (
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
@@ -67,5 +69,48 @@ func TestCICDCompletionEmitIDsFailsOpen(t *testing.T) {
 	got := cicdCompletionEmitIDs(intents, results)
 	if want := []string{"changed", "unpaired"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("emit ids = %v, want %v", got, want)
+	}
+}
+
+// TestCICDCompletionOwedAttemptQueryShape pins the #11966 SQL contract across
+// mark, single-ack, and batch-ack: the owed marker records the earliest
+// unacknowledged attempt timestamp, both acks strip both payload keys, and only
+// a prior-attempt (or non-emitting) owed marker forces changed_keys_unbounded.
+func TestCICDCompletionOwedAttemptQueryShape(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"cicd_completion_owed_attempt",
+		"WHEN COALESCE(payload->>'cicd_completion_owed', '') = 'true'",
+		"YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"",
+	} {
+		if !strings.Contains(markCICDCompletionOwedQuery, want) {
+			t.Errorf("markCICDCompletionOwedQuery missing %q", want)
+		}
+	}
+	for _, want := range []string{
+		"cicd_completion_owed_attempt",
+		"owed_prior",
+		"work.payload - 'cicd_completion_owed' - 'cicd_completion_owed_attempt'",
+		"EXISTS (SELECT 1 FROM owed WHERE owed_prior OR NOT $5::boolean)",
+	} {
+		if !strings.Contains(ackCICDRunCorrelationReducerWorkQuery, want) {
+			t.Errorf("ackCICDRunCorrelationReducerWorkQuery missing %q", want)
+		}
+	}
+	now := time.Now().UTC()
+	batchSQL, _ := ackCICDRunCorrelationReducerWorkBatchQueryWithKeys(
+		now, "owner", []reducercontract.Intent{{IntentID: "w1", ClaimedAt: &now}}, []string{"w1"},
+		reducercontract.CrossScopeChangedKeys{Digests: []string{}, ImageRefs: []string{}, RepositoryIDs: []string{}},
+	)
+	for _, want := range []string{
+		"cicd_completion_owed_attempt",
+		"owed_prior",
+		"work.payload - 'cicd_completion_owed' - 'cicd_completion_owed_attempt'",
+		"bool_or(locked_work.owed_prior OR (locked_work.owed AND NOT COALESCE(acknowledged.work_item_id = ANY($5::text[]), FALSE)))",
+	} {
+		if !strings.Contains(batchSQL, want) {
+			t.Errorf("ackCICDRunCorrelationReducerWorkBatchQueryWithKeys missing %q", want)
+		}
 	}
 }

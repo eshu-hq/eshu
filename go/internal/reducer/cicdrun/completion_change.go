@@ -38,6 +38,13 @@ const CompletionChangedSignal = "cicd_completion_changed"
 // the marker, so the retry emits although its own rewrite shows no change.
 const PayloadKeyCompletionOwed = "cicd_completion_owed"
 
+// PayloadKeyCompletionOwedAttempt records the UTC claim timestamp of the
+// earliest unacknowledged pass that set PayloadKeyCompletionOwed (#11966).
+// When the acking attempt matches this timestamp, bounded changed keys are
+// preserved; any absent or differing timestamp indicates a prior crashed pass
+// or legacy marker and fails open to unbounded.
+const PayloadKeyCompletionOwedAttempt = "cicd_completion_owed_attempt"
+
 // CompletionOwedRecorder marks the calling pass's own work item as owing a
 // completion event, inside the writer's transaction. It must fail when the
 // pass no longer holds its lease, so a zombie pass cannot commit.

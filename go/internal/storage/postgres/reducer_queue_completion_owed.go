@@ -16,14 +16,22 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 )
 
-// markCICDCompletionOwedQuery sets the completion-owed marker on the calling
-// ci_cd pass's own item inside the writer's transaction, fenced exactly like
-// its acknowledgement (#10972 PR-4). $1 work item id, $2 lease owner, $3 last
-// attempt. Zero rows means the lease is gone: the writer rolls back, so a
-// zombie pass cannot commit rows or a marker.
+// markCICDCompletionOwedQuery sets the completion-owed marker and earliest
+// unacknowledged attempt timestamp inside the writer's transaction (#10972,
+// #11966). $1 work item id, $2 lease owner, $3 last attempt. Zero rows means
+// the lease is gone so the writer rolls back.
 const markCICDCompletionOwedQuery = `
 UPDATE fact_work_items
-SET payload = jsonb_set(payload, '{` + cicdrun.PayloadKeyCompletionOwed + `}', 'true'::jsonb, TRUE)
+SET payload = jsonb_set(
+    jsonb_set(payload, '{` + cicdrun.PayloadKeyCompletionOwed + `}', 'true'::jsonb, TRUE),
+    '{` + cicdrun.PayloadKeyCompletionOwedAttempt + `}',
+    CASE
+        WHEN COALESCE(payload->>'` + cicdrun.PayloadKeyCompletionOwed + `', '') = 'true'
+            THEN COALESCE(payload->'` + cicdrun.PayloadKeyCompletionOwedAttempt + `', '""'::jsonb)
+        ELSE to_jsonb(to_char($3::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
+    END,
+    TRUE
+)
 WHERE work_item_id = $1
   AND stage = 'reducer'
   AND domain = 'ci_cd_run_correlation'
