@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package factimpact
-
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11990 disposable PostgreSQL 18 proof that file_repo_id recursive loose index scan plus active-generation 3-column index probe matches legacy anchored file_repo_id with 0/0 symmetric EXCEPT ALL for both standard and ProtectedStaticBranches variants across multi-generation, multi-scope, tombstone, non-JS/TS, inactive, and image://derived scopes, and plans exclusively on fact_records_jsts_reachability_repo_file_idx under both force_custom_plan and force_generic_plan
-//eshu:readiness:env ESHU_POSTGRES_DSN
+package postgres
 
 import (
 	"context"
@@ -17,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -35,14 +32,14 @@ func openFileRepoIDLiveDB(t *testing.T) (context.Context, *sql.DB) {
 
 func applyFileRepoIDLiveSchema(ctx context.Context, db *sql.DB) error {
 	var jstsIdx string
-	for _, idx := range NewIndexes() {
-		if idx.Name == IndexJSTSReachabilityRepoFile {
+	for _, idx := range factimpact.NewIndexes() {
+		if idx.Name == factimpact.IndexJSTSReachabilityRepoFile {
 			jstsIdx = strings.Replace(idx.Statement, "CREATE INDEX CONCURRENTLY ", "CREATE INDEX ", 1)
 			break
 		}
 	}
 	if jstsIdx == "" {
-		return fmt.Errorf("index %s not found in NewIndexes()", IndexJSTSReachabilityRepoFile)
+		return fmt.Errorf("index %s not found in NewIndexes()", factimpact.IndexJSTSReachabilityRepoFile)
 	}
 	stmts := []string{
 		`CREATE TABLE ingestion_scopes (
@@ -205,25 +202,57 @@ func seedFileRepoIDLiveCorpus(t *testing.T, ctx context.Context, db *sql.DB) {
 }
 
 func legacyFileRepoIDSQL(protected bool) string {
-	filters := kindAnchor([]string{KindFile}, JSTSLanguagePredicate, "fact.payload->>'repo_id' = ANY($1::text[])")
+	filters := []string{
+		"fact.fact_kind = '" + factimpact.KindFile + "'",
+		"fact.is_tombstone = FALSE",
+		factimpact.JSTSLanguagePredicate,
+		"fact.payload->>'repo_id' = ANY($1::text[])",
+	}
 	if protected {
 		filters = append([]string{
 			"fact.scope_id NOT LIKE 'image://derived/%'",
 			"fact.fact_kind NOT IN ('vulnerability.cve', 'vulnerability.affected_package', 'vulnerability.affected_product', 'vulnerability.epss_score', 'vulnerability.known_exploited')",
 		}, filters...)
 	}
-	return anchored(filters)
+	return "WITH candidate AS MATERIALIZED (\n    SELECT fact.fact_id, fact.fact_kind, fact.scope_id, fact.generation_id\n" +
+		"    FROM fact_records AS fact\n    WHERE " + strings.Join(filters, "\n      AND ") + "\n),\n" + `active AS MATERIALIZED (
+    SELECT scope.scope_id, scope.active_generation_id
+    FROM (SELECT DISTINCT candidate.scope_id, candidate.generation_id FROM candidate) AS fact
+    JOIN ingestion_scopes AS scope
+      ON scope.scope_id = fact.scope_id
+     AND scope.active_generation_id = fact.generation_id
+    JOIN scope_generations AS generation
+      ON generation.scope_id = fact.scope_id
+     AND generation.generation_id = fact.generation_id
+    WHERE generation.status = 'active'
+)
+SELECT fact.fact_id, fact.fact_kind
+FROM candidate AS fact
+JOIN active AS scope
+  ON scope.scope_id = fact.scope_id
+ AND scope.active_generation_id = fact.generation_id`
 }
 
-func protectedBranchNamed(t *testing.T, name string) Branch {
+func fileRepoIDBranchNamed(t *testing.T, name string) factimpact.Branch {
 	t.Helper()
-	for _, b := range ProtectedStaticBranches() {
+	for _, b := range factimpact.Branches() {
+		if b.Name == name {
+			return b
+		}
+	}
+	t.Fatalf("factimpact.Branches() missing %s", name)
+	return factimpact.Branch{}
+}
+
+func protectedBranchNamed(t *testing.T, name string) factimpact.Branch {
+	t.Helper()
+	for _, b := range factimpact.ProtectedStaticBranches() {
 		if b.Name == name {
 			return b
 		}
 	}
 	t.Fatalf("ProtectedStaticBranches() missing %s", name)
-	return Branch{}
+	return factimpact.Branch{}
 }
 
 func TestFileRepoIDLiveDifferentialAgainstLegacy(t *testing.T) {
@@ -236,7 +265,7 @@ func TestFileRepoIDLiveDifferentialAgainstLegacy(t *testing.T) {
 	}{
 		{
 			name:      "standard",
-			newSQL:    branchNamed(t, "file_repo_id").SQL,
+			newSQL:    fileRepoIDBranchNamed(t, "file_repo_id").SQL,
 			legacySQL: legacyFileRepoIDSQL(false),
 		},
 		{
@@ -382,7 +411,7 @@ func TestFileRepoIDLivePlanGuard(t *testing.T) {
 		sql       string
 		legacySQL string
 	}{
-		{"standard", branchNamed(t, "file_repo_id").SQL, legacyFileRepoIDSQL(false)},
+		{"standard", fileRepoIDBranchNamed(t, "file_repo_id").SQL, legacyFileRepoIDSQL(false)},
 		{"protected_static", protectedBranchNamed(t, "file_repo_id").SQL, legacyFileRepoIDSQL(true)},
 	}
 
@@ -405,9 +434,9 @@ func TestFileRepoIDLivePlanGuard(t *testing.T) {
 						if node.NodeType == "Seq Scan" {
 							t.Errorf("forbidden Seq Scan on fact_records")
 						}
-						if node.IndexName != IndexJSTSReachabilityRepoFile {
+						if node.IndexName != factimpact.IndexJSTSReachabilityRepoFile {
 							t.Errorf("fact_records read used %q, want exclusively %q (node=%s cond=%q)",
-								node.IndexName, IndexJSTSReachabilityRepoFile, node.NodeType, node.IndexCond)
+								node.IndexName, factimpact.IndexJSTSReachabilityRepoFile, node.NodeType, node.IndexCond)
 						}
 						hasRepo := strings.Contains(node.IndexCond, "repo_id")
 						hasScopeEq := strings.Contains(node.IndexCond, "scope_id =")
@@ -429,11 +458,11 @@ func TestFileRepoIDLivePlanGuard(t *testing.T) {
 				}
 				if !hasLooseBase || !hasLooseStep {
 					t.Errorf("plan missing recursive loose index scan probes on %s (base=%v step=%v); scans=%v",
-						IndexJSTSReachabilityRepoFile, hasLooseBase, hasLooseStep, factScans)
+						factimpact.IndexJSTSReachabilityRepoFile, hasLooseBase, hasLooseStep, factScans)
 				}
 				if !hasThreeColProbe {
 					t.Errorf("plan missing 3-column (repo_id, scope_id, generation_id) probe on %s; scans=%v",
-						IndexJSTSReachabilityRepoFile, factScans)
+						factimpact.IndexJSTSReachabilityRepoFile, factScans)
 				}
 				newBuffers := root.SharedHit + root.SharedRead
 				legacyBuffers := legacyRoot.SharedHit + legacyRoot.SharedRead
