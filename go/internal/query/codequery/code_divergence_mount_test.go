@@ -226,6 +226,7 @@ func TestMountCodeDivergenceNonEmptyProfilePassesThrough(t *testing.T) {
 // CodeHandler.Mount serving the same request.
 type divergenceParityCase struct {
 	name    string
+	backend GraphBackend
 	route   string
 	body    string
 	accept  string
@@ -274,6 +275,9 @@ func TestMountCodeDivergenceMatchesDirectMountByteParity(t *testing.T) {
 		{name: "findings/wrapper-positive/envelope", route: findings, body: `{"repo_id":"repo-x","kind":"wrapper_bypass"}`, accept: env, store: func() ContentStore {
 			return wrapperFixtureStore{membersByID: positiveWrapperMembers()}
 		}, graph: wrapperGraph, code: http.StatusOK, want: "target-t"},
+		{name: "findings/wrapper-positive/nornicdb", backend: GraphBackendNornicDB, route: findings, body: `{"repo_id":"repo-x","kind":"wrapper_bypass"}`, accept: env, store: func() ContentStore {
+			return wrapperFixtureStore{membersByID: positiveWrapperMembers()}
+		}, graph: wrapperGraph, code: http.StatusOK, want: "target-t"},
 		{name: "investigate/success/envelope", route: investigate, body: divergenceInvestigateMountBody, accept: env, store: plain, code: http.StatusOK, want: `"finding"`},
 		{name: "investigate/success/plain", route: investigate, body: divergenceInvestigateMountBody, store: plain, code: http.StatusOK, want: `"finding"`},
 		{name: "investigate/store-error/envelope", route: investigate, body: divergenceInvestigateMountBody, accept: env, store: broken, code: http.StatusInternalServerError, want: "divergence finding members read failed", notWant: "backend exploded"},
@@ -301,9 +305,9 @@ func TestMountCodeDivergenceMatchesDirectMountByteParity(t *testing.T) {
 				wantGraph, gotGraph = tc.graph(), tc.graph()
 			}
 			wantMux := http.NewServeMux()
-			(&CodeHandler{Content: wantStore, Neo4j: wantGraph, Profile: ProfileLocalAuthoritative}).Mount(wantMux)
+			(&CodeHandler{GraphBackend: tc.backend, Content: wantStore, Neo4j: wantGraph, Profile: ProfileLocalAuthoritative}).Mount(wantMux)
 			want := serveMountedRequest(t, wantMux, tc.route, tc.body, tc.accept)
-			gotMux := mountDivergenceOnly(t, mountFor[tc.route], CodeDivergenceDeps{Content: gotStore, Neo4j: gotGraph, Profile: ProfileLocalAuthoritative})
+			gotMux := mountDivergenceOnly(t, mountFor[tc.route], CodeDivergenceDeps{GraphBackend: tc.backend, Content: gotStore, Neo4j: gotGraph, Profile: ProfileLocalAuthoritative})
 			got := serveMountedRequest(t, gotMux, tc.route, tc.body, tc.accept)
 			if want.Code != got.Code {
 				t.Fatalf("status differs: direct = %d, seam = %d; seam body = %s", want.Code, got.Code, got.Body.String())

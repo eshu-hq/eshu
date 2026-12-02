@@ -18,8 +18,11 @@ import (
 // convention-outlier depth tracks read through h.Neo4j.Run
 // (runWrapperGraphRows and runOutlierGraphRows in wrapper_bypass_read.go;
 // a nil Neo4j degrades those tracks to counted suppressions or a
-// point-lookup refusal), and the profile context the shared CodeHandler
-// threads through them. A nil Content keeps the staying fail-closed 503s.
+// point-lookup refusal), the graph backend selector the wrapper Cypher
+// builders branch on (wrapper_bypass_cypher.go via h.graphBackend(); a zero
+// GraphBackend resolves to GraphBackendNeo4j exactly as on the direct
+// mount), and the profile context the shared CodeHandler threads through
+// them. A nil Content keeps the staying fail-closed 503s.
 // Admission pin: CodeDivergenceReadAdmission (code_divergence_read_admission.go)
 // re-declares exactly the six reads this surface admits:
 // DivergenceGroupStats, DivergenceMembers, DivergenceMembersByEntityID,
@@ -27,9 +30,10 @@ import (
 // traversal Run. Upstream seams for eshu-hq/eshu-api#380 (findings), #381
 // (investigate), #382 (report). Refs eshu#9669.
 type CodeDivergenceDeps struct {
-	Content ContentStore
-	Neo4j   GraphQuery
-	Profile QueryProfile
+	GraphBackend GraphBackend
+	Content      ContentStore
+	Neo4j        GraphQuery
+	Profile      QueryProfile
 }
 
 // MountCodeDivergenceFindings registers ONLY the
@@ -49,9 +53,10 @@ func MountCodeDivergenceFindings(mux *http.ServeMux, deps CodeDivergenceDeps) er
 		profile = ProfileProduction
 	}
 	handler := &CodeHandler{
-		Content: deps.Content,
-		Neo4j:   deps.Neo4j,
-		Profile: profile,
+		GraphBackend: deps.GraphBackend,
+		Content:      deps.Content,
+		Neo4j:        deps.Neo4j,
+		Profile:      profile,
 	}
 	mux.HandleFunc("POST /api/v0/code/divergence/findings", handler.handleDivergenceFindings)
 	return nil
@@ -74,9 +79,10 @@ func MountCodeDivergenceInvestigate(mux *http.ServeMux, deps CodeDivergenceDeps)
 		profile = ProfileProduction
 	}
 	handler := &CodeHandler{
-		Content: deps.Content,
-		Neo4j:   deps.Neo4j,
-		Profile: profile,
+		GraphBackend: deps.GraphBackend,
+		Content:      deps.Content,
+		Neo4j:        deps.Neo4j,
+		Profile:      profile,
 	}
 	mux.HandleFunc("POST /api/v0/code/divergence/investigate", handler.handleDivergenceInvestigate)
 	return nil
@@ -99,9 +105,10 @@ func MountCodeDivergenceReport(mux *http.ServeMux, deps CodeDivergenceDeps) erro
 		profile = ProfileProduction
 	}
 	handler := &CodeHandler{
-		Content: deps.Content,
-		Neo4j:   deps.Neo4j,
-		Profile: profile,
+		GraphBackend: deps.GraphBackend,
+		Content:      deps.Content,
+		Neo4j:        deps.Neo4j,
+		Profile:      profile,
 	}
 	mux.HandleFunc("POST /api/v0/code/divergence/report", handler.handleDivergenceReport)
 	return nil
