@@ -23,9 +23,11 @@
 // register core's own route on the caller's mux.
 //
 // The surface splits across ten files: coreserve.go carries the serving
-// seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), code.go (v0.6.0)
-// carries the code-flow read surface over codequery (CodeFlowCfgSummaryDeps,
-// MountCodeFlowCfgSummary, NewCodeFlowReader, CodeFlowReadGrants),
+// seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), code.go (v0.6.0;
+// trio mounts pending v0.7.0) carries the code-flow read surface over
+// codequery (CodeFlowCfgSummaryDeps, CodeFlowDeps, MountCodeFlowCfgSummary,
+// MountCodeFlowPdgSummary, MountCodeFlowReachingDef, MountCodeFlowTaintPath,
+// NewCodeFlowReader, CodeFlowReadGrants),
 // types.go carries
 // the provider, field, and value-type aliases an external binary needs to
 // populate the seam without importing package query (v0.2.0 adds AuthMode
@@ -110,15 +112,21 @@
 // DELETE rows. The naming rule is one rule: core X is AdminMutation<X>, and
 // core Mount<X> is MountAdmin<X>.
 //
-// Code-flow read surface (v0.6.0, tag pending): code.go carries the
-// cfg-summary read over go/internal/query/codequery (eshu-hq/eshu-api#383):
-// CodeFlowCfgSummaryDeps, MountCodeFlowCfgSummary (the POST
-// /api/v0/code/flow/cfg-summary route only), NewCodeFlowReader (core's
-// admission over a guarded read-only port; a nil pool gives a literal nil),
-// and CodeFlowReadGrants, the reader role's four-row SELECT-only manifest
-// over ingestion_scopes, scope_generations, and fact_records. Tagged
+// Code-flow read surface (v0.6.0; trio mounts pending v0.7.0): code.go
+// carries the cfg-summary read over go/internal/query/codequery
+// (eshu-hq/eshu-api#383): CodeFlowCfgSummaryDeps, MountCodeFlowCfgSummary
+// (the POST /api/v0/code/flow/cfg-summary route only), NewCodeFlowReader
+// (core's admission over a guarded read-only port; a nil pool gives a
+// literal nil), and CodeFlowReadGrants, the reader role's four-row
+// SELECT-only manifest over ingestion_scopes, scope_generations, and
+// fact_records. Pending v0.7.0 adds the three remaining code-flow mounts
+// over the same admission (eshu-hq/eshu-api#384, #385, #386; core seams
+// in #11972): CodeFlowDeps plus MountCodeFlowPdgSummary,
+// MountCodeFlowReachingDef, and MountCodeFlowTaintPath, each registering
+// only its own POST /api/v0/code/flow/* route. Tagged
 // v0.5.0 adds three names (122 in the v0.4.x tags, 125 there); v0.6.0 adds
-// these four names (129 here) and changes no earlier name or signature.
+// the cfg-summary four names (129 there); pending v0.7.0 adds these four
+// names (133 here) and changes no earlier name or signature.
 // v0.6.0 is the first tagged release carrying the code-flow surface, which
 // landed on main after v0.5.0 was tagged. The manifest literal lives in
 // code.go, not in codequery or codemodel: both sit under the query root
@@ -216,9 +224,10 @@
 //
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
-// parent require pins the pseudo-version of main commit 8b87ff529ab3, which
-// carries every exported operation, the reader, the code-flow mount seam
-// and admission, the login seam, and migrations 382 through 390 plus 404
+// parent require pins the pseudo-version of main commit 40ea787acb5d, which
+// carries every exported operation, the reader, the code-flow mount seams
+// and admission, the login seam, and migrations 382 through 399 plus 402
+// through 404
 // (no parent go/v* tag is
 // ever cut), and consumers pin the go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a

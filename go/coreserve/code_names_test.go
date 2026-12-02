@@ -13,13 +13,14 @@ import (
 )
 
 // wantCodeFlowNames is the count of exported names code.go must declare: the
-// deps alias, the mount, the reader, and the grants getter. code.go imports
+// two deps aliases (cfg-summary pilot plus the trio family alias), the four
+// mounts, the reader, and the grants getter. code.go imports
 // only codequery (mount and admission seams) and the Postgres storage package
 // as pgstatus (read-port adapter): no /internal/query root import may appear,
 // because codequery is already pulled in by the query root, so a manifest
 // typed as a mutation grant would import-cycle there. The manifest literal
 // therefore lives in this package, and the checks below pin that shape.
-const wantCodeFlowNames = 4
+const wantCodeFlowNames = 8
 
 // TestCodeNamesMirrorCore proves every exported name in code.go is core's own
 // symbol in the pinned shape: the deps type aliases codequery's, the mount is
@@ -51,6 +52,11 @@ func TestCodeNamesMirrorCoreRejectsDrift(t *testing.T) {
 		"mount forwards elsewhere": `func MountCodeFlowCfgSummary(mux *http.ServeMux, deps CodeFlowCfgSummaryDeps) error {
 	return codequery.MountOther(mux, deps)
 }`,
+		"trio mount forwards to cfg mount": `func MountCodeFlowPdgSummary(mux *http.ServeMux, deps CodeFlowDeps) error {
+	return codequery.MountCodeFlowCfgSummary(mux, deps)
+}`,
+		"trio deps alias another package": `type CodeFlowDeps = other.Deps`,
+		"trio deps is not an alias":       `type CodeFlowDeps codequery.CodeFlowDeps`,
 		"mount adds a statement": `func MountCodeFlowCfgSummary(mux *http.ServeMux, deps CodeFlowCfgSummaryDeps) error {
 	_ = deps
 	return codequery.MountCodeFlowCfgSummary(mux, deps)
@@ -107,16 +113,16 @@ func codeViolations(file *ast.File) (int, []string) {
 					continue
 				}
 				checked++
-				if s.Name.Name != "CodeFlowCfgSummaryDeps" {
+				if s.Name.Name != "CodeFlowCfgSummaryDeps" && s.Name.Name != "CodeFlowDeps" {
 					out = append(out, "type "+s.Name.Name+" is outside the code surface")
 					continue
 				}
 				if !s.Assign.IsValid() {
-					out = append(out, "type CodeFlowCfgSummaryDeps is not an = alias")
+					out = append(out, "type "+s.Name.Name+" is not an = alias")
 					continue
 				}
-				if !isCodeSelector(s.Type, "codequery", "CodeFlowCfgSummaryDeps") {
-					out = append(out, "type CodeFlowCfgSummaryDeps is not codequery.CodeFlowCfgSummaryDeps")
+				if !isCodeSelector(s.Type, "codequery", s.Name.Name) {
+					out = append(out, "type "+s.Name.Name+" is not codequery."+s.Name.Name)
 				}
 			}
 		case *ast.FuncDecl:
@@ -125,7 +131,8 @@ func codeViolations(file *ast.File) (int, []string) {
 			}
 			checked++
 			switch d.Name.Name {
-			case "MountCodeFlowCfgSummary":
+			case "MountCodeFlowCfgSummary", "MountCodeFlowPdgSummary",
+				"MountCodeFlowReachingDef", "MountCodeFlowTaintPath":
 				out = append(out, codeMirrorMount(d)...)
 			case "NewCodeFlowReader":
 				out = append(out, codeMirrorReader(d)...)
@@ -186,13 +193,14 @@ func codeCallMatches(d *ast.FuncDecl, call *ast.CallExpr, pkg, fn string) []stri
 }
 
 // codeMirrorMount requires the mount to be the single statement
-// "return codequery.MountCodeFlowCfgSummary(mux, deps)".
+// "return codequery.<SameName>(mux, deps)": each code-flow mount
+// forwards to the codequery mount of its own name and nothing else.
 func codeMirrorMount(d *ast.FuncDecl) []string {
 	call, violations := codeSingleReturn(d)
 	if violations != nil {
 		return violations
 	}
-	return codeCallMatches(d, call, "codequery", "MountCodeFlowCfgSummary")
+	return codeCallMatches(d, call, "codequery", d.Name.Name)
 }
 
 // codeMirrorReader requires the nil guard plus the single admission

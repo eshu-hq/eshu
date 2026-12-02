@@ -22,7 +22,10 @@ import (
 // reader role, both built from the exported surface only. The full-manifest
 // role serves ListCodeFlow over one seeded parser dataflow fact, a role
 // missing one manifest column fails the same read, and a write through the
-// reader pool is refused with 42501.
+// reader pool is refused with 42501. The same role also serves the trio
+// mounts (pdg-summary, reaching-def, taint-path): the read is
+// kind-parameterized over the same tables and columns, so the manifest
+// must not widen for them.
 //
 // It needs a database already bootstrapped by core at the pinned parent
 // commit and the disposable opt-in; see openLiveConsumer.
@@ -37,6 +40,11 @@ func TestCodeFlowConsumerLive(t *testing.T) {
 	mux := http.NewServeMux()
 	if err := coreserve.MountCodeFlowCfgSummary(mux, coreserve.CodeFlowCfgSummaryDeps{CodeFlow: store}); err != nil {
 		t.Fatalf("mount code-flow: %v", err)
+	}
+	for _, tc := range codeFlowTrioMounts {
+		if err := tc.mount(mux, coreserve.CodeFlowDeps{CodeFlow: store}); err != nil {
+			t.Fatalf("mount %s: %v", tc.name, err)
+		}
 	}
 
 	prefix := "coreserve-" + randomSuffix(t)
@@ -53,6 +61,33 @@ func TestCodeFlowConsumerLive(t *testing.T) {
 		t.Errorf("cfg-summary body = %s; want the seeded repo %q", resp, repo)
 	}
 
+	// The trio routes serve under the same role and manifest.
+	// pdg-summary and reaching-def read the same seeded dataflow fact
+	// kind as cfg-summary, so the seeded function must appear;
+	// taint-path reads the seeded taint evidence fact, so its
+	// evidence handle must appear.
+	taintFact := seedCodeFlowTaint(t, c, prefix, repo, fname)
+	for _, tc := range codeFlowTrioMounts {
+		code, resp := postCodeFlowRoute(t, mux, tc.path, body)
+		if code != http.StatusOK {
+			t.Errorf("%s = %d %s; want 200 under the cfg-summary role", tc.name, code, resp)
+			continue
+		}
+		if strings.Contains(resp, "code-flow read failed") {
+			t.Errorf("%s body = %s; the shared manifest must serve the trio read", tc.name, resp)
+		}
+		if tc.name == "taint-path" {
+			wantHandle := `"evidence_handle":` + strconvQuote("fact://code_taint_evidence/"+taintFact)
+			if !strings.Contains(resp, wantHandle) {
+				t.Errorf("taint-path body = %s; want the seeded evidence handle %s", resp, wantHandle)
+			}
+			continue
+		}
+		if !strings.Contains(resp, `"function_name":`+strconvQuote(fname)) {
+			t.Errorf("%s body = %s; want the seeded function %q", tc.name, resp, fname)
+		}
+	}
+
 	narrow := dropGrantColumn(t, grants, "fact_records", "payload")
 	narrowPool := c.rolePool(t, narrow)
 	narrowMux := http.NewServeMux()
@@ -63,6 +98,25 @@ func TestCodeFlowConsumerLive(t *testing.T) {
 		t.Fatalf("cfg-summary without the payload column = %d %s; want 500", code, resp)
 	} else if !strings.Contains(resp, "code-flow read failed") {
 		t.Errorf("cfg-summary without the payload column = %s; want the fixed %q", resp, "code-flow read failed")
+	}
+
+	// The same narrowed role must fail every trio route: the payload
+	// column is necessary for the kind-parameterized read itself, not
+	// only for the cfg kind.
+	for _, tc := range codeFlowTrioMounts {
+		if err := tc.mount(narrowMux, coreserve.CodeFlowDeps{CodeFlow: coreserve.NewCodeFlowReader(narrowPool)}); err != nil {
+			t.Fatalf("mount %s over the narrowed role: %v", tc.name, err)
+		}
+	}
+	for _, tc := range codeFlowTrioMounts {
+		code, resp := postCodeFlowRoute(t, narrowMux, tc.path, body)
+		if code != http.StatusInternalServerError {
+			t.Errorf("%s without the payload column = %d %s; want 500", tc.name, code, resp)
+			continue
+		}
+		if !strings.Contains(resp, "code-flow read failed") {
+			t.Errorf("%s without the payload column = %s; want the fixed %q", tc.name, resp, "code-flow read failed")
+		}
 	}
 
 	_, err := pool.ExecContext(c.ctx, `UPDATE fact_records SET is_tombstone = TRUE WHERE fact_id = $1`, fact)
@@ -116,6 +170,25 @@ VALUES ($1, $2, 'test', $3, $3, 'active', '{}'::jsonb)`, generation, scope, now)
 VALUES ($1, $2, $3, 'code_dataflow_function', $4, 'git', 'seed', $5, $5, FALSE, $6::jsonb)`,
 		fact, scope, generation, prefix+"-key", now.Add(-5*time.Minute), payload)
 	return fact, repo, fname
+}
+
+// seedCodeFlowTaint plants one taint evidence fact in the scope and
+// generation seedCodeFlow created for prefix, so the live test proves
+// the taint-path route serves a seeded path under the shared role
+// instead of only a zero-row 200. It returns the planted fact id; the
+// served evidence handle is fact://code_taint_evidence/<id>.
+func seedCodeFlowTaint(t *testing.T, c *liveConsumer, prefix, repo, fname string) string {
+	t.Helper()
+	taintFact := prefix + "-taint-fact"
+	now := time.Now().UTC()
+	payload := fmt.Sprintf(`{"repo_id":%q,"relative_path":"main.go","function_name":%q,"language":"go","source_kind":"request","sink_kind":"query","source_line":3,"sink_line":7}`, repo, fname)
+	if _, err := c.admin.ExecContext(c.ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ($1, $2, $3, 'code_taint_evidence', $4, 'git', 'seed', $5, $5, FALSE, $6::jsonb)`,
+		taintFact, prefix+"-scope", prefix+"-gen", prefix+"-taint-key", now.Add(-4*time.Minute), payload); err != nil {
+		t.Fatalf("seed taint: %v", err)
+	}
+	return taintFact
 }
 
 // dropGrantColumn returns a copy of grants with column removed from the table
