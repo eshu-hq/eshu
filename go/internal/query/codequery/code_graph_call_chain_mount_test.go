@@ -137,20 +137,24 @@ func TestMountCodeCallChainNonEmptyProfilePassesThrough(t *testing.T) {
 }
 
 // TestMountCodeCallChainMatchesDirectMountByteParity proves the seam is a
-// pure routing seam: for every wire shape (200 envelope, 200 plain,
-// 400 validation failure, fixed-500 graph error with no backend leak) the
-// seam body is byte-identical to a direct CodeHandler.Mount serving the same
-// request.
+// pure routing seam: for every wire shape (200 envelope on both backends,
+// 200 plain, 400 validation failure, fixed-500 graph error with no backend
+// leak) the seam body is byte-identical to a direct CodeHandler.Mount
+// serving the same request. The nornicdb leg pins GraphBackend forwarding
+// through this mount itself: call-chain renders backend-specific Cypher
+// (callers.go), so a dropped backend field would serve Neo4j text on the
+// seam side and break byte parity.
 func TestMountCodeCallChainMatchesDirectMountByteParity(t *testing.T) {
 	t.Parallel()
 
 	graphErr := errors.New("call-chain parity probe: backend exploded")
 	cases := []struct {
-		name   string
-		body   string
-		accept string
-		graph  func() GraphQuery
-		want   int
+		name    string
+		backend GraphBackend
+		body    string
+		accept  string
+		graph   func() GraphQuery
+		want    int
 	}{
 		{
 			name:   "success/envelope",
@@ -158,6 +162,14 @@ func TestMountCodeCallChainMatchesDirectMountByteParity(t *testing.T) {
 			accept: querycontract.EnvelopeMIMEType,
 			graph:  func() GraphQuery { return callChainMountGraph() },
 			want:   http.StatusOK,
+		},
+		{
+			name:    "success/nornicdb",
+			backend: GraphBackendNornicDB,
+			body:    callChainMountBody,
+			accept:  querycontract.EnvelopeMIMEType,
+			graph:   func() GraphQuery { return callChainMountGraph() },
+			want:    http.StatusOK,
 		},
 		{
 			name:  "success/plain",
@@ -192,13 +204,14 @@ func TestMountCodeCallChainMatchesDirectMountByteParity(t *testing.T) {
 			t.Parallel()
 
 			wantMux := http.NewServeMux()
-			(&CodeHandler{Neo4j: tc.graph(), Content: callChainMountCatalog(), Profile: ProfileLocalAuthoritative}).Mount(wantMux)
+			(&CodeHandler{GraphBackend: tc.backend, Neo4j: tc.graph(), Content: callChainMountCatalog(), Profile: ProfileLocalAuthoritative}).Mount(wantMux)
 			want := serveMountedRequest(t, wantMux, "/api/v0/code/call-chain", tc.body, tc.accept)
 
 			gotMux := mountCallChainOnly(t, CodeGraphDeps{
-				Neo4j:   tc.graph(),
-				Content: callChainMountCatalog(),
-				Profile: ProfileLocalAuthoritative,
+				GraphBackend: tc.backend,
+				Neo4j:        tc.graph(),
+				Content:      callChainMountCatalog(),
+				Profile:      ProfileLocalAuthoritative,
 			})
 			got := serveMountedRequest(t, gotMux, "/api/v0/code/call-chain", tc.body, tc.accept)
 

@@ -12,13 +12,19 @@ import (
 // graph route mounts need: the graph backend selector plus the graph,
 // content, and profile context the shared CodeHandler threads through them.
 // The field order and types match the CodeHandler prefix exactly
-// (GraphBackend, Neo4j, Content, Profile). A zero GraphBackend is not an
-// error: CodeHandler.graphBackend resolves "" to GraphBackendNeo4j, so a
-// zero backend selects the Neo4j lane and only an explicit NornicDB value
-// renders NornicDB text. A nil Neo4j keeps the staying fail-closed
-// refusals (503 for metrics and route-callers, graph-read failure for
-// call-chain and compare); a nil Content keeps the selector fail-closed
-// for alias bodies.
+// (GraphBackend, Neo4j, Content, Profile). The shape is a uniform superset:
+// the backend selector is read only by call-chain and compare, and Content
+// is read only by call-chain, compare, and metrics — both fields are inert
+// (forwarded unread) on route-callers, and the selector is inert on metrics
+// too. A zero GraphBackend is not an error: CodeHandler.graphBackend
+// resolves "" to GraphBackendNeo4j, so a zero backend selects the Neo4j lane
+// and only an explicit NornicDB value renders NornicDB text. Nil-reader
+// behavior is the staying handler behavior, per route: a nil Neo4j is a
+// fail-closed 503 for metrics and route-callers and a graph-read failure for
+// compare, but call-chain has no nil-graph guard of its own, so a nil Neo4j
+// there behaves exactly as it does through the direct CodeHandler mount (no
+// fail-closed refusal is added or claimed); a nil Content keeps the selector
+// fail-closed for alias bodies.
 type CodeGraphDeps struct {
 	GraphBackend GraphBackend
 	Neo4j        GraphQuery
