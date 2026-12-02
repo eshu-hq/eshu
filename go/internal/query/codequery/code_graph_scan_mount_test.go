@@ -396,4 +396,77 @@ func TestMountCodeScanForwardsGraphAndContentReaders(t *testing.T) {
 			t.Fatalf("content-leg list filter repo = %q, want %q (alias must resolve through the forwarded content reader)", lastRepoID, "repository:r_payments")
 		}
 	})
+
+	// The quality and imports routes run the same selector, so their
+	// mounts must forward Content too: each leg resolves the
+	// non-canonical "payments" alias through the content catalog alone
+	// (the graph fake serves only domain rows, never a selector row),
+	// so a dropped Content field turns the leg into a selector failure
+	// instead of the asserted 200.
+	scanCatalog := func() content.FakePortContentStore {
+		return content.FakePortContentStore{
+			Repositories: []querycontract.RepositoryCatalogEntry{
+				{ID: "repository:r_payments", Name: "payments", RepoSlug: "acme/payments", LocalPath: "/src/payments"},
+			},
+		}
+	}
+
+	t.Run("quality-content", func(t *testing.T) {
+		t.Parallel()
+
+		var lastRepoID string
+		tracking := fakeGraphReader{
+			run: func(_ context.Context, _ string, params map[string]any) ([]map[string]any, error) {
+				if repoID := querycontract.StringVal(params, "repo_id"); repoID != "" {
+					lastRepoID = repoID
+				}
+				return scanQualityRows(), nil
+			},
+		}
+		mux := mountScanQualityOnly(t, CodeGraphScanDeps{
+			Neo4j:   tracking,
+			Content: scanCatalog(),
+			Profile: ProfileLocalAuthoritative,
+		})
+
+		rec := serveMountedRequest(t, mux, "/api/v0/code/quality/inspect",
+			`{"check":"function_length","repo_id":"payments","min_lines":20,"limit":2}`,
+			querycontract.EnvelopeMIMEType)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("quality content-leg status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+		}
+		if lastRepoID != "repository:r_payments" {
+			t.Fatalf("quality content-leg repo_id = %q, want %q (alias must resolve through the forwarded content reader)", lastRepoID, "repository:r_payments")
+		}
+	})
+
+	t.Run("imports-content", func(t *testing.T) {
+		t.Parallel()
+
+		imports := fakeGraphReader{
+			run: func(_ context.Context, _ string, _ map[string]any) ([]map[string]any, error) {
+				return []map[string]any{{
+					"repo_id": "repository:r_payments", "source_file": "src/module_a.py",
+					"source_name": "module_a.py", "language": "python",
+					"target_module": "requests", "imported_name": "Session",
+					"alias": "http", "line_number": 3,
+				}}, nil
+			},
+		}
+		mux := mountScanImportsOnly(t, CodeGraphScanDeps{
+			Neo4j:   imports,
+			Content: scanCatalog(),
+			Profile: ProfileLocalAuthoritative,
+		})
+
+		rec := serveMountedRequest(t, mux, "/api/v0/code/imports/investigate",
+			`{"query_type":"imports_by_file","repo_id":"payments","source_file":"src/module_a.py","limit":1}`,
+			querycontract.EnvelopeMIMEType)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("imports content-leg status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), "requests") {
+			t.Fatalf("imports content-leg body = %s, want the seeded dependency row (alias must resolve through the forwarded content reader)", rec.Body.String())
+		}
+	})
 }

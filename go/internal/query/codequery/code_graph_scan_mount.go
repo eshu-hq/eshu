@@ -11,20 +11,23 @@ import (
 // CodeGraphScanDeps is the single narrow dependency surface for the four
 // graph-scan route mounts (bundles, complexity, quality-inspect,
 // imports-investigate): the bounded graph and content read ports plus the
-// query profile context the shared CodeHandler threads through them. It
-// carries exactly the CodeHandler fields these four handlers read: Neo4j
-// for the bounded graph read every route issues (handleSearchBundles in
+// query profile context the shared CodeHandler threads through them. It is
+// the union of the CodeHandler fields the four handlers read: Neo4j for the
+// bounded graph read every route issues (handleSearchBundles in
 // registry_bundles.go, the complexity builders in complexity_queries.go,
 // quality.Inspect in inspection.go, the imports leaf dispatch in
-// import_dependencies.go), Content for the repository-selector resolution
-// every routed request passes through
+// import_dependencies.go); Content for the repository-selector resolution
+// the complexity, quality-inspect, and imports routes pass through
 // (applyRepositorySelectorForCapability in repository_selector.go, which
-// reads both h.Neo4j and h.Content) and for the complexity entity-branch
-// enrichment (complexity_queries.go through contentStoreOf in
-// result_enrichment.go), and Profile for the truth envelope and the
-// quality/imports capability gates. A nil Neo4j keeps the staying
-// fail-closed answers (quality 500, imports 503). For eshu-hq/eshu-api
-// #371, #375, #387, #389. Refs eshu#9669.
+// reads both h.Neo4j and h.Content — bundles never runs the selector, so
+// Content is inert there) and for the complexity entity-branch enrichment
+// (complexity_queries.go through contentStoreOf in result_enrichment.go);
+// and Profile for the truth envelope and the quality/imports capability
+// gates. Nil-Neo4j behavior is staying per-route handler behavior, not a
+// mount guarantee: quality keeps its fail-closed 500 and imports its 503,
+// while bundles and complexity dispatch on the graph reader without a nil
+// guard, exactly as through the direct CodeHandler mount. For
+// eshu-hq/eshu-api #371, #375, #387, #389. Refs eshu#9669.
 type CodeGraphScanDeps struct {
 	Neo4j   GraphQuery
 	Content ContentStore
