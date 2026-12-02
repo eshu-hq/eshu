@@ -77,12 +77,15 @@
 10. `reader.go` (v0.3.0) — `NewCollectorFailureReader`, core's read-only
     collector terminal-failure store (a literal nil for a nil pool), and
     `CollectorFailureReadGrants`, its role's four-row SELECT-only manifest.
-11. `code.go` (v0.6.0) — the code-flow read surface:
-    `CodeFlowCfgSummaryDeps`, `MountCodeFlowCfgSummary` (the cfg-summary
-    route only), `NewCodeFlowReader` (a literal nil for a nil pool), and
-    `CodeFlowReadGrants`, its role's four-row SELECT-only manifest over
-    the read's tables. The manifest literal lives here: a grant-typed
-    parent-side manifest would import-cycle (see `code.go`).
+11. `code.go` (v0.6.0; trio mounts pending v0.7.0) — the code-flow read
+    surface: `CodeFlowCfgSummaryDeps`, `MountCodeFlowCfgSummary` (the
+    cfg-summary route only), `CodeFlowDeps`, `MountCodeFlowPdgSummary`,
+    `MountCodeFlowReachingDef`, `MountCodeFlowTaintPath` (each its own
+    route only, all over the same admission), `NewCodeFlowReader` (a
+    literal nil for a nil pool), and `CodeFlowReadGrants`, its role's
+    four-row SELECT-only manifest over the read's tables. The manifest
+    literal lives here: a grant-typed parent-side manifest would
+    import-cycle (see `code.go`).
 12. `probe.go` (v0.3.0) — the read-only schema probe:
     `ProbeAdminMutationSchema`, `AdminMutationSchemaProbeGrants`,
     `AdminMutationSchemaReport`, `AdminMutationSchemaFinding`,
@@ -117,7 +120,7 @@
   any. No bounded-class helper, ack-store constructor, or dispatcher by
   operation ID is exported: the readers and the mounts carry them.
 - **Pinned surface** — `surface_guard_test.go` compares every exported
-  top-level name with a sorted list of 129 entries. A tag that widens the
+  top-level name with a sorted list of 133 entries. A tag that widens the
   surface edits that list on purpose; nothing else may change it. The
   names-mirror tests fail any name in `mutation.go` or `code.go` that is
   not core's own symbol in the pinned shape.

@@ -358,19 +358,49 @@ Versioning.
   this tag needs core's database at or past that commit first. The
   embedded set matches the live ledger paths exactly at 416 rows.
 
+## v0.7.0 (tag pending)
+
+v0.7.0 adds 4 names (129 in the v0.6.2 tag, 133 here), all from the
+code-flow read surface, and changes no earlier name or signature. The
+parent pin moves to `df9dc327c081`
+(`v0.0.0-20261202072144-df9dc327c081`), which carries the code-flow
+pdg-summary / reaching-def / taint-path mount seams
+(eshu-hq/eshu-api#384, #385, #386; core #11972) that this surface
+aliases, the hardcoded-secrets and investigation mount seams behind
+later code families (core #11975, #11973), and the function EXECUTE
+grant kind with content probe shapes (core #11979, #11981). No tag is
+cut by a PR; see Versioning.
+
+- Probe follows the pin: the new pin embeds the same 416 migration
+  ledger rows as the v0.6.2 pin (no migration landed between the two
+  pins); hosts still move core's database to the pinned commit first.
+  The module closure holds at 1086 packages at `df9dc327c081`; the
+  forwarders add none.
+- `code.go` adds `CodeFlowDeps` plus `MountCodeFlowPdgSummary`,
+  `MountCodeFlowReachingDef`, and `MountCodeFlowTaintPath`, each only
+  its own POST /api/v0/code/flow/* route. All three read through the
+  cfg-summary admission (`NewCodeFlowReader`, `CodeFlowReadGrants`):
+  the read is kind-parameterized over the same tables and columns, so
+  one pool and role serve the family and the manifest does not widen.
+  Nil-mux, nil-reader 503, backend-failure 500, and observability
+  behavior match the cfg-summary mount exactly.
+
 ## Versioning
 
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `8b87ff529ab3` (`v0.0.0-20261202023614-8b87ff529ab3`), which carries
+   `df9dc327c081` (`v0.0.0-20261202072144-df9dc327c081`), which carries
    all eleven mounts, the collector-failure reader, the
    `AuthWiringDeps.ProbeHTTPClient` probe seam, the
    `AuthWiringDeps.LoginHTTPClient` login seam, the code-flow mount
-   seam and admission, the eshu#11968 GitHub login state adapter fix,
-   and migrations 382 through 390 plus 404, replacing the v0.6.1 pin
-   `daa8cadef078`, so it builds in a plain checkout with no workspace
+   seams and admission (cfg-summary plus the pdg-summary /
+   reaching-def / taint-path trio), the eshu#11968 GitHub login state
+   adapter fix, the function EXECUTE grant kind with content probe
+   shapes, and migrations 382 through 390 plus 404, replacing the
+   v0.6.2 pin `8b87ff529ab3`, so it builds in a plain checkout with no
+   workspace
    file. The pinned commit must already be on main; the PR that adds the
    exports carries the re-pin because the module compiles only against
    its pin. The parent module resolves `go/apilib` through a
@@ -384,11 +414,11 @@ nor the PR):
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.6.2`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.7.0`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    diff the pin against main over the migrations and the admin packages:
    a later migration means a re-pin PR first, because a tag never moves.
-   Consumers add `require github.com/eshu-hq/eshu/go/coreserve v0.6.2`.
+   Consumers add `require github.com/eshu-hq/eshu/go/coreserve v0.7.0`.
    Committed `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification

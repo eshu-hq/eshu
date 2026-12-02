@@ -11,8 +11,10 @@ import (
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
-// Code-flow read surface (v0.6.0): the cfg-summary mount seam and its
-// read-only admission over internal/query/codequery, plus the
+// Code-flow read surface (v0.6.0, trio mounts pending the next minor
+// tag): the cfg-summary mount seam, the pdg-summary / reaching-def /
+// taint-path mount seams (eshu-hq/eshu-api#384, #385, #386), and their
+// shared read-only admission over internal/query/codequery, plus the
 // least-privilege manifest of the reader role.
 //
 // The manifest literal lives here, in the mount's package, rather than in
@@ -29,6 +31,15 @@ type (
 	// handler threads through it. A nil CodeFlow keeps the staying
 	// fail-closed 503.
 	CodeFlowCfgSummaryDeps = codequery.CodeFlowCfgSummaryDeps
+
+	// CodeFlowDeps carries the single family dependency surface for the
+	// three remaining code-flow route mounts (pdg-summary,
+	// reaching-def, taint-path). It aliases the pilot
+	// CodeFlowCfgSummaryDeps shape through codequery's own family
+	// alias: the bounded code-flow read port plus the graph, content,
+	// and profile context the shared handler threads through it. A nil
+	// CodeFlow keeps the staying fail-closed 503.
+	CodeFlowDeps = codequery.CodeFlowDeps
 )
 
 // MountCodeFlowCfgSummary registers ONLY the POST
@@ -41,6 +52,51 @@ type (
 // on one mux panics in http.ServeMux.
 func MountCodeFlowCfgSummary(mux *http.ServeMux, deps CodeFlowCfgSummaryDeps) error {
 	return codequery.MountCodeFlowCfgSummary(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// MountCodeFlowPdgSummary registers ONLY the POST
+// /api/v0/code/flow/pdg-summary route on mux through core's existing
+// handler built from deps. It adds no SQL, auth, or telemetry of its
+// own. The route reads through the same admission as cfg-summary
+// (NewCodeFlowReader, CodeFlowReadGrants), so one reader pool serves
+// the whole code-flow family.
+//
+// A nil mux is an error and registers nothing. A nil deps.CodeFlow
+// still mounts the route, and a request then gets the staying 503
+// "code-flow store is unavailable". Mounting twice on one mux panics
+// in http.ServeMux.
+func MountCodeFlowPdgSummary(mux *http.ServeMux, deps CodeFlowDeps) error {
+	return codequery.MountCodeFlowPdgSummary(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// MountCodeFlowReachingDef registers ONLY the POST
+// /api/v0/code/flow/reaching-def route on mux through core's existing
+// handler built from deps. It adds no SQL, auth, or telemetry of its
+// own. The route reads through the same admission as cfg-summary
+// (NewCodeFlowReader, CodeFlowReadGrants), so one reader pool serves
+// the whole code-flow family.
+//
+// A nil mux is an error and registers nothing. A nil deps.CodeFlow
+// still mounts the route, and a request then gets the staying 503
+// "code-flow store is unavailable". Mounting twice on one mux panics
+// in http.ServeMux.
+func MountCodeFlowReachingDef(mux *http.ServeMux, deps CodeFlowDeps) error {
+	return codequery.MountCodeFlowReachingDef(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// MountCodeFlowTaintPath registers ONLY the POST
+// /api/v0/code/flow/taint-path route on mux through core's existing
+// handler built from deps. It adds no SQL, auth, or telemetry of its
+// own. The route reads through the same admission as cfg-summary
+// (NewCodeFlowReader, CodeFlowReadGrants), so one reader pool serves
+// the whole code-flow family.
+//
+// A nil mux is an error and registers nothing. A nil deps.CodeFlow
+// still mounts the route, and a request then gets the staying 503
+// "code-flow store is unavailable". Mounting twice on one mux panics
+// in http.ServeMux.
+func MountCodeFlowTaintPath(mux *http.ServeMux, deps CodeFlowDeps) error {
+	return codequery.MountCodeFlowTaintPath(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
 }
 
 // NewCodeFlowReader returns the code-flow admission the cfg-summary route

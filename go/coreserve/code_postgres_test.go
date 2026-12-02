@@ -22,7 +22,10 @@ import (
 // reader role, both built from the exported surface only. The full-manifest
 // role serves ListCodeFlow over one seeded parser dataflow fact, a role
 // missing one manifest column fails the same read, and a write through the
-// reader pool is refused with 42501.
+// reader pool is refused with 42501. The same role also serves the trio
+// mounts (pdg-summary, reaching-def, taint-path): the read is
+// kind-parameterized over the same tables and columns, so the manifest
+// must not widen for them.
 //
 // It needs a database already bootstrapped by core at the pinned parent
 // commit and the disposable opt-in; see openLiveConsumer.
@@ -38,6 +41,11 @@ func TestCodeFlowConsumerLive(t *testing.T) {
 	if err := coreserve.MountCodeFlowCfgSummary(mux, coreserve.CodeFlowCfgSummaryDeps{CodeFlow: store}); err != nil {
 		t.Fatalf("mount code-flow: %v", err)
 	}
+	for _, tc := range codeFlowTrioMounts {
+		if err := tc.mount(mux, coreserve.CodeFlowDeps{CodeFlow: store}); err != nil {
+			t.Fatalf("mount %s: %v", tc.name, err)
+		}
+	}
 
 	prefix := "coreserve-" + randomSuffix(t)
 	fact, repo, fname := seedCodeFlow(t, c, prefix)
@@ -51,6 +59,26 @@ func TestCodeFlowConsumerLive(t *testing.T) {
 	}
 	if !strings.Contains(resp, `"repo_id":`+strconvQuote(repo)) {
 		t.Errorf("cfg-summary body = %s; want the seeded repo %q", resp, repo)
+	}
+
+	// The trio routes serve under the same role and manifest.
+	// pdg-summary and reaching-def read the same seeded dataflow fact
+	// kind as cfg-summary, so the seeded function must appear;
+	// taint-path selects evidence fact kinds the seed does not plant,
+	// so its proof is a served 200 (the read executed under the
+	// grant), never the fixed read-failed 500 a missing column gives.
+	for _, tc := range codeFlowTrioMounts {
+		code, resp := postCodeFlowRoute(t, mux, tc.path, body)
+		if code != http.StatusOK {
+			t.Errorf("%s = %d %s; want 200 under the cfg-summary role", tc.name, code, resp)
+			continue
+		}
+		if strings.Contains(resp, "code-flow read failed") {
+			t.Errorf("%s body = %s; the shared manifest must serve the trio read", tc.name, resp)
+		}
+		if tc.name != "taint-path" && !strings.Contains(resp, `"function_name":`+strconvQuote(fname)) {
+			t.Errorf("%s body = %s; want the seeded function %q", tc.name, resp, fname)
+		}
 	}
 
 	narrow := dropGrantColumn(t, grants, "fact_records", "payload")
