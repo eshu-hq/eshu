@@ -4,13 +4,15 @@
 package githublogin
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // failingStateStore fails CreateState with a sentinel that must never be
@@ -33,15 +35,15 @@ func (r failingDBProviderResolver) ResolveProvider(_ context.Context, _, _, _ st
 	return ProviderConfig{}, false, r.err
 }
 
-// captureSlogDefault swaps the slog default logger for the test duration.
+// captureSlogDefault captures the slog default logger's output for the
+// test duration via the sanctioned testutil/logging helper (raw global
+// sink swaps in tests are banned by TestNoRawGlobalLogSinkSwapsInTests).
 // Callers must not run in parallel.
-func captureSlogDefault(t *testing.T) *bytes.Buffer {
+func captureSlogDefault(t *testing.T) *logging.Buffer {
 	t.Helper()
-	var buf bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
-	return &buf
+	return logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, nil)
+	})
 }
 
 // TestStartGitHubLoginPersistStateFailureLogsBranch proves the persist-state
