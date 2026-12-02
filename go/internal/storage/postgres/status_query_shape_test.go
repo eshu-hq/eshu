@@ -278,3 +278,49 @@ func TestReducerConflictBlockageFiltersEligibleByHashedLeaseSet(t *testing.T) {
 		t.Fatalf("summary query still defines lease_keyed:\n%s", activeWorkSummaryQuery)
 	}
 }
+
+// TestGenerationTransitionsQueryMaterializesTopGenerationsBeforeScopeJoin
+// guards issue #11992: the status generation-transitions read must filter,
+// order, and LIMIT 5 over scope_generations inside a MATERIALIZED CTE before
+// joining ingestion_scopes, so PostgreSQL runs a bounded top-N heapsort over
+// scope_generations and probes ingestion_scopes only for the five winners.
+func TestGenerationTransitionsQueryMaterializesTopGenerationsBeforeScopeJoin(t *testing.T) {
+	t.Parallel()
+
+	const cteHeader = "WITH top_generations AS MATERIALIZED ("
+	const outerStart = "\n)\nSELECT generation.scope_id,"
+	if !strings.Contains(generationTransitionsQuery, cteHeader) {
+		t.Fatalf("generationTransitionsQuery must materialize top_generations before joining ingestion_scopes:\n%s", generationTransitionsQuery)
+	}
+	_, afterHeader, ok := strings.Cut(generationTransitionsQuery, cteHeader)
+	if !ok {
+		t.Fatalf("generationTransitionsQuery missing %q:\n%s", cteHeader, generationTransitionsQuery)
+	}
+	cteBody, outerBody, ok := strings.Cut(afterHeader, outerStart)
+	if !ok {
+		t.Fatalf("generationTransitionsQuery missing outer SELECT after top_generations CTE:\n%s", generationTransitionsQuery)
+	}
+	if strings.Contains(cteBody, "ingestion_scopes") {
+		t.Fatalf("top_generations CTE must not join ingestion_scopes before LIMIT 5:\n%s", cteBody)
+	}
+	for _, want := range []string{
+		"FROM scope_generations AS generation",
+		"COALESCE(generation.superseded_at, generation.activated_at, generation.ingested_at, generation.observed_at) AS transition_at",
+		"ORDER BY COALESCE(generation.superseded_at, generation.activated_at, generation.ingested_at, generation.observed_at) DESC,",
+		"LIMIT 5",
+	} {
+		if !strings.Contains(cteBody, want) {
+			t.Fatalf("top_generations CTE missing %q:\n%s", want, cteBody)
+		}
+	}
+	for _, want := range []string{
+		"FROM top_generations AS generation",
+		"JOIN ingestion_scopes AS scope",
+		"ON scope.scope_id = generation.scope_id",
+		"ORDER BY generation.transition_at DESC,",
+	} {
+		if !strings.Contains(outerBody, want) {
+			t.Fatalf("outer query missing %q:\n%s", want, outerBody)
+		}
+	}
+}

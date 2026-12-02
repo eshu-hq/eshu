@@ -319,6 +319,11 @@ tests:
     class: postgres_ci
     reason: "#7472 disposable PostgreSQL 18 proof that retention keeps an uncovered superseded writer (reconcile-probe evidence) at any age while still pruning a covered writer, enrolled in the live-postgres-readiness runner; bridges the family ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN as the hard-ceiling proof does. local run passed in 1.30s wall with the full 188-migration setup on postgres:18 on 2026-10-10"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/generation_transitions_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11992 disposable PostgreSQL 18 proof that generationTransitionsQuery computes the top-5 scope_generations rows in a MATERIALIZED CTE via top-N heapsort before joining ingestion_scopes under both force_custom_plan and force_generic_plan (no quicksort and no ingestion_scopes join before Limit), with ordered row equality and symmetric EXCEPT ALL 0/0 against the legacy join-before-limit SQL; isolated schema per test"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/gomodules/fence_concurrency_live_test.go
     tag: ~
     class: postgres_ci
