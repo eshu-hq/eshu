@@ -64,11 +64,11 @@ func openWinnersStaleAccessIfEnabled(
 ) (access *pgaccess.Access, cleanup func(), err error) {
 	noop := func() {}
 	switch raw := strings.TrimSpace(getenv(supplyChainImpactWinnersReadRoutingEnv)); raw {
-	case "", string(pgaccess.ReadRoutingOff):
+	case "", string(pgaccess.ReadRoutingOff), string(pgaccess.ReadRoutingLSNFenced):
 		return nil, noop, nil
 	case string(pgaccess.ReadRoutingStaleAudits), string(pgaccess.ReadRoutingStagedAudits):
 	default:
-		return nil, nil, fmt.Errorf("supply chain impact winners stale access: ESHU_POSTGRES_READ_ROUTING must be off, stale-audits, or staged-audits, got %q", raw)
+		return nil, nil, fmt.Errorf("supply chain impact winners stale access: ESHU_POSTGRES_READ_ROUTING must be off, stale-audits, staged-audits, or lsn-fenced, got %q", raw)
 	}
 	poolCfg, err := pgaccess.LoadConfig(getenv)
 	if err != nil {
@@ -160,7 +160,7 @@ func openWinnersStaleAccessWithRetry(
 // startup, never silently run as off.
 func classifyWinnersStaleRouting(raw string) (admitted, known bool) {
 	switch strings.TrimSpace(raw) {
-	case "", string(pgaccess.ReadRoutingOff):
+	case "", string(pgaccess.ReadRoutingOff), string(pgaccess.ReadRoutingLSNFenced):
 		return false, true
 	case string(pgaccess.ReadRoutingStaleAudits), string(pgaccess.ReadRoutingStagedAudits):
 		return true, true
@@ -171,7 +171,7 @@ func classifyWinnersStaleRouting(raw string) (admitted, known bool) {
 
 // winnersStaleAccessAdmitted reports whether routing admits the stale audit
 // scans. Only the two admitted modes wait for the reader; anything else
-// either stays writer-backed (off) or fails startup as bogus when opened.
+// either stays writer-backed (off/lsn-fenced) or fails startup as bogus when opened.
 func winnersStaleAccessAdmitted(getenv func(string) string) bool {
 	admitted, _ := classifyWinnersStaleRouting(getenv(supplyChainImpactWinnersReadRoutingEnv))
 	return admitted
@@ -183,7 +183,7 @@ func winnersStaleAccessAdmitted(getenv func(string) string) bool {
 func winnersStaleAccessRoutingError(getenv func(string) string) error {
 	raw := strings.TrimSpace(getenv(supplyChainImpactWinnersReadRoutingEnv))
 	if _, known := classifyWinnersStaleRouting(raw); !known {
-		return fmt.Errorf("supply chain impact winners stale access: ESHU_POSTGRES_READ_ROUTING must be off, stale-audits, or staged-audits, got %q", raw)
+		return fmt.Errorf("supply chain impact winners stale access: ESHU_POSTGRES_READ_ROUTING must be off, stale-audits, staged-audits, or lsn-fenced, got %q", raw)
 	}
 	return nil
 }

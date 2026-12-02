@@ -52,6 +52,13 @@ type Config struct {
 	// ESHU_POSTGRES_READ_ROUTING. The zero value disables the stale path,
 	// matching off.
 	ReadRouting ReadRouting
+	// StandbyStatementTimeout caps one LSN-fenced standby read statement
+	// (ESHU_POSTGRES_READ_STANDBY_STATEMENT_TIMEOUT, default 15s, max 15s).
+	StandbyStatementTimeout time.Duration
+	// LSNWaitTimeout bounds how long ReadAtOrAfterLSN waits for standby WAL
+	// replay to reach minLSN before falling back to primary
+	// (ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT, default 250ms, max 500ms).
+	LSNWaitTimeout time.Duration
 	// StaleReplayBudget caps the standby replay age the stale reader
 	// serves. Zero means DefaultStaleReplayBudget; per-family overrides
 	// land in a later slice.
@@ -124,15 +131,9 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if readTopology == "standby" && read == writer {
 		return Config{}, fmt.Errorf("ESHU_POSTGRES_READ_TOPOLOGY=standby requires a distinct reader DSN")
 	}
-	routing := ReadRoutingOff
-	switch value := strings.TrimSpace(getenv("ESHU_POSTGRES_READ_ROUTING")); value {
-	case "", "off":
-	case "stale-audits":
-		routing = ReadRoutingStaleAudits
-	case "staged-audits":
-		routing = ReadRoutingStagedAudits
-	default:
-		return Config{}, fmt.Errorf("ESHU_POSTGRES_READ_ROUTING must be off, stale-audits, or staged-audits")
+	routing, standbyStatementTimeout, lsnWaitTimeout, err := parseReadRoutingConfig(getenv)
+	if err != nil {
+		return Config{}, err
 	}
 	requiredRoleBoundary := strings.TrimSpace(getenv("ESHU_POSTGRES_ROLE_BOUNDARY_REQUIRED"))
 	if requiredRoleBoundary != "" && requiredRoleBoundary != "true" {
@@ -207,15 +208,63 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	}
 	return Config{
 		WriterDSN: writer, ReadDSN: read, ReadMembers: members, SamePrimary: samePrimary,
-		ExplicitReaderTopology: readTopology != "",
-		ReadRouting:            routing,
-		WriterMaxOpenConns:     writeOpen, ReadMaxOpenConns: readOpen,
+		ExplicitReaderTopology:  readTopology != "",
+		ReadRouting:             routing,
+		StandbyStatementTimeout: standbyStatementTimeout,
+		LSNWaitTimeout:          lsnWaitTimeout,
+		WriterMaxOpenConns:      writeOpen, ReadMaxOpenConns: readOpen,
 		WriterMaxIdleConns: base.MaxIdleConns - readIdle, ReadMaxIdleConns: readIdle,
 		ConnMaxLifetime: base.ConnMaxLifetime, ConnMaxIdleTime: base.ConnMaxIdleTime,
 		PingTimeout: base.PingTimeout, ReplayTimeout: 2 * time.Second,
 		ExpectedSystemID: expectedSystemID, SnapshotExportBuilds: exportBuilds,
 		roleBoundaryConfigured: roleBoundaryConfigured,
 	}, nil
+}
+
+func parseReadRoutingConfig(getenv func(string) string) (ReadRouting, time.Duration, time.Duration, error) {
+	routing := ReadRoutingOff
+	switch value := strings.TrimSpace(getenv("ESHU_POSTGRES_READ_ROUTING")); value {
+	case "", "off":
+	case "stale-audits":
+		routing = ReadRoutingStaleAudits
+	case "staged-audits":
+		routing = ReadRoutingStagedAudits
+	case "lsn-fenced":
+		routing = ReadRoutingLSNFenced
+	default:
+		return "", 0, 0, fmt.Errorf("ESHU_POSTGRES_READ_ROUTING must be off, stale-audits, staged-audits, or lsn-fenced")
+	}
+	standbyStatementTimeout, err := parseBoundedDuration(
+		getenv("ESHU_POSTGRES_READ_STANDBY_STATEMENT_TIMEOUT"),
+		"ESHU_POSTGRES_READ_STANDBY_STATEMENT_TIMEOUT",
+		DefaultStandbyStatementTimeout,
+		MaxStandbyStatementTimeout,
+	)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	lsnWaitTimeout, err := parseBoundedDuration(
+		getenv("ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT"),
+		"ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT",
+		DefaultReadLSNWaitTimeout,
+		MaxReadLSNWaitTimeout,
+	)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	return routing, standbyStatementTimeout, lsnWaitTimeout, nil
+}
+
+func parseBoundedDuration(raw, name string, fallback, maxAllowed time.Duration) (time.Duration, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return fallback, nil
+	}
+	value, err := time.ParseDuration(trimmed)
+	if err != nil || value <= 0 || value > maxAllowed {
+		return 0, fmt.Errorf("%s must be a positive duration at most %s", name, maxAllowed)
+	}
+	return value, nil
 }
 
 func parseReaderMembers(raw string) ([]ReaderMember, error) {

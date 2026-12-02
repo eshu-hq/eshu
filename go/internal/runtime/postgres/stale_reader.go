@@ -29,6 +29,10 @@ const (
 	// single-statement split scan, for corpora whose full fetch outlives the
 	// recovery-conflict window.
 	ReadRoutingStagedAudits ReadRouting = "staged-audits"
+	// ReadRoutingLSNFenced admits LSN-fenced standby routing (#11938) for
+	// bounded heavy supply-chain reads with recovery-conflict (SQLSTATE 40001)
+	// and lag fallback to primary.
+	ReadRoutingLSNFenced ReadRouting = "lsn-fenced"
 )
 
 // StaleFamily names the query family a stale read serves. The budget stays a

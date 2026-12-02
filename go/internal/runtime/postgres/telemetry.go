@@ -18,17 +18,20 @@ import (
 )
 
 type otelObserver struct {
-	duration        metric.Float64Histogram
-	memberAttempts  metric.Int64Counter
-	snapshotDenials metric.Int64Counter
-	staleDeferrals  metric.Int64Counter
-	tracer          trace.Tracer
+	duration           metric.Float64Histogram
+	memberAttempts     metric.Int64Counter
+	snapshotDenials    metric.Int64Counter
+	staleDeferrals     metric.Int64Counter
+	lsnFencedDecisions metric.Int64Counter
+	lsnFencedWait      metric.Float64Histogram
+	tracer             trace.Tracer
 }
 
 var (
 	_ Observer                     = (*otelObserver)(nil)
 	_ ContextObserver              = (*otelObserver)(nil)
 	_ snapshotExportDenialObserver = (*otelObserver)(nil)
+	_ lsnFencedObserver            = (*otelObserver)(nil)
 )
 
 // NewObserver emits a bounded stage duration histogram and a stage span for
@@ -60,7 +63,48 @@ func NewObserver(meter metric.Meter, tracer trace.Tracer) (Observer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("register PostgreSQL reader stale deferrals: %w", err)
 	}
-	return &otelObserver{duration: duration, memberAttempts: memberAttempts, snapshotDenials: snapshotDenials, staleDeferrals: staleDeferrals, tracer: tracer}, nil
+	lsnFencedDecisions, err := meter.Int64Counter("eshu_dp_postgres_reader_lsn_fenced_decisions_total",
+		metric.WithDescription("LSN-fenced standby read routing decisions by closed decision"))
+	if err != nil {
+		return nil, fmt.Errorf("register PostgreSQL reader LSN-fenced decisions: %w", err)
+	}
+	lsnFencedWait, err := meter.Float64Histogram("eshu_dp_postgres_reader_lsn_fenced_wait_duration_seconds",
+		metric.WithUnit("s"),
+		metric.WithDescription("Standby WAL replay catchup wait duration for LSN-fenced reads"),
+		metric.WithExplicitBucketBoundaries(0, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register PostgreSQL reader LSN-fenced wait duration: %w", err)
+	}
+	return &otelObserver{
+		duration:           duration,
+		memberAttempts:     memberAttempts,
+		snapshotDenials:    snapshotDenials,
+		staleDeferrals:     staleDeferrals,
+		lsnFencedDecisions: lsnFencedDecisions,
+		lsnFencedWait:      lsnFencedWait,
+		tracer:             tracer,
+	}, nil
+}
+
+// ObserveLSNFencedDecision counts one LSN-fenced standby routing decision
+// under its closed decision label (#11938).
+func (o *otelObserver) ObserveLSNFencedDecision(ctx context.Context, decision LSNFencedDecision) {
+	if o == nil || o.lsnFencedDecisions == nil {
+		return
+	}
+	o.lsnFencedDecisions.Add(ctx, 1, metric.WithAttributes(attribute.String(readerAttributeDecision, closedLSNFencedDecision(decision))))
+}
+
+// ObserveLSNFencedWait records standby WAL catchup wait latency (#11938).
+func (o *otelObserver) ObserveLSNFencedWait(ctx context.Context, duration time.Duration) {
+	if o == nil || o.lsnFencedWait == nil {
+		return
+	}
+	if duration < 0 {
+		duration = 0
+	}
+	o.lsnFencedWait.Record(ctx, duration.Seconds())
 }
 
 // ObserveSnapshotExportDenial counts one refused snapshot set (#7957) under a
@@ -184,6 +228,19 @@ func closedStaleFamily(family StaleFamily) string {
 		return string(family)
 	}
 	return readerUnknown
+}
+
+func closedLSNFencedDecision(decision LSNFencedDecision) string {
+	switch decision {
+	case LSNFencedDecisionStandbyHit,
+		LSNFencedDecisionFallbackLSNLag,
+		LSNFencedDecisionFallback40001,
+		LSNFencedDecisionFallbackError,
+		LSNFencedDecisionDisabled:
+		return string(decision)
+	default:
+		return readerUnknown
+	}
 }
 
 func closedReaderOutcome(outcome Outcome) string {

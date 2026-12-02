@@ -89,6 +89,10 @@ type Access struct {
 	// readRouting selects the reader routing mode. Off keeps every read on
 	// the writer-backed path and StaleReader defers.
 	readRouting ReadRouting
+	// standbyStatementTimeout caps one LSN-fenced standby read statement.
+	standbyStatementTimeout time.Duration
+	// lsnWaitTimeout bounds standby WAL catchup polling in ReadAtOrAfterLSN.
+	lsnWaitTimeout time.Duration
 	// staleReplayBudget caps the standby replay age the stale reader
 	// serves; zero means DefaultStaleReplayBudget.
 	staleReplayBudget    time.Duration
@@ -222,7 +226,7 @@ func Open(ctx context.Context, cfg Config, observer Observer) (*Access, error) {
 	if budget <= 0 {
 		budget = DefaultStaleReplayBudget
 	}
-	access := &Access{writer: writer, reader: reader, readerMembers: members, readerInventoryCount: len(cfg.ReadMembers), readerHasFallbacks: len(readCfg.Fallbacks) > 0, samePrimary: cfg.SamePrimary, replayTimeout: cfg.ReplayTimeout, pingTimeout: cfg.PingTimeout, readRouting: cfg.ReadRouting, staleReplayBudget: budget, observer: observer, lineage: lineage, snapshotSetGate: make(chan struct{}, 1), snapshotExport: exportQualification, logger: cfg.Logger, readerRoleAttestor: cfg.ReaderRoleAttestor}
+	access := &Access{writer: writer, reader: reader, readerMembers: members, readerInventoryCount: len(cfg.ReadMembers), readerHasFallbacks: len(readCfg.Fallbacks) > 0, samePrimary: cfg.SamePrimary, replayTimeout: cfg.ReplayTimeout, pingTimeout: cfg.PingTimeout, readRouting: cfg.ReadRouting, standbyStatementTimeout: cfg.StandbyStatementTimeout, lsnWaitTimeout: cfg.LSNWaitTimeout, staleReplayBudget: budget, observer: observer, lineage: lineage, snapshotSetGate: make(chan struct{}, 1), snapshotExport: exportQualification, logger: cfg.Logger, readerRoleAttestor: cfg.ReaderRoleAttestor}
 	if access.logger == nil {
 		access.logger = slog.Default()
 	}

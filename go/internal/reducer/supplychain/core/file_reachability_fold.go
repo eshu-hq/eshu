@@ -110,6 +110,51 @@ func (f *FileReachabilityFold) Files() int {
 	return f.files
 }
 
+// Clone returns a deep copy of f so a retryable read attempt (such as an
+// LSN-fenced standby read falling back to primary on SQLSTATE 40001, #11938)
+// can fold files without mutating the caller's fold until the attempt commits.
+func (f *FileReachabilityFold) Clone() *FileReachabilityFold {
+	if f == nil {
+		return nil
+	}
+	cloned := &FileReachabilityFold{
+		seen:   make(map[string]struct{}, len(f.seen)),
+		jsTS:   jsTSPackageReachabilityIndex{repositories: make(map[string]*jsTSRepositoryReachability, len(f.jsTS.repositories))},
+		python: make(map[string]pythonReachabilityRepositoryEvidence, len(f.python)),
+		files:  f.files,
+	}
+	for id := range f.seen {
+		cloned.seen[id] = struct{}{}
+	}
+	for repoID, repo := range f.jsTS.repositories {
+		if repo == nil {
+			continue
+		}
+		repoCopy := &jsTSRepositoryReachability{
+			packages:        make(map[string]jsTSPackageAPIUsage, len(repo.packages)),
+			ambiguousBases:  make(map[string]struct{}, len(repo.ambiguousBases)),
+			hasParserOrSCIP: repo.hasParserOrSCIP,
+		}
+		for pkg, usage := range repo.packages {
+			repoCopy.packages[pkg] = usage
+		}
+		for base := range repo.ambiguousBases {
+			repoCopy.ambiguousBases[base] = struct{}{}
+		}
+		cloned.jsTS.repositories[repoID] = repoCopy
+	}
+	mergePythonReachabilityEvidence(cloned.python, f.python)
+	return cloned
+}
+
+// ReplaceFrom overwrites f with other's state after a retryable attempt commits.
+func (f *FileReachabilityFold) ReplaceFrom(other *FileReachabilityFold) {
+	if f == nil || other == nil {
+		return
+	}
+	*f = *other
+}
+
 // DigestEnvelope returns the envelope the index builders read in place of the
 // folded files, or false when nothing was folded. Append it where the folded
 // files would have gone: after the pass's earlier files and before the files

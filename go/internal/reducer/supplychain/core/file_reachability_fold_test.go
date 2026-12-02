@@ -210,3 +210,109 @@ func TestNilFileReachabilityFoldAddFoldsNothing(t *testing.T) {
 		t.Fatalf("nil fold Files() = %d, want 0", got)
 	}
 }
+
+// TestFileReachabilityFoldCloneAndReplaceFromIsolatesFailedAttempt proves that
+// mutations on a cloned attempt fold (such as a standby read aborted mid-fold
+// by SQLSTATE 40001) neither leak into the caller's fold nor suppress files on
+// the retry attempt (#11938).
+func TestFileReachabilityFoldCloneAndReplaceFromIsolatesFailedAttempt(t *testing.T) {
+	t.Parallel()
+
+	all := foldCorpus(11938, 25)
+	base := all[:4]
+	pre := all[4:8]
+	failedOnly := all[8:13]
+	shared := all[13:19]
+	retryOnly := all[19:25]
+
+	fold := NewFileReachabilityFold(base)
+	for _, env := range pre {
+		fold.Add(env)
+	}
+	controlBefore := NewFileReachabilityFold(base)
+	for _, env := range pre {
+		controlBefore.Add(env)
+	}
+
+	// Failed attempt mutates its clone with both failedOnly and shared rows,
+	// then aborts without calling ReplaceFrom.
+	failedAttempt := fold.Clone()
+	for _, env := range failedOnly {
+		failedAttempt.Add(env)
+	}
+	for _, env := range shared {
+		failedAttempt.Add(env)
+	}
+
+	// Original fold must be byte-for-byte unaffected by failedAttempt mutations.
+	if fold.Files() != controlBefore.Files() {
+		t.Fatalf("fold.Files() after discarded clone = %d, want %d", fold.Files(), controlBefore.Files())
+	}
+	origDigest, origOK := fold.DigestEnvelope()
+	ctrlBeforeDigest, ctrlBeforeOK := controlBefore.DigestEnvelope()
+	if origOK != ctrlBeforeOK {
+		t.Fatalf("DigestEnvelope ok = %t, want %t", origOK, ctrlBeforeOK)
+	}
+	if origOK {
+		if !slices.Equal(AppendEvidenceFactIDs(nil, origDigest), AppendEvidenceFactIDs(nil, ctrlBeforeDigest)) {
+			t.Fatalf("discarded clone leaked seen fact IDs into original fold")
+		}
+		gotJS, gotPy := foldReachabilityIndexes([]facts.Envelope{origDigest})
+		wantJS, wantPy := foldReachabilityIndexes([]facts.Envelope{ctrlBeforeDigest})
+		if !reflect.DeepEqual(gotJS, wantJS) || !reflect.DeepEqual(gotPy, wantPy) {
+			t.Fatalf("discarded clone mutated original fold reachability indexes")
+		}
+	}
+
+	// Retry attempt clones the clean fold: every non-tombstone shared row must
+	// still fold (not suppressed by failedAttempt.seen) and ReplaceFrom commits
+	// only the retry attempt's state.
+	retryAttempt := fold.Clone()
+	for _, env := range shared {
+		got := retryAttempt.Add(env)
+		want := !env.IsTombstone
+		if got != want {
+			t.Fatalf("retryAttempt.Add(%s) = %t, want %t (failed attempt must not suppress retry)", env.FactID, got, want)
+		}
+	}
+	for _, env := range retryOnly {
+		retryAttempt.Add(env)
+	}
+	fold.ReplaceFrom(retryAttempt)
+
+	controlAfter := NewFileReachabilityFold(base)
+	for _, env := range append(append(slices.Clone(pre), shared...), retryOnly...) {
+		controlAfter.Add(env)
+	}
+	if fold.Files() != controlAfter.Files() {
+		t.Fatalf("after ReplaceFrom Files() = %d, want %d", fold.Files(), controlAfter.Files())
+	}
+	afterDigest, afterOK := fold.DigestEnvelope()
+	ctrlAfterDigest, ctrlAfterOK := controlAfter.DigestEnvelope()
+	if !afterOK || !ctrlAfterOK {
+		t.Fatalf("expected non-empty digests after retry: got=%t want=%t", afterOK, ctrlAfterOK)
+	}
+	if !slices.Equal(AppendEvidenceFactIDs(nil, afterDigest), AppendEvidenceFactIDs(nil, ctrlAfterDigest)) {
+		t.Fatalf("after ReplaceFrom fact IDs differ from control")
+	}
+	gotJS, gotPy := foldReachabilityIndexes([]facts.Envelope{afterDigest})
+	wantJS, wantPy := foldReachabilityIndexes([]facts.Envelope{ctrlAfterDigest})
+	if !reflect.DeepEqual(gotJS, wantJS) {
+		t.Fatalf("after ReplaceFrom JS/TS index differs:\n got %#v\nwant %#v", gotJS, wantJS)
+	}
+	if !reflect.DeepEqual(gotPy, wantPy) {
+		t.Fatalf("after ReplaceFrom Python index differs:\n got %#v\nwant %#v", gotPy, wantPy)
+	}
+
+	// Nil safety on Clone / ReplaceFrom.
+	var nilFold *FileReachabilityFold
+	if nilFold.Clone() != nil {
+		t.Fatal("nil.Clone() != nil")
+	}
+	nilFold.ReplaceFrom(fold)
+	beforeFiles := fold.Files()
+	fold.ReplaceFrom(nil)
+	if fold.Files() != beforeFiles {
+		t.Fatalf("ReplaceFrom(nil) mutated fold.Files() to %d, want %d", fold.Files(), beforeFiles)
+	}
+}

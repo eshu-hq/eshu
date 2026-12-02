@@ -57,6 +57,27 @@ func buildReducerService(
 	logger *slog.Logger,
 	identityCache *postgres.IdentityEpochCache,
 ) (reducer.Service, error) {
+	return buildReducerServiceWithLSNReader(
+		ctx, database, neo4jExec, cypherExec, intentStore,
+		neo4jReader, graphReader, getenv, tracer, instruments, logger, identityCache, nil,
+	)
+}
+
+func buildReducerServiceWithLSNReader(
+	ctx context.Context,
+	database db.ExecQueryer,
+	neo4jExec sourcecypher.Executor,
+	cypherExec reducer.CypherExecutor,
+	intentStore *postgres.SharedIntentStore,
+	neo4jReader node.CypherReader,
+	graphReader querycontract.GraphQuery,
+	getenv func(string) string,
+	tracer trace.Tracer,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+	identityCache *postgres.IdentityEpochCache,
+	lsnReader db.LSNFencedReader,
+) (reducer.Service, error) {
 	graphBackend, searchKey, err := loadReducerGraphBackend(getenv)
 	if err != nil {
 		return reducer.Service{}, err
@@ -151,6 +172,9 @@ func buildReducerService(
 	// #7597: a closed own gate reads its deployment_mapping producer.
 	resolutionProducer := postgres.NewResolutionProducerLookup(database)
 	factStore := newReducerFactStore(database, identityCache, instruments, logger)
+	if lsnReader != nil {
+		factStore = factStore.WithLSNFencedReader(lsnReader)
+	}
 	admissionDecisionWriter := newAdmissionDecisionWriter(database)
 	codeCallIntentWriter := postgres.NewCodeCallIntentWriterWithInstruments(database, instruments)
 	repoDependencyIntentWriter := postgres.NewSharedIntentAcceptanceWriterWithInstruments(database, instruments)

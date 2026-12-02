@@ -359,33 +359,39 @@ func (s FactStore) FoldPythonReachabilityFiles(
 
 	var files int
 	var payloadBytes int64
-	var cursorObservedAt *time.Time
-	var cursorFactID string
+	var lsnReader db.LSNFencedReader
+	if !s.impactStaticSnapshot {
+		lsnReader = s.lsnReader
+	}
 	// One read-only repeatable-read snapshot covers every page, so the pages
 	// see one state even as concurrent writers advance the generation.
-	err := withReadOnlyRepeatableRead(ctx, s.database, func(queryer db.Queryer) error {
+	resolveLSN := func(lsnCtx context.Context) (string, error) {
+		return resolveScopeGenerationMinLSN(lsnCtx, s.database, scopeID, generationID)
+	}
+	err := withLSNFencedOrRepeatableRead(ctx, s.database, lsnReader, resolveLSN, func(attemptCtx context.Context, queryer db.Queryer) error {
+		var attemptFiles int
+		var attemptBytes int64
+		var cursorObservedAt *time.Time
+		var cursorFactID string
+		attemptFold := fold
+		if lsnReader != nil {
+			attemptFold = fold.Clone()
+		}
 		for {
-			page, err := s.foldPythonReachabilityFilePage(
-				ctx,
-				queryer,
-				scopeID,
-				generationID,
-				payloadKey,
-				payloadValues,
-				cursorObservedAt,
-				cursorFactID,
-				fold,
-			)
+			page, err := s.foldPythonReachabilityFilePage(attemptCtx, queryer, scopeID, generationID, payloadKey, payloadValues, cursorObservedAt, cursorFactID, attemptFold)
 			if err != nil {
 				return err
 			}
-			files += page.files
-			payloadBytes += page.payloadBytes
+			attemptFiles += page.files
+			attemptBytes += page.payloadBytes
 			if page.rows < listFactsByKindPageSize {
+				if attemptFold != fold {
+					fold.ReplaceFrom(attemptFold)
+				}
+				files, payloadBytes = attemptFiles, attemptBytes
 				return nil
 			}
-			cursorObservedAt = page.lastObservedAt
-			cursorFactID = page.lastFactID
+			cursorObservedAt, cursorFactID = page.lastObservedAt, page.lastFactID
 		}
 	})
 	if err != nil {

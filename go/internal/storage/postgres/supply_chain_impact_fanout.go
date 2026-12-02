@@ -196,6 +196,11 @@ type SupplyChainImpactFanOutStore struct {
 	// before the stop that keeps an old writer from writing facts exists. Nil skips the check
 	// (tests, and a deployment of a schema without the trigger).
 	FactWriteStop *SupplyChainImpactFactWriteStopWatch
+	// LSNReader, when set, routes bounded holder reads (FindHolderScopes and
+	// FindHolderScopesByKeyRange) to an LSN-fenced streaming standby with
+	// transparent primary fallback (#11938). Writes, reopens, and in-flight
+	// claim reads stay on the primary DB/Beginner.
+	LSNReader db.LSNFencedReader
 }
 
 // RequireSupportsReady is the handler-entry gate of the holder reads
@@ -303,12 +308,15 @@ func (s SupplyChainImpactFanOutStore) readScopeIDsFromSupports(ctx context.Conte
 // and checks readiness first.
 func (s SupplyChainImpactFanOutStore) readScopeIDsIn(ctx context.Context, reader, query string, args ...any) ([]string, error) {
 	fromSupports := reader != ""
-	if s.Beginner == nil {
-		return nil, errors.New("supply chain impact fan-out beginner is required")
-	}
 	timeout := s.ReadTimeout
 	if timeout <= 0 {
 		timeout = supplyChainImpactFanOutReadTimeout
+	}
+	if fromSupports && s.LSNReader != nil {
+		return s.readScopeIDsLSNFenced(ctx, reader, timeout, query, args...)
+	}
+	if s.Beginner == nil {
+		return nil, errors.New("supply chain impact fan-out beginner is required")
 	}
 	tx, err := s.Beginner.Begin(ctx)
 	if err != nil {
@@ -356,12 +364,60 @@ func (s SupplyChainImpactFanOutStore) readScopeIDsIn(ctx context.Context, reader
 	return scopes, nil
 }
 
+func (s SupplyChainImpactFanOutStore) readScopeIDsLSNFenced(
+	ctx context.Context,
+	reader string,
+	timeout time.Duration,
+	query string,
+	args ...any,
+) ([]string, error) {
+	minLSN, err := capturePrimaryWALLSN(ctx, s.DB, s.Beginner)
+	if err != nil {
+		return nil, err
+	}
+	var scopes []string
+	var readinessChecked, readinessReady bool
+	var readinessErr error
+	err = s.LSNReader.ReadAtOrAfterLSN(ctx, minLSN, func(attemptCtx context.Context, queryer db.Queryer) error {
+		scopes = nil
+		readinessChecked, readinessReady, readinessErr = false, false, nil
+		if err := setBoundedReadTimeout(attemptCtx, queryer, timeout); err != nil {
+			return fmt.Errorf("set supply chain impact fan-out read timeout: %w", err)
+		}
+		ready, probeErr := SupplyChainImpactSupportsReady(attemptCtx, queryer)
+		readinessChecked, readinessReady, readinessErr = true, ready, probeErr
+		if probeErr != nil {
+			return probeErr
+		}
+		if !ready {
+			return nil
+		}
+		found, err := queryScopeIDsRaw(attemptCtx, queryer, query, args...)
+		if err != nil {
+			return err
+		}
+		scopes = found
+		return nil
+	})
+	if err != nil {
+		if readinessChecked && readinessErr != nil {
+			return nil, observeSupplyChainImpactSupportsReadiness(ctx, s.Instruments, reader, false, readinessErr)
+		}
+		return nil, classifyFanOutReadError(err)
+	}
+	if readinessChecked && !readinessReady {
+		return nil, observeSupplyChainImpactSupportsReadiness(ctx, s.Instruments, reader, false, nil)
+	}
+	s.Instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadServed)
+	return scopes, nil
+}
+
 // classifyFanOutReadError wraps a statement-timeout failure (SQLSTATE 57014) or
 // a context deadline in supplychaincore.ErrFanOutReadTimeout.
 func classifyFanOutReadError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &pgErr) && pgErr.Code == "57014") {
-		return fmt.Errorf("%w: %v", supplychaincore.ErrFanOutReadTimeout, err)
+		return fmt.Errorf("%w: %w", supplychaincore.ErrFanOutReadTimeout, err)
 	}
 	return fmt.Errorf("find supply chain impact holders: %w", err)
 }

@@ -72,3 +72,13 @@ type ReadStore interface {
 	RowQueryer
 	ReadSnapshotBeginner
 }
+
+// LSNFencedReader executes a read-only repeatable-read callback on a streaming
+// standby whose replayed WAL is at or past minLSN, transparently falling back
+// to the primary when LSN-fenced routing is disabled, standby replay lags past
+// the bounded wait budget, or a standby error (including SQLSTATE 40001 hot
+// standby recovery conflicts) occurs. Callbacks must be idempotent because a
+// standby failure retries the callback once on the primary.
+type LSNFencedReader interface {
+	ReadAtOrAfterLSN(ctx context.Context, minLSN string, fn func(context.Context, Queryer) error) error
+}

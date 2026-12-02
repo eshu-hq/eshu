@@ -6,8 +6,10 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync/atomic"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
@@ -19,6 +21,7 @@ import (
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 	"go.opentelemetry.io/otel/metric"
@@ -59,7 +62,14 @@ func buildObservedReducerService(
 	if err != nil {
 		return reducer.Service{}, nil, nil, nil, fmt.Errorf("identity epoch cache: %w", err)
 	}
-	serviceRunner, err := buildReducerService(
+	lsnFencedEnabled := lsnFencedRoutingAdmitted(getenv)
+	var lsnSlot *lsnFencedReaderSlot
+	var lsnReader pgdb.LSNFencedReader
+	if lsnFencedEnabled {
+		lsnSlot = newLSNFencedReaderSlot(instrumentedDB)
+		lsnReader = lsnSlot
+	}
+	serviceRunner, err := buildReducerServiceWithLSNReader(
 		ctx,
 		instrumentedDB,
 		instrumentedNeo4j,
@@ -72,26 +82,36 @@ func buildObservedReducerService(
 		instruments,
 		logger,
 		identityCache,
+		lsnReader,
 	)
 	if err != nil {
 		return reducer.Service{}, nil, nil, nil, err
 	}
-	// The winners-audit split scan (#10416 slice 1) opens a stale reader
-	// access only when routing admits stale audits — but not here. The open
-	// runs after the status server starts (see run.go and the gate in
+	// The winners-audit split scan (#10416 slice 1) and LSN-fenced standby
+	// routing (#11938) open a standby reader access only when routing admits
+	// one — and run the open after the status server starts (see run.go and
 	// winners_wiring.go), so a reader that is not yet reachable reports
-	// not-ready instead of exiting before the status server listens
-	// (#11306). Default off opens nothing, so the Auditor stays
-	// writer-backed exactly as before.
+	// not-ready instead of exiting before the status server listens (#11306).
 	if err := winnersStaleAccessRoutingError(getenv); err != nil {
 		return reducer.Service{}, nil, nil, nil, err
 	}
 	staleGate := newWinnersStaleAccessDeferred(
-		winnersStaleAccessAdmitted(getenv) && serviceRunner.SupplyChainImpactWinnersMaintainer != nil,
+		(winnersStaleAccessAdmitted(getenv) && serviceRunner.SupplyChainImpactWinnersMaintainer != nil) || lsnFencedEnabled,
 		func(openCtx context.Context) (*pgaccess.Access, func(), error) {
+			if lsnFencedEnabled {
+				return openLSNFencedAccessIfEnabled(openCtx, getenv, meter, tracer, logger)
+			}
 			return openWinnersStaleAccessIfEnabled(openCtx, getenv, meter, tracer, logger)
 		},
-		func(staleAccess *pgaccess.Access) error {
+		func(standbyAccess *pgaccess.Access) error {
+			if lsnFencedEnabled {
+				// Attach LSN-fenced standby routing to FactStore, authorized
+				// impact loader, and fan-out holder reads only (#11938). Multi-
+				// minute maintenance sweeps (including winners audit) stay on
+				// primary.
+				lsnSlot.Set(standbyAccess)
+				return nil
+			}
 			// Thread the stale reader to the Auditor only: verify, repair
 			// queueing, and commit stay on the writer transaction either way.
 			// The maintainer field is a shared pointer, so this survives the
@@ -113,7 +133,7 @@ func buildObservedReducerService(
 					// with a persisted cursor; the maintainer runs ranges back
 					// to back within its tick budget.
 					maintainer.Auditor = &stagedaudit.StagedAuditor{
-						Fleet:       pgaccess.NewStagedAuditAccessFleet(staleAccess),
+						Fleet:       pgaccess.NewStagedAuditAccessFleet(standbyAccess),
 						Store:       postgres.NewSupplyChainImpactWinnersStore(instrumentedDB),
 						Telemetry:   stagedTelemetry,
 						RangeBudget: loadSupplyChainImpactWinnersAuditRangeBudget(getenv),
@@ -123,7 +143,7 @@ func buildObservedReducerService(
 					}
 				} else {
 					maintainer.Auditor = postgres.NewSupplyChainImpactWinnersStore(instrumentedDB).
-						WithStaleCandidates(staleAccess.StaleReader())
+						WithStaleCandidates(standbyAccess.StaleReader())
 				}
 			}
 			return nil
@@ -170,4 +190,118 @@ func (b reducerHandlerTimeoutBounds) HandlerTimeoutBounds(_ context.Context) (ma
 		configured[string(domain)] = b.service.HandlerTimeoutFor(domain).Seconds()
 	}
 	return configured, nil
+}
+
+// lsnFencedRoutingAdmitted reports whether ESHU_POSTGRES_READ_ROUTING enables
+// LSN-fenced standby routing for bounded heavy supply-chain reads (#11938).
+func lsnFencedRoutingAdmitted(getenv func(string) string) bool {
+	if getenv == nil {
+		return false
+	}
+	return strings.TrimSpace(getenv(supplyChainImpactWinnersReadRoutingEnv)) == string(pgaccess.ReadRoutingLSNFenced)
+}
+
+// openLSNFencedAccessIfEnabled opens the Postgres reader access and wires the
+// OTel observer and pool metrics when ESHU_POSTGRES_READ_ROUTING=lsn-fenced (#11938).
+func openLSNFencedAccessIfEnabled(
+	ctx context.Context,
+	getenv func(string) string,
+	meter metric.Meter,
+	tracer trace.Tracer,
+	logger *slog.Logger,
+) (access *pgaccess.Access, cleanup func(), err error) {
+	noop := func() {}
+	if !lsnFencedRoutingAdmitted(getenv) {
+		return nil, noop, nil
+	}
+	poolCfg, err := pgaccess.LoadConfig(getenv)
+	if err != nil {
+		return nil, nil, fmt.Errorf("supply chain impact lsn-fenced access: %w", err)
+	}
+	poolCfg.Logger = logger
+	observer, err := pgaccess.NewObserver(meter, tracer)
+	if err != nil {
+		return nil, nil, fmt.Errorf("supply chain impact lsn-fenced access: %w", err)
+	}
+	access, err = openWinnersStaleAccessWithRetry(ctx, poolCfg, observer, pgaccess.Open, logger)
+	if err != nil {
+		return nil, nil, err
+	}
+	var poolMetricsReg metric.Registration
+	if meter != nil {
+		poolMetricsReg, err = pgaccess.RegisterPoolMetrics(meter, access)
+		if err != nil {
+			_ = access.Close()
+			return nil, nil, fmt.Errorf("supply chain impact lsn-fenced access pool metrics: %w", err)
+		}
+	}
+	return access, func() {
+		if poolMetricsReg != nil {
+			if unregErr := poolMetricsReg.Unregister(); unregErr != nil && logger != nil {
+				logger.Warn("lsn-fenced access pool metrics unregister failed", "error", unregErr)
+			}
+		}
+		if closeErr := access.Close(); closeErr != nil && logger != nil {
+			logger.Warn("lsn-fenced access close failed", "error", closeErr)
+		}
+	}, nil
+}
+
+// lsnFencedReaderSlot publishes the deferred standby Access into value-copied
+// stores (FactStore, AuthorizedSupplyChainImpactEvidenceLoader, and
+// SupplyChainImpactFanOutStore) before worker loops start (#11938).
+type lsnFencedReaderSlot struct {
+	reader   atomic.Pointer[pgdb.LSNFencedReader]
+	fallback pgdb.ExecQueryer
+}
+
+func newLSNFencedReaderSlot(fallback pgdb.ExecQueryer) *lsnFencedReaderSlot {
+	return &lsnFencedReaderSlot{fallback: fallback}
+}
+
+func (s *lsnFencedReaderSlot) Set(reader pgdb.LSNFencedReader) {
+	if s == nil {
+		return
+	}
+	if reader == nil {
+		s.reader.Store(nil)
+		return
+	}
+	r := reader
+	s.reader.Store(&r)
+}
+
+func (s *lsnFencedReaderSlot) ReadAtOrAfterLSN(
+	ctx context.Context,
+	minLSN string,
+	fn func(context.Context, pgdb.Queryer) error,
+) error {
+	if s == nil {
+		return errors.New("LSN-fenced reader slot is nil")
+	}
+	if ptr := s.reader.Load(); ptr != nil && *ptr != nil {
+		return (*ptr).ReadAtOrAfterLSN(ctx, minLSN, fn)
+	}
+	beginner, ok := s.fallback.(pgdb.ReadOnlyRepeatableReadBeginner)
+	if !ok {
+		return errors.New("primary fallback does not support read-only repeatable-read transactions")
+	}
+	tx, err := beginner.BeginReadOnlyRepeatableRead(ctx)
+	if err != nil {
+		return err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+	if err := fn(ctx, tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	committed = true
+	return nil
 }

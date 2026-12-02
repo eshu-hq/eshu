@@ -299,3 +299,52 @@ func assertPoolWaitMetric(t *testing.T, rm metricdata.ResourceMetrics, name stri
 	}
 	t.Fatalf("metric %s missing", name)
 }
+
+func TestNewObserverEmitsLSNFencedMetrics(t *testing.T) {
+	t.Parallel()
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	traces := sdktrace.NewTracerProvider()
+	obs, err := NewObserver(provider.Meter("test"), traces.Tracer("test"))
+	if err != nil {
+		t.Fatalf("NewObserver: %v", err)
+	}
+	lsnObs, ok := obs.(lsnFencedObserver)
+	if !ok {
+		t.Fatalf("observer %T does not implement lsnFencedObserver", obs)
+	}
+	lsnObs.ObserveLSNFencedDecision(context.Background(), LSNFencedDecisionStandbyHit)
+	lsnObs.ObserveLSNFencedDecision(context.Background(), LSNFencedDecisionFallback40001)
+	lsnObs.ObserveLSNFencedDecision(context.Background(), LSNFencedDecision("unlisted-secret"))
+	lsnObs.ObserveLSNFencedWait(context.Background(), 15*time.Millisecond)
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	waitPoints := histogramPoints(t, rm, MetricReaderLSNFencedWaitTime)
+	if len(waitPoints) != 1 || waitPoints[0].Count != 1 {
+		t.Fatalf("wait histogram points = %+v, want 1 sample", waitPoints)
+	}
+	seenDecisions := map[string]int64{}
+	for _, scope := range rm.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			if m.Name != MetricReaderLSNFencedDecisions {
+				continue
+			}
+			sum := m.Data.(metricdata.Sum[int64])
+			for _, pt := range sum.DataPoints {
+				for _, attr := range pt.Attributes.ToSlice() {
+					if attr.Key == readerAttributeDecision {
+						seenDecisions[attr.Value.AsString()] = pt.Value
+					}
+				}
+			}
+		}
+	}
+	for _, want := range []string{"standby_hit", "fallback_40001", "unknown"} {
+		if seenDecisions[want] != 1 {
+			t.Fatalf("decision %q = %d, want 1 (all=%v)", want, seenDecisions[want], seenDecisions)
+		}
+	}
+}

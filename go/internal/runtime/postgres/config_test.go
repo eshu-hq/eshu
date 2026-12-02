@@ -46,6 +46,7 @@ func TestLoadConfigAdmitsStagedAuditsRouting(t *testing.T) {
 		"off":           ReadRoutingOff,
 		"stale-audits":  ReadRoutingStaleAudits,
 		"staged-audits": ReadRoutingStagedAudits,
+		"lsn-fenced":    ReadRoutingLSNFenced,
 	} {
 		env := map[string]string{}
 		for k, v := range base {
@@ -166,5 +167,62 @@ func TestLoadConfigRejectsInvalidExpectedSystemIDBeforeDial(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "ESHU_POSTGRES_EXPECTED_SYSTEM_ID") || strings.Contains(err.Error(), "secret") {
 		t.Fatalf("expected system ID validation=%v", err)
+	}
+}
+
+func TestLoadConfigLSNFencedTimeoutsAndBounds(t *testing.T) {
+	t.Parallel()
+	base := map[string]string{
+		"ESHU_POSTGRES_DSN":           "postgres://writer/db",
+		"ESHU_POSTGRES_READ_DSN":      "postgres://reader/db",
+		"ESHU_POSTGRES_READ_TOPOLOGY": "standby",
+		"ESHU_POSTGRES_READ_ROUTING":  "lsn-fenced",
+	}
+	cfg, err := LoadConfig(func(k string) string { return base[k] })
+	if err != nil {
+		t.Fatalf("LoadConfig default lsn-fenced: %v", err)
+	}
+	if cfg.ReadRouting != ReadRoutingLSNFenced {
+		t.Fatalf("ReadRouting = %q, want %q", cfg.ReadRouting, ReadRoutingLSNFenced)
+	}
+	if cfg.StandbyStatementTimeout != DefaultStandbyStatementTimeout {
+		t.Fatalf("StandbyStatementTimeout = %s, want %s", cfg.StandbyStatementTimeout, DefaultStandbyStatementTimeout)
+	}
+	if cfg.LSNWaitTimeout != DefaultReadLSNWaitTimeout {
+		t.Fatalf("LSNWaitTimeout = %s, want %s", cfg.LSNWaitTimeout, DefaultReadLSNWaitTimeout)
+	}
+
+	for _, tc := range []struct {
+		name    string
+		key     string
+		val     string
+		wantErr bool
+	}{
+		{"valid stmt timeout", "ESHU_POSTGRES_READ_STANDBY_STATEMENT_TIMEOUT", "5s", false},
+		{"max stmt timeout", "ESHU_POSTGRES_READ_STANDBY_STATEMENT_TIMEOUT", "15s", false},
+		{"over cap stmt timeout", "ESHU_POSTGRES_READ_STANDBY_STATEMENT_TIMEOUT", "16s", true},
+		{"zero stmt timeout", "ESHU_POSTGRES_READ_STANDBY_STATEMENT_TIMEOUT", "0s", true},
+		{"invalid stmt timeout", "ESHU_POSTGRES_READ_STANDBY_STATEMENT_TIMEOUT", "nope", true},
+		{"valid wait timeout", "ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT", "100ms", false},
+		{"max wait timeout", "ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT", "500ms", false},
+		{"over cap wait timeout", "ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT", "501ms", true},
+		{"zero wait timeout", "ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT", "0ms", true},
+		{"invalid wait timeout", "ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT", "bad", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env := map[string]string{}
+			for k, v := range base {
+				env[k] = v
+			}
+			env[tc.key] = tc.val
+			_, err := LoadConfig(func(k string) string { return env[k] })
+			if tc.wantErr && err == nil {
+				t.Fatalf("%s=%q accepted, want error", tc.key, tc.val)
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("%s=%q rejected: %v", tc.key, tc.val, err)
+			}
+		})
 	}
 }

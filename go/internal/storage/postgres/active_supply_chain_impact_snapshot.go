@@ -36,6 +36,7 @@ func (s FactStore) WithSupplyChainImpactSnapshot(
 		clone := s
 		clone.database = bound
 		clone.identityCache = nil
+		clone.lsnReader = nil
 		clone.impactStaticSnapshot = true
 		return load(&clone)
 	})
