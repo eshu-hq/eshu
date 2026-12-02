@@ -4,11 +4,13 @@
 package codequery
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/testutil/content"
 )
 
 // pdgSummaryMountBody is the canonical pdg-summary request used by every
@@ -235,4 +237,75 @@ func TestMountCodeFlowPdgSummaryMatchesDirectMountByteParity(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestMountCodeFlowPdgSummaryForwardsGraphAndContentReaders pins the reader
+// forwarding the byte-parity legs above cannot see: every parity case wires
+// Neo4j/Content nil on both sides, and the canonical "repo-1" selector
+// short-circuits before touching either reader, so dropping Neo4j or Content
+// from the mount's CodeHandler construction would stay green. These two legs
+// send the non-canonical "payments" alias through fakes that resolve it to
+// repository:r_payments, one leg through the graph reader only (Content nil)
+// and one through the content reader only (Neo4j nil). Dropping the matching
+// forwarded field turns its leg from 200 into a selector failure, and the
+// recorded store filter proves the alias actually resolved.
+func TestMountCodeFlowPdgSummaryForwardsGraphAndContentReaders(t *testing.T) {
+	t.Parallel()
+
+	const aliasBody = `{"repo_id":"payments","language":"go","symbol":"handle","limit":5}`
+
+	t.Run("graph", func(t *testing.T) {
+		t.Parallel()
+
+		store := &fakeCodeFlowStore{model: codeFlowAdmissionFixtureModel()}
+		mux := mountPdgSummaryOnly(t, CodeFlowDeps{
+			CodeFlow: store,
+			Neo4j: fakeGraphReader{
+				run: func(_ context.Context, _ string, params map[string]any) ([]map[string]any, error) {
+					if params["repo_selector"] != "payments" {
+						return nil, nil
+					}
+					return []map[string]any{{"id": "repository:r_payments", "name": "payments", "match_basis": "name"}}, nil
+				},
+			},
+			Profile: ProfileLocalAuthoritative,
+		})
+
+		rec := serveMountedRequest(t, mux, "/api/v0/code/flow/pdg-summary", aliasBody, querycontract.EnvelopeMIMEType)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("graph-leg status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+		}
+		if !store.called {
+			t.Fatal("graph-leg store not called, want the alias resolved through the forwarded graph reader first")
+		}
+		if got := store.last.RepoID; got != "repository:r_payments" {
+			t.Fatalf("graph-leg store filter repo = %q, want %q (alias must resolve through the forwarded graph reader)", got, "repository:r_payments")
+		}
+	})
+
+	t.Run("content", func(t *testing.T) {
+		t.Parallel()
+
+		store := &fakeCodeFlowStore{model: codeFlowAdmissionFixtureModel()}
+		mux := mountPdgSummaryOnly(t, CodeFlowDeps{
+			CodeFlow: store,
+			Content: content.FakePortContentStore{
+				Repositories: []querycontract.RepositoryCatalogEntry{
+					{ID: "repository:r_payments", Name: "payments", RepoSlug: "acme/payments", LocalPath: "/src/payments"},
+				},
+			},
+			Profile: ProfileLocalAuthoritative,
+		})
+
+		rec := serveMountedRequest(t, mux, "/api/v0/code/flow/pdg-summary", aliasBody, querycontract.EnvelopeMIMEType)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("content-leg status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+		}
+		if !store.called {
+			t.Fatal("content-leg store not called, want the alias resolved through the forwarded content reader first")
+		}
+		if got := store.last.RepoID; got != "repository:r_payments" {
+			t.Fatalf("content-leg store filter repo = %q, want %q (alias must resolve through the forwarded content reader)", got, "repository:r_payments")
+		}
+	})
 }
