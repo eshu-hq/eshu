@@ -306,7 +306,7 @@ capabilities, and `content_search` on `ci_cd.run_correlations.list`.
 The #11212 graph-lane declaration fixes are listed in `graphLaneCorrections`.
 The replay still leaves out the capabilities only a store probe covers
 (`probes()`), listed in its log with `storeProbedReplayGap`: the admission
-decision, audit, drift, replatforming, reachability, code flow,
+decision, audit, drift, replatforming, code flow,
 documentation, freshness, Kubernetes, observability and work item reads. No
 handler probe drives their routes, so their handler-side reads stay unaudited.
 

@@ -62,10 +62,12 @@ var toolReplayExemptions = map[string]map[string]string{}
 // CI/CD, IaC management, and secrets and IAM capabilities now have handler
 // probes (probes_handler_supply_test.go) and are replayed, as are the
 // documentation and freshness capabilities with handler probes. The rest (the
-// admission decision, audit, drift, replatforming, reachability,
+// admission decision, audit, drift, replatforming,
 // code flow, documentation evidence packet and documentation findings,
 // generation lifecycle, Kubernetes, observability and work item reads) still
-// skip, so a handler-side read of theirs is not audited.
+// skip, so a handler-side read of theirs is not audited. The reachability
+// capabilities have handler probes (probes_handler_reachability_test.go) and
+// are replayed.
 const storeProbedReplayGap = "store-probed only: no handler probe drives its routes, so its " +
 	"production request shapes are not replayed"
 
@@ -406,7 +408,7 @@ func shapeBlockedCapabilities(t *testing.T, declared map[string][]string) map[st
 // handler probe, whose tool request shapes the replay does not audit. The list
 // may only shrink: a new handler probe fails the ceiling until it is lowered
 // to match. Raising the ceiling is a code edit that only review catches.
-const replayGapCeiling = 28
+const replayGapCeiling = 21
 
 // replayGapCapabilities pins the gap: the exact outOfScope keys of
 // replayedCapabilities, so a new store-probed capability without a handler
@@ -421,10 +423,6 @@ var replayGapCapabilities = []string{
 	"documentation_findings.aggregate",
 	"freshness.generation_lifecycle",
 	"kubernetes.correlations.list", "observability.coverage.correlations.list",
-	"reachability.csharp.value_flow", "reachability.go.govulncheck",
-	"reachability.java.value_flow", "reachability.javascript.value_flow",
-	"reachability.jvm.bounded", "reachability.python.value_flow",
-	"reachability.typescript.value_flow",
 	"replatforming.ownership.candidates", "replatforming.plan.readiness",
 	"replatforming.rollups.readiness", "replatforming.selector_inventory",
 	"terraform_config_state_drift.findings.list", "work_item.evidence.list",
