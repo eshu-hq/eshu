@@ -110,28 +110,45 @@ const (
 	sourceFilterPoolBoundary         = ",\n-- The lock step visits pool rows"
 )
 
+type sourceFilterReversal struct {
+	name   string
+	after  string
+	before string
+}
+
+var sourceFilterReversals = []sourceFilterReversal{
+	{"duplicates", sourceFilterDuplicatesAfter, sourceFilterDuplicatesBefore},
+	{"supersedable_join", sourceFilterSupersedableJoinAfter, sourceFilterSupersedableJoinBefore},
+	{"supersedable_predicate", sourceFilterSupersedablePredicateAfter, sourceFilterSupersedablePredicateBefore},
+	{"pool_inflight", sourceFilterPoolInflightAfter, sourceFilterPoolInflightBefore},
+	{"pool_join", sourceFilterPoolJoinAfter, sourceFilterPoolJoinBefore},
+}
+
 // dropSourceCTEBeforeText derives the legacy source_scoped_projector_work claim
 // query from the shipped claimProjectorWorkQuery by reversing the #11991 edit
-// at its four anchor sites, so differential and plan proofs never drift.
+// at its five anchor sites, so differential and plan proofs never drift.
 func dropSourceCTEBeforeText(shipped string) (string, map[string]int) {
 	counts := map[string]int{}
 	before := shipped
-	reversals := []struct {
-		name   string
-		after  string
-		before string
-	}{
-		{"duplicates", sourceFilterDuplicatesAfter, sourceFilterDuplicatesBefore},
-		{"supersedable_join", sourceFilterSupersedableJoinAfter, sourceFilterSupersedableJoinBefore},
-		{"supersedable_predicate", sourceFilterSupersedablePredicateAfter, sourceFilterSupersedablePredicateBefore},
-		{"pool_inflight", sourceFilterPoolInflightAfter, sourceFilterPoolInflightBefore},
-		{"pool_join", sourceFilterPoolJoinAfter, sourceFilterPoolJoinBefore},
-	}
-	for _, r := range reversals {
+	for _, r := range sourceFilterReversals {
 		counts[r.name] = strings.Count(before, r.after)
 		before = strings.ReplaceAll(before, r.after, r.before)
 	}
 	return before, counts
+}
+
+// applySourceCTEDropForward reapplies the #11991 edit to a legacy
+// source_scoped_projector_work claim query in reverse site order, proving the
+// five-site before/after anchor mapping is an exact bijection.
+func applySourceCTEDropForward(legacy string) (string, map[string]int) {
+	counts := map[string]int{}
+	after := legacy
+	for i := len(sourceFilterReversals) - 1; i >= 0; i-- {
+		r := sourceFilterReversals[i]
+		counts[r.name] = strings.Count(after, r.before)
+		after = strings.ReplaceAll(after, r.before, r.after)
+	}
+	return after, counts
 }
 
 // extractLockedStaleDuplicatesReadOnlySQL derives a read-only query returning
@@ -218,13 +235,22 @@ func TestProjectorQueueClaimPushesSourceFilterWithoutCTE(t *testing.T) {
 	if got := strings.Count(claimProjectorWorkQuery, "EXISTS (\n              SELECT 1\n              FROM ingestion_scopes AS candidate_scope"); got != 2 {
 		t.Fatalf("sweep EXISTS count against ingestion_scopes = %d, want 2", got)
 	}
-	// Reversing back to the legacy CTE query must touch every site once and
-	// preserve the exact locking-clause multiset.
+	// Reversing back to the legacy CTE query must touch every site once,
+	// round-trip forward byte-identically, and preserve the exact locking-clause multiset.
 	legacy, counts := dropSourceCTEBeforeText(claimProjectorWorkQuery)
-	for _, name := range []string{"duplicates", "supersedable_join", "supersedable_predicate", "pool_inflight", "pool_join"} {
-		if counts[name] != 1 {
-			t.Fatalf("%s reversed %d times, want 1", name, counts[name])
+	for _, r := range sourceFilterReversals {
+		if counts[r.name] != 1 {
+			t.Fatalf("%s reversed %d times, want 1", r.name, counts[r.name])
 		}
+	}
+	roundTrip, fwdCounts := applySourceCTEDropForward(legacy)
+	for _, r := range sourceFilterReversals {
+		if fwdCounts[r.name] != 1 {
+			t.Fatalf("%s reapplied %d times, want 1", r.name, fwdCounts[r.name])
+		}
+	}
+	if roundTrip != claimProjectorWorkQuery {
+		t.Fatalf("forward round-trip did not reproduce claimProjectorWorkQuery byte-for-byte")
 	}
 	if strings.Count(legacy, "source_scoped_projector_work") != 4 {
 		t.Fatalf("derived legacy query references source_scoped_projector_work %d times, want 4 (1 def + 3 joins)",

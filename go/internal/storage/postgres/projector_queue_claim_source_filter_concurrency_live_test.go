@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-func seedSourceFilterConcurrencyBacklog(t *testing.T, database *sql.DB, at time.Time) (eligibleScopes map[string]string, supersedableWorkIDs []string, staleDupWorkIDs []string) {
+func seedSourceFilterConcurrencyBacklog(t *testing.T, database *sql.DB, at time.Time) (eligibleScopes map[string]string, supersedableWorkIDs []string, staleDupWorkIDs []string, historicalSucceeded int) {
 	t.Helper()
 	eligibleScopes = map[string]string{}
 	past := func(d time.Duration) *time.Time { v := at.Add(-d); return &v }
@@ -89,7 +89,51 @@ INSERT INTO fact_work_items (
 		staleDupWorkIDs = append(staleDupWorkIDs, dupID)
 	}
 
-	return eligibleScopes, supersedableWorkIDs, staleDupWorkIDs
+	// Seed >=3,000 historical succeeded projector rows across all scopes in the
+	// disposable database (75 per scope) and analyze tables so the 12-worker
+	// concurrent drain runs against realistic high-cardinality succeeded backlog
+	// planner statistics.
+	const histPerScope = 75
+	histBase := at.Add(-10 * 24 * time.Hour)
+	if _, err := database.Exec(`
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+SELECT 'hist-'||s.scope_id||'-'||g, s.scope_id, 'push',
+       $1::timestamptz + (g || ' minutes')::interval,
+       $1::timestamptz + (g || ' minutes')::interval,
+       'superseded'
+FROM ingestion_scopes s, generate_series(1, $2::int) g`, histBase, histPerScope); err != nil {
+		t.Fatalf("seed historical generations: %v", err)
+	}
+	res, err := database.Exec(`
+INSERT INTO fact_work_items (
+    work_item_id, scope_id, generation_id, stage, domain, status,
+    attempt_count, visible_at, payload, created_at, updated_at, last_attempt_at
+)
+SELECT 'projector_'||s.scope_id||'_hist_'||g, s.scope_id, 'hist-'||s.scope_id||'-'||g,
+       'projector', 'source_local', 'succeeded',
+       1, $1::timestamptz, '{}'::jsonb,
+       $1::timestamptz, $1::timestamptz, $1::timestamptz
+FROM ingestion_scopes s, generate_series(1, $2::int) g`, histBase, histPerScope)
+	if err != nil {
+		t.Fatalf("seed historical succeeded work rows: %v", err)
+	}
+	inserted, err := res.RowsAffected()
+	if err != nil {
+		t.Fatalf("historical succeeded rows affected: %v", err)
+	}
+	historicalSucceeded = int(inserted)
+	for _, stmt := range []string{
+		`VACUUM ANALYZE fact_work_items`,
+		`ANALYZE scope_generations`,
+		`ANALYZE ingestion_scopes`,
+		`ANALYZE projector_scope_claim_fences`,
+	} {
+		if _, err := database.Exec(stmt); err != nil {
+			t.Fatalf("analyze concurrency fixture (%s): %v", stmt, err)
+		}
+	}
+
+	return eligibleScopes, supersedableWorkIDs, staleDupWorkIDs, historicalSucceeded
 }
 
 // TestProjectorClaimSourceFilterConcurrencyLive proves contention safety,
@@ -100,7 +144,7 @@ func TestProjectorClaimSourceFilterConcurrencyLive(t *testing.T) {
 		dsn := claimMaintenanceProofDSN(t)
 		database := openClaimDeadlockProofDB(t, dsn, 20)
 		at := time.Now().UTC().Truncate(time.Second)
-		eligibleScopes, supersedableWorkIDs, staleDupWorkIDs := seedSourceFilterConcurrencyBacklog(t, database, at)
+		eligibleScopes, supersedableWorkIDs, staleDupWorkIDs, historicalSucceeded := seedSourceFilterConcurrencyBacklog(t, database, at)
 
 		pool := openBoundedLockPool(t, database, dsn)
 		pool.SetMaxOpenConns(20)
@@ -171,11 +215,17 @@ func TestProjectorClaimSourceFilterConcurrencyLive(t *testing.T) {
 			}()
 		}
 
+		drainStart := time.Now()
 		close(startCh)
 		wg.Wait()
+		elapsed := time.Since(drainStart)
 
 		if len(errs) != 0 {
 			t.Fatalf("concurrent Claim() returned %d errors (first: %v)", len(errs), errs[0])
+		}
+		const maxDrainElapsed = 30 * time.Second
+		if elapsed >= maxDrainElapsed {
+			t.Fatalf("concurrent drain took %s (>= %s ceiling)", elapsed, maxDrainElapsed)
 		}
 		seenWork := map[string]string{}
 		seenScope := map[string]string{}
@@ -209,8 +259,9 @@ func TestProjectorClaimSourceFilterConcurrencyLive(t *testing.T) {
 		for _, dupID := range staleDupWorkIDs {
 			assertWorkStatus(t, context.Background(), database, dupID, "retrying")
 		}
-		t.Logf("concurrent drain: workers=%d claimed=%d superseded=%d reclaimed_dups=%d errors=0 multi_lease_scopes=0",
-			len(workers), len(claimed), len(supersedableWorkIDs), len(staleDupWorkIDs))
+		claimsPerSec := float64(len(claimed)) / elapsed.Seconds()
+		t.Logf("concurrent drain: workers=%d claimed=%d historical_succeeded=%d superseded=%d reclaimed_dups=%d errors=0 multi_lease_scopes=0 elapsed=%s claims_per_sec=%.1f",
+			len(workers), len(claimed), historicalSucceeded, len(supersedableWorkIDs), len(staleDupWorkIDs), elapsed.Round(time.Millisecond), claimsPerSec)
 	})
 
 	t.Run("skip_locked_under_unscoped_and_source_scoped_claims", func(t *testing.T) {

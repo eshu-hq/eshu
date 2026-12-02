@@ -18,15 +18,17 @@ import (
 )
 
 type sourceFilterPlanNode struct {
-	NodeType         string                 `json:"Node Type"`
-	SubplanName      string                 `json:"Subplan Name"`
-	RelationName     string                 `json:"Relation Name"`
-	Alias            string                 `json:"Alias"`
-	ActualRows       float64                `json:"Actual Rows"`
-	ActualLoops      float64                `json:"Actual Loops"`
-	SharedHitBlocks  int64                  `json:"Shared Hit Blocks"`
-	SharedReadBlocks int64                  `json:"Shared Read Blocks"`
-	Plans            []sourceFilterPlanNode `json:"Plans"`
+	NodeType                  string                 `json:"Node Type"`
+	SubplanName               string                 `json:"Subplan Name"`
+	RelationName              string                 `json:"Relation Name"`
+	Alias                     string                 `json:"Alias"`
+	ActualRows                float64                `json:"Actual Rows"`
+	ActualLoops               float64                `json:"Actual Loops"`
+	RowsRemovedByFilter       float64                `json:"Rows Removed by Filter"`
+	RowsRemovedByIndexRecheck float64                `json:"Rows Removed by Index Recheck"`
+	SharedHitBlocks           int64                  `json:"Shared Hit Blocks"`
+	SharedReadBlocks          int64                  `json:"Shared Read Blocks"`
+	Plans                     []sourceFilterPlanNode `json:"Plans"`
 }
 
 func walkSourceFilterPlan(node sourceFilterPlanNode, fn func(sourceFilterPlanNode)) {
@@ -358,9 +360,10 @@ func explainPreparedClaimPlan(t *testing.T, ctx context.Context, database *sql.D
 }
 
 // TestProjectorClaimSourceFilterPlanLive proves under both force_custom_plan
-// and force_generic_plan with $4 = ” on 500 scopes + 5,000 succeeded rows that
-// claimProjectorWorkQuery does not materialize all succeeded projector rows or
-// run a full-scope Nested Loop over ingestion_scopes.
+// and force_generic_plan (unscoped $4 and $4 = 'git') on 500 scopes + 5,000
+// succeeded rows that claimProjectorWorkQuery executes zero Seq Scans on
+// fact_work_items, counts filtered and rechecked rows within bounds, and keeps
+// candidate_pool on per-scope ingestion_scopes primary-key probes.
 func TestProjectorClaimSourceFilterPlanLive(t *testing.T) {
 	dsn := claimMaintenanceProofDSN(t)
 	database := openClaimDeadlockProofDB(t, dsn, 4)
@@ -406,32 +409,73 @@ func TestProjectorClaimSourceFilterPlanLive(t *testing.T) {
 				if plan.ActualRows != 1 {
 					t.Fatalf("%s claimed %.0f rows, want 1", name, plan.ActualRows)
 				}
-				var maxWorkRows, maxScopeRows, maxScopeNestedLoopRows float64
+				var maxWorkRows, maxScopeRows, maxScopeNestedLoopRows, candidatePoolScopeRows float64
+				var workSeqScans, scopeSeqScans, candidatePoolScopeSeqScans, scopeMultiLoopSeqScans int
 				var sawLegacyCTE bool
 				walkSourceFilterPlan(plan, func(n sourceFilterPlanNode) {
 					if n.SubplanName == "CTE source_scoped_projector_work" {
 						sawLegacyCTE = true
 					}
-					total := n.ActualRows * n.ActualLoops
-					if n.RelationName == "fact_work_items" && total > maxWorkRows {
-						maxWorkRows = total
+					scanned := (n.ActualRows + n.RowsRemovedByFilter + n.RowsRemovedByIndexRecheck) * n.ActualLoops
+					if n.RelationName == "fact_work_items" {
+						if n.NodeType == "Seq Scan" && n.ActualLoops > 0 {
+							workSeqScans++
+						}
+						if scanned > maxWorkRows {
+							maxWorkRows = scanned
+						}
 					}
 					if n.RelationName == "ingestion_scopes" {
-						if total > maxScopeRows {
-							maxScopeRows = total
+						if n.NodeType == "Seq Scan" && n.ActualLoops > 0 {
+							scopeSeqScans++
+							if n.ActualLoops > 1 {
+								scopeMultiLoopSeqScans++
+							}
 						}
-						if n.ActualLoops > 1 && total > maxScopeNestedLoopRows {
-							maxScopeNestedLoopRows = total
+						if scanned > maxScopeRows {
+							maxScopeRows = scanned
+						}
+						if n.ActualLoops > 1 && scanned > maxScopeNestedLoopRows {
+							maxScopeNestedLoopRows = scanned
 						}
 					}
+					if n.SubplanName == "CTE candidate_pool" {
+						walkSourceFilterPlan(n, func(sub sourceFilterPlanNode) {
+							if sub.RelationName != "ingestion_scopes" {
+								return
+							}
+							if sub.NodeType == "Seq Scan" && sub.ActualLoops > 0 {
+								candidatePoolScopeSeqScans++
+							}
+							subScanned := (sub.ActualRows + sub.RowsRemovedByFilter + sub.RowsRemovedByIndexRecheck) * sub.ActualLoops
+							if subScanned > candidatePoolScopeRows {
+								candidatePoolScopeRows = subScanned
+							}
+						})
+					}
 				})
-				t.Logf("%s metrics: sawLegacyCTE=%v maxWorkRows=%.0f maxScopeRows=%.0f maxScopeNestedLoopRows=%.0f rootBuffersHit=%d rootBuffersRead=%d",
-					name, sawLegacyCTE, maxWorkRows, maxScopeRows, maxScopeNestedLoopRows, plan.SharedHitBlocks, plan.SharedReadBlocks)
+				t.Logf("%s metrics: sawLegacyCTE=%v workSeqScans=%d scopeSeqScans=%d candidatePoolScopeSeqScans=%d maxWorkRows=%.0f maxScopeRows=%.0f candidatePoolScopeRows=%.0f maxScopeNestedLoopRows=%.0f rootBuffersHit=%d rootBuffersRead=%d",
+					name, sawLegacyCTE, workSeqScans, scopeSeqScans, candidatePoolScopeSeqScans, maxWorkRows, maxScopeRows, candidatePoolScopeRows, maxScopeNestedLoopRows, plan.SharedHitBlocks, plan.SharedReadBlocks)
 				if sawLegacyCTE {
 					t.Errorf("%s materialized legacy CTE source_scoped_projector_work", name)
 				}
+				if workSeqScans != 0 {
+					t.Errorf("%s executed %d Seq Scan nodes on fact_work_items, want 0", name, workSeqScans)
+				}
+				if candidatePoolScopeSeqScans != 0 {
+					t.Errorf("%s executed %d Seq Scan nodes on ingestion_scopes inside CTE candidate_pool, want 0", name, candidatePoolScopeSeqScans)
+				}
+				if scopeMultiLoopSeqScans != 0 {
+					t.Errorf("%s executed %d multi-loop Seq Scan nodes on ingestion_scopes, want 0", name, scopeMultiLoopSeqScans)
+				}
 				if maxWorkRows >= 500 {
 					t.Errorf("%s scanned %.0f fact_work_items rows (threshold < 500); materialized historical succeeded rows", name, maxWorkRows)
+				}
+				if candidatePoolScopeRows >= 100 {
+					t.Errorf("%s scanned %.0f ingestion_scopes rows inside CTE candidate_pool (threshold < 100); expected per-scope pkey probes", name, candidatePoolScopeRows)
+				}
+				if source == "" && scopeSeqScans != 0 {
+					t.Errorf("%s executed %d Seq Scan nodes on ingestion_scopes with $4 = '', want 0", name, scopeSeqScans)
 				}
 				if source == "" && maxScopeRows >= 100 {
 					t.Errorf("%s scanned %.0f ingestion_scopes rows with $4 = '' (threshold < 100); full-scope scan or Nested Loop", name, maxScopeRows)
