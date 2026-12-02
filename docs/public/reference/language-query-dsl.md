@@ -470,7 +470,12 @@ producer does not start in the wrong package.
 
 `POST /api/v0/code/language-query` itself -- the handler, its Mount method,
 the four Cypher builders, and the language name/spelling registry -- lives in
-`internal/query/language` (#6642). Root package `query` keeps every pre-move
+`internal/query/language` (#6642). The same package also carries
+`MountLanguageQuery` (`query_mount.go`), a single-route mount seam that
+registers only this route on a caller's mux from `LanguageQueryDeps` so a
+library consumer (the eshu-api extraction, eshu#9669) serves the unchanged
+handler without the rest of the query surface; it adds no DSL behavior — no
+profile defaulting, validation, or Cypher of its own. Root package `query` keeps every pre-move
 exported spelling (`LanguageQueryHandler`, `SupportedLanguages`,
 `SupportedEntityTypes`, and the unexported forwarders staying root callers
 use) through a compatibility stanza in `language_alias.go`.
