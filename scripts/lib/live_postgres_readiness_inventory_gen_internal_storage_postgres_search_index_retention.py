@@ -14,6 +14,7 @@ TABLE = {
             "TestDrainLiveCancelledMidLoopConverges",
             "TestDrainLiveResweepRemovesARowInsertedBehindTheCursor",
             "TestDrainLiveSkipsAGenerationAnotherSessionHolds",
+            "TestDrainLiveInvalidationRespectsScopeGenerationRowLock",
         ),
         "go/internal/storage/postgres/search/index/retention/foreign_key_drop_appliers_live_test.go": (
             "TestTermsForeignKeyDropLiveTwoAppliersBothSucceed",

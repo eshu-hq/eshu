@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	retentioncache "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/cache"
 )
 
 // SupersededSweepRowCap is the #8231 superseded sweep's row budget when the
@@ -214,6 +215,14 @@ func sweepStats(ctx context.Context, database db.Beginner, generation Generation
 	}
 	if !eligible {
 		return OutcomeIneligible, nil
+	}
+	if deleted > 0 {
+		if err := retentioncache.Invalidate(ctx, tx, generation.GenerationID); err != nil {
+			if isLockYield(err) {
+				return OutcomeLockYield, nil
+			}
+			return "", fmt.Errorf("search index superseded sweep: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return "", fmt.Errorf("search index superseded sweep: commit: %w", err)

@@ -29,12 +29,9 @@ func TestSupplyChainImpactPackageLookupIndexRetired(t *testing.T) {
 		t.Fatal("factRecordSchemaSQL must not contain " + retired +
 			"; remove the CREATE INDEX lines from schema_fact_records.go")
 	}
-	// The neighboring impact indexes and the 291 replacement stay.
+	// Surviving impact indexes stay (#11937 retired lookup/status/priority/repository).
 	for _, want := range []string{
-		"fact_records_supply_chain_impact_lookup_idx",
-		"fact_records_supply_chain_impact_status_lookup_idx",
-		"fact_records_supply_chain_impact_priority_lookup_idx",
-		"fact_records_supply_chain_impact_repository_lookup_idx",
+		"fact_records_supply_chain_impact_active_scan_idx",
 		"fact_records_supply_chain_impact_winners_keyed_idx",
 	} {
 		if !strings.Contains(factRecordSchemaSQL, want) {

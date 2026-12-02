@@ -48,6 +48,9 @@ var searchIndexReadAllowlist = map[string]string{
 	// The retirement disposition registry names the tables as census keys
 	// and issues no reads (#8659).
 	"internal/reducer/retirement/census.go": "retirement disposition registry: table names are census data, no SQL reads",
+	// The retention row-count cache classifies oracle table names into
+	// cacheable owned vs volatile sets and issues no SQL reads (#11937).
+	"internal/storage/postgres/retention/cache/derive.go": "retention row-count cache table classifier: table names are classification metadata, no SQL reads",
 }
 
 // searchIndexReadViolations parses one Go file and reports every top-level

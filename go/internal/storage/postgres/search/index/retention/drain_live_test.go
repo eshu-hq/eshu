@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 )
@@ -25,6 +26,11 @@ func TestDrainLiveRemovesOnlyTheSupersededGeneration(t *testing.T) {
 	f := openLiveFixture(t)
 	f.seedIndex(t, f.old, 4500, 10)
 	f.seedIndex(t, f.active, 4500, 2)
+	f.exec(t, `INSERT INTO generation_retention_row_count_cache (generation_id, table_name, row_count, updated_at)
+VALUES ($1, '__epoch', 0, now()),
+       ($1, '__complete', 12345, now()),
+       ($1, 'eshu_search_index_terms', 45000, now()),
+       ($1, 'eshu_search_index_documents', 4500, now())`, f.old)
 
 	report, err := indexretention.Drain(f.ctx, f.database, f.generation(f.old), unbounded())
 	if err != nil {
@@ -43,6 +49,15 @@ func TestDrainLiveRemovesOnlyTheSupersededGeneration(t *testing.T) {
 	}
 	if terms, documents := f.counts(t, f.active); terms != 9000 || documents != 4500 {
 		t.Fatalf("active generation has %d terms, %d documents, want 9000 and 4500 (re-minted ids must survive)", terms, documents)
+	}
+	var epoch, staleRows int64
+	if err := f.db.QueryRowContext(f.ctx, `SELECT
+    COALESCE((SELECT row_count FROM generation_retention_row_count_cache WHERE generation_id = $1 AND table_name = '__epoch'), 0),
+    (SELECT count(*) FROM generation_retention_row_count_cache WHERE generation_id = $1 AND table_name <> '__epoch')`, f.old).Scan(&epoch, &staleRows); err != nil {
+		t.Fatalf("check row count cache invalidation after Drain: %v", err)
+	}
+	if epoch < 4 || staleRows != 0 {
+		t.Fatalf("row count cache after Drain = (epoch=%d, staleRows=%d), want epoch >= 4 and staleRows = 0", epoch, staleRows)
 	}
 }
 
@@ -231,4 +246,89 @@ func TestDrainLiveSkipsAGenerationAnotherSessionHolds(t *testing.T) {
 	if err != nil || !final.Drained() || final.Rows() != 0 {
 		t.Fatalf("final drain = %+v, %v, want drained with nothing left (drained by %d racers)", final, err, drained)
 	}
+}
+
+// TestDrainLiveInvalidationRespectsScopeGenerationRowLock proves that
+// InvalidateRowCountCacheQuery never silently skips cache invalidation when
+// another transaction holds FOR UPDATE on scope_generations (#11937 F9):
+//  1. A short savepoint hold (80ms) lets Drain wait briefly, commit the delete,
+//     bump __epoch, and delete stale cached rows.
+//  2. A long prune hold (>500ms lock_timeout) causes Drain to yield with
+//     OutcomeLockYield and zero committed deletes rather than committing an
+//     uninvalidated deletion.
+func TestDrainLiveInvalidationRespectsScopeGenerationRowLock(t *testing.T) {
+	t.Run("transient_savepoint_release", func(t *testing.T) {
+		f := openLiveFixture(t)
+		f.seedIndex(t, f.old, 200, 5)
+		f.exec(t, `INSERT INTO generation_retention_row_count_cache (generation_id, table_name, row_count, updated_at)
+VALUES ($1, '__epoch', 0, now()),
+       ($1, '__complete', 12345, now()),
+       ($1, 'eshu_search_index_terms', 1000, now()),
+       ($1, 'eshu_search_index_documents', 200, now())`, f.old)
+
+		holdTx, err := f.db.BeginTx(f.ctx, nil)
+		if err != nil {
+			t.Fatalf("begin holder tx: %v", err)
+		}
+		var locked string
+		if err := holdTx.QueryRowContext(f.ctx, `SELECT generation_id FROM scope_generations WHERE generation_id = $1 FOR UPDATE`, f.old).Scan(&locked); err != nil {
+			_ = holdTx.Rollback()
+			t.Fatalf("lock scope_generations FOR UPDATE: %v", err)
+		}
+		released := make(chan struct{})
+		go func() {
+			defer close(released)
+			time.Sleep(80 * time.Millisecond)
+			_ = holdTx.Rollback()
+		}()
+
+		report, err := indexretention.Drain(f.ctx, f.database, f.generation(f.old), unbounded())
+		<-released
+		if err != nil {
+			t.Fatalf("Drain() error = %v", err)
+		}
+		if !report.Drained() || report.TermsDeleted != 1000 || report.DocumentsDeleted != 200 {
+			t.Fatalf("Drain() = %+v, want drained with 1000 terms and 200 documents", report)
+		}
+		var epoch, staleRows int64
+		if err := f.db.QueryRowContext(f.ctx, `SELECT
+    COALESCE((SELECT row_count FROM generation_retention_row_count_cache WHERE generation_id = $1 AND table_name = '__epoch'), 0),
+    (SELECT count(*) FROM generation_retention_row_count_cache WHERE generation_id = $1 AND table_name <> '__epoch')`, f.old).Scan(&epoch, &staleRows); err != nil {
+			t.Fatalf("check cache after transient hold: %v", err)
+		}
+		if epoch < 1 || staleRows != 0 {
+			t.Fatalf("cache after Drain = (epoch=%d, staleRows=%d), want epoch >= 1 and staleRows = 0", epoch, staleRows)
+		}
+	})
+
+	t.Run("long_prune_yields_without_uninvalidated_delete", func(t *testing.T) {
+		f := openLiveFixture(t)
+		f.seedIndex(t, f.old, 200, 5)
+		f.exec(t, `INSERT INTO generation_retention_row_count_cache (generation_id, table_name, row_count, updated_at)
+VALUES ($1, '__epoch', 0, now()),
+       ($1, '__complete', 12345, now()),
+       ($1, 'eshu_search_index_terms', 1000, now()),
+       ($1, 'eshu_search_index_documents', 200, now())`, f.old)
+
+		holdTx, err := f.db.BeginTx(f.ctx, nil)
+		if err != nil {
+			t.Fatalf("begin holder tx: %v", err)
+		}
+		defer func() { _ = holdTx.Rollback() }()
+		var locked string
+		if err := holdTx.QueryRowContext(f.ctx, `SELECT generation_id FROM scope_generations WHERE generation_id = $1 FOR UPDATE`, f.old).Scan(&locked); err != nil {
+			t.Fatalf("lock scope_generations FOR UPDATE: %v", err)
+		}
+
+		report, err := indexretention.Drain(f.ctx, f.database, f.generation(f.old), unbounded())
+		if err != nil {
+			t.Fatalf("Drain() under >500ms FOR UPDATE error = %v, want OutcomeLockYield without error", err)
+		}
+		if report.Outcome != indexretention.OutcomeLockYield || report.Rows() != 0 {
+			t.Fatalf("Drain() under >500ms FOR UPDATE = %+v, want OutcomeLockYield with 0 rows committed", report)
+		}
+		if terms, docs := f.counts(t, f.old); terms != 1000 || docs != 200 {
+			t.Fatalf("counts after lock-yield rollback = (%d, %d), want (1000, 200)", terms, docs)
+		}
+	})
 }

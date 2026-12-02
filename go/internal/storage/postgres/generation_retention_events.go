@@ -25,8 +25,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	retentioncache "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/cache"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 )
+
+var generationRetentionRowCountCacheQueries = retentioncache.NewQueries(generationRetentionRowCountsQuery)
 
 const generationRetentionEventSchemaSQL = `
 CREATE TABLE IF NOT EXISTS generation_retention_events (
@@ -165,42 +168,25 @@ func retentionHashID(kind string, value string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// countRows runs generationRetentionRowCountsQuery and the changed-since
-// ledger's row counts for generationIDs (oldest first, with their scopeIDs in
-// parallel) in the retention transaction. It returns the totals per table, the counts per generation and
-// table (the events' row_counts), and the grand total BatchRowLimit is
-// checked against.
+// countRows resolves per-table totals and per-generation table counts for
+// generationIDs (oldest first, with their scopeIDs in parallel) using the
+// epoch-fenced generation_retention_row_count_cache (#11937) backed by
+// generationRetentionRowCountsQuery, plus the changed-since ledger's row
+// counts. It returns the totals per table, the counts per generation and table
+// (the events' row_counts), and the grand total BatchRowLimit is checked
+// against.
 func (s GenerationRetentionStore) countRows(
 	ctx context.Context,
 	tx db.Transaction,
 	scopeIDs []string,
 	generationIDs []string,
 ) (map[string]int64, map[string]map[string]int64, int64, error) {
-	rows, err := tx.QueryContext(ctx, generationRetentionRowCountsQuery, generationIDs)
+	cacheFillDB, _ := s.database.(db.Beginner)
+	totals, perGeneration, total, err := retentioncache.CountRows(
+		ctx, tx, cacheFillDB, generationRetentionRowCountCacheQueries, generationIDs, s.now(),
+	)
 	if err != nil {
-		return nil, nil, 0, fmt.Errorf("generation retention: count rows: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	totals := make(map[string]int64)
-	perGeneration := make(map[string]map[string]int64, len(generationIDs))
-	var total int64
-	for rows.Next() {
-		var generationID string
-		var tableName string
-		var rowCount int64
-		if err := rows.Scan(&generationID, &tableName, &rowCount); err != nil {
-			return nil, nil, 0, fmt.Errorf("generation retention: scan row count: %w", err)
-		}
-		if _, ok := perGeneration[generationID]; !ok {
-			perGeneration[generationID] = make(map[string]int64)
-		}
-		perGeneration[generationID][tableName] = rowCount
-		totals[tableName] += rowCount
-		total += rowCount
-	}
-	if err := rows.Err(); err != nil {
-		return nil, nil, 0, fmt.Errorf("generation retention: count rows: %w", err)
+		return nil, nil, 0, err
 	}
 	// The changed-since link ledger counts too (#7127 ruling 2.8).
 	ledger, err := linksfreshnessstore.PrunedGenerationRowCounts(ctx, tx, scopeIDs, generationIDs)

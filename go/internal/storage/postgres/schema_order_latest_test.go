@@ -318,6 +318,23 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	"supply_chain_impact_winners_dirty_log_shard_captured_seq_idx",
 	"supply_chain_impact_winners_dirty_log_scope_shard_uniq_drop",
 	"supply_chain_impact_winners_dirty_log_scope_shard_uniq",
+	// Migrations 391-399 (#11937) retire nine verified zero-scan fact_records
+	// indexes concurrently.
+	"drop_fact_records_active_container_image_refs_idx",
+	"drop_fact_records_supply_chain_impact_lookup_idx",
+	"drop_fact_records_supply_chain_impact_status_lookup_idx",
+	"drop_fact_records_supply_chain_impact_priority_lookup_idx",
+	"drop_fact_records_supply_chain_impact_repository_lookup_idx",
+	"drop_fact_records_supply_chain_impact_finding_id_idx",
+	"drop_fact_records_supply_chain_impact_advisory_lookup_idx",
+	"drop_fact_records_supply_chain_impact_group_members_idx",
+	"drop_fact_records_sci_foreign_member_tokens_v4_idx",
+	// Migrations 400-401 are reserved for the #11937 Part 2 changed_since orphan
+	// cleanup PR.
+	// Migrations 402-403 (#11937) add the per-generation retention row count
+	// cache table and its scope_generations AFTER DELETE cleanup trigger.
+	"generation_retention_row_count_cache",
+	"generation_retention_row_count_cache_cleanup_trigger",
 	// Migration 404 (#11938) adds nullable committed_lsn pg_lsn to
 	// scope_generations for LSN-fenced standby read routing.
 	"scope_generations_committed_lsn",
