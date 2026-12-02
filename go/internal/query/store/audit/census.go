@@ -19,12 +19,22 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
-// sqlFragment recognizes a string literal that reads like SQL: a FROM or JOIN
-// that names a relation and continues like a clause. Prose such as "copied from
-// the store" does not match, because no clause keyword follows the noun.
+// sqlFragment is the shape half of the census fragment gate: a FROM or JOIN
+// that names a relation and continues like SQL — a bare or AS alias, a
+// format verb spliced after the name, a comma taking the next FROM item, a
+// clause keyword, a subquery parenthesis, or the end of a concatenated
+// fragment. Shape alone cannot tell SQL from prose such as "collected from
+// systems such as Confluence", so a gate-passing literal is classified only
+// when it names a store-bearing relation as a FROM or JOIN item
+// (knownRelationNamed); a gate-failing literal that does name one fails
+// closed in Unresolved, so no such read is skipped unseen.
 var sqlFragment = regexp.MustCompile(
-	`(?i)\b(?:from|join)\s+[a-z_][a-z0-9_.]*\s*(?:\(|\s(?:as\s+[a-z_]|on\b|where\b|join\b|left\b|inner\b|cross\b|group\b|order\b|limit\b|for\b)|;|$)`,
+	`(?i)\b(?:from|join)\s+[a-z_][a-z0-9_.]*(?:\s*%(?:\[\d+\])?[svq])?(?:\s+[a-z_][a-z0-9_]*)?\s*(?:\(|,|\s(?:as\s+[a-z_]|on\b|where\b|join\b|left\b|inner\b|cross\b|group\b|order\b|limit\b|for\b)|;|$)`,
 )
+
+// sqlFragmentHint is the cheap pre-check for the fail-closed net: only a
+// literal with a FROM or JOIN word can name a relation in that position.
+var sqlFragmentHint = regexp.MustCompile(`(?i)\b(?:from|join)\s`)
 
 // kindLiteral recognizes a string literal shaped like a fact kind; it counts
 // only when the generated registry knows it or it is reducer-owned, so an
@@ -46,6 +56,22 @@ var createRelation = regexp.MustCompile(
 	`(?i)create\s+(?:or\s+replace\s+)?(?:unlogged\s+)?(?:materialized\s+)?(?:table|view)\s+(?:if\s+not\s+exists\s+)?([a-z_][a-z0-9_.]*)`,
 )
 
+var (
+	blockComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	lineComment  = regexp.MustCompile(`(?m)(?://|--).*$`)
+)
+
+// createClauseWords are words that open a CREATE clause and so can never be
+// the relation a CREATE TABLE or VIEW statement names; a match that captures
+// one read prose or a templated name (CREATE TABLE IF NOT EXISTS %s), not DDL.
+var createClauseWords = map[string]struct{}{"if": {}, "as": {}, "select": {}, "with": {}}
+
+// stripComments removes Go and SQL comments from schema source so prose that
+// mentions CREATE TABLE in a comment mints no relation.
+func stripComments(text string) string {
+	return lineComment.ReplaceAllString(blockComment.ReplaceAllString(text, " "), "")
+}
+
 // KnownRelations returns the tables and views the schema creates, read from the
 // CREATE statements in the SQL migrations and Go schema constants under root
 // (the storage/postgres tree). Names are lower-case, without a public prefix.
@@ -64,8 +90,12 @@ func KnownRelations(root string) (map[string]struct{}, error) {
 		if err != nil {
 			return err
 		}
-		for _, match := range createRelation.FindAllStringSubmatch(string(raw), -1) {
-			known[strings.TrimPrefix(strings.ToLower(match[1]), "public.")] = struct{}{}
+		for _, match := range createRelation.FindAllStringSubmatch(stripComments(string(raw)), -1) {
+			name := strings.TrimPrefix(strings.ToLower(match[1]), "public.")
+			if _, keyword := createClauseWords[name]; keyword {
+				continue
+			}
+			known[name] = struct{}{}
 		}
 		return nil
 	})
@@ -149,6 +179,14 @@ func censusPackage(literals []literal, known map[string]struct{}) Used {
 	used := Used{Stores: map[string]string{}}
 	for _, lit := range literals {
 		if !sqlFragment.MatchString(lit.text) {
+			if sqlFragmentHint.MatchString(lit.text) {
+				if name := knownRelationNamed(lit.text, known, ctes); name != "" {
+					used.Unresolved = append(used.Unresolved, lit.file+": the census fragment gate skipped a read of known relation "+name+": "+firstLine(lit.text))
+				}
+			}
+			continue
+		}
+		if knownRelationNamed(lit.text, known, ctes) == "" {
 			continue
 		}
 		fragment := Used{Stores: map[string]string{}}
@@ -162,4 +200,64 @@ func censusPackage(literals []literal, known map[string]struct{}) Used {
 	}
 	sort.Strings(used.Unresolved)
 	return used
+}
+
+// knownRelationNamed returns the first store-bearing relation a literal
+// names as a FROM or JOIN item: a table or view the schema creates (known),
+// a relation the classifier aliases to a read table, or fact_records. Only
+// the item immediately after a FROM or JOIN keyword counts; comma-chased
+// items never do, because prose commas are indistinguishable from FROM
+// lists (classifyOne still attributes comma-list items once an immediate
+// item admits the literal). A CTE-bound or structural name never counts:
+// it yields no store token, so a shape-skipped CTE read skips nothing, and
+// the scan skips such a name in the same order attribute does. It is the
+// one helper behind both gate stages: admission classifies a gate-passing
+// literal only when it names one, and the net fails a gate-failing literal
+// that names one. One accepted weakening: a gate-failing literal whose
+// only known relation is a non-first FROM-list item escapes the net (its
+// measured residual at main is zero, and every JOIN item keeps its own
+// keyword). The masked view keeps a keyword inside a quoted string from
+// reading as SQL; a fragment the scrubber cannot read falls back to the
+// raw text, as classifyOne does.
+func knownRelationNamed(text string, known, ctes map[string]struct{}) string {
+	_, masked, err := scrub(text)
+	if err != nil {
+		masked = text
+	}
+	masked = blankNonClauseFrom(masked)
+	scopes, _ := cteScopes(masked)
+	for _, loc := range fromOrJoin.FindAllStringIndex(masked, -1) {
+		refs, _, problem := parseRelationItem(masked, loc[1])
+		if problem != "" {
+			continue
+		}
+		for _, ref := range refs {
+			name := strings.TrimPrefix(ref.name, "public.")
+			if _, ok := relationAliases[name]; ok {
+				return name
+			}
+			if !strings.Contains(ref.name, ".") && inScope(scopes[name], ref.pos) {
+				continue
+			}
+			if _, ok := ctes[name]; ok {
+				continue
+			}
+			if _, ok := sqlWords[name]; ok || ref.isFunction {
+				continue
+			}
+			if _, ok := structuralTables[name]; ok {
+				continue
+			}
+			if isSystemCatalog(name) {
+				continue
+			}
+			if name == factRecordsTable {
+				return name
+			}
+			if _, ok := known[name]; ok {
+				return name
+			}
+		}
+	}
+	return ""
 }

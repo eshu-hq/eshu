@@ -80,6 +80,9 @@ var censusOwners = map[string]struct {
 	"search/unscoped": {
 		capabilities: []string{"code_search.content_search"},
 	},
+	"semanticsearch": {
+		capabilities: []string{"semantic_search.curated_retrieval"},
+	},
 	"secrets": {
 		capabilities: []string{
 			"secrets_iam.identity_trust_chains.list",
