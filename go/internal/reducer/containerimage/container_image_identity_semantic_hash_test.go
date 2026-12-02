@@ -128,7 +128,7 @@ func TestContainerImageIdentitySemanticChangedKeysSymmetricDiffAndCap(t *testing
 	}
 }
 
-func TestSupportWriterPropagatesFirstPublishUnboundedAndBoundedDiff(t *testing.T) {
+func TestSupportWriterPropagatesFirstPublishBoundedAndDiff(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
@@ -345,6 +345,64 @@ func TestApplySupportPublishChangedKeysWithoutPrevSemanticHash(t *testing.T) {
 			SupportChanged:      true,
 			PrevHadSemanticHash: false,
 			PrevSupportsJSON:    []byte("{not-json"),
+		}, []containerImageIdentitySemanticSupport{supportA})
+		if !res.SupportChanged || !res.ChangedKeysUnbounded {
+			t.Fatalf("result = %+v, want SupportChanged=true ChangedKeysUnbounded=true", res)
+		}
+	})
+
+	t.Run("legacy cutover with empty next fails open to unbounded", func(t *testing.T) {
+		t.Parallel()
+		res := containerImageIdentityWriteResult(0, 0, 2, true)
+		applySupportPublishChangedKeys(&res, "oci-scope", ContainerImageIdentitySupportPublishResult{
+			LegacyRowsDeleted:   2,
+			ClaimValid:          true,
+			SupportChanged:      true,
+			PrevHadSemanticHash: false,
+			PrevSupportsJSON:    []byte("[]"),
+		}, nil)
+		if !res.SupportChanged || !res.ChangedKeysUnbounded {
+			t.Fatalf("result = %+v, want SupportChanged=true ChangedKeysUnbounded=true", res)
+		}
+	})
+
+	t.Run("legacy cutover with non-empty next fails open to unbounded", func(t *testing.T) {
+		t.Parallel()
+		res := containerImageIdentityWriteResult(1, 0, 1, true)
+		applySupportPublishChangedKeys(&res, "oci-scope", ContainerImageIdentitySupportPublishResult{
+			LegacyRowsDeleted:   1,
+			ClaimValid:          true,
+			SupportChanged:      true,
+			PrevHadSemanticHash: false,
+			PrevSupportsJSON:    []byte("[]"),
+		}, []containerImageIdentitySemanticSupport{supportA})
+		if !res.SupportChanged || !res.ChangedKeysUnbounded {
+			t.Fatalf("result = %+v, want SupportChanged=true ChangedKeysUnbounded=true", res)
+		}
+	})
+
+	t.Run("nil prior json with empty next fails open to unbounded", func(t *testing.T) {
+		t.Parallel()
+		res := containerImageIdentityWriteResult(0, 0, 0, true)
+		applySupportPublishChangedKeys(&res, "oci-scope", ContainerImageIdentitySupportPublishResult{
+			ClaimValid:          true,
+			SupportChanged:      true,
+			PrevHadSemanticHash: false,
+			PrevSupportsJSON:    nil,
+		}, nil)
+		if !res.SupportChanged || !res.ChangedKeysUnbounded {
+			t.Fatalf("result = %+v, want SupportChanged=true ChangedKeysUnbounded=true", res)
+		}
+	})
+
+	t.Run("nil prior json with non-empty next fails open to unbounded", func(t *testing.T) {
+		t.Parallel()
+		res := containerImageIdentityWriteResult(1, 0, 0, true)
+		applySupportPublishChangedKeys(&res, "oci-scope", ContainerImageIdentitySupportPublishResult{
+			ClaimValid:          true,
+			SupportChanged:      true,
+			PrevHadSemanticHash: false,
+			PrevSupportsJSON:    nil,
 		}, []containerImageIdentitySemanticSupport{supportA})
 		if !res.SupportChanged || !res.ChangedKeysUnbounded {
 			t.Fatalf("result = %+v, want SupportChanged=true ChangedKeysUnbounded=true", res)

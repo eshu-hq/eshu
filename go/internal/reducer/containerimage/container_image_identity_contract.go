@@ -144,7 +144,8 @@ type ContainerImageIdentityWriteResult struct {
 	// the prior and new semantic support sets (#11920, #11987). First
 	// post-migration publishes diff against prior last_set_id supports (empty
 	// when last_set_id is NULL), suppressing wake when semantically identical;
-	// diffs exceeding the key cap or failing snapshot decode set
+	// legacy cutover publishes (LegacyRowsDeleted > 0), missing or corrupt
+	// PrevSupportsJSON, and diffs exceeding the key cap fail open to
 	// ChangedKeysUnbounded=true.
 	ChangedDigests       []string
 	ChangedImageRefs     []string

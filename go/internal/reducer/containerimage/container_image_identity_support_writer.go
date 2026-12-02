@@ -157,16 +157,23 @@ func applySupportPublishChangedKeys(
 	publish ContainerImageIdentitySupportPublishResult,
 	nextSemantic []containerImageIdentitySemanticSupport,
 ) {
+	if publish.LegacyRowsDeleted > 0 {
+		result.SupportChanged = true
+		result.ChangedKeysUnbounded = true
+		return
+	}
 	if !publish.SupportChanged {
 		result.ChangedKeysUnbounded = false
 		return
 	}
+	if len(publish.PrevSupportsJSON) == 0 {
+		result.ChangedKeysUnbounded = true
+		return
+	}
 	var prevSemantic []containerImageIdentitySemanticSupport
-	if len(publish.PrevSupportsJSON) > 0 {
-		if err := json.Unmarshal(publish.PrevSupportsJSON, &prevSemantic); err != nil {
-			result.ChangedKeysUnbounded = true
-			return
-		}
+	if err := json.Unmarshal(publish.PrevSupportsJSON, &prevSemantic); err != nil {
+		result.ChangedKeysUnbounded = true
+		return
 	}
 	diff, identical, ok := containerImageIdentitySemanticDiff(scopeID, prevSemantic, nextSemantic)
 	if !ok {
