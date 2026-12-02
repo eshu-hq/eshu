@@ -398,3 +398,67 @@ func TestMountCodeDivergenceForwardsGraphAndContentReaders(t *testing.T) {
 		}
 	})
 }
+
+// capturingDivergenceGraph records every Cypher string the handler
+// issues and delegates answers to the wrapped fixture, so the
+// backend-forwarding leg can compare issued dialect text.
+type capturingDivergenceGraph struct {
+	inner   GraphQuery
+	cyphers []string
+}
+
+func (g *capturingDivergenceGraph) Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	g.cyphers = append(g.cyphers, cypher)
+	return g.inner.Run(ctx, cypher, params)
+}
+
+func (g *capturingDivergenceGraph) RunSingle(ctx context.Context, cypher string, params map[string]any) (map[string]any, error) {
+	g.cyphers = append(g.cyphers, cypher)
+	return g.inner.RunSingle(ctx, cypher, params)
+}
+
+// TestMountCodeDivergenceFindingsForwardsGraphBackend pins
+// GraphBackend forwarding dialect-disciminatingly: byte parity
+// cannot see it (the wrapper fake answers both dialects with the
+// same rows), so this leg captures the issued Cypher. On the
+// NornicDB backend the wrapper anchor must be the node-pattern
+// form (target:Function {uid: ...}); on Neo4j it must be the
+// multi-label anchor. A seam that dropped GraphBackend would
+// issue the Neo4j text on both legs and fail the first assertion.
+func TestMountCodeDivergenceFindingsForwardsGraphBackend(t *testing.T) {
+	t.Parallel()
+
+	const body = `{"repo_id":"repo-x","kind":"wrapper_bypass"}`
+	serve := func(t *testing.T, backend GraphBackend) []string {
+		t.Helper()
+		graph := &capturingDivergenceGraph{inner: fakeGraphReader{run: positiveWrapperGraph(string(codeprovenance.MethodDeclared), 0.9).run}}
+		mux := mountDivergenceOnly(t, MountCodeDivergenceFindings, CodeDivergenceDeps{
+			GraphBackend: backend,
+			Content:      wrapperFixtureStore{membersByID: positiveWrapperMembers()},
+			Neo4j:        graph,
+			Profile:      ProfileLocalAuthoritative,
+		})
+		rec := serveMountedRequest(t, mux, "/api/v0/code/divergence/findings", body, querycontract.EnvelopeMIMEType)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("backend %q status = %d, want 200; body = %s", backend, rec.Code, rec.Body.String())
+		}
+		return graph.cyphers
+	}
+
+	nornic := serve(t, GraphBackendNornicDB)
+	neo4j := serve(t, GraphBackendNeo4j)
+
+	if len(nornic) == 0 {
+		t.Fatal("nornicdb leg issued no Cypher; the wrapper depth track was not exercised")
+	}
+	joinedNornic := strings.Join(nornic, "\n")
+	if !strings.Contains(joinedNornic, "(target:Function {uid:") {
+		t.Fatalf("nornicdb leg Cypher = %q, want the NornicDB node-pattern anchor (target:Function {uid: ...})", joinedNornic)
+	}
+	if joinedNeo4j := strings.Join(neo4j, "\n"); strings.Contains(joinedNeo4j, "(target:Function {uid:") {
+		t.Fatalf("neo4j leg Cypher = %q, must not contain the NornicDB single-label anchor", joinedNeo4j)
+	}
+	if joinedNornic == strings.Join(neo4j, "\n") {
+		t.Fatalf("issued Cypher is backend-identical %q; GraphBackend is not reaching the handler", joinedNornic)
+	}
+}
