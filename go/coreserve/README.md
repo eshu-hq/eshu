@@ -362,20 +362,23 @@ Versioning.
 
 v0.7.0 adds 4 names (129 in the v0.6.2 tag, 133 here), all from the
 code-flow read surface, and changes no earlier name or signature. The
-parent pin moves to `df9dc327c081`
-(`v0.0.0-20261202072144-df9dc327c081`), which carries the code-flow
+parent pin moves to `40ea787acb5d`
+(`v0.0.0-20261202141215-40ea787acb5d`), which carries the code-flow
 pdg-summary / reaching-def / taint-path mount seams
 (eshu-hq/eshu-api#384, #385, #386; core #11972) that this surface
 aliases, the hardcoded-secrets and investigation mount seams behind
-later code families (core #11975, #11973), and the function EXECUTE
-grant kind with content probe shapes (core #11979, #11981). No tag is
-cut by a PR; see Versioning.
+later code families (core #11975, #11973), the function EXECUTE
+grant kind with content probe shapes (core #11979, #11981), and the
+fact_records index drops with the retention row-count cache
+(core #11984). No tag is cut by a PR; see Versioning.
 
-- Probe follows the pin: the new pin embeds the same 416 migration
-  ledger rows as the v0.6.2 pin (no migration landed between the two
-  pins); hosts still move core's database to the pinned commit first.
-  The module closure holds at 1086 packages at `df9dc327c081`; the
-  forwarders add none.
+- Probe follows the pin: the new pin embeds 427 migration ledger rows
+  (416 at the v0.6.2 pin, plus adds-only 391-399 and 402-403 with no
+  modifications). A database behind `40ea787acb5d` probes incompatible
+  for every operation, so a host that moves to this tag needs core's
+  database at or past that commit first. The module closure is 1087
+  packages at `40ea787acb5d` (1086 at the v0.6.2 pin; the forwarders
+  add none). A consumer that keeps a closure golden regenerates it.
 - `code.go` adds `CodeFlowDeps` plus `MountCodeFlowPdgSummary`,
   `MountCodeFlowReachingDef`, and `MountCodeFlowTaintPath`, each only
   its own POST /api/v0/code/flow/* route. All three read through the
@@ -391,16 +394,16 @@ Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `df9dc327c081` (`v0.0.0-20261202072144-df9dc327c081`), which carries
+   `40ea787acb5d` (`v0.0.0-20261202141215-40ea787acb5d`), which carries
    all eleven mounts, the collector-failure reader, the
    `AuthWiringDeps.ProbeHTTPClient` probe seam, the
    `AuthWiringDeps.LoginHTTPClient` login seam, the code-flow mount
    seams and admission (cfg-summary plus the pdg-summary /
    reaching-def / taint-path trio), the eshu#11968 GitHub login state
    adapter fix, the function EXECUTE grant kind with content probe
-   shapes, and migrations 382 through 390 plus 404, replacing the
-   v0.6.2 pin `8b87ff529ab3`, so it builds in a plain checkout with no
-   workspace
+   shapes, and migrations 382 through 399 plus 402 through 404,
+   replacing the v0.6.2 pin `8b87ff529ab3`, so it builds in a plain
+   checkout with no workspace
    file. The pinned commit must already be on main; the PR that adds the
    exports carries the re-pin because the module compiles only against
    its pin. The parent module resolves `go/apilib` through a

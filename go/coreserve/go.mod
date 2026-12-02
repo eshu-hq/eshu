@@ -3,7 +3,7 @@ module github.com/eshu-hq/eshu/go/coreserve
 go 1.26.11
 
 require (
-	github.com/eshu-hq/eshu/go v0.0.0-20261202072144-df9dc327c081
+	github.com/eshu-hq/eshu/go v0.0.0-20261202141215-40ea787acb5d
 	github.com/eshu-hq/eshu/go/apilib v0.5.0
 	github.com/jackc/pgx/v5 v5.11.0
 	go.opentelemetry.io/otel/metric v1.47.0
