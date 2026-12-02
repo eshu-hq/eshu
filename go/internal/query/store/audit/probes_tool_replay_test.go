@@ -62,7 +62,7 @@ var toolReplayExemptions = map[string]map[string]string{}
 // CI/CD, IaC management, and secrets and IAM capabilities now have handler
 // probes (probes_handler_supply_test.go) and are replayed, as are the
 // documentation and freshness capabilities with handler probes. The rest (the
-// admission decision, operator, audit, drift, replatforming, reachability,
+// admission decision, audit, drift, replatforming, reachability,
 // code flow, documentation evidence packet and documentation findings,
 // generation lifecycle, Kubernetes, observability and work item reads) still
 // skip, so a handler-side read of theirs is not audited.
@@ -185,6 +185,7 @@ func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile que
 		wiredTagHistoryHandler(graph), wiredRuntimeDeclarationHandler(graph), wiredSSMHostInventoryHandler(sql, graph),
 		wiredDocumentationHandler(sql), wiredSemanticEvidenceHandler(sql), wiredCloudInventoryHandler(sql), wiredFreshnessHandler(sql, profile != ""),
 		wiredEntityHandler(sql, graph), wiredGraphEntityInventoryHandler(graph), wiredReportHandler(sql, graph, profile != ""), wiredIncidentHandler(sql),
+		wiredAdminReindexHandler(sql, graph),
 	}, noStoreReplayBuilders(sql, graph, profile != "")...)
 }
 
@@ -405,7 +406,7 @@ func shapeBlockedCapabilities(t *testing.T, declared map[string][]string) map[st
 // handler probe, whose tool request shapes the replay does not audit. The list
 // may only shrink: a new handler probe fails the ceiling until it is lowered
 // to match. Raising the ceiling is a code edit that only review catches.
-const replayGapCeiling = 35
+const replayGapCeiling = 28
 
 // replayGapCapabilities pins the gap: the exact outOfScope keys of
 // replayedCapabilities, so a new store-probed capability without a handler
@@ -420,10 +421,6 @@ var replayGapCapabilities = []string{
 	"documentation_findings.aggregate",
 	"freshness.generation_lifecycle",
 	"kubernetes.correlations.list", "observability.coverage.correlations.list",
-	"operator.changed_since_poisoned_links.list", "operator.dead_letters.list",
-	"operator.decision_evidence.list", "operator.decisions.list",
-	"operator.reducer_input_invalid_facts.list", "operator.replay_events.list",
-	"operator.work_items.list",
 	"reachability.csharp.value_flow", "reachability.go.govulncheck",
 	"reachability.java.value_flow", "reachability.javascript.value_flow",
 	"reachability.jvm.bounded", "reachability.python.value_flow",

@@ -125,7 +125,7 @@ Two accepted residuals bound what the floor itself cannot see. The first is
 sibling masking inside one package union: capability B reads a store that
 only sibling capability A declares, and the union comparison passes. Two
 mitigations bound it. The replay-gap inventory
-(`replayGapCeiling` in `probes_tool_replay_test.go`) pins the 35
+(`replayGapCeiling` in `probes_tool_replay_test.go`) pins the 28
 store-probed capabilities with no handler probe and may only shrink, so the
 set of capabilities without per-capability request-shape auditing burns down
 instead of growing. And the seeded sibling-masking pair
@@ -137,7 +137,7 @@ undeclared sibling.
 The second is the non-first `FROM`-list-item admission escape: a census
 fragment whose only store-bearing relation sits in a non-first comma
 position yields no store and no `Unresolved` entry, so the floor never sees
-it (see "Limits the classifier states"; #11960 tracks the fix). The 35
+it (see "Limits the classifier states"; #11960 tracks the fix). The 28
 replay-gap capabilities are separate open #10880 acceptance criterion 1
 work, not a residual the floor accepts (see "Not covered").
 
@@ -253,7 +253,7 @@ correlation, image, CI/CD and review reads sit behind exactly one catalog
 link, where the production wiring attaches no catalog store.
 
 Two gaps are open #10880 acceptance criterion 1 work, not covered by the
-empty waiver lists. The 35 store-probed capabilities in the replay gap
+empty waiver lists. The 28 store-probed capabilities in the replay gap
 (`storeProbedReplayGap`, see "Tool replay" in [PROBES.md](PROBES.md)) have no
 handler probe, so their handler-side reads and tool request shapes are not
 audited. The reads behind a `probe500Routes` 500 go unaudited: 5 graph

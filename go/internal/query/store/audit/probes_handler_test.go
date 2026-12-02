@@ -169,6 +169,7 @@ var handlerProbeFamilies = []func() []handlerProbe{
 	secretsIAMHandlerProbes,
 	iacManagementHandlerProbes,
 	adminCatalogHandlerProbes,
+	operatorHandlerProbes,
 	noStoreHandlerProbes,
 	codeGraphHandlerProbes,
 	l1GraphHandlerProbes,
