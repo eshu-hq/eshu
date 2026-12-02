@@ -62,7 +62,7 @@ var toolReplayExemptions = map[string]map[string]string{}
 // CI/CD, IaC management, and secrets and IAM capabilities now have handler
 // probes (probes_handler_supply_test.go) and are replayed, as are the
 // documentation and freshness capabilities with handler probes. The rest (the
-// admission decision, operator, audit, drift, replatforming, reachability,
+// admission decision, audit, drift, replatforming, reachability,
 // code flow, documentation evidence packet and documentation findings,
 // generation lifecycle, Kubernetes, observability and work item reads) still
 // skip, so a handler-side read of theirs is not audited.
