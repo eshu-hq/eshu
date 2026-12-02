@@ -113,6 +113,26 @@ WHERE con.contype = 'f' AND rel.relname = ANY($1::text[])`, ledgerTables); fkCou
 	if orphans, err := journal.OrphanScopes(ctx, 100); err != nil || len(orphans) != 0 {
 		t.Fatalf("OrphanScopes after concurrent race = %v, %v; want empty", orphans, err)
 	}
+
+	// Cursor-creation WHERE EXISTS guards (link_sql.go & journal_sql.go):
+	// post-delete LinkNext and Journal calls must not create orphan cursor rows.
+	writer := linksfreshnessstore.NewLinkWriter(SQLDB{DB: database})
+	_, err := writer.LinkNext(ctx, "cs-missing-scope")
+	var retryErr *linksfreshnessstore.RetryError
+	if !errors.As(err, &retryErr) || retryErr.Reason != linksfreshnessstore.RetryCursorLocked {
+		t.Fatalf("LinkNext(missing scope) err = %v, want *RetryError{Reason: cursor_locked}", err)
+	}
+	if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM changed_since_scope_cursor WHERE scope_id = 'cs-missing-scope'`); n != 0 {
+		t.Fatalf("ensureCursorQuery created %d orphan cursor rows for missing scope, want 0", n)
+	}
+
+	execSQL(t, ctx, database, `INSERT INTO changed_since_activations (scope_id, generation_id, source, activated_at) VALUES ('cs-orphan-act', 'cs-orphan-gen', 'ack', now())`)
+	if _, err := journal.Journal(ctx, 10); err != nil {
+		t.Fatalf("Journal with orphan activation: %v", err)
+	}
+	if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM changed_since_scope_cursor WHERE scope_id = 'cs-orphan-act'`); n != 0 {
+		t.Fatalf("createCursorsQuery created %d orphan cursor rows for orphan activation, want 0", n)
+	}
 }
 
 // TestChangedSinceSameScopeLinkJournalDeleteContentionLive proves F3 on live
