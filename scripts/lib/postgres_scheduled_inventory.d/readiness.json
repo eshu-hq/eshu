@@ -67,5 +67,12 @@
       "TestRepoDependencyDeadLetterIsolationContentionAndRecoveryAgainstPostgres",
       "TestRepoDependencyDeadLetterQueueOutcomesAndExplainAgainstPostgres"
     ]
+  },
+  "go/internal/storage/postgres/scoped_latest_gen_lateral_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestScopedLatestGenerationLateralLiveProof"
+    ]
   }
 }

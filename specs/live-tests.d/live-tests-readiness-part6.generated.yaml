@@ -114,11 +114,6 @@ tests:
     class: postgres_ci
     reason: "#10094 disposable PostgreSQL differential for the Crossplane redrive discovery reshape: the shipped DISTINCT-branch text, its per-claim form, and the pre-#10094 text return identical active row sets, and the base texts derived from the shipped and per-claim forms return identical delta-base row sets, over duplicate claims, NULL and entity_kind payloads, tombstones, two-generation scopes, a ledger row, a legacy delta, a missing base, and every keyset page size; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/scoped_latest_gen_lateral_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11986 disposable PostgreSQL 18 proof that all 7 scope-bounded LATERAL latest-generation rewrites (ArgoCD config reload, RepoScopeResolver, repository freshness resolver, anchor-scoped relationship facts, active scope generation partitions, targeted catalog baseline, and active repository generations) produce 0/0 EXCEPT ALL differentials against their legacy LatestGenerationCTE shapes (covering active_generation_id IS NULL fallback, pinned-older active_generation_id, empty/NULL scope_kind, non-prefixed scopes, and superseded generations), use scope_generations_scope_latest_lookup_idx without Seq Scan on scope_generations under both force_custom_plan and force_generic_plan, keep (scope_id, generation_id, fact_kind) in fact_records_scope_generation_idx Index Cond for ArgoCD config reload, and preserve fact_records_anchor_payload_trgm_idx for anchor-scoped facts; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/search/index/retention/drain_live_test.go
     tag: ~
     class: postgres_ci

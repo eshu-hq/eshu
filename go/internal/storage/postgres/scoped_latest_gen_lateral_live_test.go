@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11986 disposable PostgreSQL 18 proof that all 7 scope-bounded LATERAL latest-generation rewrites (ArgoCD config reload, RepoScopeResolver, repository freshness resolver, anchor-scoped relationship facts, active scope generation partitions, targeted catalog baseline, and active repository generations) produce 0/0 EXCEPT ALL differentials against their legacy LatestGenerationCTE shapes (covering active_generation_id IS NULL fallback, pinned-older active_generation_id, empty/NULL scope_kind, non-prefixed scopes, and superseded generations), use scope_generations_scope_latest_lookup_idx without Seq Scan on scope_generations under both force_custom_plan and force_generic_plan, keep (scope_id, generation_id, fact_kind) in fact_records_scope_generation_idx Index Cond for ArgoCD config reload, and preserve fact_records_anchor_payload_trgm_idx for anchor-scoped facts; enrolled in the live-postgres-readiness runner; wall time is logged, not gated
-//eshu:readiness:env ESHU_POSTGRES_DSN
-
 import (
 	"context"
 	"database/sql"
