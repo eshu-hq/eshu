@@ -1140,3 +1140,8 @@ tests:
     class: dedicated_ci
     reason: "#11966: reducer-contention enrolled TestCrossScopeCompletionCICDBoundedAndRecovery11966Live and TestCrossScopeCompletionUnboundedSkipsNonRelevant11966Live in .github/workflows/reducer-contention-gate.yml; live PG18 -race proof of ci_cd_run_correlation bounded changed-key preservation on same-attempt owed marker (single + batch + mixed batch), crash-recovery and legacy-marker fail-open to unbounded, and unbounded fanout skipping non-producer-relevant supply_chain_impact consumers"
     runner: reducer-contention
+  - file: go/internal/storage/postgres/changed_since_11937_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11937 Part 2: reducer-contention enrolled TestChangedSinceScopeDeleteTriggerAndZeroLockContentionLive and TestChangedSinceSameScopeLinkJournalDeleteContentionLive in .github/workflows/reducer-contention-gate.yml; live PG18 -race proofs of migration 400 non-blocking SKIP LOCKED AFTER DELETE trigger on ingestion_scopes with zero foreign keys (#7115), zero blocking stalls against LinkWriter (#7127), and zero deadlocks/orphans under concurrent LinkNext + JournalStore + DELETE races"
+    runner: reducer-contention

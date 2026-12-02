@@ -621,6 +621,10 @@ var migrationShippedChecksums = map[string]string{
 	"388_supply_chain_impact_winners_dirty_log_shard_captured_seq_idx.sql":    "d06d070c34f0d27a18e3578eba805931eee338801a4388a64e33063842ea84bd",
 	"389_supply_chain_impact_winners_dirty_log_scope_shard_uniq_drop.sql":     "e312f3711cba97371c98296ecda78c7c22a272d864d25a7fd6cbdf7d4f3e3e3e",
 	"390_supply_chain_impact_winners_dirty_log_scope_shard_uniq.sql":          "5df5c1774f85b43f2daefb0e9529de3bdb02f4a2c04f8bea75be7dc6729ba96d",
+	// #11937 Part 2: trigger-driven changed_since_* scope-delete cleanup +
+	// one-shot orphan cleanup (separated per #7961 lock-shape gate).
+	"400_changed_since_scope_delete_cleanup.sql": "2821370a0b2492050c26327852df02ae979d88d921503bfec7edf114821c68bb",
+	"401_changed_since_orphan_cleanup.sql":       "c46a7079973cc8726772c220d7eb24047b6556674448f16368787d27f37092f3",
 	// #11938: nullable committed_lsn pg_lsn on scope_generations for LSN-fenced
 	// standby read routing (391-403 held by #11937).
 	"404_scope_generations_committed_lsn.sql": "1a83c35ede479740cb3637013ca87dcc959c86f4d2b07523d1edb00030d53dfa",

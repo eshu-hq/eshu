@@ -318,6 +318,11 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	"supply_chain_impact_winners_dirty_log_shard_captured_seq_idx",
 	"supply_chain_impact_winners_dirty_log_scope_shard_uniq_drop",
 	"supply_chain_impact_winners_dirty_log_scope_shard_uniq",
+	// Migrations 400-401 (#11937 Part 2) replace the changed_since orphan
+	// anti-join poll with an AFTER DELETE statement trigger on ingestion_scopes
+	// and a one-shot cleanup of pre-existing orphans.
+	"changed_since_scope_delete_cleanup",
+	"changed_since_orphan_cleanup",
 	// Migration 404 (#11938) adds nullable committed_lsn pg_lsn to
 	// scope_generations for LSN-fenced standby read routing.
 	"scope_generations_committed_lsn",

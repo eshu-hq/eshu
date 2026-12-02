@@ -8,6 +8,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	store "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 )
@@ -47,11 +48,12 @@ func (f *fakeLinker) LinkNext(_ context.Context, scopeID string) (store.LinkResu
 }
 
 type fakeJournal struct {
-	scopes        []string
-	journalCalls  int
-	backfillLimit int
-	orphans       []string
-	deleted       []string
+	scopes           []string
+	journalCalls     int
+	backfillLimit    int
+	orphanScopeCalls int
+	orphans          []string
+	deleted          []string
 }
 
 func (f *fakeJournal) Journal(_ context.Context, backfill int) (store.JournalResult, error) {
@@ -64,7 +66,12 @@ func (f *fakeJournal) BacklogScopes(context.Context, int) ([]string, error) { re
 func (f *fakeJournal) Stats(context.Context) (store.LedgerStats, error) {
 	return store.LedgerStats{}, nil
 }
-func (f *fakeJournal) OrphanScopes(context.Context, int) ([]string, error) { return f.orphans, nil }
+
+func (f *fakeJournal) OrphanScopes(context.Context, int) ([]string, error) {
+	f.orphanScopeCalls++
+	return f.orphans, nil
+}
+
 func (f *fakeJournal) Orphans(context.Context) (store.LedgerOrphans, error) {
 	return store.LedgerOrphans{}, nil
 }
@@ -107,8 +114,55 @@ func TestRunOnceDrainsScopesAndStopsAScopeOnRetry(t *testing.T) {
 	if journal.journalCalls != 1 || journal.backfillLimit != 3 {
 		t.Fatalf("Journal calls = %d with limit %d, want 1 with 3", journal.journalCalls, journal.backfillLimit)
 	}
-	if len(journal.deleted) != 1 || journal.deleted[0] != "gone" || result.Orphans != 1 {
-		t.Fatalf("orphans deleted = %v (%d), want [gone]", journal.deleted, result.Orphans)
+	if journal.orphanScopeCalls != 0 || len(journal.deleted) != 0 || result.Orphans != 0 {
+		t.Fatalf("orphan poll called %d times, deleted = %v (%d); want zero steady-state orphan polls (#11937)",
+			journal.orphanScopeCalls, journal.deleted, result.Orphans)
+	}
+}
+
+func TestRunOnceOrphanSafetySweepRunsOnlyAfterInterval(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	journal := &fakeJournal{orphans: []string{"gone"}}
+	runner := &Runner{
+		Linker:  &fakeLinker{calls: map[string]int{}},
+		Journal: journal,
+		Now:     func() time.Time { return now },
+	}
+
+	// Steady-state cycles before DefaultOrphanSafetyInterval emit zero orphan polls.
+	for _, advance := range []time.Duration{0, 5 * time.Minute, DefaultOrphanSafetyInterval - time.Second} {
+		now = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC).Add(advance)
+		res, err := runner.RunOnce(context.Background())
+		if err != nil {
+			t.Fatalf("RunOnce(+%s): %v", advance, err)
+		}
+		if journal.orphanScopeCalls != 0 || res.Orphans != 0 {
+			t.Fatalf("at +%s: orphanScopeCalls=%d Orphans=%d, want 0/0", advance, journal.orphanScopeCalls, res.Orphans)
+		}
+	}
+
+	// Once DefaultOrphanSafetyInterval elapses, one safety sweep reaps skipped race-window orphans.
+	now = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC).Add(DefaultOrphanSafetyInterval)
+	res, err := runner.RunOnce(context.Background())
+	if err != nil {
+		t.Fatalf("RunOnce(safety sweep): %v", err)
+	}
+	if journal.orphanScopeCalls != 1 || res.Orphans != 1 || len(journal.deleted) != 1 || journal.deleted[0] != "gone" {
+		t.Fatalf("safety sweep: calls=%d orphans=%d deleted=%v, want 1/1/[gone]",
+			journal.orphanScopeCalls, res.Orphans, journal.deleted)
+	}
+
+	// Subsequent cycles stay silent again until the next interval elapses.
+	now = now.Add(time.Minute)
+	res, err = runner.RunOnce(context.Background())
+	if err != nil {
+		t.Fatalf("RunOnce(post-sweep): %v", err)
+	}
+	if journal.orphanScopeCalls != 1 || res.Orphans != 0 {
+		t.Fatalf("post-sweep: calls=%d orphans=%d, want 1/0", journal.orphanScopeCalls, res.Orphans)
+	}
+	if got := (Config{OrphanSafetyInterval: -time.Second}).orphanSafetyInterval(); got != DefaultOrphanSafetyInterval {
+		t.Fatalf("negative OrphanSafetyInterval = %s, want %s", got, DefaultOrphanSafetyInterval)
 	}
 }
 

@@ -466,12 +466,15 @@ import (
 // hash function, shard_id columns on staging/dirty_log/materialization, scanner
 // capture update, per-shard staging/dirty_log indexes, and the guarded
 // scope-key unique index redefinition. Count 415 is 407 plus 383..390.
-// 404_scope_generations_committed_lsn.sql (#11938; 391-403 held by #11937)
-// adds nullable committed_lsn pg_lsn to scope_generations for LSN-fenced
-// standby read routing. Count 416 is 415 plus 404.
+// 400-401 (#11937 Part 2) replace the changed_since orphan anti-join poll
+// with an ingestion_scopes AFTER DELETE statement trigger and one-shot orphan
+// cleanup (391-399 and 402-403 held by #11937 Part 1+3 PR #11984).
+// 404_scope_generations_committed_lsn.sql (#11938) adds nullable committed_lsn
+// pg_lsn to scope_generations for LSN-fenced standby read routing.
+// Count 418 is 416 plus 2.
 const (
-	goldenBootstrapDefinitionsDigest = "d061a4764f3ab517dd71859e7547f937f9a665e64b06850cba76d3865540ce23"
-	goldenBootstrapDefinitionsCount  = 416
+	goldenBootstrapDefinitionsDigest = "dd048c28ce713222dff9c5c25d874af11c82211b7ab6dd49bde7fd0d76c63397"
+	goldenBootstrapDefinitionsCount  = 418
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

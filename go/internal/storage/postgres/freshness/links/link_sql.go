@@ -18,12 +18,16 @@ const SlotLockClass = 7127
 
 // ensureCursorQuery creates the scope's cursor row outside the link
 // transaction. It is a separate autocommit statement so the link transaction
-// never waits on another writer's uncommitted insert of the same row.
+// never waits on another writer's uncommitted insert of the same row. The
+// plain EXISTS check on ingestion_scopes (zero foreign keys, preserving #7115)
+// prevents a concurrent LinkNext racing DELETE FROM ingestion_scopes from
+// re-creating an orphaned cursor row after the scope is gone (#11937).
 //
 // $1 scope_id, $2 digest_version, $3 updated_at.
 const ensureCursorQuery = `
 INSERT INTO changed_since_scope_cursor (scope_id, state_generation_id, state_activation_seq, digest_version, updated_at)
-VALUES ($1, NULL, 0, $2, $3)
+SELECT $1, NULL, 0, $2, $3
+WHERE EXISTS (SELECT 1 FROM ingestion_scopes AS scope WHERE scope.scope_id = $1)
 ON CONFLICT (scope_id) DO NOTHING
 `
 
