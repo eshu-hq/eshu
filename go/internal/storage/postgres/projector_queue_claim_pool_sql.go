@@ -28,21 +28,25 @@ candidate_pool AS MATERIALIZED (
                JOIN ingestion_scopes AS inflight_scope
                  ON inflight_scope.scope_id = inflight_source.scope_id
                WHERE inflight_source.stage = 'projector'
-                 AND inflight_scope.source_system = scoped.source_system
+                 AND inflight_scope.source_system = candidate_scope.source_system
                  AND inflight_source.work_item_id <> work.work_item_id
                  AND inflight_source.status IN ('claimed', 'running')
                  AND inflight_source.claim_until > $1
            ) AS projector_source_inflight_count,
            0 AS projector_source_fair_rank
     FROM fact_work_items AS work
-    JOIN source_scoped_projector_work AS scoped
-      ON scoped.work_item_id = work.work_item_id
+    JOIN ingestion_scopes AS candidate_scope
+      ON candidate_scope.scope_id = work.scope_id
     JOIN projector_scope_claim_fences AS scoped_fence
       ON scoped_fence.scope_id = work.scope_id
     WHERE work.stage = 'projector'
       AND work.status IN ('pending', 'retrying', 'claimed', 'running')
       AND (work.visible_at IS NULL OR work.visible_at <= $1)
       AND (work.claim_until IS NULL OR work.claim_until <= $1)
+      AND (
+          $4 = ''
+          OR candidate_scope.source_system = $4
+      )
       AND NOT EXISTS (
           SELECT 1
           FROM supersedable_projector_generations AS supersedable

@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package postgres
+
+import (
+	"strings"
+	"testing"
+)
+
+const (
+	sourceFilterDuplicatesAfter = `WITH locked_stale_projector_duplicates AS (
+    SELECT stale.work_item_id
+    FROM fact_work_items AS stale
+    WHERE stale.stage = 'projector'
+      AND stale.status IN ('claimed', 'running')
+      AND stale.claim_until <= $1
+      AND (
+          $4 = ''
+          OR EXISTS (
+              SELECT 1
+              FROM ingestion_scopes AS candidate_scope
+              WHERE candidate_scope.scope_id = stale.scope_id
+                AND candidate_scope.source_system = $4
+          )
+      )
+`
+	sourceFilterDuplicatesBefore = `WITH source_scoped_projector_work AS (
+    SELECT work.work_item_id,
+           candidate_scope.source_system
+    FROM fact_work_items AS work
+    JOIN ingestion_scopes AS candidate_scope
+      ON candidate_scope.scope_id = work.scope_id
+    WHERE work.stage = 'projector'
+      AND (
+          $4 = ''
+          OR candidate_scope.source_system = $4
+      )
+),
+locked_stale_projector_duplicates AS (
+    SELECT stale.work_item_id
+    FROM fact_work_items AS stale
+    JOIN source_scoped_projector_work AS scoped
+      ON scoped.work_item_id = stale.work_item_id
+    WHERE stale.stage = 'projector'
+      AND stale.status IN ('claimed', 'running')
+      AND stale.claim_until <= $1
+`
+	sourceFilterSupersedableJoinAfter = `supersedable_projector_generations AS (
+    SELECT stale.work_item_id,
+           stale_generation.generation_id
+    FROM fact_work_items AS stale
+    JOIN scope_generations AS stale_generation
+      ON stale_generation.generation_id = stale.generation_id
+`
+	sourceFilterSupersedableJoinBefore = `supersedable_projector_generations AS (
+    SELECT stale.work_item_id,
+           stale_generation.generation_id
+    FROM fact_work_items AS stale
+    JOIN source_scoped_projector_work AS scoped
+      ON scoped.work_item_id = stale.work_item_id
+    JOIN scope_generations AS stale_generation
+      ON stale_generation.generation_id = stale.generation_id
+`
+	sourceFilterSupersedablePredicateAfter = `      AND (
+          $4 = ''
+          OR EXISTS (
+              SELECT 1
+              FROM ingestion_scopes AS candidate_scope
+              WHERE candidate_scope.scope_id = stale.scope_id
+                AND candidate_scope.source_system = $4
+          )
+      )
+    UNION ALL
+`
+	sourceFilterSupersedablePredicateBefore = `    UNION ALL
+`
+	sourceFilterPoolInflightAfter  = `AND inflight_scope.source_system = candidate_scope.source_system`
+	sourceFilterPoolInflightBefore = `AND inflight_scope.source_system = scoped.source_system`
+	sourceFilterPoolJoinAfter      = `    FROM fact_work_items AS work
+    JOIN ingestion_scopes AS candidate_scope
+      ON candidate_scope.scope_id = work.scope_id
+    JOIN projector_scope_claim_fences AS scoped_fence
+      ON scoped_fence.scope_id = work.scope_id
+    WHERE work.stage = 'projector'
+      AND work.status IN ('pending', 'retrying', 'claimed', 'running')
+      AND (work.visible_at IS NULL OR work.visible_at <= $1)
+      AND (work.claim_until IS NULL OR work.claim_until <= $1)
+      AND (
+          $4 = ''
+          OR candidate_scope.source_system = $4
+      )
+`
+	sourceFilterPoolJoinBefore = `    FROM fact_work_items AS work
+    JOIN source_scoped_projector_work AS scoped
+      ON scoped.work_item_id = work.work_item_id
+    JOIN projector_scope_claim_fences AS scoped_fence
+      ON scoped_fence.scope_id = work.scope_id
+    WHERE work.stage = 'projector'
+      AND work.status IN ('pending', 'retrying', 'claimed', 'running')
+      AND (work.visible_at IS NULL OR work.visible_at <= $1)
+      AND (work.claim_until IS NULL OR work.claim_until <= $1)
+`
+)
+
+const (
+	sourceFilterDuplicatesBoundary   = ",\nreclaimed_stale_projector_duplicates AS ("
+	sourceFilterSupersedableStart    = "supersedable_projector_generations AS ("
+	sourceFilterSupersedableBoundary = ",\n-- The generation lock step re-reads"
+	sourceFilterPoolBoundary         = ",\n-- The lock step visits pool rows"
+)
+
+// dropSourceCTEBeforeText derives the legacy source_scoped_projector_work claim
+// query from the shipped claimProjectorWorkQuery by reversing the #11991 edit
+// at its four anchor sites, so differential and plan proofs never drift.
+func dropSourceCTEBeforeText(shipped string) (string, map[string]int) {
+	counts := map[string]int{}
+	before := shipped
+	reversals := []struct {
+		name   string
+		after  string
+		before string
+	}{
+		{"duplicates", sourceFilterDuplicatesAfter, sourceFilterDuplicatesBefore},
+		{"supersedable_join", sourceFilterSupersedableJoinAfter, sourceFilterSupersedableJoinBefore},
+		{"supersedable_predicate", sourceFilterSupersedablePredicateAfter, sourceFilterSupersedablePredicateBefore},
+		{"pool_inflight", sourceFilterPoolInflightAfter, sourceFilterPoolInflightBefore},
+		{"pool_join", sourceFilterPoolJoinAfter, sourceFilterPoolJoinBefore},
+	}
+	for _, r := range reversals {
+		counts[r.name] = strings.Count(before, r.after)
+		before = strings.ReplaceAll(before, r.after, r.before)
+	}
+	return before, counts
+}
+
+// extractLockedStaleDuplicatesReadOnlySQL derives a read-only query returning
+// locked_stale_projector_duplicates from a claim query prefix by stripping only
+// the FOR NO KEY UPDATE SKIP LOCKED clause.
+func extractLockedStaleDuplicatesReadOnlySQL(query string) (prefix, derived string, ok bool) {
+	cut := strings.Index(query, sourceFilterDuplicatesBoundary)
+	if cut < 0 {
+		return "", "", false
+	}
+	prefix = query[:cut]
+	const lockClause = "\n    FOR NO KEY UPDATE OF stale SKIP LOCKED"
+	if strings.Count(prefix, lockClause) != 1 {
+		return "", "", false
+	}
+	body := strings.Replace(prefix, lockClause, "", 1)
+	return prefix, body + "\nSELECT work_item_id FROM locked_stale_projector_duplicates WHERE $2::text IS NOT NULL AND $3::timestamptz IS NOT NULL", true
+}
+
+// extractSupersedableGenerationsReadOnlySQL derives a read-only query returning
+// supersedable_projector_generations from either the shipped or legacy query.
+func extractSupersedableGenerationsReadOnlySQL(query string) (body, derived string, ok bool) {
+	start := strings.Index(query, sourceFilterSupersedableStart)
+	end := strings.Index(query, sourceFilterSupersedableBoundary)
+	if start < 0 || end <= start {
+		return "", "", false
+	}
+	body = query[start:end]
+	const tail = "\nSELECT work_item_id, generation_id FROM supersedable_projector_generations WHERE $2::text IS NOT NULL AND $3::timestamptz IS NOT NULL"
+	const legacyCTE = "WITH source_scoped_projector_work AS ("
+	if legacyStart := strings.Index(query, legacyCTE); legacyStart >= 0 {
+		legacyEnd := strings.Index(query[legacyStart:], "),\n")
+		if legacyEnd < 0 {
+			return "", "", false
+		}
+		header := query[legacyStart : legacyStart+legacyEnd+len("),\n")]
+		return body, header + body + tail, true
+	}
+	return body, "WITH " + body + tail, true
+}
+
+// extractCandidatePoolQuery derives a query returning all columns of
+// candidate_pool by truncating the claim query at the lock-step CTE boundary.
+func extractCandidatePoolQuery(query string) (prefix, derived string, ok bool) {
+	cut := strings.Index(query, sourceFilterPoolBoundary)
+	if cut < 0 {
+		return "", "", false
+	}
+	prefix = query[:cut]
+	return prefix, prefix + `
+SELECT work_item_id,
+       scope_id,
+       snapshot_fence,
+       updated_at,
+       reclaim_rank,
+       projector_source_inflight_count,
+       projector_source_fair_rank
+FROM candidate_pool
+WHERE $2::text IS NOT NULL AND $3::timestamptz IS NOT NULL`, true
+}
+
+// TestProjectorQueueClaimPushesSourceFilterWithoutCTE pins the #11991 SQL shape:
+// source_scoped_projector_work is gone, both sweep CTEs push the optional $4
+// filter via EXISTS against ingestion_scopes, candidate_pool joins
+// ingestion_scopes directly, and every locking clause is preserved byte for byte.
+func TestProjectorQueueClaimPushesSourceFilterWithoutCTE(t *testing.T) {
+	t.Parallel()
+
+	if strings.Contains(claimProjectorWorkQuery, "source_scoped_projector_work") {
+		t.Fatalf("claimProjectorWorkQuery still defines or references source_scoped_projector_work:\n%s", claimProjectorWorkQuery)
+	}
+	for _, want := range []string{
+		sourceFilterDuplicatesAfter,
+		sourceFilterSupersedableJoinAfter,
+		sourceFilterSupersedablePredicateAfter,
+		sourceFilterPoolInflightAfter,
+		sourceFilterPoolJoinAfter,
+	} {
+		if !strings.Contains(claimProjectorWorkQuery, want) {
+			t.Fatalf("claimProjectorWorkQuery missing #11991 fragment:\n%s", want)
+		}
+	}
+	// Both sweep CTEs use EXISTS (SELECT 1 FROM ingestion_scopes AS candidate_scope ...).
+	if got := strings.Count(claimProjectorWorkQuery, "EXISTS (\n              SELECT 1\n              FROM ingestion_scopes AS candidate_scope"); got != 2 {
+		t.Fatalf("sweep EXISTS count against ingestion_scopes = %d, want 2", got)
+	}
+	// Reversing back to the legacy CTE query must touch every site once and
+	// preserve the exact locking-clause multiset.
+	legacy, counts := dropSourceCTEBeforeText(claimProjectorWorkQuery)
+	for _, name := range []string{"duplicates", "supersedable_join", "supersedable_predicate", "pool_inflight", "pool_join"} {
+		if counts[name] != 1 {
+			t.Fatalf("%s reversed %d times, want 1", name, counts[name])
+		}
+	}
+	if strings.Count(legacy, "source_scoped_projector_work") != 4 {
+		t.Fatalf("derived legacy query references source_scoped_projector_work %d times, want 4 (1 def + 3 joins)",
+			strings.Count(legacy, "source_scoped_projector_work"))
+	}
+	for _, clause := range []string{
+		"FOR NO KEY UPDATE OF stale SKIP LOCKED",
+		"FOR NO KEY UPDATE OF sweep_fence SKIP LOCKED",
+		"FOR NO KEY UPDATE OF stale_generation SKIP LOCKED",
+		"FOR UPDATE OF work SKIP LOCKED",
+		"FOR NO KEY UPDATE OF claim_fence SKIP LOCKED",
+	} {
+		if got, want := strings.Count(claimProjectorWorkQuery, clause), strings.Count(legacy, clause); got != want {
+			t.Fatalf("lock clause %q count = %d, legacy = %d; want byte-identical lock set", clause, got, want)
+		}
+	}
+}
+
+// TestProjectorClaimSourceFilterDifferentialDerivedFromShippedQuery is the
+// hermetic byte-prefix guard for the live differential CTE extractors.
+func TestProjectorClaimSourceFilterDifferentialDerivedFromShippedQuery(t *testing.T) {
+	t.Parallel()
+
+	legacy, _ := dropSourceCTEBeforeText(claimProjectorWorkQuery)
+	for _, tc := range []struct {
+		name  string
+		query string
+	}{
+		{"shipped", claimProjectorWorkQuery},
+		{"legacy", legacy},
+	} {
+		dupPrefix, dupSQL, ok := extractLockedStaleDuplicatesReadOnlySQL(tc.query)
+		if !ok || !strings.HasPrefix(tc.query, dupPrefix) || !strings.Contains(dupSQL, "SELECT work_item_id FROM locked_stale_projector_duplicates") {
+			t.Fatalf("%s: failed to derive locked_stale_projector_duplicates read-only prefix", tc.name)
+		}
+		supBody, supSQL, ok := extractSupersedableGenerationsReadOnlySQL(tc.query)
+		if !ok || !strings.Contains(tc.query, supBody) || !strings.Contains(supSQL, "SELECT work_item_id, generation_id FROM supersedable_projector_generations") {
+			t.Fatalf("%s: failed to derive supersedable_projector_generations read-only query", tc.name)
+		}
+		poolPrefix, poolSQL, ok := extractCandidatePoolQuery(tc.query)
+		if !ok || !strings.HasPrefix(tc.query, poolPrefix) || !strings.Contains(poolSQL, "FROM candidate_pool") {
+			t.Fatalf("%s: failed to derive candidate_pool prefix", tc.name)
+		}
+	}
+}

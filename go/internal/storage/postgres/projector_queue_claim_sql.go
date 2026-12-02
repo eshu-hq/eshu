@@ -4,10 +4,9 @@
 package postgres
 
 // claimProjectorWorkSweepSQL is the maintenance half of the projector claim
-// statement: the source scope, the stale-lease reclaim, and the
-// stale-generation sweep. The pool half lives in
-// claimProjectorWorkPoolSQL; the two concatenate byte for byte into
-// claimProjectorWorkQuery below. The split is a file-length cut at a CTE
+// statement: the stale-lease reclaim and the stale-generation sweep. The pool
+// half lives in claimProjectorWorkPoolSQL; the two concatenate byte for byte
+// into claimProjectorWorkQuery below. The split is a file-length cut at a CTE
 // boundary; keep it there.
 //
 
@@ -54,18 +53,6 @@ package postgres
 // on an in-flight bump of the conflicting row. The claim itself must never
 // insert fence rows.
 const claimProjectorWorkSweepSQL = `
-WITH source_scoped_projector_work AS (
-    SELECT work.work_item_id,
-           candidate_scope.source_system
-    FROM fact_work_items AS work
-    JOIN ingestion_scopes AS candidate_scope
-      ON candidate_scope.scope_id = work.scope_id
-    WHERE work.stage = 'projector'
-      AND (
-          $4 = ''
-          OR candidate_scope.source_system = $4
-      )
-),
 -- Every maintenance branch locks its rows first with SKIP LOCKED and then
 -- updates only the rows it locked (#7108). A blocking multi-row UPDATE here
 -- let concurrent claimers lock the same stale rows in different orders and
@@ -75,14 +62,21 @@ WITH source_scoped_projector_work AS (
 -- row another transaction changed after this statement's snapshot. NO KEY
 -- UPDATE matches the lock the UPDATE takes and stays compatible with the
 -- KEY SHARE locks that foreign-key inserts hold on scope_generations.
-locked_stale_projector_duplicates AS (
+WITH locked_stale_projector_duplicates AS (
     SELECT stale.work_item_id
     FROM fact_work_items AS stale
-    JOIN source_scoped_projector_work AS scoped
-      ON scoped.work_item_id = stale.work_item_id
     WHERE stale.stage = 'projector'
       AND stale.status IN ('claimed', 'running')
       AND stale.claim_until <= $1
+      AND (
+          $4 = ''
+          OR EXISTS (
+              SELECT 1
+              FROM ingestion_scopes AS candidate_scope
+              WHERE candidate_scope.scope_id = stale.scope_id
+                AND candidate_scope.source_system = $4
+          )
+      )
       AND EXISTS (
           SELECT 1
           FROM fact_work_items AS live
@@ -160,8 +154,6 @@ supersedable_projector_generations AS (
     SELECT stale.work_item_id,
            stale_generation.generation_id
     FROM fact_work_items AS stale
-    JOIN source_scoped_projector_work AS scoped
-      ON scoped.work_item_id = stale.work_item_id
     JOIN scope_generations AS stale_generation
       ON stale_generation.generation_id = stale.generation_id
     WHERE stale.stage = 'projector'
@@ -188,6 +180,15 @@ supersedable_projector_generations AS (
                     AND newer_generation.generation_id > stale_generation.generation_id
                 )
             )
+      )
+      AND (
+          $4 = ''
+          OR EXISTS (
+              SELECT 1
+              FROM ingestion_scopes AS candidate_scope
+              WHERE candidate_scope.scope_id = stale.scope_id
+                AND candidate_scope.source_system = $4
+          )
       )
     UNION ALL
     SELECT stale.work_item_id,
