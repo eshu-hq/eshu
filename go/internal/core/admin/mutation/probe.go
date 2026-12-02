@@ -36,7 +36,8 @@ type SchemaFindingKind string
 const (
 	// FindingSchemaMissing: a probed schema does not exist.
 	FindingSchemaMissing SchemaFindingKind = "schema_missing"
-	// FindingRelationMissing: a probed table, or a probed sequence, does not
+	// FindingRelationMissing: a probed table, a probed sequence, or a probed
+	// function signature (Relation carries the signature text) does not
 	// exist in its schema.
 	FindingRelationMissing SchemaFindingKind = "relation_missing"
 	// FindingColumnMissing: a probed column does not exist on its table.
@@ -50,8 +51,9 @@ const (
 	FindingColumnRequired SchemaFindingKind = "column_required"
 	// FindingPrivilegeMissing: the probing role lacks one privilege a
 	// manifest row grants, on a schema, on one column, on a whole table
-	// (DELETE, with Column empty), or on a sequence (USAGE, with Relation the
-	// sequence and Column empty).
+	// (DELETE, with Column empty), on a sequence (USAGE, with Relation the
+	// sequence and Column empty), or on a function (EXECUTE, with Relation
+	// the signature text and Column empty).
 	FindingPrivilegeMissing SchemaFindingKind = "privilege_missing"
 	// FindingMigrationMissing: an embedded migration has no ledger row.
 	FindingMigrationMissing SchemaFindingKind = "migration_missing"
@@ -164,18 +166,19 @@ func SchemaProbeGrants() []Grant {
 
 // ProbeSchema checks, read-only, whether the database db connects to is
 // compatible with grants as the role db connects as. It checks that every
-// schema, table, sequence, column and column type the rows name exists with its
-// expected shape, that the role holds every privilege the rows grant plus
-// SchemaProbeGrants, that every table an INSERT row names accepts an insert
-// of only those columns, and that the migration ledger holds every
-// migration the library embeds.
+// schema, table, sequence, function signature, column and column type the
+// rows name exists with its expected shape, that the role holds every
+// privilege the rows grant plus SchemaProbeGrants, that every table an
+// INSERT row names accepts an insert of only those columns, and that the
+// migration ledger holds every migration the library embeds.
 //
-// The probe runs at most four fixed SELECT statements in one read-only,
+// The probe runs a small set of fixed SELECT statements in one read-only,
 // repeatable-read transaction that it always rolls back. It uses the OID
 // forms of the privilege functions, so a role missing a privilege yields a
 // finding rather than a permission error, and it reads the ledger only when
-// the catalog shows the role can. The sequence statement runs only when a row
-// names a sequence. It logs nothing; the caller bounds ctx.
+// the catalog shows the role can. The sequence statement runs only when a
+// row names a sequence, and the function statement once per distinct
+// function signature a row names. It logs nothing; the caller bounds ctx.
 //
 // Input refused before any SQL returns an error matching
 // ErrSchemaProbeInput. A driver failure returns an error with fixed text

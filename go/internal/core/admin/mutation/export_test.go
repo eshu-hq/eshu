@@ -10,6 +10,7 @@ type (
 	Catalog           = catalog
 	CatalogColumn     = catalogColumn
 	CatalogSequence   = catalogSequence
+	CatalogFunction   = catalogFunction
 	SchemaState       = schemaState
 	LedgerRow         = ledgerRow
 	ExpectedMigration = expectedMigration
@@ -30,4 +31,10 @@ const MaxMigrationFindings = maxMigrationFindings
 // RelationShapes returns a copy of the generated shape table.
 func RelationShapes() []ColumnShape {
 	return append([]ColumnShape(nil), relationShapes...)
+}
+
+// ContentProbeShapeGrants returns a copy of the content probe-shape rows
+// whose columns the shape table also covers.
+func ContentProbeShapeGrants() []Grant {
+	return cloneGrants(contentProbeShapeGrants)
 }

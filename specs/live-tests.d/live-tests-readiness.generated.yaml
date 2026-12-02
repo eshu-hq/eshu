@@ -64,6 +64,11 @@ tests:
     class: postgres_ci
     reason: "#11666 disposable PostgreSQL least-privilege proof of the admin dead-letter manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role, keyless and keyed; every column unit is necessary under force_generic_plan through the production store; statements outside it, including a table lock on fact_work_items, are denied; every write trigger on the tables it writes is accounted for against pg_trigger; ledger rows serve only the keyed path; a missing operation grant or a missing finalize grant answers 500 and strands the key in_progress; eight concurrent posts of one key apply it once; disposable bootstrapped database per test"
     runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/probe_function_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9669 disposable PostgreSQL proof of the function EXECUTE grant kind: a function row probes compatible only as a role holding EXECUTE after PUBLIC loses it; a missing EXECUTE, a table named as a function, and a wrong overload each give exactly their finding; the two content reader manifests probe compatible as their own least-privilege roles; disposable bootstrapped database per test"
+    runner: live-postgres-readiness
   - file: go/internal/core/admin/mutation/probe_live_test.go
     tag: ~
     class: postgres_ci
