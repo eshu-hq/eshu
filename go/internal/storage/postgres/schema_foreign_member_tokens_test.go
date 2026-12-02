@@ -118,10 +118,14 @@ func TestForeignMemberTokensMigrationsMatchTheGoDDL(t *testing.T) {
 	if names := concurrentIndexNamesForInvalidCleanup(idxSQL); len(names) != 1 || names[0] != SupplyChainImpactForeignMemberTokensIndex {
 		t.Fatalf("invalid-index cleanup names = %v, want [%s]", names, SupplyChainImpactForeignMemberTokensIndex)
 	}
-	plain := strings.Replace(strings.TrimSpace(stmt), "CONCURRENTLY ", "", 1)
-	if !strings.Contains(factRecordSchemaSQL, plain) {
-		t.Fatalf("the Go DDL index differs from %s; want it to contain:\n%s", idxPath, plain)
+	if strings.Contains(factRecordSchemaSQL, SupplyChainImpactForeignMemberTokensIndex) {
+		t.Fatalf("factRecordSchemaSQL must not recreate retired %s (#11937); supports_tokens_idx replaces it", SupplyChainImpactForeignMemberTokensIndex)
 	}
+	dropPath, dropSQL := migrationSQLByName(t, "drop_"+SupplyChainImpactForeignMemberTokensIndex)
+	if want := "DROP INDEX CONCURRENTLY IF EXISTS " + SupplyChainImpactForeignMemberTokensIndex + ";"; !strings.Contains(dropSQL, want) {
+		t.Fatalf("%s missing %q:\n%s", dropPath, want, dropSQL)
+	}
+	plain := strings.Replace(strings.TrimSpace(stmt), "CONCURRENTLY ", "", 1)
 	for _, want := range []string{
 		"USING GIN (" + SupplyChainImpactForeignMemberTokensFunction + "(fact_id, payload))",
 		"WHERE fact_kind = 'reducer_supply_chain_impact_finding'",

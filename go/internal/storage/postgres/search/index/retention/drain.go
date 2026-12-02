@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	retentioncache "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/cache"
 )
 
 // Generation names one superseded generation whose search index rows a pass
@@ -300,6 +301,14 @@ func runBatch(ctx context.Context, database db.Beginner, spec table, generation 
 	}
 	if !result.eligible {
 		return result, OutcomeIneligible, nil
+	}
+	if result.deleted > 0 {
+		if err := retentioncache.Invalidate(ctx, tx, generation.GenerationID); err != nil {
+			if isLockYield(err) {
+				return result, OutcomeLockYield, nil
+			}
+			return result, "", fmt.Errorf("search index pre-delete: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return result, "", fmt.Errorf("search index pre-delete: commit: %w", err)

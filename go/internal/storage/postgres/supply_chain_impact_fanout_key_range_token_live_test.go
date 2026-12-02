@@ -56,6 +56,17 @@ SELECT provolatile::text, proisstrict, proparallel::text, prosrc FROM pg_proc WH
 		t.Fatalf("token function = volatile %s strict %t parallel %s body sha256 %x; want i, true, s, %s",
 			volatile, strict, parallel, sum, keyRangeTokenBodySHA256)
 	}
+	// #11937 retired fact_records_sci_foreign_member_tokens_v4_idx (migration 399);
+	// supply_chain_impact_finding_supports_tokens_idx (migration 342) is the live
+	// GIN array_ops index over the frozen v4 token function.
+	var legacyCount int
+	if err := sqldb.QueryRowContext(ctx, `SELECT count(*) FROM pg_class WHERE relname = $1 AND relkind = 'i'`,
+		postgres.SupplyChainImpactForeignMemberTokensIndex).Scan(&legacyCount); err != nil {
+		t.Fatalf("check retired legacy token index: %v", err)
+	}
+	if legacyCount != 0 {
+		t.Fatalf("retired legacy token index %s still exists", postgres.SupplyChainImpactForeignMemberTokensIndex)
+	}
 	var valid, ready bool
 	var am, opclass, def string
 	if err := sqldb.QueryRowContext(ctx, `
@@ -64,20 +75,14 @@ FROM pg_index i
 JOIN pg_class c ON c.oid = i.indexrelid
 JOIN pg_am a ON a.oid = c.relam
 JOIN pg_opclass o ON o.oid = i.indclass[0]
-WHERE c.relname = $1`, postgres.SupplyChainImpactForeignMemberTokensIndex).Scan(&valid, &ready, &am, &opclass, &def); err != nil {
-		t.Fatalf("read token index: %v", err)
+WHERE c.relname = $1`, "supply_chain_impact_finding_supports_tokens_idx").Scan(&valid, &ready, &am, &opclass, &def); err != nil {
+		t.Fatalf("read supports token index: %v", err)
 	}
 	if !valid || !ready || am != "gin" || opclass != "array_ops" {
-		t.Fatalf("token index valid=%t ready=%t am=%s opclass=%s; want valid, ready, gin, array_ops: %s", valid, ready, am, opclass, def)
+		t.Fatalf("supports token index valid=%t ready=%t am=%s opclass=%s; want valid, ready, gin, array_ops: %s", valid, ready, am, opclass, def)
 	}
-	for _, want := range []string{
-		postgres.SupplyChainImpactForeignMemberTokensFunction + "(fact_id, payload)",
-		"fact_kind = 'reducer_supply_chain_impact_finding'::text",
-		"is_tombstone = false",
-	} {
-		if !strings.Contains(def, want) {
-			t.Fatalf("token index definition lacks %q: %s", want, def)
-		}
+	if want := postgres.SupplyChainImpactForeignMemberTokensFunction + "(fact_id, payload)"; !strings.Contains(def, want) {
+		t.Fatalf("supports token index definition lacks %q: %s", want, def)
 	}
 }
 

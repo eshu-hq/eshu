@@ -1,0 +1,22 @@
+-- SPDX-License-Identifier: MIT
+-- Copyright (c) 2025-2026 eshu-hq
+
+-- #11937: retire fact_records_active_container_image_refs_idx.
+--
+-- Migration 003 created this partial index with an early 4-arm predicate that
+-- omits azure_image_reference, gcp_image_reference, and Dockerfile `file`
+-- facts. Migration 105 (fact_records_identity_epoch_idx_v2) carries the exact
+-- 7-arm identityFactFilterSQL predicate used by both
+-- listActiveContainerImageIdentityFactsQuery and probeIdentityEpochQuery.
+-- Because this index's predicate is a strict subset of identityFactFilterSQL,
+-- PostgreSQL cannot prove partial-index implication for any shipped query,
+-- leaving it with zero production scans while adding write amplification on
+-- every matching fact_records insert.
+--
+-- CONCURRENTLY so the drop never blocks writers on a populated deployment.
+-- IF EXISTS so fresh and already-dropped databases converge identically. Keep
+-- this the lone statement in the file so the migration coordinator runs it
+-- outside a transaction (coordination.IsSoleConcurrentIndexStatement).
+-- Migration 003 stays byte-identical per #7002 (recorded in
+-- replayRebuiltIndexNames).
+DROP INDEX CONCURRENTLY IF EXISTS fact_records_active_container_image_refs_idx;

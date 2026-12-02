@@ -71,8 +71,22 @@ var (
 // concurrently in favor of migration 366's covering_winner_idx (a strict
 // superset under a new name). Every tracked install converges once; an
 // untracked replay rebuilds the index in 363 and drops it again in 379.
+// Nine verified zero-scan legacy/post-358 fact_records indexes (#11937):
+// migrations 003, 084, 288, 289, and 337 are shipped and immutable (#7002),
+// so their creates stay in the tree. Migrations 391-399 drop each index
+// concurrently and schema_fact_records*.go no longer creates them, so every
+// tracked install converges once and stays converged.
 var replayRebuiltIndexNames = []string{
+	"fact_records_active_container_image_refs_idx",
+	"fact_records_sci_foreign_member_tokens_v4_idx",
+	"fact_records_supply_chain_impact_advisory_lookup_idx",
+	"fact_records_supply_chain_impact_finding_id_idx",
+	"fact_records_supply_chain_impact_group_members_idx",
+	"fact_records_supply_chain_impact_lookup_idx",
 	"fact_records_supply_chain_impact_package_lookup_idx",
+	"fact_records_supply_chain_impact_priority_lookup_idx",
+	"fact_records_supply_chain_impact_repository_lookup_idx",
+	"fact_records_supply_chain_impact_status_lookup_idx",
 	"supply_chain_impact_finding_supports_keyed_triple_guard_idx",
 }
 

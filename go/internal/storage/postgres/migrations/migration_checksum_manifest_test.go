@@ -621,8 +621,23 @@ var migrationShippedChecksums = map[string]string{
 	"388_supply_chain_impact_winners_dirty_log_shard_captured_seq_idx.sql":    "d06d070c34f0d27a18e3578eba805931eee338801a4388a64e33063842ea84bd",
 	"389_supply_chain_impact_winners_dirty_log_scope_shard_uniq_drop.sql":     "e312f3711cba97371c98296ecda78c7c22a272d864d25a7fd6cbdf7d4f3e3e3e",
 	"390_supply_chain_impact_winners_dirty_log_scope_shard_uniq.sql":          "5df5c1774f85b43f2daefb0e9529de3bdb02f4a2c04f8bea75be7dc6729ba96d",
+	// #11937: retire nine verified zero-scan legacy/post-358 fact_records
+	// indexes concurrently.
+	"391_drop_fact_records_active_container_image_refs_idx.sql":           "c925e69a8dc70585e56ab4b028a3906323f5ef21667c89aad81b4bd6f2a52268",
+	"392_drop_fact_records_supply_chain_impact_lookup_idx.sql":            "c124e716bdf3f2aee6f64fbb1b0d20cf7ac0f686ae9065c339638f6e655e8a85",
+	"393_drop_fact_records_supply_chain_impact_status_lookup_idx.sql":     "af86311ab6bbbc6f2f9622ada97f3587de8fc9269ef22bbeb8dd4488aed2ccbd",
+	"394_drop_fact_records_supply_chain_impact_priority_lookup_idx.sql":   "802446dc161ee1e69376056175866370745abb1649a22f1e1f95a11e624a781d",
+	"395_drop_fact_records_supply_chain_impact_repository_lookup_idx.sql": "f915874a8b78ebbb137786a54d8161470f0e8f313ae99814b74f7baa6bd342ec",
+	"396_drop_fact_records_supply_chain_impact_finding_id_idx.sql":        "9f012751e6eb3ea51d36c170f8b7797c99acc667ef50918062eecef1feb20926",
+	"397_drop_fact_records_supply_chain_impact_advisory_lookup_idx.sql":   "418aa61a2b54d54bd65762d2ab7c0470507c90d596b1c5d2cf298c08c78fa16e",
+	"398_drop_fact_records_supply_chain_impact_group_members_idx.sql":     "8ed8008f6db803c2ad40471bc6210ec64e9755848ecfe7a6cfa4c7e39b8afd4e",
+	"399_drop_fact_records_sci_foreign_member_tokens_v4_idx.sql":          "4551e8dcec54547edfa7b5dfe7926c7e409f9f456029b4ec8d52710f1bd1cb5f",
+	// #11937: per-generation retention row count cache + atomic delete cleanup trigger
+	// (400-401 reserved for #11937 Part 2 changed_since orphan cleanup PR).
+	"402_generation_retention_row_count_cache.sql":                 "a5475484963239553adecd95dda7bae8cf6dd4cc2a15c31a6e56b605c0b4dc90",
+	"403_generation_retention_row_count_cache_cleanup_trigger.sql": "a2aa9eb1dc9e580f3a2429a77b865cd06eedba383ca4116d2a17c9ed379fd10c",
 	// #11938: nullable committed_lsn pg_lsn on scope_generations for LSN-fenced
-	// standby read routing (391-403 held by #11937).
+	// standby read routing.
 	"404_scope_generations_committed_lsn.sql": "1a83c35ede479740cb3637013ca87dcc959c86f4d2b07523d1edb00030d53dfa",
 }
 

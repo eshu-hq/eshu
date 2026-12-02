@@ -49,26 +49,34 @@ func TestHolderCoveringPairIndexesStayUnbuilt(t *testing.T) {
 		}
 	}
 
-	// Premise pin: the disproof assumes the existing payload-leading
-	// lookup pair stays as measured (payload key + impact_status + fact_id +
-	// generation_id under the finding partial predicate). A shape change
-	// re-opens the mechanism question, so it must fail here first.
+	// Premise pin: migrations 392/397/398 (#11937) retired the legacy
+	// fact_records lookup pair after migration 358 moved holder reads to
+	// supply_chain_impact_finding_supports and migrations 380/381 (#10643)
+	// built the covering supports-table indexes. Pin both that the retired
+	// fact_records lookup pair is absent from live factRecordSchemaSQL and
+	// that the live supports-table covering indexes remain in BootstrapDefinitions.
+	for _, retired := range []string{
+		"fact_records_supply_chain_impact_lookup_idx",
+		"fact_records_supply_chain_impact_advisory_lookup_idx",
+	} {
+		if strings.Contains(factRecordSchemaSQL, retired) {
+			t.Fatalf("retired lookup index %s re-appeared in live factRecordSchemaSQL; re-price H-3", retired)
+		}
+	}
+	joined := strings.Join(corpus, "\n")
 	for _, tc := range []struct {
 		name string
 		want []string
 	}{
-		{"cve", []string{
-			"fact_records_supply_chain_impact_lookup_idx",
-			"(payload->>'cve_id')",
-			"(payload->>'impact_status')",
+		{"cve_supports", []string{
+			"supply_chain_impact_finding_supports_cve_scope_gen_idx",
+			"cve_id",
 		}},
-		{"advisory", []string{
-			"fact_records_supply_chain_impact_advisory_lookup_idx",
-			"(payload->>'advisory_id')",
-			"(payload->>'impact_status')",
+		{"advisory_supports", []string{
+			"supply_chain_impact_finding_supports_advisory_scope_gen_idx",
+			"advisory_id",
 		}},
 	} {
-		joined := strings.Join(corpus, "\n")
 		for _, want := range tc.want {
 			if !strings.Contains(joined, want) {
 				t.Fatalf("%s lookup premise changed: corpus missing %q; re-price H-3", tc.name, want)

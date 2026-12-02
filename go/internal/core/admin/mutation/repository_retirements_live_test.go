@@ -277,6 +277,7 @@ LEFT JOIN pg_proc AS p ON p.oid = t.tgfoid`, deleted)
 	want := []string{
 		"fact_records.package_manifest_consumption_keys_dirty_delete definer=false",
 		"scope_generations.scope_generations_advisory_catalog_dirty_capture definer=true",
+		"scope_generations.scope_generations_retention_row_count_cache_cleanup definer=true",
 		"tenant_scope_grants.scanner_scope_grant_authority_epoch definer=true",
 	}
 	if !slices.Equal(deleteTriggers, want) {

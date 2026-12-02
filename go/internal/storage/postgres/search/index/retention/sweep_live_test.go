@@ -60,6 +60,12 @@ func TestSweepSupersededLiveKeepsTheActiveReaderUnchanged(t *testing.T) {
 	f.seedIndex(t, f.active, 300, 5)
 	f.seedStats(t, f.old, 300)
 	f.seedStats(t, f.active, 300)
+	f.exec(t, `INSERT INTO generation_retention_row_count_cache (generation_id, table_name, row_count, updated_at)
+VALUES ($1, '__epoch', 0, now()),
+       ($1, '__complete', 12345, now()),
+       ($1, 'eshu_search_index_terms', 1500, now()),
+       ($1, 'eshu_search_index_documents', 300, now()),
+       ($1, 'eshu_search_index_stats', 1, now())`, f.old)
 
 	before := f.activeReaderDocumentCount(t)
 	if before != 300 {
@@ -93,6 +99,15 @@ func TestSweepSupersededLiveKeepsTheActiveReaderUnchanged(t *testing.T) {
 	}
 	if after := f.activeReaderDocumentCount(t); after != before {
 		t.Fatalf("active reader document count = %d after the sweep, want %d (unchanged)", after, before)
+	}
+	var epoch, staleRows int64
+	if err := f.db.QueryRowContext(f.ctx, `SELECT
+    COALESCE((SELECT row_count FROM generation_retention_row_count_cache WHERE generation_id = $1 AND table_name = '__epoch'), 0),
+    (SELECT count(*) FROM generation_retention_row_count_cache WHERE generation_id = $1 AND table_name <> '__epoch')`, f.old).Scan(&epoch, &staleRows); err != nil {
+		t.Fatalf("check row count cache invalidation after SweepSuperseded: %v", err)
+	}
+	if epoch < 3 || staleRows != 0 {
+		t.Fatalf("row count cache after SweepSuperseded = (epoch=%d, staleRows=%d), want epoch >= 3 and staleRows = 0", epoch, staleRows)
 	}
 }
 

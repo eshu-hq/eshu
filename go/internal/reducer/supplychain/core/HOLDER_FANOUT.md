@@ -362,10 +362,11 @@ can still serve the pre-merge copy and the winners can still rank it first.
 
 No-Regression Evidence (#10408 L2): EXPLAIN ANALYZE on disposable PostgreSQL
 18.6 with 90k finding rows (`TestRekeyHolderLookupUsesAllThreeArmsLive`):
-single-id CVE and advisory probes both run a BitmapOr over all three arms
-(`fact_records_supply_chain_impact_lookup_idx`,
-`..._advisory_lookup_idx`, `..._group_members_idx`) in 2.8-2.9ms; the
-200-id chunk-bound probe runs a Parallel Seq Scan in 44.1ms. These are
+single-id CVE and advisory probes ran a BitmapOr over the three pre-#11937
+`fact_records` arms (retired by migrations 392, 397, and 398; current live
+probes pin the supports-table indexes in
+`supply_chain_impact_fanout_rekey_explain_live_test.go:134-135`) in 2.8-2.9ms;
+the 200-id chunk-bound probe ran a Parallel Seq Scan in 44.1ms. These are
 bounds on the 90k-row synthetic distribution in
 `TestRekeyHolderLookupUsesAllThreeArmsLive`, not a production latency
 claim: single-id and few-id advisory probes serve from the advisory
