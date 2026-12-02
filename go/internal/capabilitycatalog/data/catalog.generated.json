@@ -6877,8 +6877,7 @@
     {
       "capability": "operator.changed_since_poisoned_links.list",
       "answering_stores": [
-        "read_table:changed_since_scope_cursor",
-        "read_table:fact_work_items"
+        "read_table:changed_since_scope_cursor"
       ],
       "display_name": "Operator Changed Since Poisoned Links List",
       "maturity": "experimental",
