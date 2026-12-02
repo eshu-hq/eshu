@@ -284,6 +284,11 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/generation_transitions_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL readiness proof"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/alert_reconciliation_keyed_live_test.go
     tag: ~
     class: scheduled
