@@ -324,7 +324,7 @@ read names.
   `auth.github.login_client_missing`); core never falls back to
   `http.DefaultClient`.
 
-## v0.6.1 (tag pending)
+## v0.6.1
 
 v0.6.1 adds no names (129 here, same as v0.6.0) and changes no v0.5.0
 name or signature: parent re-pin only. The parent pin moves to
@@ -340,18 +340,37 @@ a PR; see Versioning.
   The embedded set matches the live ledger paths exactly at 415
   rows.
 
+## v0.6.2 (tag pending)
+
+v0.6.2 adds no names (129 here, same as v0.6.0) and changes no v0.5.0
+name or signature: parent re-pin only. The parent pin moves to
+`8b87ff529ab3` (`v0.0.0-20261202023614-8b87ff529ab3`), which carries the
+GitHub login state adapter fix for eshu#11968 (CreateState now maps the
+provider-key, issuer, and client-id hashes, so DB-backed GitHub login
+start succeeds instead of failing 503 before any write) and adds-only
+migration 404 on top of the v0.6.1 pin. No tag is cut by a PR; see
+Versioning.
+
+- Probe follows the pin: the new pin embeds 416 migration ledger rows
+  (415 at the v0.6.1 pin, plus adds-only 404 with no modifications). A
+  database behind `8b87ff529ab3` probes incompatible for every
+  operation, including the eleven v0.5.0 ones, so a host that moves to
+  this tag needs core's database at or past that commit first. The
+  embedded set matches the live ledger paths exactly at 416 rows.
+
 ## Versioning
 
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `daa8cadef078` (`v0.0.0-20261201231856-daa8cadef078`), which carries
+   `8b87ff529ab3` (`v0.0.0-20261202023614-8b87ff529ab3`), which carries
    all eleven mounts, the collector-failure reader, the
    `AuthWiringDeps.ProbeHTTPClient` probe seam, the
    `AuthWiringDeps.LoginHTTPClient` login seam, the code-flow mount
-   seam and admission, and migrations 382 through 390, replacing the
-   v0.6.0 pin `294076df39ba`, so it builds in a plain checkout with no workspace
+   seam and admission, the eshu#11968 GitHub login state adapter fix,
+   and migrations 382 through 390 plus 404, replacing the v0.6.1 pin
+   `daa8cadef078`, so it builds in a plain checkout with no workspace
    file. The pinned commit must already be on main; the PR that adds the
    exports carries the re-pin because the module compiles only against
    its pin. The parent module resolves `go/apilib` through a
@@ -365,11 +384,11 @@ nor the PR):
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.6.1`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.6.2`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    diff the pin against main over the migrations and the admin packages:
    a later migration means a re-pin PR first, because a tag never moves.
-   Consumers add `require github.com/eshu-hq/eshu/go/coreserve v0.6.1`.
+   Consumers add `require github.com/eshu-hq/eshu/go/coreserve v0.6.2`.
    Committed `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
