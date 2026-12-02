@@ -224,8 +224,8 @@
 //
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
-// parent require pins the pseudo-version of main commit 8b87ff529ab3, which
-// carries every exported operation, the reader, the code-flow mount seam
+// parent require pins the pseudo-version of main commit df9dc327c081, which
+// carries every exported operation, the reader, the code-flow mount seams
 // and admission, the login seam, and migrations 382 through 390 plus 404
 // (no parent go/v* tag is
 // ever cut), and consumers pin the go/coreserve/vX.Y.Z tag, never a
