@@ -6,6 +6,7 @@ package codequery
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -321,4 +322,105 @@ func TestMountCodeRelationshipStoryForwardsGraphBackend(t *testing.T) {
 	if strings.Join(seamNornic, "\n") == strings.Join(seamNeo4j, "\n") {
 		t.Fatalf("nornicdb seam Cypher equals the neo4j seam Cypher %q; GraphBackend is not reaching the handler", seamNeo4j)
 	}
+}
+
+// storyFallbackBody exercises the no-graph content fallback: with Neo4j nil
+// relationshipStoryRelationshipsForType reaches the builder via
+// relationshipsFromEntity, and direction outgoing with type REFERENCES
+// selects the grant builder's emitted neighbour row.
+const storyFallbackBody = `{"entity_id":"function-target","relationship_type":"REFERENCES","direction":"outgoing","limit":1}`
+
+// storyFallbackEntity resolves the storyFallbackBody entity_id through
+// Content.GetEntityContent on the no-graph path, mirroring the entity the
+// graph-path legs use.
+func storyFallbackEntity() *EntityContent {
+	return &EntityContent{
+		EntityID: "function-target", EntityName: "process_payment",
+		RepoID: "repo-1", RelativePath: "payments/charge.go",
+		EntityType: "Function", Language: "go", StartLine: 12, EndLine: 20,
+	}
+}
+
+// TestMountCodeRelationshipStoryForwardsContentRelationshipsOnNoGraphFallback
+// pins the ContentRelationships forwarding the graph-path legs cannot see:
+// every other story leg wires a non-nil graph, so
+// relationshipStoryRelationshipsForType never reaches the
+// relationshipsFromEntity branch and a seam dropping ContentRelationships
+// stays green. The fallback leg mounts with Neo4j nil so the content
+// fallback answers the 200 through the forwarded builder (byte-identical to
+// a direct CodeHandler.Mount), and the nil-builder leg proves the failure is
+// identical too: without a builder the fallback read fails (500 today via
+// writeCodeReadFailure, not the relationships route's staying 503).
+func TestMountCodeRelationshipStoryForwardsContentRelationshipsOnNoGraphFallback(t *testing.T) {
+	t.Parallel()
+
+	serve := func(t *testing.T, direct bool, wantNil bool) (*httptest.ResponseRecorder, *relGrantContentBuilder) {
+		t.Helper()
+		builder := wantBuilder(wantNil)
+		counting, ok := builder.(*relGrantContentBuilder)
+		if !ok {
+			counting = &relGrantContentBuilder{}
+		}
+		content := relationshipStoryContentStore{entity: storyFallbackEntity()}
+		if direct {
+			mux := http.NewServeMux()
+			(&CodeHandler{
+				Neo4j:                nil,
+				Content:              content,
+				Profile:              ProfileLocalAuthoritative,
+				ContentRelationships: builder,
+			}).Mount(mux)
+			return serveMountedRequest(t, mux, "/api/v0/code/relationships/story", storyFallbackBody, querycontract.EnvelopeMIMEType), counting
+		}
+		mux := mountStoryOnly(t, CodeRelationshipsDeps{
+			Neo4j:                nil,
+			Content:              content,
+			Profile:              ProfileLocalAuthoritative,
+			ContentRelationships: builder,
+		})
+		return serveMountedRequest(t, mux, "/api/v0/code/relationships/story", storyFallbackBody, querycontract.EnvelopeMIMEType), counting
+	}
+
+	t.Run("content-fallback", func(t *testing.T) {
+		t.Parallel()
+
+		want, _ := serve(t, true, false)
+		got, seamBuilder := serve(t, false, false)
+
+		if want.Code != got.Code {
+			t.Fatalf("status differs: direct = %d, seam = %d; seam body = %s", want.Code, got.Code, got.Body.String())
+		}
+		if want.Body.String() != got.Body.String() {
+			t.Errorf("body differs:\n direct %s\n seam   %s", want.Body.String(), got.Body.String())
+		}
+		if got.Code != http.StatusOK {
+			t.Fatalf("fallback status = %d, want 200; body = %s", got.Code, got.Body.String())
+		}
+		if !strings.Contains(got.Body.String(), "process_paymentNeighbour") {
+			t.Errorf("body = %s, want the builder-emitted neighbour marker", got.Body.String())
+		}
+		if !strings.Contains(got.Body.String(), "postgres_content_store") {
+			t.Errorf("body = %s, want the content-fallback source_backend", got.Body.String())
+		}
+		if seamBuilder.builtCount() != 1 {
+			t.Errorf("builder calls = %d, want 1 (fallback 200 must come through the forwarded builder)", seamBuilder.builtCount())
+		}
+	})
+
+	t.Run("nil-builder", func(t *testing.T) {
+		t.Parallel()
+
+		want, _ := serve(t, true, true)
+		got, _ := serve(t, false, true)
+
+		if want.Code != got.Code {
+			t.Fatalf("status differs: direct = %d, seam = %d; seam body = %s", want.Code, got.Code, got.Body.String())
+		}
+		if want.Body.String() != got.Body.String() {
+			t.Errorf("body differs:\n direct %s\n seam   %s", want.Body.String(), got.Body.String())
+		}
+		if got.Code != http.StatusInternalServerError {
+			t.Fatalf("nil-builder status = %d, want 500 (the story fallback read fails without a builder); body = %s", got.Code, got.Body.String())
+		}
+	})
 }
