@@ -68,6 +68,10 @@ const (
 	// columns. Only the refinalize, recover_generations and
 	// repository_retirements (v0.5.0) manifests carry it.
 	AdminMutationPrivilegeDelete = mutation.PrivilegeDelete
+	// AdminMutationPrivilegeExecute is function EXECUTE (v0.8.0), the one
+	// privilege a function row grants and the only privilege it applies
+	// to. Only the CodeContentReadGrants manifest carries it.
+	AdminMutationPrivilegeExecute = mutation.PrivilegeExecute
 )
 
 // AdminMutationObjectKind values a grant row may target.
@@ -82,6 +86,12 @@ const (
 	// carries the sequence name in Table, grants only USAGE, and names no
 	// columns.
 	AdminMutationObjectSequence = mutation.ObjectSequence
+	// AdminMutationObjectFunction targets one function signature (v0.8.0);
+	// the row carries the function name in Table, grants only EXECUTE,
+	// and carries the argument type names in Columns, in order (empty for
+	// a zero-argument function). Only the CodeContentReadGrants manifest
+	// carries it.
+	AdminMutationObjectFunction = mutation.ObjectFunction
 )
 
 // AdminMutationOperationID values, in registry order.

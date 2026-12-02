@@ -33,7 +33,12 @@
 // MountCodeDivergenceInvestigate, and MountCodeDivergenceReport;
 // code_graph.go carries CodeGraphDeps, MountCodeCallChain,
 // MountCodeCallChainCompare, MountCodeCallGraphMetrics, and
-// MountCodeRouteCallers; code_graph_scan.go carries CodeGraphScanDeps,
+// MountCodeRouteCallers; code_graph.go also carries the lazy shared graph
+// handle (CodeGraph plus the OpenCodeGraph one-line forwarder) and the
+// GraphBackendNeo4j/GraphBackendNornicDB backend constants; code_content.go
+// carries CodeContentReadGrants, the content-reader role's sixteen-row
+// manifest (schema USAGE, fourteen table SELECT rows, one function EXECUTE
+// row); code_graph_scan.go carries CodeGraphScanDeps,
 // MountCodeBundles, MountCodeComplexity, MountCodeQualityInspect, and
 // MountCodeImportsInvestigate; code_secrets.go carries
 // CodeHardcodedSecretsDeps and MountCodeHardcodedSecrets;
@@ -49,9 +54,11 @@
 // NewCodeContentReader (core's content store over a guarded read-only
 // port; a nil pool gives a literal nil); and code_rank.go carries
 // NewCodeHybridRankerFromEnv (nil when the embedder config is disabled or
-// invalid, core's shipped local ranker when enabled). v0.8.0 adds 37 names
-// (133 in the v0.7.0 tag, 170 here) and changes no earlier name or
-// signature.
+// invalid, core's shipped local ranker when enabled). v0.8.0 adds 44 names
+// (133 in the v0.7.0 tag, 177 here) and changes no earlier name or
+// signature: 37 in part 1 plus CodeGraph, OpenCodeGraph,
+// GraphBackendNeo4j, GraphBackendNornicDB, CodeContentReadGrants,
+// AdminMutationPrivilegeExecute, and AdminMutationObjectFunction in part 2.
 //
 // The surface splits across twenty-two files: coreserve.go carries the serving
 // seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), code.go (v0.6.0;

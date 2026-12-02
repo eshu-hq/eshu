@@ -112,3 +112,15 @@ const (
 	// AuthModeBrowserSession identifies a server-managed dashboard session.
 	AuthModeBrowserSession = query.AuthModeBrowserSession
 )
+
+// GraphBackend values (v0.8.0): the configured graph backend behind
+// CoreServeDeps.GraphBackend and CodeGraph.Backend, with the wire values
+// core records. The type itself is already aliased beside GraphQuery; the
+// constants were not.
+const (
+	// GraphBackendNeo4j selects the Neo4j compatibility adapter.
+	GraphBackendNeo4j = query.GraphBackendNeo4j
+	// GraphBackendNornicDB selects the NornicDB adapter (the default when
+	// ESHU_GRAPH_BACKEND is empty).
+	GraphBackendNornicDB = query.GraphBackendNornicDB
+)

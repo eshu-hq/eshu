@@ -82,9 +82,14 @@
     mount forwarder per route (24 mounts), `NewCodeContentReader` (a
     literal nil for a nil pool), `NewCodeContentRelationshipBuilder`
     (always present), and `NewCodeHybridRankerFromEnv` (nil when the
-    embedder config is disabled or invalid). The manifest-free
+    embedder config is disabled or invalid), plus (part 2) the
+    `CodeGraph` handle alias with its `OpenCodeGraph` one-line
+    forwarder, the `GraphBackendNeo4j`/`GraphBackendNornicDB` constants
+    (in `types.go`), and `CodeContentReadGrants` with its
+    `AdminMutationPrivilegeExecute`/`AdminMutationObjectFunction`
+    constants (in `mutation.go`). The manifest-free
     discipline holds: no file here carries a grant literal but
-    `code.go`, and no mount adds SQL, auth, or telemetry.
+    `code.go` and `code_content.go`, and no mount adds SQL, auth, or telemetry.
 11. `reader.go` (v0.3.0) — `NewCollectorFailureReader`, core's read-only
     collector terminal-failure store (a literal nil for a nil pool), and
     `CollectorFailureReadGrants`, its role's four-row SELECT-only manifest.
@@ -115,8 +120,9 @@
   function is a one-line forward to them or, for `NewBoundedConnector`, to
   `internal/storage/postgres/boundederr`, with no branching beyond the nil
   guards (`NewInstruments`, `NewCollectorFailureReader`, `NewCodeFlowReader`)
-  and the manifest literal in `CodeFlowReadGrants` (see `code.go` for why it
-  lives here). The one exported variable,
+  and the manifest literals in `CodeFlowReadGrants` (see `code.go`) and
+  `CodeContentReadGrants` (see `code_content.go`) for why they live here.
+  The one exported variable,
   `ErrAdminMutationSchemaProbeInput`, is core's sentinel error value
   re-declared by identity. No structs, no conversion functions, no copied
   handler logic, no branching beyond the nil-provider guard in
@@ -131,7 +137,7 @@
   any. No bounded-class helper, ack-store constructor, or dispatcher by
   operation ID is exported: the readers and the mounts carry them.
 - **Pinned surface** — `surface_guard_test.go` compares every exported
-  top-level name with a sorted list of 170 entries. A tag that widens the
+  top-level name with a sorted list of 177 entries. A tag that widens the
   surface edits that list on purpose; nothing else may change it. The
   names-mirror tests fail any name in `mutation.go` or `code.go` that is
   not core's own symbol in the pinned shape.
