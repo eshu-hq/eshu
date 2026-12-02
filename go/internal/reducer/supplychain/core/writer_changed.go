@@ -152,6 +152,34 @@ type storedFinding struct {
 	packageID, repositoryID, subjectDigest string
 }
 
+// makeScopedCVESet builds an O(1) lookup set for a scoped pass's stamped CVE
+// ids (#9779, #11978). It returns nil for a full pass (len(scoped) == 0).
+func makeScopedCVESet(scoped []string) map[string]struct{} {
+	if len(scoped) == 0 {
+		return nil
+	}
+	set := make(map[string]struct{}, len(scoped))
+	for _, id := range scoped {
+		set[id] = struct{}{}
+	}
+	return set
+}
+
+// inScopedCVESet reports whether a stored row's cveID falls within a pass's
+// stamp. A full pass (scoped == nil) covers every row, including CVE-less
+// advisory-only rows. A scoped pass covers only rows with a non-empty cveID
+// present in scoped, matching retractSupersededSupplyChainImpactFindingsScopedQuery.
+func inScopedCVESet(scoped map[string]struct{}, cveID string) bool {
+	if scoped == nil {
+		return true
+	}
+	if cveID == "" {
+		return false
+	}
+	_, ok := scoped[cveID]
+	return ok
+}
+
 // changedCVEIDs returns the sorted CVE ids a pass changed, unioned with the
 // advisory-group member ids of the rows that changed (#10408): a merge or
 // split must reopen the holders of every member, not only the surviving key.
@@ -159,12 +187,13 @@ type storedFinding struct {
 // A rerun of a generation that already has rows of its own is judged against
 // them, matched by fact id: a row is changed when it is new, revived, or differs
 // in content, and a stored row the retraction will tombstone (not kept, not owned
-// by a fresher fencing token) is changed. The first pass of a generation has no
-// rows of its own, so it is judged against the previous generation's rows,
-// matched by stable key: identical content is unchanged, and a finding the
-// previous generation had and this one lacks is changed. retract is false for a
-// partial-evidence pass, which retracts nothing and proves no removal.
-func changedCVEIDs(rows []changedRow, stored []storedFinding, generationID string, fencingToken int64, retract bool) []string {
+// by a fresher fencing token, and inside scoped when non-empty) is changed. The
+// first pass of a generation has no rows of its own, so it is judged against the
+// previous generation's rows, matched by stable key: identical content is
+// unchanged, and a finding the previous generation had and this one lacks (inside
+// scoped when non-empty) is changed. retract is false for a partial-evidence
+// pass, which retracts nothing and proves no removal.
+func changedCVEIDs(rows []changedRow, stored []storedFinding, generationID string, fencingToken int64, retract bool, scoped []string) []string {
 	own := map[string]storedFinding{}
 	prior := map[string]storedFinding{}
 	for _, row := range stored {
@@ -201,16 +230,17 @@ func changedCVEIDs(rows []changedRow, stored []storedFinding, generationID strin
 		}
 	}
 	if retract {
+		scopedSet := makeScopedCVESet(scoped)
 		if rerun {
 			for factID, row := range own {
-				if _, kept := keepIDs[factID]; kept || row.fencingToken > fencingToken {
+				if _, kept := keepIDs[factID]; kept || row.fencingToken > fencingToken || !inScopedCVESet(scopedSet, row.cveID) {
 					continue
 				}
 				addMemberIDs(changed, row.cveID, row.members)
 			}
 		} else {
 			for key, row := range prior {
-				if _, kept := keepKeys[key]; kept {
+				if _, kept := keepKeys[key]; kept || !inScopedCVESet(scopedSet, row.cveID) {
 					continue
 				}
 				addMemberIDs(changed, row.cveID, row.members)
@@ -240,17 +270,7 @@ func derivedCVEIDs(rows []changedRow, stored []storedFinding, generationID strin
 		}
 	}
 	rerun := len(own) > 0
-	inScope := func(cveID string) bool {
-		if len(scoped) == 0 {
-			return true
-		}
-		for _, id := range scoped {
-			if id == cveID {
-				return true
-			}
-		}
-		return false
-	}
+	scopedSet := makeScopedCVESet(scoped)
 	derived := map[string]struct{}{}
 	keepIDs := make(map[string]struct{}, len(rows))
 	keepKeys := make(map[string]struct{}, len(rows))
@@ -267,7 +287,7 @@ func derivedCVEIDs(rows []changedRow, stored []storedFinding, generationID strin
 				if _, kept := keepIDs[factID]; kept || row.fencingToken > fencingToken || row.cveID == "" {
 					continue
 				}
-				if inScope(row.cveID) {
+				if inScopedCVESet(scopedSet, row.cveID) {
 					derived[row.cveID] = struct{}{}
 				}
 			}
@@ -276,7 +296,7 @@ func derivedCVEIDs(rows []changedRow, stored []storedFinding, generationID strin
 				if _, kept := keepKeys[key]; kept || row.cveID == "" {
 					continue
 				}
-				if inScope(row.cveID) {
+				if inScopedCVESet(scopedSet, row.cveID) {
 					derived[row.cveID] = struct{}{}
 				}
 			}
@@ -289,11 +309,11 @@ func derivedCVEIDs(rows []changedRow, stored []storedFinding, generationID strin
 // (#10411), keyed by coalescedFindingGroupID so CVE-less groups are named
 // by their advisory id. The change judgement mirrors changedCVEIDs exactly
 // — new, revived, or content-different rows plus the stored rows the
-// retraction tombstones — with one addition: a changed row that replaces a
-// stored row of a different group touches the old group too, because the
-// graph projection must also reconcile the group the row left. The
-// CVE-keyed sets are untouched by this function.
-func touchedGroupIDs(rows []changedRow, stored []storedFinding, generationID string, fencingToken int64, retract bool) []string {
+// retraction tombstones (restricted to scoped when non-empty, #11978) — with
+// one addition: a changed row that replaces a stored row of a different group
+// touches the old group too, because the graph projection must also reconcile
+// the group the row left. The CVE-keyed sets are untouched by this function.
+func touchedGroupIDs(rows []changedRow, stored []storedFinding, generationID string, fencingToken int64, retract bool, scoped []string) []string {
 	own := map[string]storedFinding{}
 	prior := map[string]storedFinding{}
 	for _, row := range stored {
@@ -345,16 +365,17 @@ func touchedGroupIDs(rows []changedRow, stored []storedFinding, generationID str
 		}
 	}
 	if retract {
+		scopedSet := makeScopedCVESet(scoped)
 		if rerun {
 			for factID, row := range own {
-				if _, kept := keepIDs[factID]; kept || row.fencingToken > fencingToken {
+				if _, kept := keepIDs[factID]; kept || row.fencingToken > fencingToken || !inScopedCVESet(scopedSet, row.cveID) {
 					continue
 				}
 				add(row.cveID, row.advisoryID)
 			}
 		} else {
 			for key, row := range prior {
-				if _, kept := keepKeys[key]; kept {
+				if _, kept := keepKeys[key]; kept || !inScopedCVESet(scopedSet, row.cveID) {
 					continue
 				}
 				add(row.cveID, row.advisoryID)

@@ -28,8 +28,10 @@ type RekeyReport struct {
 // already stored split off (split). Member-only refreshes keep the same
 // groups with different members; retire-only drops groups whose members
 // appear in no new row. Bootstrap and pure admission name only new groups
-// with brand-new members and stay silent.
-func reportRekeyIdentity(rows []changedRow, stored []storedFinding, generationID string, fencingToken int64, retract bool) RekeyReport {
+// with brand-new members and stay silent. On a scoped pass (len(scoped) > 0,
+// #9779, #11978), out-of-stamp stored rows are untouched and never retired, so
+// they are excluded from oldGroups, storedGroupMembers, and unkept retirements.
+func reportRekeyIdentity(rows []changedRow, stored []storedFinding, generationID string, fencingToken int64, retract bool, scoped []string) RekeyReport {
 	own := map[string]storedFinding{}
 	prior := map[string]storedFinding{}
 	for _, row := range stored {
@@ -40,6 +42,7 @@ func reportRekeyIdentity(rows []changedRow, stored []storedFinding, generationID
 		}
 	}
 	rerun := len(own) > 0
+	scopedSet := makeScopedCVESet(scoped)
 	newGroups := map[string]struct{}{}
 	oldGroups := map[string]struct{}{}
 	newMembers := map[string]struct{}{}
@@ -67,14 +70,15 @@ func reportRekeyIdentity(rows []changedRow, stored []storedFinding, generationID
 		}
 	}
 	for _, row := range stored {
+		inScope := inScopedCVESet(scopedSet, row.cveID)
 		g := groupOf(row.cveID, row.advisoryID)
-		if g != "" {
+		if inScope && g != "" {
 			oldGroups[g] = struct{}{}
 		}
 		for _, m := range row.members {
 			if m = strings.TrimSpace(m); m != "" {
 				storedMembers[m] = struct{}{}
-				if g != "" {
+				if inScope && g != "" {
 					if storedGroupMembers[g] == nil {
 						storedGroupMembers[g] = map[string]struct{}{}
 					}
@@ -127,6 +131,9 @@ func reportRekeyIdentity(rows []changedRow, stored []storedFinding, generationID
 		}
 		unkept := map[string]storedFinding{}
 		for _, row := range stored {
+			if !inScopedCVESet(scopedSet, row.cveID) {
+				continue
+			}
 			if rerun {
 				if _, kept := keptIDs[row.factID]; kept || row.fencingToken > fencingToken {
 					continue

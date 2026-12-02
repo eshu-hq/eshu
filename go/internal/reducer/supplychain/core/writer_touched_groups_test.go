@@ -118,7 +118,7 @@ func TestTouchedGroupIDs(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			got := touchedGroupIDs(test.rows, test.stored, "gen", 7, test.retract)
+			got := touchedGroupIDs(test.rows, test.stored, "gen", 7, test.retract, nil)
 			if !reflect.DeepEqual(got, test.want) {
 				t.Fatalf("touchedGroupIDs = %v, want %v", got, test.want)
 			}
@@ -147,7 +147,7 @@ func BenchmarkTouchedGroupIDs(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
-		_ = touchedGroupIDs(rows, stored, "gen", 7, true)
+		_ = touchedGroupIDs(rows, stored, "gen", 7, true, nil)
 	}
 }
 
@@ -170,7 +170,7 @@ func BenchmarkChangedCVEIDsBaseline(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
-		_ = changedCVEIDs(rows, stored, "gen", 7, true)
+		_ = changedCVEIDs(rows, stored, "gen", 7, true, nil)
 	}
 }
 
