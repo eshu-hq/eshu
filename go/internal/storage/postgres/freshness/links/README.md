@@ -303,8 +303,12 @@ Before PR-3e the writer did not lock the prior, and the bound was at most one
 such link per scope plus at most one backfill chain per racing episode; any
 such rows written then are removed when their other generation is pruned, or
 with the scope. The orphan probe (`JournalStore.Orphans`, sampled by the
-runner as `eshu_dp_changed_since_ledger_orphans`) watches the rule. It is
-non-zero only briefly for a deleted scope, until the orphan-scope purge.
+runner as `eshu_dp_changed_since_ledger_orphans`) watches the rule. Deleted
+scopes are cleaned up atomically by migration `400`'s `SKIP LOCKED`
+`AFTER DELETE ON ingestion_scopes` trigger; the probe is non-zero only briefly
+for a race-window scope whose cursor was locked during delete or inserted under
+a pre-commit snapshot, until the runner's 15-minute orphan safety sweep reaps
+it.
 
 **Generation locks are bounded** (arbiter ruling arb-7127-3e-wait). `FOR KEY
 SHARE SKIP LOCKED` can still wait. If a non-key update of the row commits

@@ -6,12 +6,17 @@
 // path answers get_changed_since from those links in O(changes) instead of
 // diffing two whole generations.
 //
-// Each Runner cycle does four things. It journals activations the Ack path
-// has not recorded: a sweeper row with an unknown prior for every active
-// generation, plus a bounded backfill of retained chains. It deletes the
-// ledger rows of deleted scopes. It links each backlog scope, with at most
-// Config.Workers scopes at once and at most Config.MaxLinksPerScope links per
-// scope. Finally it samples the backlog, lag and state-table gauges.
+// Each Runner cycle does three steady-state things, plus a periodic safety
+// sweep. It journals activations the Ack path has not recorded: a sweeper row
+// with an unknown prior for every active generation, plus a bounded backfill
+// of retained chains. It links each backlog scope, with at most Config.Workers
+// scopes at once and at most Config.MaxLinksPerScope links per scope. Finally
+// it samples the backlog, lag and state-table gauges. Deleted scopes are
+// cleaned up atomically on DELETE FROM ingestion_scopes by migration 400's
+// non-blocking SKIP LOCKED AFTER DELETE statement trigger; Runner runs a
+// low-frequency orphan safety sweep (DefaultOrphanSafetyInterval, 15 minutes)
+// to reap any race-window scope skipped while a LinkWriter held its cursor or
+// inserted under a pre-commit snapshot.
 //
 // The storage package (storage/postgres/freshness/links) owns every
 // statement, the per-scope cursor fence and the database-wide full-link
