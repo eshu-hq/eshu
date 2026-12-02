@@ -52,7 +52,14 @@ changing anything here.
   prefilter and the reopen share one matched-status constant and one cover
   rule that mirrors `fanOutOneHop` and `scopedPassCVEIDs` (exported as
   `ScopedPassCVEIDs` for the storage lockstep proof); change the Go pass rule
-  and the SQL rule together, and keep every SQL row condition NULL-safe.
+  and the SQL rule together, and keep every SQL row condition NULL-safe. The
+  reopen stamps a row-read holder with the union of the read chunks that
+  returned it (#11974, `collectFanOutHolders`), a subset of `stampOut` that
+  covers its held changed ids because the chunks cover every lookup id;
+  holders seeded before the row reads (continuation list, in-flight adds)
+  and SBOM-product holders keep the full set and the sentinel. Never narrow
+  a stamp from evidence weaker than a complete chunk cover, and never move
+  the prefilter off the full `stampOut` without re-proving the drop.
 - A findings pass never loads evidence while its own scope generation's
   `sbom_attestation_attachment` work is in flight (#11105,
   `attachment_wait.go`): the probe runs in `beforeEvidenceLoad`, ahead of the

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -50,7 +51,9 @@ type FanOutOrigin struct {
 	SourceIntentID     string
 	// CVEIDs are the sorted, de-duplicated, capped lookup ids the committing
 	// pass fanned out for (#9740, #10408): member-expanded changed ids plus
-	// the touched group set. Empty on stamps written before the set existed
+	// the touched group set. A holder the fan-out's row read returned carries
+	// only the read chunks that returned it (#11974); every other holder
+	// carries the whole set. Empty on stamps written before the set existed
 	// and on enqueued first passes, which always run full. Above
 	// FanOutOriginCVEIDCap the stamp carries only FanOutStampSentinel. The
 	// field and wire key keep their CVE names for rolling-upgrade
@@ -85,6 +88,23 @@ func CapFanOutStampCVEIDs(ids []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// fanOutHolderOrigin picks one holder's reopen origin: an SBOM-product
+// holder takes the sentinel origin, a holder with chunk evidence takes its
+// narrowed stamp (#11974), and every other holder takes the full origin.
+// The boolean reports whether the narrowed stamp actually narrows stampOut,
+// for the fanout_stamp_narrowed signal.
+func fanOutHolderOrigin(origin, sbomOrigin FanOutOrigin, holder string, sbomSet map[string]struct{}, narrowed map[string][]string, stampOut []string) (FanOutOrigin, bool) {
+	if _, isSBOM := sbomSet[holder]; isSBOM {
+		return sbomOrigin, false
+	}
+	if stamp, ok := narrowed[holder]; ok {
+		holderOrigin := origin
+		holderOrigin.CVEIDs = stamp
+		return holderOrigin, !slices.Equal(stamp, stampOut)
+	}
+	return origin, false
 }
 
 // fanOutStampCVEIDs parses the stamped CVE set out of an intent's payload.
