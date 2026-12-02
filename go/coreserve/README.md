@@ -324,18 +324,34 @@ read names.
   `auth.github.login_client_missing`); core never falls back to
   `http.DefaultClient`.
 
+## v0.6.1 (tag pending)
+
+v0.6.1 adds no names (129 here, same as v0.6.0) and changes no v0.5.0
+name or signature: parent re-pin only. The parent pin moves to
+`daa8cadef078` (`v0.0.0-20261201231856-daa8cadef078`), which carries
+migrations 382 through 390 on top of the v0.6.0 pin. No tag is cut by
+a PR; see Versioning.
+
+- Probe follows the pin: the new pin embeds 415 migration ledger rows
+  (406 at the v0.6.0 pin, plus adds-only 382 and 383-390 with no
+  modifications). A database behind `daa8cadef078` probes incompatible
+  for every operation, including the eleven v0.5.0 ones, so a host that
+  moves to this tag needs core's database at or past that commit first.
+  The embedded set matches the live ledger paths exactly at 415
+  rows.
+
 ## Versioning
 
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `294076df39ba` (`v0.0.0-20261201152459-294076df39ba`), which carries
+   `daa8cadef078` (`v0.0.0-20261201231856-daa8cadef078`), which carries
    all eleven mounts, the collector-failure reader, the
    `AuthWiringDeps.ProbeHTTPClient` probe seam, the
    `AuthWiringDeps.LoginHTTPClient` login seam, the code-flow mount
-   seam and admission, and migrations 380 and 381, replacing the v0.5.0
-   pin `9673ef548772`, so it builds in a plain checkout with no workspace
+   seam and admission, and migrations 382 through 390, replacing the
+   v0.6.0 pin `294076df39ba`, so it builds in a plain checkout with no workspace
    file. The pinned commit must already be on main; the PR that adds the
    exports carries the re-pin because the module compiles only against
    its pin. The parent module resolves `go/apilib` through a
@@ -349,11 +365,11 @@ nor the PR):
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.6.0`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.6.1`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    diff the pin against main over the migrations and the admin packages:
    a later migration means a re-pin PR first, because a tag never moves.
-   Consumers add `require github.com/eshu-hq/eshu/go/coreserve v0.6.0`.
+   Consumers add `require github.com/eshu-hq/eshu/go/coreserve v0.6.1`.
    Committed `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
