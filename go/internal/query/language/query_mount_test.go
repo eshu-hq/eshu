@@ -23,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/testutil/graph"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // languageQueryMountBody is the canonical language-query request used by
@@ -281,24 +282,45 @@ func TestMountLanguageQueryMatchesDirectMountByteParity(t *testing.T) {
 	}
 }
 
-// languageQueryContentFailure is a content store that fails the content-only
-// language-entity read with err.
-type languageQueryContentFailure struct {
+// languageQueryContentProbe is a content store that records the
+// content-only language-entity reads and answers one marker row, so the
+// forwarding leg can tell a forwarded Content from a dropped one: a
+// dropped Content never records a call and the handler answers the
+// content-reader-required 500 instead of the marker row.
+type languageQueryContentProbe struct {
 	content.FakePortContentStore
-	err error
+	calls int
 }
 
-func (f languageQueryContentFailure) SearchEntitiesByLanguageAndType(
+func (f *languageQueryContentProbe) markerRow() []querycontract.EntityContent {
+	f.calls++
+	return []querycontract.EntityContent{{
+		EntityID:   "content-entity:mount-probe",
+		EntityName: "MountProbeLocal",
+		EntityType: "TerragruntLocal",
+		Language:   "go",
+	}}
+}
+
+func (f *languageQueryContentProbe) SearchEntitiesByLanguageAndType(
 	context.Context, string, string, string, string, int,
 ) ([]querycontract.EntityContent, error) {
-	return nil, f.err
+	return f.markerRow(), nil
+}
+
+func (f *languageQueryContentProbe) SearchEntitiesByLanguageAndTypeForAccess(
+	context.Context, EntitySearch,
+) ([]querycontract.EntityContent, error) {
+	return f.markerRow(), nil
 }
 
 // TestMountLanguageQueryForwardsNeo4jAndContent pins the reader forwarding
 // the byte-parity legs above cannot see on the success path alone: the 200
 // body carries the forwarded graph row, and the content-only branch answers
-// its 500 from the forwarded content fake's error. Dropping either field
-// from the seam's Handler construction changes both answers.
+// 200 with the forwarded content probe's marker row (a dropped Content
+// records no probe call and answers the content-reader-required 500).
+// Dropping either field from the seam's Handler construction changes both
+// answers.
 func TestMountLanguageQueryForwardsNeo4jAndContent(t *testing.T) {
 	t.Parallel()
 
@@ -322,18 +344,22 @@ func TestMountLanguageQueryForwardsNeo4jAndContent(t *testing.T) {
 	t.Run("content", func(t *testing.T) {
 		t.Parallel()
 
+		probe := &languageQueryContentProbe{}
 		mux := mountLanguageQueryOnly(t, LanguageQueryDeps{
-			Content: languageQueryContentFailure{err: errors.New("language-query mount probe: content exploded")},
+			Content: probe,
 			Profile: querycontract.ProfileLocalAuthoritative,
 		})
 
 		rec := serveLanguageQueryRequest(t, mux, "/api/v0/code/language-query",
 			`{"language":"go","entity_type":"terragrunt_local","query":"Foo"}`, "")
-		if rec.Code != http.StatusInternalServerError {
-			t.Fatalf("content-leg status = %d, want 500; body = %s", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusOK {
+			t.Fatalf("content-leg status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 		}
-		if !strings.Contains(rec.Body.String(), languageQueryFailedMessage) {
-			t.Fatalf("body = %s, want the fixed %q message from the forwarded content fake's error", rec.Body.String(), languageQueryFailedMessage)
+		if probe.calls == 0 {
+			t.Fatal("content probe recorded no read; Content did not reach the handler")
+		}
+		if !strings.Contains(rec.Body.String(), "MountProbeLocal") {
+			t.Fatalf("body = %s, want the forwarded content store's marker row", rec.Body.String())
 		}
 	})
 }
@@ -370,5 +396,59 @@ func TestMountLanguageQueryForwardsLogger(t *testing.T) {
 	}
 	if !strings.Contains(logged, "mount probe") {
 		t.Fatalf("operator log = %q, want the unmodified failure cause", logged)
+	}
+}
+
+// TestMountLanguageQueryForwardsInstruments pins Instruments forwarding
+// behaviorally: byte parity cannot see it (Instruments feeds only the
+// metadata-rows counter, never the response body), so this leg serves a
+// metadata-enriching graph request through the seam behind a manual
+// metric reader and requires the counter to move. A seam that dropped
+// Instruments would serve the same 200 body with a flat counter.
+func TestMountLanguageQueryForwardsInstruments(t *testing.T) {
+	t.Parallel()
+
+	metricReader := sdkmetric.NewManualReader()
+	meterProvider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(metricReader))
+	t.Cleanup(func() { _ = meterProvider.Shutdown(context.Background()) })
+	instruments, err := telemetry.NewInstruments(meterProvider.Meter("language-query-mount-test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v", err)
+	}
+
+	graphRows := anchoredGraphRows("Function", 2)
+	mux := mountLanguageQueryOnly(t, LanguageQueryDeps{
+		Neo4j:       &testutil.MockLanguageQueryGraphReader{Rows: graphRows},
+		Content:     newAnchoredStore(graphRows, "Function"),
+		Instruments: instruments,
+	})
+
+	rec := serveLanguageQueryRequest(t, mux, "/api/v0/code/language-query",
+		`{"language":"php","entity_type":"function"}`, querycontract.EnvelopeMIMEType)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("instruments-leg status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+
+	var collected metricdata.ResourceMetrics
+	if err := metricReader.Collect(context.Background(), &collected); err != nil {
+		t.Fatalf("collect metrics: %v", err)
+	}
+	var total int64
+	for _, scope := range collected.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			if m.Name != languageQueryMetadataRowsMetric {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				t.Fatalf("%s data = %T, want metricdata.Sum[int64]", m.Name, m.Data)
+			}
+			for _, dp := range sum.DataPoints {
+				total += dp.Value
+			}
+		}
+	}
+	if total == 0 {
+		t.Fatal("metadata-rows counter stayed at 0; Instruments did not reach the handler through the seam")
 	}
 }
