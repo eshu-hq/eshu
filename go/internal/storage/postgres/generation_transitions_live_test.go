@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11992 disposable PostgreSQL 18 proof that generationTransitionsQuery computes the top-5 scope_generations rows in a MATERIALIZED CTE via top-N heapsort before joining ingestion_scopes under both force_custom_plan and force_generic_plan (no quicksort and no ingestion_scopes join before Limit), with ordered row equality and symmetric EXCEPT ALL 0/0 against the legacy join-before-limit SQL; isolated schema per test
-//eshu:readiness:env ESHU_POSTGRES_DSN
-
 import (
 	"context"
 	"database/sql"
