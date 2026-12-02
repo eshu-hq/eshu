@@ -129,3 +129,35 @@ func TestScopeGenerationsLatestLookupIndexExists(t *testing.T) {
 		}
 	}
 }
+
+func TestCheck11986LateralIndexPlan(t *testing.T) {
+	t.Parallel()
+
+	validPlan := `
+Limit  (cost=0.28..6.19 rows=1 width=24) (actual time=0.002..0.002 rows=1.00 loops=6)
+  ->  Index Only Scan using scope_generations_scope_latest_lookup_idx on scope_generations generation  (cost=0.28..12.10 rows=2 width=24) (actual time=0.002..0.002 rows=1.00 loops=6)
+        Index Cond: (scope_id = scope.scope_id)
+        Heap Fetches: 6
+`
+	if err := check11986LateralIndexPlan(validPlan); err != nil {
+		t.Fatalf("valid LATERAL plan rejected: %v", err)
+	}
+
+	unscopedIndexWalk := `
+Unique  (cost=0.28..120.00 rows=2000 width=48)
+  ->  Index Only Scan using scope_generations_scope_latest_lookup_idx on scope_generations generation  (cost=0.28..100.00 rows=4000 width=48)
+        Heap Fetches: 0
+  ->  Index Scan using ingestion_scopes_pkey on ingestion_scopes scope  (cost=0.28..8.30 rows=1 width=48)
+        Index Cond: (scope_id = generation.scope_id)
+`
+	if err := check11986LateralIndexPlan(unscopedIndexWalk); err == nil {
+		t.Fatal("unscoped index walk without scope_id Index Cond on scope_generations_scope_latest_lookup_idx must fail")
+	}
+
+	seqScanPlan := `
+Seq Scan on scope_generations generation  (cost=0.00..100.00 rows=4000 width=48)
+`
+	if err := check11986LateralIndexPlan(seqScanPlan); err == nil {
+		t.Fatal("Seq Scan on scope_generations must fail")
+	}
+}

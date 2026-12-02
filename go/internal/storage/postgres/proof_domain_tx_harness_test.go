@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 
@@ -202,7 +203,7 @@ func (tx *proofDomainTx) QueryContext(_ context.Context, query string, args ...a
 		// #7819: the proof domain models no claim fence and no concurrent
 		// claimer, so the marker's fence lock always finds its row.
 		return newProofRows([][]any{{int64(0)}}), nil
-	case strings.Contains(query, "WITH latest_generations AS"):
+	case isProofLatestRelationshipFactQuery(query):
 		return newProofRows(proofLatestRelationshipFactRows(tx.state)), nil
 	case strings.Contains(query, "FROM fact_records") && strings.Contains(query, "fact_kind = 'repository'"):
 		return newProofRows(proofRepositoryCatalogRows(tx.state.facts)), nil
@@ -405,3 +406,39 @@ func afterFactCursor(envelope facts.Envelope, cursorObserved time.Time, cursorFa
 }
 
 func (tx *proofDomainTx) Rollback() error { return nil }
+
+// isProofLatestRelationshipFactQuery matches the latest-generation
+// content/file/relationship fact reads served by proofLatestRelationshipFactRows,
+// covering both the #11986 scope-bounded LATERAL statements and any remaining
+// LatestGenerationCTE-based queries.
+func isProofLatestRelationshipFactQuery(query string) bool {
+	switch query {
+	case backfill.ListOnboardedRepoScopedRelationshipFactRecordsQuery,
+		backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
+		backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery,
+		backfill.ListArgoCDGeneratorConfigFactRecordsQuery,
+		backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
+		backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery:
+		return true
+	default:
+		return strings.Contains(query, "WITH latest_generations AS")
+	}
+}
+
+// isFakeTxDefaultLatestGenerationQuery matches the latest-generation read
+// queries that fakeTx answers with an empty row set when no explicit staged
+// response is present.
+func isFakeTxDefaultLatestGenerationQuery(query string) bool {
+	if isProofLatestRelationshipFactQuery(query) {
+		return true
+	}
+	switch query {
+	case backfill.ActiveScopeGenerationPartitionsQuery,
+		backfill.ActiveRepositoryGenerationsQuery,
+		resolveRepoActiveGenerationsQuery,
+		repositoryFreshnessResolveQuery:
+		return true
+	default:
+		return false
+	}
+}

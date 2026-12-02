@@ -108,12 +108,8 @@ func open11986IsolatedSchema(t *testing.T, dsn string) *sql.DB {
 	t.Helper()
 	return postgresproof.OpenIsolatedSchema(t, dsn, "p11986", func(ctx context.Context, db *sql.DB) error {
 		for _, name := range []string{
-			"ingestion_scopes",
-			"scope_generations",
-			"fact_records",
-			"deferred_backfill_partition_memo",
-			"fact_records_keyset_index",
-			"fact_records_anchor_payload_trgm_idx",
+			"ingestion_scopes", "scope_generations", "fact_records",
+			"deferred_backfill_partition_memo", "fact_records_keyset_index", "fact_records_anchor_payload_trgm_idx",
 		} {
 			if _, err := db.ExecContext(ctx, MigrationSQL(name)); err != nil {
 				return fmt.Errorf("apply %s: %w", name, err)
@@ -309,7 +305,29 @@ func check11986LateralIndexPlan(plan string) error {
 	if strings.Contains(plan, "Seq Scan on scope_generations") {
 		return fmt.Errorf("plan Seq Scans scope_generations instead of using LATERAL index lookup")
 	}
-	if !strings.Contains(plan, "scope_generations_scope_latest_lookup_idx") {
+	lines := strings.Split(plan, "\n")
+	var found bool
+	for i, line := range lines {
+		if !strings.Contains(line, "scope_generations_scope_latest_lookup_idx") {
+			continue
+		}
+		found = true
+		var scoped bool
+		for _, next := range lines[i+1:] {
+			trimmed := strings.TrimSpace(next)
+			if trimmed == "" || strings.HasPrefix(trimmed, "->") {
+				break
+			}
+			if strings.Contains(trimmed, "Index Cond:") && strings.Contains(trimmed, "scope_id =") {
+				scoped = true
+				break
+			}
+		}
+		if !scoped {
+			return fmt.Errorf("scope_generations_scope_latest_lookup_idx scan missing Index Cond referencing scope_id =")
+		}
+	}
+	if !found {
 		return fmt.Errorf("plan missing scope_generations_scope_latest_lookup_idx")
 	}
 	return nil

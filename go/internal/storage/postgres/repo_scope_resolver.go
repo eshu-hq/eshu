@@ -12,6 +12,26 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
+// resolveRepoActiveGenerationsQuery resolves a batch of canonical repository
+// graph IDs to their active (scope_id, generation_id) pairs.
+//
+// Rather than scanning every scope_generations row through a corpus-wide
+// DISTINCT ON CTE, candidate_scopes bounds the search to:
+//
+//   - Arm 1: exact canonical git repository scopes
+//     (scope.GitRepositoryScopePrefix || target.repo_id) via
+//     ingestion_scopes_pkey, intentionally excluding branch-pinned
+//     repository_ref ("@<ref>") scopes so non-default-branch snapshots cannot
+//     shadow canonical repositories.
+//   - Arm 2: non-prefixed, non-vulnerability_intelligence scopes (covering
+//     synthetic or legacy scopes whose scope_id does not carry the git prefix,
+//     including empty or NULL scope_kind via IS DISTINCT FROM).
+//
+// For each candidate scope, latest_generations resolves
+// COALESCE(scope.active_generation_id, latest_gen.generation_id) through a
+// single-row LATERAL index lookup on scope_generations_scope_latest_lookup_idx
+// (issue #11986), then probes fact_records for fact_kind = 'repository' and
+// matches repo_id = ANY($1).
 const resolveRepoActiveGenerationsQuery = `WITH candidate_scopes AS (
     SELECT
         scope.scope_id,
