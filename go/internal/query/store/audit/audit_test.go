@@ -49,10 +49,12 @@ const updateWaiversEnv = "ESHU_UPDATE_STOREAUDIT_WAIVERS"
 // only shrink: adding a waiver fails the ceiling, and removing one fails until
 // the ceiling is lowered to match, so a shrink is never silently undone. The
 // probe ceiling is zero: every capability is probed, so a new capability lands
-// with its probe and probe-waivers.txt stays empty.
+// with its probe and probe-waivers.txt stays empty. The census ceiling is
+// zero too: every store-reading query package has an owner, so a new package
+// lands with its census_owners_test.go entry and census-waivers.txt stays empty.
 const (
 	probeWaiverCeiling  = 0
-	censusWaiverCeiling = 1
+	censusWaiverCeiling = 0
 )
 
 func waiverPath(name string) string { return filepath.Join("testdata", name) }

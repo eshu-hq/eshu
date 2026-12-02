@@ -88,7 +88,7 @@ not declare. It is the layer-2 audit of the #10880 design record.
 ## Waivers
 
 `testdata/probe-waivers.txt` lists capabilities with no probe, and
-`testdata/census-waivers.txt` lists query packages with no census owner yet.
+`testdata/census-waivers.txt` lists query packages with no census owner.
 Both may only shrink. `CheckWaivers` (`coverage.go`) is the ratchet as a pure
 function: `probeWaiverCeiling` and `censusWaiverCeiling` in `audit_test.go` pin
 the lengths, and a stale, duplicate, or growing entry fails. Raising a ceiling
@@ -103,6 +103,13 @@ inside those probes (a `structuralAnswers` entry, a `kindFreeReads` or
 exception goes stale. A new capability lands with its probe: an unprobed one
 fails, and so does any waiver line. Probed does not mean every read is
 audited; see "Not covered".
+
+The census ceiling is zero and the census list is empty: every
+store-reading query package has an owner in `census_owners_test.go`, whose
+SQL literals are checked against the union of its capabilities'
+declarations plus the listed supporting tables. A new package lands with
+its `census_owners_test.go` entry: an unowned one fails, and so does any
+waiver line.
 
 ## Limits the classifier states
 
@@ -164,6 +171,13 @@ audited; see "Not covered".
   receipt chain that way.
 - A quoted identifier named `true` or `false` fails closed, because unquoting
   would read it as the boolean literal.
+- The census fragment gate recognizes a relation only when an `AS` alias or a
+  clause keyword follows it. A census fragment that names a relation with a
+  bare alias (such as `FROM table t`) is skipped entirely: it yields no store
+  token and no unresolved entry, so the read is invisible to the census. The
+  known bare-alias instances (the code-divergence fingerprint reads in
+  `content_reader_code_divergence.go`) are written in `AS` form so the census
+  sees them; the general fix is #11960.
 
 ## What the audit claims
 
@@ -197,11 +211,9 @@ on a later read's rows stays unreached. The incident route's service catalog
 correlation, image, CI/CD and review reads sit behind exactly one catalog
 link, where the production wiring attaches no catalog store.
 
-Three gaps are open #10880 acceptance criterion 1 work, not covered by the
-empty waiver list. The 35 store-probed capabilities in the replay gap
+Two gaps are open #10880 acceptance criterion 1 work, not covered by the
+empty waiver lists. The 35 store-probed capabilities in the replay gap
 (`storeProbedReplayGap`, see "Tool replay" in [PROBES.md](PROBES.md)) have no
 handler probe, so their handler-side reads and tool request shapes are not
-audited. The 1 package in `testdata/census-waivers.txt` has no census owner,
-so its SQL literals are not checked against any declaration. The reads behind
-a `probe500Routes` 500 go unaudited: 5 graph one-row counts, 2 write RETURNING
-reads and 6 hitRow misfits.
+audited. The reads behind a `probe500Routes` 500 go unaudited: 5 graph
+one-row counts, 2 write RETURNING reads and 6 hitRow misfits.
