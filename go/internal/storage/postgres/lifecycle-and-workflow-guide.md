@@ -92,12 +92,11 @@ names force existing bootstrapped databases to create indexes with the expanded
 publication predicate instead of keeping the older ownership/consumption-only
 partial indexes.
 Container-image identity active reads use
-`fact_records_active_container_image_refs_idx` to page only active OCI digest
-catalog rows plus Git/AWS image-reference rows that can participate in the
-digest-first reducer join. The query excludes unrelated content entities and
-AWS relationships before the reducer sees them, so an OCI registry generation
-can re-evaluate existing source/runtime image references without scanning every
-fact in the corpus.
+`fact_records_active_scan_idx` and the `container_image_identity_supports` /
+`container_image_identity_support_sets` tables (migration 391 retired the
+zero-scan `fact_records_active_container_image_refs_idx`, #11937), so an OCI
+registry generation can re-evaluate existing source/runtime image references
+without scanning every fact in the corpus.
 CI/CD run correlation reads use
 `fact_records_ci_cd_run_correlations_lookup_idx` and
 `fact_records_ci_cd_run_correlations_run_lookup_idx` for repository/run scoped
@@ -129,10 +128,10 @@ digest, document, document-digest, and status-scoped facts.
 `ListActiveSBOMAttestationAttachmentFacts` loads only active referrer and image
 identity facts for the subject digests in the current reducer intent, so
 attachment admission does not scan unrelated SBOM or OCI evidence.
-Supply-chain impact reads use `fact_records_supply_chain_impact_lookup_idx`,
-`fact_records_supply_chain_impact_status_lookup_idx`, and
-`fact_records_supply_chain_impact_winners_keyed_idx` for CVE, status, and
-package-triple scoped reads (migration 293 retired the old one, #10544). The reducer's active evidence
+Supply-chain impact reads use `supply_chain_impact_finding_supports` and
+`supply_chain_impact_canonical_winners` alongside
+`fact_records_supply_chain_impact_winners_keyed_idx` (migrations 293 and
+392-399 retired the legacy `fact_records` lookup indexes, #10544, #11937). The reducer's active evidence
 loader uses `fact_records_vulnerability_affected_package_lookup_idx` and
 `fact_records_sbom_component_purl_idx`, plus the package, SBOM attachment, and
 image-identity indexes above, so impact correlation stays bounded by the CVE,

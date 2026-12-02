@@ -4,33 +4,6 @@
 package postgres
 
 const supplyChainImpactFactRecordReadIndexesSQL = `
--- #10408: the advisory arm of the holder fan-out lookup. A re-key retires
--- group and member ids no replacement row names; a holder keyed by such an
--- id (an advisory-keyed GHSA-only row, a holder whose deciding record names
--- the fragment) matches payload->>'advisory_id' when payload->>'cve_id'
--- misses. Same shape as the CVE arm so the planner can serve both arms
--- from matching partial indexes.
-CREATE INDEX IF NOT EXISTS fact_records_supply_chain_impact_advisory_lookup_idx
-    ON fact_records (
-        (payload->>'advisory_id'),
-        (payload->>'impact_status'),
-        fact_id ASC,
-        generation_id
-    )
-    WHERE fact_kind = 'reducer_supply_chain_impact_finding'
-      AND is_tombstone = FALSE;
-
--- #10408: the member-set arm of the holder fan-out lookup. A holder whose
--- group id the committing pass never saw (a private advisory id under a
--- divergent alias closure) still carries the shared member in its stored
--- advisory_group_members, so the lookup matches the stored set against the
--- fanned-out ids with ?|. GIN like the sibling
--- fact_records_security_alert_cve_ids_idx array arm.
-CREATE INDEX IF NOT EXISTS fact_records_supply_chain_impact_group_members_idx
-    ON fact_records USING GIN ((payload #> '{provenance,advisory_group_members}'))
-    WHERE fact_kind = 'reducer_supply_chain_impact_finding'
-      AND is_tombstone = FALSE;
-
 -- #9975: the keyed winners resweep probe. The package triple plus the
 -- coalesced c0 (cve_id, else advisory_id) and advisory_id expressions the
 -- probe matches per dirty identifier, so all five equalities are index
@@ -88,7 +61,7 @@ CREATE INDEX IF NOT EXISTS fact_records_sbom_component_cpe_product_idx
     WHERE fact_kind = 'sbom.component'
       AND is_tombstone = FALSE
       AND COALESCE(payload->>'cpe', '') <> '';
-` + supplyChainImpactForeignMemberTokensFunctionSQL + supplyChainImpactForeignMemberTokensIndexSQL
+` + supplyChainImpactForeignMemberTokensFunctionSQL
 
 // SupplyChainImpactForeignMemberTokensFunction is the versioned name of the
 // foreign-member token function (#10643 PR 2).
@@ -159,18 +132,4 @@ LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
   END
   FROM (SELECT p_payload #> '{provenance,advisory_group_members}' AS v) AS m
 $$;
-`
-
-// supplyChainImpactForeignMemberTokensIndexSQL is the GIN array_ops index on
-// the token function, partial on the finding kind and live rows, the variant
-// the #10643 PR 2 T3 and T4r proofs measured. The member arm of each
-// key-range holder statement reads it with && on that statement's lookup
-// tokens (HolderMemberTokens). Migration 337 builds it concurrently on
-// existing deployments.
-// #nosec G101 -- the SQL text names a Postgres function or index, not a credential; the word token is the GIN lookup token.
-const supplyChainImpactForeignMemberTokensIndexSQL = `
-CREATE INDEX IF NOT EXISTS fact_records_sci_foreign_member_tokens_v4_idx
-    ON fact_records USING GIN (eshu_sci_foreign_member_tokens_v4(fact_id, payload))
-    WHERE fact_kind = 'reducer_supply_chain_impact_finding'
-      AND is_tombstone = FALSE;
 `

@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
+	retentioncache "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/cache"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 )
@@ -283,6 +284,11 @@ func (s GenerationRetentionStore) predrainChunkBatch(
 			supportsElapsed = time.Since(supportsStart)
 		}
 		supportsDrained = supportsDeleted < int64(supportsLimit)
+	}
+	if chunk.rows() > 0 {
+		if err := retentioncache.Invalidate(ctx, tx, target.generationID); err != nil {
+			return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return chunkPredrainBatchResult{}, fmt.Errorf("generation retention: commit chunk predrain batch: %w", err)

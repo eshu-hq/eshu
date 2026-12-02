@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 )
 
 type generationRetentionFakeDB struct {
@@ -259,6 +260,10 @@ func (tx *generationRetentionFakeTx) QueryContext(_ context.Context, query strin
 	if isSearchIndexPredeleteStatement(query) {
 		return tx.database.answerSearchIndexPredelete(query, args)
 	}
+	if strings.HasPrefix(query, statements.RowCountCacheMarkerRead) ||
+		strings.HasPrefix(query, statements.RowCountCacheMarkerLiveContentFlags) {
+		return &queueFakeRows{}, nil
+	}
 	tx.database.queries = append(tx.database.queries, fakeQueryCall{query: query, args: args})
 	tx.database.statements = append(tx.database.statements, query)
 	switch {
@@ -437,6 +442,12 @@ func generationRetentionCandidateFakeRows(rows [][]any, args []any) [][]any {
 func (tx *generationRetentionFakeTx) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
 	if isSearchIndexPredeleteStatement(query) {
 		tx.database.predeleteStatements = append(tx.database.predeleteStatements, query)
+		return fakeResult{}, nil
+	}
+	if strings.HasPrefix(query, statements.RowCountCacheMarkerSetLockTimeout) ||
+		strings.HasPrefix(query, statements.RowCountCacheMarkerEnsureEpochs) ||
+		strings.HasPrefix(query, statements.RowCountCacheMarkerUpsert) ||
+		strings.HasPrefix(query, statements.RowCountCacheMarkerInvalidate) {
 		return fakeResult{}, nil
 	}
 	tx.database.statements = append(tx.database.statements, query)

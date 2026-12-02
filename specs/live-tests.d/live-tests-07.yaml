@@ -1140,3 +1140,13 @@ tests:
     class: dedicated_ci
     reason: "#11966: reducer-contention enrolled TestCrossScopeCompletionCICDBoundedAndRecovery11966Live and TestCrossScopeCompletionUnboundedSkipsNonRelevant11966Live in .github/workflows/reducer-contention-gate.yml; live PG18 -race proof of ci_cd_run_correlation bounded changed-key preservation on same-attempt owed marker (single + batch + mixed batch), crash-recovery and legacy-marker fail-open to unbounded, and unbounded fanout skipping non-producer-relevant supply_chain_impact consumers"
     runner: reducer-contention
+  - file: go/internal/storage/postgres/pg_hygiene_11937_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11937: reducer-contention enrolled TestFactRecords11937IndexDropsAndIdempotentReplayLive and TestGenerationRetentionRowCountCacheParityAndLatencyLive in .github/workflows/reducer-contention-gate.yml; live PG18 -race proofs of nine retired zero-scan fact_records indexes with idempotent replay and generation_retention_row_count_cache exact EXCEPT ALL = 0/0 parity and < 100ms latency"
+    runner: reducer-contention
+  - file: go/internal/storage/postgres/pg_hygiene_11937_contention_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#11937: reducer-contention enrolled TestGenerationRetentionRowCountCacheVolatileMutatorsParityLive and TestGenerationRetentionRowCountCachePruneAndTriggerContentionLive in .github/workflows/reducer-contention-gate.yml; live PG18 -race contention and mutator parity proofs for volatile table mutations and out-of-band cache fill with concurrent predrain/search-index Invalidate and reverse-ordered scope_generations DELETE (zero 55P03/40P01)"
+    runner: reducer-contention

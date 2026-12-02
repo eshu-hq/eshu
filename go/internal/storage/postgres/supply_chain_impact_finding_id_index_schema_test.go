@@ -8,39 +8,46 @@ import (
 	"testing"
 )
 
-func TestSupplyChainImpactFindingIDIndexStaysInBootstrapAndMigration(t *testing.T) {
+func TestSupplyChainImpactFindingIDIndexRetiredPost358(t *testing.T) {
 	t.Parallel()
 
-	var migration Definition
+	var createMig, dropMig Definition
 	for _, definition := range BootstrapDefinitions() {
-		if definition.Name == "supply_chain_impact_finding_id_index" {
-			migration = definition
+		switch definition.Name {
+		case "supply_chain_impact_finding_id_index":
+			createMig = definition
+		case "drop_fact_records_supply_chain_impact_finding_id_idx":
+			dropMig = definition
 		}
 	}
-	if migration.Name == "" {
+	if createMig.Name == "" {
 		t.Fatal("supply_chain_impact_finding_id_index definition missing")
+	}
+	if dropMig.Name == "" {
+		t.Fatal("drop_fact_records_supply_chain_impact_finding_id_idx definition missing")
 	}
 
 	const indexName = "fact_records_supply_chain_impact_finding_id_idx"
-	for name, sql := range map[string]string{
-		"bootstrap": factRecordSchemaSQL,
-		"migration": migration.SQL,
+	if strings.Contains(factRecordSchemaSQL, indexName) {
+		t.Fatalf("factRecordSchemaSQL must not recreate retired index %s", indexName)
+	}
+	for _, want := range []string{
+		indexName,
+		"(payload->>'finding_id')",
+		"fact_kind = 'reducer_supply_chain_impact_finding'",
+		"is_tombstone = FALSE",
 	} {
-		for _, want := range []string{
-			indexName,
-			"(payload->>'finding_id')",
-			"fact_kind = 'reducer_supply_chain_impact_finding'",
-			"is_tombstone = FALSE",
-		} {
-			if !strings.Contains(sql, want) {
-				t.Fatalf("%s SQL missing %q:\n%s", name, want, sql)
-			}
+		if !strings.Contains(createMig.SQL, want) {
+			t.Fatalf("historical migration 084 SQL missing %q:\n%s", want, createMig.SQL)
 		}
 	}
-	if count := strings.Count(migration.SQL, "CREATE INDEX CONCURRENTLY IF NOT EXISTS"); count != 1 {
-		t.Fatalf("migration has %d concurrent index statements, want 1:\n%s", count, migration.SQL)
+	if count := strings.Count(createMig.SQL, "CREATE INDEX CONCURRENTLY IF NOT EXISTS"); count != 1 {
+		t.Fatalf("migration 084 has %d concurrent index statements, want 1:\n%s", count, createMig.SQL)
 	}
-	if count := strings.Count(migration.SQL, ";"); count != 1 {
-		t.Fatalf("migration has %d SQL statements, want one isolated concurrent index:\n%s", count, migration.SQL)
+	if count := strings.Count(createMig.SQL, ";"); count != 1 {
+		t.Fatalf("migration 084 has %d SQL statements, want one isolated concurrent index:\n%s", count, createMig.SQL)
+	}
+	if want := "DROP INDEX CONCURRENTLY IF EXISTS " + indexName + ";"; !strings.Contains(dropMig.SQL, want) {
+		t.Fatalf("drop migration 396 missing %q:\n%s", want, dropMig.SQL)
 	}
 }
