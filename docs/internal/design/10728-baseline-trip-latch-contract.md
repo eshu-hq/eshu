@@ -58,6 +58,23 @@ the fold in `go/internal/coordinator/vulnerability/nvd_baseline_trip_latch.go`
   error and no write instead of answering stale forever; the recovery is to
   delete the row, which re-folds onto an open trip through `runStarted` and so
   needs six fresh quiet hours.
+- Sample-due cadence (#12008). The service folds a new sample when the
+  stored one is at least `nvdBaselineTripSampleInterval` old
+  (`go/internal/coordinator/service_nvd_baseline.go`): 52m30s, midway
+  between the 45-minute minimum spacing and the 60-minute mark, 7m30s clear
+  of both. The plan tick that evaluates the threshold runs on the
+  coordinator reconcile cadence, which is deploy-side configuration
+  (`ESHU_WORKFLOW_COORDINATOR_RECONCILE_INTERVAL`; this repo's default is
+  30s and no 30-minute schedule is defined here). The QA deployment behind
+  #12008 ran 30-minute ticks — its sample stamps sit on the :04:21.669-.673
+  phase — and the previous one-hour threshold sat exactly on the second
+  tick: a tick a few milliseconds early read as not due, the sample slipped
+  to the third tick, and the resulting 90m±ε spacing folded as a missed
+  hour, resetting the streaks. At 52m30s the second 30-minute tick always
+  crosses the threshold, so realized spacings stay ~60m inside
+  [45m, 90m); a faster tick cadence still cannot produce a spacing under
+  the 45-minute minimum, so no fold is discarded as too soon. The latch
+  thresholds above (45m, 90m) are unchanged.
 - Who owns the hourly loop. The coordinator process that plans baseline
   chunks (the vulnerability-intelligence scheduler lane, wired by #10746)
   owns the hourly sample-and-save loop: it already holds the database and the

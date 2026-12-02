@@ -14,10 +14,25 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// nvdBaselineTripSampleInterval is how often the service folds a dirty-log
-// sample into the trip latch: hourly, inside the latch's 90-minute freshness
-// gap, so a live sampler keeps the evidence fresh with one probe an hour.
-const nvdBaselineTripSampleInterval = time.Hour
+// nvdBaselineTripSampleInterval is the sample-due threshold: the service
+// folds a new dirty-log sample into the trip latch once the stored sample
+// is at least this old. The value sits midway between the latch's 45-minute
+// minimum spacing (vulnerability.NVDBaselineTripMinSampleSpacing) and the
+// 60-minute mark, 7m30s clear of both, because the plan tick that evaluates
+// it lands on a 30-minute deploy-side schedule (eshu-hq/eshu#12008):
+//
+//   - At the second tick after a sample (60m±jitter) the threshold is
+//     already crossed, so realized spacings stay ~60m, inside the latch's
+//     90-minute freshness gap. The previous one-hour threshold sat exactly
+//     on that tick: a tick a few milliseconds early read as not due, the
+//     sample slipped to the third tick, and the 90m±ε spacing folded as a
+//     missed hour, resetting the quiet and pace streaks.
+//   - A faster tick cadence still cannot produce a spacing under the
+//     45-minute minimum, so no folded sample is discarded as too_soon; the
+//     7m30s margin absorbs stamp jitter and probe lag on either side.
+//
+// One probe lands about once an hour, as before.
+const nvdBaselineTripSampleInterval = 52*time.Minute + 30*time.Second
 
 // nvdBaselineDrainLoadSpan names the span around the per-tick drain load,
 // the duration signal the planner-slice ruling requires next to the timeout
@@ -71,10 +86,10 @@ type NVDBaselineStoredPlan struct {
 	InFlight           bool
 }
 
-// NVDBaselineTripSampler is the coordinator's port for the hourly winners
+// NVDBaselineTripSampler is the coordinator's port for the winners
 // dirty-log probe the trip latch folds. It holds no state and performs no
-// writes: the service samples it hourly and folds the samples through its
-// own trip latch.
+// writes: the service samples it when a sample is due and folds the
+// samples through its own trip latch.
 type NVDBaselineTripSampler interface {
 	SampleNVDBaselineTrip(ctx context.Context, now time.Time) (NVDBaselineTripSample, error)
 }
@@ -233,7 +248,7 @@ func (m *NVDBaselineTickMemory) etaSeconds(runID string, now time.Time, remainin
 // loadNVDBaselinePlanInputs maps live NVD baseline state onto the planner's
 // NVDBaseline* request fields (eshu-hq/eshu#10746): the validated
 // derivation, the stored checkpoints, the per-year in-flight verdicts and
-// last-planned times from the plan rows, the trip latch (sampled hourly),
+// last-planned times from the plan rows, the trip latch (sampled when due),
 // and the per-year drain states. It is the one loader both planning sites
 // (the in-tree instance and the component activation) use.
 //
@@ -305,8 +320,8 @@ func (s Service) loadNVDBaselinePlanInputs(ctx context.Context, configDoc, insta
 }
 
 // loadNVDBaselineTrip reads the run's trip latch and samples it when the
-// stored sample is older than an hour (or missing, or stamped ahead of the
-// clock). A sample folds through the guarded write; an applied sample
+// stored sample is due (at least nvdBaselineTripSampleInterval old, or
+// missing, or stamped ahead of the clock). A sample folds through the guarded write; an applied sample
 // re-loads for the planning value. Every failure warns and fails closed:
 // an unreadable latch keeps the load's open verdict, a refused sample or a
 // re-load failure zeroes the trip so the lane holds as unloaded.
@@ -349,10 +364,10 @@ func (s Service) loadNVDBaselineTrip(ctx context.Context, instanceID, runID stri
 	return fresh
 }
 
-// nvdBaselineTripSampleDue reports whether the latch needs a new hourly
-// sample: no loaded latch, a sample older than the hourly interval, or a
-// stored sample stamped ahead of the clock (which the fold refuses loudly
-// instead of trusting).
+// nvdBaselineTripSampleDue reports whether the latch needs a new sample:
+// no loaded latch, a sample at least nvdBaselineTripSampleInterval old, or
+// a stored sample stamped ahead of the clock (which the fold refuses
+// loudly instead of trusting).
 func nvdBaselineTripSampleDue(load vulnerability.NVDBaselineTripLoad, now time.Time) bool {
 	if load.Outcome != vulnerability.NVDBaselineTripLatchLoaded {
 		return true
@@ -364,12 +379,12 @@ func nvdBaselineTripSampleDue(load vulnerability.NVDBaselineTripLoad, now time.T
 	return now.Sub(sampled) >= nvdBaselineTripSampleInterval
 }
 
-// sampleNVDBaselineTrip reads one hourly dirty-log sample for the trip
-// latch. A missing sampler fails loudly: sampling nothing would read as a
-// quiet hour.
+// sampleNVDBaselineTrip reads one dirty-log sample for the trip latch. A
+// missing sampler fails loudly: sampling nothing would read as a quiet
+// hour.
 func (s Service) sampleNVDBaselineTrip(ctx context.Context, now time.Time) (NVDBaselineTripSample, error) {
 	if s.NVDBaselineTripSampler == nil {
-		return NVDBaselineTripSample{}, fmt.Errorf("nvd baseline trip sampler is required for the hourly trip sample")
+		return NVDBaselineTripSample{}, fmt.Errorf("nvd baseline trip sampler is required for the trip sample")
 	}
 	return s.NVDBaselineTripSampler.SampleNVDBaselineTrip(ctx, now)
 }
