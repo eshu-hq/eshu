@@ -181,9 +181,16 @@ func Branches() []Branch {
 // ProtectedStaticBranches omits target scopes and advisory kinds from legacy
 // expansion. Protected advisory receipts are loaded separately in the same
 // snapshot. The predicates are inside candidate, before suppression LIMIT.
+// file_repo_id uses a recursive loose index scan over active_pairs rather than
+// the candidate CTE, so it excludes derived scopes inside active_pairs instead
+// of rewriting the repos CTE WHERE clause (#11990).
 func ProtectedStaticBranches() []Branch {
 	branches := Branches()
 	for i := range branches {
+		if branches[i].Name == "file_repo_id" {
+			branches[i] = fileRepoID(true)
+			continue
+		}
 		branches[i].SQL = strings.Replace(branches[i].SQL, "    WHERE ", `    WHERE fact.scope_id NOT LIKE 'image://derived/%'
       AND fact.fact_kind NOT IN ('vulnerability.cve', 'vulnerability.affected_package',
                                  'vulnerability.affected_product', 'vulnerability.epss_score',
@@ -253,7 +260,7 @@ func probeBranches() []Branch {
 		withEquivalentAnchors(fullFilter("service_catalog_correlation", IndexServiceCatalogEntity, KindServiceCatalog),
 			IndexServiceCatalogRepository, IndexServiceCatalogService, IndexServiceCatalogOwner, IndexServiceCatalogWorkload,
 			IndexServiceCatalogCandidateRepository),
-		fileRepoID(),
+		fileRepoID(false),
 		// The JS/TS index carries (scope_id, generation_id) after repo_id and
 		// holds only JS/TS file rows, so the resolved-scope probe scans it
 		// without a heap fetch per non-JS/TS file (ruling 2.2; the fixture
@@ -291,9 +298,79 @@ func scopeProbe(name, anchor string, scopes, generations Param, kinds []string, 
 	}
 }
 
-func fileRepoID() Branch {
+// fileRepoID resolves JS/TS file facts for FileRepositoryIDs via a recursive
+// loose index scan plus active-generation 3-column index probe over
+// fact_records_jsts_reachability_repo_file_idx (#11990). Probing on
+// payload->>'repo_id' alone walks every retained superseded generation per
+// repository; the recursive step discovers the distinct scope_ids per repo_id
+// in O(scopes) index-only hops, resolves each scope's single active generation
+// via primary-key lookups, and probes the index on all three leading columns
+// ((payload->>'repo_id'), scope_id, generation_id).
+func fileRepoID(protected bool) Branch {
 	b := newBinder()
-	sql := anchored(kindAnchor([]string{KindFile}, JSTSLanguagePredicate, "fact.payload->>'repo_id' = ANY("+b.list(FileRepositoryIDs)+")"))
+	derivedFilter := ""
+	if protected {
+		derivedFilter = "\n          AND scope.scope_id NOT LIKE 'image://derived/%'"
+	}
+	sql := "WITH RECURSIVE repos(repo_id) AS MATERIALIZED (\n" +
+		"    SELECT DISTINCT r\n" +
+		"    FROM unnest(" + b.list(FileRepositoryIDs) + ") AS t(r)\n" +
+		"    WHERE r IS NOT NULL\n" +
+		"),\n" +
+		"repo_scopes(repo_id, scope_id) AS (\n" +
+		"    SELECT r.repo_id, first_scope.scope_id\n" +
+		"    FROM repos AS r\n" +
+		"    CROSS JOIN LATERAL (\n" +
+		"        SELECT fact.scope_id\n" +
+		"        FROM fact_records AS fact\n" +
+		"        WHERE fact.fact_kind = 'file'\n" +
+		"          AND fact.is_tombstone = FALSE\n" +
+		"          AND " + JSTSLanguagePredicate + "\n" +
+		"          AND fact.payload->>'repo_id' = r.repo_id\n" +
+		"        ORDER BY fact.scope_id ASC LIMIT 1\n" +
+		"    ) AS first_scope\n" +
+		"    UNION ALL\n" +
+		"    SELECT rs.repo_id, next_scope.scope_id\n" +
+		"    FROM repo_scopes AS rs\n" +
+		"    CROSS JOIN LATERAL (\n" +
+		"        SELECT fact.scope_id\n" +
+		"        FROM fact_records AS fact\n" +
+		"        WHERE fact.fact_kind = 'file'\n" +
+		"          AND fact.is_tombstone = FALSE\n" +
+		"          AND " + JSTSLanguagePredicate + "\n" +
+		"          AND fact.payload->>'repo_id' = rs.repo_id\n" +
+		"          AND fact.scope_id > rs.scope_id\n" +
+		"        ORDER BY fact.scope_id ASC LIMIT 1\n" +
+		"    ) AS next_scope\n" +
+		"),\n" +
+		"active_pairs AS MATERIALIZED (\n" +
+		"    SELECT rs.repo_id, active_scope.scope_id, active_scope.active_generation_id\n" +
+		"    FROM repo_scopes AS rs\n" +
+		"    CROSS JOIN LATERAL (\n" +
+		"        SELECT scope.scope_id, scope.active_generation_id\n" +
+		"        FROM ingestion_scopes AS scope\n" +
+		"        JOIN scope_generations AS generation\n" +
+		"          ON generation.scope_id = scope.scope_id\n" +
+		"         AND generation.generation_id = scope.active_generation_id\n" +
+		"        WHERE scope.scope_id = rs.scope_id" + derivedFilter + "\n" +
+		"          AND scope.active_generation_id IS NOT NULL\n" +
+		"          AND generation.status = 'active'\n" +
+		"        OFFSET 0\n" +
+		"    ) AS active_scope\n" +
+		")\n" +
+		"SELECT fact.fact_id, fact.fact_kind\n" +
+		"FROM active_pairs AS ap\n" +
+		"CROSS JOIN LATERAL (\n" +
+		"    SELECT fact.fact_id, fact.fact_kind\n" +
+		"    FROM fact_records AS fact\n" +
+		"    WHERE fact.fact_kind = 'file'\n" +
+		"      AND fact.is_tombstone = FALSE\n" +
+		"      AND " + JSTSLanguagePredicate + "\n" +
+		"      AND fact.payload->>'repo_id' = ap.repo_id\n" +
+		"      AND fact.scope_id = ap.scope_id\n" +
+		"      AND fact.generation_id = ap.active_generation_id\n" +
+		"    OFFSET 0\n" +
+		") AS fact"
 	return Branch{
 		Name: "file_repo_id", Shape: ShapeKeyProbe, Kinds: []string{KindFile}, ProbeKey: "repo_id",
 		Anchor: IndexJSTSReachabilityRepoFile, SQL: sql, Params: b.order, RunWhen: []Param{FileRepositoryIDs},
