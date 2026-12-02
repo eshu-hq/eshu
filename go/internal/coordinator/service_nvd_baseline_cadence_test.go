@@ -12,8 +12,9 @@ import (
 )
 
 // tickStampedTripSampler stamps each sample at the tick time the service
-// passes in, the way the production sampler stamps from the database clock
-// read on the same tick, and always reports a quiet hour.
+// passes in, mirroring how the production sampler stamps the coordinator
+// now it receives (At=now in SampleNVDBaselineTrip), and always reports a
+// quiet hour.
 type tickStampedTripSampler struct {
 	calls int
 }

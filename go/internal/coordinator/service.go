@@ -187,7 +187,7 @@ type Service struct {
 	// NVDBaselineTripSampler probes the winners dirty log for the hourly
 	// baseline trip-line sample (eshu-hq/eshu#10746). It is required only
 	// when an instance enables derive_nvd_baseline and the stored sample
-	// is older than an hour.
+	// is due (at least nvdBaselineTripSampleInterval old).
 	NVDBaselineTripSampler NVDBaselineTripSampler
 	// NVDBaselineInstruments receives the #10746 service-side baseline
 	// signals: the hourly trip transition and dirty gauges, the ETA and

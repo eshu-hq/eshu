@@ -73,7 +73,7 @@ the fold in `go/internal/coordinator/vulnerability/nvd_baseline_trip_latch.go`
   hour, resetting the streaks. At 52m30s the second 30-minute tick always
   crosses the threshold, so realized spacings stay ~60m inside
   [45m, 90m); a faster tick cadence still cannot produce a spacing under
-  the 45-minute minimum, so no fold is discarded as too soon. The latch
+  the 45-minute minimum, so no fold on the due path is discarded as too soon. The latch
   thresholds above (45m, 90m) are unchanged.
 - Who owns the hourly loop. The coordinator process that plans baseline
   chunks (the vulnerability-intelligence scheduler lane, wired by #10746)

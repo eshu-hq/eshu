@@ -18,8 +18,10 @@ import (
 // folds a new dirty-log sample into the trip latch once the stored sample
 // is at least this old. The value sits midway between the latch's 45-minute
 // minimum spacing (vulnerability.NVDBaselineTripMinSampleSpacing) and the
-// 60-minute mark, 7m30s clear of both, because the plan tick that evaluates
-// it lands on a 30-minute deploy-side schedule (eshu-hq/eshu#12008):
+// 60-minute mark, 7m30s clear of both, because the QA deploy-side plan tick
+// that evaluates it lands on a 30-minute schedule (eshu-hq/eshu#12008;
+// this repo defines no 30-minute schedule, its default reconcile tick is
+// 30s):
 //
 //   - At the second tick after a sample (60m±jitter) the threshold is
 //     already crossed, so realized spacings stay ~60m, inside the latch's
