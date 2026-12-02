@@ -17,6 +17,9 @@ import (
 //   - Arm 1: the exact canonical git repository scope
 //     (scope.GitRepositoryScopePrefix || $1) via ingestion_scopes_pkey,
 //     naturally excluding branch-pinned repository_ref ("@<ref>") scopes.
+//     A repository must have its canonical scope row (or an unprefixed Arm 2
+//     scope) to resolve; branch-only snapshots without a canonical scope
+//     intentionally return no row rather than resolving a branch ref as canonical.
 //   - Arm 2: non-prefixed, non-vulnerability_intelligence scopes (handling
 //     synthetic or legacy scopes whose scope_id does not carry the git prefix,
 //     including empty or NULL scope_kind via IS DISTINCT FROM).

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
@@ -410,19 +411,17 @@ func (tx *proofDomainTx) Rollback() error { return nil }
 // isProofLatestRelationshipFactQuery matches the latest-generation
 // content/file/relationship fact reads served by proofLatestRelationshipFactRows,
 // covering both the #11986 scope-bounded LATERAL statements and any remaining
-// LatestGenerationCTE-based queries.
+// LatestGenerationCTE-based queries. Routing on stable query-structure tokens
+// rather than exact full-text equality avoids silently falling through to the
+// generic FROM fact_records fallback if whitespace or projection formatting shifts.
 func isProofLatestRelationshipFactQuery(query string) bool {
-	switch query {
-	case backfill.ListOnboardedRepoScopedRelationshipFactRecordsQuery,
-		backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
-		backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery,
-		backfill.ListArgoCDGeneratorConfigFactRecordsQuery,
-		backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
-		backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery:
+	if strings.Contains(query, "WITH latest_generations AS") {
 		return true
-	default:
-		return strings.Contains(query, "WITH latest_generations AS")
 	}
+	return strings.Contains(query, "fact_records AS fact") &&
+		strings.Contains(query, "JOIN LATERAL (") &&
+		strings.Contains(query, "latest_gen.generation_id") &&
+		!strings.Contains(query, "fact_kind = 'repository'")
 }
 
 // isFakeTxDefaultLatestGenerationQuery matches the latest-generation read
@@ -440,5 +439,32 @@ func isFakeTxDefaultLatestGenerationQuery(query string) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+func TestProofLatestRelationshipFactQueryRouting(t *testing.T) {
+	t.Parallel()
+	for name, query := range map[string]string{
+		"anchor_unpaged":  backfill.ListOnboardedRepoScopedRelationshipFactRecordsQuery,
+		"anchor_first":    backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
+		"anchor_cursor":   backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery,
+		"argocd_unpaged":  backfill.ListArgoCDGeneratorConfigFactRecordsQuery,
+		"argocd_first":    backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
+		"argocd_cursor":   backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
+		"whitespace_edit": "\n" + backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery + "  \n",
+	} {
+		if !isProofLatestRelationshipFactQuery(query) {
+			t.Fatalf("%s must route to isProofLatestRelationshipFactQuery", name)
+		}
+	}
+	for name, query := range map[string]string{
+		"repo_resolver":  resolveRepoActiveGenerationsQuery,
+		"repo_freshness": repositoryFreshnessResolveQuery,
+		"generic_fact":   "SELECT fact_id FROM fact_records WHERE scope_id = $1 AND generation_id = $2",
+		"active_repo":    listActiveRepositoryFactsQuery,
+	} {
+		if isProofLatestRelationshipFactQuery(query) {
+			t.Fatalf("%s must not route to isProofLatestRelationshipFactQuery", name)
+		}
 	}
 }
