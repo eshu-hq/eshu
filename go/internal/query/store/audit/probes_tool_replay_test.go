@@ -401,6 +401,71 @@ func shapeBlockedCapabilities(t *testing.T, declared map[string][]string) map[st
 	return replayBlockedCapabilities(declared, toolReplays(t, partial), toolReplayExemptions)
 }
 
+// replayGapCeiling pins the replay gap: the store-probed capabilities with no
+// handler probe, whose tool request shapes the replay does not audit. The list
+// may only shrink: a new handler probe fails the ceiling until it is lowered
+// to match. Raising the ceiling is a code edit that only review catches.
+const replayGapCeiling = 35
+
+// replayGapCapabilities pins the gap: the exact outOfScope keys of
+// replayedCapabilities, so a new store-probed capability without a handler
+// probe fails here instead of slipping into the unaudited set unnoticed.
+var replayGapCapabilities = []string{
+	"admission_decisions.list",
+	"audit.events.list", "audit.summary.read",
+	"aws_runtime_drift.findings.list", "cloud_runtime_drift.readback.list",
+	"code_flow.cfg_summary", "code_flow.pdg_summary",
+	"code_flow.reaching_def", "code_flow.taint_path",
+	"documentation_evidence_packet.freshness", "documentation_evidence_packet.read",
+	"documentation_findings.aggregate",
+	"freshness.generation_lifecycle",
+	"kubernetes.correlations.list", "observability.coverage.correlations.list",
+	"operator.changed_since_poisoned_links.list", "operator.dead_letters.list",
+	"operator.decision_evidence.list", "operator.decisions.list",
+	"operator.reducer_input_invalid_facts.list", "operator.replay_events.list",
+	"operator.work_items.list",
+	"reachability.csharp.value_flow", "reachability.go.govulncheck",
+	"reachability.java.value_flow", "reachability.javascript.value_flow",
+	"reachability.jvm.bounded", "reachability.python.value_flow",
+	"reachability.typescript.value_flow",
+	"replatforming.ownership.candidates", "replatforming.plan.readiness",
+	"replatforming.rollups.readiness", "replatforming.selector_inventory",
+	"terraform_config_state_drift.findings.list", "work_item.evidence.list",
+}
+
+// TestReplayGapInventory keeps the replay gap pinned and shrink-only. It runs
+// the CheckWaivers ratchet over the store-probed capabilities (replayed or
+// pinned, nothing else, no duplicates, length at the ceiling) and asserts the
+// pinned list still equals the replay's out-of-scope set.
+func TestReplayGapInventory(t *testing.T) {
+	var required []string
+	seen := map[string]bool{}
+	for _, p := range probes() {
+		if !seen[p.capability] {
+			seen[p.capability] = true
+			required = append(required, p.capability)
+		}
+	}
+	covered, outOfScope := replayedCapabilities()
+	var coveredList []string
+	for capability := range covered {
+		coveredList = append(coveredList, capability)
+	}
+	for _, problem := range audit.CheckWaivers("replay-gap capability", required, coveredList, replayGapCapabilities, replayGapCeiling) {
+		t.Error(problem)
+	}
+	var actual []string
+	for capability := range outOfScope {
+		actual = append(actual, capability)
+	}
+	sort.Strings(actual)
+	want := append([]string(nil), replayGapCapabilities...)
+	sort.Strings(want)
+	if strings.Join(actual, "\n") != strings.Join(want, "\n") {
+		t.Errorf("replay gap drifted: got %v, want %v", actual, want)
+	}
+}
+
 // replayBlockedCapabilities returns the capabilities whose replays fail the
 // replay rule against their declaration and their own exemptions. The rule is
 // judged over all of one capability's replays together, as the honesty test
