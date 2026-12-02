@@ -79,6 +79,8 @@ var relationShapes = []columnShape{
 	{Schema: "public", Relation: "content_files", Column: "line_count", Type: "pg_catalog.int4"},
 	{Schema: "public", Relation: "content_files", Column: "relative_path", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "content_files", Column: "repo_id", Type: "pg_catalog.text"},
+	{Schema: "public", Relation: "content_substring_index_state", Column: "singleton", Type: "pg_catalog.bool"},
+	{Schema: "public", Relation: "content_substring_index_state", Column: "state", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "crossplane_satisfied_by_redrive_state", Column: "xrd_scope_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "crossplane_satisfied_by_redrive_target_ledger", Column: "target_scope_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "eshu_schema_migrations", Column: "checksum_sha256", Type: "pg_catalog.text"},

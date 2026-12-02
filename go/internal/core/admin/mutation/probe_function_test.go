@@ -190,15 +190,29 @@ func secretReadManifest() []mutation.Grant {
 	}
 }
 
+// substringStateRow is the SELECT row eshu_require_content_substring_indexes_ready()
+// needs as invoker: the gate (migration 057) reads state WHERE singleton from
+// content_substring_index_state, so the v0.7.0 code content read manifest
+// carries exactly the exercised columns, singleton first to stay sorted.
+func substringStateRow() mutation.Grant {
+	return mutation.Grant{
+		Kind: mutation.ObjectTable, Schema: "public", Table: "content_substring_index_state",
+		Privilege: mutation.PrivilegeSelect, Columns: []string{"singleton", "state"},
+	}
+}
+
 // TestProbeSchemaAcceptsContentReaderManifests proves the probe takes the
 // two content reader manifests as input: every column has a shape and the
 // function row validates, so the call gets past input checking and fails
-// only on the unreachable database.
+// only on the unreachable database. The substring state case mirrors the
+// v0.7.0 code content read manifest, which adds the readiness gate's
+// EXECUTE row and its SELECT row to the investigation reader.
 func TestProbeSchemaAcceptsContentReaderManifests(t *testing.T) {
 	t.Parallel()
 	for name, manifest := range map[string][]mutation.Grant{
-		"content investigation reader": contentReadManifest(),
-		"hardcoded secret reader":      secretReadManifest(),
+		"content investigation reader":             contentReadManifest(),
+		"hardcoded secret reader":                  secretReadManifest(),
+		"code content reader with substring state": append(contentReadManifest(), substringStateRow()),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
