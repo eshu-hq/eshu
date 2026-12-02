@@ -177,6 +177,23 @@ func TestCensusGateCommaChasedProseStaysOut(t *testing.T) {
 	}
 }
 
+// TestCensusGateNonFirstCommaItemStaysSilent pins the admission boundary:
+// a gate-passing literal whose only store-bearing relation sits in a
+// non-first comma position yields no store and no unresolved entry, because
+// admission sees only the immediate FROM/JOIN item. Here the immediate item
+// is the structural ingestion_scopes table, so the fact_records read in
+// second position never admits the literal. This is the silent counterpart
+// of the comma-list case in TestCensusGateFormatVerbsAndCommaAttribute,
+// where the store-bearing relation leads and both tokens attribute.
+func TestCensusGateNonFirstCommaItemStaysSilent(t *testing.T) {
+	used := censusFixture(t,
+		"const q = `SELECT f.payload FROM ingestion_scopes s, fact_records f WHERE f.fact_kind = 'reducer_x'`",
+		fixtureKnown())
+	if len(used.Stores) != 0 || len(used.Unresolved) != 0 {
+		t.Errorf("non-first comma item produced stores=%v unresolved=%v, want neither", storeTokens(used), used.Unresolved)
+	}
+}
+
 // TestKnownRelationsIgnoresCommentAndTemplateProse pins the schema scan:
 // CREATE TABLE words inside comments and a templated (%s) table name mint
 // no relation; only a real CREATE statement does.

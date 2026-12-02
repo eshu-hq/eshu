@@ -183,7 +183,12 @@ waiver line.
   store-bearing relation as a `FROM` or `JOIN` item lands in `Unresolved`
   instead of being skipped, so a new fragment shape fails loudly until the
   gate learns it; a gate-failing literal whose only known relation is a
-  non-first `FROM`-list item escapes that net (#11960).
+  non-first `FROM`-list item escapes that net (#11960). A gate-passing
+  literal has the mirror blind spot: admission sees only the immediate
+  `FROM`/`JOIN` item, so when that item names no store-bearing relation (a
+  structural table such as `ingestion_scopes`), a store-bearing relation in
+  a non-first comma position (e.g. `FROM ingestion_scopes s, fact_records f`)
+  never admits the literal, yielding no store and no `Unresolved` entry.
 
 ## What the audit claims
 
