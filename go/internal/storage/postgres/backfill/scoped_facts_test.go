@@ -109,8 +109,9 @@ func TestScopedRelationshipFactQueryShape(t *testing.T) {
 	for _, want := range []string{
 		"fact.fact_kind IN ('content', 'file', 'gcp_cloud_relationship')",
 		"lower(fact.payload::text) LIKE ANY($1)",
-		"latest_generations",
-		"latest.generation_id IS NOT NULL",
+		"JOIN ingestion_scopes AS scope",
+		"JOIN LATERAL (",
+		"COALESCE(scope.active_generation_id, latest_gen.generation_id) = fact.generation_id",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("scoped query missing %q", want)
@@ -129,8 +130,11 @@ func TestScopedRelationshipFactQueryPreservesDirectGINJoin(t *testing.T) {
 		if strings.Contains(query, "relationship_latest_generations") {
 			t.Fatalf("anchor-scoped %s query must not wrap latest_generations in relationship_latest_generations (causes generic-plan GIN abandonment):\n%s", name, query)
 		}
-		if !strings.Contains(query, "FROM fact_records AS fact\nJOIN latest_generations AS latest") {
-			t.Fatalf("anchor-scoped %s query missing direct fact_records JOIN latest_generations:\n%s", name, query)
+		if strings.Contains(query, "DISTINCT ON (generation.scope_id)") {
+			t.Fatalf("anchor-scoped %s query must not scan scope_generations with DISTINCT ON (generation.scope_id):\n%s", name, query)
+		}
+		if !strings.Contains(query, "FROM fact_records AS fact\nJOIN ingestion_scopes AS scope") {
+			t.Fatalf("anchor-scoped %s query missing direct fact_records JOIN ingestion_scopes:\n%s", name, query)
 		}
 	}
 }

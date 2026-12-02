@@ -35,7 +35,27 @@ import (
 // its first publication and keeps that order. If a future path ever writes
 // memos for non-active generations, this ordering argument must be
 // revisited.
-const CatalogBaselineQuery = backfill.LatestGenerationCTE + `,
+const CatalogBaselineQuery = `WITH memo_latest_generations AS (
+    SELECT
+        scope.scope_id,
+        COALESCE(
+            scope.active_generation_id,
+            latest_gen.generation_id
+        ) AS generation_id
+    FROM (
+        SELECT DISTINCT scope_id
+        FROM deferred_backfill_partition_memo
+    ) AS memo_scopes
+    JOIN ingestion_scopes AS scope
+      ON scope.scope_id = memo_scopes.scope_id
+    JOIN LATERAL (
+        SELECT generation.generation_id
+        FROM scope_generations AS generation
+        WHERE generation.scope_id = scope.scope_id
+        ORDER BY generation.ingested_at DESC, generation.generation_id DESC
+        LIMIT 1
+    ) AS latest_gen ON TRUE
+),
 owed_latest_memo AS (
     SELECT DISTINCT ON (memo.scope_id)
         memo.scope_id,
@@ -48,7 +68,7 @@ SELECT
     EXISTS (
         SELECT 1
         FROM deferred_backfill_partition_memo AS memo
-        JOIN latest_generations AS latest
+        JOIN memo_latest_generations AS latest
           ON latest.scope_id = memo.scope_id
          AND latest.generation_id = memo.generation_id
     ) OR EXISTS (
@@ -57,7 +77,7 @@ SELECT
     EXISTS (
         SELECT 1
         FROM deferred_backfill_partition_memo AS memo
-        JOIN latest_generations AS latest
+        JOIN memo_latest_generations AS latest
           ON latest.scope_id = memo.scope_id
          AND latest.generation_id = memo.generation_id
         WHERE memo.catalog_fingerprint <> $1

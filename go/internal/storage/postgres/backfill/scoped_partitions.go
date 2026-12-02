@@ -52,8 +52,8 @@ const excludedNonRelationshipScopeKindsSQL = "" +
 	"'" + string(scope.KindVulnerabilityIntelligence) + "'"
 
 // ActiveScopeGenerationPartitionsQuery lists every relationship-eligible
-// (scope_id, generation_id) the shared LatestGenerationCTE resolves as the
-// latest generation for its scope. The deferred relationship backfill's
+// (scope_id, generation_id) matching the COALESCE(active_generation_id, newest
+// scope_generations row) contract. The deferred relationship backfill's
 // per-scope fact load (issue #3710) partitions on this set rather than on
 // ActiveRepositoryGenerationsQuery: the latter filters fact_kind =
 // 'repository', so it covers only git scopes and silently omits cloud scopes
@@ -61,19 +61,25 @@ const excludedNonRelationshipScopeKindsSQL = "" +
 // that carry gcp_cloud_relationship facts but no repository fact. Keying on
 // the (scope_id, generation_id) PAIR also avoids repo_id collapse.
 //
-// Non-relationship scope kinds (excludedNonRelationshipScopeKindsSQL, chiefly
-// vulnerability_intelligence) are excluded via (scope.scope_kind NOT IN (...) OR
-// scope.scope_kind IS NULL) so fact_load does not fire tens of thousands of
-// zero-row per-partition queries against scopes that can never hold content,
-// file, or gcp_cloud_relationship facts (issue #11830).
-const ActiveScopeGenerationPartitionsQuery = LatestGenerationCTE + `
-SELECT latest.scope_id, latest.generation_id
-FROM latest_generations AS latest
-LEFT JOIN ingestion_scopes AS scope
-  ON scope.scope_id = latest.scope_id
-WHERE latest.generation_id IS NOT NULL
-  AND (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
-ORDER BY latest.scope_id, latest.generation_id
+// Driving from ingestion_scopes filtered by (scope.scope_kind NOT IN (...) OR
+// scope.scope_kind IS NULL) and probing scope_generations_scope_latest_lookup_idx
+// through a single-row LATERAL lookup (issues #11830, #11986) drops >95% of
+// fleet scopes (chiefly vulnerability_intelligence and repository_ref) before
+// touching scope_generations.
+const ActiveScopeGenerationPartitionsQuery = `SELECT
+    scope.scope_id,
+    COALESCE(scope.active_generation_id, latest_gen.generation_id) AS generation_id
+FROM ingestion_scopes AS scope
+JOIN LATERAL (
+    SELECT generation.generation_id
+    FROM scope_generations AS generation
+    WHERE generation.scope_id = scope.scope_id
+    ORDER BY generation.ingested_at DESC, generation.generation_id DESC
+    LIMIT 1
+) AS latest_gen ON TRUE
+WHERE (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
+  AND COALESCE(scope.active_generation_id, latest_gen.generation_id) IS NOT NULL
+ORDER BY scope.scope_id, generation_id
 `
 
 // LoadActiveScopeGenerationPartitions returns the (scope_id, generation_id)
