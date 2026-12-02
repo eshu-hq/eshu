@@ -11,8 +11,9 @@ import (
 // CodeGraphDeps carries the narrow dependency surface the four G-a code
 // graph route mounts need: the graph backend selector plus the graph,
 // content, and profile context the shared CodeHandler threads through them.
-// The field order and types match the CodeHandler prefix exactly
-// (GraphBackend, Neo4j, Content, Profile). The shape is a uniform superset:
+// The field order and types follow the CodeHandler's own order for these four fields
+// (GraphBackend, Neo4j, Content, Profile), skipping CodeFlow, which none of
+// the four routes reads. The shape is a uniform superset:
 // the backend selector is read only by call-chain and compare, and Content
 // is read only by call-chain, compare, and metrics — both fields are inert
 // (forwarded unread) on route-callers, and the selector is inert on metrics
