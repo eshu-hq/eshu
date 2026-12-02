@@ -70,5 +70,6 @@
 // literal or comment, and a write clause sent through the read-only port. The
 // census is a package-union floor and cannot attribute a read to one
 // capability; see "Why the package-union floor is sufficient" in README.md
-// for why that floor holds and which sibling-masking residual it accepts.
+// for why that floor holds and which residuals it accepts (sibling masking
+// and the non-first FROM-list-item admission escape).
 package audit

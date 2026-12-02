@@ -116,14 +116,15 @@ waiver line.
 For the packages the census covers, every read the probes drive is also
 checked per capability: the store probes compare one capability's statements
 to its own declaration, and the handler probes and tool replay do the same
-for every request shape they drive. The union floor only needs to catch what
-no probe drives: a package literal that reads a store none of its owner
-capabilities declare. That keeps the floor sufficient for the remaining
-packages even though it cannot attribute a literal to one capability.
+for every request shape they drive. The union floor catches what no probe drives: a package literal that reads
+a store none of its owner capabilities declare. That keeps the floor
+sufficient for the remaining packages even though it cannot attribute a
+literal to one capability.
 
-The named residual risk is sibling masking inside one package union:
-capability B reads a store that only sibling capability A declares, and the
-union comparison passes. Two mitigations bound it. The replay-gap inventory
+Two accepted residuals bound what the floor itself cannot see. The first is
+sibling masking inside one package union: capability B reads a store that
+only sibling capability A declares, and the union comparison passes. Two
+mitigations bound it. The replay-gap inventory
 (`replayGapCeiling` in `probes_tool_replay_test.go`) pins the 35
 store-probed capabilities with no handler probe and may only shrink, so the
 set of capabilities without per-capability request-shape auditing burns down
@@ -132,6 +133,13 @@ instead of growing. And the seeded sibling-masking pair
 read served by two siblings, only one of which declares it — and shows the
 union floor passing while the per-capability inventory check flags the
 undeclared sibling.
+
+The second is the non-first `FROM`-list-item admission escape: a census
+fragment whose only store-bearing relation sits in a non-first comma
+position yields no store and no `Unresolved` entry, so the floor never sees
+it (see "Limits the classifier states"; #11960 tracks the fix). The 35
+replay-gap capabilities are separate open #10880 acceptance criterion 1
+work, not a residual the floor accepts (see "Not covered").
 
 ## Limits the classifier states
 
