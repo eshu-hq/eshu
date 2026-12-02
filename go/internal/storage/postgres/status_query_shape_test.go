@@ -309,14 +309,23 @@ func validateGenerationTransitionsQueryShape(query string) error {
 		"OR generation.superseded_at IS NOT NULL",
 		"COALESCE(generation.superseded_at, generation.activated_at, generation.ingested_at, generation.observed_at) AS transition_at",
 		"ORDER BY COALESCE(generation.superseded_at, generation.activated_at, generation.ingested_at, generation.observed_at) DESC,",
-		"LIMIT 5",
 	} {
 		if !strings.Contains(cteBody, want) {
 			return fmt.Errorf("top_generations CTE missing %q", want)
 		}
 	}
+	trimmedCTE := strings.TrimSpace(cteBody)
+	if !strings.HasSuffix(trimmedCTE, "\n  LIMIT 5") && !strings.HasSuffix(trimmedCTE, " LIMIT 5") {
+		return fmt.Errorf("top_generations CTE must terminate with exact LIMIT 5")
+	}
+	if strings.Count(trimmedCTE, "LIMIT") != 1 || strings.Contains(trimmedCTE, "OFFSET") {
+		return fmt.Errorf("top_generations CTE must contain exactly one LIMIT 5 and no OFFSET")
+	}
 	if strings.Contains(outerBody, "WHERE") {
 		return fmt.Errorf("outer query must not re-apply WHERE outside top_generations CTE")
+	}
+	if strings.Contains(outerBody, "LIMIT") || strings.Contains(outerBody, "OFFSET") {
+		return fmt.Errorf("outer query must not add LIMIT or OFFSET outside top_generations CTE")
 	}
 	for _, want := range []string{
 		"FROM top_generations AS generation",
@@ -365,6 +374,18 @@ func TestGenerationTransitionsQueryMaterializesTopGenerationsBeforeScopeJoin(t *
 		{
 			name:  "wrong_limit",
 			query: strings.Replace(generationTransitionsQuery, "LIMIT 5", "LIMIT 6", 1),
+		},
+		{
+			name:  "limit_50",
+			query: strings.Replace(generationTransitionsQuery, "LIMIT 5", "LIMIT 50", 1),
+		},
+		{
+			name:  "limit_offset",
+			query: strings.Replace(generationTransitionsQuery, "LIMIT 5", "LIMIT 5 OFFSET 3", 1),
+		},
+		{
+			name:  "outer_limit",
+			query: generationTransitionsQuery + "\nLIMIT 3",
 		},
 	}
 	for _, mutant := range mutants {
