@@ -99,6 +99,8 @@ func (s *Service) StartGitHubLogin(ctx context.Context, req StartRequest) (Start
 		UpdatedAt:        now,
 	}
 	if err := s.stateStore.CreateState(ctx, record); err != nil {
+		slog.WarnContext(ctx, "github login unavailable: persist state failed",
+			"branch", "persist_state", "provider_config_id", provider.ProviderConfigID, "reason", "persist_state_failed")
 		return StartResponse{}, fmt.Errorf("%w: persist state", ErrGitHubLoginUnavailable)
 	}
 	connector, err := s.connector(ctx, provider)
@@ -277,6 +279,8 @@ func (s *Service) provider(ctx context.Context, providerConfigID, tenantID, work
 			if errors.Is(err, ErrGitHubLoginInvalidRequest) {
 				return ProviderConfig{}, fmt.Errorf("resolve db provider: %w", err)
 			}
+			slog.WarnContext(ctx, "github login unavailable: resolve db provider failed",
+				"branch", "resolve_db_provider", "provider_config_id", providerConfigID, "reason", "resolve_db_provider_failed")
 			return ProviderConfig{}, fmt.Errorf("%w: resolve db provider", ErrGitHubLoginUnavailable)
 		}
 		if found {
@@ -299,6 +303,8 @@ func (s *Service) ready() error {
 func (s *Service) connector(ctx context.Context, provider ProviderConfig) (Connector, error) {
 	connector, err := s.connectorFactory(ctx, provider)
 	if err != nil {
+		slog.WarnContext(ctx, "github login unavailable: connect provider failed",
+			"branch", "connect_provider", "provider_config_id", provider.ProviderConfigID, "reason", "connect_provider_failed")
 		return nil, fmt.Errorf("%w: connect provider", ErrGitHubLoginUnavailable)
 	}
 	return connector, nil
