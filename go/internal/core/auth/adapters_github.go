@@ -208,11 +208,17 @@ func newCorePostgresGitHubStoreAdapter(
 	}
 }
 
-// CreateState persists one GitHub login state record.
+// CreateState persists one GitHub login state record. ProviderKeyHash,
+// IssuerHash (the GitHub base URL hash), and ClientIDHash are required by
+// the postgres store's pre-SQL validation; omitting them rejects every
+// login start before any write.
 func (a *corePostgresGitHubStoreAdapter) CreateState(ctx context.Context, record githublogin.StateRecord) error {
 	return a.store.CreateState(ctx, pgstatus.GitHubLoginStateRecord{
 		StateHash:        record.StateHash,
 		ProviderConfigID: record.ProviderConfigID,
+		ProviderKeyHash:  record.ProviderKeyHash,
+		IssuerHash:       record.BaseURLHash,
+		ClientIDHash:     record.ClientIDHash,
 		TenantID:         record.TenantID,
 		WorkspaceID:      record.WorkspaceID,
 		RedirectURIHash:  record.RedirectURIHash,
@@ -223,7 +229,10 @@ func (a *corePostgresGitHubStoreAdapter) CreateState(ctx context.Context, record
 	})
 }
 
-// ConsumeState consumes one GitHub login state exactly once.
+// ConsumeState consumes one GitHub login state exactly once. The postgres
+// consume query does not return provider_key_hash, issuer_hash, or
+// client_id_hash (they live on identity_provider_configs, written by
+// CreateState's CTE), so those hashes are intentionally not mapped back.
 func (a *corePostgresGitHubStoreAdapter) ConsumeState(
 	ctx context.Context,
 	stateHash string,
