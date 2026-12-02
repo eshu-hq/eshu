@@ -260,12 +260,13 @@ SELECT 1 FROM acknowledged
 }
 
 // ackCICDRunCorrelationReducerWorkQuery acknowledges one ci_cd pass and emits
-// the cross-scope completion event only when the pass earned it (#10972 PR-4,
-// #11920): $5 is the changed verdict, $6-$9 carry changed keys/unbounded, and
-// a pending completion-owed marker forces emission as unbounded.
+// the completion event when earned (#10972, #11920, #11966): $5 is the changed
+// verdict, $6-$9 carry changed keys/unbounded; same-attempt owed preserves
+// bounded keys while prior-attempt or non-emitting owed fails open to unbounded.
 const ackCICDRunCorrelationReducerWorkQuery = `
 WITH owed AS MATERIALIZED (
-    SELECT work_item_id
+    SELECT work_item_id,
+           COALESCE(payload->>'` + cicdrun.PayloadKeyCompletionOwedAttempt + `', '') <> to_char($4::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS owed_prior
     FROM fact_work_items
     WHERE work_item_id = $2
       AND COALESCE(payload->>'` + cicdrun.PayloadKeyCompletionOwed + `', '') = 'true'
@@ -273,7 +274,12 @@ WITH owed AS MATERIALIZED (
     UPDATE fact_work_items AS work
     SET status = 'succeeded',
         cross_scope_completion_ack_epoch = cross_scope_completion_ack_epoch + 1,
-        payload = work.payload - '` + cicdrun.PayloadKeyCompletionOwed + `',
+        payload = CASE
+            WHEN work.cross_scope_replay_required AND ($5::boolean OR COALESCE(work.payload->>'` + cicdrun.PayloadKeyCompletionOwed + `', '') = 'true')
+                THEN jsonb_set(work.payload, '{` + cicdrun.PayloadKeyCompletionOwed + `}', 'true'::jsonb, TRUE)
+            WHEN work.cross_scope_replay_required THEN work.payload
+            ELSE work.payload - '` + cicdrun.PayloadKeyCompletionOwed + `' - '` + cicdrun.PayloadKeyCompletionOwedAttempt + `'
+        END,
         lease_owner = NULL, claim_until = NULL, visible_at = NULL,
         updated_at = $1, failure_class = NULL,
         failure_message = NULL, failure_details = NULL
@@ -296,10 +302,10 @@ WITH owed AS MATERIALIZED (
     SELECT 'ci_cd_run_correlation', count(*)::BIGINT, 'pending',
            emission_clock.emitted_at + INTERVAL '250 milliseconds',
            emission_clock.emitted_at, emission_clock.emitted_at,
-           CASE WHEN ($9::boolean OR EXISTS (SELECT 1 FROM owed)) THEN '{}'::text[] ELSE $6::text[] END,
-           CASE WHEN ($9::boolean OR EXISTS (SELECT 1 FROM owed)) THEN '{}'::text[] ELSE $7::text[] END,
-           CASE WHEN ($9::boolean OR EXISTS (SELECT 1 FROM owed)) THEN '{}'::text[] ELSE $8::text[] END,
-           ($9::boolean OR EXISTS (SELECT 1 FROM owed))
+           CASE WHEN ($9::boolean OR EXISTS (SELECT 1 FROM owed WHERE owed_prior OR NOT $5::boolean)) THEN '{}'::text[] ELSE $6::text[] END,
+           CASE WHEN ($9::boolean OR EXISTS (SELECT 1 FROM owed WHERE owed_prior OR NOT $5::boolean)) THEN '{}'::text[] ELSE $7::text[] END,
+           CASE WHEN ($9::boolean OR EXISTS (SELECT 1 FROM owed WHERE owed_prior OR NOT $5::boolean)) THEN '{}'::text[] ELSE $8::text[] END,
+           ($9::boolean OR EXISTS (SELECT 1 FROM owed WHERE owed_prior OR NOT $5::boolean))
     FROM acknowledged CROSS JOIN emission_clock
     WHERE acknowledged.status = 'succeeded'
       AND ($5::boolean OR acknowledged.work_item_id IN (SELECT work_item_id FROM owed))

@@ -1,5 +1,6 @@
 {
   "go/internal/query/service_story_target_support_live_test.go": {"package": "github.com/eshu-hq/eshu/go/internal/query", "tests": ["TestServiceStoryTargetSupportSQLSemanticsLive"]},
+  "go/internal/storage/postgres/cross_scope_completion_cicd_11966_live_test.go": {"package": "github.com/eshu-hq/eshu/go/internal/storage/postgres", "tests": ["TestCrossScopeCompletionCICDBoundedAndRecovery11966Live", "TestCrossScopeCompletionUnboundedSkipsNonRelevant11966Live"]},
   "go/internal/storage/postgres/cross_scope_completion_rolling_upgrade_11920_live_test.go": {"package": "github.com/eshu-hq/eshu/go/internal/storage/postgres", "tests": ["TestCrossScopeCompletionRollingUpgradeFailOpen11920Live"]},
   "go/internal/storage/postgres/cross_scope_completion_targeting_11920_live_test.go": {"package": "github.com/eshu-hq/eshu/go/internal/storage/postgres", "tests": ["TestCrossScopeCompletionOptionBSemanticHashLive", "TestCrossScopeCompletionOptionCTargetedFanoutLive", "TestCrossScopeCompletionTargetingExplain2000ConsumersLive"]},
   "go/internal/storage/postgres/generation_retention_candidate_plan_live_test.go": {"package": "github.com/eshu-hq/eshu/go/internal/storage/postgres", "tests": ["TestGenerationRetentionCandidatePlanNeverLoopsFactWorkItemsLive"]},

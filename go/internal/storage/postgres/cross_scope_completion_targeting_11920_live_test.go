@@ -368,7 +368,9 @@ FROM cross_scope_completion_events WHERE status='pending' AND producer_domain='c
 	checkRow("sci_disjoint", "pending", false, "completion_wake")
 	checkRow("sci_pure_vuln", "succeeded", false, "")
 
-	// Unbounded event fails open and wakes sci_pure_vuln.
+	// Unbounded event wakes producer-relevant bounded consumers while keeping
+	// non-relevant consumers (sci_pure_vuln) skipped (#11966).
+	ackSCI("sci_rel_for_unb", "repo:rel-for-unb", reducercontract.BuildCrossScopeInterest(reducercontract.CrossScopeInterestModeReplace, []string{"sha256:never-hit"}, nil, nil, false))
 	emitIdentity("prod_unb", nil)
 	store.Now = func() time.Time { return now.Add(10 * time.Second) }
 	leaseU, ok, err := store.Claim(ctx, fanoutOwner, time.Minute)
@@ -378,7 +380,8 @@ FROM cross_scope_completion_events WHERE status='pending' AND producer_domain='c
 	if resU, err := store.Fanout(ctx, leaseU, 500); err != nil || resU.IntentsEnqueued != 1 {
 		t.Fatalf("unbounded fanout = %+v err=%v, want 1", resU, err)
 	}
-	checkRow("sci_pure_vuln", "pending", false, "completion_wake")
+	checkRow("sci_rel_for_unb", "pending", false, "completion_wake")
+	checkRow("sci_pure_vuln", "succeeded", false, "")
 }
 
 func TestCrossScopeCompletionTargetingExplain2000ConsumersLive(t *testing.T) {
@@ -464,10 +467,10 @@ RETURNING event_id`, now.Add(time.Hour), now, digests, unbounded).Scan(&eventID)
 		return woken
 	}
 
-	beforeWoken := runExplain("BEFORE_UNBOUNDED_2000", []string{}, true)
+	unboundedWoken := runExplain("UNBOUNDED_200_RELEVANT_OF_2000", []string{}, true)
 	afterWoken := runExplain("AFTER_TARGETED_5_OF_2000", []string{"sha256:hit-11920"}, false)
-	t.Logf("11920 fanout woken rows: BEFORE(unbounded)=%d AFTER(targeted)=%d", beforeWoken, afterWoken)
-	if beforeWoken != 2000 || afterWoken != 5 {
-		t.Fatalf("woken before=%d after=%d, want 2000 and 5", beforeWoken, afterWoken)
+	t.Logf("11920/11966 fanout woken rows: UNBOUNDED(relevant)=%d AFTER(targeted)=%d", unboundedWoken, afterWoken)
+	if unboundedWoken != 200 || afterWoken != 5 {
+		t.Fatalf("woken unbounded=%d after=%d, want 200 and 5", unboundedWoken, afterWoken)
 	}
 }

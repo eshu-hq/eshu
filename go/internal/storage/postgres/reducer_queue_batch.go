@@ -342,11 +342,14 @@ WITH requested AS MATERIALIZED (
 	GROUP BY id, claimed_at
     ORDER BY id COLLATE "C"
 ), locked_work AS MATERIALIZED (
-    SELECT lookup.work_item_id, lookup.owed
+    SELECT lookup.work_item_id, lookup.owed, lookup.owed_prior
     FROM requested
     CROSS JOIN LATERAL (
         SELECT work_item_id,
-               COALESCE(payload->>'` + cicdrun.PayloadKeyCompletionOwed + `', '') = 'true' AS owed
+               COALESCE(payload->>'` + cicdrun.PayloadKeyCompletionOwed + `', '') = 'true' AS owed,
+               (COALESCE(payload->>'` + cicdrun.PayloadKeyCompletionOwed + `', '') = 'true'
+                AND COALESCE(payload->>'` + cicdrun.PayloadKeyCompletionOwedAttempt + `', '')
+                    <> to_char(requested.claimed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')) AS owed_prior
         FROM fact_work_items
         WHERE work_item_id = requested.id
           AND stage = requested.expected_stage
@@ -361,7 +364,12 @@ WITH requested AS MATERIALIZED (
 UPDATE fact_work_items AS work
 SET status = 'succeeded',
     cross_scope_completion_ack_epoch = cross_scope_completion_ack_epoch + 1,
-    payload = work.payload - '` + cicdrun.PayloadKeyCompletionOwed + `',
+    payload = CASE
+        WHEN work.cross_scope_replay_required AND (work.work_item_id = ANY($5::text[]) OR COALESCE(work.payload->>'` + cicdrun.PayloadKeyCompletionOwed + `', '') = 'true')
+            THEN jsonb_set(work.payload, '{` + cicdrun.PayloadKeyCompletionOwed + `}', 'true'::jsonb, TRUE)
+        WHEN work.cross_scope_replay_required THEN work.payload
+        ELSE work.payload - '` + cicdrun.PayloadKeyCompletionOwed + `' - '` + cicdrun.PayloadKeyCompletionOwedAttempt + `'
+    END,
     lease_owner = NULL,
     claim_until = NULL,
     visible_at = NULL,
@@ -383,10 +391,10 @@ INSERT INTO cross_scope_completion_events (
 SELECT 'ci_cd_run_correlation', count(*)::BIGINT, 'pending',
        emission_clock.emitted_at + INTERVAL '250 milliseconds',
        emission_clock.emitted_at, emission_clock.emitted_at,
-       CASE WHEN ($9::boolean OR bool_or(locked_work.owed)) THEN '{}'::text[] ELSE $6::text[] END,
-       CASE WHEN ($9::boolean OR bool_or(locked_work.owed)) THEN '{}'::text[] ELSE $7::text[] END,
-       CASE WHEN ($9::boolean OR bool_or(locked_work.owed)) THEN '{}'::text[] ELSE $8::text[] END,
-       ($9::boolean OR bool_or(locked_work.owed))
+       CASE WHEN ($9::boolean OR bool_or(locked_work.owed_prior OR (locked_work.owed AND NOT COALESCE(acknowledged.work_item_id = ANY($5::text[]), FALSE)))) THEN '{}'::text[] ELSE $6::text[] END,
+       CASE WHEN ($9::boolean OR bool_or(locked_work.owed_prior OR (locked_work.owed AND NOT COALESCE(acknowledged.work_item_id = ANY($5::text[]), FALSE)))) THEN '{}'::text[] ELSE $7::text[] END,
+       CASE WHEN ($9::boolean OR bool_or(locked_work.owed_prior OR (locked_work.owed AND NOT COALESCE(acknowledged.work_item_id = ANY($5::text[]), FALSE)))) THEN '{}'::text[] ELSE $8::text[] END,
+       ($9::boolean OR bool_or(locked_work.owed_prior OR (locked_work.owed AND NOT COALESCE(acknowledged.work_item_id = ANY($5::text[]), FALSE))))
 FROM acknowledged
 JOIN locked_work ON locked_work.work_item_id = acknowledged.work_item_id
 CROSS JOIN emission_clock
