@@ -273,7 +273,7 @@ func TestChangedCVEIDsNeverTrustsAnEmptyDigest(t *testing.T) {
 		{factID: "fact-1", generationID: "g", stableKey: "k1", digest: "", cveID: "CVE-2026-0001", fencingToken: 1},
 		{factID: "fact-2", generationID: "g", stableKey: "k2", digest: "d2", cveID: "CVE-2026-0002", fencingToken: 1},
 	}
-	got := changedCVEIDs(rows, stored, "g", 10, true)
+	got := changedCVEIDs(rows, stored, "g", 10, true, nil)
 	if want := []string{"CVE-2026-0001"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("changedCVEIDs = %v, want %v: an empty digest is changed, a matching digest is not", got, want)
 	}

@@ -250,7 +250,7 @@ func TestReadStoredFindingsTreatsAMissingKeyAsChangedAndCountsIt(t *testing.T) {
 	// A keyless stored row is a changed finding: the derived row with the same
 	// stable key finds no baseline, so its CVE is named changed.
 	derived := []changedRow{{factID: "fact:new", stableKey: "key-2", digest: "d2", cveID: "CVE-2"}}
-	changed := changedCVEIDs(derived, stored, "gen-1", 0, false)
+	changed := changedCVEIDs(derived, stored, "gen-1", 0, false, nil)
 	if len(changed) != 1 || changed[0] != "CVE-2" {
 		t.Fatalf("changedCVEIDs with a keyless stored baseline = %v, want [CVE-2]", changed)
 	}

@@ -78,7 +78,7 @@ func TestDateOnlyRefreshReportsNoChangeAndCapturesNothing(t *testing.T) {
 		fencingToken:    5,
 		evidenceFactIDs: prior.Findings[0].EvidenceFactIDs,
 	}}
-	if got := changedCVEIDs(rows, stored, "generation-next", 10, true); len(got) != 0 {
+	if got := changedCVEIDs(rows, stored, "generation-next", 10, true, nil); len(got) != 0 {
 		t.Fatalf("changedCVEIDs = %v, want none: a score-date-only refresh changes nothing", got)
 	}
 	if got := dirtyIdentifiersToCapture(rows, stored, "generation-next"); len(got) != 0 {
@@ -221,7 +221,7 @@ func TestEPSSSubCentDriftAndNewFactIDCapturesNothing(t *testing.T) {
 			fencingToken:    5,
 			evidenceFactIDs: prior.Findings[0].EvidenceFactIDs,
 		}}
-		if got := changedCVEIDs(rows, stored, "gen-26", 10, true); len(got) != 0 {
+		if got := changedCVEIDs(rows, stored, "gen-26", 10, true, nil); len(got) != 0 {
 			t.Errorf("%s: changedCVEIDs = %v, want none", pair.name, got)
 		}
 		if got := dirtyIdentifiersToCapture(rows, stored, "gen-26"); len(got) != 0 {
@@ -270,7 +270,7 @@ func TestEPSSSubCentDriftAndNewFactIDCapturesNothing(t *testing.T) {
 		fencingToken:    5,
 		evidenceFactIDs: pctPrior.Findings[0].EvidenceFactIDs,
 	}}
-	if got := changedCVEIDs(pctRows, pctStored, "gen-26", 10, true); len(got) != 1 {
+	if got := changedCVEIDs(pctRows, pctStored, "gen-26", 10, true, nil); len(got) != 1 {
 		t.Errorf("cross-0.01 percentile-only move changedCVEIDs = %v, want 1", got)
 	}
 	if got := dirtyIdentifiersToCapture(pctRows, pctStored, "gen-26"); len(got) != 1 {

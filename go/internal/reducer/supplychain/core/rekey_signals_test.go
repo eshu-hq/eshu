@@ -235,7 +235,7 @@ func TestReportRekeyIdentityProductionShapes(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := reportRekeyIdentity(tc.rows, tc.stored, tc.gen, 7, tc.retract)
+			got := reportRekeyIdentity(tc.rows, tc.stored, tc.gen, 7, tc.retract, nil)
 			if got.Outcome != tc.want || got.Count != tc.wantCount {
 				t.Fatalf("reportRekeyIdentity() = (%q, count=%v), want (%q, count=%v)",
 					got.Outcome, got.Count, tc.want, tc.wantCount)

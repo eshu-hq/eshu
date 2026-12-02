@@ -475,7 +475,7 @@ func TestTouchedGroupIDsRekeyContract(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := touchedGroupIDs(tc.rows, tc.stored, tc.gen, 7, tc.retract); !reflect.DeepEqual(got, tc.want) {
+			if got := touchedGroupIDs(tc.rows, tc.stored, tc.gen, 7, tc.retract, nil); !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("touchedGroupIDs() = %v, want %v", got, tc.want)
 			}
 		})
@@ -498,7 +498,7 @@ func TestChangedCVEIDsUnionsAdvisoryGroupMembers(t *testing.T) {
 			members: []string{"CVE-2026-0702", "CVE-2026-0705"},
 		}}
 		want := []string{"CVE-2026-0702", "CVE-2026-0705"}
-		if got := changedCVEIDs(rows, nil, "gen-new", 7, true); !reflect.DeepEqual(got, want) {
+		if got := changedCVEIDs(rows, nil, "gen-new", 7, true, nil); !reflect.DeepEqual(got, want) {
 			t.Fatalf("changedCVEIDs() = %v, want %v (non-minimum member named)", got, want)
 		}
 	})
@@ -515,7 +515,7 @@ func TestChangedCVEIDsUnionsAdvisoryGroupMembers(t *testing.T) {
 			members: []string{"CVE-2026-0601", "CVE-2026-0602"},
 		}}
 		want := []string{"CVE-2026-0601", "CVE-2026-0602", "CVE-2026-0603"}
-		if got := changedCVEIDs(rows, stored, "gen-new", 7, true); !reflect.DeepEqual(got, want) {
+		if got := changedCVEIDs(rows, stored, "gen-new", 7, true, nil); !reflect.DeepEqual(got, want) {
 			t.Fatalf("changedCVEIDs() = %v, want %v (old plus new members on refresh)", got, want)
 		}
 	})
@@ -531,7 +531,7 @@ func TestChangedCVEIDsUnionsAdvisoryGroupMembers(t *testing.T) {
 			members: []string{"CVE-2026-0701", "CVE-2026-0702"},
 		}}
 		want := []string{"CVE-2026-0701", "CVE-2026-0702", "CVE-2026-0709"}
-		if got := changedCVEIDs(rows, stored, "gen-new", 7, true); !reflect.DeepEqual(got, want) {
+		if got := changedCVEIDs(rows, stored, "gen-new", 7, true, nil); !reflect.DeepEqual(got, want) {
 			t.Fatalf("changedCVEIDs() = %v, want %v (stored members plus fallback singleton)", got, want)
 		}
 	})

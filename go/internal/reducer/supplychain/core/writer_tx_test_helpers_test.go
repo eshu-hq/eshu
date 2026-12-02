@@ -74,13 +74,14 @@ type fakeImpactTxState struct {
 // fakeStoredFinding is one ACTIVE fact_records row the changed-row read returns;
 // the production query excludes tombstoned rows.
 type fakeStoredFinding struct {
-	factID       string
-	generationID string
-	stableKey    string
-	digest       string
-	cveID        string
-	advisoryID   string
-	fencingToken int64
+	factID         string
+	generationID   string
+	stableKey      string
+	digest         string
+	identityDigest string
+	cveID          string
+	advisoryID     string
+	fencingToken   int64
 	// suppressionState is the row's stored suppression_state; empty reads as
 	// the production select's default, active.
 	suppressionState string
@@ -222,7 +223,7 @@ func (t fakeImpactTx) QueryContext(_ context.Context, query string, args ...any)
 	case listStoredSupplyChainImpactFindingsQuery:
 		rows := make([][]any, 0, len(t.state.stored))
 		for _, row := range t.state.stored {
-			rows = append(rows, []any{row.factID, row.generationID, row.stableKey, row.digest, "", row.cveID, row.advisoryID, row.fencingToken, fakeImpactMembersJSON(row.members), fakeImpactSuppressionState(row.suppressionState), fakeImpactMembersJSON(row.evidenceFactIDs), row.packageID, row.repositoryID, row.subjectDigest, row.keyFallback})
+			rows = append(rows, []any{row.factID, row.generationID, row.stableKey, row.digest, row.identityDigest, row.cveID, row.advisoryID, row.fencingToken, fakeImpactMembersJSON(row.members), fakeImpactSuppressionState(row.suppressionState), fakeImpactMembersJSON(row.evidenceFactIDs), row.packageID, row.repositoryID, row.subjectDigest, row.keyFallback})
 		}
 		return &fakeImpactRows{rows: rows}, nil
 	case listSupplyChainImpactCVEIDsQuery:

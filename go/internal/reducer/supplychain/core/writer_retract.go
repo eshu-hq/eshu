@@ -205,7 +205,7 @@ func commitSupplyChainImpactRowsTimed(
 			return supplyChainImpactTxOutcome{}, fmt.Errorf("publish protected scan impact result: %w", err)
 		}
 	}
-	rowChanged := changedCVEIDs(meta, stored, write.GenerationID, write.FencingToken, !write.PartialEvidence)
+	rowChanged := changedCVEIDs(meta, stored, write.GenerationID, write.FencingToken, !write.PartialEvidence, write.ScopedCVEIDs)
 	suppMembers := expandSuppressionCVEIDsThroughMembers(supp.cveIDs, meta, stored)
 	if len(suppMembers) > 0 {
 		rowChanged = unionSortedStrings(rowChanged, suppMembers)
@@ -221,7 +221,7 @@ func commitSupplyChainImpactRowsTimed(
 	// exactly that id. A suppression that scopes neither id names no group
 	// here either — the same blind spot
 	// countSuppressionsWithoutIdentityScope reports for the holder fan-out.
-	touchedGroups := touchedGroupIDs(meta, stored, write.GenerationID, write.FencingToken, !write.PartialEvidence)
+	touchedGroups := touchedGroupIDs(meta, stored, write.GenerationID, write.FencingToken, !write.PartialEvidence, write.ScopedCVEIDs)
 	if len(supp.cveIDs) > 0 {
 		touchedGroups = unionSortedStrings(touchedGroups, supp.cveIDs)
 	}
@@ -234,11 +234,11 @@ func commitSupplyChainImpactRowsTimed(
 		derived = unionSortedStrings(derived, apDiff.cveIDs)
 	}
 	idMeta, idStored := identityChangedRows(meta, stored)
-	idChanged := unionSortedStrings(changedCVEIDs(idMeta, idStored, write.GenerationID, write.FencingToken, !write.PartialEvidence), suppMembers)
+	idChanged := unionSortedStrings(changedCVEIDs(idMeta, idStored, write.GenerationID, write.FencingToken, !write.PartialEvidence, write.ScopedCVEIDs), suppMembers)
 	if len(apDiff.cveIDs) > 0 {
 		idChanged = unionSortedStrings(idChanged, apDiff.cveIDs)
 	}
-	idTouched := unionSortedStrings(touchedGroupIDs(idMeta, idStored, write.GenerationID, write.FencingToken, !write.PartialEvidence), supp.cveIDs)
+	idTouched := unionSortedStrings(touchedGroupIDs(idMeta, idStored, write.GenerationID, write.FencingToken, !write.PartialEvidence, write.ScopedCVEIDs), supp.cveIDs)
 	outcome := supplyChainImpactTxOutcome{
 		identityChangedCVEs:   idChanged,
 		identityTouchedGroups: idTouched,
@@ -254,7 +254,7 @@ func commitSupplyChainImpactRowsTimed(
 	// the D6 counter fires only on real re-keys, never on commit shape
 	// (#10408 F1): ordinary EPSS-only refreshes, admissions, rollovers, and
 	// same-key rewrites report Count false.
-	outcome.rekey = reportRekeyIdentity(meta, stored, write.GenerationID, write.FencingToken, !write.PartialEvidence)
+	outcome.rekey = reportRekeyIdentity(meta, stored, write.GenerationID, write.FencingToken, !write.PartialEvidence, write.ScopedCVEIDs)
 	outcome.staleCopyRepairs = staleCopyRepairsOf(meta, stored, write.GenerationID)
 	// The owed marker also covers the advisory-group enqueue (#10411): a
 	// pass whose only changes are CVE-less (group keys live in advisory_id)
