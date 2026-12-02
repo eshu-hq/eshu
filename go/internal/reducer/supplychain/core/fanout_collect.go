@@ -273,9 +273,18 @@ func (h SupplyChainImpactHandler) prefilterFanOutHolders(
 // collectFanOutHolders gathers the holders one fan-out claim owes: the stored
 // continuation list, the in-flight claims set A does not prove new
 // (addInFlightHolders, #10972 D4b), and the row-read holders of the lookup ids,
-// minus the asking scope, sorted. It also returns what the in-flight arm did. Split out of fanOutHolders to
-// keep that function under the repo's length limit. A failed read is recorded
-// on the span and returned as a retryable fan-out error.
+// minus the asking scope, sorted. It also returns what the in-flight arm did and
+// the per-holder narrowed stamps (#11974): for a holder the row read returned,
+// the sorted union of the fanOutHolderReadChunk lookup chunks that returned it.
+// The chunk reads cover every lookup id sequentially, so that union is a
+// superset of the holder's held changed ids and a scoped pass under it
+// re-derives every copy this change made stale; ids outside it derive nothing
+// for that holder. Holders seeded before the row reads — the continuation list
+// and the in-flight adds — have no entry: chunk evidence cannot prove what an
+// in-flight pass is about to derive or what an earlier claim owed, so they keep
+// the fan-out's full stamp. Split out of fanOutHolders to keep that function
+// under the repo's length limit. A failed read is recorded on the span and
+// returned as a retryable fan-out error.
 func (h SupplyChainImpactHandler) collectFanOutHolders(
 	ctx context.Context,
 	span trace.Span,
@@ -284,7 +293,7 @@ func (h SupplyChainImpactHandler) collectFanOutHolders(
 	early inFlightAtLoadEnd,
 	lookupIDs, remaining []string,
 	times *fanOutSiteTimes,
-) ([]string, fanOutSplitStats, inFlightNarrowing, error) {
+) ([]string, map[string][]string, fanOutSplitStats, inFlightNarrowing, error) {
 	var split fanOutSplitStats
 	inFlight := newInFlightNarrowing(early)
 	holders := make(map[string]struct{}, len(remaining))
@@ -299,9 +308,15 @@ func (h SupplyChainImpactHandler) collectFanOutHolders(
 		inFlight, err = h.addInFlightHolders(ctx, intent, cause, early, holders, span)
 		done()
 		if err != nil {
-			return nil, split, inFlight, err
+			return nil, nil, split, inFlight, err
 		}
 	}
+	// Every holder known before the row reads keeps the full stamp (#11974).
+	fullStamp := make(map[string]struct{}, len(holders))
+	for id := range holders {
+		fullStamp[id] = struct{}{}
+	}
+	chunkEvidence := map[string]map[string]struct{}{}
 	for _, chunk := range chunkStrings(lookupIDs, fanOutHolderReadChunk) {
 		done := times.begin(telemetry.SupplyChainImpactFanOutSiteHolderReads)
 		found, stats, err := h.readHolderScopesSplit(ctx, cause, intent.ScopeID, chunk)
@@ -309,17 +324,49 @@ func (h SupplyChainImpactHandler) collectFanOutHolders(
 		split.add(stats)
 		if err != nil {
 			span.RecordError(err)
-			return nil, split, inFlight, err
+			return nil, nil, split, inFlight, err
 		}
 		for id := range found {
 			holders[id] = struct{}{}
+			if _, full := fullStamp[id]; full {
+				continue
+			}
+			set := chunkEvidence[id]
+			if set == nil {
+				set = make(map[string]struct{}, len(chunk))
+				chunkEvidence[id] = set
+			}
+			for _, lookupID := range chunk {
+				set[lookupID] = struct{}{}
+			}
 		}
 	}
 	delete(holders, intent.ScopeID)
+	delete(chunkEvidence, intent.ScopeID)
 	ordered := make([]string, 0, len(holders))
 	for id := range holders {
 		ordered = append(ordered, id)
 	}
 	sort.Strings(ordered)
-	return ordered, split, inFlight, nil
+	return ordered, capHolderChunkStamps(chunkEvidence), split, inFlight, nil
+}
+
+// capHolderChunkStamps turns each holder's chunk-evidence set into its stamp:
+// the sorted, de-duplicated, capped id list every other stamp carries, so a
+// holder returned by chunks naming more than FanOutOriginCVEIDCap ids still
+// takes the sentinel.
+func capHolderChunkStamps(chunkEvidence map[string]map[string]struct{}) map[string][]string {
+	if len(chunkEvidence) == 0 {
+		return nil
+	}
+	narrowed := make(map[string][]string, len(chunkEvidence))
+	for holder, set := range chunkEvidence {
+		ids := make([]string, 0, len(set))
+		for id := range set {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		narrowed[holder] = CapFanOutStampCVEIDs(ids)
+	}
+	return narrowed
 }

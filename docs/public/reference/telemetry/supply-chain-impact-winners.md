@@ -249,7 +249,9 @@ already names every changed id (#10972).
 `eshu_dp_supply_chain_impact_fanout_total{outcome="prefiltered_pending"}`
 counts them. A queued holder stamped for another change is kept, and the reopen
 merges the change into its stamp without moving its place in the queue,
-counted as `outcome="stamp_widened"`. A succeeded holder whose watermark
+counted as `outcome="stamp_widened"`. The merged change is per-holder (#11974): a holder the
+chunked row read returned carries only its returning chunks, covering its held ids, while
+continuation/in-flight holders and the prefilter use the full change; passes report the rest as `fanout_stamp_narrowed`. A succeeded holder whose watermark
 postdates the origin reports `outcome="shadow_would_skip"` while still going
 pending (#11613 PR1 counts the would-skip for PR2). A failing prefilter read counts
 `read_error` or `read_timeout` with `site="holder_prefilter"`, and the pass

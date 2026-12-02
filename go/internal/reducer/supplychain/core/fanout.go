@@ -203,8 +203,10 @@ type SupplyChainImpactFanOut interface {
 	ReopenHolderDetailed(ctx context.Context, holderScopeID string, origin FanOutOrigin) (FanOutReopen, error)
 	// FindQueuedHolderScopes returns, from holders, those whose supply_chain_impact
 	// items at the scope's active generation are all pending or retrying with a
-	// next pass that covers stampOut, the canonical stamp set this fan-out
-	// writes: a full pass, or a scoped one whose stamp names every id (#10972).
+	// next pass that covers stampOut, the fan-out's full stamp union: a full
+	// pass, or a scoped one whose stamp names every id (#10972). The union is
+	// a superset of the per-holder narrowed stamp a reopen writes (#11974), so
+	// a holder dropped here covers that stamp too.
 	// An empty or sentinel stampOut is unbounded, so only full next passes cover
 	// it. One set read at one snapshot. Same bounded timeout and error contract
 	// as FindHolderScopes.
@@ -297,7 +299,11 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 	}
 	// The stamp the reopened holders carry names what this pass fanned out
 	// plus the change that caused this pass, so a continuation drain keeps
-	// scoping the original change instead of widening to a full pass.
+	// scoping the original change instead of widening to a full pass. A
+	// freshly row-read holder is stamped narrower at the reopen, with the
+	// chunk union collectFanOutHolders returned for it (#11974); stampOut
+	// stays the full union the queued-holder prefilter reads and the stamp
+	// every holder without chunk evidence carries.
 	stampOut := CapFanOutStampCVEIDs(unionSortedStrings(lookupIDs, stampCVEs))
 	state := newFanOutState(intent, write)
 	if len(lookupIDs) == 0 && len(remaining) == 0 {
@@ -332,7 +338,7 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 	times := newFanOutSiteTimes()
 	times.addEarlyRead(early)
 	defer times.finish(ctx, h, span)
-	ordered, split, inFlight, err := h.collectFanOutHolders(ctx, span, cause, intent, early, lookupIDs, remaining, times)
+	ordered, narrowed, split, inFlight, err := h.collectFanOutHolders(ctx, span, cause, intent, early, lookupIDs, remaining, times)
 	if err != nil {
 		return fanOutResult{cause: cause}, err
 	}
@@ -386,9 +392,9 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 	sbomOrigin := origin
 	sbomOrigin.CVEIDs = []string{FanOutStampSentinel}
 	for _, holder := range batch {
-		holderOrigin := origin
-		if _, isSBOM := sbomSet[holder]; isSBOM {
-			holderOrigin = sbomOrigin
+		holderOrigin, wasNarrowed := fanOutHolderOrigin(origin, sbomOrigin, holder, sbomSet, narrowed, stampOut)
+		if wasNarrowed {
+			result.stampNarrowed++
 		}
 		done := times.begin(telemetry.SupplyChainImpactFanOutSiteReopenLoop)
 		reopen, err := h.FanOut.ReopenHolderDetailed(ctx, holder, holderOrigin)

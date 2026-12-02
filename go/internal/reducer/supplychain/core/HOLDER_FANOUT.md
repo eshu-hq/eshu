@@ -93,7 +93,12 @@ rules, the outcomes, and the open residual are in
 - Stamp (#9740): the reopen stamps the changed CVE ids the committing pass
   derived, sorted, de-duplicated, and capped at 200 with the `*` sentinel above
   the cap, and a continuation drain keeps scoping the original change by
-  unioning it in. An enqueued holder stamps no set, so a generation that never
+  unioning it in. Since #11974 a holder the row read returned is stamped
+  narrower, with the sorted union of only the 5-id read chunks that returned
+  it — a subset of the full stamp that still covers its held changed ids, and
+  still sorted, de-duplicated, and capped at 200 (sentinel above the cap).
+  Holders without chunk evidence — the continuation list and the in-flight
+  adds — keep the full stamp, and SBOM-product holders keep the sentinel. An enqueued holder stamps no set, so a generation that never
   had an item runs its establishing pass full. After its writer commit and
   before its acknowledgement, a stamped pass compares the CVE ids it derived
   (every row it wrote plus retracted copies) with the stamp: disjoint clears

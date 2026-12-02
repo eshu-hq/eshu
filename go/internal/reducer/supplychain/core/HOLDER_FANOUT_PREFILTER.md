@@ -34,9 +34,13 @@ covered when any of these holds:
   null, or another JSON type), no `cves` array, an empty array, or the sentinel;
 - the change is bounded and the stored `cves` array contains every id of it.
 
-The change is the fan-out's `stampOut`, the capped value it stamps on reopened
-holders. An empty or sentinel `stampOut` is unbounded, so only a full next pass
-covers it. A disagreement between the SQL and Go rules always falls on the side
+The change is the fan-out's `stampOut`, the capped full union it stamps on
+reopened holders. Since #11974 the reopen stamps a holder the row read
+returned with only the 5-id read chunks that returned it, a subset of
+`stampOut` that still covers the holder's held changed ids; the prefilter
+keeps reading the full `stampOut`, so a holder it drops covers the narrower
+stamp too, and the reopen's per-holder cover judges the holders it keeps. An
+empty or sentinel `stampOut` is unbounded, so only a full next pass covers it. A disagreement between the SQL and Go rules always falls on the side
 of keeping a holder: a `cves` array with no usable string runs full in Go, but
 the SQL keeps it and widens it.
 
@@ -168,7 +172,10 @@ stamp merge rather than recorded.
 - The fan-out info log carries `prefiltered_pending` and `stamp_widened`, the
   span carries the same attributes, and the result sub-signals
   `fanout_prefiltered_pending` and `fanout_stamp_widened` carry the counts.
-  `fanout_holders` still counts every holder before the prefilter.
+  `fanout_holders` still counts every holder before the prefilter. The
+  `stamp_narrowed` log and span fields and the `fanout_stamp_narrowed`
+  sub-signal count the holders the reopen stamped with their chunk union
+  instead of the full union (#11974).
 
 At 3 AM: `prefiltered_pending` rising with `deferred` falling is the fix
 working. `stamp_widened` should fall as stamps converge; a flat or rising

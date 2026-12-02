@@ -48,6 +48,10 @@ type fanOutResult struct {
 	// stampWidened counts holders whose queued or already-flagged item got
 	// this change merged into its stamp (#10972).
 	stampWidened int
+	// stampNarrowed counts reopened holders stamped with their chunk union
+	// instead of the fan-out's full stamp union (#11974): the per-pass
+	// reach of the narrowing, read beside stamp_widened and pending_noop.
+	stampNarrowed int
 	// shadowSkipped counts holders that met every PR1 freshness condition
 	// and still reopened: the would-skip share PR2 decides on (#11613). It
 	// is counted apart from pendingNoop so the Gate-B stock metric cannot
@@ -172,6 +176,7 @@ func (h SupplyChainImpactHandler) emitFanOut(ctx context.Context, intent reducer
 		slog.Int("replay_flagged", r.replayFlagged),
 		slog.Int("pending_noop", r.pendingNoop),
 		slog.Int("stamp_widened", r.stampWidened),
+		slog.Int("stamp_narrowed", r.stampNarrowed),
 		slog.Int("shadow_would_skip", r.shadowSkipped),
 		slog.Int("prefiltered_pending", r.prefiltered),
 		slog.Int("enqueued", r.enqueued),
@@ -270,6 +275,7 @@ func (r fanOutResult) mergeSubSignals(subSignals map[string]float64) {
 	subSignals["fanout_reopened"] = float64(r.reopened)
 	subSignals["fanout_replay_flagged"] = float64(r.replayFlagged)
 	subSignals["fanout_stamp_widened"] = float64(r.stampWidened)
+	subSignals["fanout_stamp_narrowed"] = float64(r.stampNarrowed)
 	subSignals["fanout_shadow_would_skip"] = float64(r.shadowSkipped)
 	subSignals["fanout_dead_letter_reopened"] = float64(r.deadLetterReopened)
 	subSignals["fanout_dead_letter_skipped"] = float64(r.deadLetterSkipped)
@@ -405,6 +411,7 @@ func (r fanOutResult) setSpanAttributes(span trace.Span) {
 		attribute.Int("reopened", r.reopened),
 		attribute.Int("replay_flagged", r.replayFlagged),
 		attribute.Int("stamp_widened", r.stampWidened),
+		attribute.Int("stamp_narrowed", r.stampNarrowed),
 		attribute.Int("shadow_would_skip", r.shadowSkipped),
 		attribute.Int("deferred", r.deferred),
 		attribute.Int("prefiltered_pending", r.prefiltered),
