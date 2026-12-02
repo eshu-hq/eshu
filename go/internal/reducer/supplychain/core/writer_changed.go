@@ -270,7 +270,6 @@ func derivedCVEIDs(rows []changedRow, stored []storedFinding, generationID strin
 		}
 	}
 	rerun := len(own) > 0
-	scopedSet := makeScopedCVESet(scoped)
 	derived := map[string]struct{}{}
 	keepIDs := make(map[string]struct{}, len(rows))
 	keepKeys := make(map[string]struct{}, len(rows))
@@ -282,6 +281,7 @@ func derivedCVEIDs(rows []changedRow, stored []storedFinding, generationID strin
 		}
 	}
 	if retract {
+		scopedSet := makeScopedCVESet(scoped)
 		if rerun {
 			for factID, row := range own {
 				if _, kept := keepIDs[factID]; kept || row.fencingToken > fencingToken || row.cveID == "" {
