@@ -161,10 +161,6 @@ func applySupportPublishChangedKeys(
 		result.ChangedKeysUnbounded = false
 		return
 	}
-	if !publish.PrevHadSemanticHash {
-		result.ChangedKeysUnbounded = true
-		return
-	}
 	var prevSemantic []containerImageIdentitySemanticSupport
 	if len(publish.PrevSupportsJSON) > 0 {
 		if err := json.Unmarshal(publish.PrevSupportsJSON, &prevSemantic); err != nil {
@@ -172,7 +168,23 @@ func applySupportPublishChangedKeys(
 			return
 		}
 	}
-	diff := containerImageIdentitySemanticChangedKeys(scopeID, prevSemantic, nextSemantic)
+	diff, identical, ok := containerImageIdentitySemanticDiff(scopeID, prevSemantic, nextSemantic)
+	if !ok {
+		result.ChangedKeysUnbounded = true
+		return
+	}
+	if identical {
+		if !publish.PrevHadSemanticHash {
+			result.SupportChanged = false
+			result.ChangedKeysUnbounded = false
+			result.ChangedDigests = nil
+			result.ChangedImageRefs = nil
+			result.ChangedRepositoryIDs = nil
+			return
+		}
+		result.ChangedKeysUnbounded = true
+		return
+	}
 	result.ChangedDigests = diff.Digests
 	result.ChangedImageRefs = diff.ImageRefs
 	result.ChangedRepositoryIDs = diff.RepositoryIDs
@@ -364,8 +376,10 @@ written_support_count AS MATERIALIZED (
 ),
 prev_supports AS MATERIALIZED (
     -- Pre-update semantic snapshot read under the current_state row lock
-    -- (#8284, #11920): skipped completely on semantic no-ops and on first
-    -- post-migration publishes where last_semantic_hash IS NULL.
+    -- (#8284, #11920, #11987): skipped on semantic no-ops and on brand-new
+    -- scopes where last_set_id IS NULL; pre-migration scopes with
+    -- last_set_id IS NOT NULL and last_semantic_hash IS NULL load their prior
+    -- supports so first post-migration publish emits a bounded diff or zero wake.
     SELECT COALESCE(
         jsonb_agg(
             jsonb_build_object(
@@ -391,7 +405,7 @@ prev_supports AS MATERIALIZED (
     FROM current_state
     JOIN container_image_identity_supports AS support
       ON support.set_id = current_state.last_set_id
-    WHERE current_state.last_semantic_hash IS NOT NULL
+    WHERE current_state.last_set_id IS NOT NULL
       AND current_state.last_semantic_hash IS DISTINCT FROM $18
 )
 UPDATE container_image_identity_scope_state AS state

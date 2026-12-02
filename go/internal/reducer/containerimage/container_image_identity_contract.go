@@ -141,8 +141,11 @@ type ContainerImageIdentityWriteResult struct {
 	SupportChanged bool
 	// ChangedDigests, ChangedImageRefs, ChangedRepositoryIDs, and
 	// ChangedKeysUnbounded carry the normalized symmetric diff of keys between
-	// the prior and new semantic support sets (#11920). First post-migration
-	// publishes and diffs exceeding the key cap set ChangedKeysUnbounded=true.
+	// the prior and new semantic support sets (#11920, #11987). First
+	// post-migration publishes diff against prior last_set_id supports (empty
+	// when last_set_id is NULL), suppressing wake when semantically identical;
+	// diffs exceeding the key cap or failing snapshot decode set
+	// ChangedKeysUnbounded=true.
 	ChangedDigests       []string
 	ChangedImageRefs     []string
 	ChangedRepositoryIDs []string

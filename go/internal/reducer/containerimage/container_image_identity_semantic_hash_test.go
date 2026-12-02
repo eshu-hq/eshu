@@ -150,19 +150,25 @@ func TestSupportWriterPropagatesFirstPublishUnboundedAndBoundedDiff(t *testing.T
 		}},
 	}
 
-	// First publish (PrevHadSemanticHash=false) fails open to unbounded.
+	// First publish (PrevHadSemanticHash=false, empty prior) emits exact bounded keys (#11987).
 	dbFirst := &recordingContainerImageIdentitySupportDB{
 		claimValid:          true,
 		supportChanged:      true,
 		prevHadSemanticHash: false,
+		prevSupportsJSON:    []byte("[]"),
 	}
 	writer := PostgresContainerImageIdentitySupportWriter{ClaimedExecer: dbFirst, Now: func() time.Time { return now }}
 	resFirst, err := writer.WriteContainerImageIdentityDecisions(context.Background(), baseWrite)
 	if err != nil {
 		t.Fatalf("first publish: %v", err)
 	}
-	if !resFirst.SupportChanged || !resFirst.ChangedKeysUnbounded {
-		t.Fatalf("first publish result = %+v, want SupportChanged=true ChangedKeysUnbounded=true", resFirst)
+	if !resFirst.SupportChanged || resFirst.ChangedKeysUnbounded {
+		t.Fatalf("first publish result = %+v, want SupportChanged=true ChangedKeysUnbounded=false", resFirst)
+	}
+	if !reflect.DeepEqual(resFirst.ChangedDigests, []string{"sha256:new"}) ||
+		!reflect.DeepEqual(resFirst.ChangedImageRefs, []string{"ghcr.io/org/app:v2"}) ||
+		!reflect.DeepEqual(resFirst.ChangedRepositoryIDs, []string{"github.com/org/app"}) {
+		t.Fatalf("first publish bounded keys mismatch: %+v", resFirst)
 	}
 	if len(dbFirst.semanticHash) != 32 {
 		t.Fatalf("semanticHash len = %d, want 32", len(dbFirst.semanticHash))
@@ -228,4 +234,120 @@ func TestRecordContainerImageIdentityCompletionSuppressedCounter(t *testing.T) {
 	if got != 1 {
 		t.Fatalf("eshu_dp_cross_scope_completion_suppressed_total = %d, want 1", got)
 	}
+}
+
+func TestShouldEmitIdentityCompletionSuppressesSuperseded(t *testing.T) {
+	t.Parallel()
+
+	if ShouldEmitIdentityCompletion(reducercontract.Result{Status: reducercontract.ResultStatusSuperseded}) {
+		t.Fatal("superseded result without SubSignals must not emit identity completion")
+	}
+	if ShouldEmitIdentityCompletion(reducercontract.Result{
+		Status:     reducercontract.ResultStatusSuperseded,
+		SubSignals: map[string]float64{SupportChangedSignal: 1},
+	}) {
+		t.Fatal("superseded result must not emit identity completion even with positive sub-signal")
+	}
+}
+
+func TestApplySupportPublishChangedKeysWithoutPrevSemanticHash(t *testing.T) {
+	t.Parallel()
+
+	supportA := containerImageIdentitySemanticSupport{
+		Digest:       "sha256:aaa",
+		ImageRef:     "ghcr.io/org/app:v1",
+		RepositoryID: "github.com/org/app",
+		Outcome:      "exact_digest",
+	}
+	supportB := containerImageIdentitySemanticSupport{
+		Digest:       "sha256:bbb",
+		ImageRef:     "ghcr.io/org/app:v2",
+		RepositoryID: "github.com/org/app-v2",
+		Outcome:      "exact_digest",
+	}
+	prevAJSON, err := json.Marshal([]containerImageIdentitySemanticSupport{supportA})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("empty prior and empty next suppresses wake", func(t *testing.T) {
+		t.Parallel()
+		res := containerImageIdentityWriteResult(0, 0, 0, true)
+		applySupportPublishChangedKeys(&res, "oci-scope", ContainerImageIdentitySupportPublishResult{
+			ClaimValid:          true,
+			SupportChanged:      true,
+			PrevHadSemanticHash: false,
+			PrevSupportsJSON:    []byte("[]"),
+		}, nil)
+		if res.SupportChanged || res.ChangedKeysUnbounded {
+			t.Fatalf("result = %+v, want SupportChanged=false ChangedKeysUnbounded=false", res)
+		}
+		if len(res.ChangedDigests) != 0 || len(res.ChangedImageRefs) != 0 || len(res.ChangedRepositoryIDs) != 0 {
+			t.Fatalf("expected empty changed keys, got %+v", res)
+		}
+	})
+
+	t.Run("empty prior and non-empty next emits exact bounded keys", func(t *testing.T) {
+		t.Parallel()
+		res := containerImageIdentityWriteResult(1, 0, 0, true)
+		applySupportPublishChangedKeys(&res, "oci-scope", ContainerImageIdentitySupportPublishResult{
+			ClaimValid:          true,
+			SupportChanged:      true,
+			PrevHadSemanticHash: false,
+			PrevSupportsJSON:    []byte("[]"),
+		}, []containerImageIdentitySemanticSupport{supportA})
+		if !res.SupportChanged || res.ChangedKeysUnbounded {
+			t.Fatalf("result = %+v, want SupportChanged=true ChangedKeysUnbounded=false", res)
+		}
+		if !reflect.DeepEqual(res.ChangedDigests, []string{"sha256:aaa"}) ||
+			!reflect.DeepEqual(res.ChangedImageRefs, []string{"ghcr.io/org/app:v1"}) ||
+			!reflect.DeepEqual(res.ChangedRepositoryIDs, []string{"github.com/org/app"}) {
+			t.Fatalf("unexpected bounded keys: %+v", res)
+		}
+	})
+
+	t.Run("pre-migration identical supports suppresses wake", func(t *testing.T) {
+		t.Parallel()
+		res := containerImageIdentityWriteResult(1, 0, 0, true)
+		applySupportPublishChangedKeys(&res, "oci-scope", ContainerImageIdentitySupportPublishResult{
+			ClaimValid:          true,
+			SupportChanged:      true,
+			PrevHadSemanticHash: false,
+			PrevSupportsJSON:    prevAJSON,
+		}, []containerImageIdentitySemanticSupport{supportA})
+		if res.SupportChanged || res.ChangedKeysUnbounded {
+			t.Fatalf("result = %+v, want SupportChanged=false ChangedKeysUnbounded=false", res)
+		}
+	})
+
+	t.Run("pre-migration changed supports emits symmetric diff", func(t *testing.T) {
+		t.Parallel()
+		res := containerImageIdentityWriteResult(1, 0, 0, true)
+		applySupportPublishChangedKeys(&res, "oci-scope", ContainerImageIdentitySupportPublishResult{
+			ClaimValid:          true,
+			SupportChanged:      true,
+			PrevHadSemanticHash: false,
+			PrevSupportsJSON:    prevAJSON,
+		}, []containerImageIdentitySemanticSupport{supportB})
+		if !res.SupportChanged || res.ChangedKeysUnbounded {
+			t.Fatalf("result = %+v, want SupportChanged=true ChangedKeysUnbounded=false", res)
+		}
+		if !reflect.DeepEqual(res.ChangedDigests, []string{"sha256:aaa", "sha256:bbb"}) {
+			t.Fatalf("ChangedDigests = %v, want [sha256:aaa sha256:bbb]", res.ChangedDigests)
+		}
+	})
+
+	t.Run("corrupt prior json fails open to unbounded", func(t *testing.T) {
+		t.Parallel()
+		res := containerImageIdentityWriteResult(1, 0, 0, true)
+		applySupportPublishChangedKeys(&res, "oci-scope", ContainerImageIdentitySupportPublishResult{
+			ClaimValid:          true,
+			SupportChanged:      true,
+			PrevHadSemanticHash: false,
+			PrevSupportsJSON:    []byte("{not-json"),
+		}, []containerImageIdentitySemanticSupport{supportA})
+		if !res.SupportChanged || !res.ChangedKeysUnbounded {
+			t.Fatalf("result = %+v, want SupportChanged=true ChangedKeysUnbounded=true", res)
+		}
+	})
 }

@@ -97,6 +97,7 @@ func supersededEpochGateResult(intent reducercontract.Intent) *reducercontract.R
 		Domain:          intent.Domain,
 		Status:          reducercontract.ResultStatusSuperseded,
 		CanonicalWrites: 0,
+		SubSignals:      WithSupportChangedSignal(nil, false),
 		CompletedAt:     time.Now(),
 	}
 	result.EvidenceSummary = fmt.Sprintf(
