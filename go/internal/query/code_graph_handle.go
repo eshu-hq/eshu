@@ -6,16 +6,21 @@ package query
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"time"
-
-	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
-	neo4jconfig "github.com/neo4j/neo4j-go-driver/v5/neo4j/config"
 
 	internalruntime "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+// codeGraphDriver is the minimal Bolt driver surface the lazy handle holds:
+// connectivity verification and release. Session creation stays in neo4j.go
+// (newCodeGraphReader, next to the driver-owning constructor), so this file
+// never imports the driver module (depguard query-no-graph-driver).
+type codeGraphDriver interface {
+	VerifyConnectivity(ctx context.Context) error
+	Close(ctx context.Context) error
+}
 
 // CodeGraph is the lazy shared Bolt driver handle behind the code mounts:
 // one driver per process, opened from the upstream Neo4j env through the
@@ -42,7 +47,7 @@ import (
 // error, Backend reports the zero backend, MaxConns reports zero, and
 // Close reports nil.
 type CodeGraph struct {
-	driver        neo4jdriver.DriverWithContext
+	driver        codeGraphDriver
 	database      string
 	backend       GraphBackend
 	maxConns      int
@@ -65,19 +70,9 @@ func OpenCodeGraph(ctx context.Context, getenv func(string) string, logger *slog
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := internalruntime.LoadNeo4jConfig(getenv)
+	driver, cfg, err := internalruntime.NewNeo4jDriverLazy(getenv)
 	if err != nil {
 		return nil, err
-	}
-	driver, err := neo4jdriver.NewDriverWithContext(
-		cfg.URI,
-		neo4jdriver.BasicAuth(cfg.Username, cfg.Password, ""),
-		func(target *neo4jconfig.Config) {
-			internalruntime.ApplyNeo4jConfig(target, cfg)
-		},
-	)
-	if err != nil {
-		return nil, fmt.Errorf("open code graph driver: %w", err)
 	}
 	return &CodeGraph{
 		driver:        driver,
@@ -91,7 +86,7 @@ func OpenCodeGraph(ctx context.Context, getenv func(string) string, logger *slog
 }
 
 // Reader returns the read-only graph executor the code mounts serve
-// through: query.NewNeo4jReader over the shared driver and database with
+// through: newCodeGraphReader over the shared driver and database with
 // the handle's logger and instruments, exactly as core-api wires it. A nil
 // handle returns a literal nil GraphQuery interface, so a mounted handler
 // answers its staying fail-closed status instead of panicking.
@@ -99,7 +94,7 @@ func (g *CodeGraph) Reader() GraphQuery {
 	if g == nil {
 		return nil
 	}
-	return NewNeo4jReader(
+	return newCodeGraphReader(
 		g.driver,
 		g.database,
 		WithNeo4jReaderObservability(g.logger, g.instruments),

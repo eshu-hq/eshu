@@ -164,7 +164,11 @@ func TestCodeGraphBackendConversionIsExplicit(t *testing.T) {
 		t.Fatalf("OpenCodeGraph: %v", err)
 	}
 	t.Cleanup(func() { _ = handle.Close(context.Background()) })
-	var contract querycontract.GraphBackend = handle.Backend()
+	// query.GraphBackend is an alias of the contract backend, so := keeps the
+	// same contract type without restating it (staticcheck ST1023); the pin
+	// below still asserts the value equals the runtime backend and the Neo4j
+	// contract constant.
+	contract := handle.Backend()
 	if string(contract) != string(runtimeBackend) {
 		t.Fatalf("Backend() = %q; runtime backend = %q; want equal strings", string(contract), string(runtimeBackend))
 	}
