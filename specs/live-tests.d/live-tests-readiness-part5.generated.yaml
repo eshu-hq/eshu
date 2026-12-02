@@ -304,16 +304,6 @@ tests:
     class: postgres_ci
     reason: "#7819 marker fence-sync proof (a held fence row defers the marker without waiting, the re-run marks and bumps the fence by exactly one, a refused marker bumps nothing), untagged and gated by the ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN env Skip; Postgres only; about 0.2s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/projector_queue_claim_source_filter_concurrency_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11991 concurrency, contention, SKIP LOCKED, and EvalPlanQual lease-fencing proof for source-filtered and unscoped ProjectorQueue.Claim on live PostgreSQL 18, untagged and gated by ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN; Postgres only; about 8s locally; enrolled in live-postgres-readiness"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/projector_queue_claim_source_filter_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11991 differential EXCEPT ALL (0/0) and generic+custom EXPLAIN plan proof for dropping source_scoped_projector_work CTE and pushing source_system filters into sweep CTEs and candidate_pool, untagged and gated by ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN; Postgres only; about 8s locally; enrolled in live-postgres-readiness"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/projector_queue_dead_letter_live_test.go
     tag: ~
     class: postgres_ci

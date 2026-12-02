@@ -256,16 +256,36 @@ func TestProjectorQueueClaimPushesSourceFilterWithoutCTE(t *testing.T) {
 		t.Fatalf("derived legacy query references source_scoped_projector_work %d times, want 4 (1 def + 3 joins)",
 			strings.Count(legacy, "source_scoped_projector_work"))
 	}
-	for _, clause := range []string{
-		"FOR NO KEY UPDATE OF stale SKIP LOCKED",
-		"FOR NO KEY UPDATE OF sweep_fence SKIP LOCKED",
-		"FOR NO KEY UPDATE OF stale_generation SKIP LOCKED",
-		"FOR UPDATE OF work SKIP LOCKED",
-		"FOR NO KEY UPDATE OF claim_fence SKIP LOCKED",
-	} {
-		if got, want := strings.Count(claimProjectorWorkQuery, clause), strings.Count(legacy, clause); got != want {
-			t.Fatalf("lock clause %q count = %d, legacy = %d; want byte-identical lock set", clause, got, want)
+	wantLocks := []struct {
+		clause string
+		want   int
+	}{
+		{"FOR NO KEY UPDATE OF stale SKIP LOCKED", 3},
+		{"FOR NO KEY UPDATE OF sweep_fence SKIP LOCKED", 1},
+		{"FOR NO KEY UPDATE OF stale_generation SKIP LOCKED", 1},
+		{"FOR UPDATE OF work SKIP LOCKED", 1},
+		{"FOR NO KEY UPDATE OF claim_fence SKIP LOCKED", 1},
+	}
+	for _, lock := range wantLocks {
+		if got := strings.Count(claimProjectorWorkQuery, lock.clause); got != lock.want {
+			t.Fatalf("shipped lock clause %q count = %d, want %d", lock.clause, got, lock.want)
 		}
+		if got := strings.Count(legacy, lock.clause); got != lock.want {
+			t.Fatalf("legacy lock clause %q count = %d, want %d", lock.clause, got, lock.want)
+		}
+	}
+	var skipLockedSQL int
+	for _, line := range strings.Split(claimProjectorWorkQuery, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "--") {
+			continue
+		}
+		if strings.Contains(trimmed, "SKIP LOCKED") {
+			skipLockedSQL++
+		}
+	}
+	if skipLockedSQL != 7 {
+		t.Fatalf("shipped non-comment SKIP LOCKED lines = %d, want 7", skipLockedSQL)
 	}
 }
 

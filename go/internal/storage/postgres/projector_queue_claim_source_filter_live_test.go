@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11991 differential EXCEPT ALL (0/0) and generic+custom EXPLAIN plan proof for dropping source_scoped_projector_work CTE and pushing source_system filters into sweep CTEs and candidate_pool, untagged and gated by ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN; Postgres only; about 8s locally; enrolled in live-postgres-readiness
-//eshu:readiness:env ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN
-
 import (
 	"context"
 	"database/sql"

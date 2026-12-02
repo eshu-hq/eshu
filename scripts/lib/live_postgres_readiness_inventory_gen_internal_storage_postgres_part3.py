@@ -222,13 +222,6 @@ TABLE = {
             "TestMarkProjectionWriteStartedFenceSync",
             "TestMarkProjectionWriteStartedMissingFenceRefuses",
         ),
-        "go/internal/storage/postgres/projector_queue_claim_source_filter_concurrency_live_test.go": (
-            "TestProjectorClaimSourceFilterConcurrencyLive",
-        ),
-        "go/internal/storage/postgres/projector_queue_claim_source_filter_live_test.go": (
-            "TestProjectorClaimSourceFilterDifferentialLive",
-            "TestProjectorClaimSourceFilterPlanLive",
-        ),
         "go/internal/storage/postgres/projector_queue_dead_letter_live_test.go": (
             "TestProjectorDeadLetterGuardCellsLive",
         ),

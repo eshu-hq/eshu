@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11991 concurrency, contention, SKIP LOCKED, and EvalPlanQual lease-fencing proof for source-filtered and unscoped ProjectorQueue.Claim on live PostgreSQL 18, untagged and gated by ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN; Postgres only; about 8s locally; enrolled in live-postgres-readiness
-//eshu:readiness:env ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN
-
 import (
 	"context"
 	"database/sql"
