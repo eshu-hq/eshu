@@ -161,6 +161,7 @@ func TestMountLanguageQueryEmptyProfileServes200Not501(t *testing.T) {
 // mount and a direct Handler.Mount serving the same language-query request.
 type languageQueryParityCase struct {
 	name    string
+	profile querycontract.QueryProfile
 	body    string
 	accept  string
 	graph   func() querycontract.GraphQuery
@@ -170,8 +171,10 @@ type languageQueryParityCase struct {
 // TestMountLanguageQueryMatchesDirectMountByteParity proves the seam is a
 // pure routing seam: for the 200 graph-backed path and the generic-failure
 // 500 path the seam body is byte-identical to a direct Handler.Mount serving
-// the same request. Both sides carry the same non-nil Instruments, so the
-// parity also covers Instruments forwarding through construction.
+// the same request. Both sides carry equivalent non-nil Instruments;
+// Instruments only feeds a metric counter and never the response body, so
+// byte parity does not itself prove Instruments forwarding — it proves the
+// seam constructs with Instruments wired exactly as the direct handler.
 func TestMountLanguageQueryMatchesDirectMountByteParity(t *testing.T) {
 	t.Parallel()
 
@@ -181,6 +184,15 @@ func TestMountLanguageQueryMatchesDirectMountByteParity(t *testing.T) {
 			name:   "success/envelope",
 			body:   languageQueryMountBody,
 			accept: querycontract.EnvelopeMIMEType,
+			graph: func() querycontract.GraphQuery {
+				return &testutil.MockLanguageQueryGraphReader{Rows: languageQueryMountGraphRows}
+			},
+		},
+		{
+			name:    "success/envelope/authoritative-profile",
+			profile: querycontract.ProfileLocalAuthoritative,
+			body:    languageQueryMountBody,
+			accept:  querycontract.EnvelopeMIMEType,
 			graph: func() querycontract.GraphQuery {
 				return &testutil.MockLanguageQueryGraphReader{Rows: languageQueryMountGraphRows}
 			},
@@ -218,6 +230,7 @@ func TestMountLanguageQueryMatchesDirectMountByteParity(t *testing.T) {
 			(&Handler{
 				Neo4j:       tc.graph(),
 				Content:     wantContent,
+				Profile:     tc.profile,
 				Instruments: languageQueryMountInstruments(t),
 			}).Mount(wantMux)
 			want := serveLanguageQueryRequest(t, wantMux, "/api/v0/code/language-query", tc.body, tc.accept)
@@ -225,6 +238,7 @@ func TestMountLanguageQueryMatchesDirectMountByteParity(t *testing.T) {
 			gotMux := mountLanguageQueryOnly(t, LanguageQueryDeps{
 				Neo4j:       tc.graph(),
 				Content:     gotContent,
+				Profile:     tc.profile,
 				Instruments: languageQueryMountInstruments(t),
 			})
 			got := serveLanguageQueryRequest(t, gotMux, "/api/v0/code/language-query", tc.body, tc.accept)
@@ -237,6 +251,14 @@ func TestMountLanguageQueryMatchesDirectMountByteParity(t *testing.T) {
 			}
 
 			switch tc.name {
+			case "success/envelope/authoritative-profile":
+				if got.Code != http.StatusOK {
+					t.Fatalf("status = %d, want 200; body = %s", got.Code, got.Body.String())
+				}
+				env := decodeLanguageQueryEnvelope(t, got)
+				if env.Truth == nil || env.Truth.Profile != tc.profile {
+					t.Fatalf("truth profile = %#v, want the forwarded %q echoed (a seam hardcoding the zero profile would serve 200 with an empty echo)", env.Truth, tc.profile)
+				}
 			case "success/envelope", "success/plain":
 				if got.Code != http.StatusOK {
 					t.Fatalf("status = %d, want 200; body = %s", got.Code, got.Body.String())
