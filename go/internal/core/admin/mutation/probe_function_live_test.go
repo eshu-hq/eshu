@@ -56,7 +56,10 @@ func TestSchemaProbeFunctionRowLive(t *testing.T) {
 			mutation.SchemaFinding{Kind: mutation.FindingRelationMissing, Schema: "public", Relation: "eshu_secret_line_findings()"})
 	})
 	t.Run("content reader manifests", func(t *testing.T) {
-		for _, manifest := range [][]mutation.Grant{contentReadManifest(), secretReadManifest()} {
+		// The substring state case mirrors the v0.7.0 code content read
+		// manifest: the readiness gate's EXECUTE row plus its SELECT row.
+		substringRead := append(contentReadManifest(), substringStateRow())
+		for _, manifest := range [][]mutation.Grant{contentReadManifest(), secretReadManifest(), substringRead} {
 			requireFindings(t, db.probeAs(t, probedGrants(manifest), manifest), mutation.SchemaCompatible)
 		}
 	})

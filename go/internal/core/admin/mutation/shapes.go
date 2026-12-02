@@ -42,9 +42,9 @@ func shapeType(schema, relation, column string) (string, bool) {
 }
 
 // contentProbeShapeGrants names exactly the content-table columns the
-// code investigation and hardcoded-secret reader manifests grant SELECT
-// on (the union of the two; those manifests are defined by the host
-// library over this package's Grant type). They are not a role this
+// code investigation, hardcoded-secret, and substring-index readiness
+// reader manifests grant SELECT on (the union of the three; those manifests
+// are defined by the host library over this package's Grant type). They are not a role this
 // package renders: they exist so relationShapes carries an expected type
 // for every column ProbeSchema may be asked to check for those readers.
 // Without them the probe refuses those manifests as invalid input before
@@ -72,6 +72,10 @@ var contentProbeShapeGrants = []Grant{
 	},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "content_file_secret_lines_state", Privilege: PrivilegeSelect,
+		Columns: []string{"singleton", "state"},
+	},
+	{
+		Kind: ObjectTable, Schema: "public", Table: "content_substring_index_state", Privilege: PrivilegeSelect,
 		Columns: []string{"singleton", "state"},
 	},
 }
