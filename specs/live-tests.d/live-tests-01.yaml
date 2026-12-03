@@ -365,6 +365,11 @@ tests:
     tag: live_nornicdb_wrapper_bypass
     class: scheduled
     reason: live-gated proof outside the answer-truth family; unmeasured cost — promote to blocking with timing evidence
+  - file: go/internal/query/codequery/code_graph_open_live_test.go
+    tag: ~
+    class: scheduled
+    reason: untagged live proof gated by ESHU_OCI_PROVE_LIVE skip; v0.8.0 one-shot proof of query.OpenCodeGraph (open, verify, RETURN probe, cypher mount 200) on a throwaway password-auth Neo4j, local run under 1 s — promote to blocking with timing evidence
+    backends: neo4j
   - file: go/internal/query/codequery/complexity_grant_nornicdb_live_test.go
     tag: live_nornicdb_complexity_grant
     class: scheduled

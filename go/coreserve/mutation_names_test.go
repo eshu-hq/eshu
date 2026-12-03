@@ -37,9 +37,9 @@ func TestAdminMutationNamesMirrorCore(t *testing.T) {
 	for _, v := range violations {
 		t.Error(v)
 	}
-	// 6 types, 5 privileges, 3 object kinds, 11 IDs, 2 getters, 11 mounts.
-	if checked != 38 {
-		t.Errorf("checked exported names = %d; want 38", checked)
+	// 6 types, 6 privileges, 4 object kinds, 11 IDs, 2 getters, 11 mounts.
+	if checked != 40 {
+		t.Errorf("checked exported names = %d; want 40", checked)
 	}
 }
 

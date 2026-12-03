@@ -47,6 +47,16 @@ func NewNeo4jReader(driver neo4jdriver.DriverWithContext, database string, optio
 	return reader
 }
 
+// newCodeGraphReader builds the shared-driver reader for the lazy CodeGraph
+// handle. It lives here, next to the driver-owning constructor, because
+// asserting the handle's opaque driver back to DriverWithContext names the
+// driver module, which the depguard query-no-graph-driver rule forbids in the
+// handle file. The assertion cannot fail: the only producer is OpenCodeGraph
+// via internalruntime.NewNeo4jDriverLazy, which hands back the real driver.
+func newCodeGraphReader(driver codeGraphDriver, database string, options ...Neo4jReaderOption) *Neo4jReader {
+	return NewNeo4jReader(driver.(neo4jdriver.DriverWithContext), database, options...)
+}
+
 // GraphConfigured reports whether r has a live driver or session factory
 // wired, as opposed to merely being a non-nil *Neo4jReader. NewNeo4jReader is
 // called unconditionally by cmd/eshu-local-api/wiring.go (the removed MCP entrypoint

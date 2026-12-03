@@ -4,6 +4,7 @@
 package runtime
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -154,6 +155,38 @@ func TestLoadNeo4jConfigDefaultsDatabaseForExplicitNeo4jBackend(t *testing.T) {
 	}
 	if got, want := cfg.DatabaseName, defaultNeo4jDatabaseName; got != want {
 		t.Fatalf("DatabaseName = %q, want %q", got, want)
+	}
+}
+
+// TestNewNeo4jDriverLazyOpensWithoutDialing proves the lazy seam validates
+// the env and returns a closable driver without dialing or verifying: a
+// refused loopback port still opens, because connectivity is the caller's
+// Verify job, not Open's.
+func TestNewNeo4jDriverLazyOpensWithoutDialing(t *testing.T) {
+	t.Parallel()
+
+	getenv := func(key string) string {
+		switch key {
+		case "ESHU_NEO4J_URI":
+			return "bolt://127.0.0.1:1"
+		case "ESHU_NEO4J_USERNAME":
+			return "neo4j"
+		case "ESHU_NEO4J_PASSWORD":
+			return "x"
+		default:
+			return ""
+		}
+	}
+	driver, cfg, err := NewNeo4jDriverLazy(getenv)
+	if err != nil {
+		t.Fatalf("NewNeo4jDriverLazy() error = %v, want nil", err)
+	}
+	if driver == nil {
+		t.Fatal("NewNeo4jDriverLazy() driver = nil; want a closable driver")
+	}
+	t.Cleanup(func() { _ = driver.Close(context.Background()) })
+	if cfg.URI != "bolt://127.0.0.1:1" {
+		t.Fatalf("URI = %q, want the dead-port URI", cfg.URI)
 	}
 }
 

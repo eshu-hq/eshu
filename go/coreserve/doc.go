@@ -22,7 +22,45 @@
 // MountAdminSkip, MountAdminReindex, MountAdminRepositoryRetirements) each
 // register core's own route on the caller's mux.
 //
-// The surface splits across ten files: coreserve.go carries the serving
+// Code-read surface (v0.8.0, tag pending): the remaining merged mount
+// seams over go/internal/query/codequery and go/internal/query/language,
+// one route per mount, each a type alias plus an identity forwarder with
+// no logic of its own. code_cypher.go carries CodeCypherDeps,
+// MountCodeCypher, and MountCodeVisualize; code_dead_code.go carries
+// CodeDeadCodeDeps, MountCodeDeadCode, MountCodeDeadCodeCrossRepo, and
+// MountCodeDeadCodeInvestigate; code_divergence.go carries
+// CodeDivergenceDeps, MountCodeDivergenceFindings,
+// MountCodeDivergenceInvestigate, and MountCodeDivergenceReport;
+// code_graph.go carries CodeGraphDeps, MountCodeCallChain,
+// MountCodeCallChainCompare, MountCodeCallGraphMetrics, and
+// MountCodeRouteCallers; code_graph.go also carries the lazy shared graph
+// handle (CodeGraph plus the OpenCodeGraph one-line forwarder) and the
+// GraphBackendNeo4j/GraphBackendNornicDB backend constants; code_content.go
+// carries CodeContentReadGrants, the content-reader role's eighteen-row
+// manifest (schema USAGE, fifteen table SELECT rows, two function EXECUTE
+// rows); code_graph_scan.go carries CodeGraphScanDeps,
+// MountCodeBundles, MountCodeComplexity, MountCodeQualityInspect, and
+// MountCodeImportsInvestigate; code_secrets.go carries
+// CodeHardcodedSecretsDeps and MountCodeHardcodedSecrets;
+// code_investigation.go carries CodeInvestigationDeps,
+// MountCodeStructureInventory, and MountCodeTopicInvestigation;
+// code_relationships.go carries CodeRelationshipsDeps,
+// MountCodeRelationships, MountCodeRelationshipStory, and
+// NewCodeContentRelationshipBuilder (core's fallback builder, always
+// present); code_search.go carries CodeSearchDeps, MountCodeSearch, and
+// MountCodeSymbolSearch; code_language.go carries LanguageQueryDeps and
+// MountLanguageQuery (hosted in the language package upstream because
+// that package already imports codequery); code_content.go carries
+// NewCodeContentReader (core's content store over a guarded read-only
+// port; a nil pool gives a literal nil); and code_rank.go carries
+// NewCodeHybridRankerFromEnv (nil when the embedder config is disabled or
+// invalid, core's shipped local ranker when enabled). v0.8.0 adds 44 names
+// (133 in the v0.7.0 tag, 177 here) and changes no earlier name or
+// signature: 37 in part 1 plus CodeGraph, OpenCodeGraph,
+// GraphBackendNeo4j, GraphBackendNornicDB, CodeContentReadGrants,
+// AdminMutationPrivilegeExecute, and AdminMutationObjectFunction in part 2.
+//
+// The surface splits across twenty-two files: coreserve.go carries the serving
 // seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), code.go (v0.6.0;
 // trio mounts pending v0.7.0) carries the code-flow read surface over
 // codequery (CodeFlowCfgSummaryDeps, CodeFlowDeps, MountCodeFlowCfgSummary,
@@ -224,12 +262,13 @@
 //
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
-// parent require pins the pseudo-version of main commit 40ea787acb5d, which
-// carries every exported operation, the reader, the code-flow mount seams
-// and admission, the login seam, and migrations 382 through 399 plus 402
-// through 404
-// (no parent go/v* tag is
-// ever cut), and consumers pin the go/coreserve/vX.Y.Z tag, never a
+// parent require pins the pseudo-version
+// v0.0.0-20261202222436-ee2db95fe2ec (branch commit ee2db95fe2e, on top of
+// ea84c34ec8's merged mounts), which carries every exported operation, the
+// reader, the code-flow mount seams and admission, the login seam, the
+// CodeGraph handle, and migrations 382 through 399 plus 402 through 404
+// (no parent go/v* tag is ever cut), and consumers pin the
+// go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
 // replace that dependents never see, so this module requires the go/apilib
 // version the pinned parent commit's go.mod requires, as a direct require

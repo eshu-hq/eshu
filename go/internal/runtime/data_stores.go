@@ -386,6 +386,34 @@ func OpenNeo4jDriver(
 	return driver, cfg, nil
 }
 
+// NewNeo4jDriverLazy validates the env and constructs the shared Bolt driver
+// without dialing and without verifying: the handle is usable immediately,
+// and the caller verifies connectivity on demand. This is the lazy half of
+// OpenNeo4jDriver, which verifies before returning; a failed open leaves
+// nothing behind (no driver to close). The caller bounds its own verification
+// with the returned config's VerifyTimeout.
+func NewNeo4jDriverLazy(
+	getenv func(string) string,
+) (neo4jdriver.DriverWithContext, Neo4jConfig, error) {
+	cfg, err := LoadNeo4jConfig(getenv)
+	if err != nil {
+		return nil, Neo4jConfig{}, err
+	}
+
+	driver, err := neo4jdriver.NewDriverWithContext(
+		cfg.URI,
+		neo4jdriver.BasicAuth(cfg.Username, cfg.Password, ""),
+		func(driverCfg *neo4jconfig.Config) {
+			ApplyNeo4jConfig(driverCfg, cfg)
+		},
+	)
+	if err != nil {
+		return nil, Neo4jConfig{}, fmt.Errorf("open neo4j driver: %w", err)
+	}
+
+	return driver, cfg, nil
+}
+
 func firstEnvValue(getenv func(string) string, keys ...string) string {
 	for _, key := range keys {
 		if value := strings.TrimSpace(getenv(key)); value != "" {
