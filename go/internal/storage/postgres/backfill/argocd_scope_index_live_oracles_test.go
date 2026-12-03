@@ -3,6 +3,185 @@
 
 package backfill_test
 
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+)
+
+const legacy11942ArgoCDGeneratorConfigFactRecordsFirstPageQuery = legacy11942ArgoCDGeneratorConfigFactRecordsQuery + "\nLIMIT $2"
+
+func hasArgoCDScopeIndexScan(plan string) bool {
+	return strings.Contains(plan, "Index Scan using argocd_manifest_scope_index_pkey") ||
+		strings.Contains(plan, "Index Scan using argocd_manifest_scope_index_generation_idx") ||
+		strings.Contains(plan, "Index Only Scan using argocd_manifest_scope_index_pkey") ||
+		strings.Contains(plan, "Index Only Scan using argocd_manifest_scope_index_generation_idx")
+}
+
+func checkArgoCDIndexedProbePlan(plan string) error {
+	if strings.Contains(plan, "fact_records") {
+		return fmt.Errorf("indexed probe touched fact_records:\n%s", plan)
+	}
+	if strings.Contains(plan, "Seq Scan on argocd_manifest_scope_index") {
+		return fmt.Errorf("indexed probe Seq Scanned argocd_manifest_scope_index:\n%s", plan)
+	}
+	if !hasArgoCDScopeIndexScan(plan) {
+		return fmt.Errorf("indexed probe did not use an index scan on argocd_manifest_scope_index:\n%s", plan)
+	}
+	return nil
+}
+
+func checkArgoCDConfigNarrowedPlan(plan string) error {
+	if strings.Contains(plan, "Seq Scan on argocd_manifest_scope_index") {
+		return fmt.Errorf("generator config plan Seq Scanned argocd_manifest_scope_index:\n%s", plan)
+	}
+	if !hasArgoCDScopeIndexScan(plan) {
+		return fmt.Errorf("generator config plan did not use an index scan on argocd_manifest_scope_index:\n%s", plan)
+	}
+	if !strings.Contains(plan, "Index Scan using fact_records_scope_generation_idx") {
+		return fmt.Errorf("generator config plan did not use fact_records_scope_generation_idx:\n%s", plan)
+	}
+	if strings.Contains(plan, "Seq Scan on fact_records") {
+		return fmt.Errorf("generator config plan Seq Scanned fact_records:\n%s", plan)
+	}
+	return nil
+}
+
+func seed11942FillerRepos(t *testing.T, ctx context.Context, database *sql.DB, baseTime time.Time) ([]backfill.ScopeGenerationPartition, []string) {
+	t.Helper()
+	var heavyParts []backfill.ScopeGenerationPartition
+	var heavyRepoIDs []string
+	body := strings.Repeat("package service // non-argocd filler source line without yaml or argoproj\n", 24)
+	for i := 0; i < 200; i++ {
+		repoID := fmt.Sprintf("repo-filler-%03d", i)
+		scopeID := scope.GitRepositoryScopePrefix + repoID
+		genID := fmt.Sprintf("gen-filler-%03d", i)
+		seedLiveScopeGen(t, ctx, database, scopeID, "repository", genID, "active", sql.NullString{String: genID, Valid: true}, baseTime)
+		if i < 50 {
+			heavyParts = append(heavyParts, backfill.ScopeGenerationPartition{ScopeID: scopeID, GenerationID: genID})
+			heavyRepoIDs = append(heavyRepoIDs, repoID)
+			if _, err := database.ExecContext(ctx, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT $1 || '-' || gs, $2, $3, 'content', $1 || '-' || gs, 'git', $1 || '-' || gs, $4, $4,
+       jsonb_build_object('repo_id', $5::text, 'content_path', 'src/mod_' || gs || '.go', 'content_body', $6::text)
+FROM generate_series(1, 100) AS gs`,
+				"f-fill-"+genID, scopeID, genID, baseTime, repoID, body); err != nil {
+				t.Fatalf("seed heavy filler repo %d: %v", i, err)
+			}
+			continue
+		}
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, $5::jsonb)`,
+			"f-fill-"+genID, scopeID, genID, baseTime,
+			fmt.Sprintf(`{"repo_id":%q,"content_path":"src/main.go","content_body":"package main"}`, repoID)); err != nil {
+			t.Fatalf("seed filler fact %d: %v", i, err)
+		}
+	}
+	return heavyParts, heavyRepoIDs
+}
+
+// proveBackfillNeverClobbersPendingRetryTrue reproduces the exact production
+// READ COMMITTED race: a pending retry transaction inserts TRUE into
+// argocd_manifest_scope_index (holding only FOR KEY SHARE on scope_generations)
+// while a concurrent BackfillArgoCDManifestScopeIndex worker scans NOT EXISTS
+// before the retry commits, locks scope_generations FOR NO KEY UPDATE, computes
+// FALSE, blocks on the PK conflict until the retry commits, and then executes
+// ON CONFLICT (scope_id, generation_id) DO UPDATE. Monotonic OR must preserve
+// TRUE and the pending retry's generator_config_paths.
+func proveBackfillNeverClobbersPendingRetryTrue(t *testing.T, ctx context.Context, database *sql.DB, baseTime time.Time) {
+	t.Helper()
+	const scopeID, genID = "git-repository-scope:repo-race-true", "gen-race-true"
+	seedLiveScopeGen(t, ctx, database, scopeID, "repository", genID, "pending", sql.NullString{}, baseTime)
+
+	// 1. Pending retry starts an uncommitted READ COMMITTED transaction and
+	// inserts TRUE into argocd_manifest_scope_index.
+	retryTx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin pending retry tx: %v", err)
+	}
+	defer func() { _ = retryTx.Rollback() }()
+	if err := backfill.UpsertArgoCDManifestScopeIndex(ctx, retryTx, backfill.ArgoCDManifestScopeIndexEntry{
+		ScopeID:              scopeID,
+		GenerationID:         genID,
+		HasArgoCDManifest:    true,
+		HasGeneratorConfig:   true,
+		GeneratorConfigPaths: []string{"apps/appset.yaml"},
+	}, "", baseTime); err != nil {
+		t.Fatalf("pending retry UpsertArgoCDManifestScopeIndex(TRUE): %v", err)
+	}
+
+	// 2. Concurrent backfill worker runs in READ COMMITTED: NOT EXISTS does not
+	// see retryTx's uncommitted row, FOR NO KEY UPDATE succeeds alongside
+	// retryTx's FOR KEY SHARE, and INSERT ... ON CONFLICT blocks on retryTx's xid.
+	type backfillResult struct {
+		affected int64
+		err      error
+	}
+	done := make(chan backfillResult, 1)
+	go func() {
+		res, execErr := database.ExecContext(ctx, backfill.BackfillArgoCDManifestScopeIndexBatchQuery, 10, baseTime.Add(time.Second))
+		if execErr != nil {
+			done <- backfillResult{err: execErr}
+			return
+		}
+		n, rowsErr := res.RowsAffected()
+		done <- backfillResult{affected: n, err: rowsErr}
+	}()
+
+	// Wait until the backfill worker is blocked waiting on retryTx's lock so
+	// the ON CONFLICT DO UPDATE path is guaranteed to fire.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var waiting int
+		if err := database.QueryRowContext(ctx, `
+SELECT count(*)
+FROM pg_stat_activity
+WHERE datname = current_database()
+  AND pid <> pg_backend_pid()
+  AND wait_event_type = 'Lock'
+  AND query LIKE '%WITH candidates AS MATERIALIZED%'`).Scan(&waiting); err != nil {
+			t.Fatalf("poll waiting backfill worker: %v", err)
+		}
+		if waiting > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for backfill worker to block on uncommitted pending retry row")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// 3. Commit the pending retry; the backfill worker unblocks, hits ON
+	// CONFLICT (scope_id, generation_id) DO UPDATE, and its monotonic WHERE
+	// guard skips the stale FALSE overwrite cleanly (affected == 0).
+	if err := retryTx.Commit(); err != nil {
+		t.Fatalf("commit pending retry tx: %v", err)
+	}
+	gotRes := <-done
+	if gotRes.err != nil || gotRes.affected != 0 {
+		t.Fatalf("racing backfill result = (%+v), want affected=0 err=nil (monotonic WHERE skips stale FALSE)", gotRes)
+	}
+
+	var hasArgo, hasCfg bool
+	var pathCount int
+	if err := database.QueryRowContext(ctx, `
+SELECT has_argocd_manifest, has_generator_config, cardinality(generator_config_paths)
+FROM argocd_manifest_scope_index
+WHERE scope_id = $1 AND generation_id = $2`, scopeID, genID).Scan(&hasArgo, &hasCfg, &pathCount); err != nil {
+		t.Fatalf("read post-race row: %v", err)
+	}
+	if !hasArgo || !hasCfg || pathCount != 1 {
+		t.Fatalf("post-race row = (has_argocd=%v, has_cfg=%v, paths=%d), want (true, true, 1)", hasArgo, hasCfg, pathCount)
+	}
+}
+
 const legacy11942ArgoCDGeneratorConfigFactRecordsQuery = `WITH candidate_scopes AS (
     SELECT scope.scope_id, scope.active_generation_id
     FROM ingestion_scopes AS scope

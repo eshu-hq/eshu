@@ -77,8 +77,11 @@ func (s Store) RunAllRelationshipEvidence(
 		defer span.End()
 	}
 	// Mark the pass so the fact-load and fan-in helpers report their blocks
-	// (#8082) without a tracer parameter on their exported signatures.
+	// (#8082) without a tracer parameter on their exported signatures, and so
+	// ArgoCD scope-index probes and generator-config loads emit telemetry
+	// (#11942).
 	ctx = withBlockTelemetry(ctx, tracer, instruments)
+	ctx = WithArgoCDScopeIndexInstruments(ctx, instruments)
 
 	catalog, err := s.loadCatalogBlock(ctx)
 	if err != nil {

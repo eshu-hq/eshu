@@ -19,17 +19,15 @@ GROUP BY candidate.generation_id
 `
 
 // generationRetentionRowCountsArgoCDScopeIndexArm counts
-// argocd_manifest_scope_index (#11942, migration 405). Its PRIMARY KEY is
-// (scope_id, generation_id), matching deferred_backfill_partition_memo, so
-// joining through scope_generations probes the primary key index-only.
+// argocd_manifest_scope_index (#11942, migration 405). Its generation_id
+// foreign key cascades from scope_generations on generation_id alone, so the
+// arm probes argocd_manifest_scope_index_generation_idx directly, matching
+// generationRetentionRowCountsOwedArm.
 const generationRetentionRowCountsArgoCDScopeIndexArm = `
 UNION ALL
 SELECT candidate.generation_id, 'argocd_manifest_scope_index' AS table_name, COUNT(row.generation_id) AS row_count
 FROM generation_retention_row_counts AS candidate
-LEFT JOIN scope_generations AS generation
-  ON generation.generation_id = candidate.generation_id
 LEFT JOIN argocd_manifest_scope_index AS row
-  ON row.scope_id = generation.scope_id
- AND row.generation_id = candidate.generation_id
+  ON row.generation_id = candidate.generation_id
 GROUP BY candidate.generation_id
 `

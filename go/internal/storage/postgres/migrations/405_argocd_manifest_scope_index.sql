@@ -15,10 +15,8 @@ CREATE TABLE IF NOT EXISTS argocd_manifest_scope_index (
     PRIMARY KEY (scope_id, generation_id)
 );
 
-CREATE INDEX IF NOT EXISTS argocd_manifest_scope_index_bearing_idx
-    ON argocd_manifest_scope_index (scope_id, generation_id)
-    WHERE has_argocd_manifest;
-
-CREATE INDEX IF NOT EXISTS argocd_manifest_scope_index_gen_config_idx
-    ON argocd_manifest_scope_index (scope_id, generation_id)
-    WHERE has_generator_config;
+-- Serves the generation_id ON DELETE CASCADE foreign key and the retention
+-- row-count arm, which both probe by generation_id (the primary key leads
+-- with scope_id).
+CREATE INDEX IF NOT EXISTS argocd_manifest_scope_index_generation_idx
+    ON argocd_manifest_scope_index (generation_id, scope_id);

@@ -16,19 +16,22 @@ import (
 	"fmt"
 	"os"
 	"reflect"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"go.opentelemetry.io/otel/attribute"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -105,21 +108,10 @@ func TestArgoCDManifestScopeIndexLiveProof(t *testing.T) {
 	baseTime := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
 
 	// 1. Seed the realistic skewed corpus (~8.6k facts, 2.1k scopes) plus 200
-	// non-config filler repos so EXPLAIN proves index selectivity on realistic pages.
+	// non-config filler repos (50 heavy x 100 facts = 5,000 filler content rows)
+	// so Before/After EXPLAIN proves real speedup on realistic pages.
 	seedSkewedScopeFilterCorpus(t, ctx, database)
-	for i := 0; i < 200; i++ {
-		repoID := fmt.Sprintf("repo-filler-%03d", i)
-		scopeID := scope.GitRepositoryScopePrefix + repoID
-		genID := fmt.Sprintf("gen-filler-%03d", i)
-		seedLiveScopeGen(t, ctx, database, scopeID, "repository", genID, "active", sql.NullString{String: genID, Valid: true}, baseTime)
-		if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, $5::jsonb)`,
-			"f-fill-"+genID, scopeID, genID, baseTime,
-			fmt.Sprintf(`{"repo_id":%q,"content_path":"src/main.go","content_body":"package main"}`, repoID)); err != nil {
-			t.Fatalf("seed filler fact %d: %v", i, err)
-		}
-	}
+	heavyFillerParts, heavyFillerRepoIDs := seed11942FillerRepos(t, ctx, database, baseTime)
 
 	// 2. Seed pre-existing generations (active, superseded, tombstoned, empty, non-prefixed) then backfill.
 	seed11918ArgoCDPartitions(t, ctx, database)
@@ -277,10 +269,18 @@ VALUES ('f-unidx-1', 'git-repository-scope:repo-unindexed-fallback', 'gen-uninde
 		}
 	}
 
-	// VerifyArgoCDManifestScopeIndexParity reports 0 drift on clean non-delta set.
-	drift, err := backfill.VerifyArgoCDManifestScopeIndexParity(ctx, sqlDB, nonDeltaCandidates, nil)
+	// VerifyArgoCDManifestScopeIndexParity reports 0/0 drift across BOTH full
+	// AND delta generations (#7797 base-resolution oracle).
+	reader := sdkmetric.NewManualReader()
+	meterProvider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = meterProvider.Shutdown(context.Background()) })
+	inst, err := telemetry.NewInstruments(meterProvider.Meter("live-proof"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+	drift, err := backfill.VerifyArgoCDManifestScopeIndexParity(ctx, sqlDB, allWithDeltas, inst)
 	if err != nil || len(drift.IndexOnly) != 0 || len(drift.LegacyOnly) != 0 {
-		t.Fatalf("VerifyArgoCDManifestScopeIndexParity = (%+v, %v), want 0/0 drift", drift, err)
+		t.Fatalf("VerifyArgoCDManifestScopeIndexParity(allWithDeltas) = (%+v, %v), want 0/0 drift", drift, err)
 	}
 
 	// Generator config EXCEPT ALL = 0/0 across active, superseded, tombstoned, empty, unindexed, non-prefixed, filler, and delta repos.
@@ -292,7 +292,7 @@ VALUES ('f-unidx-1', 'git-repository-scope:repo-unindexed-fallback', 'gen-uninde
 	assertSymmetricExceptAllZero(t, ctx, database, "ListArgoCDGeneratorConfigFactRecordsQuery(indexed vs legacy)",
 		backfill.ListArgoCDGeneratorConfigFactRecordsQuery, legacy11942ArgoCDGeneratorConfigFactRecordsQuery, cfgRepos)
 
-	loadedCfg, err := backfill.LoadArgoCDGeneratorConfigFacts(ctx, sqlDB, cfgRepos)
+	loadedCfg, err := backfill.LoadArgoCDGeneratorConfigFacts(backfill.WithArgoCDScopeIndexInstruments(ctx, inst), sqlDB, cfgRepos)
 	if err != nil {
 		t.Fatalf("LoadArgoCDGeneratorConfigFacts: %v", err)
 	}
@@ -304,56 +304,117 @@ VALUES ('f-unidx-1', 'git-repository-scope:repo-unindexed-fallback', 'gen-uninde
 	if !reflect.DeepEqual(gotCfgIDs, wantCfgIDs) {
 		t.Fatalf("LoadArgoCDGeneratorConfigFacts IDs = %v, want %v", gotCfgIDs, wantCfgIDs)
 	}
+	// Verify honest generator_config hit vs fallback counters (repo-unindexed-fallback is unindexed -> fallback=1, rest indexed -> index_hit>=10).
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &rm); err != nil {
+		t.Fatalf("Collect metrics: %v", err)
+	}
+	var cfgHits, cfgFallbacks int64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_argocd_manifest_scope_index_lookups_total" {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				continue
+			}
+			for _, dp := range sum.DataPoints {
+				op, _ := dp.Attributes.Value(attribute.Key("operation"))
+				res, _ := dp.Attributes.Value(attribute.Key("result"))
+				if op.AsString() == "generator_config" && res.AsString() == "index_hit" {
+					cfgHits += dp.Value
+				}
+				if op.AsString() == "generator_config" && res.AsString() == "fallback" {
+					cfgFallbacks += dp.Value
+				}
+			}
+		}
+	}
+	if cfgHits < 10 || cfgFallbacks != 1 {
+		t.Fatalf("generator_config telemetry index_hit=%d fallback=%d, want index_hit>=10 fallback=1", cfgHits, cfgFallbacks)
+	}
 
-	// 6. EXPLAIN (ANALYZE, BUFFERS) under both force_custom_plan and force_generic_plan (< 100ms).
+	// 6. Same-corpus Before vs After EXPLAIN (ANALYZE, BUFFERS) + populated custom+generic plans.
+	heavyS, heavyG := toArrays(heavyFillerParts)
+	beforeBearStart := time.Now()
+	beforeBearPlan := explainBoundsShape(t, ctx, database, backfill.ListArgoCDBearingPartitionsQuery, heavyS, heavyG)
+	beforeBearElapsed := time.Since(beforeBearStart)
+	afterBearStart := time.Now()
+	afterBearPlan := explainBoundsShape(t, ctx, database, backfill.LookupArgoCDManifestScopeIndexQuery, heavyS, heavyG)
+	afterBearElapsed := time.Since(afterBearStart)
+	t.Logf("BEFORE ListArgoCDBearingPartitionsQuery (50 filler repos, 5000 facts, %s):\n%s", beforeBearElapsed, beforeBearPlan)
+	t.Logf("AFTER  LookupArgoCDManifestScopeIndexQuery (50 filler repos, 5000 facts, %s):\n%s", afterBearElapsed, afterBearPlan)
+	if err := checkArgoCDIndexedProbePlan(afterBearPlan); err != nil {
+		t.Fatalf("AFTER bearing probe plan invalid: %v", err)
+	}
+
+	heavyCfgRepos := append(append([]string(nil), heavyFillerRepoIDs...), "repo-cfg-only")
+	beforeCfgStart := time.Now()
+	beforeCfgPlan := explainBoundsShape(t, ctx, database, legacy11942ArgoCDGeneratorConfigFactRecordsFirstPageQuery, array.StringArray(heavyCfgRepos), 500)
+	beforeCfgElapsed := time.Since(beforeCfgStart)
+	afterCfgStart := time.Now()
+	afterCfgPlan := explainBoundsShape(t, ctx, database, backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery, array.StringArray(heavyCfgRepos), 500)
+	afterCfgElapsed := time.Since(afterCfgStart)
+	t.Logf("BEFORE legacy11942ArgoCDGeneratorConfigFactRecordsFirstPageQuery (50 filler + 1 cfg, %s):\n%s", beforeCfgElapsed, beforeCfgPlan)
+	t.Logf("AFTER  ListArgoCDGeneratorConfigFactRecordsFirstPageQuery (50 filler + 1 cfg, %s):\n%s", afterCfgElapsed, afterCfgPlan)
+	if err := checkArgoCDConfigNarrowedPlan(afterCfgPlan); err != nil {
+		t.Fatalf("AFTER generator config plan invalid: %v", err)
+	}
+
 	conn, err := database.Conn(ctx)
 	if err != nil {
 		t.Fatalf("open dedicated conn: %v", err)
 	}
 	defer func() { _ = conn.Close() }()
 
-	checkIndexedProbePlan := func(plan string) error {
-		if strings.Contains(plan, "fact_records") {
-			return fmt.Errorf("indexed probe touched fact_records:\n%s", plan)
-		}
-		if !strings.Contains(plan, "argocd_manifest_scope_index") {
-			return fmt.Errorf("indexed probe did not read argocd_manifest_scope_index:\n%s", plan)
-		}
-		return nil
-	}
 	probeStart := time.Now()
 	assertPreparedPlans(t, ctx, conn, [][3]string{
 		{
 			"LookupArgoCDManifestScopeIndexQuery", backfill.LookupArgoCDManifestScopeIndexQuery,
 			"ARRAY['git-repository-scope:repo-filler-000']::text[], ARRAY['gen-filler-000']::text[]",
 		},
-	}, checkIndexedProbePlan)
+		{
+			"LookupArgoCDGeneratorConfigScopeIndexCountsQuery", backfill.LookupArgoCDGeneratorConfigScopeIndexCountsQuery,
+			"ARRAY['repo-filler-000', 'repo-filler-001', 'repo-cfg-only']::text[]",
+		},
+	}, checkArgoCDIndexedProbePlan)
 	probeElapsed := time.Since(probeStart)
-	t.Logf("EXPLAIN LookupArgoCDManifestScopeIndexQuery (custom+generic) completed in %s", probeElapsed)
+	t.Logf("EXPLAIN indexed probes (custom+generic on populated 2.4k index) completed in %s", probeElapsed)
 	if probeElapsed > 100*time.Millisecond {
-		t.Fatalf("indexed probe custom+generic took %s, want < 100ms", probeElapsed)
+		t.Fatalf("indexed probes custom+generic took %s, want < 100ms", probeElapsed)
 	}
 
-	cfgStart := time.Now()
-	cfgPlan := explainBoundsShape(t, ctx, database,
-		backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
-		array.StringArray{"repo-filler-000", "repo-filler-001", "repo-cfg-only"}, 500)
-	cfgElapsed := time.Since(cfgStart)
-	t.Logf("EXPLAIN ListArgoCDGeneratorConfigFactRecordsFirstPageQuery (%s):\n%s", cfgElapsed, cfgPlan)
-	if !strings.Contains(cfgPlan, "argocd_manifest_scope_index") {
-		t.Fatalf("generator config plan did not consult argocd_manifest_scope_index:\n%s", cfgPlan)
-	}
-	if !strings.Contains(cfgPlan, "Index Scan using fact_records_scope_generation_idx") {
-		t.Fatalf("generator config plan did not use fact_records_scope_generation_idx:\n%s", cfgPlan)
-	}
-	if strings.Contains(cfgPlan, "Seq Scan on fact_records") {
-		t.Fatalf("generator config plan Seq Scanned fact_records:\n%s", cfgPlan)
-	}
-	if cfgElapsed > 100*time.Millisecond {
-		t.Fatalf("generator config EXPLAIN took %s, want < 100ms", cfgElapsed)
+	cfgPrepStart := time.Now()
+	assertPreparedPlans(t, ctx, conn, [][3]string{
+		{
+			"ListArgoCDGeneratorConfigFactRecordsFirstPageQuery",
+			backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
+			"ARRAY['repo-filler-000', 'repo-filler-001', 'repo-cfg-only']::text[], 500",
+		},
+		{
+			"ListArgoCDGeneratorConfigFactRecordsCursorPageQuery",
+			backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
+			"ARRAY['repo-filler-000', 'repo-filler-001', 'repo-cfg-only']::text[], TIMESTAMPTZ '2026-11-01T00:00:00Z', 'f-0', 500",
+		},
+	}, checkArgoCDConfigNarrowedPlan)
+	cfgPrepElapsed := time.Since(cfgPrepStart)
+	t.Logf("EXPLAIN generator config FirstPage+CursorPage (custom+generic on populated 2.4k index) completed in %s", cfgPrepElapsed)
+	if cfgPrepElapsed > 100*time.Millisecond {
+		t.Fatalf("generator config custom+generic took %s, want < 100ms", cfgPrepElapsed)
 	}
 
-	// 7. Concurrent -race backfill proof over 20 newly unindexed generations.
+	// Verify (generation_id, scope_id) FK cascade index exists and is used.
+	if idxCount := countRows(t, ctx, database, `SELECT count(*) FROM pg_indexes WHERE tablename = 'argocd_manifest_scope_index' AND indexname = 'argocd_manifest_scope_index_generation_idx'`); idxCount != 1 {
+		t.Fatalf("argocd_manifest_scope_index_generation_idx count = %d, want 1", idxCount)
+	}
+
+	// 7. Concurrent -race backfill proof over 20 newly unindexed generations:
+	// FOR NO KEY UPDATE OF g SKIP LOCKED guarantees exact zero duplicate work.
+	// First drain the intentional unindexed fallback row so only the 20 conc rows are unindexed.
+	if n, err := backfill.BackfillArgoCDManifestScopeIndex(ctx, sqlDB, 10); err != nil || n != 2 {
+		t.Fatalf("drain remaining unindexed rows (gen-unindexed + gen-ubase-1) = (%d, %v), want (2, nil)", n, err)
+	}
 	for i := 0; i < 20; i++ {
 		scopeID := fmt.Sprintf("git-repository-scope:repo-conc-%02d", i)
 		genID := fmt.Sprintf("gen-conc-%02d", i)
@@ -384,6 +445,9 @@ VALUES ('f-unidx-1', 'git-repository-scope:repo-unindexed-fallback', 'gen-uninde
 	for err := range errCh {
 		t.Fatalf("concurrent BackfillArgoCDManifestScopeIndex: %v", err)
 	}
+	if concTotal.Load() != 20 {
+		t.Fatalf("concurrent backfill total_upserted = %d, want 20 (zero duplicate work)", concTotal.Load())
+	}
 	if got := countRows(t, ctx, database, `SELECT count(*) FROM argocd_manifest_scope_index WHERE scope_id LIKE 'git-repository-scope:repo-conc-%'`); got != 20 {
 		t.Fatalf("concurrent backfill indexed %d/20 rows", got)
 	}
@@ -391,4 +455,14 @@ VALUES ('f-unidx-1', 'git-repository-scope:repo-unindexed-fallback', 'gen-uninde
 		t.Fatalf("post-concurrent backfill repeat = (%d, %v), want (0, nil)", repeat, err)
 	}
 	t.Logf("concurrent backfill workers completed cleanly (total_upserted=%d)", concTotal.Load())
+
+	// 8. Monotonic conflict guard: concurrent backfill NEVER clobbers a pending retry's TRUE to FALSE.
+	proveBackfillNeverClobbersPendingRetryTrue(t, ctx, database, baseTime)
+
+	// 9. Maintainer RunOnce audits cleanly with 0/0 drift once caught up.
+	maintainer := backfill.ArgoCDManifestScopeIndexMaintainer{DB: sqlDB, BatchLimit: 50, ParitySampleLimit: 32, Instruments: inst}
+	report, err := maintainer.RunOnce(ctx)
+	if err != nil || report.Backfilled != 0 || report.Audited == 0 || len(report.Drift.IndexOnly) != 0 || len(report.Drift.LegacyOnly) != 0 {
+		t.Fatalf("ArgoCDManifestScopeIndexMaintainer.RunOnce = (%+v, %v), want backfilled=0 audited>0 drift=0/0", report, err)
+	}
 }

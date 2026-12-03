@@ -207,6 +207,15 @@ func queryLegacyArgoCDBearingPartitions(
 	queryer db.Queryer,
 	candidatePartitions []ScopeGenerationPartition,
 ) (map[ScopeGenerationPartition]struct{}, error) {
+	return queryArgoCDBearingPartitionsWithSQL(ctx, queryer, ListArgoCDBearingPartitionsQuery, candidatePartitions)
+}
+
+func queryArgoCDBearingPartitionsWithSQL(
+	ctx context.Context,
+	queryer db.Queryer,
+	query string,
+	candidatePartitions []ScopeGenerationPartition,
+) (map[ScopeGenerationPartition]struct{}, error) {
 	scopeIDs := make([]string, 0, len(candidatePartitions))
 	generationIDs := make([]string, 0, len(candidatePartitions))
 	for _, partition := range candidatePartitions {
@@ -216,7 +225,7 @@ func queryLegacyArgoCDBearingPartitions(
 
 	rows, err := queryer.QueryContext(
 		ctx,
-		ListArgoCDBearingPartitionsQuery,
+		query,
 		array.StringArray(scopeIDs),
 		array.StringArray(generationIDs),
 	)

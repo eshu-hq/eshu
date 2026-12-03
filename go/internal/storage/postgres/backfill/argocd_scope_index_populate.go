@@ -6,14 +6,21 @@ package backfill
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // DefaultArgoCDScopeIndexBackfillBatchLimit bounds each resumable backfill
 // batch when a caller passes batchLimit <= 0.
-const DefaultArgoCDScopeIndexBackfillBatchLimit = 250
+const (
+	DefaultArgoCDScopeIndexBackfillBatchLimit = 250
+	DefaultArgoCDScopeIndexParitySampleLimit  = 64
+	defaultArgoCDScopeIndexFastPollInterval   = time.Second
+	defaultArgoCDScopeIndexIdlePollInterval   = time.Minute
+)
 
 // BackfillArgoCDManifestScopeIndexBatchQuery populates up to $1 unindexed
 // (scope_id, generation_id) generations into argocd_manifest_scope_index in one
@@ -24,10 +31,14 @@ const DefaultArgoCDScopeIndexBackfillBatchLimit = 250
 //     so base rows land before their deltas; delta generations whose base is
 //     not yet indexed still fall back to probing the base generation's
 //     fact_records via the exact #7797 base-resolution rule.
-//   - FOR KEY SHARE OF g SKIP LOCKED avoids blocking or failing against
-//     concurrent generation retention prunes.
+//   - FOR NO KEY UPDATE OF g SKIP LOCKED ensures peer backfill workers skip
+//     each other's in-flight candidate generations cleanly (zero duplicate
+//     work) while still allowing concurrent FK checks (FOR KEY SHARE) and
+//     skipping generations being deleted by retention.
 //   - Ordering the INSERT by (scope_id COLLATE "C", generation_id COLLATE "C")
-//     gives concurrent backfill workers an identical lock order on conflict.
+//     gives concurrent workers an identical lock order on conflict, and
+//     monotonic OR updates ensure a concurrent pending retry's TRUE is never
+//     overwritten to FALSE.
 const BackfillArgoCDManifestScopeIndexBatchQuery = `
 WITH candidates AS MATERIALIZED (
     SELECT
@@ -44,7 +55,7 @@ WITH candidates AS MATERIALIZED (
     )
     ORDER BY g.is_delta ASC, g.ingested_at ASC, g.scope_id ASC, g.generation_id ASC
     LIMIT $1
-    FOR KEY SHARE OF g SKIP LOCKED
+    FOR NO KEY UPDATE OF g SKIP LOCKED
 ),
 resolved AS (
     SELECT
@@ -227,10 +238,22 @@ SELECT
 FROM computed
 ORDER BY scope_id COLLATE "C", generation_id COLLATE "C"
 ON CONFLICT (scope_id, generation_id) DO UPDATE SET
-    has_argocd_manifest = EXCLUDED.has_argocd_manifest,
-    has_generator_config = EXCLUDED.has_generator_config,
-    generator_config_paths = EXCLUDED.generator_config_paths,
+    has_argocd_manifest = argocd_manifest_scope_index.has_argocd_manifest OR EXCLUDED.has_argocd_manifest,
+    has_generator_config = argocd_manifest_scope_index.has_generator_config OR EXCLUDED.has_generator_config,
+    generator_config_paths = ARRAY(
+        SELECT DISTINCT p
+        FROM (
+            SELECT unnest(argocd_manifest_scope_index.generator_config_paths) AS p
+            UNION ALL
+            SELECT unnest(EXCLUDED.generator_config_paths) AS p
+        ) AS combined
+        WHERE p <> ''
+        ORDER BY p
+        LIMIT 64
+    ),
     updated_at = EXCLUDED.updated_at
+WHERE argocd_manifest_scope_index.has_argocd_manifest IS DISTINCT FROM (argocd_manifest_scope_index.has_argocd_manifest OR EXCLUDED.has_argocd_manifest)
+   OR argocd_manifest_scope_index.has_generator_config IS DISTINCT FROM (argocd_manifest_scope_index.has_generator_config OR EXCLUDED.has_generator_config)
 `
 
 // BackfillArgoCDManifestScopeIndex populates up to batchLimit pre-existing
@@ -256,4 +279,145 @@ func BackfillArgoCDManifestScopeIndex(
 		return 0, fmt.Errorf("backfill argocd manifest scope index rows affected: %w", err)
 	}
 	return affected, nil
+}
+
+// ListArgoCDManifestScopeIndexParitySampleQuery selects up to $1 active
+// indexed (scope_id, generation_id) partitions for bounded periodic parity
+// auditing against fact_records (#11942).
+const ListArgoCDManifestScopeIndexParitySampleQuery = `
+SELECT idx.scope_id, idx.generation_id
+FROM argocd_manifest_scope_index AS idx
+JOIN ingestion_scopes AS scope
+  ON scope.scope_id = idx.scope_id
+ AND scope.active_generation_id = idx.generation_id
+ORDER BY idx.updated_at DESC, idx.scope_id ASC, idx.generation_id ASC
+LIMIT $1
+`
+
+// ArgoCDManifestScopeIndexMaintenanceReport summarizes one maintenance pass.
+type ArgoCDManifestScopeIndexMaintenanceReport struct {
+	Backfilled int64
+	Audited    int
+	Drift      ArgoCDManifestScopeParityDrift
+}
+
+// ArgoCDManifestScopeIndexMaintainer drains pre-existing unindexed generations
+// into argocd_manifest_scope_index in bounded batches and runs a bounded
+// periodic parity audit once caught up (#11942). Both steps are idempotent and
+// SKIP-LOCKED/read-only, so every reducer replica can run one without a lease.
+type ArgoCDManifestScopeIndexMaintainer struct {
+	DB                db.ExecQueryer
+	BatchLimit        int
+	ParitySampleLimit int
+	FastPollInterval  time.Duration
+	IdlePollInterval  time.Duration
+	Instruments       *telemetry.Instruments
+	Logger            *slog.Logger
+}
+
+// RunOnce executes one bounded backfill batch and, when no unindexed
+// generations remain, audits a bounded sample of active indexed partitions.
+func (m ArgoCDManifestScopeIndexMaintainer) RunOnce(ctx context.Context) (ArgoCDManifestScopeIndexMaintenanceReport, error) {
+	var report ArgoCDManifestScopeIndexMaintenanceReport
+	if m.DB == nil {
+		return report, fmt.Errorf("argocd manifest scope index maintainer database is required")
+	}
+	backfilled, err := BackfillArgoCDManifestScopeIndex(ctx, m.DB, m.BatchLimit)
+	if err != nil {
+		return report, err
+	}
+	report.Backfilled = backfilled
+	if backfilled > 0 {
+		return report, nil
+	}
+	sampleLimit := m.ParitySampleLimit
+	if sampleLimit <= 0 {
+		sampleLimit = DefaultArgoCDScopeIndexParitySampleLimit
+	}
+	sample, err := loadArgoCDManifestScopeIndexParitySample(ctx, m.DB, sampleLimit)
+	if err != nil {
+		return report, err
+	}
+	report.Audited = len(sample)
+	if len(sample) == 0 {
+		return report, nil
+	}
+	drift, err := VerifyArgoCDManifestScopeIndexParity(ctx, m.DB, sample, m.Instruments)
+	if err != nil {
+		return report, err
+	}
+	report.Drift = drift
+	return report, nil
+}
+
+// Run drives RunOnce periodically until ctx is canceled, polling rapidly while
+// historical backfill batches remain and slowing to IdlePollInterval once
+// caught up.
+func (m ArgoCDManifestScopeIndexMaintainer) Run(ctx context.Context) error {
+	fastInterval := m.FastPollInterval
+	if fastInterval <= 0 {
+		fastInterval = defaultArgoCDScopeIndexFastPollInterval
+	}
+	idleInterval := m.IdlePollInterval
+	if idleInterval <= 0 {
+		idleInterval = defaultArgoCDScopeIndexIdlePollInterval
+	}
+	for {
+		report, err := m.RunOnce(ctx)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			if m.Logger != nil {
+				m.Logger.Error("argocd manifest scope index maintenance pass failed", "error", err)
+			}
+		} else if m.Logger != nil {
+			if report.Backfilled > 0 {
+				m.Logger.Info("argocd manifest scope index backfill batch completed", "backfilled_rows", report.Backfilled)
+			} else if len(report.Drift.IndexOnly) > 0 || len(report.Drift.LegacyOnly) > 0 {
+				m.Logger.Warn(
+					"argocd manifest scope index parity drift detected",
+					"audited_partitions", report.Audited,
+					"index_only", len(report.Drift.IndexOnly),
+					"legacy_only", len(report.Drift.LegacyOnly),
+				)
+			}
+		}
+		delay := idleInterval
+		if err == nil && report.Backfilled > 0 {
+			delay = fastInterval
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func loadArgoCDManifestScopeIndexParitySample(
+	ctx context.Context,
+	queryer db.Queryer,
+	limit int,
+) ([]ScopeGenerationPartition, error) {
+	rows, err := queryer.QueryContext(ctx, ListArgoCDManifestScopeIndexParitySampleQuery, limit)
+	if err != nil {
+		return nil, fmt.Errorf("sample argocd manifest scope index for parity audit: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var sample []ScopeGenerationPartition
+	for rows.Next() {
+		var partition ScopeGenerationPartition
+		if err := rows.Scan(&partition.ScopeID, &partition.GenerationID); err != nil {
+			return nil, fmt.Errorf("scan argocd manifest scope index parity sample: %w", err)
+		}
+		sample = append(sample, partition)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate argocd manifest scope index parity sample: %w", err)
+	}
+	return sample, nil
 }

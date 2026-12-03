@@ -479,10 +479,10 @@ import (
 // 406_fact_records_anchor_payload_trgm_fastupdate_off.sql (#12010) disables
 // fastupdate on fact_records_anchor_payload_trgm_idx.
 // 405_argocd_manifest_scope_index.sql (#11942) adds argocd_manifest_scope_index
-// and its partial bearing/generator-config indexes.
+// and its (generation_id, scope_id) FK cascade index.
 // Count 430 is 429 plus 1.
 const (
-	goldenBootstrapDefinitionsDigest = "72db51deb05062b96005808ddf06908f4d7b9fbc1c7ee0e544c74bec677784d3"
+	goldenBootstrapDefinitionsDigest = "241826d62d64e0d8d13eef8d7a5ba501c62fbc00601faee0ff84cf851b02c18c"
 	goldenBootstrapDefinitionsCount  = 430
 )
 

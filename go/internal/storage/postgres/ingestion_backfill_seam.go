@@ -239,6 +239,7 @@ func (s IngestionStore) commitPostCommitRelationshipBackfillTx(
 	knownRepoIDs map[string]struct{},
 	newRepoIDs map[string]struct{},
 ) error {
+	ctx = backfill.WithArgoCDScopeIndexInstruments(ctx, s.Instruments)
 	catalog, _, err := backfill.LoadRepositoryCatalog(ctx, s.database)
 	if err != nil {
 		return fmt.Errorf("reload repository catalog for relationship backfill: %w", err)

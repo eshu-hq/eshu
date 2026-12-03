@@ -17,35 +17,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// argoCDManifestScopeIndexSchemaSQL mirrors migration
-// 405_argocd_manifest_scope_index.sql so TestDDLMigrationParity keeps Go DDL
-// and numbered migrations in lockstep (#11942).
-const argoCDManifestScopeIndexSchemaSQL = `
-CREATE TABLE IF NOT EXISTS argocd_manifest_scope_index (
-    scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
-    generation_id TEXT NOT NULL REFERENCES scope_generations(generation_id) ON DELETE CASCADE,
-    has_argocd_manifest BOOLEAN NOT NULL DEFAULT FALSE,
-    has_generator_config BOOLEAN NOT NULL DEFAULT FALSE,
-    generator_config_paths TEXT[] NOT NULL DEFAULT '{}',
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (scope_id, generation_id)
-);
-
-CREATE INDEX IF NOT EXISTS argocd_manifest_scope_index_bearing_idx
-    ON argocd_manifest_scope_index (scope_id, generation_id)
-    WHERE has_argocd_manifest;
-
-CREATE INDEX IF NOT EXISTS argocd_manifest_scope_index_gen_config_idx
-    ON argocd_manifest_scope_index (scope_id, generation_id)
-    WHERE has_generator_config;
-`
-
-// ArgoCDManifestScopeIndexSchemaSQL returns the idempotent DDL for
-// argocd_manifest_scope_index.
-func ArgoCDManifestScopeIndexSchemaSQL() string {
-	return argoCDManifestScopeIndexSchemaSQL
-}
-
 // LookupArgoCDManifestScopeIndexQuery resolves candidate (scope_id,
 // generation_id) partitions against latest_generations and
 // argocd_manifest_scope_index in one bounded primary-key lookup without
@@ -345,10 +316,86 @@ type ArgoCDManifestScopeParityDrift struct {
 	LegacyOnly []ScopeGenerationPartition
 }
 
+// ListArgoCDBearingPartitionsParityOracleQuery evaluates the delta-effective
+// ArgoCD-bearing verdict directly from fact_records, resolving #7797 base full
+// generations for delta generations so parity verification agrees with
+// argocd_manifest_scope_index across both full and delta generations (#11942).
+const ListArgoCDBearingPartitionsParityOracleQuery = `WITH latest_generations AS (
+    SELECT
+        latest_gen.scope_id,
+        COALESCE(
+            scope.active_generation_id,
+            latest_gen.generation_id
+        ) AS generation_id
+    FROM (
+        SELECT DISTINCT ON (generation.scope_id)
+            generation.scope_id,
+            generation.generation_id
+        FROM scope_generations AS generation
+        WHERE generation.scope_id = ANY($1::text[])
+        ORDER BY generation.scope_id, generation.ingested_at DESC, generation.generation_id DESC
+    ) AS latest_gen
+    LEFT JOIN ingestion_scopes AS scope
+      ON scope.scope_id = latest_gen.scope_id
+)
+SELECT requested.scope_id, requested.generation_id
+FROM (
+    SELECT DISTINCT scope_id, generation_id
+    FROM unnest($1::text[], $2::text[]) AS candidate(scope_id, generation_id)
+) AS requested
+JOIN latest_generations AS latest
+  ON latest.scope_id = requested.scope_id
+ AND latest.generation_id = requested.generation_id
+JOIN scope_generations AS g
+  ON g.scope_id = requested.scope_id
+ AND g.generation_id = requested.generation_id
+LEFT JOIN LATERAL (
+    SELECT base.generation_id
+    FROM scope_generations AS base
+    WHERE g.is_delta
+      AND COALESCE(NULLIF(BTRIM(g.delta_union_base_commit_sha), ''), NULLIF(BTRIM(g.delta_baseline_commit_sha), '')) <> ''
+      AND base.scope_id = g.scope_id
+      AND base.is_delta = FALSE
+      AND base.activated_at IS NOT NULL
+      AND base.status IN ('active', 'completed', 'superseded')
+      AND base.source_commit_sha = COALESCE(NULLIF(BTRIM(g.delta_union_base_commit_sha), ''), NULLIF(BTRIM(g.delta_baseline_commit_sha), ''))
+    ORDER BY (base.status IN ('active', 'completed')) DESC, base.ingested_at DESC, base.generation_id DESC
+    LIMIT 1
+) AS resolved_base ON TRUE
+WHERE latest.generation_id IS NOT NULL
+  AND EXISTS (
+    SELECT 1
+    FROM unnest(ARRAY[requested.generation_id, resolved_base.generation_id]::text[]) AS gens(gen_id)
+    CROSS JOIN unnest(ARRAY['content', 'file', 'gcp_cloud_relationship']::text[]) AS kinds(fact_kind)
+    CROSS JOIN LATERAL (
+        SELECT 1
+        FROM fact_records AS fact
+        WHERE gens.gen_id IS NOT NULL
+          AND fact.scope_id = requested.scope_id
+          AND fact.generation_id = gens.gen_id
+          AND fact.fact_kind = kinds.fact_kind
+          AND (
+            lower(fact.payload::text) LIKE '%argoproj.io%'
+            OR (
+              jsonb_typeof(fact.payload -> 'parsed_file_data' -> 'argocd_applicationsets') = 'array'
+              AND jsonb_array_length(fact.payload -> 'parsed_file_data' -> 'argocd_applicationsets') > 0
+            )
+            OR (
+              jsonb_typeof(fact.payload -> 'parsed_file_data' -> 'argocd_applications') = 'array'
+              AND jsonb_array_length(fact.payload -> 'parsed_file_data' -> 'argocd_applications') > 0
+            )
+            OR lower(COALESCE(fact.payload ->> 'artifact_type', '')) = 'argocd'
+          )
+        LIMIT 1
+    ) AS matched
+  )
+`
+
 // VerifyArgoCDManifestScopeIndexParity compares indexed verdicts in
-// argocd_manifest_scope_index against ListArgoCDBearingPartitionsQuery for
-// candidatePartitions, emitting eshu_dp_argocd_manifest_scope_parity_drift_total
-// for any discrepancy.
+// argocd_manifest_scope_index against the delta-effective fact_records oracle
+// (ListArgoCDBearingPartitionsParityOracleQuery) for candidatePartitions,
+// emitting eshu_dp_argocd_manifest_scope_parity_drift_total for any
+// discrepancy.
 func VerifyArgoCDManifestScopeIndexParity(
 	ctx context.Context,
 	queryer db.Queryer,
@@ -365,7 +412,7 @@ func VerifyArgoCDManifestScopeIndexParity(
 	if len(indexedSeen) == 0 {
 		return ArgoCDManifestScopeParityDrift{}, nil
 	}
-	legacyBearing, err := queryLegacyArgoCDBearingPartitions(ctx, queryer, indexedSeen)
+	legacyBearing, err := queryArgoCDBearingPartitionsWithSQL(ctx, queryer, ListArgoCDBearingPartitionsParityOracleQuery, indexedSeen)
 	if err != nil {
 		return ArgoCDManifestScopeParityDrift{}, err
 	}

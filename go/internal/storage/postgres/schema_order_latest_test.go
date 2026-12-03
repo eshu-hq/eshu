@@ -347,7 +347,7 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// fact_records_anchor_payload_trgm_idx so pending-list TOAST storms cannot
 	// accumulate on trigram lookups.
 	"fact_records_anchor_payload_trgm_fastupdate_off",
-	// Migration 405 (#11942) adds argocd_manifest_scope_index and its partial
-	// bearing/generator-config indexes for O(1) ArgoCD partition probes.
+	// Migration 405 (#11942) adds argocd_manifest_scope_index and its
+	// (generation_id, scope_id) cascade index for O(1) ArgoCD partition probes.
 	"argocd_manifest_scope_index",
 }
