@@ -112,6 +112,7 @@ func quotedArray(values ...string) string {
 func holderPlanStatements() []holderPlanStatement {
 	five := quotedArray("CVE-HOT", "CVE-5", "GHSA-HOT", "GHSA-7", "adv-hot-foreign")
 	tokens := quotedArray(postgres.HolderMemberTokens([]string{"adv-hot-foreign"}, 0, 16)...)
+	allTokens := quotedArray(postgres.HolderMemberTokens([]string{"CVE-HOT", "CVE-5", "GHSA-HOT", "GHSA-7", "adv-hot-foreign"}, 0, 1)...)
 	hot := quotedArray("CVE-HOT")
 	return []holderPlanStatement{
 		{
@@ -130,6 +131,12 @@ func holderPlanStatements() []holderPlanStatement {
 			"open key-range statement, custom plan", postgres.FindSupplyChainImpactHolderOpenKeyRangeQuery, "force_custom_plan",
 			[]string{"text[]", "text", "text[]"},
 			[]string{hot, "'other-scope'", tokens},
+			[]string{holderCveScopeGenIdx, holderAdvisoryScopeGenIdx, holderTokensIdx},
+		},
+		{
+			"coalesced 17-bucket open key-range statement, custom plan", postgres.FindSupplyChainImpactHolderOpenKeyRangeQuery, "force_custom_plan",
+			[]string{"text[]", "text", "text[]"},
+			[]string{five, "'other-scope'", allTokens},
 			[]string{holderCveScopeGenIdx, holderAdvisoryScopeGenIdx, holderTokensIdx},
 		},
 		{

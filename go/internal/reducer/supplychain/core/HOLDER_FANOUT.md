@@ -64,9 +64,10 @@ rules, the outcomes, and the open residual are in
   saturates to gate+1 and reads as key-range statements (#10972 H2 Lane-1b).
 - A hot singleton id reads by routing mass (#10972 H2 A2, retuned by the
   fanout-holder-read-cost lane): one batched count resolves each probe-hot
-  singleton (masses at or under the 3000-row gate read shipped; above reads 16
-  key ranges; over-route is safe), so the mid-band singletons that breached
-  the 2s bar now range. Above-gate reports saturate at gate+1 = 3001 under the
+  singleton (masses at or under the 3000-row gate read via `FindHolderScopes`
+  using the 17-bucket token-open query; above runs a coalesced 1-statement
+  open key-range read first and falls back to 16 ranges on timeout, #11974).
+  Above-gate reports saturate at gate+1 = 3001 under the
   10001 probe cap, so `fanout_max_id_mass_rows` stays capped — read routing from
   `fanout_holder_statements`/`fanout_key_ranged_ids`.
   Performance Evidence: 29,417-row id 2.36s shipped vs 0.56s key-range, identical holders.

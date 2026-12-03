@@ -224,9 +224,10 @@ changing anything here.
 ## Holder reads answer from supports (#11197)
 
 Every holder read answers from
-`supply_chain_impact_finding_supports`, not the finding facts: the 5-id holder
-statement, the 16 key-range statements with the foreign-member token arm, the
-mass probe, `FindRepositoryFindingHolders`, the scoped seed read, the out-of-stamp
+`supply_chain_impact_finding_supports`, not the finding facts: the 5-id
+17-bucket token-open holder statement (`<= 1024B`, with shipped `members ?|`
+fallback `> 1024B`), the coalesced open key-range read (and 16-range timeout
+fallback, #11974), the mass probe, `FindRepositoryFindingHolders`, the scoped
 probe and the Go-modules fence read. Migrations 339 to 342 add the `cve_id` and
 `advisory_id` btrees and the group-member and token GINs; they serve these reads
 in place of the `fact_records` lookup indexes of 283/289/290, which stay until

@@ -5,6 +5,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -369,38 +370,33 @@ type h2LaneRunner struct {
 }
 
 // run executes one planned holder statement: the shipped text under the
-// same per-statement guard, attributing the read to its lane. The union,
-// the first error, and the executed-statement counts are shared across
-// the lanes, so they stay under the runner's mutex, the way the shipped
-// path guarded its own.
+// same per-statement guard, attributing the read to its lane. For a ranged
+// hot singleton (#11974), it runs a single coalesced open key-range statement
+// carrying all 17 token buckets first, falling back to the 16-range split
+// only when the coalesced read returns ErrFanOutReadTimeout. The union, the
+// first error, and the executed-statement counts are shared across the lanes,
+// so they stay under the runner's mutex, the way the shipped path guarded its
+// own.
 func (r *h2LaneRunner) run(ctx context.Context, stmt holderStatement) {
 	var found []string
 	var err error
-	var read HolderKeyRangeRead
+	var rangedStmts int
 	if stmt.ranged {
-		start := time.Now()
-		read, err = r.rangeReader.FindHolderScopesByKeyRange(ctx, r.ownScopeID, stmt.ids, r.ranges)
-		r.handler.observeFanOutRead(ctx, telemetry.FanOutReadKindHoldersKeyRangeRead, time.Since(start), err)
-		nonCVE := lookupHoldsNonCVEID(stmt.ids)
-		for _, done := range read.Statements {
-			r.handler.observeFanOutRead(ctx, done.Kind, done.Duration, done.Err)
-			r.handler.noteKeyRangeStatement(ctx, done, len(r.ranges), nonCVE, read.Fallback)
-		}
-		found = read.Scopes
+		found, rangedStmts, err = r.runRanged(ctx, stmt.ids)
 	} else {
 		found, err = r.handler.findHolderScopes(ctx, r.ownScopeID, stmt.ids, h2LaneKind(stmt))
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if stmt.ranged {
-		// The statement counts come from the read that ran: the
-		// long-id fallback runs one shipped statement, not one
-		// per range, and a failed read still lists the statements
-		// it ran. A ranged read is a hot singleton's read, so its
-		// executed statements count in the hot lane.
-		r.stats.keyRangeStatements += len(read.Statements)
-		r.stats.statements += len(read.Statements)
-		r.stats.hotLaneStatements += len(read.Statements)
+		// The statement counts come from every ranged read that actually ran:
+		// 1 for the coalesced open statement (or a long-id fallback), plus the
+		// 16-range split statements if the coalesced read timed out. A ranged
+		// read is a hot singleton's read, so its executed statements count in
+		// the hot lane.
+		r.stats.keyRangeStatements += rangedStmts
+		r.stats.statements += rangedStmts
+		r.stats.hotLaneStatements += rangedStmts
 	}
 	if err != nil {
 		if r.firstErr == nil {
@@ -411,6 +407,41 @@ func (r *h2LaneRunner) run(ctx context.Context, stmt holderStatement) {
 	for _, id := range found {
 		r.set[id] = struct{}{}
 	}
+}
+
+// runRanged executes a hot singleton's key-range holder read (#11974): one
+// coalesced open statement covering all 17 foreign-member token buckets plus
+// both loose index scans on a single snapshot, falling back to the 16-range
+// split only on a per-statement timeout (ErrFanOutReadTimeout with a live
+// caller context and non-fallback read).
+func (r *h2LaneRunner) runRanged(ctx context.Context, ids []string) ([]string, int, error) {
+	nonCVE := lookupHoldsNonCVEID(ids)
+	coalesced := []HolderKeyRange{{}}
+	read, err := r.execKeyRangeRead(ctx, ids, coalesced, nonCVE)
+	executed := len(read.Statements)
+	if err == nil {
+		return read.Scopes, executed, nil
+	}
+	if !errors.Is(err, ErrFanOutReadTimeout) || ctx.Err() != nil || read.Fallback || len(r.ranges) <= 1 {
+		return nil, executed, err
+	}
+	splitRead, splitErr := r.execKeyRangeRead(ctx, ids, r.ranges, nonCVE)
+	executed += len(splitRead.Statements)
+	if splitErr != nil {
+		return nil, executed, splitErr
+	}
+	return splitRead.Scopes, executed, nil
+}
+
+func (r *h2LaneRunner) execKeyRangeRead(ctx context.Context, ids []string, ranges []HolderKeyRange, nonCVE bool) (HolderKeyRangeRead, error) {
+	start := time.Now()
+	read, err := r.rangeReader.FindHolderScopesByKeyRange(ctx, r.ownScopeID, ids, ranges)
+	r.handler.observeFanOutRead(ctx, telemetry.FanOutReadKindHoldersKeyRangeRead, time.Since(start), err)
+	for _, done := range read.Statements {
+		r.handler.observeFanOutRead(ctx, done.Kind, done.Duration, done.Err)
+		r.handler.noteKeyRangeStatement(ctx, done, len(ranges), nonCVE, read.Fallback)
+	}
+	return read, err
 }
 
 // h2LaneKind names the read-duration kind for one unranged holder

@@ -20,15 +20,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// TestHotSingletonAboveRoutingMassGateReadsAsKeyRanges is the #10972 H2 A2
-// routing pin: a probe-hot singleton whose routing mass sits above
-// HolderKeyRangeMassGate reads as one statement per fact_id key range
-// (FindHolderScopesByKeyRange under its pinned custom plan), not as the
-// shipped single holder statement. The mass probe saturates at
-// HolderMassProbeCap, so the gate needs the routing-mass count: a 157k-row
-// advisory id (A1 warm ~1.3s isolated but p95 3.45s at 4-parallel, over the
-// 2s bar) must take the key-range read A2 proved at 323ms p95 concurrent.
-// It fails until the re-route lands.
+// TestHotSingletonAboveRoutingMassGateReadsAsKeyRanges is the #10972 H2 A2 /
+// #11974 routing pin: a probe-hot singleton whose routing mass sits above
+// HolderKeyRangeMassGate routes through FindHolderScopesByKeyRange as a single
+// coalesced open statement ([]HolderKeyRange{{}}, all 17 foreign-member token
+// buckets + loose index scans under force_custom_plan), falling back to the
+// 16-range split only on ErrFanOutReadTimeout (pinned in
+// fanout_hot_key_range_coalesce_test.go).
 func TestHotSingletonAboveRoutingMassGateReadsAsKeyRanges(t *testing.T) {
 	t.Parallel()
 
@@ -37,29 +35,25 @@ func TestHotSingletonAboveRoutingMassGateReadsAsKeyRanges(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewInstruments() error = %v", err)
 	}
-	ranges := HolderKeyRanges()
-	rangeHolders := make(map[HolderKeyRange][]string, len(ranges))
-	for _, r := range ranges {
-		rangeHolders[r] = []string{"holder-a"}
-	}
+	coalesced := []HolderKeyRange{{}}
 	port := &rangeStubFanOut{
 		stubFanOut: &stubFanOut{
 			holders:       []string{"holder-a"},
 			masses:        map[string]int64{"GHSA-7r86-cg39-jmmj": HolderMassProbeCap},
 			routingMasses: map[string]int64{"GHSA-7r86-cg39-jmmj": HolderKeyRangeMassGate + 1},
 		},
-		rangeHolders: rangeHolders,
+		rangeHolders: map[HolderKeyRange][]string{{}: {"holder-a"}},
 	}
 	writer := &changeWriter{result: SupplyChainImpactWriteResult{ChangedCVEIDs: []string{"GHSA-7r86-cg39-jmmj"}}}
 	result, err := fanOutHandler(port, writer, inst).Handle(context.Background(), fanOutIntent(1, nil))
 	if err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
-	if !reflect.DeepEqual(port.rangeCalls, ranges) {
-		t.Fatalf("ranged statements = %d, want all %d key ranges in order", len(port.rangeCalls), len(ranges))
+	if !reflect.DeepEqual(port.rangeCalls, coalesced) {
+		t.Fatalf("ranged statements = %v, want 1 coalesced open range %v", port.rangeCalls, coalesced)
 	}
 	if len(port.findCalls) != 0 {
-		t.Fatalf("shipped statements = %v, want none: the above-gate singleton reads as key ranges", port.findCalls)
+		t.Fatalf("shipped statements = %v, want none: the above-gate singleton reads via key-range seam", port.findCalls)
 	}
 	if !reflect.DeepEqual(port.reopened, []string{"holder-a"}) {
 		t.Fatalf("reopened = %v, want the key-range union [holder-a]", port.reopened)
@@ -67,23 +61,23 @@ func TestHotSingletonAboveRoutingMassGateReadsAsKeyRanges(t *testing.T) {
 	if got := result.SubSignals["fanout_key_ranged_ids"]; got != 1 {
 		t.Fatalf("fanout_key_ranged_ids = %v, want 1", got)
 	}
-	if got := result.SubSignals["fanout_holder_key_range_statements"]; got != float64(len(ranges)) {
-		t.Fatalf("fanout_holder_key_range_statements = %v, want %d", got, len(ranges))
+	if got := result.SubSignals["fanout_holder_key_range_statements"]; got != 1 {
+		t.Fatalf("fanout_holder_key_range_statements = %v, want 1", got)
 	}
-	if got := result.SubSignals["fanout_holder_statements"]; got != float64(len(ranges)) {
-		t.Fatalf("fanout_holder_statements = %v, want %d", got, len(ranges))
+	if got := result.SubSignals["fanout_holder_statements"]; got != 1 {
+		t.Fatalf("fanout_holder_statements = %v, want 1", got)
 	}
 	if got := result.SubSignals["fanout_max_id_mass_rows"]; got != float64(HolderMassProbeCap) {
 		t.Fatalf("fanout_max_id_mass_rows = %v, want the probe cap %d (the retuned gate sits under the cap, so the probe report stays the max)", got, HolderMassProbeCap)
 	}
 	// Telemetry confirmation: one mass-planning sample per probe and exact
-	// count, one whole-read sample, and one per-statement sample under the
-	// holders_key_range kind.
+	// count, one whole-read sample, and one coalesced statement sample under
+	// the holders_key_range kind.
 	got := fanOutReadDurationCounts(t, reader)
 	want := map[string]uint64{
 		telemetry.FanOutReadKindMassProbe + "/ok":           2,
 		telemetry.FanOutReadKindHoldersKeyRangeRead + "/ok": 1,
-		telemetry.FanOutReadKindHoldersKeyRange + "/ok":     uint64(len(ranges)),
+		telemetry.FanOutReadKindHoldersKeyRange + "/ok":     1,
 		telemetry.FanOutReadKindHolderPrefilter + "/ok":     1,
 		telemetry.FanOutReadKindInFlightEarly + "/ok":       1,
 	}
@@ -121,18 +115,13 @@ func TestHotSingletonRoutingMassGateBoundary(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			ranges := HolderKeyRanges()
-			rangeHolders := make(map[HolderKeyRange][]string, len(ranges))
-			for _, r := range ranges {
-				rangeHolders[r] = []string{"holder-a"}
-			}
 			port := &rangeStubFanOut{
 				stubFanOut: &stubFanOut{
 					holders:       []string{"holder-a"},
 					masses:        map[string]int64{"CVE-2026-hot": HolderMassProbeCap},
 					routingMasses: map[string]int64{"CVE-2026-hot": tc.routingMass},
 				},
-				rangeHolders: rangeHolders,
+				rangeHolders: map[HolderKeyRange][]string{{}: {"holder-a"}},
 			}
 			writer := &changeWriter{result: SupplyChainImpactWriteResult{ChangedCVEIDs: []string{"CVE-2026-hot"}}}
 			result, err := fanOutHandler(port, writer, nil).Handle(context.Background(), fanOutIntent(1, nil))
@@ -140,8 +129,8 @@ func TestHotSingletonRoutingMassGateBoundary(t *testing.T) {
 				t.Fatalf("Handle() error = %v", err)
 			}
 			if tc.wantRanged {
-				if len(port.rangeCalls) != len(ranges) {
-					t.Fatalf("ranged statements = %d, want %d: routing mass %d is above the gate", len(port.rangeCalls), len(ranges), tc.routingMass)
+				if !reflect.DeepEqual(port.rangeCalls, []HolderKeyRange{{}}) {
+					t.Fatalf("ranged statements = %v, want 1 coalesced open range: routing mass %d is above the gate", port.rangeCalls, tc.routingMass)
 				}
 				if len(port.findCalls) != 0 {
 					t.Fatalf("shipped statements = %v, want none", port.findCalls)
@@ -167,18 +156,12 @@ func TestHotSingletonRoutingMassGateBoundary(t *testing.T) {
 // TestMultiHotChunkCountsRoutingMassOnce is the #10972 H2 Lane-1b one-batch
 // pin: a chunk holding two probe-hot singletons resolves both with a single
 // batched routing-mass count carrying exactly the hot set (per-id splitting
-// is a forbidden fallback). Both hot ids read as key ranges while the cold
-// ids share one shipped statement, so the statement totals are 32 key-range
-// plus 1 shipped. It fails if the router ever splits the count per id or
-// ranges an id the count did not resolve.
+// is a forbidden fallback). Both hot ids run coalesced single open key-range
+// statements (#11974) while the cold ids share one shipped statement, so the
+// statement totals are 2 key-range plus 1 shipped.
 func TestMultiHotChunkCountsRoutingMassOnce(t *testing.T) {
 	t.Parallel()
 
-	ranges := HolderKeyRanges()
-	rangeHolders := make(map[HolderKeyRange][]string, len(ranges))
-	for _, r := range ranges {
-		rangeHolders[r] = []string{"holder-a"}
-	}
 	hotA, hotB := "CVE-2026-hot-a", "CVE-2026-hot-b"
 	cold := []string{"CVE-2026-c1", "CVE-2026-c2"}
 	port := &rangeStubFanOut{
@@ -195,7 +178,7 @@ func TestMultiHotChunkCountsRoutingMassOnce(t *testing.T) {
 				hotB: HolderKeyRangeMassGate + 1,
 			},
 		},
-		rangeHolders: rangeHolders,
+		rangeHolders: map[HolderKeyRange][]string{{}: {"holder-a"}},
 	}
 	ids := append([]string{hotA, hotB}, cold...)
 	writer := &changeWriter{result: SupplyChainImpactWriteResult{ChangedCVEIDs: ids}}
@@ -206,8 +189,8 @@ func TestMultiHotChunkCountsRoutingMassOnce(t *testing.T) {
 	if !reflect.DeepEqual(port.routingMassCalls, [][]string{{hotA, hotB}}) {
 		t.Fatalf("routing-mass calls = %v, want exactly one batched call with the hot set [%s %s]", port.routingMassCalls, hotA, hotB)
 	}
-	if len(port.rangeCalls) != 2*len(ranges) {
-		t.Fatalf("ranged statements = %d, want %d (both hot ids ranged)", len(port.rangeCalls), 2*len(ranges))
+	if len(port.rangeCalls) != 2 {
+		t.Fatalf("ranged statements = %d, want 2 (1 coalesced statement per hot id)", len(port.rangeCalls))
 	}
 	if !reflect.DeepEqual(port.findCalls, [][]string{cold}) {
 		t.Fatalf("shipped statements = %v, want the cold ids sharing one statement", port.findCalls)
@@ -215,11 +198,11 @@ func TestMultiHotChunkCountsRoutingMassOnce(t *testing.T) {
 	if got := result.SubSignals["fanout_key_ranged_ids"]; got != 2 {
 		t.Fatalf("fanout_key_ranged_ids = %v, want 2", got)
 	}
-	if got := result.SubSignals["fanout_holder_key_range_statements"]; got != float64(2*len(ranges)) {
-		t.Fatalf("fanout_holder_key_range_statements = %v, want %d", got, 2*len(ranges))
+	if got := result.SubSignals["fanout_holder_key_range_statements"]; got != 2 {
+		t.Fatalf("fanout_holder_key_range_statements = %v, want 2", got)
 	}
-	if got := result.SubSignals["fanout_holder_statements"]; got != float64(2*len(ranges)+1) {
-		t.Fatalf("fanout_holder_statements = %v, want %d", got, 2*len(ranges)+1)
+	if got := result.SubSignals["fanout_holder_statements"]; got != 3 {
+		t.Fatalf("fanout_holder_statements = %v, want 3", got)
 	}
 	if got := result.SubSignals["fanout_max_id_mass_rows"]; got != float64(HolderMassProbeCap) {
 		t.Fatalf("fanout_max_id_mass_rows = %v, want the probe cap %d (the retuned gate sits under the cap, so the probe report stays the max)", got, HolderMassProbeCap)
@@ -265,32 +248,23 @@ func TestRoutingMassCountFailureFailsClosed(t *testing.T) {
 }
 
 // TestSlowKeyRangeStatementReportsRangeEndToEnd proves the per-statement
-// confirmation hooks fire through the routed read: a ranged statement at or
-// over the 2s bar adds one holder_key_range_statement span event and one
-// warn log line naming its kind, range, and duration.
+// confirmation hooks fire through the routed read: a slow coalesced key-range
+// statement at or over the 2s bar adds one holder_key_range_statement span
+// event and one warn log line naming its kind, range (1 of 1), and duration.
 func TestSlowKeyRangeStatementReportsRangeEndToEnd(t *testing.T) {
 	t.Parallel()
 
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 	var buf bytes.Buffer
-	ranges := HolderKeyRanges()
-	rangeHolders := make(map[HolderKeyRange][]string, len(ranges))
-	rangeDuration := make(map[HolderKeyRange]time.Duration, len(ranges))
-	for i, r := range ranges {
-		rangeHolders[r] = []string{"holder-a"}
-		if i == 4 {
-			rangeDuration[r] = 3 * time.Second
-		}
-	}
 	port := &rangeStubFanOut{
 		stubFanOut: &stubFanOut{
 			holders:       []string{"holder-a"},
 			masses:        map[string]int64{"CVE-2026-hot": HolderMassProbeCap},
 			routingMasses: map[string]int64{"CVE-2026-hot": HolderKeyRangeMassGate + 1},
 		},
-		rangeHolders:  rangeHolders,
-		rangeDuration: rangeDuration,
+		rangeHolders:  map[HolderKeyRange][]string{{}: {"holder-a"}},
+		rangeDuration: map[HolderKeyRange]time.Duration{{}: 3 * time.Second},
 	}
 	handler := fanOutHandler(port, &changeWriter{result: SupplyChainImpactWriteResult{ChangedCVEIDs: []string{"CVE-2026-hot"}}}, nil)
 	handler.Tracer = provider.Tracer("fanout")
@@ -299,11 +273,11 @@ func TestSlowKeyRangeStatementReportsRangeEndToEnd(t *testing.T) {
 		t.Fatalf("Handle() error = %v", err)
 	}
 	events := keyRangeSpanEvents(recorder)
-	if len(events) != 1 || events[0].Kind != telemetry.FanOutReadKindHoldersKeyRange || events[0].Range != 5 {
-		t.Fatalf("span events = %v, want one holders_key_range event at range 5", events)
+	if len(events) != 1 || events[0].Kind != telemetry.FanOutReadKindHoldersKeyRange || events[0].Range != 1 || events[0].RangeCount != 1 {
+		t.Fatalf("span events = %v, want one holders_key_range event at range 1/1", events)
 	}
-	if logs := keyRangeWarnLogs(t, &buf); len(logs) != 1 || logs[0].Range != 5 {
-		t.Fatalf("warn logs = %v, want one key-range line at range 5", logs)
+	if logs := keyRangeWarnLogs(t, &buf); len(logs) != 1 || logs[0].Range != 1 || logs[0].RangeCount != 1 {
+		t.Fatalf("warn logs = %v, want one key-range line at range 1/1", logs)
 	}
 }
 
@@ -318,14 +292,13 @@ func TestAboveGateLongIDFallbackCountsOneStatement(t *testing.T) {
 	t.Parallel()
 
 	longID := strings.Repeat("G", 2000)
-	ranges := HolderKeyRanges()
 	port := &rangeStubFanOut{
 		stubFanOut: &stubFanOut{
 			holders:       []string{"holder-a"},
 			masses:        map[string]int64{longID: HolderMassProbeCap},
 			routingMasses: map[string]int64{longID: HolderKeyRangeMassGate + 1},
 		},
-		rangeHolders: map[HolderKeyRange][]string{ranges[0]: {"holder-a"}},
+		rangeHolders: map[HolderKeyRange][]string{{}: {"holder-a"}},
 		fallback:     true,
 	}
 	writer := &changeWriter{result: SupplyChainImpactWriteResult{ChangedCVEIDs: []string{longID}}}
