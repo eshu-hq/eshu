@@ -126,8 +126,8 @@ func seedRepoScopeProbeLiveCorpus(t *testing.T, ctx context.Context, db *sql.DB)
 	}
 
 	// 5 monorepos packed with non-matching file/code_entity rows (30,000 rows)
-	// and almost zero repository correlation rows, reproducing the QA skew where
-	// force_generic_plan flips onto fact_records_scope_generation_keyset_idx.
+	// plus 5,000 non-target correlation rows below, reproducing skewed repo
+	// probes where dropping 405 forces a multi-page fallback scan.
 	for i := 1; i <= 5; i++ {
 		scopeID := fmt.Sprintf("git:monorepo:%02d", i)
 		supGen := fmt.Sprintf("%s:gen:sup", scopeID)
@@ -201,6 +201,11 @@ func seedRepoScopeProbeLiveCorpus(t *testing.T, ctx context.Context, db *sql.DB)
 	seedScope("git:mismatched", "git:mismatched:gen:01", "active", []struct{ id, status string }{{"git:mismatched:gen:01", "superseded"}})
 	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 		VALUES ('mismatched:cicd:1', 'git:mismatched', 'git:mismatched:gen:01', 'reducer_ci_cd_run_correlation', 'stable:mis:r1', 'reducer', 'mis:r1', now(), now(), FALSE, '{}'::jsonb)`)
+
+	seedScope("git:noise:correlations", "git:noise:correlations:gen:01", "active", []struct{ id, status string }{{"git:noise:correlations:gen:01", "active"}})
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		SELECT format('noise:corr:%s', n), 'git:noise:correlations', 'git:noise:correlations:gen:01', 'reducer_package_consumption_correlation', format('stable:noise:%s', n), 'reducer', format('noise:%s', n), now(), now(), FALSE, jsonb_build_object('scope_id', 'git:noise:correlations')
+		FROM generate_series(1, 5000) AS n`)
 
 	exec(`VACUUM ANALYZE ingestion_scopes, scope_generations, fact_records`)
 }
@@ -447,7 +452,7 @@ func TestRepositoryScopeProbeLivePlanGuard(t *testing.T) {
 	}
 
 	// RED control: drop the new partial index and confirm force_generic_plan
-	// falls off it onto a much more expensive scan over the 30,000 monorepo rows.
+	// falls off it onto a non-405 fallback scan with significantly more buffers.
 	if _, err := db.ExecContext(ctx, "DROP INDEX "+factimpact.IndexRepositoryScopeProbe); err != nil {
 		t.Fatalf("DROP INDEX: %v", err)
 	}
