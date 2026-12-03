@@ -343,4 +343,8 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// preventing force_generic_plan from flipping onto the unpartial
 	// scope_generation_keyset index over monorepo file/code rows.
 	"fact_records_supply_chain_impact_repo_scope_probe_idx",
+	// Migration 406 (#12010) disables fastupdate on
+	// fact_records_anchor_payload_trgm_idx so pending-list TOAST storms cannot
+	// accumulate on trigram lookups.
+	"fact_records_anchor_payload_trgm_fastupdate_off",
 }

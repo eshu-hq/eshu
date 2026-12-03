@@ -642,6 +642,9 @@ var migrationShippedChecksums = map[string]string{
 	// #12011: kind-partial covering index on (scope_id, generation_id,
 	// fact_kind, fact_id) for repository_scope under custom and generic plans.
 	"405_fact_records_supply_chain_impact_repo_scope_probe_idx.sql": "1723c471c398fc03757721320317cbf3a2353334ef66937ff68d9583a50954be",
+	// #12010: disable fastupdate on fact_records_anchor_payload_trgm_idx so
+	// pending-list TOAST storms cannot accumulate on trigram lookups.
+	"406_fact_records_anchor_payload_trgm_fastupdate_off.sql": "ceca9fc776e1776475184b2f3b7d88ccd5ebc8170d70d15d00d0058f5a39b3aa",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

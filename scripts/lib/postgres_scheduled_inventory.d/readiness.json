@@ -1,4 +1,11 @@
 {
+  "go/internal/storage/postgres/anchor_trgm_fastupdate_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAnchorTrgmFastupdatePendingListStormLiveProof"
+    ]
+  },
   "go/internal/storage/postgres/generation_retention_lease_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
