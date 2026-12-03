@@ -18,9 +18,10 @@ import (
 )
 
 const (
-	containerImageIdentityRetireHoldConfigBlobUnavailable = "config_blob_unavailable"
-	containerImageIdentityRetireHoldTagListTruncated      = "tag_list_truncated"
-	containerImageIdentityRetireHoldMissingManifestDigest = "missing_manifest_digest"
+	containerImageIdentityRetireHoldConfigBlobUnavailable   = "config_blob_unavailable"
+	containerImageIdentityRetireHoldTagListTruncated        = "tag_list_truncated"
+	containerImageIdentityRetireHoldMissingManifestDigest   = "missing_manifest_digest"
+	containerImageIdentityRetireHoldRepositoryListTruncated = "repository_list_truncated"
 )
 
 type containerImageIdentityWarningDisposition uint8
@@ -31,6 +32,7 @@ const (
 	containerImageIdentityWarningHoldConfigBlob
 	containerImageIdentityWarningHoldTagList
 	containerImageIdentityWarningHoldMissingManifest
+	containerImageIdentityWarningHoldRepositoryList
 )
 
 type containerImageIdentityRetirementPlan struct {
@@ -81,6 +83,7 @@ func planContainerImageIdentityRetirement(
 	heldManifestDigests := make(map[containerImageIdentityRepositoryDigest]struct{})
 	unmappedConfigWarningRepositories := make(map[string]struct{})
 	truncatedRepositories := make(map[string]struct{})
+	truncatedRepositoryListScopes := make(map[string]struct{})
 	missingManifestRepositories := make(map[string]struct{})
 
 	for _, envelope := range warnings {
@@ -156,6 +159,15 @@ func planContainerImageIdentityRetirement(
 				return containerImageIdentityRetirementPlan{}, err
 			}
 			missingManifestRepositories[repositoryID] = struct{}{}
+		case containerImageIdentityWarningHoldRepositoryList:
+			scopePrefix, err := containerImageIdentityRetirementWarningScopePrefix(
+				warningCode,
+				payloadcore.DerefString(warning.RepositoryID),
+			)
+			if err != nil {
+				return containerImageIdentityRetirementPlan{}, err
+			}
+			truncatedRepositoryListScopes[scopePrefix] = struct{}{}
 		}
 	}
 
@@ -169,6 +181,7 @@ func planContainerImageIdentityRetirement(
 			heldManifestDigests,
 			unmappedConfigWarningRepositories,
 			truncatedRepositories,
+			truncatedRepositoryListScopes,
 			missingManifestRepositories,
 		); reason != "" {
 			heldByReason[reason]++
@@ -219,6 +232,8 @@ func classifyContainerImageIdentityWarning(
 		return containerImageIdentityWarningHoldTagList, nil
 	case ociregistryv1.WarningCodeMissingManifestDigest:
 		return containerImageIdentityWarningHoldMissingManifest, nil
+	case ociregistryv1.WarningCodeRepositoryListTruncated:
+		return containerImageIdentityWarningHoldRepositoryList, nil
 	default:
 		return containerImageIdentityWarningInvalid, fmt.Errorf(
 			"unrecognized OCI registry warning code %q",
@@ -246,6 +261,48 @@ func containerImageIdentityRetirementWarningRepositoryID(
 		)
 	}
 	return repositoryID, nil
+}
+
+func containerImageIdentityRetirementWarningScopePrefix(
+	warningCode string,
+	raw string,
+) (string, error) {
+	const scheme = "oci-registry://"
+
+	prefix := strings.TrimSpace(raw)
+	if prefix == "" || !strings.HasPrefix(prefix, scheme) {
+		return "", fmt.Errorf(
+			"active OCI registry retirement warning %q requires a valid repository_id scope prefix",
+			warningCode,
+		)
+	}
+	rest := strings.TrimPrefix(prefix, scheme)
+	if rest == "" ||
+		strings.HasPrefix(rest, "/") ||
+		strings.HasSuffix(rest, "/") ||
+		strings.ContainsAny(rest, " \t\r\n") {
+		return "", fmt.Errorf(
+			"active OCI registry retirement warning %q requires a valid repository_id scope prefix",
+			warningCode,
+		)
+	}
+	segments := strings.Split(rest, "/")
+	for _, segment := range segments {
+		if strings.TrimSpace(segment) == "" {
+			return "", fmt.Errorf(
+				"active OCI registry retirement warning %q requires a valid repository_id scope prefix",
+				warningCode,
+			)
+		}
+	}
+	if strings.EqualFold(segments[0], "warnings") {
+		return "", fmt.Errorf(
+			"active OCI registry retirement warning %q rejects placeholder repository_id %q",
+			warningCode,
+			prefix,
+		)
+	}
+	return scheme + strings.ToLower(rest), nil
 }
 
 func validContainerImageIdentityRetirementDigest(raw string) bool {
@@ -319,6 +376,7 @@ func containerImageIdentityRetireHoldReason(
 	heldManifestDigests map[containerImageIdentityRepositoryDigest]struct{},
 	unmappedConfigWarningRepositories map[string]struct{},
 	truncatedRepositories map[string]struct{},
+	truncatedRepositoryListScopes map[string]struct{},
 	missingManifestRepositories map[string]struct{},
 ) string {
 	repositoryID := strings.TrimSpace(decision.RepositoryID)
@@ -342,6 +400,13 @@ func containerImageIdentityRetireHoldReason(
 	if parsedOK && parsed.Digest == "" {
 		if _, held := truncatedRepositories[repositoryID]; held {
 			return containerImageIdentityRetireHoldTagListTruncated
+		}
+		if normalizedRepoID := strings.ToLower(repositoryID); normalizedRepoID != "" {
+			for prefix := range truncatedRepositoryListScopes {
+				if normalizedRepoID == prefix || strings.HasPrefix(normalizedRepoID, prefix+"/") {
+					return containerImageIdentityRetireHoldRepositoryListTruncated
+				}
+			}
 		}
 	}
 	return ""

@@ -4,6 +4,7 @@
 package cypher
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ func TestCanonicalNodeWriterBuildsOCIRegistryStatements(t *testing.T) {
 	mat := canonical.CanonicalMaterialization{
 		ScopeID:      "oci-scope-1",
 		GenerationID: "oci-generation-1",
-		OCIRegistryRepository: &canonical.OCIRegistryRepositoryRow{
+		OCIRegistryRepositories: []canonical.OCIRegistryRepositoryRow{{
 			UID:              "oci-registry://registry.example.com/team/api",
 			Provider:         "ghcr",
 			Registry:         "registry.example.com",
@@ -31,7 +32,7 @@ func TestCanonicalNodeWriterBuildsOCIRegistryStatements(t *testing.T) {
 			SourceRecordID:   "oci-registry://registry.example.com/team/api",
 			SourceConfidence: facts.SourceConfidenceReported,
 			CollectorKind:    "oci_registry",
-		},
+		}},
 		OCIImageManifests: []canonical.OCIImageManifestRow{{
 			UID:                  "oci-descriptor://registry.example.com/team/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			RepositoryID:         "oci-registry://registry.example.com/team/api",
@@ -116,7 +117,7 @@ func TestCanonicalNodeWriterOCIRegistrySkipsRelationshipWrites(t *testing.T) {
 	mat := canonical.CanonicalMaterialization{
 		ScopeID:      "oci-scope-1",
 		GenerationID: "oci-generation-2",
-		OCIRegistryRepository: &canonical.OCIRegistryRepositoryRow{
+		OCIRegistryRepositories: []canonical.OCIRegistryRepositoryRow{{
 			UID:              "oci-registry://registry.example.com/team/api",
 			Provider:         "ghcr",
 			Registry:         "registry.example.com",
@@ -127,7 +128,7 @@ func TestCanonicalNodeWriterOCIRegistrySkipsRelationshipWrites(t *testing.T) {
 			SourceRecordID:   "oci-registry://registry.example.com/team/api",
 			SourceConfidence: facts.SourceConfidenceReported,
 			CollectorKind:    "oci_registry",
-		},
+		}},
 		OCIImageManifests: []canonical.OCIImageManifestRow{{
 			UID:                  "oci-descriptor://registry.example.com/team/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			RepositoryID:         "oci-registry://registry.example.com/team/api",
@@ -163,7 +164,7 @@ func TestCanonicalNodeWriterOCIRegistryKeepsImageFamilyLabels(t *testing.T) {
 	mat := canonical.CanonicalMaterialization{
 		ScopeID:      "oci-scope-1",
 		GenerationID: "oci-generation-2",
-		OCIRegistryRepository: &canonical.OCIRegistryRepositoryRow{
+		OCIRegistryRepositories: []canonical.OCIRegistryRepositoryRow{{
 			UID:              "oci-registry://registry.example.com/team/api",
 			Provider:         "ghcr",
 			Registry:         "registry.example.com",
@@ -174,7 +175,7 @@ func TestCanonicalNodeWriterOCIRegistryKeepsImageFamilyLabels(t *testing.T) {
 			SourceRecordID:   "oci-registry://registry.example.com/team/api",
 			SourceConfidence: facts.SourceConfidenceReported,
 			CollectorKind:    "oci_registry",
-		},
+		}},
 		OCIImageManifests: []canonical.OCIImageManifestRow{{
 			UID:                  "oci-descriptor://registry.example.com/team/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			RepositoryID:         "oci-registry://registry.example.com/team/api",
@@ -256,5 +257,104 @@ func TestCanonicalNodeWriterOCIRegistryKeepsImageFamilyLabels(t *testing.T) {
 		if !strings.Contains(statement.Cypher, wantMerge) {
 			t.Fatalf("%s Cypher = %q, want %q", label, statement.Cypher, wantMerge)
 		}
+	}
+}
+
+func TestCanonicalNodeWriterOCIRegistryMultiRepositoryBatchAndIdempotency(t *testing.T) {
+	t.Parallel()
+
+	mat := canonical.CanonicalMaterialization{
+		ScopeID:      "oci-registry://ghcr.io/example-org",
+		GenerationID: "oci-generation-multi",
+		OCIRegistryRepositories: []canonical.OCIRegistryRepositoryRow{
+			{
+				UID:              "oci-registry://ghcr.io/example-org/api",
+				Provider:         "ghcr",
+				Registry:         "ghcr.io",
+				Repository:       "example-org/api",
+				Visibility:       "private",
+				AuthMode:         "host_minted",
+				SourceFactID:     "oci-repo-1",
+				StableFactKey:    "oci-registry://ghcr.io/example-org/api",
+				SourceSystem:     "oci_registry",
+				SourceRecordID:   "oci-registry://ghcr.io/example-org/api",
+				SourceConfidence: facts.SourceConfidenceReported,
+				CollectorKind:    "oci_registry",
+			},
+			{
+				UID:              "oci-registry://ghcr.io/example-org/empty-repo",
+				Provider:         "ghcr",
+				Registry:         "ghcr.io",
+				Repository:       "example-org/empty-repo",
+				Visibility:       "private",
+				AuthMode:         "host_minted",
+				SourceFactID:     "oci-repo-2",
+				StableFactKey:    "oci-registry://ghcr.io/example-org/empty-repo",
+				SourceSystem:     "oci_registry",
+				SourceRecordID:   "oci-registry://ghcr.io/example-org/empty-repo",
+				SourceConfidence: facts.SourceConfidenceReported,
+				CollectorKind:    "oci_registry",
+			},
+			{
+				UID:              "oci-registry://ghcr.io/example-org/worker",
+				Provider:         "ghcr",
+				Registry:         "ghcr.io",
+				Repository:       "example-org/worker",
+				Visibility:       "public",
+				AuthMode:         "host_minted",
+				SourceFactID:     "oci-repo-3",
+				StableFactKey:    "oci-registry://ghcr.io/example-org/worker",
+				SourceSystem:     "oci_registry",
+				SourceRecordID:   "oci-registry://ghcr.io/example-org/worker",
+				SourceConfidence: facts.SourceConfidenceReported,
+				CollectorKind:    "oci_registry",
+			},
+		},
+	}
+
+	writer := NewCanonicalNodeWriter(&recordingExecutor{}, 10, nil)
+	first := writer.buildOCIRegistryStatements(mat)
+	if got, want := len(first), 1; got != want {
+		t.Fatalf("buildOCIRegistryStatements() count = %d, want %d single UNWIND batch", got, want)
+	}
+	if !strings.Contains(first[0].Cypher, "UNWIND $rows AS row") ||
+		!strings.Contains(first[0].Cypher, "MERGE (r:OciRegistryRepository {uid: row.uid})") {
+		t.Fatalf("repository Cypher = %q, want UNWIND + MERGE OciRegistryRepository", first[0].Cypher)
+	}
+	rows := first[0].Parameters["rows"].([]map[string]any)
+	if got, want := len(rows), 3; got != want {
+		t.Fatalf("UNWIND rows count = %d, want %d", got, want)
+	}
+	wantUIDs := []string{
+		"oci-registry://ghcr.io/example-org/api",
+		"oci-registry://ghcr.io/example-org/empty-repo",
+		"oci-registry://ghcr.io/example-org/worker",
+	}
+	for i, wantUID := range wantUIDs {
+		if got := rows[i]["uid"]; got != wantUID {
+			t.Fatalf("rows[%d][uid] = %#v, want %q", i, got, wantUID)
+		}
+		if got := rows[i]["scope_id"]; got != mat.ScopeID {
+			t.Fatalf("rows[%d][scope_id] = %#v, want %q", i, got, mat.ScopeID)
+		}
+	}
+
+	// Re-execution is idempotent and produces byte-identical statements.
+	second := writer.buildOCIRegistryStatements(mat)
+	if !reflect.DeepEqual(first, second) {
+		t.Fatalf("re-execution statements differ:\nfirst:  %#v\nsecond: %#v", first, second)
+	}
+
+	// Batch size smaller than repository count splits cleanly without dropping rows.
+	chunkedWriter := NewCanonicalNodeWriter(&recordingExecutor{}, 2, nil)
+	chunked := chunkedWriter.buildOCIRegistryStatements(mat)
+	if got, want := len(chunked), 2; got != want {
+		t.Fatalf("chunked buildOCIRegistryStatements() count = %d, want %d", got, want)
+	}
+	if got, want := len(chunked[0].Parameters["rows"].([]map[string]any)), 2; got != want {
+		t.Fatalf("chunk[0] rows = %d, want %d", got, want)
+	}
+	if got, want := len(chunked[1].Parameters["rows"].([]map[string]any)), 1; got != want {
+		t.Fatalf("chunk[1] rows = %d, want %d", got, want)
 	}
 }

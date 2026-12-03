@@ -45,7 +45,7 @@ type CanonicalMaterialization struct {
 	TerraformStateResources     []TerraformStateResourceRow
 	TerraformStateModules       []TerraformStateModuleRow
 	TerraformStateOutputs       []TerraformStateOutputRow
-	OCIRegistryRepository       *OCIRegistryRepositoryRow
+	OCIRegistryRepositories     []OCIRegistryRepositoryRow
 	OCIImageManifests           []OCIImageManifestRow
 	OCIImageIndexes             []OCIImageIndexRow
 	OCIImageDescriptors         []OCIImageDescriptorRow
@@ -79,7 +79,7 @@ func (m CanonicalMaterialization) IsEmpty() bool {
 		len(m.TerraformStateResources) == 0 &&
 		len(m.TerraformStateModules) == 0 &&
 		len(m.TerraformStateOutputs) == 0 &&
-		m.OCIRegistryRepository == nil &&
+		len(m.OCIRegistryRepositories) == 0 &&
 		len(m.OCIImageManifests) == 0 &&
 		len(m.OCIImageIndexes) == 0 &&
 		len(m.OCIImageDescriptors) == 0 &&

@@ -22,10 +22,10 @@ func TestBuildCanonicalMaterializationExtractsOCIRegistryRows(t *testing.T) {
 	gen := ociRegistryGeneration()
 	result, _, _ := canonical.BuildMaterialization(sc, gen, ociRegistryFacts())
 
-	if result.OCIRegistryRepository == nil {
-		t.Fatal("OCIRegistryRepository = nil, want repository row")
+	if got, want := len(result.OCIRegistryRepositories), 1; got != want {
+		t.Fatalf("len(OCIRegistryRepositories) = %d, want %d", got, want)
 	}
-	repository := result.OCIRegistryRepository
+	repository := result.OCIRegistryRepositories[0]
 	if got, want := repository.UID, "oci-registry://registry.example.com/team/api"; got != want {
 		t.Fatalf("repository UID = %q, want %q", got, want)
 	}
@@ -79,6 +79,96 @@ func TestBuildCanonicalMaterializationExtractsOCIRegistryRows(t *testing.T) {
 	}
 	if got, want := tag.ResolvedDescriptorUID, ociManifestDescriptorID(); got != want {
 		t.Fatalf("tag ResolvedDescriptorUID = %q, want %q", got, want)
+	}
+}
+
+func TestBuildCanonicalMaterializationPreservesMultipleOCIRegistryRepositories(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, time.May, 12, 15, 0, 0, 0, time.UTC)
+	sc := ociRegistryScope()
+	sc.ScopeID = "oci-registry://registry.example.com/team"
+	sc.PartitionKey = "oci-registry://registry.example.com/team"
+	gen := ociRegistryGeneration()
+	gen.ScopeID = sc.ScopeID
+
+	repoFact := func(factID, repository string) facts.Envelope {
+		repoID := "oci-registry://registry.example.com/" + repository
+		return facts.Envelope{
+			FactID:           factID,
+			ScopeID:          sc.ScopeID,
+			GenerationID:     gen.GenerationID,
+			FactKind:         chain.OCIRegistryRepositoryFactKind,
+			StableFactKey:    repoID,
+			SchemaVersion:    chain.OCIRegistryRepositorySchemaVersion,
+			CollectorKind:    "oci_registry",
+			SourceConfidence: facts.SourceConfidenceReported,
+			ObservedAt:       observedAt,
+			Payload: map[string]any{
+				"collector_instance_id": "oci-collector-1",
+				"provider":              "ghcr",
+				"registry":              "registry.example.com",
+				"repository":            repository,
+				"repository_id":         repoID,
+				"visibility":            "private",
+				"auth_mode":             "host_minted",
+			},
+			SourceRef: facts.Ref{
+				SourceSystem:   "oci_registry",
+				ScopeID:        sc.ScopeID,
+				GenerationID:   gen.GenerationID,
+				SourceRecordID: repoID,
+			},
+		}
+	}
+
+	input := []facts.Envelope{
+		repoFact("oci-repo-api", "team/api"),
+		repoFact("oci-repo-empty", "team/empty-0-tags"),
+		repoFact("oci-repo-worker", "team/worker"),
+		{
+			FactID:           "oci-manifest-api",
+			ScopeID:          sc.ScopeID,
+			GenerationID:     gen.GenerationID,
+			FactKind:         chain.OCIImageManifestFactKind,
+			StableFactKey:    ociManifestDescriptorID(),
+			SchemaVersion:    chain.OCIImageManifestSchemaVersion,
+			CollectorKind:    "oci_registry",
+			SourceConfidence: facts.SourceConfidenceReported,
+			ObservedAt:       observedAt,
+			Payload: map[string]any{
+				"provider":      "ghcr",
+				"registry":      "registry.example.com",
+				"repository":    "team/api",
+				"repository_id": "oci-registry://registry.example.com/team/api",
+				"descriptor_id": ociManifestDescriptorID(),
+				"digest":        ociManifestDigest(),
+			},
+		},
+	}
+
+	result, quarantined, err := canonical.BuildMaterialization(sc, gen, input)
+	if err != nil {
+		t.Fatalf("BuildMaterialization() error = %v", err)
+	}
+	if len(quarantined) != 0 {
+		t.Fatalf("BuildMaterialization() quarantined = %+v, want none", quarantined)
+	}
+	if got, want := len(result.OCIRegistryRepositories), 3; got != want {
+		t.Fatalf("len(OCIRegistryRepositories) = %d, want %d", got, want)
+	}
+	wantUIDs := []string{
+		"oci-registry://registry.example.com/team/api",
+		"oci-registry://registry.example.com/team/empty-0-tags",
+		"oci-registry://registry.example.com/team/worker",
+	}
+	for i, wantUID := range wantUIDs {
+		if got := result.OCIRegistryRepositories[i].UID; got != wantUID {
+			t.Fatalf("OCIRegistryRepositories[%d].UID = %q, want %q", i, got, wantUID)
+		}
+	}
+	if got, want := len(result.OCIImageManifests), 1; got != want {
+		t.Fatalf("len(OCIImageManifests) = %d, want %d", got, want)
 	}
 }
 

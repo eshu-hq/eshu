@@ -22,12 +22,12 @@ func TestCanonicalNodeWriterSkipsRepositoryRetractForNonRepositoryProjection(t *
 			mat: canonical.CanonicalMaterialization{
 				ScopeID:      "scope-oci",
 				GenerationID: "gen-2",
-				OCIRegistryRepository: &canonical.OCIRegistryRepositoryRow{
+				OCIRegistryRepositories: []canonical.OCIRegistryRepositoryRow{{
 					UID:        "oci-repo:example",
 					Provider:   "ghcr",
 					Registry:   "ghcr.io",
 					Repository: "example/app",
-				},
+				}},
 			},
 		},
 		{

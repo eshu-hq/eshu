@@ -156,19 +156,17 @@ SET ref.id = row.uid,
 
 func (w *CanonicalNodeWriter) buildOCIRegistryStatements(mat canonical.CanonicalMaterialization) []Statement {
 	var statements []Statement
-	if mat.OCIRegistryRepository != nil {
-		statements = append(
-			statements,
-			ociRegistryBatchedStatements(
-				canonicalOCIRegistryRepositoryUpsertCypher,
-				ociRegistryRepositoryRows(mat),
-				w.batchSize,
-				"OciRegistryRepository",
-				canonicalPhaseOCIRegistry,
-				mat,
-			)...,
-		)
-	}
+	statements = append(
+		statements,
+		ociRegistryBatchedStatements(
+			canonicalOCIRegistryRepositoryUpsertCypher,
+			ociRegistryRepositoryRows(mat),
+			w.batchSize,
+			"OciRegistryRepository",
+			canonicalPhaseOCIRegistry,
+			mat,
+		)...,
+	)
 	statements = append(
 		statements,
 		ociRegistryBatchedStatements(
@@ -252,26 +250,26 @@ func ociRegistryBatchedStatements(
 }
 
 func ociRegistryRepositoryRows(mat canonical.CanonicalMaterialization) []map[string]any {
-	if mat.OCIRegistryRepository == nil {
-		return nil
+	rows := make([]map[string]any, 0, len(mat.OCIRegistryRepositories))
+	for _, row := range mat.OCIRegistryRepositories {
+		rows = append(rows, map[string]any{
+			"uid":               row.UID,
+			"provider":          row.Provider,
+			"registry":          row.Registry,
+			"repository":        row.Repository,
+			"visibility":        row.Visibility,
+			"auth_mode":         row.AuthMode,
+			"source_fact_id":    row.SourceFactID,
+			"stable_fact_key":   row.StableFactKey,
+			"source_system":     row.SourceSystem,
+			"source_record_id":  row.SourceRecordID,
+			"source_confidence": row.SourceConfidence,
+			"collector_kind":    row.CollectorKind,
+			"scope_id":          mat.ScopeID,
+			"generation_id":     mat.GenerationID,
+		})
 	}
-	row := mat.OCIRegistryRepository
-	return []map[string]any{{
-		"uid":               row.UID,
-		"provider":          row.Provider,
-		"registry":          row.Registry,
-		"repository":        row.Repository,
-		"visibility":        row.Visibility,
-		"auth_mode":         row.AuthMode,
-		"source_fact_id":    row.SourceFactID,
-		"stable_fact_key":   row.StableFactKey,
-		"source_system":     row.SourceSystem,
-		"source_record_id":  row.SourceRecordID,
-		"source_confidence": row.SourceConfidence,
-		"collector_kind":    row.CollectorKind,
-		"scope_id":          mat.ScopeID,
-		"generation_id":     mat.GenerationID,
-	}}
+	return rows
 }
 
 func ociImageManifestRows(mat canonical.CanonicalMaterialization) []map[string]any {

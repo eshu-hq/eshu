@@ -62,6 +62,7 @@ func TestClassifyContainerImageIdentityWarningCoversSchemaCatalog(t *testing.T) 
 		ociregistryv1.WarningCodeConfigBlobOversized:     containerImageIdentityWarningNoRetirementHold,
 		ociregistryv1.WarningCodeTagListTruncated:        containerImageIdentityWarningHoldTagList,
 		ociregistryv1.WarningCodeMissingManifestDigest:   containerImageIdentityWarningHoldMissingManifest,
+		ociregistryv1.WarningCodeRepositoryListTruncated: containerImageIdentityWarningHoldRepositoryList,
 	}
 	for _, warningCode := range ociregistryv1.KnownWarningCodes() {
 		want, ok := expected[warningCode]

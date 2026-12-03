@@ -157,7 +157,7 @@ func ExtractOCIRegistryRows(mat *CanonicalMaterialization, envelopes []facts.Env
 		switch envelope.FactKind {
 		case chain.OCIRegistryRepositoryFactKind:
 			if row, ok, rowErr := ociRegistryRepositoryRow(envelope); ok {
-				mat.OCIRegistryRepository = &row
+				mat.OCIRegistryRepositories = append(mat.OCIRegistryRepositories, row)
 			} else {
 				err = rowErr
 			}
