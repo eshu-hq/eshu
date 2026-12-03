@@ -93,7 +93,7 @@ func (r nvdBaselinePlanReader) ReadNVDBaselinePlans(ctx context.Context, baselin
 
 // nvdBaselineLatchStore adapts the durable trip latch row onto the
 // coordinator's latch shape. A missing row reports found=false; the
-// coordinator folds the first hourly sample onto its own zero latch.
+// coordinator folds the first sample onto its own zero latch.
 type nvdBaselineLatchStore struct {
 	database db.ExecQueryer
 }
