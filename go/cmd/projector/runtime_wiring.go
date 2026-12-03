@@ -138,7 +138,7 @@ func buildProjectorService(
 	if pgCfg, pgErr := runtimecfg.LoadPostgresConfig(getenv); pgErr == nil {
 		workWakeDSN = pgCfg.DSN
 	}
-	workWake, fallbackPoll, err := postgreswake.NewListenerFromEnv(
+	workWakeListener, fallbackPoll, err := postgreswake.NewListenerFromEnv(
 		getenv,
 		workWakeDSN,
 		postgreswake.StageProjector,
@@ -148,6 +148,10 @@ func buildProjectorService(
 	)
 	if err != nil {
 		return projector.Service{}, fmt.Errorf("configure projector work wake: %w", err)
+	}
+	var workWake projector.WorkWakeSource
+	if workWakeListener != nil {
+		workWake = workWakeListener
 	}
 
 	return projector.Service{

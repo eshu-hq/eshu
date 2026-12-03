@@ -84,7 +84,11 @@ func configureIngesterProjectorWorkWake(
 	if err != nil {
 		return fmt.Errorf("configure ingester projector work wake: %w", err)
 	}
-	svc.WorkWake = listener
+	if listener != nil {
+		svc.WorkWake = listener
+	} else {
+		svc.WorkWake = nil
+	}
 	svc.FallbackPollInterval = fallback
 	return nil
 }

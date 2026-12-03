@@ -529,16 +529,17 @@ func buildReducerServiceWithLSNReader(
 	if pgCfg, pgErr := runtimecfg.LoadPostgresConfig(getenv); pgErr == nil {
 		workWakeDSN = pgCfg.DSN
 	}
-	workWake, fallbackPoll, err := postgreswake.NewListenerFromEnv(
-		getenv,
-		workWakeDSN,
-		postgreswake.StageReducer,
+	workWakeListener, fallbackPoll, err := postgreswake.NewListenerFromEnv(
+		getenv, workWakeDSN, postgreswake.StageReducer,
 		postgreswake.ReducerListenChannels(reducerDomainStrings(claimDomains)),
-		instruments,
-		logger,
+		instruments, logger,
 	)
 	if err != nil {
 		return reducer.Service{}, fmt.Errorf("configure reducer work wake: %w", err)
+	}
+	var workWake reducer.WorkWakeSource
+	if workWakeListener != nil {
+		workWake = workWakeListener
 	}
 	service := reducer.Service{
 		PollInterval:                       time.Second,
