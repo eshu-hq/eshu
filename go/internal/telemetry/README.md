@@ -243,6 +243,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `PrometheusMimirProviderRequests` | `eshu_dp_prometheus_mimir_provider_requests_total` |
 | `PrometheusMimirFactsEmitted` | `eshu_dp_prometheus_mimir_facts_emitted_total` |
 | `PrometheusMimirRateLimited` | `eshu_dp_prometheus_mimir_rate_limited_total` |
+| `AdvisoryGroupProjectionWatermarkSweepHolds` | `eshu_dp_advisory_group_projection_watermark_sweep_holds_total` (labels: `domain`, `hold_state` = `active_sweep` \| `stalled_sweep` \| `post_sweep_drain`; #12030) |
 | `PrometheusMimirRetries` | `eshu_dp_prometheus_mimir_retries_total` |
 | `PrometheusMimirRedactions` | `eshu_dp_prometheus_mimir_redactions_total` |
 | `PrometheusMimirStale` | `eshu_dp_prometheus_mimir_stale_total` |

@@ -165,3 +165,8 @@ tests:
     class: dedicated_ci
     reason: "#11836 T5: reducer-contention covers 2 named Go tests via the WinnersFullSweep pattern in the -run filter of .github/workflows/reducer-contention-gate.yml: a contract sweep and a keyed-cap sweep prefold staging before they start, so only a late-committed pre-start mark stays queued and the stamp is LEAST(S_start, residual_min - 1us); the coordinator runs the -race proof against disposable PostgreSQL"
     runner: reducer-contention
+  - file: go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_advisory_defer_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "#12030: reducer-contention covers 2 named Go tests via the WinnersFullSweep pattern in the -run filter of .github/workflows/reducer-contention-gate.yml: proves read-only PK lookup on supply_chain_impact_winners_full_sweep (empty/running/finished/aborted + EXPLAIN) and end-to-end advisory_group_projection queue deferral staying retrying at attempt_count=1 across >30m of healthy full sweep before draining after sweep completion; runs with -race against disposable PostgreSQL"
+    runner: reducer-contention

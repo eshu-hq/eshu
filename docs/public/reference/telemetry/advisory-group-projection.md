@@ -30,7 +30,14 @@ the counting class `advisory_group_winners_watermark_stale` and the intent
 can dead-letter: a watermark stuck that long past the first deferral means
 the maintainer is down, and the
 [Supply-Chain Impact Winners Resweep](supply-chain-impact-winners.md)
-signals say why. Both wait classes park on the winners-watermark wait: the
+signals say why. During a bounded full winners resweep (#12030), the
+deferral path reads the read-only `supply_chain_impact_winners_full_sweep`
+singleton (zero extra SQL on fresh watermarks) and anchors the 30-minute
+staleness check on `max(deferralStart, sweep.updated_at)` while a sweep is
+running (or `sweep.last_full_completed_at` when a sweep completed after
+`deferralStart`), so healthy multi-batch sweeps keep intents in `not_ready`
+while stalled or aborted sweeps still escalate to `stale` after 30 minutes
+without overwriting `first-deferred-at` or `post_claim_deferral_seconds`. Both wait classes park on the winners-watermark wait: the
 row retries on the 10-minute backstop and the resweep commit reopens it
 in-transaction, so a long resweep wakes its waiters instead of churning the
 retry timer. The first deferral's timestamp rides the queue row's
@@ -63,6 +70,7 @@ CVE, advisory, repository, or package id.
 | `eshu_dp_advisory_group_projection_watermark_gap_seconds{domain}` | Bound-minus-watermark seconds at the verdict (#11075): the per-row E-R the watermark must close before the intent reconciles. |
 | `eshu_dp_advisory_group_projection_watermark_waits_total{domain,failure_class,attempt,origin}` | Wait verdicts by class, attempt bucket, and closed advisory origin (`nvd` for CVE-class groups, `ghsa` for GHSA-class groups, `other` otherwise; #11080). Born-stale churn reads as attempt-1 stale verdicts; a healthy regime reads as not_ready only. A first evaluation whose stamped first-underlying-data time (`first_underlying_data_at` payload, the touching pass's cycle start) is already past 30 minutes reads stale at once instead of spending one not_ready cycle; rows without the stamp keep the post-claim deferral clock. |
 | `eshu_dp_advisory_group_projection_watermark_deferral_marker_missing_total{domain,failure_class,reason}` | Wait verdicts whose prior verdict was a watermark wait but whose same-cycle first-deferral marker was unusable (#11089), by prior failure class and closed reason (`missing`, `unparsable`, `future_dated`). The stale clock restarted at that evaluation, so dead-maintainer detection is delayed by one fresh 30-minute window per counted verdict; a non-zero rate means deferral markers are being lost between verdicts. Genuine first deferrals, healthy markers, and prior-cycle markers (a designed reopen restart) are not counted. |
+| `eshu_dp_advisory_group_projection_watermark_sweep_holds_total{domain,hold_state}` | Watermark wait verdicts evaluated under a bounded full winners resweep (#12030), by closed `hold_state` (`active_sweep` when a running sweep updated within 10 minutes, `stalled_sweep` when a running sweep's progress timestamp is zero or older than 10 minutes, `post_sweep_drain` when a completed sweep finished after the cycle's first deferral). Steady-state and aborted-sweep deferrals are not counted. Companion structured logs (`INFO` for `active_sweep`/`post_sweep_drain`, `WARN` for `stalled_sweep`) carry `full_id`, `batches_done`, `sweep_updated_at`, `last_full_completed_at`, `deferral_anchor`, and `stale`. |
 
 The INFO log `advisory group projection completed` carries counts only
 (`group_count`, `winner_row_count`, `edges_created`, `edges_deleted`,

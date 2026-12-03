@@ -141,6 +141,7 @@ func TestMetricDimensionKeys(t *testing.T) {
 		"changed",
 		"change_class",
 		"fanout_site",
+		"hold_state",
 	}
 
 	got := MetricDimensionKeys()

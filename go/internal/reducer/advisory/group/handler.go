@@ -38,6 +38,23 @@ const WinnersWatermarkStaleFailureClass = "advisory_group_winners_watermark_stal
 // The maintainer ticks on a 30 s cadence, so 30 minutes is 60 missed ticks.
 const winnersWatermarkMaxWait = 30 * time.Minute
 
+// winnersFullSweepStallThreshold bounds how long a running bounded full
+// winners resweep may go without updating its progress timestamp before the
+// handler classifies the hold as stalled_sweep (#12030).
+const winnersFullSweepStallThreshold = 10 * time.Minute
+
+// WinnersFullSweepState is the read-only snapshot of the bounded full
+// winners resweep singleton (supply_chain_impact_winners_full_sweep,
+// migration 371) consulted only when an advisory_group_projection intent
+// defers behind a stale watermark (#12030).
+type WinnersFullSweepState struct {
+	Running             bool
+	FullID              int64
+	BatchesDone         int64
+	UpdatedAt           time.Time
+	LastFullCompletedAt time.Time
+}
+
 // winnersWatermarkDeferralMarkerPrefix heads the machine-readable deferral
 // marker the wait error carries in its failure details. The queue persists
 // failure details on every Fail and the claim path reads them back onto the
@@ -56,6 +73,10 @@ type WinnersReader interface {
 	// AdvisoryGroupWinnersWatermark returns when the canonical winners the
 	// reader serves were last rebuilt.
 	AdvisoryGroupWinnersWatermark(ctx context.Context) (time.Time, error)
+	// AdvisoryGroupWinnersFullSweepState returns the current bounded full
+	// winners resweep singleton state without mutating the table. Called only
+	// when the watermark is behind the intent bound (#12030).
+	AdvisoryGroupWinnersFullSweepState(ctx context.Context) (WinnersFullSweepState, error)
 }
 
 // Writer is the graph port the handler writes through. cmd/reducer wires
@@ -255,11 +276,17 @@ func (h Handler) awaitWinnersWatermark(ctx context.Context, intent reducercontra
 	if !watermark.Before(required) {
 		return nil
 	}
+	sweep, err := h.Winners.AdvisoryGroupWinnersFullSweepState(ctx)
+	if err != nil {
+		return fmt.Errorf("read advisory group winners full sweep state: %w", err)
+	}
 	now := h.now()
 	deferralStart, markerLossReason := resolveDeferralStart(intent, now)
-	stale := now.Sub(deferralStart) > winnersWatermarkMaxWait
+	anchor, holdState := evaluateWinnersFullSweepHold(deferralStart, now, sweep)
+	stale := now.Sub(anchor) > winnersWatermarkMaxWait
 	h.recordWatermarkMarkerLoss(ctx, intent, markerLossReason)
 	h.recordWatermarkWait(ctx, intent, origin, required, watermark, now, deferralStart, stale)
+	h.recordWatermarkSweepHold(ctx, intent, sweep, holdState, anchor, stale)
 	return winnersWatermarkWaitError{
 		watermark:       watermark,
 		required:        required,
@@ -267,6 +294,65 @@ func (h Handler) awaitWinnersWatermark(ctx context.Context, intent reducercontra
 		firstDeferredAt: deferralStart,
 		cycleStartedAt:  intent.CycleStartedAt,
 	}
+}
+
+// evaluateWinnersFullSweepHold classifies the staleness anchor and hold state
+// against the bounded full winners resweep singleton (#12030, Option A).
+// The returned anchor governs only the stale verdict; callers keep the durable
+// deferral marker and post-claim deferral histogram anchored strictly on
+// deferralStart (Go clock) so Postgres clock_timestamp() skew can never poison
+// future_dated marker checks.
+func evaluateWinnersFullSweepHold(deferralStart, now time.Time, sweep WinnersFullSweepState) (anchor time.Time, holdState string) {
+	anchor = deferralStart
+	switch {
+	case sweep.Running:
+		if !sweep.UpdatedAt.IsZero() {
+			if sweep.UpdatedAt.After(anchor) {
+				anchor = sweep.UpdatedAt
+			}
+			if now.Sub(sweep.UpdatedAt) <= winnersFullSweepStallThreshold {
+				return anchor, telemetry.AdvisoryGroupWatermarkSweepHoldActive
+			}
+			return anchor, telemetry.AdvisoryGroupWatermarkSweepHoldStalled
+		}
+		return anchor, telemetry.AdvisoryGroupWatermarkSweepHoldStalled
+	case !sweep.LastFullCompletedAt.IsZero() && sweep.LastFullCompletedAt.After(deferralStart):
+		return sweep.LastFullCompletedAt, telemetry.AdvisoryGroupWatermarkSweepHoldPostSweepDrain
+	default:
+		return anchor, ""
+	}
+}
+
+func (h Handler) recordWatermarkSweepHold(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	sweep WinnersFullSweepState,
+	holdState string,
+	anchor time.Time,
+	stale bool,
+) {
+	if holdState == "" {
+		return
+	}
+	domain := string(reducercontract.DomainAdvisoryGroupProjection)
+	h.Instruments.RecordAdvisoryGroupWatermarkSweepHold(ctx, domain, holdState)
+	attrs := []any{
+		log.ScopeID(intent.ScopeID),
+		log.GenerationID(intent.GenerationID),
+		log.Domain(domain),
+		slog.String("hold_state", holdState),
+		slog.Int64("full_id", sweep.FullID),
+		slog.Int64("batches_done", sweep.BatchesDone),
+		slog.Time("sweep_updated_at", sweep.UpdatedAt),
+		slog.Time("last_full_completed_at", sweep.LastFullCompletedAt),
+		slog.Time("deferral_anchor", anchor),
+		slog.Bool("stale", stale),
+	}
+	if holdState == telemetry.AdvisoryGroupWatermarkSweepHoldStalled {
+		slog.WarnContext(ctx, "advisory group projection watermark wait under stalled winners full sweep", attrs...)
+		return
+	}
+	slog.InfoContext(ctx, "advisory group projection watermark wait under winners full sweep", attrs...)
 }
 
 // recordWatermarkWait emits the #11075 wait split for one deferral verdict:
