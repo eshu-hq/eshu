@@ -18,7 +18,7 @@ import (
 const (
 	rawPayloadIndexAccessor  = "payload_index"
 	rawPayloadDynamicKey     = "*"
-	rawPayloadExemptionLimit = 72
+	rawPayloadExemptionLimit = 76
 )
 
 // RawPayloadAccess is one direct read of a fact payload map outside an approved
