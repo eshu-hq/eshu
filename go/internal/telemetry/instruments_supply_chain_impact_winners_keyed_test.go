@@ -144,3 +144,27 @@ func TestSupplyChainImpactWinnersWriteConflictScrapeNames(t *testing.T) {
 		t.Error("scrape contains an empty failure_class point, but the empty-class record must add nothing")
 	}
 }
+
+// TestSupplyChainImpactWinnersTickPhaseEventContract pins the closed span event
+// name and outcome values for keyed winners tick phase span events (#9975).
+func TestSupplyChainImpactWinnersTickPhaseEventContract(t *testing.T) {
+	t.Parallel()
+
+	if got, want := SupplyChainImpactWinnersTickPhaseEvent, "supply_chain_impact.winners_tick_phase"; got != want {
+		t.Errorf("SupplyChainImpactWinnersTickPhaseEvent = %q, want %q", got, want)
+	}
+	gotOutcomes := []string{
+		SupplyChainImpactWinnersTickPhaseOutcomeOK,
+		SupplyChainImpactWinnersTickPhaseOutcomeError,
+	}
+	wantOutcomes := []string{"ok", "error"}
+	if !slices.Equal(gotOutcomes, wantOutcomes) {
+		t.Errorf("tick phase span-event outcomes = %v, want %v", gotOutcomes, wantOutcomes)
+	}
+	if got, want := MetricDimensionPhase, "phase"; got != want {
+		t.Errorf("MetricDimensionPhase = %q, want %q", got, want)
+	}
+	if got, want := MetricDimensionOutcome, "outcome"; got != want {
+		t.Errorf("MetricDimensionOutcome = %q, want %q", got, want)
+	}
+}

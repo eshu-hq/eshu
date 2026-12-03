@@ -86,6 +86,18 @@ carries the first model's `eshu.status_summary.model_key`, `outcome`, `as_of`,
 slow `terraform_state` transaction can be told from the active-work one. The span
 is an Error with one exception event per failed model when any model failed.
 
+The supply-chain impact winners maintainer span `supply_chain_impact.winners_resweep`
+records one `supply_chain_impact.winners_tick_phase` event per executed phase
+of every keyed tick — both single-flight (`K=1`) and sharded (`K=16`, which
+also sets `shard_id` and `shard_count` on the span) (#9975). Each event carries
+only closed, low-cardinality attributes: `phase` (`claim`, `collapse`,
+`consume`, `build_idents`, `build_active_facts`, `apply`, `sweep_start`,
+`stamp`, or `commit`), `duration_seconds` (`float64`), `outcome` (`ok` or
+`error`), and `error_class` (`deadlock`, `serialization_failure`, or
+`statement_timeout`) when a failed phase matches a classified database error.
+Canonical keys, scopes, repositories, and CVEs never appear on these events.
+See [Supply-Chain Impact Winners Resweep](supply-chain-impact-winners.md).
+
 For a slow repository-context read, inspect the child `postgres.query` span with
 `db.operation=repository_context_counts`. It covers the scope, platform, and
 dependency count reads. This span reads several tables and has no
@@ -284,6 +296,7 @@ or URLs.
 | Scope is slow to collect | `eshu_dp_collector_observe_duration_seconds` | `collector.observe`, `scope.assign`, `fact.emit`, child Postgres spans |
 | Projector backlog is old | `eshu_dp_queue_depth`, `eshu_dp_queue_oldest_age_seconds` | `projector.run`, fact-load `postgres.query`, `canonical.write`, `neo4j.execute` |
 | Reducer relationship work is slow | `eshu_dp_reducer_run_duration_seconds` and reducer queue age | `reducer.run`, relationship materialization spans, `canonical.write` |
+| Winners keyed tick is slow | `eshu_dp_supply_chain_impact_winners_tick_phase_duration_seconds` | `supply_chain_impact.winners_resweep` and its `supply_chain_impact.winners_tick_phase` events (`phase`, `duration_seconds`, `outcome`, `error_class`) |
 | Graph writes are slow | `eshu_dp_canonical_write_duration_seconds` | `canonical.write` and nested `neo4j.execute` |
 | Read path is slow | API/MCP request latency or query handler span | `postgres.query`, `neo4j.query`, `neo4j.query.single`, caller shaping code |
 | Code or content search is slow | API/MCP request latency and the query handler span | `query.hybrid_rerank` duration, `search.rerank.rows`, and `search.rerank.applied`; on a `rank_cursor` walk, `search.rank_cursor.outcome` |

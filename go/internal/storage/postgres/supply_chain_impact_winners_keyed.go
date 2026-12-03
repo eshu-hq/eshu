@@ -9,6 +9,9 @@ import (
 	"fmt"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -311,21 +314,40 @@ func applyWinnersKeyedWithSQL(
 }
 
 // timePhase runs fn and records its wall time as one sample of phase on the
-// tick-phase histogram, whether fn succeeded or failed (#9975). It adds a timer
-// around the statements fn runs and nothing else: no statement, lock or
-// ordering changes. A failed phase also records its failure class when one
-// classifies (deadlock/serialization_failure, or the Dec 7 statement_timeout
-// guard tripping). With no Instruments it only calls fn.
+// tick-phase histogram and as a closed supply_chain_impact.winners_tick_phase
+// span event on the active span, whether fn succeeded or failed (#9975). It
+// adds timing around the statements fn runs and nothing else: no statement,
+// lock or ordering changes. A failed phase also records its failure class when
+// one classifies (deadlock, serialization_failure, or the Dec 7
+// statement_timeout guard tripping) on both the write-conflicts counter and
+// the span event's error_class attribute. With no Instruments it still emits
+// the span event (a no-op when ctx carries no recording span).
 func (s SupplyChainImpactWinnersStore) timePhase(ctx context.Context, phase string, fn func() error) error {
 	started := time.Now()
 	err := fn()
-	s.Instruments.RecordSupplyChainImpactWinnersTickPhase(ctx, phase, time.Since(started))
+	elapsed := time.Since(started)
+	s.Instruments.RecordSupplyChainImpactWinnersTickPhase(ctx, phase, elapsed)
+	outcome := telemetry.SupplyChainImpactWinnersTickPhaseOutcomeOK
+	var class string
 	if err != nil {
-		class := winnersWriteConflictClass(err)
+		outcome = telemetry.SupplyChainImpactWinnersTickPhaseOutcomeError
+		class = winnersWriteConflictClass(err)
 		if class == "" {
 			class = winnersResweepTimeoutClass(err)
 		}
 		s.Instruments.RecordSupplyChainImpactWinnersWriteConflict(ctx, telemetry.SupplyChainImpactWinnersConflictSiteTick, class)
+	}
+	if span := trace.SpanFromContext(ctx); span.IsRecording() {
+		attrs := make([]attribute.KeyValue, 0, 4)
+		attrs = append(attrs,
+			telemetry.AttrPhase(phase),
+			attribute.Float64("duration_seconds", elapsed.Seconds()),
+			telemetry.AttrOutcome(outcome),
+		)
+		if class != "" {
+			attrs = append(attrs, attribute.String("error_class", class))
+		}
+		span.AddEvent(telemetry.SupplyChainImpactWinnersTickPhaseEvent, trace.WithAttributes(attrs...))
 	}
 	return err
 }
