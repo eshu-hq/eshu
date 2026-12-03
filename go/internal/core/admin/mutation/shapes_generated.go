@@ -243,6 +243,7 @@ var relationShapes = []columnShape{
 	{Schema: "public", Relation: "shared_projection_intents", Column: "source_run_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "shared_projection_unroutable_intents", Column: "repository_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "shared_projection_unroutable_intents", Column: "scope_id", Type: "pg_catalog.text"},
+	{Schema: "public", Relation: "supply_chain_impact_asset_dirty_triggers", Column: "asset_scope_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "supply_chain_impact_scope_pass_state", Column: "scope_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "supply_chain_impact_write_admission", Column: "scope_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "tenant_repository_grants", Column: "scope_id", Type: "pg_catalog.text"},

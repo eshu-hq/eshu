@@ -80,6 +80,7 @@ var retirementPurgeGrants = slices.Concat(
 	deleteWhere("package_registry_identity_keys", "generation_id", "scope_id"),
 	deleteWhere("security_alert_reconciliation_keys", "generation_id", "scope_id"),
 	deleteWhere("supply_chain_impact_scope_pass_state", "scope_id"),
+	deleteWhere("supply_chain_impact_asset_dirty_triggers", "asset_scope_id"),
 	deleteWhere("package_manifest_consumption_key_dirty_scopes", "scope_id"),
 	deleteWhere("relationship_generations", "generation_id", "scope"),
 )

@@ -69,7 +69,7 @@ Table rows are column-level, with one exception. PostgreSQL has no
 column-level DELETE, so a DELETE row names the table and no columns and
 renders as `GRANT DELETE ON TABLE "public"."t" TO "role"`. Refinalize and
 recover_generations hold one on the three tables core's refinalize
-transaction deletes from; repository_retirements on the 40 its route needs.
+transaction deletes from; repository_retirements on the 41 its route needs.
 
 `workflow_retire_unclaimed` (POST `/api/v0/admin/workflow-retire-unclaimed`,
 audits):
@@ -211,7 +211,7 @@ denied-stage outcomes and owner residuals are in
 [header-keyed-operations.md](header-keyed-operations.md). All four are
 column-level only; reindex holds a SELECT on a payload column.
 
-The repository_retirements manifest (104 rows, 179 units, 40 DELETE rows, one
+The repository_retirements manifest (106 rows, 181 units, 41 DELETE rows, one
 sequence row; needs PostgreSQL 18), its triggers, cascade, denied stages and
 owner residuals are in [repository-retirements.md](repository-retirements.md).
 

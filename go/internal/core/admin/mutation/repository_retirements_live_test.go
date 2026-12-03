@@ -150,6 +150,7 @@ func requireRetirementSufficient(t *testing.T, db *liveDatabase, grants []mutati
 			"ingestion_scopes": 2, "derived_ingestion_scopes": 1, "derived_fact_records": 1, "content_files": 1,
 			"content_entities": 1, "package_registry_identity_keys": 2, "relationship_generations": 1,
 			"shared_projection_intents": 1, "supply_chain_impact_scope_pass_state": 1,
+			"supply_chain_impact_asset_dirty_triggers": 1,
 			// The cascade's SECURITY INVOKER fact_records trigger marked both
 			// scopes, running as the table owner: the role holds no INSERT here.
 			"package_manifest_consumption_key_dirty_scopes": 2,

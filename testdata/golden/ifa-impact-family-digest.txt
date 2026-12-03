@@ -12,4 +12,7 @@
 # payload encoding, so fixtures carrying >2-decimal EPSS percentiles hash on the floored string. Fault-free
 # local run on scratch PG18 (1/2/4 workers agree at
 # 903470b5307bec3c58c960c03c76708d1ccbb57f5c3f6ac4210389d3d1887bd8): 903470b5.
-903470b5307bec3c58c960c03c76708d1ccbb57f5c3f6ac4210389d3d1887bd8
+# Re-pinned for #11943 Stage 1: the digest covers whole support and winner rows (to_jsonb(s) / to_jsonb(w)),
+# so the new derived owner_scope_id column (migrations 408 and 409) moves it. Fault-free local run on scratch
+# PG18 (1/2/4 workers agree at 157c4cd0828ce6e5744984e97f05387a1c1aaa0b86be3c58f605c5cc9011ab2c): 157c4cd0.
+157c4cd0828ce6e5744984e97f05387a1c1aaa0b86be3c58f605c5cc9011ab2c

@@ -190,8 +190,8 @@ func TestLiveScenarioCoverage(t *testing.T) {
 // DELETE on: the three core's refinalize transaction deletes from.
 var deleteTables = []string{"fact_work_items", "graph_projection_phase_state", "shared_projection_acceptance"}
 
-// retirementDeleteTables are the 40 tables the retirement manifest holds
-// table-level DELETE on: the 33 the purge deletes from, the four key
+// retirementDeleteTables are the 41 tables the retirement manifest holds
+// table-level DELETE on: the 34 the purge deletes from, the four key
 // sidecars, the fence's lease-mirror delete, the fence-pending rows the
 // commit trigger deletes, and fact_work_items, whose DELETE authorizes only
 // the fence's LOCK TABLE.
@@ -206,14 +206,14 @@ var retirementDeleteTables = []string{
 	"reducer_waiting_items", "relationship_candidates", "relationship_evidence_facts", "relationship_generations",
 	"relationship_reference_candidate_keys", "repository_refs", "repository_reindex_requests",
 	"repository_selection_observations", "security_alert_reconciliation_keys", "service_materialization_generations",
-	"shared_projection_intents", "shared_projection_unroutable_intents", "supply_chain_impact_scope_pass_state",
-	"supply_chain_impact_write_admission",
+	"shared_projection_intents", "shared_projection_unroutable_intents", "supply_chain_impact_asset_dirty_triggers",
+	"supply_chain_impact_scope_pass_state", "supply_chain_impact_write_admission",
 }
 
 // TestDeleteRowsOnlyWhereCoreDeletes keeps table-level DELETE to the three
 // operations whose core statements delete: the two that run core's
 // refinalize transaction, on exactly its three tables, and the retirement,
-// on exactly its 40.
+// on exactly its 41.
 func TestDeleteRowsOnlyWhereCoreDeletes(t *testing.T) {
 	t.Parallel()
 	for _, op := range mutation.Operations() {
@@ -230,7 +230,7 @@ func TestDeleteRowsOnlyWhereCoreDeletes(t *testing.T) {
 				t.Fatalf("%s DELETE rows on %v, want exactly %v", op.ID, tables, deleteTables)
 			}
 		case mutation.RepositoryRetirements:
-			if len(retirementDeleteTables) != 40 || !slices.Equal(tables, retirementDeleteTables) {
+			if len(retirementDeleteTables) != 41 || !slices.Equal(tables, retirementDeleteTables) {
 				t.Fatalf("%s DELETE rows on %v, want exactly the %d tables %v", op.ID, tables, len(retirementDeleteTables), retirementDeleteTables)
 			}
 		default:
