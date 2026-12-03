@@ -144,6 +144,8 @@ func TestNewInstrumentsNoError(t *testing.T) {
 	assert.NotNil(t, inst.KubernetesCorrelations, "KubernetesCorrelations counter should be registered")
 	assert.NotNil(t, inst.SBOMAttestationAttachments, "SBOMAttestationAttachments counter should be registered")
 	assert.NotNil(t, inst.SupplyChainImpactFindings, "SupplyChainImpactFindings counter should be registered")
+	assert.NotNil(t, inst.SupplyChainImpactWinnersScopePairs, "SupplyChainImpactWinnersScopePairs counter should be registered")
+	assert.NotNil(t, inst.SupplyChainImpactWinnersShardScopePairsDeferred, "SupplyChainImpactWinnersShardScopePairsDeferred counter should be registered")
 	assert.NotNil(t, inst.ConfluenceHTTPRequests, "ConfluenceHTTPRequests counter should be registered")
 	assert.NotNil(t, inst.ConfluencePermissionDeniedPages, "ConfluencePermissionDeniedPages counter should be registered")
 	assert.NotNil(t, inst.ConfluenceDocumentsObserved, "ConfluenceDocumentsObserved counter should be registered")

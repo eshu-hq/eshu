@@ -1670,15 +1670,16 @@ type Instruments struct {
 	// of a partly applied scope row (#11145). Registered by
 	// registerSupplyChainImpactWinnersKeyedInstruments.
 	SupplyChainImpactWinnersScopeRemainderConverted metric.Int64Counter
-	// SupplyChainImpactWinnersScopePairs, ...ScopeRowsExpanded,
-	// ...DirtyLogScopeMarks and ...FullSweepPrefolds are the budgeted keyed
-	// scope expansion and sweep prefold signals (#11836). Registered by
-	// registerSupplyChainImpactWinnersScopeBudgetInstruments.
-	SupplyChainImpactWinnersScopePairs         metric.Int64Counter
-	SupplyChainImpactWinnersScopeRowsExpanded  metric.Int64Counter
-	SupplyChainImpactWinnersDirtyLogScopeMarks metric.Float64ObservableGauge
-	SupplyChainImpactWinnersFullSweepPrefolds  metric.Int64Counter
-	supplyChainImpactWinnersScopeMarks         *supplyChainImpactWinnersScopeMarks
+	// SupplyChainImpactWinnersScopePairs, ...ShardScopePairsDeferred,
+	// ...ScopeRowsExpanded, ...DirtyLogScopeMarks and ...FullSweepPrefolds are
+	// the budgeted keyed scope expansion and sweep prefold signals (#11836,
+	// #11964). Registered by registerSupplyChainImpactWinnersScopeBudgetInstruments.
+	SupplyChainImpactWinnersScopePairs              metric.Int64Counter
+	SupplyChainImpactWinnersShardScopePairsDeferred metric.Int64Counter
+	SupplyChainImpactWinnersScopeRowsExpanded       metric.Int64Counter
+	SupplyChainImpactWinnersDirtyLogScopeMarks      metric.Float64ObservableGauge
+	SupplyChainImpactWinnersFullSweepPrefolds       metric.Int64Counter
+	supplyChainImpactWinnersScopeMarks              *supplyChainImpactWinnersScopeMarks
 	// SupplyChainImpactWinnersSettleSkipped counts admitted dirty-log rows
 	// the applied drain left queued, by reason (#9975 drain discriminator).
 	// Registered by registerSupplyChainImpactWinnersKeyedInstruments.

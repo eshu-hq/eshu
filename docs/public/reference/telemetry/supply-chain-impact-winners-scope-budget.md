@@ -32,18 +32,29 @@ supports rows, and that statement ran past the 120 s guard on every tick.
 
 | Signal | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `eshu_dp_supply_chain_impact_winners_scope_pairs_total` | counter | `outcome` | Scope pairs a keyed tick admitted. `expanded`: it read supports rows. `empty`: it held none. `deferred`: it stayed queued because the budget was spent. Recorded when the expansion runs, so it includes a tick that later rolls back. |
-| `eshu_dp_supply_chain_impact_winners_scope_rows_expanded_total` | counter | none | Supports rows the expanded pairs held: the read the budget bounds. |
+| `eshu_dp_supply_chain_impact_winners_scope_pairs_total` | counter | `outcome` | Scope pairs a keyed tick admitted. `expanded`: it read supports rows. `empty`: it held none. `deferred`: it stayed queued because the budget was spent. Recorded when the expansion runs, so it includes a tick that later rolls back. Under `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_SHARDS=16`, only shard 0 increments this counter so K-way scope fan-out preserves 1x logical scope-pair conservation; read `eshu_dp_supply_chain_impact_winners_shard_scope_pairs_deferred_total` for deferrals across all shards `0..K-1`. |
+| `eshu_dp_supply_chain_impact_winners_shard_scope_pairs_deferred_total` | counter | none | Scope pairs deferred by the per-tick supports-row budget across every shard (`0..K-1`) under sharded execution (`ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_SHARDS=16`, #11964). Recorded when the expansion runs, so it includes a tick that later rolls back. Unlike `scope_pairs_total{outcome="deferred"}`, this counter stays visible when a non-zero shard defers while shard 0 does not. |
+| `eshu_dp_supply_chain_impact_winners_scope_rows_expanded_total` | counter | none | Supports rows the expanded pairs held: the read the budget bounds. Every shard records its own expanded rows, so the total stays conserved across `0..K-1`. |
 | `eshu_dp_supply_chain_impact_winners_dirty_log_scope_marks` | gauge | none | Scope marks queued in the dirty log at the last tick this process sampled. Staged marks not yet collapsed are not counted. |
 
 The `supply_chain_impact.winners_resweep` span and the `supply chain impact
 winners resweep committed` log line carry `scope_pairs_expanded` (empty
-pairs included), `scope_pairs_deferred` and `scope_rows_expanded`.
+pairs included), `scope_pairs_deferred` and `scope_rows_expanded` (plus
+`shard_id` and `shard_count` when `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_SHARDS > 1`).
 
 ## Reading them at 3 AM
 
-- **The scope backlog drains.** `scope_pairs_total{outcome="deferred"}`
-  rises while `dirty_log_scope_marks` falls and the watermark age falls.
+- **The scope backlog drains.** `scope_pairs_total{outcome="deferred"}` (and,
+  under `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_SHARDS=16`,
+  `shard_scope_pairs_deferred_total`) rises while `dirty_log_scope_marks` falls
+  and the watermark age falls.
+- **Off-shard-0 deferrals under sharding.** If `shard_scope_pairs_deferred_total`
+  rises while `scope_pairs_total{outcome="deferred"}` stays flat or lower, one
+  or more shards in `1..15` are hitting the supports-row budget while shard 0
+  is not (for example, skewed hot keys on a non-zero shard). Filter the
+  `supply chain impact winners resweep committed` log line for
+  `scope_pairs_deferred > 0` and read `shard_id` and `scope_rows_expanded` to
+  find the deferring shard.
 - **The scope backlog does not drain.** Read `dirty_log_scope_marks` three
   times, ten minutes apart. If it does not fall while ticks commit, arrivals
   outpace the budget, or a tick fails before it commits: look for
