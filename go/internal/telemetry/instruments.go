@@ -1609,6 +1609,12 @@ type Instruments struct {
 	SupplyChainImpactKeyPresenceFillRows     metric.Int64Counter
 	SupplyChainImpactKeyPresenceFillPauses   metric.Int64Counter
 	SupplyChainImpactKeyPresenceFillComplete metric.Int64Gauge
+	// The owner_scope_id fill's signals (#11943 Stage 2A): steps by outcome,
+	// rows by outcome, pauses by reason, and the marker-complete gauge.
+	SupplyChainImpactOwnerScopeFillSteps    metric.Int64Counter
+	SupplyChainImpactOwnerScopeFillRows     metric.Int64Counter
+	SupplyChainImpactOwnerScopeFillPauses   metric.Int64Counter
+	SupplyChainImpactOwnerScopeFillComplete metric.Int64Gauge
 	// SupplyChainImpactFactWriteRejected counts impact-finding fact writes the
 	// PR-C reject trigger refused (#10880); registered with the supports signals.
 	SupplyChainImpactFactWriteRejected metric.Int64Counter

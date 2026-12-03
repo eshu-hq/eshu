@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package postgres
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+)
+
+type fakeDirtyTriggerQueue struct {
+	mu           sync.Mutex
+	claimed      []supplychaincore.AssetDirtyTriggerRow
+	completeRes  map[string]bool
+	completeErr  map[string]error
+	completed    []string
+	released     []string
+	backedOff    map[string]time.Time
+	observeCount atomic.Int64
+	events       []string
+}
+
+func (q *fakeDirtyTriggerQueue) ClaimAssetDirtyTriggers(_ context.Context, _ string, _ time.Time, _ time.Duration, _ int) ([]supplychaincore.AssetDirtyTriggerRow, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	out := q.claimed
+	q.claimed = nil
+	return out, nil
+}
+
+func (q *fakeDirtyTriggerQueue) CompleteAssetDirtyTrigger(_ context.Context, assetScopeID string, _ int64) (bool, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.events = append(q.events, "complete:"+assetScopeID)
+	if err := q.completeErr[assetScopeID]; err != nil {
+		return false, err
+	}
+	q.completed = append(q.completed, assetScopeID)
+	if res, ok := q.completeRes[assetScopeID]; ok {
+		return res, nil
+	}
+	return true, nil
+}
+
+func (q *fakeDirtyTriggerQueue) ReleaseAssetDirtyTriggerClaim(_ context.Context, assetScopeID, claimOwner string) (bool, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.events = append(q.events, "release:"+assetScopeID+":"+claimOwner)
+	q.released = append(q.released, assetScopeID)
+	return true, nil
+}
+
+func (q *fakeDirtyTriggerQueue) BackoffAssetDirtyTriggerClaim(_ context.Context, assetScopeID, _ string, until time.Time) (bool, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.events = append(q.events, "backoff:"+assetScopeID)
+	if q.backedOff == nil {
+		q.backedOff = map[string]time.Time{}
+	}
+	q.backedOff[assetScopeID] = until
+	return true, nil
+}
+
+func (q *fakeDirtyTriggerQueue) ObserveAssetDirtyTriggerBacklogDepth(_ context.Context) (int64, error) {
+	q.observeCount.Add(1)
+	return 0, nil
+}
+
+type fakeDirtyTriggerReopener struct {
+	mu          sync.Mutex
+	markerOnly  map[string]bool
+	markerErr   map[string]error
+	outcomes    map[string]supplychaincore.FanOutReopen
+	reopenErr   map[string]error
+	reopenCalls []supplychaincore.FanOutOrigin
+	reopenScope []string
+	queueEvents *[]string
+}
+
+func (r *fakeDirtyTriggerReopener) HasOnlyManifestDependencyMarker(_ context.Context, assetScopeID string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.markerErr[assetScopeID]; err != nil {
+		return false, err
+	}
+	return r.markerOnly[assetScopeID], nil
+}
+
+func (r *fakeDirtyTriggerReopener) ReopenHolderDetailed(_ context.Context, holderScopeID string, origin supplychaincore.FanOutOrigin) (supplychaincore.FanOutReopen, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.queueEvents != nil {
+		*r.queueEvents = append(*r.queueEvents, "reopen:"+holderScopeID)
+	}
+	r.reopenScope = append(r.reopenScope, holderScopeID)
+	r.reopenCalls = append(r.reopenCalls, origin)
+	if err := r.reopenErr[holderScopeID]; err != nil {
+		return supplychaincore.FanOutReopen{}, err
+	}
+	if out, ok := r.outcomes[holderScopeID]; ok {
+		return out, nil
+	}
+	return supplychaincore.FanOutReopen{Outcome: supplychaincore.FanOutReopened}, nil
+}
+
+func TestAssetDirtyTriggerConsumerSQLContract(t *testing.T) {
+	t.Parallel()
+
+	for name, want := range map[string]string{
+		"skip locked":   "FOR UPDATE SKIP LOCKED",
+		"lease check":   "WHERE claim_until IS NULL OR claim_until <= $2",
+		"oldest first":  "ORDER BY updated_at ASC, asset_scope_id ASC",
+		"outer recheck": "AND (t.claim_until IS NULL OR t.claim_until <= $2)",
+	} {
+		if !strings.Contains(claimAssetDirtyTriggersSQL, want) {
+			t.Errorf("claim SQL missing %s (%q):\n%s", name, want, claimAssetDirtyTriggersSQL)
+		}
+	}
+	if !strings.Contains(releaseAssetDirtyTriggerClaimSQL, "AND claim_owner = $2") {
+		t.Fatalf("release SQL must fence on claim_owner:\n%s", releaseAssetDirtyTriggerClaimSQL)
+	}
+	if !strings.Contains(backoffAssetDirtyTriggerClaimSQL, "AND claim_owner = $2") {
+		t.Fatalf("backoff SQL must fence on claim_owner:\n%s", backoffAssetDirtyTriggerClaimSQL)
+	}
+}
+
+func TestAssetDirtyTriggerConsumerHandlesAllOutcomesAndGuards(t *testing.T) {
+	t.Parallel()
+
+	fixedNow := time.Date(2026, 12, 3, 18, 0, 0, 0, time.UTC)
+	queue := &fakeDirtyTriggerQueue{
+		claimed: []supplychaincore.AssetDirtyTriggerRow{
+			{AssetScopeID: "git-repository-scope:repository:ok", DirtyVersion: 3, SourceScopeID: "vuln-intel://nvd/cve"},
+			{AssetScopeID: "git-repository-scope:repository:bumped", DirtyVersion: 4, SourceScopeID: "vuln-intel://nvd/cve"},
+			{AssetScopeID: "git-repository-scope:repository:marker", DirtyVersion: 1, SourceScopeID: "vuln-intel://nvd/cve"},
+			{AssetScopeID: "git-repository-scope:repository:retired", DirtyVersion: 2, SourceScopeID: "vuln-intel://nvd/cve"},
+			{AssetScopeID: "git-repository-scope:repository:dead", DirtyVersion: 5, SourceScopeID: "vuln-intel://nvd/cve"},
+			{AssetScopeID: "git-repository-scope:repository:transient", DirtyVersion: 6, SourceScopeID: "vuln-intel://nvd/cve"},
+			{AssetScopeID: "vuln-intel://nvd/cve", DirtyVersion: 1, SourceScopeID: "vuln-intel://nvd/cve"},
+		},
+		completeRes: map[string]bool{
+			"git-repository-scope:repository:bumped": false,
+		},
+	}
+	reopener := &fakeDirtyTriggerReopener{
+		markerOnly: map[string]bool{
+			"git-repository-scope:repository:marker": true,
+		},
+		outcomes: map[string]supplychaincore.FanOutReopen{
+			"git-repository-scope:repository:ok":      {Outcome: supplychaincore.FanOutReopened},
+			"git-repository-scope:repository:bumped":  {Outcome: supplychaincore.FanOutReplayFlagged},
+			"git-repository-scope:repository:retired": {Outcome: supplychaincore.FanOutNoActiveGeneration},
+			"git-repository-scope:repository:dead":    {Outcome: supplychaincore.FanOutDeadLetterSkipped, PriorFailureClass: "schema_error"},
+		},
+		reopenErr: map[string]error{
+			"git-repository-scope:repository:transient": errors.New("connection reset"),
+		},
+		queueEvents: &queue.events,
+	}
+
+	var logBuf bytes.Buffer
+	consumer := SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:           queue,
+		Reopener:        reopener,
+		BackoffDuration: 45 * time.Second,
+		Logger:          slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo})),
+		Now:             func() time.Time { return fixedNow },
+	}
+	report, err := consumer.ProcessBatch(context.Background(), "worker-a")
+	if err != nil {
+		t.Fatalf("ProcessBatch: %v", err)
+	}
+	if report.Claimed != 7 || report.Completed != 5 || report.Requeued != 1 ||
+		report.NonAssetCleared != 1 || report.ManifestMarkerDeferred != 1 ||
+		report.NoActiveGeneration != 1 || report.DeadLetterSkipped != 1 || report.BackedOff != 1 {
+		t.Fatalf("unexpected batch report: %+v", report)
+	}
+	// Verify every reopen passed CVEIDs=nil (full/unstamped pass) and never reopened marker or non-asset.
+	for i, origin := range reopener.reopenCalls {
+		if len(origin.CVEIDs) != 0 {
+			t.Errorf("reopen[%d] (%s) passed CVEIDs=%v, want nil", i, reopener.reopenScope[i], origin.CVEIDs)
+		}
+		if reopener.reopenScope[i] == "git-repository-scope:repository:marker" || reopener.reopenScope[i] == "vuln-intel://nvd/cve" {
+			t.Errorf("reopen called for guarded scope %q", reopener.reopenScope[i])
+		}
+	}
+	// Verify complete strictly followed reopen and bumped row released immediately.
+	wantSeq := []string{
+		"reopen:git-repository-scope:repository:ok",
+		"complete:git-repository-scope:repository:ok",
+		"reopen:git-repository-scope:repository:bumped",
+		"complete:git-repository-scope:repository:bumped",
+		"release:git-repository-scope:repository:bumped:worker-a",
+	}
+	for i, want := range wantSeq {
+		if queue.events[i] != want {
+			t.Fatalf("event[%d] = %q, want %q (all=%v)", i, queue.events[i], want, queue.events)
+		}
+	}
+	// Verify transient error did NOT complete and backed off to now+45s.
+	if gotUntil, ok := queue.backedOff["git-repository-scope:repository:transient"]; !ok || !gotUntil.Equal(fixedNow.Add(45*time.Second)) {
+		t.Fatalf("transient backoff = (%v, %v), want %v", gotUntil, ok, fixedNow.Add(45*time.Second))
+	}
+	for _, c := range queue.completed {
+		if c == "git-repository-scope:repository:transient" {
+			t.Fatal("transient dispatch error must not CAS-delete dirty trigger")
+		}
+	}
+	if !strings.Contains(logBuf.String(), "manifest_marker_deferred_stage2b") {
+		t.Fatalf("expected manifest_marker_deferred_stage2b log, got:\n%s", logBuf.String())
+	}
+}
+
+func TestAssetDirtyTriggerConsumerRunObservesBacklogDepthAndShutsDownCleanly(t *testing.T) {
+	t.Parallel()
+
+	queue := &fakeDirtyTriggerQueue{}
+	reopener := &fakeDirtyTriggerReopener{}
+	consumer := SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:        queue,
+		Reopener:     reopener,
+		Workers:      2,
+		PollInterval: 10 * time.Millisecond,
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Millisecond)
+	defer cancel()
+	if err := consumer.Run(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Run() = %v, want DeadlineExceeded", err)
+	}
+	if got := queue.observeCount.Load(); got < 1 {
+		t.Fatalf("ObserveAssetDirtyTriggerBacklogDepth called %d times, want >= 1", got)
+	}
+}

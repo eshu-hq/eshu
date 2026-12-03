@@ -489,10 +489,11 @@ import (
 // fact_id DESC) WHERE fact_kind = 'terraform_state_warning', built CONCURRENTLY.
 // 418_fact_records_identity_epoch_scope_gen_idx.sql (#12031) adds the covering
 // partial index on (scope_id, generation_id, observed_at) for identity epoch probes.
-// Count 441 is 440 plus 1.
+// 419-420 (#11943 Stage 2A) add claim_owner/claim_until lease columns and the
+// concurrent claim index on supply_chain_impact_asset_dirty_triggers (443 = 441 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "f2252d3228d3bb6fc395072d3c2c699fedc8d9bf7ebb184d7beb81ea016c4f9f"
-	goldenBootstrapDefinitionsCount  = 441
+	goldenBootstrapDefinitionsDigest = "d9c41ad45a94f147cc07b8e0c7a5dff24164ca83ce866558b9169fdbe73e63a5"
+	goldenBootstrapDefinitionsCount  = 443
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

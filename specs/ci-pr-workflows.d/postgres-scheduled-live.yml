@@ -201,8 +201,10 @@ workflows:
   - go/internal/storage/postgres/state_warning_index_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_fidelity_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_live_test.go
+  - go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_consumer_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_file_repo_id_live_test.go
+  - go/internal/storage/postgres/supply_chain_impact_owner_scope_fill_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_repo_scope_probe_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_advisory_defer_live_test.go
   - go/internal/storage/postgres/supply_chain_runtime_filter_index_restart_live_test.go

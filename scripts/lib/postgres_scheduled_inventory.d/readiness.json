@@ -72,6 +72,20 @@
       "TestSupplyChainImpactOwnerScopeAttributionWinnersAndIndexPlansLive"
     ]
   },
+  "go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_consumer_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestSupplyChainImpactAssetDirtyTriggerConsumerConcurrencyAndGuardsLive"
+    ]
+  },
+  "go/internal/storage/postgres/supply_chain_impact_owner_scope_fill_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestSupplyChainImpactOwnerScopeFillConcurrencyExplainWALAndParityLive"
+    ]
+  },
   "go/internal/storage/postgres/supply_chain_impact_file_repo_id_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
