@@ -170,7 +170,7 @@ func TestReadStatusSnapshotFilteredSkipsOnlyTerraformEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	isTerraform := func(query string) bool {
-		return strings.Contains(query, "WITH ranked_generations AS") || strings.Contains(query, "WITH raw_warning_rows AS")
+		return strings.Contains(query, "WITH ranked_generations AS") || strings.Contains(query, "raw_warning_rows AS")
 	}
 	fullTerraform := 0
 	for _, query := range skipped.queries {
