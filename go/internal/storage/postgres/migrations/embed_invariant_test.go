@@ -491,9 +491,11 @@ import (
 // partial index on (scope_id, generation_id, observed_at) for identity epoch probes.
 // 419-420 (#11943 Stage 2A) add claim_owner/claim_until lease columns and the
 // concurrent claim index on supply_chain_impact_asset_dirty_triggers (443 = 441 + 2).
+// 421-423 (#12019) add relationship_reference_candidate_keys_backfill_markers
+// plus concurrent partial v0 and unconditional-markers indexes (446 = 443 + 3).
 const (
-	goldenBootstrapDefinitionsDigest = "d9c41ad45a94f147cc07b8e0c7a5dff24164ca83ce866558b9169fdbe73e63a5"
-	goldenBootstrapDefinitionsCount  = 443
+	goldenBootstrapDefinitionsDigest = "5a4de002f795773695cace85ab2f3c97632dfe01c23957a029e24f5638afbe05"
+	goldenBootstrapDefinitionsCount  = 446
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

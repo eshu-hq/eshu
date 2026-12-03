@@ -264,6 +264,8 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 		return &probeRows{rows: [][]any{{int64(1), int64(0)}}}, nil
 	case query == backfill.DeferredRelationshipKeyFallbackProbeSQL:
 		return &probeRows{rows: [][]any{{int64(0)}}}, nil
+	case query == backfill.RelationshipReferenceCandidateKeysReadySQL:
+		return &probeRows{rows: [][]any{{false}}}, nil
 	case strings.Contains(query, "graph_projection_phase_state") && strings.Contains(query, "SELECT"):
 		return d.phaseLookup(args), nil
 	case strings.Contains(query, "reducer_waiting_items"):

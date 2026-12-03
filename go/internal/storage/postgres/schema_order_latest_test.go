@@ -375,4 +375,10 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// concurrent claim index on supply_chain_impact_asset_dirty_triggers.
 	"supply_chain_impact_asset_dirty_triggers_claim",
 	"supply_chain_impact_asset_dirty_triggers_claim_idx",
+	// Migrations 419-421 (#12019) add the relationship_reference_candidate_keys
+	// backfill marker table, the concurrent partial v0 pagination index, and
+	// the concurrent partial unconditional-markers covering index.
+	"relationship_reference_candidate_keys_backfill_markers",
+	"relationship_reference_candidate_keys_v0_idx",
+	"relationship_reference_candidate_keys_unconditional_markers_idx",
 }

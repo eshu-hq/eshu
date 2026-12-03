@@ -188,6 +188,87 @@ func TestRefreshRelationshipReferenceCandidateKeysDeletesOnlyWhenNoCandidatesRem
 	}
 }
 
+func TestScanRelationshipReferenceMarkersHandlesInMemoryTypedShapesAndMapKeys(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		payload map[string]any
+		check   func(t *testing.T, row relationshipReferenceCandidateKeyRow)
+	}{
+		{
+			name: "typed string slice with kind application",
+			payload: map[string]any{
+				"lines": []string{"apiVersion: argoproj.io/v1alpha1", "kind: Application"},
+			},
+			check: func(t *testing.T, row relationshipReferenceCandidateKeyRow) {
+				if !row.UMKindApplication {
+					t.Fatalf("UMKindApplication = false, want true for []string")
+				}
+			},
+		},
+		{
+			name: "typed map[string]string with artifact_type argocd and map key",
+			payload: map[string]any{
+				"meta": map[string]string{
+					"artifact_type":     "ArgoCD",
+					"kind: Application": "yes",
+				},
+			},
+			check: func(t *testing.T, row relationshipReferenceCandidateKeyRow) {
+				if !row.UMArtifactArgoCD || !row.UMKindApplication {
+					t.Fatalf("got UMArtifactArgoCD=%v UMKindApplication=%v, want true/true",
+						row.UMArtifactArgoCD, row.UMKindApplication)
+				}
+			},
+		},
+		{
+			name: "typed []map[string]any buckets prior to jsonb round-trip",
+			payload: map[string]any{
+				"parsed_file_data": map[string]any{
+					"argocd_applications":    []map[string]any{{"name": "app-1"}},
+					"argocd_applicationsets": []map[string]any{{"name": "set-1"}},
+					"flux_git_repositories":  []map[string]any{{"url": "https://github.com/acme/app"}},
+				},
+			},
+			check: func(t *testing.T, row relationshipReferenceCandidateKeyRow) {
+				if !row.UMArgoCDApplications || !row.UMArgoCDApplicationsets || !row.UMFluxGitRepositories || !row.FluxGitNonEmpty {
+					t.Fatalf("got apps=%v appsets=%v flux=%v fluxNonEmpty=%v, want all true",
+						row.UMArgoCDApplications, row.UMArgoCDApplicationsets, row.UMFluxGitRepositories, row.FluxGitNonEmpty)
+				}
+			},
+		},
+		{
+			name: "map[string]any key containing kind: application",
+			payload: map[string]any{
+				"kind: Application": true,
+			},
+			check: func(t *testing.T, row relationshipReferenceCandidateKeyRow) {
+				if !row.UMKindApplication {
+					t.Fatalf("UMKindApplication = false, want true for map[string]any key")
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			row, ok, err := deriveRelationshipReferenceCandidateKeyRow(facts.Envelope{
+				FactID:       "f-typed",
+				ScopeID:      "git-repository-scope:repo-a",
+				GenerationID: "gen-1",
+				FactKind:     "file",
+				Payload:      tc.payload,
+			})
+			if err != nil || !ok {
+				t.Fatalf("deriveRelationshipReferenceCandidateKeyRow() = (%+v, %v, %v), want ok", row, ok, err)
+			}
+			tc.check(t, row)
+		})
+	}
+}
+
 type relationshipReferenceExecRecorder struct {
 	execs []relationshipReferenceExecCall
 }

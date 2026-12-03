@@ -67,6 +67,9 @@ func DiscoverEvidenceWithStats(envelopes []facts.Envelope, catalog []CatalogEntr
 	matcher := newCatalogMatcher(catalog)
 
 	for i := range envelopes {
+		if envelopes[i].IsTombstone {
+			continue
+		}
 		discovered := discoverFromEnvelopeWithIndex(envelopes[i], matcher, seen, contentIndex, &stats)
 		evidence = append(evidence, discovered...)
 	}
@@ -104,6 +107,9 @@ func discoverFromEnvelopeWithIndex(
 	contentIndex evidenceContentIndex,
 	stats *DiscoveryStats,
 ) []EvidenceFact {
+	if envelope.IsTombstone {
+		return nil
+	}
 	if envelope.FactKind == cloud.GCPCloudRelationshipFactKind {
 		return discoverGCPCloudRelationshipEvidence(envelope, matcher, seen)
 	}

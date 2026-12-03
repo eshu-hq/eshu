@@ -52,8 +52,11 @@ func (p *guardedBackfillProvider) OpenBackfillPageConn(context.Context) (backfil
 }
 
 func (p *guardedBackfillProvider) QueryContext(
-	_ context.Context, _ string, _ ...any,
+	_ context.Context, query string, _ ...any,
 ) (db.Rows, error) {
+	if query == backfill.RelationshipReferenceCandidateKeysReadySQL {
+		return &queueFakeRows{rows: [][]any{{false}}}, nil
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.directQueries++

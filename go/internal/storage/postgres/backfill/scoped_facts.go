@@ -91,6 +91,7 @@ JOIN LATERAL (
 ) AS latest_gen ON TRUE
 WHERE COALESCE(scope.active_generation_id, latest_gen.generation_id) = fact.generation_id
   AND fact.fact_kind IN ('content', 'file', 'gcp_cloud_relationship')
+  AND fact.is_tombstone = FALSE
   AND lower(fact.payload::text) LIKE ANY($1)`
 
 // ListOnboardedRepoScopedRelationshipFactRecordsQuery is the content-scoped
@@ -210,20 +211,51 @@ func LoadAnchorScopedRelationshipFactsBudget(
 	configResolveCatalog []relationships.CatalogEntry,
 	budget RelationshipFactLoadBudget,
 ) ([]facts.Envelope, RelationshipFactLoadStats, error) {
+	return LoadAnchorScopedRelationshipFactsBudgetPaged(
+		ctx, queryer, anchorCatalog, configResolveCatalog, budget, backfillFactPageSize,
+	)
+}
+
+// LoadAnchorScopedRelationshipFactsBudgetPaged is
+// LoadAnchorScopedRelationshipFactsBudget with an explicit page size for
+// multi-page live parity verification (#12019).
+func LoadAnchorScopedRelationshipFactsBudgetPaged(
+	ctx context.Context,
+	queryer db.Queryer,
+	anchorCatalog []relationships.CatalogEntry,
+	configResolveCatalog []relationships.CatalogEntry,
+	budget RelationshipFactLoadBudget,
+	pageSize int,
+) ([]facts.Envelope, RelationshipFactLoadStats, error) {
 	// The per-commit path is the default caller; the targeted closure names
 	// itself upstream and that name wins here.
 	ctx = ensureBackfillApplicationName(ctx, BackfillApplicationNamePerCommit)
 	ctx, cancel := context.WithTimeout(ctx, anchorScopedOverallTimeout)
 	defer cancel()
 
-	anchors := backfillRelationshipAnchorTerms(anchorCatalog)
-	if len(anchors) == 0 {
+	catalogAnchors := relationships.CatalogPayloadAnchors(anchorCatalog)
+	if len(catalogAnchors) == 0 {
 		return nil, RelationshipFactLoadStats{}, nil
 	}
+	if pageSize <= 0 {
+		pageSize = backfillFactPageSize
+	}
 
-	activeFacts, stats, err := loadOnboardedRepoScopedRelationshipFactsBudget(
-		ctx, queryer, anchors, budget, backfillFactPageSize,
+	var (
+		activeFacts []facts.Envelope
+		stats       RelationshipFactLoadStats
+		err         error
 	)
+	if probeRelationshipReferenceCandidateKeysReady(ctx, queryer) {
+		activeFacts, stats, err = loadAnchorScopedRelationshipFactsKeyedBudget(
+			ctx, queryer, catalogAnchors, budget, pageSize,
+		)
+	} else {
+		anchors := backfillRelationshipAnchorTerms(anchorCatalog)
+		activeFacts, stats, err = loadOnboardedRepoScopedRelationshipFactsBudget(
+			ctx, queryer, anchors, budget, pageSize,
+		)
+	}
 	if err != nil {
 		return nil, stats, err
 	}

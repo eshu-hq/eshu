@@ -269,6 +269,29 @@ type parityQueryer struct {
 	configRows int
 }
 
+type parityBoolRows struct {
+	val  bool
+	done bool
+}
+
+func (r *parityBoolRows) Next() bool {
+	if r.done {
+		return false
+	}
+	r.done = true
+	return true
+}
+
+func (r *parityBoolRows) Scan(dest ...any) error {
+	if ptr, ok := dest[0].(*bool); ok {
+		*ptr = r.val
+	}
+	return nil
+}
+
+func (*parityBoolRows) Err() error   { return nil }
+func (*parityBoolRows) Close() error { return nil }
+
 // parityObservedAt is the observed_at every corpus row carries, matching the
 // timestamp parityRows scans.
 var parityObservedAt = time.Unix(0, 0).UTC()
@@ -277,6 +300,8 @@ func (q *parityQueryer) QueryContext(_ context.Context, query string, args ...an
 	q.t.Helper()
 	var matched []parityFact
 	switch query {
+	case backfill.RelationshipReferenceCandidateKeysReadySQL:
+		return &parityBoolRows{val: false}, nil
 	case backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery:
 		terms, _, _, limit := q.pageArgs(args, false)
 		matched = applyFactCursor(q.matchAnchors(terms), time.Time{}, "", limit)

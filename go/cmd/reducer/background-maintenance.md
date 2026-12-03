@@ -4,7 +4,7 @@ The resolution engine starts background maintenance loops beside its hosted queu
 `go/cmd/reducer/run.go`. They use the signal context and stop before the
 Postgres pool closes. Setting `ESHU_REDUCER_MAINTENANCE_ENABLED=false` on a
 domain-restricted lane skips the general startup loops (`package_manifest_backfill`,
-`security_alert_key_backfill`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`,
+`security_alert_key_backfill`, `relationship_reference_key_backfill`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`,
 `stale_generation_sweeper`, and `waiting_auditor`) and logs a startup `WARN`; at least
 one reducer lane in production must keep `ESHU_REDUCER_MAINTENANCE_ENABLED=true` so
 generation retention, liveness sweep, poison recovery, and status-summary maintenance
@@ -79,6 +79,26 @@ orphans in `security_alert_reconciliation_keys` (cleaning and re-verifying any
 reported orphan generations first), and stamps the ready marker only when both
 rebuild completion and the 0-orphan census hold. Signals:
 `eshu_dp_security_alert_key_backfill_{passes_total,duration_seconds,ready,orphans,last_success_unixtime}`.
+
+## Relationship reference candidate key backfill
+
+`startRelationshipReferenceKeyBackfill` (`relationship_reference_key_backfill.go`,
+#12019) runs inside `startGeneralMaintenanceLoops` under session advisory lock
+`(5318, 12019)` on a dedicated connection. Each bounded pass calls
+`postgres.RunRelationshipReferenceCandidateKeyBackfillPass` within
+`batchesPerPass`, `pageSize`, and a 1-minute wall-clock pass budget across four
+resumable passes: Pass 1 upgrades `keys_version = 0` rows to version 1 via
+`relationship_reference_candidate_keys_v0_idx` (deleting missing/tombstoned/ineligible
+rows and guarding upserts with `WHERE EXISTS` against live `fact_records`),
+Pass 2 sweeps active/latest partitions via
+`fact_records_scope_generation_keyset_idx` for missing non-tombstone rows until
+a clean full sweep sees zero missing rows, Pass 3 cursor-walks
+`relationship_reference_candidate_keys_partition_idx` in bounded batches probing
+`fact_records_pkey` to clean orphans and re-verify zero remaining orphans, and
+Pass 4 stamps `relationship_reference_candidate_keys_v1` only when all three
+passes read zero residue so the keyed `um_*` anchor-scoped cutover activates.
+Signals:
+`eshu_dp_relationship_reference_key_backfill_{passes_total,duration_seconds,ready,orphans,last_success_unixtime}`.
 
 ## Secret-lines side table repair
 

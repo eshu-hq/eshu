@@ -154,6 +154,10 @@ func run(parent context.Context) error {
 	if err != nil {
 		return err
 	}
+	relationshipReferenceKeyBackfillCfg, err := loadRelationshipReferenceKeyBackfillConfig(os.Getenv)
+	if err != nil {
+		return err
+	}
 	winnersEnabled := loadSupplyChainImpactWinnersEnabled(os.Getenv)
 
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
@@ -164,7 +168,7 @@ func run(parent context.Context) error {
 	// context when service.Run returns an error.
 	waitGraphRefresher := startGraphGaugeRefresher(ctx, graphRefresher)
 	waitPostgresRefresher := startPostgresGaugeRefresher(ctx, postgresRefresher)
-	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, maintenanceEnabled, securityAlertKeyBackfillCfg, db, graphBackend, neo4jReader, graphReader, instruments, logger)
+	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, maintenanceEnabled, securityAlertKeyBackfillCfg, relationshipReferenceKeyBackfillCfg, db, graphBackend, neo4jReader, graphReader, instruments, logger)
 	waitSupportsBackfill := startSupportsBackfillIfEnabled(ctx, winnersEnabled, db, instruments, logger)
 	// The finding-fact write stop's armed check (#10880 PR-C2 k): read the reject trigger at start
 	// and on a 30 s poll, export the armed gauge, and let the impact entry gate defer while it is off.
@@ -218,6 +222,7 @@ func startGeneralMaintenanceLoops(
 	ctx context.Context,
 	enabled bool,
 	securityAlertKeyBackfillCfg securityAlertKeyBackfillConfig,
+	relationshipReferenceKeyBackfillCfg relationshipReferenceKeyBackfillConfig,
 	db *sql.DB,
 	graphBackend runtimecfg.GraphBackend,
 	neo4jReader node.CypherReader,
@@ -234,6 +239,9 @@ func startGeneralMaintenanceLoops(
 	waitSecurityAlertKeyBackfill := startSecurityAlertKeyBackfill(ctx, securityAlertKeyBackfillCfg, func(runCtx context.Context) error {
 		return runSecurityAlertKeyBackfill(runCtx, db, securityAlertKeyBackfillCfg, instruments, logger)
 	}, logger)
+	waitRelationshipReferenceKeyBackfill := startRelationshipReferenceKeyBackfill(ctx, relationshipReferenceKeyBackfillCfg, func(runCtx context.Context) error {
+		return runRelationshipReferenceKeyBackfill(runCtx, db, relationshipReferenceKeyBackfillCfg, instruments, logger)
+	}, logger)
 	waitArgoCDScopeIndexMaintenance := startArgoCDManifestScopeIndexMaintenance(ctx, db, instruments, logger)
 	waitIDAnchorCensus := startIDAnchorCensus(ctx, loadIDAnchorCensusConfig(os.Getenv), graphBackend, idAnchorCensusReader(neo4jReader, graphReader), instruments, logger)
 	startSearchDocumentSweeper(ctx, db, logger)
@@ -243,6 +251,7 @@ func startGeneralMaintenanceLoops(
 	return func() {
 		waitIDAnchorCensus()
 		waitArgoCDScopeIndexMaintenance()
+		waitRelationshipReferenceKeyBackfill()
 		waitSecurityAlertKeyBackfill()
 		waitPackageManifestBackfill()
 	}

@@ -72,6 +72,9 @@ func ResolveArgoCDGeneratorConfigRepos(
 
 	for i := range envelopes {
 		envelope := envelopes[i]
+		if envelope.IsTombstone {
+			continue
+		}
 
 		// envelope.Payload["parsed_file_data"] is read raw here deliberately
 		// (not through factschema.DecodeCodegraphFile): this is a

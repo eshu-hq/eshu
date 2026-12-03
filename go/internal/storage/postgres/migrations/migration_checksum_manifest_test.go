@@ -675,6 +675,12 @@ var migrationShippedChecksums = map[string]string{
 	// (419, DDL only) and concurrent claim/lease-takeover index (420).
 	"419_supply_chain_impact_asset_dirty_triggers_claim.sql":     "78840dd43c90780ad732c1e625028ba9a82837eaf09cced5062a5dee128b7e65",
 	"420_supply_chain_impact_asset_dirty_triggers_claim_idx.sql": "735fa7f15d53d3ec64567b87dc005369fb9f5fdab745f700647f3f209f4ae5d0",
+	// #12019: relationship_reference_candidate_keys backfill ready marker
+	// table (419) plus concurrent partial v0 (420) and unconditional-markers
+	// covering (421) indexes.
+	"419_relationship_reference_candidate_keys_backfill_markers.sql":          "c95f497ffb6710bcf4ee36f328cc6e28bb72637ae3a3b913c0707511ec972d16",
+	"420_relationship_reference_candidate_keys_v0_idx.sql":                    "1de41d1a458bc5fe0f3eb1494b1f4df4cb5359391e9272c50d72b8d8690a8f1d",
+	"421_relationship_reference_candidate_keys_unconditional_markers_idx.sql": "d41b2f90101fe1159ee387d6f1596777fbc25ddbe63056f458381d21a93c0b0c",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

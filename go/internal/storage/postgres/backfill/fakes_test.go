@@ -105,6 +105,13 @@ func (f *fakeExecQueryer) QueryContext(
 		return &queueFakeRows{rows: [][]any{{int64(0)}}}, nil
 	}
 
+	// The relationship-reference candidate-key readiness probe (#12019) defaults
+	// to false (legacy single-query path) on fake fixtures unless a test stages
+	// a dedicated readiness queryer, so FIFO page responses stay aligned.
+	if query == RelationshipReferenceCandidateKeysReadySQL {
+		return &queueFakeRows{rows: [][]any{{false}}}, nil
+	}
+
 	if len(f.queryResponses) == 0 {
 		return nil, fmt.Errorf("unexpected query: %s", query)
 	}
