@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 type capturedLogRecord struct {
@@ -148,9 +150,7 @@ func collectSweepHoldCounts(t *testing.T, reader *sdkmetric.ManualReader) (map[s
 func TestAdvisoryGroupHandlerFullSweepActive81mDefersNotReady(t *testing.T) {
 	ctx := context.Background()
 	capture := &logCaptureHandler{}
-	prevLogger := slog.Default()
-	slog.SetDefault(slog.New(capture))
-	t.Cleanup(func() { slog.SetDefault(prevLogger) })
+	logging.CaptureSlogDefault(t, func(io.Writer) slog.Handler { return capture })
 
 	reader := sdkmetric.NewManualReader()
 	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
@@ -286,9 +286,7 @@ func TestAdvisoryGroupHandlerFullSweepStallAndPostSweepDrainMatrix(t *testing.T)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			capture := &logCaptureHandler{}
-			prevLogger := slog.Default()
-			slog.SetDefault(slog.New(capture))
-			t.Cleanup(func() { slog.SetDefault(prevLogger) })
+			logging.CaptureSlogDefault(t, func(io.Writer) slog.Handler { return capture })
 
 			reader := sdkmetric.NewManualReader()
 			inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
