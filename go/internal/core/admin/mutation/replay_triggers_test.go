@@ -96,12 +96,15 @@ var reopenTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, map[
 // always writes stage projector, domain source_local and status pending on a
 // row whose stage is projector, plus the succeeded-reducer DELETE. Every
 // WHEN clause below needs a reducer row, and the UPDATE OF lists name no
-// column the manifest updates. fact_work_items has no DELETE trigger, and
-// no other written table has a write trigger. recover_generations adds only
-// admin_replay_requests, which has none, so it uses the same set.
+// column the manifest updates. fact_work_items has no DELETE trigger,
+// graph_projection_phase_state has one SECURITY DEFINER AFTER DELETE trigger
+// (migration 415), and no other written table has a write trigger.
+// recover_generations adds only admin_replay_requests, which has none, so it
+// uses the same set.
 var refinalizeTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, map[string]triggerExemption{
-	"fact_work_items.fact_work_items_require_provenance_edge_identity_update": {kind: exemptWhen, def: requireProvenanceUpdateDef},
-	"fact_work_items.fact_work_items_require_provenance_edge_identity_insert": {kind: exemptWhen, def: requireProvenanceInsertDef},
+	"fact_work_items.fact_work_items_require_provenance_edge_identity_update":           {kind: exemptWhen, def: requireProvenanceUpdateDef},
+	"fact_work_items.fact_work_items_require_provenance_edge_identity_insert":           {kind: exemptWhen, def: requireProvenanceInsertDef},
+	"graph_projection_phase_state.graph_projection_phase_state_domain_readiness_delete": {kind: exemptDefiner},
 })
 
 // deadLetterSkipTriggerExemptions: dead-letter and skip update only

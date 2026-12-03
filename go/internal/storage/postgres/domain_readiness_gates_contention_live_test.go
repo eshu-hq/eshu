@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
+// Live proof for issue #11941 Stage 1. Runs against disposable PostgreSQL named
+// by ESHU_POSTGRES_DSN inside an isolated schema: EXPLAIN (ANALYZE, BUFFERS) on
+// exact production claimReducerWorkBatchQuery and claimReducerWorkQuery over
+// populated ANALYZEd gated domains proving domain_readiness_gates_pkey index
+// scans with zero Seq Scan on domain_readiness_gates, plus multi-worker -race
+// contention, expired-lease reclaim, push-wake delivery, and re-ingestion
+// quiescence.
 package postgres
-
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11941 Stage 1 live PostgreSQL 18 proof: EXPLAIN (ANALYZE, BUFFERS) on exact production claimReducerWorkBatchQuery and claimReducerWorkQuery over populated ANALYZEd gated domains proving domain_readiness_gates_pkey index scans with zero Seq Scan on domain_readiness_gates, plus multi-worker -race contention, expired-lease reclaim, push-wake delivery, and re-ingestion quiescence
-//eshu:readiness:env ESHU_POSTGRES_DSN
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -25,77 +27,41 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
-func openProductionClaimProofDB(t *testing.T, ctx context.Context, dsn string) (*sql.DB, string) {
+func openProductionClaimProofDB(t *testing.T, dsn string) *sql.DB {
 	t.Helper()
-	adminDB, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatalf("open admin db: %v", err)
-	}
-	t.Cleanup(func() { _ = adminDB.Close() })
-
-	schemaName := fmt.Sprintf("drg_claim_proof_%d", time.Now().UnixNano())
-	t.Cleanup(func() {
-		_, _ = adminDB.ExecContext(context.Background(), "DROP SCHEMA IF EXISTS "+schemaName+" CASCADE")
+	database := postgresproof.OpenIsolatedSchema(t, dsn, "drg_claim_proof", func(ctx context.Context, database *sql.DB) error {
+		return applyReducerClaimBenchmarkSchema(ctx, database)
 	})
-
-	pool, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatalf("open proof pool: %v", err)
-	}
-	pool.SetMaxOpenConns(20)
-	t.Cleanup(func() { _ = pool.Close() })
-
-	initConn, err := pool.Conn(ctx)
-	if err != nil {
-		t.Fatalf("open init conn: %v", err)
-	}
-	if err := createReducerClaimBenchmarkSchema(ctx, connExecQueryer{conn: initConn}, schemaName); err != nil {
-		_ = initConn.Close()
-		t.Fatalf("createReducerClaimBenchmarkSchema: %v", err)
-	}
-	_ = initConn.Close()
-
-	// Re-open pool with search_path baked into connection options so every
-	// pooled connection resolves tables in the isolated schema.
-	sep := "&"
-	if !strings.Contains(dsn, "?") {
-		sep = "?"
-	}
-	scopedDSN := dsn + sep + "search_path=" + schemaName + ",public"
-	scopedDB, err := sql.Open("pgx", scopedDSN)
-	if err != nil {
-		t.Fatalf("open scoped pool: %v", err)
-	}
-	scopedDB.SetMaxOpenConns(20)
-	t.Cleanup(func() { _ = scopedDB.Close() })
-	return scopedDB, schemaName
+	database.SetMaxOpenConns(20)
+	return database
 }
 
-type explainPlanNode struct {
-	NodeType     string            `json:"Node Type"`
-	RelationName string            `json:"Relation Name"`
-	IndexName    string            `json:"Index Name"`
-	Alias        string            `json:"Alias"`
-	ActualRows   float64           `json:"Actual Rows"`
-	ActualLoops  float64           `json:"Actual Loops"`
-	HeapFetches  float64           `json:"Heap Fetches"`
-	Plans        []explainPlanNode `json:"Plans"`
+type drgExplainPlanNode struct {
+	NodeType     string               `json:"Node Type"`
+	RelationName string               `json:"Relation Name"`
+	IndexName    string               `json:"Index Name"`
+	Alias        string               `json:"Alias"`
+	ActualRows   float64              `json:"Actual Rows"`
+	ActualLoops  float64              `json:"Actual Loops"`
+	HeapFetches  float64              `json:"Heap Fetches"`
+	Plans        []drgExplainPlanNode `json:"Plans"`
 }
 
-type explainRoot struct {
-	Plan          explainPlanNode `json:"Plan"`
-	PlanningTime  float64         `json:"Planning Time"`
-	ExecutionTime float64         `json:"Execution Time"`
+type drgExplainRoot struct {
+	Plan          drgExplainPlanNode `json:"Plan"`
+	PlanningTime  float64            `json:"Planning Time"`
+	ExecutionTime float64            `json:"Execution Time"`
 }
 
-func collectRelationScans(node explainPlanNode, relation string, out *[]explainPlanNode) {
+func collectDRGRelationScans(node drgExplainPlanNode, relation string, out *[]drgExplainPlanNode) {
 	if node.RelationName == relation {
 		*out = append(*out, node)
 	}
 	for _, child := range node.Plans {
-		collectRelationScans(child, relation, out)
+		collectDRGRelationScans(child, relation, out)
 	}
 }
 
@@ -112,10 +78,10 @@ func TestDomainReadinessGatesProductionClaimExplainLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	database, _ := openProductionClaimProofDB(t, ctx, dsn)
+	database := openProductionClaimProofDB(t, dsn)
 	now := time.Date(2026, time.December, 3, 14, 0, 0, 0, time.UTC)
 
-	// Seed 200 scopes/generations with 20,000 gated-domain readiness rows via
+	// Seed 200 scopes/generations with 13,000 gated-domain readiness rows via
 	// the real graph_projection_phase_state trigger, plus pending gated reducer
 	// work items (ready and unready mix) so the planner executes the real
 	// readiness_missing and stale-gate paths on non-empty tables.
@@ -203,15 +169,15 @@ FROM generate_series(1, 40) AS g`, now); err != nil {
 		if err := tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+query, args...).Scan(&rawJSON); err != nil {
 			t.Fatalf("[%s] EXPLAIN JSON failed: %v", label, err)
 		}
-		var roots []explainRoot
+		var roots []drgExplainRoot
 		if err := json.Unmarshal([]byte(rawJSON), &roots); err != nil {
 			t.Fatalf("[%s] unmarshal EXPLAIN JSON: %v", label, err)
 		}
 		if len(roots) == 0 {
 			t.Fatalf("[%s] empty EXPLAIN JSON", label)
 		}
-		var scans []explainPlanNode
-		collectRelationScans(roots[0].Plan, "domain_readiness_gates", &scans)
+		var scans []drgExplainPlanNode
+		collectDRGRelationScans(roots[0].Plan, "domain_readiness_gates", &scans)
 		if len(scans) == 0 {
 			t.Fatalf("[%s] EXPLAIN plan has zero scans of domain_readiness_gates:\n%s", label, rawJSON)
 		}
@@ -260,7 +226,7 @@ func TestDomainReadinessGatesMultiWorkerContentionAndConvergenceLive(t *testing.
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	database, _ := openProductionClaimProofDB(t, ctx, dsn)
+	database := openProductionClaimProofDB(t, dsn)
 	now := time.Date(2026, time.December, 3, 15, 0, 0, 0, time.UTC)
 
 	listener, err := wake.NewWorkWakeListener(wake.ListenerConfig{

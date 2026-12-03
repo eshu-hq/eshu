@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
+// Live proof for issue #11941 Stage 1. Runs against disposable PostgreSQL named
+// by ESHU_POSTGRES_DSN inside an isolated schema: 14 EXCEPT ALL parity
+// checkpoints across all 20 gated domains, backfill idempotency, rebuild reset,
+// cascade delete, 8-worker concurrent reversed-order upserts with zero
+// deadlocks, and EXPLAIN (ANALYZE, BUFFERS) domain_readiness_gates_pkey index
+// scan proof over 100k rows.
 package postgres
-
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11941 Stage 1 disposable schema PostgreSQL 18 proof: 14 EXCEPT ALL parity checkpoints across all 20 gated domains, backfill idempotency, rebuild reset, cascade delete, 8-worker concurrent reversed-order upserts with zero deadlocks, and EXPLAIN (ANALYZE, BUFFERS) domain_readiness_gates_pkey index scan proof over 100k rows
-//eshu:readiness:env ESHU_POSTGRES_DSN
 
 import (
 	"context"
@@ -24,6 +26,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/rebuild/reset"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 func domainReadinessGatesLiveDSN() string {
@@ -82,33 +85,8 @@ SELECT
 	t.Logf("[%s] EXCEPT ALL parity = 0/0 (ready_total=%d)", label, readyTotal)
 }
 
-func openDomainReadinessProofDB(t *testing.T, ctx context.Context, dsn string) (*sql.DB, string) {
+func openDomainReadinessProofDB(t *testing.T, dsn string) *sql.DB {
 	t.Helper()
-	adminDB, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatalf("open admin db: %v", err)
-	}
-	t.Cleanup(func() { _ = adminDB.Close() })
-
-	schemaName := fmt.Sprintf("drg_proof_%d", time.Now().UnixNano())
-	if _, err := adminDB.ExecContext(ctx, "CREATE SCHEMA "+schemaName); err != nil {
-		t.Fatalf("create schema %s: %v", schemaName, err)
-	}
-	t.Cleanup(func() {
-		_, _ = adminDB.ExecContext(context.Background(), "DROP SCHEMA IF EXISTS "+schemaName+" CASCADE")
-	})
-
-	db, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatalf("open proof db: %v", err)
-	}
-	db.SetMaxOpenConns(16)
-	t.Cleanup(func() { _ = db.Close() })
-
-	// Bootstrap minimal required tables + migrations 405 & 406 inside isolated schema.
-	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName+",public"); err != nil {
-		t.Fatalf("set search_path: %v", err)
-	}
 	setupNames := map[string]bool{
 		"001_ingestion_scopes.sql":                     true,
 		"002_scope_generations.sql":                    true,
@@ -118,19 +96,24 @@ func openDomainReadinessProofDB(t *testing.T, ctx context.Context, dsn string) (
 		"011_shared_projection_acceptance.sql":         true,
 		"012_graph_projection_phase_state.sql":         true,
 		"245_shared_projection_intent_reopened_at.sql": true,
-		"405_domain_readiness_gates.sql":               true,
-		"406_domain_readiness_gates_backfill.sql":      true,
+		"415_domain_readiness_gates.sql":               true,
+		"416_domain_readiness_gates_backfill.sql":      true,
 	}
-	for _, def := range migrations.BootstrapDefinitions() {
-		base := def.Path[strings.LastIndex(def.Path, "/")+1:]
-		if !setupNames[base] {
-			continue
+	database := postgresproof.OpenIsolatedSchema(t, dsn, "drg_proof", func(ctx context.Context, database *sql.DB) error {
+		// Bootstrap minimal required tables + migrations 415 & 416 inside isolated schema.
+		for _, def := range migrations.BootstrapDefinitions() {
+			base := def.Path[strings.LastIndex(def.Path, "/")+1:]
+			if !setupNames[base] {
+				continue
+			}
+			if _, err := database.ExecContext(ctx, def.SQL); err != nil {
+				return fmt.Errorf("apply %s: %w", base, err)
+			}
 		}
-		if _, err := db.ExecContext(ctx, def.SQL); err != nil {
-			t.Fatalf("apply %s: %v", base, err)
-		}
-	}
-	return db, schemaName
+		return nil
+	})
+	database.SetMaxOpenConns(16)
+	return database
 }
 
 func seedDRGScopeGen(t *testing.T, ctx context.Context, db *sql.DB, scopeID, genID string, now time.Time) {
@@ -191,7 +174,7 @@ func TestDomainReadinessGatesParityResetBackfillConcurrencyAndExplainLive(t *tes
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	db, schemaName := openDomainReadinessProofDB(t, ctx, dsn)
+	db := openDomainReadinessProofDB(t, dsn)
 	now := time.Date(2026, time.December, 3, 12, 0, 0, 0, time.UTC)
 
 	allGatedDomains := []string{
@@ -269,13 +252,13 @@ WHERE scope_id = 'scope-main' AND generation_id = 'gen-1'
 	}
 	assertReadinessGateExceptAllZero(t, ctx, db, "after_partial_delete")
 
-	// Test migration 406 idempotent backfill from scratch + double-apply.
+	// Test migration 416 idempotent backfill from scratch + double-apply.
 	if _, err := db.ExecContext(ctx, `TRUNCATE TABLE domain_readiness_gates`); err != nil {
 		t.Fatalf("truncate domain_readiness_gates: %v", err)
 	}
 	var backfillSQL string
 	for _, def := range migrations.BootstrapDefinitions() {
-		if strings.HasSuffix(def.Path, "406_domain_readiness_gates_backfill.sql") {
+		if strings.HasSuffix(def.Path, "416_domain_readiness_gates_backfill.sql") {
 			backfillSQL = def.SQL
 			break
 		}
@@ -349,10 +332,6 @@ WHERE scope_id = 'scope-main' AND generation_id = 'gen-1'
 				return
 			}
 			defer func() { _ = conn.Close() }()
-			if _, err := conn.ExecContext(ctx, "SET search_path TO "+schemaName+",public"); err != nil {
-				errCh <- err
-				return
-			}
 			<-start
 			rows := make([]gpphase.PhaseState, 0, 30)
 			for i := 0; i < 10; i++ {

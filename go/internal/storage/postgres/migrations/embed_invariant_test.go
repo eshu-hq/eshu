@@ -482,11 +482,11 @@ import (
 // and its (generation_id, scope_id) FK cascade index.
 // 408-414 (#11943 Stage 1) add single-DDL owner_scope_id columns, asset dirty
 // triggers, and concurrent partial indexes.
-// 405_domain_readiness_gates.sql and 406_domain_readiness_gates_backfill.sql
+// 415_domain_readiness_gates.sql and 416_domain_readiness_gates_backfill.sql
 // (#11941) add materialized domain_readiness_gates + triggers + backfill.
 // Count 439 is 437 plus 2.
 const (
-	goldenBootstrapDefinitionsDigest = "097e01a0dafd5250480370b42c1da60884fe4cebecaf4f10f3076795ba070e12"
+	goldenBootstrapDefinitionsDigest = "3bbe363e2e526e7762dcabd5fd9dee171540cc8d00dc89e33f7ebdfbf24dae9d"
 	goldenBootstrapDefinitionsCount  = 439
 )
 

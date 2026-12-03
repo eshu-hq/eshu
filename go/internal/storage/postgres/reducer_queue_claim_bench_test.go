@@ -290,6 +290,10 @@ func createReducerClaimBenchmarkSchema(ctx context.Context, database db.Executor
 	if _, err := database.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
 		return fmt.Errorf("set search_path: %w", err)
 	}
+	return applyReducerClaimBenchmarkSchema(ctx, database)
+}
+
+func applyReducerClaimBenchmarkSchema(ctx context.Context, database db.Executor) error {
 	for _, stmt := range []string{
 		MigrationSQL("ingestion_scopes"),
 		MigrationSQL("scope_generations"),

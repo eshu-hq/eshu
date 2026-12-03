@@ -252,6 +252,7 @@ DELETE. Refinalize and recover_generations share one set (column R):
 | `fact_work_items_enforce_provenance_edge_identity_upgrade` | when | when | when | needs `old.status` claimed or running |
 | `fact_work_items_require_provenance_edge_identity_update` | fires | when | when | the body only sets `NEW.provenance_edge_identity_upgrade_required`; reopen's domains are outside its list; refinalize updates only a projector row |
 | `fact_work_items_require_provenance_edge_identity_insert` | | | when | needs a reducer row; refinalize inserts stage `projector`, domain `source_local` |
+| `graph_projection_phase_state_domain_readiness_delete` | | | definer | SECURITY DEFINER |
 | `ingestion_scopes_advisory_catalog_dirty_capture` | | columns | | `UPDATE OF active_generation_id` (it also fires on INSERT and DELETE, which reopen never runs) |
 | `ingestion_scopes_container_image_identity_state_reset` | | columns | | `UPDATE OF active_generation_id` |
 | `ingestion_scopes_winners_dirty_capture` | | columns | | `UPDATE OF active_generation_id` |
@@ -262,9 +263,9 @@ also pins the SHA-256 of `prosrc` (`sha256`, not `md5`, which FIPS builds
 reject). The replay seed proves the provenance trigger
 fires on both provenance domains. `admin_replay_requests`,
 `fact_replay_events`, `shared_projection_intents`,
-`graph_projection_phase_state`, `shared_projection_acceptance`,
-`relationship_generations` and `repository_reindex_requests` have no write
-triggers, and `fact_work_items` has no DELETE trigger.
+`shared_projection_acceptance`, `relationship_generations` and
+`repository_reindex_requests` have no write triggers, and `fact_work_items`
+has no DELETE trigger.
 
 The succeeded-reducer delete cascades into the seven `ON DELETE CASCADE`
 children of `fact_work_items` (`fact_replay_events` and

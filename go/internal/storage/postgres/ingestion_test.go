@@ -100,7 +100,7 @@ func TestIngestionStoreCommitScopeGenerationPersistsProjectionInput(t *testing.T
 	// The scope upsert likewise runs as a query since #7766 folded the
 	// retirement marker gate into it (WITH gate AS ... RETURNING the gate
 	// state): the gate and the write share one statement snapshot.
-	if got, want := len(commitTx.execs), 9; got != want {
+	if got, want := len(commitTx.execs), 10; got != want {
 		t.Fatalf("exec count = %d, want %d", got, want)
 	}
 	for index, want := range []string{
@@ -333,7 +333,7 @@ func TestIngestionStoreCommitClaimedScopeGenerationFencesClaimInTransaction(t *t
 	// fact_id), not a plain exec (issue #4444 review, codex P1), so it no
 	// longer appears in db.tx.execs. The scope upsert likewise runs as a
 	// query since #7766 folded the retirement marker gate into it.
-	if got, want := len(database.tx.execs), 10; got != want {
+	if got, want := len(database.tx.execs), 11; got != want {
 		t.Fatalf("exec count = %d, want %d", got, want)
 	}
 	if got := database.tx.execs[0].query; !strings.Contains(got, "WITH candidate AS") || !strings.Contains(got, "workflow_claims") || !strings.Contains(got, "status = 'active'") {

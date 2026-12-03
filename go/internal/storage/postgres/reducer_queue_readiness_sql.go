@@ -383,7 +383,7 @@ func reducerClaimReadinessGateSQL(workAlias, requirementAlias, phaseAlias string
 // reducerClaimReadinessGateForGenerationSQL renders the materialized readiness
 // gate pinned to an arbitrary generation expression (#7664, #11941). The
 // domain_readiness_gates table is maintained atomically by statement-level
-// triggers on graph_projection_phase_state (migrations 405-406), collapsing
+// triggers on graph_projection_phase_state (migrations 415-416), collapsing
 // multi-keyspace and dual-prefix requirements into a single covering PK probe
 // across 4 equivalence classes.
 func reducerClaimReadinessGateForGenerationSQL(workAlias, generationExpr, requirementAlias, phaseAlias string) string {

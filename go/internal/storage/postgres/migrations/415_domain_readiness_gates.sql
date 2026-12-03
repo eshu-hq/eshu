@@ -34,7 +34,7 @@
 -- COLLATE "C", gate_class COLLATE "C", gate_unit_id COLLATE "C") order so
 -- concurrent multi-row phase batch upserts and deletes never deadlock (40P01).
 --
--- Split from migration 406 (idempotent backfill) per #7961 so DDL never holds
+-- Split from migration 416 (idempotent backfill) per #7961 so DDL never holds
 -- a table lock across bulk DML.
 
 SELECT set_config('eshu.prev_search_path', current_setting('search_path'), true);

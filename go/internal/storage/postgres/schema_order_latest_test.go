@@ -360,7 +360,7 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	"supply_chain_impact_finding_supports_legacy_scope_idx",
 	"supply_chain_impact_canonical_winners_owner_scope_idx",
 	"supply_chain_impact_canonical_winners_legacy_scope_idx",
-	// Migrations 405-406 (#11941) add materialized domain_readiness_gates,
+	// Migrations 415-416 (#11941) add materialized domain_readiness_gates,
 	// its graph_projection_phase_state triggers, and its idempotent backfill.
 	"domain_readiness_gates",
 	"domain_readiness_gates_backfill",

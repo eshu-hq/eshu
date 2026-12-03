@@ -659,10 +659,10 @@ var migrationShippedChecksums = map[string]string{
 	"413_supply_chain_impact_canonical_winners_owner_scope_idx.sql":  "c579084df17a97e731b59161477df7891f85915f3c702c886cf5083f6e3f948f",
 	"414_supply_chain_impact_canonical_winners_legacy_scope_idx.sql": "b768a1d43fc20b53023269c9f6ca781edf0e86dbe8a1ad37b93ceefd58b88b6b",
 	// #11941: materialized domain_readiness_gates table + deterministic triggers
-	// on graph_projection_phase_state (405, DDL only) and idempotent backfill
-	// (406, DML only per #7961).
-	"405_domain_readiness_gates.sql":          "4ed12f05e1869b00031470752b54546c5fcba401d9f3dbf9ba4d0be8262688f7",
-	"406_domain_readiness_gates_backfill.sql": "ced739f110183f7649a074549ad8e4268d98adfb91452b129191b5602353e279",
+	// on graph_projection_phase_state (415, DDL only) and idempotent backfill
+	// (416, DML only per #7961).
+	"415_domain_readiness_gates.sql":          "d154bcc45c4e5bd45f131e9b13fef00ee12223f794dc20f625a37334d0776eb1",
+	"416_domain_readiness_gates_backfill.sql": "24d19fea205970e5934501cf6d9b5f89532422fe920b4880755a07f7714c6ba4",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

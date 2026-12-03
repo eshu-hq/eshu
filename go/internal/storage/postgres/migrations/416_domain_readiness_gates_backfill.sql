@@ -4,10 +4,10 @@
 -- #11941: idempotent backfill of domain_readiness_gates from pre-existing
 -- graph_projection_phase_state rows.
 --
--- Split from migration 405 per #7961 so table-locking DDL and bulk DML never
--- share one migration transaction. The triggers installed by 405 already
+-- Split from migration 415 per #7961 so table-locking DDL and bulk DML never
+-- share one migration transaction. The triggers installed by 415 already
 -- maintain every live insert/update/delete; this backfill OR-merges any rows
--- committed before 405 in deterministic COLLATE "C" key order and is safe to
+-- committed before 415 in deterministic COLLATE "C" key order and is safe to
 -- replay.
 
 INSERT INTO domain_readiness_gates (
