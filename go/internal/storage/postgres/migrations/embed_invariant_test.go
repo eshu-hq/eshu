@@ -476,7 +476,7 @@ import (
 // 405_fact_records_supply_chain_impact_repo_scope_probe_idx.sql (#12011) adds
 // the kind-partial covering index on (scope_id, generation_id, fact_kind,
 // fact_id) for repository_scope, built CONCURRENTLY.
-// Count 428 is 427 plus 405.
+// Count 428 is 427 plus 1 (migration 405).
 const (
 	goldenBootstrapDefinitionsDigest = "40395d3ea34159fed7dac0b0fb51e229535dee5b7771d2e6b3b215991d08118f"
 	goldenBootstrapDefinitionsCount  = 428
