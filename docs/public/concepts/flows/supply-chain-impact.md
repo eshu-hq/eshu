@@ -29,6 +29,8 @@ flowchart TB
   Adv -->|"watermark behind"| Wait["reducer_waiting_items\nnot_ready -> stale dead_letter"]
   Guard --> Fan["Holder fan-out reopen\nflag live items, enqueue missing,\nwildcard * above CVE cap"]
   Fan -->|"ReopenHolderDetailed\nresets attempt=0, class=NULL"| RQ["Same reducer queue\nconsumers re-run"]
+  Guard -->|"coalesced asset trigger"| AssetQ["Asset dirty triggers\nsupply_chain_impact_asset_dirty_triggers\nSKIP LOCKED + claim_until + version CAS"]
+  AssetQ -->|"ReopenHolderDetailed\n(Stage 2A alongside FindHolderScopes;\nmanifest_dependency guard)"| RQ
 ```
 
 ## Walk
@@ -59,6 +61,17 @@ flowchart TB
 10. **Holder fan-out.** Reopen every holder scope: flag live items for
     replay, enqueue missing ones, reopen dead letters in full. State rides
     on the item so the continuation drains across passes.
+11. **Asset dirty-trigger consumer (Stage 2A).** Producers coalesce per-asset
+    invalidations into `supply_chain_impact_asset_dirty_triggers` (`dirty_version`).
+    Multi-worker `FOR UPDATE SKIP LOCKED` consumers claim leases (`claim_owner`,
+    `claim_until`), hand active assets to `fact_work_items` via
+    `ReopenHolderDetailed` (running alongside `FindHolderScopes` until Stage 2B),
+    defer `manifest_dependency`-only markers safely, back off transient failures
+    via `claim_until`, and delete completed triggers with a lease-and-version
+    CAS (`dirty_version = $2 AND claim_owner = $3`). In parallel, the
+    single-leader `SupplyChainImpactOwnerScopeFill` runner attributes legacy
+    `owner_scope_id = ''` support rows under WAL pacing without pausing
+    readiness.
 
 ## Where it waits
 
@@ -67,6 +80,8 @@ flowchart TB
 - Same-queue projection items (one per touched advisory group).
 - Same-queue holder reopens (flagged live items, capped per pass with
   the remainder carried).
+- Asset dirty-trigger queue (`supply_chain_impact_asset_dirty_triggers`
+  `claim_until` lease and transient backoff window).
 - Winners single-owner lease and the shared commit lock (millisecond
   scale).
 

@@ -29,6 +29,8 @@ flowchart TB
   XScope --> RQ
   Exec --> SPI["Shared projection\nshared_projection_intents"]
   Exec --> WinQ["Winners dirty queue\ndirty_staging -> dirty_log"]
+  Exec --> AssetQ["Asset dirty triggers\nsupply_chain_impact_asset_dirty_triggers\nSKIP LOCKED + lease + version CAS"]
+  AssetQ -->|"ReopenHolderDetailed\n(manifest guard; alongside FindHolderScopes)"| RQ
   Exec --> Retry{"Retryable\n+ budget left?"}
   Retry -->|yes| Wait["Waiting set-aside (reducer_waiting_items)\nor timer backoff (retrying)"]
   Wait --> RQ
@@ -94,6 +96,18 @@ flowchart TB
   `supply_chain_impact_winners_dirty_log`): per-key invalidations staged by
   impact writes and drained by the single-leased winners maintainer to advance
   `supply_chain_impact_winners_materialization.materialized_at`.
+- **Asset dirty trigger queue** (`supply_chain_impact_asset_dirty_triggers`):
+  coalesced per-asset wake triggers (`dirty_version`, `claim_owner`,
+  `claim_until`) drained by multi-worker `FOR UPDATE SKIP LOCKED` consumers on
+  the `supply_chain_impact`, `winners`, and `maintenance` lanes. Workers hand
+  active asset scopes off to `fact_work_items` via `ReopenHolderDetailed`
+  (running alongside `FindHolderScopes` until Stage 2B retires feed-owned
+  fan-out), guard `manifest_dependency`-only markers without spinning, clear
+  retired or dead-letter-unsafe triggers via lease-fenced `dirty_version` CAS
+  delete (`WHERE asset_scope_id = $1 AND dirty_version = $2 AND claim_owner = $3`),
+  release claims when a concurrent bump advances `dirty_version`, and back off
+  transient errors with `claim_until` so one failing asset cannot head-of-line
+  block the queue.
 - **Admission backpressure gate** (`ESHU_REDUCER_ADMISSION_HIGH_WATER_MARK`,
   default `10000` on the ingester): when outstanding reducer rows sit at or
   above the mark, the projector defers reducer enqueues and retries after
