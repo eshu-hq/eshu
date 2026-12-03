@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"log/slog"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -115,11 +116,12 @@ WHERE latest.generation_id IS NOT NULL
 `
 
 // LoadArgoCDBearingPartitions returns the subset of candidatePartitions that hold
-// a genuine ArgoCD ApplicationSet (#11942), batched in ONE indexed lookup
-// against argocd_manifest_scope_index and falling back to
-// ListArgoCDBearingPartitionsQuery ONLY for active/latest partitions not yet
-// present in argocd_manifest_scope_index. An empty candidate list
-// short-circuits without a query.
+// a genuine ArgoCD ApplicationSet (#11942 Stage 2A), batched in ONE indexed PK
+// lookup against argocd_manifest_scope_index with zero fact_records fallback.
+// Any active/latest candidate missing from argocd_manifest_scope_index fails
+// conservative (bearing = true) so no unindexed partition is ever silently
+// memo-gated while ArgoCDManifestScopeIndexMaintainer converges it. An empty
+// candidate list short-circuits without a query.
 func LoadArgoCDBearingPartitions(
 	ctx context.Context,
 	queryer db.Queryer,
@@ -137,17 +139,20 @@ func LoadArgoCDBearingPartitions(
 		return nil, err
 	}
 	recordArgoCDScopeIndexLookup(ctx, inst, "bearing_probe", "index_hit", int64(len(indexedSeen)))
-	recordArgoCDScopeIndexLookup(ctx, inst, "bearing_probe", "fallback", int64(len(unindexed)))
 
 	if len(unindexed) > 0 {
-		legacyBearing, legacyErr := queryLegacyArgoCDBearingPartitions(ctx, queryer, unindexed)
-		if legacyErr != nil {
-			recordArgoCDScopeProbeDuration(ctx, inst, "bearing_probe", "error", time.Since(start))
-			return nil, legacyErr
-		}
-		for partition := range legacyBearing {
+		for _, partition := range unindexed {
 			bearing[partition] = struct{}{}
 		}
+		recordArgoCDScopeIndexLookup(ctx, inst, "bearing_probe", "conservative_unindexed", int64(len(unindexed)))
+		slog.WarnContext(
+			ctx,
+			"argocd_manifest_scope_index_unindexed_conservative_bearing",
+			slog.Int("unindexed_partitions", len(unindexed)),
+			slog.Int("indexed_partitions", len(indexedSeen)),
+			slog.String(telemetry.LogKeyScopeID, unindexed[0].ScopeID),
+			slog.String(telemetry.LogKeyGenerationID, unindexed[0].GenerationID),
+		)
 	}
 
 	recordArgoCDScopeProbeDuration(ctx, inst, "bearing_probe", "success", time.Since(start))
@@ -200,14 +205,6 @@ func queryArgoCDManifestScopeIndex(
 		return nil, nil, nil, fmt.Errorf("iterate argocd manifest scope index rows: %w", err)
 	}
 	return bearing, indexedSeen, unindexed, nil
-}
-
-func queryLegacyArgoCDBearingPartitions(
-	ctx context.Context,
-	queryer db.Queryer,
-	candidatePartitions []ScopeGenerationPartition,
-) (map[ScopeGenerationPartition]struct{}, error) {
-	return queryArgoCDBearingPartitionsWithSQL(ctx, queryer, ListArgoCDBearingPartitionsQuery, candidatePartitions)
 }
 
 func queryArgoCDBearingPartitionsWithSQL(

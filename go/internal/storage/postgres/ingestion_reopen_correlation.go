@@ -217,20 +217,15 @@ func (s IngestionStore) reopenCorrelationDomain(
 	if err != nil {
 		return 0, err
 	}
-	// Lock-order rule L1 (#11728): update in work item id order rather than
-	// listing (updated_at) order so concurrent reopen transactions cannot cross
-	// on two shared correlation rows (40P01).
+	// Lock-order rule L1 (#11728, #11942 Stage 2A): sort in canonical byte
+	// order and reopen in ordered set-based batches whose locked CTE acquires
+	// FOR NO KEY UPDATE locks in ascending work_item_id COLLATE "C" order.
 	sort.Strings(workItemIDs)
-	for _, workItemID := range workItemIDs {
-		ok, err := queue.ReopenSucceeded(ctx, workItemID, telemetry.RequeueReasonMaintenanceReopen)
-		if err != nil {
-			return 0, fmt.Errorf("reopen %s work items: %w", domain, err)
-		}
-		reopened++
-		if ok {
-			transitioned++
-		}
+	transitioned, err = queue.ReopenSucceededBatch(ctx, workItemIDs, telemetry.RequeueReasonMaintenanceReopen)
+	if err != nil {
+		return 0, fmt.Errorf("reopen %s work items: %w", domain, err)
 	}
+	reopened = len(workItemIDs)
 	if instruments != nil {
 		instruments.CorrelationReopened.Add(
 			ctx, int64(len(workItemIDs)),

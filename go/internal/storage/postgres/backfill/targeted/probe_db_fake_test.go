@@ -260,8 +260,6 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 		query == backfill.ListArgoCDBearingPartitionsQuery,
 		query == backfill.ListUnchangedPartitionsNeedingPublicationQuery:
 		return &probeRows{}, nil
-	case query == backfill.LookupArgoCDGeneratorConfigScopeIndexCountsQuery:
-		return &probeRows{rows: [][]any{{int64(1), int64(0)}}}, nil
 	case query == backfill.DeferredRelationshipKeyFallbackProbeSQL:
 		return &probeRows{rows: [][]any{{int64(0)}}}, nil
 	case strings.Contains(query, "graph_projection_phase_state") && strings.Contains(query, "SELECT"):
@@ -338,13 +336,21 @@ func (d *probeDB) exec(stage *probeStage, query string, args []any) (sql.Result,
 			d.failReopenPass = 0
 			return nil, fmt.Errorf("probeDB: injected reopen failure in pass %d", d.pass)
 		}
-		id, _ := args[1].(string)
-		if stage == nil {
-			d.reopened[d.pass] = append(d.reopened[d.pass], id)
-		} else {
-			stage.reopened = append(stage.reopened, id)
+		var ids []string
+		switch v := args[1].(type) {
+		case string:
+			ids = []string{v}
+		case array.StringArray:
+			ids = []string(v)
+		case []string:
+			ids = v
 		}
-		return probeResult{affected: 1}, nil
+		if stage == nil {
+			d.reopened[d.pass] = append(d.reopened[d.pass], ids...)
+		} else {
+			stage.reopened = append(stage.reopened, ids...)
+		}
+		return probeResult{affected: int64(len(ids))}, nil
 	default:
 		return probeResult{affected: 1}, nil
 	}

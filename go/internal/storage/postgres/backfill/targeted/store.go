@@ -26,6 +26,11 @@ type Store struct {
 	PhaseCommitted  func(context.Context, db.ExecQueryer, backfill.ScopeGenerationPartition) (bool, error)
 	GateReopen      func(context.Context, string, []WorkItem, map[backfill.ScopeGenerationPartition]struct{}) ([]string, int)
 	ReopenSucceeded func(context.Context, db.Transaction, string) (bool, error)
+	// ReopenSucceededBatch, when set, reopens one domain's sorted work item
+	// ids in ordered set-based batches preserving Lock-Order Rule L1 (#11942
+	// Stage 2A). Production wiring sets it; hand-built tests may supply only
+	// ReopenSucceeded.
+	ReopenSucceededBatch func(context.Context, db.Transaction, []string) (int64, error)
 	// ClearReopenOwed deletes the maintenance reopen owed rows (#11728) of
 	// one relationship domain for partitions, sorted by (scope_id,
 	// generation_id), on the reopen transaction. The reopen calls it once per

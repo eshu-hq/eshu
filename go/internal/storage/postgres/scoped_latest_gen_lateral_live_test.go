@@ -375,6 +375,7 @@ func TestScopedLatestGenerationLateralLiveProof(t *testing.T) {
 	defer cancel()
 
 	seed11986SkewedCorpus(t, ctx, db)
+	_, _ = db.ExecContext(ctx, `INSERT INTO argocd_manifest_scope_index (scope_id, generation_id, has_argocd_manifest, has_generator_config) SELECT g.scope_id, g.generation_id, FALSE, EXISTS (SELECT 1 FROM fact_records f WHERE f.scope_id = g.scope_id AND f.generation_id = g.generation_id AND f.fact_kind IN ('content', 'file') AND (lower(COALESCE(f.payload->>'content_path', f.payload->>'relative_path', '')) LIKE '%.yaml' OR lower(COALESCE(f.payload->>'content_path', f.payload->>'relative_path', '')) LIKE '%.yml' OR lower(COALESCE(f.payload->>'content_path', f.payload->>'relative_path', '')) LIKE '%.json')) FROM scope_generations g ON CONFLICT (scope_id, generation_id) DO NOTHING; ANALYZE argocd_manifest_scope_index;`)
 
 	// 1. Symmetric 0/0 EXCEPT ALL differentials across all 7 rewritten queries.
 	targetRepos := []string{

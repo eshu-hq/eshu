@@ -254,7 +254,6 @@ type argoCDIndexProbeStub struct {
 	parityRows      [][]any
 	sampleRows      [][]any
 	cfgPageRows     [][]any
-	cfgCountRows    [][]any
 	backfillResults []int64
 	indexQueries    int
 	legacyQueries   int
@@ -295,10 +294,10 @@ func (s *argoCDIndexProbeStub) QueryContext(_ context.Context, query string, _ .
 		return &queueFakeRows{rows: s.sampleRows}, nil
 	case ListArgoCDGeneratorConfigFactRecordsFirstPageQuery:
 		return &queueFakeRows{rows: s.cfgPageRows}, nil
-	case LookupArgoCDGeneratorConfigScopeIndexCountsQuery:
-		s.cfgCountQueries++
-		return &queueFakeRows{rows: s.cfgCountRows}, nil
 	default:
+		if strings.Contains(query, "COUNT(*)") {
+			s.cfgCountQueries++
+		}
 		return nil, fmt.Errorf("unexpected query: %s", firstLine(query))
 	}
 }
@@ -337,62 +336,45 @@ func TestLoadArgoCDBearingPartitionsUsesIndexAndFallsBackOnlyForUnindexed(t *tes
 		}
 	})
 
-	t.Run("mixed_indexed_and_unindexed_falls_back_only_for_unindexed", func(t *testing.T) {
+	t.Run("unindexed_fails_conservative_without_legacy_query", func(t *testing.T) {
 		inst, reader := newTestArgoCDInstruments(t)
-		stub := &argoCDIndexProbeStub{
-			indexRows:  [][]any{{pIndexedBearing.ScopeID, pIndexedBearing.GenerationID, true, true}, {pUnindexed.ScopeID, pUnindexed.GenerationID, false, false}},
-			legacyRows: [][]any{{pUnindexed.ScopeID, pUnindexed.GenerationID}},
-		}
-		ctx := WithArgoCDScopeIndexInstruments(context.Background(), inst)
-		got, err := LoadArgoCDBearingPartitions(ctx, stub, []ScopeGenerationPartition{pIndexedBearing, pUnindexed})
+		stub := &argoCDIndexProbeStub{indexRows: [][]any{
+			{pIndexedBearing.ScopeID, pIndexedBearing.GenerationID, true, true},
+			{pIndexedPlain.ScopeID, pIndexedPlain.GenerationID, true, false},
+			{pUnindexed.ScopeID, pUnindexed.GenerationID, false, false},
+		}}
+		got, err := LoadArgoCDBearingPartitions(WithArgoCDScopeIndexInstruments(context.Background(), inst), stub, []ScopeGenerationPartition{pIndexedBearing, pIndexedPlain, pUnindexed})
 		if err != nil {
 			t.Fatalf("LoadArgoCDBearingPartitions: %v", err)
 		}
-		if stub.indexQueries != 1 || stub.legacyQueries != 1 {
-			t.Fatalf("queries index=%d legacy=%d, want index=1 legacy=1", stub.indexQueries, stub.legacyQueries)
+		if stub.indexQueries != 1 || stub.legacyQueries != 0 {
+			t.Fatalf("queries index=%d legacy=%d, want index=1 legacy=0", stub.indexQueries, stub.legacyQueries)
 		}
 		if !reflect.DeepEqual(got, map[ScopeGenerationPartition]struct{}{pIndexedBearing: {}, pUnindexed: {}}) {
-			t.Fatalf("bearing = %v", got)
+			t.Fatalf("bearing = %v, want bearing+unindexed conservative", got)
 		}
-		if fallbacks := sumCounterByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_index_lookups_total", map[string]string{
-			"operation": "bearing_probe", "result": "fallback",
-		}); fallbacks != 1 {
-			t.Fatalf("fallback counter = %d, want 1", fallbacks)
+		if hits := sumCounterByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_index_lookups_total", map[string]string{"operation": "bearing_probe", "result": "index_hit"}); hits != 2 {
+			t.Fatalf("index_hit = %d, want 2", hits)
+		}
+		if unidx := sumCounterByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_index_lookups_total", map[string]string{"operation": "bearing_probe", "result": "conservative_unindexed"}); unidx != 1 {
+			t.Fatalf("conservative_unindexed = %d, want 1", unidx)
 		}
 	})
 }
 
-func TestLoadArgoCDGeneratorConfigFactsEmitsHonestHitAndFallbackCounters(t *testing.T) {
+func TestLoadArgoCDGeneratorConfigFactsEmitsIndexHitWithoutExtraCountQuery(t *testing.T) {
 	t.Parallel()
-
 	inst, reader := newTestArgoCDInstruments(t)
-	payload := `{"repo_id":"repo:cfg","content_path":"apps/cfg.yaml"}`
-	stub := &argoCDIndexProbeStub{
-		cfgPageRows:  [][]any{contentFactRow("cfg-1", "scope-cfg", "gen-cfg", "content", payload)},
-		cfgCountRows: [][]any{{int64(2), int64(1)}},
+	stub := &argoCDIndexProbeStub{cfgPageRows: [][]any{contentFactRow("cfg-1", "scope-cfg", "gen-cfg", "content", `{"repo_id":"repo:cfg","content_path":"apps/cfg.yaml"}`)}}
+	loaded, err := LoadArgoCDGeneratorConfigFacts(WithArgoCDScopeIndexInstruments(context.Background(), inst), stub, []string{"repo:cfg", "repo:plain"})
+	if err != nil || len(loaded) != 1 || stub.cfgCountQueries != 0 {
+		t.Fatalf("loaded=%d cfgCountQueries=%d err=%v, want 1/0/nil", len(loaded), stub.cfgCountQueries, err)
 	}
-	ctx := WithArgoCDScopeIndexInstruments(context.Background(), inst)
-	loaded, err := LoadArgoCDGeneratorConfigFacts(ctx, stub, []string{"repo:cfg", "repo:plain", "repo:unindexed"})
-	if err != nil {
-		t.Fatalf("LoadArgoCDGeneratorConfigFacts: %v", err)
-	}
-	if len(loaded) != 1 || stub.cfgCountQueries != 1 {
-		t.Fatalf("loaded=%d cfgCountQueries=%d, want 1/1", len(loaded), stub.cfgCountQueries)
-	}
-	if hits := sumCounterByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_index_lookups_total", map[string]string{
-		"operation": "generator_config", "result": "index_hit",
-	}); hits != 2 {
+	if hits := sumCounterByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_index_lookups_total", map[string]string{"operation": "generator_config", "result": "index_hit"}); hits != 2 {
 		t.Fatalf("generator_config index_hit = %d, want 2", hits)
 	}
-	if fallbacks := sumCounterByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_index_lookups_total", map[string]string{
-		"operation": "generator_config", "result": "fallback",
-	}); fallbacks != 1 {
-		t.Fatalf("generator_config fallback = %d, want 1", fallbacks)
-	}
-	if durCount := countHistogramByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_probe_duration_seconds", map[string]string{
-		"operation": "generator_config", "outcome": "success",
-	}); durCount != 1 {
-		t.Fatalf("generator_config probe duration count = %d, want 1", durCount)
+	if dur := countHistogramByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_probe_duration_seconds", map[string]string{"operation": "generator_config", "outcome": "success"}); dur != 1 {
+		t.Fatalf("generator_config probe duration count = %d, want 1", dur)
 	}
 }
 
@@ -475,12 +457,20 @@ func TestArgoCDGeneratorConfigAndBackfillQueryShapes(t *testing.T) {
 		"cursor": ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
 	} {
 		for _, want := range []string{
-			"LEFT JOIN LATERAL (",
+			"JOIN LATERAL (",
 			"FROM argocd_manifest_scope_index AS scope_idx",
-			"COALESCE(scope_idx.has_generator_config, TRUE)",
+			"WHERE indexed.has_generator_config",
 		} {
 			if !strings.Contains(query, want) {
 				t.Fatalf("argocd config %s query missing %q:\n%s", name, want, query)
+			}
+		}
+		for _, forbid := range []string{
+			"LEFT JOIN LATERAL (",
+			"COALESCE(scope_idx.has_generator_config, TRUE)",
+		} {
+			if strings.Contains(query, forbid) {
+				t.Fatalf("argocd config %s query must not contain Stage 1 fallback %q:\n%s", name, forbid, query)
 			}
 		}
 	}

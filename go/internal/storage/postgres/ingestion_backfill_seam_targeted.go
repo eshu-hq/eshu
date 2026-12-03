@@ -78,6 +78,10 @@ func (s IngestionStore) targetedStore() targeted.Store {
 			// replays (#11615 decision 6).
 			return (ReducerQueue{database: tx, Now: s.Now}).ReopenSucceeded(ctx, workItemID, telemetry.RequeueReasonMaintenanceReopen)
 		},
+		ReopenSucceededBatch: func(ctx context.Context, tx db.Transaction, workItemIDs []string) (int64, error) {
+			// Ordered set-based reopen preserving Lock-Order Rule L1 (#11942 Stage 2A).
+			return (ReducerQueue{database: tx, Now: s.Now}).ReopenSucceededBatch(ctx, workItemIDs, telemetry.RequeueReasonMaintenanceReopen)
+		},
 		ClearReopenOwed:    clearMaintenanceReopenOwed,
 		CorrelationDomains: CrossScopeCorrelationReopenDomains(),
 		Queries:            targeted.ProductionQueries,

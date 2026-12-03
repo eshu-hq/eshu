@@ -122,15 +122,15 @@ func (s IngestionStore) runMaintenanceReopenWave(
 	outcome := maintenanceReopenWaveOutcome{Plan: plan}
 
 	queue := ReducerQueue{database: s.database, Now: s.Now}
-	for _, item := range plan.Admitted {
-		ok, err := queue.ReopenSucceeded(ctx, item.WorkItemID, telemetry.RequeueReasonMaintenanceReopen)
-		if err != nil {
-			return maintenanceReopenWaveOutcome{}, fmt.Errorf("reopen %s work items: %w", domain, err)
-		}
-		if ok {
-			outcome.Transitioned++
-		}
+	admittedIDs := make([]string, len(plan.Admitted))
+	for i, item := range plan.Admitted {
+		admittedIDs[i] = item.WorkItemID
 	}
+	transitioned, err := queue.ReopenSucceededBatch(ctx, admittedIDs, telemetry.RequeueReasonMaintenanceReopen)
+	if err != nil {
+		return maintenanceReopenWaveOutcome{}, fmt.Errorf("reopen %s work items: %w", domain, err)
+	}
+	outcome.Transitioned = transitioned
 	// Lock-order rule L3: INSERT, then DELETE. The sets are disjoint, so the
 	// order does not change the result. It matters for locks: a backfill
 	// writer inserts owed keys in sorted order concurrently with this
@@ -248,18 +248,16 @@ func (s IngestionStore) applyRelationshipDomainReopen(
 	var result relationshipDomainReopenResult
 	if skippedPartitions == nil {
 		queue := ReducerQueue{database: s.database, Now: s.Now}
-		for _, item := range gateResult.ToReopen {
-			// The bool counts actual transitions for the #11615 per-reason
-			// counter, emitted by the caller after its own commit point.
-			ok, err := queue.ReopenSucceeded(ctx, item.WorkItemID, telemetry.RequeueReasonMaintenanceReopen)
-			if err != nil {
-				return relationshipDomainReopenResult{}, fmt.Errorf("reopen %s work items: %w", domain, err)
-			}
-			result.Reopened++
-			if ok {
-				result.Transitioned++
-			}
+		ids := make([]string, len(gateResult.ToReopen))
+		for i, item := range gateResult.ToReopen {
+			ids[i] = item.WorkItemID
 		}
+		transitioned, err := queue.ReopenSucceededBatch(ctx, ids, telemetry.RequeueReasonMaintenanceReopen)
+		if err != nil {
+			return relationshipDomainReopenResult{}, fmt.Errorf("reopen %s work items: %w", domain, err)
+		}
+		result.Reopened = len(gateResult.ToReopen)
+		result.Transitioned = transitioned
 		return result, nil
 	}
 	outcome, err := s.runMaintenanceReopenWave(ctx, domain, items, gateResult.ToReopen)

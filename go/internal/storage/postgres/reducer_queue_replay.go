@@ -7,11 +7,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+// reopenSucceededBatchSize caps the number of work_item_id values per set-based
+// ReopenSucceededBatch statement (#11942 Stage 2A). Because the caller's slice
+// is sorted ascending in byte order (COLLATE "C") before chunking, consecutive
+// chunks acquire row locks in strictly increasing global work_item_id order
+// (Lock-Order Rule L1) while bounding per-statement lock-hold time.
+const reopenSucceededBatchSize = 500
 
 // ReopenSucceededReducerSetClause is the SET list every succeeded-to-pending
 // reducer reopen shares: status, attempt_count, the identity authorization
@@ -63,6 +74,91 @@ WHERE work_item_id = $2
   AND stage = 'reducer'
   AND status = 'succeeded'
 `
+}
+
+// reopenSucceededReducerWorkBatch builds the ordered set-based
+// succeeded-to-pending reopen for one reason (#11942 Stage 2A). The locked CTE
+// acquires FOR NO KEY UPDATE row locks strictly in ascending work_item_id
+// COLLATE "C" order (Lock-Order Rule L1, #11728) before the outer UPDATE
+// modifies rows, preventing 40P01 deadlocks between concurrent whole and
+// targeted reopen passes. Under Read Committed, EvalPlanQual re-evaluates the
+// locked CTE's stage/status predicates on any row committed concurrently, and
+// the outer UPDATE re-asserts them as a second guard.
+func reopenSucceededReducerWorkBatch(reason telemetry.RequeueReason) string {
+	return `
+WITH locked AS (
+    SELECT work_item_id
+    FROM fact_work_items
+    WHERE work_item_id = ANY($2::text[])
+      AND stage = 'reducer'
+      AND status = 'succeeded'
+    ORDER BY work_item_id COLLATE "C" ASC
+    FOR NO KEY UPDATE
+)
+UPDATE fact_work_items AS f
+SET ` + ReopenSucceededReducerSetClause(reason) + `
+FROM locked
+WHERE f.work_item_id = locked.work_item_id
+  AND f.stage = 'reducer'
+  AND f.status = 'succeeded'
+`
+}
+
+// ReopenSucceededBatch moves a slice of succeeded reducer work items back to
+// pending in ordered set-based batches (#11942 Stage 2A), preserving Lock-Order
+// Rule L1 (ascending work_item_id COLLATE "C" order) and Read Committed
+// EvalPlanQual recheck. Returns the exact count of rows transitioned from
+// 'succeeded' to 'pending'.
+func (q ReducerQueue) ReopenSucceededBatch(
+	ctx context.Context,
+	workItemIDs []string,
+	reason telemetry.RequeueReason,
+) (int64, error) {
+	if err := q.validateDB(); err != nil {
+		return 0, err
+	}
+	if err := reason.Validate(); err != nil {
+		return 0, fmt.Errorf("reopen succeeded reducer work batch: %w", err)
+	}
+	if len(workItemIDs) == 0 {
+		return 0, nil
+	}
+	sorted := make([]string, 0, len(workItemIDs))
+	for _, id := range workItemIDs {
+		if strings.TrimSpace(id) == "" {
+			return 0, errors.New("reducer work item id is required")
+		}
+		sorted = append(sorted, id)
+	}
+	sort.Strings(sorted)
+	deduped := sorted[:0]
+	for _, id := range sorted {
+		if len(deduped) == 0 || deduped[len(deduped)-1] != id {
+			deduped = append(deduped, id)
+		}
+	}
+
+	now := q.now()
+	query := reopenSucceededReducerWorkBatch(reason)
+	var totalTransitioned int64
+	for start := 0; start < len(deduped); start += reopenSucceededBatchSize {
+		end := min(start+reopenSucceededBatchSize, len(deduped))
+		result, err := q.database.ExecContext(ctx, query, now, array.StringArray(deduped[start:end]))
+		if err != nil {
+			return 0, fmt.Errorf("reopen succeeded reducer work: %w", err)
+		}
+		rowsAffected, err := result.RowsAffected()
+		if err != nil {
+			return 0, fmt.Errorf("reopen succeeded reducer work: rows affected: %w", err)
+		}
+		totalTransitioned += rowsAffected
+	}
+	if totalTransitioned > 0 {
+		if err := wake.NotifyReducerDomains(ctx, q.database); err != nil {
+			return 0, fmt.Errorf("notify reopened reducer work: %w", err)
+		}
+	}
+	return totalTransitioned, nil
 }
 
 // replaySucceededReducerDomain builds ReopenSucceeded's domain-wide sibling

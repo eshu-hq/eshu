@@ -64,11 +64,11 @@ const argoCDGeneratorConfigFactSelectBody = `WITH candidate_scopes AS (
     WHERE scope.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
       AND (scope.scope_kind IN ('` + string(scope.KindRepository) + `', '') OR scope.scope_kind IS NULL)
 ),
-config_repo_generations AS MATERIALIZED (
+indexed_config_repos AS MATERIALIZED (
     SELECT
         scope.scope_id,
         COALESCE(scope.active_generation_id, latest_gen.generation_id) AS generation_id,
-        kinds.fact_kind
+        scope_idx.has_generator_config
     FROM candidate_scopes AS scope
     JOIN LATERAL (
         SELECT generation.generation_id
@@ -77,16 +77,23 @@ config_repo_generations AS MATERIALIZED (
         ORDER BY generation.ingested_at DESC, generation.generation_id DESC
         LIMIT 1
     ) AS latest_gen ON TRUE
-    LEFT JOIN LATERAL (
+    JOIN LATERAL (
         SELECT scope_idx.has_generator_config
         FROM argocd_manifest_scope_index AS scope_idx
         WHERE scope_idx.scope_id = scope.scope_id
           AND scope_idx.generation_id = COALESCE(scope.active_generation_id, latest_gen.generation_id)
         LIMIT 1
     ) AS scope_idx ON TRUE
-    CROSS JOIN (VALUES ('content'::text), ('file'::text)) AS kinds(fact_kind)
     WHERE COALESCE(scope.active_generation_id, latest_gen.generation_id) IS NOT NULL
-      AND COALESCE(scope_idx.has_generator_config, TRUE)
+),
+config_repo_generations AS MATERIALIZED (
+    SELECT
+        indexed.scope_id,
+        indexed.generation_id,
+        kinds.fact_kind
+    FROM indexed_config_repos AS indexed
+    CROSS JOIN (VALUES ('content'::text), ('file'::text)) AS kinds(fact_kind)
+    WHERE indexed.has_generator_config
 )
 SELECT
     fact.fact_id,
@@ -160,72 +167,6 @@ AND ((fact.observed_at, fact.fact_id) > ($2, $3))
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
 LIMIT $4
 `
-
-// LookupArgoCDGeneratorConfigScopeIndexCountsQuery counts how many resolved
-// candidate config-repository partitions are covered by
-// argocd_manifest_scope_index (index_hits) versus absent and falling back to
-// fact_records (fallbacks), using the same PK-probed LATERAL lookup shape as
-// argoCDGeneratorConfigFactSelectBody (#11942).
-const LookupArgoCDGeneratorConfigScopeIndexCountsQuery = `WITH candidate_scopes AS (
-    SELECT
-        scope.scope_id,
-        scope.active_generation_id
-    FROM ingestion_scopes AS scope
-    JOIN unnest($1::text[]) AS target(repo_id)
-      ON scope.scope_id = '` + scope.GitRepositoryScopePrefix + `' || target.repo_id
-    UNION
-    SELECT
-        scope.scope_id,
-        scope.active_generation_id
-    FROM ingestion_scopes AS scope
-    WHERE scope.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
-      AND (scope.scope_kind IN ('` + string(scope.KindRepository) + `', '') OR scope.scope_kind IS NULL)
-)
-SELECT
-    COUNT(*) FILTER (WHERE scope_idx.indexed) AS index_hits,
-    COUNT(*) FILTER (WHERE scope_idx.indexed IS NULL) AS fallbacks
-FROM candidate_scopes AS scope
-JOIN LATERAL (
-    SELECT generation.generation_id
-    FROM scope_generations AS generation
-    WHERE generation.scope_id = scope.scope_id
-    ORDER BY generation.ingested_at DESC, generation.generation_id DESC
-    LIMIT 1
-) AS latest_gen ON TRUE
-LEFT JOIN LATERAL (
-    SELECT TRUE AS indexed
-    FROM argocd_manifest_scope_index AS scope_idx
-    WHERE scope_idx.scope_id = scope.scope_id
-      AND scope_idx.generation_id = COALESCE(scope.active_generation_id, latest_gen.generation_id)
-    LIMIT 1
-) AS scope_idx ON TRUE
-WHERE COALESCE(scope.active_generation_id, latest_gen.generation_id) IS NOT NULL
-`
-
-func countArgoCDGeneratorConfigScopeIndexCoverage(
-	ctx context.Context,
-	queryer db.Queryer,
-	configRepoIDs []string,
-) (indexHits int64, fallbacks int64, err error) {
-	rows, err := queryer.QueryContext(
-		ctx,
-		LookupArgoCDGeneratorConfigScopeIndexCountsQuery,
-		array.StringArray(configRepoIDs),
-	)
-	if err != nil {
-		return 0, 0, err
-	}
-	defer func() { _ = rows.Close() }()
-	if rows.Next() {
-		if scanErr := rows.Scan(&indexHits, &fallbacks); scanErr != nil {
-			return 0, 0, scanErr
-		}
-	}
-	if rowsErr := rows.Err(); rowsErr != nil {
-		return 0, 0, rowsErr
-	}
-	return indexHits, fallbacks, nil
-}
 
 // LoadArgoCDGeneratorConfigFacts loads the latest-generation .yaml/.yml/.json
 // content/file facts whose payload repo_id is one of the supplied config repo
@@ -320,12 +261,7 @@ func loadArgoCDGeneratorConfigFactsPaged(
 		}
 		loaded = append(loaded, page...)
 		if len(page) < pageSize {
-			if inst != nil {
-				if hits, fallbacks, countErr := countArgoCDGeneratorConfigScopeIndexCoverage(ctx, queryer, configRepoIDs); countErr == nil {
-					recordArgoCDScopeIndexLookup(ctx, inst, "generator_config", "index_hit", hits)
-					recordArgoCDScopeIndexLookup(ctx, inst, "generator_config", "fallback", fallbacks)
-				}
-			}
+			recordArgoCDScopeIndexLookup(ctx, inst, "generator_config", "index_hit", int64(len(configRepoIDs)))
 			recordArgoCDScopeProbeDuration(ctx, inst, "generator_config", "success", time.Since(loadStart))
 			return loaded, nil
 		}

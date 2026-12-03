@@ -288,6 +288,13 @@ func SeedMemoProofScopesAndFacts(
 			t.Fatalf("seed generation %q: %v", fx.GenID, err)
 		}
 		if _, err := db.ExecContext(ctx, `
+INSERT INTO argocd_manifest_scope_index (scope_id, generation_id, has_argocd_manifest, has_generator_config, generator_config_paths, updated_at)
+VALUES ($1, $2, FALSE, FALSE, '{}'::text[], $3)
+ON CONFLICT (scope_id, generation_id) DO NOTHING`,
+			fx.ScopeID, fx.GenID, base); err != nil {
+			t.Fatalf("seed argocd scope index for %q/%q: %v", fx.ScopeID, fx.GenID, err)
+		}
+		if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 VALUES ($1, $2, $3, 'repository', $1, 'git', $1, $4, $4, $5::jsonb)

@@ -122,6 +122,8 @@ WHERE scope_id = $1 AND status = 'active'`, scopeID, TargetedDiffBase.Add(offset
   (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
 VALUES ($1, $2, 'poll', $3, $3, $4, CASE WHEN $4 = 'active' THEN $3::timestamptz END)`,
 		generationID, scopeID, TargetedDiffBase.Add(offset), status)
+	p.Exec(`INSERT INTO argocd_manifest_scope_index (scope_id, generation_id, has_argocd_manifest, has_generator_config, updated_at)
+VALUES ($1, $2, FALSE, FALSE, $3) ON CONFLICT (scope_id, generation_id) DO NOTHING`, scopeID, generationID, TargetedDiffBase.Add(offset))
 	if activate {
 		p.Exec(`UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, scopeID, generationID)
 	}
@@ -134,6 +136,12 @@ func (p *TargetedDiffPair) Fact(factID, scopeID, generationID, kind, payload str
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)`,
 		factID, scopeID, generationID, kind, TargetedDiffBase, payload)
+	if kind == "content" || kind == "file" || kind == "gcp_cloud_relationship" {
+		p.Exec(`INSERT INTO argocd_manifest_scope_index (scope_id, generation_id, has_argocd_manifest, has_generator_config, updated_at)
+VALUES ($1, $2, (lower($4::text) LIKE '%argoproj.io%' OR lower(COALESCE($4::jsonb->>'artifact_type','')) = 'argocd'), ($3 IN ('content','file') AND (lower(COALESCE($4::jsonb->>'content_path', $4::jsonb->>'relative_path','')) LIKE '%.yaml' OR lower(COALESCE($4::jsonb->>'content_path', $4::jsonb->>'relative_path','')) LIKE '%.yml' OR lower(COALESCE($4::jsonb->>'content_path', $4::jsonb->>'relative_path','')) LIKE '%.json')), $5)
+ON CONFLICT (scope_id, generation_id) DO UPDATE SET has_argocd_manifest = argocd_manifest_scope_index.has_argocd_manifest OR EXCLUDED.has_argocd_manifest, has_generator_config = argocd_manifest_scope_index.has_generator_config OR EXCLUDED.has_generator_config`,
+			scopeID, generationID, kind, payload, TargetedDiffBase)
+	}
 }
 
 // repo seeds a repository fact for repoID named name in the partition.
