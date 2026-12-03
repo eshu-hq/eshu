@@ -43,6 +43,10 @@ func TestSupplyChainImpactBranchPlansStayOnAnchorsLive(t *testing.T) {
 	seedSupplyChainImpactPlanPadding(t, ctx, database, 40000)
 	recorder := &supplyChainImpactRecordingDB{SQLDB: SQLDB{DB: database}}
 	filter := supplyChainImpactMatrixAllFilter()
+	// Include the 40,000-row padded scope (git:scaled:0001) so repository_scope's
+	// RED/GREEN buffer check exercises a populated monorepo-shaped scope rather
+	// than only the 4 tiny matrix scopes (#12011).
+	filter.RepositoryIDs = append(filter.RepositoryIDs, supplyChainImpactScaledRepositoryID(1))
 	for n := 1; n <= 8; n++ {
 		filter.FileRepositoryIDs = append(filter.FileRepositoryIDs, supplyChainImpactScaledRepositoryID(n*7))
 	}

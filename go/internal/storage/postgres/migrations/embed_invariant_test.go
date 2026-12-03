@@ -473,10 +473,13 @@ import (
 // cleanup trigger.
 // 404_scope_generations_committed_lsn.sql (#11938) adds nullable committed_lsn
 // pg_lsn to scope_generations for LSN-fenced standby read routing.
-// Count 427 is 416 plus 11.
+// 405_fact_records_supply_chain_impact_repo_scope_probe_idx.sql (#12011) adds
+// the kind-partial covering index on (scope_id, generation_id, fact_kind,
+// fact_id) for repository_scope, built CONCURRENTLY.
+// Count 428 is 427 plus 405.
 const (
-	goldenBootstrapDefinitionsDigest = "51ce010980e7011dafefede85c96da126a45273c8482100352ae3cf4fe1182f5"
-	goldenBootstrapDefinitionsCount  = 427
+	goldenBootstrapDefinitionsDigest = "40395d3ea34159fed7dac0b0fb51e229535dee5b7771d2e6b3b215991d08118f"
+	goldenBootstrapDefinitionsCount  = 428
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

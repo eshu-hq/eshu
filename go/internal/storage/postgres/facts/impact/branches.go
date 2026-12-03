@@ -246,13 +246,13 @@ func probeBranches() []Branch {
 		keyProbe("package_consumption_package_id", IndexConsumptionPackageID, "package_id", PackageIDs, KindPackageConsumption),
 		keyProbe("package_consumption_repository_id", IndexConsumptionRepository, "repository_id", RepositoryIDs, KindPackageConsumption),
 		keyProbe("repository_payload_scope_id", IndexRepositoryPayloadScopeID, "scope_id", RepositoryIDs, repositoryGrowthKinds()...),
-		// fact_records_scope_generation_idx leads on (scope_id, generation_id,
-		// fact_kind), so the bound arrays and the kind list are all Index Cond
-		// (ruling Addendum B: no dedicated index on measured parity). The
-		// keyset index leads on the same pair and a custom plan may pick it.
-		withEquivalentAnchors(
-			scopeProbe("repository_scope", IndexScopeGeneration, RepositoryScopeIDs, RepositoryGenerationIDs, repositoryGrowthKinds(), ""),
-			IndexScopeGenerationKeyset),
+		// fact_records_supply_chain_impact_repo_scope_probe_idx (#12011) is
+		// partial on repositoryGrowthKinds() with leading columns (scope_id,
+		// generation_id, fact_kind, fact_id), keeping repository_scope on a
+		// small covering index under both custom and generic plans instead of
+		// flipping onto fact_records_scope_generation_keyset_idx over monorepo
+		// file/code rows.
+		scopeProbe("repository_scope", IndexRepositoryScopeProbe, RepositoryScopeIDs, RepositoryGenerationIDs, repositoryGrowthKinds(), ""),
 		fullFilter("vulnerability_suppression", IndexSuppressionActiveScan, KindSuppression),
 		fullFilter("platform_materialization", IndexPlatformActiveScan, KindPlatformMaterialized),
 		withEquivalentAnchors(fullFilter("workload_identity", IndexWorkloadIdentityScope, KindWorkloadIdentity),
