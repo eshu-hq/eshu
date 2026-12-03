@@ -13,8 +13,13 @@ import (
 // wantCodeContentColumns is the exact least-privilege column set per table:
 // the §1 union of the content-reader census (7 of 8 families share the
 // wide content_entities shape), sorted per the Grant contract, plus the
-// EXECUTE row on eshu_require_content_substring_indexes_ready, which takes
-// no argument types.
+// EXECUTE rows on eshu_require_content_substring_indexes_ready and the
+// eshu_content_substring_indexes_valid helper it calls, which take no
+// argument types. The state table row belongs to the granted readiness
+// function, not to a reader family: migration 057 runs the function with
+// the caller's privileges (LANGUAGE plpgsql, no SECURITY DEFINER), so the
+// caller's SELECT on content_substring_index_state and EXECUTE on the
+// helper are load-bearing for every readiness-gated read.
 var wantCodeContentColumns = map[string][]string{
 	"content_entities":                        {"end_line", "entity_id", "entity_name", "entity_type", "indexed_at", "language", "metadata", "relative_path", "repo_id", "source_cache", "start_line"},
 	"content_files":                           {"artifact_type", "commit_sha", "content", "content_hash", "content_lower", "indexed_at", "language", "line_count", "relative_path", "repo_id"},
@@ -30,23 +35,24 @@ var wantCodeContentColumns = map[string][]string{
 	"shared_projection_intents":               {"acceptance_unit_id", "generation_id", "is_refresh_intent", "payload", "projection_domain", "scope_id", "source_run_id"},
 	"shared_projection_acceptance":            {"acceptance_unit_id", "generation_id", "scope_id", "source_run_id"},
 	"fact_work_items":                         {"domain", "generation_id", "scope_id", "stage", "status"},
+	"content_substring_index_state":           {"singleton", "state"},
 }
 
 // TestCodeContentReadGrantsShape pins the content-reader role's manifest:
 // one schema USAGE row, one SELECT row per census table with exactly the
-// columns the read SQL names, and one EXECUTE row on the substring-index
-// readiness function. The exact content match (not only the row count)
-// keeps a widened manifest from slipping past a count-only check. The
-// sensitive columns stay pinned on purpose: line_text (read only by the
-// secrets leg) and source_cache (projected by every other family).
+// columns the read SQL names, and one EXECUTE row per readiness-chain
+// function. The exact content match (not only the row count) keeps a
+// widened manifest from slipping past a count-only check. The sensitive
+// columns stay pinned on purpose: line_text (read only by the secrets
+// leg) and source_cache (projected by every other family).
 func TestCodeContentReadGrantsShape(t *testing.T) {
 	t.Parallel()
 	grants := coreserve.CodeContentReadGrants()
-	if len(grants) != 16 {
-		t.Fatalf("reader rows = %d; want 16 (1 schema + 14 tables + 1 function)", len(grants))
+	if len(grants) != 18 {
+		t.Fatalf("reader rows = %d; want 18 (1 schema + 15 tables + 2 functions)", len(grants))
 	}
 	tables := map[string][]string{}
-	var sawFunction bool
+	sawFunction := map[string]bool{}
 	for _, g := range grants {
 		switch g.Privilege {
 		case coreserve.AdminMutationPrivilegeUsage:
@@ -70,14 +76,18 @@ func TestCodeContentReadGrantsShape(t *testing.T) {
 			}
 			tables[g.Table] = g.Columns
 		case coreserve.AdminMutationPrivilegeExecute:
-			if g.Kind != coreserve.AdminMutationObjectFunction || g.Schema != "public" ||
-				g.Table != "eshu_require_content_substring_indexes_ready" {
-				t.Errorf("EXECUTE row = %+v; want the substring-index readiness function", g)
+			if g.Kind != coreserve.AdminMutationObjectFunction || g.Schema != "public" {
+				t.Errorf("EXECUTE row = %+v; want a public function row", g)
+			}
+			switch g.Table {
+			case "eshu_require_content_substring_indexes_ready", "eshu_content_substring_indexes_valid":
+				sawFunction[g.Table] = true
+			default:
+				t.Errorf("EXECUTE row = %+v; want a readiness-chain function", g)
 			}
 			if len(g.Columns) != 0 {
 				t.Errorf("EXECUTE row = %+v; the function takes no arguments", g)
 			}
-			sawFunction = true
 		default:
 			t.Errorf("reader row %+v holds %s; want SELECT, USAGE, or EXECUTE only", g, g.Privilege)
 		}
@@ -85,8 +95,10 @@ func TestCodeContentReadGrantsShape(t *testing.T) {
 			t.Errorf("Statement(%+v) = %v; want a GRANT", g, err)
 		}
 	}
-	if !sawFunction {
-		t.Error("manifest names no EXECUTE row; want the readiness-function grant")
+	for _, fn := range []string{"eshu_require_content_substring_indexes_ready", "eshu_content_substring_indexes_valid"} {
+		if !sawFunction[fn] {
+			t.Errorf("manifest names no EXECUTE row for %s; want the readiness-chain grant", fn)
+		}
 	}
 	if len(tables) != len(wantCodeContentColumns) {
 		t.Fatalf("reader SELECT tables = %v; want %v", tables, wantCodeContentColumns)
@@ -100,6 +112,17 @@ func TestCodeContentReadGrantsShape(t *testing.T) {
 		if _, ok := tables[table]; ok {
 			t.Errorf("manifest grants %s; the census excludes it from v0.8.0", table)
 		}
+	}
+	// The lower-trgm readiness function stays out of the manifest on
+	// purpose: only the unscoped file walk executes it
+	// (search/unscoped files.go readinessExtra, run by searcher.go for
+	// shapes that set it), and no mounted code route reaches that walk.
+	// The walk's only non-test entries are the contentread HTTP file
+	// route and ContentReader.SearchFiles' own empty-repo fallthrough;
+	// the mounted search routes read entities only. If a mount ever
+	// routes to the file walk, this pin must gain the EXECUTE row.
+	if sawFunction["eshu_require_content_lower_trgm_index_ready"] {
+		t.Error("manifest grants eshu_require_content_lower_trgm_index_ready; the census excludes the unscoped file walk from v0.8.0")
 	}
 }
 

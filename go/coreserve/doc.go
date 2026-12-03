@@ -36,9 +36,9 @@
 // MountCodeRouteCallers; code_graph.go also carries the lazy shared graph
 // handle (CodeGraph plus the OpenCodeGraph one-line forwarder) and the
 // GraphBackendNeo4j/GraphBackendNornicDB backend constants; code_content.go
-// carries CodeContentReadGrants, the content-reader role's sixteen-row
-// manifest (schema USAGE, fourteen table SELECT rows, one function EXECUTE
-// row); code_graph_scan.go carries CodeGraphScanDeps,
+// carries CodeContentReadGrants, the content-reader role's eighteen-row
+// manifest (schema USAGE, fifteen table SELECT rows, two function EXECUTE
+// rows); code_graph_scan.go carries CodeGraphScanDeps,
 // MountCodeBundles, MountCodeComplexity, MountCodeQualityInspect, and
 // MountCodeImportsInvestigate; code_secrets.go carries
 // CodeHardcodedSecretsDeps and MountCodeHardcodedSecrets;

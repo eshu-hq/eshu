@@ -30,10 +30,17 @@ func NewCodeContentReader(db *sql.DB, instruments *telemetry.Instruments) codequ
 }
 
 // CodeContentReadGrants returns the manifest of the content-reader role:
-// schema USAGE, column SELECT over the fourteen tables the v0.8.0 code
-// reads name, and EXECUTE on
-// eshu_require_content_substring_indexes_ready, exactly the tables,
-// columns, and function the content-reader census unions.
+// schema USAGE, column SELECT over the fifteen tables the v0.8.0 code
+// reads name, and EXECUTE on eshu_require_content_substring_indexes_ready
+// and the eshu_content_substring_indexes_valid helper it calls, exactly
+// the tables, columns, and functions the content-reader census unions.
+// The state table and helper rows belong to the granted readiness
+// function, not to a reader family: migration 057 runs that function
+// with the caller's privileges (LANGUAGE plpgsql, no SECURITY DEFINER),
+// so a satellite role needs SELECT on content_substring_index_state and
+// EXECUTE on the helper for the readiness call to run. The lower-trgm
+// readiness function stays out: only the unscoped file walk calls it,
+// and no mounted code route reaches that walk (see the census test).
 //
 // The census is a single union, not one manifest per family: seven of the
 // eight content families project the same wide content_entities shape, and
@@ -126,7 +133,14 @@ func CodeContentReadGrants() []AdminMutationGrant {
 			Columns: []string{"domain", "generation_id", "scope_id", "stage", "status"},
 		},
 		{
+			Kind: AdminMutationObjectTable, Schema: "public", Table: "content_substring_index_state", Privilege: AdminMutationPrivilegeSelect,
+			Columns: []string{"singleton", "state"},
+		},
+		{
 			Kind: AdminMutationObjectFunction, Schema: "public", Table: "eshu_require_content_substring_indexes_ready", Privilege: AdminMutationPrivilegeExecute,
+		},
+		{
+			Kind: AdminMutationObjectFunction, Schema: "public", Table: "eshu_content_substring_indexes_valid", Privilege: AdminMutationPrivilegeExecute,
 		},
 	}
 }
