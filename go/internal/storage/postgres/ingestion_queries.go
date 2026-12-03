@@ -347,7 +347,7 @@ func (s IngestionStore) persistArgoCDManifestScopeIndex(
 		switch {
 		case strings.TrimSpace(prior.anchorID) != "":
 			baseGenerationID = prior.anchorID
-		case !prior.anchorMissing && strings.TrimSpace(generation.DeltaBaselineCommitSHA) != "":
+		case !prior.anchorMissing && (strings.TrimSpace(generation.DeltaUnionBaseCommitSHA) != "" || strings.TrimSpace(generation.DeltaBaselineCommitSHA) != ""):
 			resolvedBase, err := NewFactStore(tx).resolveDeltaBaseAtCommit(
 				ctx,
 				scopeValue.ScopeID,

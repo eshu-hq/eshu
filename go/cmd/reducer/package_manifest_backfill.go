@@ -160,19 +160,39 @@ func withPackageManifestBackfillLeadership(
 	database *sql.DB,
 	backfill func(context.Context, *sql.Conn) error,
 ) (ran bool, err error) {
+	return withSessionAdvisoryLeadership(
+		ctx,
+		database,
+		packageManifestBackfillAdvisoryLockClass,
+		packageManifestBackfillAdvisoryLockID,
+		"package manifest backfill",
+		backfill,
+	)
+}
+
+// withSessionAdvisoryLeadership holds a session advisory lock on a dedicated
+// connection while fn runs its statements and transactions on that same
+// session. A contending replica skips this pass (ran=false, err=nil).
+func withSessionAdvisoryLeadership(
+	ctx context.Context,
+	database *sql.DB,
+	lockClass, lockID int,
+	name string,
+	fn func(context.Context, *sql.Conn) error,
+) (ran bool, err error) {
 	conn, err := database.Conn(ctx)
 	if err != nil {
-		return false, fmt.Errorf("open package manifest backfill lock connection: %w", err)
+		return false, fmt.Errorf("open %s lock connection: %w", name, err)
 	}
 	defer func() { err = errors.Join(err, conn.Close()) }()
 
 	var locked bool
 	if err := conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock($1, $2)",
-		packageManifestBackfillAdvisoryLockClass, packageManifestBackfillAdvisoryLockID).Scan(&locked); err != nil {
+		lockClass, lockID).Scan(&locked); err != nil {
 		// The server may have granted the lock before the response failed.
 		// Discard this session rather than return an uncertain lock to the pool.
 		_ = conn.Raw(func(any) error { return driver.ErrBadConn })
-		return false, fmt.Errorf("acquire package manifest backfill lock: %w", err)
+		return false, fmt.Errorf("acquire %s lock: %w", name, err)
 	}
 	if !locked {
 		return false, nil
@@ -182,19 +202,19 @@ func withPackageManifestBackfillLeadership(
 		defer cancel()
 		var unlocked bool
 		unlockErr := conn.QueryRowContext(unlockCtx, "SELECT pg_advisory_unlock($1, $2)",
-			packageManifestBackfillAdvisoryLockClass, packageManifestBackfillAdvisoryLockID).Scan(&unlocked)
+			lockClass, lockID).Scan(&unlocked)
 		if unlockErr != nil || !unlocked {
 			// The session must not return to the pool while it may still hold
 			// the lock; a later try on that session would be reentrant.
 			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
 			if unlockErr != nil {
-				err = errors.Join(err, fmt.Errorf("release package manifest backfill lock: %w", unlockErr))
+				err = errors.Join(err, fmt.Errorf("release %s lock: %w", name, unlockErr))
 			} else {
-				err = errors.Join(err, errors.New("release package manifest backfill lock: session did not hold lock"))
+				err = errors.Join(err, fmt.Errorf("release %s lock: session did not hold lock", name))
 			}
 		}
 	}()
-	return true, backfill(ctx, conn)
+	return true, fn(ctx, conn)
 }
 
 // packageManifestBackfillConn keeps the backfill's transactions on the same

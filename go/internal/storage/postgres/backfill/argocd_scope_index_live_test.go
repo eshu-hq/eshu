@@ -408,6 +408,7 @@ VALUES ('f-unidx-1', 'git-repository-scope:repo-unindexed-fallback', 'gen-uninde
 	if idxCount := countRows(t, ctx, database, `SELECT count(*) FROM pg_indexes WHERE tablename = 'argocd_manifest_scope_index' AND indexname = 'argocd_manifest_scope_index_generation_idx'`); idxCount != 1 {
 		t.Fatalf("argocd_manifest_scope_index_generation_idx count = %d, want 1", idxCount)
 	}
+	proveArgoCDParitySampleCursorPlan(t, ctx, database, conn)
 
 	// 7. Concurrent -race backfill proof over 20 newly unindexed generations:
 	// FOR NO KEY UPDATE OF g SKIP LOCKED guarantees exact zero duplicate work.

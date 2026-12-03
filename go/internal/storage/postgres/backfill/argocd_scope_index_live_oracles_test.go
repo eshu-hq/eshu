@@ -53,6 +53,41 @@ func checkArgoCDConfigNarrowedPlan(plan string) error {
 	return nil
 }
 
+func checkArgoCDParitySampleCursorPlan(plan string) error {
+	if strings.Contains(plan, "Seq Scan on argocd_manifest_scope_index") {
+		return fmt.Errorf("parity sample plan Seq Scanned argocd_manifest_scope_index:\n%s", plan)
+	}
+	if strings.Contains(plan, "Sort") || strings.Contains(plan, "top-N heapsort") {
+		return fmt.Errorf("parity sample plan sorted instead of PK index-order scan:\n%s", plan)
+	}
+	if !strings.Contains(plan, "Index Scan using argocd_manifest_scope_index_pkey") &&
+		!strings.Contains(plan, "Index Only Scan using argocd_manifest_scope_index_pkey") {
+		return fmt.Errorf("parity sample plan did not use argocd_manifest_scope_index_pkey:\n%s", plan)
+	}
+	return nil
+}
+
+func proveArgoCDParitySampleCursorPlan(t *testing.T, ctx context.Context, database *sql.DB, conn *sql.Conn) {
+	t.Helper()
+	startPlan := explainBoundsShape(t, ctx, database, backfill.ListArgoCDManifestScopeIndexParitySampleQuery, "", "", 64)
+	t.Logf("EXPLAIN ListArgoCDManifestScopeIndexParitySampleQuery (cursor='', '', limit=64):\n%s", startPlan)
+	if err := checkArgoCDParitySampleCursorPlan(startPlan); err != nil {
+		t.Fatalf("parity sample initial cursor plan invalid: %v", err)
+	}
+	midPlan := explainBoundsShape(t, ctx, database, backfill.ListArgoCDManifestScopeIndexParitySampleQuery, "git-repository-scope:repo-filler-050", "gen-filler-050", 64)
+	t.Logf("EXPLAIN ListArgoCDManifestScopeIndexParitySampleQuery (mid-cursor, limit=64):\n%s", midPlan)
+	if err := checkArgoCDParitySampleCursorPlan(midPlan); err != nil {
+		t.Fatalf("parity sample mid-cursor plan invalid: %v", err)
+	}
+	assertPreparedPlans(t, ctx, conn, [][3]string{
+		{
+			"ListArgoCDManifestScopeIndexParitySampleQuery",
+			backfill.ListArgoCDManifestScopeIndexParitySampleQuery,
+			"'git-repository-scope:repo-filler-050'::text, 'gen-filler-050'::text, 64",
+		},
+	}, checkArgoCDParitySampleCursorPlan)
+}
+
 func seed11942FillerRepos(t *testing.T, ctx context.Context, database *sql.DB, baseTime time.Time) ([]backfill.ScopeGenerationPartition, []string) {
 	t.Helper()
 	var heavyParts []backfill.ScopeGenerationPartition

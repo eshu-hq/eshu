@@ -431,3 +431,33 @@ func VerifyArgoCDManifestScopeIndexParity(
 	recordArgoCDScopeParityDrift(ctx, instruments, "legacy_only", int64(len(drift.LegacyOnly)))
 	return drift, nil
 }
+
+func verifyArgoCDManifestScopeIndexParityBounded(
+	ctx context.Context,
+	database db.ExecQueryer,
+	sample []ScopeGenerationPartition,
+	instruments *telemetry.Instruments,
+	timeout time.Duration,
+) (ArgoCDManifestScopeParityDrift, error) {
+	if timeout <= 0 {
+		timeout = DefaultArgoCDScopeIndexParityTimeout
+	}
+	parityCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	if beginner, ok := database.(db.Beginner); ok {
+		tx, err := beginner.Begin(parityCtx)
+		if err != nil {
+			return ArgoCDManifestScopeParityDrift{}, fmt.Errorf("begin argocd parity audit transaction: %w", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(parityCtx, "SET TRANSACTION READ ONLY"); err != nil {
+			return ArgoCDManifestScopeParityDrift{}, fmt.Errorf("set argocd parity audit read only: %w", err)
+		}
+		timeoutMS := max(timeout.Milliseconds(), int64(1))
+		if _, err := tx.ExecContext(parityCtx, fmt.Sprintf("SET LOCAL statement_timeout = '%d'", timeoutMS)); err != nil {
+			return ArgoCDManifestScopeParityDrift{}, fmt.Errorf("set argocd parity audit statement_timeout: %w", err)
+		}
+		return VerifyArgoCDManifestScopeIndexParity(parityCtx, tx, sample, instruments)
+	}
+	return VerifyArgoCDManifestScopeIndexParity(parityCtx, database, sample, instruments)
+}

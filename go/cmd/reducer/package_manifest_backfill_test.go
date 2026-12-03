@@ -5,8 +5,13 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"io"
 	"log/slog"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -78,4 +83,164 @@ func TestPackageManifestBackfillPollInterval(t *testing.T) {
 			}
 		})
 	}
+}
+
+type argoCDMaintenanceProbe struct {
+	mu       sync.Mutex
+	lockArgs [][]driver.Value
+	started  chan struct{}
+	release  chan struct{}
+	finished chan struct{}
+	once     sync.Once
+	contend  bool
+}
+
+func (p *argoCDMaintenanceProbe) Connect(context.Context) (driver.Conn, error) {
+	return &argoCDMaintenanceProbeConn{probe: p}, nil
+}
+func (p *argoCDMaintenanceProbe) Driver() driver.Driver { return supportsLockProbeDriver{} }
+
+type argoCDMaintenanceProbeConn struct{ probe *argoCDMaintenanceProbe }
+
+func (c *argoCDMaintenanceProbeConn) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("prepare unsupported")
+}
+func (c *argoCDMaintenanceProbeConn) Close() error { return nil }
+func (c *argoCDMaintenanceProbeConn) Begin() (driver.Tx, error) {
+	return nil, errors.New("tx unsupported")
+}
+
+func (c *argoCDMaintenanceProbeConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	switch {
+	case strings.Contains(query, "pg_try_advisory_lock"):
+		vals := make([]driver.Value, len(args))
+		for i, a := range args {
+			vals[i] = a.Value
+		}
+		c.probe.mu.Lock()
+		c.probe.lockArgs = append(c.probe.lockArgs, vals)
+		c.probe.mu.Unlock()
+		if c.probe.contend {
+			c.probe.once.Do(func() { close(c.probe.started) })
+			return &supportsLockProbeRows{value: false}, nil
+		}
+		return &supportsLockProbeRows{value: true}, nil
+	case strings.Contains(query, "pg_advisory_unlock"):
+		return &supportsLockProbeRows{value: true}, nil
+	default:
+		return nil, errors.New("unexpected query: " + query)
+	}
+}
+
+func (c *argoCDMaintenanceProbeConn) ExecContext(ctx context.Context, query string, _ []driver.NamedValue) (driver.Result, error) {
+	if strings.Contains(query, "argocd_manifest_scope_index") {
+		c.probe.once.Do(func() { close(c.probe.started) })
+		<-ctx.Done()
+		<-c.probe.release
+		close(c.probe.finished)
+		return nil, ctx.Err()
+	}
+	return nil, errors.New("unexpected exec: " + query)
+}
+
+var (
+	_ driver.QueryerContext = (*argoCDMaintenanceProbeConn)(nil)
+	_ driver.ExecerContext  = (*argoCDMaintenanceProbeConn)(nil)
+)
+
+func TestStartArgoCDManifestScopeIndexMaintenanceLifecycle(t *testing.T) {
+	t.Parallel()
+
+	t.Run("waits_for_in_flight_pass_to_drain_after_cancel", func(t *testing.T) {
+		t.Parallel()
+		probe := &argoCDMaintenanceProbe{
+			started:  make(chan struct{}),
+			release:  make(chan struct{}),
+			finished: make(chan struct{}),
+		}
+		database := sql.OpenDB(probe)
+		defer database.Close()
+
+		var logs syncBuffer
+		logger := slog.New(slog.NewTextHandler(&logs, nil))
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		wait := startArgoCDManifestScopeIndexMaintenance(ctx, database, nil, logger)
+		select {
+		case <-probe.started:
+		case <-time.After(2 * time.Second):
+			t.Fatal("argocd scope index maintenance did not start")
+		}
+
+		cancel()
+		waited := make(chan struct{})
+		go func() {
+			wait()
+			close(waited)
+		}()
+		select {
+		case <-waited:
+			t.Fatal("wait returned before in-flight maintenance pass stopped")
+		case <-time.After(25 * time.Millisecond):
+		}
+
+		close(probe.release)
+		select {
+		case <-waited:
+		case <-time.After(2 * time.Second):
+			t.Fatal("wait did not complete after in-flight pass finished")
+		}
+		select {
+		case <-probe.finished:
+		default:
+			t.Fatal("in-flight maintenance pass still running after wait returned")
+		}
+
+		probe.mu.Lock()
+		gotArgs := append([][]driver.Value(nil), probe.lockArgs...)
+		probe.mu.Unlock()
+		if len(gotArgs) == 0 || len(gotArgs[0]) != 2 || gotArgs[0][0] != int64(argoCDScopeIndexAdvisoryLockClass) || gotArgs[0][1] != int64(argoCDScopeIndexAdvisoryLockID) {
+			t.Fatalf("advisory lock args = %#v, want [%d, %d]", gotArgs, argoCDScopeIndexAdvisoryLockClass, argoCDScopeIndexAdvisoryLockID)
+		}
+		if strings.Contains(logs.String(), "level=ERROR") {
+			t.Fatalf("unexpected error log on cancellation: %q", logs.String())
+		}
+	})
+
+	t.Run("contended_replica_exits_cleanly_on_cancel_without_error", func(t *testing.T) {
+		t.Parallel()
+		probe := &argoCDMaintenanceProbe{
+			started: make(chan struct{}),
+			contend: true,
+		}
+		database := sql.OpenDB(probe)
+		defer database.Close()
+
+		var logs syncBuffer
+		logger := slog.New(slog.NewTextHandler(&logs, nil))
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		wait := startArgoCDManifestScopeIndexMaintenance(ctx, database, nil, logger)
+		select {
+		case <-probe.started:
+		case <-time.After(2 * time.Second):
+			t.Fatal("contended replica did not attempt advisory lock")
+		}
+		cancel()
+		waited := make(chan struct{})
+		go func() {
+			wait()
+			close(waited)
+		}()
+		select {
+		case <-waited:
+		case <-time.After(2 * time.Second):
+			t.Fatal("contended wait did not return after cancel")
+		}
+		if strings.Contains(logs.String(), "level=ERROR") {
+			t.Fatalf("contended replica must not log error: %q", logs.String())
+		}
+	})
 }
