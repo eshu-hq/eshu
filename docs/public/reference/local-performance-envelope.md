@@ -276,7 +276,51 @@ Issue #2749 delivered the hosted-growth Postgres fact and queue partition
 migration proof gate. Issue #4044 extends that gate into the `fact_records`
 growth breakpoint decision record (#4044): measure growth
 pressure first, then choose partitioning, archive tables, fact-family splits,
-retention tuning, or deferral from evidence.
+retention tuning, or deferral from evidence. The concrete 8-family LIST
+partitioning design for `fact_records` lives in
+`docs/internal/design/11944-fact-records-list-partitioning.md` (design only;
+no schema migration is executed by Stage 1).
+
+### Monorepo Search Term-Skew Envelope And Read-Pool Separation (#11944)
+
+The persisted BM25 posting table (`eshu_search_index_terms`) is hash-partitioned
+into 64 leaves (`eshu_search_index_terms_p00`..`p63`) by `scope_id`. In large
+monorepos (TypeScript/JSX, Go, Python, Terraform, and prose), raw untrimmed
+tokenization emits high-frequency syntax keywords, English prose stopwords,
+single-character tokens, file extensions, and document-projection label
+boilerplate (`language`, `entity`, `variable`, `ts`, `tsx`, `src`, `apps`) into
+every document's postings. Because one monorepo maps to one `scope_id` hash
+leaf, untrimmed tokenization inflates row volume, `COPY` write time, and
+autovacuum debt on that single leaf partition.
+
+- **Symmetric stopword filter and two-tier body cap:** `searchhybrid.DocumentTerms`
+  and `searchhybrid.QueryTerms` apply one symmetric code+prose stopword filter
+  while explicitly preserving domain, security, and cloud identifiers (`auth`,
+  `token`, `id`, `sql`, `aws`, `gcp`, `s3`, `k8s`, `pod`, `cve`, `api`,
+  `config`, `iam`, `tls`, `jwt`, `rds`, `eks`, `vpc`). `DocumentTerms` keeps
+  all non-stopword identity and symbol tokens from `Title`, `Path`, and
+  `Labels` uncapped (preserving 100% exact symbol recall) and bounds
+  `ContextText`-only body terms to `searchhybrid.MaxBodyTerms` (`128`, selected
+  deterministically by frequency DESC, non-numeric before pure-digit, term ASC).
+  `document_length` equals the exact sum of retained term frequencies, and
+  all-stopword queries return zero lexical candidates cleanly without scanning
+  `eshu_search_index_terms`.
+- **Legacy `p29` reclamation caveat:** Updating the tokenizer stops new term
+  bloat on subsequent generations, but it does **not** rewrite or shrink
+  already-persisted rows in legacy partitions (such as a historically skewed
+  `eshu_search_index_terms_p29` leaf). Existing bloated postings are cleared
+  only when superseded generations age out through generation retention
+  cleanup (#8231) or when the affected scope is reindexed, followed by normal
+  autovacuum / space reclamation. Do not expect immediate disk-footprint drop
+  before a new generation replaces the old one and retention sweeps complete.
+- **Multi-replica read-pool and standby separation:** In hosted deployments
+  running concurrent monorepo ingestion alongside interactive API and MCP
+  queries, separate read-only API/MCP search traffic onto dedicated read
+  connection pools or PostgreSQL streaming read standbys rather than sharing
+  one saturated primary pool with reducer bulk `COPY` term writes and retention
+  deletes. Keep read-replica routing aware of generation visibility so
+  read-after-write admin checks still target the primary while steady-state
+  lexical search reads stay isolated from writer I/O spikes.
 
 ### Collector Fairness And Provider Backpressure (#2699)
 

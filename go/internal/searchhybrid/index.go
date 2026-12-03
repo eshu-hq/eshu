@@ -11,8 +11,6 @@ import (
 	"math"
 	"sort"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
 )
@@ -127,17 +125,15 @@ func NewIndex(docs []searchdocs.Document, opts Options) (*Index, error) {
 
 	totalLen := 0
 	for _, doc := range ordered {
-		tokens := tokenize(documentText(doc))
-		tf := make(map[string]int, len(tokens))
-		for _, token := range tokens {
-			tf[token]++
-		}
+		tf := DocumentTerms(doc)
+		docLen := 0
 		docIndex := len(index.documents)
 		for term, count := range tf {
+			docLen += count
 			index.docFreq[term]++
 			index.postings[term] = append(index.postings[term], posting{docIndex: docIndex, termFreq: count})
 		}
-		entry := indexedDocument{doc: doc, termFrequency: tf, length: len(tokens)}
+		entry := indexedDocument{doc: doc, termFrequency: tf, length: docLen}
 		if index.embedder != nil {
 			vector, err := index.documentVector(doc, opts.PrecomputedDocumentVectors)
 			if err != nil {
@@ -146,7 +142,7 @@ func NewIndex(docs []searchdocs.Document, opts Options) (*Index, error) {
 			entry.vector = vector
 		}
 		index.documents = append(index.documents, entry)
-		totalLen += len(tokens)
+		totalLen += docLen
 	}
 	index.count = len(index.documents)
 	if index.count > 0 {
@@ -288,32 +284,11 @@ func (index *Index) termContribution(term string, termFreq int, docLength int) f
 	return idf * norm / denom
 }
 
-func tokenize(text string) []string {
-	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
-	})
-}
-
-func tokenCounts(text string) map[string]int {
-	counts := make(map[string]int)
-	for _, token := range tokenize(text) {
-		counts[token]++
-	}
-	return counts
-}
-
 // documentText is the searchable text projected from a curated document.
 func documentText(doc searchdocs.Document) string {
 	parts := []string{doc.Title, doc.ContextText, doc.Path}
 	parts = append(parts, doc.Labels...)
-	text := strings.Join(parts, " ")
-	if utf8.ValidString(text) {
-		return text
-	}
-	// encoding/json persists each invalid input byte as one Unicode
-	// replacement character. Canonicalize the searchable text the same way so
-	// its hash remains stable after a document is written and read back.
-	return string([]rune(text))
+	return canonicalUTF8(strings.Join(parts, " "))
 }
 
 func contentHash(text string) string {
@@ -336,18 +311,6 @@ func DocumentContentHash(doc searchdocs.Document) string {
 // TermKey returns a bounded stable key for one BM25 term in persisted indexes.
 func TermKey(term string) string {
 	return contentHash(term)
-}
-
-// DocumentTerms returns the BM25 token frequencies for doc using the same
-// searchable text projection as the in-memory hybrid index.
-func DocumentTerms(doc searchdocs.Document) map[string]int {
-	return tokenCounts(documentText(doc))
-}
-
-// QueryTerms returns BM25 token frequencies for query using the same tokenizer
-// as the in-memory hybrid index.
-func QueryTerms(query string) map[string]int {
-	return tokenCounts(query)
 }
 
 func cosineSimilarity(a []float64, b []float64) float64 {

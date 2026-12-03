@@ -90,7 +90,7 @@ func (backend Backend) rank(
 
 	// BM25 ranking is served from the inverted index: only postings of the query
 	// terms are visited, so cost scales with matches, not corpus size.
-	queryTerms := tokenCounts(req.Query)
+	queryTerms := QueryTerms(req.Query)
 	bm25Scores := index.bm25ScoredInScope(queryTerms, inScope)
 	bm25Ranked := positiveScored(index.rankByScore(bm25Scores), bm25Scores)
 

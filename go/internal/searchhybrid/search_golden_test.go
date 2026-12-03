@@ -15,12 +15,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
 )
 
-// searchGoldenDigest is the SHA-256 of searchGoldenTranscript as produced by
-// Backend.Search before RankAll shared its ranking core (#7746), at the commit
-// that sums BM25 terms in sorted order. It pins the candidate order, ranks,
+// searchGoldenDigest is the SHA-256 of searchGoldenTranscript with sorted BM25
+// term summation (#7746) and symmetric code+prose stopword filtering plus
+// two-tier body-term capping (#11944). It pins the candidate order, ranks,
 // metadata, and failures exactly, and each score to searchGoldenScoreDigits
 // significant digits, for every mode, limit, and overflow case below.
-const searchGoldenDigest = "b3fa9fa441889008d0e3e8ac6650ea620ea00ae9a6b8f3ea12fe364d0288d413"
+const searchGoldenDigest = "6407dfe246110438324c0ff403ab2c7d8fec1c2843df4dd6295af20802473e8b"
 
 // searchGoldenScoreDigits is how many significant digits of each score the
 // transcript keeps. Go may fuse a multiply and add into one FMA instruction on
