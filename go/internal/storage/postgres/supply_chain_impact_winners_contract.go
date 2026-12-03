@@ -38,7 +38,7 @@ import (
 // with its new hash pinned, or the hash is re-pinned under the same version
 // with a differential proof that winner output is byte-identical (the
 // supplyChainImpactWinnerDataColumns byte-parity rule).
-const SupplyChainImpactWinnersContractVersion int64 = 9
+const SupplyChainImpactWinnersContractVersion int64 = 10
 
 // supplyChainImpactWinnersContractPins pins each contract version to the hash
 // of the statements it names. A version maps to exactly one hash. Version 2
@@ -281,6 +281,10 @@ var supplyChainImpactWinnersContractPins = map[int64]string{
 	// once, and convertWinnersKeyedScopeRemainderSQL records shard_id; winner
 	// output is unchanged (EXCEPT ALL = 0/0 both directions between K=1 & K=16).
 	9: "e685472e2f2a3a94460e0002aa5a06935c6f365291ad8aec6e2f7f5fc3a5106e",
+	// v10 (#11943 Stage 1): winners carry owner_scope_id derived from
+	// source.scope_id and source.repository_id (migration 409). Bounded full
+	// sweep heals pre-409 rows with zero read downtime.
+	10: "f33b7dd23dc35e2c3008006f6780200389c6dc106cdb0c6a2519ac62680c4188",
 }
 
 // supplyChainImpactWinnersContractStatements returns, in a fixed order, the

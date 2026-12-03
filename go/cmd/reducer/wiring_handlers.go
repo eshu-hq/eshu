@@ -298,6 +298,10 @@ func buildReducerSupplyChainSecurityHandlers(
 		// copies of what it changed. Wired beside the writer; the registration test
 		// fails when either side of this line is dropped.
 		SupplyChainImpactFanOut: supplyChainImpactFanOutFor(database, instruments, factWriteStopWatchFor(database, instruments), lsnReader),
+		// #11943 Stage 1: dark/shadow coalesced dirty-trigger producer for
+		// vuln-intel:// fan-out passes. Bounded to <= |asset_scopes| rows via
+		// asset_scope_id primary-key coalescing and strictly non-blocking.
+		SupplyChainImpactAssetDirtyTriggers: postgres.NewSupplyChainImpactAssetDirtyTriggerStore(database).WithInstruments(instruments),
 		// #10411: after the commit and before the fan-out (so a failed
 		// enqueue aborts while the owed marker stands), a pass admits one
 		// advisory_group_projection intent per advisory group it touched.

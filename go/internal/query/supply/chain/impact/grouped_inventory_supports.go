@@ -76,7 +76,8 @@ const groupedSupportsHiddenSQL = `grouped_hidden AS MATERIALIZED (
 const groupedHiddenGrantSQL = `(
               (COALESCE(cardinality($18::text[]), 0) = 0 AND COALESCE(cardinality($19::text[]), 0) = 0)
               OR hidden_support.repository_id = ANY($18::text[])
-              OR hidden_support.scope_id = ANY($19::text[])
+              OR (hidden_support.owner_scope_id = ANY($19::text[]) AND hidden_support.owner_scope_id <> '')
+              OR (hidden_support.owner_scope_id = '' AND hidden_support.scope_id = ANY($19::text[]))
             )`
 
 // groupedSupportsScopedTailSQL is the grouped tail with the hidden-bucket CTE

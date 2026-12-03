@@ -227,6 +227,31 @@ func TestCensusClassifiesSupplyChainImpactWriteAdmission(t *testing.T) {
 	}
 }
 
+// TestCensusClassifiesSupplyChainImpactAssetDirtyTriggers pins the #11943
+// coalesced asset dirty-trigger queue row (migration 410): keyed by
+// asset_scope_id with no foreign key, swept at 2e before the ingestion_scopes
+// delete so retired asset scopes leave zero stale trigger rows in Stage 1 or 2.
+func TestCensusClassifiesSupplyChainImpactAssetDirtyTriggers(t *testing.T) {
+	t.Parallel()
+
+	entry, ok := RetireTableDispositionFor("supply_chain_impact_asset_dirty_triggers")
+	if !ok {
+		t.Fatal("supply_chain_impact_asset_dirty_triggers has no census row")
+	}
+	if entry.Disposition != "2e" || len(entry.RemoveSteps) != 1 || entry.RemoveSteps[0] != "2e" {
+		t.Fatalf("disposition = %q steps = %v, want 2e and [2e]", entry.Disposition, entry.RemoveSteps)
+	}
+	if len(entry.KeyColumns) != 2 || entry.KeyColumns[0] != "asset_scope_id" || entry.KeyColumns[1] != "source_scope_id" {
+		t.Fatalf("key columns = %v, want [asset_scope_id source_scope_id]", entry.KeyColumns)
+	}
+	if entry.InvisibleToScan {
+		t.Fatal("InvisibleToScan = true, want false: the schema scan sees asset_scope_id and source_scope_id")
+	}
+	if !strings.Contains(entry.Reason, "before the ingestion_scopes delete") {
+		t.Fatalf("reason = %q, want it to name the delete order (before the ingestion_scopes delete)", entry.Reason)
+	}
+}
+
 // TestRetireTableDispositionsAreWellFormed pins the census table's shape:
 // every row names its table, carries a valid disposition code with only
 // known purge steps, and cites its deleter or keep reason. The live test

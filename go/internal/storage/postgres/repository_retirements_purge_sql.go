@@ -91,6 +91,14 @@ const (
 	purgeDeleteWriteAdmissionQuery = `DELETE FROM supply_chain_impact_write_admission
 		WHERE scope_id = ANY($1)`
 
+	// purgeDeleteAssetDirtyTriggersQuery drops #11943 Stage 1 coalesced asset
+	// dirty-trigger rows for retired scopes (migration 410, no FK; primary key
+	// asset_scope_id). Runs before the ingestion_scopes delete; writers use
+	// single-statement autocommit key-sorted upserts and CAS deletes with no
+	// lock held across statements or on scope_generations, so no cycle exists.
+	purgeDeleteAssetDirtyTriggersQuery = `DELETE FROM supply_chain_impact_asset_dirty_triggers
+		WHERE asset_scope_id = ANY($1)`
+
 	// The #10820 leftover statements. Each table is plain TEXT-keyed with no
 	// foreign key, so the scope cascade never reaches it. The census rows
 	// (reducer/retirement/census.go) and (#10820)

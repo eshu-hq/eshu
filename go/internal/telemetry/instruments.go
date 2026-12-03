@@ -1638,6 +1638,11 @@ type Instruments struct {
 	// decision 6), registered by registerSupplyChainImpactSupportsInstruments.
 	SupplyChainImpactSupportsVerifySlices        metric.Int64Counter
 	SupplyChainImpactSupportsVerifySliceDuration metric.Float64Histogram
+	// Coalesced per-asset dirty-trigger signals (#11943 Stage 1), registered by
+	// registerSupplyChainImpactAssetDirtyTriggerInstruments.
+	SupplyChainImpactAssetDirtyTriggersEnqueued     metric.Int64Counter
+	SupplyChainImpactAssetDirtyTriggersCompleted    metric.Int64Counter
+	SupplyChainImpactAssetDirtyTriggersBacklogDepth metric.Int64Gauge
 	// The keyed-resweep signals of #9805, registered by
 	// registerSupplyChainImpactWinnersKeyedInstruments: keys recomputed per
 	// keyed tick, dirty-log identifiers consumed, consumed rows by capture
@@ -7771,6 +7776,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 	if err := registerSecurityAlertKeyBackfillInstruments(meter, inst); err != nil {
+		return nil, err
+	}
+	if err := registerSupplyChainImpactAssetDirtyTriggerInstruments(meter, inst); err != nil {
 		return nil, err
 	}
 	if err := registerSupplyChainImpactWriteTxStatementInstruments(meter, inst); err != nil {

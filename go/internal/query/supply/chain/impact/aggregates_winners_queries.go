@@ -42,11 +42,12 @@ var aggregateWinnersEffectiveStateSQL = supplyChainImpactEffectiveDecisionStateS
 // production both arrays are always empty here; the predicate stays so the
 // queries keep the full 20-argument shape and a granted call could never
 // widen into an ungranted read by accident.
-func aggregateWinnersGrantSQL(repositoryExpr, scopeExpr string) string {
+func aggregateWinnersGrantSQL(repositoryExpr, ownerScopeExpr, scopeExpr string) string {
 	return `(
           (COALESCE(cardinality($18::text[]), 0) = 0 AND COALESCE(cardinality($19::text[]), 0) = 0)
           OR ` + repositoryExpr + ` = ANY($18::text[])
-          OR ` + scopeExpr + ` = ANY($19::text[])
+          OR (` + ownerScopeExpr + ` = ANY($19::text[]) AND ` + ownerScopeExpr + ` <> '')
+          OR (` + ownerScopeExpr + ` = '' AND ` + scopeExpr + ` = ANY($19::text[]))
         )`
 }
 
@@ -113,7 +114,7 @@ aggregate_winners AS NOT MATERIALIZED (
           OR ` + aggregateWinnersEffectiveStateSQL + ` NOT IN (` + supplyChainImpactHiddenSuppressionStatesSQL + `)
         )
     AND ($17 = '' OR w.image_ref = $17)
-    AND ` + aggregateWinnersGrantSQL("w.repository_id", "w.winner_scope_id") + `
+    AND ` + aggregateWinnersGrantSQL("w.repository_id", "w.owner_scope_id", "w.winner_scope_id") + `
 )`
 
 // aggregateWinnersFromClause opens every winners aggregate query on the

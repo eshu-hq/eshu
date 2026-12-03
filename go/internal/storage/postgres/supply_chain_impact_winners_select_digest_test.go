@@ -162,10 +162,11 @@ func TestWinnersAuditDiffMasksEvidenceAndScoreDate(t *testing.T) {
 	// full sweep (#11119) re-examined here changes how a full is batched and
 	// which marks it drains, never the winner select or its final
 	// projection, so the masked keys are unchanged. The v9 budgeted scope
-	// expansion (#11836) changes which identifiers a tick visits, never the
-	// winner select or its final projection, so the masked keys are unchanged.
-	if postgres.SupplyChainImpactWinnersContractVersion != 9 {
-		t.Fatalf("SupplyChainImpactWinnersContractVersion = %d, want 9 (re-examine the audit mask on every winners contract bump)", postgres.SupplyChainImpactWinnersContractVersion)
+	// expansion (#11836) and v10 owner_scope_id attribution (#11943 Stage 1,
+	// derived from source.scope_id and source.repository_id without reading
+	// payload) leave the masked keys unchanged.
+	if postgres.SupplyChainImpactWinnersContractVersion != 10 {
+		t.Fatalf("SupplyChainImpactWinnersContractVersion = %d, want 10 (re-examine the audit mask on every winners contract bump)", postgres.SupplyChainImpactWinnersContractVersion)
 	}
 	check := func(sql string) []string {
 		var errs []string

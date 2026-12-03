@@ -234,17 +234,16 @@ SELECT
     -- #10880: normalized payload (volatile digest-excluded keys stripped per the 2026-11-21 arbiter ruling) with operator suppression baked in (state rewritten at read).
     CASE WHEN override.fact_id IS NULL THEN ((source.payload - 'intent_id' - 'cause' - 'generation_id' - 'selected_epss_score_date') #- '{provenance,content_digest}')::jsonb
          ELSE ((source.payload - 'intent_id' - 'cause' - 'generation_id' - 'selected_epss_score_date') #- '{provenance,content_digest}') || jsonb_build_object('suppression', COALESCE(CASE WHEN jsonb_typeof(override.payload->'suppression') = 'object' THEN override.payload->'suppression' END, '{}'::jsonb)) END AS payload,
-    source.source_confidence
+    source.source_confidence,
+    ` + supplyChainImpactOwnerScopeIDExpr("source.scope_id", "source.repository_id") + ` AS owner_scope_id
 FROM source_winners AS source
 LEFT JOIN operator_overrides AS override
   ON override.canonical_key = source.canonical_key
 `
 
-// SupplyChainImpactBeginner adapts a postgres Beginner (for example the
-// instrumented reducer DB) into the reducer's supply-chain impact transaction
-// surface (#6831), so the writer commits its conflict-domain lock, finding
-// upsert, and superseded-finding retraction atomically over the shared
-// instrumented connection. Mirrors AWSCloudRuntimeDriftAdmissionBeginner; it lives beside the winners store to keep this directory at its dirgate-pinned file count.
+// SupplyChainImpactBeginner adapts a postgres Beginner into the reducer's
+// supply-chain impact transaction surface (#6831), committing conflict lock,
+// finding upsert, and retraction atomically. Lives here for dirgate cap.
 type SupplyChainImpactBeginner struct {
 	Beginner db.Beginner
 	// Instruments counts the winners dirty-log rows the writer transaction

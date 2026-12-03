@@ -85,13 +85,18 @@ const supportsSourceProtectedGuards = `    AND {p1}::boolean IS NOT NULL AND {p2
     AND {p4}::text IS NOT NULL AND {p5}::text IS NOT NULL AND {p6}::text[] IS NOT NULL
 `
 
-// supportsGrantArmsTemplate is the grant-driven source of a granted supports read: the
-// scope arm, then the repository arm excluding the scopes the first covers.
-const supportsGrantArmsTemplate = `(SELECT * FROM supply_chain_impact_finding_supports WHERE scope_id = ANY({scopeGrant}::text[])
+// supportsGrantArmsTemplate is the grant-driven source of a granted supports read:
+// the non-empty owner_scope_id arm, the empty-owner legacy scope_id arm, then the
+// repository arm excluding the rows the first two arms already cover (#11943).
+const supportsGrantArmsTemplate = `(SELECT * FROM supply_chain_impact_finding_supports WHERE owner_scope_id = ANY({scopeGrant}::text[])
+          AND owner_scope_id <> ''
+        UNION ALL
+        SELECT * FROM supply_chain_impact_finding_supports WHERE scope_id = ANY({scopeGrant}::text[])
+          AND owner_scope_id = ''
         UNION ALL
         SELECT * FROM supply_chain_impact_finding_supports WHERE repository_id = ANY({repoGrant}::text[])
           AND repository_id <> ''
-          AND NOT COALESCE(scope_id = ANY({scopeGrant}::text[]), FALSE)) AS fact`
+          AND NOT COALESCE((owner_scope_id <> '' AND owner_scope_id = ANY({scopeGrant}::text[])) OR (owner_scope_id = '' AND scope_id = ANY({scopeGrant}::text[])), FALSE)) AS fact`
 
 const supportsSourceCTETemplate = `
 source_candidates AS (

@@ -172,17 +172,47 @@ const supportsContractFullBeforeKeyPresencePin = "562247bd8c5b9f2d4a22083b7d9a70
 // filling key_presence from the payload-derived bitmask.
 const supportsContractWithKeyPresencePin = "2c91286bd132574922283a24fe4cef13a919d03dae82022d718a8c04ecf7da37"
 
+// supportsContractBeforeOwnerScopePin is the version-1 full-list pin after
+// #11780 and before #11943 Stage 1 added the owner_scope_id fill-only column.
+const supportsContractBeforeOwnerScopePin = "67ee1e67d9fe9d1db621650d474879d48a80554a8b075b43f8b4090180f0102a"
+
 // stableKeyOnlyFillColumns is the fill-only list before #9975 round 6: the
 // differential renders the covered upserts over it so the re-pin proves the
 // only change is the key_presence column.
 func stableKeyOnlyFillColumns() []supplyChainImpactSupportColumn {
 	var out []supplyChainImpactSupportColumn
 	for _, column := range supplyChainImpactSupportFillOnlyColumns {
-		if column.name != "key_presence" {
+		if column.name == "stable_fact_key" {
 			out = append(out, column)
 		}
 	}
 	return out
+}
+
+// preOwnerScopeFillColumns is the fill-only list before #11943 Stage 1 added
+// owner_scope_id (stable_fact_key + key_presence).
+func preOwnerScopeFillColumns() []supplyChainImpactSupportColumn {
+	var out []supplyChainImpactSupportColumn
+	for _, column := range supplyChainImpactSupportFillOnlyColumns {
+		if column.name != "owner_scope_id" {
+			out = append(out, column)
+		}
+	}
+	return out
+}
+
+// strippedOfOwnerScope renders the shipped contract statements with the
+// pre-#11943 fill-only list (without owner_scope_id).
+func strippedOfOwnerScope() []string {
+	pre := preOwnerScopeFillColumns()
+	factUpsert := supplyChainImpactUpsertSupportsStatementWith(
+		supplyChainImpactSupportsSelectSQLWith("fact.fact_id = ANY($1::text[])", pre), pre)
+	rowsUpsert := supplyChainImpactUpsertSupportsStatementWith(
+		supplyChainImpactSupportRowsSelectSQLWith(pre), pre)
+	statements := supplyChainImpactSupportsContractStatements()
+	statements[0] = factUpsert
+	statements[len(statements)-1] = rowsUpsert
+	return statements
 }
 
 // strippedOfKeyPresence renders the shipped contract statements with the
@@ -203,20 +233,25 @@ func strippedOfKeyPresence() []string {
 }
 
 // TestRowsUpsertOnlyAppendsToTheVersion1Contract proves the PR-C2 h re-pin is an
-// append, extended by the #9975 round-6 key_presence fill-only column: the
-// statements the contract covered before still hash to the previous pin once
-// rendered without key_presence, so no existing statement changed beyond the
-// one added fill-only column and the version stays 1 (a bump would re-run the
-// supports backfill and answer 503 on every supports read until it finished).
+// append, extended by the #9975 round-6 key_presence and #11943 Stage 1
+// owner_scope_id fill-only columns: stripping owner_scope_id hashes to the
+// pre-#11943 full pin, and stripping key_presence hashes to the pre-key-presence
+// pin, so the version stays 1 with zero 503 outage.
 func TestRowsUpsertOnlyAppendsToTheVersion1Contract(t *testing.T) {
 	t.Parallel()
 
 	statements := supplyChainImpactSupportsContractStatements()
-	if got := supplyChainImpactSupportsContractHashOf(statements[:supportsContractBaseStatementCount]); got != supportsContractWithKeyPresencePin {
-		t.Fatalf("the first %d statements hash to %s, want the key-presence pin %s: an existing statement changed beyond the fill-only column", supportsContractBaseStatementCount, got, supportsContractWithKeyPresencePin)
-	}
 	if statements[len(statements)-1] != upsertSupplyChainImpactSupportRowsSQL {
 		t.Fatal("the appended statement is not the writer's in-memory upsert")
+	}
+	// Differential (#11943 Stage 1): stripping owner_scope_id hashes to the
+	// previous version-1 full pin and its first-6 key-presence pin.
+	withoutOwner := strippedOfOwnerScope()
+	if got := supplyChainImpactSupportsContractHashOf(withoutOwner); got != supportsContractBeforeOwnerScopePin {
+		t.Fatalf("statements stripped of owner_scope_id hash to %s, want pre-#11943 pin %s", got, supportsContractBeforeOwnerScopePin)
+	}
+	if got := supplyChainImpactSupportsContractHashOf(withoutOwner[:supportsContractBaseStatementCount]); got != supportsContractWithKeyPresencePin {
+		t.Fatalf("the pre-#11943 first %d statements hash to %s, want the key-presence pin %s", supportsContractBaseStatementCount, got, supportsContractWithKeyPresencePin)
 	}
 	// Differential: without key_presence the same statements hash to the
 	// pre-key-presence pin, so the re-pin adds only that column.

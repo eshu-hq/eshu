@@ -141,7 +141,11 @@ func supportsPlanIsGrantDriven(scans []string) (bool, string) {
 	if strings.Contains(joined, "Seq Scan") {
 		return false, "sequential scan of the supports table"
 	}
-	for _, index := range []string{"supply_chain_impact_finding_supports_scope_generation_idx", "supply_chain_impact_finding_supports_repository_idx"} {
+	for _, index := range []string{
+		"supply_chain_impact_finding_supports_owner_scope_idx",
+		"supply_chain_impact_finding_supports_legacy_scope_idx",
+		"supply_chain_impact_finding_supports_repository_idx",
+	} {
 		if !strings.Contains(joined, index) {
 			return false, "the plan never uses grant index " + index
 		}
@@ -186,11 +190,15 @@ func TestSupportsCandidatePlanDrivesFromTheGrantLive(t *testing.T) {
 	}
 
 	// Seeded violation: the natural single-WHERE form.
-	const arms = `FROM (SELECT * FROM supply_chain_impact_finding_supports WHERE scope_id = ANY($23::text[])
+	const arms = `FROM (SELECT * FROM supply_chain_impact_finding_supports WHERE owner_scope_id = ANY($23::text[])
+          AND owner_scope_id <> ''
+        UNION ALL
+        SELECT * FROM supply_chain_impact_finding_supports WHERE scope_id = ANY($23::text[])
+          AND owner_scope_id = ''
         UNION ALL
         SELECT * FROM supply_chain_impact_finding_supports WHERE repository_id = ANY($22::text[])
           AND repository_id <> ''
-          AND NOT COALESCE(scope_id = ANY($23::text[]), FALSE)) AS fact`
+          AND NOT COALESCE((owner_scope_id <> '' AND owner_scope_id = ANY($23::text[])) OR (owner_scope_id = '' AND scope_id = ANY($23::text[])), FALSE)) AS fact`
 	if !strings.Contains(candidate, arms) {
 		t.Fatal("candidate lost its grant arms: update the seeded violation")
 	}
@@ -241,11 +249,15 @@ func TestSupportsCandidatePlanDrivesFromTheGrantLive(t *testing.T) {
 			t.Fatalf("granted %s plan is not grant-driven: %s (scans %v)", name, reason, readScans)
 		}
 	}
-	const aggregateArms = `FROM (SELECT * FROM supply_chain_impact_finding_supports WHERE scope_id = ANY($19::text[])
+	const aggregateArms = `FROM (SELECT * FROM supply_chain_impact_finding_supports WHERE owner_scope_id = ANY($19::text[])
+          AND owner_scope_id <> ''
+        UNION ALL
+        SELECT * FROM supply_chain_impact_finding_supports WHERE scope_id = ANY($19::text[])
+          AND owner_scope_id = ''
         UNION ALL
         SELECT * FROM supply_chain_impact_finding_supports WHERE repository_id = ANY($18::text[])
           AND repository_id <> ''
-          AND NOT COALESCE(scope_id = ANY($19::text[]), FALSE)) AS fact`
+          AND NOT COALESCE((owner_scope_id <> '' AND owner_scope_id = ANY($19::text[])) OR (owner_scope_id = '' AND scope_id = ANY($19::text[])), FALSE)) AS fact`
 	if !strings.Contains(AggregateSupportsCombinedCountQuery, aggregateArms) {
 		t.Fatal("the aggregate lost its grant arms: update the seeded violation")
 	}

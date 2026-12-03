@@ -102,6 +102,7 @@ func TestPurgeRetiredRunsDesignedStepOrder(t *testing.T) {
 		"DELETE FROM shared_projection_unroutable_intents",
 		"DELETE FROM collector_generation_dead_letters",
 		"DELETE FROM supply_chain_impact_write_admission",
+		"DELETE FROM supply_chain_impact_asset_dirty_triggers",
 		"DELETE FROM reducer_readiness_waits",
 		"DELETE FROM projection_decision_evidence",
 		"DELETE FROM projection_decisions",

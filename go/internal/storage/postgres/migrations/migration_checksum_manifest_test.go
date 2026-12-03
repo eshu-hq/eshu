@@ -648,6 +648,16 @@ var migrationShippedChecksums = map[string]string{
 	// #11942: per-(scope_id, generation_id) index of ArgoCD manifest bearing
 	// and generator config presence plus its (generation_id, scope_id) cascade index.
 	"407_argocd_manifest_scope_index.sql": "1655042936572c08774398e957b8da5a554642ada5f174acf278f710f8f85e1f",
+	// #11943 Stage 1: catalog-only owner_scope_id columns on supports/winners,
+	// coalesced asset dirty-trigger table, and concurrent partial owner_scope_id
+	// and empty-owner legacy fallback indexes.
+	"408_supply_chain_impact_finding_supports_owner_scope_col.sql":   "b4cf46a995f83cde428e9c8c134ab274d08eab3b6cfb12cdf351bfa811af278c",
+	"409_supply_chain_impact_canonical_winners_owner_scope_col.sql":  "efbd1ccfdedb102fca526937159ae4b08f30894f232868ac0f587b40c353a6b3",
+	"410_supply_chain_impact_asset_dirty_triggers.sql":               "4547a5205ea532714d33501c490f3472b7916aa1f627fddc7c699937ea13ba83",
+	"411_supply_chain_impact_finding_supports_owner_scope_idx.sql":   "958f0266fd20a618d2adce4b017e073ca5b61dc83def1d9433f6421517fa3558",
+	"412_supply_chain_impact_finding_supports_legacy_scope_idx.sql":  "3942ab22c54bacaa170a7fa6165ab8490cf4eed3278d69fdb1275c53506fd8e1",
+	"413_supply_chain_impact_canonical_winners_owner_scope_idx.sql":  "c579084df17a97e731b59161477df7891f85915f3c702c886cf5083f6e3f948f",
+	"414_supply_chain_impact_canonical_winners_legacy_scope_idx.sql": "b768a1d43fc20b53023269c9f6ca781edf0e86dbe8a1ad37b93ceefd58b88b6b",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

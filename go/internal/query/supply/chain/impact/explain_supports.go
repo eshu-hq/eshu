@@ -50,13 +50,17 @@ const supportsExplainOverrideLateral = `LEFT JOIN LATERAL (
   ) AS override ON TRUE`
 
 // supportsExplainGrantArms is the grant-driven source of a granted explain
-// lookup: the scope arm, then the repository arm excluding the scopes the first
-// covers. $11 and $12 are the allowed repository and scope ids.
-const supportsExplainGrantArms = `(SELECT * FROM supply_chain_impact_finding_supports WHERE scope_id = ANY($12::text[])
+// lookup: the owner_scope_id arm, the empty-owner scope_id fallback arm, then
+// the repository arm excluding rows covered by the first two (#11943).
+const supportsExplainGrantArms = `(SELECT * FROM supply_chain_impact_finding_supports WHERE owner_scope_id = ANY($12::text[])
+          AND owner_scope_id <> ''
+        UNION ALL
+        SELECT * FROM supply_chain_impact_finding_supports WHERE scope_id = ANY($12::text[])
+          AND owner_scope_id = ''
         UNION ALL
         SELECT * FROM supply_chain_impact_finding_supports WHERE repository_id = ANY($11::text[])
           AND repository_id <> ''
-          AND NOT COALESCE(scope_id = ANY($12::text[]), FALSE))`
+          AND NOT COALESCE((owner_scope_id <> '' AND owner_scope_id = ANY($12::text[])) OR (owner_scope_id = '' AND scope_id = ANY($12::text[])), FALSE))`
 
 // supportsExplainPublicIDPredicate pins a lookup to the exact public finding id
 // a finding carries in its payload, as the legacy public-id read does: a finding
@@ -107,7 +111,8 @@ authorized_source_candidates AS NOT MATERIALIZED (
     AND (
       (COALESCE(cardinality($11::text[]), 0) = 0 AND COALESCE(cardinality($12::text[]), 0) = 0)
       OR fact.repository_id = ANY($11::text[])
-      OR fact.scope_id = ANY($12::text[])
+      OR (fact.owner_scope_id = ANY($12::text[]) AND fact.owner_scope_id <> '')
+      OR (fact.owner_scope_id = '' AND fact.scope_id = ANY($12::text[]))
     )` + authorizedPredicate + `
 ),
 source_candidates AS MATERIALIZED (

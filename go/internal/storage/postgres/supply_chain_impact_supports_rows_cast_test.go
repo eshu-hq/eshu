@@ -116,8 +116,9 @@ func TestSupportRowsCastOnceOnlyChangesTheRowSource(t *testing.T) {
 	if statements[last] != upsertSupplyChainImpactSupportRowsSQL {
 		t.Fatal("the last contract statement is not the writer's in-memory upsert")
 	}
-	legacy := append([]string(nil), statements...)
-	legacy[last] = ProofSupportRowsUpsertSQLCastPerReference()
+	legacy := strippedOfOwnerScope()
+	legacy[last] = supplyChainImpactUpsertSupportsStatementWith(
+		supportRowsSelectSQLCastPerReference(preOwnerScopeFillColumns()), preOwnerScopeFillColumns())
 	if legacy[last] == statements[last] {
 		t.Fatal("the per-reference render equals the shipped upsert: the differential is vacuous")
 	}

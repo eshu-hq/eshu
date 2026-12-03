@@ -35,6 +35,14 @@
       "TestReducerQueueAWSCloudImageClaimGateReadinessLive"
     ]
   },
+  "go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestSupplyChainImpactAssetDirtyTriggersConcurrencyAndCASLive",
+      "TestSupplyChainImpactOwnerScopeAttributionWinnersAndIndexPlansLive"
+    ]
+  },
   "go/internal/storage/postgres/supply_chain_impact_file_repo_id_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

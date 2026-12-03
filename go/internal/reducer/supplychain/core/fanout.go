@@ -406,6 +406,7 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 		}
 		h.recordHolderReopen(ctx, intent, &result, holder, reopen)
 	}
+	h.emitShadowAssetDirtyTriggers(ctx, intent, batch, cause)
 	if len(rest) > 0 || len(remaining) > 0 {
 		state.ReplaceRemaining = true
 		state.Remaining = rest

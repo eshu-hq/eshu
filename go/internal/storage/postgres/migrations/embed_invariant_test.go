@@ -480,10 +480,12 @@ import (
 // fastupdate on fact_records_anchor_payload_trgm_idx.
 // 407_argocd_manifest_scope_index.sql (#11942) adds argocd_manifest_scope_index
 // and its (generation_id, scope_id) FK cascade index.
-// Count 430 is 429 plus 1 (migration 407).
+// 408-414 (#11943 Stage 1) add single-DDL owner_scope_id columns, asset dirty
+// triggers, and concurrent partial indexes.
+// Count 437 is 430 plus 7 (migrations 408-414).
 const (
-	goldenBootstrapDefinitionsDigest = "32718619f76d4ae55c41fc9ee0bc25dfd66d254bf66b544c59021c036757809f"
-	goldenBootstrapDefinitionsCount  = 430
+	goldenBootstrapDefinitionsDigest = "b1f2e163f417035678a38731a93f78c315b0b5868d9000358116f1743b60a4eb"
+	goldenBootstrapDefinitionsCount  = 437
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
