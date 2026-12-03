@@ -5,8 +5,8 @@
 // catalog (#8880). One Go table generates every id-resolution statement
 // FactStore.ListActiveSupplyChainImpactFacts issues, the fact_records index
 // each statement plans on, the foreign-key guard predicate, and the text of
-// migrations 217 to 229, so the statements, the index predicates, and the
-// migrations cannot disagree.
+// migrations 217 to 229 and 405, so the statements, the index predicates, and
+// the migrations cannot disagree.
 //
 // The catalog replaces one statement that walked every active generation's
 // facts on every 500-row page. Every anchored branch reads fact_records only

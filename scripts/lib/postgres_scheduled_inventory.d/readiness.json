@@ -29,6 +29,14 @@
       "TestFileRepoIDLivePlanGuard"
     ]
   },
+  "go/internal/storage/postgres/supply_chain_impact_repo_scope_probe_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestRepositoryScopeProbeLiveDifferentialAgainstNoIndexBaseline",
+      "TestRepositoryScopeProbeLivePlanGuard"
+    ]
+  },
   "go/internal/storage/postgres/reducer_queue_cross_scope_readiness_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

@@ -338,4 +338,9 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// Migration 404 (#11938) adds nullable committed_lsn pg_lsn to
 	// scope_generations for LSN-fenced standby read routing.
 	"scope_generations_committed_lsn",
+	// Migration 405 (#12011) adds the kind-partial covering index on
+	// (scope_id, generation_id, fact_kind, fact_id) for repository_scope,
+	// preventing force_generic_plan from flipping onto the unpartial
+	// scope_generation_keyset index over monorepo file/code rows.
+	"fact_records_supply_chain_impact_repo_scope_probe_idx",
 }

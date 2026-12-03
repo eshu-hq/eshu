@@ -17,7 +17,7 @@ type Index struct {
 }
 
 // Index names the catalog anchors on. Existing indexes are named where a
-// branch plans on them; new ones are created by migrations 217 to 229.
+// branch plans on them; new ones are created by migrations 217 to 229 and 405.
 const (
 	IndexVulnerabilityCVEV2                = "fact_records_vulnerability_active_cve_lookup_v2_idx"
 	IndexVulnerabilityAdvisoryV2           = "fact_records_vulnerability_active_advisory_lookup_v2_idx"
@@ -52,6 +52,7 @@ const (
 	IndexOCITagResolvedDigest              = "fact_records_oci_tag_resolved_digest_idx"
 	IndexOCIReferrerDigest                 = "fact_records_oci_referrer_digest_idx"
 	IndexRepositoryPayloadScopeID          = "fact_records_supply_chain_impact_payload_scope_id_idx"
+	IndexRepositoryScopeProbe              = "fact_records_supply_chain_impact_repo_scope_probe_idx"
 	IndexScopeGeneration                   = "fact_records_scope_generation_idx"
 	IndexScopeGenerationKeyset             = "fact_records_scope_generation_keyset_idx"
 	IndexSuppressionActiveScan             = "fact_records_vulnerability_suppression_active_scan_idx"
@@ -158,6 +159,14 @@ func NewIndexes() []Index {
 				"    WHERE is_tombstone = FALSE\n" +
 				"      AND " + unqualified(GuardPredicate()) + ";",
 			"growth and file rows carrying an identity key their branch does not probe; expected empty, makes the row set exact by construction",
+		},
+		{
+			IndexRepositoryScopeProbe, "405_fact_records_supply_chain_impact_repo_scope_probe_idx.sql",
+			"CREATE INDEX CONCURRENTLY IF NOT EXISTS " + IndexRepositoryScopeProbe + "\n" +
+				"    ON fact_records (scope_id, generation_id, fact_kind, fact_id)\n" +
+				"    WHERE " + kindPredicate("fact_kind", repositoryGrowthKinds()) + "\n" +
+				"      AND is_tombstone = FALSE;",
+			"repository_scope probes ci_cd and consumption correlations by (scope_id, generation_id); without a kind-partial scope-leading index, force_generic_plan flips onto fact_records_scope_generation_keyset_idx over monorepo file/code rows (#12011)",
 		},
 	}
 }

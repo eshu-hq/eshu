@@ -639,6 +639,9 @@ var migrationShippedChecksums = map[string]string{
 	// #11938: nullable committed_lsn pg_lsn on scope_generations for LSN-fenced
 	// standby read routing.
 	"404_scope_generations_committed_lsn.sql": "1a83c35ede479740cb3637013ca87dcc959c86f4d2b07523d1edb00030d53dfa",
+	// #12011: kind-partial covering index on (scope_id, generation_id,
+	// fact_kind, fact_id) for repository_scope under custom and generic plans.
+	"405_fact_records_supply_chain_impact_repo_scope_probe_idx.sql": "1723c471c398fc03757721320317cbf3a2353334ef66937ff68d9583a50954be",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition
