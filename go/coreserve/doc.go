@@ -262,12 +262,13 @@
 //
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
-// parent require pins the pseudo-version of main commit 40ea787acb5d, which
-// carries every exported operation, the reader, the code-flow mount seams
-// and admission, the login seam, and migrations 382 through 399 plus 402
-// through 404
-// (no parent go/v* tag is
-// ever cut), and consumers pin the go/coreserve/vX.Y.Z tag, never a
+// parent require pins the pseudo-version
+// v0.0.0-20261202222436-ee2db95fe2ec (branch commit ee2db95fe2e, on top of
+// ea84c34ec8's merged mounts), which carries every exported operation, the
+// reader, the code-flow mount seams and admission, the login seam, the
+// CodeGraph handle, and migrations 382 through 399 plus 402 through 404
+// (no parent go/v* tag is ever cut), and consumers pin the
+// go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
 // replace that dependents never see, so this module requires the go/apilib
 // version the pinned parent commit's go.mod requires, as a direct require
