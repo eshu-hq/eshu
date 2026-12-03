@@ -106,8 +106,8 @@ func TestReducerQueueReplayWorkloadMaterializationOutcomeScheduledByUpdate(t *te
 	if got := len(db.queries); got != 1 {
 		t.Fatalf("query count = %d, want 1: an updated row needs no enqueue", got)
 	}
-	if got := len(db.execs); got != 0 {
-		t.Fatalf("exec count = %d, want 0: an updated row needs no enqueue", got)
+	if got := len(db.execs); got != 1 || !strings.Contains(db.execs[0].query, "pg_notify") {
+		t.Fatalf("execs = %v, want only 1 pg_notify exec (an updated row needs no enqueue)", db.execs)
 	}
 }
 
@@ -250,8 +250,8 @@ func TestReducerQueueReplayWorkloadMaterializationForFenceOutcomeScheduledByUpda
 	if got := len(db.queries); got != 1 {
 		t.Fatalf("query count = %d, want 1: an updated row needs no enqueue", got)
 	}
-	if got := len(db.execs); got != 0 {
-		t.Fatalf("exec count = %d, want 0: an updated row needs no enqueue", got)
+	if got := len(db.execs); got != 1 || !strings.Contains(db.execs[0].query, "pg_notify") {
+		t.Fatalf("execs = %v, want only 1 pg_notify exec (an updated row needs no enqueue)", db.execs)
 	}
 }
 

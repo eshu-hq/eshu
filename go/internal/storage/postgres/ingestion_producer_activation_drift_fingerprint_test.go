@@ -128,6 +128,8 @@ func (tx *producerSettleFakeTx) ExecContext(_ context.Context, query string, arg
 		return producerSettleFakeResult(1), nil
 	case strings.Contains(query, "UPDATE producer_activation_obligations"):
 		return producerSettleFakeResult(1), nil
+	case strings.Contains(query, "pg_notify"):
+		return producerSettleFakeResult(1), nil
 	default:
 		return nil, errors.New("unexpected exec: " + query)
 	}

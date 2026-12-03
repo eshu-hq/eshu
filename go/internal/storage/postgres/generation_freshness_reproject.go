@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -227,6 +228,11 @@ func (s IngestionStore) reprojectActiveGeneration(
 			return "", err
 		}
 	}
+	if reopened {
+		if err := wake.NotifyProjector(ctx, tx); err != nil {
+			return "", fmt.Errorf("notify re-projected projector work: %w", err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return "", fmt.Errorf("commit re-projection: %w", err)
 	}
@@ -391,6 +397,11 @@ func (s IngestionStore) execReprojectQuery(ctx context.Context, operation, query
 		reason = telemetry.RefreshSkipReasonReconcileReprojectionPending
 	}
 	if matched {
+		if reopened {
+			if err := wake.NotifyProjector(ctx, tx); err != nil {
+				return "", fmt.Errorf("notify %s projector work: %w", operation, err)
+			}
+		}
 		if err := tx.Commit(); err != nil {
 			return "", fmt.Errorf("commit %s: %w", operation, err)
 		}

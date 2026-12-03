@@ -227,6 +227,14 @@ type Service struct {
 	// that wait; elapsed time does.
 	RetryMaxAttempts int
 
+	// WorkWake optionally delivers PostgreSQL LISTEN/NOTIFY push-wakes so idle
+	// claim loops wake on commit instead of polling every second (#11941). Nil
+	// preserves legacy PollInterval polling.
+	WorkWake WorkWakeSource
+	// FallbackPollInterval bounds idle liveness polling when WorkWake is wired
+	// (2s–5s, default 3s). Ignored when WorkWake is nil.
+	FallbackPollInterval time.Duration
+
 	// Telemetry fields (optional)
 	Tracer      trace.Tracer
 	Instruments *telemetry.Instruments
@@ -323,6 +331,7 @@ func (s Service) Run(ctx context.Context) error {
 	)
 
 	s.startSideRunners(ctx, &wg, recordErr)
+	s.startWorkWake(ctx, &wg)
 
 	err := s.runMainLoop(ctx)
 	if err != nil {
@@ -369,7 +378,7 @@ func (s Service) runSequential(ctx context.Context) error {
 			return fmt.Errorf("claim reducer work: %w", err)
 		}
 		if !ok {
-			if err := s.wait(ctx, s.pollInterval()); err != nil {
+			if err := s.waitForWork(ctx); err != nil {
 				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 					return nil
 				}
@@ -442,7 +451,7 @@ func (s Service) runPerItemConcurrent(ctx context.Context) error {
 					return
 				}
 				if !ok {
-					if err := s.wait(ctx, s.pollInterval()); err != nil {
+					if err := s.waitForWork(ctx); err != nil {
 						if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 							return
 						}

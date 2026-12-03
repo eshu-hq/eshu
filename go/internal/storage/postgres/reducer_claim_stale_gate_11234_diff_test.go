@@ -32,7 +32,7 @@ func staleGate11234Statements(now time.Time) []staleGate11234Statement {
 	return []staleGate11234Statement{
 		{
 			name: "stale_set",
-			query: "\nWITH " + reducerClaimReadinessRequirementsCTE() + ",\n" + reducerClaimStaleGateCTEs() +
+			query: "\nWITH " + reducerClaimReadinessCTEs() + ",\n" + reducerClaimStaleGateCTEs() +
 				"\nSELECT work_item_id FROM stale_reducer_candidates WHERE ($1::timestamptz IS NULL OR $1::timestamptz IS NOT NULL)",
 			args: func(domains any) []any { return []any{now, domains} },
 		},

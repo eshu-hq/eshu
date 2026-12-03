@@ -72,10 +72,17 @@ func TestPlaneReprojectTakesThePinAndDeadlineFence(t *testing.T) {
 		if !database.tx.committed || len(pinner.snapshot()) != 1 {
 			t.Fatalf("committed = %v, pins = %d, want true and 1", database.tx.committed, len(pinner.snapshot()))
 		}
+		notified := false
 		for _, exec := range database.tx.execs {
 			if strings.Contains(exec.query, "workflow_claims") || strings.Contains(exec.query, "generation_commit_fences") {
 				t.Fatalf("plane re-projection ran %q, want no core claim heartbeat and no fence row", exec.query)
 			}
+			if strings.Contains(exec.query, "pg_notify") {
+				notified = true
+			}
+		}
+		if !notified {
+			t.Fatal("reopened plane re-projection did not emit transactional pg_notify")
 		}
 	})
 	t.Run("stale pin", func(t *testing.T) {

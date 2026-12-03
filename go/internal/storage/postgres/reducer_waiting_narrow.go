@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -332,5 +333,10 @@ func wakeNarrowedCorpusWaitsForScope(
 		outcome = telemetry.WaitingWakeOutcomeReopened
 	}
 	recordWaitingWake(ctx, instruments, WaitingWakeSiteInTx, outcome)
+	if reopenedCount > 0 {
+		if err := wake.NotifyReducerDomains(ctx, database); err != nil {
+			return fmt.Errorf("notify narrowed corpus waiting items: %w", err)
+		}
+	}
 	return nil
 }

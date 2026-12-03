@@ -24,8 +24,11 @@ func TestSecretsIAMGraphProjectionFollowUpWriterEnqueuesProjectionIntent(t *test
 	); err != nil {
 		t.Fatalf("EnqueueGraphProjectionFollowUp() error = %v, want nil", err)
 	}
-	if len(db.execs) != 1 {
-		t.Fatalf("exec calls = %d, want 1", len(db.execs))
+	if len(db.execs) != 2 {
+		t.Fatalf("exec calls = %d, want 2 (enqueue + pg_notify)", len(db.execs))
+	}
+	if !strings.Contains(db.execs[1].query, "pg_notify") {
+		t.Fatalf("second exec = %q, want pg_notify wake", db.execs[1].query)
 	}
 	args := db.execs[0].args
 	joined := make([]string, 0, len(args))

@@ -4,7 +4,7 @@
 package postgres
 
 var claimReducerWorkQuery = `
-WITH ` + reducerClaimReadinessRequirementsCTE() + `,
+WITH ` + reducerClaimReadinessCTEs() + `,
 ` + reducerClaimStaleGateCTEs() + `,
 candidate AS (
     -- #10865: reclaim_rank leads the lock ORDER BY below (projector #10480

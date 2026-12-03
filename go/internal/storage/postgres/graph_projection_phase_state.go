@@ -4,13 +4,16 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
@@ -142,6 +145,7 @@ func (s *GraphProjectionPhaseStateStore) Upsert(ctx context.Context, rows []gpph
 	if len(rows) == 0 {
 		return nil
 	}
+	ctx = wake.WithTxCoalescer(ctx)
 	if s.deferred != nil {
 		ctx = withDeferredWakeRequeues(ctx, s.deferred)
 	}
@@ -188,8 +192,32 @@ func (s *GraphProjectionPhaseStateStore) Upsert(ctx context.Context, rows []gpph
 		telemetry.WaitingWakeSitePhaseExactInTx, rows, now); err != nil {
 		return err
 	}
+	if hasReadinessGatePhaseRow(rows) {
+		if err := wake.NotifyReducerDomains(ctx, s.database); err != nil {
+			return fmt.Errorf("notify readiness gate phase commit: %w", err)
+		}
+	}
 
 	return nil
+}
+
+func hasReadinessGatePhaseRow(rows []gpphase.PhaseState) bool {
+	for _, row := range rows {
+		if row.Phase != gpphase.PhaseCanonicalNodesCommitted ||
+			strings.TrimSpace(row.Key.SourceRunID) != strings.TrimSpace(row.Key.GenerationID) {
+			continue
+		}
+		switch row.Key.Keyspace {
+		case gpphase.KeyspaceCloudResourceUID,
+			gpphase.KeyspaceKubernetesWorkloadUID,
+			gpphase.KeyspaceSecurityGroupRuleUID,
+			gpphase.KeyspaceSecurityGroupEndpointUID:
+			return true
+		default:
+			// Non-readiness keyspaces do not gate any domain_readiness_gates row.
+		}
+	}
+	return false
 }
 
 // Lookup reports whether the exact bounded readiness phase exists.
@@ -391,14 +419,42 @@ func upsertGraphProjectionPhaseStateBatch(ctx context.Context, database db.ExecQ
 		return nil
 	}
 
-	args := make([]any, 0, len(batch)*graphProjectionPhaseColumnsPerRow)
-	var values strings.Builder
-
-	for i, row := range batch {
+	// Sort and deduplicate by PK in C/byte order to avoid 40P01 deadlocks.
+	ordered := make([]gpphase.PhaseState, 0, len(batch))
+	for _, row := range batch {
 		if err := row.Key.Validate(); err != nil {
 			return fmt.Errorf("validate graph projection phase key: %w", err)
 		}
+		row.Key.ScopeID = strings.TrimSpace(row.Key.ScopeID)
+		row.Key.AcceptanceUnitID = strings.TrimSpace(row.Key.AcceptanceUnitID)
+		row.Key.SourceRunID = strings.TrimSpace(row.Key.SourceRunID)
+		row.Key.GenerationID = strings.TrimSpace(row.Key.GenerationID)
+		row.Key.Keyspace = gpphase.Keyspace(strings.TrimSpace(string(row.Key.Keyspace)))
+		row.Phase = gpphase.Phase(strings.TrimSpace(string(row.Phase)))
+		ordered = append(ordered, row)
+	}
+	slices.SortFunc(ordered, func(a, b gpphase.PhaseState) int {
+		return cmp.Or(
+			cmp.Compare(a.Key.ScopeID, b.Key.ScopeID),
+			cmp.Compare(a.Key.AcceptanceUnitID, b.Key.AcceptanceUnitID),
+			cmp.Compare(a.Key.SourceRunID, b.Key.SourceRunID),
+			cmp.Compare(a.Key.GenerationID, b.Key.GenerationID),
+			cmp.Compare(string(a.Key.Keyspace), string(b.Key.Keyspace)),
+			cmp.Compare(string(a.Phase), string(b.Phase)),
+		)
+	})
+	deduped := ordered[:0]
+	for _, row := range ordered {
+		if n := len(deduped); n > 0 && graphProjectionReadinessCompositeKey(deduped[n-1].Key, deduped[n-1].Phase) == graphProjectionReadinessCompositeKey(row.Key, row.Phase) {
+			deduped[n-1] = row
+			continue
+		}
+		deduped = append(deduped, row)
+	}
 
+	args := make([]any, 0, len(deduped)*graphProjectionPhaseColumnsPerRow)
+	var values strings.Builder
+	for i, row := range deduped {
 		committedAt := row.CommittedAt.UTC()
 		if committedAt.IsZero() {
 			committedAt = time.Now().UTC()
@@ -407,32 +463,17 @@ func upsertGraphProjectionPhaseStateBatch(ctx context.Context, database db.ExecQ
 		if updatedAt.IsZero() {
 			updatedAt = committedAt
 		}
-
 		if i > 0 {
 			values.WriteString(", ")
 		}
-		offset := i * graphProjectionPhaseColumnsPerRow
-		fmt.Fprintf(
-			&values,
-			"($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d)",
-			offset+1, offset+2, offset+3, offset+4, offset+5, offset+6, offset+7, offset+8,
-		)
-		args = append(
-			args,
-			strings.TrimSpace(row.Key.ScopeID),
-			strings.TrimSpace(row.Key.AcceptanceUnitID),
-			strings.TrimSpace(row.Key.SourceRunID),
-			strings.TrimSpace(row.Key.GenerationID),
-			strings.TrimSpace(string(row.Key.Keyspace)),
-			strings.TrimSpace(string(row.Phase)),
-			committedAt,
-			updatedAt,
-		)
+		o := i * graphProjectionPhaseColumnsPerRow
+		fmt.Fprintf(&values, "($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d)", o+1, o+2, o+3, o+4, o+5, o+6, o+7, o+8)
+		args = append(args, row.Key.ScopeID, row.Key.AcceptanceUnitID, row.Key.SourceRunID, row.Key.GenerationID, string(row.Key.Keyspace), string(row.Phase), committedAt, updatedAt)
 	}
 
 	query := upsertGraphProjectionPhaseStateBatchPrefix + values.String() + upsertGraphProjectionPhaseStateBatchSuffix
 	if _, err := database.ExecContext(ctx, query, args...); err != nil {
-		return fmt.Errorf("upsert graph projection phase state batch (%d rows): %w", len(batch), err)
+		return fmt.Errorf("upsert graph projection phase state batch (%d rows): %w", len(deduped), err)
 	}
 	return nil
 }

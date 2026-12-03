@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -144,11 +145,7 @@ const (
 // succeeded row was actually transitioned: callers accumulate the transitioned
 // count and emit the per-reason counter after their own commit point, so a
 // rolled-back transaction never counts.
-func (q ReducerQueue) ReopenSucceeded(
-	ctx context.Context,
-	workItemID string,
-	reason telemetry.RequeueReason,
-) (bool, error) {
+func (q ReducerQueue) ReopenSucceeded(ctx context.Context, workItemID string, reason telemetry.RequeueReason) (bool, error) {
 	if err := q.validateDB(); err != nil {
 		return false, err
 	}
@@ -158,17 +155,19 @@ func (q ReducerQueue) ReopenSucceeded(
 	if err := reason.Validate(); err != nil {
 		return false, fmt.Errorf("reopen succeeded reducer work: %w", err)
 	}
-
 	result, err := q.database.ExecContext(ctx, reopenSucceededReducerWork(reason), q.now(), workItemID)
 	if err != nil {
 		return false, fmt.Errorf("reopen succeeded reducer work: %w", err)
 	}
-
 	rowsAffected, err := result.RowsAffected()
 	if err != nil {
 		return false, fmt.Errorf("reopen succeeded reducer work: rows affected: %w", err)
 	}
-
+	if rowsAffected > 0 {
+		if err := wake.NotifyReducerDomains(ctx, q.database); err != nil {
+			return false, fmt.Errorf("notify reopened reducer work: %w", err)
+		}
+	}
 	return rowsAffected > 0, nil
 }
 
@@ -178,13 +177,7 @@ func (q ReducerQueue) ReopenSucceeded(
 // vocabulary. The returned boolean reports whether any succeeded row was
 // actually transitioned; callers emit the per-reason counter after their own
 // commit point.
-func (q ReducerQueue) ReplayDomain(
-	ctx context.Context,
-	scopeID string,
-	generationID string,
-	domain reducercontract.Domain,
-	reason telemetry.RequeueReason,
-) (bool, error) {
+func (q ReducerQueue) ReplayDomain(ctx context.Context, scopeID, generationID string, domain reducercontract.Domain, reason telemetry.RequeueReason) (bool, error) {
 	if err := q.validateDB(); err != nil {
 		return false, err
 	}
@@ -200,24 +193,19 @@ func (q ReducerQueue) ReplayDomain(
 	if err := reason.Validate(); err != nil {
 		return false, fmt.Errorf("replay succeeded reducer domain: %w", err)
 	}
-
-	result, err := q.database.ExecContext(
-		ctx,
-		replaySucceededReducerDomain(reason),
-		q.now(),
-		scopeID,
-		generationID,
-		string(domain),
-	)
+	result, err := q.database.ExecContext(ctx, replaySucceededReducerDomain(reason), q.now(), scopeID, generationID, string(domain))
 	if err != nil {
 		return false, fmt.Errorf("replay succeeded reducer domain: %w", err)
 	}
-
 	rowsAffected, err := result.RowsAffected()
 	if err != nil {
 		return false, fmt.Errorf("replay succeeded reducer domain: rows affected: %w", err)
 	}
-
+	if rowsAffected > 0 {
+		if err := wake.NotifyReducerDomains(ctx, q.database, string(domain)); err != nil {
+			return false, fmt.Errorf("notify replayed reducer domain: %w", err)
+		}
+	}
 	return rowsAffected > 0, nil
 }
 
@@ -288,6 +276,9 @@ func (q ReducerQueue) ReplayWorkloadMaterializationOutcome(
 		// The statement always runs autocommit here, so writer-level
 		// emission is post-commit by construction.
 		telemetry.RecordReducerRequeue(ctx, q.Instruments, telemetry.RequeueReasonCrossScopeReplay, transitioned.requeues)
+		if transitioned.requeues > 0 {
+			_ = wake.NotifyReducerDomains(ctx, q.database, string(reducer.DomainWorkloadMaterialization))
+		}
 		return reducer.WorkloadMaterializationReplayScheduled, nil
 	}
 	return q.enqueueWorkloadMaterializationReplayTail(ctx, intent, workItemID)
@@ -308,6 +299,7 @@ func (q ReducerQueue) enqueueWorkloadMaterializationReplayTail(
 			fmt.Errorf("schedule workload materialization replay: %w", err)
 	}
 	if inserted > 0 {
+		_ = wake.NotifyReducerDomains(ctx, q.database, string(intent.Domain))
 		return reducer.WorkloadMaterializationReplayScheduled, nil
 	}
 
@@ -453,6 +445,7 @@ func (q ReducerQueue) ReplayCrossplaneSatisfiedByMaterialization(
 		return false, fmt.Errorf("schedule crossplane satisfied-by redrive replay: %w", err)
 	}
 	if inserted > 0 {
+		_ = wake.NotifyReducerDomains(ctx, q.database, string(intent.Domain))
 		return true, nil
 	}
 
@@ -478,5 +471,8 @@ func (q ReducerQueue) scheduleCrossScopeMaterializationReplay(ctx context.Contex
 	// The statement always runs autocommit here, so writer-level emission
 	// is post-commit by construction.
 	telemetry.RecordReducerRequeue(ctx, q.Instruments, telemetry.RequeueReasonCrossScopeReplay, transitioned.requeues)
+	if transitioned.requeues > 0 {
+		_ = wake.NotifyReducerDomains(ctx, q.database)
+	}
 	return transitioned.matched, nil
 }

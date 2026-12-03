@@ -128,6 +128,9 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `ReducerWorkloadCandidateProbe` | `eshu_dp_reducer_workload_candidate_probe_total` |
 | `ReducerExecutions` | `eshu_dp_reducer_executions_total` |
 | `ReducerHeartbeatMissed` | `eshu_dp_reducer_heartbeat_missed_total` |
+| `WorkWakeNotifications` | `eshu_dp_work_wake_notifications_total` (label: closed `stage` = `projector`, `reducer`; #11941) |
+| `WorkWakeReconnects` | `eshu_dp_work_wake_reconnects_total` (label: closed `stage` = `projector`, `reducer`; #11941) |
+| `WorkWakeFallbackPolls` | `eshu_dp_work_wake_fallback_polls_total` (label: closed `stage` = `projector`, `reducer`; #11941) |
 | `SearchIndexMutations` | `eshu_dp_search_index_mutations_total` |
 | `SearchIndexErrors` | `eshu_dp_search_index_errors_total` |
 | `CanonicalWrites` | `eshu_dp_canonical_writes_total` |

@@ -242,8 +242,8 @@ func assertRefinalizeBindsOneGenerationSet(
 	assertStringSliceArg(t, "projector re-enqueue scope ids", enqueue.args[1], wantScopeIDs)
 	assertStringSliceArg(t, "projector re-enqueue generation ids", enqueue.args[2], wantGenerationIDs)
 
-	if len(db.execs) != 8 {
-		t.Fatalf("claim-fence plus rebuild-reset statement count = %d, want 8", len(db.execs))
+	if len(db.execs) != 9 {
+		t.Fatalf("claim-fence plus pg_notify plus rebuild-reset statement count = %d, want 9", len(db.execs))
 	}
 	if !strings.Contains(db.execs[0].query, "set_config('lock_timeout'") {
 		t.Fatalf("first post-drain exec does not set the bounded lock timeout: %s", db.execs[0].query)
@@ -260,6 +260,9 @@ func assertRefinalizeBindsOneGenerationSet(
 	if !strings.Contains(db.execs[2].query, "set_config('lock_timeout'") {
 		t.Fatalf("third post-drain exec does not restore lock_timeout: %s", db.execs[2].query)
 	}
+	if !strings.Contains(db.execs[3].query, "pg_notify") {
+		t.Fatalf("fourth post-drain exec = %q, want pg_notify wake after projector re-enqueue", db.execs[3].query)
+	}
 	wantTargets := []string{
 		"DELETE FROM fact_work_items",
 		"UPDATE shared_projection_intents",
@@ -268,7 +271,7 @@ func assertRefinalizeBindsOneGenerationSet(
 		"UPDATE relationship_generations",
 	}
 	for i, want := range wantTargets {
-		exec := db.execs[i+3]
+		exec := db.execs[i+4]
 		if !strings.Contains(exec.query, want) {
 			t.Fatalf("rebuild-reset statement %d does not target %q: %s", i, want, exec.query)
 		}

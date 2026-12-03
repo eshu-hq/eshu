@@ -172,6 +172,6 @@ FROM ` + source
 // Only $2 (the domain filter) is referenced by the gate; the read-only tail
 // types $1 so the claim's placeholder numbering stays verbatim (42P18).
 func staleGate11234ChainCut() string {
-	return "\nWITH " + reducerClaimReadinessRequirementsCTE() + ",\n" + reducerClaimStaleGateCTEs() +
+	return "\nWITH " + reducerClaimReadinessCTEs() + ",\n" + reducerClaimStaleGateCTEs() +
 		"\nSELECT count(*) FROM stale_reducer_candidates WHERE ($1::timestamptz IS NULL OR $1::timestamptz IS NOT NULL)"
 }

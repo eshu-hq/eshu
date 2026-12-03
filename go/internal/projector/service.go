@@ -107,12 +107,14 @@ type Service struct {
 	HeartbeatInterval time.Duration
 	Wait              func(context.Context, time.Duration) error
 	// Now is the clock the idle backoff reads; nil means time.Now. Tests inject one.
-	Now         func() time.Time
-	Tracer      trace.Tracer           // optional
-	Instruments *telemetry.Instruments // optional
-	Logger      *slog.Logger           // optional
-	Workers     int                    // concurrent worker count; 0 or 1 means sequential
-	SourcePacer SourcePacer            // optional; releases a slowed source's claim before any write (#10882 F8)
+	Now                  func() time.Time
+	Tracer               trace.Tracer           // optional
+	Instruments          *telemetry.Instruments // optional
+	Logger               *slog.Logger           // optional
+	Workers              int                    // concurrent worker count; 0 or 1 means sequential
+	SourcePacer          SourcePacer            // optional; releases a slowed source's claim before any write (#10882 F8)
+	WorkWake             WorkWakeSource         // optional; LISTEN/NOTIFY push-wake (#11941)
+	FallbackPollInterval time.Duration          // optional; 2s–5s safety-net poll when WorkWake != nil
 
 	// Large-generation semaphore: limits how many large repos can be
 	// projected concurrently while letting small/medium repos proceed
@@ -133,10 +135,17 @@ func (s Service) Run(ctx context.Context) error {
 		s.Logger.Info("starting projector", slog.Int("workers", s.Workers))
 	}
 
+	runCtx, stopWake := context.WithCancel(ctx)
+	waitWake := s.startWorkWake(runCtx)
+	defer func() {
+		stopWake()
+		waitWake()
+	}()
+
 	if s.Workers <= 1 {
-		return s.runSequential(ctx)
+		return s.runSequential(runCtx)
 	}
-	return s.runConcurrent(ctx)
+	return s.runConcurrent(runCtx)
 }
 
 // runSequential processes work one at a time. Consecutive empty polls back
@@ -164,7 +173,7 @@ func (s Service) runSequential(ctx context.Context) error {
 		}
 		if !ok {
 			consecutiveEmpty++
-			if err := s.wait(ctx, projectorPollBackoff(s.pollInterval(), consecutiveEmpty)); err != nil {
+			if err := s.waitSequentialIdle(ctx, consecutiveEmpty); err != nil {
 				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 					return nil
 				}
@@ -198,6 +207,7 @@ func (s Service) runConcurrent(ctx context.Context) error {
 	// while any worker is claiming every worker keeps polling at the base interval (#11186).
 	wake := newIdleWake(s.pollInterval(), s.now)
 	activity := newProcessActivity(s.now)
+	s.bridgeWorkWake(ctx, &wg, wake)
 
 	for i := 0; i < s.Workers; i++ {
 		workerID := i
@@ -238,7 +248,7 @@ func (s Service) runConcurrent(ctx context.Context) error {
 					if activity.active() {
 						consecutiveEmpty = 1 // pool is active: poll at the base interval; the sequence restarts when it goes quiet
 					}
-					if err := s.waitIdle(ctx, projectorPollBackoff(s.pollInterval(), consecutiveEmpty), woken); err != nil {
+					if err := s.waitConcurrentIdle(ctx, consecutiveEmpty, woken); err != nil {
 						if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 							return
 						}

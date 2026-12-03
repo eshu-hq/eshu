@@ -48,12 +48,16 @@ import (
 // digests move again for #11916: live_fence_keys drops claim_until > $1,
 // carries work_item_id, and applies work_item_id <> reps.work_item_id in
 // source_heads and candidate (both inside reducerClaimBatchRepresentativeCTEs,
-// which batch and funnel compose; single-claim is untouched).
+// which batch and funnel compose; single-claim is untouched). All three digests
+// (batch, single, and funnel) move for #11941: reducerClaimReadinessRequirementsCTE
+// adds reducer_claim_readiness_domains and reducerClaimReadinessGateForGenerationSQL
+// probes domain_readiness_gates on its covering primary key (scope_id, generation_id,
+// gate_class, gate_unit_id) INCLUDE (ready) AND ready = TRUE.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "230a3a8fc61e919f6842757598798fc4ed549499ffa46a3ea969a65f2c492e32"
-	staleGate11234BaseSingleSHA = "4b7c926924f59c090112d5059b214e0628f83f1d4a30b6d899fe9f854b04667d"
-	staleGate11234BaseFunnelSHA = "d1e00fdce67573df0fbd4ccef1bc76a5c6b568f77a22e6799b38bfe545582703"
+	staleGate11234BaseBatchSHA  = "96947f5171df37bcf70adeb553de9459cb08daca6835448400a151b8471b8054"
+	staleGate11234BaseSingleSHA = "b403ac4a9d914d1616543f276cf2c4f30ad12437e438503feac1755e88b2e362"
+	staleGate11234BaseFunnelSHA = "7ed51aba73b05e47ebb74834dfc55fffbb6fb780714245fc8018d7ad90e56f93"
 )
 
 func staleGate11234Digest(s string) string {
@@ -185,10 +189,25 @@ func staleGate11234CheckBody(pre, gate string) error {
 	if !ok {
 		return fmt.Errorf("base body missing fan-out debt spare anchor")
 	}
-	// Compare the wrapped active-generation + readiness lines (ignoring the extra
-	// indentation introduced by the #11703 OR-wrapper).
-	if strings.Join(staleGate11234TrimmedLines(gWrapped), "\n") != strings.Join(staleGate11234TrimmedLines(pWrapped), "\n") {
-		return fmt.Errorf("wrapped active-generation/readiness predicate differs from base")
+	// Compare the wrapped active-generation guard verbatim against base and
+	// verify the readiness OR-pair matches the shipped domain_readiness_gates
+	// predicate (#11941).
+	const readinessSplit = "AND (\n            NOT EXISTS ("
+	gGenPart, gReadinessPart, okG := strings.Cut(gWrapped, readinessSplit)
+	pGenPart, _, okP := strings.Cut(pWrapped, "AND (\n        NOT EXISTS (")
+	if !okG || !okP {
+		return fmt.Errorf("missing readiness split inside wrapped active-generation guard (gate=%v, pre=%v)", okG, okP)
+	}
+	if strings.Join(staleGate11234TrimmedLines(gGenPart), "\n") != strings.Join(staleGate11234TrimmedLines(pGenPart), "\n") {
+		return fmt.Errorf("wrapped active-generation ordering guard differs from base")
+	}
+	wantReadiness := "(\n            " +
+		reducerClaimReadinessGateSQL("stale", "supersede_readiness_req", "supersede_readiness_phase") +
+		"\n            OR " +
+		reducerClaimReadinessGateForGenerationSQL("stale", "scope.active_generation_id", "supersede_active_readiness_req", "supersede_active_readiness_phase") +
+		"\n          )"
+	if strings.Join(staleGate11234TrimmedLines("(\n            NOT EXISTS ("+gReadinessPart), "\n") != strings.Join(staleGate11234TrimmedLines(wantReadiness), "\n") {
+		return fmt.Errorf("wrapped readiness predicate differs from shipped domain_readiness_gates gate")
 	}
 	// Tail (fan-out debt spare + Crossplane carrier) must remain byte-identical.
 	if gTail != preGenEnd+"\n"+pTail {

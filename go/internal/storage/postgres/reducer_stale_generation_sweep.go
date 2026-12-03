@@ -47,7 +47,7 @@ const DefaultStaleReducerSweepLimit = 500
 // so a stale row whose carrier falls in a later window is spared again,
 // never superseded against an unlocked carrier.
 var supersedeStaleReducerGenerationsQuery = `
-WITH ` + reducerClaimReadinessRequirementsCTE() + `,
+WITH ` + reducerClaimReadinessCTEs() + `,
 ` + supersedeInactiveReducerGenerationsCTEsAfter(`
     ORDER BY stale.work_item_id COLLATE "C"
     LIMIT $3

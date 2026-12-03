@@ -324,6 +324,11 @@ tests:
     class: postgres_ci
     reason: "#9227 disposable PostgreSQL proof that a derived source-state upsert replaces its package keys in the same statement and that a failed upsert leaves no orphan keys, and (#9423) that the status read reports a stored fresh row as fresh only inside vulnsource.DefaultFreshnessWindow of its as-of time and never lists a deactivated instance's rows"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/wake/listener_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11941 Stage 1 live PostgreSQL 18 push-wake proof: unpooled LISTEN/NOTIFY wake on commit, silence on rollback, burst coalescing, forced pg_terminate_backend reconnect and immediate reconnect wake, OTel counters, and clean context teardown"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/webhook/actions/contention_live_test.go
     tag: ~
     class: postgres_ci

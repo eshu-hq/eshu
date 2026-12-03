@@ -290,6 +290,10 @@ func createReducerClaimBenchmarkSchema(ctx context.Context, database db.Executor
 	if _, err := database.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
 		return fmt.Errorf("set search_path: %w", err)
 	}
+	return applyReducerClaimBenchmarkSchema(ctx, database)
+}
+
+func applyReducerClaimBenchmarkSchema(ctx context.Context, database db.Executor) error {
 	for _, stmt := range []string{
 		MigrationSQL("ingestion_scopes"),
 		MigrationSQL("scope_generations"),
@@ -319,6 +323,7 @@ func createReducerClaimBenchmarkSchema(ctx context.Context, database db.Executor
 		// c.last_generation_id does not exist` (SQLSTATE 42703).
 		MigrationSQL("vulnerability_nvd_baseline_resume_position"),
 		graphProjectionPhaseStateSchemaSQL,
+		MigrationSQL("domain_readiness_gates"), // #11941: claim readiness gate reads domain_readiness_gates.
 	} {
 		if _, err := database.ExecContext(ctx, stmt); err != nil {
 			return fmt.Errorf("apply benchmark schema: %w", err)
@@ -442,6 +447,7 @@ func analyzeReducerClaimBenchmarkTables(ctx context.Context, database db.Executo
 		"scope_generations",
 		"fact_work_items",
 		"graph_projection_phase_state",
+		"domain_readiness_gates",
 	} {
 		if _, err := database.ExecContext(ctx, "ANALYZE "+tableName); err != nil {
 			return fmt.Errorf("analyze %s: %w", tableName, err)

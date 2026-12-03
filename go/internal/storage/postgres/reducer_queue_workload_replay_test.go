@@ -33,8 +33,8 @@ func TestReducerQueueReplayWorkloadMaterializationDirtiesInFlightWork(t *testing
 	if got, want := len(db.queries), 1; got != want {
 		t.Fatalf("query count = %d, want %d", got, want)
 	}
-	if got := len(db.execs); got != 0 {
-		t.Fatalf("exec count = %d, want 0: a scheduled replay needs no enqueue", got)
+	if got := len(db.execs); got != 1 || !strings.Contains(db.execs[0].query, "pg_notify") {
+		t.Fatalf("execs = %v, want only 1 pg_notify exec (no enqueue INSERT)", db.execs)
 	}
 	query := db.queries[0].query
 	for _, want := range []string{

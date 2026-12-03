@@ -55,22 +55,24 @@ func TestReopenCircuitBreakerParksMassMissPass(t *testing.T) {
 			if err != nil {
 				t.Fatalf("reopen error = %v, want nil", err)
 			}
-			reopens, inserts := 0, 0
+			reopens, inserts, notifies := 0, 0, 0
 			for _, exec := range tx.execs {
-				switch exec.query {
-				case insertMaintenanceReopenOwedQuery:
+				switch {
+				case exec.query == insertMaintenanceReopenOwedQuery:
 					inserts++
 					if got := len(exec.args[1].([]string)); got != 23 {
 						t.Fatalf("owed insert partitions = %d, want 23", got)
 					}
-				case deleteMaintenanceReopenOwedQuery:
+				case exec.query == deleteMaintenanceReopenOwedQuery:
 					t.Fatalf("unexpected owed delete on an empty owed set")
+				case strings.Contains(exec.query, "pg_notify"):
+					notifies++
 				default:
 					reopens++
 				}
 			}
-			if reopens != 25 || inserts != 1 {
-				t.Fatalf("reopen execs = %d, owed inserts = %d, want 25 and 1 (wave admits half the pool, defers the rest durably)", reopens, inserts)
+			if reopens != 25 || inserts != 1 || notifies != 1 {
+				t.Fatalf("reopen execs = %d, owed inserts = %d, notifies = %d, want 25, 1, and 1 coalesced notify", reopens, inserts, notifies)
 			}
 			got := singleReopenSpan(t, recorder)
 			if got.ints["reopened"] != 25 {
@@ -109,8 +111,8 @@ func TestReopenCircuitBreakerLetsSmallPoolsThrough(t *testing.T) {
 	if _, err := store.reopenDeploymentMappingWorkItemsWithSkipSet(context.Background(), tracer, nil, skipped); err != nil {
 		t.Fatalf("reopen error = %v, want nil", err)
 	}
-	if len(tx.execs) != 3 {
-		t.Fatalf("reopen execs = %d, want 3 (small pools bypass the breaker)", len(tx.execs))
+	if reopens, notifies := countReopenAndNotifyExecs(tx.execs); reopens != 3 || notifies != 1 {
+		t.Fatalf("reopen execs = %d, notifies = %d, want 3, 1 (small pools bypass the breaker)", reopens, notifies)
 	}
 	got := singleReopenSpan(t, recorder)
 	if got.ints["reopened"] != 3 {
@@ -139,9 +141,21 @@ func TestReopenCircuitBreakerExemptsStandaloneNilSkipSet(t *testing.T) {
 	if _, err := store.reopenDeploymentMappingWorkItemsWithSkipSet(context.Background(), nil, nil, nil); err != nil {
 		t.Fatalf("reopen error = %v, want nil", err)
 	}
-	if len(tx.execs) != 50 {
-		t.Fatalf("reopen execs = %d, want 50 (nil skip-set reopens unconditionally)", len(tx.execs))
+	if reopens, notifies := countReopenAndNotifyExecs(tx.execs); reopens != 50 || notifies != 1 {
+		t.Fatalf("reopen execs = %d, notifies = %d, want 50, 1 (nil skip-set reopens unconditionally)", reopens, notifies)
 	}
+}
+
+func countReopenAndNotifyExecs(execs []fakeExecCall) (reopens, notifies int) {
+	for _, exec := range execs {
+		switch {
+		case strings.Contains(exec.query, "pg_notify"):
+			notifies++
+		case strings.Contains(exec.query, "UPDATE fact_work_items"):
+			reopens++
+		}
+	}
+	return reopens, notifies
 }
 
 // TestPlanMaintenanceReopenWaveBudget pins the wave boundary: below the

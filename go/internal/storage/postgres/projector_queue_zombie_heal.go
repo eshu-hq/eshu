@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -228,6 +229,9 @@ func (q ProjectorQueue) healZombieActiveGeneration(
 	}
 	if err := rows.Err(); err != nil {
 		return healZombieActiveGenerationResult{outcome: zombieHealOutcomeError}, err
+	}
+	if outcome == zombieHealOutcomeHealed {
+		_ = wake.NotifyProjector(ctx, q.database)
 	}
 	return healZombieActiveGenerationResult{healedGenerationID: healed.String, outcome: outcome}, nil
 }

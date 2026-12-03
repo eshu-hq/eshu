@@ -157,6 +157,7 @@ func openUnpublishedCICDRunPredecessorSchema(
 		MigrationSQL("reducer_work_item_reopened_at"),
 		MigrationSQL("fact_work_items_last_requeue_reason"), // #11615: claim reads last_requeue_reason.
 		graphProjectionPhaseStateSchemaSQL,
+		MigrationSQL("domain_readiness_gates"), // #11941: claim readiness gate reads domain_readiness_gates.
 	} {
 		if _, err := db.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("apply unpublished-predecessor schema: %v", err)

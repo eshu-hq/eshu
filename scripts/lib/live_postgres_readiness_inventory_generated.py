@@ -43,8 +43,9 @@ from live_postgres_readiness_inventory_gen_internal_storage_postgres_search_inde
 from live_postgres_readiness_inventory_gen_internal_storage_postgres_status_summary import TABLE as _TABLE_35
 from live_postgres_readiness_inventory_gen_internal_storage_postgres_tfstate import TABLE as _TABLE_36
 from live_postgres_readiness_inventory_gen_internal_storage_postgres_vulnerability import TABLE as _TABLE_37
-from live_postgres_readiness_inventory_gen_internal_storage_postgres_webhook import TABLE as _TABLE_38
-from live_postgres_readiness_inventory_gen_internal_storage_postgres_webhook_actions import TABLE as _TABLE_39
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_wake import TABLE as _TABLE_38
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_webhook import TABLE as _TABLE_39
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_webhook_actions import TABLE as _TABLE_40
 
 
 PACKAGES = {}
@@ -89,6 +90,7 @@ for _table in (
     _TABLE_37,
     _TABLE_38,
     _TABLE_39,
+    _TABLE_40,
 ):
     for _package, _files in _table.items():
         PACKAGES.setdefault(_package, {}).update(_files)

@@ -106,16 +106,22 @@ func TestMaintenanceReopenOwedPartitionReopensWhileSkipSetMember(t *testing.T) {
 	}
 	var reopened []string
 	var deleted []string
+	notifies := 0
 	for _, exec := range tx.execs {
-		switch exec.query {
-		case deleteMaintenanceReopenOwedQuery:
+		switch {
+		case exec.query == deleteMaintenanceReopenOwedQuery:
 			scopes := exec.args[1].([]string)
 			deleted = append(deleted, scopes...)
-		case insertMaintenanceReopenOwedQuery:
+		case exec.query == insertMaintenanceReopenOwedQuery:
 			t.Fatalf("unexpected owed insert: nothing was deferred")
+		case strings.Contains(exec.query, "pg_notify"):
+			notifies++
 		default:
 			reopened = append(reopened, exec.args[1].(string))
 		}
+	}
+	if notifies != 1 {
+		t.Fatalf("pg_notify execs = %d, want 1 coalesced notify", notifies)
 	}
 	if len(reopened) != 1 || reopened[0] != "wi-a" {
 		t.Fatalf("reopened = %v, want [wi-a] (owed beats the memo skip; wi-b stays skipped)", reopened)
@@ -145,8 +151,8 @@ func TestMaintenanceReopenStandaloneNilSkipSetNeverTouchesOwed(t *testing.T) {
 			t.Fatalf("nil skip-set issued owed-set read %q", firstLineOf(query.query))
 		}
 	}
-	if len(tx.execs) != 30 {
-		t.Fatalf("execs = %d, want 30 reopens and no owed write", len(tx.execs))
+	if len(tx.execs) != 31 {
+		t.Fatalf("execs = %d, want 30 reopens + 1 coalesced pg_notify and no owed write", len(tx.execs))
 	}
 }
 

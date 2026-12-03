@@ -137,7 +137,7 @@ func (database *graphProjectionPhaseStateTestDB) ExecContext(_ context.Context, 
 			database.rows[graphProjectionPhaseStateCompositeKey(row)] = row
 		}
 		return sharedIntentResult{}, nil
-	case strings.Contains(query, "CREATE TABLE") || strings.Contains(query, "CREATE INDEX"):
+	case strings.Contains(query, "CREATE TABLE") || strings.Contains(query, "CREATE INDEX") || strings.Contains(query, "pg_notify"):
 		return sharedIntentResult{}, nil
 	default:
 		return nil, fmt.Errorf("unexpected exec query: %s", query)

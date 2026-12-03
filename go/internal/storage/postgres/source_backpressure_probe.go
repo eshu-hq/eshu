@@ -187,7 +187,7 @@ func buildSourceClaimableSignalQuery(bounded bool) string {
 		"  FROM distinct_work_scopes AS ws\n" +
 		scopeJoin + "\n" +
 		sourceClaimableActiveScopesBodySQL + "\n),\n" +
-		reducerClaimReadinessRequirementsCTE() + "\n" +
+		reducerClaimReadinessCTEs() + "\n" +
 		selectHead +
 		sourceClaimableAggregateColumnsSQL + "\n" +
 		sourceClaimableFromSQL +

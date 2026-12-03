@@ -35,8 +35,11 @@ func TestConfigStateDriftRuntimeTriggerEnqueuesOneIntentForActivatedGeneration(t
 		t.Fatalf("TriggerConfigStateDrift() error = %v, want nil", err)
 	}
 
-	if got, want := len(db.execs), 1; got != want {
-		t.Fatalf("exec count = %d, want %d (single batch INSERT)", got, want)
+	if got, want := len(db.execs), 2; got != want {
+		t.Fatalf("exec count = %d, want %d (single batch INSERT + pg_notify)", got, want)
+	}
+	if !strings.Contains(db.execs[1].query, "pg_notify") {
+		t.Fatalf("second exec = %q, want pg_notify wake", db.execs[1].query)
 	}
 	insert := db.execs[0].query
 	if !strings.Contains(insert, "INSERT INTO fact_work_items") {

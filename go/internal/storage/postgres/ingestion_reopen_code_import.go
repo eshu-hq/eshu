@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 
 	"go.opentelemetry.io/otel/trace"
 
@@ -77,6 +78,7 @@ func (s IngestionStore) reopenCodeImportRepoEdgeWorkItemsWithReport(
 	if s.database == nil {
 		return 0, fmt.Errorf("ingestion store db is required")
 	}
+	ctx = wake.WithTxCoalescer(ctx)
 
 	if tracer != nil {
 		var span trace.Span

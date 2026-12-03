@@ -25,7 +25,7 @@ func legacySourceClaimableSignalQuery(bounded bool) string {
 			"  AND " + sourceClaimableAttributedSourceExpr + " = $4\n"
 	}
 	return "WITH " + activeFactWorkItemsPerRowCTE + ",\n" +
-		reducerClaimReadinessRequirementsCTE() + "\n" +
+		reducerClaimReadinessCTEs() + "\n" +
 		selectHead +
 		sourceClaimableAggregateColumnsSQL + "\n" +
 		"FROM active_fact_work_items AS work\n" +

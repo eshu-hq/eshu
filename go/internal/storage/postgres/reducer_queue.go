@@ -16,6 +16,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -289,6 +290,7 @@ func (q ReducerQueue) Enqueue(
 	// admitted through ON CONFLICT (work_item_id) DO NOTHING (issue #5593;
 	// see IntentResult's doc comment in internal/projector/runtime/projection.go).
 	var inserted int64
+	domains := make([]string, 0, len(intents))
 	for i := 0; i < len(intents); i += reducerEnqueueBatchSize {
 		end := i + reducerEnqueueBatchSize
 		if end > len(intents) {
@@ -299,6 +301,14 @@ func (q ReducerQueue) Enqueue(
 			return runtime.IntentResult{}, err
 		}
 		inserted += batchInserted
+	}
+	if inserted > 0 {
+		for _, intent := range intents {
+			domains = append(domains, string(intent.Domain))
+		}
+		if err := wake.NotifyReducerDomains(ctx, q.database, domains...); err != nil {
+			return runtime.IntentResult{}, fmt.Errorf("notify reducer work: %w", err)
+		}
 	}
 
 	return runtime.IntentResult{Count: int(inserted)}, nil

@@ -171,6 +171,8 @@ func (tx *proofDomainTx) ExecContext(ctx context.Context, query string, args ...
 			details:        details,
 		}
 		return proofResult{}, nil
+	case strings.Contains(query, "pg_notify"):
+		return proofResult{}, nil
 	default:
 		return nil, fmt.Errorf("unexpected tx exec query: %s", query)
 	}

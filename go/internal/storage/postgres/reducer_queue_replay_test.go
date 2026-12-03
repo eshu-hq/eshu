@@ -37,8 +37,11 @@ func TestReducerQueueReopenSucceededResetsSucceededWorkItemToPending(t *testing.
 	if !reopened {
 		t.Fatal("ReopenSucceeded() reopened = false, want true")
 	}
-	if got, want := len(db.execs), 1; got != want {
-		t.Fatalf("exec count = %d, want %d", got, want)
+	if got, want := len(db.execs), 2; got != want {
+		t.Fatalf("exec count = %d, want %d (reopen UPDATE + pg_notify)", got, want)
+	}
+	if !strings.Contains(db.execs[1].query, "pg_notify") {
+		t.Fatalf("exec[1] = %q, want pg_notify", db.execs[1].query)
 	}
 
 	query := db.execs[0].query
@@ -124,8 +127,11 @@ func TestReducerQueueReplayDomainReopensSucceededWorkItem(t *testing.T) {
 	if !replayed {
 		t.Fatal("ReplayDomain() replayed = false, want true")
 	}
-	if got, want := len(db.execs), 1; got != want {
-		t.Fatalf("exec count = %d, want %d", got, want)
+	if got, want := len(db.execs), 2; got != want {
+		t.Fatalf("exec count = %d, want %d (replay UPDATE + pg_notify)", got, want)
+	}
+	if !strings.Contains(db.execs[1].query, "pg_notify") {
+		t.Fatalf("exec[1] = %q, want pg_notify", db.execs[1].query)
 	}
 
 	query := db.execs[0].query
@@ -222,8 +228,11 @@ func TestReducerQueueReplayWorkloadMaterializationEnqueuesReplayWhenNoSucceededR
 			t.Fatalf("schedule query missing %q:\n%s", want, scheduleQuery)
 		}
 	}
-	if got, want := len(db.execs), 1; got != want {
-		t.Fatalf("exec count = %d, want %d", got, want)
+	if got, want := len(db.execs), 2; got != want {
+		t.Fatalf("exec count = %d, want %d (enqueue INSERT + pg_notify)", got, want)
+	}
+	if !strings.Contains(db.execs[1].query, "pg_notify") {
+		t.Fatalf("exec[1] = %q, want pg_notify", db.execs[1].query)
 	}
 
 	enqueueQuery := db.execs[0].query
@@ -325,8 +334,14 @@ func TestReducerQueueValidateEnqueueAcceptsZeroLeaseFields(t *testing.T) {
 	if _, err := queue.Enqueue(context.Background(), intents); err != nil {
 		t.Fatalf("Enqueue(intents) error = %v, want nil (zero lease fields should be allowed on enqueue)", err)
 	}
-	if recorder.execCount != 1 {
-		t.Fatalf("expected one INSERT exec, got %d", recorder.execCount)
+	if recorder.execCount != 2 {
+		t.Fatalf("expected 2 execs (INSERT + pg_notify), got %d", recorder.execCount)
+	}
+	if !strings.Contains(recorder.execs[0].query, "INSERT INTO fact_work_items") {
+		t.Fatalf("exec[0] missing INSERT INTO fact_work_items: %q", recorder.execs[0].query)
+	}
+	if !strings.Contains(recorder.execs[1].query, "pg_notify") {
+		t.Fatalf("exec[1] = %q, want pg_notify", recorder.execs[1].query)
 	}
 }
 

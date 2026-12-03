@@ -55,8 +55,8 @@ func TestReducerQueueReplayWorkloadMaterializationForFenceRetriesConcurrentInser
 	if got, want := len(db.queries), 3; got != want {
 		t.Fatalf("query count = %d, want %d (schedule, held-work-item probe, retry)", got, want)
 	}
-	if got := len(db.execs); got != 1 {
-		t.Fatalf("exec count = %d, want 1: only the conflicted enqueue", got)
+	if got := len(db.execs); got != 2 || !strings.Contains(db.execs[1].query, "pg_notify") {
+		t.Fatalf("execs = %v, want 2 (conflicted enqueue INSERT + pg_notify after retry schedule)", db.execs)
 	}
 	for _, want := range []string{"jsonb_set", "cross_scope_replay_required", "<> $3", "AS requeued"} {
 		if !strings.Contains(db.queries[0].query, want) {

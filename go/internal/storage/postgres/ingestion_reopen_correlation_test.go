@@ -56,10 +56,24 @@ func TestReopenSucceededReducerWorkItemsReplaysListedItems(t *testing.T) {
 	if got := db.queries[0].query; got != backfill.ListDeployableUnitReopenCandidatesQuery {
 		t.Fatalf("deployable_unit_correlation list query is not the changed-evidence listing:\n%s", got)
 	}
-	// Two changed non-blank ids => two reopen UPDATEs; the blank id and the
-	// unchanged id are skipped.
-	if got, want := len(db.execs), 2; got != want {
-		t.Fatalf("reopen exec count = %d, want %d (blank and unchanged ids must be skipped)", got, want)
+	// Two changed non-blank ids => two reopen UPDATEs + two pg_notify wakes;
+	// the blank id and the unchanged id are skipped.
+	reopenCount, notifyCount := 0, 0
+	for _, exec := range db.execs {
+		switch {
+		case strings.Contains(exec.query, "UPDATE fact_work_items"):
+			reopenCount++
+		case strings.Contains(exec.query, "pg_notify"):
+			notifyCount++
+		default:
+			t.Fatalf("unexpected reopen exec query: %s", exec.query)
+		}
+	}
+	if got, want := reopenCount, 2; got != want {
+		t.Fatalf("reopen UPDATE count = %d, want %d (blank and unchanged ids must be skipped)", got, want)
+	}
+	if got, want := notifyCount, 2; got != want {
+		t.Fatalf("reopen pg_notify count = %d, want %d", got, want)
 	}
 }
 
@@ -194,8 +208,13 @@ func TestReopenCorrelationDomainLocksInWorkItemIDOrder(t *testing.T) {
 			if gotTransitioned != int64(len(want)) {
 				t.Fatalf("transitioned = %d, want %d", gotTransitioned, len(want))
 			}
-			gotOrder := make([]string, 0, len(db.execs))
+			gotOrder := make([]string, 0, len(want))
+			notifyCount := 0
 			for _, exec := range db.execs {
+				if strings.Contains(exec.query, "pg_notify") {
+					notifyCount++
+					continue
+				}
 				if len(exec.args) < 2 {
 					t.Fatalf("reopen exec args = %v, want [now, workItemID]", exec.args)
 				}
@@ -207,6 +226,9 @@ func TestReopenCorrelationDomainLocksInWorkItemIDOrder(t *testing.T) {
 			}
 			if !reflect.DeepEqual(gotOrder, want) {
 				t.Fatalf("%s reopen UPDATE order = %v, want %v", tc.domain, gotOrder, want)
+			}
+			if notifyCount != len(want) {
+				t.Fatalf("%s pg_notify count = %d, want %d", tc.domain, notifyCount, len(want))
 			}
 		})
 	}

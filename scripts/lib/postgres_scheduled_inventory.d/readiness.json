@@ -13,6 +13,21 @@
       "TestArgoCDManifestScopeIndexLiveProof"
     ]
   },
+  "go/internal/storage/postgres/domain_readiness_gates_contention_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestDomainReadinessGatesMultiWorkerContentionAndConvergenceLive",
+      "TestDomainReadinessGatesProductionClaimExplainLive"
+    ]
+  },
+  "go/internal/storage/postgres/domain_readiness_gates_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestDomainReadinessGatesParityResetBackfillConcurrencyAndExplainLive"
+    ]
+  },
   "go/internal/storage/postgres/generation_retention_lease_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
