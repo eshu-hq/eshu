@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package backfill_test
+package postgres_test
 
 import (
 	"context"
@@ -69,17 +69,17 @@ func checkArgoCDParitySampleCursorPlan(plan string) error {
 
 func proveArgoCDParitySampleCursorPlan(t *testing.T, ctx context.Context, database *sql.DB, conn *sql.Conn) {
 	t.Helper()
-	startPlan := explainBoundsShape(t, ctx, database, backfill.ListArgoCDManifestScopeIndexParitySampleQuery, "", "", 64)
+	startPlan := argoCDExplainBoundsShape(t, ctx, database, backfill.ListArgoCDManifestScopeIndexParitySampleQuery, "", "", 64)
 	t.Logf("EXPLAIN ListArgoCDManifestScopeIndexParitySampleQuery (cursor='', '', limit=64):\n%s", startPlan)
 	if err := checkArgoCDParitySampleCursorPlan(startPlan); err != nil {
 		t.Fatalf("parity sample initial cursor plan invalid: %v", err)
 	}
-	midPlan := explainBoundsShape(t, ctx, database, backfill.ListArgoCDManifestScopeIndexParitySampleQuery, "git-repository-scope:repo-filler-050", "gen-filler-050", 64)
+	midPlan := argoCDExplainBoundsShape(t, ctx, database, backfill.ListArgoCDManifestScopeIndexParitySampleQuery, "git-repository-scope:repo-filler-050", "gen-filler-050", 64)
 	t.Logf("EXPLAIN ListArgoCDManifestScopeIndexParitySampleQuery (mid-cursor, limit=64):\n%s", midPlan)
 	if err := checkArgoCDParitySampleCursorPlan(midPlan); err != nil {
 		t.Fatalf("parity sample mid-cursor plan invalid: %v", err)
 	}
-	assertPreparedPlans(t, ctx, conn, [][3]string{
+	argoCDAssertPreparedPlans(t, ctx, conn, [][3]string{
 		{
 			"ListArgoCDManifestScopeIndexParitySampleQuery",
 			backfill.ListArgoCDManifestScopeIndexParitySampleQuery,
@@ -97,7 +97,7 @@ func seed11942FillerRepos(t *testing.T, ctx context.Context, database *sql.DB, b
 		repoID := fmt.Sprintf("repo-filler-%03d", i)
 		scopeID := scope.GitRepositoryScopePrefix + repoID
 		genID := fmt.Sprintf("gen-filler-%03d", i)
-		seedLiveScopeGen(t, ctx, database, scopeID, "repository", genID, "active", sql.NullString{String: genID, Valid: true}, baseTime)
+		argoCDSeedLiveScopeGen(t, ctx, database, scopeID, "repository", genID, "active", sql.NullString{String: genID, Valid: true}, baseTime)
 		if i < 50 {
 			heavyParts = append(heavyParts, backfill.ScopeGenerationPartition{ScopeID: scopeID, GenerationID: genID})
 			heavyRepoIDs = append(heavyRepoIDs, repoID)
@@ -133,7 +133,7 @@ VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, $5::jsonb)`,
 func proveBackfillNeverClobbersPendingRetryTrue(t *testing.T, ctx context.Context, database *sql.DB, baseTime time.Time) {
 	t.Helper()
 	const scopeID, genID = "git-repository-scope:repo-race-true", "gen-race-true"
-	seedLiveScopeGen(t, ctx, database, scopeID, "repository", genID, "pending", sql.NullString{}, baseTime)
+	argoCDSeedLiveScopeGen(t, ctx, database, scopeID, "repository", genID, "pending", sql.NullString{}, baseTime)
 
 	// 1. Pending retry starts an uncommitted READ COMMITTED transaction and
 	// inserts TRUE into argocd_manifest_scope_index.

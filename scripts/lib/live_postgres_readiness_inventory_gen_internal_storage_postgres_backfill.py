@@ -7,9 +7,6 @@ Do not edit by hand; regenerate with
 
 TABLE = {
     "./internal/storage/postgres/backfill": {
-        "go/internal/storage/postgres/backfill/argocd_scope_index_live_test.go": (
-            "TestArgoCDManifestScopeIndexLiveProof",
-        ),
         "go/internal/storage/postgres/backfill/bounded_pages_live_test.go": (
             "TestBackfillBoundsLiveProof",
         ),

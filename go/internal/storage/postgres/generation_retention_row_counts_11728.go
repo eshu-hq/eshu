@@ -19,7 +19,7 @@ GROUP BY candidate.generation_id
 `
 
 // generationRetentionRowCountsArgoCDScopeIndexArm counts
-// argocd_manifest_scope_index (#11942, migration 405). Its generation_id
+// argocd_manifest_scope_index (#11942, migration 407). Its generation_id
 // foreign key cascades from scope_generations on generation_id alone, so the
 // arm probes argocd_manifest_scope_index_generation_idx directly, matching
 // generationRetentionRowCountsOwedArm.

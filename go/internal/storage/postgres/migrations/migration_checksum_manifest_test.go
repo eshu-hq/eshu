@@ -647,7 +647,7 @@ var migrationShippedChecksums = map[string]string{
 	"406_fact_records_anchor_payload_trgm_fastupdate_off.sql": "ceca9fc776e1776475184b2f3b7d88ccd5ebc8170d70d15d00d0058f5a39b3aa",
 	// #11942: per-(scope_id, generation_id) index of ArgoCD manifest bearing
 	// and generator config presence plus its (generation_id, scope_id) cascade index.
-	"405_argocd_manifest_scope_index.sql": "1655042936572c08774398e957b8da5a554642ada5f174acf278f710f8f85e1f",
+	"407_argocd_manifest_scope_index.sql": "1655042936572c08774398e957b8da5a554642ada5f174acf278f710f8f85e1f",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

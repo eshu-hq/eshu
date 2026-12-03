@@ -6,6 +6,13 @@
       "TestAnchorTrgmFastupdatePendingListStormLiveProof"
     ]
   },
+  "go/internal/storage/postgres/argocd_scope_index_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestArgoCDManifestScopeIndexLiveProof"
+    ]
+  },
   "go/internal/storage/postgres/generation_retention_lease_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
