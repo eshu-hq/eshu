@@ -75,6 +75,15 @@ func TestShouldEmitCompletion(t *testing.T) {
 	if !ShouldEmitCompletion(reducercontract.Result{SubSignals: map[string]float64{CompletionChangedSignal: 1}}) {
 		t.Fatal("a changed verdict must emit")
 	}
+	if ShouldEmitCompletion(reducercontract.Result{Status: reducercontract.ResultStatusSuperseded}) {
+		t.Fatal("a superseded result must not emit")
+	}
+	if ShouldEmitCompletion(reducercontract.Result{
+		Status:     reducercontract.ResultStatusSuperseded,
+		SubSignals: map[string]float64{CompletionChangedSignal: 1},
+	}) {
+		t.Fatal("a superseded result must not emit even with a positive sub-signal")
+	}
 }
 
 func TestCompletionChangedWithKeysSymmetricDiffAndFailOpen(t *testing.T) {

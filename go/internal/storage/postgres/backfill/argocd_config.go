@@ -21,11 +21,14 @@ import (
 // derive from it by appending their own tail, so the three statements cannot
 // drift apart (issue #11460).
 //
-// config_repo_generations AS MATERIALIZED narrows latest_generations to ONLY
-// the target config repositories' active (scope_id, generation_id) partitions
-// before joining fact_records (issue #11830). Because this query reads only
-// fact_kind IN ('content', 'file'), which are emitted exclusively by
-// repository scopes (scope.KindRepository, pinned by
+// candidate_scopes + config_repo_generations AS MATERIALIZED resolve ONLY the
+// target config repositories' active (scope_id, generation_id, fact_kind)
+// partitions via a per-scope LATERAL index lookup on
+// scope_generations_scope_latest_lookup_idx before joining fact_records (issues
+// #11830, #11986), avoiding a corpus-wide DISTINCT ON scan over
+// scope_generations. Because this query reads only fact_kind IN ('content',
+// 'file'), which are emitted exclusively by repository scopes
+// (scope.KindRepository, pinned by
 // TestExcludedNonRelationshipScopeKindsNeverEmitRelationshipFactKinds), Arm 2
 // excludes all non-repository scopes — including cloud account,
 // vulnerability_intelligence, repository_ref, and bootstrap singleton scopes.
@@ -37,37 +40,45 @@ import (
 //     exact equality naturally excludes them.
 //   - Arm 2 covers non-prefixed repository scopes (such as synthetic or legacy
 //     fixtures whose scope_id does not carry scope.GitRepositoryScopePrefix or
-//     whose scope_kind is empty or NULL) by inner-joining ingestion_scopes
-//     (guaranteed present by scope_generations.scope_id's foreign key) filtered
-//     to non-prefixed scope_id and repository, empty, or NULL scope_kind with
-//     zero fact_records reads inside the CTE. The inner join lets Postgres
-//     probe ingestion_scopes_source_idx rather than scanning all scopes, and
-//     the outer fact_records join filters fact.payload->>'repo_id' = ANY($1)
-//     via fact_records_scope_generation_keyset_idx.
-//   - Materializing the small target-partition set keeps both custom and
-//     generic plans driving an indexed Nested Loop over
-//     fact_records_scope_generation_keyset_idx instead of scanning the entire
-//     fact_records corpus on every keyset page.
-const argoCDGeneratorConfigFactSelectBody = LatestGenerationCTE + `,
-config_repo_generations AS MATERIALIZED (
+//     whose scope_kind is empty or NULL) filtered to non-prefixed scope_id and
+//     repository, empty, or NULL scope_kind with zero fact_records reads inside
+//     the CTE.
+//   - Crossing the small resolved partition set with VALUES ('content'), ('file')
+//     inside config_repo_generations AS MATERIALIZED keeps both custom and
+//     generic plans driving bounded per-partition probes against
+//     fact_records_scope_generation_idx with (scope_id, generation_id, fact_kind)
+//     in Index Cond, skipping content_entity and other non-config fact kinds at
+//     the index level.
+const argoCDGeneratorConfigFactSelectBody = `WITH candidate_scopes AS (
     SELECT
-        latest.scope_id,
-        latest.generation_id
-    FROM latest_generations AS latest
+        scope.scope_id,
+        scope.active_generation_id
+    FROM ingestion_scopes AS scope
     JOIN unnest($1::text[]) AS target(repo_id)
-      ON latest.scope_id = '` + scope.GitRepositoryScopePrefix + `' || target.repo_id
-    WHERE latest.generation_id IS NOT NULL
+      ON scope.scope_id = '` + scope.GitRepositoryScopePrefix + `' || target.repo_id
     UNION
     SELECT
-        latest.scope_id,
-        latest.generation_id
-    FROM latest_generations AS latest
-    JOIN ingestion_scopes AS scope
-      ON scope.scope_id = latest.scope_id
-    WHERE latest.generation_id IS NOT NULL
-      AND latest.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
-      AND scope.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
+        scope.scope_id,
+        scope.active_generation_id
+    FROM ingestion_scopes AS scope
+    WHERE scope.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
       AND (scope.scope_kind IN ('` + string(scope.KindRepository) + `', '') OR scope.scope_kind IS NULL)
+),
+config_repo_generations AS MATERIALIZED (
+    SELECT
+        scope.scope_id,
+        COALESCE(scope.active_generation_id, latest_gen.generation_id) AS generation_id,
+        kinds.fact_kind
+    FROM candidate_scopes AS scope
+    JOIN LATERAL (
+        SELECT generation.generation_id
+        FROM scope_generations AS generation
+        WHERE generation.scope_id = scope.scope_id
+        ORDER BY generation.ingested_at DESC, generation.generation_id DESC
+        LIMIT 1
+    ) AS latest_gen ON TRUE
+    CROSS JOIN (VALUES ('content'::text), ('file'::text)) AS kinds(fact_kind)
+    WHERE COALESCE(scope.active_generation_id, latest_gen.generation_id) IS NOT NULL
 )
 SELECT
     fact.fact_id,
@@ -90,8 +101,8 @@ FROM config_repo_generations AS latest
 JOIN fact_records AS fact
   ON fact.scope_id = latest.scope_id
  AND fact.generation_id = latest.generation_id
-WHERE latest.generation_id IS NOT NULL
-  AND fact.fact_kind IN ('content', 'file')
+ AND fact.fact_kind = latest.fact_kind
+WHERE fact.fact_kind IN ('content', 'file')
   AND fact.payload->>'repo_id' = ANY($1)
   AND (
         lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yaml'

@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -276,5 +277,120 @@ func TestReducerConflictBlockageFiltersEligibleByHashedLeaseSet(t *testing.T) {
 	}
 	if strings.Contains(activeWorkSummaryQuery, "lease_keyed") {
 		t.Fatalf("summary query still defines lease_keyed:\n%s", activeWorkSummaryQuery)
+	}
+}
+
+// validateGenerationTransitionsQueryShape guards issue #11992: the status
+// generation-transitions read must filter, order, and LIMIT 5 over
+// scope_generations inside a MATERIALIZED CTE before joining
+// ingestion_scopes, so PostgreSQL runs a bounded top-N heapsort over
+// scope_generations and probes ingestion_scopes only for the five winners.
+func validateGenerationTransitionsQueryShape(query string) error {
+	const cteHeader = "WITH top_generations AS MATERIALIZED ("
+	const outerStart = "\n)\nSELECT generation.scope_id,"
+	if !strings.Contains(query, cteHeader) {
+		return fmt.Errorf("generationTransitionsQuery must materialize top_generations before joining ingestion_scopes")
+	}
+	_, afterHeader, ok := strings.Cut(query, cteHeader)
+	if !ok {
+		return fmt.Errorf("generationTransitionsQuery missing %q", cteHeader)
+	}
+	cteBody, outerBody, ok := strings.Cut(afterHeader, outerStart)
+	if !ok {
+		return fmt.Errorf("generationTransitionsQuery missing outer SELECT after top_generations CTE")
+	}
+	if strings.Contains(cteBody, "ingestion_scopes") {
+		return fmt.Errorf("top_generations CTE must not join ingestion_scopes before LIMIT 5")
+	}
+	for _, want := range []string{
+		"FROM scope_generations AS generation",
+		"WHERE generation.status IN ('active', 'superseded')",
+		"OR generation.activated_at IS NOT NULL",
+		"OR generation.superseded_at IS NOT NULL",
+		"COALESCE(generation.superseded_at, generation.activated_at, generation.ingested_at, generation.observed_at) AS transition_at",
+		"ORDER BY COALESCE(generation.superseded_at, generation.activated_at, generation.ingested_at, generation.observed_at) DESC,",
+	} {
+		if !strings.Contains(cteBody, want) {
+			return fmt.Errorf("top_generations CTE missing %q", want)
+		}
+	}
+	trimmedCTE := strings.TrimSpace(cteBody)
+	if !strings.HasSuffix(trimmedCTE, "\n  LIMIT 5") && !strings.HasSuffix(trimmedCTE, " LIMIT 5") {
+		return fmt.Errorf("top_generations CTE must terminate with exact LIMIT 5")
+	}
+	if strings.Count(trimmedCTE, "LIMIT") != 1 || strings.Contains(trimmedCTE, "OFFSET") {
+		return fmt.Errorf("top_generations CTE must contain exactly one LIMIT 5 and no OFFSET")
+	}
+	if strings.Contains(outerBody, "WHERE") {
+		return fmt.Errorf("outer query must not re-apply WHERE outside top_generations CTE")
+	}
+	if strings.Contains(outerBody, "LIMIT") || strings.Contains(outerBody, "OFFSET") {
+		return fmt.Errorf("outer query must not add LIMIT or OFFSET outside top_generations CTE")
+	}
+	for _, want := range []string{
+		"FROM top_generations AS generation",
+		"JOIN ingestion_scopes AS scope",
+		"ON scope.scope_id = generation.scope_id",
+		"ORDER BY generation.transition_at DESC,",
+	} {
+		if !strings.Contains(outerBody, want) {
+			return fmt.Errorf("outer query missing %q", want)
+		}
+	}
+	return nil
+}
+
+func TestGenerationTransitionsQueryMaterializesTopGenerationsBeforeScopeJoin(t *testing.T) {
+	t.Parallel()
+	if err := validateGenerationTransitionsQueryShape(generationTransitionsQuery); err != nil {
+		t.Fatalf("%v:\n%s", err, generationTransitionsQuery)
+	}
+	mutants := []struct {
+		name  string
+		query string
+	}{
+		{
+			name: "dropped_where_filter",
+			query: strings.Replace(
+				generationTransitionsQuery,
+				"  WHERE generation.status IN ('active', 'superseded')\n     OR generation.activated_at IS NOT NULL\n     OR generation.superseded_at IS NOT NULL\n",
+				"",
+				1,
+			),
+		},
+		{
+			name: "outer_where_filter",
+			query: strings.Replace(
+				generationTransitionsQuery,
+				"ORDER BY generation.transition_at DESC,",
+				"WHERE generation.status IN ('active', 'superseded')\nORDER BY generation.transition_at DESC,",
+				1,
+			),
+		},
+		{
+			name:  "unmaterialized_cte",
+			query: strings.Replace(generationTransitionsQuery, "AS MATERIALIZED (", "AS (", 1),
+		},
+		{
+			name:  "wrong_limit",
+			query: strings.Replace(generationTransitionsQuery, "LIMIT 5", "LIMIT 6", 1),
+		},
+		{
+			name:  "limit_50",
+			query: strings.Replace(generationTransitionsQuery, "LIMIT 5", "LIMIT 50", 1),
+		},
+		{
+			name:  "limit_offset",
+			query: strings.Replace(generationTransitionsQuery, "LIMIT 5", "LIMIT 5 OFFSET 3", 1),
+		},
+		{
+			name:  "outer_limit",
+			query: generationTransitionsQuery + "\nLIMIT 3",
+		},
+	}
+	for _, mutant := range mutants {
+		if err := validateGenerationTransitionsQueryShape(mutant.query); err == nil {
+			t.Fatalf("mutant %s unexpectedly passed shape guard", mutant.name)
+		}
 	}
 }

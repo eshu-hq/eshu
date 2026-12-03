@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 
@@ -202,7 +204,7 @@ func (tx *proofDomainTx) QueryContext(_ context.Context, query string, args ...a
 		// #7819: the proof domain models no claim fence and no concurrent
 		// claimer, so the marker's fence lock always finds its row.
 		return newProofRows([][]any{{int64(0)}}), nil
-	case strings.Contains(query, "WITH latest_generations AS"):
+	case isProofLatestRelationshipFactQuery(query):
 		return newProofRows(proofLatestRelationshipFactRows(tx.state)), nil
 	case strings.Contains(query, "FROM fact_records") && strings.Contains(query, "fact_kind = 'repository'"):
 		return newProofRows(proofRepositoryCatalogRows(tx.state.facts)), nil
@@ -405,3 +407,64 @@ func afterFactCursor(envelope facts.Envelope, cursorObserved time.Time, cursorFa
 }
 
 func (tx *proofDomainTx) Rollback() error { return nil }
+
+// isProofLatestRelationshipFactQuery matches the latest-generation
+// content/file/relationship fact reads served by proofLatestRelationshipFactRows,
+// covering both the #11986 scope-bounded LATERAL statements and any remaining
+// LatestGenerationCTE-based queries. Routing on stable query-structure tokens
+// rather than exact full-text equality avoids silently falling through to the
+// generic FROM fact_records fallback if whitespace or projection formatting shifts.
+func isProofLatestRelationshipFactQuery(query string) bool {
+	if strings.Contains(query, "WITH latest_generations AS") {
+		return true
+	}
+	return strings.Contains(query, "fact_records AS fact") &&
+		strings.Contains(query, "JOIN LATERAL (") &&
+		strings.Contains(query, "latest_gen.generation_id") &&
+		!strings.Contains(query, "fact_kind = 'repository'")
+}
+
+// isFakeTxDefaultLatestGenerationQuery matches the latest-generation read
+// queries that fakeTx answers with an empty row set when no explicit staged
+// response is present.
+func isFakeTxDefaultLatestGenerationQuery(query string) bool {
+	if isProofLatestRelationshipFactQuery(query) {
+		return true
+	}
+	switch query {
+	case backfill.ActiveScopeGenerationPartitionsQuery,
+		backfill.ActiveRepositoryGenerationsQuery,
+		resolveRepoActiveGenerationsQuery,
+		repositoryFreshnessResolveQuery:
+		return true
+	default:
+		return false
+	}
+}
+
+func TestProofLatestRelationshipFactQueryRouting(t *testing.T) {
+	t.Parallel()
+	for name, query := range map[string]string{
+		"anchor_unpaged":  backfill.ListOnboardedRepoScopedRelationshipFactRecordsQuery,
+		"anchor_first":    backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
+		"anchor_cursor":   backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery,
+		"argocd_unpaged":  backfill.ListArgoCDGeneratorConfigFactRecordsQuery,
+		"argocd_first":    backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
+		"argocd_cursor":   backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
+		"whitespace_edit": "\n" + backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery + "  \n",
+	} {
+		if !isProofLatestRelationshipFactQuery(query) {
+			t.Fatalf("%s must route to isProofLatestRelationshipFactQuery", name)
+		}
+	}
+	for name, query := range map[string]string{
+		"repo_resolver":  resolveRepoActiveGenerationsQuery,
+		"repo_freshness": repositoryFreshnessResolveQuery,
+		"generic_fact":   "SELECT fact_id FROM fact_records WHERE scope_id = $1 AND generation_id = $2",
+		"active_repo":    listActiveRepositoryFactsQuery,
+	} {
+		if isProofLatestRelationshipFactQuery(query) {
+			t.Fatalf("%s must not route to isProofLatestRelationshipFactQuery", name)
+		}
+	}
+}

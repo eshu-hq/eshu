@@ -7,11 +7,26 @@
       "TestGenerationRetentionStoreRealPruneBeforeAfterIOLive"
     ]
   },
+  "go/internal/storage/postgres/generation_transitions_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestGenerationTransitionsMatchesLegacyAndUsesTopNHeapsortLive"
+    ]
+  },
   "go/internal/storage/postgres/reducer_queue_aws_cloud_image_readiness_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestReducerQueueAWSCloudImageClaimGateReadinessLive"
+    ]
+  },
+  "go/internal/storage/postgres/supply_chain_impact_file_repo_id_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestFileRepoIDLiveDifferentialAgainstLegacy",
+      "TestFileRepoIDLivePlanGuard"
     ]
   },
   "go/internal/storage/postgres/reducer_queue_cross_scope_readiness_live_test.go": {
@@ -59,6 +74,13 @@
       "TestRepoDependencyDeadLetterHealthyPartitionProbeOverheadAgainstPostgres",
       "TestRepoDependencyDeadLetterIsolationContentionAndRecoveryAgainstPostgres",
       "TestRepoDependencyDeadLetterQueueOutcomesAndExplainAgainstPostgres"
+    ]
+  },
+  "go/internal/storage/postgres/scoped_latest_gen_lateral_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestScopedLatestGenerationLateralLiveProof"
     ]
   }
 }

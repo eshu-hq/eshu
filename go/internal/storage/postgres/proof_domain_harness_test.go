@@ -338,7 +338,7 @@ func (database *proofDomainDB) QueryContext(_ context.Context, query string, arg
 		// (issue #3481 shared cache) instead of the per-commit transaction, so
 		// the outer harness connection must serve the catalog read too.
 		return newProofRows(proofRepositoryCatalogRows(database.state.facts)), nil
-	case strings.Contains(query, "WITH latest_generations AS"):
+	case isProofLatestRelationshipFactQuery(query):
 		// The per-commit backfill load and discovery run on the base
 		// connection outside any long-lived transaction (issue #11460), so
 		// the outer harness connection must serve the anchor-scoped read

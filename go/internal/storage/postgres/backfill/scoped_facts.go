@@ -54,15 +54,15 @@ var ErrRelationshipFactLoadBudgetExceeded = errors.New(
 // keyset pages derive from it by appending their own tail, so the three
 // statements cannot drift apart (issue #11460).
 //
-// Deliberately does NOT filter latest_generations through a materialized
-// scope_kind CTE: migration 360's partial trigram GIN index
-// (fact_records_anchor_payload_trgm_idx, WHERE fact_kind IN ('content', 'file',
-// 'gcp_cloud_relationship')) already excludes vulnerability_intelligence and
-// other non-relationship fact kinds at the index level, whereas introducing a
-// scope-filtered CTE adds buffer overhead on custom plans and causes PostgreSQL
-// to abandon the GIN index under force_generic_plan (issue #11830).
-const anchorScopedRelationshipFactSelectBody = LatestGenerationCTE + `
-SELECT
+// Deliberately drives from fact_records via migration 360's partial trigram
+// GIN index (fact_records_anchor_payload_trgm_idx, WHERE fact_kind IN
+// ('content', 'file', 'gcp_cloud_relationship')) and verifies each matching
+// fact's active generation through a direct ingestion_scopes PK join plus a
+// single-row LATERAL probe on scope_generations_scope_latest_lookup_idx
+// (issues #11830, #11986). That avoids a corpus-wide DISTINCT ON scan over
+// scope_generations while preserving fact_records_anchor_payload_trgm_idx
+// under both force_custom_plan and force_generic_plan.
+const anchorScopedRelationshipFactSelectBody = `SELECT
     fact.fact_id,
     fact.scope_id,
     fact.generation_id,
@@ -80,10 +80,16 @@ SELECT
     fact.is_tombstone,
     fact.payload
 FROM fact_records AS fact
-JOIN latest_generations AS latest
-  ON latest.scope_id = fact.scope_id
- AND latest.generation_id = fact.generation_id
-WHERE latest.generation_id IS NOT NULL
+JOIN ingestion_scopes AS scope
+  ON scope.scope_id = fact.scope_id
+JOIN LATERAL (
+    SELECT generation.generation_id
+    FROM scope_generations AS generation
+    WHERE generation.scope_id = scope.scope_id
+    ORDER BY generation.ingested_at DESC, generation.generation_id DESC
+    LIMIT 1
+) AS latest_gen ON TRUE
+WHERE COALESCE(scope.active_generation_id, latest_gen.generation_id) = fact.generation_id
   AND fact.fact_kind IN ('content', 'file', 'gcp_cloud_relationship')
   AND lower(fact.payload::text) LIKE ANY($1)`
 

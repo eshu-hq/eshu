@@ -36,15 +36,23 @@ func TestLatestGenerationCTEDistinctOnSubqueryBeforeScopesJoin(t *testing.T) {
 }
 
 // TestActiveRepositoryGenerationsQueryPushesScopeKindFilterIntoCTE pins #11918
-// fix 2: the non-relationship scope_kind filter must live inside
-// latest_generations and there must be no redundant second LEFT JOIN on
-// ingestion_scopes outside the CTE.
+// fix 2 + #11986 LATERAL rewrite: latest_generations must drive from
+// ingestion_scopes filtered by scope_kind with a single-row LATERAL lookup and
+// no redundant outer LEFT JOIN on ingestion_scopes.
 func TestActiveRepositoryGenerationsQueryPushesScopeKindFilterIntoCTE(t *testing.T) {
 	t.Parallel()
 
-	if got := strings.Count(ActiveRepositoryGenerationsQuery, "LEFT JOIN ingestion_scopes AS scope"); got != 1 {
-		t.Fatalf("ActiveRepositoryGenerationsQuery has %d LEFT JOIN ingestion_scopes clauses, want 1 (inside latest_generations):\n%s",
+	if got := strings.Count(ActiveRepositoryGenerationsQuery, "FROM ingestion_scopes AS scope"); got != 1 {
+		t.Fatalf("ActiveRepositoryGenerationsQuery has %d FROM ingestion_scopes clauses, want 1 (inside latest_generations):\n%s",
 			got, ActiveRepositoryGenerationsQuery)
+	}
+	if strings.Contains(ActiveRepositoryGenerationsQuery, "LEFT JOIN ingestion_scopes") {
+		t.Fatalf("ActiveRepositoryGenerationsQuery must not have a redundant LEFT JOIN ingestion_scopes:\n%s",
+			ActiveRepositoryGenerationsQuery)
+	}
+	if !strings.Contains(ActiveRepositoryGenerationsQuery, "JOIN LATERAL (") {
+		t.Fatalf("ActiveRepositoryGenerationsQuery must resolve fallback generation via JOIN LATERAL:\n%s",
+			ActiveRepositoryGenerationsQuery)
 	}
 	selectIdx := strings.Index(ActiveRepositoryGenerationsQuery, "SELECT DISTINCT ON (repo_id)")
 	filterIdx := strings.Index(ActiveRepositoryGenerationsQuery, "scope.scope_kind NOT IN (")

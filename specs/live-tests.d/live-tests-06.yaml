@@ -170,6 +170,11 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
+  - file: go/internal/storage/postgres/supply_chain_impact_file_repo_id_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL readiness proof"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/repository_retirements_fence_live_test.go
     tag: ~
     class: scheduled
@@ -202,6 +207,11 @@ tests:
     tag: ~
     class: scheduled
     reason: "#8659 retirement purge scale measurement live proof, untagged and gated by the ESHU_POSTGRES_DSN env Skip; not yet run against a live backend in this lane — promote to blocking with measured timing evidence"
+  - file: go/internal/storage/postgres/scoped_latest_gen_lateral_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL readiness proof"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/ingestion_published_generation_recommit_live_test.go
     tag: ~
     class: dedicated_ci
@@ -284,6 +294,21 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/generation_transitions_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL readiness proof"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/projector_queue_claim_source_filter_concurrency_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL claim proof"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/projector_queue_claim_source_filter_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL claim proof"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/alert_reconciliation_keyed_live_test.go
     tag: ~
     class: scheduled
@@ -292,3 +317,8 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip (ESHU_SECURITY_ALERT_KEYED_PROOF_DSN); unmeasured cost — promote to blocking with timing evidence
+  - file: go/internal/storage/postgres/cross_scope_completion_superseded_null_hash_11987_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL fanout proof"
+    runner: postgres-scheduled

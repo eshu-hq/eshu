@@ -95,13 +95,18 @@ func WithSupportChangedSignal(signals map[string]float64, changed bool) map[stri
 }
 
 // ShouldEmitIdentityCompletion decides whether an identity ACK emits a
-// cross-scope completion event. Unlike the value-flow refresh gate
-// (affected.ShouldEmitRefresh), CanonicalWrites is deliberately not
-// consulted: the identity handler republishes the scope's complete support
-// set on every run, so a positive write count cannot tell a changed set
-// from a byte-identical replay — only the previous-last_set_id comparison
-// the writer reports through SupportChangedSignal can.
+// cross-scope completion event. A superseded short-circuit wrote zero supports
+// and never emits (the superseding generation owns completion emission, #11987).
+// Unlike the value-flow refresh gate (affected.ShouldEmitRefresh),
+// CanonicalWrites is deliberately not consulted: the identity handler
+// republishes the scope's complete support set on every run, so a positive
+// write count cannot tell a changed set from a byte-identical replay — only
+// the previous-last_set_id comparison the writer reports through
+// SupportChangedSignal can.
 func ShouldEmitIdentityCompletion(result reducercontract.Result) bool {
+	if result.Status == reducercontract.ResultStatusSuperseded {
+		return false
+	}
 	changed, ok := result.SubSignals[SupportChangedSignal]
 	if !ok {
 		return true

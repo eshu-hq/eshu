@@ -148,7 +148,7 @@ func TestProjectorClaimMarkedGuardPlanShapeAtScale(t *testing.T) {
 		 SELECT 'projector_scale-'||i||'_g0','scale-'||i,'scale-'||i||'-g0','projector','source_local','pending',0, now()-interval '3 hours','{}'::jsonb, now()-interval '3 hours', now()-interval '3 hours' FROM generate_series(1,200) i`,
 		`UPDATE scope_generations SET projection_write_started_at = now() - interval '1 hour' WHERE generation_id = 'scale-1-g0'`,
 		`UPDATE fact_work_items SET status = 'retrying', visible_at = now() + interval '1 hour', next_attempt_at = now() + interval '1 hour' WHERE work_item_id = 'projector_scale-1_g0'`,
-		`VACUUM ANALYZE fact_work_items`, `ANALYZE scope_generations`, `ANALYZE ingestion_scopes`,
+		`VACUUM ANALYZE fact_work_items`, `ANALYZE scope_generations`, `ANALYZE ingestion_scopes`, `ANALYZE projector_scope_claim_fences`,
 	} {
 		if _, err := database.Exec(stmt); err != nil {
 			t.Fatalf("scale seed: %v", err)

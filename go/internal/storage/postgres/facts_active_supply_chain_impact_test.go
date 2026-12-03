@@ -48,9 +48,26 @@ func TestListActiveSupplyChainImpactFactsQueryIsPackageBoundedAndPaged(t *testin
 
 	var kinds []string
 	for _, branch := range factimpact.Branches() {
-		for _, want := range []string{supplyChainImpactActiveJoin, "fact.is_tombstone = FALSE", "WITH candidate AS MATERIALIZED (", "active AS MATERIALIZED ("} {
-			if !strings.Contains(branch.SQL, want) {
-				t.Fatalf("branch %s missing %q:\n%s", branch.Name, want, branch.SQL)
+		if branch.Name == "file_repo_id" {
+			for _, want := range []string{
+				"WITH RECURSIVE repos(repo_id) AS MATERIALIZED (",
+				"repo_scopes(repo_id, scope_id) AS (",
+				"active_pairs AS MATERIALIZED (",
+				"JOIN scope_generations AS generation",
+				"scope.active_generation_id IS NOT NULL",
+				"generation.status = 'active'",
+				"fact.is_tombstone = FALSE",
+				"fact.generation_id = ap.active_generation_id",
+			} {
+				if !strings.Contains(branch.SQL, want) {
+					t.Fatalf("branch %s missing %q:\n%s", branch.Name, want, branch.SQL)
+				}
+			}
+		} else {
+			for _, want := range []string{supplyChainImpactActiveJoin, "fact.is_tombstone = FALSE", "WITH candidate AS MATERIALIZED (", "active AS MATERIALIZED ("} {
+				if !strings.Contains(branch.SQL, want) {
+					t.Fatalf("branch %s missing %q:\n%s", branch.Name, want, branch.SQL)
+				}
 			}
 		}
 		for _, kind := range branch.Kinds {
@@ -82,9 +99,23 @@ func TestListActiveSupplyChainImpactFactsQueryIsPackageBoundedAndPaged(t *testin
 func TestListActiveSupplyChainImpactFactsQuerySeparatesCanonicalIdentities(t *testing.T) {
 	t.Parallel()
 
-	for _, forbidden := range []string{"container_image_identity_current_support_facts_for(", "'reducer_container_image_identity'", "UNION ALL"} {
+	for _, forbidden := range []string{"container_image_identity_current_support_facts_for(", "'reducer_container_image_identity'"} {
 		if strings.Contains(supplyChainImpactCatalogSQL(), forbidden) {
 			t.Fatalf("a legacy branch retains mixed identity operation %q", forbidden)
+		}
+	}
+	for _, branch := range factimpact.Branches() {
+		if branch.Name == "file_repo_id" {
+			// file_repo_id uses one UNION ALL inside its recursive loose index scan
+			// CTE (repo_scopes) to walk distinct scope_ids per repo_id (#11990),
+			// never to mix canonical identity facts.
+			if got := strings.Count(branch.SQL, "UNION ALL"); got != 1 {
+				t.Fatalf("branch %s UNION ALL count = %d, want 1 (recursive repo_scopes step only)", branch.Name, got)
+			}
+			continue
+		}
+		if strings.Contains(branch.SQL, "UNION ALL") {
+			t.Fatalf("legacy branch %s retains mixed identity operation \"UNION ALL\"", branch.Name)
 		}
 	}
 	if !strings.Contains(listCurrentContainerImageIdentitySupportFactsQuery, "container_image_identity_current_support_facts_for(") {

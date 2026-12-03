@@ -65,6 +65,7 @@ workflows:
   - go/internal/storage/postgres/cross_scope_completion_index_lifecycle_postgres_live_test.go
   - go/internal/storage/postgres/cross_scope_completion_postgres_live_test.go
   - go/internal/storage/postgres/cross_scope_completion_snapshot_postgres_live_test.go
+  - go/internal/storage/postgres/cross_scope_completion_superseded_null_hash_11987_live_test.go
   - go/internal/storage/postgres/cross_scope_completion_upgrade_postgres_live_test.go
   - go/internal/storage/postgres/cross_scope_completion_workflow_image_postgres_live_test.go
   - go/internal/storage/postgres/crossplane/ledger_live_test.go
@@ -108,6 +109,7 @@ workflows:
   - go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-scale.py
   - go/internal/storage/postgres/generation_projected_commit_live_test.go
   - go/internal/storage/postgres/generation_retention_lease_live_test.go
+  - go/internal/storage/postgres/generation_transitions_live_test.go
   - go/internal/storage/postgres/infra/inventory/backfill_live_test.go
   - go/internal/storage/postgres/infra/inventory/backfill_replicas_live_test.go
   - go/internal/storage/postgres/infra/inventory/background_live_test.go
@@ -144,6 +146,8 @@ workflows:
   - go/internal/storage/postgres/projector_queue_claim_scope_chain_live_test.go
   - go/internal/storage/postgres/projector_queue_claim_scope_fence_live_test.go
   - go/internal/storage/postgres/projector_queue_claim_sorted_lock_live_test.go
+  - go/internal/storage/postgres/projector_queue_claim_source_filter_concurrency_live_test.go
+  - go/internal/storage/postgres/projector_queue_claim_source_filter_live_test.go
   - go/internal/storage/postgres/projector_queue_claim_superseded_generation_live_test.go
   - go/internal/storage/postgres/projector_queue_delta_baseline_edge_live_test.go
   - go/internal/storage/postgres/projector_queue_delta_baseline_live_test.go
@@ -169,6 +173,7 @@ workflows:
   - go/internal/storage/postgres/repo_dependency_dead_letter_isolation_live_test.go
   - go/internal/storage/postgres/schema*.go
   - go/internal/storage/postgres/scope/completion/quiescence_live_test.go
+  - go/internal/storage/postgres/scoped_latest_gen_lateral_live_test.go
   - go/internal/storage/postgres/secret/lines/batch_bytes_live_test.go
   - go/internal/storage/postgres/secret/lines/bulk_load_lock_live_test.go
   - go/internal/storage/postgres/secret/lines/contention_live_test.go
@@ -181,6 +186,7 @@ workflows:
   - go/internal/storage/postgres/secret/lines/repair_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_fidelity_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_live_test.go
+  - go/internal/storage/postgres/supply_chain_impact_file_repo_id_live_test.go
   - go/internal/storage/postgres/supply_chain_runtime_filter_index_restart_live_test.go
   - go/internal/storage/postgres/testdata/**
   - go/internal/storage/postgres/value_flow_refresh_ack_live_test.go

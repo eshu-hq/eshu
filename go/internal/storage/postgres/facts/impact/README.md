@@ -22,11 +22,17 @@ This package generates the replacement from one table:
 
 1. Resolve `RepositoryIDs` and `FileRepositoryIDs` to active `(scope_id,
    active_generation_id)` pairs (`ScopeResolutionSQL`).
-2. Run every branch whose gating lists are non-empty. Each statement reads
-   `fact_records` through its anchor only (a MATERIALIZED `candidate` CTE),
-   applies the pre-#8880 active-generation join once per distinct pair (a
-   MATERIALIZED `active` CTE), and returns `(fact_id, fact_kind)`. A branch with
-   a `MaxListLength` runs once per chunk of its list.
+2. Run every branch whose gating lists are non-empty. Every anchored statement
+   reads `fact_records` through its anchor only (a MATERIALIZED `candidate`
+   CTE), applies the pre-#8880 active-generation join once per distinct pair (a
+   MATERIALIZED `active` CTE), and returns `(fact_id, fact_kind)`.
+   `file_repo_id` (#11990) is the sole exception: it walks distinct scopes via
+   a recursive loose index scan (`repo_scopes`) over
+   `fact_records_jsts_reachability_repo_file_idx`, resolves each scope's active
+   generation in a MATERIALIZED `active_pairs` CTE, and probes the same index
+   on `(payload->>'repo_id', scope_id, generation_id)` so retained superseded
+   generations are never scanned. A branch with a `MaxListLength` runs once per
+   chunk of its list.
 3. Dedupe the IDs, sort core and suppression IDs by byte order, keep the first
    `cap` suppressions and report truncation past it.
 4. Fetch payloads in 500-ID primary-key pages, then page the canonical

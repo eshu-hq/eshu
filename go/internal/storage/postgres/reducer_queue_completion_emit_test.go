@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -112,5 +113,72 @@ func TestCICDCompletionOwedAttemptQueryShape(t *testing.T) {
 		if !strings.Contains(batchSQL, want) {
 			t.Errorf("ackCICDRunCorrelationReducerWorkBatchQueryWithKeys missing %q", want)
 		}
+	}
+}
+
+func TestCompletionEmitSupersededSuppressedSingleAndMixedBatch(t *testing.T) {
+	t.Parallel()
+
+	superseded := reducercontract.Result{Status: reducercontract.ResultStatusSuperseded}
+	for _, domain := range []reducercontract.Domain{
+		reducer.DomainContainerImageIdentity,
+		reducer.DomainCICDRunCorrelation,
+	} {
+		args := completionEmitArgs(reducercontract.Intent{Domain: domain}, superseded)
+		if len(args) != 5 || args[0] != false {
+			t.Fatalf("completionEmitArgs(%s, superseded) = %v, want emit=false", domain, args)
+		}
+	}
+
+	// Container image identity: superseded-only and mixed batch with bounded emitter.
+	idIntents := []reducercontract.Intent{{IntentID: "sup"}, {IntentID: "emit"}}
+	idResults := map[string]reducercontract.Result{
+		"sup": {Status: reducercontract.ResultStatusSuperseded},
+		"emit": {
+			Status:                reducercontract.ResultStatusSucceeded,
+			SubSignals:            containerimage.WithSupportChangedSignal(nil, true),
+			CrossScopeChangedKeys: reducercontract.BuildCrossScopeChangedKeys([]string{"sha256:a"}, []string{"ghcr.io/org/a:1"}, nil, false),
+		},
+	}
+	idEmitOnlySup := identityCompletionEmitIDs([]reducercontract.Intent{{IntentID: "sup"}}, idResults)
+	if len(idEmitOnlySup) != 0 {
+		t.Fatalf("identityCompletionEmitIDs(superseded-only) = %v, want empty", idEmitOnlySup)
+	}
+	if merged := mergeEmittingChangedKeys(idEmitOnlySup, idResults); merged.Unbounded {
+		t.Fatalf("mergeEmittingChangedKeys(superseded-only) = %+v, want Unbounded=false", merged)
+	}
+	idEmitMixed := identityCompletionEmitIDs(idIntents, idResults)
+	if !reflect.DeepEqual(idEmitMixed, []string{"emit"}) {
+		t.Fatalf("identityCompletionEmitIDs(mixed) = %v, want [emit]", idEmitMixed)
+	}
+	idMergedMixed := mergeEmittingChangedKeys(idEmitMixed, idResults)
+	if idMergedMixed.Unbounded || !reflect.DeepEqual(idMergedMixed.Digests, []string{"sha256:a"}) {
+		t.Fatalf("mergeEmittingChangedKeys(identity mixed) = %+v, want bounded [sha256:a]", idMergedMixed)
+	}
+
+	// CI/CD run correlation: superseded-only and mixed batch with bounded emitter.
+	cicdIntents := []reducercontract.Intent{{IntentID: "sup"}, {IntentID: "emit"}}
+	cicdResults := map[string]reducercontract.Result{
+		"sup": {Status: reducercontract.ResultStatusSuperseded},
+		"emit": {
+			Status:                reducercontract.ResultStatusSucceeded,
+			SubSignals:            map[string]float64{cicdrun.CompletionChangedSignal: 1},
+			CrossScopeChangedKeys: reducercontract.BuildCrossScopeChangedKeys([]string{"sha256:b"}, nil, []string{"org/b"}, false),
+		},
+	}
+	cicdEmitOnlySup := cicdCompletionEmitIDs([]reducercontract.Intent{{IntentID: "sup"}}, cicdResults)
+	if len(cicdEmitOnlySup) != 0 {
+		t.Fatalf("cicdCompletionEmitIDs(superseded-only) = %v, want empty", cicdEmitOnlySup)
+	}
+	if merged := mergeEmittingChangedKeys(cicdEmitOnlySup, cicdResults); merged.Unbounded {
+		t.Fatalf("mergeEmittingChangedKeys(cicd superseded-only) = %+v, want Unbounded=false", merged)
+	}
+	cicdEmitMixed := cicdCompletionEmitIDs(cicdIntents, cicdResults)
+	if !reflect.DeepEqual(cicdEmitMixed, []string{"emit"}) {
+		t.Fatalf("cicdCompletionEmitIDs(mixed) = %v, want [emit]", cicdEmitMixed)
+	}
+	cicdMergedMixed := mergeEmittingChangedKeys(cicdEmitMixed, cicdResults)
+	if cicdMergedMixed.Unbounded || !reflect.DeepEqual(cicdMergedMixed.Digests, []string{"sha256:b"}) {
+		t.Fatalf("mergeEmittingChangedKeys(cicd mixed) = %+v, want bounded [sha256:b]", cicdMergedMixed)
 	}
 }

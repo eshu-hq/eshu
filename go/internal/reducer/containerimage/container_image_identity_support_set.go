@@ -273,14 +273,15 @@ func extractSemanticSupportKeys(
 		reducercontract.NormalizeCrossScopeRepositoryIDs(repos)
 }
 
-// containerImageIdentitySemanticChangedKeys computes the normalized changed
-// (digests, image_refs, repository_ids) across the symmetric difference of
-// prior and next semantic support rows (#11920).
-func containerImageIdentitySemanticChangedKeys(
+// containerImageIdentitySemanticDiff computes the normalized symmetric
+// difference of prior and next semantic support rows (#11920, #11987).
+// It reports ok=false on marshal error, identical=true when both normalized
+// sets are equal, and otherwise the bounded (or over-cap unbounded) diff.
+func containerImageIdentitySemanticDiff(
 	scopeID string,
 	prev []containerImageIdentitySemanticSupport,
 	next []containerImageIdentitySemanticSupport,
-) *reducercontract.CrossScopeChangedKeys {
+) (*reducercontract.CrossScopeChangedKeys, bool, bool) {
 	index := func(rows []containerImageIdentitySemanticSupport) (map[string]containerImageIdentitySemanticSupport, bool) {
 		byKey := make(map[string]containerImageIdentitySemanticSupport, len(rows))
 		for _, row := range rows {
@@ -296,7 +297,7 @@ func containerImageIdentitySemanticChangedKeys(
 	prevByKey, okPrev := index(prev)
 	nextByKey, okNext := index(next)
 	if !okPrev || !okNext {
-		return reducercontract.BuildCrossScopeChangedKeys(nil, nil, nil, true)
+		return nil, false, false
 	}
 	changed := make([]containerImageIdentitySemanticSupport, 0)
 	for key, row := range prevByKey {
@@ -310,14 +311,29 @@ func containerImageIdentitySemanticChangedKeys(
 		}
 	}
 	if len(changed) == 0 {
-		return reducercontract.BuildCrossScopeChangedKeys(nil, nil, nil, true)
+		return nil, true, true
 	}
 	digests, imageRefs, repos := extractSemanticSupportKeys(changed)
 	trimmedScope := strings.ToLower(strings.TrimSpace(scopeID))
 	if strings.HasPrefix(trimmedScope, "repository:") {
 		repos = append(repos, trimmedScope)
 	}
-	return reducercontract.BuildCrossScopeChangedKeys(digests, imageRefs, repos, false)
+	return reducercontract.BuildCrossScopeChangedKeys(digests, imageRefs, repos, false), false, true
+}
+
+// containerImageIdentitySemanticChangedKeys computes the normalized changed
+// (digests, image_refs, repository_ids) across the symmetric difference of
+// prior and next semantic support rows (#11920).
+func containerImageIdentitySemanticChangedKeys(
+	scopeID string,
+	prev []containerImageIdentitySemanticSupport,
+	next []containerImageIdentitySemanticSupport,
+) *reducercontract.CrossScopeChangedKeys {
+	diff, identical, ok := containerImageIdentitySemanticDiff(scopeID, prev, next)
+	if !ok || identical {
+		return reducercontract.BuildCrossScopeChangedKeys(nil, nil, nil, true)
+	}
+	return diff
 }
 
 func containerImageIdentitySupportFromDecision(

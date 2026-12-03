@@ -99,19 +99,33 @@ func LoadAllActiveRepositoryGenerations(
 }
 
 // ActiveRepositoryGenerationsQuery lists the active generation per repository
-// through the shared latestGenerationSelectSQL, excluding non-relationship scope
-// kinds inside the latest_generations CTE itself (issue #11918) so non-relationship
-// scopes (in particular vulnerability_intelligence and repository_ref; issue #11830)
-// are dropped before joining fact_records and without a redundant outer LEFT JOIN
-// on ingestion_scopes.
+// by driving from ingestion_scopes filtered to relationship-eligible scope
+// kinds and probing scope_generations_scope_latest_lookup_idx through a
+// single-row LATERAL lookup inside latest_generations (issues #11830, #11918,
+// #11986). Non-relationship scopes (in particular vulnerability_intelligence
+// and repository_ref) are dropped before probing scope_generations or joining
+// fact_records.
 //
 // Keep the outer "WHERE repo_id <> ”" line verbatim: targeted/sql.go derives
 // activeRepositoryGenerationsForReposQuery by inserting its repo_id filter
 // directly after that marker.
-const ActiveRepositoryGenerationsQuery = "WITH latest_generations AS (\n" +
-	latestGenerationSelectSQL + "\n" +
-	"    WHERE (scope.scope_kind NOT IN (" + excludedNonRelationshipScopeKindsSQL + ") OR scope.scope_kind IS NULL)\n" +
-	")" + `
+const ActiveRepositoryGenerationsQuery = `WITH latest_generations AS (
+    SELECT
+        scope.scope_id,
+        COALESCE(
+            scope.active_generation_id,
+            latest_gen.generation_id
+        ) AS generation_id
+    FROM ingestion_scopes AS scope
+    JOIN LATERAL (
+        SELECT generation.generation_id
+        FROM scope_generations AS generation
+        WHERE generation.scope_id = scope.scope_id
+        ORDER BY generation.ingested_at DESC, generation.generation_id DESC
+        LIMIT 1
+    ) AS latest_gen ON TRUE
+    WHERE (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
+)
 SELECT DISTINCT ON (repo_id)
     repo_id,
     fact.scope_id,

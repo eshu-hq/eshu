@@ -386,7 +386,7 @@ def verify_setup_steps(setup_steps: list[str]) -> None:
 
 
 FRESHNESS_SCALE_PREAMBLE = (
-    "          ESHU_RETENTION_TIMING_MODE=build go test -race -p=1 -count=1 "
+    "          ESHU_RETENTION_TIMING_MODE=build go test -race -count=1 "
     "-timeout=10m ./internal/storage/postgres/freshness/links -run '^TestRetentionTimingP8$'",
     "          docker exec \"${{ job.services.postgres.id }}\" psql -v ON_ERROR_STOP=1 "
     "-U eshu -d postgres -c 'DROP DATABASE IF EXISTS eshu_freshness_scale WITH (FORCE)'",
@@ -487,7 +487,7 @@ def verify_proof_step_exact(
         '          test -z "$proof_status"',
         *(FRESHNESS_SCALE_PREAMBLE if group == "freshness_links_scale" else ()),
         f'          selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group {group})"',
-        f"          go test -json -race -p=1 -count=1 -timeout={timeout} {package_path} "
+        f"          go test -json -race -count=1 -timeout={timeout} {package_path} "
         f'-run "${{selector}}"{arguments} | tee "${{RUNNER_TEMP}}/{group}.jsonl"',
         f'          python3 ../scripts/lib/postgres_scheduled_runner.py --events "${{RUNNER_TEMP}}/{group}.jsonl" --group {group}',
         '          effective_config="$(go env GOFLAGS GOWORK)"',

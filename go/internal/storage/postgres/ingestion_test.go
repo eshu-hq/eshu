@@ -457,7 +457,7 @@ func (f *fakeTx) QueryContext(_ context.Context, query string, args ...any) (db.
 		}
 		return &rows, nil
 	}
-	if strings.Contains(query, "WITH latest_generations AS") {
+	if isFakeTxDefaultLatestGenerationQuery(query) {
 		return &queueFakeRows{}, nil
 	}
 	if strings.Contains(query, "FROM fact_records") && strings.Contains(query, "fact_kind = 'repository'") {

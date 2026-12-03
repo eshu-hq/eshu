@@ -55,7 +55,34 @@ WHERE status IN ('pending', 'active')
 ORDER BY GREATEST(observed_at, ingested_at, COALESCE(activated_at, observed_at)) DESC
 LIMIT 1
 `
+	// generationTransitionsQuery selects the five most recent generation
+	// transitions inside a MATERIALIZED CTE over scope_generations before
+	// joining ingestion_scopes (#11992). Because scope_generations.scope_id
+	// carries a NOT NULL foreign key to ingestion_scopes(scope_id) (PK), every
+	// row in top_generations matches exactly one scope row, so bounding to 5
+	// rows before the join preserves output semantics while keeping the sort a
+	// bounded top-N heapsort over scope_generations and probing
+	// ingestion_scopes only for the five winners.
 	generationTransitionsQuery = `
+WITH top_generations AS MATERIALIZED (
+  SELECT generation.scope_id,
+         generation.generation_id,
+         generation.status,
+         generation.trigger_kind,
+         generation.freshness_hint,
+         generation.observed_at,
+         generation.activated_at,
+         generation.superseded_at,
+         COALESCE(generation.superseded_at, generation.activated_at, generation.ingested_at, generation.observed_at) AS transition_at
+  FROM scope_generations AS generation
+  WHERE generation.status IN ('active', 'superseded')
+     OR generation.activated_at IS NOT NULL
+     OR generation.superseded_at IS NOT NULL
+  ORDER BY COALESCE(generation.superseded_at, generation.activated_at, generation.ingested_at, generation.observed_at) DESC,
+           generation.scope_id ASC,
+           generation.generation_id ASC
+  LIMIT 5
+)
 SELECT generation.scope_id,
        generation.generation_id,
        generation.status,
@@ -65,16 +92,12 @@ SELECT generation.scope_id,
        generation.activated_at,
        generation.superseded_at,
        COALESCE(scope.active_generation_id, '') AS current_active_generation_id
-FROM scope_generations AS generation
+FROM top_generations AS generation
 JOIN ingestion_scopes AS scope
   ON scope.scope_id = generation.scope_id
-WHERE generation.status IN ('active', 'superseded')
-   OR generation.activated_at IS NOT NULL
-   OR generation.superseded_at IS NOT NULL
-ORDER BY COALESCE(generation.superseded_at, generation.activated_at, generation.ingested_at, generation.observed_at) DESC,
+ORDER BY generation.transition_at DESC,
          generation.scope_id ASC,
          generation.generation_id ASC
-LIMIT 5
 `
 	// stageCountsSelect counts active work items by stage and status.
 	stageCountsSelect = `SELECT stage, status, COUNT(*) AS count
