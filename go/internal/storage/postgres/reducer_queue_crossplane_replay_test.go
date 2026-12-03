@@ -27,8 +27,11 @@ func TestCrossplaneReplaySchedulesAfterConcurrentInsertConflict(t *testing.T) {
 	if len(database.queries) != 3 {
 		t.Fatalf("query count = %d, want schedule, held-work-item probe, schedule retry", len(database.queries))
 	}
-	if len(database.execs) != 1 {
-		t.Fatalf("exec count = %d, want 1: only the conflicted enqueue", len(database.execs))
+	if len(database.execs) != 2 {
+		t.Fatalf("exec count = %d, want 2: conflicted enqueue + replay pg_notify", len(database.execs))
+	}
+	if !strings.Contains(database.execs[1].query, "pg_notify") {
+		t.Fatalf("second exec = %q, want pg_notify wake after replay schedule", database.execs[1].query)
 	}
 	if database.queries[0].query != database.queries[2].query ||
 		!strings.Contains(database.queries[2].query, "cross_scope_replay_required") {

@@ -305,10 +305,18 @@ func reducerNonCountingFailureClassPredicateSQL(alias string) string {
 func reducerClaimReadinessRequirementsCTE() string {
 	return "reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_source, acceptance_unit_prefix) AS (\n" +
 		reducerClaimReadinessRequirementsSQL() +
-		"\n),\n" +
-		"reducer_claim_readiness_domains(domain, acceptance_unit_source) AS (\n" +
+		"\n)"
+}
+
+func reducerClaimReadinessDomainsCTE() string {
+	return "reducer_claim_readiness_domains(domain, acceptance_unit_source) AS (\n" +
 		reducerClaimReadinessDomainsSQL() +
 		"\n)"
+}
+
+func reducerClaimReadinessCTEs() string {
+	return reducerClaimReadinessRequirementsCTE() + ",\n" +
+		reducerClaimReadinessDomainsCTE()
 }
 
 func reducerClaimReadinessDomainsSQL() string {

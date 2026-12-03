@@ -53,7 +53,7 @@ func legacyReadinessGateSQL(workAlias, generationExpr, reqAlias, phaseAlias stri
 func assertReadinessGateExceptAllZero(t *testing.T, ctx context.Context, db *sql.DB, label string) {
 	t.Helper()
 	query := `
-WITH ` + reducerClaimReadinessRequirementsCTE() + `,
+WITH ` + reducerClaimReadinessCTEs() + `,
 new_ready AS (
     SELECT w.work_item_id
     FROM fact_work_items AS w
@@ -394,7 +394,7 @@ WHERE scope_id = 'scope-main' AND generation_id = 'gen-1'
 		t.Fatalf("analyze: %v", err)
 	}
 	explainQuery := `EXPLAIN (ANALYZE, BUFFERS)
-WITH ` + reducerClaimReadinessRequirementsCTE() + `
+WITH ` + reducerClaimReadinessCTEs() + `
 SELECT w.work_item_id
 FROM fact_work_items AS w
 WHERE w.stage = 'reducer'

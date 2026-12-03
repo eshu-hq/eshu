@@ -443,6 +443,7 @@ func analyzeReducerClaimBenchmarkTables(ctx context.Context, database db.Executo
 		"scope_generations",
 		"fact_work_items",
 		"graph_projection_phase_state",
+		"domain_readiness_gates",
 	} {
 		if _, err := database.ExecContext(ctx, "ANALYZE "+tableName); err != nil {
 			return fmt.Errorf("analyze %s: %w", tableName, err)

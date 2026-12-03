@@ -168,6 +168,97 @@ func TestWorkWakeListenerLiveCommitRollbackReconnectAndTeardown(t *testing.T) {
 	}
 }
 
+func TestWorkWakeListenerLiveMultiChannelReducerDomainsCommitAndRollback(t *testing.T) {
+	dsn := liveWorkWakeDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_DSN to run live PG18 multi-channel push-wake proof")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	laneChannel := ReducerLaneChannel("work_wake_live_proof")
+	laneListener, err := NewWorkWakeListener(ListenerConfig{
+		DSN:      dsn,
+		Stage:    StageReducer,
+		Channels: []string{laneChannel},
+	})
+	if err != nil {
+		t.Fatalf("NewWorkWakeListener(lane): %v", err)
+	}
+	allListener, err := NewWorkWakeListener(ListenerConfig{
+		DSN:      dsn,
+		Stage:    StageReducer,
+		Channels: []string{ChannelReducerAll},
+	})
+	if err != nil {
+		t.Fatalf("NewWorkWakeListener(all): %v", err)
+	}
+
+	lCtx, stopListeners := context.WithCancel(ctx)
+	laneDone := make(chan error, 1)
+	allDone := make(chan error, 1)
+	go func() { laneDone <- laneListener.Run(lCtx) }()
+	go func() { allDone <- allListener.Run(lCtx) }()
+	defer func() {
+		stopListeners()
+		<-laneDone
+		<-allDone
+	}()
+
+	waitForBackendPID(t, ctx, laneListener, 0)
+	waitForBackendPID(t, ctx, allListener, 0)
+
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("sql.Open: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	// Rollback must stay silent on BOTH lane and all listeners.
+	txRB, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("BeginTx rollback: %v", err)
+	}
+	if err := NotifyReducerDomains(WithTxCoalescer(ctx), txRB, "work_wake_live_proof"); err != nil {
+		_ = txRB.Rollback()
+		t.Fatalf("NotifyReducerDomains in rollback tx: %v", err)
+	}
+	if err := txRB.Rollback(); err != nil {
+		t.Fatalf("Rollback: %v", err)
+	}
+	select {
+	case <-laneListener.Wake():
+		t.Fatal("lane listener received wake from rolled-back NotifyReducerDomains")
+	case <-allListener.Wake():
+		t.Fatal("all listener received wake from rolled-back NotifyReducerDomains")
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	// Commit must wake BOTH the domain lane listener and ChannelReducerAll.
+	txCommit, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("BeginTx commit: %v", err)
+	}
+	if err := NotifyReducerDomains(WithTxCoalescer(ctx), txCommit, "work_wake_live_proof"); err != nil {
+		_ = txCommit.Rollback()
+		t.Fatalf("NotifyReducerDomains in commit tx: %v", err)
+	}
+	if err := txCommit.Commit(); err != nil {
+		t.Fatalf("Commit: %v", err)
+	}
+	select {
+	case <-laneListener.Wake():
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for lane listener wake from NotifyReducerDomains commit")
+	}
+	select {
+	case <-allListener.Wake():
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for ChannelReducerAll wake from NotifyReducerDomains commit")
+	}
+}
+
 func waitForBackendPID(t *testing.T, ctx context.Context, l *WorkWakeListener, exclude uint32) uint32 {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)

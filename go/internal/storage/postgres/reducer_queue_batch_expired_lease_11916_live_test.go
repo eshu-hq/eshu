@@ -447,7 +447,7 @@ func TestSupersedeSweepClearsExpiredClaimedAndProtectsLiveLeases11916Live(t *tes
 	db2 := openReducerFairnessClaimerDB(t, ctx, targetDSN)
 	sweepDone := make(chan error, 1)
 	go func() {
-		blockingSweep := "WITH " + reducerClaimReadinessRequirementsCTE() + "," +
+		blockingSweep := "WITH " + reducerClaimReadinessCTEs() + "," +
 			supersedeInactiveReducerGenerationsCTE +
 			"SELECT count(*) FROM superseded_stale_reducer_generations"
 		var n int

@@ -22,7 +22,7 @@ import (
 // census, not production SQL.
 var takeableCensusQuery = `
 WITH ` + activeFactWorkItemsPerRowCTE + `,
-` + reducerClaimReadinessRequirementsCTE() + `,
+` + reducerClaimReadinessCTEs() + `,
 classified AS (
     SELECT COALESCE(NULLIF(BTRIM(work.payload->>'source_system'), ''), NULLIF(BTRIM(scope.source_system), ''), 'unknown') AS source_system,
            EXISTS (SELECT 1 FROM reducer_waiting_items AS wait WHERE wait.work_item_id = work.work_item_id) AS parked,

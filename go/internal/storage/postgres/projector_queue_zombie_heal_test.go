@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,4 +87,44 @@ func TestRecordZombieHealEmitsClosedOutcomes(t *testing.T) {
 			t.Fatalf("outcome %q count = %d, want 1 (all: %v)", outcome, counts[outcome], counts)
 		}
 	}
+}
+
+func TestHealZombieActiveGenerationNotifiesProjectorOnlyWhenHealed(t *testing.T) {
+	t.Parallel()
+
+	t.Run("healed emits pg_notify", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{
+			queryResponses: []queueFakeRows{{rows: [][]any{{sql.NullString{String: "gen-active", Valid: true}, zombieHealOutcomeHealed}}}},
+		}
+		queue := ProjectorQueue{database: db}
+		got, err := queue.healZombieActiveGeneration(context.Background(), "scope-zh", "gen-old", time.Now().UTC())
+		if err != nil {
+			t.Fatalf("healZombieActiveGeneration() error = %v", err)
+		}
+		if got.outcome != zombieHealOutcomeHealed || got.healedGenerationID != "gen-active" {
+			t.Fatalf("got = %+v, want healed gen-active", got)
+		}
+		if len(db.execs) != 1 || !strings.Contains(db.execs[0].query, "pg_notify") {
+			t.Fatalf("execs = %+v, want single pg_notify wake", db.execs)
+		}
+	})
+
+	t.Run("skipped does not emit pg_notify", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{
+			queryResponses: []queueFakeRows{{rows: [][]any{{sql.NullString{}, zombieHealOutcomeSkippedAlreadyOpen}}}},
+		}
+		queue := ProjectorQueue{database: db}
+		got, err := queue.healZombieActiveGeneration(context.Background(), "scope-zh", "gen-old", time.Now().UTC())
+		if err != nil {
+			t.Fatalf("healZombieActiveGeneration() error = %v", err)
+		}
+		if got.outcome != zombieHealOutcomeSkippedAlreadyOpen {
+			t.Fatalf("got = %+v, want skipped_already_open", got)
+		}
+		if len(db.execs) != 0 {
+			t.Fatalf("execs = %+v, want none when heal skipped", db.execs)
+		}
+	})
 }

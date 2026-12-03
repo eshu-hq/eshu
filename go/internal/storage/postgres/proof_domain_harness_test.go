@@ -218,6 +218,8 @@ func (database *proofDomainDB) ExecContext(_ context.Context, query string, args
 		// Report the rows ON CONFLICT DO NOTHING really admitted, like
 		// Postgres, so a coalesced duplicate is a shortfall (#11215).
 		return proofInsertResult{rows: inserted}, nil
+	case strings.Contains(query, "pg_notify"):
+		return proofResult{}, nil
 	default:
 		return nil, fmt.Errorf("unexpected exec query: %s", query)
 	}

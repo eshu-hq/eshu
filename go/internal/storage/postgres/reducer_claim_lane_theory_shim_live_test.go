@@ -64,7 +64,7 @@ func laneTheoryChain(lane *[4]string) (string, bool) {
 // the funnel's tautology so placeholder numbering stays identical to the
 // shipped chain; the LIMIT is a literal so no $8 is needed.
 func laneTheorySelect(chain string) string {
-	return `WITH ` + reducerClaimReadinessRequirementsCTE() + `,
+	return `WITH ` + reducerClaimReadinessCTEs() + `,
 ` + reducerClaimStaleGateCTEs() + `,
 ` + chain + `
 SELECT work_item_id
@@ -79,7 +79,7 @@ LIMIT 32`
 // partition sanity (union of lanes must equal the unlaned set exactly).
 // The timed claim-shape query below keeps its LIMIT; this one must not.
 func laneTheoryIDSetSelect(chain string) string {
-	return `WITH ` + reducerClaimReadinessRequirementsCTE() + `,
+	return `WITH ` + reducerClaimReadinessCTEs() + `,
 ` + reducerClaimStaleGateCTEs() + `,
 ` + chain + `
 SELECT work_item_id
@@ -128,7 +128,7 @@ func TestLaneTheoryDerivedPrefixMatchesProduction(t *testing.T) {
 	if !ok {
 		t.Fatal("unlaned chain derivation failed")
 	}
-	derived := "WITH " + reducerClaimReadinessRequirementsCTE() + ",\n" + reducerClaimStaleGateCTEs() + ",\n" + chain
+	derived := "WITH " + reducerClaimReadinessCTEs() + ",\n" + reducerClaimStaleGateCTEs() + ",\n" + chain
 	if !strings.HasPrefix(claimReducerWorkBatchQuery, "\n"+derived) {
 		t.Fatal("derived candidate prefix is not a byte-prefix of the shipped batch-claim query: shim text diverged from production")
 	}

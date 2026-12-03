@@ -161,8 +161,11 @@ func TestProjectorQueueEnqueueInsertsProjectorStageWork(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Enqueue() error = %v, want nil", err)
 	}
-	if got, want := len(db.execs), 1; got != want {
-		t.Fatalf("exec count = %d, want %d", got, want)
+	if got, want := len(db.execs), 2; got != want {
+		t.Fatalf("exec count = %d, want %d (enqueue + pg_notify)", got, want)
+	}
+	if !strings.Contains(db.execs[1].query, "pg_notify") {
+		t.Fatalf("second exec = %q, want pg_notify wake", db.execs[1].query)
 	}
 	if !strings.Contains(db.execs[0].query, "INSERT INTO fact_work_items") {
 		t.Fatalf("enqueue query = %q, want fact_work_items insert", db.execs[0].query)

@@ -44,7 +44,7 @@ import (
 var reducerClaimBatchFunnelQuery = `
 -- batch_claim_funnel_counts (#10565 box 6): candidates in, representatives
 -- after the fence, and the ordered stage counts drops derive from.
-WITH ` + reducerClaimReadinessRequirementsCTE() + `,
+WITH ` + reducerClaimReadinessCTEs() + `,
 ` + reducerClaimStaleGateCTEs() + `,
 ` + reducerClaimBatchCandidateChainCTEs() + `
 SELECT

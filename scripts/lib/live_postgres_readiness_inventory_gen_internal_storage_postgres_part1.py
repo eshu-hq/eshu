@@ -319,6 +319,10 @@ TABLE = {
         "go/internal/storage/postgres/delta_union_projection_live_test.go": (
             "TestDeltaGenerationProjectsOverUnionBaseLive",
         ),
+        "go/internal/storage/postgres/domain_readiness_gates_contention_live_test.go": (
+            "TestDomainReadinessGatesProductionClaimExplainLive",
+            "TestDomainReadinessGatesMultiWorkerContentionAndConvergenceLive",
+        ),
         "go/internal/storage/postgres/domain_readiness_gates_live_test.go": (
             "TestDomainReadinessGatesParityResetBackfillConcurrencyAndExplainLive",
         ),

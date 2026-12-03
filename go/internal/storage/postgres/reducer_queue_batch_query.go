@@ -295,7 +295,7 @@ func reducerClaimBatchCandidateChainCTEs() string {
 }
 
 var claimReducerWorkBatchQuery = `
-WITH ` + reducerClaimReadinessRequirementsCTE() + `,
+WITH ` + reducerClaimReadinessCTEs() + `,
 ` + reducerClaimStaleGateCTEs() + `,
 ` + reducerClaimBatchCandidateChainCTEs() + `,
 -- #10972: gate-waited generations. A drain gate holds its lane while its last

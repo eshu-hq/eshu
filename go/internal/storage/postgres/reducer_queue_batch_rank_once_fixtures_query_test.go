@@ -15,7 +15,7 @@ package postgres
 // the rewrite selects the identical candidate set, in the identical order, as
 // the correlated-subquery implementation it replaces.
 var oldReducerBatchCandidateSelectQuery = `
-WITH ` + reducerClaimReadinessRequirementsCTE() + `,
+WITH ` + reducerClaimReadinessCTEs() + `,
 ` + supersedeInactiveReducerGenerationsCTE + `,
 reducer_source_inflight AS (
     SELECT

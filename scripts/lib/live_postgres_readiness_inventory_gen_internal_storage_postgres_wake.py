@@ -9,6 +9,7 @@ TABLE = {
     "./internal/storage/postgres/wake": {
         "go/internal/storage/postgres/wake/listener_live_test.go": (
             "TestWorkWakeListenerLiveCommitRollbackReconnectAndTeardown",
+            "TestWorkWakeListenerLiveMultiChannelReducerDomainsCommitAndRollback",
         ),
     },
 }

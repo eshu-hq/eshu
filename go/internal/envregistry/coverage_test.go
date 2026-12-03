@@ -39,6 +39,7 @@ var coreScanFiles = []string{
 	"cmd/eshu-local-api/oidc_login.go",
 	"cmd/ingester/files_group_probe.go",
 	"internal/collector/repo/git/selection_pinned_refs.go",
+	"internal/storage/postgres/wake/channels.go",
 }
 
 var esuVarPattern = regexp.MustCompile(`ESHU_[A-Z0-9_]+`)
