@@ -193,7 +193,7 @@ func (r *CodeHybridRanker) rankDocuments(
 // CodeRankerIdentity names the find_code ranker in a rank-walk basis. A
 // change to the fusion, the embedder, or its dimensions must change it, so a
 // walk started on the old ranker answers 409 instead of mixing two orders.
-var CodeRankerIdentity = fmt.Sprintf("find_code_hybrid/rrf/hash_embedder_%d/v1", searchembed.DefaultDimensions)
+var CodeRankerIdentity = fmt.Sprintf("find_code_hybrid/rrf/hash_embedder_%d/v2", searchembed.DefaultDimensions)
 
 // CodeWindowScorer scores a whole find_code rank-walk window (#7746). The
 // find_code handler ranks a content-lane walk (order=hybrid) only through it;

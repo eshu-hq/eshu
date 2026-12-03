@@ -76,7 +76,7 @@ var lexicalStopwords = map[string]struct{}{
 	"assert": {}, "break": {}, "case": {}, "catch": {}, "continue": {},
 	"debugger": {}, "defer": {}, "delete": {}, "elif": {}, "else": {},
 	"endif": {}, "except": {}, "fallthrough": {}, "finally": {}, "goto": {},
-	"instanceof": {}, "keyof": {}, "lambda": {}, "match": {}, "new": {},
+	"instanceof": {}, "keyof": {}, "match": {}, "new": {},
 	"pass": {}, "raise": {}, "range": {}, "return": {}, "select": {},
 	"sizeof": {}, "super": {}, "switch": {}, "throw": {},
 	"throws": {}, "try": {}, "typeof": {}, "yield": {},

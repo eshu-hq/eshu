@@ -57,7 +57,7 @@ func TestStopwordFilterIsSymmetricAndPreservesDomainTokens(t *testing.T) {
 	preserved := []string{
 		"auth", "token", "id", "sql", "aws", "gcp", "s3", "k8s", "pod", "cve",
 		"api", "config", "shared", "iam", "tls", "jwt", "rds", "eks", "vpc",
-		"2024", "3094", "5432",
+		"lambda", "2024", "3094", "5432",
 	}
 	for _, word := range preserved {
 		qTerms := QueryTerms(word)
