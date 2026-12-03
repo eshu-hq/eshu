@@ -175,6 +175,41 @@ func TestStartRelationshipReferenceKeyBackfillDisabledAndShutdownDrain(t *testin
 	}
 }
 
+func collectRelationshipReferenceKeyBackfillMetrics(t *testing.T, ctx context.Context, reader *sdkmetric.ManualReader) (map[string]int64, int64, int64, bool) {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &rm); err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	got := map[string]int64{}
+	var readyVal, orphansVal int64
+	var sawOrphans bool
+	for _, scope := range rm.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			switch m.Name {
+			case "eshu_dp_relationship_reference_key_backfill_passes_total":
+				for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
+					for _, attr := range dp.Attributes.ToSlice() {
+						if string(attr.Key) == telemetry.MetricDimensionOutcome {
+							got[attr.Value.AsString()] += dp.Value
+						}
+					}
+				}
+			case "eshu_dp_relationship_reference_key_backfill_ready":
+				if pts := m.Data.(metricdata.Gauge[int64]).DataPoints; len(pts) > 0 {
+					readyVal = pts[0].Value
+				}
+			case "eshu_dp_relationship_reference_key_backfill_orphans":
+				if pts := m.Data.(metricdata.Gauge[int64]).DataPoints; len(pts) > 0 {
+					orphansVal = pts[0].Value
+					sawOrphans = true
+				}
+			}
+		}
+	}
+	return got, readyVal, orphansVal, sawOrphans
+}
+
 func TestRelationshipReferenceKeyBackfillPassTelemetry(t *testing.T) {
 	t.Parallel()
 
@@ -193,36 +228,25 @@ func TestRelationshipReferenceKeyBackfillPassTelemetry(t *testing.T) {
 		{ran: false},
 		{ran: true, err: errors.New("db error")},
 		{ran: true, report: postgres.RelationshipReferenceCandidateKeyBackfillReport{Ready: false, Completed: false}},
-		{ran: true, report: postgres.RelationshipReferenceCandidateKeyBackfillReport{Ready: false, Completed: true, OrphansRemaining: 3}},
-		{ran: true, report: postgres.RelationshipReferenceCandidateKeyBackfillReport{Ready: true, Completed: true, OrphansRemaining: 0, MarkedReady: true}},
+		// Reachable Pass 3 verifying state: incomplete pass observing non-zero lingering orphans.
+		{ran: true, report: postgres.RelationshipReferenceCandidateKeyBackfillReport{Ready: false, Completed: false, OrphansRemaining: 3}},
 	} {
 		recordRelationshipReferenceKeyBackfillPass(ctx, inst, pass.ran, pass.report, pass.err, time.Second)
 	}
 
-	var rm metricdata.ResourceMetrics
-	if err := reader.Collect(ctx, &rm); err != nil {
-		t.Fatalf("Collect: %v", err)
+	_, readyMid, orphansMid, sawOrphansMid := collectRelationshipReferenceKeyBackfillMetrics(t, ctx, reader)
+	if !sawOrphansMid || readyMid != 0 || orphansMid != 3 {
+		t.Fatalf("mid-backfill gauges: sawOrphans=%v ready=%d orphans=%d, want true/0/3", sawOrphansMid, readyMid, orphansMid)
 	}
-	got := map[string]int64{}
-	var readyVal, orphansVal int64
-	for _, scope := range rm.ScopeMetrics {
-		for _, m := range scope.Metrics {
-			switch m.Name {
-			case "eshu_dp_relationship_reference_key_backfill_passes_total":
-				for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
-					for _, attr := range dp.Attributes.ToSlice() {
-						if string(attr.Key) == telemetry.MetricDimensionOutcome {
-							got[attr.Value.AsString()] += dp.Value
-						}
-					}
-				}
-			case "eshu_dp_relationship_reference_key_backfill_ready":
-				readyVal = m.Data.(metricdata.Gauge[int64]).DataPoints[0].Value
-			case "eshu_dp_relationship_reference_key_backfill_orphans":
-				orphansVal = m.Data.(metricdata.Gauge[int64]).DataPoints[0].Value
-			}
-		}
-	}
+
+	// Final ready pass stamps ready=1 and resets orphans gauge to 0.
+	recordRelationshipReferenceKeyBackfillPass(
+		ctx, inst, true,
+		postgres.RelationshipReferenceCandidateKeyBackfillReport{Ready: true, Completed: true, OrphansRemaining: 0, MarkedReady: true},
+		nil, time.Second,
+	)
+
+	got, readyVal, orphansVal, sawOrphans := collectRelationshipReferenceKeyBackfillMetrics(t, ctx, reader)
 	for outcome, want := range map[string]int64{
 		telemetry.RelationshipReferenceKeyBackfillOutcomeContended:  1,
 		telemetry.RelationshipReferenceKeyBackfillOutcomeFailed:     1,
@@ -233,7 +257,7 @@ func TestRelationshipReferenceKeyBackfillPassTelemetry(t *testing.T) {
 			t.Errorf("outcome %s = %d, want %d", outcome, got[outcome], want)
 		}
 	}
-	if readyVal != 1 || orphansVal != 0 {
-		t.Errorf("ready=%d orphans=%d, want 1/0", readyVal, orphansVal)
+	if !sawOrphans || readyVal != 1 || orphansVal != 0 {
+		t.Errorf("final gauges: sawOrphans=%v ready=%d orphans=%d, want true/1/0", sawOrphans, readyVal, orphansVal)
 	}
 }

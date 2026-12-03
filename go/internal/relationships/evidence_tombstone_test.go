@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	gcpv1 "github.com/eshu-hq/eshu-sdk/factschema/gcp/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )
 
 func TestDiscoverEvidenceSkipsTombstonedEnvelopesAndContentIndex(t *testing.T) {
@@ -130,5 +132,34 @@ spec:
 	refs := ResolveArgoCDGeneratorConfigRepos([]facts.Envelope{tombstonedAppSet}, catalog)
 	if len(refs) != 0 {
 		t.Fatalf("ResolveArgoCDGeneratorConfigRepos(tombstone) = %+v, want empty", refs)
+	}
+}
+
+func TestDiscoverEvidenceSkipsTombstonedGCPCloudRelationship(t *testing.T) {
+	t.Parallel()
+
+	catalog := []CatalogEntry{
+		{RepoID: "repo-orders", Aliases: []string{"order-gateway"}},
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+	live := emitterGCPRelationshipEnvelope(t, cloud.GCPCloudRelationshipSchemaVersion, gcpv1.Relationship{
+		SourceFullResourceName: "//run.googleapis.com/projects/demo/locations/us-central1/services/order-gateway",
+		TargetFullResourceName: "//secretmanager.googleapis.com/projects/demo/secrets/payments-service",
+		RelationshipType:       "run_service_uses_secret",
+		SourceAssetType:        strptr("run.googleapis.com/Service"),
+		TargetAssetType:        strptr("secretmanager.googleapis.com/Secret"),
+		SupportState:           strptr("supported"),
+	})
+	if got := DiscoverEvidence([]facts.Envelope{live}, catalog); len(got) != 1 || got[0].EvidenceKind != EvidenceKindGCPCloudRelationship {
+		t.Fatalf("live gcp_cloud_relationship = %+v, want 1 gcp_cloud_relationship evidence", got)
+	}
+
+	tombstoned := live
+	tombstoned.IsTombstone = true
+	if got := DiscoverEvidence([]facts.Envelope{tombstoned}, catalog); len(got) != 0 {
+		t.Fatalf("DiscoverEvidence(tombstoned gcp_cloud_relationship) = %+v, want empty", got)
+	}
+	if got, _ := DiscoverEvidenceWithStats([]facts.Envelope{tombstoned}, catalog); len(got) != 0 {
+		t.Fatalf("DiscoverEvidenceWithStats(tombstoned gcp_cloud_relationship) = %+v, want empty", got)
 	}
 }

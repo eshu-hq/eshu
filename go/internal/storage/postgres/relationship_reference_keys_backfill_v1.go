@@ -167,8 +167,7 @@ func RunRelationshipReferenceCandidateKeyBackfillPass(
 		return report, err
 	}
 	if hasV0 {
-		state.Pass1Done = false
-		state.Pass1Cursor = ""
+		state.Reset()
 		return report, nil
 	}
 	if err := MarkRelationshipReferenceCandidateKeysReady(ctx, database); err != nil {
@@ -217,7 +216,7 @@ func runRelationshipReferenceKeyPass1(
 			state.Pass1Done = true
 			return nil
 		}
-		envelopes, err := loadSecurityAlertFactsByIDs(ctx, tx, v0IDs)
+		envelopes, err := loadFactEnvelopesByIDs(ctx, tx, v0IDs, "relationship reference")
 		if err != nil {
 			_ = tx.Rollback()
 			return err
@@ -308,10 +307,8 @@ func runRelationshipReferenceKeyPass2(
 			if *batchesUsed >= batchesPerPass || !time.Now().Before(deadline) {
 				return nil
 			}
-			if state.Pass2ScopeID != "" {
-				if p.ScopeID < state.Pass2ScopeID || (p.ScopeID == state.Pass2ScopeID && p.GenerationID < state.Pass2GenerationID) {
-					continue
-				}
+			if state.Pass2ScopeID != "" && p.ScopeID < state.Pass2ScopeID {
+				continue
 			}
 			if state.Pass2ScopeID != p.ScopeID || state.Pass2GenerationID != p.GenerationID {
 				state.Pass2ScopeID = p.ScopeID

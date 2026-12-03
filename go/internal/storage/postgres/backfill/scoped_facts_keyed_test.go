@@ -6,6 +6,8 @@ package backfill
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func contentFactRowAt(factID, scopeID, generationID, factKind string, at time.Time, payload string) []any {
@@ -128,7 +131,9 @@ func TestLoadAnchorScopedRelationshipFactsEmptyAnchorsSkipsReadinessProbe(t *tes
 }
 
 func TestLoadAnchorScopedRelationshipFactsReadinessProbeErrorFailsOpenToLegacy(t *testing.T) {
-	t.Parallel()
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, nil)
+	})
 
 	catalog := []relationships.CatalogEntry{
 		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api"}},
@@ -150,6 +155,11 @@ func TestLoadAnchorScopedRelationshipFactsReadinessProbeErrorFailsOpenToLegacy(t
 	}
 	if len(loaded) != 1 || loaded[0].FactID != "f-1" {
 		t.Fatalf("loaded = %+v, want [f-1]", loaded)
+	}
+	logged := logs.String()
+	if !strings.Contains(logged, "event_name=relationship_reference_candidate_keys.readiness_probe_failed") ||
+		!strings.Contains(logged, "marker table missing") {
+		t.Fatalf("expected readiness_probe_failed log line, got %q", logged)
 	}
 }
 

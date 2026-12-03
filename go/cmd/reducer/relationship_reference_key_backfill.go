@@ -216,7 +216,7 @@ func recordRelationshipReferenceKeyBackfillPass(
 		outcome = telemetry.RelationshipReferenceKeyBackfillOutcomeIncomplete
 	}
 	electedSucceeded := ran && passErr == nil
-	recordOrphans := electedSucceeded && (report.Completed || report.Ready)
+	recordOrphans := electedSucceeded && (report.Completed || report.Ready || report.OrphansRemaining > 0)
 	instruments.RecordRelationshipReferenceKeyBackfillPass(ctx, outcome, duration, electedSucceeded, report.Ready, report.OrphansRemaining, recordOrphans)
 }
 
