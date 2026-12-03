@@ -487,10 +487,12 @@ import (
 // 417_fact_records_terraform_state_warning_idx.sql (#12029) adds the
 // generation-blind partial index on fact_records (scope_id, observed_at DESC,
 // fact_id DESC) WHERE fact_kind = 'terraform_state_warning', built CONCURRENTLY.
-// Count 440 is 439 plus 1.
+// 418_fact_records_identity_epoch_scope_gen_idx.sql (#12031) adds the covering
+// partial index on (scope_id, generation_id, observed_at) for identity epoch probes.
+// Count 441 is 440 plus 1.
 const (
-	goldenBootstrapDefinitionsDigest = "664304b0d5e7017ec306e9d12a7e5a463a89f808485b962ff410fc0b5a393087"
-	goldenBootstrapDefinitionsCount  = 440
+	goldenBootstrapDefinitionsDigest = "f2252d3228d3bb6fc395072d3c2c699fedc8d9bf7ebb184d7beb81ea016c4f9f"
+	goldenBootstrapDefinitionsCount  = 441
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

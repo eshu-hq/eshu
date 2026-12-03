@@ -179,6 +179,9 @@ TABLE = {
         "go/internal/storage/postgres/identity_epoch_probe_reformulation_live_test.go": (
             "TestIdentityEpochProbeReformulationMatchesOracleLive",
         ),
+        "go/internal/storage/postgres/identity_epoch_scope_gen_index_live_test.go": (
+            "TestIdentityEpochScopeGenIndexPlanAndEquivalenceLive",
+        ),
         "go/internal/storage/postgres/identity_page_plan_live_test.go": (
             "TestIdentityPageQueryPlanRidesOrderedIndexLive",
         ),

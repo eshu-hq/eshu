@@ -269,8 +269,9 @@ func TestIdentityEpochIndexIsCreatedOnceAndNeverDropped(t *testing.T) {
 	t.Parallel()
 
 	const (
-		liveIndex   = "fact_records_identity_epoch_idx_v2"
-		legacyIndex = "fact_records_identity_epoch_idx"
+		liveIndex     = "fact_records_identity_epoch_idx_v2"
+		scopeGenIndex = "fact_records_identity_epoch_scope_gen_idx"
+		legacyIndex   = "fact_records_identity_epoch_idx"
 	)
 	creates, drops := migrationIndexCreateDropCounts()
 	for _, want := range []struct {
@@ -279,6 +280,7 @@ func TestIdentityEpochIndexIsCreatedOnceAndNeverDropped(t *testing.T) {
 		drops   int
 	}{
 		{name: liveIndex, creates: 1, drops: 0},
+		{name: scopeGenIndex, creates: 1, drops: 0},
 		{name: legacyIndex, creates: 0, drops: 1},
 	} {
 		if creates[want.name] != want.creates || drops[want.name] != want.drops {

@@ -5,6 +5,8 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -111,6 +113,172 @@ SET epoch_count = EXCLUDED.epoch_count,
     recorded_at = EXCLUDED.recorded_at
 WHERE container_identity_reopen_epochs.claimed_at <= EXCLUDED.claimed_at
 `
+
+// probeIdentityEpoch returns the epoch probe for the identity fact set.
+// When an LSN-fenced standby reader is configured (and the store is not pinned
+// inside an outer snapshot), the read-only probe is routed through s.lsnReader
+// fenced on the primary's current WAL LSN with transparent primary fallback on
+// standby lag or 40001 recovery conflict (#12031).
+func (s *FactStore) probeIdentityEpoch(ctx context.Context) (identityEpoch, error) {
+	if s.database == nil {
+		return identityEpoch{}, fmt.Errorf("fact store database is required")
+	}
+	if s.lsnReader != nil && !s.impactStaticSnapshot {
+		minLSN, err := resolveCurrentPrimaryWALMinLSN(ctx, s.database)
+		if err != nil {
+			return identityEpoch{}, fmt.Errorf("probe identity epoch: %w", err)
+		}
+		var epoch identityEpoch
+		err = s.lsnReader.ReadAtOrAfterLSN(ctx, minLSN, func(attemptCtx context.Context, queryer db.Queryer) error {
+			epoch = identityEpoch{}
+			probed, probeErr := queryIdentityEpoch(attemptCtx, queryer)
+			if probeErr != nil {
+				return probeErr
+			}
+			epoch = probed
+			return nil
+		})
+		if err != nil {
+			return identityEpoch{}, err
+		}
+		return epoch, nil
+	}
+	return queryIdentityEpoch(ctx, s.database)
+}
+
+func queryIdentityEpoch(ctx context.Context, queryer db.Queryer) (identityEpoch, error) {
+	rows, err := queryer.QueryContext(ctx, probeIdentityEpochQuery)
+	if err != nil {
+		return identityEpoch{}, fmt.Errorf("probe identity epoch: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		return identityEpoch{}, fmt.Errorf("probe identity epoch: no rows returned")
+	}
+	var count int64
+	var maxObservedAt sql.NullTime
+	var fingerprint string
+	if err := rows.Scan(&count, &maxObservedAt, &fingerprint); err != nil {
+		return identityEpoch{}, fmt.Errorf("probe identity epoch scan: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return identityEpoch{}, fmt.Errorf("probe identity epoch rows: %w", err)
+	}
+	// A NULL max on an empty set scans to the zero time (stable across probes).
+	return identityEpoch{count: int(count), maxObservedAt: maxObservedAt.Time, activeFingerprint: fingerprint}, nil
+}
+
+// identityProbeFlight is one in-flight coalesced identity-epoch probe (#12031).
+// Callers with minSeq <= seq share one DB probe on a detached context cancelled
+// only when every active waiter's context ends. probe and err are written
+// before closing done; activeWaiters and cancel are guarded by IdentityEpochCache.mu.
+type identityProbeFlight struct {
+	seq           uint64
+	done          chan struct{}
+	probe         identityEpoch
+	err           error
+	activeWaiters int
+	cancel        context.CancelFunc
+}
+
+// probeEpoch coalesces concurrent in-process epoch probes (#12031) with two
+// hard invariants: (1) caller cancellation is decoupled so one cancelled waiter
+// never aborts the probe for peers, while cancelling all waiters cancels the DB
+// probe context; (2) callers with minSeq (or arriving after c.probeBarrier
+// advanced) never join an older in-flight probe started before the barrier.
+func (c *IdentityEpochCache) probeEpoch(
+	ctx context.Context,
+	store *FactStore,
+	minSeq uint64,
+) (identityEpoch, uint64, error) {
+	if err := ctx.Err(); err != nil {
+		return identityEpoch{}, 0, err
+	}
+	c.mu.Lock()
+	if minSeq < c.probeBarrier {
+		minSeq = c.probeBarrier
+	}
+	pf := c.probeFlight
+	if pf != nil && pf.seq >= minSeq {
+		pf.activeWaiters++
+		c.mu.Unlock()
+	} else {
+		c.probeSeq++
+		if c.probeSeq < minSeq {
+			c.probeSeq = minSeq
+		}
+		probeCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		pf = &identityProbeFlight{
+			seq:           c.probeSeq,
+			done:          make(chan struct{}),
+			activeWaiters: 1,
+			cancel:        cancel,
+		}
+		c.probeFlight = pf
+		c.mu.Unlock()
+		go c.runProbeFlight(probeCtx, store, pf)
+	}
+	select {
+	case <-pf.done:
+		return pf.probe, pf.seq, pf.err
+	case <-ctx.Done():
+		c.mu.Lock()
+		pf.activeWaiters--
+		var cancelFn context.CancelFunc
+		if pf.activeWaiters == 0 {
+			if c.probeFlight == pf {
+				c.probeFlight = nil
+			}
+			cancelFn = pf.cancel
+			pf.cancel = nil
+		}
+		c.mu.Unlock()
+		if cancelFn != nil {
+			cancelFn()
+		}
+		return identityEpoch{}, 0, ctx.Err()
+	}
+}
+
+func (c *IdentityEpochCache) runProbeFlight(ctx context.Context, store *FactStore, pf *identityProbeFlight) {
+	finished := false
+	defer func() {
+		if r := recover(); r != nil {
+			pf.err = fmt.Errorf("identity epoch probe panic: %v", r)
+			c.finishProbe(pf)
+		} else if !finished {
+			pf.err = errors.New("identity epoch probe aborted before it finished")
+			c.finishProbe(pf)
+		}
+	}()
+	probe, err := store.probeIdentityEpoch(ctx)
+	pf.probe, pf.err = probe, err
+	finished = true
+	c.finishProbe(pf)
+}
+
+func (c *IdentityEpochCache) finishProbe(pf *identityProbeFlight) {
+	c.mu.Lock()
+	if c.probeFlight == pf {
+		c.probeFlight = nil
+	}
+	cancelFn := pf.cancel
+	pf.cancel = nil
+	c.mu.Unlock()
+	if cancelFn != nil {
+		cancelFn()
+	}
+	close(pf.done)
+}
+
+func (c *IdentityEpochCache) inFlightProbeWaiters() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.probeFlight == nil {
+		return 0
+	}
+	return c.probeFlight.activeWaiters
+}
 
 // ProbeContainerIdentityEpoch returns the identity epoch the next
 // container_image_identity run would read: the count, max observed_at, and
