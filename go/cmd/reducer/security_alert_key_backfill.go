@@ -19,9 +19,10 @@ import (
 )
 
 const (
-	securityAlertKeyBackfillEnabledEnv        = "ESHU_SECURITY_ALERT_KEY_BACKFILL_ENABLED"
-	securityAlertKeyBackfillFastPollEnv       = "ESHU_SECURITY_ALERT_KEY_BACKFILL_FAST_POLL_INTERVAL"
-	securityAlertKeyBackfillIdlePollEnv       = "ESHU_SECURITY_ALERT_KEY_BACKFILL_IDLE_POLL_INTERVAL"
+	securityAlertKeyBackfillEnabledEnv  = "ESHU_SECURITY_ALERT_KEY_BACKFILL_ENABLED"
+	securityAlertKeyBackfillFastPollEnv = "ESHU_SECURITY_ALERT_KEY_BACKFILL_FAST_POLL_INTERVAL"
+	securityAlertKeyBackfillIdlePollEnv = "ESHU_SECURITY_ALERT_KEY_BACKFILL_IDLE_POLL_INTERVAL"
+	// #nosec G101 -- env var name for per-pass batch limit, not a credential.
 	securityAlertKeyBackfillBatchesPerPassEnv = "ESHU_SECURITY_ALERT_KEY_BACKFILL_BATCHES_PER_PASS"
 	securityAlertKeyBackfillPageSizeEnv       = "ESHU_SECURITY_ALERT_KEY_BACKFILL_PAGE_SIZE"
 
