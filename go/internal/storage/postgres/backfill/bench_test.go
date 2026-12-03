@@ -65,7 +65,7 @@ func (database *latencyBackfillDB) rowsFor(query string, args []any) ([][]any, e
 			return nil, nil
 		}
 		return [][]any{{rows[0][0], "active"}}, nil
-	case query == ListArgoCDBearingPartitionsQuery:
+	case query == LookupArgoCDManifestScopeIndexQuery, query == ListArgoCDBearingPartitionsQuery:
 		return nil, nil
 	default:
 		return nil, fmt.Errorf(

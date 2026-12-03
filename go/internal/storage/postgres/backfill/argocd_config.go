@@ -79,6 +79,13 @@ config_repo_generations AS MATERIALIZED (
     ) AS latest_gen ON TRUE
     CROSS JOIN (VALUES ('content'::text), ('file'::text)) AS kinds(fact_kind)
     WHERE COALESCE(scope.active_generation_id, latest_gen.generation_id) IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1
+        FROM argocd_manifest_scope_index AS scope_idx
+        WHERE scope_idx.scope_id = scope.scope_id
+          AND scope_idx.generation_id = COALESCE(scope.active_generation_id, latest_gen.generation_id)
+          AND NOT scope_idx.has_generator_config
+      )
 )
 SELECT
     fact.fact_id,
@@ -102,8 +109,7 @@ JOIN fact_records AS fact
   ON fact.scope_id = latest.scope_id
  AND fact.generation_id = latest.generation_id
  AND fact.fact_kind = latest.fact_kind
-WHERE fact.fact_kind IN ('content', 'file')
-  AND fact.payload->>'repo_id' = ANY($1)
+WHERE fact.payload->>'repo_id' = ANY($1)
   AND (
         lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yaml'
      OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yml'
@@ -192,6 +198,8 @@ func loadArgoCDGeneratorConfigFactsPaged(
 	ctx, cancel := context.WithTimeout(ctx, anchorScopedOverallTimeout)
 	defer cancel()
 	appName := backfillApplicationName(ctx, backfillApplicationNameFallback)
+	inst := argoCDScopeIndexInstrumentsFromContext(ctx)
+	loadStart := time.Now()
 
 	var loaded []facts.Envelope
 	var cursorSet bool
@@ -227,6 +235,7 @@ func loadArgoCDGeneratorConfigFactsPaged(
 			},
 		)
 		if pageErr != nil {
+			recordArgoCDScopeProbeDuration(ctx, inst, "generator_config", "error", time.Since(loadStart))
 			if ctx.Err() != nil {
 				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 					return nil, backfillTimeoutExceeded(
@@ -244,6 +253,8 @@ func loadArgoCDGeneratorConfigFactsPaged(
 		}
 		loaded = append(loaded, page...)
 		if len(page) < pageSize {
+			recordArgoCDScopeIndexLookup(ctx, inst, "generator_config", "index_hit", int64(len(configRepoIDs)))
+			recordArgoCDScopeProbeDuration(ctx, inst, "generator_config", "success", time.Since(loadStart))
 			return loaded, nil
 		}
 		last := page[len(page)-1]

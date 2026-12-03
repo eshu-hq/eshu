@@ -154,6 +154,8 @@ func (tx *proofDomainTx) ExecContext(ctx context.Context, query string, args ...
 		return proofResult{}, nil
 	case strings.Contains(query, "INSERT INTO security_alert_reconciliation_keys"):
 		return proofResult{}, nil
+	case strings.Contains(query, "INSERT INTO argocd_manifest_scope_index"):
+		return proofResult{}, nil
 	case strings.Contains(query, "INSERT INTO relationship_evidence_facts"):
 		details := parseJSONBytes(args[10])
 		tx.state.evidenceFacts[args[0].(string)] = evidenceRecord{

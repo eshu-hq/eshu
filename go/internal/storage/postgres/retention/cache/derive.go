@@ -68,6 +68,7 @@ var (
 	// Queries.VolatileQuery on every cache-hit or partial-miss CountRows call.
 	volatileTables = []string{
 		"activation_obligations",
+		"argocd_manifest_scope_index",
 		"aws_drift_reopen_fingerprints",
 		"container_identity_reopen_epochs",
 		"deferred_maintenance_reopen_owed",

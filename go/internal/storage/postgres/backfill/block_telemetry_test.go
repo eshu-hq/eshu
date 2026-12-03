@@ -100,7 +100,7 @@ func (d *blockPassDB) answer(query string, args []any) (db.Rows, error) {
 	case query == ListDeferredScopedRelationshipFactRecordsQuery:
 		scopeID, _ := args[2].(string)
 		return &queueFakeRows{rows: d.factsByScope[scopeID]}, nil
-	case query == ListArgoCDBearingPartitionsQuery:
+	case query == LookupArgoCDManifestScopeIndexQuery, query == ListArgoCDBearingPartitionsQuery:
 		time.Sleep(d.argoCDProbeDelay)
 		return &queueFakeRows{}, nil
 	case query == LookupDeferredBackfillPartitionMemosQuery:

@@ -302,6 +302,7 @@ func (s IngestionStore) commitScopeGeneration(
 	currentGenerationRepoObservedAt := make(map[string]time.Time)
 	relationshipStore := NewRelationshipStore(tx)
 	successorObserver := newSuccessorObserver(generation)
+	argoCDIndexObserver := backfill.NewArgoCDManifestScopeObserver()
 	stageStart = time.Now()
 	factStats, err := upsertStreamingFacts(
 		ctx,
@@ -319,6 +320,9 @@ func (s IngestionStore) commitScopeGeneration(
 				}
 			}
 			if err := refreshRelationshipReferenceCandidateKeys(ctx, tx, batch); err != nil {
+				return err
+			}
+			if err := argoCDIndexObserver.Observe(batch); err != nil {
 				return err
 			}
 			nonASCIINames, err := writePackageManifestConsumptionKeys(ctx, tx, batch)
@@ -415,6 +419,9 @@ func (s IngestionStore) commitScopeGeneration(
 	if refused {
 		transactionClosed = true
 		return nil
+	}
+	if err := s.persistArgoCDManifestScopeIndex(ctx, tx, scopeValue, generation, prior, argoCDIndexObserver); err != nil {
+		return err
 	}
 	// Collector-owned state commits with its generation or not at all (#8943).
 	if stateWriter != nil {

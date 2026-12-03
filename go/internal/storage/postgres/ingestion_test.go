@@ -100,7 +100,7 @@ func TestIngestionStoreCommitScopeGenerationPersistsProjectionInput(t *testing.T
 	// The scope upsert likewise runs as a query since #7766 folded the
 	// retirement marker gate into it (WITH gate AS ... RETURNING the gate
 	// state): the gate and the write share one statement snapshot.
-	if got, want := len(commitTx.execs), 8; got != want {
+	if got, want := len(commitTx.execs), 9; got != want {
 		t.Fatalf("exec count = %d, want %d", got, want)
 	}
 	for index, want := range []string{
@@ -111,6 +111,7 @@ func TestIngestionStoreCommitScopeGenerationPersistsProjectionInput(t *testing.T
 		"DELETE FROM package_manifest_consumption_keys",
 		"DELETE FROM package_registry_identity_keys",
 		"DELETE FROM security_alert_reconciliation_keys",
+		"INSERT INTO argocd_manifest_scope_index",
 		"INSERT INTO fact_work_items",
 	} {
 		if !strings.Contains(commitTx.execs[index].query, want) {
@@ -129,7 +130,7 @@ func TestIngestionStoreCommitScopeGenerationPersistsProjectionInput(t *testing.T
 	if !foundGatedScopeUpsert {
 		t.Fatalf("transaction queries = %#v, want the gated scope upsert with the retirement marker CTE", commitTx.queries)
 	}
-	if got, want := commitTx.execs[7].args[3], "source_local"; got != want {
+	if got, want := commitTx.execs[8].args[3], "source_local"; got != want {
 		t.Fatalf("projector domain arg = %v, want %v", got, want)
 	}
 	foundFactRecordsQuery := false
@@ -208,10 +209,10 @@ func TestIngestionStoreCommitScopeGenerationRollsBackOnProjectorEnqueueFailure(t
 	database := &fakeTransactionalDB{
 		tx: &fakeTx{
 			execErrors: map[int]error{
-				// The projector enqueue moved from exec 4 to exec 3
-				// when #7766 folded the retirement marker gate into the
-				// scope upsert (Exec to Query).
-				3: errors.New("insert projector work failed"),
+				// The projector enqueue moved to exec 4 when #11942 added
+				// transactional argocd_manifest_scope_index persistence before
+				// enqueueing projector work.
+				4: errors.New("insert projector work failed"),
 			},
 		},
 	}
@@ -331,7 +332,7 @@ func TestIngestionStoreCommitClaimedScopeGenerationFencesClaimInTransaction(t *t
 	// fact_id), not a plain exec (issue #4444 review, codex P1), so it no
 	// longer appears in db.tx.execs. The scope upsert likewise runs as a
 	// query since #7766 folded the retirement marker gate into it.
-	if got, want := len(database.tx.execs), 9; got != want {
+	if got, want := len(database.tx.execs), 10; got != want {
 		t.Fatalf("exec count = %d, want %d", got, want)
 	}
 	if got := database.tx.execs[0].query; !strings.Contains(got, "WITH candidate AS") || !strings.Contains(got, "workflow_claims") || !strings.Contains(got, "status = 'active'") {
@@ -391,7 +392,9 @@ func (f *fakeTransactionalDB) QueryContext(_ context.Context, query string, args
 		if strings.Contains(query, "FROM fact_records") && strings.Contains(query, "fact_kind = 'repository'") {
 			return &queueFakeRows{}, nil
 		}
-		if query == backfill.ActiveScopeGenerationStateQuery || query == backfill.ListArgoCDBearingPartitionsQuery {
+		if query == backfill.ActiveScopeGenerationStateQuery ||
+			query == backfill.LookupArgoCDManifestScopeIndexQuery ||
+			query == backfill.ListArgoCDBearingPartitionsQuery {
 			return &queueFakeRows{}, nil
 		}
 		return nil, errors.New("unexpected QueryContext on outer db")

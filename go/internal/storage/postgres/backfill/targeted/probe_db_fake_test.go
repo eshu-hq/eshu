@@ -256,6 +256,7 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 		query == q.ServiceCatalogCorrelation,
 		query == backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
 		query == backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
+		query == backfill.LookupArgoCDManifestScopeIndexQuery,
 		query == backfill.ListArgoCDBearingPartitionsQuery,
 		query == backfill.ListUnchangedPartitionsNeedingPublicationQuery:
 		return &probeRows{}, nil

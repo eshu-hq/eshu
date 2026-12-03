@@ -177,7 +177,7 @@ func (s Store) publishChangedDeferredBackfillPartitions(
 		workers = len(split.toPublish)
 	}
 
-	groupCtx, cancel := context.WithCancel(ctx)
+	groupCtx, cancel := context.WithCancel(WithArgoCDScopeIndexInstruments(ctx, instruments))
 	defer cancel()
 
 	var (

@@ -645,6 +645,9 @@ var migrationShippedChecksums = map[string]string{
 	// #12010: disable fastupdate on fact_records_anchor_payload_trgm_idx so
 	// pending-list TOAST storms cannot accumulate on trigram lookups.
 	"406_fact_records_anchor_payload_trgm_fastupdate_off.sql": "ceca9fc776e1776475184b2f3b7d88ccd5ebc8170d70d15d00d0058f5a39b3aa",
+	// #11942: per-(scope_id, generation_id) index of ArgoCD manifest bearing
+	// and generator config presence.
+	"405_argocd_manifest_scope_index.sql": "abf91608e0c7f7047dee0f91da1a4ace7f2765f579ee208c22b0da66154b497f",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

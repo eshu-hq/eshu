@@ -68,6 +68,8 @@ SELECT candidate.generation_id, 'service_catalog_correlation_reopen_fingerprints
 UNION ALL
 SELECT candidate.generation_id, 'deferred_maintenance_reopen_owed' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
 UNION ALL
+SELECT candidate.generation_id, 'argocd_manifest_scope_index' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
+UNION ALL
 SELECT candidate.generation_id, 'content_file_references' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
 UNION ALL
 SELECT candidate.generation_id, 'content_entities' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate

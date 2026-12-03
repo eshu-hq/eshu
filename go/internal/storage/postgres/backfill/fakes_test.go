@@ -93,7 +93,7 @@ func (f *fakeExecQueryer) QueryContext(
 	// The memo write's ArgoCD-bearing check always resolves to "no
 	// ArgoCD-bearing partitions" here: none of the fixture facts carries an
 	// ArgoCD marker, so every memo candidate is non-bearing and gets a row.
-	if query == ListArgoCDBearingPartitionsQuery {
+	if query == LookupArgoCDManifestScopeIndexQuery || query == ListArgoCDBearingPartitionsQuery {
 		return &queueFakeRows{}, nil
 	}
 

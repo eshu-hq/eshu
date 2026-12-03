@@ -44,7 +44,7 @@ func (d *unchangedFanInDB) QueryContext(_ context.Context, query string, args ..
 	case ActiveScopeGenerationStateQuery:
 		scopeID, _ := args[0].(string)
 		return &queueFakeRows{rows: [][]any{{d.generations[scopeID], "active"}}}, nil
-	case ListArgoCDBearingPartitionsQuery:
+	case LookupArgoCDManifestScopeIndexQuery, ListArgoCDBearingPartitionsQuery:
 		return &queueFakeRows{}, nil
 	case ListUnchangedPartitionsNeedingPublicationQuery:
 	default:
@@ -85,7 +85,7 @@ type unchangedFanInTx struct{ database *unchangedFanInDB }
 
 func (tx *unchangedFanInTx) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
 	switch {
-	case strings.HasPrefix(query, ListArgoCDBearingPartitionsQuery):
+	case strings.HasPrefix(query, LookupArgoCDManifestScopeIndexQuery), strings.HasPrefix(query, ListArgoCDBearingPartitionsQuery):
 		return &queueFakeRows{}, nil
 	case query == ActiveScopeGenerationQuery:
 		scopeID, _ := args[0].(string)

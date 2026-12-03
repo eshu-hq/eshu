@@ -3576,6 +3576,22 @@ type Instruments struct {
 	// registerDeferredBackfillBlockInstruments.
 	DeferredBackfillBlockDuration metric.Float64Histogram
 
+	// ArgoCDManifestScopeIndexLookups counts partitions resolved through
+	// argocd_manifest_scope_index versus legacy fact_records fallback (#11942),
+	// labeled by operation (bearing_probe, generator_config) and result
+	// (index_hit, fallback).
+	ArgoCDManifestScopeIndexLookups metric.Int64Counter
+
+	// ArgoCDManifestScopeProbeDuration times ArgoCD manifest scope probes and
+	// generator config loads (#11942), labeled by operation (bearing_probe,
+	// generator_config) and outcome (success, error).
+	ArgoCDManifestScopeProbeDuration metric.Float64Histogram
+
+	// ArgoCDManifestScopeParityDrift counts discrepancies detected by backstop
+	// parity verification between argocd_manifest_scope_index and fact_records
+	// (#11942), labeled by direction (index_only, legacy_only).
+	ArgoCDManifestScopeParityDrift metric.Int64Counter
+
 	// ReopenSkippedByPartitionMemo counts succeeded deployment_mapping and
 	// code_import_repo_edge reducer work items whose replay was skipped because
 	// their (scope_id, generation_id) partition already committed backward

@@ -82,7 +82,7 @@ func TestArgoCDGeneratorConfigQueryShape(t *testing.T) {
 
 	query := ListArgoCDGeneratorConfigFactRecordsQuery
 	for _, want := range []string{
-		"fact.fact_kind IN ('content', 'file')",
+		"VALUES ('content'::text), ('file'::text)",
 		"fact.fact_kind = latest.fact_kind",
 		"payload->>'repo_id'",
 		"= ANY($1)",
