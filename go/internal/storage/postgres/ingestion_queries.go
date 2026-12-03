@@ -328,3 +328,43 @@ func scopeGenerationPayload(generation scope.ScopeGeneration) string {
 	}
 	return string(encoded)
 }
+
+// persistArgoCDManifestScopeIndex transactionally records the committed
+// generation's ArgoCD manifest and generator-config flags (#11942). For git
+// delta generations it resolves the base full generation via the #7797 rule
+// (reusing the successor guard's anchor when already resolved) so unchanged
+// base manifests and generator configs carry forward atomically.
+func (s IngestionStore) persistArgoCDManifestScopeIndex(
+	ctx context.Context,
+	tx db.ExecQueryer,
+	scopeValue scope.IngestionScope,
+	generation scope.ScopeGeneration,
+	prior successorPrior,
+	observer *backfill.ArgoCDManifestScopeObserver,
+) error {
+	baseGenerationID := ""
+	if generation.IsDelta {
+		switch {
+		case strings.TrimSpace(prior.anchorID) != "":
+			baseGenerationID = prior.anchorID
+		case !prior.anchorMissing && (strings.TrimSpace(generation.DeltaUnionBaseCommitSHA) != "" || strings.TrimSpace(generation.DeltaBaselineCommitSHA) != ""):
+			resolvedBase, err := NewFactStore(tx).resolveDeltaBaseAtCommit(
+				ctx,
+				scopeValue.ScopeID,
+				generation.GenerationID,
+				deltaUnionCommitsFor(generation.DeltaBaselineCommitSHA, generation.DeltaUnionBaseCommitSHA),
+			)
+			if err != nil && !isDeltaBaseMissing(err) {
+				return fmt.Errorf("resolve delta base for argocd manifest scope index: %w", err)
+			}
+			baseGenerationID = resolvedBase
+		}
+	}
+	return backfill.UpsertArgoCDManifestScopeIndex(
+		ctx,
+		tx,
+		observer.Entry(scopeValue.ScopeID, generation.GenerationID),
+		baseGenerationID,
+		s.now(),
+	)
+}

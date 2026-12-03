@@ -253,7 +253,7 @@ func (f *fakeExecQueryer) QueryContext(
 	// FIFO order: none of the shared fixture's facts carry an ArgoCD marker, so
 	// every memo candidate is correctly non-ArgoCD-bearing and gets a memo row.
 	// A test exercising the ArgoCD carve-out constructs its own queryer instead.
-	if query == backfill.ListArgoCDBearingPartitionsQuery {
+	if query == backfill.LookupArgoCDManifestScopeIndexQuery || query == backfill.ListArgoCDBearingPartitionsQuery {
 		return &queueFakeRows{}, nil
 	}
 

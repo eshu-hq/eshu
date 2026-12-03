@@ -115,8 +115,10 @@ WHERE latest.generation_id IS NOT NULL
 `
 
 // LoadArgoCDBearingPartitions returns the subset of candidatePartitions that hold
-// a genuine ArgoCD ApplicationSet (ListArgoCDBearingPartitionsQuery), batched in
-// ONE query rather than one probe per partition. An empty candidate list
+// a genuine ArgoCD ApplicationSet (#11942), batched in ONE indexed lookup
+// against argocd_manifest_scope_index and falling back to
+// ListArgoCDBearingPartitionsQuery ONLY for active/latest partitions not yet
+// present in argocd_manifest_scope_index. An empty candidate list
 // short-circuits without a query.
 func LoadArgoCDBearingPartitions(
 	ctx context.Context,
@@ -127,6 +129,36 @@ func LoadArgoCDBearingPartitions(
 		return nil, nil
 	}
 
+	inst := argoCDScopeIndexInstrumentsFromContext(ctx)
+	start := time.Now()
+	bearing, indexedSeen, unindexed, err := queryArgoCDManifestScopeIndex(ctx, queryer, candidatePartitions)
+	if err != nil {
+		recordArgoCDScopeProbeDuration(ctx, inst, "bearing_probe", "error", time.Since(start))
+		return nil, err
+	}
+	recordArgoCDScopeIndexLookup(ctx, inst, "bearing_probe", "index_hit", int64(len(indexedSeen)))
+	recordArgoCDScopeIndexLookup(ctx, inst, "bearing_probe", "fallback", int64(len(unindexed)))
+
+	if len(unindexed) > 0 {
+		legacyBearing, legacyErr := queryLegacyArgoCDBearingPartitions(ctx, queryer, unindexed)
+		if legacyErr != nil {
+			recordArgoCDScopeProbeDuration(ctx, inst, "bearing_probe", "error", time.Since(start))
+			return nil, legacyErr
+		}
+		for partition := range legacyBearing {
+			bearing[partition] = struct{}{}
+		}
+	}
+
+	recordArgoCDScopeProbeDuration(ctx, inst, "bearing_probe", "success", time.Since(start))
+	return bearing, nil
+}
+
+func queryArgoCDManifestScopeIndex(
+	ctx context.Context,
+	queryer db.Queryer,
+	candidatePartitions []ScopeGenerationPartition,
+) (bearing map[ScopeGenerationPartition]struct{}, indexedSeen []ScopeGenerationPartition, unindexed []ScopeGenerationPartition, err error) {
 	scopeIDs := make([]string, 0, len(candidatePartitions))
 	generationIDs := make([]string, 0, len(candidatePartitions))
 	for _, partition := range candidatePartitions {
@@ -136,7 +168,64 @@ func LoadArgoCDBearingPartitions(
 
 	rows, err := queryer.QueryContext(
 		ctx,
-		ListArgoCDBearingPartitionsQuery,
+		LookupArgoCDManifestScopeIndexQuery,
+		array.StringArray(scopeIDs),
+		array.StringArray(generationIDs),
+	)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("lookup argocd manifest scope index for deferred backfill memo gate: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	bearing = make(map[ScopeGenerationPartition]struct{})
+	for rows.Next() {
+		var (
+			partition ScopeGenerationPartition
+			indexed   bool
+			hasArgoCD bool
+		)
+		if err := rows.Scan(&partition.ScopeID, &partition.GenerationID, &indexed, &hasArgoCD); err != nil {
+			return nil, nil, nil, fmt.Errorf("scan argocd manifest scope index row: %w", err)
+		}
+		if !indexed {
+			unindexed = append(unindexed, partition)
+			continue
+		}
+		indexedSeen = append(indexedSeen, partition)
+		if hasArgoCD {
+			bearing[partition] = struct{}{}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, nil, fmt.Errorf("iterate argocd manifest scope index rows: %w", err)
+	}
+	return bearing, indexedSeen, unindexed, nil
+}
+
+func queryLegacyArgoCDBearingPartitions(
+	ctx context.Context,
+	queryer db.Queryer,
+	candidatePartitions []ScopeGenerationPartition,
+) (map[ScopeGenerationPartition]struct{}, error) {
+	return queryArgoCDBearingPartitionsWithSQL(ctx, queryer, ListArgoCDBearingPartitionsQuery, candidatePartitions)
+}
+
+func queryArgoCDBearingPartitionsWithSQL(
+	ctx context.Context,
+	queryer db.Queryer,
+	query string,
+	candidatePartitions []ScopeGenerationPartition,
+) (map[ScopeGenerationPartition]struct{}, error) {
+	scopeIDs := make([]string, 0, len(candidatePartitions))
+	generationIDs := make([]string, 0, len(candidatePartitions))
+	for _, partition := range candidatePartitions {
+		scopeIDs = append(scopeIDs, partition.ScopeID)
+		generationIDs = append(generationIDs, partition.GenerationID)
+	}
+
+	rows, err := queryer.QueryContext(
+		ctx,
+		query,
 		array.StringArray(scopeIDs),
 		array.StringArray(generationIDs),
 	)

@@ -116,6 +116,20 @@ func (d *preLockProbeStubDB) QueryContext(_ context.Context, query string, args 
 			return &queueFakeRows{}, nil
 		}
 		return &queueFakeRows{rows: [][]any{{gen, status}}}, nil
+	case LookupArgoCDManifestScopeIndexQuery:
+		d.record("base:argocd_probe")
+		if d.argoCDProbeDelay > 0 {
+			time.Sleep(d.argoCDProbeDelay)
+		}
+		d.mu.Lock()
+		d.baseArgoCDProbes++
+		bearing := d.argoCDBearing
+		hook := d.onBaseArgoCDProbe
+		d.mu.Unlock()
+		if hook != nil {
+			hook()
+		}
+		return &queueFakeRows{rows: [][]any{{"scope-1", "gen-1", true, bearing}}}, nil
 	case ListArgoCDBearingPartitionsQuery:
 		d.record("base:argocd_probe")
 		if d.argoCDProbeDelay > 0 {
@@ -162,6 +176,13 @@ func (tx *preLockProbeStubTx) QueryContext(_ context.Context, query string, _ ..
 			return &queueFakeRows{}, nil
 		}
 		return &queueFakeRows{rows: [][]any{{gen, status}}}, nil
+	case LookupArgoCDManifestScopeIndexQuery:
+		tx.db.record("tx:argocd_probe")
+		tx.db.mu.Lock()
+		tx.db.txArgoCDProbes++
+		bearing := tx.db.argoCDBearing
+		tx.db.mu.Unlock()
+		return &queueFakeRows{rows: [][]any{{"scope-1", "gen-1", true, bearing}}}, nil
 	case ListArgoCDBearingPartitionsQuery:
 		tx.db.record("tx:argocd_probe")
 		tx.db.mu.Lock()

@@ -16,11 +16,17 @@ package targeted_test
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
@@ -224,5 +230,65 @@ func TestTargetedPassBatchFailureAfterEvidenceCommitLeavesReplayOwed(t *testing.
 	if !database.isOwed(probePartition(1)) {
 		t.Fatalf("retry cleared partition 1's owed rows although its memo hit gated it out: dm=%v ci=%v",
 			database.owedPartitions("deployment_mapping"), database.owedPartitions("code_import_repo_edge"))
+	}
+}
+
+func TestTargetedPassWiresArgoCDScopeIndexInstruments(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+	inst, err := telemetry.NewInstruments(provider.Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+
+	database := newProbeDB()
+	store := newProbeStore(database, 4)
+	database.phase[probePartition(0)] = struct{}{}
+	database.phase[probePartition(1)] = struct{}{}
+	database.phase[probePartition(2)] = struct{}{}
+	// Add an ArgoCD ApplicationSet fact on partition 0 referencing repo-01 so
+	// targeted closure invokes backfill.LoadArgoCDGeneratorConfigFacts.
+	argoPayload := fmt.Sprintf(
+		`{"repo_id":%q,"content_path":"apps/appset.yaml","content_body":"apiVersion: argoproj.io/v1alpha1\nkind: ApplicationSet\nspec:\n  generators:\n    - git:\n        repoURL: https://github.com/org/svc-01-repo.git\n        files:\n          - path: apps/*/config.yaml"}`,
+		probeRepo(0),
+	)
+	database.extraFacts[probeScope(0)] = [][]any{{
+		"fact-argo-0", probeScope(0), probeGen(0), "content", "stable-argo-0", "v1", "git",
+		int64(1), "high", "git", "src-argo-0", "", "", time.Unix(0, 0).UTC(), false, []byte(argoPayload),
+	}}
+	database.setPass(1)
+	if _, err := store.RunDeferredRelationshipMaintenanceForPartitions(context.Background(), nil, inst, probeOwed(0)); err != nil {
+		t.Fatalf("RunDeferredRelationshipMaintenanceForPartitions: %v", err)
+	}
+	if len(database.unknown) != 0 {
+		t.Fatalf("unknown queries: %v", database.unknown)
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect metrics: %v", err)
+	}
+	var genCfgHits int64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_argocd_manifest_scope_index_lookups_total" {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				continue
+			}
+			for _, dp := range sum.DataPoints {
+				op, _ := dp.Attributes.Value(attribute.Key("operation"))
+				res, _ := dp.Attributes.Value(attribute.Key("result"))
+				if op.AsString() == "generator_config" && res.AsString() == "index_hit" {
+					genCfgHits += dp.Value
+				}
+			}
+		}
+	}
+	if genCfgHits == 0 {
+		t.Fatal("expected generator_config index_hit counter > 0 from targeted pass")
 	}
 }

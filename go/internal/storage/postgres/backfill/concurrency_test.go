@@ -33,7 +33,7 @@ type concurrencyProbeDB struct {
 }
 
 func (database *concurrencyProbeDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
-	if strings.HasPrefix(query, ListArgoCDBearingPartitionsQuery) {
+	if strings.HasPrefix(query, LookupArgoCDManifestScopeIndexQuery) || strings.HasPrefix(query, ListArgoCDBearingPartitionsQuery) {
 		return &queueFakeRows{}, nil
 	}
 	if strings.HasPrefix(query, ActiveScopeGenerationStateQuery) {
@@ -64,7 +64,7 @@ type concurrencyProbeTx struct {
 }
 
 func (tx *concurrencyProbeTx) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
-	if strings.HasPrefix(query, ListArgoCDBearingPartitionsQuery) {
+	if strings.HasPrefix(query, LookupArgoCDManifestScopeIndexQuery) || strings.HasPrefix(query, ListArgoCDBearingPartitionsQuery) {
 		// The memo-write path's ArgoCD-bearing-partition probe (only reached
 		// when a caller supplies a non-blank catalogFingerprint) expects a
 		// 2-column (scope_id, generation_id) row shape, not the 3-column

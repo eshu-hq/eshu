@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -65,7 +66,7 @@ func (database *latencyBackfillDB) rowsFor(query string, args []any) ([][]any, e
 			return nil, nil
 		}
 		return [][]any{{rows[0][0], "active"}}, nil
-	case query == ListArgoCDBearingPartitionsQuery:
+	case query == LookupArgoCDManifestScopeIndexQuery, query == ListArgoCDBearingPartitionsQuery:
 		return nil, nil
 	default:
 		return nil, fmt.Errorf(
@@ -180,3 +181,35 @@ func BenchmarkDeferredBackfillConcurrent4(b *testing.B) { benchmarkDeferredBackf
 
 // BenchmarkDeferredBackfillConcurrent8 runs at the hard worker cap.
 func BenchmarkDeferredBackfillConcurrent8(b *testing.B) { benchmarkDeferredBackfill(b, 8) }
+
+// BenchmarkArgoCDManifestScopeObserverNonArgoCDContent measures the hot-path
+// ingestion observer cost on realistic large non-ArgoCD content facts (#11942).
+func BenchmarkArgoCDManifestScopeObserverNonArgoCDContent(b *testing.B) {
+	body := strings.Repeat("package service\n// non-argocd source line with module.import.path and foo.bar.baz\n", 16384) // ~1.3 MiB
+	batch := []facts.Envelope{{
+		FactID:   "fact-content-large",
+		FactKind: "content",
+		Payload: map[string]any{
+			"repo_id":      "repo-large-service",
+			"content_path": "internal/service/handler.go",
+			"content_body": body,
+			"parsed_file_data": map[string]any{
+				"argocd_applications":    []any{},
+				"argocd_applicationsets": []any{},
+				"imports":                []any{"context", "fmt", "net/http", "strings"},
+			},
+		},
+	}}
+	b.ReportAllocs()
+	b.SetBytes(int64(len(body)))
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		obs := NewArgoCDManifestScopeObserver()
+		if err := obs.Observe(batch); err != nil {
+			b.Fatalf("Observe: %v", err)
+		}
+		if obs.hasArgoCDManifest {
+			b.Fatal("unexpected argocd match")
+		}
+	}
+}

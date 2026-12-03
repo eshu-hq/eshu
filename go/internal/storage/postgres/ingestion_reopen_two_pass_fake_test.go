@@ -211,6 +211,7 @@ func (d *twoPassDB) answerQuery(query string, args []any) (db.Rows, error) {
 		return &queueFakeRows{rows: rows}, nil
 	case query == backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
 		query == backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
+		query == backfill.LookupArgoCDManifestScopeIndexQuery,
 		query == backfill.ListArgoCDBearingPartitionsQuery,
 		query == backfill.ListUnchangedPartitionsNeedingPublicationQuery:
 		return &queueFakeRows{}, nil

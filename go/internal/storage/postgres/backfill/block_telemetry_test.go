@@ -97,10 +97,12 @@ func (d *blockPassDB) answer(query string, args []any) (db.Rows, error) {
 			return nil, d.configErr
 		}
 		return &queueFakeRows{}, nil
+	case query == LookupArgoCDGeneratorConfigScopeIndexCountsQuery:
+		return &queueFakeRows{rows: [][]any{{int64(0), int64(0)}}}, nil
 	case query == ListDeferredScopedRelationshipFactRecordsQuery:
 		scopeID, _ := args[2].(string)
 		return &queueFakeRows{rows: d.factsByScope[scopeID]}, nil
-	case query == ListArgoCDBearingPartitionsQuery:
+	case query == LookupArgoCDManifestScopeIndexQuery, query == ListArgoCDBearingPartitionsQuery:
 		time.Sleep(d.argoCDProbeDelay)
 		return &queueFakeRows{}, nil
 	case query == LookupDeferredBackfillPartitionMemosQuery:

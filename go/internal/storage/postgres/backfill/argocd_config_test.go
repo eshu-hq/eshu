@@ -5,10 +5,15 @@ package backfill
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -82,7 +87,7 @@ func TestArgoCDGeneratorConfigQueryShape(t *testing.T) {
 
 	query := ListArgoCDGeneratorConfigFactRecordsQuery
 	for _, want := range []string{
-		"fact.fact_kind IN ('content', 'file')",
+		"VALUES ('content'::text), ('file'::text)",
 		"fact.fact_kind = latest.fact_kind",
 		"payload->>'repo_id'",
 		"= ANY($1)",
@@ -173,4 +178,215 @@ func TestMergeRelationshipFactsEmptySecondaryReturnsPrimary(t *testing.T) {
 	if len(merged) != 1 || merged[0].FactID != "fact-a" {
 		t.Fatalf("merged = %v, want [fact-a]", merged)
 	}
+}
+
+type cursorParityStub struct {
+	allActive    []ScopeGenerationPartition
+	cursorCalls  [][3]any
+	parityAudits [][]ScopeGenerationPartition
+}
+
+func (s *cursorParityStub) ExecContext(_ context.Context, query string, _ ...any) (sql.Result, error) {
+	if query == BackfillArgoCDManifestScopeIndexBatchQuery {
+		return stubRowsAffected(0), nil
+	}
+	return nil, fmt.Errorf("unexpected exec: %s", firstLine(query))
+}
+
+func (s *cursorParityStub) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+	switch query {
+	case ListArgoCDManifestScopeIndexParitySampleQuery:
+		if len(args) != 3 {
+			return nil, fmt.Errorf("parity sample args len = %d, want 3 (cursorScope, cursorGen, limit)", len(args))
+		}
+		cursorScope, _ := args[0].(string)
+		cursorGen, _ := args[1].(string)
+		limit, _ := args[2].(int)
+		s.cursorCalls = append(s.cursorCalls, [3]any{cursorScope, cursorGen, limit})
+		var rows [][]any
+		for _, p := range s.allActive {
+			if p.ScopeID > cursorScope || (p.ScopeID == cursorScope && p.GenerationID > cursorGen) {
+				rows = append(rows, []any{p.ScopeID, p.GenerationID})
+				if len(rows) == limit {
+					break
+				}
+			}
+		}
+		return &queueFakeRows{rows: rows}, nil
+	case LookupArgoCDManifestScopeIndexQuery:
+		scopes, _ := args[0].(array.StringArray)
+		gens, _ := args[1].(array.StringArray)
+		var rows [][]any
+		var batch []ScopeGenerationPartition
+		for i := range scopes {
+			rows = append(rows, []any{scopes[i], gens[i], true, false})
+			batch = append(batch, ScopeGenerationPartition{ScopeID: scopes[i], GenerationID: gens[i]})
+		}
+		s.parityAudits = append(s.parityAudits, batch)
+		return &queueFakeRows{rows: rows}, nil
+	case ListArgoCDBearingPartitionsParityOracleQuery:
+		return &queueFakeRows{}, nil
+	default:
+		return nil, fmt.Errorf("unexpected query: %s", firstLine(query))
+	}
+}
+
+func TestArgoCDManifestScopeIndexMaintainerParityCursorRotationAndWrapAround(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"WHERE (idx.scope_id, idx.generation_id) > ($1::text, $2::text)",
+		"ORDER BY idx.scope_id ASC, idx.generation_id ASC",
+		"LIMIT $3",
+	} {
+		if !strings.Contains(ListArgoCDManifestScopeIndexParitySampleQuery, want) {
+			t.Fatalf("ListArgoCDManifestScopeIndexParitySampleQuery missing %q:\n%s", want, ListArgoCDManifestScopeIndexParitySampleQuery)
+		}
+	}
+	if strings.Contains(ListArgoCDManifestScopeIndexParitySampleQuery, "updated_at") {
+		t.Fatalf("ListArgoCDManifestScopeIndexParitySampleQuery must not sort on unindexed updated_at:\n%s", ListArgoCDManifestScopeIndexParitySampleQuery)
+	}
+
+	partitions := []ScopeGenerationPartition{
+		{ScopeID: "scope-1", GenerationID: "gen-1"},
+		{ScopeID: "scope-2", GenerationID: "gen-2"},
+		{ScopeID: "scope-3", GenerationID: "gen-3"},
+		{ScopeID: "scope-4", GenerationID: "gen-4"},
+		{ScopeID: "scope-5", GenerationID: "gen-5"},
+	}
+	stub := &cursorParityStub{allActive: partitions}
+	maintainer := &ArgoCDManifestScopeIndexMaintainer{DB: stub, BatchLimit: 10, ParitySampleLimit: 2}
+
+	wantAudited := []int{2, 2, 1, 2}
+	for tick, want := range wantAudited {
+		rep, err := maintainer.RunOnce(context.Background())
+		if err != nil {
+			t.Fatalf("tick %d RunOnce: %v", tick+1, err)
+		}
+		if rep.Audited != want {
+			t.Fatalf("tick %d Audited = %d, want %d", tick+1, rep.Audited, want)
+		}
+	}
+	wantCursors := [][3]any{
+		{"", "", 2},
+		{"scope-2", "gen-2", 2},
+		{"scope-4", "gen-4", 2},
+		{"", "", 2},
+	}
+	if !reflect.DeepEqual(stub.cursorCalls, wantCursors) {
+		t.Fatalf("cursorCalls = %#v, want %#v", stub.cursorCalls, wantCursors)
+	}
+	wantBatches := [][]ScopeGenerationPartition{
+		partitions[0:2],
+		partitions[2:4],
+		partitions[4:5],
+		partitions[0:2],
+	}
+	if !reflect.DeepEqual(stub.parityAudits, wantBatches) {
+		t.Fatalf("parityAudits = %#v, want %#v", stub.parityAudits, wantBatches)
+	}
+
+	// Exact multiple of limit (4 partitions, limit 2): tick 3 returns 0 rows and wraps cleanly.
+	stubExact := &cursorParityStub{allActive: partitions[:4]}
+	mExact := &ArgoCDManifestScopeIndexMaintainer{DB: stubExact, BatchLimit: 10, ParitySampleLimit: 2}
+	for tick, want := range []int{2, 2, 0, 2} {
+		rep, err := mExact.RunOnce(context.Background())
+		if err != nil || rep.Audited != want {
+			t.Fatalf("exact tick %d = (%+v, %v), want audited=%d", tick+1, rep, err, want)
+		}
+	}
+	wantExactCursors := [][3]any{
+		{"", "", 2},
+		{"scope-2", "gen-2", 2},
+		{"scope-4", "gen-4", 2},
+		{"", "", 2},
+	}
+	if !reflect.DeepEqual(stubExact.cursorCalls, wantExactCursors) {
+		t.Fatalf("exact cursorCalls = %#v, want %#v", stubExact.cursorCalls, wantExactCursors)
+	}
+}
+
+type parityBoundedTxStub struct {
+	parent       *parityBeginnerStub
+	execs        []string
+	deadlinesSet []bool
+	rolledBack   bool
+}
+
+func (tx *parityBoundedTxStub) ExecContext(ctx context.Context, query string, _ ...any) (sql.Result, error) {
+	tx.execs = append(tx.execs, query)
+	_, hasDeadline := ctx.Deadline()
+	tx.deadlinesSet = append(tx.deadlinesSet, hasDeadline)
+	return stubRowsAffected(0), nil
+}
+
+func (tx *parityBoundedTxStub) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	_, hasDeadline := ctx.Deadline()
+	tx.deadlinesSet = append(tx.deadlinesSet, hasDeadline)
+	return tx.parent.QueryContext(ctx, query, args...)
+}
+
+func (tx *parityBoundedTxStub) Commit() error   { return nil }
+func (tx *parityBoundedTxStub) Rollback() error { tx.rolledBack = true; return nil }
+
+type parityBeginnerStub struct {
+	cursorParityStub
+	tx *parityBoundedTxStub
+}
+
+func (b *parityBeginnerStub) Begin(_ context.Context) (db.Transaction, error) {
+	b.tx = &parityBoundedTxStub{parent: b}
+	return b.tx, nil
+}
+
+func TestArgoCDManifestScopeIndexMaintainerLeadershipAndParityTimeout(t *testing.T) {
+	t.Parallel()
+
+	t.Run("contended_replica_skips_pass", func(t *testing.T) {
+		stub := &cursorParityStub{allActive: []ScopeGenerationPartition{{ScopeID: "scope-1", GenerationID: "gen-1"}}}
+		maintainer := &ArgoCDManifestScopeIndexMaintainer{
+			DB: stub,
+			TryLeadership: func(_ context.Context, _ func(context.Context, db.ExecQueryer) error) (bool, error) {
+				return false, nil
+			},
+		}
+		rep, err := maintainer.RunOnce(context.Background())
+		if err != nil || rep.Backfilled != 0 || rep.Audited != 0 {
+			t.Fatalf("contended RunOnce = (%+v, %v), want zero report and nil error", rep, err)
+		}
+		if len(stub.cursorCalls) != 0 || len(stub.parityAudits) != 0 {
+			t.Fatalf("contended replica executed queries: cursors=%d audits=%d", len(stub.cursorCalls), len(stub.parityAudits))
+		}
+	})
+
+	t.Run("elected_replica_uses_session_db_and_read_only_statement_timeout_tx", func(t *testing.T) {
+		sessionDB := &parityBeginnerStub{
+			cursorParityStub: cursorParityStub{
+				allActive: []ScopeGenerationPartition{{ScopeID: "scope-1", GenerationID: "gen-1"}},
+			},
+		}
+		maintainer := &ArgoCDManifestScopeIndexMaintainer{
+			ParitySampleLimit: 4,
+			ParityTimeout:     5 * time.Second,
+			TryLeadership: func(ctx context.Context, fn func(context.Context, db.ExecQueryer) error) (bool, error) {
+				return true, fn(ctx, sessionDB)
+			},
+		}
+		rep, err := maintainer.RunOnce(context.Background())
+		if err != nil || rep.Audited != 1 {
+			t.Fatalf("elected RunOnce = (%+v, %v), want audited=1 err=nil", rep, err)
+		}
+		if sessionDB.tx == nil || !sessionDB.tx.rolledBack {
+			t.Fatalf("expected read-only parity transaction to open and roll back cleanly")
+		}
+		wantExecs := []string{"SET TRANSACTION READ ONLY", "SET LOCAL statement_timeout = '5000'"}
+		if !reflect.DeepEqual(sessionDB.tx.execs, wantExecs) {
+			t.Fatalf("parity tx execs = %q, want %q", sessionDB.tx.execs, wantExecs)
+		}
+		for i, hasDeadline := range sessionDB.tx.deadlinesSet {
+			if !hasDeadline {
+				t.Fatalf("parity tx call %d missing bounded context deadline", i)
+			}
+		}
+	})
 }

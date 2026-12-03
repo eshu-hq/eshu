@@ -129,5 +129,14 @@ func defaultRawPayloadExemptions() []RawPayloadExemption {
 		{Path: "go/internal/storage/postgres/alert_reconciliation_keys.go", Accessor: rawPayloadIndexAccessor, Key: "cve_id"},
 		{Path: "go/internal/storage/postgres/alert_reconciliation_keys.go", Accessor: rawPayloadIndexAccessor, Key: "ghsa_ids"},
 		{Path: "go/internal/storage/postgres/alert_reconciliation_keys.go", Accessor: rawPayloadIndexAccessor, Key: "advisory_id"},
+		// #11942: the argocd_manifest_scope_index ingestion observer derives
+		// per-generation ArgoCD bearing and generator-config flags at save time
+		// mirroring the legacy SQL predicates (artifact_type, parsed_file_data,
+		// content_path, relative_path) on content/file/gcp_cloud_relationship
+		// envelopes, which have no typed factschema seam for these fields.
+		{Path: "go/internal/storage/postgres/backfill/argocd_scope_index_observer.go", Accessor: rawPayloadIndexAccessor, Key: "artifact_type"},
+		{Path: "go/internal/storage/postgres/backfill/argocd_scope_index_observer.go", Accessor: rawPayloadIndexAccessor, Key: "parsed_file_data"},
+		{Path: "go/internal/storage/postgres/backfill/argocd_scope_index_observer.go", Accessor: rawPayloadIndexAccessor, Key: "content_path"},
+		{Path: "go/internal/storage/postgres/backfill/argocd_scope_index_observer.go", Accessor: rawPayloadIndexAccessor, Key: "relative_path"},
 	}
 }

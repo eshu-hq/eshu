@@ -30,5 +30,25 @@ func registerDeferredBackfillBlockInstruments(meter metric.Meter, inst *Instrume
 	); err != nil {
 		return fmt.Errorf("register DeferredBackfillBlockDuration histogram: %w", err)
 	}
+	if inst.ArgoCDManifestScopeIndexLookups, err = meter.Int64Counter(
+		"eshu_dp_argocd_manifest_scope_index_lookups_total",
+		metric.WithDescription("Partitions resolved via argocd_manifest_scope_index versus legacy fact_records fallback (#11942), labeled by operation (bearing_probe, generator_config) and result (index_hit, fallback)."),
+	); err != nil {
+		return fmt.Errorf("register ArgoCDManifestScopeIndexLookups counter: %w", err)
+	}
+	if inst.ArgoCDManifestScopeProbeDuration, err = meter.Float64Histogram(
+		"eshu_dp_argocd_manifest_scope_probe_duration_seconds",
+		metric.WithDescription("Wall time of ArgoCD manifest scope probes and generator config loads (#11942), labeled by operation (bearing_probe, generator_config) and outcome (success, error)."),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300),
+	); err != nil {
+		return fmt.Errorf("register ArgoCDManifestScopeProbeDuration histogram: %w", err)
+	}
+	if inst.ArgoCDManifestScopeParityDrift, err = meter.Int64Counter(
+		"eshu_dp_argocd_manifest_scope_parity_drift_total",
+		metric.WithDescription("Discrepancies detected by backstop parity verification between argocd_manifest_scope_index and fact_records (#11942), labeled by direction (index_only, legacy_only)."),
+	); err != nil {
+		return fmt.Errorf("register ArgoCDManifestScopeParityDrift counter: %w", err)
+	}
 	return nil
 }

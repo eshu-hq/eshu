@@ -17,3 +17,17 @@ LEFT JOIN deferred_maintenance_reopen_owed AS owed
   ON owed.generation_id = candidate.generation_id
 GROUP BY candidate.generation_id
 `
+
+// generationRetentionRowCountsArgoCDScopeIndexArm counts
+// argocd_manifest_scope_index (#11942, migration 407). Its generation_id
+// foreign key cascades from scope_generations on generation_id alone, so the
+// arm probes argocd_manifest_scope_index_generation_idx directly, matching
+// generationRetentionRowCountsOwedArm.
+const generationRetentionRowCountsArgoCDScopeIndexArm = `
+UNION ALL
+SELECT candidate.generation_id, 'argocd_manifest_scope_index' AS table_name, COUNT(row.generation_id) AS row_count
+FROM generation_retention_row_counts AS candidate
+LEFT JOIN argocd_manifest_scope_index AS row
+  ON row.generation_id = candidate.generation_id
+GROUP BY candidate.generation_id
+`

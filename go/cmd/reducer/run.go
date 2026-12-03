@@ -27,6 +27,8 @@ import (
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	postgresdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	auditstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/governance/audit"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/lines"
@@ -226,6 +228,7 @@ func startGeneralMaintenanceLoops(
 	waitSecurityAlertKeyBackfill := startSecurityAlertKeyBackfill(ctx, securityAlertKeyBackfillCfg, func(runCtx context.Context) error {
 		return runSecurityAlertKeyBackfill(runCtx, db, securityAlertKeyBackfillCfg, instruments, logger)
 	}, logger)
+	waitArgoCDScopeIndexMaintenance := startArgoCDManifestScopeIndexMaintenance(ctx, db, instruments, logger)
 	waitIDAnchorCensus := startIDAnchorCensus(ctx, loadIDAnchorCensusConfig(os.Getenv), graphBackend, idAnchorCensusReader(neo4jReader, graphReader), instruments, logger)
 	startSearchDocumentSweeper(ctx, db, logger)
 	startConfigStateDriftCatchUpSweeper(ctx, db, instruments, logger)
@@ -233,9 +236,54 @@ func startGeneralMaintenanceLoops(
 	startReducerWaitingAuditor(ctx, db, instruments, logger)
 	return func() {
 		waitIDAnchorCensus()
+		waitArgoCDScopeIndexMaintenance()
 		waitSecurityAlertKeyBackfill()
 		waitPackageManifestBackfill()
 	}
+}
+
+const (
+	argoCDScopeIndexAdvisoryLockClass = 5318
+	argoCDScopeIndexAdvisoryLockID    = 11942
+)
+
+// startArgoCDManifestScopeIndexMaintenance launches the bounded periodic
+// argocd_manifest_scope_index backfill and parity audit loop (#11942) under a
+// single-replica Postgres advisory lock and returns a wait function for
+// shutdown before the database closes.
+func startArgoCDManifestScopeIndexMaintenance(
+	ctx context.Context,
+	database *sql.DB,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) func() {
+	maintainer := &backfill.ArgoCDManifestScopeIndexMaintainer{
+		DB:          postgres.SQLDB{DB: database},
+		Instruments: instruments,
+		Logger:      logger,
+	}
+	if database != nil {
+		maintainer.TryLeadership = func(passCtx context.Context, fn func(context.Context, postgresdb.ExecQueryer) error) (bool, error) {
+			return withSessionAdvisoryLeadership(
+				passCtx,
+				database,
+				argoCDScopeIndexAdvisoryLockClass,
+				argoCDScopeIndexAdvisoryLockID,
+				"argocd manifest scope index maintenance",
+				func(leaderCtx context.Context, conn *sql.Conn) error {
+					return fn(leaderCtx, packageManifestBackfillConn{conn: conn})
+				},
+			)
+		}
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := maintainer.Run(ctx); err != nil && ctx.Err() == nil && logger != nil {
+			logger.Error("argocd manifest scope index maintenance stopped", "error", err)
+		}
+	}()
+	return func() { <-done }
 }
 
 func startSupportsBackfillIfEnabled(

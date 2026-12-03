@@ -185,7 +185,7 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 	}
 
 	start := time.Now()
-	ctx, span, endSpan := startTargetedMaintenanceSpan(ctx, tracer)
+	ctx, span, endSpan := startTargetedMaintenanceSpan(backfill.WithArgoCDScopeIndexInstruments(ctx, instruments), tracer)
 	defer endSpan()
 	outcomes := make(map[backfill.ScopeGenerationPartition]TargetedMaintenanceOutcomeKind, len(requested))
 	defer func() {

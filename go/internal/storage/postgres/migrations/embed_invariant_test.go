@@ -478,10 +478,12 @@ import (
 // fact_id) for repository_scope, built CONCURRENTLY.
 // 406_fact_records_anchor_payload_trgm_fastupdate_off.sql (#12010) disables
 // fastupdate on fact_records_anchor_payload_trgm_idx.
-// Count 429 is 428 plus 1 (migration 406).
+// 407_argocd_manifest_scope_index.sql (#11942) adds argocd_manifest_scope_index
+// and its (generation_id, scope_id) FK cascade index.
+// Count 430 is 429 plus 1 (migration 407).
 const (
-	goldenBootstrapDefinitionsDigest = "a7cf532ebc894c3033819eab153c00991910006f3c5878db6ec73163c76c0a5a"
-	goldenBootstrapDefinitionsCount  = 429
+	goldenBootstrapDefinitionsDigest = "32718619f76d4ae55c41fc9ee0bc25dfd66d254bf66b544c59021c036757809f"
+	goldenBootstrapDefinitionsCount  = 430
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
