@@ -65,6 +65,10 @@ CREATE INDEX IF NOT EXISTS fact_records_active_oci_warning_idx
       AND source_system = 'oci_registry'
       AND is_tombstone = FALSE;
 
+CREATE INDEX IF NOT EXISTS fact_records_terraform_state_warning_idx
+    ON fact_records (scope_id, observed_at DESC, fact_id DESC)
+    WHERE fact_kind = 'terraform_state_warning';
+
 CREATE INDEX IF NOT EXISTS fact_records_framework_routes_repo_path_idx
     ON fact_records ((payload->>'repo_id'), (payload->>'relative_path'))
     WHERE fact_kind = 'file'
