@@ -79,7 +79,7 @@ func TestDomainReadinessGatesProductionClaimExplainLive(t *testing.T) {
 	defer cancel()
 
 	database := openProductionClaimProofDB(t, dsn)
-	now := time.Date(2026, time.December, 3, 14, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Truncate(time.Second)
 
 	// Seed 200 scopes/generations with 13,000 gated-domain readiness rows via
 	// the real graph_projection_phase_state trigger, plus pending gated reducer
@@ -227,7 +227,7 @@ func TestDomainReadinessGatesMultiWorkerContentionAndConvergenceLive(t *testing.
 	defer cancel()
 
 	database := openProductionClaimProofDB(t, dsn)
-	now := time.Date(2026, time.December, 3, 15, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Truncate(time.Second)
 
 	listener, err := wake.NewWorkWakeListener(wake.ListenerConfig{
 		DSN:      dsn,

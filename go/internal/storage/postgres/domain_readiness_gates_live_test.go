@@ -175,7 +175,7 @@ func TestDomainReadinessGatesParityResetBackfillConcurrencyAndExplainLive(t *tes
 	defer cancel()
 
 	db := openDomainReadinessProofDB(t, dsn)
-	now := time.Date(2026, time.December, 3, 12, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Truncate(time.Second)
 
 	allGatedDomains := []string{
 		"aws_relationship_materialization",
