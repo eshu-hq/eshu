@@ -52,7 +52,6 @@ func (LookupKeyBackfill) Run(ctx context.Context, database db.ExecQueryer, scope
 	if len(scopes) == 0 {
 		return true, nil
 	}
-	anyMissing := false
 	for _, scopeID := range scopes {
 		written, facts, err := rebuildLookupKeyScope(ctx, beginner, scopeID, pageSize)
 		if err != nil {
@@ -62,12 +61,9 @@ func (LookupKeyBackfill) Run(ctx context.Context, database db.ExecQueryer, scope
 		if err != nil {
 			return false, err
 		}
-		if missing > 0 {
-			anyMissing = true
-		}
 		log.Printf("event_name=lookup_keys.backfill.scope scope_id=%q facts=%d key_rows=%d missing=%d", scopeID, facts, written, missing)
 	}
-	return len(scopes) < scopesPerPass && !anyMissing, nil
+	return len(scopes) < scopesPerPass, nil
 }
 
 // MarkSecurityAlertReconciliationKeysReady records the backfill completion

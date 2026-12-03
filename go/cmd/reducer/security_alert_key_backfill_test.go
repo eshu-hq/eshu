@@ -5,13 +5,17 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -259,4 +263,122 @@ func TestStartGeneralMaintenanceLoopsSkipsSecurityAlertKeyBackfillWhenMaintenanc
 		logger,
 	)
 	wait()
+}
+
+type instrumentedPackageWriterResult struct{}
+
+func (instrumentedPackageWriterResult) LastInsertId() (int64, error) { return 0, nil }
+func (instrumentedPackageWriterResult) RowsAffected() (int64, error) { return 1, nil }
+
+type instrumentedPackageWriterTx struct {
+	execs      []string
+	failOn     string
+	committed  bool
+	rolledBack bool
+}
+
+func (t *instrumentedPackageWriterTx) ExecContext(_ context.Context, query string, _ ...any) (sql.Result, error) {
+	t.execs = append(t.execs, query)
+	if t.failOn != "" && strings.Contains(query, t.failOn) {
+		return nil, errors.New("injected tx error")
+	}
+	return instrumentedPackageWriterResult{}, nil
+}
+
+func (t *instrumentedPackageWriterTx) QueryContext(context.Context, string, ...any) (pgdb.Rows, error) {
+	return nil, errors.New("unexpected query")
+}
+
+func (t *instrumentedPackageWriterTx) Commit() error {
+	t.committed = true
+	return nil
+}
+
+func (t *instrumentedPackageWriterTx) Rollback() error {
+	if !t.committed {
+		t.rolledBack = true
+	}
+	return nil
+}
+
+type instrumentedPackageWriterInnerDB struct {
+	tx          *instrumentedPackageWriterTx
+	beginCalls  int
+	directExecs int
+}
+
+func (d *instrumentedPackageWriterInnerDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	d.directExecs++
+	return instrumentedPackageWriterResult{}, nil
+}
+
+func (d *instrumentedPackageWriterInnerDB) QueryContext(context.Context, string, ...any) (pgdb.Rows, error) {
+	return nil, errors.New("unexpected query")
+}
+
+func (d *instrumentedPackageWriterInnerDB) Begin(context.Context) (pgdb.Transaction, error) {
+	d.beginCalls++
+	return d.tx, nil
+}
+
+// TestPostgresPackageWriterWithInstrumentedDBCommitsAtomically pins the exact
+// production wrapper type (*postgres.InstrumentedDB, constructed in
+// observed_service_wiring.go and passed to correlation.PostgresPackageWriter in
+// buildReducerServiceWithLSNReader). InstrumentedDB.Begin
+// (instrumented_transaction.go) implements db.Beginner, so WriteCorrelations
+// executes fact_records + security_alert_reconciliation_keys in one transaction.
+func TestPostgresPackageWriterWithInstrumentedDBCommitsAtomically(t *testing.T) {
+	t.Parallel()
+
+	var _ pgdb.Beginner = (*postgres.InstrumentedDB)(nil)
+
+	write := correlation.PackageWrite{
+		IntentID:     "intent-prod-wrap",
+		ScopeID:      "scope-prod-wrap",
+		GenerationID: "gen-prod-wrap",
+		SourceSystem: "package_registry",
+		ConsumptionDecisions: []correlation.PackageConsumptionDecision{
+			{
+				PackageID:    "pkg:npm://registry.example/team-api",
+				RepositoryID: "repo-web",
+				RelativePath: "package.json",
+				Outcome:      correlation.PackageConsumptionManifestDeclared,
+			},
+		},
+	}
+
+	tx := &instrumentedPackageWriterTx{}
+	inner := &instrumentedPackageWriterInnerDB{tx: tx}
+	wrapped := &postgres.InstrumentedDB{Inner: inner, StoreName: "reducer"}
+	writer := correlation.PostgresPackageWriter{
+		DB:  wrapped,
+		Now: func() time.Time { return time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC) },
+	}
+	if _, err := writer.WriteCorrelations(context.Background(), write); err != nil {
+		t.Fatalf("WriteCorrelations() error = %v", err)
+	}
+	if inner.beginCalls != 1 || inner.directExecs != 0 || !tx.committed || tx.rolledBack {
+		t.Fatalf("tx lifecycle = begin:%d direct:%d committed:%v rolledBack:%v, want 1/0/true/false",
+			inner.beginCalls, inner.directExecs, tx.committed, tx.rolledBack)
+	}
+	if len(tx.execs) != 3 ||
+		!strings.Contains(tx.execs[0], "INSERT INTO fact_records") ||
+		!strings.Contains(tx.execs[1], "DELETE FROM security_alert_reconciliation_keys") ||
+		!strings.Contains(tx.execs[2], "INSERT INTO security_alert_reconciliation_keys") {
+		t.Fatalf("tx execs = %q, want [fact_records INSERT, keys DELETE, keys INSERT]", tx.execs)
+	}
+
+	failTx := &instrumentedPackageWriterTx{failOn: "INSERT INTO security_alert_reconciliation_keys"}
+	failInner := &instrumentedPackageWriterInnerDB{tx: failTx}
+	failWriter := correlation.PostgresPackageWriter{
+		DB:  &postgres.InstrumentedDB{Inner: failInner, StoreName: "reducer"},
+		Now: writer.Now,
+	}
+	if _, err := failWriter.WriteCorrelations(context.Background(), write); err == nil {
+		t.Fatal("WriteCorrelations() error = nil on key insert failure, want error")
+	}
+	if failInner.beginCalls != 1 || failInner.directExecs != 0 || failTx.committed || !failTx.rolledBack {
+		t.Fatalf("failure tx lifecycle = begin:%d direct:%d committed:%v rolledBack:%v, want 1/0/false/true",
+			failInner.beginCalls, failInner.directExecs, failTx.committed, failTx.rolledBack)
+	}
 }
