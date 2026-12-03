@@ -41,10 +41,13 @@ type supplyChainImpactWinnersScopeMarks struct {
 //     scope pairs per keyed tick, by expanded, empty or deferred. Under sharded
 //     execution (ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_SHARDS=16) only shard 0
 //     emits this counter so K-way scope fan-out preserves 1x logical
-//     scope-pair conservation; off-shard-0 deferrals are reported on
-//     ..._shard_scope_pairs_deferred_total instead. A steady deferred rate is
-//     the scope backlog draining over bounded ticks; the queued-marks gauge
-//     falling beside it is a healthy drain.
+//     scope-pair conservation; a scope whose supports rows hash solely to
+//     shards 1..15 (such as a single-finding scope) holds zero rows on shard 0
+//     and increments outcome="empty" while the owning shard(s) still expand
+//     the rows and increment ..._scope_rows_expanded_total. Off-shard-0
+//     deferrals are reported on ..._shard_scope_pairs_deferred_total instead.
+//     A steady deferred rate is the scope backlog draining over bounded ticks;
+//     the queued-marks gauge falling beside it is a healthy drain.
 //   - ..._shard_scope_pairs_deferred_total: scope pairs deferred by the
 //     per-tick supports-row budget across every shard (0..K-1) under sharded
 //     execution (#11964), with zero labels so off-shard-0 deferrals are never
@@ -62,7 +65,7 @@ func registerSupplyChainImpactWinnersScopeBudgetInstruments(meter metric.Meter, 
 	var err error
 	if inst.SupplyChainImpactWinnersScopePairs, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_scope_pairs_total",
-		metric.WithDescription("Supply-chain impact winners scope pairs (scope, generation) a keyed tick admitted, by outcome: expanded (held supports rows), empty (held none) or deferred (left queued because the per-tick supports-row budget was spent). Under ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_SHARDS=16 only shard 0 records this counter to preserve 1x logical scope-pair conservation across K-way fan-out; read eshu_dp_supply_chain_impact_winners_shard_scope_pairs_deferred_total for deferrals across all shards 0..K-1. A steady deferred rate with a falling dirty_log_scope_marks gauge is a scope backlog draining over bounded ticks."),
+		metric.WithDescription("Supply-chain impact winners scope pairs (scope, generation) a keyed tick admitted, by outcome: expanded (held supports rows), empty (held none) or deferred (left queued because the per-tick supports-row budget was spent). Under ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_SHARDS=16 only shard 0 records this counter to preserve 1x logical scope-pair conservation across K-way fan-out: a scope whose supports rows hash solely to shards 1..15 increments outcome=empty on shard 0 while the owning shard(s) still increment scope_rows_expanded_total, and deferrals across all shards 0..K-1 are recorded on eshu_dp_supply_chain_impact_winners_shard_scope_pairs_deferred_total. A steady deferred rate with a falling dirty_log_scope_marks gauge is a scope backlog draining over bounded ticks."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersScopePairs counter: %w", err)
 	}
