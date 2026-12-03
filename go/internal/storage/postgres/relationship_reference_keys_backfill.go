@@ -52,6 +52,7 @@ func (LookupKeyBackfill) Run(ctx context.Context, database db.ExecQueryer, scope
 	if len(scopes) == 0 {
 		return true, nil
 	}
+	anyMissing := false
 	for _, scopeID := range scopes {
 		written, facts, err := rebuildLookupKeyScope(ctx, beginner, scopeID, pageSize)
 		if err != nil {
@@ -61,9 +62,12 @@ func (LookupKeyBackfill) Run(ctx context.Context, database db.ExecQueryer, scope
 		if err != nil {
 			return false, err
 		}
+		if missing > 0 {
+			anyMissing = true
+		}
 		log.Printf("event_name=lookup_keys.backfill.scope scope_id=%q facts=%d key_rows=%d missing=%d", scopeID, facts, written, missing)
 	}
-	return len(scopes) < scopesPerPass, nil
+	return len(scopes) < scopesPerPass && !anyMissing, nil
 }
 
 // MarkSecurityAlertReconciliationKeysReady records the backfill completion
@@ -292,4 +296,146 @@ func countLookupKeyMissingFacts(ctx context.Context, queryer db.Queryer, scopeID
 		}
 	}
 	return missing, rows.Err()
+}
+
+// SecurityAlertReconciliationKeyBackfillReport summarizes one bounded pass of
+// the production security-alert reconciliation key backfill runner (#12012).
+type SecurityAlertReconciliationKeyBackfillReport struct {
+	Ready            bool
+	AlreadyReady     bool
+	Completed        bool
+	OrphansFound     int64
+	OrphansDeleted   int64
+	OrphansRemaining int64
+	MarkedReady      bool
+}
+
+type securityAlertReconciliationKeyBackfillSteps struct {
+	isReady      func(context.Context) (bool, error)
+	runBackfill  func(context.Context, int, int) (bool, error)
+	orphanCensus func(context.Context) ([]SecurityAlertReconciliationKeyOrphanGeneration, error)
+	cleanOrphans func(context.Context, string, string) (int64, error)
+	markReady    func(context.Context) error
+}
+
+// RunSecurityAlertReconciliationKeyBackfillPass executes one bounded pass of
+// the #12012 security-alert reconciliation key backfill:
+//  1. If the ready marker is already present, return immediately without rescanning.
+//  2. Run one bounded LookupKeyBackfill.Run(scopesPerPass, pageSize) pass.
+//  3. Only when completed==true, run the security_alert_reconciliation_keys
+//     orphan census, clean any reported orphan generations, and re-verify.
+//  4. Stamp MarkSecurityAlertReconciliationKeysReady ONLY when completed==true
+//     AND verified remaining orphan rows == 0.
+func RunSecurityAlertReconciliationKeyBackfillPass(
+	ctx context.Context,
+	database db.ExecQueryer,
+	scopesPerPass, pageSize int,
+) (SecurityAlertReconciliationKeyBackfillReport, error) {
+	if database == nil {
+		return SecurityAlertReconciliationKeyBackfillReport{}, fmt.Errorf("security alert reconciliation key backfill requires a database")
+	}
+	return runSecurityAlertReconciliationKeyBackfillPass(ctx, securityAlertReconciliationKeyBackfillSteps{
+		isReady: func(ctx context.Context) (bool, error) {
+			return SecurityAlertReconciliationKeysReady(ctx, database)
+		},
+		runBackfill: func(ctx context.Context, scopes, page int) (bool, error) {
+			return LookupKeyBackfill{}.Run(ctx, database, scopes, page)
+		},
+		orphanCensus: func(ctx context.Context) ([]SecurityAlertReconciliationKeyOrphanGeneration, error) {
+			return SecurityAlertReconciliationKeyOrphanCensus(ctx, database)
+		},
+		cleanOrphans: func(ctx context.Context, scopeID, generationID string) (int64, error) {
+			return CleanSecurityAlertReconciliationKeyOrphans(ctx, database, scopeID, generationID)
+		},
+		markReady: func(ctx context.Context) error {
+			return MarkSecurityAlertReconciliationKeysReady(ctx, database)
+		},
+	}, scopesPerPass, pageSize)
+}
+
+func runSecurityAlertReconciliationKeyBackfillPass(
+	ctx context.Context,
+	steps securityAlertReconciliationKeyBackfillSteps,
+	scopesPerPass, pageSize int,
+) (SecurityAlertReconciliationKeyBackfillReport, error) {
+	ready, err := steps.isReady(ctx)
+	if err != nil {
+		return SecurityAlertReconciliationKeyBackfillReport{}, err
+	}
+	if ready {
+		return SecurityAlertReconciliationKeyBackfillReport{
+			Ready:        true,
+			AlreadyReady: true,
+			Completed:    true,
+		}, nil
+	}
+
+	completed, err := steps.runBackfill(ctx, scopesPerPass, pageSize)
+	if err != nil {
+		return SecurityAlertReconciliationKeyBackfillReport{}, err
+	}
+	if !completed {
+		return SecurityAlertReconciliationKeyBackfillReport{
+			Ready:     false,
+			Completed: false,
+		}, nil
+	}
+
+	orphans, err := steps.orphanCensus(ctx)
+	if err != nil {
+		return SecurityAlertReconciliationKeyBackfillReport{Completed: true}, err
+	}
+	var orphansFound int64
+	for _, group := range orphans {
+		orphansFound += group.OrphanRows
+	}
+	var orphansDeleted, orphansRemaining int64
+	if orphansFound > 0 {
+		for _, group := range orphans {
+			deleted, cleanErr := steps.cleanOrphans(ctx, group.ScopeID, group.GenerationID)
+			if cleanErr != nil {
+				return SecurityAlertReconciliationKeyBackfillReport{
+					Completed:    true,
+					OrphansFound: orphansFound,
+				}, cleanErr
+			}
+			orphansDeleted += deleted
+		}
+		after, recheckErr := steps.orphanCensus(ctx)
+		if recheckErr != nil {
+			return SecurityAlertReconciliationKeyBackfillReport{
+				Completed:      true,
+				OrphansFound:   orphansFound,
+				OrphansDeleted: orphansDeleted,
+			}, recheckErr
+		}
+		for _, group := range after {
+			orphansRemaining += group.OrphanRows
+		}
+		if orphansRemaining > 0 {
+			return SecurityAlertReconciliationKeyBackfillReport{
+				Ready:            false,
+				Completed:        true,
+				OrphansFound:     orphansFound,
+				OrphansDeleted:   orphansDeleted,
+				OrphansRemaining: orphansRemaining,
+			}, nil
+		}
+	}
+
+	if err := steps.markReady(ctx); err != nil {
+		return SecurityAlertReconciliationKeyBackfillReport{
+			Completed:      true,
+			OrphansFound:   orphansFound,
+			OrphansDeleted: orphansDeleted,
+		}, err
+	}
+	return SecurityAlertReconciliationKeyBackfillReport{
+		Ready:            true,
+		Completed:        true,
+		OrphansFound:     orphansFound,
+		OrphansDeleted:   orphansDeleted,
+		OrphansRemaining: 0,
+		MarkedReady:      true,
+	}, nil
 }

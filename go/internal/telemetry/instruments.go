@@ -2193,6 +2193,21 @@ type Instruments struct {
 	// (initial, dirty_repair) and outcome (cleared, left_dirty, skipped,
 	// disappeared, lock_timeout, failed).
 	PackageManifestBackfillScopeRebuilds metric.Int64Counter
+	// SecurityAlertKeyBackfillPasses counts elected, contended, and failed
+	// security-alert reconciliation key backfill passes by closed outcome (#12012).
+	SecurityAlertKeyBackfillPasses metric.Int64Counter
+	// SecurityAlertKeyBackfillDuration measures each security-alert key
+	// backfill election and pass by closed outcome (#12012).
+	SecurityAlertKeyBackfillDuration metric.Float64Histogram
+	// SecurityAlertKeyBackfillReady is 1 once the security-alert key ready
+	// marker is present after an elected successful pass, else 0 (#12012).
+	SecurityAlertKeyBackfillReady metric.Int64Gauge
+	// SecurityAlertKeyBackfillOrphans is the remaining orphan count observed
+	// after a completed elected security-alert key backfill pass (#12012).
+	SecurityAlertKeyBackfillOrphans metric.Int64Gauge
+	// SecurityAlertKeyBackfillLastSuccess is the Unix second of the last
+	// successful elected security-alert key backfill pass (#12012).
+	SecurityAlertKeyBackfillLastSuccess metric.Int64Gauge
 	// PackageManifestNonASCIINames counts manifest dependency rows, written by
 	// the ingester's sidecar writer, whose package name holds a non-ASCII byte.
 	// Their consumption keys keep those letters as written instead of folding
@@ -7736,6 +7751,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 	if err := registerSupplyChainImpactSupportsInstruments(meter, inst); err != nil {
+		return nil, err
+	}
+	if err := registerSecurityAlertKeyBackfillInstruments(meter, inst); err != nil {
 		return nil, err
 	}
 	if err := registerSupplyChainImpactWriteTxStatementInstruments(meter, inst); err != nil {
