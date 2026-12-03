@@ -133,6 +133,40 @@ func TestEshuSearchIndexStoreReportsIndexedCountWithoutMatches(t *testing.T) {
 	}
 }
 
+func TestEshuSearchIndexStoreAllStopwordQueryReturnsEmptyWithoutPostingScan(t *testing.T) {
+	t.Parallel()
+
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{Data: [][]any{{
+				int64(3800),
+				false,
+			}}},
+		},
+	}
+	store := NewEshuSearchIndexStore(db)
+
+	result, err := store.Search(context.Background(), EshuSearchIndexSearch{
+		ScopeID: "repo-1",
+		RepoID:  "repo-1",
+		Query:   "const return from the and",
+		Anchor:  searchretrieval.Anchor{Kind: searchretrieval.ScopeKindRepo, ID: "repo-1"},
+		Limit:   10,
+	})
+	if err != nil {
+		t.Fatalf("Search all-stopword error = %v, want nil", err)
+	}
+	if got, want := result.IndexedDocumentCount, 3800; got != want {
+		t.Fatalf("IndexedDocumentCount = %d, want %d", got, want)
+	}
+	if len(result.Candidates) != 0 {
+		t.Fatalf("candidates = %d, want 0", len(result.Candidates))
+	}
+	if len(db.Queries) != 1 {
+		t.Fatalf("queries = %d, want 1 (stats only; no posting scan for all-stopword query)", len(db.Queries))
+	}
+}
+
 func TestEshuSearchIndexStoreRequiresBoundedSearch(t *testing.T) {
 	t.Parallel()
 

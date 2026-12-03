@@ -38,9 +38,13 @@ See `doc.go` for the godoc-rendered package contract.
   index's `MaxDocuments` cap instead (#7746).
 - `DocumentText` / `DocumentContentHash` — shared searchable-text and hash
   helpers for persisted vector builders.
-- `DocumentTerms` / `QueryTerms` — shared lexical tokenizers used by the
-  persisted Postgres index writer and reader so benchmark and runtime BM25 lanes
-  score the same text.
+- `DocumentTerms` / `QueryTerms` / `MaxBodyTerms` — shared symmetric lexical
+  tokenizers used by the persisted Postgres index writer, persisted reader, and
+  in-memory BM25 index so all BM25 lanes filter the same code+prose stopwords.
+  `DocumentTerms` keeps every non-stopword identity/symbol term from `Title`,
+  `Path`, and `Labels` uncapped and deterministically bounds `ContextText`-only
+  body terms to `MaxBodyTerms` (`128`, ordered by frequency DESC, non-numeric
+  before pure-digit, term ASC) (#11944).
 - `TermKey` — bounded deterministic term identity for persisted BM25 lookup
   keys.
 
