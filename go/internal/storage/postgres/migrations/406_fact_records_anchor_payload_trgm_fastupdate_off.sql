@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- Copyright (c) 2025-2026 eshu-hq
 
--- #12010: disable fastupdate on fact_records_anchor_payload_trgm_idx (migration 360).
+-- #12010: migration 406 disables fastupdate on fact_records_anchor_payload_trgm_idx (created by migration 360).
 -- With default fastupdate = on, GIN batches inserts into a pending list that
 -- every trigram lookup must linearly scan and recheck against the heap. In the
 -- QA environment (13 GB GIN over 569 GB fact_records), a 0-match query returned 202

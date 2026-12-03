@@ -480,7 +480,7 @@ import (
 // fastupdate on fact_records_anchor_payload_trgm_idx.
 // Count 429 is 428 plus 1 (migration 406).
 const (
-	goldenBootstrapDefinitionsDigest = "1a9bce82331d2f20b7e7822bb276ee30be09d527cb44c8c1d0248c2273ce59f5"
+	goldenBootstrapDefinitionsDigest = "a7cf532ebc894c3033819eab153c00991910006f3c5878db6ec73163c76c0a5a"
 	goldenBootstrapDefinitionsCount  = 429
 )
 
