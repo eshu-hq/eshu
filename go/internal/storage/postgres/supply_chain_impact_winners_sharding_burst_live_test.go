@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
@@ -312,7 +313,7 @@ ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_ver
 	if err := reader.Collect(h.ctx, &rm); err != nil {
 		t.Fatalf("collect metrics: %v", err)
 	}
-	var scopePairsTotal, scopeRowsTotal int64
+	var scopePairsTotal, scopeRowsTotal, shardDeferredTotal int64
 	for _, sm := range rm.ScopeMetrics {
 		for _, m := range sm.Metrics {
 			sum, ok := m.Data.(metricdata.Sum[int64])
@@ -325,6 +326,8 @@ ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_ver
 					scopePairsTotal += dp.Value
 				case "eshu_dp_supply_chain_impact_winners_scope_rows_expanded_total":
 					scopeRowsTotal += dp.Value
+				case "eshu_dp_supply_chain_impact_winners_shard_scope_pairs_deferred_total":
+					shardDeferredTotal += dp.Value
 				}
 			}
 		}
@@ -334,6 +337,9 @@ ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_ver
 	}
 	if scopeRowsTotal != 1 {
 		t.Fatalf("scope_rows_expanded_total across 16 shards = %d, want 1 (conserved across all shards)", scopeRowsTotal)
+	}
+	if shardDeferredTotal != 0 {
+		t.Fatalf("shard_scope_pairs_deferred_total with no budget deferral = %d, want 0", shardDeferredTotal)
 	}
 	afterSample, err := sampler.SampleNVDBaselineTrip(h.ctx, time.Now().UTC())
 	if err != nil {
@@ -362,4 +368,110 @@ ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_ver
 	if fullSample.NVDScopeRowsPerHour != 2 {
 		t.Fatalf("NVDScopeRowsPerHour after full sweep = %d, want 2 (not 32)", fullSample.NVDScopeRowsPerHour)
 	}
+	assertShardedOffShardZeroScopeDeferralLive(t, h, shardStore, reader, scopePairsTotal)
+}
+
+// assertShardedOffShardZeroScopeDeferralLive proves #11964 live: when shard 0
+// has zero supports rows for two fanned-out scope pairs while a non-zero shard
+// exceeds ChunkMaxScopeRows and defers the second pair, scope_pairs_total keeps
+// 1x shard-0 sampling (outcome="deferred" stays 0) while
+// shard_scope_pairs_deferred_total records the off-shard-0 deferral.
+func assertShardedOffShardZeroScopeDeferralLive(
+	t *testing.T,
+	h *keyedHarness,
+	shardStore postgres.SupplyChainImpactWinnersStore,
+	reader *sdkmetric.ManualReader,
+	priorScopePairs int64,
+) {
+	t.Helper()
+	var targetShard int
+	var pkg1, pkg2 string
+	for i := 0; i < 256; i++ {
+		p := fmt.Sprintf("pkg:npm/f6-defer-%d", i)
+		s := int(postgres.SupplyChainImpactWinnersShardID(p, "repo-9805", "", "CVE-2026-6101", ""))
+		if s == 0 {
+			continue
+		}
+		if pkg1 == "" {
+			targetShard, pkg1 = s, p
+		} else if s == targetShard {
+			pkg2 = p
+			break
+		}
+	}
+	if targetShard == 0 || pkg2 == "" {
+		t.Fatalf("could not find two packages mapping to the same off-shard-0 shard")
+	}
+
+	const scopeA = "vuln-intel://nvd/11964-a"
+	const scopeB = "vuln-intel://nvd/11964-b"
+	for _, sc := range []struct {
+		scope string
+		pkg   string
+	}{{scopeA, pkg1}, {scopeB, pkg2}} {
+		h.seedScope(sc.scope, sc.scope+"/g1")
+		h.exec(`UPDATE ingestion_scopes SET active_generation_id = NULL WHERE scope_id = $1`, sc.scope)
+		h.exec(`UPDATE scope_generations SET status = 'superseded', superseded_at = now() WHERE scope_id = $1 AND generation_id = $2`, sc.scope, sc.scope+"/g1")
+		h.addGeneration(sc.scope, sc.scope+"/g2", "pending")
+		h.write(sc.scope, sc.scope+"/g2", keyedFinding("CVE-2026-6101", sc.pkg, 10))
+	}
+	h.exec(`DELETE FROM supply_chain_impact_winners_dirty_staging`)
+	h.exec(`DELETE FROM supply_chain_impact_winners_dirty_log`)
+	for _, scope := range []string{scopeA, scopeB} {
+		h.exec(`UPDATE scope_generations SET status = 'active', activated_at = now() WHERE scope_id = $1 AND generation_id = $2`, scope, scope+"/g2")
+		h.exec(`UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, scope, scope+"/g2")
+	}
+
+	budgetStore := shardStore
+	budgetStore.ChunkMaxScopeRows = 1
+	res0, err := budgetStore.ResweepWinnersKeyedShard(h.ctx, 0, postgres.SupplyChainImpactWinnersShardCount)
+	if err != nil || res0.Skipped {
+		t.Fatalf("shard 0 budgeted tick = %+v, %v", res0, err)
+	}
+	if res0.ScopePairsDeferred != 0 {
+		t.Fatalf("shard 0 ScopePairsDeferred = %d, want 0 (0 supports rows on shard 0)", res0.ScopePairsDeferred)
+	}
+	resTarget, err := budgetStore.ResweepWinnersKeyedShard(h.ctx, targetShard, postgres.SupplyChainImpactWinnersShardCount)
+	if err != nil || resTarget.Skipped {
+		t.Fatalf("shard %d budgeted tick = %+v, %v", targetShard, resTarget, err)
+	}
+	if resTarget.ScopePairsDeferred != 1 {
+		t.Fatalf("shard %d ScopePairsDeferred = %d, want 1", targetShard, resTarget.ScopePairsDeferred)
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(h.ctx, &rm); err != nil {
+		t.Fatalf("collect metrics after off-shard-0 deferral: %v", err)
+	}
+	var totalPairs, deferredPairs, shardDeferred int64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				continue
+			}
+			for _, dp := range sum.DataPoints {
+				switch m.Name {
+				case "eshu_dp_supply_chain_impact_winners_scope_pairs_total":
+					totalPairs += dp.Value
+					if outcome, ok := dp.Attributes.Value(attribute.Key(telemetry.MetricDimensionOutcome)); ok &&
+						outcome.AsString() == telemetry.SupplyChainImpactWinnersScopePairDeferred {
+						deferredPairs += dp.Value
+					}
+				case "eshu_dp_supply_chain_impact_winners_shard_scope_pairs_deferred_total":
+					shardDeferred += dp.Value
+				}
+			}
+		}
+	}
+	if gotDelta := totalPairs - priorScopePairs; gotDelta != 2 {
+		t.Fatalf("scope_pairs_total delta = %d, want 2 (shard 0 only; off-shard-0 must not inflate)", gotDelta)
+	}
+	if deferredPairs != 0 {
+		t.Fatalf("scope_pairs_total{outcome=deferred} = %d, want 0 (shard 0 did not defer)", deferredPairs)
+	}
+	if shardDeferred != 1 {
+		t.Fatalf("shard_scope_pairs_deferred_total = %d, want 1 (off-shard-0 deferral must be visible)", shardDeferred)
+	}
+	drainAllShards(t, h, shardStore)
 }
