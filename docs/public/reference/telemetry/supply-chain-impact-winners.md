@@ -327,7 +327,7 @@ and `sub_signal_rekey_rows_tombstoned`.
 | `eshu_dp_supply_chain_impact_winners_rows_total` | counter | `action` | Rows a committed resweep handled. `action` is `inserted`, `updated`, `deleted` or `unchanged`. Only the first three write a row version. |
 | `eshu_dp_supply_chain_impact_winners_resweep_skipped_total` | counter | none | Resweeps that found another in flight, or a bounded full sweep start or step that found the supports-ready gate closed, so wrote and stamped nothing. A resweep can only overlap another after outlasting the lease TTL, so a rate without a matching `full_sweep_skips_total{reason="supports_not_ready"}` rate means statements run past 60 seconds. |
 | `eshu_dp_supply_chain_impact_winners_watermark_age_seconds` | gauge | none | Seconds since the read watermark was stamped, computed at scrape time from the last watermark the instance saw. Every instance reports it, whether or not it holds the lease. It rises between resweeps, drops on each commit, and keeps climbing through a stall. It has no value until the instance first sees a watermark. |
-| `supply_chain_impact.winners_resweep` | span | none | One resweep or audit. Attributes `path`, `keys`, `inserted`, `updated`, `deleted`, `unchanged`, or `skipped`; the audit span carries `repairs`, or `skipped` when it could not take the lock; a staged sweep range (#11131) adds `outcome` and `partial` (true until the range that completes the sweep). A failed resweep records the error on the span. |
+| `supply_chain_impact.winners_resweep` | span | none | One resweep or audit. Attributes `path`, `keys`, `inserted`, `updated`, `deleted`, `unchanged`, or `skipped` (`shard_id` and `shard_count` on sharded `K=16` ticks); the audit span carries `repairs`, or `skipped` when it could not take the lock; a staged sweep range (#11131) adds `outcome` and `partial` (true until the range that completes the sweep). Keyed ticks (`K=1` and `K=16`) add one `supply_chain_impact.winners_tick_phase` event per executed phase with `phase`, `duration_seconds`, `outcome` (`ok` or `error`), and closed `error_class` (`deadlock`, `serialization_failure`, or `statement_timeout`) when classified (#9975; see [Telemetry Traces](traces.md)). A failed resweep records the error on the span. |
 | `eshu_dp_supply_chain_impact_winners_resweep_in_flight_age_seconds` | gauge | `path` | Seconds the resweep in flight on this instance has run, by `full`, `keyed` and `audit`; 0 when none is in flight (#11117). |
 | `eshu_dp_supply_chain_impact_winners_last_commit_timestamp_seconds` | gauge | `path` | Unix time of the last resweep this instance committed, by path. It is the commit time, not the watermark value the resweep stamped. No value until the path first commits. |
 | `eshu_dp_supply_chain_impact_winners_audit_last_success_age_seconds` | gauge | none | Seconds since this instance last completed an audit pass, repairs found or not. It has no value until the first completed pass in this process and resets on a roll, so a backstop that never runs shows as an absent series, not a climbing one: alert on its absence together with `staged_audit_deferrals_total{reason="budget"}`. Under the staged sweep (#11131) a pass is a completed sweep: ranges alone do not reset it. |
@@ -392,19 +392,18 @@ No label carries a canonical key, scope, repository, or CVE.
   (reads every finding); `keyed` near full-resweep time is an incident. Look
   for a plan change and `keys_per_sweep` near the cap, not the cadence.
 - When a keyed tick is slow, split it by phase with
-  `eshu_dp_supply_chain_impact_winners_tick_phase_duration_seconds{phase}`.
-  `build_idents`/`build_active_facts` is the read side (the supports probe
-  since #10880 PR-C1): check buffer reads and CPU throttling.
-  `apply`/`commit` is the write side; `collapse` is the staging drain (see
-  its staged-row rate and budget); `consume` points at the dirty-log delete.
-  `sweep_start` means over the cap; rising `claim` means a slow begin or
-  try-lock round trip, not slow work. Match a slow tick to its phase by the
-  jump time in the bucket counts. The `build_active_facts` cost model is one
-  index descent plus the kept facts' heap rows per dirty identifier (~13 kept
-  facts per identifier on QA), so slowness at ordinary counts means a lost
-  index (check the plan) or a grown kept set. Peak-watermark verdicts read
-  the maximum over the window of the per-instant `min()` across instances,
-  never one instance's maximum.
+  `eshu_dp_supply_chain_impact_winners_tick_phase_duration_seconds{phase}` and
+  the `supply_chain_impact.winners_tick_phase` events on
+  `supply_chain_impact.winners_resweep` (`phase`, `duration_seconds`, `outcome`,
+  and classified `error_class`). `build_idents`/`build_active_facts` is the read
+  side (the supports probe since #10880 PR-C1): check buffer reads and CPU
+  throttling; `apply`/`commit` is the write side; `collapse` is the staging
+  drain; `consume` points at the dirty-log delete; `sweep_start` means over the
+  cap; rising `claim` means a slow begin or try-lock round trip. The
+  `build_active_facts` cost model is one index descent plus kept facts' heap
+  rows per dirty identifier (~13 on QA), so slowness at ordinary counts means a
+  lost index or grown kept set. Peak-watermark verdicts read the window max of
+  per-instant `min()` across instances, never one instance's max.
 - Then read the dirty log. `dirty_log_depth` should return to near zero after
   each keyed tick, and `dirty_log_oldest_age_seconds` bounds how far a winner
   can lag its facts. Every tick admits the oldest captures first, so while

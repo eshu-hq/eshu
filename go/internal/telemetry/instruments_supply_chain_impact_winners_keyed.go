@@ -134,6 +134,18 @@ const (
 	SupplyChainImpactWinnersPhaseCommit = "commit"
 )
 
+// SupplyChainImpactWinnersTickPhaseEvent is the span event each keyed winners
+// tick phase adds to the active resweep span (#9975), carrying phase,
+// duration_seconds, outcome (ok or error), and error_class when classified.
+const SupplyChainImpactWinnersTickPhaseEvent = "supply_chain_impact.winners_tick_phase"
+
+// Keyed winners tick phase span-event outcome values (#9975). They are the
+// closed outcome set on SupplyChainImpactWinnersTickPhaseEvent.
+const (
+	SupplyChainImpactWinnersTickPhaseOutcomeOK    = "ok"
+	SupplyChainImpactWinnersTickPhaseOutcomeError = "error"
+)
+
 // supplyChainImpactWinnersKeysBuckets span a quiet tick (a few keys) to the cap
 // (50,000 identifiers) so an operator sees a tick approach the full-rebuild
 // fallback.
