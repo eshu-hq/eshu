@@ -128,10 +128,10 @@ WITH candidates AS MATERIALIZED (` + holderMemberTokenArm("$1") + `
 
 // FindSupplyChainImpactHolderOpenKeyRangeQuery runs the direct cve_id and
 // advisory_id WITH RECURSIVE loose index scan arms ONCE ($1 lookup ids) plus
-// the final foreign-member token bucket ($3 lookup tokens) against the active
-// scopes ($2 asking scope) on the same REPEATABLE READ snapshot (#10643).
-// Together with FindSupplyChainImpactHolderKeyRangeQuery over the remaining
-// token buckets, their union equals FindSupplyChainImpactHoldersQuery.
+// the requested foreign-member token buckets ($3 lookup tokens) against active
+// scopes ($2 asking scope) on one REPEATABLE READ snapshot (#10643, #11974).
+// FindHolderScopes and coalesced hot reads pass all 17 buckets in $3; the
+// 16-range timeout fallback passes the final bucket alongside bounded ranges.
 var FindSupplyChainImpactHolderOpenKeyRangeQuery = holderDirectLooseIndexScanCTEs + `
 candidates AS MATERIALIZED (
     SELECT scope_id, generation_id FROM cve_pairs
@@ -255,7 +255,7 @@ func (s SupplyChainImpactFanOutStore) FindHolderScopesByKeyRange(
 		return read, nil
 	}
 	if err := setHolderPlanCacheMode(ctx, tx, HolderKeyRangePlanCacheMode); err != nil {
-		return read, err
+		return read, classifyFanOutReadError(err)
 	}
 	for i, keyRange := range ranges {
 		var err error
@@ -333,7 +333,7 @@ func (s SupplyChainImpactFanOutStore) findHolderScopesByKeyRangeLSNFenced(
 			return nil
 		}
 		if err := setHolderPlanCacheMode(attemptCtx, queryer, HolderKeyRangePlanCacheMode); err != nil {
-			return err
+			return classifyFanOutReadError(err)
 		}
 		for i, keyRange := range ranges {
 			tokens := HolderMemberTokens(lookupIDs, i, len(ranges))

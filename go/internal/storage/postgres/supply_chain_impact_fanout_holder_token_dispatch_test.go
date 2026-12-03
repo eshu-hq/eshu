@@ -6,12 +6,14 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -201,6 +203,23 @@ func TestFindHolderScopesUsesOpenTokenQueryUnderByteLimit(t *testing.T) {
 		}
 		if served := supportsReadSeries(t, reader, src, telemetry.SupplyChainImpactSupportsReadServed); served != 1 {
 			t.Fatalf("served = %d, want 1", served)
+		}
+	})
+
+	t.Run("primary plan_cache_mode timeout classifies as ErrFanOutReadTimeout", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: [][]any{{"10000ms"}}},
+			supportsReadyResponse(),
+			{err: context.DeadlineExceeded},
+		}}
+		store := SupplyChainImpactFanOutStore{
+			Beginner: massProbeBeginner{massProbeTx{fake}},
+			DB:       fake,
+		}
+		_, err := store.FindHolderScopes(context.Background(), "own", shortIDs)
+		if !errors.Is(err, supplychaincore.ErrFanOutReadTimeout) {
+			t.Fatalf("FindHolderScopes() error = %v, want ErrFanOutReadTimeout", err)
 		}
 	})
 }

@@ -337,7 +337,7 @@ func (s SupplyChainImpactFanOutStore) readScopeIDsIn(ctx context.Context, reader
 		}
 	}
 	if err := setHolderPlanCacheMode(ctx, tx, planMode); err != nil {
-		return nil, err
+		return nil, classifyFanOutReadError(err)
 	}
 	rows, err = tx.QueryContext(ctx, query, args...)
 	if err != nil {
