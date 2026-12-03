@@ -70,13 +70,17 @@ func TestPostgresPackageWriterPersistsBatchedFacts(t *testing.T) {
 		t.Fatalf("FactsWritten = %d, want %d", got, want)
 	}
 
-	// One ExecContext call for three decisions across ownership, consumption,
-	// and publication: proves the batched path replaced the retired
-	// three-loop per-decision dispatch.
-	if got, want := len(db.Execs), 1; got != want {
-		t.Fatalf("ExecContext calls = %d, want %d (batched insert)", got, want)
+	factExecs, keyDeletes, keyInserts := splitPackageWriterExecs(t, db.Execs)
+	// One fact_records batched insert for three decisions across ownership,
+	// consumption, and publication, plus one sidecar delete and one sidecar
+	// insert for the consumption decision (#5317, #12012).
+	if got, want := len(factExecs), 1; got != want {
+		t.Fatalf("fact_records ExecContext calls = %d, want %d (batched insert)", got, want)
 	}
-	rows := testutil.DecodeBatchedVersionedFactCalls(t, db.Execs)
+	if len(keyDeletes) != 1 || len(keyInserts) != 1 {
+		t.Fatalf("security_alert_reconciliation_keys calls = delete:%d insert:%d, want 1/1", len(keyDeletes), len(keyInserts))
+	}
+	rows := testutil.DecodeBatchedVersionedFactCalls(t, factExecs)
 	if got, want := len(rows), 3; got != want {
 		t.Fatalf("decoded rows = %d, want %d", got, want)
 	}
@@ -199,11 +203,18 @@ func TestWriteCorrelationsBoundedExecCount(t *testing.T) {
 		t.Fatalf("FactsWritten = %d, want %d", got, want)
 	}
 
-	wantExecs := testutil.ExpectedBatchedExecCount(totalDecisions)
-	if got := len(db.Execs); got != wantExecs {
-		t.Fatalf("ExecContext calls = %d for %d decisions, want %d (bounded batched inserts)", got, totalDecisions, wantExecs)
+	factExecs, keyDeletes, keyInserts := splitPackageWriterExecs(t, db.Execs)
+	wantFactExecs := testutil.ExpectedBatchedExecCount(totalDecisions)
+	if got := len(factExecs); got != wantFactExecs {
+		t.Fatalf("fact_records ExecContext calls = %d for %d decisions, want %d (bounded batched inserts)", got, totalDecisions, wantFactExecs)
 	}
-	if rows := testutil.DecodeBatchedVersionedFactCalls(t, db.Execs); len(rows) != totalDecisions {
+	wantKeyDeletes := testutil.ExpectedBatchedExecCount(perListCount)
+	wantKeyInserts := testutil.ExpectedBatchedExecCount(perListCount * 2)
+	if len(keyDeletes) != wantKeyDeletes || len(keyInserts) != wantKeyInserts {
+		t.Fatalf("security_alert_reconciliation_keys calls = delete:%d insert:%d, want %d/%d",
+			len(keyDeletes), len(keyInserts), wantKeyDeletes, wantKeyInserts)
+	}
+	if rows := testutil.DecodeBatchedVersionedFactCalls(t, factExecs); len(rows) != totalDecisions {
 		t.Fatalf("decoded rows = %d, want %d", len(rows), totalDecisions)
 	}
 }

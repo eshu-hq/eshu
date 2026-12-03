@@ -96,11 +96,13 @@ VALUES ($1, 'scope-1', 'gen-1', $2, NOW(), $3, $4::jsonb)`,
 	// Matched by package arm + scalar cve arm.
 	seed("fact-pkg", "reducer_package_consumption_correlation", false, `{"package_id": "pkg:npm/left-pad", "cve_id": "CVE-2024-0001"}`)
 	// Matched by cve_ids array arm + advisory arm (scalar + array union).
-	seed("fact-vuln", "reducer_supply_chain_impact_finding", false, `{"cve_ids": ["CVE-2024-0002"], "ghsa_ids": ["GHSA-1"], "advisory_id": "GHSA-2"}`)
+	seed("fact-vuln", "security_alert.repository_alert", false, `{"cve_ids": ["CVE-2024-0002"], "ghsa_ids": ["GHSA-1"], "advisory_id": "GHSA-2"}`)
 	// Object-shaped cve_ids: ?| matches key names; must survive the conversion.
-	seed("fact-obj", "reducer_supply_chain_impact_finding", false, `{"cve_ids": {"CVE-2024-0003": {}}}`)
+	seed("fact-obj", "security_alert.repository_alert", false, `{"cve_ids": {"CVE-2024-0003": {}}}`)
 	// Non-string array element: ?| never matches it under either form.
-	seed("fact-num-arr", "reducer_supply_chain_impact_finding", false, `{"cve_ids": [20240002]}`)
+	seed("fact-num-arr", "security_alert.repository_alert", false, `{"cve_ids": [20240002]}`)
+	// Retired impact kind (#11200): excluded by both legacy and keyed fact statements.
+	seed("fact-impact-retired", "reducer_supply_chain_impact_finding", false, `{"cve_id": "CVE-2024-0001"}`)
 	// Noise: eligible kind but no matching identifier.
 	seed("fact-noise", "security_alert.repository_alert", false, `{"repository_id": "someone/else"}`)
 	// Wrong kind: identifiers present but the load never reads it.
@@ -113,20 +115,21 @@ VALUES ($1, 'scope-1', 'gen-1', $2, NOW(), $3, $4::jsonb)`,
 	// Boolean scalar id: ->> renders true as text, so the "true" filter matches.
 	seed("fact-bool-pkg", "reducer_package_consumption_correlation", false, `{"package_id": true}`)
 	// Numeric scalar cve id: ->> renders the JSON number as text.
-	seed("fact-num-cve", "reducer_supply_chain_impact_finding", false, `{"cve_id": 20240001}`)
+	seed("fact-num-cve", "security_alert.repository_alert", false, `{"cve_id": 20240001}`)
 
 	envelopes := []facts.Envelope{
 		{FactID: "fact-repo", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "security_alert.repository_alert", Payload: map[string]any{"repository_id": "acme/app"}},
 		{FactID: "fact-pkg", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "reducer_package_consumption_correlation", Payload: map[string]any{"package_id": "pkg:npm/left-pad", "cve_id": "CVE-2024-0001"}},
-		{FactID: "fact-vuln", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "reducer_supply_chain_impact_finding", Payload: map[string]any{"cve_ids": []any{"CVE-2024-0002"}, "ghsa_ids": []any{"GHSA-1"}, "advisory_id": "GHSA-2"}},
-		{FactID: "fact-obj", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "reducer_supply_chain_impact_finding", Payload: map[string]any{"cve_ids": map[string]any{"CVE-2024-0003": map[string]any{}}}},
+		{FactID: "fact-vuln", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "security_alert.repository_alert", Payload: map[string]any{"cve_ids": []any{"CVE-2024-0002"}, "ghsa_ids": []any{"GHSA-1"}, "advisory_id": "GHSA-2"}},
+		{FactID: "fact-obj", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "security_alert.repository_alert", Payload: map[string]any{"cve_ids": map[string]any{"CVE-2024-0003": map[string]any{}}}},
+		{FactID: "fact-impact-retired", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "reducer_supply_chain_impact_finding", Payload: map[string]any{"cve_id": "CVE-2024-0001"}},
 		{FactID: "fact-noise", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "security_alert.repository_alert", Payload: map[string]any{"repository_id": "someone/else"}},
 		{FactID: "fact-kind", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "content", Payload: map[string]any{"repository_id": "acme/app"}},
 		{FactID: "fact-tomb", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "security_alert.repository_alert", IsTombstone: true, Payload: map[string]any{"repository_id": "acme/app"}},
 		{FactID: "fact-num-repo", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "security_alert.repository_alert", Payload: map[string]any{"repository_id": float64(12345)}},
 		{FactID: "fact-bool-pkg", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "reducer_package_consumption_correlation", Payload: map[string]any{"package_id": true}},
-		{FactID: "fact-num-cve", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "reducer_supply_chain_impact_finding", Payload: map[string]any{"cve_id": float64(20240001)}},
-		{FactID: "fact-num-arr", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "reducer_supply_chain_impact_finding", Payload: map[string]any{"cve_ids": []any{float64(20240002)}}},
+		{FactID: "fact-num-cve", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "security_alert.repository_alert", Payload: map[string]any{"cve_id": float64(20240001)}},
+		{FactID: "fact-num-arr", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "security_alert.repository_alert", Payload: map[string]any{"cve_ids": []any{float64(20240002)}}},
 	}
 	if err := refreshSecurityAlertReconciliationKeys(ctx, SQLDB{DB: db}, envelopes); err != nil {
 		t.Fatalf("seed security alert keys with the production writer: %v", err)

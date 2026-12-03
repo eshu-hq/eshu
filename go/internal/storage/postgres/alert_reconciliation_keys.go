@@ -338,3 +338,75 @@ WHERE fact.fact_kind IN (
 ORDER BY fact.fact_id ASC
 LIMIT $6
 `
+
+// SecurityAlertReconciliationKeyOrphanGeneration is one (scope_id, generation_id)
+// group of orphan rows in security_alert_reconciliation_keys with no matching
+// (fact_id, scope_id, generation_id) row in fact_records.
+type SecurityAlertReconciliationKeyOrphanGeneration struct {
+	ScopeID      string
+	GenerationID string
+	OrphanRows   int64
+}
+
+const securityAlertReconciliationKeyOrphanCensusSQL = `
+SELECT keys.scope_id, keys.generation_id, count(*) AS orphan_rows
+FROM security_alert_reconciliation_keys AS keys
+WHERE NOT EXISTS (
+    SELECT 1 FROM fact_records AS fact
+    WHERE fact.fact_id = keys.fact_id AND fact.scope_id = keys.scope_id AND fact.generation_id = keys.generation_id
+)
+GROUP BY keys.scope_id, keys.generation_id
+ORDER BY keys.scope_id, keys.generation_id
+`
+
+const cleanSecurityAlertReconciliationKeyOrphansSQL = `
+DELETE FROM security_alert_reconciliation_keys AS keys
+WHERE keys.scope_id = $1 AND keys.generation_id = $2 AND NOT EXISTS (
+    SELECT 1 FROM fact_records AS fact
+    WHERE fact.fact_id = keys.fact_id AND fact.scope_id = keys.scope_id AND fact.generation_id = keys.generation_id
+)
+`
+
+// SecurityAlertReconciliationKeyOrphanCensus returns one row per
+// (scope_id, generation_id) that holds security_alert_reconciliation_keys rows
+// with no matching (fact_id, scope_id, generation_id) in fact_records, using
+// the same triple anti-join as factkeys.OrphanCensusSQL.
+func SecurityAlertReconciliationKeyOrphanCensus(
+	ctx context.Context,
+	queryer db.Queryer,
+) ([]SecurityAlertReconciliationKeyOrphanGeneration, error) {
+	rows, err := queryer.QueryContext(ctx, securityAlertReconciliationKeyOrphanCensusSQL)
+	if err != nil {
+		return nil, fmt.Errorf("security alert reconciliation key orphan census: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var groups []SecurityAlertReconciliationKeyOrphanGeneration
+	for rows.Next() {
+		var group SecurityAlertReconciliationKeyOrphanGeneration
+		if err := rows.Scan(&group.ScopeID, &group.GenerationID, &group.OrphanRows); err != nil {
+			return nil, fmt.Errorf("scan security alert reconciliation key orphan census: %w", err)
+		}
+		groups = append(groups, group)
+	}
+	return groups, rows.Err()
+}
+
+// CleanSecurityAlertReconciliationKeyOrphans deletes orphan rows of one
+// (scope_id, generation_id) from security_alert_reconciliation_keys using the
+// same (fact_id, scope_id, generation_id) anti-join as factkeys.OrphanCleanupSQL,
+// preserving every live key of the generation.
+func CleanSecurityAlertReconciliationKeyOrphans(
+	ctx context.Context,
+	exec db.Executor,
+	scopeID, generationID string,
+) (int64, error) {
+	result, err := exec.ExecContext(ctx, cleanSecurityAlertReconciliationKeyOrphansSQL, scopeID, generationID)
+	if err != nil {
+		return 0, fmt.Errorf("clean security alert reconciliation key orphans (%s/%s): %w", scopeID, generationID, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("count cleaned security alert reconciliation key orphans (%s/%s): %w", scopeID, generationID, err)
+	}
+	return affected, nil
+}

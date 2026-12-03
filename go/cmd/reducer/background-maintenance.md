@@ -4,7 +4,7 @@ The resolution engine starts background maintenance loops beside its hosted queu
 `go/cmd/reducer/run.go`. They use the signal context and stop before the
 Postgres pool closes. Setting `ESHU_REDUCER_MAINTENANCE_ENABLED=false` on a
 domain-restricted lane skips the general startup loops (`package_manifest_backfill`,
-`id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`,
+`security_alert_key_backfill`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`,
 `stale_generation_sweeper`, and `waiting_auditor`) and logs a startup `WARN`; at least
 one reducer lane in production must keep `ESHU_REDUCER_MAINTENANCE_ENABLED=true` so
 generation retention, liveness sweep, poison recovery, and status-summary maintenance
@@ -62,6 +62,23 @@ Once the v2 marker exists, the same loop runs the additive sbt key repair
 reporting `sbt_repair_pending`, `sbt_repair_inserted_rows`, and
 `sbt_repair_cursor` in the pass log. It never writes a dirty row, so readiness
 does not flip; its own marker row records completion.
+
+## Security-alert reconciliation key backfill
+
+`startSecurityAlertKeyBackfill` (`security_alert_key_backfill.go`, #12012) runs
+inside `startGeneralMaintenanceLoops` under session advisory lock `(5318, 12012)`
+on a dedicated connection. Each bounded pass calls
+`postgres.RunSecurityAlertReconciliationKeyBackfillPass`: if
+`security_alert_reconciliation_keys_v1` is already present it returns without
+scanning; otherwise it runs `SecurityAlertReconciliationKeyBackfill.Run` over
+the two partial-indexed security-alert fact kinds
+(`security_alert.repository_alert` and `reducer_package_consumption_correlation`),
+keyset-paged by `fact_id` within `batchesPerPass`, `pageSize`, and a 1-minute
+wall-clock pass budget (never scanning `content`/`file` rows), verifies zero
+orphans in `security_alert_reconciliation_keys` (cleaning and re-verifying any
+reported orphan generations first), and stamps the ready marker only when both
+rebuild completion and the 0-orphan census hold. Signals:
+`eshu_dp_security_alert_key_backfill_{passes_total,duration_seconds,ready,orphans,last_success_unixtime}`.
 
 ## Secret-lines side table repair
 

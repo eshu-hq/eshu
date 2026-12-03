@@ -5,6 +5,8 @@ package correlation
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -12,6 +14,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	postgresdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 func TestPostgresPackageWriterPersistsOwnershipAndConsumptionFacts(t *testing.T) {
@@ -90,16 +94,20 @@ func TestPostgresPackageWriterPersistsOwnershipAndConsumptionFacts(t *testing.T)
 	if got, want := result.FactsWritten, 3; got != want {
 		t.Fatalf("FactsWritten = %d, want %d", got, want)
 	}
-	// One ExecContext call for three decisions across ownership, consumption,
-	// and publication: proves the batched path replaced the retired
-	// three-loop per-decision dispatch.
-	if got, want := len(db.Execs), 1; got != want {
-		t.Fatalf("ExecContext calls = %d, want %d (batched insert)", got, want)
+	factExecs, keyDeletes, keyInserts := splitPackageWriterExecs(t, db.Execs)
+	// One fact_records batched insert across ownership, consumption, and
+	// publication, plus one sidecar delete and one sidecar insert for the
+	// consumption row (#5317, #12012).
+	if got, want := len(factExecs), 1; got != want {
+		t.Fatalf("fact_records ExecContext calls = %d, want %d (batched insert)", got, want)
 	}
-	if !strings.Contains(db.Execs[0].Query, "schema_version") {
-		t.Fatalf("query missing schema_version column for governed package correlation fact: %s", db.Execs[0].Query)
+	if len(keyDeletes) != 1 || len(keyInserts) != 1 {
+		t.Fatalf("security_alert_reconciliation_keys calls = delete:%d insert:%d, want 1/1", len(keyDeletes), len(keyInserts))
 	}
-	rows := testutil.DecodeBatchedVersionedFactCalls(t, db.Execs)
+	if !strings.Contains(factExecs[0].Query, "schema_version") {
+		t.Fatalf("query missing schema_version column for governed package correlation fact: %s", factExecs[0].Query)
+	}
+	rows := testutil.DecodeBatchedVersionedFactCalls(t, factExecs)
 	if got, want := len(rows), 3; got != want {
 		t.Fatalf("decoded rows = %d, want %d", got, want)
 	}
@@ -156,4 +164,152 @@ func TestPostgresPackageWriterPersistsOwnershipAndConsumptionFacts(t *testing.T)
 	if got, want := publicationPayload["provenance_only"], true; got != want {
 		t.Fatalf("provenance_only = %#v, want %#v", got, want)
 	}
+}
+
+type fakePackageWriterTx struct {
+	execs      []testutil.ExecCall
+	failOnSQL  string
+	failErr    error
+	committed  bool
+	rolledBack bool
+}
+
+func (f *fakePackageWriterTx) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
+	f.execs = append(f.execs, testutil.ExecCall{Query: query, Args: args})
+	if f.failOnSQL != "" && strings.Contains(query, f.failOnSQL) {
+		return nil, f.failErr
+	}
+	return fakeRowsAffected(1), nil
+}
+
+func (f *fakePackageWriterTx) QueryContext(context.Context, string, ...any) (postgresdb.Rows, error) {
+	return nil, errors.New("unexpected QueryContext")
+}
+
+func (f *fakePackageWriterTx) Commit() error {
+	f.committed = true
+	return nil
+}
+
+func (f *fakePackageWriterTx) Rollback() error {
+	if !f.committed {
+		f.rolledBack = true
+	}
+	return nil
+}
+
+type fakeRowsAffected int64
+
+func (n fakeRowsAffected) LastInsertId() (int64, error) { return 0, nil }
+func (n fakeRowsAffected) RowsAffected() (int64, error) { return int64(n), nil }
+
+type fakePackageWriterBeginner struct {
+	tx         *fakePackageWriterTx
+	beginCount int
+	directExec int
+}
+
+func (b *fakePackageWriterBeginner) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	b.directExec++
+	return fakeRowsAffected(1), nil
+}
+
+func (b *fakePackageWriterBeginner) Begin(context.Context) (postgresdb.Transaction, error) {
+	b.beginCount++
+	return b.tx, nil
+}
+
+func TestPostgresPackageWriterRefreshesSecurityAlertReconciliationKeysAtomically(t *testing.T) {
+	t.Parallel()
+
+	tx := &fakePackageWriterTx{}
+	db := &fakePackageWriterBeginner{tx: tx}
+	writer := PostgresPackageWriter{
+		DB:  db,
+		Now: func() time.Time { return time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC) },
+	}
+	write := PackageWrite{
+		IntentID:     "intent-pkg",
+		ScopeID:      "scope-pkg",
+		GenerationID: "gen-pkg",
+		SourceSystem: "package_registry",
+		ConsumptionDecisions: []PackageConsumptionDecision{
+			{
+				PackageID:    "pkg:npm://registry.example/team-api",
+				RepositoryID: "repo-web",
+				RelativePath: "package.json",
+				Outcome:      PackageConsumptionManifestDeclared,
+			},
+		},
+	}
+
+	if _, err := writer.WriteCorrelations(context.Background(), write); err != nil {
+		t.Fatalf("WriteCorrelations() error = %v", err)
+	}
+	if db.beginCount != 1 || db.directExec != 0 || !tx.committed || tx.rolledBack {
+		t.Fatalf("tx lifecycle = begin:%d direct:%d committed:%v rolledBack:%v, want 1/0/true/false",
+			db.beginCount, db.directExec, tx.committed, tx.rolledBack)
+	}
+	if len(tx.execs) != 3 {
+		t.Fatalf("tx execs = %d, want 3 (fact_records insert, key delete, key insert)", len(tx.execs))
+	}
+	if !strings.Contains(tx.execs[0].Query, "INSERT INTO fact_records") {
+		t.Fatalf("exec[0] = %q, want fact_records insert first (lock order)", tx.execs[0].Query)
+	}
+	if !strings.Contains(tx.execs[1].Query, "DELETE FROM security_alert_reconciliation_keys") {
+		t.Fatalf("exec[1] = %q, want security_alert_reconciliation_keys delete second", tx.execs[1].Query)
+	}
+	if !strings.Contains(tx.execs[2].Query, "INSERT INTO security_alert_reconciliation_keys") {
+		t.Fatalf("exec[2] = %q, want security_alert_reconciliation_keys insert third", tx.execs[2].Query)
+	}
+	wantFactID := packageConsumptionFactID(write, write.ConsumptionDecisions[0])
+	gotDeleteIDs, ok := tx.execs[1].Args[0].(array.StringArray)
+	if !ok || !reflect.DeepEqual([]string(gotDeleteIDs), []string{wantFactID}) {
+		t.Fatalf("delete fact_ids = %#v, want [%q]", tx.execs[1].Args[0], wantFactID)
+	}
+	gotKeyKinds, ok := tx.execs[2].Args[3].(array.StringArray)
+	if !ok {
+		t.Fatalf("insert key_kinds type = %T, want array.StringArray", tx.execs[2].Args[3])
+	}
+	gotKeyValues, ok := tx.execs[2].Args[4].(array.StringArray)
+	if !ok {
+		t.Fatalf("insert key_values type = %T, want array.StringArray", tx.execs[2].Args[4])
+	}
+	if !reflect.DeepEqual([]string(gotKeyKinds), []string{"repository", "package"}) ||
+		!reflect.DeepEqual([]string(gotKeyValues), []string{"repo-web", "pkg:npm://registry.example/team-api"}) {
+		t.Fatalf("inserted keys = kinds:%v values:%v, want [repository package] / [repo-web pkg:npm://registry.example/team-api]",
+			gotKeyKinds, gotKeyValues)
+	}
+
+	// Rollback atomicity when key refresh fails inside the transaction.
+	boom := errors.New("sidecar failure")
+	failTx := &fakePackageWriterTx{failOnSQL: "INSERT INTO security_alert_reconciliation_keys", failErr: boom}
+	failDB := &fakePackageWriterBeginner{tx: failTx}
+	failWriter := PostgresPackageWriter{DB: failDB, Now: writer.Now}
+	if _, err := failWriter.WriteCorrelations(context.Background(), write); !errors.Is(err, boom) {
+		t.Fatalf("WriteCorrelations(key insert fail) error = %v, want %v", err, boom)
+	}
+	if failTx.committed || !failTx.rolledBack {
+		t.Fatalf("failed tx committed=%v rolledBack=%v, want false/true", failTx.committed, failTx.rolledBack)
+	}
+}
+
+func splitPackageWriterExecs(
+	t *testing.T,
+	execs []testutil.ExecCall,
+) (factExecs, keyDeletes, keyInserts []testutil.ExecCall) {
+	t.Helper()
+	for _, call := range execs {
+		switch {
+		case strings.Contains(call.Query, "INSERT INTO fact_records"):
+			factExecs = append(factExecs, call)
+		case strings.Contains(call.Query, "DELETE FROM security_alert_reconciliation_keys"):
+			keyDeletes = append(keyDeletes, call)
+		case strings.Contains(call.Query, "INSERT INTO security_alert_reconciliation_keys"):
+			keyInserts = append(keyInserts, call)
+		default:
+			t.Fatalf("unexpected ExecContext query: %s", call.Query)
+		}
+	}
+	return factExecs, keyDeletes, keyInserts
 }

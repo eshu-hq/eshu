@@ -5,6 +5,7 @@ package correlation
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -14,6 +15,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	postgresdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // The package-correlation fact kinds alias the factschema reducer-derived
@@ -87,18 +90,27 @@ func (w PostgresPackageWriter) WriteCorrelations(
 		}
 		rows = append(rows, row)
 	}
+	consumptionKeys := make([]packageConsumptionAlertKeyInput, 0, len(write.ConsumptionDecisions))
 	for _, decision := range write.ConsumptionDecisions {
+		payload := packageConsumptionPayload(write, decision)
 		row, err := w.buildRow(
 			now,
 			PackageConsumptionFactKind,
 			packageConsumptionFactID(write, decision),
 			packageConsumptionStableFactKey(write, decision),
-			packageConsumptionPayload(write, decision),
+			payload,
 		)
 		if err != nil {
 			return PackageWriteResult{}, err
 		}
 		rows = append(rows, row)
+		consumptionKeys = append(consumptionKeys, packageConsumptionAlertKeyInput{
+			FactID:       row.FactID,
+			ScopeID:      row.ScopeID,
+			GenerationID: row.GenerationID,
+			RepositoryID: rawStringPayloadField(payload, "repository_id"),
+			PackageID:    rawStringPayloadField(payload, "package_id"),
+		})
 	}
 	for _, decision := range write.PublicationDecisions {
 		row, err := w.buildRow(
@@ -118,8 +130,16 @@ func (w PostgresPackageWriter) WriteCorrelations(
 	// rows share one fact_records table keyed by fact_id, so they upsert
 	// safely through a single factwrite.BatchInsertVersionedFacts call in
 	// O(N/batchSize) round-trips rather than one ExecContext per decision
-	// across three separate loops.
-	if err := factwrite.BatchInsertVersionedFacts(ctx, w.DB, rows); err != nil {
+	// across three separate loops. Whenever consumption facts are present,
+	// refresh security_alert_reconciliation_keys atomically in the same
+	// transaction (fact_records first, then sidecar delete+insert) so live
+	// reducer_package_consumption_correlation rows never diverge from the
+	// keyed security-alert reader (#12012).
+	if len(consumptionKeys) == 0 {
+		if err := factwrite.BatchInsertVersionedFacts(ctx, w.DB, rows); err != nil {
+			return PackageWriteResult{}, err
+		}
+	} else if err := w.writeWithSecurityAlertKeys(ctx, rows, consumptionKeys); err != nil {
 		return PackageWriteResult{}, err
 	}
 	canonicalWrites := countCanonicalWrites(write.ConsumptionDecisions)
@@ -317,4 +337,126 @@ func mustPackagePayload(payload map[string]any, err error) map[string]any {
 // payloadString forwards to [payloadcore.PayloadString].
 func payloadString(payload map[string]any, key string) string {
 	return payloadcore.PayloadString(payload, key)
+}
+
+type sqlTxBeginner interface {
+	BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
+}
+
+type packageConsumptionAlertKeyInput struct {
+	FactID, ScopeID, GenerationID, RepositoryID, PackageID string
+}
+
+type packageConsumptionAlertKeyRow struct {
+	FactID, ScopeID, GenerationID, KeyKind, KeyValue string
+}
+
+const deletePackageConsumptionSecurityAlertKeysQuery = `
+DELETE FROM security_alert_reconciliation_keys
+WHERE fact_id = ANY($1::text[])
+`
+
+const insertPackageConsumptionSecurityAlertKeysQuery = `
+INSERT INTO security_alert_reconciliation_keys (
+    fact_id, scope_id, generation_id, key_kind, key_value
+)
+SELECT fact_id, scope_id, generation_id, key_kind, key_value
+FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])
+    AS v(fact_id, scope_id, generation_id, key_kind, key_value)
+ON CONFLICT (fact_id, key_kind, key_value) DO UPDATE SET
+    scope_id = EXCLUDED.scope_id,
+    generation_id = EXCLUDED.generation_id
+`
+
+// rawStringPayloadField returns a payload field's string value verbatim without
+// trimming or case folding, matching storage/postgres.securityAlertReconciliationKeyRows.
+func rawStringPayloadField(payload map[string]any, key string) string {
+	if value, ok := payload[key].(string); ok {
+		return value
+	}
+	return ""
+}
+
+func (w PostgresPackageWriter) writeWithSecurityAlertKeys(
+	ctx context.Context,
+	rows []factwrite.VersionedRow,
+	consumptionKeys []packageConsumptionAlertKeyInput,
+) error {
+	run := func(exec factwrite.Execer) error {
+		if err := factwrite.BatchInsertVersionedFacts(ctx, exec, rows); err != nil {
+			return err
+		}
+		return refreshPackageConsumptionSecurityAlertKeys(ctx, exec, consumptionKeys)
+	}
+	var (
+		exec     factwrite.Execer
+		commit   func() error
+		rollback func() error
+	)
+	switch beginner := w.DB.(type) {
+	case sqlTxBeginner:
+		tx, err := beginner.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("begin package correlation write transaction: %w", err)
+		}
+		exec, commit, rollback = tx, tx.Commit, tx.Rollback
+	case postgresdb.Beginner:
+		tx, err := beginner.Begin(ctx)
+		if err != nil {
+			return fmt.Errorf("begin package correlation write transaction: %w", err)
+		}
+		exec, commit, rollback = tx, tx.Commit, tx.Rollback
+	default:
+		return run(w.DB)
+	}
+	defer func() { _ = rollback() }()
+	if err := run(exec); err != nil {
+		return err
+	}
+	if err := commit(); err != nil {
+		return fmt.Errorf("commit package correlation write transaction: %w", err)
+	}
+	return nil
+}
+
+func refreshPackageConsumptionSecurityAlertKeys(
+	ctx context.Context,
+	exec factwrite.Execer,
+	inputs []packageConsumptionAlertKeyInput,
+) error {
+	deduped := factwrite.DedupeRowsByFactID(inputs, func(in packageConsumptionAlertKeyInput) string { return in.FactID })
+	if len(deduped) == 0 {
+		return nil
+	}
+	factIDs := make([]string, len(deduped))
+	keyRows := make([]packageConsumptionAlertKeyRow, 0, len(deduped)*2)
+	for i, in := range deduped {
+		factIDs[i] = in.FactID
+		if in.RepositoryID != "" {
+			keyRows = append(keyRows, packageConsumptionAlertKeyRow{in.FactID, in.ScopeID, in.GenerationID, "repository", in.RepositoryID})
+		}
+		if in.PackageID != "" {
+			keyRows = append(keyRows, packageConsumptionAlertKeyRow{in.FactID, in.ScopeID, in.GenerationID, "package", in.PackageID})
+		}
+	}
+	for start := 0; start < len(factIDs); start += factwrite.BatchSize {
+		end := min(start+factwrite.BatchSize, len(factIDs))
+		if _, err := exec.ExecContext(ctx, deletePackageConsumptionSecurityAlertKeysQuery, array.StringArray(factIDs[start:end])); err != nil {
+			return fmt.Errorf("delete package consumption security alert reconciliation keys: %w", err)
+		}
+	}
+	for start := 0; start < len(keyRows); start += factwrite.BatchSize {
+		chunk := keyRows[start:min(start+factwrite.BatchSize, len(keyRows))]
+		n := len(chunk)
+		cFactIDs, cScopeIDs, cGenIDs, cKinds, cValues := make([]string, n), make([]string, n), make([]string, n), make([]string, n), make([]string, n)
+		for i, row := range chunk {
+			cFactIDs[i], cScopeIDs[i], cGenIDs[i], cKinds[i], cValues[i] = row.FactID, row.ScopeID, row.GenerationID, row.KeyKind, row.KeyValue
+		}
+		if _, err := exec.ExecContext(ctx, insertPackageConsumptionSecurityAlertKeysQuery,
+			array.StringArray(cFactIDs), array.StringArray(cScopeIDs), array.StringArray(cGenIDs), array.StringArray(cKinds), array.StringArray(cValues),
+		); err != nil {
+			return fmt.Errorf("insert package consumption security alert reconciliation keys (%d rows): %w", n, err)
+		}
+	}
+	return nil
 }

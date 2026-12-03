@@ -29,6 +29,11 @@ tests:
     class: postgres_ci
     reason: "#7529 disposable PostgreSQL 18 proofs of the package-manifest backfill leadership lock (one candidate owns a pass, a crashed owner is taken over) and the single-connection pool (no starvation), enrolled in the live-postgres-readiness runner; the env-gated pair moved out of the hermetic package_manifest_backfill_test.go so this ledger can classify it. Upper-bound timing: in the local sixteen-proof runner the two proofs took 0.05s and 0.02s of test time (2.4s wall with a warm build cache) on postgres:18-alpine on tmpfs on 2026-10-03; an earlier run on a loaded laptop took under 1s; wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/cmd/reducer/security_alert_key_backfill_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12012 disposable PostgreSQL 18 proof of security-alert key backfill advisory lock (5318, 12012) contention, single-connection pool safety, two concurrent runSecurityAlertKeyBackfill runners with OTel contended/ready metrics, and startGeneralMaintenanceLoops with enabled=true; disposable database from ESHU_POSTGRES_DSN with ESHU_POSTGRES_DISPOSABLE=1"
+    runner: live-postgres-readiness
   - file: go/internal/coordinator/activation_derived_scopes_live_test.go
     tag: ~
     class: postgres_ci
