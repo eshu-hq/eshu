@@ -28,6 +28,7 @@ var coreScanFiles = []string{
 	"cmd/reducer/code_value_flow_stale_cleanup_config.go",
 	"cmd/reducer/infra_inventory_reconcile_wiring.go",
 	"cmd/reducer/generation_retention_wiring.go",
+	"cmd/reducer/security_alert_key_backfill.go",
 	"cmd/collector-cicd-run/config.go",
 	"cmd/eshu-local-api/metrics_source.go",
 	"internal/collector/claim/store/select.go",

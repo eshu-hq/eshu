@@ -353,10 +353,14 @@ func TestPackageWriterPersistsCargoLockfileEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WriteCorrelations() error = %v, want nil", err)
 	}
-	if got, want := len(db.Execs), 1; got != want {
-		t.Fatalf("ExecContext calls = %d, want %d", got, want)
+	factExecs, keyDeletes, keyInserts := splitPackageWriterExecs(t, db.Execs)
+	if got, want := len(factExecs), 1; got != want {
+		t.Fatalf("fact_records ExecContext calls = %d, want %d", got, want)
 	}
-	rows := testutil.DecodeBatchedVersionedFactCalls(t, db.Execs)
+	if len(keyDeletes) != 1 || len(keyInserts) != 1 {
+		t.Fatalf("security_alert_reconciliation_keys calls = delete:%d insert:%d, want 1/1", len(keyDeletes), len(keyInserts))
+	}
+	rows := testutil.DecodeBatchedVersionedFactCalls(t, factExecs)
 	if got, want := len(rows), 1; got != want {
 		t.Fatalf("decoded rows = %d, want %d", got, want)
 	}

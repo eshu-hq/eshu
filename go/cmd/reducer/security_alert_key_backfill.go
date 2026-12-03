@@ -19,22 +19,25 @@ import (
 )
 
 const (
-	securityAlertKeyBackfillEnabledEnv       = "ESHU_SECURITY_ALERT_KEY_BACKFILL_ENABLED"
-	securityAlertKeyBackfillFastPollEnv      = "ESHU_SECURITY_ALERT_KEY_BACKFILL_FAST_POLL_INTERVAL"
-	securityAlertKeyBackfillIdlePollEnv      = "ESHU_SECURITY_ALERT_KEY_BACKFILL_IDLE_POLL_INTERVAL"
-	securityAlertKeyBackfillScopesPerPassEnv = "ESHU_SECURITY_ALERT_KEY_BACKFILL_SCOPES_PER_PASS"
-	securityAlertKeyBackfillPageSizeEnv      = "ESHU_SECURITY_ALERT_KEY_BACKFILL_PAGE_SIZE"
+	securityAlertKeyBackfillEnabledEnv        = "ESHU_SECURITY_ALERT_KEY_BACKFILL_ENABLED"
+	securityAlertKeyBackfillFastPollEnv       = "ESHU_SECURITY_ALERT_KEY_BACKFILL_FAST_POLL_INTERVAL"
+	securityAlertKeyBackfillIdlePollEnv       = "ESHU_SECURITY_ALERT_KEY_BACKFILL_IDLE_POLL_INTERVAL"
+	securityAlertKeyBackfillBatchesPerPassEnv = "ESHU_SECURITY_ALERT_KEY_BACKFILL_BATCHES_PER_PASS"
+	securityAlertKeyBackfillPageSizeEnv       = "ESHU_SECURITY_ALERT_KEY_BACKFILL_PAGE_SIZE"
 
 	securityAlertKeyBackfillAdvisoryLockClass = 5318
 	securityAlertKeyBackfillAdvisoryLockID    = 12012
 	securityAlertKeyBackfillUnlockTimeout     = 5 * time.Second
+	// securityAlertKeyBackfillPassBudget bounds one leadership pass in wall time,
+	// mirroring supportsBackfillPassBudget so a long sweep hands leadership back.
+	securityAlertKeyBackfillPassBudget = time.Minute
 
-	defaultSecurityAlertKeyBackfillFastPoll      = 2 * time.Second
-	defaultSecurityAlertKeyBackfillIdlePoll      = 5 * time.Minute
-	defaultSecurityAlertKeyBackfillScopesPerPass = 25
-	defaultSecurityAlertKeyBackfillPageSize      = 500
-	minSecurityAlertKeyBackfillFastPoll          = 100 * time.Millisecond
-	minSecurityAlertKeyBackfillIdlePoll          = time.Second
+	defaultSecurityAlertKeyBackfillFastPoll       = 2 * time.Second
+	defaultSecurityAlertKeyBackfillIdlePoll       = 5 * time.Minute
+	defaultSecurityAlertKeyBackfillBatchesPerPass = 25
+	defaultSecurityAlertKeyBackfillPageSize       = 500
+	minSecurityAlertKeyBackfillFastPoll           = 100 * time.Millisecond
+	minSecurityAlertKeyBackfillIdlePoll           = time.Second
 )
 
 // securityAlertKeyBackfillConfig configures the reducer-owned bounded resumable
@@ -43,20 +46,20 @@ type securityAlertKeyBackfillConfig struct {
 	Enabled          bool
 	FastPollInterval time.Duration
 	IdlePollInterval time.Duration
-	ScopesPerPass    int
+	BatchesPerPass   int
 	PageSize         int
 }
 
 // loadSecurityAlertKeyBackfillConfig reads the security-alert key backfill
 // environment variables. Defaults are enabled=true, fastPoll=2s, idlePoll=5m,
-// scopesPerPass=25, pageSize=500. Any unparsable or out-of-range explicit value
+// batchesPerPass=25, pageSize=500. Any unparsable or out-of-range explicit value
 // fails startup with an error naming the variable.
 func loadSecurityAlertKeyBackfillConfig(getenv func(string) string) (securityAlertKeyBackfillConfig, error) {
 	cfg := securityAlertKeyBackfillConfig{
 		Enabled:          true,
 		FastPollInterval: defaultSecurityAlertKeyBackfillFastPoll,
 		IdlePollInterval: defaultSecurityAlertKeyBackfillIdlePoll,
-		ScopesPerPass:    defaultSecurityAlertKeyBackfillScopesPerPass,
+		BatchesPerPass:   defaultSecurityAlertKeyBackfillBatchesPerPass,
 		PageSize:         defaultSecurityAlertKeyBackfillPageSize,
 	}
 	if raw := strings.TrimSpace(getenv(securityAlertKeyBackfillEnabledEnv)); raw != "" {
@@ -80,12 +83,12 @@ func loadSecurityAlertKeyBackfillConfig(getenv func(string) string) (securityAle
 		}
 		cfg.IdlePollInterval = d
 	}
-	if raw := strings.TrimSpace(getenv(securityAlertKeyBackfillScopesPerPassEnv)); raw != "" {
+	if raw := strings.TrimSpace(getenv(securityAlertKeyBackfillBatchesPerPassEnv)); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n <= 0 {
-			return securityAlertKeyBackfillConfig{}, fmt.Errorf("%s=%q: want a positive integer", securityAlertKeyBackfillScopesPerPassEnv, raw)
+			return securityAlertKeyBackfillConfig{}, fmt.Errorf("%s=%q: want a positive integer", securityAlertKeyBackfillBatchesPerPassEnv, raw)
 		}
-		cfg.ScopesPerPass = n
+		cfg.BatchesPerPass = n
 	}
 	if raw := strings.TrimSpace(getenv(securityAlertKeyBackfillPageSizeEnv)); raw != "" {
 		n, err := strconv.Atoi(raw)
@@ -139,35 +142,38 @@ func runSecurityAlertKeyBackfill(
 		ran, err := withSecurityAlertKeyBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
 			bound := packageManifestBackfillConn{conn: conn}
 			var passErr error
-			report, passErr = postgres.RunSecurityAlertReconciliationKeyBackfillPass(passCtx, bound, cfg.ScopesPerPass, cfg.PageSize)
+			report, passErr = postgres.RunSecurityAlertReconciliationKeyBackfillPass(
+				passCtx, bound, cfg.BatchesPerPass, cfg.PageSize, securityAlertKeyBackfillPassBudget,
+			)
 			return passErr
 		})
-		if ctx.Err() == nil {
-			duration := time.Since(started)
-			recordSecurityAlertKeyBackfillPass(ctx, instruments, ran, report, err, duration)
-			if logger != nil {
-				switch {
-				case err != nil:
-					logger.Error("security alert reconciliation key backfill pass failed",
-						"error", err, "duration_seconds", duration.Seconds())
-				case !ran:
-					logger.Info("security alert reconciliation key backfill contended",
-						"duration_seconds", duration.Seconds())
-				case report.MarkedReady:
-					logger.Info("security alert reconciliation key backfill ready marker stamped",
-						"orphans_found", report.OrphansFound,
-						"orphans_deleted", report.OrphansDeleted,
-						"orphans_remaining", report.OrphansRemaining,
-						"duration_seconds", duration.Seconds())
-				case !report.AlreadyReady:
-					logger.Info("security alert reconciliation key backfill pass",
-						"ready", report.Ready,
-						"completed", report.Completed,
-						"orphans_found", report.OrphansFound,
-						"orphans_deleted", report.OrphansDeleted,
-						"orphans_remaining", report.OrphansRemaining,
-						"duration_seconds", duration.Seconds())
-				}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		duration := time.Since(started)
+		recordSecurityAlertKeyBackfillPass(ctx, instruments, ran, report, err, duration)
+		if logger != nil {
+			switch {
+			case err != nil:
+				logger.Error("security alert reconciliation key backfill pass failed",
+					"error", err, "duration_seconds", duration.Seconds())
+			case !ran:
+				logger.Info("security alert reconciliation key backfill contended",
+					"duration_seconds", duration.Seconds())
+			case report.MarkedReady:
+				logger.Info("security alert reconciliation key backfill ready marker stamped",
+					"orphans_found", report.OrphansFound,
+					"orphans_deleted", report.OrphansDeleted,
+					"orphans_remaining", report.OrphansRemaining,
+					"duration_seconds", duration.Seconds())
+			case !report.AlreadyReady:
+				logger.Info("security alert reconciliation key backfill pass",
+					"ready", report.Ready,
+					"completed", report.Completed,
+					"orphans_found", report.OrphansFound,
+					"orphans_deleted", report.OrphansDeleted,
+					"orphans_remaining", report.OrphansRemaining,
+					"duration_seconds", duration.Seconds())
 			}
 		}
 		timer := time.NewTimer(securityAlertKeyBackfillPollInterval(cfg, ran, report.Ready, err))

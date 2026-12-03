@@ -124,6 +124,11 @@ tests:
     class: postgres_ci
     reason: "#8943 disposable PostgreSQL 18 concurrency proofs under the race detector that generation retention pruning old security-alert generations never deadlocks with, blocks, or damages concurrent claim-fenced commits of the same target, that a second claim of the same target never mixes its read state with another claim's, and that two claims racing on one generation id leave one consistent state; each proof creates and drops its own database from the bootstrap schema; about 1.5 to 6 s per subtest on PostgreSQL 18.6 locally (database bootstrap dominates); wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/alert_reconciliation_keys_backfill_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12012 disposable PostgreSQL 18 proof of the dedicated 2-arm partial-index security-alert key backfill, PostgresPackageWriter atomic sidecar refresh before and after ready stamp, keyless fact convergence, orphan gate, 0/0 EXCEPT ALL equivalence, and partial-index EXPLAIN plan shape; disposable database from ESHU_POSTGRES_DSN with ESHU_POSTGRES_DISPOSABLE=1"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/alert_shard_planner_cost_live_test.go
     tag: ~
     class: postgres_ci

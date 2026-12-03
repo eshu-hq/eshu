@@ -25,23 +25,23 @@ func TestLoadSecurityAlertKeyBackfillConfig(t *testing.T) {
 		t.Fatalf("defaults: %v", err)
 	}
 	if !defaults.Enabled || defaults.FastPollInterval != 2*time.Second || defaults.IdlePollInterval != 5*time.Minute ||
-		defaults.ScopesPerPass != 25 || defaults.PageSize != 500 {
-		t.Fatalf("defaults = %+v, want Enabled=true FastPoll=2s IdlePoll=5m Scopes=25 Page=500", defaults)
+		defaults.BatchesPerPass != 25 || defaults.PageSize != 500 {
+		t.Fatalf("defaults = %+v, want Enabled=true FastPoll=2s IdlePoll=5m Batches=25 Page=500", defaults)
 	}
 
 	overrides := map[string]string{
-		securityAlertKeyBackfillEnabledEnv:       "false",
-		securityAlertKeyBackfillFastPollEnv:      "500ms",
-		securityAlertKeyBackfillIdlePollEnv:      "2m",
-		securityAlertKeyBackfillScopesPerPassEnv: "10",
-		securityAlertKeyBackfillPageSizeEnv:      "100",
+		securityAlertKeyBackfillEnabledEnv:        "false",
+		securityAlertKeyBackfillFastPollEnv:       "500ms",
+		securityAlertKeyBackfillIdlePollEnv:       "2m",
+		securityAlertKeyBackfillBatchesPerPassEnv: "10",
+		securityAlertKeyBackfillPageSizeEnv:       "100",
 	}
 	cfg, err := loadSecurityAlertKeyBackfillConfig(func(k string) string { return overrides[k] })
 	if err != nil {
 		t.Fatalf("overrides: %v", err)
 	}
 	if cfg.Enabled || cfg.FastPollInterval != 500*time.Millisecond || cfg.IdlePollInterval != 2*time.Minute ||
-		cfg.ScopesPerPass != 10 || cfg.PageSize != 100 {
+		cfg.BatchesPerPass != 10 || cfg.PageSize != 100 {
 		t.Fatalf("overrides = %+v", cfg)
 	}
 
@@ -53,9 +53,9 @@ func TestLoadSecurityAlertKeyBackfillConfig(t *testing.T) {
 		{securityAlertKeyBackfillFastPollEnv, "bad"},
 		{securityAlertKeyBackfillIdlePollEnv, "500ms"},
 		{securityAlertKeyBackfillIdlePollEnv, "bad"},
-		{securityAlertKeyBackfillScopesPerPassEnv, "0"},
-		{securityAlertKeyBackfillScopesPerPassEnv, "-5"},
-		{securityAlertKeyBackfillScopesPerPassEnv, "abc"},
+		{securityAlertKeyBackfillBatchesPerPassEnv, "0"},
+		{securityAlertKeyBackfillBatchesPerPassEnv, "-5"},
+		{securityAlertKeyBackfillBatchesPerPassEnv, "abc"},
 		{securityAlertKeyBackfillPageSizeEnv, "0"},
 		{securityAlertKeyBackfillPageSizeEnv, "-1"},
 		{securityAlertKeyBackfillPageSizeEnv, "xyz"},
@@ -103,7 +103,7 @@ func TestSecurityAlertKeyBackfillPollInterval(t *testing.T) {
 		Enabled:          true,
 		FastPollInterval: 2 * time.Second,
 		IdlePollInterval: 5 * time.Minute,
-		ScopesPerPass:    25,
+		BatchesPerPass:   25,
 		PageSize:         500,
 	}
 	for _, tc := range []struct {
@@ -250,7 +250,7 @@ func TestStartGeneralMaintenanceLoopsSkipsSecurityAlertKeyBackfillWhenMaintenanc
 	wait := startGeneralMaintenanceLoops(
 		context.Background(),
 		false,
-		securityAlertKeyBackfillConfig{Enabled: true, FastPollInterval: time.Second, IdlePollInterval: time.Minute, ScopesPerPass: 25, PageSize: 500},
+		securityAlertKeyBackfillConfig{Enabled: true, FastPollInterval: time.Second, IdlePollInterval: time.Minute, BatchesPerPass: 25, PageSize: 500},
 		nil,
 		"",
 		nil,

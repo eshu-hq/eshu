@@ -70,10 +70,14 @@ inside `startGeneralMaintenanceLoops` under session advisory lock `(5318, 12012)
 on a dedicated connection. Each bounded pass calls
 `postgres.RunSecurityAlertReconciliationKeyBackfillPass`: if
 `security_alert_reconciliation_keys_v1` is already present it returns without
-scanning; otherwise it runs `LookupKeyBackfill.Run(scopesPerPass, pageSize)`,
-verifies zero orphans in `security_alert_reconciliation_keys` (cleaning and
-re-verifying any reported orphan generations first), and stamps the ready marker
-only when both rebuild completion and the 0-orphan census hold. Signals:
+scanning; otherwise it runs `SecurityAlertReconciliationKeyBackfill.Run` over
+the two partial-indexed security-alert fact kinds
+(`security_alert.repository_alert` and `reducer_package_consumption_correlation`),
+keyset-paged by `fact_id` within `batchesPerPass`, `pageSize`, and a 1-minute
+wall-clock pass budget (never scanning `content`/`file` rows), verifies zero
+orphans in `security_alert_reconciliation_keys` (cleaning and re-verifying any
+reported orphan generations first), and stamps the ready marker only when both
+rebuild completion and the 0-orphan census hold. Signals:
 `eshu_dp_security_alert_key_backfill_{passes_total,duration_seconds,ready,orphans,last_success_unixtime}`.
 
 ## Secret-lines side table repair

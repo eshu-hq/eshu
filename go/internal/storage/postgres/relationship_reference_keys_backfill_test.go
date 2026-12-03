@@ -305,3 +305,28 @@ func TestSecurityAlertReconciliationKeyOrphanSQLMatchesFactKeysAntiJoin(t *testi
 		}
 	}
 }
+
+func TestSelectMissingSecurityAlertFactIDsSQLMatchesPartialIndexesAndExcludesContentKinds(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"fact.fact_kind = 'security_alert.repository_alert'",
+		"'reducer_package_ownership_correlation'",
+		"'reducer_package_consumption_correlation'",
+		"'reducer_package_publication_correlation'",
+		"fact.fact_kind = 'reducer_package_consumption_correlation'",
+		"fact.is_tombstone = FALSE",
+		"UNION ALL",
+		"ORDER BY candidate.fact_id ASC",
+		"LIMIT $2",
+	} {
+		if !strings.Contains(selectMissingSecurityAlertFactIDsSQL, want) {
+			t.Errorf("selectMissingSecurityAlertFactIDsSQL missing %q", want)
+		}
+	}
+	for _, forbidden := range []string{"'content'", "'file'", "'gcp_cloud_relationship'", "relationship_reference_candidate_keys"} {
+		if strings.Contains(selectMissingSecurityAlertFactIDsSQL, forbidden) {
+			t.Errorf("selectMissingSecurityAlertFactIDsSQL must not reference %s", forbidden)
+		}
+	}
+}
