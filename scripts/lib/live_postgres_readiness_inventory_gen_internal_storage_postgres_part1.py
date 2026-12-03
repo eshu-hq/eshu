@@ -319,6 +319,9 @@ TABLE = {
         "go/internal/storage/postgres/delta_union_projection_live_test.go": (
             "TestDeltaGenerationProjectsOverUnionBaseLive",
         ),
+        "go/internal/storage/postgres/domain_readiness_gates_live_test.go": (
+            "TestDomainReadinessGatesParityResetBackfillConcurrencyAndExplainLive",
+        ),
         "go/internal/storage/postgres/drift_overlay_tfstate_live_test.go": (
             "TestTerraformDriftOverlayReadsLive",
             "TestTerraformDriftOverlayConfigRejectsStaleAnchor",

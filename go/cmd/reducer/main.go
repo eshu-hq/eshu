@@ -40,6 +40,7 @@ import (
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
+	postgreswake "github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -524,8 +525,25 @@ func buildReducerServiceWithLSNReader(
 		return reducer.Service{}, err
 	}
 	batchClaimSize := loadReducerBatchClaimSize(getenv, workers, graphBackend)
+	var workWakeDSN string
+	if pgCfg, pgErr := runtimecfg.LoadPostgresConfig(getenv); pgErr == nil {
+		workWakeDSN = pgCfg.DSN
+	}
+	workWake, fallbackPoll, err := postgreswake.NewListenerFromEnv(
+		getenv,
+		workWakeDSN,
+		postgreswake.StageReducer,
+		postgreswake.ReducerListenChannels(reducerDomainStrings(claimDomains)),
+		instruments,
+		logger,
+	)
+	if err != nil {
+		return reducer.Service{}, fmt.Errorf("configure reducer work wake: %w", err)
+	}
 	service := reducer.Service{
 		PollInterval:                       time.Second,
+		WorkWake:                           workWake,
+		FallbackPollInterval:               fallbackPoll,
 		WorkSource:                         workQueue,
 		Executor:                           serviceExecutor,
 		WorkSink:                           workQueue,

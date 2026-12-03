@@ -305,7 +305,34 @@ func reducerNonCountingFailureClassPredicateSQL(alias string) string {
 func reducerClaimReadinessRequirementsCTE() string {
 	return "reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_source, acceptance_unit_prefix) AS (\n" +
 		reducerClaimReadinessRequirementsSQL() +
+		"\n),\n" +
+		"reducer_claim_readiness_domains(domain, acceptance_unit_source) AS (\n" +
+		reducerClaimReadinessDomainsSQL() +
 		"\n)"
+}
+
+func reducerClaimReadinessDomainsSQL() string {
+	return `    VALUES
+        ('aws_relationship_materialization', 'payload_entity_key'),
+        ('aws_cloud_image_materialization', 'payload_entity_key'),
+        ('azure_relationship_materialization', 'payload_entity_key'),
+        ('gcp_relationship_materialization', 'payload_entity_key'),
+        ('workload_cloud_relationship_materialization', 'payload_entity_key'),
+        ('observability_coverage_materialization', 'payload_entity_key'),
+        ('iam_can_assume_materialization', 'payload_entity_key'),
+        ('iam_escalation_materialization', 'payload_entity_key'),
+        ('iam_can_perform_materialization', 'payload_entity_key'),
+        ('s3_logs_to_materialization', 'payload_entity_key'),
+        ('s3_external_principal_grant_materialization', 'payload_entity_key'),
+        ('rds_posture_materialization', 'payload_entity_key'),
+        ('iam_instance_profile_role_materialization', 'payload_entity_key'),
+        ('ec2_internet_exposure_materialization', 'payload_entity_key'),
+        ('ec2_instance_identity_materialization', 'payload_entity_key'),
+        ('s3_internet_exposure_materialization', 'payload_entity_key'),
+        ('kubernetes_correlation_materialization', 'payload_entity_key'),
+        ('security_group_reachability_materialization', 'payload_entity_key'),
+        ('ec2_uses_profile_materialization', 'scope_prefix'),
+        ('ec2_block_device_kms_posture_materialization', 'scope_prefix')`
 }
 
 func reducerClaimReadinessRequirementsSQL() string {
@@ -337,41 +364,43 @@ func reducerClaimReadinessRequirementsSQL() string {
 }
 
 // reducerClaimReadinessGateSQL renders the claim-time readiness gate for one
-// work row: every bounded requirement row for the row's domain must have its
-// canonical-node phase committed for the row's own generation. The candidate
-// CTEs in the single and batch claim queries use this form, so a live row is
-// claimable only on its own generation's readiness — never early.
+// work row against the trigger-maintained domain_readiness_gates table
+// (#11941): one primary-key lookup on (scope_id, generation_id, domain,
+// gate_unit_id) AND ready = TRUE per gated domain.
 func reducerClaimReadinessGateSQL(workAlias, requirementAlias, phaseAlias string) string {
 	return reducerClaimReadinessGateForGenerationSQL(workAlias, workAlias+".generation_id", requirementAlias, phaseAlias)
 }
 
-// reducerClaimReadinessGateForGenerationSQL renders the readiness gate with
-// the phase lookup pinned to an arbitrary generation expression instead of
-// the work row's own generation. The inactive-generation supersede sweep uses
-// it to test a stale row's requirements against the scope's active generation
-// (#7664): a stale row whose phases exist only under the active generation is
-// retired, while a stale row whose phases exist under neither generation is
-// still held out (#4445/A2). The generation expression must be a column
-// reference visible in the enclosing statement (for example
-// "scope.active_generation_id" in the sweep, whose inner join to the active
-// generation row guarantees it is non-NULL); the acceptance unit still derives
-// from the work row's own payload.
+// reducerClaimReadinessGateForGenerationSQL renders the materialized readiness
+// gate pinned to an arbitrary generation expression (#7664, #11941). The
+// domain_readiness_gates table is maintained atomically by statement-level
+// triggers on graph_projection_phase_state (migrations 405-406), collapsing
+// multi-keyspace and dual-prefix requirements into a single PK probe.
 func reducerClaimReadinessGateForGenerationSQL(workAlias, generationExpr, requirementAlias, phaseAlias string) string {
 	return `NOT EXISTS (
           SELECT 1
-          FROM reducer_claim_readiness_requirements AS ` + requirementAlias + `
+          FROM reducer_claim_readiness_domains AS ` + requirementAlias + `
           WHERE ` + requirementAlias + `.domain = ` + workAlias + `.domain
             AND NOT EXISTS (
                 SELECT 1
-                FROM graph_projection_phase_state AS ` + phaseAlias + `
+                FROM domain_readiness_gates AS ` + phaseAlias + `
                 WHERE ` + phaseAlias + `.scope_id = ` + workAlias + `.scope_id
-                  AND ` + phaseAlias + `.acceptance_unit_id = ` + reducerClaimReadinessAcceptanceUnitSQL(workAlias, requirementAlias) + `
-                  AND ` + phaseAlias + `.source_run_id = ` + generationExpr + `
                   AND ` + phaseAlias + `.generation_id = ` + generationExpr + `
-                  AND ` + phaseAlias + `.keyspace = ` + requirementAlias + `.keyspace
-                  AND ` + phaseAlias + `.phase = ` + requirementAlias + `.phase
+                  AND ` + phaseAlias + `.domain = ` + workAlias + `.domain
+                  AND ` + phaseAlias + `.gate_unit_id = ` + reducerClaimReadinessGateUnitSQL(workAlias, requirementAlias) + `
+                  AND ` + phaseAlias + `.ready = TRUE
             )
       )`
+}
+
+func reducerClaimReadinessGateUnitSQL(workAlias, requirementAlias string) string {
+	return strings.Join([]string{
+		"CASE " + requirementAlias + ".acceptance_unit_source",
+		"WHEN '" + readinessAcceptancePayloadEntityKey + "' THEN COALESCE(NULLIF(" + workAlias + ".payload->>'entity_key', ''), " + workAlias + ".scope_id)",
+		"WHEN '" + readinessAcceptanceScopePrefix + "' THEN " + workAlias + ".scope_id",
+		"ELSE " + workAlias + ".scope_id",
+		"END",
+	}, "\n                      ")
 }
 
 func reducerClaimReadinessAcceptanceUnitSQL(workAlias, requirementAlias string) string {

@@ -113,6 +113,7 @@ func TestIngestionStoreCommitScopeGenerationPersistsProjectionInput(t *testing.T
 		"DELETE FROM security_alert_reconciliation_keys",
 		"INSERT INTO argocd_manifest_scope_index",
 		"INSERT INTO fact_work_items",
+		"pg_notify",
 	} {
 		if !strings.Contains(commitTx.execs[index].query, want) {
 			t.Fatalf("exec[%d] query = %q, want substring %q", index, commitTx.execs[index].query, want)

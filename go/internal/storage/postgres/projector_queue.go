@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -140,12 +141,9 @@ func (q ProjectorQueue) WithClaimSourceSystem(sourceSystem string) ProjectorQueu
 	return q
 }
 
-// Enqueue inserts one durable source-local projection work item.
-func (q ProjectorQueue) Enqueue(
-	ctx context.Context,
-	scopeID string,
-	generationID string,
-) error {
+// Enqueue inserts one durable source-local projection work item and emits a
+// coalesced transactional pg_notify wake on commit when a row is inserted.
+func (q ProjectorQueue) Enqueue(ctx context.Context, scopeID, generationID string) error {
 	if q.database == nil {
 		return errors.New("projector queue database is required")
 	}
@@ -155,21 +153,16 @@ func (q ProjectorQueue) Enqueue(
 	if generationID == "" {
 		return errors.New("projector queue generation_id is required")
 	}
-
-	now := q.now()
-	_, err := q.database.ExecContext(
-		ctx,
-		enqueueProjectorWorkQuery,
-		projectorWorkItemID(scopeID, generationID),
-		scopeID,
-		generationID,
-		"source_local",
-		now,
-	)
+	res, err := q.database.ExecContext(ctx, enqueueProjectorWorkQuery,
+		projectorWorkItemID(scopeID, generationID), scopeID, generationID, "source_local", q.now())
 	if err != nil {
 		return fmt.Errorf("enqueue projector work: %w", err)
 	}
-
+	if inserted, rowsErr := res.RowsAffected(); rowsErr == nil && inserted > 0 {
+		if err := wake.NotifyProjector(ctx, q.database); err != nil {
+			return fmt.Errorf("notify projector work: %w", err)
+		}
+	}
 	return nil
 }
 

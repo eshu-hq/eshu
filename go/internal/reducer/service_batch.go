@@ -156,7 +156,7 @@ func (s Service) runBatchConcurrent(
 			}
 
 			if len(intents) == 0 {
-				if err := s.wait(ctx, s.pollInterval()); err != nil {
+				if err := s.waitForWork(ctx); err != nil {
 					if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 						return
 					}

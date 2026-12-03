@@ -186,9 +186,10 @@ func TestIngestionStoreCommitScopeGenerationContinuesWhenActiveFingerprintDiffer
 	if got, want := db.beginCalls, 1; got != want {
 		t.Fatalf("begin call count = %d, want %d", got, want)
 	}
-	// The gated scope upsert (#7766) runs as a query, not an exec, and #11942
-	// adds the transactional argocd_manifest_scope_index upsert inside commit.
-	if got, want := len(db.tx.execs), 5; got != want {
+	// The gated scope upsert (#7766) runs as a query, not an exec; #11942 adds
+	// the transactional argocd_manifest_scope_index upsert inside commit, and
+	// #11941 adds one coalesced pg_notify after ProjectorQueue.Enqueue.
+	if got, want := len(db.tx.execs), 6; got != want {
 		t.Fatalf("exec count = %d, want %d", got, want)
 	}
 	if got, want := telemetry.SkippedRefreshCount(), uint64(0); got != want {

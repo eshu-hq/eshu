@@ -658,6 +658,11 @@ var migrationShippedChecksums = map[string]string{
 	"412_supply_chain_impact_finding_supports_legacy_scope_idx.sql":  "3942ab22c54bacaa170a7fa6165ab8490cf4eed3278d69fdb1275c53506fd8e1",
 	"413_supply_chain_impact_canonical_winners_owner_scope_idx.sql":  "c579084df17a97e731b59161477df7891f85915f3c702c886cf5083f6e3f948f",
 	"414_supply_chain_impact_canonical_winners_legacy_scope_idx.sql": "b768a1d43fc20b53023269c9f6ca781edf0e86dbe8a1ad37b93ceefd58b88b6b",
+	// #11941: materialized domain_readiness_gates table + deterministic triggers
+	// on graph_projection_phase_state (405, DDL only) and idempotent backfill
+	// (406, DML only per #7961).
+	"405_domain_readiness_gates.sql":          "fbcd558d5fe0e6f3b331818989f7ed31cf961a171b72eccbfe7f1c6bc81c7ad2",
+	"406_domain_readiness_gates_backfill.sql": "35a396db47ed53ccf0e6c66d01cad6f62e8deeb51d740f63b52bf81187eb2240",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

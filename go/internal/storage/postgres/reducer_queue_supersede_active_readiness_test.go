@@ -458,7 +458,7 @@ func TestReducerSupersedeActiveReadinessClaimPlan(t *testing.T) {
 	if plan == "" {
 		t.Fatalf("no plan captured for the claim statement")
 	}
-	for _, want := range []string{"stale_reducer_candidates", "graph_projection_phase_state"} {
+	for _, want := range []string{"stale_reducer_candidates", "domain_readiness_gates"} {
 		if !strings.Contains(plan, want) {
 			t.Fatalf("claim plan does not mention %q; the stale gate or its readiness probe is missing from the plan", want)
 		}

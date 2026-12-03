@@ -29,6 +29,10 @@
 -- candidate CTE apply live_fence_keys.work_item_id <> work_item_id so
 -- oldUpstream stays byte-identical to newUpstream and expired-hold fencing
 -- matches between both sides of the #10916 differential.
+-- #11941 re-derivation: readiness CTEs before candidate use the materialized
+-- domain_readiness_gates PK lookup (reducer_claim_readiness_domains +
+-- domain_readiness_gates) so oldUpstream stays byte-identical to newUpstream
+-- while the candidate CTE keeps the frozen pre-#10916 rejoin intact.
 
 
 WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_source, acceptance_unit_prefix) AS (
@@ -57,6 +61,29 @@ WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_un
         ('ec2_uses_profile_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'scope_prefix', 'aws_resource_materialization:'),
         ('ec2_block_device_kms_posture_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'scope_prefix', 'ec2_instance_node_materialization:'),
         ('ec2_block_device_kms_posture_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'scope_prefix', 'aws_resource_materialization:')
+),
+reducer_claim_readiness_domains(domain, acceptance_unit_source) AS (
+    VALUES
+        ('aws_relationship_materialization', 'payload_entity_key'),
+        ('aws_cloud_image_materialization', 'payload_entity_key'),
+        ('azure_relationship_materialization', 'payload_entity_key'),
+        ('gcp_relationship_materialization', 'payload_entity_key'),
+        ('workload_cloud_relationship_materialization', 'payload_entity_key'),
+        ('observability_coverage_materialization', 'payload_entity_key'),
+        ('iam_can_assume_materialization', 'payload_entity_key'),
+        ('iam_escalation_materialization', 'payload_entity_key'),
+        ('iam_can_perform_materialization', 'payload_entity_key'),
+        ('s3_logs_to_materialization', 'payload_entity_key'),
+        ('s3_external_principal_grant_materialization', 'payload_entity_key'),
+        ('rds_posture_materialization', 'payload_entity_key'),
+        ('iam_instance_profile_role_materialization', 'payload_entity_key'),
+        ('ec2_internet_exposure_materialization', 'payload_entity_key'),
+        ('ec2_instance_identity_materialization', 'payload_entity_key'),
+        ('s3_internet_exposure_materialization', 'payload_entity_key'),
+        ('kubernetes_correlation_materialization', 'payload_entity_key'),
+        ('security_group_reachability_materialization', 'payload_entity_key'),
+        ('ec2_uses_profile_materialization', 'scope_prefix'),
+        ('ec2_block_device_kms_posture_materialization', 'scope_prefix')
 ),
 stale_gate_rows AS MATERIALIZED (
     SELECT work.work_item_id,
@@ -108,40 +135,38 @@ stale_reducer_candidates AS MATERIALIZED (
           AND (
             NOT EXISTS (
           SELECT 1
-          FROM reducer_claim_readiness_requirements AS supersede_readiness_req
+          FROM reducer_claim_readiness_domains AS supersede_readiness_req
           WHERE supersede_readiness_req.domain = stale.domain
             AND NOT EXISTS (
                 SELECT 1
-                FROM graph_projection_phase_state AS supersede_readiness_phase
+                FROM domain_readiness_gates AS supersede_readiness_phase
                 WHERE supersede_readiness_phase.scope_id = stale.scope_id
-                  AND supersede_readiness_phase.acceptance_unit_id = CASE supersede_readiness_req.acceptance_unit_source
+                  AND supersede_readiness_phase.generation_id = stale.generation_id
+                  AND supersede_readiness_phase.domain = stale.domain
+                  AND supersede_readiness_phase.gate_unit_id = CASE supersede_readiness_req.acceptance_unit_source
                       WHEN 'payload_entity_key' THEN COALESCE(NULLIF(stale.payload->>'entity_key', ''), stale.scope_id)
-                      WHEN 'scope_prefix' THEN supersede_readiness_req.acceptance_unit_prefix || stale.scope_id
+                      WHEN 'scope_prefix' THEN stale.scope_id
                       ELSE stale.scope_id
                       END
-                  AND supersede_readiness_phase.source_run_id = stale.generation_id
-                  AND supersede_readiness_phase.generation_id = stale.generation_id
-                  AND supersede_readiness_phase.keyspace = supersede_readiness_req.keyspace
-                  AND supersede_readiness_phase.phase = supersede_readiness_req.phase
+                  AND supersede_readiness_phase.ready = TRUE
             )
       )
             OR NOT EXISTS (
           SELECT 1
-          FROM reducer_claim_readiness_requirements AS supersede_active_readiness_req
+          FROM reducer_claim_readiness_domains AS supersede_active_readiness_req
           WHERE supersede_active_readiness_req.domain = stale.domain
             AND NOT EXISTS (
                 SELECT 1
-                FROM graph_projection_phase_state AS supersede_active_readiness_phase
+                FROM domain_readiness_gates AS supersede_active_readiness_phase
                 WHERE supersede_active_readiness_phase.scope_id = stale.scope_id
-                  AND supersede_active_readiness_phase.acceptance_unit_id = CASE supersede_active_readiness_req.acceptance_unit_source
+                  AND supersede_active_readiness_phase.generation_id = scope.active_generation_id
+                  AND supersede_active_readiness_phase.domain = stale.domain
+                  AND supersede_active_readiness_phase.gate_unit_id = CASE supersede_active_readiness_req.acceptance_unit_source
                       WHEN 'payload_entity_key' THEN COALESCE(NULLIF(stale.payload->>'entity_key', ''), stale.scope_id)
-                      WHEN 'scope_prefix' THEN supersede_active_readiness_req.acceptance_unit_prefix || stale.scope_id
+                      WHEN 'scope_prefix' THEN stale.scope_id
                       ELSE stale.scope_id
                       END
-                  AND supersede_active_readiness_phase.source_run_id = scope.active_generation_id
-                  AND supersede_active_readiness_phase.generation_id = scope.active_generation_id
-                  AND supersede_active_readiness_phase.keyspace = supersede_active_readiness_req.keyspace
-                  AND supersede_active_readiness_phase.phase = supersede_active_readiness_req.phase
+                  AND supersede_active_readiness_phase.ready = TRUE
             )
       )
           )
@@ -241,21 +266,20 @@ readiness_missing AS MATERIALIZED (
       AND w.status IN ('pending', 'retrying', 'claimed', 'running')
       AND EXISTS (
           SELECT 1
-          FROM reducer_claim_readiness_requirements AS readiness_req
+          FROM reducer_claim_readiness_domains AS readiness_req
           WHERE readiness_req.domain = w.domain
             AND NOT EXISTS (
                 SELECT 1
-                FROM graph_projection_phase_state AS readiness_phase
+                FROM domain_readiness_gates AS readiness_phase
                 WHERE readiness_phase.scope_id = w.scope_id
-                  AND readiness_phase.acceptance_unit_id = CASE readiness_req.acceptance_unit_source
+                  AND readiness_phase.generation_id = w.generation_id
+                  AND readiness_phase.domain = w.domain
+                  AND readiness_phase.gate_unit_id = CASE readiness_req.acceptance_unit_source
                       WHEN 'payload_entity_key' THEN COALESCE(NULLIF(w.payload->>'entity_key', ''), w.scope_id)
-                      WHEN 'scope_prefix' THEN readiness_req.acceptance_unit_prefix || w.scope_id
+                      WHEN 'scope_prefix' THEN w.scope_id
                       ELSE w.scope_id
                       END
-                  AND readiness_phase.source_run_id = w.generation_id
-                  AND readiness_phase.generation_id = w.generation_id
-                  AND readiness_phase.keyspace = readiness_req.keyspace
-                  AND readiness_phase.phase = readiness_req.phase
+                  AND readiness_phase.ready = TRUE
             )
       )
 ),

@@ -9,7 +9,19 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 )
+
+const defaultFallbackPollInterval = 3 * time.Second
+
+// WorkWakeSource supplies coalesced push-wake signals from PostgreSQL
+// LISTEN/NOTIFY (#11941). Nil disables push-wake and keeps legacy backoff.
+type WorkWakeSource interface {
+	Run(ctx context.Context) error
+	Wake() <-chan struct{}
+}
 
 // idleWake lets the first claim after the whole process was idle wake the sleeping
 // workers out of the idle poll backoff (#11186).
@@ -60,6 +72,151 @@ func (w *idleWake) broadcast() bool {
 	close(w.ch)
 	w.ch = make(chan struct{})
 	return true
+}
+
+// broadcastNow wakes every worker holding the current channel unconditionally
+// (used by PostgreSQL LISTEN/NOTIFY push-wakes so bursts never stall behind
+// in-process minPeriod throttling).
+func (w *idleWake) broadcastNow() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	close(w.ch)
+	w.ch = make(chan struct{})
+}
+
+func (s Service) fallbackPollInterval() time.Duration {
+	if s.FallbackPollInterval > 0 {
+		return s.FallbackPollInterval
+	}
+	return defaultFallbackPollInterval
+}
+
+func (s Service) startWorkWake(ctx context.Context) func() {
+	if s.WorkWake == nil {
+		return func() {}
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := s.WorkWake.Run(ctx); err != nil && ctx.Err() == nil && s.Logger != nil {
+			s.Logger.WarnContext(ctx, "projector work wake listener stopped", slog.String("error", err.Error()))
+		}
+	}()
+	return func() { <-done }
+}
+
+func (s Service) bridgeWorkWake(ctx context.Context, wg *sync.WaitGroup, wake *idleWake) {
+	if s.WorkWake == nil {
+		return
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		wakeCh := s.WorkWake.Wake()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-wakeCh:
+				wake.broadcastNow()
+			}
+		}
+	}()
+}
+
+func (s Service) waitSequentialIdle(ctx context.Context, consecutiveEmpty int) error {
+	if s.WorkWake == nil {
+		return s.wait(ctx, projectorPollBackoff(s.pollInterval(), consecutiveEmpty))
+	}
+	interval := s.fallbackPollInterval()
+	wakeCh := s.WorkWake.Wake()
+	if s.Wait != nil {
+		sleepCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		woken := make(chan struct{}, 1)
+		go func() {
+			select {
+			case <-wakeCh:
+				select {
+				case woken <- struct{}{}:
+				default:
+				}
+				cancel()
+			case <-sleepCtx.Done():
+			}
+		}()
+		err := s.Wait(sleepCtx, interval)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		select {
+		case <-woken:
+			return nil
+		default:
+		}
+		if err != nil {
+			return err
+		}
+		s.recordWorkWakeFallbackPoll(ctx)
+		return nil
+	}
+
+	timer := time.NewTimer(interval)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-wakeCh:
+		return nil
+	case <-timer.C:
+		s.recordWorkWakeFallbackPoll(ctx)
+		return nil
+	}
+}
+
+func (s Service) waitConcurrentIdle(ctx context.Context, consecutiveEmpty int, woken <-chan struct{}) error {
+	if s.WorkWake == nil {
+		return s.waitIdle(ctx, projectorPollBackoff(s.pollInterval(), consecutiveEmpty), woken)
+	}
+	interval := s.fallbackPollInterval()
+	sleepCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	wokeEarly := make(chan struct{}, 1)
+	go func() {
+		select {
+		case <-woken:
+			select {
+			case wokeEarly <- struct{}{}:
+			default:
+			}
+			cancel()
+		case <-sleepCtx.Done():
+		}
+	}()
+	err := s.wait(sleepCtx, interval)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	select {
+	case <-wokeEarly:
+		return nil
+	default:
+	}
+	if err != nil && sleepCtx.Err() != nil {
+		return nil
+	}
+	if err == nil {
+		s.recordWorkWakeFallbackPoll(ctx)
+	}
+	return err
+}
+
+func (s Service) recordWorkWakeFallbackPoll(ctx context.Context) {
+	if s.Instruments != nil && s.Instruments.WorkWakeFallbackPolls != nil {
+		s.Instruments.WorkWakeFallbackPolls.Add(ctx, 1, metric.WithAttributes(
+			attribute.String("stage", "projector"),
+		))
+	}
 }
 
 func (s Service) pollInterval() time.Duration {

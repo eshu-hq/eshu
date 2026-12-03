@@ -225,13 +225,13 @@ func TestReducerQueueBatchEnqueue(t *testing.T) {
 		t.Errorf("expected count 1200, got %d", result.Count)
 	}
 
-	// Should have called ExecContext 3 times (3 batches: 500 + 500 + 200)
-	if recorder.execCount != 3 {
-		t.Errorf("expected 3 ExecContext calls for 1200 intents, got %d", recorder.execCount)
+	// Should have called ExecContext 4 times (3 INSERT batches: 500 + 500 + 200, plus 1 coalesced pg_notify)
+	if recorder.execCount != 4 {
+		t.Errorf("expected 4 ExecContext calls for 1200 intents (3 batches + 1 pg_notify), got %d", recorder.execCount)
 	}
 
-	// Verify the queries contain multi-row VALUE clauses (presence of multiple value tuples)
-	for i, call := range recorder.execs {
+	// Verify the first 3 queries contain multi-row VALUE clauses and the 4th is the coalesced pg_notify
+	for i, call := range recorder.execs[:3] {
 		if !strings.Contains(call.query, "INSERT INTO fact_work_items") {
 			t.Errorf("exec[%d] missing INSERT INTO fact_work_items", i)
 		}
@@ -247,6 +247,9 @@ func TestReducerQueueBatchEnqueue(t *testing.T) {
 		if valueCount != expectedSize {
 			t.Errorf("exec[%d] has %d value tuples, expected %d", i, valueCount, expectedSize)
 		}
+	}
+	if len(recorder.execs) >= 4 && !strings.Contains(recorder.execs[3].query, "pg_notify") {
+		t.Errorf("exec[3] = %q, want coalesced pg_notify", recorder.execs[3].query)
 	}
 }
 

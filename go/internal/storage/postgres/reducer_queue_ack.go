@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -417,14 +418,7 @@ func (q ReducerQueue) ReplayWorkloadMaterializationForFence(
 // [ReducerQueue.ReplayWorkloadMaterializationOutcome]; the one extra step is
 // this path's single update retry after an enqueue conflict, which stays so
 // a concurrent first insert cannot retain an older fence token.
-func (q ReducerQueue) ReplayWorkloadMaterializationForFenceOutcome(
-	ctx context.Context,
-	scopeID string,
-	generationID string,
-	entityKey string,
-	repoID string,
-	fence string,
-) (reducer.WorkloadMaterializationReplayOutcome, error) {
+func (q ReducerQueue) ReplayWorkloadMaterializationForFenceOutcome(ctx context.Context, scopeID, generationID, entityKey, repoID, fence string) (reducer.WorkloadMaterializationReplayOutcome, error) {
 	if err := q.validateEnqueue(); err != nil {
 		return reducer.WorkloadMaterializationReplayNotScheduled, err
 	}
@@ -437,7 +431,6 @@ func (q ReducerQueue) ReplayWorkloadMaterializationForFenceOutcome(
 	if strings.TrimSpace(fence) == "" {
 		return reducer.WorkloadMaterializationReplayNotScheduled, errors.New("workload materialization fenced replay token is required")
 	}
-
 	intent := runtime.ReducerIntent{
 		ScopeID:      scopeID,
 		GenerationID: generationID,
@@ -456,9 +449,10 @@ func (q ReducerQueue) ReplayWorkloadMaterializationForFenceOutcome(
 		return reducer.WorkloadMaterializationReplayNotScheduled, err
 	}
 	if scheduled.matched {
-		// The statement always runs autocommit here, so writer-level
-		// emission is post-commit by construction.
 		telemetry.RecordReducerRequeue(ctx, q.Instruments, telemetry.RequeueReasonCrossScopeReplay, scheduled.requeues)
+		if scheduled.requeues > 0 {
+			_ = wake.NotifyReducerDomains(ctx, q.database, string(reducer.DomainWorkloadMaterialization))
+		}
 		return reducer.WorkloadMaterializationReplayScheduled, nil
 	}
 	inserted, err := q.enqueueReducerBatch(ctx, []runtime.ReducerIntent{intent}, q.now())
@@ -466,6 +460,7 @@ func (q ReducerQueue) ReplayWorkloadMaterializationForFenceOutcome(
 		return reducer.WorkloadMaterializationReplayNotScheduled, fmt.Errorf("schedule fenced workload materialization replay: %w", err)
 	}
 	if inserted > 0 {
+		_ = wake.NotifyReducerDomains(ctx, q.database, string(reducer.DomainWorkloadMaterialization))
 		return reducer.WorkloadMaterializationReplayScheduled, nil
 	}
 	if retryScheduled, retryErr := q.scheduleWorkloadMaterializationFencedReplay(ctx, workItemID, fence, repoID); retryErr != nil || retryScheduled.matched {
@@ -473,26 +468,16 @@ func (q ReducerQueue) ReplayWorkloadMaterializationForFenceOutcome(
 			return reducer.WorkloadMaterializationReplayNotScheduled, retryErr
 		}
 		telemetry.RecordReducerRequeue(ctx, q.Instruments, telemetry.RequeueReasonCrossScopeReplay, retryScheduled.requeues)
+		if retryScheduled.requeues > 0 {
+			_ = wake.NotifyReducerDomains(ctx, q.database, string(reducer.DomainWorkloadMaterialization))
+		}
 		return reducer.WorkloadMaterializationReplayScheduled, nil
 	}
-
 	return q.workloadMaterializationReplayOutcome(ctx, workItemID)
 }
 
-func (q ReducerQueue) scheduleWorkloadMaterializationFencedReplay(
-	ctx context.Context,
-	workItemID string,
-	fence string,
-	repoID string,
-) (scheduledReplayCount, error) {
-	rows, err := q.database.QueryContext(
-		ctx,
-		scheduleWorkloadMaterializationFencedReplayQuery,
-		q.now(),
-		workItemID,
-		fence,
-		repoID,
-	)
+func (q ReducerQueue) scheduleWorkloadMaterializationFencedReplay(ctx context.Context, workItemID, fence, repoID string) (scheduledReplayCount, error) {
+	rows, err := q.database.QueryContext(ctx, scheduleWorkloadMaterializationFencedReplayQuery, q.now(), workItemID, fence, repoID)
 	if err != nil {
 		return scheduledReplayCount{}, fmt.Errorf("schedule fenced workload materialization replay: %w", err)
 	}

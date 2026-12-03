@@ -304,6 +304,19 @@ type Instruments struct {
 	// backoff (#11186). No labels: one series per process.
 	ProjectorIdleWakes metric.Int64Counter
 
+	// WorkWakeNotifications counts Postgres LISTEN/NOTIFY push-wake notifications
+	// received by the dedicated unpooled WorkWakeListener (#11941), labeled by
+	// closed stage ("projector" or "reducer").
+	WorkWakeNotifications metric.Int64Counter
+	// WorkWakeReconnects counts dedicated LISTEN/NOTIFY connection reconnects
+	// after a drop or backend termination (#11941), labeled by closed stage
+	// ("projector" or "reducer").
+	WorkWakeReconnects metric.Int64Counter
+	// WorkWakeFallbackPolls counts idle fallback poll wakes when the 2s-5s
+	// safety-net timer expired without a push-wake notification (#11941),
+	// labeled by closed stage ("projector" or "reducer").
+	WorkWakeFallbackPolls metric.Int64Counter
+
 	// ProjectorSourcePacedRetries counts projector work-item retries
 	// scheduled because the batch's source was latched slowed and the
 	// admission wait outlasted its bound (#10882). These retries spend no
@@ -4360,6 +4373,30 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ProjectorIdleWakes counter: %w", err)
+	}
+
+	inst.WorkWakeNotifications, err = meter.Int64Counter(
+		"eshu_dp_work_wake_notifications_total",
+		metric.WithDescription("Total PostgreSQL LISTEN/NOTIFY push-wake notifications received by the dedicated unpooled work-wake listener, labeled by closed stage (projector, reducer) (#11941)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register WorkWakeNotifications counter: %w", err)
+	}
+
+	inst.WorkWakeReconnects, err = meter.Int64Counter(
+		"eshu_dp_work_wake_reconnects_total",
+		metric.WithDescription("Total reconnects of the dedicated unpooled PostgreSQL LISTEN/NOTIFY work-wake listener after a connection drop, labeled by closed stage (projector, reducer) (#11941)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register WorkWakeReconnects counter: %w", err)
+	}
+
+	inst.WorkWakeFallbackPolls, err = meter.Int64Counter(
+		"eshu_dp_work_wake_fallback_polls_total",
+		metric.WithDescription("Total idle fallback poll wakes triggered by the 2s-5s safety-net timer when no push-wake notification arrived, labeled by closed stage (projector, reducer) (#11941)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register WorkWakeFallbackPolls counter: %w", err)
 	}
 
 	inst.ProjectorSourcePacedRetries, err = meter.Int64Counter(

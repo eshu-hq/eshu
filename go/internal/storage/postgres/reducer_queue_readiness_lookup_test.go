@@ -9,15 +9,16 @@ import (
 )
 
 func queryHasBoundedReadinessRequirement(query, domain, keyspace, phase string) bool {
-	return strings.Contains(query, "reducer_claim_readiness_requirements AS") &&
+	return strings.Contains(query, "reducer_claim_readiness_requirements(") &&
 		strings.Contains(query, "('"+domain+"', '"+keyspace+"', '"+phase+"'")
 }
 
 func queryHasPayloadReadinessLookup(query, workAlias, requirementAlias, phaseAlias string) bool {
-	return strings.Contains(query, "FROM reducer_claim_readiness_requirements AS "+requirementAlias) &&
+	return strings.Contains(query, "FROM reducer_claim_readiness_domains AS "+requirementAlias) &&
+		strings.Contains(query, "FROM domain_readiness_gates AS "+phaseAlias) &&
 		strings.Contains(query, phaseAlias+".scope_id = "+workAlias+".scope_id") &&
-		strings.Contains(query, phaseAlias+".keyspace = "+requirementAlias+".keyspace") &&
-		strings.Contains(query, phaseAlias+".phase = "+requirementAlias+".phase") &&
+		strings.Contains(query, phaseAlias+".domain = "+workAlias+".domain") &&
+		strings.Contains(query, phaseAlias+".ready = TRUE") &&
 		strings.Contains(query, "COALESCE(NULLIF("+workAlias+".payload->>'entity_key', ''), "+workAlias+".scope_id)")
 }
 
@@ -68,9 +69,12 @@ func TestReducerClaimQueriesUseBoundedReadinessRequirements(t *testing.T) {
 			t.Parallel()
 
 			for _, want := range []string{
-				"reducer_claim_readiness_requirements AS",
-				"FROM reducer_claim_readiness_requirements AS readiness_req",
+				"reducer_claim_readiness_requirements(",
+				"reducer_claim_readiness_domains(",
+				"FROM reducer_claim_readiness_domains AS readiness_req",
+				"FROM domain_readiness_gates AS readiness_phase",
 				"readiness_phase.scope_id",
+				"readiness_phase.ready = TRUE",
 				"CASE readiness_req.acceptance_unit_source",
 			} {
 				if !strings.Contains(query, want) {

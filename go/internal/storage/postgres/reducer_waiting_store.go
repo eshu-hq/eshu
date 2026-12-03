@@ -30,6 +30,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/secgroup"
 	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -365,6 +366,11 @@ func wakeWaitingByKey(
 	// autocommit wake emits here. The outcome counter above stays
 	// statement-level.
 	recordWaitingWakeRequeue(ctx, instruments, reopenedCount)
+	if reopenedCount > 0 {
+		if err := wake.NotifyReducerDomains(ctx, database); err != nil {
+			return reopenedCount, clearedCount, fmt.Errorf("notify woken waiting items: %w", err)
+		}
+	}
 	return reopenedCount, clearedCount, nil
 }
 

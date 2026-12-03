@@ -319,6 +319,7 @@ func createReducerClaimBenchmarkSchema(ctx context.Context, database db.Executor
 		// c.last_generation_id does not exist` (SQLSTATE 42703).
 		MigrationSQL("vulnerability_nvd_baseline_resume_position"),
 		graphProjectionPhaseStateSchemaSQL,
+		MigrationSQL("domain_readiness_gates"), // #11941: claim readiness gate reads domain_readiness_gates.
 	} {
 		if _, err := database.ExecContext(ctx, stmt); err != nil {
 			return fmt.Errorf("apply benchmark schema: %w", err)

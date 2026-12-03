@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/rebuild/reset"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/contract"
 )
@@ -249,6 +250,17 @@ func (s RecoveryStore) ReplayFailedWorkItems(
 	if filter.Stage == recovery.StageReducer {
 		telemetry.RecordReducerRequeue(ctx, s.instruments, telemetry.RequeueReasonRecoveryRedrive, int64(len(workItemIDs)))
 	}
+	if len(workItemIDs) > 0 {
+		switch filter.Stage {
+		case recovery.StageProjector:
+			_ = wake.NotifyProjector(ctx, s.database)
+		case recovery.StageReducer:
+			_ = wake.NotifyReducerDomains(ctx, s.database)
+		case "":
+			_ = wake.NotifyProjector(ctx, s.database)
+			_ = wake.NotifyReducerDomains(ctx, s.database)
+		}
+	}
 
 	return recovery.ReplayResult{
 		Stage:                       filter.Stage,
@@ -384,6 +396,11 @@ func (s RecoveryStore) refinalizeScopeProjectionsAttempt(
 	scopeIDs, err := reset.EnqueueProjectorWork(ctx, rq, generations, now)
 	if err != nil {
 		return recovery.RefinalizeResult{}, err
+	}
+	if len(scopeIDs) > 0 {
+		if err := wake.NotifyProjector(ctx, tx); err != nil {
+			return recovery.RefinalizeResult{}, fmt.Errorf("refinalize notify projector work: %w", err)
+		}
 	}
 
 	// A delta generation restores only its changed files; request the full

@@ -482,10 +482,12 @@ import (
 // and its (generation_id, scope_id) FK cascade index.
 // 408-414 (#11943 Stage 1) add single-DDL owner_scope_id columns, asset dirty
 // triggers, and concurrent partial indexes.
-// Count 437 is 430 plus 7 (migrations 408-414).
+// 405_domain_readiness_gates.sql and 406_domain_readiness_gates_backfill.sql
+// (#11941) add materialized domain_readiness_gates + triggers + backfill.
+// Count 439 is 437 plus 2.
 const (
-	goldenBootstrapDefinitionsDigest = "b1f2e163f417035678a38731a93f78c315b0b5868d9000358116f1743b60a4eb"
-	goldenBootstrapDefinitionsCount  = 437
+	goldenBootstrapDefinitionsDigest = "8175e2467fb2b687ff260eca8442e9e84278e5c8321e6f9e1b4546417ee1c0a5"
+	goldenBootstrapDefinitionsCount  = 439
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

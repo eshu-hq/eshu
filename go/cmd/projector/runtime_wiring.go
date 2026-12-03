@@ -32,6 +32,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
+	postgreswake "github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -133,9 +134,26 @@ func buildProjectorService(
 	if err != nil {
 		return projector.Service{}, err
 	}
+	var workWakeDSN string
+	if pgCfg, pgErr := runtimecfg.LoadPostgresConfig(getenv); pgErr == nil {
+		workWakeDSN = pgCfg.DSN
+	}
+	workWake, fallbackPoll, err := postgreswake.NewListenerFromEnv(
+		getenv,
+		workWakeDSN,
+		postgreswake.StageProjector,
+		[]string{postgreswake.ChannelProjector},
+		instruments,
+		logger,
+	)
+	if err != nil {
+		return projector.Service{}, fmt.Errorf("configure projector work wake: %w", err)
+	}
 
 	return projector.Service{
-		PollInterval: time.Second,
+		PollInterval:         time.Second,
+		WorkWake:             workWake,
+		FallbackPollInterval: fallbackPoll,
 		// #10882 F8: a slowed source's claim is released before any write.
 		SourcePacer: sourcePacer,
 		WorkSource:  projectorQueue,
