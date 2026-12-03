@@ -94,6 +94,7 @@ func purgeLeftoverDeletes(repoID string, scopeIDs []string) []purgeKeyedDelete {
 		{"shared_projection_unroutable_intents", purgeDeleteUnroutableIntentsQuery, []any{repoID, scopeIDs}},
 		{"collector_generation_dead_letters", purgeDeleteDeadLettersQuery, []any{scopeIDs}},
 		{"supply_chain_impact_write_admission", purgeDeleteWriteAdmissionQuery, []any{scopeIDs}},
+		{"supply_chain_impact_asset_dirty_triggers", purgeDeleteAssetDirtyTriggersQuery, []any{scopeIDs}},
 		{"reducer_readiness_waits", purgeDeleteReadinessWaitsQuery, []any{scopeIDs}},
 		{"reducer_waiting_items", purgeDeleteWaitingItemsQuery, []any{scopeIDs}},
 		{"projection_decision_evidence", purgeDeleteProjectionDecisionEvidenceQuery, []any{repoID}},

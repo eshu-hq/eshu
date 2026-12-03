@@ -49,12 +49,20 @@ func TestSupplyChainImpactLoadsClaimsAndFanOutShareOneHandle(t *testing.T) {
 		"impact writer":              wiringField(t, wiringField(t, wiringField(t, handler, "Writer"), "DB"), "Beginner"),
 		"fan-out store reads":        wiringField(t, wiringField(t, handler, "FanOut"), "Beginner"),
 		"fan-out store statements":   wiringField(t, wiringField(t, handler, "FanOut"), "DB"),
+		"asset dirty triggers":       wiringField(t, wiringField(t, handler, "AssetDirtyTriggers"), "DB"),
 		"group projection queue":     wiringField(t, wiringField(t, wiringField(t, handler, "GroupProjectionEnqueuer"), "queue"), "database"),
 		"work queue claims":          wiringField(t, reflect.ValueOf(service.WorkSource), "database"),
 	} {
 		if wiringHandle(t, name, got) != want {
 			t.Errorf("%s does not hold the entrypoint's database handle", name)
 		}
+	}
+	assetTriggers := wiringField(t, handler, "AssetDirtyTriggers")
+	if assetTriggers.IsNil() {
+		t.Fatal("SupplyChainImpactHandler.AssetDirtyTriggers is nil after buildReducerService")
+	}
+	if gotType, wantType := assetTriggers.Elem().Type(), reflect.TypeOf(postgres.SupplyChainImpactAssetDirtyTriggerStore{}); gotType != wantType {
+		t.Fatalf("AssetDirtyTriggers = %s, want %s", gotType, wantType)
 	}
 	port := wiringField(t, handler, "FanOut").Elem()
 	if !port.Type().Implements(reflect.TypeOf((*supplychaincore.InFlightClaimReader)(nil)).Elem()) {

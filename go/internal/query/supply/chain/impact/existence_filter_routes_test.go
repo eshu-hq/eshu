@@ -50,7 +50,7 @@ func routeOf(statement string) ReadRoute {
 		return RouteSupportsImage
 	case strings.Contains(statement, "branch_b AS ("):
 		return RouteWinnersSupplement
-	case strings.Contains(statement, "FROM (SELECT * FROM supply_chain_impact_finding_supports WHERE scope_id = ANY("):
+	case strings.Contains(statement, "FROM (SELECT * FROM supply_chain_impact_finding_supports WHERE owner_scope_id = ANY("):
 		return RouteSupportsGrant
 	case strings.Contains(statement, "supply_chain_impact_canonical_winners AS w"):
 		return RouteWinners

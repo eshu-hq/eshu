@@ -46,7 +46,7 @@ func TestExplainRoutesByGrantAndLookup(t *testing.T) {
 		return strings.Contains(q, "fact.has_payload_finding_id = 1") && strings.Contains(q, "FROM supply_chain_impact_finding_supports AS fact")
 	}
 	supportsGrantArms := func(q string) bool {
-		return strings.Contains(q, "FROM (SELECT * FROM supply_chain_impact_finding_supports WHERE scope_id = ANY($12::text[])")
+		return strings.Contains(q, "FROM (SELECT * FROM supply_chain_impact_finding_supports WHERE owner_scope_id = ANY($12::text[])")
 	}
 	legacy := func(q string) bool { return strings.Contains(q, "FROM fact_records AS fact") }
 	// identityFirst is the identity-first statement itself: the ungranted

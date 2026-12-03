@@ -74,7 +74,12 @@ var supplyChainImpactSupportsContractPins = map[int]string{
 	// hash to the previous pin with the old row source, and
 	// TestSupplyChainImpactSupportsRowsCastOnceLive proves both statements
 	// store the same rows, so no supports backfill is owed.
-	1: "67ee1e67d9fe9d1db621650d474879d48a80554a8b075b43f8b4090180f0102a",
+	//
+	// Re-pinned again, not bumped, when #11943 Stage 1 added the fill-only
+	// owner_scope_id column (migration 408, O(1) constant default ''): existing
+	// rows stay readable via the dual-compatible fallback predicate until
+	// rewritten, so no supports backfill or 503 outage is owed.
+	1: "4a0d7b6d96096fd3a1fbc2ac38d8940cb6726e4903e257410eae914f80296e31",
 }
 
 // supplyChainImpactSupportsContractStatements returns, in a fixed order, the

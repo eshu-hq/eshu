@@ -188,6 +188,7 @@ workflows:
   - go/internal/storage/postgres/secret/lines/repair_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_fidelity_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_live_test.go
+  - go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_file_repo_id_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_repo_scope_probe_live_test.go
   - go/internal/storage/postgres/supply_chain_runtime_filter_index_restart_live_test.go

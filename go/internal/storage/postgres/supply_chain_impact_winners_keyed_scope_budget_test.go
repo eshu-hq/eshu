@@ -104,8 +104,8 @@ func TestWinnersKeyedScopeBudgetResolvesTheDefault(t *testing.T) {
 func TestSupplyChainImpactWinnersContractV9PinsTheScopeExpansion(t *testing.T) {
 	t.Parallel()
 
-	if SupplyChainImpactWinnersContractVersion != 9 {
-		t.Fatalf("winners contract version = %d, want 9 (#11836)", SupplyChainImpactWinnersContractVersion)
+	if SupplyChainImpactWinnersContractVersion < 9 {
+		t.Fatalf("winners contract version = %d, want >= 9 (#11836)", SupplyChainImpactWinnersContractVersion)
 	}
 	if _, ok := supplyChainImpactWinnersContractPins[9]; !ok {
 		t.Fatal("winners contract version 9 has no pinned hash")

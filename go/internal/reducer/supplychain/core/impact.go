@@ -186,6 +186,10 @@ type SupplyChainImpactHandler struct {
 	// FanOut reopens the scopes that hold stale copies of the CVEs this pass
 	// changed (#9695). Optional: nil keeps the pre-fan-out behavior.
 	FanOut SupplyChainImpactFanOut
+	// AssetDirtyTriggers records coalesced dark/shadow asset dirty triggers
+	// from vuln-intel:// fan-out passes (#11943 Stage 1). Optional: nil disables
+	// shadow trigger recording.
+	AssetDirtyTriggers SupplyChainImpactAssetDirtyTriggerEnqueuer
 	// GroupProjectionEnqueuer admits one advisory_group_projection intent
 	// per advisory group this pass touched (#10411), after the commit and
 	// before the fan-out. Optional in tests: nil enqueues no projections.

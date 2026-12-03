@@ -87,6 +87,9 @@ var supplyChainImpactSupportFillOnlyColumns = []supplyChainImpactSupportColumn{
 	// verification render, so the writer and the backfill cannot disagree on
 	// a bit. Bits 1/2/4 only; advisory keys carry no bits.
 	{"key_presence", supplyChainImpactKeyPresenceFillExpr("fact")},
+	// #11943 Stage 1: asset owner scope attribution; pre-408 rows keep '' and
+	// dual-compatible read filters fall back to scope_id until rewritten.
+	{"owner_scope_id", supplyChainImpactOwnerScopeIDExpr("fact.scope_id", "COALESCE(fact.payload->>'repository_id', '')")},
 }
 
 // supplyChainImpactSupportsSelectSQL renders the SELECT that derives support

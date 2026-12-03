@@ -443,6 +443,16 @@ children are the `neo4j.execute` spans of each read.
   non-enrichment pass did not fan out for because only that row's EPSS or KEV
   fields changed. A rising rate is echoes that no longer re-pend holders; read
   it beside `reopened` and `replay_flagged` with the same `cause`.
+- Coalesced per-asset dirty triggers (#11943 Stage 1) register
+  `eshu_dp_supply_chain_impact_asset_dirty_triggers_enqueued_total` (`outcome`
+  = `inserted` | `coalesced` | `error`),
+  `eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total` (`outcome`
+  = `completed` | `requeued` | `error`), and
+  `eshu_dp_supply_chain_impact_asset_dirty_triggers_backlog_depth`. In Stage 1
+  `enqueued_total` emits live from the dark/shadow `vuln-intel://` producer
+  while `completed_total` and `backlog_depth` are pre-registered for the Stage 2
+  consumer worker; see
+  [Supply-Chain Impact Supports](supply-chain-impact-supports.md#asset-dirty-triggers).
 - [CI/CD Run Metrics](metrics-cicd-run.md) covers provider reads, Actions
   delivery handoffs and reaps, and scheduled fallback.
 - [Ingestion And Collector Metrics](metrics-ingestion-collectors.md) covers

@@ -36,6 +36,7 @@ var seededTables = map[string]string{
 	"package_registry_identity_keys":                "scope_id = ANY($2)",
 	"package_manifest_consumption_key_dirty_scopes": "scope_id = ANY($2)",
 	"supply_chain_impact_scope_pass_state":          "scope_id = ANY($2)",
+	"supply_chain_impact_asset_dirty_triggers":      "asset_scope_id = ANY($2)",
 	"repository_reindex_requests":                   "scope_id = ANY($2)",
 	"relationship_generations":                      "scope = ANY($2)",
 	"shared_projection_intents":                     "repository_id = $1",
@@ -105,6 +106,8 @@ VALUES ($1, 'repo_dependency', 'p0', $2, $1, $3, $1, $4, '{}'::jsonb, $5)`, p+"-
 		p+"-rel-gen", s.scope, now)
 	db.exec(`INSERT INTO supply_chain_impact_scope_pass_state (scope_id, fencing_token, partial_evidence, last_pass_at, updated_at)
 VALUES ($1, 1, FALSE, $2, $2)`, s.scope, now)
+	db.exec(`INSERT INTO supply_chain_impact_asset_dirty_triggers (asset_scope_id, dirty_version, trigger_reason, source_scope_id, enqueued_at, updated_at, coalesced_count)
+VALUES ($1, 1, 'catalog_change', 'vuln://feed', $2, $2, 1)`, s.scope, now)
 	return s
 }
 

@@ -87,7 +87,7 @@ grouped_findings AS MATERIALIZED (
           OR ` + groupedInventoryEffectiveStateSQL + ` NOT IN (` + supplyChainImpactHiddenSuppressionStatesSQL + `)
         )
     AND ($17 = '' OR w.image_ref = $17)
-    AND ` + groupedInventoryGrantSQL("w.repository_id", "w.winner_scope_id") + `
+    AND ` + aggregateWinnersGrantSQL("w.repository_id", "w.owner_scope_id", "w.winner_scope_id") + `
 )`
 
 // groupedInventoryMapLeg renders one current runtime-fact leg of the

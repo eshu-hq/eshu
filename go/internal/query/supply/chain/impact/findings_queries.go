@@ -228,7 +228,8 @@ filtered AS NOT MATERIALIZED (
       AND (
             (COALESCE(cardinality($22::text[]), 0) = 0 AND COALESCE(cardinality($23::text[]), 0) = 0)
             OR w.repository_id = ANY($22::text[])
-            OR w.winner_scope_id = ANY($23::text[])
+            OR (w.owner_scope_id = ANY($23::text[]) AND w.owner_scope_id <> '')
+            OR (w.owner_scope_id = '' AND w.winner_scope_id = ANY($23::text[]))
           )
 ),
 paged AS MATERIALIZED (

@@ -182,6 +182,7 @@ func TestSupplyChainImpactRegistrationCarriesTheFanOutSeam(t *testing.T) {
 	t.Parallel()
 
 	port := &registrationFanOut{}
+	triggers := &registrationAssetDirtyTriggers{}
 	tracer := sdktrace.NewTracerProvider().Tracer("registration")
 	definitions := appendSupplyChainCorrelationAdditiveDomains(nil, DefaultHandlers{
 		Tracer:     tracer,
@@ -190,6 +191,7 @@ func TestSupplyChainImpactRegistrationCarriesTheFanOutSeam(t *testing.T) {
 			SupplyChainImpactWriter:             &recordingSupplyChainImpactWriter{},
 			SupplyChainImpactFencingTokenIssuer: fixedSupplyChainImpactFencingTokenIssuer{token: 1},
 			SupplyChainImpactFanOut:             port,
+			SupplyChainImpactAssetDirtyTriggers: triggers,
 		},
 	})
 	for _, definition := range definitions {
@@ -203,6 +205,15 @@ func TestSupplyChainImpactRegistrationCarriesTheFanOutSeam(t *testing.T) {
 		if handler.FanOut == nil {
 			t.Fatal("FanOut is nil on the registered handler: the holder fan-out would ship inert")
 		}
+		if handler.AssetDirtyTriggers == nil {
+			t.Fatal("AssetDirtyTriggers is nil on the registered handler: the #11943 shadow dirty-trigger producer would ship inert")
+		}
+		if _, _, err := handler.AssetDirtyTriggers.EnqueueAssetDirtyTriggers(context.Background(), []supplychaincore.AssetDirtyTrigger{{AssetScopeID: "git-repository-scope:repository:r1"}}); err != nil {
+			t.Fatalf("EnqueueAssetDirtyTriggers() error = %v", err)
+		}
+		if triggers.calls != 1 {
+			t.Fatalf("asset dirty-trigger calls = %d, want 1: the registration wired a different port", triggers.calls)
+		}
 		if handler.Tracer != tracer {
 			t.Fatal("Tracer on the registered handler is not the one passed: the supply_chain_impact.fanout span would never exist")
 		}
@@ -215,6 +226,13 @@ func TestSupplyChainImpactRegistrationCarriesTheFanOutSeam(t *testing.T) {
 		return
 	}
 	t.Fatalf("no %s registration found", DomainSupplyChainImpact)
+}
+
+type registrationAssetDirtyTriggers struct{ calls int }
+
+func (p *registrationAssetDirtyTriggers) EnqueueAssetDirtyTriggers(context.Context, []supplychaincore.AssetDirtyTrigger) (int64, int64, error) {
+	p.calls++
+	return 1, 0, nil
 }
 
 type registrationFanOut struct{ finds int }

@@ -160,9 +160,9 @@ func TestSupplyChainImpactSupportsKeyedTripleGuardIndexRetired(t *testing.T) {
 		}
 	}
 
-	// Option W2a does not edit TOP-1 SQL or bump the winners contract version.
-	if SupplyChainImpactWinnersContractVersion != 9 {
-		t.Errorf("SupplyChainImpactWinnersContractVersion = %d, want 9 (unchanged)", SupplyChainImpactWinnersContractVersion)
+	// Option W2a does not edit TOP-1 SQL; v10 (#11943) adds owner_scope_id only.
+	if SupplyChainImpactWinnersContractVersion < 9 {
+		t.Errorf("SupplyChainImpactWinnersContractVersion = %d, want >= 9", SupplyChainImpactWinnersContractVersion)
 	}
 }
 

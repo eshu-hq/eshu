@@ -43,16 +43,26 @@ func TestWinnerDataColumnsMatchTableAndSelect(t *testing.T) {
 			tableCols = append(tableCols, fields[0])
 		}
 	}
-	// Migration 331 (#10880) appends payload and source_confidence;
-	// logically they sit with the other data columns, before
-	// materialized_at, which is how the data-column list orders them.
-	alt, err := os.ReadFile("migrations/331_supply_chain_impact_winners_payload.sql")
-	if err != nil {
-		t.Fatalf("read migration 331: %v", err)
-	}
+	// Migrations 331 (#10880) and 409 (#11943) append payload,
+	// source_confidence, and owner_scope_id; logically they sit with the other
+	// data columns, before materialized_at, matching supplyChainImpactWinnerDataColumns.
 	var added []string
-	for _, m := range regexp.MustCompile(`ADD COLUMN IF NOT EXISTS (\w+)`).FindAllStringSubmatch(string(alt), -1) {
-		added = append(added, m[1])
+	for _, migPath := range []string{
+		"migrations/331_supply_chain_impact_winners_payload.sql",
+		"migrations/409_supply_chain_impact_canonical_winners_owner_scope_col.sql",
+	} {
+		alt, err := os.ReadFile(migPath)
+		if err != nil {
+			t.Fatalf("read %s: %v", migPath, err)
+		}
+		for _, stmt := range strings.Split(string(alt), ";") {
+			if !strings.Contains(stmt, "supply_chain_impact_canonical_winners") {
+				continue
+			}
+			for _, m := range regexp.MustCompile(`ADD COLUMN IF NOT EXISTS (\w+)`).FindAllStringSubmatch(stmt, -1) {
+				added = append(added, m[1])
+			}
+		}
 	}
 	tableCols = append(tableCols[:len(tableCols)-1], append(added, "materialized_at")...)
 	want := append(append([]string{"canonical_key"}, supplyChainImpactWinnerDataColumns...), "materialized_at")

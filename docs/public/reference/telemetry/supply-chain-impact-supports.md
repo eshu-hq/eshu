@@ -191,6 +191,14 @@ findings:
   they already recorded and insert into, and the recovery reads select from. Rows
   leave it through the generation foreign key cascade, which the owner runs, so the
   login needs neither `UPDATE` nor `DELETE`.
+- `SELECT`, `INSERT`, `UPDATE` and `DELETE` on
+  `supply_chain_impact_asset_dirty_triggers` (migration 410, #11943): the Stage 1
+  dark/shadow `vuln-intel://` producer upserts dirty asset scopes (`INSERT`,
+  `UPDATE`, `SELECT` via `RETURNING`), repository retirement `2e` sweeps retired
+  asset scopes (`DELETE`), and the Stage 2 consumer worker lists and CAS-deletes
+  completed rows (`SELECT`, `DELETE`). The table has no sequence; in Stage 1 a
+  missing grant is non-blocking (logged at WARN and counted under
+  `enqueued_total{outcome="error"}`) and never fails the impact pass.
 
 A pass that loaded Go evidence also rechecks, at the end of its write transaction,
 that each go scope it read is still active (#11327). That recheck is a plain `SELECT`
@@ -254,3 +262,21 @@ monitored externally; the replay-lag probe needs `pg_monitor`. Read progress via
 `eshu_dp_supply_chain_impact_key_presence_fill_steps_total{outcome}`,
 `eshu_dp_supply_chain_impact_key_presence_fill_rows_total{outcome}`, and
 `eshu_dp_supply_chain_impact_key_presence_fill_pauses_total{reason}`.
+
+## Asset dirty triggers
+
+Migration 410 (#11943 Stage 1) adds `supply_chain_impact_asset_dirty_triggers`, a coalesced
+per-asset wake queue keyed by `asset_scope_id` with a monotonic `dirty_version` for CAS
+completion. Three signals track it (no scope, repository, or CVE label):
+
+| Metric | Type | Labels | Stage 1 status |
+| --- | --- | --- | --- |
+| `eshu_dp_supply_chain_impact_asset_dirty_triggers_enqueued_total` | counter | `outcome` (`inserted`, `coalesced`, `error`) | Live — emitted by the non-blocking dark/shadow `vuln-intel://` fan-out producer |
+| `eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total` | counter | `outcome` (`completed`, `requeued`, `error`) | Pre-registered for the Stage 2 consumer worker (reads `0` in Stage 1) |
+| `eshu_dp_supply_chain_impact_asset_dirty_triggers_backlog_depth` | gauge | none | Pre-registered for the Stage 2 consumer worker (unemitted in Stage 1) |
+
+When the Stage 1 dark/shadow enqueue fails (for example, missing table privileges on a
+least-privilege login), the store increments `enqueued_total{outcome="error"}` and the handler
+logs a WARN (`supply chain impact shadow asset dirty trigger enqueue failed`) without failing
+or blocking the impact pass. Repository retirement `2e` sweeps retired asset scopes from the
+table before the `ingestion_scopes` delete.

@@ -350,4 +350,14 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// Migration 407 (#11942) adds argocd_manifest_scope_index and its
 	// (generation_id, scope_id) cascade index for O(1) ArgoCD partition probes.
 	"argocd_manifest_scope_index",
+	// Migrations 408-414 (#11943 Stage 1) add catalog-only owner_scope_id
+	// columns on supports and winners, the coalesced asset dirty-trigger table,
+	// and concurrent partial owner_scope_id and legacy-scope indexes.
+	"supply_chain_impact_finding_supports_owner_scope_col",
+	"supply_chain_impact_canonical_winners_owner_scope_col",
+	"supply_chain_impact_asset_dirty_triggers",
+	"supply_chain_impact_finding_supports_owner_scope_idx",
+	"supply_chain_impact_finding_supports_legacy_scope_idx",
+	"supply_chain_impact_canonical_winners_owner_scope_idx",
+	"supply_chain_impact_canonical_winners_legacy_scope_idx",
 }
