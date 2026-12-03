@@ -370,3 +370,97 @@ func TestOwnerScopeFillCapsChunkAt500LocksConflictDomainAndRestartsOnVerificatio
 		t.Fatalf("post-restart did not converge: complete=%v owner=%q", f.complete, f.supports[0].ownerScopeID)
 	}
 }
+
+func TestOwnerScopeFillSkipsTrailingUnanchoredPairsDuringVerifySlicesAndRestartsOnGap(t *testing.T) {
+	t.Parallel()
+
+	seedSupports := func() []ownerScopeSupport {
+		return []ownerScopeSupport{
+			{scope: "git-repository-scope:repository:a", generation: "g1", fact: "f1", repositoryID: "repository:a"},
+			{scope: "git-repository-scope:repository:a", generation: "g1", fact: "f2", repositoryID: "repository:a"},
+			{scope: "vuln-intel://nvd/cve", generation: "g1", fact: "v1", repositoryID: ""},
+			{scope: "vuln-intel://nvd/cve", generation: "g1", fact: "v2", repositoryID: ""},
+			{scope: "vuln-intel://nvd/cve", generation: "g1", fact: "v3", repositoryID: ""},
+			{scope: "vuln-intel://nvd/cve", generation: "g1", fact: "v4", repositoryID: ""},
+		}
+	}
+
+	t.Run("verify slices 2..N skip nextPair and conflict-domain locks", func(t *testing.T) {
+		t.Parallel()
+		f := &ownerScopeFillFakeDB{t: t, supports: seedSupports()}
+		fill := SupplyChainImpactOwnerScopeFill{DB: f, ChunkSize: 2, VerifySliceSize: 2}
+		for step := 0; step < 20 && !f.complete; step++ {
+			if _, err := fill.RunStep(context.Background()); err != nil {
+				t.Fatalf("RunStep %d: %v", step, err)
+			}
+		}
+		if !f.complete {
+			t.Fatal("fill did not complete")
+		}
+		firstVerifyIdx := -1
+		verifyCount := 0
+		for i, entry := range f.log {
+			if entry.query == supplyChainImpactOwnerScopeFillVerifySliceSQL {
+				if firstVerifyIdx == -1 {
+					firstVerifyIdx = i
+				}
+				verifyCount++
+			}
+		}
+		if verifyCount < 3 {
+			t.Fatalf("verify slice count = %d, want >= 3", verifyCount)
+		}
+		for i := firstVerifyIdx + 1; i < len(f.log); i++ {
+			switch f.log[i].query {
+			case supplyChainImpactOwnerScopeFillNextPairSQL,
+				supplyChainImpactOwnerScopeFillChunkSQL,
+				supplychaincore.SupplyChainImpactConflictDomainLockQuery:
+				t.Fatalf("verify slices 2..N must not re-walk/re-lock trailing unanchored pairs; saw %q at log[%d]", f.log[i].query, i)
+			}
+		}
+	})
+
+	t.Run("gap on verify slice 2 restarts cleanly and converges", func(t *testing.T) {
+		t.Parallel()
+		supports := seedSupports()
+		supports = append(supports, ownerScopeSupport{scope: "git-repository-scope:repository:b", generation: "g1", fact: "b1", repositoryID: "repository:b"})
+		f := &ownerScopeFillFakeDB{t: t, supports: supports}
+		fill := SupplyChainImpactOwnerScopeFill{DB: f, ChunkSize: 2, VerifySliceSize: 2}
+		// Run until verify slice 1 advances (entering verify phase with verifySet=true).
+		var enteredVerify bool
+		for step := 0; step < 15; step++ {
+			rep, err := fill.RunStep(context.Background())
+			if err != nil {
+				t.Fatalf("RunStep %d: %v", step, err)
+			}
+			if rep.Verified && !rep.Complete {
+				enteredVerify = true
+				break
+			}
+		}
+		if !enteredVerify || !f.verifySet {
+			t.Fatalf("did not enter multi-slice verify phase: enteredVerify=%v verifySet=%v", enteredVerify, f.verifySet)
+		}
+		// Corrupt repo b row (in slice 2) while in verify phase.
+		for i := range f.supports {
+			if f.supports[i].fact == "b1" {
+				f.supports[i].ownerScopeID = ""
+			}
+		}
+		rep, err := fill.RunStep(context.Background())
+		if err != nil {
+			t.Fatalf("verify slice 2 after corruption: %v", err)
+		}
+		if !rep.Verified || rep.Missing != 1 || rep.Complete || f.sweeps != 1 || f.verifySet {
+			t.Fatalf("verify slice 2 = %+v sweeps=%d verifySet=%v, want Verified=true Missing=1 Complete=false sweeps=1 verifySet=false", rep, f.sweeps, f.verifySet)
+		}
+		for step := 0; step < 25 && !f.complete; step++ {
+			if _, err := fill.RunStep(context.Background()); err != nil {
+				t.Fatalf("post-restart RunStep %d: %v", step, err)
+			}
+		}
+		if !f.complete {
+			t.Fatal("post-restart fill did not complete")
+		}
+	})
+}

@@ -4,7 +4,10 @@
 package postgres_test
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -16,26 +19,57 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
+func open11943FullBootstrapLiveDB(t *testing.T, prefix string) (context.Context, *sql.DB) {
+	t.Helper()
+	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_DSN to run the #11943 Stage 2A full-bootstrap live proof")
+	}
+	db := postgresproof.OpenIsolatedSchema(t, dsn, prefix, func(ctx context.Context, database *sql.DB) error {
+		if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: database}); err != nil {
+			return err
+		}
+		_, err := database.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS scanner_image_result_fact_associations (finding_fact_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS scanner_image_result_fact_classifications (finding_fact_id TEXT PRIMARY KEY, source_class TEXT NOT NULL, lifecycle TEXT NOT NULL);`)
+		return err
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	t.Cleanup(cancel)
+	return ctx, db
+}
+
 // TestSupplyChainImpactOwnerScopeFillConcurrencyExplainWALAndParityLive proves
-// on live PG18 under -race:
-//  1. EXPLAIN (ANALYZE, BUFFERS) on the exact production nextPair query uses
-//     partial index 412 (supply_chain_impact_finding_supports_legacy_scope_idx)
-//     with zero Seq Scan;
-//  2. Measured WAL bytes/row on a 500-row owner_scope_id chunk update;
+// on live PG18 under -race with full bootstrap schema (all 21 supports indexes):
+//  1. EXPLAIN (ANALYZE, BUFFERS) on exact production nextPair, chunk, and
+//     verify-slice queries with zero Seq Scan;
+//  2. Measured cold (post-CHECKPOINT) and warm WAL bytes/row on 500-row
+//     owner_scope_id chunk updates across all 21 finding_supports indexes;
 //  3. SupplyChainImpactOwnerScopeFill converges cleanly under concurrent
-//     UpsertImpactSupportRows and DeleteRetractedImpactSupports writes, keeps
-//     unanchored vuln-intel:// rows at owner_scope_id = ” with missing = 0,
-//     flips SupplyChainImpactOwnerScopeReady false -> true at contract_version=1,
-//     and keeps SupplyChainImpactSupportsReady == true (zero 503 regression);
+//     UpsertImpactSupportRows and DELETE writes, skips re-locking trailing
+//     unanchored vuln-intel:// pairs during verify slices 2..N, restarts cleanly
+//     on a mid-verify gap, keeps unanchored vuln-intel:// rows at ”, flips
+//     SupplyChainImpactOwnerScopeReady false -> true at contract_version=1, and
+//     keeps SupplyChainImpactSupportsReady == true (zero 503 regression);
 //  4. Bidirectional EXCEPT ALL = 0/0 parity between ListFindingsFromSupportsQuery
-//     and ListFindingsFromWinnersQuery across mixed/partial and post-fill states
-//     for all asset-evaluable scopes (git/gomod, oci-registry, package-registry,
-//     sbom://, security-alert, operator:vulnerability_suppressions, vuln-intel://).
+//     and ListFindingsFromWinnersQuery across mixed/partial and post-fill states.
 func TestSupplyChainImpactOwnerScopeFillConcurrencyExplainWALAndParityLive(t *testing.T) {
-	ctx, db := open11943Stage2LiveDB(t, "sci_11943_s2a_fill")
+	ctx, db := open11943FullBootstrapLiveDB(t, "sci_11943_s2a_fill")
 	db.SetMaxOpenConns(24)
+
+	var supportsIndexCount int
+	if err := db.QueryRowContext(ctx, `
+SELECT count(*) FROM pg_indexes
+WHERE schemaname = current_schema() AND tablename = 'supply_chain_impact_finding_supports'`).Scan(&supportsIndexCount); err != nil {
+		t.Fatalf("count finding_supports indexes: %v", err)
+	}
+	if supportsIndexCount < 21 {
+		t.Fatalf("supply_chain_impact_finding_supports index count = %d, want >= 21", supportsIndexCount)
+	}
+	t.Logf("supply_chain_impact_finding_supports index_count=%d", supportsIndexCount)
 
 	// Mark supports backfill complete at contract_version=1 so SupportsReady starts true.
 	if _, err := db.ExecContext(ctx, `
@@ -90,34 +124,54 @@ VALUES ($1, $2, $3, $4, $5, 1, $6, 'observed', $7, 'affected_exact', $8, $9, $10
 	// Operator suppression scope fact (non-asset scope: owner_scope_id stays '').
 	seedLegacySupport("f:op-supp", "ck:op-supp", "operator:vulnerability_suppressions", "gen:op-supp", "finding:op-supp", "", "CVE-2026-3009", "pkg:npm/suppressed@1.0.0", "", "suppressed", 76)
 
-	// Add 500 bulk legacy rows on one scope-generation to verify partial index 412 EXPLAIN + WAL bytes/row.
-	bulkScope, bulkGen := "git-repository-scope:repository:wal-cal", "gen:wal-cal"
-	seedScopeAndGen11943(t, ctx, db, bulkScope, bulkGen)
-	if _, err := db.ExecContext(ctx, `
+	// Seed two 500-row legacy scopes (sorted first alphabetically) for isolated
+	// 21-index cold/warm WAL calibration + EXPLAIN proofs for nextPair/chunk/verify.
+	bulkSpecs := []struct {
+		scope, gen, repo, prefix string
+	}{
+		{"git-repository-scope:repository:aaa-wal-1", "gen:aaa-wal-1", "repository:aaa-wal-1", "wal1"},
+		{"git-repository-scope:repository:aaa-wal-2", "gen:aaa-wal-2", "repository:aaa-wal-2", "wal2"},
+	}
+	for _, b := range bulkSpecs {
+		seedScopeAndGen11943(t, ctx, db, b.scope, b.gen)
+		if _, err := db.ExecContext(ctx, `
 INSERT INTO supply_chain_impact_finding_supports (
   fact_id, canonical_key, scope_id, generation_id, finding_id, has_payload_finding_id,
   priority_score, source_confidence, suppression_state, impact_status, repository_id,
   cve_id, package_id, priority_bucket, severity_bucket, payload, owner_scope_id, stable_fact_key)
-SELECT 'f:wal:' || lpad(i::text, 4, '0'), 'ck:wal:' || i, $1, $2, 'finding:wal:' || i, 1,
-       (i % 100), 'observed', 'active', 'affected_exact', 'repository:wal-cal',
-       'CVE-2026-' || (4000 + i), 'pkg:npm/wal-' || (i % 50), 'medium', 'medium',
-       jsonb_build_object('finding_id', 'finding:wal:' || i, 'repository_id', 'repository:wal-cal', 'impact_status', 'affected_exact', 'priority_score', i % 100),
-       '', 'sk:wal:' || i
-FROM generate_series(1, 500) AS i`, bulkScope, bulkGen); err != nil {
-		t.Fatalf("seed 500 WAL calibration supports: %v", err)
+SELECT 'f:' || $4::text || ':' || lpad(i::text, 4, '0'), 'ck:' || $4::text || ':' || i, $1::text, $2::text, 'finding:' || $4::text || ':' || i, 1,
+       (i % 100), 'observed', 'active', 'affected_exact', $3::text,
+       'CVE-2026-' || (4000 + i), 'pkg:npm/' || $4::text || '-' || (i % 50), 'medium', 'medium',
+       jsonb_build_object('finding_id', 'finding:' || $4::text || ':' || i, 'repository_id', $3::text, 'impact_status', 'affected_exact', 'priority_score', i % 100),
+       '', 'sk:' || $4::text || ':' || i
+FROM generate_series(1, 500) AS i`, b.scope, b.gen, b.repo, b.prefix); err != nil {
+			t.Fatalf("seed 500 WAL calibration supports (%s): %v", b.prefix, err)
+		}
 	}
 	if _, err := db.ExecContext(ctx, `ANALYZE supply_chain_impact_finding_supports`); err != nil {
 		t.Fatalf("ANALYZE supports: %v", err)
 	}
 
-	// Prove EXPLAIN (ANALYZE, BUFFERS) on the EXACT production nextPair SQL uses partial index 412.
+	// Prove EXPLAIN (ANALYZE, BUFFERS) on EXACT production nextPair, chunk, and verify-slice SQL.
 	nextPairPlan := explainAnalyzeLines(t, ctx, db, postgres.SupplyChainImpactOwnerScopeFillNextPairSQLForTest, "", "")
 	t.Logf("EXPLAIN (ANALYZE, BUFFERS) supplyChainImpactOwnerScopeFillNextPairSQL:\n%s", nextPairPlan)
-	if !strings.Contains(nextPairPlan, "supply_chain_impact_finding_supports_legacy_scope_idx") {
-		t.Fatalf("nextPair did not use partial index 412:\n%s", nextPairPlan)
+	if !strings.Contains(nextPairPlan, "supply_chain_impact_finding_supports_legacy_scope_idx") ||
+		strings.Contains(nextPairPlan, "Seq Scan on supply_chain_impact_finding_supports") {
+		t.Fatalf("nextPair plan regression:\n%s", nextPairPlan)
 	}
-	if strings.Contains(nextPairPlan, "Seq Scan on supply_chain_impact_finding_supports") {
-		t.Fatalf("nextPair fell back to Seq Scan:\n%s", nextPairPlan)
+	chunkPlan := explainAnalyzeLines(t, ctx, db, postgres.SupplyChainImpactOwnerScopeFillChunkSQLForTest,
+		bulkSpecs[0].scope, bulkSpecs[0].gen, "", 500)
+	t.Logf("EXPLAIN (ANALYZE, BUFFERS) supplyChainImpactOwnerScopeFillChunkSQL:\n%s", chunkPlan)
+	if !strings.Contains(chunkPlan, "supply_chain_impact_finding_supports_scope_generation_idx") ||
+		strings.Contains(chunkPlan, "Seq Scan on supply_chain_impact_finding_supports") {
+		t.Fatalf("chunk plan regression:\n%s", chunkPlan)
+	}
+	verifyPlan := explainAnalyzeLines(t, ctx, db, postgres.SupplyChainImpactOwnerScopeFillVerifySliceSQLForTest,
+		"", "", "", 200)
+	t.Logf("EXPLAIN (ANALYZE, BUFFERS) supplyChainImpactOwnerScopeFillVerifySliceSQL:\n%s", verifyPlan)
+	if !strings.Contains(verifyPlan, "supply_chain_impact_finding_supports_scope_generation_idx") ||
+		strings.Contains(verifyPlan, "Seq Scan on supply_chain_impact_finding_supports") {
+		t.Fatalf("verify slice plan regression:\n%s", verifyPlan)
 	}
 
 	// Helper: assert bidirectional EXCEPT ALL = 0/0 between supports and winners queries.
@@ -172,8 +226,44 @@ FROM generate_series(1, 500) AS i`, bulkScope, bulkGen); err != nil {
 		assertBidirectionalExceptAllZero("mixed-partial", g.repos, g.scopes)
 	}
 
-	// Measure WAL bytes for OwnerScopeFill running over the seeded rows (including the 500-row chunk)
-	// while concurrent UpsertImpactSupportRows and DeleteRetractedImpactSupports run under conflict locks.
+	// Measure isolated cold (post-CHECKPOINT FPI when permitted) and warm 500-row
+	// WAL bytes/row across all 21 finding_supports indexes using RunStep on the two
+	// bulk scopes before launching concurrent writers.
+	fill := postgres.SupplyChainImpactOwnerScopeFill{DB: postgres.SQLDB{DB: db}, ChunkSize: 500, VerifySliceSize: 200}
+	measureWALChunk := func(label string, doCheckpoint bool) (filled int64, walPerRow float64, cpOK bool) {
+		t.Helper()
+		if doCheckpoint {
+			if _, err := db.ExecContext(ctx, `CHECKPOINT`); err == nil {
+				cpOK = true
+			}
+		}
+		var lsnBefore string
+		if err := db.QueryRowContext(ctx, `SELECT pg_current_wal_lsn()::text`).Scan(&lsnBefore); err != nil {
+			t.Fatalf("%s lsnBefore: %v", label, err)
+		}
+		rep, err := fill.RunStep(ctx)
+		if err != nil {
+			t.Fatalf("%s RunStep: %v", label, err)
+		}
+		var walBytes float64
+		if err := db.QueryRowContext(ctx, `SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), $1::pg_lsn)::float8`, lsnBefore).Scan(&walBytes); err != nil {
+			t.Fatalf("%s WAL delta: %v", label, err)
+		}
+		if rep.Filled != 500 {
+			t.Fatalf("%s filled=%d, want 500", label, rep.Filled)
+		}
+		return rep.Filled, walBytes / float64(rep.Filled), cpOK
+	}
+	coldRows, coldWALPerRow, cpOK := measureWALChunk("cold-21-index-chunk", true)
+	warmRows, warmWALPerRow, _ := measureWALChunk("warm-21-index-chunk", false)
+	t.Logf("OwnerScopeFill 21-index WAL calibration: indexes=%d checkpoint=%v cold_rows=%d cold_wal_bytes_per_row=%.1f warm_rows=%d warm_wal_bytes_per_row=%.1f",
+		supportsIndexCount, cpOK, coldRows, coldWALPerRow, warmRows, warmWALPerRow)
+
+	// Run remaining fill steps while concurrent UpsertImpactSupportRows and DELETE
+	// run under conflict locks; during verify slices 2..N hold the trailing unanchored
+	// vuln-intel:// conflict-domain advisory lock on a separate connection to prove
+	// verify slices 2..N never re-lock or re-scan it, and inject a mid-verify gap
+	// once to prove clean restart + convergence.
 	concScope, concGen := "git-repository-scope:repository:conc-writer", "gen:conc-writer"
 	seedScopeAndGen11943(t, ctx, db, concScope, concGen)
 	var concWG sync.WaitGroup
@@ -221,38 +311,72 @@ FROM generate_series(1, 500) AS i`, bulkScope, bulkGen); err != nil {
 		}
 	}()
 
-	var lsnBefore string
-	if err := db.QueryRowContext(ctx, `SELECT pg_current_wal_lsn()::text`).Scan(&lsnBefore); err != nil {
-		t.Fatalf("read lsnBefore: %v", err)
-	}
-	fill := postgres.SupplyChainImpactOwnerScopeFill{DB: postgres.SQLDB{DB: db}, ChunkSize: 500, VerifySliceSize: 200}
-	var totalFilled int64
-	var done bool
-	for step := 0; step < 50; step++ {
-		rep, err := fill.RunStep(ctx)
-		if err != nil {
-			t.Fatalf("OwnerScopeFill RunStep %d: %v", step, err)
+	nvdLockKey := supplychaincore.SupplyChainImpactConflictDomainKey("vuln-intel://nvd/cve", "gen:nvd")
+	var lockConn *sql.Conn
+	lockNVD := func() {
+		t.Helper()
+		if lockConn != nil {
+			return
 		}
-		totalFilled += rep.Filled
+		c, err := db.Conn(ctx)
+		if err != nil {
+			t.Fatalf("acquire lock conn: %v", err)
+		}
+		if _, err := c.ExecContext(ctx, `SELECT pg_advisory_lock(hashtextextended($1, 0))`, nvdLockKey); err != nil {
+			_ = c.Close()
+			t.Fatalf("lock trailing vuln-intel:// conflict domain: %v", err)
+		}
+		lockConn = c
+	}
+	unlockNVD := func() {
+		if lockConn == nil {
+			return
+		}
+		_, _ = lockConn.ExecContext(ctx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, nvdLockKey)
+		_ = lockConn.Close()
+		lockConn = nil
+	}
+	defer unlockNVD()
+
+	var done, injectedGap, sawGapRestart bool
+	var verifySlicesUnderLock int
+	for step := 0; step < 80; step++ {
+		stepCtx, cancelStep := context.WithTimeout(ctx, 5*time.Second)
+		rep, err := fill.RunStep(stepCtx)
+		cancelStep()
+		if err != nil {
+			t.Fatalf("OwnerScopeFill RunStep %d (nvdLocked=%v): %v", step, lockConn != nil, err)
+		}
+		if lockConn != nil && rep.Verified {
+			verifySlicesUnderLock++
+		}
+		if rep.Verified && rep.Missing > 0 {
+			sawGapRestart = true
+			unlockNVD()
+			continue
+		}
 		if rep.Complete {
 			done = true
 			break
 		}
+		if rep.Verified && lockConn == nil {
+			lockNVD()
+			if !injectedGap {
+				injectedGap = true
+				if _, err := db.ExecContext(ctx, `UPDATE supply_chain_impact_finding_supports SET owner_scope_id = '' WHERE fact_id = 'f:wal2:0001'`); err != nil {
+					t.Fatalf("inject mid-verify gap: %v", err)
+				}
+			}
+		}
 	}
+	unlockNVD()
 	concWG.Wait()
 	close(concErr)
 	for e := range concErr {
 		t.Fatalf("concurrent writer error: %v", e)
 	}
-	if !done {
-		t.Fatal("OwnerScopeFill did not complete within 50 steps")
-	}
-	var walBytes float64
-	if err := db.QueryRowContext(ctx, `SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), $1::pg_lsn)::float8`, lsnBefore).Scan(&walBytes); err != nil {
-		t.Fatalf("read WAL delta: %v", err)
-	}
-	if totalFilled > 0 {
-		t.Logf("OwnerScopeFill filled=%d total_wal_bytes=%.0f wal_bytes_per_row=%.1f", totalFilled, walBytes, walBytes/float64(totalFilled))
+	if !done || !sawGapRestart || verifySlicesUnderLock < 3 {
+		t.Fatalf("OwnerScopeFill convergence: done=%v sawGapRestart=%v verifySlicesUnderLock=%d", done, sawGapRestart, verifySlicesUnderLock)
 	}
 
 	// Verify marker state: OwnerScopeReady == true at contract_version=1 AND SupportsReady STILL == true!

@@ -199,8 +199,8 @@ findings:
   `supply_chain_impact_asset_dirty_triggers` (migration 410, #11943): the Stage 1
   dark/shadow `vuln-intel://` producer upserts dirty asset scopes (`INSERT`,
   `UPDATE`, `SELECT` via `RETURNING`), repository retirement `2e` sweeps retired
-  asset scopes (`DELETE`), and the Stage 2 consumer worker lists and CAS-deletes
-  completed rows (`SELECT`, `DELETE`). The table has no sequence; in Stage 1 a
+  asset scopes (`DELETE`), and the Stage 2 consumer worker claims, releases,
+  backs off, and CAS-deletes completed rows (`SELECT`, `UPDATE`, `DELETE`). The table has no sequence; in Stage 1 a
   missing grant is non-blocking (logged at WARN and counted under
   `enqueued_total{outcome="error"}`) and never fails the impact pass.
 

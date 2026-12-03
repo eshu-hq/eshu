@@ -147,23 +147,31 @@ func TestSupplyChainImpactAssetDirtyTriggerConsumerConcurrencyAndGuardsLive(t *t
 	if err != nil || len(takeoverClaim) != 1 || takeoverClaim[0].AssetScopeID != takeoverScope {
 		t.Fatalf("takeover claim = (%+v, %v), want 1 row for %s", takeoverClaim, err, takeoverScope)
 	}
-	// Expired worker's late Release and Backoff MUST be fenced (0 rows).
+	// Expired worker's late CompleteClaimed, Release, and Backoff MUST all be fenced (0 rows),
+	// leaving worker-healthy's takeover lease completely intact.
+	if deleted, err := queue.CompleteClaimedAssetDirtyTrigger(ctx, takeoverScope, "worker-expired", takeoverClaim[0].DirtyVersion); err != nil || deleted {
+		t.Fatalf("stale CompleteClaimed during takeover = (%v, %v), want (false, nil)", deleted, err)
+	}
+	var heldOwner string
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(claim_owner, '') FROM supply_chain_impact_asset_dirty_triggers WHERE asset_scope_id = $1`, takeoverScope).Scan(&heldOwner); err != nil || heldOwner != "worker-healthy" {
+		t.Fatalf("takeover owner after stale CompleteClaimed = (%q, %v), want worker-healthy", heldOwner, err)
+	}
 	if released, err := queue.ReleaseAssetDirtyTriggerClaim(ctx, takeoverScope, "worker-expired"); err != nil || released {
 		t.Fatalf("stale Release = (%v, %v), want (false, nil)", released, err)
 	}
 	if backedOff, err := queue.BackoffAssetDirtyTriggerClaim(ctx, takeoverScope, "worker-expired", baseNow.Add(5*time.Minute)); err != nil || backedOff {
 		t.Fatalf("stale Backoff = (%v, %v), want (false, nil)", backedOff, err)
 	}
-	// Concurrent dirty_version bump while worker-healthy holds the lease -> CAS
+	// Concurrent dirty_version bump while worker-healthy holds the lease -> lease-fenced CAS
 	// Complete returns false and immediate Release makes version+1 immediately claimable.
 	if _, _, err := queue.EnqueueAssetDirtyTriggers(ctx, []supplychaincore.AssetDirtyTrigger{
 		{AssetScopeID: takeoverScope, TriggerReason: "kev", SourceScopeID: "vuln-intel://cisa/kev"},
 	}); err != nil {
 		t.Fatalf("bump takeover scope: %v", err)
 	}
-	deleted, err := queue.CompleteAssetDirtyTrigger(ctx, takeoverScope, takeoverClaim[0].DirtyVersion)
+	deleted, err := queue.CompleteClaimedAssetDirtyTrigger(ctx, takeoverScope, "worker-healthy", takeoverClaim[0].DirtyVersion)
 	if err != nil || deleted {
-		t.Fatalf("Complete after bump = (%v, %v), want (false, nil)", deleted, err)
+		t.Fatalf("CompleteClaimed after bump = (%v, %v), want (false, nil)", deleted, err)
 	}
 	if released, err := queue.ReleaseAssetDirtyTriggerClaim(ctx, takeoverScope, "worker-healthy"); err != nil || !released {
 		t.Fatalf("healthy Release after bump = (%v, %v), want (true, nil)", released, err)
@@ -173,9 +181,52 @@ func TestSupplyChainImpactAssetDirtyTriggerConsumerConcurrencyAndGuardsLive(t *t
 	if err != nil || len(reclaimed) != 1 || reclaimed[0].DirtyVersion != takeoverClaim[0].DirtyVersion+1 {
 		t.Fatalf("immediate reclaim after release = (%+v, %v), want dirty_version=%d", reclaimed, err, takeoverClaim[0].DirtyVersion+1)
 	}
-	// Release so the multi-worker consumer drains it alongside all other scopes.
-	if released, err := queue.ReleaseAssetDirtyTriggerClaim(ctx, takeoverScope, "worker-followup"); err != nil || !released {
-		t.Fatalf("release followup claim = (%v, %v), want (true, nil)", released, err)
+	// Complete followup claim so Step 2b starts with a clean queue.
+	if ok, err := queue.CompleteClaimedAssetDirtyTrigger(ctx, takeoverScope, "worker-followup", reclaimed[0].DirtyVersion); err != nil || !ok {
+		t.Fatalf("complete followup claim = (%v, %v), want (true, nil)", ok, err)
+	}
+
+	// 2b. ABA proof after lease takeover + delete + fresh reinsert (dirty_version=1, claim_owner IS NULL).
+	abaScope, abaGen := "sbom://tenant-a/aba-reinsert-img", "gen:aba-reinsert-img"
+	seedScopeAndGen11943(t, ctx, db, abaScope, abaGen)
+	seedWorkItem11943(t, ctx, db, "wi:aba", abaScope, abaGen, "succeeded", "", `{}`)
+	if _, _, err := queue.EnqueueAssetDirtyTriggers(ctx, []supplychaincore.AssetDirtyTrigger{
+		{AssetScopeID: abaScope, TriggerReason: "advisory", SourceScopeID: "vuln-intel://nvd/cve"},
+	}); err != nil {
+		t.Fatalf("enqueue aba scope: %v", err)
+	}
+	abaExpired, err := queue.ClaimAssetDirtyTriggers(ctx, "worker-aba-expired", baseNow.Add(-2*time.Minute), 30*time.Second, 10)
+	if err != nil || len(abaExpired) == 0 {
+		t.Fatalf("expired claim for aba = (%+v, %v)", abaExpired, err)
+	}
+	// Worker B takes over and deletes (abaScope, dirty_version=1).
+	abaTakeover, err := queue.ClaimAssetDirtyTriggers(ctx, "worker-aba-healthy", baseNow, 60*time.Second, 10)
+	if err != nil || len(abaTakeover) == 0 {
+		t.Fatalf("takeover claim for aba = (%+v, %v)", abaTakeover, err)
+	}
+	if ok, err := queue.CompleteClaimedAssetDirtyTrigger(ctx, abaScope, "worker-aba-healthy", 1); err != nil || !ok {
+		t.Fatalf("worker-aba-healthy CompleteClaimed = (%v, %v), want (true, nil)", ok, err)
+	}
+	// Fresh advisory re-inserts (abaScope, dirty_version=1, claim_owner=NULL).
+	if _, _, err := queue.EnqueueAssetDirtyTriggers(ctx, []supplychaincore.AssetDirtyTrigger{
+		{AssetScopeID: abaScope, TriggerReason: "advisory", SourceScopeID: "vuln-intel://ghsa/fresh"},
+	}); err != nil {
+		t.Fatalf("reinsert aba scope: %v", err)
+	}
+	// Stale worker-aba-expired calling CompleteClaimed(v=1) and Release MUST touch 0 rows!
+	if ok, err := queue.CompleteClaimedAssetDirtyTrigger(ctx, abaScope, "worker-aba-expired", 1); err != nil || ok {
+		t.Fatalf("stale ABA CompleteClaimed after reinsert = (%v, %v), want (false, nil)", ok, err)
+	}
+	if ok, err := queue.ReleaseAssetDirtyTriggerClaim(ctx, abaScope, "worker-aba-expired"); err != nil || ok {
+		t.Fatalf("stale ABA Release after reinsert = (%v, %v), want (false, nil)", ok, err)
+	}
+	var abaVer int64
+	var abaOwner sql.NullString
+	if err := db.QueryRowContext(ctx, `SELECT dirty_version, claim_owner FROM supply_chain_impact_asset_dirty_triggers WHERE asset_scope_id = $1`, abaScope).Scan(&abaVer, &abaOwner); err != nil {
+		t.Fatalf("fresh reinserted ABA row missing: %v", err)
+	}
+	if abaVer != 1 || abaOwner.Valid {
+		t.Fatalf("fresh reinserted ABA row = (ver=%d, owner=%+v), want (1, NULL)", abaVer, abaOwner)
 	}
 
 	// 3. Multi-worker consumer + concurrent producer bursts under -race.
@@ -314,4 +365,69 @@ WHERE scope_id = $1 AND stage = 'reducer' AND domain = 'supply_chain_impact'`, s
 			t.Errorf("missing expected OTel metric %s", name)
 		}
 	}
+
+	// 5. Live EXPLAIN (ANALYZE, BUFFERS) on ClaimAssetDirtyTriggersSQLForTest at
+	// BOTH 98%-claimed (5,000 rows) AND 0%-claimed (5,000 rows).
+	t.Run("ExplainClaimAssetDirtyTriggers", func(t *testing.T) {
+		expCtx, expDB := open11943Stage2LiveDB(t, "sci_11943_s2a_exp")
+		now := time.Now().UTC()
+		if _, err := expDB.ExecContext(expCtx, `
+INSERT INTO supply_chain_impact_asset_dirty_triggers (
+    asset_scope_id, dirty_version, trigger_reason, source_scope_id,
+    enqueued_at, updated_at, coalesced_count, claim_owner, claim_until
+)
+SELECT
+    'git-repository-scope:repository:exp-' || lpad(i::text, 5, '0'),
+    1, 'advisory', 'vuln-intel://nvd/cve',
+    NOW() - ((5000 - i) * interval '1 second'),
+    NOW() - ((5000 - i) * interval '1 second'),
+    1,
+    CASE WHEN i <= 4900 THEN 'other-worker' ELSE NULL END,
+    CASE WHEN i <= 4900 THEN NOW() + interval '10 minutes' ELSE NULL END
+FROM generate_series(1, 5000) AS i`); err != nil {
+			t.Fatalf("seed 5000 dirty triggers: %v", err)
+		}
+		runExplain := func(label string) {
+			t.Helper()
+			if _, err := expDB.ExecContext(expCtx, `ANALYZE supply_chain_impact_asset_dirty_triggers`); err != nil {
+				t.Fatalf("ANALYZE (%s): %v", label, err)
+			}
+			tx, err := expDB.BeginTx(expCtx, nil)
+			if err != nil {
+				t.Fatalf("BeginTx (%s): %v", label, err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			rows, err := tx.QueryContext(expCtx, "EXPLAIN (ANALYZE, BUFFERS) "+postgres.ClaimAssetDirtyTriggersSQLForTest,
+				32, now, "worker-explain", now.Add(time.Minute))
+			if err != nil {
+				t.Fatalf("EXPLAIN (%s): %v", label, err)
+			}
+			defer func() { _ = rows.Close() }()
+			var lines []string
+			for rows.Next() {
+				var line string
+				if err := rows.Scan(&line); err != nil {
+					t.Fatalf("scan explain (%s): %v", label, err)
+				}
+				lines = append(lines, line)
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatalf("explain rows err (%s): %v", label, err)
+			}
+			plan := strings.Join(lines, "\n")
+			t.Logf("EXPLAIN (ANALYZE, BUFFERS) ClaimAssetDirtyTriggers (%s):\n%s", label, plan)
+			if !strings.Contains(plan, "supply_chain_impact_asset_dirty_triggers_claim_idx") &&
+				!strings.Contains(plan, "supply_chain_impact_asset_dirty_triggers_updated_idx") {
+				t.Fatalf("%s did not use claim_idx or updated_idx:\n%s", label, plan)
+			}
+			if strings.Contains(plan, "Seq Scan on supply_chain_impact_asset_dirty_triggers") {
+				t.Fatalf("%s fell back to Seq Scan:\n%s", label, plan)
+			}
+		}
+		runExplain("98%-claimed, 5000 rows")
+		if _, err := expDB.ExecContext(expCtx, `UPDATE supply_chain_impact_asset_dirty_triggers SET claim_owner = NULL, claim_until = NULL`); err != nil {
+			t.Fatalf("clear claims for 0%%-claimed test: %v", err)
+		}
+		runExplain("0%-claimed, 5000 rows")
+	})
 }

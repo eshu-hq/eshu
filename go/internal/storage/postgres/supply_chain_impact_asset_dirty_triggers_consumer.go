@@ -196,7 +196,7 @@ func (s SupplyChainImpactFanOutStore) HasOnlyManifestDependencyMarker(ctx contex
 // SupplyChainImpactAssetDirtyTriggerConsumer.
 type AssetDirtyTriggerQueue interface {
 	ClaimAssetDirtyTriggers(ctx context.Context, claimOwner string, now time.Time, leaseDuration time.Duration, limit int) ([]supplychaincore.AssetDirtyTriggerRow, error)
-	CompleteAssetDirtyTrigger(ctx context.Context, assetScopeID string, observedVersion int64) (bool, error)
+	CompleteClaimedAssetDirtyTrigger(ctx context.Context, assetScopeID, claimOwner string, observedVersion int64) (bool, error)
 	ReleaseAssetDirtyTriggerClaim(ctx context.Context, assetScopeID, claimOwner string) (bool, error)
 	BackoffAssetDirtyTriggerClaim(ctx context.Context, assetScopeID, claimOwner string, until time.Time) (bool, error)
 	ObserveAssetDirtyTriggerBacklogDepth(ctx context.Context) (int64, error)
@@ -219,6 +219,7 @@ type AssetDirtyTriggerConsumerBatchReport struct {
 	Claimed                int
 	Completed              int
 	Requeued               int
+	LeaseLost              int
 	NonAssetCleared        int
 	ManifestMarkerDeferred int
 	NoActiveGeneration     int
@@ -354,7 +355,7 @@ func (c SupplyChainImpactAssetDirtyTriggerConsumer) processRow(ctx context.Conte
 }
 
 func (c SupplyChainImpactAssetDirtyTriggerConsumer) completeOrRelease(ctx context.Context, claimOwner string, backoff time.Duration, row supplychaincore.AssetDirtyTriggerRow, report *AssetDirtyTriggerConsumerBatchReport) {
-	deleted, err := c.Queue.CompleteAssetDirtyTrigger(ctx, row.AssetScopeID, row.DirtyVersion)
+	deleted, err := c.Queue.CompleteClaimedAssetDirtyTrigger(ctx, row.AssetScopeID, claimOwner, row.DirtyVersion)
 	if err != nil {
 		c.backoffRow(ctx, claimOwner, backoff, row, "complete_failed", err, report)
 		return
@@ -363,10 +364,23 @@ func (c SupplyChainImpactAssetDirtyTriggerConsumer) completeOrRelease(ctx contex
 		report.Completed++
 		return
 	}
-	report.Requeued++
-	if _, relErr := c.Queue.ReleaseAssetDirtyTriggerClaim(ctx, row.AssetScopeID, claimOwner); relErr != nil && c.Logger != nil {
-		c.Logger.WarnContext(ctx, "supply chain impact asset dirty trigger release after version bump failed",
-			"asset_scope_id", row.AssetScopeID, "dirty_version", row.DirtyVersion, "claim_owner", claimOwner, "error", relErr)
+	released, relErr := c.Queue.ReleaseAssetDirtyTriggerClaim(ctx, row.AssetScopeID, claimOwner)
+	if relErr != nil {
+		report.Requeued++
+		if c.Logger != nil {
+			c.Logger.WarnContext(ctx, "supply chain impact asset dirty trigger release after cas miss failed",
+				"asset_scope_id", row.AssetScopeID, "dirty_version", row.DirtyVersion, "claim_owner", claimOwner, "error", relErr)
+		}
+		return
+	}
+	if released {
+		report.Requeued++
+		return
+	}
+	report.LeaseLost++
+	if c.Logger != nil {
+		c.Logger.WarnContext(ctx, "supply chain impact asset dirty trigger lease lost before completion",
+			"asset_scope_id", row.AssetScopeID, "dirty_version", row.DirtyVersion, "claim_owner", claimOwner)
 	}
 }
 

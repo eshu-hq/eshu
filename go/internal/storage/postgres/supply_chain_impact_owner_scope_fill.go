@@ -76,6 +76,7 @@ type ownerScopeFillMarker struct {
 	scope, generation, fact string
 	complete                bool
 	sweeps                  int64
+	verifying               bool
 	verify                  [3]string
 }
 
@@ -106,6 +107,9 @@ func (f SupplyChainImpactOwnerScopeFill) RunStep(ctx context.Context) (SupplyCha
 		report.Complete = true
 		return report, nil
 	}
+	if marker.verifying {
+		return f.verify(ctx, beginner, marker, report)
+	}
 	scope, generation, after := marker.scope, marker.generation, marker.fact
 	if scope == "" {
 		var found bool
@@ -113,7 +117,7 @@ func (f SupplyChainImpactOwnerScopeFill) RunStep(ctx context.Context) (SupplyCha
 			return report, err
 		}
 		if !found {
-			return f.verify(ctx, beginner, marker, report)
+			return f.enterVerify(ctx, beginner, marker, report)
 		}
 		after = ""
 	}
@@ -129,7 +133,7 @@ func (f SupplyChainImpactOwnerScopeFill) RunStep(ctx context.Context) (SupplyCha
 			return report, err
 		}
 		if !found {
-			return f.verify(ctx, beginner, marker, report)
+			return f.enterVerify(ctx, beginner, marker, report)
 		}
 		scope, generation, after = next, nextGeneration, ""
 		if pairs+1 >= supplyChainImpactOwnerScopeFillMaxPairsPerStep {
@@ -160,6 +164,7 @@ func (f SupplyChainImpactOwnerScopeFill) readMarker(ctx context.Context) (ownerS
 		&m.verify[0], &m.verify[1], &m.verify[2], &verifyCurrent); err != nil {
 		return m, fmt.Errorf("scan supply chain impact owner scope fill marker: %w", err)
 	}
+	m.verifying = verifyCurrent
 	if !verifyCurrent {
 		m.verify = [3]string{}
 	}
@@ -220,6 +225,22 @@ func (f SupplyChainImpactOwnerScopeFill) fillChunk(ctx context.Context, beginner
 		return 0, 0, "", fmt.Errorf("commit supply chain impact owner scope fill chunk: %w", err)
 	}
 	return filled, skipped, last, nil
+}
+
+// enterVerify persists verify_sweep = sweeps with an empty verification cursor
+// when the sweep finishes (nextPair returns found=false) so verify slices 2..N
+// jump directly to f.verify without re-walking or re-locking trailing
+// unanchored vuln-intel:// pairs that keep owner_scope_id = ”.
+func (f SupplyChainImpactOwnerScopeFill) enterVerify(
+	ctx context.Context, beginner db.Beginner, marker ownerScopeFillMarker, report SupplyChainImpactOwnerScopeFillReport,
+) (SupplyChainImpactOwnerScopeFillReport, error) {
+	if _, err := f.DB.ExecContext(ctx, supplyChainImpactSupportsBackfillVerifyAdvanceSQL,
+		SupplyChainImpactOwnerScopeFillMarker, "", "", "", marker.sweeps); err != nil {
+		return report, fmt.Errorf("enter supply chain impact owner scope fill verification: %w", err)
+	}
+	marker.verifying = true
+	marker.verify = [3]string{}
+	return f.verify(ctx, beginner, marker, report)
 }
 
 func (f SupplyChainImpactOwnerScopeFill) verify(

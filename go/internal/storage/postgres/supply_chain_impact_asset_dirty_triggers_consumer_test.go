@@ -22,6 +22,7 @@ type fakeDirtyTriggerQueue struct {
 	claimed      []supplychaincore.AssetDirtyTriggerRow
 	completeRes  map[string]bool
 	completeErr  map[string]error
+	releaseRes   map[string]bool
 	completed    []string
 	released     []string
 	backedOff    map[string]time.Time
@@ -37,10 +38,10 @@ func (q *fakeDirtyTriggerQueue) ClaimAssetDirtyTriggers(_ context.Context, _ str
 	return out, nil
 }
 
-func (q *fakeDirtyTriggerQueue) CompleteAssetDirtyTrigger(_ context.Context, assetScopeID string, _ int64) (bool, error) {
+func (q *fakeDirtyTriggerQueue) CompleteClaimedAssetDirtyTrigger(_ context.Context, assetScopeID, claimOwner string, _ int64) (bool, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.events = append(q.events, "complete:"+assetScopeID)
+	q.events = append(q.events, "complete:"+assetScopeID+":"+claimOwner)
 	if err := q.completeErr[assetScopeID]; err != nil {
 		return false, err
 	}
@@ -56,6 +57,9 @@ func (q *fakeDirtyTriggerQueue) ReleaseAssetDirtyTriggerClaim(_ context.Context,
 	defer q.mu.Unlock()
 	q.events = append(q.events, "release:"+assetScopeID+":"+claimOwner)
 	q.released = append(q.released, assetScopeID)
+	if res, ok := q.releaseRes[assetScopeID]; ok {
+		return res, nil
+	}
 	return true, nil
 }
 
@@ -131,6 +135,14 @@ func TestAssetDirtyTriggerConsumerSQLContract(t *testing.T) {
 	if !strings.Contains(backoffAssetDirtyTriggerClaimSQL, "AND claim_owner = $2") {
 		t.Fatalf("backoff SQL must fence on claim_owner:\n%s", backoffAssetDirtyTriggerClaimSQL)
 	}
+	for name, want := range map[string]string{
+		"version fence": "AND dirty_version = $2",
+		"owner fence":   "AND claim_owner = $3",
+	} {
+		if !strings.Contains(completeClaimedAssetDirtyTriggerCASSQL, want) {
+			t.Fatalf("complete claimed SQL missing %s (%q):\n%s", name, want, completeClaimedAssetDirtyTriggerCASSQL)
+		}
+	}
 }
 
 func TestAssetDirtyTriggerConsumerHandlesAllOutcomesAndGuards(t *testing.T) {
@@ -193,12 +205,12 @@ func TestAssetDirtyTriggerConsumerHandlesAllOutcomesAndGuards(t *testing.T) {
 			t.Errorf("reopen called for guarded scope %q", reopener.reopenScope[i])
 		}
 	}
-	// Verify complete strictly followed reopen and bumped row released immediately.
+	// Verify complete strictly followed reopen with claimOwner and bumped row released immediately.
 	wantSeq := []string{
 		"reopen:git-repository-scope:repository:ok",
-		"complete:git-repository-scope:repository:ok",
+		"complete:git-repository-scope:repository:ok:worker-a",
 		"reopen:git-repository-scope:repository:bumped",
-		"complete:git-repository-scope:repository:bumped",
+		"complete:git-repository-scope:repository:bumped:worker-a",
 		"release:git-repository-scope:repository:bumped:worker-a",
 	}
 	for i, want := range wantSeq {
@@ -238,5 +250,62 @@ func TestAssetDirtyTriggerConsumerRunObservesBacklogDepthAndShutsDownCleanly(t *
 	}
 	if got := queue.observeCount.Load(); got < 1 {
 		t.Fatalf("ObserveAssetDirtyTriggerBacklogDepth called %d times, want >= 1", got)
+	}
+}
+
+func TestAssetDirtyTriggerConsumerStaleLeaseLostDoesNotCompleteOrClobber(t *testing.T) {
+	t.Parallel()
+
+	scopeID := "git-repository-scope:repository:stale-aba"
+	queue := &fakeDirtyTriggerQueue{
+		claimed: []supplychaincore.AssetDirtyTriggerRow{
+			{AssetScopeID: scopeID, DirtyVersion: 1, SourceScopeID: "vuln-intel://nvd/cve"},
+		},
+		completeRes: map[string]bool{scopeID: false},
+		releaseRes:  map[string]bool{scopeID: false},
+	}
+	reopener := &fakeDirtyTriggerReopener{
+		outcomes: map[string]supplychaincore.FanOutReopen{
+			scopeID: {Outcome: supplychaincore.FanOutReopened},
+		},
+		queueEvents: &queue.events,
+	}
+	var logBuf bytes.Buffer
+	consumer := SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:    queue,
+		Reopener: reopener,
+		Logger:   slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn})),
+	}
+	report, err := consumer.ProcessBatch(context.Background(), "worker-expired")
+	if err != nil {
+		t.Fatalf("ProcessBatch: %v", err)
+	}
+	if report.Completed != 0 || report.Requeued != 0 || report.LeaseLost != 1 {
+		t.Fatalf("stale lease report = %+v, want Completed=0 Requeued=0 LeaseLost=1", report)
+	}
+	wantSeq := []string{
+		"reopen:" + scopeID,
+		"complete:" + scopeID + ":worker-expired",
+		"release:" + scopeID + ":worker-expired",
+	}
+	if len(queue.events) != len(wantSeq) {
+		t.Fatalf("events = %v, want %v", queue.events, wantSeq)
+	}
+	for i, want := range wantSeq {
+		if queue.events[i] != want {
+			t.Fatalf("event[%d] = %q, want %q", i, queue.events[i], want)
+		}
+	}
+	if !strings.Contains(logBuf.String(), "lease lost before completion") {
+		t.Fatalf("expected lease-lost WARN log, got:\n%s", logBuf.String())
+	}
+	if _, err := CompleteClaimedAssetDirtyTrigger(context.Background(), nil, scopeID, "w", 1); err == nil {
+		t.Fatal("expected error for nil database")
+	}
+	if _, err := CompleteClaimedAssetDirtyTrigger(context.Background(), &ownerScopeFillFakeDB{t: t}, scopeID, "", 1); err == nil {
+		t.Fatal("expected error for empty claim_owner")
+	}
+	if _, err := CompleteClaimedAssetDirtyTrigger(context.Background(), &ownerScopeFillFakeDB{t: t}, scopeID, "w", 0); err == nil {
+		t.Fatal("expected error for non-positive observedVersion")
 	}
 }

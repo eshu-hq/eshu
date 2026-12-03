@@ -6,6 +6,8 @@ package postgres
 // Exported production SQL constants for live EXPLAIN (ANALYZE, BUFFERS) proofs
 // in package postgres_test (never hand-copied).
 var (
-	SupplyChainImpactOwnerScopeFillNextPairSQLForTest = supplyChainImpactOwnerScopeFillNextPairSQL
-	ClaimAssetDirtyTriggersSQLForTest                 = claimAssetDirtyTriggersSQL
+	SupplyChainImpactOwnerScopeFillNextPairSQLForTest    = supplyChainImpactOwnerScopeFillNextPairSQL
+	SupplyChainImpactOwnerScopeFillChunkSQLForTest       = supplyChainImpactOwnerScopeFillChunkSQL
+	SupplyChainImpactOwnerScopeFillVerifySliceSQLForTest = supplyChainImpactOwnerScopeFillVerifySliceSQL
+	ClaimAssetDirtyTriggersSQLForTest                    = claimAssetDirtyTriggersSQL
 )
