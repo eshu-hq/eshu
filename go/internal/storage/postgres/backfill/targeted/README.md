@@ -34,8 +34,10 @@ next whole pass's bounded wave replays them. The completion line
 The reopen transaction takes its locks in the whole pass's order, because the
 two transactions update the same rows and can run at the same time. Every
 domain's items (both relationship and correlation domains) are updated in work
-item id order, one single-row `UPDATE` each, matching the whole pass's bounded
-wave and `reopenCorrelationDomain`. The listing returns them in `updated_at`
+item id order through ordered set-based `ReopenSucceededBatch` (`500`-item
+`COLLATE "C"` ascending `FOR NO KEY UPDATE` chunks, #11942 Stage 2A; hand-built
+stores may supply single-row `ReopenSucceeded` instead), matching the whole
+pass's bounded wave and `reopenCorrelationDomain`. The listing returns them in `updated_at`
 order, and two shared rows updated in opposite orders under flipped snapshots
 would deadlock (40P01). After each relationship domain's updates comes that
 domain's owed delete. The rules are named L1 to L3 in the root

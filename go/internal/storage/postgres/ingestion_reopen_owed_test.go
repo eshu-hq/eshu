@@ -221,10 +221,12 @@ func TestMaintenanceReopenWaveCountsCommittedConcurrentReopenOnce(t *testing.T) 
 	}
 	reopens := 0
 	for _, exec := range tx.execs {
-		if exec.query != insertMaintenanceReopenOwedQuery && exec.query != deleteMaintenanceReopenOwedQuery {
-			reopens++
-			if id := exec.args[1].(string); id < "wi-0020" {
-				t.Fatalf("reopened %s, which is already in flight", id)
+		if exec.query != insertMaintenanceReopenOwedQuery && exec.query != deleteMaintenanceReopenOwedQuery && !strings.Contains(exec.query, "pg_notify") {
+			for _, id := range []string(exec.args[1].(array.StringArray)) {
+				reopens++
+				if id < "wi-0020" {
+					t.Fatalf("reopened %s, which is already in flight", id)
+				}
 			}
 		}
 	}

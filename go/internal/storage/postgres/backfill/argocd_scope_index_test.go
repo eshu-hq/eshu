@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
@@ -20,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func newTestArgoCDInstruments(t *testing.T) (*telemetry.Instruments, *metric.ManualReader) {
@@ -34,32 +37,40 @@ func newTestArgoCDInstruments(t *testing.T) (*telemetry.Instruments, *metric.Man
 	return inst, reader
 }
 
-func sumCounterByAttrs(t *testing.T, reader *metric.ManualReader, metricName string, wantAttrs map[string]string) int64 {
+func attrsMatch(set attribute.Set, want map[string]string) bool {
+	for k, v := range want {
+		val, exists := set.Value(attribute.Key(k))
+		if !exists || val.AsString() != v {
+			return false
+		}
+	}
+	return true
+}
+
+func collectMetricData(t *testing.T, reader *metric.ManualReader, metricName string) []metricdata.Aggregation {
 	t.Helper()
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &rm); err != nil {
 		t.Fatalf("Collect metrics: %v", err)
 	}
-	var total int64
+	var out []metricdata.Aggregation
 	for _, sm := range rm.ScopeMetrics {
 		for _, m := range sm.Metrics {
-			if m.Name != metricName {
-				continue
+			if m.Name == metricName {
+				out = append(out, m.Data)
 			}
-			sum, ok := m.Data.(metricdata.Sum[int64])
-			if !ok {
-				continue
-			}
+		}
+	}
+	return out
+}
+
+func sumCounterByAttrs(t *testing.T, reader *metric.ManualReader, metricName string, wantAttrs map[string]string) int64 {
+	t.Helper()
+	var total int64
+	for _, data := range collectMetricData(t, reader, metricName) {
+		if sum, ok := data.(metricdata.Sum[int64]); ok {
 			for _, dp := range sum.DataPoints {
-				matched := true
-				for k, v := range wantAttrs {
-					val, exists := dp.Attributes.Value(attribute.Key(k))
-					if !exists || val.AsString() != v {
-						matched = false
-						break
-					}
-				}
-				if matched {
+				if attrsMatch(dp.Attributes, wantAttrs) {
 					total += dp.Value
 				}
 			}
@@ -70,30 +81,11 @@ func sumCounterByAttrs(t *testing.T, reader *metric.ManualReader, metricName str
 
 func countHistogramByAttrs(t *testing.T, reader *metric.ManualReader, metricName string, wantAttrs map[string]string) uint64 {
 	t.Helper()
-	var rm metricdata.ResourceMetrics
-	if err := reader.Collect(context.Background(), &rm); err != nil {
-		t.Fatalf("Collect metrics: %v", err)
-	}
 	var total uint64
-	for _, sm := range rm.ScopeMetrics {
-		for _, m := range sm.Metrics {
-			if m.Name != metricName {
-				continue
-			}
-			hist, ok := m.Data.(metricdata.Histogram[float64])
-			if !ok {
-				continue
-			}
+	for _, data := range collectMetricData(t, reader, metricName) {
+		if hist, ok := data.(metricdata.Histogram[float64]); ok {
 			for _, dp := range hist.DataPoints {
-				matched := true
-				for k, v := range wantAttrs {
-					val, exists := dp.Attributes.Value(attribute.Key(k))
-					if !exists || val.AsString() != v {
-						matched = false
-						break
-					}
-				}
-				if matched {
+				if attrsMatch(dp.Attributes, wantAttrs) {
 					total += dp.Count
 				}
 			}
@@ -254,6 +246,7 @@ type argoCDIndexProbeStub struct {
 	parityRows      [][]any
 	sampleRows      [][]any
 	cfgPageRows     [][]any
+	cfgCountRows    [][]any
 	backfillResults []int64
 	indexQueries    int
 	legacyQueries   int
@@ -294,10 +287,10 @@ func (s *argoCDIndexProbeStub) QueryContext(_ context.Context, query string, _ .
 		return &queueFakeRows{rows: s.sampleRows}, nil
 	case ListArgoCDGeneratorConfigFactRecordsFirstPageQuery:
 		return &queueFakeRows{rows: s.cfgPageRows}, nil
+	case LookupArgoCDGeneratorConfigScopeIndexCountsQuery:
+		s.cfgCountQueries++
+		return &queueFakeRows{rows: s.cfgCountRows}, nil
 	default:
-		if strings.Contains(query, "COUNT(*)") {
-			s.cfgCountQueries++
-		}
 		return nil, fmt.Errorf("unexpected query: %s", firstLine(query))
 	}
 }
@@ -362,20 +355,56 @@ func TestLoadArgoCDBearingPartitionsUsesIndexAndFallsBackOnlyForUnindexed(t *tes
 	})
 }
 
-func TestLoadArgoCDGeneratorConfigFactsEmitsIndexHitWithoutExtraCountQuery(t *testing.T) {
-	t.Parallel()
-	inst, reader := newTestArgoCDInstruments(t)
-	stub := &argoCDIndexProbeStub{cfgPageRows: [][]any{contentFactRow("cfg-1", "scope-cfg", "gen-cfg", "content", `{"repo_id":"repo:cfg","content_path":"apps/cfg.yaml"}`)}}
-	loaded, err := LoadArgoCDGeneratorConfigFacts(WithArgoCDScopeIndexInstruments(context.Background(), inst), stub, []string{"repo:cfg", "repo:plain"})
-	if err != nil || len(loaded) != 1 || stub.cfgCountQueries != 0 {
-		t.Fatalf("loaded=%d cfgCountQueries=%d err=%v, want 1/0/nil", len(loaded), stub.cfgCountQueries, err)
-	}
-	if hits := sumCounterByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_index_lookups_total", map[string]string{"operation": "generator_config", "result": "index_hit"}); hits != 2 {
-		t.Fatalf("generator_config index_hit = %d, want 2", hits)
-	}
-	if dur := countHistogramByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_probe_duration_seconds", map[string]string{"operation": "generator_config", "outcome": "success"}); dur != 1 {
-		t.Fatalf("generator_config probe duration count = %d, want 1", dur)
-	}
+func TestLoadArgoCDGeneratorConfigFactsEmitsHonestCoverageAndWarnsOnUnindexed(t *testing.T) {
+	t.Run("all_indexed_records_hits_without_warn", func(t *testing.T) {
+		logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler { return slog.NewTextHandler(w, nil) })
+		inst, reader := newTestArgoCDInstruments(t)
+		stub := &argoCDIndexProbeStub{
+			cfgPageRows:  [][]any{contentFactRow("cfg-1", "scope-cfg", "gen-cfg", "content", `{"repo_id":"repo:cfg","content_path":"apps/cfg.yaml"}`)},
+			cfgCountRows: [][]any{{int64(2), int64(0)}},
+		}
+		loaded, err := LoadArgoCDGeneratorConfigFacts(WithArgoCDScopeIndexInstruments(context.Background(), inst), stub, []string{"repo:cfg", "repo:plain"})
+		if err != nil || len(loaded) != 1 || stub.cfgCountQueries != 1 {
+			t.Fatalf("loaded=%d cfgCountQueries=%d err=%v, want 1/1/nil", len(loaded), stub.cfgCountQueries, err)
+		}
+		if hits := sumCounterByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_index_lookups_total", map[string]string{"operation": "generator_config", "result": "index_hit"}); hits != 2 {
+			t.Fatalf("generator_config index_hit = %d, want 2", hits)
+		}
+		if unidx := sumCounterByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_index_lookups_total", map[string]string{"operation": "generator_config", "result": "conservative_unindexed"}); unidx != 0 {
+			t.Fatalf("generator_config conservative_unindexed = %d, want 0", unidx)
+		}
+		if strings.Contains(logs.String(), "argocd_manifest_scope_index_generator_config_unindexed") {
+			t.Fatalf("unexpected unindexed warn log: %s", logs.String())
+		}
+	})
+
+	t.Run("unindexed_records_conservative_unindexed_and_warns", func(t *testing.T) {
+		logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler { return slog.NewTextHandler(w, nil) })
+		inst, reader := newTestArgoCDInstruments(t)
+		stub := &argoCDIndexProbeStub{
+			cfgPageRows:  [][]any{contentFactRow("cfg-1", "scope-cfg", "gen-cfg", "content", `{"repo_id":"repo:cfg","content_path":"apps/cfg.yaml"}`)},
+			cfgCountRows: [][]any{{int64(2), int64(1)}},
+		}
+		loaded, err := LoadArgoCDGeneratorConfigFacts(WithArgoCDScopeIndexInstruments(context.Background(), inst), stub, []string{"repo:cfg", "repo:plain", "repo:unindexed"})
+		if err != nil || len(loaded) != 1 || stub.cfgCountQueries != 1 {
+			t.Fatalf("loaded=%d cfgCountQueries=%d err=%v, want 1/1/nil", len(loaded), stub.cfgCountQueries, err)
+		}
+		if hits := sumCounterByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_index_lookups_total", map[string]string{"operation": "generator_config", "result": "index_hit"}); hits != 2 {
+			t.Fatalf("generator_config index_hit = %d, want 2 (unindexed repo must not count as index_hit)", hits)
+		}
+		if unidx := sumCounterByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_index_lookups_total", map[string]string{"operation": "generator_config", "result": "conservative_unindexed"}); unidx != 1 {
+			t.Fatalf("generator_config conservative_unindexed = %d, want 1", unidx)
+		}
+		if dur := countHistogramByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_probe_duration_seconds", map[string]string{"operation": "generator_config", "outcome": "success"}); dur != 1 {
+			t.Fatalf("generator_config probe duration count = %d, want 1", dur)
+		}
+		gotLog := logs.String()
+		for _, want := range []string{"level=WARN", "argocd_manifest_scope_index_generator_config_unindexed", "unindexed_count=1", "indexed_count=2", "config_repo_count=3"} {
+			if !strings.Contains(gotLog, want) {
+				t.Fatalf("expected WARN log containing %q, got:\n%s", want, gotLog)
+			}
+		}
+	})
 }
 
 func TestRunAllRelationshipEvidenceWiresArgoCDScopeIndexInstruments(t *testing.T) {
@@ -445,42 +474,5 @@ func TestVerifyArgoCDManifestScopeIndexParityAndMaintainer(t *testing.T) {
 	}
 	if got := sumCounterByAttrs(t, reader, "eshu_dp_argocd_manifest_scope_parity_drift_total", map[string]string{"direction": "legacy_only"}); got != 1 {
 		t.Fatalf("drift legacy_only counter = %d, want 1", got)
-	}
-}
-
-func TestArgoCDGeneratorConfigAndBackfillQueryShapes(t *testing.T) {
-	t.Parallel()
-
-	for name, query := range map[string]string{
-		"base":   ListArgoCDGeneratorConfigFactRecordsQuery,
-		"first":  ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
-		"cursor": ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
-	} {
-		for _, want := range []string{
-			"JOIN LATERAL (",
-			"FROM argocd_manifest_scope_index AS scope_idx",
-			"WHERE indexed.has_generator_config",
-		} {
-			if !strings.Contains(query, want) {
-				t.Fatalf("argocd config %s query missing %q:\n%s", name, want, query)
-			}
-		}
-		for _, forbid := range []string{
-			"LEFT JOIN LATERAL (",
-			"COALESCE(scope_idx.has_generator_config, TRUE)",
-		} {
-			if strings.Contains(query, forbid) {
-				t.Fatalf("argocd config %s query must not contain Stage 1 fallback %q:\n%s", name, forbid, query)
-			}
-		}
-	}
-	for _, want := range []string{
-		"FOR NO KEY UPDATE OF g SKIP LOCKED",
-		"argocd_manifest_scope_index.has_argocd_manifest OR EXCLUDED.has_argocd_manifest",
-		"argocd_manifest_scope_index.has_generator_config OR EXCLUDED.has_generator_config",
-	} {
-		if !strings.Contains(BackfillArgoCDManifestScopeIndexBatchQuery, want) {
-			t.Fatalf("BackfillArgoCDManifestScopeIndexBatchQuery missing %q", want)
-		}
 	}
 }

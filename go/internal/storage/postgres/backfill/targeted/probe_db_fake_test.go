@@ -260,6 +260,8 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 		query == backfill.ListArgoCDBearingPartitionsQuery,
 		query == backfill.ListUnchangedPartitionsNeedingPublicationQuery:
 		return &probeRows{}, nil
+	case query == backfill.LookupArgoCDGeneratorConfigScopeIndexCountsQuery:
+		return &probeRows{rows: [][]any{{int64(1), int64(0)}}}, nil
 	case query == backfill.DeferredRelationshipKeyFallbackProbeSQL:
 		return &probeRows{rows: [][]any{{int64(0)}}}, nil
 	case strings.Contains(query, "graph_projection_phase_state") && strings.Contains(query, "SELECT"):

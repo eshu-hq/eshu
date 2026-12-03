@@ -6,6 +6,7 @@ package backfill
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -168,6 +169,72 @@ ORDER BY fact.observed_at ASC, fact.fact_id ASC
 LIMIT $4
 `
 
+// LookupArgoCDGeneratorConfigScopeIndexCountsQuery counts how many resolved
+// candidate config-repository partitions are covered by
+// argocd_manifest_scope_index (index_hits) versus absent (unindexed), using
+// the same PK-probed LATERAL lookup shape as argoCDGeneratorConfigFactSelectBody
+// without touching fact_records (#11942).
+const LookupArgoCDGeneratorConfigScopeIndexCountsQuery = `WITH candidate_scopes AS (
+    SELECT
+        scope.scope_id,
+        scope.active_generation_id
+    FROM ingestion_scopes AS scope
+    JOIN unnest($1::text[]) AS target(repo_id)
+      ON scope.scope_id = '` + scope.GitRepositoryScopePrefix + `' || target.repo_id
+    UNION
+    SELECT
+        scope.scope_id,
+        scope.active_generation_id
+    FROM ingestion_scopes AS scope
+    WHERE scope.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
+      AND (scope.scope_kind IN ('` + string(scope.KindRepository) + `', '') OR scope.scope_kind IS NULL)
+)
+SELECT
+    COUNT(*) FILTER (WHERE scope_idx.indexed) AS index_hits,
+    COUNT(*) FILTER (WHERE scope_idx.indexed IS NULL) AS unindexed
+FROM candidate_scopes AS scope
+JOIN LATERAL (
+    SELECT generation.generation_id
+    FROM scope_generations AS generation
+    WHERE generation.scope_id = scope.scope_id
+    ORDER BY generation.ingested_at DESC, generation.generation_id DESC
+    LIMIT 1
+) AS latest_gen ON TRUE
+LEFT JOIN LATERAL (
+    SELECT TRUE AS indexed
+    FROM argocd_manifest_scope_index AS scope_idx
+    WHERE scope_idx.scope_id = scope.scope_id
+      AND scope_idx.generation_id = COALESCE(scope.active_generation_id, latest_gen.generation_id)
+    LIMIT 1
+) AS scope_idx ON TRUE
+WHERE COALESCE(scope.active_generation_id, latest_gen.generation_id) IS NOT NULL
+`
+
+func countArgoCDGeneratorConfigScopeIndexCoverage(
+	ctx context.Context,
+	queryer db.Queryer,
+	configRepoIDs []string,
+) (indexHits int64, unindexed int64, err error) {
+	rows, err := queryer.QueryContext(
+		ctx,
+		LookupArgoCDGeneratorConfigScopeIndexCountsQuery,
+		array.StringArray(configRepoIDs),
+	)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer func() { _ = rows.Close() }()
+	if rows.Next() {
+		if scanErr := rows.Scan(&indexHits, &unindexed); scanErr != nil {
+			return 0, 0, scanErr
+		}
+	}
+	if rowsErr := rows.Err(); rowsErr != nil {
+		return 0, 0, rowsErr
+	}
+	return indexHits, unindexed, nil
+}
+
 // LoadArgoCDGeneratorConfigFacts loads the latest-generation .yaml/.yml/.json
 // content/file facts whose payload repo_id is one of the supplied config repo
 // IDs. It returns nil without querying when configRepoIDs is empty, so the
@@ -261,7 +328,21 @@ func loadArgoCDGeneratorConfigFactsPaged(
 		}
 		loaded = append(loaded, page...)
 		if len(page) < pageSize {
-			recordArgoCDScopeIndexLookup(ctx, inst, "generator_config", "index_hit", int64(len(configRepoIDs)))
+			if inst != nil {
+				if hits, unindexed, countErr := countArgoCDGeneratorConfigScopeIndexCoverage(ctx, queryer, configRepoIDs); countErr == nil {
+					recordArgoCDScopeIndexLookup(ctx, inst, "generator_config", "index_hit", hits)
+					if unindexed > 0 {
+						recordArgoCDScopeIndexLookup(ctx, inst, "generator_config", "conservative_unindexed", unindexed)
+						slog.WarnContext(
+							ctx,
+							"argocd_manifest_scope_index_generator_config_unindexed",
+							"unindexed_count", unindexed,
+							"indexed_count", hits,
+							"config_repo_count", len(configRepoIDs),
+						)
+					}
+				}
+			}
 			recordArgoCDScopeProbeDuration(ctx, inst, "generator_config", "success", time.Since(loadStart))
 			return loaded, nil
 		}

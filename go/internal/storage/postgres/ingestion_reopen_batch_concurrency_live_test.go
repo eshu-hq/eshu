@@ -14,7 +14,6 @@ import (
 	"reflect"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -238,7 +237,6 @@ INSERT INTO fact_work_items (
 				t.Fatalf("clear owed: %v", err)
 			}
 			var wg sync.WaitGroup
-			var totalTransitioned atomic.Int64
 			errs := make(chan error, len(conns))
 			start := make(chan struct{})
 			for k, conn := range conns {
@@ -268,7 +266,6 @@ INSERT INTO fact_work_items (
 					t.Fatalf("round %d concurrent reopen error: %v", round, err)
 				}
 			}
-			_ = totalTransitioned.Load()
 			pending := f2LiveCount(t, ctx, database, `SELECT count(*) FROM fact_work_items WHERE scope_id LIKE 'git:f2-%' AND status = 'pending'`)
 			if pending == 0 {
 				t.Fatalf("round %d reopened 0 items", round)

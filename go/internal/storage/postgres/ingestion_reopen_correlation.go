@@ -125,9 +125,10 @@ const listSucceededReducerWorkItemsByDomainQuery = backfill.ListSucceededReducer
 // still 'succeeded', so it never disturbs pending, claimed, or running work.
 // Work items below the scope's replay floor are excluded by the listing query.
 //
-// It issues one client round-trip per reopened row, so its cost tracks the row
-// count the listing returns, not the listing's own plan time; see
-// listSucceededReducerWorkItemsByDomainQuery.
+// It issues ordered set-based ReopenSucceededBatch updates in 500-item
+// COLLATE "C" ascending FOR NO KEY UPDATE chunks (#11942 Stage 2A), so client
+// round-trips scale with ceil(rows / 500) rather than one round-trip per row;
+// see listSucceededReducerWorkItemsByDomainQuery.
 //
 // The span name keeps its historical "bootstrap." prefix to match the sibling
 // bootstrap.reopen_deployment_mapping span, which the ingester has always
@@ -179,10 +180,11 @@ func (s IngestionStore) ReopenSucceededReducerWorkItems(
 // the unchanged ones are counted as skipped_unchanged instead of re-opened.
 //
 // Lock-order rule L1 (#11728): each domain's listed ids are sorted in canonical
-// ascending work_item_id order before the per-row ReopenSucceeded UPDATE loop,
-// matching runMaintenanceReopenWave and ReopenTargetedMaintenanceWorkItems so
-// concurrent reopen transactions with flipped updated_at snapshots cannot form
-// a two-row lock cycle (40P01).
+// ascending work_item_id order and reopened via ordered set-based
+// ReopenSucceededBatch (500-item COLLATE "C" ascending FOR NO KEY UPDATE
+// chunks, #11942 Stage 2A), matching runMaintenanceReopenWave and
+// ReopenTargetedMaintenanceWorkItems so concurrent reopen transactions with
+// flipped updated_at snapshots cannot form a two-row lock cycle (40P01).
 func (s IngestionStore) reopenCorrelationDomain(
 	ctx context.Context,
 	tracer trace.Tracer,

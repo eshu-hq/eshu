@@ -10,6 +10,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
+	"log/slog"
 	"reflect"
 	"strings"
 	"sync"
@@ -29,6 +31,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 type noFactRecordsFallbackQueryer struct {
@@ -310,7 +313,9 @@ VALUES ('f-unidx-plain', 'git-repository-scope:repo-unindexed-plain', 'gen-unind
 	argoCDAssertSymmetricExceptAllZero(t, ctx, database, "ListArgoCDGeneratorConfigFactRecordsQuery(strict indexed vs legacy)",
 		backfill.ListArgoCDGeneratorConfigFactRecordsQuery, legacy11942ArgoCDGeneratorConfigFactRecordsQuery, indexedCfgRepos)
 
-	loadedCfg, err := backfill.LoadArgoCDGeneratorConfigFacts(backfill.WithArgoCDScopeIndexInstruments(ctx, inst), sqlDB, indexedCfgRepos)
+	cfgLogs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler { return slog.NewTextHandler(w, nil) })
+	cfgReposWithUnindexed := append(append([]string(nil), indexedCfgRepos...), "repo-unindexed-fallback")
+	loadedCfg, err := backfill.LoadArgoCDGeneratorConfigFacts(backfill.WithArgoCDScopeIndexInstruments(ctx, inst), sqlDB, cfgReposWithUnindexed)
 	if err != nil {
 		t.Fatalf("LoadArgoCDGeneratorConfigFacts: %v", err)
 	}
@@ -320,38 +325,42 @@ VALUES ('f-unidx-plain', 'git-repository-scope:repo-unindexed-plain', 'gen-unind
 	}
 	wantCfgIDs := []string{"f-cfg-1", "f-cfg-2", "f-np-1", "f-tomb-1"}
 	if !reflect.DeepEqual(gotCfgIDs, wantCfgIDs) {
-		t.Fatalf("LoadArgoCDGeneratorConfigFacts IDs = %v, want %v", gotCfgIDs, wantCfgIDs)
+		t.Fatalf("LoadArgoCDGeneratorConfigFacts IDs = %v, want %v (unindexed f-unidx-1 excluded by strict JOIN)", gotCfgIDs, wantCfgIDs)
 	}
-	// Verify Stage 2A telemetry: bearing_probe recorded conservative_unindexed=2 for the two unindexed partitions,
-	// and generator_config recorded index_hit without an extra coverage count query.
+	// Verify Stage 2A telemetry and WARN log: bearing_probe recorded conservative_unindexed=2,
+	// generator_config counted ONLY indexed partitions in index_hit, recorded conservative_unindexed=1
+	// for repo-unindexed-fallback, and emitted the unindexed WARN log.
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(ctx, &rm); err != nil {
 		t.Fatalf("Collect metrics: %v", err)
 	}
-	var cfgHits, bearConservative int64
+	var cfgHits, cfgUnindexed, bearConservative int64
 	for _, sm := range rm.ScopeMetrics {
 		for _, m := range sm.Metrics {
 			if m.Name != "eshu_dp_argocd_manifest_scope_index_lookups_total" {
 				continue
 			}
-			sum, ok := m.Data.(metricdata.Sum[int64])
-			if !ok {
-				continue
-			}
-			for _, dp := range sum.DataPoints {
-				op, _ := dp.Attributes.Value(attribute.Key("operation"))
-				res, _ := dp.Attributes.Value(attribute.Key("result"))
-				if op.AsString() == "generator_config" && res.AsString() == "index_hit" {
-					cfgHits += dp.Value
-				}
-				if op.AsString() == "bearing_probe" && res.AsString() == "conservative_unindexed" {
-					bearConservative += dp.Value
+			if sum, ok := m.Data.(metricdata.Sum[int64]); ok {
+				for _, dp := range sum.DataPoints {
+					op, _ := dp.Attributes.Value(attribute.Key("operation"))
+					res, _ := dp.Attributes.Value(attribute.Key("result"))
+					switch op.AsString() + ":" + res.AsString() {
+					case "generator_config:index_hit":
+						cfgHits += dp.Value
+					case "generator_config:conservative_unindexed":
+						cfgUnindexed += dp.Value
+					case "bearing_probe:conservative_unindexed":
+						bearConservative += dp.Value
+					}
 				}
 			}
 		}
 	}
-	if cfgHits != int64(len(indexedCfgRepos)) || bearConservative != 2 {
-		t.Fatalf("telemetry generator_config index_hit=%d bearing conservative_unindexed=%d, want %d and 2", cfgHits, bearConservative, len(indexedCfgRepos))
+	if cfgHits != 12 || cfgUnindexed != 1 || bearConservative != 2 {
+		t.Fatalf("telemetry generator_config index_hit=%d conservative_unindexed=%d bearing conservative_unindexed=%d, want 12, 1, 2", cfgHits, cfgUnindexed, bearConservative)
+	}
+	if gotLog := cfgLogs.String(); !strings.Contains(gotLog, "level=WARN") || !strings.Contains(gotLog, "argocd_manifest_scope_index_generator_config_unindexed") || !strings.Contains(gotLog, "unindexed_count=1") || !strings.Contains(gotLog, "indexed_count=12") {
+		t.Fatalf("expected unindexed generator_config WARN log, got:\n%s", gotLog)
 	}
 
 	// 6. Same-corpus Before vs After EXPLAIN (ANALYZE, BUFFERS) + populated custom+generic plans.
@@ -392,6 +401,10 @@ VALUES ('f-unidx-plain', 'git-repository-scope:repo-unindexed-plain', 'gen-unind
 		{
 			"LookupArgoCDManifestScopeIndexQuery", backfill.LookupArgoCDManifestScopeIndexQuery,
 			"ARRAY['git-repository-scope:repo-filler-000']::text[], ARRAY['gen-filler-000']::text[]",
+		},
+		{
+			"LookupArgoCDGeneratorConfigScopeIndexCountsQuery", backfill.LookupArgoCDGeneratorConfigScopeIndexCountsQuery,
+			"ARRAY['repo-filler-000', 'repo-filler-001', 'repo-cfg-only']::text[]",
 		},
 	}, checkArgoCDIndexedProbePlan)
 	probeElapsed := time.Since(probeStart)

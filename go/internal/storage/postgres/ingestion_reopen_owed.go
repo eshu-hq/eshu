@@ -78,8 +78,10 @@ func (r *maintenanceReopenOwedReport) record(ctx context.Context, instruments *t
 // record and clear owed rows. Statement order is the ruled lock order:
 // fact_work_items rows first, in canonical work item id order, and owed rows
 // last (rule L1); the owed INSERT before the owed DELETE (rule L3), each in
-// primary-key order. Every update is one single-row UPDATE by work_item_id,
-// so L1's row lock order is the statement order. The targeted reopen
+// primary-key order. ReopenSucceededBatch updates admitted items in 500-item
+// chunks, sorting and locking each chunk in ascending work_item_id COLLATE "C"
+// order via FOR NO KEY UPDATE before updating, so L1's row lock order holds
+// within and across chunks (#11942 Stage 2A). The targeted reopen
 // (targeted.Store.ReopenTargetedMaintenanceWorkItems) follows L1 too. A delete is sent only for keys this transaction read as owed and an
 // insert only for keys it read as not owed, so two concurrent passes that
 // read the same owed set can never cross on one key.
