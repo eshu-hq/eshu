@@ -238,7 +238,7 @@ func TestHostMintRetryableClampedToCap(t *testing.T) {
 	if record.RetryAfter != MaxRetryAfterDelay {
 		t.Fatalf("record RetryAfter = %v, want %v", record.RetryAfter, MaxRetryAfterDelay)
 	}
-	if want := int((MaxRetryAfterDelay) / time.Second); record.RetryAfterRequestedSeconds != want {
+	if want := int(MaxRetryAfterDelay / time.Second); record.RetryAfterRequestedSeconds != want {
 		t.Fatalf("record RetryAfterRequestedSeconds = %d, want %d", record.RetryAfterRequestedSeconds, want)
 	}
 }
@@ -345,4 +345,94 @@ func TestHostMintedTokenEndToEndThroughRealSatellite(t *testing.T) {
 		t.Fatal("NextClaimed() ok = false, want true for a complete satellite verdict")
 	}
 	_ = collected
+}
+
+// TestHostMintOCIOrgScopeInjectsTokenWithAppTokenProvider proves that an OCI
+// org/registry scope ID such as oci-registry://ghcr.io/example-org opts into
+// host_minted auth cleanly through hostMintOptedIn, NewAppTokenProvider, and
+// Source.NextClaimed, injecting host_github_app_token {token, scope_id} with
+// no private key material crossing the boundary.
+func TestHostMintOCIOrgScopeInjectsTokenWithAppTokenProvider(t *testing.T) {
+	t.Parallel()
+
+	const ociOrgScopeID = "oci-registry://ghcr.io/example-org"
+	cfg := map[string]any{
+		"targets": []any{
+			map[string]any{
+				"scope_id":     ociOrgScopeID,
+				"provider":     "ghcr",
+				"registry":     "ghcr.io",
+				"organization": "example-org",
+				"auth_mode":    HostMintedAuthMode,
+			},
+		},
+	}
+
+	if !hostMintOptedIn(cfg, ociOrgScopeID) {
+		t.Fatalf("hostMintOptedIn(cfg, %q) = false, want true", ociOrgScopeID)
+	}
+	if hostMintOptedIn(cfg, "oci-registry://ghcr.io/example-org-two") {
+		t.Fatal("hostMintOptedIn(cfg, sibling org) = true, want false")
+	}
+	if hostMintOptedIn(cfg, "oci-registry://ghcr.io/example-org/app") {
+		t.Fatal("hostMintOptedIn(cfg, child repo) = true, want false")
+	}
+
+	keyPEM := appProviderTestKey(t)
+	var mu sync.Mutex
+	var seen []string
+	server := appProviderTestServer(t, &mu, &seen)
+	provider, err := NewAppTokenProvider(AppTokenProviderConfig{
+		AppID:      "42",
+		PrivateKey: keyPEM,
+		Installations: map[string]string{
+			ociOrgScopeID: "888",
+		},
+		BaseURL:    server.URL,
+		HTTPClient: server.Client(),
+	})
+	if err != nil {
+		t.Fatalf("NewAppTokenProvider() error = %v, want nil", err)
+	}
+
+	item := appProviderClaimItem(ociOrgScopeID)
+	runner := &recordingRunner{result: completeResult(item, testSDKFact(item))}
+	source := mustNewSourceWithProvider(t, runner, &recordingStatusRecorder{}, provider, cfg)
+
+	if _, ok, err := source.NextClaimed(context.Background(), item); err != nil {
+		t.Fatalf("NextClaimed() error = %v, want nil", err)
+	} else if !ok {
+		t.Fatal("NextClaimed() ok = false, want true")
+	}
+
+	if len(runner.requests) != 1 {
+		t.Fatalf("runner requests = %d, want 1", len(runner.requests))
+	}
+	got, ok := runner.requests[0].Config[HostMintedGitHubTokenKey].(map[string]any)
+	if !ok {
+		t.Fatalf(
+			"config[%q] = %v, want object {token, scope_id}",
+			HostMintedGitHubTokenKey,
+			runner.requests[0].Config[HostMintedGitHubTokenKey],
+		)
+	}
+	if got["token"] != "tok-for-888" {
+		t.Fatalf("config[%q].token = %v, want %q", HostMintedGitHubTokenKey, got["token"], "tok-for-888")
+	}
+	if got["scope_id"] != ociOrgScopeID {
+		t.Fatalf("config[%q].scope_id = %v, want %q", HostMintedGitHubTokenKey, got["scope_id"], ociOrgScopeID)
+	}
+	raw, err := json.Marshal(runner.requests[0])
+	if err != nil {
+		t.Fatalf("marshal request: %v", err)
+	}
+	if strings.Contains(string(raw), "PRIVATE") {
+		t.Fatal("request carries host private key material")
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 1 || !strings.Contains(seen[0], "/app/installations/888/access_tokens") {
+		t.Fatalf("mint requests = %v, want 1 request to /app/installations/888/access_tokens", seen)
+	}
 }

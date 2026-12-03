@@ -55,7 +55,7 @@ func TestOCIRegistryCassetteDecodesCleanlyThroughSeam(t *testing.T) {
 	// The cassette carries a repository + an image_manifest fact; both must
 	// materialize their canonical rows so the golden-corpus gate's
 	// OciImageManifest node-count and RUNS_IMAGE edge assertions can pass.
-	if mat.OCIRegistryRepository == nil {
+	if len(mat.OCIRegistryRepositories) == 0 {
 		t.Error("cassette repository fact did not materialize an OCIRegistryRepository row")
 	}
 	if len(mat.OCIImageManifests) == 0 {

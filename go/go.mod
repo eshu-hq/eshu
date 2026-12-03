@@ -159,7 +159,7 @@ require (
 	github.com/dekobon/tree-sitter-groovy v0.2.2
 	github.com/eshu-hq/eshu-sdk/apicontract v0.1.0-rc.1
 	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4
-	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261128235517-7d614fe2a6de
+	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261203170647-732342ee5fe1
 	github.com/eshu-hq/eshu-workflow v0.2.0
 	github.com/eshu-hq/eshu/go/apilib v0.5.0
 	github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1

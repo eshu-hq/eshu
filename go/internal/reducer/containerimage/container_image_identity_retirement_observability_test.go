@@ -32,7 +32,8 @@ func TestContainerImageIdentityRetirementCountersUseBoundedOutcomes(t *testing.T
 			LegacyRowsDeleted:  1,
 		},
 		map[string]int{
-			containerImageIdentityRetireHoldTagListTruncated: 3,
+			containerImageIdentityRetireHoldTagListTruncated:        3,
+			containerImageIdentityRetireHoldRepositoryListTruncated: 2,
 		},
 	)
 
@@ -44,6 +45,7 @@ func TestContainerImageIdentityRetirementCountersUseBoundedOutcomes(t *testing.T
 		"retirement_attempted",
 		"legacy_deleted",
 		"held_tag_list_truncated",
+		"held_repository_list_truncated",
 	} {
 		if !metricHasAttrs(
 			metrics,
