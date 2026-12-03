@@ -309,7 +309,7 @@ func reducerClaimReadinessRequirementsCTE() string {
 }
 
 func reducerClaimReadinessDomainsCTE() string {
-	return "reducer_claim_readiness_domains(domain, acceptance_unit_source) AS (\n" +
+	return "reducer_claim_readiness_domains(domain, gate_class, acceptance_unit_source) AS (\n" +
 		reducerClaimReadinessDomainsSQL() +
 		"\n)"
 }
@@ -321,26 +321,26 @@ func reducerClaimReadinessCTEs() string {
 
 func reducerClaimReadinessDomainsSQL() string {
 	return `    VALUES
-        ('aws_relationship_materialization', 'payload_entity_key'),
-        ('aws_cloud_image_materialization', 'payload_entity_key'),
-        ('azure_relationship_materialization', 'payload_entity_key'),
-        ('gcp_relationship_materialization', 'payload_entity_key'),
-        ('workload_cloud_relationship_materialization', 'payload_entity_key'),
-        ('observability_coverage_materialization', 'payload_entity_key'),
-        ('iam_can_assume_materialization', 'payload_entity_key'),
-        ('iam_escalation_materialization', 'payload_entity_key'),
-        ('iam_can_perform_materialization', 'payload_entity_key'),
-        ('s3_logs_to_materialization', 'payload_entity_key'),
-        ('s3_external_principal_grant_materialization', 'payload_entity_key'),
-        ('rds_posture_materialization', 'payload_entity_key'),
-        ('iam_instance_profile_role_materialization', 'payload_entity_key'),
-        ('ec2_internet_exposure_materialization', 'payload_entity_key'),
-        ('ec2_instance_identity_materialization', 'payload_entity_key'),
-        ('s3_internet_exposure_materialization', 'payload_entity_key'),
-        ('kubernetes_correlation_materialization', 'payload_entity_key'),
-        ('security_group_reachability_materialization', 'payload_entity_key'),
-        ('ec2_uses_profile_materialization', 'scope_prefix'),
-        ('ec2_block_device_kms_posture_materialization', 'scope_prefix')`
+        ('aws_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('aws_cloud_image_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('azure_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('gcp_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('workload_cloud_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('observability_coverage_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('iam_can_assume_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('iam_escalation_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('iam_can_perform_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('s3_logs_to_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('s3_external_principal_grant_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('rds_posture_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('iam_instance_profile_role_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('ec2_internet_exposure_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('ec2_instance_identity_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('s3_internet_exposure_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('kubernetes_correlation_materialization', 'kubernetes_workload_uid', 'payload_entity_key'),
+        ('security_group_reachability_materialization', 'security_group_reachability', 'payload_entity_key'),
+        ('ec2_uses_profile_materialization', 'ec2_scope_prefix', 'scope_prefix'),
+        ('ec2_block_device_kms_posture_materialization', 'ec2_scope_prefix', 'scope_prefix')`
 }
 
 func reducerClaimReadinessRequirementsSQL() string {
@@ -373,8 +373,9 @@ func reducerClaimReadinessRequirementsSQL() string {
 
 // reducerClaimReadinessGateSQL renders the claim-time readiness gate for one
 // work row against the trigger-maintained domain_readiness_gates table
-// (#11941): one primary-key lookup on (scope_id, generation_id, domain,
-// gate_unit_id) AND ready = TRUE per gated domain.
+// (#11941): one covering primary-key lookup on
+// (scope_id, generation_id, gate_class, gate_unit_id) INCLUDE (ready)
+// AND ready = TRUE per gated domain.
 func reducerClaimReadinessGateSQL(workAlias, requirementAlias, phaseAlias string) string {
 	return reducerClaimReadinessGateForGenerationSQL(workAlias, workAlias+".generation_id", requirementAlias, phaseAlias)
 }
@@ -383,7 +384,8 @@ func reducerClaimReadinessGateSQL(workAlias, requirementAlias, phaseAlias string
 // gate pinned to an arbitrary generation expression (#7664, #11941). The
 // domain_readiness_gates table is maintained atomically by statement-level
 // triggers on graph_projection_phase_state (migrations 405-406), collapsing
-// multi-keyspace and dual-prefix requirements into a single PK probe.
+// multi-keyspace and dual-prefix requirements into a single covering PK probe
+// across 4 equivalence classes.
 func reducerClaimReadinessGateForGenerationSQL(workAlias, generationExpr, requirementAlias, phaseAlias string) string {
 	return `NOT EXISTS (
           SELECT 1
@@ -394,7 +396,7 @@ func reducerClaimReadinessGateForGenerationSQL(workAlias, generationExpr, requir
                 FROM domain_readiness_gates AS ` + phaseAlias + `
                 WHERE ` + phaseAlias + `.scope_id = ` + workAlias + `.scope_id
                   AND ` + phaseAlias + `.generation_id = ` + generationExpr + `
-                  AND ` + phaseAlias + `.domain = ` + workAlias + `.domain
+                  AND ` + phaseAlias + `.gate_class = ` + requirementAlias + `.gate_class
                   AND ` + phaseAlias + `.gate_unit_id = ` + reducerClaimReadinessGateUnitSQL(workAlias, requirementAlias) + `
                   AND ` + phaseAlias + `.ready = TRUE
             )

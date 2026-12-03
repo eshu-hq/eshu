@@ -80,6 +80,7 @@ type explainPlanNode struct {
 	Alias        string            `json:"Alias"`
 	ActualRows   float64           `json:"Actual Rows"`
 	ActualLoops  float64           `json:"Actual Loops"`
+	HeapFetches  float64           `json:"Heap Fetches"`
 	Plans        []explainPlanNode `json:"Plans"`
 }
 
@@ -136,8 +137,8 @@ SELECT 'gen-exp-' || g, 'scope-exp-' || g, 'snapshot', $1, $1, 'active', $1, '{}
 FROM generate_series(1, 200) AS g`, now); err != nil {
 		t.Fatalf("seed generations: %v", err)
 	}
-	// Trigger populates 16 * 6500 = 104,000 rows in domain_readiness_gates across
-	// gated domains so planner cost reflects realistic production gate table size.
+	// Trigger populates 2 * 6500 = 13,000 rows in domain_readiness_gates across
+	// gate_class equivalence classes (cloud_resource_uid + security_group_reachability).
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO graph_projection_phase_state (
     scope_id, acceptance_unit_id, source_run_id, generation_id,
@@ -173,13 +174,10 @@ SELECT 'work-exp-' || g,
 FROM generate_series(1, 40) AS g`, now); err != nil {
 		t.Fatalf("seed gated work items: %v", err)
 	}
-	for _, tbl := range []string{
-		"ingestion_scopes",
-		"scope_generations",
-		"fact_work_items",
-		"graph_projection_phase_state",
-		"domain_readiness_gates",
-	} {
+	if _, err := database.ExecContext(ctx, "VACUUM ANALYZE domain_readiness_gates"); err != nil {
+		t.Fatalf("VACUUM ANALYZE domain_readiness_gates: %v", err)
+	}
+	for _, tbl := range []string{"ingestion_scopes", "scope_generations", "fact_work_items", "graph_projection_phase_state"} {
 		if _, err := database.ExecContext(ctx, "ANALYZE "+tbl); err != nil {
 			t.Fatalf("ANALYZE %s: %v", tbl, err)
 		}
@@ -217,23 +215,28 @@ FROM generate_series(1, 40) AS g`, now); err != nil {
 		if len(scans) == 0 {
 			t.Fatalf("[%s] EXPLAIN plan has zero scans of domain_readiness_gates:\n%s", label, rawJSON)
 		}
-		pkeyScans := 0
+		pkeyScans, indexOnlyScans := 0, 0
+		var heapFetches float64
 		for _, scan := range scans {
 			if scan.NodeType == "Seq Scan" {
 				t.Fatalf("[%s] forbidden Seq Scan on domain_readiness_gates (alias=%s):\n%s", label, scan.Alias, rawJSON)
 			}
 			if scan.IndexName == "domain_readiness_gates_pkey" {
 				pkeyScans++
+				if scan.NodeType == "Index Only Scan" {
+					indexOnlyScans++
+				}
+				heapFetches += scan.HeapFetches
 			}
 		}
-		if pkeyScans == 0 {
-			t.Fatalf("[%s] no Index Scan on domain_readiness_gates_pkey found (scans=%+v)", label, scans)
+		if pkeyScans == 0 || indexOnlyScans == 0 || heapFetches != 0 {
+			t.Fatalf("[%s] expected Index Only Scan on domain_readiness_gates_pkey with 0 heap fetches (pkey=%d index_only=%d heap=%.0f scans=%+v)", label, pkeyScans, indexOnlyScans, heapFetches, scans)
 		}
 		if roots[0].Plan.ActualRows < 1 {
 			t.Fatalf("[%s] expected claimed rows >= 1, got %.0f", label, roots[0].Plan.ActualRows)
 		}
-		t.Logf("[%s] gate_rows=%d claimed_rows=%.0f planning_ms=%.3f execution_ms=%.3f pkey_scans=%d seq_scans=0",
-			label, gateRows, roots[0].Plan.ActualRows, roots[0].PlanningTime, roots[0].ExecutionTime, pkeyScans)
+		t.Logf("[%s] gate_rows=%d claimed_rows=%.0f planning_ms=%.3f execution_ms=%.3f index_only_scans=%d heap_fetches=%.0f seq_scans=0",
+			label, gateRows, roots[0].Plan.ActualRows, roots[0].PlanningTime, roots[0].ExecutionTime, indexOnlyScans, heapFetches)
 	}
 
 	leaseUntil := now.Add(time.Minute)
@@ -458,9 +461,8 @@ INSERT INTO fact_work_items (
 			t.Fatalf("supersede %s: %v", oldGen, err)
 		}
 		if _, err := database.ExecContext(ctx, `
-INSERT INTO scope_generations (
-    generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload
-) VALUES ($1, $2, 'snapshot', $3, $3, 'active', $3, '{}'::jsonb)`, newGen, scopeID, now.Add(time.Minute)); err != nil {
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
+VALUES ($1, $2, 'snapshot', $3, $3, 'active', $3, '{}'::jsonb)`, newGen, scopeID, now.Add(time.Minute)); err != nil {
 			t.Fatalf("seed gen2 %s: %v", newGen, err)
 		}
 		if _, err := database.ExecContext(ctx, `UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, scopeID, newGen); err != nil {

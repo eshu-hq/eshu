@@ -486,7 +486,7 @@ import (
 // (#11941) add materialized domain_readiness_gates + triggers + backfill.
 // Count 439 is 437 plus 2.
 const (
-	goldenBootstrapDefinitionsDigest = "8175e2467fb2b687ff260eca8442e9e84278e5c8321e6f9e1b4546417ee1c0a5"
+	goldenBootstrapDefinitionsDigest = "097e01a0dafd5250480370b42c1da60884fe4cebecaf4f10f3076795ba070e12"
 	goldenBootstrapDefinitionsCount  = 439
 )
 

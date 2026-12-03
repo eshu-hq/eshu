@@ -1,17 +1,25 @@
 -- SPDX-License-Identifier: MIT
 -- Copyright (c) 2025-2026 eshu-hq
 
--- #11941: materialized per-domain readiness gates maintained atomically by
--- statement-level triggers on graph_projection_phase_state.
+-- #11941: materialized readiness-gate equivalence classes maintained atomically
+-- by statement-level triggers on graph_projection_phase_state.
 --
 -- Replaces repeated multi-keyspace/prefix correlated lookups against
 -- graph_projection_phase_state during reducer claim readiness gating with a
--- single primary-key probe on (scope_id, generation_id, domain, gate_unit_id)
--- AND ready = TRUE.
+-- single covering primary-key lookup on
+-- (scope_id, generation_id, gate_class, gate_unit_id) INCLUDE (ready)
+-- WHERE ready = TRUE.
 --
--- Keying:
---   - payload_entity_key domains store acceptance_unit_id in gate_unit_id
---   - scope_prefix domains store scope_id (prefix stripped) in gate_unit_id
+-- Keying by 4 equivalence classes instead of 20 individual domains eliminates
+-- the 17x cloud_resource_uid write/storage fan-out:
+--   - 'cloud_resource_uid': 16 Group A single-keyspace domains (required_mask=1)
+--   - 'kubernetes_workload_uid': kubernetes_correlation_materialization (required_mask=1)
+--   - 'security_group_reachability': security_group_reachability_materialization (3 bits, required_mask=7)
+--   - 'ec2_scope_prefix': ec2_uses_profile + ec2_block_device_kms_posture (2 bits, required_mask=3)
+--
+-- Unit keying:
+--   - payload_entity_key classes store acceptance_unit_id in gate_unit_id
+--   - scope_prefix class stores scope_id (prefix stripped) in gate_unit_id
 --   - only graph_projection_phase_state rows with source_run_id = generation_id
 --     and phase = 'canonical_nodes_committed' contribute bits
 --
@@ -23,7 +31,7 @@
 --
 -- Lock ordering: every trigger statement groups affected keys and locks/upserts
 -- domain_readiness_gates strictly in (scope_id COLLATE "C", generation_id
--- COLLATE "C", domain COLLATE "C", gate_unit_id COLLATE "C") order so
+-- COLLATE "C", gate_class COLLATE "C", gate_unit_id COLLATE "C") order so
 -- concurrent multi-row phase batch upserts and deletes never deadlock (40P01).
 --
 -- Split from migration 406 (idempotent backfill) per #7961 so DDL never holds
@@ -34,13 +42,13 @@ SELECT set_config('eshu.prev_search_path', current_setting('search_path'), true)
 CREATE TABLE IF NOT EXISTS domain_readiness_gates (
     scope_id       TEXT NOT NULL,
     generation_id  TEXT NOT NULL,
-    domain         TEXT NOT NULL,
+    gate_class     TEXT NOT NULL,
     gate_unit_id   TEXT NOT NULL,
     satisfied_mask INT NOT NULL DEFAULT 0,
     required_mask  INT NOT NULL,
     ready          BOOLEAN GENERATED ALWAYS AS (satisfied_mask = required_mask) STORED,
     updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (scope_id, generation_id, domain, gate_unit_id)
+    PRIMARY KEY (scope_id, generation_id, gate_class, gate_unit_id) INCLUDE (ready)
 );
 
 CREATE OR REPLACE FUNCTION domain_readiness_gate_bits(
@@ -52,7 +60,7 @@ CREATE OR REPLACE FUNCTION domain_readiness_gate_bits(
     p_phase TEXT
 )
 RETURNS TABLE (
-    domain TEXT,
+    gate_class TEXT,
     gate_unit_id TEXT,
     req_bit INT,
     required_mask INT
@@ -68,49 +76,26 @@ BEGIN
 
     IF p_keyspace = 'cloud_resource_uid' THEN
         RETURN QUERY
-        SELECT d.domain, p_acceptance_unit_id, 1, 1
-        FROM (VALUES
-            ('aws_relationship_materialization'::TEXT),
-            ('aws_cloud_image_materialization'::TEXT),
-            ('azure_relationship_materialization'::TEXT),
-            ('gcp_relationship_materialization'::TEXT),
-            ('workload_cloud_relationship_materialization'::TEXT),
-            ('observability_coverage_materialization'::TEXT),
-            ('iam_can_assume_materialization'::TEXT),
-            ('iam_escalation_materialization'::TEXT),
-            ('iam_can_perform_materialization'::TEXT),
-            ('s3_logs_to_materialization'::TEXT),
-            ('s3_external_principal_grant_materialization'::TEXT),
-            ('rds_posture_materialization'::TEXT),
-            ('iam_instance_profile_role_materialization'::TEXT),
-            ('ec2_internet_exposure_materialization'::TEXT),
-            ('ec2_instance_identity_materialization'::TEXT),
-            ('s3_internet_exposure_materialization'::TEXT)
-        ) AS d(domain);
-
-        RETURN QUERY
-        SELECT 'security_group_reachability_materialization'::TEXT, p_acceptance_unit_id, 4, 7;
+        VALUES
+            ('cloud_resource_uid'::TEXT, p_acceptance_unit_id, 1, 1),
+            ('security_group_reachability'::TEXT, p_acceptance_unit_id, 4, 7);
 
         IF p_acceptance_unit_id = 'ec2_instance_node_materialization:' || p_scope_id THEN
             RETURN QUERY
-            VALUES
-                ('ec2_uses_profile_materialization'::TEXT, p_scope_id, 1, 3),
-                ('ec2_block_device_kms_posture_materialization'::TEXT, p_scope_id, 1, 3);
+            VALUES ('ec2_scope_prefix'::TEXT, p_scope_id, 1, 3);
         ELSIF p_acceptance_unit_id = 'aws_resource_materialization:' || p_scope_id THEN
             RETURN QUERY
-            VALUES
-                ('ec2_uses_profile_materialization'::TEXT, p_scope_id, 2, 3),
-                ('ec2_block_device_kms_posture_materialization'::TEXT, p_scope_id, 2, 3);
+            VALUES ('ec2_scope_prefix'::TEXT, p_scope_id, 2, 3);
         END IF;
     ELSIF p_keyspace = 'kubernetes_workload_uid' THEN
         RETURN QUERY
-        SELECT 'kubernetes_correlation_materialization'::TEXT, p_acceptance_unit_id, 1, 1;
+        VALUES ('kubernetes_workload_uid'::TEXT, p_acceptance_unit_id, 1, 1);
     ELSIF p_keyspace = 'security_group_rule_uid' THEN
         RETURN QUERY
-        SELECT 'security_group_reachability_materialization'::TEXT, p_acceptance_unit_id, 1, 7;
+        VALUES ('security_group_reachability'::TEXT, p_acceptance_unit_id, 1, 7);
     ELSIF p_keyspace = 'security_group_endpoint_uid' THEN
         RETURN QUERY
-        SELECT 'security_group_reachability_materialization'::TEXT, p_acceptance_unit_id, 2, 7;
+        VALUES ('security_group_reachability'::TEXT, p_acceptance_unit_id, 2, 7);
     END IF;
 END;
 $function$;
@@ -122,15 +107,15 @@ SECURITY DEFINER
 AS $function$
 BEGIN
     INSERT INTO domain_readiness_gates (
-        scope_id, generation_id, domain, gate_unit_id,
+        scope_id, generation_id, gate_class, gate_unit_id,
         satisfied_mask, required_mask, updated_at
     )
-    SELECT agg.scope_id, agg.generation_id, agg.domain, agg.gate_unit_id,
+    SELECT agg.scope_id, agg.generation_id, agg.gate_class, agg.gate_unit_id,
            agg.add_mask, agg.required_mask, NOW()
     FROM (
         SELECT r.scope_id,
                r.generation_id,
-               b.domain,
+               b.gate_class,
                b.gate_unit_id,
                bit_or(b.req_bit) AS add_mask,
                max(b.required_mask) AS required_mask
@@ -139,13 +124,13 @@ BEGIN
             r.scope_id, r.acceptance_unit_id, r.source_run_id,
             r.generation_id, r.keyspace, r.phase
         ) AS b
-        GROUP BY r.scope_id, r.generation_id, b.domain, b.gate_unit_id
+        GROUP BY r.scope_id, r.generation_id, b.gate_class, b.gate_unit_id
     ) AS agg
     ORDER BY agg.scope_id COLLATE "C",
              agg.generation_id COLLATE "C",
-             agg.domain COLLATE "C",
+             agg.gate_class COLLATE "C",
              agg.gate_unit_id COLLATE "C"
-    ON CONFLICT (scope_id, generation_id, domain, gate_unit_id) DO UPDATE
+    ON CONFLICT (scope_id, generation_id, gate_class, gate_unit_id) DO UPDATE
     SET satisfied_mask = domain_readiness_gates.satisfied_mask | EXCLUDED.satisfied_mask,
         required_mask  = EXCLUDED.required_mask,
         updated_at     = NOW();
@@ -163,7 +148,7 @@ BEGIN
     PERFORM 1
     FROM domain_readiness_gates AS g
     JOIN (
-        SELECT DISTINCT r.scope_id, r.generation_id, b.domain, b.gate_unit_id
+        SELECT DISTINCT r.scope_id, r.generation_id, b.gate_class, b.gate_unit_id
         FROM old_rows AS r
         CROSS JOIN LATERAL domain_readiness_gate_bits(
             r.scope_id, r.acceptance_unit_id, r.source_run_id,
@@ -172,18 +157,18 @@ BEGIN
     ) AS c
       ON c.scope_id = g.scope_id
      AND c.generation_id = g.generation_id
-     AND c.domain = g.domain
+     AND c.gate_class = g.gate_class
      AND c.gate_unit_id = g.gate_unit_id
     ORDER BY g.scope_id COLLATE "C",
              g.generation_id COLLATE "C",
-             g.domain COLLATE "C",
+             g.gate_class COLLATE "C",
              g.gate_unit_id COLLATE "C"
     FOR UPDATE OF g;
 
     WITH cleared AS (
         SELECT r.scope_id,
                r.generation_id,
-               b.domain,
+               b.gate_class,
                b.gate_unit_id,
                bit_or(b.req_bit) AS clear_mask
         FROM old_rows AS r
@@ -191,7 +176,7 @@ BEGIN
             r.scope_id, r.acceptance_unit_id, r.source_run_id,
             r.generation_id, r.keyspace, r.phase
         ) AS b
-        GROUP BY r.scope_id, r.generation_id, b.domain, b.gate_unit_id
+        GROUP BY r.scope_id, r.generation_id, b.gate_class, b.gate_unit_id
     )
     UPDATE domain_readiness_gates AS g
     SET satisfied_mask = g.satisfied_mask & ~c.clear_mask,
@@ -199,11 +184,11 @@ BEGIN
     FROM cleared AS c
     WHERE g.scope_id = c.scope_id
       AND g.generation_id = c.generation_id
-      AND g.domain = c.domain
+      AND g.gate_class = c.gate_class
       AND g.gate_unit_id = c.gate_unit_id;
 
     WITH affected AS (
-        SELECT DISTINCT r.scope_id, r.generation_id, b.domain, b.gate_unit_id
+        SELECT DISTINCT r.scope_id, r.generation_id, b.gate_class, b.gate_unit_id
         FROM old_rows AS r
         CROSS JOIN LATERAL domain_readiness_gate_bits(
             r.scope_id, r.acceptance_unit_id, r.source_run_id,
@@ -214,7 +199,7 @@ BEGIN
     USING affected AS a
     WHERE g.scope_id = a.scope_id
       AND g.generation_id = a.generation_id
-      AND g.domain = a.domain
+      AND g.gate_class = a.gate_class
       AND g.gate_unit_id = a.gate_unit_id
       AND g.satisfied_mask = 0;
 
@@ -244,7 +229,7 @@ BEGIN
     PERFORM 1
     FROM domain_readiness_gates AS g
     JOIN (
-        SELECT DISTINCT r.scope_id, r.generation_id, b.domain, b.gate_unit_id
+        SELECT DISTINCT r.scope_id, r.generation_id, b.gate_class, b.gate_unit_id
         FROM (
             SELECT scope_id, acceptance_unit_id, source_run_id, generation_id, keyspace, phase FROM old_rows
             EXCEPT
@@ -257,11 +242,11 @@ BEGIN
     ) AS c
       ON c.scope_id = g.scope_id
      AND c.generation_id = g.generation_id
-     AND c.domain = g.domain
+     AND c.gate_class = g.gate_class
      AND c.gate_unit_id = g.gate_unit_id
     ORDER BY g.scope_id COLLATE "C",
              g.generation_id COLLATE "C",
-             g.domain COLLATE "C",
+             g.gate_class COLLATE "C",
              g.gate_unit_id COLLATE "C"
     FOR UPDATE OF g;
 
@@ -273,7 +258,7 @@ BEGIN
     cleared AS (
         SELECT r.scope_id,
                r.generation_id,
-               b.domain,
+               b.gate_class,
                b.gate_unit_id,
                bit_or(b.req_bit) AS clear_mask
         FROM removed AS r
@@ -281,7 +266,7 @@ BEGIN
             r.scope_id, r.acceptance_unit_id, r.source_run_id,
             r.generation_id, r.keyspace, r.phase
         ) AS b
-        GROUP BY r.scope_id, r.generation_id, b.domain, b.gate_unit_id
+        GROUP BY r.scope_id, r.generation_id, b.gate_class, b.gate_unit_id
     )
     UPDATE domain_readiness_gates AS g
     SET satisfied_mask = g.satisfied_mask & ~c.clear_mask,
@@ -289,7 +274,7 @@ BEGIN
     FROM cleared AS c
     WHERE g.scope_id = c.scope_id
       AND g.generation_id = c.generation_id
-      AND g.domain = c.domain
+      AND g.gate_class = c.gate_class
       AND g.gate_unit_id = c.gate_unit_id;
 
     WITH removed AS (
@@ -298,7 +283,7 @@ BEGIN
         SELECT scope_id, acceptance_unit_id, source_run_id, generation_id, keyspace, phase FROM new_rows
     ),
     affected AS (
-        SELECT DISTINCT r.scope_id, r.generation_id, b.domain, b.gate_unit_id
+        SELECT DISTINCT r.scope_id, r.generation_id, b.gate_class, b.gate_unit_id
         FROM removed AS r
         CROSS JOIN LATERAL domain_readiness_gate_bits(
             r.scope_id, r.acceptance_unit_id, r.source_run_id,
@@ -309,20 +294,20 @@ BEGIN
     USING affected AS a
     WHERE g.scope_id = a.scope_id
       AND g.generation_id = a.generation_id
-      AND g.domain = a.domain
+      AND g.gate_class = a.gate_class
       AND g.gate_unit_id = a.gate_unit_id
       AND g.satisfied_mask = 0;
 
     INSERT INTO domain_readiness_gates (
-        scope_id, generation_id, domain, gate_unit_id,
+        scope_id, generation_id, gate_class, gate_unit_id,
         satisfied_mask, required_mask, updated_at
     )
-    SELECT agg.scope_id, agg.generation_id, agg.domain, agg.gate_unit_id,
+    SELECT agg.scope_id, agg.generation_id, agg.gate_class, agg.gate_unit_id,
            agg.add_mask, agg.required_mask, NOW()
     FROM (
         SELECT r.scope_id,
                r.generation_id,
-               b.domain,
+               b.gate_class,
                b.gate_unit_id,
                bit_or(b.req_bit) AS add_mask,
                max(b.required_mask) AS required_mask
@@ -335,13 +320,13 @@ BEGIN
             r.scope_id, r.acceptance_unit_id, r.source_run_id,
             r.generation_id, r.keyspace, r.phase
         ) AS b
-        GROUP BY r.scope_id, r.generation_id, b.domain, b.gate_unit_id
+        GROUP BY r.scope_id, r.generation_id, b.gate_class, b.gate_unit_id
     ) AS agg
     ORDER BY agg.scope_id COLLATE "C",
              agg.generation_id COLLATE "C",
-             agg.domain COLLATE "C",
+             agg.gate_class COLLATE "C",
              agg.gate_unit_id COLLATE "C"
-    ON CONFLICT (scope_id, generation_id, domain, gate_unit_id) DO UPDATE
+    ON CONFLICT (scope_id, generation_id, gate_class, gate_unit_id) DO UPDATE
     SET satisfied_mask = domain_readiness_gates.satisfied_mask | EXCLUDED.satisfied_mask,
         required_mask  = EXCLUDED.required_mask,
         updated_at     = NOW();

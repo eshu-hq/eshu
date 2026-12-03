@@ -17,7 +17,7 @@ func queryHasPayloadReadinessLookup(query, workAlias, requirementAlias, phaseAli
 	return strings.Contains(query, "FROM reducer_claim_readiness_domains AS "+requirementAlias) &&
 		strings.Contains(query, "FROM domain_readiness_gates AS "+phaseAlias) &&
 		strings.Contains(query, phaseAlias+".scope_id = "+workAlias+".scope_id") &&
-		strings.Contains(query, phaseAlias+".domain = "+workAlias+".domain") &&
+		strings.Contains(query, phaseAlias+".gate_class = "+requirementAlias+".gate_class") &&
 		strings.Contains(query, phaseAlias+".ready = TRUE") &&
 		strings.Contains(query, "COALESCE(NULLIF("+workAlias+".payload->>'entity_key', ''), "+workAlias+".scope_id)")
 }

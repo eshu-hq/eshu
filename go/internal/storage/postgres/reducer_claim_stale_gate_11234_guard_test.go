@@ -51,13 +51,13 @@ import (
 // which batch and funnel compose; single-claim is untouched). All three digests
 // (batch, single, and funnel) move for #11941: reducerClaimReadinessRequirementsCTE
 // adds reducer_claim_readiness_domains and reducerClaimReadinessGateForGenerationSQL
-// probes domain_readiness_gates on its primary key (scope_id, generation_id,
-// domain, gate_unit_id) AND ready = TRUE.
+// probes domain_readiness_gates on its covering primary key (scope_id, generation_id,
+// gate_class, gate_unit_id) INCLUDE (ready) AND ready = TRUE.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "d6ef33c0da6e4b8c85f5d7e779cd4142030ed5f4647e536f55425147bf25c2b6"
-	staleGate11234BaseSingleSHA = "fc51ff3bb07e8b19cb7cc23fef1c359854616420ed33f4a138cfe6a0ef28ba1f"
-	staleGate11234BaseFunnelSHA = "bcb97518a52ab272d5ce152f010e3196a911e500685147e36219082deeae3ecb"
+	staleGate11234BaseBatchSHA  = "96947f5171df37bcf70adeb553de9459cb08daca6835448400a151b8471b8054"
+	staleGate11234BaseSingleSHA = "b403ac4a9d914d1616543f276cf2c4f30ad12437e438503feac1755e88b2e362"
+	staleGate11234BaseFunnelSHA = "7ed51aba73b05e47ebb74834dfc55fffbb6fb780714245fc8018d7ad90e56f93"
 )
 
 func staleGate11234Digest(s string) string {

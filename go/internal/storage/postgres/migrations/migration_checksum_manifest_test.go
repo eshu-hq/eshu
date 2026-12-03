@@ -661,8 +661,8 @@ var migrationShippedChecksums = map[string]string{
 	// #11941: materialized domain_readiness_gates table + deterministic triggers
 	// on graph_projection_phase_state (405, DDL only) and idempotent backfill
 	// (406, DML only per #7961).
-	"405_domain_readiness_gates.sql":          "fbcd558d5fe0e6f3b331818989f7ed31cf961a171b72eccbfe7f1c6bc81c7ad2",
-	"406_domain_readiness_gates_backfill.sql": "35a396db47ed53ccf0e6c66d01cad6f62e8deeb51d740f63b52bf81187eb2240",
+	"405_domain_readiness_gates.sql":          "4ed12f05e1869b00031470752b54546c5fcba401d9f3dbf9ba4d0be8262688f7",
+	"406_domain_readiness_gates_backfill.sql": "ced739f110183f7649a074549ad8e4268d98adfb91452b129191b5602353e279",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

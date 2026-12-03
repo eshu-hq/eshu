@@ -62,28 +62,28 @@ WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_un
         ('ec2_block_device_kms_posture_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'scope_prefix', 'ec2_instance_node_materialization:'),
         ('ec2_block_device_kms_posture_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'scope_prefix', 'aws_resource_materialization:')
 ),
-reducer_claim_readiness_domains(domain, acceptance_unit_source) AS (
+reducer_claim_readiness_domains(domain, gate_class, acceptance_unit_source) AS (
     VALUES
-        ('aws_relationship_materialization', 'payload_entity_key'),
-        ('aws_cloud_image_materialization', 'payload_entity_key'),
-        ('azure_relationship_materialization', 'payload_entity_key'),
-        ('gcp_relationship_materialization', 'payload_entity_key'),
-        ('workload_cloud_relationship_materialization', 'payload_entity_key'),
-        ('observability_coverage_materialization', 'payload_entity_key'),
-        ('iam_can_assume_materialization', 'payload_entity_key'),
-        ('iam_escalation_materialization', 'payload_entity_key'),
-        ('iam_can_perform_materialization', 'payload_entity_key'),
-        ('s3_logs_to_materialization', 'payload_entity_key'),
-        ('s3_external_principal_grant_materialization', 'payload_entity_key'),
-        ('rds_posture_materialization', 'payload_entity_key'),
-        ('iam_instance_profile_role_materialization', 'payload_entity_key'),
-        ('ec2_internet_exposure_materialization', 'payload_entity_key'),
-        ('ec2_instance_identity_materialization', 'payload_entity_key'),
-        ('s3_internet_exposure_materialization', 'payload_entity_key'),
-        ('kubernetes_correlation_materialization', 'payload_entity_key'),
-        ('security_group_reachability_materialization', 'payload_entity_key'),
-        ('ec2_uses_profile_materialization', 'scope_prefix'),
-        ('ec2_block_device_kms_posture_materialization', 'scope_prefix')
+        ('aws_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('aws_cloud_image_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('azure_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('gcp_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('workload_cloud_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('observability_coverage_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('iam_can_assume_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('iam_escalation_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('iam_can_perform_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('s3_logs_to_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('s3_external_principal_grant_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('rds_posture_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('iam_instance_profile_role_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('ec2_internet_exposure_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('ec2_instance_identity_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('s3_internet_exposure_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('kubernetes_correlation_materialization', 'kubernetes_workload_uid', 'payload_entity_key'),
+        ('security_group_reachability_materialization', 'security_group_reachability', 'payload_entity_key'),
+        ('ec2_uses_profile_materialization', 'ec2_scope_prefix', 'scope_prefix'),
+        ('ec2_block_device_kms_posture_materialization', 'ec2_scope_prefix', 'scope_prefix')
 ),
 stale_gate_rows AS MATERIALIZED (
     SELECT work.work_item_id,
@@ -142,7 +142,7 @@ stale_reducer_candidates AS MATERIALIZED (
                 FROM domain_readiness_gates AS supersede_readiness_phase
                 WHERE supersede_readiness_phase.scope_id = stale.scope_id
                   AND supersede_readiness_phase.generation_id = stale.generation_id
-                  AND supersede_readiness_phase.domain = stale.domain
+                  AND supersede_readiness_phase.gate_class = supersede_readiness_req.gate_class
                   AND supersede_readiness_phase.gate_unit_id = CASE supersede_readiness_req.acceptance_unit_source
                       WHEN 'payload_entity_key' THEN COALESCE(NULLIF(stale.payload->>'entity_key', ''), stale.scope_id)
                       WHEN 'scope_prefix' THEN stale.scope_id
@@ -160,7 +160,7 @@ stale_reducer_candidates AS MATERIALIZED (
                 FROM domain_readiness_gates AS supersede_active_readiness_phase
                 WHERE supersede_active_readiness_phase.scope_id = stale.scope_id
                   AND supersede_active_readiness_phase.generation_id = scope.active_generation_id
-                  AND supersede_active_readiness_phase.domain = stale.domain
+                  AND supersede_active_readiness_phase.gate_class = supersede_active_readiness_req.gate_class
                   AND supersede_active_readiness_phase.gate_unit_id = CASE supersede_active_readiness_req.acceptance_unit_source
                       WHEN 'payload_entity_key' THEN COALESCE(NULLIF(stale.payload->>'entity_key', ''), stale.scope_id)
                       WHEN 'scope_prefix' THEN stale.scope_id
@@ -273,7 +273,7 @@ readiness_missing AS MATERIALIZED (
                 FROM domain_readiness_gates AS readiness_phase
                 WHERE readiness_phase.scope_id = w.scope_id
                   AND readiness_phase.generation_id = w.generation_id
-                  AND readiness_phase.domain = w.domain
+                  AND readiness_phase.gate_class = readiness_req.gate_class
                   AND readiness_phase.gate_unit_id = CASE readiness_req.acceptance_unit_source
                       WHEN 'payload_entity_key' THEN COALESCE(NULLIF(w.payload->>'entity_key', ''), w.scope_id)
                       WHEN 'scope_prefix' THEN w.scope_id

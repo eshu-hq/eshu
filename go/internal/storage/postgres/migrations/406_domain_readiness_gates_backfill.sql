@@ -11,15 +11,15 @@
 -- replay.
 
 INSERT INTO domain_readiness_gates (
-    scope_id, generation_id, domain, gate_unit_id,
+    scope_id, generation_id, gate_class, gate_unit_id,
     satisfied_mask, required_mask, updated_at
 )
-SELECT agg.scope_id, agg.generation_id, agg.domain, agg.gate_unit_id,
+SELECT agg.scope_id, agg.generation_id, agg.gate_class, agg.gate_unit_id,
        agg.add_mask, agg.required_mask, NOW()
 FROM (
     SELECT r.scope_id,
            r.generation_id,
-           b.domain,
+           b.gate_class,
            b.gate_unit_id,
            bit_or(b.req_bit) AS add_mask,
            max(b.required_mask) AS required_mask
@@ -30,13 +30,13 @@ FROM (
     ) AS b
     WHERE r.source_run_id = r.generation_id
       AND r.phase = 'canonical_nodes_committed'
-    GROUP BY r.scope_id, r.generation_id, b.domain, b.gate_unit_id
+    GROUP BY r.scope_id, r.generation_id, b.gate_class, b.gate_unit_id
 ) AS agg
 ORDER BY agg.scope_id COLLATE "C",
          agg.generation_id COLLATE "C",
-         agg.domain COLLATE "C",
+         agg.gate_class COLLATE "C",
          agg.gate_unit_id COLLATE "C"
-ON CONFLICT (scope_id, generation_id, domain, gate_unit_id) DO UPDATE
+ON CONFLICT (scope_id, generation_id, gate_class, gate_unit_id) DO UPDATE
 SET satisfied_mask = domain_readiness_gates.satisfied_mask | EXCLUDED.satisfied_mask,
     required_mask  = EXCLUDED.required_mask,
     updated_at     = NOW();

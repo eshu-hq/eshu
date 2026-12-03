@@ -408,7 +408,7 @@ LIMIT 10`
 		}
 		defer func() { _ = tx.Rollback() }()
 		if seedBulkGates {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO domain_readiness_gates (scope_id, generation_id, domain, gate_unit_id, satisfied_mask, required_mask) SELECT 'scope-bulk-' || (g / 10), 'gen-bulk', 'aws_iam_policy_materialization', 'unit-' || g, 1, 1 FROM generate_series(1, 100000) AS g`); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO domain_readiness_gates (scope_id, generation_id, gate_class, gate_unit_id, satisfied_mask, required_mask) SELECT 'scope-bulk-' || (g / 10), 'gen-bulk', 'cloud_resource_uid', 'unit-' || g, 1, 1 FROM generate_series(1, 100000) AS g`); err != nil {
 				t.Fatalf("seed bulk gates: %v", err)
 			}
 			if _, err := tx.ExecContext(ctx, `ANALYZE domain_readiness_gates`); err != nil {
