@@ -102,9 +102,10 @@ func TestH2HolderGuardBounded(t *testing.T) {
 	}
 
 	fake := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{},                           // statement_timeout
-		{rows: [][]any{{true}}},      // supports readiness
-		{rows: [][]any{{"scope-a"}}}, // holder read
+		{},                                     // statement_timeout
+		{rows: [][]any{{true}}},                // supports readiness
+		{rows: [][]any{{"force_custom_plan"}}}, // plan_cache_mode
+		{rows: [][]any{{"scope-a"}}},           // holder read
 	}}
 	store := SupplyChainImpactFanOutStore{
 		Beginner: massProbeBeginner{massProbeTx{fake}},
@@ -120,8 +121,8 @@ func TestH2HolderGuardBounded(t *testing.T) {
 	if len(fake.execs) == 0 || fake.execs[0].query != setHolderKeyRangeSnapshotQuery {
 		t.Fatalf("first exec = %+v, want the read-only snapshot %q", fake.execs, setHolderKeyRangeSnapshotQuery)
 	}
-	if len(fake.queries) != 3 {
-		t.Fatalf("holder read ran %d statements, want 3 (timeout, readiness, holder)", len(fake.queries))
+	if len(fake.queries) != 4 {
+		t.Fatalf("holder read ran %d statements, want 4 (timeout, readiness, plan_mode, holder)", len(fake.queries))
 	}
 	if !strings.Contains(fake.queries[0].query, "statement_timeout") {
 		t.Fatalf("first statement = %q, want the statement timeout", fake.queries[0].query)
@@ -129,7 +130,10 @@ func TestH2HolderGuardBounded(t *testing.T) {
 	if len(fake.queries[0].args) != 1 || fake.queries[0].args[0] != "10000ms" {
 		t.Fatalf("guard args = %v, want [10000ms]", fake.queries[0].args)
 	}
-	if fake.queries[2].query != FindSupplyChainImpactHoldersQuery {
-		t.Fatal("holder read is not the shipped constant: the guard test must run the statement it guards")
+	if fake.queries[2].query != setHolderKeyRangePlanModeQuery {
+		t.Fatalf("third statement = %q, want plan_cache_mode", fake.queries[2].query)
+	}
+	if fake.queries[3].query != FindSupplyChainImpactHolderOpenKeyRangeQuery {
+		t.Fatal("holder read is not FindSupplyChainImpactHolderOpenKeyRangeQuery: the guard test must run the statement it guards")
 	}
 }

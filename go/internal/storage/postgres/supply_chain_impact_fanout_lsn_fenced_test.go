@@ -54,9 +54,10 @@ func TestSupplyChainImpactFanOutLSNFencedReadiness40001RetryNoFalseFailedMetric(
 			{err: conflict40001},         // SupplyChainImpactSupportsReady fails with 40001
 		}}
 		primaryQ := &fakeExecQueryer{queryResponses: []queueFakeRows{
-			{rows: [][]any{{"10000ms"}}}, // setBoundedReadTimeout
-			supportsReadyResponse(),      // SupplyChainImpactSupportsReady -> true
-			{rows: [][]any{{"scope-b"}}}, // FindSupplyChainImpactHoldersQuery
+			{rows: [][]any{{"10000ms"}}},           // setBoundedReadTimeout
+			supportsReadyResponse(),                // SupplyChainImpactSupportsReady -> true
+			{rows: [][]any{{"force_custom_plan"}}}, // setHolderKeyRangePlanModeQuery
+			{rows: [][]any{{"scope-b"}}},           // FindSupplyChainImpactHolderOpenKeyRangeQuery
 		}}
 		lsnReader := &fakeRetryLSNReader{queryers: []db.Queryer{standbyQ, primaryQ}}
 		store := SupplyChainImpactFanOutStore{

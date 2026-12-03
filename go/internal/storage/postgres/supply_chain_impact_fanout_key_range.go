@@ -46,6 +46,22 @@ const holderMemberTokenAlphabet = "0123456789abcdef"
 // stay equal to the literal in supplyChainImpactForeignMemberTokensFunctionSQL.
 const HolderMemberTokenMaxBytes = 1024
 
+// nonBlankLookupIDs drops blank lookup ids. The supports table stores the empty
+// string for a finding without a CVE or advisory id, and its holder indexes are
+// partial on the non-empty id, so a blank id must never reach a statement: it
+// would match findings that name no id and could not use the partial index
+// (#11197). The fact read compared payload text, which a missing key never
+// equalled, so dropping blanks keeps the answer the same.
+func nonBlankLookupIDs(lookupIDs []string) []string {
+	kept := lookupIDs[:0:0]
+	for _, id := range lookupIDs {
+		if id != "" {
+			kept = append(kept, id)
+		}
+	}
+	return kept
+}
+
 // HolderLookupExceedsTokenBytes reports whether any of lookupIDs is longer
 // than HolderMemberTokenMaxBytes bytes, so no token can match it.
 func HolderLookupExceedsTokenBytes(lookupIDs []string) bool {
@@ -135,6 +151,21 @@ const HolderKeyRangePlanCacheMode = "force_custom_plan"
 // transaction, like the statement timeout.
 const setHolderKeyRangePlanModeQuery = `SELECT set_config('plan_cache_mode', $1, true)`
 
+// setHolderPlanCacheMode scopes plan_cache_mode to the current read
+// transaction when mode is non-empty, so a pooled connection never carries it
+// away.
+func setHolderPlanCacheMode(ctx context.Context, queryer db.Queryer, mode string) error {
+	if mode == "" {
+		return nil
+	}
+	rows, err := queryer.QueryContext(ctx, setHolderKeyRangePlanModeQuery, mode)
+	if err != nil {
+		return fmt.Errorf("set supply chain impact holder key-range plan mode: %w", err)
+	}
+	_ = rows.Close()
+	return nil
+}
+
 // setHolderKeyRangeSnapshotQuery makes the key-range read one read-only
 // REPEATABLE READ snapshot. It must be the transaction's first statement.
 const setHolderKeyRangeSnapshotQuery = `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`
@@ -223,11 +254,9 @@ func (s SupplyChainImpactFanOutStore) FindHolderScopesByKeyRange(
 		s.Instruments.RecordSupplyChainImpactSupportsRead(ctx, telemetry.SupplyChainImpactSupportsReaderFanoutHoldersKeyRange, telemetry.SupplyChainImpactSupportsReadServed)
 		return read, nil
 	}
-	rows, err = tx.QueryContext(ctx, setHolderKeyRangePlanModeQuery, HolderKeyRangePlanCacheMode)
-	if err != nil {
-		return read, fmt.Errorf("set supply chain impact holder key-range plan mode: %w", err)
+	if err := setHolderPlanCacheMode(ctx, tx, HolderKeyRangePlanCacheMode); err != nil {
+		return read, err
 	}
-	_ = rows.Close()
 	for i, keyRange := range ranges {
 		var err error
 		tokens := HolderMemberTokens(lookupIDs, i, len(ranges))
@@ -303,11 +332,9 @@ func (s SupplyChainImpactFanOutStore) findHolderScopesByKeyRangeLSNFenced(
 			read = attemptRead
 			return nil
 		}
-		rows, err := queryer.QueryContext(attemptCtx, setHolderKeyRangePlanModeQuery, HolderKeyRangePlanCacheMode)
-		if err != nil {
-			return fmt.Errorf("set supply chain impact holder key-range plan mode: %w", err)
+		if err := setHolderPlanCacheMode(attemptCtx, queryer, HolderKeyRangePlanCacheMode); err != nil {
+			return err
 		}
-		_ = rows.Close()
 		for i, keyRange := range ranges {
 			tokens := HolderMemberTokens(lookupIDs, i, len(ranges))
 			var stmtErr error

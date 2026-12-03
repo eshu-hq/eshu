@@ -256,8 +256,13 @@ func (s SupplyChainImpactFanOutStore) now() time.Time {
 
 // FindHolderScopes returns the scopes other than ownScopeID that hold an active
 // finding row matching any of lookupIDs (CVE, advisory, or member ids),
-// sorted. It runs as one read-only transaction under a statement timeout and
-// fails with supplychaincore.ErrFanOutReadTimeout when the timeout fires.
+// sorted. When every lookup id fits within HolderMemberTokenMaxBytes, it runs
+// FindSupplyChainImpactHolderOpenKeyRangeQuery with all 17 foreign-member
+// token buckets under HolderKeyRangePlanCacheMode (#11974), avoiding the
+// members_idx heap scan while keeping exact parity; otherwise it falls back to
+// FindSupplyChainImpactHoldersQuery. It runs as one read-only transaction
+// under a statement timeout and fails with supplychaincore.ErrFanOutReadTimeout
+// when the timeout fires.
 func (s SupplyChainImpactFanOutStore) FindHolderScopes(
 	ctx context.Context,
 	ownScopeID string,
@@ -267,23 +272,11 @@ func (s SupplyChainImpactFanOutStore) FindHolderScopes(
 	if len(lookupIDs) == 0 {
 		return nil, nil
 	}
-	return s.readScopeIDsFromSupports(ctx, telemetry.SupplyChainImpactSupportsReaderFanoutHolders, FindSupplyChainImpactHoldersQuery, lookupIDs, ownScopeID)
-}
-
-// nonBlankLookupIDs drops blank lookup ids. The supports table stores the empty
-// string for a finding without a CVE or advisory id, and its holder indexes are
-// partial on the non-empty id, so a blank id must never reach a statement: it
-// would match findings that name no id and could not use the partial index
-// (#11197). The fact read compared payload text, which a missing key never
-// equalled, so dropping blanks keeps the answer the same.
-func nonBlankLookupIDs(lookupIDs []string) []string {
-	kept := lookupIDs[:0:0]
-	for _, id := range lookupIDs {
-		if id != "" {
-			kept = append(kept, id)
-		}
+	if HolderLookupExceedsTokenBytes(lookupIDs) {
+		return s.readScopeIDsFromSupports(ctx, telemetry.SupplyChainImpactSupportsReaderFanoutHolders, FindSupplyChainImpactHoldersQuery, lookupIDs, ownScopeID)
 	}
-	return kept
+	tokens := HolderMemberTokens(lookupIDs, 0, 1)
+	return s.readScopeIDsIn(ctx, telemetry.SupplyChainImpactSupportsReaderFanoutHolders, HolderKeyRangePlanCacheMode, FindSupplyChainImpactHolderOpenKeyRangeQuery, lookupIDs, ownScopeID, tokens)
 }
 
 // readScopeIDs runs one scope-id query as a short read-only transaction under the
@@ -291,7 +284,7 @@ func nonBlankLookupIDs(lookupIDs []string) []string {
 // read goes through it, so each has the same timeout, the same typed timeout
 // error, and the same retry semantics.
 func (s SupplyChainImpactFanOutStore) readScopeIDs(ctx context.Context, query string, args ...any) ([]string, error) {
-	return s.readScopeIDsIn(ctx, "", query, args...)
+	return s.readScopeIDsIn(ctx, "", "", query, args...)
 }
 
 // readScopeIDsFromSupports is readScopeIDs for a read that answers from the
@@ -300,20 +293,21 @@ func (s SupplyChainImpactFanOutStore) readScopeIDs(ctx context.Context, query st
 // fails the read with supplychaincore.SupplyChainImpactSupportsNotReadyError instead of answering
 // from a partial table.
 func (s SupplyChainImpactFanOutStore) readScopeIDsFromSupports(ctx context.Context, reader, query string, args ...any) ([]string, error) {
-	return s.readScopeIDsIn(ctx, reader, query, args...)
+	return s.readScopeIDsIn(ctx, reader, "", query, args...)
 }
 
 // readScopeIDsIn runs one scope-id read. A non-empty reader marks a read that
 // answers from the supports table: it is counted on the supports reads counter
-// and checks readiness first.
-func (s SupplyChainImpactFanOutStore) readScopeIDsIn(ctx context.Context, reader, query string, args ...any) ([]string, error) {
+// and checks readiness first. A non-empty planMode pins plan_cache_mode for
+// the transaction before executing query.
+func (s SupplyChainImpactFanOutStore) readScopeIDsIn(ctx context.Context, reader, planMode, query string, args ...any) ([]string, error) {
 	fromSupports := reader != ""
 	timeout := s.ReadTimeout
 	if timeout <= 0 {
 		timeout = supplyChainImpactFanOutReadTimeout
 	}
 	if fromSupports && s.LSNReader != nil {
-		return s.readScopeIDsLSNFenced(ctx, reader, timeout, query, args...)
+		return s.readScopeIDsLSNFenced(ctx, reader, planMode, timeout, query, args...)
 	}
 	if s.Beginner == nil {
 		return nil, errors.New("supply chain impact fan-out beginner is required")
@@ -342,6 +336,9 @@ func (s SupplyChainImpactFanOutStore) readScopeIDsIn(ctx context.Context, reader
 			return nil, err
 		}
 	}
+	if err := setHolderPlanCacheMode(ctx, tx, planMode); err != nil {
+		return nil, err
+	}
 	rows, err = tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, classifyFanOutReadError(err)
@@ -367,6 +364,7 @@ func (s SupplyChainImpactFanOutStore) readScopeIDsIn(ctx context.Context, reader
 func (s SupplyChainImpactFanOutStore) readScopeIDsLSNFenced(
 	ctx context.Context,
 	reader string,
+	planMode string,
 	timeout time.Duration,
 	query string,
 	args ...any,
@@ -391,6 +389,9 @@ func (s SupplyChainImpactFanOutStore) readScopeIDsLSNFenced(
 		}
 		if !ready {
 			return nil
+		}
+		if err := setHolderPlanCacheMode(attemptCtx, queryer, planMode); err != nil {
+			return err
 		}
 		found, err := queryScopeIDsRaw(attemptCtx, queryer, query, args...)
 		if err != nil {
