@@ -476,10 +476,12 @@ import (
 // 405_fact_records_supply_chain_impact_repo_scope_probe_idx.sql (#12011) adds
 // the kind-partial covering index on (scope_id, generation_id, fact_kind,
 // fact_id) for repository_scope, built CONCURRENTLY.
-// Count 428 is 427 plus 1 (migration 405).
+// 406_fact_records_anchor_payload_trgm_fastupdate_off.sql (#12010) disables
+// fastupdate on fact_records_anchor_payload_trgm_idx.
+// Count 429 is 428 plus 1 (migration 406).
 const (
-	goldenBootstrapDefinitionsDigest = "40395d3ea34159fed7dac0b0fb51e229535dee5b7771d2e6b3b215991d08118f"
-	goldenBootstrapDefinitionsCount  = 428
+	goldenBootstrapDefinitionsDigest = "1a9bce82331d2f20b7e7822bb276ee30be09d527cb44c8c1d0248c2273ce59f5"
+	goldenBootstrapDefinitionsCount  = 429
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

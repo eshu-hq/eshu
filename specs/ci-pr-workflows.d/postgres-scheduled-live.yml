@@ -44,6 +44,7 @@ workflows:
   - go/internal/reducer/factload/candidate_probe.go
   - go/internal/storage/postgres/*fixture*test.go
   - go/internal/storage/postgres/ack_supersession_assertions_test.go
+  - go/internal/storage/postgres/anchor_trgm_fastupdate_live_test.go
   - go/internal/storage/postgres/code/reachability/store_route_liveness_live_test.go
   - go/internal/storage/postgres/container_image_identity_ack_attempt_fencing_live_test.go
   - go/internal/storage/postgres/container_image_identity_ack_batch_exactness_live_test.go
