@@ -1,0 +1,25 @@
+go/internal/core/admin/mutation/refinalize_live_test.go
+  s_5717a5ad6e40bf::t_ec4f60534f5818 119-121
+go/internal/core/admin/mutation/refinalize.go
+  s_5717a5ad6e40bf::t_10ea423da19282 73-74
+  s_5717a5ad6e40bf::t_8db1dfdf9c3077 88-90
+  s_5717a5ad6e40bf::t_659c68064f11c0 52-55
+go/internal/core/admin/mutation/README.md
+  s_5717a5ad6e40bf::t_d9b47caca2e63f 176,178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6ac441a34ed72ced9b01898af2322de3603fc012",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}

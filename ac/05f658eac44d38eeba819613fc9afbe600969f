@@ -1,0 +1,45 @@
+go/internal/query/admin/replay_retry_fence_live_test.go
+  s_5717a5ad6e40bf::t_63a769e58c6e80 7,211-214,263-264
+go/internal/storage/postgres/ingestion_backfill_generation_guard_reproject_live_test.go
+  s_5717a5ad6e40bf::t_40dde10b284b25 227-228
+go/internal/storage/postgres/projector_queue_claim_full_guard_plan_live_test.go
+  s_5717a5ad6e40bf::t_3a7695ac122fb3 140
+go/internal/storage/postgres/projector_queue_claim_marked_guard_contention_live_test.go
+  s_5717a5ad6e40bf::t_b20da53b2c0114 73
+go/internal/storage/postgres/projector_queue_claim_marked_guard_plan_live_test.go
+  s_5717a5ad6e40bf::t_b4ff9a5b4ecd7d 209
+go/internal/storage/postgres/projector_queue_claim_scope_fence_live_test.go
+  s_5717a5ad6e40bf::t_6a7924ed5c4681 304
+go/internal/storage/postgres/projector_queue_claim_sorted_lock_live_test.go
+  s_5717a5ad6e40bf::t_74f626448042bc 45
+go/internal/storage/postgres/projector_queue_claim_source_filter_concurrency_live_test.go
+  s_5717a5ad6e40bf::t_eebace4ce706ba 297
+go/internal/storage/postgres/projector_queue_write_marker_live_test.go
+  s_5717a5ad6e40bf::t_d0538fac1840b0 206
+go/internal/storage/postgres/supersede_prior_failure_wal_live_test.go
+  s_5717a5ad6e40bf::t_4155610beceefa 110
+scripts/lib/live_postgres_readiness_inventory_gen_internal_storage_postgres_part3.py
+  s_5717a5ad6e40bf::t_92195329255f28 232-240,257-261
+specs/live-tests.d/live-tests-readiness-part5.generated.yaml
+  s_5717a5ad6e40bf::t_b74069cbd7f771 317-326,342-346
+specs/live-tests.d/live-tests-readiness.generated.yaml
+  s_5717a5ad6e40bf::t_cad42330f0fc64 190
+specs/queue-contract-coverage.v1.yaml
+  s_5717a5ad6e40bf::t_37b38dd2b32692 77,82,86-91,196-197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ac05f658eac44d38eeba819613fc9afbe600969f",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
