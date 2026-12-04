@@ -15,12 +15,12 @@ import {
   type GraphMode,
   type LayoutEdge,
   type LayoutNode,
-  type Point
+  type Point,
 } from "./serviceRelationshipGraphModel";
 import {
   RelationshipInspector,
   RelationshipSelectionSummary,
-  type SelectedGraphItem
+  type SelectedGraphItem,
 } from "./ServiceRelationshipInspector";
 import type { ServiceSpotlight } from "../api/serviceSpotlight";
 
@@ -42,7 +42,7 @@ const minZoom = 0.55;
 const zoomStep = 0.25;
 
 export function ServiceRelationshipWorkbench({
-  spotlight
+  spotlight,
 }: {
   readonly spotlight: ServiceSpotlight;
 }): React.JSX.Element {
@@ -52,14 +52,15 @@ export function ServiceRelationshipWorkbench({
   const [panState, setPanState] = useState<PanState | undefined>();
   const [viewport, setViewport] = useState<ViewportTransform>(defaultViewport);
   const [draggedPositions, setDraggedPositions] = useState<ReadonlyMap<string, Point>>(
-    () => new Map()
+    () => new Map(),
   );
   const model = useMemo(() => buildGraphModel(spotlight, mode), [mode, spotlight]);
   const layout = useMemo(
     () => applyDraggedPositions(layoutGraph(model), draggedPositions),
-    [draggedPositions, model]
+    [draggedPositions, model],
   );
-  const selectedNode = selected?.node ?? (selected?.edge === undefined ? layout.nodes[0] : undefined);
+  const selectedNode =
+    selected?.node ?? (selected?.edge === undefined ? layout.nodes[0] : undefined);
   const resetView = (): void => {
     setDraggedPositions(new Map());
     setPanState(undefined);
@@ -126,7 +127,11 @@ export function ServiceRelationshipWorkbench({
               title={expanded ? "Collapse graph widget" : "Expand graph widget"}
               type="button"
             >
-              {expanded ? <Minimize2 aria-hidden="true" size={16} /> : <Maximize2 aria-hidden="true" size={16} />}
+              {expanded ? (
+                <Minimize2 aria-hidden="true" size={16} />
+              ) : (
+                <Maximize2 aria-hidden="true" size={16} />
+              )}
               <span>{expanded ? "Collapse" : "Expand"}</span>
             </button>
           </div>
@@ -145,7 +150,7 @@ export function ServiceRelationshipWorkbench({
                 setViewport((current) => ({
                   ...current,
                   x: panState.origin.x + point.x - panState.start.x,
-                  y: panState.origin.y + point.y - panState.start.y
+                  y: panState.origin.y + point.y - panState.start.y,
                 }));
               }}
               onPointerUp={(event) => {
@@ -157,7 +162,7 @@ export function ServiceRelationshipWorkbench({
               onWheel={(event) => {
                 event.preventDefault();
                 setViewport((current) =>
-                  zoomViewport(current, event.deltaY < 0 ? zoomStep : -zoomStep)
+                  zoomViewport(current, event.deltaY < 0 ? zoomStep : -zoomStep),
                 );
               }}
               role="img"
@@ -184,7 +189,7 @@ export function ServiceRelationshipWorkbench({
                   setPanState({
                     origin: { x: viewport.x, y: viewport.y },
                     pointerId: event.pointerId,
-                    start: point
+                    start: point,
                   });
                   event.currentTarget.ownerSVGElement?.setPointerCapture(event.pointerId);
                 }}
@@ -192,18 +197,17 @@ export function ServiceRelationshipWorkbench({
                 x="0"
                 y="0"
               />
-              <g
-                data-testid="relationship-map-viewport"
-                transform={viewportTransform(viewport)}
-              >
+              <g data-testid="relationship-map-viewport" transform={viewportTransform(viewport)}>
                 {layout.edges.map((edge) => (
                   <RelationshipEdgeView
                     edge={edge}
                     key={`${nodeId(edge.source)}:${nodeId(edge.target)}:${edge.label}`}
                     onSelect={() => setSelected({ edge: edgeToModel(edge) })}
-                    selected={selected?.edge?.source === nodeId(edge.source) &&
+                    selected={
+                      selected?.edge?.source === nodeId(edge.source) &&
                       selected.edge.target === nodeId(edge.target) &&
-                      selected.edge.label === edge.label}
+                      selected.edge.label === edge.label
+                    }
                   />
                 ))}
                 {layout.nodes.map((node) => (
@@ -218,14 +222,19 @@ export function ServiceRelationshipWorkbench({
                       });
                     }}
                     onSelect={() => setSelected({ node })}
-                    selected={selected?.node?.id === node.id ||
-                      (selected === undefined && selectedNode?.id === node.id)}
+                    selected={
+                      selected?.node?.id === node.id ||
+                      (selected === undefined && selectedNode?.id === node.id)
+                    }
                     viewport={viewport}
                   />
                 ))}
               </g>
             </svg>
-            <RelationshipInspector selected={selected ?? { node: selectedNode }} spotlight={spotlight} />
+            <RelationshipInspector
+              selected={selected ?? { node: selectedNode }}
+              spotlight={spotlight}
+            />
           </div>
         </div>
       </div>
@@ -236,7 +245,7 @@ export function ServiceRelationshipWorkbench({
 function RelationshipEdgeView({
   edge,
   onSelect,
-  selected
+  selected,
 }: {
   readonly edge: LayoutEdge;
   readonly onSelect: () => void;
@@ -289,7 +298,7 @@ function RelationshipNodeView({
   onDrag,
   onSelect,
   selected,
-  viewport
+  viewport,
 }: {
   readonly node: LayoutNode;
   readonly onDrag: (point: Point) => void;
@@ -298,7 +307,8 @@ function RelationshipNodeView({
   readonly viewport: ViewportTransform;
 }): React.JSX.Element {
   const [dragging, setDragging] = useState(false);
-  const width = node.kind === "service" ? 164 : Math.max(142, Math.min(230, node.label.length * 7 + 42));
+  const width =
+    node.kind === "service" ? 164 : Math.max(142, Math.min(230, node.label.length * 7 + 42));
   const height = node.kind === "service" ? 58 : 48;
 
   return (
@@ -325,7 +335,7 @@ function RelationshipNodeView({
         const point = graphPoint(event, viewport);
         onDrag({
           x: clamp(point.x, 56, graphWidth - 56),
-          y: clamp(point.y, 46, graphHeight - 46)
+          y: clamp(point.y, 46, graphHeight - 46),
         });
       }}
       onPointerUp={(event) => {
@@ -350,14 +360,15 @@ function graphPoint(event: React.PointerEvent<SVGElement>, viewport: ViewportTra
   const point = svgPoint(event);
   return {
     x: (point.x - viewport.x) / viewport.scale,
-    y: (point.y - viewport.y) / viewport.scale
+    y: (point.y - viewport.y) / viewport.scale,
   };
 }
 
 function svgPoint(event: React.PointerEvent<SVGElement>): Point {
-  const svg = event.currentTarget instanceof SVGSVGElement ?
-    event.currentTarget :
-    event.currentTarget.ownerSVGElement;
+  const svg =
+    event.currentTarget instanceof SVGSVGElement
+      ? event.currentTarget
+      : event.currentTarget.ownerSVGElement;
   if (svg === null) {
     return { x: event.clientX, y: event.clientY };
   }
@@ -372,13 +383,10 @@ function svgPoint(event: React.PointerEvent<SVGElement>): Point {
   return { x: transformed.x, y: transformed.y };
 }
 
-function zoomViewport(
-  viewport: ViewportTransform,
-  delta: number
-): ViewportTransform {
+function zoomViewport(viewport: ViewportTransform, delta: number): ViewportTransform {
   return {
     ...viewport,
-    scale: clamp(roundToHundredth(viewport.scale + delta), minZoom, maxZoom)
+    scale: clamp(roundToHundredth(viewport.scale + delta), minZoom, maxZoom),
   };
 }
 
@@ -391,7 +399,9 @@ function roundToHundredth(value: number): number {
 }
 
 function formatGraphNumber(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+  return Number.isInteger(value)
+    ? String(value)
+    : value.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
 }
 
 function nodeDescriptor(node: LayoutNode): string {
@@ -411,5 +421,5 @@ function clamp(value: number, min: number, max: number): number {
 const modeButtons: readonly { readonly label: string; readonly mode: GraphMode }[] = [
   { label: "Deployment flow", mode: "deployment" },
   { label: "Config dependencies", mode: "config" },
-  { label: "All relationships", mode: "all" }
+  { label: "All relationships", mode: "all" },
 ];

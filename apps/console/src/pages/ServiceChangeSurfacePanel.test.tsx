@@ -17,14 +17,14 @@ describe("ServiceChangeSurfacePanel", () => {
             changed_files: [
               {
                 relative_path: "server/routes/leads.ts",
-                repo_id: "catalog-api"
-              }
+                repo_id: "catalog-api",
+              },
             ],
             coverage: {
               limit: 16,
               query_shape: "content_topic_and_changed_path_surface",
               returned_symbols: 1,
-              truncated: false
+              truncated: false,
             },
             evidence_groups: [
               {
@@ -33,8 +33,8 @@ describe("ServiceChangeSurfacePanel", () => {
                 language: "typescript",
                 matched_terms: ["lead", "queue"],
                 relative_path: "server/routes/leads.ts",
-                source_kind: "symbol"
-              }
+                source_kind: "symbol",
+              },
             ],
             matched_file_count: 1,
             source_backends: ["postgres_content_store"],
@@ -45,10 +45,10 @@ describe("ServiceChangeSurfacePanel", () => {
                 entity_name: "postLead",
                 entity_type: "Function",
                 language: "typescript",
-                relative_path: "server/routes/leads.ts"
-              }
+                relative_path: "server/routes/leads.ts",
+              },
             ],
-            topic: "catalog-api deployment and lead flow"
+            topic: "catalog-api deployment and lead flow",
           },
           coverage: {
             direct_count: 2,
@@ -56,7 +56,7 @@ describe("ServiceChangeSurfacePanel", () => {
             max_depth: 4,
             query_shape: "resolved_change_surface_traversal",
             transitive_count: 1,
-            truncated: false
+            truncated: false,
           },
           direct_impact: [
             {
@@ -64,29 +64,29 @@ describe("ServiceChangeSurfacePanel", () => {
               id: "workload:sample-communicator",
               labels: ["Workload"],
               name: "sample-communicator",
-              repo_id: "sample-communicator"
+              repo_id: "sample-communicator",
             },
             {
               depth: 1,
               id: "workload:sample-spam-fraud",
               labels: ["Workload"],
               name: "sample-spam-fraud",
-              repo_id: "sample-spam-fraud"
-            }
+              repo_id: "sample-spam-fraud",
+            },
           ],
           impact_summary: {
             direct_count: 2,
             total_count: 3,
-            transitive_count: 1
+            transitive_count: 1,
           },
           recommended_next_calls: [
             {
               args: {
                 entity_id: "entity:post-lead",
-                limit: 16
+                limit: 16,
               },
-              tool: "get_code_relationship_story"
-            }
+              tool: "get_code_relationship_story",
+            },
           ],
           scope: {
             limit: 16,
@@ -94,18 +94,18 @@ describe("ServiceChangeSurfacePanel", () => {
             repo_id: "catalog-api",
             target: "catalog-api",
             target_type: "service",
-            topic: "catalog-api deployment and lead flow"
+            topic: "catalog-api deployment and lead flow",
           },
           target_resolution: {
             input: "catalog-api",
             selected: {
               id: "workload:catalog-api",
               labels: ["Workload"],
-              name: "catalog-api"
+              name: "catalog-api",
             },
             status: "resolved",
             target_type: "service",
-            truncated: false
+            truncated: false,
           },
           transitive_impact: [
             {
@@ -113,9 +113,9 @@ describe("ServiceChangeSurfacePanel", () => {
               id: "repo:terraform-stack-node10",
               labels: ["Repository"],
               name: "terraform-stack-node10",
-              repo_id: "terraform-stack-node10"
-            }
-          ]
+              repo_id: "terraform-stack-node10",
+            },
+          ],
         },
         error: null,
         truth: {
@@ -123,14 +123,11 @@ describe("ServiceChangeSurfacePanel", () => {
           capability: "platform_impact.change_surface",
           freshness: { state: "fresh" },
           level: "derived",
-          profile: "local_authoritative"
-        }
-      })
+          profile: "local_authoritative",
+        },
+      }),
     );
-    vi.stubGlobal(
-      "fetch",
-      fetcher
-    );
+    vi.stubGlobal("fetch", fetcher);
 
     render(<ServiceChangeSurfacePanel spotlight={spotlight} />);
 
@@ -161,7 +158,7 @@ const spotlight: ServiceSpotlight = {
     endpointCount: 38,
     endpoints: [],
     methodCount: 44,
-    sourcePaths: []
+    sourcePaths: [],
   },
   consumers: [],
   dependencies: [],
@@ -174,12 +171,12 @@ const spotlight: ServiceSpotlight = {
       repositoryCount: 0,
       repositoriesWithEvidence: 0,
       state: "",
-      truncated: false
+      truncated: false,
     },
     evidenceFamilies: [],
     findings: [],
     nextCalls: [],
-    repositories: []
+    repositories: [],
   },
   lanes: [],
   name: "catalog-api",
@@ -187,7 +184,7 @@ const spotlight: ServiceSpotlight = {
     downstream: 0,
     graphDependents: 0,
     references: 0,
-    upstream: 0
+    upstream: 0,
   },
   relationshipClusters: [],
   repoName: "catalog-api",
@@ -196,6 +193,6 @@ const spotlight: ServiceSpotlight = {
     basis: "graph evidence",
     freshness: "fresh",
     level: "exact",
-    profile: "local_full_stack"
-  }
+    profile: "local_full_stack",
+  },
 };

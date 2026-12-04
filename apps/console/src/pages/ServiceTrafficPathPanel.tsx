@@ -12,17 +12,22 @@ type PathNode = (typeof pathNodes)[number];
 type ResolutionState =
   | { readonly state: "idle" }
   | { readonly node: PathNode; readonly state: "loading"; readonly value: string }
-  | { readonly message: string; readonly node: PathNode; readonly state: "error"; readonly value: string }
   | {
-    readonly node: PathNode;
-    readonly result: EntityResolutionResult;
-    readonly state: "resolved";
-    readonly value: string;
-  };
+      readonly message: string;
+      readonly node: PathNode;
+      readonly state: "error";
+      readonly value: string;
+    }
+  | {
+      readonly node: PathNode;
+      readonly result: EntityResolutionResult;
+      readonly state: "resolved";
+      readonly value: string;
+    };
 
 export function ServiceTrafficPathPanel({
   paths,
-  serviceName
+  serviceName,
 }: {
   readonly paths: readonly ServiceTrafficPath[] | undefined;
   readonly serviceName: string;
@@ -114,7 +119,7 @@ function TrafficEvidenceDetail({
   paths,
   selectPath,
   selected,
-  selectedIndex
+  selectedIndex,
 }: {
   readonly paths: readonly ServiceTrafficPath[];
   readonly selectPath: (index: number) => void;
@@ -163,7 +168,7 @@ function TrafficEvidenceDetail({
 }
 
 function TrafficResolutionDetail({
-  resolution
+  resolution,
 }: {
   readonly resolution: Exclude<ResolutionState, { readonly state: "idle" }>;
 }): React.JSX.Element {
@@ -187,10 +192,7 @@ function TrafficResolutionDetail({
   return (
     <>
       <h4>Resolve selected node</h4>
-      <p>
-        {resolution.value} is raw evidence. Pick the canonical match before
-        opening a story.
-      </p>
+      <p>{resolution.value} is raw evidence. Pick the canonical match before opening a story.</p>
       <dl>
         <div>
           <dt>Node</dt>
@@ -216,14 +218,12 @@ function TrafficResolutionDetail({
 }
 
 function TrafficCandidateRow({
-  candidate
+  candidate,
 }: {
   readonly candidate: EntityResolutionCandidate;
 }): React.JSX.Element {
   const route = workspaceRoute(candidate);
-  const actionLabel = route === undefined
-    ? `Select ${candidate.id}`
-    : `Open ${route.label}`;
+  const actionLabel = route === undefined ? `Select ${candidate.id}` : `Open ${route.label}`;
   return (
     <div className="service-traffic-candidate">
       <strong>{candidate.name}</strong>
@@ -233,7 +233,9 @@ function TrafficCandidateRow({
       ) : null}
       {candidate.filePath.length > 0 ? <span>{candidate.filePath}</span> : null}
       {route === undefined ? (
-        <button disabled type="button">{actionLabel}</button>
+        <button disabled type="button">
+          {actionLabel}
+        </button>
       ) : (
         <a href={route.href}>{actionLabel}</a>
       )}
@@ -252,7 +254,7 @@ function nodeLabel(node: PathNode): string {
     origin: "Origin",
     runtime: "Runtime",
     sourceRepo: "Source",
-    workload: "Workload"
+    workload: "Workload",
   };
   return labels[node];
 }
@@ -264,7 +266,7 @@ function nodeValue(path: ServiceTrafficPath, node: PathNode): string {
 async function resolveTrafficNode(
   node: PathNode,
   path: ServiceTrafficPath,
-  setResolution: (state: ResolutionState) => void
+  setResolution: (state: ResolutionState) => void,
 ): Promise<void> {
   const value = nodeValue(path, node);
   setResolution({ node, state: "loading", value });
@@ -274,7 +276,7 @@ async function resolveTrafficNode(
       message: "Switch to private API mode to resolve live graph entities.",
       node,
       state: "error",
-      value
+      value,
     });
     return;
   }
@@ -283,11 +285,11 @@ async function resolveTrafficNode(
     const result = await resolveEntity({
       client: new EshuApiClient({
         apiKey: environment.apiKey,
-        baseUrl: environment.apiBaseUrl
+        baseUrl: environment.apiBaseUrl,
       }),
       limit: 10,
       name: value,
-      type: resolverType(node, path)
+      type: resolverType(node, path),
     });
     setResolution({ node, result, state: "resolved", value });
   } catch (error) {
@@ -295,7 +297,7 @@ async function resolveTrafficNode(
       message: error instanceof Error ? error.message : "Entity resolution failed",
       node,
       state: "error",
-      value
+      value,
     });
   }
 }
@@ -363,19 +365,19 @@ function workspaceRoute(candidate: EntityResolutionCandidate): WorkspaceRoute | 
   if (candidate.type === "Repository" || candidate.labels.includes("Repository")) {
     return {
       href: `/workspace/repositories/${encodeURIComponent(candidate.id)}`,
-      label: candidate.name
+      label: candidate.name,
     };
   }
   if (candidate.type === "Workload" || candidate.labels.includes("Workload")) {
     return {
       href: `/workspace/services/${encodeURIComponent(candidate.id)}`,
-      label: candidate.name
+      label: candidate.name,
     };
   }
   if (candidate.repoId.length > 0) {
     return {
       href: `/workspace/repositories/${encodeURIComponent(candidate.repoId)}`,
-      label: candidate.repoName || candidate.repoId
+      label: candidate.repoName || candidate.repoId,
     };
   }
   return undefined;

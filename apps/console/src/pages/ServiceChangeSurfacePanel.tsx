@@ -5,7 +5,7 @@ import {
   loadServiceChangeSurface,
   type ChangeSurfaceImpactNode,
   type ChangeSurfaceInvestigation,
-  type ChangeSurfaceNextCall
+  type ChangeSurfaceNextCall,
 } from "../api/changeSurface";
 import { EshuApiClient } from "../api/client";
 import type { ServiceSpotlight } from "../api/serviceSpotlight";
@@ -17,7 +17,7 @@ const graphCenterX = 390;
 const graphCenterY = 180;
 
 export function ServiceChangeSurfacePanel({
-  spotlight
+  spotlight,
 }: {
   readonly spotlight: ServiceSpotlight;
 }): React.JSX.Element | null {
@@ -33,12 +33,12 @@ export function ServiceChangeSurfacePanel({
     setLoadState("loading");
     const client = new EshuApiClient({
       apiKey: environment.apiKey,
-      baseUrl: environment.apiBaseUrl
+      baseUrl: environment.apiBaseUrl,
     });
     void loadServiceChangeSurface({
       client,
       repoName: spotlight.repoName,
-      serviceName: spotlight.name
+      serviceName: spotlight.name,
     })
       .then((loaded) => {
         setInvestigation(loaded.empty ? undefined : loaded);
@@ -52,20 +52,19 @@ export function ServiceChangeSurfacePanel({
 
   if (investigation === undefined) {
     return (
-      <section aria-label="Change surface" className="service-change-surface service-change-surface-empty">
+      <section
+        aria-label="Change surface"
+        className="service-change-surface service-change-surface-empty"
+      >
         <div className="service-change-surface-header">
           <div>
             <h2>Impact review</h2>
             <p>
-              Start from this service scope when you want Eshu to review likely
-              code, dependency, and deployment blast radius.
+              Start from this service scope when you want Eshu to review likely code, dependency,
+              and deployment blast radius.
             </p>
           </div>
-          <button
-            disabled={loadState === "loading"}
-            onClick={runInvestigation}
-            type="button"
-          >
+          <button disabled={loadState === "loading"} onClick={runInvestigation} type="button">
             {loadState === "loading" ? "Running impact review" : "Run scoped impact review"}
           </button>
         </div>
@@ -108,7 +107,7 @@ export function ServiceChangeSurfacePanel({
 }
 
 function ResolutionState({
-  investigation
+  investigation,
 }: {
   readonly investigation: ChangeSurfaceInvestigation;
 }): React.JSX.Element | null {
@@ -116,9 +115,10 @@ function ResolutionState({
   if (status !== "no_match" && status !== "ambiguous") {
     return null;
   }
-  const explanation = status === "ambiguous"
-    ? `${investigation.resolution.candidates.length} possible graph targets matched. Pick a narrower target before trusting blast radius.`
-    : "Eshu did not resolve this service to a graph target, so this view is showing the gap and the next safe proof calls instead of inventing an impact graph.";
+  const explanation =
+    status === "ambiguous"
+      ? `${investigation.resolution.candidates.length} possible graph targets matched. Pick a narrower target before trusting blast radius.`
+      : "Eshu did not resolve this service to a graph target, so this view is showing the gap and the next safe proof calls instead of inventing an impact graph.";
   return (
     <div className="change-surface-resolution">
       <strong>{status === "ambiguous" ? "Target is ambiguous" : "Target not resolved"}</strong>
@@ -129,14 +129,14 @@ function ResolutionState({
 
 function ChangeSurfaceMap({
   investigation,
-  serviceName
+  serviceName,
 }: {
   readonly investigation: ChangeSurfaceInvestigation;
   readonly serviceName: string;
 }): React.JSX.Element {
   const nodes = useMemo(
     () => [...investigation.directImpact, ...investigation.transitiveImpact],
-    [investigation.directImpact, investigation.transitiveImpact]
+    [investigation.directImpact, investigation.transitiveImpact],
   );
   const [selectedID, setSelectedID] = useState(nodes[0]?.id);
   const selected = nodes.find((node) => node.id === selectedID) ?? nodes[0];
@@ -150,8 +150,18 @@ function ChangeSurfaceMap({
         role="img"
         viewBox={`0 0 ${graphWidth} ${graphHeight}`}
       >
-        <circle className="change-surface-ring change-surface-ring-direct" cx={graphCenterX} cy={graphCenterY} r="118" />
-        <circle className="change-surface-ring change-surface-ring-transitive" cx={graphCenterX} cy={graphCenterY} r="164" />
+        <circle
+          className="change-surface-ring change-surface-ring-direct"
+          cx={graphCenterX}
+          cy={graphCenterY}
+          r="118"
+        />
+        <circle
+          className="change-surface-ring change-surface-ring-transitive"
+          cx={graphCenterX}
+          cy={graphCenterY}
+          r="164"
+        />
         {layout.links.map((link) => (
           <path className="change-surface-link" d={link.path} key={link.key} />
         ))}
@@ -181,7 +191,13 @@ function ChangeSurfaceMap({
             tabIndex={0}
           >
             <title>{node.name}</title>
-            <rect height={node.height} rx="8" width={node.width} x={node.x - node.width / 2} y={node.y - node.height / 2} />
+            <rect
+              height={node.height}
+              rx="8"
+              width={node.width}
+              x={node.x - node.width / 2}
+              y={node.y - node.height / 2}
+            />
             <text x={node.x} y={node.y - labelYOffset(node.name, 18)}>
               {labelLines(node.name, 18).map((lineText, index) => (
                 <tspan dy={index === 0 ? 0 : 15} key={`${node.id}:${lineText}:${index}`} x={node.x}>
@@ -198,7 +214,7 @@ function ChangeSurfaceMap({
 }
 
 function CodeSurfaceRail({
-  investigation
+  investigation,
 }: {
   readonly investigation: ChangeSurfaceInvestigation;
 }): React.JSX.Element {
@@ -221,16 +237,18 @@ function CodeSurfaceRail({
             <article key={`${symbol.entityId}:${symbol.relativePath}`}>
               <strong>{symbol.name}</strong>
               <p>{symbol.relativePath}</p>
-              <small>{humanLabel(symbol.type)}; {symbol.language}</small>
+              <small>
+                {humanLabel(symbol.type)}; {symbol.language}
+              </small>
             </article>
           ))}
           {investigation.codeSurface.symbols.length === 0
             ? investigation.codeSurface.files.slice(0, 5).map((file) => (
-              <article key={file.relativePath}>
-                <strong>{file.relativePath}</strong>
-                <p>{file.repoId || "Repository scoped"}</p>
-              </article>
-            ))
+                <article key={file.relativePath}>
+                  <strong>{file.relativePath}</strong>
+                  <p>{file.repoId || "Repository scoped"}</p>
+                </article>
+              ))
             : null}
         </div>
       </section>
@@ -239,11 +257,7 @@ function CodeSurfaceRail({
   );
 }
 
-function ImpactNodeDetail({
-  node
-}: {
-  readonly node: ChangeSurfaceImpactNode;
-}): React.JSX.Element {
+function ImpactNodeDetail({ node }: { readonly node: ChangeSurfaceImpactNode }): React.JSX.Element {
   return (
     <aside aria-label="Selected impact node" className="change-surface-detail">
       <div>
@@ -265,7 +279,7 @@ function ImpactNodeDetail({
 }
 
 function NextCallList({
-  calls
+  calls,
 }: {
   readonly calls: readonly ChangeSurfaceNextCall[];
 }): React.JSX.Element | null {
@@ -315,22 +329,23 @@ function layoutImpact(nodes: readonly ChangeSurfaceImpactNode[]): {
       kindLabel: humanList(node.labels),
       width: nodeWidth(node.name),
       x: graphCenterX + Math.cos(pointAngle - Math.PI / 2) * radius,
-      y: graphCenterY + Math.sin(pointAngle - Math.PI / 2) * radius
+      y: graphCenterY + Math.sin(pointAngle - Math.PI / 2) * radius,
     };
   });
   const links = layoutNodes.map((node) => {
     return {
       key: node.id,
-      path: pathLine([[graphCenterX, graphCenterY], [node.x, node.y]]) ?? ""
+      path:
+        pathLine([
+          [graphCenterX, graphCenterY],
+          [node.x, node.y],
+        ]) ?? "",
     };
   });
   return { links, nodes: layoutNodes };
 }
 
-function reviewNarrative(
-  serviceName: string,
-  investigation: ChangeSurfaceInvestigation
-): string {
+function reviewNarrative(serviceName: string, investigation: ChangeSurfaceInvestigation): string {
   const status = investigation.resolution.status.replace(/_/g, " ");
   return `${serviceName} resolved as ${status}; Eshu found ${investigation.impact.directCount} direct and ${investigation.impact.transitiveCount} deeper impact item(s) from graph and content evidence.`;
 }
@@ -347,14 +362,17 @@ function argumentSummary(argumentsValue: Record<string, unknown>): string {
 }
 
 function humanList(values: readonly string[]): string {
-  return values.map(humanLabel).filter((value) => value.length > 0).join(", ");
+  return values
+    .map(humanLabel)
+    .filter((value) => value.length > 0)
+    .join(", ");
 }
 
 function humanToolLabel(tool: string): string {
   const labels: Record<string, string> = {
     find_change_surface: "Change surface",
     get_code_relationship_story: "Code relationship story",
-    investigate_code_topic: "Code topic investigation"
+    investigate_code_topic: "Code topic investigation",
   };
   return labels[tool] ?? humanLabel(tool);
 }

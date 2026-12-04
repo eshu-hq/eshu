@@ -7,27 +7,30 @@ describe("ServiceRelationshipWorkbench", () => {
   it("renders an interactive relationship graph with semantic drilldowns", () => {
     render(<ServiceRelationshipWorkbench spotlight={spotlight} />);
 
-    expect(screen.getByRole("img", { name: "catalog-api relationship map" }))
-      .toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Deployment flow" }))
-      .toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Config dependencies" }))
-      .toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reset view" }))
-      .toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "catalog-api relationship map" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Deployment flow" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Config dependencies" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset view" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Zoom in" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Zoom out" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Expand graph widget" }))
-      .toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Expand graph widget" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
 
     const deploymentGraph = screen.getByRole("img", { name: "catalog-api relationship map" });
     const workbench = screen.getByRole("region", { name: "Interactive relationship story" });
     const mapStage = screen.getByTestId("relationship-map-stage");
     const viewport = within(deploymentGraph).getByTestId("relationship-map-viewport");
-    expect(within(mapStage).getByRole("img", { name: "catalog-api relationship map" }))
-      .toBeInTheDocument();
-    expect(within(mapStage).getByRole("complementary", { name: "Relationship inspector" }))
-      .toBeInTheDocument();
+    expect(
+      within(mapStage).getByRole("img", { name: "catalog-api relationship map" }),
+    ).toBeInTheDocument();
+    expect(
+      within(mapStage).getByRole("complementary", { name: "Relationship inspector" }),
+    ).toBeInTheDocument();
     expect(viewport).toHaveAttribute("transform", "translate(0 0) scale(0.8)");
 
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
@@ -39,27 +42,37 @@ describe("ServiceRelationshipWorkbench", () => {
     expect(workbench).not.toHaveClass("relationship-workbench-expanded");
     fireEvent.click(screen.getByRole("button", { name: "Expand graph widget" }));
     expect(workbench).toHaveClass("relationship-workbench-expanded");
-    expect(screen.getByRole("button", { name: "Collapse graph widget" }))
-      .toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Collapse graph widget" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
 
     expect(within(deploymentGraph).getByText("catalog-api")).toBeInTheDocument();
     expect(within(deploymentGraph).getByText("terraform-stack-node10")).toBeInTheDocument();
     expect(within(deploymentGraph).getByText("iac-eks-argocd")).toBeInTheDocument();
-    expect(within(deploymentGraph).queryByText("terraform-stack-marketplace")).not.toBeInTheDocument();
+    expect(
+      within(deploymentGraph).queryByText("terraform-stack-marketplace"),
+    ).not.toBeInTheDocument();
 
     const terraformNode = within(deploymentGraph).getByRole("button", {
-      name: /Inspect terraform-stack-node10 Terraform resource/i
+      name: /Inspect terraform-stack-node10 Terraform resource/i,
     });
     expect(terraformNode).toHaveAttribute("data-draggable", "true");
     fireEvent.click(terraformNode);
 
-    const terraformInspector = screen.getByRole("complementary", { name: "Relationship inspector" });
-    expect(within(terraformInspector).getByRole("tab", { name: "Summary" }))
-      .toHaveAttribute("aria-selected", "true");
-    expect(within(terraformInspector).getByText(/provisions runtime dependencies for catalog-api/i))
-      .toBeInTheDocument();
-    expect(within(terraformInspector).queryByText(/PROVISIONS_DEPENDENCY_FOR/))
-      .not.toBeInTheDocument();
+    const terraformInspector = screen.getByRole("complementary", {
+      name: "Relationship inspector",
+    });
+    expect(within(terraformInspector).getByRole("tab", { name: "Summary" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(
+      within(terraformInspector).getByText(/provisions runtime dependencies for catalog-api/i),
+    ).toBeInTheDocument();
+    expect(
+      within(terraformInspector).queryByText(/PROVISIONS_DEPENDENCY_FOR/),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(within(terraformInspector).getByRole("tab", { name: "Facts" }));
     expect(within(terraformInspector).getByText(/PROVISIONS_DEPENDENCY_FOR/)).toBeInTheDocument();
@@ -71,33 +84,37 @@ describe("ServiceRelationshipWorkbench", () => {
 
     fireEvent.click(
       within(deploymentGraph).getByRole("button", {
-        name: /Inspect DEPLOYS_FROM relationship from iac-eks-argocd/i
-      })
+        name: /Inspect DEPLOYS_FROM relationship from iac-eks-argocd/i,
+      }),
     );
 
     const inspector = screen.getByRole("complementary", { name: "Relationship inspector" });
     const selectionSummary = screen.getByRole("status", { name: "Selected relationship" });
     expect(within(selectionSummary).getByText("DEPLOYS_FROM")).toBeInTheDocument();
-    expect(within(selectionSummary).getByText(/iac-eks-argocd -> catalog-api/i))
-      .toBeInTheDocument();
+    expect(
+      within(selectionSummary).getByText(/iac-eks-argocd -> catalog-api/i),
+    ).toBeInTheDocument();
     expect(within(inspector).getByText("Selected relationship")).toBeInTheDocument();
-    expect(within(inspector).getByRole("tab", { name: "Summary" }))
-      .toHaveAttribute("aria-selected", "true");
+    expect(within(inspector).getByRole("tab", { name: "Summary" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     expect(within(inspector).getByText("DEPLOYS_FROM")).toBeInTheDocument();
-    expect(within(inspector).queryByText("ARGOCD_APPLICATIONSET_DEPLOY_SOURCE"))
-      .not.toBeInTheDocument();
+    expect(
+      within(inspector).queryByText("ARGOCD_APPLICATIONSET_DEPLOY_SOURCE"),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(within(inspector).getByRole("tab", { name: "Facts" }));
-    expect(within(inspector).getByText("ARGOCD_APPLICATIONSET_DEPLOY_SOURCE"))
-      .toBeInTheDocument();
+    expect(within(inspector).getByText("ARGOCD_APPLICATIONSET_DEPLOY_SOURCE")).toBeInTheDocument();
     expect(within(inspector).getByText("94%")).toBeInTheDocument();
     expect(within(inspector).getByText("evidence_aggregate")).toBeInTheDocument();
     expect(within(inspector).getByText("2")).toBeInTheDocument();
     expect(within(inspector).getByText("derived")).toBeInTheDocument();
 
     fireEvent.click(within(inspector).getByRole("tab", { name: "Evidence paths" }));
-    expect(within(inspector).getByText("applicationsets/api-node/kustomization.yaml"))
-      .toBeInTheDocument();
+    expect(
+      within(inspector).getByText("applicationsets/api-node/kustomization.yaml"),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Config dependencies" }));
 
@@ -108,8 +125,8 @@ describe("ServiceRelationshipWorkbench", () => {
 
     fireEvent.click(
       within(configGraph).getByRole("button", {
-        name: /Inspect READS_CONFIG_FROM relationship from terraform-stack-marketplace/i
-      })
+        name: /Inspect READS_CONFIG_FROM relationship from terraform-stack-marketplace/i,
+      }),
     );
     const staleInspector = screen.getByRole("complementary", { name: "Relationship inspector" });
     expect(within(staleInspector).getByText(/stale relationship evidence/i)).toBeInTheDocument();
@@ -125,7 +142,7 @@ const spotlight: ServiceSpotlight = {
     endpointCount: 38,
     endpoints: [],
     methodCount: 44,
-    sourcePaths: []
+    sourcePaths: [],
   },
   consumers: [],
   dependencies: [],
@@ -138,12 +155,12 @@ const spotlight: ServiceSpotlight = {
       repositoryCount: 3,
       repositoriesWithEvidence: 3,
       state: "partial",
-      truncated: false
+      truncated: false,
     },
     evidenceFamilies: [],
     findings: [],
     nextCalls: [],
-    repositories: []
+    repositories: [],
   },
   lanes: [
     {
@@ -152,7 +169,7 @@ const spotlight: ServiceSpotlight = {
       label: "ECS Terraform",
       relationshipTypes: ["PROVISIONS_DEPENDENCY_FOR"],
       resolvedCount: 1,
-      sourceRepos: ["terraform-stack-node10"]
+      sourceRepos: ["terraform-stack-node10"],
     },
     {
       environments: ["prod"],
@@ -160,15 +177,15 @@ const spotlight: ServiceSpotlight = {
       label: "Kubernetes GitOps",
       relationshipTypes: ["DEPLOYS_FROM"],
       resolvedCount: 2,
-      sourceRepos: ["iac-eks-argocd", "helm-charts"]
-    }
+      sourceRepos: ["iac-eks-argocd", "helm-charts"],
+    },
   ],
   name: "catalog-api",
   relationshipCounts: {
     downstream: 4,
     graphDependents: 2,
     references: 2,
-    upstream: 1
+    upstream: 1,
   },
   relationshipClusters: [
     {
@@ -188,17 +205,17 @@ const spotlight: ServiceSpotlight = {
           relationshipTypes: ["DEPLOYS_FROM"],
           repository: "iac-eks-argocd",
           state: "derived",
-          technology: "argocd"
+          technology: "argocd",
         },
         {
           evidenceKinds: ["HELM_VALUES_REFERENCE"],
           paths: ["argocd/catalog-api/values.yaml"],
           relationshipTypes: ["DEPLOYS_FROM"],
           repository: "helm-charts",
-          technology: "helm"
-        }
+          technology: "helm",
+        },
       ],
-      technology: "kubernetes"
+      technology: "kubernetes",
     },
     {
       description: "Infrastructure resources that provision runtime dependencies for this service.",
@@ -212,10 +229,10 @@ const spotlight: ServiceSpotlight = {
           paths: ["environments/dev/ecs.tf"],
           relationshipTypes: ["PROVISIONS_DEPENDENCY_FOR"],
           repository: "terraform-stack-node10",
-          technology: "terraform"
-        }
+          technology: "terraform",
+        },
       ],
-      technology: "terraform"
+      technology: "terraform",
     },
     {
       description: "Repos that read, grant, or depend on this service's config.",
@@ -229,7 +246,7 @@ const spotlight: ServiceSpotlight = {
           paths: ["environments/dev/resources.tf"],
           relationshipTypes: ["READS_CONFIG_FROM"],
           repository: "terraform-stack-node10",
-          technology: "terraform"
+          technology: "terraform",
         },
         {
           confidence: 0.54,
@@ -240,11 +257,11 @@ const spotlight: ServiceSpotlight = {
           relationshipTypes: ["READS_CONFIG_FROM"],
           repository: "terraform-stack-marketplace",
           state: "stale",
-          technology: "terraform"
-        }
+          technology: "terraform",
+        },
       ],
-      technology: "terraform"
-    }
+      technology: "terraform",
+    },
   ],
   repoName: "catalog-api",
   summary: "catalog-api service story.",
@@ -253,6 +270,6 @@ const spotlight: ServiceSpotlight = {
     basis: "hybrid",
     freshness: "fresh",
     level: "derived",
-    profile: "production"
-  }
+    profile: "production",
+  },
 };

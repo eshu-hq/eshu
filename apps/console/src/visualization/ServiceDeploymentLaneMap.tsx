@@ -18,11 +18,9 @@ const graphWidth = 840;
 const graphHeight = 320;
 
 export function ServiceDeploymentLaneMap({
-  spotlight
+  spotlight,
 }: ServiceDeploymentLaneMapProps): React.JSX.Element {
-  const [selectedLabel, setSelectedLabel] = useState<string | undefined>(
-    spotlight.lanes[0]?.label
-  );
+  const [selectedLabel, setSelectedLabel] = useState<string | undefined>(spotlight.lanes[0]?.label);
   const selectedLane =
     spotlight.lanes.find((lane) => lane.label === selectedLabel) ?? spotlight.lanes[0];
   const layout = useMemo(() => layoutLanes(spotlight.lanes), [spotlight.lanes]);
@@ -76,7 +74,7 @@ function LaneRow({
   isSelected,
   lane,
   onSelect,
-  y
+  y,
 }: {
   readonly isSelected: boolean;
   readonly lane: ServiceDeploymentLane;
@@ -152,14 +150,14 @@ function layoutLanes(lanes: readonly ServiceDeploymentLane[]): readonly LaneLayo
       pathToEnvironment:
         pathLine([
           [514, y],
-          [582, y]
+          [582, y],
         ]) ?? "",
       pathToLane:
         pathLine([
           [234, graphHeight / 2],
-          [330, y]
+          [330, y],
         ]) ?? "",
-      y
+      y,
     };
   });
 }
