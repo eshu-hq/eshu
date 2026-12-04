@@ -115,8 +115,9 @@ func TestProjectorAckJournalAtomicity(t *testing.T) {
 // TestProjectorAckJournalClaimedWork ties the hand-built fixture to the claim
 // fence: a row made by the real Enqueue and taken by the real Claim has the
 // identity ajWork returns, and its Ack with the journal on succeeds and writes
-// the generation's 'ack' row. Every other proof here acks ajWork, so a fence
-// column the fixture does not carry fails this test by name (#11185).
+// the generation's 'ack' row. Every other proof here acks ajWork, so a second
+// claimed row is acked with ajWork itself: a claim field Ack needs and the
+// fixture does not carry fails this test by name (#11185).
 func TestProjectorAckJournalClaimedWork(t *testing.T) {
 	d := openAckJournalDB(t, 4)
 	ctx := context.Background()
@@ -147,6 +148,19 @@ func TestProjectorAckJournalClaimedWork(t *testing.T) {
 	if n := ajCount(t, d, `SELECT count(*) FROM fact_work_items WHERE work_item_id = $1 AND status = 'succeeded'`,
 		work.WorkItemID); n != 1 {
 		t.Fatalf("succeeded claimed rows = %d, want 1", n)
+	}
+
+	ajSeedScope(t, d, "fx")
+	ajPendingGeneration(t, d, "fx", "fx-g1", 2)
+	if err := queue.Enqueue(ctx, "fx", "fx-g1"); err != nil {
+		t.Fatalf("Enqueue for the fixture Ack: %v", err)
+	}
+	claimed, ok, err := queue.Claim(ctx)
+	if err != nil || !ok || claimed.Scope.ScopeID != "fx" {
+		t.Fatalf("Claim = (scope %q, %v, %v), want scope fx", claimed.Scope.ScopeID, ok, err)
+	}
+	if err := queue.Ack(ctx, ajWork("fx", "fx-g1"), runtime.Result{}); err != nil {
+		t.Fatalf("Ack of ajWork against a claimed row: %v", err)
 	}
 }
 

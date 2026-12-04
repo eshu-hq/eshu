@@ -171,7 +171,7 @@ func lowersProjectorAttemptCount(text string) bool {
 	for _, set := range setKeywordPattern.FindAllStringIndex(clean, -1) {
 		end := setListEnd(clean, depths, set[1])
 		for _, item := range splitTopLevelCommas(clean[set[1]:end]) {
-			if assignmentLowersAttemptCount(item) && !pinsReducerRows(text, clean, depths, depths[set[1]], end) {
+			if assignmentLowersAttemptCount(item) && !pinsReducerRows(text, clean, depths, set[0], end) {
 				return true
 			}
 		}
