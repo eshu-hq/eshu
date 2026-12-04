@@ -12,29 +12,45 @@ import (
 	"testing"
 )
 
-// allocOf returns the bytes fn allocates, as the lowest of several runs.
-// Callers are serial tests and fn must be repeatable. TotalAlloc counts the
-// whole process, so a background allocation (runtime, race detector) can land
-// in any single measurement. Such noise only adds bytes, while an allocation
-// fn really makes shows up in every run.
-func allocOf(fn func()) uint64 {
-	lowest := ^uint64(0)
-	for range 5 {
+// coldSlack is how far a first measurement may pass its ceiling. TotalAlloc
+// counts the whole process, so a background allocation (runtime, race
+// detector) can land in a measurement; CI once read 5576 bytes against a
+// 4 KiB ceiling.
+const coldSlack = 3 << 10
+
+// allocation is what fn allocated on its first run and the lowest of all runs.
+type allocation struct{ cold, steady uint64 }
+
+// allocOf measures fn over several runs. Callers are serial tests and fn must
+// be repeatable. Noise only adds bytes, so the lowest run is what fn allocates
+// every time; the first run also keeps anything fn allocates only once.
+func allocOf(fn func()) allocation {
+	var result allocation
+	for run := range 5 {
 		var before, after runtime.MemStats
 		runtime.GC()
 		runtime.ReadMemStats(&before)
 		fn()
 		runtime.ReadMemStats(&after)
-		lowest = min(lowest, after.TotalAlloc-before.TotalAlloc)
+		got := after.TotalAlloc - before.TotalAlloc
+		if run == 0 {
+			result = allocation{cold: got, steady: got}
+		}
+		result.steady = min(result.steady, got)
 	}
-	return lowest
+	return result
 }
 
-func requireCeiling(t *testing.T, what string, got, limit uint64) {
+// requireCeiling holds every run to limit and the first run to limit plus
+// coldSlack, so a one-time allocation cannot hide behind the later runs.
+func requireCeiling(t *testing.T, what string, got allocation, limit uint64) {
 	t.Helper()
-	t.Logf("%s = %d (ceiling %d)", what, got, limit)
-	if got > limit {
-		t.Fatalf("%s = %d, want <= %d", what, got, limit)
+	t.Logf("%s = %d, first run %d (ceiling %d)", what, got.steady, got.cold, limit)
+	if got.steady > limit {
+		t.Fatalf("%s = %d, want <= %d", what, got.steady, limit)
+	}
+	if got.cold > limit+coldSlack {
+		t.Fatalf("%s on the first run = %d, want <= %d", what, got.cold, limit+coldSlack)
 	}
 }
 
@@ -73,10 +89,7 @@ func TestScanAllocationDoesNotGrowWithUnrelatedLines(t *testing.T) {
 	smallInput, largeInput := build(2000), build(6000)
 	small := allocOf(func() { Scan(smallInput) })
 	large := allocOf(func() { Scan(largeInput) })
-	t.Logf("bytes: 2000 lines %d, 6000 lines %d", small, large)
-	if large > small+16<<10 {
-		t.Fatalf("allocation grew from %d to %d with unrelated lines: want flat", small, large)
-	}
+	requireCeiling(t, "bytes allocated for 6000 unrelated lines over 2000", large, small.steady+16<<10)
 }
 
 // TestScanRandomBytesNeverPanics feeds seeded random byte soup, biased toward
