@@ -10,8 +10,8 @@ code.
   when a Go file imports something a ledger row bans. It fails on a row that
   names a package which no longer exists.
 - Structural tests cover a few repeated rules over fixed package sets: the
-  shape of the AWS `runtimebind` packages, graph, storage, and reducer imports
-  in AWS service packages, cross-service and AWS SDK imports (for every
+  shape of the AWS `runtimebind` packages, graph, storage, reducer, and query
+  imports in AWS service packages, cross-service and AWS SDK imports (for every
   service, not only those the ledger lists), `//nolint:dirgate`, selection purity in MCP route
   packages, documentation-only parent packages, `init` registration, and the
   export surface of projector leaves.
@@ -23,14 +23,18 @@ hide a banned import.
   run at every head: each `documented:` phrase is still in its file, each
   `gone` rule is still gone, each cited depguard rule still exists with the
   same exempt files, and no `main` package links
-  `internal/testutil/postgresproof`.
+  `internal/testutil/postgresproof`. Every Markdown file a `documented:` row
+  cites must be in `specs/ci-docs-lockstep-paths.txt`, so a pull request that
+  edits only that file still runs these tests.
 
 ## Exception pairs
 
 `specs/agents-invariant-audit/exceptions.tsv` lists the exact imports a rule
 lets through, each with the commit that added it. `TestImportBans` ignores
-only those pairs and fails on one that matches no import. A new line needs a
-new arbiter ruling, cited in its pull request.
+only those pairs and fails on one that matches no import. The audit's check
+mode requires each evidence commit to be an ancestor of the corpus revision,
+so the list cannot grow with later imports. A new line needs a new arbiter
+ruling, cited in its pull request.
 
 ## When a test fails
 
