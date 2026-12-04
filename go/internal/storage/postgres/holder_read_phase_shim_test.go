@@ -36,7 +36,7 @@ import (
 // below pins what that derivation assumes. The live proof Skips without
 // ESHU_POSTGRES_DSN + ESHU_POSTGRES_DISPOSABLE=1, so the default suite stays
 // green; with a DSN it FAILS carrying the STOP verdict (or passes carrying
-// PROCEED), the same verdict-signal convention as the #11430 lane shims.
+// PROCEED), the verdict-signal convention the removed #11430 lane experiment used.
 
 // holderPhaseShimProceedRatio is the pre-declared bar: the single-statement
 // shim must run the phase at most half the 16-statement total.
