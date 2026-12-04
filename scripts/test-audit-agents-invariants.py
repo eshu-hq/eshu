@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(HERE, "lib"))
 from agents_audit import classify, corpus, graph, ledger, shared, validate  # noqa: E402
 from agents_audit.testkit import (  # noqa: E402
     BAN_PARENT, BAN_SIBLING, EXCEPTIONS, FAILURES, GRAPH, IMPORTS, LEDGER, REPEATED, TIER,
-    check, cluster, drop_first, fixture, git, mutate, read, rows, run, set_disposition, write,
+    check, cluster, drop_first, fixture, git, mutate, prefix_first, read, rows, run, set_disposition, write,
 )
 
 
@@ -67,6 +67,25 @@ def grammar_cases() -> None:
           classify.evaluate("go/m", "go/n", ("testonly",), head, {}).disposition == classify.GOTEST)
     check("a testonly ban sees a test import",
           classify.evaluate("go/t", "go/o", ("testonly",), head, {}).disposition == "violated")
+
+
+def byte_cases(root: str, rev: str) -> None:
+    """Edits that leave the parsed rows equal still fail: the ledger is generated."""
+    def reverse(text: str) -> str:
+        head = [line for line in text.split("\n") if line.startswith("#")]
+        body = [line for line in text.split("\n") if line and not line.startswith("#")]
+        return "\n".join(head + body[::-1]) + "\n"
+
+    for name, edit in (
+        # Python splitlines() ends the comment at \r and keeps the row; Go's
+        # split on \n sees one comment line and drops the ban.
+        ("a '#\\r' prefix hides a row from Go", lambda t: prefix_first(t, "import", "#\r")),
+        ("a '#\\x0c' prefix hides a row from Go", lambda t: prefix_first(t, "import", "#\x0c")),
+        ("CRLF line endings", lambda t: t.replace("\n", "\r\n")),
+        ("an added comment line", lambda t: t + "# hand note\n"),
+        ("reversed row order", reverse),
+    ):
+        mutate(root, rev, f"mutant: {name}", edit, "differs from --write output")
 
 
 def summary_row_cases() -> None:
@@ -283,6 +302,7 @@ def main() -> int:
            lambda t: set_disposition(t, "cluster", "looks-fine"), "outside the closed list")
     mutate(root, rev, "mutant: import row marked not-checkable",
            lambda t: set_disposition(t, "import", "not-checkable"), "outside the closed list")
+    byte_cases(root, rev)
 
     write(root, "go/internal/store/README.md", "Intro.\nNothing here.\n")
     code, out = run(root, rev)

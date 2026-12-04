@@ -51,6 +51,20 @@ def diff(committed: list[Row], current: list[Row]) -> list[str]:
     return errors
 
 
+def byte_diff(committed: bytes, rendered: bytes) -> list[str]:
+    """Returns one message when the committed ledger is not the rendered one.
+
+    The message names the first differing line, counted on b"\\n" as the Go
+    reader counts it.
+    """
+    if committed == rendered:
+        return []
+    have, want = committed.split(b"\n"), rendered.split(b"\n")
+    number = next((i for i, (a, b) in enumerate(zip(have, want)) if a != b), min(len(have), len(want)))
+    shown = have[number][:80] if number < len(have) else b"<end of file>"
+    return [f"ledger line {number + 1} differs from --write output (hand edit?): {shown!r}"]
+
+
 def _reference(root: str, row: Row, text: str, gates: set[str], depguard: dict) -> str:
     kind, _, argument = row.disposition.partition(":")
     # A summary row's quote or reason lives on the import rows it counts.

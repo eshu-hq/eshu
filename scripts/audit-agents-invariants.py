@@ -71,7 +71,7 @@ def run(args: argparse.Namespace) -> int:
         rows += ledger.assertion_rows()
     path = os.path.join(root, ledger.LEDGER)
     if args.mode == "write":
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", newline="") as handle:
             handle.write(ledger.render(rows))
         print(f"wrote {len(rows)} rows to {ledger.LEDGER}")
         for problem in problems:
@@ -82,11 +82,16 @@ def run(args: argparse.Namespace) -> int:
         return 0
     if args.mode == "todo":
         return todo(blocks, rows)
-    with open(path, encoding="utf-8") as handle:
-        committed, errors = ledger.parse(handle.read())
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    committed, errors = ledger.parse(raw.decode("utf-8", "replace"))
     errors += problems + validate.validate(root, committed, blocks, rules)
-    current, _ = ledger.parse(ledger.render(rows))
+    rendered = ledger.render(rows)
+    current, _ = ledger.parse(rendered)
     errors += validate.diff(committed, current)
+    # The row diff above is a multiset of parsed rows, so a CR, a comment
+    # line, or a new order passes it while the Go reader sees other rows.
+    errors += validate.byte_diff(raw, rendered.encode("utf-8"))
     # A regeneration can be invalid where the committed ledger is not: a new
     # violation, or a row whose annotation was removed.
     errors += [e for e in validate.validate(root, current, blocks, rules) if e not in errors]
