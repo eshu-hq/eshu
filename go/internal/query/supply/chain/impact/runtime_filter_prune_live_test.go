@@ -80,10 +80,10 @@ func TestSupplyChainImpactRuntimeFilterPruningIsBehaviorIdenticalLive(t *testing
 
 	// SQL-level PREPARE persists on the session past transaction rollback,
 	// so a rerun on a reused pooled connection would fail with
-	// "prepared statement already exists". Drop the names first (ignoring
-	// the not-present error on a fresh session) to keep reruns isolated.
-	_, _ = tx.ExecContext(ctx, `DEALLOCATE shipped_prune_probe`)
-	_, _ = tx.ExecContext(ctx, `DEALLOCATE pruned_prune_probe`)
+	// "prepared statement already exists". Drop only the names this session
+	// already holds: DEALLOCATE of an absent name raises 26000, which aborts
+	// the enclosing transaction (25P02 on every later statement).
+	deallocatePresentPruneProbes(t, ctx, tx, "shipped_prune_probe", "pruned_prune_probe")
 	if _, err := tx.ExecContext(ctx, `PREPARE shipped_prune_probe(text, text, text[], text[]) AS `+shippedStmt); err != nil {
 		t.Fatalf("prepare shipped probe: %v", err)
 	}
@@ -199,6 +199,35 @@ func queryPruneProbe(t *testing.T, ctx context.Context, probe *sql.Stmt, variant
 	}
 	sort.Strings(out)
 	return out
+}
+
+// deallocatePresentPruneProbes drops each named SQL-level prepared statement
+// the transaction's session already holds and leaves absent names alone, so a
+// fresh session never raises 26000 and aborts the transaction.
+func deallocatePresentPruneProbes(t *testing.T, ctx context.Context, tx *sql.Tx, names ...string) {
+	t.Helper()
+	rows, err := tx.QueryContext(ctx, `SELECT name FROM pg_prepared_statements WHERE name = ANY($1)`, names)
+	if err != nil {
+		t.Fatalf("list session prepared statements: %v", err)
+	}
+	var present []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			_ = rows.Close()
+			t.Fatalf("scan session prepared statement: %v", err)
+		}
+		present = append(present, name)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate session prepared statements: %v", err)
+	}
+	_ = rows.Close()
+	for _, name := range present {
+		if _, err := tx.ExecContext(ctx, `DEALLOCATE `+name); err != nil {
+			t.Fatalf("deallocate %s: %v", name, err)
+		}
+	}
 }
 
 // logPruneProbePlan records EXPLAIN (ANALYZE, BUFFERS) for one probe

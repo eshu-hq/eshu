@@ -48,6 +48,7 @@ type SecurityAlertReconciliationKeyBackfill struct {
 // security_alert_reconciliation_keys. Each UNION ALL arm matches an existing
 // partial index on fact_records (fact_records_security_alert_cve_id_idx and
 // fact_records_supply_chain_impact_payload_scope_id_idx /
+// fact_records_supply_chain_impact_repo_scope_probe_idx /
 // fact_records_package_correlations_v2_package_lookup_idx) and projects only
 // index-resident columns so PostgreSQL executes Index Only Scans with zero
 // fact_records sequential scans (#12012).

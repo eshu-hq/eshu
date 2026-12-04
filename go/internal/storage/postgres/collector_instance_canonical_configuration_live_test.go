@@ -88,10 +88,30 @@ func writeCanonicalConfigurationInstances(
 		}
 		return
 	}
+	// The raw document still goes to $8 so jsonb, not Go, does the
+	// normalization this proof is about. The projection columns ($10-$13) are
+	// bound as ReconcileCollectorInstances binds them, which keeps the row
+	// shaped like a production write for readers of those columns
+	// (collector_terminal_failure_projected.go). No assertion here reads them:
+	// the status reader recomputes the projection from configuration, so this
+	// test would not fail if the bound values changed.
+	materialized := make([]workflow.CollectorInstance, 0, len(instances))
+	documents := make([]string, 0, len(instances))
 	for _, instance := range instances {
 		m := instance.Materialize(f.asOf)
+		materialized = append(materialized, m)
+		documents = append(documents, m.Configuration)
+	}
+	canonical, err := canonicalizeCollectorConfigurations(f.ctx, SQLDB{DB: f.database}, documents)
+	if err != nil {
+		t.Fatalf("canonicalizeCollectorConfigurations() error = %v", err)
+	}
+	for i, m := range materialized {
+		projection := deriveCollectorInstanceProjection(canonical[i].text, canonical[i].scanInterval)
 		f.exec(upsertCollectorInstanceQuery, m.InstanceID, string(m.CollectorKind), string(m.Mode), m.Enabled,
-			m.Bootstrap, m.ClaimsEnabled, m.DisplayName, m.Configuration, m.LastObservedAt)
+			m.Bootstrap, m.ClaimsEnabled, m.DisplayName, m.Configuration, m.LastObservedAt,
+			projection.extensionHosted, projection.scanIntervalNanoseconds(),
+			CollectorInstanceProjectionVersion, collectorInstanceConfigurationSHA256(canonical[i].text))
 	}
 }
 
