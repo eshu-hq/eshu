@@ -202,7 +202,9 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 		}
 	}
 
-	agents := readRepositoryFile(t, root, "AGENTS.md")
+	if _, err := os.Stat(filepath.Join(root, "AGENTS.md")); err != nil {
+		t.Fatalf("root AGENTS.md missing: %v", err)
+	}
 	// AGENTS.md is the only root canon. Claude Code reads it natively, and a
 	// root CLAUDE.md would make Claude read that file instead, hiding
 	// AGENTS.md.
@@ -213,24 +215,12 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 			t.Fatalf("stat %s: %v", shadow, err)
 		}
 	}
-	// Match on the substantive clause, not the sentence-initial verb. These
-	// rules get restated as obligations over time ("Document every ..." becomes
-	// "MUST document every ..."), which changes the leading verb's case and
-	// nothing else. Pinning the verb makes this guard fail on a reword that
-	// strengthens the rule -- which is exactly what happened. The fragments
-	// below are still specific enough that deleting a rule fails the test.
-	for _, required := range []string{
-		"golangci-lint run ./...",
-		"every new or touched exported Go type",
-		"OpenAPI changes in lockstep",
-		"Every Go package directory in `go/` has two files: `doc.go`",
-	} {
-		if !strings.Contains(agents, required) {
-			t.Fatalf("agent standards missing %q", required)
-		}
-	}
-
+	// The root AGENTS.md no longer states these standards (the #12050 scope
+	// ruling), so this checks their enforcement instead: golangci-lint in CI,
+	// the OpenAPI lockstep gate in the registry, and doc.go and README.md on
+	// disk for every go/ package below.
 	assertGoCoreLinterWorkflow(t, root)
+	assertOpenAPISurfaceGate(t, root)
 
 	// Every Go package directory under go/ must carry README.md
 	// alongside its doc.go. This is the new per-package convention; the

@@ -22,8 +22,8 @@ Two consequences:
 
 1. **Accuracy hole.** A collector that renames or drops a payload key does not
    produce an error, a retry, or a dead letter. It produces empty-string graph
-   identities — silent wrong truth, which the Life Motto ranks as the worst
-   possible failure.
+   identities — silent wrong truth, which the root `AGENTS.md` accuracy-first
+   rule ranks as the worst possible failure.
 2. **Multi-repo blocker.** Every non-default collector moves to its assigned
    repository (see
    [Collector Repository Migration Policy](../../public/reference/collector-extraction-policy.md)).

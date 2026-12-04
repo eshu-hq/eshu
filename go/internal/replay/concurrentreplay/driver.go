@@ -27,8 +27,8 @@ import (
 // Committer.CommitScopeGeneration stops all workers promptly and is returned
 // from Run, rather than letting every worker run to its own completion. Driver
 // does not reduce Workers in response to contention or errors — the
-// configured concurrency is honored for the run's duration; the repository's
-// Serialization-Is-Not-A-Fix rule prohibits shrinking a worker count as a
+// configured concurrency is honored for the run's duration; the AGENTS.md
+// rule against serializing work to mask a race prohibits shrinking a worker count as a
 // stand-in for fixing a non-idempotent write path.
 type Driver struct {
 	// Source is the shared, thread-safe generation source workers drain from.

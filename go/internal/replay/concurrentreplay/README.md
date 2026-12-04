@@ -74,7 +74,7 @@ re-invoking a delegate that has already failed.
   callers of it concurrently against one shared `Source`.
 - `Driver` does not reduce its worker count in response to contention or
   errors. Fewer workers as a stand-in for fixing a non-idempotent commit path
-  is the repository's Serialization-Is-Not-A-Fix anti-pattern, not a valid
+  is serializing work to mask a race, which AGENTS.md forbids, not a valid
   Driver behavior.
 
 ## Verifying a change

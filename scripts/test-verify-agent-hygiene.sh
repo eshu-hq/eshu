@@ -78,19 +78,19 @@ fi
 # read from the verifier, so a raised cap fails here. One line each, so the
 # line cap cannot be what fires.
 mkdir -p "$tmp/bytes-ok" "$tmp/bytes-over"
-awk 'BEGIN { for (i = 1; i <= 2776; i++) printf "x" }' >"$tmp/bytes-ok/AGENTS.md"
+awk 'BEGIN { for (i = 1; i <= 2526; i++) printf "x" }' >"$tmp/bytes-ok/AGENTS.md"
 if ESHU_AGENT_CANON_REPO_ROOT="$tmp/bytes-ok" "$canon" >/dev/null 2>&1; then
-  ok "agent-canon passes a 2776-byte AGENTS.md"
+  ok "agent-canon passes a 2526-byte AGENTS.md"
 else
-  no "agent-canon should pass a 2776-byte AGENTS.md"
+  no "agent-canon should pass a 2526-byte AGENTS.md"
 fi
 { cat "$tmp/bytes-ok/AGENTS.md"; printf 'x'; } >"$tmp/bytes-over/AGENTS.md"
 if ESHU_AGENT_CANON_REPO_ROOT="$tmp/bytes-over" "$canon" >"$tmp/bytes-over.out" 2>&1; then
-  no "agent-canon should fail a 2777-byte AGENTS.md"
-elif rg -q 'AGENTS.md has 2777 bytes' "$tmp/bytes-over.out"; then
-  ok "agent-canon fails a 2777-byte AGENTS.md and names the count"
+  no "agent-canon should fail a 2527-byte AGENTS.md"
+elif rg -q 'AGENTS.md has 2527 bytes' "$tmp/bytes-over.out"; then
+  ok "agent-canon fails a 2527-byte AGENTS.md and names the count"
 else
-  no "agent-canon failed the 2777-byte AGENTS.md without naming the count"
+  no "agent-canon failed the 2527-byte AGENTS.md without naming the count"
 fi
 
 # Exercise the real-root branch, which fixture overrides skip. The role

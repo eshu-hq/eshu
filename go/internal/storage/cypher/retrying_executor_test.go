@@ -319,9 +319,9 @@ func TestRetryingExecutorClassifiesTypedNornicDBTransactionCommitFailedByCode(t 
 // Without this retry, concurrent canonical writers on the same uid surface
 // the race as a projection_failure even though MERGE re-execution is
 // idempotent. Worker-knob serialization (ESHU_PROJECTION_WORKERS=1, stopping
-// a concurrent writer) is not an acceptable fix per project rule
-// "Serialization Is Not A Fix" — the design must absorb the race in the
-// retry layer.
+// a concurrent writer) is not an acceptable fix under the root AGENTS.md
+// rule against serializing work to mask a race — the design must absorb the
+// race in the retry layer.
 func TestRetryingExecutorExecuteGroupRetriesOnCommitTimeUniqueConflict(t *testing.T) {
 	t.Parallel()
 

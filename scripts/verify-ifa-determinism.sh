@@ -42,7 +42,7 @@
 # construction (see above). On mismatch this script prints the full byte diff
 # between the two divergent canonical dumps and exits non-zero. Per this
 # platform's flake policy (design doc P4, "no retry-to-green, ever") and the
-# repo's Serialization-Is-Not-A-Fix doctrine: a real divergence here must be
+# AGENTS.md rule against serializing work to mask a race: a real divergence here must be
 # root-caused, never normalized away by lowering N, retrying, or reducing
 # worker counts. A red matrix on a NORMAL (non---teeth) build here means the
 # synth scopes are not actually disjoint — fix the ProjectID derivation in
@@ -60,7 +60,7 @@
 # that reaches the existing "graph-determinism matrix FAILED" branch below
 # has done its job — do NOT read that failure as a real regression, and do
 # NOT respond to it (or to a real one) by lowering N, retrying, or shrinking
-# worker counts (Serialization-Is-Not-A-Fix). The one case --teeth treats as
+# worker counts (serializing work does not fix a race). The one case --teeth treats as
 # its OWN failure is the opposite: if the fault fails to manifest and all
 # three digests still match, that is the teeth being broken, not the matrix
 # being healthy, and this script reports that distinctly.

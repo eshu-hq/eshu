@@ -55,7 +55,7 @@ const (
 // under-authorization (missing rows), never a leak (extra rows). Do NOT "fix"
 // this by removing the cap: the cap bounds a per-node OR-chain cost that would
 // otherwise grow without limit, and fail-closed degradation is the correct
-// posture under the accuracy/performance life motto. 128 comfortably covers
+// posture under the accuracy-then-performance rule. 128 comfortably covers
 // realistic multi-repo grants (tens); the boundary cold cost is bounded (~1.4s)
 // and warm cost negligible.
 const MaxScopeGrantInlineTerms = 128

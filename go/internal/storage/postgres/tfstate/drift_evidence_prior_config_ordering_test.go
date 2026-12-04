@@ -3,7 +3,7 @@
 
 // Prior-generation row-ordering regression tests for loadPriorConfigAddresses
 // (issue #5572 follow-up, P2 review finding). Split from
-// drift_evidence_prior_config_test.go to stay under the AGENTS.md
+// drift_evidence_prior_config_test.go to stay under the repo's
 // 500-line cap.
 package tfstate
 

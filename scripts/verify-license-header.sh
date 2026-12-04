@@ -44,8 +44,8 @@ missing=0
 checked=0
 missing_files=()
 
-# AGENTS.md mandates rg --files / globbing for file discovery and forbids
-# find. Use rg --files with negative globs for the same exclusions the
+# The repo uses rg --files / globbing for file discovery, not find
+# (eshu-hq/eshu-agent-kit#171). Use rg --files with negative globs for the same exclusions the
 # previous find-based walker applied (the .git worktree link and vendor/).
 while IFS= read -r -d '' f; do
   checked=$((checked + 1))

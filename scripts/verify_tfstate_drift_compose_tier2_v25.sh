@@ -356,7 +356,7 @@ export ESHU_TIER2_V25_GEN2_CLAIMS=true
 # isNornicDBCommitTimeUniqueConflict + allStatementsAreReplaySafe as retryable,
 # go/internal/storage/cypher/retrying_executor.go) absorbs concurrent
 # writers on the same File.[path] uid without serializing here. Per the
-# project rule "Serialization Is Not A Fix" (AGENTS.md), a
+# root AGENTS.md rule against serializing work to mask a race, a
 # concurrent writer must not be stopped purely to silence a MERGE race.
 "${COMPOSE_CMD[@]}" up -d --force-recreate --no-deps \
     resolution-engine eshu \
@@ -368,8 +368,8 @@ echo "==> Pass 2: re-running bootstrap-index against gen-2 repos"
 # multi-worker projection on gen-2 facts that share a TerraformResource
 # uid with Pass 1 is self-healing: the first commit succeeds, racers
 # retry-and-match. Worker-knob serialization (ESHU_PROJECTION_WORKERS=1)
-# is intentionally NOT set — see "Serialization Is Not A Fix" in
-# AGENTS.md.
+# is intentionally NOT set — the root AGENTS.md rule against
+# serializing work to mask a race forbids it.
 "${COMPOSE_CMD[@]}" run --rm bootstrap-index >"$PHASE_35_PASS2_LOG" 2>&1 \
     || {
         echo "bootstrap-index Pass 2 failed; tail of output:" >&2

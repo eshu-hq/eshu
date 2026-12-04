@@ -42,7 +42,7 @@ canonical AWS resource nodes**" — therefore has an unstated hard prerequisite:
 **the canonical AWS resource nodes must exist first.** An edge projection built
 today would `MATCH` zero endpoints and produce zero edges (or, if written
 naively with `MERGE` on endpoints, would *fabricate* nodes — explicitly
-forbidden by the issue and the life motto).
+forbidden by the issue and the accuracy-first rule).
 
 ## 2. Staged Delivery
 

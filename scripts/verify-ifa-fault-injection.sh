@@ -54,7 +54,7 @@
 # Flake policy: NO retry-to-green, ever. A digest mismatch or a non-zero
 # dead_letter count after a cell's drain is a real concurrency/recovery
 # defect -- root-cause it, never lower workers, retry, or otherwise normalize
-# it away (Serialization-Is-Not-A-Fix). A fault that never fires is an inert
+# it away (serializing work does not fix a race). A fault that never fires is an inert
 # script, not a pass, so every cell checks that its own fault actually fired:
 #   - a claimed-row proof for cells 2/3/6/7/8/9/17/20/23/26/29/32/35/38/41/44/47/50/53/56/59/62/65/68/71
 #   - a once-fired marker for cells 4/12/13/14/15/18/21/24/27/30/33/36/39/42/45/48/51/54/57/60/63/66/69/72/74/75/76

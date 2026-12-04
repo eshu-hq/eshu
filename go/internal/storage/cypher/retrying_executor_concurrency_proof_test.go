@@ -20,7 +20,7 @@ import (
 // commit-time UNIQUE conflict when every statement in the group is
 // MERGE-shaped). The existing tests in retrying_executor_test.go pin the
 // single-threaded classification of injected errors. What remained unproven is
-// the concurrency contract the project rule "Serialization Is Not A Fix"
+// the concurrency contract the root AGENTS.md rule against serializing work
 // demands: that two workers driven into a real MERGE-vs-MERGE commit-time
 // conflict on the SAME conflict key converge with no silent loss, no duplicate
 // node, and via retry/idempotency rather than serialization.

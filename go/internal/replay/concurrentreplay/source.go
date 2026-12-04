@@ -22,8 +22,8 @@ import (
 // Source holds its lock across the entire delegate call, not just around a
 // counter. The delegate call itself is in-memory (no I/O, no network, no
 // blocking syscall), so serializing it does not create the contended
-// production path the repository's Serialization-Is-Not-A-Fix rule warns
-// against: tape handout is inherently sequential (one cursor, one file), and
+// production path the AGENTS.md rule against serializing work to mask a
+// race is about: tape handout is inherently sequential (one cursor, one file), and
 // the expensive work — committing the generation's facts — happens outside
 // this lock, once per caller, after Next returns.
 //

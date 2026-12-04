@@ -146,7 +146,7 @@ const (
 //
 // Routing every decode error through this ONE helper stops a future family
 // migration from inline `if err != nil { skip }` swallowing a real error — the
-// "swallow failures" sin the Life Motto forbids.
+// swallowed-error failure the root AGENTS.md accuracy-first rule forbids.
 func PartitionFailures(env facts.Envelope, err error) (QuarantinedFact, bool, error) {
 	var decodeErr *Error
 	if errors.As(err, &decodeErr) &&

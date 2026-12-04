@@ -4,6 +4,9 @@
 package runtime
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -66,6 +69,95 @@ func goCoreLinterProblem(workflowText, actionText string) string {
 	return ""
 }
 
+// assertOpenAPISurfaceGate checks that the OpenAPI lockstep rule is enforced
+// by a blocking pre-push gate that the registry loads and that still selects
+// handler changes. The root AGENTS.md no longer states the rule.
+func assertOpenAPISurfaceGate(t *testing.T, root string) {
+	t.Helper()
+	registry := readRepositoryFile(t, root, "specs/ci-gates.v1.yaml")
+	paths, err := filepath.Glob(filepath.Join(root, "specs", "ci-gates.d", "*.yaml"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("list ci-gates fragments: %v (found %d)", err, len(paths))
+	}
+	fragments := make(map[string]string, len(paths))
+	for _, path := range paths {
+		body, err := os.ReadFile(path) // #nosec G304 -- test reads a repo fixture path
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		fragments["ci-gates.d/"+filepath.Base(path)] = string(body)
+	}
+	if problem := openAPISurfaceGateProblem(registry, fragments); problem != "" {
+		t.Fatal(problem)
+	}
+}
+
+// openAPISurfaceRequiredTriggers are the handler paths whose changes must
+// select the openapi-surface gate.
+var openAPISurfaceRequiredTriggers = []string{
+	"go/internal/query/**",
+	"go/internal/mcp/**",
+	"go/internal/serviceintelhttp/**",
+}
+
+// openAPISurfaceGateProblem reads only the fragments the registry lists in
+// gate_fragments, keyed by their path relative to specs/, so a gate in an
+// unlisted fragment counts as missing. It also rejects every field that lets
+// ci-gates select skip the gate on a handler change: a CI-only tier or a
+// missing handler trigger.
+func openAPISurfaceGateProblem(registry string, fragments map[string]string) string {
+	type gate struct {
+		ID       string
+		Tier     string
+		Blocking bool
+		Triggers []string
+		Local    struct {
+			Command string
+			PrePush string `yaml:"pre_push"`
+		}
+	}
+	var listing struct {
+		GateFragments []string `yaml:"gate_fragments"`
+	}
+	if err := yaml.Unmarshal([]byte(registry), &listing); err != nil {
+		return err.Error()
+	}
+	var found []gate
+	for _, name := range listing.GateFragments {
+		text, ok := fragments[name]
+		if !ok {
+			return "specs/ci-gates.v1.yaml lists missing fragment " + name
+		}
+		var fragment struct{ Gates []gate }
+		if err := yaml.Unmarshal([]byte(text), &fragment); err != nil {
+			return err.Error()
+		}
+		for _, g := range fragment.Gates {
+			if g.ID == "openapi-surface" {
+				found = append(found, g)
+			}
+		}
+	}
+	if len(found) != 1 {
+		return "the registry's gate_fragments must load exactly one openapi-surface gate"
+	}
+	g := found[0]
+	if !g.Blocking || g.Local.Command != "bash scripts/verify-openapi.sh" || g.Local.PrePush != "floor" {
+		return "openapi-surface must be blocking and run bash scripts/verify-openapi.sh in the pre-push floor"
+	}
+	// ci-gates select never runs ci-heavy or manual gates in the local lane,
+	// so either tier would deselect the gate whatever its triggers say.
+	if !slices.Contains([]string{"pre-commit", "pre-push", "pre-pr"}, g.Tier) {
+		return "openapi-surface must use a local tier (pre-commit, pre-push or pre-pr), not " + g.Tier
+	}
+	for _, want := range openAPISurfaceRequiredTriggers {
+		if !slices.Contains(g.Triggers, want) {
+			return "openapi-surface must trigger on " + want
+		}
+	}
+	return ""
+}
+
 func TestGoCoreLinterRejectsDisabledOrMisplacedStep(t *testing.T) {
 	root := repositoryRoot(t)
 	workflow := readRepositoryFile(t, root, ".github/workflows/test.yml")
@@ -97,5 +189,71 @@ func TestGoCoreLinterRejectsDisabledCaller(t *testing.T) {
 	}
 	if goCoreLinterProblem(mutated, action) == "" {
 		t.Fatal("guard accepted a disabled composite caller")
+	}
+}
+
+func TestOpenAPISurfaceGateRejectsWeakenedRegistration(t *testing.T) {
+	root := repositoryRoot(t)
+	registry := readRepositoryFile(t, root, "specs/ci-gates.v1.yaml")
+	const name = "ci-gates.d/gates-03.yaml"
+	original := readRepositoryFile(t, root, "specs/"+name)
+	start := strings.Index(original, "  - id: openapi-surface\n")
+	if start < 0 {
+		t.Fatal("openapi-surface gate not found in gates-03.yaml")
+	}
+	end := strings.Index(original[start+1:], "\n  - id: ")
+	if end < 0 {
+		end = len(original) - start - 1
+	}
+	entry := original[start : start+1+end]
+	// Each seed rewrites only the openapi-surface entry, so an earlier gate's
+	// identical line cannot satisfy it.
+	seed := func(old, replacement string) string {
+		return original[:start] + strings.Replace(entry, old, replacement, 1) + original[start+len(entry):]
+	}
+	with := func(text string) map[string]string { return map[string]string{name: text} }
+	only := "gate_fragments:\n  - " + name + "\n"
+	if problem := openAPISurfaceGateProblem(only, with(original)); problem != "" {
+		t.Fatalf("real fragment rejected: %s", problem)
+	}
+	for _, trigger := range openAPISurfaceRequiredTriggers {
+		if !strings.Contains(entry, "      - \""+trigger+"\"\n") {
+			t.Fatalf("seed anchor for trigger %s not found", trigger)
+		}
+	}
+	for label, mutated := range map[string]string{
+		"not blocking":        seed("    blocking: true\n", "    blocking: false\n"),
+		"wrong command":       seed(`command: "bash scripts/verify-openapi.sh"`, `command: "true"`),
+		"not in floor":        seed("      pre_push: floor\n", "      pre_push: pre-pr\n"),
+		"missing gate":        seed("  - id: openapi-surface\n", "  - id: openapi-surface-renamed\n"),
+		"no query trigger":    seed("      - \"go/internal/query/**\"\n", ""),
+		"no mcp trigger":      seed("      - \"go/internal/mcp/**\"\n", ""),
+		"no serviceintelhttp": seed("      - \"go/internal/serviceintelhttp/**\"\n", ""),
+		"ci-heavy tier":       seed("    tier: pre-pr\n", "    tier: ci-heavy\n"),
+		"manual tier":         seed("    tier: pre-pr\n", "    tier: manual\n"),
+	} {
+		t.Run(label, func(t *testing.T) {
+			if mutated == original {
+				t.Fatal("seed did not alter the real registry fragment")
+			}
+			if openAPISurfaceGateProblem(only, with(mutated)) == "" {
+				t.Fatal("guard accepted a weakened openapi-surface registration")
+			}
+		})
+	}
+	// The real registry must list the fragment; dropping it hides the gate.
+	if !strings.Contains(registry, "\n  - "+name+"\n") {
+		t.Fatal("seed anchor: specs/ci-gates.v1.yaml does not list " + name)
+	}
+	unlisted := strings.Replace(registry, "\n  - "+name+"\n", "\n", 1)
+	if openAPISurfaceGateProblem(unlisted, with(original)) == "" {
+		t.Fatal("guard accepted a registry that no longer lists the openapi-surface fragment")
+	}
+	if openAPISurfaceGateProblem("gate_fragments:\n  - a.yaml\n  - b.yaml\n",
+		map[string]string{"a.yaml": original, "b.yaml": original}) == "" {
+		t.Fatal("guard accepted a duplicate openapi-surface gate")
+	}
+	if openAPISurfaceGateProblem("gate_fragments:\n  - gone.yaml\n", with(original)) == "" {
+		t.Fatal("guard accepted a registry that lists a missing fragment")
 	}
 }

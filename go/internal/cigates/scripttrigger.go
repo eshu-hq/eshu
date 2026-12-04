@@ -33,9 +33,9 @@ var pythonImportRE = regexp.MustCompile(`(?m)^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[
 // them sources is not itself among those paths, a PR that changes only that
 // file selects nothing: the local lane prints "SKIPPED <gate> — no trigger
 // matched changed paths" and the first run of the edited script happens in
-// CI. That is the shape AGENTS.md's Verification Defaults rules out ("CI
-// stays authoritative, but MUST NOT be the first place a credential-free
-// failure appears").
+// CI. That is the shape this check rules out: CI stays
+// authoritative, but must not be the first place a credential-free failure
+// appears.
 //
 // This check has several narrowings, some intentional and some accidental —
 // see each item below for which. The list is not a closed count either way;

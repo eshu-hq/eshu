@@ -69,8 +69,8 @@ func (r *RetryingExecutor) Execute(ctx context.Context, stmt Statement) error {
 // same identity surface backend races as non-retryable projection failures
 // even though re-executing the group is safe by construction. Worker-knob
 // serialization (e.g. ESHU_PROJECTION_WORKERS=1) is not an acceptable
-// mitigation per the project rule "Serialization Is Not A Fix" — the design
-// must absorb the race here.
+// mitigation under the root AGENTS.md rule against serializing work to mask a
+// race — the design must absorb the race here.
 //
 // Driver-level session.ExecuteWrite retries handle Neo.TransientError.*
 // codes. If the driver returns TransactionExecutionLimit after exhausting its

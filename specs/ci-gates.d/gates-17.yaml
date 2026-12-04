@@ -107,11 +107,16 @@ gates:
       - "scripts/verify-agent-doc-refs.py"
       - "scripts/test-verify-agent-doc-refs.py"
       - "specs/agent-doc-refs-baseline.tsv"
+      - "specs/ci-gates.d/gates-17.yaml"
+      - ".pre-commit-config.yaml"
       - "scripts/dev/require-named-branch.sh"
       - "scripts/dev/test-require-named-branch.sh"
     self_test_triggers:
       - "scripts/verify-agent-doc-refs.py"
       - "scripts/test-verify-agent-doc-refs.py"
+      # The self-test reads this registry entry and the pre-commit hook entry.
+      - "specs/ci-gates.d/gates-17.yaml"
+      - ".pre-commit-config.yaml"
       - "scripts/dev/require-named-branch.sh"
       - "scripts/dev/test-require-named-branch.sh"
     local:

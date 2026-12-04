@@ -17,7 +17,7 @@ import (
 // synthetic fixture — every image ref uses the same repository, and every
 // source manifest uses the same repository, so the join keys align.
 //
-// This is a THEORY-PROOF shim per AGENTS.md "Prove-The-Theory-First" — run it
+// This is a THEORY-PROOF shim (prove a theory before building on it) — run it
 // with:
 //
 //	cd go && go test ./internal/reducer -run TestDigestJoinCardinalityShim -v -count=1

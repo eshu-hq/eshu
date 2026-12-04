@@ -141,7 +141,7 @@ func TestBootstrapCanonicalGateBoundsConcurrentEntityFanOut(t *testing.T) {
 			probe.unblock()
 			<-done
 			t.Fatalf("peak concurrency = %d, never reached ceiling %d within deadline "+
-				"(gate is over-serializing the fan-out, a \"Serialization Is Not A Fix\" regression)",
+				"(gate is over-serializing the fan-out, which the root AGENTS.md rule against serializing work forbids)",
 				probe.peakConcurrency(), maxInFlight)
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -237,7 +237,7 @@ func TestBootstrapCanonicalGateTerminatesUnderMixedFanOutPressure(t *testing.T) 
 	// a 20ms hold per call, 6 concurrent callers reliably contend for the 3
 	// permits, so peak staying below 3 would mean the gate over-serialized
 	// the fan-out instead of allowing the configured concurrency budget (the
-	// same "Serialization Is Not A Fix" failure mode a peak<=maxInFlight-only
+	// same over-serialization failure mode a peak<=maxInFlight-only
 	// assertion would miss), while peak above 3 would mean the bound itself
 	// was breached under mixed success/failure pressure.
 	if peak := probe.peakConcurrency(); peak != maxInFlight {

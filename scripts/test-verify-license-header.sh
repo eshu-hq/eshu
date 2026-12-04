@@ -264,8 +264,8 @@ sb_expected="$(printf '// SPDX-License-Identifier: MIT\n// Copyright (c) 2025-20
 assert_file_eq "scenario 12" "${sb_got}" "${sb_expected}"
 printf '  scenario 12 ok (generator strips stale block, preserves //go:build)\n'
 
-# 13. The scripts use rg --files for discovery (AGENTS.md mandates rg,
-# forbids find). Verified by ensuring both scripts run on this temp
+# 13. The scripts use rg --files for discovery (the repo uses rg,
+# not find). Verified by ensuring both scripts run on this temp
 # repo successfully -- if rg were missing the verifier would not find
 # the file and exit non-zero on a missing header scenario.
 rg_only_repo="$(mktemp -d "${tmp_root}/s13.XXXXXX")"

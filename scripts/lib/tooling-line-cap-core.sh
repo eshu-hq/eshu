@@ -8,7 +8,7 @@
 #
 # Why a separate checker: the Go cap is the golangci-lint filelength plugin and
 # the Markdown cap covers go/ and docs/. Nothing walked scripts/, so a script
-# or Python module past the AGENTS.md 500-line rule failed no gate.
+# or Python module past the 500-line file cap failed no gate.
 #
 # Sourced by scripts/verify-tooling-line-cap.sh; not meant to be run directly.
 #
@@ -26,7 +26,7 @@ TOOLING_LINE_CAP_TSV="${TOOLING_LINE_CAP_TSV:-$(cd "$(dirname "${BASH_SOURCE[0]}
 # slcap_skip_path is true (exit 0) when the repo-relative path is NOT governed:
 # anything outside scripts/ and anything under a vendor, testdata, generated or
 # hidden path segment. Every other tracked file under scripts/ is governed,
-# whatever its extension, because the AGENTS.md rule is about files.
+# whatever its extension, because the cap is about files.
 slcap_skip_path() {
 	local path="$1" seg
 	case "${path}" in

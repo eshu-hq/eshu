@@ -292,4 +292,4 @@ func newTestVulnScanRepoCommand(t *testing.T) *cobra.Command {
 }
 
 // Scoped/broad/perf tests live in vuln_scan_scope_test.go so each file stays
-// under the 500-line cap mandated by AGENTS.md.
+// under the repo's 500-line file cap.

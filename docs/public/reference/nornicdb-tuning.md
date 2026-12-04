@@ -290,8 +290,8 @@ backend safety net (`RetryingExecutor` + `WrapRetryableNeo4jError`) so a
 recoverable timeout requeues instead of dead-lettering, and add producer
 backpressure so a slow backend slows new admission before the retrying bucket
 exhausts its attempt budget. Lowering worker counts is explicitly rejected as a
-fix: it hides the contention rather than absorbing it, and the project rule
-"Serialization Is Not A Fix" applies.
+fix: it hides the contention rather than absorbing it, which the root
+`AGENTS.md` rule against serializing work to mask a race forbids.
 
 ## Content-Store Tuning
 

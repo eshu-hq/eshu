@@ -35,7 +35,8 @@ var commonDBTReferenceTokens = []string{"id", "customer_id", "created_at", "upda
 // column/alias names reused across many expressions in a real dbt project);
 // the UniqueTokensPerCall sub-benchmarks are the honest worst case for the
 // cache (every token is novel, so every call is a cache miss) reported for
-// transparency per the repo's Evidence Rules.
+// transparency, since the root AGENTS.md says to state a performance claim
+// only with the observation behind it.
 func BenchmarkReplaceReferenceTokensRegexHoist(b *testing.B) {
 	expression := "coalesce(id, customer_id) + created_at - updated_at + a.total"
 

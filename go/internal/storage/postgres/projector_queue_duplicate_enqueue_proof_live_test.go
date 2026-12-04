@@ -109,7 +109,7 @@ func TestProjectorEnqueueCollapsesConcurrentDuplicateWorkItems(t *testing.T) {
 // enqueues of DISJOINT scope generations both land. A "fix" that serialized
 // all projector enqueues (single-threaded drain) would still pass the
 // collapse proof above, so this companion guards the partition-by-work-item
-// design (AGENTS.md Serialization Is Not A Fix).
+// design (the root AGENTS.md rule against serializing work to mask a race).
 func TestProjectorEnqueueAdmitsDisjointGenerationsConcurrently(t *testing.T) {
 	dsn := reducerDomainFairnessDSN()
 	if dsn == "" {

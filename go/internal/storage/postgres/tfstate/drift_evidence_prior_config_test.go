@@ -287,7 +287,7 @@ func TestPostgresDriftEvidenceLoaderPriorConfigConfidenceThreadedOntoRemovedFrom
 // TestCollectPriorConfigAddressesFirstWriteWinsDependsOnCallOrder,
 // TestPostgresDriftEvidenceLoaderPrefersMostRecentPriorGenerationConfidenceOnConflict)
 // live in drift_evidence_prior_config_ordering_test.go, split out to
-// stay under the AGENTS.md 500-line cap.
+// stay under the repo's 500-line cap.
 
 func TestRecordModuleRenameIfPrefixChangedRecordsOncePerPath(t *testing.T) {
 	t.Parallel()

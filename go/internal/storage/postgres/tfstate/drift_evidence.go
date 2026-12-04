@@ -492,5 +492,5 @@ func (l PostgresDriftEvidenceLoader) logPriorConfigWalk(
 
 // hasStateOnlyAddress, mergeDriftRows, decodeJSONArray, and CoerceJSONString
 // were hoisted to drift_evidence_helpers.go (issue #169) to keep this
-// loader file under the AGENTS.md 500-line cap after the module-aware-join
+// loader file under the repo's 500-line cap after the module-aware-join
 // extension.

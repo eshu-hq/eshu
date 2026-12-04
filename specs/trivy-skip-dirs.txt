@@ -5,7 +5,7 @@
 # sourcing that helper and calling the function it defines, not by reading
 # this file directly, so both sides always skip the same set -- see
 # go/internal/cigates/trivyskipdirs.go for the check that keeps them wired
-# to it (specs/README.md, AGENTS.md).
+# to it (specs/README.md).
 #
 # One directory per line, relative to the repository root. A line whose
 # first non-whitespace character is '#' is a WHOLE-LINE comment (leading

@@ -31,7 +31,7 @@ import (
 // that's safe to act on (see drift_evidence_pairing_cardinality_test.go's
 // TestPairSpuriousModuleMismatches* tests for the count>1 vs count=1
 // distinction; those live in a sibling file to keep this one under the
-// AGENTS.md 500-line cap).
+// 500-line file cap).
 func TestResourceAddressKeyStripsModulePrefixes(t *testing.T) {
 	t.Parallel()
 

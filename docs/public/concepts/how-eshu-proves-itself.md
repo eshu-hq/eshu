@@ -12,7 +12,7 @@ landing: false
 Eshu's own rule for itself is blunt: a wrong graph is a product failure, a slow
 correct answer is fixable, and a correct fast answer that breaks under
 concurrent load is not done. That order — accuracy, then performance, then
-concurrency — is the repo's life motto, and it is not a slogan. Every proof
+concurrency — is the repo's first rule, and it is not a slogan. Every proof
 system described here exists to check one of those three, in that order, before
 a change ships.
 

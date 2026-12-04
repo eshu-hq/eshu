@@ -160,7 +160,7 @@ func TestBackpressureExecutorBoundsConcurrentWrites(t *testing.T) {
 	// Peak must reach exactly maxInFlight, not just stay at or under it: with
 	// 24 blocked callers racing for 3 permits, a peak below the ceiling would
 	// mean the executor accidentally serialized writes below its configured
-	// concurrency budget, a "Serialization Is Not A Fix" regression that a
+	// concurrency budget, an over-serialization regression that a
 	// peak<=maxInFlight-only assertion would silently pass.
 	if peak := probe.peakConcurrency(); peak != maxInFlight {
 		t.Fatalf("peak concurrent inner writes = %d, want exactly %d (bound breached or writes were serialized below the ceiling)", peak, maxInFlight)

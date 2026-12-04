@@ -24,8 +24,8 @@ import (
 // read account_id with payloadString, which returns "" for the absent key, and
 // cloudjoin.CloudResourceUID("", region, type, id) yielded a wrong-but-plausible identity;
 // the relationship then resolved against that empty-account node and the handler
-// wrote an edge to it — the silent wrong graph truth the Life Motto ranks as the
-// worst failure.
+// wrote an edge to it — the silent wrong graph truth the root AGENTS.md
+// accuracy-first rule forbids.
 //
 // After the migration the join index decodes each aws_resource fact through
 // factschema.DecodeAWSResource; the malformed fact yields a classified

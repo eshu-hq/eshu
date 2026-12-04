@@ -172,8 +172,8 @@ func TestFactSchemaWireKindCasesCoverSemanticFacts(t *testing.T) {
 // batch extractor routes decode errors through. It is the linchpin of the
 // per-fact isolation design: get this classifier wrong and either a malformed
 // fact aborts the whole intent (regression) or a transient/graph/projection
-// error is silently swallowed as a quarantine (the "swallow failures" sin the
-// Life Motto forbids). The two branches must stay exactly as asserted here.
+// error is silently swallowed as a quarantine (the swallowed-error failure the
+// root AGENTS.md accuracy-first rule forbids). The two branches must stay exactly as asserted here.
 func TestPartitionDecodeFailures(t *testing.T) {
 	t.Parallel()
 
