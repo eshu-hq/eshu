@@ -38,21 +38,23 @@ func checkReadinessPostgresTmpfs(options string) string {
 	} else {
 		rest = ""
 	}
+	var values []string
 	for _, option := range strings.Split(rest, ",") {
-		value, ok := strings.CutPrefix(option, "size=")
-		if !ok {
-			continue
+		if value, ok := strings.CutPrefix(option, "size="); ok {
+			values = append(values, value)
 		}
-		size, ok := parseTmpfsSize(value)
-		if !ok {
-			return "postgres shard tmpfs size " + strconv.Quote(value) + " is not a byte count with an optional k, m, or g suffix"
-		}
-		if size < readinessPostgresTmpfsFloorBytes {
-			return "postgres shard tmpfs size " + value + " is below the measured floor of 6g: the 1M-row seed fills it and the server stops"
-		}
-		return ""
 	}
-	return "postgres shard tmpfs must set an explicit size"
+	if len(values) != 1 {
+		return "postgres shard tmpfs must set an explicit size exactly once"
+	}
+	size, ok := parseTmpfsSize(values[0])
+	if !ok {
+		return "postgres shard tmpfs size " + strconv.Quote(values[0]) + " is not a byte count with an optional k, m, or g suffix"
+	}
+	if size < readinessPostgresTmpfsFloorBytes {
+		return "postgres shard tmpfs size " + values[0] + " is below the measured floor of 6g: the 1M-row seed fills it and the server stops"
+	}
+	return ""
 }
 
 // parseTmpfsSize reads a tmpfs size= value: a byte count with an optional
@@ -92,6 +94,7 @@ func TestReadinessPostgresTmpfsCheckCatchesPlantedSizes(t *testing.T) {
 		{"--tmpfs /var/lib/postgresql:rw,size=6143m", false},
 		{"--tmpfs /var/lib/postgresql:rw\n--shm-size=512m", false},
 		{"--tmpfs /var/lib/postgresql:rw,size=50%", false},
+		{"--tmpfs /var/lib/postgresql:rw,size=8g,size=2g", false},
 		{"--shm-size=512m", false},
 		{"--tmpfs /var/lib/postgresql:rw,size=8g\n--tmpfs /var/lib/postgresql:rw,size=8g", false},
 		{"--tmpfs /var/lib/postgresql:rw,size=6g", true},
