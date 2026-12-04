@@ -41,7 +41,7 @@ jobs:
   coverage-report:
     name: Generate Go code coverage report
     # Advisory report only — it does not gate correctness (see the header). The
-    # ~15-18m full-coverage run is intentionally OFF the PR path: it runs on the
+    # ~34m full-coverage run (45m job limit) is intentionally OFF the PR path: it runs on the
     # nightly schedule and manual dispatch, checks the whole-module floor, and
     # only UPLOADS artifacts: the workflow holds `contents: read`, runs no git
     # write, and redirects the generator to the workspace root via
@@ -62,6 +62,16 @@ jobs:
           # cache: false: setup-go would store the build cache a second time
           # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
           cache: false
+      # Repointed contract tests (for example internal/deploy and
+      # internal/runtime) read deploy assets from the pinned eshu-deploy
+      # checkout and fail closed without ESHU_DEPLOY_CHECKOUT (#8871). Keep
+      # the ref equal to test.yml's; go/internal/cigates checks it.
+      - name: Check out eshu-deploy at the pinned extraction commit
+        uses: actions/checkout@v5
+        with:
+          repository: eshu-hq/eshu-deploy
+          ref: b19f95483b804647f39cef38540a04c176a45d55
+          path: eshu-deploy
       # Pre-warm Go modules with retries so a dropped proxy stream fails
       # HERE, named for what it is, instead of surfacing as a coverage
       # regression that never ran a test -- this is the exact failure #6615
@@ -81,6 +91,7 @@ jobs:
           ESHU_CODE_COVERAGE_PROFILE_OUT: ${{ github.workspace }}/go-code-coverage.out
           ESHU_CODE_COVERAGE_REPORT_OUT: code-coverage.md
           ESHU_CODE_COVERAGE_SHIELD_OUT: code-coverage-shield.json
+          ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy
         run: bash scripts/generate-code-coverage-report.sh
       # Rising whole-module floor plus the published package ranking (#10983,
       # part of #9315). Fails the scheduled run when the module drops below
