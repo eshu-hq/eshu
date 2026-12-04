@@ -157,3 +157,23 @@ func TestUncertainLockSessionNeverReturnsToThePoolLive(t *testing.T) {
 		t.Fatalf("the next connection is backend %d, the uncertain lock session; it must be discarded", after)
 	}
 }
+
+// TestBulkLoadLockReleaseDuringKeepAliveLive proves against real pgx/v5/stdlib
+// and Postgres that releasing a BulkLoadLock while keep-alive ticks are firing
+// never cancels an in-flight SELECT 1 and poisons the pinned connection with
+// driver.ErrBadConn.
+func TestBulkLoadLockReleaseDuringKeepAliveLive(t *testing.T) {
+	f := newRepairFixture(t)
+	pool := stdlib.OpenDB(*f.config)
+	t.Cleanup(func() { _ = pool.Close() })
+	for i := range 50 {
+		lock, err := AcquireBulkLoadLock(f.ctx, pool, LockOptions{KeepAliveInterval: time.Millisecond})
+		if err != nil {
+			t.Fatalf("iter %d AcquireBulkLoadLock: %v", i, err)
+		}
+		time.Sleep(time.Duration(1+(i%3)) * time.Millisecond)
+		if err := lock.Release(f.ctx); err != nil {
+			t.Fatalf("iter %d Release during active keep-alive: %v", i, err)
+		}
+	}
+}
