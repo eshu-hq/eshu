@@ -19,7 +19,8 @@ import (
 // other workflows in step, including those only a schedule runs. The ci-gate
 // registry mirror runs this package on any .github/workflows change, which the
 // test also asserts. It requires the coverage generator step to export
-// ESHU_DEPLOY_CHECKOUT.
+// ESHU_DEPLOY_CHECKOUT in a job that itself checks eshu-deploy out, because
+// each job has its own workspace.
 func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 	t.Parallel()
 
@@ -43,7 +44,7 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 	}) {
 		t.Error("gate ci-gate-registry no longer triggers on .github/workflows/**; this test would not run")
 	}
-	generatorSteps := 0
+	var generatorJobs []string
 	type checkout struct{ workflow, job, ref, path string }
 	var checkouts []checkout
 	for _, file := range files {
@@ -66,7 +67,7 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 		for job, definition := range workflow.Jobs {
 			for _, step := range definition.Steps {
 				if filepath.Base(file) == "code-coverage-report.yml" && strings.Contains(step.Run, "scripts/generate-code-coverage-report.sh") {
-					generatorSteps++
+					generatorJobs = append(generatorJobs, job)
 					if got := step.Env["ESHU_DEPLOY_CHECKOUT"]; got != "${{ github.workspace }}/eshu-deploy" {
 						t.Errorf("code-coverage-report.yml job %s generator step sets ESHU_DEPLOY_CHECKOUT=%q, want the eshu-deploy checkout", job, got)
 					}
@@ -81,8 +82,13 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 		}
 	}
 
-	if generatorSteps == 0 {
+	if len(generatorJobs) == 0 {
 		t.Error("code-coverage-report.yml has no coverage generator step")
+	}
+	for _, job := range generatorJobs {
+		if !slices.ContainsFunc(checkouts, func(c checkout) bool { return c.workflow == "code-coverage-report.yml" && c.job == job }) {
+			t.Errorf("code-coverage-report.yml job %s runs the generator without its own eshu-deploy checkout", job)
+		}
 	}
 	pins := map[string]bool{}
 	present := map[string]bool{}
