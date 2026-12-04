@@ -369,11 +369,6 @@ tests:
     class: postgres_ci
     reason: "#8875 disposable PostgreSQL 18 proof, on the migrated schema in a private schema, that the grouped epoch-probe reformulation returns the same whole epoch triple (count, max observed_at, active fingerprint) as an independent Go oracle over shaped fixtures: empty set, multi-row groups, tombstones, superseded generations, non-identity kinds, delimiter-hostile scope:generation pairs, and identity-empty activation"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/identity_epoch_scope_gen_index_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#12031 disposable PostgreSQL 18 proof, on the migrated schema in a private schema, that fact_records_identity_epoch_scope_gen_idx coexists with fact_records_identity_epoch_idx_v2 without rebuild on replay, drives probeIdentityEpochQuery and listContainerIdentityReopenCandidatesQuery onto an Index Only Scan with zero heap fetches and zero superseded rows filtered on a 500-scope 55k-identity-row fixture, and returns a byte-identical triple (EXCEPT ALL 0/0) to the pre-#12031 IN/OR FALSE probe"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/identity_page_plan_live_test.go
     tag: ~
     class: postgres_ci

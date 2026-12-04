@@ -3,16 +3,35 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12031 disposable PostgreSQL 18 proof, on the migrated schema in a private schema, that fact_records_identity_epoch_scope_gen_idx coexists with fact_records_identity_epoch_idx_v2 without rebuild on replay, drives probeIdentityEpochQuery and listContainerIdentityReopenCandidatesQuery onto an Index Only Scan with zero heap fetches and zero superseded rows filtered on a 500-scope 55k-identity-row fixture, and returns a byte-identical triple (EXCEPT ALL 0/0) to the pre-#12031 IN/OR FALSE probe
-//eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_IDENTITY_EPOCH_PROOF_DISPOSABLE ESHU_IDENTITY_EPOCH_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
-
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
 	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
+
+func openIdentityEpochScopeGenProofDB(t *testing.T) (*sql.DB, context.Context) {
+	t.Helper()
+	dsn := reducerDomainFairnessDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the #12031 identity-epoch index live proof")
+	}
+	optIn := reducerFairnessProofOptIn(t, dsn)
+	adminDSN, err := postgresproof.WithDatabase(dsn, "postgres")
+	if err != nil {
+		t.Fatalf("retarget identity-epoch proof DSN: %v", err)
+	}
+	template := postgresproof.OpenBootstrapTemplate(t, adminDSN, optIn, 5*time.Minute,
+		postgresproof.FlavourPublicBootstrap,
+		func(ctx context.Context, database *sql.DB) error {
+			return ApplyBootstrap(ctx, SQLDB{DB: database})
+		})
+	ctx, db := postgresproof.OpenBootstrapTemplateClone(t, adminDSN, optIn, 5*time.Minute, template)
+	return db, ctx
+}
 
 type identityEpochProbePlanSummary struct {
 	raw                 string
@@ -125,7 +144,7 @@ FROM (
 //  3. probeIdentityEpochQuery matches the pre-#12031 IN/OR FALSE query with
 //     EXCEPT ALL = 0/0.
 func TestIdentityEpochScopeGenIndexPlanAndEquivalenceLive(t *testing.T) {
-	sqlDB, ctx := openIdentityEpochProofSchema(t)
+	sqlDB, ctx := openIdentityEpochScopeGenProofDB(t)
 
 	requiredIndexes := []string{
 		"fact_records_identity_epoch_scope_gen_idx",
