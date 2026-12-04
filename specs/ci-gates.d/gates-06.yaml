@@ -150,3 +150,30 @@ gates:
       - node
     ci_only_reason: ""
     hook_id: console-e2e
+
+  - id: console-verify-harness
+    name: Console feature map and verification CLI (real browser)
+    category: frontend
+    layer: unit
+    purpose: "Opens every feature-map entry in Chromium against the mock API and proves the verification CLI fails on console errors, page errors, and HTTP 5xx."
+    tier: pre-push
+    blocking: true
+    triggers:
+      - "apps/console/**"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "specs/console-feature-map.v1.yaml"
+      - "scripts/console-verify.mjs"
+      - "scripts/console-verify.test.mjs"
+      - "scripts/console-verify.harness.mjs"
+      - "scripts/lib/console-verify-*.mjs"
+    local:
+      command: "npm run console:verify:test"
+      test_command: ""
+    ci:
+      workflow: frontend.yml
+      job: "Console (apps/console)"
+    requirements:
+      - node
+    ci_only_reason: ""

@@ -91,11 +91,12 @@ results are derived from the inputs rather than written by hand. See
 - `agent-doc-refs` (blocking): Fails when a tracked AGENTS.md cites a repo path or a Go test name that does not exist; findings that predate the gate sit in a derived burn-down ledger.
 - `agent-text-regrowth` (blocking): Fails when any AGENTS.md below the repository root or a docs/internal agent-process page is tracked after the 2026-12 removal.
 
-### Unit: Does the code do what its tests say? (6 gates)
+### Unit: Does the code do what its tests say? (7 gates)
 
 - `mcp-test-suite` (blocking): Runs every test under the MCP server packages so a broken tool handler or envelope fails before merge.
 - `race-graph-writes` (blocking): Runs the graph-write code paths (ingester, projector, reducer, storage) under Go's race detector.
 - `console-e2e` (blocking): Runs the admin console's mocked end-to-end test suite to verify UI flows without hitting real backends.
+- `console-verify-harness` (blocking): Opens every feature-map entry in Chromium against the mock API and proves the verification CLI fails on console errors, page errors, and HTTP 5xx.
 - `frontend-site` (blocking): Typechecks, unit-tests, and builds the marketing site to catch build-breaking regressions.
 - `frontend-console-checks` (blocking): Typechecks, unit-tests, and builds the admin console, including its JS bundle-size budget checks.
 - `go-test-race` (blocking): Runs the replay and scheduling test packages under Go's race detector to catch data races.
@@ -257,8 +258,9 @@ results are derived from the inputs rather than written by hand. See
 | `docs-only-ci-skip` | Docs-only CI skip wiring (#5818 regression guard) | hygiene | pre-pr | true | `bash scripts/verify-docs-only-ci-skip.sh`<br>then self-test: `bash scripts/test-verify-docs-only-ci-skip.sh && bash scripts/test-verify-docs-only-ci-skip-docs-set.sh && python3 scripts/ci/test-go-core-filter-superset.py` | test.yml / docs-helm-hygiene | 18 path(s): .github/workflows/build.yml, .github/workflows/test.yml, .github/leaf-go-core-filter.yml, … |
 | `frontend-format-changed` | Verify Frontend Format (changed) | frontend | pre-push | false | `bash scripts/verify-frontend-format-changed.sh`<br>then self-test: `bash scripts/test-verify-frontend-format-changed.sh` | frontend.yml / Prettier format check (issue #3763) | 13 path(s): src/**, apps/console/**, index.html, … |
 | `console-e2e` | Console e2e (mocked) | frontend | pre-push | true | `bash scripts/dev/precommit-console.sh e2e`<br>then self-test: `bash scripts/test-precommit-console.sh` | frontend.yml / Console (apps/console) | 4 path(s): apps/console/**, src/**, scripts/dev/precommit-console.sh, … |
-| `frontend-site` | Marketing site typecheck/test/build (root Vite) | frontend | pre-push | true | `npm run typecheck && npm test && npm run build` | frontend.yml / Marketing site (root Vite) | 13 path(s): src/**, index.html, package.json, … |
-| `frontend-console-checks` | Console typecheck/test/build (apps/console) | frontend | pre-push | true | `bash scripts/test-run-console-live-e2e.sh && bash scripts/test-run-console-retained-e2e.sh && npm run console:typecheck && npm run console:test && npm run console:build` | frontend.yml / Console (apps/console) | 16 path(s): apps/console/**, src/**, scripts/run-console-live-e2e.sh, … |
+| `console-verify-harness` | Console feature map and verification CLI (real browser) | frontend | pre-push | true | `npm run console:verify:test` | frontend.yml / Console (apps/console) | 9 path(s): apps/console/**, src/**, package.json, … |
+| `frontend-site` | Marketing site typecheck/test/build (root Vite) | frontend | pre-push | true | `npm run typecheck && npm test && npm run build` | frontend.yml / Marketing site (root Vite) | 16 path(s): src/**, index.html, package.json, … |
+| `frontend-console-checks` | Console typecheck/test/build (apps/console) | frontend | pre-push | true | `bash scripts/test-run-console-live-e2e.sh && bash scripts/test-run-console-retained-e2e.sh && npm run console:typecheck && npm run console:test && npm run console:build` | frontend.yml / Console (apps/console) | 17 path(s): apps/console/**, src/**, scripts/run-console-live-e2e.sh, … |
 | `console-a11y` | Console a11y audit (axe-core, critical+serious block) | frontend | pre-push | true | `npm run console:a11y` | frontend.yml / Console a11y audit (axe-core) | 1 path(s): apps/console/** |
 | `frontend-eslint` | ESLint flat config (src + apps/console/src) | frontend | pre-push | true | `bash scripts/verify-eslint-config.sh`<br>then self-test: `bash scripts/test-eslint-config.sh` | frontend.yml / ESLint flat config (issue #3763) | 7 path(s): src/**, apps/console/src/**, eslint.config.js, … |
 | `npm-audit` | npm audit (fail on high/critical) | frontend | pre-push | true | `bash scripts/verify-npm-audit-exceptions.sh && bash scripts/verify-npm-audit-exceptions.sh apps/console`<br>then self-test: `bash scripts/test-verify-npm-audit-exceptions.sh` | frontend.yml / npm audit (fail on high/critical) | 7 path(s): package.json, package-lock.json, apps/console/package.json, … |

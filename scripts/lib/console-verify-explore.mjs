@@ -1,0 +1,96 @@
+// Seeded property/exploratory traversal over the Console feature map. Pure with
+// respect to the browser: it drives whatever session it is handed.
+//
+// Phase 1 opens every feature and runs its mapped interactions in order; a
+// missing target there means the map has drifted and fails the run. Phase 2 is
+// a random walk (open, interaction, back, forward) where an interaction whose
+// target is not on the current page is skipped. The runtime invariants are
+// checked after every transition.
+
+const TRACE_LINES = 25;
+const WALK_MOVES = ["open", "open", "interact", "interact", "interact", "interact", "interact"];
+const HISTORY_MOVES = ["back", "forward"];
+
+/** mulberry32: a small deterministic PRNG so a seed replays a traversal. */
+export function createRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function pick(random, items) {
+  return items[Math.floor(random() * items.length)];
+}
+
+function shuffled(random, items) {
+  const copy = items.slice();
+  for (let at = copy.length - 1; at > 0; at -= 1) {
+    const other = Math.floor(random() * (at + 1));
+    [copy[at], copy[other]] = [copy[other], copy[at]];
+  }
+  return copy;
+}
+
+const describeStep = (step) => `${step.action} ${step.target}`;
+
+export async function explore(driver, features, { seed, steps, log = () => {} }) {
+  const random = createRandom(seed);
+  const trace = [];
+  const summary = { seed, opened: 0, interactions: 0, history: 0, skipped: 0 };
+  let current;
+
+  const transition = async (label, act) => {
+    trace.push(label);
+    log(label);
+    await act();
+    await driver.checkInvariants();
+  };
+  const open = async (feature) => {
+    current = feature;
+    await transition(`open ${feature.id}`, () => driver.open(feature.id));
+    summary.opened += 1;
+  };
+  const interact = async (step) => {
+    await transition(describeStep(step), () => driver.interact(step));
+    summary.interactions += 1;
+  };
+
+  try {
+    for (const feature of shuffled(random, features)) {
+      await open(feature);
+      for (const step of feature.interactions) {
+        if (!(await driver.isActionable(step.target))) {
+          throw new Error(`${feature.id}: ${describeStep(step)} is not actionable`);
+        }
+        await interact(step);
+      }
+    }
+    for (let index = 0; index < steps; index += 1) {
+      // One move in eight walks browser history.
+      const move = random() < 0.125 ? pick(random, HISTORY_MOVES) : pick(random, WALK_MOVES);
+      if (move === "open") {
+        await open(pick(random, features));
+      } else if (move === "interact") {
+        const step = pick(random, current.interactions);
+        if (await driver.isActionable(step.target)) await interact(step);
+        else summary.skipped += 1;
+      } else {
+        await transition(move, () => driver.history(move));
+        summary.history += 1;
+      }
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const recent = trace.slice(-TRACE_LINES).join("\n  ");
+    throw new Error(
+      `${message}\nreplay with: explore --seed ${seed} --steps ${steps}\n` +
+        `last transitions:\n  ${recent}`,
+    );
+  }
+  return summary;
+}

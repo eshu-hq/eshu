@@ -112,6 +112,8 @@ non_gate_workflows:
     reason: "scheduled/manual cassette refresh, not a PR gate"
   - file: postgres-scheduled-live.yml
     reason: "daily/manual PostgreSQL live proof enrollment; scheduled verification, not a PR or merge gate pending repeated cost evidence"
+  - file: console-explore.yml
+    reason: "daily/manual seeded exploratory traversal of the Console feature map against the mock API (#12039); the PR path runs the fixed-seed harness via the console-verify-harness gate in frontend.yml"
   - file: ci-census.yml
     reason: "daily CI cost census telemetry (#8617); reports run counts, cancelled share, and duration percentiles to a job summary, posts no merge-relevant status"
   - file: seed-publish.yml

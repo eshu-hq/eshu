@@ -1,0 +1,60 @@
+name: Console Exploratory Run
+
+# Seeded property/exploratory traversal of every feature in
+# specs/console-feature-map.v1.yaml against the mocked Console (#12039). It
+# asserts zero console errors, zero uncaught page errors, and zero HTTP 5xx
+# across random route, filter, and history transitions. Not a PR gate: the PR
+# path runs the fixed-seed harness (`npm run console:verify:test`) in
+# frontend.yml. A failure prints the seed and step count that replay it.
+
+on:
+  schedule:
+    - cron: '20 6 * * *'
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Traversal seed (default is the run id)
+        required: false
+        type: string
+      steps:
+        description: Random-walk transitions after the full sweep
+        required: false
+        type: string
+        default: '400'
+
+concurrency:
+  group: ci-scheduled-console-explore-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  explore:
+    name: Console exploratory run (mock API)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install dependencies (clean, lockfile-pinned)
+        run: npm ci
+      - name: Install Playwright OS dependencies (retry apt DNS flakes)
+        run: |
+          for i in 1 2 3 4 5; do sudo apt-get update && sudo npx playwright install-deps chromium && break; sleep $((i*15)); [ $i -eq 5 ] && exit 1; done
+      - name: Install Playwright browser
+        run: npx playwright install chromium
+      - name: Explore feature-map routes and filters
+        shell: bash
+        env:
+          EXPLORE_SEED: ${{ inputs.seed || github.run_id }}
+          EXPLORE_STEPS: ${{ inputs.steps || '400' }}
+        run: npm run console:verify -- explore --seed "$EXPLORE_SEED" --steps "$EXPLORE_STEPS"

@@ -134,6 +134,41 @@ npm run --prefix apps/console dev
 The root helper scripts run against the console Vite config while sharing the
 repository lockfile and dependency install.
 
+## Feature Map And Verification CLI
+
+[`specs/console-feature-map.v1.yaml`](../../specs/console-feature-map.v1.yaml)
+lists every route in `src/appRoutePaths.ts`: feature id, entry path, primary
+interactions, DOM and request checks, and capture target. Add or remove the
+entry in the same change as the route; `console:test` fails when they disagree.
+Run these from the repository root after `npx playwright install chromium`:
+
+```bash
+npm run console:verify -- list    # feature ids and entry paths
+npm run console:verify -- open admin click 'role=tab[name="Sign-in policy"]' \
+  snapshot screenshot e2e-artifacts/console-verify/admin.png check-invariants
+npm run console:verify -- session # one command per stdin line, one browser
+npm run console:verify -- explore --seed 7 --steps 400 [--feature admin]
+npm run console:verify:test       # real-browser harness, a blocking CI step
+```
+
+| Command | Effect |
+| --- | --- |
+| `open <feature>` | Load the entry path and check the map's selectors and requests. |
+| `click <selector>`, `fill <selector> <value>`, `select <selector> <value>` | Drive the first match of a Playwright selector. |
+| `snapshot` | Print the accessibility snapshot of the capture target. |
+| `screenshot <path>` | Save a `.png` or `.jpg` of the capture target. |
+| `check-invariants` | Fail on any console error, uncaught page error, or HTTP 5xx seen since the run started. |
+
+Commands on one line share a browser; each run starts its own. A failed step
+exits 1, a usage error exits 2. `explore` opens every feature and runs its
+interactions, then makes `--steps` seeded random moves (open, interaction, back,
+forward), checking after each. It also runs daily in `console-explore.yml`; a
+failure prints the seed that replays it.
+
+The CLI drives only the mocked API (`e2e/mockApi.ts`). It has no real-API option
+and records no trace, so screenshots and snapshots hold fixture data, not bearer
+tokens. A clean run is not proof of live-data behavior; use the live gate below.
+
 ## Live E2E Gate
 
 `npm run console:e2e` drives the PRIVATE/LIVE console against a local Docker

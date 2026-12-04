@@ -27,6 +27,11 @@ gates:
       - "scripts/marketing-review.mjs"
       - "scripts/marketing-review-runtime.mjs"
       - "scripts/marketing-review-runtime.test.mjs"
+      # The same default pattern collects scripts/console-verify.test.mjs, which
+      # imports the CLI and its pure modules.
+      - "scripts/console-verify.mjs"
+      - "scripts/console-verify.test.mjs"
+      - "scripts/lib/console-verify-*.mjs"
       # public/ is Vite's default publicDir (no root/publicDir override), copied
       # verbatim into build.outDir and published by wrangler as the Pages
       # artifact - a direct input to this gate's own `npm run build` (#5798).
@@ -73,6 +78,9 @@ gates:
       - "scripts/console-bundle-budget.d.mts"
       - "scripts/console-bundle-report.mjs"
       - "scripts/console-bundle-report.d.mts"
+      # featureMapParity.test.ts (`console:test`) fails when the map and
+      # APP_ROUTE_PATHS disagree, so a map-only edit must run it (#12039).
+      - "specs/console-feature-map.v1.yaml"
     local:
       command: "bash scripts/test-run-console-live-e2e.sh && bash scripts/test-run-console-retained-e2e.sh && npm run console:typecheck && npm run console:test && npm run console:build"
       test_command: ""

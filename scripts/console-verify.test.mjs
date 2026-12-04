@@ -1,0 +1,222 @@
+// @vitest-environment node
+
+// Browser-free contract tests for the Console verification CLI. They run in the
+// root `npm test` job, which installs no browsers, so nothing here may start
+// Vite or Chromium. The real-browser proof is scripts/console-verify.harness.mjs.
+
+import { EventEmitter } from "node:events";
+import { describe, expect, it } from "vitest";
+
+import { runCli } from "./console-verify.mjs";
+import { parseSteps, tokenizeLine, UsageError } from "./lib/console-verify-commands.mjs";
+import { createRandom, explore } from "./lib/console-verify-explore.mjs";
+import { createInvariantRecorder, redact } from "./lib/console-verify-invariants.mjs";
+
+function sink() {
+  const chunks = [];
+  return { write: (chunk) => chunks.push(chunk), text: () => chunks.join("") };
+}
+
+function request(method, url) {
+  return { method: () => method, url: () => url };
+}
+
+describe("console-verify command parsing", () => {
+  it("splits a chained argv into steps by each command's arity", () => {
+    const argv = ["open", "status", "click", "button", "snapshot", "screenshot", "a.png"];
+
+    expect(parseSteps([...argv, "check-invariants"])).toEqual([
+      { command: "open", args: ["status"] },
+      { command: "click", args: ["button"] },
+      { command: "snapshot", args: [] },
+      { command: "screenshot", args: ["a.png"] },
+      { command: "check-invariants", args: [] },
+    ]);
+  });
+
+  it("rejects unknown commands and missing arguments", () => {
+    expect(() => parseSteps(["opne", "status"])).toThrow(UsageError);
+    expect(() => parseSteps(["open"])).toThrow(/open needs <feature>/);
+    expect(() => parseSteps(["fill", "input"])).toThrow(/fill needs <selector> <value>/);
+  });
+
+  it("keeps quoted selectors together on a session line", () => {
+    expect(tokenizeLine(`click 'role=button[name="Load posture"]'`)).toEqual([
+      "click",
+      'role=button[name="Load posture"]',
+    ]);
+    expect(tokenizeLine(`fill "input[name=q]" "two words"`)).toEqual([
+      "fill",
+      "input[name=q]",
+      "two words",
+    ]);
+    expect(() => tokenizeLine(`click 'open`)).toThrow(/unterminated quote/);
+  });
+
+  it("exits 2 with usage and never starts a browser for a bad command line", async () => {
+    const stdout = sink();
+    const stderr = sink();
+    const startSession = () => {
+      throw new Error("a usage error must not start a session");
+    };
+
+    expect(await runCli(["bogus"], { stdout, stderr, startSession })).toBe(2);
+    expect(await runCli([], { stdout, stderr, startSession })).toBe(2);
+    expect(await runCli(["explore", "--seed", "x"], { stdout, stderr, startSession })).toBe(2);
+    expect(await runCli(["explore", "--nope"], { stdout, stderr, startSession })).toBe(2);
+    expect(stderr.text()).toContain("Usage:");
+  });
+
+  it("closes the session and exits 1 when a step fails, skipping later steps", async () => {
+    const calls = [];
+    const session = {
+      open: async (id) => calls.push(`open ${id}`),
+      click: async () => {
+        throw new Error("no such button");
+      },
+      snapshot: async () => calls.push("snapshot"),
+      close: async () => calls.push("close"),
+    };
+    const stderr = sink();
+
+    const code = await runCli(["open", "status", "click", "nope", "snapshot"], {
+      stdout: sink(),
+      stderr,
+      startSession: async () => session,
+    });
+
+    expect(code).toBe(1);
+    expect(calls).toEqual(["open status", "close"]);
+    expect(stderr.text()).toContain("click: no such button");
+  });
+});
+
+describe("console-verify invariants", () => {
+  it("redacts bearer headers, token values, JWTs, and query strings", () => {
+    const redacted = redact(
+      "Authorization: Bearer abc.def-123 password=hunter2 " +
+        "GET http://127.0.0.1:1/eshu-api/api/v0/x?token=s3cr3t " +
+        "eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl",
+    );
+
+    for (const secret of ["abc.def-123", "hunter2", "s3cr3t", "eyJhbGciOi"]) {
+      expect(redacted).not.toContain(secret);
+    }
+    expect(redacted).toContain("/eshu-api/api/v0/x?[redacted]");
+  });
+
+  it("records console errors, page errors, and HTTP 5xx, and ignores the rest", () => {
+    const page = new EventEmitter();
+    const recorder = createInvariantRecorder();
+    recorder.attach(page);
+    recorder.setFeature("status");
+
+    page.emit("console", { type: () => "warning", text: () => "just a warning" });
+    page.emit("console", { type: () => "error", text: () => "boom Bearer abc123" });
+    page.emit("pageerror", new Error("uncaught"));
+    for (const status of [200, 404, 503]) {
+      page.emit("response", {
+        status: () => status,
+        url: () => "http://127.0.0.1:1/eshu-api/api/v0/x?scope=private",
+        request: () => request("GET", ""),
+      });
+    }
+
+    expect(recorder.violations()).toEqual([
+      { kind: "console-error", feature: "status", detail: "boom Bearer [redacted]" },
+      { kind: "page-error", feature: "status", detail: "uncaught" },
+      { kind: "http-5xx", feature: "status", detail: "503 GET /eshu-api/api/v0/x" },
+    ]);
+  });
+
+  it("does not report settled while a request is still in flight", async () => {
+    const page = new EventEmitter();
+    const recorder = createInvariantRecorder();
+    recorder.attach(page);
+    const pending = request("GET", "http://127.0.0.1:1/slow");
+    page.emit("request", pending);
+
+    expect(await recorder.settle({ quietMs: 10, timeoutMs: 60 })).toBe(false);
+    page.emit("requestfinished", pending);
+    expect(await recorder.settle({ quietMs: 10, timeoutMs: 500 })).toBe(true);
+  });
+});
+
+const fakeFeatures = ["a", "b", "c"].map((id) => ({
+  id,
+  interactions: [
+    { action: "click", target: `#${id}-go`, purpose: "go" },
+    { action: "fill", target: `#${id}-q`, value: "x", purpose: "filter" },
+  ],
+}));
+
+function fakeDriver({ failOnCheck = Infinity, actionable = () => true } = {}) {
+  const calls = [];
+  let checks = 0;
+  return {
+    calls,
+    open: async (id) => calls.push(`open ${id}`),
+    interact: async (step) => calls.push(`${step.action} ${step.target}`),
+    isActionable: async (target) => actionable(target),
+    history: async (direction) => calls.push(direction),
+    checkInvariants: async () => {
+      checks += 1;
+      if (checks >= failOnCheck) throw new Error("seeded violation");
+    },
+  };
+}
+
+describe("console-verify explore", () => {
+  it("replays the same traversal for the same seed and differs across seeds", async () => {
+    const run = async (seed) => {
+      const driver = fakeDriver();
+      await explore(driver, fakeFeatures, { seed, steps: 40 });
+      return driver.calls;
+    };
+
+    expect(await run(7)).toEqual(await run(7));
+    expect(await run(7)).not.toEqual(await run(8));
+    expect(createRandom(1)()).toBe(createRandom(1)());
+  });
+
+  it("opens every feature and runs each interaction in order before walking", async () => {
+    const driver = fakeDriver();
+
+    const summary = await explore(driver, fakeFeatures, { seed: 3, steps: 0 });
+
+    for (const { id } of fakeFeatures) {
+      const at = driver.calls.indexOf(`open ${id}`);
+      expect(driver.calls.slice(at, at + 3)).toEqual([
+        `open ${id}`,
+        `click #${id}-go`,
+        `fill #${id}-q`,
+      ]);
+    }
+    expect(summary).toMatchObject({ seed: 3, opened: 3, interactions: 6, skipped: 0 });
+  });
+
+  it("fails the sweep when a mapped interaction target is not on the page", async () => {
+    const driver = fakeDriver({ actionable: (target) => target !== "#b-q" });
+
+    await expect(explore(driver, fakeFeatures, { seed: 3, steps: 0 })).rejects.toThrow(
+      /b: fill #b-q is not actionable/,
+    );
+  });
+
+  it("walks open, interaction, and history transitions", async () => {
+    const driver = fakeDriver();
+
+    await explore(driver, fakeFeatures, { seed: 11, steps: 200 });
+
+    expect(driver.calls).toContain("back");
+    expect(driver.calls).toContain("forward");
+  });
+
+  it("stops on the first violation and prints the seed and trace to replay it", async () => {
+    const driver = fakeDriver({ failOnCheck: 4 });
+
+    await expect(explore(driver, fakeFeatures, { seed: 99, steps: 50 })).rejects.toThrow(
+      /seeded violation[\s\S]*--seed 99[\s\S]*open /,
+    );
+  });
+});

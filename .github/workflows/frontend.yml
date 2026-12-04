@@ -57,6 +57,11 @@ on:
       - scripts/console-bundle-budget.d.mts
       - scripts/console-bundle-report.mjs
       - scripts/console-bundle-report.d.mts
+      - specs/console-feature-map.v1.yaml
+      - scripts/console-verify.mjs
+      - scripts/console-verify.test.mjs
+      - scripts/console-verify.harness.mjs
+      - scripts/lib/console-verify-*.mjs
       - .pre-commit-config.yaml
       - .github/workflows/frontend.yml
       - scripts/lib/auth_e2e_cli.sh
@@ -188,6 +193,10 @@ jobs:
           key: ${{ steps.playwright-browsers.outputs.cache-primary-key }}
       - name: Run per-page e2e (mocked)
         run: npm run console:e2e:mock
+      # #12039: drives the feature map through scripts/console-verify.mjs in a
+      # real browser, including a seeded failure for each runtime invariant.
+      - name: Verify the Console feature map and CLI
+        run: npm run console:verify:test
   console-a11y:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'console-a11y') }}
     name: Console a11y audit (axe-core)
