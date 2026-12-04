@@ -26,8 +26,8 @@ Judgment the checks cannot make:
   cheapest shim (a throwaway `EXPLAIN ANALYZE`, `PROFILE`, or microbenchmark)
   before you build on it.
 - Runtime changes need operator signals (metrics, spans, or structured logs).
-- Every Go package directory in `go/` has `doc.go` and `README.md`. Read them
-  before you change the package and update them when the contract changes. Give
+- Every Go package directory in `go/` has two files: `doc.go` and `README.md`. Read
+  them before you change the package and update them when the contract changes. Give
   every new or touched exported Go type, function, and method a useful doc
   comment. Keep OpenAPI changes in lockstep with `go/internal/query/openapi/`
   and handler tests. Lint with `cd go && golangci-lint run ./...`.
