@@ -14,8 +14,9 @@ import (
 // The #11185 source guards. Every projector worker in a process shares one
 // lease owner, so a projector claim is identified by its work row and the
 // attempt it took: every fence must name work_item_id, and no writer may lower
-// a projector row's attempt_count. Both guards read the shipped SQL from
-// source, so a new statement is checked without being listed here.
+// a projector row's attempt_count. Both guards read the package's declared SQL
+// constants and variables, so a new declared statement is checked without being
+// listed here. SQL that a function builds is not read.
 
 var (
 	// attemptFencePattern matches an attempt_count equality against a bind
