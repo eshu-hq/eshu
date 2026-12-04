@@ -5,7 +5,7 @@
     {
       "scope_id": "replay:schedule:supply-chain-impact",
       "source_system": "replay",
-      "scope_kind": "supply_chain_impact",
+      "scope_kind": "vulnerability_intelligence",
       "collector_kind": "replay_schedule",
       "partition_key": "replay:schedule:supply-chain-impact",
       "metadata": {

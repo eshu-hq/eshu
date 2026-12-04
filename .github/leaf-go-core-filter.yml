@@ -44,5 +44,5 @@ go_core:
   - 'specs/fact-kind-registry.v1.yaml'
   - 'specs/replay-coverage-manifest.v1.yaml'
   - 'testdata/golden/e2e-20repo-snapshot.json'
-  - 'testdata/cassettes/vulnerabilityintelligence/**'
+  - 'testdata/cassettes/**'
   - 'schema/data-plane/**'
