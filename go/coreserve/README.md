@@ -319,9 +319,10 @@ fact_records index drops with the retention row-count cache
 v0.8.0 adds 44 names (133 in the v0.7.0 tag, 177 here): the ten remaining code `Deps` aliases, one mount forwarder per merged route (cypher, dead-code, divergence, graph, graph-scan, secrets, investigation, relationships, search, language-query), plus `NewCodeContentReader`, `NewCodeContentRelationshipBuilder`, and `NewCodeHybridRankerFromEnv` (part 1, 37 names, 170 here), plus the lazy shared graph handle (`CodeGraph`, `OpenCodeGraph`), the backend constants (`GraphBackendNeo4j`, `GraphBackendNornicDB`), the content-reader manifest (`CodeContentReadGrants`), and its two grant-kind constants (`AdminMutationPrivilegeExecute`, `AdminMutationObjectFunction`) (part 2, 7 names).
 The parent pin moves past `ea84c34ec8` (`v0.0.0-20261202215027-ea84c34ec864`) to the branch commit carrying the `CodeGraph` handle, `ee2db95fe2` (`v0.0.0-20261202222436-ee2db95fe2ec`); the per-file contract lives in `doc.go`, and no tag is cut by a PR (see Versioning). It changes no earlier name or signature.
 
-## v0.8.1 (tag pending)
+## v0.8.1 (tagged)
 
-v0.8.1 adds no names (177 here, same as v0.8.0) and changes no v0.8.0
+`go/coreserve/v0.8.1` is the annotated tag on merge commit `8de5177c20`
+(eshu-hq/eshu#12062). v0.8.1 adds no names (177 here, same as v0.8.0) and changes no v0.8.0
 name or signature: parent re-pin only, but the new pin changes behavior
 (below). The parent pin moves from the
 v0.8.0 branch commit `ee2db95fe2ec` to main commit `6c4ebd579a0a`
