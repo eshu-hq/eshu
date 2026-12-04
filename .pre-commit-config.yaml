@@ -107,7 +107,7 @@ repos:
         pass_filenames: false
 
       - id: agent-text-regrowth
-        name: no scoped AGENTS.md or agent-process pages regrow
+        name: no non-root AGENTS.md or agent-process pages regrow
         entry: scripts/verify-agent-text-regrowth.sh
         language: script
         files: '(^|/)AGENTS\.md$|^docs/internal/(agent-[^/]+|writing-for-agents|claim-evidence-locations|updating-docs)\.md$|^scripts/(verify|test-verify)-agent-text-regrowth\.sh$'

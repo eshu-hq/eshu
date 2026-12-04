@@ -74,6 +74,25 @@ else
   no "agent-canon failed the 500-line AGENTS.md without naming the count"
 fi
 
+# #12036: the root AGENTS.md also has a byte cap. The sizes are literals, not
+# read from the verifier, so a raised cap fails here. One line each, so the
+# line cap cannot be what fires.
+mkdir -p "$tmp/bytes-ok" "$tmp/bytes-over"
+awk 'BEGIN { for (i = 1; i <= 2776; i++) printf "x" }' >"$tmp/bytes-ok/AGENTS.md"
+if ESHU_AGENT_CANON_REPO_ROOT="$tmp/bytes-ok" "$canon" >/dev/null 2>&1; then
+  ok "agent-canon passes a 2776-byte AGENTS.md"
+else
+  no "agent-canon should pass a 2776-byte AGENTS.md"
+fi
+{ cat "$tmp/bytes-ok/AGENTS.md"; printf 'x'; } >"$tmp/bytes-over/AGENTS.md"
+if ESHU_AGENT_CANON_REPO_ROOT="$tmp/bytes-over" "$canon" >"$tmp/bytes-over.out" 2>&1; then
+  no "agent-canon should fail a 2777-byte AGENTS.md"
+elif rg -q 'AGENTS.md has 2777 bytes' "$tmp/bytes-over.out"; then
+  ok "agent-canon fails a 2777-byte AGENTS.md and names the count"
+else
+  no "agent-canon failed the 2777-byte AGENTS.md without naming the count"
+fi
+
 # Exercise the real-root branch, which fixture overrides skip. The role
 # bindings live in the eshu-agent-kit, so the real-root branch resolves the
 # kit from the installed manifest's symlink target and compares the two

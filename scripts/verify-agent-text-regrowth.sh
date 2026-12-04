@@ -7,7 +7,8 @@
 # under docs/internal did not improve outcomes, so they were deleted. This gate
 # keeps them from coming back by accident. It fails when any TRACKED path is:
 #
-#   (a) go/**/AGENTS.md or sdk/**/AGENTS.md (a scoped agent-instruction file);
+#   (a) any file named AGENTS.md below the repository root, in any directory.
+#       The allowlist is empty (#12036);
 #   (b) an agent-process page directly under docs/internal: agent-*.md,
 #       writing-for-agents.md, claim-evidence-locations.md or
 #       updating-docs.md.
@@ -39,7 +40,8 @@ if ! tracked="$(git -C "$repo_root" ls-files)"; then
   exit 2
 fi
 
-scoped_pattern='^(go|sdk)/(.+/)?AGENTS\.md$'
+# git ls-files quotes a path with unusual bytes, hence the optional quote.
+nested_pattern='/AGENTS\.md"?$'
 process_pattern='^docs/internal/(agent-[^/]+\.md|writing-for-agents\.md|claim-evidence-locations\.md|updating-docs\.md)$'
 
 # rg exits 1 for "no match" and 2 or 127 when it could not run. Only 1 is a
@@ -58,14 +60,14 @@ find_hits() {
   fi
   printf '%s' "$out"
 }
-scoped_hits="$(find_hits "$scoped_pattern")" || exit 2
+nested_hits="$(find_hits "$nested_pattern")" || exit 2
 process_hits="$(find_hits "$process_pattern")" || exit 2
 
 status=0
-if [ -n "$scoped_hits" ]; then
+if [ -n "$nested_hits" ]; then
   {
-    printf 'verify-agent-text-regrowth: scoped AGENTS.md is tracked under go/ or sdk/:\n'
-    printf '%s\n' "$scoped_hits" | sed 's/^/  /'
+    printf 'verify-agent-text-regrowth: non-root AGENTS.md is tracked (the allowlist is empty):\n'
+    printf '%s\n' "$nested_hits" | sed 's/^/  /'
     printf '  Put durable package contracts in the package doc.go and README.md; the root\n'
     printf '  AGENTS.md is the only agent canon.\n'
   } >&2
@@ -82,6 +84,6 @@ if [ -n "$process_hits" ]; then
 fi
 
 if [ "$status" -eq 0 ]; then
-  printf 'verify-agent-text-regrowth: no scoped AGENTS.md or agent-process pages are tracked.\n'
+  printf 'verify-agent-text-regrowth: no non-root AGENTS.md or agent-process pages are tracked.\n'
 fi
 exit "$status"

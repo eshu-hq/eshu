@@ -53,7 +53,7 @@ results are derived from the inputs rather than written by hand. See
 - `package-docs` (blocking): Fails when a Go package is missing its doc.go or README.md.
 - `migration-immutability` (blocking): Fails when a shipped Postgres migration is edited instead of added as a new one, or an added one combines table-locking DDL with bulk DML (#7961).
 - `gitignore-rg-parity` (blocking): Fails when an anchored .gitignore line (e.g. go/<binary>) relativizes under a subdirectory search root and hides tracked files from rg (#7750).
-- `agent-canon` (blocking): Checks every agent/Claude/Codex skill and hook is wired and reachable, that Claude/Codex/Muse stay in parity, and that root AGENTS.md stays below 500 lines.
+- `agent-canon` (blocking): Checks agent skill and hook wiring, Claude/Codex/Muse parity, and that root AGENTS.md stays within its line and byte caps.
 - `no-diff-fragments` (blocking): Scans every tracked file for leftover diff fragments or unresolved merge-conflict markers.
 - `scope-prefix-single-source` (blocking): Fails when a production Go file spells the git repository scope prefix literal instead of naming scope.GitRepositoryScopePrefix.
 - `filename-stutter` (blocking): Fails when a newly added or renamed path repeats its own directory name (filename stutter).
@@ -89,7 +89,7 @@ results are derived from the inputs rather than written by hand. See
 - `no-ephemeral-docs` (blocking): Blocks new ephemeral docs, stray go/ proof or prep files, internal SQL packets, and PR evidence markers or PR-log H2 headings in go/ and docs/public/.
 - `codex-goal-continuation` (blocking): Exercises Codex Stop-hook error continuation and per-session goal progress handling.
 - `agent-doc-refs` (blocking): Fails when a tracked AGENTS.md cites a repo path or a Go test name that does not exist; findings that predate the gate sit in a derived burn-down ledger.
-- `agent-text-regrowth` (blocking): Fails when a scoped go/ or sdk/ AGENTS.md or a docs/internal agent-process page is tracked again after the 2026-12 removal.
+- `agent-text-regrowth` (blocking): Fails when any AGENTS.md below the repository root or a docs/internal agent-process page is tracked after the 2026-12 removal.
 
 ### Unit: Does the code do what its tests say? (6 gates)
 
@@ -320,7 +320,7 @@ results are derived from the inputs rather than written by hand. See
 | `gha-codeql-cache-prune-run` | GHA CodeQL cache prune (daily) | hygiene | ci-heavy | false | — (CI-only: scheduled delete against the live Actions cache API with actions: write; scripts/ci/test-prune-gha-codeql-caches.sh and scripts/ci/test-prune-gha-go-caches.sh exercise the selection and fail-closed contracts hermetically) | gha-codeql-cache-prune.yml / GHA CodeQL cache prune | 5 path(s): .github/workflows/gha-codeql-cache-prune.yml, scripts/ci/prune-gha-codeql-caches.sh, scripts/ci/test-prune-gha-codeql-caches.sh, … |
 | `apilib-require` | Parent go/apilib require matches the latest tag | exactness | pre-pr | true | `bash scripts/verify-apilib-require.sh`<br>then self-test: `bash scripts/test-verify-apilib-require.sh` | static-contract-gates.yml / Product Contract Gates | 5 path(s): go/go.mod, go/apilib/**, scripts/verify-apilib-require.sh, … |
 | `agent-doc-refs` | AGENTS.md citations resolve | hygiene | pre-commit | true | `python3 scripts/verify-agent-doc-refs.py --base \"${ESHU_PRE_PUSH_BASE:-origin/main}\"`<br>then self-test: `python3 scripts/test-verify-agent-doc-refs.py && bash scripts/dev/test-require-named-branch.sh` | verify-agent-hygiene.yml / Agent hygiene gate | 6 path(s): **, scripts/verify-agent-doc-refs.py, scripts/test-verify-agent-doc-refs.py, … |
-| `agent-text-regrowth` | No scoped AGENTS.md or agent-process pages regrow | hygiene | pre-commit | true | `bash scripts/verify-agent-text-regrowth.sh`<br>then self-test: `bash scripts/test-verify-agent-text-regrowth.sh` | verify-agent-hygiene.yml / Agent hygiene gate | 3 path(s): **, scripts/verify-agent-text-regrowth.sh, scripts/test-verify-agent-text-regrowth.sh |
+| `agent-text-regrowth` | No non-root AGENTS.md or agent-process pages regrow | hygiene | pre-commit | true | `bash scripts/verify-agent-text-regrowth.sh`<br>then self-test: `bash scripts/test-verify-agent-text-regrowth.sh` | verify-agent-hygiene.yml / Agent hygiene gate | 3 path(s): **, scripts/verify-agent-text-regrowth.sh, scripts/test-verify-agent-text-regrowth.sh |
 | `require-named-branch` | *(alias — local-only branch-state check (detached HEAD, main, master); CI checks out a detached merge ref, so there is no CI mirror of the hook itself; its self-test scripts/dev/test-require-named-branch.sh runs in the agent-doc-refs gate test_command and the Agent hygiene test mirror job)* | — | — | — | — | — | — |
 | `codex-spawn-guard` | *(alias — pre-commit mirror of the agent-canon Codex spawn guard test, also run locally and in CI)* | — | — | — | — | — | — |
 | `goal-role-routing` | *(alias — pre-commit mirror of agent-canon goal router behavior, also run in the local test command and CI hygiene workflow)* | — | — | — | — | — | — |

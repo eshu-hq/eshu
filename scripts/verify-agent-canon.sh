@@ -7,7 +7,7 @@
 # Claude read CLAUDE.md INSTEAD for that directory and everything below it,
 # which hides the canon from Claude. So a CLAUDE.md is refused outright.
 # Every harness loads the root file on every turn, so it must stay below 500
-# lines (#12036). Scoped go/ and sdk/ AGENTS.md files are refused by
+# lines and within a byte cap (#12036). Every non-root AGENTS.md is refused by
 # scripts/verify-agent-text-regrowth.sh, not here.
 # Local pre-commit hooks mirror this; this script is the CI gate.
 #
@@ -34,6 +34,18 @@ agents_lines="$(awk 'END { print NR }' "$agents")"
 if [ "$agents_lines" -gt "$max_agents_lines" ]; then
   printf 'verify-agent-canon: AGENTS.md has %s lines; the cap is %s (below 500).\n' \
     "$agents_lines" "$max_agents_lines" >&2
+  printf 'Fix: keep only judgment no check covers; move the rest into a gate or docs/.\n' >&2
+  exit 1
+fi
+
+# The measured root size at 4818aa17ee, an interim no-growth cap. The
+# arithmetic expansion drops the padding that macOS wc adds.
+readonly max_agents_bytes=2776
+agents_bytes="$(wc -c <"$agents")"
+agents_bytes=$((agents_bytes))
+if [ "$agents_bytes" -gt "$max_agents_bytes" ]; then
+  printf 'verify-agent-canon: AGENTS.md has %s bytes; the cap is %s.\n' \
+    "$agents_bytes" "$max_agents_bytes" >&2
   printf 'Fix: keep only judgment no check covers; move the rest into a gate or docs/.\n' >&2
   exit 1
 fi

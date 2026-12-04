@@ -1,15 +1,15 @@
 name: Verify Agent Hygiene
 
 # The non-bypassable gate for shared agent guidance:
-#   1. AGENTS.md is the only agent canon and stays below 500 lines; any CLAUDE.md
-#      is refused (it hides AGENTS.md).
+#   1. AGENTS.md is the only agent canon, stays below 500 lines and within its
+#      byte cap; any CLAUDE.md is refused (it hides AGENTS.md).
 #   2. No AI attribution in commit messages or added content.
 #   2b. No environment or organization identifiers in commit messages or added
 #       content (the private denylist mode is local-only and never set in CI).
 #   2c. Answer demo fixtures carry no real repository names (#7918).
 #   3. Every repository skill is discoverable by Claude and Codex.
 #   4. OpenCode role shims do not override the root Git policy.
-#   5. No scoped AGENTS.md or agent-process page regrows (removed after the
+#   5. No non-root AGENTS.md or agent-process page regrows (removed after the
 #      2026-12 ablation found no outcome benefit).
 # Local pre-commit hooks mirror these for fast feedback, but they are bypassable
 # with --no-verify; this workflow is the enforcement.
@@ -224,7 +224,7 @@ jobs:
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'gitignore-rg-parity') }}
         run: scripts/verify-gitignore-rg-parity.sh
 
-      - name: No scoped AGENTS.md or agent-process pages regrow
+      - name: No non-root AGENTS.md or agent-process pages regrow
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-text-regrowth') }}
         run: scripts/verify-agent-text-regrowth.sh
 
