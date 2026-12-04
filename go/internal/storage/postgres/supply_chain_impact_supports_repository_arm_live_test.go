@@ -58,7 +58,18 @@ func planTopBuffers(t *testing.T, plan string) (buffers int, ms float64) {
 func repositoryArmSeed(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	b2cSeedScopes(t, ctx, db)
-	if _, err := db.ExecContext(ctx, `
+	// The seed commits synchronously: under synchronous_commit = off (the CI
+	// tuning) the VACUUM below runs before the commit record is flushed, cannot
+	// set hint bits, and leaves relallvisible at 0, which flips the page plan.
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin seed: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SET LOCAL synchronous_commit = on`); err != nil {
+		t.Fatalf("seed synchronous commit: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
 INSERT INTO supply_chain_impact_finding_supports (fact_id, canonical_key, scope_id, generation_id, finding_id, has_payload_finding_id,
   priority_score, source_confidence, suppression_state, repository_id, package_id, payload)
 SELECT md5(i::text) || md5((i*7)::text), 'k'||i, $1, $2, 'f'||i, 1, 50, 'exact', 'none',
@@ -66,6 +77,9 @@ SELECT md5(i::text) || md5((i*7)::text), 'k'||i, $1, $2, 'f'||i, 1, 50, 'exact',
        jsonb_build_object('padding', repeat('x', 300))
 FROM generate_series(1, $4::int) AS i`, b2cScopeA, b2cGenA, repositoryArmRows, repositoryArmRows+100000); err != nil {
 		t.Fatalf("seed supports: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit seed: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `VACUUM (ANALYZE) supply_chain_impact_finding_supports`); err != nil {
 		t.Fatalf("vacuum analyze: %v", err)
