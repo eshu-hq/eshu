@@ -130,7 +130,7 @@ class ScheduledMatrixTest(unittest.TestCase):
             if "--group claim" in step
         )
         WORKFLOW_CONTRACT.verify_proof_step_exact(
-            "claim", claim_step, "./internal/storage/postgres", "6m", "",
+            "claim", claim_step, "./internal/storage/postgres", "15m", "",
             MODULE.DSNS, MODULE.DATABASES, MODULE.ADMIN_ENVS,
         )
         seeded_claim = claim_step.replace(
@@ -141,7 +141,7 @@ class ScheduledMatrixTest(unittest.TestCase):
         self.assertNotEqual(seeded_claim, claim_step)
         with self.assertRaisesRegex(ValueError, "non-fail-closed proof step command body"):
             WORKFLOW_CONTRACT.verify_proof_step_exact(
-                "claim", seeded_claim, "./internal/storage/postgres", "6m", "",
+                "claim", seeded_claim, "./internal/storage/postgres", "15m", "",
                 MODULE.DSNS, MODULE.DATABASES, MODULE.ADMIN_ENVS,
             )
         scale_step = next(
