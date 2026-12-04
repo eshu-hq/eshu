@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package cigates_test
+
+import (
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/eshu-hq/eshu/go/internal/cigates"
+)
+
+// The ledger of scripts/audit-agents-invariants.py holds columns derived from
+// the head graph and line numbers of READMEs. Regenerating it is therefore
+// asked only of pull requests that change the audit files; every other pull
+// request and every push to main must not run check mode (#12036).
+const (
+	ledgerGate   = "agents-invariants-ledger"
+	enforceGate  = "agents-invariants"
+	checkCommand = "audit-agents-invariants.py --check"
+)
+
+func TestAgentsInvariantsLedgerGateIsPathSelected(t *testing.T) {
+	t.Parallel()
+	reg, err := cigates.Load("../../../specs/ci-gates.v1.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := map[string][]string{"test.yml": {"verify-contracts"}}
+	for _, tt := range []struct {
+		path   string
+		ledger bool
+	}{
+		{path: "go/internal/query/handler.go"},
+		{path: "go/internal/query/README.md"},
+		{path: "go/internal/invariants/imports_test.go"},
+		{path: "specs/agents-invariant-audit/ledger.tsv", ledger: true},
+		{path: "specs/agents-invariant-audit/exceptions.tsv", ledger: true},
+		{path: "scripts/audit-agents-invariants.py", ledger: true},
+		{path: "scripts/lib/agents_audit/ledger.py", ledger: true},
+	} {
+		ids, err := cigates.SelectPRGateIDs(reg, nil, []string{tt.path}, false, "full", jobs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.Contains(ids, ledgerGate); got != tt.ledger {
+			t.Errorf("%s selects %s = %v, want %v", tt.path, ledgerGate, got, tt.ledger)
+		}
+		if strings.HasPrefix(tt.path, "go/") && strings.HasSuffix(tt.path, ".go") && !slices.Contains(ids, enforceGate) {
+			t.Errorf("%s does not select %s", tt.path, enforceGate)
+		}
+	}
+}
+
+func TestAgentsInvariantsLedgerStepRunsOnlyOnPullRequests(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile("../../../.github/actions/ci-verify-contracts/action.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var action struct {
+		Runs struct {
+			Steps []struct {
+				If  string `yaml:"if"`
+				Run string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"runs"`
+	}
+	if err := yaml.Unmarshal(data, &action); err != nil {
+		t.Fatal(err)
+	}
+	const want = "${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.gates || '[]'), '" + ledgerGate + "') }}"
+	steps := 0
+	for _, step := range action.Runs.Steps {
+		if !strings.Contains(step.Run, checkCommand) {
+			continue
+		}
+		steps++
+		if step.If != want {
+			t.Errorf("check-mode step condition = %q, want %q", step.If, want)
+		}
+	}
+	if steps != 1 {
+		t.Fatalf("%d steps run check mode, want 1", steps)
+	}
+
+	// Check mode reads the corpus and each evidence commit from history.
+	workflow, err := os.ReadFile("../../../.github/workflows/test.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Uses string         `yaml:"uses"`
+				With map[string]any `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(workflow, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	full := false
+	for _, step := range parsed.Jobs["verify-contracts"].Steps {
+		if strings.HasPrefix(step.Uses, "actions/checkout@") {
+			full = step.With["fetch-depth"] == 0
+		}
+	}
+	if !full {
+		t.Error("verify-contracts does not check out full history")
+	}
+}

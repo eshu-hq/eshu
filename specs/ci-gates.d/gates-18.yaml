@@ -56,3 +56,27 @@ gates:
     requirements:
       - go
     ci_only_reason: ""
+
+  - id: agents-invariants-ledger
+    name: Removed AGENTS.md audit ledger matches its inputs
+    category: hygiene
+    layer: hygiene
+    purpose: "Fails when a change to the audit files leaves the ledger stale, hand-edited, or holding an exception without evidence (#12036)."
+    tier: pre-pr
+    blocking: true
+    # Deliberately not go/**: the ledger's derived columns are a record as of
+    # the head that wrote it. agents-invariants enforces the rules every time.
+    triggers:
+      - "specs/agents-invariant-audit/**"
+      - "scripts/audit-agents-invariants.py"
+      - "scripts/lib/agents_audit/**"
+    local:
+      command: "python3 scripts/audit-agents-invariants.py --check"
+      pre_push: floor
+      test_command: ""
+    ci:
+      workflow: test.yml
+      job: "verify-contracts"
+    requirements:
+      - go
+    ci_only_reason: ""
