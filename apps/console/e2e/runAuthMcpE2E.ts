@@ -70,8 +70,8 @@ const postgresDSN =
     database: "eshu",
   });
 const authSecretEncKey = (process.env.ESHU_AUTH_SECRET_ENC_KEY ?? "").trim() || e2eDefaultAuthSecretEncKey;
-// Distinct from #4971's 5185 and the mock-mode harness's 5190, so this suite
-// can run concurrently with both (design §1's "Both-locally-and-CI" note).
+// Distinct from #4971's 5185 (the mock-mode harness takes a free port), so this
+// suite can run concurrently with both (design §1's "Both-locally-and-CI" note).
 const devServerPort = 5195;
 const navTimeoutMs = 30000;
 const mockOidcPort = (process.env.ESHU_E2E_MOCK_OIDC_PORT ?? "29090").trim();

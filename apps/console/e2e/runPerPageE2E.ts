@@ -6,58 +6,10 @@
 //
 // Run via: npx tsx apps/console/e2e/runPerPageE2E.ts
 
-import type { Page } from "playwright";
 import { getPage, getBaseUrl, cleanup } from "./setup.js";
-import type { PageTest, PageTestResult } from "./types.js";
+import type { PageTestResult } from "./types.js";
 import { allTests } from "./allPageTests.js";
-
-const navTimeoutMs = 30000;
-const settleMs = 1500;
-
-async function runOneTest(page: Page, test: PageTest): Promise<PageTestResult> {
-  const start = Date.now();
-  const consoleErrors: string[] = [];
-
-  const onConsole = (msg: { type: () => string; text: () => string }): void => {
-    if (msg.type() === "error" && !msg.text().includes("Download the React DevTools")) {
-      consoleErrors.push(msg.text());
-    }
-  };
-  page.on("console", onConsole);
-
-  try {
-    await page.goto(`${getBaseUrl()}${test.path}`, {
-      waitUntil: "domcontentloaded",
-      timeout: navTimeoutMs,
-    });
-    await page.waitForTimeout(settleMs);
-    await test.assert(page);
-
-    if (consoleErrors.length > 0) {
-      return {
-        path: test.path,
-        label: test.label,
-        passed: false,
-        error: `console errors: ${consoleErrors.join("; ")}`,
-        durationMs: Date.now() - start,
-      };
-    }
-    return { path: test.path, label: test.label, passed: true, durationMs: Date.now() - start };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    const errDetail =
-      consoleErrors.length > 0 ? `${msg} (+ console errors: ${consoleErrors.join("; ")})` : msg;
-    return {
-      path: test.path,
-      label: test.label,
-      passed: false,
-      error: errDetail,
-      durationMs: Date.now() - start,
-    };
-  } finally {
-    page.off("console", onConsole);
-  }
-}
+import { runPageTest } from "./runPageTest.ts";
 
 async function main(): Promise<void> {
   process.stdout.write(`console-e2e-mock: starting (${allTests.length} pages)\n`);
@@ -65,7 +17,7 @@ async function main(): Promise<void> {
 
   const results: PageTestResult[] = [];
   for (const test of allTests) {
-    const result = await runOneTest(page, test);
+    const result = await runPageTest(page, getBaseUrl(), test);
     results.push(result);
     process.stdout.write(
       `  ${result.passed ? "PASS" : "FAIL"} ${test.path} (${test.label}) [${result.durationMs}ms]\n`,

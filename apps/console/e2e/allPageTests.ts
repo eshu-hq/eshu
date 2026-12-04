@@ -89,7 +89,7 @@ import { pageTest as pt_vulnDetailOther } from "./pages/vulnDetailOther.e2e.ts";
 import { pageTest as pt_vulnerabilities } from "./pages/vulnerabilities.e2e.ts";
 import { pageTest as pt_vulnReachable } from "./pages/vulnReachable.e2e.ts";
 import { pageTest as pt_workspace } from "./pages/workspace.e2e.ts";
-import { pageTest as pt_workspaceEnv } from "./pages/workspaceEnv.e2e.ts";
+import { pageTest as pt_workspaceRepository } from "./pages/workspaceRepository.e2e.ts";
 import { pageTest as pt_workspaceWorkload } from "./pages/workspaceWorkload.e2e.ts";
 
 export const allTests: readonly PageTest[] = [
@@ -177,6 +177,6 @@ export const allTests: readonly PageTest[] = [
   pt_vulnerabilities,
   pt_vulnReachable,
   pt_workspace,
-  pt_workspaceEnv,
+  pt_workspaceRepository,
   pt_workspaceWorkload,
 ];

@@ -180,8 +180,8 @@ async function main(): Promise<void> {
     // Start the shared dev-server + browser (same path as the mock E2E runner,
     // proven in CI) INSIDE the try so cleanup() still runs if getPage() rejects
     // after spawning Vite / launching Chromium (e.g. the boot selector never
-    // appears) — otherwise a failed boot would orphan the dev server on port
-    // 5190 and poison the next local/CI retry.
+    // appears) — otherwise a failed boot would orphan the dev server and
+    // Chromium on the host.
     const { page } = await getPage();
 
     // Single atomic pass: navigate each page once, collect both per-page
@@ -239,7 +239,7 @@ async function main(): Promise<void> {
 
   // Exit only AFTER cleanup() has shut down Vite + Chromium. Calling
   // process.exit(1) from inside the try would skip the finally and orphan the
-  // dev server on port 5190, breaking subsequent reruns.
+  // dev server.
   if (gateFailed) {
     process.exit(1);
   }

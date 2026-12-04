@@ -8,6 +8,7 @@ import { demoDefaults } from "./api/demoClient";
 import type { RepoListItem } from "./api/repoCatalog";
 import { APP_ROUTE_PATHS } from "./appRoutePaths";
 import { AdminRouteGuard } from "./auth/AdminRouteGuard";
+import { PageLoading } from "./components/PageLoading";
 import type { SourceState } from "./components/SourceControls";
 import type { ConsoleModel } from "./console/types";
 import { AdminPage } from "./pages/AdminPage";
@@ -148,7 +149,7 @@ export function AppRoutes({
       <Route
         path={APP_ROUTE_PATHS.root}
         element={
-          <Suspense fallback={null}>
+          <Suspense fallback={<span data-page-loading="" hidden />}>
             <KnowledgeHomePage
               client={client}
               onFind={onFind ?? ((query) => onOpenService(query))}
@@ -174,12 +175,7 @@ export function AppRoutes({
         path={APP_ROUTE_PATHS.semanticSearch}
         element={
           <Suspense
-            fallback={
-              <section className="page-shell">
-                <h1>Loading semantic search</h1>
-                <p>Loading live data.</p>
-              </section>
-            }
+            fallback={<PageLoading title="Loading semantic search" message="Loading live data." />}
           >
             <SemanticSearchPage client={client} repositoryCatalog={repositoryCatalog} />
           </Suspense>
@@ -188,13 +184,7 @@ export function AppRoutes({
       <Route
         path={APP_ROUTE_PATHS.contentSearch}
         element={
-          <Suspense
-            fallback={
-              <section className="page-shell">
-                <h1>Loading file content search</h1>
-              </section>
-            }
-          >
+          <Suspense fallback={<PageLoading title="Loading file content search" />}>
             <ContentSearchPage client={client} repositoryCatalog={repositoryCatalog} />
           </Suspense>
         }
@@ -203,12 +193,7 @@ export function AppRoutes({
         path={APP_ROUTE_PATHS.guidedQuestions}
         element={
           <Suspense
-            fallback={
-              <section className="page-shell">
-                <h1>Loading guided questions</h1>
-                <p>Loading live data.</p>
-              </section>
-            }
+            fallback={<PageLoading title="Loading guided questions" message="Loading live data." />}
           >
             <GuidedQuestionsPage client={client} source={source} />
           </Suspense>
@@ -217,14 +202,7 @@ export function AppRoutes({
       <Route
         path={APP_ROUTE_PATHS.impact}
         element={
-          <Suspense
-            fallback={
-              <section className="page-shell">
-                <h1>Loading impact</h1>
-                <p>Loading live data.</p>
-              </section>
-            }
-          >
+          <Suspense fallback={<PageLoading title="Loading impact" message="Loading live data." />}>
             <ImpactPage model={model} client={client} />
           </Suspense>
         }
@@ -248,10 +226,7 @@ export function AppRoutes({
         element={
           <Suspense
             fallback={
-              <section className="page-shell">
-                <h1>Loading Graph Explorer</h1>
-                <p>Loading graph evidence.</p>
-              </section>
+              <PageLoading title="Loading Graph Explorer" message="Loading graph evidence." />
             }
           >
             <ExplorerPage model={model} client={client} onOpenService={onOpenService} />
@@ -291,10 +266,10 @@ export function AppRoutes({
         element={
           <Suspense
             fallback={
-              <section className="page-shell">
-                <h1>Loading Code Graph</h1>
-                <p>Loading repository-scoped graph controls.</p>
-              </section>
+              <PageLoading
+                title="Loading Code Graph"
+                message="Loading repository-scoped graph controls."
+              />
             }
           >
             <CodeGraphPage
@@ -381,10 +356,12 @@ export function AppRoutes({
         element={
           <Suspense
             fallback={
-              <section className="page narrow" aria-live="polite">
-                <h1>Loading vulnerabilities</h1>
-                <p>Loading vulnerability intelligence.</p>
-              </section>
+              <PageLoading
+                title="Loading vulnerabilities"
+                message="Loading vulnerability intelligence."
+                className="page narrow"
+                aria-live="polite"
+              />
             }
           >
             <VulnerabilitiesPage model={model} client={client} />
@@ -424,14 +401,7 @@ export function AppRoutes({
       <Route
         path={APP_ROUTE_PATHS.profile}
         element={
-          <Suspense
-            fallback={
-              <section className="page-shell">
-                <h1>Profile</h1>
-                <p>Loading profile…</p>
-              </section>
-            }
-          >
+          <Suspense fallback={<PageLoading title="Profile" message="Loading profile…" />}>
             <ProfilePage client={client} />
           </Suspense>
         }
@@ -448,12 +418,7 @@ export function AppRoutes({
         path={APP_ROUTE_PATHS.workspace}
         element={
           <Suspense
-            fallback={
-              <section className="page-shell">
-                <h1>Loading workspace</h1>
-                <p>Loading live data.</p>
-              </section>
-            }
+            fallback={<PageLoading title="Loading workspace" message="Loading live data." />}
           >
             <WorkspacePage />
           </Suspense>
