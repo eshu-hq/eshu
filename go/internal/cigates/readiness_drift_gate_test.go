@@ -12,7 +12,9 @@ import (
 // TestReadinessDriftGateIsSelectedOnPullRequests pins #11816: the hermetic
 // live-postgres-readiness drift gate runs in the static-mirror job of
 // live-backend-tests.yml, so the trusted PR plan must select that job and its
-// owner row for every input the drift script reads, and for nothing else.
+// owner row for every input the drift script reads. The same job runs the
+// hermetic checkout wiring tests (#12109), so their entry point and test module
+// select it too. Unrelated paths must select neither.
 func TestReadinessDriftGateIsSelectedOnPullRequests(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..")
@@ -56,6 +58,9 @@ func TestReadinessDriftGateIsSelectedOnPullRequests(t *testing.T) {
 		"scripts/verify-live-postgres-readiness-drift.sh",
 		"scripts/test-verify-live-postgres-readiness-drift.sh",
 		".github/workflows/live-postgres-readiness.yml",
+		"scripts/lib/live_postgres_readiness_weights_delta_cases.py",
+		"scripts/test-live-postgres-readiness-shards.py",
+		"scripts/lib/live_postgres_readiness_weights_delta.py",
 	} {
 		jobSelected, gateSelected := selected(t, path)
 		if !jobSelected || !gateSelected {
@@ -67,7 +72,7 @@ func TestReadinessDriftGateIsSelectedOnPullRequests(t *testing.T) {
 		"README.md",
 		"go/internal/storage/postgres/README.md",
 		"apps/console/src/main.tsx",
-		"scripts/lib/live_postgres_readiness_weights.py",
+		"scripts/lib/live_postgres_readiness_calibration.py",
 	} {
 		jobSelected, gateSelected := selected(t, path)
 		if jobSelected || gateSelected {

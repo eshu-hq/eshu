@@ -67,6 +67,7 @@ class FanInTest(unittest.TestCase):
         self.assertIsNotNone(command)
         expected = ["scripts/verify-live-postgres-readiness-drift.sh",
                     "scripts/test-verify-live-postgres-readiness-drift.sh",
+                    "scripts/test-live-postgres-readiness-shards.py",
                     "scripts/test-verify-live-tests-ledger.sh",
                     "scripts/test-nornic-conformance-events.py",
                     "scripts/test-run-live-backend-tests.sh",
@@ -103,7 +104,9 @@ class FanInTest(unittest.TestCase):
                 ("Verify live-postgres readiness registration drift",
                  "bash scripts/verify-live-postgres-readiness-drift.sh"),
                 ("Test the readiness drift verifier",
-                 "bash scripts/test-verify-live-postgres-readiness-drift.sh")):
+                 "bash scripts/test-verify-live-postgres-readiness-drift.sh"),
+                ("Test the readiness hermetic checkout wiring",
+                 "python3 scripts/test-live-postgres-readiness-shards.py -k WorkflowWiringTest")):
             self.assertIn(f"      - name: {name}\n", mirror)
             step = mirror.split(f"      - name: {name}\n", 1)[1].split("      - name:", 1)[0]
             active = [line.strip() for line in step.splitlines()

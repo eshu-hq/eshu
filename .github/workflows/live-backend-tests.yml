@@ -89,6 +89,11 @@ jobs:
       - name: Test the readiness drift verifier
         run: bash scripts/test-verify-live-postgres-readiness-drift.sh
 
+      # #12109: the readiness workflow runs only on a schedule or a manual
+      # dispatch, so these checkout wiring tests need a pull-request mirror.
+      - name: Test the readiness hermetic checkout wiring
+        run: python3 scripts/test-live-postgres-readiness-shards.py -k WorkflowWiringTest
+
       - name: Test the ledger validator
         run: bash scripts/test-verify-live-tests-ledger.sh
       - name: Test Nornic conformance enrollment
