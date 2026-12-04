@@ -60,6 +60,8 @@ jobs:
               - '.github/workflows/build.yml'
               - '.github/actions/retry-upload-artifact/**'
               - 'scripts/ci/go-mod-download-retry.sh'
+              - 'scripts/install.sh'
+              - 'scripts/test-install-sh.sh'
       - name: Filter non-test files
         id: non_test
         uses: dorny/paths-filter@v3
@@ -69,6 +71,8 @@ jobs:
             non_test:
               - '**'
               - '!go/**/*_test.go'
+              - '!sdk/go/**/*_test.go'
+              - '!**/*.md'
 
   build:
     # Binary builds need read access; release publishing retains write access.

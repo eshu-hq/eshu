@@ -462,8 +462,13 @@ func TestDocsOnlyPathsSkipHeavyFragments(t *testing.T) {
 	if err != nil || slices.Contains(got["e2e-tests.yml"], "test") == false {
 		t.Fatalf("an explicitly pinned image JSON must still select e2e: %#v, %v", got, err)
 	}
-	if _, ok := got["build.yml"]; !ok {
-		t.Fatalf("specs image pins stay code: build must remain selected: %#v", got)
+	if _, ok := got["build.yml"]; ok {
+		t.Fatalf("build.yml compiles Go binaries without container images and must skip specs/ci-images.v1.json: %#v", got)
+	}
+	weights := []string{"specs/live-postgres-readiness-weights.v2.json"}
+	got, _ = PlanPRWorkflows(defs, weights, false, "main", "full", nil)
+	if _, ok := got["build.yml"]; ok {
+		t.Fatalf("readiness weights JSON must not select build.yml: %#v", got)
 	}
 	goJSON := []string{"go/cmd/collector-cicd-run/config.json"}
 	got, err = PlanPRWorkflows(defs, goJSON, false, "main", "full", nil)

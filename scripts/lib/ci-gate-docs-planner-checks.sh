@@ -6,8 +6,9 @@ run_docs_planner_checks() {
 	local paths caller caller_if expected_if block lane lane_result selected_job
 
 	# The callable build workflow has no pull_request path filter. The trusted
-	# PR planner owns it, and test.yml must invoke that callable on selection.
-	paths="$(awk '/^  paths_ignore:/{f=1;next} f&&/^  - /{print;next} f{exit}' "${build_fragment}")"
+	# PR planner owns it via a positive allowlist (`paths:`) with test and
+	# markdown exclusions, and test.yml must invoke that callable on selection.
+	paths="$(awk '/^  paths:/{f=1;next} f&&/^  - /{print;next} f&&/^  #/{next} f{exit}' "${build_fragment}")"
 	caller="$(rg '^  call-build:' "${test_workflow}")"
 	caller_if="$(printf '%s\n' "${caller}" | sed -n 's/.*if: "\([^"]*\)".*/\1/p')"
 	expected_if="$(cat <<'EOF'
@@ -17,18 +18,19 @@ EOF
 	if has "${build_workflow}" '  workflow_call:' &&
 		! has "${build_workflow}" '  pull_request:' &&
 		has "${build_fragment}" '  synchronize: true' &&
-		printf '%s\n' "${paths}" | rg -qFx '  - docs/**' &&
-		printf '%s\n' "${paths}" | rg -qFx "  - '*.md'" &&
-		printf '%s\n' "${paths}" | rg -qFx "  - '**/*.md'" &&
-		printf '%s\n' "${paths}" | rg -qFx "  - '*.json'" &&
-		printf '%s\n' "${paths}" | rg -qFx '  - docs/**/*.json' &&
-		printf '%s\n' "${paths}" | rg -qFx '  - scripts/**/*.json' &&
-		printf '%s\n' "${paths}" | rg -qFx '  - .agents/**' &&
+		! has "${build_fragment}" '  paths_ignore:' &&
+		printf '%s\n' "${paths}" | rg -qFx '  - go/**' &&
+		printf '%s\n' "${paths}" | rg -qFx '  - sdk/go/**' &&
+		printf '%s\n' "${paths}" | rg -qFx "  - '!go/**/*_test.go'" &&
+		printf '%s\n' "${paths}" | rg -qFx "  - '!**/*.md'" &&
+		! printf '%s\n' "${paths}" | rg -qFx '  - docs/**' &&
+		! printf '%s\n' "${paths}" | rg -qFx '  - **' &&
+		! printf '%s\n' "${paths}" | rg -qFx "  - '**'" &&
 		[[ "${caller}" == *'uses: ./.github/workflows/build.yml'* ]] &&
 		[[ "${caller_if}" == "${expected_if}" ]]; then
 		ok 'build.yml docs-only PR filter is owned by the trusted planner and called from test.yml'
 	else
-		bad 'build.yml needs trusted fragment docs/**, nested md/json ignores, .agents/** and a planned callable caller'
+		bad 'build.yml needs trusted fragment positive paths allowlist (go/**, sdk/go/**, !go/**/*_test.go, !**/*.md) and a planned callable caller'
 	fi
 
 	# Both required Go status jobs must invoke the real assertion script with
@@ -160,7 +162,7 @@ run_docs_set_checks() {
 		ok 'all three code: filters negate nested markdown and the scoped JSON set'
 	fi
 	ok_all=1
-	for frag in bench.yml e2e-tests.yml live-backend-tests.yml sdk-go.yml; do
+	for frag in bench.yml build.yml e2e-tests.yml live-backend-tests.yml sdk-go.yml; do
 		if ! rg -qF -- "- '!**/*.md'" "${fragdir}/${frag}"; then
 			bad "${frag} fragment lacks the '!**/*.md' exclusion (#9200)"
 			ok_all=0
@@ -190,10 +192,6 @@ run_docs_set_checks() {
 			done < <(sed -n "$((neg_line + 1)),$((jobs_line - 1))p" "${fragdir}/${frag}" || true)
 		fi
 	done
-	if ! rg -qF -- "- '**/*.md'" "${fragdir}/build.yml"; then
-		bad "build.yml fragment lacks the '**/*.md' ignore (#9200)"
-		ok_all=0
-	fi
 	if [[ "${ok_all}" -eq 1 ]]; then
 		ok 'heavy fragments exclude nested markdown from PR selection'
 	fi

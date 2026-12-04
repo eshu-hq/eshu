@@ -37,7 +37,7 @@ jobs:
       lockstep: ${{ steps.lockstep.outputs.lockstep }}
       query_plan: ${{ steps.query_plan.outputs.query_plan }}
       go_core: ${{ steps.go_core.outputs.go_core }}
-      go_race: ${{ steps.go_race.outputs.go_race == 'true' || steps.go_race_include.outputs.include == 'true' }}
+      go_race: ${{ steps.go_race.outputs.go_race }}
       go_race_scope: ${{ steps.go_race_scope.outputs.scope }}
       go_race_shards: ${{ steps.go_race_scope.outputs.shards }}
       go_race_packages: ${{ steps.go_race_scope.outputs.packages }}
@@ -80,30 +80,8 @@ jobs:
         id: go_race
         uses: dorny/paths-filter@v3
         with:
-          predicate-quantifier: 'every'
-          filters: .github/leaf-go-race-filter.yml
-      - name: Filter Go-tree, spec-ledger, and workflow race inputs
-        id: go_race_include
-        uses: dorny/paths-filter@v3
-        with:
           predicate-quantifier: 'some'
-          filters: |
-            include:
-              - 'go/**'
-              - 'sdk/go/**'
-              - 'specs/parser-backing-ledger.v1.yaml'
-              - 'specs/replay-coverage-manifest.v1.yaml'
-              - 'specs/language-feature-parity-ledger.v1.yaml'
-              - 'specs/query-budgets.v1.yaml'
-              - 'scripts/ci/resolve-go-race-scope.sh'
-              - 'scripts/ci/run-go-race-shard.sh'
-              - 'scripts/ci/select-go-race-shard.py'
-              - 'scripts/ci/test-resolve-go-race-scope.sh'
-              - 'scripts/ci/warm-go-race-cache.sh'
-              - 'scripts/ci/test-warm-go-race-cache.sh'
-              - 'specs/go-race-shard-weights.tsv'
-              - '.github/workflows/test.yml'
-              - '.github/workflows/go-race-cache-warm.yml'
+          filters: .github/leaf-go-race-filter.yml
       - name: Verify Go race scope contract
         run: bash scripts/ci/test-resolve-go-race-scope.sh
       - name: Verify Go race cache warmer contract

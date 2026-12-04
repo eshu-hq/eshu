@@ -1,23 +1,41 @@
-# Paths that can introduce or expose a Go data race under `go test -race`.
-# Excludes non-Go Markdown, Python, YAML, shell scripts, and the docs-only set;
-# Go-tree fixtures (go/**, sdk/go/**), Go-tested spec ledgers, and
-# .github/workflows/test.yml itself are explicitly re-included by the
-# `go_race_include` step in test.yml, and lockstep inputs stay selected via
-# `changes.outputs.lockstep`.
+# Paths that require test.yml's go-race lane (`go test -race ./...`) on PRs.
+# Positive allowlist (`predicate-quantifier: 'some'`, no `!` negations — same
+# pattern as .github/leaf-go-core-filter.yml) so non-Go JSON/YAML/Python/shell/
+# frontend/docs changes do not silently trigger all 12 race shards. Must cover
+# every registry gate with ci.job == "go-race-complete"; lockstep test inputs
+# (specs/ci-docs-lockstep-paths.txt) stay selected via changes.outputs.lockstep,
+# and pure-markdown edits under go/** stay excluded by changes.outputs.code.
 go_race:
-  - '**'
-  - '!docs/**'
-  - '!*.md'
-  - '!**/*.md'
-  - '!*.py'
-  - '!**/*.py'
-  - '!*.yaml'
-  - '!**/*.yaml'
-  - '!*.yml'
-  - '!**/*.yml'
-  - '!*.sh'
-  - '!**/*.sh'
-  - '!*.json'
-  - '!docs/**/*.json'
-  - '!scripts/**/*.json'
-  - '!.agents/**'
+  - 'go/**'
+  - 'sdk/go/**'
+  - 'Dockerfile'
+  - 'expected/**'
+  - 'testdata/**'
+  - 'tests/fixtures/**'
+  - 'schema/**'
+  - 'examples/supply-chain-demo/**'
+  - 'examples/collector-extensions/pagerduty/**'
+  - 'apps/console/src/api/contracts/homeContracts.json'
+  - 'specs/parser-backing-ledger.v1.yaml'
+  - 'specs/replay-coverage-manifest.v1.yaml'
+  - 'specs/language-feature-parity-ledger.v1.yaml'
+  - 'specs/query-budgets.v1.yaml'
+  - 'specs/backend-conformance.v1.yaml'
+  - 'specs/capability-matrix.v1.yaml'
+  - 'specs/remote-validation-baseline.txt'
+  - 'specs/remote-validation-frozen.txt'
+  - 'specs/satellite-pins/**'
+  - 'specs/go-race-shard-weights.tsv'
+  - 'scripts/ci/resolve-go-race-scope.sh'
+  - 'scripts/ci/run-go-race-shard.sh'
+  - 'scripts/ci/select-go-race-shard.py'
+  - 'scripts/ci/test-resolve-go-race-scope.sh'
+  - 'scripts/ci/warm-go-race-cache.sh'
+  - 'scripts/ci/test-warm-go-race-cache.sh'
+  - 'scripts/ci/assert-go-complete.sh'
+  - 'scripts/ci/test-assert-go-complete.sh'
+  - 'scripts/ci/go-mod-download-retry.sh'
+  - 'scripts/ci/install-apt-packages.sh'
+  - '.github/leaf-go-race-filter.yml'
+  - '.github/workflows/test.yml'
+  - '.github/workflows/go-race-cache-warm.yml'
