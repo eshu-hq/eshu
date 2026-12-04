@@ -49,8 +49,6 @@ func selected(imported, target string) bool {
 	return !slices.ContainsFunc(parts[1:], func(excluded string) bool { return matches(imported, excluded) })
 }
 
-// violations returns one message per import that breaks b, or one message
-// when b names a package that no longer exists.
 // subjects returns the package directories a subject pattern selects.
 func (r *repository) subjects(pattern string) []string {
 	var dirs []string

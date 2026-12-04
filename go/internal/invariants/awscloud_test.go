@@ -51,9 +51,6 @@ func (r *repository) writeSideImports() []string {
 	return found
 }
 
-// initShape checks that a runtimebind package registers its scanner from one
-// init function and does nothing else while the package loads: one init, one
-// statement, no call outside a function literal, no side-effect import.
 // serviceBoundaryImports applies two per-service import rules to every AWS
 // service, including services added after the scoped rules were removed: a
 // runtimebind package imports no other service, and a scanner package does not
@@ -80,6 +77,9 @@ func (r *repository) serviceBoundaryImports() []string {
 	return found
 }
 
+// initShape checks that a runtimebind package registers its scanner from one
+// init function and does nothing else while the package loads: one init, one
+// statement, no call outside a function literal, no side-effect import.
 func initShape(root, dir string) ([]string, error) {
 	files, err := goFiles(root, dir, false)
 	if err != nil {

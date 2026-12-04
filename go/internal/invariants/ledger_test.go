@@ -44,11 +44,6 @@ type ledger struct {
 	documented []citation
 }
 
-// parseLedger returns the import bans this package enforces and the member
-// directories of each structural rule, keyed by rule id.
-//
-// Rows the compiler or depguard already enforce are checked here too: if the
-// import that made a cycle goes away, the ban must not silently lapse.
 // parseLedger returns what this package enforces: the import bans, the member
 // directories of each structural rule keyed by rule id, and the rows whose
 // disposition only holds while the tree stays as it was when they were derived.
