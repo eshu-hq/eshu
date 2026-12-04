@@ -99,5 +99,5 @@ proven above.
 ## Related docs
 
 - `replay_test.go` (replayed #8877 hostile-input mapping table)
-- `go/internal/collector/extensionhost/README.md` (host invariants)
+- `go/internal/collector/extensionhost/README.md` (host contract)
 - `docs/public/reference/local-testing.md` (gate source of truth)

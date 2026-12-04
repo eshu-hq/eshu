@@ -116,9 +116,9 @@ type parsedGoFile struct {
 // the root identity a still-forwarded seam's FuncName was rewritten to (see
 // decodeCallName); an empty or nil RootForwarders is valid and simply leaves
 // every qualified call site matched by its own Sel.Name, which is correct for
-// a seam with no root forwarder at all — the common case per
-// schemadecode/README.md's "a family package should import this package
-// directly" guidance.
+// a seam with no root forwarder at all — the common case when a family
+// package imports schemadecode directly rather than through a root
+// forwarder.
 //
 // qualifiers is the set of package identifiers a qualified call's selector
 // must resolve through to be recognized at all (see DecodeQualifiers);

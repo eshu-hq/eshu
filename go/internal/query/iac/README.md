@@ -151,8 +151,8 @@ contains no `github.com/eshu-hq/eshu/go/internal/query` entry, so the split
 introduces no import cycle. `internal/query`'s dirgate row shrank from 361 to
 334 non-test files (digest `a31cec4ac6d97abe6cb5305155e05e19f3aaa8a6a488e479058c5ae1d39e4d34`
 -> `5bbe21cf7e39e9166e9a4713e20809ea17975954a2fc2e00ef4d8e9e6a18e586`,
-`scripts/lib/dirgate-grandfather.tsv`); the new `iac/` directory (52 files: 50
-`.go` -- 32 non-test -- plus this README) carries no
+`scripts/lib/dirgate-grandfather.tsv`); the new `iac/` directory (51 files: 50
+`.go` -- 32 non-test -- plus `README.md`) carries no
 naming-exemption row and passes `verify-dirgate.sh --all` on its own weight.
 
 ## Failed reads (#7674)

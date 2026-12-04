@@ -38,6 +38,7 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 | Hook | Stage | Mirrors CI gate |
 | --- | --- | --- |
 | `agent-canon` | commit | `verify-agent-hygiene.yml` — AGENTS.md is the only agent canon; any CLAUDE.md is refused |
+| `agent-text-regrowth` | commit | `verify-agent-hygiene.yml` — no scoped `go/` or `sdk/` AGENTS.md and no `docs/internal` agent-process page is tracked again |
 | `no-ai-attribution-content` | commit | `verify-agent-hygiene.yml` — no AI-attribution markers in staged content |
 | `no-ai-attribution-message` | commit-msg | `verify-agent-hygiene.yml` — no AI-attribution markers in the commit message |
 | `no-private-identifiers-content` | commit | `verify-agent-hygiene.yml` — no environment or organization identifier in staged added lines |

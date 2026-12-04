@@ -22,7 +22,7 @@
 // A fixture whose signature names a handler-family type cannot live here: this
 // package must not import a family, and a family's in-package tests import this
 // package, so that direction cycles. The consuming package declares its own
-// double for those. See README.md.
+// double for those.
 //
 // A fake here must not call Run or RunSingle. That inventory walks this
 // directory and its nested leaves like any other, so such a call is an
@@ -49,6 +49,6 @@
 // needs the shared fakes, and what the semanticsearch move hit. A family whose
 // tests are external, or that does not use this package yet, compiles clean
 // today and turns into a cycle the moment it adopts a fake from here. Do not
-// read a green build as permission. README.md carries the measured three-row
-// table behind this.
+// read a green build as permission. Review, not the compiler, enforces two of
+// the three bans.
 package testutil

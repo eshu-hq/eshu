@@ -25,6 +25,6 @@
 // through its own compatibility aliases in query_playbook_alias.go, which
 // import this package for the type aliases and forwarders that root, the
 // staying investigation_workflow family, and the cmd/api and cmd/mcp-server
-// wiring still use. See README.md for the file layout and move evidence, and
-// README.md for the per-symbol export rationale.
+// wiring still use. See README.md for the file layout
+// and move evidence.
 package playbook

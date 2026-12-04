@@ -15,7 +15,7 @@ import (
 // which reason code wins when several conditions are ineligible at once, that
 // no skip publishes a scope, and which trigger classes are accepted.
 
-// TestDocLockstepReasonPrecedence pins the check order README.md calls the one
+// TestDocLockstepReasonPrecedence pins the check order, the one
 // thing deciding which single reason code comes back, and the per-constant
 // comments in preflight.go that describe it. Every case is ineligible for
 // several reasons at once, so reordering Evaluate's switch changes an
@@ -194,8 +194,8 @@ func TestDocLockstepSkipCarriesNoScope(t *testing.T) {
 // through, since there is nothing later to fall through to. Pairing it with the
 // same unsafe field alongside a safe service is what makes the assertion about
 // ordering: turning the refusal into a `continue` advises on service=checkout
-// and publishes a scope the caller never asked for, which is the change
-// README.md says needs an ADR.
+// and publishes a scope the caller never asked for, which is a change
+// that needs an ADR.
 func TestDocLockstepScopeResolutionIsFirstMatch(t *testing.T) {
 	t.Parallel()
 
@@ -258,9 +258,9 @@ func TestDocLockstepScopeResolutionIsFirstMatch(t *testing.T) {
 	}
 }
 
-// TestDocLockstepDefaultBudgetMatchesContract pins the second entry in
-// the package's two-item "What NOT to change without an ADR" list. The first
-// entry, Evaluate's check order, has TestDocLockstepReasonPrecedence holding
+// TestDocLockstepDefaultBudgetMatchesContract pins DefaultBudget, which, like
+// Evaluate's check order, is not changed without an ADR. The check order has
+// TestDocLockstepReasonPrecedence holding
 // it; this one had nothing, so raising DefaultBudget past the ceiling the
 // contract doc sets left the whole suite green.
 //
@@ -306,7 +306,7 @@ func TestDocLockstepDefaultBudgetMatchesContract(t *testing.T) {
 	}
 }
 
-// documentedTriggers is the set README.md and the contract doc's "Trigger
+// documentedTriggers is the set the contract doc's "Trigger
 // Classes" section permit: source file read, text or symbol search (which this
 // package splits into read/search/grep), glob discovery, editor symbol lookup,
 // and prompt-visible requests. Sorted, for a stable failure message.
@@ -336,8 +336,8 @@ func contractDocTriggerClaims() []string {
 //
 // It reads the accepted classes out of triggerAllowed itself rather than
 // probing a candidate list. A probe list can only ever contain classes someone
-// already thought of, so it catches a removal and misses the addition README.md
-// names as this package's most common change: a newly accepted class is not in
+// already thought of, so it catches a removal and misses the addition that is
+// this package's most common change: a newly accepted class is not in
 // the list, never gets probed, and the comparison still passes.
 //
 // The scanner asserts the function's structure, not one spelling of it, so a

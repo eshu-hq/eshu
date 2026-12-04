@@ -45,5 +45,5 @@
 // too (shared with entity and incident-context reads); this package owns
 // the store ports, the row/filter/page values crossing them, and the
 // handler. See README.md for the full boundary and the
-// per-symbol export list.
+// file list.
 package chain

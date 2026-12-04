@@ -203,7 +203,7 @@ func TestIncidentRoutingMissingRequiredFieldDecodeError(t *testing.T) {
 // mapping a realistic per-scope-generation batch of incident and routing fact
 // envelopes into the reducer evidence model through the contracts seam. This is
 // the work that replaced the storage layer's raw payloadString map reads; the
-// benchmark backs the No-Regression Evidence note in README.md. The corpus is one
+// benchmark measures that decode cost. The corpus is one
 // incident plus one applied, one observed, and one warning fact per incident,
 // repeated so the decode path, not fixture construction, dominates.
 func BenchmarkBuildIncidentRoutingEvidenceInputs(b *testing.B) {

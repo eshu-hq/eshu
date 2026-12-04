@@ -737,9 +737,8 @@ Two harness-level policies land with `make prove` (P4):
 ### Drop-an-Odù
 
 A contributor adds a conformance case by dropping a cassette (or a `LoadFacts`
-replay descriptor) and letting expectations derive. The path mirrors the
-documented "add a language" 7-step checklist model
-(`go/internal/parser/README.md`): declare the input, register it, add no
+replay descriptor) and letting expectations derive. The path is: declare
+the input, register it, and add no
 hand-written want-list (expectations derive from the fact-kind registry + B-12
 snapshot normalization), and `make prove` validates coverage and determinism.
 The cassette must be v1 (fail-closed — `format.go:179-180`) and must carry only

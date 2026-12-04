@@ -8,7 +8,7 @@
 // GraphPathNodeProps, RouteToCallerEntityFromChain, and their shared
 // lastChainNodeProps helper decode a nodes(path) projection into a plain
 // property map, branching on the neo4j-go-driver's neo4j.Node type.
-// querycontract/README.md forbids importing a graph driver there -- it must
+// querycontract does not import a graph driver -- it must
 // stay dependency-neutral so any package can import it -- so this seam exists
 // as the driver-aware home a handler family reaches instead. The package
 // itself becomes a named exception to internal/query's query-no-graph-driver

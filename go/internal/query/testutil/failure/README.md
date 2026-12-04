@@ -121,7 +121,7 @@ expression in check code to be a declared `Assertion` constant listed in
 `Assertions()`, and every listed one to be reported somewhere. It inspects
 constant values only: an `Assertion` held in a package-scope `var`, or a
 conversion of a non-constant value, is outside it. Those are excluded by the
-this README rule that every assertion is a declared constant, which review
+rule that every assertion is a declared constant, which review
 enforces, not this test. `TestCanaryScanChecksEveryToken` drives one route per canary token
 that leaks only that token (credential, host, relation, Cypher) and requires
 a `NoCanaryInBody` violation and nothing else. Weakening any assertion,

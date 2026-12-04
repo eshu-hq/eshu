@@ -35,7 +35,7 @@ churn both consumers for no behavioral gain.
 
 Importers use one spelling: `workitemdecode "…/query/decode/workitem"`.
 The payload-usage manifest gate keys qualified decode calls on that
-qualifier; see this README.
+qualifier.
 
 ## Move evidence
 

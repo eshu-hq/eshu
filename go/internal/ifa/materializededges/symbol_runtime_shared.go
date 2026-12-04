@@ -35,8 +35,8 @@ import (
 
 // symbolRuntimeGuardGenerationID and symbolRuntimeGuardClock are the fixed,
 // deterministic inputs this guard hands to
-// materialization.ExtractIntentRows. go/internal/ifa/README.md forbids
-// wall-clock time inside Ifá derivation; neither value participates in the
+// materialization.ExtractIntentRows. Ifá derivation must not read
+// wall-clock time; neither value participates in the
 // edge-identity comparison any of the three guards performs (mirrors
 // repoDependencyGuardClock's role exactly).
 const symbolRuntimeGuardGenerationID = "gen-ifa-symbol-runtime-guard"

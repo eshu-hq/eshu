@@ -51,7 +51,7 @@ that write or read through it own request-scoped telemetry.
   (nil map, no error) so callers do not have to special-case `{}`.
 - `EmptyToDefault(SchemaVersion, "0.0.0")` is the sentinel every reducer
   decode path expects back from Postgres for a version-less fact — see the
-  reducer-side comments in `go/internal/reducer/README.md` and
+  reducer-side comments in
   `go/internal/reducer/schemadecode/factschema_decode.go` that cite this
   package.
 - Do not import the parent `postgres` package or any sibling

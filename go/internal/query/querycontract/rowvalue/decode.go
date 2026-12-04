@@ -51,7 +51,7 @@ import "fmt"
 // no \b; the two select the same 437 files here, differing only on a match at
 // the start of a line, which this tree has none of. Re-measuring either count
 // at one of the commits named above is the one search that stays on git grep,
-// because rg cannot read a commit -- see README.md in this directory.
+// because rg cannot read a commit.
 // FloatVal is the exception: package query has no exported wrapper for it and
 // reaches it through two unexported ones instead, floatVal in compare/handler.go and
 // relationshipFloatVal in repository_compat.go, named by 11 call sites across

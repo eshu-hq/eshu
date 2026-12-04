@@ -17,8 +17,8 @@ import (
 // the route's capability-matrix claims (specs/capability-matrix/language-
 // entities.v1.yaml's per-profile max_truth_level rows) were observable on the
 // wire -- an envelope-accepting caller had no way to see whether an answer was
-// authoritative_graph/exact or a demoted/derived one. README.md's "Add a new
-// capability" recipe requires calling BuildTruthEnvelope with the capability
+// authoritative_graph/exact or a demoted/derived one. Registering a new
+// capability requires calling BuildTruthEnvelope with the capability
 // id in the handler; these tests prove the wiring is real, not just present,
 // by asserting the specific basis/level combination each branch and profile
 // must produce.

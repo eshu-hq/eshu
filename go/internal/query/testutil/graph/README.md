@@ -72,8 +72,8 @@ and reports 5 rather than 10 -- two mutations that are secretly one mutation
 read as corroboration and are not.
 
 Failure counts are top-level test functions; run totals are `=== RUN` lines
-pinned to a named `origin/main` commit. The re-measurement protocol is in the
-parent `../README.md` under Common changes.
+pinned to a named `origin/main` commit. Re-measure with a full
+`go test ./internal/query/`, never `-run`.
 
 ### Two near-duplicate fakes, not one type
 
@@ -122,7 +122,7 @@ disagreed.
 
 ## Dependencies
 
-Leaf packages only, as the parent's invariant 2 states. This package does not
+Leaf packages only, as the parent README's Dependencies section states. This package does not
 import the parent `testutil` or its sibling leaf.
 
 ## Telemetry

@@ -86,7 +86,7 @@ func TestReadStoredReturnsTrustedRowsInRequestOrder(t *testing.T) {
 }
 
 // TestReadStoredAgreesWithClassify holds the PR3c SQL reader to Classify's
-// trust rule (scoped README.md): for every state the reader must return the
+// trust rule (README.md, Trust): for every state the reader must return the
 // reason Classify returns for the same inputs, never a copy of the rule.
 func TestReadStoredAgreesWithClassify(t *testing.T) {
 	t.Parallel()

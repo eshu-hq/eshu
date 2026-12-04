@@ -60,8 +60,8 @@ the directory is the single source of truth root already documented it as.
   `embed_invariant_test.go`'s golden digest and
   `migration_checksum_manifest_test.go`'s per-file manifest (the latter names
   the exact file when one drifts or is deleted).
-- The embed pattern is `*.sql` only. `embed.go`, `doc.go`, `README.md`, and
-  this README must never appear as definitions.
+- The embed pattern is `*.sql` only. `embed.go`, `doc.go`, and
+  `README.md` must never appear as definitions.
 - No `.sql` file in this directory is added, removed, renamed, or edited by
   this package split -- the split only moves where the embed directive
   lives.

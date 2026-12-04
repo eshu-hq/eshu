@@ -58,6 +58,6 @@
 // types); it MUST NOT import the query root, or root would cycle back through
 // its own compatibility aliases in iac_alias.go, which import this package
 // for the type aliases and forwarders that root, cmd/api, and cmd/mcp-server
-// wiring still use. See README.md for the file layout and move evidence, and
-// README.md for the per-symbol export rationale.
+// wiring still use. See README.md for the file layout
+// and move evidence.
 package iac

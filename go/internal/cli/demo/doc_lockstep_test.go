@@ -155,7 +155,7 @@ func readmeExportedSurfaceClaims(t *testing.T) []string {
 // `RequiredPhases` after the phase list was renamed back to the unexported
 // `requiredPhases`, and it claimed `CriterionName`/`CriterionStatus`, which
 // belong to firstrunbench and were never this package's to export. Neither was
-// caught by scripts/verify-package-docs.sh, which checks that README.md,
+// caught by scripts/verify-package-docs.sh, which checks that README.md
 // and doc.go EXIST, not that what they say is true.
 func TestREADMEExportedSurfaceIsReal(t *testing.T) {
 	t.Parallel()
@@ -213,9 +213,9 @@ func TestREADMEExportedSurfaceIsReal(t *testing.T) {
 //   - "Two file reads and no writes: os.Stat ... and os.ReadFile in
 //     LoadManifest" (plus the os.Environ disclosure in the paragraph below it)
 //
-// README.md tells contributors to add a new docker call to doc.go's
-// enumeration by hand and says "that list is meant to be exhaustive; a call
-// added without updating it makes the doc wrong rather than incomplete". That
+// The contributor rule is to add a new docker call to doc.go's
+// enumeration by hand: that list is meant to be exhaustive, and a call
+// added without updating it makes the doc wrong rather than incomplete. That
 // instruction had nothing enforcing it. Both claims are asserted as counts and
 // SET EQUALITY rather than deny-lists, so a call nobody thought to ban fails
 // them too — which is how a totality claim actually decays.
@@ -314,8 +314,8 @@ func docGoDockerInvocationCount(t *testing.T) int {
 // exec.CommandContext(ctx, "docker", ...) straight into a Runtime method left
 // the package suite green -- and because the fake in runtime_test.go only
 // records seam calls, such a bypass would really shell out during unit tests.
-// README.md tells contributors to "route it through r.exec"; this is what makes
-// that instruction fail rather than merely be ignored.
+// The contributor rule is to route every docker call through r.exec; this is what makes
+// that rule fail rather than merely be ignored.
 func TestEveryDockerInvocationGoesThroughTheSeam(t *testing.T) {
 	t.Parallel()
 

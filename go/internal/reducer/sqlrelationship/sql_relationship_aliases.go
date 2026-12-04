@@ -68,7 +68,7 @@ type ProjectionContext = sharedintent.ProjectionContext
 
 // buildSharedProjectionIntent forwards to [sharedintent.Build]. It stays
 // unexported: its only callers are in this package, and this package's own
-// README.md bars exporting a name with no cross-package consumer.
+// this package never exports a name with no cross-package consumer.
 func buildSharedProjectionIntent(input SharedProjectionIntentInput) SharedProjectionIntentRow {
 	return sharedintent.Build(input)
 }

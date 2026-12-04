@@ -15,7 +15,7 @@ import (
 // review). See trivyskipdirs_test.go for validLocalScriptBody, the
 // happy-path fixture every test here perturbs, and writeTrivyArtifacts. This
 // file was split out of trivyskipdirs_test.go to keep that file under the
-// package's 500-line-per-file limit (see go/internal/cigates/README.md).
+// package's 500-line-per-file limit (see the root AGENTS.md).
 //
 // #5927 review: checkFileReferencesPathOnce used to count MENTIONS of the
 // helper's path in the local script, so a string literal or an echo

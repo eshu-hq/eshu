@@ -61,14 +61,14 @@ that reached into builder internals needs an accessor rather than an alias.
 
 Two related symbols deliberately did not move. `hydrateResolvedEntityRepoIdentity`
 stays in root because it carries a complete `MATCH`/`RETURN` statement, which
-this README keeps out of this leaf; only the pure scrubber it calls moved.
+the no-Cypher rule keeps out of this leaf; only the pure scrubber it calls moved.
 `supportedLanguages`, the accepted-language set, now lives in the language
 leaf's `language/registry.go`, which is the file to edit when adding a
 language.
 
 The authorization seam emits Cypher *fragments* -- `WHERE` predicate text a
 caller splices into its own query -- and that is the one carve-out to the
-no-Cypher rule, recorded the same way in this README. The bounds and the
+no-Cypher rule. The bounds and the
 predicate that enforces them stay together on purpose: hand a caller the grant
 bounds without the predicate and it can forget to apply them. A complete query,
 with its own `MATCH`/`RETURN` and result shape, still does not belong here.

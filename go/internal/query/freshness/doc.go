@@ -30,8 +30,8 @@
 // root would cycle back through its own compatibility aliases in
 // freshness_alias.go, which import this package for the type aliases and
 // forwarders that root and the cmd/api and cmd/mcp-server wiring still use. See
-// README.md for the file layout and move evidence, and the
-// per-symbol export rationale.
+// README.md for the file layout and
+// move evidence.
 //
 // A failed store read never echoes the backend error: a stale or timed-out
 // reader answers the retryable 503, a client cancel 499, and anything else a

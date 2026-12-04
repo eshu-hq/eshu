@@ -331,4 +331,4 @@ results are derived from the inputs rather than written by hand. See
 | `docs-build-staged` | *(alias — staged-file variant of docs-build-changed (same mkdocs check, pre-commit stage))* | — | — | — | — | — | — |
 | `docs-build-verifier-tests` | *(alias — self-test of the docs-build verifier + hook wiring)* | — | — | — | — | — | — |
 | `console-e2e-verifier-tests` | *(alias — self-test of the console-e2e pre-push helper routing)* | — | — | — | — | — | — |
-| `naming-glue-gate` | *(alias — model-judged glued-compound directory name check (naming.md rule 3); pre-commit-only by design -- see go/cmd/naming-glue-gate/README.md for why it does not also run (and re-bill) in CI on every push of an already-locally-checked branch)* | — | — | — | — | — | — |
+| `naming-glue-gate` | *(alias — model-judged glued-compound directory name check (naming.md rule 3); pre-commit-only by design; it is model-judged, advisory in CI and fails open (see go/cmd/naming-glue-gate/README.md))* | — | — | — | — | — | — |

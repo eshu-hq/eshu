@@ -59,8 +59,7 @@ OpenAPI path fragments for this family live in
 
 ## Exported surface
 
-Every export names a staying root caller; see this README for the
-per-symbol list. In brief: the handler and its result/request/response
+Every export names a staying root caller. In brief: the handler and its result/request/response
 types; the store ports and the filter/row/page/count values crossing
 them; the capability, limit, and probe-budget constants the staying
 contract matrix, staying stores, and staying tests read; the shared

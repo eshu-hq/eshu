@@ -22,7 +22,7 @@ import "strings"
 // silently keep the stale enumeration in one of them, and nothing would fail.
 //
 // The query that produces these rows is NOT here. A complete statement with
-// its own MATCH/RETURN belongs in a query-owning package (see README.md);
+// its own MATCH/RETURN belongs in a query-owning package (see querycontract/README.md);
 // hydrateResolvedEntityRepoIdentity in the root query package owns it and
 // calls this to scrub what comes back.
 func ClearResolvedEntityRepoProjectionPlaceholders(entity map[string]any) {

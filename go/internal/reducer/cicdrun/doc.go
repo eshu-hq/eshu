@@ -34,6 +34,6 @@
 // [github.com/eshu-hq/eshu/go/internal/reducer/schemadecode] (the typed-payload
 // decode seam), plus [github.com/eshu-hq/eshu/go/internal/facts] and the
 // generated sdk/go/factschema/cicdrun/v1 package. It must never import the
-// parent reducer package or a sibling domain-family subpackage — see
-// README.md.
+// parent reducer package or a sibling domain-family subpackage, so the
+// dependency direction stays one-way.
 package cicdrun

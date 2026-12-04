@@ -1,9 +1,8 @@
 # AGENTS-extractors-2.md — gcpcloud typed-depth extractor catalog (2 of 2)
 
 Read this alongside the package [`README.md`](README.md), which holds the
-package contract. This
-file is part 2 of the per-asset-type extractor "Read First" catalog, covering
-items 47–61, continuing the ascending list from
+package contract. This file is part 2 of the per-asset-type extractor "Read
+First" catalog, covering items 47–61, continuing the ascending list from
 [`AGENTS-extractors-1.md`](AGENTS-extractors-1.md) (items 14–46). A "#N above"
 cross-reference points to the lower-numbered entry, in part 1 when N ≤ 46.
 

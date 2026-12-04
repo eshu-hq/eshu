@@ -9,7 +9,7 @@ package main
 // The #6059 extraction copied traceErrorCodeFromTransport and the trace*
 // value readers into internal/cli/entitymap (transportErrorCode and
 // values.go) because this package is `package main` and cannot be imported.
-// The entitymap README.md states the invariant: a behavior change to one copy
+// The invariant is that a behavior change to one copy
 // is a bug unless it is made to both. Nothing enforced that until this file.
 // The trace* value reader originals have since left cmd/eshu entirely (#6139
 // and #6059 removed their last callers here), so the source-level pins below

@@ -23,6 +23,6 @@
 // back through root's compatibility aliases in compat_supply_chain.go,
 // which import this package for the PostgresStore /
 // PostgresAggregateStore type aliases and constructors cmd/api and
-// cmd/mcp-server still use. See README.md for the file layout and move
-// evidence, and the per-symbol export rationale.
+// cmd/mcp-server still use. See README.md for the file layout
+// and move evidence.
 package alerts

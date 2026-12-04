@@ -12,7 +12,7 @@ import (
 )
 
 // The span's identity is an operator contract: saved dashboard queries match on
-// the tracer name and on these three attributes. doc.go both say
+// the tracer name and on these three attributes. doc.go and README.md both say
 // so, but nothing asserted it, so renaming tracerName or dropping an attribute
 // would compile and pass the whole suite while silently breaking every saved
 // query built on the old name. This test turns that documented invariant into

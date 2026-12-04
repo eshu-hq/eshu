@@ -105,8 +105,7 @@ itself plus the one stderr line `WriteArtifact` prints when `--out` is set.
   The glob is the surprising half — it matches the package an error came *from*
   for a call on a concrete type, but for a call on an **interface** method it
   matches the package that declares the method, and `Client` is declared right
-  here beside the `Fetch*` functions. `go/internal/cli/investigation/README.md`
-  has the long version. What actually keeps this code out of `cmd/` is that
+  here beside the `Fetch*` functions. What actually keeps this code out of `cmd/` is that
   `go/cmd/eshu` is `package main` and cannot export `Client` to anyone.
 - **A refusal is not an error.** Every scope, transport, and envelope refusal
   path returns `(packet, nil)`. The command exits 0 and writes a valid artifact.

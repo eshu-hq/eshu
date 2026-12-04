@@ -29,7 +29,7 @@ import (
 // IAM lane this wave leaves untouched -- so buildSecretsIAMIndex's VAULT/K8S
 // switch arms this wave converted are never exercised by that specific
 // benchmark; a before/after run on this branch showed no measurable
-// difference (see the reducer README.md evidence note). This benchmark is the
+// difference. This benchmark is the
 // supplementary proof that DOES exercise the converted decode paths.
 func buildSecretsIAMHandlerBenchmarkCorpus(count int) []facts.Envelope {
 	envelopes := make([]facts.Envelope, 0, count*8)

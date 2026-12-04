@@ -30,12 +30,12 @@ import (
 // flow" boundary trivyskipdirs.go's package doc and README.md draw for
 // checkTrivySkipDirsParity itself: that boundary is about what the
 // PRODUCTION drift check (Select/Validate/DriftCheck, which must stay a
-// pure, hermetic, network/Docker/credential-free function per this
-// package's README.md) is allowed to interpret. A _test.go file asserting
+// pure, hermetic, network/Docker/credential-free function) is allowed to
+// interpret. A _test.go file asserting
 // the shell helper's behavior is not part of that production surface, and
 // os/exec already appears in this repo's Go test suites elsewhere (e.g.
 // go/internal/collector's git tests) without exception. This package's
-// README.md states no rule against os/exec in tests, only that Select must
+// rules say nothing against os/exec in tests, only that Select must
 // not touch git/filesystem/external services and that Validate must
 // accumulate rather than short-circuit -- neither applies here.
 

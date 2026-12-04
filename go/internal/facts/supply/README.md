@@ -7,7 +7,7 @@ behavior beyond naming the boundary.
 
 | Child | Package | Owns |
 | --- | --- | --- |
-| `chain/` | `chain` | The supply-chain fact families: OCI registry, package registry, SBOM/attestation, vulnerability intelligence, and vulnerability suppression. See `chain/README.md` for the boundary and `chain/README.md` for the contributor invariants. |
+| `chain/` | `chain` | The supply-chain fact families: OCI registry, package registry, SBOM/attestation, vulnerability intelligence, and vulnerability suppression. See `chain/README.md` for the boundary. |
 
 `supplychain` is a named already-fixed violation in
 `go/cmd/naming-glue-gate/prompt.go`; `supply/chain` is its destuttered form,

@@ -134,7 +134,7 @@ remains the right entry test for NornicDB re-qualification (section 7).
      `docs/public/run-locally/local-binaries.md` and
      `docs/public/roadmap.md`, plus `skill-fragments/capability-profiles.md`
      and its generated `expected/` outputs, and the agent-facing
-     `go/internal/storage/cypher/README.md` (the "NornicDB default" notes).
+     `go/internal/storage/cypher/README.md` (its NornicDB wording).
      Dated design and evidence docs that describe NornicDB as the default,
      such as designs #430, #431 and #1314, stay unchanged as history.
    - Switch the CI jobs that run on NornicDB only to Neo4j. Today they are the

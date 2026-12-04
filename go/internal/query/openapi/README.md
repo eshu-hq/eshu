@@ -44,5 +44,4 @@ changes.
 
 Verification for this move: `go build ./internal/query/...` and
 `gofmt -l internal/query/openapi` from `go/` must be clean, and
-`scripts/verify-openapi.sh` must stay green — see this README in this
-directory for what that script checks.
+`scripts/verify-openapi.sh` must stay green.

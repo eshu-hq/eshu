@@ -42,8 +42,8 @@ var ensureSiblingAdvisoryCapabilities = sync.OnceFunc(func() {
 	)
 })
 
-// Sibling-route doubles. Each is a twin of a staying root-suite double (see
-// the hub README.md twins rule): it fails the one store read its branch
+// Sibling-route doubles. Each is a twin of a staying root-suite double (kept
+// behavior-identical to it): it fails the one store read its branch
 // exercises so the test proves a handler-owned 500 emits the attributable
 // signal. They carry no other behavior.
 

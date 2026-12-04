@@ -46,8 +46,7 @@ forwarders.
 - `causality.go` -- `Cause`, `NextCheck`, the eight `Cause*` constants,
   `ValidCause`, `CauseNextCheck`, `WithCause`, and
   `NextCheckAsRecommendedCall` -- all thin aliases/forwarders to
-  `querycontract`'s closed enumeration (see this README for why this layer
-  exists instead of a direct `querycontract` import everywhere).
+  `querycontract`'s closed enumeration.
 - `causality_report.go` -- `Causality`, `CauseStatus`, `Generations`,
   `PendingProjection`, `Transition`, and the pure-projection builders
   (`CausalityFromRawAndReport`, `freshnessCausalityFromReport`,
@@ -55,17 +54,16 @@ forwarders.
   `status.Report`/`status.RawSnapshot` into the causality read model with no
   I/O.
 - `capabilities.go` -- `ChangedSinceCapability`, `GenerationLifecycleCapability`,
-  `ServiceChangedSinceCapability` and their `*Support()` constructors (see
-  this README).
+  `ServiceChangedSinceCapability` and their `*Support()` constructors.
 - `handler_tracing.go` -- the route's own span seam (`freshnessHandlerTracer`,
   `startQueryHandlerSpan`), the same shape the other leaves keep in their
   `handler_tracing.go`.
 - `main_test.go` -- `TestMain`, registering this family's three capabilities
-  before any test runs (see this README).
+  before any test runs.
 - Test files -- this package's own tests, several moved in verbatim from
   root (see Move evidence); `changed_since_two_tenant_test.go` and
   `generations_two_tenant_test.go` construct fixtures hoisted to
-  `testutil` (see this README).
+  `testutil`.
 
 ## Move evidence
 
@@ -122,7 +120,7 @@ of being duplicated (#6608 rule): `testutil.GrantMirroringChangedSince`/
 `TwoTenantChangedSinceScopes`/`ChangedSinceTwoTenantPriorGeneration` and
 `testutil.GrantMirroringGenerations`/`TwoTenantGenerationRows`, plus
 `testutil.ScopedChangedSinceTenantA` and
-`testutil.DecodeChangedSinceEnvelope`. See this README.
+`testutil.DecodeChangedSinceEnvelope`.
 
 One test moved rather than staying, correcting the original move brief: the
 grant-refusal span-attribute proof
@@ -130,8 +128,7 @@ grant-refusal span-attribute proof
 `TestServiceChangedSinceGrantRefusalReasonsAreAClosedVocabulary`) was
 expected to stay in root's `service_changed_since_telemetry_test.go` because
 it swapped `queryHandlerTracer`, a root-unexported symbol. But
-`handler_tracing.go`'s tracer seam is deliberately package-local (see
-this README) -- once `listServiceChangedSince` moved here, swapping root's var
+`handler_tracing.go`'s tracer seam is deliberately package-local -- once `listServiceChangedSince` moved here, swapping root's var
 no longer observed any span this route emits, and the test failed with
 "ended spans = 0, want 1". It moved to this package's own
 `service_changed_since_telemetry_test.go`, swapping `freshnessHandlerTracer`

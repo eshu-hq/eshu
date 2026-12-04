@@ -50,7 +50,7 @@ side.
 
 ## Gotchas / invariants
 
-See this README. The ones that bite:
+The ones that bite:
 
 - The guarded-admission target key is (kind, instance, scope, tenant,
   workspace, subject, policy, acceptance unit). The advisory rounds share

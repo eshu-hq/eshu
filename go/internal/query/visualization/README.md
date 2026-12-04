@@ -51,7 +51,7 @@ own derivation reports.
   the assembled row against the YAML contract.
 - Test files -- `packet_test.go`, `merge_test.go`, and
   `story_bench_test.go` moved in verbatim from root (see Move evidence) and
-  construct fixtures hoisted to `testutil` (see this README);
+  construct fixtures hoisted to `testutil`;
   `handler_test.go` drives `Handler` through its own `Mount` so the leaf
   proves the route without root's `APIRouter`; `main_test.go` registers the
   capability for this test binary, which never links root.

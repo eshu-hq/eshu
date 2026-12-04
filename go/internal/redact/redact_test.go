@@ -252,7 +252,7 @@ func TestIsRedactedValueRejectsPlainMapWithoutMarkerPrefix(t *testing.T) {
 
 // TestIsRedactedValueRejectsIncompleteMarkerShape proves the shape check
 // requires the complete {marker,reason,source} object the package contract
-// promises (README.md:52-55), not merely a "marker" field with the expected
+// promises (see the IsRedactedValue godoc), not merely a "marker" field with the expected
 // prefix. A map that carries only "marker" is not the JSON round-trip shape
 // of a redact.Value -- it never came from String/Bytes/Scalar -- so treating
 // it as redacted would be over-broad: callers either drop the whole object in

@@ -207,7 +207,7 @@ but they are not enforced the same way and neither stops `go build`:
   INTERNAL test package imports this one back; an external `_test` package
   never cycles at all.
 
-this README invariant 2 has the measured breakdown of all three shapes. Do
+Review enforces the handler-family and graph-driver bans. Do
 not settle the question with a green build.
 
 A graph driver has no business here either. A fake answers from funcs a test

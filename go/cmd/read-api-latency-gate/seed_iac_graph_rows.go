@@ -42,8 +42,8 @@ func buildIaCGraphNodeRows(facts []SeedIaCFact) []IaCGraphNodeRow {
 }
 
 // groupIaCGraphNodeRowsByLabel buckets rows by Label so the caller can issue
-// one UNWIND CREATE per label (this gate's bulk-write convention, see
-// README.md) instead of a per-row CREATE.
+// one UNWIND CREATE per label (this gate's bulk-write convention, since
+// seed row counts run into the tens of thousands) instead of a per-row CREATE.
 func groupIaCGraphNodeRowsByLabel(rows []IaCGraphNodeRow) map[string][]IaCGraphNodeRow {
 	byLabel := make(map[string][]IaCGraphNodeRow, len(iacEntityTypes))
 	for _, r := range rows {

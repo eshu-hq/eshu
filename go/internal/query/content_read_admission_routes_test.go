@@ -35,7 +35,7 @@ var contentPointPinnedRoutes = []string{
 // overrides only the reads the double answers with nothing. An err
 // fails every pinned read for the fixed-message proof; the fixtures
 // serve the line-range and entity reads the double reports as absent.
-// It is a minimal local override in the sense of contentread/README.md:
+// It is a minimal local override:
 // the behavior lives in the shared double, this type only steers it.
 type contentPointRouteStore struct {
 	content.FakePortContentStore

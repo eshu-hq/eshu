@@ -29,6 +29,6 @@
 // Capability registration stays in root package query, which owns the
 // router and always links into the production binary.
 //
-// See README.md for the full boundary and per-symbol
-// export list.
+// See README.md for the full boundary and the file
+// list.
 package codemodel

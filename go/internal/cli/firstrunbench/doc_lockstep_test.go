@@ -15,13 +15,13 @@ import (
 )
 
 // TestPackageStaysProcessNeutral is the standing guard behind the three
-// boundary claims README.md make about this package:
+// boundary claims about this package (README.md states the first two):
 //
-//   - "Standard library only. No cobra, no environment reads"
-//   - "No process wiring here. No cobra flag, no environment read, no exit
-//     decision."
-//   - "RenderVerdict writes only to the io.Writer it is handed; ReadEnvelope's
-//     only filesystem call is os.ReadFile(path)."
+//   - Standard library only. No cobra, no environment reads
+//   - No process wiring here. No cobra flag, no environment read, no exit
+//     decision.
+//   - RenderVerdict writes only to the io.Writer it is handed; ReadEnvelope's
+//     only filesystem call is os.ReadFile(path).
 //
 // All three were true and none was enforced. The last one is a totality claim
 // -- "only filesystem call" -- so it is asserted as a SET EQUALITY rather than
@@ -45,7 +45,7 @@ func TestPackageStaysProcessNeutral(t *testing.T) {
 	}
 
 	// The claim names exactly one filesystem call. Widen this only by
-	// widening the sentence in README.md at the same time.
+	// widening the third claim above at the same time.
 	wantOSSelectors := []string{"ReadFile"}
 	bannedPrints := map[string]bool{"Print": true, "Printf": true, "Println": true}
 
@@ -109,7 +109,7 @@ func TestPackageStaysProcessNeutral(t *testing.T) {
 	}
 	sort.Strings(got)
 	if strings.Join(got, ",") != strings.Join(wantOSSelectors, ",") {
-		t.Errorf("os selectors used = %v, want exactly %v; README.md states os.ReadFile is the only filesystem call, so any other os call means the code and the claim have diverged",
+		t.Errorf("os selectors used = %v, want exactly %v; the package contract is that os.ReadFile is the only filesystem call, so any other os call means the code and the claim have diverged",
 			got, wantOSSelectors)
 	}
 

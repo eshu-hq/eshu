@@ -119,8 +119,8 @@ its returned error, which the wrapper maps to the operator's exit code.
 
 ## Related docs
 
-`go/cmd/eshu/README.md` covers the wrapper side, including which flags reach
-this package and which do not. The selector forms themselves are documented
+`go/cmd/eshu/README.md` covers the wrapper side.
+The selector forms themselves are documented
 where each command is; `docs/public/reference/cli-reference.md` covers other
 `--repo` flags with different semantics (`hosted-onboard`'s exact
 `owner/name`, change impact's `--repo-id`), not the `analyze` selector this

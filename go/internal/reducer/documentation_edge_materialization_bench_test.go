@@ -40,8 +40,8 @@ func benchDocumentationMentionEnvelopes(n int) []facts.Envelope {
 // BenchmarkExtractDocumentationEdgeRowsWithQuarantine measures the typed
 // decode path for documentation_entity_mention extraction (Contract System
 // v1 Wave 4e), the no-regression proof required alongside the accuracy
-// migration. See go/internal/reducer/README.md's Evidence notes for the
-// before/after numbers measured against this benchmark.
+// migration; compare before/after numbers from this benchmark whenever
+// that decode path changes.
 func BenchmarkExtractDocumentationEdgeRowsWithQuarantine(b *testing.B) {
 	envelopes := benchDocumentationMentionEnvelopes(5000)
 	b.ReportAllocs()

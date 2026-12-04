@@ -14,11 +14,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 )
 
-// This file is the cross-package regression README.md:389-401 requires for
-// any change to the state-side dot-path encoding rules: "flattenStateAttributes
+// This file is the cross-package regression the tfstate README.md requires for
+// any change to the state-side dot-path encoding rules: flattenStateAttributes
 // must stay byte-identical to ctyValueToDriftString in
 // go/internal/parser/hcl/terraform_resource_attributes.go; the classifier's
-// value-equality check depends on both sides agreeing at the leaf level."
+// value-equality check depends on both sides agreeing at the leaf level.
 //
 // #5859 added a new encoding rule to flattenStateAttributes (a redaction
 // marker map is treated as absent rather than recursed into) without one.
@@ -89,7 +89,7 @@ func stateAttributesForTest(t *testing.T, attributesJSON string) map[string]stri
 }
 
 // TestCrossPackageEncodingByteIdenticalForSharedScalarLeaves is the
-// README.md:389-401 cross-package regression: it runs the SAME logical
+// cross-package regression the README.md requires: it runs the SAME logical
 // resource through the real parser (hcl.Parse) and the real state flattener
 // (flattenStateAttributes) and asserts every dot-path leaf they both produce
 // is byte-identical, not merely deep-equal. classifyAttributeDrift

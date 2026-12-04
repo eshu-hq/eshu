@@ -15,15 +15,15 @@ import (
 )
 
 // TestPackageStaysProcessNeutral is the standing guard behind the invariant
-// README.md states and doc.go repeats: "No cobra flags, no reads of Eshu config
+// doc.go and README.md state: no cobra flags, no reads of Eshu config
 // or a credential from the process environment, no os.Stdin/os.Stdout, no
-// time.Now, no os.Exit."
+// time.Now, no os.Exit.
 //
 // That claim was true and unenforced. It is also a deliberately NARROWED claim,
-// which is why the expected sets are what they are: README.md explicitly permits
+// which is why the expected sets are what they are: doc.go explicitly permits
 // ReadBundleInput and WriteBundle to call os.ReadFile / os.WriteFile on a path
-// the caller supplies, citing internal/cli/mcpsetup as precedent, and tells
-// future editors not to push those into the wrapper. A blanket "this package
+// the caller supplies (the same act-on-an-explicit-parameter shape as
+// internal/cli/mcpsetup), not process wiring. A blanket "this package
 // must not touch os" would therefore be the wrong guard -- it would contradict
 // the documented design rather than defend it.
 //
@@ -50,7 +50,7 @@ func TestPackageStaysProcessNeutral(t *testing.T) {
 		t.Fatalf("read package dir: %v", err)
 	}
 
-	// Widen either set only by widening the sentence in README.md at the same
+	// Widen either set only by widening the sentence in doc.go at the same
 	// time. ReadFile/WriteFile are the documented caller-path carve-out.
 	wantOS := []string{"ReadFile", "WriteFile"}
 	wantTime := []string{"Time"}
@@ -103,7 +103,7 @@ func TestPackageStaysProcessNeutral(t *testing.T) {
 	}
 
 	assertSelectorSet(t, "os", gotOS, wantOS,
-		"README.md permits only caller-supplied-path file access here; streams, environment and exit belong in go/cmd/eshu's evidence.go")
+		"doc.go permits only caller-supplied-path file access here; streams, environment and exit belong in go/cmd/eshu's evidence.go")
 	assertSelectorSet(t, "time", gotTime, wantTime,
 		"the caller owns the clock and passes a now func() time.Time in; README.md states this package never calls time.Now")
 

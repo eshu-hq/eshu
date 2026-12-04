@@ -94,7 +94,7 @@ MERGE (s) MERGE (t) MERGE (s)-[:DEPENDS_ON]->(t)
 This avoids the NornicDB drop AND keeps the statement idempotent: retrying or
 replaying it matches the existing relationship instead of creating a
 duplicate, which is this package's own invariant for every canonical writer
-(`go/internal/storage/cypher/README.md`, "no unconditional CREATE").
+(`go/internal/storage/cypher/README.md`, "All writes must be idempotent").
 
 Three other shapes also avoid the NornicDB drop, but are NOT acceptable on
 Eshu write paths, because each still runs an unconditional `CREATE` that

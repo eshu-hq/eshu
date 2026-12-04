@@ -40,7 +40,7 @@ The per-domain `sdk/go/factschema/*` packages — twenty-one of them — plus
 `internal/reducer/factdecode` for `QuarantinedFact` and `NewFactDecodeError`.
 
 That domain-schema import set is the reason these seams are not in `factdecode`.
-That package's this README carries an import budget which exists to keep domain
+That package's README carries an import budget which exists to keep domain
 schema packages out of the mechanism tier, and twenty-one of them would break it.
 
 ## Telemetry

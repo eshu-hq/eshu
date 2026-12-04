@@ -221,7 +221,7 @@ func TestImpactDispatchKeepsEveryBodyKey(t *testing.T) {
 		t.Fatalf("explain_dependency_path body = %#v, want the argument map unchanged", passBody)
 	}
 	// DeepEqual alone would still pass if the adapter started copying the map.
-	// routes.go, the package README all state that this route's
+	// routes.go and the package README both state that this route's
 	// body ALIASES the caller's map rather than copying it, so pin the aliasing
 	// itself: a write through the returned body must be visible in the caller's
 	// map. Mutate and restore so the surrounding assertions stay unaffected.

@@ -31,6 +31,6 @@
 // visualization_alias.go, which import this package for the Handler type
 // alias, the Packet/View aliases, and the three
 // Build*/Build*FromMap forwarders staying root and internal/mcp callers
-// still use. See README.md for the file layout and move evidence, and
-// README.md for the per-symbol export rationale.
+// still use. See README.md for the file layout and move evidence (the
+// "Move evidence" section).
 package visualization

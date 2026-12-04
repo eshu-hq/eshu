@@ -48,6 +48,6 @@
 // would cycle back through its own compatibility aliases in
 // language_alias.go, which import this package for the Handler type alias
 // and the forwarders cmd/api and cmd/mcp-server wiring still use. See
-// README.md for the file layout and move evidence, and the
-// per-symbol export rationale.
+// README.md for the file layout and
+// move evidence.
 package language

@@ -399,7 +399,7 @@ func assertLabel(t *testing.T, rendered, want string, absent []string) {
 	}
 	for _, loser := range absent {
 		if strings.Contains(rendered, loser) {
-			t.Errorf("rendered text contains %q, which nextCallLabel's documented precedence says loses to %q; either the precedence changed or README.md is wrong -- fix one:\n%s", loser, want, rendered)
+			t.Errorf("rendered text contains %q, which nextCallLabel's documented precedence says loses to %q; either the precedence changed or its documentation is wrong -- fix one:\n%s", loser, want, rendered)
 		}
 	}
 }
