@@ -1,0 +1,22 @@
+go/internal/storage/postgres/projector_queue_claim_token_guard_test.go
+  s_5717a5ad6e40bf::t_82a8e302a757fa 101-113
+  s_5717a5ad6e40bf::t_1232a3d0c3f407 122-226,228,230-231,272,284,330
+  s_5717a5ad6e40bf::t_d26e8d274181d4 253-271,273,280,283,286,289,292,325,337
+  s_5717a5ad6e40bf::t_2a18cdb30fc8d9 274-279,281-282,285,287-288,290-291,322,324,328,331,334-336,338-339
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "94bd794a200dae397d498ea73002846bc54f6ee6",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
