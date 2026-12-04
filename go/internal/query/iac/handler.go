@@ -24,7 +24,7 @@ const (
 	// per repository (all files, in relative_path order, before the IaC
 	// relevance filter). Files past it are dropped without an error or a
 	// response flag, so a larger repository is analyzed on a partial file set
-	// (#12048 follow-up). The content budget, unlike this cap, never
+	// (see #12052). The content budget, unlike this cap, never
 	// truncates.
 	deadFileLimit    = 10000
 	deadDefaultLimit = 100
