@@ -24,14 +24,15 @@ recent shipped work grouped by feature area.
   example). Any other failure names its Go error types and network or context
   causes. A `prepare`, `query`, `exec`, or `rows` failure with
   `failure_class=failed` that the server did not report moved from ERROR to
-  WARN. A class 22 or 23 error on `connect` moved from WARN to ERROR unless the
-  failure is a timeout, because a connect sends no request value; a class 22
-  there is usually a bad connection string or startup setting. Update an alert
-  that counted either at its old level. A connection lost mid-statement stays
-  at ERROR, and a failure that wraps `pgconn.ErrConnClosed`
-  (`cause=conn closed`) logs at ERROR whatever its `failure_class`. Only the
-  log record changes: `failure_class`, the client text, and the API's 401 or
-  503 answer are as before.
+  WARN unless it wraps `pgconn.ErrConnClosed`. A class 22 or 23 error on
+  `connect` moved from WARN to ERROR unless the failure is a timeout,
+  because a connect sends no request value; a class 22 there is usually a
+  bad connection string or startup setting. Update an alert that counted
+  either at its old level. A connection lost mid-statement stays at ERROR. A
+  `failed` or `unavailable` failure with no SQLSTATE that wraps
+  `pgconn.ErrConnClosed` (`cause=conn closed`) logs at ERROR, as pgx's
+  closed-connection errors do. Only the log record changes: `failure_class`,
+  the client text, and the API's 401 or 503 answer are as before.
 
 ### Admin mutation grants gain a function EXECUTE kind
 

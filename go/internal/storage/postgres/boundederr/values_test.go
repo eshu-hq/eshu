@@ -192,8 +192,9 @@ func TestStatementFailureDetailIsBuiltFromFixedCauses(t *testing.T) {
 		{"opaque", fmt.Errorf("convert field 0 failed: %s", secret), "WARN", []string{"failure_class=failed", "*errors.errorString"}},
 		{"network", fmt.Errorf("%s: %w", secret, reset), "ERROR", []string{"failure_class=unavailable", "read tcp 10.0.0.7:5432", "connection reset by peer"}},
 		{"unexpected eof", fmt.Errorf("%s: %w", secret, io.ErrUnexpectedEOF), "ERROR", []string{"failure_class=unavailable", "unexpected EOF"}},
-		// A failure that wraps pgconn.ErrConnClosed logs at ERROR whatever its
-		// class; classify is unchanged, so this one keeps failure_class=failed.
+		// A failed or unavailable failure with no SQLSTATE that wraps
+		// pgconn.ErrConnClosed logs at ERROR; classify is unchanged, so this
+		// one keeps failure_class=failed.
 		{"conn closed", fmt.Errorf("%s: %w", secret, pgconn.ErrConnClosed), "ERROR", []string{"failure_class=failed", "conn closed"}},
 		{"deadline", fmt.Errorf("%s: %w", secret, context.DeadlineExceeded), "WARN", []string{"failure_class=timeout", "context deadline exceeded"}},
 		{"wrapped server error", fmt.Errorf("%s: %w", secret, server), "ERROR", []string{"failure_class=failed", "ERROR: boom (SQLSTATE XX000)"}},

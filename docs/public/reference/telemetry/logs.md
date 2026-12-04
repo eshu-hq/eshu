@@ -145,10 +145,10 @@ carries `failure_class` (`unavailable`, `timeout`, `canceled`, `failed`),
 `begin`, `commit`, `rollback`, `ping`, `reset_session`, `close`),
 `postgres_store.sqlstate` (empty unless the server answered), a bounded
 `postgres_store.statement_head` (the store's SQL with `$N` placeholders, never a
-value), and `postgres_store.error`, cut at 1,024 bytes with a `...(truncated)`
-marker. It is operator-only: it can name the connection target, a relation, or
-a constraint, and the HTTP response for the same failure carries only a fixed
-per-class string.
+value), and `postgres_store.error`, cut to at most 1,024 bytes at a UTF-8
+boundary, then marked `...(truncated)`. It is operator-only: it can name the
+connection target, a relation, or a constraint, and the HTTP response for the
+same failure carries only a fixed per-class string.
 
 What `postgres_store.error` holds depends on whether the text could carry a
 bound value (#12063). The first rule below that matches applies:
@@ -203,8 +203,9 @@ connection lost mid-statement (`failure_class=unavailable`) stays at ERROR, as
 does a failed dial that is not a timeout, such as a refused connection. A dial
 that times out is `failure_class=timeout` and logs at WARN.
 
-A failure that wraps `pgconn.ErrConnClosed` (`cause=conn closed`) logs at ERROR
-whatever its `failure_class`. pgx's lock error for a call on a connection it
+A `failed` or `unavailable` failure with no SQLSTATE that wraps
+`pgconn.ErrConnClosed` (`cause=conn closed`) logs at ERROR, as pgx's
+closed-connection errors do. pgx's lock error for a call on a connection it
 already closed is safe to retry, so it is `unavailable`. A bare
 `pgconn.ErrConnClosed` is `failed`, and so is pgx v5.13.0's error for a
 connection that closed after the statement was sent, which pgx marks not safe

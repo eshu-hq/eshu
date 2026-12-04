@@ -84,11 +84,12 @@ func TestErrorTextIsFixedPerKindAndKeepsTheCause(t *testing.T) {
 	}
 }
 
-// pgconn.ErrConnClosed, bare or wrapped, keeps the Kind and client text it had
-// before the log redaction (eshu-hq/eshu#12063): failed, not unavailable.
-// scopedtoken reads the Kind to choose a retryable 503 over a 401, so
-// reclassifying it would change what a client receives. levelFor logs any
-// failure that wraps it at ERROR whatever its Kind; classify does not change.
+// A bare pgconn.ErrConnClosed, or one wrapped by an error that reports no
+// SafeToRetry, keeps the Kind and client text it had before the log redaction
+// (eshu-hq/eshu#12063): failed. pgx's lock error wraps it too but is safe to
+// retry, so classify makes that one unavailable, as before. scopedtoken reads
+// the Kind to choose a retryable 503 over a 401, so reclassifying either would
+// change what a client receives. Only the log level is levelFor's.
 func TestConnClosedKeepsItsKindAndClientText(t *testing.T) {
 	t.Parallel()
 
