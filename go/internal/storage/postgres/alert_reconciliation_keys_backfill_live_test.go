@@ -362,7 +362,14 @@ func TestSecurityAlertKeyBackfillPlanUsesPartialIndexesLive(t *testing.T) {
 			node.IndexName == "fact_records_supply_chain_impact_package_id_idx" {
 			sawAlertIdx = true
 		}
-		if node.IndexName == "fact_records_supply_chain_impact_payload_scope_id_idx" || node.IndexName == "fact_records_package_correlations_v2_package_lookup_idx" || node.IndexName == "fact_records_package_correlations_v2_repository_lookup_idx" {
+		// fact_records_supply_chain_impact_repo_scope_probe_idx (#12020,
+		// migration 405) is partial on the consumption and ci_cd kinds with
+		// is_tombstone = FALSE, the narrowest index matching this arm, so the
+		// planner prefers it once it exists.
+		if node.IndexName == "fact_records_supply_chain_impact_payload_scope_id_idx" ||
+			node.IndexName == "fact_records_supply_chain_impact_repo_scope_probe_idx" ||
+			node.IndexName == "fact_records_package_correlations_v2_package_lookup_idx" ||
+			node.IndexName == "fact_records_package_correlations_v2_repository_lookup_idx" {
 			sawConsumptionIdx = true
 		}
 	}
