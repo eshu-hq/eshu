@@ -114,11 +114,19 @@ function sessionActions({ page, baseUrl, features, recorder }) {
     interact({ action, target, value }) {
       return this[action](target, value);
     },
-    async isActionable(selector) {
-      const target = first(selector);
+    async isActionable({ action, target }) {
+      const element = first(target);
       // Short grace for a surface that renders just after its data arrives.
-      await target.waitFor({ state: "visible", timeout: 2_000 }).catch(() => undefined);
-      return (await target.isVisible()) && (await target.isEnabled(timeout));
+      const grace = { timeout: 2_000 };
+      await element.waitFor({ state: "visible", ...grace }).catch(() => undefined);
+      if (!(await element.isVisible()) || !(await element.isEnabled(timeout))) return false;
+      if (action !== "click") return true;
+      // A drawer or modal scrim can cover a visible, enabled target. A trial
+      // click runs Playwright's hit-target check without clicking.
+      return element.click({ trial: true, ...grace }).then(
+        () => true,
+        () => false,
+      );
     },
     async history(direction) {
       const feature = opened();

@@ -162,8 +162,9 @@ npm run console:verify:test       # real-browser harness, a blocking CI step
 Commands on one line share a browser; each run starts its own. A failed step
 exits 1, a usage error exits 2. `explore` opens every feature and runs its
 interactions, then makes `--steps` seeded random moves (open, interaction, back,
-forward), checking after each. It also runs daily in `console-explore.yml`; a
-failure prints the seed that replays it.
+forward), checking after each. A random move is skipped when its target is
+missing or covered by a drawer. `explore` also runs daily in
+`console-explore.yml`; a failure prints the seed that replays it.
 
 The CLI drives only the mocked API (`e2e/mockApi.ts`). It has no real-API option
 and records no trace, so screenshots and snapshots hold fixture data, not bearer

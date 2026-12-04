@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { runCli } from "./console-verify.mjs";
+import { startSession } from "./lib/console-verify-session.mjs";
 
 const run = promisify(execFile);
 const cli = fileURLToPath(new URL("./console-verify.mjs", import.meta.url));
@@ -136,6 +137,19 @@ test("session mode keeps one browser across stdin lines", TIMEOUT, async () => {
   assert.equal(result.code, 1, "the bad click must fail the session");
   assert.match(result.stderr, /FAIL click: /);
   assert.match(result.stdout, /tab "Sign-in policy" \[selected\]/);
+});
+
+test("a click target covered by an open drawer is not actionable", TIMEOUT, async () => {
+  const filter = { action: "click", target: "role=button[name=/^code/]" };
+  const session = await startSession();
+  try {
+    await session.open("dashboard");
+    assert.equal(await session.isActionable(filter), true);
+    await session.click('role=button[name="checkout-service"]');
+    assert.equal(await session.isActionable(filter), false, "the drawer scrim covers it");
+  } finally {
+    await session.close();
+  }
 });
 
 // The sweep half of explore opens every mapped feature, asserts its invariants,

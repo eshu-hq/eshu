@@ -157,7 +157,7 @@ function fakeDriver({ failOnCheck = Infinity, actionable = () => true } = {}) {
     calls,
     open: async (id) => calls.push(`open ${id}`),
     interact: async (step) => calls.push(`${step.action} ${step.target}`),
-    isActionable: async (target) => actionable(target),
+    isActionable: async (step) => actionable(step),
     history: async (direction) => calls.push(direction),
     checkInvariants: async () => {
       checks += 1;
@@ -196,11 +196,22 @@ describe("console-verify explore", () => {
   });
 
   it("fails the sweep when a mapped interaction target is not on the page", async () => {
-    const driver = fakeDriver({ actionable: (target) => target !== "#b-q" });
+    const driver = fakeDriver({ actionable: (step) => step.target !== "#b-q" });
 
     await expect(explore(driver, fakeFeatures, { seed: 3, steps: 0 })).rejects.toThrow(
       /b: fill #b-q is not actionable/,
     );
+  });
+
+  it("skips, rather than fails, a walk step whose target is not actionable", async () => {
+    let asked = 0;
+    // The six sweep interactions succeed; every target is covered afterwards.
+    const driver = fakeDriver({ actionable: () => (asked += 1) <= 6 });
+
+    const summary = await explore(driver, fakeFeatures, { seed: 11, steps: 50 });
+
+    expect(summary.interactions).toBe(6);
+    expect(summary.skipped).toBeGreaterThan(0);
   });
 
   it("walks open, interaction, and history transitions", async () => {

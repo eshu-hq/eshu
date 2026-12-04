@@ -4,8 +4,8 @@
 // Phase 1 opens every feature and runs its mapped interactions in order; a
 // missing target there means the map has drifted and fails the run. Phase 2 is
 // a random walk (open, interaction, back, forward) where an interaction whose
-// target is not on the current page is skipped. The runtime invariants are
-// checked after every transition.
+// target is not on the current page, or is covered by an overlay, is skipped.
+// The runtime invariants are checked after every transition.
 
 const TRACE_LINES = 25;
 const WALK_MOVES = ["open", "open", "interact", "interact", "interact", "interact", "interact"];
@@ -64,7 +64,7 @@ export async function explore(driver, features, { seed, steps, log = () => {} })
     for (const feature of shuffled(random, features)) {
       await open(feature);
       for (const step of feature.interactions) {
-        if (!(await driver.isActionable(step.target))) {
+        if (!(await driver.isActionable(step))) {
           throw new Error(`${feature.id}: ${describeStep(step)} is not actionable`);
         }
         await interact(step);
@@ -77,7 +77,7 @@ export async function explore(driver, features, { seed, steps, log = () => {} })
         await open(pick(random, features));
       } else if (move === "interact") {
         const step = pick(random, current.interactions);
-        if (await driver.isActionable(step.target)) await interact(step);
+        if (await driver.isActionable(step)) await interact(step);
         else summary.skipped += 1;
       } else {
         await transition(move, () => driver.history(move));
