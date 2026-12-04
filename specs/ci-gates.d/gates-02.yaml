@@ -4,7 +4,7 @@ gates:
     name: Agent canon check
     category: hygiene
     layer: hygiene
-    purpose: "Checks every agent/Claude/Codex skill and hook is wired and reachable, and that Claude/Codex/Muse stay in parity."
+    purpose: "Checks every agent/Claude/Codex skill and hook is wired and reachable, that Claude/Codex/Muse stay in parity, and that root AGENTS.md stays below 500 lines."
     tier: pre-pr
     blocking: true
     triggers:

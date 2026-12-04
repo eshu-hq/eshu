@@ -1,7 +1,8 @@
 name: Verify Agent Hygiene
 
 # The non-bypassable gate for shared agent guidance:
-#   1. AGENTS.md is the only agent canon; any CLAUDE.md is refused (it hides AGENTS.md).
+#   1. AGENTS.md is the only agent canon and stays below 500 lines; any CLAUDE.md
+#      is refused (it hides AGENTS.md).
 #   2. No AI attribution in commit messages or added content.
 #   2b. No environment or organization identifiers in commit messages or added
 #       content (the private denylist mode is local-only and never set in CI).

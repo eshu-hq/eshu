@@ -53,7 +53,7 @@ results are derived from the inputs rather than written by hand. See
 - `package-docs` (blocking): Fails when a Go package is missing its doc.go or README.md.
 - `migration-immutability` (blocking): Fails when a shipped Postgres migration is edited instead of added as a new one, or an added one combines table-locking DDL with bulk DML (#7961).
 - `gitignore-rg-parity` (blocking): Fails when an anchored .gitignore line (e.g. go/<binary>) relativizes under a subdirectory search root and hides tracked files from rg (#7750).
-- `agent-canon` (blocking): Checks every agent/Claude/Codex skill and hook is wired and reachable, and that Claude/Codex/Muse stay in parity.
+- `agent-canon` (blocking): Checks every agent/Claude/Codex skill and hook is wired and reachable, that Claude/Codex/Muse stay in parity, and that root AGENTS.md stays below 500 lines.
 - `no-diff-fragments` (blocking): Scans every tracked file for leftover diff fragments or unresolved merge-conflict markers.
 - `scope-prefix-single-source` (blocking): Fails when a production Go file spells the git repository scope prefix literal instead of naming scope.GitRepositoryScopePrefix.
 - `filename-stutter` (blocking): Fails when a newly added or renamed path repeats its own directory name (filename stutter).
