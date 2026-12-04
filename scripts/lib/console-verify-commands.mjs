@@ -30,7 +30,8 @@ Other modes (alone on the command line):
   explore [--seed N] [--steps N] [--feature ID]...
                              seeded traversal of feature-map routes and filters
 
-Exit codes: 0 ok, 1 a step or invariant failed, 2 usage error.`;
+Exit codes: 0 ok, 1 a step or invariant failed, 2 usage error. A session reads
+past a malformed line and then exits 2.`;
 
 export function parseSteps(argv) {
   const steps = [];

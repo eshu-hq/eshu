@@ -160,13 +160,16 @@ npm run console:verify:test       # real-browser harness, a blocking CI step
 | `check-invariants` | Fail on any console error, uncaught page error, or HTTP 5xx seen since the run started. |
 
 Commands on one line share a browser; each run starts its own. A failed step
-exits 1, a usage error exits 2. `explore` opens every feature and runs its
-interactions, then makes `--steps` seeded random moves (open, interaction, back,
-forward), checking after each. An interaction move uses the feature whose route
-the page is on, so it follows clicks and history; off every explored route it
-reopens the last feature first. A random move is skipped when its target is
-missing or covered by a drawer. `explore` also runs daily in
-`console-explore.yml`; a failure prints the seed that replays it.
+exits 1, a usage error exits 2. `session` reports a malformed line, runs none of
+it, reads on, and exits 2 at end of input even if a step also failed.
+
+`explore` opens every feature and runs its interactions, then makes `--steps`
+seeded random moves (open, interaction, back, forward), checking after each. An
+interaction move uses the feature whose route the page is on, so it follows
+clicks and history; off every explored route it reopens the last feature first.
+A random move is skipped when its target is missing or covered by a drawer.
+`explore` also runs daily in `console-explore.yml`; a failure prints the seed
+that replays it.
 
 The CLI drives only the mocked API (`e2e/mockApi.ts`). It has no real-API option
 and records no trace, so screenshots and snapshots hold fixture data, not bearer

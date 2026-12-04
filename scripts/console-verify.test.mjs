@@ -9,6 +9,7 @@ import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -149,6 +150,53 @@ describe("console-verify command parsing", () => {
     expect(code).toBe(1);
     expect(calls).toEqual(["open status", "close"]);
     expect(stderr.text()).toContain("click: no such button");
+  });
+});
+
+async function runSession(lines) {
+  const opened = [];
+  const session = {
+    open: async (id) => opened.push(id),
+    click: async () => {
+      throw new Error("no such button");
+    },
+    close: async () => {},
+  };
+  const stderr = sink();
+  const code = await runCli(["session"], {
+    stdin: Readable.from(lines.map((line) => `${line}\n`)),
+    stdout: sink(),
+    stderr,
+    startSession: async () => session,
+  });
+  return { code, opened, stderr: stderr.text() };
+}
+
+describe("console-verify session exit codes", () => {
+  it.each([
+    ["an unknown command", "bogus", 'unknown command "bogus"'],
+    ["a missing argument", "open", "open needs <feature>"],
+    ["an unterminated quote", "click 'oops", "unterminated quote"],
+  ])("exits 2 for %s and still runs later lines", async (_name, line, problem) => {
+    const result = await runSession([line, "open status"]);
+
+    expect(result.code).toBe(2);
+    expect(result.opened).toEqual(["status"]);
+    expect(result.stderr).toContain(`console-verify: ${problem}`);
+  });
+
+  it("exits 1 when a step fails and every line is well formed", async () => {
+    const result = await runSession(["click nope", "open status"]);
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("FAIL click: no such button");
+  });
+
+  it.each([
+    ["before", ["bogus", "click nope"]],
+    ["after", ["click nope", "bogus"]],
+  ])("exits 2 with the usage error %s a failed step", async (_order, lines) => {
+    expect((await runSession(lines)).code).toBe(2);
   });
 });
 

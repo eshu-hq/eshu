@@ -18,17 +18,26 @@ import { listFeatures, startSession as startLiveSession } from "./lib/console-ve
 
 const message = (error) => (error instanceof Error ? error.message : String(error));
 
+// A malformed line is a usage error: it runs nothing, later lines still run, and
+// it decides the exit code (2) over a failed step (1), the script being invalid.
 async function runSessionLines(session, { stdin, stdout, stderr }) {
   let failed = false;
+  let misused = false;
   for await (const line of createInterface({ input: stdin, crlfDelay: Infinity })) {
     try {
       for (const step of parseSteps(tokenizeLine(line))) await runStep(session, step, stdout);
     } catch (error) {
       // Keep the session alive so the caller can inspect the page after a failure.
-      failed = true;
-      stderr.write(`FAIL ${message(error)}\n`);
+      if (error instanceof UsageError) {
+        misused = true;
+        stderr.write(`console-verify: ${error.message}\n`);
+      } else {
+        failed = true;
+        stderr.write(`FAIL ${message(error)}\n`);
+      }
     }
   }
+  if (misused) return 2;
   return failed ? 1 : 0;
 }
 
