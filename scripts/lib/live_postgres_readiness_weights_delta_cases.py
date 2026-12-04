@@ -300,11 +300,16 @@ class WorkflowWiringTest(unittest.TestCase):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         self.assertEqual(hermetic_checkout_depth(workflow), HERMETIC_DEPTH)
 
-    def test_a_depth_one_checkout_is_detected(self) -> None:
+    def test_a_depth_one_checkout_reads_as_depth_one(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
-        shallow = workflow.replace(f"          fetch-depth: {HERMETIC_DEPTH}\n", "", 1)
-        self.assertNotEqual(shallow, workflow)
-        self.assertIsNone(hermetic_checkout_depth(shallow))
+        shallow = workflow.replace(
+            f"          fetch-depth: {HERMETIC_DEPTH}\n", "          fetch-depth: 1\n", 1)
+        self.assertEqual(hermetic_checkout_depth(shallow), "1")
+
+    def test_a_checkout_without_a_fetch_depth_reads_as_unset(self) -> None:
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        unset = workflow.replace(f"          fetch-depth: {HERMETIC_DEPTH}\n", "", 1)
+        self.assertIsNone(hermetic_checkout_depth(unset))
 
 
 if __name__ == "__main__":
