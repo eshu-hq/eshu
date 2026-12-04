@@ -10,8 +10,9 @@ code.
   when a Go file imports something a ledger row bans. It fails on a row that
   names a package which no longer exists.
 - Structural tests cover a few repeated rules over fixed package sets: the
-  shape of the AWS `runtimebind` packages, graph and storage imports in AWS
-  service packages, `//nolint:dirgate`, selection purity in MCP route
+  shape of the AWS `runtimebind` packages, graph, storage, and reducer imports
+  in AWS service packages, cross-service and AWS SDK imports (for every
+  service, not only those the ledger lists), `//nolint:dirgate`, selection purity in MCP route
   packages, documentation-only parent packages, `init` registration, and the
   export surface of projector leaves.
 

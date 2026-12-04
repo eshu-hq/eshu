@@ -101,8 +101,36 @@ func TestAWSServiceWriteSide(t *testing.T) {
 	want := []string{
 		"b.go:3 imports go/internal/storage/postgres",
 		"b.go:4 imports go/internal/graph",
+		"b_test.go:3 imports go/internal/reducer",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("findings = %q, want %q", got, want)
+	}
+}
+
+func TestAWSServiceBoundaries(t *testing.T) {
+	t.Parallel()
+	const service = "go/internal/collector/awscloud/service/"
+	sdk := "ext:github.com/aws/aws-sdk-go-v2/service/x"
+	repo := &repository{packages: map[string]*goPackage{
+		service + "x": {
+			prod: map[string]string{sdk: "scanner.go:3"},
+			test: map[string]string{sdk: "scanner_test.go:3"},
+		},
+		service + "x/awssdk": {prod: map[string]string{sdk: "client.go:3"}},
+		service + "x/runtimebind": {prod: map[string]string{
+			service + "x":        "bind.go:3",
+			service + "x/awssdk": "bind.go:4",
+			service + "xy":       "bind.go:5",
+		}},
+		service + "y/runtimebind": {prod: map[string]string{service + "x/awssdk": "other.go:3"}},
+	}}
+	want := []string{
+		"bind.go:5 imports " + service + "xy, another service",
+		"other.go:3 imports " + service + "x/awssdk, another service",
+		"scanner.go:3 imports " + sdk + ", the AWS SDK",
+	}
+	if got := repo.serviceBoundaryImports(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("findings = %q, want %q", got, want)
 	}
 }

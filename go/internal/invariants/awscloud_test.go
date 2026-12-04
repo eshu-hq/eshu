@@ -15,6 +15,10 @@ import (
 
 const awsServiceTree = "go/internal/collector/awscloud/service/"
 
+// minScanners guards against the tree moving and the check seeing nothing. It
+// is the count the scoped SDK rule covered when it was removed.
+const minScanners = 119
+
 // writeSide lists the trees that own graph writes, reducer logic, and query
 // behaviour. AWS service packages emit facts and must not reach them.
 var writeSide = []string{
@@ -25,17 +29,19 @@ var writeSide = []string{
 	"go/internal/workflow/...",
 }
 
-// writeSideImports returns the production imports of the AWS service packages
-// that fall under a write-side tree.
+// writeSideImports returns the imports of the AWS service packages and their
+// tests that fall under a write-side tree.
 func (r *repository) writeSideImports() []string {
 	var found []string
 	for dir, pkg := range r.packages {
 		if !strings.HasPrefix(dir, awsServiceTree) {
 			continue
 		}
-		for imported, where := range pkg.prod {
-			if slices.ContainsFunc(writeSide, func(tree string) bool { return matches(imported, tree) }) {
-				found = append(found, fmt.Sprintf("%s imports %s", where, imported))
+		for _, imports := range []map[string]string{pkg.prod, pkg.test} {
+			for imported, where := range imports {
+				if slices.ContainsFunc(writeSide, func(tree string) bool { return matches(imported, tree) }) {
+					found = append(found, fmt.Sprintf("%s imports %s", where, imported))
+				}
 			}
 		}
 	}
@@ -46,6 +52,32 @@ func (r *repository) writeSideImports() []string {
 // initShape checks that a runtimebind package registers its scanner from one
 // init function and does nothing else while the package loads: one init, one
 // statement, no call outside a function literal, no side-effect import.
+// serviceBoundaryImports applies two per-service import rules to every AWS
+// service, including services added after the scoped rules were removed: a
+// runtimebind package imports no other service, and a scanner package does not
+// import the AWS SDK. TestImportBans covers only the services the ledger lists.
+func (r *repository) serviceBoundaryImports() []string {
+	var found []string
+	for dir, pkg := range r.packages {
+		rest, ok := strings.CutPrefix(dir, awsServiceTree)
+		if !ok {
+			continue
+		}
+		service, below, nested := strings.Cut(rest, "/")
+		for imported, where := range pkg.prod {
+			if !nested && matches(imported, "ext:github.com/aws/aws-sdk-go-v2") {
+				found = append(found, fmt.Sprintf("%s imports %s, the AWS SDK", where, imported))
+			}
+			if path.Base(below) == "runtimebind" && matches(imported, awsServiceTree+"...") &&
+				!matches(imported, awsServiceTree+service+"/...") {
+				found = append(found, fmt.Sprintf("%s imports %s, another service", where, imported))
+			}
+		}
+	}
+	slices.Sort(found)
+	return found
+}
+
 func initShape(root, dir string) ([]string, error) {
 	files, err := goFiles(root, dir, false)
 	if err != nil {
@@ -182,6 +214,23 @@ func TestAWSServicePackagesDoNotWrite(t *testing.T) {
 		}
 	}
 	for _, finding := range repo.writeSideImports() {
+		t.Error(finding)
+	}
+}
+
+func TestAWSServiceImportBoundaries(t *testing.T) {
+	t.Parallel()
+	repo, _, _ := loadLedger(t)
+	scanners := 0
+	for dir := range repo.packages {
+		if rest, ok := strings.CutPrefix(dir, awsServiceTree); ok && !strings.Contains(rest, "/") {
+			scanners++
+		}
+	}
+	if scanners < minScanners {
+		t.Fatalf("found %d AWS scanner packages, want at least %d", scanners, minScanners)
+	}
+	for _, finding := range repo.serviceBoundaryImports() {
 		t.Error(finding)
 	}
 }
