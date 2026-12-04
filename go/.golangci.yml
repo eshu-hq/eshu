@@ -133,6 +133,23 @@ linters:
           deny:
             - pkg: github.com/eshu-hq/eshu/go/internal/query
               desc: collector emits facts; depending on query would make collection read its own output
+        # #12036: enforces "Do not add AWS credential loading or STS calls to
+        # this package.", a line 119 service/**/AGENTS.md files carried until
+        # #12066 deleted them. Zero violations under service/** when written.
+        # Claims get credentials from awsruntime; a service package that loads
+        # its own config, builds a credential provider, or calls STS bypasses
+        # the claim-scoped credential boundary. Seeded RED/GREEN proof:
+        # scripts/test-golangci-awscloud-credentials.sh.
+        awscloud-service-no-credentials:
+          files:
+            - "**/internal/collector/awscloud/service/**"
+          deny:
+            - pkg: github.com/aws/aws-sdk-go-v2/config
+              desc: awscloud service packages must not load AWS configuration or credentials; awsruntime supplies them per claim
+            - pkg: github.com/aws/aws-sdk-go-v2/credentials
+              desc: awscloud service packages must not build credential providers; awsruntime supplies credentials per claim
+            - pkg: github.com/aws/aws-sdk-go-v2/service/sts
+              desc: awscloud service packages must not call STS; awsruntime owns role assumption
     funlen:
       lines: 150
       statements: -1

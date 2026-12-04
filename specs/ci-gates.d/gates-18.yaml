@@ -1,10 +1,10 @@
 version: v1
 gates:
   - id: agent-text-regrowth
-    name: No scoped AGENTS.md or agent-process pages regrow
+    name: No non-root AGENTS.md or agent-process pages regrow
     category: hygiene
     layer: hygiene
-    purpose: "Fails when a scoped go/ or sdk/ AGENTS.md or a docs/internal agent-process page is tracked again after the 2026-12 removal."
+    purpose: "Fails when any AGENTS.md below the repository root or a docs/internal agent-process page is tracked after the 2026-12 removal."
     tier: pre-commit
     blocking: true
     triggers:

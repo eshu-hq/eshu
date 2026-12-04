@@ -5,8 +5,10 @@
 # AGENTS.md is the one root canon. Claude Code reads it natively (v2.1.277+),
 # as Codex and opencode do. Any CLAUDE.md -- root, .claude/, or nested -- makes
 # Claude read CLAUDE.md INSTEAD for that directory and everything below it,
-# which silently hid all ~1,200 scoped go/**/AGENTS.md files from Claude while a
-# byte-identical root copy was required. So a CLAUDE.md is refused outright.
+# which hides the canon from Claude. So a CLAUDE.md is refused outright.
+# Every harness loads the root file on every turn, so it must stay below 500
+# lines and within a byte cap (#12036). Every non-root AGENTS.md is refused by
+# scripts/verify-agent-text-regrowth.sh, not here.
 # Local pre-commit hooks mirror this; this script is the CI gate.
 #
 # Exit 0 when the canon is clean; non-zero naming the offending file otherwise.
@@ -26,13 +28,35 @@ if [ ! -f "$agents" ]; then
   exit 1
 fi
 
+# awk counts a final line that has no newline; wc -l would not.
+readonly max_agents_lines=499
+agents_lines="$(awk 'END { print NR }' "$agents")"
+if [ "$agents_lines" -gt "$max_agents_lines" ]; then
+  printf 'verify-agent-canon: AGENTS.md has %s lines; the cap is %s (below 500).\n' \
+    "$agents_lines" "$max_agents_lines" >&2
+  printf 'Fix: keep only judgment no check covers; move the rest into a gate or docs/.\n' >&2
+  exit 1
+fi
+
+# The measured root size at 4818aa17ee, an interim no-growth cap. The
+# arithmetic expansion drops the padding that macOS wc adds.
+readonly max_agents_bytes=2776
+agents_bytes="$(wc -c <"$agents")"
+agents_bytes=$((agents_bytes))
+if [ "$agents_bytes" -gt "$max_agents_bytes" ]; then
+  printf 'verify-agent-canon: AGENTS.md has %s bytes; the cap is %s.\n' \
+    "$agents_bytes" "$max_agents_bytes" >&2
+  printf 'Fix: keep only judgment no check covers; move the rest into a gate or docs/.\n' >&2
+  exit 1
+fi
+
 # --hidden reaches .claude/CLAUDE.md; ignore rules keep local worktrees and
 # untracked personal files (CLAUDE.local.md) out of the scan.
 shadows="$(cd "$repo_root" && rg --files --hidden -g 'CLAUDE.md' -g '!.git' 2>/dev/null || true)"
 if [ -n "$shadows" ]; then
   printf 'verify-agent-canon: CLAUDE.md files found:\n%s\n\n' "$shadows" >&2
   printf 'Claude Code reads AGENTS.md natively; a CLAUDE.md makes it read that file\n' >&2
-  printf 'INSTEAD and hides every AGENTS.md at or below its directory.\n' >&2
+  printf 'INSTEAD and hides the AGENTS.md canon.\n' >&2
   printf 'Fix: move the content into AGENTS.md and delete the CLAUDE.md.\n' >&2
   exit 1
 fi
