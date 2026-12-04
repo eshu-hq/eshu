@@ -39,8 +39,63 @@ would touch about 300 handler sites; this package bounds the value once, at
 - `error.go`: `classify` picks the `Kind` from the error's type and SQLSTATE,
   never from its text. `passthrough` leaves `io.EOF`, `driver.ErrBadConn`,
   `driver.ErrSkip`, and `driver.ErrRemoveArgument` alone, matched by equality.
-- `observe.go`: one `postgres.store.error` log record per failure with the
-  driver detail, truncated (see `docs/public/reference/telemetry/logs.md`).
+- `observe.go`: one `postgres.store.error` log record per failure, and its level
+  (see `docs/public/reference/telemetry/logs.md`). A class 22 or 23 error on
+  `connect` is ERROR, not WARN, unless the `Kind` is `timeout`: a failed connect
+  means the pool could not open a connection, which an operator has to see. A
+  class 22 there can be a bad connection string or startup setting. A
+  `KindFailed` or `KindUnavailable` failure with no SQLSTATE that wraps
+  `pgconn.ErrConnClosed` logs at ERROR. `classify` does not change that `Kind`:
+  pgx's lock error for a call on a connection it already closed is safe to
+  retry, so `KindUnavailable`; a bare `pgconn.ErrConnClosed`, and pgx v5.13.0's
+  error for a connection that closed after the statement was sent, which is not
+  safe to retry, are `KindFailed`, so their client text and the scoped-token 401
+  are unchanged. A `database/sql` call on a connection the pgx stdlib driver
+  already sees as closed usually gets `driver.ErrBadConn`, which passes through
+  and logs nothing.
+- `detail.go`: what the record may say about the cause.
+
+## What the record may say
+
+Driver text can hold a bound argument: pgx writes the value into an encode
+failure (`unable to encode <value> into binary format for int4`), and the server
+writes it into a data exception (`invalid input syntax for type integer:
+"<value>"`). `postgres_store.error` is therefore:
+
+| Failure | Record detail |
+| --- | --- |
+| any server error in the tree is SQLSTATE class 22, any operation | `data exception message withheld (SQLSTATE <code>)` |
+| `connect` returning a `*pgconn.ConnectError` | the driver's text: connection target and dial, TLS, auth, or hook cause |
+| other server error | `<severity>: <message> (SQLSTATE <code>)` of the `PgError` only |
+| anything else | `driver error text withheld; types=<Go types>`, plus `; cause=` |
+
+The rows are checked in that order. pgconn joins every host's failure into one
+`ConnectError`, and `errors.As` finds only the first `PgError` in it, so
+`pgErrorOf` walks the whole tree (`Unwrap() error` and `Unwrap() []error`): a
+class 22 error from any host wins, and `postgres_store.sqlstate` names it.
+`connect` is not argument-free: a connect
+hook can run statements. pgconn wraps its own dial and startup errors, and the
+pgconn `ValidateConnect` and `AfterConnect` hooks, in a `ConnectError`. Those
+hooks get a `*pgconn.PgConn`, whose statement calls take already-encoded
+arguments, so pgx's encoder never writes a value there, and a class 22 echo is
+caught by the first row. A stdlib `OptionAfterConnect` hook gets a `*pgx.Conn`,
+whose encoder does write the value, and the stdlib connector does not wrap its
+failure in a `ConnectError`. The row depends on what the hook returns: a class
+22 server error matches the first row, another server error matches the third
+row (the record then has no connection target), and a failure with no server
+error, such as an encode failure, falls to the last row. A pgconn hook that
+formats a value into its own error text still puts it in a `ConnectError`; keep
+values out of hook errors.
+
+`cause=` names only what is fixed or comes from the network stack: the network
+operation and peer address, the system call error, `i/o timeout`,
+`context deadline exceeded`, `unexpected EOF`, `EOF`, `conn closed`, and
+`driver: bad connection`.
+
+A server message outside class 22 stays, because it names the relation, column,
+or constraint an operator needs. PostgreSQL does not promise that such a message
+never echoes a value: a `RAISE` in a function, or a name lookup from a bound
+string, can.
 
 ## Limits
 

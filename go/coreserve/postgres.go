@@ -19,8 +19,9 @@ import (
 // and errors.As (for example *pgconn.PgError) see exactly what they saw
 // before. Each bounded failure emits core's existing postgres.store.error
 // record once on logger, except a caller-canceled request, which logs
-// nothing. Timeouts and SQLSTATE class 22 and 23 errors log at WARN; every
-// other failure logs at ERROR. A nil logger uses slog.Default.
+// nothing. The record's level and what it says about the failure are those
+// of the boundederr package at the parent commit this module pins; its
+// README.md at that commit is the contract. A nil logger uses slog.Default.
 //
 // inner must yield pgx stdlib connections (stdlib.GetConnector); Connect fails
 // closed and closes the raw connection on anything else. Pass the result to

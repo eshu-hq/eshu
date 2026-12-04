@@ -4,9 +4,13 @@
 package boundederr
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
+	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -138,6 +142,29 @@ func TestTimeoutLogsAtWarn(t *testing.T) {
 	if !strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), "failure_class=timeout") {
 		t.Fatalf("a timeout must log at WARN:\n%s", logs.String())
 	}
+}
+
+// failingConnector is a driver.Connector whose every dial fails with err.
+type failingConnector struct{ err error }
+
+func (f failingConnector) Connect(context.Context) (driver.Conn, error) { return nil, f.err }
+func (failingConnector) Driver() driver.Driver                          { return fakeDriver{} }
+
+// A connect that runs out of time is a timeout like any other and logs at
+// WARN. levelFor checks the timeout before the connect rule, which puts every
+// other connect failure at ERROR; swapping the two must turn this red.
+func TestConnectTimeoutLogsAtWarn(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	cause := fmt.Errorf("dial: %w", context.DeadlineExceeded)
+	db := sql.OpenDB(NewConnector(failingConnector{err: cause}, WithLogger(logger)))
+	t.Cleanup(func() { _ = db.Close() })
+	err := db.PingContext(context.Background())
+	requireBounded(t, err, KindTimeout, "dial")
+	requireLog(t, logs.String(), nil,
+		"level=WARN", "postgres_store.operation=connect", "failure_class=timeout")
 }
 
 func TestPoolBoundsARealDialFailureAndKeepsItsCause(t *testing.T) {
