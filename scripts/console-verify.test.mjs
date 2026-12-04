@@ -16,7 +16,11 @@ import { describe, expect, it } from "vitest";
 import { runCli } from "./console-verify.mjs";
 import { parseSteps, tokenizeLine, UsageError } from "./lib/console-verify-commands.mjs";
 import { createRandom, explore } from "./lib/console-verify-explore.mjs";
-import { createInvariantRecorder, redact } from "./lib/console-verify-invariants.mjs";
+import {
+  createInvariantRecorder,
+  describeStalledPage,
+  redact,
+} from "./lib/console-verify-invariants.mjs";
 
 function sink() {
   const chunks = [];
@@ -248,6 +252,43 @@ describe("console-verify invariants", () => {
     expect(await recorder.settle({ quietMs: 10, timeoutMs: 60 })).toBe(false);
     page.emit("requestfinished", pending);
     expect(await recorder.settle({ quietMs: 10, timeoutMs: 500 })).toBe(true);
+  });
+});
+
+describe("console-verify stalled page report", () => {
+  const url = () => "http://127.0.0.1:1/cloud?token=s3cr3t";
+
+  it("reports the URL, the pill, pending requests, and errors, redacted", async () => {
+    const page = Object.assign(new EventEmitter(), {
+      url,
+      evaluate: async () => ({ className: "source-pill src-error", text: "Bearer abc123" }),
+    });
+    const recorder = createInvariantRecorder();
+    recorder.attach(page);
+    page.emit("pageerror", new Error("boot blew up"));
+    for (let n = 0; n < 17; n += 1) page.emit("request", request("GET", `http://h/r${n}?q=1`));
+
+    const report = await describeStalledPage(page, recorder);
+
+    expect(report).toContain("url: http://127.0.0.1:1/cloud?[redacted]\n");
+    expect(report).toContain('source pill: class="source-pill src-error" text="Bearer [redacted]"');
+    expect(report).toContain("pending requests: GET /r0, GET /r1,");
+    expect(report).toContain("(+2 more)");
+    expect(report).toContain("[page-error] (no feature): boot blew up");
+  });
+
+  it.each([
+    ["absent", async () => null, "source pill: absent"],
+    ["unreadable", async () => Promise.reject(new Error("page crashed")), "(page crashed)"],
+    ["silent", () => new Promise(() => {}), "(no answer in 20 ms)"],
+  ])("says so when the pill is %s", async (_name, evaluate, expected) => {
+    const page = { url, evaluate };
+
+    const report = await describeStalledPage(page, createInvariantRecorder(), { readMs: 20 });
+
+    expect(report).toContain(expected);
+    expect(report).toContain("pending requests: none");
+    expect(report).toContain("console and page errors: none");
   });
 });
 

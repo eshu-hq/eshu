@@ -168,6 +168,26 @@ test("the session follows clicks and history to the displayed feature", TIMEOUT,
   }
 });
 
+test("a source that never connects reports the pill, URL, and requests", TIMEOUT, async () => {
+  const session = await startSession({ connectTimeoutMs: 15_000 });
+  try {
+    // Never answered, so the app stays in its connecting state.
+    await session.page.route("**/api/v0/auth/browser-session*", () => {});
+    await session.page.addInitScript(() => console.error("seeded boot error"));
+
+    await assert.rejects(session.open("status"), ({ message }) => {
+      assert.match(message, /^status: .*Timeout 15000ms exceeded/);
+      assert.match(message, /\n {2}url: http:\/\/127\.0\.0\.1:\d+\/status\n/);
+      assert.match(message, /source pill: class="source-pill src-connecting" text=".+"/);
+      assert.match(message, /pending requests: .*GET \/eshu-api\/api\/v0\/auth\/browser-session/);
+      assert.match(message, /\[console-error\] status: seeded boot error/);
+      return true;
+    });
+  } finally {
+    await session.close();
+  }
+});
+
 // Counted here, not through loadFeatures, so that a loader which drops entries
 // cannot lower the expectation along with the result.
 async function mappedFeatureCount() {

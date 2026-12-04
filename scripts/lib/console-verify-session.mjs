@@ -7,7 +7,12 @@ import { readFile, mkdir } from "node:fs/promises";
 import { dirname, extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createInvariantRecorder, formatViolations, redact } from "./console-verify-invariants.mjs";
+import {
+  createInvariantRecorder,
+  describeStalledPage,
+  formatViolations,
+  redact,
+} from "./console-verify-invariants.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // Generous: the first load of a cold dev server transforms the whole app.
@@ -52,7 +57,7 @@ export async function listFeatures() {
   }
 }
 
-function sessionActions({ page, baseUrl, features, featureForPath, recorder }) {
+function sessionActions({ page, baseUrl, features, featureForPath, recorder, connectTimeoutMs }) {
   let current;
   let requested = new Set();
   page.on("request", (request) => {
@@ -96,7 +101,15 @@ function sessionActions({ page, baseUrl, features, featureForPath, recorder }) {
         waitUntil: "domcontentloaded",
         timeout: NAVIGATION_TIMEOUT_MS,
       });
-      await first(CONNECTED_PILL).waitFor({ state: "visible", timeout: NAVIGATION_TIMEOUT_MS });
+      await first(CONNECTED_PILL)
+        .waitFor({ state: "visible", timeout: connectTimeoutMs })
+        .catch(async (error) => {
+          const [reason] = error.message.split("\n");
+          const state = await describeStalledPage(page, recorder);
+          throw new Error(`${id}: the source pill never showed connected: ${reason}\n${state}`, {
+            cause: error,
+          });
+        });
       for (const selector of feature.invariants.visible) {
         await first(selector)
           .waitFor({ state: "visible", timeout: READY_TIMEOUT_MS })
@@ -181,7 +194,8 @@ function sessionActions({ page, baseUrl, features, featureForPath, recorder }) {
   };
 }
 
-export async function startSession() {
+/** connectTimeoutMs exists so the harness can provoke a stall quickly. */
+export async function startSession({ connectTimeoutMs = NAVIGATION_TIMEOUT_MS } = {}) {
   const { server, baseUrl } = await startConsoleServer();
   let browser;
   const close = async () => {
@@ -209,7 +223,8 @@ export async function startSession() {
     await installMockApi(page);
     const recorder = createInvariantRecorder();
     recorder.attach(page);
-    const actions = sessionActions({ page, baseUrl, features, featureForPath, recorder });
+    const shared = { page, baseUrl, features, featureForPath, recorder };
+    const actions = sessionActions({ ...shared, connectTimeoutMs });
     return { ...actions, close };
   } catch (error) {
     await close();

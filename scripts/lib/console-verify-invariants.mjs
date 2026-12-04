@@ -42,6 +42,8 @@ export function createInvariantRecorder() {
       feature = next;
     },
     violations: () => violations.slice(),
+    pendingRequests: () =>
+      [...pending].map((request) => `${request.method()} ${pathnameOf(request.url())}`),
     attach(page) {
       page.on("console", (message) => {
         if (message.type() === "error") record("console-error", message.text());
@@ -71,6 +73,50 @@ export function createInvariantRecorder() {
     // forgetPending drops requests a full navigation abandoned without an event.
     forgetPending: () => pending.clear(),
   };
+}
+
+// A bounded list: a stalled dev server can leave hundreds of module requests.
+const REPORT_LIMIT = 15;
+
+function capped(items) {
+  const shown = items.slice(0, REPORT_LIMIT);
+  const hidden = items.length - shown.length;
+  return hidden > 0 ? [...shown, `(+${hidden} more)`] : shown;
+}
+
+// The read is time-bounded because the page being described may be hung.
+async function describeSourcePill(page, readMs) {
+  let timer;
+  const gaveUp = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer in ${readMs} ms`)), readMs);
+  });
+  const read = page.evaluate(() => {
+    const pill = document.querySelector(".source-pill");
+    return pill && { className: pill.className, text: pill.textContent.trim() };
+  });
+  try {
+    const pill = await Promise.race([read, gaveUp]);
+    return pill ? `class="${pill.className}" text="${pill.text}"` : "absent";
+  } catch (error) {
+    return `unreadable (${error.message.split("\n")[0]})`;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** What a page that never became ready is showing and waiting on, redacted. */
+export async function describeStalledPage(page, recorder, { readMs = 2_000 } = {}) {
+  const pill = await describeSourcePill(page, readMs);
+  const pending = capped(recorder.pendingRequests()).join(", ") || "none";
+  const errors = recorder.violations().slice(-REPORT_LIMIT);
+  return redact(
+    [
+      `  url: ${page.url()}`,
+      `  source pill: ${pill}`,
+      `  pending requests: ${pending}`,
+      `  console and page errors:${errors.length > 0 ? `\n${formatViolations(errors)}` : " none"}`,
+    ].join("\n"),
+  );
 }
 
 export function formatViolations(violations) {
