@@ -1,0 +1,21 @@
+apps/console/src/hooks/README.md
+  s_5717a5ad6e40bf::t_52f1ee389519f4 23-26
+scripts/test-verify-frontend-format-changed.sh
+  s_5717a5ad6e40bf::t_b98bc0cf879184 348
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2fcd2cff5307014a67622fa372011b3b19aefd2a",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
