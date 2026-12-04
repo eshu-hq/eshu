@@ -339,8 +339,8 @@ defaulted tests; it never fails a case), when the budget or spread cases fail,
 when a shard job runs near its cap, or on a regular schedule. Either trigger
 shape is acceptable; the choice is the reviewer's call on the refit PR.
 
-**Overlay (#12081):** 16 v2 prices are single-sample maxima, from the runs listed after the first
-three in `source_runs`, some on branches. The next pooled refit replaces them.
+**Overlay (#12081):** 16 v2 prices are single-sample maxima from runs 46600241841, 46895967757, 47314204300, 47348046148,
+47348955816, 47373176081, 47395549964, 47401448435; these are not `source_runs` (not green `main`), so no refit pools them.
 
 ### Pooled refit (four or more runs)
 
