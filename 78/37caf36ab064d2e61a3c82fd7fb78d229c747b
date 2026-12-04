@@ -1,0 +1,88 @@
+scripts/lib/agents_md_blocks.py
+  s_5717a5ad6e40bf::t_5fa878e8f948a3 7-9
+  s_5717a5ad6e40bf::t_357bd029f2487d 232-240,242-243
+  s_5717a5ad6e40bf::t_f564bd84f28975 275-283
+  s_5717a5ad6e40bf::t_d96834065483fc 1-6,10-231,241,244-274,284
+scripts/agents-md-classify.py
+  s_5717a5ad6e40bf::t_173c203e87f81a 1-100
+scripts/test-agents-md-gate-rules.sh
+  s_5717a5ad6e40bf::t_efc436e1ce0bd8 1-100
+scripts/lib/agents_md_ledger.py
+  s_5717a5ad6e40bf::t_35ccad480d993e 1-124
+  s_5717a5ad6e40bf::t_4249da2a1159a0 125-129
+scripts/lib/agents_md_git.py
+  s_5717a5ad6e40bf::t_259964522b847c 1-111
+go/.golangci.yml
+  s_5717a5ad6e40bf::t_6c362903db5d96 136-152
+scripts/lib/agents_md_census.py
+  s_5717a5ad6e40bf::t_3427dc5395ba82 1-134
+scripts/test-plan-agents-md-slices.py
+  s_5717a5ad6e40bf::t_35754a86d3120e 1-142
+AGENTS.md
+  s_5717a5ad6e40bf::t_e5ed13798b2f78 20-27
+  s_5717a5ad6e40bf::t_54ce0c85731fa1 96-98,226-228,274-277,280-281,284,288-308,373-375,395-401,411-414,424-427,437-441,454-458
+scripts/test-verify-agents-md-layout.sh
+  s_5717a5ad6e40bf::t_231ef7fc54a31b 1-139
+scripts/test-verify-agents-md-conservation.py
+  s_5717a5ad6e40bf::t_e06caaf287c0f6 1-172,183-230
+  s_5717a5ad6e40bf::t_f937f54cee6ad6 173-182
+scripts/verify-agents-md-layout.sh
+  s_5717a5ad6e40bf::t_840e8fcf1546ee 1-106
+scripts/test-agents-md-blocks.py
+  s_5717a5ad6e40bf::t_0a54fdcea68b45 1-150
+scripts/lib/agents_md_plan.py
+  s_5717a5ad6e40bf::t_fe985a1f9aa41d 1-207
+  s_5717a5ad6e40bf::t_b4abdaf9a35333 208-249
+scripts/verify-agents-md-conservation.py
+  s_5717a5ad6e40bf::t_c742c2d356ad7d 1-72,80-83,88-192
+  s_5717a5ad6e40bf::t_7fc64b2df4ec88 73-79,84-87
+  s_5717a5ad6e40bf::t_8050c023fc68db 193-200
+scripts/plan-agents-md-slices.py
+  s_5717a5ad6e40bf::t_da1e77dfcb60cb 1-154
+.github/workflows/verify-agent-hygiene.yml
+  s_5717a5ad6e40bf::t_34979a30179660 132-140,225-230
+.pre-commit-config.yaml
+  s_5717a5ad6e40bf::t_b250a8a06e017d 204-210
+docs/internal/agent-guide.md
+  s_5717a5ad6e40bf::t_bdca6c4bf4088f 469-470,473-474
+docs/internal/agent-orchestration.md
+  s_5717a5ad6e40bf::t_aebb4aa99d6304 41-43,184,489-490
+docs/internal/agent-verification-details.md
+  s_5717a5ad6e40bf::t_4419e6f6913fec 130-151
+docs/internal/updating-docs.md
+  s_5717a5ad6e40bf::t_f3de5e84d7c1fc 13-14
+docs/public/guides/coding-with-agents.md
+  s_5717a5ad6e40bf::t_228300d764c1cb 10-12,98
+docs/public/reference/ci-gates.md
+  s_5717a5ad6e40bf::t_8b6638193d02cf 43,91,196,321
+docs/public/reference/local-testing/pre-commit-hooks.md
+  s_5717a5ad6e40bf::t_71305547244c73 51-52
+go/README.md
+  s_5717a5ad6e40bf::t_5d5a29aaf4002e 17-19,45,48-52
+go/internal/runtime/compose_defaults_test.go
+  s_5717a5ad6e40bf::t_a7c1de82357562 226-227,236-241,267,291
+scripts/lib/markdown-line-cap-core.sh
+  s_5717a5ad6e40bf::t_d87f1010349a6b 155
+specs/agents-md-ledger.d/00-clusters.tsv
+  s_5717a5ad6e40bf::t_1646dad9a2e9b4 1-128
+specs/ci-gates.d/gates-01.yaml
+  s_5717a5ad6e40bf::t_eda006227325c7 46-47,49-50,63-65
+specs/ci-gates.d/gates-17.yaml
+  s_5717a5ad6e40bf::t_a3ecf387c974e2 93-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7837caf36ab064d2e61a3c82fd7fb78d229c747b",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
