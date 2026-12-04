@@ -208,9 +208,10 @@
 //
 // Parent re-pin (v0.8.1, tag pending): v0.8.1 adds no names (177 here,
 // same as v0.8.0) and changes no v0.8.0 name or signature: parent re-pin
-// only, but the new pin changes behavior. The parent pin moves to 6c4ebd579a0a, which adds migrations 405
-// through 416 and embeds 439 migration ledger rows (427 at the v0.8.0
-// pin). The repository-retirements manifest grows from 104 to 106 rows:
+// only, but the new pin changes behavior. The parent pin moves to
+// 6c4ebd579a0a, which adds migrations 405 through 416 and embeds 439
+// migration ledger rows (427 at the v0.8.0 pin). The
+// repository-retirements manifest grows from 104 to 106 rows:
 // column SELECT on asset_scope_id and table-level DELETE on
 // supply_chain_impact_asset_dirty_triggers. The pin deliberately lags
 // main and follows the migration ledger of the database the consumer boots
