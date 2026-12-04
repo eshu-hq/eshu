@@ -37,6 +37,7 @@ var probePaths = []string{
 	"docs/public/reference/environment-compose-tests.md",
 	"docs/public/reference/investigation-evidence-packet.md",
 	"docs/public/reference/local-testing.md",
+	"docs/public/reference/local-testing/live-postgres-readiness-shards.md",
 	"docs/public/reference/local-testing/quick-verification-matrix.md",
 	"docs/public/reference/local-testing/remote-representative-acceptance.md",
 	"docs/public/reference/local-testing/verification-gates.md",

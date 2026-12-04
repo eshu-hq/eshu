@@ -28,7 +28,7 @@ with open(path) as source:
     lines = source.read().splitlines(keepends=True)
 with open(path, 'w') as target:
     for line in lines:
-        if line.rstrip('\n') == '  - docs/**':
+        if line.rstrip('\n') == "  - '!**/*.md'":
             continue
         target.write(line)
 PY

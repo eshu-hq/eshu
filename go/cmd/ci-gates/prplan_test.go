@@ -38,8 +38,8 @@ func TestTrustedPRWorkflowDefinitionsKeepNonGateEventSemantics(t *testing.T) {
 	if !reflect.DeepEqual(byFile["build.yml"].Branches, []string{"main"}) {
 		t.Fatalf("build workflow lost base branch filter: %v", byFile["build.yml"].Branches)
 	}
-	if len(byFile["build.yml"].PathsIgnore) == 0 {
-		t.Fatal("non-gate build workflow lost paths-ignore")
+	if len(byFile["build.yml"].Paths) == 0 {
+		t.Fatal("non-gate build workflow lost paths allowlist")
 	}
 }
 

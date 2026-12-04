@@ -79,23 +79,23 @@ else
 fi
 cp "${repo_root}/.github/leaf-code-filter.yml" "${tmp}/.github/leaf-code-filter.yml"
 
-# --- #9200 planner proof, failing case: drop the nested-markdown ignore from
+# --- #9200 planner proof, failing case: drop the nested-markdown exclusion from
 # the build fragment. ---
 python3 - "${tmp}/specs/ci-pr-workflows.d/build.yml" <<'PY'
 import sys
 path = sys.argv[1]
 with open(path) as f:
 	content = f.read()
-needle = "  - '**/*.md'\n"
-assert content.count(needle) == 1, "expected exactly one '**/*.md' ignore line"
+needle = "  - '!**/*.md'\n"
+assert content.count(needle) == 1, "expected exactly one '!**/*.md' exclusion line"
 with open(path, "w") as f:
 	f.write(content.replace(needle, "", 1))
 PY
 if out="$(run_scratch 2>&1)"; then
-	no "missing nested-markdown ignore in the build fragment must fail"
+	no "missing nested-markdown exclusion in the build fragment must fail"
 else
 	if rg -F 'build.yml needs trusted fragment' < <(printf '%s\n' "${out}") >/dev/null; then
-		ok "planner check fails and names the build fragment ignore"
+		ok "planner check fails and names the build fragment exclusion"
 	else
 		no "planner check failed for the wrong reason; got:"
 		printf '%s\n' "${out}" >&2

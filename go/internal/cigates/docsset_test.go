@@ -332,27 +332,36 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		t.Fatal("test.yml missing some-quantifier lockstep filter")
 	}
 	raceStep, ok := DornyFilterStepWithKey(steps, "go_race")
-	if !ok || !raceStep.Every {
-		t.Fatal("test.yml missing every-quantifier go_race filter")
+	if !ok || raceStep.Every {
+		t.Fatal("test.yml missing some-quantifier positive allowlist go_race filter")
 	}
-	incStep, ok := DornyFilterStepWithKey(steps, "include")
-	if !ok || incStep.Every {
-		t.Fatal("test.yml missing some-quantifier go_race_include filter")
+	if _, hasLegacy := DornyFilterStepWithKey(steps, "include"); hasLegacy {
+		t.Fatal("test.yml still carries redundant inline go_race_include step")
+	}
+	for _, pat := range raceStep.Filters["go_race"] {
+		if strings.HasPrefix(pat, "!") {
+			t.Errorf("leaf-go-race-filter.yml must be a positive allowlist (no negation %q)", pat)
+		}
 	}
 	matchesGoRace := func(path string) bool {
 		code := DornyEveryMatch(codeStep.Filters["code"], []string{path})
 		lockstep := DornySomeMatch(lockStep.Filters["lockstep"], []string{path})
-		race := DornyEveryMatch(raceStep.Filters["go_race"], []string{path}) ||
-			DornySomeMatch(incStep.Filters["include"], []string{path})
+		race := DornySomeMatch(raceStep.Filters["go_race"], []string{path})
 		return (code && race) || lockstep
 	}
 	for _, path := range []string{
 		"README.md", "docs/public/guide.md", "go/cmd/ci-gates/README.md",
+		"docs/public/reference/local-testing/live-postgres-readiness-shards.md",
+		"specs/live-postgres-readiness-weights.v2.json",
+		"specs/live-postgres-readiness-weights.v1.json",
+		"specs/ci-images.v1.json", "specs/trivy-skip-dirs.txt",
 		"scripts/ci/test-tools-workflow.py", "tool.py",
 		"scripts/verify-tagged-builds.sh", "run.sh",
 		"specs/ci-gates.d/gates-01.yaml", "config.yaml",
 		".github/workflows/static-contract-gates.yml", "mkdocs.yml",
 		"scripts/lib/ifa_scheduled_inventory.json", "package.json",
+		"src/App.tsx", "apps/console/src/App.tsx",
+		"expected/gemini-cli/GEMINI.md",
 		".agents/skills/x/SKILL.md",
 	} {
 		if matchesGoRace(path) {
@@ -365,7 +374,16 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		"go/internal/storage/postgres/migrations/001_ingestion_scopes.sql",
 		"go/internal/queryplan/testdata/statement-builders.yaml",
 		"go/internal/replay/parserfixture/testdata/trees/yaml/service.yaml",
-		"sdk/go/collector/client.go", "testdata/golden/sample.json",
+		"sdk/go/collector/client.go", "Dockerfile",
+		"expected/cursor/.cursor/rules/eshu.mdc",
+		"testdata/golden/sample.json",
+		"tests/fixtures/dogfood/java_real_repo/App.java",
+		"schema/data-plane/postgres/014_workflow_control_plane.sql",
+		"specs/satellite-pins/ocr.amd64.json",
+		"specs/remote-validation-baseline.txt",
+		"specs/remote-validation-frozen.txt",
+		"apps/console/src/api/contracts/homeContracts.json",
+		"examples/supply-chain-demo/sbom/app.cdx.json",
 		"specs/parser-backing-ledger.v1.yaml", ".github/workflows/test.yml",
 		"AGENTS.md", "go/cmd/eshu/cli_extraction_inventory.md",
 	} {
@@ -377,16 +395,21 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load registry: %v", err)
 	}
+	racePatterns := raceStep.Filters["go_race"]
 	for _, gate := range reg.Gates {
 		if gate.CI.Workflow != "test.yml" || gate.CI.Job != "go-race-complete" {
 			continue
 		}
 		for _, trig := range gate.Triggers {
-			if strings.ContainsAny(trig, "*?[") {
-				continue
+			covered := false
+			for _, pat := range racePatterns {
+				if pat == trig || (strings.HasSuffix(pat, "/**") && (trig == strings.TrimSuffix(pat, "/**") || strings.HasPrefix(trig, strings.TrimSuffix(pat, "/**")+"/"))) {
+					covered = true
+					break
+				}
 			}
-			if !matchesGoRace(trig) {
-				t.Errorf("go-race-complete gate %q literal trigger %q is skipped by go_race", gate.ID, trig)
+			if !covered {
+				t.Errorf("go-race-complete gate %q trigger %q is not covered by leaf-go-race-filter.yml", gate.ID, trig)
 			}
 		}
 	}
@@ -465,6 +488,66 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 	}
 	if _, ok := plan11385["code-coverage-report.yml"]; ok {
 		t.Error("PR #11385 unexpectedly planned code-coverage-report.yml")
+	}
+	if _, ok := plan11385["build.yml"]; !ok {
+		t.Error("PR #11385 touches .github/actions/retry-upload-artifact/action.yml and must keep planning build.yml")
+	}
+	pr12134 := []string{
+		"docs/public/reference/local-testing/live-postgres-readiness-shards.md",
+		"specs/live-postgres-readiness-weights.v2.json",
+	}
+	plan12134, err := PlanPRWorkflows(defs, pr12134, false, "main", "full", nil)
+	if err != nil {
+		t.Fatalf("PlanPRWorkflows(pr12134): %v", err)
+	}
+	if _, ok := plan12134["build.yml"]; ok {
+		t.Error("PR #12134 (docs + readiness weights JSON) unexpectedly planned build.yml")
+	}
+	planInstall, err := PlanPRWorkflows(defs, []string{"scripts/install.sh"}, false, "main", "full", nil)
+	if err != nil {
+		t.Fatalf("PlanPRWorkflows(install.sh): %v", err)
+	}
+	if _, ok := planInstall["build.yml"]; !ok {
+		t.Error("scripts/install.sh edit failed to plan build.yml")
+	}
+	for _, testOnlyPath := range []string{"sdk/go/collector/client_test.go", "go/internal/cigates/docsset_test.go"} {
+		planTestOnly, err := PlanPRWorkflows(defs, []string{testOnlyPath}, false, "main", "full", nil)
+		if err != nil {
+			t.Fatalf("PlanPRWorkflows(%s): %v", testOnlyPath, err)
+		}
+		if _, ok := planTestOnly["build.yml"]; ok {
+			t.Errorf("test-only path %q unexpectedly planned build.yml", testOnlyPath)
+		}
+	}
+	buildRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "build.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	buildSteps, err := DornyFilterStepsResolved(root, buildRaw)
+	if err != nil {
+		t.Fatalf("resolve build.yml dorny steps: %v", err)
+	}
+	goBuildStep, ok := DornyFilterStepWithKey(buildSteps, "go_build")
+	if !ok || goBuildStep.Every {
+		t.Fatal("build.yml missing some-quantifier go_build filter")
+	}
+	nonTestStep, ok := DornyFilterStepWithKey(buildSteps, "non_test")
+	if !ok || !nonTestStep.Every {
+		t.Fatal("build.yml missing every-quantifier non_test filter")
+	}
+	matchesBuildPush := func(path string) bool {
+		return DornySomeMatch(goBuildStep.Filters["go_build"], []string{path}) &&
+			DornyEveryMatch(nonTestStep.Filters["non_test"], []string{path})
+	}
+	for _, want := range []string{"go/cmd/eshu/main.go", "sdk/go/collector/client.go", "scripts/install.sh", "scripts/test-install-sh.sh"} {
+		if !matchesBuildPush(want) {
+			t.Errorf("build.yml push filter unexpectedly skipped %q", want)
+		}
+	}
+	for _, skip := range []string{"sdk/go/collector/client_test.go", "go/internal/cigates/docsset_test.go", "go/README.md", "specs/live-postgres-readiness-weights.v2.json"} {
+		if matchesBuildPush(skip) {
+			t.Errorf("build.yml push filter unexpectedly selected %q", skip)
+		}
 	}
 	planGo, err := PlanPRWorkflows(defs, goPR, false, "main", "full", nil)
 	if err != nil {

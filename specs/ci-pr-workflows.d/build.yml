@@ -6,19 +6,21 @@ workflows:
   synchronize: true
   branches:
   - main
-  paths_ignore:
-  - docs/**
-  - '*.md'
-  - '**/*.md'
-  - '*.json'
-  - docs/**/*.json
-  - scripts/**/*.json
-  - mkdocs.yml
-  - .github/**/*.md
-  - .agents/**
-  - '*.py'
-  - '**/*.py'
-  - 'go/**/*_test.go'
+  paths:
+  - go/**
+  - sdk/go/**
+  - .github/workflows/build.yml
+  - .github/actions/retry-upload-artifact/**
+  - scripts/ci/go-mod-download-retry.sh
+  - scripts/install.sh
+  - scripts/test-install-sh.sh
+  - specs/ci-pr-workflows.d/build.yml
+  # Go test files and Markdown prose are never compiled into release binaries.
+  # Appended last so every positive entry above keeps precedence for production
+  # Go sources and build wiring (last match wins).
+  - '!go/**/*_test.go'
+  - '!sdk/go/**/*_test.go'
+  - '!**/*.md'
   jobs:
   - build
   - changes
