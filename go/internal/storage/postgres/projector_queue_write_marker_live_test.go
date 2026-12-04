@@ -203,7 +203,7 @@ INSERT INTO fact_work_items (
 				t.Fatalf("begin gate probe: %v", err)
 			}
 			var gateRows int
-			if err := gateTx.QueryRowContext(ctx, derivedWriteGateProbeQuery(t), time.Now().UTC(), "scope-hb", "gen-il", "proof-worker", 1).Scan(&gateRows); err != nil {
+			if err := gateTx.QueryRowContext(ctx, derivedWriteGateProbeQuery(t), time.Now().UTC(), "scope-hb", "gen-il", "proof-worker", 1, "projector_scope-hb_gen-il").Scan(&gateRows); err != nil {
 				t.Fatalf("derived gate probe: %v", err)
 			}
 			_ = gateTx.Rollback()

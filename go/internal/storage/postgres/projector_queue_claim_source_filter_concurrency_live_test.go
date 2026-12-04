@@ -294,7 +294,7 @@ func TestProjectorClaimSourceFilterConcurrencyLive(t *testing.T) {
 				var gotScope, gotSource, gotGen string
 				if err := claimer.QueryRow(claimProjectorWorkQuery, at, "skip-claimer", at.Add(time.Minute), sourceFilter).Scan(
 					&gotScope, &gotSource, new(string), new(string), new(string), new(bool), new(string), new(string),
-					&gotGen, new(int), new(int), new(int), new(int), new(time.Time), new(time.Time), new(string), new(string), new(string), new([]byte),
+					&gotGen, new(int), new(int), new(int), new(int), new(time.Time), new(time.Time), new(string), new(string), new(string), new([]byte), new(string), // payload, work_item_id
 				); err != nil {
 					t.Fatalf("claim(%q) failed while gen-g1 held: %v", sourceFilter, err)
 				}

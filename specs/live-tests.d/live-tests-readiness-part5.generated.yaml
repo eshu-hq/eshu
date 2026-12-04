@@ -314,6 +314,16 @@ tests:
     class: postgres_ci
     reason: "claim:duplicate-enqueue collapse proof (eight concurrent Enqueue calls for one scope generation collapse to exactly one pending row via ON CONFLICT (work_item_id) DO NOTHING with no error, and disjoint scope generations both land concurrently), untagged and gated by the ESHU_REDUCER_FAIRNESS_PROOF_DSN env Skip; Postgres only; about 5s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/projector_queue_reopen_attempt_floor_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11185 disposable PostgreSQL 18 proof that the reconcile re-open and the refinalize re-enqueue never lower a projector row's attempt_count: a finished row keeps its count with the replay baseline set to it and both refund counters at 0, an expired lease keeps every counter, a live or pending row is not re-opened, and the re-opened row gets exactly a new row's retry budget and first backoff; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/projector_queue_reopen_claim_race_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11185 disposable PostgreSQL 18 race proof: a reconcile re-open or refinalize re-run racing a projector claim over 30 rounds always leaves exactly one accepted holder, the newest claim, at a strictly higher attempt than every earlier claim; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/projector_queue_slot_scope_ack_live_test.go
     tag: ~
     class: postgres_ci
@@ -328,6 +338,11 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#10882 disposable PostgreSQL proof that a source-paced Fail retries without ever dead-lettering, increments only source_paced_waits (attempt_count stays a monotonic fence, admission_wait_attempts untouched), leaves the full projection and admission budgets afterwards, that an operator replay of a row with source_paced_waits > 0 gives exactly MaxAttempts projection claims (#11182 interaction), and that migration 333 applies cleanly with a NOT NULL DEFAULT 0 counter; isolated schema per test"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/projector_queue_stale_holder_fence_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11185 disposable PostgreSQL 18 trace proof of the projector claim fence: after a reconcile re-open (store, by-identity and stamp variants), a refinalize re-run, or a sibling refinalize_ row claimed at the same attempt, a stale holder's Heartbeat, write marker, retry Fail, dead-letter Fail and Ack are each refused with ErrProjectorClaimRejected and the current holder's row is untouched; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/projector_queue_zombie_heal_graph_live_test.go
     tag: ~

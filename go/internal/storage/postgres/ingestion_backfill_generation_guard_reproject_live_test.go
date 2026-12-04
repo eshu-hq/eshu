@@ -224,8 +224,8 @@ func TestUnchangedReconcileStoresNothingLive(t *testing.T) {
 			t.Fatalf("%s rows %d -> %d after an unchanged reconcile, want unchanged", table, n, after[table])
 		}
 	}
-	if status, reopens, _, attempts := p.workRowAttempts("gen-a"); status != "pending" || reopens != 1 || attempts != 0 {
-		t.Fatalf("gen-a work = %s reopens=%d attempts=%d, want pending reopens=1 attempts=0", status, reopens, attempts)
+	if status, reopens, _, attempts := p.workRowAttempts("gen-a"); status != "pending" || reopens != 1 || attempts != 1 {
+		t.Fatalf("gen-a work = %s reopens=%d attempts=%d, want pending reopens=1 attempts=1 (kept, #11185)", status, reopens, attempts)
 	}
 	var reason string
 	if err := p.db.QueryRowContext(ctx, `SELECT payload ->> 'reconcile_reason' FROM scope_generations WHERE generation_id = 'gen-a'`).Scan(&reason); err != nil || reason != "interval_elapsed" {

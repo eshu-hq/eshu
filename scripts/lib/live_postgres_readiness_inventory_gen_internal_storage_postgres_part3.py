@@ -229,6 +229,15 @@ TABLE = {
             "TestProjectorEnqueueCollapsesConcurrentDuplicateWorkItems",
             "TestProjectorEnqueueAdmitsDisjointGenerationsConcurrently",
         ),
+        "go/internal/storage/postgres/projector_queue_reopen_attempt_floor_live_test.go": (
+            "TestReprojectReopenKeepsAttemptFenceLive",
+            "TestRefinalizeRerunKeepsAttemptFenceLive",
+            "TestReopenedProjectorRowGetsNewRowRetryBudgetLive",
+        ),
+        "go/internal/storage/postgres/projector_queue_reopen_claim_race_live_test.go": (
+            "TestProjectorReprojectRacingClaimKeepsOneHolderLive",
+            "TestProjectorRefinalizeRacingClaimKeepsOneHolderLive",
+        ),
         "go/internal/storage/postgres/projector_queue_slot_scope_ack_live_test.go": (
             "TestProjectorAckLeavesOneActiveGenerationPerSlotScope",
         ),
@@ -244,6 +253,11 @@ TABLE = {
             "TestProjectorQueueSourcePacedMigration333AppliesLive",
             "TestProjectorQueueReplayAfterSourcePacedWaitsGivesThreeClaimsLive",
             "TestProjectorQueueSourcePacedReleaseHoldsNoWorkerLive",
+        ),
+        "go/internal/storage/postgres/projector_queue_stale_holder_fence_live_test.go": (
+            "TestProjectorStaleHolderRejectedAfterReprojectLive",
+            "TestProjectorStaleHolderRejectedAfterRefinalizeRerunLive",
+            "TestProjectorStaleHolderRejectedOnSiblingRowLive",
         ),
         "go/internal/storage/postgres/projector_queue_zombie_heal_graph_live_test.go": (
             "TestProjectorZombieHealRestoresCanonicalNodesLive",
