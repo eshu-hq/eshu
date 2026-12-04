@@ -75,6 +75,16 @@ Read buckets through the typed `DecodeParsedFileData*` accessors in
 extractor, drive it from real parser output rather than a hand-built map, so
 the fixture cannot encode a shape production never emits.
 
+### Tombstone exclusion
+
+`DiscoverEvidence`, evidence-content indexing, and ArgoCD generator-config
+repository resolution ignore tombstoned fact envelopes (`IsTombstone = true`).
+Storage relationship loaders (`ListOnboardedRepoScopedRelationshipFactRecords*`,
+`DeferredRelationshipKeyFallbackProbeSQL`, and the keyed
+`relationship_reference_candidate_keys` `um_*` index) enforce the matching
+`is_tombstone = FALSE` filter so tombstoned files cannot emit stale evidence or
+diverge between streaming, deferred backfill, and keyed reads.
+
 ## Canonical Relationship Types
 
 The resolver-owned typed relationship enum lives in
