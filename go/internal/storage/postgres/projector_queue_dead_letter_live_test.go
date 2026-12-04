@@ -183,41 +183,105 @@ WHERE work_item_id LIKE 'refinalize\_%' AND generation_id = 'gen-a' AND status =
 			t.Fatalf("outcome = %+v, want failed, pointer cleared, no dead-letter stamp (a9-130.1)", got)
 		}
 	})
-	t.Run("g: a non-canonical sibling among the owned rows fails the generation", func(t *testing.T) {
-		// One lease owner holds the canonical re-open row and a refinalize_
-		// row of the same generation at the same attempt (production processes
-		// share the lease owner "projector"). Fail matches both rows, so the
-		// statement dead-letters a rebuild row too: no spare (PR #7997 review).
-		p := openReprojectProof(t)
-		ctx := context.Background()
-		p.commit(p.generation("gen-a", "hint-a", "sha-a", ""))
-		p.project()
-		p.commit(p.generation("gen-r", "hint-a", "sha-a", "interval_elapsed"))
-		if _, err := NewRecoveryStore(SQLDB{DB: p.db}).RefinalizeScopeProjections(ctx,
-			recovery.RefinalizeFilter{ScopeIDs: []string{p.scope.ScopeID}}, time.Now().UTC()); err != nil {
-			t.Fatalf("refinalize: %v", err)
+	// g: one lease owner holds the canonical re-open row and a refinalize_
+	// row of the same generation at the same attempt (production processes
+	// share the lease owner "projector"). Before #11185 the fence did not name
+	// the row, so one Fail dead-lettered both rows (PR #7997 review), which is
+	// why ruling a9-130.1 said a sibling is never spared. Now each holder's
+	// Fail ends only its own row, in either order: the canonical dead letter
+	// of an unacknowledged re-open is spared, and the refinalize_ dead letter
+	// fails the generation (cell f's rule).
+	t.Run("g1: canonical holder fails first, then the refinalize_ holder", func(t *testing.T) {
+		g := openSiblingHolders(t)
+		g.fail(g.canonical)
+		g.wantRows("dead_letter", "running")
+		if got := g.p.deadLetterOutcomeFor("gen-a"); got.status != "active" || got.pointer.String != "gen-a" || !got.deadLettered {
+			t.Fatalf("outcome after the canonical Fail = %+v, want spared: active, pointer gen-a, dead-letter stamp", got)
 		}
-		owned, err := p.db.ExecContext(ctx, `UPDATE fact_work_items
-SET status = 'running', lease_owner = 'dead-letter-proof', attempt_count = 1, claim_until = now() + interval '1 minute'
-WHERE stage = 'projector' AND generation_id = 'gen-a' AND status = 'pending'`)
-		if n, _ := owned.RowsAffected(); err != nil || n != 2 {
-			t.Fatalf("seed two owned rows = %d (%v), want the canonical and the refinalize_ row", n, err)
-		}
-		queue := NewProjectorQueue(SQLDB{DB: p.db}, "dead-letter-proof", time.Minute)
-		work := projector.ScopeGenerationWork{
-			Scope: p.scope, Generation: scope.ScopeGeneration{GenerationID: "gen-a"}, AttemptCount: 1,
-		}
-		// Two rows match, so Fail reports ErrProjectorClaimRejected after the
-		// statement has run; the outcome below is what matters.
-		_ = queue.Fail(ctx, work, errors.New("proof: non-retryable projection failure"))
-		got := p.deadLetterOutcomeFor("gen-a")
-		if got.status != "failed" || got.pointer.Valid || got.deadLettered {
-			t.Fatalf("outcome = %+v, want failed, pointer cleared, no dead-letter stamp", got)
-		}
-		var deadRows int
-		if err := p.db.QueryRowContext(ctx, `SELECT count(*) FROM fact_work_items
-WHERE stage = 'projector' AND generation_id = 'gen-a' AND status = 'dead_letter'`).Scan(&deadRows); err != nil || deadRows != 2 {
-			t.Fatalf("dead_letter rows for gen-a = %d (%v), want both owned rows", deadRows, err)
+		g.fail(g.sibling)
+		g.wantRows("dead_letter", "dead_letter")
+		if got := g.p.deadLetterOutcomeFor("gen-a"); got.status != "failed" || got.pointer.Valid {
+			t.Fatalf("outcome after the refinalize_ Fail = %+v, want failed, pointer cleared", got)
 		}
 	})
+	t.Run("g2: refinalize_ holder fails first, then the canonical holder", func(t *testing.T) {
+		g := openSiblingHolders(t)
+		g.fail(g.sibling)
+		g.wantRows("running", "dead_letter")
+		if got := g.p.deadLetterOutcomeFor("gen-a"); got.status != "failed" || got.pointer.Valid || got.deadLettered {
+			t.Fatalf("outcome after the refinalize_ Fail = %+v, want failed, pointer cleared, no dead-letter stamp", got)
+		}
+		g.fail(g.canonical)
+		g.wantRows("dead_letter", "dead_letter")
+		if got := g.p.deadLetterOutcomeFor("gen-a"); got.status != "failed" || got.pointer.Valid || got.deadLettered {
+			t.Fatalf("outcome after the canonical Fail = %+v, want still failed, no spare, no dead-letter stamp", got)
+		}
+	})
+}
+
+// siblingHolders is cell g's fixture: the canonical re-open row and the
+// refinalize_ row of gen-a, both running under one lease owner at attempt 1.
+type siblingHolders struct {
+	t                  *testing.T
+	p                  *reprojectProof
+	queue              ProjectorQueue
+	canonical, sibling string
+}
+
+// openSiblingHolders projects gen-a, re-opens it, refinalizes it, and leases
+// both projector rows to "dead-letter-proof" at attempt 1.
+func openSiblingHolders(t *testing.T) *siblingHolders {
+	t.Helper()
+	p := openReprojectProof(t)
+	ctx := context.Background()
+	p.commit(p.generation("gen-a", "hint-a", "sha-a", ""))
+	p.project()
+	p.commit(p.generation("gen-r", "hint-a", "sha-a", "interval_elapsed"))
+	if _, err := NewRecoveryStore(SQLDB{DB: p.db}).RefinalizeScopeProjections(ctx,
+		recovery.RefinalizeFilter{ScopeIDs: []string{p.scope.ScopeID}}, time.Now().UTC()); err != nil {
+		t.Fatalf("refinalize: %v", err)
+	}
+	owned, err := p.db.ExecContext(ctx, `UPDATE fact_work_items
+SET status = 'running', lease_owner = 'dead-letter-proof', attempt_count = 1, claim_until = now() + interval '1 minute'
+WHERE stage = 'projector' AND generation_id = 'gen-a' AND status = 'pending'`)
+	if n, _ := owned.RowsAffected(); err != nil || n != 2 {
+		t.Fatalf("seed two owned rows = %d (%v), want the canonical and the refinalize_ row", n, err)
+	}
+	return &siblingHolders{
+		t: t, p: p, queue: NewProjectorQueue(SQLDB{DB: p.db}, "dead-letter-proof", time.Minute),
+		canonical: projectorWorkItemID(p.scope.ScopeID, "gen-a"),
+		sibling:   "refinalize_" + p.scope.ScopeID + "_gen-a",
+	}
+}
+
+// fail dead-letters workItemID through its holder's production Fail, which
+// must match exactly that row.
+func (g *siblingHolders) fail(workItemID string) {
+	g.t.Helper()
+	work := projector.ScopeGenerationWork{
+		Scope: g.p.scope, Generation: scope.ScopeGeneration{GenerationID: "gen-a"},
+		WorkItemID: workItemID, AttemptCount: 1,
+	}
+	if err := g.queue.Fail(context.Background(), work, errors.New("proof: non-retryable projection failure")); err != nil {
+		g.t.Fatalf("Fail(%s) = %v, want nil (exactly its own row)", workItemID, err)
+	}
+}
+
+// wantRows checks both rows' status; a row still running keeps its owner and
+// attempt.
+func (g *siblingHolders) wantRows(canonical, sibling string) {
+	g.t.Helper()
+	for workItemID, want := range map[string]string{g.canonical: canonical, g.sibling: sibling} {
+		var status string
+		var owner sql.NullString
+		var attempt int
+		if err := g.p.db.QueryRowContext(context.Background(), `
+SELECT status, lease_owner, attempt_count FROM fact_work_items WHERE work_item_id = $1`, workItemID).Scan(
+			&status, &owner, &attempt); err != nil {
+			g.t.Fatalf("read %s: %v", workItemID, err)
+		}
+		if status != want || (want == "running" && (owner.String != "dead-letter-proof" || attempt != 1)) {
+			g.t.Fatalf("%s = (%s, owner %q, attempt %d), want %s", workItemID, status, owner.String, attempt, want)
+		}
+	}
 }
