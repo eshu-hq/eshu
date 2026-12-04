@@ -1,0 +1,31 @@
+apps/console/src/api/serviceTopology.ts
+  s_5717a5ad6e40bf::t_09f46dfdf38048 15
+apps/console/src/api/serviceTopologyDeployment.ts
+  s_5717a5ad6e40bf::t_556efb6fd7bb27 1-134
+apps/console/src/api/statusOverview.test.ts
+  s_5717a5ad6e40bf::t_75657d131e5f2c 4
+apps/console/src/api/statusOverview.testSupport.ts
+  s_5717a5ad6e40bf::t_a1567b258351e8 1-52
+apps/console/src/api/statusOverviewReads.test.ts
+  s_5717a5ad6e40bf::t_3eba13885b271e 1-208
+apps/console/src/prototypeLiveParityLoader.test.ts
+  s_5717a5ad6e40bf::t_b65d431d0a5d75 7
+apps/console/src/prototypeLiveParityLoader.testSupport.ts
+  s_5717a5ad6e40bf::t_8d666e11bf3a17 1-187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f00d6c3bf6e1f0d97ac280b73caca3a938121adb",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
