@@ -189,18 +189,19 @@ A caller-canceled request logs nothing. These log at WARN: a timeout, a data or
 integrity error (SQLSTATE class 22 or 23) on an operation other than `connect`,
 and a `prepare`, `query`, `exec`, or `rows` failure with `failure_class=failed`
 that the server did not report, such as an argument pgx cannot encode, unless
-it wraps `pgconn.ErrConnClosed`. Everything else is ERROR. A bad value, an
-argument pgx cannot encode, or a slow statement therefore logs at WARN, and a
-client disconnect logs nothing. Other server errors a request can provoke still
-log at ERROR, as before, for example a `RAISE` in a function (SQLSTATE P0001), a
-deadlock (40P01), or a serialization failure (40001).
+it wraps `pgconn.ErrConnClosed`. Everything else is ERROR. Outside `connect`, a
+bad value or an argument pgx cannot encode therefore logs at WARN. A statement
+that times out logs at WARN, and a client disconnect logs nothing. Other server
+errors a request can provoke still log at ERROR, as before, for example a
+`RAISE` in a function (SQLSTATE P0001), a deadlock (40P01), or a serialization
+failure (40001).
 
 A class 22 or 23 error on `connect` moved from WARN to ERROR (#12063) unless
-`failure_class=timeout`, because a connect sends no request value. A class 22
-there usually means a connection string or startup setting is wrong, such as
-`statement_timeout=abc` (SQLSTATE 22023); its message is still withheld. A
-connection lost mid-statement (`failure_class=unavailable`) stays at ERROR, as
-does a failed dial that is not a timeout, such as a refused connection. A dial
+`failure_class=timeout`: a failed connect means the pool could not open a
+connection, which an operator has to see. A class 22 there can mean a
+connection string or startup setting is wrong, such as `statement_timeout=abc`
+(SQLSTATE 22023); its message is still withheld. A connection lost
+mid-statement (`failure_class=unavailable`) stays at ERROR, as does a failed dial that is not a timeout, such as a refused connection. A dial
 that times out is `failure_class=timeout` and logs at WARN.
 
 A `failed` or `unavailable` failure with no SQLSTATE that wraps

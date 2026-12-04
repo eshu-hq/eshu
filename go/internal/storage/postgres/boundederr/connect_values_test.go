@@ -34,9 +34,9 @@ func rejectWithValue() *pgproto3.ErrorResponse {
 // A connect hook can run statements, so connect is not argument-free. A stdlib
 // AfterConnect hook's encode failure, and a data exception from any connect
 // hook, including one pgx wraps in a *pgconn.ConnectError, must not put the
-// bound value in the record (eshu-hq/eshu#12063). A connect sends no request
-// value, so a class 22 error there logs at ERROR: it is usually a DSN or
-// startup setting such as statement_timeout=abc.
+// bound value in the record (eshu-hq/eshu#12063). A class 22 error there logs
+// at ERROR: a failed connect means the pool could not open a connection, which
+// an operator has to see.
 func TestConnectHookFailureKeepsTheBoundValueOutOfTheRecord(t *testing.T) {
 	t.Parallel()
 
@@ -100,9 +100,10 @@ func TestConnectHookFailureKeepsTheBoundValueOutOfTheRecord(t *testing.T) {
 }
 
 // A server error outside class 22 from a connect hook keeps the ConnectError
-// text, so the record still names the connection target and the hook. A
-// connect sends no request value, so a class 23 error there logs at ERROR
-// rather than taking the WARN a statement's integrity error gets.
+// text, so the record still names the connection target and the hook. A class
+// 23 error there logs at ERROR rather than taking the WARN a statement's
+// integrity error gets: a failed connect means the pool could not open a
+// connection, which an operator has to see.
 func TestConnectErrorOutsideClass22KeepsTheConnectionTarget(t *testing.T) {
 	t.Parallel()
 

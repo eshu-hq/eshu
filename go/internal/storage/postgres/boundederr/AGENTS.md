@@ -26,11 +26,12 @@
   `database/sql` behavior (context-aware statements, session reset, ping).
 - `postgres.store.error` is an operator contract: keep its name and keys stable
   and document changes in `docs/public/reference/telemetry/logs.md`. A canceled
-  request logs nothing. A timeout, a class 22 or 23 error, and a `prepare`,
-  `query`, `exec`, or `rows` failure with no `PgError` and `KindFailed` that
-  does not wrap `pgconn.ErrConnClosed` log at WARN. A class 22 or 23 error on
-  `connect` is ERROR unless the `Kind` is `timeout`, because a connect sends no
-  request value. A connection lost mid-statement (`KindUnavailable`) and a
+  request logs nothing. A timeout, a class 22 or 23 error outside `connect`,
+  and a `prepare`, `query`, `exec`, or `rows` failure with no `PgError` and
+  `KindFailed` that does not wrap `pgconn.ErrConnClosed` log at WARN. A class
+  22 or 23 error on `connect` is ERROR unless the `Kind` is `timeout`: a failed
+  connect means the pool could not open a connection, which an operator has to
+  see. A connection lost mid-statement (`KindUnavailable`) and a
   `KindFailed` or `KindUnavailable` failure with no SQLSTATE that wraps
   `pgconn.ErrConnClosed` are ERROR too.
 - `classify` is a client contract, not just a log input: `scopedtoken` reads

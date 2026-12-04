@@ -81,19 +81,20 @@ func (o *observer) log(ctx context.Context, operation, statement string, err *Er
 	)
 }
 
-// levelFor puts these client-triggerable failures at WARN: a timeout, a data or
-// integrity error (SQLSTATE class 22 or 23) outside connect, and a failed
-// statement the server did not report, such as an argument pgx cannot encode.
-// Everything else is ERROR, including server errors a request can still provoke
-// (P0001 from a RAISE, 40P01, 40001), a connection lost mid-statement, and a
-// class 22 or 23 error on a connect that did not time out: a connect sends no
-// request value, and a class 22 there is usually a DSN or startup setting such
-// as statement_timeout=abc. A failed or unavailable failure with no SQLSTATE
-// that wraps pgconn.ErrConnClosed is ERROR. classify leaves that Kind as it
-// was: KindUnavailable for pgx's retryable lock error on a closed connection,
-// KindFailed for a bare ErrConnClosed and for pgx v5.13.0's non-retryable
-// error for a connection that closed after the statement was sent. The client
-// text and what scopedtoken answers therefore do not change.
+// levelFor puts these at WARN: a timeout, a data or integrity error (SQLSTATE
+// class 22 or 23) outside connect, and a failed statement the server did not
+// report, such as an argument pgx cannot encode. Everything else is ERROR,
+// including server errors a request can still provoke (P0001 from a RAISE,
+// 40P01, 40001), a connection lost mid-statement, and a class 22 or 23 error on
+// a connect that did not time out: a failed connect means the pool could not
+// open a connection, which an operator has to see. A class 22 there can be a
+// bad DSN or startup setting such as statement_timeout=abc. A failed or
+// unavailable failure with no SQLSTATE that wraps pgconn.ErrConnClosed is
+// ERROR. classify leaves that Kind as it was: KindUnavailable for pgx's
+// retryable lock error on a closed connection, KindFailed for a bare
+// ErrConnClosed and for pgx v5.13.0's non-retryable error for a connection
+// that closed after the statement was sent. The client text and what
+// scopedtoken answers therefore do not change.
 func levelFor(operation, sqlState string, err *Error) slog.Level {
 	switch {
 	case err.kind == KindTimeout:

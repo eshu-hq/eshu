@@ -25,10 +25,10 @@ recent shipped work grouped by feature area.
   causes. A `prepare`, `query`, `exec`, or `rows` failure with
   `failure_class=failed` that the server did not report moved from ERROR to
   WARN unless it wraps `pgconn.ErrConnClosed`. A class 22 or 23 error on
-  `connect` moved from WARN to ERROR unless the failure is a timeout,
-  because a connect sends no request value; a class 22 there is usually a
-  bad connection string or startup setting. Update an alert that counted
-  either at its old level. A connection lost mid-statement stays at ERROR. A
+  `connect` moved from WARN to ERROR unless the failure is a timeout: a
+  failed connect means the pool could not open a connection, which an
+  operator has to see. A class 22 there can be a bad connection string or
+  startup setting. Update an alert that counted either at its old level. A connection lost mid-statement stays at ERROR. A
   `failed` or `unavailable` failure with no SQLSTATE that wraps
   `pgconn.ErrConnClosed` (`cause=conn closed`) logs at ERROR, as pgx's
   closed-connection errors do. Only the log record changes: `failure_class`,

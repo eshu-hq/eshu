@@ -41,10 +41,10 @@ would touch about 300 handler sites; this package bounds the value once, at
   `driver.ErrSkip`, and `driver.ErrRemoveArgument` alone, matched by equality.
 - `observe.go`: one `postgres.store.error` log record per failure, and its
   level (see `docs/public/reference/telemetry/logs.md`). A class 22 or 23 error
-  on `connect` is ERROR, not WARN, unless the `Kind` is `timeout`: a connect
-  sends no request value, and a class 22 there usually means a bad connection
-  string or startup setting. A `KindFailed` or `KindUnavailable` failure with
-  no SQLSTATE that wraps `pgconn.ErrConnClosed` logs at ERROR. `classify` does
+  on `connect` is ERROR, not WARN, unless the `Kind` is `timeout`: a failed
+  connect means the pool could not open a connection, which an operator has to
+  see. A class 22 there can be a bad connection string or startup setting. A
+  `KindFailed` or `KindUnavailable` failure with no SQLSTATE that wraps `pgconn.ErrConnClosed` logs at ERROR. `classify` does
   not change that `Kind`: pgx's lock error for a call on a connection it
   already closed is safe to retry, so `KindUnavailable`; a bare
   `pgconn.ErrConnClosed`, and pgx v5.13.0's error for a connection that closed
