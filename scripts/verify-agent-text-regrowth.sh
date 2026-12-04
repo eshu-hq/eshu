@@ -22,7 +22,8 @@
 # Environment:
 #   ESHU_AGENT_TEXT_REGROWTH_REPO_ROOT  repo to scan (default: this script's repo)
 #
-# Exit codes: 0 clean, 1 a forbidden path is tracked, 2 usage or git failure.
+# Exit codes: 0 clean, 1 a forbidden path is tracked, 2 usage, git or ripgrep
+# failure (rg missing, or exiting with any status other than 0 or 1).
 set -euo pipefail
 
 repo_root="${ESHU_AGENT_TEXT_REGROWTH_REPO_ROOT:-}"

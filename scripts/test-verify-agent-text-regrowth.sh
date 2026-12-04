@@ -125,6 +125,27 @@ else
   fail "missing ripgrep exited ${norg_rc}, want 2 with the rg message: ${norg_err}"
 fi
 
+# A ripgrep that is present but fails (a broken wrapper, a rejected pattern, an
+# I/O error) must also fail closed. The fake rg exits with each status and the
+# verifier must exit 2 naming that status; only status 1 means "no match".
+for fake_rc in 2 127; do
+  fake_bin="${tmp_root}/fakerg-bin-${fake_rc}"
+  mkdir -p "${fake_bin}"
+  for tool in git sed dirname cat; do
+    ln -s "$(command -v "${tool}")" "${fake_bin}/${tool}"
+  done
+  printf '#!/bin/sh\nexit %s\n' "${fake_rc}" >"${fake_bin}/rg"
+  chmod +x "${fake_bin}/rg"
+  fake_dir="$(new_repo "fakerg${fake_rc}")"
+  fake_got=0
+  fake_err="$(cd "${fake_dir}" && PATH="${fake_bin}" "$(command -v bash)" "${verifier}" 2>&1 >/dev/null)" || fake_got=$?
+  if [ "${fake_got}" -eq 2 ] && [[ "${fake_err}" == *"rg failed with status ${fake_rc}"* ]]; then
+    pass "failing ripgrep (status ${fake_rc}) fails closed (exit 2)"
+  else
+    fail "failing ripgrep (status ${fake_rc}) exited ${fake_got}, want 2 with the status message: ${fake_err}"
+  fi
+done
+
 if [ "${failures}" -ne 0 ]; then
   printf 'verify-agent-text-regrowth tests: %d failure(s)\n' "${failures}" >&2
   exit 1
