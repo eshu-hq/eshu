@@ -77,6 +77,14 @@ func TestHotkeyShimVerdictSeparatesKillFromReference(t *testing.T) {
 			wantBreach: false,
 		},
 		{
+			name:       "one microsecond over the envelope is already a reference breach",
+			upsert4:    100 * time.Millisecond,
+			staging4:   3300 * time.Microsecond,
+			effective:  3411 * time.Microsecond,
+			wantKill:   false,
+			wantBreach: true,
+		},
+		{
 			name:       "ratio exactly 0.80 and effective exactly 3.41ms are inside",
 			upsert4:    10 * time.Millisecond,
 			staging4:   8 * time.Millisecond,
