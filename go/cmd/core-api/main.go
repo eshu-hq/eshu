@@ -201,6 +201,14 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 		return err
 	}
 
+	// Differential capture opens before any datastore so a half-configured
+	// capture fails closed here instead of serving uncaptured.
+	captureSession, err := openCoreCapture(getenv)
+	if err != nil {
+		return err
+	}
+	defer closeCoreCapture(captureSession, logger)
+
 	stores, err := openCoreStores(ctx, getenv, logger)
 	if err != nil {
 		return err
@@ -219,11 +227,7 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 	if err != nil {
 		return fmt.Errorf("register query instruments: %w", err)
 	}
-	graphReader := query.NewNeo4jReader(
-		driver,
-		neo4jCfg.DatabaseName,
-		query.WithNeo4jReaderObservability(logger, instruments),
-	)
+	graphReader := newCoreGraphReader(driver, neo4jCfg.DatabaseName, logger, instruments, captureSession)
 
 	auditStore := query.CoreGovernanceAuditStore(rawDB, instruments, logger)
 	appender := query.CoreGovernanceAuditAppender(auditStore)
