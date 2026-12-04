@@ -47,9 +47,12 @@ var sentinelCauses = []error{
 //     *pgconn.PgConn, whose statement calls take already-encoded arguments, so
 //     pgx's encoder, which writes the value into its error, never runs there.
 //
-// A connect failure that is not a ConnectError, such as a stdlib
-// OptionAfterConnect hook that ran a statement through *pgx.Conn, is withheld
-// like any other: Connect itself takes no argument, but that hook can bind one.
+// A stdlib OptionAfterConnect hook runs statements through *pgx.Conn, so it can
+// bind an argument, and its failure is not a ConnectError. A class 22 server
+// error from it is withheld by the first rule, another server error keeps the
+// PgError's text, and a failure with no server error, such as an encode
+// failure, is withheld like any other.
+//
 // Every other failure is described by its Go types and by causes whose text is
 // fixed or built from the network stack.
 func detail(operation string, cause error) string {

@@ -72,9 +72,13 @@ pgconn `ValidateConnect` and `AfterConnect` hooks, in a `ConnectError`. Those
 hooks get a `*pgconn.PgConn`, whose statement calls take already-encoded
 arguments, so pgx's encoder never writes a value there, and a class 22 echo is
 caught by the first row. A stdlib `OptionAfterConnect` hook gets a `*pgx.Conn`,
-whose encoder does write the value, and its failure is not a `ConnectError`, so
-it falls to the last row. A hook that formats a value into its own error text
-still puts it in a `ConnectError`; keep values out of hook errors.
+whose encoder does write the value, and the stdlib connector does not wrap its
+failure in a `ConnectError`. The row depends on what the hook returns: a class
+22 server error matches the first row, another server error matches the third
+row (the record then has no connection target), and a failure with no server
+error, such as an encode failure, falls to the last row. A pgconn hook that
+formats a value into its own error text still puts it in a `ConnectError`; keep
+values out of hook errors.
 
 `cause=` names only what is fixed or comes from the network stack: the network
 operation and peer address, the system call error, `i/o timeout`,

@@ -151,7 +151,7 @@ and the HTTP response for the same failure carries only a fixed per-class
 string.
 
 What `postgres_store.error` holds depends on whether the text could carry a
-bound value (#12063):
+bound value (#12063). The first rule below that matches applies:
 
 - A class 22 (data exception) error, on any operation, reads
   `data exception message withheld (SQLSTATE <code>)`, because the server writes
@@ -160,13 +160,17 @@ bound value (#12063):
   is withheld, and `postgres_store.sqlstate` names that code. On a multi-host
   connect error, `failure_class` and `postgres_store.sqlstate` can therefore
   come from different hosts: `failure_class` follows the first server error
-  in the failure, and `postgres_store.sqlstate` names the class 22 code when
-  any host returned one.
+  in the failure (a cancellation or timeout in the failure takes precedence),
+  and `postgres_store.sqlstate` names the class 22 code when any host returned
+  one.
   `postgres_store.statement_head` names the statement when the call has one.
 - A `connect` failure that pgx reports as a connect error keeps the driver's
   text: the connection target and the dial, TLS, authentication, or connect
-  hook cause. A `connect` failure from a hook that ran a statement through the
-  pgx connection (a stdlib after-connect hook) falls to the last rule.
+  hook cause. A stdlib after-connect hook, which runs statements through the
+  pgx connection, does not produce a connect error. A class 22 server error
+  from it is withheld by the first rule, another server error from it falls to
+  the next rule, and a failure the server did not report, such as an encode
+  failure, falls to the last rule.
 - Any other server error keeps the server's
   `<severity>: <message> (SQLSTATE <code>)`.
 - Any other failure reads `driver error text withheld; types=<Go error types>`,
@@ -187,8 +191,9 @@ or 23 error on `connect` stays at ERROR, because no request can cause a
 connect failure. A class 22 there usually means a connection string or startup
 setting is wrong, such as `statement_timeout=abc` (SQLSTATE 22023); its message
 is still withheld. A connection lost mid-statement
-(`failure_class=unavailable`) stays at ERROR, as does a Postgres that cannot be
-dialed. A call on a connection pgx already closed (`cause=conn closed`) also
+(`failure_class=unavailable`) stays at ERROR, as does a failed dial that is not
+a timeout, such as a refused connection. A dial that times out is
+`failure_class=timeout` and logs at WARN. A call on a connection pgx already closed (`cause=conn closed`) also
 logs at ERROR; it keeps `failure_class=failed`, as before. During a
 Postgres outage every business request logs one record, because its freshness
 checkpoint runs on the writer pool before any business read; the volume is the
