@@ -235,7 +235,7 @@
 // Parent re-pin (v0.8.2, tag pending): v0.8.2 adds no names (177 here, same
 // as v0.8.1) and changes no v0.8.1 name or signature: parent re-pin only,
 // but the new pin changes grants and behavior. The parent pin moves to
-// 96d23482bb2d, which adds migrations 417 through 423 and embeds 446
+// 96d23482bb2d; the move adds migrations 417 through 423, for 446
 // migration ledger rows (439 at the v0.8.1 pin). Refinalize and
 // recover-generations keep attempt_count, the projector claim fence, and
 // set replay_attempt_baseline to the kept count, so their manifests keep 18
@@ -243,8 +243,8 @@
 // to the SELECT row; a role provisioned for v0.8.1 probes incompatible with
 // privilege_missing until it holds SELECT on that column. The
 // postgres.store.error record from NewBoundedConnector withholds driver
-// text that can echo a bound value. Instruments gains 11 exported fields,
-// and NewInstruments registers 11 more instruments that no coreserve mount
+// text that can echo a bound value. Instruments gains 11 exported fields
+// and 6 methods, and NewInstruments registers 11 more instruments that no coreserve mount
 // records. NewCoreServeMux serves core's bounded POST /api/v0/iac/dead (400
 // over 1 MiB or past 10 repository selectors, 422 past a 128 MiB content
 // fallback) and its stricter terraform-import-plan scope parsing.

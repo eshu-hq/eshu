@@ -337,17 +337,20 @@ by a PR; see Versioning.
   role grants SELECT on `fact_work_items.attempt_count` before it moves
   to this tag. Until then `ProbeAdminMutationSchema` for that role
   answers incompatible with `privilege_missing`. The probe does not
-  report the UPDATE on `attempt_count` that is now surplus, so a host
-  that wants least privilege revokes it by hand.
+  report the UPDATE on `attempt_count` that is now surplus. Revoke it
+  only after no v0.8.1 instance runs and rollback to v0.8.1 is ruled
+  out: v0.8.1 still writes that column.
 - `postgres.store.error` from `NewBoundedConnector` no longer carries
   driver text that can echo a bound value (eshu-hq/eshu#12068). A
   SQLSTATE class 22 message is withheld, and a failure that is neither a
   server error nor a connect error names its Go error types instead of
   its text. Log levels move too: a connect failure that did not time out
-  is ERROR even for class 22 or 23, and a failed statement the server
-  did not report is WARN.
+  is ERROR even for class 22 or 23. A statement that fails client-side,
+  such as an argument pgx cannot encode, is WARN; a lost connection
+  stays ERROR.
 - `coreserve.Instruments`, an alias of core's `telemetry.Instruments`,
-  gains 11 exported fields, and `NewInstruments` registers 11 more
+  gains 11 exported fields and 6 methods that record to them, and
+  `NewInstruments` registers 11 more
   instruments on the host's meter provider: five
   `eshu_dp_relationship_reference_key_backfill_*`, four
   `eshu_dp_supply_chain_impact_owner_scope_fill_*`,
