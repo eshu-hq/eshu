@@ -11,4 +11,5 @@ const (
 	DeadIaCMaxRepoIDs           = deadIaCMaxRepoIDs
 	DeadIaCContentMaxBytes      = deadIaCContentMaxBytes
 	DeadIaCContentBudgetMessage = deadIaCContentBudgetMessage
+	DeadIaCFileLimit            = deadFileLimit
 )

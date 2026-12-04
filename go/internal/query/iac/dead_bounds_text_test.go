@@ -6,6 +6,7 @@ package iac_test
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -82,6 +83,7 @@ func TestDeadIaCPublicBoundTextMatchesTheConstants(t *testing.T) {
 			"limited to " + body + ";",
 			fmt.Sprintf("At most %d repository selectors", selectors),
 			"at most " + content + " of IaC file content",
+			"at most " + groupThousands(iac.DeadIaCFileLimit) + " files per repository",
 		}},
 		{"OpenAPI repo_ids description", post.RequestBody.Content["application/json"].Schema.Properties["repo_ids"].Description, []string{
 			fmt.Sprintf("at most %d repository selectors", selectors),
@@ -96,4 +98,13 @@ func TestDeadIaCPublicBoundTextMatchesTheConstants(t *testing.T) {
 			}
 		}
 	}
+}
+
+// groupThousands writes n the way the published text does: 10000 as "10,000".
+func groupThousands(n int) string {
+	digits := strconv.Itoa(n)
+	for i := len(digits) - 3; i > 0; i -= 3 {
+		digits = digits[:i] + "," + digits[i:]
+	}
+	return digits
 }
