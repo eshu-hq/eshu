@@ -47,6 +47,8 @@ export async function explore(driver, features, { seed, steps, only = [], log = 
   const trace = [];
   const summary = { seed, opened: 0, interactions: 0, history: 0, skipped: 0 };
   let current;
+  // Distinct ids, so that opened is coverage: the walk's reopens do not add to it.
+  const opened = new Set();
 
   const transition = async (label, act) => {
     trace.push(label);
@@ -57,7 +59,8 @@ export async function explore(driver, features, { seed, steps, only = [], log = 
   const open = async (feature) => {
     current = feature;
     await transition(`open ${feature.id}`, () => driver.open(feature.id));
-    summary.opened += 1;
+    opened.add(feature.id);
+    summary.opened = opened.size;
   };
   const interact = async (step) => {
     await transition(describeStep(step), () => driver.interact(step));

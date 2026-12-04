@@ -367,6 +367,15 @@ describe("console-verify explore", () => {
     expect(summary.skipped).toBeGreaterThan(0);
   });
 
+  it("counts each feature once in opened, however often the walk reopens it", async () => {
+    const driver = fakeDriver();
+
+    const summary = await explore(driver, fakeFeatures, { seed: 11, steps: 200 });
+
+    expect(driver.calls.filter((call) => call.startsWith("open ")).length).toBeGreaterThan(3);
+    expect(summary.opened).toBe(3);
+  });
+
   it("walks open, interaction, and history transitions", async () => {
     const driver = fakeDriver();
 

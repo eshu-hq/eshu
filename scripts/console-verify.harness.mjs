@@ -17,6 +17,7 @@ import { startSession } from "./lib/console-verify-session.mjs";
 
 const run = promisify(execFile);
 const cli = fileURLToPath(new URL("./console-verify.mjs", import.meta.url));
+const featureMap = new URL("../specs/console-feature-map.v1.yaml", import.meta.url);
 const SIGN_IN_TAB = 'role=tab[name="Sign-in policy"]';
 const STATUS_API = "**/api/v0/status/collector-readiness*";
 const TIMEOUT = { timeout: 120_000 };
@@ -167,6 +168,36 @@ test("the session follows clicks and history to the displayed feature", TIMEOUT,
   }
 });
 
+// Counted here, not through loadFeatures, so that a loader which drops entries
+// cannot lower the expectation along with the result.
+async function mappedFeatureCount() {
+  const lines = (await readFile(featureMap, "utf8")).split("\n");
+  const json = lines.filter((line) => !line.trimStart().startsWith("#")).join("\n");
+  return JSON.parse(json).features.length;
+}
+
+// features= is what explore was handed; opened= is the distinct features it
+// opened. Both must equal the committed map.
+async function assertSweptWholeMap(stdout) {
+  const count = await mappedFeatureCount();
+  const reported = [
+    /^explore: seed=\d+ steps=\d+ features=(\d+)$/m,
+    /^explore: ok seed=\d+ opened=(\d+) /m,
+  ].map((line) => Number(line.exec(stdout)?.[1]));
+  assert.deepEqual(reported, [count, count], `[features, opened] for a ${count}-entry map`);
+}
+
+test("the sweep check fails when only part of the map is loaded", TIMEOUT, async () => {
+  // session.features is the array loadFeatures returned: keep two entries of it.
+  const prepare = (session) => session.features.splice(2);
+
+  const result = await runInProcess(["explore", "--seed", "12039", "--steps", "0"], { prepare });
+
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, / features=2\n/);
+  await assert.rejects(assertSweptWholeMap(result.stdout), assert.AssertionError);
+});
+
 // The sweep half of explore opens every mapped feature, asserts its invariants,
 // and runs each mapped interaction, so this is also the map's accuracy proof.
 test(
@@ -182,7 +213,7 @@ test(
     );
 
     assert.match(stdout, /explore: ok seed=12039 /);
-    assert.match(stdout, /features=\d+/);
+    await assertSweptWholeMap(stdout);
   },
 );
 
