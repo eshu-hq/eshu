@@ -6,6 +6,8 @@ package cigates
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -15,14 +17,33 @@ import (
 // eshu-deploy to use the ref test.yml uses and the eshu-deploy path. test.yml
 // is held to the Go pins by the tests that read the checkout, so this keeps the
 // other workflows in step, including those only a schedule runs. The ci-gate
-// registry mirror runs this package on any .github/workflows change.
+// registry mirror runs this package on any .github/workflows change, which the
+// test also asserts. It requires the coverage generator step to export
+// ESHU_DEPLOY_CHECKOUT.
 func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 	t.Parallel()
 
-	files, err := filepath.Glob("../../../.github/workflows/*.yml")
-	if err != nil || len(files) == 0 {
-		t.Fatalf("list workflows: %v (found %d)", err, len(files))
+	var files []string
+	for _, extension := range []string{"*.yml", "*.yaml"} {
+		matches, err := filepath.Glob("../../../.github/workflows/" + extension)
+		if err != nil {
+			t.Fatalf("list %s workflows: %v", extension, err)
+		}
+		files = append(files, matches...)
 	}
+	if len(files) == 0 {
+		t.Fatal("found no workflows")
+	}
+	registry, err := Load("../../../specs/ci-gates.v1.yaml")
+	if err != nil {
+		t.Fatalf("load ci-gate registry: %v", err)
+	}
+	if !slices.ContainsFunc(registry.Gates, func(g Gate) bool {
+		return g.ID == "ci-gate-registry" && slices.Contains(g.Triggers, ".github/workflows/**")
+	}) {
+		t.Error("gate ci-gate-registry no longer triggers on .github/workflows/**; this test would not run")
+	}
+	generatorSteps := 0
 	type checkout struct{ workflow, job, ref, path string }
 	var checkouts []checkout
 	for _, file := range files {
@@ -33,7 +54,9 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 		var workflow struct {
 			Jobs map[string]struct {
 				Steps []struct {
-					With map[string]any `yaml:"with"`
+					Run  string            `yaml:"run"`
+					Env  map[string]string `yaml:"env"`
+					With map[string]any    `yaml:"with"`
 				} `yaml:"steps"`
 			} `yaml:"jobs"`
 		}
@@ -42,6 +65,12 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 		}
 		for job, definition := range workflow.Jobs {
 			for _, step := range definition.Steps {
+				if filepath.Base(file) == "code-coverage-report.yml" && strings.Contains(step.Run, "scripts/generate-code-coverage-report.sh") {
+					generatorSteps++
+					if got := step.Env["ESHU_DEPLOY_CHECKOUT"]; got != "${{ github.workspace }}/eshu-deploy" {
+						t.Errorf("code-coverage-report.yml job %s generator step sets ESHU_DEPLOY_CHECKOUT=%q, want the eshu-deploy checkout", job, got)
+					}
+				}
 				if step.With["repository"] != "eshu-hq/eshu-deploy" {
 					continue
 				}
@@ -52,6 +81,9 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 		}
 	}
 
+	if generatorSteps == 0 {
+		t.Error("code-coverage-report.yml has no coverage generator step")
+	}
 	pins := map[string]bool{}
 	present := map[string]bool{}
 	for _, c := range checkouts {
