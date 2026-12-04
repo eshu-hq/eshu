@@ -1,0 +1,27 @@
+scripts/test-verify-package-docs.sh
+  s_5717a5ad6e40bf::t_c0b3d66e5c4393 75-108
+.pre-commit-config.yaml
+  s_5717a5ad6e40bf::t_f160f5cb76095c 205
+docs/public/reference/ci-gates.md
+  s_5717a5ad6e40bf::t_a8c9e708248a5f 53
+scripts/verify-package-docs.sh
+  s_5717a5ad6e40bf::t_eae8e3c73f2f60 219-221,234-235
+specs/ci-gates.d/gates-01.yaml
+  s_5717a5ad6e40bf::t_d502132d2bb12f 304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fff383147a31aca35b784f97fa6bf68a5f7135c9",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
