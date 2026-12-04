@@ -144,6 +144,7 @@ var allowedUnresolvedReads = map[string]string{
 	"go/internal/replay/recordpseudo/engine_test.go|supply-chain-demo.json":                                                               "testdata/cassettes corpus (code)",
 	"go/internal/runtime/compose_defaults_test.go|AGENTS.md":                                                                              "repo-root read of AGENTS.md; the file is in the lockstep manifest",
 	"go/internal/searchbench/retrieval_proof_test.go|path":                                                                                "dynamic evidence names under searchbench-evidence/; the files are in the lockstep manifest",
+	"go/internal/storage/postgres/projector_queue_claim_token_guard_scan_test.go|path":                                                    "non-test .go sources of the guard-scanned package dirs, suffix-filtered before the join; the other path join only keys a map (code, never docs-set)",
 	"go/internal/storage/postgres/schema_bootstrap_files_test.go|path":                                                                    "bootstrap SQL under go/internal/storage/postgres/migrations (code)",
 	"go/internal/storage/postgres/vulnerability_sql_schema_lockstep_test.go|schemaPath":                                                   "sdk/factschema schema directory (code, not docs-set)",
 	"go/internal/storage/postgres/vulnerability_sql_schema_lockstep_test.go|vulnerability.os_package.v1.schema.json":                      "sdk/factschema schema file (code, not docs-set)",
