@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -33,6 +34,11 @@ func RelationshipReferenceCandidateKeysReady(ctx context.Context, queryer db.Que
 // MarkRelationshipReferenceCandidateKeysReady forwards to the backfill marker writer.
 func MarkRelationshipReferenceCandidateKeysReady(ctx context.Context, database db.ExecQueryer) error {
 	return backfill.MarkRelationshipReferenceCandidateKeysReady(ctx, database)
+}
+
+// RevokeRelationshipReferenceCandidateKeysReady forwards to the backfill marker deleter.
+func RevokeRelationshipReferenceCandidateKeysReady(ctx context.Context, database db.ExecQueryer) error {
+	return backfill.RevokeRelationshipReferenceCandidateKeysReady(ctx, database)
 }
 
 // RelationshipReferenceCandidateKeyBackfillState preserves resumable cursors
@@ -70,6 +76,7 @@ type RelationshipReferenceCandidateKeyBackfillReport struct {
 	Ready            bool
 	AlreadyReady     bool
 	Completed        bool
+	MarkerRevoked    bool
 	Pass1Upserted    int64
 	Pass1Deleted     int64
 	Pass2Upserted    int64
@@ -114,23 +121,40 @@ func RunRelationshipReferenceCandidateKeyBackfillPass(
 		state = &RelationshipReferenceCandidateKeyBackfillState{}
 	}
 
+	var report RelationshipReferenceCandidateKeyBackfillReport
 	ready, err := RelationshipReferenceCandidateKeysReady(ctx, database)
 	if err != nil {
 		return RelationshipReferenceCandidateKeyBackfillReport{}, err
 	}
 	if ready {
-		return RelationshipReferenceCandidateKeyBackfillReport{
-			Ready:        true,
-			AlreadyReady: true,
-			Completed:    true,
-		}, nil
+		hasLegacy, legacyErr := hasV0RelationshipReferenceKeys(ctx, database)
+		if legacyErr != nil {
+			return RelationshipReferenceCandidateKeyBackfillReport{}, fmt.Errorf("revalidate post-ready pre-v2 relationship reference keys: %w", legacyErr)
+		}
+		if !hasLegacy {
+			return RelationshipReferenceCandidateKeyBackfillReport{
+				Ready:        true,
+				AlreadyReady: true,
+				Completed:    true,
+			}, nil
+		}
+		if revokeErr := RevokeRelationshipReferenceCandidateKeysReady(ctx, database); revokeErr != nil {
+			return RelationshipReferenceCandidateKeyBackfillReport{}, revokeErr
+		}
+		state.Reset()
+		report.MarkerRevoked = true
+		slog.Default().WarnContext(
+			ctx,
+			"relationship reference candidate keys readiness marker revoked after pre-v2 residue detected",
+			"event_name", "relationship_reference_candidate_keys.readiness_marker_revoked",
+			"marker", backfill.RelationshipReferenceCandidateKeyBackfillMarker,
+		)
 	}
 	beginner, ok := database.(db.Beginner)
 	if !ok {
-		return RelationshipReferenceCandidateKeyBackfillReport{}, fmt.Errorf("relationship reference candidate key backfill requires a transaction beginner")
+		return report, fmt.Errorf("relationship reference candidate key backfill requires a transaction beginner")
 	}
 
-	var report RelationshipReferenceCandidateKeyBackfillReport
 	deadline := time.Now().Add(passBudget)
 	batchesUsed := 0
 

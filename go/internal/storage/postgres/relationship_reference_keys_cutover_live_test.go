@@ -228,6 +228,11 @@ WHERE NOT EXISTS (
 	t.Run("stale_v1_rederivation_blocks_pass4_and_upgrades_to_v2", func(t *testing.T) {
 		run12019StaleV1RederivationProof(t)
 	})
+
+	// 7. Post-ready stale keys_version=1 residue revokes marker, fails closed while draining, and re-stamps v2.
+	t.Run("post_ready_pre_v2_revokes_marker_and_rederives", func(t *testing.T) {
+		run12019PostReadyRevocationProof(t)
+	})
 }
 
 func run12019ScaledBeforeAfterProof(t *testing.T) {

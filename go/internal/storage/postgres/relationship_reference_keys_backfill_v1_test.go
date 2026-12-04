@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"sort"
 	"strings"
 	"testing"
@@ -18,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 type rrBackfillFakeResult int64
@@ -73,25 +76,20 @@ type rrBackfillFakeDB struct {
 	partitions         []backfill.ScopeGenerationPartition
 	missingByPartition map[string][]facts.Envelope
 	keyRows            []relationshipReferenceOrphanCheckRow
-
-	onLoadPartitions func(call int) []backfill.ScopeGenerationPartition
-	onOrphanQuery    func(call int)
-	pass1LoadErr     error
-
-	partitionCalls int
-	pass1Calls     int
-	pass2Calls     int
-	pass3Calls     int
-	markReadyCalls int
-	upsertedIDs    []string
+	onOrphanQuery      func(call int)
+	pass1LoadErr       error
+	hasV0Err           error
+	partitionCalls     int
+	pass1Calls         int
+	pass2Calls         int
+	pass3Calls         int
+	markReadyCalls     int
+	revokeReadyCalls   int
+	upsertedIDs        []string
 }
 
 func newRRBackfillFakeDB() *rrBackfillFakeDB {
-	return &rrBackfillFakeDB{
-		v0IDs:              map[string]bool{},
-		facts:              map[string]facts.Envelope{},
-		missingByPartition: map[string][]facts.Envelope{},
-	}
+	return &rrBackfillFakeDB{v0IDs: map[string]bool{}, facts: map[string]facts.Envelope{}, missingByPartition: map[string][]facts.Envelope{}}
 }
 
 func (d *rrBackfillFakeDB) Begin(context.Context) (db.Transaction, error) {
@@ -115,7 +113,6 @@ func (d *rrBackfillFakeDB) QueryContext(_ context.Context, query string, args ..
 	switch query {
 	case backfill.RelationshipReferenceCandidateKeysReadySQL:
 		return &rrBackfillFakeRows{rows: [][]any{{d.ready}}}, nil
-
 	case RelationshipReferenceKeyBackfillPass1SelectV0SQL:
 		d.pass1Calls++
 		cursor, limit := args[0].(string), args[1].(int)
@@ -134,10 +131,11 @@ func (d *rrBackfillFakeDB) QueryContext(_ context.Context, query string, args ..
 			rows[i] = []any{id}
 		}
 		return &rrBackfillFakeRows{rows: rows}, nil
-
 	case hasV0RelationshipReferenceKeysSQL:
+		if d.hasV0Err != nil {
+			return nil, d.hasV0Err
+		}
 		return &rrBackfillFakeRows{rows: [][]any{{len(d.v0IDs) > 0}}}, nil
-
 	case loadSecurityAlertFactsByIDsSQL:
 		if d.pass1LoadErr != nil {
 			return nil, d.pass1LoadErr
@@ -151,30 +149,22 @@ func (d *rrBackfillFakeDB) QueryContext(_ context.Context, query string, args ..
 			}
 		}
 		return &rrBackfillFakeRows{rows: rows}, nil
-
 	case relationshipReferenceKeyBackfillPartitionsSQL:
 		d.partitionCalls++
-		parts := d.partitions
-		if d.onLoadPartitions != nil {
-			parts = d.onLoadPartitions(d.partitionCalls)
-		}
-		rows := make([][]any, len(parts))
-		for i, p := range parts {
+		rows := make([][]any, len(d.partitions))
+		for i, p := range d.partitions {
 			rows[i] = []any{p.ScopeID, p.GenerationID}
 		}
 		return &rrBackfillFakeRows{rows: rows}, nil
-
 	case RelationshipReferenceKeyBackfillPass2FirstPageSQL, RelationshipReferenceKeyBackfillPass2CursorPageSQL:
 		d.pass2Calls++
 		scopeID, genID := args[0].(string), args[1].(string)
 		cursorSet := query == RelationshipReferenceKeyBackfillPass2CursorPageSQL
 		var cursorAt time.Time
 		var cursorID string
-		var limit int
-		if !cursorSet {
-			limit = args[2].(int)
-		} else {
-			cursorAt, cursorID, limit = args[2].(time.Time), args[3].(string), args[4].(int)
+		limit := args[2]
+		if cursorSet {
+			cursorAt, cursorID, limit = args[2].(time.Time), args[3].(string), args[4]
 		}
 		list := append([]facts.Envelope(nil), d.missingByPartition[scopeID+"|"+genID]...)
 		sort.Slice(list, func(i, j int) bool {
@@ -189,12 +179,11 @@ func (d *rrBackfillFakeDB) QueryContext(_ context.Context, query string, args ..
 				continue
 			}
 			rows = append(rows, rrEnvelopeRow(env))
-			if len(rows) == limit {
+			if len(rows) == limit.(int) {
 				break
 			}
 		}
 		return &rrBackfillFakeRows{rows: rows}, nil
-
 	case RelationshipReferenceKeyBackfillPass3FirstPageSQL, RelationshipReferenceKeyBackfillPass3CursorPageSQL:
 		d.pass3Calls++
 		if d.onOrphanQuery != nil {
@@ -202,11 +191,9 @@ func (d *rrBackfillFakeDB) QueryContext(_ context.Context, query string, args ..
 		}
 		cursorSet := query == RelationshipReferenceKeyBackfillPass3CursorPageSQL
 		var cScope, cGen, cFact string
-		var limit int
-		if !cursorSet {
-			limit = args[0].(int)
-		} else {
-			cScope, cGen, cFact, limit = args[0].(string), args[1].(string), args[2].(string), args[3].(int)
+		limit := args[0]
+		if cursorSet {
+			cScope, cGen, cFact, limit = args[0].(string), args[1].(string), args[2].(string), args[3]
 		}
 		list := append([]relationshipReferenceOrphanCheckRow(nil), d.keyRows...)
 		sort.Slice(list, func(i, j int) bool {
@@ -226,12 +213,11 @@ func (d *rrBackfillFakeDB) QueryContext(_ context.Context, query string, args ..
 				continue
 			}
 			rows = append(rows, []any{item.scopeID, item.generationID, item.factID, item.isOrphan})
-			if len(rows) == limit {
+			if len(rows) == limit.(int) {
 				break
 			}
 		}
 		return &rrBackfillFakeRows{rows: rows}, nil
-
 	default:
 		return nil, fmt.Errorf("unexpected query: %s", query)
 	}
@@ -239,11 +225,14 @@ func (d *rrBackfillFakeDB) QueryContext(_ context.Context, query string, args ..
 
 func (d *rrBackfillFakeDB) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
 	switch {
-	case strings.Contains(query, "relationship_reference_candidate_keys_backfill_markers"):
+	case strings.Contains(query, "DELETE FROM relationship_reference_candidate_keys_backfill_markers"):
+		d.ready = false
+		d.revokeReadyCalls++
+		return rrBackfillFakeResult(1), nil
+	case strings.Contains(query, "INSERT INTO relationship_reference_candidate_keys_backfill_markers"):
 		d.ready = true
 		d.markReadyCalls++
 		return rrBackfillFakeResult(1), nil
-
 	case query == deleteV0RelationshipReferenceKeysSQL:
 		var deleted int64
 		for _, id := range []string(args[0].(array.StringArray)) {
@@ -253,7 +242,6 @@ func (d *rrBackfillFakeDB) ExecContext(_ context.Context, query string, args ...
 			}
 		}
 		return rrBackfillFakeResult(deleted), nil
-
 	case strings.HasPrefix(query, guardedUpsertRelationshipReferenceCandidateKeyPrefix):
 		count := len(args) / columnsPerRelationshipReferenceCandidateKeyRow
 		for i := 0; i < count; i++ {
@@ -271,7 +259,6 @@ func (d *rrBackfillFakeDB) ExecContext(_ context.Context, query string, args ...
 			d.missingByPartition[key] = remaining
 		}
 		return rrBackfillFakeResult(count), nil
-
 	case query == deleteRelationshipReferenceKeyOrphansSQL:
 		ids := map[string]bool{}
 		for _, id := range []string(args[0].(array.StringArray)) {
@@ -288,7 +275,6 @@ func (d *rrBackfillFakeDB) ExecContext(_ context.Context, query string, args ...
 		}
 		d.keyRows = kept
 		return rrBackfillFakeResult(deleted), nil
-
 	default:
 		return nil, fmt.Errorf("unexpected exec: %s", query)
 	}
@@ -381,55 +367,34 @@ func TestRunRelationshipReferenceCandidateKeyBackfillPass2GenerationRotationSmal
 	at := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
 	dbFake := newRRBackfillFakeDB()
 	dbFake.partitions = []backfill.ScopeGenerationPartition{{ScopeID: "s-1", GenerationID: "gen-a"}}
-	dbFake.missingByPartition["s-1|gen-a"] = []facts.Envelope{
-		rrFact("f-a1", "s-1", "gen-a", "content", at.Add(1*time.Second), false),
-	}
-	// Simulate Pass 2 resuming during a clean verification sweep (Pass2SawMissing=false)
-	// after previously yielding at (s-1, gen-z) while ingestion rotated s-1 to gen-a (< gen-z).
+	dbFake.missingByPartition["s-1|gen-a"] = []facts.Envelope{rrFact("f-a1", "s-1", "gen-a", "content", at.Add(time.Second), false)}
+	// Pass 2 resuming clean verification sweep after yielding at (s-1, gen-z) when s-1 rotated to gen-a (< gen-z).
 	state := RelationshipReferenceCandidateKeyBackfillState{
-		Pass1Done:           true,
-		Pass2ScopeID:        "s-1",
-		Pass2GenerationID:   "gen-z",
-		Pass2FactObservedAt: at.Add(10 * time.Second),
-		Pass2FactID:         "f-z9",
-		Pass2CursorSet:      true,
-		Pass2SawMissing:     false,
+		Pass1Done: true, Pass2ScopeID: "s-1", Pass2GenerationID: "gen-z",
+		Pass2FactObservedAt: at.Add(10 * time.Second), Pass2FactID: "f-z9", Pass2CursorSet: true,
 	}
-
 	rep, err := RunRelationshipReferenceCandidateKeyBackfillPass(context.Background(), dbFake, &state, 10, 10, time.Minute)
-	if err != nil {
-		t.Fatalf("resume after gen-a rotation: %v", err)
-	}
-	if !rep.Ready || rep.Pass2Upserted != 1 {
-		t.Fatalf("Pass 2 skipped rotated generation gen-a (< gen-z): rep=%+v upserted=%v", rep, dbFake.upsertedIDs)
+	if err != nil || !rep.Ready || rep.Pass2Upserted != 1 {
+		t.Fatalf("Pass 2 skipped rotated generation gen-a (< gen-z): rep=%+v upserted=%v err=%v", rep, dbFake.upsertedIDs, err)
 	}
 }
 
 func TestRunRelationshipReferenceCandidateKeyBackfillPass3VerifyingReOrphanLoop(t *testing.T) {
 	t.Parallel()
 	dbFake := newRRBackfillFakeDB()
-	dbFake.keyRows = []relationshipReferenceOrphanCheckRow{
-		{scopeID: "s-1", generationID: "g-1", factID: "o-1", isOrphan: true},
-	}
+	dbFake.keyRows = []relationshipReferenceOrphanCheckRow{{scopeID: "s-1", generationID: "g-1", factID: "o-1", isOrphan: true}}
 	injected := false
 	dbFake.onOrphanQuery = func(call int) {
 		if call == 2 && !injected {
 			injected = true
-			dbFake.keyRows = append(dbFake.keyRows, relationshipReferenceOrphanCheckRow{
-				scopeID: "s-1", generationID: "g-1", factID: "o-2", isOrphan: true,
-			})
+			dbFake.keyRows = append(dbFake.keyRows, relationshipReferenceOrphanCheckRow{scopeID: "s-1", generationID: "g-1", factID: "o-2", isOrphan: true})
 		}
 	}
-
 	state := RelationshipReferenceCandidateKeyBackfillState{Pass1Done: true, Pass2Done: true}
 	rep1, err := RunRelationshipReferenceCandidateKeyBackfillPass(context.Background(), dbFake, &state, 2, 10, time.Minute)
-	if err != nil || rep1.Ready || state.Pass3Done {
+	if err != nil || rep1.Ready || state.Pass3Done || rep1.OrphansFound != 2 || rep1.OrphansDeleted != 2 || rep1.OrphansRemaining != 1 {
 		t.Fatalf("verifying re-orphan step = (%+v, %v) state=%+v", rep1, err, state)
 	}
-	if rep1.OrphansFound != 2 || rep1.OrphansDeleted != 2 || rep1.OrphansRemaining != 1 {
-		t.Fatalf("verifying re-orphan counts = %+v, want Found=2 Deleted=2 Remaining=1", rep1)
-	}
-
 	rep2, err := RunRelationshipReferenceCandidateKeyBackfillPass(context.Background(), dbFake, &state, 5, 10, time.Minute)
 	if err != nil || !rep2.Ready || !rep2.MarkedReady || rep2.OrphansRemaining != 0 {
 		t.Fatalf("clean verification = (%+v, %v)", rep2, err)
@@ -441,22 +406,13 @@ func TestRunRelationshipReferenceCandidateKeyBackfillPass4LateV0ResetsAllPasses(
 	dbFake := newRRBackfillFakeDB()
 	dbFake.v0IDs["f-late-v0"] = true
 	state := RelationshipReferenceCandidateKeyBackfillState{Pass1Done: true, Pass2Done: true, Pass3Done: true}
-
 	rep, err := RunRelationshipReferenceCandidateKeyBackfillPass(context.Background(), dbFake, &state, 10, 10, time.Minute)
-	if err != nil || rep.Ready || rep.MarkedReady || dbFake.markReadyCalls != 0 {
-		t.Fatalf("Pass 4 must not stamp Ready when late v0 exists: rep=%+v err=%v markReady=%d", rep, err, dbFake.markReadyCalls)
+	if err != nil || rep.Ready || rep.MarkedReady || dbFake.markReadyCalls != 0 || state.Pass1Done || state.Pass2Done || state.Pass3Done {
+		t.Fatalf("Pass 4 late v0 must fail closed and reset ALL passes: rep=%+v err=%v markReady=%d state=%+v", rep, err, dbFake.markReadyCalls, state)
 	}
-	if state.Pass1Done || state.Pass2Done || state.Pass3Done {
-		t.Fatalf("Pass 4 late v0 must reset ALL passes (Pass 1, Pass 2, Pass 3), got state=%+v", state)
-	}
-
 	rep2, err := RunRelationshipReferenceCandidateKeyBackfillPass(context.Background(), dbFake, &state, 10, 10, time.Minute)
-	if err != nil || !rep2.Ready || !rep2.MarkedReady {
-		t.Fatalf("post-reset convergence = (%+v, %v)", rep2, err)
-	}
-	if dbFake.pass1Calls == 0 || dbFake.partitionCalls == 0 || dbFake.pass3Calls == 0 {
-		t.Fatalf("expected Pass 1, Pass 2, and Pass 3 to all re-run: p1=%d p2Parts=%d p3=%d",
-			dbFake.pass1Calls, dbFake.partitionCalls, dbFake.pass3Calls)
+	if err != nil || !rep2.Ready || !rep2.MarkedReady || dbFake.pass1Calls == 0 || dbFake.partitionCalls == 0 || dbFake.pass3Calls == 0 {
+		t.Fatalf("post-reset convergence = (%+v, %v) p1=%d p2=%d p3=%d", rep2, err, dbFake.pass1Calls, dbFake.partitionCalls, dbFake.pass3Calls)
 	}
 }
 
@@ -465,16 +421,50 @@ func TestRunRelationshipReferenceCandidateKeyBackfillPass1ErrorLabel(t *testing.
 	dbFake := newRRBackfillFakeDB()
 	dbFake.v0IDs["f-err-1"] = true
 	dbFake.pass1LoadErr = errors.New("boom")
+	_, err := RunRelationshipReferenceCandidateKeyBackfillPass(context.Background(), dbFake, &RelationshipReferenceCandidateKeyBackfillState{}, 5, 10, time.Minute)
+	if err == nil || !strings.Contains(err.Error(), "load missing relationship reference facts by id") || strings.Contains(err.Error(), "security alert") {
+		t.Fatalf("Pass 1 error = %v, want relationship reference label without security alert", err)
+	}
+}
 
+func TestRunRelationshipReferenceCandidateKeyBackfillPassPostReadyRevocation(t *testing.T) {
+	at := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler { return slog.NewTextHandler(w, nil) })
+	// Subcase A: bounded post-ready pass revokes marker, emits WARN, stays fail-closed until Pass 1..4 drain.
+	dbFake := newRRBackfillFakeDB()
+	dbFake.ready = true
+	for _, id := range []string{"f-old-1", "f-old-2"} {
+		dbFake.v0IDs[id] = true
+		dbFake.facts[id] = rrFact(id, "s-1", "g-1", "content", at, false)
+	}
 	var state RelationshipReferenceCandidateKeyBackfillState
-	_, err := RunRelationshipReferenceCandidateKeyBackfillPass(context.Background(), dbFake, &state, 5, 10, time.Minute)
-	if err == nil {
-		t.Fatal("expected error from Pass 1 fact load")
+	rep1, err := RunRelationshipReferenceCandidateKeyBackfillPass(context.Background(), dbFake, &state, 1, 1, time.Minute)
+	if err != nil || !rep1.MarkerRevoked || rep1.Ready || rep1.AlreadyReady || rep1.MarkedReady || dbFake.ready || dbFake.revokeReadyCalls != 1 {
+		t.Fatalf("bounded post-ready revoke = (%+v, %v) ready=%v revokes=%d", rep1, err, dbFake.ready, dbFake.revokeReadyCalls)
 	}
-	if !strings.Contains(err.Error(), "load missing relationship reference facts by id") {
-		t.Fatalf("Pass 1 error = %q, want substring %q", err.Error(), "load missing relationship reference facts by id")
+	if logged := logs.String(); !strings.Contains(logged, "level=WARN") ||
+		!strings.Contains(logged, "event_name=relationship_reference_candidate_keys.readiness_marker_revoked") ||
+		!strings.Contains(logged, "marker="+backfill.RelationshipReferenceCandidateKeyBackfillMarker) {
+		t.Fatalf("missing revocation WARN log, got %q", logged)
 	}
-	if strings.Contains(err.Error(), "security alert") {
-		t.Fatalf("Pass 1 error leaked security alert label: %q", err.Error())
+	rep2, err := RunRelationshipReferenceCandidateKeyBackfillPass(context.Background(), dbFake, &state, 20, 10, time.Minute)
+	if err != nil || rep2.MarkerRevoked || !rep2.Ready || !rep2.MarkedReady || !dbFake.ready || len(dbFake.v0IDs) != 0 {
+		t.Fatalf("post-revoke convergence = (%+v, %v) ready=%v v0=%v", rep2, err, dbFake.ready, dbFake.v0IDs)
+	}
+	// Subcase B: single pass drains and re-stamps while preserving MarkerRevoked=true.
+	dbOne := newRRBackfillFakeDB()
+	dbOne.ready = true
+	dbOne.v0IDs["f-old-one"] = true
+	dbOne.facts["f-old-one"] = rrFact("f-old-one", "s-1", "g-1", "content", at, false)
+	repOne, err := RunRelationshipReferenceCandidateKeyBackfillPass(context.Background(), dbOne, nil, 20, 10, time.Minute)
+	if err != nil || !repOne.MarkerRevoked || !repOne.Ready || !repOne.MarkedReady || repOne.AlreadyReady || dbOne.revokeReadyCalls != 1 || dbOne.markReadyCalls != 1 {
+		t.Fatalf("single-pass revoke+restamp = (%+v, %v) revokes=%d marks=%d", repOne, err, dbOne.revokeReadyCalls, dbOne.markReadyCalls)
+	}
+	// Subcase C: post-ready revalidation probe error returns wrapped error without revoking.
+	dbErr := newRRBackfillFakeDB()
+	dbErr.ready = true
+	dbErr.hasV0Err = errors.New("probe boom")
+	if _, err := RunRelationshipReferenceCandidateKeyBackfillPass(context.Background(), dbErr, nil, 5, 10, time.Minute); err == nil || !strings.Contains(err.Error(), "probe boom") || dbErr.revokeReadyCalls != 0 || !dbErr.ready {
+		t.Fatalf("post-ready probe err = %v revokes=%d ready=%v", err, dbErr.revokeReadyCalls, dbErr.ready)
 	}
 }

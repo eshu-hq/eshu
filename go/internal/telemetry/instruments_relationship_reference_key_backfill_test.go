@@ -29,6 +29,7 @@ func TestRelationshipReferenceKeyBackfillInstruments(t *testing.T) {
 	inst.RecordRelationshipReferenceKeyBackfillPass(ctx, RelationshipReferenceKeyBackfillOutcomeContended, 10*time.Millisecond, false, false, 0, false)
 	inst.RecordRelationshipReferenceKeyBackfillPass(ctx, RelationshipReferenceKeyBackfillOutcomeFailed, 20*time.Millisecond, false, false, 0, false)
 	inst.RecordRelationshipReferenceKeyBackfillPass(ctx, RelationshipReferenceKeyBackfillOutcomeIncomplete, 50*time.Millisecond, true, false, 4, true)
+	inst.RecordRelationshipReferenceKeyBackfillPass(ctx, RelationshipReferenceKeyBackfillOutcomeRevoked, 40*time.Millisecond, true, false, 0, false)
 	inst.RecordRelationshipReferenceKeyBackfillPass(ctx, RelationshipReferenceKeyBackfillOutcomeReady, 30*time.Millisecond, true, true, 0, true)
 
 	var rm metricdata.ResourceMetrics
@@ -83,13 +84,14 @@ func TestRelationshipReferenceKeyBackfillInstruments(t *testing.T) {
 		RelationshipReferenceKeyBackfillOutcomeFailed,
 		RelationshipReferenceKeyBackfillOutcomeIncomplete,
 		RelationshipReferenceKeyBackfillOutcomeReady,
+		RelationshipReferenceKeyBackfillOutcomeRevoked,
 	} {
 		if passCounts[outcome] != 1 {
 			t.Errorf("passes[%s] = %d, want 1", outcome, passCounts[outcome])
 		}
 	}
-	if durationCount != 4 {
-		t.Errorf("duration count = %d, want 4", durationCount)
+	if durationCount != 5 {
+		t.Errorf("duration count = %d, want 5", durationCount)
 	}
 	if !sawReady || readyVal != 1 {
 		t.Errorf("ready gauge = (%v, %d), want (true, 1)", sawReady, readyVal)

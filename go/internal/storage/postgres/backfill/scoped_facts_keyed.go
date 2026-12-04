@@ -38,6 +38,11 @@ VALUES ($1)
 ON CONFLICT (marker_name) DO NOTHING
 `
 
+const revokeRelationshipReferenceCandidateKeysReadySQL = `
+DELETE FROM relationship_reference_candidate_keys_backfill_markers
+WHERE marker_name = $1
+`
+
 // RelationshipReferenceCandidateKeysReady reports whether the keyed um_*
 // cutover may run for anchor-scoped relationship fact loads (#12019).
 func RelationshipReferenceCandidateKeysReady(ctx context.Context, queryer db.Queryer) (bool, error) {
@@ -68,6 +73,19 @@ func MarkRelationshipReferenceCandidateKeysReady(ctx context.Context, database d
 	}
 	if _, err := database.ExecContext(ctx, markRelationshipReferenceCandidateKeysReadySQL, RelationshipReferenceCandidateKeyBackfillMarker); err != nil {
 		return fmt.Errorf("mark relationship reference candidate keys ready: %w", err)
+	}
+	return nil
+}
+
+// RevokeRelationshipReferenceCandidateKeysReady deletes the version-2 backfill
+// completion marker idempotently so readers immediately fail closed to the
+// legacy query whenever post-ready pre-v2 (keys_version < 2) residue is detected (#12019).
+func RevokeRelationshipReferenceCandidateKeysReady(ctx context.Context, database db.ExecQueryer) error {
+	if database == nil {
+		return fmt.Errorf("revoke relationship reference candidate keys ready: nil database")
+	}
+	if _, err := database.ExecContext(ctx, revokeRelationshipReferenceCandidateKeysReadySQL, RelationshipReferenceCandidateKeyBackfillMarker); err != nil {
+		return fmt.Errorf("revoke relationship reference candidate keys ready: %w", err)
 	}
 	return nil
 }

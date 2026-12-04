@@ -19,13 +19,14 @@ const (
 	RelationshipReferenceKeyBackfillOutcomeFailed     = "failed"
 	RelationshipReferenceKeyBackfillOutcomeIncomplete = "incomplete"
 	RelationshipReferenceKeyBackfillOutcomeReady      = "ready"
+	RelationshipReferenceKeyBackfillOutcomeRevoked    = "revoked"
 )
 
 func registerRelationshipReferenceKeyBackfillInstruments(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.RelationshipReferenceKeyBackfillPasses, err = meter.Int64Counter(
 		"eshu_dp_relationship_reference_key_backfill_passes_total",
-		metric.WithDescription("Relationship reference candidate key backfill passes by closed outcome: contended, failed, incomplete, ready (#12019)"),
+		metric.WithDescription("Relationship reference candidate key backfill passes by closed outcome: contended, failed, incomplete, ready, revoked (#12019)"),
 	); err != nil {
 		return fmt.Errorf("register RelationshipReferenceKeyBackfillPasses counter: %w", err)
 	}

@@ -379,10 +379,14 @@ func run12019StaleV1RederivationProof(t *testing.T) {
 		t.Fatalf("upgraded bits = mapkey(v%d,%v) bucket(v%d,%v), want (v2,true)/(v2,true)", mkVer, mkBit, bkVer, bkBit)
 	}
 
-	// Verify Query A returns both upgraded rows and EXCEPT ALL against legacy is 0/0.
+	assert12019QueryAExactAndExceptAll(t, ctx, db, []string{"f-stale-mapkey", "f-stale-bucket"})
+}
+
+func assert12019QueryAExactAndExceptAll(t *testing.T, ctx context.Context, db *sql.DB, wantIDs []string) {
+	t.Helper()
 	rows, err := db.QueryContext(ctx, backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsQuery)
 	if err != nil {
-		t.Fatalf("Query A after stale-v1 upgrade: %v", err)
+		t.Fatalf("Query A: %v", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var gotIDs []string
@@ -393,21 +397,99 @@ func run12019StaleV1RederivationProof(t *testing.T) {
 		}
 		gotIDs = append(gotIDs, env.FactID)
 	}
-	if len(gotIDs) != 2 || gotIDs[0] != "f-stale-mapkey" || gotIDs[1] != "f-stale-bucket" {
-		t.Fatalf("Query A returned %v, want [f-stale-mapkey f-stale-bucket]", gotIDs)
+	if len(gotIDs) != len(wantIDs) {
+		t.Fatalf("Query A returned %v, want %v", gotIDs, wantIDs)
 	}
-
+	for i := range wantIDs {
+		if gotIDs[i] != wantIDs[i] {
+			t.Fatalf("Query A[%d] = %q, want %q (all=%v)", i, gotIDs[i], wantIDs[i], gotIDs)
+		}
+	}
 	legacyLike := []string{"%kind: application%", `%"artifact_type": "argocd"%`, `%"argocd_applications": [{%`, `%"argocd_applicationsets": [{%`, `%"flux_git_repositories": [{%`}
 	qaSQL := "SELECT fact_id, scope_id, generation_id, fact_kind FROM (" + backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsQuery + ") AS qa"
 	legacySQL := "SELECT fact_id, scope_id, generation_id, fact_kind FROM (" + backfill.ListOnboardedRepoScopedRelationshipFactRecordsQuery + ") AS ql"
 	var leftOnly, rightOnly int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM (("+qaSQL+") EXCEPT ALL ("+legacySQL+")) AS d", array.StringArray(legacyLike)).Scan(&leftOnly); err != nil {
-		t.Fatalf("stale-v1 EXCEPT ALL qa-legacy: %v", err)
+		t.Fatalf("EXCEPT ALL qa-legacy: %v", err)
 	}
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM (("+legacySQL+") EXCEPT ALL ("+qaSQL+")) AS d", array.StringArray(legacyLike)).Scan(&rightOnly); err != nil {
-		t.Fatalf("stale-v1 EXCEPT ALL legacy-qa: %v", err)
+		t.Fatalf("EXCEPT ALL legacy-qa: %v", err)
 	}
 	if leftOnly != 0 || rightOnly != 0 {
-		t.Fatalf("stale-v1 EXCEPT ALL = %d/%d, want 0/0", leftOnly, rightOnly)
+		t.Fatalf("EXCEPT ALL = %d/%d, want 0/0", leftOnly, rightOnly)
 	}
+}
+
+// run12019PostReadyRevocationProof proves that if a rollback or rolling-deploy
+// old pod writes stale keys_version=1 rows (um_*=FALSE) after the v2 marker is
+// stamped, the next backfill pass detects keys_version < 2, revokes the marker
+// so reads fail closed to legacy while draining, upgrades the rows to v2 with
+// true um_* bits, re-stamps the marker, and restores Query A EXCEPT ALL = 0/0.
+func run12019PostReadyRevocationProof(t *testing.T) {
+	t.Helper()
+	ctx, db := open12019DisposableDB(t)
+	at := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id) VALUES ('git-repository-scope:revoke-v1', 'repository', 'git', 'revoke-v1', 'git', 'p0', $1, $1, 'active', 'gen-rev-1')`, []any{at}},
+		{`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status) VALUES ('gen-rev-1', 'git-repository-scope:revoke-v1', 'snapshot', $1, $1, 'active')`, []any{at}},
+		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES ('f-rev-ok', 'git-repository-scope:revoke-v1', 'gen-rev-1', 'content', 's-ok', 'git', 's-ok', $1, $1, FALSE, '{"repo_id":"revoke-v1","content":"plain"}')`, []any{at}},
+	} {
+		if _, err := db.ExecContext(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed revoke base: %v", err)
+		}
+	}
+	store := SQLDB{DB: db}
+	var state RelationshipReferenceCandidateKeyBackfillState
+	if rep, err := RunRelationshipReferenceCandidateKeyBackfillPass(ctx, store, &state, 20, 50, time.Minute); err != nil || !rep.Ready || !rep.MarkedReady {
+		t.Fatalf("initial drain to ready = (%+v, %v)", rep, err)
+	}
+	if repIdle, err := RunRelationshipReferenceCandidateKeyBackfillPass(ctx, store, &state, 20, 50, time.Minute); err != nil || !repIdle.AlreadyReady || repIdle.MarkerRevoked {
+		t.Fatalf("clean post-ready idle = (%+v, %v)", repIdle, err)
+	}
+	// Simulate an old/rolled-back pod writing two marker-shaped facts with stale keys_version=1 (um_*=FALSE).
+	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES
+('f-rev-1', 'git-repository-scope:revoke-v1', 'gen-rev-1', 'content', 's-rev-1', 'git', 's-rev-1', $1, $1, FALSE, '{"repo_id":"revoke-v1","content":"kind: Application"}'),
+('f-rev-2', 'git-repository-scope:revoke-v1', 'gen-rev-1', 'file', 's-rev-2', 'git', 's-rev-2', $2, $1, FALSE, '{"repo_id":"revoke-v1","parsed_file_data":{"argocd_applications":[{"name":"rev-app"}]}}')`,
+		at.Add(time.Second), at.Add(2*time.Second)); err != nil {
+		t.Fatalf("insert post-ready facts: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO relationship_reference_candidate_keys (fact_id, scope_id, generation_id, source_repo_id, reference_key, keys_version, fact_kind) VALUES
+('f-rev-1', 'git-repository-scope:revoke-v1', 'gen-rev-1', 'revoke-v1', '|revoke-v1|', 1, 'content'),
+('f-rev-2', 'git-repository-scope:revoke-v1', 'gen-rev-1', 'revoke-v1', '|revoke-v1|', 1, 'file')`); err != nil {
+		t.Fatalf("insert stale v1 rows: %v", err)
+	}
+	// Bounded pass (1 batch of 1 row) revokes marker immediately and stays fail-closed while f-rev-2 remains v1.
+	rep1, err := RunRelationshipReferenceCandidateKeyBackfillPass(ctx, store, &state, 1, 1, time.Minute)
+	if err != nil || !rep1.MarkerRevoked || rep1.Ready || rep1.MarkedReady || rep1.Pass1Upserted != 1 {
+		t.Fatalf("bounded post-ready revoke pass = (%+v, %v), want MarkerRevoked=true Ready=false Pass1Upserted=1", rep1, err)
+	}
+	if ready, err := RelationshipReferenceCandidateKeysReady(ctx, store); err != nil || ready {
+		t.Fatalf("ready while stale v1 remains = (%v, %v), want (false, nil)", ready, err)
+	}
+	// Drain remaining Pass 1..4: upgrades f-rev-2 to v2 with true um_* bits and re-stamps the ready marker.
+	rep2, err := RunRelationshipReferenceCandidateKeyBackfillPass(ctx, store, &state, 20, 50, time.Minute)
+	if err != nil || rep2.MarkerRevoked || !rep2.Ready || !rep2.MarkedReady || rep2.OrphansRemaining != 0 {
+		t.Fatalf("post-revoke drain = (%+v, %v), want Ready=true MarkedReady=true", rep2, err)
+	}
+	if ready, err := RelationshipReferenceCandidateKeysReady(ctx, store); err != nil || !ready {
+		t.Fatalf("re-stamped ready = (%v, %v), want (true, nil)", ready, err)
+	}
+	var preV2, v1, v2 int
+	var b1, b2 bool
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM relationship_reference_candidate_keys WHERE keys_version < 2`).Scan(&preV2); err != nil || preV2 != 0 {
+		t.Fatalf("pre-v2 after drain = (%d, %v), want (0, nil)", preV2, err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT keys_version, um_kind_application FROM relationship_reference_candidate_keys WHERE fact_id = 'f-rev-1'`).Scan(&v1, &b1); err != nil {
+		t.Fatalf("read f-rev-1: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT keys_version, um_argocd_applications FROM relationship_reference_candidate_keys WHERE fact_id = 'f-rev-2'`).Scan(&v2, &b2); err != nil {
+		t.Fatalf("read f-rev-2: %v", err)
+	}
+	if v1 != 2 || !b1 || v2 != 2 || !b2 {
+		t.Fatalf("upgraded bits = (v%d,%v)/(v%d,%v), want (v2,true)/(v2,true)", v1, b1, v2, b2)
+	}
+	assert12019QueryAExactAndExceptAll(t, ctx, db, []string{"f-rev-1", "f-rev-2"})
 }

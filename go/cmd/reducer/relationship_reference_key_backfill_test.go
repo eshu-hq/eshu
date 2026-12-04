@@ -260,4 +260,29 @@ func TestRelationshipReferenceKeyBackfillPassTelemetry(t *testing.T) {
 	if !sawOrphans || readyVal != 1 || orphansVal != 0 {
 		t.Errorf("final gauges: sawOrphans=%v ready=%d orphans=%d, want true/1/0", sawOrphans, readyVal, orphansVal)
 	}
+
+	// Post-ready marker revocation that yields before re-stamping emits outcome="revoked"
+	// and drops the ready gauge back to 0.
+	recordRelationshipReferenceKeyBackfillPass(
+		ctx, inst, true,
+		postgres.RelationshipReferenceCandidateKeyBackfillReport{Ready: false, Completed: false, MarkerRevoked: true},
+		nil, time.Second,
+	)
+	gotRev, readyRev, _, _ := collectRelationshipReferenceKeyBackfillMetrics(t, ctx, reader)
+	if gotRev[telemetry.RelationshipReferenceKeyBackfillOutcomeRevoked] != 1 || readyRev != 0 {
+		t.Fatalf("revoked incomplete pass: revoked=%d ready=%d, want 1/0", gotRev[telemetry.RelationshipReferenceKeyBackfillOutcomeRevoked], readyRev)
+	}
+
+	// Post-ready marker revocation that finishes Pass 1..4 and re-stamps in one pass still
+	// emits outcome="revoked" while setting ready=1 and orphans=0.
+	recordRelationshipReferenceKeyBackfillPass(
+		ctx, inst, true,
+		postgres.RelationshipReferenceCandidateKeyBackfillReport{Ready: true, Completed: true, MarkerRevoked: true, MarkedReady: true, OrphansRemaining: 0},
+		nil, time.Second,
+	)
+	gotRevDone, readyRevDone, orphansRevDone, _ := collectRelationshipReferenceKeyBackfillMetrics(t, ctx, reader)
+	if gotRevDone[telemetry.RelationshipReferenceKeyBackfillOutcomeRevoked] != 2 || readyRevDone != 1 || orphansRevDone != 0 {
+		t.Fatalf("revoked+restamped pass: revoked=%d ready=%d orphans=%d, want 2/1/0",
+			gotRevDone[telemetry.RelationshipReferenceKeyBackfillOutcomeRevoked], readyRevDone, orphansRevDone)
+	}
 }

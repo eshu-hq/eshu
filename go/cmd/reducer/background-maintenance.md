@@ -97,7 +97,11 @@ cursor-walks `relationship_reference_candidate_keys_partition_idx` in bounded
 batches probing `fact_records_pkey` to clean orphans and re-verify zero
 remaining orphans, and Pass 4 stamps `relationship_reference_candidate_keys_v2`
 only when all three passes read zero residue so the keyed `um_*` anchor-scoped
-cutover activates.
+cutover activates. Once ready, each idle pass still probes the partial
+`keys_version < 2` index; if a rollback or rolling-deploy pod writes pre-v2
+rows after cutover, the runner revokes the ready marker (failing reads closed to
+legacy), logs `WARN` `event_name=relationship_reference_candidate_keys.readiness_marker_revoked`,
+records `outcome="revoked"`, and immediately re-runs Pass 1–4 before re-stamping.
 Signals:
 `eshu_dp_relationship_reference_key_backfill_{passes_total,duration_seconds,ready,orphans,last_success_unixtime}`.
 
