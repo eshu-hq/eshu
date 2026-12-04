@@ -41,7 +41,7 @@ func (s Service) scheduleCICDRunWork(
 		if err != nil {
 			return fmt.Errorf("read scan interval for %q: %w", instance.InstanceID, err)
 		}
-		planKey := scheduledPlanKey(instance, observedAt, interval)
+		planKey := s.scheduledPlanKey(instance, observedAt, interval)
 		run, items, err := s.CICDRunPlanner.PlanCICDRunWork(ctx, cicdrun.PlanRequest{
 			Instance: instance, ObservedAt: observedAt, PlanKey: planKey,
 		})

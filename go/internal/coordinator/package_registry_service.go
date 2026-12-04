@@ -34,7 +34,8 @@ func (s Service) schedulePackageRegistryWork(
 		if err != nil {
 			return fmt.Errorf("read scan interval for %q: %w", instance.InstanceID, err)
 		}
-		ownedPage, readOwned, err := s.packageRegistryOwnedTargets(ctx, instance, observedAt, interval)
+		phase := s.instanceSchedulePhase(instance, interval)
+		ownedPage, readOwned, err := s.packageRegistryOwnedTargets(ctx, instance, observedAt, interval, phase)
 		if err != nil {
 			return fmt.Errorf("load package registry derived targets for %q: %w", instance.InstanceID, err)
 		}
@@ -44,7 +45,7 @@ func (s Service) schedulePackageRegistryWork(
 		run, items, err := s.PackageRegistryPlanner.PlanPackageRegistryWork(ctx, packages.PlanRequest{
 			Instance:            instance,
 			ObservedAt:          observedAt,
-			PlanKey:             s.packageRegistryPlanKey(instance, observedAt, interval),
+			PlanKey:             s.packageRegistryPlanKey(instance, observedAt, interval, phase),
 			OwnedPackageTargets: ownedPage.Targets,
 			OwnedPackageWindow:  ownedPage.Window,
 		})
@@ -68,7 +69,7 @@ func (s Service) packageRegistryOwnedTargets(
 	ctx context.Context,
 	instance workflow.CollectorInstance,
 	observedAt time.Time,
-	interval time.Duration,
+	interval, phase time.Duration,
 ) (workflow.OwnedPackageDependencyTargetPage, bool, error) {
 	derivation, err := packages.DerivationFromConfig(instance.Configuration)
 	if err != nil {
@@ -85,7 +86,7 @@ func (s Service) packageRegistryOwnedTargets(
 		Ecosystems:     schedule.SortedStringSetValues(packages.DerivationEcosystems(derivation.Ecosystems)),
 		Limit:          schedule.DerivedTargetReadLimit(targetLimit),
 		TargetLimit:    schedule.DerivedTargetSlotLimitForMode(derivation.PlanningMode, targetLimit),
-		RotationBucket: schedule.DerivedTargetRotationBucketForMode(derivation.PlanningMode, observedAt, interval),
+		RotationBucket: schedule.DerivedTargetRotationBucketForModeWithPhase(derivation.PlanningMode, observedAt, interval, phase),
 		// Gradle declares Maven coordinates, so the read selects each
 		// configured ecosystem's package_manager aliases (#9314), mirroring
 		// the vulnerability-intelligence caller.
@@ -98,11 +99,11 @@ func shouldSchedulePackageRegistry(instance workflow.CollectorInstance) bool {
 	return inTreeSchedulable(instance, scope.CollectorPackageRegistry)
 }
 
-func (s Service) packageRegistryPlanKey(instance workflow.CollectorInstance, observedAt time.Time, interval time.Duration) string {
+func (s Service) packageRegistryPlanKey(instance workflow.CollectorInstance, observedAt time.Time, interval, phase time.Duration) string {
 	if instance.Bootstrap {
 		return "bootstrap"
 	}
 	prefix := strings.TrimSpace(string(instance.Mode))
 	derivation, _ := packages.DerivationFromConfig(instance.Configuration)
-	return schedule.DerivedTargetPlanKey(prefix, observedAt, interval, derivation.PlanningMode)
+	return schedule.DerivedTargetPlanKeyWithPhase(prefix, observedAt, interval, phase, derivation.PlanningMode)
 }

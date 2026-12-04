@@ -41,7 +41,7 @@ func (s Service) schedulePagerDutyWork(
 		run, items, err := s.PagerDutyPlanner.PlanPagerDutyWork(ctx, pagerduty.PlanRequest{
 			Instance:   instance,
 			ObservedAt: observedAt,
-			PlanKey:    scheduledPlanKey(instance, observedAt, interval),
+			PlanKey:    s.scheduledPlanKey(instance, observedAt, interval),
 		})
 		if err != nil {
 			return fmt.Errorf("plan pagerduty work for %q: %w", instance.InstanceID, err)

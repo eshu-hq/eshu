@@ -42,7 +42,7 @@ func (s Service) scheduleAWSScheduledWork(
 		run, items, err := s.AWSScheduledPlanner.PlanAWSScheduledWork(ctx, scheduled.PlanRequest{
 			Instance:   instance,
 			ObservedAt: observedAt,
-			PlanKey:    scheduledPlanKey(instance, observedAt, interval),
+			PlanKey:    s.scheduledPlanKey(instance, observedAt, interval),
 		})
 		if err != nil {
 			return fmt.Errorf("plan AWS scheduled work for %q: %w", instance.InstanceID, err)

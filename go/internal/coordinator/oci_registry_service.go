@@ -35,7 +35,7 @@ func (s Service) scheduleOCIRegistryWork(
 		run, items, err := s.OCIRegistryPlanner.PlanOCIRegistryWork(ctx, ociregistry.PlanRequest{
 			Instance:   instance,
 			ObservedAt: observedAt,
-			PlanKey:    scheduledPlanKey(instance, observedAt, interval),
+			PlanKey:    s.scheduledPlanKey(instance, observedAt, interval),
 		})
 		if err != nil {
 			return fmt.Errorf("plan OCI registry work for %q: %w", instance.InstanceID, err)

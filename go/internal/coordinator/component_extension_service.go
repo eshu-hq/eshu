@@ -74,7 +74,7 @@ func (s Service) scheduleComponentExtensionWork(
 			extension.PlanRequest{
 				Instance:   instance,
 				ObservedAt: observedAt,
-				PlanKey:    scheduledPlanKey(instance, observedAt, interval),
+				PlanKey:    s.scheduledPlanKey(instance, observedAt, interval),
 			},
 		)
 		if err != nil {

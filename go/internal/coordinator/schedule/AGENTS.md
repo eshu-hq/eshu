@@ -21,11 +21,13 @@
   package) or on either family package that calls it.
 - Keep `TargetClassRank` ranking an unrecognized class last so it never
   preempts a known class.
-- Keep `DerivedTargetRotationBucket`'s truncation basis (and so
-  `DerivedTargetRotationOffset`, which multiplies it) identical to whatever
-  basis `DerivedTargetPlanKey` uses for the same interval, so a rotating
+- Keep `DerivedTargetRotationBucket`'s and `DerivedTargetRotationBucketWithPhase`'s
+  truncation basis (and so `DerivedTargetRotationOffset*` and
+  `DerivedTargetWindowStartUnix*`) identical to whatever basis
+  `DerivedTargetPlanKey*` uses for the same interval and phase, so a rotating
   instance never pages under a plan key from a different bucket.
-  `TestDerivedTargetRotationBucketSharesThePlanKeyBasis` pins it.
+  `TestDerivedTargetRotationBucketSharesThePlanKeyBasis` and
+  `TestDerivedTargetWithPhaseNonEpochAlignedLockstep` pin it.
 - The owned-package reader takes the bucket, not the offset (#9422): its slot
   is `bucket mod P`. Do not pass `bucket * limit` to it; that brings back the
   window that jumps whenever T changes.

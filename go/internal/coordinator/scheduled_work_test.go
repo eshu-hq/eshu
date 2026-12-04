@@ -116,51 +116,59 @@ func TestServiceScanIntervalSelectsInstanceOverrideElseGlobal(t *testing.T) {
 func TestScheduledPlanKeyBucketsByInterval(t *testing.T) {
 	t.Parallel()
 
+	service := Service{}
 	observedAt := time.Date(2026, time.May, 20, 22, 37, 13, 0, time.UTC)
 	instance := workflow.CollectorInstance{Mode: workflow.CollectorModeContinuous}
 
-	if got, want := scheduledPlanKey(instance, observedAt, 5*time.Minute), "continuous-20260520T223500Z"; got != want {
+	if got, want := service.scheduledPlanKey(instance, observedAt, 5*time.Minute), "continuous-20260520T223500Z"; got != want {
 		t.Fatalf("5m plan key = %q, want %q", got, want)
 	}
-	if got, want := scheduledPlanKey(instance, observedAt, time.Hour), "continuous-20260520T220000Z"; got != want {
+	if got, want := service.scheduledPlanKey(instance, observedAt, time.Hour), "continuous-20260520T220000Z"; got != want {
 		t.Fatalf("1h plan key = %q, want %q", got, want)
 	}
-	if got, want := scheduledPlanKey(instance, observedAt, 12*time.Hour), "continuous-20260520T120000Z"; got != want {
+	if got, want := service.scheduledPlanKey(instance, observedAt, 12*time.Hour), "continuous-20260520T120000Z"; got != want {
 		t.Fatalf("12h plan key = %q, want %q", got, want)
 	}
-	if got, want := scheduledPlanKey(workflow.CollectorInstance{}, observedAt, time.Hour), "schedule-20260520T220000Z"; got != want {
+	if got, want := service.scheduledPlanKey(workflow.CollectorInstance{}, observedAt, time.Hour), "schedule-20260520T220000Z"; got != want {
 		t.Fatalf("blank-mode plan key = %q, want %q", got, want)
 	}
-	if got, want := scheduledPlanKey(workflow.CollectorInstance{Bootstrap: true}, observedAt, time.Hour), "bootstrap"; got != want {
+	if got, want := service.scheduledPlanKey(workflow.CollectorInstance{Bootstrap: true}, observedAt, time.Hour), "bootstrap"; got != want {
 		t.Fatalf("bootstrap plan key = %q, want %q", got, want)
 	}
-	if got, want := scheduledPlanKey(instance, observedAt, 0), scheduledPlanKey(instance, observedAt, schedule.DefaultReconcileInterval); got != want {
+	if got, want := service.scheduledPlanKey(instance, observedAt, 0), service.scheduledPlanKey(instance, observedAt, schedule.DefaultReconcileInterval); got != want {
 		t.Fatalf("zero-interval plan key = %q, want default-interval key %q", got, want)
 	}
 }
 
 // Two AWS instances under one coordinator: one on the global 5m bucket, one
 // widened to 1h through scan_interval. Ticks at +0, +5m and +10m cross two 5m
-// boundaries but no 1h boundary, so the global instance re-plans on every tick
-// once its prior work has drained while the widened instance keeps the same
-// plan key, and so the same run ID, and plans once. The fourth tick at +55m
-// crosses into the next hour and the widened instance must plan again: the
-// contract is a slower cadence, not a frozen one (#6720).
+// boundaries but stay inside the widened instance's staggered 1h window, so
+// the global instance re-plans on every tick once its prior work has drained
+// while the widened instance keeps the same staggered plan key, and so the
+// same run ID, and plans once. The fourth tick at +55m crosses into the next
+// staggered 1h window and the widened instance must plan again: the contract
+// is a slower cadence, not a frozen one (#6720, #12028).
 func TestServiceRunReconcileHonorsPerInstanceScanInterval(t *testing.T) {
 	t.Parallel()
 
-	first := time.Date(2026, time.May, 20, 22, 5, 0, 0, time.UTC)
+	const (
+		slowInstanceID    = "collector-aws-slow"
+		reconcileInterval = 5 * time.Minute
+	)
+	phase := schedule.InstancePhaseOffset(slowInstanceID, time.Hour, reconcileInterval)
+	windowStart := time.Date(2026, time.May, 20, 22, 0, 0, 0, time.UTC).Add(phase)
+	first := windowStart.Add(reconcileInterval)
 	current := first
 	globalInstance := testServiceAWSScheduledInstance(first)
 	slowInstance := testServiceAWSScheduledInstance(first)
-	slowInstance.InstanceID = "collector-aws-slow"
+	slowInstance.InstanceID = slowInstanceID
 	slowInstance.Configuration = testServiceAWSScheduledConfigurationWithScanInterval("1h")
 	store := &fakeStore{instances: []workflow.CollectorInstance{globalInstance, slowInstance}}
 	service := Service{
 		Config: Config{
 			DeploymentMode:           deploymentModeActive,
 			ClaimsEnabled:            true,
-			ReconcileInterval:        5 * time.Minute,
+			ReconcileInterval:        reconcileInterval,
 			ReapInterval:             time.Hour,
 			ClaimLeaseTTL:            time.Minute,
 			HeartbeatInterval:        20 * time.Second,
@@ -212,7 +220,10 @@ func TestServiceRunReconcileHonorsPerInstanceScanInterval(t *testing.T) {
 		t.Fatalf("global instance runs = %d (%v), want %d", got, runsByInstance[globalInstance.InstanceID], want)
 	}
 	slowKeys := runsByInstance[slowInstance.InstanceID]
-	wantSlowKeys := []string{"continuous-20260520T220000Z", "continuous-20260520T230000Z"}
+	wantSlowKeys := []string{
+		"continuous-" + windowStart.Format("20060102T150405Z"),
+		"continuous-" + windowStart.Add(time.Hour).Format("20060102T150405Z"),
+	}
 	if len(slowKeys) != len(wantSlowKeys) {
 		t.Fatalf("scan_interval instance runs = %d (%v), want %d %v", len(slowKeys), slowKeys, len(wantSlowKeys), wantSlowKeys)
 	}
@@ -296,6 +307,10 @@ func TestLogScanIntervalOverridesSkipsInstancesThatCannotUseIt(t *testing.T) {
 	}
 	if !strings.Contains(out, "collector_instance_id=aws-slow") {
 		t.Fatalf("log did not name the overriding instance; log:\n%s", out)
+	}
+	wantPhase := "phase_offset=" + schedule.InstancePhaseOffset("aws-slow", 12*time.Hour, 30*time.Second).String()
+	if !strings.Contains(out, wantPhase) {
+		t.Fatalf("log did not include %q; log:\n%s", wantPhase, out)
 	}
 	for _, skipped := range []string{"git-bootstrap", "aws-disabled", "aws-no-claims"} {
 		if strings.Contains(out, skipped) {

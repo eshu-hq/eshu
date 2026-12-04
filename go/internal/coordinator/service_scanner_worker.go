@@ -44,7 +44,7 @@ func (s Service) scheduleScannerWorkerWork(
 		run, items, err := s.ScannerWorkerPlanner.PlanScannerWorkerWork(ctx, scannerworker.PlanRequest{
 			Instance:   instance,
 			ObservedAt: observedAt,
-			PlanKey:    scheduledPlanKey(instance, observedAt, interval),
+			PlanKey:    s.scheduledPlanKey(instance, observedAt, interval),
 		})
 		if err != nil {
 			return fmt.Errorf("plan scanner-worker work for %q: %w", instance.InstanceID, err)

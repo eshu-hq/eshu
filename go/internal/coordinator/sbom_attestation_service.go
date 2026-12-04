@@ -41,7 +41,7 @@ func (s Service) scheduleSBOMAttestationWork(
 		run, items, err := s.SBOMAttestationPlanner.PlanSBOMAttestationWork(ctx, attestation.PlanRequest{
 			Instance:   instance,
 			ObservedAt: observedAt,
-			PlanKey:    scheduledPlanKey(instance, observedAt, interval),
+			PlanKey:    s.scheduledPlanKey(instance, observedAt, interval),
 		})
 		if err != nil {
 			return fmt.Errorf("plan SBOM attestation work for %q: %w", instance.InstanceID, err)

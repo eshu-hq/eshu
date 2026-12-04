@@ -41,7 +41,7 @@ func (s Service) scheduleGrafanaWork(
 		run, items, err := s.GrafanaPlanner.PlanGrafanaWork(ctx, grafana.PlanRequest{
 			Instance:   instance,
 			ObservedAt: observedAt,
-			PlanKey:    scheduledPlanKey(instance, observedAt, interval),
+			PlanKey:    s.scheduledPlanKey(instance, observedAt, interval),
 		})
 		if err != nil {
 			return fmt.Errorf("plan grafana work for %q: %w", instance.InstanceID, err)
