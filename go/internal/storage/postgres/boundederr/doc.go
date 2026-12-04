@@ -21,11 +21,13 @@
 // it into a data exception (SQLSTATE class 22). A class 22 message is withheld
 // on every operation, connect included, because a connect hook can run a
 // statement, and the check covers every PgError in the failure, so a
-// multi-host connect error cannot hide one behind another host's error. The record keeps the driver text of a connect failure pgx reports
-// as a *pgconn.ConnectError, and the severity, message, and SQLSTATE of any
-// other server error. Any other failure, including a stdlib AfterConnect hook's
+// multi-host connect error cannot hide one behind another host's error. The
+// record keeps the driver text of a connect failure pgx reports as a
+// *pgconn.ConnectError, and the severity, message, and SQLSTATE of any other
+// server error. Any other failure, including a stdlib AfterConnect hook's
 // encode failure, is described by its Go types and by network and context
-// causes.
+// causes. Only the record changes: the Kind and the client text of every
+// failure stay as they were.
 //
 // The wrapper sits at database/sql's driver boundary, below every store that
 // takes a *sql.DB, so a store needs no per-site change. It forwards every

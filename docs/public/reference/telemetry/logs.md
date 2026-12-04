@@ -157,7 +157,11 @@ bound value (#12063):
   `data exception message withheld (SQLSTATE <code>)`, because the server writes
   the rejected value into the message. Every server error in the failure is
   checked, so a class 22 error from any host of a multi-host connection string
-  is withheld, and `postgres_store.sqlstate` names that code.
+  is withheld, and `postgres_store.sqlstate` names that code. On a multi-host
+  connect error, `failure_class` and `postgres_store.sqlstate` can therefore
+  come from different hosts: `failure_class` follows the first server error
+  in the failure, and `postgres_store.sqlstate` names the class 22 code when
+  any host returned one.
   `postgres_store.statement_head` names the statement when the call has one.
 - A `connect` failure that pgx reports as a connect error keeps the driver's
   text: the connection target and the dial, TLS, authentication, or connect
@@ -182,10 +186,10 @@ disconnect or a bad input therefore cannot raise an ERROR stream. A class 22
 or 23 error on `connect` stays at ERROR, because no request can cause a
 connect failure. A class 22 there usually means a connection string or startup
 setting is wrong, such as `statement_timeout=abc` (SQLSTATE 22023); its message
-is still withheld. A
-connection lost mid-statement (`failure_class=unavailable`), including a call on
-a connection pgx already closed (`conn closed`), stays at ERROR, as does a
-Postgres that cannot be dialed. During a
+is still withheld. A connection lost mid-statement
+(`failure_class=unavailable`) stays at ERROR, as does a Postgres that cannot be
+dialed. A call on a connection pgx already closed (`cause=conn closed`) also
+logs at ERROR; it keeps `failure_class=failed`, as before. During a
 Postgres outage every business request logs one record, because its freshness
 checkpoint runs on the writer pool before any business read; the volume is the
 request rate and is not sampled.

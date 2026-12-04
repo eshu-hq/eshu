@@ -29,8 +29,11 @@
   request logs nothing. A timeout, a class 22 or 23 error, and a `prepare`,
   `query`, `exec`, or `rows` failure with no `PgError` and `KindFailed` log at
   WARN. A class 22 or 23 error on `connect` stays ERROR, and so does a
-  connection lost mid-statement (`KindUnavailable`, `pgconn.ErrConnClosed`
-  included): a client cannot cause either.
+  connection lost mid-statement (`KindUnavailable`, or a `KindFailed` that
+  wraps `pgconn.ErrConnClosed`): a client cannot cause either.
+- `classify` is a client contract, not just a log input: `scopedtoken` reads
+  the `Kind` to answer a retryable 503 instead of a 401. A log-level change goes
+  in `levelFor`; do not reclassify an error to change its level.
 - A bound argument must not reach the record. Only `detail` writes
   `postgres_store.error`. Never log `err.Error()` of a failure that can carry a
   statement; add a cause to the detail only when its text is fixed or comes from

@@ -43,8 +43,6 @@ func TestClassifyUsesTypeAndSQLStateNotText(t *testing.T) {
 		{"safe to retry without the text", retryableErr{}, KindUnavailable},
 		{"net error", &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, KindUnavailable},
 		{"unexpected eof", io.ErrUnexpectedEOF, KindUnavailable},
-		{"conn closed", pgconn.ErrConnClosed, KindUnavailable},
-		{"wrapped conn closed", fmt.Errorf("write: %w", pgconn.ErrConnClosed), KindUnavailable},
 		{"plain", errors.New("boom"), KindFailed},
 		{"text that looks like a timeout is not one", errors.New("context deadline exceeded"), KindFailed},
 	}
@@ -81,6 +79,21 @@ func TestErrorTextIsFixedPerKindAndKeepsTheCause(t *testing.T) {
 	}
 	if !errors.Is(bounded, cause) {
 		t.Fatal("errors.Is(bounded, cause) = false, want true through Unwrap")
+	}
+}
+
+// pgconn.ErrConnClosed keeps the Kind and client text it had before the log
+// redaction (eshu-hq/eshu#12063): failed, not unavailable. scopedtoken reads the
+// Kind to choose a retryable 503 over a 401, so reclassifying it would change
+// what a client receives. Only its log level differs (levelFor).
+func TestConnClosedKeepsItsKindAndClientText(t *testing.T) {
+	t.Parallel()
+
+	for _, cause := range []error{pgconn.ErrConnClosed, fmt.Errorf("write: %w", pgconn.ErrConnClosed)} {
+		if got := classify(cause); got != KindFailed {
+			t.Errorf("classify(%v) = %q, want %q", cause, got, KindFailed)
+		}
+		requireBounded(t, Wrap(cause), KindFailed, "conn closed")
 	}
 }
 

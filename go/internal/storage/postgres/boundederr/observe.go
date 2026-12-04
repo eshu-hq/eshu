@@ -5,8 +5,11 @@ package boundederr
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -68,7 +71,7 @@ func (o *observer) log(ctx context.Context, operation, statement string, err *Er
 	if pgErr := pgErrorOf(err.cause); pgErr != nil {
 		sqlState = pgErr.Code
 	}
-	o.logger.LogAttrs(ctx, levelFor(operation, sqlState, err.kind), "postgres store call failed",
+	o.logger.LogAttrs(ctx, levelFor(operation, sqlState, err), "postgres store call failed",
 		telemetry.EventAttr(telemetry.EventPostgresStoreError),
 		telemetry.FailureClassAttr(string(err.kind)),
 		slog.String(telemetry.LogKeyPostgresStoreOperation, operation),
@@ -82,19 +85,22 @@ func (o *observer) log(ctx context.Context, operation, statement string, err *Er
 // cannot raise an ERROR stream: a timeout, a data or integrity error (SQLSTATE
 // class 22 or 23), and a failed statement the server did not report, such as an
 // argument pgx cannot encode. Everything else is ERROR, including a connection
-// lost mid-statement (KindUnavailable), which a client cannot cause, and a
-// class 22 or 23 error on connect: no request can cause a connect failure, and
-// a class 22 there is usually a DSN or startup setting such as
-// statement_timeout=abc.
-func levelFor(operation, sqlState string, kind Kind) slog.Level {
+// lost mid-statement, which a client cannot cause, and a class 22 or 23 error
+// on connect: no request can cause a connect failure, and a class 22 there is
+// usually a DSN or startup setting such as statement_timeout=abc. A call on a
+// connection pgx already closed (pgconn.ErrConnClosed) is connection loss and
+// logs at ERROR, though classify keeps it KindFailed so the client text and
+// what scopedtoken answers stay as they were.
+func levelFor(operation, sqlState string, err *Error) slog.Level {
 	switch {
-	case kind == KindTimeout:
+	case err.kind == KindTimeout:
 		return slog.LevelWarn
 	case operation == opConnect:
 		return slog.LevelError
 	case isDataException(sqlState), strings.HasPrefix(sqlState, "23"):
 		return slog.LevelWarn
-	case sqlState == "" && kind == KindFailed && carriesStatement(operation):
+	case sqlState == "" && err.kind == KindFailed && carriesStatement(operation) &&
+		!errors.Is(err.cause, pgconn.ErrConnClosed):
 		return slog.LevelWarn
 	default:
 		return slog.LevelError

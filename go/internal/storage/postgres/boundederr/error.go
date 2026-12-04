@@ -20,8 +20,7 @@ type Kind string
 
 const (
 	// KindUnavailable covers a connection that could not be made or was lost:
-	// dial failures, closed connections (pgconn.ErrConnClosed included), and the
-	// connection-exception SQLSTATEs.
+	// dial failures, closed connections, and the connection-exception SQLSTATEs.
 	KindUnavailable Kind = "unavailable"
 	// KindTimeout covers a statement or transaction that ran out of time.
 	KindTimeout Kind = "timeout"
@@ -102,7 +101,7 @@ func classify(err error) Kind {
 	case errors.As(err, &pgErr):
 		return classifyServerError(pgErr.Code)
 	case errors.As(err, &connectErr), errors.As(err, &netErr), pgconn.SafeToRetry(err),
-		errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, pgconn.ErrConnClosed):
+		errors.Is(err, io.ErrUnexpectedEOF):
 		return KindUnavailable
 	default:
 		return KindFailed
