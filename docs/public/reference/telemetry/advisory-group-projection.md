@@ -50,9 +50,10 @@ reconciles to no node at all.
 
 ## Signals
 
-Every label is `domain`, a closed `outcome` or `failure_class`, or the
-closed `attempt` bucket (`1`, `2`, `3plus`); no label carries a group,
-CVE, advisory, repository, or package id.
+Every label is `domain`, a closed `outcome`, `failure_class`,
+`hold_state`, `origin`, or `reason`, or the closed `attempt` bucket
+(`1`, `2`, `3plus`); no label carries a group, CVE, advisory,
+repository, or package id.
 
 | Metric | Meaning |
 | --- | --- |

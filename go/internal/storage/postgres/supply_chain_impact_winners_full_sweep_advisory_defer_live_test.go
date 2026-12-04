@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -22,12 +21,15 @@ import (
 
 func openAdvisoryDeferSweepProofDB(t *testing.T) (context.Context, *sql.DB) {
 	t.Helper()
-	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
-	optIn := os.Getenv("ESHU_POSTGRES_DISPOSABLE")
+	dsn := reducerDomainFairnessDSN()
 	if dsn == "" {
-		t.Skip("set ESHU_POSTGRES_DSN and ESHU_POSTGRES_DISPOSABLE=1 to run the advisory-group full-sweep deferral live proof")
+		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the advisory-group full-sweep deferral live proof")
 	}
-	adminDSN := disposableAdminDSN(t, dsn)
+	optIn := reducerFairnessProofOptIn(t, dsn)
+	adminDSN, err := postgresproof.WithDatabase(dsn, "postgres")
+	if err != nil {
+		t.Fatalf("retarget advisory-group deferral proof DSN: %v", err)
+	}
 	template := postgresproof.OpenBootstrapTemplate(t, adminDSN, optIn, 5*time.Minute,
 		postgresproof.FlavourPublicBootstrap,
 		func(ctx context.Context, database *sql.DB) error {
@@ -36,11 +38,11 @@ func openAdvisoryDeferSweepProofDB(t *testing.T) (context.Context, *sql.DB) {
 	return postgresproof.OpenBootstrapTemplateClone(t, adminDSN, optIn, 5*time.Minute, template)
 }
 
-// TestSupplyChainImpactWinnersFullSweepAdvisoryGroupStateLive proves the
+// TestAdvisoryGroupWinnersFullSweepStateLive proves the
 // deferral-path-only read-only PK lookup against live PostgreSQL (#12030):
 // empty table (never inserts a row), running sweep, finished sweep, aborted
 // sweep, and EXPLAIN (ANALYZE, BUFFERS) using the singleton primary key.
-func TestSupplyChainImpactWinnersFullSweepAdvisoryGroupStateLive(t *testing.T) {
+func TestAdvisoryGroupWinnersFullSweepStateLive(t *testing.T) {
 	ctx, db := openAdvisoryDeferSweepProofDB(t)
 	store := NewFactStore(SQLDB{DB: db})
 
@@ -138,13 +140,13 @@ WHERE singleton = 1`, abortedStart)
 	}
 }
 
-// TestSupplyChainImpactWinnersFullSweepAdvisoryGroupQueueDeferLive proves
+// TestAdvisoryGroupWinnersFullSweepQueueDeferLive proves
 // end-to-end queue behavior during a healthy 81-minute bounded full sweep
 // (#12030): across multiple claims spanning >30 minutes past first deferral,
 // the row stays retrying at attempt_count=1 with its original first-deferred-at
 // preserved, and drains to succeeded once the sweep finishes and the watermark
 // advances.
-func TestSupplyChainImpactWinnersFullSweepAdvisoryGroupQueueDeferLive(t *testing.T) {
+func TestAdvisoryGroupWinnersFullSweepQueueDeferLive(t *testing.T) {
 	ctx, db := openAdvisoryDeferSweepProofDB(t)
 
 	const scopeID, generationID = "sweep-defer-12030", "gen-1"
