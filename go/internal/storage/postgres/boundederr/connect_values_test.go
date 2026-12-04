@@ -6,6 +6,9 @@ package boundederr
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -31,7 +34,9 @@ func rejectWithValue() *pgproto3.ErrorResponse {
 // A connect hook can run statements, so connect is not argument-free. A stdlib
 // AfterConnect hook's encode failure, and a data exception from any connect
 // hook, including one pgx wraps in a *pgconn.ConnectError, must not put the
-// bound value in the record (eshu-hq/eshu#12063).
+// bound value in the record (eshu-hq/eshu#12063). A client cannot cause a
+// connect failure, so a class 22 error there stays at ERROR: it is usually a
+// DSN or startup setting such as statement_timeout=abc.
 func TestConnectHookFailureKeepsTheBoundValueOutOfTheRecord(t *testing.T) {
 	t.Parallel()
 
@@ -63,7 +68,7 @@ func TestConnectHookFailureKeepsTheBoundValueOutOfTheRecord(t *testing.T) {
 				})}
 			},
 			leak: secret,
-			want: []string{"level=WARN", "postgres_store.sqlstate=22P02", "data exception message withheld (SQLSTATE 22P02)"},
+			want: []string{"level=ERROR", "postgres_store.sqlstate=22P02", "data exception message withheld (SQLSTATE 22P02)"},
 		},
 		{
 			name:   "pgconn ValidateConnect data exception inside a ConnectError",
@@ -75,7 +80,7 @@ func TestConnectHookFailureKeepsTheBoundValueOutOfTheRecord(t *testing.T) {
 				return nil
 			},
 			leak: secret,
-			want: []string{"level=WARN", "postgres_store.sqlstate=22P02", "data exception message withheld (SQLSTATE 22P02)"},
+			want: []string{"level=ERROR", "postgres_store.sqlstate=22P02", "data exception message withheld (SQLSTATE 22P02)"},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -110,4 +115,99 @@ func TestConnectErrorOutsideClass22KeepsTheConnectionTarget(t *testing.T) {
 	requireLog(t, logs.String(), []string{"withheld"},
 		"level=ERROR", "postgres_store.operation=connect", "postgres_store.sqlstate=42501",
 		"user=u database=d", "ValidateConnect failed", "permission denied for table probe")
+}
+
+// startingUp is a wire server that answers every startup with FATAL 57P03, as
+// a standby still starting or a primary shutting down does.
+func startingUp(t *testing.T) string {
+	t.Helper()
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen() error = %v", err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			raw, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+			go func() {
+				defer func() { _ = raw.Close() }()
+				backend := pgproto3.NewBackend(raw, raw)
+				if _, err := backend.ReceiveStartupMessage(); err != nil {
+					return
+				}
+				backend.Send(&pgproto3.ErrorResponse{Severity: "FATAL", Code: "57P03", Message: "the database system is starting up"})
+				_ = backend.Flush()
+			}()
+		}
+	}()
+	return listener.Addr().String()
+}
+
+// pgconn joins every host's failure into one ConnectError, and errors.As finds
+// only the first PgError in it. A class 22 echo from a later host must still
+// be withheld, and the record names that SQLSTATE.
+func TestMultiHostConnectErrorWithholdsAClass22FromAnyHost(t *testing.T) {
+	t.Parallel()
+
+	second := wireServer(t, rejectWithValue())
+	cfg, err := pgx.ParseConfig("postgres://u@" + startingUp(t) + "," +
+		net.JoinHostPort(second.Host, strconv.Itoa(int(second.Port))) + "/d?sslmode=disable&connect_timeout=5")
+	if err != nil {
+		t.Fatalf("ParseConfig() error = %v", err)
+	}
+	cfg.ValidateConnect = func(ctx context.Context, conn *pgconn.PgConn) error {
+		return conn.ExecParams(ctx, "SELECT $1::text::int4", [][]byte{[]byte(secret)}, nil, nil, nil).Read().Err
+	}
+	db, logs := openWire(t, cfg)
+	err = db.PingContext(context.Background())
+	if err == nil {
+		t.Fatal("PingContext() error = nil, want the joined connect failure")
+	}
+	cause := errors.Unwrap(err)
+	var first *pgconn.PgError
+	if !strings.Contains(cause.Error(), secret) || !errors.As(cause, &first) || first.Code != "57P03" {
+		t.Fatalf("control: want the value in the driver error and 57P03 as the first PgError, got %v", cause)
+	}
+	requireLog(t, logs.String(), []string{secret, "invalid input syntax", "starting up"},
+		"level=ERROR", "postgres_store.operation=connect", "postgres_store.sqlstate=22P02",
+		"data exception message withheld (SQLSTATE 22P02)")
+}
+
+// The same whole-tree rule holds for any operation: a joined error keeps no
+// text when any PgError in it is class 22, and keeps the first PgError's
+// message when none is.
+func TestJoinedErrorDetailChecksEveryPgError(t *testing.T) {
+	t.Parallel()
+
+	starting := &pgconn.PgError{Severity: "FATAL", Code: "57P03", Message: "the database system is starting up"}
+	echo := &pgconn.PgError{Severity: "ERROR", Code: "22P02", Message: `invalid input syntax for type integer: "` + secret + `"`}
+	denied := &pgconn.PgError{Severity: "ERROR", Code: "42501", Message: "permission denied for table probe"}
+	for _, tt := range []struct {
+		name      string
+		err       error
+		detail    string
+		sqlState  string
+		forbidden string
+	}{
+		{"class 22 behind another PgError", fmt.Errorf("x: %w", errors.Join(starting, fmt.Errorf("y: %w", echo))), "data exception message withheld (SQLSTATE 22P02)", "22P02", secret},
+		{"no class 22", errors.Join(starting, denied), "FATAL: the database system is starting up (SQLSTATE 57P03)", "57P03", "permission denied"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			for _, operation := range []string{opConnect, opQuery} {
+				got := detail(operation, tt.err)
+				if got != tt.detail || strings.Contains(got, tt.forbidden) {
+					t.Errorf("detail(%s) = %q, want %q", operation, got, tt.detail)
+				}
+			}
+			if got := pgErrorOf(tt.err); got == nil || got.Code != tt.sqlState {
+				t.Errorf("pgErrorOf() = %v, want SQLSTATE %s", got, tt.sqlState)
+			}
+		})
+	}
 }

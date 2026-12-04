@@ -193,7 +193,7 @@ func TestStatementFailureDetailIsBuiltFromFixedCauses(t *testing.T) {
 		{"opaque", fmt.Errorf("convert field 0 failed: %s", secret), "WARN", []string{"failure_class=failed", "*errors.errorString"}},
 		{"network", fmt.Errorf("%s: %w", secret, reset), "ERROR", []string{"failure_class=unavailable", "read tcp 10.0.0.7:5432", "connection reset by peer"}},
 		{"unexpected eof", fmt.Errorf("%s: %w", secret, io.ErrUnexpectedEOF), "ERROR", []string{"failure_class=unavailable", "unexpected EOF"}},
-		{"conn closed", fmt.Errorf("%s: %w", secret, pgconn.ErrConnClosed), "WARN", []string{"failure_class=failed", "conn closed"}},
+		{"conn closed", fmt.Errorf("%s: %w", secret, pgconn.ErrConnClosed), "ERROR", []string{"failure_class=unavailable", "conn closed"}},
 		{"deadline", fmt.Errorf("%s: %w", secret, context.DeadlineExceeded), "WARN", []string{"failure_class=timeout", "context deadline exceeded"}},
 		{"wrapped server error", fmt.Errorf("%s: %w", secret, server), "ERROR", []string{"failure_class=failed", "ERROR: boom (SQLSTATE XX000)"}},
 	} {
@@ -224,8 +224,9 @@ func TestNonStatementFailureStaysAtErrorWithoutDriverText(t *testing.T) {
 		"level=ERROR", "postgres_store.operation=commit", "driver error text withheld")
 }
 
-// Connect takes a context and nothing else, so its driver text cannot hold a
-// bound argument and stays in the record.
+// A dial failure is a *pgconn.ConnectError built from the connection target and
+// the network error, with no statement behind it, so its driver text stays in
+// the record.
 func TestConnectFailureKeepsTheDriverText(t *testing.T) {
 	t.Parallel()
 

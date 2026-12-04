@@ -5,11 +5,8 @@ package boundederr
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"strings"
-
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -68,8 +65,7 @@ func (o *observer) log(ctx context.Context, operation, statement string, err *Er
 		return
 	}
 	sqlState := ""
-	var pgErr *pgconn.PgError
-	if errors.As(err.cause, &pgErr) {
+	if pgErr := pgErrorOf(err.cause); pgErr != nil {
 		sqlState = pgErr.Code
 	}
 	o.logger.LogAttrs(ctx, levelFor(operation, sqlState, err.kind), "postgres store call failed",
@@ -86,12 +82,16 @@ func (o *observer) log(ctx context.Context, operation, statement string, err *Er
 // cannot raise an ERROR stream: a timeout, a data or integrity error (SQLSTATE
 // class 22 or 23), and a failed statement the server did not report, such as an
 // argument pgx cannot encode. Everything else is ERROR, including a connection
-// lost mid-statement (KindUnavailable), which a client cannot cause.
+// lost mid-statement (KindUnavailable), which a client cannot cause, and a
+// class 22 error on connect, which is a DSN or startup setting such as
+// statement_timeout=abc rather than a request's argument.
 func levelFor(operation, sqlState string, kind Kind) slog.Level {
 	switch {
 	case kind == KindTimeout:
 		return slog.LevelWarn
-	case strings.HasPrefix(sqlState, "22"), strings.HasPrefix(sqlState, "23"):
+	case operation == opConnect && isDataException(sqlState):
+		return slog.LevelError
+	case isDataException(sqlState), strings.HasPrefix(sqlState, "23"):
 		return slog.LevelWarn
 	case sqlState == "" && kind == KindFailed && carriesStatement(operation):
 		return slog.LevelWarn

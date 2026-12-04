@@ -20,7 +20,8 @@
 // text can: pgx writes the value into an encode failure, and the server writes
 // it into a data exception (SQLSTATE class 22). A class 22 message is withheld
 // on every operation, connect included, because a connect hook can run a
-// statement. The record keeps the driver text of a connect failure pgx reports
+// statement, and the check covers every PgError in the failure, so a
+// multi-host connect error cannot hide one behind another host's error. The record keeps the driver text of a connect failure pgx reports
 // as a *pgconn.ConnectError, and the severity, message, and SQLSTATE of any
 // other server error. Any other failure, including a stdlib AfterConnect hook's
 // encode failure, is described by its Go types and by network and context

@@ -43,6 +43,8 @@ func TestClassifyUsesTypeAndSQLStateNotText(t *testing.T) {
 		{"safe to retry without the text", retryableErr{}, KindUnavailable},
 		{"net error", &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, KindUnavailable},
 		{"unexpected eof", io.ErrUnexpectedEOF, KindUnavailable},
+		{"conn closed", pgconn.ErrConnClosed, KindUnavailable},
+		{"wrapped conn closed", fmt.Errorf("write: %w", pgconn.ErrConnClosed), KindUnavailable},
 		{"plain", errors.New("boom"), KindFailed},
 		{"text that looks like a timeout is not one", errors.New("context deadline exceeded"), KindFailed},
 	}

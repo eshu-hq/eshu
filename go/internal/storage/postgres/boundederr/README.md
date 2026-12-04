@@ -40,7 +40,10 @@ would touch about 300 handler sites; this package bounds the value once, at
   never from its text. `passthrough` leaves `io.EOF`, `driver.ErrBadConn`,
   `driver.ErrSkip`, and `driver.ErrRemoveArgument` alone, matched by equality.
 - `observe.go`: one `postgres.store.error` log record per failure, and its
-  level (see `docs/public/reference/telemetry/logs.md`).
+  level (see `docs/public/reference/telemetry/logs.md`). A class 22 error on
+  `connect` is ERROR, not WARN: a request cannot cause it, and it usually means
+  a bad connection string or startup setting. A closed connection
+  (`pgconn.ErrConnClosed`) is `unavailable` and ERROR.
 - `detail.go`: what the record may say about the cause.
 
 ## What the record may say
@@ -52,12 +55,16 @@ writes it into a data exception (`invalid input syntax for type integer:
 
 | Failure | Record detail |
 | --- | --- |
-| server error, SQLSTATE class 22, any operation | `data exception message withheld (SQLSTATE <code>)` |
+| any server error in the tree is SQLSTATE class 22, any operation | `data exception message withheld (SQLSTATE <code>)` |
 | `connect` returning a `*pgconn.ConnectError` | the driver's text: connection target and dial, TLS, auth, or hook cause |
 | other server error | `<severity>: <message> (SQLSTATE <code>)` of the `PgError` only |
 | anything else | `driver error text withheld; types=<Go types>`, plus `; cause=` |
 
-The rows are checked in that order. `connect` is not argument-free: a connect
+The rows are checked in that order. pgconn joins every host's failure into one
+`ConnectError`, and `errors.As` finds only the first `PgError` in it, so
+`pgErrorOf` walks the whole tree (`Unwrap() error` and `Unwrap() []error`): a
+class 22 error from any host wins, and `postgres_store.sqlstate` names it.
+`connect` is not argument-free: a connect
 hook can run statements. pgconn wraps its own dial and startup errors, and the
 pgconn `ValidateConnect` and `AfterConnect` hooks, in a `ConnectError`. Those
 hooks get a `*pgconn.PgConn`, whose statement calls take already-encoded

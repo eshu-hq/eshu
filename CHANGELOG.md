@@ -17,14 +17,18 @@ recent shipped work grouped by feature area.
   request could put its own input in the log, the first at ERROR. On the API and
   MCP server writer pool, a SQLSTATE class 22 error now reads
   `data exception message withheld (SQLSTATE <code>)` on every operation,
-  `connect` included. `postgres_store.error` keeps the driver text of a
+  `connect` included, and on any host of a multi-host connection string. `postgres_store.error` keeps the driver text of a
   `connect` failure pgx reports as a connect error and the server message of
   any other server error, which PostgreSQL may still write a value into (a
   `RAISE` in a function, for example). Any other failure names its Go error
   types and network or context causes. A `prepare`, `query`, `exec`, or `rows`
   failure with `failure_class=failed` that the server did not report moved
-  from ERROR to WARN, so update an alert that counted those at ERROR. A
-  connection lost mid-statement stays at ERROR.
+  from ERROR to WARN, so update an alert that counted those at ERROR. A class
+  22 error on `connect`, usually a bad connection string or startup setting,
+  stays at ERROR. A connection lost mid-statement stays at ERROR, and a call on
+  a connection pgx already closed (`pgconn.ErrConnClosed`) is now
+  `failure_class=unavailable` with the client text
+  `postgres store unavailable` instead of `failed`.
 
 ### Admin mutation grants gain a function EXECUTE kind
 
