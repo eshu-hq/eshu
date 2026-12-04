@@ -39,8 +39,33 @@ would touch about 300 handler sites; this package bounds the value once, at
 - `error.go`: `classify` picks the `Kind` from the error's type and SQLSTATE,
   never from its text. `passthrough` leaves `io.EOF`, `driver.ErrBadConn`,
   `driver.ErrSkip`, and `driver.ErrRemoveArgument` alone, matched by equality.
-- `observe.go`: one `postgres.store.error` log record per failure with the
-  driver detail, truncated (see `docs/public/reference/telemetry/logs.md`).
+- `observe.go`: one `postgres.store.error` log record per failure, and its
+  level (see `docs/public/reference/telemetry/logs.md`).
+- `detail.go`: what the record may say about the cause.
+
+## What the record may say
+
+Driver text can hold a bound argument: pgx writes the value into an encode
+failure (`unable to encode <value> into binary format for int4`), and the server
+writes it into a data exception (`invalid input syntax for type integer:
+"<value>"`). `postgres_store.error` is therefore:
+
+| Failure | Record detail |
+| --- | --- |
+| `connect` | the driver's text: `Connect` has no statement or argument |
+| server error, SQLSTATE class 22 | `data exception message withheld (SQLSTATE <code>)` |
+| other server error | `<severity>: <message> (SQLSTATE <code>)` of the `PgError` only |
+| anything else | `driver error text withheld; types=<Go types>`, plus `; cause=` |
+
+`cause=` names only what is fixed or comes from the network stack: the network
+operation and peer address, the system call error, `i/o timeout`,
+`context deadline exceeded`, `unexpected EOF`, `EOF`, `conn closed`, and
+`driver: bad connection`.
+
+A server message outside class 22 stays, because it names the relation, column,
+or constraint an operator needs. PostgreSQL does not promise that such a message
+never echoes a value: a `RAISE` in a function, or a name lookup from a bound
+string, can.
 
 ## Limits
 

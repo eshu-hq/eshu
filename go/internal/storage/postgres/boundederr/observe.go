@@ -33,19 +33,19 @@ const (
 const (
 	// maxStatementHead bounds the statement text carried on the log record.
 	maxStatementHead = 160
-	// maxErrorText bounds the driver text carried on the log record.
+	// maxErrorText bounds the failure detail carried on the log record.
 	maxErrorText = 1024
 )
 
 // observer replaces a driver error with a bounded *Error and emits the operator
-// record that keeps the detail.
+// record that describes the failure.
 type observer struct {
 	logger *slog.Logger
 }
 
 // bound returns err unchanged when it is a database/sql sentinel, nil, or
 // already bounded; otherwise it returns an *Error that wraps err and logs the
-// detail once. statement is the SQL text when the call has one; Eshu's store
+// failure once. statement is the SQL text when the call has one; Eshu's store
 // statements use $N placeholders, never inline values.
 func (o *observer) bound(ctx context.Context, operation, statement string, err error) error {
 	if passthrough(err) {
@@ -62,33 +62,52 @@ func (o *observer) newError(err error) *Error {
 }
 
 // log emits postgres.store.error. A caller-canceled request is not a fault and
-// logs nothing. A timeout, and a data or integrity error a request can trigger
-// (SQLSTATE class 22 or 23), log at WARN so a client cannot raise an ERROR
-// stream; everything else is ERROR.
+// logs nothing. detail decides what text the record may carry.
 func (o *observer) log(ctx context.Context, operation, statement string, err *Error) {
 	if err.kind == KindCanceled {
 		return
 	}
-	level := slog.LevelError
 	sqlState := ""
 	var pgErr *pgconn.PgError
 	if errors.As(err.cause, &pgErr) {
 		sqlState = pgErr.Code
-		if strings.HasPrefix(sqlState, "22") || strings.HasPrefix(sqlState, "23") {
-			level = slog.LevelWarn
-		}
 	}
-	if err.kind == KindTimeout {
-		level = slog.LevelWarn
-	}
-	o.logger.LogAttrs(ctx, level, "postgres store call failed",
+	o.logger.LogAttrs(ctx, levelFor(operation, sqlState, err.kind), "postgres store call failed",
 		telemetry.EventAttr(telemetry.EventPostgresStoreError),
 		telemetry.FailureClassAttr(string(err.kind)),
 		slog.String(telemetry.LogKeyPostgresStoreOperation, operation),
 		slog.String(telemetry.LogKeyPostgresStoreSQLState, sqlState),
 		slog.String(telemetry.LogKeyPostgresStoreStatementHead, statementHead(statement)),
-		slog.String(telemetry.LogKeyPostgresStoreError, truncate(err.cause.Error(), maxErrorText)),
+		slog.String(telemetry.LogKeyPostgresStoreError, detail(operation, err.cause)),
 	)
+}
+
+// levelFor keeps a failure a client request can trigger at WARN, so a client
+// cannot raise an ERROR stream: a timeout, a data or integrity error (SQLSTATE
+// class 22 or 23), and a statement failure the server did not report, such as an
+// argument pgx cannot encode. Everything else is ERROR. A connection lost
+// mid-statement is therefore WARN; a dial that then fails logs at ERROR.
+func levelFor(operation, sqlState string, kind Kind) slog.Level {
+	switch {
+	case kind == KindTimeout:
+		return slog.LevelWarn
+	case strings.HasPrefix(sqlState, "22"), strings.HasPrefix(sqlState, "23"):
+		return slog.LevelWarn
+	case sqlState == "" && carriesStatement(operation):
+		return slog.LevelWarn
+	default:
+		return slog.LevelError
+	}
+}
+
+// carriesStatement reports whether the driver call runs a statement.
+func carriesStatement(operation string) bool {
+	switch operation {
+	case opPrepare, opQuery, opExec, opRows:
+		return true
+	default:
+		return false
+	}
 }
 
 // statementHead collapses whitespace and truncates the SQL text so a record

@@ -13,8 +13,15 @@
 // driver seam with an *Error: the text is one fixed string per failure class, Unwrap keeps
 // the original cause so errors.Is and errors.As (pgconn.PgError,
 // pgconn.ConnectError, context deadlines, driver.ErrBadConn) classify exactly as
-// before, and one operator log record per failure carries the driver detail
-// the client no longer sees.
+// before, and one operator log record per failure describes what the client no
+// longer sees.
+//
+// That record must not hold a bound argument (eshu-hq/eshu#12063), and driver
+// text can: pgx writes the value into an encode failure, and the server writes
+// it into a data exception (SQLSTATE class 22). The record keeps the driver
+// text of a connect failure, which has no statement or argument, and the
+// severity, message, and SQLSTATE of a server error outside class 22. Any other
+// failure is described by its Go types and by network and context causes.
 //
 // The wrapper sits at database/sql's driver boundary, below every store that
 // takes a *sql.DB, so a store needs no per-site change. It forwards every

@@ -9,6 +9,19 @@ recent shipped work grouped by feature area.
 
 ## Unreleased
 
+### The Postgres store error log no longer records bound values
+
+- **`postgres.store.error` withholds driver text that can carry an argument**
+  ([#12063](https://github.com/eshu-hq/eshu/issues/12063)). pgx writes the value
+  into an encode failure and the server writes it into a data exception, so a
+  request could put its own input in the log, the first at ERROR. On the API and
+  MCP server writer pool, `postgres_store.error` keeps the driver text of a
+  `connect` failure and the server message outside SQLSTATE class 22. A class 22
+  error reads `data exception message withheld (SQLSTATE <code>)`, and any other
+  failure names its Go error types and network or context causes. A `prepare`,
+  `query`, `exec`, or `rows` failure the server did not report moved from ERROR
+  to WARN, so update an alert that counted those at ERROR.
+
 ### Admin mutation grants gain a function EXECUTE kind
 
 - **`ObjectFunction` and `PrivilegeExecute` let a manifest name the SQL

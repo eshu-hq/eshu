@@ -20,9 +20,11 @@ const (
 	// truncated to a bounded length. Eshu's store statements bind values with $N
 	// placeholders, so it names the statement shape and carries no value.
 	LogKeyPostgresStoreStatementHead = "postgres_store.statement_head"
-	// LogKeyPostgresStoreError carries the driver's own error text, truncated to
-	// a bounded length. It is operator-only: the client-facing error never
-	// carries it, and it can name the connection target, a relation, a column, a
-	// constraint, or echo a bound value.
+	// LogKeyPostgresStoreError describes the failure, truncated to a bounded
+	// length. It is operator-only: it can name the connection target, a
+	// relation, a column, or a constraint. It carries the driver's text for a
+	// connect failure and the server's message outside SQLSTATE class 22.
+	// Otherwise the text is withheld, because it can echo a bound value, and
+	// the key names the Go error types and network or context causes.
 	LogKeyPostgresStoreError = "postgres_store.error"
 )
