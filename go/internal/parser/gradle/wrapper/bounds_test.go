@@ -12,14 +12,22 @@ import (
 	"testing"
 )
 
-// allocOf returns the bytes allocated while fn runs. Callers are serial tests.
+// allocOf returns the bytes fn allocates, as the lowest of several runs.
+// Callers are serial tests and fn must be repeatable. TotalAlloc counts the
+// whole process, so a background allocation (runtime, race detector) can land
+// in any single measurement. Such noise only adds bytes, while an allocation
+// fn really makes shows up in every run.
 func allocOf(fn func()) uint64 {
-	var before, after runtime.MemStats
-	runtime.GC()
-	runtime.ReadMemStats(&before)
-	fn()
-	runtime.ReadMemStats(&after)
-	return after.TotalAlloc - before.TotalAlloc
+	lowest := ^uint64(0)
+	for range 5 {
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		fn()
+		runtime.ReadMemStats(&after)
+		lowest = min(lowest, after.TotalAlloc-before.TotalAlloc)
+	}
+	return lowest
 }
 
 func requireCeiling(t *testing.T, what string, got, limit uint64) {
