@@ -259,10 +259,6 @@ TABLE = {
             "TestFinalFailAfterTheActivationLockIsWokenLive",
             "TestActivationLockTimeoutFailsRetryablyLive",
         ),
-        "go/internal/storage/postgres/relationship_reference_keys_cutover_live_test.go": (
-            "TestRelationshipReferenceCandidateKeysCutoverParityAndExplainLive",
-            "TestRelationshipReferenceCandidateKeysBackfillConcurrentRetentionLive",
-        ),
         "go/internal/storage/postgres/relationship_store_completion_wake_11875_live_test.go": (
             "TestCompletionWakeConcurrentWorkloadOverlapAndUnfingerprintedLive",
             "TestCompletionWakeContentionBoundedNonCountingToStaleDeadLetterLive",

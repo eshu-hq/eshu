@@ -19,14 +19,19 @@ import (
 
 func open12019DisposableDB(t *testing.T) (context.Context, *sql.DB) {
 	t.Helper()
-	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
+	dsn := reducerDomainFairnessDSN()
 	if dsn == "" {
 		dsn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
 	}
 	if dsn == "" {
-		t.Skip("set ESHU_POSTGRES_DSN to run #12019 live proofs")
+		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run #12019 live proofs")
 	}
-	return postgresproof.OpenDisposableBootstrapDatabase(t, dsn, os.Getenv("ESHU_POSTGRES_DISPOSABLE"), 5*time.Minute, func(ctx context.Context, database *sql.DB) error {
+	optIn := reducerFairnessProofOptIn(t, dsn)
+	adminDSN, err := postgresproof.WithDatabase(dsn, "postgres")
+	if err != nil {
+		t.Fatalf("retarget #12019 proof DSN: %v", err)
+	}
+	return postgresproof.OpenDisposableBootstrapDatabase(t, adminDSN, optIn, 5*time.Minute, func(ctx context.Context, database *sql.DB) error {
 		return ApplyBootstrap(ctx, SQLDB{DB: database})
 	})
 }

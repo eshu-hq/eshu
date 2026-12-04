@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12019 disposable PostgreSQL 18 proof of four-pass relationship_reference_candidate_keys backfill fail-closed readiness, pre- vs post-marker EXCEPT ALL 0/0 and Go-level []facts.Envelope + []EvidenceFact parity across active/superseded/delta/keyless/overlapping/multi-page/tombstone/repository_ref fixtures, scaled 25k-row before/after EXPLAIN (ANALYZE, BUFFERS) + wall-clock timing, default and force_generic_plan EXPLAIN (ANALYZE, BUFFERS) index guards for Query A/Query B/Pass 1/Pass 2/Pass 3 (first + cursor), and concurrent retention vs Pass 1/Pass 2 race with 0 deadlocks and 0 resurrected orphans; disposable database from ESHU_POSTGRES_DSN with ESHU_POSTGRES_DISPOSABLE=1
-//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
-
 import (
 	"fmt"
 	"reflect"

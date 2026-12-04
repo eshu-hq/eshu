@@ -334,11 +334,6 @@ tests:
     class: postgres_ci
     reason: "#7597 activation-wake races: an activation waits for an in-flight final Fail and wakes it, a final Fail that waited on the activation lock is reopened by its own post-dead-letter wake, and a held consumer row makes the activation fail with a retryable 55P03 that rolls back and the retry wakes; disposable database per test, about 5 s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/relationship_reference_keys_cutover_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#12019 disposable PostgreSQL 18 proof of four-pass relationship_reference_candidate_keys backfill fail-closed readiness, pre- vs post-marker EXCEPT ALL 0/0 and Go-level []facts.Envelope + []EvidenceFact parity across active/superseded/delta/keyless/overlapping/multi-page/tombstone/repository_ref fixtures, scaled 25k-row before/after EXPLAIN (ANALYZE, BUFFERS) + wall-clock timing, default and force_generic_plan EXPLAIN (ANALYZE, BUFFERS) index guards for Query A/Query B/Pass 1/Pass 2/Pass 3 (first + cursor), and concurrent retention vs Pass 1/Pass 2 race with 0 deadlocks and 0 resurrected orphans; disposable database from ESHU_POSTGRES_DSN with ESHU_POSTGRES_DISPOSABLE=1"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/relationship_store_completion_wake_11875_live_test.go
     tag: ~
     class: postgres_ci
