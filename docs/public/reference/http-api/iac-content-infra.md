@@ -146,7 +146,8 @@ Each request is bounded:
   counts selectors, not resolved repositories: 11 different aliases of one
   repository answer `400`. More answers `400` `repo_ids exceeds maximum`
   before any selector or content read.
-- The content fallback loads at most 128 MiB of IaC file content per request.
+- The content fallback loads at most 128 MiB of IaC file content per request,
+  plus the one file that crosses that budget, which is held before the check.
   A scope that needs more answers `422` with no findings. The content budget
   never truncates: it fails the whole request instead of returning a partial
   result, because a partial file set would report used artifacts as dead.

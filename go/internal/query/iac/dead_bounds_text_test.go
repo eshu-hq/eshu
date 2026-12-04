@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package iac_test
+package iac
 
 import (
 	"encoding/json"
@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/mcp"
-	"github.com/eshu-hq/eshu/go/internal/query/iac"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi"
 )
 
@@ -69,21 +68,21 @@ func TestDeadIaCPublicBoundTextMatchesTheConstants(t *testing.T) {
 		toolDescription, toolRepoIDs = tool.Description, schema.Properties["repo_ids"].Description
 	}
 
-	body := fmt.Sprintf("%d MiB", iac.DeadIaCRequestMaxBytes>>20)
-	content := fmt.Sprintf("%d MiB", iac.DeadIaCContentMaxBytes>>20)
-	selectors := iac.DeadIaCMaxRepoIDs
+	body := fmt.Sprintf("%d MiB", deadIaCRequestMaxBytes>>20)
+	content := fmt.Sprintf("%d MiB", deadIaCContentMaxBytes>>20)
+	selectors := deadIaCMaxRepoIDs
 
 	for _, statement := range []struct {
 		name  string
 		text  string
 		wants []string
 	}{
-		{"422 error body", iac.DeadIaCContentBudgetMessage, []string{"the " + content + " analysis budget"}},
+		{"422 error body", deadIaCContentBudgetMessage, []string{"the " + content + " analysis budget"}},
 		{"OpenAPI operation description", post.Description, []string{
 			"limited to " + body + ";",
 			fmt.Sprintf("At most %d repository selectors", selectors),
-			"at most " + content + " of IaC file content",
-			"at most " + groupThousands(iac.DeadIaCFileLimit) + " files per repository",
+			"at most " + content + " of IaC file content, plus the one file that crosses that budget",
+			"at most " + groupThousands(deadFileLimit) + " files per repository",
 		}},
 		{"OpenAPI repo_ids description", post.RequestBody.Content["application/json"].Schema.Properties["repo_ids"].Description, []string{
 			fmt.Sprintf("at most %d repository selectors", selectors),
