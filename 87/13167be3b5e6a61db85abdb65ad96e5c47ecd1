@@ -1,0 +1,21 @@
+specs/README.md
+  s_5717a5ad6e40bf::t_35ceff1c1ff4e9 14-18
+specs/console-feature-map.v1.yaml
+  s_5717a5ad6e40bf::t_c47d215fba74d0 19-20,23-33,36-40,43-47,51-55,58-68,71-75,78-82,85-89,93-97,100-104,107-117,120-142,147-157,161-165,168-172,175-179,182-192,195-199,202-230,235-239,243-253,258-262,265-281,285-313,316-320,323-327,330-332
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8713167be3b5e6a61db85abdb65ad96e5c47ecd1",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
