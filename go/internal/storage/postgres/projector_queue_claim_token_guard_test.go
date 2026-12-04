@@ -294,6 +294,14 @@ func TestProjectorFenceGuardsCatchSeededViolations(t *testing.T) {
 		"commented":       "UPDATE fact_work_items SET status = 'pending' -- , attempt_count = 0\nWHERE stage = 'projector'",
 		"string":          "UPDATE fact_work_items SET status = ', attempt_count = 0' WHERE stage = 'projector'",
 		"row keeps count": "UPDATE fact_work_items SET (status, attempt_count) = ('pending', attempt_count + 1) WHERE stage = 'projector'",
+		// A SET list ends at WHERE, FROM and RETURNING: a CASE yielding 0 after
+		// any of them belongs to that clause, not to the assignment.
+		"case in where": "UPDATE fact_work_items SET attempt_count = attempt_count + 1 " +
+			"WHERE stage = 'projector' AND CASE WHEN status = 'failed' THEN 0 ELSE 1 END = 0",
+		"case in from": "UPDATE fact_work_items SET attempt_count = attempt_count + 1 " +
+			"FROM (SELECT CASE WHEN true THEN 0 END AS n) AS zero WHERE stage = 'projector'",
+		"case in returning": "INSERT INTO fact_work_items VALUES ('projector') ON CONFLICT (work_item_id) DO UPDATE " +
+			"SET attempt_count = fact_work_items.attempt_count + 1 RETURNING CASE WHEN status = 'failed' THEN 0 ELSE 1 END",
 	} {
 		if lowersProjectorAttemptCount(text) {
 			t.Errorf("lowering matcher flagged the clean %s statement:\n%s", name, text)
