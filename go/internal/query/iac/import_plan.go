@@ -263,12 +263,20 @@ type terraformImportScope struct {
 
 func terraformImportScopeParts(scopeID string) terraformImportScope {
 	parts := strings.Split(scopeID, ":")
-	if len(parts) < 4 || parts[0] != "aws" {
+	if (len(parts) != 3 && len(parts) != 4) || parts[0] != "aws" {
+		return terraformImportScope{}
+	}
+	accountID := strings.TrimSpace(parts[1])
+	region := strings.TrimSpace(parts[2])
+	if accountID == "" || region == "" {
+		return terraformImportScope{}
+	}
+	if len(parts) == 4 && strings.TrimSpace(parts[3]) == "" {
 		return terraformImportScope{}
 	}
 	return terraformImportScope{
-		accountID: strings.TrimSpace(parts[1]),
-		region:    strings.TrimSpace(parts[2]),
+		accountID: accountID,
+		region:    region,
 	}
 }
 

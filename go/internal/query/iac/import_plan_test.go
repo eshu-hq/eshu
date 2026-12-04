@@ -279,3 +279,129 @@ func TestHandleTerraformImportPlanCandidatesRefusesSensitiveFinding(t *testing.T
 // terraform_import_plan_openapi_test.go (#6642 Part A): it drives
 // ServeOpenAPI/OpenAPISpec (openapi.go), a root-owned "openapi*" file this
 // move must not edit and this leaf cannot reach without an import cycle.
+
+func TestTerraformImportScopePartsSupportsThreeAndFourPartAWSScopes(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		scopeID string
+		want    terraformImportScope
+	}{
+		{
+			name:    "3-part single-activation regional scope",
+			scopeID: "aws:123456789012:us-east-1",
+			want:    terraformImportScope{accountID: "123456789012", region: "us-east-1"},
+		},
+		{
+			name:    "4-part service-slice scope",
+			scopeID: "aws:123456789012:us-east-1:core",
+			want:    terraformImportScope{accountID: "123456789012", region: "us-east-1"},
+		},
+		{
+			name:    "4-part legacy per-service scope",
+			scopeID: "aws:123456789012:us-west-2:s3",
+			want:    terraformImportScope{accountID: "123456789012", region: "us-west-2"},
+		},
+		{
+			name:    "2-part scope rejected",
+			scopeID: "aws:123456789012",
+			want:    terraformImportScope{},
+		},
+		{
+			name:    "empty account rejected",
+			scopeID: "aws::us-east-1",
+			want:    terraformImportScope{},
+		},
+		{
+			name:    "empty region rejected",
+			scopeID: "aws:123456789012:",
+			want:    terraformImportScope{},
+		},
+		{
+			name:    "empty 4th segment rejected",
+			scopeID: "aws:123456789012:us-east-1:",
+			want:    terraformImportScope{},
+		},
+		{
+			name:    "whitespace 4th segment rejected",
+			scopeID: "aws:123456789012:us-east-1:   ",
+			want:    terraformImportScope{},
+		},
+		{
+			name:    "5-part scope rejected",
+			scopeID: "aws:123456789012:us-east-1:core:extra",
+			want:    terraformImportScope{},
+		},
+		{
+			name:    "uppercase aws prefix rejected",
+			scopeID: "AWS:123456789012:us-east-1:core",
+			want:    terraformImportScope{},
+		},
+		{
+			name:    "non-aws scope rejected",
+			scopeID: "gcp:project-a:us-central1",
+			want:    terraformImportScope{},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := terraformImportScopeParts(tc.scopeID); got != tc.want {
+				t.Fatalf("terraformImportScopeParts(%q) = %+v, want %+v", tc.scopeID, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestHandleTerraformImportPlanCandidatesDerivesAccountAndRegionFromThreePartScope(t *testing.T) {
+	t.Parallel()
+
+	handler := &Handler{
+		Profile: querycontract.ProfileLocalAuthoritative,
+		Management: fakeIaCManagementStore{rows: []ManagementFindingRow{{
+			ID:               "fact:aws-s3-regional",
+			Provider:         "aws",
+			ResourceType:     "s3",
+			ResourceID:       "regional-logs",
+			ARN:              "arn:aws:s3:::regional-logs",
+			FindingKind:      FindingKindOrphanedCloudResource,
+			ManagementStatus: ManagementStatusCloudOnly,
+			Confidence:       0.96,
+			ScopeID:          "aws:123456789012:us-east-1",
+			GenerationID:     "generation:aws-1",
+			SourceSystem:     "aws",
+			SafetyGate: packet.ManagementSafetyGate{
+				Outcome:        "read_only_allowed",
+				ReadOnly:       true,
+				ReviewRequired: false,
+			},
+		}}},
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/iac/terraform-import-plan/candidates", bytes.NewBufferString(`{
+		"scope_id": "aws:123456789012:us-east-1",
+		"limit": 10
+	}`))
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+
+	if got, want := w.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d body=%s", got, want, w.Body.String())
+	}
+	var resp querycontract.ResponseEnvelope
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v, want nil", err)
+	}
+	data := resp.Data.(map[string]any)
+	candidate := data["candidates"].([]any)[0].(map[string]any)
+	if got, want := candidate["account_id"], "123456789012"; got != want {
+		t.Fatalf("candidate.account_id = %q, want %q", got, want)
+	}
+	if got, want := candidate["region"], "us-east-1"; got != want {
+		t.Fatalf("candidate.region = %q, want %q", got, want)
+	}
+}

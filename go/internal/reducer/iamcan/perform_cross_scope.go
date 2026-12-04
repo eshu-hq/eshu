@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 )
@@ -22,8 +24,9 @@ const (
 	crossScopeTargetResolved   = "resolved"
 	crossScopeTargetUnresolved = "unresolved"
 	crossScopeTargetNotReady   = "not_ready"
-	// crossScopeTargetScopeUnregistered is a not-ready target whose expected
-	// scope (derived from the ARN) is not registered at all yet.
+	// crossScopeTargetScopeUnregistered is a not-ready target when zero sibling
+	// AWS scopes (3-part regional or 4-part service-slice) are registered in the
+	// target region (or any region of the account for regionless S3) yet.
 	crossScopeTargetScopeUnregistered = "scope_unregistered"
 	crossScopeTargetAbandoned         = "abandoned"
 	crossScopeTargetGlobLocalOnly     = "glob_local_only"
@@ -53,7 +56,9 @@ type CrossScopeTargetRequest struct {
 // sampled BEFORE its facts were loaded so the load is pinned to the generation
 // the sample saw.
 type CrossScopeTargetScope struct {
-	// ScopeID is the aws:<account>:<region>:<service> collector scope.
+	// ScopeID is a candidate sibling AWS collector scope: either a 3-part
+	// regional scope (aws:<account>:<region>) or a 4-part service-slice scope
+	// (aws:<account>:<region>:<slice>).
 	ScopeID string
 	// ActiveGenerationID is the scope's active generation, or "" when none.
 	ActiveGenerationID string
@@ -77,22 +82,26 @@ type CrossScopeTargetSnapshot struct {
 	Resources map[string][]facts.Envelope
 }
 
-// CrossScopeTargetLoader resolves exact CAN_PERFORM target ARNs from the other
-// AWS service scopes of the same account (#6785). The awscloud collector emits
-// IAM principals and permissions into the IAM scope and every catalog target
-// into its own service scope, so without this port no production evaluation
-// resolves a target. An implementation must bound its reads by the request
-// (account, service/region, exact ARN) and must return an error, never an empty
-// snapshot, when it cannot answer.
+// CrossScopeTargetLoader resolves exact CAN_PERFORM target ARNs from sibling
+// AWS scopes of the same account (#6785, #12027). Depending on deployment
+// topology, AWS collector activations write resources into legacy per-service
+// scopes (aws:<account>:<region>:<service>), service-sliced activation scopes
+// (aws:<account>:<region>:<slice>), or 3-part single-activation regional scopes
+// (aws:<account>:<region>). An implementation must bound its reads by the
+// request (account, requested region or account-wide for regionless S3, and
+// exact ARN) and must return an error, never an empty snapshot, when it cannot
+// answer.
 type CrossScopeTargetLoader interface {
 	LoadCrossScopeTargets(ctx context.Context, request CrossScopeTargetRequest) (CrossScopeTargetSnapshot, error)
 }
 
 // IAMCanPerformTargetNotReadyFailureClass classifies a CAN_PERFORM intent
-// deferred because an exact target ARN sits in a sibling scope whose
-// CloudResource nodes have not committed, could still land in a sibling scope
-// that has never activated but is mid-ingestion, or names a scope that is not
-// registered at all yet (the iam scope was collected first). The handler
+// deferred because an exact target ARN sits in a sibling AWS scope (3-part
+// regional or 4-part service-slice) whose CloudResource nodes have not
+// committed, could still land in a sibling scope that has never activated but
+// is mid-ingestion, or has zero sibling AWS scopes registered in the target
+// region (or any region of the account for regionless S3) yet — the
+// scope_unregistered case when the IAM activation ran first. The handler
 // returns it only AFTER committing the edges it could resolve, so the class
 // governs when a late edge is added, never whether ready edges are written.
 // Enrolled in nonCountingReducerRetryFailureClasses, and bounded by the
@@ -133,19 +142,24 @@ type crossScopeTargetResult struct {
 }
 
 // resolveCrossScopeTargets runs the cross-scope lookup for the loaded
-// permission facts. It only classifies: the caller decides, through
-// crossscope.DecideWait, whether to commit, defer, or settle, and records
-// telemetry only on an evaluation that commits.
+// permission facts. Target ARNs already indexed in localByARN (the local
+// CloudResourceJoinIndex.ByARN map) are excluded before querying sibling scopes
+// so a scope that owns both IAM and the target service (such as a 3-part
+// regional scope or a multi-service slice) never self-defers (#12027). It only
+// classifies: the caller decides, through crossscope.DecideWait, whether to
+// commit, defer, or settle, and records telemetry only on an evaluation that
+// commits.
 func (h IAMCanPerformMaterializationHandler) resolveCrossScopeTargets(
 	ctx context.Context,
 	intent reducercontract.Intent,
+	localByARN map[string]string,
 	permissionEnvelopes []facts.Envelope,
 ) (crossScopeTargetResult, error) {
 	resolution := crossScopeTargetResult{outcomes: make(map[string]int)}
-	if h.CrossScopeTargets == nil {
+	if h.CrossScopeTargets == nil || len(permissionEnvelopes) == 0 {
 		return resolution, nil
 	}
-	requests, globs := iamCanPerformCrossScopeRequests(intent.ScopeID, permissionEnvelopes)
+	requests, globs := iamCanPerformCrossScopeRequests(intent.ScopeID, localByARN, permissionEnvelopes)
 	resolution.outcomes[crossScopeTargetGlobLocalOnly] = globs
 	for _, request := range requests {
 		decided, err := h.loadAndDecideCrossScopeTargets(ctx, request)
@@ -175,20 +189,21 @@ func (h IAMCanPerformMaterializationHandler) loadAndDecideCrossScopeTargets(
 }
 
 // iamCanPerformCrossScopeRequests collects, per account, the exact Allow
-// identity-policy resource ARNs that classify as a catalog target type. It also
-// counts catalog-service glob patterns, which stay local-only. Undecodable
-// permission facts are skipped here: the extractor quarantines them.
+// identity-policy resource ARNs that classify as a catalog target type and are
+// not already present in localByARN. It also counts catalog-service glob
+// patterns, which stay local-only. Undecodable permission facts are skipped
+// here: the extractor quarantines them.
 //
 // The lookup account comes from the intent scope, never the fact payload: a
 // permission whose payload account disagrees with its containing scope is
 // skipped, so a stray fact can never direct a lookup at another account (and
 // no cross-account edge can materialize from it). Other accounts are never
 // looked up.
-func iamCanPerformCrossScopeRequests(scopeID string, permissionEnvelopes []facts.Envelope) ([]CrossScopeTargetRequest, int) {
-	scopeAccount := ""
-	if parts := strings.Split(scopeID, ":"); len(parts) == 4 && parts[0] == "aws" {
-		scopeAccount = parts[1]
+func iamCanPerformCrossScopeRequests(scopeID string, localByARN map[string]string, permissionEnvelopes []facts.Envelope) ([]CrossScopeTargetRequest, int) {
+	if len(permissionEnvelopes) == 0 {
+		return nil, 0
 	}
+	scopeAccount, _, _, _ := parseAWSScopeID(scopeID)
 	byAccount := make(map[string]map[CrossScopeTarget]struct{})
 	globs := 0
 	for _, env := range permissionEnvelopes {
@@ -209,6 +224,9 @@ func iamCanPerformCrossScopeRequests(scopeID string, permissionEnvelopes []facts
 				globs++
 			}
 			if !ok {
+				continue
+			}
+			if _, local := localByARN[target.ARN]; local {
 				continue
 			}
 			if byAccount[permission.AccountID] == nil {
@@ -319,8 +337,9 @@ func decideCrossScopeTargets(targets []CrossScopeTarget, snapshot CrossScopeTarg
 			result.outcomes[crossScopeTargetNotReady]++
 			result.missing = append(result.missing, target.ARN)
 		case !registeredCandidateScope(target, snapshot.Scopes):
-			// The scope the ARN names is not registered at all yet, which is
-			// the adverse collection order: the iam scope ran first. Absence
+			// Zero sibling AWS scopes in the target region (or any region for
+			// regionless S3) are registered in ingestion_scopes yet, which is
+			// the adverse collection order: the IAM scope ran first. Absence
 			// is "not yet", never a verdict, until the bound expires.
 			result.outcomes[crossScopeTargetScopeUnregistered]++
 			result.missing = append(result.missing, target.ARN)
@@ -347,10 +366,15 @@ func pendingCandidateScope(target CrossScopeTarget, scopes []CrossScopeTargetSco
 	return false
 }
 
-// registeredCandidateScope reports whether the scope the target ARN names is
-// registered: aws:<account>:<region>:<service> for a regional ARN, and any
-// region's s3 scope of the account for an S3 bucket ARN, which names no region.
-// The loader already restricts candidates to the request's account.
+// registeredCandidateScope reports whether at least one sibling AWS scope in
+// ingestion_scopes could hold target: any 3-part regional
+// (aws:<account>:<region>) or 4-part service-slice
+// (aws:<account>:<region>:<slice>) scope matching the target's region, or any
+// region of the account for a regionless S3 bucket ARN. Because service-slice
+// slugs are decoupled from AWS service names (#12027), scope_unregistered fires
+// only when zero sibling scopes exist in ingestion_scopes for the target region
+// (or any region for S3). The loader already restricts candidates to the
+// request's account.
 func registeredCandidateScope(target CrossScopeTarget, scopes []CrossScopeTargetScope) bool {
 	for _, scope := range scopes {
 		if scopeCouldHoldTarget(scope.ScopeID, target) {
@@ -360,12 +384,66 @@ func registeredCandidateScope(target CrossScopeTarget, scopes []CrossScopeTarget
 	return false
 }
 
-// scopeCouldHoldTarget matches an aws:<account>:<region>:<service> scope id
-// against the target's service and, when the ARN names one, its region.
+// scopeCouldHoldTarget matches a 3-part aws:<account>:<region> or 4-part
+// aws:<account>:<region>:<slice> scope id against the target's region (or any
+// region for regionless S3 ARNs) without assuming the 4th segment equals a
+// single AWS service kind (#12027).
 func scopeCouldHoldTarget(scopeID string, target CrossScopeTarget) bool {
-	parts := strings.Split(scopeID, ":")
-	if len(parts) != 4 || parts[3] != target.ServiceKind {
+	_, region, _, ok := parseAWSScopeID(scopeID)
+	if !ok {
 		return false
 	}
-	return target.Region == "" || parts[2] == target.Region
+	return target.Region == "" || region == target.Region
+}
+
+// parseAWSScopeID splits a 3-part aws:<account>:<region> or 4-part
+// aws:<account>:<region>:<slice> scope id. Every present segment must be
+// non-empty; 2-part, 5+-part, and non-aws scope ids return ok=false.
+func parseAWSScopeID(scopeID string) (accountID, region, slice string, ok bool) {
+	parts := strings.Split(scopeID, ":")
+	if (len(parts) != 3 && len(parts) != 4) || parts[0] != "aws" || parts[1] == "" || parts[2] == "" {
+		return "", "", "", false
+	}
+	if len(parts) == 4 {
+		if parts[3] == "" {
+			return "", "", "", false
+		}
+		return parts[1], parts[2], parts[3], true
+	}
+	return parts[1], parts[2], "", true
+}
+
+// evaluateCrossScopeAndExtract builds the local CloudResource join index once,
+// resolves sibling-scope exact targets (excluding already-local ARNs), decides
+// wait status, and extracts CAN_PERFORM edges using that same join index so
+// local aws_resource envelopes are never decoded twice (#12027).
+func (h IAMCanPerformMaterializationHandler) evaluateCrossScopeAndExtract(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	existingWait crossscope.ReadinessWait,
+	waitFound bool,
+	resourceEnvelopes []facts.Envelope,
+	permissionEnvelopes []facts.Envelope,
+	permissionInputs []facts.Envelope,
+	resourcePolicyEnvelopes []facts.Envelope,
+) (crossScopeTargetResult, crossscope.WaitDecision, IAMCanPerformResult, time.Duration, error) {
+	indexStart := time.Now()
+	localIndex, resourceQuarantined, err := buildIAMCanPerformLocalIndex(resourceEnvelopes, permissionInputs, resourcePolicyEnvelopes)
+	if err != nil {
+		return crossScopeTargetResult{}, crossscope.WaitDecision{}, IAMCanPerformResult{}, 0, err
+	}
+	indexDuration := time.Since(indexStart)
+
+	crossScope, err := h.resolveCrossScopeTargets(ctx, intent, localIndex.ByARN, permissionEnvelopes)
+	if err != nil {
+		return crossScopeTargetResult{}, crossscope.WaitDecision{}, IAMCanPerformResult{}, 0, err
+	}
+	decision := crossscope.DecideWait(h.waitInput(intent, existingWait, waitFound, crossScope.missing))
+
+	extractStart := time.Now()
+	result, err := extractIAMCanPerformEdgesWithIndex(localIndex, resourceQuarantined, crossScope.resources, permissionInputs, resourcePolicyEnvelopes)
+	if err != nil {
+		return crossScopeTargetResult{}, crossscope.WaitDecision{}, IAMCanPerformResult{}, 0, err
+	}
+	return crossScope, decision, result, indexDuration + time.Since(extractStart), nil
 }

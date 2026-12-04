@@ -74,6 +74,18 @@ instead of dropping the target. The exception is a `vulnerability_intelligence`
 activation, where the coordinator also plans derived scopes from its
 configuration; see [Environment Collectors](../reference/environment-collectors.md).
 
+Each active claiming activation must own a distinct `host.scope.id`. The
+workflow coordinator fails closed at startup if two active claiming activations
+declare the same `host.scope.id` across any collector kind (derived-only
+activations that do not emit work on their host scope are exempt). For
+`aws:`-prefixed activations, `host.scope.id` must match either
+`aws:<12-digit-account>:<region>` or
+`aws:<12-digit-account>:<region>:<slice>` with `<slice>` matching `[a-z0-9-]+`;
+malformed values fail startup. Sibling AWS activations in the same account and
+region must declare distinct `<slice>` slugs and disjoint `allowed_services` so
+their generations do not supersede each other (see
+[AWS Collector Security And Config](../services/collector-aws-cloud-security.md)).
+
 ## Revocation Behavior
 
 Revocation must stop new work without requiring operators to delete package
