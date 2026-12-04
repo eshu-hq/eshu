@@ -418,6 +418,9 @@ constructor with `InstrumentedDB{Inner: db, StoreName: "my_store", ...}`.
 - `ErrProjectorClaimRejected` or `ErrReducerClaimRejected` in logs means a
   heartbeat or ack arrived after lease expiry; the original worker must stop and
   not retry the ack.
+- Projector Heartbeat, Ack and Fail match `lease_owner`, `attempt_count` and
+  the claimed `work_item_id` (#11185). An empty id is refused before any SQL,
+  and zero matched rows is `ErrProjectorClaimRejected`.
 - `graph_projection_phase_state` rows gate reducer edge domains. If missing
   for a scope generation, check `GraphProjectionPhaseRepairQueueStore` depth and
   projector logs for `publish_phases` stage errors.
