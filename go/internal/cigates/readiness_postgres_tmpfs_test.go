@@ -15,12 +15,12 @@ import (
 // space left on device) and fails every later proof in the leg (#11481).
 //
 // Measured on 2026-12-04 with the CI PostgreSQL 18.6 image and the default
-// max_wal_size of 1 GB: shard 2 peaks at 5,093 MiB used, during
-// TestRuntimeEnvironmentEvidenceHotDigestUsesArtifactIndexLive, whose
-// 1,000,199-row seed holds about 3.5 GiB of table and index data while the WAL
-// sits at its 1 GiB ceiling. The floor leaves about 1 GiB above that peak; the
-// workflow mounts more. Raise it, with a new measurement, when a proof's seed
-// grows.
+// max_wal_size of 1 GB: shard 2 peaks at 5,093 MiB used in total, during
+// TestRuntimeEnvironmentEvidenceHotDigestUsesArtifactIndexLive and its
+// 1,000,199-row seed. The split between table data, WAL, and the rest of the
+// cluster is not recorded here. The floor leaves about 1 GiB above that peak;
+// the workflow mounts more. Raise it, with a new measurement, when a proof's
+// seed grows.
 const readinessPostgresTmpfsFloorBytes = 6 << 30
 
 const readinessPostgresTmpfsMount = "--tmpfs /var/lib/postgresql:"

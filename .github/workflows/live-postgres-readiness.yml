@@ -163,9 +163,10 @@ jobs:
         ports:
           - 15432:5432
         # 8g, not 2g (#11481): shard 2's 1M-row runtime-environment seed
-        # peaks at 5,093 MiB used (about 3.5 GiB of data plus 1 GiB of WAL
-        # at the default max_wal_size), measured on 2026-12-04 with this
-        # image; a full tmpfs stops the server mid-leg. tmpfs takes runner
+        # peaks at 5,093 MiB used in total, measured on 2026-12-04 with this
+        # image at the default max_wal_size (the split between table data,
+        # WAL, and the rest of the cluster is not recorded here); a full
+        # tmpfs stops the server mid-leg. tmpfs takes runner
         # memory only as it fills, and the peak leaves the rest of the
         # 16 GB runner to Neo4j and the Go linker. The cigates readiness
         # test holds a 6g floor.
