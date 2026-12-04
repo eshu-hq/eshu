@@ -126,6 +126,10 @@ the `static-mirror` job of `live-backend-tests.yml`, owned by the
 ledger (`specs/live-tests.v1.yaml`, `specs/live-tests.d/**`), the generator,
 its `scripts/lib` modules, the generated files or the drift script selects it.
 
+The same job runs the hermetic checkout wiring tests with
+`python3 scripts/test-live-postgres-readiness-shards.py -k WorkflowWiringTest`,
+so a wrong `fetch-depth` fails on the pull request.
+
 To fix a failure, run `python3 scripts/generate-live-postgres-readiness.py`
 and commit every generated file it writes, new files included. A
 `postgres_ci ledger files differ` failure means a ledger row sends a test file

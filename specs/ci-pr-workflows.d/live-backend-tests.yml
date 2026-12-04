@@ -39,6 +39,23 @@ workflows:
   - scripts/lib/live_postgres_readiness_results.py
   - scripts/lib/live_postgres_readiness_env.sh
   - .github/workflows/live-postgres-readiness.yml
+  - scripts/lib/live_postgres_readiness_weights_delta_cases.py
+  - scripts/test-live-postgres-readiness-shards.py
+  - scripts/lib/live_postgres_readiness_balance_cases.py
+  - scripts/lib/live_postgres_readiness_refresh_v2.py
+  - scripts/lib/live_postgres_readiness_refresh_v2_pool.py
+  - scripts/lib/live_postgres_readiness_refresh_v2_provenance.py
+  - scripts/lib/live_postgres_readiness_reports.py
+  - scripts/lib/live_postgres_readiness_row_clock_cases.py
+  - scripts/lib/live_postgres_readiness_row_split.py
+  - scripts/lib/live_postgres_readiness_shards.py
+  - scripts/lib/live_postgres_readiness_v2.py
+  - scripts/lib/live_postgres_readiness_v2_cases.py
+  - scripts/lib/live_postgres_readiness_v2_planner.py
+  - scripts/lib/live_postgres_readiness_weights.py
+  - scripts/lib/live_postgres_readiness_weights_budget_cases.py
+  - scripts/lib/live_postgres_readiness_weights_delta.py
+  - scripts/lib/live_postgres_readiness_weights_refresh.py
   - scripts/lib/verify-live-tests-ledger.py
   - scripts/lib/nornic_cli_activation_guard.py
   - scripts/test-nornic-ledger-guard-boundary.py

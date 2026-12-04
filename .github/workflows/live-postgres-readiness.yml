@@ -52,10 +52,11 @@ jobs:
       # Output only, no gate: the hardware a slow run drew (#9582).
       - name: Record hermetic runner CPU
         run: lscpu | head -20 || true; nproc
-      # fetch-depth 2 keeps the merge ref's first parent, the base the shard
-      # planner's per-change weights gate measures against (#10171). A manual
-      # dispatch of a branch has no such parent, so it needs full history to
-      # reach the merge base with origin/main.
+      # The shard planner's per-change weights gate (#10171) measures this
+      # workflow's runs from the merge base with origin/main; no run here has a
+      # merge ref parent. A scheduled run on main keeps depth 2, where that base
+      # is HEAD itself (#12092). A dispatch of a branch needs full history to
+      # find origin/main and the common ancestor.
       - name: Check out code
         uses: actions/checkout@v5
         with:
