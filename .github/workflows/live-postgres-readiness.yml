@@ -53,12 +53,14 @@ jobs:
       - name: Record hermetic runner CPU
         run: lscpu | head -20 || true; nproc
       # fetch-depth 2 keeps the merge ref's first parent, the base the shard
-      # planner's per-change weights gate measures against (#10171).
+      # planner's per-change weights gate measures against (#10171). A manual
+      # dispatch of a branch has no such parent, so it needs full history to
+      # reach the merge base with origin/main.
       - name: Check out code
         uses: actions/checkout@v5
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '2' }}
 
       - name: Install ripgrep for readiness self-test checks
         run: scripts/ci/install-apt-packages.sh ripgrep
