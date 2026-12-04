@@ -62,6 +62,8 @@ func newTargetedTwoPassDB() *twoPassDB {
 			return &queueFakeRows{rows: rows}, true
 		case query == targeted.CatalogBaselineQuery:
 			return &queueFakeRows{rows: [][]any{{true, false}}}, true
+		case query == backfill.RelationshipReferenceCandidateKeysReadySQL:
+			return &queueFakeRows{rows: [][]any{{false}}}, true
 		case query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery:
 			rows := make([][]any, 0, twoPassPartitions)
 			for i := 0; i < twoPassPartitions; i++ {

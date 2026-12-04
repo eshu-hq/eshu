@@ -230,16 +230,25 @@ func loadSecurityAlertFactsByIDs(
 	queryer db.Queryer,
 	ids []string,
 ) ([]facts.Envelope, error) {
+	return loadFactEnvelopesByIDs(ctx, queryer, ids, "security alert")
+}
+
+func loadFactEnvelopesByIDs(
+	ctx context.Context,
+	queryer db.Queryer,
+	ids []string,
+	label string,
+) ([]facts.Envelope, error) {
 	rows, err := queryer.QueryContext(ctx, loadSecurityAlertFactsByIDsSQL, array.StringArray(ids))
 	if err != nil {
-		return nil, fmt.Errorf("load missing security alert facts by id: %w", err)
+		return nil, fmt.Errorf("load missing %s facts by id: %w", label, err)
 	}
 	defer func() { _ = rows.Close() }()
 	page := make([]facts.Envelope, 0, len(ids))
 	for rows.Next() {
 		envelope, err := backfill.ScanFactEnvelope(rows)
 		if err != nil {
-			return nil, fmt.Errorf("scan missing security alert fact: %w", err)
+			return nil, fmt.Errorf("scan missing %s fact: %w", label, err)
 		}
 		page = append(page, envelope)
 	}

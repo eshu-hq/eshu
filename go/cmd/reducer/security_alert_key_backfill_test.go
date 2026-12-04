@@ -255,6 +255,7 @@ func TestStartGeneralMaintenanceLoopsSkipsSecurityAlertKeyBackfillWhenMaintenanc
 		context.Background(),
 		false,
 		securityAlertKeyBackfillConfig{Enabled: true, FastPollInterval: time.Second, IdlePollInterval: time.Minute, BatchesPerPass: 25, PageSize: 500},
+		relationshipReferenceKeyBackfillConfig{Enabled: true, FastPollInterval: time.Second, IdlePollInterval: time.Minute, BatchesPerPass: 25, PageSize: 500},
 		nil,
 		"",
 		nil,

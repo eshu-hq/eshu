@@ -18,6 +18,10 @@ TABLE = {
             "TestPackageManifestBackfillOnlyOneCandidateOwnsPass",
             "TestPackageManifestBackfillDoesNotStarveSingleConnectionPool",
         ),
+        "go/cmd/reducer/relationship_reference_key_backfill_live_test.go": (
+            "TestRelationshipReferenceKeyBackfillLeadershipContentionAndDrainLive",
+            "TestStartGeneralMaintenanceLoopsRunsRelationshipReferenceKeyBackfillLive",
+        ),
         "go/cmd/reducer/security_alert_key_backfill_live_test.go": (
             "TestSecurityAlertKeyBackfillLeadershipContentionAndDrainLive",
             "TestStartGeneralMaintenanceLoopsRunsSecurityAlertKeyBackfillLive",

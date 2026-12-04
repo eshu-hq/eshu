@@ -5,7 +5,9 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"reflect"
 	"regexp"
 	"strings"
 
@@ -25,12 +27,10 @@ const relationshipReferenceCandidateKeyBatchSize = 500
 const columnsPerRelationshipReferenceCandidateKeyRow = 17
 
 // relationshipReferenceCandidateKeysVersion is the sidecar row contract the
-// keyed deferred-load arms trust per row (issue #10875). Version 0 rows
-// predate the family/marker columns and keep the legacy text-search arms;
-// version 1 rows carry every column below derived from the fact's own
-// envelope alone (#10861 D2), so the reader recomposes the family predicate
-// from these columns without detoasting the fact payload.
-const relationshipReferenceCandidateKeysVersion = 1
+// keyed readers trust per row (#10875, #12019). v0 predates marker columns;
+// v1 predates map-key and typed-bucket scanning; v2 carries the full scanner
+// required by keyed um_* cutover while staying compatible with >= 1 readers.
+const relationshipReferenceCandidateKeysVersion = 2
 
 type relationshipReferenceCandidateKeyRow struct {
 	FactID                  string
@@ -68,7 +68,7 @@ func relationshipReferenceCandidateKeyRows(envelopes []facts.Envelope) []relatio
 	return rows
 }
 
-// deriveRelationshipReferenceCandidateKeyRow derives one version-1 sidecar
+// deriveRelationshipReferenceCandidateKeyRow derives one version-2 sidecar
 // row from a single fact envelope. It reports ok=false for tombstones and
 // ineligible kinds (no row, legacy behavior), and returns the MarshalPayload
 // error instead of silently skipping: the fact insert marshals the same
@@ -177,21 +177,85 @@ func relationshipReferenceFluxGitNonEmpty(payload map[string]any) bool {
 	if !ok {
 		return false
 	}
-	repos, ok := parsed["flux_git_repositories"].([]any)
-	return ok && len(repos) > 0
+	raw, ok := parsed["flux_git_repositories"]
+	if !ok || raw == nil {
+		return false
+	}
+	switch repos := raw.(type) {
+	case []any:
+		return len(repos) > 0
+	case []map[string]any:
+		return len(repos) > 0
+	default:
+		rv := reflect.ValueOf(raw)
+		return rv.Kind() == reflect.Slice && rv.Len() > 0
+	}
+}
+
+func isNonEmptyObjectSlice(value any) bool {
+	if value == nil {
+		return false
+	}
+	switch items := value.(type) {
+	case []any:
+		if len(items) == 0 {
+			return false
+		}
+		switch items[0].(type) {
+		case map[string]any, map[string]string:
+			return true
+		default:
+			rv := reflect.ValueOf(items[0])
+			for rv.IsValid() && (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface) {
+				rv = rv.Elem()
+			}
+			return rv.IsValid() && (rv.Kind() == reflect.Map || rv.Kind() == reflect.Struct)
+		}
+	case []map[string]any:
+		return len(items) > 0
+	case []map[string]string:
+		return len(items) > 0
+	default:
+		rv := reflect.ValueOf(value)
+		if !rv.IsValid() || (rv.Kind() != reflect.Slice && rv.Kind() != reflect.Array) || rv.Len() == 0 {
+			return false
+		}
+		first := rv.Index(0)
+		for first.IsValid() && (first.Kind() == reflect.Pointer || first.Kind() == reflect.Interface) {
+			first = first.Elem()
+		}
+		return first.IsValid() && (first.Kind() == reflect.Map || first.Kind() == reflect.Struct)
+	}
 }
 
 // scanRelationshipReferenceMarkers walks the fact's own payload once and
 // sets the five unconditional-marker bits to the semantic equivalent of the
-// jsonb-print substrings the $1 LIKE arm matches: any string value
+// jsonb-print substrings the $1 LIKE arm matches: any string value or map key
 // containing the marker text, or the key-shaped equivalent (a
 // case-insensitive artifact_type key with value 'argocd', a non-empty
-// object-first array under the bucket keys). The key form and the substring
-// form are ORed so the bit is a superset of the legacy marker match:
-// over-selection is safe (the in-memory matcher re-resolves), under-selection
-// would drop evidence.
+// object-first array under the bucket keys). Handles both JSONB-decoded shapes
+// ([]any, map[string]any) and in-memory typed shapes ([]string,
+// map[string]string, []map[string]any) so live ingest writes match
+// lower(payload::text) LIKE ANY(...) prior to JSONB round-trip.
 func scanRelationshipReferenceMarkers(payload map[string]any, row *relationshipReferenceCandidateKeyRow) {
-	var walk func(value any)
+	checkString := func(s string) {
+		lowered := strings.ToLower(s)
+		if strings.Contains(lowered, "kind: application") {
+			row.UMKindApplication = true
+		}
+		if strings.Contains(lowered, `"artifact_type": "argocd"`) {
+			row.UMArtifactArgoCD = true
+		}
+		if strings.Contains(lowered, `"argocd_applications": [{`) {
+			row.UMArgoCDApplications = true
+		}
+		if strings.Contains(lowered, `"argocd_applicationsets": [{`) {
+			row.UMArgoCDApplicationsets = true
+		}
+		if strings.Contains(lowered, `"flux_git_repositories": [{`) {
+			row.UMFluxGitRepositories = true
+		}
+	}
 	walkValue := func(key string, value any) {
 		switch key {
 		case "artifact_type":
@@ -199,47 +263,57 @@ func scanRelationshipReferenceMarkers(payload map[string]any, row *relationshipR
 				row.UMArtifactArgoCD = true
 			}
 		case "argocd_applications", "argocd_applicationsets", "flux_git_repositories":
-			if items, ok := value.([]any); ok && len(items) > 0 {
-				if _, ok := items[0].(map[string]any); ok {
-					switch key {
-					case "argocd_applications":
-						row.UMArgoCDApplications = true
-					case "argocd_applicationsets":
-						row.UMArgoCDApplicationsets = true
-					default:
-						row.UMFluxGitRepositories = true
-					}
+			if isNonEmptyObjectSlice(value) {
+				switch key {
+				case "argocd_applications":
+					row.UMArgoCDApplications = true
+				case "argocd_applicationsets":
+					row.UMArgoCDApplicationsets = true
+				default:
+					row.UMFluxGitRepositories = true
 				}
 			}
 		}
 	}
+	var walk func(value any)
 	walk = func(value any) {
 		switch typed := value.(type) {
 		case map[string]any:
 			for key, item := range typed {
+				checkString(key)
 				walkValue(strings.ToLower(key), item)
 				walk(item)
+			}
+		case map[string]string:
+			for key, item := range typed {
+				checkString(key)
+				walkValue(strings.ToLower(key), item)
+				checkString(item)
 			}
 		case []any:
 			for _, item := range typed {
 				walk(item)
 			}
+		case []string:
+			for _, item := range typed {
+				checkString(item)
+			}
+		case []map[string]any:
+			for _, item := range typed {
+				walk(item)
+			}
+		case []map[string]string:
+			for _, item := range typed {
+				walk(item)
+			}
 		case string:
-			lowered := strings.ToLower(typed)
-			if strings.Contains(lowered, "kind: application") {
-				row.UMKindApplication = true
-			}
-			if strings.Contains(lowered, `"artifact_type": "argocd"`) {
-				row.UMArtifactArgoCD = true
-			}
-			if strings.Contains(lowered, `"argocd_applications": [{`) {
-				row.UMArgoCDApplications = true
-			}
-			if strings.Contains(lowered, `"argocd_applicationsets": [{`) {
-				row.UMArgoCDApplicationsets = true
-			}
-			if strings.Contains(lowered, `"flux_git_repositories": [{`) {
-				row.UMFluxGitRepositories = true
+			checkString(typed)
+		case json.RawMessage:
+			var decoded any
+			if err := json.Unmarshal(typed, &decoded); err == nil {
+				walk(decoded)
+			} else {
+				checkString(string(typed))
 			}
 		}
 	}

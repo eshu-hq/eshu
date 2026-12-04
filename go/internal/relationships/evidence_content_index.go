@@ -19,6 +19,9 @@ type indexedEvidenceFile struct {
 func buildEvidenceContentIndex(envelopes []facts.Envelope) evidenceContentIndex {
 	index := make(evidenceContentIndex)
 	for _, envelope := range envelopes {
+		if envelope.IsTombstone {
+			continue
+		}
 		repoID, filePath, content := envelopeContentIdentity(envelope)
 		if repoID == "" || filePath == "" || strings.TrimSpace(content) == "" {
 			continue

@@ -217,6 +217,7 @@ FROM fact_records AS fact
 WHERE fact.scope_id = $1
   AND fact.generation_id = $2
   AND fact.fact_kind IN ('content', 'file', 'gcp_cloud_relationship')
+  AND fact.is_tombstone = FALSE
   AND NOT EXISTS (
     SELECT 1 FROM relationship_reference_candidate_keys AS ref
     WHERE ref.fact_id = fact.fact_id

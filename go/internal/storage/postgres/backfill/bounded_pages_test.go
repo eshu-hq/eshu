@@ -131,6 +131,9 @@ func (p *fakePageConnProvider) QueryContext(
 	if query == DeferredRelationshipKeyFallbackProbeSQL {
 		return &queueFakeRows{rows: [][]any{{int64(0)}}}, nil
 	}
+	if query == RelationshipReferenceCandidateKeysReadySQL {
+		return &queueFakeRows{rows: [][]any{{false}}}, nil
+	}
 	return nil, errors.New("fakePageConnProvider answers only the fallback probe")
 }
 
