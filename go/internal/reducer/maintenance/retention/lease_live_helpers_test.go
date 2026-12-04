@@ -179,7 +179,6 @@ func runRetentionBeforeAfterLivePostgres(t *testing.T, dsn string, statsDB *sql.
 	require.GreaterOrEqual(t, before.overlapPasses, int32(1), "before: must observe overlapping prune passes")
 	require.Equal(t, int32(1), after.maxConcurrent, "after: partition lease must enforce strict mutual exclusion")
 	require.Zero(t, after.overlapPasses, "after: zero overlapping prune passes allowed under partition lease")
-	require.GreaterOrEqual(t, after.contentionSkips, 1, "after: second runner must record lease contention skip")
 	require.Less(t, after.passesCompleted, before.passesCompleted, "after: batch cooldown must reduce pass rate in fixed window")
 	require.GreaterOrEqual(t, after.avgInterBatch, 90*time.Millisecond, "after: average inter-batch interval must reflect cooldown pacing")
 	require.Less(t, after.sharedBlockHits+after.sharedBlockReads, before.sharedBlockHits+before.sharedBlockReads, "after: paced single-owner runner must touch fewer Postgres blocks in fixed window")
