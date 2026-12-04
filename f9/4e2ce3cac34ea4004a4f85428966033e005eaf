@@ -1,0 +1,21 @@
+go/internal/storage/postgres/generation_retention_migrated_schema_live_test.go
+  s_5717a5ad6e40bf::t_b508941fdf3303 200-201
+go/internal/storage/postgres/generation_retention_probe_exact_live_test.go
+  s_5717a5ad6e40bf::t_949dd5a85ad2e4 56-60,81-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f94e2ce3cac34ea4004a4f85428966033e005eaf",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
