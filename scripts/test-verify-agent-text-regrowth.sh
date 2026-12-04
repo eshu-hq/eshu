@@ -109,6 +109,22 @@ printf 'scratch\n' >"${staged_dir}/go/internal/thing/AGENTS.md"
 git -C "${staged_dir}" add go/internal/thing/AGENTS.md
 expect_red "staged scoped AGENTS.md" "${staged_dir}" "go/internal/thing/AGENTS.md"
 
+# A host without ripgrep must fail closed, not report a clean tree. The PATH
+# holds only the tools the verifier needs besides rg.
+norg_bin="${tmp_root}/norg-bin"
+mkdir -p "${norg_bin}"
+for tool in git sed dirname cat; do
+  ln -s "$(command -v "${tool}")" "${norg_bin}/${tool}"
+done
+norg_dir="$(new_repo norg)"
+norg_rc=0
+norg_err="$(cd "${norg_dir}" && PATH="${norg_bin}" "$(command -v bash)" "${verifier}" 2>&1 >/dev/null)" || norg_rc=$?
+if [ "${norg_rc}" -eq 2 ] && [[ "${norg_err}" == *"ripgrep (rg) is required"* ]]; then
+  pass "missing ripgrep fails closed (exit 2)"
+else
+  fail "missing ripgrep exited ${norg_rc}, want 2 with the rg message: ${norg_err}"
+fi
+
 if [ "${failures}" -ne 0 ]; then
   printf 'verify-agent-text-regrowth tests: %d failure(s)\n' "${failures}" >&2
   exit 1

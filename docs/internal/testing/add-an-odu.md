@@ -12,7 +12,7 @@ landing: false
 An Odù is a conformance case: a set of `facts.Envelope` inputs, either from a
 recorded cassette or a synthetic generator. You never hand-write what an Odù
 should prove — expectations derive from the fact-kind registry and the B-12
-snapshot. This mirrors the parser package's "add a language" checklist.
+snapshot.
 
 ## 1. Declare the input
 
@@ -114,8 +114,7 @@ never lower the worker count to make it pass.
 ## 7. Document what changed
 
 If your Odù introduces a new fact kind or graph surface, document it in the
-same change: the fact-kind registry entry and the relevant package README,
-the same way the parser model documents a new language.
+same change: the fact-kind registry entry and the relevant package README.
 
 ## Verify
 
@@ -124,6 +123,4 @@ cd go && go test ./internal/ifa/... -count=1
 make prove
 ```
 
-See [Run the proof suite](run-the-proof-suite.md) for what each step checks,
-and the full checklist in `go/internal/ifa/README.md` for edge cases this
-guide compresses.
+See [Run the proof suite](run-the-proof-suite.md) for what each step checks.

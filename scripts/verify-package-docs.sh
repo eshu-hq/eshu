@@ -132,7 +132,7 @@ staged_rename_dest() {
         # a DIFFERENT destination than dir's own direct children. Sweeping
         # them in here makes every multi-destination tree move fail the
         # single-destination check below even when each destination has its
-        # own full doc trio; the subpackage's own package_dirs entry follows
+        # own full doc pair; the subpackage's own package_dirs entry follows
         # its own rename independently.
         case "${g#"${dir}"/}" in
           */*) ;;
