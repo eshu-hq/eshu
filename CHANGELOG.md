@@ -33,6 +33,7 @@ recent shipped work grouped by feature area.
   wraps `pgconn.ErrConnClosed` (`cause=conn closed`) logs at ERROR, as pgx's
   closed-connection errors do. Only the log record changes: `failure_class`, the
   client text, and the API's 401 or 503 answer are as before.
+
 ### Projector claim fence: refinalize roles need one more grant
 
 - **A host must grant `SELECT (attempt_count)` on `fact_work_items` to its
