@@ -26,6 +26,8 @@ const (
 	golangciPath = "go/.golangci.yml"
 	// proofPackage opens real databases for tests; no binary may link it.
 	proofPackage = "go/internal/testutil/postgresproof"
+	// lockstepManifestPath lists the docs files whose edits still run Go tests.
+	lockstepManifestPath = "specs/ci-docs-lockstep-paths.txt"
 )
 
 // hit is one import: which package imports what, in production code ("prod"),
@@ -212,6 +214,26 @@ func TestDocumentedRulesStayDocumented(t *testing.T) {
 		t.Fatal("ledger holds no documented rows")
 	}
 	report(t, staleCitations(repoRoot, parsed.documented))
+}
+
+// TestDocumentedMarkdownIsLockstep keeps the check above running on a pull
+// request that edits only a cited Markdown file. CI skips the Go tests for
+// docs-only changes unless the file is in the lockstep manifest, and the
+// manifest's scanner cannot see a path that comes from the ledger.
+func TestDocumentedMarkdownIsLockstep(t *testing.T) {
+	t.Parallel()
+	_, parsed := loadLedger(t)
+	listed := map[string]bool{}
+	for _, line := range strings.Split(string(readRepoFile(t, lockstepManifestPath)), "\n") {
+		if line != "" && !strings.HasPrefix(line, "#") {
+			listed[line] = true
+		}
+	}
+	for _, c := range parsed.documented {
+		if strings.HasSuffix(c.path, ".md") && !listed[c.path] {
+			t.Errorf("rule %s cites %s, which %s does not list", c.id, c.path, lockstepManifestPath)
+		}
+	}
 }
 
 func TestGoneRulesStayGone(t *testing.T) {

@@ -56,6 +56,63 @@ func TestAgentsInvariantsLedgerGateIsPathSelected(t *testing.T) {
 	}
 }
 
+// TestDocumentedMarkdownRunsTheInvariants covers a pull request that edits only
+// a Markdown file the ledger cites with documented:. Its Go test must run:
+// the plan must select the enforcement gate (so verify-contracts is planned
+// and its invariants step's gate condition holds), and the lockstep filter
+// must match the file (so test.yml does not skip the job as docs-only).
+func TestDocumentedMarkdownRunsTheInvariants(t *testing.T) {
+	t.Parallel()
+	reg, err := cigates.Load("../../../specs/ci-gates.v1.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("../../../.github/workflows/test.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps, err := cigates.DornyFilterStepsResolved("../../..", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lockstep, ok := cigates.DornyFilterStepWithKey(steps, "lockstep")
+	if !ok {
+		t.Fatal("test.yml has no lockstep filter")
+	}
+	ledger, err := os.ReadFile("../../../specs/agents-invariant-audit/ledger.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cited := map[string]bool{}
+	for _, line := range strings.Split(string(ledger), "\n") {
+		cols := strings.Split(line, "\t")
+		if len(cols) < 9 {
+			continue
+		}
+		if rest, ok := strings.CutPrefix(cols[8], "documented:"); ok {
+			if path, _, _ := strings.Cut(rest, ":"); strings.HasSuffix(path, ".md") {
+				cited[path] = true
+			}
+		}
+	}
+	if len(cited) == 0 {
+		t.Fatal("ledger cites no Markdown file")
+	}
+	jobs := map[string][]string{"test.yml": {"verify-contracts"}}
+	for path := range cited {
+		ids, err := cigates.SelectPRGateIDs(reg, nil, []string{path}, false, "full", jobs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(ids, enforceGate) {
+			t.Errorf("%s alone does not select %s", path, enforceGate)
+		}
+		if !cigates.DornySomeMatch(lockstep.Filters["lockstep"], []string{path}) {
+			t.Errorf("%s alone does not match the test.yml lockstep filter", path)
+		}
+	}
+}
+
 // The planner's two other modes bound the promise above: a truncated file
 // listing selects every gate, so check mode can run on a large unrelated pull
 // request, and a smoke plan keeps only fast tiers, so it never runs check mode.

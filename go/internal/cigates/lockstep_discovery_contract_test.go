@@ -4,8 +4,10 @@
 package cigates
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -33,6 +35,31 @@ func dsRepoScan(t *testing.T) (string, map[string]bool, map[string]bool, []strin
 		t.Fatal(dsRepoScanErr)
 	}
 	return dsRepoScanRoot, dsRepoScanRead, dsRepoScanProbe, dsRepoScanUnresolved
+}
+
+// ledgerDocumentedPaths returns the files the agents-invariant ledger cites
+// with documented:. go/internal/invariants reads each one and asserts its
+// phrase is still there, but the path comes from the ledger's rows, which no
+// static rule here can follow. invariants.TestDocumentedMarkdownIsLockstep
+// pins the other direction: every cited Markdown file is in the manifest.
+func ledgerDocumentedPaths(t *testing.T, root string) []string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, "specs", "agents-invariant-audit", "ledger.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, line := range strings.Split(string(data), "\n") {
+		cols := strings.Split(line, "\t")
+		if len(cols) < 9 {
+			continue
+		}
+		if rest, ok := strings.CutPrefix(cols[8], "documented:"); ok {
+			path, _, _ := strings.Cut(rest, ":")
+			paths = append(paths, path)
+		}
+	}
+	return paths
 }
 
 // TestDocsTestInputsStayCode is the durable guard behind the P2 on #9215: a
@@ -86,6 +113,9 @@ func TestLockstepEntriesStayRead(t *testing.T) {
 		observed[rel] = true
 	}
 	for rel := range probe {
+		observed[rel] = true
+	}
+	for _, rel := range ledgerDocumentedPaths(t, root) {
 		observed[rel] = true
 	}
 	for _, p := range manifest {
