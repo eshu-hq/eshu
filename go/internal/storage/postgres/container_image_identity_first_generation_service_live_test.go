@@ -219,7 +219,13 @@ WHERE stage = 'reducer' AND scope_id = $1 AND generation_id = $2 AND domain = 'c
 
 // TestContainerImageIdentityFirstGenerationSupersededWhileNullLive proves a
 // real projector claim can retire pending first-generation work before any
-// generation activates, while its reducer retry is still deferred.
+// generation activates, while its reducer retry is still deferred. Once the
+// older generation is superseded and active_generation_id is still NULL, the
+// reducer claim-time fence (#11703) refuses to hand the deferred retry out,
+// and only the periodic SupersedeStaleReducerGenerations sweep terminalizes
+// it, with no writer call, no dead letter, and its attempt count unchanged.
+// The handler itself still classifies the original intent as superseded, so
+// a leaked intent would also be refused before any canonical write.
 func TestContainerImageIdentityFirstGenerationSupersededWhileNullLive(t *testing.T) {
 	if dsn := strings.TrimSpace(os.Getenv("ESHU_CONTAINER_IMAGE_IDENTITY_EPOCH_PROOF_DSN")); dsn != "" {
 		if os.Getenv("ESHU_CONTAINER_IMAGE_IDENTITY_EPOCH_PROOF_DISPOSABLE") != "1" {
@@ -289,28 +295,51 @@ func TestContainerImageIdentityFirstGenerationSupersededWhileNullLive(t *testing
 	}
 	logFirstGenerationBarrierSnapshot(t, ctx, db, scopeID, olderGen, intent.IntentID, "after_legitimate_supersession")
 	now = now.Add(time.Minute)
-	replay, claimed, err := queue.Claim(ctx)
-	if err != nil || !claimed {
-		t.Fatalf("claim older reducer retry = (%v, %v)", claimed, err)
+	// #11703: the claim fences the retry of a superseded generation while
+	// the scope has no active generation, so the row is not handed out.
+	if _, claimed, err := queue.Claim(ctx); err != nil || claimed {
+		t.Fatalf("claim older reducer retry = (%v, %v), want fenced (false, nil)", claimed, err)
 	}
-	result, replayErr := handler.Handle(ctx, replay)
+	if status, class, attempts := firstGenerationBarrierOutcome(t, ctx, db, intent.IntentID); status != "retrying" ||
+		class != reducercontract.GenerationActivationNotReadyFailureClass || attempts != 1 {
+		t.Fatalf("fenced older reducer retry = (%s, %s, %d), want retrying/%s/1",
+			status, class, attempts, reducercontract.GenerationActivationNotReadyFailureClass)
+	}
+	// The handler still refuses the original intent on its own. The test
+	// holds no lease on the row, so the result is not Acked.
+	result, replayErr := handler.Handle(ctx, intent)
 	if replayErr != nil || result.Status != reducercontract.ResultStatusSuperseded || result.CanonicalWrites != 0 || *writes != 0 {
-		t.Fatalf("superseded retry = (%+v, %v, %d writer calls), want superseded/zero", result, replayErr, *writes)
+		t.Fatalf("superseded handler result = (%+v, %v, %d writer calls), want superseded/zero", result, replayErr, *writes)
 	}
-	if err := queue.Ack(ctx, replay, result); err != nil {
-		t.Fatalf("Ack superseded reducer intent: %v", err)
+	swept, err := queue.SupersedeStaleReducerGenerations(ctx, 0)
+	if err != nil || swept != 1 {
+		t.Fatalf("stale reducer sweep = (%d, %v), want one superseded row", swept, err)
 	}
-	if status, _, attempts := firstGenerationBarrierOutcome(t, ctx, db, intent.IntentID); status != "succeeded" || attempts != 1 {
-		t.Fatalf("terminal older reducer intent = (%s, %d), want succeeded/1", status, attempts)
+	if status, class, attempts := firstGenerationBarrierOutcome(t, ctx, db, intent.IntentID); status != "superseded" ||
+		class != "reducer_superseded_by_newer_active_generation" || attempts != 1 {
+		t.Fatalf("terminal older reducer intent = (%s, %s, %d), want superseded/reducer_superseded_by_newer_active_generation/1",
+			status, class, attempts)
+	}
+	var leaseOwner sql.NullString
+	var claimUntil sql.NullTime
+	if err := db.QueryRowContext(ctx, `SELECT lease_owner, claim_until FROM fact_work_items WHERE work_item_id = $1`,
+		intent.IntentID).Scan(&leaseOwner, &claimUntil); err != nil || leaseOwner.Valid || claimUntil.Valid {
+		t.Fatalf("terminal older reducer lease = (%v, %v, %v), want SQL NULL owner and claim_until", leaseOwner, claimUntil, err)
+	}
+	if swept, err := queue.SupersedeStaleReducerGenerations(ctx, 0); err != nil || swept != 0 {
+		t.Fatalf("second stale reducer sweep = (%d, %v), want zero", swept, err)
 	}
 	assertNoFirstGenerationReducerDeadLetters(t, ctx, db, scopeID)
 	now = now.Add(time.Minute)
 	if _, claimed, err := queue.Claim(ctx); err != nil || claimed {
-		t.Fatalf("claim after superseded Ack = (%v, %v), want no work", claimed, err)
+		t.Fatalf("claim after stale sweep = (%v, %v), want no work", claimed, err)
 	}
 	var active sql.NullString
 	if err := db.QueryRowContext(ctx, `SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = $1`, scopeID).Scan(&active); err != nil || active.Valid {
 		t.Fatalf("active generation after projector Claim = (%v, %v), want SQL NULL", active, err)
+	}
+	if *writes != 0 {
+		t.Fatalf("writer calls after stale sweep = %d, want zero", *writes)
 	}
 }
 
