@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -287,35 +286,19 @@ func (f RetirementFencer) writeMarkers(
 }
 
 // insertRetirementMarker opens one pending/fenced tombstone row inside the
-// fence transaction. It shares the insert statement with InsertPending,
-// so the fence marker and the operator tombstone can never drift apart. A
-// repeated idempotency key returns the existing open row.
+// fence transaction. It shares markRetirement with InsertPending, so the
+// fence marker and the operator tombstone can never drift apart. A repeated
+// idempotency key returns the existing open row. The fence transaction is
+// READ COMMITTED (SQLDB.Begin passes no options), which the follow-up
+// open-row read relies on; it holds the per-repository advisory keys, the
+// scope row locks, and fact_work_items in EXCLUSIVE mode here, and takes no
+// lock on the tombstone row.
 func insertRetirementMarker(
 	ctx context.Context,
 	tx db.Transaction,
 	req RetirementRequest,
 ) (RetirementRecord, error) {
-	rows, err := tx.QueryContext(ctx, retirementInsertPendingSQL,
-		req.RetirementID, req.RepoID, req.ScopeID, req.ReasonCode,
-		req.ReasonHash, req.ActorClass, req.ActorIDHash, req.IdempotencyKeyHash)
-	if err != nil {
-		if strings.Contains(err.Error(), "repository_retirements_open_repo_idx") {
-			return RetirementRecord{}, fmt.Errorf("retirement insert %s: %w", req.RepoID, ErrRetirementAlreadyOpen)
-		}
-		return RetirementRecord{}, fmt.Errorf("retirement insert: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return RetirementRecord{}, fmt.Errorf("retirement insert: %w", err)
-		}
-		return RetirementRecord{}, fmt.Errorf("retirement insert: no row returned")
-	}
-	var rec RetirementRecord
-	if err := rows.Scan(&rec.RetirementID, &rec.RepoID, &rec.ScopeID, &rec.State, &rec.Phase); err != nil {
-		return RetirementRecord{}, fmt.Errorf("retirement insert scan: %w", err)
-	}
-	return rec, nil
+	return markRetirement(ctx, tx, req)
 }
 
 // assertRetirementFenced is the step-8 fence assertion: after the marks,

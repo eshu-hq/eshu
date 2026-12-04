@@ -60,6 +60,13 @@ const RetirementReasonOperatorRetired = "operator_retired"
 // repository: the caller must close or readmit the open row first.
 var ErrRetirementAlreadyOpen = errors.New("repository already has an open retirement")
 
+// ErrRetirementMarkUnresolved reports a mark whose insert conflicted with an
+// existing row while the repository had no open retirement left to resume or
+// refuse: the conflicting open row closed between the insert and the read, or
+// the retirement id collided with another row's key. Nothing was written; a
+// retry with a fresh retirement id resolves it.
+var ErrRetirementMarkUnresolved = errors.New("retirement mark conflicted with no open retirement to resume; retry")
+
 // RetirementRequest carries the operator inputs that open one tombstone row.
 type RetirementRequest struct {
 	// RetirementID is the tombstone key ('rr_' prefix).
@@ -138,22 +145,98 @@ func NewRetirementStore(database db.Queryer) RetirementStore {
 // retirementRecordColumns is the scan order InsertPending and GetOpen share.
 const retirementRecordColumns = "retirement_id, repo_id, scope_id, state, phase"
 
-// retirementInsertPendingSQL opens one pending/fenced tombstone row.
-// InsertPending and the phase-1 fence marker share it so the two writers
-// can never drift apart.
+// retirementInsertPendingSQL opens one pending/fenced tombstone row, or
+// writes nothing when the row conflicts with an existing one. InsertPending
+// and the phase-1 fence marker share it through markRetirement so the two
+// writers can never drift apart.
+//
+// It names no conflict target on purpose (#7766). Two unique partial indexes
+// cover a same-repository insert: repository_retirements_open_repo_idx
+// (repo_id) and repository_retirements_idempotency_idx (repo_id plus key).
+// ON CONFLICT DO UPDATE arbitrates only the index its target names, and
+// PostgreSQL checks every other unique index normally, so a concurrent
+// same-key loser raised 23505 on the other one. DO NOTHING without a target
+// arbitrates every unique index. Keeping both indexes keeps the previous
+// release's ON CONFLICT (repo_id, idempotency_key_hash) target valid during
+// a rolling upgrade or rollback.
 const retirementInsertPendingSQL = `INSERT INTO repository_retirements
 		(retirement_id, repo_id, scope_id, state, phase, reason_code, reason_hash,
 		 actor_class, actor_id_hash, idempotency_key_hash, scope_id_hash,
 		 generation_ids_hash, requested_at, updated_at)
 		VALUES ($1, $2, $3, 'pending', 'fenced', $4, $5, $6, $7, $8, '', '', NOW(), NOW())
-		ON CONFLICT (repo_id, idempotency_key_hash) WHERE readmitted_at IS NULL
-		DO UPDATE SET updated_at = NOW()
+		ON CONFLICT DO NOTHING
 		RETURNING ` + retirementRecordColumns
 
+// retirementOpenRowSQL reads the repository's open tombstone row and its key
+// after the insert wrote nothing. It must run as its own statement: under
+// READ COMMITTED a new statement sees the winner the insert waited for, which
+// a CTE beside the insert (sharing its snapshot) would not. Under REPEATABLE
+// READ the insert itself fails with 40001 on a winner its snapshot cannot
+// see, so this read never runs on a stale snapshot.
+const retirementOpenRowSQL = `SELECT ` + retirementRecordColumns + `, idempotency_key_hash
+		FROM repository_retirements WHERE repo_id = $1 AND readmitted_at IS NULL`
+
+// markRetirement opens or resumes the repository's tombstone row on q, which
+// is the pool for InsertPending and the fence transaction for the marker. A
+// fresh row or a same-key open row returns that row. A different-key open
+// row fails with ErrRetirementAlreadyOpen. A conflict with no open row left
+// (it closed between the two statements, or the retirement id collided with
+// another row's primary key) fails with ErrRetirementMarkUnresolved and
+// writes nothing. No error is retried here.
+func markRetirement(ctx context.Context, q db.Queryer, req RetirementRequest) (RetirementRecord, error) {
+	rec, inserted, err := queryRetirementRecord(ctx, q, retirementInsertPendingSQL,
+		req.RetirementID, req.RepoID, req.ScopeID, req.ReasonCode,
+		req.ReasonHash, req.ActorClass, req.ActorIDHash, req.IdempotencyKeyHash)
+	if err != nil {
+		return RetirementRecord{}, fmt.Errorf("retirement insert %s: %w", req.RepoID, err)
+	}
+	if inserted {
+		return rec, nil
+	}
+	rows, err := q.QueryContext(ctx, retirementOpenRowSQL, req.RepoID)
+	if err != nil {
+		return RetirementRecord{}, fmt.Errorf("retirement open row %s: %w", req.RepoID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return RetirementRecord{}, fmt.Errorf("retirement open row %s: %w", req.RepoID, err)
+		}
+		return RetirementRecord{}, fmt.Errorf("retirement insert %s: %w", req.RepoID, ErrRetirementMarkUnresolved)
+	}
+	var keyHash string
+	if err := rows.Scan(&rec.RetirementID, &rec.RepoID, &rec.ScopeID, &rec.State, &rec.Phase, &keyHash); err != nil {
+		return RetirementRecord{}, fmt.Errorf("retirement open row scan: %w", err)
+	}
+	if keyHash != req.IdempotencyKeyHash {
+		return RetirementRecord{}, fmt.Errorf("retirement insert %s: %w", req.RepoID, ErrRetirementAlreadyOpen)
+	}
+	return rec, nil
+}
+
+// queryRetirementRecord runs a statement that returns at most one tombstone
+// record and reports whether it returned one.
+func queryRetirementRecord(ctx context.Context, q db.Queryer, query string, args ...any) (RetirementRecord, bool, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return RetirementRecord{}, false, err
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		return RetirementRecord{}, false, rows.Err()
+	}
+	var rec RetirementRecord
+	if err := rows.Scan(&rec.RetirementID, &rec.RepoID, &rec.ScopeID, &rec.State, &rec.Phase); err != nil {
+		return RetirementRecord{}, false, fmt.Errorf("scan: %w", err)
+	}
+	return rec, true, nil
+}
+
 // InsertPending opens a pending/fenced tombstone row for the request. A
-// repeated call with the same idempotency key returns the existing open row
-// without opening a second one. A different key while a row is open fails
-// with ErrRetirementAlreadyOpen.
+// repeated or concurrent call with the same idempotency key returns the
+// existing open row without opening a second one. A different key while a
+// row is open fails with ErrRetirementAlreadyOpen; a conflict that leaves no
+// open row fails with ErrRetirementMarkUnresolved.
 func (s RetirementStore) InsertPending(ctx context.Context, req RetirementRequest) (RetirementRecord, error) {
 	if strings.TrimSpace(req.RetirementID) == "" {
 		return RetirementRecord{}, fmt.Errorf("retirement insert: empty retirement id")
@@ -170,27 +253,7 @@ func (s RetirementStore) InsertPending(ctx context.Context, req RetirementReques
 	if req.ReasonCode != RetirementReasonOperatorRetired {
 		return RetirementRecord{}, fmt.Errorf("retirement insert: reason %q is not operator-driven", req.ReasonCode)
 	}
-	rows, err := s.database.QueryContext(ctx, retirementInsertPendingSQL,
-		req.RetirementID, req.RepoID, req.ScopeID, req.ReasonCode,
-		req.ReasonHash, req.ActorClass, req.ActorIDHash, req.IdempotencyKeyHash)
-	if err != nil {
-		if strings.Contains(err.Error(), "repository_retirements_open_repo_idx") {
-			return RetirementRecord{}, fmt.Errorf("retirement insert %s: %w", req.RepoID, ErrRetirementAlreadyOpen)
-		}
-		return RetirementRecord{}, fmt.Errorf("retirement insert: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return RetirementRecord{}, fmt.Errorf("retirement insert: %w", err)
-		}
-		return RetirementRecord{}, fmt.Errorf("retirement insert: no row returned")
-	}
-	var rec RetirementRecord
-	if err := rows.Scan(&rec.RetirementID, &rec.RepoID, &rec.ScopeID, &rec.State, &rec.Phase); err != nil {
-		return RetirementRecord{}, fmt.Errorf("retirement insert scan: %w", err)
-	}
-	return rec, nil
+	return markRetirement(ctx, s.database, req)
 }
 
 // GetOpen returns the repository's open tombstone row, or nil when none is

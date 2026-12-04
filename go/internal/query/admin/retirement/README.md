@@ -57,7 +57,10 @@ outcome, which is never counted and never audited. The
 same-key retry resumes the open rows to completion.
 
 A re-POST with the same idempotency key resumes the open retirement and
-reports `duplicate: true`. The mark, fence, and purge each commit
+reports `duplicate: true`, including when it races the first POST: the mark
+never turns a concurrent same-key insert into a 409 (#7766). A mark whose
+insert conflicts but finds no open row to resume (`ErrRetirementMarkUnresolved`)
+answers 500 with nothing written, and a re-POST resolves it. The mark, fence, and purge each commit
 atomically, so a client cancel between steps leaves resumable state, never
 a stranded key.
 
@@ -66,7 +69,9 @@ a stranded key.
 - Counter: `eshu_dp_repository_retirements_total{outcome}` (this trigger).
 - Logs: `repository retirement refused at fence` (WARN) and `repository
   retirement mark failed` (WARN, with `outcome`, the failing `repo_id`,
-  and the still-open `marked_repo_ids`); the purge's own `repository
+  the still-open `marked_repo_ids`, and, when the cause is a Postgres
+  error, its `sqlstate` and `constraint` name but never its detail); the
+  purge's own `repository
   retirement purged` (INFO) and `repository retirement blocked:
   terminal generations not reached` (WARN) lines.
 - Audit: `admin_retirement_action` events for accepted, refused, blocked,

@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,9 @@ type retirementFakeDB struct {
 	execQueries  []string
 	queryQueries []string
 	queryRows    [][]any
+	// queryResults, when set, answers each QueryContext call in order with
+	// its own rows; queryRows answers every call otherwise.
+	queryResults [][][]any
 	queryErr     error
 }
 
@@ -32,6 +36,13 @@ func (f *retirementFakeDB) QueryContext(_ context.Context, query string, _ ...an
 	f.queryQueries = append(f.queryQueries, query)
 	if f.queryErr != nil {
 		return nil, f.queryErr
+	}
+	if f.queryResults != nil {
+		call := len(f.queryQueries) - 1
+		if call >= len(f.queryResults) {
+			return nil, fmt.Errorf("unexpected query %d: %s", call, query)
+		}
+		return &retirementFakeRows{rows: f.queryResults[call]}, nil
 	}
 	return &retirementFakeRows{rows: f.queryRows}, nil
 }
@@ -129,12 +140,16 @@ func TestInsertRetirementPendingWritesTombstone(t *testing.T) {
 	insert := fake.queryQueries[0]
 	for _, want := range []string{
 		"INSERT INTO repository_retirements",
-		"ON CONFLICT (repo_id, idempotency_key_hash)",
-		"WHERE readmitted_at IS NULL",
+		"ON CONFLICT DO NOTHING",
 	} {
 		if !strings.Contains(insert, want) {
 			t.Fatalf("insert missing %q:\n%s", want, insert)
 		}
+	}
+	// A named conflict target arbitrates one unique index and leaves the
+	// other to raise 23505 under a concurrent same-key mark (#7766).
+	if strings.Contains(insert, "ON CONFLICT (") || strings.Contains(insert, "DO UPDATE") {
+		t.Fatalf("insert names a conflict target or updates on conflict:\n%s", insert)
 	}
 }
 

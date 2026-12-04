@@ -321,6 +321,13 @@ TABLE = {
             "TestRetirementDerivedScopeFenceAndPurgeAreIdempotentLive",
             "TestDerivedCommitAndMaintenanceLeaderDoNotDeadlockLive",
         ),
+        "go/internal/storage/postgres/repository_retirements_mark_race_live_test.go": (
+            "TestRetirementMarkConcurrentSameKeyLive",
+            "TestRetirementMarkConcurrentDifferentKeysLive",
+            "TestRetirementMarkerConcurrentSameKeyInTransactionLive",
+            "TestRetirementMarkConflictWithoutOpenRowLive",
+            "TestRetirementMarkerRepeatableReadLoserFailsSerializationLive",
+        ),
         "go/internal/storage/postgres/repository_retirements_purge_lockbusy_live_test.go": (
             "TestRetirementPurgeDeriveLockBusyLive",
             "TestPurgeDeriveLockBudgetRestoresLockTimeoutLive",
