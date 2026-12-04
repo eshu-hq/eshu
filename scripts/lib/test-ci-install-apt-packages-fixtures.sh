@@ -49,9 +49,12 @@ record_fail() {
 ci_go_core_apt_mirror_wired() {
 	local root="$1" workflow="${1}/.github/workflows/test.yml"
 	local action="${1}/.github/actions/ci-go-core/action.yml"
+	local block
 	[ -f "${workflow}" ] && [ -f "${action}" ] || return 1
-	awk '/^  go-core:/{inside=1; next} inside && /^  [[:alnum:]_-]+:/{exit} inside {print}' "${workflow}" |
-		rg -q '^[[:space:]]+uses: \./\.github/actions/ci-go-core$' || return 1
+	# Buffer awk output before rg -q so an early rg exit cannot SIGPIPE awk
+	# under set -o pipefail (same flake class as #9123).
+	block="$(awk '/^  go-core:/{inside=1; next} inside && /^  [[:alnum:]_-]+:/{exit} inside {print}' "${workflow}")" || return 1
+	rg -q '^[[:space:]]+uses: \./\.github/actions/ci-go-core$' <<<"${block}" || return 1
 	rg -q '^  using: composite$' "${action}" &&
 		rg -q '^      run: bash scripts/test-ci-install-apt-packages\.sh$' "${action}"
 }
@@ -113,6 +116,19 @@ test_mirror_is_wired_into_ci() {
 		else
 			record_pass "ci-wiring: disconnected go-core owner fails"
 		fi
+	fi
+
+	# Regression proof for the awk|rg -q SIGPIPE race under set -o pipefail:
+	# a slow awk that releases 4 KB then pauses must not fail a valid match.
+	local slow_dir="${tmp_root}/slow-awk" real_awk
+	real_awk="$(command -v awk)"
+	mkdir -p "${slow_dir}"
+	printf '#!/usr/bin/env bash\n%s "$@" | { dd bs=4096 count=1 iflag=fullblock 2>/dev/null; sleep 0.2; cat; }\n' "${real_awk}" >"${slow_dir}/awk"
+	chmod +x "${slow_dir}/awk"
+	if PATH="${slow_dir}:${PATH}" ci_go_core_apt_mirror_wired "${repo_root}"; then
+		record_pass "ci-wiring: slow awk producer does not SIGPIPE under pipefail"
+	else
+		record_fail "ci-wiring: slow awk producer failed valid go-core wiring check"
 	fi
 }
 
