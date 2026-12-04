@@ -1,0 +1,21 @@
+apps/console/src/hooks/useScheduled.test.ts
+  s_5717a5ad6e40bf::t_0fa4b416639e16 2,41-57
+apps/console/src/hooks/useScheduled.ts
+  s_5717a5ad6e40bf::t_478ea58172ee7f 2-4,18-19,29,33-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fd53b915bcdf9d18abaaa6efa1de30a216be412b",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
