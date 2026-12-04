@@ -1,0 +1,29 @@
+.pre-commit-config.yaml
+  s_5717a5ad6e40bf::t_f407fe407c02b7 352,355
+docs/public/reference/ci-gates.md
+  s_5717a5ad6e40bf::t_33a3c8fab1bcee 75,256
+docs/public/reference/local-testing.md
+  s_5717a5ad6e40bf::t_8d3f21fff65bc9 308
+docs/public/reference/local-testing/pre-commit-hooks.md
+  s_5717a5ad6e40bf::t_3df2ea8b1fb62e 57
+scripts/test-verify-frontend-format-changed.sh
+  s_5717a5ad6e40bf::t_47303b01089396 236-238,261-266,270,273,279,282-332,335-353,455-458
+specs/ci-gates.d/gates-06.yaml
+  s_5717a5ad6e40bf::t_83aabe76bda762 103,105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bc0af847b9b0256e2f038798e2b2e863497f25ba",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
