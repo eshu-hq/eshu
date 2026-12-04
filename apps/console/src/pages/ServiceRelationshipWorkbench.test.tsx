@@ -7,7 +7,7 @@ describe("ServiceRelationshipWorkbench", () => {
   it("renders an interactive relationship graph with semantic drilldowns", () => {
     render(<ServiceRelationshipWorkbench spotlight={spotlight} />);
 
-    expect(screen.getByRole("img", { name: "catalog-api relationship map" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "catalog-api relationship map" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Deployment flow" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -21,12 +21,14 @@ describe("ServiceRelationshipWorkbench", () => {
       "false",
     );
 
-    const deploymentGraph = screen.getByRole("img", { name: "catalog-api relationship map" });
+    const deploymentGraph = screen.getByRole("group", { name: "catalog-api relationship map" });
+    expect(within(deploymentGraph).getAllByRole("button").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("img", { name: "catalog-api relationship map" })).toBeNull();
     const workbench = screen.getByRole("region", { name: "Interactive relationship story" });
     const mapStage = screen.getByTestId("relationship-map-stage");
     const viewport = within(deploymentGraph).getByTestId("relationship-map-viewport");
     expect(
-      within(mapStage).getByRole("img", { name: "catalog-api relationship map" }),
+      within(mapStage).getByRole("group", { name: "catalog-api relationship map" }),
     ).toBeInTheDocument();
     expect(
       within(mapStage).getByRole("complementary", { name: "Relationship inspector" }),
@@ -118,7 +120,7 @@ describe("ServiceRelationshipWorkbench", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Config dependencies" }));
 
-    const configGraph = screen.getByRole("img", { name: "catalog-api relationship map" });
+    const configGraph = screen.getByRole("group", { name: "catalog-api relationship map" });
     expect(within(configGraph).getByText("terraform-stack-marketplace")).toBeInTheDocument();
     expect(within(configGraph).getAllByText("READS_CONFIG_FROM").length).toBeGreaterThan(0);
     expect(within(configGraph).queryByText("iac-eks-argocd")).not.toBeInTheDocument();

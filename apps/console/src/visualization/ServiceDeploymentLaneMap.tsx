@@ -30,7 +30,7 @@ export function ServiceDeploymentLaneMap({
       <svg
         aria-label={`${spotlight.name} deployment lanes`}
         className="service-lane-map-svg"
-        role="img"
+        role="group"
         viewBox={`0 0 ${graphWidth} ${graphHeight}`}
       >
         <ServiceNode name={spotlight.name} />

@@ -141,7 +141,9 @@ describe("ServiceChangeSurfacePanel", () => {
     expect(screen.getByText("postLead")).toBeInTheDocument();
     expect(screen.getByText("server/routes/leads.ts")).toBeInTheDocument();
 
-    const graph = screen.getByRole("img", { name: "catalog-api change surface" });
+    const graph = screen.getByRole("group", { name: "catalog-api change surface" });
+    expect(within(graph).getAllByRole("button").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("img", { name: "catalog-api change surface" })).toBeNull();
     expect(within(graph).getAllByText("sample-spam-fraud").length).toBeGreaterThan(0);
     expect(within(graph).getByText("terraform-stack-node10")).toBeInTheDocument();
 

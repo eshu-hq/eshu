@@ -165,7 +165,7 @@ export function ServiceRelationshipWorkbench({
                   zoomViewport(current, event.deltaY < 0 ? zoomStep : -zoomStep),
                 );
               }}
-              role="img"
+              role="group"
               viewBox={`0 0 ${graphWidth} ${graphHeight}`}
             >
               <defs>

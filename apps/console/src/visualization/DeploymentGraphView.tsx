@@ -140,7 +140,7 @@ export function DeploymentGraphView({
               zoomViewport(current, event.deltaY < 0 ? zoomStep : -zoomStep),
             );
           }}
-          role="img"
+          role="group"
           viewBox={`0 0 ${layout.width} ${layout.height}`}
         >
           <defs>

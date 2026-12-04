@@ -50,7 +50,7 @@ export function ServiceTrafficPathPanel({
         <svg
           aria-label={`${serviceName} traffic path`}
           className="service-traffic-svg"
-          role="img"
+          role="group"
           viewBox="0 0 920 210"
         >
           {pathNodes.slice(0, -1).map((node, index) => (

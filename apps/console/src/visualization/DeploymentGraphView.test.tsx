@@ -47,7 +47,9 @@ describe("DeploymentGraphView", () => {
 
     render(<DeploymentGraphView graph={graph} />);
 
-    const graphImage = screen.getByRole("img", { name: "Deployment evidence graph" });
+    const graphImage = screen.getByRole("group", { name: "Deployment evidence graph" });
+    expect(within(graphImage).getAllByRole("button").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("img", { name: "Deployment evidence graph" })).toBeNull();
     expect(within(graphImage).getByText("ArgoCD")).toBeInTheDocument();
     expect(within(graphImage).getByText("ApplicationSet")).toBeInTheDocument();
     expect(within(graphImage).getByText("DEPLOYS_FROM", { selector: "text" })).toBeInTheDocument();
@@ -152,7 +154,7 @@ describe("DeploymentGraphView", () => {
 
     render(<DeploymentGraphView graph={graph} />);
 
-    const graphImage = screen.getByRole("img", { name: "Deployment evidence graph" });
+    const graphImage = screen.getByRole("group", { name: "Deployment evidence graph" });
     expect(graphImage).toHaveAttribute("viewBox", "0 0 1280 620");
     expect(
       screen.getByRole("button", { name: "Expand evidence graph widget" }),

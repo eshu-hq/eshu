@@ -53,7 +53,9 @@ describe("ServiceTrafficPathPanel", () => {
 
     render(<ServiceTrafficPathPanel paths={[trafficPath]} serviceName="catalog-api" />);
 
-    const graph = screen.getByRole("img", { name: "catalog-api traffic path" });
+    const graph = screen.getByRole("group", { name: "catalog-api traffic path" });
+    expect(within(graph).getAllByRole("button").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("img", { name: "catalog-api traffic path" })).toBeNull();
     fireEvent.click(within(graph).getByLabelText("Resolve Origin origin-alb-primary"));
 
     expect(

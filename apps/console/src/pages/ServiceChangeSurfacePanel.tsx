@@ -147,7 +147,7 @@ function ChangeSurfaceMap({
       <svg
         aria-label={`${serviceName} change surface`}
         className="change-surface-map-svg"
-        role="img"
+        role="group"
         viewBox={`0 0 ${graphWidth} ${graphHeight}`}
       >
         <circle
