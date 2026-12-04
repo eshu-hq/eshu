@@ -16,6 +16,9 @@ IMPORT_EXACT = {"compiler-cycle", "gone", "not-a-ban", "no-enumerable-target", "
 IMPORT_PREFIX = ("depguard:", "gotest:")
 CLUSTER_EXACT = {"compiler", "nav", "vacated", "not-checkable"}
 CLUSTER_PREFIX = ("gate:", "describes-gate:", "documented:")
+# A not-a-ban quote must carry the sentence that makes the block no ban; a
+# letter is a substring of every block. The shortest real quote has 24.
+MIN_QUOTE = 20
 
 
 def validate(root: str, rows: list[Row], blocks: list[corpus.Block],
@@ -72,9 +75,11 @@ def _reference(root: str, row: Row, text: str, gates: set[str], depguard: dict) 
     if summary and row.disposition in ("not-a-ban", "no-enumerable-target"):
         return ""
     if row.disposition == "not-a-ban":
-        if not row.detail or row.detail not in text:
-            return "not-a-ban needs a quote that appears in the block"
-    elif row.disposition in ("no-enumerable-target", "not-checkable"):
+        if len(row.detail.strip()) < MIN_QUOTE or row.detail not in text:
+            return f"not-a-ban needs a quote of at least {MIN_QUOTE} characters that appears in the block"
+    elif row.disposition == "vacated" and row.kind != "assertion":
+        return "vacated is only for the removed test assertions"
+    elif row.disposition in ("no-enumerable-target", "not-checkable", "compiler", "vacated"):
         if len(row.detail) < 15:
             return f"{row.disposition} needs a reason"
     elif kind == "depguard" and argument not in depguard:

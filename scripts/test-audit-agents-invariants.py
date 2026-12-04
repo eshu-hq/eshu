@@ -88,6 +88,32 @@ def byte_cases(root: str, rev: str) -> None:
         mutate(root, rev, f"mutant: {name}", edit, "differs from --write output")
 
 
+def reason_cases() -> None:
+    """A disposition that drops a rule from enforcement must say why."""
+    rule = "- Do not import the root `query` package from here."
+    block = corpus.Block("go/a/AGENTS.md", 1, rule, "")
+
+    def errors(kind: str, value: str, detail: str) -> list[str]:
+        row = ledger.Row(kind, "x", "go/a/AGENTS.md", "1", "go/a", "-", "-", "-", value, detail, "text")
+        return validate.validate(HERE, [row], [block], {})
+
+    for quote in ("o", " ", "  root  "):
+        got = errors("import", "not-a-ban", quote)
+        check(f"not-a-ban quote {quote!r} is too short", any("quote" in e for e in got), str(got))
+    got = errors("import", "not-a-ban", "Do not import the root `query`")
+    check("a not-a-ban quote of the rule passes", not got, str(got))
+    got = errors("cluster", "vacated", "removed assertion that read a deleted file")
+    check("vacated is refused on a cluster row", any("vacated" in e for e in got), str(got))
+    got = errors("assertion", "vacated", "schema literal pin; README.md and doc.go stay pinned")
+    check("vacated is kept on an assertion row", not got, str(got))
+    got = errors("assertion", "vacated", "")
+    check("a vacated assertion needs a reason", any("reason" in e for e in got), str(got))
+    got = errors("cluster", "compiler", "")
+    check("compiler needs a reason", any("reason" in e for e in got), str(got))
+    got = errors("cluster", "compiler", "Go rejects a method declared outside its package")
+    check("compiler with a reason passes", not got, str(got))
+
+
 def summary_row_cases() -> None:
     """A cluster row that summarises import rows carries no quote of its own."""
     for value in ("not-a-ban", "no-enumerable-target"):
@@ -272,6 +298,7 @@ def main() -> int:
     parser_cases()
     grammar_cases()
     summary_row_cases()
+    reason_cases()
     member_cases()
     scope_cases()
     committed_cases()
