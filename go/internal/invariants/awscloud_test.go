@@ -163,7 +163,7 @@ func loadTimeCalls(file sourceFile, node ast.Node) []string {
 	return found
 }
 
-// callName returns "pkg.Func" or "Func" for a call, or a placeholder.
+// callName returns "pkg.Func" or "Func" for a call, else "a function value".
 func callName(call *ast.CallExpr) string {
 	switch fun := call.Fun.(type) {
 	case *ast.Ident:
