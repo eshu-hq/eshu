@@ -20,13 +20,15 @@ const awsServiceTree = "go/internal/collector/awscloud/service/"
 const minScanners = 119
 
 // writeSide lists the trees that own graph writes, reducer logic, and query
-// behaviour. AWS service packages emit facts and must not reach them.
+// behavior. AWS service packages emit facts and must not reach them. The
+// depguard rule collector-no-query also denies query, but only where lint runs.
 var writeSide = []string{
 	"go/internal/storage/...",
 	"go/internal/reducer/...",
 	"go/internal/projector/...",
 	"go/internal/graph/...",
 	"go/internal/workflow/...",
+	"go/internal/query/...",
 }
 
 // writeSideImports returns the imports of the AWS service packages and their
