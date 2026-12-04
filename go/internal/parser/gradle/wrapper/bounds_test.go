@@ -41,8 +41,9 @@ func allocOf(fn func()) allocation {
 	return result
 }
 
-// requireCeiling holds every run to limit and the first run to limit plus
-// coldSlack, so a one-time allocation cannot hide behind the later runs.
+// requireCeiling holds the lowest run to limit and the first run to limit plus
+// coldSlack, so an allocation made once, on first use, cannot hide behind the
+// later runs.
 func requireCeiling(t *testing.T, what string, got allocation, limit uint64) {
 	t.Helper()
 	t.Logf("%s = %d, first run %d (ceiling %d)", what, got.steady, got.cold, limit)
