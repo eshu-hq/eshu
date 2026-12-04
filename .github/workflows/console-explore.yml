@@ -33,7 +33,11 @@ jobs:
   explore:
     name: Console exploratory run (mock API)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Budget for the 400-step default: the slower of two completed local runs
+    # took 21 minutes on a loaded 12-thread host (Node 26), the other 17. 45
+    # leaves about twice that with job setup. No runner timing of 400 steps yet;
+    # re-measure before raising the default.
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
