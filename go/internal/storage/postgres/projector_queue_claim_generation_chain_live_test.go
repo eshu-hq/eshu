@@ -115,7 +115,7 @@ func TestProjectorClaimDoesNotWaitOnGenerationUpdateChain(t *testing.T) {
 		// on a true cycle, otherwise the rollback below releases both sides.
 		stmt2done := make(chan error, 1)
 		go func() {
-			_, err := ack.Exec(ackProjectorWorkItemQuery, now, "scope-s", "gen-s0", "other-worker", 1)
+			_, err := ack.Exec(ackProjectorWorkItemQuery, now, "scope-s", "gen-s0", "other-worker", 1, projectorWorkItemID("scope-s", "gen-s0"))
 			stmt2done <- err
 		}()
 		timer := time.NewTimer(8 * time.Second)
@@ -151,7 +151,7 @@ func TestProjectorClaimDoesNotWaitOnGenerationUpdateChain(t *testing.T) {
 	}
 	// gen-s0's expired lease was reclaimed, so Ack's update for the old
 	// attempt matches no row.
-	ackResult, err := ack.Exec(ackProjectorWorkItemQuery, now, "scope-s", "gen-s0", "other-worker", 1)
+	ackResult, err := ack.Exec(ackProjectorWorkItemQuery, now, "scope-s", "gen-s0", "other-worker", 1, projectorWorkItemID("scope-s", "gen-s0"))
 	if err != nil {
 		t.Fatalf("Ack work update error = %v, want the reclaimed attempt rejected", err)
 	}

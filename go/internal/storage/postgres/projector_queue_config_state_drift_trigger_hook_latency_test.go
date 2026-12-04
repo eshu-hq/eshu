@@ -82,6 +82,7 @@ func measureAck(t *testing.T, trigger ConfigStateDriftTrigger, n int) time.Durat
 		ConfigStateDriftTrigger: trigger,
 	}
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "state_snapshot:s3:hash-1"},
 		Generation: scope.ScopeGeneration{GenerationID: "gen-1"},
 	}

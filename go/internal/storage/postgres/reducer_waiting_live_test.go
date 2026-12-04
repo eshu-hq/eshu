@@ -192,6 +192,7 @@ func activatePendingGenErr(ctx context.Context, db *sql.DB, scopeID, generationI
 	work := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: scopeID},
 		Generation:   scope.ScopeGeneration{GenerationID: generationID},
+		WorkItemID:   projectorWorkItemID(scopeID, generationID),
 		AttemptCount: 1,
 	}
 	if err := queue.Ack(ctx, work, runtime.Result{}); err != nil {

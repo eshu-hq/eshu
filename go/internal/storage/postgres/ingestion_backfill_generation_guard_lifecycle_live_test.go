@@ -150,9 +150,10 @@ type proofRetryableError struct{}
 func (proofRetryableError) Error() string   { return "proof: retryable re-projection failure" }
 func (proofRetryableError) Retryable() bool { return true }
 
-// TestReconcileReopenResetsAttemptsSoRetryRetriesLive (lead ask on a9-117 Q4):
-// a succeeded row whose attempt_count reached 2 comes back with 0, so the
-// re-projection's first retryable failure retries instead of dead-lettering.
+// TestReconcileReopenResetsAttemptsSoRetryRetriesLive (lead ask on a9-117
+// Q4, amended by #11185): a succeeded row whose attempt_count reached 2 keeps
+// 2 with replay baseline 2, so the re-projection's first retryable failure
+// retries instead of dead-lettering, and the claim fence never goes down.
 func TestReconcileReopenResetsAttemptsSoRetryRetriesLive(t *testing.T) {
 	p := openReprojectProof(t)
 	ctx := context.Background()
@@ -163,14 +164,15 @@ WHERE stage = 'projector' AND generation_id = 'gen-a'`); err != nil {
 		t.Fatalf("age gen-a attempts: %v", err)
 	}
 	p.commit(p.generation("gen-r", "hint-a", "sha-a", "interval_elapsed"))
-	if status, _, _, attempts := p.workRowAttempts("gen-a"); status != "pending" || attempts != 0 {
-		t.Fatalf("gen-a work = %s attempts=%d, want pending attempts=0", status, attempts)
+	if status, _, _, attempts := p.workRowAttempts("gen-a"); status != "pending" || attempts != 2 {
+		t.Fatalf("gen-a work = %s attempts=%d, want pending attempts=2", status, attempts)
 	}
 	queue := NewProjectorQueue(SQLDB{DB: p.db}, "proof-worker", time.Minute)
 	queue.MaxAttempts = 3
 	work, ok, err := queue.Claim(ctx)
-	if err != nil || !ok || work.AttemptCount != 1 {
-		t.Fatalf("claim = attempt %d ok=%v err=%v, want attempt 1", work.AttemptCount, ok, err)
+	if err != nil || !ok || work.AttemptCount != 3 || work.ReplayAttemptBaseline != 2 {
+		t.Fatalf("claim = attempt %d baseline %d ok=%v err=%v, want attempt 3 baseline 2",
+			work.AttemptCount, work.ReplayAttemptBaseline, ok, err)
 	}
 	if err := queue.Fail(ctx, work, proofRetryableError{}); err != nil {
 		t.Fatalf("fail retryable: %v", err)
@@ -181,12 +183,12 @@ WHERE stage = 'projector' AND generation_id = 'gen-a'`); err != nil {
 }
 
 // TestReconcileReopenResetsReplayBaselineLive is the behavioral proof of
-// decision 5 of the #11182 ruling on the reconcile re-open: a replayed row
-// (baseline 3) that succeeded and is re-opened comes back with attempt_count 0
-// and replay_attempt_baseline 0, so the re-projection gets exactly three
-// projection claims. A kept baseline would make attempt_count -
-// admission_wait_attempts - replay_attempt_baseline negative and give the row
-// three extra claims.
+// decision 5 of the #11182 ruling on the reconcile re-open, as amended by
+// #11185: a replayed row (baseline 3) that succeeded at attempt 4 and is
+// re-opened keeps attempt_count 4 and takes replay_attempt_baseline 4, so the
+// re-projection gets exactly three projection claims (attempts 5, 6, 7). A
+// kept baseline 3 would grant one claim fewer; a lowered count would reuse
+// the claim fence.
 func TestReconcileReopenResetsReplayBaselineLive(t *testing.T) {
 	p := openReprojectProof(t)
 	ctx := context.Background()
@@ -223,8 +225,8 @@ FROM fact_work_items WHERE stage = 'projector' AND generation_id = 'gen-a'`).Sca
 		}
 	}
 	readRow()
-	if status != "pending" || attempts != 0 || baseline != 0 {
-		t.Fatalf("re-opened gen-a work = %s attempt %d baseline %d, want pending, 0, 0", status, attempts, baseline)
+	if status != "pending" || attempts != 4 || baseline != 4 {
+		t.Fatalf("re-opened gen-a work = %s attempt %d baseline %d, want pending, 4, 4", status, attempts, baseline)
 	}
 	for claim := 1; claim <= 3; claim++ {
 		if _, err := p.db.ExecContext(ctx, `UPDATE fact_work_items SET visible_at = now(), next_attempt_at = NULL
@@ -232,8 +234,8 @@ WHERE stage = 'projector' AND generation_id = 'gen-a' AND status = 'retrying'`);
 			t.Fatalf("make gen-a visible: %v", err)
 		}
 		work, ok, err := queue.Claim(ctx)
-		if err != nil || !ok || work.AttemptCount != claim {
-			t.Fatalf("claim %d = attempt %d ok=%v err=%v", claim, work.AttemptCount, ok, err)
+		if err != nil || !ok || work.AttemptCount != 4+claim {
+			t.Fatalf("claim %d = attempt %d ok=%v err=%v, want attempt %d", claim, work.AttemptCount, ok, err, 4+claim)
 		}
 		if err := queue.Fail(ctx, work, proofRetryableError{}); err != nil {
 			t.Fatalf("fail retryable: %v", err)
@@ -248,7 +250,8 @@ WHERE stage = 'projector' AND generation_id = 'gen-a' AND status = 'retrying'`);
 // TestReconcileReopenOfDeadLetterIsBoundedLive (PR #7997 review): a
 // dead_letter row on the active generation that no reconcile request covers
 // (a #7209 heal or liveness re-drive dead-lettered it) is re-opened by the next
-// sweep reconcile with attempt_count 0, so a retryable failure retries. When
+// sweep reconcile with its attempt_count kept and the replay baseline set to it
+// (#11185), so a retryable failure retries. When
 // that run dead-letters again, the dead letter is at or after the re-open's
 // request, so the sweep decides reconcile_request_stale and the store mints a
 // generation; the same row is not re-opened again. At most MaxAttempts tries
@@ -271,8 +274,8 @@ WHERE stage = 'projector' AND generation_id = 'gen-a' AND status = 'retrying'`);
 			t.Fatalf("make gen-a visible: %v", err)
 		}
 		work, ok, err := queue.Claim(ctx)
-		if err != nil || !ok || work.AttemptCount != attempt {
-			t.Fatalf("claim %d = attempt %d ok=%v err=%v, want attempt %d", attempt, work.AttemptCount, ok, err, attempt)
+		if err != nil || !ok || work.AttemptCount != 3+attempt {
+			t.Fatalf("claim %d = attempt %d ok=%v err=%v, want attempt %d", attempt, work.AttemptCount, ok, err, 3+attempt)
 		}
 		if err := queue.Fail(ctx, work, proofRetryableError{}); err != nil {
 			t.Fatalf("fail retryable: %v", err)
@@ -392,8 +395,9 @@ func TestStaleFullActivationReadsFreshLive(t *testing.T) {
 // TestReconcileReopenWorkRowShapesLive covers the re-open cells review F9
 // listed: a missing work row is inserted pending; an expired lease keeps its
 // attempt count, because that run never ended; a dead_letter or legacy failed
-// row belongs to a run that ended and resets to 0 like a succeeded row
-// (PR #7997 review: a carried count dead-lettered the first retryable error).
+// row belongs to a run that ended and gets a new row's budget like a succeeded
+// row (PR #7997 review: a carried budget dead-lettered the first retryable
+// error), through the replay baseline with its count kept (#11185).
 func TestReconcileReopenWorkRowShapesLive(t *testing.T) {
 	cases := []struct {
 		name         string
@@ -404,9 +408,9 @@ func TestReconcileReopenWorkRowShapesLive(t *testing.T) {
 		{"expired lease", `UPDATE fact_work_items SET status = 'running', lease_owner = 'gone', attempt_count = 2,
 		    claim_until = now() - interval '1 minute' WHERE stage = 'projector' AND generation_id = 'gen-a'`, 2},
 		{"dead letter", `UPDATE fact_work_items SET status = 'dead_letter', attempt_count = 3
-		    WHERE stage = 'projector' AND generation_id = 'gen-a'`, 0},
+		    WHERE stage = 'projector' AND generation_id = 'gen-a'`, 3},
 		{"legacy failed", `UPDATE fact_work_items SET status = 'failed', attempt_count = 3
-		    WHERE stage = 'projector' AND generation_id = 'gen-a'`, 0},
+		    WHERE stage = 'projector' AND generation_id = 'gen-a'`, 3},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

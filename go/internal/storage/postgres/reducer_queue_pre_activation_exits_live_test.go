@@ -207,6 +207,7 @@ func preActivationProjectorWork(generationID string) projector.ScopeGenerationWo
 	return projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: preActivationProofScope},
 		Generation:   scope.ScopeGeneration{GenerationID: generationID, ScopeID: preActivationProofScope},
+		WorkItemID:   "projector-" + generationID,
 		AttemptCount: 1,
 	}
 }

@@ -32,15 +32,22 @@ SELECT scope_id FROM ingestion_scopes WHERE scope_id = $1 FOR NO KEY UPDATE
 // (healProjectorActiveGenerationQuery): same canonical work_item_id, same
 // reopened columns, and the same write-time in-flight guard, so repeated
 // reconciliations converge on one open row. Ruling a9-117 adds two rules:
-//   - attempt_count resets to 0 when the row belongs to a run that ended
-//     (succeeded, failed, dead_letter): a carried count would dead-letter
-//     the first retryable error of the re-projection. A dead_letter row on
-//     the active generation comes from a #7209 heal or liveness re-drive that
-//     no request covers (PR #7997 review). The reset is bounded: each re-open
-//     still gets at most the projector's max attempts, and the re-open stamps
+//   - a row whose run ended (succeeded, failed, dead_letter) gets a new
+//     row's retry budget, so a carried count does not dead-letter the first
+//     retryable error of the re-projection. A dead_letter row on the active
+//     generation comes from a #7209 heal or liveness re-drive that no request
+//     covers (PR #7997 review). #11185: the budget comes from the replay
+//     baseline, as an operator replay's does (#11182), never from lowering
+//     attempt_count. attempt_count, with work_item_id, is the claim fence
+//     every projector worker shares one lease owner under, so a lowered count
+//     let a stale holder of an earlier claim match the next claim. The row
+//     keeps attempt_count (raised to at least 1), replay_attempt_baseline
+//     takes that value and both refund counters go to 0, so the next claim
+//     counts 1 against the budget. The budget is bounded: each re-open still
+//     gets at most the projector's max attempts, and the re-open stamps
 //     reconcile_requested_at, so if that run dead-letters the sweep decides
 //     reconcile_request_stale and mints instead of re-opening the row again.
-//     An expired lease keeps its count: that run never ended, so the cap
+//     An expired lease keeps every counter: that run never ended, so the cap
 //     keeps counting a crash loop. payload.reconcile_reopen_count stays
 //     monotonic for operators.
 //   - reconcile_requested_at is stamped only when the row is really re-opened
@@ -92,7 +99,7 @@ SELECT EXISTS (SELECT 1 FROM target), EXISTS (SELECT 1 FROM stamped)
 // reprojectReopenedCTE re-opens the target generation's canonical projector
 // row. The store re-open (hint-fenced) and the skipped-parse re-open
 // (identity-fenced, ReprojectActiveGeneration) share it, so both apply the same
-// in-flight guard and attempt reset.
+// in-flight guard and retry-budget reset.
 const reprojectReopenedCTE = `reopened AS (
     INSERT INTO fact_work_items (
         work_item_id, scope_id, generation_id, stage, domain, status,
@@ -107,8 +114,10 @@ const reprojectReopenedCTE = `reopened AS (
     FROM target
     ON CONFLICT (work_item_id) DO UPDATE
     SET status = 'pending',
+        -- #11185: never lowered; a finished row only rises to at least 1.
         attempt_count = CASE
-            WHEN fact_work_items.status IN ('succeeded', 'failed', 'dead_letter') THEN 0
+            WHEN fact_work_items.status IN ('succeeded', 'failed', 'dead_letter')
+            THEN GREATEST(fact_work_items.attempt_count, 1)
             ELSE fact_work_items.attempt_count
         END,
         -- #10671: the admission counter mirrors the attempt fence exactly:
@@ -123,11 +132,12 @@ const reprojectReopenedCTE = `reopened AS (
             WHEN fact_work_items.status IN ('succeeded', 'failed', 'dead_letter') THEN 0
             ELSE fact_work_items.source_paced_waits
         END,
-        -- #11182: the replay baseline follows attempt_count down, so the
-        -- projection budget attempt_count - admission_wait_attempts -
-        -- replay_attempt_baseline can never go negative on a reset row.
+        -- #11182, #11185: a finished row's baseline takes the kept count, so
+        -- attempt_count - admission_wait_attempts - source_paced_waits -
+        -- replay_attempt_baseline starts at 0 and the next claim counts 1.
         replay_attempt_baseline = CASE
-            WHEN fact_work_items.status IN ('succeeded', 'failed', 'dead_letter') THEN 0
+            WHEN fact_work_items.status IN ('succeeded', 'failed', 'dead_letter')
+            THEN GREATEST(fact_work_items.attempt_count, 1)
             ELSE fact_work_items.replay_attempt_baseline
         END,
         lease_owner = NULL,
@@ -250,7 +260,7 @@ func (s IngestionStore) reprojectActiveGeneration(
 // (is_delta false) active generation, its commit, and its stamped identity, so
 // a newer activation, a delta, or a changed identity is a no-op. The re-open
 // itself is the store re-open's (reprojectReopenedCTE): the same in-flight
-// guard and attempt reset. A real re-open stamps the request like the store
+// guard and retry-budget reset. A real re-open stamps the request like the store
 // re-open and increments preparse_skips, the valve count.
 //
 // $1 now, $2 scope_id, $3 generation_id, $4 commit, $5 identity, $6 reason.
@@ -293,7 +303,7 @@ SELECT EXISTS (SELECT 1 FROM target), EXISTS (SELECT 1 FROM stamped)
 // generation, its commit, an EMPTY stored identity, and a non-empty requested
 // one, so a second stamp (or any stamp after a parse stored an identity) is a
 // no-op: the stamp is one-shot by construction. The re-open itself is the
-// store re-open's (reprojectReopenedCTE): the same in-flight guard and attempt
+// store re-open's (reprojectReopenedCTE): the same in-flight guard and retry-budget
 // reset. A real re-open stamps the requested identity and RESETS preparse_skips
 // to 0, like the parse path: a stamp counts as a parse for the valve, so a
 // due valve still forces a real parse.

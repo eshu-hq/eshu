@@ -56,7 +56,7 @@ func (q ProjectorQueue) MarkProjectionWriteStarted(
 	ctx context.Context,
 	work projector.ScopeGenerationWork,
 ) (err error) {
-	if err := q.validate(); err != nil {
+	if err := q.validateClaim(work); err != nil {
 		return err
 	}
 	defer func() {
@@ -95,7 +95,7 @@ func (q ProjectorQueue) MarkProjectionWriteStarted(
 			work.Scope.ScopeID, failure.ErrWorkWriteMarkerFenceBusy)
 	}
 	rows, err := tx.QueryContext(ctx, markProjectionWriteStartedQuery,
-		work.Scope.ScopeID, work.Generation.GenerationID, q.LeaseOwner, work.AttemptCount, q.now())
+		work.Scope.ScopeID, work.Generation.GenerationID, q.LeaseOwner, work.AttemptCount, q.now(), work.WorkItemID)
 	if err != nil {
 		return fmt.Errorf("mark projection write started: %w", err)
 	}
@@ -238,7 +238,7 @@ func (q ProjectorQueue) RefuseDeltaBaseline(
 	work projector.ScopeGenerationWork,
 	refusal projector.DeltaBaselineRefusal,
 ) error {
-	if err := q.validate(); err != nil {
+	if err := q.validateClaim(work); err != nil {
 		return err
 	}
 	return q.markDeltaBaselineRefused(ctx, work, refusal, q.now())
@@ -263,7 +263,7 @@ func (q ProjectorQueue) markDeltaBaselineRefused(
 	rows, err := q.database.QueryContext(ctx, markProjectorDeltaBaselineRefusedQuery,
 		now, work.Scope.ScopeID, work.Generation.GenerationID, q.LeaseOwner, work.AttemptCount,
 		class, message, refusal.State.BaselineCommitSHA, refusal.ActiveCommitForLog(),
-		refusal.State.ActiveGenerationID, refusal.Phase, refusal.State.UnionBaseCommitSHA)
+		refusal.State.ActiveGenerationID, refusal.Phase, refusal.State.UnionBaseCommitSHA, work.WorkItemID)
 	if err != nil {
 		return fmt.Errorf("mark delta baseline refusal: %w", err)
 	}
@@ -385,7 +385,8 @@ WHERE target.scope_id = $1
 //
 // $1 now, $2 scope, $3 generation, $4 lease owner, $5 attempt, $6 failure
 // class, $7 failure message, $8 baseline commit, $9 active commit (or none),
-// $10 active generation id, $11 fence phase, $12 union-base commit (#8780).
+// $10 active generation id, $11 fence phase, $12 union-base commit (#8780),
+// $13 the claimed work row (#11185).
 const markProjectorDeltaBaselineRefusedQuery = `
 WITH refused_work AS (
     UPDATE fact_work_items AS work
@@ -412,6 +413,7 @@ WITH refused_work AS (
       AND work.generation_id = $3
       AND work.lease_owner = $4
       AND work.attempt_count = $5
+      AND work.work_item_id = $13
       AND work.status IN ('claimed', 'running')
     RETURNING work.scope_id, work.generation_id
 ), refused_generation AS (
@@ -449,7 +451,7 @@ SELECT (SELECT count(*) FROM refused_work),
 // generation's own tree and its Ack returns ErrProjectorClaimRejected. That
 // wastes the attempt but leaves the graph at the active generation.
 //
-// $1 scope, $2 generation, $3 lease owner, $4 attempt, $5 now.
+// $1 scope, $2 generation, $3 lease owner, $4 attempt, $5 now, $6 work row.
 const markProjectionWriteStartedQuery = `
 UPDATE scope_generations
 SET projection_write_started_at = GREATEST(COALESCE(projection_write_started_at, $5), $5)
@@ -464,6 +466,7 @@ WHERE scope_id = $1
         AND work.generation_id = $2
         AND work.lease_owner = $3
         AND work.attempt_count = $4
+        AND work.work_item_id = $6
         AND work.status IN ('claimed', 'running')
   )
 RETURNING generation_id

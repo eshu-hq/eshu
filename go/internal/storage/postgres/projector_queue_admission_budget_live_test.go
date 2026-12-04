@@ -274,11 +274,14 @@ func TestProjectorQueueAdmissionFailAdmitsExactlyOnceUnderRace(t *testing.T) {
 
 // TestProjectorQueueAdmissionRefinalizeCycleLive proves the rebuild
 // reopen path end to end on live Postgres: reset.EnqueueProjectorWork
-// re-runs against a refinalize row carrying a spent admission budget and
-// brings BOTH counters back to 0, so the row's next admission-timeout
-// failure retries instead of dead-lettering on the spot. Without the
-// paired reset, the refund would go negative (retrying everything) or
+// re-runs against a refinalize row carrying a spent admission budget,
+// brings the admission counter back to 0, and rebases the projection
+// budget on the kept attempt_count (#11185: the count is the claim fence
+// and is never lowered), so the row's next admission-timeout failure
+// retries instead of dead-lettering on the spot. Without the paired reset
 // the budget would read pre-spent (dead-letter on the first new wait).
+// The kept count changes this test on purpose: before #11185 the re-run
+// read (pending, 0, 0) and the next claim (1, 0).
 func TestProjectorQueueAdmissionRefinalizeCycleLive(t *testing.T) {
 	db := liveAdmissionProofDB(t)
 	provisionLivenessSchema(t, db, "")
@@ -301,22 +304,22 @@ func TestProjectorQueueAdmissionRefinalizeCycleLive(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT work_item_id FROM fact_work_items WHERE stage = 'projector' AND work_item_id LIKE 'refinalize\_%'`).Scan(&refinalizeID); err != nil {
 		t.Fatalf("find refinalize row: %v", err)
 	}
-	// Bank a spent budget the way the old reset (attempt_count only)
-	// would leave it: attempts reset, 48 waits kept.
-	if _, err := db.ExecContext(ctx, `UPDATE fact_work_items SET status = 'retrying', attempt_count = 0, admission_wait_attempts = 48, lease_owner = NULL, claim_until = NULL, visible_at = NULL, updated_at = now() WHERE work_item_id = $1`, refinalizeID); err != nil {
+	// Bank a spent budget: 5 claims taken, 48 waits kept.
+	if _, err := db.ExecContext(ctx, `UPDATE fact_work_items SET status = 'retrying', attempt_count = 5, admission_wait_attempts = 48, lease_owner = NULL, claim_until = NULL, visible_at = NULL, updated_at = now() WHERE work_item_id = $1`, refinalizeID); err != nil {
 		t.Fatalf("bank spent budget: %v", err)
 	}
-	// A re-run must bring both counters back to 0 (ON CONFLICT UPDATE).
+	// A re-run keeps attempt_count, sets the replay baseline to it, and
+	// brings the admission counter back to 0 (ON CONFLICT UPDATE).
 	if _, err := reset.EnqueueProjectorWork(ctx, admissionResetQueryer{db: db}, gens, time.Now()); err != nil {
 		t.Fatalf("refinalize re-enqueue error = %v, want nil", err)
 	}
 	var status string
-	var attempts, waits int
-	if err := db.QueryRowContext(ctx, `SELECT status, attempt_count, admission_wait_attempts FROM fact_work_items WHERE work_item_id = $1`, refinalizeID).Scan(&status, &attempts, &waits); err != nil {
+	var attempts, waits, baseline int
+	if err := db.QueryRowContext(ctx, `SELECT status, attempt_count, admission_wait_attempts, replay_attempt_baseline FROM fact_work_items WHERE work_item_id = $1`, refinalizeID).Scan(&status, &attempts, &waits, &baseline); err != nil {
 		t.Fatalf("read reopened row: %v", err)
 	}
-	if status != "pending" || attempts != 0 || waits != 0 {
-		t.Fatalf("reopened row = (%q, %d, %d), want (pending, 0, 0)", status, attempts, waits)
+	if status != "pending" || attempts != 5 || waits != 0 || baseline != 5 {
+		t.Fatalf("reopened row = (%q, %d, %d, baseline %d), want (pending, 5, 0, baseline 5)", status, attempts, waits, baseline)
 	}
 
 	// The reopened row must behave like a fresh cycle: claim it and fail
@@ -333,8 +336,9 @@ func TestProjectorQueueAdmissionRefinalizeCycleLive(t *testing.T) {
 	if !ok {
 		t.Fatal("reopen claim ok = false, want true")
 	}
-	if work.AttemptCount != 1 || work.AdmissionWaitAttempts != 0 {
-		t.Fatalf("reopened counters = (%d, %d), want (1, 0)", work.AttemptCount, work.AdmissionWaitAttempts)
+	if work.AttemptCount != 6 || work.AdmissionWaitAttempts != 0 || work.ReplayAttemptBaseline != 5 {
+		t.Fatalf("reopened counters = (%d, %d, baseline %d), want (6, 0, baseline 5)",
+			work.AttemptCount, work.AdmissionWaitAttempts, work.ReplayAttemptBaseline)
 	}
 	admissionCause := productionWrapAdmissionError(&admissionTimeoutBudgetTestError{message: "reducer admission wait timed out"})
 	if err := queue.Fail(ctx, work, admissionCause); err != nil {
@@ -343,8 +347,8 @@ func TestProjectorQueueAdmissionRefinalizeCycleLive(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT status, attempt_count, admission_wait_attempts FROM fact_work_items WHERE work_item_id = $1`, refinalizeID).Scan(&status, &attempts, &waits); err != nil {
 		t.Fatalf("read row after reopen fail: %v", err)
 	}
-	if status != "retrying" || attempts != 1 || waits != 1 {
-		t.Fatalf("after reopen fail = (%q, %d, %d), want (retrying, 1, 1)", status, attempts, waits)
+	if status != "retrying" || attempts != 6 || waits != 1 {
+		t.Fatalf("after reopen fail = (%q, %d, %d), want (retrying, 6, 1)", status, attempts, waits)
 	}
 }
 

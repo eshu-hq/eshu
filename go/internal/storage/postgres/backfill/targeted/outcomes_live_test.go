@@ -327,6 +327,7 @@ func failGenerationThroughProjector(t *testing.T, ctx context.Context, database 
 	work := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: scopeID},
 		Generation:   scope.ScopeGeneration{GenerationID: generationID},
+		WorkItemID:   generationID + "/projector",
 		AttemptCount: 1,
 	}
 	if err := queue.Fail(ctx, work, errors.New("injected terminal projection failure")); err != nil {

@@ -213,6 +213,7 @@ INSERT INTO fact_work_items (
 	if err := projectorQueue.Ack(ctx, projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: scopeID},
 		Generation:   scope.ScopeGeneration{GenerationID: generationID, ScopeID: scopeID},
+		WorkItemID:   projectorWorkItemID(scopeID, generationID),
 		AttemptCount: 1,
 	}, runtime.Result{}); err != nil {
 		t.Fatalf("ProjectorQueue.Ack(first generation): %v", err)
@@ -370,6 +371,7 @@ VALUES ($1, $2, $3, 'projector', 'source_local', 'running',
 	if err := projectorQueue.Fail(ctx, projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: scopeID},
 		Generation:   scope.ScopeGeneration{GenerationID: generationID, ScopeID: scopeID},
+		WorkItemID:   projectorWorkItemID(scopeID, generationID),
 		AttemptCount: 1,
 	}, errors.New("projection failed permanently")); err != nil {
 		t.Fatal(err)

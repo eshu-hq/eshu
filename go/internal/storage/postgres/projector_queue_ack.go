@@ -31,7 +31,7 @@ func (q ProjectorQueue) Ack(
 	work projector.ScopeGenerationWork,
 	_ runtime.Result,
 ) (err error) {
-	if err := q.validate(); err != nil {
+	if err := q.validateClaim(work); err != nil {
 		return err
 	}
 	// A lock timeout rolled the transaction back, so nothing changed and the
@@ -76,7 +76,7 @@ func (q ProjectorQueue) Ack(
 		return fmt.Errorf("ack projector work: update scope active generation: %w", err)
 	}
 	ackResult, err := tx.ExecContext(ctx, ackProjectorWorkItemQuery,
-		now, work.Scope.ScopeID, work.Generation.GenerationID, q.LeaseOwner, work.AttemptCount)
+		now, work.Scope.ScopeID, work.Generation.GenerationID, q.LeaseOwner, work.AttemptCount, work.WorkItemID)
 	if err != nil {
 		return fmt.Errorf("ack projector work: mark work succeeded: %w", err)
 	}

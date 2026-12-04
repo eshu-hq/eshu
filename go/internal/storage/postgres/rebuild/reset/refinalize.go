@@ -68,6 +68,15 @@ type ClaimFenceQueryer interface {
 // rebuild over the same generations resets the same rows to pending instead of
 // inserting duplicates. An interrupted rebuild is re-runnable with the same
 // command.
+//
+// The reset keeps attempt_count (#11185). With work_item_id it is the claim
+// fence every projector worker shares one lease owner under, so a lowered
+// count let the holder of an earlier claim match the next claim of the row.
+// The row gets a new row's retry budget from replay_attempt_baseline, which
+// takes the kept count, and from both refund counters going to 0, as an
+// operator replay's does (#11182). The reset still applies to a row a live
+// worker holds: that worker is displaced, and its next Heartbeat, Fail or Ack
+// is refused because the row is no longer claimed at its attempt.
 const refinalizeScopeProjectionsQuery = `
 INSERT INTO fact_work_items (
     work_item_id,
@@ -115,10 +124,9 @@ SELECT
 FROM unnest($2::text[], $3::text[]) AS scope(scope_id, generation_id)
 ON CONFLICT (work_item_id) DO UPDATE
 SET status = 'pending',
-    attempt_count = 0,
     admission_wait_attempts = 0,
     source_paced_waits = 0,
-    replay_attempt_baseline = 0,
+    replay_attempt_baseline = fact_work_items.attempt_count,
     lease_owner = NULL,
     claim_until = NULL,
     visible_at = EXCLUDED.visible_at,

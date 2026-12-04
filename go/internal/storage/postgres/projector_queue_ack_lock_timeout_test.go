@@ -51,6 +51,7 @@ func (scopeLockErrTx) Rollback() error { return nil }
 
 func ackWorkForLockTimeoutTest() projector.ScopeGenerationWork {
 	return projector.ScopeGenerationWork{
+		WorkItemID:   "work-under-test",
 		Scope:        scope.IngestionScope{ScopeID: "scope-1"},
 		Generation:   scope.ScopeGeneration{GenerationID: "generation-1"},
 		AttemptCount: 1,

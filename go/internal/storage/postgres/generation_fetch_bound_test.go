@@ -303,6 +303,7 @@ func TestListFactsGenerationFetchTimeoutStaysRetryable(t *testing.T) {
 		queue.RetryDelay = 2 * time.Minute
 		queue.MaxAttempts = 3
 		work := projector.ScopeGenerationWork{
+			WorkItemID:   "work-under-test",
 			Scope:        scope.IngestionScope{ScopeID: "scope-1"},
 			Generation:   scope.ScopeGeneration{GenerationID: "gen-1"},
 			AttemptCount: 1,

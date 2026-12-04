@@ -48,6 +48,7 @@ func TestProjectorQueueClaimReturnsScopeGenerationWork(t *testing.T) {
 					"snapshot",
 					"",
 					[]byte(`{"repo_id":"repository:r_test"}`),
+					"projector_scope-123_generation-456",
 				}},
 			},
 		},
@@ -66,6 +67,9 @@ func TestProjectorQueueClaimReturnsScopeGenerationWork(t *testing.T) {
 	}
 	if !ok {
 		t.Fatal("Claim() ok = false, want true")
+	}
+	if got, want := work.WorkItemID, "projector_scope-123_generation-456"; got != want {
+		t.Fatalf("Claim().WorkItemID = %q, want %q: every fence statement names the claimed row (#11185)", got, want)
 	}
 	if got, want := work.Scope.ScopeID, "scope-123"; got != want {
 		t.Fatalf("Claim().Scope.ScopeID = %q, want %q", got, want)
@@ -119,6 +123,7 @@ func TestProjectorQueueClaimPopulatesScopeMetadataFromPayload(t *testing.T) {
 					"snapshot",
 					"",
 					[]byte(`{"repo_id":"repository:r_test","source_key":"repo-123"}`),
+					"projector_scope-123_generation-456",
 				}},
 			},
 		},
@@ -189,6 +194,7 @@ func TestProjectorQueueFailRetriesGraphWriteTimeoutWithinAttemptBudget(t *testin
 		Now:           func() time.Time { return now },
 	}
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope: scope.IngestionScope{
 			ScopeID: "scope-123",
 		},

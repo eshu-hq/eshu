@@ -83,7 +83,7 @@ func TestProjectorClaimDoesNotWaitOnScopeUpdateChain(t *testing.T) {
 	if waiting {
 		// RED: observed, not inferred. Run Ack's second statement to show the
 		// cycle the field reports, then fail.
-		_, ackErr := ack.Exec(ackProjectorWorkItemQuery, now, "scope-s", "gen-s1", "other-worker", 1)
+		_, ackErr := ack.Exec(ackProjectorWorkItemQuery, now, "scope-s", "gen-s1", "other-worker", 1, projectorWorkItemID("scope-s", "gen-s1"))
 		_ = ack.Rollback()
 		result = <-done
 		t.Fatalf("claim waited on the open scope updater (Lock/transactionid); Ack work update err = %v (40P01 %v), claim = (%q, %v, %v, 40P01 %v)",
@@ -96,7 +96,7 @@ func TestProjectorClaimDoesNotWaitOnScopeUpdateChain(t *testing.T) {
 		t.Fatalf("paused Claim() = (%q, attempt %d, %v) while the Ack is open, want gen-s1 attempt 2",
 			result.generation, result.attempt, result.ok)
 	}
-	ackResult, err := ack.Exec(ackProjectorWorkItemQuery, now, "scope-s", "gen-s1", "other-worker", 1)
+	ackResult, err := ack.Exec(ackProjectorWorkItemQuery, now, "scope-s", "gen-s1", "other-worker", 1, projectorWorkItemID("scope-s", "gen-s1"))
 	if err != nil {
 		t.Fatalf("Ack work update error = %v, want the reclaimed attempt rejected", err)
 	}

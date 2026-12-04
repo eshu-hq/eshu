@@ -13,7 +13,7 @@ three counters:
 
 | Column | After the replay | Why |
 | --- | --- | --- |
-| `attempt_count` | kept (`GREATEST(attempt_count, 1)`), never lowered | It is the claim fence. All projector workers share one lease owner, so Ack, Fail and heartbeat match on `attempt_count`. A lowered count would let a worker that still holds an old claim match a new claim at the same attempt. |
+| `attempt_count` | kept (`GREATEST(attempt_count, 1)`), never lowered | With `work_item_id` it is the claim fence. All projector workers share one lease owner, so Ack, Fail, heartbeat and the write marker match on the row id and `attempt_count`. A lowered count would let a worker that still holds an old claim match a new claim at the same attempt. |
 | `replay_attempt_baseline` | set to the kept `attempt_count` (projector rows only) | The projection budget counts claims after this point. |
 | `admission_wait_attempts` | reset to `0` | The admission budget starts fresh. |
 
@@ -80,10 +80,12 @@ Before #11182 a replay kept `attempt_count` but no baseline. A row
 dead-lettered at attempt 3 claimed at attempt 4, so its first projection
 failure dead-lettered it at once.
 
-Writers that lower a projector row's `attempt_count` also reset
-`replay_attempt_baseline` to `0` in the same statement: the reconcile
-re-projection of a terminal row and the refinalize re-enqueue. A row that was
-never replayed has baseline `0`, which is the rule from before #11182.
+No writer lowers a projector row's `attempt_count` (#11185). The reconcile
+re-projection of a finished row and the refinalize re-enqueue give the row a
+new row's budget the same way a replay does: they keep `attempt_count`, set
+`replay_attempt_baseline` to it, and reset `admission_wait_attempts` and
+`source_paced_waits` to `0`. A row that was never replayed or re-opened has
+baseline `0`, which is the rule from before #11182.
 
 Reducer rows keep `replay_attempt_baseline` unchanged on replay, so it stays
 `0` on every reducer row: no writer sets it for them. The reducer budget does

@@ -106,10 +106,12 @@ WHERE work.work_item_id = 'projector_scope-zh_gen-new'`, zombieWorkID).Scan(
 	return state
 }
 
+// zombieHealWork is the claim on generationID's canonical projector row.
 func zombieHealWork(generationID string, attempt int) projector.ScopeGenerationWork {
 	return projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: "scope-zh"},
 		Generation:   scope.ScopeGeneration{GenerationID: generationID},
+		WorkItemID:   "projector_scope-zh_" + generationID,
 		AttemptCount: attempt,
 	}
 }
@@ -207,7 +209,9 @@ INSERT INTO fact_work_items (
 	}
 	second := NewProjectorQueue(SQLDB{DB: database}, "zombie-worker-2", time.Minute)
 	second.Instruments = instruments
-	if err := second.Heartbeat(context.Background(), zombieHealWork("gen-old", 2)); !errors.Is(err, failure.ErrWorkSuperseded) {
+	secondWork := zombieHealWork("gen-old", 2)
+	secondWork.WorkItemID = "refinalize_scope-zh_gen-old" // the row zombie-worker-2 holds
+	if err := second.Heartbeat(context.Background(), secondWork); !errors.Is(err, failure.ErrWorkSuperseded) {
 		t.Fatalf("second Heartbeat = %v, want ErrWorkSuperseded", err)
 	}
 

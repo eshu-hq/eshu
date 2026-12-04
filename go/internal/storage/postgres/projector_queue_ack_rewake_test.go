@@ -91,6 +91,7 @@ func TestAckPostCommitRewakeRepeatsTheInTxKeysAtTheWakeTime(t *testing.T) {
 		return base.Add(time.Duration(ticks) * time.Second)
 	}
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope: scope.IngestionScope{
 			ScopeID:       "scope-1",
 			CollectorKind: scope.CollectorKind(ackParkRaceCollectorKind),

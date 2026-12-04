@@ -41,6 +41,7 @@ func proofMarkProjectionWriteStartedRows(state proofState, args []any) [][]any {
 	generationID, _ := args[1].(string)
 	leaseOwner, _ := args[2].(string)
 	attempt, _ := args[3].(int)
+	workItemID, _ := args[5].(string)
 	target, ok := state.generations[generationID]
 	if !ok || target.ScopeID != scopeID ||
 		(target.Status != scope.GenerationStatusPending && target.Status != scope.GenerationStatusActive &&
@@ -49,7 +50,7 @@ func proofMarkProjectionWriteStartedRows(state proofState, args []any) [][]any {
 	}
 	for _, item := range state.workItems {
 		if item.stage == "projector" && item.scopeID == scopeID && item.generationID == generationID &&
-			item.leaseOwner == leaseOwner && item.attemptCount == attempt &&
+			item.leaseOwner == leaseOwner && item.attemptCount == attempt && item.workItemID == workItemID &&
 			(item.status == "claimed" || item.status == "running") {
 			return [][]any{{generationID}}
 		}

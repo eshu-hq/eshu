@@ -51,7 +51,8 @@ func TestProjectorQueueAckPromotesGenerationAndSupersedesPriorActive(t *testing.
 	}
 
 	work := projector.ScopeGenerationWork{
-		Scope: scope.IngestionScope{ScopeID: "scope-123"},
+		WorkItemID: "work-under-test",
+		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{
 			GenerationID: "generation-456",
 		},
@@ -185,7 +186,8 @@ func TestProjectorQueueFailMarksGenerationFailedWithoutClearingOtherActiveGenera
 	}
 
 	work := projector.ScopeGenerationWork{
-		Scope: scope.IngestionScope{ScopeID: "scope-123"},
+		WorkItemID: "work-under-test",
+		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{
 			GenerationID: "generation-456",
 		},
@@ -241,7 +243,8 @@ func TestProjectorQueueFailRetriesRetryableErrorWithinAttemptBudget(t *testing.T
 	}
 
 	work := projector.ScopeGenerationWork{
-		Scope: scope.IngestionScope{ScopeID: "scope-123"},
+		WorkItemID: "work-under-test",
+		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{
 			GenerationID: "generation-456",
 		},
@@ -292,7 +295,8 @@ func TestProjectorQueueFailSanitizesFailureTextForPostgres(t *testing.T) {
 	db := &recordingExecQueryer{}
 	queue := NewProjectorQueue(db, "projector-1", 30*time.Second)
 	work := projector.ScopeGenerationWork{
-		Scope: scope.IngestionScope{ScopeID: "scope-123"},
+		WorkItemID: "work-under-test",
+		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{
 			GenerationID: "generation-456",
 		},
@@ -337,7 +341,8 @@ func TestProjectorQueueFailLifecycleRetriesGraphWriteTimeoutWithinAttemptBudget(
 		return time.Date(2026, time.April, 12, 14, 30, 0, 0, time.UTC)
 	}
 	work := projector.ScopeGenerationWork{
-		Scope: scope.IngestionScope{ScopeID: "scope-123"},
+		WorkItemID: "work-under-test",
+		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{
 			GenerationID: "generation-456",
 		},
@@ -383,7 +388,8 @@ func TestProjectorQueueFailMarksRetryableErrorTerminalWhenAttemptBudgetExhausted
 	}
 
 	work := projector.ScopeGenerationWork{
-		Scope: scope.IngestionScope{ScopeID: "scope-123"},
+		WorkItemID: "work-under-test",
+		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{
 			GenerationID: "generation-456",
 		},
@@ -427,6 +433,7 @@ func TestProjectorQueueFailDeadLettersWithTriageClass(t *testing.T) {
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{GenerationID: "generation-456"},
 	}
@@ -468,6 +475,7 @@ func TestProjectorQueueFailDeadLettersRetryExhaustedWithTriageClass(t *testing.T
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID:   "work-under-test",
 		Scope:        scope.IngestionScope{ScopeID: "scope-123"},
 		Generation:   scope.ScopeGeneration{GenerationID: "generation-456"},
 		AttemptCount: 2,

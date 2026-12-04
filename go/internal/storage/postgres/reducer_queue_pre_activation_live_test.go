@@ -109,6 +109,7 @@ func TestReducerContentionGatePreActivationGenerationRunsAfterActivation(t *test
 	if err := projectorQueue.Ack(ctx, projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: preActivationProofScope},
 		Generation:   scope.ScopeGeneration{GenerationID: "gen-2", ScopeID: preActivationProofScope},
+		WorkItemID:   "projector-gen-2",
 		AttemptCount: 1,
 	}, runtime.Result{}); err != nil {
 		t.Fatalf("ProjectorQueue.Ack(gen-2) error = %v", err)

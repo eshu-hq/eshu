@@ -83,6 +83,7 @@ func TestProjectorQueueAckInvokesCrossplaneRedriveHookAfterCommit(t *testing.T) 
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "scope-hook-order"},
 		Generation: scope.ScopeGeneration{GenerationID: "gen-hook-order-001"},
 	}
@@ -131,6 +132,7 @@ func TestProjectorQueueAckSkipsHookWhenNilCrossplaneRedrive(t *testing.T) {
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "scope-hook-nil"},
 		Generation: scope.ScopeGeneration{GenerationID: "gen-hook-nil-001"},
 	}

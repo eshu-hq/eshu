@@ -81,6 +81,7 @@ INSERT INTO fact_work_items (
 		work := projector.ScopeGenerationWork{
 			Scope:        scope.IngestionScope{ScopeID: scopeID},
 			Generation:   scope.ScopeGeneration{GenerationID: fmt.Sprintf("gen-w2-%d", i)},
+			WorkItemID:   fmt.Sprintf("work-w2-%d", i),
 			AttemptCount: 1,
 		}
 		if err := queue.Ack(ctx, work, runtime.Result{}); err != nil {

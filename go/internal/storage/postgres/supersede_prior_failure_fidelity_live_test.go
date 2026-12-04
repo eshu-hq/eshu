@@ -121,12 +121,12 @@ claim_until = now() + interval '1 minute' WHERE work_item_id = $1`, "old-"+scope
 			}},
 			{"heartbeat_supersede", func() error {
 				_, err := database.ExecContext(ctx, supersedeRunningProjectorWorkQuery,
-					now, scopeID, scopeID+"-gen-old", "claimer", 3)
+					now, scopeID, scopeID+"-gen-old", "claimer", 3, "old-"+scopeID)
 				return err
 			}},
 			{"ack_refusal", func() error {
 				_, err := database.ExecContext(ctx, markProjectorAckSupersededQuery,
-					now, scopeID, scopeID+"-gen-old", "claimer", 3)
+					now, scopeID, scopeID+"-gen-old", "claimer", 3, "old-"+scopeID)
 				return err
 			}},
 		} {

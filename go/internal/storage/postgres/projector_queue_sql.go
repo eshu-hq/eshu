@@ -149,6 +149,7 @@ WHERE stage = 'projector'
   AND generation_id = $3
   AND lease_owner = $4
   AND attempt_count = $5
+  AND work_item_id = $6
   AND status IN ('claimed', 'running')
 `
 
@@ -162,6 +163,7 @@ WHERE stage = 'projector'
   AND generation_id = $4
   AND lease_owner = $5
   AND attempt_count = $6
+  AND work_item_id = $7
   AND status IN ('claimed', 'running')
 `
 
@@ -181,18 +183,21 @@ WHERE stage = 'projector'
   AND generation_id = $7
   AND lease_owner = $8
   AND attempt_count = $9
+  AND work_item_id = $10
   AND status IN ('claimed', 'running')
 `
 
 // failProjectorWorkQuery dead-letters the owned projector work rows and marks
 // their generation failed, clearing the scope pointer it held (the pre-#7978
 // contract the #7584 and #7471 tests pin). spared_generation is the exception
-// (rulings a9-130, a9-130.1): an active, activated generation with every owned
-// row canonical (projector_<scope>_<generation>; a refinalize_ or other row, even
-// as a sibling, is not spared) and reconcile_requested_at later than
+// (rulings a9-130, a9-130.1): an active, activated generation whose
+// dead-lettered row is canonical (projector_<scope>_<generation>; a refinalize_
+// or other row is not spared) and reconcile_requested_at later than
 // reconcile_projected_at, an unacknowledged #7978 re-open. It stays active with
 // its pointer and gets reconcile_dead_lettered_at, so the sweep stores a full. A
-// #7209 heal or a re-drive of an acknowledged re-open is not spared.
+// #7209 heal or a re-drive of an acknowledged re-open is not spared. owned_work
+// is at most the one claimed row: the fence names work_item_id (#11185), so a
+// Fail never dead-letters a sibling row another worker holds.
 const failProjectorWorkQuery = `
 WITH locked_scope AS MATERIALIZED (
     SELECT scope_id
@@ -208,6 +213,7 @@ owned_work AS MATERIALIZED (
       AND work.generation_id = $6
       AND work.lease_owner = $7
       AND work.attempt_count = $8
+      AND work.work_item_id = $9
       AND work.status IN ('claimed', 'running')
     FOR UPDATE OF work
 ),
@@ -335,6 +341,7 @@ WHERE work.stage = 'projector'
   AND work.generation_id = $3
   AND work.lease_owner = $4
   AND work.attempt_count = $5
+  AND work.work_item_id = $6
   AND work.status IN ('claimed', 'running')
   AND generation.scope_id = work.scope_id
   AND generation.generation_id = work.generation_id

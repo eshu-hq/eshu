@@ -218,16 +218,20 @@ func TestDeltaRefusedAtAckLeavesOverlayLive(t *testing.T) {
 			if err := h.commit(bg, genC); err != nil {
 				return err
 			}
-			if _, err := h.sqlDB.ExecContext(bg, `UPDATE fact_work_items
+			var workItemC string
+			if err := h.sqlDB.QueryRowContext(bg, `UPDATE fact_work_items
 SET status = 'running', lease_owner = 'worker-c', attempt_count = 1,
     claim_until = now() + interval '5 minutes', updated_at = now()
-WHERE generation_id = $1 AND stage = 'projector'`, genC.id); err != nil {
+WHERE generation_id = $1 AND stage = 'projector'
+RETURNING work_item_id`, genC.id).Scan(&workItemC); err != nil {
 				return err
 			}
 			scopeC := h.scope
 			scopeC.PreviousGenerationExists = true
 			scopeC.ActiveGenerationID = overlayGenA.id
-			workC = projector.ScopeGenerationWork{Scope: scopeC, Generation: h.generation(genC.id), AttemptCount: 1}
+			workC = projector.ScopeGenerationWork{
+				Scope: scopeC, Generation: h.generation(genC.id), WorkItemID: workItemC, AttemptCount: 1,
+			}
 			factsC, err := postgres.NewFactStore(h.pgDB).LoadFacts(bg, workC)
 			if err != nil {
 				return err

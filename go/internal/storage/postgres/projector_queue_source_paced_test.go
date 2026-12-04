@@ -47,6 +47,7 @@ func TestProjectorQueueFailSourcePacedNeverDeadLettersAndSpendsNoBudget(t *testi
 	db := &recordingExecQueryer{}
 	queue := sourcePacedTestQueue(db)
 	work := projector.ScopeGenerationWork{
+		WorkItemID:            "work-under-test",
 		Scope:                 scope.IngestionScope{ScopeID: "scope-123"},
 		Generation:            scope.ScopeGeneration{GenerationID: "generation-456"},
 		AttemptCount:          10_000,
@@ -90,6 +91,7 @@ func TestProjectorQueueSourcePacedSlowerThanBudgetsLosesNothing(t *testing.T) {
 	queue.MaxRetryDelay = time.Hour
 	queue.JitterFraction = 0.1
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{GenerationID: "generation-456"},
 	}
@@ -166,6 +168,7 @@ func TestProjectorQueueFailSourcePacedReleaseHonorsRetryAfter(t *testing.T) {
 		queue.RetryDelay = time.Second
 		queue.MaxRetryDelay = time.Minute
 		work := projector.ScopeGenerationWork{
+			WorkItemID:   "work-under-test",
 			Scope:        scope.IngestionScope{ScopeID: "scope-123"},
 			Generation:   scope.ScopeGeneration{GenerationID: "generation-456"},
 			AttemptCount: 3, SourcePacedWaits: 2,
@@ -230,6 +233,7 @@ func TestProjectorQueueSourcePacedDelayIsBoundedByResumeBound(t *testing.T) {
 		queue.MaxRetryDelay = time.Hour
 		queue.JitterFraction = 0.1
 		work := projector.ScopeGenerationWork{
+			WorkItemID:       "work-under-test",
 			Scope:            scope.IngestionScope{ScopeID: "scope-123"},
 			Generation:       scope.ScopeGeneration{GenerationID: "generation-456"},
 			AttemptCount:     tc.waits + 1,

@@ -58,6 +58,7 @@ func TestProjectorQueueFailRetriesAdmissionTimeoutWhenProjectionBudgetExhausted(
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{GenerationID: "generation-456"},
 		// Two non-admission claims spent the projection budget; this
@@ -109,6 +110,7 @@ func TestProjectorQueueFailDeadLettersAdmissionTimeoutWhenAdmissionBudgetExhaust
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID:            "work-under-test",
 		Scope:                 scope.IngestionScope{ScopeID: "scope-123"},
 		Generation:            scope.ScopeGeneration{GenerationID: "generation-456"},
 		AttemptCount:          2,
@@ -148,6 +150,7 @@ func TestProjectorQueueFailRetriesAdmissionTimeoutBelowBudget(t *testing.T) {
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID:            "work-under-test",
 		Scope:                 scope.IngestionScope{ScopeID: "scope-123"},
 		Generation:            scope.ScopeGeneration{GenerationID: "generation-456"},
 		AttemptCount:          3,
@@ -183,6 +186,7 @@ func TestProjectorQueueFailDeadLettersAdmissionTimeoutOnNthWait(t *testing.T) {
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID:            "work-under-test",
 		Scope:                 scope.IngestionScope{ScopeID: "scope-123"},
 		Generation:            scope.ScopeGeneration{GenerationID: "generation-456"},
 		AttemptCount:          3,
@@ -221,6 +225,7 @@ func TestProjectorQueueFailRefundsAdmissionWaitsFromProjectionBudget(t *testing.
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{GenerationID: "generation-456"},
 		// Three claims, two of them admission waits: only one projection
@@ -273,6 +278,7 @@ func TestProjectorQueueFailEmitsSeparateAdmissionRetryCounter(t *testing.T) {
 
 	now := time.Date(2026, time.November, 20, 20, 30, 0, 0, time.UTC)
 	work := projector.ScopeGenerationWork{
+		WorkItemID:            "work-under-test",
 		Scope:                 scope.IngestionScope{ScopeID: "scope-123"},
 		Generation:            scope.ScopeGeneration{GenerationID: "generation-456"},
 		AttemptCount:          1,
@@ -323,7 +329,8 @@ func TestProjectorQueueFailEmitsSeparateAdmissionRetryCounter(t *testing.T) {
 
 // TestReprojectReopenMirrorsAttemptResetForAdmissionCounter pins the
 // #10671 paired-budget invariant on the freshness reconcile re-open: the
-// CASE that resets attempt_count for terminal rows must reset
+// CASE that rebases the projection budget for terminal rows (#11185: through
+// replay_attempt_baseline, never by lowering attempt_count) must reset
 // admission_wait_attempts on the same predicate, and the INSERT must seed
 // the counter at 0, or a reopened terminal row keeps a spent admission
 // budget (dead-letter on its first new wait) while the refund goes
@@ -335,11 +342,12 @@ func TestReprojectReopenMirrorsAttemptResetForAdmissionCounter(t *testing.T) {
 	t.Parallel()
 
 	const terminal = "WHEN fact_work_items.status IN ('succeeded', 'failed', 'dead_letter') THEN 0"
-	// Four CASEs: attempt_count, admission_wait_attempts, source_paced_waits
-	// (#10882) and the #11182 replay_attempt_baseline (TestReprojectResetsReplayBaseline
-	// pins it).
-	if got := strings.Count(reprojectReopenedCTE, terminal); got != 4 {
-		t.Fatalf("reproject reopen CTE resets attempt/admission/source-paced/baseline counters %d times, want 4 (one CASE each)", got)
+	// Two zeroing CASEs: admission_wait_attempts and source_paced_waits
+	// (#10882). attempt_count and the #11182 replay_attempt_baseline take the
+	// kept count instead (TestReprojectRebasesReplayBaselineOnKeptAttempts
+	// pins them).
+	if got := strings.Count(reprojectReopenedCTE, terminal); got != 2 {
+		t.Fatalf("reproject reopen CTE zeroes admission/source-paced counters %d times, want 2 (one CASE each)", got)
 	}
 	if !strings.Contains(reprojectReopenedCTE, "source_paced_waits = CASE") {
 		t.Fatalf("reproject reopen CTE must reset source_paced_waits with the terminal CASE (#10882)")
@@ -369,6 +377,7 @@ func TestProjectorQueueFailDeadLettersGenericRetryableWhenRefundedBudgetExhauste
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{GenerationID: "generation-456"},
 		// Four claims, two admission waits: two genuine projection

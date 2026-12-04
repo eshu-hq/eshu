@@ -76,6 +76,7 @@ INSERT INTO fact_work_items (
 	work := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: "scope-ack"},
 		Generation:   scope.ScopeGeneration{GenerationID: "gen-new"},
+		WorkItemID:   "projector_scope-ack_gen-new",
 		AttemptCount: 1,
 	}
 	// The service gives Ack a 5 s budget; Ack must return well inside it.

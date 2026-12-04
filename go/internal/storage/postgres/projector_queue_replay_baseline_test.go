@@ -36,6 +36,7 @@ func TestRetryDecisionReplayBaselineDifferential(t *testing.T) {
 	queue.AdmissionMaxAttempts = 48
 	work := func(attempts, waits, baseline int) projector.ScopeGenerationWork {
 		return projector.ScopeGenerationWork{
+			WorkItemID:   "work-under-test",
 			AttemptCount: attempts, AdmissionWaitAttempts: waits, ReplayAttemptBaseline: baseline,
 		}
 	}
@@ -81,6 +82,7 @@ func TestProjectorQueueFailRetriesFirstFailureAfterReplay(t *testing.T) {
 	queue := NewProjectorQueue(db, "projector-1", 30*time.Second)
 	queue.Now = func() time.Time { return time.Date(2026, time.November, 22, 1, 0, 0, 0, time.UTC) }
 	work := projector.ScopeGenerationWork{
+		WorkItemID:            "work-under-test",
 		Scope:                 scope.IngestionScope{ScopeID: "scope-123"},
 		Generation:            scope.ScopeGeneration{GenerationID: "generation-456"},
 		AttemptCount:          4,
@@ -120,9 +122,9 @@ func TestProjectorQueueFailReplayBackoffMatchesNewRow(t *testing.T) {
 		}
 		return at
 	}
-	fresh := nextAttempt(projector.ScopeGenerationWork{AttemptCount: 1})
-	replayed := nextAttempt(projector.ScopeGenerationWork{AttemptCount: 4, ReplayAttemptBaseline: 3})
-	unreplayed := nextAttempt(projector.ScopeGenerationWork{AttemptCount: 4})
+	fresh := nextAttempt(projector.ScopeGenerationWork{WorkItemID: "work-under-test", AttemptCount: 1})
+	replayed := nextAttempt(projector.ScopeGenerationWork{WorkItemID: "work-under-test", AttemptCount: 4, ReplayAttemptBaseline: 3})
+	unreplayed := nextAttempt(projector.ScopeGenerationWork{WorkItemID: "work-under-test", AttemptCount: 4})
 	if !replayed.Equal(fresh) {
 		t.Fatalf("replayed first failure retries at %v, want the new-row delay %v", replayed.Sub(now), fresh.Sub(now))
 	}
@@ -222,19 +224,27 @@ func TestReplayAllowanceCarriersRaiseAttemptCount(t *testing.T) {
 	}
 }
 
-// TestReprojectResetsReplayBaseline guards decision 5 of the #11182 ruling on
-// the reproject re-open: it lowers a terminal row's attempt_count to 0, so it
-// lowers the replay baseline with it, or attempt_count -
-// admission_wait_attempts - replay_attempt_baseline goes negative and the row
-// gets more than MaxAttempts projection retries. The refinalize re-enqueue has
-// the same guard in the rebuild/reset package.
-func TestReprojectResetsReplayBaseline(t *testing.T) {
+// TestReprojectRebasesReplayBaselineOnKeptAttempts guards the reproject
+// re-open of a finished row (#11182 decision 5 as amended by #11185): it keeps
+// attempt_count, the claim fence, raised to at least 1, and sets the replay
+// baseline to the same value, so attempt_count - admission_wait_attempts -
+// source_paced_waits - replay_attempt_baseline starts at 0 and the row gets
+// exactly MaxAttempts projection claims. The refinalize re-enqueue has the
+// same guard in the rebuild/reset package.
+func TestReprojectRebasesReplayBaselineOnKeptAttempts(t *testing.T) {
 	t.Parallel()
 
-	if !strings.Contains(reprojectReopenedCTE, `replay_attempt_baseline = CASE
-            WHEN fact_work_items.status IN ('succeeded', 'failed', 'dead_letter') THEN 0
+	for _, want := range []string{`attempt_count = CASE
+            WHEN fact_work_items.status IN ('succeeded', 'failed', 'dead_letter')
+            THEN GREATEST(fact_work_items.attempt_count, 1)
+            ELSE fact_work_items.attempt_count
+        END`, `replay_attempt_baseline = CASE
+            WHEN fact_work_items.status IN ('succeeded', 'failed', 'dead_letter')
+            THEN GREATEST(fact_work_items.attempt_count, 1)
             ELSE fact_work_items.replay_attempt_baseline
-        END`) {
-		t.Fatalf("reproject re-open resets attempt_count but not replay_attempt_baseline:\n%s", reprojectReopenedCTE)
+        END`} {
+		if !strings.Contains(reprojectReopenedCTE, want) {
+			t.Fatalf("reproject re-open is missing %q:\n%s", want, reprojectReopenedCTE)
+		}
 	}
 }

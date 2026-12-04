@@ -92,6 +92,7 @@ INSERT INTO fact_work_items (
 			work := projector.ScopeGenerationWork{
 				Scope:        scope.IngestionScope{ScopeID: "scope-lock"},
 				Generation:   scope.ScopeGeneration{GenerationID: "gen-lock"},
+				WorkItemID:   "projector_scope-lock_gen-lock",
 				AttemptCount: 1,
 			}
 			completionDone := make(chan error, 1)

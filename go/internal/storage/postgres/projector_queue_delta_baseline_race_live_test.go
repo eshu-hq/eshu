@@ -84,7 +84,7 @@ INSERT INTO fact_work_items (
 		args  []any
 	}{
 		{updateProjectorScopeGenerationQuery, []any{now, "scope-7319", "gen-b"}},
-		{ackProjectorWorkItemQuery, []any{now, "scope-7319", "gen-b", "worker-b", 1}},
+		{ackProjectorWorkItemQuery, []any{now, "scope-7319", "gen-b", "worker-b", 1, "projector_scope-7319_gen-b"}},
 		{supersedeProjectorObsoleteGenerationsQuery, []any{now, "scope-7319", "gen-b"}},
 		{supersedeProjectorActiveGenerationQuery, []any{now, "scope-7319", "gen-b"}},
 		{activateProjectorGenerationQuery, []any{now, "scope-7319", "gen-b"}},
@@ -103,6 +103,7 @@ INSERT INTO fact_work_items (
 	work := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: "scope-7319"},
 		Generation:   scope.ScopeGeneration{GenerationID: "gen-d"},
+		WorkItemID:   "projector_scope-7319_gen-d",
 		AttemptCount: 1,
 	}
 	ackErr := make(chan error, 1)

@@ -105,8 +105,13 @@ high-cardinality repositories running at once.
   `NestedFunctionRow`, Terraform-state resource/module/output rows, and OCI
   registry repository/image/tag/referrer rows. Delta generations also carry
   `DeltaProjection`, `DeltaFilePaths`, and `DeltaDeletedFilePaths`
-- `ScopeGenerationWork` — one claimed queue item; carries `scope.IngestionScope`
-  and `scope.ScopeGeneration`
+- `ScopeGenerationWork` (`work.go`) — one claimed queue item; carries
+  `scope.IngestionScope`, `scope.ScopeGeneration`, and the claim fence:
+  `WorkItemID` and `AttemptCount` (#11185). Every projector worker in a
+  process shares one lease owner, so Heartbeat, Ack, Fail and the write marker
+  match the claimed row by id and attempt. A writer never lowers
+  `AttemptCount`; a replay or re-open grants a new retry budget through
+  `ReplayAttemptBaseline` instead
 - `Result` — output of one projection pass; includes `content.Result` and
   `IntentResult`
 - `ReducerIntent` — one pending shared-domain work item emitted after projection

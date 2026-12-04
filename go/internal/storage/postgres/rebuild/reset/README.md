@@ -110,6 +110,12 @@ refinalize is rebuilding, so ordinary indexing pays nothing for it.
 - **Reopen shared intents, do not delete them.** The payload is the drain's
   input. A domain that does not re-emit an identical intent would otherwise lose
   its edges entirely.
+- **The projector re-enqueue never lowers `attempt_count`.** Every projector
+  worker shares one lease owner, so `work_item_id` and `attempt_count` are the
+  claim fence (#11185). The upsert keeps the count, sets
+  `replay_attempt_baseline` to it, and resets both refund counters, which gives
+  the row a new row's retry budget. It still displaces a worker that holds the
+  row live; that worker's next Heartbeat, Fail or Ack is refused.
 - **One transaction with the re-enqueue.** A refinalize must not leave the queue
   re-enqueued while its downstream state still says the work is done — that
   half-applied state is invisible until the graph comes back short.

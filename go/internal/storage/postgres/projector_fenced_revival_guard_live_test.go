@@ -205,6 +205,7 @@ func TestFencedSupersededRevivalDropsAtMarkerLive(t *testing.T) {
 	work := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: "s-rp", SourceSystem: "git"},
 		Generation:   scope.ScopeGeneration{ScopeID: "s-rp", GenerationID: "gen-fr"},
+		WorkItemID:   workID,
 		AttemptCount: 2,
 	}
 	queue := NewProjectorQueue(SQLDB{DB: database}, "worker-fr", time.Minute)

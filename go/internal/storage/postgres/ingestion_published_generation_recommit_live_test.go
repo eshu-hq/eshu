@@ -109,6 +109,7 @@ WHERE generation.generation_id = 'gen-old'`).Scan(&status, &activatedAt, &ingest
 	oldWork := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: "scope-recommit"},
 		Generation:   scope.ScopeGeneration{GenerationID: "gen-old"},
+		WorkItemID:   "projector_scope-recommit_gen-old",
 		AttemptCount: 1,
 	}
 	if err := queue.Heartbeat(ctx, oldWork); !errors.Is(err, failure.ErrWorkSuperseded) {

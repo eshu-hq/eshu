@@ -76,6 +76,7 @@ func heartbeatProofWork(generationID string) projector.ScopeGenerationWork {
 	return projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: "scope-hb"},
 		Generation:   scope.ScopeGeneration{GenerationID: generationID},
+		WorkItemID:   "projector_scope-hb_" + generationID,
 		AttemptCount: 1,
 	}
 }

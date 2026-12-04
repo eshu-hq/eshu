@@ -28,33 +28,6 @@ const (
 	defaultProjectorAckShutdownTimeout = 5 * time.Second
 )
 
-// ScopeGenerationWork captures one claimed scope generation for projection.
-type ScopeGenerationWork struct {
-	Scope      scope.IngestionScope
-	Generation scope.ScopeGeneration
-	// AttemptCount is the durable number of claims already consumed for this
-	// scope generation work item. It increments on every claim, so it is a
-	// pure monotonic claim fence under the shared "ingester" lease owner.
-	AttemptCount int
-	// AdmissionWaitAttempts is the durable number of those claims that
-	// ended in a backpressure admission-timeout wait (reducer queue above
-	// the admission marks) rather than a genuine projection failure.
-	// Fail refunds admission waits from the projection attempt budget:
-	// the projection budget is measured as AttemptCount minus
-	// AdmissionWaitAttempts, while admission-timeout failures retry
-	// against their own finite admission budget (#10671).
-	AdmissionWaitAttempts int
-	// SourcePacedWaits counts claims released by per-source backpressure
-	// (#10882); Fail refunds them like admission waits and they never dead-letter.
-	SourcePacedWaits int
-	// ReplayAttemptBaseline is the AttemptCount the row had when an operator
-	// replay last moved it from dead_letter or failed back to pending, or 0
-	// when never replayed (#11182). Fail subtracts it from the projection budget
-	// so a replayed row gets a new row's retries while AttemptCount stays the
-	// claim fence. Replay also resets AdmissionWaitAttempts and SourcePacedWaits.
-	ReplayAttemptBaseline int
-}
-
 // ProjectorWorkSource claims one scope generation at a time.
 type ProjectorWorkSource interface {
 	Claim(context.Context) (ScopeGenerationWork, bool, error)
@@ -347,6 +320,9 @@ func (s Service) processWork(ctx context.Context, work ScopeGenerationWork, work
 
 	projectStart := time.Now()
 	scopeValue := work.Scope
+	// The raw count, not the count since the last replay or re-open: any
+	// earlier claim of this row may have written the graph, so cleanup must
+	// run (#11185 keeps the count across re-opens).
 	if work.AttemptCount > 1 {
 		scopeValue.PreviousGenerationExists = true
 	}

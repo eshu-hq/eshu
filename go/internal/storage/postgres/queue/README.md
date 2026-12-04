@@ -67,8 +67,8 @@ them own the retry-surge counters and failure-class attributes.
   `claimed`, and `running` on the keep branch: stamping an expired claim that
   a sweep re-drives would understate its age and hide a stall.
 - `ReplayRetryAllowanceAssignments` must never lower `attempt_count`: every
-  projector worker shares one lease owner, so `attempt_count` is the only
-  claim fence. Its column references are unqualified so it fits both the
+  projector worker shares one lease owner, so `work_item_id` and
+  `attempt_count` together are the claim fence (#11185). Its column references are unqualified so it fits both the
   aliased admin UPDATE and the recovery UPDATE; neither FROM list may expose a
   column named `stage`, `attempt_count`, `replay_attempt_baseline`, or
   `admission_wait_attempts`. Each carrier pairs the fragment with an

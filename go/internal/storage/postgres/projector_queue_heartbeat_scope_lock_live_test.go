@@ -75,6 +75,7 @@ INSERT INTO fact_work_items (
 	work := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: "scope-hb"},
 		Generation:   scope.ScopeGeneration{GenerationID: "gen-old"},
+		WorkItemID:   "projector_scope-hb_gen-old",
 		AttemptCount: 1,
 	}
 
