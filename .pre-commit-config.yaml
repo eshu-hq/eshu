@@ -75,7 +75,7 @@ repos:
         name: AGENTS.md citations resolve (paths and Go test names)
         entry: python3 scripts/verify-agent-doc-refs.py
         language: system
-        files: '(^|/)AGENTS\.md$|_test\.go$|^(scripts/verify-agent-doc-refs\.py|specs/agent-doc-refs-baseline\.tsv)$'
+        always_run: true
         pass_filenames: false
 
       - id: require-named-branch

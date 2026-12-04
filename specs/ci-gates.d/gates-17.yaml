@@ -99,8 +99,11 @@ gates:
     tier: pre-commit
     blocking: true
     triggers:
-      - "**/AGENTS.md"
-      - "**/*_test.go"
+      # Tree mode resolves every citation against the whole tracked tree, so a
+      # rename or move of a cited source file (which touches no AGENTS.md and
+      # no test file) must wake the gate too; a narrower trigger would skip
+      # exactly the change that breaks a citation.
+      - "**"
       - "scripts/verify-agent-doc-refs.py"
       - "scripts/test-verify-agent-doc-refs.py"
       - "specs/agent-doc-refs-baseline.tsv"
@@ -112,7 +115,7 @@ gates:
       - "scripts/dev/require-named-branch.sh"
       - "scripts/dev/test-require-named-branch.sh"
     local:
-      command: "python3 scripts/verify-agent-doc-refs.py --base origin/main"
+      command: "python3 scripts/verify-agent-doc-refs.py --base \"${ESHU_PRE_PUSH_BASE:-origin/main}\""
       pre_push: floor
       test_command: "python3 scripts/test-verify-agent-doc-refs.py && bash scripts/dev/test-require-named-branch.sh"
     ci:

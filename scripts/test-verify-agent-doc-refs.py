@@ -9,7 +9,9 @@ asserts the gate's exit code and message. No Go build, database, or network.
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -166,6 +168,44 @@ def main() -> int:
     subprocess.run(["git", "checkout", "-q", "feature"], cwd=advanced, check=True)
     rc, out = run(advanced, "--base", trunk)
     check("GREEN: an unrebased branch is measured from its merge-base, not the advanced base tip", rc == 0, out)
+
+    stacked = repo({**BASE, "go/internal/pkg/AGENTS.md": "See `go/internal/gone/old.go`.\n"})
+    run(stacked, "--write-baseline")
+    commit(stacked)
+    strunk = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=stacked,
+                            capture_output=True, text=True, check=True).stdout.strip()
+    subprocess.run(["git", "checkout", "-q", "-b", "b"], cwd=stacked, check=True)
+    with open(os.path.join(stacked, "go/internal/pkg/AGENTS.md"), "a", encoding="utf-8") as fh:
+        fh.write("And `go/internal/gone/new.go`.\n")
+    run(stacked, "--write-baseline")
+    commit(stacked)
+    subprocess.run(["git", "checkout", "-q", "-b", "c"], cwd=stacked, check=True)
+    rc, out = run(stacked, "--base", "b")
+    check("GREEN: a stacked branch with no new rows passes against its parent branch", rc == 0, out)
+    rc, out = run(stacked, "--base", strunk)
+    check("RED: the same stacked branch fails against trunk, so the base matters",
+          rc == 1 and "go/internal/gone/new.go" in out and "grew" in out, out)
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "specs", "ci-gates.d", "gates-17.yaml"),
+              encoding="utf-8") as fh:
+        registry = fh.read()
+    entry = registry.split("  - id: agent-doc-refs\n", 1)[1].split("\n  - id: ", 1)[0]
+    found = re.search(r'^      command: (".*")$', entry, re.M)
+    cmd = json.loads(found.group(1)) if found else ""
+    check("registry local.command is a quoted string naming the gate script",
+          "scripts/verify-agent-doc-refs.py" in cmd, cmd)
+    shell_cmd = cmd.replace("scripts/verify-agent-doc-refs.py", f"{GATE} --root {stacked}")
+    env = {**os.environ, "ESHU_PRE_PUSH_BASE": "b"}
+    p = subprocess.run(["sh", "-c", shell_cmd], capture_output=True, text=True, env=env)
+    check("GREEN: the registry command honors ESHU_PRE_PUSH_BASE for a stacked branch",
+          p.returncode == 0, p.stdout + p.stderr)
+
+    check("registry triggers include '**' so renames and moves of cited files wake the gate",
+          '      - "**"\n' in entry.split("    self_test_triggers:", 1)[0], entry)
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".pre-commit-config.yaml"),
+              encoding="utf-8") as fh:
+        hook = fh.read().split("      - id: agent-doc-refs\n", 1)[1].split("\n      - id: ", 1)[0]
+    check("pre-commit hook runs on every commit without filenames",
+          "always_run: true" in hook and "pass_filenames: false" in hook and "files:" not in hook, hook)
 
     dots = repo({**BASE, ".github/workflows/test.yml": "name: t\n", "go/internal/pkg/AGENTS.md": (
         "See `.github/workflows/test.yml`, `.github/workflows/gone.yml`, `.eshu.yaml`, and `.go` files.\n")})
