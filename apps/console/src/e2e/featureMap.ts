@@ -4,7 +4,7 @@
 // parses with JSON.parse and needs no YAML dependency. Unknown keys are errors:
 // a typo must not silently drop an invariant.
 
-import { matchPath } from "react-router";
+import { matchPath, matchRoutes } from "react-router";
 
 import { missingProductionRoutePaths, unknownRoutePaths } from "../appRoutePaths";
 
@@ -153,6 +153,20 @@ export function parseFeatureMap(source: string): ConsoleFeatureMap {
     }
   }
   return { features };
+}
+
+// featureForPath names the feature whose route a pathname is on, ranking routes
+// as the Console router does, or undefined when no mapped route matches.
+export function featureForPath(
+  features: readonly ConsoleFeature[],
+  pathname: string,
+): ConsoleFeature | undefined {
+  const matches = matchRoutes(
+    features.map((entry) => ({ path: entry.route, id: entry.id })),
+    pathname,
+  );
+  const id = matches?.[matches.length - 1]?.route.id;
+  return features.find((entry) => entry.id === id);
 }
 
 // featureMapRouteDrift reports both ways the map can fall out of step with

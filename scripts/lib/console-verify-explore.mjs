@@ -63,6 +63,14 @@ export async function explore(driver, features, { seed, steps, only = [], log = 
     await transition(describeStep(step), () => driver.interact(step));
     summary.interactions += 1;
   };
+  // A click or a history move can leave the page on another route, so the walk
+  // asks the driver what is displayed. A page on none of these features reopens.
+  const resync = async () => {
+    const id = await driver.showing();
+    const shown = features.find((feature) => feature.id === id);
+    if (shown === undefined) await open(current);
+    else current = shown;
+  };
 
   try {
     for (const feature of shuffled(random, features)) {
@@ -80,6 +88,7 @@ export async function explore(driver, features, { seed, steps, only = [], log = 
       if (move === "open") {
         await open(pick(random, features));
       } else if (move === "interact") {
+        await resync();
         const step = pick(random, current.interactions);
         if (await driver.isActionable(step)) await interact(step);
         else summary.skipped += 1;

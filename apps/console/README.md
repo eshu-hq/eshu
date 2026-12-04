@@ -162,7 +162,9 @@ npm run console:verify:test       # real-browser harness, a blocking CI step
 Commands on one line share a browser; each run starts its own. A failed step
 exits 1, a usage error exits 2. `explore` opens every feature and runs its
 interactions, then makes `--steps` seeded random moves (open, interaction, back,
-forward), checking after each. A random move is skipped when its target is
+forward), checking after each. An interaction move uses the feature whose route
+the page is on, so it follows clicks and history; off every explored route it
+reopens the last feature first. A random move is skipped when its target is
 missing or covered by a drawer. `explore` also runs daily in
 `console-explore.yml`; a failure prints the seed that replays it.
 

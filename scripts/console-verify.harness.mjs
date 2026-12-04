@@ -152,6 +152,21 @@ test("a click target covered by an open drawer is not actionable", TIMEOUT, asyn
   }
 });
 
+test("the session follows clicks and history to the displayed feature", TIMEOUT, async () => {
+  const session = await startSession();
+  try {
+    await session.open("home");
+    await session.click('a[href="/guided-questions"]');
+    assert.equal(await session.showing(), "guided-questions");
+    await session.history("back");
+    assert.equal(await session.showing(), "home");
+    await session.history("forward");
+    assert.equal(await session.showing(), "guided-questions");
+  } finally {
+    await session.close();
+  }
+});
+
 // The sweep half of explore opens every mapped feature, asserts its invariants,
 // and runs each mapped interaction, so this is also the map's accuracy proof.
 test(

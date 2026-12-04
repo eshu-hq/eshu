@@ -34,9 +34,11 @@ async function startConsoleServer() {
   return { server, baseUrl: `http://127.0.0.1:${address.port}` };
 }
 
+const FEATURE_MAP_MODULE = "/src/e2e/featureMap.ts";
+
 /** Read and validate the committed feature map through the console's parser. */
 async function loadFeatures(server) {
-  const { parseFeatureMap } = await server.ssrLoadModule("/src/e2e/featureMap.ts");
+  const { parseFeatureMap } = await server.ssrLoadModule(FEATURE_MAP_MODULE);
   const text = await readFile(resolve(repoRoot, "specs/console-feature-map.v1.yaml"), "utf8");
   return parseFeatureMap(text).features;
 }
@@ -50,7 +52,7 @@ export async function listFeatures() {
   }
 }
 
-function sessionActions({ page, baseUrl, features, recorder }) {
+function sessionActions({ page, baseUrl, features, featureForPath, recorder }) {
   let current;
   let requested = new Set();
   page.on("request", (request) => {
@@ -74,6 +76,7 @@ function sessionActions({ page, baseUrl, features, recorder }) {
     await run();
     await settle();
   };
+  const origin = new URL(baseUrl).origin;
   const first = (selector) => page.locator(selector).first();
   const timeout = { timeout: ACTION_TIMEOUT_MS };
 
@@ -128,12 +131,27 @@ function sessionActions({ page, baseUrl, features, recorder }) {
         () => false,
       );
     },
+    // The feature whose route the page is on. It becomes the current feature, so
+    // capture and violation labels follow clicks and history moves.
+    showing() {
+      const url = new URL(page.url());
+      if (url.origin !== origin) return undefined;
+      const feature = featureForPath(features, url.pathname);
+      if (feature !== undefined) {
+        current = feature;
+        recorder.setFeature(feature.id);
+      }
+      return feature?.id;
+    },
     async history(direction) {
       const feature = opened();
       await (direction === "back" ? page.goBack() : page.goForward());
       // Walking past the first entry leaves the Console; return to the feature.
       if (!page.url().startsWith(baseUrl)) await this.open(feature.id);
-      else await settle();
+      else {
+        await settle();
+        this.showing();
+      }
     },
     async snapshot() {
       const { capture } = opened();
@@ -172,6 +190,7 @@ export async function startSession() {
   };
   try {
     const features = await loadFeatures(server);
+    const { featureForPath } = await server.ssrLoadModule(FEATURE_MAP_MODULE);
     const { installMockApi } = await server.ssrLoadModule("/e2e/mockApi.ts");
     const { chromium } = await import("playwright");
     browser = await chromium.launch();
@@ -190,7 +209,8 @@ export async function startSession() {
     await installMockApi(page);
     const recorder = createInvariantRecorder();
     recorder.attach(page);
-    return { ...sessionActions({ page, baseUrl, features, recorder }), close };
+    const actions = sessionActions({ page, baseUrl, features, featureForPath, recorder });
+    return { ...actions, close };
   } catch (error) {
     await close();
     throw error;

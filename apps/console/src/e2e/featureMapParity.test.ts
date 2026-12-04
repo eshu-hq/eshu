@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { featureMapRouteDrift, parseFeatureMap, type ConsoleFeature } from "./featureMap";
+import {
+  featureForPath,
+  featureMapRouteDrift,
+  parseFeatureMap,
+  type ConsoleFeature,
+} from "./featureMap";
 import { consoleRoutes } from "./routeAssertions";
 import { APP_ROUTE_PATHS } from "../appRoutePaths";
 
@@ -33,6 +38,18 @@ describe("console feature map parity", () => {
   it("maps every production route and names no removed route", () => {
     expect(featureMapRouteDrift(features)).toEqual({ missing: [], stale: [] });
     expect(features).toHaveLength(Object.values(APP_ROUTE_PATHS).length);
+  });
+
+  it("resolves each entry path, and nothing unmapped, back to its feature", () => {
+    const resolved = features.map(
+      (feature) => featureForPath(features, feature.entry.split("?")[0])?.id,
+    );
+
+    expect(resolved).toEqual(features.map((feature) => feature.id));
+    expect(featureForPath(features, "/service-story/another-service")?.id).toBe(
+      features.find((feature) => feature.route === APP_ROUTE_PATHS.serviceStoryDetail)?.id,
+    );
+    expect(featureForPath(features, "/no-such-page")).toBeUndefined();
   });
 
   it("reports a Console route that has no feature-map entry", () => {

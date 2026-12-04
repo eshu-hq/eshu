@@ -214,9 +214,14 @@ const fakeFeatures = ["a", "b", "c"].map((id) => ({
 function fakeDriver({ failOnCheck = Infinity, actionable = () => true } = {}) {
   const calls = [];
   let checks = 0;
+  let shown;
   return {
     calls,
-    open: async (id) => calls.push(`open ${id}`),
+    open: async (id) => {
+      shown = id;
+      calls.push(`open ${id}`);
+    },
+    showing: async () => shown,
     interact: async (step) => calls.push(`${step.action} ${step.target}`),
     isActionable: async (step) => actionable(step),
     history: async (direction) => calls.push(direction),
@@ -226,6 +231,45 @@ function fakeDriver({ failOnCheck = Infinity, actionable = () => true } = {}) {
     },
   };
 }
+
+// A driver with browser history. A "#<id>-..." target belongs to feature <id>;
+// links maps a target to the page that clicking it navigates to.
+function historyDriver({ links = {}, landing } = {}) {
+  const pages = [];
+  let at = -1;
+  const navigate = (id) => {
+    pages.splice(at + 1, Infinity, id);
+    at += 1;
+  };
+  const log = [];
+  return {
+    log,
+    open: async (id) => {
+      log.push({ kind: "open" });
+      navigate(id);
+    },
+    showing: async () => pages[at],
+    interact: async ({ target }) => {
+      log.push({ kind: "interact", target, page: pages[at] });
+      if (links[target] !== undefined) navigate(links[target]);
+    },
+    isActionable: async () => true,
+    history: async (direction) => {
+      at = Math.min(Math.max(at + (direction === "back" ? -1 : 1), 0), pages.length - 1);
+      // landing stands for a history entry that is on no mapped route.
+      if (landing !== undefined) pages[at] = landing;
+      log.push({ kind: direction });
+    },
+    checkInvariants: async () => {},
+  };
+}
+
+// Interactions applied to a page that is not the targeted feature's page.
+const misapplied = (log) =>
+  log.filter((e) => e.kind === "interact" && !e.target.startsWith(`#${e.page}-`));
+
+const followedByInteraction = (log, kind) =>
+  log.some((e, at) => e.kind === kind && log[at + 1]?.kind === "interact");
 
 describe("console-verify explore", () => {
   it("replays the same traversal for the same seed and differs across seeds", async () => {
@@ -282,6 +326,36 @@ describe("console-verify explore", () => {
 
     expect(driver.calls).toContain("back");
     expect(driver.calls).toContain("forward");
+  });
+
+  it("targets the displayed feature after back and forward", async () => {
+    const driver = historyDriver();
+
+    await explore(driver, fakeFeatures, { seed: 11, steps: 400 });
+
+    expect(followedByInteraction(driver.log, "back")).toBe(true);
+    expect(followedByInteraction(driver.log, "forward")).toBe(true);
+    expect(misapplied(driver.log)).toEqual([]);
+  });
+
+  it("targets the displayed feature after a click navigates away", async () => {
+    // Navigation is each feature's last interaction, as in the committed map.
+    const driver = historyDriver({ links: { "#a-q": "b", "#b-q": "c" } });
+
+    await explore(driver, fakeFeatures, { seed: 11, steps: 200 });
+
+    expect(misapplied(driver.log)).toEqual([]);
+  });
+
+  it("reopens the current feature when the page is on no explored feature", async () => {
+    const driver = historyDriver({ landing: "elsewhere" });
+
+    await explore(driver, fakeFeatures, { seed: 11, steps: 400 });
+
+    // Every interaction that comes after a move off the map needs a reopen first.
+    expect(driver.log.some((e) => e.kind === "back")).toBe(true);
+    expect(followedByInteraction(driver.log, "back")).toBe(false);
+    expect(misapplied(driver.log)).toEqual([]);
   });
 
   it("stops on the first violation and prints the seed and trace to replay it", async () => {
