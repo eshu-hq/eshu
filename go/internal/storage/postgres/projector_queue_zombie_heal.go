@@ -203,7 +203,8 @@ var errZombieHealNoRows = errors.New("projector zombie heal returned no rows")
 // attempt and returns which generation was re-opened, if any, with the
 // outcome label. A statement error returns outcome "error" alongside the
 // statement cause, so the caller still counts the attempt and can log why
-// it failed.
+// it failed. A healed outcome sends the projector wake only after the heal
+// statement's rows are closed, so the call never holds two connections.
 func (q ProjectorQueue) healZombieActiveGeneration(
 	ctx context.Context,
 	scopeID string,
@@ -230,6 +231,11 @@ func (q ProjectorQueue) healZombieActiveGeneration(
 	if err := rows.Err(); err != nil {
 		return healZombieActiveGenerationResult{outcome: zombieHealOutcomeError}, err
 	}
+	// Release the connection before the wake below asks the pool for its
+	// own: on a one-connection pool the open rows would make the wake wait
+	// on itself until ctx ends (#12075). The deferred Close stays as the
+	// error-path safety net.
+	_ = rows.Close()
 	if outcome == zombieHealOutcomeHealed {
 		_ = wake.NotifyProjector(ctx, q.database)
 	}

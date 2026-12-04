@@ -218,6 +218,8 @@ FROM ${ESHU_ALPINE_IMAGE} AS runtime
 # musl/musl-utils are held at 1.2.5-r12 for CVE-2026-107891 (HIGH) and zlib
 # at 1.4-r0 for CVE-2026-85091 (HIGH); both arrive with the Alpine base at
 # older builds and only the floors below force the patched versions in.
+# busybox, busybox-binsh and ssl_client are held at 1.37.0-r15 for
+# CVE-2026-140044 (HIGH); the base image ships them at r14.
 #
 # Three controls keep these packages current:
 #   1. The version floors below are the fail-closed guard: the build fails if
@@ -236,7 +238,8 @@ FROM ${ESHU_ALPINE_IMAGE} AS runtime
 # REQUIRED_TOOLS list is present in the built image.
 RUN apk add --no-cache git openssh-client curl "c-ares>=1.34.9-r0" \
     "libexpat>=2.11.0-r0" "libssl3>=3.3.7-r2" "libcrypto3>=3.3.7-r2" \
-    "musl>=1.2.5-r12" "musl-utils>=1.2.5-r12" "zlib>=1.4-r0"
+    "musl>=1.2.5-r12" "musl-utils>=1.2.5-r12" "zlib>=1.4-r0" \
+    "busybox>=1.37.0-r15" "busybox-binsh>=1.37.0-r15" "ssl_client>=1.37.0-r15"
 
 # Copy Go binaries
 COPY --from=builder /go-bin/ /usr/local/bin/
