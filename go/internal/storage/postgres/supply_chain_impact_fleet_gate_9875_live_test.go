@@ -91,7 +91,9 @@ func newFleetGateRun(t *testing.T) *fleetGateRun {
 	}
 	handler := &query.SupplyChainHandler{
 		ImpactGroupedInventory: impact.PostgresGroupedInventoryStore{DB: db, ReadFromWinners: true},
-		ImpactAggregates:       impact.PostgresAggregateStore{DB: db},
+		// Winners-sourced: findings are no longer written as fact rows (#10880
+		// PR-C2), so the gate-off aggregate read sees none of this run's findings.
+		ImpactAggregates: impact.PostgresAggregateStore{DB: db, ReadFromWinners: true},
 	}
 	mux := http.NewServeMux()
 	handler.Mount(mux)
