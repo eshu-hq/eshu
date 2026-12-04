@@ -1,0 +1,43 @@
+scripts/ci/run-go-fuzz.sh
+  s_5717a5ad6e40bf::t_c6d620bd66fe15 104-106,112,117
+  s_5717a5ad6e40bf::t_5f9ac759901071 24-31
+  s_5717a5ad6e40bf::t_0697c1c58292a9 1-23,32-98,134-175,178-179
+  s_5717a5ad6e40bf::t_7039a5f150df7f 99-103,107-111,113-116,118-133
+  s_5717a5ad6e40bf::t_7f1875bd0e5d0d 176-177,180
+specs/ci-gates.d/gates-18.yaml
+  s_5717a5ad6e40bf::t_df9fdc0508f95e 1-46
+.github/workflows/go-fuzz.yml
+  s_5717a5ad6e40bf::t_9a681f94486cd0 5-6
+  s_5717a5ad6e40bf::t_b295b93c95ef6f 1-4,7-95,98-114,118-160
+  s_5717a5ad6e40bf::t_e508f0be1bda1a 115-117
+  s_5717a5ad6e40bf::t_278c71e4ab21b5 96-97
+scripts/ci/test-run-go-fuzz.sh
+  s_5717a5ad6e40bf::t_a7ace8e9a8ea5f 1-52,64-105,136-148
+  s_5717a5ad6e40bf::t_95b07b5ba5bdbe 106-135
+  s_5717a5ad6e40bf::t_4af25a1f979714 53-63
+  s_5717a5ad6e40bf::t_a852d0d994f844 149-151
+.github/workflows/test.yml
+  s_5717a5ad6e40bf::t_40390c993929d3 496
+docs/public/reference/ci-gates.md
+  s_5717a5ad6e40bf::t_d87b571d991f3d 43,91,176,190,322-323
+specs/ci-gates.v1.yaml
+  s_5717a5ad6e40bf::t_16ceb48df4979a 50
+specs/ci-pr-workflows.d/go-fuzz.yml
+  s_5717a5ad6e40bf::t_4fd7c66935a08a 1-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "768d7fbbfaa9c7c63a70395c3170c5094261ea4b",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
