@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "audit-agents-invariants.py")
 sys.path.insert(0, os.path.join(HERE, "lib"))
 
-from agents_audit import classify, corpus, graph  # noqa: E402
+from agents_audit import classify, corpus, graph, ledger, validate  # noqa: E402
 
 FAILURES: list[str] = []
 LEDGER = "specs/agents-invariant-audit/ledger.tsv"
@@ -190,6 +190,15 @@ def grammar_cases() -> None:
           classify.evaluate("go/t", "go/o", ("testonly",), head, {}).disposition == "violated")
 
 
+def summary_row_cases() -> None:
+    """A cluster row that summarises import rows carries no quote of its own."""
+    for value in ("not-a-ban", "no-enumerable-target"):
+        row = ledger.Row("cluster", "x", "go/a/AGENTS.md", "1", "5 files", "-", "-", "-", value,
+                         "import-shaped: 3 blocks, see import rows", "text")
+        got = validate.validate(HERE, [row], [], {})
+        check(f"import-shaped cluster {value} defers to its import rows", not got, str(got))
+
+
 def depguard_cases(root: str, rev: str) -> None:
     write(root, "go/.golangci.yml",
           "linters:\n  settings:\n    depguard:\n      rules:\n        no-beta:\n"
@@ -227,6 +236,7 @@ def committed_cases() -> None:
 def main() -> int:
     parser_cases()
     grammar_cases()
+    summary_row_cases()
     committed_cases()
     root, rev = fixture()
 

@@ -1,1 +1,144 @@
-# cluster-id	disposition	detail
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
+# Hand-authored input of scripts/audit-agents-invariants.py: one line per
+# repeated rule that is not import-shaped.
+# cluster-id<TAB>disposition<TAB>quoted phrase or reason
+17aed6ccd4	nav
+636b24b7be	nav
+40250569cc	nav
+61b643bb40	nav
+cbd3bc15c5	nav
+7ea8e53f3b	nav
+247f6e4943	not-checkable	A lead-in line for a command block that states no rule of its own.
+0746160ad5	nav
+36d2abc69c	nav
+617a9f97a3	not-checkable	A lead-in line for a command block that states no rule of its own.
+39bb11cbd9	documented:go/internal/collector/awscloud/service/accessanalyzer/README.md:13	It does not own AWS SDK pagination
+ea8439e31a	gate:agents-invariants
+b329d3e3ea	gate:go-lint	depguard awscloud-service-no-credentials
+b2b8e50b62	documented:go/internal/collector/awscloud/service/accessanalyzer/awssdk/README.md:57	Metric labels stay bounded to service, account, region, operation, and result
+e32b9ba9b6	documented:go/internal/collector/awscloud/service/amplify/awssdk/README.md:51	Do not cache AWS credentials or SDK clients beyond the claim-scoped runtime
+bd675dda82	not-checkable	The condition is vendor evidence for a new throttle code, which no source check can observe.
+ddf3ef0d52	gate:agents-invariants
+25388ea7ca	gate:agents-invariants
+2f1c254cf6	gate:agents-invariants
+a4f189994b	not-checkable	Whether a builder body validates or transforms a claim is a semantic judgement about what the code does.
+7eb5579083	gate:agents-invariants
+fec48a138a	gate:agents-invariants
+c7242593c6	documented:go/internal/collector/awscloud/service/amplify/awssdk/README.md:38	Keep Amplify SDK calls here
+c2a9a501f9	documented:go/internal/collector/awscloud/service/detective/awssdk/README.md:37	Each paginator page or point read is wrapped in `recordAPICall`
+c57bc17b91	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
+f35022ac83	not-checkable	It describes when to edit a builder body, which is a property of a change rather than of the tree.
+6db48a1726	documented:go/internal/collector/awscloud/service/controltower/README.md:76	Every relationship sets a non-empty `target_type`
+46512921ee	not-checkable	Whether emitted evidence infers ownership or workload truth is a semantic judgement about the values.
+95f4cc50cf	documented:go/internal/collector/awscloud/service/amplify/awssdk/README.md:40	Wrap each AWS paginator page in `recordAPICall`
+48f16dec8b	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
+c0ad2fd0ef	not-checkable	Whether a metric label value carries an ARN, name, tag, or payload depends on run-time values.
+5086e59942	gate:agents-invariants
+1926ead47b	nav
+0bea50af72	not-checkable	Whether emitted evidence infers ownership or workload truth is a semantic judgement about the values.
+6462f90683	not-checkable	Whether emitted evidence infers ownership or workload truth is a semantic judgement about the values.
+4fa0094511	not-checkable	Whether a builder body validates or transforms a claim is a semantic judgement about what the code does.
+5a4cf9eda1	documented:go/internal/collector/awscloud/service/appmesh/runtimebind/doc.go:10	returns a typed error when the redaction key is zero
+8e310057e3	documented:go/internal/collector/awscloud/service/apprunner/README.md:97	wraps them with `%w`
+3ebfba2efe	gate:go-lint	depguard awscloud-service-no-credentials
+232bc2a9e1	not-checkable	Whether a builder body validates or transforms a claim is a semantic judgement about what the code does.
+fee41fe59a	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
+11335d38a6	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
+e41fcbb8cb	not-checkable	Identity stability across repeated observations is behaviour each scanner proves with its own tests.
+fdeef3b51f	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
+ee7d25c363	documented:go/internal/collector/awscloud/service/cloudwatchlogs/README.md:13	It does not own AWS SDK pagination
+5d23992825	not-checkable	Whether a metric label value carries an ARN, name, tag, or payload depends on run-time values.
+c311ff0b49	gate:go-lint	depguard awscloud-service-no-credentials
+e70b0364d0	not-checkable	Whether a metric label value carries an ARN, name, tag, or payload depends on run-time values.
+a65a10a61a	not-checkable	The condition is what the vendor API reports, which no source check can observe.
+fe0fe47706	not-checkable	The condition is what the vendor API reports, which no source check can observe.
+665abc727a	gate:agents-invariants
+760cbdc29f	describes-gate:package-docs
+d572a9af29	not-checkable	One branch of a decision procedure for where to move a symbol, not a property of the tree.
+d998afcf64	not-checkable	One branch of a decision procedure for where to move a symbol, not a property of the tree.
+341f9ee1a6	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
+37f6b2e5d8	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
+37f65498a5	documented:go/internal/collector/preflight/archive/README.md:48	This package has no runtime side effects
+d9a52eb813	not-checkable	Cancellation behaviour is proven by each preflight package's own tests, with no single structural form.
+9101b1506c	documented:go/internal/collector/repo/git/model/README.md:23	the bounded fact channel every
+30437913d4	not-checkable	Agreement between a pre-count and its emitter is behaviour over inputs, with no structural form.
+ae0aa43892	documented:go/internal/coordinator/cicd/README.md:7	runtime behavior stays in the coordinator root
+166d24e3a3	documented:go/internal/coordinator/cicd/README.md:33	Keep scheduling, clocks, gates, durable admission, retry, queue, lease
+f84b043227	compiler	Go rejects a method declared outside the receiver type's package
+f6138023d4	not-checkable	UTC timestamps and deterministic IDs are run-time behaviour the planner tests assert.
+786e3ef881	nav
+b401de1465	nav
+c6c957d831	documented:go/internal/mcp/access/posture/README.md:24	reports `handled=false` for every other tool
+b86fd5fb72	gate:agents-invariants
+c1eb7c355d	not-checkable	It lists the proof a change must carry, which is a property of a change rather than of the tree.
+d83901663c	not-checkable	It asks the author to confirm a root switch case before adding a tool, a step in a change.
+de5ae692f0	documented:go/internal/mcp/access/posture/README.md:23	without executing
+111288ad24	documented:go/internal/mcp/access/posture/README.md:63	`Route` returns a fresh query map per call
+af261d3017	documented:go/internal/mcp/access/posture/README.md:15	global route fanout, the private adapter, HTTP dispatch
+4395f4df89	documented:go/internal/mcp/access/posture/README.md:56	Numeric coercion follows `routecontract.Arguments.IntOr`
+53a1738a69	documented:go/internal/mcp/code/dead/README.md:84	Family membership is an explicit name switch, never a prefix match
+f3143b4f4c	not-checkable	A lead-in line for a command block that states no rule of its own.
+c65fa72651	describes-gate:package-docs
+bdbdcda707	not-checkable	It lists the proof a change must carry, which is a property of a change rather than of the tree.
+8d43dec001	describes-gate:package-docs
+89174c0130	gate:agents-invariants
+c44fe1b185	not-checkable	Whether a request key is read by the handler depends on handler behaviour across two packages.
+2eaae8b780	not-checkable	A default change is judged against handler behaviour and the advertised schema at review time.
+eb81f3a433	not-checkable	Whether a request key is read by the handler depends on handler behaviour across two packages.
+d800847d6e	not-checkable	It asks the author to confirm a root switch case before adding a tool, a step in a change.
+59e2f6a173	documented:go/internal/mcp/code/dead/doc.go:10	global route fanout, the private adapter, HTTP dispatch, authorization
+4613790352	documented:go/internal/mcp/code/dead/README.md:84	Family membership is an explicit name switch, never a prefix match
+5e961c2238	describes-gate:package-docs
+0550ec5a04	documented:go/internal/mcp/ecosystem/README.md:48	`Tools` returns fresh definitions
+9024e3c329	not-checkable	It explains why order tests compare sequences, and states no rule of its own.
+594b29d547	not-checkable	A guard is weakened by an edit to a test, which no check at one revision can observe.
+60e4011e4c	documented:go/internal/parser/dart/README.md:14	The parent parser package still owns registry dispatch
+2d094ea242	documented:go/internal/projector/access/posture/README.md:17	owns projection lifecycle, queue writes, retries, and telemetry
+ce5192ed07	not-checkable	It lists the proof a change must carry, which is a property of a change rather than of the tree.
+3baac10662	not-checkable	It records preserved behaviour of one fallback value that the family tests assert.
+8674cffccd	gate:agents-invariants
+aa5d9e9877	not-checkable	The manifest family count is queryplan data with no rule identifier this audit can cite.
+1377282bb8	nav
+7097073d39	nav
+251bd757d2	not-checkable	Whether a doc comment is useful or a placeholder is a judgement about prose.
+47c73a9adf	describes-gate:golden-corpus-differential
+1bda2c858b	documented:go/internal/query/compare/doc.go:25	Capability and Support declare the route's capability row once
+a75bfc3c95	nav
+316020c975	documented:go/internal/query/openapi/paths/catalog/README.md:33	added here but not wired into `spec.go` never reaches API consumers
+216381a134	describes-gate:openapi-surface
+711f3c43b4	describes-gate:openapi-surface
+c281a6c5cd	describes-gate:filename-stutter
+53f56899d5	describes-gate:go-vet
+14d1e91c56	nav
+ea614fe553	documented:go/internal/reducer/awscloud/README.md:30	Imports point strictly downward
+0648cc05bc	describes-gate:go-dir-gate
+52b8b3dbdf	gate:agents-invariants
+f88d468ec3	nav
+1fbc33c22a	documented:go/internal/reducer/awscloud/README.md:30	Imports point strictly downward
+dfaf172608	not-checkable	Placement guidance for where a shared symbol should live, which needs a judgement about the symbol.
+775edd9846	describes-gate:telemetry-coverage
+f67ea1e000	not-checkable	Placement guidance for where a shared symbol should live, which needs a judgement about the symbol.
+a770f82dce	not-checkable	Placement guidance for where a shared symbol should live, which needs a judgement about the symbol.
+cbb68e5bfe	not-checkable	Placement guidance for where a shared symbol should live, which needs a judgement about the symbol.
+e2aea5ac7e	not-checkable	It tells the author to read a declaration and judge whether it is a forwarder.
+fd46ad001d	describes-gate:go-test-race
+27faa63623	describes-gate:perf-evidence
+6269c6f17c	describes-gate:go-dir-gate
+9d303e29ad	not-checkable	Placement guidance for where a shared symbol should live, which needs a judgement about the symbol.
+2542479a74	not-checkable	Placement guidance for where a shared symbol should live, which needs a judgement about the symbol.
+88f113ea47	describes-gate:package-docs
+2ab7326908	not-checkable	Placement guidance for where a shared symbol should live, which needs a judgement about the symbol.
+37a71dddee	documented:go/internal/reducer/ec2instance/doc.go:26	is quarantined per-fact (input_invalid)
+bdef5810a6	not-checkable	It warns about a documentation-citation script that has no gate id in the CI registry.
+3f1c294b3f	describes-gate:go-dir-gate
+81dee2f7c7	nav
+54b63b50bc	describes-gate:telemetry-coverage
+33155776ba	describes-gate:go-dir-gate
+e860494c6f	nav
+9e16c99867	nav
+d4e00a728b	nav
+75b3891e98	describes-gate:go-test-race
+e61b3e3594	not-checkable	Byte identity with a past reviewed move is a property of a change, not of the tree.
+ddd163a0d4	not-checkable	Preserving Cypher templates and error wrapping is judged against the previous revision.
+2d1aafc1a7	documented:go/internal/storage/cypher/cloud/aws/image/README.md:9	`go/cmd/reducer` constructs

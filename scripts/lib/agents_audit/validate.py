@@ -53,6 +53,10 @@ def diff(committed: list[Row], current: list[Row]) -> list[str]:
 
 def _reference(root: str, row: Row, text: str, gates: set[str], depguard: dict) -> str:
     kind, _, argument = row.disposition.partition(":")
+    # A summary row's quote or reason lives on the import rows it counts.
+    summary = row.kind == "cluster" and row.detail.startswith("import-shaped:")
+    if summary and row.disposition in ("not-a-ban", "no-enumerable-target"):
+        return ""
     if row.disposition == "not-a-ban":
         if not row.detail or row.detail not in text:
             return "not-a-ban needs a quote that appears in the block"
