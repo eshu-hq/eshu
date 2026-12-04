@@ -17,7 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// identityFactFilterSQL is the shared 6-arm filter used by both the load query
+// identityFactFilterSQL is the shared 7-arm filter used by both the load query
 // and the epoch probe. Both queries MUST embed the identical filter text;
 // TestIdentityEpochProbeFilterDrift locks this invariant.
 const identityFactFilterSQL = `(
