@@ -3,7 +3,7 @@
 # Hand-authored input of scripts/audit-agents-invariants.py, part 1.
 # block-id<TAB>ban|depguard|not-a-ban|none<TAB>targets, rule and target, quoted
 # clause, or reason. Target grammar: scripts/lib/agents_audit/classify.py.
-81404a8d08	ban	repo !self/...
+81404a8d08	ban	nonstd !self/...
 457083fd85	none	conditional ban (only imports that widen the surface), so no package edge can be denied outright
 4685505b01	ban	nonstd !go/apilib/...
 d9b05295a7	not-a-ban	Adding a poll loop breaks the deployment bootstrap contract and prevents dependent services from starting.
@@ -106,7 +106,7 @@ c81103f48f	not-a-ban	- Symptom: `operator_digest_cmd.go`'s `runOperatorDigest` w
 866d863285	ban	cmd/eshu
 14697b126c	ban	cmd/eshu
 3da496411c	ban	cmd/eshu
-5701d12ed2	ban	repo !self
+5701d12ed2	ban	nonstd !self
 4002118417	not-a-ban	- **A new host-state dependency that a test must stub** → add a seam variable here following the same shape, and add it to the two seam tests.
 571dfebb90	ban	transitive ext:github.com/spf13/cobra
 d312d242ef	none	bans importing an exit-code contract, which names no package to deny
@@ -379,7 +379,7 @@ a2c7baf050	not-a-ban	In dependency mode `ESHU_BOOTSTRAP_PACKAGE_NAME` sets the n
 f49ec394fd	ban	internal/collector/repo/git
 369ecea3b2	not-a-ban	`go/internal/collector/repo/git/AGENTS.md` — the `git -> leaf` import direction
 df5350fecf	ban	internal/collector/repo/git
-0b28ad7fa3	ban	repo
+0b28ad7fa3	ban	nonstd
 18b0cbf0e0	ban	repo
 75f72ce734	ban	internal/collector/repo/git internal/collector/repo/git/deadline
 0748548233	ban	@parent

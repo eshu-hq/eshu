@@ -126,7 +126,7 @@ dd2c933a31	ban	from:self/...,!self,!internal/parser/parsertest self
 6a3b5925d5	not-a-ban	Both patterns are static (no runtime-dependent content), so they are hoisted to plain package-level vars (`separatorRe`, `signatureArgsRe`) alongside the pre-existing `trailingCallRe`.
 5ac46350c9	ban	internal/parser
 5ba173d2fc	ban	internal/parser
-e6241c04aa	ban	internal/parser internal/parser/... !self internal/storage/... internal/telemetry/... ext:go.opentelemetry.io/otel ext:github.com/tree-sitter ext:github.com/alexaandru
+e6241c04aa	ban	internal/parser internal/parser/... !self internal/storage/... internal/telemetry/... ext:go.opentelemetry.io/otel ext:github.com/tree-sitter ext:github.com/alexaandru nonstd
 6c48cf8022	not-a-ban	- Change reaching-definition semantics: add or update a focused case in `reaching_test.go` first (it drives the algorithm directly through Builder, with no parser dependency), then edit `reaching.go`.
 821e3ba420	ban	internal/parser
 71f2385763	not-a-ban	- Adding real per-entity source positions for a bucket this package does not yet position (Imports, for example) means extending `Positions` with a new `SectionPositions` field, threading it through t
@@ -429,7 +429,7 @@ f806dedc90	ban	@parent
 1e31a6ce87	ban	from:@parent self
 55b35f7158	ban	internal/query
 a442664798	ban	repo !internal/query/querycontract !internal/query/querycontract/answer !internal/query/querycontract/evidence ; from:internal/query/querycontract/answer from:internal/query/querycontract/evidence self
-af5bea2446	ban	internal/query/admin/provider/config
+af5bea2446	ban	internal/query/admin/provider/config nonstd
 53717053ea	ban	internal/query ext:github.com/neo4j/neo4j-go-driver internal/storage/postgres/... ; from:@parent self
 57307fb3b4	not-a-ban	- Callers that import both this leaf and the repository handler family spell this leaf `repositorycontract`.
 aa949160b5	ban	internal/query/... !self/...

@@ -221,7 +221,7 @@ d91db91e7c	ban	internal/reducer
 da7685cc46	ban	internal/reducer ; from:internal/reducer/contract from:internal/reducer/factload from:internal/reducer/factdecode from:internal/reducer/factwrite from:internal/reducer/schemadecode from:internal/reducer/crossscope from:internal/reducer/payloadcore from:internal/reducer/supplychainmodel from:internal/reducer/cicdrun from:internal/reducer/containerimage from:internal/reducer/servicecatalog from:internal/reducer/packages/correlation from:internal/reducer/packages/source from:internal/reducer/securityalert self
 f18adb317e	not-a-ban	The reducer reads level `import` as `reachable`, which is right only for a package-level scan; a symbol-level scan reports "imported, never called" as `not_called`, and the emitter (eshu-scanner-worke
 54e307a74f	not-a-ban	- An OS-class finding is named by `decidingObservation`, not `IdentitySource`, so its identity does not depend on what the pass loaded.
-c78afe680d	ban	repo !self
+c78afe680d	ban	nonstd !self
 be1a03f20e	ban	internal/reducer cmd/...
 fd1244beb2	ban	internal/reducer
 f60000cd02	ban	transitive internal/reducer
@@ -351,7 +351,7 @@ e48dbfe63c	ban	@up:postgres
 a8dcd9fdb9	not-a-ban	- Keep the package clause as `package crossplanestore`; callers import the `storage/postgres/crossplane` path without an alias.
 f9fdbba86f	ban	@up:postgres
 88d1cf5253	not-a-ban	They live here so `runtime/postgres` (producer) and `query/querycontract` (HTTP mapping) agree on one error identity without importing each other (#7523).
-841f4e27a4	ban	repo
+841f4e27a4	ban	nonstd
 bf562258f1	ban	nonstd
 9845a3c18a	not-a-ban	- Keep the package clause as `package decisionsstore`; callers import the `storage/postgres/decisions` path without an alias.
 ac203dd21b	ban	@up:postgres

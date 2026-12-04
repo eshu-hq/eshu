@@ -309,6 +309,13 @@ def committed_cases() -> None:
         hits = [p for p in pairs if p[0].startswith(prefix) and p[1] == target
                 and (p[2] == "compiler-cycle" or p[2].startswith(("depguard:", "gotest:")))]
         check(f"committed ledger holds the {name} rule", bool(hits), f"{len(found)} rows")
+    # Rules that say "standard library only" ban every non-stdlib import, not
+    # only the repository's own packages.
+    stdlib_only = {"0b28ad7fa3", "5701d12ed2", "c78afe680d", "841f4e27a4", "e6241c04aa", "af5bea2446", "81404a8d08"}
+    enforced = {r[1] for r in found if r[0] == "import" and r[5].startswith("nonstd")
+                and r[8] in (classify.GOTEST, "compiler-cycle")}
+    check("committed ledger encodes the stdlib-only rules as nonstd",
+          stdlib_only <= enforced, str(sorted(stdlib_only - enforced)))
 
 
 def main() -> int:
