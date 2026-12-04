@@ -65,7 +65,7 @@ jobs:
       # Repointed contract tests (for example internal/deploy and
       # internal/runtime) read deploy assets from the pinned eshu-deploy
       # checkout and fail closed without ESHU_DEPLOY_CHECKOUT (#8871). Keep
-      # the ref equal to the pin in go/internal/deploy.
+      # the ref equal to test.yml's; go/internal/cigates checks it.
       - name: Check out eshu-deploy at the pinned extraction commit
         uses: actions/checkout@v5
         with:
