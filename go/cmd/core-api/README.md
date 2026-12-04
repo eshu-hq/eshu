@@ -60,6 +60,11 @@ listen address):
   `POST /workflow.v1/CommitClaimFacts` through the claim-plane fence, so
   the satellite proxy finally has a live receiving end (issue #11064).
 
+- Differential capture (gate tooling, off by default):
+  `ESHU_DIFFERENTIAL_CAPTURE=1` plus `ESHU_DIFFERENTIAL_CAPTURE_DIR`
+  records every graph read as `api-neo4j-<pid>.jsonl`; the flag without a
+  directory fails startup. See `go/internal/graph/capture/README.md`.
+
 ## Probes
 
 - `GET /health` — shallow process check (`{"status":"ok"}`), public.
