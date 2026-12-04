@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 )
 
@@ -203,7 +206,7 @@ const lockerStressSleepMS = "2"
 // instead of the fastest lock step always winning outright.
 const lockerStressJitterMS = 160
 
-// stressLockers runs every locker concurrently, each on its own session, for
+// stressLockers runs every locker concurrently, each on its own stressSession, for
 // lockOrderRounds rounds, each after a random start delay below
 // lockerStressJitterMS. reset reseeds the rows before each round; check
 // returns "" when a round's outcome accounts for every row. Each session
@@ -216,8 +219,8 @@ func (f *lockOrderFixture) stressLockers(
 	t.Helper()
 	conns := make([]*sql.DB, len(lockers))
 	for i := range lockers {
-		conns[i] = f.session(t)
-		lockOrderExec(t, ctx, conns[i], "SET "+lockOrderSleepGUC+" = '"+lockerStressSleepMS+"'")
+		conns[i] = f.stressSession(t)
+		requireStressSessionPair(t, ctx, conns[i])
 	}
 	deadlocks := make([]int, len(lockers))
 	accountingFailures := 0
@@ -267,5 +270,66 @@ func (f *lockOrderFixture) stressLockers(
 	}
 	if accountingFailures != 0 {
 		t.Errorf("%d of %d rounds failed the row accounting", accountingFailures, lockOrderRounds)
+	}
+}
+
+// lockerStressSessionConns is each stress session's connection count. A
+// retention pass needs two: CountRows fills the row-count cache in its own
+// short transaction on the same pool (#11937), outside the pass's outer
+// transaction. On one connection that fill waits out cacheFillTimeout
+// (2 s) every round, because the pass holds the only connection, and then
+// skips; 150 rounds of that took about 628 s against a 900 s package clock
+// (#12081). The default production pool (ESHU_POSTGRES_MAX_OPEN_CONNS, 30)
+// has connections to spare, so the fill runs there.
+const lockerStressSessionConns = 2
+
+// stressSession opens one locker's handle for stressLockers: an independent
+// pool of lockerStressSessionConns connections on the fixture's disposable
+// database. Every connection starts with lockOrderSleepGUC set to
+// lockerStressSleepMS as a startup parameter, so whichever connection a
+// locker's statement draws sleeps per updated row. A session-level SET would
+// reach only the connection it ran on.
+func (f *lockOrderFixture) stressSession(t *testing.T) *sql.DB {
+	t.Helper()
+	cfg, err := pgx.ParseConfig(f.targetDSN)
+	if err != nil {
+		t.Fatalf("parse stress session DSN: %v", err)
+	}
+	cfg.RuntimeParams[lockOrderSleepGUC] = lockerStressSleepMS
+	db := stdlib.OpenDB(*cfg)
+	db.SetMaxOpenConns(lockerStressSessionConns)
+	db.SetMaxIdleConns(lockerStressSessionConns)
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+// requireStressSessionPair fails the test unless db can hold two
+// transactions at once and both carry the per-row trigger sleep. The second
+// is the cache fill's connection; without the sleep a locker that lands on it
+// would run without the widened lock window.
+func requireStressSessionPair(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	pairCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	txs := make([]*sql.Tx, 0, lockerStressSessionConns)
+	defer func() {
+		for _, tx := range txs {
+			_ = tx.Rollback()
+		}
+	}()
+	for i := 0; i < lockerStressSessionConns; i++ {
+		tx, err := db.BeginTx(pairCtx, nil)
+		if err != nil {
+			t.Fatalf("stress session transaction %d of %d: %v", i+1, lockerStressSessionConns, err)
+		}
+		txs = append(txs, tx)
+		var sleep string
+		if err := tx.QueryRowContext(pairCtx,
+			`SELECT COALESCE(current_setting('`+lockOrderSleepGUC+`', true), '')`).Scan(&sleep); err != nil {
+			t.Fatalf("read %s on stress transaction %d: %v", lockOrderSleepGUC, i+1, err)
+		}
+		if sleep != lockerStressSleepMS {
+			t.Fatalf("stress transaction %d: %s = %q, want %q", i+1, lockOrderSleepGUC, sleep, lockerStressSleepMS)
+		}
 	}
 }
