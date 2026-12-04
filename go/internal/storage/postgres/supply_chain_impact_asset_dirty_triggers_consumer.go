@@ -381,7 +381,6 @@ func (c SupplyChainImpactAssetDirtyTriggerConsumer) completeOrRelease(ctx contex
 	}
 	released, relErr := c.Queue.ReleaseAssetDirtyTriggerClaim(ctx, row.AssetScopeID, claimOwner)
 	if relErr != nil {
-		report.Requeued++
 		c.instruments().RecordSupplyChainImpactAssetDirtyTriggersCompleted(
 			ctx, telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeError, 1,
 		)
