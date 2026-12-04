@@ -100,12 +100,12 @@ func serveWire(raw net.Conn, reject *pgproto3.ErrorResponse) {
 // openWire builds the pool the way the API writer pool and
 // coreserve.NewBoundedConnector do: the pgx stdlib connector behind
 // NewConnector.
-func openWire(t *testing.T, cfg *pgx.ConnConfig) (*sql.DB, *bytes.Buffer) {
+func openWire(t *testing.T, cfg *pgx.ConnConfig, opts ...stdlib.OptionOpenDB) (*sql.DB, *bytes.Buffer) {
 	t.Helper()
 
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	db := sql.OpenDB(NewConnector(stdlib.GetConnector(*cfg), WithLogger(logger)))
+	db := sql.OpenDB(NewConnector(stdlib.GetConnector(*cfg, opts...), WithLogger(logger)))
 	t.Cleanup(func() { _ = db.Close() })
 	return db, &logs
 }
@@ -180,18 +180,22 @@ func TestStatementFailureDetailIsBuiltFromFixedCauses(t *testing.T) {
 		Err: os.NewSyscallError("read", syscall.ECONNRESET),
 	}
 	server := &pgconn.PgError{Severity: "ERROR", Code: "XX000", Message: "boom"}
+	// Only a failed statement the server did not report drops to WARN: a client
+	// can trigger it with an argument pgx cannot encode. A connection lost
+	// mid-statement (failure_class=unavailable) is not client-triggerable and
+	// stays at ERROR.
 	for _, tt := range []struct {
 		name  string
 		cause error
 		level string
 		want  []string
 	}{
-		{"opaque", fmt.Errorf("convert field 0 failed: %s", secret), "WARN", []string{"*errors.errorString"}},
-		{"network", fmt.Errorf("%s: %w", secret, reset), "WARN", []string{"read tcp 10.0.0.7:5432", "connection reset by peer"}},
-		{"unexpected eof", fmt.Errorf("%s: %w", secret, io.ErrUnexpectedEOF), "WARN", []string{"unexpected EOF"}},
-		{"conn closed", fmt.Errorf("%s: %w", secret, pgconn.ErrConnClosed), "WARN", []string{"conn closed"}},
-		{"deadline", fmt.Errorf("%s: %w", secret, context.DeadlineExceeded), "WARN", []string{"context deadline exceeded"}},
-		{"wrapped server error", fmt.Errorf("%s: %w", secret, server), "ERROR", []string{"ERROR: boom (SQLSTATE XX000)"}},
+		{"opaque", fmt.Errorf("convert field 0 failed: %s", secret), "WARN", []string{"failure_class=failed", "*errors.errorString"}},
+		{"network", fmt.Errorf("%s: %w", secret, reset), "ERROR", []string{"failure_class=unavailable", "read tcp 10.0.0.7:5432", "connection reset by peer"}},
+		{"unexpected eof", fmt.Errorf("%s: %w", secret, io.ErrUnexpectedEOF), "ERROR", []string{"failure_class=unavailable", "unexpected EOF"}},
+		{"conn closed", fmt.Errorf("%s: %w", secret, pgconn.ErrConnClosed), "WARN", []string{"failure_class=failed", "conn closed"}},
+		{"deadline", fmt.Errorf("%s: %w", secret, context.DeadlineExceeded), "WARN", []string{"failure_class=timeout", "context deadline exceeded"}},
+		{"wrapped server error", fmt.Errorf("%s: %w", secret, server), "ERROR", []string{"failure_class=failed", "ERROR: boom (SQLSTATE XX000)"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

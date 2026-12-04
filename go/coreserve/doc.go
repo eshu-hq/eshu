@@ -282,9 +282,9 @@
 // opened over NewBoundedConnector emits core's existing
 // postgres.store.error record, once per bounded failure, on the logger
 // the caller passes, except a caller-canceled request, which logs
-// nothing. Timeouts and SQLSTATE class 22 and 23 errors log at WARN; the
-// rest log at ERROR. That record keeps the driver detail the client text
-// drops. Core's existing admin mutation counters reach the host's meter
+// nothing. The record's level and detail are those of
+// go/internal/storage/postgres/boundederr at the pinned parent commit (see
+// its README.md there). Core's existing admin mutation counters reach the host's meter
 // provider through AdminMutationDeps.Instruments:
 // eshu_dp_workflow_unclaimed_retired_total (retire),
 // eshu_dp_collector_terminal_failure_acknowledgements_total (acknowledge),

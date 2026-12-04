@@ -153,14 +153,16 @@ string.
 What `postgres_store.error` holds depends on whether the text could carry a
 bound value (#12063):
 
-- A `connect` failure keeps the driver's text. Connecting has no statement or
-  argument.
-- A server error outside SQLSTATE class 22 keeps the server's
-  `<severity>: <message> (SQLSTATE <code>)`.
-- A class 22 (data exception) error reads
+- A class 22 (data exception) error, on any operation, reads
   `data exception message withheld (SQLSTATE <code>)`, because the server writes
   the rejected value into the message. `postgres_store.statement_head` names the
-  statement.
+  statement when the call has one.
+- A `connect` failure that pgx reports as a connect error keeps the driver's
+  text: the connection target and the dial, TLS, authentication, or connect
+  hook cause. A `connect` failure from a hook that ran a statement through the
+  pgx connection (a stdlib after-connect hook) falls to the last rule.
+- Any other server error keeps the server's
+  `<severity>: <message> (SQLSTATE <code>)`.
 - Any other failure reads `driver error text withheld; types=<Go error types>`,
   because pgx writes the argument into an encode failure. A `; cause=` suffix
   names the network operation and peer address, the system call error,
@@ -172,10 +174,11 @@ A server message outside class 22 can still echo a value, for example from a
 
 A caller-canceled request logs nothing. These log at WARN: a timeout, a data or
 integrity error (SQLSTATE class 22 or 23), and a `prepare`, `query`, `exec`, or
-`rows` failure the server did not report. Everything else is ERROR. A client
+`rows` failure with `failure_class=failed` that the server did not report, such
+as an argument pgx cannot encode. Everything else is ERROR. A client
 disconnect or a bad input therefore cannot raise an ERROR stream. A connection
-lost mid-statement is WARN with `failure_class=unavailable` or `failed`; a
-Postgres that cannot be dialed still logs `connect` at ERROR. During a
+lost mid-statement (`failure_class=unavailable`) stays at ERROR, as does a
+Postgres that cannot be dialed. During a
 Postgres outage every business request logs one record, because its freshness
 checkpoint runs on the writer pool before any business read; the volume is the
 request rate and is not sampled.

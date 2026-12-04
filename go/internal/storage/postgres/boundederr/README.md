@@ -52,10 +52,20 @@ writes it into a data exception (`invalid input syntax for type integer:
 
 | Failure | Record detail |
 | --- | --- |
-| `connect` | the driver's text: `Connect` has no statement or argument |
-| server error, SQLSTATE class 22 | `data exception message withheld (SQLSTATE <code>)` |
+| server error, SQLSTATE class 22, any operation | `data exception message withheld (SQLSTATE <code>)` |
+| `connect` returning a `*pgconn.ConnectError` | the driver's text: connection target and dial, TLS, auth, or hook cause |
 | other server error | `<severity>: <message> (SQLSTATE <code>)` of the `PgError` only |
 | anything else | `driver error text withheld; types=<Go types>`, plus `; cause=` |
+
+The rows are checked in that order. `connect` is not argument-free: a connect
+hook can run statements. pgconn wraps its own dial and startup errors, and the
+pgconn `ValidateConnect` and `AfterConnect` hooks, in a `ConnectError`. Those
+hooks get a `*pgconn.PgConn`, whose statement calls take already-encoded
+arguments, so pgx's encoder never writes a value there, and a class 22 echo is
+caught by the first row. A stdlib `OptionAfterConnect` hook gets a `*pgx.Conn`,
+whose encoder does write the value, and its failure is not a `ConnectError`, so
+it falls to the last row. A hook that formats a value into its own error text
+still puts it in a `ConnectError`; keep values out of hook errors.
 
 `cause=` names only what is fixed or comes from the network stack: the network
 operation and peer address, the system call error, `i/o timeout`,

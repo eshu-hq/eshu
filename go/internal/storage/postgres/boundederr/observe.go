@@ -84,16 +84,16 @@ func (o *observer) log(ctx context.Context, operation, statement string, err *Er
 
 // levelFor keeps a failure a client request can trigger at WARN, so a client
 // cannot raise an ERROR stream: a timeout, a data or integrity error (SQLSTATE
-// class 22 or 23), and a statement failure the server did not report, such as an
-// argument pgx cannot encode. Everything else is ERROR. A connection lost
-// mid-statement is therefore WARN; a dial that then fails logs at ERROR.
+// class 22 or 23), and a failed statement the server did not report, such as an
+// argument pgx cannot encode. Everything else is ERROR, including a connection
+// lost mid-statement (KindUnavailable), which a client cannot cause.
 func levelFor(operation, sqlState string, kind Kind) slog.Level {
 	switch {
 	case kind == KindTimeout:
 		return slog.LevelWarn
 	case strings.HasPrefix(sqlState, "22"), strings.HasPrefix(sqlState, "23"):
 		return slog.LevelWarn
-	case sqlState == "" && carriesStatement(operation):
+	case sqlState == "" && kind == KindFailed && carriesStatement(operation):
 		return slog.LevelWarn
 	default:
 		return slog.LevelError

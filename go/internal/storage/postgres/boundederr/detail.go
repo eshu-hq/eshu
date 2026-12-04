@@ -32,27 +32,36 @@ var sentinelCauses = []error{
 }
 
 // detail is the postgres_store.error value for a failure. A bound argument must
-// not reach it (eshu-hq/eshu#12063), so driver text is kept only where the call
-// cannot have one:
+// not reach it (eshu-hq/eshu#12063), so driver text is kept only where pgx
+// cannot have written one into it:
 //
-//   - connect: driver.Connector.Connect takes a context and nothing else, so its
-//     text names the connection target and the dial or server cause, never a
-//     statement argument.
 //   - a server error: only the PgError's severity, message, and SQLSTATE, not
 //     the text of anything wrapping it. A class 22 (data exception) message is
-//     withheld because the server echoes the rejected value in it.
+//     withheld because the server echoes the rejected value in it. This check
+//     runs first, so it also covers a statement a connect hook ran.
+//   - a connect failure pgx reports as a *pgconn.ConnectError: the text names
+//     the connection target and the dial, TLS, authentication, or hook cause.
+//     pgconn builds it around its own dial and startup errors and around the
+//     pgconn ValidateConnect and AfterConnect hooks. Those hooks get a
+//     *pgconn.PgConn, whose statement calls take already-encoded arguments, so
+//     pgx's encoder, which writes the value into its error, never runs there.
 //
+// A connect failure that is not a ConnectError, such as a stdlib
+// OptionAfterConnect hook that ran a statement through *pgx.Conn, is withheld
+// like any other: Connect itself takes no argument, but that hook can bind one.
 // Every other failure is described by its Go types and by causes whose text is
 // fixed or built from the network stack.
 func detail(operation string, cause error) string {
-	if operation == opConnect {
+	var pgErr *pgconn.PgError
+	hasPgErr := errors.As(cause, &pgErr)
+	if hasPgErr && strings.HasPrefix(pgErr.Code, "22") {
+		return dataExceptionWithheld + " (SQLSTATE " + pgErr.Code + ")"
+	}
+	var connectErr *pgconn.ConnectError
+	if operation == opConnect && errors.As(cause, &connectErr) {
 		return truncate(cause.Error(), maxErrorText)
 	}
-	var pgErr *pgconn.PgError
-	if errors.As(cause, &pgErr) {
-		if strings.HasPrefix(pgErr.Code, "22") {
-			return dataExceptionWithheld + " (SQLSTATE " + pgErr.Code + ")"
-		}
+	if hasPgErr {
 		return truncate(pgErr.Error(), maxErrorText)
 	}
 	text := textWithheld + "; types=" + errorTypes(cause)
