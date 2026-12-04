@@ -40,7 +40,7 @@ An **Odù** is one of its scenarios: a set of recorded facts whose expected
 results are derived from the inputs rather than written by hand. See
 [the Ifá conformance platform](../concepts/ifa-conformance-platform.md).
 
-### Hygiene: Is the change well-formed? (48 gates)
+### Hygiene: Is the change well-formed? (49 gates)
 
 - `go-fmt` (blocking): Checks Go source is formatted with gofumpt so diffs stay consistent.
 - `go-lint` (blocking): Runs golangci-lint across the Go module to catch style and correctness issues.
@@ -90,6 +90,7 @@ results are derived from the inputs rather than written by hand. See
 - `codex-goal-continuation` (blocking): Exercises Codex Stop-hook error continuation and per-session goal progress handling.
 - `agent-doc-refs` (blocking): Fails when a tracked AGENTS.md cites a repo path or a Go test name that does not exist; findings that predate the gate sit in a derived burn-down ledger.
 - `agent-text-regrowth` (blocking): Fails when any AGENTS.md below the repository root or a docs/internal agent-process page is tracked after the 2026-12 removal.
+- `agents-invariants` (blocking): Fails when code breaks an import or structural rule recorded from the scoped AGENTS.md files removed for #12036.
 
 ### Unit: Does the code do what its tests say? (6 gates)
 
@@ -321,6 +322,7 @@ results are derived from the inputs rather than written by hand. See
 | `apilib-require` | Parent go/apilib require matches the latest tag | exactness | pre-pr | true | `bash scripts/verify-apilib-require.sh`<br>then self-test: `bash scripts/test-verify-apilib-require.sh` | static-contract-gates.yml / Product Contract Gates | 5 path(s): go/go.mod, go/apilib/**, scripts/verify-apilib-require.sh, … |
 | `agent-doc-refs` | AGENTS.md citations resolve | hygiene | pre-commit | true | `python3 scripts/verify-agent-doc-refs.py --base \"${ESHU_PRE_PUSH_BASE:-origin/main}\"`<br>then self-test: `python3 scripts/test-verify-agent-doc-refs.py && bash scripts/dev/test-require-named-branch.sh` | verify-agent-hygiene.yml / Agent hygiene gate | 6 path(s): **, scripts/verify-agent-doc-refs.py, scripts/test-verify-agent-doc-refs.py, … |
 | `agent-text-regrowth` | No non-root AGENTS.md or agent-process pages regrow | hygiene | pre-commit | true | `bash scripts/verify-agent-text-regrowth.sh`<br>then self-test: `bash scripts/test-verify-agent-text-regrowth.sh` | verify-agent-hygiene.yml / Agent hygiene gate | 3 path(s): **, scripts/verify-agent-text-regrowth.sh, scripts/test-verify-agent-text-regrowth.sh |
+| `agents-invariants` | Rules of the removed AGENTS.md files stay enforced | hygiene | pre-pr | true | `cd go && go test -count=1 ./internal/invariants/`<br>then self-test: `python3 scripts/test-audit-agents-invariants.py` | test.yml / verify-contracts | 6 path(s): go/**, sdk/go/**, specs/agents-invariant-audit/**, … |
 | `require-named-branch` | *(alias — local-only branch-state check (detached HEAD, main, master); CI checks out a detached merge ref, so there is no CI mirror of the hook itself; its self-test scripts/dev/test-require-named-branch.sh runs in the agent-doc-refs gate test_command and the Agent hygiene test mirror job)* | — | — | — | — | — | — |
 | `codex-spawn-guard` | *(alias — pre-commit mirror of the agent-canon Codex spawn guard test, also run locally and in CI)* | — | — | — | — | — | — |
 | `goal-role-routing` | *(alias — pre-commit mirror of agent-canon goal router behavior, also run in the local test command and CI hygiene workflow)* | — | — | — | — | — | — |

@@ -27,3 +27,32 @@ gates:
     requirements: []
     ci_only_reason: ""
     hook_id: agent-text-regrowth
+
+  - id: agents-invariants
+    name: Rules of the removed AGENTS.md files stay enforced
+    category: hygiene
+    layer: hygiene
+    purpose: "Fails when code breaks an import or structural rule recorded from the scoped AGENTS.md files removed for #12036."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "go/**"
+      - "sdk/go/**"
+      - "specs/agents-invariant-audit/**"
+      - "scripts/audit-agents-invariants.py"
+      - "scripts/lib/agents_audit/**"
+      - "scripts/test-audit-agents-invariants.py"
+    self_test_triggers:
+      - "scripts/audit-agents-invariants.py"
+      - "scripts/lib/agents_audit/**"
+      - "scripts/test-audit-agents-invariants.py"
+    local:
+      command: "cd go && go test -count=1 ./internal/invariants/"
+      pre_push: floor
+      test_command: "python3 scripts/test-audit-agents-invariants.py"
+    ci:
+      workflow: test.yml
+      job: "verify-contracts"
+    requirements:
+      - go
+    ci_only_reason: ""

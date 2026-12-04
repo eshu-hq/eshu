@@ -165,6 +165,12 @@ runs:
       run: |
         scripts/test-verify-collector-entrypoints-generated.sh
         scripts/verify-collector-entrypoints-generated.sh
+    - name: Verify rules of the removed AGENTS.md files
+      if: ${{ inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'agents-invariants') }}
+      shell: bash
+      run: |
+        python3 scripts/test-audit-agents-invariants.py
+        (cd go && go test -count=1 ./internal/invariants/)
     - name: Verify vulnerability parity fixtures
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
