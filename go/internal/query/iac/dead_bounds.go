@@ -4,9 +4,11 @@
 package iac
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
@@ -20,16 +22,26 @@ import (
 // Bounds on one POST /api/v0/iac/dead request (#12048). Only a request above a
 // bound changes behavior; a request at a bound is served exactly as before.
 const (
-	// deadIaCRequestMaxBytes caps the request body. A larger body fails the
-	// JSON decode and answers the existing 400 invalid JSON response.
+	// deadIaCRequestMaxBytes caps the whole request body, trailing bytes after
+	// the first JSON value included. A larger body answers the existing 400
+	// invalid JSON response.
 	deadIaCRequestMaxBytes = 1 << 20
 	// deadIaCMaxRepoIDs caps the distinct repository selectors (repo_id plus
-	// repo_ids, trimmed and deduplicated). It is checked before selector
-	// resolution, so an over-wide scope costs no catalog or content read.
+	// repo_ids, trimmed and deduplicated as strings). It counts selectors, not
+	// resolved repositories: 11 different aliases of one repository are 11
+	// selectors and answer 400. It is checked before selector resolution, so
+	// an over-wide scope costs no catalog or content read.
 	deadIaCMaxRepoIDs = 10
-	// deadIaCContentMaxBytes caps the IaC file content the content fallback
-	// holds for one request. The fallback never truncates: a partial file set
-	// would report used artifacts as dead, so an over-budget load fails whole.
+	// deadIaCContentMaxBytes caps the IaC file content bytes the content
+	// fallback accumulates for one request. The budget is checked after each
+	// file is loaded, so the peak held content is up to this budget plus one
+	// file. It is per request with no cap on concurrent requests, and it does
+	// not count iacreachability.Analyze's own allocations, so it bounds one
+	// request's content load; it does not prevent an out-of-memory kill.
+	// The content budget never truncates: a partial file set would report
+	// used artifacts as dead, so an over-budget load fails whole. The
+	// deadFileLimit per-repository file listing cap is separate and does
+	// truncate (see deadFileLimit).
 	deadIaCContentMaxBytes = int64(128 << 20)
 )
 
@@ -55,6 +67,27 @@ const (
 // errDeadIaCContentBudgetExceeded reports a content fallback whose loaded IaC
 // file content passed deadIaCContentMaxBytes.
 var errDeadIaCContentBudgetExceeded = errors.New("dead-IaC content budget exceeded")
+
+// readDeadIaCRequest reads the whole request body through
+// http.MaxBytesReader before decoding, so trailing bytes after the first JSON
+// value still count toward deadIaCRequestMaxBytes; json.Decoder alone stops
+// after the first value and would serve such a body. A body within the bound
+// is then decoded by querycontract.ReadJSON unchanged: trailing data after the
+// first value and unknown fields are still ignored. A read failure, including
+// an over-bound body, returns the same "invalid JSON: ..." error ReadJSON
+// returns for a decode failure.
+func readDeadIaCRequest(w http.ResponseWriter, r *http.Request, req *deadIaCRequest) error {
+	if r.Body != nil {
+		limited := http.MaxBytesReader(w, r.Body, deadIaCRequestMaxBytes)
+		body, err := io.ReadAll(limited)
+		_ = limited.Close()
+		if err != nil {
+			return fmt.Errorf("invalid JSON: %w", err)
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+	}
+	return querycontract.ReadJSON(r, req)
+}
 
 // markDeadIaCBodyRejection tags the handler span when a request decode failed
 // because the body passed deadIaCRequestMaxBytes. Any other decode failure is
@@ -87,7 +120,10 @@ func writeDeadIaCContentBudgetRejection(w http.ResponseWriter, span trace.Span, 
 // loadIaCDeadFiles reads the IaC-relevant files of every repository in scope
 // for the content fallback and returns them with the total content bytes held.
 // Once that total passes deadIaCContentMaxBytes it stops reading and returns
-// errDeadIaCContentBudgetExceeded with no files, never a partial set.
+// errDeadIaCContentBudgetExceeded with no files: the content budget never
+// returns a partial set. Each repository's file list is still capped at
+// deadFileLimit by ListRepoFiles, and files past that cap are dropped without
+// an error.
 func loadIaCDeadFiles(ctx context.Context, content querycontract.ContentStore, repoIDs []string) (map[string][]iacreachability.File, int64, error) {
 	filesByRepo := make(map[string][]iacreachability.File, len(repoIDs))
 	var contentBytes int64

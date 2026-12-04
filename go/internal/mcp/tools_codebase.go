@@ -59,7 +59,7 @@ func codebaseTools() []ToolDefinition {
 	tools = append(tools, []ToolDefinition{
 		{
 			Name:        "find_dead_iac",
-			Description: "Find unused or ambiguous Terraform modules, Helm charts, Kustomize paths, Ansible roles, and Docker Compose services across an explicit set of canonical repository identifiers.",
+			Description: "Find unused or ambiguous Terraform modules, Helm charts, Kustomize paths, Ansible roles, and Docker Compose services across an explicit set of canonical repository identifiers. Without reducer-materialized reachability rows, a scope whose IaC content exceeds the 128 MiB analysis budget returns HTTP 422 with no findings; narrow repo_ids.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -70,7 +70,7 @@ func codebaseTools() []ToolDefinition {
 					"repo_ids": map[string]any{
 						"type":        "array",
 						"items":       map[string]any{"type": "string"},
-						"description": "Canonical repository identifiers to include in the IaC reachability scope; at most 10 distinct IDs together with repo_id",
+						"description": "Canonical repository identifiers to include in the IaC reachability scope; at most 10 selectors together with repo_id, counted after trimming and deduplication",
 					},
 					"families": map[string]any{
 						"type":        "array",

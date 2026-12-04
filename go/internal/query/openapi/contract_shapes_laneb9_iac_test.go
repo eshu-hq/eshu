@@ -5,6 +5,7 @@ package openapi
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -179,6 +180,27 @@ func TestContractShapesLaneB9IaC(t *testing.T) {
 		requireScalarTypes(t, fprops, where+" findings[]", map[string]string{
 			"id": "string", "confidence": "number",
 		})
+	})
+
+	// #12048: an over-budget content fallback answers 422 with no findings.
+	// The response must stay documented, and the operation description must
+	// disclose each bound and the per-repository file cap.
+	t.Run("dead iac bounds", func(t *testing.T) {
+		t.Parallel()
+		where := "POST /api/v0/iac/dead"
+		route := child(t, child(t, spec, "paths", where), "/api/v0/iac/dead", where)
+		op := child(t, route, "post", where)
+		resp422 := child(t, child(t, op, "responses", where), "422", where)
+		desc422, _ := resp422["description"].(string)
+		if !strings.Contains(desc422, "128 MiB") {
+			t.Errorf("%s 422 description = %q, want the 128 MiB content budget", where, desc422)
+		}
+		opDesc, _ := op["description"].(string)
+		for _, want := range []string{"1 MiB", "10 repository selectors", "128 MiB", "10,000 files"} {
+			if !strings.Contains(opDesc, want) {
+				t.Errorf("%s description missing %q: %q", where, want, opDesc)
+			}
+		}
 	})
 
 	t.Run("unmanaged resources", func(t *testing.T) {

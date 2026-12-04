@@ -139,10 +139,51 @@ func TestHandleDeadIaCRequestBodyBound(t *testing.T) {
 			t.Fatalf("ListRepoFiles calls = %d, want 0 for a rejected body", listCalls)
 		}
 	})
+
+	// json.Decoder stops after the first JSON value, so a small valid object
+	// followed by trailing bytes past the bound must still be rejected: the
+	// bound applies to the whole body, not to the first value.
+	t.Run("trailing bytes over bound", func(t *testing.T) {
+		t.Parallel()
+		var listCalls int
+		h := &Handler{Content: smallDeadBoundsStore([]string{repoID}, &listCalls)}
+		rec := serveDeadIaC(t, h, deadIaCBodyWithTrailing(repoID, deadIaCRequestMaxBytes+1))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400; body = %.200s", rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), "invalid JSON") {
+			t.Fatalf("body = %.200s, want the invalid JSON 400", rec.Body.String())
+		}
+		if listCalls != 0 {
+			t.Fatalf("ListRepoFiles calls = %d, want 0 for a rejected body", listCalls)
+		}
+	})
+
+	// At the bound, ReadJSON's existing behavior is unchanged: it decodes the
+	// first value and ignores trailing bytes.
+	t.Run("trailing bytes at bound", func(t *testing.T) {
+		t.Parallel()
+		var listCalls int
+		h := &Handler{Content: smallDeadBoundsStore([]string{repoID}, &listCalls)}
+		rec := serveDeadIaC(t, h, deadIaCBodyWithTrailing(repoID, deadIaCRequestMaxBytes))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body = %.200s", rec.Code, rec.Body.String())
+		}
+		if listCalls != 1 {
+			t.Fatalf("ListRepoFiles calls = %d, want 1", listCalls)
+		}
+	})
+}
+
+// deadIaCBodyWithTrailing returns a small valid dead-IaC request object
+// followed by non-JSON trailing bytes, size bytes in total.
+func deadIaCBodyWithTrailing(repoID string, size int) []byte {
+	object := fmt.Sprintf(`{"repo_id":%q}`, repoID)
+	return []byte(object + strings.Repeat("x", size-len(object)))
 }
 
 // TestHandleDeadIaCRepoScopeBound pins the #12048 repository-count bound: more
-// than deadIaCMaxRepoIDs distinct repository IDs (repo_id plus repo_ids, after
+// than deadIaCMaxRepoIDs repository selectors (repo_id plus repo_ids, after
 // trimming and deduplication) answers 400 before any store read, and exactly
 // the bound is served as before.
 func TestHandleDeadIaCRepoScopeBound(t *testing.T) {

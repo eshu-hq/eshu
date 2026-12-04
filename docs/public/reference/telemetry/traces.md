@@ -280,7 +280,7 @@ An `anchored` request issues one `postgres.query` span with
 `POST /api/v0/iac/dead`'s request span (`query.dead_iac`) carries
 `eshu.query.dead_iac.rejected_bound` when a request is refused at one of its
 bounds (#12048): `request_body` (body over 1 MiB), `repo_scope` (more than 10
-distinct repository IDs, with the count in
+repository selectors, with the count in
 `eshu.query.dead_iac.repo_scope_count`), or `content_budget` (the content
 fallback passed 128 MiB; the error is also recorded on the span). A request that
 reached the content fallback carries `eshu.query.dead_iac.content_bytes`, the

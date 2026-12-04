@@ -11,7 +11,7 @@ const Routes = `
       "post": {
         "tags": ["iac"],
         "summary": "Find dead IaC candidates",
-        "description": "Finds bounded, content-derived dead-IaC candidates for explicit repository scopes. Dynamic references are returned as ambiguous until reducer-materialized usage rows make the result exact. The request body is limited to 1 MiB; a larger body answers 400 invalid JSON. At most 10 distinct repository IDs (repo_id plus repo_ids, trimmed and deduplicated) are accepted. Without materialized reachability rows, the content fallback loads at most 128 MiB of IaC file content and answers 422 instead of returning partial findings when the scope needs more.",
+        "description": "Finds bounded, content-derived dead-IaC candidates for explicit repository scopes. Dynamic references are returned as ambiguous until reducer-materialized usage rows make the result exact. The whole request body, trailing bytes included, is limited to 1 MiB; a larger body answers 400 invalid JSON. At most 10 repository selectors (repo_id plus repo_ids, trimmed and deduplicated as strings, not resolved repositories) are accepted. Without materialized reachability rows, the content fallback loads at most 128 MiB of IaC file content and answers 422 instead of returning partial findings when the scope needs more. The content fallback also lists at most 10,000 files per repository; files past that cap are not analyzed and the response does not flag it.",
         "operationId": "findDeadIaC",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -24,7 +24,7 @@ const Routes = `
                   "repo_id": {"type": "string", "description": "Single repository ID to analyze."},
                   "repo_ids": {
                     "type": "array",
-                    "description": "Explicit bounded repository scope to analyze. Together with repo_id, at most 10 distinct repository IDs; more answers 400 repo_ids exceeds maximum.",
+                    "description": "Explicit bounded repository scope to analyze. Together with repo_id, at most 10 repository selectors after trimming and deduplication; more answers 400 repo_ids exceeds maximum.",
                     "items": {"type": "string"}
                   },
                   "families": {

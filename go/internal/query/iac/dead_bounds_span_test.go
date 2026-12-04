@@ -47,6 +47,13 @@ func TestHandleDeadIaCBoundSpanAttributes(t *testing.T) {
 			wantBytes: -1,
 		},
 		{
+			name:      "request body trailing bytes",
+			handler:   &Handler{Content: smallDeadBoundsStore([]string{"repository:r_a"}, nil)},
+			body:      deadIaCBodyWithTrailing("repository:r_a", deadIaCRequestMaxBytes+1),
+			wantBound: deadIaCBoundRequestBody,
+			wantBytes: -1,
+		},
+		{
 			name:      "repo scope",
 			handler:   &Handler{Content: smallDeadBoundsStore(overScope, nil)},
 			body:      []byte(`{"repo_ids":["` + strings.Join(overScope, `","`) + `"]}`),

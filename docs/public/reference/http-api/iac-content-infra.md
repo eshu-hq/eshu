@@ -139,14 +139,26 @@ Each request is bounded:
 
 - The request body is limited to 1 MiB. A larger body answers `400` with the
   `invalid JSON` detail.
-- At most 10 distinct repository IDs are accepted, counting `repo_id` and
-  `repo_ids` together after trimming and deduplication. More answers `400`
-  `repo_ids exceeds maximum` before any selector or content read.
+- The request body is read whole, so trailing bytes after the JSON object
+  count toward the 1 MiB limit.
+- At most 10 repository selectors are accepted, counting `repo_id` and
+  `repo_ids` together after trimming and deduplicating the strings. The limit
+  counts selectors, not resolved repositories: 11 different aliases of one
+  repository answer `400`. More answers `400` `repo_ids exceeds maximum`
+  before any selector or content read.
 - The content fallback loads at most 128 MiB of IaC file content per request.
-  A scope that needs more answers `422` with no findings; it never returns a
-  partial result, because a partial file set would report used artifacts as
-  dead. Narrow `repo_ids`, or wait for reducer-materialized reachability rows,
-  which this budget does not apply to.
+  A scope that needs more answers `422` with no findings. The content budget
+  never truncates: it fails the whole request instead of returning a partial
+  result, because a partial file set would report used artifacts as dead.
+  Narrow `repo_ids`, or wait for reducer-materialized reachability rows,
+  which this budget does not apply to. The budget bounds one request's
+  content load; it is not a limit on concurrent requests or on the
+  analyzer's own memory.
+- The content fallback lists at most 10,000 files per repository, in
+  `relative_path` order, before filtering to IaC files. Files past that cap
+  are not analyzed and the response does not flag it, so a larger repository
+  can report an artifact as dead when its only reference is in an unlisted
+  file. Reducer-materialized reachability rows are not affected by this cap.
 
 Scoped tokens and signed-in scoped browser sessions resolve every `repo_id`/
 `repo_ids` selector against the caller's exact granted repositories and
