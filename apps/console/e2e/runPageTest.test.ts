@@ -70,6 +70,16 @@ describe("runPageTest", () => {
     expect(seen).toEqual([]);
   });
 
+  it("does not treat an empty page shell as ready", async () => {
+    document.body.innerHTML = '<div class="page-shell"></div>';
+    const seen: string[] = [];
+
+    const result = await runPageTest(fakePage(), "http://127.0.0.1:1", specReading(seen), 30);
+
+    expect(result.passed).toBe(false);
+    expect(seen).toEqual([]);
+  });
+
   it("fails and reports what was on screen when the placeholder never leaves", async () => {
     document.body.innerHTML = placeholder;
     const seen: string[] = [];
