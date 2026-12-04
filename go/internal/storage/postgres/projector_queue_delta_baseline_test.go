@@ -350,6 +350,8 @@ func TestProjectorQueueRefuseDeltaBaseMissingMarksAndRequestsReindex(t *testing.
 		&markRows{work: 1, generation: 1},
 	}}
 	queue := NewProjectorQueue(fake, "projector-1", time.Minute)
+	instruments, reader := newEnqueueInstruments(t)
+	queue.Instruments = instruments
 	work := projector.ScopeGenerationWork{
 		WorkItemID:   "work-under-test",
 		Scope:        scope.IngestionScope{ScopeID: "git-repository-scope:owner/repo"},
@@ -383,6 +385,7 @@ func TestProjectorQueueRefuseDeltaBaseMissingMarksAndRequestsReindex(t *testing.
 	if fake.beginCalls != 0 {
 		t.Fatalf("base-missing refusal opened %d transactions, want 0", fake.beginCalls)
 	}
+	assertBaseMissingReindexOutcome(t, reader, baseMissingReindexRequested, 1)
 }
 
 // TestProjectorQueueRefuseDeltaBaseMissingSkipsReindexOffGitScopes pins the

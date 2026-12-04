@@ -117,6 +117,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `IngestionGenerationOutcomes` | `eshu_dp_ingestion_generation_outcomes_total` |
 | `ProjectionsCompleted` | `eshu_dp_projections_completed_total` |
 | `ProjectorAckDeferrals` | `eshu_dp_projector_ack_deferrals_total` |
+| `ProjectorDeltaBaseMissingReindex` | `eshu_dp_projector_delta_base_missing_reindex_total` (`outcome`: `requested`, `failed`, `incomplete`, `skipped_unsupported_scope`): the best-effort reindex-watermark request after a delta base-missing refusal |
 | `ProjectorWriteMarkerDeferrals` | `eshu_dp_projector_write_marker_deferrals_total` |
 | `QueueDeadLetters` | `eshu_dp_queue_dead_letters_total` |
 | `ReducerIntentsEnqueued` | `eshu_dp_reducer_intents_enqueued_total` |

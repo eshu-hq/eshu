@@ -25,6 +25,23 @@ func registerProjectorDeltaBaselineFence(meter metric.Meter, inst *Instruments) 
 	return nil
 }
 
+// registerProjectorDeltaBaseMissingReindex registers the base-missing reindex
+// request counter on inst. A base-missing refusal commits first and the
+// per-repository reindex watermark is a best-effort second statement, so a
+// watermark that fails every cycle would otherwise be invisible: this counter
+// is the operator signal for that statement's outcome.
+func registerProjectorDeltaBaseMissingReindex(meter metric.Meter, inst *Instruments) error {
+	var err error
+	if inst.ProjectorDeltaBaseMissingReindex, err = meter.Int64Counter(
+		"eshu_dp_projector_delta_base_missing_reindex_total",
+		metric.WithDescription("Reindex-watermark requests issued after a delta base-missing refusal, by outcome: "+
+			"requested, failed, incomplete, skipped_unsupported_scope"),
+	); err != nil {
+		return fmt.Errorf("register ProjectorDeltaBaseMissingReindex counter: %w", err)
+	}
+	return nil
+}
+
 // deltaTouchedRatioBuckets bounds the cumulative-delta touched ratio: the
 // #8780 shim measured p95 0.126 on the busiest repositories, and the growth
 // valve fires at 0.5. A ratio above 1 means more touched paths than base

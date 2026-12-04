@@ -2945,9 +2945,19 @@ type Instruments struct {
 	// ProjectorDeltaBaselineFence counts delta-baseline fence decisions
 	// (#7319), labeled by phase (preflight, ack) and a closed outcome:
 	// matched, unfenced, already_active, refused_active_differs,
-	// refused_no_active. Passes count once, at Ack; preflight counts only
-	// refusals. Full generations are not counted.
+	// refused_no_active, refused_base_missing. Passes count once, at Ack;
+	// preflight counts only refusals. Full generations are not counted.
 	ProjectorDeltaBaselineFence metric.Int64Counter
+
+	// ProjectorDeltaBaseMissingReindex counts the reindex-watermark request a
+	// base-missing refusal issues after its refusal mark commits, labeled by
+	// a closed outcome: requested (one watermark stored), failed (the
+	// statement returned an error), incomplete (the rows errored or the
+	// statement stored other than one watermark), skipped_unsupported_scope
+	// (not a git default-branch scope, which cannot carry a watermark). A
+	// failed or incomplete rate that does not fall means a scope keeps
+	// refusing without a repair request.
+	ProjectorDeltaBaseMissingReindex metric.Int64Counter
 
 	// SearchDocumentGenerationSuperseded counts search-document projections
 	// the handler abandoned because its generation was superseded mid-write
@@ -7683,6 +7693,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 	if err := registerProjectorDeltaBaselineFence(meter, inst); err != nil {
+		return nil, err
+	}
+	if err := registerProjectorDeltaBaseMissingReindex(meter, inst); err != nil {
 		return nil, err
 	}
 	if err := registerCollectorDeltaTouchedRatio(meter, inst); err != nil {

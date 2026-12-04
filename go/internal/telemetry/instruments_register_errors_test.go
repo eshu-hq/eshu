@@ -116,6 +116,7 @@ func TestRegisterInstrumentsFailLoud(t *testing.T) {
 		{"claim_commit_observer", func(m metric.Meter) error { return registerClaimCommitObserverInstruments(m, &Instruments{}) }},
 		{"deferred_backfill_targeted", func(m metric.Meter) error { return registerDeferredBackfillTargeted(m, &Instruments{}) }},
 		{"delta_baseline_fence", func(m metric.Meter) error { return registerProjectorDeltaBaselineFence(m, &Instruments{}) }},
+		{"delta_base_missing_reindex", func(m metric.Meter) error { return registerProjectorDeltaBaseMissingReindex(m, &Instruments{}) }},
 		{"delta_touched_ratio", func(m metric.Meter) error { return registerCollectorDeltaTouchedRatio(m, &Instruments{}) }},
 		{"delta_union", func(m metric.Meter) error { return registerProjectorDeltaUnion(m, &Instruments{}) }},
 		{"entity_context_resolution", func(m metric.Meter) error { return registerEntityContextResolutionInstruments(m, &Instruments{}) }},
