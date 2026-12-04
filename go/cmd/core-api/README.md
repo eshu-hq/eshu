@@ -62,8 +62,8 @@ listen address):
 
 - Differential capture (gate tooling, off by default):
   `ESHU_DIFFERENTIAL_CAPTURE=1` plus `ESHU_DIFFERENTIAL_CAPTURE_DIR`
-  records every graph read as `api-neo4j-<pid>.jsonl`; the flag without a
-  directory fails startup. See `go/internal/graph/capture/README.md`.
+  records every graph read, including statement text and parameter values,
+  as `api-neo4j-<pid>.jsonl`; the flag without a directory fails startup. See `go/internal/graph/capture/README.md`.
 
 ## Probes
 
