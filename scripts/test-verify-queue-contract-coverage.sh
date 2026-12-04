@@ -80,10 +80,11 @@ fi
 
 # The anchor reason carries no '#', so unquoting it is YAML-safe; appending
 # ' #' then reproduces the #7425 truncation the validator rejects. The tail
-# anchor tracks the enrolled reason text (#11445: #11438 rewrote the tail).
+# anchor tracks the enrolled reason text (#11445: #11438 rewrote the tail;
+# #11185 moved the row to the postgres-scheduled runner).
 cp "${ledger}" "${probe}/bad-hash.yaml"
 sub 's/^    reason: "Admission-timeout Fail/    reason: Admission-timeout Fail/' "${probe}/bad-hash.yaml"
-sub 's/pins counter reset to (pending, 0, 0); enrolled in the live-postgres-readiness runner"$/pins counter reset to (pending, 0, 0); enrolled in the live-postgres-readiness runner #planted truncation/' "${probe}/bad-hash.yaml"
+sub 's/pins counter reset to (pending, 0, 0); verified daily and PR-triggered liveness proof in the postgres-scheduled runner"$/pins counter reset to (pending, 0, 0); verified daily and PR-triggered liveness proof in the postgres-scheduled runner #planted truncation/' "${probe}/bad-hash.yaml"
 if REPO_ROOT="${repo_root}" LEDGER_PATH="${probe}/bad-hash.yaml" "${script}" >/dev/null 2>&1; then
 	fail "validator passed with an unquoted '#' truncation"
 fi
@@ -131,11 +132,11 @@ fi
 fixture="$(mktemp -d)"
 trap 'rm -rf "${probe}" "${fixture}"' EXIT
 mkdir -p "${fixture}/go/q"
-cp "${repo_root}/go/internal/storage/postgres/projector_queue_dead_letter_live_test.go" \
-	"${fixture}/go/q/dead_letter_live_test.go"
+cp "${repo_root}/go/internal/storage/postgres/projector_queue_claim_marker_fence_live_test.go" \
+	"${fixture}/go/q/marker_fence_live_test.go"
 grep -v 'eshu:readiness live-postgres-readiness' \
-	"${fixture}/go/q/dead_letter_live_test.go" >"${fixture}/go/q/stripped.go"
-rm "${fixture}/go/q/dead_letter_live_test.go"
+	"${fixture}/go/q/marker_fence_live_test.go" >"${fixture}/go/q/stripped.go"
+rm "${fixture}/go/q/marker_fence_live_test.go"
 printf '%s\n' \
 	'version: queue-contract-coverage/v1' \
 	'updated_at: 2026-11-24' \
@@ -145,8 +146,8 @@ printf '%s\n' \
 	'purpose: fixture' \
 	'design: fixture' \
 	'rows:' \
-	'  - contract_ref: deadletter:replay-state' \
-	'    surface: fixture projector dead-letter guard' \
+	'  - contract_ref: lease:fencing-monotonic' \
+	'    surface: fixture projector marker fence' \
 	'    class: live' \
 	'    runners: [live-postgres-readiness]' \
 	'    blocking: true' \
@@ -154,9 +155,9 @@ printf '%s\n' \
 	'    reason: "fixture live proof"' \
 	'    proving_tests:' \
 	'      - file: go/q/stripped.go' \
-	'        tests: [TestProjectorDeadLetterGuardCellsLive]' \
+	'        tests: [TestMarkProjectionWriteStartedFenceSync]' \
 	'symbols:' \
-	'  fixtureQueueSymbolQuery: deadletter:replay-state' \
+	'  fixtureQueueSymbolQuery: lease:fencing-monotonic' \
 	>"${fixture}/ledger.yaml"
 printf 'package q\n\nconst fixtureQueueSymbolQuery = `SELECT 1`\n' >"${fixture}/go/q/symbols.go"
 if REPO_ROOT="${fixture}" LEDGER_PATH="${fixture}/ledger.yaml" "${script}" >/dev/null 2>&1; then
@@ -164,8 +165,8 @@ if REPO_ROOT="${fixture}" LEDGER_PATH="${fixture}/ledger.yaml" "${script}" >/dev
 fi
 
 # ── GREEN: the same fixture with the marker intact passes ─────────────────
-cp "${repo_root}/go/internal/storage/postgres/projector_queue_dead_letter_live_test.go" \
-	"${fixture}/go/q/dead_letter_live_test.go"
+cp "${repo_root}/go/internal/storage/postgres/projector_queue_claim_marker_fence_live_test.go" \
+	"${fixture}/go/q/marker_fence_live_test.go"
 rm "${fixture}/go/q/stripped.go"
 python3 - "${fixture}/ledger.yaml" <<'PYEOF'
 import sys
@@ -173,7 +174,7 @@ path = sys.argv[1]
 text = open(path).read()
 old = "      - file: go/q/stripped.go"
 assert text.count(old) == 1, "anchor file entry not found"
-open(path, "w").write(text.replace(old, "      - file: go/q/dead_letter_live_test.go"))
+open(path, "w").write(text.replace(old, "      - file: go/q/marker_fence_live_test.go"))
 PYEOF
 if ! REPO_ROOT="${fixture}" LEDGER_PATH="${fixture}/ledger.yaml" "${script}" >/dev/null 2>&1; then
 	fail "validator failed on the intact-marker fixture tree"

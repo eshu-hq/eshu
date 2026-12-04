@@ -164,13 +164,6 @@ TABLE = {
             "TestProjectorAckObsoleteSkipsFencedBusyScope",
             "TestProjectorAckMarkerCommitRace",
         ),
-        "go/internal/storage/postgres/projector_queue_admission_budget_live_test.go": (
-            "TestProjectorQueueAdmissionBudgetLiveCycle",
-            "TestProjectorQueueAdmissionFailAdmitsExactlyOnceUnderRace",
-            "TestProjectorQueueAdmissionRefinalizeCycleLive",
-            "TestProjectorQueueAdmissionBudgetExhaustionDeadLettersLive",
-            "TestProjectorQueueAdmissionMigration325AppliesLive",
-        ),
         "go/internal/storage/postgres/projector_queue_claim_full_guard_contention_live_test.go": (
             "TestProjectorClaimFullGuardContention",
         ),
@@ -222,21 +215,9 @@ TABLE = {
             "TestMarkProjectionWriteStartedFenceSync",
             "TestMarkProjectionWriteStartedMissingFenceRefuses",
         ),
-        "go/internal/storage/postgres/projector_queue_dead_letter_live_test.go": (
-            "TestProjectorDeadLetterGuardCellsLive",
-        ),
         "go/internal/storage/postgres/projector_queue_duplicate_enqueue_proof_live_test.go": (
             "TestProjectorEnqueueCollapsesConcurrentDuplicateWorkItems",
             "TestProjectorEnqueueAdmitsDisjointGenerationsConcurrently",
-        ),
-        "go/internal/storage/postgres/projector_queue_reopen_attempt_floor_live_test.go": (
-            "TestReprojectReopenKeepsAttemptFenceLive",
-            "TestRefinalizeRerunKeepsAttemptFenceLive",
-            "TestReopenedProjectorRowGetsNewRowRetryBudgetLive",
-        ),
-        "go/internal/storage/postgres/projector_queue_reopen_claim_race_live_test.go": (
-            "TestProjectorReprojectRacingClaimKeepsOneHolderLive",
-            "TestProjectorRefinalizeRacingClaimKeepsOneHolderLive",
         ),
         "go/internal/storage/postgres/projector_queue_slot_scope_ack_live_test.go": (
             "TestProjectorAckLeavesOneActiveGenerationPerSlotScope",
@@ -253,11 +234,6 @@ TABLE = {
             "TestProjectorQueueSourcePacedMigration333AppliesLive",
             "TestProjectorQueueReplayAfterSourcePacedWaitsGivesThreeClaimsLive",
             "TestProjectorQueueSourcePacedReleaseHoldsNoWorkerLive",
-        ),
-        "go/internal/storage/postgres/projector_queue_stale_holder_fence_live_test.go": (
-            "TestProjectorStaleHolderRejectedAfterReprojectLive",
-            "TestProjectorStaleHolderRejectedAfterRefinalizeRerunLive",
-            "TestProjectorStaleHolderRejectedOnSiblingRowLive",
         ),
         "go/internal/storage/postgres/projector_queue_zombie_heal_graph_live_test.go": (
             "TestProjectorZombieHealRestoresCanonicalNodesLive",

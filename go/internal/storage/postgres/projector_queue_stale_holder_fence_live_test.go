@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11185 disposable PostgreSQL 18 trace proof of the projector claim fence: after a reconcile re-open (store, by-identity and stamp variants), a refinalize re-run, or a sibling refinalize_ row claimed at the same attempt, a stale holder's Heartbeat, write marker, retry Fail, dead-letter Fail and Ack are each refused with ErrProjectorClaimRejected and the current holder's row is untouched; enrolled in the live-postgres-readiness runner; wall time is logged, not gated
-//eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
-
 import (
 	"context"
 	"database/sql"

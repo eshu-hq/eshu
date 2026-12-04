@@ -76,10 +76,10 @@ rows:
   - contract_ref: lease:fencing-monotonic
     surface: projector marker fence admission and refusal; projector claim fence (work row id and a never-lowered attempt_count)
     class: live
-    runners: [live-postgres-readiness]
+    runners: [live-postgres-readiness, postgres-scheduled]
     blocking: true
     tag: ~
-    reason: "Write-started fence sync admits the fenced holder and a missing fence refuses the commit, so a stale holder can never fence past a newer one; a stale holder's Heartbeat, write marker, retry Fail, dead-letter Fail and Ack are refused after a reconcile re-open, a refinalize rerun, and on a sibling row of the same generation, because no writer lowers attempt_count and every fence names work_item_id (#11185); enrolled in the live-postgres-readiness runner"
+    reason: "Write-started fence sync admits the fenced holder and a missing fence refuses the commit, so a stale holder can never fence past a newer one; a stale holder's Heartbeat, write marker, retry Fail, dead-letter Fail and Ack are refused after a reconcile re-open, a refinalize rerun, and on a sibling row of the same generation, because no writer lowers attempt_count and every fence names work_item_id (#11185); the marker fence proof is enrolled in the live-postgres-readiness runner, and the #11185 stale-holder, attempt-floor and re-open race proofs in the daily and PR-triggered postgres-scheduled claim group"
     proving_tests:
       - file: go/internal/storage/postgres/projector_queue_claim_marker_fence_live_test.go
         tests: [TestMarkProjectionWriteStartedFenceSync, TestMarkProjectionWriteStartedMissingFenceRefuses]
@@ -130,10 +130,10 @@ rows:
   - contract_ref: retry:non-counting-deferral
     surface: projector fail admission-budget accounting
     class: live
-    runners: [live-postgres-readiness]
+    runners: [postgres-scheduled]
     blocking: true
     tag: ~
-    reason: "Admission-timeout Fail retries against the separate admission budget without consuming the projection attempt budget and dead-letters only when that budget is exhausted, proved on live Postgres: the exhaustion test pins admission retry on an exhausted projection budget and dead-letter with admission_timeout class on the Nth wait, the cycle test pins the admission counter +1 and refund-to-dead-letter at refunded exhaustion, the race test pins exactly-once admission increments, and the refinalize test pins counter reset to (pending, 0, 0); enrolled in the live-postgres-readiness runner"
+    reason: "Admission-timeout Fail retries against the separate admission budget without consuming the projection attempt budget and dead-letters only when that budget is exhausted, proved on live Postgres: the exhaustion test pins admission retry on an exhausted projection budget and dead-letter with admission_timeout class on the Nth wait, the cycle test pins the admission counter +1 and refund-to-dead-letter at refunded exhaustion, the race test pins exactly-once admission increments, and the refinalize test pins counter reset to (pending, 0, 0); verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
     proving_tests:
       - file: go/internal/storage/postgres/projector_queue_admission_budget_live_test.go
         tests: [TestProjectorQueueAdmissionBudgetLiveCycle, TestProjectorQueueAdmissionBudgetExhaustionDeadLettersLive, TestProjectorQueueAdmissionFailAdmitsExactlyOnceUnderRace, TestProjectorQueueAdmissionRefinalizeCycleLive]
@@ -141,10 +141,10 @@ rows:
   - contract_ref: deadletter:replay-state
     surface: projector dead-letter guard cells
     class: live
-    runners: [live-postgres-readiness]
+    runners: [postgres-scheduled]
     blocking: true
     tag: ~
-    reason: "Only an unacknowledged reconcile re-open on the canonical projector row keeps an active generation and its scope pointer; stamp-free, acknowledged, never-activated and refinalize dead letters fail the generation (#7978, rulings a9-130); enrolled in the live-postgres-readiness runner"
+    reason: "Only an unacknowledged reconcile re-open on the canonical projector row keeps an active generation and its scope pointer; stamp-free, acknowledged, never-activated and refinalize dead letters fail the generation (#7978, rulings a9-130); verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
     proving_tests:
       - file: go/internal/storage/postgres/projector_queue_dead_letter_live_test.go
         tests: [TestProjectorDeadLetterGuardCellsLive]

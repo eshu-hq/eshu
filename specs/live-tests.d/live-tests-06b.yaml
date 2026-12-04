@@ -82,3 +82,43 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL ACK and completion proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/projector_queue_reopen_attempt_floor_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11185 PostgreSQL proof that the reconcile re-open and the refinalize re-enqueue never lower a projector row's attempt_count and that a re-opened row gets a new row's retry budget; verified daily and PR-triggered claim proof in the postgres-scheduled runner"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/projector_queue_reopen_claim_race_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11185 PostgreSQL race proof that a reconcile re-open or refinalize re-run racing a projector claim leaves exactly one accepted holder at a strictly higher attempt; verified daily and PR-triggered claim proof in the postgres-scheduled runner"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/projector_queue_stale_holder_fence_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11185 PostgreSQL trace proof that a stale projector holder's Heartbeat, write marker, retry Fail, dead-letter Fail and Ack are refused after a reconcile re-open, a refinalize re-run, or on a sibling row; verified daily and PR-triggered claim proof in the postgres-scheduled runner"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/ingestion_backfill_generation_guard_lifecycle_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#7978 and #11185 PostgreSQL proof of the reconcile re-projection lifecycle (rulings a9-117, a9-120): a live lease is left alone with no request stamp, a dead-lettered re-projection keeps the active generation and its scope pointer, a pending same-identity snapshot stores nothing while a failed one stores, and a re-open keeps the attempt count with the replay baseline set to it; verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/ingestion_backfill_generation_guard_reproject_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#7978 PostgreSQL proof that an unchanged reconcile stores no generation, fact, search, or content row and re-opens the active generation's projector work, with the scope-lock race and supersede fences; verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/projector_queue_admission_budget_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#10671 and #11185 PostgreSQL proof that an admission-timeout failure retries against the dedicated admission budget with attempt_count kept as a monotonic fence, increments the admission counter exactly once per admission Fail under a concurrent double-Fail race, dead-letters on budget exhaustion, and that a refinalize cycle keeps the attempt count; isolated schema per test; verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/projector_queue_dead_letter_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#7978 and #11185 PostgreSQL proof of the projector dead-letter guard (rulings a9-130, a9-130.1): only an unacknowledged reconcile re-open on the canonical projector row keeps an active generation and its scope pointer, a stamp-free, acknowledged, never-activated, or refinalize dead letter fails the generation, and each sibling holder's Fail ends only its own row (cells g1 and g2); verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
+    runner: postgres-scheduled
+  - file: go/internal/query/admin/replay_retry_fence_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11182 and #11185 PostgreSQL full-bootstrap proof that the replay retry allowance keeps the attempt_count claim fence: a work value held from before a replay is rejected by Ack, Fail and Heartbeat after the replay and reclaim, concurrent replays of one row move it once, a replay never rewrites a claimed row, the replay event and work row record the baseline, and refinalize rebases it on the kept attempt count; isolated schema; verified daily and PR-triggered admin proof in the postgres-scheduled runner"
+    runner: postgres-scheduled

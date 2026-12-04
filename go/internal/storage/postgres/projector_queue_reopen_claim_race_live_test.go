@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11185 disposable PostgreSQL 18 race proof: a reconcile re-open or refinalize re-run racing a projector claim over 30 rounds always leaves exactly one accepted holder, the newest claim, at a strictly higher attempt than every earlier claim; enrolled in the live-postgres-readiness runner; wall time is logged, not gated
-//eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
-
 import (
 	"context"
 	"fmt"

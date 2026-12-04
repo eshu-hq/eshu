@@ -3,10 +3,6 @@
 
 package admin_test
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11182 PostgreSQL 18 full-bootstrap proof that the replay retry allowance keeps the attempt_count claim fence: a work value held from before a replay is rejected by Ack, Fail and Heartbeat after the replay and reclaim; concurrent replays of one row move it once; a replay never rewrites a claimed row; the replay event and work row record the baseline; refinalize rebases it on the kept attempt count; isolated schema, wall time is logged, not gated
-//eshu:readiness:env ESHU_POSTGRES_DSN
-
 import (
 	"errors"
 	"sync"

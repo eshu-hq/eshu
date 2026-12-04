@@ -36,6 +36,17 @@
       "TestAdminStoreMutationsRecheckStatusLive"
     ]
   },
+  "go/internal/query/admin/replay_retry_fence_live_test.go": {
+    "group": "admin",
+    "package": "github.com/eshu-hq/eshu/go/internal/query/admin",
+    "tests": [
+      "TestAdminReplayRecordsBaselineLive",
+      "TestConcurrentReplaysMoveRowOnceLive",
+      "TestRefinalizeResetsReplayBaselineLive",
+      "TestReplayKeepsClaimFenceLive",
+      "TestReplayNeverRewritesClaimedRowLive"
+    ]
+  },
   "go/internal/query/admin/replay_superseded_live_test.go": {
     "group": "admin",
     "package": "github.com/eshu-hq/eshu/go/internal/query/admin",

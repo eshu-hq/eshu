@@ -105,6 +105,32 @@
       "TestProjectorClaimReclaimThenSupersedeKeepsTheRealCause"
     ]
   },
+  "go/internal/storage/postgres/projector_queue_reopen_attempt_floor_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestRefinalizeRerunKeepsAttemptFenceLive",
+      "TestReopenedProjectorRowGetsNewRowRetryBudgetLive",
+      "TestReprojectReopenKeepsAttemptFenceLive"
+    ]
+  },
+  "go/internal/storage/postgres/projector_queue_reopen_claim_race_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestProjectorRefinalizeRacingClaimKeepsOneHolderLive",
+      "TestProjectorReprojectRacingClaimKeepsOneHolderLive"
+    ]
+  },
+  "go/internal/storage/postgres/projector_queue_stale_holder_fence_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestProjectorStaleHolderRejectedAfterRefinalizeRerunLive",
+      "TestProjectorStaleHolderRejectedAfterReprojectLive",
+      "TestProjectorStaleHolderRejectedOnSiblingRowLive"
+    ]
+  },
   "go/internal/storage/postgres/supersede_prior_failure_fidelity_live_test.go": {
     "group": "claim",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

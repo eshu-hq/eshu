@@ -52,13 +52,6 @@ TABLE = {
             "TestReplayGrantsAdmissionWaitsLive",
             "TestAdminReplayDuplicateRequestGrantsNothingLive",
         ),
-        "go/internal/query/admin/replay_retry_fence_live_test.go": (
-            "TestReplayKeepsClaimFenceLive",
-            "TestConcurrentReplaysMoveRowOnceLive",
-            "TestReplayNeverRewritesClaimedRowLive",
-            "TestAdminReplayRecordsBaselineLive",
-            "TestRefinalizeResetsReplayBaselineLive",
-        ),
         "go/internal/query/admin/scope_selector_live_test.go": (
             "TestAdminHandler_ScopeSelectorCollisionLive",
         ),

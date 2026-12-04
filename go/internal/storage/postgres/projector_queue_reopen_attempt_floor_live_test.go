@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11185 disposable PostgreSQL 18 proof that the reconcile re-open and the refinalize re-enqueue never lower a projector row's attempt_count: a finished row keeps its count with the replay baseline set to it and both refund counters at 0, an expired lease keeps every counter, a live or pending row is not re-opened, and the re-opened row gets exactly a new row's retry budget and first backoff; enrolled in the live-postgres-readiness runner; wall time is logged, not gated
-//eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
-
 import (
 	"context"
 	"database/sql"

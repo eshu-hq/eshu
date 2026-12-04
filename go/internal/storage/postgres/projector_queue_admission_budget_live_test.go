@@ -3,15 +3,12 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:env ESHU_PROJECTOR_ADMISSION_PROOF_DSN
-//eshu:readiness:reason #10671 disposable PostgreSQL proof that an admission-timeout failure retries against the dedicated admission budget (attempt_count stays a monotonic fence, the admission counter increments exactly once per admission Fail including under a concurrent double-Fail race with the loser claim-rejected, a stale owner is rejected without touching the row), that exhausting the admission budget dead-letters with the admission_timeout class on the Nth wait, that generic retryable failures still spend the refunded projection budget to a retry_exhausted dead-letter, and that migration 325 applies cleanly with a NOT NULL DEFAULT 0 counter; isolated schema per test
-
 import (
 	"context"
 	"database/sql"
 	"errors"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -41,18 +38,29 @@ func (r admissionResetRows) Scan(dest ...any) error { return r.rows.Scan(dest...
 func (r admissionResetRows) Err() error             { return r.rows.Err() }
 func (r admissionResetRows) Close() error           { return r.rows.Close() }
 
+// admissionProofDSN names the disposable Postgres for the admission proofs:
+// ESHU_PROJECTOR_ADMISSION_PROOF_DSN, else the liveness family's
+// ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN, which the scheduled liveness group
+// sets (these proofs use the same openLivenessProofDB and
+// provisionLivenessSchema helpers, so they share its disposable contract).
+// It skips when neither is set.
+func admissionProofDSN(t *testing.T) string {
+	t.Helper()
+	for _, name := range []string{"ESHU_PROJECTOR_ADMISSION_PROOF_DSN", "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN"} {
+		if dsn := strings.TrimSpace(os.Getenv(name)); dsn != "" {
+			return dsn
+		}
+	}
+	t.Skip("set ESHU_PROJECTOR_ADMISSION_PROOF_DSN (or ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN) to a disposable Postgres database")
+	return ""
+}
+
 // liveAdmissionProofDB opens the disposable Postgres named by
-// ESHU_PROJECTOR_ADMISSION_PROOF_DSN, or skips when unset. The database
-// must be empty; each test provisions its own proof schema via
+// admissionProofDSN. Each test provisions its own proof schema via
 // provisionLivenessSchema.
 func liveAdmissionProofDB(t *testing.T) *sql.DB {
 	t.Helper()
-
-	dsn := os.Getenv("ESHU_PROJECTOR_ADMISSION_PROOF_DSN")
-	if dsn == "" {
-		t.Skip("set ESHU_PROJECTOR_ADMISSION_PROOF_DSN to a disposable Postgres database")
-	}
-	return openLivenessProofDB(t, dsn)
+	return openLivenessProofDB(t, admissionProofDSN(t))
 }
 
 const admissionProofSeedSQL = `
@@ -195,7 +203,7 @@ func TestProjectorQueueAdmissionFailAdmitsExactlyOnceUnderRace(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SHOW search_path").Scan(&schemaName); err != nil {
 		t.Fatalf("read search_path: %v", err)
 	}
-	racerDB, err := sql.Open("pgx", os.Getenv("ESHU_PROJECTOR_ADMISSION_PROOF_DSN"))
+	racerDB, err := sql.Open("pgx", admissionProofDSN(t))
 	if err != nil {
 		t.Fatalf("open racer connection: %v", err)
 	}
