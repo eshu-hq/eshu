@@ -158,11 +158,12 @@ test(
   "explore drives every mapped feature and a seeded walk cleanly",
   // 274 to 321 s locally; the headroom is for a slower CI runner.
   { timeout: 1_200_000 },
-  async () => {
+  async (t) => {
     const { stdout } = await run(
       process.execPath,
       [cli, "explore", "--seed", "12039", "--steps", "40"],
-      { maxBuffer: 16 * 1024 * 1024 },
+      // The signal kills the child when the test times out.
+      { maxBuffer: 16 * 1024 * 1024, signal: t.signal },
     );
 
     assert.match(stdout, /explore: ok seed=12039 /);
