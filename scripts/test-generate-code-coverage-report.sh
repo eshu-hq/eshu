@@ -369,6 +369,11 @@ require "workflow runs generator" "scripts/generate-code-coverage-report.sh" "${
 require "workflow writes coverage profile at workspace root" 'ESHU_CODE_COVERAGE_PROFILE_OUT: ${{ github.workspace }}/go-code-coverage.out' "${workflow}"
 require "workflow uploads report artifact" "code-coverage-report" "${workflow}"
 require "workflow safe for forks" "permissions:" "${workflow}"
+# The full-coverage run needs the same pinned eshu-deploy checkout as test.yml
+# (#10903). Read the pin from test.yml so a bump there cannot miss this file.
+deploy_ref="$(rg --after-context=2 --fixed-strings 'repository: eshu-hq/eshu-deploy' "${repo_root}/.github/workflows/test.yml" | rg --only-matching --max-count=1 'ref: [0-9a-f]{40}' || true)"
+require "workflow checks out eshu-deploy at the test.yml pin" "${deploy_ref:-no eshu-deploy ref found in test.yml}" "${workflow}"
+require "workflow points the generator at the checkout" 'ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy' "${workflow}"
 
 require "ci gate registry workflow ref" "file: code-coverage-report.yml" "${registry}"
 

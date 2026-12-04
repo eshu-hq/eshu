@@ -136,10 +136,19 @@ func TestCheckBoundsRejectsHostileTablesWithBoundedAllocation(t *testing.T) {
 	}
 }
 
+// repeatScale returns the sibling width, repeat count, and per-element key
+// count for the repeated-header layouts. It is the same with and without the
+// race detector: at 100,000 repeats one layout is a 7 GiB string, copied
+// again to bytes, which is more memory than a CI runner has.
+func repeatScale() (distinct, repeats, elemKeys int) {
+	return 4900, 12_000, 0
+}
+
 // TestCheckBoundsRejectsRepeatedHeaders is the P1 from the #8991 review. Each
-// layout stays under the limit while the repeats are few, passes the old
-// distinct-header count at any size, and is rejected once the repeats make the
-// decoder rescan the siblings thousands of times. The document is converted
+// layout passes the old distinct-header count at any size and is rejected once
+// the decoder has rescanned the siblings too often: after many repeats for two
+// layouts, and inside the first block for "array element rebuilds children",
+// whose size serves the allocation ceiling. The document is converted
 // once outside the measured closure: converting inside would charge the copy
 // of the multi-megabyte file to the guard.
 func TestCheckBoundsRejectsRepeatedHeaders(t *testing.T) {

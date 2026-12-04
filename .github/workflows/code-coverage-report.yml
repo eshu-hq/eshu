@@ -41,7 +41,7 @@ jobs:
   coverage-report:
     name: Generate Go code coverage report
     # Advisory report only — it does not gate correctness (see the header). The
-    # ~15-18m full-coverage run is intentionally OFF the PR path: it runs on the
+    # ~34m full-coverage run (45m job limit) is intentionally OFF the PR path: it runs on the
     # nightly schedule and manual dispatch, checks the whole-module floor, and
     # only UPLOADS artifacts: the workflow holds `contents: read`, runs no git
     # write, and redirects the generator to the workspace root via
