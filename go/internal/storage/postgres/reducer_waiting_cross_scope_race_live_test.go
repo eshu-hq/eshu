@@ -103,47 +103,53 @@ func TestCrossScopeProducerConcurrentWakeRaceLive(t *testing.T) {
 	// Mid-flight providers race: the producer reducer Ack and the projector
 	// activation fire concurrently on independent connections.
 	addOwnGateItem(t, ctx, base, "prod-11000-race", producerScope, "p0", reducer.DomainContainerImageIdentity, clock)
+
+	// Both providers finish their setup here, so only the two Acks race and
+	// neither starts a connection or a seed behind the other. The producer
+	// claim must not race the activation: activating p1 supersedes p0, and
+	// the claim's stale-generation fence then refuses the p0 row (#12098).
+	producerConn, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open producer connection: %v", err)
+	}
+	defer func() { _ = producerConn.Close() }()
+	producerQueue := newOwnGateQueue(producerConn, &clock, reducer.DomainContainerImageIdentity)
+	producerIntent, ok, err := producerQueue.Claim(ctx)
+	if err != nil || !ok {
+		t.Fatalf("claim producer before the race: ok=%v err=%v", ok, err)
+	}
+	projectorConn, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open projector connection: %v", err)
+	}
+	defer func() { _ = projectorConn.Close() }()
+	if err := seedProjectorRunningErr(ctx, projectorConn, producerScope, "p1", "cross-scope-11000-race"); err != nil {
+		t.Fatal(err)
+	}
+	projectorQueue := NewProjectorQueue(SQLDB{DB: projectorConn}, "cross-scope-11000-race", 10*time.Minute)
+	projectorQueue.Now = func() time.Time { return clock }
+	work := projector.ScopeGenerationWork{
+		Scope:        scope.IngestionScope{ScopeID: producerScope, CollectorKind: scope.CollectorOCIRegistry},
+		Generation:   scope.ScopeGeneration{GenerationID: "p1"},
+		WorkItemID:   projectorWorkItemID(producerScope, "p1"),
+		AttemptCount: 1,
+	}
+
 	var providers sync.WaitGroup
 	providerErrs := make(chan error, 2)
+	start := make(chan struct{})
 	providers.Add(2)
 	go func() {
 		defer providers.Done()
-		conn, err := sql.Open("pgx", dsn)
-		if err != nil {
-			providerErrs <- err
-			return
-		}
-		defer func() { _ = conn.Close() }()
-		queue := newOwnGateQueue(conn, &clock, reducer.DomainContainerImageIdentity)
-		intent, ok, err := queue.Claim(ctx)
-		if err != nil || !ok {
-			providerErrs <- fmt.Errorf("race producer claim: ok=%v err=%w", ok, err)
-			return
-		}
-		providerErrs <- queue.Ack(ctx, intent, reducercontract.Result{})
+		<-start
+		providerErrs <- producerQueue.Ack(ctx, producerIntent, reducercontract.Result{})
 	}()
 	go func() {
 		defer providers.Done()
-		conn, err := sql.Open("pgx", dsn)
-		if err != nil {
-			providerErrs <- err
-			return
-		}
-		defer func() { _ = conn.Close() }()
-		if err := seedProjectorRunningErr(ctx, conn, producerScope, "p1", "cross-scope-11000-race"); err != nil {
-			providerErrs <- err
-			return
-		}
-		queue := NewProjectorQueue(SQLDB{DB: conn}, "cross-scope-11000-race", 10*time.Minute)
-		queue.Now = func() time.Time { return clock }
-		work := projector.ScopeGenerationWork{
-			Scope:        scope.IngestionScope{ScopeID: producerScope, CollectorKind: scope.CollectorOCIRegistry},
-			Generation:   scope.ScopeGeneration{GenerationID: "p1"},
-			WorkItemID:   projectorWorkItemID(producerScope, "p1"),
-			AttemptCount: 1,
-		}
-		providerErrs <- queue.Ack(ctx, work, runtime.Result{})
+		<-start
+		providerErrs <- projectorQueue.Ack(ctx, work, runtime.Result{})
 	}()
+	close(start)
 	providers.Wait()
 	close(providerErrs)
 	for err := range providerErrs {
