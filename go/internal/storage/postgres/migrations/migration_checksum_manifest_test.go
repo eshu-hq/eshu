@@ -676,11 +676,11 @@ var migrationShippedChecksums = map[string]string{
 	"419_supply_chain_impact_asset_dirty_triggers_claim.sql":     "78840dd43c90780ad732c1e625028ba9a82837eaf09cced5062a5dee128b7e65",
 	"420_supply_chain_impact_asset_dirty_triggers_claim_idx.sql": "735fa7f15d53d3ec64567b87dc005369fb9f5fdab745f700647f3f209f4ae5d0",
 	// #12019: relationship_reference_candidate_keys backfill ready marker
-	// table (419) plus concurrent partial pre-v2 (420) and v2
-	// unconditional-markers covering (421) indexes.
-	"419_relationship_reference_candidate_keys_backfill_markers.sql":          "c95f497ffb6710bcf4ee36f328cc6e28bb72637ae3a3b913c0707511ec972d16",
-	"420_relationship_reference_candidate_keys_v0_idx.sql":                    "eea3c1f571b0c8c05afeeda1fec9c03dc0f6566275bdfff816d4e93e2b0398ee",
-	"421_relationship_reference_candidate_keys_unconditional_markers_idx.sql": "651deba8257d6164c762667ed8acb1f76b4c19602d8cda546dc4a40a3ce0e619",
+	// table (421) plus concurrent partial pre-v2 (422) and v2
+	// unconditional-markers covering (423) indexes.
+	"421_relationship_reference_candidate_keys_backfill_markers.sql":          "b90259f177de156ea93ce93b7e05cfbe49b216ed7b5f571786de8cd928971f20",
+	"422_relationship_reference_candidate_keys_v0_idx.sql":                    "ff76f3a4f41b57f2c52d9508fe7590107ddafc98744c418f485a57fffb3f57d5",
+	"423_relationship_reference_candidate_keys_unconditional_markers_idx.sql": "8a062ce56465e70887085aa4101ac02a4bb9c70ea6ae0c083ebc9bcdd5564584",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

@@ -494,7 +494,7 @@ import (
 // 421-423 (#12019) add relationship_reference_candidate_keys_backfill_markers
 // plus concurrent partial pre-v2 and v2 unconditional-markers indexes (446 = 443 + 3).
 const (
-	goldenBootstrapDefinitionsDigest = "32a838c542ac159692e563ab855676c05fcf24b0ac54c90697959e2f6a5e8c4b"
+	goldenBootstrapDefinitionsDigest = "bc2a51d6e5104085a6f77f4697f5a226377eefd87ee17641d7513c4a9aab72c3"
 	goldenBootstrapDefinitionsCount  = 446
 )
 

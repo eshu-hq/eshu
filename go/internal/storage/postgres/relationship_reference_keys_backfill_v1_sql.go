@@ -18,7 +18,7 @@ import (
 
 // RelationshipReferenceKeyBackfillPass1SelectV0SQL pages pre-v2
 // (keys_version < 2) rows via relationship_reference_candidate_keys_v0_idx
-// (migration 420).
+// (migration 422).
 // #nosec G101 -- SQL query constant whose name contains "Pass"; fully-parameterized query, not a credential literal.
 const RelationshipReferenceKeyBackfillPass1SelectV0SQL = `
 SELECT fact_id

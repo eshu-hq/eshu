@@ -30,7 +30,7 @@ func TestRelationshipReferenceCandidateKeysMigrationsShape(t *testing.T) {
 		}
 	}
 
-	t.Run("419_markers_table", func(t *testing.T) {
+	t.Run("421_markers_table", func(t *testing.T) {
 		t.Parallel()
 		def, ok := byName["relationship_reference_candidate_keys_backfill_markers"]
 		if !ok {
@@ -42,13 +42,13 @@ func TestRelationshipReferenceCandidateKeysMigrationsShape(t *testing.T) {
 			"completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()",
 		} {
 			if !strings.Contains(def.SQL, want) {
-				t.Fatalf("419 missing %q", want)
+				t.Fatalf("421 missing %q", want)
 			}
 		}
 		assertSoleStatement(t, def.Name, def.SQL)
 	})
 
-	t.Run("420_v0_concurrent_index", func(t *testing.T) {
+	t.Run("422_v0_concurrent_index", func(t *testing.T) {
 		t.Parallel()
 		def, ok := byName["relationship_reference_candidate_keys_v0_idx"]
 		if !ok {
@@ -60,13 +60,13 @@ func TestRelationshipReferenceCandidateKeysMigrationsShape(t *testing.T) {
 			"WHERE keys_version < 2;",
 		} {
 			if !strings.Contains(def.SQL, want) {
-				t.Fatalf("420 missing %q", want)
+				t.Fatalf("422 missing %q", want)
 			}
 		}
 		assertSoleStatement(t, def.Name, def.SQL)
 	})
 
-	t.Run("421_unconditional_markers_concurrent_index", func(t *testing.T) {
+	t.Run("423_unconditional_markers_concurrent_index", func(t *testing.T) {
 		t.Parallel()
 		def, ok := byName["relationship_reference_candidate_keys_unconditional_markers_idx"]
 		if !ok {
@@ -83,7 +83,7 @@ func TestRelationshipReferenceCandidateKeysMigrationsShape(t *testing.T) {
 			"OR um_flux_git_repositories",
 		} {
 			if !strings.Contains(def.SQL, want) {
-				t.Fatalf("421 missing %q", want)
+				t.Fatalf("423 missing %q", want)
 			}
 		}
 		assertSoleStatement(t, def.Name, def.SQL)

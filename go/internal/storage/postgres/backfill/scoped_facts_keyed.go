@@ -108,7 +108,7 @@ func probeRelationshipReferenceCandidateKeysReady(ctx context.Context, queryer d
 // keyedUnconditionalMarkerRelationshipFactSelectBody is Query A of the #12019
 // two-query keyed cutover. It drives exclusively from the partial covering
 // btree relationship_reference_candidate_keys_unconditional_markers_idx
-// (migration 421), filters active/latest generations via ingestion_scopes +
+// (migration 423), filters active/latest generations via ingestion_scopes +
 // LATERAL scope_generations BEFORE probing fact_records_pkey, and carries NO
 // $1 array parameter.
 const keyedUnconditionalMarkerRelationshipFactSelectBody = `WITH active_marker_candidates AS MATERIALIZED (

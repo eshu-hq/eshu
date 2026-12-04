@@ -1,4 +1,4 @@
--- 421_relationship_reference_candidate_keys_unconditional_markers_idx.sql:
+-- 423_relationship_reference_candidate_keys_unconditional_markers_idx.sql:
 -- partial covering btree serving Query A's keyed unconditional-marker arm
 -- over version-2 rows (issue #12019). Built CONCURRENTLY as the sole statement
 -- in this file.
