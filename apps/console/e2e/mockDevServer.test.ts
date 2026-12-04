@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { createServer, type Server } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LiveE2EDevServer } from "./liveE2EDevServer.ts";
-import { startMockDevServer } from "./mockDevServer.ts";
+import { mockDevServerEnv, startMockDevServer } from "./mockDevServer.ts";
 
 interface FakeChild extends EventEmitter {
   stdout: EventEmitter;
@@ -66,5 +66,15 @@ describe("startMockDevServer", () => {
     expect(requested).toBeGreaterThan(0);
     expect(requested).not.toBe(5190);
     expect(server.baseUrl).toBe(`http://127.0.0.1:${requested}`);
+  });
+
+  it("turns colour off, whatever the CI environment asks for", () => {
+    // With colour on, escape codes split the "Local:" URL and readiness never
+    // matches, so the run times out on a server that is up.
+    expect(mockDevServerEnv({ CI: "true", FORCE_COLOR: "1" })).toMatchObject({
+      CI: "true",
+      FORCE_COLOR: "0",
+      NO_COLOR: "1",
+    });
   });
 });

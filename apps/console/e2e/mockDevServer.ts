@@ -30,14 +30,19 @@ function findFreePort(): Promise<number> {
   });
 }
 
+// mockDevServerEnv is the Vite child environment. CI turns colour on even for
+// pipes, and the escape codes split the "Local:" URL the readiness check reads.
+export function mockDevServerEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return { ...base, NO_COLOR: "1", FORCE_COLOR: "0" };
+}
+
 const spawnVite: SpawnVite = (repoRoot, port) =>
   spawn(
     process.execPath,
     [resolve(repoRoot, "node_modules", "vite", "bin", "vite.js"), ...liveE2EDevServerArgs(port)],
     {
       cwd: repoRoot,
-      // Colour codes would split the "Local:" URL the readiness check reads.
-      env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0" },
+      env: mockDevServerEnv(process.env),
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
