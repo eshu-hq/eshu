@@ -351,8 +351,8 @@ Versioning.
   BM25 drops the same stopwords from documents and queries, and it keeps
   at most `MaxBodyTerms` (128) distinct body terms per document. Result
   order can differ on the code search mounts. A hybrid-order rank walk
-  started under v0.8.0 answers 409 after the upgrade, and walks that
-  cross versions during a mixed rollout answer 409 too.
+  started under v0.8.0 answers 409 after the upgrade, and hybrid-order
+  walks that cross versions during a mixed rollout answer 409 too.
 - Repository-retirements manifest: 106 rows (104 at v0.8.0). The purge
   now also deletes from `supply_chain_impact_asset_dirty_triggers`
   (migration 410), so the manifest adds column SELECT on

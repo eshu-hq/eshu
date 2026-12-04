@@ -31,7 +31,8 @@ type (
 	// Verify checks connectivity bounded by
 	// ESHU_NEO4J_VERIFY_TIMEOUT; Reader builds the read-only executor
 	// each mount serves through. A nil *CodeGraph is safe: Reader
-	// returns a literal nil interface.
+	// returns a literal nil interface. The zero value is not usable
+	// (Reader panics): construct with OpenCodeGraph.
 	CodeGraph = query.CodeGraph
 )
 
