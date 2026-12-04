@@ -206,9 +206,9 @@
 // incompatible for every operation, and the embedded set matches the
 // live ledger paths exactly at 416 rows.
 //
-// Parent re-pin (v0.8.1, tag pending): v0.8.1 adds no names (177 here,
-// same as v0.8.0) and changes no v0.8.0 name or signature: parent re-pin
-// only, but the new pin changes behavior. The parent pin moves to
+// Parent re-pin (v0.8.1, tagged go/coreserve/v0.8.1): v0.8.1 adds no names
+// (177 here, same as v0.8.0) and changes no v0.8.0 name or signature: parent
+// re-pin only, but the new pin changes behavior. The parent pin moves to
 // 6c4ebd579a0a, which adds migrations 405 through 416 and embeds 439
 // migration ledger rows (427 at the v0.8.0 pin). The
 // repository-retirements manifest grows from 104 to 106 rows:
