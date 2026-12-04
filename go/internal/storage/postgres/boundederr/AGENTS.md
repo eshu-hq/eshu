@@ -28,9 +28,9 @@
   and document changes in `docs/public/reference/telemetry/logs.md`. A canceled
   request logs nothing. A timeout, a class 22 or 23 error, and a `prepare`,
   `query`, `exec`, or `rows` failure with no `PgError` and `KindFailed` log at
-  WARN. A class 22 error on `connect` stays ERROR, and so does a connection lost
-  mid-statement (`KindUnavailable`, `pgconn.ErrConnClosed` included): a client
-  cannot cause either.
+  WARN. A class 22 or 23 error on `connect` stays ERROR, and so does a
+  connection lost mid-statement (`KindUnavailable`, `pgconn.ErrConnClosed`
+  included): a client cannot cause either.
 - A bound argument must not reach the record. Only `detail` writes
   `postgres_store.error`. Never log `err.Error()` of a failure that can carry a
   statement; add a cause to the detail only when its text is fixed or comes from

@@ -100,21 +100,35 @@ func TestConnectHookFailureKeepsTheBoundValueOutOfTheRecord(t *testing.T) {
 }
 
 // A server error outside class 22 from a connect hook keeps the ConnectError
-// text, so the record still names the connection target and the hook.
+// text, so the record still names the connection target and the hook. A client
+// cannot cause a connect failure, so a class 23 error there stays at ERROR
+// rather than taking the WARN a statement's integrity error gets.
 func TestConnectErrorOutsideClass22KeepsTheConnectionTarget(t *testing.T) {
 	t.Parallel()
 
-	cfg := wireServer(t, &pgproto3.ErrorResponse{Severity: "ERROR", Code: "42501", Message: "permission denied for table probe"})
-	cfg.ValidateConnect = func(ctx context.Context, conn *pgconn.PgConn) error {
-		return conn.ExecParams(ctx, "SELECT 1 FROM probe", nil, nil, nil, nil).Read().Err
+	for _, tt := range []struct {
+		code    string
+		message string
+	}{
+		{"42501", "permission denied for table probe"},
+		{"23505", "duplicate key value violates unique constraint probe_pkey"},
+	} {
+		t.Run(tt.code, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := wireServer(t, &pgproto3.ErrorResponse{Severity: "ERROR", Code: tt.code, Message: tt.message})
+			cfg.ValidateConnect = func(ctx context.Context, conn *pgconn.PgConn) error {
+				return conn.ExecParams(ctx, "SELECT 1 FROM probe", nil, nil, nil, nil).Read().Err
+			}
+			db, logs := openWire(t, cfg)
+			if err := db.PingContext(context.Background()); err == nil {
+				t.Fatal("PingContext() error = nil, want the ValidateConnect failure")
+			}
+			requireLog(t, logs.String(), []string{"withheld", "level=WARN"},
+				"level=ERROR", "postgres_store.operation=connect", "postgres_store.sqlstate="+tt.code,
+				"user=u database=d", "ValidateConnect failed", tt.message)
+		})
 	}
-	db, logs := openWire(t, cfg)
-	if err := db.PingContext(context.Background()); err == nil {
-		t.Fatal("PingContext() error = nil, want the ValidateConnect failure")
-	}
-	requireLog(t, logs.String(), []string{"withheld"},
-		"level=ERROR", "postgres_store.operation=connect", "postgres_store.sqlstate=42501",
-		"user=u database=d", "ValidateConnect failed", "permission denied for table probe")
 }
 
 // startingUp is a wire server that answers every startup with FATAL 57P03, as

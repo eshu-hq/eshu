@@ -179,9 +179,10 @@ integrity error (SQLSTATE class 22 or 23), and a `prepare`, `query`, `exec`, or
 `rows` failure with `failure_class=failed` that the server did not report, such
 as an argument pgx cannot encode. Everything else is ERROR. A client
 disconnect or a bad input therefore cannot raise an ERROR stream. A class 22
-error on `connect` stays at ERROR: a request cannot cause it, and it usually
-means a connection string or startup setting is wrong, such as
-`statement_timeout=abc` (SQLSTATE 22023). Its message is still withheld. A
+or 23 error on `connect` stays at ERROR, because no request can cause a
+connect failure. A class 22 there usually means a connection string or startup
+setting is wrong, such as `statement_timeout=abc` (SQLSTATE 22023); its message
+is still withheld. A
 connection lost mid-statement (`failure_class=unavailable`), including a call on
 a connection pgx already closed (`conn closed`), stays at ERROR, as does a
 Postgres that cannot be dialed. During a

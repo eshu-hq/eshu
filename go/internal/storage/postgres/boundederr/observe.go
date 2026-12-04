@@ -83,13 +83,14 @@ func (o *observer) log(ctx context.Context, operation, statement string, err *Er
 // class 22 or 23), and a failed statement the server did not report, such as an
 // argument pgx cannot encode. Everything else is ERROR, including a connection
 // lost mid-statement (KindUnavailable), which a client cannot cause, and a
-// class 22 error on connect, which is a DSN or startup setting such as
-// statement_timeout=abc rather than a request's argument.
+// class 22 or 23 error on connect: no request can cause a connect failure, and
+// a class 22 there is usually a DSN or startup setting such as
+// statement_timeout=abc.
 func levelFor(operation, sqlState string, kind Kind) slog.Level {
 	switch {
 	case kind == KindTimeout:
 		return slog.LevelWarn
-	case operation == opConnect && isDataException(sqlState):
+	case operation == opConnect:
 		return slog.LevelError
 	case isDataException(sqlState), strings.HasPrefix(sqlState, "23"):
 		return slog.LevelWarn
