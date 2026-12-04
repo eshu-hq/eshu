@@ -1,0 +1,65 @@
+.github/workflows/frontend.yml
+  s_5717a5ad6e40bf::t_43963c6ed36764 37-40,258
+.prettierignore
+  s_5717a5ad6e40bf::t_41551be1fafda5 35-38
+apps/console/README.md
+  s_5717a5ad6e40bf::t_e7c6f6fb7b9219 114-116
+docs/public/reference/ci-gates.md
+  s_5717a5ad6e40bf::t_f38fc85818ac1c 77,261
+eslint-suppressions.json
+  s_5717a5ad6e40bf::t_aed5321a18a058 1-362
+eslint.config.js
+  s_5717a5ad6e40bf::t_6e452f65c29cd6 21-22,176-177,277-279
+eslint.console.config.js
+  s_5717a5ad6e40bf::t_b9be86a620ded3 1-2,4-12,15-85,87-131,134-166,168-169
+scripts/eslint-disable-baseline.txt
+  s_5717a5ad6e40bf::t_8e74b981ea9b02 1-8
+scripts/test-eslint-config.sh
+  s_5717a5ad6e40bf::t_5dd02770bc27bd 2,4-6,8-14,16-18,22-24,27-28,30,32,34-36,38-49,52-56,58-62,64-71,75-126,128-164,166-192
+scripts/verify-eslint-config.sh
+  s_5717a5ad6e40bf::t_720645c86e3fa7 3-5,21-22
+scripts/verify-eslint-disable-ratchet.mjs
+  s_5717a5ad6e40bf::t_89aea0260988b5 1-100
+specs/ci-gates.d/gates-07.yaml
+  s_5717a5ad6e40bf::t_8531b90272841a 109,116-118
+specs/ci-pr-workflows.d/frontend.yml
+  s_5717a5ad6e40bf::t_77eae64081986d 27-30
+tests/lint-fixture/README.md
+  s_5717a5ad6e40bf::t_509f3d63161548 3-14
+tests/lint-fixture/bad.ts
+  s_5717a5ad6e40bf::t_b0a96d7545d2a3 16,22
+tests/lint-fixture/boundary-target.ts
+  s_5717a5ad6e40bf::t_aa9d9b3ed8dbcb 1
+tests/lint-fixture/clean.ts
+  s_5717a5ad6e40bf::t_d4d71aadaf8dac 3
+tests/lint-fixture/effects-bad.tsx
+  s_5717a5ad6e40bf::t_69937043516c8f 1-10
+tests/lint-fixture/exhaustive-deps-bad.ts
+  s_5717a5ad6e40bf::t_7b25cbc4f03b7a 1-7
+tests/lint-fixture/order-bad.ts
+  s_5717a5ad6e40bf::t_a52317c0af331d 10
+tests/lint-fixture/promises-bad.ts
+  s_5717a5ad6e40bf::t_549cf4ffe42fc5 1-8
+tests/lint-fixture/report.mjs
+  s_5717a5ad6e40bf::t_77681b9cf179ec 1-16
+tests/lint-fixture/sanctioned-clean.ts
+  s_5717a5ad6e40bf::t_dd18bfdc2e003a 1-8
+tests/lint-fixture/timers-bad.ts
+  s_5717a5ad6e40bf::t_af6fe0302afbc7 1-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ebf14ac06b9064c883b95e40a3bfe609613793c7",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
