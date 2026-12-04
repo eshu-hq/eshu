@@ -91,6 +91,22 @@ func TestHandleDeadIaCBoundSpanAttributes(t *testing.T) {
 			if gotBound != tc.wantBound {
 				t.Fatalf("%s = %q, want %q", deadIaCRejectedBoundAttr, gotBound, tc.wantBound)
 			}
+			if tc.wantBound == deadIaCBoundRepoScope {
+				if got := attrs[deadIaCRepoScopeCountAttr].AsInt64(); got != int64(len(overScope)) {
+					t.Fatalf("%s = %d, want %d", deadIaCRepoScopeCountAttr, got, len(overScope))
+				}
+			}
+			recorded := ""
+			for _, event := range ended[0].Events() {
+				for _, kv := range event.Attributes {
+					if kv.Key == "exception.message" {
+						recorded = kv.Value.AsString()
+					}
+				}
+			}
+			if tc.wantBound == deadIaCBoundContentBudget && !strings.HasPrefix(recorded, errDeadIaCContentBudgetExceeded.Error()) {
+				t.Fatalf("recorded span error = %q, want it to start with %q", recorded, errDeadIaCContentBudgetExceeded.Error())
+			}
 			gotBytes, ok := attrs[deadIaCContentBytesAttr]
 			if tc.wantBytes < 0 {
 				if ok {
