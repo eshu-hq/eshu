@@ -197,6 +197,8 @@ func TestGenerationRetentionPrunesMigratedSchemaLive(t *testing.T) {
 		// #8943: the security-alert org read state and its unread rows.
 		"security_alert_target_read_states":  1,
 		"security_alert_unread_repositories": 2,
+		// #12022: the ArgoCD manifest scope index sidecar.
+		"argocd_manifest_scope_index": 0,
 	}
 
 	tx, err := SQLDB{DB: database}.Begin(ctx)

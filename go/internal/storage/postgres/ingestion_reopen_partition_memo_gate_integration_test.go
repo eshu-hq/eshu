@@ -15,8 +15,9 @@ import (
 )
 
 // reopenPartitionMemoProofSchemaSQL extends deferredPartitionMemoProofSchemaSQL
-// (scopes, generations, facts, relationship_evidence_facts,
-// graph_projection_phase_state, deferred_backfill_partition_memo) with
+// (scopes, generations, facts, argocd_manifest_scope_index,
+// relationship_evidence_facts, graph_projection_phase_state,
+// deferred_backfill_partition_memo) with
 // fact_work_items — the table the reopen partition-memo gate (issue #4770)
 // actually reads and writes — so these tests can seed a REAL succeeded
 // deployment_mapping/code_import_repo_edge work item and drive the REAL
