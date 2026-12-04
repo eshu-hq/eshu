@@ -133,7 +133,7 @@ rows:
     runners: [postgres-scheduled]
     blocking: true
     tag: ~
-    reason: "Admission-timeout Fail retries against the separate admission budget without consuming the projection attempt budget and dead-letters only when that budget is exhausted, proved on live Postgres: the exhaustion test pins admission retry on an exhausted projection budget and dead-letter with admission_timeout class on the Nth wait, the cycle test pins the admission counter +1 and refund-to-dead-letter at refunded exhaustion, the race test pins exactly-once admission increments, and the refinalize test pins counter reset to (pending, 0, 0); verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
+    reason: "Admission-timeout Fail retries against the separate admission budget without consuming the projection attempt budget and dead-letters only when that budget is exhausted, proved on live Postgres: the exhaustion test pins admission retry on an exhausted projection budget and dead-letter with admission_timeout class on the Nth wait, the cycle test pins the admission counter +1 and refund-to-dead-letter at refunded exhaustion, the race test pins exactly-once admission increments, and the refinalize test pins the kept attempt_count with the replay baseline set to it and the admission counter reset to 0; verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
     proving_tests:
       - file: go/internal/storage/postgres/projector_queue_admission_budget_live_test.go
         tests: [TestProjectorQueueAdmissionBudgetLiveCycle, TestProjectorQueueAdmissionBudgetExhaustionDeadLettersLive, TestProjectorQueueAdmissionFailAdmitsExactlyOnceUnderRace, TestProjectorQueueAdmissionRefinalizeCycleLive]

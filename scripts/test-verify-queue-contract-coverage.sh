@@ -84,7 +84,7 @@ fi
 # #11185 moved the row to the postgres-scheduled runner).
 cp "${ledger}" "${probe}/bad-hash.yaml"
 sub 's/^    reason: "Admission-timeout Fail/    reason: Admission-timeout Fail/' "${probe}/bad-hash.yaml"
-sub 's/pins counter reset to (pending, 0, 0); verified daily and PR-triggered liveness proof in the postgres-scheduled runner"$/pins counter reset to (pending, 0, 0); verified daily and PR-triggered liveness proof in the postgres-scheduled runner #planted truncation/' "${probe}/bad-hash.yaml"
+sub 's/pins the kept attempt_count with the replay baseline set to it and the admission counter reset to 0; verified daily and PR-triggered liveness proof in the postgres-scheduled runner"$/pins the kept attempt_count with the replay baseline set to it and the admission counter reset to 0; verified daily and PR-triggered liveness proof in the postgres-scheduled runner #planted truncation/' "${probe}/bad-hash.yaml"
 if REPO_ROOT="${repo_root}" LEDGER_PATH="${probe}/bad-hash.yaml" "${script}" >/dev/null 2>&1; then
 	fail "validator passed with an unquoted '#' truncation"
 fi
