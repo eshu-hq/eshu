@@ -36,7 +36,7 @@ func (s Service) scheduleTerraformStateWork(
 		run, items, err := s.TerraformStatePlanner.PlanTerraformStateWork(ctx, tfstate.PlanRequest{
 			Instance:   instance,
 			ObservedAt: observedAt,
-			PlanKey:    scheduledPlanKey(instance, observedAt, interval),
+			PlanKey:    s.scheduledPlanKey(instance, observedAt, interval),
 		})
 		if err != nil {
 			if terraformstate.IsWaitingOnGitGeneration(err) {

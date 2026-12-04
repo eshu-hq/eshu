@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -58,7 +59,8 @@ func TestServiceSlotProgressWindowStartIsIntervalInvariant(t *testing.T) {
 		if wide.WindowStartUnix <= narrow.WindowStartUnix {
 			t.Fatalf("2h window start %d is not after the earlier 1h window start %d", wide.WindowStartUnix, narrow.WindowStartUnix)
 		}
-		if want := time.Date(2026, time.November, 2, 12, 0, 0, 0, time.UTC).Unix(); wide.WindowStartUnix != want || selector.WindowStartUnix != want {
+		phase := schedule.InstancePhaseOffset(wide.CollectorInstanceID, 2*time.Hour, time.Hour)
+		if want := schedule.DerivedTargetWindowStartUnixWithPhase(base.Add(2*time.Hour), 2*time.Hour, phase); wide.WindowStartUnix != want || selector.WindowStartUnix != want {
 			t.Fatalf("advance window start %d, selector window start %d, want both %d", wide.WindowStartUnix, selector.WindowStartUnix, want)
 		}
 	})

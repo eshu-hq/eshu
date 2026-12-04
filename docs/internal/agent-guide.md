@@ -4,6 +4,8 @@ This maintainer-only guide expands the mandatory root `AGENTS.md` rules, the
 only root canon (there is no `CLAUDE.md`). Put detailed workflow guidance
 here or in scoped package docs.
 
+Before you downgrade a claim as "unvalidated", read [Claim Evidence Locations](claim-evidence-locations.md).
+
 The rules for a touched surface are mandatory. Read the relevant sections when
 the task needs them; this guide is not a startup reading list for every edit.
 
@@ -181,11 +183,11 @@ for precedent (#3633) and the runbook for adding `eshu_dp_*` metrics or stages.
 
 The root `AGENTS.md` mandates proving a performance or behavior
 theory with the cheapest possible shim, against representative data, BEFORE
-writing the real change or dispatching an executor to build it — see that
-gate's text for scope (hot-path Cypher/graph writes, Postgres SQL, schema
-DDL/indexes, reducer projection/materialization, queue/lease behavior, or any
-repo-scale performance contract) and the executor-dispatch/PR-opening bar it
-sets. This is the proof shape that gate requires:
+writing the real change or dispatching an executor to build it. The gate
+covers hot-path Cypher/graph writes, Postgres SQL, schema DDL/indexes,
+reducer projection/materialization, queue/lease behavior, and any
+repo-scale performance contract. Do not dispatch an executor, land production
+code, or open a PR on an unproven theory. This is the proof shape the gate requires:
 
 A valid proof isolates the theory against representative data — ideally the
 worst-case partition or dataset, not the average — and always shows the win:

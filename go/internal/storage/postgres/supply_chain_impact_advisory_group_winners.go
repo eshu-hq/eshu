@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -182,4 +183,61 @@ func (s FactStore) AdvisoryGroupWinnersWatermark(ctx context.Context) (time.Time
 		return time.Time{}, fmt.Errorf("advisory group winners watermark: %w", err)
 	}
 	return at, nil
+}
+
+var (
+	_ advisorygroup.WinnersReader = FactStore{}
+	_ advisorygroup.WinnersReader = (*FactStore)(nil)
+)
+
+// selectSupplyChainImpactWinnersFullSweepStateSQL reads the bounded full
+// winners resweep singleton without writing a row (#12030). It is consulted
+// only on the advisory_group_projection deferral path so fresh watermarks add
+// zero SQL and an uninitialized table returns zero state.
+const selectSupplyChainImpactWinnersFullSweepStateSQL = `SELECT s_start IS NOT NULL, full_id, batches_done, updated_at, last_full_completed_at
+FROM supply_chain_impact_winners_full_sweep
+WHERE singleton = 1`
+
+// AdvisoryGroupWinnersFullSweepState returns the read-only snapshot of the
+// bounded full winners resweep singleton (#12030). When the singleton row does
+// not exist yet it returns a zero WinnersFullSweepState with nil error without
+// inserting a row.
+func (s FactStore) AdvisoryGroupWinnersFullSweepState(ctx context.Context) (advisorygroup.WinnersFullSweepState, error) {
+	if s.database == nil {
+		return advisorygroup.WinnersFullSweepState{}, fmt.Errorf("fact store database is required")
+	}
+	rows, err := s.database.QueryContext(ctx, selectSupplyChainImpactWinnersFullSweepStateSQL)
+	if err != nil {
+		return advisorygroup.WinnersFullSweepState{}, fmt.Errorf("advisory group winners full sweep state: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return advisorygroup.WinnersFullSweepState{}, fmt.Errorf("advisory group winners full sweep state: %w", err)
+		}
+		return advisorygroup.WinnersFullSweepState{}, nil
+	}
+	var (
+		running             bool
+		fullID, batchesDone sql.NullInt64
+		updatedAt, lastDone sql.NullTime
+	)
+	if err := rows.Scan(&running, &fullID, &batchesDone, &updatedAt, &lastDone); err != nil {
+		return advisorygroup.WinnersFullSweepState{}, fmt.Errorf("advisory group winners full sweep state scan: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return advisorygroup.WinnersFullSweepState{}, fmt.Errorf("advisory group winners full sweep state: %w", err)
+	}
+	state := advisorygroup.WinnersFullSweepState{
+		Running:     running,
+		FullID:      fullID.Int64,
+		BatchesDone: batchesDone.Int64,
+	}
+	if updatedAt.Valid {
+		state.UpdatedAt = updatedAt.Time.UTC()
+	}
+	if lastDone.Valid {
+		state.LastFullCompletedAt = lastDone.Time.UTC()
+	}
+	return state, nil
 }

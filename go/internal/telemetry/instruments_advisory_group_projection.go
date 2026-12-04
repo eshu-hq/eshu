@@ -58,6 +58,39 @@ const (
 	AdvisoryGroupWatermarkMarkerLossFutureDated = "future_dated"
 )
 
+// MetricDimensionHoldState labels
+// eshu_dp_advisory_group_projection_watermark_sweep_holds_total with the
+// closed full-sweep hold state (#12030): active_sweep, stalled_sweep, or
+// post_sweep_drain.
+const MetricDimensionHoldState = "hold_state"
+
+// AdvisoryGroupWatermarkSweepHold* values are the closed hold_state set of
+// eshu_dp_advisory_group_projection_watermark_sweep_holds_total (#12030).
+const (
+	// AdvisoryGroupWatermarkSweepHoldActive is a running bounded full sweep
+	// whose progress timestamp updated within the stall threshold.
+	AdvisoryGroupWatermarkSweepHoldActive = "active_sweep"
+	// AdvisoryGroupWatermarkSweepHoldStalled is a running bounded full sweep
+	// whose progress timestamp is zero or older than the stall threshold.
+	AdvisoryGroupWatermarkSweepHoldStalled = "stalled_sweep"
+	// AdvisoryGroupWatermarkSweepHoldPostSweepDrain is a recently completed
+	// full sweep whose completion post-dates the intent's first deferral,
+	// granting a post-sweep drain window anchored on completion time.
+	AdvisoryGroupWatermarkSweepHoldPostSweepDrain = "post_sweep_drain"
+)
+
+// AttrHoldState returns a hold_state attribute. v must be one of the
+// AdvisoryGroupWatermarkSweepHold* constants.
+func AttrHoldState(v string) attribute.KeyValue {
+	return attribute.String(MetricDimensionHoldState, v)
+}
+
+// registerAdvisoryGroupWatermarkSweepHold appends the hold_state metric
+// dimension key (#12030).
+func registerAdvisoryGroupWatermarkSweepHold() {
+	metricDimensionKeys = append(metricDimensionKeys, MetricDimensionHoldState)
+}
+
 var (
 	// advisoryGroupProjectionReconcileBuckets spans a single-group Cypher
 	// reconcile: sub-10ms reads up to a 30 s pathological write.
@@ -112,6 +145,10 @@ var (
 //     {domain,failure_class,reason}: wait verdicts whose prior wait class
 //     carried no usable same-cycle deferral marker (#11089), by prior
 //     failure class and closed reason (missing, unparsable, future_dated).
+//   - eshu_dp_advisory_group_projection_watermark_sweep_holds_total
+//     {domain,hold_state}: watermark wait verdicts evaluated under a bounded
+//     full winners sweep (#12030), by closed hold state (active_sweep,
+//     stalled_sweep, post_sweep_drain).
 func registerAdvisoryGroupProjectionInstruments(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.AdvisoryGroupProjectionGroups, err = meter.Int64Counter(
@@ -176,7 +213,7 @@ func registerAdvisoryGroupProjectionInstruments(meter metric.Meter, inst *Instru
 	}
 	if inst.AdvisoryGroupProjectionPostClaimDeferral, err = meter.Float64Histogram(
 		"eshu_dp_advisory_group_projection_post_claim_deferral_seconds",
-		metric.WithDescription("Seconds from the first winners-watermark deferral of the current repair cycle to the verdict (#11075). The post-claim half of the wait split: the deferral clock the stale bound measures. Zero on a first deferral; past 1800 s the verdict flips to stale."),
+		metric.WithDescription("Seconds from the first winners-watermark deferral of the current repair cycle to the verdict (#11075). Zero on a first deferral; in steady state past 1800 s the verdict flips to stale. While a bounded full winners resweep is running (#12030), the stale bound measures from max(first_deferral, sweep.UpdatedAt) and during post-sweep drain from last_full_completed_at, so this histogram alone no longer decides stale."),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(advisoryGroupWatermarkWaitBuckets...),
 	); err != nil {
@@ -209,6 +246,12 @@ func registerAdvisoryGroupProjectionInstruments(meter metric.Meter, inst *Instru
 		metric.WithDescription("Advisory-group projection winners-watermark wait verdicts whose prior failure class was a watermark-wait class but whose same-cycle first-deferral marker was missing, unparsable, or future-dated (#11089), by prior failure class and reason. The stale clock restarted at that evaluation; a non-zero rate means deferral markers are being lost between verdicts. Genuine first deferrals, healthy markers, and prior-cycle markers are not counted."),
 	); err != nil {
 		return fmt.Errorf("register AdvisoryGroupProjectionWatermarkMarkerLoss counter: %w", err)
+	}
+	if inst.AdvisoryGroupProjectionWatermarkSweepHolds, err = meter.Int64Counter(
+		"eshu_dp_advisory_group_projection_watermark_sweep_holds_total",
+		metric.WithDescription("Advisory-group projection winners-watermark wait verdicts evaluated under a bounded full winners sweep (#12030), by closed hold_state (active_sweep, stalled_sweep, post_sweep_drain). Steady-state deferrals with no active or recent full sweep are not counted."),
+	); err != nil {
+		return fmt.Errorf("register AdvisoryGroupProjectionWatermarkSweepHolds counter: %w", err)
 	}
 	return nil
 }
@@ -342,6 +385,23 @@ func (inst *Instruments) RecordAdvisoryGroupWatermarkMarkerLoss(
 	}
 	inst.AdvisoryGroupProjectionWatermarkMarkerLoss.Add(ctx, 1, metric.WithAttributes(
 		AttrDomain(domain), AttrFailureClass(priorFailureClass), AttrReason(reason),
+	))
+}
+
+// RecordAdvisoryGroupWatermarkSweepHold counts one winners-watermark wait
+// verdict evaluated under a bounded full winners sweep (#12030). holdState
+// must be one of the AdvisoryGroupWatermarkSweepHold* constants. A nil
+// Instruments or unregistered counter records nothing.
+func (inst *Instruments) RecordAdvisoryGroupWatermarkSweepHold(
+	ctx context.Context,
+	domain string,
+	holdState string,
+) {
+	if inst == nil || inst.AdvisoryGroupProjectionWatermarkSweepHolds == nil {
+		return
+	}
+	inst.AdvisoryGroupProjectionWatermarkSweepHolds.Add(ctx, 1, metric.WithAttributes(
+		AttrDomain(domain), AttrHoldState(holdState),
 	))
 }
 

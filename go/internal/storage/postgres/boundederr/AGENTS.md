@@ -26,6 +26,24 @@
   `database/sql` behavior (context-aware statements, session reset, ping).
 - `postgres.store.error` is an operator contract: keep its name and keys stable
   and document changes in `docs/public/reference/telemetry/logs.md`. A canceled
-  request logs nothing; a timeout and a class 22 or 23 error log at WARN.
+  request logs nothing. A timeout, a class 22 or 23 error outside `connect`,
+  and a `prepare`, `query`, `exec`, or `rows` failure with no `PgError` and
+  `KindFailed` that does not wrap `pgconn.ErrConnClosed` log at WARN. A class
+  22 or 23 error on `connect` is ERROR unless the `Kind` is `timeout`: a failed
+  connect means the pool could not open a connection, which an operator has to
+  see. A connection lost mid-statement (`KindUnavailable`) and a
+  `KindFailed` or `KindUnavailable` failure with no SQLSTATE that wraps
+  `pgconn.ErrConnClosed` are ERROR too.
+- `classify` is a client contract, not just a log input: `scopedtoken` reads
+  the `Kind` to answer a retryable 503 instead of a 401. A log-level change goes
+  in `levelFor`; do not reclassify an error to change its level.
+- A bound argument must not reach the record. Only `detail` writes
+  `postgres_store.error`. Never log `err.Error()` of a failure that can carry a
+  statement; add a cause to the detail only when its text is fixed or comes from
+  the network stack. Pick a `PgError` with `pgErrorOf`, never `errors.As`:
+  pgconn joins every host's failure, and `errors.As` stops at the first. The
+  class 22 check runs before the `connect` branch, and
+  that branch keeps text only for a `*pgconn.ConnectError`: a connect hook can
+  run a statement too.
 - Do not use a wrapped pool for `CopyFrom`: the connection is not a
   `*stdlib.Conn`.

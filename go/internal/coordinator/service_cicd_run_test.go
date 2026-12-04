@@ -10,6 +10,7 @@ import (
 	"time"
 
 	cicdrun "github.com/eshu-hq/eshu/go/internal/coordinator/cicd/run"
+	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -203,6 +204,9 @@ func TestCICDRunFallbackKeepsGitLabWhenGitHubDeliveryPending(t *testing.T) {
 
 func TestCICDRunFallbackPreservesScheduledCadenceModes(t *testing.T) {
 	now := time.Date(2026, time.October, 26, 4, 0, 17, 0, time.UTC)
+	baseInstance := testServiceCICDRunInstance(now)
+	slowPhase := schedule.InstancePhaseOffset(baseInstance.InstanceID, time.Hour, 30*time.Second)
+	fastOverridePhase := schedule.InstancePhaseOffset(baseInstance.InstanceID, 10*time.Second, 5*time.Second)
 	cases := []struct {
 		name      string
 		interval  time.Duration
@@ -212,8 +216,8 @@ func TestCICDRunFallbackPreservesScheduledCadenceModes(t *testing.T) {
 		want      string
 	}{
 		{name: "unset default", interval: 30 * time.Second, mode: workflow.CollectorModeContinuous, want: "continuous-20261026T040000Z"},
-		{name: "explicit slower", interval: 30 * time.Second, override: "1h", mode: workflow.CollectorModeContinuous, want: "continuous-20261026T040000Z"},
-		{name: "explicit faster valid custom global", interval: 5 * time.Second, override: "10s", mode: workflow.CollectorModeContinuous, want: "continuous-20261026T040010Z"},
+		{name: "explicit slower", interval: 30 * time.Second, override: "1h", mode: workflow.CollectorModeContinuous, want: schedule.DerivedTargetPlanKeyWithPhase("continuous", now, time.Hour, slowPhase, schedule.PlanningModeRotating)},
+		{name: "explicit faster valid custom global", interval: 5 * time.Second, override: "10s", mode: workflow.CollectorModeContinuous, want: schedule.DerivedTargetPlanKeyWithPhase("continuous", now, 10*time.Second, fastOverridePhase, schedule.PlanningModeRotating)},
 		{name: "custom global", interval: 5 * time.Second, mode: workflow.CollectorModeContinuous, want: "continuous-20261026T040015Z"},
 		{name: "bootstrap ignores override", interval: 30 * time.Second, override: "1h", bootstrap: true, mode: workflow.CollectorModeContinuous, want: "bootstrap"},
 		{name: "manual mode", interval: 30 * time.Second, mode: workflow.CollectorModeManual, want: "manual-20261026T040000Z"},
@@ -231,7 +235,7 @@ func TestCICDRunFallbackPreservesScheduledCadenceModes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := scheduledPlanKey(instance, now, interval); got != tc.want {
+			if got := service.scheduledPlanKey(instance, now, interval); got != tc.want {
 				t.Fatalf("plan key=%q want %q", got, tc.want)
 			}
 		})

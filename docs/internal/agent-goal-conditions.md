@@ -19,7 +19,7 @@ Write the condition so that every honest outcome can satisfy it:
 - Do not list an action (push, merge) as the condition. An action cannot be
   done when the work needs none.
 
-Stop only when the whole job is verified complete (see "Mandatory Startup" in
+Stop only when the whole job is verified complete (see the stop conditions in
 `AGENTS.md`). If it is complete and the judge keeps refusing a stop that the
 facts support, do not invent work to satisfy it. Report the facts, keep the
 `DONE:` line, and ask the owner to run `/goal clear`. If the job is not complete,

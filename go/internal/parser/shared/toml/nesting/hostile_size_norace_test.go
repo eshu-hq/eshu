@@ -12,9 +12,3 @@ package nesting
 func hostileTableEntries() int {
 	return 100_000
 }
-
-// repeatScale returns the sibling width, repeat count, and per-element
-// key count for the repeated-header layouts at full scale.
-func repeatScale() (distinct, repeats, elemKeys int) {
-	return 4900, 100_000, 0
-}

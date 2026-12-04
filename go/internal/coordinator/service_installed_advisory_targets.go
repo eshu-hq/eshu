@@ -18,7 +18,7 @@ func (s Service) vulnerabilityInstalledEvidenceTargets(
 	ctx context.Context,
 	derivation vulnerability.DerivationConfiguration,
 	observedAt time.Time,
-	interval time.Duration,
+	interval, phase time.Duration,
 ) ([]workflow.OSPackageAdvisoryTarget, []workflow.SBOMComponentAdvisoryTarget, error) {
 	if !derivation.Enabled {
 		return nil, nil, nil
@@ -30,7 +30,7 @@ func (s Service) vulnerabilityInstalledEvidenceTargets(
 	filter := workflow.OSPackageAdvisoryTargetFilter{
 		Ecosystems:     schedule.SortedStringSetValues(schedule.DerivationEcosystems(derivation.Ecosystems, []string{"npm"})),
 		Limit:          schedule.DerivedTargetReadLimit(targetLimit),
-		RotationOffset: schedule.DerivedTargetRotationOffsetForMode(derivation.PlanningMode, observedAt, interval, targetLimit),
+		RotationOffset: schedule.DerivedTargetRotationOffsetForModeWithPhase(derivation.PlanningMode, observedAt, interval, phase, targetLimit),
 	}
 	var osTargets []workflow.OSPackageAdvisoryTarget
 	if s.OSPackageAdvisoryTargetReader != nil {

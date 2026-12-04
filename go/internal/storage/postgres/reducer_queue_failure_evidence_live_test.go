@@ -31,6 +31,10 @@ func (w failureEvidenceProofWinners) AdvisoryGroupWinnersWatermark(_ context.Con
 	return w.watermark, nil
 }
 
+func (w failureEvidenceProofWinners) AdvisoryGroupWinnersFullSweepState(_ context.Context) (advisorygroup.WinnersFullSweepState, error) {
+	return advisorygroup.WinnersFullSweepState{}, nil
+}
+
 // failureEvidenceProofWriter fails any reconcile call: the proof never
 // reaches the graph because the watermark never passes the bound.
 type failureEvidenceProofWriter struct{}

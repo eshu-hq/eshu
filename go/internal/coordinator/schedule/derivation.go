@@ -82,15 +82,39 @@ func DerivationLimit(raw int, fallback int) int {
 	return fallback
 }
 
+// staggeredBucketStart returns the truncated base time and the phase-shifted
+// window start for observedAt. Shifting by -phase before time.Truncate and
+// adding +phase back keeps every staggered window exactly one interval wide
+// [baseUTC+phase, baseUTC+interval+phase), anchored to Go's zero-time
+// truncation basis so non-epoch-aligned intervals (e.g. 5h) keep plan keys,
+// window starts, and rotation buckets in lockstep (#12028).
+func staggeredBucketStart(observedAt time.Time, interval, phase time.Duration) (baseUTC, windowStartUTC time.Time) {
+	if interval <= 0 {
+		interval = DefaultReconcileInterval
+	}
+	if observedAt.IsZero() || phase <= 0 || phase >= interval {
+		phase = 0
+	}
+	baseUTC = observedAt.UTC().Add(-phase).Truncate(interval)
+	windowStartUTC = baseUTC.Add(phase)
+	return baseUTC, windowStartUTC
+}
+
 // DerivedTargetRotationOffset returns the read offset that pages a rotating
 // instance through its derived target set, one limit-sized page per interval.
 // The installed-advisory readers still page by this offset; the owned-package
 // reader selects a hash slot by [DerivedTargetRotationBucket] instead (#9422).
 func DerivedTargetRotationOffset(observedAt time.Time, interval time.Duration, limit int) int64 {
+	return DerivedTargetRotationOffsetWithPhase(observedAt, interval, 0, limit)
+}
+
+// DerivedTargetRotationOffsetWithPhase is [DerivedTargetRotationOffset] with a
+// per-instance phase offset inside [0, interval) (#12028).
+func DerivedTargetRotationOffsetWithPhase(observedAt time.Time, interval, phase time.Duration, limit int) int64 {
 	if observedAt.IsZero() || limit <= 0 {
 		return 0
 	}
-	return DerivedTargetRotationBucket(observedAt, interval) * int64(limit)
+	return DerivedTargetRotationBucketWithPhase(observedAt, interval, phase) * int64(limit)
 }
 
 // DerivedTargetRotationBucket returns the index of the reconcile window that
@@ -98,6 +122,12 @@ func DerivedTargetRotationOffset(observedAt time.Time, interval time.Duration, l
 // bucket mod P, so consecutive windows take consecutive slots (#9422). A zero
 // observedAt is bucket 0.
 func DerivedTargetRotationBucket(observedAt time.Time, interval time.Duration) int64 {
+	return DerivedTargetRotationBucketWithPhase(observedAt, interval, 0)
+}
+
+// DerivedTargetRotationBucketWithPhase is [DerivedTargetRotationBucket] with a
+// per-instance phase offset inside [0, interval) (#12028).
+func DerivedTargetRotationBucketWithPhase(observedAt time.Time, interval, phase time.Duration) int64 {
 	if observedAt.IsZero() {
 		return 0
 	}
@@ -110,13 +140,10 @@ func DerivedTargetRotationBucket(observedAt time.Time, interval time.Duration) i
 	// UnixNano/interval bucket would flip at a different moment than the plan
 	// key and let a rotating instance page to new targets under the old run ID.
 	// For an epoch-aligned interval the two indices are identical.
-	bucket := observedAt.UTC().Truncate(interval).UnixNano() / int64(interval)
-	if bucket < 0 {
-		// A clock before 1970 truncates to a negative bucket; SQL MOD keeps the
-		// sign, so clamp to keep the selected slot in [0, P).
-		return 0
-	}
-	return bucket
+	baseUTC, _ := staggeredBucketStart(observedAt, interval, phase)
+	// A clock before 1970 truncates to a negative bucket; SQL MOD keeps the
+	// sign, so clamp to keep the selected slot in [0, P).
+	return max(baseUTC.UnixNano()/int64(interval), 0)
 }
 
 // DerivedTargetWindowStartUnix returns the start of the reconcile window that
@@ -127,13 +154,17 @@ func DerivedTargetRotationBucket(observedAt time.Time, interval time.Duration) i
 // ages by it, which keeps an instance's stored progress valid when an operator
 // changes scan_interval (#9776). A zero or pre-1970 clock is 0.
 func DerivedTargetWindowStartUnix(observedAt time.Time, interval time.Duration) int64 {
+	return DerivedTargetWindowStartUnixWithPhase(observedAt, interval, 0)
+}
+
+// DerivedTargetWindowStartUnixWithPhase is [DerivedTargetWindowStartUnix] with
+// a per-instance phase offset inside [0, interval) (#12028).
+func DerivedTargetWindowStartUnixWithPhase(observedAt time.Time, interval, phase time.Duration) int64 {
 	if observedAt.IsZero() {
 		return 0
 	}
-	if interval <= 0 {
-		interval = DefaultReconcileInterval
-	}
-	return max(observedAt.UTC().Truncate(interval).Unix(), 0)
+	_, windowStartUTC := staggeredBucketStart(observedAt, interval, phase)
+	return max(windowStartUTC.Unix(), 0)
 }
 
 // DerivedTargetRotationOffsetForMode is [DerivedTargetRotationOffset] for a
@@ -144,10 +175,22 @@ func DerivedTargetRotationOffsetForMode(
 	interval time.Duration,
 	limit int,
 ) int64 {
+	return DerivedTargetRotationOffsetForModeWithPhase(planningMode, observedAt, interval, 0, limit)
+}
+
+// DerivedTargetRotationOffsetForModeWithPhase is
+// [DerivedTargetRotationOffsetForMode] with a per-instance phase offset inside
+// [0, interval) (#12028).
+func DerivedTargetRotationOffsetForModeWithPhase(
+	planningMode string,
+	observedAt time.Time,
+	interval, phase time.Duration,
+	limit int,
+) int64 {
 	if NormalizePlanningMode(planningMode) == PlanningModeSinglePass {
 		return 0
 	}
-	return DerivedTargetRotationOffset(observedAt, interval, limit)
+	return DerivedTargetRotationOffsetWithPhase(observedAt, interval, phase, limit)
 }
 
 // DerivedTargetRotationBucketForMode is [DerivedTargetRotationBucket] for a
@@ -158,10 +201,21 @@ func DerivedTargetRotationBucketForMode(
 	observedAt time.Time,
 	interval time.Duration,
 ) int64 {
+	return DerivedTargetRotationBucketForModeWithPhase(planningMode, observedAt, interval, 0)
+}
+
+// DerivedTargetRotationBucketForModeWithPhase is
+// [DerivedTargetRotationBucketForMode] with a per-instance phase offset inside
+// [0, interval) (#12028).
+func DerivedTargetRotationBucketForModeWithPhase(
+	planningMode string,
+	observedAt time.Time,
+	interval, phase time.Duration,
+) int64 {
 	if NormalizePlanningMode(planningMode) == PlanningModeSinglePass {
 		return 0
 	}
-	return DerivedTargetRotationBucket(observedAt, interval)
+	return DerivedTargetRotationBucketWithPhase(observedAt, interval, phase)
 }
 
 // DerivedTargetSlotLimitForMode returns the target limit that sizes the
@@ -178,16 +232,20 @@ func DerivedTargetSlotLimitForMode(planningMode string, targetLimit int) int {
 // target page idempotent: a stable key for single-pass, an interval-truncated
 // timestamp for rotating.
 func DerivedTargetPlanKey(prefix string, observedAt time.Time, interval time.Duration, planningMode string) string {
+	return DerivedTargetPlanKeyWithPhase(prefix, observedAt, interval, 0, planningMode)
+}
+
+// DerivedTargetPlanKeyWithPhase is [DerivedTargetPlanKey] with a per-instance
+// phase offset inside [0, interval) (#12028).
+func DerivedTargetPlanKeyWithPhase(prefix string, observedAt time.Time, interval, phase time.Duration, planningMode string) string {
 	if prefix == "" {
 		prefix = "schedule"
 	}
 	if NormalizePlanningMode(planningMode) == PlanningModeSinglePass {
 		return prefix + "-single-pass"
 	}
-	if interval <= 0 {
-		interval = DefaultReconcileInterval
-	}
-	return fmt.Sprintf("%s-%s", prefix, observedAt.UTC().Truncate(interval).Format("20060102T150405Z"))
+	_, windowStartUTC := staggeredBucketStart(observedAt, interval, phase)
+	return fmt.Sprintf("%s-%s", prefix, windowStartUTC.Format("20060102T150405Z"))
 }
 
 // NormalizePlanningMode maps any unrecognized or blank planning mode onto

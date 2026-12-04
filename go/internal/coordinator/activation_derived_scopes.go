@@ -94,13 +94,14 @@ func (s Service) scheduleVulnerabilityActivationDerivedScopes(
 	// static gate above refuses a host that is not
 	// vulnerability_intelligence, so Host is set here.
 	sourceSystem, hostScopeID := config.Host.SourceSystem, config.Host.Scope.ID
-	ownedPage, err := s.vulnerabilityOwnedTargets(ctx, derivation.DeriveFromOwnedPackages, observedAt, interval, workflow.OwnedTargetSlotSelector{})
+	phase := s.instanceSchedulePhase(instance, interval)
+	ownedPage, err := s.vulnerabilityOwnedTargets(ctx, derivation.DeriveFromOwnedPackages, observedAt, interval, phase, workflow.OwnedTargetSlotSelector{})
 	if err != nil {
 		return fmt.Errorf("load vulnerability intelligence derived targets for %q: %w", instance.InstanceID, err)
 	}
 	freshness := s.reportOwnedTargetFreshness(ctx, instance, derivation.DeriveFromOwnedPackages, ownedPage, interval)
 	s.logOwnedPackageWindow(instance, derivation.DeriveFromOwnedPackages.Enabled, ownedPage, freshness)
-	osTargets, sbomTargets, err := s.vulnerabilityInstalledEvidenceTargets(ctx, derivation.DeriveFromInstalledEvidence, observedAt, interval)
+	osTargets, sbomTargets, err := s.vulnerabilityInstalledEvidenceTargets(ctx, derivation.DeriveFromInstalledEvidence, observedAt, interval, phase)
 	if err != nil {
 		return fmt.Errorf("load vulnerability intelligence installed evidence targets for %q: %w", instance.InstanceID, err)
 	}
@@ -139,7 +140,7 @@ func (s Service) scheduleVulnerabilityActivationDerivedScopes(
 	// onto the request (eshu-hq/eshu#10746): the same inputs the in-tree
 	// tick plans from, through the loader the two sites share. An
 	// unreadable input holds the lane, never the tick.
-	planKey := derivedTargetPlanKey(instance, observedAt, interval, derivation.PlanKeyDerivation().PlanningMode)
+	planKey := derivedTargetPlanKey(instance, observedAt, interval, phase, derivation.PlanKeyDerivation().PlanningMode)
 	baseline := s.loadNVDBaselinePlanInputs(ctx, string(config.ComponentConfig), instance.InstanceID, observedAt)
 	run, items, observation, err := vulnerability.PlanActivationDerivedWork(vulnerability.ActivationDerivedPlanRequest{
 		Instance:                 instance,

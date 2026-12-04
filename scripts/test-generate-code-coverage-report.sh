@@ -369,6 +369,8 @@ require "workflow runs generator" "scripts/generate-code-coverage-report.sh" "${
 require "workflow writes coverage profile at workspace root" 'ESHU_CODE_COVERAGE_PROFILE_OUT: ${{ github.workspace }}/go-code-coverage.out' "${workflow}"
 require "workflow uploads report artifact" "code-coverage-report" "${workflow}"
 require "workflow safe for forks" "permissions:" "${workflow}"
+# The generator step's eshu-deploy checkout and env (#10903) are checked from
+# parsed YAML by TestWorkflowDeployCheckoutsMatchPin in go/internal/cigates.
 
 require "ci gate registry workflow ref" "file: code-coverage-report.yml" "${registry}"
 

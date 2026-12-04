@@ -482,8 +482,12 @@ func TestSupplyChainImpactWinnersResweepShardedConcurrencyLive(t *testing.T) {
 	writerWG.Wait()
 	writersDone.Store(true)
 	drainAllShards(t, h, shardStore)
-	cancelWorkers()
+	// Let the workers finish on their own before cancelling. A cancel that
+	// hits an in-flight shard tick rolls back asynchronously, so its backend
+	// can still hold the shared resweep lock when the recompute below
+	// try-locks it exclusively and reports Skipped.
 	workerWG.Wait()
+	cancelWorkers()
 
 	if len(errs) > 0 {
 		t.Fatalf("concurrent 16-shard run recorded %d error(s), first: %v", len(errs), errs[0])

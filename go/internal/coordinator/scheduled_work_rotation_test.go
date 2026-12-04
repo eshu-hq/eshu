@@ -26,17 +26,23 @@ import (
 func TestServiceRunReconcileRotatesVulnerabilityTargetsOnInstanceScanInterval(t *testing.T) {
 	t.Parallel()
 
-	first := time.Date(2026, time.June, 1, 17, 7, 0, 0, time.UTC)
+	const reconcileInterval = 5 * time.Minute
+	seed := time.Date(2026, time.June, 1, 17, 0, 0, 0, time.UTC)
+	instance := testServiceVulnerabilityIntelligenceInstance(seed)
+	phase := schedule.InstancePhaseOffset(instance.InstanceID, time.Hour, reconcileInterval)
+	windowStart := seed.Add(phase)
+	first := windowStart.Add(7 * time.Minute)
 	current := first
-	instance := testServiceVulnerabilityIntelligenceInstance(first)
+	instance = testServiceVulnerabilityIntelligenceInstance(first)
 	instance.Configuration = `{
 		"scan_interval": "1h",
 		"derive_from_owned_packages": {"enabled": true, "sources": ["osv"], "ecosystems": ["npm"], "target_limit": 10},
 		"derive_from_installed_evidence": {"enabled": true, "sources": ["osv"], "ecosystems": ["alpine", "npm"], "target_limit": 10}
 	}`
+	wantPlanKey := schedule.DerivedTargetPlanKeyWithPhase("continuous", first, time.Hour, phase, schedule.PlanningModeRotating)
 	planner := &fakeVulnerabilityIntelligencePlanner{
 		run: workflow.Run{
-			RunID:              "vulnerability_intelligence:collector-vulnerability-intelligence:schedule:continuous-20260601T170000Z",
+			RunID:              "vulnerability_intelligence:collector-vulnerability-intelligence:schedule:" + wantPlanKey,
 			TriggerKind:        workflow.TriggerKindSchedule,
 			Status:             workflow.RunStatusCollectionPending,
 			RequestedScopeSet:  "{}",
@@ -52,7 +58,7 @@ func TestServiceRunReconcileRotatesVulnerabilityTargetsOnInstanceScanInterval(t 
 		Config: Config{
 			DeploymentMode:           deploymentModeActive,
 			ClaimsEnabled:            true,
-			ReconcileInterval:        5 * time.Minute,
+			ReconcileInterval:        reconcileInterval,
 			ReapInterval:             time.Hour,
 			ClaimLeaseTTL:            time.Minute,
 			HeartbeatInterval:        20 * time.Second,
@@ -76,7 +82,7 @@ func TestServiceRunReconcileRotatesVulnerabilityTargetsOnInstanceScanInterval(t 
 	}
 
 	for tick := 0; tick < 2; tick++ {
-		current = first.Add(time.Duration(tick) * 5 * time.Minute)
+		current = first.Add(time.Duration(tick) * reconcileInterval)
 		if err := service.runReconcile(context.Background()); err != nil {
 			t.Fatalf("tick %d runReconcile() error = %v, want nil", tick, err)
 		}
@@ -86,20 +92,20 @@ func TestServiceRunReconcileRotatesVulnerabilityTargetsOnInstanceScanInterval(t 
 		t.Fatalf("reader/planner requests = owned %d, os %d, sbom %d, planner %d; want 2 each",
 			len(ownedReader.requests), len(osReader.requests), len(sbomReader.requests), len(planner.requests))
 	}
-	wantOffset := schedule.DerivedTargetRotationOffset(first, time.Hour, 10)
-	wantBucket := schedule.DerivedTargetRotationBucket(first, time.Hour)
+	wantOffset := schedule.DerivedTargetRotationOffsetWithPhase(first, time.Hour, phase, 10)
+	wantBucket := schedule.DerivedTargetRotationBucketWithPhase(first, time.Hour, phase)
 	for tick := 0; tick < 2; tick++ {
 		if got := ownedReader.requests[tick].RotationBucket; got != wantBucket {
-			t.Fatalf("tick %d owned rotation bucket = %d, want %d (1h bucket)", tick, got, wantBucket)
+			t.Fatalf("tick %d owned rotation bucket = %d, want %d (1h staggered bucket)", tick, got, wantBucket)
 		}
 		if got := osReader.requests[tick].RotationOffset; got != wantOffset {
-			t.Fatalf("tick %d OS package rotation offset = %d, want %d (1h bucket)", tick, got, wantOffset)
+			t.Fatalf("tick %d OS package rotation offset = %d, want %d (1h staggered bucket)", tick, got, wantOffset)
 		}
 		if got := sbomReader.requests[tick].RotationOffset; got != wantOffset {
-			t.Fatalf("tick %d SBOM component rotation offset = %d, want %d (1h bucket)", tick, got, wantOffset)
+			t.Fatalf("tick %d SBOM component rotation offset = %d, want %d (1h staggered bucket)", tick, got, wantOffset)
 		}
-		if got, want := planner.requests[tick].PlanKey, "continuous-20260601T170000Z"; got != want {
-			t.Fatalf("tick %d plan key = %q, want %q", tick, got, want)
+		if got := planner.requests[tick].PlanKey; got != wantPlanKey {
+			t.Fatalf("tick %d plan key = %q, want %q", tick, got, wantPlanKey)
 		}
 	}
 }
@@ -133,19 +139,72 @@ func TestDerivedTargetRotationOffsetFlipsWithThePlanKeyBucket(t *testing.T) {
 	inside := bucketStart.Add(time.Minute)
 	afterEpochBoundary := epochBoundary.Add(time.Minute)
 
+	service := Service{}
 	// Crossing the truncate boundary: plan key and rotation offset both change.
-	if scheduledPlanKey(instance, before, interval) == scheduledPlanKey(instance, inside, interval) {
+	if service.scheduledPlanKey(instance, before, interval) == service.scheduledPlanKey(instance, inside, interval) {
 		t.Fatalf("plan key did not change across the truncate boundary at %s", bucketStart)
 	}
 	if schedule.DerivedTargetRotationOffset(before, interval, 10) == schedule.DerivedTargetRotationOffset(inside, interval, 10) {
 		t.Fatalf("rotation offset did not change across the truncate boundary at %s", bucketStart)
 	}
 	// Crossing only the epoch boundary inside one bucket: neither changes.
-	if a, b := scheduledPlanKey(instance, inside, interval), scheduledPlanKey(instance, afterEpochBoundary, interval); a != b {
+	if a, b := service.scheduledPlanKey(instance, inside, interval), service.scheduledPlanKey(instance, afterEpochBoundary, interval); a != b {
 		t.Fatalf("plan key changed inside one bucket: %q -> %q", a, b)
 	}
 	if a, b := schedule.DerivedTargetRotationOffset(inside, interval, 10), schedule.DerivedTargetRotationOffset(afterEpochBoundary, interval, 10); a != b {
 		t.Fatalf("rotation offset changed inside one plan-key bucket at the epoch boundary %s: %d -> %d", epochBoundary, a, b)
+	}
+}
+
+func TestDerivedTargetRotationOffsetFlipsWithStaggeredPlanKeyBucket(t *testing.T) {
+	t.Parallel()
+
+	const (
+		interval          = 5 * time.Hour
+		reconcileInterval = 30 * time.Second
+	)
+	instance := workflow.CollectorInstance{
+		InstanceID: "collector-vuln-stagger-5h",
+		Mode:       workflow.CollectorModeContinuous,
+	}
+	service := Service{Config: Config{ReconcileInterval: reconcileInterval}}
+	phase := service.instanceSchedulePhase(instance, interval)
+	if phase == 0 {
+		t.Fatalf("test premise: expected non-zero phase for %q", instance.InstanceID)
+	}
+
+	base := time.Date(2026, time.September, 17, 0, 0, 0, 0, time.UTC)
+	if !base.Truncate(interval).Equal(base) || base.UnixNano()%int64(interval) == 0 {
+		t.Fatalf("test premise: %s must be a non-epoch-aligned %s truncate boundary", base, interval)
+	}
+	windowStart := base.Add(phase)
+	nextWindowStart := base.Add(interval).Add(phase)
+	epochBoundary := time.Unix(0, (windowStart.UnixNano()/int64(interval)+1)*int64(interval)).UTC()
+	if !epochBoundary.After(windowStart) || !epochBoundary.Before(nextWindowStart) {
+		t.Fatalf("test premise: epoch boundary %s not inside [%s, %s)", epochBoundary, windowStart, nextWindowStart)
+	}
+
+	before := windowStart.Add(-time.Minute)
+	inside := windowStart.Add(time.Minute)
+	afterEpochBoundary := epochBoundary.Add(time.Minute)
+
+	if service.scheduledPlanKey(instance, before, interval) == service.scheduledPlanKey(instance, inside, interval) {
+		t.Fatalf("staggered plan key did not flip across %s", windowStart)
+	}
+	if schedule.DerivedTargetRotationOffsetWithPhase(before, interval, phase, 10) == schedule.DerivedTargetRotationOffsetWithPhase(inside, interval, phase, 10) {
+		t.Fatalf("staggered rotation offset did not flip across %s", windowStart)
+	}
+	if schedule.DerivedTargetWindowStartUnixWithPhase(before, interval, phase) == schedule.DerivedTargetWindowStartUnixWithPhase(inside, interval, phase) {
+		t.Fatalf("staggered window start did not flip across %s", windowStart)
+	}
+	if a, b := service.scheduledPlanKey(instance, inside, interval), service.scheduledPlanKey(instance, afterEpochBoundary, interval); a != b {
+		t.Fatalf("staggered plan key drifted across interior epoch boundary: %q -> %q", a, b)
+	}
+	if a, b := schedule.DerivedTargetRotationOffsetWithPhase(inside, interval, phase, 10), schedule.DerivedTargetRotationOffsetWithPhase(afterEpochBoundary, interval, phase, 10); a != b {
+		t.Fatalf("staggered rotation offset drifted across interior epoch boundary: %d -> %d", a, b)
+	}
+	if a, b := schedule.DerivedTargetWindowStartUnixWithPhase(inside, interval, phase), schedule.DerivedTargetWindowStartUnixWithPhase(afterEpochBoundary, interval, phase); a != b {
+		t.Fatalf("staggered window start drifted across interior epoch boundary: %d -> %d", a, b)
 	}
 }
 

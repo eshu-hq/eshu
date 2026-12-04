@@ -3,9 +3,9 @@
 
 // Package schedule holds the coordinator's shared scheduling substrate:
 // target-class constants and ranking, derived-target skip evidence and
-// budget accounting, derived-target rotation buckets, offsets and plan keys, read
-// limits, the per-instance scan_interval parser, and small string-set and
-// version helpers.
+// budget accounting, deterministic per-instance phase staggering,
+// derived-target rotation buckets, offsets and plan keys, read limits, the
+// per-instance scan_interval parser, and small string-set and version helpers.
 //
 // The parent coordinator package and its vulnerability and
 // registry/package families call these functions to keep target ranking,

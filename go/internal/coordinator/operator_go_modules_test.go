@@ -332,7 +332,7 @@ func TestOperatorPlanKeyNeverCollidesWithScheduledKeys(t *testing.T) {
 	if !strings.HasPrefix(result.PlanKey, "go-modules-operator-") {
 		t.Fatalf("plan key = %q, want the operator prefix", result.PlanKey)
 	}
-	scheduled := "go-modules-" + scheduledPlanKey(operatorInstance(now), now, time.Hour)
+	scheduled := "go-modules-" + service.scheduledPlanKey(operatorInstance(now), now, time.Hour)
 	if result.PlanKey == scheduled {
 		t.Fatalf("operator key %q equals the scheduled key", result.PlanKey)
 	}

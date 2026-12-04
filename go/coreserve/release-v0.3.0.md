@@ -17,8 +17,9 @@ there) and changes no v0.2.0 name or signature.
   A nil logger uses `slog.Default`. The caller owns DSN parsing and pool
   sizing. The pool emits core's existing `postgres.store.error` record
   once per bounded failure on that logger, except a caller-canceled
-  request, which logs nothing; timeouts and SQLSTATE class 22 and 23
-  errors log at WARN and the rest at ERROR. `github.com/jackc/pgx/v5` is
+  request, which logs nothing. The record's level and detail are those of
+  `go/internal/storage/postgres/boundederr` at the pinned parent commit
+  (its `README.md` there). `github.com/jackc/pgx/v5` is
   a direct require because the tests drive the real pgx connector.
 - `mutation.go`: the admin mutation foundation over
   `go/internal/core/admin/mutation`. Types `AdminMutationDeps`,

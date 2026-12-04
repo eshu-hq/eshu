@@ -187,6 +187,86 @@ func TestServiceRunActiveModePassesOwnedPackageEvidenceToPackageRegistryPlanner(
 	}
 }
 
+func TestServiceRunReconcileStaggersPackageRegistryPlanKeyAndBucketInLockstep(t *testing.T) {
+	t.Parallel()
+
+	const reconcileInterval = 5 * time.Minute
+	seed := time.Date(2026, time.June, 1, 17, 0, 0, 0, time.UTC)
+	instance := testServicePackageRegistryInstance(seed)
+	instance.InstanceID = "collector-package-registry-stagger"
+	instance.Configuration = `{"scan_interval":"1h","derive_from_owned_packages":{"enabled":true,"ecosystems":["npm"],"target_limit":10}}`
+	phase := schedule.InstancePhaseOffset(instance.InstanceID, time.Hour, reconcileInterval)
+	if phase == 0 {
+		t.Fatalf("test premise: expected non-zero phase for %q", instance.InstanceID)
+	}
+	windowStart := seed.Add(phase)
+	ticks := []time.Time{
+		windowStart.Add(reconcileInterval),
+		windowStart.Add(2 * reconcileInterval),
+		windowStart.Add(time.Hour),
+	}
+	current := ticks[0]
+	planner := &fakePackageRegistryPlanner{
+		run: workflow.Run{
+			RunID:              "package_registry:collector-package-registry-stagger:schedule:placeholder",
+			TriggerKind:        workflow.TriggerKindSchedule,
+			Status:             workflow.RunStatusCollectionPending,
+			RequestedScopeSet:  "{}",
+			RequestedCollector: string(scope.CollectorPackageRegistry),
+			CreatedAt:          current,
+			UpdatedAt:          current,
+		},
+	}
+	targetReader := &rotatingOwnedPackageTargetReader{}
+	service := Service{
+		Config: Config{
+			DeploymentMode:           deploymentModeActive,
+			ClaimsEnabled:            true,
+			ReconcileInterval:        reconcileInterval,
+			ReapInterval:             time.Hour,
+			ClaimLeaseTTL:            time.Minute,
+			HeartbeatInterval:        20 * time.Second,
+			ExpiredClaimLimit:        10,
+			ExpiredClaimRequeueDelay: 5 * time.Second,
+			CollectorInstances: []workflow.DesiredCollectorInstance{{
+				InstanceID:    instance.InstanceID,
+				CollectorKind: scope.CollectorPackageRegistry,
+				Mode:          workflow.CollectorModeContinuous,
+				Enabled:       true,
+				ClaimsEnabled: true,
+				Configuration: instance.Configuration,
+			}},
+		},
+		Store:                    &fakeStore{instances: []workflow.CollectorInstance{instance}},
+		PackageRegistryPlanner:   planner,
+		OwnedPackageTargetReader: targetReader,
+		Clock:                    func() time.Time { return current },
+	}
+
+	for i, tick := range ticks {
+		current = tick
+		if err := service.runReconcile(context.Background()); err != nil {
+			t.Fatalf("tick %d runReconcile() error = %v", i, err)
+		}
+	}
+
+	wantKey0 := schedule.DerivedTargetPlanKeyWithPhase("continuous", ticks[0], time.Hour, phase, schedule.PlanningModeRotating)
+	wantBucket0 := schedule.DerivedTargetRotationBucketWithPhase(ticks[0], time.Hour, phase)
+	wantKey2 := schedule.DerivedTargetPlanKeyWithPhase("continuous", ticks[2], time.Hour, phase, schedule.PlanningModeRotating)
+	if planner.requests[0].PlanKey != wantKey0 || planner.requests[1].PlanKey != wantKey0 {
+		t.Fatalf("in-window plan keys = %q, %q; want both %q", planner.requests[0].PlanKey, planner.requests[1].PlanKey, wantKey0)
+	}
+	if targetReader.requests[0].RotationBucket != wantBucket0 || targetReader.requests[1].RotationBucket != wantBucket0 {
+		t.Fatalf("in-window buckets = %d, %d; want both %d", targetReader.requests[0].RotationBucket, targetReader.requests[1].RotationBucket, wantBucket0)
+	}
+	if planner.requests[2].PlanKey != wantKey2 || planner.requests[2].PlanKey == wantKey0 {
+		t.Fatalf("next-window plan key = %q, want %q (!= %q)", planner.requests[2].PlanKey, wantKey2, wantKey0)
+	}
+	if targetReader.requests[2].RotationBucket != wantBucket0+1 {
+		t.Fatalf("next-window bucket = %d, want %d", targetReader.requests[2].RotationBucket, wantBucket0+1)
+	}
+}
+
 func testServicePackageRegistryInstance(observedAt time.Time) workflow.CollectorInstance {
 	return workflow.CollectorInstance{
 		InstanceID:     "collector-package-registry",

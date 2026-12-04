@@ -103,7 +103,7 @@ func ownedSlotSelector(
 	instance workflow.CollectorInstance,
 	derivation vulnerability.DerivationConfiguration,
 	observedAt time.Time,
-	interval time.Duration,
+	interval, phase time.Duration,
 ) workflow.OwnedTargetSlotSelector {
 	if !derivation.Enabled || !derivation.SlotProgress || instance.Bootstrap ||
 		schedule.NormalizePlanningMode(derivation.PlanningMode) == schedule.PlanningModeSinglePass {
@@ -113,7 +113,7 @@ func ownedSlotSelector(
 		CollectorInstanceID: instance.InstanceID,
 		DerivationKind:      workflow.SlotDerivationKindVulnerability,
 		// A time, not an interval index: see OwnedTargetSlotSelector.
-		WindowStartUnix: schedule.DerivedTargetWindowStartUnix(observedAt, interval),
+		WindowStartUnix: schedule.DerivedTargetWindowStartUnixWithPhase(observedAt, interval, phase),
 	}
 }
 

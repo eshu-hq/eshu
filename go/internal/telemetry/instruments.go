@@ -1742,10 +1742,12 @@ type Instruments struct {
 	// registerAdvisoryGroupProjectionInstruments: groups reconciled by
 	// outcome, AFFECTED_BY edges created and retracted, AdvisoryGroup
 	// nodes deleted, oversized member unions, projection enqueue failures,
-	// reconcile duration, enqueue-to-completion lag, and the #11075
+	// reconcile duration, enqueue-to-completion lag, the #11075
 	// winners-watermark wait split (pre-claim lag, post-claim deferral,
 	// watermark age and gap, wait verdicts by failure class and attempt
-	// bucket). Labels are domain, a closed outcome or failure class, and
+	// bucket), and the #12030 full-sweep hold classifications
+	// (active_sweep, stalled_sweep, post_sweep_drain). Labels are domain,
+	// a closed outcome, failure class, hold_state, origin, or reason, and
 	// the closed attempt bucket only; no group, CVE, repository, or
 	// package id ever reaches a label.
 	AdvisoryGroupProjectionGroups               metric.Int64Counter
@@ -1762,6 +1764,7 @@ type Instruments struct {
 	AdvisoryGroupProjectionWatermarkGap         metric.Float64Histogram
 	AdvisoryGroupProjectionWatermarkWaits       metric.Int64Counter
 	AdvisoryGroupProjectionWatermarkMarkerLoss  metric.Int64Counter
+	AdvisoryGroupProjectionWatermarkSweepHolds  metric.Int64Counter
 	// SupplyChainRemediationDecisions counts reducer-owned advisory-only
 	// safe-upgrade decisions per supply-chain impact finding (issue #595).
 	// Labels: domain (supply_chain_impact), outcome (confidence label

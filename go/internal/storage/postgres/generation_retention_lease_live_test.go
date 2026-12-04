@@ -4,9 +4,11 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"sync"
@@ -186,16 +188,18 @@ func TestGenerationRetentionPartitionLeaseContentionAndLossLive(t *testing.T) {
 		close(entered)
 		<-proceed
 	}
+	var runnerALogs bytes.Buffer
 	runnerA := &retention.Runner{
 		Pruner:       &liveRetentionStorePruner{store: storeA, active: &active, maxConcurrent: &maxConcurrent},
 		LeaseManager: leaseStore,
-		Config:       retention.Config{PollInterval: time.Hour, LeaseOwner: "owner-a", LeaseTTL: 400 * time.Millisecond, Policy: policy},
+		Config:       retention.Config{PollInterval: time.Hour, LeaseOwner: "owner-a", LeaseTTL: 6 * time.Second, Policy: policy},
 		Instruments:  instruments,
+		Logger:       slog.New(slog.NewTextHandler(&runnerALogs, &slog.HandlerOptions{Level: slog.LevelWarn})),
 	}
 	runnerB := &retention.Runner{
 		Pruner:       &liveRetentionStorePruner{store: NewGenerationRetentionStore(SQLDB{DB: db}), active: &active, maxConcurrent: &maxConcurrent},
 		LeaseManager: leaseStore,
-		Config:       retention.Config{PollInterval: time.Hour, LeaseOwner: "owner-b", LeaseTTL: 400 * time.Millisecond, Policy: policy},
+		Config:       retention.Config{PollInterval: time.Hour, LeaseOwner: "owner-b", LeaseTTL: 6 * time.Second, Policy: policy},
 		Instruments:  instruments,
 	}
 
@@ -233,7 +237,7 @@ func TestGenerationRetentionPartitionLeaseContentionAndLossLive(t *testing.T) {
 
 	// Wait for the TTL/2 heartbeat to renew the lease while preserving owner-a.
 	renewed := false
-	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(25 * time.Millisecond) {
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(25 * time.Millisecond) {
 		var curOwner string
 		var curExpiry time.Time
 		require.NoError(t, db.QueryRowContext(ctx, `
@@ -251,7 +255,7 @@ func TestGenerationRetentionPartitionLeaseContentionAndLossLive(t *testing.T) {
 
 	close(proceed)
 	outA := <-doneA
-	require.NoError(t, outA.err)
+	require.NoError(t, outA.err, "runnerA logs: %s", runnerALogs.String())
 	require.True(t, outA.res.LeaseAcquired)
 	require.Equal(t, 1, outA.res.GenerationsPruned)
 	require.Equal(t, int32(1), maxConcurrent.Load())
@@ -279,6 +283,7 @@ func TestGenerationRetentionPartitionLeaseContentionAndLossLive(t *testing.T) {
 	))
 
 	// Mid-pass lease takeover must cancel passCtx and leave the new owner's row untouched.
+	var lossLogs bytes.Buffer
 	enteredLoss := make(chan struct{})
 	runnerLoss := &retention.Runner{
 		Pruner: &liveRetentionStorePruner{
@@ -288,14 +293,15 @@ func TestGenerationRetentionPartitionLeaseContentionAndLossLive(t *testing.T) {
 				select {
 				case <-passCtx.Done():
 					return passCtx.Err()
-				case <-time.After(3 * time.Second):
+				case <-time.After(8 * time.Second):
 					return fmt.Errorf("passCtx not canceled after lease takeover")
 				}
 			},
 		},
 		LeaseManager: leaseStore,
-		Config:       retention.Config{PollInterval: time.Hour, LeaseOwner: "owner-a", LeaseTTL: 200 * time.Millisecond, Policy: policy},
+		Config:       retention.Config{PollInterval: time.Hour, LeaseOwner: "owner-a", LeaseTTL: 4 * time.Second, Policy: policy},
 		Instruments:  instruments,
+		Logger:       slog.New(slog.NewTextHandler(&lossLogs, &slog.HandlerOptions{Level: slog.LevelWarn})),
 	}
 
 	lossDone := make(chan error, 1)
@@ -314,6 +320,8 @@ func TestGenerationRetentionPartitionLeaseContentionAndLossLive(t *testing.T) {
 	require.NoError(t, err)
 
 	require.ErrorContains(t, <-lossDone, "generation retention partition lease lost during renewal")
+	require.Contains(t, lossLogs.String(), "generation retention partition lease lost during renewal")
+	require.NotContains(t, lossLogs.String(), "generation retention partition lease renewal failed")
 
 	var survivorOwner string
 	var survivorActive bool

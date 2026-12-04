@@ -153,10 +153,11 @@ func (s Service) scheduleGoModuleDerivedScopes(
 	// bucket still plans at most one page, so a bootstrap instance rotates too.
 	bucketInstance := instance
 	bucketInstance.Bootstrap = false
-	planKey := "go-modules-" + scheduledPlanKey(bucketInstance, observedAt, interval)
+	phase := s.instanceSchedulePhase(bucketInstance, interval)
+	planKey := "go-modules-" + s.scheduledPlanKey(bucketInstance, observedAt, interval)
 	page, err := s.GoModuleRepositoryReader.ListGoModuleRepositories(ctx, scannercomponent.GoModuleRepositoryFilter{
 		RunID:          reachability.RunID(instance, planKey),
-		RotationBucket: schedule.DerivedTargetRotationBucket(observedAt, interval),
+		RotationBucket: schedule.DerivedTargetRotationBucketWithPhase(observedAt, interval, phase),
 		PageSize:       scannercomponent.GoModulePageSize,
 	})
 	if err != nil {

@@ -87,6 +87,14 @@ jobs:
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'nornicdb-ci-off') }}
         run: python3 scripts/test-verify-nornicdb-ci-off.py
 
+      - name: Run agent-doc-refs gate test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-doc-refs') }}
+        run: python3 scripts/test-verify-agent-doc-refs.py
+
+      - name: Run require-named-branch hook self-test
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-doc-refs') }}
+        run: bash scripts/dev/test-require-named-branch.sh
+
       - name: Run agent hooks test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
         run: scripts/test-agent-hooks.sh
@@ -216,3 +224,12 @@ jobs:
       - name: No live NornicDB CI leg while the owner order stands
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'nornicdb-ci-off') }}
         run: python3 scripts/verify-nornicdb-ci-off.py
+
+      - name: AGENTS.md citations resolve
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-doc-refs') }}
+        run: |
+          if [ -n "${{ github.base_ref }}" ]; then
+            python3 scripts/verify-agent-doc-refs.py --base "origin/${{ github.base_ref }}"
+          else
+            python3 scripts/verify-agent-doc-refs.py
+          fi

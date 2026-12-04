@@ -145,16 +145,80 @@ carries `failure_class` (`unavailable`, `timeout`, `canceled`, `failed`),
 `begin`, `commit`, `rollback`, `ping`, `reset_session`, `close`),
 `postgres_store.sqlstate` (empty unless the server answered), a bounded
 `postgres_store.statement_head` (the store's SQL with `$N` placeholders, never a
-value), and `postgres_store.error`, the driver's own text truncated to 1,024
-bytes. That text is operator-only: it can name the connection target, a
-relation, a constraint, or a bound value, and the HTTP response for the same
-failure carries only a fixed per-class string. A caller-canceled request logs
-nothing. A timeout logs at WARN, as does a data or integrity error a request can
-trigger (SQLSTATE class 22 or 23); everything else is ERROR. A client
-disconnect or a bad input therefore cannot raise an ERROR stream. During a
-Postgres outage every business request logs one record, because its freshness
-checkpoint runs on the writer pool before any business read; the volume is the
-request rate and is not sampled.
+value), and `postgres_store.error`, cut to at most 1,024 bytes at a UTF-8
+boundary, then marked `...(truncated)`. It is operator-only: it can name the
+connection target, a relation, or a constraint, and the HTTP response for the
+same failure carries only a fixed per-class string.
+
+What `postgres_store.error` holds depends on whether the text could carry a
+bound value (#12063). The first rule below that matches applies:
+
+- A class 22 (data exception) error, on any operation, reads `data exception
+  message withheld (SQLSTATE <code>)`, because the server can write the
+  rejected value into the message. Every server error in the failure is
+  checked, so a class 22 error from any host of a multi-host connection string
+  is withheld, and `postgres_store.sqlstate` names that code. On a multi-host
+  connect error, `failure_class` and `postgres_store.sqlstate` can therefore
+  come from different hosts. A context cancellation anywhere in the failure
+  takes precedence (and logs nothing), then a context deadline or a network
+  timeout that pgx reports anywhere in it (`timeout`). Otherwise
+  `failure_class` follows the first server error, so a server-reported timeout
+  (SQLSTATE 57014 or 55P03) makes it `timeout` only when it is that first
+  server error. `postgres_store.sqlstate` names a class 22 code when any host
+  returned one.
+  `postgres_store.statement_head` names the statement when the call has one.
+- A `connect` failure that pgx reports as a connect error keeps the driver's
+  text: the connection target and the dial, TLS, authentication, or connect
+  hook cause. A stdlib after-connect hook, which runs statements through the
+  pgx connection, does not produce a connect error. A class 22 server error
+  from it is withheld by the first rule, another server error from it falls to
+  the next rule, and a failure the server did not report, such as an encode
+  failure, falls to the last rule.
+- Any other server error keeps the server's
+  `<severity>: <message> (SQLSTATE <code>)`.
+- Any other failure reads `driver error text withheld; types=<Go error types>`,
+  because pgx writes the argument into an encode failure. A `; cause=` suffix
+  names the network operation and peer address, the system call error,
+  `i/o timeout`, `context deadline exceeded`, `unexpected EOF`, `EOF`,
+  `conn closed`, or `driver: bad connection` when one applies.
+
+A server message outside class 22 can still echo a value, for example from a
+`RAISE` in a function.
+
+A caller-canceled request logs nothing. These log at WARN: a timeout, a data or
+integrity error (SQLSTATE class 22 or 23) on an operation other than `connect`,
+and a `prepare`, `query`, `exec`, or `rows` failure with `failure_class=failed`
+that the server did not report, such as an argument pgx cannot encode, unless
+it wraps `pgconn.ErrConnClosed`. Everything else is ERROR. Outside `connect`, a
+bad value or an argument pgx cannot encode therefore logs at WARN. A statement
+that times out logs at WARN, and a client disconnect logs nothing. Other server
+errors a request can provoke still log at ERROR, as before, for example a
+`RAISE` in a function (SQLSTATE P0001), a deadlock (40P01), or a serialization
+failure (40001).
+
+A class 22 or 23 error on `connect` moved from WARN to ERROR (#12063) unless
+`failure_class=timeout`: a failed connect means the pool could not open a
+connection, which an operator has to see. A class 22 there can mean a connection
+string or startup setting is wrong, such as `statement_timeout=abc` (SQLSTATE
+22023); its message is still withheld. A connection lost mid-statement
+(`failure_class=unavailable`) stays at ERROR, as does a failed dial that is not
+a timeout, such as a refused connection. A dial that times out is
+`failure_class=timeout` and logs at WARN.
+
+A `failed` or `unavailable` failure with no SQLSTATE that wraps
+`pgconn.ErrConnClosed` (`cause=conn closed`) logs at ERROR, as pgx's
+closed-connection errors do. pgx's lock error for a call on a connection it
+already closed is safe to retry, so it is `unavailable`. A bare
+`pgconn.ErrConnClosed` is `failed`, and so is pgx v5.13.0's error for a
+connection that closed after the statement was sent, which pgx marks not safe
+to retry. The classification is unchanged, so each keeps the `failure_class` it
+had before. A `database/sql` call on a connection the pgx stdlib driver already
+sees as closed usually returns `driver.ErrBadConn`, which passes through
+unbounded and logs no record.
+
+During a Postgres outage every business request logs one record, because its
+freshness checkpoint runs on the writer pool before any business read; the
+volume is the request rate and is not sampled.
 
 `auth.identity_store.unavailable` is a record for a credential the API could not
 evaluate because the identity store was unreachable, including a refusal for
@@ -166,7 +230,7 @@ refused for a replaced primary (a promotion or a restore), which does not clear
 until the process restarts, or for a different cluster, which is refused on each
 dial without latching. It never carries the credential, a
 subject, or driver text. When the failure came through the bounded pool, the
-`postgres.store.error` record for the same call carries the driver detail; a
+`postgres.store.error` record for the same call carries the failure detail; a
 bare deadline or a `database/sql` connection sentinel has no paired record.
 Count the same events with `eshu_dp_auth_identity_store_unavailable_total`.
 

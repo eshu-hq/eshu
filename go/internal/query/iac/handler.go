@@ -5,20 +5,27 @@ package iac
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"net/http"
 	"sort"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
+	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/eshu-hq/eshu/go/internal/iacreachability"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 const (
-	DeadCapability   = "iac_quality.dead_iac"
+	DeadCapability = "iac_quality.dead_iac"
+	// deadFileLimit caps how many files the dead-IaC content fallback lists
+	// per repository (all files, in relative_path order, before the IaC
+	// relevance filter). Files past it are dropped without an error or a
+	// response flag, so a larger repository is analyzed on a partial file set
+	// (see #12052). The content budget, unlike this cap, never
+	// truncates.
 	deadFileLimit    = 10000
 	deadDefaultLimit = 100
 	deadMaxLimit     = 500
@@ -149,13 +156,18 @@ func (h *Handler) handleDeadIaC(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req deadIaCRequest
-	if err := querycontract.ReadJSON(r, &req); err != nil {
+	if err := readDeadIaCRequest(w, r, &req); err != nil {
+		markDeadIaCBodyRejection(span, err)
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	repoIDs := normalizeDeadIaCRepoScope(req)
 	if len(repoIDs) == 0 {
 		querycontract.WriteError(w, http.StatusBadRequest, "repo_id or repo_ids is required")
+		return
+	}
+	if len(repoIDs) > deadIaCMaxRepoIDs {
+		writeDeadIaCRepoScopeRejection(w, span, len(repoIDs))
 		return
 	}
 	repoIDs, err := h.resolveRepositoryScope(r.Context(), repoIDs)
@@ -216,8 +228,13 @@ func (h *Handler) handleDeadIaC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	filesByRepo, err := loadIaCDeadFiles(r.Context(), h.Content, repoIDs)
+	filesByRepo, contentBytes, err := loadIaCDeadFiles(r.Context(), h.Content, repoIDs)
+	span.SetAttributes(attribute.Int64(deadIaCContentBytesAttr, contentBytes))
 	if err != nil {
+		if errors.Is(err, errDeadIaCContentBudgetExceeded) {
+			writeDeadIaCContentBudgetRejection(w, span, err)
+			return
+		}
 		writeIaCReadFailure(w, r, err, DeadCapability, deadIaCFilesFailedMessage)
 		return
 	}
@@ -425,45 +442,6 @@ func normalizeDeadIaCFamilies(raw []string) []string {
 	}
 	sort.Strings(families)
 	return families
-}
-
-func loadIaCDeadFiles(ctx context.Context, content querycontract.ContentStore, repoIDs []string) (map[string][]iacreachability.File, error) {
-	filesByRepo := make(map[string][]iacreachability.File, len(repoIDs))
-	for _, repoID := range repoIDs {
-		files, err := content.ListRepoFiles(ctx, repoID, deadFileLimit)
-		if err != nil {
-			return nil, fmt.Errorf("list IaC files for %q: %w", repoID, err)
-		}
-		for i, file := range files {
-			if strings.TrimSpace(file.Content) != "" || !iacreachability.RelevantFile(file.RelativePath) {
-				continue
-			}
-			loaded, err := content.GetFileContent(ctx, repoID, file.RelativePath)
-			if err != nil {
-				return nil, fmt.Errorf("get IaC file %q from %q: %w", file.RelativePath, repoID, err)
-			}
-			if loaded != nil {
-				files[i] = *loaded
-			}
-		}
-		filesByRepo[repoID] = queryFilesToIaCFiles(files)
-	}
-	return filesByRepo, nil
-}
-
-func queryFilesToIaCFiles(files []querycontract.FileContent) []iacreachability.File {
-	result := make([]iacreachability.File, 0, len(files))
-	for _, file := range files {
-		if !iacreachability.RelevantFile(file.RelativePath) {
-			continue
-		}
-		result = append(result, iacreachability.File{
-			RepoID:       file.RepoID,
-			RelativePath: file.RelativePath,
-			Content:      file.Content,
-		})
-	}
-	return result
 }
 
 func analyzeDeadIaC(

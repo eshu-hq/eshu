@@ -50,8 +50,9 @@
    `slog.Default`, and the driver error stays behind `Unwrap`. The caller
    owns DSN parsing and pool sizing; this package opens no pool. Each
    bounded failure emits one `postgres.store.error` record on the
-   caller's logger, except a caller-canceled request, which logs nothing;
-   timeouts and SQLSTATE class 22 and 23 log at WARN, the rest at ERROR.
+   caller's logger, except a caller-canceled request, which logs nothing.
+   Its level and detail follow `internal/storage/postgres/boundederr` at
+   the pinned parent commit; do not restate them here.
 9. `mutation.go` (v0.3.0, widened in v0.4.0) — the admin mutation
    surface over `internal/core/admin/mutation`: `AdminMutationDeps`,
    `AdminMutationGrant`, `AdminMutationPrivilege` (five constants; v0.4.0
@@ -178,9 +179,10 @@
 - **Observability** — this package defines no metric, span, or log of its
   own. A pool opened over `NewBoundedConnector` emits core's existing
   `postgres.store.error` record once per bounded failure on the caller's
-  logger, except a caller-canceled request, which logs nothing. Timeouts
-  and SQLSTATE class 22 and 23 log at WARN, the rest at ERROR. That record
-  keeps the driver detail the client text drops. Core's existing admin
+  logger, except a caller-canceled request, which logs nothing. Its level
+  and detail are those of `internal/storage/postgres/boundederr` at the
+  pinned parent commit; read its `README.md` there rather than restating
+  them, so a re-pin cannot leave this file stale. Core's existing admin
   mutation counters (`eshu_dp_workflow_unclaimed_retired_total`,
   `eshu_dp_collector_terminal_failure_acknowledgements_total`,
   `eshu_dp_reducer_requeue_total`,
