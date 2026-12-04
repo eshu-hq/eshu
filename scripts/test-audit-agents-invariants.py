@@ -191,12 +191,19 @@ def exemption_cases(root: str, rev: str) -> None:
           any(t == "go/internal/store/beta" and d == classify.GOTEST for t, d, _ in got), str(got))
 
 
-def exception_cases(root: str, rev: str) -> None:
+def exception_cases(root: str, first: str) -> None:
+    """An exception needs evidence from before the corpus revision.
+
+    The fixture's corpus revision is a later commit than its first, so an
+    import committed in between is history the removed rules were written over.
+    """
     block = corpus.block_id(BAN_SIBLING)
     write(root, "go/internal/store/alpha/a.go", 'package alpha\n\nimport _ "go/internal/store/beta"\n')
     git(root, "add", "go/internal/store/alpha/a.go")
     git(root, "commit", "-qm", "import beta")
     sha = git(root, "rev-parse", "HEAD")
+    git(root, "commit", "-q", "--allow-empty", "-m", "corpus revision")
+    rev = git(root, "rev-parse", "HEAD")
     broken = dict(GRAPH, **{"go/internal/store/alpha": {"imports": ["go/internal/store/beta"]}})
     write(root, "graph.json", json.dumps(broken))
 
@@ -218,8 +225,18 @@ def exception_cases(root: str, rev: str) -> None:
           [(r[6], r[8]) for r in got] == [("excepted", classify.GOTEST)], str(got))
     grant(evidence=f"{rev}:go/internal/store/alpha/AGENTS.md")
     expect("evidence must hold the import", 1, "does not hold the import")
-    grant(evidence=f"{rev}:go/internal/store/alpha/a.go")
+    grant(evidence=f"{first}:go/internal/store/alpha/a.go")
     expect("evidence must exist at its commit", 1, "does not hold the import")
+    grant(evidence=f"{'0' * 40}:go/internal/store/alpha/a.go")
+    expect("evidence must name a commit", 1, "not an ancestor")
+    grant(evidence="--all:go/internal/store/alpha/a.go")
+    expect("evidence must name a commit id", 1, "not an ancestor")
+    write(root, "go/internal/store/alpha/zz_probe.go", 'package alpha\n\nimport _ "go/internal/store/beta"\n')
+    git(root, "add", "go/internal/store/alpha/zz_probe.go")
+    git(root, "commit", "-qm", "a later import")
+    later = git(root, "rev-parse", "HEAD")
+    grant(basis="later", evidence=f"{later}:go/internal/store/alpha/zz_probe.go")
+    expect("evidence committed after the corpus revision fails", 1, "not an ancestor")
     grant(basis="stale")
     expect("a basis outside the four fails", 1, "basis")
     grant(basis="drift")

@@ -62,7 +62,7 @@ def run(args: argparse.Namespace) -> int:
     grants, problems = exceptions.read(root)
     matched: set[tuple[str, str, str, str]] = set()
     imports = ledger.import_rows(blocks, notes, head, rules, tuple(grants), matched)
-    problems += exceptions.check(root, grants, matched, head)
+    problems += exceptions.check(root, grants, matched, head, args.rev)
     tier = shared.load(args.shared_tier) if args.shared_tier else (shared.REDUCER, shared.MEMBERS)
     problems += shared.check(root, args.rev, head, *tier)
     cluster_notes = ledger.read_notes([os.path.join(root, ledger.CLUSTER_NOTES)])

@@ -5,6 +5,9 @@
 One line per (block id, importing package, imported package, scope, basis,
 evidence "sha:file", issue). The ban stays enforced for every other pair. A new
 line needs a new arbiter ruling, cited in its pull request.
+
+The evidence commit must be an ancestor of the corpus revision: the list is
+frozen at the removal, so an import committed later cannot excuse itself.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ SCOPES = ("prod", "test", "xtest")
 # no recorded decision, so it names an issue.
 BASES = ("birth", "split", "later", "drift")
 _ISSUE_RE = re.compile(r"#\d+")
+_SHA_RE = re.compile(r"[0-9a-f]{7,40}")
 
 
 class Grant(NamedTuple):
@@ -85,17 +89,40 @@ def _problem(grant: Grant) -> str:
 
 
 def check(root: str, grants: list[Grant], used: set[tuple[str, str, str, str]],
-          graph: graphlib.Graph) -> list[str]:
-    """Returns one message per grant that matches nothing or lacks evidence."""
+          graph: graphlib.Graph, revision: str) -> list[str]:
+    """Returns one message per grant that matches nothing or lacks evidence.
+
+    Evidence must hold the import and come from a commit that is an ancestor
+    of revision, the corpus commit.
+    """
     errors = []
+    ancestors: dict[str, bool] = {}
     for grant in grants:
         where = f"exception {grant.block} {grant.importer} -> {grant.imported} [{grant.scope}]"
         if grant.key not in used:
             errors.append(f"{where}: matches no import; remove it")
         sha, _, path = grant.evidence.partition(":")
+        if sha not in ancestors:
+            ancestors[sha] = _is_ancestor(root, sha, revision)
+        if not ancestors[sha]:
+            errors.append(f"{where}: evidence commit {sha} is not an ancestor of the corpus revision {revision}")
         needle = f'"{graph.import_path(grant.imported)}"'
         shown = subprocess.run(["git", "show", f"{sha}:{path}"], cwd=root, capture_output=True, check=False)
         if os.path.dirname(path) != grant.importer or shown.returncode != 0 \
                 or needle not in shown.stdout.decode("utf-8", "replace"):
             errors.append(f"{where}: {grant.evidence} does not hold the import {needle} in the importer")
     return errors
+
+
+def _is_ancestor(root: str, sha: str, revision: str) -> bool:
+    """Reports whether sha names a commit reachable from revision.
+
+    rev-list prints the commits reachable from sha but not from revision; it
+    prints nothing exactly when sha is revision or one of its ancestors. A
+    name that is not a commit id fails closed.
+    """
+    if not _SHA_RE.fullmatch(sha):
+        return False
+    listed = subprocess.run(["git", "rev-list", "-n", "1", f"{sha}^{{commit}}", "--not", revision, "--"],
+                            cwd=root, capture_output=True, check=False)
+    return listed.returncode == 0 and not listed.stdout.strip()
