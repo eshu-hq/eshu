@@ -1,0 +1,24 @@
+go/internal/storage/postgres/projector_queue_zombie_heal.go
+  s_5717a5ad6e40bf::t_94a33b5ac288cc 206-207
+  s_5717a5ad6e40bf::t_247d10c853edca 234-238
+go/internal/storage/postgres/projector_queue_zombie_heal_test.go
+  s_5717a5ad6e40bf::t_dadc423fd8df75 15
+  s_5717a5ad6e40bf::t_101d7252210c04 114-135
+  s_5717a5ad6e40bf::t_88885107b9c391 154-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1c1318f34e9b1adfaef1330a5cd52cbcbe12d408",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
