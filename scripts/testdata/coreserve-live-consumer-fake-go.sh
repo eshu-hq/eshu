@@ -33,12 +33,29 @@ emit_stream() {
     fi
     action=pass
     [[ "${mode}" == skip && "${name}" == "${first}" ]] && action=skip
-    if [[ "${mode}" == fail && "${name}" == "${first}" ]]; then
+    if [[ "${mode}" == fail_buried && "${name}" == "${first}" ]]; then
+      printf '{"Action":"output","Test":"%s","Output":"    fake_test.go:92: FAILURE-MARKER %s\\n"}\n' "${name}" "${name}"
+    fi
+    if [[ "${mode}" == unfinished && "${name}" == "${first}" ]]; then
+      # A panic or test timeout: the test never reaches a terminal event.
+      printf '{"Action":"output","Test":"%s","Output":"panic: PANIC-MARKER\\n"}\n' "${name}"
+      status=1
+      continue
+    fi
+    if [[ ( "${mode}" == fail || "${mode}" == fail_buried ) && "${name}" == "${first}" ]]; then
       action=fail
       status=1
     fi
     printf '{"Action":"%s","Test":"%s"}\n' "${action}" "${name}"
   done
+  if [[ "${mode}" == fail_buried ]]; then
+    # A chatty passing test after the failure pushes it out of any tail.
+    printf '{"Action":"run","Test":"TestTrailingNoise"}\n'
+    for _ in $(seq 1 40); do
+      printf '{"Action":"output","Test":"TestTrailingNoise","Output":"PASS-NOISE\\n"}\n'
+    done
+    printf '{"Action":"pass","Test":"TestTrailingNoise"}\n'
+  fi
   if [[ "${mode}" == duplicate ]]; then
     printf '{"Action":"pass","Test":"%s"}\n' "${first}"
   fi

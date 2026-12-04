@@ -9,7 +9,9 @@ files, so a new DSN-gated live test joins the gate by its name alone. The
 scan is recursive and fails closed on a Live test in a subdirectory, because
 the runner only executes the top-level package. A run passes only when each
 expected test has exactly one pass event, no test or subtest anywhere in the
-package skipped or failed, and the package itself passed.
+package skipped or failed, and the package itself passed. When a run fails,
+``failure-output`` replays the failed and unfinished tests' own output (and
+the package's), never the passing tests'.
 """
 
 import json
@@ -145,6 +147,75 @@ def verify_events(events_path: pathlib.Path, package_dir: pathlib.Path, lane: st
     return 0
 
 
+# Bounds on the failure replay, so one chatty failing test cannot flood the
+# CI log: the first lines are kept, each cut to the width.
+_FAILURE_LINE_LIMIT = 400
+_FAILURE_LINE_WIDTH = 500
+
+
+def failure_output(events_path: pathlib.Path) -> int:
+    """Prints the output of every failed or unfinished test in a stream.
+
+    A failed test is one with a ``fail`` event, subtests included; an
+    unfinished test started and never reached a terminal event (a panic or
+    the test timeout). The package's own output follows, since a build
+    failure or a panic lands there. Passing tests' output is never printed.
+    Malformed lines are counted and skipped so a broken stream still shows
+    what it can.
+
+    Args:
+        events_path: The test2json event stream of the package run.
+
+    Returns:
+        0 after printing, 1 when the stream cannot be read.
+    """
+    outputs: dict[str, list[str]] = {}
+    started: list[str] = []
+    finished: set[str] = set()
+    failed: list[str] = []
+    malformed = 0
+    try:
+        with events_path.open(encoding="utf-8") as stream:
+            for line in stream:
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    malformed += 1
+                    continue
+                if not isinstance(event, dict):
+                    malformed += 1
+                    continue
+                action = event.get("Action")
+                test = event.get("Test") or ""
+                if action == "run" and test and test not in started:
+                    started.append(test)
+                elif action == "output":
+                    outputs.setdefault(test, []).append(str(event.get("Output", "")))
+                elif action in _TERMINAL and test:
+                    finished.add(test)
+                    if action == "fail" and test not in failed:
+                        failed.append(test)
+    except OSError as error:
+        print(f"live events unreadable: {error}", file=sys.stderr)
+        return 1
+    sections = [(f"failed test {name}", name) for name in failed]
+    sections.extend((f"unfinished test {name}", name) for name in started if name not in finished)
+    sections.append(("package output", ""))
+    lines: list[str] = []
+    for title, name in sections:
+        body = "".join(outputs.get(name, [])).splitlines()
+        if body:
+            lines.append(f"=== {title}")
+            lines.extend(text[:_FAILURE_LINE_WIDTH] for text in body)
+    if malformed:
+        lines.append(f"=== {malformed} malformed event lines skipped")
+    for text in lines[:_FAILURE_LINE_LIMIT]:
+        print(text)
+    if len(lines) > _FAILURE_LINE_LIMIT:
+        print(f"=== {len(lines) - _FAILURE_LINE_LIMIT} more lines withheld; the full stream is the go test -json events")
+    return 0
+
+
 def main() -> int:
     """Exposes the inventory and event checks to the shell runner."""
     args = sys.argv[1:]
@@ -157,9 +228,12 @@ def main() -> int:
     if args[:1] == ["verify-events"] and len(args) in (3, 4) and (len(args) == 3 or args[3] in LANES):
         lane = args[3] if len(args) == 4 else "coreserve"
         return verify_events(pathlib.Path(args[1]), pathlib.Path(args[2]), lane)
+    if args[:1] == ["failure-output"] and len(args) == 2:
+        return failure_output(pathlib.Path(args[1]))
     print(
         "usage: coreserve_live_consumer.py expected PACKAGE_DIR [LANE] "
-        "| verify-events JSONL PACKAGE_DIR [LANE]; LANE is one of " + ", ".join(sorted(LANES)),
+        "| verify-events JSONL PACKAGE_DIR [LANE] | failure-output JSONL; "
+        "LANE is one of " + ", ".join(sorted(LANES)),
         file=sys.stderr,
     )
     return 2
