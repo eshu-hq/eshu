@@ -92,8 +92,9 @@ func TestAWSServiceWriteSide(t *testing.T) {
 	repo := &repository{packages: map[string]*goPackage{
 		"go/internal/collector/awscloud/service/good": {prod: map[string]string{"go/internal/facts": "a.go:1"}},
 		"go/internal/collector/awscloud/service/bad": {
-			prod: map[string]string{"go/internal/storage/postgres": "b.go:3", "go/internal/graph": "b.go:4"},
-			test: map[string]string{"go/internal/reducer": "b_test.go:3"},
+			prod:  map[string]string{"go/internal/storage/postgres": "b.go:3", "go/internal/graph": "b.go:4"},
+			test:  map[string]string{"go/internal/reducer": "b_test.go:3"},
+			xtest: map[string]string{"go/internal/projector": "b_x_test.go:3"},
 		},
 		"go/internal/other": {prod: map[string]string{"go/internal/reducer": "c.go:1"}},
 	}}
@@ -102,6 +103,7 @@ func TestAWSServiceWriteSide(t *testing.T) {
 		"b.go:3 imports go/internal/storage/postgres",
 		"b.go:4 imports go/internal/graph",
 		"b_test.go:3 imports go/internal/reducer",
+		"b_x_test.go:3 imports go/internal/projector",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("findings = %q, want %q", got, want)

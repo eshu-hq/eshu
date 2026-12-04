@@ -56,6 +56,44 @@ func TestAgentsInvariantsLedgerGateIsPathSelected(t *testing.T) {
 	}
 }
 
+// The planner's two other modes bound the promise above: a truncated file
+// listing selects every gate, so check mode can run on a large unrelated pull
+// request, and a smoke plan keeps only fast tiers, so it never runs check mode.
+func TestAgentsInvariantsLedgerGateInOtherPlanModes(t *testing.T) {
+	t.Parallel()
+	reg, err := cigates.Load("../../../specs/ci-gates.v1.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := map[string][]string{"test.yml": {"verify-contracts"}}
+	// A smoke plan must know the job of every fast gate it matches.
+	owned := map[string][]string{}
+	for _, gate := range reg.Gates {
+		if job := gate.CI.Job; job != "" && !slices.Contains(owned[gate.CI.Workflow], job) {
+			owned[gate.CI.Workflow] = append(owned[gate.CI.Workflow], job)
+		}
+	}
+	var defs []cigates.PRWorkflowDefinition
+	for file, names := range owned {
+		defs = append(defs, cigates.PRWorkflowDefinition{File: file, Jobs: names})
+	}
+	for _, tt := range []struct {
+		name, path, mode string
+		truncated, want  bool
+	}{
+		{name: "truncated listing", path: "go/internal/query/handler.go", mode: "full", truncated: true, want: true},
+		{name: "smoke", path: "specs/agents-invariant-audit/ledger.tsv", mode: "smoke"},
+	} {
+		ids, err := cigates.SelectPRGateIDs(reg, defs, []string{tt.path}, tt.truncated, tt.mode, jobs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.Contains(ids, ledgerGate); got != tt.want {
+			t.Errorf("%s selects %s = %v, want %v", tt.name, ledgerGate, got, tt.want)
+		}
+	}
+}
+
 func TestAgentsInvariantsLedgerStepRunsOnlyOnPullRequests(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../../.github/actions/ci-verify-contracts/action.yml")
