@@ -359,7 +359,7 @@ VALUES ('f-unidx-plain', 'git-repository-scope:repo-unindexed-plain', 'gen-unind
 	if cfgHits != 12 || cfgUnindexed != 1 || bearConservative != 2 {
 		t.Fatalf("telemetry generator_config index_hit=%d conservative_unindexed=%d bearing conservative_unindexed=%d, want 12, 1, 2", cfgHits, cfgUnindexed, bearConservative)
 	}
-	if gotLog := cfgLogs.String(); !strings.Contains(gotLog, "level=WARN") || !strings.Contains(gotLog, "argocd_manifest_scope_index_generator_config_unindexed") || !strings.Contains(gotLog, "unindexed_count=1") || !strings.Contains(gotLog, "indexed_count=12") {
+	if gotLog := cfgLogs.String(); !strings.Contains(gotLog, "level=WARN") || !strings.Contains(gotLog, "argocd_manifest_scope_index_generator_config_unindexed") || !strings.Contains(gotLog, "unindexed_count=1") || !strings.Contains(gotLog, "indexed_candidate_count=12") {
 		t.Fatalf("expected unindexed generator_config WARN log, got:\n%s", gotLog)
 	}
 

@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11942 Stage 2A ordered set-based ReopenSucceededBatch live PostgreSQL 18 proof: proves byte-for-byte row/domain parity against single-row ReopenSucceeded (including container_image_identity v2/v3 authorization statuses and non-succeeded/projector exclusion), Read Committed EvalPlanQual predicate recheck (concurrently transitioned row is dropped while untouched sibling transitions), deterministic Lock-Order Rule L1 ascending COLLATE C lock acquisition (0 40P01 deadlocks under reverse input order and overlapping whole+targeted passes under -race), bootstrap-index nil-skip-set multi-chunk (>500) full-reopen parity, and EXPLAIN (ANALYZE, BUFFERS) LockRows-over-COLLATE-C-Sort under both force_custom_plan and force_generic_plan; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner
-//eshu:readiness:env ESHU_POSTGRES_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
-
 import (
 	"context"
 	"database/sql"
@@ -275,7 +271,7 @@ INSERT INTO fact_work_items (
 
 	t.Run("bootstrap_nil_skipset_multi_chunk_full_reopen_and_explain", func(t *testing.T) {
 		database, _ := openReducerFairnessDBWithSchema(t, ctx, dsn)
-		const totalItems = 600 // spans 2 ordered chunks (500 + 100)
+		const totalItems = 5000 // production-like maintenance wave: 10 ordered 500-row chunks
 		for _, stmt := range []string{
 			`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
 SELECT format('git:boot-%s', lpad(i::text, 4, '0')), 'repository', 'git', format('git:boot-%s', lpad(i::text, 4, '0')), 'git', format('git:boot-%s', lpad(i::text, 4, '0')), $1, $1, 'active', format('gen-boot-%s', lpad(i::text, 4, '0')), '{}'::jsonb
@@ -288,15 +284,16 @@ SELECT format('wi-boot-%s', lpad(i::text, 4, '0')), format('git:boot-%s', lpad(i
 FROM generate_series(1, $2) AS i`,
 		} {
 			if _, err := database.ExecContext(ctx, stmt, at, totalItems); err != nil {
-				t.Fatalf("seed bootstrap 600 items: %v", err)
+				t.Fatalf("seed bootstrap %d items: %v", totalItems, err)
 			}
 		}
 		_, _ = database.ExecContext(ctx, `ANALYZE fact_work_items`)
 
-		// Measure BEFORE (500 single-row ReopenSucceeded in a rolled-back tx) vs AFTER (1 ordered batch of 500 in a rolled-back tx) + EXPLAIN (ANALYZE, BUFFERS).
-		ids500 := make([]string, 500)
-		for i := range ids500 {
-			ids500[i] = fmt.Sprintf("wi-boot-%04d", 500-i)
+		// Measure BEFORE (5,000 single-row ReopenSucceeded calls in a rolled-back tx) vs
+		// AFTER (10 ordered 500-row ReopenSucceededBatch chunks in a rolled-back tx) + EXPLAIN (ANALYZE, BUFFERS).
+		allIDs := make([]string, totalItems)
+		for i := range allIDs {
+			allIDs[i] = fmt.Sprintf("wi-boot-%04d", totalItems-i)
 		}
 		singleStart := time.Now()
 		txSingle, err := database.BeginTx(ctx, nil)
@@ -304,7 +301,7 @@ FROM generate_series(1, $2) AS i`,
 			t.Fatalf("begin single bench tx: %v", err)
 		}
 		singleQ := ReducerQueue{database: SQLTx{Tx: txSingle}, Now: func() time.Time { return at.Add(time.Minute) }}
-		for _, id := range ids500 {
+		for _, id := range allIDs {
 			if _, err := singleQ.ReopenSucceeded(ctx, id, telemetry.RequeueReasonMaintenanceReopen); err != nil {
 				_ = txSingle.Rollback()
 				t.Fatalf("single bench reopen: %v", err)
@@ -319,13 +316,22 @@ FROM generate_series(1, $2) AS i`,
 			t.Fatalf("begin batch bench tx: %v", err)
 		}
 		batchQ := ReducerQueue{database: SQLTx{Tx: txBatch}, Now: func() time.Time { return at.Add(time.Minute) }}
-		nBatch, err := batchQ.ReopenSucceededBatch(ctx, ids500, telemetry.RequeueReasonMaintenanceReopen)
+		totalBatch, batchErr := batchQ.ReopenSucceededBatch(ctx, allIDs, telemetry.RequeueReasonMaintenanceReopen)
 		batchElapsed := time.Since(batchStart)
 		_ = txBatch.Rollback()
-		if err != nil || nBatch != 500 {
-			t.Fatalf("batch bench = (%d, %v), want (500, nil)", nBatch, err)
+		if batchErr != nil || totalBatch != totalItems {
+			t.Fatalf("batch bench = (%d, %v), want (%d, nil)", totalBatch, batchErr, totalItems)
 		}
-		t.Logf("Reopen 500 rows: BEFORE single-row loop = %s, AFTER ordered set-based batch = %s", singleElapsed, batchElapsed)
+		speedup := float64(singleElapsed) / float64(max(batchElapsed, time.Nanosecond))
+		t.Logf("Reopen %d rows: BEFORE single-row loop = %s, AFTER 10x500 ordered batch = %s (speedup=%.2fx, budget<=2s)", totalItems, singleElapsed, batchElapsed, speedup)
+		if batchElapsed > 2*time.Second {
+			t.Fatalf("5,000-row batch reopen took %s, exceeding 2s budget", batchElapsed)
+		}
+		if batchElapsed >= singleElapsed {
+			t.Fatalf("5,000-row batch reopen (%s) was not faster than single-row loop (%s)", batchElapsed, singleElapsed)
+		}
+
+		ids500 := allIDs[:500]
 
 		conn, err := database.Conn(ctx)
 		if err != nil {

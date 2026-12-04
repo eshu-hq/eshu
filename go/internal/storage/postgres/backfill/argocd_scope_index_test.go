@@ -399,7 +399,7 @@ func TestLoadArgoCDGeneratorConfigFactsEmitsHonestCoverageAndWarnsOnUnindexed(t 
 			t.Fatalf("generator_config probe duration count = %d, want 1", dur)
 		}
 		gotLog := logs.String()
-		for _, want := range []string{"level=WARN", "argocd_manifest_scope_index_generator_config_unindexed", "unindexed_count=1", "indexed_count=2", "config_repo_count=3"} {
+		for _, want := range []string{"level=WARN", "argocd_manifest_scope_index_generator_config_unindexed", "unindexed_count=1", "indexed_candidate_count=2", "config_repo_count=3"} {
 			if !strings.Contains(gotLog, want) {
 				t.Fatalf("expected WARN log containing %q, got:\n%s", want, gotLog)
 			}

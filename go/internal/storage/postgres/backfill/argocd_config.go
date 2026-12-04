@@ -337,7 +337,7 @@ func loadArgoCDGeneratorConfigFactsPaged(
 							ctx,
 							"argocd_manifest_scope_index_generator_config_unindexed",
 							"unindexed_count", unindexed,
-							"indexed_count", hits,
+							"indexed_candidate_count", hits,
 							"config_repo_count", len(configRepoIDs),
 						)
 					}

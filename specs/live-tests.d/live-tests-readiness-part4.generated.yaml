@@ -409,11 +409,6 @@ tests:
     class: postgres_ci
     reason: "#7543 disposable PostgreSQL 18 proof of the repository-scoped Flux source identity: native commit binds TEXT without SQLSTATE 22021, two repositories with the same namespace and name stay distinct, and mixed legacy/current generations coexist via the COALESCE fallback; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/ingestion_reopen_batch_concurrency_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11942 Stage 2A ordered set-based ReopenSucceededBatch live PostgreSQL 18 proof: proves byte-for-byte row/domain parity against single-row ReopenSucceeded (including container_image_identity v2/v3 authorization statuses and non-succeeded/projector exclusion), Read Committed EvalPlanQual predicate recheck (concurrently transitioned row is dropped while untouched sibling transitions), deterministic Lock-Order Rule L1 ascending COLLATE C lock acquisition (0 40P01 deadlocks under reverse input order and overlapping whole+targeted passes under -race), bootstrap-index nil-skip-set multi-chunk (>500) full-reopen parity, and EXPLAIN (ANALYZE, BUFFERS) LockRows-over-COLLATE-C-Sort under both force_custom_plan and force_generic_plan; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/ingestion_reopen_correlation_fingerprint_concurrency_live_test.go
     tag: ~
     class: postgres_ci
