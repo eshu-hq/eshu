@@ -40,7 +40,7 @@ An **Odù** is one of its scenarios: a set of recorded facts whose expected
 results are derived from the inputs rather than written by hand. See
 [the Ifá conformance platform](../concepts/ifa-conformance-platform.md).
 
-### Hygiene: Is the change well-formed? (46 gates)
+### Hygiene: Is the change well-formed? (47 gates)
 
 - `go-fmt` (blocking): Checks Go source is formatted with gofumpt so diffs stay consistent.
 - `go-lint` (blocking): Runs golangci-lint across the Go module to catch style and correctness issues.
@@ -88,6 +88,7 @@ results are derived from the inputs rather than written by hand. See
 - `nornicdb-ci-off` (blocking): Fails when a live CI job starts NornicDB, directly or via a script or composite action, or a disabled job keeps a blocking registry row (owner order, #7331).
 - `no-ephemeral-docs` (blocking): Blocks new ephemeral docs, stray go/ proof or prep files, internal SQL packets, and PR evidence markers or PR-log H2 headings in go/ and docs/public/.
 - `codex-goal-continuation` (blocking): Exercises Codex Stop-hook error continuation and per-session goal progress handling.
+- `agent-doc-refs` (blocking): Fails when a tracked AGENTS.md cites a repo path or a Go test name that does not exist; findings that predate the gate sit in a derived burn-down ledger.
 
 ### Unit: Does the code do what its tests say? (6 gates)
 
@@ -317,6 +318,8 @@ results are derived from the inputs rather than written by hand. See
 | `ghcr-buildcache-prune-run` | GHCR build cache prune (daily) | hygiene | ci-heavy | false | — (CI-only: scheduled delete against the live GHCR package with packages: write; the blocking ghcr-buildcache-prune row runs its hermetic self-test) | ghcr-buildcache-prune.yml / GHCR build cache prune | 2 path(s): .github/workflows/ghcr-buildcache-prune.yml, scripts/ci/prune-ghcr-buildcache.sh |
 | `gha-codeql-cache-prune-run` | GHA CodeQL cache prune (daily) | hygiene | ci-heavy | false | — (CI-only: scheduled delete against the live Actions cache API with actions: write; scripts/ci/test-prune-gha-codeql-caches.sh and scripts/ci/test-prune-gha-go-caches.sh exercise the selection and fail-closed contracts hermetically) | gha-codeql-cache-prune.yml / GHA CodeQL cache prune | 5 path(s): .github/workflows/gha-codeql-cache-prune.yml, scripts/ci/prune-gha-codeql-caches.sh, scripts/ci/test-prune-gha-codeql-caches.sh, … |
 | `apilib-require` | Parent go/apilib require matches the latest tag | exactness | pre-pr | true | `bash scripts/verify-apilib-require.sh`<br>then self-test: `bash scripts/test-verify-apilib-require.sh` | static-contract-gates.yml / Product Contract Gates | 5 path(s): go/go.mod, go/apilib/**, scripts/verify-apilib-require.sh, … |
+| `agent-doc-refs` | AGENTS.md citations resolve | hygiene | pre-commit | true | `python3 scripts/verify-agent-doc-refs.py`<br>then self-test: `python3 scripts/test-verify-agent-doc-refs.py` | verify-agent-hygiene.yml / Agent hygiene gate | 5 path(s): **/AGENTS.md, **/*_test.go, scripts/verify-agent-doc-refs.py, … |
+| `require-named-branch` | *(alias — local-only branch-state check (detached HEAD, main, master); CI checks out a detached merge ref, so there is no CI mirror; self-test scripts/dev/test-require-named-branch.sh)* | — | — | — | — | — | — |
 | `codex-spawn-guard` | *(alias — pre-commit mirror of the agent-canon Codex spawn guard test, also run locally and in CI)* | — | — | — | — | — | — |
 | `goal-role-routing` | *(alias — pre-commit mirror of agent-canon goal router behavior, also run in the local test command and CI hygiene workflow)* | — | — | — | — | — | — |
 | `no-ai-attribution-message` | *(alias — commit-msg-stage variant of the no-ai-attribution gate (same check, different stage))* | — | — | — | — | — | — |

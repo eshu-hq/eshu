@@ -1,8 +1,8 @@
 # Agent Git And Worktree Hygiene
 
-Detail for the git, worktree, and push rules listed in the root `AGENTS.md`. Those files carry the trigger — the sentence that tells you a rule
-applies. This file carries the reasoning and the incident behind each one, which
-you only need once you know it applies.
+Detail for the git, worktree, and push rules. The root `AGENTS.md` keeps only
+the worktree and `make pre-push` triggers. This file carries the reasoning and
+the incident behind each one, which you only need once you know it applies.
 
 Each rule here exists because the failure below actually happened.
 

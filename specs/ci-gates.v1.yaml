@@ -63,6 +63,8 @@ merge_group_slim_gates:
   - go-dir-gate
 
 hygiene_hooks:
+  - id: require-named-branch
+    reason: "local-only branch-state check (detached HEAD, main, master); CI checks out a detached merge ref, so there is no CI mirror; self-test scripts/dev/test-require-named-branch.sh"
   - id: codex-spawn-guard
     reason: "pre-commit mirror of the agent-canon Codex spawn guard test, also run locally and in CI"
   - id: goal-role-routing

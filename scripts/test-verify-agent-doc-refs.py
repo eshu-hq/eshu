@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
+"""Seeded RED/GREEN tests for scripts/verify-agent-doc-refs.py.
+
+Each case builds a throwaway git repo, plants citations in an AGENTS.md, and
+asserts the gate's exit code and message. No Go build, database, or network.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+
+GATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify-agent-doc-refs.py")
+FAILS = 0
+
+
+def repo(files: dict[str, str]) -> str:
+    """Creates a git repo holding files and returns its path."""
+    root = tempfile.mkdtemp(prefix="agent-doc-refs-")
+    for rel, body in files.items():
+        path = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(body)
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+    return root
+
+
+def run(root: str, *extra: str) -> tuple[int, str]:
+    """Runs the gate against root and returns (exit code, output)."""
+    p = subprocess.run([sys.executable, "-I", GATE, "--root", root, *extra], capture_output=True, text=True)
+    return p.returncode, p.stdout + p.stderr
+
+
+def check(name: str, cond: bool, out: str) -> None:
+    """Records one assertion."""
+    global FAILS
+    if cond:
+        print(f"ok   {name}")
+    else:
+        FAILS += 1
+        print(f"FAIL {name}\n{out}")
+
+
+BASE = {
+    "go/internal/pkg/source.go": "package pkg\n",
+    "go/internal/pkg/source_test.go": "package pkg\n\nfunc TestRealThing(t *testing.T) {}\n",
+    "scripts/verify-x.sh": "#!/bin/sh\n",
+}
+
+
+def main() -> int:
+    """Runs every case."""
+    good = repo({**BASE, "go/internal/pkg/AGENTS.md": (
+        "Read `source.go`, `go/internal/pkg/source.go:12`, `internal/pkg/`, "
+        "`scripts/verify-x.sh`, and `TestRealThing`.\n"
+        "Not citations: `go test ./...`, `<pkg>/x.go`, `docs/*.md`, `$ROOT/a.go`, "
+        "`https://x.test/a.go`, `ScopeID`.\n"
+        "```\nmissing/inside/fence.go TestInsideFence\n```\n")})
+    rc, out = run(good)
+    check("GREEN: resolvable citations and non-citations pass", rc == 0, out)
+
+    relative = repo({**BASE,
+                     "go/internal/other/x.go": "package other\n",
+                     "go/internal/pkg/sub/deep.go": "package sub\n",
+                     "go/internal/pkg/AGENTS.md": (
+                         "Ancestor-relative `other/x.go` and `internal/other/`; bare script `verify-x.sh`; "
+                         "file in a subpackage `deep.go`; symbol `go/internal/other.Load`.\n")})
+    rc, out = run(relative)
+    check("GREEN: ancestor-relative paths, bare scripts, subpackage files, and pkg.Symbol pass", rc == 0, out)
+
+    noncites = repo({**BASE, "tools/x.go": "package x\n", "go/internal/pkg/AGENTS.md": (
+        "Suffixes `_test.go` and `_compat.go`; wildcards `./internal/gone/...` and "
+        "`go/internal/gone/...`; MCP methods `tools/list` and `tools/call`; stdlib "
+        "`go/parser`, `go/ast`, `go/types/`; tools `cmd/go` and `cmd/vet`.\n")})
+    rc, out = run(noncites)
+    check("GREEN: suffixes, package wildcards, MCP methods, and Go stdlib paths are not citations", rc == 0, out)
+
+    bad_path = repo({**BASE, "go/internal/pkg/AGENTS.md": "See `go/internal/gone/old.go`.\n"})
+    rc, out = run(bad_path)
+    check("RED: a missing path fails", rc == 1 and "go/internal/gone/old.go" in out, out)
+
+    bad_local = repo({**BASE, "go/internal/pkg/AGENTS.md": "See `renamed.go`.\n"})
+    rc, out = run(bad_local)
+    check("RED: a missing package-local file fails", rc == 1 and "renamed.go" in out, out)
+
+    bad_test = repo({**BASE, "go/internal/pkg/AGENTS.md": "Pinned by `TestNoSuchThing`.\n"})
+    rc, out = run(bad_test)
+    check("RED: a missing Go test name fails", rc == 1 and "TestNoSuchThing" in out, out)
+
+    root_file = repo({**BASE, "AGENTS.md": "Run `scripts/verify-missing.sh`.\n"})
+    rc, out = run(root_file)
+    check("RED: the root AGENTS.md is checked too", rc == 1 and "verify-missing.sh" in out, out)
+
+    root_bare = repo({**BASE, "AGENTS.md": "Each package has `source.go`; `nowhere.go` is missing.\n"})
+    rc, out = run(root_bare)
+    check("root AGENTS.md resolves a bare name anywhere in the repo",
+          rc == 1 and "nowhere.go" in out and "source.go" not in out.replace("nowhere.go", ""), out)
+
+    ledger = repo({**BASE, "go/internal/pkg/AGENTS.md": "See `go/internal/gone/old.go`.\n"})
+    rc, out = run(ledger, "--write-baseline")
+    check("baseline write succeeds", rc == 0, out)
+    rc, out = run(ledger)
+    check("GREEN: a baselined finding passes", rc == 0, out)
+    with open(os.path.join(ledger, "go/internal/pkg/AGENTS.md"), "w", encoding="utf-8") as fh:
+        fh.write("See `source.go`.\n")
+    rc, out = run(ledger)
+    check("RED: a baseline row that no longer reproduces fails as STALE", rc == 1 and "STALE" in out, out)
+
+    untracked = repo(BASE)
+    with open(os.path.join(untracked, "go/internal/pkg/AGENTS.md"), "w", encoding="utf-8") as fh:
+        fh.write("See `go/internal/gone/old.go`.\n")
+    rc, out = run(untracked)
+    check("GREEN: an untracked AGENTS.md is not read", rc == 0, out)
+
+    print("PASS" if FAILS == 0 else f"{FAILS} case(s) failed")
+    return 1 if FAILS else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
