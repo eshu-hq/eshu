@@ -78,8 +78,8 @@ These map to the capability families in the `get_capability_catalog` MCP tool an
 | Operations visibility | Track ingestion, reducer queues, graph writes, runtime drift, freshness, health, metrics, traces, and logs. <!-- capability-state: id=freshness.changed_since state=general_availability --> <!-- product-claim: id=readme.operations-visibility.freshness --> |
 | Extensibility | Add parsers, collectors, package-registry sources, Terraform providers, and language support with fixture-backed tests. |
 
-The Go code coverage badge links to an advisory package report. It is one signal
-alongside end-to-end fixture and replay verification.
+The Go code coverage badge links to an advisory package report. It is one signal, not a replacement
+for end-to-end fixture and replay verification.
 
 ## Quickstart
 
