@@ -14,7 +14,10 @@ func hostileTableEntries() int {
 }
 
 // repeatScale returns the sibling width, repeat count, and per-element
-// key count for the repeated-header layouts at full scale.
+// key count for the repeated-header layouts. The repeat count matches the
+// race build on purpose: at 100,000 one layout is a 7 GiB string, copied
+// again to bytes, which is more memory than a CI runner has. 12,000 repeats
+// still exceed the work limit by multiples.
 func repeatScale() (distinct, repeats, elemKeys int) {
-	return 4900, 100_000, 0
+	return 4900, 12_000, 0
 }

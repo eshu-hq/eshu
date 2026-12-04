@@ -16,8 +16,8 @@ func hostileTableEntries() int {
 }
 
 // repeatScale returns the sibling width, repeat count, and per-element
-// key count for the repeated-header layouts, scaled for the race
-// detector for the same reason as hostileTableEntries.
+// key count for the repeated-header layouts. The standard build uses the
+// same repeat count; see hostile_size_norace_test.go.
 func repeatScale() (distinct, repeats, elemKeys int) {
 	return 4900, 12_000, 0
 }
