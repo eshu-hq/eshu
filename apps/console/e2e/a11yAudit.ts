@@ -10,99 +10,14 @@
 //
 // Run via: npx tsx apps/console/e2e/a11yAudit.ts
 
-import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "playwright";
 import { getPage, getBaseUrl, cleanup } from "./setup.js";
 import { allTests } from "./allPageTests.js";
-import type { PageTest } from "./types.js";
-
-const navTimeoutMs = 30000;
-const settleMs = 1500;
-
-interface PageA11yResult {
-  path: string;
-  label: string;
-  violations: number;
-  passes: number;
-  incomplete: number;
-  /** Non-empty when navigation or axe-core scan failed for this page. */
-  error?: string;
-}
-
-interface StructuredViolation {
-  impact: string;
-  id: string;
-  description: string;
-  nodes: number;
-  path: string;
-}
-
-interface AuditResult {
-  pageResults: PageA11yResult[];
-  structuredViolations: StructuredViolation[];
-  skippedPages: number;
-}
-
-function routeUrl(path: string): string {
-  return `${getBaseUrl()}${path}`;
-}
-
-// auditAllPages navigates every page, runs axe-core once per page, and collects
-// both per-page counts and structured violation data in a single pass. This
-// avoids a false-green gate when the dev server dies between two separate passes.
-async function auditAllPages(page: Page, tests: readonly PageTest[]): Promise<AuditResult> {
-  const pageResults: PageA11yResult[] = [];
-  const structuredViolations: StructuredViolation[] = [];
-  let skippedPages = 0;
-
-  for (const test of tests) {
-    try {
-      await page.goto(routeUrl(test.path), {
-        waitUntil: "domcontentloaded",
-        timeout: navTimeoutMs,
-      });
-      await page.waitForTimeout(settleMs);
-
-      const builder = new AxeBuilder({ page });
-      const results = await builder.analyze();
-
-      pageResults.push({
-        path: test.path,
-        label: test.label,
-        violations: results.violations.length,
-        passes: results.passes.length,
-        incomplete: results.incomplete.length,
-      });
-
-      for (const v of results.violations) {
-        structuredViolations.push({
-          impact: v.impact ?? "unknown",
-          id: v.id,
-          description: v.description,
-          nodes: v.nodes.length,
-          path: test.path,
-        });
-      }
-
-      const status = results.violations.length > 0 ? "VIOL" : "OK";
-      process.stdout.write(`  ${status} ${test.path} (${test.label})\n`);
-    } catch (err) {
-      skippedPages += 1;
-      const msg = err instanceof Error ? err.message : String(err);
-      pageResults.push({
-        path: test.path,
-        label: test.label,
-        violations: 0,
-        passes: 0,
-        incomplete: 0,
-        error: msg,
-      });
-      process.stdout.write(`  ERR ${test.path} (${test.label}): ${msg}\n`);
-    }
-  }
-
-  return { pageResults, structuredViolations, skippedPages };
-}
+import {
+  auditAllPages,
+  coverageFailures,
+  type PageA11yResult,
+  type StructuredViolation,
+} from "./a11yScan.ts";
 
 function printBaseline(violations: StructuredViolation[]): void {
   const bySeverity = new Map<string, number>();
@@ -187,7 +102,11 @@ async function main(): Promise<void> {
     // Single atomic pass: navigate each page once, collect both per-page
     // counts and structured violations. This prevents a false-green gate
     // when the dev server or browser dies between separate passes.
-    const { pageResults, structuredViolations, skippedPages } = await auditAllPages(page, allTests);
+    const { pageResults, structuredViolations, skippedPages, unreadyPages } = await auditAllPages(
+      page,
+      getBaseUrl(),
+      allTests,
+    );
 
     printPageResults(pageResults);
     printBaseline(structuredViolations);
@@ -218,14 +137,9 @@ async function main(): Promise<void> {
         gateFailed = true;
       }
 
-      // If more than 10% of pages (ceil to nearest >= 9) were skipped, the
-      // audit coverage is too degraded to trust the result. Fail the gate
-      // so operators notice rather than silently accepting an incomplete scan.
-      const maxAllowedSkipped = Math.max(9, Math.ceil(allTests.length * 0.1));
-      if (skippedPages > maxAllowedSkipped) {
-        process.stdout.write(
-          `\nGATE FAILED: ${skippedPages} pages skipped (max allowed: ${maxAllowedSkipped}) — audit coverage degraded\n`,
-        );
+      // A degraded scan can hide violations, so it fails the gate too.
+      for (const failure of coverageFailures({ skippedPages, unreadyPages }, allTests.length)) {
+        process.stdout.write(`\nGATE FAILED: ${failure}\n`);
         gateFailed = true;
       }
 

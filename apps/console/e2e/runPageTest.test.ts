@@ -1,32 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
-import type { Page } from "playwright";
+import { describe, expect, it } from "vitest";
+import { fakePage } from "./fakeReadyPage.ts";
 import { runPageTest } from "./runPageTest.ts";
 import type { PageTest } from "./types.ts";
-
-// A Page stand-in whose in-page functions run against the jsdom document, so
-// the real readiness predicate is exercised without a browser.
-function fakePage(): Page {
-  const page = {
-    on: vi.fn(),
-    off: vi.fn(),
-    goto: vi.fn(async () => null),
-    url: () => "http://127.0.0.1:1/explorer",
-    waitForTimeout: vi.fn(async () => undefined),
-    evaluate: async (fn: (arg: unknown) => unknown, arg?: unknown) => fn(arg),
-    waitForFunction: async (
-      fn: (arg: unknown) => unknown,
-      arg: unknown,
-      options: { timeout: number },
-    ) => {
-      const deadline = Date.now() + options.timeout;
-      while (!fn(arg)) {
-        if (Date.now() >= deadline) throw new Error(`Timeout ${options.timeout}ms exceeded`);
-        await new Promise((resolve) => setTimeout(resolve, 5));
-      }
-    },
-  };
-  return page as unknown as Page;
-}
 
 // Longer than the specs' 40-character floor, like the explorer placeholder.
 const placeholder =
