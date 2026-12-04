@@ -83,7 +83,7 @@ build-time drift is detected by the S3 CI gate, not by runtime telemetry.
 | --- | --- | --- | --- |
 | `claude-code` | `.claude/skills/eshu/SKILL.md` | `CLAUDE.md` | yes (`name`, `description`) |
 | `cursor` | `.cursor/rules/eshu.mdc` | itself | yes (`description`, `globs`, `alwaysApply`) |
-| `codex` | `.codex/skills/eshu/SKILL.md` | `AGENTS.md` | yes (`name`, `description`) |
+| `codex` | `.codex/skills/eshu/SKILL.md` | the repository-root agent instructions file | yes (`name`, `description`) |
 | `copilot` | `.github/instructions/eshu.instructions.md` | `.github/copilot-instructions.md` | yes (`applyTo`) |
 | `aider` | `.aider/eshu-conventions.md` | `.aider.conf.yml` `read:` | no |
 | `gemini-cli` | `GEMINI.md` | itself | no |
