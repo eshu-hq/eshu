@@ -188,6 +188,7 @@ workflows:
   - go/internal/storage/postgres/secret/lines/lock_session_live_test.go
   - go/internal/storage/postgres/secret/lines/lost_lock_live_test.go
   - go/internal/storage/postgres/secret/lines/repair_live_test.go
+  - go/internal/storage/postgres/state_warning_index_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_fidelity_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_live_test.go

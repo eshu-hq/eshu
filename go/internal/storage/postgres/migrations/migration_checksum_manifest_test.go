@@ -663,6 +663,11 @@ var migrationShippedChecksums = map[string]string{
 	// (416, DML only per #7961).
 	"415_domain_readiness_gates.sql":          "d154bcc45c4e5bd45f131e9b13fef00ee12223f794dc20f625a37334d0776eb1",
 	"416_domain_readiness_gates_backfill.sql": "24d19fea205970e5934501cf6d9b5f89532422fe920b4880755a07f7714c6ba4",
+	// #12029: partial index on fact_records (scope_id, observed_at DESC,
+	// fact_id DESC) WHERE fact_kind = 'terraform_state_warning', built
+	// CONCURRENTLY to serve terraformStateRecentWarningsQuery without scanning
+	// fact_records_scope_generation_idx across all historical generations.
+	"417_fact_records_terraform_state_warning_idx.sql": "df7b4d2931190e1305e514a0858726042bb43fb70fc181ef1873ed031a3a0266",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

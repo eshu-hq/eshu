@@ -484,10 +484,13 @@ import (
 // triggers, and concurrent partial indexes.
 // 415_domain_readiness_gates.sql and 416_domain_readiness_gates_backfill.sql
 // (#11941) add materialized domain_readiness_gates + triggers + backfill.
-// Count 439 is 437 plus 2.
+// 417_fact_records_terraform_state_warning_idx.sql (#12029) adds the
+// generation-blind partial index on fact_records (scope_id, observed_at DESC,
+// fact_id DESC) WHERE fact_kind = 'terraform_state_warning', built CONCURRENTLY.
+// Count 440 is 439 plus 1.
 const (
-	goldenBootstrapDefinitionsDigest = "3bbe363e2e526e7762dcabd5fd9dee171540cc8d00dc89e33f7ebdfbf24dae9d"
-	goldenBootstrapDefinitionsCount  = 439
+	goldenBootstrapDefinitionsDigest = "664304b0d5e7017ec306e9d12a7e5a463a89f808485b962ff410fc0b5a393087"
+	goldenBootstrapDefinitionsCount  = 440
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

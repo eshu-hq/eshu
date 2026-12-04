@@ -40,7 +40,7 @@ func (emptyStatusRows) Err() error        { return nil }
 func (emptyStatusRows) Close() error      { return nil }
 
 func TestRepositoryDetailOmitsUnusedTerraformEvidenceRead(t *testing.T) {
-	terraformQueries := []string{"WITH ranked_generations AS", "WITH raw_warning_rows AS"}
+	terraformQueries := []string{"WITH ranked_generations AS", "raw_warning_rows AS"}
 	for _, route := range []string{"/api/v0/status/ingesters/repository", "/api/v0/ingesters/repository"} {
 		for _, failQuery := range terraformQueries {
 			t.Run(route+"/"+failQuery, func(t *testing.T) {
@@ -71,7 +71,7 @@ func TestRepositoryDetailOmitsUnusedTerraformEvidenceRead(t *testing.T) {
 }
 
 func TestFullAndIndexStatusKeepTerraformEvidenceFailures(t *testing.T) {
-	terraformQueries := []string{"WITH ranked_generations AS", "WITH raw_warning_rows AS"}
+	terraformQueries := []string{"WITH ranked_generations AS", "raw_warning_rows AS"}
 	for _, route := range []string{"/api/v0/status/pipeline", "/api/v0/status/index", "/api/v0/index-status"} {
 		for _, failQuery := range terraformQueries {
 			t.Run(route+"/"+failQuery, func(t *testing.T) {

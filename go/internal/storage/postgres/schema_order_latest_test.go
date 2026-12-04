@@ -364,4 +364,8 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// its graph_projection_phase_state triggers, and its idempotent backfill.
 	"domain_readiness_gates",
 	"domain_readiness_gates_backfill",
+	// Migration 417 (#12029) adds the partial index on fact_records
+	// (scope_id, observed_at DESC, fact_id DESC) WHERE fact_kind =
+	// 'terraform_state_warning' for the recent-warnings status query.
+	"fact_records_terraform_state_warning_idx",
 }

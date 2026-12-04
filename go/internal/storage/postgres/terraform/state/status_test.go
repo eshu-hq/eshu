@@ -203,3 +203,55 @@ func TestListTerraformStateLastSerialsSkipsMalformedRows(t *testing.T) {
 		t.Fatalf("rows = %+v, want only hash-good", rows)
 	}
 }
+
+func TestTerraformStateRecentWarningsQueryMaterializesWarningFacts(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"warning_facts AS MATERIALIZED (",
+		"FROM fact_records",
+		"WHERE fact_kind = 'terraform_state_warning'",
+		"FROM warning_facts AS fact",
+	} {
+		if !strings.Contains(terraformStateRecentWarningsQuery, want) {
+			t.Fatalf("terraformStateRecentWarningsQuery missing %q:\n%s", want, terraformStateRecentWarningsQuery)
+		}
+	}
+	if strings.Contains(terraformStateRecentWarningsQuery, "active_generation_id") {
+		t.Fatalf("terraformStateRecentWarningsQuery must stay generation-blind (must not filter on active_generation_id):\n%s", terraformStateRecentWarningsQuery)
+	}
+
+	oracle, err := derivePreChangeRecentWarningsQuery(terraformStateRecentWarningsQuery)
+	if err != nil {
+		t.Fatalf("derivePreChangeRecentWarningsQuery() error = %v", err)
+	}
+	if strings.Contains(oracle, "warning_facts") {
+		t.Fatalf("derived pre-change oracle must not reference warning_facts:\n%s", oracle)
+	}
+	const tailMarker = "), warning_rows AS ("
+	_, prodTail, okProd := strings.Cut(terraformStateRecentWarningsQuery, tailMarker)
+	_, oracleTail, okOracle := strings.Cut(oracle, tailMarker)
+	if !okProd || !okOracle || prodTail != oracleTail {
+		t.Fatalf("derived pre-change oracle tail drifted from shipped query")
+	}
+}
+
+func derivePreChangeRecentWarningsQuery(shipped string) (string, error) {
+	_, rest, ok := strings.Cut(shipped, "), raw_warning_rows AS (")
+	if !ok {
+		return "", sql.ErrNoRows
+	}
+	unmaterialized := "\nWITH raw_warning_rows AS (" + rest
+	const (
+		matFrom   = "FROM warning_facts AS fact"
+		origFrom  = "FROM fact_records AS fact"
+		matWhere  = "WHERE scope.scope_kind IN ('state_snapshot', 'repository')"
+		origWhere = "WHERE fact.fact_kind = 'terraform_state_warning'\n      AND scope.scope_kind IN ('state_snapshot', 'repository')"
+	)
+	if !strings.Contains(unmaterialized, matFrom) || !strings.Contains(unmaterialized, matWhere) {
+		return "", sql.ErrNoRows
+	}
+	unmaterialized = strings.Replace(unmaterialized, matFrom, origFrom, 1)
+	unmaterialized = strings.Replace(unmaterialized, matWhere, origWhere, 1)
+	return unmaterialized, nil
+}

@@ -17,7 +17,7 @@ import (
 // terraformStatementMarkers identify the two Terraform-state evidence
 // statements in the status snapshot: the last-serial read (#24) and the
 // recent-warning read (#25).
-var terraformStatementMarkers = []string{"WITH ranked_generations AS", "WITH raw_warning_rows AS"}
+var terraformStatementMarkers = []string{"WITH ranked_generations AS", "raw_warning_rows AS"}
 
 // countTerraformStatements returns how many recorded statements are
 // Terraform-state evidence reads.
@@ -39,7 +39,7 @@ func countTerraformStatements(calls []fake.QueryCall) int {
 func serveStatusRouteOverStore(t *testing.T, path string, failTerraform bool) (*httptest.ResponseRecorder, *fake.ExecQueryer) {
 	t.Helper()
 	queryer := &fake.ExecQueryer{Routes: []fake.Route{func(query string, _ []any) (*fake.Rows, bool) {
-		if failTerraform && strings.Contains(query, "WITH raw_warning_rows AS") {
+		if failTerraform && strings.Contains(query, "raw_warning_rows AS") {
 			return &fake.Rows{FailWith: errors.New("terraform warning read failed")}, true
 		}
 		return &fake.Rows{}, true

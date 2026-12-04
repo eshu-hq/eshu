@@ -220,8 +220,22 @@ ORDER BY locator_hash ASC
 // rows per safe locator or Git source handle. The N bound is enforced via
 // window-function ranking so the result size is hard-capped regardless of how
 // many warning facts a single state or backend source has accumulated.
+//
+// warning_facts is explicitly AS MATERIALIZED (#12029) so PostgreSQL reads
+// fact_records_terraform_state_warning_idx once instead of letting the
+// redundant scope_kind/collector_kind IN+OR cardinality underestimate drive a
+// scope-outer Nested Loop that re-probes fact_records per repository scope.
 const terraformStateRecentWarningsQuery = `
-WITH raw_warning_rows AS (
+WITH warning_facts AS MATERIALIZED (
+    SELECT
+        scope_id,
+        generation_id,
+        observed_at,
+        fact_id,
+        payload
+    FROM fact_records
+    WHERE fact_kind = 'terraform_state_warning'
+), raw_warning_rows AS (
     SELECT
         CASE
             WHEN scope.collector_kind = 'git'
@@ -254,11 +268,10 @@ WITH raw_warning_rows AS (
         fact.generation_id AS generation_id,
         fact.observed_at AS observed_at,
         fact.fact_id AS fact_id
-    FROM fact_records AS fact
+    FROM warning_facts AS fact
     JOIN ingestion_scopes AS scope
         ON scope.scope_id = fact.scope_id
-    WHERE fact.fact_kind = 'terraform_state_warning'
-      AND scope.scope_kind IN ('state_snapshot', 'repository')
+    WHERE scope.scope_kind IN ('state_snapshot', 'repository')
       AND scope.collector_kind IN ('terraform_state', 'git')
       AND (
         (scope.scope_kind = 'state_snapshot' AND scope.collector_kind = 'terraform_state')
