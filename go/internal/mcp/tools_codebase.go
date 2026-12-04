@@ -70,7 +70,7 @@ func codebaseTools() []ToolDefinition {
 					"repo_ids": map[string]any{
 						"type":        "array",
 						"items":       map[string]any{"type": "string"},
-						"description": "Canonical repository identifiers to include in the IaC reachability scope",
+						"description": "Canonical repository identifiers to include in the IaC reachability scope; at most 10 distinct IDs together with repo_id",
 					},
 					"families": map[string]any{
 						"type":        "array",

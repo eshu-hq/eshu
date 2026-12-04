@@ -135,6 +135,19 @@ Ansible, and Docker Compose artifacts.
 `limit` defaults to 100 and is capped at 500. Dynamic or variable-selected
 references are returned as ambiguous only when `include_ambiguous=true`.
 
+Each request is bounded:
+
+- The request body is limited to 1 MiB. A larger body answers `400` with the
+  `invalid JSON` detail.
+- At most 10 distinct repository IDs are accepted, counting `repo_id` and
+  `repo_ids` together after trimming and deduplication. More answers `400`
+  `repo_ids exceeds maximum` before any selector or content read.
+- The content fallback loads at most 128 MiB of IaC file content per request.
+  A scope that needs more answers `422` with no findings; it never returns a
+  partial result, because a partial file set would report used artifacts as
+  dead. Narrow `repo_ids`, or wait for reducer-materialized reachability rows,
+  which this budget does not apply to.
+
 Scoped tokens and signed-in scoped browser sessions resolve every `repo_id`/
 `repo_ids` selector against the caller's exact granted repositories and
 ingestion scopes; a selector outside the grant fails with `400` before either
