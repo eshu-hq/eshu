@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
@@ -55,7 +56,7 @@ func TestReopenCircuitBreakerParksMassMissPass(t *testing.T) {
 			if err != nil {
 				t.Fatalf("reopen error = %v, want nil", err)
 			}
-			reopens, inserts, notifies := 0, 0, 0
+			reopenExecs, reopenedItems, inserts, notifies := 0, 0, 0, 0
 			for _, exec := range tx.execs {
 				switch {
 				case exec.query == insertMaintenanceReopenOwedQuery:
@@ -68,11 +69,12 @@ func TestReopenCircuitBreakerParksMassMissPass(t *testing.T) {
 				case strings.Contains(exec.query, "pg_notify"):
 					notifies++
 				default:
-					reopens++
+					reopenExecs++
+					reopenedItems += len(exec.args[1].(array.StringArray))
 				}
 			}
-			if reopens != 25 || inserts != 1 || notifies != 1 {
-				t.Fatalf("reopen execs = %d, owed inserts = %d, notifies = %d, want 25, 1, and 1 coalesced notify", reopens, inserts, notifies)
+			if reopenExecs != 1 || reopenedItems != 25 || inserts != 1 || notifies != 1 {
+				t.Fatalf("reopen execs=%d items=%d, owed inserts=%d, notifies=%d, want 1 batch of 25, 1, and 1 coalesced notify", reopenExecs, reopenedItems, inserts, notifies)
 			}
 			got := singleReopenSpan(t, recorder)
 			if got.ints["reopened"] != 25 {
@@ -111,8 +113,8 @@ func TestReopenCircuitBreakerLetsSmallPoolsThrough(t *testing.T) {
 	if _, err := store.reopenDeploymentMappingWorkItemsWithSkipSet(context.Background(), tracer, nil, skipped); err != nil {
 		t.Fatalf("reopen error = %v, want nil", err)
 	}
-	if reopens, notifies := countReopenAndNotifyExecs(tx.execs); reopens != 3 || notifies != 1 {
-		t.Fatalf("reopen execs = %d, notifies = %d, want 3, 1 (small pools bypass the breaker)", reopens, notifies)
+	if reopenExecs, reopenedItems, notifies := countReopenAndNotifyExecs(tx.execs); reopenExecs != 1 || reopenedItems != 3 || notifies != 1 {
+		t.Fatalf("reopen execs=%d items=%d, notifies=%d, want 1 batch of 3, 1 (small pools bypass the breaker)", reopenExecs, reopenedItems, notifies)
 	}
 	got := singleReopenSpan(t, recorder)
 	if got.ints["reopened"] != 3 {
@@ -141,21 +143,27 @@ func TestReopenCircuitBreakerExemptsStandaloneNilSkipSet(t *testing.T) {
 	if _, err := store.reopenDeploymentMappingWorkItemsWithSkipSet(context.Background(), nil, nil, nil); err != nil {
 		t.Fatalf("reopen error = %v, want nil", err)
 	}
-	if reopens, notifies := countReopenAndNotifyExecs(tx.execs); reopens != 50 || notifies != 1 {
-		t.Fatalf("reopen execs = %d, notifies = %d, want 50, 1 (nil skip-set reopens unconditionally)", reopens, notifies)
+	if reopenExecs, reopenedItems, notifies := countReopenAndNotifyExecs(tx.execs); reopenExecs != 1 || reopenedItems != 50 || notifies != 1 {
+		t.Fatalf("reopen execs=%d items=%d, notifies=%d, want 1 batch of 50, 1 (nil skip-set reopens unconditionally)", reopenExecs, reopenedItems, notifies)
 	}
 }
 
-func countReopenAndNotifyExecs(execs []fakeExecCall) (reopens, notifies int) {
+func countReopenAndNotifyExecs(execs []fakeExecCall) (reopenExecs, reopenedItems, notifies int) {
 	for _, exec := range execs {
 		switch {
 		case strings.Contains(exec.query, "pg_notify"):
 			notifies++
 		case strings.Contains(exec.query, "UPDATE fact_work_items"):
-			reopens++
+			reopenExecs++
+			switch v := exec.args[1].(type) {
+			case array.StringArray:
+				reopenedItems += len(v)
+			case string:
+				reopenedItems++
+			}
 		}
 	}
-	return reopens, notifies
+	return reopenExecs, reopenedItems, notifies
 }
 
 // TestPlanMaintenanceReopenWaveBudget pins the wave boundary: below the

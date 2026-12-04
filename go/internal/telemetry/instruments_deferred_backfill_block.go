@@ -32,7 +32,7 @@ func registerDeferredBackfillBlockInstruments(meter metric.Meter, inst *Instrume
 	}
 	if inst.ArgoCDManifestScopeIndexLookups, err = meter.Int64Counter(
 		"eshu_dp_argocd_manifest_scope_index_lookups_total",
-		metric.WithDescription("Partitions resolved via argocd_manifest_scope_index versus legacy fact_records fallback (#11942), labeled by operation (bearing_probe, generator_config) and result (index_hit, fallback)."),
+		metric.WithDescription("Partitions resolved via argocd_manifest_scope_index versus conservative unindexed decisions (#11942), labeled by operation (bearing_probe, generator_config) and result (index_hit, conservative_unindexed)."),
 	); err != nil {
 		return fmt.Errorf("register ArgoCDManifestScopeIndexLookups counter: %w", err)
 	}

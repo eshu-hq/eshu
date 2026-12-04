@@ -125,9 +125,10 @@ const listSucceededReducerWorkItemsByDomainQuery = backfill.ListSucceededReducer
 // still 'succeeded', so it never disturbs pending, claimed, or running work.
 // Work items below the scope's replay floor are excluded by the listing query.
 //
-// It issues one client round-trip per reopened row, so its cost tracks the row
-// count the listing returns, not the listing's own plan time; see
-// listSucceededReducerWorkItemsByDomainQuery.
+// It issues ordered set-based ReopenSucceededBatch updates in 500-item
+// COLLATE "C" ascending FOR NO KEY UPDATE chunks (#11942 Stage 2A), so client
+// round-trips scale with ceil(rows / 500) rather than one round-trip per row;
+// see listSucceededReducerWorkItemsByDomainQuery.
 //
 // The span name keeps its historical "bootstrap." prefix to match the sibling
 // bootstrap.reopen_deployment_mapping span, which the ingester has always
@@ -179,10 +180,11 @@ func (s IngestionStore) ReopenSucceededReducerWorkItems(
 // the unchanged ones are counted as skipped_unchanged instead of re-opened.
 //
 // Lock-order rule L1 (#11728): each domain's listed ids are sorted in canonical
-// ascending work_item_id order before the per-row ReopenSucceeded UPDATE loop,
-// matching runMaintenanceReopenWave and ReopenTargetedMaintenanceWorkItems so
-// concurrent reopen transactions with flipped updated_at snapshots cannot form
-// a two-row lock cycle (40P01).
+// ascending work_item_id order and reopened via ordered set-based
+// ReopenSucceededBatch (500-item COLLATE "C" ascending FOR NO KEY UPDATE
+// chunks, #11942 Stage 2A), matching runMaintenanceReopenWave and
+// ReopenTargetedMaintenanceWorkItems so concurrent reopen transactions with
+// flipped updated_at snapshots cannot form a two-row lock cycle (40P01).
 func (s IngestionStore) reopenCorrelationDomain(
 	ctx context.Context,
 	tracer trace.Tracer,
@@ -217,20 +219,15 @@ func (s IngestionStore) reopenCorrelationDomain(
 	if err != nil {
 		return 0, err
 	}
-	// Lock-order rule L1 (#11728): update in work item id order rather than
-	// listing (updated_at) order so concurrent reopen transactions cannot cross
-	// on two shared correlation rows (40P01).
+	// Lock-order rule L1 (#11728, #11942 Stage 2A): sort in canonical byte
+	// order and reopen in ordered set-based batches whose locked CTE acquires
+	// FOR NO KEY UPDATE locks in ascending work_item_id COLLATE "C" order.
 	sort.Strings(workItemIDs)
-	for _, workItemID := range workItemIDs {
-		ok, err := queue.ReopenSucceeded(ctx, workItemID, telemetry.RequeueReasonMaintenanceReopen)
-		if err != nil {
-			return 0, fmt.Errorf("reopen %s work items: %w", domain, err)
-		}
-		reopened++
-		if ok {
-			transitioned++
-		}
+	transitioned, err = queue.ReopenSucceededBatch(ctx, workItemIDs, telemetry.RequeueReasonMaintenanceReopen)
+	if err != nil {
+		return 0, fmt.Errorf("reopen %s work items: %w", domain, err)
 	}
+	reopened = len(workItemIDs)
 	if instruments != nil {
 		instruments.CorrelationReopened.Add(
 			ctx, int64(len(workItemIDs)),

@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -238,17 +239,13 @@ func (s Store) ReopenTargetedMaintenanceWorkItems(
 		// pass's wave does, not in listing (updated_at) order. See the
 		// function comment.
 		toReopen = sortedWorkItemIDs(toReopen)
-		for _, workItemID := range toReopen {
-			// The bool counts actual transitions for the #11615 per-reason
-			// counter, emitted after the commit below.
-			if ok, err := s.ReopenSucceeded(ctx, tx, workItemID); err != nil {
-				err = fmt.Errorf("reopen %s work items: %w", relationship.domain, err)
-				endTargetedReopenBlock(block, err, relationship.domain, 0, skippedCount)
-				return nil, err
-			} else if ok {
-				transitioned++
-			}
+		n, err := s.reopenWorkItemIDs(ctx, tx, toReopen)
+		if err != nil {
+			err = fmt.Errorf("reopen %s work items: %w", relationship.domain, err)
+			endTargetedReopenBlock(block, err, relationship.domain, 0, skippedCount)
+			return nil, err
 		}
+		transitioned += n
 		if s.ClearReopenOwed != nil && len(ungated) > 0 {
 			if err := s.ClearReopenOwed(ctx, tx, relationship.domain, ungated); err != nil {
 				err = fmt.Errorf("clear %s maintenance reopen owed rows: %w", relationship.domain, err)
@@ -286,15 +283,13 @@ func (s Store) ReopenTargetedMaintenanceWorkItems(
 		// Lock-order rule L1: update in work item id order, matching the whole
 		// pass's reopenCorrelationDomain, not in listing (updated_at) order.
 		workItemIDs = sortedWorkItemIDs(workItemIDs)
-		for _, workItemID := range workItemIDs {
-			if ok, err := s.ReopenSucceeded(ctx, tx, workItemID); err != nil {
-				err = fmt.Errorf("reopen %s work items: %w", domain, err)
-				endTargetedCorrelationReopenBlock(block, err, domain, 0, skippedUnchanged)
-				return nil, err
-			} else if ok {
-				transitioned++
-			}
+		n, err := s.reopenWorkItemIDs(ctx, tx, workItemIDs)
+		if err != nil {
+			err = fmt.Errorf("reopen %s work items: %w", domain, err)
+			endTargetedCorrelationReopenBlock(block, err, domain, 0, skippedUnchanged)
+			return nil, err
 		}
+		transitioned += n
 		reopened[domain] = len(workItemIDs)
 		endTargetedCorrelationReopenBlock(block, nil, domain, len(workItemIDs), skippedUnchanged)
 	}
@@ -332,6 +327,26 @@ func endTargetedReopenBlock(block *backfill.BlockSpan, err error, domain string,
 func endTargetedCorrelationReopenBlock(block *backfill.BlockSpan, err error, domain string, reopened, skippedUnchanged int) {
 	block.End(err, append(backfill.ReopenBlockAttrs(domain, reopened, 0),
 		backfill.IntAttr("skipped_unchanged", skippedUnchanged), backfill.StringAttr("pass", "targeted"))...)
+}
+
+func (s Store) reopenWorkItemIDs(ctx context.Context, tx db.Transaction, workItemIDs []string) (int64, error) {
+	if len(workItemIDs) == 0 {
+		return 0, nil
+	}
+	if s.ReopenSucceededBatch != nil {
+		return s.ReopenSucceededBatch(ctx, tx, workItemIDs)
+	}
+	var transitioned int64
+	for _, workItemID := range workItemIDs {
+		ok, err := s.ReopenSucceeded(ctx, tx, workItemID)
+		if err != nil {
+			return 0, err
+		}
+		if ok {
+			transitioned++
+		}
+	}
+	return transitioned, nil
 }
 
 // sortedWorkItemIDs returns ids sorted by byte order, the order the whole

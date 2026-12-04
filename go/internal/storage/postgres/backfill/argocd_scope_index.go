@@ -22,8 +22,8 @@ import (
 // argocd_manifest_scope_index in one bounded primary-key lookup without
 // touching fact_records (#11942). Superseded candidates are filtered out by
 // latest_generations; unindexed active candidates return indexed = FALSE so
-// LoadArgoCDBearingPartitions falls back to ListArgoCDBearingPartitionsQuery
-// for only that unindexed subset.
+// LoadArgoCDBearingPartitions fails conservative (bearing = true) without
+// scanning fact_records.
 const LookupArgoCDManifestScopeIndexQuery = `WITH latest_generations AS (
     SELECT
         latest_gen.scope_id,

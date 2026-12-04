@@ -389,6 +389,8 @@ func TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof(t *testing.T) {
 	}
 
 	// 2. ArgoCD config reload: parity vs legacy unscoped query (excluding @release) + indexed plan.
+	_, _ = backfill.BackfillArgoCDManifestScopeIndex(ctx, adapter, 5000)
+	_, _ = database.ExecContext(ctx, `ANALYZE argocd_manifest_scope_index`)
 	configRepos := []string{"repo-0001", "repo-0002", "repo-0003", "repo-0004", "repo-0005", "repo-custom-config"}
 	rawLegacyConfigIDs := queryFactIDs(t, ctx, database, legacyUnscopedArgoCDConfigFirstPageQuery, configRepos, 5000)
 	wantConfigIDs := make([]string, 0, len(rawLegacyConfigIDs))

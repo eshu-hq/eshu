@@ -14,8 +14,8 @@ comparison logic in one parent-free implementation. Do not replace the whole
 arm with a direct backfill engine call.
 
 A hand-built `Store` must supply DB, Beginner, PhaseCommitted, GateReopen,
-ReopenSucceeded, all three nonblank narrowed queries, and a nonempty list of
-unique, nonblank correlation domains. The full pass rejects missing values
+ReopenSucceededBatch (preferred) or ReopenSucceeded, all three nonblank narrowed
+queries, and a nonempty list of unique, nonblank correlation domains. The full pass rejects missing values
 before span or database work. Standalone reopen needs Beginner, reopen
 callbacks, queries, and domains; empty affected input returns before validation.
 Keep the domain membership list in the root constructor, not in this child.
@@ -25,7 +25,8 @@ partitions' maintenance reopen owed rows commit. Keep site A
 (`RecordReopenOwedBeforeFanIn`) in `writeTargetedMaintenanceEvidence`, after
 the skip-set revision and before `PublishDeferredBackfillPartitions`, and stop
 the pass on its error. Keep the reopen's `ClearReopenOwed` per relationship
-domain, after that domain's `ReopenSucceeded` calls, over the affected
+domain, after that domain's `ReopenSucceededBatch` (or fallback `ReopenSucceeded`)
+reopen updates, over the affected
 partitions outside the skip-set only; never send an owed insert from the
 reopen and never clear a gated-out partition (the whole pass replays it). A
 store that sets `Backfill.RecordReopenOwed` must set `ClearReopenOwed`

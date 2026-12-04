@@ -273,6 +273,7 @@ func TestBackfillMemoProbeAndAdvisoryLockStallLiveProof(t *testing.T) {
 	assertSymmetricExceptAllZero(t, ctx, database, "ListArgoCDBearingPartitionsQuery(empty)",
 		backfill.ListArgoCDBearingPartitionsQuery, legacy11918ListArgoCDBearingPartitionsQuery,
 		array.StringArray{}, array.StringArray{})
+	_, _ = backfill.BackfillArgoCDManifestScopeIndex(ctx, sqlDB, 5000)
 	bearing, err := backfill.LoadArgoCDBearingPartitions(ctx, sqlDB, probeCandidates)
 	if err != nil {
 		t.Fatalf("LoadArgoCDBearingPartitions: %v", err)
@@ -306,13 +307,14 @@ func TestBackfillMemoProbeAndAdvisoryLockStallLiveProof(t *testing.T) {
 		at := time.Date(2026, time.November, 3, 0, 0, 0, 0, time.UTC)
 		const scopeID, genOld, genNew, repoID = "git-repository-scope:repo-adv-11918", "gen-adv-1", "gen-adv-2", "repo-adv-11918"
 		seedLiveScopeGen(t, ctx, database, scopeID, "repository", genOld, "active", sql.NullString{String: genOld, Valid: true}, at)
+		_, _ = backfill.BackfillArgoCDManifestScopeIndex(ctx, sqlDB, 10)
 
 		store := newLiveBackfillStore(database)
 		advanced := false
 		store.DB = interceptExecQueryer{
 			ExecQueryer: sqlDB,
 			onQuery: func(query string, _ []any) {
-				if query != backfill.ListArgoCDBearingPartitionsQuery || advanced {
+				if query != backfill.LookupArgoCDManifestScopeIndexQuery || advanced {
 					return
 				}
 				advanced = true
@@ -357,6 +359,9 @@ VALUES ($1, $2, 'snapshot', $3::timestamptz + interval '1 minute', $3::timestamp
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				seedLiveScopeGen(t, ctx, database, tc.scopeID, "repository", tc.genID, "pending", sql.NullString{}, at)
+				if err := backfill.UpsertArgoCDManifestScopeIndex(ctx, sqlDB, backfill.ArgoCDManifestScopeIndexEntry{ScopeID: tc.scopeID, GenerationID: tc.genID}, "", at); err != nil {
+					t.Fatalf("seed index for pending %s: %v", tc.genID, err)
+				}
 				store := newLiveBackfillStore(database)
 				if tc.mutateArgoCD {
 					mutated := false
@@ -367,11 +372,11 @@ VALUES ($1, $2, 'snapshot', $3::timestamptz + interval '1 minute', $3::timestamp
 								return
 							}
 							mutated = true
-							if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, '{"content":"apiVersion: argoproj.io/v1alpha1"}'::jsonb)`,
-								"f-mut-"+tc.genID, tc.scopeID, tc.genID, at); err != nil {
+							if _, err := database.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload) VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, '{"content":"apiVersion: argoproj.io/v1alpha1"}'::jsonb)`, "f-mut-"+tc.genID, tc.scopeID, tc.genID, at); err != nil {
 								t.Errorf("mutate pending gen: %v", err)
+							}
+							if err := backfill.UpsertArgoCDManifestScopeIndex(ctx, sqlDB, backfill.ArgoCDManifestScopeIndexEntry{ScopeID: tc.scopeID, GenerationID: tc.genID, HasArgoCDManifest: true}, "", at); err != nil {
+								t.Errorf("mutate pending gen index: %v", err)
 							}
 							if tc.alsoActivate {
 								if _, err := database.ExecContext(ctx, `UPDATE scope_generations SET status = 'active' WHERE generation_id = $1`, tc.genID); err != nil {
@@ -403,6 +408,7 @@ VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, '{"content":"apiVersion: a
 		at := time.Date(2026, time.November, 3, 2, 0, 0, 0, time.UTC)
 		const scopeID, genID, repoID = "git-repository-scope:repo-lock-free", "gen-lock-free", "repo-lock-free"
 		seedLiveScopeGen(t, ctx, database, scopeID, "repository", genID, "active", sql.NullString{String: genID, Valid: true}, at)
+		_, _ = backfill.BackfillArgoCDManifestScopeIndex(ctx, sqlDB, 10)
 
 		probeEntered, releaseProbe := make(chan struct{}), make(chan struct{})
 		released := false
@@ -419,7 +425,7 @@ VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, '{"content":"apiVersion: a
 		store.DB = interceptExecQueryer{
 			ExecQueryer: sqlDB,
 			onQuery: func(query string, _ []any) {
-				if query == backfill.ListArgoCDBearingPartitionsQuery {
+				if query == backfill.LookupArgoCDManifestScopeIndexQuery {
 					baseProbes.Add(1)
 					close(probeEntered)
 					<-releaseProbe
@@ -429,7 +435,7 @@ VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, '{"content":"apiVersion: a
 		store.Beginner = interceptBeginner{
 			Beginner: sqlDB,
 			onTxQ: func(query string) {
-				if query == backfill.ListArgoCDBearingPartitionsQuery {
+				if query == backfill.LookupArgoCDManifestScopeIndexQuery {
 					txProbes.Add(1)
 				}
 			},

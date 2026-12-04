@@ -35,6 +35,9 @@ FROM generate_series(0, $2 - 1) AS i`,
 		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
 SELECT format('gen-f2-%s', lpad(i::text, 2, '0')), format('git:f2-%s', lpad(i::text, 2, '0')), 'poll', $1, $1, 'active', $1
 FROM generate_series(0, $2 - 1) AS i`,
+		`INSERT INTO argocd_manifest_scope_index (scope_id, generation_id, has_argocd_manifest, has_generator_config, generator_config_paths, updated_at)
+SELECT format('git:f2-%s', lpad(i::text, 2, '0')), format('gen-f2-%s', lpad(i::text, 2, '0')), FALSE, FALSE, '{}'::text[], $1
+FROM generate_series(0, $2 - 1) AS i`,
 		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT format('repo-f2-%s', lpad(i::text, 2, '0')), format('git:f2-%s', lpad(i::text, 2, '0')), format('gen-f2-%s', lpad(i::text, 2, '0')), 'repository', format('repo-f2-%s', lpad(i::text, 2, '0')), 'git', format('repo-f2-%s', lpad(i::text, 2, '0')), $1, $1,
   jsonb_build_object('repo_id', format('repo-%s', lpad(i::text, 2, '0')), 'name', format('svc-%s-repo', lpad(i::text, 2, '0')))
@@ -76,7 +79,7 @@ type f2FailingReopenTx struct {
 }
 
 func (tx f2FailingReopenTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	if *tx.armed && strings.HasPrefix(strings.TrimSpace(query), "UPDATE fact_work_items") &&
+	if *tx.armed && strings.Contains(query, "UPDATE fact_work_items") &&
 		strings.Contains(query, "maintenance_reopen") {
 		*tx.armed = false
 		return nil, errors.New("injected reopen failure (#11728 F2 live proof)")

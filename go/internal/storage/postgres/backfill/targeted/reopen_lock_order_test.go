@@ -6,9 +6,11 @@ package targeted
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // lockOrderTx answers the three listings of one targeted reopen in the order
@@ -105,5 +107,41 @@ func TestTargetedReopenLocksGatedCorrelationItemsInWorkItemIDOrder(t *testing.T)
 	}
 	if reopened["deployable_unit_correlation"] != 3 {
 		t.Fatalf("reopened[deployable_unit_correlation] = %d, want 3", reopened["deployable_unit_correlation"])
+	}
+}
+
+// TestTargetedReopenBatchCallbackPreservesLockOrderAndClearOrdering pins Stage 2A:
+// when ReopenSucceededBatch is configured (production wiring), each domain issues
+// ONE batch call with sorted ascending work_item_id slice BEFORE ClearReopenOwed.
+func TestTargetedReopenBatchCallbackPreservesLockOrderAndClearOrdering(t *testing.T) {
+	affected := []backfill.ScopeGenerationPartition{
+		{ScopeID: "scope-a", GenerationID: "gen-a"},
+		{ScopeID: "scope-b", GenerationID: "gen-b"},
+		{ScopeID: "scope-c", GenerationID: "gen-c"},
+	}
+	tx := lockOrderTx()
+	var events []string
+	store := owedOrderStore(tx, &events, nil)
+	store.ReopenSucceeded = nil
+	store.ReopenSucceededBatch = func(_ context.Context, _ db.Transaction, ids []string) (int64, error) {
+		events = append(events, "batch:"+strings.Join(ids, ","))
+		return int64(len(ids)), nil
+	}
+	reopened, err := store.ReopenTargetedMaintenanceWorkItems(context.Background(), nil, nil, affected, map[backfill.ScopeGenerationPartition]struct{}{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"batch:wi-dm-a,wi-dm-b,wi-dm-c",
+		"clear deployment_mapping [{scope-a gen-a} {scope-b gen-b} {scope-c gen-c}]",
+		"batch:wi-ci-a,wi-ci-b",
+		"clear code_import_repo_edge [{scope-a gen-a} {scope-b gen-b} {scope-c gen-c}]",
+		"batch:wi-corr-a,wi-corr-b",
+	}
+	if !reflect.DeepEqual(events, want) || !tx.committed {
+		t.Fatalf("batch reopen event order = %v (committed=%t), want %v", events, tx.committed, want)
+	}
+	if reopened["deployment_mapping"] != 3 || reopened["code_import_repo_edge"] != 2 || reopened["correlation-a"] != 2 {
+		t.Fatalf("reopened counts = %v, want dm=3 ci=2 corr=2", reopened)
 	}
 }

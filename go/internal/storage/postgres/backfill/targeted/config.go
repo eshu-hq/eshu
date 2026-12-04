@@ -49,7 +49,7 @@ func (s Store) validateReopenCollaborators() error {
 	if s.GateReopen == nil {
 		return errors.New("partition-scoped maintenance reopen gate callback is required")
 	}
-	if s.ReopenSucceeded == nil {
+	if s.ReopenSucceeded == nil && s.ReopenSucceededBatch == nil {
 		return errors.New("partition-scoped maintenance reopen callback is required")
 	}
 	for _, query := range []struct {

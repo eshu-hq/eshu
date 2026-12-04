@@ -3598,9 +3598,9 @@ type Instruments struct {
 	DeferredBackfillBlockDuration metric.Float64Histogram
 
 	// ArgoCDManifestScopeIndexLookups counts partitions resolved through
-	// argocd_manifest_scope_index versus legacy fact_records fallback (#11942),
-	// labeled by operation (bearing_probe, generator_config) and result
-	// (index_hit, fallback).
+	// argocd_manifest_scope_index versus conservative unindexed decisions
+	// (#11942), labeled by operation (bearing_probe, generator_config) and
+	// result (index_hit, conservative_unindexed).
 	ArgoCDManifestScopeIndexLookups metric.Int64Counter
 
 	// ArgoCDManifestScopeProbeDuration times ArgoCD manifest scope probes and

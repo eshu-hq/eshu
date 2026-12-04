@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
@@ -117,7 +118,7 @@ func TestMaintenanceReopenOwedPartitionReopensWhileSkipSetMember(t *testing.T) {
 		case strings.Contains(exec.query, "pg_notify"):
 			notifies++
 		default:
-			reopened = append(reopened, exec.args[1].(string))
+			reopened = append(reopened, []string(exec.args[1].(array.StringArray))...)
 		}
 	}
 	if notifies != 1 {
@@ -151,8 +152,8 @@ func TestMaintenanceReopenStandaloneNilSkipSetNeverTouchesOwed(t *testing.T) {
 			t.Fatalf("nil skip-set issued owed-set read %q", firstLineOf(query.query))
 		}
 	}
-	if len(tx.execs) != 31 {
-		t.Fatalf("execs = %d, want 30 reopens + 1 coalesced pg_notify and no owed write", len(tx.execs))
+	if reopenExecs, reopenedItems, notifies := countReopenAndNotifyExecs(tx.execs); reopenExecs != 1 || reopenedItems != 30 || notifies != 1 || len(tx.execs) != 2 {
+		t.Fatalf("execs=%d reopenExecs=%d reopenedItems=%d notifies=%d, want 2 total (1 batch of 30 + 1 coalesced pg_notify, no owed write)", len(tx.execs), reopenExecs, reopenedItems, notifies)
 	}
 }
 
@@ -220,10 +221,12 @@ func TestMaintenanceReopenWaveCountsCommittedConcurrentReopenOnce(t *testing.T) 
 	}
 	reopens := 0
 	for _, exec := range tx.execs {
-		if exec.query != insertMaintenanceReopenOwedQuery && exec.query != deleteMaintenanceReopenOwedQuery {
-			reopens++
-			if id := exec.args[1].(string); id < "wi-0020" {
-				t.Fatalf("reopened %s, which is already in flight", id)
+		if exec.query != insertMaintenanceReopenOwedQuery && exec.query != deleteMaintenanceReopenOwedQuery && !strings.Contains(exec.query, "pg_notify") {
+			for _, id := range []string(exec.args[1].(array.StringArray)) {
+				reopens++
+				if id < "wi-0020" {
+					t.Fatalf("reopened %s, which is already in flight", id)
+				}
 			}
 		}
 	}

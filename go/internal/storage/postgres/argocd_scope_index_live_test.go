@@ -10,7 +10,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
+	"log/slog"
 	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -26,8 +29,22 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
+
+type noFactRecordsFallbackQueryer struct {
+	db.Queryer
+	t *testing.T
+}
+
+func (q noFactRecordsFallbackQueryer) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	if strings.Contains(strings.ToLower(query), "fact_records") || strings.Contains(strings.ToLower(query), "argoproj.io") {
+		q.t.Fatalf("LoadArgoCDBearingPartitions must never query fact_records or argoproj.io in Stage 2A:\n%s", query)
+	}
+	return q.Queryer.QueryContext(ctx, query, args...)
+}
 
 func commitLiveGen(
 	t *testing.T,
@@ -145,12 +162,21 @@ VALUES ('f-np-1', 'synthetic-repo-nonprefixed', 'gen-nonprefixed', 'content', 'f
 		t.Fatalf("idempotent backfill repeat = (%d, %v), want (0, nil)", repeat, err)
 	}
 
-	// 3. Seed an UNINDEXED fallback generation AFTER backfill so it stays absent from argocd_manifest_scope_index.
+	// 3. Seed UNINDEXED generations AFTER backfill (one ArgoCD-bearing, one plain non-ArgoCD)
+	// so Stage 2A live proof verifies conservative fail-closed behavior (bearing=true for BOTH,
+	// zero fact_records fallback SQL, conservative_unindexed telemetry) and strict JOIN exclusion
+	// until BackfillArgoCDManifestScopeIndex converges them.
 	argoCDSeedLiveScopeGen(t, ctx, database, "git-repository-scope:repo-unindexed-fallback", "repository", "gen-unindexed", "active", sql.NullString{String: "gen-unindexed", Valid: true}, baseTime)
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 VALUES ('f-unidx-1', 'git-repository-scope:repo-unindexed-fallback', 'gen-unindexed', 'content', 'f-unidx-1', 'git', 'f-unidx-1', $1, $1, '{"repo_id":"repo-unindexed-fallback","content_path":"gitops/appset.yaml","content":"apiVersion: argoproj.io/v1alpha1"}'::jsonb)`, baseTime); err != nil {
 		t.Fatalf("seed unindexed fallback fact: %v", err)
+	}
+	argoCDSeedLiveScopeGen(t, ctx, database, "git-repository-scope:repo-unindexed-plain", "repository", "gen-unindexed-plain", "active", sql.NullString{String: "gen-unindexed-plain", Valid: true}, baseTime)
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('f-unidx-plain', 'git-repository-scope:repo-unindexed-plain', 'gen-unindexed-plain', 'file', 'f-unidx-plain', 'git', 'f-unidx-plain', $1, $1, '{"repo_id":"repo-unindexed-plain","relative_path":"src/main.go"}'::jsonb)`, baseTime); err != nil {
+		t.Fatalf("seed unindexed plain fact: %v", err)
 	}
 
 	// 4. Transactional commit + delta-base inheritance (indexed base, unindexed base, non-bearing delta, delta adding ArgoCD).
@@ -227,8 +253,24 @@ VALUES ('f-unidx-1', 'git-repository-scope:repo-unindexed-fallback', 'gen-uninde
 	argoCDAssertSymmetricExceptAllZero(t, ctx, database, "ArgoCDBearing(all+deltas vs delta-effective oracle)",
 		indexedBearingReadQuery, deltaEffectiveBearingOracleQuery, sAll, gAll)
 
-	// Confirm Go LoadArgoCDBearingPartitions matches and skips legacy when all indexed.
-	gotBearing, err := backfill.LoadArgoCDBearingPartitions(ctx, sqlDB, allWithDeltas)
+	// Confirm Go LoadArgoCDBearingPartitions fails conservative (bearing=true) on unindexed
+	// partitions (even non-ArgoCD ones!) with ZERO fact_records fallback queries and emits
+	// conservative_unindexed telemetry.
+	reader := sdkmetric.NewManualReader()
+	meterProvider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = meterProvider.Shutdown(context.Background()) })
+	inst, err := telemetry.NewInstruments(meterProvider.Meter("live-proof"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+	probeWithUnindexed := append(append([]backfill.ScopeGenerationPartition(nil), allWithDeltas...),
+		backfill.ScopeGenerationPartition{ScopeID: "git-repository-scope:repo-unindexed-plain", GenerationID: "gen-unindexed-plain"},
+	)
+	gotBearing, err := backfill.LoadArgoCDBearingPartitions(
+		backfill.WithArgoCDScopeIndexInstruments(ctx, inst),
+		noFactRecordsFallbackQueryer{Queryer: sqlDB, t: t},
+		probeWithUnindexed,
+	)
 	if err != nil {
 		t.Fatalf("LoadArgoCDBearingPartitions: %v", err)
 	}
@@ -236,6 +278,7 @@ VALUES ('f-unidx-1', 'git-repository-scope:repo-unindexed-fallback', 'gen-uninde
 		{ScopeID: "git-repository-scope:repo-argo-url", GenerationID: "gen-argo-url"},
 		{ScopeID: "git-repository-scope:repo-tombstone", GenerationID: "gen-tombstone"},
 		{ScopeID: "git-repository-scope:repo-unindexed-fallback", GenerationID: "gen-unindexed"},
+		{ScopeID: "git-repository-scope:repo-unindexed-plain", GenerationID: "gen-unindexed-plain"},
 		{ScopeID: "git-repository-scope:repo-delta-idxbase", GenerationID: "gen-dbase-2-delta"},
 		{ScopeID: "git-repository-scope:repo-delta-unidxbase", GenerationID: "gen-ubase-2-delta"},
 	} {
@@ -255,28 +298,24 @@ VALUES ('f-unidx-1', 'git-repository-scope:repo-unindexed-fallback', 'gen-uninde
 
 	// VerifyArgoCDManifestScopeIndexParity reports 0/0 drift across BOTH full
 	// AND delta generations (#7797 base-resolution oracle).
-	reader := sdkmetric.NewManualReader()
-	meterProvider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-	t.Cleanup(func() { _ = meterProvider.Shutdown(context.Background()) })
-	inst, err := telemetry.NewInstruments(meterProvider.Meter("live-proof"))
-	if err != nil {
-		t.Fatalf("NewInstruments: %v", err)
-	}
 	drift, err := backfill.VerifyArgoCDManifestScopeIndexParity(ctx, sqlDB, allWithDeltas, inst)
 	if err != nil || len(drift.IndexOnly) != 0 || len(drift.LegacyOnly) != 0 {
 		t.Fatalf("VerifyArgoCDManifestScopeIndexParity(allWithDeltas) = (%+v, %v), want 0/0 drift", drift, err)
 	}
 
-	// Generator config EXCEPT ALL = 0/0 across active, superseded, tombstoned, empty, unindexed, non-prefixed, filler, and delta repos.
-	cfgRepos := array.StringArray{
-		"repo-cfg-only", "repo-tombstone", "repo-empty", "repo-unindexed-fallback",
+	// Generator config EXCEPT ALL = 0/0 across indexed active, superseded, tombstoned, empty, non-prefixed, filler, and delta repos.
+	// Stage 2A uses strict JOIN argocd_manifest_scope_index (no LEFT JOIN fallback): unindexed rows are excluded until backfilled.
+	indexedCfgRepos := array.StringArray{
+		"repo-cfg-only", "repo-tombstone", "repo-empty",
 		"repo-nonprefixed", "repo-argo-superseded", "repo-filler-000", "repo-filler-001",
 		"repo-delta-idxbase", "repo-delta-unidxbase", "repo-delta-plain",
 	}
-	argoCDAssertSymmetricExceptAllZero(t, ctx, database, "ListArgoCDGeneratorConfigFactRecordsQuery(indexed vs legacy)",
-		backfill.ListArgoCDGeneratorConfigFactRecordsQuery, legacy11942ArgoCDGeneratorConfigFactRecordsQuery, cfgRepos)
+	argoCDAssertSymmetricExceptAllZero(t, ctx, database, "ListArgoCDGeneratorConfigFactRecordsQuery(strict indexed vs legacy)",
+		backfill.ListArgoCDGeneratorConfigFactRecordsQuery, legacy11942ArgoCDGeneratorConfigFactRecordsQuery, indexedCfgRepos)
 
-	loadedCfg, err := backfill.LoadArgoCDGeneratorConfigFacts(backfill.WithArgoCDScopeIndexInstruments(ctx, inst), sqlDB, cfgRepos)
+	cfgLogs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler { return slog.NewTextHandler(w, nil) })
+	cfgReposWithUnindexed := append(append([]string(nil), indexedCfgRepos...), "repo-unindexed-fallback")
+	loadedCfg, err := backfill.LoadArgoCDGeneratorConfigFacts(backfill.WithArgoCDScopeIndexInstruments(ctx, inst), sqlDB, cfgReposWithUnindexed)
 	if err != nil {
 		t.Fatalf("LoadArgoCDGeneratorConfigFacts: %v", err)
 	}
@@ -284,39 +323,44 @@ VALUES ('f-unidx-1', 'git-repository-scope:repo-unindexed-fallback', 'gen-uninde
 	for _, env := range loadedCfg {
 		gotCfgIDs = append(gotCfgIDs, env.FactID)
 	}
-	wantCfgIDs := []string{"f-cfg-1", "f-cfg-2", "f-np-1", "f-tomb-1", "f-unidx-1"}
+	wantCfgIDs := []string{"f-cfg-1", "f-cfg-2", "f-np-1", "f-tomb-1"}
 	if !reflect.DeepEqual(gotCfgIDs, wantCfgIDs) {
-		t.Fatalf("LoadArgoCDGeneratorConfigFacts IDs = %v, want %v", gotCfgIDs, wantCfgIDs)
+		t.Fatalf("LoadArgoCDGeneratorConfigFacts IDs = %v, want %v (unindexed f-unidx-1 excluded by strict JOIN)", gotCfgIDs, wantCfgIDs)
 	}
-	// Verify honest generator_config hit vs fallback counters (repo-unindexed-fallback is unindexed -> fallback=1, rest indexed -> index_hit>=10).
+	// Verify Stage 2A telemetry and WARN log: bearing_probe recorded conservative_unindexed=2,
+	// generator_config counted ONLY indexed partitions in index_hit, recorded conservative_unindexed=1
+	// for repo-unindexed-fallback, and emitted the unindexed WARN log.
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(ctx, &rm); err != nil {
 		t.Fatalf("Collect metrics: %v", err)
 	}
-	var cfgHits, cfgFallbacks int64
+	var cfgHits, cfgUnindexed, bearConservative int64
 	for _, sm := range rm.ScopeMetrics {
 		for _, m := range sm.Metrics {
 			if m.Name != "eshu_dp_argocd_manifest_scope_index_lookups_total" {
 				continue
 			}
-			sum, ok := m.Data.(metricdata.Sum[int64])
-			if !ok {
-				continue
-			}
-			for _, dp := range sum.DataPoints {
-				op, _ := dp.Attributes.Value(attribute.Key("operation"))
-				res, _ := dp.Attributes.Value(attribute.Key("result"))
-				if op.AsString() == "generator_config" && res.AsString() == "index_hit" {
-					cfgHits += dp.Value
-				}
-				if op.AsString() == "generator_config" && res.AsString() == "fallback" {
-					cfgFallbacks += dp.Value
+			if sum, ok := m.Data.(metricdata.Sum[int64]); ok {
+				for _, dp := range sum.DataPoints {
+					op, _ := dp.Attributes.Value(attribute.Key("operation"))
+					res, _ := dp.Attributes.Value(attribute.Key("result"))
+					switch op.AsString() + ":" + res.AsString() {
+					case "generator_config:index_hit":
+						cfgHits += dp.Value
+					case "generator_config:conservative_unindexed":
+						cfgUnindexed += dp.Value
+					case "bearing_probe:conservative_unindexed":
+						bearConservative += dp.Value
+					}
 				}
 			}
 		}
 	}
-	if cfgHits < 10 || cfgFallbacks != 1 {
-		t.Fatalf("generator_config telemetry index_hit=%d fallback=%d, want index_hit>=10 fallback=1", cfgHits, cfgFallbacks)
+	if cfgHits != 12 || cfgUnindexed != 1 || bearConservative != 2 {
+		t.Fatalf("telemetry generator_config index_hit=%d conservative_unindexed=%d bearing conservative_unindexed=%d, want 12, 1, 2", cfgHits, cfgUnindexed, bearConservative)
+	}
+	if gotLog := cfgLogs.String(); !strings.Contains(gotLog, "level=WARN") || !strings.Contains(gotLog, "argocd_manifest_scope_index_generator_config_unindexed") || !strings.Contains(gotLog, "unindexed_count=1") || !strings.Contains(gotLog, "indexed_candidate_count=12") {
+		t.Fatalf("expected unindexed generator_config WARN log, got:\n%s", gotLog)
 	}
 
 	// 6. Same-corpus Before vs After EXPLAIN (ANALYZE, BUFFERS) + populated custom+generic plans.
@@ -396,9 +440,9 @@ VALUES ('f-unidx-1', 'git-repository-scope:repo-unindexed-fallback', 'gen-uninde
 
 	// 7. Concurrent -race backfill proof over 20 newly unindexed generations:
 	// FOR NO KEY UPDATE OF g SKIP LOCKED guarantees exact zero duplicate work.
-	// First drain the intentional unindexed fallback row so only the 20 conc rows are unindexed.
-	if n, err := backfill.BackfillArgoCDManifestScopeIndex(ctx, sqlDB, 10); err != nil || n != 2 {
-		t.Fatalf("drain remaining unindexed rows (gen-unindexed + gen-ubase-1) = (%d, %v), want (2, nil)", n, err)
+	// First drain the intentional unindexed rows so only the 20 conc rows are unindexed.
+	if n, err := backfill.BackfillArgoCDManifestScopeIndex(ctx, sqlDB, 10); err != nil || n != 3 {
+		t.Fatalf("drain remaining unindexed rows (gen-unindexed + gen-unindexed-plain + gen-ubase-1) = (%d, %v), want (3, nil)", n, err)
 	}
 	for i := 0; i < 20; i++ {
 		scopeID := fmt.Sprintf("git-repository-scope:repo-conc-%02d", i)

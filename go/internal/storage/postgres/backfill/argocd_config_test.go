@@ -390,3 +390,48 @@ func TestArgoCDManifestScopeIndexMaintainerLeadershipAndParityTimeout(t *testing
 		}
 	})
 }
+
+func TestArgoCDGeneratorConfigAndBackfillQueryShapes(t *testing.T) {
+	t.Parallel()
+
+	for name, query := range map[string]string{
+		"base":   ListArgoCDGeneratorConfigFactRecordsQuery,
+		"first":  ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
+		"cursor": ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
+	} {
+		for _, want := range []string{
+			"JOIN LATERAL (",
+			"FROM argocd_manifest_scope_index AS scope_idx",
+			"WHERE indexed.has_generator_config",
+		} {
+			if !strings.Contains(query, want) {
+				t.Fatalf("argocd config %s query missing %q:\n%s", name, want, query)
+			}
+		}
+		for _, forbid := range []string{
+			"LEFT JOIN LATERAL (",
+			"COALESCE(scope_idx.has_generator_config, TRUE)",
+		} {
+			if strings.Contains(query, forbid) {
+				t.Fatalf("argocd config %s query must not contain Stage 1 fallback %q:\n%s", name, forbid, query)
+			}
+		}
+	}
+	for _, want := range []string{"AS index_hits", "AS unindexed", "FROM argocd_manifest_scope_index AS scope_idx"} {
+		if !strings.Contains(LookupArgoCDGeneratorConfigScopeIndexCountsQuery, want) {
+			t.Fatalf("LookupArgoCDGeneratorConfigScopeIndexCountsQuery missing %q", want)
+		}
+	}
+	if strings.Contains(strings.ToLower(LookupArgoCDGeneratorConfigScopeIndexCountsQuery), "fact_records") {
+		t.Fatalf("LookupArgoCDGeneratorConfigScopeIndexCountsQuery must never touch fact_records")
+	}
+	for _, want := range []string{
+		"FOR NO KEY UPDATE OF g SKIP LOCKED",
+		"argocd_manifest_scope_index.has_argocd_manifest OR EXCLUDED.has_argocd_manifest",
+		"argocd_manifest_scope_index.has_generator_config OR EXCLUDED.has_generator_config",
+	} {
+		if !strings.Contains(BackfillArgoCDManifestScopeIndexBatchQuery, want) {
+			t.Fatalf("BackfillArgoCDManifestScopeIndexBatchQuery missing %q", want)
+		}
+	}
+}

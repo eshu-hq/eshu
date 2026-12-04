@@ -235,6 +235,7 @@ func seedParityCorpus(t *testing.T, ctx context.Context, database *sql.DB) []tar
 	at := time.Date(2026, time.June, 1, 0, 0, 0, 0, time.UTC)
 	rows := targeted.ParityRows(t)
 	seeded := make(map[string]struct{}, len(rows))
+	observers := make(map[backfill.ScopeGenerationPartition]*backfill.ArgoCDManifestScopeObserver, len(rows))
 	for _, row := range rows {
 		if _, ok := seeded[row.ScopeID]; !ok {
 			seeded[row.ScopeID] = struct{}{}
@@ -248,6 +249,25 @@ func seedParityCorpus(t *testing.T, ctx context.Context, database *sql.DB) []tar
 		if _, err := database.ExecContext(ctx, insertFact,
 			row.FactID, row.ScopeID, row.GenerationID, row.Kind, row.SchemaVersion, at, string(row.Payload), row.StableFactKey); err != nil {
 			t.Fatalf("seed parity fact %s: %v", row.FactID, err)
+		}
+		part := backfill.ScopeGenerationPartition{ScopeID: row.ScopeID, GenerationID: row.GenerationID}
+		obs := observers[part]
+		if obs == nil {
+			obs = backfill.NewArgoCDManifestScopeObserver()
+			observers[part] = obs
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(row.Payload, &payload); err != nil {
+			t.Fatalf("unmarshal parity payload %s: %v", row.FactID, err)
+		}
+		if err := obs.Observe([]facts.Envelope{{FactKind: row.Kind, Payload: payload}}); err != nil {
+			t.Fatalf("observe parity fact %s: %v", row.FactID, err)
+		}
+	}
+	sqlDB := postgres.SQLDB{DB: database}
+	for part, obs := range observers {
+		if err := backfill.UpsertArgoCDManifestScopeIndex(ctx, sqlDB, obs.Entry(part.ScopeID, part.GenerationID), "", at); err != nil {
+			t.Fatalf("upsert parity argocd scope index %v: %v", part, err)
 		}
 	}
 	if _, err := database.ExecContext(ctx, `

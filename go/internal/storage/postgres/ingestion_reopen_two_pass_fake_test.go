@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -353,13 +354,21 @@ func (d *twoPassDB) answerExec(stage *twoPassStage, query string, args []any) (s
 			d.failReopenExecPass = 0
 			return nil, fmt.Errorf("twoPassDB: injected reopen failure in pass %d", d.pass)
 		}
-		id, _ := args[1].(string)
-		if stage == nil {
-			d.reopened[d.pass] = append(d.reopened[d.pass], id)
-		} else {
-			stage.reopened = append(stage.reopened, id)
+		var ids []string
+		switch v := args[1].(type) {
+		case string:
+			ids = []string{v}
+		case array.StringArray:
+			ids = []string(v)
+		case []string:
+			ids = v
 		}
-		return fakeResultWithRowsAffected{rowsAffected: 1}, nil
+		if stage == nil {
+			d.reopened[d.pass] = append(d.reopened[d.pass], ids...)
+		} else {
+			stage.reopened = append(stage.reopened, ids...)
+		}
+		return fakeResultWithRowsAffected{rowsAffected: int64(len(ids))}, nil
 	default:
 		// Advisory locks, phase-state publication and the rest: no state a
 		// later pass reads back.
