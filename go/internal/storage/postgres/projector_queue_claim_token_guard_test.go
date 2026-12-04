@@ -98,11 +98,19 @@ func sqlDeclarations(t *testing.T, root string, recurse bool) map[string]string 
 }
 
 var (
-	// projectorAttemptFencePattern matches the owner-and-attempt fence of a
-	// projector work row; only projector statements fence on attempt_count.
-	projectorAttemptFencePattern = regexp.MustCompile(`lease_owner = \$\d+\s+AND (?:work\.)?attempt_count = \$\d+`)
-	// rowScopedFencePattern is that fence followed by the work row id.
-	rowScopedFencePattern = regexp.MustCompile(`lease_owner = \$\d+\s+AND (?:work\.)?attempt_count = \$\d+\s+AND (?:work\.)?work_item_id = \$\d+`)
+	// attemptFencePattern matches an attempt_count equality against a bind
+	// parameter used as a predicate: it follows WHERE, AND, OR, ON or an
+	// opening parenthesis, in either operand order. A SET-list assignment
+	// follows SET or a comma, so it is not a fence. Only projector statements
+	// fence on attempt_count in this package.
+	attemptFencePattern = regexp.MustCompile(`(?i)(?:\b(?:WHERE|AND|OR|ON)\s+|\(\s*)(?:(?:\w+\.)?attempt_count\s*=\s*\$\d+|\$\d+\s*=\s*(?:\w+\.)?attempt_count\b)`)
+	// rowIDPredicatePattern matches a conjunct that pins the work row id to a
+	// bind parameter. An OR-ed row id does not narrow the fence, so only
+	// WHERE and AND count.
+	rowIDPredicatePattern = regexp.MustCompile(`(?i)\b(?:WHERE|AND)\s+(?:(?:\w+\.)?work_item_id\s*=\s*\$\d+|\$\d+\s*=\s*(?:\w+\.)?work_item_id\b)`)
+	// whereKeywordPattern and clauseEndPattern bound a WHERE clause.
+	whereKeywordPattern = regexp.MustCompile(`(?i)\bWHERE\b`)
+	clauseEndPattern    = regexp.MustCompile(`(?i)^(?:RETURNING|ORDER\s+BY|GROUP\s+BY|HAVING|LIMIT|OFFSET|FOR\s+(?:NO\s+KEY\s+)?UPDATE|FOR\s+(?:KEY\s+)?SHARE|UNION|EXCEPT|INTERSECT|ON\s+CONFLICT|WINDOW)\b`)
 	// attemptAssignmentPattern matches an attempt_count assignment at the start
 	// of a SET-list line (after an optional SET), with its right-hand side up
 	// to the next assignment. A predicate (AND attempt_count = 0) never starts
@@ -111,10 +119,116 @@ var (
 	loweringValuePattern     = regexp.MustCompile(`(?:^|\bTHEN|\bELSE)\s*0\b`)
 )
 
+// blankSQLNoise returns text with comments and string-literal contents
+// replaced by spaces, keeping every offset, so a parenthesis or keyword inside
+// either cannot move a clause boundary or fake a predicate.
+func blankSQLNoise(text string) string {
+	out := []byte(text)
+	for i := 0; i < len(out); i++ {
+		switch {
+		case out[i] == '-' && i+1 < len(out) && out[i+1] == '-':
+			for ; i < len(out) && out[i] != '\n'; i++ {
+				out[i] = ' '
+			}
+		case out[i] == '\'':
+			for i++; i < len(out) && out[i] != '\''; i++ {
+				if out[i] != '\n' {
+					out[i] = ' '
+				}
+			}
+		}
+	}
+	return string(out)
+}
+
+// parenDepths returns, for each byte of text, the number of parentheses
+// opened before it and not yet closed.
+func parenDepths(text string) []int {
+	depths := make([]int, len(text)+1)
+	depth := 0
+	for i := 0; i < len(text); i++ {
+		depths[i] = depth
+		switch text[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		}
+	}
+	depths[len(text)] = depth
+	return depths
+}
+
+// enclosingWhere returns the bounds of the WHERE clause that holds the byte at
+// pos: the nearest WHERE before it that is not inside a sibling parenthesis
+// group, up to the end of that clause at the WHERE's own depth. ok is false
+// when no WHERE encloses pos.
+func enclosingWhere(text string, depths []int, wheres [][]int, pos int) (start, end int, ok bool) {
+	floor := depths[pos]
+	next := len(wheres) - 1
+	for i := pos; i >= 0; i-- {
+		floor = min(floor, depths[i])
+		for next >= 0 && wheres[next][0] > i {
+			next--
+		}
+		if next >= 0 && wheres[next][0] == i && depths[i] == floor {
+			start, ok = i, true
+			break
+		}
+	}
+	if !ok {
+		return 0, 0, false
+	}
+	depth := depths[start]
+	for end = start + len("WHERE"); end < len(text); end++ {
+		if depths[end] < depth || (depths[end] == depth && (text[end] == ';' || text[end] == ')')) {
+			break
+		}
+		if depths[end] == depth && (end == 0 || !isSQLWordByte(text[end-1])) && clauseEndPattern.MatchString(text[end:]) {
+			break
+		}
+	}
+	return start, end, true
+}
+
+// isSQLWordByte reports whether b can be part of an SQL identifier.
+func isSQLWordByte(b byte) bool {
+	return b == '_' || b == '.' || b == '$' || ('0' <= b && b <= '9') || ('a' <= b && b <= 'z') || ('A' <= b && b <= 'Z')
+}
+
+// projectorAttemptFences counts the projector attempt_count fences in text and
+// how many of them lack a work_item_id conjunct at the top level of the same
+// WHERE clause. Clause order and intervening predicates do not matter; a row
+// id inside a nested subquery, another statement part, an OR, a comment or a
+// string literal does not scope the fence. An attempt_count predicate outside
+// any WHERE clause (a JOIN ... ON) counts as unscoped.
+func projectorAttemptFences(text string) (total, unscoped int) {
+	clean := blankSQLNoise(text)
+	depths := parenDepths(clean)
+	wheres := whereKeywordPattern.FindAllStringIndex(clean, -1)
+	rowIDs := rowIDPredicatePattern.FindAllStringIndex(clean, -1)
+	for _, fence := range attemptFencePattern.FindAllStringIndex(clean, -1) {
+		total++
+		start, end, ok := enclosingWhere(clean, depths, wheres, fence[0])
+		scoped := false
+		for _, rowID := range rowIDs {
+			if ok && rowID[0] >= start && rowID[0] < end && depths[rowID[0]] == depths[start] {
+				scoped = true
+				break
+			}
+		}
+		if !scoped {
+			unscoped++
+		}
+	}
+	return total, unscoped
+}
+
 // fenceSitesWithoutRowID counts the projector attempt fences in text that do
-// not also name work_item_id.
+// not also name work_item_id in the same WHERE clause.
 func fenceSitesWithoutRowID(text string) int {
-	return len(projectorAttemptFencePattern.FindAllString(text, -1)) - len(rowScopedFencePattern.FindAllString(text, -1))
+	_, unscoped := projectorAttemptFences(text)
+	return unscoped
 }
 
 // lowersProjectorAttemptCount reports whether a statement that writes
@@ -136,11 +250,46 @@ func lowersProjectorAttemptCount(text string) bool {
 func TestProjectorFenceGuardsCatchSeededViolations(t *testing.T) {
 	t.Parallel()
 
-	unscoped := "WHERE stage = 'projector'\n  AND lease_owner = $4\n  AND attempt_count = $5\n  AND status IN ('claimed')"
-	scoped := "WHERE stage = 'projector'\n  AND work.lease_owner = $4\n  AND work.attempt_count = $5\n  AND work.work_item_id = $6"
-	if fenceSitesWithoutRowID(unscoped) != 1 || fenceSitesWithoutRowID(scoped) != 0 {
-		t.Fatalf("fence matcher: unscoped=%d scoped=%d, want 1 and 0",
-			fenceSitesWithoutRowID(unscoped), fenceSitesWithoutRowID(scoped))
+	// Each unscoped fence must be caught whatever its clause order, whatever
+	// sits between its predicates, and wherever else a row id appears.
+	for name, text := range map[string]string{
+		"adjacent":          "WHERE stage = 'projector'\n  AND lease_owner = $4\n  AND attempt_count = $5\n  AND status IN ('claimed')",
+		"reordered":         "WHERE stage = 'projector'\n  AND attempt_count = $5\n  AND lease_owner = $4",
+		"separated":         "WHERE lease_owner = $4\n  AND status = 'running'\n  AND work.attempt_count = $5",
+		"attempt first":     "WHERE work.attempt_count = $5 AND work.lease_owner = $4",
+		"reversed operands": "WHERE $5 = attempt_count AND lease_owner = $4",
+		"row id in subquery": "WHERE lease_owner = $4 AND attempt_count = $5\n" +
+			"  AND EXISTS (SELECT 1 FROM fact_work_items AS other WHERE other.work_item_id = $6)",
+		"row id in other cte": "WITH target AS (SELECT work_item_id FROM fact_work_items WHERE work_item_id = $6)\n" +
+			"UPDATE fact_work_items SET status = 'failed' WHERE lease_owner = $4 AND attempt_count = $5",
+		"row id ored":      "WHERE lease_owner = $4 AND attempt_count = $5 OR work_item_id = $6",
+		"row id returned":  "WHERE lease_owner = $4 AND attempt_count = $5\nRETURNING status = 'failed' AND work_item_id = $6",
+		"row id commented": "WHERE lease_owner = $4 AND attempt_count = $5 -- AND work_item_id = $6\n",
+	} {
+		if got := fenceSitesWithoutRowID(text); got != 1 {
+			t.Errorf("fence matcher counted %d unscoped fence(s) in the seeded %s violation, want 1:\n%s", got, name, text)
+		}
+	}
+	for name, text := range map[string]string{
+		"adjacent":    "WHERE stage = 'projector'\n  AND work.lease_owner = $4\n  AND work.attempt_count = $5\n  AND work.work_item_id = $6",
+		"reordered":   "WHERE work_item_id = $6\n  AND status = 'running'\n  AND attempt_count = $5\n  AND lease_owner = $4",
+		"grouped":     "WHERE work.work_item_id = $6 AND (work.attempt_count = $5) AND work.lease_owner = $4",
+		"commented":   "WHERE lease_owner = $4 -- fence (see #11185\n  AND attempt_count = $5 AND work_item_id = $6",
+		"cte fence":   "WITH owned AS (\n  SELECT 1 FROM fact_work_items AS work\n  WHERE work.attempt_count = $5\n    AND work.lease_owner = $4\n    AND work.work_item_id = $9\n  FOR UPDATE\n)\nSELECT 1 FROM owned",
+		"reversed id": "WHERE lease_owner = $4 AND attempt_count = $5 AND $6 = work_item_id",
+	} {
+		if total, got := projectorAttemptFences(text); total != 1 || got != 0 {
+			t.Errorf("fence matcher on the clean %s fence: %d fence(s), %d unscoped, want 1 and 0:\n%s", name, total, got, text)
+		}
+	}
+	// An attempt_count assignment is not a fence.
+	for name, text := range map[string]string{
+		"set list": "UPDATE fact_work_items\nSET status = $2,\n    attempt_count = $3\nWHERE work_item_id = $1",
+		"set":      "UPDATE fact_work_items SET attempt_count = $2 WHERE work_item_id = $1",
+	} {
+		if total, _ := projectorAttemptFences(text); total != 0 {
+			t.Errorf("fence matcher counted the %s assignment as %d fence(s), want 0:\n%s", name, total, text)
+		}
 	}
 	for name, text := range map[string]string{
 		"plain":    "INSERT INTO fact_work_items VALUES ('projector') ON CONFLICT DO UPDATE\nSET status = 'pending',\n    attempt_count = 0,\n",
@@ -170,14 +319,23 @@ func TestEveryProjectorFenceNamesWorkItemID(t *testing.T) {
 	t.Parallel()
 
 	var fenced []string
+	sites := 0
 	for name, text := range sqlDeclarations(t, ".", false) {
-		if !projectorAttemptFencePattern.MatchString(text) {
+		total, unscoped := projectorAttemptFences(text)
+		if total == 0 {
 			continue
 		}
+		sites += total
 		fenced = append(fenced, name[strings.LastIndex(name, ":")+1:])
-		if n := fenceSitesWithoutRowID(text); n != 0 {
-			t.Errorf("%s has %d projector fence site(s) without work_item_id", name, n)
+		if unscoped != 0 {
+			t.Errorf("%s has %d projector fence site(s) without work_item_id", name, unscoped)
 		}
+	}
+	// Eleven fence sites ship today (supersedeRunningProjectorWorkQuery holds
+	// two). A matcher that stops finding them must fail, not pass; a new
+	// fence statement updates this count.
+	if sites != 11 {
+		t.Errorf("fence scan found %d projector fence sites in %v, want 11", sites, fenced)
 	}
 	// The scan must find the shipped fences, or it proves nothing.
 	for _, want := range []string{
