@@ -91,8 +91,10 @@ CREATE INDEX relationship_reference_candidate_keys_partition_idx
 // DeferredPartitionMemoProofSchemaSQL extends DeferredPartitionProofSchemaSQL
 // (the scope/generation/fact tables) with the tables the FULL deferred backfill
 // write path touches: relationship_evidence_facts (evidence persistence),
-// graph_projection_phase_state (readiness), and the new
-// deferred_backfill_partition_memo (issue #3624 Track 1 / B'). This lets the
+// graph_projection_phase_state (readiness),
+// deferred_backfill_partition_memo (issue #3624 Track 1 / B'), and
+// argocd_manifest_scope_index, which the memo gate reads (#11942; keep it in
+// step with migration 407). This lets the
 // tests in this package drive the REAL BackfillAllRelationshipEvidence end to
 // end, exercising both the read-side memo gate and the write-side memo commit
 // in one pass, not just the fact-load half.

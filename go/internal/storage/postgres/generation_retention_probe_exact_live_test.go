@@ -53,10 +53,11 @@ func TestGenerationRetentionProbeMatchesGroupedPassLive(t *testing.T) {
 			// security-alert key sidecar, the four reopen
 			// fingerprint/epoch sidecars (#10878 x2, #10877 x2), and the
 			// #10879 lease sidecar, the #10880 supports table, and the #10880
-			// retracted-keys table, and the #11728 owed-reopen table. Equality
-			// holds on the oracle's tables; the pair count pins the probe's
-			// full 48-table coverage (13 + 16 + 1 + 5 + 1 + 2 + 1 + 1 + 4 + 1 +
-			// 1 + 1 + 1).
+			// retracted-keys table, the #11728 owed-reopen table, and the
+			// #11942 ArgoCD manifest scope index. Equality holds on the
+			// oracle's tables; the pair count pins the probe's full 49-table
+			// coverage (13 + 16 + 1 + 5 + 1 + 2 + 1 + 1 + 4 + 1 + 1 + 1 + 1 +
+			// 1).
 			legacyTables := map[string]bool{}
 			for key := range groupedCounts {
 				if i := strings.LastIndexByte(key, '|'); i >= 0 {
