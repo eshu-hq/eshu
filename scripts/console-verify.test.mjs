@@ -4,7 +4,12 @@
 // root `npm test` job, which installs no browsers, so nothing here may start
 // Vite or Chromium. The real-browser proof is scripts/console-verify.harness.mjs.
 
+import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { runCli } from "./console-verify.mjs";
@@ -65,6 +70,62 @@ describe("console-verify command parsing", () => {
     expect(await runCli(["explore", "--seed", "x"], { stdout, stderr, startSession })).toBe(2);
     expect(await runCli(["explore", "--nope"], { stdout, stderr, startSession })).toBe(2);
     expect(stderr.text()).toContain("Usage:");
+  });
+
+  it.each([
+    ["file", "./console-verify.mjs", (link) => link],
+    ["directory", "./", (link) => join(link, "console-verify.mjs")],
+  ])(
+    "runs when invoked through a symlinked %s",
+    (_kind, target, entry) => {
+      const scratch = mkdtempSync(join(tmpdir(), "console-verify-link-"));
+      try {
+        const link = join(scratch, "link.mjs");
+        symlinkSync(fileURLToPath(new URL(target, import.meta.url)), link);
+
+        const result = spawnSync(process.execPath, [entry(link), "bogus"], {
+          encoding: "utf8",
+          timeout: 30_000,
+        });
+
+        expect(result.status, result.stderr).toBe(2);
+        expect(result.stderr).toContain('unknown command "bogus"');
+      } finally {
+        rmSync(scratch, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
+
+  it("treats --help as a step argument, not a request for usage", async () => {
+    const calls = [];
+    const session = {
+      fill: async (...args) => calls.push(args),
+      close: async () => {},
+    };
+    const stdout = sink();
+
+    const code = await runCli(["fill", "input", "--help"], {
+      stdout,
+      stderr: sink(),
+      startSession: async () => session,
+    });
+
+    expect(code).toBe(0);
+    expect(calls).toEqual([["input", "--help"]]);
+    expect(stdout.text()).not.toContain("Usage:");
+  });
+
+  it("prints usage for --help in command position without starting a browser", async () => {
+    const startSession = () => {
+      throw new Error("--help must not start a session");
+    };
+
+    for (const argv of [["--help"], ["explore", "--help"], ["session", "--help"]]) {
+      const stdout = sink();
+      expect(await runCli(argv, { stdout, stderr: sink(), startSession }), argv.join(" ")).toBe(0);
+      expect(stdout.text()).toContain("Usage:");
+    }
   });
 
   it("closes the session and exits 1 when a step fails, skipping later steps", async () => {
@@ -227,7 +288,26 @@ describe("console-verify explore", () => {
     const driver = fakeDriver({ failOnCheck: 4 });
 
     await expect(explore(driver, fakeFeatures, { seed: 99, steps: 50 })).rejects.toThrow(
-      /seeded violation[\s\S]*--seed 99[\s\S]*open /,
+      /seeded violation[\s\S]*--seed 99 --steps 50\nlast transitions:[\s\S]*open /,
+    );
+  });
+
+  it("repeats the --feature filter in the replay line of a filtered run", async () => {
+    const session = {
+      ...fakeDriver({ failOnCheck: 1 }),
+      features: fakeFeatures,
+      close: async () => {},
+    };
+    const stderr = sink();
+
+    const code = await runCli(
+      ["explore", "--seed", "99", "--steps", "0", "--feature", "c", "--feature", "a"],
+      { stdout: sink(), stderr, startSession: async () => session },
+    );
+
+    expect(code).toBe(1);
+    expect(stderr.text()).toContain(
+      "replay with: explore --seed 99 --steps 0 --feature c --feature a\n",
     );
   });
 });

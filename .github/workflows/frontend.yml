@@ -139,7 +139,9 @@ jobs:
   console:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'console') }}
     name: Console (apps/console)
-    timeout-minutes: 20
+    # #12039: console:verify:test adds several minutes. Sized so the explore
+    # test's own 20-minute timeout should fire before the job is cancelled.
+    timeout-minutes: 45
     runs-on: ubuntu-24.04
     env:
       # D3: browsers install and run from a workspace-local dir so the

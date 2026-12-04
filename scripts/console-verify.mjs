@@ -1,6 +1,7 @@
 // Console verification CLI: drive a real browser against the mocked Console by
 // feature id from specs/console-feature-map.v1.yaml. See apps/console/README.md.
 
+import { existsSync, realpathSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
@@ -40,11 +41,22 @@ async function runExplore(session, options, stdout) {
       : session.features.filter((feature) => options.features.includes(feature.id));
   const seed = options.seed ?? Date.now() % 1_000_000_000;
   stdout.write(`explore: seed=${seed} steps=${options.steps} features=${features.length}\n`);
-  const summary = await explore(session, features, { seed, steps: options.steps });
+  const summary = await explore(session, features, {
+    seed,
+    steps: options.steps,
+    only: options.features,
+  });
   stdout.write(
     `explore: ok seed=${seed} opened=${summary.opened} interactions=${summary.interactions} ` +
       `history=${summary.history} skipped=${summary.skipped}\n`,
   );
+}
+
+// Only a --help in command position, or anywhere after a mode, asks for usage;
+// elsewhere it is a step argument, for example the value of fill.
+function wantsHelp([first, ...rest]) {
+  if (first === "--help") return true;
+  return ["list", "session", "explore"].includes(first) && rest.includes("--help");
 }
 
 function parseCommandLine(argv) {
@@ -72,7 +84,7 @@ export async function runCli(
     prepare = async () => {},
   } = {},
 ) {
-  if (argv.includes("--help")) {
+  if (wantsHelp(argv)) {
     stdout.write(`${USAGE}\n`);
     return 0;
   }
@@ -103,6 +115,13 @@ export async function runCli(
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Compare real paths: Node resolves symlinks in import.meta.url but not in
+// argv[1], and a mismatch here would exit 0 without running anything.
+function isEntryPoint(entry) {
+  if (entry === undefined || !existsSync(entry)) return false;
+  return realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url));
+}
+
+if (isEntryPoint(process.argv[1])) {
   process.exitCode = await runCli(process.argv.slice(2));
 }

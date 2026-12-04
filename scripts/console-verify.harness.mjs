@@ -156,7 +156,8 @@ test("a click target covered by an open drawer is not actionable", TIMEOUT, asyn
 // and runs each mapped interaction, so this is also the map's accuracy proof.
 test(
   "explore drives every mapped feature and a seeded walk cleanly",
-  { timeout: 600_000 },
+  // 274 to 321 s locally; the headroom is for a slower CI runner.
+  { timeout: 1_200_000 },
   async () => {
     const { stdout } = await run(
       process.execPath,
@@ -177,5 +178,5 @@ test("explore fails with a replayable seed on a violation", TIMEOUT, async () =>
 
   assert.equal(result.code, 1, result.stdout);
   assert.match(result.stderr, /\[http-5xx\]/);
-  assert.match(result.stderr, /replay with: explore --seed 5 --steps 0/);
+  assert.match(result.stderr, /replay with: explore --seed 5 --steps 0 --feature status\n/);
 });

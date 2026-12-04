@@ -38,7 +38,11 @@ function shuffled(random, items) {
 
 const describeStep = (step) => `${step.action} ${step.target}`;
 
-export async function explore(driver, features, { seed, steps, log = () => {} }) {
+/**
+ * Traverse features. only is the --feature filter the caller applied to them,
+ * repeated in the replay line so that it reproduces the same traversal.
+ */
+export async function explore(driver, features, { seed, steps, only = [], log = () => {} }) {
   const random = createRandom(seed);
   const trace = [];
   const summary = { seed, opened: 0, interactions: 0, history: 0, skipped: 0 };
@@ -87,8 +91,9 @@ export async function explore(driver, features, { seed, steps, log = () => {} })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const recent = trace.slice(-TRACE_LINES).join("\n  ");
+    const filter = only.map((id) => ` --feature ${id}`).join("");
     throw new Error(
-      `${message}\nreplay with: explore --seed ${seed} --steps ${steps}\n` +
+      `${message}\nreplay with: explore --seed ${seed} --steps ${steps}${filter}\n` +
         `last transitions:\n  ${recent}`,
     );
   }
