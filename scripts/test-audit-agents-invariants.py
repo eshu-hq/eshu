@@ -217,10 +217,31 @@ def depguard_cases(root: str, rev: str) -> None:
     check("a cited depguard rule must deny the target", code == 2 and "does not deny" in out, out)
 
 
+def member_cases() -> None:
+    """A rule's wording variants outside its cluster are members by phrase."""
+    five = [corpus.Block(f"go/internal/s/p{n}/AGENTS.md", 1, REPEATED, "") for n in range(5)]
+    variant = corpus.Block("go/internal/s/odd/AGENTS.md", 3,
+                           "- Do not register tools through `init` functions (not even one).", "")
+    other = corpus.Block("go/internal/s/far/AGENTS.md", 3, "- Unrelated.", "")
+    key = cluster(REPEATED)
+    note = {key: ("gate:" + ledger.GATE_ID, "Do not register tools through `init` functions")}
+    got = ledger.cluster_rows(five + [variant, other], note, [])
+    members = sorted(r.subject.rsplit("/", 1)[1] for r in got if r.kind == "member")
+    check("a member phrase adds wording variants", members == ["odd", "p0", "p1", "p2", "p3", "p4"], str(members))
+    try:
+        ledger.cluster_rows(five, {key: ("gate:" + ledger.GATE_ID, "text of another rule")}, [])
+        check("a member phrase must be part of the rule", False)
+    except ValueError:
+        check("a member phrase must be part of the rule", True)
+
+
 def committed_cases() -> None:
     """The four import rules named on #12036 at 17:57Z must stay in the ledger."""
     path = os.path.join(os.path.dirname(HERE), LEDGER)
     found = rows(read(os.path.dirname(HERE), LEDGER)) if os.path.exists(path) else []
+    size = os.path.getsize(path) if os.path.exists(path) else 0
+    # check-added-large-files refuses an added file above 1024 KiB.
+    check("committed ledger stays under the large-file limit", 0 < size <= 960 * 1024, str(size))
     pairs = {(r[2], r[5].split("!")[0].split(" ")[0], r[8]) for r in found if r[0] == "import"}
     for name, prefix, target in (
         ("parent postgres", "go/internal/storage/postgres/", "go/internal/storage/postgres"),
@@ -237,6 +258,7 @@ def main() -> int:
     parser_cases()
     grammar_cases()
     summary_row_cases()
+    member_cases()
     committed_cases()
     root, rev = fixture()
 

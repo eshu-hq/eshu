@@ -17,7 +17,8 @@ CLUSTER_NOTES = f"{DIRECTORY}/clusters.tsv"
 # The registry gate that runs the Go checks added by this audit. Clusters it
 # enforces also list their member files, which those checks read.
 GATE_ID = "agents-invariants"
-EXCERPT = 150
+# Keeps the ledger under the repository's 1024 KiB limit for added files.
+EXCERPT = 120
 HEADER = ("# kind\tid\tfile\tline\tsubject\ttarget\tproduction\ttest\tdisposition\tdetail\texcerpt\n"
           "# derived by scripts/audit-agents-invariants.py --write; never hand-edit\n")
 
@@ -147,8 +148,13 @@ def cluster_rows(blocks: list[corpus.Block], notes: dict[str, tuple[str, str]],
                  imports: list[Row]) -> list[Row]:
     """Returns the cluster rows and the member rows of audit-gate clusters.
 
+    The third annotation column of an audit-gate cluster may hold a phrase of
+    the rule. Blocks holding it are members too, because the masked key misses
+    wording variants (a parenthetical, or a directory name inside prose).
+
     Raises:
-        ValueError: an annotation names no cluster that takes one.
+        ValueError: an annotation names no cluster that takes one, or its
+            phrase is not part of the cluster's rule.
     """
     by_place: dict[tuple[str, str], set[str]] = collections.defaultdict(set)
     for row in imports:
@@ -178,8 +184,13 @@ def cluster_rows(blocks: list[corpus.Block], notes: dict[str, tuple[str, str]],
         disposition, detail = notes.get(key, ("", ""))
         rows.append(row(disposition, detail))
         if disposition == f"gate:{GATE_ID}":
+            if detail and detail not in first.text:
+                raise ValueError(f"{key}: phrase {detail!r} is not part of the rule")
+            listed = {(m.path, m.line): m for m in members}
+            if detail:
+                listed.update({(b.path, b.line): b for b in blocks if detail in b.text})
             rows.extend(Row("member", key, m.path, str(m.line), m.directory, "-", "-", "-",
-                            disposition, "", excerpt(m.text)) for m in members)
+                            disposition, "", "-") for m in listed.values())
     stale = sorted(set(notes) - used)
     if stale:
         raise ValueError(f"annotations name no annotatable cluster: {' '.join(stale[:5])}")

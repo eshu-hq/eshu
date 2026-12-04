@@ -24,7 +24,7 @@ ddf3ef0d52	gate:agents-invariants
 2f1c254cf6	gate:agents-invariants
 a4f189994b	not-checkable	Whether a builder body validates or transforms a claim is a semantic judgement about what the code does.
 7eb5579083	gate:agents-invariants
-fec48a138a	gate:agents-invariants
+fec48a138a	gate:agents-invariants	Do not introduce side effects (network, file IO, config parsing) at package load time
 c7242593c6	documented:go/internal/collector/awscloud/service/amplify/awssdk/README.md:38	Keep Amplify SDK calls here
 c2a9a501f9	documented:go/internal/collector/awscloud/service/detective/awssdk/README.md:37	Each paginator page or point read is wrapped in `recordAPICall`
 c57bc17b91	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
@@ -97,7 +97,7 @@ d800847d6e	not-checkable	It asks the author to confirm a root switch case before
 2d094ea242	documented:go/internal/projector/access/posture/README.md:17	owns projection lifecycle, queue writes, retries, and telemetry
 ce5192ed07	not-checkable	It lists the proof a change must carry, which is a property of a change rather than of the tree.
 3baac10662	not-checkable	It records preserved behaviour of one fallback value that the family tests assert.
-8674cffccd	gate:agents-invariants
+8674cffccd	gate:agents-invariants	exports exactly one builder and no types
 aa5d9e9877	not-checkable	The manifest family count is queryplan data with no rule identifier this audit can cite.
 1377282bb8	nav
 7097073d39	nav
