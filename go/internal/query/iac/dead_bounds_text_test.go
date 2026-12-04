@@ -13,7 +13,8 @@ import (
 // TestDeadIaCPublicBoundTextMatchesTheConstants keeps every client-facing
 // statement of a dead-IaC bound in step with the enforced constant, so a
 // bound change cannot leave the error body or the published contract naming
-// the old number.
+// the old number. Prose docs are not read here: a test input must stay in
+// the lockstep manifest, which would cost every docs-only change.
 func TestDeadIaCPublicBoundTextMatchesTheConstants(t *testing.T) {
 	t.Parallel()
 
@@ -24,16 +25,14 @@ func TestDeadIaCPublicBoundTextMatchesTheConstants(t *testing.T) {
 		t.Errorf("422 message %q does not name %q", deadIaCContentBudgetMessage, content)
 	}
 	for path, wants := range map[string][]string{
-		"../openapi/paths/iac/routes.go":                                  {body, content, selectors + "repository selectors"},
-		"../../mcp/tools_codebase.go":                                     {content, selectors + "selectors"},
-		"../../../../docs/public/reference/http-api/iac-content-infra.md": {body, content},
-		"../../../../docs/public/reference/telemetry/traces.md":           {content},
+		"../openapi/paths/iac/routes.go": {body, content, selectors + "repository selectors"},
+		"../../mcp/tools_codebase.go":    {content, selectors + "selectors"},
 	} {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatalf("read %s: %v", path, err)
 		}
-		// Docs wrap lines, so compare against whitespace-collapsed text.
+		// Descriptions may wrap, so compare against whitespace-collapsed text.
 		text := strings.Join(strings.Fields(string(raw)), " ")
 		for _, want := range wants {
 			if !strings.Contains(text, want) {
