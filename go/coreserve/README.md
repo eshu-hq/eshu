@@ -186,7 +186,7 @@ v0.6.0.
   1086 at `ff8dd3c7b7a7` and at `9673ef548772`); the forwarders add none.
   A consumer that keeps a closure golden regenerates it on the bump.
 
-## v0.6.0 (tag pending)
+## v0.6.0
 
 v0.6.0 adds 4 names (125 in the v0.5.0 tag, 129 here), all from the
 code-flow read surface below, and changes no v0.5.0 name or signature;
@@ -266,7 +266,7 @@ a PR; see Versioning.
   The embedded set matches the live ledger paths exactly at 415
   rows.
 
-## v0.6.2 (tag pending)
+## v0.6.2
 
 v0.6.2 adds no names (129 here, same as v0.6.0) and changes no v0.5.0
 name or signature: parent re-pin only. The parent pin moves to
@@ -284,7 +284,7 @@ Versioning.
   this tag needs core's database at or past that commit first. The
   embedded set matches the live ledger paths exactly at 416 rows.
 
-## v0.7.0 (tag pending)
+## v0.7.0
 
 v0.7.0 adds 4 names (129 in the v0.6.2 tag, 133 here), all from the
 code-flow read surface, and changes no earlier name or signature. The
@@ -322,7 +322,8 @@ The parent pin moves past `ea84c34ec8` (`v0.0.0-20261202215027-ea84c34ec864`) to
 ## v0.8.1 (tag pending)
 
 v0.8.1 adds no names (177 here, same as v0.8.0) and changes no v0.8.0
-name or signature: parent re-pin only. The parent pin moves from the
+name or signature: parent re-pin only, but the new pin changes behavior
+(below). The parent pin moves from the
 v0.8.0 branch commit `ee2db95fe2ec` to main commit `6c4ebd579a0a`
 (`v0.0.0-20261203190035-6c4ebd579a0a`), which carries migrations 405
 through 416 on top of the v0.8.0 pin. `go/apilib` was re-checked at the
@@ -335,19 +336,41 @@ Versioning.
   for every operation, and one bootstrapped by a newer core probes
   unknown.
 - The pin lags main on purpose (see Versioning). Main already carried
-  migration 417 (440 ledger rows) when this pin was chosen; the pin
-  equals the 439-row ledger of the consumer's QA environment.
+  migration 417 (440 ledger rows) when this pin was chosen. The pin was
+  chosen to match the ledger of the consumer's QA environment, which had
+  439 rows when queried read-only on 2026-12-04. An equal count is not
+  proof of the same set: the consumer's boot probe checks the set and the
+  checksums.
+- `Reader` on a zero `coreserve.CodeGraph{}` now panics; at v0.8.0 it did
+  not. The zero value is not usable. An unconfigured host passes a nil
+  `*CodeGraph`, whose methods stay safe and whose `Reader` returns a
+  literal nil interface. A nil reader does not make every mounted route
+  safe: POST /api/v0/code/cypher panics on a valid request with one, at
+  v0.8.0 and at this pin.
+- Code search ranking changes. `CodeRankerIdentity` moves from v1 to v2,
+  BM25 drops the same stopwords from documents and queries, and it keeps
+  at most `MaxBodyTerms` (128) distinct body terms per document. Result
+  order can differ on the code search mounts. A hybrid-order rank walk
+  started under v0.8.0 answers 409 after the upgrade, and walks that
+  cross versions during a mixed rollout answer 409 too.
 - Repository-retirements manifest: 106 rows (104 at v0.8.0). The purge
   now also deletes from `supply_chain_impact_asset_dirty_triggers`
   (migration 410), so the manifest adds column SELECT on
   `asset_scope_id` and table-level DELETE on that table, forty-one
   DELETE rows in all. A host provisioning the writer role adds both rows
-  before it mounts the route on this tag; without them core's purge is
-  denied (SQLSTATE 42501) and the route answers 500.
+  before it moves to this tag. Until then `ProbeAdminMutationSchema` for
+  that role answers incompatible with `privilege_missing`, and a host that
+  mounts the route anyway gets core's purge denied (SQLSTATE 42501) and a
+  500.
 - The module closure is 1092 packages at `6c4ebd579a0a` (1091 at the
   v0.8.0 pin): the one addition is
   `go/internal/storage/postgres/wake`. The forwarders add none. A
   consumer that keeps a closure golden regenerates it.
+- That package also runs. Refinalize and recover-generations call it and
+  send `pg_notify` inside their transaction when they enqueue projector
+  work; if the notify fails, the operation fails. Their roles need
+  PostgreSQL's default PUBLIC EXECUTE on `pg_notify`, which no manifest
+  row grants. The replay and reopen mounts do not call it.
 
 ## Versioning
 

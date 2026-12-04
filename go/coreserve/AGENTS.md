@@ -5,7 +5,7 @@
 1. `doc.go` — package contract: alias and forwarder discipline, surface
    limits, the shared-principal duty, the probe-versus-pin note, module
    discipline, and the observability note.
-2. `README.md` — ownership, the v0.3.0 through v0.6.0 surfaces, tag
+2. `README.md` — ownership, the v0.3.0 through v0.8.1 surfaces, tag
    sequence, and verification commands. The v0.3.0 surface is in
    `release-v0.3.0.md`.
 3. `coreserve.go` — the serving seam: `CoreServeDeps`, `CoreAuthWiring`,
@@ -94,7 +94,7 @@
 11. `reader.go` (v0.3.0) — `NewCollectorFailureReader`, core's read-only
     collector terminal-failure store (a literal nil for a nil pool), and
     `CollectorFailureReadGrants`, its role's four-row SELECT-only manifest.
-12. `code.go` (v0.6.0; trio mounts pending v0.7.0) — the code-flow read
+12. `code.go` (v0.6.0; trio mounts v0.7.0) — the code-flow read
     surface: `CodeFlowCfgSummaryDeps`, `MountCodeFlowCfgSummary` (the
     cfg-summary route only), `CodeFlowDeps`, `MountCodeFlowPdgSummary`,
     `MountCodeFlowReachingDef`, `MountCodeFlowTaintPath` (each its own

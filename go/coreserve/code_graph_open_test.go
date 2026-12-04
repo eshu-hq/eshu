@@ -91,9 +91,11 @@ func TestOpenCodeGraphBackendFollowsEnv(t *testing.T) {
 	}
 }
 
-// TestCodeGraphNilReaderIsLiteralNil pins that a nil handle's Reader is a
-// literal nil interface through the exported surface only, so a mounted
-// handler answers its staying fail-closed status.
+// TestCodeGraphNilReaderIsLiteralNil pins the nil *CodeGraph an unconfigured
+// host passes, through the exported surface only: every method is safe and
+// Reader is a literal nil interface. A zero coreserve.CodeGraph{} is not the
+// same thing: its Reader panics. The test promises nothing about how a mounted
+// route treats a nil reader.
 func TestCodeGraphNilReaderIsLiteralNil(t *testing.T) {
 	t.Parallel()
 	var handle *coreserve.CodeGraph
@@ -105,6 +107,12 @@ func TestCodeGraphNilReaderIsLiteralNil(t *testing.T) {
 	}
 	if got := handle.MaxConns(); got != 0 {
 		t.Fatalf("nil handle MaxConns() = %d; want 0", got)
+	}
+	if got := handle.Backend(); got != "" {
+		t.Errorf("nil handle Backend() = %q; want empty", got)
+	}
+	if err := handle.Verify(context.Background()); err == nil {
+		t.Error("nil handle Verify() = nil; want an error")
 	}
 }
 

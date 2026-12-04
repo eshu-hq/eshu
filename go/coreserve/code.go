@@ -11,10 +11,9 @@ import (
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
-// Code-flow read surface (v0.6.0, trio mounts pending the next minor
-// tag): the cfg-summary mount seam, the pdg-summary / reaching-def /
-// taint-path mount seams (eshu-hq/eshu-api#384, #385, #386), and their
-// shared read-only admission over internal/query/codequery, plus the
+// Code-flow read surface (v0.6.0, trio mounts v0.7.0): the cfg-summary mount
+// seam, the pdg-summary / reaching-def / taint-path mount seams
+// (eshu-hq/eshu-api#384, #385, #386), and their shared read-only admission over internal/query/codequery, plus the
 // least-privilege manifest of the reader role.
 //
 // The manifest literal lives here, in the mount's package, rather than in
