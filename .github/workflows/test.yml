@@ -104,6 +104,11 @@ jobs:
               - 'specs/go-race-shard-weights.tsv'
               - '.github/workflows/test.yml'
               - '.github/workflows/go-race-cache-warm.yml'
+              # Schedule-only workflows that pin eshu-deploy: a change to one
+              # must run TestWorkflowDeployCheckoutsMatchPin before merge.
+              - '.github/workflows/code-coverage-report.yml'
+              - '.github/workflows/golden-corpus-gate.yml'
+              - '.github/workflows/macos.yml'
       - name: Verify Go race scope contract
         run: bash scripts/ci/test-resolve-go-race-scope.sh
       - name: Verify Go race cache warmer contract
