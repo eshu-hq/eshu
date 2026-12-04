@@ -280,13 +280,16 @@ class LoadBaseDriftTest(unittest.TestCase):
 
 
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/live-postgres-readiness.yml"
+# Full history on a manual dispatch, which has no merge ref parent and needs the
+# merge base with origin/main; depth 2 everywhere else.
+HERMETIC_DEPTH = "${{ github.event_name == 'workflow_dispatch' && '0' || '2' }}"
 
 
 def hermetic_checkout_depth(workflow: str) -> str | None:
     """Return the ``fetch-depth`` of the hermetic job's checkout step, if set."""
     job = workflow.split("\n  hermetic:\n", 1)[1].split("\n  readiness-plan:\n", 1)[0]
     step = job.split("\n      - name: Check out code\n", 1)[1].split("\n      - name:", 1)[0]
-    found = re.search(r"(?m)^          fetch-depth: (\S+)$", step)
+    found = re.search(r"(?m)^          fetch-depth: (.+)$", step)
     return found.group(1) if found else None
 
 
@@ -295,11 +298,11 @@ class WorkflowWiringTest(unittest.TestCase):
 
     def test_hermetic_checkout_keeps_the_merge_refs_parents(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
-        self.assertEqual(hermetic_checkout_depth(workflow), "2")
+        self.assertEqual(hermetic_checkout_depth(workflow), HERMETIC_DEPTH)
 
     def test_a_depth_one_checkout_is_detected(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
-        shallow = workflow.replace("          fetch-depth: 2\n", "", 1)
+        shallow = workflow.replace(f"          fetch-depth: {HERMETIC_DEPTH}\n", "", 1)
         self.assertNotEqual(shallow, workflow)
         self.assertIsNone(hermetic_checkout_depth(shallow))
 
