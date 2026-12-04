@@ -1,0 +1,29 @@
+go/internal/storage/postgres/projector_queue_claim_token_guard_scan_test.go
+  s_5717a5ad6e40bf::t_44ec8b04b4dd80 161
+  s_5717a5ad6e40bf::t_81a0432bda1acb 167-171
+  s_5717a5ad6e40bf::t_d9db0834ea40d2 138-149
+  s_5717a5ad6e40bf::t_1fc562006b1a43 1-137,150-160,162-166,172-315
+go/internal/storage/postgres/projector_queue_claim_token_guard_test.go
+  s_5717a5ad6e40bf::t_dce7dec0a04e82 284-290
+  s_5717a5ad6e40bf::t_db5701c08168b5 43,205-209,212,217,294
+  s_5717a5ad6e40bf::t_719933a89babf5 272-275
+  s_5717a5ad6e40bf::t_4ad3d34b355425 159-161,166-204,210-211,213-215,280
+  s_5717a5ad6e40bf::t_07a25f21d96d6b 34-41
+  s_5717a5ad6e40bf::t_2bcc66e86ed176 42,216,276-277,291-293,295-296,299
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6a568f8caec63e038ad176f516329bcb4a7d4bae",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
