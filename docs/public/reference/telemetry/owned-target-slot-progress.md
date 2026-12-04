@@ -84,8 +84,10 @@ the stored window starts.
 
 After a lower, no row looks older than it is, and the rotation carries on.
 
-After a raise, the new window starts at the clock truncated to the wider
-interval, which can fall before windows that already opened at the old width.
+After a raise, the new window starts at the phase-shifted clock truncated to
+the wider interval (subtracting the instance's deterministic `phase_offset`
+before `time.Truncate` and adding it back), which can fall before windows that
+already opened at the old width.
 A slot planned in such a window looks newer than the new window, so the new
 window cannot advance it. Two cases follow:
 

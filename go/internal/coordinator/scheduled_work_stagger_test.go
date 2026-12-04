@@ -186,3 +186,113 @@ func TestServiceRunReconcileStaggersMultiAccountOCIRegistryWave(t *testing.T) {
 		t.Fatalf("peak rollovers on one 30s tick = %d, want <= 5 (synchronized UTC wave was %d)", peakRolloversOnOneTick, accountCount)
 	}
 }
+
+// TestVulnerabilityActivationDerivedScopesStaggersPlanKeyAndReadsInLockstep
+// proves that scheduleVulnerabilityActivationDerivedScopes passes the exact
+// same non-zero per-instance phase to owned-package RotationBucket,
+// installed-evidence (OS + SBOM) RotationOffset, and the derived plan key
+// (RunID) when the activation's scan_interval is wider than ReconcileInterval
+// (#12028).
+func TestVulnerabilityActivationDerivedScopesStaggersPlanKeyAndReadsInLockstep(t *testing.T) {
+	t.Parallel()
+
+	const (
+		reconcileInterval = 5 * time.Minute
+		scanInterval      = time.Hour
+	)
+	seed := time.Date(2026, time.November, 4, 12, 0, 0, 0, time.UTC)
+	rawCfg := `{
+		"schema_version":"eshu.component.instance.v1",
+		"component_id":"dev.eshu.collectors.vulnerability-intelligence",
+		"component_version":"0.1.0",
+		"publisher":"eshu-hq",
+		"manifest_digest":"sha256:1234",
+		"config_handle":"component-config:abcd",
+		"scan_interval":"1h",
+		"host":{"source_system":"vulnerability_intelligence","scope":{"id":"vuln-intel://cisa/kev","kind":"vulnerability_intelligence"}},
+		"runtime":{"sdk_protocol":"collector-sdk/v1alpha1","adapter":"oci"},
+		"component_config":{
+			"derive_from_owned_packages":{"enabled":true,"sources":["osv"],"ecosystems":["npm"],"target_limit":125},
+			"derive_from_installed_evidence":{"enabled":true,"sources":["osv"],"ecosystems":["alpine","npm"],"target_limit":10}
+		}
+	}`
+	instance := testVulnerabilityActivationInstance(seed, rawCfg)
+	phase := schedule.InstancePhaseOffset(instance.InstanceID, scanInterval, reconcileInterval)
+	if phase == 0 {
+		t.Fatalf("test premise: expected non-zero phase for %q at (%s, %s)", instance.InstanceID, scanInterval, reconcileInterval)
+	}
+
+	// Pick a timestamp strictly before the first phase boundary inside seed's
+	// UTC hour so phased and unphased windows disagree on bucket, offset, and
+	// plan key (killing any mutant that drops phase to 0 at any of the 3 sites).
+	inWindow := seed.Add(phase - reconcileInterval)
+	nextWindow := seed.Add(phase)
+	if schedule.DerivedTargetRotationBucketWithPhase(inWindow, scanInterval, phase) ==
+		schedule.DerivedTargetRotationBucket(inWindow, scanInterval) {
+		t.Fatalf("test premise: phased and unphased buckets must differ at %s", inWindow)
+	}
+
+	ownedReader := &fakeOwnedPackageTargetReader{targets: []workflow.OwnedPackageDependencyTarget{{
+		Ecosystem: "npm", PackageName: "vite", Version: "5.4.21", Lockfile: true, RepositoryID: "repo-eshu",
+	}}}
+	osReader := &fakeOSPackageAdvisoryTargetReader{targets: []workflow.OSPackageAdvisoryTarget{{
+		Ecosystem: "alpine", DistroVersion: "3.18.4", PackageName: "openssl", InstalledVersion: "3.1.4-r5", PackageManager: "apk",
+		VendorAdvisorySource: "alpine", RepositoryClass: "vendor", FactID: "os-package-openssl", ScopeID: "image://sha256:4444",
+	}}}
+	sbomReader := &fakeSBOMComponentAdvisoryTargetReader{targets: []workflow.SBOMComponentAdvisoryTarget{{
+		Ecosystem: "npm", PackageName: "vite", Version: "5.4.21", PURL: "pkg:npm/vite@5.4.21",
+		DocumentID: "sbom-doc-1", SubjectDigest: "sha256:4444", FactID: "sbom-component-vite",
+	}}}
+
+	store := &fakeStore{instances: []workflow.CollectorInstance{instance}}
+	current := inWindow
+	service := testVulnerabilityActivationService(t, current, instance, store, ownedReader, `{"mode":"broad"}`)
+	service.Config.ReconcileInterval = reconcileInterval
+	service.OSPackageAdvisoryTargetReader = osReader
+	service.SBOMComponentAdvisoryTargetReader = sbomReader
+	service.Clock = func() time.Time { return current }
+
+	for i, tick := range []time.Time{inWindow, nextWindow} {
+		current = tick
+		if err := service.runReconcile(context.Background()); err != nil {
+			t.Fatalf("tick %d runReconcile() error = %v", i, err)
+		}
+		store.enqueuedItems = nil
+	}
+
+	if got := len(ownedReader.requests); got != 2 {
+		t.Fatalf("owned target reads = %d, want 2", got)
+	}
+	if got := len(osReader.requests); got != 2 {
+		t.Fatalf("OS target reads = %d, want 2", got)
+	}
+	if got := len(sbomReader.requests); got != 2 {
+		t.Fatalf("SBOM target reads = %d, want 2", got)
+	}
+
+	for i, tick := range []time.Time{inWindow, nextWindow} {
+		wantBucket := schedule.DerivedTargetRotationBucketWithPhase(tick, scanInterval, phase)
+		wantOffset := schedule.DerivedTargetRotationOffsetWithPhase(tick, scanInterval, phase, 10)
+		wantPlanKey := derivedTargetPlanKey(instance, tick, scanInterval, phase, schedule.PlanningModeRotating)
+
+		if got := ownedReader.requests[i].RotationBucket; got != wantBucket {
+			t.Fatalf("tick %d owned RotationBucket = %d, want %d (phase=%s)", i, got, wantBucket, phase)
+		}
+		if got := osReader.requests[i].RotationOffset; got != wantOffset {
+			t.Fatalf("tick %d OS RotationOffset = %d, want %d (phase=%s)", i, got, wantOffset, phase)
+		}
+		if got := sbomReader.requests[i].RotationOffset; got != wantOffset {
+			t.Fatalf("tick %d SBOM RotationOffset = %d, want %d (phase=%s)", i, got, wantOffset, phase)
+		}
+		foundRun := false
+		for _, run := range store.createdRuns {
+			if strings.Contains(run.RunID, ":"+wantPlanKey) {
+				foundRun = true
+				break
+			}
+		}
+		if !foundRun {
+			t.Fatalf("tick %d: no created run contained phased plan key %q; runs=%+v", i, wantPlanKey, store.createdRuns)
+		}
+	}
+}

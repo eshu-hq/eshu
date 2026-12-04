@@ -309,8 +309,9 @@ func withReplacedWindowAnchors(recorded []string, admitted workAdmission, anchor
 // logScanIntervalOverrides records, once at startup before the first
 // reconcile, every enabled, claim-enabled, non-bootstrap desired collector
 // instance whose configuration sets scan_interval, with the global reconcile
-// interval beside it, so an operator can see from the log which instances
-// carry a bucket of their own and what it is (#6720). Disabled and
+// interval and deterministic phase_offset beside it, so an operator can see
+// from the log which instances carry a staggered bucket of their own and what
+// it is (#6720, #12028). Disabled and
 // claims-disabled instances (every shouldSchedule<Kind> refuses them) and
 // bootstrap instances (scanInterval ignores the field for them) are skipped,
 // because logging them would claim a cadence they do not have. Whether a

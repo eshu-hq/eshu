@@ -58,8 +58,8 @@ See `doc.go` for the godoc contract.
 
 ## Dependencies
 
-- Standard library only (`crypto/sha256`, `encoding/binary`, `encoding/json`,
-  `fmt`, `sort`, `strings`, `time`) plus `golang.org/x/mod/semver` for
+- Standard library only (`crypto/sha256`, `encoding/json`, `fmt`, `math`,
+  `sort`, `strconv`, `strings`, `time`) plus `golang.org/x/mod/semver` for
   owned-dependency version validation.
 
 The package does not import the parent coordinator package or either family

@@ -218,13 +218,20 @@ that reads the value:
   other cycle and plan scans at uneven spacing. With a multiple, each bucket
   holds exactly that many ticks and consecutive scans are planned one
   interval apart once the first partial bucket has passed.
-- Buckets are fixed multiples of the interval measured from Go's zero time
-  (`time.Truncate`), not from when the coordinator started. Any interval that
-  divides 24h therefore lands on fixed UTC wall-clock boundaries: a `12h`
-  instance turns over at 00:00 and 12:00 UTC. The first bucket after a restart
-  may be shorter than the configured interval. Derived-target rotation for
-  package-registry and vulnerability-intelligence instances indexes the same
-  truncated bucket, so the page of targets and the plan key change together.
+- Buckets are phase-shifted multiples of the interval measured from Go's zero
+  time, not from when the coordinator started: the coordinator derives a
+  deterministic per-instance SHA-256 `phase_offset` quantized to an integer
+  multiple of `reconcile_interval` in `[0, scan_interval)`, subtracts that
+  phase before `time.Truncate(scan_interval)`, and adds it back. Any interval
+  that divides 24h therefore turns over at `00:00+phase_offset` and
+  `12:00+phase_offset` (window rollover at `windowStart + scan_interval`)
+  rather than synchronizing every instance onto the same fixed UTC boundary
+  (#12028). When `scan_interval <= reconcile_interval` or the instance ID is
+  blank, `phase_offset` is `0`. The first bucket after a restart may be
+  shorter than the configured interval. Derived-target rotation for
+  package-registry, vulnerability-intelligence, and component-activation
+  instances indexes the same phase-shifted bucket, so the page of targets and
+  the plan key change together.
   With `derive_from_owned_packages.slot_progress` on an in-tree OSV instance the
   page follows persisted progress instead of the bucket (`owned_target_slot_progress`,
   #9776); `*postgres.WorkflowControlStore` is asserted to implement
@@ -255,7 +262,7 @@ identifiers, on every tick inside its bucket, and the store's open-target
 guard admits that plan once. At startup the coordinator logs one
 `workflow coordinator collector instance sets scan interval`
 line per enabled, claim-enabled, non-bootstrap instance that sets the field,
-with `scan_interval` and `reconcile_interval`. The line says the value was
+with `scan_interval`, `reconcile_interval`, and `phase_offset`. The line says the value was
 read and validated and is the bucket that instance's planner will use, if
 its kind has one; it does not evaluate kind-specific gates (a kind with no
 scheduled planner, an AWS instance with `scheduled_scan_enabled: false`, or a
