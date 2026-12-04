@@ -668,6 +668,9 @@ var migrationShippedChecksums = map[string]string{
 	// CONCURRENTLY to serve terraformStateRecentWarningsQuery without scanning
 	// fact_records_scope_generation_idx across all historical generations.
 	"417_fact_records_terraform_state_warning_idx.sql": "df7b4d2931190e1305e514a0858726042bb43fb70fc181ef1873ed031a3a0266",
+	// #12031: concurrent covering partial index on (scope_id, generation_id,
+	// observed_at) for the container-image-identity epoch probe.
+	"418_fact_records_identity_epoch_scope_gen_idx.sql": "12c599b9ef4988f36b81c2c5f507f43c26b7d294ad7bfda5b53ff9a7d82ab9a0",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

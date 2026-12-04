@@ -43,6 +43,13 @@
       "TestGenerationTransitionsMatchesLegacyAndUsesTopNHeapsortLive"
     ]
   },
+  "go/internal/storage/postgres/identity_epoch_scope_gen_index_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestIdentityEpochScopeGenIndexPlanAndEquivalenceLive"
+    ]
+  },
   "go/internal/storage/postgres/ingestion_reopen_batch_concurrency_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

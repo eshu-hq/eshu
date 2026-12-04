@@ -62,9 +62,10 @@ type identityEpoch struct {
 // release the load. Operators read the waiter counts from the
 // flight_waiter_total counter, not from this field.
 type identityFlight struct {
-	done       chan struct{}
-	startEpoch identityEpoch
-	waiters    int
+	done           chan struct{}
+	startEpoch     identityEpoch
+	waiters        int
+	finishProbeSeq uint64
 
 	rows           []facts.Envelope
 	err            error
@@ -107,10 +108,13 @@ const (
 // Concurrency: mu guards epoch, facts, and loading. mu is never held across
 // the DB load or the epoch probe — both release the lock before I/O.
 type IdentityEpochCache struct {
-	mu      sync.Mutex
-	epoch   identityEpoch
-	facts   []facts.Envelope
-	loading *identityFlight // non-nil while a singleflight reload is in flight
+	mu           sync.Mutex
+	epoch        identityEpoch
+	facts        []facts.Envelope
+	loading      *identityFlight      // non-nil while a singleflight reload is in flight
+	probeFlight  *identityProbeFlight // non-nil while a coalesced epoch probe is in flight
+	probeSeq     uint64               // monotonic probe flight sequence number
+	probeBarrier uint64               // minimum probe seq joinable after a flight finishes
 
 	maxBytes int64
 	inst     *telemetry.Instruments
@@ -181,16 +185,17 @@ func NewIdentityEpochCache(
 func (c *IdentityEpochCache) get(ctx context.Context, store *FactStore) ([]facts.Envelope, error) {
 	unserved := 0
 	var waitedFor time.Duration
+	var minProbeSeq uint64
 	waited, led := false, false
 	if c.callObserver != nil {
 		callStart := time.Now()
 		defer func() { c.callObserver(time.Since(callStart), waited, led) }()
 	}
 	for {
-		// Probe the epoch WITHOUT the lock held, so concurrent callers' probes
-		// overlap instead of serializing behind mu.
+		// Coalesce concurrent epoch probes WITHOUT holding mu across DB I/O.
+		// minProbeSeq enforces the post-flight freshness barrier (#12031).
 		probeStart := time.Now()
-		probe, err := store.probeIdentityEpoch(ctx)
+		probe, probeSeq, err := c.probeEpoch(ctx, store, minProbeSeq)
 		c.inst.IdentityCacheProbeDuration.Record(ctx, time.Since(probeStart).Seconds())
 		if err != nil {
 			return nil, err
@@ -210,6 +215,12 @@ func (c *IdentityEpochCache) get(ctx context.Context, store *FactStore) ([]facts
 			}
 			if rows, served, flightErr := c.settleWaiter(ctx, flight, joinable); served {
 				return rows, flightErr
+			}
+			if nextMin := flight.finishProbeSeq + 1; nextMin > minProbeSeq {
+				minProbeSeq = nextMin
+			}
+			if probeSeq+1 > minProbeSeq {
+				minProbeSeq = probeSeq + 1
 			}
 			unserved++
 			if c.afterUnservedFlight != nil {
@@ -413,15 +424,17 @@ func (c *IdentityEpochCache) judgeLoad(
 	return loadVerdict{cacheable: true, postProbe: postProbe}
 }
 
-// finish clears the in-flight marker and wakes every waiter. publish, when
-// non-nil, runs under mu before the flight clears so a caller that probes next
-// sees the populated cache rather than an empty gap.
+// finish clears the in-flight marker, advances the probe freshness barrier past
+// any pre-finish probe (#12031), and wakes every waiter.
 func (c *IdentityEpochCache) finish(flight *identityFlight, publish func()) {
 	c.mu.Lock()
 	if publish != nil {
 		publish()
 	}
 	c.loading = nil
+	c.probeSeq++
+	flight.finishProbeSeq = c.probeSeq
+	c.probeBarrier = c.probeSeq + 1
 	c.mu.Unlock()
 	close(flight.done)
 }

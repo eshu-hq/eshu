@@ -368,4 +368,7 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// (scope_id, observed_at DESC, fact_id DESC) WHERE fact_kind =
 	// 'terraform_state_warning' for the recent-warnings status query.
 	"fact_records_terraform_state_warning_idx",
+	// Migration 418 (#12031) adds the covering partial index on (scope_id,
+	// generation_id, observed_at) for the identity epoch probe.
+	"fact_records_identity_epoch_scope_gen_idx",
 }

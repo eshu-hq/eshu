@@ -31,46 +31,47 @@ import (
 func TestIdentityEpochIndexPredicateMatchesIdentityFactFilter(t *testing.T) {
 	t.Parallel()
 
-	// Migration 105 owns the live definition. It carries the Dockerfile
-	// base-image arm #5460 added, under the _v2 name #6543 moved it to: the
-	// predicate used to be widened in place, by a 076 DROP of the index name
-	// paired with a 077 CREATE of the same name, which rebuilt the index on
-	// every bootstrap. The drift lock must read whichever migration currently
-	// owns the live definition -- reading a superseded one would lock the
-	// predicate to a definition no database actually has.
-	migrationSQL, err := os.ReadFile("migrations/105_fact_records_identity_epoch_idx_v2.sql")
-	if err != nil {
-		t.Fatalf("read migration 105: %v", err)
-	}
-
-	migrationFilter := normalizeIdentityFilterPredicate(extractIdentityFilter(string(migrationSQL)))
+	// Migrations 105 (keyset load index on (observed_at, fact_id)) and 418
+	// (epoch probe index on (scope_id, generation_id, observed_at), #12031)
+	// both carry the live 7-arm predicate. Drift-lock both against Go's
+	// identityFactFilterSQL so neither partial index can silently drop off.
 	goFilter := normalizeIdentityFilterPredicate(extractIdentityFilter(probeIdentityEpochQuery))
-
-	if migrationFilter != goFilter {
-		t.Fatalf(
-			"live identity-epoch index predicate drifted from identityFactFilterSQL:\nmigration: %s\ngo:        %s",
-			migrationFilter, goFilter,
-		)
-	}
-
-	for _, want := range []string{
-		"oci_registry.image_tag_observation",
-		"oci_registry.image_manifest",
-		"oci_registry.image_index",
-		"aws_image_reference",
-		"azure_image_reference",
-		"gcp_image_reference",
-		"aws_relationship",
-		"content_entity",
-		"->>'target_type' = 'container_image'",
-		"entity_metadata' ? 'container_images'",
-		"metadata' ? 'container_images'",
+	for _, migrationPath := range []string{
+		"migrations/105_fact_records_identity_epoch_idx_v2.sql",
+		"migrations/418_fact_records_identity_epoch_scope_gen_idx.sql",
 	} {
-		if !strings.Contains(migrationFilter, want) {
-			t.Fatalf("live identity-epoch index predicate missing %q", want)
+		migrationSQL, err := os.ReadFile(migrationPath)
+		if err != nil {
+			t.Fatalf("read %s: %v", migrationPath, err)
 		}
-		if !strings.Contains(goFilter, want) {
-			t.Fatalf("identityFactFilterSQL missing %q", want)
+
+		migrationFilter := normalizeIdentityFilterPredicate(extractIdentityFilter(string(migrationSQL)))
+		if migrationFilter != goFilter {
+			t.Fatalf(
+				"%s identity-epoch index predicate drifted from identityFactFilterSQL:\nmigration: %s\ngo:        %s",
+				migrationPath, migrationFilter, goFilter,
+			)
+		}
+
+		for _, want := range []string{
+			"oci_registry.image_tag_observation",
+			"oci_registry.image_manifest",
+			"oci_registry.image_index",
+			"aws_image_reference",
+			"azure_image_reference",
+			"gcp_image_reference",
+			"aws_relationship",
+			"content_entity",
+			"->>'target_type' = 'container_image'",
+			"entity_metadata' ? 'container_images'",
+			"metadata' ? 'container_images'",
+		} {
+			if !strings.Contains(migrationFilter, want) {
+				t.Fatalf("%s identity-epoch index predicate missing %q", migrationPath, want)
+			}
+			if !strings.Contains(goFilter, want) {
+				t.Fatalf("identityFactFilterSQL missing %q", want)
+			}
 		}
 	}
 }

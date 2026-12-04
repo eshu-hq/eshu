@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// identityFactFilterSQL is the shared 6-arm filter used by both the load query
+// identityFactFilterSQL is the shared 7-arm filter used by both the load query
 // and the epoch probe. Both queries MUST embed the identical filter text;
 // TestIdentityEpochProbeFilterDrift locks this invariant.
 const identityFactFilterSQL = `(
@@ -120,31 +119,21 @@ ORDER BY fact.observed_at ASC, fact.fact_id ASC
 LIMIT $3
 `
 
-// probeIdentityEpochQuery returns (count, max(observed_at), active_fingerprint).
-// The max is NULL on an empty set and scans to the zero time, so the empty-set
-// epoch stays stable and cacheable (#8607). The count and max cover identity
-// facts of each scope's ACTIVE generation only — the same set the page query
-// serves — so retention and supersession deletes of old-generation rows do not
-// move the epoch (#7805); an insert or delete on an active generation still
-// moves it. The active restriction is the same hashed SubPlan filter the page
-// query uses, "OR FALSE" included (see listActiveContainerImageIdentityFactsQuery).
+// probeIdentityEpochQuery returns (count, max(observed_at), active_fingerprint)
+// over identity facts of each scope's ACTIVE generation only — the same set the
+// page query serves — so retention deletes of superseded rows never move the
+// epoch (#7805). The max is NULL on an empty set and scans to the zero time
+// (#8607). The fingerprint is a SHA-256 digest of the ordered DISTINCT active
+// (scope_id, generation_id) pairs in the filtered set (#5438, #7825).
 //
-// The fingerprint is a collision-resistant SHA-256 digest of the DISTINCT
-// active (scope_id, generation_id) pairs in that filtered set, ordered and
-// joined with '|' (#5438 P1-B; narrowed to identity-bearing scopes by #7825,
-// so an identity-empty activation leaves the pair set unchanged and moves
-// nothing). Unlike a summed hash it has no silent-collision mode. An empty
-// identity set digests the empty string, so the print is always 64 hex chars.
-//
-// The aggregate is a two-level reformulation of that same pair set (#8875):
-// the inner query scans the filtered facts once, grouped by (scope_id,
-// generation_id) with per-group count and max observed_at; the outer query
-// rolls those up with SUM, MAX, and the same ordered string_agg(DISTINCT ...).
-// The triple is byte-identical to the former single-level aggregate for every
-// database state (empty set: SUM falls back to 0, max stays NULL, digest covers
-// the empty string), so rollout alone moves no epoch. The derived-table alias
-// reuses `fact` deliberately to keep the `fact.scope_id` / `fact.generation_id`
-// text the filter-drift and fingerprint-shape locks assert on.
+// Two-level grouped reformulation (#8875) driven from the active-generation
+// JOIN (#12031): because ingestion_scopes.scope_id and
+// scope_generations.generation_id are primary keys, the JOIN produces strictly
+// distinct active (scope_id, active_generation_id) pairs (byte-identical triple
+// to the former IN/OR FALSE filter) while allowing Postgres to seek directly
+// into fact_records_identity_epoch_scope_gen_idx via Nested Loop Index Only
+// Scan with zero heap fetches and zero superseded rows scanned. The derived
+// table reuses alias `fact` to preserve filter-drift and fingerprint locks.
 const probeIdentityEpochQuery = `
 SELECT
     COALESCE(SUM(fact.cnt), 0)::bigint AS cnt, MAX(fact.max_observed),
@@ -155,20 +144,16 @@ FROM (
         fact.generation_id,
         COUNT(*) AS cnt,
         MAX(fact.observed_at) AS max_observed
-    FROM fact_records AS fact
+    FROM ingestion_scopes AS scope
+    JOIN scope_generations AS generation
+      ON generation.scope_id = scope.scope_id
+     AND generation.generation_id = scope.active_generation_id
+     AND generation.status = 'active'
+    JOIN fact_records AS fact
+      ON fact.scope_id = scope.scope_id
+     AND fact.generation_id = scope.active_generation_id
     WHERE ` + identityFactFilterSQL + `
       AND fact.is_tombstone = FALSE
-      AND (
-        (fact.scope_id, fact.generation_id) IN (
-          SELECT scope.scope_id, scope.active_generation_id
-          FROM ingestion_scopes AS scope
-          JOIN scope_generations AS generation
-            ON generation.scope_id = scope.scope_id
-           AND generation.generation_id = scope.active_generation_id
-          WHERE generation.status = 'active'
-        )
-        OR FALSE
-      )
     GROUP BY fact.scope_id, fact.generation_id
 ) AS fact
 `
@@ -209,31 +194,6 @@ func (s *FactStore) loadIdentityFactsUncached(ctx context.Context) ([]facts.Enve
 		cursorObservedAt = &observedAt
 		cursorFactID = last.FactID
 	}
-}
-
-// probeIdentityEpoch returns the epoch probe for the identity fact set.
-func (s *FactStore) probeIdentityEpoch(ctx context.Context) (identityEpoch, error) {
-	rows, err := s.database.QueryContext(ctx, probeIdentityEpochQuery)
-	if err != nil {
-		return identityEpoch{}, fmt.Errorf("probe identity epoch: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	if !rows.Next() {
-		return identityEpoch{}, fmt.Errorf("probe identity epoch: no rows returned")
-	}
-	var count int64
-	var maxObservedAt sql.NullTime
-	var fingerprint string
-	if err := rows.Scan(&count, &maxObservedAt, &fingerprint); err != nil {
-		return identityEpoch{}, fmt.Errorf("probe identity epoch scan: %w", err)
-	}
-	if err := rows.Err(); err != nil {
-		return identityEpoch{}, fmt.Errorf("probe identity epoch rows: %w", err)
-	}
-
-	// A NULL max on an empty set scans to the zero time (stable across probes).
-	return identityEpoch{count: int(count), maxObservedAt: maxObservedAt.Time, activeFingerprint: fingerprint}, nil
 }
 
 func (s *FactStore) listActiveContainerImageIdentityFactsPage(
