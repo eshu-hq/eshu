@@ -51,6 +51,7 @@ type fakeDirtyTriggerQueue struct {
 	completeRes  map[string]bool
 	completeErr  map[string]error
 	releaseRes   map[string]bool
+	releaseErr   map[string]error
 	completed    []string
 	released     []string
 	backedOff    map[string]time.Time
@@ -84,6 +85,9 @@ func (q *fakeDirtyTriggerQueue) ReleaseAssetDirtyTriggerClaim(_ context.Context,
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.events = append(q.events, "release:"+assetScopeID+":"+claimOwner)
+	if err := q.releaseErr[assetScopeID]; err != nil {
+		return false, err
+	}
 	q.released = append(q.released, assetScopeID)
 	if res, ok := q.releaseRes[assetScopeID]; ok {
 		return res, nil
@@ -357,5 +361,52 @@ func TestAssetDirtyTriggerConsumerStaleLeaseLostDoesNotCompleteOrClobber(t *test
 	}
 	if _, err := CompleteClaimedAssetDirtyTrigger(context.Background(), &ownerScopeFillFakeDB{t: t}, scopeID, "w", 0); err == nil {
 		t.Fatal("expected error for non-positive observedVersion")
+	}
+}
+
+func TestAssetDirtyTriggerConsumerReleaseErrorDoesNotIncrementRequeued(t *testing.T) {
+	t.Parallel()
+
+	scopeID := "git-repository-scope:repository:release-err"
+	queue := &fakeDirtyTriggerQueue{
+		claimed: []supplychaincore.AssetDirtyTriggerRow{
+			{AssetScopeID: scopeID, DirtyVersion: 2, SourceScopeID: "vuln-intel://nvd/cve"},
+		},
+		completeRes: map[string]bool{scopeID: false},
+		releaseErr:  map[string]error{scopeID: errors.New("release failed")},
+	}
+	reopener := &fakeDirtyTriggerReopener{
+		outcomes: map[string]supplychaincore.FanOutReopen{
+			scopeID: {Outcome: supplychaincore.FanOutReopened},
+		},
+		queueEvents: &queue.events,
+	}
+	reader := sdkmetric.NewManualReader()
+	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test-consumer-release-err"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+	var logBuf bytes.Buffer
+	consumer := SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:       queue,
+		Reopener:    reopener,
+		Instruments: inst,
+		Logger:      slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn})),
+	}
+	report, err := consumer.ProcessBatch(context.Background(), "worker-rel-err")
+	if err != nil {
+		t.Fatalf("ProcessBatch: %v", err)
+	}
+	if report.Completed != 0 || report.Requeued != 0 || report.LeaseLost != 0 {
+		t.Fatalf("release-error report = %+v, want Completed=0 Requeued=0 LeaseLost=0", report)
+	}
+	outcomes := collectCompletedOutcomeCounts(t, reader)
+	if outcomes[telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeError] != 1 ||
+		outcomes[telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeRequeued] != 0 ||
+		outcomes[telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeLeaseLost] != 0 {
+		t.Fatalf("release-error metrics = %v, want error=1 requeued=0 lease_lost=0", outcomes)
+	}
+	if !strings.Contains(logBuf.String(), "release after cas miss failed") {
+		t.Fatalf("expected release-error WARN log, got:\n%s", logBuf.String())
 	}
 }
