@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
+"""Seeded RED/GREEN tests for scripts/audit-agents-invariants.py.
+
+Every case builds a throwaway git repository that holds a small AGENTS.md
+corpus, a hand-written package graph, and annotation files, then asserts the
+exit code and message of the audit. No Go build, database, or network.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(HERE, "audit-agents-invariants.py")
+sys.path.insert(0, os.path.join(HERE, "lib"))
+
+from agents_audit import corpus  # noqa: E402
+
+FAILURES: list[str] = []
+LEDGER = "specs/agents-invariant-audit/ledger.tsv"
+IMPORTS = "specs/agents-invariant-audit/imports.tsv"
+CLUSTERS = "specs/agents-invariant-audit/clusters.tsv"
+
+BAN_PARENT = "- Never import the parent `store` package from here."
+BAN_SIBLING = "- Do not import `beta` from this package."
+NO_BAN = "- This package imports the telemetry contract."
+REPEATED = "- Do not register tools through `init` functions."
+DOCUMENTED = "- Keep the labels bounded to service and region."
+
+
+def check(name: str, cond: bool, out: str = "") -> None:
+    print(("ok   " if cond else "FAIL ") + name)
+    if not cond:
+        FAILURES.append(name)
+        print(out[-3000:])
+
+
+def write(root: str, rel: str, text: str) -> None:
+    path = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+def read(root: str, rel: str) -> str:
+    with open(os.path.join(root, rel), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def git(root: str, *args: str) -> str:
+    env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+    out = subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+        cwd=root, check=True, capture_output=True, text=True, env=env,
+    )
+    return out.stdout.strip()
+
+
+GRAPH = {
+    "go/internal/store": {"imports": ["go/internal/store/alpha"]},
+    "go/internal/store/alpha": {"imports": []},
+    "go/internal/store/beta": {"imports": []},
+    "go/internal/store/gamma": {"imports": []},
+    "go/internal/store/delta": {"imports": []},
+    "go/internal/store/epsilon": {"imports": []},
+}
+
+
+def fixture() -> tuple[str, str]:
+    """Builds a repo whose first commit holds the corpus; returns root and rev."""
+    root = tempfile.mkdtemp(prefix="audit-fx-")
+    git(root, "init", "-q")
+    for name in ("alpha", "beta", "gamma", "delta", "epsilon"):
+        body = [f"# {name}", "", "## Read First", "", "1. `README.md` - purpose.", "", "## Invariants", ""]
+        body += [REPEATED, DOCUMENTED]
+        if name == "alpha":
+            body += [BAN_PARENT, BAN_SIBLING, NO_BAN]
+        write(root, f"go/internal/store/{name}/AGENTS.md", "\n".join(body) + "\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "corpus")
+    rev = git(root, "rev-parse", "HEAD")
+    write(root, "graph.json", json.dumps(GRAPH))
+    write(root, "specs/ci-gates.d/gates-01.yaml", "gates:\n  - id: demo-gate\n")
+    write(root, "go/.golangci.yml", "linters:\n  settings:\n    depguard:\n      rules: {}\n")
+    write(root, "go/internal/store/README.md", "Intro.\nLabels stay bounded to service and region.\n")
+    write(root, "go/internal/invariants/imports_test.go", "func TestImportBans(t *testing.T) {}\n")
+    write(root, IMPORTS, "\n".join([
+        f"{corpus.block_id(BAN_PARENT)}\tban\t@parent",
+        f"{corpus.block_id(BAN_SIBLING)}\tban\tgo/internal/store/beta",
+    ]) + "\n")
+    write(root, CLUSTERS, "\n".join([
+        f"{cluster(REPEATED)}\tgate:demo-gate\t",
+        f"{cluster(DOCUMENTED)}\tdocumented:go/internal/store/README.md:2\tbounded to service and region",
+    ]) + "\n")
+    return root, rev
+
+
+def cluster(text: str) -> str:
+    return corpus.block_id(corpus.mask(text, "go/internal/store/alpha/AGENTS.md"))
+
+
+def run(root: str, rev: str, mode: str = "--check") -> tuple[int, str]:
+    proc = subprocess.run(
+        [sys.executable, SCRIPT, mode, "--root", root, "--rev", rev,
+         "--graph", os.path.join(root, "graph.json"), "--corpus-size", "5", "--no-assertions"],
+        capture_output=True, text=True, timeout=60,
+    )
+    return proc.returncode, proc.stdout + proc.stderr
+
+
+def mutate(root: str, rev: str, name: str, edit, want: str) -> None:
+    before = read(root, LEDGER)
+    write(root, LEDGER, edit(before))
+    code, out = run(root, rev)
+    write(root, LEDGER, before)
+    check(name, code == 1 and want in out, out)
+
+
+def rows(text: str) -> list[list[str]]:
+    return [line.split("\t") for line in text.splitlines() if line and not line.startswith("#")]
+
+
+def set_disposition(text: str, kind: str, value: str) -> str:
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        cols = line.split("\t")
+        if cols[0] == kind:
+            cols[8] = value
+            lines[i] = "\t".join(cols)
+            return "\n".join(lines) + "\n"
+    raise AssertionError(f"no {kind} row")
+
+
+def drop_first(text: str, kind: str) -> str:
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.split("\t")[0] == kind:
+            del lines[i]
+            return "\n".join(lines) + "\n"
+    raise AssertionError(f"no {kind} row")
+
+
+def parser_cases() -> None:
+    blocks = corpus.parse_blocks("# H\n\npara one\ncontinued\n- item\n  wrapped\n2. next\n")
+    check("parser splits paragraphs and list items",
+          [b for _, b in blocks] == ["para one continued", "- item wrapped", "2. next"], str(blocks))
+    check("parser records the first line", [n for n, _ in blocks] == [3, 5, 7], str(blocks))
+    check("important is not an import word", not corpus.is_import_block("This is important."))
+    check("dependency is an import word", corpus.is_import_block("A Go dependency."))
+
+
+def main() -> int:
+    parser_cases()
+    root, rev = fixture()
+
+    code, out = run(root, rev, "--write")
+    check("write succeeds", code == 0, out)
+    first = read(root, LEDGER)
+    run(root, rev, "--write")
+    check("write is byte-identical on rerun", read(root, LEDGER) == first)
+    code, out = run(root, rev)
+    check("check passes on the written ledger", code == 0, out)
+
+    got = {(r[5], r[8]) for r in rows(first) if r[0] == "import"}
+    check("parent ban with a reverse import is compiler-cycle", ("go/internal/store", "compiler-cycle") in got, str(got))
+    check("clean sibling ban is a gotest row",
+          ("go/internal/store/beta", "gotest:go/internal/invariants.TestImportBans") in got, str(got))
+    check("block without a prohibition word is emitted",
+          ("-", "no-prohibition-word") in got, str(got))
+    members = [r for r in rows(first) if r[0] == "member"]
+    check("nav cluster is disposed by the script",
+          any(r[0] == "cluster" and r[8] == "nav" for r in rows(first)), first)
+    check("no member rows for gates other than the audit gate", not members, str(members))
+
+    mutate(root, rev, "mutant: deleted row", lambda t: drop_first(t, "import"), "missing row")
+    mutate(root, rev, "mutant: empty disposition", lambda t: set_disposition(t, "import", ""), "empty disposition")
+    mutate(root, rev, "mutant: disposition outside the list",
+           lambda t: set_disposition(t, "cluster", "looks-fine"), "outside the closed list")
+    mutate(root, rev, "mutant: import row marked not-checkable",
+           lambda t: set_disposition(t, "import", "not-checkable"), "outside the closed list")
+
+    write(root, "go/internal/store/README.md", "Intro.\nNothing here.\n")
+    code, out = run(root, rev)
+    check("documented phrase must be on the cited line", code == 1 and "phrase" in out, out)
+    write(root, "go/internal/store/README.md", "Intro.\nLabels stay bounded to service and region.\n")
+
+    write(root, "specs/ci-gates.d/gates-01.yaml", "gates:\n  - id: other\n")
+    code, out = run(root, rev)
+    check("gate reference must resolve", code == 1 and "unknown gate" in out, out)
+    write(root, "specs/ci-gates.d/gates-01.yaml", "gates:\n  - id: demo-gate\n")
+
+    write(root, "go/internal/invariants/imports_test.go", "// gone\n")
+    code, out = run(root, rev)
+    check("gotest reference must resolve", code == 1 and "no test" in out, out)
+    write(root, "go/internal/invariants/imports_test.go", "func TestImportBans(t *testing.T) {}\n")
+
+    broken = dict(GRAPH, **{"go/internal/store/alpha": {"imports": ["go/internal/store/beta"]}})
+    write(root, "graph.json", json.dumps(broken))
+    code, out = run(root, rev)
+    check("a production violation fails the check", code == 1 and "violated" in out, out)
+
+    gone = {k: v for k, v in GRAPH.items() if k != "go/internal/store/beta"}
+    write(root, "graph.json", json.dumps(gone))
+    run(root, rev, "--write")
+    check("absent target is gone",
+          any(r[5] == "go/internal/store/beta" and r[8] == "gone" for r in rows(read(root, LEDGER))))
+    write(root, "graph.json", json.dumps(GRAPH))
+    code, out = run(root, rev)
+    check("stale gone row fails the check", code == 1 and "row" in out, out)
+    run(root, rev, "--write")
+
+    write(root, IMPORTS, f"{corpus.block_id(BAN_PARENT)}\tban\t@parent\n")
+    code, out = run(root, rev)
+    check("an unannotated ban fails the check", code == 1 and "empty disposition" in out, out)
+
+    write(root, IMPORTS, "\n".join([
+        f"{corpus.block_id(BAN_PARENT)}\tnot-a-ban\tNever import the child",
+        f"{corpus.block_id(BAN_SIBLING)}\tban\tgo/internal/store/beta",
+    ]) + "\n")
+    code, out = run(root, rev, "--write")
+    code, out = run(root, rev)
+    check("not-a-ban must quote the block", code == 1 and "quote" in out, out)
+
+    print(f"{len(FAILURES)} failure(s)")
+    return 1 if FAILURES else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
