@@ -56,18 +56,20 @@ guide current when changing bootstrap DDL ordering, fact persistence, projector
 or reducer queue behavior, workflow fencing, graph projection phase state,
 webhook triggers, AWS scan status, or runtime drift evidence loading.
 
-How retired, removed, tombstoned, and superseded evidence is kept out of active-generation reads — the candidate-case matrix,
-the two retirement mechanisms, and the index/pointer-bounded retraction shape — is documented in
-[`retirement-proof-matrix.md`](retirement-proof-matrix.md) and proven by `proof_domain_retirement_test.go` here plus
-`retirement_retract_proof_test.go` in `internal/reducer`.
-Operator retirement also removes the repository's derived scopes and refuses a scan still in flight:
+How retired, removed, tombstoned, and superseded evidence is kept out of
+active-generation reads — the candidate-case matrix, the two retirement
+mechanisms, and the index/pointer-bounded retraction shape — is documented in
+[`retirement-proof-matrix.md`](retirement-proof-matrix.md) and proven by
+`proof_domain_retirement_test.go` here plus `retirement_retract_proof_test.go`
+in `internal/reducer`. Operator retirement also removes the repository's derived
+scopes and refuses a scan still in flight:
 [`derived-scope-retirement.md`](derived-scope-retirement.md) (#10054).
-`ReconcileCollectorInstances` also writes the typed `extension_hosted` and scan
+`ReconcileCollectorInstances` writes the typed `extension_hosted` and scan
 interval projection of each configuration, `ReconcilePublicAdvisoryRegistrations`
-sends the same projection so migration 368's protected reconcile writes it on
-public-advisory-owned rows, and `RepairCollectorInstanceProjections` repairs rows
-another writer left stale, so `NewProjectedTerminalFailureAckStore` never needs
-`configuration`: [`terminal-failure-acknowledgement.md`](terminal-failure-acknowledgement.md).
+sends the same projection for migration 368's protected reconcile, and
+`RepairCollectorInstanceProjections` repairs rows another writer left stale, so
+`NewProjectedTerminalFailureAckStore` never needs `configuration`:
+[`terminal-failure-acknowledgement.md`](terminal-failure-acknowledgement.md).
 
 High-signal invariants for this package:
 
@@ -93,19 +95,27 @@ High-signal invariants for this package:
   sweep of short transactions over a persisted cursor (#11119, migration 371):
   start, identifier-edged batches, and one final watermark and contract stamp.
   A roll loses at most one batch. No maintainer route reaches the
-  single-transaction full: a closed supports gate writes nothing (it aborts
-  a running sweep), the supports-ready full (`ResweepWinnersUnlessNewer`)
-  runs as the sweep, and a keyed tick past the cap starts the sweep in its
-  own transaction and continues it. The start records the scope marks it
-  sees, and the final transaction drains the ones that still match; it runs
-  only after its own staging collapse folded everything (else a prefold
-  step commits, #11836). A keyed tick expands scope pairs up to a
-  50,000-supports-row budget and leaves the rest queued. Each
-  call slow-starts the copies budget at 2,500,
-  each step runs under a 55 s deadline, and a batch that aborts on
-  `statement_timeout` or that deadline retries the same cursor at half the
-  budget. Its signals and log lines are documented in
-  `docs/public/reference/telemetry/supply-chain-impact-winners-full-sweep.md`.
+  single-transaction full: a closed supports gate writes nothing (it aborts a
+  running sweep), the supports-ready full (`ResweepWinnersUnlessNewer`) runs as
+  the sweep, and a keyed tick past the cap starts the sweep in its own
+  transaction and continues it. The start records the scope marks it sees, and
+  the final transaction drains the ones that still match; it runs only after its
+  own staging collapse folded everything (else a prefold step commits, #11836).
+  A keyed tick expands scope pairs up to a 50,000-supports-row budget and leaves
+  the rest queued. Each call slow-starts the copies budget at 2,500, each step
+  runs under a 55 s deadline, and a batch that aborts on `statement_timeout` or
+  that deadline retries the same cursor at half the budget. Its signals and log
+  lines live in `docs/public/reference/telemetry/supply-chain-impact-winners-full-sweep.md`.
+- `SupplyChainImpactOwnerScopeFill` and `SupplyChainImpactAssetDirtyTriggerConsumer`
+  (#11943 Stage 2A): the default-off `owner_scope_id` fill uses marker
+  `supply_chain_impact_owner_scope_fill_v1` at `contract_version=1` (keeping
+  `SupplyChainImpactSupportsReady=true`), partial index 412 discovery, 500-row
+  conflict-domain-locked chunks with atomic cursor advance, WAL/lag/index-build
+  pacing, and 20k-sliced verification. The multi-worker dirty-trigger consumer
+  claims `supply_chain_impact_asset_dirty_triggers` with `FOR UPDATE SKIP LOCKED`
+  leases (`claim_owner`, `claim_until`), hands active asset scopes off durably
+  to `fact_work_items` via `ReopenHolderDetailed`, and fences completion,
+  release, and backoff on `claim_owner` with `dirty_version` CAS retries.
 - Projector claims enforce one active source-local generation per `scope_id`,
   reclaim expired leases first, coalesce stale work, and atomically activate
   generations (`ProjectorQueue.Ack`). Superseded work preserves prior failure
@@ -129,11 +139,11 @@ High-signal invariants for this package:
   hosted tenant/workspace grant stores use fencing, coalescing, or idempotent
   conflict keys so stale workers or replayed deliveries cannot overwrite newer
   durable truth.
-- Identity, session, grant, and SSO storage (`GovernanceAuditStore`, tenant/workspace
-  grants, scoped API tokens, hash-only browser sessions with OIDC staleness and
-  policy-revision rechecks, local identity bootstrap/invites/MFA/break-glass,
-  and hash-only SAML SSO) never store raw secrets, cookies, tokens, or IdP XML.
-  Active reads enforce status, tombstone, expiry, and policy revision in SQL.
+- `GovernanceAuditStore`, tenant/workspace grants, scoped API tokens, hash-only
+  browser sessions (with OIDC staleness and policy-revision rechecks), local
+  identity bootstrap/invites/MFA/break-glass, and hash-only SAML SSO never store
+  raw secrets, cookies, tokens, or IdP XML; active reads enforce status,
+  tombstone, expiry, and policy revision in SQL.
 - Repository refs (`repository_refs`) stay bounded by `(repo_id, ref_kind, name)`
   and replace only fresh ref sets. Documentation finding reads retain three
   partial indexes (migrations 065, 066, and 003 for ACL-filtered aggregates).
@@ -205,10 +215,9 @@ over-fetch and re-sort in Go.
 ### Graph node owner ledger (#5007)
 
 `ownerstore.GraphNodeOwnerStore` (`graph/owner/store.go`, migration
-`056_graph_node_owner.sql`) is the
-Postgres-atomic resolver for cross-scope same-uid node ownership. When two
-ingestion scopes carry the same resource identity, both project the same
-canonical node uid and race to write its scope-derived properties; NornicDB does
+`056_graph_node_owner.sql`) is the Postgres-atomic resolver for cross-scope
+same-uid node ownership. When two ingestion scopes carry the same resource
+identity, both project the same canonical node uid and race to write its scope-derived properties; NornicDB does
 not reliably detect concurrent property-write conflicts on a shared existing
 node (#5062), so the graph write alone cannot pick a deterministic winner.
 `ResolveOwnedUIDs` runs the per-uid critical section against a caller
@@ -247,9 +256,8 @@ freshness and authorization checks.
 
 Migration `074_graph_node_owner_backfill_state.sql` records completion of the
 one-time CloudResource upgrade backfill. `ownerstore.GraphNodeOwnerBackfillStore`
-(`graph/owner/backfill.go`) seeds
-graph rows written before migration 056 in 500-row transactions, using the same
-sorted per-uid advisory locks and monotonic max-upsert as the reducer gate. Each
+(`graph/owner/backfill.go`) seeds graph rows written before migration 056 in
+500-row transactions, using the same sorted per-uid advisory locks and monotonic max-upsert as the reducer gate. Each
 seed uses a year-1 order key. It can populate an empty ledger, but it cannot
 displace any real reducer owner, including one committed while the backfill is
 running. The completion marker is written only after every graph page commits;
@@ -328,26 +336,25 @@ Primary groups:
 - Fact indexes for reducer-owned package and service-catalog correlations,
   including service-catalog candidate repository IDs used by ambiguous
   repository-scoped API/MCP readbacks.
-- Terraform and AWS drift adapters that keep reducer joins bounded by scope,
-  generation, ARN allowlists, backend ownership, and active read-model indexes.
-  `AWSCloudRuntimeDriftAdmissionBeginner` (#5848) adapts the shared `Beginner`
-  into `awscloud.AWSCloudRuntimeDriftBeginner` / `awscloud.AWSCloudRuntimeDriftTx`, wiring
-  `PostgresAWSCloudRuntimeDriftWriter`'s begin-before-mutate insert-admission
-  check, versioned upsert, and generation-authoritative retire into one
-  transaction — mirroring `servicecatalog.ServiceMaterializationBeginner`.
+- `AWSCloudRuntimeDriftAdmissionBeginner` (#5848) adapts `Beginner` into
+  `awscloud.AWSCloudRuntimeDriftBeginner`/`AWSCloudRuntimeDriftTx`, wiring
+  `PostgresAWSCloudRuntimeDriftWriter`'s admission check, versioned upsert, and
+  generation-authoritative retire into one transaction — mirroring
+  `servicecatalog.ServiceMaterializationBeginner`.
   `PostgresAWSCloudRuntimeDriftReadinessChecker` reports whether a Terraform
   `state_snapshot:*` scope is still mid-ingestion, backing the reducer's bounded
-  readiness defer for #5837's cross-scope activation race.
+  readiness defer for #5837's cross-scope activation race. Terraform and AWS
+  drift adapters keep reducer joins bounded by scope, generation, ARN allowlists,
+  backend ownership, and active read-model indexes.
 - `EshuSearchDocumentStore` reads curated design-430 search documents
   (`reducer_eshu_search_document`) for a scope's active generation, bounded by
-  repository, source kind, and a capped page.
-- `EshuSearchVectorScopeStateStore` reads only ready active projection scopes
-  whose vector state is missing, building, failed, or on an older projection
-  revision. The scope list stays bounded by the requested limit and vector
-  identity.
+  repository, source kind, and a capped page. `EshuSearchVectorScopeStateStore`
+  reads only ready active projection scopes whose vector state is missing,
+  building, failed, or on an older projection revision, bounded by the requested
+  limit and vector identity.
 - `FunctionSummaryStore`, `FunctionSourceStore`, `FunctionGraphIDStore`, and
-  `ValueFlowFixpointComponentStore` persist the durable value-flow inputs and
-  solved component results used by the reducer's post-summary fixpoint.
+  `ValueFlowFixpointComponentStore` persist durable value-flow inputs and solved
+  component results used by the reducer's post-summary fixpoint.
 
 ## Dependencies
 
@@ -365,19 +372,14 @@ Primary groups:
 
 ## Telemetry
 
-- `eshu_dp_postgres_query_duration_seconds` — histogram per SQL operation,
-  labeled `operation=read|write` and `store=<StoreName>`; recorded by
-  `InstrumentedDB`
-- Spans: `postgres.exec` and `postgres.query` from `InstrumentedDB`; carry
-  `db.system=postgresql`, `db.operation`, and `eshu.store` attributes
-- `InstrumentedDB.Begin` (#5848 adjacent fix) wraps the returned transaction
-  (`instrumented_transaction.go`) so `ExecContext`/`QueryContext` calls issued
-  through it still record `eshu_dp_postgres_query_duration_seconds` — before
-  this the transaction was returned unwrapped and every statement inside it
-  bypassed the histogram silently. Any caller that opens a transaction over an
-  `InstrumentedDB`-wrapped connection (`PostgresServiceMaterializationWriter`,
-  `PostgresAWSCloudRuntimeDriftWriter`) now keeps the same observability
-  non-transactional writes get.
+- `eshu_dp_postgres_query_duration_seconds` — histogram per SQL operation
+  (`operation=read|write`, `store=<StoreName>`) via `InstrumentedDB`. Spans
+  `postgres.exec`/`postgres.query` carry `db.system=postgresql`, `db.operation`,
+  and `eshu.store`.
+- `InstrumentedDB.Begin` (#5848) wraps returned transactions
+  (`instrumented_transaction.go`) so transactional `ExecContext`/`QueryContext`
+  calls (`PostgresServiceMaterializationWriter`, `PostgresAWSCloudRuntimeDriftWriter`)
+  still record `eshu_dp_postgres_query_duration_seconds`.
 - `awsstore.AWSPaginationCheckpointStore` records AWS checkpoint load, save,
   resume, expiry, and failure events through
   `eshu_dp_aws_pagination_checkpoint_events_total`.
@@ -397,11 +399,9 @@ constructor with `InstrumentedDB{Inner: db, StoreName: "my_store", ...}`.
 ## Operational notes
 
 - `eshu_dp_postgres_query_duration_seconds{store="queue", operation="read"}`
-  elevated means claim latency is high; check `FOR UPDATE SKIP LOCKED`
-  contention and index coverage on `fact_work_items`.
-- `eshu_dp_postgres_query_duration_seconds{store="facts", operation="write"}`
-  elevated means fact batch writes are slow; check connection pool and batch
-  size (default 500).
+  elevated means high claim latency (check `FOR UPDATE SKIP LOCKED` contention
+  and `fact_work_items` index coverage); `{store="facts", operation="write"}`
+  elevated means slow fact batch writes (check pool and default 500-row batch).
 - Dead-letter items accumulate in `fact_work_items` when a retry budget is
   spent; replay with `RecoveryStore` after investigating `failure_class`. A
   replay grants a new row's retries via `replay_attempt_baseline` (#11182).
@@ -435,24 +435,21 @@ constructor with `InstrumentedDB{Inner: db, StoreName: "my_store", ...}`.
   but single and batch claims do not increment `attempt_count` while that class
   is pending. This lets cross-scope endpoint readiness wait past
   `ESHU_REDUCER_MAX_ATTEMPTS` without terminally dropping edges.
-
-- The package-consumption sidecar backfill
-  (`package_manifest_consumption_backfill.go`) rebuilds each scope through
-  `consumption.Rebuilder`. A short start transaction clears the scope's
-  sidecar rows and fences it dirty. Then one transaction per 500-fact page
-  re-derives the keys, and the last page clears the dirty row only when its
-  `xmin` is unchanged. Each transaction holds the scope row `FOR NO KEY
-  UPDATE`, so foreign-key inserts for the scope never wait, and a lock wait
-  over 5 s fails the pass with SQLSTATE 55P03 so the scope retries on the next
-  pass. Per-scope `package_manifest_consumption_keys.backfill.progress` and
+- The package-consumption sidecar backfill (`package_manifest_consumption_backfill.go`)
+  rebuilds each scope through `consumption.Rebuilder`. A short start transaction
+  clears the scope's sidecar rows and fences it dirty. Then one transaction per
+  500-fact page re-derives the keys, and the last page clears the dirty row only
+  when its `xmin` is unchanged. Each transaction holds the scope row `FOR NO KEY
+  UPDATE`, so foreign-key inserts for the scope never wait, and a lock wait over
+  5 s fails the pass with SQLSTATE 55P03 so the scope retries on the next pass.
+  Per-scope `package_manifest_consumption_keys.backfill.progress` and
   `.scope_failed` log lines carry pages, facts, transactions, the longest
   transaction, and scope-row lock wait.
   `eshu_dp_package_manifest_backfill_page_duration_seconds`,
   `eshu_dp_package_manifest_backfill_scope_lock_wait_seconds`, and
   `eshu_dp_package_manifest_backfill_scope_rebuilds_total` carry the same
-  signals as metrics. Migration 181's partial index keeps every page an
-  ordered index range scan. Evidence:
-  (#7663).
+  signals as metrics. Migration 181's partial index keeps every page an ordered
+  index range scan. Evidence: (#7663).
 
 ## Extension points
 
@@ -467,22 +464,21 @@ constructor with `InstrumentedDB{Inner: db, StoreName: "my_store", ...}`.
 
 ## Gotchas / invariants
 
-Key sidecar deletes (#7420): every statement that deletes `fact_records`
-rows, directly or through the `scope_generations` cascade, either deletes
-only kinds that own no key sidecar rows or first deletes the three key
-sidecars (`relationship_reference_candidate_keys`,
-`package_manifest_consumption_keys`, `package_registry_identity_keys`)
-explicitly, in that order, keyed by `(scope_id, generation_id)` and, on the
-over-limit chunk path, the page's fact ids
-(`facts/keys`, migrations 182 and 183 for the package
-key partition indexes). `TestFactRecordDeleteSitesAreKeySidecarSafe` fails
-on an unclassified or unpaired fact delete. Retention refuses the cycle with
-`ErrGenerationRetentionKeyIndexUnavailable` when a partition index or a generation index
-(intents, migration 292, #10512; work-items count arm and lock, migration 294, #10525)
-is missing, invalid or misshapen, as for the #7279 key indexes. Migrations 188 to 190 drop
-the per-fact foreign keys, so these deletes alone remove key rows with their
-facts; `factkeys.OrphanCensusSQL` counts any orphan (see `facts/keys/README.md`).
-Evidence: (#7420).
+Key sidecar deletes (#7420): every statement that deletes `fact_records` rows,
+directly or through the `scope_generations` cascade, either deletes only kinds
+that own no key sidecar rows or first deletes the three key sidecars
+(`relationship_reference_candidate_keys`, `package_manifest_consumption_keys`,
+`package_registry_identity_keys`) explicitly, in that order, keyed by
+`(scope_id, generation_id)` and, on the over-limit chunk path, the page's fact
+ids (`facts/keys`, migrations 182 and 183 for the package key partition
+indexes). `TestFactRecordDeleteSitesAreKeySidecarSafe` fails on an unclassified
+or unpaired fact delete. Retention refuses the cycle with
+`ErrGenerationRetentionKeyIndexUnavailable` when a partition index or a
+generation index (intents, migration 292, #10512; work-items count arm and lock,
+migration 294, #10525) is missing, invalid or misshapen, as for the #7279 key
+indexes. Migrations 188 to 190 drop the per-fact foreign keys, so these deletes
+alone remove key rows with their facts; `factkeys.OrphanCensusSQL` counts any
+orphan (see `facts/keys/README.md`). Evidence: (#7420).
 
 Detailed query, queue, fact-readback, runtime, and fencing invariants live in
 [`gotchas-and-invariants.md`](gotchas-and-invariants.md). Keep that companion

@@ -46,20 +46,18 @@
 // connection for the complete definition sequence, while each definition
 // retains its own lock timeout. Migration 062 also takes a transaction-scoped
 // advisory lock around the entity-name index check-and-create boundary so
-// concurrent migrators cannot race on the same catalog name.
-// ReducerGraphDrain gives local NornicDB
-// code-call projection a read-only view of reducer graph-domain backlog before
-// it starts its edge write lane. Its canonical-code quiescence probe admits
-// only scopes whose collector contract requires the code_entities_uid
-// canonical-nodes phase (git, excluding repository_ref overlays), so cloud,
-// Terraform-state, and synthetic scopes such as eshu:global cannot hold the
-// code_calls or repo_dependency lane (#7133). Its
+// concurrent migrators cannot race on the same catalog name. ReducerGraphDrain
+// gives local NornicDB code-call projection a read-only view of reducer
+// graph-domain backlog before it starts its edge write lane. Its canonical-code
+// quiescence probe admits only scopes whose collector contract requires the
+// code_entities_uid canonical-nodes phase (git, excluding repository_ref
+// overlays), so cloud, Terraform-state, and synthetic scopes such as eshu:global
+// cannot hold the code_calls or repo_dependency lane (#7133). Its
 // DescribeUncommittedCanonicalCodeScopes sibling names a capped sample of the
-// blocking scopes for the runner's blocked-lane log. Shared projection
-// partition leases use a
-// domain-scoped advisory lock and reject active partition-count rescaling for
-// one domain so remapped file partitions cannot overlap old in-flight writer
-// claims. CloudResource-consuming reducer edge domains stay unclaimed until
+// blocking scopes for the runner's blocked-lane log. Shared projection partition
+// leases use a domain-scoped advisory lock and reject active partition-count
+// rescaling for one domain so remapped file partitions cannot overlap old
+// in-flight writer claims. CloudResource-consuming reducer edge domains stay unclaimed until
 // their matching cloud_resource_uid canonical-nodes phase exists, including
 // provider relationship domains such as AWS and Azure.
 // Resource materialization conflict keys are versioned and hashed before they
@@ -106,11 +104,10 @@
 // CI/CD artifact-patch reads treat the newest older normal run generation as
 // the ancillary-evidence lower bound. Exact live artifacts may recover an older
 // ci.run anchor, while artifact tombstones remain negative stable-key controls
-// and never add an omitted run to the rebuilt snapshot. Active
-// code-call symbol definition reads join
-// through ingestion_scopes.active_generation_id and only return non-tombstoned
-// file facts whose parsed definitions match the requested stable symbol
-// allowlist. Shared projection intent writes use bounded multi-row upserts so
+// and never add an omitted run to the rebuilt snapshot. Active code-call symbol
+// definition reads join through ingestion_scopes.active_generation_id and only
+// return non-tombstoned file facts whose parsed definitions match the requested
+// stable symbol allowlist. Shared projection intent writes use bounded multi-row upserts so
 // high-cardinality package, code-call, and correlation facts reduce Postgres
 // round trips without changing idempotency semantics.
 // Exact shared-intent retries preserve completed_at; generation-scoped refresh
@@ -175,11 +172,10 @@
 // graph materialization domain by returning the raw incident and routing fact
 // envelopes undecoded (the reducer decodes them through the typed
 // sdk/go/factschema seam) plus the Terraform-source PagerDutyDeclaration content
-// rows resolved through a bounded service-name allowlist.
-// Current
-// source-run history lookups let chunked code-call projection avoid retracting
-// edges written by earlier chunks from the same accepted run. StatusStore also
-// runs the bounded Terraform-state admin queries via
+// rows resolved through a bounded service-name allowlist. Current source-run
+// history lookups let chunked code-call projection avoid retracting edges
+// written by earlier chunks from the same accepted run. StatusStore also runs
+// the bounded Terraform-state admin queries via
 // statestore.ReadTerraformStateAdminEvidence (terraform/state/status.go): one
 // row per state_snapshot scope keyed by safe locator hash, plus up to
 // tfstate.MaxRecentWarnings recent warning_fact rows per locator so the
@@ -205,10 +201,8 @@
 // backend-config content (see TerraformStateBackendFactReader's
 // localStateCandidates/ApprovedLocalCandidates gate) — EvaluateBackendConfig
 // treats a blank repoLocalPath as "no candidate", never a guess. The second
-// performs the
-// four-input join across
-// terraform_resources (config), the active terraform_state_resource rows,
-// the prior generation (skipping the prior lookup when current serial is
+// performs the four-input join across terraform_resources (config), the active
+// terraform_state_resource rows, the prior generation (skipping the prior lookup when current serial is
 // zero), and prior-config-snapshot addresses (the union of declared
 // addresses across the most recent PriorConfigDepth prior repo-snapshot
 // generations). Row construction is split across three sibling files:
@@ -225,9 +219,8 @@
 // per prior generation, and returns the address set used by mergeDriftRows to
 // set PreviouslyDeclaredInConfig=true on state-only addresses — activating
 // removed_from_config classification as of issue #168. The dot-path encoding
-// produced by coerceJSONString and
-// flattenStateAttributes must stay byte-identical to ctyValueToDriftString
-// in go/internal/parser/hcl/terraform_resource_attributes.go; the
+// produced by coerceJSONString and flattenStateAttributes must stay
+// byte-identical to ctyValueToDriftString in go/internal/parser/hcl/terraform_resource_attributes.go; the
 // classifier's value-equality check depends on both sides agreeing at the
 // leaf level. IngestionStore.EnqueueConfigStateDriftIntents is the bootstrap
 // Phase 3.5 trigger that enqueues one config_state_drift reducer intent per
@@ -264,9 +257,8 @@
 // and status indexes so MCP/API reads stay digest-first and bounded.
 // TenantWorkspaceGrantStore (tenantstore child package) persists the additive
 // hosted isolation control plane: tenants, workspaces, scope grants, and
-// repository grants. It stores
-// opaque IDs plus redacted display-handle hashes, requires tenant/workspace
-// bounds on reads, filters out inactive, tombstoned, not-yet-effective, and
+// repository grants. It stores opaque IDs plus redacted display-handle hashes,
+// requires tenant/workspace bounds on reads, filters out inactive, tombstoned, not-yet-effective, and
 // expired rows inside SQL, and keeps repository grants joined to an active
 // scope grant so later read enforcement cannot widen beyond source-scope
 // truth. PrimaryWorkspaceForTenant resolves a tenant's single active
@@ -299,8 +291,7 @@
 // provider, subject, and group-claim inputs through active provider, user,
 // membership, role, and all-scope role-grant rows. These paths keep raw SAML
 // assertions, NameID, group values, certificates, provider secrets, and IdP
-// metadata XML out of Postgres.
-// WorkflowControlStore persists optional
+// metadata XML out of Postgres. WorkflowControlStore persists optional
 // tenant/workspace/policy revision identity on workflow work items; guarded
 // planning treats that identity as part of target eligibility, and claim
 // heartbeat/complete paths re-check active tenant scope grants before accepting
@@ -339,9 +330,8 @@
 // not a live filesystem path.
 // WebhookTriggerStore (webhookstore child package) persists provider webhook
 // trigger decisions in webhook_refresh_triggers, deduplicates refresh requests
-// by refresh_key, moves
-// a prior ignored row back to queued when a later accepted delivery has the
-// same refresh key, claims queued triggers with FOR UPDATE SKIP LOCKED in
+// by refresh_key, moves a prior ignored row back to queued when a later accepted
+// delivery has the same refresh key, claims queued triggers with FOR UPDATE SKIP LOCKED in
 // received_at order, records handed-off rows or failed rows with failed_at,
 // and preserves merged pull-request provenance without making repository or
 // graph freshness claims.
@@ -470,6 +460,17 @@
 // conflict-domain lock and its slice runs again, and the last clean slice runs
 // the completion statement with its old-writer fence recheck, in one
 // transaction that first drops the cursor, guarded by the sweep it read.
+//
+// SupplyChainImpactOwnerScopeFill (#11943 Stage 2A) backfills owner_scope_id on
+// pre-Stage-1 supports under marker supply_chain_impact_owner_scope_fill_v1 at
+// contract_version=1 (preserving SupplyChainImpactSupportsReady=true), walking
+// partial index 412 in 500-row conflict-domain-locked chunks with atomic cursor
+// advance, WAL/lag/index-build pacing, and 20k-sliced IS DISTINCT FROM verify
+// (keeping unanchored vuln-intel:// rows empty). SupplyChainImpactAssetDirtyTriggerConsumer
+// drains supply_chain_impact_asset_dirty_triggers via multi-worker FOR UPDATE
+// SKIP LOCKED claim leases, durable fact_work_items reopen/enqueue handoff, and
+// lease-fenced CAS delete/release/backoff where dirty_version owns retries and
+// separates requeued bumps from lease_lost takeovers.
 //
 // SupplyChainImpactWinnersStore.ResweepWinnersUnlessCurrent runs the guarded
 // winners full as a bounded sweep (#11119): a start transaction, short batch

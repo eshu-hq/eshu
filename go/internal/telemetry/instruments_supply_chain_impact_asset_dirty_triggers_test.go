@@ -28,12 +28,14 @@ func TestSupplyChainImpactAssetDirtyTriggerInstruments(t *testing.T) {
 	inst.RecordSupplyChainImpactAssetDirtyTriggersEnqueued(ctx, SupplyChainImpactAssetDirtyTriggerOutcomeCoalesced, 5)
 	inst.RecordSupplyChainImpactAssetDirtyTriggersCompleted(ctx, SupplyChainImpactAssetDirtyTriggerCompleteOutcomeCompleted, 1)
 	inst.RecordSupplyChainImpactAssetDirtyTriggersCompleted(ctx, SupplyChainImpactAssetDirtyTriggerCompleteOutcomeRequeued, 3)
+	inst.RecordSupplyChainImpactAssetDirtyTriggersCompleted(ctx, SupplyChainImpactAssetDirtyTriggerCompleteOutcomeLeaseLost, 2)
 	inst.RecordSupplyChainImpactAssetDirtyTriggersBacklogDepth(ctx, 42)
 
 	// Nil receiver must be a safe no-op.
 	var nilInst *Instruments
 	nilInst.RecordSupplyChainImpactAssetDirtyTriggersEnqueued(ctx, SupplyChainImpactAssetDirtyTriggerOutcomeInserted, 1)
 	nilInst.RecordSupplyChainImpactAssetDirtyTriggersCompleted(ctx, SupplyChainImpactAssetDirtyTriggerCompleteOutcomeCompleted, 1)
+	nilInst.RecordSupplyChainImpactAssetDirtyTriggersCompleted(ctx, SupplyChainImpactAssetDirtyTriggerCompleteOutcomeLeaseLost, 1)
 	nilInst.RecordSupplyChainImpactAssetDirtyTriggersBacklogDepth(ctx, 1)
 
 	var rm metricdata.ResourceMetrics
@@ -41,9 +43,19 @@ func TestSupplyChainImpactAssetDirtyTriggerInstruments(t *testing.T) {
 		t.Fatalf("Collect() error = %v", err)
 	}
 	found := map[string]bool{}
+	completedOutcomes := map[string]int64{}
 	for _, sm := range rm.ScopeMetrics {
 		for _, m := range sm.Metrics {
 			found[m.Name] = true
+			if m.Name == "eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total" {
+				if sum, ok := m.Data.(metricdata.Sum[int64]); ok {
+					for _, dp := range sum.DataPoints {
+						if v, ok := dp.Attributes.Value("outcome"); ok {
+							completedOutcomes[v.AsString()] = dp.Value
+						}
+					}
+				}
+			}
 		}
 	}
 	for _, want := range []string{
@@ -53,6 +65,15 @@ func TestSupplyChainImpactAssetDirtyTriggerInstruments(t *testing.T) {
 	} {
 		if !found[want] {
 			t.Errorf("metric %q not collected; got %v", want, found)
+		}
+	}
+	for outcome, want := range map[string]int64{
+		SupplyChainImpactAssetDirtyTriggerCompleteOutcomeCompleted: 1,
+		SupplyChainImpactAssetDirtyTriggerCompleteOutcomeRequeued:  3,
+		SupplyChainImpactAssetDirtyTriggerCompleteOutcomeLeaseLost: 2,
+	} {
+		if completedOutcomes[outcome] != want {
+			t.Errorf("completed_total{outcome=%q} = %d, want %d", outcome, completedOutcomes[outcome], want)
 		}
 	}
 }

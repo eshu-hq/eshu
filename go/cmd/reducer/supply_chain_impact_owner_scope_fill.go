@@ -19,10 +19,11 @@ import (
 // supply_chain_impact_finding_supports.owner_scope_id on pre-Stage-1 rows in
 // chunks of at most 500 under each scope generation's conflict-domain lock,
 // paced to a WAL budget and paused on replica replay lag, running index builds,
-// or an explicit free-disk floor. Enabled by default on winners/maintenance
-// lanes; calibrated from live PG18.6 WAL measurement (cold post-CHECKPOINT FPI
-// 10.7-12.5 KB/row, warm 5.4-5.7 KB/row across all 21 supports indexes) to
-// 16,000 bytes/row with MinFreeDiskBytes=0 (externally monitored disk).
+// or an explicit free-disk floor. Default off (matching sibling stable-key and
+// key-presence fills) so operators opt in via
+// ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_ENABLED=true; calibrated from live
+// PG18.6 WAL measurement across all 21 supports indexes to 16,000 bytes/row
+// with MinFreeDiskBytes=0 (externally monitored disk).
 
 const (
 	ownerScopeFillEnabledEnv       = "ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_ENABLED"
@@ -48,17 +49,17 @@ type ownerScopeFillConfig struct {
 	Limits  postgres.StableKeyFillLimits
 }
 
-// loadOwnerScopeFillConfig reads the owner_scope_id fill environment. Enabled
-// defaults to defaultEnabled (winnersEnabled || maintenanceEnabled) unless
-// ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_ENABLED parses as a boolean.
-func loadOwnerScopeFillConfig(getenv func(string) string, defaultEnabled bool) ownerScopeFillConfig {
+// loadOwnerScopeFillConfig reads the owner_scope_id fill environment. An unset,
+// unparsable, or non-positive value keeps the default; for the two pause limits
+// "0" explicitly disables the condition. Enabled is false unless
+// ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_ENABLED parses true.
+func loadOwnerScopeFillConfig(getenv func(string) string) ownerScopeFillConfig {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
 	cfg := ownerScopeFillConfig{
-		Enabled: defaultEnabled,
-		Pace:    postgres.StableKeyFillPace{BytesPerHour: defaultOwnerScopeFillBytesHour, BytesPerRow: defaultOwnerScopeFillBytesRow},
-		Limits:  postgres.StableKeyFillLimits{MaxReplayLag: defaultOwnerScopeFillMaxLag, MinFreeDiskBytes: defaultOwnerScopeFillMinDisk},
+		Pace:   postgres.StableKeyFillPace{BytesPerHour: defaultOwnerScopeFillBytesHour, BytesPerRow: defaultOwnerScopeFillBytesRow},
+		Limits: postgres.StableKeyFillLimits{MaxReplayLag: defaultOwnerScopeFillMaxLag, MinFreeDiskBytes: defaultOwnerScopeFillMinDisk},
 	}
 	if enabled, err := strconv.ParseBool(strings.TrimSpace(getenv(ownerScopeFillEnabledEnv))); err == nil {
 		cfg.Enabled = enabled
@@ -187,13 +188,12 @@ func startSupplyChainImpactOwnerScopeFill(ctx context.Context, cfg ownerScopeFil
 
 func startOwnerScopeFillIfEnabled(
 	ctx context.Context,
-	defaultEnabled bool,
 	getenv func(string) string,
 	database *sql.DB,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) func() {
-	cfg := loadOwnerScopeFillConfig(getenv, defaultEnabled)
+	cfg := loadOwnerScopeFillConfig(getenv)
 	return startSupplyChainImpactOwnerScopeFill(ctx, cfg, func(runCtx context.Context) error {
 		return runSupplyChainImpactOwnerScopeFill(runCtx, database, cfg, instruments, logger)
 	}, logger)

@@ -181,7 +181,7 @@ func (s SupplyChainImpactAssetDirtyTriggerStore) ListAssetDirtyTriggers(
 	return ListAssetDirtyTriggers(ctx, s.DB, limit)
 }
 
-func (s SupplyChainImpactAssetDirtyTriggerStore) recordCompleteOutcome(ctx context.Context, deleted bool, err error) (bool, error) {
+func (s SupplyChainImpactAssetDirtyTriggerStore) recordCompleteOutcome(ctx context.Context, deleted, recordMissAsRequeued bool, err error) (bool, error) {
 	if err != nil {
 		s.Instruments.RecordSupplyChainImpactAssetDirtyTriggersCompleted(
 			ctx, telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeError, 1,
@@ -192,7 +192,7 @@ func (s SupplyChainImpactAssetDirtyTriggerStore) recordCompleteOutcome(ctx conte
 		s.Instruments.RecordSupplyChainImpactAssetDirtyTriggersCompleted(
 			ctx, telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeCompleted, 1,
 		)
-	} else {
+	} else if recordMissAsRequeued {
 		s.Instruments.RecordSupplyChainImpactAssetDirtyTriggersCompleted(
 			ctx, telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeRequeued, 1,
 		)
@@ -209,20 +209,21 @@ func (s SupplyChainImpactAssetDirtyTriggerStore) CompleteAssetDirtyTrigger(
 	observedVersion int64,
 ) (bool, error) {
 	deleted, err := CompleteAssetDirtyTrigger(ctx, s.DB, assetScopeID, observedVersion)
-	return s.recordCompleteOutcome(ctx, deleted, err)
+	return s.recordCompleteOutcome(ctx, deleted, true, err)
 }
 
 // CompleteClaimedAssetDirtyTrigger deletes assetScopeID only when both its
-// dirty_version and claim_owner still match, returning deleted=false (and never
-// recording outcome="completed") when a concurrent enqueue bumped dirty_version
-// or another worker took over / completed the lease.
+// dirty_version and claim_owner still match, returning deleted=false without
+// recording requeued on a CAS miss so the caller can distinguish a genuine
+// dirty_version bump (ReleaseAssetDirtyTriggerClaim == true -> outcome="requeued")
+// from a stolen/expired lease (ReleaseAssetDirtyTriggerClaim == false -> outcome="lease_lost").
 func (s SupplyChainImpactAssetDirtyTriggerStore) CompleteClaimedAssetDirtyTrigger(
 	ctx context.Context,
 	assetScopeID, claimOwner string,
 	observedVersion int64,
 ) (bool, error) {
 	deleted, err := CompleteClaimedAssetDirtyTrigger(ctx, s.DB, assetScopeID, claimOwner, observedVersion)
-	return s.recordCompleteOutcome(ctx, deleted, err)
+	return s.recordCompleteOutcome(ctx, deleted, false, err)
 }
 
 // ObserveAssetDirtyTriggerBacklogDepth reads the pending row count and records

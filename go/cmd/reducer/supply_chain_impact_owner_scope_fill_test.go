@@ -16,9 +16,9 @@ import (
 func TestOwnerScopeFillConfigDefaultsAndOverrides(t *testing.T) {
 	t.Parallel()
 
-	cfg := loadOwnerScopeFillConfig(func(string) string { return "" }, true)
-	if !cfg.Enabled {
-		t.Fatal("owner_scope_id fill must default Enabled=true on winners/maintenance lanes")
+	cfg := loadOwnerScopeFillConfig(func(string) string { return "" })
+	if cfg.Enabled {
+		t.Fatal("owner_scope_id fill must default Enabled=false")
 	}
 	if cfg.Pace.BytesPerRow != 16000 {
 		t.Fatalf("default WAL estimate = %d bytes/row, want 16000", cfg.Pace.BytesPerRow)
@@ -32,20 +32,16 @@ func TestOwnerScopeFillConfigDefaultsAndOverrides(t *testing.T) {
 	if cfg.Limits.MaxReplayLag != 60*time.Second {
 		t.Fatalf("default MaxReplayLag = %v, want 60s", cfg.Limits.MaxReplayLag)
 	}
-	offLane := loadOwnerScopeFillConfig(func(string) string { return "" }, false)
-	if offLane.Enabled {
-		t.Fatal("owner_scope_id fill must default Enabled=false when neither winners nor maintenance is enabled")
-	}
 
 	env := map[string]string{
-		ownerScopeFillEnabledEnv:      "false",
+		ownerScopeFillEnabledEnv:      "true",
 		ownerScopeFillWALBytesHourEnv: "4000000000",
 		ownerScopeFillWALBytesRowEnv:  "20000",
 		ownerScopeFillMinFreeDiskEnv:  "50000000000",
 		ownerScopeFillMaxReplayLagEnv: "30s",
 	}
-	cfg = loadOwnerScopeFillConfig(func(k string) string { return env[k] }, true)
-	if cfg.Enabled || cfg.Pace.BytesPerHour != 4_000_000_000 || cfg.Pace.BytesPerRow != 20000 ||
+	cfg = loadOwnerScopeFillConfig(func(k string) string { return env[k] })
+	if !cfg.Enabled || cfg.Pace.BytesPerHour != 4_000_000_000 || cfg.Pace.BytesPerRow != 20000 ||
 		cfg.Limits.MinFreeDiskBytes != 50_000_000_000 || cfg.Limits.MaxReplayLag != 30*time.Second {
 		t.Fatalf("parsed overrides = %+v", cfg)
 	}
@@ -138,7 +134,12 @@ func TestOwnerScopeFillPassPacesStepsRecordsGapAndCompletesWithDefaultMinDiskZer
 		state: postgres.StableKeyFillPauseState{DiskKnown: false},
 	}
 	deps := script.deps(in)
-	deps.cfg = loadOwnerScopeFillConfig(func(string) string { return "" }, true)
+	deps.cfg = loadOwnerScopeFillConfig(func(k string) string {
+		if k == ownerScopeFillEnabledEnv {
+			return "true"
+		}
+		return ""
+	})
 	outcome, err := runOwnerScopeFillPass(context.Background(), deps)
 	if err != nil || outcome != ownerScopeFillComplete {
 		t.Fatalf("pass = (%v, %v), want complete", outcome, err)

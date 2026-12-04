@@ -125,6 +125,7 @@ func startAssetDirtyTriggerConsumerIfEnabled(
 		consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
 			Queue:            postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb).WithInstruments(instruments),
 			Reopener:         postgres.SupplyChainImpactFanOutStore{DB: sqldb, Instruments: instruments},
+			Instruments:      instruments,
 			ClaimOwnerPrefix: claimOwnerPrefix,
 			Workers:          cfg.Workers,
 			BatchSize:        cfg.BatchSize,

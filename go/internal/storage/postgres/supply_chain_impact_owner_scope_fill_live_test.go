@@ -429,4 +429,10 @@ FROM generate_series(1, 500) AS i`, b.scope, b.gen, b.repo, b.prefix); err != ni
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_finding_supports WHERE scope_id = ANY($1::text[]) AND owner_scope_id = ''`, array.Of([]string{"operator:vulnerability_suppressions"})).Scan(&opCount); err != nil || opCount != 1 {
 		t.Fatalf("operator suppression fallback count = (%d, %v), want (1, nil)", opCount, err)
 	}
+
+	// 5. Scaled 30,000-row live PG18.6 fill, 20k-slice verify, EXPLAIN, and WAL proof.
+	t.Run("Scaled30kFillVerifyAndWAL", func(t *testing.T) {
+		sctx, sdb := open11943FullBootstrapLiveDB(t, "sci_11943_s2a_scale")
+		runSupplyChainImpactOwnerScopeFillScaled30kProof(t, sctx, sdb)
+	})
 }

@@ -14,8 +14,36 @@ import (
 	"testing"
 	"time"
 
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+func collectCompletedOutcomeCounts(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect metrics: %v", err)
+	}
+	out := map[string]int64{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total" {
+				continue
+			}
+			if sum, ok := m.Data.(metricdata.Sum[int64]); ok {
+				for _, dp := range sum.DataPoints {
+					if v, ok := dp.Attributes.Value("outcome"); ok {
+						out[v.AsString()] = dp.Value
+					}
+				}
+			}
+		}
+	}
+	return out
+}
 
 type fakeDirtyTriggerQueue struct {
 	mu           sync.Mutex
@@ -179,10 +207,16 @@ func TestAssetDirtyTriggerConsumerHandlesAllOutcomesAndGuards(t *testing.T) {
 		queueEvents: &queue.events,
 	}
 
+	reader := sdkmetric.NewManualReader()
+	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test-consumer-outcomes"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
 	var logBuf bytes.Buffer
 	consumer := SupplyChainImpactAssetDirtyTriggerConsumer{
 		Queue:           queue,
 		Reopener:        reopener,
+		Instruments:     inst,
 		BackoffDuration: 45 * time.Second,
 		Logger:          slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo})),
 		Now:             func() time.Time { return fixedNow },
@@ -195,6 +229,11 @@ func TestAssetDirtyTriggerConsumerHandlesAllOutcomesAndGuards(t *testing.T) {
 		report.NonAssetCleared != 1 || report.ManifestMarkerDeferred != 1 ||
 		report.NoActiveGeneration != 1 || report.DeadLetterSkipped != 1 || report.BackedOff != 1 {
 		t.Fatalf("unexpected batch report: %+v", report)
+	}
+	outcomes := collectCompletedOutcomeCounts(t, reader)
+	if outcomes[telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeRequeued] != 1 ||
+		outcomes[telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeLeaseLost] != 0 {
+		t.Fatalf("bumped-version metrics = %v, want requeued=1 lease_lost=0", outcomes)
 	}
 	// Verify every reopen passed CVEIDs=nil (full/unstamped pass) and never reopened marker or non-asset.
 	for i, origin := range reopener.reopenCalls {
@@ -270,11 +309,17 @@ func TestAssetDirtyTriggerConsumerStaleLeaseLostDoesNotCompleteOrClobber(t *test
 		},
 		queueEvents: &queue.events,
 	}
+	reader := sdkmetric.NewManualReader()
+	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test-consumer-lease-lost"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
 	var logBuf bytes.Buffer
 	consumer := SupplyChainImpactAssetDirtyTriggerConsumer{
-		Queue:    queue,
-		Reopener: reopener,
-		Logger:   slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn})),
+		Queue:       queue,
+		Reopener:    reopener,
+		Instruments: inst,
+		Logger:      slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn})),
 	}
 	report, err := consumer.ProcessBatch(context.Background(), "worker-expired")
 	if err != nil {
@@ -282,6 +327,11 @@ func TestAssetDirtyTriggerConsumerStaleLeaseLostDoesNotCompleteOrClobber(t *test
 	}
 	if report.Completed != 0 || report.Requeued != 0 || report.LeaseLost != 1 {
 		t.Fatalf("stale lease report = %+v, want Completed=0 Requeued=0 LeaseLost=1", report)
+	}
+	outcomes := collectCompletedOutcomeCounts(t, reader)
+	if outcomes[telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeLeaseLost] != 1 ||
+		outcomes[telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeRequeued] != 0 {
+		t.Fatalf("stolen-lease metrics = %v, want lease_lost=1 requeued=0", outcomes)
 	}
 	wantSeq := []string{
 		"reopen:" + scopeID,

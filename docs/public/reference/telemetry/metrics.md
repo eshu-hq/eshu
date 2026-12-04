@@ -450,7 +450,7 @@ children are the `neo4j.execute` spans of each read.
   `eshu_dp_supply_chain_impact_asset_dirty_triggers_enqueued_total` (`outcome`
   = `inserted` | `coalesced` | `error`),
   `eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total` (`outcome`
-  = `completed` | `requeued` | `error`), and
+  = `completed` | `requeued` | `lease_lost` | `error`), and
   `eshu_dp_supply_chain_impact_asset_dirty_triggers_backlog_depth`, alongside
   the `eshu_dp_supply_chain_impact_owner_scope_fill_*` online backfill signals;
   see [Supply-Chain Impact Supports](supply-chain-impact-supports.md#asset-dirty-triggers).

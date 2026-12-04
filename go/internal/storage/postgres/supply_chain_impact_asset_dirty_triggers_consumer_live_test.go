@@ -57,6 +57,23 @@ CREATE TABLE IF NOT EXISTS scanner_image_result_fact_classifications (finding_fa
 	return ctx, db
 }
 
+type liveHookReopener struct {
+	inner    postgres.AssetDirtyTriggerReopener
+	onReopen func() error
+}
+
+func (h *liveHookReopener) HasOnlyManifestDependencyMarker(ctx context.Context, assetScopeID string) (bool, error) {
+	return h.inner.HasOnlyManifestDependencyMarker(ctx, assetScopeID)
+}
+
+func (h *liveHookReopener) ReopenHolderDetailed(ctx context.Context, holderScopeID string, origin supplychaincore.FanOutOrigin) (supplychaincore.FanOutReopen, error) {
+	rep, err := h.inner.ReopenHolderDetailed(ctx, holderScopeID, origin)
+	if err != nil {
+		return rep, err
+	}
+	return rep, h.onReopen()
+}
+
 func seedWorkItem11943(t *testing.T, ctx context.Context, db *sql.DB, id, scopeID, genID, status, failureClass, payload string) {
 	t.Helper()
 	if _, err := db.ExecContext(ctx, `
@@ -229,12 +246,77 @@ func TestSupplyChainImpactAssetDirtyTriggerConsumerConcurrencyAndGuardsLive(t *t
 		t.Fatalf("fresh reinserted ABA row = (ver=%d, owner=%+v), want (1, NULL)", abaVer, abaOwner)
 	}
 
+	// 2c. Prove consumer telemetry separates requeued (dirty_version bump) from lease_lost (stolen lease).
+	if _, err := db.ExecContext(ctx, `DELETE FROM supply_chain_impact_asset_dirty_triggers WHERE asset_scope_id = $1`, abaScope); err != nil {
+		t.Fatalf("clear abaScope: %v", err)
+	}
+	if _, _, err := queue.EnqueueAssetDirtyTriggers(ctx, []supplychaincore.AssetDirtyTrigger{
+		{AssetScopeID: takeoverScope, TriggerReason: "advisory", SourceScopeID: "vuln-intel://nvd/cve"},
+	}); err != nil {
+		t.Fatalf("enqueue telemetry separation scope: %v", err)
+	}
+	t.Run("TelemetryRequeuedVsLeaseLost", func(t *testing.T) {
+		runCase := func(owner string, onReopen func(postgres.SupplyChainImpactAssetDirtyTriggerStore) error, wantRequeued, wantLeaseLost int64) {
+			t.Helper()
+			r := sdkmetric.NewManualReader()
+			ci, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(r)).Meter("sep-" + owner))
+			if err != nil {
+				t.Fatalf("NewInstruments: %v", err)
+			}
+			cq := postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb).WithInstruments(ci)
+			c := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
+				Queue: cq, Instruments: ci, BatchSize: 4,
+				Reopener: &liveHookReopener{inner: reopener, onReopen: func() error { return onReopen(cq) }},
+			}
+			rep, err := c.ProcessBatch(ctx, owner)
+			if err != nil || int64(rep.Requeued) != wantRequeued || int64(rep.LeaseLost) != wantLeaseLost {
+				t.Fatalf("%s ProcessBatch = (%+v, %v), want Requeued=%d LeaseLost=%d", owner, rep, err, wantRequeued, wantLeaseLost)
+			}
+			var m metricdata.ResourceMetrics
+			if err := r.Collect(ctx, &m); err != nil {
+				t.Fatalf("Collect: %v", err)
+			}
+			got := map[string]int64{}
+			for _, sm := range m.ScopeMetrics {
+				for _, met := range sm.Metrics {
+					if met.Name == "eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total" {
+						if sum, ok := met.Data.(metricdata.Sum[int64]); ok {
+							for _, dp := range sum.DataPoints {
+								if v, ok := dp.Attributes.Value("outcome"); ok {
+									got[v.AsString()] = dp.Value
+								}
+							}
+						}
+					}
+				}
+			}
+			if got[telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeRequeued] != wantRequeued ||
+				got[telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeLeaseLost] != wantLeaseLost {
+				t.Fatalf("%s outcomes = %v, want requeued=%d lease_lost=%d", owner, got, wantRequeued, wantLeaseLost)
+			}
+		}
+		runCase("worker-requeue", func(cq postgres.SupplyChainImpactAssetDirtyTriggerStore) error {
+			_, _, err := cq.EnqueueAssetDirtyTriggers(ctx, []supplychaincore.AssetDirtyTrigger{
+				{AssetScopeID: takeoverScope, TriggerReason: "kev", SourceScopeID: "vuln-intel://cisa/kev"},
+			})
+			return err
+		}, 1, 0)
+		runCase("worker-stolen", func(postgres.SupplyChainImpactAssetDirtyTriggerStore) error {
+			_, err := db.ExecContext(ctx, `UPDATE supply_chain_impact_asset_dirty_triggers SET claim_owner = 'worker-thief', claim_until = NOW() + interval '5 minutes' WHERE asset_scope_id = $1`, takeoverScope)
+			return err
+		}, 0, 1)
+		if _, err := db.ExecContext(ctx, `DELETE FROM supply_chain_impact_asset_dirty_triggers WHERE asset_scope_id = $1`, takeoverScope); err != nil {
+			t.Fatalf("clear takeoverScope: %v", err)
+		}
+	})
+
 	// 3. Multi-worker consumer + concurrent producer bursts under -race.
 	allTriggerScopes := append(append([]string(nil), normalScopes...), markerScope, deadScope, retiredScope)
 	runCtx, cancelRun := context.WithCancel(ctx)
 	consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
 		Queue:            queue,
 		Reopener:         reopener,
+		Instruments:      inst,
 		ClaimOwnerPrefix: "live-test-consumer",
 		Workers:          4,
 		BatchSize:        4,
@@ -327,22 +409,12 @@ WHERE scope_id = $1 AND stage = 'reducer' AND domain = 'supply_chain_impact'`, s
 		}
 	}
 
-	// Marker-only scope must stay succeeded (never reopened).
-	var markerStatus string
-	if err := db.QueryRowContext(ctx, `SELECT status FROM fact_work_items WHERE work_item_id = 'wi:marker'`).Scan(&markerStatus); err != nil {
-		t.Fatalf("read marker work item: %v", err)
-	}
-	if markerStatus != "succeeded" {
-		t.Fatalf("manifest_dependency marker status = %q, want succeeded (must not spin-reopen)", markerStatus)
-	}
-
-	// Unsafe dead letter must stay dead_letter untouched.
-	var deadStatus string
-	if err := db.QueryRowContext(ctx, `SELECT status FROM fact_work_items WHERE work_item_id = 'wi:dead'`).Scan(&deadStatus); err != nil {
-		t.Fatalf("read dead work item: %v", err)
-	}
-	if deadStatus != "dead_letter" {
-		t.Fatalf("unsafe dead-letter status = %q, want dead_letter untouched", deadStatus)
+	// Marker-only scope stays succeeded; unsafe dead letter stays dead_letter.
+	for id, want := range map[string]string{"wi:marker": "succeeded", "wi:dead": "dead_letter"} {
+		var status string
+		if err := db.QueryRowContext(ctx, `SELECT status FROM fact_work_items WHERE work_item_id = $1`, id).Scan(&status); err != nil || status != want {
+			t.Fatalf("work item %s status = (%q, %v), want (%q, nil)", id, status, err, want)
+		}
 	}
 
 	// Verify OTel metrics emitted (including backlog_depth = 0).
@@ -374,14 +446,9 @@ WHERE scope_id = $1 AND stage = 'reducer' AND domain = 'supply_chain_impact'`, s
 		if _, err := expDB.ExecContext(expCtx, `
 INSERT INTO supply_chain_impact_asset_dirty_triggers (
     asset_scope_id, dirty_version, trigger_reason, source_scope_id,
-    enqueued_at, updated_at, coalesced_count, claim_owner, claim_until
-)
-SELECT
-    'git-repository-scope:repository:exp-' || lpad(i::text, 5, '0'),
-    1, 'advisory', 'vuln-intel://nvd/cve',
-    NOW() - ((5000 - i) * interval '1 second'),
-    NOW() - ((5000 - i) * interval '1 second'),
-    1,
+    enqueued_at, updated_at, coalesced_count, claim_owner, claim_until)
+SELECT 'git-repository-scope:repository:exp-' || lpad(i::text, 5, '0'), 1, 'advisory', 'vuln-intel://nvd/cve',
+    NOW() - ((5000 - i) * interval '1 second'), NOW() - ((5000 - i) * interval '1 second'), 1,
     CASE WHEN i <= 4900 THEN 'other-worker' ELSE NULL END,
     CASE WHEN i <= 4900 THEN NOW() + interval '10 minutes' ELSE NULL END
 FROM generate_series(1, 5000) AS i`); err != nil {
@@ -416,12 +483,10 @@ FROM generate_series(1, 5000) AS i`); err != nil {
 			}
 			plan := strings.Join(lines, "\n")
 			t.Logf("EXPLAIN (ANALYZE, BUFFERS) ClaimAssetDirtyTriggers (%s):\n%s", label, plan)
-			if !strings.Contains(plan, "supply_chain_impact_asset_dirty_triggers_claim_idx") &&
-				!strings.Contains(plan, "supply_chain_impact_asset_dirty_triggers_updated_idx") {
-				t.Fatalf("%s did not use claim_idx or updated_idx:\n%s", label, plan)
-			}
-			if strings.Contains(plan, "Seq Scan on supply_chain_impact_asset_dirty_triggers") {
-				t.Fatalf("%s fell back to Seq Scan:\n%s", label, plan)
+			if (!strings.Contains(plan, "supply_chain_impact_asset_dirty_triggers_claim_idx") &&
+				!strings.Contains(plan, "supply_chain_impact_asset_dirty_triggers_updated_idx")) ||
+				strings.Contains(plan, "Seq Scan on supply_chain_impact_asset_dirty_triggers") {
+				t.Fatalf("%s bad plan:\n%s", label, plan)
 			}
 		}
 		runExplain("98%-claimed, 5000 rows")

@@ -14,6 +14,7 @@ import (
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 const (
@@ -235,6 +236,7 @@ type AssetDirtyTriggerConsumerBatchReport struct {
 type SupplyChainImpactAssetDirtyTriggerConsumer struct {
 	Queue            AssetDirtyTriggerQueue
 	Reopener         AssetDirtyTriggerReopener
+	Instruments      *telemetry.Instruments
 	ClaimOwnerPrefix string
 	Workers          int
 	BatchSize        int
@@ -243,6 +245,19 @@ type SupplyChainImpactAssetDirtyTriggerConsumer struct {
 	BackoffDuration  time.Duration
 	Logger           *slog.Logger
 	Now              func() time.Time
+}
+
+func (c SupplyChainImpactAssetDirtyTriggerConsumer) instruments() *telemetry.Instruments {
+	if c.Instruments != nil {
+		return c.Instruments
+	}
+	if store, ok := c.Queue.(SupplyChainImpactAssetDirtyTriggerStore); ok {
+		return store.Instruments
+	}
+	if store, ok := c.Queue.(*SupplyChainImpactAssetDirtyTriggerStore); ok && store != nil {
+		return store.Instruments
+	}
+	return nil
 }
 
 func (c SupplyChainImpactAssetDirtyTriggerConsumer) defaults() (workers, batchSize int, lease, poll, backoff time.Duration, prefix string) {
@@ -367,6 +382,9 @@ func (c SupplyChainImpactAssetDirtyTriggerConsumer) completeOrRelease(ctx contex
 	released, relErr := c.Queue.ReleaseAssetDirtyTriggerClaim(ctx, row.AssetScopeID, claimOwner)
 	if relErr != nil {
 		report.Requeued++
+		c.instruments().RecordSupplyChainImpactAssetDirtyTriggersCompleted(
+			ctx, telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeError, 1,
+		)
 		if c.Logger != nil {
 			c.Logger.WarnContext(ctx, "supply chain impact asset dirty trigger release after cas miss failed",
 				"asset_scope_id", row.AssetScopeID, "dirty_version", row.DirtyVersion, "claim_owner", claimOwner, "error", relErr)
@@ -375,9 +393,15 @@ func (c SupplyChainImpactAssetDirtyTriggerConsumer) completeOrRelease(ctx contex
 	}
 	if released {
 		report.Requeued++
+		c.instruments().RecordSupplyChainImpactAssetDirtyTriggersCompleted(
+			ctx, telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeRequeued, 1,
+		)
 		return
 	}
 	report.LeaseLost++
+	c.instruments().RecordSupplyChainImpactAssetDirtyTriggersCompleted(
+		ctx, telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeLeaseLost, 1,
+	)
 	if c.Logger != nil {
 		c.Logger.WarnContext(ctx, "supply chain impact asset dirty trigger lease lost before completion",
 			"asset_scope_id", row.AssetScopeID, "dirty_version", row.DirtyVersion, "claim_owner", claimOwner)
