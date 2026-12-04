@@ -22,7 +22,7 @@
 // MountAdminSkip, MountAdminReindex, MountAdminRepositoryRetirements) each
 // register core's own route on the caller's mux.
 //
-// Code-read surface (v0.8.0, tag pending): the remaining merged mount
+// Code-read surface (v0.8.0): the remaining merged mount
 // seams over go/internal/query/codequery and go/internal/query/language,
 // one route per mount, each a type alias plus an identity forwarder with
 // no logic of its own. code_cypher.go carries CodeCypherDeps,
@@ -62,7 +62,7 @@
 //
 // The surface splits across twenty-two files: coreserve.go carries the serving
 // seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), code.go (v0.6.0;
-// trio mounts pending v0.7.0) carries the code-flow read surface over
+// trio mounts v0.7.0) carries the code-flow read surface over
 // codequery (CodeFlowCfgSummaryDeps, CodeFlowDeps, MountCodeFlowCfgSummary,
 // MountCodeFlowPdgSummary, MountCodeFlowReachingDef, MountCodeFlowTaintPath,
 // NewCodeFlowReader, CodeFlowReadGrants),
@@ -150,20 +150,20 @@
 // DELETE rows. The naming rule is one rule: core X is AdminMutation<X>, and
 // core Mount<X> is MountAdmin<X>.
 //
-// Code-flow read surface (v0.6.0; trio mounts pending v0.7.0): code.go
+// Code-flow read surface (v0.6.0; trio mounts v0.7.0): code.go
 // carries the cfg-summary read over go/internal/query/codequery
 // (eshu-hq/eshu-api#383): CodeFlowCfgSummaryDeps, MountCodeFlowCfgSummary
 // (the POST /api/v0/code/flow/cfg-summary route only), NewCodeFlowReader
 // (core's admission over a guarded read-only port; a nil pool gives a
 // literal nil), and CodeFlowReadGrants, the reader role's four-row
 // SELECT-only manifest over ingestion_scopes, scope_generations, and
-// fact_records. Pending v0.7.0 adds the three remaining code-flow mounts
+// fact_records. v0.7.0 adds the three remaining code-flow mounts
 // over the same admission (eshu-hq/eshu-api#384, #385, #386; core seams
 // in #11972): CodeFlowDeps plus MountCodeFlowPdgSummary,
 // MountCodeFlowReachingDef, and MountCodeFlowTaintPath, each registering
 // only its own POST /api/v0/code/flow/* route. Tagged
 // v0.5.0 adds three names (122 in the v0.4.x tags, 125 there); v0.6.0 adds
-// the cfg-summary four names (129 there); pending v0.7.0 adds these four
+// the cfg-summary four names (129 there); v0.7.0 adds these four
 // names (133 here) and changes no earlier name or signature.
 // v0.6.0 is the first tagged release carrying the code-flow surface, which
 // landed on main after v0.5.0 was tagged. The manifest literal lives in
@@ -172,7 +172,7 @@
 // would import-cycle, and this module compiles only against its pinned
 // parent.
 //
-// Login seam (v0.6.0, tag pending): the same pin carries
+// Login seam (v0.6.0): the same pin carries
 // AuthWiringDeps.LoginHTTPClient through the auth.go alias. The host client
 // is used only for OIDC and GitHub login egress (OIDC discovery, JWKS
 // fetches during ID-token verification, and the token exchange, plus the
@@ -194,7 +194,7 @@
 // incompatible for every operation, and the embedded set matches the
 // live ledger paths exactly at 415 rows.
 //
-// Parent re-pin (v0.6.2, tag pending): v0.6.2 adds no names (129 here,
+// Parent re-pin (v0.6.2): v0.6.2 adds no names (129 here,
 // same as v0.6.0) and changes no v0.5.0 name or signature: parent re-pin
 // only. The parent pin moves to 8b87ff529ab3, which carries the GitHub
 // login state adapter fix for eshu#11968 (CreateState now maps the
@@ -205,6 +205,32 @@
 // with no modifications); a database behind 8b87ff529ab3 probes
 // incompatible for every operation, and the embedded set matches the
 // live ledger paths exactly at 416 rows.
+//
+// Parent re-pin (v0.8.1, tag pending): v0.8.1 adds no names (177 here,
+// same as v0.8.0) and changes no v0.8.0 name or signature: parent re-pin
+// only, but the new pin changes behavior. The parent pin moves to
+// 6c4ebd579a0a, which adds migrations 405 through 416 and embeds 439
+// migration ledger rows (427 at the v0.8.0 pin). The
+// repository-retirements manifest grows from 104 to 106 rows:
+// column SELECT on asset_scope_id and table-level DELETE on
+// supply_chain_impact_asset_dirty_triggers. The pin deliberately lags
+// main and follows the migration ledger of the database the consumer boots
+// against: a database behind the pin probes incompatible and one with a
+// newer migration probes unknown. Reader on a zero CodeGraph{} panics at
+// this pin (at v0.8.0 it did not); an unconfigured host passes a nil
+// *CodeGraph, whose methods stay safe, although POST /api/v0/code/cypher
+// panics on a valid request with a nil reader at both versions. Code search
+// ranking changes: CodeRankerIdentity moves from v1 to v2, BM25 drops
+// stopwords from documents and queries and keeps at most MaxBodyTerms (128)
+// distinct body-only terms per document, so result order can differ and a
+// hybrid-order rank walk that crosses the two versions answers 409. Scoped
+// supply-chain impact reads match owner_scope_id; only where the owner is
+// empty do they fall back to the earlier scope column (winner_scope_id on
+// the winners table, scope_id on the supports table), so a scoped host's
+// results can change in either direction.
+// Refinalize and recover-generations now send pg_notify through
+// internal/storage/postgres/wake inside their transaction, fail if it
+// fails, and need PostgreSQL's default PUBLIC EXECUTE on it.
 //
 // Roles and pools: each mount takes that operation's own pool, connected as
 // a role holding that operation's manifest; each reader (collector-failure
@@ -263,11 +289,10 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261202222436-ee2db95fe2ec (branch commit ee2db95fe2e, on top of
-// ea84c34ec8's merged mounts), which carries every exported operation, the
-// reader, the code-flow mount seams and admission, the login seam, the
-// CodeGraph handle, and migrations 382 through 399 plus 402 through 404
-// (no parent go/v* tag is ever cut), and consumers pin the
+// v0.0.0-20261203190035-6c4ebd579a0a (main commit 6c4ebd579a0a), which
+// carries every exported operation, the reader, the code-flow mount seams
+// and admission, the login seam, the CodeGraph handle, and 439 migration
+// ledger rows (no parent go/v* tag is ever cut), and consumers pin the
 // go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
 // replace that dependents never see, so this module requires the go/apilib
