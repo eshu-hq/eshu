@@ -39,8 +39,8 @@ declare -A EXPECTED_BINARY_SHA256=(
 	[amd64]="38b441bd41257037a03d6a15d9f849d8bd83da4c24dab1df428a7a4ad265332f"
 )
 declare -A EXPECTED_LIBS_SHA256=(
-	[arm64]="012ca858713e85b929be7d63203dbd5874914b96548cb7bb24aee74cfca4f5d7"
-	[amd64]="74ed1eae10bc08cb82770d3bbebd7394e431bd3b8091729a46cccf2c922f93bf"
+	[arm64]="06b8e9275022295e9998af6d4f42c038e6f50847d88c63681358d85f4fa5b6e9"
+	[amd64]="76cf903d647ce33359ac95bcc8cb7d81474e3b3c8fee3bd2abea89a0b2782b5b"
 )
 # Lists the resolved library set of the tesseract binary inside the image as
 # "<sha256>  <path>" lines. It runs in the container shell, so the awk
