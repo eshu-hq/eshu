@@ -339,6 +339,9 @@ defaulted tests; it never fails a case), when the budget or spread cases fail,
 when a shard job runs near its cap, or on a regular schedule. Either trigger
 shape is acceptable; the choice is the reviewer's call on the refit PR.
 
+**Provisional prices (#12081):** the 16 v2 `test_seconds` entries #12132 changed are single-sample maxima from runs 46600241841, 46895967757, 47314204300, 47348046148, 47348955816, 47373176081, 47395549964, 47401448435.
+None is a successful `main` push run, so no refit pools them. Until a refit pools four or more successful warm-era `main` push runs that all contain #12017, restore any of the 16 that it lowers or drops to the default.
+
 ### Pooled refit (four or more runs)
 
 A two-run mean under-prices any test or package that drew fast in one run, and
@@ -468,7 +471,7 @@ retry, and no timeout raise (#9532). The earlier 1.5x slow-draw premise was
 caused by cold-cache runs before the restore step and fast-draw mispricing
 fixed by pooled-p75 refits.
 
-Warm distribution (n=42, committed pooled-p75 weights): p50 0.960, p90 1.043, p99 1.111,
+Warm distribution (n=42, pooled-p75 weights before #12081): p50 0.960, p90 1.043, p99 1.111,
 max 1.130, none over 1.15. The 1620 s figure (1800 / p99) is a modeled draw bound for
 the record, NOT a gate; the operative model gate stays at 1440 s predicted. The interim
 re-run rule is dropped: a future cap cancellation is recorded with cache-era lines first.
