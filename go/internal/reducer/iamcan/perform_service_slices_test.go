@@ -6,8 +6,6 @@ package iamcan
 import (
 	"context"
 	"fmt"
-	"io"
-	"log/slog"
 	"slices"
 	"testing"
 	"time"
@@ -405,10 +403,6 @@ func syntheticSliceResourceEnvelopes(n int) []facts.Envelope {
 // shared slice carries 50 permissions targeting local resources (must build
 // the join index once, never a duplicate O(N) decode pass).
 func BenchmarkIAMCanPerformLocalResourceExclusion(b *testing.B) {
-	prevLogger := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
-	b.Cleanup(func() { slog.SetDefault(prevLogger) })
-
 	const resourceCount = 10_000
 	baseResources := syntheticSliceResourceEnvelopes(resourceCount)
 	now := waitTestNow()
