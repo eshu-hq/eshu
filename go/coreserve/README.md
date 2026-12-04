@@ -365,8 +365,7 @@ Versioning.
   that role answers incompatible with `privilege_missing`, and a host that
   mounts the route anyway gets core's purge denied (SQLSTATE 42501) and a
   500.
-- The module closure is 1092 packages at `6c4ebd579a0a` (1091 at the
-  v0.8.0 pin): the one addition is
+- The module closure grows by one package over the v0.8.0 pin,
   `go/internal/storage/postgres/wake`. The forwarders add none. A
   consumer that keeps a closure golden regenerates it.
 - That package also runs. Refinalize and recover-generations call it and
