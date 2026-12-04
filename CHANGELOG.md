@@ -11,7 +11,7 @@ recent shipped work grouped by feature area.
 
 ### The Postgres store error log withholds pgx encode failures and data exceptions
 
-- **`postgres.store.error` withholds driver text that can carry an argument**
+- **`postgres.store.error` withholds encode failures and data exception text**
   ([#12063](https://github.com/eshu-hq/eshu/issues/12063)). pgx writes the value
   into an encode failure and the server writes it into a data exception, so a
   request could put its own input in the log, the first at ERROR. On the API and
@@ -25,7 +25,8 @@ recent shipped work grouped by feature area.
   causes. A `prepare`, `query`, `exec`, or `rows` failure with
   `failure_class=failed` that the server did not report moved from ERROR to
   WARN, so update an alert that counted those at ERROR. A class 22 or 23 error
-  on `connect` stays at ERROR, because no request can cause a connect failure;
+  on `connect` stays at ERROR unless the failure is a timeout, because no
+  request can cause a connect failure;
   a class 22 there is usually a bad connection string or startup setting. A
   connection lost mid-statement stays at ERROR, including a call on a
   connection pgx already closed (`cause=conn closed`). Only the log record

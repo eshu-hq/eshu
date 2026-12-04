@@ -36,6 +36,8 @@ func TestClassifyUsesTypeAndSQLStateNotText(t *testing.T) {
 		{"deadline", context.DeadlineExceeded, KindTimeout},
 		{"wrapped deadline", fmt.Errorf("read: %w", context.DeadlineExceeded), KindTimeout},
 		{"query_canceled", &pgconn.PgError{Code: "57014", Message: "canceling statement"}, KindTimeout},
+		// A joined multi-host failure follows its first server error.
+		{"query_canceled behind another server error", errors.Join(&pgconn.PgError{Code: "57P03"}, &pgconn.PgError{Code: "57014"}), KindUnavailable},
 		{"lock_not_available", &pgconn.PgError{Code: "55P03"}, KindTimeout},
 		{"connection_exception", &pgconn.PgError{Code: "08006"}, KindUnavailable},
 		{"admin_shutdown", &pgconn.PgError{Code: "57P01"}, KindUnavailable},

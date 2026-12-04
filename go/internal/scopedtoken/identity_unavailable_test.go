@@ -102,9 +102,9 @@ func TestPostgresIdentityResolverDoesNotClaimOtherFailures(t *testing.T) {
 		{"statement failed", boundederr.Wrap(errors.New("syntax error"))},
 		{"server rejected the statement", boundederr.Wrap(&pgconn.PgError{Code: "42601"})},
 		{"integrity violation", boundederr.Wrap(&pgconn.PgError{Code: "23505"})},
-		// boundederr classes a call on a connection pgx already closed as failed,
-		// as it did before the eshu-hq/eshu#12063 log redaction, so it keeps the
-		// 401. Pinned so a reclassification cannot silently change the answer.
+		// boundederr classes a bare pgconn.ErrConnClosed as failed, as it did
+		// before the eshu-hq/eshu#12063 log redaction, so it keeps the 401.
+		// Pinned so a reclassification cannot silently change the answer.
 		{"call on a connection pgx already closed", boundederr.Wrap(pgconn.ErrConnClosed)},
 		{"caller canceled", boundederr.Wrap(context.Canceled)},
 		{"caller canceled before the pool answered", context.Canceled},

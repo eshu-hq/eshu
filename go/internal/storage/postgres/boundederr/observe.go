@@ -86,10 +86,11 @@ func (o *observer) log(ctx context.Context, operation, statement string, err *Er
 // class 22 or 23), and a failed statement the server did not report, such as an
 // argument pgx cannot encode. Everything else is ERROR, including a connection
 // lost mid-statement, which a client cannot cause, and a class 22 or 23 error
-// on connect: no request can cause a connect failure, and a class 22 there is
-// usually a DSN or startup setting such as statement_timeout=abc. A call on a
-// connection pgx already closed (pgconn.ErrConnClosed) is connection loss and
-// logs at ERROR, though classify keeps it KindFailed so the client text and
+// on a connect that did not time out: no request can cause a connect failure,
+// and a class 22 there is usually a DSN or startup setting such as
+// statement_timeout=abc. A call on a closed connection is connection loss and
+// logs at ERROR. pgx's own error for it is safe to retry (KindUnavailable);
+// classify keeps a bare pgconn.ErrConnClosed KindFailed so the client text and
 // what scopedtoken answers stay as they were.
 func levelFor(operation, sqlState string, err *Error) slog.Level {
 	switch {

@@ -41,11 +41,12 @@ would touch about 300 handler sites; this package bounds the value once, at
   `driver.ErrSkip`, and `driver.ErrRemoveArgument` alone, matched by equality.
 - `observe.go`: one `postgres.store.error` log record per failure, and its
   level (see `docs/public/reference/telemetry/logs.md`). A class 22 or 23
-  error on `connect` is ERROR, not WARN: no request can cause a connect
-  failure, and a class 22 there usually means a bad connection string or
-  startup setting. A call on a closed connection
-  (`pgconn.ErrConnClosed`) logs at ERROR but keeps `KindFailed`, so its client
-  text and the scoped-token 401 are unchanged.
+  error on `connect` is ERROR, not WARN, unless the `Kind` is `timeout`: no
+  request can cause a connect failure, and a class 22 there usually means a bad
+  connection string or startup setting. A call on a closed connection logs at
+  ERROR. pgx's own error for it is safe to retry, so it is `KindUnavailable`; a
+  bare `pgconn.ErrConnClosed` stays `KindFailed`, so its client text and the
+  scoped-token 401 are unchanged.
 - `detail.go`: what the record may say about the cause.
 
 ## What the record may say
