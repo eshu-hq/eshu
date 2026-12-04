@@ -206,6 +206,17 @@
 // incompatible for every operation, and the embedded set matches the
 // live ledger paths exactly at 416 rows.
 //
+// Parent re-pin (v0.8.1, tag pending): v0.8.1 adds no names (177 here,
+// same as v0.8.0) and changes no v0.8.0 name or signature: parent re-pin
+// only. The parent pin moves to 6c4ebd579a0a, which adds migrations 405
+// through 416 and embeds 439 migration ledger rows (427 at the v0.8.0
+// pin). The repository-retirements manifest grows from 104 to 106 rows:
+// column SELECT on asset_scope_id and table-level DELETE on
+// supply_chain_impact_asset_dirty_triggers. The pin deliberately lags
+// main so that it equals the migration ledger of the database the
+// consumer boots against: a database behind the pin probes incompatible
+// and one with a newer migration probes unknown.
+//
 // Roles and pools: each mount takes that operation's own pool, connected as
 // a role holding that operation's manifest; each reader (collector-failure
 // and code-flow) and the audit appender each take their own role's pool too.
@@ -263,11 +274,10 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261202222436-ee2db95fe2ec (branch commit ee2db95fe2e, on top of
-// ea84c34ec8's merged mounts), which carries every exported operation, the
-// reader, the code-flow mount seams and admission, the login seam, the
-// CodeGraph handle, and migrations 382 through 399 plus 402 through 404
-// (no parent go/v* tag is ever cut), and consumers pin the
+// v0.0.0-20261203190035-6c4ebd579a0a (main commit 6c4ebd579a0a), which
+// carries every exported operation, the reader, the code-flow mount seams
+// and admission, the login seam, the CodeGraph handle, and 439 migration
+// ledger rows (no parent go/v* tag is ever cut), and consumers pin the
 // go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
 // replace that dependents never see, so this module requires the go/apilib

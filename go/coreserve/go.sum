@@ -349,12 +349,12 @@ github.com/dekobon/tree-sitter-groovy v0.2.2 h1:ppghxHjtcQQakgjVStZN6lTFjjh5kluT
 github.com/dekobon/tree-sitter-groovy v0.2.2/go.mod h1:zmwPJRzx9mn9Ca9qEa20FKgg9NukaZF0hUL4gF6zCbg=
 github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4 h1:sEINyRomi8ME7WdrhrW4fSWX2vn6GmIw1oEOmNT2PYY=
 github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4/go.mod h1:PPYMfpF8xIytKCLpAP/1T7bGJzUTc5tboKH1+j8ZK20=
-github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261128235517-7d614fe2a6de h1:Tf+UmI+Q3+UUB2lGJoDGT9Uh22VpMeXgCX8UDoc9wlw=
-github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261128235517-7d614fe2a6de/go.mod h1:RMbJDCt4i9vvXxjUISohFwxUXWqVOmKkPTAg/EudUno=
+github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261203170647-732342ee5fe1 h1:NNct1jMjbkXgccyw6OCZgoTx8VRTcit8j0sF3js4VZk=
+github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261203170647-732342ee5fe1/go.mod h1:RMbJDCt4i9vvXxjUISohFwxUXWqVOmKkPTAg/EudUno=
 github.com/eshu-hq/eshu-workflow v0.2.0 h1:ZBzeMONwvGc5gns2sa13J9Z0I7GuH1BDsMSGj8/hvZU=
 github.com/eshu-hq/eshu-workflow v0.2.0/go.mod h1:75giclkExwlfslZf9p1nLK/5TnC+WHkN5jMoxJBohg0=
-github.com/eshu-hq/eshu/go v0.0.0-20261202222436-ee2db95fe2ec h1:D8Z1Rwwuv685HdG5wdE8Rxpd6K6MQ3FUTqKlmifC6SY=
-github.com/eshu-hq/eshu/go v0.0.0-20261202222436-ee2db95fe2ec/go.mod h1:Y9hD1ZjKT/srESyqOkRYxqa1MtR94/eSAn7t3GTzjM0=
+github.com/eshu-hq/eshu/go v0.0.0-20261203190035-6c4ebd579a0a h1:29+KXLEpFuKU6/6U1SslWXxqcnzkwZaJCzp7zG4/RAY=
+github.com/eshu-hq/eshu/go v0.0.0-20261203190035-6c4ebd579a0a/go.mod h1:HttTIEFsihcBJW7KERSjlJ+gmBE4D+XHNyDFdbXWtHA=
 github.com/eshu-hq/eshu/go/apilib v0.5.0 h1:TMeMczLZ5tBvUaEKiB5eQP7urtPCa9EViGd9KbNk5OQ=
 github.com/eshu-hq/eshu/go/apilib v0.5.0/go.mod h1:4Jf1OXsevL4cybLhejTkcCARDtDfSO1oitbvYCdR/ro=
 github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1 h1:zAupu1Xw37qOoIGN42D9kPT7bwJkZKzS3j4vwWYD+Ew=

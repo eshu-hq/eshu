@@ -6,7 +6,8 @@
    limits, the shared-principal duty, the probe-versus-pin note, module
    discipline, and the observability note.
 2. `README.md` — ownership, the v0.3.0 through v0.6.0 surfaces, tag
-   sequence, and verification commands.
+   sequence, and verification commands. The v0.3.0 surface is in
+   `release-v0.3.0.md`.
 3. `coreserve.go` — the serving seam: `CoreServeDeps`, `CoreAuthWiring`,
    `NewCoreServeMux`.
 4. `types.go` — auth-safe provider and field types: `AuthProviderItem`,
@@ -196,7 +197,7 @@
 - **Per-process state** — the OIDC rate limiter budget is per binary; the
   tracer is the `otel` global. Do not paper over either here.
 - **No replace directives** — `go.mod` carries none. The parent require
-  pins the pseudo-version of main commit `8b87ff529ab3`;
+  pins the pseudo-version of main commit `6c4ebd579a0a`;
   no parent `go/v*` tag is cut. Consumers pin the `go/coreserve/vX.Y.Z`
   tag.
 - **Docs travel with the contract** — `doc.go`, `README.md`, and this
@@ -223,10 +224,12 @@
   documented, then run the verification block below (it disables any
   workspace file). A re-pin that adds operations changes the registry
   test (eleven rows) and the pinned list on purpose, in the same PR: the
-  module compiles only against its pin, so exports cannot precede it. Before the
-  tag, diff the pin against main over the migrations and the admin
-  packages: a later migration makes a database bootstrapped by newer core
-  probe unknown, and a tag never moves, so a late re-pin needs a patch
+  module compiles only against its pin, so exports cannot precede it. The pin
+  follows the migration ledger of the database the consumer boots against,
+  not the head of main: a database behind the pin probes incompatible and
+  one with a newer migration probes unknown. Before the tag, compare the
+  two ledgers; a later main migration alone is no reason to re-pin. A tag
+  never moves, so a late re-pin needs a patch
   version.
 
 ## Verification
