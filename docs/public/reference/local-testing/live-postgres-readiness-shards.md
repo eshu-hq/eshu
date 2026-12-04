@@ -340,8 +340,7 @@ when a shard job runs near its cap, or on a regular schedule. Either trigger
 shape is acceptable; the choice is the reviewer's call on the refit PR.
 
 **Overlay (#12081):** 16 v2 prices are single-sample maxima from runs 46600241841, 46895967757, 47314204300, 47348046148,
-47348955816, 47373176081, 47395549964, 47401448435; not `source_runs` (not green `main`). A refit overwrites them: restore
-any it lowers unless its pool has green `main` runs that contain #12017.
+47348955816, 47373176081, 47395549964, 47401448435; not `source_runs` (not green `main`). A refit overwrites them, so restore any it lowers unless its pool has green `main` runs containing #12017.
 
 ### Pooled refit (four or more runs)
 
