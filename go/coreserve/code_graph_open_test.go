@@ -94,8 +94,8 @@ func TestOpenCodeGraphBackendFollowsEnv(t *testing.T) {
 // TestCodeGraphNilReaderIsLiteralNil pins the nil *CodeGraph an unconfigured
 // host passes, through the exported surface only: every method is safe and
 // Reader is a literal nil interface. A zero coreserve.CodeGraph{} is not the
-// same thing: its Reader panics. The test promises nothing about how a mounted
-// route treats a nil reader.
+// same thing: TestCodeGraphZeroValueReaderPanics pins that. Neither test
+// promises anything about how a mounted route treats a nil reader.
 func TestCodeGraphNilReaderIsLiteralNil(t *testing.T) {
 	t.Parallel()
 	var handle *coreserve.CodeGraph
@@ -114,6 +114,20 @@ func TestCodeGraphNilReaderIsLiteralNil(t *testing.T) {
 	if err := handle.Verify(context.Background()); err == nil {
 		t.Error("nil handle Verify() = nil; want an error")
 	}
+}
+
+// TestCodeGraphZeroValueReaderPanics pins the documented hazard of a zero
+// coreserve.CodeGraph{}: Reader panics. A parent re-pin that changes this
+// fails here, so the package documentation is revisited with it.
+func TestCodeGraphZeroValueReaderPanics(t *testing.T) {
+	t.Parallel()
+	defer func() {
+		if recover() == nil {
+			t.Error("zero CodeGraph{}.Reader() did not panic; update the documented hazard")
+		}
+	}()
+	var handle coreserve.CodeGraph
+	handle.Reader()
 }
 
 // TestOpenCodeGraphReaderServesCypherFailure proves the Reader OpenCodeGraph

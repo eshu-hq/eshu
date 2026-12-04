@@ -224,9 +224,10 @@
 // stopwords from documents and queries and keeps at most MaxBodyTerms (128)
 // distinct body-only terms per document, so result order can differ and a
 // hybrid-order rank walk that crosses the two versions answers 409. Scoped
-// supply-chain impact reads match owner_scope_id, falling back to
-// winner_scope_id only where the owner is empty, so a scoped host's results
-// can narrow.
+// supply-chain impact reads match owner_scope_id; only where the owner is
+// empty do they fall back to the earlier scope column (winner_scope_id on
+// the winners table, scope_id on the supports table), so a scoped host's
+// results can change in either direction.
 // Refinalize and recover-generations now send pg_notify through
 // internal/storage/postgres/wake inside their transaction, fail if it
 // fails, and need PostgreSQL's default PUBLIC EXECUTE on it.
