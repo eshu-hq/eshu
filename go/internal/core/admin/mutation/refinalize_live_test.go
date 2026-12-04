@@ -116,6 +116,9 @@ var refinalizeDenied = []string{
 	`SELECT failure_message FROM fact_work_items`,
 	`UPDATE fact_work_items SET domain = 'denied'`,
 	`UPDATE fact_work_items SET payload = '{}'::jsonb`,
+	// #11185: attempt_count is the projector claim fence; the role reads
+	// it for the replay baseline and must never lower it.
+	`UPDATE fact_work_items SET attempt_count = 0`,
 	`TRUNCATE fact_work_items`,
 	`SELECT source_key FROM ingestion_scopes`,
 	`UPDATE ingestion_scopes SET active_generation_id = NULL`,
