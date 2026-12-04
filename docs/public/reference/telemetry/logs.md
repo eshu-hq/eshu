@@ -145,10 +145,10 @@ carries `failure_class` (`unavailable`, `timeout`, `canceled`, `failed`),
 `begin`, `commit`, `rollback`, `ping`, `reset_session`, `close`),
 `postgres_store.sqlstate` (empty unless the server answered), a bounded
 `postgres_store.statement_head` (the store's SQL with `$N` placeholders, never a
-value), and `postgres_store.error`, truncated to 1,024 bytes. It is
-operator-only: it can name the connection target, a relation, or a constraint,
-and the HTTP response for the same failure carries only a fixed per-class
-string.
+value), and `postgres_store.error`, cut at 1,024 bytes with a `...(truncated)`
+marker. It is operator-only: it can name the connection target, a relation, or
+a constraint, and the HTTP response for the same failure carries only a fixed
+per-class string.
 
 What `postgres_store.error` holds depends on whether the text could carry a
 bound value (#12063). The first rule below that matches applies:
@@ -189,21 +189,33 @@ A caller-canceled request logs nothing. These log at WARN: a timeout, a data or
 integrity error (SQLSTATE class 22 or 23) on an operation other than `connect`,
 and a `prepare`, `query`, `exec`, or `rows` failure with `failure_class=failed`
 that the server did not report, such as an argument pgx cannot encode, unless
-it wraps `pgconn.ErrConnClosed`. Everything else is ERROR. A client disconnect
-or a bad input therefore cannot raise an ERROR stream. A class 22 or 23 error
-on `connect` stays at ERROR unless `failure_class=timeout`, because no request
-can cause a connect failure. A class 22 there usually means a connection string
-or startup setting is wrong, such as `statement_timeout=abc` (SQLSTATE 22023);
-its message is still withheld. A connection lost mid-statement
-(`failure_class=unavailable`) stays at ERROR, as does a failed dial that is not
-a timeout, such as a refused connection. A dial that times out is
-`failure_class=timeout` and logs at WARN. A call on a connection pgx already
-closed (`cause=conn closed`) also logs at ERROR. pgx's own error for that call
-is `failure_class=unavailable`; a bare `pgconn.ErrConnClosed` is
-`failure_class=failed`. Both classes are as before. During a Postgres outage
-every business request logs one record, because its freshness checkpoint runs
-on the writer pool before any business read; the volume is the request rate and
-is not sampled.
+it wraps `pgconn.ErrConnClosed`. Everything else is ERROR. A bad value, an
+argument pgx cannot encode, or a slow statement therefore logs at WARN, and a
+client disconnect logs nothing. Other server errors a request can provoke still
+log at ERROR, as before, for example a `RAISE` in a function (SQLSTATE P0001), a
+deadlock (40P01), or a serialization failure (40001).
+
+A class 22 or 23 error on `connect` moved from WARN to ERROR (#12063) unless
+`failure_class=timeout`, because a connect sends no request value. A class 22
+there usually means a connection string or startup setting is wrong, such as
+`statement_timeout=abc` (SQLSTATE 22023); its message is still withheld. A
+connection lost mid-statement (`failure_class=unavailable`) stays at ERROR, as
+does a failed dial that is not a timeout, such as a refused connection. A dial
+that times out is `failure_class=timeout` and logs at WARN.
+
+A failure that wraps `pgconn.ErrConnClosed` (`cause=conn closed`) logs at ERROR
+whatever its `failure_class`. pgx's lock error for a call on a connection it
+already closed is safe to retry, so it is `unavailable`. A bare
+`pgconn.ErrConnClosed` is `failed`, and so is pgx v5.13.0's error for a
+connection that closed after the statement was sent, which pgx marks not safe
+to retry. The classification is unchanged, so each keeps the `failure_class` it
+had before. A `database/sql` call on a connection the pgx stdlib driver already
+sees as closed usually returns `driver.ErrBadConn`, which passes through
+unbounded and logs no record.
+
+During a Postgres outage every business request logs one record, because its
+freshness checkpoint runs on the writer pool before any business read; the
+volume is the request rate and is not sampled.
 
 `auth.identity_store.unavailable` is a record for a credential the API could not
 evaluate because the identity store was unreachable, including a refusal for

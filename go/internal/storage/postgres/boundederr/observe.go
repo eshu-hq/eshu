@@ -81,17 +81,19 @@ func (o *observer) log(ctx context.Context, operation, statement string, err *Er
 	)
 }
 
-// levelFor keeps a failure a client request can trigger at WARN, so a client
-// cannot raise an ERROR stream: a timeout, a data or integrity error (SQLSTATE
-// class 22 or 23), and a failed statement the server did not report, such as an
-// argument pgx cannot encode. Everything else is ERROR, including a connection
-// lost mid-statement, which a client cannot cause, and a class 22 or 23 error
-// on a connect that did not time out: no request can cause a connect failure,
-// and a class 22 there is usually a DSN or startup setting such as
-// statement_timeout=abc. A call on a closed connection is connection loss and
-// logs at ERROR. pgx's own error for it is safe to retry (KindUnavailable);
-// classify keeps a bare pgconn.ErrConnClosed KindFailed so the client text and
-// what scopedtoken answers stay as they were.
+// levelFor puts these client-triggerable failures at WARN: a timeout, a data or
+// integrity error (SQLSTATE class 22 or 23) outside connect, and a failed
+// statement the server did not report, such as an argument pgx cannot encode.
+// Everything else is ERROR, including server errors a request can still provoke
+// (P0001 from a RAISE, 40P01, 40001), a connection lost mid-statement, and a
+// class 22 or 23 error on a connect that did not time out: a connect sends no
+// request value, and a class 22 there is usually a DSN or startup setting such
+// as statement_timeout=abc. A failure that wraps pgconn.ErrConnClosed is ERROR
+// whatever its Kind. classify leaves that Kind as it was: KindUnavailable for
+// pgx's retryable lock error on a closed connection, KindFailed for a bare
+// ErrConnClosed and for pgx v5.13.0's non-retryable error for a connection that
+// closed after the statement was sent. The client text and what scopedtoken
+// answers therefore do not change.
 func levelFor(operation, sqlState string, err *Error) slog.Level {
 	switch {
 	case err.kind == KindTimeout:

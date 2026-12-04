@@ -182,8 +182,7 @@ func TestStatementFailureDetailIsBuiltFromFixedCauses(t *testing.T) {
 	server := &pgconn.PgError{Severity: "ERROR", Code: "XX000", Message: "boom"}
 	// Only a failed statement the server did not report drops to WARN: a client
 	// can trigger it with an argument pgx cannot encode. A connection lost
-	// mid-statement (failure_class=unavailable) is not client-triggerable and
-	// stays at ERROR.
+	// mid-statement (failure_class=unavailable) stays at ERROR.
 	for _, tt := range []struct {
 		name  string
 		cause error
@@ -193,8 +192,8 @@ func TestStatementFailureDetailIsBuiltFromFixedCauses(t *testing.T) {
 		{"opaque", fmt.Errorf("convert field 0 failed: %s", secret), "WARN", []string{"failure_class=failed", "*errors.errorString"}},
 		{"network", fmt.Errorf("%s: %w", secret, reset), "ERROR", []string{"failure_class=unavailable", "read tcp 10.0.0.7:5432", "connection reset by peer"}},
 		{"unexpected eof", fmt.Errorf("%s: %w", secret, io.ErrUnexpectedEOF), "ERROR", []string{"failure_class=unavailable", "unexpected EOF"}},
-		// A bare pgconn.ErrConnClosed keeps failure_class=failed (the client text
-		// is unchanged) but is connection loss, so ERROR.
+		// A failure that wraps pgconn.ErrConnClosed logs at ERROR whatever its
+		// class; classify is unchanged, so this one keeps failure_class=failed.
 		{"conn closed", fmt.Errorf("%s: %w", secret, pgconn.ErrConnClosed), "ERROR", []string{"failure_class=failed", "conn closed"}},
 		{"deadline", fmt.Errorf("%s: %w", secret, context.DeadlineExceeded), "WARN", []string{"failure_class=timeout", "context deadline exceeded"}},
 		{"wrapped server error", fmt.Errorf("%s: %w", secret, server), "ERROR", []string{"failure_class=failed", "ERROR: boom (SQLSTATE XX000)"}},

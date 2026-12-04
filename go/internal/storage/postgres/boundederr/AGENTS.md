@@ -28,10 +28,10 @@
   and document changes in `docs/public/reference/telemetry/logs.md`. A canceled
   request logs nothing. A timeout, a class 22 or 23 error, and a `prepare`,
   `query`, `exec`, or `rows` failure with no `PgError` and `KindFailed` log at
-  WARN. A class 22 or 23 error on `connect` stays ERROR unless the `Kind` is
-  `timeout`. A connection lost mid-statement (`KindUnavailable`, or a
-  `KindFailed` that wraps `pgconn.ErrConnClosed`) stays ERROR too. A client
-  cannot cause either.
+  WARN. A class 22 or 23 error on `connect` is ERROR unless the `Kind` is
+  `timeout`, because a connect sends no request value. A connection lost
+  mid-statement (`KindUnavailable`) and any failure that wraps
+  `pgconn.ErrConnClosed`, whatever its `Kind`, are ERROR too.
 - `classify` is a client contract, not just a log input: `scopedtoken` reads
   the `Kind` to answer a retryable 503 instead of a 401. A log-level change goes
   in `levelFor`; do not reclassify an error to change its level.
