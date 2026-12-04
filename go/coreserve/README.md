@@ -349,10 +349,13 @@ Versioning.
   v0.8.0 and at this pin.
 - Code search ranking changes. `CodeRankerIdentity` moves from v1 to v2,
   BM25 drops the same stopwords from documents and queries, and it keeps
-  at most `MaxBodyTerms` (128) distinct body terms per document. Result
+  at most `MaxBodyTerms` (128) distinct body-only terms per document. Result
   order can differ on the code search mounts. A hybrid-order rank walk
   started under v0.8.0 answers 409 after the upgrade, and hybrid-order
   walks that cross versions during a mixed rollout answer 409 too.
+- Scoped supply-chain impact reads match `owner_scope_id`, falling back to
+  `winner_scope_id` only where the owner is empty, so a scoped host's
+  results can narrow.
 - Repository-retirements manifest: 106 rows (104 at v0.8.0). The purge
   now also deletes from `supply_chain_impact_asset_dirty_triggers`
   (migration 410), so the manifest adds column SELECT on

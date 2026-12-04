@@ -222,8 +222,11 @@
 // panics on a valid request with a nil reader at both versions. Code search
 // ranking changes: CodeRankerIdentity moves from v1 to v2, BM25 drops
 // stopwords from documents and queries and keeps at most MaxBodyTerms (128)
-// distinct body terms per document, so result order can differ and a
-// hybrid-order rank walk that crosses the two versions answers 409.
+// distinct body-only terms per document, so result order can differ and a
+// hybrid-order rank walk that crosses the two versions answers 409. Scoped
+// supply-chain impact reads match owner_scope_id, falling back to
+// winner_scope_id only where the owner is empty, so a scoped host's results
+// can narrow.
 // Refinalize and recover-generations now send pg_notify through
 // internal/storage/postgres/wake inside their transaction, fail if it
 // fails, and need PostgreSQL's default PUBLIC EXECUTE on it.
