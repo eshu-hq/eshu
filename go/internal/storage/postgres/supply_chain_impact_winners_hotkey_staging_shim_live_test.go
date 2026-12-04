@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10837 prove-theory shim for direction C: N writers (1,2,4) mark the same 162 hot keys through the staging plain INSERT and the shipped capture upsert on one host and run, plus GROUP BY collapse over a 162x150 staged wave, a mostly-distinct worst-partition wave, and a staging vacuum note; pre-registered kill threshold at the 4-writer stratum
+//eshu:readiness:reason #10837 prove-theory shim for direction C: N writers (1,2,4) mark the same 162 hot keys through the staging plain INSERT and the shipped capture upsert on one host and run, plus GROUP BY collapse over a 162x150 staged wave, a mostly-distinct worst-partition wave, and a staging vacuum note; the pre-registered kill is the same-run staging/upsert p95 ratio at the 4-writer stratum, and the 3.41ms absolute envelope is a host-bound reference that is logged, not gated (#12127)
 //eshu:readiness:env ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE
 
 import (
@@ -41,15 +41,18 @@ import (
 //   - cell "vacuum": staging heap growth across 5 undrained waves plus
 //     TRUNCATE and VACUUM cost, reported as a note.
 //
-// PRE-REGISTERED KILL THRESHOLD (ruling condition 1): at the 4-writer
-// stratum on this shared hot-key shape, the staging writer p95 must be
-// decisively below the same-run contended-upsert p95 (ratio <= 0.80) AND
-// at/under the 3.41ms envelope with the amortized collapse cost included
-// (collapse p95 spread over the 150 statements of one wave). A miss kills
-// the theory pre-build: no production code follows. The absolute arm travels
-// with the shim host (see TestSupplyChainImpactWinnersDirtyWriterStratifiedEnvelopeLive
-// for why absolute references are host-bound); the relative arm travels with
-// this run.
+// PRE-REGISTERED KILL THRESHOLD (ruling condition 1, split by #12127): at
+// the 4-writer stratum on this shared hot-key shape, the staging writer p95
+// must be decisively below the same-run contended-upsert p95 (ratio <= 0.80).
+// That relative arm travels with this run and is the only kill on any host,
+// CI included. The 3.41ms envelope with the amortized collapse cost included
+// (collapse p95 spread over the 150 statements of one wave) is a reference
+// only: it was set on the shim host and absolute references are host-bound
+// (see TestSupplyChainImpactWinnersDirtyWriterStratifiedEnvelopeLive), so the
+// shim logs a "hotkey_shim reference_only envelope_breach=..." line on every
+// run and never fails on it. A ratio miss, a 40P01 on the upsert cell, a
+// staging deadlock, an accessor failure, or broken collapse conservation
+// still fails the shim.
 const (
 	hotkeyShimHotKeys   = 162
 	hotkeyShimTailKeys  = 18
@@ -468,17 +471,17 @@ func TestSupplyChainImpactWinnersHotkeyStagingShimLive(t *testing.T) {
 	// statement carries collapseP95/150.
 	amortized := collapseP95 / hotkeyShimCollapseStatementsPerWave
 	effective := staging4 + amortized
-	ratio := float64(staging4) / float64(upsert4)
+	verdict := judgeHotkeyShim(upsert4, staging4, effective)
 	t.Logf("hotkey_shim verdict upsert4_p95=%s (%.6fs) staging4_p95=%s (%.6fs) ratio=%.3f collapse_p95=%s amortized=%s effective=%s (%.6fs) envelope=%s worst_collapse_p95=%s upsert2_p95=%s staging2_p95=%s",
-		upsert4, upsert4.Seconds(), staging4, staging4.Seconds(), ratio,
+		upsert4, upsert4.Seconds(), staging4, staging4.Seconds(), verdict.ratio,
 		collapseP95, amortized, effective, effective.Seconds(),
 		hotkeyShimStagingEnvelope, worstP95, upsert2, staging2)
-	if staging4 > time.Duration(hotkeyShimMaxStagingToUpsertRatio*float64(upsert4)) {
+	if verdict.kill {
 		t.Errorf("hotkey_shim KILL: staging 4-writer p95 %s is not decisively below same-run contended-upsert p95 %s (ratio %.3f above %.2f): the hot-row wait the theory avoids is not the dominant cost",
-			staging4, upsert4, ratio, hotkeyShimMaxStagingToUpsertRatio)
+			staging4, upsert4, verdict.ratio, hotkeyShimMaxStagingToUpsertRatio)
 	}
-	if effective > hotkeyShimStagingEnvelope {
-		t.Errorf("hotkey_shim KILL: staging 4-writer p95 %s plus amortized collapse %s = %s breaks the 3.41ms envelope %s (collapse cost included): direction C misses its budget pre-build",
-			staging4, amortized, effective, hotkeyShimStagingEnvelope)
-	}
+	// The absolute arm is a host-bound reference (#12127): it is logged on
+	// every run, pass or breach, and never fails the shim.
+	t.Logf("hotkey_shim reference_only envelope_breach=%t effective=%s (%.6fs) envelope=%s staging4_p95=%s amortized=%s",
+		verdict.envelopeBreach, effective, effective.Seconds(), hotkeyShimStagingEnvelope, staging4, amortized)
 }
