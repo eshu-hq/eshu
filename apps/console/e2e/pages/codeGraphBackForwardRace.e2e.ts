@@ -30,6 +30,10 @@ import type { PageTest } from "../types.ts";
 // hook in this worktree was 0/30. TRIALS below is chosen so a real regression
 // at that rate is caught with better than 99% probability in one run
 // ((1 - 0.27)^TRIALS < 0.01).
+//
+// No trial reads on a timer: it waits for the back navigation to land
+// (popstate), then for URL, selector and symbol to agree, and reads URL and
+// selector in one evaluate so the two cannot come from different moments.
 
 const TRIALS = 15;
 const REPO_A = "repository:checkout-service";
@@ -66,6 +70,10 @@ function inventoryEnvelope(repoId: string, entityId: string, name: string): unkn
 }
 
 type RouteHandler = Parameters<Page["route"]>[1];
+
+// Set in the browser by the trial: "fired" once back() is called, "landed"
+// once popstate reports the traversal completed.
+type RaceWindow = Window & { __raceBack?: "fired" | "landed" };
 
 // Returns the handler function so callers can `page.unroute(pattern, handler)`
 // with that EXACT reference. `page.unroute(pattern)` with no handler removes
@@ -130,6 +138,14 @@ async function runTrial(page: Page): Promise<string> {
     const observer = new MutationObserver(() => {
       if (symbolSelect.value.includes("raceBetaSymbol")) {
         observer.disconnect();
+        (window as RaceWindow).__raceBack = "fired";
+        window.addEventListener(
+          "popstate",
+          () => {
+            (window as RaceWindow).__raceBack = "landed";
+          },
+          { once: true },
+        );
         window.history.back();
       }
     });
@@ -137,11 +153,40 @@ async function runTrial(page: Page): Promise<string> {
   });
 
   await repoSelect.selectOption(REPO_B);
-  await page.waitForTimeout(300);
-
-  const finalUrl = new URL(page.url());
-  const finalRepoId = finalUrl.searchParams.get("repo_id");
-  const selectedRepoValue = await repoSelect.inputValue();
+  try {
+    await page.waitForFunction(() => (window as RaceWindow).__raceBack === "landed", undefined, {
+      timeout: 15000,
+    });
+  } catch {
+    return "race precondition not reached: history.back() did not land";
+  }
+  // Settle: URL scope, selector and symbol agree (a clobber settles to B/B/beta).
+  await page
+    .waitForFunction(
+      () => {
+        const repo = new URLSearchParams(location.search).get("repo_id");
+        const sel = document.querySelector<HTMLSelectElement>(
+          'select[aria-label="Repository"]',
+        )?.value;
+        const sym =
+          document.querySelector<HTMLSelectElement>('select[aria-label="Symbol"]')?.value ?? "";
+        return (
+          repo !== null &&
+          repo === sel &&
+          sym.includes(
+            repo === "repository:checkout-service" ? "raceAlphaSymbol" : "raceBetaSymbol",
+          )
+        );
+      },
+      undefined,
+      { timeout: 10000 },
+    )
+    .catch(() => undefined);
+  const { finalRepoId, selectedRepoValue } = await page.evaluate(() => ({
+    finalRepoId: new URLSearchParams(location.search).get("repo_id"),
+    selectedRepoValue:
+      document.querySelector<HTMLSelectElement>('select[aria-label="Repository"]')?.value ?? "",
+  }));
 
   if (finalRepoId !== REPO_A || selectedRepoValue !== REPO_A) {
     return (
