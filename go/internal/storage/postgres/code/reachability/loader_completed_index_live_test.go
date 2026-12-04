@@ -34,7 +34,19 @@ func seedCompletedIntentsRun(t *testing.T, suffix, name string, n int) string {
 	ctx, db := openCompletedIndexLiveDB(t)
 	scope := seedLoaderGateRun(t, ctx, db, suffix, loaderGateRun{name: name, completedAt: loaderGateBase})
 	key := name + "-" + suffix
-	if _, err := db.ExecContext(ctx, `INSERT INTO shared_projection_intents
+	// The bulk insert commits synchronously: under synchronous_commit = off
+	// (the CI tuning) the VACUUM below runs before the commit record is
+	// flushed, cannot set hint bits, and marks no page all-visible, which
+	// prices the covering index out of the plan.
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin bulk seed: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SET LOCAL synchronous_commit = on`); err != nil {
+		t.Fatalf("bulk seed synchronous commit: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO shared_projection_intents
 	  (intent_id, projection_domain, partition_key, scope_id, acceptance_unit_id, repository_id,
 	   source_run_id, generation_id, payload, created_at, completed_at)
 	  SELECT 'bulk-' || $5 || '-' || g,
@@ -46,6 +58,9 @@ func seedCompletedIntentsRun(t *testing.T, suffix, name string, n int) string {
 	  FROM generate_series(1, $7) AS g`,
 		"scope-"+key, "repo-"+key, "run-"+key, "gen-"+key, key, loaderGateBase, n); err != nil {
 		t.Fatalf("seed bulk completed intents: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit bulk seed: %v", err)
 	}
 	// VACUUM (not just ANALYZE) so the bulk-loaded pages are all-visible
 	// and the planner can price the covering index as an index-only scan,
