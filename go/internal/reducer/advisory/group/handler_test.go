@@ -22,9 +22,12 @@ import (
 type fakeWinnersReader struct {
 	rowsByGroup map[string][]WinnerRow
 	watermark   time.Time
+	sweepState  WinnersFullSweepState
 	readErr     error
 	markErr     error
+	sweepErr    error
 	readGroups  []string
+	sweepCalls  int
 }
 
 func (f *fakeWinnersReader) QualifyingAdvisoryGroupWinners(_ context.Context, groupID string) ([]WinnerRow, error) {
@@ -37,6 +40,11 @@ func (f *fakeWinnersReader) QualifyingAdvisoryGroupWinners(_ context.Context, gr
 
 func (f *fakeWinnersReader) AdvisoryGroupWinnersWatermark(_ context.Context) (time.Time, error) {
 	return f.watermark, f.markErr
+}
+
+func (f *fakeWinnersReader) AdvisoryGroupWinnersFullSweepState(_ context.Context) (WinnersFullSweepState, error) {
+	f.sweepCalls++
+	return f.sweepState, f.sweepErr
 }
 
 type fakeWriter struct {

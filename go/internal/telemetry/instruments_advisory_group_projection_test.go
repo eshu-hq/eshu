@@ -104,6 +104,7 @@ func TestAdvisoryGroupRecordHelpersTolerateMissingInstruments(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			inst.RecordAdvisoryGroupWatermarkMarkerLoss(ctx, "d", "c", AdvisoryGroupWatermarkMarkerLossMissing)
+			inst.RecordAdvisoryGroupWatermarkSweepHold(ctx, "d", AdvisoryGroupWatermarkSweepHoldActive)
 			inst.RecordAdvisoryGroupReconciled(ctx, "d", AdvisoryGroupProjectionOutcomeProjected, 1, 1, 1)
 			inst.RecordAdvisoryGroupMemberUnionOversized(ctx, "d")
 			inst.RecordAdvisoryGroupEnqueueFailure(ctx, "d")
@@ -138,6 +139,10 @@ func TestAdvisoryGroupRecordHelpersRecordLabelledSamples(t *testing.T) {
 	inst.RecordAdvisoryGroupLag(ctx, domain, -1) // clock skew: dropped
 	inst.RecordAdvisoryGroupWatermarkWait(ctx, domain, "wait_not_ready", "1", "nvd", 2640, 0, 6300, 3600)
 	inst.RecordAdvisoryGroupWatermarkWait(ctx, domain, "wait_stale", "2", "ghsa", -1, -1, -1, -1) // skewed signals dropped, verdict counted
+	inst.RecordAdvisoryGroupWatermarkSweepHold(ctx, domain, AdvisoryGroupWatermarkSweepHoldActive)
+	inst.RecordAdvisoryGroupWatermarkSweepHold(ctx, domain, AdvisoryGroupWatermarkSweepHoldActive)
+	inst.RecordAdvisoryGroupWatermarkSweepHold(ctx, domain, AdvisoryGroupWatermarkSweepHoldStalled)
+	inst.RecordAdvisoryGroupWatermarkSweepHold(ctx, domain, AdvisoryGroupWatermarkSweepHoldPostSweepDrain)
 
 	samples := collectAdvisoryGroupSamples(t, reader)
 	dom := AttrDomain(domain)
@@ -161,6 +166,9 @@ func TestAdvisoryGroupRecordHelpersRecordLabelledSamples(t *testing.T) {
 		{pre + "watermark_gap_seconds", []attribute.KeyValue{dom}, 3600},
 		{pre + "watermark_waits_total", []attribute.KeyValue{dom, AttrFailureClass("wait_not_ready"), AttrAttempt("1"), AttrOrigin("nvd")}, 1},
 		{pre + "watermark_waits_total", []attribute.KeyValue{dom, AttrFailureClass("wait_stale"), AttrAttempt("2"), AttrOrigin("ghsa")}, 1},
+		{pre + "watermark_sweep_holds_total", []attribute.KeyValue{dom, AttrHoldState(AdvisoryGroupWatermarkSweepHoldActive)}, 2},
+		{pre + "watermark_sweep_holds_total", []attribute.KeyValue{dom, AttrHoldState(AdvisoryGroupWatermarkSweepHoldStalled)}, 1},
+		{pre + "watermark_sweep_holds_total", []attribute.KeyValue{dom, AttrHoldState(AdvisoryGroupWatermarkSweepHoldPostSweepDrain)}, 1},
 	} {
 		got, ok := advisoryGroupSampleValue(samples, tc.name, tc.attrs...)
 		if !ok || got != tc.want {

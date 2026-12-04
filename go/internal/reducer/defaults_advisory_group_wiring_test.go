@@ -32,6 +32,10 @@ func (r *registrationAdvisoryWinners) AdvisoryGroupWinnersWatermark(context.Cont
 	return time.Time{}, nil
 }
 
+func (r *registrationAdvisoryWinners) AdvisoryGroupWinnersFullSweepState(context.Context) (advisorygroup.WinnersFullSweepState, error) {
+	return advisorygroup.WinnersFullSweepState{}, nil
+}
+
 type registrationAdvisoryWriter struct{ reconciles int }
 
 func (w *registrationAdvisoryWriter) ReconcileAdvisoryGroup(context.Context, advisorygroup.Group) (advisorygroup.WriteStats, error) {

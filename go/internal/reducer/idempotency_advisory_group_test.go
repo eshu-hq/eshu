@@ -40,6 +40,10 @@ func (replayAdvisoryGroupWinners) AdvisoryGroupWinnersWatermark(_ context.Contex
 	return time.Date(2026, time.June, 28, 12, 0, 0, 0, time.UTC), nil
 }
 
+func (replayAdvisoryGroupWinners) AdvisoryGroupWinnersFullSweepState(_ context.Context) (advisorygroup.WinnersFullSweepState, error) {
+	return advisorygroup.WinnersFullSweepState{}, nil
+}
+
 // replayRecordingAdvisoryGroupWriter records every desired group state
 // the handler reconciles so the replay case can compare the node
 // membership and edge set across runs.
