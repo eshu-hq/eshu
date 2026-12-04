@@ -326,6 +326,26 @@ func TestSecurityAlertKeyBackfillPlanUsesPartialIndexesLive(t *testing.T) {
 
 	// Seed 5,000 noise content rows so a Seq Scan on fact_records is strictly
 	// worse than the two partial indexes, plus 200 alerts and 50 consumptions.
+	//
+	// The plan below assumes a vacuum-fresh heap, so the seed commits with
+	// synchronous_commit = on (#12087). The CI server runs
+	// synchronous_commit = off. PostgreSQL skips a tuple's xmin-committed
+	// hint bit while the inserting commit's WAL is unflushed and the page LSN
+	// is older than that commit's LSN, and VACUUM marks a page all-visible
+	// only when every tuple carries the hint (SetHintBits and
+	// heap_prune_record_unchanged_lp_normal in PostgreSQL 18). An
+	// asynchronous seed vacuumed straight away left relallvisible = 0 here.
+	// Index Only Scans then lose their cost edge, and the
+	// alert arm takes a Bitmap Heap Scan on the smallest partial index that
+	// shares its predicate (the GIN fact_records_security_alert_ghsa_ids_idx).
+	seedTx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin plan fixture seed: %v", err)
+	}
+	defer func() { _ = seedTx.Rollback() }()
+	if _, err := seedTx.ExecContext(ctx, `SET LOCAL synchronous_commit = on`); err != nil {
+		t.Fatalf("pin synchronous plan fixture seed: %v", err)
+	}
 	for _, stmt := range []string{
 		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 		 SELECT 'content-' || g, 'scope-plan', 'gen-plan', 'content', 'content-' || g, 'git', 'content-' || g, NOW(), NOW(),
@@ -339,12 +359,32 @@ func TestSecurityAlertKeyBackfillPlanUsesPartialIndexesLive(t *testing.T) {
 		 SELECT 'cons-' || lpad(g::text, 5, '0'), 'scope-plan', 'gen-plan', 'reducer_package_consumption_correlation', 'cons-' || g, 'package_registry', 'cons-' || g, NOW(), NOW(),
 		        jsonb_build_object('repository_id', 'acme/repo-' || (g % 10), 'package_id', 'pkg:npm/p-' || g)
 		 FROM generate_series(1, 50) AS g`,
+	} {
+		if _, err := seedTx.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed plan fixture: %v", err)
+		}
+	}
+	if err := seedTx.Commit(); err != nil {
+		t.Fatalf("commit plan fixture seed: %v", err)
+	}
+	for _, stmt := range []string{
 		`VACUUM ANALYZE fact_records`,
 		`VACUUM ANALYZE security_alert_reconciliation_keys`,
 	} {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
-			t.Fatalf("seed plan fixture: %v", err)
+			t.Fatalf("vacuum plan fixture: %v", err)
 		}
+	}
+	// Fail on the premise, not on a downstream index name, when the heap is
+	// not vacuum-fresh.
+	var relPages, relAllVisible int64
+	if err := db.QueryRowContext(ctx,
+		`SELECT relpages, relallvisible FROM pg_class WHERE oid = 'fact_records'::regclass`,
+	).Scan(&relPages, &relAllVisible); err != nil {
+		t.Fatalf("read fact_records visibility: %v", err)
+	}
+	if relPages == 0 || relAllVisible != relPages {
+		t.Fatalf("plan fixture heap is not vacuum-fresh: fact_records relpages=%d relallvisible=%d, want equal and nonzero", relPages, relAllVisible)
 	}
 
 	var selectPlanJSON string
