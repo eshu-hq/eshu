@@ -28,12 +28,19 @@ cycle.
   `NormalizePlanningMode`.
 - `DerivationEcosystems`, `StringSet`, `StringSetContains`,
   `SortedStringSetValues`, `DerivationLimit`.
-- `DerivedTargetRotationOffset`, `DerivedTargetRotationOffsetForMode`,
-  `DerivedTargetRotationBucket`, `DerivedTargetRotationBucketForMode`,
+- `InstancePhaseOffset` for deterministic per-instance phase staggering inside
+  `[0, interval)` quantized to `reconcileInterval` (#12028).
+- `DerivedTargetRotationOffset`, `DerivedTargetRotationOffsetWithPhase`,
+  `DerivedTargetRotationOffsetForMode`,
+  `DerivedTargetRotationOffsetForModeWithPhase`,
+  `DerivedTargetRotationBucket`, `DerivedTargetRotationBucketWithPhase`,
+  `DerivedTargetRotationBucketForMode`,
+  `DerivedTargetRotationBucketForModeWithPhase`,
+  `DerivedTargetWindowStartUnix`, `DerivedTargetWindowStartUnixWithPhase`,
   `DerivedTargetSlotLimitForMode`, `DerivedTargetPlanKey`,
-  `DerivedTargetReadLimit`. The owned-package reader selects hash slot
-  `bucket mod P` (#9422); the installed-advisory readers still page by
-  `bucket * limit` until #9427.
+  `DerivedTargetPlanKeyWithPhase`, `DerivedTargetReadLimit`. The owned-package
+  reader selects hash slot `bucket mod P` (#9422); the installed-advisory
+  readers still page by `bucket * limit` until #9427.
 - `ExactOwnedDependencyVersion`, `ExactOwnedDependencyVersionForEcosystem`,
   `NonVersionOwnedDependencyPrefix`, `FirstNonBlank`.
 - `ScanIntervalConfigKey`, `ParseScanInterval` (one configuration document),
@@ -51,8 +58,9 @@ See `doc.go` for the godoc contract.
 
 ## Dependencies
 
-- Standard library only (`strings`, `sort`, `time`, `fmt`, `encoding/json`) plus
-  `golang.org/x/mod/semver` for owned-dependency version validation.
+- Standard library only (`crypto/sha256`, `encoding/binary`, `encoding/json`,
+  `fmt`, `sort`, `strings`, `time`) plus `golang.org/x/mod/semver` for
+  owned-dependency version validation.
 
 The package does not import the parent coordinator package or either family
 package.

@@ -41,7 +41,7 @@ func (s Service) scheduleSecurityAlertWork(
 		run, items, err := s.SecurityAlertPlanner.PlanSecurityAlertWork(ctx, alert.PlanRequest{
 			Instance:   instance,
 			ObservedAt: observedAt,
-			PlanKey:    scheduledPlanKey(instance, observedAt, interval),
+			PlanKey:    s.scheduledPlanKey(instance, observedAt, interval),
 		})
 		if err != nil {
 			return fmt.Errorf("plan security alert work for %q: %w", instance.InstanceID, err)

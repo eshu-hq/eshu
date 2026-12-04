@@ -59,6 +59,25 @@ func validateScanInterval(raw string, reconcileInterval time.Duration) error {
 	return nil
 }
 
+// reconcileInterval returns the effective coordinator reconcile cadence,
+// defaulting to [schedule.DefaultReconcileInterval] when unset.
+func (s Service) reconcileInterval() time.Duration {
+	if s.Config.ReconcileInterval > 0 {
+		return s.Config.ReconcileInterval
+	}
+	return schedule.DefaultReconcileInterval
+}
+
+// instanceSchedulePhase returns the deterministic per-instance phase offset
+// inside [0, interval), quantized to the coordinator's reconcile cadence
+// (#12028). Bootstrap instances keep phase 0 alongside their fixed plan key.
+func (s Service) instanceSchedulePhase(instance workflow.CollectorInstance, interval time.Duration) time.Duration {
+	if instance.Bootstrap {
+		return 0
+	}
+	return schedule.InstancePhaseOffset(instance.InstanceID, interval, s.reconcileInterval())
+}
+
 // scanInterval returns the scheduled-scan bucket width for one collector
 // instance: its configured scan_interval when set, else the global reconcile
 // interval. It returns the decode error rather than falling back, so a
@@ -72,10 +91,7 @@ func validateScanInterval(raw string, reconcileInterval time.Duration) error {
 // the bootstrap run is non-terminal. Ignoring the field here keeps the plan
 // key and the rotation on the same clock for them too.
 func (s Service) scanInterval(instance workflow.CollectorInstance) (time.Duration, error) {
-	global := s.Config.ReconcileInterval
-	if global <= 0 {
-		global = schedule.DefaultReconcileInterval
-	}
+	global := s.reconcileInterval()
 	if instance.Bootstrap {
 		return global, nil
 	}
@@ -92,24 +108,20 @@ func (s Service) scanInterval(instance workflow.CollectorInstance) (time.Duratio
 // scheduledPlanKey is the shared plan key for every periodic scheduled
 // planner. Bootstrap instances plan under one fixed key. Otherwise the key is
 // the instance mode plus the wall clock truncated to the instance's scan
-// interval, so a repeat reconcile inside one bucket reproduces the same run
-// and work-item identifiers and the store's open-target guard treats it as
-// the same plan. Truncation rounds from Go's zero time (time.Truncate), so a
-// 12h bucket always turns over at 00:00 and 12:00 UTC regardless of when the
-// coordinator started; derivedTargetRotationOffset indexes the same truncated
-// clock so a rotating instance's page and plan key change together.
-func scheduledPlanKey(instance workflow.CollectorInstance, observedAt time.Time, interval time.Duration) string {
+// interval with its deterministic per-instance phase offset (#12028), so a
+// repeat reconcile inside one bucket reproduces the same run and work-item
+// identifiers while peer instances sharing a wider scan_interval roll over on
+// staggered reconcile ticks. Derived-target rotation helpers consume the same
+// phase so a rotating instance's page and plan key always change together.
+func (s Service) scheduledPlanKey(instance workflow.CollectorInstance, observedAt time.Time, interval time.Duration) string {
 	if instance.Bootstrap {
 		return "bootstrap"
-	}
-	if interval <= 0 {
-		interval = schedule.DefaultReconcileInterval
 	}
 	prefix := strings.TrimSpace(string(instance.Mode))
 	if prefix == "" {
 		prefix = "schedule"
 	}
-	return fmt.Sprintf("%s-%s", prefix, observedAt.UTC().Truncate(interval).Format("20060102T150405Z"))
+	return schedule.DerivedTargetPlanKeyWithPhase(prefix, observedAt, interval, s.instanceSchedulePhase(instance, interval), schedule.PlanningModeRotating)
 }
 
 func (s Service) createWorkflowWorkIfNoOpenTargets(
@@ -335,6 +347,7 @@ func (s Service) logScanIntervalOverrides() {
 			"collector_kind", instance.CollectorKind,
 			"scan_interval", interval.String(),
 			"reconcile_interval", s.Config.ReconcileInterval.String(),
+			"phase_offset", schedule.InstancePhaseOffset(instance.InstanceID, interval, s.reconcileInterval()).String(),
 		)
 	}
 }

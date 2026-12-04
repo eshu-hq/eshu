@@ -70,7 +70,7 @@ func (s Service) scheduleDerivedScannerImageWork(
 		if err != nil {
 			return fmt.Errorf("read scanner image interval for %q: %w", instance.InstanceID, err)
 		}
-		planKey := fmt.Sprintf("derived-%s-r%d-v%d", scheduledPlanKey(instance, observedAt, interval),
+		planKey := fmt.Sprintf("derived-%s-r%d-v%d", s.scheduledPlanKey(instance, observedAt, interval),
 			policy.Revision, page.ExpectedCursor.Version)
 		run, items, targets, skipped, err := s.ScannerImagePlanner.PlanDerivedImageWork(ctx,
 			scannerworker.DerivedImagePlanRequest{

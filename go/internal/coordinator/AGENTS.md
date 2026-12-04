@@ -318,7 +318,7 @@ because schedulers stop at the first error. One predicate enforces it:
   admission guard to prevent overlapping scheduled work; add
   `schedule<Kind>Work` and `shouldSchedule<Kind>` in `<kind>_service.go` and
   take the plan key from `s.scanInterval(instance)` plus
-  `scheduledPlanKey(...)` (see **Plan keys for a periodic scheduled planner**
+  `s.scheduledPlanKey(...)` (see **Plan keys for a periodic scheduled planner**
   below); make `shouldSchedule<Kind>` return `inTreeSchedulable(instance,
   scope.Collector<Kind>)` and add the scheduler to `reconcileSchedulers()` in
   `in_tree_schedulers.go` (guarded by active mode and `ClaimsEnabled`; see
@@ -367,10 +367,16 @@ because schedulers stop at the first error. One predicate enforces it:
   (#10828).
 
 - **Plan keys for a periodic scheduled planner** → call
-  `s.scanInterval(instance)` then `scheduledPlanKey(instance, observedAt,
+  `s.scanInterval(instance)` then `s.scheduledPlanKey(instance, observedAt,
   interval)` from `scheduled_work.go`; never add a per-kind copy of the
-  truncate-the-clock function (sixteen of them were collapsed in #6720). The
-  per-instance `scan_interval` field is decoded there for every kind; a
+  truncate-the-clock function (sixteen of them were collapsed in #6720).
+  `s.scheduledPlanKey` applies `s.instanceSchedulePhase(instance, interval)`
+  (deterministic SHA-256 phase offset quantized to `ReconcileInterval`, 0 for
+  bootstrap or `interval <= ReconcileInterval`) so peer instances sharing a
+  wider `scan_interval` do not trigger synchronized ingestion waves (#12028).
+  Derived-target readers and slot-progress selectors must pass the exact same
+  phase into `schedule.DerivedTarget*WithPhase`. The per-instance
+  `scan_interval` field is decoded in `scheduled_work.go` for every kind; a
   kind-specific configuration decoder must not grow its own copy. Freshness
   planners keep their `freshness-` keys and stay on the global interval.
 

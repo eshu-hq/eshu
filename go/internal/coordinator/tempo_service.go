@@ -41,7 +41,7 @@ func (s Service) scheduleTempoWork(
 		run, items, err := s.TempoPlanner.PlanTempoWork(ctx, tempo.PlanRequest{
 			Instance:   instance,
 			ObservedAt: observedAt,
-			PlanKey:    scheduledPlanKey(instance, observedAt, interval),
+			PlanKey:    s.scheduledPlanKey(instance, observedAt, interval),
 		})
 		if err != nil {
 			return fmt.Errorf("plan tempo work for %q: %w", instance.InstanceID, err)

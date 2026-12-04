@@ -45,7 +45,7 @@ func (s Service) scheduleLokiWork(
 		run, items, err := s.LokiPlanner.PlanLokiWork(ctx, loki.PlanRequest{
 			Instance:   instance,
 			ObservedAt: observedAt,
-			PlanKey:    scheduledPlanKey(instance, observedAt, interval),
+			PlanKey:    s.scheduledPlanKey(instance, observedAt, interval),
 		})
 		if err != nil {
 			return fmt.Errorf("plan loki work for %q: %w", instance.InstanceID, err)
