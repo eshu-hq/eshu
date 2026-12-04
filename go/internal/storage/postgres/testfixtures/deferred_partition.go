@@ -131,6 +131,19 @@ CREATE TABLE deferred_backfill_partition_memo (
     committed_at TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (scope_id, generation_id)
 );
+
+CREATE TABLE argocd_manifest_scope_index (
+    scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
+    generation_id TEXT NOT NULL REFERENCES scope_generations(generation_id) ON DELETE CASCADE,
+    has_argocd_manifest BOOLEAN NOT NULL DEFAULT FALSE,
+    has_generator_config BOOLEAN NOT NULL DEFAULT FALSE,
+    generator_config_paths TEXT[] NOT NULL DEFAULT '{}'::text[],
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (scope_id, generation_id)
+);
+
+CREATE INDEX argocd_manifest_scope_index_generation_idx
+    ON argocd_manifest_scope_index (generation_id, scope_id);
 `
 
 // OpenDeferredPartitionMemoProofDB creates a pool for the PostgreSQL DSN and
