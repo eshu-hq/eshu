@@ -84,9 +84,10 @@ def main() -> int:
     noncites = repo({**BASE, "tools/x.go": "package x\n", "go/internal/pkg/AGENTS.md": (
         "Suffixes `_test.go` and `_compat.go`; wildcards `./internal/gone/...` and "
         "`go/internal/gone/...`; MCP methods `tools/list` and `tools/call`; stdlib "
-        "`go/parser`, `go/ast`, `go/types/`; tools `cmd/go` and `cmd/vet`.\n")})
+        "`go/parser`, `go/ast`, `go/types/`; tools `cmd/go` and `cmd/vet`; elided names "
+        "`..._intents_test.go` and `.../foo.go`.\n")})
     rc, out = run(noncites)
-    check("GREEN: suffixes, package wildcards, MCP methods, and Go stdlib paths are not citations", rc == 0, out)
+    check("GREEN: suffixes, package wildcards, elided names, MCP methods, and Go stdlib paths are not citations", rc == 0, out)
 
     bad_path = repo({**BASE, "go/internal/pkg/AGENTS.md": "See `go/internal/gone/old.go`.\n"})
     rc, out = run(bad_path)

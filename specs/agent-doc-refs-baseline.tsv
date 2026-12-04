@@ -195,7 +195,6 @@ go/internal/parser/python/AGENTS.md	path	notebook_temp.go
 go/internal/parser/python/AGENTS.md	path	python_route_handlers.go
 go/internal/parser/pythondep/AGENTS.md	path	../../reducer/package_consumption_python_test.go
 go/internal/parser/shared/toml/nesting/AGENTS.md	path	unstable/scanner.go
-go/internal/projector/AGENTS.md	path	..._intents_test.go
 go/internal/projector/AGENTS.md	path	aws_resource_materialization_intents.go
 go/internal/projector/AGENTS.md	path	oci_registry_factschema.go
 go/internal/projector/access/posture/AGENTS.md	path	../../schema_version_admission.go
@@ -232,9 +231,6 @@ go/internal/projector/code/interproc/AGENTS.md	path	../../scope_generation_inten
 go/internal/projector/code/interproc/evidence/AGENTS.md	path	../../../scope_generation_intents.go
 go/internal/projector/code/taint/AGENTS.md	path	../../scope_generation_intents.go
 go/internal/projector/code/taint/evidence/AGENTS.md	path	../../../scope_generation_intents.go
-go/internal/projector/container/image/identity/AGENTS.md	path	..._cicd_projection_test.go
-go/internal/projector/container/image/identity/AGENTS.md	path	..._dockerfile_projection_test.go
-go/internal/projector/container/image/identity/AGENTS.md	path	..._slsa_projection_test.go
 go/internal/projector/container/image/identity/AGENTS.md	path	../../../container_image_identity_projection_test.go
 go/internal/projector/container/image/identity/AGENTS.md	path	../../../scope_generation_intents.go
 go/internal/projector/container/image/identity/AGENTS.md	path	../../../scope_generation_intents_fanout_parity_test.go

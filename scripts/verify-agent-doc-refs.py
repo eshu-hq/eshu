@@ -22,7 +22,7 @@ are skipped) it checks two kinds of citation:
   stripped first. Globs, placeholders (``<x>``, ``$X``), ``pkg.Symbol``
   references, URLs, absolute and home paths, spans with spaces, file-name
   spans that start with ``_`` (a suffix such as ``_test.go``; ``x_test.go`` is
-  still checked), package wildcards (``./...``), MCP method names
+  still checked) or with ``...`` (an elided name), package wildcards (``./...``), MCP method names
   (``tools/list``), and Go standard-library or toolchain paths (``go/ast``,
   ``cmd/go``) are not citations.
 - test: a span that is exactly a Go test, benchmark, fuzz, or example name. It
@@ -92,7 +92,7 @@ def path_candidate(span: str, tops: set[str]) -> str | None:
     if s.startswith(IMPORT_PREFIX):
         s = s[len(IMPORT_PREFIX):]
     s = LINE_SUFFIX_RE.sub("", s)
-    if not PATH_RE.match(s) or s.startswith("_") or s.endswith("..."):
+    if not PATH_RE.match(s) or s.startswith(("_", "...")) or s.endswith("..."):
         return None
     if s.rstrip("/") in NON_PATHS or s.split("/")[:2] in (["go", x] for x in GO_STDLIB):
         return None
