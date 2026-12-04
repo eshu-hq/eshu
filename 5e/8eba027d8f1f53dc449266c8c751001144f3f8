@@ -1,0 +1,353 @@
+apps/console/e2e/authE2EOidcFlow.ts
+  s_5717a5ad6e40bf::t_ab99406b030efa 138-141,183-185,195-198,253-256,263-265,289-293,295-297,345-347,372-375,389-392,416-419
+apps/console/e2e/authMcpE2ECatalogSweep.ts
+  s_5717a5ad6e40bf::t_109a1a1aa6f7db 78-86,110-112,114-119,151-153,156-158,160-163,181-183,185-187,191-194,214-219,234-236,244-247,249-253,261-264,268-270,307-312,315-317,320-321,328-330,333-335,337-349,358-363,366-368,372-374,377-379,381-383,386-388,394-396,401-403,409-413,429-433,449-454
+apps/console/e2e/authMcpE2ECatalogSweepClassify.test.ts
+  s_5717a5ad6e40bf::t_46252ee5481e92 34-38,42-46,50-63,72-75,79-96,98-106,109-116,125-141,147-150,157-159,167-177,181-184,194-197,205-207,225-226,228-231,234-247,254-261,265-267,274-278,281-282,285-287,292-300,303-305,310-319,323-325
+apps/console/e2e/authMcpE2ECatalogSweepClassify.ts
+  s_5717a5ad6e40bf::t_ac943ca1b9926a 66-69,84-88,90-93,122-126,149-151,166-171,174-179,182-187,204-207,213-215,237-241,243-249,256-261,265-272,278-280,289-291,339-341,343-345,351-352,360-363,367-370
+apps/console/e2e/authMcpE2EGraphSeed.ts
+  s_5717a5ad6e40bf::t_08e1ac0230ff32 37-41,109-113
+apps/console/e2e/authMcpE2EJsonRpc.ts
+  s_5717a5ad6e40bf::t_9218132b10d8b3 121-123
+apps/console/e2e/authMcpE2ELeakage.ts
+  s_5717a5ad6e40bf::t_25ee1a907b51a8 35-41,84-86,136-140,142-144,146-148,158-163,165-167,198-205,211-215,218-220,259-266
+apps/console/e2e/authMcpE2ELeakageDenials.ts
+  s_5717a5ad6e40bf::t_775e5dc88ecc3d 33-37,56-59,61-64,72-75,108-110
+apps/console/e2e/authMcpE2EModuleSelection.test.ts
+  s_5717a5ad6e40bf::t_76ad8c0506e296 50-57,64-68,75-80
+apps/console/e2e/authMcpE2EModuleSelection.ts
+  s_5717a5ad6e40bf::t_c1cc4cb17477f0 19-26,70-73
+apps/console/e2e/authMcpE2EOauthClient.ts
+  s_5717a5ad6e40bf::t_b353dcd03dec9b 113-115,141-143,147-150,171-173,199-201,205-207,254-256,272-275
+apps/console/e2e/authMcpE2EPsql.ts
+  s_5717a5ad6e40bf::t_2bd42b84fee941 76-78
+apps/console/e2e/authMcpE2ERepositoryRows.test.ts
+  s_5717a5ad6e40bf::t_55cbbd74bdaecb 7-10,15-18,42-46,51-59,62-64,70-72,75-80,83-85
+apps/console/e2e/authMcpE2ERepositoryRows.ts
+  s_5717a5ad6e40bf::t_4a672a67bc8c4b 30-32,36-38,42-44,48-50,52-55
+apps/console/e2e/authMcpE2EScriptedTokenPoll.test.ts
+  s_5717a5ad6e40bf::t_d4f2bac530c09c 30-33,82-86,91-96,126-130,140-142,151-153,162-164,171-173
+apps/console/e2e/authMcpE2EScriptedTokenPoll.ts
+  s_5717a5ad6e40bf::t_67eb481ed8c93a 62-64
+apps/console/e2e/authMcpE2EShapeB.ts
+  s_5717a5ad6e40bf::t_d27c3f86da9c69 25-29,111-114,146-148,151-153,176-178,210-217,262-264,272-274,284-288
+apps/console/e2e/authMcpE2ETokenFlow.ts
+  s_5717a5ad6e40bf::t_b3188d95832d23 41-45,55-57,74-77,81-83,109-111,115-117,146-148,152-154,156-157,159-161,163-168,170-172,200-210,212-214,220-224,246-248,259-263,269-273,281-288,292-294,301-303
+apps/console/e2e/liveE2EArtifacts.test.ts
+  s_5717a5ad6e40bf::t_35bfe9a39fca46 6,12
+apps/console/e2e/liveE2EArtifacts.ts
+  s_5717a5ad6e40bf::t_258171b6de437d 16
+apps/console/e2e/routeWorkflowPathMatching.test.ts
+  s_5717a5ad6e40bf::t_b6754e21dc714b 19-31
+apps/console/e2e/runAuthMcpE2E.ts
+  s_5717a5ad6e40bf::t_c06b5159dc69af 41-45,52-55,79-80,92-93,118-120,131-137,143-147,192-195,297-302,314-318
+apps/console/src/api/answerPacket.test.ts
+  s_5717a5ad6e40bf::t_163ab08e1ac02d 4,19-20,25,36-37,46-47,53,55,71-72,79,87-88,93,95,119
+apps/console/src/api/answerPacket.ts
+  s_5717a5ad6e40bf::t_777d18c36133f1 181,194,196-198,200-203,209,213,224,232,238,245-246,252,271,280,285,296,321,330,344-349,371,382,401-407
+apps/console/src/api/changeSurface.test.ts
+  s_5717a5ad6e40bf::t_ae16d0e25501cc 1,21-22,24,30,33,38,43,57,63,70,72,83,89,96,98,111,117,122-123,130,132,147-148,154,163-164,175-176,178,186,194,201-202,207,212-213,221,230,234,242,248-249,251
+apps/console/src/api/changeSurface.ts
+  s_5717a5ad6e40bf::t_41e522a336882b 197,212-213,219,228-230,233-234,247,253,258,268,272,282,285,306,313,317,325,336,341,343-344,351,364
+apps/console/src/api/cicdRunCorrelations.test.ts
+  s_5717a5ad6e40bf::t_095f3036b48807 18,25,31,33,41,47,52-56,60-63,65-67,82,84,91,107,114,121,123,125,133-135,145,155,163,171,177-195,205,213-214,217
+apps/console/src/api/cicdRunCorrelations.ts
+  s_5717a5ad6e40bf::t_3505f87df4467e 9,14-18,149,154,160,165,173,177-178,180,183-187,191,197,208,222,228,247,268-269,302,311,319,332,353,363,372,376-378,383,387-389,396,401-402,408-409,413-414,419-420
+apps/console/src/api/cloudDrift.test.ts
+  s_5717a5ad6e40bf::t_e1455658a88999 9,20-21,34-54,62,64,73,83,89,101-116,121,126-143,148,153-170,177,187,189-202,204,218,226,233,244,246-247,250-257,265-266,269-276
+apps/console/src/api/cloudDrift.ts
+  s_5717a5ad6e40bf::t_c2d0e48c50b54d 30,45,50,52-55,67,73,75-78,89,95,97-100,111,117,119-122,135,141,148,156,161-173,177-188,206,225,245,266,277,279,291,300,331
+apps/console/src/api/cloudInventory.test.ts
+  s_5717a5ad6e40bf::t_bfb40fd6dae8a2 13-25,29,36-37,39,56,71,88,91-93,103,105-106,109-111
+apps/console/src/api/cloudInventory.ts
+  s_5717a5ad6e40bf::t_ba798361c495bf 113,115,121,138-139
+apps/console/src/api/cloudResources.test.ts
+  s_5717a5ad6e40bf::t_efbc7a945ec754 30-31,37,44-45,47,64,67-70,83,111,122,134,136-137,140-142
+apps/console/src/api/cloudResources.ts
+  s_5717a5ad6e40bf::t_3212855ba7c98d 116,127,132,147-148
+apps/console/src/api/codeTopic.ts
+  s_5717a5ad6e40bf::t_cc276645a71df9 100,107-113,119,127,136,145,148,153,166,173,211,217,221,242
+apps/console/src/api/collectorReadiness.test.ts
+  s_5717a5ad6e40bf::t_7cfada201fb74d 15-45,52-53,55,70,72-74,76-81,90,106
+apps/console/src/api/collectorReadiness.ts
+  s_5717a5ad6e40bf::t_3b42e53ae02c54 59-61,66,88,124-137,147-148,154-158
+apps/console/src/api/dashboardSnapshot.ts
+  s_5717a5ad6e40bf::t_bda5ce96629ff9 11,13,39,44,49,54,59,64,69-70,77,82,87,92-93,104,112,122,133,137,143,151,158-159,168,183,191,199,204,224,249,252-263,267,278,284,292,299,304,306-315,320,335,338-347,398
+apps/console/src/api/deploymentConfigInfluence.test.ts
+  s_5717a5ad6e40bf::t_3d6b72441128fa 6,15,25-26,31,35-36,45-46,52-53,61-62,71-73,81,86,90-91,99,105,110,117-136,141,146,155,157-158
+apps/console/src/api/deploymentConfigInfluence.ts
+  s_5717a5ad6e40bf::t_36d69fb1991875 87,94-95,101,107,116,119,124,128,132,137,153
+apps/console/src/api/deploymentGraph.test.ts
+  s_5717a5ad6e40bf::t_7696d6ad53cd5a 8,11,16-17,28,36,44-47,53-55,59-60
+apps/console/src/api/deploymentGraph.ts
+  s_5717a5ad6e40bf::t_4da7d5c1dcb7ed 1,6,18,31,39,53,61,67,79,86,93,110,118,133,142,147,178-181,186,196,203-204,207-208,226
+apps/console/src/api/envelope.test.ts
+  s_5717a5ad6e40bf::t_eb43b5156ca0cf 19-20,25,34,36
+apps/console/src/api/envelopePayload.ts
+  s_5717a5ad6e40bf::t_a1a0faa812ca33 12
+apps/console/src/api/eshuDependencies.test.ts
+  s_5717a5ad6e40bf::t_ef8e0e53733289 14,16-17,21
+apps/console/src/api/eshuDependencies.ts
+  s_5717a5ad6e40bf::t_fc21499a355b37 52,76,88-92
+apps/console/src/api/eshuDependencyChains.ts
+  s_5717a5ad6e40bf::t_ed7c51296eec47 101,117,127,133,141
+apps/console/src/api/eshuGraphCode.ts
+  s_5717a5ad6e40bf::t_5ae53e46a67dab 2-8,12-29,33-55,73-82,92-94,104-107,119,134,151,161,173,177-182,189-190,194,197-204,212-215,219-223,228-232,237-240,248,258,289-291,300,304-313,317-320,322-329
+apps/console/src/api/eshuGraphImpact.ts
+  s_5717a5ad6e40bf::t_53cb5569101843 41,55,67-74,116,122-125,135-146
+apps/console/src/api/eshuObservability.test.ts
+  s_5717a5ad6e40bf::t_c242705d610e34 9-12,21-37,39-53,56-69,72-82,86,101,122-135,137,139
+apps/console/src/api/eshuObservability.ts
+  s_5717a5ad6e40bf::t_3da2d1fefb668c 100,115-118,124-127,129,136-138,154-159,178,189-190
+apps/console/src/api/eshuService.test.ts
+  s_5717a5ad6e40bf::t_92e76731f77ab6 13,15-16,20
+apps/console/src/api/eshuService.ts
+  s_5717a5ad6e40bf::t_29bd6415d92371 24-25,41-43,46-49,55-59,63-68,70-72,81-86,89,101-110,113
+apps/console/src/api/evidencePacketDelta.test.ts
+  s_5717a5ad6e40bf::t_6fc4e1bb98123e 22-23,30,34,39,46-65,67,83,87
+apps/console/src/api/evidencePacketDelta.ts
+  s_5717a5ad6e40bf::t_232e5f9b46fcab 48,56,63-65,73,83,85,94,98-100,109,113
+apps/console/src/api/exposurePath.test.ts
+  s_5717a5ad6e40bf::t_cf183356b26397 15-19,27-28,30,36,51,67-69,78,87-88,100,115,130,141,146,152-153,159-160,169,181-182
+apps/console/src/api/exposurePath.ts
+  s_5717a5ad6e40bf::t_0fd8bc90838b98 128,135,138,155,162,170,181,190,208,217,231,250
+apps/console/src/api/graphEntities.ts
+  s_5717a5ad6e40bf::t_30c108fe78ac8b 96,105,114-116,124,133
+apps/console/src/api/imageInventory.test.ts
+  s_5717a5ad6e40bf::t_7df017b3658631 22-32,35,37-41,44-49,51,54-58,61-66,81-84,86-88,99-101,117,119-120
+apps/console/src/api/imageInventory.ts
+  s_5717a5ad6e40bf::t_58d2a7777cac0b 34-38,73,81,91-97,109,114
+apps/console/src/api/incidentContext.test.ts
+  s_5717a5ad6e40bf::t_726a71888edf28 16,18,28,52-59,65-73,77,91,97-106,111-119,121-141,153,161,163-182
+apps/console/src/api/incidentContext.ts
+  s_5717a5ad6e40bf::t_0c18734a25eef5 11,166,183,188,201,218,232,234,240,249,255,274,283,293,302,307,314,329,333-335,339,342-350
+apps/console/src/api/investigationPacket.test.ts
+  s_5717a5ad6e40bf::t_6b286aa2d9a38f 7,18-19,33,37,54,59,64,83
+apps/console/src/api/investigationPacket.ts
+  s_5717a5ad6e40bf::t_52be18b81079f4 76,88,94,100,106,115,122,156,164-166
+apps/console/src/api/liveData.test.ts
+  s_5717a5ad6e40bf::t_086fa59d226918 8,12,24,36,41-43,50,55,65,67,69,75,80,85,90,101-113,115-117,123,136,138,140,146,151,156,161,171,176,182,193,196-199,210,213-216,227,230-234,236,243,249,255,261,267,273,276,279,286,294,306-307,315-316,324,331-334,336,344,356,368,378,381-382,384,392,408-410,417-419,421,430-431,445-447,454-455,457,459
+apps/console/src/api/liveData.ts
+  s_5717a5ad6e40bf::t_9fcbf1fb258722 7,9,99,109,115,120,123,134,139,144,152,160,168,176,181-182,188,207,213,221,227,234,239,249,253-259,267,275,312,314,319,329,335,338,348,351,362,369,371-377,379-398,403,409,435,440-448,468,477
+apps/console/src/api/mockData.ts
+  s_5717a5ad6e40bf::t_e08d39ac02f851 160,168,174-175,185,190,195-196,202-203,210,216,221-222,231,236,242,247-248,255-256,265,270-271,277,288-289,297,302-303,305,314,324-325,334-335,340,347
+apps/console/src/api/replatforming.test.ts
+  s_5717a5ad6e40bf::t_a0896777d2f156 13-17,27,35,43,50,67-69,80,87,90-111,122,141,143,149-153,158-161,166-168,178,186-193,195,205,219-238,240-253,255,259,262-269,277,287-298,304
+apps/console/src/api/replatforming.ts
+  s_5717a5ad6e40bf::t_d8cd2ade203e8d 15,18-25,51-56,182,187,191-194,199,203-217,229,237-241,281-283,292,301,311,315-317,322,330,349,364,368-370,373,377-379,384,388-390,394,402,406-408,412,428,432-434,443
+apps/console/src/api/repositoryEvidenceDrilldown.ts
+  s_5717a5ad6e40bf::t_bf8f1990362de9 6,13,29,37-40,50,55-66,68-70,84-88,98,102-104,107-110,112-114,122,130-133,142,146-150,152,154-156,161,170-177,187,194,196-198,207,209,217
+apps/console/src/api/repositoryText.ts
+  s_5717a5ad6e40bf::t_1a9569f8d8c2de 5
+apps/console/src/api/sbomEvidence.test.ts
+  s_5717a5ad6e40bf::t_c6b94533214b9a 15,26,29,40-41,44,63-74,81-83,86,90,105-107,122,124-125,140,152,154-155,184,186-187,198-201
+apps/console/src/api/sbomEvidence.ts
+  s_5717a5ad6e40bf::t_57d1e7493fdbda 156-158,167,181,198,223,231,241,256,259-265
+apps/console/src/api/secretsIam.test.ts
+  s_5717a5ad6e40bf::t_288fdd317c2974 8-12,15-19,22-26,29-33,35-39,46,54,59-66,87,89,93-97,100-104,107-111,113-117,125-127,135-142,144-145,148-152,155-159,162-166,168-172,180-185,195,203-206,210-211,218-233,236,244-256,264-277,285-297
+apps/console/src/api/secretsIam.ts
+  s_5717a5ad6e40bf::t_078975b2675d5c 4-10,21-26,32-37,245,250,261,264-292,303,311-315,327,353,372,377,381-383,387-389,398,400,418,420,435,439
+apps/console/src/api/serviceInvestigation.test.ts
+  s_5717a5ad6e40bf::t_014925cbda708f 8,13-19,21-23,25-37,40,65-70,72,90,101-102,115,127
+apps/console/src/api/serviceInvestigation.ts
+  s_5717a5ad6e40bf::t_b5304a6d293484 21,26,37,54,68,145,150,154,161,169,175,180,182,187,192
+apps/console/src/api/serviceSpotlight.test.ts
+  s_5717a5ad6e40bf::t_c90e4ce39634e0 7-26,28-39,41-50,57,67,75-76,88,94-95,102-110,113,116-117,119-121,127-128,130-131,134-142,146-160,167-168,182,190,198,206,219-221,229-231,238-241,244
+apps/console/src/api/serviceSpotlightGraph.ts
+  s_5717a5ad6e40bf::t_d380da568cf0cf 2,8,21,29,36,43-44,47-59,68,78,86,92,97-98,102,113
+apps/console/src/api/serviceSpotlightLanes.ts
+  s_5717a5ad6e40bf::t_9e4fd0009340d9 4,17-18,20-27,51,93-95,98-101,106,124-127
+apps/console/src/api/serviceSpotlightRelationships.ts
+  s_5717a5ad6e40bf::t_85b8ee20a72a6d 7,40,61,66,79-81,94,116,125,133,142,161,169,173-174,177,181-182,185,189-190,193,200,230-233,253-257,262,277,282,289,291-294,331-334,351,374-379
+apps/console/src/api/serviceStoryDossier.test.ts
+  s_5717a5ad6e40bf::t_d2bf4ee8896e3c 3-6,15,23,35-37,41-43
+apps/console/src/api/serviceStoryDossier.ts
+  s_5717a5ad6e40bf::t_78259ecc3f971d 50,55,58-61,66,74,78,84,87,91,96,101,111,116,124-126,131,133-143
+apps/console/src/api/serviceSupportEvidence.ts
+  s_5717a5ad6e40bf::t_0b4623c52cb926 65,79-80,83,101,110
+apps/console/src/api/serviceTopology.test.ts
+  s_5717a5ad6e40bf::t_2ee4a0821e2ab4 15,30,46-47,51,61-63,75,84-85,88,91-93,95-119,124-134,136,140-150,157,162-164,177-183,186-192,194-195,201-203,212-214,226-228,240-246,249-257,271-273
+apps/console/src/api/serviceTopology.ts
+  s_5717a5ad6e40bf::t_7e6d5447ea7d72 9,13,72,79,87,105,112-117,119-123,127-129,139,153,163,173,182,195,206,209-215,217-223,232,241,243-249,260,262,275-277,283-284,286-287,293-302,304-322,324-332,336-344,357,378-381,391,400,404-407,423-426,440,495
+apps/console/src/api/serviceTrafficPath.test.ts
+  s_5717a5ad6e40bf::t_66614a55964506 11-12,24-26,38-40,43,57-58,72-75,78,92-93,106-109,112,126-127
+apps/console/src/api/serviceTrafficPath.ts
+  s_5717a5ad6e40bf::t_ed354671610f0f 67,80,86,99,101-104,108,115,125,131
+apps/console/src/api/statusOverview.test.ts
+  s_5717a5ad6e40bf::t_10574a564bfcc9 25-34,52,59-72,77-84,103-114,117-130,150-162,167-179,182-194,207-215,222-230,244-259,277-296,309-318,322-327,331-345,377-378,386-394,399-400,404-405,408,457,477-504,508-531,533-539
+apps/console/src/api/statusOverview.ts
+  s_5717a5ad6e40bf::t_99acae30977401 116-121,133-139,141,155-158,160-162,171-172,181,202,211,215-220,226-228,249,272-276,286-290,295-298,308,314-320,327,351-355,381,433-437
+apps/console/src/components/AnswerRenderer.test.tsx
+  s_5717a5ad6e40bf::t_1b782f71c45664 7,20,25,34,47,54,56,75,79-81,89-91,93,108-110,123,137,146,153,160-162,174-176,186-187,193-194,203,205,212-213,225,231-232,236,246-247,255,257,272,281-282,291,298-300,302,317-318,327,334-336,338,352,354-355,357,366
+apps/console/src/components/AnswerRenderer.tsx
+  s_5717a5ad6e40bf::t_30ce48c12fe0dc 8,10,36,44,48,79-81,86-88,91-93,108-110,124,144-146,157,180,184,200-203,206-209,216-219,222-225
+apps/console/src/components/AsyncStateGuard.test.tsx
+  s_5717a5ad6e40bf::t_6833dbe55b089a 10,20,30,40,49
+apps/console/src/components/AsyncStateGuard.tsx
+  s_5717a5ad6e40bf::t_fdef6f85d00d65 36-40,52-53
+apps/console/src/components/EvidencePacketReader.tsx
+  s_5717a5ad6e40bf::t_a234056cbe3044 6,8,32,38,40-45,49,51-52,80-84,86-90,108-110,121,135-137,143,150-155,165,172-177,186-189,199,212-214,223,236-238,252-254,261-264,267-270,272,277-280,285-288,290,321
+apps/console/src/components/InvestigationEvidencePacketReader.test.tsx
+  s_5717a5ad6e40bf::t_b11b909ea31db5 22-24,44
+apps/console/src/components/InvestigationEvidencePacketReader.tsx
+  s_5717a5ad6e40bf::t_05ec74c553e776 16,20-21,40-73,81,88-89,96-98,108,138,165-177,187,208-211
+apps/console/src/components/SearchCommand.test.tsx
+  s_5717a5ad6e40bf::t_5b21a87fbddad1 14,18
+apps/console/src/components/SearchCommand.tsx
+  s_5717a5ad6e40bf::t_30cbf74b463307 10,20
+apps/console/src/components/SourceControls.tsx
+  s_5717a5ad6e40bf::t_84766a07f00e63 20,34-37,42-44,53,60-62,67-72,74-77,79-87,89-99,102-108,110-114
+apps/console/src/components/StatusStrip.test.tsx
+  s_5717a5ad6e40bf::t_2acd50f0040d8b 13,18,20
+apps/console/src/components/StatusStrip.tsx
+  s_5717a5ad6e40bf::t_141549e728e8e2 15-16
+apps/console/src/components/ask/ArtifactCard.tsx
+  s_5717a5ad6e40bf::t_85bb7a71a45b88 22,30,81,130-136,173-177,180-184
+apps/console/src/components/ask/AskInput.tsx
+  s_5717a5ad6e40bf::t_815dfc7e1a20c7 16,28
+apps/console/src/components/ask/CodeBlock.tsx
+  s_5717a5ad6e40bf::t_76f4a6abb0537f 13-19,52,58,64,70,76
+apps/console/src/components/ask/EvidenceList.tsx
+  s_5717a5ad6e40bf::t_cbb77024eb374f 14-18,25-32
+apps/console/src/components/ask/ReasoningTrace.tsx
+  s_5717a5ad6e40bf::t_2e1fb5b96798a0 12
+apps/console/src/components/ask/TruthBadge.tsx
+  s_5717a5ad6e40bf::t_c3385773e3c065 10
+apps/console/src/components/ask/cx.ts
+  s_5717a5ad6e40bf::t_4c601c1bd978f5 5-7
+apps/console/src/components/ask/markdown.tsx
+  s_5717a5ad6e40bf::t_d5b88b0cd39a59 35,46,153
+apps/console/src/components/ask/states.tsx
+  s_5717a5ad6e40bf::t_c992ae0aa22b6a 20-23,48-49,66-67,70-71,81,115,120,125,130-131
+apps/console/src/components/ask/truthClass.ts
+  s_5717a5ad6e40bf::t_95395e638b5eef 20,28-29,35-36,42,48,55-56
+apps/console/src/components/charts.tsx
+  s_5717a5ad6e40bf::t_50f894df3d69fd 11-12,21-30,38-44,46-52,60-67,72-81,86-89,95-96,104-106,111-118,125-158,160-176,181-186,188-189,193-194,199-206,209-226,231-236,241-243,252-257,265-267,270-281,285-289
+apps/console/src/components/graphEvidencePanel.test.ts
+  s_5717a5ad6e40bf::t_5b38a4b67cfed1 11,23,34-36,62-64,74,77-79
+apps/console/src/components/graphEvidencePanel.ts
+  s_5717a5ad6e40bf::t_a94b1da1bdfb84 12,20,33,38,44,57,75
+apps/console/src/config/environment.test.ts
+  s_5717a5ad6e40bf::t_ee700f8e5d8485 1,13,22,25,32,41,56-57,68-69,74
+apps/console/src/console/liveModel.test.ts
+  s_5717a5ad6e40bf::t_6558f385291980 26-35
+apps/console/src/grid/EvidenceGrid.tsx
+  s_5717a5ad6e40bf::t_6c269a3ddabb32 10,14,57,85,105,128
+apps/console/src/pages/CapabilityMatrixPage.test.tsx
+  s_5717a5ad6e40bf::t_ff4a8bfc42712d 38,51-53,56-62,77-81,84-86
+apps/console/src/pages/CapabilityMatrixPage.tsx
+  s_5717a5ad6e40bf::t_190bcb21599bbb 23,32,45-48,56-58,66-67,70,94-117,129-133,163-165,168-175,178-186,189-191,198-200
+apps/console/src/pages/CloudInventoryPanel.test.tsx
+  s_5717a5ad6e40bf::t_ef647eb97b2ec8 20,30-31,35,42-43,65,70-72
+apps/console/src/pages/CloudInventoryPanel.tsx
+  s_5717a5ad6e40bf::t_91c243a2de1b54 14,30-32,39,54-56,67-81,83-87,89-92,97-106,110-118,122-124,126-136,145-147,157,162-165
+apps/console/src/pages/CollectorReadinessPage.test.tsx
+  s_5717a5ad6e40bf::t_3ff72fd7d86b39 30-32,51,67,83,99,115,131,147,163-164
+apps/console/src/pages/CollectorReadinessPage.tsx
+  s_5717a5ad6e40bf::t_028e547e1560c4 19,22-25,28-30,43-66,70-72,81-87,95-98,101-103,105-110,119-123,130,138-142,152-154,159-161,168-179
+apps/console/src/pages/DeployableUnitPacketPanel.tsx
+  s_5717a5ad6e40bf::t_54fbd90aeb75d9 6,26,54-64,68-72,79-81,91-93,103-105,128
+apps/console/src/pages/FreshnessCausalityPage.test.tsx
+  s_5717a5ad6e40bf::t_69c85d77d42890 25-73,93-95,101-103,119-121,129-135,152-154,165-167,169-171
+apps/console/src/pages/FreshnessCausalityPage.tsx
+  s_5717a5ad6e40bf::t_912e34e753ef4b 166-170
+apps/console/src/pages/ImagesPage.test.tsx
+  s_5717a5ad6e40bf::t_caac58baa10203 24-34,36-39,42-48,64-68,71
+apps/console/src/pages/ImagesPage.tsx
+  s_5717a5ad6e40bf::t_d62a8c3a478e85 33-35,40,56-59,61-72,85-90,97-98,103-126,138-142,154-155,175-196,204-206,228-230
+apps/console/src/pages/ObservabilityPage.test.tsx
+  s_5717a5ad6e40bf::t_16b0f53d92885f 9,14-16,23,37-50,55-68,72,81-83,94,99-106
+apps/console/src/pages/ObservabilityPage.tsx
+  s_5717a5ad6e40bf::t_c3c32e042c956a 16-20,27-30,34-45,48-53,60-63,67,78-79,84-95,97-102,106-110,114-116,122-123,131-134,137-145,151-169,173-177,183-185,187-191,197-201,203-206,213-215,226-230,251-264,266-269,272-283,288-312,315-323,335-336,345-351,363
+apps/console/src/pages/RelationshipTruthPanel.tsx
+  s_5717a5ad6e40bf::t_82a32bf8c4f0c2 4-7,14-16,22-27,32-34,38-45,47-49
+apps/console/src/pages/SbomPage.test.tsx
+  s_5717a5ad6e40bf::t_692947c8fd9bae 11-16,26,28-29,35-43,45-46,53-74,76-77,81,105-107,111-113
+apps/console/src/pages/SbomPage.tsx
+  s_5717a5ad6e40bf::t_97f97b7520f8e5 11,13-16,33,46-59,64-67,70-73,75-77,91-95,99-122,125-134,136-139,142-147,150-160,164-168,173-177,180-183,187-190,197-199,214-224,231-233,237-241,243-245,247-249,253-255,257-261,266-270,275-281,284-295,314-315
+apps/console/src/pages/ServiceAtlasEvidence.tsx
+  s_5717a5ad6e40bf::t_b02fd0710bc0d0 4,13,17,21,25,29-30,45,108
+apps/console/src/pages/ServiceChangeSurfacePanel.test.tsx
+  s_5717a5ad6e40bf::t_ca04b990dbcbca 20-21,27,36-37,48-49,51,59,67,74-75,80,86,88-89,97,104,108,116-118,126-128,130,161,174,179,187,196-197
+apps/console/src/pages/ServiceChangeSurfacePanel.tsx
+  s_5717a5ad6e40bf::t_61010eb40d0e35 8,20,36,41,55-58,63-64,67,110,118-121,132,139,153-164,194-200,217,240-242,247-251,260,282,332,338-342,348,365-368,375
+apps/console/src/pages/ServiceConfigInfluencePanel.tsx
+  s_5717a5ad6e40bf::t_709363437b874a 4,8,40,58,71-78,84
+apps/console/src/pages/ServiceInvestigationPanel.tsx
+  s_5717a5ad6e40bf::t_3b2b2907065905 4,42,59,80,88-96,103,131,145-146,149-150,179,185-188
+apps/console/src/pages/ServiceRelationshipWorkbench.test.tsx
+  s_5717a5ad6e40bf::t_d552aa9537fd85 10-16,19-22,28-33,45-48,53-55,58,63-75,87-88,94-96,98-101,103-105,108,115-117,128-129,145,158,163,172,180-181,188,208,215-216,218,232-233,235,249,260-261,263-264,273-274
+apps/console/src/pages/ServiceRelationshipWorkbench.tsx
+  s_5717a5ad6e40bf::t_b62a72506bd06b 18,23,45,55,60,62-63,130-134,153,165,192,200,206-207,209-210,225-228,234-237,248,301,310-311,338,363,368-371,386,389,402-404,424
+apps/console/src/pages/ServiceSupportEvidencePanel.test.tsx
+  s_5717a5ad6e40bf::t_637f3348e93ddf 13-15,43,48,68,78-79,85,88
+apps/console/src/pages/ServiceSupportEvidencePanel.tsx
+  s_5717a5ad6e40bf::t_3180b0dedcce00 1,4,19-21,40-43,52-54
+apps/console/src/pages/ServiceTrafficPathPanel.test.tsx
+  s_5717a5ad6e40bf::t_9287eda62fa588 23,31,36-37,40,48-50,59-61,68,70-71,77-81,95
+apps/console/src/pages/ServiceTrafficPathPanel.tsx
+  s_5717a5ad6e40bf::t_ab27f8f970327f 16-26,30,122,171,195,221,226,236-238,257,269,279,288,292,300,368,374,380
+apps/console/src/pages/StatusPage.test.tsx
+  s_5717a5ad6e40bf::t_c634fc9b0d046b 17-36,39-44,52,55,68-85,88-102,106-108,111,125-128,167-173,180-182,196-198,202-210,214-216,244-249
+apps/console/src/pages/StatusPage.tsx
+  s_5717a5ad6e40bf::t_d51d6c82b026a4 9,27,33,39,46,53,64,108-109,131-132,149-151,153-165,179-183,214-221,240,267,274-278,287-291,297-300
+apps/console/src/pages/TopologyPage.test.tsx
+  s_5717a5ad6e40bf::t_d890deea9ea1d6 20-22,34-41,45-46,52-53,61-62,73,99,104,111,120-122,126-128,133,143
+apps/console/src/pages/admin/AdminRolesPanel.tsx
+  s_5717a5ad6e40bf::t_17edb3f02a95b7 16
+apps/console/src/pages/serviceRelationshipGraphModel.ts
+  s_5717a5ad6e40bf::t_185851c481153b 10,17,93,96-100,103-108,115,140-145,147-150,163,173,203,231,239-240,253,275,287,295,304,341
+apps/console/src/prototypeApiClient.test.ts
+  s_5717a5ad6e40bf::t_a3320fd6a0e12d 13-16,26,47-49,60,81,92,94,110,112,114,119-121
+apps/console/src/prototypeDeadCodeLoader.test.ts
+  s_5717a5ad6e40bf::t_a2c8bada492567 30-33,48-57,60,62,70
+apps/console/src/prototypeFileSize.test.ts
+  s_5717a5ad6e40bf::t_4812311ce54f80 8-15,23,28
+apps/console/src/prototypeLiveParityLoader.test.ts
+  s_5717a5ad6e40bf::t_ce9875bc9971a6 22-32,35-40,72-78,90-93,106-113,121-130,132-133,152-153,157-168,175-176,185-195,202-203,209-220,223,231-232,240-241,247-262,264,270-281,287-301,303,306,317,332-339,344,349-372,385,394,402,409,416,423,432,437,452-453,456-467,482,488-490,492,496,501-504,509,523-530,532,535-536,538-551,556,571-574,576-587,594-603,605,609
+apps/console/src/prototypeRoutes.test.ts
+  s_5717a5ad6e40bf::t_3e7ddb58d2fd75 16-19,42-50
+apps/console/src/prototypeShellParity.test.ts
+  s_5717a5ad6e40bf::t_edf732368f4684 22-25,29-31,40-42,54-59
+apps/console/src/test/inspectionRequest.ts
+  s_5717a5ad6e40bf::t_3b1c4a843d433a 8
+apps/console/src/uncodixfy.test.ts
+  s_5717a5ad6e40bf::t_f7284ae62a2f23 21,23
+apps/console/src/visualization/DeploymentGraphView.test.tsx
+  s_5717a5ad6e40bf::t_0dd9820d413cfb 14,19-20,28,36,43-45,53,59,63,70,80,85,90-91,99,106,113,120,127,134,141,148-150,157-159,168
+apps/console/src/visualization/DeploymentGraphView.tsx
+  s_5717a5ad6e40bf::t_317de95b478f04 4-5,38-40,42-44,49,52,58-60,91-96,100-102,108-112,128,139-141,167,180-182,202-206,227-229,304,346,363-368
+apps/console/src/visualization/ServiceDeploymentLaneMap.tsx
+  s_5717a5ad6e40bf::t_0e94cf25f261f1 21,23,77,153,158,160
+apps/console/src/visualization/deploymentGraphLayout.ts
+  s_5717a5ad6e40bf::t_363ac3c72565fb 54,61,75,85,103-104,116,141,153
+eslint.config.js
+  s_5717a5ad6e40bf::t_9728ab49b295e1 151
+scripts/auth-mcp-e2e-runtime.mjs
+  s_5717a5ad6e40bf::t_850e34c10fbad5 37
+scripts/console-auth-e2e-runtime.mjs
+  s_5717a5ad6e40bf::t_7f0b2d3e3be4b7 38,41,58
+scripts/console-live-e2e-runtime.mjs
+  s_5717a5ad6e40bf::t_7ff8cfb192073d 38,41,58
+scripts/marketing-review-runtime.mjs
+  s_5717a5ad6e40bf::t_a9c7cd40f52ae3 31,47-48,52
+scripts/marketing-review-runtime.test.mjs
+  s_5717a5ad6e40bf::t_2e5d80e8323367 5,17,25-26,28,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5e8eba027d8f1f53dc449266c8c751001144f3f8",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
