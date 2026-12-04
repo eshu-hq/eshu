@@ -73,7 +73,7 @@ var pageLayout = []pageSpec{
 	},
 	{
 		Slug: "reducer-and-projection", Title: "Reducer and projection",
-		Summary:    "The reducer, projector, workflow coordinator, push hooks, and semantic providers.",
+		Summary:    "The reducer, projector, workflow coordinator, push hooks, merge checks, and semantic providers.",
 		Subsystems: []string{"coordinator", "projector", "push-hooks", "reducer", "semantic"},
 	},
 	{
