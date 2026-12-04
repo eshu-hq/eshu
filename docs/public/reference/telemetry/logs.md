@@ -198,11 +198,12 @@ failure (40001).
 
 A class 22 or 23 error on `connect` moved from WARN to ERROR (#12063) unless
 `failure_class=timeout`: a failed connect means the pool could not open a
-connection, which an operator has to see. A class 22 there can mean a
-connection string or startup setting is wrong, such as `statement_timeout=abc`
-(SQLSTATE 22023); its message is still withheld. A connection lost
-mid-statement (`failure_class=unavailable`) stays at ERROR, as does a failed dial that is not a timeout, such as a refused connection. A dial
-that times out is `failure_class=timeout` and logs at WARN.
+connection, which an operator has to see. A class 22 there can mean a connection
+string or startup setting is wrong, such as `statement_timeout=abc` (SQLSTATE
+22023); its message is still withheld. A connection lost mid-statement
+(`failure_class=unavailable`) stays at ERROR, as does a failed dial that is not
+a timeout, such as a refused connection. A dial that times out is
+`failure_class=timeout` and logs at WARN.
 
 A `failed` or `unavailable` failure with no SQLSTATE that wraps
 `pgconn.ErrConnClosed` (`cause=conn closed`) logs at ERROR, as pgx's
