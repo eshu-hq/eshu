@@ -4,9 +4,14 @@
 package postgres
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/relationships"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // TestDeriveRelationshipReferenceCandidateKeyAnsiblePrefix proves the
@@ -291,5 +296,143 @@ func TestDeriveRelationshipReferenceCandidateKeySkipsTombstonesAndOtherKinds(t *
 		if ok {
 			t.Fatalf("%s: ok = true, want false", name)
 		}
+	}
+}
+
+func jsonbTextSimForMarkerDiff(compact []byte) string {
+	var text strings.Builder
+	inString, escaped := false, false
+	for _, ch := range string(compact) {
+		text.WriteRune(ch)
+		switch {
+		case escaped:
+			escaped = false
+		case inString && ch == '\\':
+			escaped = true
+		case ch == '"':
+			inString = !inString
+		case !inString && (ch == ':' || ch == ','):
+			text.WriteByte(' ')
+		}
+	}
+	return text.String()
+}
+
+func anyRelationshipUMBit(row relationshipReferenceCandidateKeyRow) bool {
+	return row.UMKindApplication ||
+		row.UMArtifactArgoCD ||
+		row.UMArgoCDApplications ||
+		row.UMArgoCDApplicationsets ||
+		row.UMFluxGitRepositories
+}
+
+// TestDeriveRelationshipReferenceCandidateKeyDifferentialSuperset proves that
+// every payload matched by legacy lower(payload::text) LIKE ANY(UnconditionalPayloadMarkers)
+// sets at least one um_* bit in deriveRelationshipReferenceCandidateKeyRow across
+// both in-memory typed shapes and JSONB-decoded shapes, with zero false negatives (#12019).
+func TestDeriveRelationshipReferenceCandidateKeyDifferentialSuperset(t *testing.T) {
+	t.Parallel()
+
+	if relationshipReferenceCandidateKeysVersion != 2 {
+		t.Fatalf("relationshipReferenceCandidateKeysVersion = %d, want 2", relationshipReferenceCandidateKeysVersion)
+	}
+	markers := relationships.UnconditionalPayloadMarkers()
+	if len(markers) != 5 {
+		t.Fatalf("UnconditionalPayloadMarkers() len = %d, want 5 (update um_* columns and version contract if markers changed)", len(markers))
+	}
+
+	cases := []struct {
+		name           string
+		factKind       string
+		isTombstone    bool
+		payload        map[string]any
+		expectPositive bool
+		expectNegative bool
+	}{
+		{"content_kind_application_yaml", "content", false, map[string]any{"repo_id": "r1", "content": "apiVersion: argoproj.io/v1alpha1\nkind: Application\n"}, true, false},
+		{"content_kind_applicationset_mixed_case", "content", false, map[string]any{"repo_id": "r1", "content_body": "KIND: ApplicationSet"}, true, false},
+		{"artifact_type_argocd_top_level", "content", false, map[string]any{"repo_id": "r1", "artifact_type": "argocd"}, true, false},
+		{"artifact_type_argocd_nested_mixed_case", "file", false, map[string]any{"repo_id": "r1", "nested": map[string]any{"Artifact_Type": "ArgoCD"}}, true, false},
+		{"argocd_applications_json_slice", "file", false, map[string]any{"repo_id": "r1", "parsed_file_data": map[string]any{"argocd_applications": []any{map[string]any{"name": "app"}}}}, true, false},
+		{"argocd_applicationsets_json_slice", "file", false, map[string]any{"repo_id": "r1", "parsed_file_data": map[string]any{"argocd_applicationsets": []any{map[string]any{"name": "set"}}}}, true, false},
+		{"flux_git_repositories_json_slice", "file", false, map[string]any{"repo_id": "r1", "parsed_file_data": map[string]any{"flux_git_repositories": []any{map[string]any{"url": "https://github.com/acme/a"}}}}, true, false},
+		{"in_memory_string_slice_kind_application", "content", false, map[string]any{"repo_id": "r1", "lines": []string{"apiVersion: v1", "kind: Application"}}, true, false},
+		{"in_memory_map_string_string_artifact_type", "content", false, map[string]any{"repo_id": "r1", "meta": map[string]string{"artifact_type": "ArgoCD"}}, true, false},
+		{"in_memory_map_string_string_key_marker", "content", false, map[string]any{"repo_id": "r1", "meta": map[string]string{"kind: Application": "yes"}}, true, false},
+		{"in_memory_map_any_key_marker", "content", false, map[string]any{"repo_id": "r1", "kind: ApplicationSet": true}, true, false},
+		{"in_memory_typed_map_slice_argocd_apps", "file", false, map[string]any{"repo_id": "r1", "parsed_file_data": map[string]any{"argocd_applications": []map[string]any{{"name": "a"}}}}, true, false},
+		{"in_memory_typed_map_slice_argocd_appsets", "file", false, map[string]any{"repo_id": "r1", "parsed_file_data": map[string]any{"argocd_applicationsets": []map[string]any{{"name": "s"}}}}, true, false},
+		{"in_memory_typed_map_slice_flux_git", "file", false, map[string]any{"repo_id": "r1", "parsed_file_data": map[string]any{"flux_git_repositories": []map[string]any{{"url": "u"}}}}, true, false},
+		{"in_memory_typed_map_string_slice_bucket", "file", false, map[string]any{"repo_id": "r1", "parsed_file_data": map[string]any{"flux_git_repositories": []map[string]string{{"url": "u"}}}}, true, false},
+		{"json_raw_message_compact_artifact_argocd", "file", false, map[string]any{"repo_id": "r1", "raw": json.RawMessage(`{"artifact_type":"argocd"}`)}, true, false},
+		{"gcp_cloud_relationship_with_marker", cloud.GCPCloudRelationshipFactKind, false, map[string]any{"artifact_type": "argocd", "target": "svc"}, true, false},
+		{"negative_empty_buckets", "file", false, map[string]any{"repo_id": "r1", "parsed_file_data": map[string]any{"argocd_applications": []any{}, "argocd_applicationsets": []map[string]any{}, "flux_git_repositories": nil}}, false, true},
+		{"negative_non_object_array_elements", "file", false, map[string]any{"repo_id": "r1", "parsed_file_data": map[string]any{"argocd_applications": []any{"not-an-object"}, "flux_git_repositories": []string{"https://example.com"}}}, false, true},
+		{"negative_artifact_type_prefix_only", "content", false, map[string]any{"repo_id": "r1", "artifact_type": "argocd-other"}, false, true},
+		{"negative_kind_deployment_and_kubernetes", "content", false, map[string]any{"repo_id": "r1", "artifact_type": "kubernetes", "content": "kind: Deployment\nmetadata:\n  name: application-svc"}, false, true},
+		{"tombstone_with_markers_skipped", "content", true, map[string]any{"repo_id": "r1", "artifact_type": "argocd", "content": "kind: Application"}, false, false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env := facts.Envelope{
+				FactID: "f-" + tc.name, ScopeID: "git-repository-scope:r1", GenerationID: "g1",
+				FactKind: tc.factKind, IsTombstone: tc.isTombstone, Payload: tc.payload,
+			}
+			inMemRow, ok, err := deriveRelationshipReferenceCandidateKeyRow(env)
+			if err != nil {
+				t.Fatalf("derive in-memory: %v", err)
+			}
+			if tc.isTombstone {
+				if ok {
+					t.Fatal("tombstone must return ok=false")
+				}
+				return
+			}
+			if !ok {
+				t.Fatal("eligible non-tombstone returned ok=false")
+			}
+			raw, err := payloadstore.MarshalPayload(tc.payload)
+			if err != nil {
+				t.Fatalf("MarshalPayload: %v", err)
+			}
+			var decoded map[string]any
+			if err := json.Unmarshal(raw, &decoded); err != nil {
+				t.Fatalf("json.Unmarshal: %v", err)
+			}
+			decodedEnv := env
+			decodedEnv.Payload = decoded
+			decodedRow, ok, err := deriveRelationshipReferenceCandidateKeyRow(decodedEnv)
+			if err != nil || !ok {
+				t.Fatalf("derive json-decoded = (%v, %v), want (true, nil)", ok, err)
+			}
+			if inMemRow.KeysVersion != 2 || decodedRow.KeysVersion != 2 {
+				t.Fatalf("KeysVersion inMem=%d decoded=%d, want 2/2", inMemRow.KeysVersion, decodedRow.KeysVersion)
+			}
+
+			loweredJSONB := strings.ToLower(jsonbTextSimForMarkerDiff(raw))
+			legacyMatched := false
+			for _, m := range markers {
+				if strings.Contains(loweredJSONB, m) {
+					legacyMatched = true
+					break
+				}
+			}
+			inMemUM := anyRelationshipUMBit(inMemRow)
+			decodedUM := anyRelationshipUMBit(decodedRow)
+			if legacyMatched && (!inMemUM || !decodedUM) {
+				t.Fatalf("FALSE NEGATIVE vs legacy UnconditionalPayloadMarkers: legacyMatched=true inMemUM=%v decodedUM=%v jsonb=%s",
+					inMemUM, decodedUM, loweredJSONB)
+			}
+			if tc.expectPositive && (!legacyMatched || !inMemUM || !decodedUM) {
+				t.Fatalf("positive case mismatch: legacyMatched=%v inMemUM=%v decodedUM=%v jsonb=%s",
+					legacyMatched, inMemUM, decodedUM, loweredJSONB)
+			}
+			if tc.expectNegative && (legacyMatched || inMemUM || decodedUM) {
+				t.Fatalf("negative control matched: legacyMatched=%v inMemUM=%v decodedUM=%v jsonb=%s",
+					legacyMatched, inMemUM, decodedUM, loweredJSONB)
+			}
+		})
 	}
 }

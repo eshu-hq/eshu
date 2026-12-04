@@ -107,8 +107,8 @@ func TestLookupKeyBackfillRebuildsVersionedRowsAndKeys(t *testing.T) {
 		versions = append(versions, v)
 	}
 	_ = rows.Close()
-	if len(versions) != 2 || versions[0] != 1 || versions[1] != 1 {
-		t.Fatalf("keys_version = %v, want two version-1 rows (content facts only)", versions)
+	if len(versions) != 2 || versions[0] != relationshipReferenceCandidateKeysVersion || versions[1] != relationshipReferenceCandidateKeysVersion {
+		t.Fatalf("keys_version = %v, want two version-%d rows (content facts only)", versions, relationshipReferenceCandidateKeysVersion)
 	}
 	var keyCount int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM security_alert_reconciliation_keys`).Scan(&keyCount); err != nil {

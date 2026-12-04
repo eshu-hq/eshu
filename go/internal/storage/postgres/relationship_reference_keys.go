@@ -27,12 +27,10 @@ const relationshipReferenceCandidateKeyBatchSize = 500
 const columnsPerRelationshipReferenceCandidateKeyRow = 17
 
 // relationshipReferenceCandidateKeysVersion is the sidecar row contract the
-// keyed deferred-load arms trust per row (issue #10875). Version 0 rows
-// predate the family/marker columns and keep the legacy text-search arms;
-// version 1 rows carry every column below derived from the fact's own
-// envelope alone (#10861 D2), so the reader recomposes the family predicate
-// from these columns without detoasting the fact payload.
-const relationshipReferenceCandidateKeysVersion = 1
+// keyed readers trust per row (#10875, #12019). v0 predates marker columns;
+// v1 predates map-key and typed-bucket scanning; v2 carries the full scanner
+// required by keyed um_* cutover while staying compatible with >= 1 readers.
+const relationshipReferenceCandidateKeysVersion = 2
 
 type relationshipReferenceCandidateKeyRow struct {
 	FactID                  string
@@ -70,7 +68,7 @@ func relationshipReferenceCandidateKeyRows(envelopes []facts.Envelope) []relatio
 	return rows
 }
 
-// deriveRelationshipReferenceCandidateKeyRow derives one version-1 sidecar
+// deriveRelationshipReferenceCandidateKeyRow derives one version-2 sidecar
 // row from a single fact envelope. It reports ok=false for tombstones and
 // ineligible kinds (no row, legacy behavior), and returns the MarshalPayload
 // error instead of silently skipping: the fact insert marshals the same
@@ -311,7 +309,12 @@ func scanRelationshipReferenceMarkers(payload map[string]any, row *relationshipR
 		case string:
 			checkString(typed)
 		case json.RawMessage:
-			checkString(string(typed))
+			var decoded any
+			if err := json.Unmarshal(typed, &decoded); err == nil {
+				walk(decoded)
+			} else {
+				checkString(string(typed))
+			}
 		}
 	}
 	walk(payload)

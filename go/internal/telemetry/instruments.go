@@ -2244,12 +2244,12 @@ type Instruments struct {
 	// reference candidate key backfill election and pass by closed outcome (#12019).
 	RelationshipReferenceKeyBackfillDuration metric.Float64Histogram
 	// RelationshipReferenceKeyBackfillReady is 1 once
-	// relationship_reference_candidate_keys_v1 is present after an elected
+	// relationship_reference_candidate_keys_v2 is present after an elected
 	// successful pass, else 0 (#12019).
 	RelationshipReferenceKeyBackfillReady metric.Int64Gauge
 	// RelationshipReferenceKeyBackfillOrphans is the remaining orphan count
-	// observed after a completed elected relationship reference candidate key
-	// backfill pass (#12019).
+	// observed during Pass 3 verification sweeps and zero once the ready marker
+	// is stamped (#12019).
 	RelationshipReferenceKeyBackfillOrphans metric.Int64Gauge
 	// RelationshipReferenceKeyBackfillLastSuccess is the Unix second of the
 	// last successful elected relationship reference candidate key backfill

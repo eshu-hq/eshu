@@ -82,14 +82,14 @@ type RelationshipReferenceCandidateKeyBackfillReport struct {
 // RunRelationshipReferenceCandidateKeyBackfillPass executes one bounded pass
 // of the #12019 four-pass resumable relationship_reference_candidate_keys
 // backfill:
-//  1. Pass 1: upgrade keys_version = 0 -> 1 (deleting missing/tombstone/ineligible v0 rows;
-//     guarding upserts with WHERE EXISTS against live fact_records so concurrent
-//     retention cannot resurrect orphans). Proceed only when 0 v0 rows remain.
+//  1. Pass 1: upgrade keys_version < 2 -> 2 (deleting missing/tombstone/ineligible
+//     pre-v2 rows; guarding upserts with WHERE EXISTS against live fact_records so
+//     concurrent retention cannot resurrect orphans). Proceed only when 0 < 2 rows remain.
 //  2. Pass 2: sweep active/latest partitions via fact_records_scope_generation_keyset_idx
-//     for missing non-tombstone rows until a clean full sweep sees 0 missing rows.
+//     for active rows missing a keys_version >= 2 row until a clean sweep sees 0 missing.
 //  3. Pass 3: cursor-walk relationship_reference_candidate_keys_partition_idx in bounded
 //     batches probing fact_records_pkey, deleting orphans and re-verifying 0 orphans.
-//  4. Pass 4: stamp relationship_reference_candidate_keys_v1 ONLY when Pass 1 = 0 v0,
+//  4. Pass 4: stamp relationship_reference_candidate_keys_v2 ONLY when Pass 1 = 0 pre-v2,
 //     Pass 2 = 0 missing active, and Pass 3 = 0 verified orphans.
 func RunRelationshipReferenceCandidateKeyBackfillPass(
 	ctx context.Context,
@@ -161,7 +161,7 @@ func RunRelationshipReferenceCandidateKeyBackfillPass(
 		}
 	}
 
-	// Pass 4: final v0 guard before stamping ready marker (fail closed).
+	// Pass 4: final pre-v2 (keys_version < 2) guard before stamping ready marker (fail closed).
 	hasV0, err := hasV0RelationshipReferenceKeys(ctx, database)
 	if err != nil {
 		return report, err

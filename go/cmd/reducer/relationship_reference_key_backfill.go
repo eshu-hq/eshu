@@ -125,8 +125,8 @@ func startRelationshipReferenceKeyBackfill(
 
 // runRelationshipReferenceKeyBackfill runs bounded four-pass resumable backfill
 // passes under session advisory lock (5318, 12019) on a dedicated single
-// connection until Pass 1 (0 v0), Pass 2 (0 missing active), and Pass 3 (0
-// verified orphans) complete and Pass 4 stamps relationship_reference_candidate_keys_v1,
+// connection until Pass 1 (0 pre-v2), Pass 2 (0 missing active), and Pass 3 (0
+// verified orphans) complete and Pass 4 stamps relationship_reference_candidate_keys_v2,
 // then idles on the marker check at IdlePollInterval.
 func runRelationshipReferenceKeyBackfill(
 	ctx context.Context,

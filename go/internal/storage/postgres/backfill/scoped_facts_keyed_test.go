@@ -79,6 +79,9 @@ func (f *keyedCutoverFakeQueryer) QueryContext(_ context.Context, query string, 
 func TestKeyedCutoverQueryShapesAndTombstoneGuards(t *testing.T) {
 	t.Parallel()
 
+	if RelationshipReferenceCandidateKeyBackfillMarker != "relationship_reference_candidate_keys_v2" {
+		t.Fatalf("marker = %q, want relationship_reference_candidate_keys_v2", RelationshipReferenceCandidateKeyBackfillMarker)
+	}
 	for name, q := range map[string]string{
 		"unpaged": ListKeyedUnconditionalMarkerRelationshipFactRecordsQuery,
 		"first":   ListKeyedUnconditionalMarkerRelationshipFactRecordsFirstPageQuery,
@@ -87,7 +90,7 @@ func TestKeyedCutoverQueryShapesAndTombstoneGuards(t *testing.T) {
 		for _, want := range []string{
 			"WITH active_marker_candidates AS MATERIALIZED",
 			"FROM relationship_reference_candidate_keys AS ref",
-			"ref.keys_version >= 1",
+			"ref.keys_version >= 2",
 			"ref.um_kind_application",
 			"OR ref.um_artifact_argocd",
 			"OR ref.um_argocd_applications",

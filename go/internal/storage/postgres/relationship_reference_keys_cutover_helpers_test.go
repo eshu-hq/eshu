@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -179,21 +181,21 @@ VALUES
 ('f-tomb-anc', 'git-repository-scope:repo-006', 'gen-r-6-v2', 'content', 's14', 'git', 'k14', $1::timestamptz + interval '14 second', $1, TRUE, '{"repo_id":"repo-006","artifact_type":"terraform","relative_path":"tomb.tf","content":"module \"t\" { source = \"github.com/acme/payments-cutover-svc\" }"}'),
 ('f-repo-kind', 'git-repository-scope:repo-001', 'gen-r-1-v2', 'repository', 's15', 'git', 'k15', $1::timestamptz + interval '15 second', $1, FALSE, '{"repo_id":"repo-001","name":"repo-001"}')`, at)
 
-	exec("seed existing v1 filler sidecar rows", `
+	exec("seed existing v2 filler sidecar rows", `
 INSERT INTO relationship_reference_candidate_keys (fact_id, scope_id, generation_id, source_repo_id, reference_key, keys_version, fact_kind)
-SELECT fact_id, scope_id, generation_id, '', '|z|', 1, fact_kind
+SELECT fact_id, scope_id, generation_id, '', '|z|', 2, fact_kind
 FROM fact_records
 WHERE fact_id LIKE 'f-fill-%' AND scope_id <= 'git-repository-scope:repo-025'`)
-	exec("seed v0 and orphan sidecar rows", `
+	exec("seed v0, stale-v1, and v2 orphan sidecar rows", `
 INSERT INTO relationship_reference_candidate_keys (fact_id, scope_id, generation_id, source_repo_id, reference_key, keys_version)
 VALUES
 ('f-um-kind', 'git-repository-scope:repo-001', 'gen-r-1-v2', 'repo-001', '|legacy|', 0),
-('f-um-art', 'git-repository-scope:repo-002', 'gen-r-2-v2', 'repo-002', '|legacy|', 0),
+('f-um-art', 'git-repository-scope:repo-002', 'gen-r-2-v2', 'repo-002', '|stale-v1|', 1),
 ('f-tomb-um', 'git-repository-scope:repo-001', 'gen-r-1-v2', 'repo-001', '|tomb|', 0),
 ('f-v0-missing', 'git-repository-scope:repo-001', 'gen-r-1-v2', 'repo-001', '|gone|', 0),
 ('f-repo-kind', 'git-repository-scope:repo-001', 'gen-r-1-v2', 'repo-001', '|ineligible|', 0),
-('f-orphan-v1-a', 'git-repository-scope:repo-001', 'gen-r-1-v2', 'repo-001', '|orphan|', 1),
-('f-orphan-v1-b', 'git-repository-scope:repo-002', 'gen-r-2-v2', 'repo-002', '|orphan|', 1)`)
+('f-orphan-v1-a', 'git-repository-scope:repo-001', 'gen-r-1-v2', 'repo-001', '|orphan|', 2),
+('f-orphan-v1-b', 'git-repository-scope:repo-002', 'gen-r-2-v2', 'repo-002', '|orphan|', 2)`)
 }
 
 // seed12019ScaledCorpus builds a 25,000-row active content/file corpus across
@@ -239,10 +241,10 @@ SELECT 'sf-' || LPAD(g::text, 2, '0') || '-' || LPAD(k::text, 4, '0'),
        )
 FROM generate_series(1, 50) g, generate_series(1, 500) k`, at)
 
-	// Pre-populate v1 sidecar rows for the 25,000 filler rows (all um_* = FALSE).
+	// Pre-populate v2 sidecar rows for the 25,000 filler rows (all um_* = FALSE).
 	exec("scaled filler sidecar rows", `
 INSERT INTO relationship_reference_candidate_keys (fact_id, scope_id, generation_id, source_repo_id, reference_key, keys_version, fact_kind)
-SELECT fact_id, scope_id, generation_id, '', '|filler|', 1, fact_kind
+SELECT fact_id, scope_id, generation_id, '', '|filler|', 2, fact_kind
 FROM fact_records
 WHERE fact_id LIKE 'sf-%'`)
 
@@ -272,4 +274,140 @@ SELECT 'sanc-' || LPAD(a::text, 2, '0'),
        $1::timestamptz + ((200000 + a) || ' milliseconds')::interval, $1, FALSE,
        jsonb_build_object('repo_id', 'srepo-' || LPAD(a::text, 3, '0'), 'artifact_type', 'terraform', 'relative_path', 'infra/main-' || a || '.tf', 'content', 'module "pay" { source = "github.com/acme/scaled-payments-svc" }')
 FROM generate_series(1, 10) a`, at)
+}
+
+func assert12019ScaledBudgets(
+	t *testing.T,
+	beforeExecMS, afterExecMS float64,
+	beforeBuf, afterBuf int64,
+	preMeanMS, postMeanMS float64,
+) {
+	t.Helper()
+	if beforeExecMS <= 0 || afterExecMS <= 0 || beforeBuf <= 0 || afterBuf <= 0 || preMeanMS <= 0 || postMeanMS <= 0 {
+		t.Fatalf("invalid scaled timings/buffers: beforeExec=%.3f afterExec=%.3f beforeBuf=%d afterBuf=%d preGo=%.3f postGo=%.3f",
+			beforeExecMS, afterExecMS, beforeBuf, afterBuf, preMeanMS, postMeanMS)
+	}
+	if afterExecMS > beforeExecMS/10.0 {
+		t.Fatalf("scaled EXPLAIN execution time regressed: after=%.3f ms > before/10 (%.3f ms; speedup=%.2fx, want >= 10.0x)",
+			afterExecMS, beforeExecMS/10.0, beforeExecMS/afterExecMS)
+	}
+	if float64(afterBuf) > float64(beforeBuf)/4.0 {
+		t.Fatalf("scaled EXPLAIN buffer budget regressed: after=%d > before/4 (%.1f; reduction=%.2fx, want >= 4.0x)",
+			afterBuf, float64(beforeBuf)/4.0, float64(beforeBuf)/float64(afterBuf))
+	}
+	if postMeanMS > preMeanMS/4.0 {
+		t.Fatalf("scaled Go load wall-clock regressed: after=%.3f ms > before/4 (%.3f ms; speedup=%.2fx, want >= 4.0x)",
+			postMeanMS, preMeanMS/4.0, preMeanMS/postMeanMS)
+	}
+}
+
+// run12019StaleV1RederivationProof proves that pre-existing stale keys_version=1
+// rows (with all um_* = FALSE despite map-key or bucket unconditional markers in
+// payload) block Pass 4 readiness, get re-derived by Pass 1 to keys_version=2
+// with the true um_* bits set, and then appear in Query A with EXCEPT ALL 0/0.
+func run12019StaleV1RederivationProof(t *testing.T) {
+	t.Helper()
+	ctx, db := open12019DisposableDB(t)
+	at := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+		  VALUES ('git-repository-scope:stale-v1', 'repository', 'git', 'stale-v1', 'git', 'p0', $1, $1, 'active', 'gen-stale-1')`, []any{at}},
+		{`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+		  VALUES ('gen-stale-1', 'git-repository-scope:stale-v1', 'snapshot', $1, $1, 'active')`, []any{at}},
+		{
+			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		  VALUES
+		  ('f-stale-mapkey', 'git-repository-scope:stale-v1', 'gen-stale-1', 'content', 's-mk', 'git', 's-mk', $1, $1, FALSE, '{"repo_id":"stale-v1","kind: Application":"from-map-key"}'),
+		  ('f-stale-bucket', 'git-repository-scope:stale-v1', 'gen-stale-1', 'file', 's-bk', 'git', 's-bk', $2, $1, FALSE, '{"repo_id":"stale-v1","parsed_file_data":{"argocd_applications":[{"name":"stale-app"}]}}'),
+		  ('f-clean-v2', 'git-repository-scope:stale-v1', 'gen-stale-1', 'content', 's-ok', 'git', 's-ok', $3, $1, FALSE, '{"repo_id":"stale-v1","content":"plain text"}')`,
+			[]any{at, at.Add(time.Second), at.Add(2 * time.Second)},
+		},
+		// Seed stale keys_version=1 rows with all um_* bits FALSE (pre-fix v1 scanner output).
+		{`INSERT INTO relationship_reference_candidate_keys (fact_id, scope_id, generation_id, source_repo_id, reference_key, keys_version, fact_kind)
+		  VALUES
+		  ('f-stale-mapkey', 'git-repository-scope:stale-v1', 'gen-stale-1', 'stale-v1', '|stale-v1|', 1, 'content'),
+		  ('f-stale-bucket', 'git-repository-scope:stale-v1', 'gen-stale-1', 'stale-v1', '|stale-v1|', 1, 'file'),
+		  ('f-clean-v2', 'git-repository-scope:stale-v1', 'gen-stale-1', 'stale-v1', '|stale-v1|', 2, 'content')`, nil},
+	} {
+		if _, err := db.ExecContext(ctx, stmt.sql, stmt.args...); err != nil {
+			t.Fatalf("seed stale-v1 proof: %v", err)
+		}
+	}
+
+	store := SQLDB{DB: db}
+	// Pass 4 must refuse to mark ready while any stale keys_version=1 row exists.
+	state := RelationshipReferenceCandidateKeyBackfillState{Pass1Done: true, Pass2Done: true, Pass3Done: true}
+	repBlock, err := RunRelationshipReferenceCandidateKeyBackfillPass(ctx, store, &state, 10, 50, time.Minute)
+	if err != nil {
+		t.Fatalf("Pass 4 stale-v1 guard error: %v", err)
+	}
+	if repBlock.Ready || repBlock.MarkedReady || state.Pass1Done || state.Pass2Done || state.Pass3Done {
+		t.Fatalf("Pass 4 must refuse ready and reset state while stale v1 exists: rep=%+v state=%+v", repBlock, state)
+	}
+	if ready, err := RelationshipReferenceCandidateKeysReady(ctx, store); err != nil || ready {
+		t.Fatalf("ready after Pass 4 refusal = (%v, %v), want (false, nil)", ready, err)
+	}
+
+	// Next pass re-runs Pass 1 -> upgrades stale v1 rows to v2 with true um_* bits -> marks ready.
+	repUp, err := RunRelationshipReferenceCandidateKeyBackfillPass(ctx, store, &state, 20, 50, time.Minute)
+	if err != nil {
+		t.Fatalf("stale-v1 upgrade pass: %v", err)
+	}
+	if !repUp.Ready || !repUp.MarkedReady || repUp.Pass1Upserted != 2 {
+		t.Fatalf("upgrade report = %+v, want Ready=true MarkedReady=true Pass1Upserted=2", repUp)
+	}
+
+	var preV2 int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM relationship_reference_candidate_keys WHERE keys_version < 2`).Scan(&preV2); err != nil {
+		t.Fatalf("count pre-v2: %v", err)
+	}
+	if preV2 != 0 {
+		t.Fatalf("pre-v2 count = %d, want 0", preV2)
+	}
+	var mkVer, bkVer int
+	var mkBit, bkBit bool
+	if err := db.QueryRowContext(ctx, `SELECT keys_version, um_kind_application FROM relationship_reference_candidate_keys WHERE fact_id = 'f-stale-mapkey'`).Scan(&mkVer, &mkBit); err != nil {
+		t.Fatalf("read mapkey row: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT keys_version, um_argocd_applications FROM relationship_reference_candidate_keys WHERE fact_id = 'f-stale-bucket'`).Scan(&bkVer, &bkBit); err != nil {
+		t.Fatalf("read bucket row: %v", err)
+	}
+	if mkVer != 2 || !mkBit || bkVer != 2 || !bkBit {
+		t.Fatalf("upgraded bits = mapkey(v%d,%v) bucket(v%d,%v), want (v2,true)/(v2,true)", mkVer, mkBit, bkVer, bkBit)
+	}
+
+	// Verify Query A returns both upgraded rows and EXCEPT ALL against legacy is 0/0.
+	rows, err := db.QueryContext(ctx, backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsQuery)
+	if err != nil {
+		t.Fatalf("Query A after stale-v1 upgrade: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var gotIDs []string
+	for rows.Next() {
+		env, scanErr := backfill.ScanFactEnvelope(rows)
+		if scanErr != nil {
+			t.Fatalf("scan Query A row: %v", scanErr)
+		}
+		gotIDs = append(gotIDs, env.FactID)
+	}
+	if len(gotIDs) != 2 || gotIDs[0] != "f-stale-mapkey" || gotIDs[1] != "f-stale-bucket" {
+		t.Fatalf("Query A returned %v, want [f-stale-mapkey f-stale-bucket]", gotIDs)
+	}
+
+	legacyLike := []string{"%kind: application%", `%"artifact_type": "argocd"%`, `%"argocd_applications": [{%`, `%"argocd_applicationsets": [{%`, `%"flux_git_repositories": [{%`}
+	qaSQL := "SELECT fact_id, scope_id, generation_id, fact_kind FROM (" + backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsQuery + ") AS qa"
+	legacySQL := "SELECT fact_id, scope_id, generation_id, fact_kind FROM (" + backfill.ListOnboardedRepoScopedRelationshipFactRecordsQuery + ") AS ql"
+	var leftOnly, rightOnly int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM (("+qaSQL+") EXCEPT ALL ("+legacySQL+")) AS d", array.StringArray(legacyLike)).Scan(&leftOnly); err != nil {
+		t.Fatalf("stale-v1 EXCEPT ALL qa-legacy: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM (("+legacySQL+") EXCEPT ALL ("+qaSQL+")) AS d", array.StringArray(legacyLike)).Scan(&rightOnly); err != nil {
+		t.Fatalf("stale-v1 EXCEPT ALL legacy-qa: %v", err)
+	}
+	if leftOnly != 0 || rightOnly != 0 {
+		t.Fatalf("stale-v1 EXCEPT ALL = %d/%d, want 0/0", leftOnly, rightOnly)
+	}
 }

@@ -57,7 +57,7 @@ func TestRelationshipReferenceCandidateKeysMigrationsShape(t *testing.T) {
 		for _, want := range []string{
 			"CREATE INDEX CONCURRENTLY IF NOT EXISTS relationship_reference_candidate_keys_v0_idx",
 			"ON relationship_reference_candidate_keys (fact_id)",
-			"WHERE keys_version = 0;",
+			"WHERE keys_version < 2;",
 		} {
 			if !strings.Contains(def.SQL, want) {
 				t.Fatalf("420 missing %q", want)
@@ -75,7 +75,7 @@ func TestRelationshipReferenceCandidateKeysMigrationsShape(t *testing.T) {
 		for _, want := range []string{
 			"CREATE INDEX CONCURRENTLY IF NOT EXISTS relationship_reference_candidate_keys_unconditional_markers_idx",
 			"ON relationship_reference_candidate_keys (scope_id, generation_id, fact_id)",
-			"WHERE keys_version >= 1",
+			"WHERE keys_version >= 2",
 			"um_kind_application",
 			"OR um_artifact_argocd",
 			"OR um_argocd_applications",

@@ -16,13 +16,13 @@ import (
 )
 
 // RelationshipReferenceCandidateKeyBackfillMarker identifies the completed
-// version-1 backfill marker for relationship_reference_candidate_keys (#12019).
+// version-2 backfill marker for relationship_reference_candidate_keys (#12019).
 // Only once this marker is stamped does LoadAnchorScopedRelationshipFactsBudget
 // activate the two-query keyed um_* cutover; until then the single legacy
 // LIKE ANY query runs verbatim.
-const RelationshipReferenceCandidateKeyBackfillMarker = "relationship_reference_candidate_keys_v1"
+const RelationshipReferenceCandidateKeyBackfillMarker = "relationship_reference_candidate_keys_v2"
 
-// RelationshipReferenceCandidateKeysReadySQL probes whether the version-1
+// RelationshipReferenceCandidateKeysReadySQL probes whether the version-2
 // relationship_reference_candidate_keys backfill ready marker is present.
 // Exported so FIFO unit-test fakes can intercept it without consuming scripted
 // page responses.
@@ -59,9 +59,9 @@ func RelationshipReferenceCandidateKeysReady(ctx context.Context, queryer db.Que
 	return ready, rows.Err()
 }
 
-// MarkRelationshipReferenceCandidateKeysReady stamps the version-1 backfill
-// completion marker idempotently (#12019). Call only after Pass 1 = 0 v0 rows,
-// Pass 2 = 0 missing active rows, and Pass 3 = 0 verified orphans.
+// MarkRelationshipReferenceCandidateKeysReady stamps the version-2 backfill
+// completion marker idempotently (#12019). Call only after Pass 1 = 0 pre-v2
+// rows, Pass 2 = 0 missing active rows, and Pass 3 = 0 verified orphans.
 func MarkRelationshipReferenceCandidateKeysReady(ctx context.Context, database db.ExecQueryer) error {
 	if database == nil {
 		return fmt.Errorf("mark relationship reference candidate keys ready: nil database")
@@ -108,7 +108,7 @@ const keyedUnconditionalMarkerRelationshipFactSelectBody = `WITH active_marker_c
         ORDER BY generation.ingested_at DESC, generation.generation_id DESC
         LIMIT 1
     ) AS latest_gen ON TRUE
-    WHERE ref.keys_version >= 1
+    WHERE ref.keys_version >= 2
       AND (
         ref.um_kind_application
         OR ref.um_artifact_argocd

@@ -68,8 +68,8 @@ func seedReducerRelationshipReferenceFacts(t *testing.T, ctx context.Context, db
 		`INSERT INTO relationship_reference_candidate_keys (fact_id, scope_id, generation_id, source_repo_id, reference_key, keys_version)
 		VALUES
 		('rel-v0-1', 'git-repository-scope:live-rel', 'gen-live-rel', 'live-rel', '|legacy|', 0),
-		('rel-v0-2', 'git-repository-scope:live-rel', 'gen-live-rel', 'live-rel', '|legacy|', 0),
-		('rel-orphan-1', 'git-repository-scope:live-rel', 'gen-live-rel', 'live-rel', '|gone|', 1)`,
+		('rel-v0-2', 'git-repository-scope:live-rel', 'gen-live-rel', 'live-rel', '|stale-v1|', 1),
+		('rel-orphan-1', 'git-repository-scope:live-rel', 'gen-live-rel', 'live-rel', '|gone|', 2)`,
 	} {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("seed reducer relationship reference facts: %v", err)
@@ -216,7 +216,7 @@ func TestRelationshipReferenceKeyBackfillLeadershipContentionAndDrainLive(t *tes
 		}
 	}
 	if !ready {
-		t.Fatal("relationship_reference_candidate_keys_v1 marker was not stamped by concurrent runners")
+		t.Fatal("relationship_reference_candidate_keys_v2 marker was not stamped by concurrent runners")
 	}
 
 	outcomes, readyVal, orphansVal := collectRelationshipReferenceBackfillMetrics(t, ctx, reader)
@@ -276,14 +276,14 @@ func TestStartGeneralMaintenanceLoopsRunsRelationshipReferenceKeyBackfillLive(t 
 	wait()
 
 	if !ready {
-		t.Fatal("startGeneralMaintenanceLoops(enabled=true) did not stamp relationship_reference_candidate_keys_v1")
+		t.Fatal("startGeneralMaintenanceLoops(enabled=true) did not stamp relationship_reference_candidate_keys_v2")
 	}
-	var keyCount, v0Count int
-	if err := db.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE keys_version = 0) FROM relationship_reference_candidate_keys`).Scan(&keyCount, &v0Count); err != nil {
+	var keyCount, preV2Count int
+	if err := db.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE keys_version < 2) FROM relationship_reference_candidate_keys`).Scan(&keyCount, &preV2Count); err != nil {
 		t.Fatalf("count keys: %v", err)
 	}
-	if keyCount != 4 || v0Count != 0 {
-		t.Fatalf("keys=%d v0=%d, want 4/0 (4 live non-tombstone facts, orphan deleted, tombstone skipped)", keyCount, v0Count)
+	if keyCount != 4 || preV2Count != 0 {
+		t.Fatalf("keys=%d preV2=%d, want 4/0 (4 live non-tombstone facts, orphan deleted, tombstone skipped)", keyCount, preV2Count)
 	}
 }
 

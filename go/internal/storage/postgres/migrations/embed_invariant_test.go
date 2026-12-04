@@ -492,9 +492,9 @@ import (
 // 419-420 (#11943 Stage 2A) add claim_owner/claim_until lease columns and the
 // concurrent claim index on supply_chain_impact_asset_dirty_triggers (443 = 441 + 2).
 // 421-423 (#12019) add relationship_reference_candidate_keys_backfill_markers
-// plus concurrent partial v0 and unconditional-markers indexes (446 = 443 + 3).
+// plus concurrent partial pre-v2 and v2 unconditional-markers indexes (446 = 443 + 3).
 const (
-	goldenBootstrapDefinitionsDigest = "5a4de002f795773695cace85ab2f3c97632dfe01c23957a029e24f5638afbe05"
+	goldenBootstrapDefinitionsDigest = "32a838c542ac159692e563ab855676c05fcf24b0ac54c90697959e2f6a5e8c4b"
 	goldenBootstrapDefinitionsCount  = 446
 )
 

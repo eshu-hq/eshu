@@ -79,9 +79,9 @@ func TestRelationshipReferenceCandidateKeysCutoverParityAndExplainLive(t *testin
 	if err != nil || !ready {
 		t.Fatalf("post-backfill ready = (%v, %v), want (true, nil)", ready, err)
 	}
-	var v0Count, orphanCount, probeMissing int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM relationship_reference_candidate_keys WHERE keys_version = 0`).Scan(&v0Count); err != nil {
-		t.Fatalf("count v0: %v", err)
+	var preV2Count, orphanCount, probeMissing int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM relationship_reference_candidate_keys WHERE keys_version < 2`).Scan(&preV2Count); err != nil {
+		t.Fatalf("count pre-v2: %v", err)
 	}
 	if err := db.QueryRowContext(ctx, `
 SELECT count(*) FROM relationship_reference_candidate_keys k
@@ -95,8 +95,8 @@ WHERE NOT EXISTS (
 	if err := db.QueryRowContext(ctx, backfill.DeferredRelationshipKeyFallbackProbeSQL, "git-repository-scope:repo-001", "gen-r-1-v2").Scan(&probeMissing); err != nil {
 		t.Fatalf("fallback probe: %v", err)
 	}
-	if v0Count != 0 || orphanCount != 0 || probeMissing != 0 {
-		t.Fatalf("post-backfill invariants: v0=%d orphans=%d probeMissing=%d, want 0/0/0", v0Count, orphanCount, probeMissing)
+	if preV2Count != 0 || orphanCount != 0 || probeMissing != 0 {
+		t.Fatalf("post-backfill invariants: preV2=%d orphans=%d probeMissing=%d, want 0/0/0", preV2Count, orphanCount, probeMissing)
 	}
 
 	// 2. Symmetric EXCEPT ALL 0/0: (Query A UNION Query B(anchors)) vs Legacy(anchors + markers).
@@ -222,6 +222,11 @@ WHERE NOT EXISTS (
 	// 5. Scaled 25,000-row before/after live PG18 EXPLAIN (ANALYZE, BUFFERS) + wall-clock timing.
 	t.Run("scaled_before_after_pre_vs_post_marker", func(t *testing.T) {
 		run12019ScaledBeforeAfterProof(t)
+	})
+
+	// 6. Stale keys_version=1 rows block Pass 4, upgrade to v2 in Pass 1, and appear in Query A.
+	t.Run("stale_v1_rederivation_blocks_pass4_and_upgrades_to_v2", func(t *testing.T) {
+		run12019StaleV1RederivationProof(t)
 	})
 }
 
@@ -379,6 +384,8 @@ func run12019ScaledBeforeAfterProof(t *testing.T) {
 		explainSpeedup, bufRatio,
 		preMeanMS, postMeanMS, goSpeedup,
 		beforePlan, afterQAPlan, afterQBPlan)
+
+	assert12019ScaledBudgets(t, bSum.ExecMS, afterExecMS, beforeBuf, afterBuf, preMeanMS, postMeanMS)
 }
 
 func TestRelationshipReferenceCandidateKeysBackfillConcurrentRetentionLive(t *testing.T) {

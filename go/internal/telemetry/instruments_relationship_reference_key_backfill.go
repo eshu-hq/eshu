@@ -39,13 +39,13 @@ func registerRelationshipReferenceKeyBackfillInstruments(meter metric.Meter, ins
 	}
 	if inst.RelationshipReferenceKeyBackfillReady, err = meter.Int64Gauge(
 		"eshu_dp_relationship_reference_key_backfill_ready",
-		metric.WithDescription("One when the relationship_reference_candidate_keys_v1 ready marker is present after an elected successful pass, zero otherwise (#12019)"),
+		metric.WithDescription("One when the relationship_reference_candidate_keys_v2 ready marker is present after an elected successful pass, zero otherwise (#12019)"),
 	); err != nil {
 		return fmt.Errorf("register RelationshipReferenceKeyBackfillReady gauge: %w", err)
 	}
 	if inst.RelationshipReferenceKeyBackfillOrphans, err = meter.Int64Gauge(
 		"eshu_dp_relationship_reference_key_backfill_orphans",
-		metric.WithDescription("Remaining orphan rows in relationship_reference_candidate_keys observed after a completed elected backfill pass (#12019)"),
+		metric.WithDescription("Remaining orphan rows in relationship_reference_candidate_keys observed during Pass 3 verification sweeps; reaches zero when the ready marker is stamped (#12019)"),
 	); err != nil {
 		return fmt.Errorf("register RelationshipReferenceKeyBackfillOrphans gauge: %w", err)
 	}

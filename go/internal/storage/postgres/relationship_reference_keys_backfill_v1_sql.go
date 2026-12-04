@@ -16,13 +16,14 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// RelationshipReferenceKeyBackfillPass1SelectV0SQL pages keys_version = 0 rows
-// via relationship_reference_candidate_keys_v0_idx (migration 420).
+// RelationshipReferenceKeyBackfillPass1SelectV0SQL pages pre-v2
+// (keys_version < 2) rows via relationship_reference_candidate_keys_v0_idx
+// (migration 420).
 // #nosec G101 -- SQL query constant whose name contains "Pass"; fully-parameterized query, not a credential literal.
 const RelationshipReferenceKeyBackfillPass1SelectV0SQL = `
 SELECT fact_id
 FROM relationship_reference_candidate_keys
-WHERE keys_version = 0
+WHERE keys_version < 2
   AND fact_id > $1
 ORDER BY fact_id ASC
 LIMIT $2
@@ -32,14 +33,14 @@ const hasV0RelationshipReferenceKeysSQL = `
 SELECT EXISTS (
     SELECT 1
     FROM relationship_reference_candidate_keys
-    WHERE keys_version = 0
+    WHERE keys_version < 2
 )
 `
 
 const deleteV0RelationshipReferenceKeysSQL = `
 DELETE FROM relationship_reference_candidate_keys
 WHERE fact_id = ANY($1::text[])
-  AND keys_version = 0
+  AND keys_version < 2
 `
 
 // excludedNonRelationshipKeyBackfillScopeKindsSQL excludes scope kinds whose
@@ -108,7 +109,7 @@ WHERE fact.scope_id = $1
       WHERE ref.fact_id = fact.fact_id
         AND ref.scope_id = fact.scope_id
         AND ref.generation_id = fact.generation_id
-        AND ref.keys_version >= 1
+        AND ref.keys_version >= 2
   )`
 
 // RelationshipReferenceKeyBackfillPass2FirstPageSQL probes one partition for
