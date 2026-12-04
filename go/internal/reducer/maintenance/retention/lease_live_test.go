@@ -8,9 +8,13 @@ package retention_test
 //eshu:readiness:env ESHU_POSTGRES_DSN
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"log/slog"
 	"os"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -68,6 +72,10 @@ func TestGenerationRetentionRunnerPartitionLeaseLivePostgres(t *testing.T) {
 	var active atomic.Int32
 	var maxActive atomic.Int32
 	var runsB atomic.Int32
+	var (
+		logMuB  sync.Mutex
+		logBufB bytes.Buffer
+	)
 
 	runnerA := &retention.Runner{
 		Pruner: &liveBlockingPruner{
@@ -112,6 +120,7 @@ func TestGenerationRetentionRunnerPartitionLeaseLivePostgres(t *testing.T) {
 			LeaseOwner:   "live-test-vulnerability:2",
 			LeaseTTL:     5 * time.Minute,
 		},
+		Logger: slog.New(slog.NewTextHandler(&lockedWriter{mu: &logMuB, w: &logBufB}, nil)),
 	}
 
 	type outcome struct {
@@ -142,6 +151,13 @@ func TestGenerationRetentionRunnerPartitionLeaseLivePostgres(t *testing.T) {
 	require.NoError(t, errB)
 	require.False(t, resB.LeaseAcquired)
 	require.Equal(t, int32(0), runsB.Load())
+	// The skip is asserted here, with runnerA parked inside its pruner, because
+	// this is the only point where contention is certain. The free-running bench
+	// below holds the lease too briefly to guarantee that the runners collide.
+	logMuB.Lock()
+	skipLines := strings.Count(logBufB.String(), "generation retention partition lease held by another owner")
+	logMuB.Unlock()
+	require.Equal(t, 1, skipLines, "runner B must log exactly one lease contention skip")
 
 	// Release runnerA and confirm Postgres lease is cleared on exit.
 	close(proceed)

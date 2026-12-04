@@ -153,8 +153,8 @@ func checkReadinessSplit(workflow []byte) string {
 			return service + " must use the current public GHCR mirror without Docker Hub credentials"
 		}
 	}
-	if !strings.Contains(shards.Services["postgres"].Options, "--tmpfs /var/lib/postgresql:") {
-		return "postgres shard service must mount /var/lib/postgresql on tmpfs"
+	if problem := checkReadinessPostgresTmpfs(shards.Services["postgres"].Options); problem != "" {
+		return problem
 	}
 	if problem := checkReadinessNoDockerHubLogin(shards); problem != "" {
 		return problem

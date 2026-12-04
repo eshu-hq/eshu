@@ -53,12 +53,14 @@ jobs:
       - name: Record hermetic runner CPU
         run: lscpu | head -20 || true; nproc
       # fetch-depth 2 keeps the merge ref's first parent, the base the shard
-      # planner's per-change weights gate measures against (#10171).
+      # planner's per-change weights gate measures against (#10171). A manual
+      # dispatch of a branch has no such parent, so it needs full history to
+      # reach the merge base with origin/main.
       - name: Check out code
         uses: actions/checkout@v5
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '2' }}
 
       - name: Install ripgrep for readiness self-test checks
         run: scripts/ci/install-apt-packages.sh ripgrep
@@ -162,8 +164,16 @@ jobs:
           POSTGRES_INITDB_ARGS: "--no-sync"
         ports:
           - 15432:5432
+        # 8g, not 2g (#11481): shard 2's 1M-row runtime-environment seed
+        # peaks at 5,093 MiB used in total, measured on 2026-12-04 with this
+        # image at the default max_wal_size (the split between table data,
+        # WAL, and the rest of the cluster is not recorded here); a full
+        # tmpfs stops the server mid-leg. tmpfs takes runner
+        # memory only as it fills, and the peak leaves the rest of the
+        # 16 GB runner to Neo4j and the Go linker. The cigates readiness
+        # test holds a 6g floor.
         options: >-
-          --tmpfs /var/lib/postgresql:rw,size=2g
+          --tmpfs /var/lib/postgresql:rw,size=8g
           --shm-size=512m
           --health-cmd "pg_isready -U postgres -d postgres"
           --health-interval 5s
