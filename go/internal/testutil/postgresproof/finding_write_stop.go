@@ -121,6 +121,13 @@ func SeedFindingFacts(t failer, db *sql.DB, seed func()) {
 // models a schema from before C2 (the old-writer fence, the backfill, drain and
 // verification interleavings, the legacy reads until PR-C2 m removes them); a test of C2
 // code uses SeedFindingFacts instead. Every caller is in the shrink-only allowlist.
+//
+// db must stay open until the re-arm cleanup runs. Close it from a t.Cleanup registered
+// before this call, never with a defer in the test body or a t.Cleanup registered after it:
+// both run before the re-arm, which would fail with "sql: database is closed" and leave the
+// stop disabled on the proof database. finding_write_stop_close_order_test.go checks part of
+// this within one file: a deferred Close, and a Cleanup Close later in the same function. It
+// does not see a Close in another file, under another name, or registered by another function.
 func DisarmFindingWriteStopForTest(t interface {
 	failer
 	Cleanup(func())

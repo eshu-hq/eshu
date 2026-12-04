@@ -44,7 +44,7 @@ func TestSupplyChainImpactRuntimeFilterPlansLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open Postgres: %v", err)
 	}
-	defer func() { _ = db.Close() }()
+	t.Cleanup(func() { _ = db.Close() })
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()

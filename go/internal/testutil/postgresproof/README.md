@@ -111,3 +111,16 @@ plant with `SeedFindingFacts` (the code under test runs armed); a proof that mod
 from before C2 disables it for the whole test with `DisarmFindingWriteStopForTest`. Both
 re-arm and fail the test if the trigger does not read enabled afterwards. Every caller is named,
 with a reason, in the shrink-only allowlist of `finding_write_stop_allowlist_test.go`.
+
+`DisarmFindingWriteStopForTest` re-arms in a `t.Cleanup`, which runs after every deferred call
+in the test body and after every cleanup registered later. A caller must close the database it
+passes from a `t.Cleanup` registered before the disarm, not with `defer` and not with a cleanup
+registered after it; otherwise the re-arm fails with `sql: database is closed` and the stop
+stays disabled for later tests on that database.
+`finding_write_stop_close_order_test.go` fails on a file that passes a database to the helper
+and either defer-closes the same expression anywhere in the file, or closes it from a `Cleanup`
+written after the disarm in the same function declaration. It reads one file at a time and
+matches by expression text, so it does not see a `Close` in another file, under another name (an
+alias, or a value a helper returned), inside a function the `defer` or cleanup calls, in a
+`Cleanup` of a different function declaration (such as the caller of a helper that disarms), or
+one that is neither deferred nor registered with `Cleanup`.
