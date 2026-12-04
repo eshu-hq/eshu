@@ -1,0 +1,60 @@
+scripts/console-verify.test.mjs
+  s_5717a5ad6e40bf::t_f36f139890376c 1-222
+scripts/console-verify.harness.mjs
+  s_5717a5ad6e40bf::t_3ab5a4ae1b4571 1-163
+  s_5717a5ad6e40bf::t_dccc97e716e242 164-167
+.github/workflows/console-explore.yml
+  s_5717a5ad6e40bf::t_91c7a003f4c922 1-60
+scripts/lib/console-verify-invariants.mjs
+  s_5717a5ad6e40bf::t_e8fc1971450271 1-77
+  s_5717a5ad6e40bf::t_71f4fa226515d9 78-80
+apps/console/README.md
+  s_5717a5ad6e40bf::t_3d3570e037620d 137-171
+scripts/lib/console-verify-explore.mjs
+  s_5717a5ad6e40bf::t_8c9a5fe6878847 1-96
+scripts/lib/console-verify-commands.mjs
+  s_5717a5ad6e40bf::t_cb9a58571845c5 1-119
+apps/console/src/e2e/featureMapParity.test.ts
+  s_5717a5ad6e40bf::t_aeb2e7bb7865c7 1-132
+scripts/console-verify.mjs
+  s_5717a5ad6e40bf::t_2e615f785e857e 1-108
+scripts/lib/console-verify-session.mjs
+  s_5717a5ad6e40bf::t_b87eb08e4265d0 1-184
+  s_5717a5ad6e40bf::t_b36adc9df3779c 185-190
+.github/workflows/frontend.yml
+  s_5717a5ad6e40bf::t_c67e8a7b1d3341 60-64,196-199
+apps/console/src/appRoutePaths.ts
+  s_5717a5ad6e40bf::t_18a02d9ea6cede 61-67
+apps/console/src/e2e/featureMap.ts
+  s_5717a5ad6e40bf::t_1db20cb235d1b2 1-166
+docs/public/reference/ci-gates.md
+  s_5717a5ad6e40bf::t_45683585b53977 92,97,259-261
+package.json
+  s_5717a5ad6e40bf::t_d10c4b1c1d1bec 23-24
+specs/ci-gates.d/gates-06.yaml
+  s_5717a5ad6e40bf::t_646c97b26539d2 153-179
+specs/ci-gates.d/gates-07.yaml
+  s_5717a5ad6e40bf::t_f67db71cbd8581 30-34,81-83
+specs/ci-gates.v1.yaml
+  s_5717a5ad6e40bf::t_a223c28d9bca81 112-113
+specs/ci-pr-workflows.d/frontend.yml
+  s_5717a5ad6e40bf::t_e59d8e053c50e0 52-56
+specs/console-feature-map.v1.yaml
+  s_5717a5ad6e40bf::t_86e01fce236edb 1-748
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "10340312afdd20fc3c8d1a7735f7ff6ca2b034fb",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
