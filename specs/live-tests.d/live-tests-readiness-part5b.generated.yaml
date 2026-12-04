@@ -399,11 +399,6 @@ tests:
     class: postgres_ci
     reason: "#10054 disposable PostgreSQL 18 concurrency proof of derived-scope retirement: late commit refused, in-flight first scan, Ack lock contention, projector lease drain, stale Ack, idempotent fence and purge, barrier lock order"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/repository_retirements_mark_race_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7766 disposable PostgreSQL proof that concurrent tombstone marks of one repository never raise a unique violation: released together from a LOCK TABLE pulse, N same-key InsertPending calls and N same-key fence-marker transactions over many fresh repositories each return the one open row, N different-key calls open exactly one row and refuse the rest as already open, a conflict that leaves no open row (primary-key collision) fails retryably with nothing written, and a REPEATABLE READ marker that loses the race fails with SQLSTATE 40001 instead of a wrong answer"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/repository_retirements_purge_lockbusy_live_test.go
     tag: ~
     class: postgres_ci

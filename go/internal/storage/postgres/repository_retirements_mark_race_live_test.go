@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #7766 disposable PostgreSQL proof that concurrent tombstone marks of one repository never raise a unique violation: released together from a LOCK TABLE pulse, N same-key InsertPending calls and N same-key fence-marker transactions over many fresh repositories each return the one open row, N different-key calls open exactly one row and refuse the rest as already open, a conflict that leaves no open row (primary-key collision) fails retryably with nothing written, and a REPEATABLE READ marker that loses the race fails with SQLSTATE 40001 instead of a wrong answer
-//eshu:readiness:env ESHU_POSTGRES_DSN
-
 import (
 	"context"
 	"database/sql"
@@ -26,6 +22,29 @@ const (
 	// markRaceWriters is how many concurrent marks race on one repository.
 	markRaceWriters = 8
 )
+
+// markRaceSkip is the skip message when no proof DSN is set.
+const markRaceSkip = "set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the #7766 retirement mark race Postgres proof"
+
+// openRetirementMarkRaceDB opens a fresh disposable bootstrap database for one
+// mark race proof through the scheduled readiness lane's opt-in: the DSN from
+// reducerDomainFairnessDSN and the disposable opt-in from
+// reducerFairnessProofOptIn, so the proof runs in that lane instead of
+// skipping on an unset ESHU_POSTGRES_DISPOSABLE. It skips when no DSN is set
+// and returns the 90-second proof deadline the live helpers share. The pool is
+// uncapped, so the racing writers, the lock pulse and the waiter query each
+// hold their own connection.
+func openRetirementMarkRaceDB(t *testing.T) (*sql.DB, context.Context) {
+	t.Helper()
+	dsn := reducerDomainFairnessDSN()
+	if dsn == "" {
+		t.Skip(markRaceSkip)
+	}
+	database, _ := openReducerFairnessDBWithSchema(t, context.Background(), dsn)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	t.Cleanup(cancel)
+	return database, ctx
+}
 
 // markRaceRequest builds the mark request one racing writer sends.
 func markRaceRequest(repo string, writer int, key string) RetirementRequest {
@@ -139,8 +158,7 @@ func requireOneResumedRow(t *testing.T, ctx context.Context, database *sql.DB, r
 // repository_retirements_open_repo_idx and surfaced ErrRetirementAlreadyOpen.
 // A later different-key mark is still refused as already open.
 func TestRetirementMarkConcurrentSameKeyLive(t *testing.T) {
-	database, ctx := openIsolatedLiveDB(t, "retire_mark_race",
-		"set ESHU_POSTGRES_DSN to run the retirement mark race Postgres proof")
+	database, ctx := openRetirementMarkRaceDB(t)
 	store := NewRetirementStore(SQLDB{DB: database})
 	for r := range markRaceRepositories {
 		repo := fmt.Sprintf("PARTITION:mark-race-%02d", r)
@@ -163,8 +181,7 @@ func TestRetirementMarkConcurrentSameKeyLive(t *testing.T) {
 // invariant under the same race: N different keys open exactly one row and
 // every loser is refused as already open, never a raw unique violation.
 func TestRetirementMarkConcurrentDifferentKeysLive(t *testing.T) {
-	database, ctx := openIsolatedLiveDB(t, "retire_mark_keys",
-		"set ESHU_POSTGRES_DSN to run the retirement mark race Postgres proof")
+	database, ctx := openRetirementMarkRaceDB(t)
 	store := NewRetirementStore(SQLDB{DB: database})
 	for r := range markRaceRepositories {
 		repo := fmt.Sprintf("PARTITION:mark-keys-%02d", r)
@@ -195,8 +212,7 @@ func TestRetirementMarkConcurrentDifferentKeysLive(t *testing.T) {
 // transaction, without the fence's advisory lock: the shared insert alone
 // must resolve a same-key race to one row.
 func TestRetirementMarkerConcurrentSameKeyInTransactionLive(t *testing.T) {
-	database, ctx := openIsolatedLiveDB(t, "retire_marker_race",
-		"set ESHU_POSTGRES_DSN to run the retirement marker race Postgres proof")
+	database, ctx := openRetirementMarkRaceDB(t)
 	beginner := SQLDB{DB: database}
 	for r := range markRaceRepositories {
 		repo := fmt.Sprintf("PARTITION:marker-race-%02d", r)
@@ -223,8 +239,7 @@ func TestRetirementMarkerConcurrentSameKeyInTransactionLive(t *testing.T) {
 // collision off as a different-key refusal. With a different-key open row on
 // the same repository the refusal is the truthful answer.
 func TestRetirementMarkConflictWithoutOpenRowLive(t *testing.T) {
-	database, ctx := openIsolatedLiveDB(t, "retire_mark_pk",
-		"set ESHU_POSTGRES_DSN to run the retirement mark conflict Postgres proof")
+	database, ctx := openRetirementMarkRaceDB(t)
 	requireRetirementUniqueIndexes(t, ctx, database)
 	store := NewRetirementStore(SQLDB{DB: database})
 	closed := markRaceRequest("PARTITION:mark-pk-closed", 0, "sha256:closed-key")
@@ -313,8 +328,7 @@ func requireRetirementUniqueIndexes(t *testing.T, ctx context.Context, database 
 // on the invisible winner, so the caller gets a retryable serialization
 // failure, never a false refusal or an empty resume.
 func TestRetirementMarkerRepeatableReadLoserFailsSerializationLive(t *testing.T) {
-	database, ctx := openIsolatedLiveDB(t, "retire_marker_rr",
-		"set ESHU_POSTGRES_DSN to run the retirement marker isolation Postgres proof")
+	database, ctx := openRetirementMarkRaceDB(t)
 	repo := "PARTITION:marker-rr"
 	tx, err := database.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
 	if err != nil {
