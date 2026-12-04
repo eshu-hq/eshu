@@ -71,6 +71,20 @@ repos:
         files: '^((AGENTS|CLAUDE)\.md|\.agent-kit-version|scripts/(ci/install-eshu-agent-kit\.sh|verify-agent-canon\.sh|test-verify-agent-hygiene\.sh))$'
         pass_filenames: false
 
+      - id: agent-doc-refs
+        name: AGENTS.md citations resolve (paths and Go test names)
+        entry: python3 scripts/verify-agent-doc-refs.py
+        language: system
+        always_run: true
+        pass_filenames: false
+
+      - id: require-named-branch
+        name: commit on a named branch, not main or a detached HEAD
+        entry: scripts/dev/require-named-branch.sh
+        language: script
+        always_run: true
+        pass_filenames: false
+
       - id: no-diff-fragments
         name: no diff fragments or conflict markers (staged content)
         entry: scripts/verify-no-diff-fragments.sh --staged

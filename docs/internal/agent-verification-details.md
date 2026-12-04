@@ -1,7 +1,7 @@
 # Agent Verification Details
 
-This page holds the detail that the root [`AGENTS.md`](../../AGENTS.md) keeps
-short under "Verification Defaults". The source of truth for gates stays
+This page holds the verification detail that the root
+[`AGENTS.md`](../../AGENTS.md) leaves out. The source of truth for gates stays
 [Local Testing](../public/reference/local-testing.md).
 
 ## What `make pre-push` runs

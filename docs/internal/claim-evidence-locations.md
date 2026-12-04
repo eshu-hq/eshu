@@ -1,8 +1,7 @@
 # Claim Evidence Lives In Known Locations
 
-This page holds the full rule that the root [`AGENTS.md`](../../AGENTS.md)
-summarizes under "Claim Evidence Lives In Known Locations". Read it before you
-downgrade any capability, maturity, or support claim as "unvalidated".
+This page holds the full rule. Read it before you downgrade any capability,
+maturity, or support claim as "unvalidated".
 
 A dangling evidence pointer is NOT proof of absence. Before downgrading any
 capability, maturity, or support claim as "unvalidated" — especially an

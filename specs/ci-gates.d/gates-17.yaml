@@ -90,3 +90,37 @@ gates:
       job: "Product Contract Gates"
     requirements: []
     ci_only_reason: ""
+
+  - id: agent-doc-refs
+    name: AGENTS.md citations resolve
+    category: hygiene
+    layer: hygiene
+    purpose: "Fails when a tracked AGENTS.md cites a repo path or a Go test name that does not exist; findings that predate the gate sit in a derived burn-down ledger."
+    tier: pre-commit
+    blocking: true
+    triggers:
+      # Tree mode resolves every citation against the whole tracked tree, so a
+      # rename or move of a cited source file (which touches no AGENTS.md and
+      # no test file) must wake the gate too; a narrower trigger would skip
+      # exactly the change that breaks a citation.
+      - "**"
+      - "scripts/verify-agent-doc-refs.py"
+      - "scripts/test-verify-agent-doc-refs.py"
+      - "specs/agent-doc-refs-baseline.tsv"
+      - "scripts/dev/require-named-branch.sh"
+      - "scripts/dev/test-require-named-branch.sh"
+    self_test_triggers:
+      - "scripts/verify-agent-doc-refs.py"
+      - "scripts/test-verify-agent-doc-refs.py"
+      - "scripts/dev/require-named-branch.sh"
+      - "scripts/dev/test-require-named-branch.sh"
+    local:
+      command: "python3 scripts/verify-agent-doc-refs.py --base \"${ESHU_PRE_PUSH_BASE:-origin/main}\""
+      pre_push: floor
+      test_command: "python3 scripts/test-verify-agent-doc-refs.py && bash scripts/dev/test-require-named-branch.sh"
+    ci:
+      workflow: verify-agent-hygiene.yml
+      job: "Agent hygiene gate"
+    requirements: []
+    ci_only_reason: ""
+    hook_id: agent-doc-refs
