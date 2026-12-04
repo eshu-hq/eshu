@@ -282,7 +282,7 @@ f95dcb881a	ban	internal/projector
 4534e1c0e9	ban	internal/projector
 0c11f8b08c	ban	internal/projector
 0b334b0428	ban	internal/projector
-2b7fcfb18c	not-a-ban	- `iamCanPerformIdentityPolicySources` duplicates the reducer's `iamCanPerformPolicySourceInline` / `iamCanPerformPolicySourceAttachedManaged` constants on purpose so the projector does not import the
+2b7fcfb18c	ban	internal/reducer
 811a79dd39	ban	internal/projector
 afca268993	ban	internal/collector/...
 cb0ee93632	not-a-ban	It is deliberately NOT `aws_resource_materialization:<scope>` — this domain has no canonical-nodes readiness dependency on another AWS builder's phase publication, unlike the AWS cloud-image and workl
@@ -334,7 +334,7 @@ a454f0d41c	ban	internal/query
 e30bc31885	not-a-ban	- Capabilities are registered in `query/contract` (`capability_matrix_ext.go`), not here -- `capability/lookup.go` blank-imports that package and root imports `capability`, so it always links into pro
 ad3a70a38e	ban	tests internal/query internal/query/testutil/...
 5b12623409	ban	internal/query/language
-a0b975342a	ban	internal/query
+a0b975342a	ban	tests internal/query
 e52b987810	not-a-ban	- `package/registry` is imported for that one exported function only.
 454b4d68c2	ban	internal/query/codequery internal/query
 f2f188e90e	not-a-ban	- `codequery` owns `*CodeHandler`, its `Mount` route table, and the two pinned row readers (`deadCodeCandidateRows`, `deadCodeResultsWithGraphIncomingEdges`); this package MUST NOT re-declare those --
@@ -417,7 +417,7 @@ bf18b1f97d	ban	internal/query/codequery/...
 358ea760f2	not-a-ban	`cmd/api`/`cmd/mcp-server` are included because `Handler`'s compatibility alias is exactly the surface an accidental unexported-symbol dependency would break silently.
 4f68f32e37	ban	internal/query
 6cd66ab8be	not-a-ban	- `main_test.go`'s `TestMain` registering `Capability` through `Support()` is NOT redundant with the contract leaf's `init()` registration in `contract/capability_matrix.go`: this package's own test b
-c0ec8d7a10	ban	internal/query ext:github.com/neo4j/neo4j-go-driver internal/storage/postgres/... ext:github.com/jackc/pgx !internal/storage/postgres/db
+c0ec8d7a10	ban	internal/query ext:github.com/neo4j/neo4j-go-driver internal/storage/postgres/... ext:github.com/jackc/pgx
 ce0ca251a6	ban	from:internal/query/auth self
 29768c0078	not-a-ban	- Add a shared wire or port type only when multiple query families need it without importing the root package.
 98d513e5b4	not-a-ban	The exported fields exist so root and family packages can construct one, which also means any importer can write `RepositoryAccessFilter{AllScopes: true}` and hand it to a handler.
@@ -430,7 +430,7 @@ f806dedc90	ban	@parent
 55b35f7158	ban	internal/query
 a442664798	ban	repo !internal/query/querycontract !internal/query/querycontract/answer !internal/query/querycontract/evidence ; from:internal/query/querycontract/answer from:internal/query/querycontract/evidence self
 af5bea2446	ban	internal/query/admin/provider/config
-53717053ea	ban	internal/query ext:github.com/neo4j/neo4j-go-driver internal/storage/postgres/... !internal/storage/postgres/db ; from:@parent self
+53717053ea	ban	internal/query ext:github.com/neo4j/neo4j-go-driver internal/storage/postgres/... ; from:@parent self
 57307fb3b4	not-a-ban	- Callers that import both this leaf and the repository handler family spell this leaf `repositorycontract`.
 aa949160b5	ban	internal/query/... !self/...
 f480515429	ban	from:@parent self
@@ -450,9 +450,9 @@ b975430c1d	ban	tests internal/query
 6697a7c5a1	not-a-ban	- The capability is registered in `query/contract` (`capability_matrix.go`), not here — `capability/lookup.go` blank-imports that package and root imports `capability`, so it always links into product
 25bc3f00a6	not-a-ban	Put a new shared fixture there rather than copying it — Go never compiles a package's `_test.go` files into anything another package can import, so a copy is the only alternative and copies drift.
 71cf8bbc61	ban	from:internal/query/testutil/... self
-3eaee9b52e	ban	internal/query ; ext:github.com/neo4j/neo4j-go-driver
+3eaee9b52e	ban	tests internal/query ; ext:github.com/neo4j/neo4j-go-driver
 c62588e453	ban	from:internal/query/impact from:internal/query/impact/deployment from:internal/query/repository from:internal/query/repositoryartifacts from:internal/query/service/evidence from:internal/query/supply/chain self
-6e5e268a21	ban	internal/query ext:github.com/neo4j/neo4j-go-driver internal/storage/postgres/... internal/query/service internal/query/repository !internal/storage/postgres/db ; from:internal/query/querycontract self
+6e5e268a21	ban	internal/query ext:github.com/neo4j/neo4j-go-driver internal/storage/postgres/... internal/query/service internal/query/repository ; from:internal/query/querycontract self
 37f773faa7	not-a-ban	- Add a pure extractor only when the service family and the repository narratives both need it without importing each other.
 bc3da4f14f	not-a-ban	- A third-party import added to `querycontract` instead of here re-exposes every handler family to that runtime; parsing runtimes belong in this leaf.
 1c88b4e10a	ban	repo !internal/facts !internal/storage/postgres/array !internal/storage/postgres/db

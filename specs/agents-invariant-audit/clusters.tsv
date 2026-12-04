@@ -61,7 +61,7 @@ d998afcf64	not-checkable	One branch of a decision procedure for where to move a 
 37f6b2e5d8	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
 37f65498a5	documented:go/internal/collector/preflight/archive/README.md:48	This package has no runtime side effects
 d9a52eb813	not-checkable	Cancellation behaviour is proven by each preflight package's own tests, with no single structural form.
-9101b1506c	documented:go/internal/collector/repo/git/model/README.md:23	the bounded fact channel every
+9101b1506c	not-checkable	Whether an emission change updates cassettes and snapshots is a property of a change, not of the tree.
 30437913d4	not-checkable	Agreement between a pre-count and its emitter is behaviour over inputs, with no structural form.
 ae0aa43892	documented:go/internal/coordinator/cicd/README.md:7	runtime behavior stays in the coordinator root
 166d24e3a3	documented:go/internal/coordinator/cicd/README.md:33	Keep scheduling, clocks, gates, durable admission, retry, queue, lease
@@ -73,7 +73,7 @@ c6c957d831	documented:go/internal/mcp/access/posture/README.md:24	reports `handl
 b86fd5fb72	gate:agents-invariants
 c1eb7c355d	not-checkable	It lists the proof a change must carry, which is a property of a change rather than of the tree.
 d83901663c	not-checkable	It asks the author to confirm a root switch case before adding a tool, a step in a change.
-de5ae692f0	documented:go/internal/mcp/access/posture/README.md:23	without executing
+de5ae692f0	not-checkable	It explains why this package must not execute requests, with no single structural form to check.
 111288ad24	documented:go/internal/mcp/access/posture/README.md:63	`Route` returns a fresh query map per call
 af261d3017	documented:go/internal/mcp/access/posture/README.md:15	global route fanout, the private adapter, HTTP dispatch
 4395f4df89	documented:go/internal/mcp/access/posture/README.md:56	Numeric coercion follows `routecontract.Arguments.IntOr`

@@ -217,7 +217,7 @@ f5762470d9	ban	nonstd !internal/reducer/payloadcore !internal/reducer/contract
 57c84b12e7	ban	internal/reducer
 d511ed0f78	ban	transitive internal/reducer ; internal/reducer/... !internal/reducer/contract !internal/reducer/factdecode !internal/reducer/factload !internal/reducer/factwrite !internal/reducer/cloudjoin !internal/reducer/gpphase !internal/reducer/crossscope !internal/reducer/contract !internal/reducer/factload !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/sharedintent !internal/reducer/payloadcore !self/...
 d91db91e7c	ban	internal/reducer
-73805b3dd5	none	bans named reducer-root families, which are files sharing one package with the allowed root wiring
+73805b3dd5	ban	from:internal/reducer self
 da7685cc46	ban	internal/reducer ; from:internal/reducer/contract from:internal/reducer/factload from:internal/reducer/factdecode from:internal/reducer/factwrite from:internal/reducer/schemadecode from:internal/reducer/crossscope from:internal/reducer/payloadcore from:internal/reducer/supplychainmodel from:internal/reducer/cicdrun from:internal/reducer/containerimage from:internal/reducer/servicecatalog from:internal/reducer/packages/correlation from:internal/reducer/packages/source from:internal/reducer/securityalert self
 f18adb317e	not-a-ban	The reducer reads level `import` as `reachable`, which is right only for a package-level scan; a symbol-level scan reports "imported, never called" as `not_called`, and the emitter (eshu-scanner-worke
 54e307a74f	not-a-ban	- An OS-class finding is named by `decidingObservation`, not `IdentitySource`, so its identity does not depend on what the pass loaded.
@@ -236,7 +236,7 @@ ef48500641	none	bans importing test doubles declared in reducer _test.go files, 
 6afa3c973d	ban	internal/reducer
 aeafd73467	ban	internal/reducer
 d77d76f9aa	ban	internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/mcp/... internal/query/...
-d65862e6d9	ban	internal/storage/... internal/reducer/...
+d65862e6d9	ban	internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/storage/... internal/reducer/...
 62e2e73ebd	ban	internal/projector
 6da1a4135b	not-a-ban	`doc.go` and `README.md` in this directory — why this package exists (a real import-cycle boundary, not a style choice) and its one exported function's contract.
 b5d9e56d6e	ban	from:internal/projector from:internal/relationships/tfstatebackend self
