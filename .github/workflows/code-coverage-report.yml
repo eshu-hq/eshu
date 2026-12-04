@@ -62,10 +62,10 @@ jobs:
           # cache: false: setup-go would store the build cache a second time
           # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
           cache: false
-      # Repointed contract tests (internal/deploy, internal/runtime,
-      # internal/cli/demo) read deploy assets from the pinned eshu-deploy
+      # Repointed contract tests (for example internal/deploy and
+      # internal/runtime) read deploy assets from the pinned eshu-deploy
       # checkout and fail closed without ESHU_DEPLOY_CHECKOUT (#8871). Keep
-      # the ref in step with test.yml.
+      # the ref equal to the pin in go/internal/deploy.
       - name: Check out eshu-deploy at the pinned extraction commit
         uses: actions/checkout@v5
         with:
