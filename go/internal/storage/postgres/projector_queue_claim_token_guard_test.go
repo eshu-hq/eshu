@@ -4,14 +4,9 @@
 package postgres
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"io/fs"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -21,81 +16,6 @@ import (
 // attempt it took: every fence must name work_item_id, and no writer may lower
 // a projector row's attempt_count. Both guards read the shipped SQL from
 // source, so a new statement is checked without being listed here.
-
-// sqlLiteralText returns the string-literal text of a constant or variable
-// initializer, concatenating the literal operands of + and skipping
-// identifiers and calls. The fence and lowering patterns sit inside literals,
-// so a shared fragment such as priorFailureWorkSQL does not hide them.
-func sqlLiteralText(expr ast.Expr) string {
-	switch e := expr.(type) {
-	case *ast.BasicLit:
-		if e.Kind != token.STRING {
-			return ""
-		}
-		text, err := strconv.Unquote(e.Value)
-		if err != nil {
-			return ""
-		}
-		return text
-	case *ast.BinaryExpr:
-		if e.Op == token.ADD {
-			return sqlLiteralText(e.X) + sqlLiteralText(e.Y)
-		}
-	case *ast.ParenExpr:
-		return sqlLiteralText(e.X)
-	}
-	return ""
-}
-
-// sqlDeclarations returns every package-level constant and variable
-// initializer in the non-test Go files under root (recursively when recurse
-// is set), keyed by "path:name".
-func sqlDeclarations(t *testing.T, root string, recurse bool) map[string]string {
-	t.Helper()
-	decls := map[string]string{}
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if path != root && (!recurse || d.Name() == "testdata") {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return nil
-		}
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
-		if err != nil {
-			return err
-		}
-		for _, decl := range file.Decls {
-			gen, ok := decl.(*ast.GenDecl)
-			if !ok || (gen.Tok != token.CONST && gen.Tok != token.VAR) {
-				continue
-			}
-			for _, spec := range gen.Specs {
-				value, ok := spec.(*ast.ValueSpec)
-				if !ok {
-					continue
-				}
-				for i, name := range value.Names {
-					if i < len(value.Values) {
-						if text := sqlLiteralText(value.Values[i]); text != "" {
-							decls[path+":"+name.Name] = text
-						}
-					}
-				}
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("scan %s: %v", root, err)
-	}
-	return decls
-}
 
 var (
 	// attemptFencePattern matches an attempt_count equality against a bind
@@ -111,12 +31,16 @@ var (
 	// whereKeywordPattern and clauseEndPattern bound a WHERE clause.
 	whereKeywordPattern = regexp.MustCompile(`(?i)\bWHERE\b`)
 	clauseEndPattern    = regexp.MustCompile(`(?i)^(?:RETURNING|ORDER\s+BY|GROUP\s+BY|HAVING|LIMIT|OFFSET|FOR\s+(?:NO\s+KEY\s+)?UPDATE|FOR\s+(?:KEY\s+)?SHARE|UNION|EXCEPT|INTERSECT|ON\s+CONFLICT|WINDOW)\b`)
-	// attemptAssignmentPattern matches an attempt_count assignment at the start
-	// of a SET-list line (after an optional SET), with its right-hand side up
-	// to the next assignment. A predicate (AND attempt_count = 0) never starts
-	// a line.
-	attemptAssignmentPattern = regexp.MustCompile(`(?ms)^\s*(?:SET\s+)?attempt_count\s*=\s*(CASE\b.*?\bEND|[^,\n]*)`)
-	loweringValuePattern     = regexp.MustCompile(`(?:^|\bTHEN|\bELSE)\s*0\b`)
+	// setKeywordPattern starts a SET list and setListEndPattern ends one at its
+	// own parenthesis depth. An assignment is a SET-list item, so a predicate
+	// (WHERE ... AND attempt_count = 0) or a select-list comparison is never
+	// read as one.
+	setKeywordPattern    = regexp.MustCompile(`(?i)\bSET\b`)
+	setListEndPattern    = regexp.MustCompile(`(?i)^(?:WHERE|FROM|RETURNING)\b`)
+	attemptColumnPattern = regexp.MustCompile(`(?i)^(?:\w+\.)?attempt_count$`)
+	// loweringValuePattern matches a right-hand side that is a literal 0 or
+	// yields one from a CASE arm.
+	loweringValuePattern = regexp.MustCompile(`(?i)(?:^|\bTHEN|\bELSE)\s*0\b`)
 )
 
 // blankSQLNoise returns text with comments and string-literal contents
@@ -232,14 +156,65 @@ func fenceSitesWithoutRowID(text string) int {
 }
 
 // lowersProjectorAttemptCount reports whether a statement that writes
-// projector rows assigns attempt_count a literal 0, directly or in a CASE arm.
+// projector rows assigns attempt_count a literal 0, directly, in a CASE arm,
+// or in a (column, ...) = (value, ...) row assignment, anywhere in any SET
+// list. Comments and string-literal contents are blanked first.
 func lowersProjectorAttemptCount(text string) bool {
 	if !strings.Contains(text, "'projector'") {
 		return false
 	}
-	for _, match := range attemptAssignmentPattern.FindAllStringSubmatch(text, -1) {
-		if loweringValuePattern.MatchString(strings.TrimSpace(match[1])) {
-			return true
+	clean := blankSQLNoise(text)
+	depths := parenDepths(clean)
+	for _, set := range setKeywordPattern.FindAllStringIndex(clean, -1) {
+		for _, item := range splitTopLevelCommas(clean[set[1]:setListEnd(clean, depths, set[1])]) {
+			if assignmentLowersAttemptCount(item) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// setListEnd returns the offset where the SET list starting at start ends:
+// WHERE, FROM, RETURNING, a semicolon, or the parenthesis closing it, at the
+// list's own depth, or the end of text.
+func setListEnd(text string, depths []int, start int) int {
+	depth := depths[start]
+	for i := start; i < len(text); i++ {
+		if depths[i] < depth || (depths[i] == depth && (text[i] == ';' || text[i] == ')')) {
+			return i
+		}
+		if depths[i] == depth && !isSQLWordByte(text[i-1]) && setListEndPattern.MatchString(text[i:]) {
+			return i
+		}
+	}
+	return len(text)
+}
+
+// assignmentLowersAttemptCount reports whether one SET-list item assigns
+// attempt_count a lowering value, as a single column or as one column of a
+// row assignment.
+func assignmentLowersAttemptCount(item string) bool {
+	target, value, ok := strings.Cut(item, "=")
+	if !ok {
+		return false
+	}
+	target, value = strings.TrimSpace(target), strings.TrimSpace(value)
+	if attemptColumnPattern.MatchString(target) {
+		return loweringValuePattern.MatchString(value)
+	}
+	columns, isRow := strings.CutPrefix(target, "(")
+	if len(value) >= 3 && strings.EqualFold(value[:3], "ROW") {
+		value = strings.TrimSpace(value[3:])
+	}
+	values, isRowValue := strings.CutPrefix(value, "(")
+	if !isRow || !isRowValue {
+		return false
+	}
+	valueItems := splitTopLevelCommas(strings.TrimSuffix(values, ")"))
+	for i, column := range splitTopLevelCommas(strings.TrimSuffix(columns, ")")) {
+		if attemptColumnPattern.MatchString(strings.TrimSpace(column)) && i < len(valueItems) {
+			return loweringValuePattern.MatchString(strings.TrimSpace(valueItems[i]))
 		}
 	}
 	return false
@@ -294,19 +269,34 @@ func TestProjectorFenceGuardsCatchSeededViolations(t *testing.T) {
 	for name, text := range map[string]string{
 		"plain":    "INSERT INTO fact_work_items VALUES ('projector') ON CONFLICT DO UPDATE\nSET status = 'pending',\n    attempt_count = 0,\n",
 		"case arm": "SELECT 'projector'\nSET attempt_count = CASE\n        WHEN status = 'succeeded' THEN 0\n        ELSE attempt_count\n    END,\n",
+		"one line": "UPDATE fact_work_items SET status = 'pending', attempt_count = 0, updated_at = $2 WHERE stage = 'projector'",
+		"last":     "INSERT INTO fact_work_items VALUES ('projector') ON CONFLICT (work_item_id) DO UPDATE SET status = 'pending', attempt_count = 0 WHERE fact_work_items.stage = 'projector'",
+		"inline case": "UPDATE fact_work_items SET status = 'pending', attempt_count = CASE WHEN status = 'succeeded' THEN 0 ELSE attempt_count END " +
+			"WHERE stage = 'projector'",
+		"row assignment": "UPDATE fact_work_items SET (status, attempt_count) = ('pending', 0) WHERE stage = 'projector'",
+		"in cte":         "WITH reopened AS (UPDATE fact_work_items SET status = 'pending', attempt_count = 0 WHERE stage = 'projector' RETURNING 1) SELECT 1",
 	} {
 		if !lowersProjectorAttemptCount(text) {
-			t.Fatalf("lowering matcher missed the seeded %s violation:\n%s", name, text)
+			t.Errorf("lowering matcher missed the seeded %s violation:\n%s", name, text)
 		}
 	}
 	for name, text := range map[string]string{
-		"raise":     "SELECT 'projector'\nSET attempt_count = GREATEST(attempt_count, 1),\n",
-		"keep case": "SELECT 'projector'\nSET attempt_count = CASE\n        WHEN stage = 'projector' THEN GREATEST(attempt_count, 1)\n        ELSE attempt_count\n    END,\n",
-		"predicate": "SELECT 'projector' WHERE stage = 'projector'\n      AND work.attempt_count = 0\n",
-		"reducer":   "SET attempt_count = 0,\n",
+		"raise":            "SELECT 'projector'\nSET attempt_count = GREATEST(attempt_count, 1),\n",
+		"keep case":        "SELECT 'projector'\nSET attempt_count = CASE\n        WHEN stage = 'projector' THEN GREATEST(attempt_count, 1)\n        ELSE attempt_count\n    END,\n",
+		"predicate":        "SELECT 'projector' WHERE stage = 'projector'\n      AND work.attempt_count = 0\n",
+		"reducer":          "SET attempt_count = 0,\n",
+		"inline predicate": "UPDATE fact_work_items SET status = 'pending' WHERE stage = 'projector' AND attempt_count = 0",
+		"in list predicate": "UPDATE fact_work_items SET status = 'pending', updated_at = $3 WHERE stage IN ($1, $2) " +
+			"AND attempt_count = 0 AND stage = 'projector'",
+		"case predicate":  "UPDATE fact_work_items SET status = CASE WHEN attempt_count = 0 THEN 'pending' ELSE status END WHERE stage = 'projector'",
+		"inline raise":    "UPDATE fact_work_items SET status = 'pending', attempt_count = GREATEST(attempt_count, 0) WHERE stage = 'projector'",
+		"select list":     "SELECT 'projector', attempt_count = 0 AS fresh FROM fact_work_items",
+		"commented":       "UPDATE fact_work_items SET status = 'pending' -- , attempt_count = 0\nWHERE stage = 'projector'",
+		"string":          "UPDATE fact_work_items SET status = ', attempt_count = 0' WHERE stage = 'projector'",
+		"row keeps count": "UPDATE fact_work_items SET (status, attempt_count) = ('pending', attempt_count + 1) WHERE stage = 'projector'",
 	} {
 		if lowersProjectorAttemptCount(text) {
-			t.Fatalf("lowering matcher flagged the clean %s statement:\n%s", name, text)
+			t.Errorf("lowering matcher flagged the clean %s statement:\n%s", name, text)
 		}
 	}
 }
