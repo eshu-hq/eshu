@@ -109,6 +109,43 @@ printf 'scratch\n' >"${staged_dir}/go/internal/thing/AGENTS.md"
 git -C "${staged_dir}" add go/internal/thing/AGENTS.md
 expect_red "staged scoped AGENTS.md" "${staged_dir}" "go/internal/thing/AGENTS.md"
 
+# A host without ripgrep must fail closed, not report a clean tree. The PATH
+# holds only the tools the verifier needs besides rg.
+norg_bin="${tmp_root}/norg-bin"
+mkdir -p "${norg_bin}"
+for tool in git sed dirname cat; do
+  ln -s "$(command -v "${tool}")" "${norg_bin}/${tool}"
+done
+norg_dir="$(new_repo norg)"
+norg_rc=0
+norg_err="$(PATH="${norg_bin}" ESHU_AGENT_TEXT_REGROWTH_REPO_ROOT="${norg_dir}" "$(command -v bash)" "${verifier}" 2>&1 >/dev/null)" || norg_rc=$?
+if [ "${norg_rc}" -eq 2 ] && [[ "${norg_err}" == *"ripgrep (rg) is required"* ]]; then
+  pass "missing ripgrep fails closed (exit 2)"
+else
+  fail "missing ripgrep exited ${norg_rc}, want 2 with the rg message: ${norg_err}"
+fi
+
+# A ripgrep that is present but fails (a broken wrapper, a rejected pattern, an
+# I/O error) must also fail closed. The fake rg exits with each status and the
+# verifier must exit 2 naming that status; only status 1 means "no match".
+for fake_rc in 2 127; do
+  fake_bin="${tmp_root}/fakerg-bin-${fake_rc}"
+  mkdir -p "${fake_bin}"
+  for tool in git sed dirname cat; do
+    ln -s "$(command -v "${tool}")" "${fake_bin}/${tool}"
+  done
+  printf '#!/bin/sh\nexit %s\n' "${fake_rc}" >"${fake_bin}/rg"
+  chmod +x "${fake_bin}/rg"
+  fake_dir="$(new_repo "fakerg${fake_rc}")"
+  fake_got=0
+  fake_err="$(PATH="${fake_bin}" ESHU_AGENT_TEXT_REGROWTH_REPO_ROOT="${fake_dir}" "$(command -v bash)" "${verifier}" 2>&1 >/dev/null)" || fake_got=$?
+  if [ "${fake_got}" -eq 2 ] && [[ "${fake_err}" == *"rg failed with status ${fake_rc}"* ]]; then
+    pass "failing ripgrep (status ${fake_rc}) fails closed (exit 2)"
+  else
+    fail "failing ripgrep (status ${fake_rc}) exited ${fake_got}, want 2 with the status message: ${fake_err}"
+  fi
+done
+
 if [ "${failures}" -ne 0 ]; then
   printf 'verify-agent-text-regrowth tests: %d failure(s)\n' "${failures}" >&2
   exit 1

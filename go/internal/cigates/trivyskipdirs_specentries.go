@@ -38,7 +38,7 @@ import (
 // back to why it was safe before.
 //
 // This function was split out of trivyskipdirs.go to keep that file under
-// the package's 500-line-per-file limit (see the root AGENTS.md).
+// the package's 500-line-per-file limit.
 func trivySkipDirsSpecEntries(specsPath string) ([]string, error) {
 	raw, err := os.ReadFile(specsPath) // #nosec G304 -- repo-relative, caller-constructed path
 	if err != nil {

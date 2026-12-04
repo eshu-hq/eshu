@@ -916,7 +916,7 @@ enforced by zero retry logic in the CI workflow. The prove-latency budget for
 the common credential-free path is a `perfcontract.Threshold`
 (`EnforcementOperatorGated`): measured at 4s/4s/4s over three runs, recorded as
 5s (worst + ~25% headroom). The drop-an-Odù checklist lives in
-`go/internal/ifa/README.md`, mirroring the parser 7-step model. The three Ifá
+`docs/internal/testing/add-an-odu.md`. The three Ifá
 gates (`ifa-contract-layer`, `ifa-determinism`, `ifa-dead-letter-matrix`) are
 flipped to `blocking: true` in `specs/ci-gates.v1.yaml`; the two determinism-
 matrix gates run their real Docker matrix per-PR in

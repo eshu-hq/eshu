@@ -378,8 +378,7 @@ func TestTrivySkipDirsParity_SpecsFileEmptyNormalizingEntryFailsLoudly(t *testin
 
 // containsCatchAllClaim (used above) and its own pinning test,
 // TestContainsCatchAllClaim, live in trivyskipdirs_catchallclaim_test.go --
-// split out to keep this file under the package's 500-line-per-file limit
-// (see the root AGENTS.md).
+// split out to keep this file under the package's 500-line-per-file limit.
 
 // TestTrivySkipDirsParity_SpecsFileTrailingCommentEntryFailsLoudly pins
 // single-source review P2-2: only a WHOLE-LINE comment is supported (a line
