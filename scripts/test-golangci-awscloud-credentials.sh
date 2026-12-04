@@ -62,7 +62,7 @@ lint() {
 
 # --- seeded cases ----------------------------------------------------------
 svc="internal/collector/awscloud/service/seedsvc"
-for import in config credentials service/sts; do
+for import in config credentials credentials/stscreds service/sts; do
   name="cred-$(printf '%s' "${import}" | tr '/' '-')"
   dir="$(seed_module "${name}" "${svc}" "package seedsvc
 
