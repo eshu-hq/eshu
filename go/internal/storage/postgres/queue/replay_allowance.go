@@ -15,8 +15,10 @@ package queuestore
 // row without lowering attempt_count, which stays the monotonic claim fence
 // (every projector worker shares one lease owner, so a lowered attempt_count
 // would let a stale holder of an old claim match a new claim at the same
-// attempt). Writers that lower attempt_count (reproject, refinalize) reset the
-// baseline to 0 instead and do not carry this fragment.
+// attempt). No writer lowers a projector attempt_count (#11185): the reconcile
+// re-open and the refinalize re-enqueue keep it too and write the same
+// baseline and refund resets inline, because they apply them only to some
+// rows (a finished row, an existing row) and do not carry this fragment.
 //
 // replay_attempt_baseline takes the row's attempt_count at the replay (at
 // least 1, matching the attempt_count raise each carrier writes), and

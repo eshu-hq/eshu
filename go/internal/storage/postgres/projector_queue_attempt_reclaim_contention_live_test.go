@@ -96,6 +96,7 @@ WHERE work_item_id = 'work-old' AND attempt_count = 2
 			work := projector.ScopeGenerationWork{
 				Scope:        scope.IngestionScope{ScopeID: "scope-reclaim"},
 				Generation:   scope.ScopeGeneration{GenerationID: "gen-old"},
+				WorkItemID:   "work-old",
 				AttemptCount: 2,
 			}
 			operationDone := make(chan error, 1)

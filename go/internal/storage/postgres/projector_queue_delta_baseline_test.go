@@ -94,6 +94,7 @@ func (tx fenceAckTx) Rollback() error { tx.parent.rollbacks++; return nil }
 
 func deltaFenceWork() projector.ScopeGenerationWork {
 	return projector.ScopeGenerationWork{
+		WorkItemID:   "work-under-test",
 		Scope:        scope.IngestionScope{ScopeID: "scope-7319"},
 		Generation:   scope.ScopeGeneration{GenerationID: "gen-d"},
 		AttemptCount: 3,
@@ -350,6 +351,7 @@ func TestProjectorQueueRefuseDeltaBaseMissingMarksAndRequestsReindex(t *testing.
 	}}
 	queue := NewProjectorQueue(fake, "projector-1", time.Minute)
 	work := projector.ScopeGenerationWork{
+		WorkItemID:   "work-under-test",
 		Scope:        scope.IngestionScope{ScopeID: "git-repository-scope:owner/repo"},
 		Generation:   scope.ScopeGeneration{GenerationID: "gen-d"},
 		AttemptCount: 3,

@@ -123,6 +123,7 @@ func activateProducerGenWithKind(t *testing.T, ctx context.Context, db *sql.DB, 
 	work := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: scopeID, CollectorKind: kind},
 		Generation:   scope.ScopeGeneration{GenerationID: genID},
+		WorkItemID:   projectorWorkItemID(scopeID, genID),
 		AttemptCount: 1,
 	}
 	if err := queue.Ack(ctx, work, runtime.Result{}); err != nil {

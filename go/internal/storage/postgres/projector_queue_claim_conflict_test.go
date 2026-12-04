@@ -85,7 +85,7 @@ func claimConflictRow() []any {
 	return []any{
 		"scope-123", "git", "repository", "", "", false, "git", "repo-123",
 		"generation-456", 1, 0, 0, 0, observed, observed.Add(time.Minute), "pending",
-		"snapshot", "", []byte(`{}`),
+		"snapshot", "", []byte(`{}`), "projector_scope-123_generation-456",
 	}
 }
 

@@ -89,6 +89,7 @@ func TestProjectorQueueAckInvokesConfigStateDriftTriggerAfterCommitForStateSnaps
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "state_snapshot:s3:hash-1"},
 		Generation: scope.ScopeGeneration{GenerationID: "terraform_state:state_snapshot:s3:hash-1:lineage-1:serial:2"},
 	}
@@ -148,6 +149,7 @@ func TestProjectorQueueAckRecordsConfigStateDriftRuntimeTriggerFailureCounter(t 
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "state_snapshot:s3:hash-1"},
 		Generation: scope.ScopeGeneration{GenerationID: "gen-state-1"},
 	}
@@ -186,6 +188,7 @@ func TestProjectorQueueAckDoesNotRecordFailureCounterOnSuccessfulTrigger(t *test
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "state_snapshot:s3:hash-1"},
 		Generation: scope.ScopeGeneration{GenerationID: "gen-state-1"},
 	}
@@ -220,6 +223,7 @@ func TestProjectorQueueAckSkipsConfigStateDriftTriggerForNonStateSnapshotScope(t
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "repo:github.com/example/repo"},
 		Generation: scope.ScopeGeneration{GenerationID: "gen-001"},
 	}
@@ -264,6 +268,7 @@ func TestProjectorQueueAckRefusesConfigStateDriftTriggerWhenLeaseOwnerIsBootstra
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "state_snapshot:s3:hash-1"},
 		Generation: scope.ScopeGeneration{GenerationID: "gen-state-1"},
 	}
@@ -305,6 +310,7 @@ func TestProjectorQueueAckSkipsConfigStateDriftTriggerWhenNilTrigger(t *testing.
 	}
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "state_snapshot:s3:hash-1"},
 		Generation: scope.ScopeGeneration{GenerationID: "gen-state-1"},
 	}

@@ -107,7 +107,7 @@ func walCases() []walCase {
 		calls := make([]walCall, rows)
 		for i := range calls {
 			scopeID := fmt.Sprintf("scope-%d", i+1)
-			calls[i] = walCall{[]any{now, scopeID, scopeID + "-g1", "cost-worker", 3}}
+			calls[i] = walCall{[]any{now, scopeID, scopeID + "-g1", "cost-worker", 3, "projector_" + scopeID + "_g1"}}
 		}
 		return calls
 	}

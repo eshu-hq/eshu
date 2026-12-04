@@ -30,6 +30,7 @@ WHERE stage = 'projector'
   AND generation_id = $7
   AND lease_owner = $8
   AND attempt_count = $9
+  AND work_item_id = $10
   AND status IN ('claimed', 'running')
 `
 
@@ -55,5 +56,6 @@ WHERE stage = 'projector'
   AND generation_id = $7
   AND lease_owner = $8
   AND attempt_count = $9
+  AND work_item_id = $10
   AND status IN ('claimed', 'running')
 `

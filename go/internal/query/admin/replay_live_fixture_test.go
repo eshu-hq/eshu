@@ -19,11 +19,13 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/query/admin"
@@ -87,6 +89,22 @@ type replayProof struct {
 	keys atomic.Int64
 }
 
+// lockedAuditAppender serializes the audit double for one proof. The proof
+// mounts one admin handler and TestConcurrentReplaysMoveRowOnceLive drives it
+// from two goroutines at once, while testutil.FakeGovernanceAuditAppender
+// carries no lock by design, so an unguarded fake is a data race under -race.
+type lockedAuditAppender struct {
+	mu   sync.Mutex
+	fake testutil.FakeGovernanceAuditAppender
+}
+
+// Append records events in the wrapped fake under the lock.
+func (a *lockedAuditAppender) Append(ctx context.Context, events []governanceaudit.Event) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.fake.Append(ctx, events)
+}
+
 func openReplayProof(t *testing.T) *replayProof {
 	t.Helper()
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
@@ -108,7 +126,7 @@ func openReplayProof(t *testing.T) *replayProof {
 		recovery: pgstatus.NewRecoveryStore(pgstatus.SQLDB{DB: database}),
 		admin:    adminStore,
 		mux: testutil.MountAdminHandler(&admin.Handler{
-			Store: adminStore, Audit: &testutil.FakeGovernanceAuditAppender{},
+			Store: adminStore, Audit: &lockedAuditAppender{},
 		}),
 		scope: scope.IngestionScope{
 			ScopeID: replayProofScopeID, SourceSystem: "git", ScopeKind: scope.KindRepository,

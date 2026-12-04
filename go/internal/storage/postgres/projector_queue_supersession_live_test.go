@@ -82,6 +82,7 @@ INSERT INTO fact_work_items (
 			oldWork := projector.ScopeGenerationWork{
 				Scope:        scope.IngestionScope{ScopeID: "scope-proof"},
 				Generation:   scope.ScopeGeneration{GenerationID: "gen-old"},
+				WorkItemID:   "work-old",
 				AttemptCount: 1,
 			}
 			if tc.oldTerminalFailsFirst {
@@ -178,6 +179,7 @@ WHERE work_item_id = 'work-new'
 			newWork := projector.ScopeGenerationWork{
 				Scope:        scope.IngestionScope{ScopeID: "scope-proof"},
 				Generation:   scope.ScopeGeneration{GenerationID: "gen-new"},
+				WorkItemID:   "work-new",
 				AttemptCount: 1,
 			}
 			if tc.successorFails {

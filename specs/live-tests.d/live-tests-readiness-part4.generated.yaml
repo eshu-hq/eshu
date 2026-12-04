@@ -379,16 +379,6 @@ tests:
     class: postgres_ci
     reason: "#9299 physical-connection proof that writer role attestation runs before session hooks on every new connection"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/ingestion_backfill_generation_guard_lifecycle_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7978 disposable PostgreSQL 18 proof of the reconcile re-projection lifecycle (rulings a9-117, a9-120): a live lease is left alone with no request stamp, a dead-lettered re-projection keeps the active generation and its scope pointer, and a pending same-identity snapshot stores nothing while a failed one stores; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/ingestion_backfill_generation_guard_reproject_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7978 disposable PostgreSQL 18 proof that an unchanged reconcile stores no generation, fact, search, or content row and re-opens the active generation's projector work, with the scope-lock race and supersede fences; enrolled in the live-postgres-readiness runner; about 20 s locally, wall time is logged, not gated"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/ingestion_claim_fence_live_test.go
     tag: ~
     class: postgres_ci

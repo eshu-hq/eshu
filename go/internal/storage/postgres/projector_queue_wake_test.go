@@ -45,6 +45,7 @@ func TestProjectorQueueFailPostCommitWakeErrorKeepsDeadLetter(t *testing.T) {
 	queue.Instruments = instruments
 
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{GenerationID: "generation-456"},
 	}
@@ -143,6 +144,7 @@ func TestProjectorQueueHeartbeatSupersedeWakesParkedWaits(t *testing.T) {
 		return time.Date(2026, time.April, 12, 14, 30, 0, 0, time.UTC)
 	}
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{GenerationID: "generation-old"},
 	}
@@ -182,6 +184,7 @@ func TestProjectorQueueHeartbeatSupersedeWakeErrorKeepsSuperseded(t *testing.T) 
 	}
 	queue := NewProjectorQueue(database, "projector-1", 30*time.Second)
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{GenerationID: "generation-old"},
 	}
@@ -206,7 +209,8 @@ func TestProjectorQueueAckMaintenanceProbeRunsInTx(t *testing.T) {
 		return time.Date(2026, time.April, 12, 14, 30, 0, 0, time.UTC)
 	}
 	work := projector.ScopeGenerationWork{
-		Scope: scope.IngestionScope{ScopeID: "scope-123"},
+		WorkItemID: "work-under-test",
+		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{
 			GenerationID: "generation-456",
 		},

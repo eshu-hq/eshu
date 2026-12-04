@@ -34,6 +34,15 @@ recent shipped work grouped by feature area.
   closed-connection errors do. Only the log record changes: `failure_class`, the
   client text, and the API's 401 or 503 answer are as before.
 
+### Projector claim fence: refinalize roles need one more grant
+
+- **A host must grant `SELECT (attempt_count)` on `fact_work_items` to its
+  refinalize and recover_generations roles before moving to this change**
+  ([#11185](https://github.com/eshu-hq/eshu/issues/11185)). Projector claims
+  are now fenced on the work row and no writer lowers `attempt_count`, so both
+  grant lists add that `SELECT` and drop `UPDATE (attempt_count)`. The grant is
+  safe while old binaries still run.
+
 ### Admin mutation grants gain a function EXECUTE kind
 
 - **`ObjectFunction` and `PrivilegeExecute` let a manifest name the SQL

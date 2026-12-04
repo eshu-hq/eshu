@@ -65,6 +65,7 @@ func TestLSNFencedGenerationActivationPopulatesCommittedLSNLive(t *testing.T) {
 			if err := queue.Ack(f.ctx, projector.ScopeGenerationWork{
 				Scope:        scope.IngestionScope{ScopeID: tc.scopeID},
 				Generation:   scope.ScopeGeneration{ScopeID: tc.scopeID, GenerationID: tc.genID},
+				WorkItemID:   tc.workID,
 				AttemptCount: 1,
 			}, projectorruntime.Result{}); err != nil {
 				t.Fatalf("ProjectorQueue.Ack: %v", err)

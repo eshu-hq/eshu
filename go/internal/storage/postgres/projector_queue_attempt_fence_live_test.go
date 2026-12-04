@@ -72,6 +72,7 @@ INSERT INTO fact_work_items (
 			work := projector.ScopeGenerationWork{
 				Scope:        scope.IngestionScope{ScopeID: "scope-attempt"},
 				Generation:   scope.ScopeGeneration{GenerationID: "gen-old"},
+				WorkItemID:   "work-old",
 				AttemptCount: 1,
 			}
 			if err := operation.run(queue, ctx, work); !errors.Is(err, ErrProjectorClaimRejected) {

@@ -100,7 +100,7 @@ VALUES ($1, $2, $3, 'projector', 'source_local', 'claimed', 1, 'owner-9805', now
 			},
 			change: func(h *keyedHarness, _, scopeB string) {
 				h.exec(postgres.FailProjectorWorkSQLForTest, h.clock, "synthetic_failure", "9805 proof", "{}",
-					scopeB, scopeB+"/g1", "owner-9805", 1)
+					scopeB, scopeB+"/g1", "owner-9805", 1, "projector_"+scopeB+"_"+scopeB+"/g1")
 			},
 		},
 		{

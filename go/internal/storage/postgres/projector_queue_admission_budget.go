@@ -87,9 +87,10 @@ func isSourcePacedCause(err error) bool {
 // baseline to the row's AttemptCount and resets both refund counters, so the
 // first claim after a replay counts 1, as a new row's first claim does, while
 // AttemptCount keeps growing as the claim fence. A row never replayed has
-// baseline 0, which is the #10671 rule unchanged. There is no clamp: every
-// writer that lowers AttemptCount (reproject, refinalize) resets the baseline
-// and both refund counters to 0 in the same statement.
+// baseline 0, which is the #10671 rule unchanged. There is no clamp: no writer
+// lowers AttemptCount (#11185), and the reconcile re-open and refinalize
+// re-enqueue set the baseline to the kept count and both refund counters to 0
+// in the same statement, as a replay does.
 func projectionAttempts(work projector.ScopeGenerationWork) int {
 	return work.AttemptCount - work.AdmissionWaitAttempts - work.SourcePacedWaits - work.ReplayAttemptBaseline
 }

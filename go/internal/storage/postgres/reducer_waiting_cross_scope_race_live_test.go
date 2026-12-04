@@ -139,6 +139,7 @@ func TestCrossScopeProducerConcurrentWakeRaceLive(t *testing.T) {
 		work := projector.ScopeGenerationWork{
 			Scope:        scope.IngestionScope{ScopeID: producerScope, CollectorKind: scope.CollectorOCIRegistry},
 			Generation:   scope.ScopeGeneration{GenerationID: "p1"},
+			WorkItemID:   projectorWorkItemID(producerScope, "p1"),
 			AttemptCount: 1,
 		}
 		providerErrs <- queue.Ack(ctx, work, runtime.Result{})

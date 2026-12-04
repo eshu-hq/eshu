@@ -274,7 +274,11 @@ SELECT
     generation.status,
     generation.trigger_kind,
     COALESCE(generation.freshness_hint, ''),
-    COALESCE(scope.payload, '{}'::jsonb)
+    COALESCE(scope.payload, '{}'::jsonb),
+    -- The claimed row, the fence every later statement of this claim names
+    -- with its attempt (#11185). Last, after the projection
+    -- listScopeGenerationWorkQuery shares with scanProjectorWork.
+    claimed.work_item_id
 FROM claimed
 JOIN ingestion_scopes AS scope
   ON scope.scope_id = claimed.scope_id

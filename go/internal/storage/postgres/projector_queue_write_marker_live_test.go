@@ -39,7 +39,7 @@ func TestProjectorWriteMarkerHeartbeatOrderingLive(t *testing.T) {
 		defer func() { _ = markerTx.Rollback() }()
 		var marked string
 		if err := markerTx.QueryRowContext(ctx, markProjectionWriteStartedQuery,
-			"scope-hb", "gen-il", "proof-worker", 1, time.Now().UTC()).Scan(&marked); err != nil {
+			"scope-hb", "gen-il", "proof-worker", 1, time.Now().UTC(), "projector_scope-hb_gen-il").Scan(&marked); err != nil {
 			t.Fatalf("hold the marker uncommitted: %v", err)
 		}
 		queue := NewProjectorQueue(SQLDB{DB: heartbeatDB}, "proof-worker", time.Minute)
@@ -203,7 +203,7 @@ INSERT INTO fact_work_items (
 				t.Fatalf("begin gate probe: %v", err)
 			}
 			var gateRows int
-			if err := gateTx.QueryRowContext(ctx, derivedWriteGateProbeQuery(t), time.Now().UTC(), "scope-hb", "gen-il", "proof-worker", 1).Scan(&gateRows); err != nil {
+			if err := gateTx.QueryRowContext(ctx, derivedWriteGateProbeQuery(t), time.Now().UTC(), "scope-hb", "gen-il", "proof-worker", 1, "projector_scope-hb_gen-il").Scan(&gateRows); err != nil {
 				t.Fatalf("derived gate probe: %v", err)
 			}
 			_ = gateTx.Rollback()
@@ -217,7 +217,7 @@ INSERT INTO fact_work_items (
 			}
 			defer func() { _ = tx.Rollback() }()
 			rows, err := tx.QueryContext(ctx, supersedeRunningProjectorWorkQuery,
-				time.Now().UTC(), "scope-hb", "gen-il", "proof-worker", 1)
+				time.Now().UTC(), "scope-hb", "gen-il", "proof-worker", 1, "projector_scope-hb_gen-il")
 			if err != nil {
 				t.Fatalf("supersede: %v", err)
 			}

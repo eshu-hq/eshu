@@ -72,6 +72,7 @@ func fenceWork(generationID string) projector.ScopeGenerationWork {
 	return projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: fenceProofScope},
 		Generation:   scope.ScopeGeneration{GenerationID: generationID},
+		WorkItemID:   "projector_" + generationID,
 		AttemptCount: 1,
 	}
 }

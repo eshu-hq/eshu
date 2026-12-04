@@ -154,6 +154,7 @@ func TestContainerImageIdentityFirstGenerationServiceDispatchLive(t *testing.T) 
 			if err := projectorQueue.Ack(ctx, projector.ScopeGenerationWork{
 				Scope:        scope.IngestionScope{ScopeID: pendingScope},
 				Generation:   scope.ScopeGeneration{GenerationID: pendingGen, ScopeID: pendingScope},
+				WorkItemID:   projectorWorkItemID(pendingScope, pendingGen),
 				AttemptCount: 1,
 			}, projectorruntime.Result{}); err != nil {
 				t.Fatalf("projector Ack: %v", err)

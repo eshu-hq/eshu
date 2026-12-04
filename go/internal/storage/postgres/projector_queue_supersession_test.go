@@ -25,7 +25,8 @@ func TestProjectorQueueAckSupersedesObsoleteTerminalGenerations(t *testing.T) {
 	}
 
 	work := projector.ScopeGenerationWork{
-		Scope: scope.IngestionScope{ScopeID: "scope-123"},
+		WorkItemID: "work-under-test",
+		Scope:      scope.IngestionScope{ScopeID: "scope-123"},
 		Generation: scope.ScopeGeneration{
 			GenerationID: "generation-current",
 		},

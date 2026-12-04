@@ -245,7 +245,7 @@ func (q ProjectorQueue) recordClaimConflictRetry(ctx context.Context, class stri
 // Heartbeat renews one claimed projector work item so long-running projection
 // work keeps exclusive ownership until Ack or Fail completes.
 func (q ProjectorQueue) Heartbeat(ctx context.Context, work projector.ScopeGenerationWork) error {
-	if err := q.validate(); err != nil {
+	if err := q.validateClaim(work); err != nil {
 		return err
 	}
 
@@ -263,6 +263,7 @@ func (q ProjectorQueue) Heartbeat(ctx context.Context, work projector.ScopeGener
 		work.Generation.GenerationID,
 		q.LeaseOwner,
 		work.AttemptCount,
+		work.WorkItemID,
 	)
 	if err != nil {
 		return fmt.Errorf("heartbeat projector work: %w", err)
@@ -283,7 +284,7 @@ func (q ProjectorQueue) Fail(
 	work projector.ScopeGenerationWork,
 	cause error,
 ) error {
-	if err := q.validate(); err != nil {
+	if err := q.validateClaim(work); err != nil {
 		return err
 	}
 	if cause == nil {
@@ -325,6 +326,7 @@ func (q ProjectorQueue) Fail(
 			work.Generation.GenerationID,
 			q.LeaseOwner,
 			work.AttemptCount,
+			work.WorkItemID,
 		}
 		retryQuery := retryProjectorWorkQuery
 		switch kind {
@@ -378,6 +380,7 @@ func (q ProjectorQueue) Fail(
 		work.Generation.GenerationID,
 		q.LeaseOwner,
 		work.AttemptCount,
+		work.WorkItemID,
 	}
 
 	result, err := q.database.ExecContext(ctx, failProjectorWorkQuery, args...)

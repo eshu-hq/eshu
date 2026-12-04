@@ -44,6 +44,7 @@ VALUES ('projector_' || $1 || '_' || $2, $1, $2, 'projector', 'source_local', 'c
 	return projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: scopeID},
 		Generation:   scope.ScopeGeneration{ScopeID: scopeID, GenerationID: generationID},
+		WorkItemID:   "projector_" + scopeID + "_" + generationID,
 		AttemptCount: 1,
 	}
 }

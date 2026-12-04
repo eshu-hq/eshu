@@ -147,7 +147,7 @@ func TestSupersedeFoldsPriorFailureAck(t *testing.T) {
 			pfInsertWork(t, database, "old-"+scopeID, scopeID, scopeID+"-gen-old", "projector", tc.seed)
 			pfInsertWork(t, database, "new-"+scopeID, scopeID, scopeID+"-gen-new", "projector",
 				pfWithLease(pfSeed{attempts: 1}, "claimed", "claimer", time.Minute))
-			if err := queue.Ack(context.Background(), pfWork(scopeID, scopeID+"-gen-new", 1), runtime.Result{}); err != nil {
+			if err := queue.Ack(context.Background(), pfWork("new-"+scopeID, scopeID, scopeID+"-gen-new", 1), runtime.Result{}); err != nil {
 				t.Fatalf("Ack() error = %v", err)
 			}
 			pfAssertSuperseded(t, pfRead(t, database, "old-"+scopeID), tc.want(pfProjectorClass, pfProjectorMessage, map[string]any{
@@ -190,7 +190,7 @@ func TestSupersedeFoldsPriorFailureHeartbeat(t *testing.T) {
 			scopeID := "pf-hb-" + tc.name
 			pfSeedScope(t, database, scopeID, tc.oldStatus, tc.newState)
 			pfInsertWork(t, database, "old-"+scopeID, scopeID, scopeID+"-gen-old", "projector", tc.seed)
-			err := queue.Heartbeat(context.Background(), pfWork(scopeID, scopeID+"-gen-old", tc.seed.attempts))
+			err := queue.Heartbeat(context.Background(), pfWork("old-"+scopeID, scopeID, scopeID+"-gen-old", tc.seed.attempts))
 			if !errors.Is(err, failure.ErrWorkSuperseded) {
 				t.Fatalf("Heartbeat() error = %v, want ErrWorkSuperseded", err)
 			}
@@ -217,7 +217,7 @@ func TestSupersedeFoldsPriorFailureAckRefusal(t *testing.T) {
 			scopeID := "pf-refuse-" + tc.name
 			pfSeedScope(t, database, scopeID, "superseded", "active")
 			pfInsertWork(t, database, "old-"+scopeID, scopeID, scopeID+"-gen-old", "projector", tc.seed)
-			err := queue.Ack(context.Background(), pfWork(scopeID, scopeID+"-gen-old", tc.seed.attempts), runtime.Result{})
+			err := queue.Ack(context.Background(), pfWork("old-"+scopeID, scopeID, scopeID+"-gen-old", tc.seed.attempts), runtime.Result{})
 			if !errors.Is(err, failure.ErrWorkSuperseded) {
 				t.Fatalf("Ack() error = %v, want ErrWorkSuperseded", err)
 			}

@@ -164,13 +164,6 @@ TABLE = {
             "TestProjectorAckObsoleteSkipsFencedBusyScope",
             "TestProjectorAckMarkerCommitRace",
         ),
-        "go/internal/storage/postgres/projector_queue_admission_budget_live_test.go": (
-            "TestProjectorQueueAdmissionBudgetLiveCycle",
-            "TestProjectorQueueAdmissionFailAdmitsExactlyOnceUnderRace",
-            "TestProjectorQueueAdmissionRefinalizeCycleLive",
-            "TestProjectorQueueAdmissionBudgetExhaustionDeadLettersLive",
-            "TestProjectorQueueAdmissionMigration325AppliesLive",
-        ),
         "go/internal/storage/postgres/projector_queue_claim_full_guard_contention_live_test.go": (
             "TestProjectorClaimFullGuardContention",
         ),
@@ -221,9 +214,6 @@ TABLE = {
         "go/internal/storage/postgres/projector_queue_claim_marker_fence_live_test.go": (
             "TestMarkProjectionWriteStartedFenceSync",
             "TestMarkProjectionWriteStartedMissingFenceRefuses",
-        ),
-        "go/internal/storage/postgres/projector_queue_dead_letter_live_test.go": (
-            "TestProjectorDeadLetterGuardCellsLive",
         ),
         "go/internal/storage/postgres/projector_queue_duplicate_enqueue_proof_live_test.go": (
             "TestProjectorEnqueueCollapsesConcurrentDuplicateWorkItems",

@@ -67,6 +67,7 @@ func ackRefusalResults(activated, marked int64) []sql.Result {
 
 func ackRefusalWork() projector.ScopeGenerationWork {
 	return projector.ScopeGenerationWork{
+		WorkItemID:   "work-under-test",
 		Scope:        scope.IngestionScope{ScopeID: "scope-1"},
 		Generation:   scope.ScopeGeneration{GenerationID: "generation-old"},
 		AttemptCount: 2,

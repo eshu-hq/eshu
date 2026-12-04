@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -20,7 +21,9 @@ import (
 // generation metadata, and payload-derived scope metadata) into a
 // projector.ScopeGenerationWork. Split out of projector_queue.go to keep that
 // file under the repo's 500-line cap (see also projector_queue_config_state_drift_trigger_hook.go).
-func scanProjectorWork(rows db.Rows) (projector.ScopeGenerationWork, error) {
+// extra receives any columns after the shared projection: the claim statement
+// appends the claimed work_item_id, listScopeGenerationWorkQuery appends none.
+func scanProjectorWork(rows db.Rows, extra ...any) (projector.ScopeGenerationWork, error) {
 	var work projector.ScopeGenerationWork
 	var scopeKind string
 	var collectorKind string
@@ -28,7 +31,7 @@ func scanProjectorWork(rows db.Rows) (projector.ScopeGenerationWork, error) {
 	var triggerKind string
 	var rawPayload []byte
 
-	if err := rows.Scan(
+	if err := rows.Scan(append([]any{
 		&work.Scope.ScopeID,
 		&work.Scope.SourceSystem,
 		&scopeKind,
@@ -48,7 +51,7 @@ func scanProjectorWork(rows db.Rows) (projector.ScopeGenerationWork, error) {
 		&triggerKind,
 		&work.Generation.FreshnessHint,
 		&rawPayload,
-	); err != nil {
+	}, extra...)...); err != nil {
 		return projector.ScopeGenerationWork{}, err
 	}
 
@@ -62,6 +65,20 @@ func scanProjectorWork(rows db.Rows) (projector.ScopeGenerationWork, error) {
 	work.Scope.Metadata = projectorScopeMetadata(rawPayload)
 
 	return work, nil
+}
+
+// validateClaim is validate plus the claimed work row id. Every fence
+// statement matches on it (#11185): the lease owner is one literal per
+// process, so without the row id a stale holder of one row would match a
+// sibling row of the same scope generation claimed at the same attempt.
+func (q ProjectorQueue) validateClaim(work projector.ScopeGenerationWork) error {
+	if err := q.validate(); err != nil {
+		return err
+	}
+	if work.WorkItemID == "" {
+		return errors.New("projector queue claimed work item id is required")
+	}
+	return nil
 }
 
 func projectorWorkItemID(scopeID string, generationID string) string {
@@ -151,10 +168,12 @@ func (q ProjectorQueue) claimOnce(ctx context.Context) (projector.ScopeGeneratio
 		return projector.ScopeGenerationWork{}, false, nil
 	}
 
-	work, err := scanProjectorWork(rows)
+	var workItemID string
+	work, err := scanProjectorWork(rows, &workItemID)
 	if err != nil {
 		return projector.ScopeGenerationWork{}, false, fmt.Errorf("claim projector work: %w", err)
 	}
+	work.WorkItemID = workItemID
 	if err := rows.Err(); err != nil {
 		return projector.ScopeGenerationWork{}, false, fmt.Errorf("claim projector work: %w", err)
 	}
@@ -229,7 +248,7 @@ func (q ProjectorQueue) refuseSupersededAck(
 		return fmt.Errorf("ack projector work: roll back superseded generation: %w", err)
 	}
 	result, err := q.database.ExecContext(ctx, markProjectorAckSupersededQuery,
-		now, work.Scope.ScopeID, work.Generation.GenerationID, q.LeaseOwner, work.AttemptCount)
+		now, work.Scope.ScopeID, work.Generation.GenerationID, q.LeaseOwner, work.AttemptCount, work.WorkItemID)
 	if err != nil {
 		return fmt.Errorf("ack projector work: mark superseded: %w", err)
 	}
@@ -266,6 +285,7 @@ func (q ProjectorQueue) supersedeRunningWork(
 		work.Generation.GenerationID,
 		q.LeaseOwner,
 		work.AttemptCount,
+		work.WorkItemID,
 	)
 	if err != nil {
 		return fmt.Errorf("supersede running projector work: %w", err)
@@ -355,6 +375,7 @@ locked_work AS MATERIALIZED (
       AND work.generation_id = $3
       AND work.lease_owner = $4
       AND work.attempt_count = $5
+      AND work.work_item_id = $6
       AND work.status IN ('claimed', 'running')
     FOR NO KEY UPDATE OF work SKIP LOCKED
 ),
@@ -418,6 +439,7 @@ WHERE work.work_item_id = owned.work_item_id
   AND work.generation_id = $3
   AND work.lease_owner = $4
   AND work.attempt_count = $5
+  AND work.work_item_id = $6
   AND work.status IN ('claimed', 'running')
   AND current_generation.scope_id = work.scope_id
   AND current_generation.generation_id = work.generation_id

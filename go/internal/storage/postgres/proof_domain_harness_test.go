@@ -153,18 +153,18 @@ func (r *proofDomainReadTx) Rollback() error { return nil }
 func (database *proofDomainDB) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
 	switch {
 	case strings.Contains(query, "WHERE stage = 'projector'") && strings.Contains(query, "status = 'succeeded'"):
-		if len(args) != 5 {
-			return nil, fmt.Errorf("projector ack args = %d, want 5", len(args))
+		if len(args) != 6 {
+			return nil, fmt.Errorf("projector ack args = %d, want 6", len(args))
 		}
 		return database.updateWorkItemStatus("projector", args[1].(string), args[2].(string), args[3].(string), "succeeded")
 	case strings.Contains(query, "WITH owned_work AS") && strings.Contains(query, "status = 'dead_letter'"):
-		if len(args) != 8 {
-			return nil, fmt.Errorf("projector fail args = %d, want 8", len(args))
+		if len(args) != 9 {
+			return nil, fmt.Errorf("projector fail args = %d, want 9", len(args))
 		}
 		return database.updateWorkItemStatus("projector", args[4].(string), args[5].(string), args[6].(string), "dead_letter")
 	case strings.Contains(query, "WHERE stage = 'projector'") && strings.Contains(query, "status = 'retrying'"):
-		if len(args) != 9 {
-			return nil, fmt.Errorf("projector retry args = %d, want 9", len(args))
+		if len(args) != 10 {
+			return nil, fmt.Errorf("projector retry args = %d, want 10", len(args))
 		}
 		// #10671: the admission-twin retry UPDATE carries the
 		// admission_wait_attempts increment; model it so the harness
@@ -533,6 +533,8 @@ func (database *proofDomainDB) claimProjectorWork(
 			string(generationRow.TriggerKind),
 			generationRow.FreshnessHint,
 			mustMarshalProofMetadata(scopeRow.Metadata),
+			// claimed.work_item_id (#11185), the row the claim fences on.
+			item.workItemID,
 		}}), nil
 	}
 

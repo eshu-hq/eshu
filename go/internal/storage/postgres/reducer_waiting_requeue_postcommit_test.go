@@ -244,6 +244,7 @@ func TestWinnersWakeRequeueCounterFollowsDeferredCommit(t *testing.T) {
 func TestProjectorAckWakeRequeueCounterEmitsOnlyAfterCommit(t *testing.T) {
 	t.Parallel()
 	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-under-test",
 		Scope:      scope.IngestionScope{ScopeID: "scope-1"},
 		Generation: scope.ScopeGeneration{GenerationID: "gen-1"},
 	}

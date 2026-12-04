@@ -49,6 +49,10 @@ func MountRefinalize(mux *http.ServeMux, deps Deps) error {
 // phase and acceptance deletes, and the relationship generation retirement
 // behind its live-lease guard.
 //
+// The re-enqueue keeps attempt_count, the projector claim fence (#11185): its
+// DO UPDATE reads the existing count into replay_attempt_baseline, so the
+// role holds SELECT on attempt_count and no UPDATE on it.
+//
 // The three DELETE rows are table-level because PostgreSQL has no column
 // DELETE. The fact_work_items one also authorizes the fence: no column
 // privilege satisfies LOCK TABLE. No write trigger needs a row; the live
@@ -66,8 +70,8 @@ var refinalizeGrants = []Grant{
 	{
 		Kind: ObjectTable, Schema: "public", Table: "fact_work_items", Privilege: PrivilegeSelect,
 		Columns: []string{
-			"claim_until", "generation_id", "reopened_at", "scope_id", "stage", "status", "updated_at", "visible_at",
-			"work_item_id",
+			"attempt_count", "claim_until", "generation_id", "reopened_at", "scope_id", "stage", "status", "updated_at",
+			"visible_at", "work_item_id",
 		},
 	},
 	{
@@ -81,9 +85,9 @@ var refinalizeGrants = []Grant{
 	{
 		Kind: ObjectTable, Schema: "public", Table: "fact_work_items", Privilege: PrivilegeUpdate,
 		Columns: []string{
-			"admission_wait_attempts", "attempt_count", "claim_until", "failure_class", "failure_details",
-			"failure_message", "lease_owner", "reopened_at", "replay_attempt_baseline", "source_paced_waits", "status",
-			"updated_at", "visible_at",
+			"admission_wait_attempts", "claim_until", "failure_class", "failure_details", "failure_message",
+			"lease_owner", "reopened_at", "replay_attempt_baseline", "source_paced_waits", "status", "updated_at",
+			"visible_at",
 		},
 	},
 	{Kind: ObjectTable, Schema: "public", Table: "fact_work_items", Privilege: PrivilegeDelete},

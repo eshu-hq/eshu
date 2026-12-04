@@ -3,10 +3,6 @@
 
 package admin_test
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11182 PostgreSQL 18 full-bootstrap proof that the replay retry allowance keeps the attempt_count claim fence: a work value held from before a replay is rejected by Ack, Fail and Heartbeat after the replay and reclaim; concurrent replays of one row move it once; a replay never rewrites a claimed row; the replay event and work row record the baseline; refinalize resets it; isolated schema, wall time is logged, not gated
-//eshu:readiness:env ESHU_POSTGRES_DSN
-
 import (
 	"errors"
 	"sync"
@@ -208,10 +204,10 @@ func (p *replayProof) deadLetterAfterAdmissionWaits(t *testing.T) budgetRow {
 }
 
 // TestRefinalizeResetsReplayBaselineLive proves decision 5 of the #11182
-// ruling on the writer that lowers attempt_count through ON CONFLICT: a
-// replayed refinalize row that refinalize re-enqueues again starts at
-// attempt 0 with baseline 0 and gets exactly three projection retries, not
-// more.
+// ruling on the refinalize re-enqueue: a replayed refinalize row that
+// refinalize re-enqueues again keeps its attempt_count (the claim fence,
+// #11185), moves its baseline up to that count, and gets exactly three
+// projection retries, not more.
 //
 // Skipped unless ESHU_POSTGRES_DSN names a disposable Postgres.
 func TestRefinalizeResetsReplayBaselineLive(t *testing.T) {
@@ -260,8 +256,8 @@ WHERE work_item_id = $1`, rebuildID); err != nil {
 	}
 	failRebuild()
 	refinalize()
-	if row := readRebuild(); row.status != "pending" || row.attempts != 0 || row.baseline != 0 || row.admissionWaits != 0 {
-		t.Fatalf("re-refinalized row = %+v, want pending with attempt, baseline and waits all 0", row)
+	if row := readRebuild(); row.status != "pending" || row.attempts != 4 || row.baseline != 4 || row.admissionWaits != 0 {
+		t.Fatalf("re-refinalized row = %+v, want pending, attempt 4 kept, baseline 4, no waits", row)
 	}
 	for n := 1; n <= 3; n++ {
 		row := failRebuild()

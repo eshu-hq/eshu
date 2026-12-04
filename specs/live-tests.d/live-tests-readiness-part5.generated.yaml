@@ -249,11 +249,6 @@ tests:
     class: postgres_ci
     reason: "#7820 Ack lock-time marker proof (deterministic marker-commit-after-Ack-snapshot spare, in-flight skip without waiting, 300-trial commit race with zero marked retirements), untagged and gated by the ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN env Skip; Postgres only; about 8s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/projector_queue_admission_budget_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10671 disposable PostgreSQL proof that an admission-timeout failure retries against the dedicated admission budget (attempt_count stays a monotonic fence, the admission counter increments exactly once per admission Fail including under a concurrent double-Fail race with the loser claim-rejected, a stale owner is rejected without touching the row), that exhausting the admission budget dead-letters with the admission_timeout class on the Nth wait, that generic retryable failures still spend the refunded projection budget to a retry_exhausted dead-letter, and that migration 325 applies cleanly with a NOT NULL DEFAULT 0 counter; isolated schema per test"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/projector_queue_claim_full_guard_contention_live_test.go
     tag: ~
     class: postgres_ci
@@ -303,11 +298,6 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#7819 marker fence-sync proof (a held fence row defers the marker without waiting, the re-run marks and bumps the fence by exactly one, a refused marker bumps nothing), untagged and gated by the ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN env Skip; Postgres only; about 0.2s locally; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/projector_queue_dead_letter_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7978 disposable PostgreSQL 18 proof of the projector dead-letter guard (rulings a9-130, a9-130.1): only an unacknowledged reconcile re-open on the canonical projector row keeps an active generation and its scope pointer; a stamp-free, acknowledged, never-activated, or refinalize dead letter fails the generation and clears the pointer; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/projector_queue_duplicate_enqueue_proof_live_test.go
     tag: ~

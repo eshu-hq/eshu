@@ -251,11 +251,13 @@ func pfAssertSuperseded(t *testing.T, r pfRow, want pfWant, seed pfSeed) {
 	}
 }
 
-// pfWork builds the projector work item a queue call takes for generationID.
-func pfWork(scopeID, generationID string, attempts int) projector.ScopeGenerationWork {
+// pfWork builds the projector work item a queue call takes for the row
+// workItemID of generationID.
+func pfWork(workItemID, scopeID, generationID string, attempts int) projector.ScopeGenerationWork {
 	return projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: scopeID},
 		Generation:   scope.ScopeGeneration{GenerationID: generationID, ScopeID: scopeID},
+		WorkItemID:   workItemID,
 		AttemptCount: attempts,
 	}
 }

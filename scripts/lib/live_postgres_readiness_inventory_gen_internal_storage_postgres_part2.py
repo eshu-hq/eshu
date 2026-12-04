@@ -182,25 +182,6 @@ TABLE = {
         "go/internal/storage/postgres/identity_page_plan_live_test.go": (
             "TestIdentityPageQueryPlanRidesOrderedIndexLive",
         ),
-        "go/internal/storage/postgres/ingestion_backfill_generation_guard_lifecycle_live_test.go": (
-            "TestReconcileReopenSkipsLiveLeaseWithoutStampLive",
-            "TestReconcileReprojectionDeadLetterKeepsActiveGenerationLive",
-            "TestPendingSameIdentitySkipsAndFailedStoresLive",
-            "TestReconcileReopenResetsAttemptsSoRetryRetriesLive",
-            "TestReconcileReopenResetsReplayBaselineLive",
-            "TestReconcileReopenOfDeadLetterIsBoundedLive",
-            "TestStaleReconcileSkipsPendingSameIdentityLive",
-            "TestReindexStoresUnchangedIdentityLive",
-            "TestStaleFullActivationReadsFreshLive",
-            "TestReconcileReopenWorkRowShapesLive",
-            "TestPendingWithoutLiveWorkStoresLive",
-        ),
-        "go/internal/storage/postgres/ingestion_backfill_generation_guard_reproject_live_test.go": (
-            "TestUnchangedReconcileStoresNothingLive",
-            "TestReconcileIdentityChangesStillStoreLive",
-            "TestReconcileReopenLosesLockRaceToNewerActivationLive",
-            "TestReconcileReprojectionSupersededBeforeClaimIsNoopLive",
-        ),
         "go/internal/storage/postgres/ingestion_claim_fence_live_test.go": (
             "TestClaimPlaneFenceRefusesReclaimedStaleWriterLive",
             "TestClaimPlaneFenceDeadlineRollsBackLive",

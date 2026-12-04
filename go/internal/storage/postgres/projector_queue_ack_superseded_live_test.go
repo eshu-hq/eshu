@@ -55,6 +55,7 @@ INSERT INTO fact_work_items (
 	work := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: "scope-7130"},
 		Generation:   scope.ScopeGeneration{GenerationID: "gen-old"},
+		WorkItemID:   "refinalize_scope-7130_gen-old",
 		AttemptCount: 2,
 	}
 	err := queue.Ack(context.Background(), work, runtime.Result{})
@@ -136,6 +137,7 @@ WHERE generation_id = 'gen-claimed' AND status IN ('pending', 'failed')`); err !
 	work := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: "scope-race"},
 		Generation:   scope.ScopeGeneration{GenerationID: "gen-claimed"},
+		WorkItemID:   "projector_scope-race_gen-claimed",
 		AttemptCount: 1,
 	}
 	ackErr := make(chan error, 1)
@@ -263,6 +265,7 @@ INSERT INTO fact_work_items (
 			work := projector.ScopeGenerationWork{
 				Scope:        scope.IngestionScope{ScopeID: "scope-f2"},
 				Generation:   scope.ScopeGeneration{GenerationID: "gen-old"},
+				WorkItemID:   "refinalize_scope-f2_gen-old",
 				AttemptCount: 2,
 			}
 

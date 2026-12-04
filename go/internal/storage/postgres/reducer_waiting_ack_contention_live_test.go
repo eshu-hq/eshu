@@ -167,6 +167,7 @@ func runAckParkContentionRound(t *testing.T, ctx context.Context, scopeID string
 				ScopeID: scopeID, CollectorKind: scope.CollectorKind(ackParkRaceCollectorKind),
 			},
 			Generation:   scope.ScopeGeneration{GenerationID: f.genID},
+			WorkItemID:   projectorWorkItemID(scopeID, f.genID),
 			AttemptCount: 1,
 		}, runtime.Result{})
 	}()

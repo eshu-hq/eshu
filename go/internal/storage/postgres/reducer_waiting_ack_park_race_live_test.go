@@ -92,6 +92,7 @@ func (f *ackParkRaceFixture) ack(ctx context.Context, ackDB *sql.DB, instruments
 			CollectorKind: scope.CollectorKind(ackParkRaceCollectorKind),
 		},
 		Generation:   scope.ScopeGeneration{GenerationID: f.genID},
+		WorkItemID:   projectorWorkItemID(f.scopeID, f.genID),
 		AttemptCount: 1,
 	}
 	return queue.Ack(ctx, work, runtime.Result{})

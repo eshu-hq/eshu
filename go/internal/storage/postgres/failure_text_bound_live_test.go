@@ -43,7 +43,7 @@ func TestFailBoundsWideDetailsAndSupersedeFoldCopiesTheStoredString(t *testing.T
 
 	original := strings.Repeat("wide-", 2000) // 10,000 bytes
 	queue := NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
-	if err := queue.Fail(context.Background(), pfWork(scopeID, oldGeneration, 1), wideFailure{details: original}); err != nil {
+	if err := queue.Fail(context.Background(), pfWork(oldWorkID, scopeID, oldGeneration, 1), wideFailure{details: original}); err != nil {
 		t.Fatalf("Fail() error = %v", err)
 	}
 
