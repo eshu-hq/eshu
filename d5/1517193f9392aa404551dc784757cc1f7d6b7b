@@ -1,0 +1,89 @@
+apps/console/src/App.tsx
+  s_5717a5ad6e40bf::t_b8a0c186ffa478 165,177,180,340
+apps/console/src/api/exposureIngress.test.ts
+  s_5717a5ad6e40bf::t_46c89346d1e19a 5
+apps/console/src/api/exposureIngressTestFixtures.ts
+  s_5717a5ad6e40bf::t_c91156bd765d58 1-40
+apps/console/src/components/ServiceDrawer.tsx
+  s_5717a5ad6e40bf::t_a832d7f71a87ef 207,213
+apps/console/src/components/useConfirm.test.tsx
+  s_5717a5ad6e40bf::t_6f02bd1b21f8d5 41-44
+apps/console/src/hooks/README.md
+  s_5717a5ad6e40bf::t_846ab33c334aeb 1-29
+apps/console/src/hooks/useAbortableEffect.test.ts
+  s_5717a5ad6e40bf::t_614d8d946e0013 1-37
+apps/console/src/hooks/useAbortableEffect.ts
+  s_5717a5ad6e40bf::t_1e14881817d950 1-27
+apps/console/src/hooks/useScheduled.test.ts
+  s_5717a5ad6e40bf::t_6279f335b84fb6 1-81
+apps/console/src/hooks/useScheduled.ts
+  s_5717a5ad6e40bf::t_9cf5473b43e677 1-64
+apps/console/src/pages/CapabilityMatrixPage.tsx
+  s_5717a5ad6e40bf::t_3301c6454f5b15 8,15,44-61,63
+apps/console/src/pages/ChangedSincePage.repository.test.tsx
+  s_5717a5ad6e40bf::t_65b69207a82e07 366
+apps/console/src/pages/ChangedSincePage.test.tsx
+  s_5717a5ad6e40bf::t_d5034ed12f873a 31
+apps/console/src/pages/CloudInventoryPanel.tsx
+  s_5717a5ad6e40bf::t_1c23e4ccb165f0 59
+apps/console/src/pages/CloudPage.tsx
+  s_5717a5ad6e40bf::t_a3a04d180d2370 125
+apps/console/src/pages/CodeGraphSelectionNavigationRace.test.tsx
+  s_5717a5ad6e40bf::t_06fc817c2ba34f 186,189
+apps/console/src/pages/ContentSearchPage.test.tsx
+  s_5717a5ad6e40bf::t_2d40290e0a8dc3 31
+apps/console/src/pages/ExplorerPage.tsx
+  s_5717a5ad6e40bf::t_70e5df2bf3df84 301-303
+apps/console/src/pages/ExposurePathPage.test.tsx
+  s_5717a5ad6e40bf::t_ccbcba00419f44 387
+apps/console/src/pages/ExposurePathPageHistory.test.tsx
+  s_5717a5ad6e40bf::t_3bbb087421fe2b 102,122,145
+apps/console/src/pages/ExposurePathPageIngress.test.tsx
+  s_5717a5ad6e40bf::t_37c29ad90ea419 7,10
+apps/console/src/pages/HomePage.tsx
+  s_5717a5ad6e40bf::t_bcdf00a98902f2 50
+apps/console/src/pages/IncidentContextPage.tsx
+  s_5717a5ad6e40bf::t_f7e60c187c770f 100
+apps/console/src/pages/NodesPage.tsx
+  s_5717a5ad6e40bf::t_ae710e1f46991f 94
+apps/console/src/pages/RelationshipsPage.tsx
+  s_5717a5ad6e40bf::t_9d5101d43d5710 103-106
+apps/console/src/pages/RepoSourcePage.tsx
+  s_5717a5ad6e40bf::t_0a374f3e4a9ecf 140,148
+apps/console/src/pages/SemanticSearchPage.test.tsx
+  s_5717a5ad6e40bf::t_1d0d527698784c 397
+apps/console/src/pages/ServiceEvidenceGraphPage.test.tsx
+  s_5717a5ad6e40bf::t_9a50eccdeccec0 107
+apps/console/src/pages/ServiceEvidenceGraphPage.tsx
+  s_5717a5ad6e40bf::t_36f5e844279477 85,114,152
+apps/console/src/pages/ServiceReportPage.test.tsx
+  s_5717a5ad6e40bf::t_da68563aef47db 199
+apps/console/src/pages/ServiceReportPage.tsx
+  s_5717a5ad6e40bf::t_1d8c745890d7f4 74,102,140
+apps/console/src/pages/SetupPage.tsx
+  s_5717a5ad6e40bf::t_2d1f388932d2c0 254
+apps/console/src/pages/SurfaceInventoryPage.tsx
+  s_5717a5ad6e40bf::t_b7d71b9b885939 72
+apps/console/src/pages/admin/CopyField.tsx
+  s_5717a5ad6e40bf::t_1e21b1b1ac1ff3 11-12,23,29
+apps/console/src/pages/home/KnowledgeHomePage.tsx
+  s_5717a5ad6e40bf::t_bc3d730f292be3 80
+apps/console/src/pages/iacPageTestSupport.tsx
+  s_5717a5ad6e40bf::t_5c01f8b44297a0 90,95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d51517193f9392aa404551dc784757cc1f7d6b7b",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
