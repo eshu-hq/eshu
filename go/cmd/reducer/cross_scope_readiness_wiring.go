@@ -8,18 +8,16 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/iamcantargets"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait"
 )
 
-// iamCanPerformCrossScopeTargetsFor wires the #6785 CAN_PERFORM cross-scope
-// target store: candidate-scope readiness from Postgres, and exact-ARN fact
-// reads pinned to each sibling scope's active generation through the shared
-// fact store.
-func iamCanPerformCrossScopeTargetsFor(database db.Queryer, factStore *postgres.FactStore) iamcan.CrossScopeTargetLoader {
-	return iamcantargets.Store{DB: database, Facts: factStore}
+// iamCanPerformCrossScopeTargetsFor wires the #6785 / #12027 CAN_PERFORM
+// cross-scope target store: candidate-scope readiness and batched exact-ARN
+// fact reads pinned to each sibling scope's active generation directly over DB.
+func iamCanPerformCrossScopeTargetsFor(database db.Queryer) iamcan.CrossScopeTargetLoader {
+	return iamcantargets.Store{DB: database}
 }
 
 // workloadInstanceExistenceFor wires the #6785 USES readiness gate's

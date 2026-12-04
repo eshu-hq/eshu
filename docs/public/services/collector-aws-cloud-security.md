@@ -32,6 +32,28 @@ supported scanner from [AWS Collector Scanner Coverage](collector-aws-cloud-scan
 `max_concurrent_claims=0` or unset means one active claim per account; positive
 values raise the collector-side per-account limit.
 
+### Activation `host.scope.id` Grammar And Service Slices
+
+Each active claiming AWS activation declares a `host.scope.id` matching one of
+two forms:
+
+- single-activation regional scope: `aws:<12-digit-account>:<region>`
+- service-sliced activation scope: `aws:<12-digit-account>:<region>:<slice>`,
+  where `<slice>` matches `[a-z0-9-]+`
+
+The workflow coordinator validates these scope IDs fail-closed at startup:
+
+- Any `aws:`-prefixed `host.scope.id` that does not match the 3-part regional
+  or 4-part service-slice grammar (wrong segment count, non-12-digit account
+  ID, or invalid region/slice characters) fails startup.
+- Any duplicate `host.scope.id` shared by two active claiming activations fails
+  startup so sibling activations cannot supersede each other's generations.
+- When splitting one account and region across multiple sibling AWS
+  activations, assign each activation a distinct 4-part
+  `aws:<12-digit-account>:<region>:<slice>` scope ID and disjoint
+  `allowed_services` lists so each slice owns an isolated generation lifecycle
+  without overwriting sibling facts.
+
 ## Credential Modes
 
 | Mode | Required | Rejected |

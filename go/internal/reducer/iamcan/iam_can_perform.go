@@ -122,6 +122,20 @@ func ExtractIAMCanPerformEdges(
 	return extractIAMCanPerformEdges(resourceEnvelopes, nil, permissionEnvelopes, flattenResourcePolicyEnvelopeSets(resourcePolicyEnvelopeSets))
 }
 
+// buildIAMCanPerformLocalIndex builds the local aws_resource join index once
+// per evaluation, returning an empty index with zero decodes when the scope has
+// no permission or resource-policy envelopes to evaluate (#12027).
+func buildIAMCanPerformLocalIndex(
+	resourceEnvelopes []facts.Envelope,
+	permissionEnvelopes []facts.Envelope,
+	resourcePolicyEnvelopes []facts.Envelope,
+) (cloudjoin.CloudResourceJoinIndex, []factdecode.QuarantinedFact, error) {
+	if len(permissionEnvelopes) == 0 && len(resourcePolicyEnvelopes) == 0 {
+		return cloudjoin.CloudResourceJoinIndex{}, nil, nil
+	}
+	return cloudjoin.BuildCloudResourceJoinIndex(resourceEnvelopes)
+}
+
 // extractIAMCanPerformEdges is ExtractIAMCanPerformEdges plus the cross-scope
 // target facts (#6785). crossScopeResources come from sibling service scopes of
 // the same account and are indexed separately: they satisfy exact-ARN target
@@ -135,14 +149,29 @@ func extractIAMCanPerformEdges(
 	permissionEnvelopes []facts.Envelope,
 	resourcePolicyEnvelopes []facts.Envelope,
 ) (IAMCanPerformResult, error) {
-	result := IAMCanPerformResult{EdgesByMode: make(map[string]int)}
 	if len(permissionEnvelopes) == 0 && len(resourcePolicyEnvelopes) == 0 {
-		return result, nil
+		return IAMCanPerformResult{EdgesByMode: make(map[string]int)}, nil
 	}
-
 	index, resourceQuarantined, err := cloudjoin.BuildCloudResourceJoinIndex(resourceEnvelopes)
 	if err != nil {
 		return IAMCanPerformResult{EdgesByMode: make(map[string]int)}, err
+	}
+	return extractIAMCanPerformEdgesWithIndex(index, resourceQuarantined, crossScopeResources, permissionEnvelopes, resourcePolicyEnvelopes)
+}
+
+// extractIAMCanPerformEdgesWithIndex runs extraction against a pre-built local
+// CloudResourceJoinIndex so Handle decodes local aws_resource envelopes once
+// and shares index.ByARN with cross-scope local-ARN exclusion (#12027).
+func extractIAMCanPerformEdgesWithIndex(
+	index cloudjoin.CloudResourceJoinIndex,
+	resourceQuarantined []factdecode.QuarantinedFact,
+	crossScopeResources []facts.Envelope,
+	permissionEnvelopes []facts.Envelope,
+	resourcePolicyEnvelopes []facts.Envelope,
+) (IAMCanPerformResult, error) {
+	result := IAMCanPerformResult{EdgesByMode: make(map[string]int)}
+	if len(permissionEnvelopes) == 0 && len(resourcePolicyEnvelopes) == 0 {
+		return result, nil
 	}
 	result.Quarantined = append(result.Quarantined, resourceQuarantined...)
 	targets := iamCanPerformTargetIndex{local: index}

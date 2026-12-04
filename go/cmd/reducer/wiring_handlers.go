@@ -409,13 +409,12 @@ func buildReducerCodeEvidenceHandlers(
 // (cross_scope_readiness_wiring.go).
 func buildReducerCrossScopeHandlers(
 	database db.ExecQueryer,
-	factStore *postgres.FactStore,
 	graphReader querycontract.GraphQuery,
 	logger *slog.Logger,
 ) reducer.CrossScopeHandlers {
 	return reducer.CrossScopeHandlers{
 		CrossScopeProducerReadiness:    completionstore.CrossScopeProducerReadinessStore{DB: database},
-		IAMCanPerformCrossScopeTargets: iamCanPerformCrossScopeTargetsFor(database, factStore),
+		IAMCanPerformCrossScopeTargets: iamCanPerformCrossScopeTargetsFor(database),
 		WorkloadInstanceExistence:      workloadInstanceExistenceFor(graphReader),
 		ReadinessWaits:                 readinessWaitsFor(database),
 		CrossScopeReadinessLogger:      logger,

@@ -26,20 +26,40 @@ import (
 // aws_resource_materialization committed CloudResource nodes for it, and
 // whether any generation is still 'pending'.
 //
+// account_scopes AS MATERIALIZED narrows ingestion_scopes via
+// ingestion_scopes_source_idx (source_system = 'aws') and byte-wise
+// starts_with prefix filtering before split_part shape checks run on the
+// account's scopes only (zero regex ~, zero collation-dependent range bounds).
+//
 // Measured before landing (#12027, PostgreSQL 18.7, real 440-migration schema,
-// force_generic_plan, 25 100 seeded scopes across 50 accounts x 17 regions x 6
-// scopes + 20 000 git, 75 300 seeded generations): regional 7.433 ms (5 matched
-// scopes), account-wide S3 8.656 ms (101 matched scopes). The per-candidate
-// probes use index scans on scope_generations_scope_generation_idx,
-// graph_projection_phase_state_pkey, and scope_generations_scope_idx.
+// force_generic_plan, 25 102 scopes across 50 accounts x 17 regions x 6
+// scopes + 20 000 git + 2 bootstrap, 75 302 generations): regional 0.801 ms
+// (5 matched scopes vs 1.631 ms legacy), account-wide S3 1.176 ms (101 matched
+// scopes vs 1.495 ms legacy). Uses ingestion_scopes_source_idx (Bitmap Index
+// Scan), scope_generations_scope_generation_idx (Index Scan),
+// graph_projection_phase_state_pkey (Index Only Scan), and
+// scope_generations_scope_idx (Index Only Scan).
 const candidateScopesQuery = `
-WITH candidates AS MATERIALIZED (
+WITH account_scopes AS MATERIALIZED (
     SELECT scope.scope_id, scope.active_generation_id
     FROM ingestion_scopes AS scope
-    WHERE scope.scope_id LIKE 'aws:' || $1 || ':%'
-      AND split_part(scope.scope_id, ':', 2) = $1
+    WHERE scope.source_system = 'aws'
+      AND $1 <> ''
+      AND position(':' IN $1) = 0
+      AND starts_with(scope.scope_id, 'aws:' || $1 || ':')
       AND scope.scope_id <> $4
-      AND scope.scope_id ~ '^aws:[^:]+:[^:]+(:[^:]+)?$'
+),
+candidates AS MATERIALIZED (
+    SELECT scope.scope_id, scope.active_generation_id
+    FROM account_scopes AS scope
+    WHERE split_part(scope.scope_id, ':', 3) <> ''
+      AND (
+          scope.scope_id = 'aws:' || $1 || ':' || split_part(scope.scope_id, ':', 3)
+          OR (
+              split_part(scope.scope_id, ':', 4) <> ''
+              AND scope.scope_id = 'aws:' || $1 || ':' || split_part(scope.scope_id, ':', 3) || ':' || split_part(scope.scope_id, ':', 4)
+          )
+      )
       AND ($3::boolean OR split_part(scope.scope_id, ':', 3) = ANY($2::text[]))
 )
 SELECT candidate.scope_id,
@@ -73,9 +93,9 @@ ORDER BY candidate.scope_id
 //
 // Measured before landing (PostgreSQL 18.7, real 440-migration schema,
 // force_generic_plan, 40 800 aws_resource facts): regional 5 scopes / 3 ARNs =
-// 0.092 ms (1 round trip vs 5 per-scope queries totaling 0.119 ms); account-wide
-// S3 101 scopes / 17 ARNs = 0.766 ms (1 round trip vs 101 per-scope queries
-// totaling 2.414 ms). Uses Nested Loop -> Index Scan on
+// 0.054 ms (1 round trip vs 5 per-scope queries totaling 0.057 ms); account-wide
+// S3 101 scopes / 17 ARNs = 0.462 ms (1 round trip vs 101 per-scope queries
+// totaling 1.114 ms). Uses Nested Loop -> Index Scan on
 // fact_records_scope_generation_keyset_idx.
 const batchedTargetFactsQuery = `
 WITH active_scopes AS MATERIALIZED (
@@ -109,28 +129,13 @@ WHERE fact.is_tombstone = FALSE
 ORDER BY fact.scope_id ASC, fact.observed_at ASC, fact.fact_id ASC
 `
 
-// FactLister is kept for backwards compatibility with callers wiring a fact
-// store beside DB; Store now executes batchedTargetFactsQuery directly over DB
-// in one round trip across all active candidate scopes (#12027).
-type FactLister interface {
-	ListFactsByKindAndPayloadValue(
-		ctx context.Context,
-		scopeID string,
-		generationID string,
-		factKind string,
-		payloadKey string,
-		payloadValues []string,
-	) ([]facts.Envelope, error)
-}
-
 // Store implements iamcan.CrossScopeTargetLoader over Postgres. It samples
 // candidate-scope readiness first, then reads only the requested exact ARNs
 // across all active candidate scopes pinned to the generation IDs that sample
 // saw, so a generation that activates mid-call is never judged against the
 // committed flag of a different generation.
 type Store struct {
-	DB    db.Queryer
-	Facts FactLister
+	DB db.Queryer
 }
 
 // LoadCrossScopeTargets answers one bounded cross-scope request. Reads are

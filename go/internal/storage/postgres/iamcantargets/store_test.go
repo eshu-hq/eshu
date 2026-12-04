@@ -9,12 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -244,6 +246,166 @@ func TestStoreEmptyRequestIsFree(t *testing.T) {
 	if _, err := store.LoadCrossScopeTargets(context.Background(), iamcan.CrossScopeTargetRequest{AccountID: "123456789012"}); err != nil {
 		t.Fatalf("LoadCrossScopeTargets() error = %v", err)
 	}
+}
+
+// TestBatchedTargetFactsQuerySelectOrderMatchesScanFactEnvelope is a hermetic
+// column-order guard: it parses the outer SELECT projection list of
+// batchedTargetFactsQuery and asserts exact positional alignment with the 16
+// columns backfill.ScanFactEnvelope scans, plus verifies distinct sentinel
+// values map to the expected Envelope fields without a database. Swapping any
+// two SELECT columns fails this test immediately.
+func TestBatchedTargetFactsQuerySelectOrderMatchesScanFactEnvelope(t *testing.T) {
+	t.Parallel()
+
+	wantColumns := []string{
+		"fact_id",
+		"scope_id",
+		"generation_id",
+		"fact_kind",
+		"stable_fact_key",
+		"schema_version",
+		"collector_kind",
+		"fencing_token",
+		"source_confidence",
+		"source_system",
+		"source_fact_key",
+		"source_uri",
+		"source_record_id",
+		"observed_at",
+		"is_tombstone",
+		"payload",
+	}
+
+	gotColumns := parseOuterSelectColumns(t, batchedTargetFactsQuery)
+	if !slices.Equal(gotColumns, wantColumns) {
+		t.Fatalf("batchedTargetFactsQuery SELECT column order = %v, want %v (must match backfill.ScanFactEnvelope)", gotColumns, wantColumns)
+	}
+
+	// Also prove ScanFactEnvelope maps each positional slot to the expected
+	// Envelope field using distinct sentinel values.
+	observed := time.Date(2026, time.December, 4, 1, 2, 3, 0, time.UTC)
+	rows := &fakeRows{rows: [][]any{{
+		"col-fact-id",
+		"col-scope-id",
+		"col-generation-id",
+		"col-fact-kind",
+		"col-stable-fact-key",
+		"col-schema-version",
+		"col-collector-kind",
+		int64(42),
+		"col-source-confidence",
+		"col-source-system",
+		"col-source-fact-key",
+		"col-source-uri",
+		"col-source-record-id",
+		observed,
+		false,
+		[]byte(`{"arn":"arn:aws:s3:::sentinel"}`),
+	}}}
+	if !rows.Next() {
+		t.Fatal("expected sentinel row")
+	}
+	env, err := backfill.ScanFactEnvelope(rows)
+	if err != nil {
+		t.Fatalf("backfill.ScanFactEnvelope() error = %v", err)
+	}
+	if env.FactID != "col-fact-id" ||
+		env.ScopeID != "col-scope-id" ||
+		env.GenerationID != "col-generation-id" ||
+		env.FactKind != "col-fact-kind" ||
+		env.StableFactKey != "col-stable-fact-key" ||
+		env.SchemaVersion != "col-schema-version" ||
+		env.CollectorKind != "col-collector-kind" ||
+		env.FencingToken != 42 ||
+		env.SourceConfidence != "col-source-confidence" ||
+		env.SourceRef.SourceSystem != "col-source-system" ||
+		env.SourceRef.FactKey != "col-source-fact-key" ||
+		env.SourceRef.SourceURI != "col-source-uri" ||
+		env.SourceRef.SourceRecordID != "col-source-record-id" ||
+		!env.ObservedAt.Equal(observed) ||
+		env.IsTombstone ||
+		env.Payload["arn"] != "arn:aws:s3:::sentinel" {
+		t.Fatalf("ScanFactEnvelope() field mismatch: %+v", env)
+	}
+}
+
+// TestCandidateScopesQueryShapeGuard pins the indexed, regex-free query shape
+// proven by EXPLAIN (ANALYZE, BUFFERS) (#12027).
+func TestCandidateScopesQueryShapeGuard(t *testing.T) {
+	t.Parallel()
+
+	for _, needle := range []string{
+		"WITH account_scopes AS MATERIALIZED",
+		"scope.source_system = 'aws'",
+		"starts_with(scope.scope_id",
+		"candidates AS MATERIALIZED",
+	} {
+		if !strings.Contains(candidateScopesQuery, needle) {
+			t.Fatalf("candidateScopesQuery missing %q", needle)
+		}
+	}
+	if strings.Contains(candidateScopesQuery, " ~ ") {
+		t.Fatal("candidateScopesQuery must not use per-row regex ~")
+	}
+}
+
+// parseOuterSelectColumns extracts normalized column names from the final outer
+// SELECT ... FROM projection list of a SQL query (stripping table aliases and
+// unwrapping COALESCE(alias.col, ”)).
+func parseOuterSelectColumns(t *testing.T, query string) []string {
+	t.Helper()
+	// Skip leading CTE block(s) by finding the last top-level SELECT before FROM active_scopes.
+	fromIdx := strings.Index(query, "\nFROM active_scopes")
+	if fromIdx < 0 {
+		t.Fatalf("outer FROM clause not found in query:\n%s", query)
+	}
+	selectIdx := strings.LastIndex(query[:fromIdx], "SELECT")
+	if selectIdx < 0 {
+		t.Fatalf("outer SELECT clause not found before FROM in query:\n%s", query)
+	}
+	projection := strings.TrimSpace(query[selectIdx+len("SELECT") : fromIdx])
+	rawItems := splitTopLevelCSV(projection)
+	columns := make([]string, 0, len(rawItems))
+	for _, item := range rawItems {
+		expr := strings.TrimSpace(item)
+		if expr == "" {
+			continue
+		}
+		if strings.HasPrefix(strings.ToUpper(expr), "COALESCE(") && strings.HasSuffix(expr, ")") {
+			inner := expr[len("COALESCE(") : len(expr)-1]
+			parts := splitTopLevelCSV(inner)
+			if len(parts) == 0 {
+				t.Fatalf("malformed COALESCE expression %q", expr)
+			}
+			expr = strings.TrimSpace(parts[0])
+		}
+		if dot := strings.LastIndex(expr, "."); dot >= 0 {
+			expr = expr[dot+1:]
+		}
+		columns = append(columns, strings.TrimSpace(expr))
+	}
+	return columns
+}
+
+func splitTopLevelCSV(s string) []string {
+	var parts []string
+	depth := 0
+	start := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		case ',':
+			if depth == 0 {
+				parts = append(parts, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	parts = append(parts, s[start:])
+	return parts
 }
 
 // fakeRows replays fixed rows of typed columns for candidate and fact queries.

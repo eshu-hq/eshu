@@ -203,26 +203,15 @@ func (h IAMCanPerformMaterializationHandler) Handle(
 	permissionInputs := append([]facts.Envelope{}, permissionEnvelopes...)
 	permissionInputs = append(permissionInputs, permissionBoundaryEnvelopes...)
 
-	crossScope, err := h.resolveCrossScopeTargets(ctx, intent, resourceEnvelopes, permissionEnvelopes)
+	crossScope, decision, result, extractDuration, err := h.evaluateCrossScopeAndExtract(
+		ctx, intent, existingWait, waitFound,
+		resourceEnvelopes, permissionEnvelopes, permissionInputs, resourcePolicyEnvelopes,
+	)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	decision := crossscope.DecideWait(h.waitInput(intent, existingWait, waitFound, crossScope.missing))
-
-	extractStart := time.Now()
-	result, err := extractIAMCanPerformEdges(resourceEnvelopes, crossScope.resources, permissionInputs, resourcePolicyEnvelopes)
-	if err != nil {
-		// A non-decode error (transient fact-load, unsupported major, or other
-		// fatal condition factdecode.PartitionDecodeFailures did NOT quarantine) fails the
-		// whole intent so the durable queue triages it correctly.
-		return reducercontract.Result{}, err
-	}
-	// Per-fact isolation: a malformed aws_resource/aws_iam_permission/
-	// aws_resource_policy_permission fact (a missing required identity field) is
-	// quarantined as a visible input_invalid dead-letter — counter + structured
-	// error log — while the batch's valid facts still project below.
+	// Quarantined malformed facts are recorded as input_invalid dead-letters while valid facts project.
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainIAMCanPerformMaterialization, intent.ScopeID, intent.GenerationID, result.Quarantined)
-	extractDuration := time.Since(extractStart)
 
 	// The commit is the scope-wide retract plus rewrite, skipped only when the
 	// ledger shows this generation, queue cycle, and missing set already

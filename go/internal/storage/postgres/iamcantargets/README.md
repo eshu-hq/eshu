@@ -34,22 +34,28 @@ The handler, not this store, decides resolved, not-ready, or unresolved.
 ## Cost
 
 Measured before landing on PostgreSQL 18.7 (`postgres:18-alpine`, full
-440-migration Eshu schema, `SET plan_cache_mode = force_generic_plan`) with
-25 100 seeded scopes (50 accounts x 17 regions x 6 scopes [1 3-part + 5 4-part
-slices], plus 20 000 git; +2 bootstrap sentinels), 75 300 seeded generations
-(+2 bootstrap), and 40 800 `aws_resource` facts:
+440-migration Eshu schema, `SET plan_cache_mode = force_generic_plan`,
+`VACUUM ANALYZE`) with 25 100 seeded scopes (50 accounts x 17 regions x 6
+scopes [1 3-part + 5 4-part slices], plus 20 000 git; +2 bootstrap sentinels),
+75 300 seeded generations (+2 bootstrap), and 40 800 `aws_resource` facts:
 
-- `candidateScopesQuery` (regional, 5 matched scopes): **7.433 ms** (vs `origin/main` legacy 4-part join 2.933 ms matching 4/5)
-- `candidateScopesQuery` (account-wide S3, 101 matched scopes): **8.656 ms** (vs `origin/main` legacy `:s3`-only join 2.643 ms matching 17/101)
-- `batchedTargetFactsQuery` (regional, 5 scopes, 3 ARNs, 1 round trip): **0.092 ms** (vs 5 per-scope `ListFactsByKindAndPayloadValue` calls summing 0.119 ms server time across 5 round trips)
-- `batchedTargetFactsQuery` (account-wide S3, 101 scopes, 17 ARNs, 1 round trip): **0.766 ms** (vs 101 per-scope `ListFactsByKindAndPayloadValue` calls summing 2.414 ms server time across 101 round trips)
+- `candidateScopesQuery` (regional, 5 matched scopes): **0.801 ms** (vs `origin/main` legacy 4-part join 1.631 ms matching 4/5)
+- `batchedTargetFactsQuery` (regional, 5 scopes, 3 ARNs, 1 round trip): **0.054 ms** (vs 5 per-scope `ListFactsByKindAndPayloadValue` calls summing 0.057 ms across 5 round trips)
+- Net regional total (2 DB round trips): **0.855 ms** (vs `origin/main` 1.688 ms across 6 round trips)
+- `candidateScopesQuery` (account-wide S3, 101 matched scopes): **1.176 ms** (vs `origin/main` legacy `:s3`-only join 1.495 ms matching 17/101)
+- `batchedTargetFactsQuery` (account-wide S3, 101 scopes, 17 ARNs, 1 round trip): **0.462 ms** (vs 101 per-scope `ListFactsByKindAndPayloadValue` calls summing 1.114 ms across 101 round trips)
+- Net account-wide S3 total (2 DB round trips): **1.638 ms** (vs `origin/main` 2.609 ms across 102 round trips)
 
-The `ingestion_scopes` filter scans `ingestion_scopes` (default collation cannot
-serve a `LIKE` prefix); per-candidate probes use
+`candidateScopesQuery` narrows `ingestion_scopes` via `ingestion_scopes_source_idx`
+(Bitmap Index Scan on `source_system = 'aws'`) and byte-wise `starts_with`
+account-prefix filtering inside `account_scopes AS MATERIALIZED`, then validates
+exact 3-part/4-part `split_part` shapes with zero regex and zero
+collation-dependent range inequalities. Per-candidate probes use
 `scope_generations_scope_generation_idx` (Index Scan),
-`graph_projection_phase_state_pkey` (Index Only Scan), and
-`scope_generations_scope_idx` (Index Only Scan). `batchedTargetFactsQuery` uses
-a Nested Loop of `fact_records_scope_generation_keyset_idx` index scans.
+`graph_projection_phase_state_pkey` (Index Only Scan, `Heap Fetches: 0`), and
+`scope_generations_scope_idx` (Index Only Scan, `Heap Fetches: 0`).
+`batchedTargetFactsQuery` uses a Nested Loop of
+`fact_records_scope_generation_keyset_idx` index scans.
 
 ## Telemetry
 

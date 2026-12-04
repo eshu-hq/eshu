@@ -352,7 +352,7 @@ func buildReducerServiceWithLSNReader(
 		// nil and every gate failed open.
 		RefreshAffectedGraph:          graphReader,
 		FactLoader:                    factStore,
-		CrossScopeHandlers:            buildReducerCrossScopeHandlers(database, factStore, graphReader, logger),
+		CrossScopeHandlers:            buildReducerCrossScopeHandlers(database, graphReader, logger),
 		AdmissionDecisionWriter:       admissionDecisionWriter,
 		CodeCallIntentWriter:          codeCallIntentWriter,
 		GraphProjectionPhasePublisher: graphProjectionStateStore,

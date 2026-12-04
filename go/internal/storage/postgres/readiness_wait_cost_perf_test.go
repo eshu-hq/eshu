@@ -151,7 +151,7 @@ func TestReadinessWaitCostPerf(t *testing.T) {
 	handler := iamcan.IAMCanPerformMaterializationHandler{
 		FactLoader:        factStore,
 		Writer:            writer,
-		CrossScopeTargets: iamcantargets.Store{DB: SQLDB{DB: sqlDB}, Facts: factStore},
+		CrossScopeTargets: iamcantargets.Store{DB: SQLDB{DB: sqlDB}},
 	}
 	mode := configureWaitHandler(&handler, sqlDB, func() time.Time { return clock })
 	intent := reducercontract.Intent{
