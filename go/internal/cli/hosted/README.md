@@ -154,6 +154,5 @@ let the snippet leak (below).
 
 ## Related docs
 
-- `AGENTS.md` in this directory — scoped agent instructions.
 - `go/internal/cli/mcpsetup/README.md` — the snippet and token-redaction helpers.
 - `docs/public/reference/http-api.md` — the deployed routes the seams call.

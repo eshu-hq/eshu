@@ -116,7 +116,7 @@ func LoadProjectionWorkItems(cassettePath string) ([]WorkItem, error) {
 }
 
 // assertCrossHookEdge enforces the shared-conflict-key cassette contract from
-// this package's AGENTS.md: the cassette must yield at least one edge whose
+// this package's README.md: the cassette must yield at least one edge whose
 // From and To node labels are owned by two DIFFERENT projection hooks. Every
 // cross-hook edge in these fixtures hangs off a loader-optional payload field
 // (global_id, linked_cve_id, linked_purl, evidence_ref), so without this guard
@@ -140,7 +140,7 @@ func assertCrossHookEdge(cassettePath string, items []WorkItem) error {
 	}
 	return fmt.Errorf(
 		"cassette %q has no cross-hook edge: every edge stays within one projection hook's node labels, "+
-			"so the cassette cannot prove shared-conflict-key ordering (see schedulereplay AGENTS.md)",
+			"so the cassette cannot prove shared-conflict-key ordering (see schedulereplay README.md)",
 		cassettePath)
 }
 

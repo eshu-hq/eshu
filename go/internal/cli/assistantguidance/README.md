@@ -64,7 +64,8 @@ which is preservation, not CRLF support.
 
 Every write goes through the `FileSystem` seam, under the absolute root the
 caller supplied, at the platform-relative paths in `SupportedPlatforms`:
-`CLAUDE.md`, `AGENTS.md`, and `.cursor/rules/eshu.mdc`.
+`CLAUDE.md`, the Codex instructions file at the repository root, and
+`.cursor/rules/eshu.mdc`.
 
 | Operation | Call | When |
 | --- | --- | --- |

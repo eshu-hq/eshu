@@ -38,6 +38,7 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 | Hook | Stage | Mirrors CI gate |
 | --- | --- | --- |
 | `agent-canon` | commit | `verify-agent-hygiene.yml` — AGENTS.md is the only agent canon; any CLAUDE.md is refused |
+| `agent-text-regrowth` | commit | `verify-agent-hygiene.yml` — no scoped `go/` or `sdk/` AGENTS.md and no `docs/internal` agent-process page is tracked again |
 | `no-ai-attribution-content` | commit | `verify-agent-hygiene.yml` — no AI-attribution markers in staged content |
 | `no-ai-attribution-message` | commit-msg | `verify-agent-hygiene.yml` — no AI-attribution markers in the commit message |
 | `no-private-identifiers-content` | commit | `verify-agent-hygiene.yml` — no environment or organization identifier in staged added lines |
@@ -48,7 +49,7 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 | `go-lint` (`golangci-lint run`) | commit | the `Lint Go` gate (errcheck, staticcheck, …) |
 | `go-file-cap` | commit | the 500-line file cap (the `filelength` plugin) |
 | `no-ephemeral-docs` | commit | `verify-no-ephemeral-docs.sh` — blocks new files under `docs/internal/evidence/`, `docs/internal/arbiter/`, `docs/superpowers/`, `docs/plans/`, `go/**/evidence-*.md`, and newly added PR evidence markers in `go/**/*.md` |
-| `go-package-docs` | commit | `verify-package-docs.sh` (new packages need doc.go/README.md/AGENTS.md) |
+| `go-package-docs` | commit | `verify-package-docs.sh` (new packages need doc.go/README.md) |
 | `capability-surface-inventory` | commit | the `surface_stale` drift gate (run the generator after catalog/command changes) |
 | `go-gosec` | **push** | the gosec security gate on the changed packages. Also in `make pre-push` as `gosec-changed` (#8326), so it runs twice per push (0.3-8 s for changed packages; a change to a trigger file such as `go/go.mod` scans the whole module, 40-85 s). Fails closed (#8335): a non-zero gosec exit (143 is SIGTERM), a missing, empty or unparsable result, zero files scanned, a scanned file count that differs from `go list`, or a package with Go errors fails the run. |
 | `go-telemetry-coverage` | **push** | the telemetry-coverage gate (a new metric or pipeline stage must be reflected in `docs/internal/observability/telemetry-coverage.md`, and the doc must not drift from `instruments.go`). Diffs the branch against origin/main. |

@@ -47,6 +47,7 @@ gate_fragments:
   - ci-gates.d/gates-16.yaml
   - ci-gates.d/gates-15.yaml
   - ci-gates.d/gates-17.yaml
+  - ci-gates.d/gates-18.yaml
 
 # Merge-group slim lane (#7859 P3): ordered set of blocking gate IDs for the
 # merge_group selector. The duplicate test.yml/merge-group-slim job and its six
@@ -84,7 +85,7 @@ hygiene_hooks:
   - id: console-e2e-verifier-tests
     reason: "self-test of the console-e2e pre-push helper routing"
   - id: naming-glue-gate
-    reason: "model-judged glued-compound directory name check (naming.md rule 3); pre-commit-only by design -- see go/cmd/naming-glue-gate/AGENTS.md for why it does not also run (and re-bill) in CI on every push of an already-locally-checked branch"
+    reason: "model-judged glued-compound directory name check (naming.md rule 3); pre-commit-only by design; it is model-judged, advisory in CI and fails open (see go/cmd/naming-glue-gate/README.md)"
 
 # ─── NON-GATE WORKFLOWS ──────────────────────────────────────────────────────
 # .github/workflows/*.yml files that are deliberately NOT PR gates (deploy,

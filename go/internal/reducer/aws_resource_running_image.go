@@ -62,8 +62,8 @@ var runningImageFieldsAbsent = map[string]any{"running_image_ref": "", "running_
 // AWS resources with no service-anchor decision; out of scope for #5450, not
 // duplicated here). A non-nil error means the payload carried a
 // present-but-malformed image field the caller MUST route to the same
-// quarantine/dead-letter path an envelope decode failure uses (reducer/
-// AGENTS.md: never emit an empty-string CloudResource uid or a
+// quarantine/dead-letter path an envelope decode failure uses (the reducer
+// rule: never emit an empty-string CloudResource uid or a
 // silently-substituted value).
 func cloudResourceRunningImageFields(resource awsv1.Resource) (map[string]any, error) {
 	switch {

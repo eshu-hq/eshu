@@ -166,7 +166,7 @@ const (
 // does. This function otherwise performs no I/O and reads no other
 // process-global state, so it is safe for Ifá's deployable_unit_edges
 // materialized-edge vacuity guard to call directly against a cataloged Odù --
-// go/internal/ifa/AGENTS.md forbids wall-clock time inside Ifá derivation, and
+// Ifá derivation must stay deterministic (no wall-clock time), and
 // a caller that left this defaulting to real time.Now would have silently
 // violated that invariant without any comparison failing to catch it, since
 // CreatedAt is a sharedintent.Row struct field, not a Payload key,

@@ -28,7 +28,7 @@ var processWiringSelectors = map[string]map[string]bool{
 }
 
 // TestPackageStaysProcessNeutral is the standing guard behind the ownership
-// claim doc.go, README.md, and AGENTS.md all make: this package reads no cobra
+// claim doc.go and README.md both make: this package reads no cobra
 // flag, touches no process stream, reads no environment, and never exits.
 // `go list -deps | rg spf13` proves the cobra half transitively; this test adds
 // what a dependency scan cannot catch, because os and fmt are legitimate

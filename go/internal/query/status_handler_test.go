@@ -21,7 +21,7 @@ import (
 // that keeps the original lowercase field names 19 test files across this
 // package already build with keyed literals. It holds no dispatch logic of its
 // own -- both methods delegate to testutil.FakeStatusReader, which is the
-// only place that logic lives. See testutil's AGENTS.md for why the
+// only place that logic lives. See testutil's README.md for why the
 // promoted fake is shaped this way and how its delegation is proven.
 type fakeStatusReader struct {
 	snapshot statuspkg.RawSnapshot

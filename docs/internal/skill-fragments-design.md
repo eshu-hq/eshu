@@ -43,7 +43,7 @@ that.
 ## Problem
 
 The agent-facing surface drifts. The local-first default in
-[`docs/internal/agent-guide.md:120-146`](../../docs/internal/agent-guide.md)
+[`docs/public/reference/local-testing/performance-evidence-gate.md`](../../docs/public/reference/local-testing/performance-evidence-gate.md)
 (which the
 [`local-first` fragment](#fragment-local-first) anchors against) may not be
 mirrored in `.codex/skills/`. The reducer invariant wording in one skill
@@ -80,13 +80,13 @@ S3 must verify the citation still resolves to live content.
 
 | Fragment id | Purpose | Rule encoded | Canonical source | Byte-citation anchor |
 | --- | --- | --- | --- | --- |
-| `operating-standard` | The agent's role in Eshu's operating order. | Accuracy → Performance → Concurrency is fixed; runtime work MUST prove correctness before proving speed. | [`docs/internal/agent-guide.md:14-22`](../../docs/internal/agent-guide.md) and [`AGENTS.md:70-78`](../../AGENTS.md) | `docs/internal/agent-guide.md#14-22` |
+| `operating-standard` | The agent's role in Eshu's operating order. | Accuracy → Performance → Concurrency is fixed; runtime work MUST prove correctness before proving speed. | [`docs/public/architecture.md:136-145`](../../docs/public/architecture.md) and [`AGENTS.md:70-78`](../../AGENTS.md) | `docs/public/architecture.md#136-145` |
 | `truth-labels` | The wire-level truth contract. | API/MCP/CLI responses MUST carry a `truth` envelope; `exact` / `derived` / `fallback` are the only valid levels; high-authority capabilities MUST return `unsupported_capability` rather than silently downgrading. | [`docs/public/reference/truth-label-protocol.md:10-21`](../../docs/public/reference/truth-label-protocol.md) (levels) and `:108-127` (error codes) | `docs/public/reference/truth-label-protocol.md#10-21` |
 | `capability-profiles` | What Eshu may claim in each runtime profile. | Profiles are `local_lightweight`, `local_authoritative`, `local_full_stack`, `production`; a profile row marked unsupported MUST return `unsupported_capability`; truth ceilings live in `specs/capability-matrix.v1.yaml` plus `go/internal/query/envelope_aliases.go`. | [`docs/public/reference/capability-conformance-spec.md:29-49`](../../docs/public/reference/capability-conformance-spec.md) and `:53-62` (truth ceilings) | `docs/public/reference/capability-conformance-spec.md#29-49` |
-| `reducer-invariant` | Intake never writes graph state; use MCP `dispatch_*.go` tools. | Intake services observe source truth and enqueue work; the resolution engine (reducer) is the only writer of canonical graph state. MCP tool calls MUST route through `dispatchTool` into the shared HTTP query handlers (`go/internal/mcp/dispatch.go:15`); queue claims are leased, retryable, supersedable, and dead-letterable. | [`docs/public/architecture.md:24-26`](../../docs/public/architecture.md) (the canonical invariant), [`go/internal/mcp/dispatch.go:15-21`](../../go/internal/mcp/dispatch.go) (`dispatchTool` routes to internal HTTP), [`go/internal/storage/postgres/AGENTS.md:49-78`](../../go/internal/storage/postgres/AGENTS.md) (ack atomicity, lease fencing, claim ordering) | `docs/public/architecture.md#24-26` |
-| `local-first` | Eshu works without an LLM provider key. | Every fragment's default rendering MUST work in `local_lightweight` and `local_authoritative` profiles without a configured LLM provider; LLM augmentation is policy-gated; `llm:no-provider` is a first-class status, not an error. | [`docs/internal/agent-guide.md:120-146`](../../docs/internal/agent-guide.md) (Performance And Evidence section that anchors deterministic defaults), [`go/internal/semanticqueue/README.md:10`](../../go/internal/semanticqueue/README.md) (no-provider, policy-denied, budget-denied, unsafe, unchanged, changed as planner labels), #3140 (no-provider deterministic contract) | `go/internal/semanticqueue/README.md#10` |
+| `reducer-invariant` | Intake never writes graph state; use MCP `dispatch_*.go` tools. | Intake services observe source truth and enqueue work; the resolution engine (reducer) is the only writer of canonical graph state. MCP tool calls MUST route through `dispatchTool` into the shared HTTP query handlers (`go/internal/mcp/dispatch.go`); queue claims are leased, retryable, supersedable, and dead-letterable. | [`docs/public/architecture.md:24-26`](../../docs/public/architecture.md) (the canonical invariant), [`go/internal/mcp/dispatch.go`](../../go/internal/mcp/dispatch.go) (`dispatchTool` routes to internal HTTP), [`go/internal/storage/postgres/README.md`](../../go/internal/storage/postgres/README.md) (ack atomicity, lease fencing, claim ordering) | `docs/public/architecture.md#24-26` |
+| `local-first` | Eshu works without an LLM provider key. | Every fragment's default rendering MUST work in `local_lightweight` and `local_authoritative` profiles without a configured LLM provider; LLM augmentation is policy-gated; `llm:no-provider` is a first-class status, not an error. | [`docs/public/reference/local-testing/performance-evidence-gate.md`](../../docs/public/reference/local-testing/performance-evidence-gate.md) (evidence gate that anchors deterministic defaults), [`go/internal/semanticqueue/README.md:10`](../../go/internal/semanticqueue/README.md) (no-provider, policy-denied, budget-denied, unsafe, unchanged, changed as planner labels), #3140 (no-provider deterministic contract) | `go/internal/semanticqueue/README.md#10` |
 | `bundle-reproduction` | How to load, verify, and reproduce an `evidence_bundle.v1`. | A recipient can run `eshu evidence bundle validate` against a redacted `evidence_bundle.v1`; the bundle is share-safe (no private endpoints, credentials, raw prompts, or local paths); reproduce handles point at bounded CLI/API/MCP calls the recipient can run against their own instance. | [`docs/public/reference/evidence-bundle.md:1-49`](../../docs/public/reference/evidence-bundle.md) (full artifact shape), and [#3307](https://github.com/eshu-hq/eshu/issues/3307) | `docs/public/reference/evidence-bundle.md#1-49` |
-| `per-collector-matrix` | Enumerate the active collector set and each collector's MCP surface, capability-aware. | The active collector set is whatever is enabled in the active runtime profile; per-collector MCP tools must be enumerated from the live capability catalog, not from a static prose list. The same fragment renders differently for a code-only deployment versus a full-stack deployment with Terraform + AWS + K8s. | [`#1825`](https://github.com/eshu-hq/eshu/issues/1825) (component inventory), [`go/internal/capabilitycatalog/catalog.go`](../../go/internal/capabilitycatalog/catalog.go) (canonical catalog source), [`docs/internal/agent-guide.md:41-56`](../../docs/internal/agent-guide.md) (collector ownership table) | `go/internal/capabilitycatalog/catalog.go#1-80` |
+| `per-collector-matrix` | Enumerate the active collector set and each collector's MCP surface, capability-aware. | The active collector set is whatever is enabled in the active runtime profile; per-collector MCP tools must be enumerated from the live capability catalog, not from a static prose list. The same fragment renders differently for a code-only deployment versus a full-stack deployment with Terraform + AWS + K8s. | [`#1825`](https://github.com/eshu-hq/eshu/issues/1825) (component inventory), [`go/internal/capabilitycatalog/catalog.go`](../../go/internal/capabilitycatalog/catalog.go) (canonical catalog source), [`docs/public/reference/source-layout.md`](../../docs/public/reference/source-layout.md) (collector ownership table) | `go/internal/capabilitycatalog/catalog.go#1-80` |
 
 ## Fragment Contract
 
@@ -119,7 +119,7 @@ id: operating-standard
 version: 1.0.0
 requires:
   - truth-labels
-byte_citation: docs/internal/agent-guide.md#14-22
+byte_citation: docs/public/architecture.md#136-145
 description: |
   Eshu's operating order is fixed: accuracy, then performance, then
   concurrency. An agent MUST prove correctness before proving speed.
@@ -370,8 +370,8 @@ Mirroring the issue body:
    [#1767](https://github.com/eshu-hq/eshu/issues/1767) (mcp setup),
    [#1825](https://github.com/eshu-hq/eshu/issues/1825) (component
    inventory),
-   [`docs/internal/agent-guide.md:120-146`](../../docs/internal/agent-guide.md)
-   (Performance And Evidence section), and the truth-label, capability,
+   [`docs/public/reference/local-testing/performance-evidence-gate.md`](../../docs/public/reference/local-testing/performance-evidence-gate.md)
+   (performance evidence gate), and the truth-label, capability,
    telemetry, and architecture docs as upstream sources of the rules
    the fragments encode.
 8. The doc includes the "do not copy Graphify" note explaining the
@@ -431,9 +431,9 @@ Repo docs cited as canonical sources for the fragments:
   regenerated by the `eshu-agent-kit` installer from `.agents/skills/`
   (see [Amendment: harness skill trees
   removed](#amendment-harness-skill-trees-removed)).
-- [`docs/internal/agent-guide.md`](../../docs/internal/agent-guide.md)
-  lines 14-22 (Operating Standard) and 120-146 (Performance And
-  Evidence).
+- [`docs/public/architecture.md`](../../docs/public/architecture.md)
+  lines 136-145 (operating order: accuracy, performance, concurrency) and
+  the [performance evidence gate](../../docs/public/reference/local-testing/performance-evidence-gate.md).
 - [`docs/public/reference/truth-label-protocol.md`](../../docs/public/reference/truth-label-protocol.md)
   lines 10-21 (Truth Levels) and 108-127 (Error codes).
 - [`docs/public/reference/capability-conformance-spec.md`](../../docs/public/reference/capability-conformance-spec.md)
@@ -451,9 +451,8 @@ Repo docs cited as canonical sources for the fragments:
   (hook contract — out of scope for v1, reserved for follow-up).
 - [`go/internal/mcp/dispatch.go`](../../go/internal/mcp/dispatch.go)
   line 15 (`dispatchTool` definition).
-- [`go/internal/storage/postgres/AGENTS.md`](../../go/internal/storage/postgres/AGENTS.md)
-  lines 49-78 (ack atomicity, lease fencing, claim ordering,
-  dead-letter semantics).
+- [`go/internal/storage/postgres/README.md`](../../go/internal/storage/postgres/README.md)
+  (ack atomicity, lease fencing, claim ordering, dead-letter semantics).
 - [`go/internal/capabilitycatalog/catalog.go`](../../go/internal/capabilitycatalog/catalog.go)
   (canonical capability catalog source for the per-collector
   matrix).

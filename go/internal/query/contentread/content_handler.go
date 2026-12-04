@@ -251,7 +251,7 @@ func (h *ContentHandler) searchFiles(w http.ResponseWriter, r *http.Request) {
 }
 
 // writeEntitySearchError answers a failed entity search in the shared order
-// (see AGENTS.md): substring index unavailable, graph read error, the
+// (see README.md): substring index unavailable, graph read error, the
 // unsupported-paging 400, then a fixed-body server failure.
 func writeEntitySearchError(w http.ResponseWriter, r *http.Request, err error) {
 	if querycontract.WriteContentSubstringIndexUnavailable(w, err) {

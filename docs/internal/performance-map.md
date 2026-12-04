@@ -8,8 +8,7 @@ truth and the knobs; the exact metric names, knob values, and thresholds live
 in the linked docs and code so this file cannot go stale. When a number
 matters, read it from the cited source — never trust a copy.
 
-Used by the `perf-eshu` agent (see
-[Agent Orchestration Model](agent-orchestration.md)). The discipline is always
+Used by the `perf-eshu` agent. The discipline is always
 the same: **define comparable metric boundaries → measure → locate → prove one
 hypothesis with the cheapest shim → tune one knob → re-measure → prove no
 regression.** Accuracy, performance, concurrency — in that order. The binding
@@ -18,7 +17,7 @@ workflow is the `eshu-performance-rigor` skill.
 ## Pipeline → owning packages → where time goes
 
 Flow: `sync → discover → parse → emit facts → enqueue → reducer → projection →
-query`. Ownership table: `docs/internal/agent-guide.md` (service boundaries).
+query`. Ownership table: `docs/public/reference/source-layout.md`.
 The performance-critical stages:
 
 | Stage | Owning package(s) under `go/internal/` | Watch (metric family) |

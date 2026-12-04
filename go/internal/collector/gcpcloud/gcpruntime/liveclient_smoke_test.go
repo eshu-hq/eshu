@@ -54,7 +54,7 @@ var _ PageProvider = (*boundedPageProvider)(nil)
 // TestLiveSmokeCloudAssetInventory is a gated, read-only live smoke test
 // against a real Cloud Asset Inventory organization scope. It never runs in
 // CI: it is skipped unless ESHU_GCP_LIVE_SMOKE=1 is set in the environment,
-// and it never wires LiveClient as a default provider (see AGENTS.md). It
+// and it never wires LiveClient as a default provider (see README.md). It
 // authenticates via keyless service-account impersonation (no key file, no
 // hardcoded identifiers) and only issues GET assets.list requests through
 // LiveClient.FetchPage; see liveclient.go for the read-only request path.
@@ -64,7 +64,7 @@ var _ PageProvider = (*boundedPageProvider)(nil)
 // ever committed to this file. Once ESHU_GCP_LIVE_SMOKE=1 is set, the target
 // environment variables are required; a missing one fails the test instead of
 // skipping it, so a live-smoke run cannot go green without exercising the live
-// path. See AGENTS.md for the scoped exception this test carries against the
+// path. See README.md for the scoped exception this test carries against the
 // package's hermetic-httptest-only rule.
 func TestLiveSmokeCloudAssetInventory(t *testing.T) {
 	if os.Getenv("ESHU_GCP_LIVE_SMOKE") != "1" {

@@ -11,10 +11,8 @@ script="${repo_root}/scripts/dev/pre-pr.sh"
 makefile="${repo_root}/Makefile"
 precommit_script="${repo_root}/scripts/dev/precommit-go.sh"
 fast_runner="${repo_root}/tests/run_tests.sh"
-parser_agent_guidance="${repo_root}/go/internal/parser/AGENTS.md"
 canonical_parser_test_docs=(
 	"${repo_root}/AGENTS.md"
-	"${repo_root}/docs/internal/agent-verification-details.md"
 	"${repo_root}/CONTRIBUTING.md"
 	"${repo_root}/docs/public/contributing-language-support.md"
 	"${repo_root}/docs/public/guides/fixture-ecosystems.md"
@@ -370,14 +368,6 @@ seeded_recursive="${temp_root}/seeded-recursive-parser.md"
 printf 'cd go && go test ./internal/parser/... ./internal/collector -count=1\n' >"${seeded_recursive}"
 assert_canonical_parser_commands_recursive "${seeded_recursive}"
 assert_canonical_parser_commands_recursive "${canonical_parser_test_docs[@]}"
-[[ -f "${parser_agent_guidance}" ]] ||
-	fail "missing canonical parser test guidance: ${parser_agent_guidance}"
-rg --multiline --fixed-strings --quiet -- \
-	'  5. Add fixtures in the parser fixture corpus and run
-     `go test ./internal/parser/... -count=1` so language-owned package tests
-     and external parent-engine regressions are included.' \
-	"${parser_agent_guidance}" ||
-	fail "parser package guidance no longer requires recursive parent-engine proof"
 
 fake_go_dir="${temp_root}/run-tests-bin"
 mkdir -p "${fake_go_dir}"

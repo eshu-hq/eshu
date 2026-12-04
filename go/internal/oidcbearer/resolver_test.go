@@ -295,7 +295,7 @@ func TestResolveScopedToken_GrantResolverErrors_DeniedNoGrants(t *testing.T) {
 
 // TestResolveScopedToken_RawTokenNeverLogged proves the raw bearer token
 // never appears in structured log output across both a successful resolve
-// and a denied one — the invariant AGENTS.md calls out explicitly.
+// and a denied one — the invariant README.md calls out explicitly.
 func TestResolveScopedToken_RawTokenNeverLogged(t *testing.T) {
 	t.Parallel()
 	idp := newTestIdP(t)

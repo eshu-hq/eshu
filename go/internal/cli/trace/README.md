@@ -117,6 +117,6 @@ because `encoding/json` decodes every JSON number into one. Both are covered in
 
 ## Related docs
 
-- [`go/cmd/eshu/AGENTS.md`](../../../cmd/eshu/AGENTS.md) for the command wrapper's rules
+- [`go/cmd/eshu/README.md`](../../../cmd/eshu/README.md) for the command wrapper's rules
 - [HTTP API Reference](../../../../docs/public/reference/http-api.md) for the
   service-story endpoint this family calls

@@ -52,7 +52,7 @@ import (
 //
 // The sweep is exhaustive rather than a candidate list. A hand-written list can
 // only hold classes someone already thought of, which is the failure mode
-// AGENTS.md names as this package's most common change.
+// of this package's most common change.
 //
 // The exhaustive arm stops at four characters, and that ceiling is a real gap:
 // every documented class is four to six characters, so most plausible new class
@@ -133,7 +133,7 @@ func sourceStringLiterals(dir string) ([]string, error) {
 // otherwise eligible request, Evaluate's advise set and triggerAllowed's accept
 // set are the same set.
 //
-// It is what README.md and AGENTS.md mean by "the trigger reaches that switch
+// It is what README.md means by "the trigger reaches that switch
 // unrewritten". A remap in normalizeInput, a pointer alias inside Evaluate, a
 // gate reading a rewritten copy, or a call to a widened twin all make Evaluate
 // advise for a trigger triggerAllowed refuses, and each fails here on the

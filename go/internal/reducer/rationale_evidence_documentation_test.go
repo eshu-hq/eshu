@@ -119,11 +119,6 @@ func TestRationaleEvidenceDocumentsCurrentCollectorAndReducerCost(t *testing.T) 
 			},
 		},
 		{
-			path:       "AGENTS.md",
-			required:   []string{"`reducer/rationale`"},
-			prohibited: []string{"`reducer/rationale-edge`"},
-		},
-		{
 			path: "rationale_edge_intents.go",
 			required: []string{
 				"target entity's repo-relative file path",

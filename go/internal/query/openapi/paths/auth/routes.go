@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package auth //nolint:filelength // ~800 lines of OpenAPI path fragments for auth-protected routes. Per internal/query/AGENTS.md, each path fragment is a single string literal that contributes to the assembled OpenAPI spec; splitting the string across files breaks the per-fragment review boundary.
+package auth //nolint:filelength // ~800 lines of OpenAPI path fragments for auth-protected routes. Each path fragment is a single string literal that contributes to the assembled OpenAPI spec; splitting the string across files breaks the per-fragment review boundary.
 
-// ~800 lines of OpenAPI path fragments for auth-protected routes. Per
-// internal/query/AGENTS.md, each path fragment is a single string literal
+// ~800 lines of OpenAPI path fragments for auth-protected routes. Each
+// path fragment is a single string literal
 // that contributes to the assembled OpenAPI spec; splitting the string
 // across files breaks the per-fragment review boundary. This is the only
 // fragment over the 500-line cap; do not copy the exemption to a new file

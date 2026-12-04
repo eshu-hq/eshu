@@ -30,7 +30,7 @@ const (
 	// ImpactFindingMaxLimit does NOT bound the impact-findings route's page
 	// size (that bound is impact.supplyChainImpactFindingMaxLimit, a
 	// deliberate family-local copy of the same value -- see
-	// supply/chain/impact/AGENTS.md). It exists only to derive
+	// supply/chain/impact/README.md). It exists only to derive
 	// MaxRuntimeEnvironmentCandidates (runtime_context_probe.go).
 	ImpactFindingMaxLimit               = 200
 	ContainerImageIdentityMaxLimit      = 200

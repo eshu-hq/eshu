@@ -11,7 +11,7 @@
 #                    script always exits 0, since this is the first
 #                    non-deterministic gate in the repo and stays advisory
 #                    at merge time until its false-positive rate is measured
-#                    against real PRs (see go/cmd/naming-glue-gate/AGENTS.md).
+#                    against real PRs (see go/cmd/naming-glue-gate/README.md).
 #
 # DEEPSEEK_API_KEY missing or unreachable fails OPEN in both modes (the
 # underlying tool's own behavior, not re-implemented here): an

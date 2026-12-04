@@ -92,7 +92,6 @@ is_evidence_file() {
   case "$path" in
     docs/public/*.md|docs/public/*/*.md|docs/public/*/*/*.md) return 0 ;;
     go/*/README.md|go/*/*/README.md|go/*/*/*/README.md|go/*/*/*/*/README.md|go/*/*/*/*/*/README.md) return 0 ;;
-    go/*/AGENTS.md|go/*/*/AGENTS.md|go/*/*/*/AGENTS.md|go/*/*/*/*/AGENTS.md|go/*/*/*/*/*/AGENTS.md) return 0 ;;
     go/*/doc.go|go/*/*/doc.go|go/*/*/*/doc.go|go/*/*/*/*/doc.go|go/*/*/*/*/*/doc.go) return 0 ;;
     *) return 1 ;;
   esac
@@ -170,7 +169,7 @@ fi
 
 missing=0
 for dir in "${collector_package_dirs[@]}"; do
-  for required in doc.go README.md AGENTS.md; do
+  for required in doc.go README.md; do
     if [ ! -f "$repo_root/$dir/$required" ]; then
       printf 'verify-collector-authoring-gate: %s is missing %s\n' "$dir" "$required" >&2
       missing=1

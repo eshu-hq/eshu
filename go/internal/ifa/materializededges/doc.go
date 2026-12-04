@@ -49,7 +49,7 @@
 // family's live cassette, including ones outside this package's move set).
 // Those files read what they need from ifa rather than importing this package.
 // A generic helper they share is exported from ifa (LoadCassetteEnvelopes); a
-// constant is duplicated only where a stale copy fails closed, which AGENTS.md
+// constant is duplicated only where a stale copy fails closed, which README.md
 // requires be tested by mutation -- in both directions, suffix and
 // substitution -- rather than assumed.
 //

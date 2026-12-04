@@ -1,0 +1,29 @@
+version: v1
+gates:
+  - id: agent-text-regrowth
+    name: No scoped AGENTS.md or agent-process pages regrow
+    category: hygiene
+    layer: hygiene
+    purpose: "Fails when a scoped go/ or sdk/ AGENTS.md or a docs/internal agent-process page is tracked again after the 2026-12 removal."
+    tier: pre-commit
+    blocking: true
+    triggers:
+      # Tree mode scans every tracked path, so any non-empty PR must wait for
+      # it. A trigger glob for each forbidden path would resolve to no tracked
+      # file once the text is gone, and the registry refuses such a glob.
+      - "**"
+      - "scripts/verify-agent-text-regrowth.sh"
+      - "scripts/test-verify-agent-text-regrowth.sh"
+    self_test_triggers:
+      - "scripts/verify-agent-text-regrowth.sh"
+      - "scripts/test-verify-agent-text-regrowth.sh"
+    local:
+      command: "bash scripts/verify-agent-text-regrowth.sh"
+      pre_push: floor
+      test_command: "bash scripts/test-verify-agent-text-regrowth.sh"
+    ci:
+      workflow: verify-agent-hygiene.yml
+      job: "Agent hygiene gate"
+    requirements: []
+    ci_only_reason: ""
+    hook_id: agent-text-regrowth

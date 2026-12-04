@@ -24,7 +24,6 @@ init_repo() {
   mkdir -p "${dir}/go/internal/collector/base"
   printf 'package base\n' >"${dir}/go/internal/collector/base/doc.go"
   printf '# Base\n' >"${dir}/go/internal/collector/base/README.md"
-  printf '# Base Agent Rules\n' >"${dir}/go/internal/collector/base/AGENTS.md"
   git -C "${dir}" add .
   git -C "${dir}" commit -q -m initial
   printf '%s\n' "${dir}"
@@ -67,10 +66,30 @@ mkdir -p "${complete_repo}/go/internal/collector/terraformcloud"
 printf 'package terraformcloud\n' >"${complete_repo}/go/internal/collector/terraformcloud/source.go"
 printf 'package terraformcloud\n' >"${complete_repo}/go/internal/collector/terraformcloud/doc.go"
 printf '# Terraform Cloud Collector\n' >"${complete_repo}/go/internal/collector/terraformcloud/README.md"
-printf '# Terraform Cloud Agent Rules\n' >"${complete_repo}/go/internal/collector/terraformcloud/AGENTS.md"
 git -C "${complete_repo}" add .
 git -C "${complete_repo}" commit -q -m 'new package with docs'
 expect_pass "${complete_repo}"
+
+# Seeded RED/GREEN for the two-file rule (doc.go + README.md; scoped
+# AGENTS.md files are no longer required). GREEN: complete_repo above carries
+# doc.go and README.md with no AGENTS.md and passes. RED: a package with
+# doc.go but no README.md must fail even when a stray AGENTS.md is present.
+readme_missing_repo="$(init_repo readme-missing)"
+mkdir -p "${readme_missing_repo}/go/internal/collector/nodocreadme"
+printf 'package nodocreadme\n' >"${readme_missing_repo}/go/internal/collector/nodocreadme/source.go"
+printf 'package nodocreadme\n' >"${readme_missing_repo}/go/internal/collector/nodocreadme/doc.go"
+printf '# Stray scoped rules\n' >"${readme_missing_repo}/go/internal/collector/nodocreadme/AGENTS.md"
+git -C "${readme_missing_repo}" add .
+git -C "${readme_missing_repo}" commit -q -m 'new package with doc.go but no README.md'
+expect_fail "${readme_missing_repo}"
+if ! rg -q 'missing README.md' /tmp/eshu-package-docs.err; then
+  printf 'expected the README.md-missing failure to name README.md\n' >&2
+  exit 1
+fi
+if rg -q 'missing AGENTS.md' /tmp/eshu-package-docs.err; then
+  printf 'verifier must not require AGENTS.md\n' >&2
+  exit 1
+fi
 
 test_only_repo="$(init_repo test-only)"
 printf 'package base\n' >"${test_only_repo}/go/internal/collector/base/source_test.go"
@@ -83,7 +102,6 @@ mkdir -p "${deleted_repo}/go/internal/collector/removed"
 printf 'package removed\n' >"${deleted_repo}/go/internal/collector/removed/source.go"
 printf 'package removed\n' >"${deleted_repo}/go/internal/collector/removed/doc.go"
 printf '# Removed Collector\n' >"${deleted_repo}/go/internal/collector/removed/README.md"
-printf '# Removed Agent Rules\n' >"${deleted_repo}/go/internal/collector/removed/AGENTS.md"
 git -C "${deleted_repo}" add .
 git -C "${deleted_repo}" commit -q -m 'add package to delete'
 git -C "${deleted_repo}" rm -q -r go/internal/collector/removed
@@ -106,7 +124,6 @@ cp "${repo_root}/scripts/lib/gate-diff-base.sh" "${gitdir_repo}/scripts/lib/gate
 printf 'package gitdircase\n' >"${gitdir_repo}/go/internal/collector/gitdircase/source.go"
 printf 'package gitdircase\n' >"${gitdir_repo}/go/internal/collector/gitdircase/doc.go"
 printf '# Gitdir Case\n' >"${gitdir_repo}/go/internal/collector/gitdircase/README.md"
-printf '# Gitdir Agent Rules\n' >"${gitdir_repo}/go/internal/collector/gitdircase/AGENTS.md"
 git -C "${gitdir_repo}" add .
 git -C "${gitdir_repo}" commit -q -m 'new package with docs (gitdir fixture)'
 if env -u ESHU_PACKAGE_DOCS_REPO_ROOT -u GITHUB_BASE_REF \
@@ -155,7 +172,6 @@ mkdir -p "${rename_repo}/go/internal/collector/oldpkg"
 printf 'package oldpkg\n' >"${rename_repo}/go/internal/collector/oldpkg/source.go"
 printf 'package oldpkg\n' >"${rename_repo}/go/internal/collector/oldpkg/doc.go"
 printf '# Old Pkg\n' >"${rename_repo}/go/internal/collector/oldpkg/README.md"
-printf '# Old Pkg Agent Rules\n' >"${rename_repo}/go/internal/collector/oldpkg/AGENTS.md"
 git -C "${rename_repo}" add .
 git -C "${rename_repo}" commit -q -m 'add oldpkg with docs'
 git -C "${rename_repo}" mv go/internal/collector/oldpkg go/internal/collector/newpkg
@@ -168,7 +184,6 @@ mkdir -p "${rename_nodocs_repo}/go/internal/collector/oldpkg"
 printf 'package oldpkg\n' >"${rename_nodocs_repo}/go/internal/collector/oldpkg/source.go"
 printf 'package oldpkg\n' >"${rename_nodocs_repo}/go/internal/collector/oldpkg/doc.go"
 printf '# Old Pkg\n' >"${rename_nodocs_repo}/go/internal/collector/oldpkg/README.md"
-printf '# Old Pkg Agent Rules\n' >"${rename_nodocs_repo}/go/internal/collector/oldpkg/AGENTS.md"
 git -C "${rename_nodocs_repo}" add .
 git -C "${rename_nodocs_repo}" commit -q -m 'add oldpkg with docs'
 git -C "${rename_nodocs_repo}" mv go/internal/collector/oldpkg go/internal/collector/newpkg
@@ -184,17 +199,15 @@ expect_fail "${rename_nodocs_repo}"
 # the subpackage's files, and since those resolve to a different
 # destination than the parent's own direct children, the single-destination
 # consistency check falsely fails even though both destinations carry a
-# full doc trio.
+# full doc pair.
 nested_rename_repo="$(init_repo nested-rename)"
 mkdir -p "${nested_rename_repo}/go/internal/collector/oldpkg/sub"
 printf 'package oldpkg\n' >"${nested_rename_repo}/go/internal/collector/oldpkg/source.go"
 printf 'package oldpkg\n' >"${nested_rename_repo}/go/internal/collector/oldpkg/doc.go"
 printf '# Old Pkg\n' >"${nested_rename_repo}/go/internal/collector/oldpkg/README.md"
-printf '# Old Pkg Agent Rules\n' >"${nested_rename_repo}/go/internal/collector/oldpkg/AGENTS.md"
 printf 'package sub\n' >"${nested_rename_repo}/go/internal/collector/oldpkg/sub/source.go"
 printf 'package sub\n' >"${nested_rename_repo}/go/internal/collector/oldpkg/sub/doc.go"
 printf '# Sub Pkg\n' >"${nested_rename_repo}/go/internal/collector/oldpkg/sub/README.md"
-printf '# Sub Pkg Agent Rules\n' >"${nested_rename_repo}/go/internal/collector/oldpkg/sub/AGENTS.md"
 git -C "${nested_rename_repo}" add .
 git -C "${nested_rename_repo}" commit -q -m 'add oldpkg with nested sub and docs'
 mkdir -p "${nested_rename_repo}/go/internal/collector/parent"
@@ -213,11 +226,9 @@ mkdir -p "${nested_rename_nosubdocs_repo}/go/internal/collector/oldpkg/sub"
 printf 'package oldpkg // nested-rename-nosubdocs source\n' >"${nested_rename_nosubdocs_repo}/go/internal/collector/oldpkg/source.go"
 printf 'package oldpkg // nested-rename-nosubdocs doc\n' >"${nested_rename_nosubdocs_repo}/go/internal/collector/oldpkg/doc.go"
 printf '# Old Pkg (nested-rename-nosubdocs)\n' >"${nested_rename_nosubdocs_repo}/go/internal/collector/oldpkg/README.md"
-printf '# Old Pkg Agent Rules (nested-rename-nosubdocs)\n' >"${nested_rename_nosubdocs_repo}/go/internal/collector/oldpkg/AGENTS.md"
 printf 'package sub // nested-rename-nosubdocs sub source\n' >"${nested_rename_nosubdocs_repo}/go/internal/collector/oldpkg/sub/source.go"
 printf 'package sub // nested-rename-nosubdocs sub doc\n' >"${nested_rename_nosubdocs_repo}/go/internal/collector/oldpkg/sub/doc.go"
 printf '# Sub Pkg (nested-rename-nosubdocs)\n' >"${nested_rename_nosubdocs_repo}/go/internal/collector/oldpkg/sub/README.md"
-printf '# Sub Pkg Agent Rules (nested-rename-nosubdocs)\n' >"${nested_rename_nosubdocs_repo}/go/internal/collector/oldpkg/sub/AGENTS.md"
 git -C "${nested_rename_nosubdocs_repo}" add .
 git -C "${nested_rename_nosubdocs_repo}" commit -q -m 'add oldpkg with nested sub and docs'
 mkdir -p "${nested_rename_nosubdocs_repo}/go/internal/collector/parent"
@@ -233,11 +244,9 @@ mkdir -p "${nested_rename_noparentdocs_repo}/go/internal/collector/oldpkg/sub"
 printf 'package oldpkg // nested-rename-noparentdocs source\n' >"${nested_rename_noparentdocs_repo}/go/internal/collector/oldpkg/source.go"
 printf 'package oldpkg // nested-rename-noparentdocs doc\n' >"${nested_rename_noparentdocs_repo}/go/internal/collector/oldpkg/doc.go"
 printf '# Old Pkg (nested-rename-noparentdocs)\n' >"${nested_rename_noparentdocs_repo}/go/internal/collector/oldpkg/README.md"
-printf '# Old Pkg Agent Rules (nested-rename-noparentdocs)\n' >"${nested_rename_noparentdocs_repo}/go/internal/collector/oldpkg/AGENTS.md"
 printf 'package sub // nested-rename-noparentdocs sub source\n' >"${nested_rename_noparentdocs_repo}/go/internal/collector/oldpkg/sub/source.go"
 printf 'package sub // nested-rename-noparentdocs sub doc\n' >"${nested_rename_noparentdocs_repo}/go/internal/collector/oldpkg/sub/doc.go"
 printf '# Sub Pkg (nested-rename-noparentdocs)\n' >"${nested_rename_noparentdocs_repo}/go/internal/collector/oldpkg/sub/README.md"
-printf '# Sub Pkg Agent Rules (nested-rename-noparentdocs)\n' >"${nested_rename_noparentdocs_repo}/go/internal/collector/oldpkg/sub/AGENTS.md"
 git -C "${nested_rename_noparentdocs_repo}" add .
 git -C "${nested_rename_noparentdocs_repo}" commit -q -m 'add oldpkg with nested sub and docs'
 mkdir -p "${nested_rename_noparentdocs_repo}/go/internal/collector/parent"
@@ -254,13 +263,12 @@ mkdir -p "${staged_delete_repo}/go/internal/collector/oldpkg"
 printf 'package oldpkg\n' >"${staged_delete_repo}/go/internal/collector/oldpkg/source.go"
 printf 'package oldpkg\n' >"${staged_delete_repo}/go/internal/collector/oldpkg/doc.go"
 printf '# Old Pkg\n' >"${staged_delete_repo}/go/internal/collector/oldpkg/README.md"
-printf '# Old Pkg Agent Rules\n' >"${staged_delete_repo}/go/internal/collector/oldpkg/AGENTS.md"
 git -C "${staged_delete_repo}" add .
 git -C "${staged_delete_repo}" commit -q -m 'add oldpkg with docs'
 git -C "${staged_delete_repo}" rm -q -r go/internal/collector/oldpkg
 expect_pass "${staged_delete_repo}"
 
-# Control (staged doc.go deletion only): removing just the doc trio member
+# Control (staged doc.go deletion only): removing just the doc-file member
 # from a package that keeps its sources must still fail -- the deletion
 # exemption covers whole-package removal, never a surviving package that
 # lost its docs.
@@ -269,7 +277,6 @@ mkdir -p "${staged_docdelete_repo}/go/internal/collector/oldpkg"
 printf 'package oldpkg\n' >"${staged_docdelete_repo}/go/internal/collector/oldpkg/source.go"
 printf 'package oldpkg\n' >"${staged_docdelete_repo}/go/internal/collector/oldpkg/doc.go"
 printf '# Old Pkg\n' >"${staged_docdelete_repo}/go/internal/collector/oldpkg/README.md"
-printf '# Old Pkg Agent Rules\n' >"${staged_docdelete_repo}/go/internal/collector/oldpkg/AGENTS.md"
 git -C "${staged_docdelete_repo}" add .
 git -C "${staged_docdelete_repo}" commit -q -m 'add oldpkg with docs'
 git -C "${staged_docdelete_repo}" rm -q go/internal/collector/oldpkg/doc.go

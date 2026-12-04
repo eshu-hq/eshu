@@ -192,7 +192,7 @@ decides per finding.
   `outcome=advisory_retracted`, the `suppression_advisory_retracted=` field
   of the evidence summary, and the `advisory_retracted_findings` sub-signal.
 - **Re-key wave.** A late alias merges two groups and a withdrawal or a
-  removed alias splits one; each change re-keys the affected findings and carries operator suppressions across it (#10408, contract in `doc.go`, wave mechanics and freshness bound in `HOLDER_FANOUT.md`). Suppressions match through the whole group member set (#10409; rule in `AGENTS.md`, evidence in (#10409)).
+  removed alias splits one; each change re-keys the affected findings and carries operator suppressions across it (#10408, contract in `doc.go`, wave mechanics and freshness bound in `HOLDER_FANOUT.md`). Suppressions match through the whole group member set (#10409: each populated scope `cve_id`/`advisory_id` is tested against the finding's matchable set, which is the group member ids plus its own, conjunctive per field, never widened through `upstream`/`related`).
 
 ## Files
 

@@ -29,8 +29,8 @@
 // MUST NOT import the query root, or root would cycle back through its own
 // compatibility aliases in work_item_alias.go, which import this package for
 // the Handler type alias and the forwarders cmd/api and cmd/mcp-server wiring
-// still use. See README.md for the file layout and move evidence, and
-// AGENTS.md for the per-symbol export rationale.
+// still use. See README.md for the file layout and move evidence (the
+// "Move evidence" section).
 //
 // A failed store read never echoes the backend error: a stale or timed-out
 // reader answers the retryable 503, a client cancel 499, and anything else a

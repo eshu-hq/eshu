@@ -42,6 +42,6 @@
 // anything else a fixed per-step 500 with the error recorded on the handler
 // span (#7674).
 //
-// See README.md for the full boundary and AGENTS.md for the per-symbol
-// export list.
+// See README.md for the full boundary and the file
+// list.
 package declaration

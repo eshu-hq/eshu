@@ -15,8 +15,8 @@ import (
 // key-order-only scan (topLevelJSONKeyOrder) that Parse now uses for
 // filenames whose dispatch never reads nested ordered entries -- the
 // dedicated lockfile parsers (package-lock.json and siblings), CloudFormation
-// templates, and dbt manifests. See docs/internal/agent-guide.md
-// "Mandatory Prove-The-Theory-First" and go/internal/parser/json/AGENTS.md.
+// templates, and dbt manifests. See AGENTS.md
+// "Mandatory Prove-The-Theory-First" and go/internal/parser/json/README.md.
 //
 // Fixture: testdata/large-package-lock.json, a real 277KB package-lock.json
 // (this repository's own root lockfile) -- the issue's motivating "large

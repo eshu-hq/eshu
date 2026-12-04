@@ -47,7 +47,7 @@ func TestBuildIaCGraphNodeRowsCorrelateWithFacts(t *testing.T) {
 
 // TestBuildIaCGraphNodeRowsGroupedByLabelCoversAllEntityTypes guards that
 // grouping rows by label (for one UNWIND CREATE per label, matching this
-// gate's bulk-write convention — see AGENTS.md) does not silently drop an
+// gate's bulk-write convention) does not silently drop an
 // entity type: every entity type BuildIaCFacts cycles through must appear as
 // its own label group.
 func TestBuildIaCGraphNodeRowsGroupedByLabelCoversAllEntityTypes(t *testing.T) {

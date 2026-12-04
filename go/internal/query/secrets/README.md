@@ -46,7 +46,7 @@ filtering (`querycontract`), or the handler-span seam construction helper
 - Test files -- this package's own tests, moved in verbatim from root (see
   Move evidence below).
 - `main_test.go` -- `TestMain`, which registers this family's five
-  capabilities with `querycontract` before the suite runs (see AGENTS.md).
+  capabilities with `querycontract` before the suite runs.
 
 ## Move evidence
 

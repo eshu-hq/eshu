@@ -3,7 +3,7 @@
 
 // Package clientgo_test exercises the real Adapter output through the
 // kubernetes_live.pod_template wire payload for the #5433 workload kinds,
-// proving the package AGENTS.md METADATA-ONLY invariant: a rich
+// proving the package README.md METADATA-ONLY invariant: a rich
 // StatefulSet/DaemonSet .Status must never leak beyond the mapped
 // desired_replicas/ready_replicas/available_replicas values.
 package clientgo_test

@@ -29,9 +29,9 @@ const repoDependencyEdgesFamily = "repo_dependency"
 
 // repoDependencyGuardClock is the fixed, deterministic wall-clock reading
 // this guard hands to crossrepo.ExtractRepoDependencyIntentRows for every row's
-// CreatedAt. go/internal/ifa/AGENTS.md forbids wall-clock time inside Ifá
-// derivation; CreatedAt is never part of the edge-identity comparison this
-// guard performs (mirrors deployableUnitGuardClock's role exactly).
+// CreatedAt. Ifá derivation must not read wall-clock time; CreatedAt is never
+// part of the edge-identity comparison this guard performs (mirrors
+// deployableUnitGuardClock's role exactly).
 var repoDependencyGuardClock = time.Date(2026, 8, 19, 0, 0, 0, 0, time.UTC)
 
 // repoDependencyGuardSourceRunID is the fixed source_run_id this guard hands

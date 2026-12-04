@@ -6,7 +6,7 @@ This repository keeps durable documentation in three clear homes:
 | --- | --- |
 | `docs/public/` | Public MkDocs site. Every `.md` file here must appear in `docs/mkdocs.yml` (`scripts/verify-docs-catalog.sh` blocks orphaned pages). |
 | `docs/internal/` | Maintainer handbooks, code-level correlation tables, and the living ADR / active-issue design core. Never commit PR proof logs, shims, probes, or arbiter rulings (`scripts/verify-no-ephemeral-docs.sh`). |
-| `go/<pkg>/{doc.go,README.md,AGENTS.md}` | Package-local contracts, architecture, telemetry, and contributor rules. |
+| `go/<pkg>/{doc.go,README.md}` | Package-local contracts, architecture, telemetry, and contributor rules. |
 
 ## Directory Schema
 
@@ -41,8 +41,6 @@ docs/
 │   └── extend/                        # Extension authoring and SDK compatibility
 └── internal/                          # Maintainer-only documentation
     ├── README.md                      # Maintainer doc index and living ADR catalog
-    ├── agent-guide.md                 # Engineering contracts for agents and contributors
-    ├── writing-for-agents.md          # Unified plain-English communication standard
     ├── correlation-atlas/             # Code-level correlation domain & re-open symbol tables
     └── design/                        # Active OPEN-issue designs, lockstep specs, living ADRs
 ```
@@ -65,10 +63,9 @@ editing pages in this tree, load the matching skills:
   anti-slop writing standard, and follow
   [Documentation Style Guide](public/documentation-style-guide.md) (choose the
   Diátaxis page type and wire `docs/mkdocs.yml`).
-- **Maintainer pages (`docs/internal/`):** load `publish` and follow
-  [Writing For Agents](internal/writing-for-agents.md). Keep only durable
+- **Maintainer pages (`docs/internal/`):** load `publish`. Keep only durable
   handbooks and active designs — never commit PR proof notes or arbiter rulings.
-- **Package docs (`go/**/{doc.go,README.md,AGENTS.md}`):** load
+- **Package docs (`go/**/{doc.go,README.md}`):** load
   `folder-doc-keeper` and `publish`.
 
 Historical plans and proof notes are not stable documentation. Extract durable

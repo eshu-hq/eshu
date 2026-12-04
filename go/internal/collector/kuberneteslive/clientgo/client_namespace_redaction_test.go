@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package clientgo_test also exercises the real Adapter output through the
-// kubernetes_live.namespace wire payload, proving the package AGENTS.md
+// kubernetes_live.namespace wire payload, proving the package README.md
 // METADATA-ONLY invariant for the new #5434 fact kind: a rich Namespace
 // object (annotations, status, finalizers, managed fields) must never leak
 // beyond the namespace's labels.

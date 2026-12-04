@@ -19,7 +19,7 @@ import (
 // in-memory DiscoverEvidenceWithStats cost proof,
 // structured_evidence_streaming_volume_bench_test.go) has no dependency on
 // this package (storage/postgres), by the service-boundary ownership table
-// in docs/internal/agent-guide.md, so it cannot exercise
+// in docs/public/reference/source-layout.md, so it cannot exercise
 // RelationshipStore.UpsertEvidenceFacts directly. This file measures the
 // write side from here instead.
 //

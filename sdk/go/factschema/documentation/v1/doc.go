@@ -33,7 +33,7 @@
 // column or through JSONB containment, never a decoded field), and
 // finding/evidence_packet are read only by the query layer's raw
 // fact_records.payload->>'field' SQL, which is out of scope for this
-// migration (see the reducer AGENTS.md's documentation-family caveat). They
+// migration. They
 // are typed anyway so their identity join key is already established for a
 // future consumer, matching how the sbom_attestation family staged
 // DependencyRelationship/ExternalReference/SLSAProvenance typed-but-deferred

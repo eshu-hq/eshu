@@ -16,7 +16,7 @@ import (
 //
 // Exported because two tests in different packages need it -- one in this
 // package spanning every family's cassette, one in materializededges -- and
-// this package's AGENTS.md forbids duplicating a body: a second copy of a
+// this package must not duplicate a body: a second copy of a
 // cassette decoder drifts from the original silently, which is the false-green
 // class the guards exist to prevent. Callers that want a fatal-on-error helper
 // wrap this; the wrapper is a few lines and carries no decoding logic.

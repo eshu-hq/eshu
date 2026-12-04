@@ -28,6 +28,6 @@
 // would cycle back through its own compatibility aliases in
 // local_identity_alias.go, which import this package for the type aliases
 // and forwarders root and the setup family's staying files still use. See
-// README.md for the file layout and move evidence, and AGENTS.md for the
-// per-symbol export rationale.
+// README.md for the file layout and
+// move evidence.
 package local

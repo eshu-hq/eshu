@@ -34,9 +34,9 @@
 #     filename allowlist would let go/internal/storage/postgres/README.md
 #     drift from 3766 lines to 5000 without a gate ever going red. Between
 #     the #6187 census and this commit four of these files had already grown
-#     -- reducer/AGENTS.md by 6 lines, storage/cypher/README.md by 86,
-#     query/README.md by 4, query/evidence-notes.md by 38 -- which is the
-#     drift this column measures.
+#     -- storage/cypher/README.md by 86, query/README.md by 4,
+#     query/evidence-notes.md by 38 -- which is the drift this column
+#     measures.
 #   - A file whose live count is BELOW line_count passes, and the gate prints
 #     a non-fatal NOTE asking for a re-pin. A hard fail on every shrink suits a
 #     ledger whose rows move when FILES move, and is wrong here. Markdown shrinks a line at a time on
@@ -56,11 +56,9 @@
 # file deletes its row in the same commit; the list only shrinks.
 #
 # What a good split looks like, so this gate teaches rather than only blocks:
-# these are three documents with three audiences, and the repo already names
-# them (docs/internal/agent-guide.md, "Documentation Workflow"). doc.go is
-# the godoc contract, README.md is human architecture and operational
-# context, AGENTS.md is scoped agent instruction. An over-long README.md is
-# usually carrying material that belongs in one of the other two, or in a
+# these are two documents with two audiences. doc.go is the godoc contract
+# and README.md is human architecture and operational context. An over-long
+# README.md is usually carrying material that belongs in doc.go, or in a
 # topic-scoped sibling (see go/internal/query/read-models.md, or the
 # evidence-notes.md files below). Cut along that boundary. Do not cut at
 # whichever line brings the number under 500.

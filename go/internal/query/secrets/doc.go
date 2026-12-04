@@ -31,6 +31,6 @@
 // root, or root would cycle back through its own compatibility aliases in
 // secrets_alias.go, which import this package for the Handler type alias and
 // the six Postgres/Graph store constructor forwarders cmd/api and
-// cmd/mcp-server wiring still use. See README.md for the file layout and move
-// evidence, and AGENTS.md for the per-symbol export rationale.
+// cmd/mcp-server wiring still use. See README.md for the file layout
+// and move evidence.
 package secrets

@@ -13,7 +13,7 @@ import (
 
 // BenchmarkSymlinkTargetAdmitted measures the per-file cost the #8809 target
 // check adds to discovery: one Lstat for a regular file, and EvalSymlinks,
-// the location rules, and a Stat for an admitted symlink. The git/AGENTS.md
+// the location rules, and a Stat for an admitted symlink. The git/README.md
 // "Symlink admission evidence" figures come from this benchmark.
 func BenchmarkSymlinkTargetAdmitted(b *testing.B) {
 	root := b.TempDir()

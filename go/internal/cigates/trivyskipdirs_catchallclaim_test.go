@@ -9,7 +9,7 @@ import (
 )
 
 // This file was split out of trivyskipdirs_test.go to keep that file under
-// the package's 500-line-per-file limit (see go/internal/cigates/AGENTS.md),
+// the package's 500-line-per-file limit (see the root AGENTS.md),
 // the same reason trivyskipdirs_localscript_test.go and
 // trivyskipdirs_ci_test.go were split out earlier.
 

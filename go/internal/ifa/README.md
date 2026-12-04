@@ -264,9 +264,7 @@ A contributor adds a conformance case by dropping a v1 cassette (or a
 `LoadFacts`/synth descriptor) and letting expectations derive — there is no
 hand-written want-list. Register it in `catalog_seed.go`, bind the surfaces it
 proves in `specs/ifa-coverage-manifest.v1.yaml` only once green (C-1), and run
-`make prove` to validate coverage and determinism. The full step-by-step
-checklist (mirroring the parser package's "add a language" 7-step model) lives
-in `AGENTS.md`.
+`make prove` to validate coverage and determinism.
 
 ## `--teeth`
 

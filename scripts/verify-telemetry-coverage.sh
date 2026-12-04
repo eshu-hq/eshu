@@ -6,8 +6,8 @@
 # under go/internal/ or go/cmd/collector-* without a row in the X1 doc set.
 #
 # This is the X2 static-analysis gate. It is the load-bearing piece of the
-# "every pipeline stage must register telemetry" policy in
-# docs/internal/agent-guide.md:120-146. Without this script the policy is
+# "every pipeline stage must register telemetry" policy (see
+# docs/public/reference/telemetry/index.md). Without this script the policy is
 # human-enforced and the #3633 failure class (defined-but-never-registered
 # counters) recurs.
 #

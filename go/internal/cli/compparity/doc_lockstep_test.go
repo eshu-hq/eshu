@@ -15,13 +15,13 @@ import (
 )
 
 // TestPackageStaysProcessNeutral is the standing guard behind the ownership
-// claim doc.go, README.md and AGENTS.md all make: this package reads no cobra
+// claim doc.go and README.md both make: this package reads no cobra
 // flag, touches no process stream, reads no environment, and never exits.
 //
 // Before this test the claim rested on a one-time `go list -deps | rg spf13`
 // recorded in a pull request body, which no gate re-runs. A later change that
 // imported cobra or reached for a flag -- the anti-pattern this package's own
-// AGENTS.md warns against -- would have landed with nothing red.
+// README.md warns against -- would have landed with nothing red.
 //
 // The os and fmt surfaces are asserted as SET EQUALITIES rather than as a list
 // of banned names. A deny-list can only enumerate the failures someone already

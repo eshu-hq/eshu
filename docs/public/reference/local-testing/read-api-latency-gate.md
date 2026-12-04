@@ -468,7 +468,7 @@ cd go && go test ./cmd/read-api-latency-gate -count=1
 
 This exercises the seed-distribution logic, route selection, the sweep's
 p95/warmup/timeout/4xx/5xx handling, and budget parsing/evaluation without a
-database — see `go/cmd/read-api-latency-gate/AGENTS.md` for the invariants
+database — see `go/cmd/read-api-latency-gate/README.md` for the invariants
 those tests pin. `gate_seeded_violation_test.go` is the seeded-violation
 RED/GREEN proof: an injected slow handler against a tight budget reports a
 breach, and the same handler with the injected delay removed does not.

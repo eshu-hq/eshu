@@ -184,7 +184,7 @@ into a workflow, or into a script. The one citation gate,
 `scripts/verify-doc-citations.sh`, validates `<path>.go::TestName` citations and
 `tests/fixtures`/`testdata` paths, and it stayed green across the rot. It could
 not have caught it either way: its scan root is `docs/public`, so it never opens
-this file or the `AGENTS.md` beside it. Nothing checks the citations here. Gate
+this file. Nothing checks the citations here. Gate
 `id:` values, job ids, and step `name:` values all survive an insertion above
 them, so this section cites those instead — `rg -n 'id: macos-build'
 specs/ci-gates.v1.yaml` finds the gate block whatever moves above it.

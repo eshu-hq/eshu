@@ -136,7 +136,7 @@ func deltaRelativePaths(payload map[string]any) []string {
 // honors. This is duplicated from (not imported from)
 // internal/collector/repo/codeowners.CandidatePaths() to respect the
 // collector/reducer package ownership boundary
-// (docs/internal/agent-guide.md#ownership-boundaries); the two lists MUST
+// (docs/public/reference/source-layout.md); the two lists MUST
 // stay in lockstep. CODEOWNERS winner-resolution is inherently whole-repo, so
 // the reducer needs the same three locations to detect "this delta might have
 // changed the winner" (see deltaTouchesCandidate) and force a

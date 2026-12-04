@@ -49,7 +49,7 @@ type Namespace struct {
 	// Annotations is reserved for #5444 (ArgoCD-destination evidence). This
 	// fact kind's scope is labels only — annotations may carry sensitive or
 	// operator-authored data that breaches the metadata-only invariant
-	// (go/internal/collector/kuberneteslive/AGENTS.md) without a redaction
+	// (go/internal/collector/kuberneteslive/README.md) without a redaction
 	// review, so the collector never populates this field today; it always
 	// encodes as nil/absent. The field exists only to reserve the payload
 	// slot so #5444 is an additive minor bump, not a shape change.

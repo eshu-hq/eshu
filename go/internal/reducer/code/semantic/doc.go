@@ -34,7 +34,7 @@
 // and wires its FactLoader, Writer,
 // PriorGenerationCheck, GenerationCheck and PhasePublisher, and its
 // RepairQueue when the root
-// repair queue is present. See AGENTS.md in this
+// repair queue is present. See README.md in this
 // directory before adding an import.
 //
 // [GraphProjectionPhaseRepairQueue] and [GraphProjectionPhaseRepair] are

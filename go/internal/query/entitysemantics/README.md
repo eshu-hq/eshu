@@ -14,8 +14,8 @@ that assembles them.
 ## Why it is not in querycontract
 
 `querycontract` is the dependency-neutral contract leaf: wire and port types
-that several query families need without inheriting a runtime. Its `AGENTS.md`
-bars family-specific response models, and prose rendering is exactly that — it
+that several query families need without inheriting a runtime.
+Family-specific response models do not belong there, and prose rendering is exactly that — it
 decides how one family's answers read, not what any family's contract is.
 
 This code was briefly placed in `querycontract` during #6060 and moved here

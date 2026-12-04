@@ -91,4 +91,4 @@ Proof the scores are right, recorded in #9693:
   (`TestSeverityBucketSQLMatchesGoBucketOnRealPostgres` in
   `go/internal/storage/postgres`) with `ESHU_POSTGRES_TEST_DSN` set.
 
-See `doc.go` for the godoc contract and `AGENTS.md` for contributor rules.
+See `doc.go` for the godoc contract.

@@ -15,7 +15,7 @@ import (
 )
 
 // TestPackageStaysCobraFreeAndDeclaresItsProcessContact is the standing guard
-// behind the ownership claim doc.go, README.md and AGENTS.md make: this
+// behind the ownership claim doc.go and README.md make: this
 // package reads no cobra flag, decides nothing from the process environment,
 // and never calls os.Exit -- flags, exit codes and the process's own streams
 // belong to go/cmd/eshu.

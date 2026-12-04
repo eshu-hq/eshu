@@ -67,7 +67,7 @@ linters:
     #    cap fails on NEW long functions in every other file. ──
     - funlen
 
-    # ── depguard: the ownership table in docs/internal/agent-guide.md made
+    # ── depguard: the ownership table in docs/public/reference/source-layout.md made
     #    executable (issue #4399). Every rule below was measured against the
     #    tree before it was written: each has ZERO violations today, so the
     #    gate fails on NEW drift rather than on a backlog. A rule that would
@@ -80,7 +80,7 @@ linters:
     depguard:
       rules:
         # Handlers depend on ports (GraphQuery, GraphWrite, ContentStore), not
-        # concrete backend drivers — agent-guide.md "Ownership Boundaries".
+        # concrete backend drivers — docs/public/reference/source-layout.md.
         # Denies the REAL driver module, not just the reserved
         # internal/storage/neo4j path (which currently holds no Go code, so
         # denying it alone would be decorative). Six query files already own
@@ -695,9 +695,8 @@ linters:
       # errors into scanner-owned errors; the audit confirms the
       # AWS error already carries the operation and error code,
       # so %w wrapping at the adapter boundary adds no context.
-      # Per internal/collector/awscloud/AGENTS.md: "Do not cache
-      # AWS credentials or SDK clients beyond the claim-scoped
-      # runtime object that created this adapter."
+      # Adapters must not cache AWS credentials or SDK clients beyond
+      # the claim-scoped runtime object that created the adapter.
       - path: 'internal/collector/awscloud/service/.*/awssdk/'
         linters:
           - wrapcheck

@@ -256,7 +256,7 @@ var trivyPipefailRE = regexp.MustCompile(`(?m)^[ \t]*set\b[^\n#;&|]*[ \t]-[a-zA-
 //     proof as (3), not merely a mention of the helper's path -- and does
 //     that step declare `shell: bash`? (It does NOT verify the step writes
 //     that exact output key into `$GITHUB_OUTPUT` -- that assertion was
-//     attempted and retired after five review rounds; see AGENTS.md.)
+//     attempted and retired after five review rounds; see README.md.)
 //     (checkCIWorkflowSkipDirsFromHelper / checkSourcedAndCalled)
 //
 // Exact string equality on the workflow input kills the append-a-directory-

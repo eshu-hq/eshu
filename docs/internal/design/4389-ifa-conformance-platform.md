@@ -737,9 +737,8 @@ Two harness-level policies land with `make prove` (P4):
 ### Drop-an-Odù
 
 A contributor adds a conformance case by dropping a cassette (or a `LoadFacts`
-replay descriptor) and letting expectations derive. The path mirrors the
-documented "add a language" 7-step checklist model
-(`go/internal/parser/AGENTS.md:107-120`): declare the input, register it, add no
+replay descriptor) and letting expectations derive. The path is: declare
+the input, register it, and add no
 hand-written want-list (expectations derive from the fact-kind registry + B-12
 snapshot normalization), and `make prove` validates coverage and determinism.
 The cassette must be v1 (fail-closed — `format.go:179-180`) and must carry only
@@ -917,7 +916,7 @@ enforced by zero retry logic in the CI workflow. The prove-latency budget for
 the common credential-free path is a `perfcontract.Threshold`
 (`EnforcementOperatorGated`): measured at 4s/4s/4s over three runs, recorded as
 5s (worst + ~25% headroom). The drop-an-Odù checklist lives in
-`go/internal/ifa/AGENTS.md`, mirroring the parser 7-step model. The three Ifá
+`go/internal/ifa/README.md`, mirroring the parser 7-step model. The three Ifá
 gates (`ifa-contract-layer`, `ifa-determinism`, `ifa-dead-letter-matrix`) are
 flipped to `blocking: true` in `specs/ci-gates.v1.yaml`; the two determinism-
 matrix gates run their real Docker matrix per-PR in

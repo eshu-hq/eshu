@@ -6,7 +6,7 @@ package shape
 import "testing"
 
 // TestContentEntityBucketsFluxTypedEntitiesAppendedAtEnd guards the
-// frozen-table invariant documented in AGENTS.md: a newly added entity bucket
+// frozen-table invariant documented in README.md: a newly added entity bucket
 // MUST be appended to the end of contentEntityBuckets, never inserted mid-table.
 // Inserting before the SQL/data/impl_blocks/pagerduty/gitlab/helm/sql_migrations
 // buckets would shift the persisted entity row order for every later label. The

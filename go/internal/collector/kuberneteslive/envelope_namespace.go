@@ -32,7 +32,7 @@ type NamespaceObservation struct {
 // everything except metadata-only fields: the namespace's labels. It never
 // carries annotations, ConfigMap-like data, or any other namespace object
 // detail -- METADATA-ONLY per the package invariant
-// (go/internal/collector/kuberneteslive/AGENTS.md).
+// (go/internal/collector/kuberneteslive/README.md).
 func NewNamespaceEnvelope(observation NamespaceObservation) (facts.Envelope, error) {
 	if err := observation.Identity.Validate(); err != nil {
 		return facts.Envelope{}, fmt.Errorf("namespace identity: %w", err)

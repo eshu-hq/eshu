@@ -1,8 +1,7 @@
 # Commands
 
 Each subdirectory builds one Eshu executable. This directory is a navigation
-root, not a Go package — each child has its own rich `README.md` and
-`AGENTS.md`.
+root, not a Go package — each child has its own rich `README.md`.
 
 The public CLI command is `eshu`. The service binaries use ESHU-prefixed names
 when installed for local runtime work, such as `eshu-api`, `eshu-mcp-server`,
@@ -59,17 +58,15 @@ flowchart LR
   mcp --> localapi
 ```
 
-For the full lifecycle of any one binary, open its `README.md` and
-`AGENTS.md`.
+For the full lifecycle of any one binary, open its `README.md`.
 
 ## Per-package documentation convention
 
-Every Go package directory under `go/cmd/` carries three files:
+Every Go package directory under `go/cmd/` carries two files:
 
 - `doc.go` — godoc contract.
 - `README.md` — architectural and operational lens with mermaid flow
   diagrams and runbook-shape operational notes.
-- `AGENTS.md` — guidance for LLM assistants editing the binary.
 
 ## Dependencies
 

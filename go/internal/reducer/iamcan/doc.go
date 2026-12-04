@@ -48,7 +48,7 @@
 // parent internal/reducer package. The reducer root keeps compatibility
 // aliases in the iam-can stanza of compat_projection.go so the reducer command and the cypher writers
 // compile unchanged; that direction is root importing this family, never the
-// reverse. See AGENTS.md in this directory before adding an import.
+// reverse. See README.md in this directory before adding an import.
 //
 // # Observability
 //

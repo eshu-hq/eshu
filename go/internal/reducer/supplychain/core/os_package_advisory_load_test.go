@@ -23,8 +23,8 @@ import (
 // TestSupplyChainImpactHandlerLoadsScannerAnalysisFromOSPackageScanScope)
 // injects it. Before the load stage this test drives existed,
 // loadSupplyChainImpactEvidence never called ListOSPackageAdvisoryTargets at
-// all, so os_package supply-chain-impact findings were inert end-to-end (the
-// AGENTS.md "end-to-end inertness today" note this PR resolves) and this test
+// all, so os_package supply-chain-impact findings were inert end-to-end, so
+// this test
 // failed with zero findings.
 func TestSupplyChainImpactHandlerLoadsOSPackageFromAdvisoryTargetReader(t *testing.T) {
 	t.Parallel()

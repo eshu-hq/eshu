@@ -81,10 +81,7 @@ existing queue and status telemetry.
   the `OrphanSweepStore`, every field of `cmd/reducer`'s `canonicalGraphWriters`
   struct, and the `WorkloadMaterializer` and `InfrastructurePlatformMaterializer`
   that live in `internal/reducer` rather than `internal/storage/cypher`. A marker
-  recorded under a running reducer does not stop any of their writes. `AGENTS.md`
-  carries the constructor-level inventory, the command that regenerates it, the
-  nine labels those writers MERGE on a key that is not `uid`, and why the #6102
-  Module cutover is unaffected.
+  recorded under a running reducer does not stop any of their writes.
 - Deployment ordering does not substitute for the fence. It decides when a
   writer may start, not whether one already running stops: the Helm schema Job
   is a pre-upgrade hook, so it records the marker while the outgoing

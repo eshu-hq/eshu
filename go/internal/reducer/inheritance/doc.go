@@ -37,7 +37,7 @@
 // internal/facts and pkg/log, and never the parent internal/reducer package.
 // The dependency runs the other way — the root's handler catalog constructs
 // [MaterializationHandler] and its shared-projection runner names
-// [EvidenceSource]. See AGENTS.md in this directory before adding an import.
+// [EvidenceSource]. See README.md in this directory before adding an import.
 //
 // # Observability
 //

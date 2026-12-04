@@ -71,9 +71,9 @@ type ActiveStateSnapshotScopeLister interface {
 // operator-dependent one.
 //
 // This is DELIBERATELY NOT the redrive mechanism issue #5593's three review
-// rounds built and removed (see go/cmd/reducer/AGENTS.md's "config_state_drift
-// has no redrive/retry" entry and ConfigStateDriftRuntimeTrigger's doc
-// comment for that history). The removed mechanism inspected
+// rounds built and removed (see ConfigStateDriftRuntimeTrigger's doc comment
+// for that history; config_state_drift has no redrive or retry). The removed
+// mechanism inspected
 // TerraformConfigStateDriftHandler's per-item OUTCOME
 // (tfstatebackend.ErrNoConfigRepoOwnsBackend) and rescheduled that exact
 // rejected work item through a ledger row that got deleted and re-inserted

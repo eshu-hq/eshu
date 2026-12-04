@@ -8,7 +8,7 @@
 # pass, fail and note, plus ruleset_contexts, manifest_contexts, disp_ctx and
 # disp_reason from pre-enqueue-check-contexts.sh.
 #
-# The merge rule (docs/internal/agent-git-hygiene.md): every ruleset-required
+# The merge rule (enforced by scripts/dev/pre-enqueue-check.sh): every ruleset-required
 # context (including reviewd) is success on this head, no latest-attempt check
 # or status is red (fix it, never waive it), and no superseded red attempt is
 # left without a linked disposition. So:

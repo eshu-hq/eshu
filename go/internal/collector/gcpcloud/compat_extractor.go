@@ -18,7 +18,7 @@ import (
 // file need moved on to the catalog leaf in slice L, so the aliases below
 // now name the catalog owner. These aliases keep every unmoved caller in this
 // package compiling unchanged; each entry names the leaf owner. Delete an
-// entry once its last caller moves out of the root (see extractor/AGENTS.md).
+// entry once its last caller moves out of the root (see extractor/README.md).
 //
 // Type aliases preserve identity, so exported signatures and facts payloads
 // are unchanged; const and func aliases preserve values and behavior.

@@ -128,8 +128,8 @@ type MutatedFact struct {
 // src is never mutated. This exists specifically so a committed testdata
 // cassette (for example testdata/cassettes/gcpcloud/supply-chain-demo.json)
 // can be loaded, mutated in memory, and written to a scratch path without ever
-// touching the checked-in file — see AGENTS.md's "never edit the committed
-// cassette" invariant for this package's callers.
+// touching the checked-in file; callers must never edit a committed
+// cassette.
 func MutateCassette(src cassette.File, opts MutateOptions) (cassette.File, []MutatedFact, error) {
 	if strings.TrimSpace(opts.FactKind) == "" {
 		return cassette.File{}, nil, errors.New("ifa: mutate cassette: fact kind is required")
@@ -242,9 +242,9 @@ func applyMutation(fact *cassette.Fact, opts MutateOptions) error {
 
 // cloneCassette returns a deep copy of f via a JSON round trip, so
 // MutateCassette never shares a nested Payload map with the caller's src —
-// mirroring this package's existing Odù-immutability rule (see AGENTS.md:
-// "Odù facts are treated as immutable inputs; clone envelopes before
-// rendering").
+// mirroring this package's existing Odù-immutability rule (see README.md:
+// facts are cloned before rendering so caller-owned payload maps stay
+// immutable).
 func cloneCassette(f cassette.File) (cassette.File, error) {
 	data, err := json.Marshal(f)
 	if err != nil {

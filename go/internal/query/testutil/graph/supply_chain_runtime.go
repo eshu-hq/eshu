@@ -21,7 +21,7 @@ import (
 // can live here. Doubles over handler-family types (the hub's
 // CloudResourceRuntimeDigestMatch, KubernetesRuntimeCandidate,
 // KubernetesRuntimeWorkloadMatch) stay declared per test file: importing the
-// family from here is the cycle doc.go forbids. See AGENTS.md.
+// family from here is the cycle doc.go forbids.
 
 // FakeCloudRuntimeGraph is a GraphQuery stub for the runtime-image probe. It
 // returns RowsByDigest for any digest present in the query params and records

@@ -65,8 +65,7 @@ own their own telemetry (see their READMEs).
   `schemaVersionFamilies` table. `facts.SchemaVersion`/
   `ClassifySchemaVersion` return `("", false)`/`CompatibilityUnknownKind`
   for every kind here. Adding a kind here does not add schema-version
-  admission — that is a separate, deliberate registration step (see
-  `AGENTS.md`).
+  admission — that is a separate, deliberate registration step.
 - `FlowReadFactKinds()`'s return set is a contract, not incidental: two SQL
   sites (`codemodel.ListActiveCodeFlowFactsSQL`'s `fact_kind IN (...)` list,
   in `go/internal/query/codemodel/code_flow_postgres.go`, and the

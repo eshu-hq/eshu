@@ -187,7 +187,7 @@ require_workflow_path "Ask narration posture" "go/internal/answernarration/**"
 require_workflow_path "deployable-unit + drift correlation (#5538 correction)" "go/internal/correlation/**"
 
 # internal/truth is the canonical truth-contract package (see the ownership
-# table in docs/internal/agent-guide.md) imported directly by dozens of
+# table in docs/public/reference/source-layout.md) imported directly by dozens of
 # internal/reducer materialization writers -- including
 # kubernetes_namespace_materialization.go, azure_resource_materialization.go,
 # and secretsiam/secrets_iam_graph_projection.go -- plus doctruth, relationships, and

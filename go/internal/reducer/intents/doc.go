@@ -5,6 +5,6 @@
 // its own. It groups the reducer's intent-processing subpackages —
 // intents/shared (the shared-projection intent substrate) and intents/phase
 // (graph-projection phase repair) — as issue #6061's target package tree
-// names them. See the README and AGENTS files in this directory and its
+// names them. See the README files in this directory and its
 // children for what each child package owns.
 package intents

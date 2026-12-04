@@ -6,9 +6,9 @@ package payloadusage
 import "testing"
 
 // fixtureQualifiedDecodeCallHandler mirrors the shape #6061's
-// schemadecode/AGENTS.md instructs family packages to use once a decode seam
-// has moved into the schemadecode subpackage: "a family package should
-// import this package directly" rather than going through a root-level
+// family packages use once a decode seam
+// has moved into the schemadecode subpackage: they import schemadecode
+// directly rather than going through a root-level
 // unqualified forwarder. The call site is package-qualified
 // (schemadecode.DecodeContainerImageIdentity(env)), not the bare
 // decodeContainerImageIdentity(env) shape recordDecodeBindings originally
@@ -33,9 +33,9 @@ func extractIdentityRows(env facts.Envelope) {
 // (schemadecode.DecodeContainerImageIdentity(env), an *ast.SelectorExpr)
 // returned early and every field the handler read off the decoded value
 // silently disappeared from the manifest. This is not a hypothetical shape —
-// it is exactly what schemadecode/AGENTS.md's "Adding a decoder" section
-// instructs every family package (containerimage included) to write once a
-// seam has moved into schemadecode with no root-level forwarder.
+// it is exactly what every family package (containerimage included)
+// writes once a seam has moved into schemadecode with no root-level
+// forwarder.
 func TestScanDecodeUsageRecognizesQualifiedDecodeCall(t *testing.T) {
 	t.Parallel()
 

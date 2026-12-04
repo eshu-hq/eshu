@@ -79,4 +79,4 @@ span, or log key names it.
 
 - `docs/public/reference/reconciliation-sweep.md` ("Content-version gate
   coverage")
-- `go/internal/collector/repo/git/AGENTS.md` (the "never blank the hint" rule)
+- `go/internal/collector/repo/git/README.md` (how the v3 freshness hint is built)

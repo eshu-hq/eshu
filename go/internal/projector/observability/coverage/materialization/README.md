@@ -15,10 +15,9 @@ Export budget: one builder, no types.
 ## Why this is a separate package from `observability/coverage`
 
 The sibling package owns the **correlation** intent; this one owns
-**materialization**. They are not merged because the sibling's scoped
-`AGENTS.md` states the rule directly: do not widen its export surface past its
-single `BuildObservabilityCoverageCorrelationReducerIntent`. Every family in this
-series exports exactly one builder.
+**materialization**. They are not merged because the sibling must not widen its export surface
+past its single `BuildObservabilityCoverageCorrelationReducerIntent`. Every
+family in this series exports exactly one builder.
 
 ## Gotchas / invariants
 

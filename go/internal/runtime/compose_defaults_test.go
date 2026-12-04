@@ -204,8 +204,8 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 
 	agents := readRepositoryFile(t, root, "AGENTS.md")
 	// AGENTS.md is the only root canon. Claude Code reads it natively, and a
-	// root CLAUDE.md would make Claude read that file instead, hiding every
-	// scoped AGENTS.md under go/.
+	// root CLAUDE.md would make Claude read that file instead, hiding
+	// AGENTS.md.
 	for _, shadow := range []string{"CLAUDE.md", filepath.Join(".claude", "CLAUDE.md")} {
 		if _, err := os.Stat(filepath.Join(root, shadow)); err == nil {
 			t.Fatalf("%s exists; AGENTS.md is the only agent canon and %s hides it from Claude Code", shadow, shadow)
@@ -223,7 +223,7 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 		"golangci-lint run ./...",
 		"every new or touched exported Go type",
 		"OpenAPI changes in lockstep",
-		"Every Go package directory in `go/` has three files: `doc.go`,",
+		"Every Go package directory in `go/` has two files: `doc.go`",
 	} {
 		if !strings.Contains(agents, required) {
 			t.Fatalf("agent standards missing %q", required)
@@ -232,7 +232,7 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 
 	assertGoCoreLinterWorkflow(t, root)
 
-	// Every Go package directory under go/ must carry README.md and AGENTS.md
+	// Every Go package directory under go/ must carry README.md
 	// alongside its doc.go. This is the new per-package convention; the
 	// eshu-folder-doc-keeper skill plus scripts/verify-doc-claims.sh enforce
 	// the content shape, but presence is enforced here so a contributor
@@ -262,7 +262,7 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 		// A directory is a Go package if it contains at least one
 		// non-test .go file. doc.go alone counts — packages that ship
 		// only a contract (e.g. a reserved-namespace package) still need
-		// README.md and AGENTS.md so contributors landing there get the
+		// README.md so contributors landing there get the
 		// pipeline-position context.
 		entries, readErr := os.ReadDir(path)
 		if readErr != nil {
@@ -286,7 +286,7 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 		if !hasSource {
 			return nil
 		}
-		for _, file := range []string{"README.md", "AGENTS.md", "doc.go"} {
+		for _, file := range []string{"README.md", "doc.go"} {
 			if _, statErr := os.Stat(filepath.Join(path, file)); statErr != nil {
 				rel, _ := filepath.Rel(root, path)
 				t.Errorf("Go package %s missing required %s", rel, file)

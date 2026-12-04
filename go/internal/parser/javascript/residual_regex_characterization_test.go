@@ -4,7 +4,7 @@
 package javascript
 
 // Characterization tests for two of the three within-string-content regex
-// exceptions that are documented as permanent in AGENTS.md. Each test pins
+// exceptions that are documented as permanent in README.md. Each test pins
 // the current accepted and rejected behaviour so any unintended change is
 // caught immediately. The third exception,
 // javaScriptStaticComputedMemberNameRe (now the unexported

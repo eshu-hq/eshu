@@ -263,7 +263,7 @@ representative proofs that must keep the total derived target set fixed across
 reconcile buckets.
 The vulnerability-intelligence validator accepts the NVD sections
 `derive_nvd_rolling_windows` and `derive_nvd_baseline` by exact key only and
-leaves the baseline contents to `coordinator/vulnerability` (see AGENTS.md).
+leaves the baseline contents to `coordinator/vulnerability`.
 
 `scanner_worker` work items reserve the workflow boundary for isolated security
 analyzers. A scanner-worker claim copies the active work item, claim ID,

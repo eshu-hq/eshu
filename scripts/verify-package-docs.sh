@@ -216,7 +216,7 @@ for dir in "${package_dirs[@]}"; do
   if [ "$has_go" -eq 0 ] && staged_dir_deleted "$dir"; then
     continue
   fi
-  for required in doc.go README.md AGENTS.md; do
+  for required in doc.go README.md; do
     if [ ! -f "$repo_root/$check_dir/$required" ]; then
       printf 'verify-package-docs: %s is missing %s\n' "$check_dir" "$required" >&2
       missing=1
@@ -229,7 +229,6 @@ if [ "$missing" -ne 0 ]; then
     printf '\nEvery changed Go package under go/internal or go/cmd must carry:\n'
     printf '  - doc.go for go doc users\n'
     printf '  - README.md for human architecture and operations context\n'
-    printf '  - AGENTS.md for scoped agent instructions\n'
     printf '\nThis keeps new collectors and runtime packages from bypassing the concrete\n'
     printf 'package guidance that reviewers and AI agents rely on.\n'
   } >&2

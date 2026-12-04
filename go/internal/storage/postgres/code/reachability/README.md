@@ -69,7 +69,7 @@ See `doc.go` for the godoc contract.
 
 None here. The reducer's `CodeReachabilityProjectionRunner` (which this
 store's `InputLoader`/`RowWriter` methods feed) owns runtime observability
-for the projection cycle; see `go/internal/reducer/AGENTS.md`.
+for the projection cycle; see `go/internal/reducer/codeintel/README.md`.
 
 ## Loader contract
 

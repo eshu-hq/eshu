@@ -267,7 +267,7 @@ func (h CICDRunCorrelationHandler) emitCounters(ctx context.Context, counts map[
 // buildCICDRunCorrelationDecisionsWithQuarantine and discards the quarantine
 // list, matching the pattern
 // BuildKubernetesCorrelationDecisions/buildKubernetesCorrelationDecisionsWithQuarantine
-// established (go/internal/reducer/AGENTS.md, Wave 4b). CICDRunCorrelationHandler.Handle
+// established earlier. CICDRunCorrelationHandler.Handle
 // calls the quarantine-aware variant directly so the reducer intent path
 // reports quarantines.
 func BuildCICDRunCorrelationDecisions(envelopes []facts.Envelope) []CICDRunCorrelationDecision {

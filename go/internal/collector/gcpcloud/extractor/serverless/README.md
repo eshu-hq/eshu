@@ -66,5 +66,5 @@ baseline command above is the wave-1 record.
 ## Related docs
 
 - `../README.md` — the shared extractor foundation
-- `../../AGENTS.md` — the gcpcloud source-fact contract and invariants
+- `../../README.md` — the gcpcloud source-fact contract and invariants
 - `docs/public/reference/gcp-cloud-collector-contract.md`

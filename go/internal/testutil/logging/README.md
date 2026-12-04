@@ -65,4 +65,4 @@ None. Test helpers emit no signals.
 
 ## Related docs
 
-- `go/internal/storage/postgres/AGENTS.md`
+- `go/internal/storage/postgres/README.md`

@@ -21,7 +21,7 @@ import (
 // headers directly #included by the current file and inside the repository root,
 // it does not resolve the transitive include graph, expand macros, or parse the
 // header into a syntax tree. Migrating these to AST would require parsing each
-// header, which the package boundary (see AGENTS.md) keeps out of scope without
+// header, which the package boundary (see README.md) keeps out of scope without
 // an ADR-backed design.
 
 // cppFreeHeaderPrototypePattern matches a free (non-member) function prototype

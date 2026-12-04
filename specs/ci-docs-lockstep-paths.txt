@@ -59,7 +59,6 @@ go/cmd/eshu/testdata/8874-eshu-cli-contract.md
 go/cmd/ifa/README.md
 go/internal/ask/catalog/README.md
 go/internal/cli/demo/README.md
-go/internal/cli/hookpreflight/AGENTS.md
 go/internal/cli/hookpreflight/README.md
 go/internal/collector/README.md
 go/internal/content/artifacts/README.md
@@ -70,7 +69,6 @@ go/internal/ifa/README.md
 go/internal/ifa/materializededges/README.md
 go/internal/ifa/testdata/5998-rationale-relative-path.md
 go/internal/query/repository/README.md
-go/internal/reducer/AGENTS.md
 go/internal/reducer/README.md
 go/internal/reducer/testdata/5998-rationale-relative-path.md
 go/internal/runtime/README.md

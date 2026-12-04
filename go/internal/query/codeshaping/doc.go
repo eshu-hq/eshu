@@ -31,6 +31,6 @@
 // most useful rows to survive a small budget must order rows by relevance
 // first.
 //
-// See README.md for the full boundary and AGENTS.md for the per-symbol
-// export list.
+// See README.md for the full boundary and the file
+// list.
 package codeshaping

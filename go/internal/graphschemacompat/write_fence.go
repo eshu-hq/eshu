@@ -51,8 +51,8 @@ const DefaultWriteFenceInterval = 30 * time.Second
 // reducer-native materializers WorkloadMaterializer and
 // InfrastructurePlatformMaterializer, which live in internal/reducer rather than
 // internal/storage/cypher and so are missed by any inventory search keyed on the
-// writer package. AGENTS.md carries the constructor-level inventory and the
-// command that regenerates it. A marker recorded under a running reducer stops
+// writer package. README.md lists the writers cmd/reducer builds without the
+// fence. A marker recorded under a running reducer stops
 // none of them.
 //
 // Deployment ordering is not a substitute. It gates when a writer may start,

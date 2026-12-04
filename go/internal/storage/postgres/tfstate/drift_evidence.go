@@ -457,8 +457,8 @@ func (l PostgresDriftEvidenceLoader) logDecodeFailure(ctx context.Context, scope
 
 // logPriorConfigWalk emits one INFO log per drift intent summarizing the
 // prior-config walk that powers removed_from_config detection. Cardinality is
-// per-intent (low); address-level detail stays out of metric labels per
-// AGENTS.md observability rules. Optional; nil logger drops the line.
+// per-intent (low); address-level detail stays out of metric labels, since
+// they must stay low-cardinality. Optional; nil logger drops the line.
 func (l PostgresDriftEvidenceLoader) logPriorConfigWalk(
 	ctx context.Context,
 	scopeID string,

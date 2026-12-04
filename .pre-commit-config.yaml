@@ -106,13 +106,20 @@ repos:
         always_run: true
         pass_filenames: false
 
+      - id: agent-text-regrowth
+        name: no scoped AGENTS.md or agent-process pages regrow
+        entry: scripts/verify-agent-text-regrowth.sh
+        language: script
+        files: '(^|/)AGENTS\.md$|^docs/internal/(agent-[^/]+|writing-for-agents|claim-evidence-locations|updating-docs)\.md$|^scripts/(verify|test-verify)-agent-text-regrowth\.sh$'
+        pass_filenames: false
+
       # Model-judged glued-compound directory names (naming.md rule 3), the
       # blind spot filename-stutter's parent-repeat check and dirgate's
       # file-placement check both miss: a brand-new directory whose OWN name
       # glues two full words together (workloadinstance, iamcantargets,
       # taghistory all landed uncaught). See go/cmd/naming-glue-gate/doc.go
       # for why this needs a model rather than a maintained word list, and
-      # AGENTS.md there for why it fails open on a missing key or API error
+      # README.md there for why it fails open on a missing key or API error
       # (an infrastructure problem, not a naming violation) and stays
       # pre-commit-only for now rather than also running (and re-billing) in
       # CI on every push of an already-locally-checked branch.
@@ -216,7 +223,7 @@ repos:
         pass_filenames: true
 
       - id: go-package-docs
-        name: Go package docs (doc.go/README.md/AGENTS.md)
+        name: Go package docs (doc.go/README.md)
         entry: scripts/verify-package-docs.sh
         language: script
         files: '^go/(internal|cmd)/'
@@ -273,7 +280,6 @@ repos:
       # was self-imposed. `make pre-push` (scripts/dev/pre-push.sh) is now the
       # fast local floor; CI's required-gates-complete aggregate stays the
       # blocking, non-bypassable authority. See
-      # docs/internal/agent-git-hygiene.md and
       # docs/public/reference/local-testing.md.
 
       # gosec is slow on Go 1.26 (per-package SSA); run it at push time, not on

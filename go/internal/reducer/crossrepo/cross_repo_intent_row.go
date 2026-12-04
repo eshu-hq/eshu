@@ -149,8 +149,8 @@ func buildResolvedEdgeIntentRow(
 // cross_repo_resolution.go). It performs no I/O and reads no other
 // process-global state, so it is safe for Ifá's repo_dependency
 // materialized-edge vacuity guard to call directly against a cataloged Odù's
-// own resolved relationships -- go/internal/ifa/AGENTS.md forbids wall-clock
-// time inside Ifá derivation, so createdAt must be an injected, deterministic
+// own resolved relationships -- Ifá derivation must be deterministic (no wall-clock
+// time), so createdAt must be an injected, deterministic
 // value, never time.Now(), exactly as ExtractDeployableUnitCorrelationRows's
 // now parameter requires for the deployable_unit_edges guard.
 //

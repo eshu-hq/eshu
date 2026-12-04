@@ -77,9 +77,9 @@ drops those forwarders.
   `resolveRequest`/`resolveResponse` wire types, and `Handler.truth`/
   `writeError`/`profile`.
 - `capabilities.go` -- `Support`, this family's capability contract
-  constructor (see AGENTS.md).
+  constructor.
 - `main_test.go` -- `TestMain`, registering this family's capability before
-  any test runs (see AGENTS.md).
+  any test runs.
 - Test files -- package tests (`definition_test.go`, `expansion_test.go`,
   `handler_test.go`, `query_to_context_test.go`).
 

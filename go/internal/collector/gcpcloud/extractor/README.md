@@ -63,5 +63,5 @@ None. Extraction outcomes remain covered by the collector-local
 
 ## Related docs
 
-- `../AGENTS.md` — the gcpcloud source-fact contract and invariants
+- `../README.md` — the gcpcloud source-fact contract and invariants
 - `docs/public/reference/gcp-cloud-collector-contract.md`

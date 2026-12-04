@@ -23,7 +23,7 @@ import (
 // cannot collapse into each other: phase 2 depends on whole-file type
 // evidence (property types, return types, import aliases) that phase 1 only
 // finishes collecting after the entire file is seen, per this package's
-// AGENTS.md.
+// README.md.
 //
 // This test counts shared.WalkNamed itself (via shared.SetWalkNamedHookForTest),
 // not a manually annotated call site, so it also fails if a future change

@@ -46,7 +46,6 @@ func TestCommittedRegistrySelfTestHarnessInputsAreCovered(t *testing.T) {
 			"docs/public/reference/local-testing/quick-verification-matrix.md",
 			"docs/public/reference/local-testing/verification-gates.md",
 			"docs/public/reference/ci-gates.md",
-			"go/internal/parser/AGENTS.md",
 			"scripts/dev/precommit-go.sh",
 			"scripts/lib/pre-pr-fixture-consumers.sh",
 			"scripts/lib/test-pre-pr-fixture-consumers.sh",

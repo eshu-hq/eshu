@@ -68,8 +68,8 @@ type bootstrapCommitter interface {
 	// trigger required by the facts-first bootstrap ordering: drift consumes
 	// both config-side parser facts and state-side collector facts, so the
 	// reducer must re-claim those scopes after Phase 3 has reopened
-	// deployment_mapping (see docs/internal/agent-guide.md, "Bootstrap And
-	// Correlation Truth", and the AGENTS.md Phase-4 re-trigger note).
+	// deployment_mapping (see docs/internal/correlation-atlas/README.md and the
+	// Phase 4 section of this binary's README.md).
 	// Idempotent: the reducer queue dedupes on (domain, scope, generation).
 	EnqueueConfigStateDriftIntents(context.Context, trace.Tracer, *telemetry.Instruments) error
 }

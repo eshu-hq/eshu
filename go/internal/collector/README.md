@@ -465,4 +465,3 @@ diagnostic content lives in package-local docs:
   large-lane scheduler, and byte-balanced parse-partitioning (issues #3711,
   #3839).
 - `DIAGNOSTICS.md` — the repository basename-collision signal (issue #3677).
-- `AGENTS.md` — agent-facing invariants, common changes, and failure modes.

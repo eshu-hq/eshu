@@ -3,7 +3,7 @@
 # (PostToolUse on Bash), the shared reader/writer in
 # .claude/hooks/lib/goal-issues.sh, and the two hooks that read the ledger --
 # goal-continue.sh (the DONE refusal) and goal-refresh.sh (the per-turn
-# restatement). See docs/internal/agent-hooks-issues.md.
+# restatement).
 #
 # `gh` is a fake on PATH (scripts/lib/test-issue-capture-fake-gh.sh): the suite
 # never touches the network and records every call, so "restates without

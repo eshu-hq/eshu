@@ -775,7 +775,7 @@ coverage:
   # telemetry.Instruments registry and asserts a genuine eshu_dp_* instrument
   # against a committed exact budget, with an N+1 negative control proven to
   # exceed that budget and a false-green guard on a 0 instrument value — see
-  # go/internal/replay/costcounting/AGENTS.md for the invariants.
+  # go/internal/replay/costcounting/README.md for the invariants.
   #
   # code_graph_projection reuses the existing TestCostBudget_NestedDirectoryTree
   # (cost_counting_test.go), not a new scenario: the "code" family's kinds

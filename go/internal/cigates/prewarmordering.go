@@ -146,7 +146,7 @@ func stepShellSetsPipefail(step prewarmStep) bool {
 // shellCommandsInRun/prewarmInvocation), not by a raw text match: a
 // commented-out line, `echo`/`printf`'d path, or other mention no longer
 // counts (PR #6743 Codex P1 -- text matching let a maintainer defeat the
-// guard with a comment, which AGENTS.md treats as its own defect class).
+// guard with a comment, which README.md treats as its own defect class).
 //
 // Fails closed: a workflow file this check cannot read or parse, or a
 // cache-dependency-path it cannot resolve to a module, is reported, not

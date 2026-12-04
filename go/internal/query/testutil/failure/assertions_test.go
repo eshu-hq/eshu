@@ -27,7 +27,7 @@ import (
 //     declaration, so a listed assertion is actually checked.
 //
 // It inspects constant values only. An Assertion held in a package-scope var,
-// or a conversion of a non-constant value, is outside it; AGENTS.md excludes
+// or a conversion of a non-constant value, is outside it; README.md excludes
 // those by requiring every assertion to be a declared constant.
 //
 // It reads source from disk, so a go test -overlay mutant of check.go is

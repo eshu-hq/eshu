@@ -5,7 +5,7 @@ package syntax
 
 // Characterization tests for staticComputedMemberNameRe, one of the three
 // within-string-content regex exceptions documented as permanent in
-// AGENTS.md. Each test pins the current accepted and rejected behaviour so
+// README.md. Each test pins the current accepted and rejected behaviour so
 // any unintended change is caught immediately.
 //
 // These tests moved here from

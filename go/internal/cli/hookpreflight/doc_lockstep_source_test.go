@@ -277,8 +277,8 @@ func docAllowedQualifiedCalls() map[string]map[string]bool {
 
 // TestDocLockstepProductionCallsStayPure pins README.md's "the production
 // files read no environment variable and touch no file" claim, doc.go's
-// "writes to no process stream", and AGENTS.md's anti-pattern entry against
-// the calls the source actually makes. The scanner reads only the non-test
+// "writes to no process stream", and the rules against printing
+// and filesystem access, against the calls the source actually makes. The scanner reads only the non-test
 // files, which is the same line the README's claim now draws.
 func TestDocLockstepProductionCallsStayPure(t *testing.T) {
 	t.Parallel()
@@ -292,7 +292,7 @@ func TestDocLockstepProductionCallsStayPure(t *testing.T) {
 		t.Fatal("examined 0 fmt or path/filepath calls; the assertion would be vacuous")
 	}
 	for _, finding := range findings {
-		t.Errorf("%s calls %s.%s, which the package docs rule out; either drop the call or correct README.md, doc.go, and AGENTS.md", finding.File, finding.Package, finding.Selector)
+		t.Errorf("%s calls %s.%s, which the package docs rule out; either drop the call or correct README.md and doc.go", finding.File, finding.Package, finding.Selector)
 	}
 }
 

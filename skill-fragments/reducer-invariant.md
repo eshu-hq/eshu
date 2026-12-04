@@ -26,7 +26,7 @@ means:
 - MCP tool calls MUST route through `dispatchTool` into the shared
   HTTP query handlers (`go/internal/mcp/dispatch.go:15`). The
   reducer's queue claims are leased, retryable, supersedable, and
-  dead-letterable (`go/internal/storage/postgres/AGENTS.md:49-78`).
+  dead-letterable (`go/internal/storage/postgres/README.md`).
 
 If a write appears in the wrong seam, the result is a non-idempotent
 graph mutation that races with reducer projection. Treat that as a

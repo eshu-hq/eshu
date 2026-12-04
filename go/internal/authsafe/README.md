@@ -70,5 +70,4 @@ the existing `strings.ContainsAny` character-class check in `returnpath.go`
 ## Related docs
 
 - `doc.go` — the godoc contract for `ReturnPath`.
-- `AGENTS.md` — scoped agent instructions for this directory.
 - Issue #5388 — why the check was extracted, and the tightening it anticipates.

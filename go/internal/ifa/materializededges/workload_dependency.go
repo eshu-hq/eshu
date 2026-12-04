@@ -32,8 +32,8 @@ const workloadDependencyRelationshipType = "DEPENDS_ON"
 
 // workloadDependencyGuardClock is the fixed, deterministic wall-clock reading
 // this guard hands to crossrepo.ExtractRepoDependencyIntentRows for every repo-
-// edge row's CreatedAt. go/internal/ifa/AGENTS.md forbids wall-clock time
-// inside Ifá derivation; CreatedAt is never part of the edge-identity
+// edge row's CreatedAt. Ifá derivation must not read wall-clock time;
+// CreatedAt is never part of the edge-identity
 // comparison this guard performs (mirrors repoDependencyGuardClock's role
 // exactly -- this guard reuses the same repo-to-repo extraction seam
 // repo_dependency's guard runs, see resolveWorkloadDependencyMaterializedEdges's

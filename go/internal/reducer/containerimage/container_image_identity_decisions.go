@@ -18,7 +18,7 @@ import (
 // BuildContainerImageIdentityDecisionsWithQuarantine and discards the
 // quarantine list, matching the pattern
 // BuildCICDRunCorrelationDecisions/buildCICDRunCorrelationDecisionsWithQuarantine
-// established (go/internal/reducer/AGENTS.md, Wave 4b/4d). Handle calls the
+// established earlier. Handle calls the
 // quarantine-aware variant directly so the reducer intent path reports
 // quarantines.
 //

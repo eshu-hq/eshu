@@ -167,7 +167,7 @@ func pypiRequirementMetadataWithValue(section string, extras []string, marker, v
 // unsatisfiable pair reports "The user requested requests>=2" AND "The user
 // requested requests<2.0" as two separate user requests fed into resolution,
 // not a parse-time "duplicate requirement" error) — exactly the
-// toolchain-permits-duplicates shape go/internal/content/AGENTS.md's gomod
+// toolchain-permits-duplicates shape go/internal/content/README.md's gomod
 // precedent already requires a discriminator for. Collapsing them would drop
 // the first declaration's row (content_writer.go dedupes by id and keeps only
 // the later occurrence), an accuracy violation independent of what pip's

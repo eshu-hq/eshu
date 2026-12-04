@@ -6,8 +6,8 @@ package status
 // AdminQueries is the OpenAPI path fragment documenting the admin query and
 // mutation routes for fact work items, decisions, dead letters, replay,
 // reopen, backfill, and replay events. It was split out of admin.go once
-// that file approached the 500-line cap, per this leaf's AGENTS.md
-// precedent (compare.go). openapi.Spec concatenates it into the published
+// that file approached the 500-line cap, following the precedent in
+// compare.go. openapi.Spec concatenates it into the published
 // document; keep it in lockstep with the handlers and HTTP API reference.
 const AdminQueries = `
     "/api/v0/admin/work-items/query": {

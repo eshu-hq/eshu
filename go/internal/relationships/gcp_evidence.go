@@ -41,7 +41,7 @@ const gcpRelationshipPersistedVersionlessSchemaVersion = "0.0.0"
 // decodeGCPCloudRelationship contract (go/internal/reducer/schemadecode/factschema_decode.go): a
 // malformed payload is never read as a zero-value/empty-string identity. The
 // relationships package holds no queue or graph handle and so cannot itself
-// dead-letter (see AGENTS.md "No graph writes"); returning false so the extractor
+// dead-letter (per README.md); returning false so the extractor
 // emits no evidence is its correct, contract-aligned response — the package's own
 // "produce no evidence rather than a speculative match" invariant — while the
 // authoritative input_invalid dead-letter is still emitted later when the reducer

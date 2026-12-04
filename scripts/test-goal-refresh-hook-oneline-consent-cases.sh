@@ -137,7 +137,7 @@ fi
 
 # ── word boundary: "consented" is not "consent " ────────────────────────────
 #
-# Same guard the plain arm already relies on (agent-hooks.md's "consented
+# Same guard the plain arm already relies on (the "consented
 # users" incident): a goal that merely STARTS WITH the letters of "consent"
 # must not be read as the consent arm at all, one-line form included.
 

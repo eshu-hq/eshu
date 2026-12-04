@@ -52,7 +52,8 @@ See `doc.go` for the godoc contract.
 None. Both stores execute bounded, parameterized SQL through the injected
 database handle; the reducer's value-flow fixpoint projector and stale
 cleanup runner that call them own observability for the domain (see
-`internal/reducer/AGENTS.md`, #4893).
+`internal/reducer/code/value/README.md` and
+`internal/reducer/code/value/cleanup/README.md`).
 
 ## Gotchas / invariants
 

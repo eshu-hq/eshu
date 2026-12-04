@@ -4,11 +4,11 @@
 # Each Muse wrapper translates the Muse envelope to the Claude shape its
 # sibling already handles, then delegates to that same file, so one logic
 # copy serves both harnesses. These tests feed RECORDED Muse payloads
-# (captured live from `muse exec`; see docs/internal/agent-hooks-muse.md)
+# (captured live from `muse exec`)
 # through the wrappers and assert the translation plus the verdict.
 #
 # Fails while the wrappers are missing (RED); the port must turn it green.
-# Probe hygiene from agent-hooks.md applies: run-unique session ids, a private
+# Probe hygiene applies: run-unique session ids, a private
 # TMPDIR for the nudge counters, and marker cleanup up front, so a stale
 # counter or marker can never read as a behavioural finding.
 set -uo pipefail
