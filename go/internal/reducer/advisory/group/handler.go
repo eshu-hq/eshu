@@ -259,14 +259,18 @@ func winnersBoundStart(intent reducercontract.Intent) time.Time {
 // were rebuilt at or after the moment this repair cycle was enqueued. The
 // bound is the later of the enqueue and cycle-start timestamps: they are
 // equal for a fresh row, and a reopened row must wait for winners that
-// cover the pass that reopened it, not the original enqueue. The stale
-// verdict measures post-claim deferral from the cycle's first deferral
-// (#11075): a row that waited in queue past the bound still defers
+// cover the pass that reopened it, not the original enqueue. In steady state
+// the stale verdict measures post-claim deferral from the cycle's first
+// deferral (#11075): a row that waited in queue past the bound still defers
 // not_ready on its first evaluation, and only a still-waiting row whose
-// deferral started more than winnersWatermarkMaxWait ago reads stale. The
-// producer-stamped first-underlying-data time (#11080) is deliberately
-// ignored by the verdict — it stays telemetry/provenance only — so every
-// row, stamped or not, reads the same post-claim clock.
+// anchor is more than winnersWatermarkMaxWait old reads stale. While a bounded
+// full winners resweep is running (#12030), the stale anchor advances to
+// max(first-deferral, sweep.UpdatedAt), and during post-sweep drain to
+// sweep.LastFullCompletedAt (when after first-deferral), so healthy long
+// sweeps defer not_ready while post_claim_deferral_seconds stays anchored on
+// first-deferral. The producer-stamped first-underlying-data time (#11080) is
+// deliberately ignored by the verdict — it stays telemetry/provenance only —
+// so every row, stamped or not, reads the same post-claim clock.
 func (h Handler) awaitWinnersWatermark(ctx context.Context, intent reducercontract.Intent, origin string) error {
 	watermark, err := h.Winners.AdvisoryGroupWinnersWatermark(ctx)
 	if err != nil {
@@ -343,10 +347,14 @@ func (h Handler) recordWatermarkSweepHold(
 		slog.String("hold_state", holdState),
 		slog.Int64("full_id", sweep.FullID),
 		slog.Int64("batches_done", sweep.BatchesDone),
-		slog.Time("sweep_updated_at", sweep.UpdatedAt),
-		slog.Time("last_full_completed_at", sweep.LastFullCompletedAt),
 		slog.Time("deferral_anchor", anchor),
 		slog.Bool("stale", stale),
+	}
+	if !sweep.UpdatedAt.IsZero() {
+		attrs = append(attrs, slog.Time("sweep_updated_at", sweep.UpdatedAt))
+	}
+	if !sweep.LastFullCompletedAt.IsZero() {
+		attrs = append(attrs, slog.Time("last_full_completed_at", sweep.LastFullCompletedAt))
 	}
 	if holdState == telemetry.AdvisoryGroupWatermarkSweepHoldStalled {
 		slog.WarnContext(ctx, "advisory group projection watermark wait under stalled winners full sweep", attrs...)

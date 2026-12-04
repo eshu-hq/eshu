@@ -428,10 +428,12 @@ keyed-winners runner drains dirty keys and advances the
 `advisory_group_projection` reads that watermark: whenever `materialized_at`
 lags behind the intent's enqueue or cycle-start time, items park in
 `reducer_waiting_items` under the non-counting
-`advisory_group_winners_watermark_not_ready` class; after 30 minutes of
-post-claim deferral, they transition to the counting
-`advisory_group_winners_watermark_stale` class and dead-letter if the retry
-budget is exhausted.
+`advisory_group_winners_watermark_not_ready` class; once more than 30 minutes
+elapse from the stale anchor (first deferral in steady state,
+`max(first_deferral, sweep.UpdatedAt)` while a bounded full winners resweep is
+running, or `sweep.LastFullCompletedAt` during post-sweep drain, #12030), they
+transition to the counting `advisory_group_winners_watermark_stale` class and
+dead-letter if the retry budget is exhausted.
 
 When a `vuln-intel://` pass changes an advisory's findings, holder fan-out
 reopens sibling `supply_chain_impact` scopes via `ReopenHolderDetailed`

@@ -213,7 +213,7 @@ func registerAdvisoryGroupProjectionInstruments(meter metric.Meter, inst *Instru
 	}
 	if inst.AdvisoryGroupProjectionPostClaimDeferral, err = meter.Float64Histogram(
 		"eshu_dp_advisory_group_projection_post_claim_deferral_seconds",
-		metric.WithDescription("Seconds from the first winners-watermark deferral of the current repair cycle to the verdict (#11075). The post-claim half of the wait split: the deferral clock the stale bound measures. Zero on a first deferral; past 1800 s the verdict flips to stale."),
+		metric.WithDescription("Seconds from the first winners-watermark deferral of the current repair cycle to the verdict (#11075). Zero on a first deferral; in steady state past 1800 s the verdict flips to stale. While a bounded full winners resweep is running (#12030), the stale bound measures from max(first_deferral, sweep.UpdatedAt) and during post-sweep drain from last_full_completed_at, so this histogram alone no longer decides stale."),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(advisoryGroupWatermarkWaitBuckets...),
 	); err != nil {

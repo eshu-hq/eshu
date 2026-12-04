@@ -324,8 +324,17 @@ func TestAdvisoryGroupHandlerFullSweepStallAndPostSweepDrainMatrix(t *testing.T)
 			if len(capture.records) == 0 {
 				t.Fatalf("expected structured log for %s", tc.wantHoldState)
 			}
-			if got := capture.records[len(capture.records)-1].level; got != tc.wantLogLevel {
-				t.Fatalf("log level = %v, want %v", got, tc.wantLogLevel)
+			rec := capture.records[len(capture.records)-1]
+			if rec.level != tc.wantLogLevel {
+				t.Fatalf("log level = %v, want %v", rec.level, tc.wantLogLevel)
+			}
+			_, hasUpdatedAt := rec.attrs["sweep_updated_at"]
+			if hasUpdatedAt == tc.sweep.UpdatedAt.IsZero() {
+				t.Fatalf("sweep_updated_at presence = %v, want %v", hasUpdatedAt, !tc.sweep.UpdatedAt.IsZero())
+			}
+			_, hasCompletedAt := rec.attrs["last_full_completed_at"]
+			if hasCompletedAt == tc.sweep.LastFullCompletedAt.IsZero() {
+				t.Fatalf("last_full_completed_at presence = %v, want %v", hasCompletedAt, !tc.sweep.LastFullCompletedAt.IsZero())
 			}
 		})
 	}
