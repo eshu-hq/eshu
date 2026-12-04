@@ -16,733 +16,319 @@
 {
   "schema_version": 1,
   "features": [
-    {
-      "id": "home",
-      "name": "Dashboard",
-      "route": "/",
-      "entry": "/",
-      "catalog_workflow": "dashboard-root-live-atlas",
+    { "id": "home", "name": "Dashboard",
+      "route": "/", "entry": "/", "catalog_workflow": "dashboard-root-live-atlas",
       "interactions": [
         {"action": "fill", "target": "input[placeholder=\"Search for a service, team or repo — or ask a question\"]", "value": "checkout-service", "purpose": "Search or ask from the front door"},
-        {"action": "click", "target": "a[href=\"/guided-questions\"]", "purpose": "Open guided investigations from the browse tiles"}
-      ],
-      "invariants": {
-        "visible": [".kh-page"],
-        "requests": ["GET /api/v0/investigation-workflows"]
-      },
-      "capture": {"target": ".kh-page", "artifact": "home"}
-    },
-    {
-      "id": "status",
-      "name": "Status",
-      "route": "/status",
-      "entry": "/status",
-      "catalog_workflow": "status-live-overview",
+        {"action": "click", "target": "a[href=\"/guided-questions\"]", "purpose": "Open guided investigations from the browse tiles"}],
+      "invariants": {"visible": [".kh-page"], "requests": ["GET /api/v0/investigation-workflows"]},
+      "capture": {"target": ".kh-page", "artifact": "home"} },
+    { "id": "status", "name": "Status",
+      "route": "/status", "entry": "/status", "catalog_workflow": "status-live-overview",
       "interactions": [
-        {"action": "observe", "target": ".status-page", "purpose": "Read indexing and collector health"}
-      ],
-      "invariants": {
-        "visible": [".status-page", ".page-shell >> role=heading[name=\"Status\"]"],
-        "requests": ["GET /api/v0/status/collector-readiness"]
-      },
-      "capture": {"target": ".status-page", "artifact": "status"}
-    },
-    {
-      "id": "dashboard",
-      "name": "Dashboard (alias)",
-      "route": "/dashboard",
-      "entry": "/dashboard",
-      "catalog_workflow": "dashboard-alias-live-atlas",
+        {"action": "observe", "target": ".status-page", "purpose": "Read indexing and collector health"}],
+      "invariants": {"visible": [".status-page", ".page-shell >> role=heading[name=\"Status\"]"], "requests": ["GET /api/v0/status/collector-readiness"]},
+      "capture": {"target": ".status-page", "artifact": "status"} },
+    { "id": "dashboard", "name": "Dashboard (alias)",
+      "route": "/dashboard", "entry": "/dashboard", "catalog_workflow": "dashboard-alias-live-atlas",
       "interactions": [
         {"action": "click", "target": "role=button[name=/^code/]", "purpose": "Filter the atlas by relationship family"},
-        {"action": "click", "target": "role=button[name=\"checkout-service\"]", "purpose": "Focus a service in the atlas"}
-      ],
-      "invariants": {
-        "visible": [".dashboard-atlas-panel", ".page-shell >> role=heading[name=\"Code-to-cloud topology\"]"],
-        "requests": ["GET /api/v0/freshness/generations"]
-      },
-      "capture": {"target": ".page", "artifact": "dashboard"}
-    },
-    {
-      "id": "ask",
-      "name": "Ask Eshu",
-      "route": "/ask",
-      "entry": "/ask",
-      "catalog_workflow": "ask-live-exact-indexed-repository-count",
+        {"action": "click", "target": "role=button[name=\"checkout-service\"]", "purpose": "Focus a service in the atlas"}],
+      "invariants": {"visible": [".dashboard-atlas-panel", ".page-shell >> role=heading[name=\"Code-to-cloud topology\"]"], "requests": ["GET /api/v0/freshness/generations"]},
+      "capture": {"target": ".page", "artifact": "dashboard"} },
+    { "id": "ask", "name": "Ask Eshu",
+      "route": "/ask", "entry": "/ask", "catalog_workflow": "ask-live-exact-indexed-repository-count",
       "interactions": [
         {"action": "fill", "target": "textarea[aria-label=\"Ask Eshu a question\"]", "value": "How many repositories are indexed?", "purpose": "Type a question"},
-        {"action": "click", "target": ".ask-form >> role=button[name=\"Ask Eshu\"]", "purpose": "Submit the question"}
-      ],
-      "invariants": {
-        "visible": [".ask-page", "textarea[aria-label=\"Ask Eshu a question\"]"],
-        "requests": ["GET /api/v0/status/answer-narration"]
-      },
-      "capture": {"target": ".ask-page", "artifact": "ask"}
-    },
-    {
-      "id": "semantic-search",
-      "name": "Semantic Search",
-      "route": "/semantic-search",
-      "entry": "/semantic-search",
-      "catalog_workflow": "semantic-search-live-result",
+        {"action": "click", "target": ".ask-form >> role=button[name=\"Ask Eshu\"]", "purpose": "Submit the question"}],
+      "invariants": {"visible": [".ask-page", "textarea[aria-label=\"Ask Eshu a question\"]"], "requests": ["GET /api/v0/status/answer-narration"]},
+      "capture": {"target": ".ask-page", "artifact": "ask"} },
+    { "id": "semantic-search", "name": "Semantic Search",
+      "route": "/semantic-search", "entry": "/semantic-search", "catalog_workflow": "semantic-search-live-result",
       "interactions": [
         {"action": "select", "target": "select[aria-label=\"Repository\"]", "value": "repository:checkout-service", "purpose": "Scope the search to a repository"},
         {"action": "fill", "target": "input[aria-label=\"Search query\"]", "value": "checkout", "purpose": "Describe what to find"},
-        {"action": "click", "target": ".semantic-search-form >> role=button[name=\"Search\"]", "purpose": "Run the search"}
-      ],
-      "invariants": {
-        "visible": [".semantic-search-page", "select[aria-label=\"Repository\"]"],
-        "requests": ["GET /api/v0/repositories"]
-      },
-      "capture": {"target": ".semantic-search-page", "artifact": "semantic-search"}
-    },
-    {
-      "id": "content-search",
-      "name": "File content search",
-      "route": "/content-search",
-      "entry": "/content-search",
-      "catalog_workflow": "file-content-search-live-result",
+        {"action": "click", "target": ".semantic-search-form >> role=button[name=\"Search\"]", "purpose": "Run the search"}],
+      "invariants": {"visible": [".semantic-search-page", "select[aria-label=\"Repository\"]"], "requests": ["GET /api/v0/repositories"]},
+      "capture": {"target": ".semantic-search-page", "artifact": "semantic-search"} },
+    { "id": "content-search", "name": "File content search",
+      "route": "/content-search", "entry": "/content-search", "catalog_workflow": "file-content-search-live-result",
       "interactions": [
         {"action": "fill", "target": "input[aria-label=\"Content pattern\"]", "value": "checkout", "purpose": "Enter the pattern"},
-        {"action": "click", "target": "role=button[name=\"Fresh search\"]", "purpose": "Run the search"}
-      ],
-      "invariants": {
-        "visible": [".content-search-page", "input[aria-label=\"Content pattern\"]"],
-        "requests": ["GET /api/v0/repositories"]
-      },
-      "capture": {"target": ".content-search-page", "artifact": "content-search"}
-    },
-    {
-      "id": "guided-questions",
-      "name": "Guided Questions",
-      "route": "/guided-questions",
-      "entry": "/guided-questions",
-      "catalog_workflow": "guided-questions-live-catalog",
+        {"action": "click", "target": "role=button[name=\"Fresh search\"]", "purpose": "Run the search"}],
+      "invariants": {"visible": [".content-search-page", "input[aria-label=\"Content pattern\"]"], "requests": ["GET /api/v0/repositories"]},
+      "capture": {"target": ".content-search-page", "artifact": "content-search"} },
+    { "id": "guided-questions", "name": "Guided Questions",
+      "route": "/guided-questions", "entry": "/guided-questions", "catalog_workflow": "guided-questions-live-catalog",
       "interactions": [
-        {"action": "observe", "target": ".page", "purpose": "Read the guided investigation catalog"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Guided Questions\"]"],
-        "requests": ["GET /api/v0/query-playbooks"]
-      },
-      "capture": {"target": ".page", "artifact": "guided-questions"}
-    },
-    {
-      "id": "impact",
-      "name": "Impact",
-      "route": "/impact",
-      "entry": "/impact",
-      "catalog_workflow": "impact-live-evidence",
+        {"action": "observe", "target": ".page", "purpose": "Read the guided investigation catalog"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Guided Questions\"]"], "requests": ["GET /api/v0/query-playbooks"]},
+      "capture": {"target": ".page", "artifact": "guided-questions"} },
+    { "id": "impact", "name": "Impact",
+      "route": "/impact", "entry": "/impact", "catalog_workflow": "impact-live-evidence",
       "interactions": [
         {"action": "fill", "target": "input[aria-label=\"Entity target\"]", "value": "checkout-service", "purpose": "Choose the entity to analyse"},
-        {"action": "click", "target": "role=button[name=\"Review impact\"]", "purpose": "Load the change surface"}
-      ],
-      "invariants": {
-        "visible": [".impact-page", "form.impact-query"],
-        "requests": ["POST /api/v0/impact/change-surface/investigate"]
-      },
-      "capture": {"target": ".impact-page", "artifact": "impact"}
-    },
-    {
-      "id": "exposure",
-      "name": "Exposure Path",
-      "route": "/exposure",
-      "entry": "/exposure",
-      "catalog_workflow": "exposure-path-retained-service",
+        {"action": "click", "target": "role=button[name=\"Review impact\"]", "purpose": "Load the change surface"}],
+      "invariants": {"visible": [".impact-page", "form.impact-query"], "requests": ["POST /api/v0/impact/change-surface/investigate"]},
+      "capture": {"target": ".impact-page", "artifact": "impact"} },
+    { "id": "exposure", "name": "Exposure Path",
+      "route": "/exposure", "entry": "/exposure", "catalog_workflow": "exposure-path-retained-service",
       "interactions": [
         {"action": "fill", "target": "input[aria-label=\"Service selection\"]", "value": "checkout-service", "purpose": "Pick an internet-facing service"},
-        {"action": "click", "target": ".exposure-entry-form >> role=button[name=\"Trace ingress\"]", "purpose": "Trace the ingress chain"}
-      ],
-      "invariants": {
-        "visible": [".exposure-page", "form.exposure-entry-form"],
-        "requests": []
-      },
-      "capture": {"target": ".exposure-page", "artifact": "exposure"}
-    },
-    {
-      "id": "changed-since",
-      "name": "Changed Since",
-      "route": "/changed-since",
-      "entry": "/changed-since",
-      "catalog_workflow": "changed-since-live-evidence",
+        {"action": "click", "target": ".exposure-entry-form >> role=button[name=\"Trace ingress\"]", "purpose": "Trace the ingress chain"}],
+      "invariants": {"visible": [".exposure-page", "form.exposure-entry-form"], "requests": []},
+      "capture": {"target": ".exposure-page", "artifact": "exposure"} },
+    { "id": "changed-since", "name": "Changed Since",
+      "route": "/changed-since", "entry": "/changed-since", "catalog_workflow": "changed-since-live-evidence",
       "interactions": [
         {"action": "select", "target": "select[aria-label=\"Mode\"]", "value": "service", "purpose": "Compare a service instead of a repository"},
-        {"action": "select", "target": "select[aria-label=\"Mode\"]", "value": "repository", "purpose": "Return to repository comparison"}
-      ],
-      "invariants": {
-        "visible": [".changed-since-page", "form.changed-since-query"],
-        "requests": ["GET /api/v0/freshness/generations"]
-      },
-      "capture": {"target": ".changed-since-page", "artifact": "changed-since"}
-    },
-    {
-      "id": "explorer",
-      "name": "Explorer",
-      "route": "/explorer",
-      "entry": "/explorer",
-      "catalog_workflow": "explorer-retained-entity-graph",
+        {"action": "select", "target": "select[aria-label=\"Mode\"]", "value": "repository", "purpose": "Return to repository comparison"}],
+      "invariants": {"visible": [".changed-since-page", "form.changed-since-query"], "requests": ["GET /api/v0/freshness/generations"]},
+      "capture": {"target": ".changed-since-page", "artifact": "changed-since"} },
+    { "id": "explorer", "name": "Explorer",
+      "route": "/explorer", "entry": "/explorer", "catalog_workflow": "explorer-retained-entity-graph",
       "interactions": [
         {"action": "fill", "target": "input[placeholder=\"Entity / symbol / service name…\"]", "value": "checkout-service", "purpose": "Name the entity to explore"},
         {"action": "click", "target": "role=button[name=\"Load\"]", "purpose": "Load its graph"},
-        {"action": "click", "target": "role=button[name=\"Radial\"]", "purpose": "Switch the graph layout"}
-      ],
-      "invariants": {
-        "visible": [".explorer-layout", ".page-shell >> role=heading[name=\"Inspector\"]"],
-        "requests": ["POST /api/v0/entities/resolve"]
-      },
-      "capture": {"target": ".page", "artifact": "explorer"}
-    },
-    {
-      "id": "relationships",
-      "name": "Relationships",
-      "route": "/relationships",
-      "entry": "/relationships",
-      "catalog_workflow": "relationships-live-verbs",
+        {"action": "click", "target": "role=button[name=\"Radial\"]", "purpose": "Switch the graph layout"}],
+      "invariants": {"visible": [".explorer-layout", ".page-shell >> role=heading[name=\"Inspector\"]"], "requests": ["POST /api/v0/entities/resolve"]},
+      "capture": {"target": ".page", "artifact": "explorer"} },
+    { "id": "relationships", "name": "Relationships",
+      "route": "/relationships", "entry": "/relationships", "catalog_workflow": "relationships-live-verbs",
       "interactions": [
         {"action": "click", "target": "role=button[name=\"terraform\"]", "purpose": "Filter verbs by layer"},
-        {"action": "click", "target": "role=link[name=\"Browse graph →\"]", "purpose": "Jump to the graph explorer"}
-      ],
-      "invariants": {
-        "visible": [".rel-page", ".rel-verb-row"],
-        "requests": ["POST /api/v0/relationships/catalog"]
-      },
-      "capture": {"target": ".rel-page", "artifact": "relationships"}
-    },
-    {
-      "id": "service-story",
-      "name": "Service Story",
-      "route": "/service-story",
-      "entry": "/service-story",
-      "catalog_workflow": "service-story-parameterized-live-result",
+        {"action": "click", "target": "role=link[name=\"Browse graph →\"]", "purpose": "Jump to the graph explorer"}],
+      "invariants": {"visible": [".rel-page", ".rel-verb-row"], "requests": ["POST /api/v0/relationships/catalog"]},
+      "capture": {"target": ".rel-page", "artifact": "relationships"} },
+    { "id": "service-story", "name": "Service Story",
+      "route": "/service-story", "entry": "/service-story", "catalog_workflow": "service-story-parameterized-live-result",
       "interactions": [
         {"action": "fill", "target": "input[placeholder=\"Service name\"]", "value": "payments-api", "purpose": "Name a service"},
-        {"action": "click", "target": "role=button[name=\"Show evidence graph\"]", "purpose": "Load its evidence graph"}
-      ],
-      "invariants": {
-        "visible": [".seg-page"],
-        "requests": []
-      },
-      "capture": {"target": ".seg-page", "artifact": "service-story"}
-    },
-    {
-      "id": "service-story-detail",
-      "name": "Service Story detail",
-      "route": "/service-story/:serviceName",
-      "entry": "/service-story/checkout-service",
-      "catalog_workflow": "service-story-parameterized-live-result",
+        {"action": "click", "target": "role=button[name=\"Show evidence graph\"]", "purpose": "Load its evidence graph"}],
+      "invariants": {"visible": [".seg-page"], "requests": []},
+      "capture": {"target": ".seg-page", "artifact": "service-story"} },
+    { "id": "service-story-detail", "name": "Service Story detail",
+      "route": "/service-story/:serviceName", "entry": "/service-story/checkout-service", "catalog_workflow": "service-story-parameterized-live-result",
       "interactions": [
-        {"action": "click", "target": "role=button[name=\"payments-api\"]", "purpose": "Switch to another service"}
-      ],
-      "invariants": {
-        "visible": [".seg-result"],
-        "requests": ["GET /api/v0/services/checkout-service/story"]
-      },
-      "capture": {"target": ".seg-page", "artifact": "service-story-detail"}
-    },
-    {
-      "id": "service-report",
-      "name": "Service Report",
-      "route": "/service-report",
-      "entry": "/service-report",
-      "catalog_workflow": "service-report-parameterized-live-result",
+        {"action": "click", "target": "role=button[name=\"payments-api\"]", "purpose": "Switch to another service"}],
+      "invariants": {"visible": [".seg-result"], "requests": ["GET /api/v0/services/checkout-service/story"]},
+      "capture": {"target": ".seg-page", "artifact": "service-story-detail"} },
+    { "id": "service-report", "name": "Service Report",
+      "route": "/service-report", "entry": "/service-report", "catalog_workflow": "service-report-parameterized-live-result",
       "interactions": [
         {"action": "fill", "target": "input[placeholder=\"Service name\"]", "value": "payments-api", "purpose": "Name a service"},
-        {"action": "click", "target": "role=button[name=\"Open report\"]", "purpose": "Open its report"}
-      ],
-      "invariants": {
-        "visible": [".srp-page"],
-        "requests": []
-      },
-      "capture": {"target": ".srp-page", "artifact": "service-report"}
-    },
-    {
-      "id": "service-report-detail",
-      "name": "Service Report detail",
-      "route": "/service-report/:serviceName",
-      "entry": "/service-report/checkout-service",
-      "catalog_workflow": "service-report-parameterized-live-result",
+        {"action": "click", "target": "role=button[name=\"Open report\"]", "purpose": "Open its report"}],
+      "invariants": {"visible": [".srp-page"], "requests": []},
+      "capture": {"target": ".srp-page", "artifact": "service-report"} },
+    { "id": "service-report-detail", "name": "Service Report detail",
+      "route": "/service-report/:serviceName", "entry": "/service-report/checkout-service", "catalog_workflow": "service-report-parameterized-live-result",
       "interactions": [
-        {"action": "click", "target": "role=button[name=\"payments-api\"]", "purpose": "Switch to another service"}
-      ],
-      "invariants": {
-        "visible": [".srp-page"],
-        "requests": ["GET /api/v0/investigations/services/checkout-service"]
-      },
-      "capture": {"target": ".srp-page", "artifact": "service-report-detail"}
-    },
-    {
-      "id": "nodes",
-      "name": "Nodes",
-      "route": "/nodes",
-      "entry": "/nodes",
-      "catalog_workflow": "nodes-filter",
+        {"action": "click", "target": "role=button[name=\"payments-api\"]", "purpose": "Switch to another service"}],
+      "invariants": {"visible": [".srp-page"], "requests": ["GET /api/v0/investigations/services/checkout-service"]},
+      "capture": {"target": ".srp-page", "artifact": "service-report-detail"} },
+    { "id": "nodes", "name": "Nodes",
+      "route": "/nodes", "entry": "/nodes", "catalog_workflow": "nodes-filter",
       "interactions": [
-        {"action": "fill", "target": "input[aria-label=\"Find a node by name, type or account\"]", "value": "repository", "purpose": "Filter graph nodes"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Graph entities\"]", "input[aria-label=\"Find a node by name, type or account\"]"],
-        "requests": ["GET /api/v0/graph/entities"]
-      },
-      "capture": {"target": ".page", "artifact": "nodes"}
-    },
-    {
-      "id": "code-graph",
-      "name": "Code Graph",
-      "route": "/code-graph",
-      "entry": "/code-graph",
-      "catalog_workflow": "code-graph-live-canvas",
+        {"action": "fill", "target": "input[aria-label=\"Find a node by name, type or account\"]", "value": "repository", "purpose": "Filter graph nodes"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Graph entities\"]", "input[aria-label=\"Find a node by name, type or account\"]"], "requests": ["GET /api/v0/graph/entities"]},
+      "capture": {"target": ".page", "artifact": "nodes"} },
+    { "id": "code-graph", "name": "Code Graph",
+      "route": "/code-graph", "entry": "/code-graph", "catalog_workflow": "code-graph-live-canvas",
       "interactions": [
-        {"action": "select", "target": "select[aria-label=\"Repository\"]", "value": "repository:payments-api", "purpose": "Choose the repository to graph"}
-      ],
-      "invariants": {
-        "visible": ["select[aria-label=\"Repository\"]"],
-        "requests": ["POST /api/v0/code/structure/inventory"]
-      },
-      "capture": {"target": ".page", "artifact": "code-graph"}
-    },
-    {
-      "id": "repositories",
-      "name": "Repositories",
-      "route": "/repositories",
-      "entry": "/repositories",
-      "catalog_workflow": "repositories-source-workspace-retained-routes",
+        {"action": "select", "target": "select[aria-label=\"Repository\"]", "value": "repository:payments-api", "purpose": "Choose the repository to graph"}],
+      "invariants": {"visible": ["select[aria-label=\"Repository\"]"], "requests": ["POST /api/v0/code/structure/inventory"]},
+      "capture": {"target": ".page", "artifact": "code-graph"} },
+    { "id": "repositories", "name": "Repositories",
+      "route": "/repositories", "entry": "/repositories", "catalog_workflow": "repositories-source-workspace-retained-routes",
       "interactions": [
         {"action": "fill", "target": "input[aria-label=\"Find a group or repository\"]", "value": "checkout", "purpose": "Filter repositories"},
         {"action": "click", "target": "role=button[name=\"Grid\"]", "purpose": "Switch to the grid view"},
         {"action": "click", "target": "role=button[name=\"Groups\"]", "purpose": "Return to the grouped view"},
-        {"action": "click", "target": "a[href=\"/repositories/repository%3Acheckout-service/source\"]", "purpose": "Open a repository source"}
-      ],
-      "invariants": {
-        "visible": [".repo-toolbar"],
-        "requests": ["GET /api/v0/repositories"]
-      },
-      "capture": {"target": ".page", "artifact": "repositories"}
-    },
-    {
-      "id": "repository-source",
-      "name": "Repository source",
-      "route": "/repositories/:id/source",
-      "entry": "/repositories/repository%3Acheckout-service/source",
-      "catalog_workflow": "repositories-source-workspace-retained-routes",
+        {"action": "click", "target": "a[href=\"/repositories/repository%3Acheckout-service/source\"]", "purpose": "Open a repository source"}],
+      "invariants": {"visible": [".repo-toolbar"], "requests": ["GET /api/v0/repositories"]},
+      "capture": {"target": ".page", "artifact": "repositories"} },
+    { "id": "repository-source", "name": "Repository source",
+      "route": "/repositories/:id/source", "entry": "/repositories/repository%3Acheckout-service/source", "catalog_workflow": "repositories-source-workspace-retained-routes",
       "interactions": [
-        {"action": "click", "target": "role=link[name=\"← Repositories\"]", "purpose": "Return to the repository list"}
-      ],
-      "invariants": {
-        "visible": [".repo-source-page"],
-        "requests": ["GET /api/v0/repositories/repository%3Acheckout-service/tree"]
-      },
-      "capture": {"target": ".repo-source-page", "artifact": "repository-source"}
-    },
-    {
-      "id": "cloud",
-      "name": "Cloud",
-      "route": "/cloud",
-      "entry": "/cloud",
-      "catalog_workflow": "cloud-resource-inventory",
+        {"action": "click", "target": "role=link[name=\"← Repositories\"]", "purpose": "Return to the repository list"}],
+      "invariants": {"visible": [".repo-source-page"], "requests": ["GET /api/v0/repositories/repository%3Acheckout-service/tree"]},
+      "capture": {"target": ".repo-source-page", "artifact": "repository-source"} },
+    { "id": "cloud", "name": "Cloud",
+      "route": "/cloud", "entry": "/cloud", "catalog_workflow": "cloud-resource-inventory",
       "interactions": [
         {"action": "fill", "target": "input[aria-label=\"provider filter\"]", "value": "aws", "purpose": "Filter by provider"},
         {"action": "click", "target": "role=button[name=\"Apply\"]", "purpose": "Apply filters"},
-        {"action": "click", "target": "role=button[name=\"Table\"]", "purpose": "Switch to the table view"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Resources by family\"]", "input[aria-label=\"provider filter\"]"],
-        "requests": ["GET /api/v0/cloud/resources"]
-      },
-      "capture": {"target": ".page", "artifact": "cloud"}
-    },
-    {
-      "id": "ci-cd-run-correlations",
-      "name": "CI/CD Run Correlations",
-      "route": "/ci-cd/run-correlations",
-      "entry": "/ci-cd/run-correlations",
-      "catalog_workflow": "ci-cd-live-correlations",
+        {"action": "click", "target": "role=button[name=\"Table\"]", "purpose": "Switch to the table view"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Resources by family\"]", "input[aria-label=\"provider filter\"]"], "requests": ["GET /api/v0/cloud/resources"]},
+      "capture": {"target": ".page", "artifact": "cloud"} },
+    { "id": "ci-cd-run-correlations", "name": "CI/CD Run Correlations",
+      "route": "/ci-cd/run-correlations", "entry": "/ci-cd/run-correlations", "catalog_workflow": "ci-cd-live-correlations",
       "interactions": [
         {"action": "fill", "target": "input[aria-label=\"Environment\"]", "value": "prod", "purpose": "Filter by environment"},
-        {"action": "click", "target": "role=button[name=\"Review runs\"]", "purpose": "Load matching runs"}
-      ],
-      "invariants": {
-        "visible": [".cicd-page"],
-        "requests": ["GET /api/v0/ci-cd/run-correlations/inventory"]
-      },
-      "capture": {"target": ".cicd-page", "artifact": "ci-cd-run-correlations"}
-    },
-    {
-      "id": "cloud-drift",
-      "name": "Cloud Drift",
-      "route": "/cloud-drift",
-      "entry": "/cloud-drift",
-      "catalog_workflow": "cloud-drift-live-surfaces",
+        {"action": "click", "target": "role=button[name=\"Review runs\"]", "purpose": "Load matching runs"}],
+      "invariants": {"visible": [".cicd-page"], "requests": ["GET /api/v0/ci-cd/run-correlations/inventory"]},
+      "capture": {"target": ".cicd-page", "artifact": "ci-cd-run-correlations"} },
+    { "id": "cloud-drift", "name": "Cloud Drift",
+      "route": "/cloud-drift", "entry": "/cloud-drift", "catalog_workflow": "cloud-drift-live-surfaces",
       "interactions": [
         {"action": "fill", "target": "input[aria-label=\"Scope ID filter\"]", "value": "aws:demo-account:us-east-1", "purpose": "Scope the findings"},
-        {"action": "click", "target": ".evidence-toolbar >> role=button[name=\"Load drift findings\"]", "purpose": "Load drift findings"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Provider-neutral runtime drift\"]", "form.evidence-toolbar"],
-        "requests": []
-      },
-      "capture": {"target": ".page", "artifact": "cloud-drift"}
-    },
-    {
-      "id": "secrets-iam",
-      "name": "Secrets & IAM",
-      "route": "/secrets-iam",
-      "entry": "/secrets-iam",
-      "catalog_workflow": "secrets-iam-retained-scope",
+        {"action": "click", "target": ".evidence-toolbar >> role=button[name=\"Load drift findings\"]", "purpose": "Load drift findings"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Provider-neutral runtime drift\"]", "form.evidence-toolbar"], "requests": []},
+      "capture": {"target": ".page", "artifact": "cloud-drift"} },
+    { "id": "secrets-iam", "name": "Secrets & IAM",
+      "route": "/secrets-iam", "entry": "/secrets-iam", "catalog_workflow": "secrets-iam-retained-scope",
       "interactions": [
         {"action": "fill", "target": "input[aria-label=\"Scope id\"]", "value": "scope:demo", "purpose": "Name the scope"},
-        {"action": "click", "target": ".secrets-iam-query >> role=button[name=\"Load posture\"]", "purpose": "Load posture"}
-      ],
-      "invariants": {
-        "visible": [".secrets-iam-page", "form.secrets-iam-query"],
-        "requests": []
-      },
-      "capture": {"target": ".secrets-iam-page", "artifact": "secrets-iam"}
-    },
-    {
-      "id": "topology",
-      "name": "Topology",
-      "route": "/topology",
-      "entry": "/topology",
-      "catalog_workflow": "topology-live-stage",
+        {"action": "click", "target": ".secrets-iam-query >> role=button[name=\"Load posture\"]", "purpose": "Load posture"}],
+      "invariants": {"visible": [".secrets-iam-page", "form.secrets-iam-query"], "requests": []},
+      "capture": {"target": ".secrets-iam-page", "artifact": "secrets-iam"} },
+    { "id": "topology", "name": "Topology",
+      "route": "/topology", "entry": "/topology", "catalog_workflow": "topology-live-stage",
       "interactions": [
-        {"action": "select", "target": "select[aria-label=\"Service\"]", "value": "payments-api", "purpose": "Choose a service"}
-      ],
-      "invariants": {
-        "visible": [".topology-page", "select[aria-label=\"Service\"]"],
-        "requests": ["GET /api/v0/services/checkout-service/story"]
-      },
-      "capture": {"target": ".topology-page", "artifact": "topology"}
-    },
-    {
-      "id": "incidents",
-      "name": "Incidents",
-      "route": "/incidents",
-      "entry": "/incidents",
-      "catalog_workflow": "incident-context-retained-route",
+        {"action": "select", "target": "select[aria-label=\"Service\"]", "value": "payments-api", "purpose": "Choose a service"}],
+      "invariants": {"visible": [".topology-page", "select[aria-label=\"Service\"]"], "requests": ["GET /api/v0/services/checkout-service/story"]},
+      "capture": {"target": ".topology-page", "artifact": "topology"} },
+    { "id": "incidents", "name": "Incidents",
+      "route": "/incidents", "entry": "/incidents", "catalog_workflow": "incident-context-retained-route",
       "interactions": [
         {"action": "fill", "target": "input[aria-label=\"Incident id\"]", "value": "INC-1", "purpose": "Enter an incident id"},
-        {"action": "click", "target": ".incident-query >> role=button[name=\"Review incident\"]", "purpose": "Load its context"}
-      ],
-      "invariants": {
-        "visible": [".incident-context-page", "form.incident-query"],
-        "requests": []
-      },
-      "capture": {"target": ".incident-context-page", "artifact": "incidents"}
-    },
-    {
-      "id": "incident-context",
-      "name": "Incident context",
-      "route": "/incidents/:incidentId/context",
-      "entry": "/incidents/INC-1/context",
-      "catalog_workflow": "incident-context-retained-route",
+        {"action": "click", "target": ".incident-query >> role=button[name=\"Review incident\"]", "purpose": "Load its context"}],
+      "invariants": {"visible": [".incident-context-page", "form.incident-query"], "requests": []},
+      "capture": {"target": ".incident-context-page", "artifact": "incidents"} },
+    { "id": "incident-context", "name": "Incident context",
+      "route": "/incidents/:incidentId/context", "entry": "/incidents/INC-1/context", "catalog_workflow": "incident-context-retained-route",
       "interactions": [
         {"action": "fill", "target": "input[aria-label=\"Incident id\"]", "value": "INC-2", "purpose": "Look up another incident"},
-        {"action": "click", "target": ".incident-query >> role=button[name=\"Review incident\"]", "purpose": "Load its context"}
-      ],
-      "invariants": {
-        "visible": [".incident-context-page"],
-        "requests": ["GET /api/v0/incidents/INC-1/context"]
-      },
-      "capture": {"target": ".incident-context-page", "artifact": "incident-context"}
-    },
-    {
-      "id": "catalog",
-      "name": "Service Catalog",
-      "route": "/catalog",
-      "entry": "/catalog",
-      "catalog_workflow": "service-catalog-live-table",
+        {"action": "click", "target": ".incident-query >> role=button[name=\"Review incident\"]", "purpose": "Load its context"}],
+      "invariants": {"visible": [".incident-context-page"], "requests": ["GET /api/v0/incidents/INC-1/context"]},
+      "capture": {"target": ".incident-context-page", "artifact": "incident-context"} },
+    { "id": "catalog", "name": "Service Catalog",
+      "route": "/catalog", "entry": "/catalog", "catalog_workflow": "service-catalog-live-table",
       "interactions": [
-        {"action": "fill", "target": "input[placeholder=\"Filter catalog…\"]", "value": "checkout", "purpose": "Filter the catalog"}
-      ],
-      "invariants": {
-        "visible": [".catalog-page", ".tbl tbody .t-name"],
-        "requests": ["GET /api/v0/catalog"]
-      },
-      "capture": {"target": ".catalog-page", "artifact": "catalog"}
-    },
-    {
-      "id": "images",
-      "name": "Images",
-      "route": "/images",
-      "entry": "/images",
-      "catalog_workflow": "images-live-inventory",
+        {"action": "fill", "target": "input[placeholder=\"Filter catalog…\"]", "value": "checkout", "purpose": "Filter the catalog"}],
+      "invariants": {"visible": [".catalog-page", ".tbl tbody .t-name"], "requests": ["GET /api/v0/catalog"]},
+      "capture": {"target": ".catalog-page", "artifact": "catalog"} },
+    { "id": "images", "name": "Images",
+      "route": "/images", "entry": "/images", "catalog_workflow": "images-live-inventory",
       "interactions": [
-        {"action": "fill", "target": "input[placeholder=\"Filter this page…\"]", "value": "checkout", "purpose": "Filter images on this page"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Image inventory\"]"],
-        "requests": ["GET /api/v0/images"]
-      },
-      "capture": {"target": ".page", "artifact": "images"}
-    },
-    {
-      "id": "capabilities",
-      "name": "Capabilities",
-      "route": "/capabilities",
-      "entry": "/capabilities",
-      "catalog_workflow": "capabilities-live-matrix",
+        {"action": "fill", "target": "input[placeholder=\"Filter this page…\"]", "value": "checkout", "purpose": "Filter images on this page"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Image inventory\"]"], "requests": ["GET /api/v0/images"]},
+      "capture": {"target": ".page", "artifact": "images"} },
+    { "id": "capabilities", "name": "Capabilities",
+      "route": "/capabilities", "entry": "/capabilities", "catalog_workflow": "capabilities-live-matrix",
       "interactions": [
-        {"action": "fill", "target": "input[placeholder=\"Filter capabilities…\"]", "value": "code", "purpose": "Filter capabilities"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Capability catalog\"]"],
-        "requests": ["GET /api/v0/capabilities"]
-      },
-      "capture": {"target": ".page", "artifact": "capabilities"}
-    },
-    {
-      "id": "surface-inventory",
-      "name": "Surface Inventory",
-      "route": "/surface-inventory",
-      "entry": "/surface-inventory",
-      "catalog_workflow": "surface-inventory-filter",
+        {"action": "fill", "target": "input[placeholder=\"Filter capabilities…\"]", "value": "code", "purpose": "Filter capabilities"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Capability catalog\"]"], "requests": ["GET /api/v0/capabilities"]},
+      "capture": {"target": ".page", "artifact": "capabilities"} },
+    { "id": "surface-inventory", "name": "Surface Inventory",
+      "route": "/surface-inventory", "entry": "/surface-inventory", "catalog_workflow": "surface-inventory-filter",
       "interactions": [
-        {"action": "fill", "target": "input[placeholder=\"Filter surfaces…\"]", "value": "reducer", "purpose": "Filter surfaces"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Surface inventory\"]"],
-        "requests": ["GET /api/v0/surface-inventory"]
-      },
-      "capture": {"target": ".page", "artifact": "surface-inventory"}
-    },
-    {
-      "id": "iac",
-      "name": "IaC",
-      "route": "/iac",
-      "entry": "/iac",
-      "catalog_workflow": "iac-live-inventory",
+        {"action": "fill", "target": "input[placeholder=\"Filter surfaces…\"]", "value": "reducer", "purpose": "Filter surfaces"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Surface inventory\"]"], "requests": ["GET /api/v0/surface-inventory"]},
+      "capture": {"target": ".page", "artifact": "surface-inventory"} },
+    { "id": "iac", "name": "IaC",
+      "route": "/iac", "entry": "/iac", "catalog_workflow": "iac-live-inventory",
       "interactions": [
         {"action": "fill", "target": "input[aria-label=\"Search IaC resources\"]", "value": "checkout", "purpose": "Search resources"},
         {"action": "select", "target": "select[aria-label=\"Filter by kind\"]", "value": "module", "purpose": "Filter by kind"},
         {"action": "click", "target": "role=button[name=\"Apply\"]", "purpose": "Apply filters"},
-        {"action": "click", "target": "role=button[name=\"Reset\"]", "purpose": "Clear filters"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Terraform / IaC resources\"]", "input[aria-label=\"Search IaC resources\"]"],
-        "requests": ["GET /api/v0/iac/resources"]
-      },
-      "capture": {"target": ".page", "artifact": "iac"}
-    },
-    {
-      "id": "replatforming",
-      "name": "Replatforming",
-      "route": "/replatforming",
-      "entry": "/replatforming",
-      "catalog_workflow": "replatforming-retained-scope",
+        {"action": "click", "target": "role=button[name=\"Reset\"]", "purpose": "Clear filters"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Terraform / IaC resources\"]", "input[aria-label=\"Search IaC resources\"]"], "requests": ["GET /api/v0/iac/resources"]},
+      "capture": {"target": ".page", "artifact": "iac"} },
+    { "id": "replatforming", "name": "Replatforming",
+      "route": "/replatforming", "entry": "/replatforming", "catalog_workflow": "replatforming-retained-scope",
       "interactions": [
         {"action": "fill", "target": "input[aria-label=\"Account\"]", "value": "demo-account", "purpose": "Choose the account"},
         {"action": "fill", "target": "input[aria-label=\"Region\"]", "value": "us-east-1", "purpose": "Choose the region"},
-        {"action": "click", "target": ".replatforming-query >> role=button[name=\"Review plan\"]", "purpose": "Review the plan"}
-      ],
-      "invariants": {
-        "visible": [".replatforming-page", "form.replatforming-query"],
-        "requests": ["GET /api/v0/replatforming/selectors"]
-      },
-      "capture": {"target": ".replatforming-page", "artifact": "replatforming"}
-    },
-    {
-      "id": "findings",
-      "name": "Findings",
-      "route": "/findings",
-      "entry": "/findings",
-      "catalog_workflow": "findings-live-worklist",
+        {"action": "click", "target": ".replatforming-query >> role=button[name=\"Review plan\"]", "purpose": "Review the plan"}],
+      "invariants": {"visible": [".replatforming-page", "form.replatforming-query"], "requests": ["GET /api/v0/replatforming/selectors"]},
+      "capture": {"target": ".replatforming-page", "artifact": "replatforming"} },
+    { "id": "findings", "name": "Findings",
+      "route": "/findings", "entry": "/findings", "catalog_workflow": "findings-live-worklist",
       "interactions": [
-        {"action": "observe", "target": ".findings-summary", "purpose": "Read the unified worklist summary"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Unified worklist\"]", ".findings-summary"],
-        "requests": ["POST /api/v0/code/dead-code"]
-      },
-      "capture": {"target": ".page", "artifact": "findings"}
-    },
-    {
-      "id": "dead-code",
-      "name": "Dead Code",
-      "route": "/dead-code",
-      "entry": "/dead-code",
-      "catalog_workflow": "dead-code-exact-kind-filter",
+        {"action": "observe", "target": ".findings-summary", "purpose": "Read the unified worklist summary"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Unified worklist\"]", ".findings-summary"], "requests": ["POST /api/v0/code/dead-code"]},
+      "capture": {"target": ".page", "artifact": "findings"} },
+    { "id": "dead-code", "name": "Dead Code",
+      "route": "/dead-code", "entry": "/dead-code", "catalog_workflow": "dead-code-exact-kind-filter",
       "interactions": [
         {"action": "click", "target": "role=button[name=\"trait · 0\"]", "purpose": "Filter candidates by kind"},
         {"action": "click", "target": "role=button[name=\"All kinds\"]", "purpose": "Clear the kind filter"},
         {"action": "fill", "target": "input[aria-label=\"Language selector\"]", "value": "go", "purpose": "Filter by language"},
-        {"action": "click", "target": "role=button[name=\"Apply\"]", "purpose": "Apply the filter"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Dead code\"]", "input[aria-label=\"Repository selector\"]"],
-        "requests": ["POST /api/v0/code/dead-code"]
-      },
-      "capture": {"target": ".page", "artifact": "dead-code"}
-    },
-    {
-      "id": "vulnerabilities",
-      "name": "Vulnerabilities",
-      "route": "/vulnerabilities",
-      "entry": "/vulnerabilities",
-      "catalog_workflow": "vulnerabilities-live-tabs",
+        {"action": "click", "target": "role=button[name=\"Apply\"]", "purpose": "Apply the filter"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Dead code\"]", "input[aria-label=\"Repository selector\"]"], "requests": ["POST /api/v0/code/dead-code"]},
+      "capture": {"target": ".page", "artifact": "dead-code"} },
+    { "id": "vulnerabilities", "name": "Vulnerabilities",
+      "route": "/vulnerabilities", "entry": "/vulnerabilities", "catalog_workflow": "vulnerabilities-live-tabs",
       "interactions": [
         {"action": "click", "target": "role=tab[name=\"Known intelligence (catalog)\"]", "purpose": "Open the advisory catalog"},
-        {"action": "click", "target": "role=tab[name=\"Reachable in services\"]", "purpose": "Return to reachable findings"}
-      ],
-      "invariants": {
-        "visible": ["role=tab[name=\"Reachable in services\"]"],
-        "requests": ["GET /api/v0/supply-chain/impact/findings"]
-      },
-      "capture": {"target": ".page", "artifact": "vulnerabilities"}
-    },
-    {
-      "id": "vulnerability-detail",
-      "name": "Vulnerability detail",
-      "route": "/vulnerabilities/:id",
-      "entry": "/vulnerabilities/CVE-2024-0001",
-      "catalog_workflow": "vulnerabilities-live-tabs",
+        {"action": "click", "target": "role=tab[name=\"Reachable in services\"]", "purpose": "Return to reachable findings"}],
+      "invariants": {"visible": ["role=tab[name=\"Reachable in services\"]"], "requests": ["GET /api/v0/supply-chain/impact/findings"]},
+      "capture": {"target": ".page", "artifact": "vulnerabilities"} },
+    { "id": "vulnerability-detail", "name": "Vulnerability detail",
+      "route": "/vulnerabilities/:id", "entry": "/vulnerabilities/CVE-2024-0001", "catalog_workflow": "vulnerabilities-live-tabs",
       "interactions": [
-        {"action": "click", "target": "role=link[name=\"← Vulnerabilities\"]", "purpose": "Return to the vulnerability list"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"CVE-2024-0001\"]"],
-        "requests": ["GET /api/v0/supply-chain/vulnerabilities/CVE-2024-0001"]
-      },
-      "capture": {"target": ".page", "artifact": "vulnerability-detail"}
-    },
-    {
-      "id": "sbom",
-      "name": "SBOM",
-      "route": "/sbom",
-      "entry": "/sbom",
-      "catalog_workflow": "sbom-live-workbench",
+        {"action": "click", "target": "role=link[name=\"← Vulnerabilities\"]", "purpose": "Return to the vulnerability list"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"CVE-2024-0001\"]"], "requests": ["GET /api/v0/supply-chain/vulnerabilities/CVE-2024-0001"]},
+      "capture": {"target": ".page", "artifact": "vulnerability-detail"} },
+    { "id": "sbom", "name": "SBOM",
+      "route": "/sbom", "entry": "/sbom", "catalog_workflow": "sbom-live-workbench",
       "interactions": [
-        {"action": "observe", "target": ".evidence-workbench", "purpose": "Read attestation subjects and provenance"}
-      ],
-      "invariants": {
-        "visible": [".evidence-workbench"],
-        "requests": ["GET /api/v0/supply-chain/sbom-attestations/attachments/inventory"]
-      },
-      "capture": {"target": ".page", "artifact": "sbom"}
-    },
-    {
-      "id": "dependencies",
-      "name": "Dependencies",
-      "route": "/dependencies",
-      "entry": "/dependencies",
-      "catalog_workflow": "dependencies-live-workbench",
+        {"action": "observe", "target": ".evidence-workbench", "purpose": "Read attestation subjects and provenance"}],
+      "invariants": {"visible": [".evidence-workbench"], "requests": ["GET /api/v0/supply-chain/sbom-attestations/attachments/inventory"]},
+      "capture": {"target": ".page", "artifact": "sbom"} },
+    { "id": "dependencies", "name": "Dependencies",
+      "route": "/dependencies", "entry": "/dependencies", "catalog_workflow": "dependencies-live-workbench",
       "interactions": [
         {"action": "fill", "target": "input[aria-label=\"Package name\"]", "value": "checkout", "purpose": "Name a package"},
         {"action": "click", "target": "role=button[name=\"Dependents of\"]", "purpose": "Reverse the direction"},
-        {"action": "click", "target": "role=button[name=\"Look up\"]", "purpose": "Run the lookup"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Forward dependencies\"]", "input[aria-label=\"Package name\"]"],
-        "requests": ["GET /api/v0/dependencies"]
-      },
-      "capture": {"target": ".page", "artifact": "dependencies"}
-    },
-    {
-      "id": "observability",
-      "name": "Observability",
-      "route": "/observability",
-      "entry": "/observability",
-      "catalog_workflow": "observability-live-coverage",
+        {"action": "click", "target": "role=button[name=\"Look up\"]", "purpose": "Run the lookup"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Forward dependencies\"]", "input[aria-label=\"Package name\"]"], "requests": ["GET /api/v0/dependencies"]},
+      "capture": {"target": ".page", "artifact": "dependencies"} },
+    { "id": "observability", "name": "Observability",
+      "route": "/observability", "entry": "/observability", "catalog_workflow": "observability-live-coverage",
       "interactions": [
-        {"action": "fill", "target": "input[placeholder=\"Filter coverage…\"]", "value": "checkout", "purpose": "Filter coverage"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Coverage matrix\"]"],
-        "requests": ["GET /api/v0/observability/coverage/correlations"]
-      },
-      "capture": {"target": ".page", "artifact": "observability"}
-    },
-    {
-      "id": "collector-readiness",
-      "name": "Collector Readiness",
-      "route": "/collector-readiness",
-      "entry": "/collector-readiness",
-      "catalog_workflow": "collector-readiness-live-table",
+        {"action": "fill", "target": "input[placeholder=\"Filter coverage…\"]", "value": "checkout", "purpose": "Filter coverage"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Coverage matrix\"]"], "requests": ["GET /api/v0/observability/coverage/correlations"]},
+      "capture": {"target": ".page", "artifact": "observability"} },
+    { "id": "collector-readiness", "name": "Collector Readiness",
+      "route": "/collector-readiness", "entry": "/collector-readiness", "catalog_workflow": "collector-readiness-live-table",
       "interactions": [
-        {"action": "observe", "target": ".collector-readiness-page", "purpose": "Read collector readiness rows"}
-      ],
-      "invariants": {
-        "visible": [".collector-readiness-page", ".page-shell >> role=heading[name=\"Readiness source\"]"],
-        "requests": ["GET /api/v0/status/collector-readiness"]
-      },
-      "capture": {"target": ".collector-readiness-page", "artifact": "collector-readiness"}
-    },
-    {
-      "id": "operations",
-      "name": "Operations",
-      "route": "/operations",
-      "entry": "/operations",
-      "catalog_workflow": "operations-live-stages",
+        {"action": "observe", "target": ".collector-readiness-page", "purpose": "Read collector readiness rows"}],
+      "invariants": {"visible": [".collector-readiness-page", ".page-shell >> role=heading[name=\"Readiness source\"]"], "requests": ["GET /api/v0/status/collector-readiness"]},
+      "capture": {"target": ".collector-readiness-page", "artifact": "collector-readiness"} },
+    { "id": "operations", "name": "Operations",
+      "route": "/operations", "entry": "/operations", "catalog_workflow": "operations-live-stages",
       "interactions": [
-        {"action": "observe", "target": ".page", "purpose": "Read the live operations board"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Live operations board\"]"],
-        "requests": ["GET /api/v0/status/operations"]
-      },
-      "capture": {"target": ".page", "artifact": "operations"}
-    },
-    {
-      "id": "freshness-causality",
-      "name": "Freshness",
-      "route": "/freshness-causality",
-      "entry": "/freshness-causality",
-      "catalog_workflow": "freshness-live-causality",
+        {"action": "observe", "target": ".page", "purpose": "Read the live operations board"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Live operations board\"]"], "requests": ["GET /api/v0/status/operations"]},
+      "capture": {"target": ".page", "artifact": "operations"} },
+    { "id": "freshness-causality", "name": "Freshness",
+      "route": "/freshness-causality", "entry": "/freshness-causality", "catalog_workflow": "freshness-live-causality",
       "interactions": [
-        {"action": "observe", "target": ".page", "purpose": "Read freshness causes and transitions"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Freshness causes\"]"],
-        "requests": ["GET /api/v0/status/freshness-causality"]
-      },
-      "capture": {"target": ".page", "artifact": "freshness-causality"}
-    },
-    {
-      "id": "profile",
-      "name": "Profile",
-      "route": "/profile",
-      "entry": "/profile",
-      "catalog_workflow": "profile-current-session",
+        {"action": "observe", "target": ".page", "purpose": "Read freshness causes and transitions"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Freshness causes\"]"], "requests": ["GET /api/v0/status/freshness-causality"]},
+      "capture": {"target": ".page", "artifact": "freshness-causality"} },
+    { "id": "profile", "name": "Profile",
+      "route": "/profile", "entry": "/profile", "catalog_workflow": "profile-current-session",
       "interactions": [
         {"action": "observe", "target": ".page-shell h1", "purpose": "Read identity, permissions, and sessions"},
-        {"action": "click", "target": "role=button[name=\"Create token\"]", "purpose": "Start creating an API token"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Identity\"]"],
-        "requests": []
-      },
-      "capture": {"target": ".page-shell .page-shell", "artifact": "profile"}
-    },
-    {
-      "id": "admin",
-      "name": "Admin",
-      "route": "/admin",
-      "entry": "/admin",
-      "catalog_workflow": "admin-sign-in-policy-tab",
+        {"action": "click", "target": "role=button[name=\"Create token\"]", "purpose": "Start creating an API token"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Identity\"]"], "requests": []},
+      "capture": {"target": ".page-shell .page-shell", "artifact": "profile"} },
+    { "id": "admin", "name": "Admin",
+      "route": "/admin", "entry": "/admin", "catalog_workflow": "admin-sign-in-policy-tab",
       "interactions": [
         {"action": "click", "target": "role=tab[name=\"Group → role mappings\"]", "purpose": "Open group mappings"},
-        {"action": "click", "target": "role=tab[name=\"Sign-in policy\"]", "purpose": "Open the sign-in policy"}
-      ],
-      "invariants": {
-        "visible": [".page-shell >> role=heading[name=\"Role assignments\"]", "role=tab[name=\"Providers\"]"],
-        "requests": ["GET /api/v0/auth/admin/roles"]
-      },
-      "capture": {"target": ".page-shell .page-shell", "artifact": "admin"}
-    },
-    {
-      "id": "workspace",
-      "name": "Workspace",
-      "route": "/workspace/:entityKind/:entityId",
-      "entry": "/workspace/repositories/repository%3Acheckout-service",
-      "catalog_workflow": "repositories-source-workspace-retained-routes",
+        {"action": "click", "target": "role=tab[name=\"Sign-in policy\"]", "purpose": "Open the sign-in policy"}],
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Role assignments\"]", "role=tab[name=\"Providers\"]"], "requests": ["GET /api/v0/auth/admin/roles"]},
+      "capture": {"target": ".page-shell .page-shell", "artifact": "admin"} },
+    { "id": "workspace", "name": "Workspace",
+      "route": "/workspace/:entityKind/:entityId", "entry": "/workspace/repositories/repository%3Acheckout-service", "catalog_workflow": "repositories-source-workspace-retained-routes",
       "interactions": [
         {"action": "click", "target": "role=button[name=\"Zoom in evidence graph\"]", "purpose": "Zoom the evidence graph"},
-        {"action": "click", "target": "role=button[name=\"Reset evidence graph view\"]", "purpose": "Reset the graph view"}
-      ],
-      "invariants": {
-        "visible": [".workspace-page"],
-        "requests": []
-      },
-      "capture": {"target": ".workspace-page", "artifact": "workspace"}
-    }
+        {"action": "click", "target": "role=button[name=\"Reset evidence graph view\"]", "purpose": "Reset the graph view"}],
+      "invariants": {"visible": [".workspace-page"], "requests": []},
+      "capture": {"target": ".workspace-page", "artifact": "workspace"} }
   ]
 }

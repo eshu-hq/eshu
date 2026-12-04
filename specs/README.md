@@ -11,6 +11,11 @@ documentation.
   the matrix and the live MCP registry by `go/cmd/capability-inventory` into
   `go/internal/capabilitycatalog/data/catalog.generated.json`. See
   `docs/public/reference/capability-catalog.md`.
+- `console-feature-map.v1.yaml` maps every Console route to its feature name,
+  entry path, interactions, expected DOM and request checks, and capture target.
+  It is written in JSON syntax, checked against `APP_ROUTE_PATHS` by
+  `apps/console/src/e2e/featureMapParity.test.ts`, and driven by
+  `scripts/console-verify.mjs`. See `apps/console/README.md`.
 - `evidence-continuity.v1.yaml` maps the roster of GA and gated
   evidence-centric public capabilities to source fact, projection/read-model,
   API, MCP, empty-state, and negative evidence-loss proof. It is enforced by
