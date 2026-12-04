@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"context"
+	"database/sql"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+)
+
+// The owner_scope_id fill runner (#11943 Stage 2A). One elected reducer fills
+// supply_chain_impact_finding_supports.owner_scope_id on pre-Stage-1 rows in
+// chunks of at most 500 under each scope generation's conflict-domain lock,
+// paced to a WAL budget and paused on replica replay lag, running index builds,
+// or an explicit free-disk floor. Default off (matching sibling stable-key and
+// key-presence fills) so operators opt in via
+// ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_ENABLED=true; calibrated from live
+// PG18.6 WAL measurement across all 21 supports indexes to 16,000 bytes/row
+// with MinFreeDiskBytes=0 (externally monitored disk).
+
+const (
+	ownerScopeFillEnabledEnv       = "ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_ENABLED"
+	ownerScopeFillWALBytesHourEnv  = "ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_WAL_BYTES_PER_HOUR"
+	ownerScopeFillWALBytesRowEnv   = "ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_WAL_BYTES_PER_ROW"
+	ownerScopeFillMinFreeDiskEnv   = "ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_MIN_FREE_DISK_BYTES"
+	ownerScopeFillMaxReplayLagEnv  = "ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_MAX_REPLAY_LAG"
+	ownerScopeFillAdvisoryLockID   = 10883
+	ownerScopeFillPassSteps        = 200
+	ownerScopeFillPassBudget       = time.Minute
+	ownerScopeFillPausedPoll       = time.Minute
+	ownerScopeFillCompletePoll     = 5 * time.Minute
+	defaultOwnerScopeFillBytesHour = int64(8_000_000_000)
+	defaultOwnerScopeFillBytesRow  = int64(16000)
+	defaultOwnerScopeFillMinDisk   = int64(0)
+	defaultOwnerScopeFillMaxLag    = 60 * time.Second
+)
+
+// ownerScopeFillConfig is the owner_scope_id fill's operator configuration.
+type ownerScopeFillConfig struct {
+	Enabled bool
+	Pace    postgres.StableKeyFillPace
+	Limits  postgres.StableKeyFillLimits
+}
+
+// loadOwnerScopeFillConfig reads the owner_scope_id fill environment. An unset,
+// unparsable, or non-positive value keeps the default; for the two pause limits
+// "0" explicitly disables the condition. Enabled is false unless
+// ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_ENABLED parses true.
+func loadOwnerScopeFillConfig(getenv func(string) string) ownerScopeFillConfig {
+	if getenv == nil {
+		getenv = func(string) string { return "" }
+	}
+	cfg := ownerScopeFillConfig{
+		Pace:   postgres.StableKeyFillPace{BytesPerHour: defaultOwnerScopeFillBytesHour, BytesPerRow: defaultOwnerScopeFillBytesRow},
+		Limits: postgres.StableKeyFillLimits{MaxReplayLag: defaultOwnerScopeFillMaxLag, MinFreeDiskBytes: defaultOwnerScopeFillMinDisk},
+	}
+	if enabled, err := strconv.ParseBool(strings.TrimSpace(getenv(ownerScopeFillEnabledEnv))); err == nil {
+		cfg.Enabled = enabled
+	}
+	if v, err := strconv.ParseInt(strings.TrimSpace(getenv(ownerScopeFillWALBytesHourEnv)), 10, 64); err == nil && v > 0 {
+		cfg.Pace.BytesPerHour = v
+	}
+	if v, err := strconv.ParseInt(strings.TrimSpace(getenv(ownerScopeFillWALBytesRowEnv)), 10, 64); err == nil && v > 0 {
+		cfg.Pace.BytesPerRow = v
+	}
+	if v, err := strconv.ParseInt(strings.TrimSpace(getenv(ownerScopeFillMinFreeDiskEnv)), 10, 64); err == nil && v >= 0 {
+		cfg.Limits.MinFreeDiskBytes = v
+	}
+	if v, err := time.ParseDuration(strings.TrimSpace(getenv(ownerScopeFillMaxReplayLagEnv))); err == nil && v >= 0 {
+		cfg.Limits.MaxReplayLag = v
+	}
+	return cfg
+}
+
+type ownerScopeFillDeps struct {
+	step        func(context.Context) (postgres.SupplyChainImpactOwnerScopeFillReport, error)
+	probe       func(context.Context) (postgres.StableKeyFillPauseState, error)
+	cfg         ownerScopeFillConfig
+	instruments *telemetry.Instruments
+	logger      *slog.Logger
+	sleep       func(context.Context, time.Duration) error
+	now         func() time.Time
+}
+
+func (d ownerScopeFillDeps) wait(ctx context.Context, delay time.Duration) error {
+	if delay <= 0 {
+		return ctx.Err()
+	}
+	if d.sleep != nil {
+		return d.sleep(ctx, delay)
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func (d ownerScopeFillDeps) clock() time.Time {
+	if d.now != nil {
+		return d.now()
+	}
+	return time.Now()
+}
+
+type ownerScopeFillOutcome int
+
+const (
+	ownerScopeFillRan ownerScopeFillOutcome = iota
+	ownerScopeFillComplete
+	ownerScopeFillPaused
+)
+
+func runOwnerScopeFillPass(ctx context.Context, d ownerScopeFillDeps) (ownerScopeFillOutcome, error) {
+	deadline := d.clock().Add(ownerScopeFillPassBudget)
+	for i := 0; i < ownerScopeFillPassSteps && d.clock().Before(deadline); i++ {
+		state, probeErr := d.probe(ctx)
+		reason := telemetry.SupplyChainImpactOwnerScopeFillPauseProbeError
+		if probeErr == nil {
+			reason = d.cfg.Limits.PauseReason(state)
+		}
+		if reason != "" {
+			d.instruments.RecordSupplyChainImpactOwnerScopeFillPause(ctx, reason)
+			if d.logger != nil {
+				d.logger.Warn("supply chain impact owner scope fill paused", "reason", reason, "error", probeErr)
+			}
+			return ownerScopeFillPaused, nil
+		}
+		report, err := d.step(ctx)
+		if err != nil {
+			d.instruments.RecordSupplyChainImpactOwnerScopeFillStep(ctx, telemetry.SupplyChainImpactOwnerScopeFillStepFailed)
+			return ownerScopeFillRan, err
+		}
+		d.instruments.RecordSupplyChainImpactOwnerScopeFillStep(ctx, ownerScopeFillStepOutcome(report))
+		d.instruments.RecordSupplyChainImpactOwnerScopeFillRows(ctx, telemetry.SupplyChainImpactOwnerScopeFillRowsFilled, report.Filled)
+		d.instruments.RecordSupplyChainImpactOwnerScopeFillRows(ctx, telemetry.SupplyChainImpactOwnerScopeFillRowsSkipped, report.Skipped)
+		if report.Complete {
+			d.instruments.RecordSupplyChainImpactOwnerScopeFillComplete(ctx, true)
+			if d.logger != nil {
+				d.logger.Info("supply chain impact owner scope fill complete")
+			}
+			return ownerScopeFillComplete, nil
+		}
+		d.instruments.RecordSupplyChainImpactOwnerScopeFillComplete(ctx, false)
+		if err := d.wait(ctx, d.cfg.Pace.Delay(report.Filled)); err != nil {
+			return ownerScopeFillRan, err
+		}
+	}
+	return ownerScopeFillRan, nil
+}
+
+func ownerScopeFillStepOutcome(r postgres.SupplyChainImpactOwnerScopeFillReport) string {
+	switch {
+	case r.Complete:
+		return telemetry.SupplyChainImpactOwnerScopeFillStepComplete
+	case r.Verified && r.Missing > 0:
+		return telemetry.SupplyChainImpactOwnerScopeFillStepGap
+	case r.Verified:
+		return telemetry.SupplyChainImpactOwnerScopeFillStepVerify
+	default:
+		return telemetry.SupplyChainImpactOwnerScopeFillStepChunk
+	}
+}
+
+func startSupplyChainImpactOwnerScopeFill(ctx context.Context, cfg ownerScopeFillConfig, run func(context.Context) error, logger *slog.Logger) func() {
+	if !cfg.Enabled {
+		return func() {}
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := run(ctx); err != nil && ctx.Err() == nil && logger != nil {
+			logger.Error("supply chain impact owner scope fill stopped", "error", err)
+		}
+	}()
+	return func() { <-done }
+}
+
+func startOwnerScopeFillIfEnabled(
+	ctx context.Context,
+	getenv func(string) string,
+	database *sql.DB,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) func() {
+	cfg := loadOwnerScopeFillConfig(getenv)
+	return startSupplyChainImpactOwnerScopeFill(ctx, cfg, func(runCtx context.Context) error {
+		return runSupplyChainImpactOwnerScopeFill(runCtx, database, cfg, instruments, logger)
+	}, logger)
+}
+
+func runSupplyChainImpactOwnerScopeFill(
+	ctx context.Context, database *sql.DB, cfg ownerScopeFillConfig, instruments *telemetry.Instruments, logger *slog.Logger,
+) error {
+	fill := postgres.SupplyChainImpactOwnerScopeFill{DB: postgres.SQLDB{DB: database}}
+	probe := postgres.StableKeyFillProbe{DB: postgres.SQLDB{DB: database}}
+	deps := ownerScopeFillDeps{
+		step: fill.RunStep, probe: probe.Read, cfg: cfg, instruments: instruments, logger: logger,
+	}
+	for {
+		outcome := ownerScopeFillRan
+		ran, err := withAdvisoryLeadership(ctx, database, supportsBackfillAdvisoryLockClass, ownerScopeFillAdvisoryLockID,
+			func(passCtx context.Context) error {
+				var passErr error
+				outcome, passErr = runOwnerScopeFillPass(passCtx, deps)
+				return passErr
+			})
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		wait := ownerScopeFillPausedPoll
+		switch {
+		case err != nil:
+			if logger != nil {
+				logger.Error("supply chain impact owner scope fill pass failed", "error", err)
+			}
+		case ran && outcome == ownerScopeFillComplete:
+			wait = ownerScopeFillCompletePoll
+		case ran && outcome == ownerScopeFillRan:
+			wait = supportsBackfillFastPoll
+		}
+		if err := deps.wait(ctx, wait); err != nil {
+			return err
+		}
+	}
+}

@@ -371,4 +371,8 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// Migration 418 (#12031) adds the covering partial index on (scope_id,
 	// generation_id, observed_at) for the identity epoch probe.
 	"fact_records_identity_epoch_scope_gen_idx",
+	// Migrations 419-420 (#11943 Stage 2A) add claim lease columns and the
+	// concurrent claim index on supply_chain_impact_asset_dirty_triggers.
+	"supply_chain_impact_asset_dirty_triggers_claim",
+	"supply_chain_impact_asset_dirty_triggers_claim_idx",
 }

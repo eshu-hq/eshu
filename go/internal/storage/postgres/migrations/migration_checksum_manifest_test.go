@@ -671,6 +671,10 @@ var migrationShippedChecksums = map[string]string{
 	// #12031: concurrent covering partial index on (scope_id, generation_id,
 	// observed_at) for the container-image-identity epoch probe.
 	"418_fact_records_identity_epoch_scope_gen_idx.sql": "12c599b9ef4988f36b81c2c5f507f43c26b7d294ad7bfda5b53ff9a7d82ab9a0",
+	// #11943 Stage 2A: claim lease columns on supply_chain_impact_asset_dirty_triggers
+	// (419, DDL only) and concurrent claim/lease-takeover index (420).
+	"419_supply_chain_impact_asset_dirty_triggers_claim.sql":     "78840dd43c90780ad732c1e625028ba9a82837eaf09cced5062a5dee128b7e65",
+	"420_supply_chain_impact_asset_dirty_triggers_claim_idx.sql": "735fa7f15d53d3ec64567b87dc005369fb9f5fdab745f700647f3f209f4ae5d0",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

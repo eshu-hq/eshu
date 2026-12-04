@@ -243,3 +243,56 @@ func TestSupplyChainImpactAssetDirtyTriggerStoreListAndCompleteCAS(t *testing.T)
 		t.Fatal("expected error for non-positive observedVersion")
 	}
 }
+
+func TestCompleteClaimedAssetDirtyTriggerRecordsCompletedOnlyOnHitAndNotRequeuedOnMiss(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	inst, err := telemetry.NewInstruments(provider.Meter("test-claimed-complete"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+	stub := &assetDirtyTriggerStubDB{}
+	store := NewSupplyChainImpactAssetDirtyTriggerStore(stub).WithInstruments(inst)
+	ctx := context.Background()
+
+	// CAS miss (0 rows affected) must NOT record requeued or lease_lost: the
+	// consumer classifies the miss after ReleaseAssetDirtyTriggerClaim runs.
+	stub.execResult = stubRowsAffected(0)
+	if deleted, err := store.CompleteClaimedAssetDirtyTrigger(ctx, "git-repository-scope:repository:a", "worker-1", 2); err != nil || deleted {
+		t.Fatalf("CompleteClaimedAssetDirtyTrigger (miss) = (%v, %v), want (false, nil)", deleted, err)
+	}
+	// CAS hit (1 row affected) records completed.
+	stub.execResult = stubRowsAffected(1)
+	if deleted, err := store.CompleteClaimedAssetDirtyTrigger(ctx, "git-repository-scope:repository:a", "worker-1", 2); err != nil || !deleted {
+		t.Fatalf("CompleteClaimedAssetDirtyTrigger (hit) = (%v, %v), want (true, nil)", deleted, err)
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &rm); err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	outcomes := map[string]int64{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total" {
+				continue
+			}
+			if sum, ok := m.Data.(metricdata.Sum[int64]); ok {
+				for _, dp := range sum.DataPoints {
+					if v, ok := dp.Attributes.Value("outcome"); ok {
+						outcomes[v.AsString()] = dp.Value
+					}
+				}
+			}
+		}
+	}
+	if outcomes[telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeCompleted] != 1 {
+		t.Fatalf("completed outcome = %d, want 1 (all=%v)", outcomes[telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeCompleted], outcomes)
+	}
+	if outcomes[telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeRequeued] != 0 ||
+		outcomes[telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeLeaseLost] != 0 {
+		t.Fatalf("CAS miss inside CompleteClaimedAssetDirtyTrigger must not record requeued/lease_lost; got %v", outcomes)
+	}
+}

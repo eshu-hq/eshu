@@ -41,6 +41,10 @@ reads probe before each call, and how the reducer-side readers used it.
 | `eshu_dp_supply_chain_impact_key_presence_fill_rows_total` | counter | `outcome` | Supports the key-presence fill gave bits (`filled`) or left alone because a concurrent writer already filled them (`skipped`). |
 | `eshu_dp_supply_chain_impact_key_presence_fill_pauses_total` | counter | `reason` | Key-presence fill passes held back by a pause condition: `replay_lag`, `free_disk`, `disk_unreadable`, `index_build`, `probe_error`. |
 | `eshu_dp_supply_chain_impact_key_presence_fill_complete` | gauge | none | 1 once the key-presence fill marker is set (a clean verification found no support whose stored bits disagree with its payload), which flips keyed winners ticks to the guarded plain-column probe. 0 until then, and while the fill is off (the default). |
+| `eshu_dp_supply_chain_impact_owner_scope_fill_steps_total` | counter | `outcome` | Owner-scope fill steps (#11943 Stage 2A): `chunk`, `verify`, `gap` (a verification slice found a support whose stored `owner_scope_id` disagreed with its attribution expression and restarted the sweep), `complete`, `failed`. Each chunk updates at most 500 supports of one scope generation under its conflict-domain lock. |
+| `eshu_dp_supply_chain_impact_owner_scope_fill_rows_total` | counter | `outcome` | Supports the owner-scope fill updated (`filled`) or left alone because a concurrent writer already filled them (`skipped`). |
+| `eshu_dp_supply_chain_impact_owner_scope_fill_pauses_total` | counter | `reason` | Owner-scope fill passes held back by a pause condition: `replay_lag`, `free_disk`, `disk_unreadable`, `index_build`, `probe_error`. |
+| `eshu_dp_supply_chain_impact_owner_scope_fill_complete` | gauge | none | 1 once the `supply_chain_impact_owner_scope_fill_v1` marker completes at `contract_version=1` (a clean sliced verification found zero `owner_scope_id` disagreements; unanchored `vuln-intel://` rows keep `''` and verify cleanly), else 0 (and while the fill is off, the default). |
 | `eshu_dp_supply_chain_impact_supports_backfill_ready` | gauge | none | 1 once the backfill finished and verified at the current contract version and the fence is empty, else 0. A reader of the table refuses a grant-scoped call while it is 0. |
 | `eshu_dp_supply_chain_impact_go_evidence_recheck_aborts_total` | counter | `reason` | Impact passes aborted at the end of their write transaction (their writes roll back) because the Go evidence they loaded no longer names its go scope's active generation (`generation_changed`: a Go-modules fence retracted it or a successor activated) or the shared go-evidence lock timed out behind a fence (`lock_timeout`). Each retries without spending an attempt (class `supply_chain_impact_go_evidence_changed`) and the retry reloads the evidence. A sustained rate means fences and passes keep colliding on one repository. |
 | `eshu_dp_go_fence_advisory_lock_timeouts_total` | counter | none | Go-modules fence attempts that hit the lock timeout (SQLSTATE 55P03) waiting for the exclusive go-evidence advisory lock behind an in-flight impact pass. Nothing was detached; the coordinator retries the page next tick. Three consecutive ticks timing out on the same scope returns to the owner of #11327. |
@@ -195,8 +199,8 @@ findings:
   `supply_chain_impact_asset_dirty_triggers` (migration 410, #11943): the Stage 1
   dark/shadow `vuln-intel://` producer upserts dirty asset scopes (`INSERT`,
   `UPDATE`, `SELECT` via `RETURNING`), repository retirement `2e` sweeps retired
-  asset scopes (`DELETE`), and the Stage 2 consumer worker lists and CAS-deletes
-  completed rows (`SELECT`, `DELETE`). The table has no sequence; in Stage 1 a
+  asset scopes (`DELETE`), and the Stage 2 consumer worker claims, releases,
+  backs off, and CAS-deletes completed rows (`SELECT`, `UPDATE`, `DELETE`). The table has no sequence; in Stage 1 a
   missing grant is non-blocking (logged at WARN and counted under
   `enqueued_total{outcome="error"}`) and never fails the impact pass.
 
@@ -263,20 +267,36 @@ monitored externally; the replay-lag probe needs `pg_monitor`. Read progress via
 `eshu_dp_supply_chain_impact_key_presence_fill_rows_total{outcome}`, and
 `eshu_dp_supply_chain_impact_key_presence_fill_pauses_total{reason}`.
 
+## Owner-scope fill
+
+The owner-scope fill (#11943 Stage 2A) backfills `supply_chain_impact_finding_supports.owner_scope_id`
+for pre-Stage-1 rows using partial index `412` (`WHERE owner_scope_id = ''`) for candidate pair
+discovery and `IS DISTINCT FROM` against the single SQL attribution expression so unanchored
+`vuln-intel://` rows keep `''` and verify cleanly. It is off unless
+`ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_ENABLED=true`, matching sibling stable-key and
+key-presence fills. When enabled, one elected reducer runs it under session advisory lock
+`(5319, 10883)` in 500-row chunks under each pair's conflict-domain lock, paced to
+`ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_WAL_BYTES_PER_HOUR` (default 8 GB) using
+`..._WAL_BYTES_PER_ROW` (default 16 KB/row, calibrated from PG18.6 live measurements), with
+`..._MIN_FREE_DISK_BYTES=0` by default (disk watched externally) and `..._MAX_REPLAY_LAG=60s`.
+Its marker (`supply_chain_impact_owner_scope_fill_v1`) uses `contract_version=1` so
+`SupplyChainImpactSupportsReady` stays `true`.
+
 ## Asset dirty triggers
 
-Migration 410 (#11943 Stage 1) adds `supply_chain_impact_asset_dirty_triggers`, a coalesced
-per-asset wake queue keyed by `asset_scope_id` with a monotonic `dirty_version` for CAS
-completion. Three signals track it (no scope, repository, or CVE label):
+Migrations 410 (#11943 Stage 1) and 419-420 (#11943 Stage 2A) provide `supply_chain_impact_asset_dirty_triggers`,
+a coalesced per-asset wake queue keyed by `asset_scope_id` with monotonic `dirty_version` for CAS
+completion and `(claim_owner, claim_until)` lease columns for multi-worker `FOR UPDATE SKIP LOCKED`
+consumption. Three signals track it (no scope, repository, or CVE label):
 
-| Metric | Type | Labels | Stage 1 status |
+| Metric | Type | Labels | Stage 2A status |
 | --- | --- | --- | --- |
-| `eshu_dp_supply_chain_impact_asset_dirty_triggers_enqueued_total` | counter | `outcome` (`inserted`, `coalesced`, `error`) | Live — emitted by the non-blocking dark/shadow `vuln-intel://` fan-out producer |
-| `eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total` | counter | `outcome` (`completed`, `requeued`, `error`) | Pre-registered for the Stage 2 consumer worker (reads `0` in Stage 1) |
-| `eshu_dp_supply_chain_impact_asset_dirty_triggers_backlog_depth` | gauge | none | Pre-registered for the Stage 2 consumer worker (unemitted in Stage 1) |
+| `eshu_dp_supply_chain_impact_asset_dirty_triggers_enqueued_total` | counter | `outcome` (`inserted`, `coalesced`, `error`) | Live — emitted by the non-blocking `vuln-intel://` fan-out producer |
+| `eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total` | counter | `outcome` (`completed`, `requeued`, `lease_lost`, `error`) | Live — emitted by the multi-worker consumer after durable `fact_work_items` reopen/enqueue commits (`requeued` when `ReleaseAssetDirtyTriggerClaim` releases a live lease after a concurrent `dirty_version` bump; `lease_lost` when the lease was already taken over or cleared) |
+| `eshu_dp_supply_chain_impact_asset_dirty_triggers_backlog_depth` | gauge | none | Live — sampled periodically by the consumer (including `0`) |
 
-When the Stage 1 dark/shadow enqueue fails (for example, missing table privileges on a
-least-privilege login), the store increments `enqueued_total{outcome="error"}` and the handler
-logs a WARN (`supply chain impact shadow asset dirty trigger enqueue failed`) without failing
-or blocking the impact pass. Repository retirement `2e` sweeps retired asset scopes from the
-table before the `ingestion_scopes` delete.
+When a consumer worker hits a transient reopen/enqueue error, it backs off `claim_until` without
+deleting the row so healthy rows behind it claim immediately. Manifest-only marker scopes
+(`payload->>'trigger' = 'manifest_dependency'`) log `manifest_marker_deferred_stage2b` and clear
+via CAS delete; retired scopes and unsafe dead letters log WARN and clear without mutating dead
+letters. Repository retirement `2e` sweeps retired asset scopes before the `ingestion_scopes` delete.

@@ -175,6 +175,16 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_consumer_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL readiness proof"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/supply_chain_impact_owner_scope_fill_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL readiness proof"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/supply_chain_impact_file_repo_id_live_test.go
     tag: ~
     class: verified_scheduled

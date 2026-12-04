@@ -266,6 +266,9 @@ func registerSupplyChainImpactSupportsInstruments(meter metric.Meter, inst *Inst
 	if err = registerSupplyChainImpactKeyPresenceFillInstruments(meter, inst); err != nil {
 		return err
 	}
+	if err = registerSupplyChainImpactOwnerScopeFillInstruments(meter, inst); err != nil {
+		return err
+	}
 	if err = registerSupplyChainImpactFenceInstruments(meter, inst); err != nil {
 		return err
 	}

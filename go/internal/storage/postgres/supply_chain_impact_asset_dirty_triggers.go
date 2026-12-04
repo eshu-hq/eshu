@@ -112,6 +112,17 @@ DELETE FROM supply_chain_impact_asset_dirty_triggers
 WHERE asset_scope_id = $1
   AND dirty_version = $2`
 
+	// completeClaimedAssetDirtyTriggerCASSQL deletes a claimed dirty-trigger row
+	// only when both its dirty_version and claim_owner still match the worker's
+	// lease. Fencing on claim_owner prevents an expired worker's late delete from
+	// clobbering either a takeover worker's lease or a freshly reinserted
+	// dirty_version=1 row (claim_owner IS NULL).
+	completeClaimedAssetDirtyTriggerCASSQL = `
+DELETE FROM supply_chain_impact_asset_dirty_triggers
+WHERE asset_scope_id = $1
+  AND dirty_version = $2
+  AND claim_owner = $3`
+
 	countAssetDirtyTriggersSQL = `
 SELECT count(*) FROM supply_chain_impact_asset_dirty_triggers`
 )
@@ -170,15 +181,7 @@ func (s SupplyChainImpactAssetDirtyTriggerStore) ListAssetDirtyTriggers(
 	return ListAssetDirtyTriggers(ctx, s.DB, limit)
 }
 
-// CompleteAssetDirtyTrigger deletes assetScopeID only if its dirty_version
-// matches observedVersion, returning deleted=false when a concurrent enqueue
-// bumped dirty_version mid-evaluation.
-func (s SupplyChainImpactAssetDirtyTriggerStore) CompleteAssetDirtyTrigger(
-	ctx context.Context,
-	assetScopeID string,
-	observedVersion int64,
-) (bool, error) {
-	deleted, err := CompleteAssetDirtyTrigger(ctx, s.DB, assetScopeID, observedVersion)
+func (s SupplyChainImpactAssetDirtyTriggerStore) recordCompleteOutcome(ctx context.Context, deleted, recordMissAsRequeued bool, err error) (bool, error) {
 	if err != nil {
 		s.Instruments.RecordSupplyChainImpactAssetDirtyTriggersCompleted(
 			ctx, telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeError, 1,
@@ -189,12 +192,38 @@ func (s SupplyChainImpactAssetDirtyTriggerStore) CompleteAssetDirtyTrigger(
 		s.Instruments.RecordSupplyChainImpactAssetDirtyTriggersCompleted(
 			ctx, telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeCompleted, 1,
 		)
-	} else {
+	} else if recordMissAsRequeued {
 		s.Instruments.RecordSupplyChainImpactAssetDirtyTriggersCompleted(
 			ctx, telemetry.SupplyChainImpactAssetDirtyTriggerCompleteOutcomeRequeued, 1,
 		)
 	}
 	return deleted, nil
+}
+
+// CompleteAssetDirtyTrigger deletes assetScopeID only if its dirty_version
+// matches observedVersion, returning deleted=false when a concurrent enqueue
+// bumped dirty_version mid-evaluation.
+func (s SupplyChainImpactAssetDirtyTriggerStore) CompleteAssetDirtyTrigger(
+	ctx context.Context,
+	assetScopeID string,
+	observedVersion int64,
+) (bool, error) {
+	deleted, err := CompleteAssetDirtyTrigger(ctx, s.DB, assetScopeID, observedVersion)
+	return s.recordCompleteOutcome(ctx, deleted, true, err)
+}
+
+// CompleteClaimedAssetDirtyTrigger deletes assetScopeID only when both its
+// dirty_version and claim_owner still match, returning deleted=false without
+// recording requeued on a CAS miss so the caller can distinguish a genuine
+// dirty_version bump (ReleaseAssetDirtyTriggerClaim == true -> outcome="requeued")
+// from a stolen/expired lease (ReleaseAssetDirtyTriggerClaim == false -> outcome="lease_lost").
+func (s SupplyChainImpactAssetDirtyTriggerStore) CompleteClaimedAssetDirtyTrigger(
+	ctx context.Context,
+	assetScopeID, claimOwner string,
+	observedVersion int64,
+) (bool, error) {
+	deleted, err := CompleteClaimedAssetDirtyTrigger(ctx, s.DB, assetScopeID, claimOwner, observedVersion)
+	return s.recordCompleteOutcome(ctx, deleted, false, err)
 }
 
 // ObserveAssetDirtyTriggerBacklogDepth reads the pending row count and records
@@ -382,6 +411,40 @@ func CompleteAssetDirtyTrigger(
 	affected, err := res.RowsAffected()
 	if err != nil {
 		return false, fmt.Errorf("count completed supply chain impact asset dirty trigger: %w", err)
+	}
+	return affected > 0, nil
+}
+
+// CompleteClaimedAssetDirtyTrigger deletes the dirty trigger for assetScopeID
+// only when both dirty_version == observedVersion and claim_owner == claimOwner.
+func CompleteClaimedAssetDirtyTrigger(
+	ctx context.Context,
+	database db.Queryer,
+	assetScopeID, claimOwner string,
+	observedVersion int64,
+) (bool, error) {
+	if database == nil {
+		return false, fmt.Errorf("asset dirty trigger database is required")
+	}
+	scope := strings.TrimSpace(assetScopeID)
+	owner := strings.TrimSpace(claimOwner)
+	if scope == "" || owner == "" {
+		return false, fmt.Errorf("asset_scope_id and claim_owner are required")
+	}
+	if observedVersion <= 0 {
+		return false, fmt.Errorf("observedVersion must be positive, got %d", observedVersion)
+	}
+	execer, ok := database.(db.Executor)
+	if !ok {
+		return false, fmt.Errorf("asset dirty trigger database does not support ExecContext")
+	}
+	res, err := execer.ExecContext(ctx, completeClaimedAssetDirtyTriggerCASSQL, scope, observedVersion, owner)
+	if err != nil {
+		return false, fmt.Errorf("complete claimed supply chain impact asset dirty trigger: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("count completed claimed supply chain impact asset dirty trigger: %w", err)
 	}
 	return affected > 0, nil
 }

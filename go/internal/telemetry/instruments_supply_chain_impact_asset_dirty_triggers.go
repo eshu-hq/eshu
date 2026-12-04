@@ -29,10 +29,16 @@ const (
 	SupplyChainImpactAssetDirtyTriggerCompleteOutcomeCompleted = "completed"
 	// SupplyChainImpactAssetDirtyTriggerCompleteOutcomeRequeued counts a CAS
 	// delete that matched 0 rows because a concurrent update bumped dirty_version
-	// mid-evaluation (preserving the wake for a follow-up pass).
+	// while the worker still owned the claim lease (preserving the wake for a
+	// follow-up pass after ReleaseAssetDirtyTriggerClaim succeeded).
 	SupplyChainImpactAssetDirtyTriggerCompleteOutcomeRequeued = "requeued"
+	// SupplyChainImpactAssetDirtyTriggerCompleteOutcomeLeaseLost counts a claimed
+	// CAS delete that matched 0 rows because the worker no longer owned the lease
+	// (expired/taken over or completed+reinserted ABA), confirmed when
+	// ReleaseAssetDirtyTriggerClaim also matched 0 rows.
+	SupplyChainImpactAssetDirtyTriggerCompleteOutcomeLeaseLost = "lease_lost"
 	// SupplyChainImpactAssetDirtyTriggerCompleteOutcomeError counts a failed CAS
-	// delete call.
+	// delete or post-miss lease release call.
 	SupplyChainImpactAssetDirtyTriggerCompleteOutcomeError = "error"
 )
 
@@ -49,7 +55,7 @@ func registerSupplyChainImpactAssetDirtyTriggerInstruments(meter metric.Meter, i
 	}
 	if inst.SupplyChainImpactAssetDirtyTriggersCompleted, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total",
-		metric.WithDescription("Supply-chain impact asset dirty-trigger CAS completion attempts, by outcome (completed, requeued, error) (#11943)."),
+		metric.WithDescription("Supply-chain impact asset dirty-trigger CAS completion attempts, by outcome (completed, requeued, lease_lost, error) (#11943)."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactAssetDirtyTriggersCompleted counter: %w", err)
 	}
@@ -72,7 +78,7 @@ func (i *Instruments) RecordSupplyChainImpactAssetDirtyTriggersEnqueued(ctx cont
 }
 
 // RecordSupplyChainImpactAssetDirtyTriggersCompleted records count CAS delete
-// outcomes (completed, requeued, error) for asset dirty triggers. Nil-safe.
+// outcomes (completed, requeued, lease_lost, error) for asset dirty triggers. Nil-safe.
 func (i *Instruments) RecordSupplyChainImpactAssetDirtyTriggersCompleted(ctx context.Context, outcome string, count int64) {
 	if i == nil || i.SupplyChainImpactAssetDirtyTriggersCompleted == nil || count <= 0 {
 		return
