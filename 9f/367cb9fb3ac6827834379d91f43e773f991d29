@@ -1,0 +1,33 @@
+go/internal/storage/postgres/projector_queue_admission_budget_live_test.go
+  s_5717a5ad6e40bf::t_effab112b67603 11,41-57,59,63,206
+scripts/lib/postgres_scheduled_inventory.d/admin.json
+  s_5717a5ad6e40bf::t_9b9901cd7bdb8a 39-49
+scripts/lib/postgres_scheduled_inventory.d/claim.json
+  s_5717a5ad6e40bf::t_bb96e31d763150 108-133
+scripts/lib/postgres_scheduled_inventory.d/liveness.json
+  s_5717a5ad6e40bf::t_e64409195ff111 9-35,45-62
+scripts/test-verify-queue-contract-coverage.sh
+  s_5717a5ad6e40bf::t_34574ea59dfd1c 83-84,87,135-136,138-139,149-150,158,160,168-169,177
+specs/ci-pr-workflows.d/postgres-scheduled-live.yml
+  s_5717a5ad6e40bf::t_26046c87ee7873 23,140-141,148,160,166-168
+specs/live-tests.d/live-tests-06b.yaml
+  s_5717a5ad6e40bf::t_c8b1535158e6fd 85-124
+specs/queue-contract-coverage.v1.yaml
+  s_5717a5ad6e40bf::t_6b9967c4644dec 79,82,133,136,144,147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9f367cb9fb3ac6827834379d91f43e773f991d29",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}

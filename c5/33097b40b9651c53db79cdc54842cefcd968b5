@@ -1,0 +1,182 @@
+go/internal/projector/service.go
+  s_5717a5ad6e40bf::t_4c3e1281a1845d 323-325
+go/internal/storage/postgres/projector_queue_stale_holder_fence_live_test.go
+  s_5717a5ad6e40bf::t_ac3c2d5a1a3124 1-299
+  s_5717a5ad6e40bf::t_6aafef9b233434 300-312
+docs/public/reference/http-api/admin-replay-retry-allowance.md
+  s_5717a5ad6e40bf::t_4718e4b6e20587 16,83-88
+go/cmd/projector/superseded_delta_overlay_live_test.go
+  s_5717a5ad6e40bf::t_675d5a52fb1314 221-222,225-226,232-234
+go/internal/projector/README.md
+  s_5717a5ad6e40bf::t_f926ec6a3ce583 108-114
+go/internal/projector/work.go
+  s_5717a5ad6e40bf::t_10b47a3dfa40b8 1-42
+go/internal/storage/postgres/backfill/targeted/outcomes_live_test.go
+  s_5717a5ad6e40bf::t_267b8004e32921 330
+go/internal/storage/postgres/claim_reclaim_test.go
+  s_5717a5ad6e40bf::t_82f93fef41565e 41,249
+go/internal/storage/postgres/container_image_identity_first_generation_live_test.go
+  s_5717a5ad6e40bf::t_401244fddf9ba6 216,374
+go/internal/storage/postgres/container_image_identity_first_generation_service_live_test.go
+  s_5717a5ad6e40bf::t_4a7632d38e238c 157
+go/internal/storage/postgres/failure_text_bound_live_test.go
+  s_5717a5ad6e40bf::t_55f7b32cc273d4 46
+go/internal/storage/postgres/generation_fetch_bound_test.go
+  s_5717a5ad6e40bf::t_24846db9cb6648 306
+go/internal/storage/postgres/generation_freshness_reproject.go
+  s_5717a5ad6e40bf::t_b866b74be3b298 35-47,50,102,117,119-120,135-137,139-140,263,306
+go/internal/storage/postgres/gomodules/fence_concurrency_live_test.go
+  s_5717a5ad6e40bf::t_adce6f5479b05e 47
+go/internal/storage/postgres/ingestion_backfill_generation_guard_lifecycle_live_test.go
+  s_5717a5ad6e40bf::t_6cf13697b61f7d 153-156,167-168,173-175,186-191,228-229,237-238,253-254,277-278,398-400,411,413
+go/internal/storage/postgres/ingestion_published_generation_recommit_live_test.go
+  s_5717a5ad6e40bf::t_8bb8dce560b54c 112
+go/internal/storage/postgres/lsn_fenced_standby_routing_live_test.go
+  s_5717a5ad6e40bf::t_735e6d6585684d 68
+go/internal/storage/postgres/projector_fenced_revival_guard_live_test.go
+  s_5717a5ad6e40bf::t_b01298191348b6 208
+go/internal/storage/postgres/projector_queue.go
+  s_5717a5ad6e40bf::t_6b9ba13aac4a20 248,266,287,329,383
+go/internal/storage/postgres/projector_queue_ack.go
+  s_5717a5ad6e40bf::t_d6bb7578b7454a 34,79
+go/internal/storage/postgres/projector_queue_ack_journal_harness_test.go
+  s_5717a5ad6e40bf::t_5037f8737cafd1 162
+go/internal/storage/postgres/projector_queue_ack_lock_timeout_test.go
+  s_5717a5ad6e40bf::t_f45e75e3adfbb4 54
+go/internal/storage/postgres/projector_queue_ack_rewake_test.go
+  s_5717a5ad6e40bf::t_844412eddb49b9 94
+go/internal/storage/postgres/projector_queue_ack_scope_wait_live_test.go
+  s_5717a5ad6e40bf::t_2fa0665cbcb3a9 79
+go/internal/storage/postgres/projector_queue_ack_superseded_live_test.go
+  s_5717a5ad6e40bf::t_14ca92c58e559b 58,140,268
+go/internal/storage/postgres/projector_queue_ack_superseded_test.go
+  s_5717a5ad6e40bf::t_b034c216811ec3 70
+go/internal/storage/postgres/projector_queue_admission_budget.go
+  s_5717a5ad6e40bf::t_3a771dd22963ef 90-93
+go/internal/storage/postgres/projector_queue_admission_budget_live_test.go
+  s_5717a5ad6e40bf::t_3575932c85d925 277-281,283-284,307-308,311-312,317-318,321-322,339-341,350-351
+go/internal/storage/postgres/projector_queue_admission_budget_sql.go
+  s_5717a5ad6e40bf::t_5850b2370ccab0 33,59
+go/internal/storage/postgres/projector_queue_admission_budget_test.go
+  s_5717a5ad6e40bf::t_475676e2175841 61,113,153,189,228,281,332-333,345-350,380
+go/internal/storage/postgres/projector_queue_attempt_fence_live_test.go
+  s_5717a5ad6e40bf::t_3d1e172be41e38 75
+go/internal/storage/postgres/projector_queue_attempt_reclaim_contention_live_test.go
+  s_5717a5ad6e40bf::t_5e0ff5765334eb 99
+go/internal/storage/postgres/projector_queue_claim_conflict_test.go
+  s_5717a5ad6e40bf::t_eec73ee38aa073 88
+go/internal/storage/postgres/projector_queue_claim_generation_chain_live_test.go
+  s_5717a5ad6e40bf::t_3bd32c18e46f8f 118,154
+go/internal/storage/postgres/projector_queue_claim_pool_sql.go
+  s_5717a5ad6e40bf::t_e86cb0582f008b 277-281
+go/internal/storage/postgres/projector_queue_claim_scope_chain_live_test.go
+  s_5717a5ad6e40bf::t_3759f7956a09ad 86,99
+go/internal/storage/postgres/projector_queue_claim_token_guard_test.go
+  s_5717a5ad6e40bf::t_1c74f9ea673c0a 1-219
+go/internal/storage/postgres/projector_queue_config_state_drift_trigger_hook_latency_test.go
+  s_5717a5ad6e40bf::t_2d009dbb544cab 85
+go/internal/storage/postgres/projector_queue_config_state_drift_trigger_hook_test.go
+  s_5717a5ad6e40bf::t_588bf6aae026b3 92,152,191,226,271,313
+go/internal/storage/postgres/projector_queue_crossplane_redrive_hook_test.go
+  s_5717a5ad6e40bf::t_bca3931dac008a 86,135
+go/internal/storage/postgres/projector_queue_delta_baseline.go
+  s_5717a5ad6e40bf::t_eb4b2c1e4033d8 59,98,241,266,388-389,416,454,469
+go/internal/storage/postgres/projector_queue_delta_baseline_live_test.go
+  s_5717a5ad6e40bf::t_5378288892dba6 75
+go/internal/storage/postgres/projector_queue_delta_baseline_race_live_test.go
+  s_5717a5ad6e40bf::t_2df4cbc4b04360 87,106
+go/internal/storage/postgres/projector_queue_delta_baseline_test.go
+  s_5717a5ad6e40bf::t_eacc574ec4f977 97,354
+go/internal/storage/postgres/projector_queue_heartbeat_scope_lock_live_test.go
+  s_5717a5ad6e40bf::t_0e0aede1a40190 78
+go/internal/storage/postgres/projector_queue_heartbeat_superseded_live_test.go
+  s_5717a5ad6e40bf::t_abef4312d144cf 79
+go/internal/storage/postgres/projector_queue_heartbeat_test.go
+  s_5717a5ad6e40bf::t_d7c817afcc8e64 42-43,87-88,118-119,345
+go/internal/storage/postgres/projector_queue_ingestion_lock_order_live_test.go
+  s_5717a5ad6e40bf::t_bf050af794b515 95
+go/internal/storage/postgres/projector_queue_lifecycle_test.go
+  s_5717a5ad6e40bf::t_2141b99d0b8445 54-55,189-190,246-247,298-299,344-345,391-392,436,478
+go/internal/storage/postgres/projector_queue_reopen_attempt_floor_live_test.go
+  s_5717a5ad6e40bf::t_248c39339041b4 1-205
+go/internal/storage/postgres/projector_queue_reopen_claim_race_live_test.go
+  s_5717a5ad6e40bf::t_5051b4cc1d13be 1-151
+go/internal/storage/postgres/projector_queue_replay_baseline_test.go
+  s_5717a5ad6e40bf::t_b4b5f0fce9b449 39,85,125-127,227-234,237-243,245-248
+go/internal/storage/postgres/projector_queue_scan.go
+  s_5717a5ad6e40bf::t_a7f2b5cfe33486 8,24-26,34,54,70-83,171-172,176,251,288,378,442
+go/internal/storage/postgres/projector_queue_slot_scope_ack_live_test.go
+  s_5717a5ad6e40bf::t_56c4db2b20e46d 84
+go/internal/storage/postgres/projector_queue_source_paced_test.go
+  s_5717a5ad6e40bf::t_f03c5bad8638d0 50,94,171,236
+go/internal/storage/postgres/projector_queue_sql.go
+  s_5717a5ad6e40bf::t_a2f596d79f0755 152,166,186,193-195,198-200,216,344
+go/internal/storage/postgres/projector_queue_supersession_live_test.go
+  s_5717a5ad6e40bf::t_c1758c57f41853 85,182
+go/internal/storage/postgres/projector_queue_supersession_test.go
+  s_5717a5ad6e40bf::t_faedd96b974155 28-29
+go/internal/storage/postgres/projector_queue_wake_test.go
+  s_5717a5ad6e40bf::t_1fe8a50ecc3c45 48,147,187,212-213
+go/internal/storage/postgres/projector_queue_write_marker_live_test.go
+  s_5717a5ad6e40bf::t_a9dd2ffc010846 42,220
+go/internal/storage/postgres/projector_queue_zombie_heal_live_test.go
+  s_5717a5ad6e40bf::t_888fb9cccbdc53 109,114,212-214
+go/internal/storage/postgres/proof_domain_delta_baseline_test.go
+  s_5717a5ad6e40bf::t_c7c10d1a9ef39d 44,53
+go/internal/storage/postgres/proof_domain_harness_test.go
+  s_5717a5ad6e40bf::t_ad6c9c5aff8911 156-157,161-162,166-167,536-537
+go/internal/storage/postgres/queue/README.md
+  s_5717a5ad6e40bf::t_c01e0d1f56a0a2 70-71
+go/internal/storage/postgres/queue/replay_allowance.go
+  s_5717a5ad6e40bf::t_8fdd8d59876c8e 18-21
+go/internal/storage/postgres/queue_dead_letter_counter_test.go
+  s_5717a5ad6e40bf::t_478ea64b8a002e 97
+go/internal/storage/postgres/rebuild/reset/README.md
+  s_5717a5ad6e40bf::t_9222717c79e510 113-118
+go/internal/storage/postgres/rebuild/reset/refinalize.go
+  s_5717a5ad6e40bf::t_93caa8a69955fc 71-79,129
+go/internal/storage/postgres/rebuild/reset/refinalize_admission_budget_test.go
+  s_5717a5ad6e40bf::t_b4ce9164a2552c 13-16,31-36,43-47
+go/internal/storage/postgres/reducer_queue_pre_activation_exits_live_test.go
+  s_5717a5ad6e40bf::t_3cd2687c96e3a4 210
+go/internal/storage/postgres/reducer_queue_pre_activation_live_test.go
+  s_5717a5ad6e40bf::t_6167b435e0fe2e 112
+go/internal/storage/postgres/reducer_waiting_ack_contention_live_test.go
+  s_5717a5ad6e40bf::t_dc22832959d73d 170
+go/internal/storage/postgres/reducer_waiting_ack_park_race_live_test.go
+  s_5717a5ad6e40bf::t_9d396ee897add4 95
+go/internal/storage/postgres/reducer_waiting_cross_scope_park_live_test.go
+  s_5717a5ad6e40bf::t_cd17f667449cb0 126
+go/internal/storage/postgres/reducer_waiting_cross_scope_race_live_test.go
+  s_5717a5ad6e40bf::t_eab6b99d0dc41f 142
+go/internal/storage/postgres/reducer_waiting_live_test.go
+  s_5717a5ad6e40bf::t_62891f924a148b 195
+go/internal/storage/postgres/reducer_waiting_requeue_postcommit_test.go
+  s_5717a5ad6e40bf::t_9722d78109699b 247
+go/internal/storage/postgres/supersede_prior_failure_fidelity_live_test.go
+  s_5717a5ad6e40bf::t_0ec2be49e6079f 124,129
+go/internal/storage/postgres/supersede_prior_failure_helpers_live_test.go
+  s_5717a5ad6e40bf::t_ae5def68c43878 254-256,260
+go/internal/storage/postgres/supersede_prior_failure_live_test.go
+  s_5717a5ad6e40bf::t_32c4b9b0f06314 150,193,220
+go/internal/storage/postgres/supply_chain_impact_winners_keyed_trigger_live_test.go
+  s_5717a5ad6e40bf::t_b0e3a5b81285df 103
+go/internal/storage/postgres/work_queue_test.go
+  s_5717a5ad6e40bf::t_ca5cc6a1b83b00 51,71-73,126,197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c533097b40b9651c53db79cdc54842cefcd968b5",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}

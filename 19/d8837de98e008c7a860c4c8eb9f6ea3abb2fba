@@ -1,0 +1,19 @@
+go/internal/query/admin/replay_live_fixture_test.go
+  s_5717a5ad6e40bf::t_4fab64c4dbd5e5 22,28,92-107,129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "19d8837de98e008c7a860c4c8eb9f6ea3abb2fba",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
