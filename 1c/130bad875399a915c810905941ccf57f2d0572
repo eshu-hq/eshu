@@ -1,0 +1,67 @@
+scripts/ci/install-tla-toolchain.sh
+  s_5717a5ad6e40bf::t_8a83850a1db02e 1-105
+specs/formal/ReducerLease.cfg
+  s_5717a5ad6e40bf::t_35b9fe4459d922 1-24
+  s_5717a5ad6e40bf::t_dd80261c829faa 25-31
+scripts/test-verify-formal-specs.sh
+  s_5717a5ad6e40bf::t_d200f7957984c1 77
+  s_5717a5ad6e40bf::t_cb0546e8fdb4f3 40-47,49-50
+  s_5717a5ad6e40bf::t_7bdcdec6eccc1a 1-4,7-39,48,51-76,78-106
+  s_5717a5ad6e40bf::t_65f5c55b55b2df 5-6
+scripts/verify-formal-specs.sh
+  s_5717a5ad6e40bf::t_b6ecc2854b2da5 1-134
+specs/formal/ProjectorGeneration.tla
+  s_5717a5ad6e40bf::t_531e3ae460760c 146-148,151-153
+  s_5717a5ad6e40bf::t_e452485c5acf7d 1-145,149-150,154-177,179-446
+  s_5717a5ad6e40bf::t_597e177768ae1d 178
+specs/formal/README.md
+  s_5717a5ad6e40bf::t_743f8cdd859a25 1-32,46-126
+  s_5717a5ad6e40bf::t_5918ac05159add 33-45
+specs/formal/ReducerLease.tla
+  s_5717a5ad6e40bf::t_482aae3f21f5fb 1-318
+specs/ci-gates.d/gates-18.yaml
+  s_5717a5ad6e40bf::t_df9fdc0508f95e 47-118
+.github/workflows/formal-tlc.yml
+  s_5717a5ad6e40bf::t_83d4c6801162ce 1-116
+  s_5717a5ad6e40bf::t_730600646c6a37 117-120
+.github/workflows/test.yml
+  s_5717a5ad6e40bf::t_0662191b17399d 495
+docs/public/reference/ci-gates.md
+  s_5717a5ad6e40bf::t_2b8eccc48866fa 102,151-152,326-327
+specs/ci-pr-workflows.d/formal-tlc.yml
+  s_5717a5ad6e40bf::t_69d89e4db30d81 1-40
+specs/formal/ProjectorGeneration.cfg
+  s_5717a5ad6e40bf::t_4a0e591e0a299e 1-23
+specs/formal/mutants/MutantReducerNoTokenCheck.cfg
+  s_5717a5ad6e40bf::t_cee501a161373b 1-23
+specs/formal/mutants/MutantReducerNoTokenCheck.tla
+  s_5717a5ad6e40bf::t_ec791fbbf35a2b 1-7
+specs/formal/mutants/MutantReducerNoUniqueIndex.cfg
+  s_5717a5ad6e40bf::t_aa6c7cd2d128d3 1-22
+specs/formal/mutants/MutantReducerNoUniqueIndex.tla
+  s_5717a5ad6e40bf::t_d9a48089af8570 1-7
+specs/formal/mutants/MutantReducerTokenNotAdvanced.cfg
+  s_5717a5ad6e40bf::t_1d60ea9a310d75 1-22
+specs/formal/mutants/MutantReducerTokenNotAdvanced.tla
+  s_5717a5ad6e40bf::t_7a46de9fcf69de 1-7
+specs/formal/mutants/MutantReducerTriggerDropsReplay.cfg
+  s_5717a5ad6e40bf::t_dcdb116530de79 1-22
+specs/formal/mutants/MutantReducerTriggerDropsReplay.tla
+  s_5717a5ad6e40bf::t_08cedb80e84db2 1-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1c130bad875399a915c810905941ccf57f2d0572",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
