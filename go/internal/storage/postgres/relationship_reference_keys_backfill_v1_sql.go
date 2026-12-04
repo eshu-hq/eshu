@@ -18,6 +18,7 @@ import (
 
 // RelationshipReferenceKeyBackfillPass1SelectV0SQL pages keys_version = 0 rows
 // via relationship_reference_candidate_keys_v0_idx (migration 420).
+// #nosec G101 -- SQL query constant whose name contains "Pass"; fully-parameterized query, not a credential literal.
 const RelationshipReferenceKeyBackfillPass1SelectV0SQL = `
 SELECT fact_id
 FROM relationship_reference_candidate_keys
@@ -128,6 +129,7 @@ LIMIT $5
 // RelationshipReferenceKeyBackfillPass3FirstPageSQL walks the first bounded
 // batch of relationship_reference_candidate_keys_partition_idx via an
 // Index-Only Scan and probes fact_records_pkey via LEFT JOIN LATERAL LIMIT 1.
+// #nosec G101 -- SQL query constant whose name contains "Pass"; fully-parameterized query, not a credential literal.
 const RelationshipReferenceKeyBackfillPass3FirstPageSQL = `
 WITH batch AS MATERIALIZED (
     SELECT keys.scope_id, keys.generation_id, keys.fact_id
@@ -158,6 +160,7 @@ ORDER BY batch.scope_id ASC, batch.generation_id ASC, batch.fact_id ASC
 
 // RelationshipReferenceKeyBackfillPass3CursorPageSQL continues cursor-walking
 // relationship_reference_candidate_keys_partition_idx after (scope_id, generation_id, fact_id).
+// #nosec G101 -- SQL query constant whose name contains "Pass"; fully-parameterized query, not a credential literal.
 const RelationshipReferenceKeyBackfillPass3CursorPageSQL = `
 WITH batch AS MATERIALIZED (
     SELECT keys.scope_id, keys.generation_id, keys.fact_id
