@@ -2,7 +2,7 @@
 
 <!-- Generated from go/internal/envregistry. Do not edit by hand; regenerate with `bash scripts/generate-env-registry-doc.sh`. -->
 
-The reducer, projector, workflow coordinator, push hooks, and semantic providers. This page is part of the [Environment Variable Reference](../env-registry.md), which lists every page. Run `eshu config validate` to check the current environment against the registry.
+The reducer, projector, workflow coordinator, push hooks, merge checks, and semantic providers. This page is part of the [Environment Variable Reference](../env-registry.md), which lists every page. Run `eshu config validate` to check the current environment against the registry.
 
 ## coordinator
 
@@ -48,6 +48,8 @@ The reducer, projector, workflow coordinator, push hooks, and semantic providers
 | `ESHU_DOCS_BUILD_TIMEOUT_SECONDS` | int | `600` | Bound in seconds for the docs-build pre-push hook (scripts/verify-docs-build-changed.sh): past the bound the hook fails closed naming the live-gate holder. Integer 1 through 3600; unset keeps 600 (#7983). |
 | `ESHU_GATE_TIMING` | string | `1` | Set to 0 to stop make pre-push and make pre-pr from recording a timing line for the run (scripts/lib/gate-timing.sh); any other value, or unset, records. Measurement only: it never changes a step's pass or fail result. |
 | `ESHU_GATE_TIMING_DIR` | string | `~/.cache/eshu-gate-timing` | Directory that holds runs.jsonl, the per-run timing record written by make pre-push and make pre-pr and read by scripts/dev/gate-timing.py. Kept outside the repository because it measures the host. |
+| `ESHU_PRE_PUSH_BASE` | string | `origin/main` | Git ref that local gates compare a branch against, for a branch stacked on an unmerged branch. Read by make pre-push (scripts/dev/pre-push.sh), the gosec-changed hook, the agent-doc-refs gate command and scripts/verify-dirgate.sh, where the dirgate-specific base override wins. |
+| `ESHU_REVIEWD_AUTHORS` | string | `linuxdynasty,reviewd[bot],eshu-reviewd[bot]` | Comma-separated GitHub logins that scripts/dev/pre-enqueue-check.sh trusts to post reviewd verdict markers; markers from any other author are ignored. |
 
 ## reducer
 

@@ -358,11 +358,13 @@ var coreEntries = []Entry{
 	{Name: "ESHU_FLEET_GATE_PROOF_DISPOSABLE", Type: VarString, Subsystem: "backend-conformance", Description: "Set to 1 to confirm ESHU_FLEET_GATE_PROOF_DSN names a disposable server the #9875 fleet acceptance gate may create and drop databases on; the tests fail closed without it."},
 	{Name: "ESHU_FLEET_GATE_MAX_ELAPSED", Type: VarDuration, Default: "30s", Subsystem: "backend-conformance", Description: "Ceiling on source commit to service rollup read in the #9875 fleet acceptance gate, as a positive Go duration; exceeding it fails the gate, and an unparseable or non-positive value fails the test instead of falling back to the default."},
 
-	// push-hooks: contributor push-hook knobs cited on docs/public pages,
-	// carried here per the package doc so the docs-cli-env-refs ratchet has
-	// code ownership for every public citation. Local tooling only; never set
-	// any of these in production.
+	// push-hooks: contributor push-hook and merge-check knobs cited on
+	// docs/public pages, carried here per the package doc so the
+	// docs-cli-env-refs ratchet has code ownership for every public citation.
+	// Contributor tooling only; never set any of these in production.
 	{Name: "ESHU_DOCS_BUILD_TIMEOUT_SECONDS", Type: VarInt, Default: "600", Subsystem: "push-hooks", Description: "Bound in seconds for the docs-build pre-push hook (scripts/verify-docs-build-changed.sh): past the bound the hook fails closed naming the live-gate holder. Integer 1 through 3600; unset keeps 600 (#7983)."},
 	{Name: "ESHU_GATE_TIMING", Type: VarString, Default: "1", Subsystem: "push-hooks", Description: "Set to 0 to stop make pre-push and make pre-pr from recording a timing line for the run (scripts/lib/gate-timing.sh); any other value, or unset, records. Measurement only: it never changes a step's pass or fail result."},
 	{Name: "ESHU_GATE_TIMING_DIR", Type: VarString, Default: "~/.cache/eshu-gate-timing", Subsystem: "push-hooks", Description: "Directory that holds runs.jsonl, the per-run timing record written by make pre-push and make pre-pr and read by scripts/dev/gate-timing.py. Kept outside the repository because it measures the host."},
+	{Name: "ESHU_PRE_PUSH_BASE", Type: VarString, Default: "origin/main", Subsystem: "push-hooks", Description: "Git ref that local gates compare a branch against, for a branch stacked on an unmerged branch. Read by make pre-push (scripts/dev/pre-push.sh), the gosec-changed hook, the agent-doc-refs gate command and scripts/verify-dirgate.sh, where the dirgate-specific base override wins."},
+	{Name: "ESHU_REVIEWD_AUTHORS", Type: VarString, Default: "linuxdynasty,reviewd[bot],eshu-reviewd[bot]", Subsystem: "push-hooks", Description: "Comma-separated GitHub logins that scripts/dev/pre-enqueue-check.sh trusts to post reviewd verdict markers; markers from any other author are ignored."},
 }
