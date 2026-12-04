@@ -159,7 +159,7 @@ const ajLeaseOwner = "ack-journal-proof"
 
 func ajWork(scopeID, generationID string) projector.ScopeGenerationWork {
 	return projector.ScopeGenerationWork{
-		WorkItemID:   "work-under-test",
+		WorkItemID:   projectorWorkItemID(scopeID, generationID),
 		Scope:        scope.IngestionScope{ScopeID: scopeID},
 		Generation:   scope.ScopeGeneration{GenerationID: generationID},
 		AttemptCount: 1,
