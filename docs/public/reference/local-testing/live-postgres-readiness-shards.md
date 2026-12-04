@@ -38,12 +38,12 @@ in tenths of a second so the cut is identical on every machine:
 
 | Field | Meaning |
 | --- | --- |
-| `test_seconds` | Measured elapsed seconds per `package\|test`, averaged over the source runs (except the #12081 provisional prices below). |
+| `test_seconds` | Measured elapsed seconds per `package\|test`, averaged over the source runs. |
 | `package_seconds` | Compile and link cost paid each time a package appears in a shard. `./internal/storage/postgres` costs about 427 s per appearance, so it should span at most three shards. |
 | `cold_cache_seconds` | Extra build-cache cost paid by the first package of each shard. |
 | `fixed_job_seconds` | Container start, checkout, and toolchain setup per job. |
 | `default_test_seconds`, `default_package_seconds` | Used for a test or package with no measured entry (the mean of the measured values). |
-| `source_runs` | The CI run ids the numbers came from (except the #12081 provisional prices). |
+| `source_runs` | The CI run ids the numbers came from. |
 
 Predicted v1 job seconds are the sum of its tests, package costs, cold-cache
 constant, and fixed job overhead. A v2 model distinguishes the first use of a
@@ -339,7 +339,7 @@ defaulted tests; it never fails a case), when the budget or spread cases fail,
 when a shard job runs near its cap, or on a regular schedule. Either trigger
 shape is acceptable; the choice is the reviewer's call on the refit PR.
 
-**Provisional prices (#12081):** the 16 `test_seconds` entries #12132 changed are single-sample maxima from runs 46600241841, 46895967757, 47314204300, 47348046148, 47348955816, 47373176081, 47395549964, 47401448435.
+**Provisional prices (#12081):** the 16 v2 `test_seconds` entries #12132 changed are single-sample maxima from runs 46600241841, 46895967757, 47314204300, 47348046148, 47348955816, 47373176081, 47395549964, 47401448435.
 None is a successful `main` push run, so no refit pools them. Until a refit pools four or more successful warm-era `main` push runs that all contain #12017, restore any of the 16 that it lowers or drops to the default.
 
 ### Pooled refit (four or more runs)
