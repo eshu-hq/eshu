@@ -118,7 +118,7 @@ for tool in git sed dirname cat; do
 done
 norg_dir="$(new_repo norg)"
 norg_rc=0
-norg_err="$(cd "${norg_dir}" && PATH="${norg_bin}" "$(command -v bash)" "${verifier}" 2>&1 >/dev/null)" || norg_rc=$?
+norg_err="$(PATH="${norg_bin}" ESHU_AGENT_TEXT_REGROWTH_REPO_ROOT="${norg_dir}" "$(command -v bash)" "${verifier}" 2>&1 >/dev/null)" || norg_rc=$?
 if [ "${norg_rc}" -eq 2 ] && [[ "${norg_err}" == *"ripgrep (rg) is required"* ]]; then
   pass "missing ripgrep fails closed (exit 2)"
 else
@@ -138,7 +138,7 @@ for fake_rc in 2 127; do
   chmod +x "${fake_bin}/rg"
   fake_dir="$(new_repo "fakerg${fake_rc}")"
   fake_got=0
-  fake_err="$(cd "${fake_dir}" && PATH="${fake_bin}" "$(command -v bash)" "${verifier}" 2>&1 >/dev/null)" || fake_got=$?
+  fake_err="$(PATH="${fake_bin}" ESHU_AGENT_TEXT_REGROWTH_REPO_ROOT="${fake_dir}" "$(command -v bash)" "${verifier}" 2>&1 >/dev/null)" || fake_got=$?
   if [ "${fake_got}" -eq 2 ] && [[ "${fake_err}" == *"rg failed with status ${fake_rc}"* ]]; then
     pass "failing ripgrep (status ${fake_rc}) fails closed (exit 2)"
   else
