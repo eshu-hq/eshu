@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
@@ -26,10 +27,11 @@ const (
 )
 
 const (
-	defaultLockWait     = 3 * time.Minute
-	defaultLockPoll     = time.Second
-	defaultLockLogEvery = 15 * time.Second
-	unlockTimeout       = 2 * time.Second
+	defaultLockWait      = 3 * time.Minute
+	defaultLockPoll      = time.Second
+	defaultLockLogEvery  = 15 * time.Second
+	unlockTimeout        = 2 * time.Second
+	keepAlivePingTimeout = 5 * time.Second
 )
 
 // Conner opens the dedicated connection that pins the run lock; *sql.DB
@@ -86,7 +88,7 @@ type BulkLoadLock struct {
 	// which only a Repairer takes.
 	deferredWriters bool
 	fence           *RunFence
-	stopKeepAlive   context.CancelFunc
+	stopKeepAlive   func()
 	keepAliveDone   chan struct{}
 }
 
@@ -219,8 +221,9 @@ func (l *BulkLoadLock) startKeepAlive(interval time.Duration) {
 	if interval <= 0 {
 		interval = defaultKeepAliveInterval
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	l.stopKeepAlive = cancel
+	stop := make(chan struct{})
+	var stopOnce sync.Once
+	l.stopKeepAlive = func() { stopOnce.Do(func() { close(stop) }) }
 	l.keepAliveDone = make(chan struct{})
 	go func() {
 		defer close(l.keepAliveDone)
@@ -228,17 +231,28 @@ func (l *BulkLoadLock) startKeepAlive(interval time.Duration) {
 		defer ticker.Stop()
 		for {
 			select {
-			case <-ctx.Done():
+			case <-stop:
 				return
 			case <-ticker.C:
 			}
-			pingCtx, pingCancel := context.WithTimeout(ctx, max(interval, 5*time.Second))
+			// Prefer exiting if Release signalled stop simultaneously with a tick.
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			// Do not derive pingCtx from the stop signal: cancelling an in-flight
+			// SELECT 1 on pgx/v5/stdlib poisons/closes the pinned *sql.Conn with
+			// driver.ErrBadConn, breaking Release's immediately following unlock.
+			pingCtx, pingCancel := context.WithTimeout(context.Background(), keepAlivePingTimeout)
 			_, err := l.conn.ExecContext(pingCtx, "SELECT 1")
 			pingCancel()
 			if err == nil {
 				continue
 			}
-			if ctx.Err() == nil {
+			select {
+			case <-stop:
+			default:
 				l.logger.ErrorContext(context.Background(), "secret lines bulk load lock session lost",
 					telemetry.EventAttr("secret_lines.bulk_load_lock_lost"),
 					telemetry.FailureClassAttr("secret_lines_bulk_load_lock_lost"),
