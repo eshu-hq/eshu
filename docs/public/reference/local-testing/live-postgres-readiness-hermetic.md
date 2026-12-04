@@ -90,13 +90,20 @@ whole-plan count was enforced on each PR's merge result. Feature PRs may not
 edit the weights, so every merged PR only grew the count, and once main
 crossed the limit every later PR failed whatever it added.
 
-The base is the first parent of the pull-request merge ref, which does not
-move when main does, so the checkout uses `fetch-depth: 2` to keep it. On a
-push to `main` it is the previous commit. Locally it is the merge base with
-`origin/main`. A base override variable, named in the failure message, takes
-any commit instead. A checkout with no parent to measure against fails the
-step. It never falls back to the whole-plan count or to `HEAD~1`. The base
-drift comes from the base commit's own `list-packages` output and weights
+The gate picks the base from the event. The readiness workflow runs only
+on a schedule or a manual dispatch, so both take the merge base of
+`origin/main` and `HEAD`. A manual dispatch checks out full history
+(`fetch-depth: 0`), so a dispatched branch is measured against its
+common ancestor with `main`. Other runs use `fetch-depth: 2`. On a
+scheduled run on `main` that merge base is `HEAD` itself, so the gate
+compares `main` with itself and measures nothing (#12092). A dispatch of
+`main` does the same. Locally the base is also the merge base with
+`origin/main`. For a `pull_request` event the script takes the first
+parent of the merge ref, and for a `push` event the previous commit. A
+base override variable, named in the failure message, takes any commit
+instead. A checkout with no base to measure against fails the step. It
+never falls back to the whole-plan count or to `HEAD~1`. The base drift
+comes from the base commit's own `list-packages` output and weights
 files.
 
 The whole-plan count is a staleness signal. When it passes 40, the step prints

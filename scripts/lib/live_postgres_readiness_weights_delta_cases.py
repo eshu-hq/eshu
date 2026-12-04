@@ -282,26 +282,49 @@ class LoadBaseDriftTest(unittest.TestCase):
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/live-postgres-readiness.yml"
 
 
+# Full history (0) on a manual dispatch, depth 2 otherwise. Keep it equal to
+# readinessHermeticFetchDepth in
+# go/internal/cigates/readiness_hermetic_checkout_test.go.
+HERMETIC_FETCH_DEPTH = "${{ github.event_name == 'workflow_dispatch' && '0' || '2' }}"
+HERMETIC_DEPTH_LINE = f"          fetch-depth: {HERMETIC_FETCH_DEPTH}\n"
+
+
 def hermetic_checkout_depth(workflow: str) -> str | None:
     """Return the ``fetch-depth`` of the hermetic job's checkout step, if set."""
     job = workflow.split("\n  hermetic:\n", 1)[1].split("\n  readiness-plan:\n", 1)[0]
     step = job.split("\n      - name: Check out code\n", 1)[1].split("\n      - name:", 1)[0]
-    found = re.search(r"(?m)^          fetch-depth: (\S+)$", step)
+    found = re.search(r"(?m)^          fetch-depth: (.+)$", step)
     return found.group(1) if found else None
 
 
 class WorkflowWiringTest(unittest.TestCase):
     """The hermetic job keeps the history the delta gate needs."""
 
-    def test_hermetic_checkout_keeps_the_merge_refs_parents(self) -> None:
-        workflow = WORKFLOW.read_text(encoding="utf-8")
-        self.assertEqual(hermetic_checkout_depth(workflow), "2")
+    def setUp(self) -> None:
+        self.workflow = WORKFLOW.read_text(encoding="utf-8")
 
-    def test_a_depth_one_checkout_is_detected(self) -> None:
-        workflow = WORKFLOW.read_text(encoding="utf-8")
-        shallow = workflow.replace("          fetch-depth: 2\n", "", 1)
-        self.assertNotEqual(shallow, workflow)
-        self.assertIsNone(hermetic_checkout_depth(shallow))
+    def mutated(self, line: str) -> str:
+        """Return the workflow with the hermetic depth line replaced by ``line``."""
+        changed = self.workflow.replace(HERMETIC_DEPTH_LINE, line, 1)
+        self.assertNotEqual(changed, self.workflow)
+        return changed
+
+    def test_hermetic_checkout_keeps_the_history_the_delta_gate_needs(self) -> None:
+        self.assertEqual(hermetic_checkout_depth(self.workflow), HERMETIC_FETCH_DEPTH)
+
+    def test_a_dropped_depth_setting_is_detected(self) -> None:
+        self.assertIsNone(hermetic_checkout_depth(self.mutated("")))
+
+    def test_a_wrong_depth_is_detected(self) -> None:
+        dispatch = "github.event_name == 'workflow_dispatch'"
+        for depth in ("1", "2",
+                      f"${{{{ {dispatch} && '1' || '2' }}}}",
+                      f"${{{{ {dispatch} && '0' || '1' }}}}",
+                      f"${{{{ {dispatch} && '0' || '3' }}}}"):
+            with self.subTest(depth=depth):
+                found = hermetic_checkout_depth(self.mutated(f"          fetch-depth: {depth}\n"))
+                self.assertEqual(found, depth)
+                self.assertNotEqual(found, HERMETIC_FETCH_DEPTH)
 
 
 if __name__ == "__main__":
