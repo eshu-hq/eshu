@@ -24,9 +24,23 @@ import (
 // loads each relevant file's bytes one at a time.
 type deadBoundsContent struct {
 	content.FakePortContentStore
-	files     map[string]map[string]string
-	listCalls *int
-	getCalls  *int
+	files      map[string]map[string]string
+	listCalls  *int
+	getCalls   *int
+	matchCalls *int
+}
+
+// MatchRepositories is the catalog read behind selector resolution. It maps the
+// name "svc_NN" to "repository:r_NN"; a canonical repository id never gets here.
+func (s deadBoundsContent) MatchRepositories(_ context.Context, name string) ([]querycontract.RepositoryCatalogEntry, error) {
+	if s.matchCalls != nil {
+		*s.matchCalls++
+	}
+	suffix, ok := strings.CutPrefix(name, "svc_")
+	if !ok {
+		return nil, nil
+	}
+	return []querycontract.RepositoryCatalogEntry{{ID: "repository:r_" + suffix, Name: name}}, nil
 }
 
 func (s deadBoundsContent) ListRepoFiles(_ context.Context, repoID string, _ int) ([]querycontract.FileContent, error) {
@@ -64,6 +78,16 @@ func deadBoundsRepoIDs(n int) []string {
 		ids = append(ids, fmt.Sprintf("repository:r_%02d", i))
 	}
 	return ids
+}
+
+// deadBoundsRepoNames returns n selectors that only the catalog can resolve,
+// matching deadBoundsRepoIDs(n) position by position.
+func deadBoundsRepoNames(n int) []string {
+	names := make([]string, 0, n)
+	for i := 0; i < n; i++ {
+		names = append(names, fmt.Sprintf("svc_%02d", i))
+	}
+	return names
 }
 
 func smallDeadBoundsStore(repoIDs []string, listCalls *int) deadBoundsContent {
@@ -184,8 +208,10 @@ func deadIaCBodyWithTrailing(repoID string, size int) []byte {
 
 // TestHandleDeadIaCRepoScopeBound pins the #12048 repository-count bound: more
 // than deadIaCMaxRepoIDs repository selectors (repo_id plus repo_ids, after
-// trimming and deduplication) answers 400 before any store read, and exactly
-// the bound is served as before.
+// trimming and deduplication) answers 400 before selector resolution and any
+// store read, and exactly the bound is served as before. The name cases are the
+// ones that prove the ordering: only a non-canonical selector costs a catalog
+// read to resolve.
 func TestHandleDeadIaCRepoScopeBound(t *testing.T) {
 	t.Parallel()
 	atBound := deadBoundsRepoIDs(deadIaCMaxRepoIDs)
@@ -195,23 +221,29 @@ func TestHandleDeadIaCRepoScopeBound(t *testing.T) {
 		name       string
 		request    map[string]any
 		wantStatus int
+		// wantMatchCalls is the number of catalog reads selector resolution makes.
+		wantMatchCalls int
 	}{
-		{"at bound", map[string]any{"repo_ids": atBound}, http.StatusOK},
+		{"at bound", map[string]any{"repo_ids": atBound}, http.StatusOK, 0},
 		{"at bound after dedup and trim", map[string]any{
 			"repo_id":  " " + atBound[0] + " ",
 			"repo_ids": append(append([]string{}, atBound...), atBound[3], "  "),
-		}, http.StatusOK},
-		{"over bound", map[string]any{"repo_ids": overBound}, http.StatusBadRequest},
+		}, http.StatusOK, 0},
+		{"over bound", map[string]any{"repo_ids": overBound}, http.StatusBadRequest, 0},
 		{"over bound via repo_id", map[string]any{
 			"repo_id":  overBound[deadIaCMaxRepoIDs],
 			"repo_ids": atBound,
-		}, http.StatusBadRequest},
+		}, http.StatusBadRequest, 0},
+		{"at bound by name", map[string]any{"repo_ids": deadBoundsRepoNames(deadIaCMaxRepoIDs)}, http.StatusOK, deadIaCMaxRepoIDs},
+		{"over bound by name", map[string]any{"repo_ids": deadBoundsRepoNames(deadIaCMaxRepoIDs + 1)}, http.StatusBadRequest, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			var listCalls int
-			h := &Handler{Content: smallDeadBoundsStore(overBound, &listCalls)}
+			var listCalls, matchCalls int
+			store := smallDeadBoundsStore(overBound, &listCalls)
+			store.matchCalls = &matchCalls
+			h := &Handler{Content: store}
 			body, err := json.Marshal(tc.request)
 			if err != nil {
 				t.Fatalf("marshal request: %v", err)
@@ -219,6 +251,9 @@ func TestHandleDeadIaCRepoScopeBound(t *testing.T) {
 			rec := serveDeadIaC(t, h, body)
 			if rec.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d; body = %s", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			if matchCalls != tc.wantMatchCalls {
+				t.Fatalf("MatchRepositories calls = %d, want %d", matchCalls, tc.wantMatchCalls)
 			}
 			if tc.wantStatus == http.StatusBadRequest {
 				if !strings.Contains(rec.Body.String(), "repo_ids exceeds maximum") {
