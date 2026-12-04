@@ -22,6 +22,8 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -308,14 +310,37 @@ func TestDeltaUnionBaseMissingRefusesWithoutPartialLive(t *testing.T) {
 		t.Fatal("refused delta B started writing: the graph may hold a partial overlay")
 	}
 	h.assertFiles(ctx, "graph after refusal (must be unchanged)", []string{"keep.go", "other.go", "w.go"})
-	var watermark string
-	if err := h.sqlDB.QueryRowContext(ctx, `SELECT COALESCE(requested_at::text, '') FROM repository_reindex_requests WHERE scope_id = $1`,
-		h.scope.ScopeID).Scan(&watermark); err != nil {
-		t.Fatalf("read reindex watermark: %v (refusal must route to the forced-full path)", err)
-	}
+	watermark := h.waitReindexWatermark(ctx, h.scope.ScopeID)
 	if strings.TrimSpace(watermark) == "" {
 		t.Fatal("no reindex watermark for the refused scope")
 	}
+}
+
+// waitReindexWatermark polls for the scope's repository_reindex_requests row
+// and returns its requested_at text. The projector queue marks the refused
+// generation superseded in one statement and records the reindex watermark in
+// a separate best-effort statement afterwards, so the superseded status is
+// visible before the watermark row exists. It fails the test with the same
+// no-rows message when the row never appears before the deadline.
+func (h *overlayHarness) waitReindexWatermark(ctx context.Context, scopeID string) string {
+	h.t.Helper()
+	deadline := time.Now().Add(90 * time.Second)
+	var watermark string
+	var err error
+	for time.Now().Before(deadline) {
+		err = h.sqlDB.QueryRowContext(ctx, `SELECT COALESCE(requested_at::text, '') FROM repository_reindex_requests WHERE scope_id = $1`,
+			scopeID).Scan(&watermark)
+		if err == nil {
+			return watermark
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			h.t.Fatalf("read reindex watermark: %v (refusal must route to the forced-full path)", err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	h.logGenerations(ctx)
+	h.t.Fatalf("read reindex watermark: %v (refusal must route to the forced-full path)", err)
+	return ""
 }
 
 func equalStrings(got, want []string) bool {
