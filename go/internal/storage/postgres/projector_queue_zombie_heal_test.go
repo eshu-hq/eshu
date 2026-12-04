@@ -12,6 +12,7 @@ import (
 
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -110,6 +111,28 @@ func TestHealZombieActiveGenerationNotifiesProjectorOnlyWhenHealed(t *testing.T)
 		}
 	})
 
+	t.Run("healed releases the heal rows before the wake", func(t *testing.T) {
+		t.Parallel()
+		db := &healPoolQueryer{fakeExecQueryer: &fakeExecQueryer{
+			queryResponses: []queueFakeRows{{rows: [][]any{{sql.NullString{String: "gen-active", Valid: true}, zombieHealOutcomeHealed}}}},
+		}}
+		queue := ProjectorQueue{database: db}
+		got, err := queue.healZombieActiveGeneration(context.Background(), "scope-zh", "gen-old", time.Now().UTC())
+		if err != nil {
+			t.Fatalf("healZombieActiveGeneration() error = %v", err)
+		}
+		if got.outcome != zombieHealOutcomeHealed || got.healedGenerationID != "gen-active" {
+			t.Fatalf("got = %+v, want healed gen-active", got)
+		}
+		if len(db.openRowsAtExec) != 1 {
+			t.Fatalf("execs seen = %d, want single pg_notify wake", len(db.openRowsAtExec))
+		}
+		if db.openRowsAtExec[0] != 0 {
+			t.Fatalf("heal rows still open when the pg_notify wake ran (%d open): "+
+				"a one-connection pool waits forever for the wake's connection", db.openRowsAtExec[0])
+		}
+	})
+
 	t.Run("skipped does not emit pg_notify", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeExecQueryer{
@@ -127,4 +150,45 @@ func TestHealZombieActiveGenerationNotifiesProjectorOnlyWhenHealed(t *testing.T)
 			t.Fatalf("execs = %+v, want none when heal skipped", db.execs)
 		}
 	})
+}
+
+// healPoolQueryer models a pool's connection accounting on top of the
+// shared fake: every result set QueryContext returns counts as one held
+// connection until it is closed, and each ExecContext records how many were
+// still held when it arrived. A non-zero count on a one-connection pool is a
+// call that waits on itself (#12075).
+type healPoolQueryer struct {
+	*fakeExecQueryer
+	openRows       int
+	openRowsAtExec []int
+}
+
+func (q *healPoolQueryer) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	rows, err := q.fakeExecQueryer.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	q.openRows++
+	return &healHeldRows{Rows: rows, owner: q}, nil
+}
+
+func (q *healPoolQueryer) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	q.openRowsAtExec = append(q.openRowsAtExec, q.openRows)
+	return q.fakeExecQueryer.ExecContext(ctx, query, args...)
+}
+
+// healHeldRows releases its owner's held connection on the first Close,
+// as database/sql does; later Closes are no-ops.
+type healHeldRows struct {
+	db.Rows
+	owner  *healPoolQueryer
+	closed bool
+}
+
+func (r *healHeldRows) Close() error {
+	if !r.closed {
+		r.closed = true
+		r.owner.openRows--
+	}
+	return r.Rows.Close()
 }
