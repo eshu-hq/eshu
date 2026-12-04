@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
+# Frozen exception pairs of scripts/audit-agents-invariants.py. A new line needs
+# a new arbiter ruling, cited in its pull request.
+# block-id<TAB>importer<TAB>imported<TAB>scope<TAB>basis<TAB>evidence sha:file<TAB>issue
+f569b85994	go/cmd/ifa	go/internal/collector	prod	later	3446e9f628d38b2fe4b784d64b8d44941b62ceff:go/cmd/ifa/drive.go	-
+2b00f241c5	go/internal/collector/repo/git	go/internal/collector	prod	birth	023c15c054e69898ca43700f0107663b68350ea4:go/internal/collector/repo/git/source.go	-
+2b00f241c5	go/internal/collector/repo/git	go/internal/collector/git/content	prod	birth	023c15c054e69898ca43700f0107663b68350ea4:go/internal/collector/repo/git/fact_builder.go	-
+2b00f241c5	go/internal/collector/repo/git/docs	go/internal/collector/preflight/archive	prod	birth	023c15c054e69898ca43700f0107663b68350ea4:go/internal/collector/repo/git/docs/archive.go	-
+2b00f241c5	go/internal/collector/repo/git/docs	go/internal/collector/preflight/diagram	prod	birth	023c15c054e69898ca43700f0107663b68350ea4:go/internal/collector/repo/git/docs/diagram.go	-
+2b00f241c5	go/internal/collector/repo/git/docs	go/internal/collector/preflight/ooxml	prod	birth	023c15c054e69898ca43700f0107663b68350ea4:go/internal/collector/repo/git/docs/docx.go	-
+2b00f241c5	go/internal/collector/repo/git/service/catalog	go/internal/collector/servicecatalog	prod	birth	023c15c054e69898ca43700f0107663b68350ea4:go/internal/collector/repo/git/service/catalog/facts.go	-
+2b00f241c5	go/internal/collector/repo/git/tfstate	go/internal/collector/terraformstate	prod	birth	023c15c054e69898ca43700f0107663b68350ea4:go/internal/collector/repo/git/tfstate/backend_warnings.go	-
+2b00f241c5	go/internal/collector/repo/gitlab	go/internal/collector/sdk	prod	later	0fdb16be447bcddfb177a04695eec51759d84e70:go/internal/collector/repo/gitlab/client.go	-
+2b00f241c5	go/internal/collector/repo/git/rest	go/internal/collector/sdk	prod	later	d7e680135ffb50accf995b8886582e747c72e10b:go/internal/collector/repo/git/rest/transport.go	-
+2b00f241c5	go/internal/collector/repo/git/rest	go/internal/collector	prod	later	f8cfb10031bde1cb1afc3c1194acb524d0311b7d:go/internal/collector/repo/git/rest/failures.go	-
+4585c36f76	go/internal/collector/document/media/dtmf	go/internal/collector/document/media	prod	birth	3084ec01dcf004422f0730d6a44c04ca709affca:go/internal/collector/document/media/dtmf/engine.go	-
+98711e0e01	go/internal/oidcbearer	ext:go.opentelemetry.io/otel	prod	birth	229a6ee8cff8380df200c5193a0bdb7e53051efe:go/internal/oidcbearer/telemetry.go	-
+98711e0e01	go/internal/oidcbearer	ext:go.opentelemetry.io/otel/metric	prod	birth	229a6ee8cff8380df200c5193a0bdb7e53051efe:go/internal/oidcbearer/telemetry.go	-
+98711e0e01	go/internal/oidcbearer	ext:go.opentelemetry.io/otel/trace	prod	birth	229a6ee8cff8380df200c5193a0bdb7e53051efe:go/internal/oidcbearer/telemetry.go	-
+98711e0e01	go/internal/oidcbearer	go/internal/telemetry	prod	birth	229a6ee8cff8380df200c5193a0bdb7e53051efe:go/internal/oidcbearer/cache.go	-
+98711e0e01	go/internal/oidcbearer	go/internal/query/auth	prod	split	b7ad9545078b921134ee846f714846776b67e644:go/internal/oidcbearer/resolver.go	-
+6ea5eabe8f	go/internal/parser/gradle/catalog	go/internal/parser/gradle/selector	prod	later	ee41844b9b540005d01ac439d6d7abccfb4faaaa:go/internal/parser/gradle/catalog/entries.go	-
+4bb0f7be8e	go/internal/query/codemodel	go/internal/query/querycontract/code	prod	split	874012542e451cd46e30f606bfe8ebe7e8efba9d:go/internal/query/codemodel/code_dead_code_go_roots.go	-
+4bb0f7be8e	go/internal/query/codemodel	go/internal/query/entitysemantics	prod	later	59eb0449e55fcb9485734a4a1e80c62e173b68a6:go/internal/query/codemodel/code_search_page.go	-
+4bb0f7be8e	go/internal/query/codemodel	go/internal/query/search/rank	prod	later	cfec3c5296cdaea224c444d6bfbed7e91620d698:go/internal/query/codemodel/code_hybrid_rerank.go	-
+92e29df0d4	go/internal/query/incident/model	go/internal/query/querycontract/answer	prod	split	1d119f3915376f07f3ff57bf051613ed0938e627:go/internal/query/incident/model/response.go	-
+c0ec8d7a10	go/internal/query/querycontract	go/internal/storage/postgres/db	prod	later	951b6840690f9be2311703c474ea1b6061e1f848:go/internal/query/querycontract/graphreaderr.go	-
+b79f0b5818	go/internal/query/querycontract	ext:go.opentelemetry.io/otel/codes	prod	drift	99a3b479e9c4bccabe8515140bc66495286d411d:go/internal/query/querycontract/graphreaderr.go	ISSUE_QUERYCONTRACT_OTEL
+b79f0b5818	go/internal/query/querycontract	ext:go.opentelemetry.io/otel/trace	prod	drift	99a3b479e9c4bccabe8515140bc66495286d411d:go/internal/query/querycontract/graphreaderr.go	ISSUE_QUERYCONTRACT_OTEL
+d65862e6d9	go/internal/relationships	go/internal/graph/edgetype	prod	later	dc24920abecb200612a2b847da05d4350049c7c7:go/internal/relationships/models.go	-
+f73e74a18a	go/internal/storage/postgres/iamcantargets	go/internal/facts/cloud	prod	birth	50e804f9482c8b2b24f863409974c46ce3ae7d11:go/internal/storage/postgres/iamcantargets/store.go	-
+018bdfb41e	go/internal/storage/postgres/readiness/wait	go/pkg/log	prod	later	8d1668154bf63b9b3b22aac430029deba964e844:go/internal/storage/postgres/readiness/wait/store.go	-
+318893e9cd	go/internal/telemetry	go/internal/facts	prod	drift	ce2b90776abae5a7bf9843c50609374755f2071d:go/internal/telemetry/producer_grant_decisions.go	ISSUE_TELEMETRY_LEAF
+c604e58545	go/internal/telemetry	go/internal/facts	prod	drift	ce2b90776abae5a7bf9843c50609374755f2071d:go/internal/telemetry/producer_grant_decisions.go	ISSUE_TELEMETRY_LEAF
+318893e9cd	go/internal/telemetry	go/internal/scope	prod	drift	d33498d5b935536c5d251b1567c9e95b2ae77715:go/internal/telemetry/refresh.go	ISSUE_TELEMETRY_LEAF
+c604e58545	go/internal/telemetry	go/internal/scope	prod	drift	d33498d5b935536c5d251b1567c9e95b2ae77715:go/internal/telemetry/refresh.go	ISSUE_TELEMETRY_LEAF
+318893e9cd	go/internal/telemetry	go/internal/sourcetool	prod	drift	f232ddfccb3684693afeae5197fb99730ba9c8dc:go/internal/telemetry/instruments.go	ISSUE_TELEMETRY_LEAF
+c604e58545	go/internal/telemetry	go/internal/sourcetool	prod	drift	f232ddfccb3684693afeae5197fb99730ba9c8dc:go/internal/telemetry/instruments.go	ISSUE_TELEMETRY_LEAF
+a247fc5a0d	go/internal/storage/postgres/testfixtures	go/internal/testutil/postgresproof	prod	later	4a509716f6af53ee52e4a9f71799b7d0e1c81042:go/internal/storage/postgres/testfixtures/dsn.go	-
+a247fc5a0d	go/internal/workflow/parity	go/internal/testutil/postgresproof	prod	later	e101cd80d2f03dce79433ca0084e6dfd63bb62f7:go/internal/workflow/parity/backend.go	-
+983e304fb7	go/internal/testutil/postgresproof	go/internal/storage/postgres/infra/inventory	prod	birth	a1e5359e81ba4e3f8ced2421a9929a88c73bd42e:go/internal/testutil/postgresproof/database.go	-
+ad3a70a38e	go/internal/query/codeowners	go/internal/query/testutil/failure	test	later	8415af31566b69155e9cf20dfa93017cbd5cf5ab:go/internal/query/codeowners/server_failure_test.go	-
+a0b975342a	go/internal/query/codequery	go/internal/query	xtest	birth	9cfb05ace55acb44d61b184b4a4fc23249ed7623:go/internal/query/codequery/seam_crosspackage_test.go	-
+d0d836e7a5	go/internal/query/codequery/deadcode	go/internal/query/codequery	xtest	later	cec137cd5a9a3d87790faad36b12ef12d85952c4:go/internal/query/codequery/deadcode/dead_code_analysis_roots_test.go	-
+3eaee9b52e	go/internal/query/service	go/internal/query	xtest	birth	a6606472863b8947ac4f3aea0bfb23bf7c114211:go/internal/query/service/service_defaults_test.go	-

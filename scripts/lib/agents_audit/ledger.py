@@ -5,9 +5,10 @@
 from __future__ import annotations
 
 import collections
+import os
 from typing import NamedTuple
 
-from . import classify, corpus
+from . import classify, corpus, exceptions
 from . import graph as graphlib
 
 DIRECTORY = "specs/agents-invariant-audit"
@@ -82,15 +83,22 @@ def read_notes(paths: list[str]) -> dict[str, tuple[str, str]]:
 
 
 def import_rows(blocks: list[corpus.Block], notes: dict[str, tuple[str, str]], graph: graphlib.Graph,
-                rules: dict) -> list[Row]:
+                rules: dict, grants: tuple[exceptions.Grant, ...] = (),
+                matched: set[tuple[str, str, str, str]] | None = None) -> list[Row]:
     """Returns one row per (import block, banned pair).
+
+    The keys of the grants that excused an import are added to matched.
 
     Raises:
         ValueError: an annotation is malformed or names no corpus block.
     """
     rows: list[Row] = []
     used: set[str] = set()
-    cache: dict[tuple[str, str, tuple[str, ...]], classify.Pair] = {}
+    cache: dict[tuple, classify.Pair] = {}
+    granted: dict[str, set[tuple[str, str, str]]] = collections.defaultdict(set)
+    for grant in grants:
+        granted[grant.block].add((grant.importer, grant.imported, grant.scope))
+    matched = set() if matched is None else matched
     for block in blocks:
         if not corpus.is_import_block(block.text):
             continue
@@ -99,18 +107,25 @@ def import_rows(blocks: list[corpus.Block], notes: dict[str, tuple[str, str]], g
         text = excerpt(block.text)
         kind, value = notes.get(key, ("", ""))
         used.add(key)
-        if kind == "ban":
+        if kind in ("ban", "depguard"):
+            if kind == "depguard":
+                # "rule target", then optionally "; bans" for the other targets.
+                cited, _, value = value.partition(" ; ")
+                rows.append(Row(*head, block.directory, *_cited_rule(key, block.directory, cited, graph, rules),
+                                text))
+                if not value:
+                    continue
             try:
                 pairs = classify.parse(value, block.directory)
             except ValueError as error:
                 raise ValueError(f"{key} ({block.path}): {error}") from error
+            excepted = frozenset(granted.get(key, ()))
             for pair_key in pairs:
-                if pair_key not in cache:
-                    cache[pair_key] = classify.evaluate(*pair_key, graph, rules)
-                rows.append(Row(*head, *cache[pair_key], text))
-            continue
-        if kind == "depguard":
-            rows.append(Row(*head, block.directory, *_cited_rule(key, value, graph, rules), text))
+                if (pair_key, excepted) not in cache:
+                    cache[pair_key, excepted] = classify.evaluate(*pair_key, graph, rules, excepted)
+                if excepted:
+                    matched.update((key, *hit) for hit in classify.hits(*pair_key, graph) if hit in excepted)
+                rows.append(Row(*head, *cache[pair_key, excepted], text))
             continue
         if kind == "not-a-ban":
             outcome = ("not-a-ban", value)
@@ -129,11 +144,15 @@ def import_rows(blocks: list[corpus.Block], notes: dict[str, tuple[str, str]], g
     return rows
 
 
-def _cited_rule(key: str, value: str, graph: graphlib.Graph, rules: dict) -> tuple[str, ...]:
+def _cited_rule(key: str, directory: str, value: str, graph: graphlib.Graph, rules: dict) -> tuple[str, ...]:
     """Returns the row columns of a ban a depguard rule scopes by file.
 
+    The files of the package that import the target must be exactly the files
+    the rule exempts there; the row records them.
+
     Raises:
-        ValueError: the rule is unknown or does not deny the target.
+        ValueError: the rule is unknown, does not deny the target, or its
+            exempt files differ from the importing files.
     """
     name, _, target = value.partition(" ")
     if name not in rules:
@@ -141,7 +160,24 @@ def _cited_rule(key: str, value: str, graph: graphlib.Graph, rules: dict) -> tup
     wanted = graph.import_path(target)
     if not any(wanted.startswith(denied) for denied in rules[name]["deny"]):
         raise ValueError(f"{key}: depguard rule {name} does not deny {target!r}")
-    return (target, "-", "-", f"depguard:{name}", "file-scoped ban; the rule lists the exempt files")
+    importing, exempt = _file_scope(os.path.join(graph.root, directory), directory, wanted, rules[name]["files"])
+    if importing != exempt:
+        raise ValueError(f"{key}: files of {directory} importing {target} are {importing}, "
+                         f"but {name} exempts {exempt}")
+    detail = "file-scoped ban; exempt: " + (" ".join(exempt) or "none")
+    return (target, "-", "-", f"depguard:{name}", detail)
+
+
+def _file_scope(path: str, directory: str, wanted: str, globs: list[str]) -> tuple[list[str], list[str]]:
+    """Returns the non-test files of a package that import wanted, and those a
+    rule's negated globs exempt."""
+    names = sorted(os.listdir(path)) if os.path.isdir(path) else []
+    sources = [n for n in names if n.endswith(".go") and not n.endswith("_test.go")]
+    excluded = [graphlib.glob_regex(g[1:]) for g in globs if g.startswith("!")]
+    importing = [n for n in sources
+                 if any(i == wanted or i.startswith(wanted + "/")
+                        for i in graphlib.file_imports(os.path.join(path, n)))]
+    return importing, [n for n in sources if any(r.match(f"{directory}/{n}") for r in excluded)]
 
 
 def cluster_rows(blocks: list[corpus.Block], notes: dict[str, tuple[str, str]],

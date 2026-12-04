@@ -16,11 +16,13 @@ import (
 	"strings"
 )
 
-// goPackage holds the imports of one package directory. Each map goes from an
+// goPackage holds the imports of one package directory: production, same
+// package tests, and external (_test) test packages. Each map goes from an
 // import name to the first file:line that imports it.
 type goPackage struct {
-	prod, test map[string]string
-	closure    map[string]bool
+	prod, test, xtest map[string]string
+	closure           map[string]bool
+	main              bool
 }
 
 // repository indexes every Go package under go/ and sdk/. Packages of the
@@ -96,11 +98,16 @@ func (r *repository) addFile(file string) error {
 	dir := path.Dir(file)
 	pkg := r.packages[dir]
 	if pkg == nil {
-		pkg = &goPackage{prod: map[string]string{}, test: map[string]string{}}
+		pkg = &goPackage{prod: map[string]string{}, test: map[string]string{}, xtest: map[string]string{}}
 		r.packages[dir] = pkg
 	}
 	into := pkg.prod
-	if strings.HasSuffix(file, "_test.go") {
+	switch {
+	case !strings.HasSuffix(file, "_test.go"):
+		pkg.main = pkg.main || parsed.Name.Name == "main"
+	case strings.HasSuffix(parsed.Name.Name, "_test"):
+		into = pkg.xtest
+	default:
 		into = pkg.test
 	}
 	for _, spec := range parsed.Imports {

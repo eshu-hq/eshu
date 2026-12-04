@@ -5,6 +5,7 @@ package invariants
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -50,34 +51,60 @@ func selected(imported, target string) bool {
 
 // violations returns one message per import that breaks b, or one message
 // when b names a package that no longer exists.
-func (r *repository) violations(b ban) []string {
+// subjects returns the package directories a subject pattern selects.
+func (r *repository) subjects(pattern string) []string {
+	var dirs []string
+	for dir := range r.packages {
+		if selected(dir, pattern) {
+			dirs = append(dirs, dir)
+		}
+	}
+	slices.Sort(dirs)
+	return dirs
+}
+
+// holds reports whether any package falls under pattern.
+func (r *repository) holds(pattern string) bool {
+	for dir := range r.packages {
+		if matches(dir, pattern) {
+			return true
+		}
+	}
+	return false
+}
+
+// missingTarget returns the repository package a target names that no longer
+// exists, or "".
+func (r *repository) missingTarget(target string) string {
+	target, _, _ = strings.Cut(target, " (")
+	base, _, _ := strings.Cut(target, "!")
+	if (strings.HasPrefix(base, "go/") || strings.HasPrefix(base, "sdk/")) && !r.holds(base) {
+		return base
+	}
+	return ""
+}
+
+// violations returns one message per import that breaks b, or one message
+// when b names a package that no longer exists. The excepted pairs that
+// matched an import are returned as excused.
+func (r *repository) violations(b ban) (found []string, excused []hit) {
 	target, flags, _ := strings.Cut(b.target, " (")
 	flags = " (" + flags
 	has := func(flag string) bool { return strings.Contains(flags, "("+flag+")") }
 
-	var subjects []string
-	for dir := range r.packages {
-		if selected(dir, b.subject) {
-			subjects = append(subjects, dir)
-		}
-	}
+	subjects := r.subjects(b.subject)
 	if len(subjects) == 0 {
-		return []string{fmt.Sprintf("ban %s: subject %q names no package", b.id, b.subject)}
+		return []string{fmt.Sprintf("ban %s: subject %q names no package", b.id, b.subject)}, nil
 	}
-	base, _, _ := strings.Cut(target, "!")
-	if strings.HasPrefix(base, "go/") || strings.HasPrefix(base, "sdk/") {
-		exists := false
-		for dir := range r.packages {
-			exists = exists || matches(dir, base)
-		}
-		if !exists {
-			return []string{fmt.Sprintf("ban %s: target %q names a missing package", b.id, base)}
-		}
+	if missing := r.missingTarget(b.target); missing != "" {
+		return []string{fmt.Sprintf("ban %s: target %q names a missing package", b.id, missing)}, nil
 	}
-	slices.Sort(subjects)
-	var found []string
-	report := func(dir, imported, where string) {
+	report := func(dir, imported, scope, where string) {
 		if imported == dir || !selected(imported, target) {
+			return
+		}
+		if pair := (hit{importer: dir, imported: imported, scope: scope}); b.excepted[pair] {
+			excused = append(excused, pair)
 			return
 		}
 		if where == "" {
@@ -91,31 +118,40 @@ func (r *repository) violations(b ban) []string {
 		case has("testonly"):
 		case has("transitive"):
 			for imported := range r.reach(dir) {
-				report(dir, imported, pkg.prod[imported])
+				report(dir, imported, "prod", pkg.prod[imported])
 			}
 		default:
 			for imported, where := range pkg.prod {
-				report(dir, imported, where)
+				report(dir, imported, "prod", where)
 			}
 		}
 		if has("tests") || has("testonly") {
 			for imported, where := range pkg.test {
-				report(dir, imported, where)
+				report(dir, imported, "test", where)
+			}
+			for imported, where := range pkg.xtest {
+				report(dir, imported, "xtest", where)
 			}
 		}
 	}
 	slices.Sort(found)
-	return found
+	return found, excused
+}
+
+// readRepoFile reads a committed input of the checks.
+func readRepoFile(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(repoRoot, name))
+	if err != nil {
+		t.Fatalf("read %s: %v", name, err)
+	}
+	return data
 }
 
 // loadLedger reads the committed ledger and indexes the repository.
-func loadLedger(t *testing.T) (*repository, []ban, map[string][]string) {
+func loadLedger(t *testing.T) (*repository, ledger) {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(repoRoot, ledgerPath))
-	if err != nil {
-		t.Fatalf("read ledger: %v", err)
-	}
-	bans, members, err := parseLedger(string(data))
+	parsed, err := parseLedger(string(readRepoFile(t, ledgerPath)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,28 +159,53 @@ func loadLedger(t *testing.T) (*repository, []ban, map[string][]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return repo, bans, members
+	return repo, parsed
 }
 
 // TestImportBans enforces the import rules the removed scoped AGENTS.md files
-// stated. To retire a rule, change its annotation under
+// stated, apart from the excepted pairs, and fails on an exception that no
+// longer matches an import. To retire a rule, change its annotation under
 // specs/agents-invariant-audit/ and regenerate the ledger; do not edit the
 // ledger by hand.
 func TestImportBans(t *testing.T) {
 	t.Parallel()
-	repo, bans, _ := loadLedger(t)
-	if len(bans) < minBans {
-		t.Fatalf("ledger holds %d enforced bans, want at least %d", len(bans), minBans)
+	repo, parsed := loadLedger(t)
+	if len(parsed.bans) < minBans {
+		t.Fatalf("ledger holds %d enforced bans, want at least %d", len(parsed.bans), minBans)
 	}
-	seen := map[[2]string]bool{}
-	for _, b := range bans {
-		key := [2]string{b.subject, b.target}
+	grants, err := parseExceptions(string(readRepoFile(t, exceptionsPath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[[3]string]bool{}
+	used := map[string]map[hit]bool{}
+	for _, b := range parsed.bans {
+		b.excepted = grants[b.id]
+		key := [3]string{b.subject, b.target, ""}
+		if b.excepted != nil {
+			key[2] = b.id
+		}
 		if seen[key] {
 			continue
 		}
 		seen[key] = true
-		for _, violation := range repo.violations(b) {
+		found, excused := repo.violations(b)
+		for _, violation := range found {
 			t.Error(violation)
+		}
+		for _, pair := range excused {
+			if used[b.id] == nil {
+				used[b.id] = map[hit]bool{}
+			}
+			used[b.id][pair] = true
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(grants)) {
+		for pair := range grants[id] {
+			if !used[id][pair] {
+				t.Errorf("exception %s %s -> %s [%s] matches no import; remove it from %s",
+					id, pair.importer, pair.imported, pair.scope, exceptionsPath)
+			}
 		}
 	}
 }

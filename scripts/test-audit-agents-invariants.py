@@ -26,6 +26,7 @@ FAILURES: list[str] = []
 LEDGER = "specs/agents-invariant-audit/ledger.tsv"
 IMPORTS = "specs/agents-invariant-audit/imports-1.tsv"
 CLUSTERS = "specs/agents-invariant-audit/clusters.tsv"
+EXCEPTIONS = "specs/agents-invariant-audit/exceptions.tsv"
 
 BAN_PARENT = "- Never import the parent `store` package from here."
 BAN_SIBLING = "- Do not import `beta` from this package."
@@ -235,6 +236,82 @@ def member_cases() -> None:
         check("a member phrase must be part of the rule", True)
 
 
+def scope_cases() -> None:
+    head = graph.Graph(".", {"go/t": set(), "go/o": set()}, {"go/t": {"go/o"}}, {}, {"go/t": {"go/o"}})
+    check("hits separate same-package and external test imports",
+          classify.hits("go/t", "go/o", ("tests",), head) == [("go/t", "go/o", "test"), ("go/t", "go/o", "xtest")])
+    got = classify.evaluate("go/t", "go/o", ("tests",), head, {}, frozenset({("go/t", "go/o", "xtest")}))
+    check("an exception covers only its scope", got.disposition == "violated", str(got))
+
+
+def exemption_cases(root: str, rev: str) -> None:
+    """A file-scoped ban needs its violating files to be the rule's exempt files."""
+    rule = ("linters:\n  settings:\n    depguard:\n      rules:\n        no-beta:\n"
+            "          files:\n            - \"**/internal/store/**\"\n{}"
+            "          deny:\n            - pkg: example.invalid/beta\n")
+    write(root, "go/internal/store/alpha/x.go", 'package alpha\n\nimport _ "example.invalid/beta/v2"\n')
+    write(root, IMPORTS, "\n".join([
+        f"{corpus.block_id(BAN_PARENT)}\tban\t@parent",
+        f"{corpus.block_id(BAN_SIBLING)}\tdepguard\tno-beta ext:example.invalid/beta ; go/internal/store/beta",
+    ]) + "\n")
+    write(root, "go/.golangci.yml", rule.format(""))
+    code, out = run(root, rev, "--write")
+    check("an importing file the rule does not exempt is refused", code == 2 and "exempt" in out, out)
+    write(root, "go/.golangci.yml", rule.format('            - "!**/internal/store/alpha/x.go"\n'))
+    run(root, rev, "--write")
+    code, out = run(root, rev)
+    got = {(r[5], r[8], r[9]) for r in rows(read(root, LEDGER)) if r[0] == "import"}
+    check("the file-scoped row records the exempt files",
+          code == 0 and ("ext:example.invalid/beta", "depguard:no-beta", "file-scoped ban; exempt: x.go") in got,
+          out + str(got))
+    check("a depguard annotation keeps its other bans",
+          any(t == "go/internal/store/beta" and d == classify.GOTEST for t, d, _ in got), str(got))
+
+
+def exception_cases(root: str, rev: str) -> None:
+    block = corpus.block_id(BAN_SIBLING)
+    write(root, "go/internal/store/alpha/a.go", 'package alpha\n\nimport _ "go/internal/store/beta"\n')
+    git(root, "add", "go/internal/store/alpha/a.go")
+    git(root, "commit", "-qm", "import beta")
+    sha = git(root, "rev-parse", "HEAD")
+    broken = dict(GRAPH, **{"go/internal/store/alpha": {"imports": ["go/internal/store/beta"]}})
+    write(root, "graph.json", json.dumps(broken))
+
+    def grant(basis: str = "birth", evidence: str = f"{sha}:go/internal/store/alpha/a.go",
+              issue: str = "-", scope: str = "prod") -> None:
+        write(root, EXCEPTIONS, "\t".join(
+            [block, "go/internal/store/alpha", "go/internal/store/beta", scope, basis, evidence, issue]) + "\n")
+
+    def expect(name: str, want_code: int, want: str) -> None:
+        run(root, rev, "--write")
+        code, out = run(root, rev)
+        check(name, code == want_code and want in out, out)
+
+    expect("a violating pair with no exception fails", 1, "violated")
+    grant()
+    expect("an excepted pair passes", 0, "0 finding(s)")
+    got = [r for r in rows(read(root, LEDGER)) if r[0] == "import" and r[5] == "go/internal/store/beta"]
+    check("an excepted ban stays an enforced row",
+          [(r[6], r[8]) for r in got] == [("excepted", classify.GOTEST)], str(got))
+    grant(evidence=f"{rev}:go/internal/store/alpha/AGENTS.md")
+    expect("evidence must hold the import", 1, "does not hold the import")
+    grant(evidence=f"{rev}:go/internal/store/alpha/a.go")
+    expect("evidence must exist at its commit", 1, "does not hold the import")
+    grant(basis="stale")
+    expect("a basis outside the four fails", 1, "basis")
+    grant(basis="drift")
+    expect("a drift row needs an issue", 1, "issue")
+    grant(basis="drift", issue="ISSUE_TELEMETRY_LEAF")
+    expect("a placeholder issue passes with a note", 0, "placeholder")
+    grant(basis="drift", issue="#1")
+    expect("a numbered issue passes", 0, "0 finding(s)")
+    grant(scope="test")
+    expect("an exception of another scope does not match", 1, "matches no import")
+    grant()
+    write(root, "graph.json", json.dumps(GRAPH))
+    expect("an exception that matches no import fails", 1, "matches no import")
+
+
 def committed_cases() -> None:
     """The four import rules named on #12036 at 17:57Z must stay in the ledger."""
     path = os.path.join(os.path.dirname(HERE), LEDGER)
@@ -259,6 +336,7 @@ def main() -> int:
     grammar_cases()
     summary_row_cases()
     member_cases()
+    scope_cases()
     committed_cases()
     root, rev = fixture()
 
@@ -331,6 +409,8 @@ def main() -> int:
     check("not-a-ban must quote the block", code == 1 and "quote" in out, out)
 
     depguard_cases(root, rev)
+    exemption_cases(*fixture())
+    exception_cases(*fixture())
 
     print(f"{len(FAILURES)} failure(s)")
     return 1 if FAILURES else 0

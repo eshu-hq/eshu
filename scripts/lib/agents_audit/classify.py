@@ -152,10 +152,33 @@ def _importer(value: str, directory: str) -> str:
     return "!".join(parts)
 
 
+def hits(subject: str, target: str, flags: tuple[str, ...], graph: graphlib.Graph) -> list[tuple[str, str, str]]:
+    """Returns every (importer, imported, scope) that breaks a ban.
+
+    The scope is "prod", "test" (same package) or "xtest" (external test
+    package).
+    """
+    out = []
+    for package in sorted(p for p in graph.production if selected(p, subject)):
+        scoped = []
+        if "testonly" not in flags:
+            scoped.append(("prod", graph.closure(package) if "transitive" in flags else graph.production[package]))
+        if "tests" in flags or "testonly" in flags:
+            scoped.append(("test", graph.test.get(package, set())))
+            scoped.append(("xtest", graph.xtest.get(package, set())))
+        for scope, reach in scoped:
+            out.extend((package, i, scope) for i in sorted(reach) if i != package and selected(i, target))
+    return out
+
+
 def evaluate(subject: str, target: str, flags: tuple[str, ...], graph: graphlib.Graph,
-             rules: dict[str, dict[str, list[str]]]) -> Pair:
-    """Classifies one pair against the head graph."""
-    transitive = "transitive" in flags
+             rules: dict[str, dict[str, list[str]]],
+             excepted: frozenset[tuple[str, str, str]] = frozenset()) -> Pair:
+    """Classifies one pair against the head graph.
+
+    Excepted hits do not violate the ban; the ban stays enforced for every
+    other pair.
+    """
     label = target + "".join(f" ({flag})" for flag in flags)
     subjects = sorted(p for p in graph.production if selected(p, subject))
     if not subjects:
@@ -164,25 +187,26 @@ def evaluate(subject: str, target: str, flags: tuple[str, ...], graph: graphlib.
     candidates = sorted(p for p in graph.production if selected(p, target))
     if base.startswith(("go/", "sdk/")) and not any(matches(p, base) for p in graph.production):
         return Pair(subject, label, "-", "-", "gone", "target package absent")
+    found = hits(subject, target, flags, graph)
+    remaining = [h for h in found if h not in excepted]
+    if remaining:
+        package, imported, scope = remaining[0]
+        where = f"{graph.locate(package, imported, tests=scope != 'prod')} imports {imported}"
+        if scope == "prod":
+            return Pair(subject, label, "violated", "-", "violated", where)
+        return Pair(subject, label, "clean", "violated", "violated", where)
     test = "clean"
-    test_scoped = "tests" in flags or "testonly" in flags
     for package in subjects:
-        if "testonly" in flags:
-            reach = set()
-        else:
-            reach = graph.closure(package) if transitive else graph.production[package]
-        for imported in sorted(reach):
-            if imported != package and selected(imported, target):
-                where = graph.locate(package, imported)
-                return Pair(subject, label, "violated", "-", "violated", f"{where} imports {imported}")
-        tested = sorted(i for i in graph.test.get(package, ()) if i != package and selected(i, target))
-        if tested and test_scoped:
-            where = graph.locate(package, tested[0], tests=True)
-            return Pair(subject, label, "clean", "violated", "violated", f"{where} imports {tested[0]}")
-        if tested:
+        tested = graph.test.get(package, set()) | graph.xtest.get(package, set())
+        if any(i != package and selected(i, target) for i in tested):
             test = "imports"
+    if found:
+        scopes = {scope for _, _, scope in found}
+        return Pair(subject, label, "excepted" if "prod" in scopes else "clean",
+                    "excepted" if scopes - {"prod"} else test, GOTEST, f"{len(found)} excepted pair(s)")
     # The compiler rejects a production cycle; an external test package can
     # still import the target, so a ban covering tests needs a check.
+    test_scoped = "tests" in flags or "testonly" in flags
     if candidates and base.startswith(("go/", "sdk/")) and not test_scoped:
         if all(s in graph.closure(c) for c in candidates for s in subjects):
             return Pair(subject, label, "clean", test, "compiler-cycle", "")

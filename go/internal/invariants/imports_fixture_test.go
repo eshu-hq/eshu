@@ -33,6 +33,7 @@ func fixtureTree(t *testing.T) *repository {
 		"go/a/a.go":          "package a\n\nimport _ \"example.test/go/b\"\n",
 		"go/a/tagged.go":     "//go:build never\n\npackage a\n\nimport _ \"example.test/go/d\"\n",
 		"go/a/a_test.go":     "package a_test\n\nimport _ \"example.test/go/c\"\n",
+		"go/b/b_test.go":     "package b\n\nimport _ \"example.test/go/d\"\n",
 		"go/b/b.go":          "package b\n\nimport _ \"example.test/go/c/deep\"\n",
 		"go/c/c.go":          "package c\n\nimport _ \"net/http\"\n",
 		"go/c/deep/deep.go":  "package deep\n\nimport _ \"example.org/vendor/sdk/v2\"\n",
@@ -78,7 +79,8 @@ func TestImportBanEvaluation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := strings.Join(repo.violations(ban{subject: tt.subject, target: tt.target}), "\n")
+			found, _ := repo.violations(ban{subject: tt.subject, target: tt.target})
+			got := strings.Join(found, "\n")
 			if tt.want == "" && got != "" {
 				t.Fatalf("violations = %q, want none", got)
 			}
@@ -95,26 +97,32 @@ func TestParseBans(t *testing.T) {
 		row("import", "k1", "go/a", "go/b", "gotest:go/internal/invariants.TestImportBans", "") +
 		row("import", "k2", "go/b", "go/a", "compiler-cycle", "") +
 		row("import", "k3", "go/a", "go/c (tests)", "depguard:some-rule", "") +
-		row("import", "k4", "go/a", "go/d", "depguard:some-rule", "file-scoped ban; the rule lists the exempt files") +
+		row("import", "k4", "go/a", "go/d", "depguard:some-rule", "file-scoped ban; exempt: a.go b.go") +
 		row("import", "k5", "go/a", "-", "not-a-ban", "quoted") +
 		row("import", "k6", "go/a", "go/gone", "gone", "target package absent") +
 		row("cluster", "k7", "5 files", "-", "compiler-cycle", "") +
 		row("member", "k8", "go/e", "-", "gate:agents-invariants", "")
-	bans, members, err := parseLedger(ledger)
+	parsed, err := parseLedger(ledger)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, b := range bans {
+	for _, b := range parsed.bans {
 		got = append(got, b.id)
 	}
 	if want := "k1 k2 k3"; strings.Join(got, " ") != want {
 		t.Fatalf("ban ids = %v, want %s", got, want)
 	}
-	if len(members["k8"]) != 1 || members["k8"][0] != "go/e" {
-		t.Fatalf("members = %v", members)
+	if len(parsed.members["k8"]) != 1 || parsed.members["k8"][0] != "go/e" {
+		t.Fatalf("members = %v", parsed.members)
 	}
-	if _, _, err := parseLedger("import\tshort\n"); err == nil {
+	if len(parsed.gone) != 1 || parsed.gone[0].target != "go/gone" {
+		t.Fatalf("gone = %v", parsed.gone)
+	}
+	if len(parsed.depguard) != 2 || parsed.depguard[0].fileScoped || !parsed.depguard[1].fileScoped {
+		t.Fatalf("depguard = %v", parsed.depguard)
+	}
+	if _, err := parseLedger("import\tshort\n"); err == nil {
 		t.Fatal("a short row parsed without error")
 	}
 }

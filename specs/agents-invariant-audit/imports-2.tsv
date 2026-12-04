@@ -282,7 +282,7 @@ f95dcb881a	ban	internal/projector
 4534e1c0e9	ban	internal/projector
 0c11f8b08c	ban	internal/projector
 0b334b0428	ban	internal/projector
-2b7fcfb18c	ban	internal/reducer
+2b7fcfb18c	not-a-ban	duplicates the reducer's
 811a79dd39	ban	internal/projector
 afca268993	ban	internal/collector/...
 cb0ee93632	not-a-ban	It is deliberately NOT `aws_resource_materialization:<scope>` — this domain has no canonical-nodes readiness dependency on another AWS builder's phase publication, unlike the AWS cloud-image and workl
@@ -368,7 +368,7 @@ f6eb617701	ban	internal/query
 72d483100e	depguard	query-no-graph-driver ext:github.com/neo4j/neo4j-go-driver
 117245a37e	ban	internal/query
 fefe8fe373	ban	internal/query
-9b03ea4eb6	ban	internal/query ext:github.com/neo4j/neo4j-go-driver
+9b03ea4eb6	depguard	query-no-graph-driver ext:github.com/neo4j/neo4j-go-driver ; internal/query
 baf701d5ad	ban	from:internal/query/impact/deployment self ; from:internal/query/impact/ownership self
 42417e042e	ban	internal/query
 c938a667a1	ban	internal/query internal/query/impact ext:github.com/neo4j/neo4j-go-driver

@@ -5,7 +5,8 @@
 
 The corpus is the go/ and sdk/ AGENTS.md files at the commit before they were
 deleted. Rows are derived from it on every run; the only hand-authored inputs
-are the annotation files under specs/agents-invariant-audit/. Needs full git
+are the annotation and exception files under specs/agents-invariant-audit/.
+Needs full git
 history and, unless --graph is given, a Go toolchain.
 
 Modes:
@@ -27,7 +28,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
 
-from agents_audit import corpus, graph, ledger, validate  # noqa: E402
+from agents_audit import corpus, exceptions, graph, ledger, validate  # noqa: E402
 
 
 def main() -> int:
@@ -57,7 +58,10 @@ def run(args: argparse.Namespace) -> int:
     rules = graph.depguard_rules(root)
     notes = ledger.read_notes([os.path.join(root, p) for p in ledger.IMPORT_NOTES
                                if os.path.exists(os.path.join(root, p))])
-    imports = ledger.import_rows(blocks, notes, head, rules)
+    grants, problems = exceptions.read(root)
+    matched: set[tuple[str, str, str, str]] = set()
+    imports = ledger.import_rows(blocks, notes, head, rules, tuple(grants), matched)
+    problems += exceptions.check(root, grants, matched, head)
     cluster_notes = ledger.read_notes([os.path.join(root, ledger.CLUSTER_NOTES)])
     rows = imports + ledger.cluster_rows(blocks, cluster_notes, imports)
     if not args.no_assertions:
@@ -67,7 +71,9 @@ def run(args: argparse.Namespace) -> int:
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(ledger.render(rows))
         print(f"wrote {len(rows)} rows to {ledger.LEDGER}")
-        return 0
+        for problem in problems:
+            print(problem)
+        return 1 if problems else 0
     if args.mode == "summary":
         summarize(blocks, rows)
         return 0
@@ -75,14 +81,14 @@ def run(args: argparse.Namespace) -> int:
         return todo(blocks, rows)
     with open(path, encoding="utf-8") as handle:
         committed, errors = ledger.parse(handle.read())
-    errors += validate.validate(root, committed, blocks, rules)
+    errors += problems + validate.validate(root, committed, blocks, rules)
     current, _ = ledger.parse(ledger.render(rows))
     errors += validate.diff(committed, current)
     # A regeneration can be invalid where the committed ledger is not: a new
     # violation, or a row whose annotation was removed.
     errors += [e for e in validate.validate(root, current, blocks, rules) if e not in errors]
-    for error in errors[:60]:
-        print(error)
+    for line in exceptions.placeholders(grants) + errors[:60]:
+        print(line)
     print(f"audit-agents-invariants: {len(committed)} rows, {len(errors)} finding(s)")
     return 1 if errors else 0
 

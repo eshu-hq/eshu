@@ -19,14 +19,16 @@ _IMPORT_DECL_RE = re.compile(r'^import\s+(?:[\w.]+\s+)?"([^"]+)"|^import\s*\(\n(
 
 
 class Graph:
-    """Production and test imports per package directory."""
+    """Imports per package directory: production, same-package tests (test),
+    and external test packages (xtest)."""
 
     def __init__(self, root: str, production: dict[str, set[str]], test: dict[str, set[str]],
-                 module_paths: dict[str, str]) -> None:
+                 module_paths: dict[str, str], xtest: dict[str, set[str]] | None = None) -> None:
         self.root = root
         self.production = production
         self.test = test
         self.module_paths = module_paths
+        self.xtest = xtest or {}
         self._closure: dict[str, set[str]] = {}
 
     def closure(self, package: str) -> set[str]:
@@ -70,7 +72,8 @@ def load_json(root: str, path: str) -> Graph:
     with open(path, encoding="utf-8") as handle:
         data = json.load(handle)
     return Graph(root, {k: set(v.get("imports", [])) for k, v in data.items()},
-                 {k: set(v.get("test", [])) for k, v in data.items()}, {})
+                 {k: set(v.get("test", [])) for k, v in data.items()}, {},
+                 {k: set(v.get("xtest", [])) for k, v in data.items()})
 
 
 def load_go(root: str) -> Graph:
@@ -99,17 +102,23 @@ def load_go(root: str) -> Graph:
 
     production: dict[str, set[str]] = {}
     test: dict[str, set[str]] = {}
+    xtest: dict[str, set[str]] = {}
     for record in records:
         package = local[record["ImportPath"]]
         prod = {name(i) for i in record.get("Imports") or []}
-        tests = {name(i) for i in (record.get("TestImports") or []) + (record.get("XTestImports") or [])}
+        tests = {name(i) for i in record.get("TestImports") or []}
+        external = {name(i) for i in record.get("XTestImports") or []}
         # Build-tag gated files are invisible to Imports; read them directly.
         for filename in record.get("IgnoredGoFiles") or []:
-            imports = {name(i) for i in _file_imports(os.path.join(record["Dir"], filename))}
-            (tests if filename.endswith("_test.go") else prod).update(imports)
+            path = os.path.join(record["Dir"], filename)
+            into = prod
+            if filename.endswith("_test.go"):
+                into = external if package_name(path).endswith("_test") else tests
+            into.update(name(i) for i in file_imports(path))
         production[package] = prod
         test[package] = tests
-    return Graph(root, production, test, module_paths)
+        xtest[package] = external
+    return Graph(root, production, test, module_paths, xtest)
 
 
 def _go_list(directory: str) -> list[dict]:
@@ -132,7 +141,15 @@ def _go_list(directory: str) -> list[dict]:
     return records
 
 
-def _file_imports(path: str) -> list[str]:
+def package_name(path: str) -> str:
+    """Returns the package clause of a Go file."""
+    with open(path, encoding="utf-8") as handle:
+        match = re.search(r"^package\s+(\w+)", handle.read(), re.M)
+    return match.group(1) if match else ""
+
+
+def file_imports(path: str) -> list[str]:
+    """Returns the import paths of a Go file, whatever its build tags."""
     with open(path, encoding="utf-8") as handle:
         source = re.sub(r"//[^\n]*", "", handle.read())
     found: list[str] = []

@@ -37,7 +37,7 @@ func (r *repository) writeSideImports() []string {
 		if !strings.HasPrefix(dir, awsServiceTree) {
 			continue
 		}
-		for _, imports := range []map[string]string{pkg.prod, pkg.test} {
+		for _, imports := range []map[string]string{pkg.prod, pkg.test, pkg.xtest} {
 			for imported, where := range imports {
 				if slices.ContainsFunc(writeSide, func(tree string) bool { return matches(imported, tree) }) {
 					found = append(found, fmt.Sprintf("%s imports %s", where, imported))
@@ -181,7 +181,8 @@ func callName(call *ast.CallExpr) string {
 // added after the scoped rules were removed.
 func TestRuntimeBindPackages(t *testing.T) {
 	t.Parallel()
-	repo, _, members := loadLedger(t)
+	repo, parsed := loadLedger(t)
+	members := parsed.members
 	var dirs []string
 	for dir := range repo.packages {
 		if strings.HasPrefix(dir, awsServiceTree) && path.Base(dir) == "runtimebind" {
@@ -207,7 +208,8 @@ func TestRuntimeBindPackages(t *testing.T) {
 
 func TestAWSServicePackagesDoNotWrite(t *testing.T) {
 	t.Parallel()
-	repo, _, members := loadLedger(t)
+	repo, parsed := loadLedger(t)
+	members := parsed.members
 	for _, member := range memberDirs(t, members, "ea8439e31a", "ddf3ef0d52", "5086e59942") {
 		if !strings.HasPrefix(member, awsServiceTree) || repo.packages[member] == nil {
 			t.Fatalf("ledger member %s is outside the checked tree", member)
@@ -220,7 +222,7 @@ func TestAWSServicePackagesDoNotWrite(t *testing.T) {
 
 func TestAWSServiceImportBoundaries(t *testing.T) {
 	t.Parallel()
-	repo, _, _ := loadLedger(t)
+	repo, _ := loadLedger(t)
 	scanners := 0
 	for dir := range repo.packages {
 		if rest, ok := strings.CutPrefix(dir, awsServiceTree); ok && !strings.Contains(rest, "/") {

@@ -19,6 +19,19 @@ code.
 Every Go file is parsed whatever its build tags, so a tag-gated file cannot
 hide a banned import.
 
+- The ledger is rewritten only when the audit files change, so these checks
+  run at every head: each `documented:` phrase is still in its file, each
+  `gone` rule is still gone, each cited depguard rule still exists with the
+  same exempt files, and no `main` package links
+  `internal/testutil/postgresproof`.
+
+## Exception pairs
+
+`specs/agents-invariant-audit/exceptions.tsv` lists the exact imports a rule
+lets through, each with the commit that added it. `TestImportBans` ignores
+only those pairs and fails on one that matches no import. A new line needs a
+new arbiter ruling, cited in its pull request.
+
 ## When a test fails
 
 The message names the rule id, the removed file the rule came from, and the

@@ -14,7 +14,7 @@ import subprocess
 from typing import NamedTuple
 
 # The sole parent of 4818aa17ee, the commit that deleted the scoped files.
-REVISION = "98decc023d"
+REVISION = "98decc023d09206cd924409fd8a0874c3176a358"
 CORPUS_SIZE = 1321
 CORPUS_RE = re.compile(r"^(go|sdk)/(.+/)?AGENTS\.md$")
 CLUSTER_MIN_FILES = 5
