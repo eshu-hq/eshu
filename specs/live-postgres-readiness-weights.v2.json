@@ -27,7 +27,9 @@
   },
   "schema_version": 2,
   "shard_count": 8,
-  "source_runs": ["44446666633", "44442181703", "44439859147"],
+  "source_runs": ["44446666633", "44442181703", "44439859147",
+    "46600241841", "46895967757", "47314204300", "47348046148",
+    "47348955816", "47373176081", "47395549964", "47401448435"],
   "test_seconds": {
     "./cmd/bootstrap-index|TestDrainProjectorBaseMissingSupersedesAndRequestsReindexLive": 1.5, "./cmd/reducer|TestConfigArtifactWalkerCycleLive": 1.9,
     "./cmd/reducer|TestConfigArtifactWalkerSkipsFailedRepositoriesLive": 1.6, "./cmd/reducer|TestPackageManifestBackfillDoesNotStarveSingleConnectionPool": 0.1,
