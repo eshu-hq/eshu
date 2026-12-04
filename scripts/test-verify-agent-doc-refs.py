@@ -31,6 +31,13 @@ def repo(files: dict[str, str]) -> str:
     return root
 
 
+def commit(root: str) -> None:
+    """Commits everything in root so HEAD can serve as a base ref."""
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "core.hooksPath=/dev/null",
+                    "commit", "-q", "-m", "base"], cwd=root, check=True)
+
+
 def run(root: str, *extra: str) -> tuple[int, str]:
     """Runs the gate against root and returns (exit code, output)."""
     p = subprocess.run([sys.executable, "-I", GATE, "--root", root, *extra], capture_output=True, text=True)
@@ -111,6 +118,39 @@ def main() -> int:
         fh.write("See `source.go`.\n")
     rc, out = run(ledger)
     check("RED: a baseline row that no longer reproduces fails as STALE", rc == 1 and "STALE" in out, out)
+
+    grow = repo({**BASE, "go/internal/pkg/AGENTS.md": "See `go/internal/gone/old.go`.\n"})
+    run(grow, "--write-baseline")
+    commit(grow)
+    rc, out = run(grow, "--base", "HEAD")
+    check("GREEN: a ledger equal to the base ledger passes", rc == 0, out)
+    with open(os.path.join(grow, "go/internal/pkg/AGENTS.md"), "a", encoding="utf-8") as fh:
+        fh.write("And `go/internal/gone/new.go`.\n")
+    run(grow, "--write-baseline")
+    rc, out = run(grow, "--base", "HEAD")
+    check("RED: a re-derived ledger that grows against the base fails",
+          rc == 1 and "go/internal/gone/new.go" in out and "grew" in out, out)
+    with open(os.path.join(grow, "go/internal/pkg/AGENTS.md"), "w", encoding="utf-8") as fh:
+        fh.write("See `source.go`.\n")
+    run(grow, "--write-baseline")
+    rc, out = run(grow, "--base", "HEAD")
+    check("GREEN: a ledger that shrinks against the base passes", rc == 0, out)
+    rc, out = run(grow, "--base", "no-such-ref")
+    check("exit 2: an unknown base ref is a repo error", rc == 2, out)
+
+    no_base_ledger = repo(BASE)
+    commit(no_base_ledger)
+    with open(os.path.join(no_base_ledger, "go/internal/pkg/AGENTS.md"), "w", encoding="utf-8") as fh:
+        fh.write("See `go/internal/gone/old.go`.\n")
+    subprocess.run(["git", "add", "-A"], cwd=no_base_ledger, check=True)
+    run(no_base_ledger, "--write-baseline")
+    rc, out = run(no_base_ledger, "--base", "HEAD")
+    check("GREEN: a base with no ledger yet sets no growth limit", rc == 0, out)
+
+    elsewhere = repo({**BASE, ".github/workflows/test.yml": "name: t\n",
+                      "go/internal/pkg/AGENTS.md": "CI runs `test.yml`.\n"})
+    rc, out = run(elsewhere)
+    check("GREEN: a bare name that exists elsewhere in the repo resolves", rc == 0, out)
 
     untracked = repo(BASE)
     with open(os.path.join(untracked, "go/internal/pkg/AGENTS.md"), "w", encoding="utf-8") as fh:

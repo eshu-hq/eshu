@@ -16,12 +16,13 @@ are skipped) it checks two kinds of citation:
   source extension, or starts with a top-level repo directory or ``.``/``..``;
   or it is a bare file name with a known extension). It resolves when it
   exists relative to the AGENTS.md directory or any ancestor of it, or under
-  ``go/``, ``go/internal/`` or ``go/cmd/``; a bare file name also resolves inside the
-  AGENTS.md subtree (the whole repo for the root file), or in ``scripts/`` for a script. A
+  ``go/``, ``go/internal/`` or ``go/cmd/``; a bare file name resolves when any tracked
+  file has that name. A
   ``:NNN`` line suffix and a ``github.com/eshu-hq/eshu/`` import prefix are
   stripped first. Globs, placeholders (``<x>``, ``$X``), ``pkg.Symbol``
   references, URLs, absolute and home paths, spans with spaces, file-name
-  suffixes (``_test.go``), package wildcards (``./...``), MCP method names
+  spans that start with ``_`` (a suffix such as ``_test.go``; ``x_test.go`` is
+  still checked), package wildcards (``./...``), MCP method names
   (``tools/list``), and Go standard-library or toolchain paths (``go/ast``,
   ``cmd/go``) are not citations.
 - test: a span that is exactly a Go test, benchmark, fuzz, or example name. It
@@ -30,7 +31,9 @@ are skipped) it checks two kinds of citation:
 An optional burn-down ledger, ``specs/agent-doc-refs-baseline.tsv``, lists
 findings that predate the gate. A finding outside it fails; a ledger row that
 no longer reproduces fails as STALE. ``--write-baseline`` derives the ledger
-from the tree; never hand-edit it, and on a rebase re-derive it.
+from the tree; never hand-edit it, and on a rebase re-derive it. ``--base REF``
+also fails when the ledger holds a row the ledger at REF does not, so a
+re-derived ledger cannot absorb a new broken citation.
 
 Usage:
   python3 scripts/verify-agent-doc-refs.py [--root DIR] [--write-baseline]
@@ -62,7 +65,6 @@ GO_STDLIB = {"ast", "build", "constant", "doc", "format", "importer", "parser",
              "printer", "scanner", "token", "types", "packages"}
 GO_RELATIVE_TOPS = {"internal", "cmd", "pkg"}
 SYMBOL_RE = re.compile(r"\.[A-Z]\w*$")
-SCRIPT_EXT = (".sh", ".py", ".awk")
 
 
 def tracked(root: str) -> list[str]:
@@ -137,16 +139,14 @@ def resolves(q: str, base: str, paths: set[str], dirs: set[str], names: dict[str
     """Reports whether a cited path q, written in base/AGENTS.md, names a tracked file or directory.
 
     A path resolves relative to base or any ancestor of it, or under go/ or
-    go/internal/ or go/cmd/. A bare file name also resolves when a file of that name lives
-    in base's subtree, or in scripts/ for a script.
+    go/internal/ or go/cmd/. A bare file name resolves when any tracked file has
+    that name: prose names files relative to a directory it mentions nearby.
     """
     roots = ancestors(base) + ["go", "go/internal", "go/cmd"]
     if any(os.path.normpath(os.path.join(r, q)) in paths or os.path.normpath(os.path.join(r, q)) in dirs for r in roots):
         return True
-    if "/" not in q:
-        for hit in names.get(q, []):
-            if (not base or hit.startswith(base + "/")) or (q.endswith(SCRIPT_EXT) and hit.startswith("scripts/")):
-                return True
+    if "/" not in q and names.get(q):
+        return True
     return False
 
 
@@ -190,11 +190,30 @@ def read_baseline(path: str) -> set[tuple[str, str, str]]:
     return rows
 
 
+def baseline_at(root: str, ref: str) -> set[tuple[str, str, str]] | None:
+    """Returns the ledger rows at git ref, or None when the ledger does not exist there.
+
+    Raises subprocess.CalledProcessError when ref does not name a commit.
+    """
+    subprocess.run(["git", "-C", root, "rev-parse", "--verify", "--quiet", ref + "^{commit}"],
+                   check=True, capture_output=True)
+    p = subprocess.run(["git", "-C", root, "show", f"{ref}:{BASELINE_REL}"], capture_output=True, text=True)
+    if p.returncode != 0:
+        return None
+    rows: set[tuple[str, str, str]] = set()
+    for line in p.stdout.splitlines():
+        parts = line.split("\t")
+        if line.strip() and not line.startswith("#") and len(parts) == 3:
+            rows.add((parts[0], parts[1], parts[2]))
+    return rows
+
+
 def main() -> int:
     """Runs the gate and returns its exit code."""
     ap = argparse.ArgumentParser(description="Fail an AGENTS.md that cites a missing path or Go test.")
     ap.add_argument("--root", default=os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
     ap.add_argument("--write-baseline", action="store_true", help="derive the burn-down ledger from the tree")
+    ap.add_argument("--base", help="fail when the ledger holds a row the ledger at this git ref does not")
     args = ap.parse_args()
     try:
         found = findings(args.root)
@@ -210,6 +229,18 @@ def main() -> int:
         print(f"verify-agent-doc-refs: wrote {len(found)} rows to {BASELINE_REL}")
         return 0
     base = read_baseline(bpath)
+    grew: list[tuple[str, str, str]] = []
+    if args.base:
+        try:
+            ref_rows = baseline_at(args.root, args.base)
+        except subprocess.CalledProcessError as exc:
+            print(f"verify-agent-doc-refs: cannot read base ref {args.base}: {exc}", file=sys.stderr)
+            return 2
+        if ref_rows is not None:
+            grew = sorted(base - ref_rows)
+    for f, kind, tok in grew:
+        print(f"verify-agent-doc-refs: the ledger grew against {args.base}: {f} cites `{tok}`, which does not resolve. "
+              "Fix the citation; the ledger only shrinks.")
     new = [r for r in found if r not in base]
     stale = sorted(base - set(found))
     for f, kind, tok in new:
@@ -217,8 +248,8 @@ def main() -> int:
         print(f"verify-agent-doc-refs: {f} cites `{tok}`, {what}. Fix the citation or delete the line.")
     for f, kind, tok in stale:
         print(f"verify-agent-doc-refs: STALE ledger row {f}\t{kind}\t{tok} no longer reproduces; re-derive {BASELINE_REL} with --write-baseline.")
-    if new or stale:
-        print(f"verify-agent-doc-refs: FAIL ({len(new)} new, {len(stale)} stale, {len(base)} in the ledger)")
+    if new or stale or grew:
+        print(f"verify-agent-doc-refs: FAIL ({len(new)} new, {len(stale)} stale, {len(grew)} grew, {len(base)} in the ledger)")
         return 1
     print(f"verify-agent-doc-refs: ok ({len(base)} ledger rows)")
     return 0

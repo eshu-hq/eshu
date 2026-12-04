@@ -104,13 +104,17 @@ gates:
       - "scripts/verify-agent-doc-refs.py"
       - "scripts/test-verify-agent-doc-refs.py"
       - "specs/agent-doc-refs-baseline.tsv"
+      - "scripts/dev/require-named-branch.sh"
+      - "scripts/dev/test-require-named-branch.sh"
     self_test_triggers:
       - "scripts/verify-agent-doc-refs.py"
       - "scripts/test-verify-agent-doc-refs.py"
+      - "scripts/dev/require-named-branch.sh"
+      - "scripts/dev/test-require-named-branch.sh"
     local:
-      command: "python3 scripts/verify-agent-doc-refs.py"
+      command: "python3 scripts/verify-agent-doc-refs.py --base origin/main"
       pre_push: floor
-      test_command: "python3 scripts/test-verify-agent-doc-refs.py"
+      test_command: "python3 scripts/test-verify-agent-doc-refs.py && bash scripts/dev/test-require-named-branch.sh"
     ci:
       workflow: verify-agent-hygiene.yml
       job: "Agent hygiene gate"
