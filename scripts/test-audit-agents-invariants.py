@@ -20,11 +20,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "audit-agents-invariants.py")
 sys.path.insert(0, os.path.join(HERE, "lib"))
 
-from agents_audit import corpus  # noqa: E402
+from agents_audit import classify, corpus, graph  # noqa: E402
 
 FAILURES: list[str] = []
 LEDGER = "specs/agents-invariant-audit/ledger.tsv"
-IMPORTS = "specs/agents-invariant-audit/imports.tsv"
+IMPORTS = "specs/agents-invariant-audit/imports-1.tsv"
 CLUSTERS = "specs/agents-invariant-audit/clusters.tsv"
 
 BAN_PARENT = "- Never import the parent `store` package from here."
@@ -155,8 +155,79 @@ def parser_cases() -> None:
     check("dependency is an import word", corpus.is_import_block("A Go dependency."))
 
 
+def grammar_cases() -> None:
+    here = "go/internal/a/b"
+    got = classify.parse("from:@parent @siblings ; go/internal/x transitive tests", here)
+    check("from: names the importer and ; separates clauses",
+          got == [("go/internal/a", "go/internal/a/...!go/internal/a!go/internal/a/b/...", ()),
+                  (here, "go/internal/x", ("tests", "transitive"))], str(got))
+    got = classify.parse("from:internal/...,!self from:cmd/x self", here)
+    check("from: takes exclusions and repeats",
+          got == [("go/internal/...!go/internal/a/b", here, ()), ("go/cmd/x", here, ())], str(got))
+    got = classify.parse("from:@children/c self/d", here)
+    check("self/ and @children/ name a subpackage", got == [(here + "/c", here + "/d", ())], str(got))
+    got = classify.parse("@parent/shared", here)
+    check("@parent/ names a sibling", got == [(here, "go/internal/a/shared", ())], str(got))
+    got = classify.parse("any !std:strings", here)
+    check("exclusions apply to the target", got == [(here, "any!std:strings", ())], str(got))
+    check("/+ covers only packages below an external root",
+          classify.selected("ext:x.dev/m/sub", "ext:x.dev/m/+") and not classify.selected("ext:x.dev/m", "ext:x.dev/m/+"))
+    check("any covers the standard library", classify.selected("std:fmt", "any!std:strings"))
+    check("nonstd skips the standard library", not classify.selected("std:fmt", "nonstd"))
+    head = graph.Graph(".", {"go/m": {"go/n"}, "go/n": {"go/o"}, "go/o": set(), "go/t": set()},
+                       {"go/t": {"go/o"}}, {})
+    check("a direct ban ignores an indirect import",
+          classify.evaluate("go/m", "go/o", (), head, {}).disposition == classify.GOTEST)
+    check("a transitive ban sees an indirect import",
+          classify.evaluate("go/m", "go/o", ("transitive",), head, {}).disposition == "violated")
+    check("a test import passes a production ban",
+          classify.evaluate("go/t", "go/o", (), head, {}).test == "imports")
+    check("a test import violates a tests ban",
+          classify.evaluate("go/t", "go/o", ("tests",), head, {}).disposition == "violated")
+    check("a testonly ban ignores a production import",
+          classify.evaluate("go/m", "go/n", ("testonly",), head, {}).disposition == classify.GOTEST)
+    check("a testonly ban sees a test import",
+          classify.evaluate("go/t", "go/o", ("testonly",), head, {}).disposition == "violated")
+
+
+def depguard_cases(root: str, rev: str) -> None:
+    write(root, "go/.golangci.yml",
+          "linters:\n  settings:\n    depguard:\n      rules:\n        no-beta:\n"
+          "          files:\n            - \"**/internal/store/**\"\n"
+          "          deny:\n            - pkg: example.invalid/beta\n")
+    notes = [f"{corpus.block_id(BAN_PARENT)}\tban\t@parent"]
+    write(root, IMPORTS, "\n".join(notes + [
+        f"{corpus.block_id(BAN_SIBLING)}\tdepguard\tno-beta ext:example.invalid/beta"]) + "\n")
+    run(root, rev, "--write")
+    code, out = run(root, rev)
+    check("a file-scoped ban may cite the depguard rule that denies its target",
+          code == 0 and "depguard:no-beta" in read(root, LEDGER), out)
+    write(root, IMPORTS, "\n".join(notes + [
+        f"{corpus.block_id(BAN_SIBLING)}\tdepguard\tno-beta ext:example.invalid/other"]) + "\n")
+    code, out = run(root, rev)
+    check("a cited depguard rule must deny the target", code == 2 and "does not deny" in out, out)
+
+
+def committed_cases() -> None:
+    """The four import rules named on #12036 at 17:57Z must stay in the ledger."""
+    path = os.path.join(os.path.dirname(HERE), LEDGER)
+    found = rows(read(os.path.dirname(HERE), LEDGER)) if os.path.exists(path) else []
+    pairs = {(r[2], r[5].split("!")[0].split(" ")[0], r[8]) for r in found if r[0] == "import"}
+    for name, prefix, target in (
+        ("parent postgres", "go/internal/storage/postgres/", "go/internal/storage/postgres"),
+        ("codequery and root query", "go/internal/query/codequery/", "go/internal/query"),
+        ("parent coordinator", "go/internal/coordinator/", "go/internal/coordinator"),
+        ("root projector", "go/internal/projector/", "go/internal/projector"),
+    ):
+        hits = [p for p in pairs if p[0].startswith(prefix) and p[1] == target
+                and (p[2] == "compiler-cycle" or p[2].startswith(("depguard:", "gotest:")))]
+        check(f"committed ledger holds the {name} rule", bool(hits), f"{len(found)} rows")
+
+
 def main() -> int:
     parser_cases()
+    grammar_cases()
+    committed_cases()
     root, rev = fixture()
 
     code, out = run(root, rev, "--write")
@@ -226,6 +297,8 @@ def main() -> int:
     code, out = run(root, rev, "--write")
     code, out = run(root, rev)
     check("not-a-ban must quote the block", code == 1 and "quote" in out, out)
+
+    depguard_cases(root, rev)
 
     print(f"{len(FAILURES)} failure(s)")
     return 1 if FAILURES else 0

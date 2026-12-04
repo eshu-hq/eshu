@@ -5,13 +5,20 @@
 Annotation tokens (space separated):
   go/x, internal/x, cmd/x, pkg/x, sdk/x   one package; add /... for its tree
   self, @parent, @parent2, @parent3       relative to the file's directory
+  self/PATH, @parent/PATH, @children/PATH one package below that directory
   @up:NAME                                nearest ancestor directory NAME
   @siblings, @children                    the other packages beside or below
   repo, nonstd                            any repository / non-stdlib import
   ext:PATH, std:PATH                      an external or stdlib import tree
+  ext:PATH/+                              only the packages below PATH
   !TOKEN                                  excluded from every target
-  from:TOKEN                              the banned importer, when not self
+  from:TOKEN[,!TOKEN]                     the banned importer, when not self;
+                                          repeat for several importers
+  any                                     every import, stdlib included
   transitive                              the ban covers indirect imports
+  tests                                   the ban covers test files too
+  testonly                                the ban covers only test files
+  ;                                       separates independent clauses
 """
 
 from __future__ import annotations
@@ -47,10 +54,15 @@ def pattern(token: str, directory: str) -> list[str]:
     tree = token.endswith("/...")
     name = token[:-4] if tree else token
     suffix = "/..." if tree else ""
-    if name in ("repo", "nonstd") or name.startswith(("ext:", "std:")):
+    if name in ("any", "repo", "nonstd") or name.startswith(("ext:", "std:")):
         return [name]
     if name == "self":
         return [directory + suffix]
+    head, _, below = name.partition("/")
+    if below and head == "@children":
+        return [f"{directory}/{below}{suffix}"]
+    if below and (head == "self" or head.startswith("@parent")):
+        return [f"{pattern(head, directory)[0]}/{below}{suffix}"]
     if name.startswith("@parent"):
         levels = int(name[7:] or 1)
         path = directory
@@ -78,10 +90,14 @@ def pattern(token: str, directory: str) -> list[str]:
 
 def matches(imported: str, base: str) -> bool:
     """Reports whether an import falls under a pattern."""
+    if base == "any":
+        return True
     if base == "repo":
         return not imported.startswith(("ext:", "std:"))
     if base == "nonstd":
         return not imported.startswith("std:")
+    if base.endswith("/+"):
+        return imported.startswith(base[:-1])
     if base.startswith(("ext:", "std:")):
         root = base[:-4] if base.endswith("/...") else base
         return imported == root or imported.startswith(root + "/")
@@ -97,16 +113,21 @@ def selected(imported: str, target: str) -> bool:
     return matches(imported, base) and not any(matches(imported, e) for e in excluded)
 
 
-def parse(value: str, directory: str) -> list[tuple[str, str, bool]]:
-    """Returns (subject pattern, target, transitive) for one annotation."""
-    subject, transitive = directory, False
+def parse(value: str, directory: str) -> list[tuple[str, str, tuple[str, ...]]]:
+    """Returns (subject pattern, target, flags) for one annotation."""
+    return [pair for clause in value.split(";") for pair in _parse_clause(clause, directory)]
+
+
+def _parse_clause(value: str, directory: str) -> list[tuple[str, str, tuple[str, ...]]]:
+    subjects: list[str] = []
+    flags: set[str] = set()
     targets: list[list[str]] = []
     excluded: list[str] = []
     for token in value.split():
-        if token == "transitive":
-            transitive = True
+        if token in ("transitive", "tests", "testonly"):
+            flags.add(token)
         elif token.startswith("from:"):
-            subject = "!".join([p.lstrip("!") for p in pattern(token[5:], directory)])
+            subjects.append(_importer(token[5:], directory))
         elif token.startswith("!"):
             excluded.extend(p.lstrip("!") for p in pattern(token[1:], directory))
         else:
@@ -114,16 +135,28 @@ def parse(value: str, directory: str) -> list[tuple[str, str, bool]]:
     if not targets:
         raise ValueError(f"ban without a target: {value!r}")
     out = []
-    for parts in targets:
-        implied = [p.lstrip("!") for p in parts[1:]]
-        out.append((subject, "!".join([parts[0], *excluded, *implied]), transitive))
+    for subject in subjects or [directory]:
+        for parts in targets:
+            implied = [p.lstrip("!") for p in parts[1:]]
+            out.append((subject, "!".join([parts[0], *excluded, *implied]), tuple(sorted(flags))))
     return out
 
 
-def evaluate(subject: str, target: str, transitive: bool, graph: graphlib.Graph,
+def _importer(value: str, directory: str) -> str:
+    parts: list[str] = []
+    for token in value.split(","):
+        found = pattern(token.lstrip("!"), directory)
+        if token.startswith("!"):
+            found = ["!" + found[0], *found[1:]]
+        parts.extend(p.lstrip("!") for p in found)
+    return "!".join(parts)
+
+
+def evaluate(subject: str, target: str, flags: tuple[str, ...], graph: graphlib.Graph,
              rules: dict[str, dict[str, list[str]]]) -> Pair:
     """Classifies one pair against the head graph."""
-    label = target + (" (transitive)" if transitive else "")
+    transitive = "transitive" in flags
+    label = target + "".join(f" ({flag})" for flag in flags)
     subjects = sorted(p for p in graph.production if selected(p, subject))
     if not subjects:
         return Pair(subject, label, "-", "-", "gone", "subject package absent")
@@ -132,18 +165,28 @@ def evaluate(subject: str, target: str, transitive: bool, graph: graphlib.Graph,
     if base.startswith(("go/", "sdk/")) and not any(matches(p, base) for p in graph.production):
         return Pair(subject, label, "-", "-", "gone", "target package absent")
     test = "clean"
+    test_scoped = "tests" in flags or "testonly" in flags
     for package in subjects:
-        reach = graph.closure(package) if transitive else graph.production[package]
+        if "testonly" in flags:
+            reach = set()
+        else:
+            reach = graph.closure(package) if transitive else graph.production[package]
         for imported in sorted(reach):
             if imported != package and selected(imported, target):
                 where = graph.locate(package, imported)
                 return Pair(subject, label, "violated", "-", "violated", f"{where} imports {imported}")
-        if any(selected(i, target) for i in graph.test.get(package, ()) if i != package):
+        tested = sorted(i for i in graph.test.get(package, ()) if i != package and selected(i, target))
+        if tested and test_scoped:
+            where = graph.locate(package, tested[0], tests=True)
+            return Pair(subject, label, "clean", "violated", "violated", f"{where} imports {tested[0]}")
+        if tested:
             test = "imports"
-    if candidates and base.startswith(("go/", "sdk/")):
+    # The compiler rejects a production cycle; an external test package can
+    # still import the target, so a ban covering tests needs a check.
+    if candidates and base.startswith(("go/", "sdk/")) and not test_scoped:
         if all(s in graph.closure(c) for c in candidates for s in subjects):
             return Pair(subject, label, "clean", test, "compiler-cycle", "")
-    if not transitive:
+    if not flags:
         rule = covering_rule(subjects, target, graph, rules)
         if rule:
             return Pair(subject, label, "clean", test, f"depguard:{rule}", "")
@@ -154,7 +197,7 @@ def covering_rule(subjects: list[str], target: str, graph: graphlib.Graph,
                   rules: dict[str, dict[str, list[str]]]) -> str:
     """Returns the depguard rule that denies target to every subject file."""
     base = target.split("!")[0]
-    if base in ("repo", "nonstd"):
+    if base in ("any", "repo", "nonstd"):
         return ""
     wanted = graph.import_path(base[:-4] if base.endswith("/...") else base)
     files = []

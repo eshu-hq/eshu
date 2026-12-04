@@ -1,0 +1,465 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
+# Hand-authored input of scripts/audit-agents-invariants.py, part 2.
+# block-id<TAB>ban|depguard|not-a-ban|none<TAB>targets, rule and target, quoted
+# clause, or reason. Target grammar: scripts/lib/agents_audit/classify.py.
+90662f6123	none	bans a Docker Compose runtime dependency in tests, which is not a Go package import
+8124d2dbd1	ban	internal/collector/repo/runtime/declaration
+22536ac229	ban	nonstd
+ffe3c2ff1e	ban	internal/... !self/...
+05423a7c15	not-a-ban	- When this package starts importing another first-party package, add that package to `validatorCodeDeps` in `gatetriggers.go` in the same change, and give it a trigger in both sets above.
+c011c1ec8f	not-a-ban	Do not register a stub exporter that returns empty bytes — callers depend on the explicit error to surface `unsupported_capability`.
+e9604b168e	ban	internal/storage/... internal/query/...
+27000bb5ab	not-a-ban	- **Using `fmt.Sprintf` for floats.** Use `strconv.FormatFloat` (or the JSON encoder) to avoid locale-dependent output.
+18dc644ff4	ban	nonstd
+a4137148e8	ban	repo !self/...
+46cdd43e04	ban	internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/storage/... internal/reducer/... internal/projector/... internal/mcp/... internal/runtime/... internal/query/...
+cf9956f504	ban	from:@children self
+e44503f1cb	ban	from:self/... internal/collector/... std:os std:net/http
+6555a25e98	ban	internal/facts
+e8e5fbd7bb	not-a-ban	`gcp_test.go` is `package cloud_test` precisely so it can import both `facts` and `facts/cloud` — it asserts GCP kinds against `facts.CoreFactKinds` and against the `GCPIAM*` kinds that `secrets_iam.g
+b90de5b9a0	not-a-ban	- Renaming or removing any exported constant here breaks the facts root's `schemaVersionFamilies` table and every direct `cloud.<Name>` caller (see `README.md`'s "Depended on by").
+5e93abb3d0	ban	internal/facts
+fe7c5fd369	not-a-ban	- **Rename an exported kind constant** — every current caller references the `code.<Name>` spelling directly (see `README.md`'s "Depended on by"); no compat forwarder exists anymore (the transitional
+7bfa205dd3	ban	internal/facts/... !self internal/collector/... internal/reducer/... internal/projector/... internal/query/... internal/storage/...
+68fe9d0c7f	ban	internal/facts
+7a99f1fbd0	ban	transitive internal/facts/... !self
+7c684ba952	not-a-ban	- **`facts.StableID` must keep forwarding here, not reimplement.** If you ever touch `go/internal/facts/stableid.go`, keep it a one-line call into `encode.StableID`; a second implementation would let
+c9f2b59743	not-a-ban	- **Wire a new nested family's import of this package** — `docs` and `semantic/encode.go` already do this (see `README.md`'s "Depended on by"): add the `github.com/eshu-hq/eshu/go/internal/facts/encod
+5507bb0323	ban	internal/facts/... !internal/facts/contract !self/...
+4c36b83fee	ban	internal/facts/... !internal/facts/contract !self/...
+359a9ec5fd	ban	internal/facts/... !internal/facts/contract !internal/facts/docs !internal/facts/encode !self/...
+a4277c2be1	ban	internal/facts
+f202e724b0	ban	repo !self
+6a0cb09e3e	not-a-ban	- **Changing the `@` split rule** -- both `go/internal/relationships` (via `parseGitHubRefParts` delegating to `Parse`) and `go/internal/query` (via its `uses:` split helpers routing through `Parse`)
+c3bf92c10d	ban	repo !self
+3dbfe051c7	ban	ext:golang.org/x/oauth2
+78d7785cb6	none	bans specific exported types of internal/oidclogin, not an import of the package
+28154f6df7	not-a-ban	- **One source of truth — no forks.** Both `cmd/golden-corpus-gate` and `go/conformance` import this package.
+aec8d007c6	not-a-ban	- **Exactly one worker.** Do not add a worker pool; a single Postgres sink and the FIFO-within-process ordering guarantee both depend on one drain goroutine.
+0e8344bd74	ban	internal/storage/postgres/...
+e33fa32729	none	bans importing future consumer packages that cannot be enumerated
+bbe116c9e5	not-a-ban	Only canonical import-graph nodes carry `import_key`; semantic Module entities share the label, carry `name` and `lang`, and may repeat them.
+e975f07f5e	ban	transitive internal/storage/cypher
+f6c9419392	not-a-ban	A timing-dependent read whose digest disagrees across legs belongs in `transient_reads`, not in `entries`: it takes no tier, skips stale checking, and must carry a transient-state marker (`uid IS NULL
+ce98454f87	ban	nonstd !internal/workloadid
+6453000f08	ban	from:internal/storage/cypher from:internal/telemetry from:internal/runtime self
+dbd30c8f74	not-a-ban	It keys on the constructor's first argument, not on the package the constructor is imported from — a package-keyed search misses the two materializers in `go/internal/reducer`, which is how they went
+d397262468	ban	nonstd !ext:gopkg.in/yaml.v3
+e8eb49a82b	not-a-ban	- **Producing rows without sorting** — callers depend on deterministic row order for diff stability.
+8ed77feda2	ban	internal/collector/... internal/parser/...
+8a09595e42	not-a-ban	`doc.go` - godoc contract and the no-parent-import boundary.
+9f30d1c02a	ban	@parent
+8d74e47eab	ban	tests ext:github.com/neo4j/neo4j-go-driver
+ea7bbd1cfe	not-a-ban	Do not copy `DigestSQL` into a test or a script: import it, or call the `ifa impact-digest` verb.
+e0fff5575f	ban	from:internal/ifa self
+5d05e22b1a	not-a-ban	When the copy is genuinely safe, give it a doc comment naming the `ifa` source, why it could not be exported-and-imported instead (usually: the original is still needed unexported by other `ifa` files
+f719f947cd	not-a-ban	- The package boundary itself (moving a family guard back into `ifa`, or moving a `*_family_catalog.go`/`*_family_odu.go` fixture builder here) -- #6053's two proofs (the in-package-test import cycle,
+d7fa1b361d	not-a-ban	- **Import dependency tools** → keep `investigate_import_dependencies` as a thin dispatch path to `POST /api/v0/code/imports/investigate`.
+16e7debd1b	not-a-ban	- **Move an existing registration family** → put only its definitions in a child package that imports `toolcontract`; retain a root wrapper and the exact `ReadOnlyTools` position.
+a06e5fb533	ban	any
+e289edf23d	not-a-ban	- Keep the package clause as `package secretsiamtools`; the root imports it with an explicit alias.
+7957b05ec4	ban	internal/mcp
+467f6518bd	ban	any
+46586af500	not-a-ban	- Keep the package clause as `package admissiondecisionstools`; the root imports it with an explicit alias.
+d4daae510e	not-a-ban	- Keep the package clause as `package alerttools`; the root imports it with an explicit alias.
+4e124d0ee4	ban	internal/mcp
+25c41a25a0	not-a-ban	- Keep the package clause as `package asktools`; the root imports it with an explicit alias.
+7102d470d0	ban	internal/mcp
+d6f31f5fbd	not-a-ban	- Keep the package clause as `package cicdtools`; the root imports it with an explicit alias.
+94b8774f27	not-a-ban	- Keep the package clause as `package cloudtools`; the root imports this registration package with an explicit alias.
+07882312a8	ban	internal/mcp
+5b1dfb18bf	ban	any
+fc42912db7	not-a-ban	- Keep the package clause as `package deadcodetools`; the root imports it with an explicit alias.
+d8a1f40c42	not-a-ban	- Keep the package clause as `package codeflowtools`; the root imports it with an explicit alias.
+92590a748f	not-a-ban	- Keep the package clause as `package codeinteltools`; the root imports it with an explicit alias.
+c027281718	not-a-ban	- Keep the package clause as `package codeownerstools`; the root imports it with an explicit alias.
+635ab97283	not-a-ban	- Keep the package clause as `package codequalitytools`; the root imports it with an explicit alias.
+b1a1f5308b	ban	any
+0b4ac3cc50	not-a-ban	- Keep the package clause as `package containerimagetools`; the root imports it with an explicit alias.
+6fcd21fdcc	ban	internal/mcp
+1e4f44c29f	not-a-ban	- Keep the package clause as `package contenttools`; the root imports it with an explicit alias.
+685e26e09e	ban	from:self/... internal/mcp
+fac01e1651	ban	internal/mcp ; internal/mcp/... !internal/mcp !internal/mcp/contract/...
+fe0a04c71e	not-a-ban	- Keep the package clause as `package doctools`; the root imports this registration package with an explicit `doctools` alias.
+a31aa43da7	not-a-ban	- Renaming the declared package without updating its tests and the root import breaks the package boundary.
+63b767d378	not-a-ban	- Keep the package clause as `package ecosystemtools`; the root imports it with an explicit alias.
+be417baa19	not-a-ban	- Leaving one of the helper definitions in the root package creates a lateral dependency that the child cannot import.
+c30ee91089	not-a-ban	- Keep the package clause as `package entityresolutiontools`; the root imports it with an explicit alias.
+123f6e76de	not-a-ban	- Keep the package clause as `package freshnesstools`; the root imports it with an explicit alias.
+5d21ab50bc	not-a-ban	- Keep the package clause as `package iacmanagementtools`; the root imports it with an explicit alias.
+bb92df85e7	not-a-ban	- Keep the package clause as `package impacttools`; the root imports it with an explicit alias.
+34e609ff92	ban	any
+528e8c5567	not-a-ban	- Keep the package clause as `package infrainventorytools`; the root imports it with an explicit alias.
+ee40c98cba	not-a-ban	- Keep the package clause as `package infrasearchtools`; the root imports it with an explicit alias.
+be858cb609	not-a-ban	- Keep the package clause as `package investigationtools`; the root imports it with an explicit alias.
+a95ddd0ac0	not-a-ban	- Keep the package clause as `package kubernetestools`; the root imports it with an explicit alias.
+587e7730ef	not-a-ban	- Keep the package clause as `package observabilitycoveragetools`; the root imports it with an explicit alias.
+0da8f1a53d	ban	any
+bd6f0b194c	not-a-ban	- Keep the package clause as `package packageregistrytools`; the root imports it with an explicit alias.
+577f8d15bf	not-a-ban	- Preserve the six tool names and their exact method, path, and query keys: `/api/v0/package-registry/packages`, `.../packages/count`, `.../packages/inventory`, `.../versions`, `.../dependencies`, and
+309bd2603b	not-a-ban	- Keep the package clause as `package playbooktools`; the root imports it with an explicit alias.
+56f870a83e	ban	internal/mcp
+9c2b562c0f	not-a-ban	- Keep the package clause as `package relationshiptools`; the root imports it with an explicit alias.
+4f5db63fac	ban	internal/mcp
+a9aa662767	not-a-ban	- Keep the package clause as `package replatformingtools`; the root imports it with an explicit alias.
+16f230e47c	ban	nonstd
+8ad424c9fb	ban	internal/mcp
+34b6116a9a	ban	internal/mcp
+6572eb21fa	ban	internal/mcp
+ca511b10e3	not-a-ban	- Keep the package clause as `package semantictools`; the root imports it with an explicit alias.
+e5c3ade29f	not-a-ban	- Keep the package clause as `package servicetools`; the root imports it with an explicit alias.
+da5ff63400	not-a-ban	- Keep the package clause as `package servicecontexttools`; the root imports it with an explicit alias.
+41c127eb1f	ban	any
+87c5a207b8	not-a-ban	- Keep the package clause as `package supplychainevidencetools`; the root imports it with an explicit alias.
+bfb10c3310	not-a-ban	- Keep the package clause as `package supplychainimpacttools`; the root imports it with an explicit alias.
+9346485df9	ban	internal/mcp
+db905e5bb8	not-a-ban	- Keep the package clause as `package visualizationtools`; the root imports it with an explicit alias.
+b2f6139a31	not-a-ban	Run the package tests, then the coordinator planner tests (`../coordinator/oci/registry`), then build the whole module: the planner is the only importer, so a signature change breaks it first.
+98711e0e01	ban	nonstd !internal/oidclogin !internal/query !ext:github.com/coreos/go-oidc/v3
+87b1d61747	not-a-ban	The parsers below read declarative data, configuration, dependency manifests, lockfiles, possibly invalid templated text, or a precomputed index.
+28928a9ceb	not-a-ban	A bounded scanner reads exactly the dependency-table shapes these manifests use. | | sbt (`sbt`) | single-pass token scanner | `sbt/lexer.go`, `sbt/parser.go`, `sbt/statement.go`, `sbt/element.go` | `
+4e2874a456	not-a-ban	- Symptom: import map is non-deterministic across runs → likely cause: `preScanOnePath` returns unordered names, or a language adapter iterates a map without sorting → sort names before returning from
+9be119be62	ban	internal/collector/... internal/projector/... internal/storage/...
+dd2c933a31	ban	from:self/...,!self,!internal/parser/parsertest self
+6222a348d8	not-a-ban	A diagnostic probe of the shipped `origin/main` adapters disproved the zero-extraction claim: both already emitted classes, functions, variables, imports, and calls.
+6a3b5925d5	not-a-ban	Both patterns are static (no runtime-dependent content), so they are hoisted to plain package-level vars (`separatorRe`, `signatureArgsRe`) alongside the pre-existing `trailingCallRe`.
+5ac46350c9	ban	internal/parser
+5ba173d2fc	ban	internal/parser
+e6241c04aa	ban	internal/parser internal/parser/... !self internal/storage/... internal/telemetry/... ext:go.opentelemetry.io/otel ext:github.com/tree-sitter ext:github.com/alexaandru
+6c48cf8022	not-a-ban	- Change reaching-definition semantics: add or update a focused case in `reaching_test.go` first (it drives the algorithm directly through Builder, with no parser dependency), then edit `reaching.go`.
+821e3ba420	ban	internal/parser
+71f2385763	not-a-ban	- Adding real per-entity source positions for a bucket this package does not yet position (Imports, for example) means extending `Positions` with a new `SectionPositions` field, threading it through t
+81d14cb920	ban	internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/collector/... internal/reducer/...
+dcae268482	ban	nonstd
+cdeb6045b0	ban	internal/parser
+dd31c03c38	ban	internal/parser
+b9777ba88c	not-a-ban	Call detection runs inside `dartSyntaxIndex.collect`; a call site that only appears inside a parameter default or annotation depends on collect's calls-only descent into signature subtrees.
+744d7d8d51	ban	internal/parser
+1c83503041	ban	internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/collector/... internal/reducer/...
+9f86522540	ban	internal/parser
+9c1680f238	not-a-ban	Do not reintroduce regex or line-scan extraction of modules, functions, imports, attributes, or calls; key every row by AST node spans.
+ccb87e2943	ban	from:internal/parser/golang/symbols internal/parser/golang internal/parser/golang/dataflow internal/parser/golang/deadcode/... internal/parser/golang/prescan ; from:internal/parser/golang/dataflow internal/parser/golang internal/parser/golang/deadcode/... internal/parser/golang/prescan ; from:internal/parser/golang/deadcode from:internal/parser/golang/deadcode/semantic internal/parser/golang internal/parser/golang/dataflow internal/parser/golang/prescan ; from:internal/parser/golang/prescan internal/parser/golang internal/parser/golang/dataflow internal/parser/golang/deadcode/...
+8ac7922612	not-a-ban	- **`symbols/`** - identifier, scope, receiver, and variable-type resolution; the bottom layer every other leaf depends on:
+7264e9cfcd	not-a-ban	- `prescan.go` - `PreScan`, the cheap name-only walk used by the collector import-map prescan
+5e3ba86854	ban	internal/parser
+08aeed25ff	ban	from:internal/parser/golang/symbols repo !internal/parser/shared ; from:internal/parser/golang/dataflow internal/parser/golang internal/parser/golang/deadcode/... internal/parser/golang/prescan ; from:internal/parser/golang/deadcode from:internal/parser/golang/deadcode/semantic internal/parser/golang internal/parser/golang/dataflow internal/parser/golang/prescan ; from:internal/parser/golang/prescan internal/parser/golang internal/parser/golang/dataflow internal/parser/golang/deadcode/...
+4d1e1ed9b7	not-a-ban	- Non-deterministic import-map output usually means a helper returned unsorted names or iterated a map without sorting.
+e185605ab7	ban	internal/parser
+8f9ee65d59	not-a-ban	`goIdentifierShadowedBeforeOffset` compiled two `regexp.MustCompile` patterns (short-declaration and var-declaration) per call for the os/exec import alias.
+871ac1b3c1	ban	internal/parser/golang
+c683c63c53	ban	internal/parser/golang
+f57fff1327	ban	from:internal/parser/golang/deadcode/semantic internal/parser/golang/deadcode
+205089127b	not-a-ban	- Registration and signature matching operate on lower-cased, whitespace- compacted text (`goCompactSource`/`goCompactSignature`) so matching is resilient to formatting but exact on identifier casing
+8d229f8948	not-a-ban	- Recognize a new registration shape (a new HTTP router or CLI framework): add a matcher in `registrations.go` following the existing `goCollectHTTPRegistrationRoots`/`goCollectCobraLiteralRoots` patt
+8d0df42930	not-a-ban	- A registration is missed: check whether the accessing alias resolved via `symbols.AliasesForImportPath` — an alias behind a re-export or a dot-import is a known limit, not a bug to chase blindly.
+af92e60aea	not-a-ban	- The registration/signature matchers' reliance on resolved import aliases rather than bare package-name text matching.
+c4c44d42b8	ban	internal/parser/golang internal/parser/golang/deadcode
+95f01d0074	not-a-ban	- An imported interface target only marks a concrete type when its method set is known to cover the imported interface's required methods (or `AllowExportedMethods` explicitly allows any exported meth
+5cfae59e63	ban	internal/parser/golang internal/parser/golang/dataflow internal/parser/golang/deadcode internal/parser/golang/prescan ; repo !internal/parser/shared
+2800abf2c5	not-a-ban	- **`LocalReceiverBinding.Variable` and `InterfaceTarget`'s fields are exported on purpose** — callers outside this package construct, mutate, or zero-check them directly (the AWS SDK receiver-binding
+dfb6158f26	not-a-ban	- **Import cycle on build:** almost always means a new call from `symbols` into `golang`, `golang/dataflow`, `golang/deadcode`, or `golang/prescan` slipped in.
+6fb26301ba	not-a-ban	- The layering rule (this package importing only `shared` + tree-sitter).
+e8096d5dad	ban	nonstd
+fd0d19508e	not-a-ban	A `go.work` MUST NOT emit `config_kind=dependency` or `module_declaration` rows, and its `gomod_state` MUST NOT carry `module_path`: the code-call reducer reads `module_path` from every `lang=gomod` f
+90b620b8b4	not-a-ban	- A malformed `go.mod` or `go.work` MUST return a payload with zero dependency rows and a `gomod_state.parse_error` envelope; the parser never panics and never falls back to inventing rows from partia
+fc67e4ba40	not-a-ban	- A go.sum row showing up in consumption decisions means the row leaked a `config_kind=dependency` value somewhere — that is a bug; checksum rows must always be `dependency_checksum`.
+e6b287be7f	ban	internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/collector/... internal/storage/... internal/query/... internal/projector/... internal/reducer/...
+11cc315bda	not-a-ban	- Do not change the contract that `go.sum` is parsed but emits no `config_kind=dependency` rows.
+483bf7355d	ban	internal/parser
+7e2dffdcf7	not-a-ban	- Missing dependency rows usually mean the `dependencies { }` block was not detected at parse time.
+5086b25f7d	not-a-ban	Gradle's choice depends on registration order the file does not carry.
+b2c0a74636	not-a-ban	Only `dependency` is admitted by the package reducer, and a plugin id is not a Maven coordinate.
+6ea5eabe8f	ban	nonstd !ext:github.com/pelletier/go-toml !internal/parser/shared
+17b827b433	ban	nonstd
+eb06008674	ban	internal/parser
+8c0fa50e94	not-a-ban	Do not reintroduce regex or line-scan extraction of modules, functions, imports, data/class/instance declarations, type signatures, or variables; key every row by AST node spans.
+d87e3ef149	ban	internal/parser
+a84b8a6182	ban	internal/parser
+13ad9a9e9e	ban	internal/parser
+baa2f39ee7	ban	nonstd
+9502b546c6	ban	internal/parser
+6e5740095c	ban	internal/parser
+7eb1cb849e	not-a-ban	- `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` — Spring Boot 3 auto-configuration list.
+ee55ed0ead	not-a-ban	12. fastify_threading_characterization_test.go - internal-package equivalence tests for package-local Fastify computations; it does not import the parent
+401e8c8664	not-a-ban	Static member keys (`package_keys_members.go`, #8280) also need the closed import-name rule of `package_keys_closed.go`: an occurrence of the import name outside its allowed positions drops the member
+2d58218465	ban	internal/parser
+520288235d	not-a-ban	Do not reintroduce regex or string scanning for primary extraction (method kinds, embedded shell, Hapi/Express routes, Next.js route surface, JSX-return detection, AWS/GCP imports, TypeScript public-A
+925100875c	not-a-ban	`javaScriptAWSClientServiceRe` / `javaScriptGCPServiceRe` (`semantics_ast.go`, slug extraction from an AST-isolated import specifier).
+d2eed1d8d0	ban	internal/parser
+c66f9b0991	ban	from:@children self
+8fee688df9	not-a-ban	- Do not restore a moved helper to this package to avoid an import.
+4eea995c3e	not-a-ban	Callers import the subpackage directly, on purpose: a forwarder would add root files, which is what this split exists to prevent.
+9aeb155679	ban	internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/collector/... internal/reducer/... internal/query/...
+e528d82c73	not-a-ban	It receives the string value of an `import_statement` source or `require`/`import(...)` argument node — a string already isolated by `javaScriptImportModuleSpecifiers`, which walks the AST.
+5c27ed01ec	not-a-ban	The two import-specifier regexes stayed with `semantics_ast.go` and remain in `residual_regex_characterization_test.go` (package `javascript`).
+3614ae2120	ban	@parent
+be1663b905	not-a-ban	- **An import cycle on build** means something reached back at the parent.
+0f9d6aaf56	ban	transitive internal/parser/javascript
+44fbedf715	not-a-ban	- Change path-resolution or containment logic: edit `paths.go`'s `CleanPath`/`PathWithin` only — every other resolver in this package depends on their exact semantics, so a behavior change here is rep
+4019328ba1	ban	internal/parser/javascript
+dc407790da	not-a-ban	Do not apply it to `NearestPackageName`: that name is `node_package_name` placement, read by the reducer's same-repository fallback and the `IMPORTS` source package.
+26a9842211	ban	@parent
+c714f49307	not-a-ban	- `undefined: syntax` in the parent means a caller uses `syntax.X` without the import line.
+ec50450485	ban	internal/parser
+15f12e2c72	ban	internal/parser
+bf212137f5	not-a-ban	- A new filename branch in `Parse`'s switch that reads `topLevelEntries` (like `package.json`, `composer.json`, and `tsconfig*.json` today) must also be added to `jsonFilenameNeedsOrderedEntries` in `
+96175ad4e4	not-a-ban	- A new dependency/script/config row that points at one real JSON source key or array element must set `line_number` through the real-position helpers (`orderedJSONSectionLines`, `orderedJSONEntryLine
+4756d8875a	not-a-ban	- Dependency/script/TypeScript-path rows in alphabetical order instead of JSON source order usually means `jsonFilenameNeedsOrderedEntries` fell out of lockstep with `Parse`'s switch for that filename
+91886e7d53	ban	internal/parser
+da154b3b54	not-a-ban	Missing imports show up as changed imports or absent function-call rows.
+4487f78575	ban	internal/parser !internal/parser/parsertest
+2fd340433b	not-a-ban	- New POM elements (`exclusions`, BOM imports, etc.) belong in `parser.go` only when the behavior is provable from one file.
+871f2a7584	ban	internal/parser
+8d57af12be	not-a-ban	- Malformed or unsupported lockfile shapes MUST set `lockfile_parse_state` (or per-row `lockfile_unsupported_feature`) rather than emitting fake dependency rows.
+700b5cc740	not-a-ban	- Missing dependency rows usually mean the flavor detection in `detectFlavor` did not match the lockfile shape; sniff the file head and confirm the expected `version "x"` (classic), `resolution:` (ber
+6250670fe3	not-a-ban	- Missing transitive chain rows usually mean the `dependencies:` block inside a yarn classic entry was indented unexpectedly.
+e006b9a185	ban	internal/parser internal/collector/... internal/storage/... internal/reducer/...
+169c9fbb0f	ban	internal/parser
+496e6bb086	not-a-ban	- `PackageVersion` rows keep `central_version_declaration: true` and `config_kind: dependency`.
+982b61dadd	not-a-ban	They cannot be in-package: `parsertest` imports `internal/parser`, and `internal/parser` imports this package, so an in-package `nuget` test importing `parsertest` is an import cycle.
+e631f23c6d	ban	from:repo,!self self
+ea9a00d288	ban	from:repo,!self self
+dde1fd4723	ban	internal/parser
+9865f34585	not-a-ban	- Framework route entries are exact only for one active Mojolicious::Lite or Dancer/Dancer2 DSL import, literal paths, concrete HTTP verbs, and named code references such as `\&handler`.
+2c1e9d0ea1	not-a-ban	- Route false positives usually mean `framework_routes.go` accepted a dynamic path, inline subroutine, controller string, wrapper name, dual DSL import, or non-verb helper that should stay unsupported
+ecaf968dc7	ban	internal/parser
+32170eaba0	not-a-ban	- Phase 1 collects declarations, imports, type evidence, dead-code facts, and candidate route attributes; phase 2 emits variables and calls so cross-statement inference sees the whole file.
+639945a8cf	not-a-ban	Bind consumer calls from the raw class node and the `use` rows (`phpPackageKeys.useTargets`), never from `importAliases` or the normalized receiver: those keep only the last segment, which the public-
+10bdec57b1	ban	internal/parser
+0dc94236a8	ban	internal/parser/php internal/parser internal/storage/...
+d4f3f94554	ban	internal/parser
+1467028bb3	ban	internal/parser
+ecee3a1774	none	bans cross-language helper dependencies without naming the helper packages
+a231d0695d	ban	std:regexp
+320bbe4c43	ban	std:regexp
+ce6087c4e6	not-a-ban	Import flags (issue #7344): `type_only`, `deferred`, and `inferred` on an `imports` entry are stored only when true.
+02af9d1427	not-a-ban	This directory parses Python package-manager manifests and lockfiles into `content_entity` dependency rows.
+554a0533ad	not-a-ban	- Use `config_kind = "dependency"` ONLY for registry-resolvable entries.
+8714041bb5	not-a-ban	- Emit a `python = "..."` row from `[tool.poetry.dependencies]` — that key is the Python interpreter constraint, not a PyPI package, and would mis-match PyPI advisories.
+324b3f8bef	not-a-ban	- Treat empty or whitespace-only files as "no dependencies." An empty file surfaces as a zero-row payload so the readiness envelope can report missing evidence rather than safe.
+6daefc957e	not-a-ban	- Only `https://pypi.org/simple` may produce `config_kind=dependency`.
+49e025709a	not-a-ban	- Count the project itself (`editable`/`virtual` `"."`) and trusted `[manifest] members` in `root_packages`/`workspace_members`; never emit them as rows, because readiness reads an editable or path ro
+91909f8b64	ban	internal/parser
+78177f1626	not-a-ban	- All Ruby source evidence comes from the AST: modules, classes, singleton classes, methods, imports, inclusions, variables, end lines, and method calls.
+1a7ed324ba	ban	internal/parser
+a0eb2a29b7	not-a-ban	Keep Cargo row and dependency-chain helpers with `rust_cargo_dependency_test.go`; they assert Rust-owned payload fields.
+e33e5900d2	not-a-ban	`cfg` and `cfg_attr` item attributes name `cfg_unresolved`, and macro-origin module/import rows name `macro_expansion_unavailable`; do not clear those blockers without a downstream resolver and tests.
+eb8770a6ed	ban	internal/parser
+5f72c60fc6	not-a-ban	Never split, scan, or store a string over `MaxConfigBytes`, never re-resolve per dependency, and never build a row field from the raw operand.
+ad66a5a374	not-a-ban	- `dependency_resolution_state` stays in the `resolved`/`partial`/`unresolved` vocabulary the reducer and docs depend on.
+33b71d0102	not-a-ban	The registry join reads `sbt_cross_version` and `sbt_binary_artifact` (`packageidentity.ManifestConsumptionKeys`): a row without an artifact joins nothing, so a change to when `sbt_binary_artifact` is
+53cd1bc3ff	ban	internal/parser
+e624a010ec	ban	internal/parser ; internal/parser/... !internal/parser !internal/parser/shared !self/...
+c2225bdcda	ban	internal/parser
+566dc91382	ban	internal/parser
+a8823248ee	not-a-ban	- Import cycles usually mean a child package reached back into the parent parser package instead of using this package.
+e403b990ab	ban	internal/parser
+2c5b2d2e75	ban	nonstd
+e3dc193221	ban	internal/parser
+00b81ffdbb	not-a-ban	The external black-box tests (`engine_swift_*_test.go`, `swift_*_test.go`, package `swift_test`) are the one documented exception: they import `internal/parser` to drive `parser.DefaultEngine().ParseP
+4658832ee7	ban	internal/parser
+77bf2dabe4	ban	nonstd !internal/parser/cfg
+a8230dfb2c	ban	internal/parser
+9d5aac1cbf	ban	internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver std:net/http internal/telemetry/... ext:go.opentelemetry.io/otel
+e2fbaec4ca	ban	internal/reducer
+06aecc164b	ban	from:internal/projector/decode from:internal/projector/failure internal/projector internal/projector/canonical internal/projector/runtime internal/projector/stage ; from:internal/projector/canonical internal/projector internal/projector/runtime internal/projector/stage
+78a483b0e3	ban	from:internal/projector/decode internal/projector/... !internal/projector/decode
+ebfda9842e	not-a-ban	- **Package identity stays source-local** — `canonical/package_registry.go` projects committed package, package-version, and package-dependency facts into package identity rows and package-native depe
+f36b29d51f	ban	from:@children,!internal/projector/intent internal/projector
+87512d4028	not-a-ban	The pre-extraction root test file was NOT single-family: alongside `buildProjection` dispatch assertions for `aws_cloud_runtime_drift`, it also carried the only dispatch coverage for the unrelated `aw
+9905cd8df5	ban	internal/projector
+617fa3e1e1	ban	internal/projector/runtime internal/projector
+7384badb01	not-a-ban	They may import the neutral `internal/projector/intent` contract instead.
+4ca07ad4a0	ban	any
+e7cf6c5e51	ban	internal/projector
+71087105e4	not-a-ban	This family triggers on fact presence alone; families that need one keep a local decode call against `sdk/go/factschema` rather than importing root's wrapper, and that split is a design decision rathe
+df47f921f5	ban	any
+da00479d35	not-a-ban	Do not describe these packages as independently extractable while they depend on repository-internal contracts.
+d79db6796b	ban	from:self/... internal/projector
+110e2caba8	ban	internal/projector
+f95dcb881a	ban	internal/projector
+4534e1c0e9	ban	internal/projector
+0c11f8b08c	ban	internal/projector
+0b334b0428	ban	internal/projector
+2b7fcfb18c	not-a-ban	- `iamCanPerformIdentityPolicySources` duplicates the reducer's `iamCanPerformPolicySourceInline` / `iamCanPerformPolicySourceAttachedManaged` constants on purpose so the projector does not import the
+811a79dd39	ban	internal/projector
+afca268993	ban	internal/collector/...
+cb0ee93632	not-a-ban	It is deliberately NOT `aws_resource_materialization:<scope>` — this domain has no canonical-nodes readiness dependency on another AWS builder's phase publication, unlike the AWS cloud-image and workl
+72545f9fea	not-a-ban	- **This family shared two test fixtures with 18 other root test files before the extraction.** `intentForDomain` (14 dependents) and `awsResourceEnvelope` (4 dependents) both lived in the pre-extract
+dda9307ba7	ban	internal/projector
+48023fb05e	ban	internal/projector
+ee513e0614	not-a-ban	This family triggers on fact presence alone and carries no typed-payload decode; families that need one keep a local decode call against `sdk/go/factschema` rather than importing root's wrapper, and t
+7fc1dcfb51	not-a-ban	- **Root dispatcher tests live outside this directory.** The `buildProjection` cases for this domain — GCP-only trigger, Azure-only trigger, AWS-only non-trigger, and no-cloud-facts non-trigger — stay
+80ceca1a48	ban	any
+d7e6036921	not-a-ban	Do not describe these packages as independently extractable while they depend on repository-internal contracts.
+d9744caced	ban	internal/projector
+a75f0fda2e	not-a-ban	- **Root dispatcher tests live outside this directory.** The `buildProjection` cases for this domain — K8sResource candidate, CrossplaneXRD candidate, and the unrelated-entity non-trigger case — staye
+5f97f9b118	ban	internal/projector/canonical internal/projector/runtime internal/projector/stage internal/projector/failure internal/projector
+7c78856ea8	ban	internal/projector/canonical internal/projector/runtime internal/projector/stage internal/projector/decode internal/projector
+cde9a46e5f	ban	any
+00451b36af	ban	from:self/... internal/projector
+2b08a6894c	not-a-ban	- Do not describe a leaf as independently extractable while it depends on repository-internal fact, intent, or reducer contracts.
+7ce35b43c1	ban	internal/projector
+9c0af75d67	not-a-ban	This package owns only the dependency-neutral lookup implementation and shared intent contract.
+f50360e897	ban	internal/projector
+f5adfa67c7	not-a-ban	Root's `decodeAWSResource` wrapper is not importable from here, and the payload-usage gate only discovers decodes under that glob.
+aac89ae76b	ban	internal/projector
+94eed294e2	ban	tests from:internal/projector/canonical from:internal/projector/decode self
+9ffb2155c6	not-a-ban	Do not let component-only SBOM evidence trigger (components, dependency edges, external references, and warnings enrich the reducer decision only once a document-scoped intent exists; the focused test
+460521c158	ban	internal/projector
+33b7eeadf0	ban	internal/projector/canonical internal/projector
+c051bb11f3	not-a-ban	This family triggers on fact presence alone; a family that needs one keeps its own local decode call against `sdk/go/factschema` rather than importing root's classified wrapper.
+060d75cda7	not-a-ban	- **Package registry reads stay anchored** — `registry.Handler` in `package/registry/handler.go` must require `limit` plus a route-specific anchor before graph reads: package lookups use `package_id`
+0916bd5599	not-a-ban	- **MATCHES_STATE disjunct's "at most one edge" invariant closed a real tenant-visibility leak, not just a theoretical one (#5623 P0 review follow-up)** — the MATCHES_STATE disjunct above assumes a `T
+a01025bb4c	not-a-ban	- **Change import dependency investigation** → keep normal import, package, direct Python file-cycle, and cross-module call prompts on `POST /api/v0/code/imports/investigate`.
+0f3ff9051a	depguard	query-no-graph-driver ext:github.com/neo4j/neo4j-go-driver
+7d3d3b2e24	not-a-ban	Entries are either preserved with headings demoted one level (`##` to `###`) from a single-file AGENTS.md, or split out of this file's own "Invariants this package enforces" section above: the normati
+db9de7e908	ban	from:self/... internal/query
+567c411c4d	ban	internal/query/admin/identity internal/query/admin/provider/config internal/query/admin/store
+1471e061c3	ban	internal/query
+999fe74669	ban	@parent internal/query/admin/identity internal/query/admin/provider/config internal/query/admin/store
+707cc4671f	ban	internal/query internal/query/admin/provider/config
+2a10e758b0	ban	internal/query
+81988ed90f	ban	from:@parent self
+f40973af26	ban	from:@parent self
+2a038ad21b	ban	internal/query
+ae56e3d349	ban	internal/query/querycontract
+0a00290087	ban	internal/query/querycontract
+2750f8e791	not-a-ban	`lookup.go` imports `go/internal/query/contract` blank.
+34384dd64a	ban	tests from:internal/query/contract/... from:internal/query/querycontract/... self
+4bb0f7be8e	ban	internal/query ; repo !internal/query/querycontract !internal/query/auth !internal/query/tracing !internal/searchbench !internal/searchdocs !internal/searchembed !internal/searchhybrid !internal/searchretrieval !internal/facts !internal/facts/code !internal/codeprovenance !internal/storage/postgres/db
+085d8822bd	not-a-ban	- Builder/shaper/validator surface called from staying code or tests: the `CallGraphMetrics*`, `Direct/Package/SourceModule/TargetModule/ FileImportCycle/CrossModuleCall*Import*Cypher`, `BuildFileImpo
+a454f0d41c	ban	internal/query
+e30bc31885	not-a-ban	- Capabilities are registered in `query/contract` (`capability_matrix_ext.go`), not here -- `capability/lookup.go` blank-imports that package and root imports `capability`, so it always links into pro
+ad3a70a38e	ban	tests internal/query internal/query/testutil/...
+5b12623409	ban	internal/query/language
+a0b975342a	ban	internal/query
+e52b987810	not-a-ban	- `package/registry` is imported for that one exported function only.
+454b4d68c2	ban	internal/query/codequery internal/query
+f2f188e90e	not-a-ban	- `codequery` owns `*CodeHandler`, its `Mount` route table, and the two pinned row readers (`deadCodeCandidateRows`, `deadCodeResultsWithGraphIncomingEdges`); this package MUST NOT re-declare those --
+d0d836e7a5	ban	tests internal/query/codequery internal/query
+866cb3ff8a	not-a-ban	- A staying `codequery` dependency enters only as a `Dependencies` func field with a comment naming the helper.
+f8d6efc2b3	not-a-ban	A consumer with no row proves nothing when its snapshot is missing, its watermark is truncated, or its `verdict_schema_epoch` is below the current `CodeReachabilityVerdictSchemaEpoch` (imported from t
+30b4a58cf0	not-a-ban	Every store or scan error in the three handlers goes through `Dependencies.WriteGraphReadError` before the 500 fallback, including the cross-repo consumer-evidence read and the investigation coverage
+8c6e2e15de	not-a-ban	- The four QP-CODE-IMPORT entry ids stay bound to their readers; keep counts, key bounds, and result limits on any rewrite.
+890747c181	ban	internal/query/codequery internal/query
+47e976759e	depguard	query-no-graph-driver ext:github.com/neo4j/neo4j-go-driver
+ac9875c449	ban	internal/query
+b01bcfeed5	ban	internal/query
+8fe898f284	not-a-ban	Preserve the shared-snapshot sequence through the guarded reader contract: it reserves and fences four connections, opens one read-only repeatable-read exporter, imports its snapshot before each worke
+2ff00873a2	ban	internal/query
+04d452aa1f	not-a-ban	Go never compiles a package's `_test.go` files into anything another package can import.
+3caab85583	ban	internal/query
+259d0c6915	not-a-ban	Do not re-fork either into a handler family; the per-family copies they replaced existed only because those families could not import root.
+d5c5460c73	not-a-ban	- One import spelling everywhere: `workitemdecode "…/query/decode/workitem"`.
+8f5e69aafc	ban	internal/query internal/query/incident/... internal/query/workitem internal/query/querycontract ; nonstd !internal/query/decode !ext:github.com/eshu-hq/eshu-sdk/factschema
+3320689e52	ban	internal/query
+ca5e047efb	ban	internal/query ext:github.com/neo4j/neo4j-go-driver ; transitive internal/reducer/workload/legacy/retire
+d6213ef299	ban	from:internal/query/querycontract from:internal/query/selector from:internal/query/repository from:internal/query/service from:internal/query/supply/chain self
+0acb3b8b87	ban	internal/query internal/query/entity
+61fbb24f3c	ban	from:internal/query/querycontract from:internal/query/querycontract/kubernetes from:internal/query/impact/deployment from:internal/query/repositoryartifacts from:internal/parser from:internal/ghactionsref self
+d1dffce092	ban	internal/query/... !internal/query/querycontract !self/...
+9a3b986fcd	not-a-ban	- Sibling importers spell the alias through this package (`evidence.EvidenceCitationHandle`); do not re-add a root-level `query.EvidenceCitationHandle` forwarding alias.
+64f47922a5	not-a-ban	Repointing another caller at the alias: swap only the `query.EvidenceCitationHandle` qualifier, keep the `query` import when the file uses other root symbols, and rerun that package's tests.
+f6eb617701	ban	internal/query
+4158394eec	not-a-ban	- `main_test.go`'s `TestMain` registering the three capabilities through `ChangedSinceSupport()`/`GenerationLifecycleSupport()`/ `ServiceChangedSinceSupport()` is NOT redundant with root's `init()` re
+00d9ac5d71	not-a-ban	The handler has no service-catalog correlation dependency; do not reintroduce one as a pre-read fence, and do not refuse a scoped caller over a dependency the route does not call.
+72d483100e	depguard	query-no-graph-driver ext:github.com/neo4j/neo4j-go-driver
+117245a37e	ban	internal/query
+fefe8fe373	ban	internal/query
+9b03ea4eb6	ban	internal/query ext:github.com/neo4j/neo4j-go-driver
+baf701d5ad	ban	from:internal/query/impact/deployment self ; from:internal/query/impact/ownership self
+42417e042e	ban	internal/query
+c938a667a1	ban	internal/query internal/query/impact ext:github.com/neo4j/neo4j-go-driver
+8b30d7472e	ban	internal/query internal/query/impact ext:github.com/neo4j/neo4j-go-driver
+a4d9a17bfb	ban	internal/query internal/query/impact ext:github.com/neo4j/neo4j-go-driver
+c2edbccdcf	ban	internal/query/incident/store
+e7dbcabc69	ban	internal/query internal/query/incident/store
+92e29df0d4	ban	internal/query internal/query/incident internal/query/incident/store ; repo !internal/query/querycontract
+128597c33b	ban	any
+9b9b90cac1	not-a-ban	Work-item decoding comes from the shared `internal/query/decode/workitem` leaf (#6623), imported as `workitemdecode`.
+4cdde3c920	not-a-ban	- Do not re-fork the shared work-item decode substrate (`internal/query/decode/workitem`, imported as `workitemdecode`): the `#6623` move deleted this package's verbatim fork.
+75a487fd31	ban	internal/query internal/query/incident
+231964d17b	ban	internal/query
+b953ef18b0	ban	internal/query
+c8fc4a5e7f	ban	internal/query
+6880816c38	not-a-ban	- `BuildCypherWithSemanticFilter` is exported at its declaration because the live-tagged NornicDB grant proofs in root (`language_query_grant_nornicdb_live_test.go` and its siblings, gated behind buil
+78fc732a84	not-a-ban	`Variable` stays out: a dependency-manifest Variable's content id is not its graph id.
+7054496fb7	not-a-ban	One exception moved rather than hoisted: `unscopedLanguageQueryGrant` (`typescript_declaration_family_test.go`) could not go to `testutil` because its return type names `codequery.LanguageQueryGrant`,
+4975e8d05a	ban	internal/query
+3288babb45	not-a-ban	Do not try to import `testutil.FakeGovernanceAuditAppender` here as a `GovernanceAuditAppender` double AND keep duplicating `fakeStore`/`fakeSessions` locally -- the `Append`-only appender fixture gen
+043edced8e	not-a-ban	- Runtime dependencies are the default; dev and test dependencies appear only with the `include_dev_dependencies` opt-in.
+c7d6171bc1	ban	internal/query
+b4df04d84a	ban	internal/query
+ff03cd8a48	ban	from:internal/query/openapi/paths/... from:internal/query/openapi/schema self
+837ecd032d	ban	internal/query/openapi
+a31dac4598	ban	repo
+5a3cc77dc2	not-a-ban	- None of these fragments import `openapi/schema`.
+24741b0edc	ban	internal/query/openapi internal/query/openapi/paths/... !self/...
+571094a3ef	not-a-ban	`openapi/spec.go` imports both this package and `dead` and concatenates all eleven identifiers (eight here plus three in `dead/`).
+9637f63fcc	ban	internal/query/openapi internal/query/openapi/paths/code/dead
+8a7aa395bb	ban	internal/query/openapi internal/query/openapi/paths/code
+0d8ab6009f	ban	internal/query/openapi internal/query
+df4c2a905d	not-a-ban	- `routes.go` and `deployment_config_influence.go` depend on this package's own `K8sResourceLimits`;
+6f28807ebf	not-a-ban	This leaf owns the repository, package-registry, and dependency OpenAPI fragments (#6060, lane C): `routes.go` (`Routes`), `branches.go` (`Branches`), `freshness.go` (`Freshness`), `stats_and_coverage
+ad7f293347	not-a-ban	- `routes.go` depends on `openapi/schema` for `schema.EvidenceBoundaries`.
+cdf624d62b	ban	internal/query/openapi internal/query
+fd21176b3f	not-a-ban	- Neither fragment imports `openapi/schema`.
+cc53a9cb68	ban	from:internal/query/openapi/paths/supply/chain internal/query/openapi
+ad94d4610b	ban	internal/query/openapi internal/query/openapi/paths/...
+7a5837cf9e	not-a-ban	Do not add a fragment here unless two or more of `openapi`'s packages that cannot import each other — the parent and a `paths/<leaf>`, or two or more different `paths/<leaf>` packages — genuinely need
+479309b20f	ban	internal/query/openapi internal/query/openapi/paths/...
+d0b955b417	ban	internal/query
+f149a676c8	not-a-ban	`PackageDependencyChain*` and `ResolvePackageDependencyChains` are the one deliberate exception -- `Package` there names the data (a dependency chain between packages), not this package, so it does no
+bf18b1f97d	ban	internal/query/codequery/...
+4a1e9f0ed5	not-a-ban	Go never compiles a package's `_test.go` files into anything another package can import.
+358ea760f2	not-a-ban	`cmd/api`/`cmd/mcp-server` are included because `Handler`'s compatibility alias is exactly the surface an accidental unexported-symbol dependency would break silently.
+4f68f32e37	ban	internal/query
+6cd66ab8be	not-a-ban	- `main_test.go`'s `TestMain` registering `Capability` through `Support()` is NOT redundant with the contract leaf's `init()` registration in `contract/capability_matrix.go`: this package's own test b
+c0ec8d7a10	ban	internal/query ext:github.com/neo4j/neo4j-go-driver internal/storage/postgres/... ext:github.com/jackc/pgx !internal/storage/postgres/db
+ce0ca251a6	ban	from:internal/query/auth self
+29768c0078	not-a-ban	- Add a shared wire or port type only when multiple query families need it without importing the root package.
+98d513e5b4	not-a-ban	The exported fields exist so root and family packages can construct one, which also means any importer can write `RepositoryAccessFilter{AllScopes: true}` and hand it to a handler.
+eba0524de7	ban	from:@parent self
+fc6b318ddd	not-a-ban	A local named `answer` in a file that imports this package shadows it; rename the local (see `buildPacketAnswer` in `query/investigation_packet_build.go`) rather than alias the import.
+84dd504195	ban	any !std:strings
+8ab6f42ce6	ban	from:@parent self
+f806dedc90	ban	@parent
+1e31a6ce87	ban	from:@parent self
+55b35f7158	ban	internal/query
+a442664798	ban	repo !internal/query/querycontract !internal/query/querycontract/answer !internal/query/querycontract/evidence ; from:internal/query/querycontract/answer from:internal/query/querycontract/evidence self
+af5bea2446	ban	internal/query/admin/provider/config
+53717053ea	ban	internal/query ext:github.com/neo4j/neo4j-go-driver internal/storage/postgres/... !internal/storage/postgres/db ; from:@parent self
+57307fb3b4	not-a-ban	- Callers that import both this leaf and the repository handler family spell this leaf `repositorycontract`.
+aa949160b5	ban	internal/query/... !self/...
+f480515429	ban	from:@parent self
+8c1f7a8004	ban	from:@parent self
+f034197b31	not-a-ban	- `query/visualization` and `codequery/visualization` are different packages with the same name, and both import this one as `contractviz` so their `contractviz.VisualizationPacket` never reads as a s
+95720c8c1c	ban	tests internal/query ; ext:github.com/neo4j/neo4j-go-driver
+8955731ede	ban	from:internal/query/repositoryartifacts from:internal/query/repository/readmodel self
+63b9f9b8e0	ban	internal/query/repository internal/query/repositoryartifacts internal/query
+82ff9b8475	not-a-ban	- Add a pure read-shaping helper only when both `repository` and a staying root caller need it without importing each other.
+3fe72bcbb7	ban	internal/query/repository internal/query/repository/readmodel internal/query
+acd31a046e	ban	internal/query
+b975430c1d	ban	tests internal/query
+7ce2bbfc76	none	bans importing any ranker as a category without naming the packages
+3cf45f33bb	ban	internal/query
+7715c82188	not-a-ban	`go test ./internal/query/secrets` never links root package query (this package cannot import it without an import cycle), so root's `contract_secrets_iam.go` init() never runs in this test binary; wi
+4257ba7d16	ban	internal/query
+6697a7c5a1	not-a-ban	- The capability is registered in `query/contract` (`capability_matrix.go`), not here — `capability/lookup.go` blank-imports that package and root imports `capability`, so it always links into product
+25bc3f00a6	not-a-ban	Put a new shared fixture there rather than copying it — Go never compiles a package's `_test.go` files into anything another package can import, so a copy is the only alternative and copies drift.
+71cf8bbc61	ban	from:internal/query/testutil/... self
+3eaee9b52e	ban	internal/query ; ext:github.com/neo4j/neo4j-go-driver
+c62588e453	ban	from:internal/query/impact from:internal/query/impact/deployment from:internal/query/repository from:internal/query/repositoryartifacts from:internal/query/service/evidence from:internal/query/supply/chain self
+6e5e268a21	ban	internal/query ext:github.com/neo4j/neo4j-go-driver internal/storage/postgres/... internal/query/service internal/query/repository !internal/storage/postgres/db ; from:internal/query/querycontract self
+37f773faa7	not-a-ban	- Add a pure extractor only when the service family and the repository narratives both need it without importing each other.
+bc3da4f14f	not-a-ban	- A third-party import added to `querycontract` instead of here re-exposes every handler family to that runtime; parsing runtimes belong in this leaf.
+1c88b4e10a	ban	repo !internal/facts !internal/storage/postgres/array !internal/storage/postgres/db
+d9bb6f7de1	not-a-ban	`TestEveryDeclarationComparisonPromotesStructuralAnswers` fails on any `audit.Undeclared(...)` selector call whose declaration is not `nil` or a literal written at the call; it does not see an aliased
+216470c593	ban	internal/query/querycontract
+01abc130d0	not-a-ban	To walk a `*sql.DB`-only store past a read that needs rows (the manifest dependency delta overlay), seed driver values with `recordingDBAnswering` and pin in a test that each seeded statement fires (`
+3f2ab9613e	not-a-ban	- `chain/` (package `chain`) is commonly imported under the alias `supplychain` for readability at call sites; that alias never licenses renaming identifiers back to a `SupplyChain*` stutter inside `c
+36b8a92cbe	ban	internal/query
+08bb3784f3	ban	internal/collector/securityalerts/alertruntime
+31d42be678	not-a-ban	- `SecurityAlertRepositoryScopeIDs` — the moved `alerts/store.go` and `alerts/aggregates.go` (direct import, #6642; no longer a root forward, since those files left root).

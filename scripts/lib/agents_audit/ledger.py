@@ -12,7 +12,7 @@ from . import graph as graphlib
 
 DIRECTORY = "specs/agents-invariant-audit"
 LEDGER = f"{DIRECTORY}/ledger.tsv"
-IMPORT_NOTES = (f"{DIRECTORY}/imports.tsv",)
+IMPORT_NOTES = tuple(f"{DIRECTORY}/imports-{part}.tsv" for part in (1, 2, 3))
 CLUSTER_NOTES = f"{DIRECTORY}/clusters.tsv"
 # The registry gate that runs the Go checks added by this audit. Clusters it
 # enforces also list their member files, which those checks read.
@@ -89,7 +89,7 @@ def import_rows(blocks: list[corpus.Block], notes: dict[str, tuple[str, str]], g
     """
     rows: list[Row] = []
     used: set[str] = set()
-    cache: dict[tuple[str, str, bool], classify.Pair] = {}
+    cache: dict[tuple[str, str, tuple[str, ...]], classify.Pair] = {}
     for block in blocks:
         if not corpus.is_import_block(block.text):
             continue
@@ -108,6 +108,9 @@ def import_rows(blocks: list[corpus.Block], notes: dict[str, tuple[str, str]], g
                     cache[pair_key] = classify.evaluate(*pair_key, graph, rules)
                 rows.append(Row(*head, *cache[pair_key], text))
             continue
+        if kind == "depguard":
+            rows.append(Row(*head, block.directory, *_cited_rule(key, value, graph, rules), text))
+            continue
         if kind == "not-a-ban":
             outcome = ("not-a-ban", value)
         elif kind == "none":
@@ -123,6 +126,21 @@ def import_rows(blocks: list[corpus.Block], notes: dict[str, tuple[str, str]], g
     if stale:
         raise ValueError(f"annotations name no import block: {' '.join(stale[:5])}")
     return rows
+
+
+def _cited_rule(key: str, value: str, graph: graphlib.Graph, rules: dict) -> tuple[str, ...]:
+    """Returns the row columns of a ban a depguard rule scopes by file.
+
+    Raises:
+        ValueError: the rule is unknown or does not deny the target.
+    """
+    name, _, target = value.partition(" ")
+    if name not in rules:
+        raise ValueError(f"{key}: unknown depguard rule {name!r}")
+    wanted = graph.import_path(target)
+    if not any(wanted.startswith(denied) for denied in rules[name]["deny"]):
+        raise ValueError(f"{key}: depguard rule {name} does not deny {target!r}")
+    return (target, "-", "-", f"depguard:{name}", "file-scoped ban; the rule lists the exempt files")
 
 
 def cluster_rows(blocks: list[corpus.Block], notes: dict[str, tuple[str, str]],

@@ -1,0 +1,465 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
+# Hand-authored input of scripts/audit-agents-invariants.py, part 1.
+# block-id<TAB>ban|depguard|not-a-ban|none<TAB>targets, rule and target, quoted
+# clause, or reason. Target grammar: scripts/lib/agents_audit/classify.py.
+81404a8d08	ban	repo !self/...
+457083fd85	none	conditional ban (only imports that widen the surface), so no package edge can be denied outright
+4685505b01	ban	nonstd !go/apilib/...
+d9b05295a7	not-a-ban	Adding a poll loop breaks the deployment bootstrap contract and prevents dependent services from starting.
+c21e1b2d5c	not-a-ban	- **`ESHU_NORNICDB_CANONICAL_GROUPED_WRITES` is a conformance-only toggle.** On NornicDB the bootstrap canonical writer commits per dependency phase in both states — whole-materialization atomic canon
+3401f0b46f	not-a-ban	- The `-mode` names (`report`, `generate`, `verify`, `docs`, `product-claims`, `budget-proof`, `remote-validation`) — CI and contributor workflows depend on them.
+1ae07ca56f	ban	from:internal/query/... internal/secretcrypto/...
+c92bc83812	not-a-ban	- The CI `dirgate` job must stay dedicated and depend on the trusted `pr-plan`.
+f349231434	not-a-ban	Why: the `graph` subcommand tree is fully wired in `graph.go` and the `graphCmd` var is defined there, while everything that is not flag reading, printing, or the exit-code contract belongs in a packa
+4e656abeda	ban	internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver std:net/http internal/telemetry/... ext:go.opentelemetry.io/otel
+7913e3fe27	ban	internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver std:net/http internal/telemetry/... ext:go.opentelemetry.io/otel
+223bcaaaab	not-a-ban	`diff.go` - the pure schema-comparison logic (no git dependency).
+9805d1cdf3	ban	internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver std:net/http internal/telemetry/... ext:go.opentelemetry.io/otel
+1be1ffb122	none	file-scoped rule (diff.go only); targets are judged per package and this package main does file IO elsewhere
+4d0ede5bcb	not-a-ban	- **The pure assertion core lives in `go/internal/goldengate`, not here.** The snapshot contract (`snapshot.go`), the `Finding`/`Report` accumulator (`report.go`), and every `Evaluate*` function (`eva
+f569b85994	ban	internal/collector/... internal/parser/...
+4d1062a893	ban	from:internal/ifa/graphdump ext:github.com/neo4j/neo4j-go-driver
+9911e2ee65	not-a-ban	Do not make JWT minting unconditional: the #4971 browser-auth suite depends on `access_token` staying byte-stable (`"mock-access-token"`) since it never reads that field.
+cdcd385e4d	ban	internal/storage/...
+f69070f47b	ban	internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/collector/... internal/telemetry/... ext:go.opentelemetry.io/otel
+5ca28df22c	none	bans a category (runtime dependencies) without naming any package or module
+ecf7db6e56	not-a-ban	Do not add derivation, parsing, or comparison logic here — it belongs in `go/internal/payloadusage` so `go/internal/reducer`'s drift-lock test (`TestPayloadUsageManifest`) can call the same logic with
+1d5c33193f	not-a-ban	Any new port or dependency must be wired here, not scattered through `main.go` or `config.go`.
+e1d2f6af56	not-a-ban	The live gate's RED/GREEN evidence and any future `SeedPlan` diffing depend on this.
+eacf0fad7d	not-a-ban	It sets the visibility map the way autovacuum does in production; without it an Index Only Scan (the entity search walk) read 32 to 512 buffers depending on how far autovacuum had got when the sweep s
+1a4155fae6	not-a-ban	`main.go` holds `buildReducerService` (config + dependency setup + the `reducer.DefaultHandlers` composition root + the returned `reducer.Service`).
+92ec6f22ce	ban	nonstd
+287b318a75	not-a-ban	`rename.go` (`-allow-internal-import-rename`) exempts one internal import substitution per file and nothing more.
+53f7e36894	not-a-ban	The manifest literal lives here: a grant-typed parent-side manifest would import-cycle (see `code.go`).
+5a1cecdb0d	ban	testonly internal/...
+7495d53221	ban	internal/parser/... internal/reducer/... internal/query/... internal/storage/...
+b771cf34c8	ban	internal/telemetry/... ext:go.opentelemetry.io/otel internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/storage/...
+aaa9f51d15	ban	internal/reducer/... internal/query/... internal/mcp/... internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver
+2d02ede8e2	not-a-ban	- Keep criteria stable because `query` response limitations and `answerquality` scorecard failures depend on them.
+65276c26be	not-a-ban	- `ComposeLifecycles` rollback semantics — the rollback-on-Start-failure guarantee is relied on by multi-server binaries to avoid resource leaks; changing the behavior requires evidence that no binary
+ad88b4c964	ban	std:database/sql std:net/http ext:github.com/neo4j/neo4j-go-driver ext:github.com/jackc/pgx
+a6d97b5ca8	none	bans a category of external library (full parsers) without an enumerable package set
+147934612e	ban	cmd/api cmd/mcp-server
+8e0dbcf240	ban	from:internal/query/... internal/ask/engine
+d8c42f3a26	ban	nonstd
+8e3ff64417	not-a-ban	Mind the import direction: this package may import `internal/reducer` — it already does, transitively, through `internal/storage/cypher` — so the equality lives here and the production constant is exp
+f01690e503	not-a-ban	Bailing on the first error loses coverage data the report consumers depend on.
+d8242fc3e6	ban	repo !self
+97b82591f0	not-a-ban	- Add a table-driven or shuffled-property test before changing this file; every reducer/query caller depends on this package never silently regressing back to two independently-drifting implementation
+53496d9ef5	not-a-ban	- Symptom: `AppVersion()` always returns `"dev"` in production images → cause: `-ldflags` path mismatch — the import path passed to `-X` must exactly match `github.com/eshu-hq/eshu/go/internal/buildin
+53ca391823	ban	internal/mcp/... internal/query/...
+cdc37d77cf	not-a-ban	Resolve globs against the TRACKED set, never a filesystem walk: a walk lets a build artifact satisfy a trigger CI can never fire on, and makes the verdict depend on the developer's tree.
+7e47f2d69e	none	bans glob libraries as a category without naming an import path
+9e54bd4d12	not-a-ban	Sourcing, and Python import (#9479), is followed transitively: golden-corpus-lock-cases.sh is the real case, sourced directly by scripts/test-verify-golden-corpus-gate.sh and itself sourcing two more
+944f3d301c	ban	std:os std:os/exec
+e9f86dfc85	not-a-ban	That file is `package main` and cannot be imported, so nothing but review keeps the two in step.
+e3ab7aeffe	ban	cmd/eshu
+4287428e6d	ban	cmd/eshu
+a97c1d8d6d	ban	cmd/eshu
+cd8996ff3a	ban	any !std:errors
+03a03defad	not-a-ban	- **A new `internal/cli` package needs to classify API errors** → import this package and call `apierr.StatusCode(err)`.
+c240c5d4b6	ban	cmd/eshu
+19c033a496	ban	cmd/eshu
+e0b9e11b2f	ban	cmd/eshu
+74e6f04d20	ban	ext:github.com/spf13/cobra
+df29858ce5	ban	cmd/eshu
+546b1ad9d5	not-a-ban	**What counts as an env read is decided by the callee's source, not by the name at the call site** — an earlier version of these docs claimed no other variable was read anywhere in the dependency clos
+c229efe505	not-a-ban	Before adding an import, check its closure with `go list -deps ./internal/cli/config` — a dependency that reaches `os.Getenv` by any spelling widens this surface and falsifies `doc.go` and `README.md`
+ff00b8d15e	ban	cmd/eshu
+19bad652a6	ban	cmd/eshu
+43a6ef772e	not-a-ban	- **Re-copying the criterion vocabulary.** `Criterion`, `CriterionName`, `CriterionStatus`, and their constants are imported from `go/internal/cli/firstrunbench`;
+55d9d29d9b	ban	cmd/eshu
+b8e89fc57e	ban	cmd/eshu
+d7880288bc	not-a-ban	`os.Stat` and `os.FileInfo` ARE allowed — `os` is a legitimate dependency for the `Deps` seam, and the guard bans the process-bound selectors specifically, which is what a `go list -deps` scan cannot
+8bf61e4e26	not-a-ban	A test that needs a missing binary must supply a `LookPath` that fails, never depend on the host it runs on.
+c98bf815c0	ban	cmd/eshu
+99907b7348	ban	cmd/eshu
+4d5e7f01b0	not-a-ban	The set these are pinned against is now `go/internal/cli/trace/value.go`, whose readers are unexported, so "deduplicating" by importing it does not work either.
+c4278cb166	ban	cmd/eshu
+93e4852be4	ban	cmd/eshu
+3083c97ce0	ban	cmd/eshu
+18957f687d	ban	cmd/eshu
+31dcda9d97	ban	cmd/eshu
+60175bb70a	ban	cmd/eshu
+c423545dd0	ban	cmd/eshu
+59e5dd2b07	ban	cmd/eshu
+e2ebe3f9d9	ban	cmd/eshu
+302ffaa884	not-a-ban	- **`ManagedBinaryIfPresent`'s `os.Stat` error stays unwrapped.** `ResolveGraphBinary` in `go/internal/cli/localsupervisor` depends on `os.IsNotExist(err)` matching the raw `*os.PathError`; wrapping i
+efbdf42381	ban	cmd/eshu
+fea0ce6a2c	ban	cmd/eshu
+9a4babb1ec	not-a-ban	`doc_lockstep_test.go` pins the structural claims (which structs carry `json` tags and under what wire names, which packages the non-test files import, the `assistant_fast_path_hook.v1` literal, the t
+9505be60ba	not-a-ban	`Glob`, `Abs`, `WalkDir`, and `EvalSymlinks` live in the same already-imported package and would clear the import check on their own — that is exactly why the call-level pin exists.
+dad1685629	ban	cmd/eshu
+c56fdfbf21	ban	cmd/eshu
+f6acd14125	ban	cmd/eshu
+8430a1a870	not-a-ban	One rule, imported, is the contract now.
+38f4c476e4	ban	cmd/eshu ext:github.com/spf13/cobra
+b21074478f	not-a-ban	First, wrapcheck reads the package differently depending on what is being called, and the rule people usually quote is not the one that applies here:
+1cc506108d	ban	cmd/eshu
+f3673e5221	ban	cmd/eshu
+1c8266f49f	ban	cmd/eshu
+530f0852d0	ban	cmd/eshu
+2f4d6dc351	ban	cmd/eshu
+f972d9dea1	ban	cmd/eshu
+c81103f48f	not-a-ban	- Symptom: `operator_digest_cmd.go`'s `runOperatorDigest` won't compile after a signature change here → this package's exported functions are the only contract the wrapper depends on; update the wrapp
+866d863285	ban	cmd/eshu
+14697b126c	ban	cmd/eshu
+3da496411c	ban	cmd/eshu
+5701d12ed2	ban	repo !self
+4002118417	not-a-ban	- **A new host-state dependency that a test must stub** → add a seam variable here following the same shape, and add it to the two seam tests.
+571dfebb90	ban	transitive ext:github.com/spf13/cobra
+d312d242ef	none	bans importing an exit-code contract, which names no package to deny
+de2ae89582	ban	cmd/eshu
+c42692be01	not-a-ban	`TestPackageStaysCobraAndEnvFree` in `doc_lockstep_test.go` pins the direct import set and the `os` / `fmt` selector sets as set equalities, so a new import or a new `os` call fails until the README s
+d64392f971	ban	cmd/eshu
+4813094d97	not-a-ban	A test that depends on symlink resolution succeeding will be flaky in a sandbox; write it against the cleaned-path branch instead.
+231ee919f9	ban	cmd/eshu
+2129d6c964	not-a-ban	`mergeEnvironment` left `go/cmd/eshu` for `go/internal/cli/procexec` (`MergeEnvironment`), which is an importable home, so this package calls it rather than copying it.
+d40197c0da	not-a-ban	Why: three call sites outside this package (`go/internal/cli/firstrun/index.go`, `go/internal/cli/firstrun/signals.go`, `go/cmd/eshu/hosted.go`) depend on that one function agreeing with `Execute`; a
+f2bf6ee22c	ban	cmd/eshu
+ef29b086c6	ban	cmd/eshu
+108435b2f9	ban	cmd/eshu
+324c19436a	ban	from:internal/query/... from:internal/serviceintel/... from:internal/reportbundle/... from:internal/answerquality/... self
+e6d0b96e29	ban	nonstd
+5cc12e3bf6	not-a-ban	- **Fail closed.** A clean `ready_zero_findings` answer requires the readiness envelope to prove advisory and package-registry evidence covering the observed dependencies is present and fresh.
+b260d705ea	ban	transitive ext:github.com/spf13/cobra
+efbc790c78	not-a-ban	A new process dependency goes in `RepoDeps`, wired by the wrapper, not read here.
+9484f7491b	not-a-ban	Perf claims in #4121 depend on this.
+8b6f781189	ban	internal/reducer/... internal/storage/... internal/query/...
+2bba94b2e3	not-a-ban	Local watch mode depends on this to avoid publishing newer generations for ignored logs, build output, or editor scratch files.
+19fac360b1	ban	internal/projector/... internal/reducer/... internal/query/... internal/storage/cypher/...
+8a343da9ca	not-a-ban	Nothing between those two commits, or since, adds a file to this directory or a new importer of this package, which is why none of the figures move — re-derive with the commands below if you need them
+1cab8bfcb4	not-a-ban	- **Row 5 and the composition** move whenever a new **file** imports this package — not a new package.
+ae63f17414	not-a-ban	| Measure | Value | How | | --- | ---: | --- | | Non-test `.go` files | 154 | `ls go/internal/collector/awscloud/*.go \| rg -v '_test\.go$' \| wc -l` | | `constants_<service>.go` files | 133 | `ls go/
+d53a6d0ade	not-a-ban	That 954 is not 954 external dependents, and the difference decides the restructure risk: **948 (99.4%) are inside this package's own subtree**, 6 are outside it, and of those only **two are non-test*
+9788a8de6c	not-a-ban	A service-aligned move therefore is not a uniform rewrite: same-service references become local, cross-service ones still need an import.
+3a6f919eac	not-a-ban	Count imports, not symbol references.
+1289820670	not-a-ban	RDS dependency edges are reported metadata only.
+3c44274459	not-a-ban	DynamoDB table metadata and KMS dependency edges are reported metadata only.
+918154b138	not-a-ban	CloudWatch Logs log group metadata and KMS dependency edges are reported metadata only.
+19f93e735e	not-a-ban	Secret metadata, tags, KMS key dependencies, and rotation Lambda dependencies are reported metadata only.
+e6255cd090	not-a-ban	Parameter metadata, tags, safe policy type/status metadata, and KMS key dependencies are reported metadata only.
+1aa36239f0	none	file-scoped rule (fixture_source.go only); the awsruntime package imports the AWS SDK elsewhere
+4bf01d3806	not-a-ban	Append one underscore-import line to `awsruntime/bindings/bindings.go`.
+02bb6ced91	not-a-ban	The supported-service guard is DERIVED: the guard tests in `awsruntime/registry_supported_services_test.go` and `awsruntime/bindings/bindings_test.go` enumerate the `services/<svc>/runtimebind/` direc
+72900498e7	ban	repo !internal/collector/awscloud/service/...
+3cbefefab2	ban	repo !internal/collector/awscloud/service/...
+0b31ff20b3	not-a-ban	- Add a new scanner: append one blank import line.
+5549a55471	not-a-ban	- Remove a scanner: delete the matching blank import line.
+d650c35387	not-a-ban	- Do not change the package name; the command imports it by its canonical path.
+a0f968bac0	ban	@parent2
+94fca98b4f	not-a-ban	- Keep the `Diff` "dir present but not imported" negative test in `guardset_test.go`.
+f8eb8c6198	not-a-ban	The guard derives the set automatically from the new `services/<service>/runtimebind/` directory and the one blank import appended to `bindings.go`.
+b198c9f033	ban	from:repo self
+4420ccd9dc	ban	@parent internal/collector/awscloud/service/... ext:github.com/aws/aws-sdk-go-v2 internal/collector/awscloud/awsruntime/...
+f8d3ecfa27	ban	from:internal/storage/postgres/... internal/collector/awscloud/service/...
+02e7a538b5	ban	ext:golang.org/x/tools/go/packages
+8e8a3cbc44	ban	internal/collector/awscloud/awsruntime
+f6ca687fa2	ban	ext:golang.org/x/tools/go/packages
+034a5ae338	ban	internal/collector/awscloud/service/... internal/collector/awscloud/awsruntime/... ext:github.com/aws/aws-sdk-go-v2/config ext:github.com/aws/aws-sdk-go-v2/credentials ext:github.com/aws/aws-sdk-go-v2/service/sts
+b1292fc50a	ban	ext:github.com/aws/aws-sdk-go-v2
+c6ae858858	ban	internal/collector/awscloud/service/... !@parent/...
+6c3cb1ce2c	ban	ext:github.com/aws/aws-sdk-go-v2
+a443fa600f	ban	ext:github.com/aws/aws-sdk-go-v2
+b6b5e474f9	ban	ext:github.com/aws/aws-sdk-go-v2
+bfa40cefb3	ban	ext:github.com/aws/aws-sdk-go-v2
+92d8208ed9	not-a-ban	Update it only when the scanner's construction dependencies change (for example a new required `ScannerDeps` field).
+01f477ed61	ban	ext:github.com/aws/aws-sdk-go-v2
+c45d66ba8f	ban	from:self/... ext:github.com/aws/aws-sdk-go-v2/service/appconfigdata
+24fbdd2e48	ban	transitive ext:github.com/aws/aws-sdk-go-v2/service/appconfigdata
+b0ba5ebf75	ban	ext:github.com/aws/aws-sdk-go-v2/service/appconfigdata
+67ee655208	ban	ext:github.com/aws/aws-sdk-go-v2/service/appconfigdata
+d5c0c8cb7e	ban	ext:github.com/aws/aws-sdk-go-v2
+7b8416e083	ban	ext:github.com/aws/aws-sdk-go-v2
+51ff0a6ef9	ban	ext:github.com/aws/aws-sdk-go-v2
+d971053f9f	ban	ext:github.com/aws/aws-sdk-go-v2
+01e132b5c1	ban	ext:github.com/aws/aws-sdk-go-v2
+a88837dc23	ban	ext:github.com/aws/aws-sdk-go-v2
+46a2965161	ban	ext:github.com/aws/aws-sdk-go-v2
+941a13b8fb	ban	ext:github.com/aws/aws-sdk-go-v2
+244923492d	ban	ext:github.com/aws/aws-sdk-go-v2
+af3f5fa382	ban	ext:github.com/aws/aws-sdk-go-v2
+1539a1e17b	ban	from:self/... ext:github.com/aws/aws-sdk-go-v2/service/bedrockruntime ext:github.com/aws/aws-sdk-go-v2/service/bedrockagentruntime
+39861b8a4f	ban	ext:github.com/aws/aws-sdk-go-v2/service/bedrockruntime ext:github.com/aws/aws-sdk-go-v2/service/bedrockagentruntime
+48fa575d9e	ban	ext:github.com/aws/aws-sdk-go-v2/service/bedrockruntime ext:github.com/aws/aws-sdk-go-v2/service/bedrockagentruntime
+2d9c47bc97	ban	ext:github.com/aws/aws-sdk-go-v2/service/bedrockruntime ext:github.com/aws/aws-sdk-go-v2/service/bedrockagentruntime
+e99440fb66	not-a-ban	Bedrock takes no optional dependency (no redaction key, no checkpoint store).
+6da6599d7d	ban	ext:github.com/aws/aws-sdk-go-v2
+ac77bbda28	ban	ext:github.com/aws/aws-sdk-go-v2
+5b8a59ae55	ban	ext:github.com/aws/aws-sdk-go-v2
+41ecd99f1c	ban	ext:github.com/aws/aws-sdk-go-v2
+c70565a214	ban	ext:github.com/aws/aws-sdk-go-v2
+c2b83128ce	ban	ext:github.com/aws/aws-sdk-go-v2
+9cb18417d0	ban	from:internal/collector/awscloud/awsruntime internal/collector/awscloud/service/...
+725176d9b5	not-a-ban	- Update `awsruntime/bindings/bindings.go` with one alphabetical blank import line.
+46232ae45d	ban	ext:github.com/aws/aws-sdk-go-v2
+54bc1e795a	ban	ext:github.com/aws/aws-sdk-go-v2
+5d335c04a1	ban	ext:github.com/aws/aws-sdk-go-v2
+4650c5c9fd	ban	ext:github.com/aws/aws-sdk-go-v2
+24fa0a0c86	not-a-ban	- The matching blank import in `internal/collector/awscloud/awsruntime/bindings/bindings.go` must stay in alphabetical order; the derived supported-service guard in `cmd/collector-aws-cloud` fails if
+244bb5a9c7	ban	ext:github.com/aws/aws-sdk-go-v2
+b35f3a821f	ban	ext:github.com/aws/aws-sdk-go-v2
+61505e3d88	ban	ext:github.com/aws/aws-sdk-go-v2
+c5ba722ce0	ban	ext:github.com/aws/aws-sdk-go-v2
+3a6b295250	ban	ext:github.com/aws/aws-sdk-go-v2
+f6c3f48be8	not-a-ban	- The single blank-import line for this package in `awsruntime/bindings/bindings.go` is append-only and alphabetical.
+26bcea6fb4	ban	ext:github.com/aws/aws-sdk-go-v2
+dca20d9787	ban	ext:github.com/aws/aws-sdk-go-v2
+e97c3ed350	ban	ext:github.com/aws/aws-sdk-go-v2
+c8c7d6cef0	ban	ext:github.com/aws/aws-sdk-go-v2
+6a6237e77a	ban	ext:github.com/aws/aws-sdk-go-v2
+a6a2dba385	ban	ext:github.com/aws/aws-sdk-go-v2
+770ee983cb	ban	from:@parent ext:github.com/aws/aws-sdk-go-v2
+5c7454a82d	ban	ext:github.com/aws/aws-sdk-go-v2
+f352557921	ban	ext:github.com/aws/aws-sdk-go-v2
+5611570112	not-a-ban	Direct Connect drops the BGP auth key and MACsec key material by exclusion, so it has no redaction dependency.
+ef060950b9	ban	ext:github.com/aws/aws-sdk-go-v2
+72bfda47f8	ban	ext:github.com/aws/aws-sdk-go-v2
+9d12ee5087	ban	ext:github.com/aws/aws-sdk-go-v2
+1e3f864682	not-a-ban	DocumentDB has no optional dependency: do not validate `RedactionKey` and do not wire `Checkpoints`.
+574bc70e6b	ban	ext:github.com/aws/aws-sdk-go-v2
+dae123196c	ban	ext:github.com/aws/aws-sdk-go-v2
+f14088afc0	ban	ext:github.com/aws/aws-sdk-go-v2
+569f561a5e	ban	ext:github.com/aws/aws-sdk-go-v2
+626c420247	ban	ext:github.com/aws/aws-sdk-go-v2
+34a50e0278	ban	ext:github.com/aws/aws-sdk-go-v2
+2ef9129ea8	ban	ext:github.com/aws/aws-sdk-go-v2
+39a4069904	ban	ext:github.com/aws/aws-sdk-go-v2
+85209dbecf	ban	ext:github.com/aws/aws-sdk-go-v2
+4c55ea5e8b	ban	ext:github.com/aws/aws-sdk-go-v2
+d4c53e9c0a	ban	ext:github.com/aws/aws-sdk-go-v2
+16511bd2b7	ban	ext:github.com/aws/aws-sdk-go-v2
+444b38afe1	ban	ext:github.com/aws/aws-sdk-go-v2
+2444dbaffb	ban	ext:github.com/aws/aws-sdk-go-v2
+d948b13c3b	not-a-ban	- Add a new relationship only when Firewall Manager reports both sides directly and neither side depends on the policy rule payload.
+2b91032d78	ban	ext:github.com/aws/aws-sdk-go-v2
+4d3e332096	not-a-ban	Do not add a `RedactionKey` guard unless the scanner gains a redaction dependency.
+4b7f7f0ced	ban	ext:github.com/aws/aws-sdk-go-v2
+c3e3324b8a	ban	ext:github.com/aws/aws-sdk-go-v2
+0b3bd6ea96	ban	ext:github.com/aws/aws-sdk-go-v2
+96ac216a84	ban	ext:github.com/aws/aws-sdk-go-v2
+2ab3b9464b	ban	ext:github.com/aws/aws-sdk-go-v2
+0a5fdd99eb	ban	ext:github.com/aws/aws-sdk-go-v2
+0c68b6bbb5	ban	ext:github.com/aws/aws-sdk-go-v2
+95c3c8df27	ban	ext:github.com/aws/aws-sdk-go-v2
+862a8f4ee1	ban	ext:github.com/aws/aws-sdk-go-v2
+bb863c8891	ban	ext:github.com/aws/aws-sdk-go-v2
+cb8a47116d	ban	ext:github.com/aws/aws-sdk-go-v2
+f65588c826	ban	ext:github.com/aws/aws-sdk-go-v2
+6c09a80233	ban	ext:github.com/aws/aws-sdk-go-v2
+89a550404e	ban	ext:github.com/aws/aws-sdk-go-v2
+4a141bb717	ban	ext:github.com/aws/aws-sdk-go-v2
+cdddbb1a36	ban	ext:github.com/aws/aws-sdk-go-v2
+b520c49c68	ban	ext:github.com/aws/aws-sdk-go-v2
+692f7b7e42	ban	ext:github.com/aws/aws-sdk-go-v2
+86a4a10add	ban	ext:github.com/aws/aws-sdk-go-v2
+b911cc09ce	not-a-ban	- Persist only safe environment identity, placement, and dependency metadata.
+1f243dfb18	ban	ext:github.com/aws/aws-sdk-go-v2
+79c650eb72	not-a-ban	Never call any Neptune Analytics graph data-plane API (ExecuteQuery, CancelQuery, GetQuery, ListQueries), graph mutation, or import/export task API.
+13520fe5d7	not-a-ban	- Do not add Neptune mutation APIs, snapshot-write APIs, parameter-value reads, Neptune Analytics graph data-plane calls, import/export task calls, or Eshu graph writes.
+63fecf8e00	not-a-ban	Neptune has no optional dependency: do not validate `RedactionKey` and do not wire `Checkpoints`.
+e646ccac6a	ban	ext:github.com/aws/aws-sdk-go-v2
+390547bc19	ban	ext:github.com/aws/aws-sdk-go-v2
+350929ad3a	ban	ext:github.com/aws/aws-sdk-go-v2
+df975c3bca	ban	ext:github.com/aws/aws-sdk-go-v2
+8bc023e608	ban	ext:github.com/aws/aws-sdk-go-v2
+4315e3b30f	ban	ext:github.com/aws/aws-sdk-go-v2
+6408f7b93f	ban	ext:github.com/aws/aws-sdk-go-v2
+f299a8a96a	not-a-ban	- Never read or persist endpoint records, endpoint addresses, phone numbers, the email from-address, message or template content, segment targeting dimensions or segment-group criteria, the import S3
+c2893fb5ee	not-a-ban	- Do not persist the email from-address, the import S3 URL, the import external id, or segment targeting criteria values.
+9926fd100e	not-a-ban	- Never copy the segment import S3 URL, external id, or role ARN; keep only the import presence flag, format, and aggregate size.
+f8b1b9ac9c	ban	ext:github.com/aws/aws-sdk-go-v2
+f80e160ddb	ban	ext:github.com/aws/aws-sdk-go-v2
+bfea6fe89a	ban	ext:github.com/aws/aws-sdk-go-v2
+bc9fe0a6ba	ban	ext:github.com/aws/aws-sdk-go-v2
+ec431c2d12	ban	ext:github.com/aws/aws-sdk-go-v2
+a30be9279b	ban	ext:github.com/aws/aws-sdk-go-v2
+96c13190dd	ban	ext:github.com/aws/aws-sdk-go-v2
+7a003c3818	not-a-ban	Never call a mutation, resource-import, or assessment-start API.
+579698253c	not-a-ban	The exclusion test fails the build if any method matches a mutation, import, assessment-start, or assessment-result/drift/recommendation name; do not loosen it.
+bd242c8e12	not-a-ban	- Do not read assessment results, drift detail, recommendations, or resolution payloads, and do not call any mutation, import, or assessment-start API.
+d877f556fe	ban	ext:github.com/aws/aws-sdk-go-v2
+2a8ee65852	ban	ext:github.com/aws/aws-sdk-go-v2
+edf30916d8	not-a-ban	Never call `GetCrl`, `GetSubject`, `ListSubjects`, or any `Create*`, `Update*`, `Delete*`, `Import*`, `Enable*`, or `Disable*` mutation API.
+c776a30542	ban	ext:github.com/aws/aws-sdk-go-v2
+310ff0be84	ban	from:self/... ext:github.com/aws/aws-sdk-go-v2/service/route53recoverycluster
+10ea2bf93a	ban	transitive ext:github.com/aws/aws-sdk-go-v2/service/route53recoverycluster
+ee96dd0468	ban	ext:github.com/aws/aws-sdk-go-v2/service/route53recoverycluster
+10b62c7479	ban	ext:github.com/aws/aws-sdk-go-v2/service/route53recoverycluster
+b8cb0f3224	ban	ext:github.com/aws/aws-sdk-go-v2
+b300678589	ban	ext:github.com/aws/aws-sdk-go-v2
+6062bc67cc	ban	ext:github.com/aws/aws-sdk-go-v2
+deb2da0ed0	ban	ext:github.com/aws/aws-sdk-go-v2/service/sagemakerruntime
+ea5426df15	ban	ext:github.com/aws/aws-sdk-go-v2/service/sagemakerruntime
+334126d244	not-a-ban	SageMaker takes no optional dependency (no redaction key, no checkpoint store).
+77818a792d	ban	ext:github.com/aws/aws-sdk-go-v2
+8aba78a495	ban	ext:github.com/aws/aws-sdk-go-v2
+8c2ceef92a	not-a-ban	- Add new relationship evidence only when Security Hub reports both sides directly and neither side depends on finding-body details.
+1604f03ff4	ban	ext:github.com/aws/aws-sdk-go-v2
+1009c667d8	ban	ext:github.com/aws/aws-sdk-go-v2
+fef093113b	ban	ext:github.com/aws/aws-sdk-go-v2
+5901463752	not-a-ban	- Keep the matching blank import in `internal/collector/awscloud/awsruntime/bindings/bindings.go` alphabetically sorted.
+10cd5d29f8	ban	ext:github.com/aws/aws-sdk-go-v2
+2f3fe17133	not-a-ban	- Do not emit S3, KMS, or Lambda edges from a signing profile: profiles do not report those dependencies.
+40ef4cfcc8	ban	ext:github.com/aws/aws-sdk-go-v2
+a8d4f0d39a	ban	ext:github.com/aws/aws-sdk-go-v2
+f98b51c9fd	ban	ext:github.com/aws/aws-sdk-go-v2
+61e9aa3901	ban	ext:github.com/aws/aws-sdk-go-v2
+77536e4911	not-a-ban	The one blank import there is the only shared-file change a new scanner makes.
+0292c81ef1	not-a-ban	This package changes only if the scanner constructor signature or its required dependencies change.
+7091dcadd8	ban	from:internal/collector/awscloud/awsruntime internal/collector/awscloud/service/...
+b425ddd920	ban	ext:github.com/aws/aws-sdk-go-v2
+a3dfe63ef0	ban	ext:github.com/aws/aws-sdk-go-v2
+83b85e1a94	ban	ext:github.com/aws/aws-sdk-go-v2
+f01774cd1f	ban	ext:github.com/aws/aws-sdk-go-v2
+ff0914f87e	ban	from:self/... ext:github.com/aws/aws-sdk-go-v2/service/timestreamquery
+82fa6514bd	ban	transitive ext:github.com/aws/aws-sdk-go-v2/service/timestreamquery
+1e65d87da1	ban	ext:github.com/aws/aws-sdk-go-v2/service/timestreamquery
+056d42564f	ban	ext:github.com/aws/aws-sdk-go-v2/service/timestreamquery
+c333ee8964	ban	ext:github.com/aws/aws-sdk-go-v2
+32a388a2d2	not-a-ban	- Never create, update, delete, start, or stop a server or user, and never wire any `Create*`, `Update*`, `Delete*`, `Start*`, `Stop*`, `Import*`, `Test*`, or other mutation/key-material API.
+e955d5e9b1	not-a-ban	- Do not put events, mutate servers, mutate users, import or read host keys, import or read SSH public keys, or call any Transfer mutation or key-material API.
+c9235df1d1	not-a-ban	- Do not add any `Create*`, `Update*`, `Delete*`, `Start*`, `Stop*`, `Import*`, `Test*`, or other mutation/key-material method to the `apiClient` interface.
+6554c6ad3a	ban	ext:github.com/aws/aws-sdk-go-v2
+0136a59758	ban	ext:github.com/aws/aws-sdk-go-v2
+1d4693339a	ban	ext:github.com/aws/aws-sdk-go-v2
+752709a4c2	ban	ext:github.com/aws/aws-sdk-go-v2
+165d807a30	ban	ext:github.com/aws/aws-sdk-go-v2
+c7647dd098	ban	ext:github.com/aws/aws-sdk-go-v2
+3bc203fc01	not-a-ban	The scanner imports only the WAFv2 SDK.
+817f40e705	ban	ext:github.com/aws/aws-sdk-go-v2
+110d019f45	not-a-ban	- Update `awsruntime/bindings/bindings.go` with one alphabetical blank import line only.
+6598dcdec9	ban	internal/reducer/... internal/query/...
+1fe344a66d	not-a-ban	Adding either to the key would make a re-poll of the same status mint a NEW fact instead of upserting, defeating the "pending -> in_progress -> success are three durable facts" contract the reducer's
+a606f22895	ban	nonstd
+389f51d85d	ban	from:internal/storage/postgres/... internal/collector/cicdrun/ghactionsruntime
+4afc08b57b	ban	from:self/... internal/collector/... !self/...
+4d119cb5fc	not-a-ban	Move or add a cloud provider leaf only with a production-and-test import edge census.
+55dc75e958	ban	from:self/...,!internal/collector/conformance/parity internal/collector
+8516d94a28	ban	std:database/sql std:net/http ext:github.com/jackc/pgx internal/storage/...
+48edfa94c4	ban	std:database/sql std:net/http ext:github.com/jackc/pgx internal/storage/...
+30a9c9360e	not-a-ban	- Do not change the `// Code generated by` header format — downstream tooling may depend on it.
+adcf344238	ban	from:self/... internal/collector
+5bab65e983	not-a-ban	Non-WAV codecs stay unsupported until a codec or container dependency review lands.
+4585c36f76	ban	nonstd !repo
+d6598ba5b5	not-a-ban	WebP is admitted by the bounded RIFF header parser in `picture` (no decoder dependency, #9780).
+366e5077b7	not-a-ban	It depends on `EngineResult.Regions` being in reading order, and `Extract` must not sort them.
+bb2c126dec	not-a-ban	Any second importer is a new cutover decision, not an extension of this carve-out.
+a55485a6bf	ban	nonstd
+2584368c7b	ban	@parent @children
+055c9ee0ce	not-a-ban	- When a new extractor group moves out of the `gcpcloud` root, point its files at this leaf and add the group package to the collector binary's imports for init side effects.
+7d80e96e39	ban	@parent2
+b1df9ab8ed	none	bans importing parent test helpers, which Go cannot import, so there is no package edge to deny
+ab3c192fe3	ban	@parent2
+179035c6b6	none	file-scoped (source.go only); the package may import the SDK elsewhere
+28ac3e3390	ban	internal/collector/repo/git
+b5f7885405	ban	internal/collector/repo/git
+741d0d5326	ban	ext:github.com/hashicorp/hcl/v2/hclsyntax
+62ae0466b3	ban	ext:k8s.io/client-go
+227d4d44d0	not-a-ban	- The generation id must depend only on `cluster_id` and observation time, never on partial state, so all facts in a snapshot share one generation id.
+975f634ae1	ban	from:repo,!self ext:k8s.io/client-go ext:k8s.io/api
+e2a46426e6	not-a-ban	- The `tempo` leaf retains its existing collector-root dependency; do not treat this subtree as independently extractable.
+0c29865433	not-a-ban	Move or add an observability leaf only with a production-and-test import edge census.
+2b00f241c5	ban	from:self/... internal/collector/... !self/...
+8c65a81103	not-a-ban	Move or add a preflight leaf only with a production-and-test import edge census.
+945ebaf3d1	not-a-ban	Full importers still need parser tests, fact readback proof, ACL handling, telemetry, and security review.
+56a9cdc820	not-a-ban	Full transcription still needs parser tests, fact readback proof, telemetry, ACL handling, dependency review, and security review.
+76714a1a6d	not-a-ban	- Add codec/container decoding only after dependency review.
+8cf8c16071	not-a-ban	Full image OCR still needs parser tests, fact readback proof, telemetry, ACL handling, dependency review, and security review.
+f7e91b3197	not-a-ban	- Add WebP support through the bounded RIFF header parser in `preflight.go` (mirrors `document/ocr/tesseract/input.go`); no decoder dependency.
+9742f4f307	not-a-ban	Move or add a repo leaf only with a production-and-test import edge census.
+d483175557	ban	internal/reducer/... internal/query/...
+440b2a3991	not-a-ban	Downstream last-match-wins resolution depends on this ordinal being stable and gap-free; do not change it to a raw line number.
+6988af0a36	ban	@parent @siblings
+bc5ca47bfd	not-a-ban	The three-way production import cycle between them is measured, not assumed.
+a2c7baf050	not-a-ban	In dependency mode `ESHU_BOOTSTRAP_PACKAGE_NAME` sets the name, so the path basename differs; names are not unique across a run and can end in a colon the alias normalizer cannot match, so name-keyed
+1dd397d0d5	not-a-ban	A parser file whose discovered size is over `shared.SourceReadCap` (64 MiB) is removed by `splitOversizeParserFiles` after `partitionNativeSnapshotFiles`, in both full and delta mode, before the impor
+2ff6e38ea0	ban	internal/collector/repo/git
+f49ec394fd	ban	internal/collector/repo/git
+369ecea3b2	not-a-ban	`go/internal/collector/repo/git/AGENTS.md` — the `git -> leaf` import direction
+df5350fecf	ban	internal/collector/repo/git
+0b28ad7fa3	ban	repo
+18b0cbf0e0	ban	repo
+75f72ce734	ban	internal/collector/repo/git internal/collector/repo/git/deadline
+0748548233	ban	@parent
+f6b9453f9b	ban	internal/collector/repo/git
+7de4bb8330	not-a-ban	`go/internal/collector/repo/git/AGENTS.md` — the `git -> leaf -> model` import direction
+227569feed	ban	internal/collector/repo/git internal/collector/repo/git/rest
+3884775724	ban	internal/reducer/... internal/query/...
+50ca3ced93	not-a-ban	- The no-Eshu-internal-dependency rule for this SDK package.
+418adf2403	ban	internal/reducer/... internal/query/...
+5875a989b0	ban	internal/reducer/... internal/query/...
+a0200432b8	not-a-ban	`redactsAnchor` depends on the bare one: the correlation-anchor guarantee is deliberately NOT part of the exemption.
+4d247ccf8b	not-a-ban	- **Dependency identity gate is narrow, not `config_kind` alone** — `CanonicalEntityIDWithMetadata` only routes to the section-keyed `CanonicalDependencyEntityID` when entityType is `"variable"` AND `
+785fc1a987	ban	std:database/sql ext:github.com/jackc/pgx internal/storage/...
+c58d882f8b	not-a-ban	A migration relies on the Postgres reap in `internal/storage/postgres/content_writer_reap.go` to evict stale ids on next re-ingest — see that file's doc comment for the completeness invariant reaping
+15051a98a3	not-a-ban	- **Widen the `CanonicalEntityIDWithMetadata` dependency gate or add a `dependencyIdentityDiscriminator` case** → do not add a `package_manager` value, relax the `lockfile`/`section` conditions, or ad
+6ae6e2dfd7	not-a-ban	- Symptom: an in-scope manifest dependency's entity ID changes on every sync even though the dependency did not move → likely cause: the metadata map reaching `CanonicalEntityIDWithMetadata` is missin
+4e55fe69a7	not-a-ban	- Symptom: two distinct nested lockfile dependency versions (e.g.
+57ac27eda4	ban	internal/query/... internal/storage/... internal/telemetry std:database/sql
+4840a18670	not-a-ban	Keep the list sentinel (`ListLimit+1`, clip, `ListTruncated`) and the candidate counts in `ReadStats`; the query package's disclosure depends on them.
+592fd34ad2	ban	std:database/sql ext:github.com/jackc/pgx internal/storage/...
+9777143d0f	not-a-ban	- **Dependency identity gate is narrow** — `Materialize` mints entity ids via `content.CanonicalEntityIDWithMetadata`, which only routes an in-scope manifest dependency `Variable` (npm, composer, carg
+d5b900868c	not-a-ban	- **Widen the dependency identity gate** → do not add a `package_manager` value, relax the `lockfile`/`section` conditions, or add/change a `dependencyIdentityDiscriminator` case, without proving the
+bddf433d77	not-a-ban	- Symptom: an in-scope manifest dependency's entity id churns across syncs even though the dependency did not move → likely cause: `Metadata` on the `Entity` passed to `Materialize` is missing `sectio
+f0fd5006cd	not-a-ban	- `materialize_dependency_identity_test.go` — section-keyed dependency identity: reorder-no-churn and cross-section distinctness (#5357)
+ebe0d015c8	not-a-ban	The child keeps its own copy of the tiny `firstNonBlank` helper rather than importing `schedule.FirstNonBlank`, which #6781 lifted out of root and which now serves the extracted `registry/package` and
+e5211761d7	not-a-ban	The package is not named `awsfreshness` because that name is already the repo-wide import alias for `internal/coordinator/aws/freshness` (the host-owned trigger and service-kind vocabulary, Refs #9296
+a5349ac1be	ban	from:internal/coordinator/component/activation internal/coordinator
+bdc756776c	ban	from:internal/coordinator/schedule internal/coordinator/vulnerability internal/coordinator/registry/package
+78c18dff50	ban	from:@children self
+a8c5ced5b1	not-a-ban	`semantic` declares its own `GovernanceAuditAppender`, and `semantic.NewProviderWorkerMetrics` takes the instrument prefix as an argument rather than importing `coordinator` for `MetricPrefix`.
+d3531c8166	not-a-ban	- **Shared plan-key validation stays dependency-neutral** — schedulers and extension egress parsing call `contract.ValidateSafePlanKey` directly.
+54f8e619c8	ban	from:@children self
+70b46b32fd	ban	from:self/... internal/coordinator
+c030c792aa	not-a-ban	Move or add a CI/CD planner only with a production-and-test import edge census.
+ab1684a4e2	ban	internal/coordinator
+043a5234f6	ban	from:self/... internal/coordinator internal/coordinator/planner/...
+be548ea77c	ban	from:self/... internal/coordinator internal/coordinator/planner/...
+aeaa57dddc	not-a-ban	Move or add a shared component contract only with a production-and-test import edge census.
+3d9191d787	not-a-ban	`../../pagerduty_service.go` and `../../governance_audit.go` — the two unrelated-provider read sites this package exists to serve without forcing them to import a scheduler package.
+970ce4332d	not-a-ban	Five production files and one test file import this package; none owns it:
+21a39b8645	not-a-ban	This is why the package exists here rather than inside `planner/component/extension`: moving it into the planner package would force `pagerduty_service.go` and `governance_audit.go` — unrelated provid
+59897145f7	ban	repo !internal/component
+00983f8c5f	ban	internal/coordinator
+28fd41a150	ban	from:internal/coordinator/governance/audit internal/coordinator
+82e6791622	ban	internal/coordinator
+ddb00d1a1d	not-a-ban	- Adding a consumer: give it its own appender interface and its own event construction; import this package only for identity and the timeout.
+07e63d34d8	not-a-ban	- Do not describe the `registry` leaf as independently extractable while it imports collector identity and provider-adapter packages.
+fe11d4ac1b	not-a-ban	Move or add an OCI planner only with a production-and-test import edge census.
+3f3e2e4d53	ban	internal/coordinator
+0f40f887fa	ban	internal/coordinator/schedule
+c2ad48ef6e	ban	from:self/... internal/coordinator
+8b590ae460	not-a-ban	Add or move a planner only with an import-edge census covering production and tests.
+3f0174743d	not-a-ban	Root's `findAWSFreshnessInstance` filter and this planner's rejection are two halves of one authorization decision; do not fork a second copy at root to avoid the import.
+e1e63eede5	ban	tests internal/collector/...
+4d362a0f9f	ban	internal/coordinator
+b49b9c4246	ban	tests internal/collector/awscloud/awsruntime/bindings
+aefe92d22a	ban	from:internal/coordinator/component/activation internal/coordinator/planner/...
+fa45d54aaf	ban	internal/coordinator
+9fcfafb9ce	ban	nonstd
+1681fa22a3	not-a-ban	Two root call sites depend on this package's parsing beyond `PlanGCPWork`: `service_gcp_freshness.go`'s `resolveGCPFreshnessScopeIDs` (matching an inbound Cloud Asset Inventory change-event trigger ag
+9ff016c8c2	ban	internal/coordinator
+288a854b16	ban	from:internal/coordinator/registry/package internal/coordinator
+1cd27ef2ff	not-a-ban	Always import it with that alias.
+6b8b80d002	not-a-ban	- Always import this package with an explicit alias;
+2652123a67	ban	internal/coordinator
+049f548510	not-a-ban	Move or add an SBOM planner only with a production-and-test import edge census.
+e18549971f	not-a-ban	- Do not describe the `worker` leaf as independently extractable while it imports collector scanner-worker enum contracts.
+5e838aa37d	not-a-ban	Move or add a scanner planner only with a production-and-test import edge census.
+85b3a93747	ban	internal/coordinator internal/coordinator/vulnerability internal/coordinator/registry/package
+1ee4241991	not-a-ban	The status reader depends on the value parser agreeing with the coordinator's startup validation, and never echoes the rejected value.
+c20b4f85f3	not-a-ban	- An unparseable dependency version (`latest`, a range, a workspace or VCS reference) makes `ExactOwnedDependencyVersion` return `("", false)` instead of an error; callers must check the boolean.
+bdfe9a1b6d	not-a-ban	Move or add a security-alert planner only with a production-and-test import edge census.
+d768881b00	ban	internal/coordinator
+5fbb54121c	ban	internal/coordinator
+4a9ab3e50e	ban	internal/coordinator
+4989e2a85c	not-a-ban	Operator-imported addresses — never declared in any prior generation within the depth window (default 10, configurable via the env var ESHU_DRIFT_PRIOR_CONFIG_DEPTH in `go/cmd/reducer/config.go:270`)
+acec69c29b	not-a-ban	`OrderedRuleNames` reflects the post-sort order; callers and tests depend on it.
+f3e891c184	not-a-ban	- The `\n` join with no trailing newline — callers may depend on the absence of a trailing newline.
+536d7e4517	ban	repo !self
+8ab7d6cc80	not-a-ban	`internal/parser/interproc/solve.go` is deliberately NOT routed: `interproc` is standard-library-only (its `AGENTS.md` contract) and is already on `runtime.GOMAXPROCS(0)` (cgroup-aware under Go 1.25+,
+b62ce24232	not-a-ban	- **Route a new worker-count default through this package** — replace `runtime.NumCPU()` (or `runtime.NumCPU` stored as a function value) with `cpubudget.UsableCPUs()` (or `cpubudget.UsableCPUs` as a
+e7cd5a2977	not-a-ban	- Symptom: `go vet`/`go test` on `internal/runtime` (or any of `internal/collector`, `internal/parser`, `internal/reducer`) reports an import cycle after adding a `cpubudget` (or `internal/runtime`) i
+7f1400e4eb	ban	repo !self

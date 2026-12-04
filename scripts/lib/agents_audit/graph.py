@@ -51,18 +51,18 @@ class Graph:
                 return module + target[len(directory):]
         return target
 
-    def locate(self, package: str, target: str) -> str:
-        """Returns file:line of the production import of target by package."""
+    def locate(self, package: str, target: str, tests: bool = False) -> str:
+        """Returns file:line of the import of target by package."""
         needle = f'"{self.import_path(target)}"'
         directory = os.path.join(self.root, package)
         for name in sorted(os.listdir(directory)) if os.path.isdir(directory) else []:
-            if not name.endswith(".go") or name.endswith("_test.go"):
+            if not name.endswith(".go") or name.endswith("_test.go") != tests:
                 continue
             with open(os.path.join(directory, name), encoding="utf-8") as handle:
                 for number, line in enumerate(handle, 1):
                     if needle in line:
                         return f"{package}/{name}:{number}"
-        return f"{package} (import is transitive or generated)"
+        return f"{package} (import is transitive)"
 
 
 def load_json(root: str, path: str) -> Graph:

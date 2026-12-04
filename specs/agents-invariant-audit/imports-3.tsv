@@ -1,0 +1,453 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
+# Hand-authored input of scripts/audit-agents-invariants.py, part 3.
+# block-id<TAB>ban|depguard|not-a-ban|none<TAB>targets, rule and target, quoted
+# clause, or reason. Target grammar: scripts/lib/agents_audit/classify.py.
+bf313d1356	ban	tests internal/query
+4a0b473300	ban	internal/runtime/postgres
+0df6d54aea	ban	internal/query
+26bf37dd01	ban	internal/query
+0f6a29db33	not-a-ban	- `Queryer` and `AggregateQueryer` are exported because they are `NewPostgresStore`/`NewPostgresAggregateStore`'s parameter types: root's `NewPostgresSecurityAlertReconciliationStore`/ `NewPostgresSec
+3d2feca98b	not-a-ban	The declarations moved here because this package cannot import root; the behavior is byte-identical.
+44c8c3a38b	ban	internal/query
+c28da52c03	not-a-ban	So keep the case split for the reasons that survive that result — each case binds only the parameters it needs, and a guarded single statement would make correctness depend on a behaviour that varies
+0f07a27225	ban	internal/query
+ec17e114c0	ban	internal/query
+eec9e16bf9	not-a-ban	Leaf dependencies such as `internal/status`, `internal/governanceaudit`, or `auth` are fine.
+f0af94a95e	ban	internal/query
+99b6c6b772	not-a-ban	Importing `registry` (the package-registry family, `internal/query/package/registry`) from here compiles fine: root and this package merely share that dependency, which is not a cycle.
+7a623adcae	not-a-ban	| plant | result | | --- | --- | | this package imports `registry` | exit 0, no cycle | | plus `package registry` (internal) importing this one | exit 1, `import cycle not allowed in test` | | plus `p
+f14baf637e	not-a-ban	So whether the ban bites depends on how the family writes its tests, and on whether they use this package at all:
+a2f2fb4f93	not-a-ban	- Family tests are INTERNAL and import this package -> caught.
+30bf1fe2a9	not-a-ban	- Family tests are INTERNAL and do not import this package -> not caught.
+1f0b92434a	not-a-ban	- Family tests are EXTERNAL (`package registry_test`) -> never caught, even when they do import this package.
+97a8c68c0e	not-a-ban	- **A graph driver is NOT caught.** It was, transitively, while the stdlib-only import rule stood; that rule is gone.
+44a7b4f772	ban	from:internal/query/...,!self/... self
+408ad35e95	not-a-ban	The latter two fakes landed here as soon as it did, and their imports are the proof the rule was the blocker.
+162d5bc685	not-a-ban	- `-run` with real names measures your filter rather than the dependency.
+1d5ba086ee	not-a-ban	- Failure counts are stable across rebases (they measure the set of tests that depend on the fake, which does not change); run totals are volatile and move on almost every rebase.
+73fc9b2044	not-a-ban	- Measure the dependent set with a full `go test ./internal/query/`, never with `-run` naming the tests you expect: `-run` measures your own filter (the first attempt here named four tests, saw four f
+a5d2e64530	not-a-ban	Four already-exported root types needed the same treatment for a less obvious reason: exported is not enough when the only way to name them is to import package `query`.
+9cb9f4a5be	not-a-ban	An exported var is reassignable by any importer, and two family tests swapping it under `t.Parallel()` race.
+b79f0b5818	ban	from:internal/query/querycontract self ext:go.opentelemetry.io/otel
+10deb8442f	ban	internal/query
+e50ac78d04	not-a-ban	The nine `work_item.*` typed decode wrappers live in the shared `internal/query/decode/workitem` leaf (#6623), which this package imports as `workitemdecode`;
+1a7cd523ec	ban	internal/query
+b8dcf2ba00	not-a-ban	This package calls them through the single `workitemdecode` import spelling, the only qualifier the gate attributes; do not rename that file or spelling without moving the glob and `KnownDecodeQualifi
+22cacdc1d7	ban	from:internal/query/...,!internal/query/testutil/... internal/query/testutil/...
+347672918f	not-a-ban	Existing facts may depend on stable marker strings across generations.
+d8d9ff9445	not-a-ban	- **Receiver-constrained call-resolution precision corpus** — `code_call_resolution_goldens_*_test.go` (issue #3156) locks in per-language cross-file resolution truth (`resolution_method` + derived co
+a08a984b78	ban	transitive internal/reducer
+1c10e2ef86	not-a-ban	`cmd/reducer/admission_decision_wiring.go` depends on the exact identifiers.
+7774e192b1	ban	internal/reducer internal/storage/...
+592b1b03eb	ban	transitive internal/reducer
+45bc1eb375	ban	internal/reducer
+9b55b246dd	not-a-ban	- **`splitAWSFactEnvelopes`/`resolveCloudResourceSource` are hoisted to `cloudjoin`, not duplicated here.** If you need one, import `cloudjoin.SplitAWSFactEnvelopes` / `cloudjoin.ResolveSource` direct
+c03d013c17	ban	internal/reducer
+19386c2cbc	not-a-ban	- **`ContainerImageProvenanceEdgeWriter` is imported from `internal/reducer/contract`, never re-declared locally.** It is a genuine two-family shared contract (`container_image_identity` also implemen
+049853d6ed	not-a-ban	The batched-insert fake `Execer` and its call decoder are NOT duplicated: `internal/reducer/factwrite/testutil` is a shared, exported, non-`_test.go` support package this package's own writer tests im
+a90bd04042	not-a-ban	- Re-declaring `ContainerImageProvenanceEdgeWriter` locally instead of importing it from `contract` — that would silently diverge from `container_image_identity`'s implementation over time.
+b4f9ad8822	ban	transitive internal/reducer
+1ba4e6f823	not-a-ban	Go test files cannot share unexported symbols across a package boundary; this package keeps its own local copy (`recordingGraphProjectionPhasePublisher`) rather than importing the reducer root's `_tes
+06f0e70a92	ban	transitive internal/reducer
+6815060666	not-a-ban	The admission handler gates on the generation-freshness check before any load or write, but none of that is a Go dependency on the root: the check resolves through the `reducercontract.GenerationFresh
+800d06fa5e	ban	transitive internal/reducer ; internal/reducer/... !internal/reducer/factdecode !internal/reducer/payloadcore !internal/reducer/schemadecode !self/...
+06680739ec	ban	from:@children internal/reducer ; from:internal/reducer/code/call internal/reducer/... !internal/reducer/contract !internal/reducer/factload !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/sharedintent !internal/reducer/payloadcore !internal/reducer/code/call/... ; from:internal/reducer/code/taint internal/reducer/... !internal/reducer/contract !internal/reducer/factload !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/sharedintent !internal/reducer/payloadcore !internal/reducer/code/taint/... ; from:internal/reducer/code/value internal/reducer/... !internal/reducer/payloadcore !internal/reducer/code/taint/... !internal/reducer/code/value/... ; from:internal/reducer/code/shell internal/reducer/... !internal/reducer/contract !internal/reducer/factload !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/sharedintent !internal/reducer/payloadcore !internal/reducer/sqlrelationship/... !internal/reducer/code/call/... !internal/reducer/code/shell/... ; from:internal/reducer/code/function/summary internal/reducer/... !internal/reducer/contract !internal/reducer/factload !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/sharedintent !internal/reducer/payloadcore !internal/reducer/code/value/... !internal/reducer/code/function/summary/... ; from:internal/reducer/code/semantic internal/reducer/... !internal/reducer/contract !internal/reducer/factload !internal/reducer/gpphase !internal/reducer/payloadcore !internal/reducer/code/semantic/...
+f6281bd48f	ban	internal/reducer
+94808a16aa	ban	from:@children/golang from:@children/java from:@children/dart from:@children/elixir from:@children/groovy from:@children/haskell from:@children/javascript from:@children/kotlin from:@children/perl from:@children/python from:@children/rust from:@children/swift from:@children/typescript self
+62bf216310	ban	@parent @siblings !@parent/shared !@parent/materialization !@parent/projection
+9d5f5fa5aa	not-a-ban	- Dart's `package:` import resolution must try both the `rawPath` and `relativePath` caller candidates when locating the package root (`dartCallerPackageRoot`) — a repo checkout can carry either shape
+18b6ece073	not-a-ban	- `BlocksRepoFallback` must return true whenever an import directive's base name matches the call name case-insensitively, even when the matched import did not resolve to a repository path — this docu
+0559c6eabc	not-a-ban	- `elixirImportedModuleOwnsFile` must confirm the resolved callee file actually belongs to the aliased module's import paths (trying both the bare and repository-root-joined form) before accepting a s
+634ec01ab3	ban	@parent @siblings !@parent/shared !@parent/materialization !@parent/projection
+f4cbc40e9e	ban	@parent @siblings !@parent/shared !@parent/materialization !@parent/projection
+510f8122da	not-a-ban	- `groovyClassQualifiedCandidateNames` returns `type_inferred` provenance only; do not widen it to claim `import_binding` without adding real import-path evidence.
+90f9fa4823	not-a-ban	- A qualified call resolves only when it maps to exactly one module name (`haskellQualifiedImportTargets` requires `len(moduleNames) == 1`) — an ambiguous qualifier (two imports sharing an alias) must
+2ff96c7a60	ban	@parent @siblings !@parent/shared !@parent/materialization !@parent/projection !@parent/jvm
+b95af900b8	not-a-ban	Read `README.md` before changing `ResolveReceiverCallee`: both `java` and `kotlin` depend on its exact behavior, keyed only by the `ReceiverConfig` each passes.
+562c7263bd	ban	@parent @parent/java @parent/kotlin
+41379450fc	not-a-ban	- An import binding that is *attempted* but ambiguous (more than one candidate path) must return `("", true)` from `resolveImportedReceiverCallee`/`importedReceiverPaths`, not fall through to the type
+9cc290da55	not-a-ban	- `kotlinReceiverResolverConfig` must keep `MatchTypeFileName: false` and both `"import"` and `"alias"` in `ImportTypes` — Kotlin allows a type to be declared in any file, and aliased imports (`import
+a4db6b8d84	ban	internal/reducer
+f75178ff13	not-a-ban	- Adding a local copy of `codecall`'s extraction/entity-index/file-scope helpers instead of importing `codecall`/`code/call/shared` directly — this package already sits below them in the dependency gr
+fbddf8e449	not-a-ban	- `resolvePerlPackageImportCallee` requires `perlFileImportsPackage` to confirm the package name before trying any import path — a `Package::sub` call with no matching `import`-like declaration must n
+20e334592a	ban	internal/reducer
+66389b526b	not-a-ban	`CanonicalCodeQuiescenceDescriber` and the two `BlockedReason*` constants are exported for cmd/reducer's wiring test and the repo-dependency runner's shared `reason` label (#7133).
+27e75803cd	not-a-ban	Read `doc.go` and `README.md` before changing `EntityIndex` or any of the generic candidate-name/path helpers every language leaf depends on.
+4278d78e86	ban	@parent @siblings !@parent/materialization !@parent/projection
+c51cb744d1	not-a-ban	`uniqueNameByPath` keeps its bare and aggregated keys only for cross-file import lookups that probe an explicitly matched target path.
+afec9e1f6d	ban	@parent @parent/javascript @siblings !@parent/shared !@parent/materialization !@parent/projection
+04207d0786	ban	from:self/... internal/reducer ; from:internal/reducer/code/function/summary internal/reducer/... !internal/reducer/contract !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/payloadcore !internal/reducer/code/value/... !internal/reducer/code/function/summary/...
+7a2c770d1d	ban	internal/reducer
+61f60217e0	not-a-ban	- **`internal/parser/summary` is always imported as `parsed`, never bare `summary`.** This package's own name is `summary`; importing the parser package unaliased would either collide or force every c
+43ecf35b17	ban	internal/reducer
+a7d6ae275f	ban	internal/collector/repo/codeowners
+bc93e47375	ban	internal/collector/repo/codeowners
+4f7df91d1c	ban	transitive internal/reducer
+c45d937833	ban	internal/reducer
+46bb82ce79	ban	internal/reducer
+26c959d11d	not-a-ban	- Adding a local copy of `sqlrelationship.BuildDeltaScope` or `sqlrelationship.EmbeddedSQLFunctionIDsByNameLine` instead of importing `sqlrelationship` directly — this package already sits below it in
+412d6c89d6	ban	internal/reducer
+419ff1b56c	ban	internal/reducer internal/reducer/code/value
+a7db9a6b61	not-a-ban	Reordering breaks the ledger-is-a-superset-of-graph invariant the anchored-delete retract on the next generation depends on (issue #4893).
+c8f437e49f	ban	from:internal/reducer/code/value/cleanup self
+d60cf57e46	ban	internal/reducer
+365c6fa08f	ban	internal/reducer
+e8860312fe	ban	internal/reducer
+c7fd142a67	ban	internal/reducer
+7a47ab9ad4	ban	internal/reducer
+7dabb916d2	ban	internal/reducer
+1c6f07613a	not-a-ban	They moved here together (#6061) because they depend on each other in both directions — a trial move of either file alone produced an import cycle.
+5c72e1feef	ban	internal/reducer
+d5d1512bce	not-a-ban	The dead-code query's fallback to the legacy incoming-edge lookup depends on this.
+5451ac1a7a	ban	transitive internal/reducer
+4dbdef4344	not-a-ban	A `_test.go` file's exported symbols are visible only to the package's own test binary (`go test ./internal/reducer/containerimage`), never to another package importing it normally — not even during t
+6e5a897eb2	not-a-ban	It is now `package containerimage_test` (external, not internal `package containerimage`) — deliberately, because `internal/replay/cassette` transitively imports the reducer root, and root imports thi
+dcd550c500	not-a-ban	Several still-in-root test files (`cross_scope_readiness_floor_handler_test.go`, materialization tests across AWS/GCP/IAM/security-group families) and the supplychain/core suite (`repository_anchor_ci
+4454948378	not-a-ban	- Do not move `container_image_identity_cicdrun_cassette_test.go` back to an internal `package containerimage` test — see the import-cycle explanation above.
+00354b7ae1	ban	internal/reducer
+6126a73666	ban	internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/telemetry/... ext:go.opentelemetry.io/otel internal/runtime/...
+fc6092b58c	ban	internal/reducer
+898d84072c	ban	internal/runtime/...
+6bcd1827b2	ban	internal/reducer
+5812b523fb	ban	internal/reducer
+43b1a77d96	not-a-ban	Do not remove the uid-dedup in `ExtractCrossplaneSatisfiedByEdgeRows` — the B-7 golden-corpus rc-151 assertion depends on a same-repo Claim/XRD pair NOT reading as ambiguous.
+de0c94b3ea	not-a-ban	- `CrossplaneSatisfiedByEdgeWriter`'s idempotency contract: implementations MUST be idempotent by `(claim uid, SATISFIED_BY, xrd uid)` — `cmd/reducer` and the retract path both depend on this.
+bc3f812448	ban	transitive internal/reducer
+d4c7e4b74d	not-a-ban	A source repo that resolves to no edges emits retraction intent rows on purpose; returning early instead leaves a stale edge standing in the graph, which reads as a live dependency that no longer exis
+2072ea6242	ban	internal/reducer/... !internal/reducer/contract !internal/reducer/factload !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/sharedintent !internal/reducer/payloadcore !internal/reducer/factwrite !internal/reducer/cloudjoin !internal/reducer/gpphase !internal/reducer/crossscope !self/...
+98e7459f30	not-a-ban	Adding a third cross-scope consumer: add its entry to `dependencyCatalog` in `dependencies.go`, wire its handler to call `CheckProducerReadinessBeforeLoad` / `UnreadyProducers` / `LogProducerNotReadyD
+fb7daa3e48	not-a-ban	- Splitting the readiness floor from the dependency catalog into separate root/leaf halves recreates an import cycle: `CheckProducerReadinessBeforeLoad` calls `DependenciesForRegistration` directly, a
+a8f4934cc9	not-a-ban	- **`PhaseStates` deduplicates and sorts** — `evaluator.go:108–149`; the output order is deterministic by `(AcceptanceUnitID, Keyspace, Phase)`; callers must not depend on insertion order.
+dcd7436ac5	ban	transitive internal/reducer
+bbd06ff6c2	ban	transitive internal/reducer ; internal/reducer/... !internal/reducer/cloudjoin !internal/reducer/contract !internal/reducer/factdecode !internal/reducer/factload !internal/reducer/gpphase !internal/reducer/payloadcore !internal/reducer/schemadecode !internal/reducer/factwrite !internal/reducer/cloudjoin !internal/reducer/gpphase !internal/reducer/crossscope !internal/reducer/contract !internal/reducer/factload !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/sharedintent !internal/reducer/payloadcore !self/...
+c172065e44	not-a-ban	The node domain publishes the `cloud_resource_uid` / `canonical_nodes_committed` phase the identity domain gates on, and the USES_PROFILE edge slice (`reducer/ec2usesprofile`), the block-device KMS po
+929429b640	not-a-ban	If a new symbol here gains a second consumer outside this package, hoist it to the owning leaf the way `cloudjoin`, `factdecode`, and `gpphase` were hoisted — do not export it for lateral import, and
+c765c3cdaf	not-a-ban	It was extracted from the `internal/reducer` root (issue #6061, epic #6053) because the root owns domain registration and handler wiring for every family, so a family living in the root could never be
+34e8901c26	ban	transitive internal/reducer
+514686cb4d	not-a-ban	**Do not add a compatibility alias for this family's symbols back into the root.** The move repointed every caller (`internal/reducer`, `internal/projector`, `internal/storage/postgres`, `cmd/reducer`
+b5dd9ac383	ban	internal/reducer/... !internal/reducer/contract !internal/reducer/factload !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/sharedintent !internal/reducer/payloadcore !internal/reducer/factwrite !internal/reducer/cloudjoin !internal/reducer/gpphase !internal/reducer/crossscope !self/...
+49a7e4b945	not-a-ban	The contracts module cannot import `go/internal`, so there is no shared constant to lean on — changing the spelling here silently breaks triage.
+efac74e342	ban	internal/reducer/... !internal/reducer/contract !internal/reducer/factload !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/sharedintent !internal/reducer/payloadcore !internal/reducer/factwrite !internal/reducer/cloudjoin !internal/reducer/gpphase !internal/reducer/crossscope !self/...
+279b6a8bbb	ban	internal/reducer/... !internal/reducer/contract !internal/reducer/factload !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/sharedintent !internal/reducer/payloadcore !internal/reducer/factwrite !internal/reducer/cloudjoin !internal/reducer/gpphase !internal/reducer/crossscope !self/...
+c44dd11220	not-a-ban	`ChunkArgs`' 16-array return is also a positional dependency the reducer root leans on, at three call sites in `container_image_identity_writer_atomic.go`.
+b3d7781c2e	ban	from:repo,!self self
+f86af9e7c6	ban	nonstd !internal/reducer/factwrite
+6d1ad2133f	ban	internal/reducer
+e7d47948c1	ban	transitive internal/reducer
+a654525ae9	ban	nonstd !internal/reducer/contract !internal/reducer/sharedintent !internal/reducer/payloadcore
+0bc658dc91	ban	transitive internal/reducer
+fd5944cb8d	ban	transitive internal/reducer
+f8c59882c2	ban	transitive internal/reducer ; internal/reducer/... !internal/reducer/cloudjoin !internal/reducer/contract !internal/reducer/factdecode !internal/reducer/factload !internal/reducer/gpphase !internal/reducer/iampolicy !internal/reducer/payloadcore !internal/reducer/schemadecode !internal/reducer/factwrite !internal/reducer/cloudjoin !internal/reducer/gpphase !internal/reducer/crossscope !internal/reducer/contract !internal/reducer/factload !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/sharedintent !internal/reducer/payloadcore !self/...
+aa1ae0fb97	not-a-ban	If a new symbol here gains a second consumer outside this package, hoist it to the owning leaf the way `cloudjoin`, `factdecode`, and `gpphase` were hoisted — do not export it for lateral import, and
+7d2231d1ca	ban	nonstd !ext:github.com/eshu-hq/eshu-sdk/factschema
+121d35898b	ban	internal/reducer
+d28cfa015d	none	bans importing test doubles declared in reducer _test.go files, which Go cannot import
+8df59323d3	ban	transitive internal/reducer
+d50200d64c	not-a-ban	A namespace-only parent that starts accumulating code stops being one, and every existing `intents/...` import path assumes it stays empty.
+bbec2521af	ban	transitive from:self/... internal/reducer
+931f9d3db1	ban	transitive internal/reducer
+3f90671472	not-a-ban	**Name this leaf directly; the root aliases are gone.** `cmd/reducer` and `internal/reducer/service.go` reach `Repairer`/`Config` by importing this package (#6626 retired the `GraphProjectionPhaseRepa
+c36c1b5b2d	ban	transitive internal/reducer
+7071b85d78	ban	transitive internal/reducer ; internal/reducer/... !internal/reducer/cloudjoin !internal/reducer/contract !internal/reducer/factdecode !internal/reducer/factload !internal/reducer/gpphase !internal/reducer/payloadcore !internal/reducer/schemadecode !internal/reducer/factwrite !internal/reducer/cloudjoin !internal/reducer/gpphase !internal/reducer/crossscope !internal/reducer/contract !internal/reducer/factload !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/sharedintent !internal/reducer/payloadcore !self/...
+4939e0e21e	not-a-ban	Both handlers gate on the durable `cloud_resource_uid` / `canonical_nodes_committed` phase — the EC2 slice on the EC2 instance node phase, the S3 slice on the CloudResource node phase — but none of th
+d5ced68b6e	ban	internal/reducer
+777450fa51	ban	internal/reducer
+1e897ce150	ban	internal/reducer
+cdb4cfc31f	not-a-ban	- **The ledger-free retract-then-write order in `KubernetesCorrelationMaterializationHandler.Handle` is load-bearing.** `reducercontract.DecideFirstGenerationRetract` (#8167, shared with CAN_PERFORM)
+b4150af2f7	not-a-ban	- Re-deriving a `parsedContainerImageRef`-shaped type locally instead of importing `containerimage.ParsedContainerImageRef` — see Invariants.
+2ff558c927	ban	transitive internal/reducer
+e642587e8f	ban	from:self/... internal/reducer
+12fcb5403a	ban	internal/reducer
+53cbeac398	ban	from:internal/reducer/maintenance/accepted internal/reducer/maintenance/... !internal/reducer/maintenance !internal/reducer/maintenance/accepted/... ; from:internal/reducer/maintenance/census internal/reducer/maintenance/... !internal/reducer/maintenance !internal/reducer/maintenance/census/... ; from:internal/reducer/maintenance/evidence internal/reducer/maintenance/... !internal/reducer/maintenance !internal/reducer/maintenance/evidence/... ; from:internal/reducer/maintenance/infra internal/reducer/maintenance/... !internal/reducer/maintenance !internal/reducer/maintenance/infra/... ; from:internal/reducer/maintenance/liveness internal/reducer/maintenance/... !internal/reducer/maintenance !internal/reducer/maintenance/liveness/... ; from:internal/reducer/maintenance/obligation internal/reducer/maintenance/... !internal/reducer/maintenance !internal/reducer/maintenance/obligation/... ; from:internal/reducer/maintenance/orphan internal/reducer/maintenance/... !internal/reducer/maintenance !internal/reducer/maintenance/orphan/... ; from:internal/reducer/maintenance/poison internal/reducer/maintenance/... !internal/reducer/maintenance !internal/reducer/maintenance/poison/... ; from:internal/reducer/maintenance/producer internal/reducer/maintenance/... !internal/reducer/maintenance !internal/reducer/maintenance/producer/... ; from:internal/reducer/maintenance/retention internal/reducer/maintenance/... !internal/reducer/maintenance !internal/reducer/maintenance/retention/... ; from:internal/reducer/maintenance/testutil internal/reducer/maintenance/... !internal/reducer/maintenance !internal/reducer/maintenance/testutil/...
+66c5675f90	ban	transitive internal/reducer
+31b1fc44ec	none	bans importing unexported or test helpers from elsewhere, which names no package
+0d29503313	ban	transitive internal/reducer
+6127c98478	ban	internal/reducer internal/storage/...
+a638256dae	not-a-ban	Never make correctness depend on one walker owning a repository: the derive's advisory lock and advance-only write carry that.
+3e15fb4e5f	ban	transitive internal/reducer
+cc4c50c7ab	ban	transitive internal/reducer
+7270315bce	ban	@parent/retention
+3a129555a7	ban	transitive internal/reducer
+ce3ccebdbf	ban	transitive internal/reducer
+eb72c8835b	ban	transitive internal/reducer
+87cc01e92c	ban	@parent/infra
+2052fe3976	ban	transitive internal/reducer ; from:repo,!self self
+981b6506f4	not-a-ban	- Do not add production helpers here to dodge the leaf import rule.
+92d9c58135	ban	transitive internal/reducer
+4fb5f1bc66	not-a-ban	Go test files cannot share unexported symbols across a package boundary; this package keeps its own local copies (`fakeMultiCloudRuntimeDriftExecer`, `decodeBatchedVersionedFactCalls`, `reducerCounter
+c30555695b	ban	transitive internal/reducer
+3e56506d8a	ban	internal/reducer ; from:internal/reducer/contract from:internal/reducer/factload from:internal/reducer/factwrite from:internal/reducer/crossrepo from:internal/reducer/sharedintent from:internal/reducer/payloadcore from:internal/reducer/admissiondecision from:internal/reducer/packages/source from:internal/reducer/securityalert self
+5c0abe0819	ban	internal/reducer/... !internal/reducer/contract !internal/reducer/factload !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/sharedintent !internal/reducer/payloadcore !internal/reducer/factwrite !internal/reducer/cloudjoin !internal/reducer/gpphase !internal/reducer/crossscope !self/...
+77872d1685	not-a-ban	The correlation handler in the reducer root reports a distinct "stale" outcome when a hint matches only tombstoned repositories, and that outcome depends on seeing the stale matches separately from th
+086b3ab64a	ban	internal/reducer/... !internal/reducer/contract !internal/reducer/factload !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/sharedintent !internal/reducer/payloadcore !internal/reducer/factwrite !internal/reducer/cloudjoin !internal/reducer/gpphase !internal/reducer/crossscope !self/... ; internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/telemetry/... ext:go.opentelemetry.io/otel
+0d9607e49e	not-a-ban	A DEPENDENCY disqualifies it.
+466f3980af	ban	internal/reducer
+6c6ff70c3b	ban	transitive internal/reducer
+e1658d7025	not-a-ban	When you add a seam, check the reducer root's `defaults_domain_catalog.go` wiring and add the assign-only-when- non-nil guard there, plus a `defaults_test.go` assertion that the field stays nil when i
+3f4db0dad2	ban	transitive internal/reducer
+c3c433a6f4	ban	internal/reducer
+f0bbe163e3	not-a-ban	If a new symbol here gains a second consumer outside this package, hoist it to the owning leaf the way the index was hoisted — do not export it for lateral import, and do not duplicate production logi
+a75c426189	not-a-ban	If a new symbol here gains a second consumer outside this package, hoist it to the owning leaf the way the index was hoisted — do not export it for lateral import, and do not duplicate production logi
+798123d16e	ban	transitive internal/reducer
+798d3a4fde	ban	internal/reducer
+c2e0cc6906	ban	from:internal/reducer/factdecode ext:github.com/eshu-hq/eshu-sdk/factschema/+
+b9386f9c0f	not-a-ban	Export it, and add an unexported forwarder of the lowercase spelling to a stanza in the root `compat_decode.go` only if a reducer-root call site needs it — a family package should import this package
+9bcd19af8a	ban	internal/reducer
+ec6ff8ba1e	not-a-ban	`go/cmd/reducer/search_vector_build_wiring.go` imports both and aliases this package as `reducersearchvector` — do not "fix" that alias by renaming either package; the collision is real and intentiona
+9ca186ee2a	not-a-ban	- **New pending-request or build-request field:** add it to both `SearchVectorBuildPendingRequest`/`SearchVectorBuildRequest` here and the mirrored `postgres.EshuSearchVectorPendingRequest`/ `searchve
+ce00ac03a4	ban	transitive internal/reducer
+4a599e3599	ban	transitive internal/reducer
+74cf4c7c14	ban	transitive internal/reducer
+78e7febd30	ban	internal/reducer/packages/correlation
+cac009d615	not-a-ban	A `_test.go` file's exported symbols are visible only to the package's own test binary, never to another package importing it normally.
+463e244de4	not-a-ban	- `security_alert_reconciliation_lockfile_test.go` and `security_alert_scoped_npm_test.go` (root) exercise real manifest-dependency matching end to end, which this package cannot do on its own (see ab
+0bd1531c13	not-a-ban	- `security_alert_scope_test.go` (root) tests `supplyChainImpactUsesSecurityAlertScope`, a `supply_chain_impact`-owned root function this package cannot import, using `securityalert.ExtractProviderSec
+5c2bc3f56e	not-a-ban	`internal/storage/postgres` imports this package but names `SecurityAlertReconciliationFactFilter`, a different type, and nothing under `internal/query` imports it at all -- check with `rg -l 'reducer
+f327d27e74	ban	transitive internal/reducer
+0df2587cbb	not-a-ban	Their handler methods (`attachServiceIncidentEvidence`, `attachServiceVulnerabilityEvidence`, `attachServiceDocumentationEvidence`) are declared directly on `ServiceCatalogCorrelationHandler`, and the
+317c2d9da7	not-a-ban	A `_test.go` file's exported symbols are visible only to the package's own test binary (`go test ./internal/reducer/servicecatalog`), never to another package importing it normally.
+f8af69a87d	not-a-ban	This package imports `reducer/crossscope` for the elapsed bound and the cycle anchor the log line reports; that is a downward import to a shared tier.
+74022cee3a	ban	internal/reducer
+1e0d85e2fd	ban	transitive internal/reducer
+f5762470d9	ban	nonstd !internal/reducer/payloadcore !internal/reducer/contract
+6a8be07a35	not-a-ban	Removing or renaming one is not: the root aliases these types under their original names, so every caller in `internal/storage/postgres`, `internal/ifa/materializededges` and `internal/replay/offlinet
+3ca39bf551	ban	internal/reducer
+865d77286f	not-a-ban	- **Two small pure helpers are duplicated from the reducer root, not imported:** `codeCallInt` and `codeCallDeltaRelativePathsFromRepository` in `sql_relationship_aliases.go`.
+57c84b12e7	ban	internal/reducer
+d511ed0f78	ban	transitive internal/reducer ; internal/reducer/... !internal/reducer/contract !internal/reducer/factdecode !internal/reducer/factload !internal/reducer/factwrite !internal/reducer/cloudjoin !internal/reducer/gpphase !internal/reducer/crossscope !internal/reducer/contract !internal/reducer/factload !internal/reducer/factdecode !internal/reducer/schemadecode !internal/reducer/sharedintent !internal/reducer/payloadcore !self/...
+d91db91e7c	ban	internal/reducer
+73805b3dd5	none	bans named reducer-root families, which are files sharing one package with the allowed root wiring
+da7685cc46	ban	internal/reducer ; from:internal/reducer/contract from:internal/reducer/factload from:internal/reducer/factdecode from:internal/reducer/factwrite from:internal/reducer/schemadecode from:internal/reducer/crossscope from:internal/reducer/payloadcore from:internal/reducer/supplychainmodel from:internal/reducer/cicdrun from:internal/reducer/containerimage from:internal/reducer/servicecatalog from:internal/reducer/packages/correlation from:internal/reducer/packages/source from:internal/reducer/securityalert self
+f18adb317e	not-a-ban	The reducer reads level `import` as `reachable`, which is right only for a package-level scan; a symbol-level scan reports "imported, never called" as `not_called`, and the emitter (eshu-scanner-worke
+54e307a74f	not-a-ban	- An OS-class finding is named by `decidingObservation`, not `IdentitySource`, so its identity does not depend on what the pass loaded.
+c78afe680d	ban	repo !self
+be1a03f20e	ban	internal/reducer cmd/...
+fd1244beb2	ban	internal/reducer
+f60000cd02	ban	transitive internal/reducer
+e56cff1ea2	ban	repo !internal/facts
+fd5a3cf6ee	ban	internal/reducer
+432eef182d	ban	internal/reducer
+ef48500641	none	bans importing test doubles declared in reducer _test.go files, which Go cannot import
+13912fbcef	not-a-ban	- Confusing this package with `internal/correlation/drift/tfconfigstate` — they share a package name (`tfconfigstate`) but are different packages at different import paths.
+59b58944a4	ban	internal/reducer internal/reducer/servicecatalog internal/reducer/supplychain/core
+2feee65ea9	ban	internal/reducer internal/query
+8b715533a5	ban	from:internal/runtime self
+6afa3c973d	ban	internal/reducer
+aeafd73467	ban	internal/reducer
+d77d76f9aa	ban	internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/mcp/... internal/query/...
+d65862e6d9	ban	internal/storage/... internal/reducer/...
+62e2e73ebd	ban	internal/projector
+6da1a4135b	not-a-ban	`doc.go` and `README.md` in this directory — why this package exists (a real import-cycle boundary, not a style choice) and its one exported function's contract.
+b5d9e56d6e	ban	from:internal/projector from:internal/relationships/tfstatebackend self
+62911cfe3b	not-a-ban	This is the load-bearing property the whole record/replay workflow depends on;
+c36fc3a5c4	ban	internal/replay/... !self
+1a130563dd	ban	internal/ifa
+9cdf426d6b	ban	internal/ifa
+6e710404c9	not-a-ban	- Add `golang.org/x/sync/errgroup` or any other new module dependency to this package without checking `go.mod`/`go.sum` first — as of this writing it is not a dependency, and `Driver.Run` uses a plai
+25085d101b	ban	from:internal/replay self
+6423de3b3e	ban	internal/collector/...
+f4242fc97c	ban	from:internal/collector/... self
+925e87a82e	not-a-ban	No time, no randomness, no map-order-dependent output.
+733c06ab60	not-a-ban	These tests prove the two properties it depends on, offline:
+b5350a68c5	not-a-ban	`url.ParseQuery` decodes the target's query string upstream and nothing decodes `--params`, so without the second pass the same bytes got two verdicts depending on which flag carried them — the exact
+0d25b287e4	not-a-ban	- Whether an escaped terminator ENDS a value depends on the DEPTH of the pair, and `urlredact`'s `freeTextEscapedValueTerminators` is where that is decided.
+9210e8e966	ban	internal/parser/... internal/reducer/... internal/storage/... internal/telemetry/... ext:go.opentelemetry.io/otel
+5d54317747	ban	internal/reducer/...
+5615496868	not-a-ban	- Symptom: `/readyz` returns 503 → one of the readiness probes failed; the response body names the failing dependency.
+55aba08940	not-a-ban	- **Do not add global singletons** — `runtime` is imported by many binaries; package-level `var` state (not constants) creates cross-binary coupling that breaks isolated tests and multi-binary runs in
+637a32ad2e	ban	nonstd
+c640811b44	ban	nonstd
+c3fb17eead	ban	internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver ext:github.com/jackc/pgx std:database/sql internal/telemetry/... ext:go.opentelemetry.io/otel
+19324d55c8	ban	std:net/http
+a5a98f26e0	none	bans a hosted dependency as a category, naming no module to deny
+1fe2c0d77a	not-a-ban	- Keep the marker arm first and keep `REDACTED_value` out of it; the content-store redactors depend on both.
+d2be583cf8	ban	internal/... !self/...
+530b7fc980	not-a-ban	Do not add AAD-building helpers here that encode knowledge of a specific caller's schema — that traps a schema change into a shared package two unrelated callers depend on.
+8005a21180	not-a-ban	Existing sealed rows depend on the exact `ESK1.<key_id>.<nonce>. <ciphertext>` shape; bump the scheme tag (`ESK2`) rather than changing `ESK1`'s meaning, and keep `Open` able to read whichever tags ar
+78e37b695d	none	states a direction between workers and this package without naming the worker packages
+3bc447722c	ban	internal/storage/... internal/telemetry/... ext:go.opentelemetry.io/otel
+d474292596	ban	from:internal/query from:internal/serviceintel self
+a62320242c	not-a-ban	Keep it that way — it makes health-logic unit tests possible without a storage dependency.
+f2da96ccad	not-a-ban	`/readyz` only checks the current migration receipt, core schema availability, and dependency connectivity; it does not claim corpus readiness.
+c656d5e5ee	ban	internal/telemetry
+25da26f530	not-a-ban	Adding derivation to the snapshot creates a two-pass dependency that is hard to test.
+de4f4915fd	ban	internal/status @siblings !internal/status/shared
+22cd8cb131	ban	nonstd
+1f7ab249f5	not-a-ban	Unlike the other six leaves, no function here is called from root `status.go`/`json.go`/`report.go` today — `internal/query/freshness` is the only real consumer, importing this package's types directl
+b5871a8aa1	ban	internal/status @siblings !internal/status/shared
+4d8cb0535b	ban	nonstd !internal/status/shared
+dbd3ba95c4	ban	internal/status @siblings !internal/status/cloud !internal/status/shared
+ae1d5c00e2	ban	internal/status
+9b091cb469	ban	internal/collector/...
+037bda595e	ban	internal/status @siblings !internal/status/shared
+6f3e33de6e	ban	internal/status @siblings !internal/status/shared
+00385899f0	ban	internal/status @siblings !internal/status/shared
+3a7fd22f5d	ban	internal/status
+af86ca04ad	ban	internal/status/... !self
+7690f3dc54	ban	internal/status @siblings !internal/status/shared
+4f3b446ef1	ban	nonstd !internal/status/shared !internal/tfstatewarning
+8ad5ffb1c6	not-a-ban	Note the #5459 tag-observation `first_observed_at` deliberately does NOT use a deferred MATCH: even across the group boundary a deferred multi-label MATCH proved unreliable in the live golden pipeline
+b6406b304d	not-a-ban	A separate #6634 exception admits only the two exact atomic RUNS_ON cleanup-and-upsert groups: matched row chunks and operations are required, and other statements in a cross-repo group must be known
+3fb91109fc	not-a-ban	- **Package source hints are weak evidence** — `package_registry_canonical_writer.go` writes package identity, package version identity, and package-native dependency identity (the node-only upserts);
+2dd84a2627	ban	@up:cypher
+b6f704c92b	ban	@up:cypher
+08a53de2b3	ban	@up:cypher
+f3f08fc8f0	ban	from:internal/storage/cypher self
+bd55ea76c4	none	bans importing test fakes declared in _test.go files, which Go cannot import
+1dc9c89f0f	not-a-ban	- Row helpers (`CloneRowWith`, `ValidateStaticGraphToken`, `ChunkStrings`) and the posture-existence filter (`FilterRowsToExistingCloudResourceUIDs`) are shared root contracts imported as `sourcecyphe
+54b4b2cbf1	ban	from:internal/storage/cypher self
+e516a73638	none	bans importing test fakes declared in _test.go files, which Go cannot import
+eb1bf2efce	none	bans importing test fakes declared in _test.go files, which Go cannot import
+a4f552e27a	none	bans importing test fakes declared in _test.go files, which Go cannot import
+d70c352f5e	none	bans importing test fakes declared in _test.go files, which Go cannot import
+12e0d75235	none	bans importing test fakes declared in _test.go files, which Go cannot import
+8cc5f68b61	none	bans importing test fakes declared in _test.go files, which Go cannot import
+263c70a2d6	not-a-ban	- Keep the repo-dependency alternation derived from the live retract statements, never relisted by hand.
+47a846e723	ban	from:internal/storage/cypher self
+789c6bbeba	ban	internal/storage/cypher/edge/materialized
+01f572db1d	ban	from:internal/storage/cypher internal/storage/cypher/fault/...
+862d9dcd2a	ban	from:internal/storage/cypher self
+8bf3bf40b7	ban	internal/storage/cypher
+34aaad5293	ban	@siblings ; from:internal/storage/cypher self
+96fe4d2b65	ban	internal/storage/cypher
+aa0abfaee0	ban	internal/storage/cypher/edge/... internal/storage/cypher/canonical/... internal/storage/cypher/cloud/... internal/storage/cypher/semantic/... !self/...
+bd0b12e296	not-a-ban	This leaf imports the parent for those (Pattern B, `edge/writer` precedent).
+55358ae554	ban	tests from:internal/storage/cypher self
+6d171a94ee	none	bans importing test fakes declared in _test.go files, which Go cannot import
+43f8723465	ban	from:internal/storage/cypher self
+b802dcda12	none	bans importing test helpers declared in _test.go files, which Go cannot import
+0da5d943c2	ban	internal/storage/cypher/edge/... internal/storage/cypher/canonical/... internal/storage/cypher/cloud/...
+5477f4ea23	not-a-ban	This leaf imports the parent for those (Pattern B, `edge/writer` precedent).
+45a1b3a8fc	ban	tests from:internal/storage/cypher self
+a1b91767ee	none	bans importing test fakes declared in _test.go files, which Go cannot import
+aa6571d32a	ban	from:internal/...,!internal/storage/neo4j/... self
+100c858302	ban	from:internal/...,!internal/storage/neo4j/... self
+ed8ed19e61	not-a-ban	- Keep dependency phases ordered and entity fan-out bounded to disjoint keys.
+a595ab9353	not-a-ban	Never hoist Drain statements ahead of statements the phase emitted earlier — a retract's predicate can depend on a property an earlier same-phase upsert refreshes (#5680).
+6faec4a6f1	not-a-ban	- A mixed-phase retract's predicate silently never matches: a Drain statement got hoisted ahead of the same-phase upsert its predicate depends on instead of running in its emitted position (#5680; see
+b17f42de88	not-a-ban	Changing dependency phase order, restoring whole-materialization atomic writes, or changing the ownership of graph-write concurrency requires an ADR and backend conformance proof.
+30c748f1f6	not-a-ban	Current FK dependencies: `graph_projection_phase_state` → `ingestion_scopes` + `scope_generations`.
+d17fe8ea42	not-a-ban	- `BootstrapDefinitions` ordering — FK constraints enforce ordering; reordering without verifying all FK dependencies will break bootstrap in fresh deployments.
+8baf4e3cc3	ban	@up:postgres
+30d06a6eb4	ban	@up:postgres
+2ee3475a55	ban	internal/query/...
+a1f35fc2f5	ban	nonstd
+831b4aca7a	ban	@up:postgres
+217d3b22bf	ban	@up:postgres
+0eed27bd0a	ban	@up:postgres
+b272441a1d	not-a-ban	- Keep the package clause as `package cicdstore`; callers import the `storage/postgres/cicd` path without an alias.
+8d02b75a40	ban	@up:postgres
+df53887697	not-a-ban	- Keep the package clause as `package awsstore`; callers import the `storage/postgres/cloud/aws` path without an alias.
+609ccb9f46	not-a-ban	A `scip-go gomod` key needs a symbol after the import path to count as a Go key.
+2651a4247f	ban	@up:postgres
+6376824711	ban	@up:postgres
+1ce1e3efb0	not-a-ban	- Keep the package clause as `package reachabilitystore`; callers import the `storage/postgres/code/reachability` path without an alias.
+78f4f4e3b0	ban	@up:postgres
+e32e46057a	not-a-ban	- Keep the package clause as `package taintstore`; callers import the `storage/postgres/code/taint` path without an alias (its declared name already differs from `internal/reducer/code/taint`'s `taint
+d53519fa20	not-a-ban	Do not make correctness depend on a single walker owning a repository.
+e48dbfe63c	ban	@up:postgres
+871f5289e7	ban	@up:postgres
+a8dcd9fdb9	not-a-ban	- Keep the package clause as `package crossplanestore`; callers import the `storage/postgres/crossplane` path without an alias.
+f9fdbba86f	ban	@up:postgres
+88d1cf5253	not-a-ban	They live here so `runtime/postgres` (producer) and `query/querycontract` (HTTP mapping) agree on one error identity without importing each other (#7523).
+841f4e27a4	ban	repo
+bf562258f1	ban	nonstd
+9845a3c18a	not-a-ban	- Keep the package clause as `package decisionsstore`; callers import the `storage/postgres/decisions` path without an alias.
+ac203dd21b	ban	@up:postgres
+a8c9cd5dc7	ban	@up:postgres
+0f8fea0ff2	not-a-ban	- Keep the package clause as `package payloadstore`; callers import the `storage/postgres/facts/payload` path without an alias.
+b5c2e4a145	ban	@up:postgres ; internal/storage/postgres/... !internal/storage/postgres !self/...
+e6b9800d9b	not-a-ban	- A new caller family should import this package directly rather than reintroducing a local copy of the codec or the empty-string helpers.
+47bdd45782	not-a-ban	- Keep `CleanFactKinds` behavior-stable: root and tfstate production code and tests depend on trim/dedup/first-seen-order.
+9970498c16	not-a-ban	This package exists only because the root→tfstate import direction forbids sharing through either endpoint (issue #8552).
+5ab5b1fc13	not-a-ban	- Keep every helper behavior-stable: root and tfstate tests depend on exact shapes (JSON keys, padding widths).
+8ed1617daf	not-a-ban	This package exists only because the root→tfstate import direction forbids sharing through either endpoint (issue #8552).
+e7a61ee522	not-a-ban	Callers import the `storage/postgres/freshness/aws` path without an alias.
+f73c25b84d	ban	@up:postgres
+aaa8466214	not-a-ban	- Tests here use `internal/storage/postgres/fake` (`fake.ExecQueryer`, `fake.Rows`) for the fake database double, not a package-private `fakeExecQueryer`/`queueFakeRows`: those stayed unexported test-
+9b4374051b	ban	tests internal/collector/awscloud/awsruntime/bindings
+b8335d1240	not-a-ban	- An `unsupported service_kind` failure from `freshness.NewStoredTrigger` means the kind is genuinely absent from the static host vocabulary (`SupportsServiceKind` fails closed); no bindings file or b
+969bfb8bd9	not-a-ban	Callers import the `storage/postgres/freshness/gcp` path without an alias.
+e535869a5d	not-a-ban	Callers import the `storage/postgres/freshness/incident` path without an alias.
+1ce4e202e9	not-a-ban	Never write attempt state to `changed_since_activations`: PR-3b's Ack lock-order proof depends on it.
+6c8ed038c0	ban	@up:postgres
+9bc3e54293	not-a-ban	- Retention never touches `changed_since_key_state` or `changed_since_scope_cursor`, deletes an activation only for its own `generation_id` (never for `prior_generation_id`), and does not depend on th
+8885f84b23	ban	@up:postgres
+07bd645b23	ban	@up:postgres
+f1b57cdb47	not-a-ban	- Keep the package clause as `package auditstore`; callers import the `storage/postgres/governance/audit` path without an alias.
+d8e4140e99	not-a-ban	- Keep the upsert's `WHERE excluded.source_order_key > graph_node_owner.source_order_key` guard: it is the atomic max resolution the whole ledger depends on.
+5dc69a4215	not-a-ban	- Keep the package clause as `package ownerstore`; callers import the `storage/postgres/graph/owner` path without an alias.
+2ae1bb3547	ban	@up:postgres
+62584b5442	not-a-ban	- Keep the package clause as `package iacstore`; callers import the `storage/postgres/iac` path without an alias.
+f73e74a18a	ban	@up:postgres ; repo !internal/facts !internal/reducer/iamcan !internal/storage/postgres/db !internal/storage/postgres/array !internal/storage/postgres/backfill
+a454bd1a91	not-a-ban	- Keep the package clause as `package incidentstore`; callers import the `storage/postgres/incident` path without an alias.
+6dc28a5adb	ban	@up:postgres
+6a9c319df9	not-a-ban	- Keep the package clause as `package lockstore`: callers import the `storage/postgres/lock` path without an alias.
+f77e3a8a9c	ban	@up:postgres
+8a5e3a2815	not-a-ban	- Tests here use `internal/storage/postgres/fake` (`fake.ExecQueryer`, `fake.Rows`, `fake.Result`) for the fake database double, not package-private `fakeExecQueryer`/`queueFakeRows`/`fakeResult`: tho
+19de400aff	not-a-ban	- `shared_intent_acceptance_writer_test.go` is `package lockstore_test` (external): it imports root `postgres` for `NewSharedIntentAcceptanceWriter` and this package for the exported deferred helpers.
+5a9b994add	not-a-ban	- Keep the package clause as `package maintenancestore`; callers import the `storage/postgres/maintenance` path without an alias.
+e38457fe1f	ban	@up:postgres
+51dab31964	ban	@up:postgres
+56e7954730	ban	@up:postgres
+78ca390361	ban	@up:postgres
+2aa2e2563f	not-a-ban	- Keep the package clause as `package queuestore`; callers import the `storage/postgres/queue` path without an alias.
+ec3d88b325	ban	@up:postgres internal/storage/postgres/poison
+ca72c4e1c4	ban	@up:postgres
+018bdfb41e	ban	@up:postgres ; repo !internal/reducer/contract !internal/reducer/crossscope !internal/storage/postgres/db
+512663360d	ban	@up:postgres
+08e489bde8	ban	@up:postgres
+22fb01df64	not-a-ban	- Never cache volatile externally-mutated tables (`VolatileTables()`) or the five batch-dependent content-attribution tables (`ContentTables()`).
+d1b660423a	ban	any
+83905860d4	ban	@up:postgres
+3081805193	ban	@up:postgres
+fb924ac5f5	ban	@up:postgres
+9472bcb880	not-a-ban	- Keep the zero/nil/UTC mappings frozen; validators across families depend on them.
+d7c79d4e5a	not-a-ban	- Keep the package clause as `package scopestore`; callers import the `storage/postgres/scope` path without an alias, next to `internal/scope`.
+882e80fa07	not-a-ban	- Keep the package clause as `package completionstore`; callers import the `storage/postgres/scope/completion` path without an alias.
+445fc56577	ban	@up:postgres
+54d014a458	not-a-ban	- Keep the package clause as `package indexstore`; callers import the `storage/postgres/search/index` path without an alias.
+da8f8bee35	ban	@up:postgres
+84959647c7	ban	@up:postgres
+6d63381d99	not-a-ban	The root `NewGenerationFreshnessCheck` (`generation_freshness.go`, used by the reducer runtime guard and the search document, container image identity, cloud inventory and repo dependency handlers) re
+3e83e427c2	ban	@up:postgres
+d2eb6b63ea	ban	@up:postgres
+48b39f90eb	not-a-ban	Generation retention owns their lifetime; do not add a sweeper, and do not depend on `workflow_work_items`.
+4e1fdadb3f	not-a-ban	- Keep the package clause as `package semanticstore`; callers import the `storage/postgres/semantic` path without an alias.
+319e337ad2	ban	@up:postgres
+449037201d	not-a-ban	- Keep the package clause as `package tenantstore`; callers import the `storage/postgres/tenant` path without an alias.
+c6b83d497a	not-a-ban	- Keep the package clause as `package statestore`; callers import the `storage/postgres/terraform/state` path without an alias.
+37e9bf4fbd	ban	internal/storage/postgres internal/storage/postgres/activation
+aca477236b	ban	from:repo,!self self
+be0bef71bd	not-a-ban	- Keep the package clause as `package tfstate`; callers import the `storage/postgres/tfstate` path without an alias.
+047196a97f	ban	@up:postgres
+c1a5ea792a	not-a-ban	- Keep the package clause as `package vulnerabilitystore`; callers import the `storage/postgres/vulnerability` path without an alias.
+136e757c84	ban	@up:postgres
+aa39357a52	not-a-ban	- Keep the package clause as `package webhookstore`; callers import the `storage/postgres/webhook` path without an alias.
+2fd2eee9ff	ban	internal/collector/...
+318893e9cd	ban	internal/... !self/...
+199376e0a7	not-a-ban	Query-handler spans such as `SpanQueryEvidenceCitationPacket` must stay stable because API and MCP observability depends on the span name.
+9f0469b8ba	not-a-ban	Dashboards and alert rules depend on bounded label cardinality.
+c604e58545	ban	internal/... !self/...
+805ab2cc07	ban	internal/... !self/...
+2c5ced5954	not-a-ban	`go/internal/telemetry/contract/AGENTS.md` — sibling package rules; the same declarations-only / no-registration / leaf-import invariants apply here
+204219b728	ban	internal/... !self/...
+e1aaa80caa	ban	repo
+052e089013	ban	nonstd
+b926e3b8d9	ban	repo
+2e0e349a53	ban	nonstd
+40dbacdff6	ban	from:repo,!self self
+b759a77504	ban	from:repo,!self self
+9c41b41ee5	not-a-ban	Tests outside this package never repoint a process-global logger: `log.SetOutput`, `log.SetFlags`, `log.SetPrefix`, `slog.SetDefault`, a function value of any of those, or `.SetOutput`/`.SetFlags`/`.S
+a247fc5a0d	ban	from:repo,!self self
+983e304fb7	ban	internal/storage/...
+08c2261c5a	ban	nonstd
+281770d28f	ban	from:sdk/go/collector self
+f581a78b83	ban	nonstd !ext:github.com/eshu-hq/eshu-sdk/collector
+0f39b04271	ban	internal/runtime/... internal/storage/... internal/query/... internal/graph/... internal/collector/...
+36f1bd0876	not-a-ban	Keep this package dependency-light so collectors, storage, query, and status can share the same closed enums without import cycles.
+f55d686ccf	ban	internal/workflow ; repo !internal/packageidentity
+6a14a6c525	none	bans provider SDK dependencies as a category without naming the modules
+4792379265	ban	repo
+5a73911bc0	not-a-ban	- **Constructors take `repoID` and scope the key by it.** Do not remove the parameter, and do not accept a caller that cannot supply a real repository: a blank `repoID` fails closed to the empty id, a
