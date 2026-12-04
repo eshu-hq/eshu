@@ -288,11 +288,14 @@ func (f RetirementFencer) writeMarkers(
 // insertRetirementMarker opens one pending/fenced tombstone row inside the
 // fence transaction. It shares markRetirement with InsertPending, so the
 // fence marker and the operator tombstone can never drift apart. A repeated
-// idempotency key returns the existing open row. The fence transaction is
-// READ COMMITTED (SQLDB.Begin passes no options), which the follow-up
-// open-row read relies on; it holds the per-repository advisory keys, the
-// scope row locks, and fact_work_items in EXCLUSIVE mode here, and takes no
-// lock on the tombstone row.
+// idempotency key returns the existing open row. SQLDB.Begin passes no
+// options, so the fence transaction runs at the server's default isolation,
+// READ COMMITTED unless an operator changed default_transaction_isolation.
+// The follow-up open-row read relies on READ COMMITTED; under REPEATABLE READ
+// the insert fails with 40001 instead (see retirementOpenRowSQL). The fence
+// holds the per-repository advisory keys, the scope row locks, and
+// fact_work_items in EXCLUSIVE mode here; the marker takes no lock on the
+// tombstone row.
 func insertRetirementMarker(
 	ctx context.Context,
 	tx db.Transaction,
