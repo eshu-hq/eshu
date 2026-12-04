@@ -369,6 +369,9 @@ func (c Config) Validate() error {
 			activeClaimCollectors++
 		}
 	}
+	if err := validateActivationHostScopes(c.CollectorInstances); err != nil {
+		return err
+	}
 	if c.DeploymentMode == deploymentModeActive {
 		if !c.ClaimsEnabled {
 			return fmt.Errorf("workflow coordinator active mode requires claims enabled")

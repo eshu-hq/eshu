@@ -31,18 +31,23 @@ conditions, permission boundaries and unscanned targets all degrade to a counted
 skip, never to a guessed edge. A CAN_PERFORM edge is a claim an operator can act
 on; that only holds while the refusals stay conservative.
 
-## Cross-scope targets (#6785)
+## Cross-scope targets
 
-The awscloud collector writes roles and `aws_iam_permission` into the IAM
-service scope (`aws:<account>:<claim-region>:iam`) and every catalog target into
-its own service scope (`aws:<account>:<region>:s3`, `...:kms`, and so on). A
-same-scope join therefore resolves no production target. When
-`CrossScopeTargets` is wired, the handler:
+An AWS collector deployment may split services across distinct scopes of the
+same account — legacy per-service scopes (`aws:<account>:<region>:<service>`),
+4-part service-slice scopes (`aws:<account>:<region>:<slice>`), or 3-part
+single-activation regional scopes (`aws:<account>:<region>`). When IAM roles and
+`aws_iam_permission` facts land in a different scope from a catalog target, a
+same-scope join cannot resolve that target. When `CrossScopeTargets` is wired,
+the handler:
 
 - collects the exact Allow identity-policy resource ARNs of a catalog type in
-  the permission's own account (S3 bucket ARNs carry no account or region, so
-  any region of that account);
-- asks the loader for candidate-scope readiness and the matching
+  the permission's own account that are not already satisfied by local
+  `aws_resource` envelopes (S3 bucket ARNs carry no account or region, so any
+  region of that account);
+- asks the loader for candidate-scope readiness across matching 3-part regional
+  (`aws:<account>:<region>`) and 4-part service-slice
+  (`aws:<account>:<region>:<slice>`) sibling scopes and the matching
   `aws_resource` facts, pinned to each scope's active generation;
 - resolves a target only from a scope whose CloudResource nodes committed, and
   indexes those facts separately so they satisfy exact-ARN matches only. Glob
@@ -52,8 +57,10 @@ same-scope join therefore resolves no production target. When
   target, and missing targets are left out (unresolved);
 - then waits with `iam_can_perform_target_not_ready` (non-counting) while a
   target sits in an uncommitted scope, could still land in a never-activated
-  pending scope, or names a scope that is not registered at all yet (derived
-  from the ARN: `aws:<account>:<region>:<service>`, any region for S3).
+  pending scope, or has zero registered sibling AWS scopes in `ingestion_scopes`
+  for the target region (or any region for regionless S3). Because service-slice
+  slugs are decoupled from AWS service names, `scope_unregistered` fires only
+  when zero sibling scopes exist in `ingestion_scopes` for that target region.
   Wildcard and glob patterns name no concrete scope and keep the local-only
   skip semantics.
 

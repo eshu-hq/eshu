@@ -6,44 +6,41 @@ package iamcantargets
 import (
 	"context"
 	"fmt"
-	"strings"
+	"sort"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// candidateScopesQuery samples the readiness of every AWS
-// scope that could hold a requested CAN_PERFORM target (#6785): same account
-// ($1), a requested (service_kind, region) pair ($2/$3; an empty region means
-// any region, for S3), excluding the permission's own scope ($4). Per scope it
-// returns the active generation, whether that generation is in status
-// 'active', whether aws_resource_materialization committed CloudResource nodes
-// for it, and whether any generation is still 'pending'.
+// candidateScopesQuery samples the readiness of every AWS scope that could hold
+// a requested CAN_PERFORM target (#6785, #12027): same account ($1), matching
+// either a 3-part regional scope (aws:<account>:<region>) or a 4-part
+// service-slice scope (aws:<account>:<region>:<slice>), filtered by requested
+// regions ($2) or any region when $3 is true (for regionless S3 bucket ARNs),
+// excluding the permission's own scope ($4). Per scope it returns the active
+// generation, whether that generation is in status 'active', whether
+// aws_resource_materialization committed CloudResource nodes for it, and
+// whether any generation is still 'pending'.
 //
-// Measured before landing (#6785
-// §3.2): 105 000 scopes (85 000 AWS across 50 accounts x 17 regions x 100
-// services, plus 20 000 git) and 525 000 generations, Postgres 16, three runs
-// at 10.9-13.1 ms. The ingestion_scopes filter is a parallel seq scan
-// (3 530 shared hits) because the default collation cannot serve a LIKE
-// prefix; the per-candidate phase and pending probes are index-only scans on
-// graph_projection_phase_state_lookup_idx and scope_generations_scope_idx. It
-// runs once per CAN_PERFORM evaluation that names an exact cross-scope target.
+// Measured before landing (#12027, PostgreSQL 18.7, real 440-migration schema,
+// force_generic_plan, 25 100 seeded scopes across 50 accounts x 17 regions x 6
+// scopes + 20 000 git, 75 300 seeded generations): regional 7.433 ms (5 matched
+// scopes), account-wide S3 8.656 ms (101 matched scopes). The per-candidate
+// probes use index scans on scope_generations_scope_generation_idx,
+// graph_projection_phase_state_pkey, and scope_generations_scope_idx.
 const candidateScopesQuery = `
-WITH wanted AS MATERIALIZED (
-    SELECT DISTINCT w.service_kind, w.region
-    FROM unnest($2::text[], $3::text[]) AS w(service_kind, region)
-), candidates AS MATERIALIZED (
+WITH candidates AS MATERIALIZED (
     SELECT scope.scope_id, scope.active_generation_id
     FROM ingestion_scopes AS scope
-    JOIN wanted
-      ON split_part(scope.scope_id, ':', 4) = wanted.service_kind
-     AND (wanted.region = '' OR split_part(scope.scope_id, ':', 3) = wanted.region)
     WHERE scope.scope_id LIKE 'aws:' || $1 || ':%'
       AND split_part(scope.scope_id, ':', 2) = $1
       AND scope.scope_id <> $4
+      AND scope.scope_id ~ '^aws:[^:]+:[^:]+(:[^:]+)?$'
+      AND ($3::boolean OR split_part(scope.scope_id, ':', 3) = ANY($2::text[]))
 )
 SELECT candidate.scope_id,
        COALESCE(candidate.active_generation_id, '') AS active_generation_id,
@@ -69,8 +66,52 @@ LEFT JOIN scope_generations AS active
 ORDER BY candidate.scope_id
 `
 
-// FactLister is the postgres.FactStore read the store pins to each candidate
-// scope's active generation.
+// batchedTargetFactsQuery loads the exact requested aws_resource target ARNs
+// ($4) across every sampled active (scope_id, active_generation_id) pair
+// ($1/$2) in one round trip (#12027), avoiding per-scope N+1 round trips when
+// an S3 target spans regions and service slices.
+//
+// Measured before landing (PostgreSQL 18.7, real 440-migration schema,
+// force_generic_plan, 40 800 aws_resource facts): regional 5 scopes / 3 ARNs =
+// 0.092 ms (1 round trip vs 5 per-scope queries totaling 0.119 ms); account-wide
+// S3 101 scopes / 17 ARNs = 0.766 ms (1 round trip vs 101 per-scope queries
+// totaling 2.414 ms). Uses Nested Loop -> Index Scan on
+// fact_records_scope_generation_keyset_idx.
+const batchedTargetFactsQuery = `
+WITH active_scopes AS MATERIALIZED (
+    SELECT s.scope_id, s.generation_id
+    FROM unnest($1::text[], $2::text[]) AS s(scope_id, generation_id)
+)
+SELECT
+    fact.fact_id,
+    fact.scope_id,
+    fact.generation_id,
+    fact.fact_kind,
+    fact.stable_fact_key,
+    fact.schema_version,
+    fact.collector_kind,
+    fact.fencing_token,
+    fact.source_confidence,
+    fact.source_system,
+    fact.source_fact_key,
+    COALESCE(fact.source_uri, ''),
+    COALESCE(fact.source_record_id, ''),
+    fact.observed_at,
+    fact.is_tombstone,
+    fact.payload
+FROM active_scopes AS active
+JOIN fact_records AS fact
+  ON fact.scope_id = active.scope_id
+ AND fact.generation_id = active.generation_id
+ AND fact.fact_kind = $3
+WHERE fact.is_tombstone = FALSE
+  AND fact.payload ->> 'arn' = ANY($4::text[])
+ORDER BY fact.scope_id ASC, fact.observed_at ASC, fact.fact_id ASC
+`
+
+// FactLister is kept for backwards compatibility with callers wiring a fact
+// store beside DB; Store now executes batchedTargetFactsQuery directly over DB
+// in one round trip across all active candidate scopes (#12027).
 type FactLister interface {
 	ListFactsByKindAndPayloadValue(
 		ctx context.Context,
@@ -82,19 +123,19 @@ type FactLister interface {
 	) ([]facts.Envelope, error)
 }
 
-// Store implements iamcan.CrossScopeTargetLoader
-// over the shared fact store. It samples candidate-scope readiness first, then
-// reads only the requested ARNs from each scope's active generation as that
-// sample saw it, so a generation that activates mid-call is never judged
-// against the committed flag of a different generation.
+// Store implements iamcan.CrossScopeTargetLoader over Postgres. It samples
+// candidate-scope readiness first, then reads only the requested exact ARNs
+// across all active candidate scopes pinned to the generation IDs that sample
+// saw, so a generation that activates mid-call is never judged against the
+// committed flag of a different generation.
 type Store struct {
 	DB    db.Queryer
 	Facts FactLister
 }
 
 // LoadCrossScopeTargets answers one bounded cross-scope request. Reads are
-// bounded by account, requested service/region, and exact ARN; an empty
-// request issues no query.
+// bounded by account, requested region (or account-wide for regionless S3),
+// and exact ARN; an empty request issues no query.
 func (s Store) LoadCrossScopeTargets(
 	ctx context.Context,
 	request iamcan.CrossScopeTargetRequest,
@@ -102,63 +143,76 @@ func (s Store) LoadCrossScopeTargets(
 	if len(request.Targets) == 0 {
 		return iamcan.CrossScopeTargetSnapshot{}, nil
 	}
-	if s.DB == nil || s.Facts == nil {
-		return iamcan.CrossScopeTargetSnapshot{}, fmt.Errorf("iam can_perform cross-scope target store requires a database and fact store")
+	if s.DB == nil {
+		return iamcan.CrossScopeTargetSnapshot{}, fmt.Errorf("iam can_perform cross-scope target store requires a database")
 	}
 
-	serviceKinds := make([]string, 0, len(request.Targets))
-	regions := make([]string, 0, len(request.Targets))
-	arnsByService := make(map[string][]string)
-	seenPair := make(map[[2]string]struct{})
-	for _, target := range request.Targets {
-		arnsByService[target.ServiceKind] = append(arnsByService[target.ServiceKind], target.ARN)
-		pair := [2]string{target.ServiceKind, target.Region}
-		if _, seen := seenPair[pair]; seen {
-			continue
-		}
-		seenPair[pair] = struct{}{}
-		serviceKinds = append(serviceKinds, target.ServiceKind)
-		regions = append(regions, target.Region)
-	}
-
-	scopes, err := s.listCandidateScopes(ctx, request, serviceKinds, regions)
+	regions, anyRegion, arns := collectTargetFilters(request.Targets)
+	scopes, err := s.listCandidateScopes(ctx, request, regions, anyRegion)
 	if err != nil {
 		return iamcan.CrossScopeTargetSnapshot{}, err
 	}
 	snapshot := iamcan.CrossScopeTargetSnapshot{Scopes: scopes, Resources: make(map[string][]facts.Envelope)}
+
+	activeScopeIDs := make([]string, 0, len(scopes))
+	activeGenIDs := make([]string, 0, len(scopes))
 	for _, scope := range scopes {
-		if !scope.GenerationActive {
+		if !scope.GenerationActive || scope.ActiveGenerationID == "" {
 			continue
 		}
-		arns := arnsByService[crossScopeServiceKind(scope.ScopeID)]
-		if len(arns) == 0 {
-			continue
+		activeScopeIDs = append(activeScopeIDs, scope.ScopeID)
+		activeGenIDs = append(activeGenIDs, scope.ActiveGenerationID)
+	}
+	if len(activeScopeIDs) == 0 || len(arns) == 0 {
+		return snapshot, nil
+	}
+
+	resources, err := s.loadTargetFactsBatch(ctx, activeScopeIDs, activeGenIDs, arns)
+	if err != nil {
+		return iamcan.CrossScopeTargetSnapshot{}, err
+	}
+	snapshot.Resources = resources
+	return snapshot, nil
+}
+
+func collectTargetFilters(targets []iamcan.CrossScopeTarget) (regions []string, anyRegion bool, arns []string) {
+	regionSet := make(map[string]struct{}, len(targets))
+	arnSet := make(map[string]struct{}, len(targets))
+	for _, target := range targets {
+		if target.ARN != "" {
+			arnSet[target.ARN] = struct{}{}
 		}
-		envelopes, err := s.Facts.ListFactsByKindAndPayloadValue(
-			ctx, scope.ScopeID, scope.ActiveGenerationID, cloud.AWSResourceFactKind, "arn", arns,
-		)
-		if err != nil {
-			return iamcan.CrossScopeTargetSnapshot{}, fmt.Errorf("load cross-scope aws_resource targets for scope %s: %w", scope.ScopeID, err)
-		}
-		if len(envelopes) > 0 {
-			snapshot.Resources[scope.ScopeID] = envelopes
+		if target.Region == "" {
+			anyRegion = true
+		} else {
+			regionSet[target.Region] = struct{}{}
 		}
 	}
-	return snapshot, nil
+	regions = make([]string, 0, len(regionSet))
+	for region := range regionSet {
+		regions = append(regions, region)
+	}
+	sort.Strings(regions)
+	arns = make([]string, 0, len(arnSet))
+	for arn := range arnSet {
+		arns = append(arns, arn)
+	}
+	sort.Strings(arns)
+	return regions, anyRegion, arns
 }
 
 func (s Store) listCandidateScopes(
 	ctx context.Context,
 	request iamcan.CrossScopeTargetRequest,
-	serviceKinds []string,
 	regions []string,
+	anyRegion bool,
 ) ([]iamcan.CrossScopeTargetScope, error) {
 	rows, err := s.DB.QueryContext(
 		ctx,
 		candidateScopesQuery,
 		request.AccountID,
-		array.StringArray(serviceKinds),
 		array.StringArray(regions),
+		anyRegion,
 		request.ExcludeScopeID,
 	)
 	if err != nil {
@@ -186,12 +240,35 @@ func (s Store) listCandidateScopes(
 	return scopes, nil
 }
 
-// crossScopeServiceKind returns the service segment of an
-// aws:<account>:<region>:<service> scope id.
-func crossScopeServiceKind(scopeID string) string {
-	parts := strings.Split(scopeID, ":")
-	if len(parts) != 4 {
-		return ""
+func (s Store) loadTargetFactsBatch(
+	ctx context.Context,
+	scopeIDs []string,
+	generationIDs []string,
+	arns []string,
+) (map[string][]facts.Envelope, error) {
+	rows, err := s.DB.QueryContext(
+		ctx,
+		batchedTargetFactsQuery,
+		array.StringArray(scopeIDs),
+		array.StringArray(generationIDs),
+		cloud.AWSResourceFactKind,
+		array.StringArray(arns),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("load cross-scope aws_resource targets: %w", err)
 	}
-	return parts[3]
+	defer func() { _ = rows.Close() }()
+
+	resources := make(map[string][]facts.Envelope)
+	for rows.Next() {
+		envelope, scanErr := backfill.ScanFactEnvelope(rows)
+		if scanErr != nil {
+			return nil, fmt.Errorf("scan cross-scope aws_resource target: %w", scanErr)
+		}
+		resources[envelope.ScopeID] = append(resources[envelope.ScopeID], envelope)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate cross-scope aws_resource targets: %w", err)
+	}
+	return resources, nil
 }

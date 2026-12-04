@@ -6,6 +6,7 @@ package coordinator //nolint:dirgate // Root owns scheduling, policy, audit, and
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -310,4 +311,74 @@ func (s Service) recordActivationDerivedScopes(ctx context.Context, instance wor
 			attribute.String(telemetry.MetricDimensionEcosystem, ecosystem),
 		))
 	}
+}
+
+// awsHostScopeIDPattern matches valid AWS activation host.scope.id values:
+// either a 3-part single-activation regional scope (aws:<12-digit-account>:<region>)
+// or a 4-part service-sliced scope (aws:<12-digit-account>:<region>:<slice>).
+var awsHostScopeIDPattern = regexp.MustCompile(`^aws:[0-9]{12}:[a-z0-9-]+(:[a-z0-9-]+)?$`)
+
+type activationHostScopeOwner struct {
+	instanceID    string
+	collectorKind scope.CollectorKind
+}
+
+// validateActivationHostScopes fails closed at coordinator startup when two
+// active claiming activations share one host.scope.id (across all collector
+// kinds) or when an aws:-prefixed host.scope.id violates the 3-part regional
+// or 4-part service-slice syntax (#12027). Derived-only activations (such as
+// derive_from_go_modules) never emit work on their host scope and are exempt.
+func validateActivationHostScopes(instances []workflow.DesiredCollectorInstance) error {
+	owners := make(map[string]activationHostScopeOwner)
+	for _, instance := range instances {
+		if !instance.Enabled || !instance.ClaimsEnabled {
+			continue
+		}
+		config, ok, err := activation.ParseConfig(instance.Configuration)
+		if err != nil || !ok || config.Host == nil {
+			continue
+		}
+		host := config.Host.Normalized()
+		if host.Empty() {
+			continue
+		}
+		if activationPlansOnlyDerivedScopes(instance.CollectorKind, config) {
+			continue
+		}
+		instanceID := strings.TrimSpace(instance.InstanceID)
+		scopeID := host.Scope.ID
+		if strings.HasPrefix(strings.ToLower(scopeID), "aws:") && !awsHostScopeIDPattern.MatchString(scopeID) {
+			return fmt.Errorf(
+				"collector instance %q (collector_kind %q) declares invalid aws host.scope.id %q: use aws:<12-digit-account>:<region> or aws:<12-digit-account>:<region>:<slice> where <slice> matches [a-z0-9-]+",
+				instanceID,
+				instance.CollectorKind,
+				scopeID,
+			)
+		}
+		if prev, exists := owners[scopeID]; exists {
+			if prev.collectorKind == scope.CollectorAWS || instance.CollectorKind == scope.CollectorAWS || strings.HasPrefix(scopeID, "aws:") {
+				return fmt.Errorf(
+					"duplicate activation host.scope.id %q claimed by collector instances %q (collector_kind %q) and %q (collector_kind %q): assign distinct aws:<account_id>:<region>:<slice> host.scope.id values with disjoint allowed_services so sibling activations do not supersede each other's generations",
+					scopeID,
+					prev.instanceID,
+					prev.collectorKind,
+					instanceID,
+					instance.CollectorKind,
+				)
+			}
+			return fmt.Errorf(
+				"duplicate activation host.scope.id %q claimed by collector instances %q (collector_kind %q) and %q (collector_kind %q): each active claiming activation must own a distinct host.scope.id",
+				scopeID,
+				prev.instanceID,
+				prev.collectorKind,
+				instanceID,
+				instance.CollectorKind,
+			)
+		}
+		owners[scopeID] = activationHostScopeOwner{
+			instanceID:    instanceID,
+			collectorKind: instance.CollectorKind,
+		}
+	}
+	return nil
 }

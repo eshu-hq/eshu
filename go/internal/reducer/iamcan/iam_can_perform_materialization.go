@@ -203,7 +203,7 @@ func (h IAMCanPerformMaterializationHandler) Handle(
 	permissionInputs := append([]facts.Envelope{}, permissionEnvelopes...)
 	permissionInputs = append(permissionInputs, permissionBoundaryEnvelopes...)
 
-	crossScope, err := h.resolveCrossScopeTargets(ctx, intent, permissionEnvelopes)
+	crossScope, err := h.resolveCrossScopeTargets(ctx, intent, resourceEnvelopes, permissionEnvelopes)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}

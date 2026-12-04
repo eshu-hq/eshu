@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/metric"
@@ -101,16 +100,16 @@ func (h IAMCanPerformMaterializationHandler) pollCrossScopeWait(
 }
 
 // pollRequest rebuilds the bounded loader request from the ledger's missing
-// ARNs. The account comes from the aws:<account>:<region>:iam scope id, which
-// is the account every requested ARN was restricted to.
+// ARNs. The account comes from the aws:<account>:<region>[:<slice>] scope id,
+// which is the account every requested ARN was restricted to.
 func pollRequest(scopeID string, arns []string) (CrossScopeTargetRequest, bool) {
-	parts := strings.Split(scopeID, ":")
-	if len(parts) != 4 || parts[0] != "aws" || parts[1] == "" {
+	accountID, _, _, ok := parseAWSScopeID(scopeID)
+	if !ok {
 		return CrossScopeTargetRequest{}, false
 	}
-	request := CrossScopeTargetRequest{AccountID: parts[1], ExcludeScopeID: scopeID}
+	request := CrossScopeTargetRequest{AccountID: accountID, ExcludeScopeID: scopeID}
 	for _, arn := range arns {
-		target, _, ok := crossScopeTargetForARN(arn, parts[1])
+		target, _, ok := crossScopeTargetForARN(arn, accountID)
 		if !ok {
 			return CrossScopeTargetRequest{}, false
 		}

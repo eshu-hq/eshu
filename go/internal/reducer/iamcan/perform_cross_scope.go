@@ -133,19 +133,23 @@ type crossScopeTargetResult struct {
 }
 
 // resolveCrossScopeTargets runs the cross-scope lookup for the loaded
-// permission facts. It only classifies: the caller decides, through
+// permission facts. Target ARNs already present in local resourceEnvelopes are
+// excluded before querying sibling scopes so a scope that owns both IAM and the
+// target service (such as a 3-part regional scope or a multi-service slice)
+// never self-defers (#12027). It only classifies: the caller decides, through
 // crossscope.DecideWait, whether to commit, defer, or settle, and records
 // telemetry only on an evaluation that commits.
 func (h IAMCanPerformMaterializationHandler) resolveCrossScopeTargets(
 	ctx context.Context,
 	intent reducercontract.Intent,
+	resourceEnvelopes []facts.Envelope,
 	permissionEnvelopes []facts.Envelope,
 ) (crossScopeTargetResult, error) {
 	resolution := crossScopeTargetResult{outcomes: make(map[string]int)}
 	if h.CrossScopeTargets == nil {
 		return resolution, nil
 	}
-	requests, globs := iamCanPerformCrossScopeRequests(intent.ScopeID, permissionEnvelopes)
+	requests, globs := iamCanPerformCrossScopeRequests(intent.ScopeID, resourceEnvelopes, permissionEnvelopes)
 	resolution.outcomes[crossScopeTargetGlobLocalOnly] = globs
 	for _, request := range requests {
 		decided, err := h.loadAndDecideCrossScopeTargets(ctx, request)
@@ -184,11 +188,9 @@ func (h IAMCanPerformMaterializationHandler) loadAndDecideCrossScopeTargets(
 // skipped, so a stray fact can never direct a lookup at another account (and
 // no cross-account edge can materialize from it). Other accounts are never
 // looked up.
-func iamCanPerformCrossScopeRequests(scopeID string, permissionEnvelopes []facts.Envelope) ([]CrossScopeTargetRequest, int) {
-	scopeAccount := ""
-	if parts := strings.Split(scopeID, ":"); len(parts) == 4 && parts[0] == "aws" {
-		scopeAccount = parts[1]
-	}
+func iamCanPerformCrossScopeRequests(scopeID string, resourceEnvelopes, permissionEnvelopes []facts.Envelope) ([]CrossScopeTargetRequest, int) {
+	scopeAccount, _, _, _ := parseAWSScopeID(scopeID)
+	localARNs := localResourceARNs(resourceEnvelopes)
 	byAccount := make(map[string]map[CrossScopeTarget]struct{})
 	globs := 0
 	for _, env := range permissionEnvelopes {
@@ -209,6 +211,9 @@ func iamCanPerformCrossScopeRequests(scopeID string, permissionEnvelopes []facts
 				globs++
 			}
 			if !ok {
+				continue
+			}
+			if _, local := localARNs[target.ARN]; local {
 				continue
 			}
 			if byAccount[permission.AccountID] == nil {
@@ -319,8 +324,9 @@ func decideCrossScopeTargets(targets []CrossScopeTarget, snapshot CrossScopeTarg
 			result.outcomes[crossScopeTargetNotReady]++
 			result.missing = append(result.missing, target.ARN)
 		case !registeredCandidateScope(target, snapshot.Scopes):
-			// The scope the ARN names is not registered at all yet, which is
-			// the adverse collection order: the iam scope ran first. Absence
+			// Zero sibling AWS scopes in the target region (or any region for
+			// regionless S3) are registered in ingestion_scopes yet, which is
+			// the adverse collection order: the IAM scope ran first. Absence
 			// is "not yet", never a verdict, until the bound expires.
 			result.outcomes[crossScopeTargetScopeUnregistered]++
 			result.missing = append(result.missing, target.ARN)
@@ -347,10 +353,15 @@ func pendingCandidateScope(target CrossScopeTarget, scopes []CrossScopeTargetSco
 	return false
 }
 
-// registeredCandidateScope reports whether the scope the target ARN names is
-// registered: aws:<account>:<region>:<service> for a regional ARN, and any
-// region's s3 scope of the account for an S3 bucket ARN, which names no region.
-// The loader already restricts candidates to the request's account.
+// registeredCandidateScope reports whether at least one sibling AWS scope in
+// ingestion_scopes could hold target: any 3-part regional
+// (aws:<account>:<region>) or 4-part service-slice
+// (aws:<account>:<region>:<slice>) scope matching the target's region, or any
+// region of the account for a regionless S3 bucket ARN. Because service-slice
+// slugs are decoupled from AWS service names (#12027), scope_unregistered fires
+// only when zero sibling scopes exist in ingestion_scopes for the target region
+// (or any region for S3). The loader already restricts candidates to the
+// request's account.
 func registeredCandidateScope(target CrossScopeTarget, scopes []CrossScopeTargetScope) bool {
 	for _, scope := range scopes {
 		if scopeCouldHoldTarget(scope.ScopeID, target) {
@@ -360,12 +371,52 @@ func registeredCandidateScope(target CrossScopeTarget, scopes []CrossScopeTarget
 	return false
 }
 
-// scopeCouldHoldTarget matches an aws:<account>:<region>:<service> scope id
-// against the target's service and, when the ARN names one, its region.
+// scopeCouldHoldTarget matches a 3-part aws:<account>:<region> or 4-part
+// aws:<account>:<region>:<slice> scope id against the target's region (or any
+// region for regionless S3 ARNs) without assuming the 4th segment equals a
+// single AWS service kind (#12027).
 func scopeCouldHoldTarget(scopeID string, target CrossScopeTarget) bool {
-	parts := strings.Split(scopeID, ":")
-	if len(parts) != 4 || parts[3] != target.ServiceKind {
+	_, region, _, ok := parseAWSScopeID(scopeID)
+	if !ok {
 		return false
 	}
-	return target.Region == "" || parts[2] == target.Region
+	return target.Region == "" || region == target.Region
+}
+
+// parseAWSScopeID splits a 3-part aws:<account>:<region> or 4-part
+// aws:<account>:<region>:<slice> scope id. Every present segment must be
+// non-empty; 2-part, 5+-part, and non-aws scope ids return ok=false.
+func parseAWSScopeID(scopeID string) (accountID, region, slice string, ok bool) {
+	parts := strings.Split(scopeID, ":")
+	if (len(parts) != 3 && len(parts) != 4) || parts[0] != "aws" || parts[1] == "" || parts[2] == "" {
+		return "", "", "", false
+	}
+	if len(parts) == 4 {
+		if parts[3] == "" {
+			return "", "", "", false
+		}
+		return parts[1], parts[2], parts[3], true
+	}
+	return parts[1], parts[2], "", true
+}
+
+// localResourceARNs collects the exact ARNs of valid non-tombstone aws_resource
+// envelopes already present in the permission's own scope, matching the
+// identity guard in cloudjoin.BuildCloudResourceJoinIndex.
+func localResourceARNs(resourceEnvelopes []facts.Envelope) map[string]struct{} {
+	if len(resourceEnvelopes) == 0 {
+		return nil
+	}
+	arns := make(map[string]struct{}, len(resourceEnvelopes))
+	for _, env := range resourceEnvelopes {
+		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
+			continue
+		}
+		resource, err := schemadecode.DecodeAWSResource(env)
+		if err != nil || resource.ResourceType == "" || resource.ARN == nil || *resource.ARN == "" {
+			continue
+		}
+		arns[*resource.ARN] = struct{}{}
+	}
+	return arns
 }

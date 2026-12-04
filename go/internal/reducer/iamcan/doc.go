@@ -21,15 +21,18 @@
 // degrade to a counted skip, never to a guessed edge, so a CAN_PERFORM edge in
 // the graph is a claim an operator can act on.
 //
-// The awscloud collector emits principals and permissions into the IAM
-// service scope and every catalog target into its own service scope, so the
-// CAN_PERFORM handler resolves exact identity-policy target ARNs across the
-// sibling scopes of the same account through [CrossScopeTargetLoader]
-// (#6785). It commits the edges it can resolve first, then waits, bounded by
-// the (scope, domain) readiness-wait ledger (crossscope.DecideWait), while a
-// target's scope is not registered yet or has not committed its CloudResource
-// nodes. An unchanged wait polls only the missing ARNs. It never lets a
-// cross-scope target satisfy a glob.
+// AWS collector deployments may place IAM principals and permissions in a
+// different 3-part regional (aws:<account>:<region>) or 4-part service-slice
+// (aws:<account>:<region>:<slice>) scope from catalog target resources, so the
+// CAN_PERFORM handler resolves exact identity-policy target ARNs not already
+// present in local aws_resource envelopes across sibling scopes of the same
+// account through [CrossScopeTargetLoader] (#6785, #12027). It commits the
+// edges it can resolve first, then waits, bounded by the (scope, domain)
+// readiness-wait ledger (crossscope.DecideWait), while a target sits in an
+// uncommitted or never-activated pending sibling scope or while zero sibling
+// scopes exist in ingestion_scopes for the target region (any region for
+// regionless S3, yielding scope_unregistered). An unchanged wait polls only
+// the missing ARNs. It never lets a cross-scope target satisfy a glob.
 //
 // [CatalogByAction] exposes the closed CAN_PERFORM action catalog. The reducer
 // root's INVOKES_CLOUD_ACTION intent builder reads it as a defense-in-depth

@@ -27,6 +27,9 @@ TABLE = {
             "TestAdvisoryCatalogRollupParityLive",
             "TestAdvisoryCatalogRollupTriggersAndDirtyDrainLive",
         ),
+        "go/internal/query/aws_service_slice_isolation_live_test.go": (
+            "TestAWSServiceSlicesMultiGenerationIsolationLive",
+        ),
         "go/internal/query/cloud_resource_legacy_keys_postgres_live_test.go": (
             "TestCloudResourceListSuppressesHistoricalAppSyncKeysLive",
         ),
