@@ -1,0 +1,19 @@
+go/internal/storage/postgres/projector_queue_dead_letter_live_test.go
+  s_5717a5ad6e40bf::t_84613fa1d8f0ed 186-199,201-204,206-212,214-217,221-287
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0f25f7d77c07b777e06de4ad5d01efebb7a6e3b0",
+  "prompts": {},
+  "sessions": {
+    "s_5717a5ad6e40bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86fe2c96-1ba4-495d-9d69-a8c9544df123",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "linuxdynasty <linuxdynasty@users.noreply.github.com>"
+    }
+  }
+}
