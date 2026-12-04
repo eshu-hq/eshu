@@ -222,11 +222,13 @@ that reads the value:
   time, not from when the coordinator started: the coordinator derives a
   deterministic per-instance SHA-256 `phase_offset` quantized to an integer
   multiple of `reconcile_interval` in `[0, scan_interval)`, subtracts that
-  phase before `time.Truncate(scan_interval)`, and adds it back. Any interval
-  that divides 24h therefore turns over at `00:00+phase_offset` and
-  `12:00+phase_offset` (window rollover at `windowStart + scan_interval`)
-  rather than synchronizing every instance onto the same fixed UTC boundary
-  (#12028). When `scan_interval <= reconcile_interval` or the instance ID is
+  phase before `time.Truncate(scan_interval)`, and adds it back. Every grid point
+  the interval divides into a day shifts by the same `phase_offset` (for
+  example, a `12h` instance turns over at `00:00+phase_offset` and
+  `12:00+phase_offset`, a `6h` instance every 6 hours plus `phase_offset`, and
+  a `30m` instance every 30 minutes plus `phase_offset`), with each bucket
+  rolling over at `windowStart + scan_interval` rather than synchronizing every
+  instance onto the same fixed UTC boundary (#12028). When `scan_interval <= reconcile_interval` or the instance ID is
   blank, `phase_offset` is `0`. The first bucket after a restart may be
   shorter than the configured interval. Derived-target rotation for
   package-registry, vulnerability-intelligence, and component-activation
