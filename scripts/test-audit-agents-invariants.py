@@ -20,10 +20,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "audit-agents-invariants.py")
 sys.path.insert(0, os.path.join(HERE, "lib"))
 
-from agents_audit import classify, corpus, graph, ledger, validate  # noqa: E402
+from agents_audit import classify, corpus, graph, ledger, shared, validate  # noqa: E402
 
 FAILURES: list[str] = []
 LEDGER = "specs/agents-invariant-audit/ledger.tsv"
+TIER = "tier.json"
 IMPORTS = "specs/agents-invariant-audit/imports-1.tsv"
 CLUSTERS = "specs/agents-invariant-audit/clusters.tsv"
 EXCEPTIONS = "specs/agents-invariant-audit/exceptions.tsv"
@@ -87,6 +88,7 @@ def fixture() -> tuple[str, str]:
     git(root, "commit", "-qm", "corpus")
     rev = git(root, "rev-parse", "HEAD")
     write(root, "graph.json", json.dumps(GRAPH))
+    write(root, TIER, json.dumps({"tree": "go/internal/store", "members": []}))
     write(root, "specs/ci-gates.d/gates-01.yaml", "gates:\n  - id: demo-gate\n")
     write(root, "go/.golangci.yml", "linters:\n  settings:\n    depguard:\n      rules: {}\n")
     write(root, "go/internal/store/README.md", "Intro.\nLabels stay bounded to service and region.\n")
@@ -109,7 +111,8 @@ def cluster(text: str) -> str:
 def run(root: str, rev: str, mode: str = "--check") -> tuple[int, str]:
     proc = subprocess.run(
         [sys.executable, SCRIPT, mode, "--root", root, "--rev", rev,
-         "--graph", os.path.join(root, "graph.json"), "--corpus-size", "5", "--no-assertions"],
+         "--graph", os.path.join(root, "graph.json"), "--corpus-size", "5", "--no-assertions",
+         "--shared-tier", os.path.join(root, TIER)],
         capture_output=True, text=True, timeout=60,
     )
     return proc.returncode, proc.stdout + proc.stderr
@@ -302,7 +305,7 @@ def exception_cases(root: str, rev: str) -> None:
     grant(basis="drift")
     expect("a drift row needs an issue", 1, "issue")
     grant(basis="drift", issue="ISSUE_TELEMETRY_LEAF")
-    expect("a placeholder issue passes with a note", 0, "placeholder")
+    expect("an issue name in place of a number fails", 1, "issue number")
     grant(basis="drift", issue="#1")
     expect("a numbered issue passes", 0, "0 finding(s)")
     grant(scope="test")
@@ -310,6 +313,46 @@ def exception_cases(root: str, rev: str) -> None:
     grant()
     write(root, "graph.json", json.dumps(GRAPH))
     expect("an exception that matches no import fails", 1, "matches no import")
+
+
+def shared_cases(root: str, rev: str) -> None:
+    """A shared-tier member needs its quote, and a closure that stays in the tier."""
+    names = {d.removeprefix(shared.REDUCER + "/") for d in shared.directories()}
+    check("the shared tier is the ruled set",
+          names == {"contract", "factload", "factdecode", "factwrite", "schemadecode", "crossscope",
+                    "payloadcore", "cloudjoin", "gpphase", "sharedintent", "admissiondecision"}, str(names))
+    [(_, target, _)] = classify.parse("internal/reducer/... !@shared", "go/internal/reducer/x")
+    check("!@shared excludes every member",
+          not any(classify.selected(d, target) for d in shared.directories())
+          and classify.selected("go/internal/reducer/family", target), target)
+
+    agents = "go/internal/store/beta/AGENTS.md"
+
+    def expect(name: str, want_code: int, want: str, members=(), extra=None) -> None:
+        members = members or (("go/internal/store/beta", agents, "Do not register tools"),
+                              ("go/internal/store/delta", agents, "## Read First 1. `README.md`"))
+        write(root, TIER, json.dumps({"tree": "go/internal/store", "members": members}))
+        write(root, "graph.json", json.dumps(dict(GRAPH, **(extra or {}))))
+        run(root, rev, "--write")
+        code, out = run(root, rev)
+        check(name, code == want_code and want in out, out)
+
+    def beta(*imports: str) -> dict:
+        return {"go/internal/store/beta": {"imports": list(imports)}}
+
+    expect("a member may reach another member", 0, "0 finding(s)", extra=beta("go/internal/store/delta"))
+    expect("a member that reaches a family fails", 1, "reaches go/internal/store/gamma",
+           extra=beta("go/internal/store/gamma"))
+    expect("a member that reaches the root fails", 1, "reaches go/internal/store",
+           extra=beta("go/internal/store"))
+    expect("a member that reaches a family indirectly fails", 1, "reaches go/internal/store/gamma",
+           extra={**beta("go/internal/util"), "go/internal/util": {"imports": ["go/internal/store/gamma"]}})
+    expect("a member whose quote is missing fails", 1, "quote",
+           members=(("go/internal/store/beta", agents, "This package is a shared-core tier."),))
+    expect("a member whose quoted file is missing fails", 1, "quote",
+           members=(("go/internal/store/beta", "go/internal/store/zeta/AGENTS.md", "Do not"),))
+    expect("a member that is not a package fails", 1, "is not a package",
+           members=(("go/internal/store/zeta", agents, "Do not register tools"),))
 
 
 def committed_cases() -> None:
@@ -411,6 +454,7 @@ def main() -> int:
     depguard_cases(root, rev)
     exemption_cases(*fixture())
     exception_cases(*fixture())
+    shared_cases(*fixture())
 
     print(f"{len(FAILURES)} failure(s)")
     return 1 if FAILURES else 0

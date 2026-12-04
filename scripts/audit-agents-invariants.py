@@ -28,7 +28,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
 
-from agents_audit import corpus, exceptions, graph, ledger, validate  # noqa: E402
+from agents_audit import corpus, exceptions, graph, ledger, shared, validate  # noqa: E402
 
 
 def main() -> int:
@@ -41,6 +41,7 @@ def main() -> int:
     parser.add_argument("--rev", default=corpus.REVISION)
     parser.add_argument("--corpus-size", type=int, default=corpus.CORPUS_SIZE)
     parser.add_argument("--graph", help="fixture graph JSON instead of go list (tests)")
+    parser.add_argument("--shared-tier", help="fixture shared tier JSON instead of the built-in one (tests)")
     parser.add_argument("--no-assertions", action="store_true", help="omit the assertion rows (tests)")
     args = parser.parse_args()
     try:
@@ -62,6 +63,8 @@ def run(args: argparse.Namespace) -> int:
     matched: set[tuple[str, str, str, str]] = set()
     imports = ledger.import_rows(blocks, notes, head, rules, tuple(grants), matched)
     problems += exceptions.check(root, grants, matched, head)
+    tier = shared.load(args.shared_tier) if args.shared_tier else (shared.REDUCER, shared.MEMBERS)
+    problems += shared.check(root, args.rev, head, *tier)
     cluster_notes = ledger.read_notes([os.path.join(root, ledger.CLUSTER_NOTES)])
     rows = imports + ledger.cluster_rows(blocks, cluster_notes, imports)
     if not args.no_assertions:
@@ -87,7 +90,7 @@ def run(args: argparse.Namespace) -> int:
     # A regeneration can be invalid where the committed ledger is not: a new
     # violation, or a row whose annotation was removed.
     errors += [e for e in validate.validate(root, current, blocks, rules) if e not in errors]
-    for line in exceptions.placeholders(grants) + errors[:60]:
+    for line in errors[:60]:
         print(line)
     print(f"audit-agents-invariants: {len(committed)} rows, {len(errors)} finding(s)")
     return 1 if errors else 0

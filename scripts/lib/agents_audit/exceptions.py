@@ -22,8 +22,6 @@ SCOPES = ("prod", "test", "xtest")
 # split. later: added on purpose afterwards. drift: added against the rule with
 # no recorded decision, so it names an issue.
 BASES = ("birth", "split", "later", "drift")
-# Issues the owner has not yet allowed to be filed. Replace before merge.
-PLACEHOLDERS = ("ISSUE_TELEMETRY_LEAF", "ISSUE_QUERYCONTRACT_OTEL")
 _ISSUE_RE = re.compile(r"#\d+")
 
 
@@ -79,8 +77,7 @@ def _problem(grant: Grant) -> str:
         return f"scope {grant.scope!r} is not one of {', '.join(SCOPES)}"
     if grant.basis not in BASES:
         return f"basis {grant.basis!r} is not one of {', '.join(BASES)}"
-    named = _ISSUE_RE.fullmatch(grant.issue) or grant.issue in PLACEHOLDERS
-    if grant.basis == "drift" and not named:
+    if grant.basis == "drift" and not _ISSUE_RE.fullmatch(grant.issue):
         return "a drift row needs an issue number"
     if grant.basis != "drift" and grant.issue != "-":
         return "only a drift row names an issue"
@@ -102,9 +99,3 @@ def check(root: str, grants: list[Grant], used: set[tuple[str, str, str, str]],
                 or needle not in shown.stdout.decode("utf-8", "replace"):
             errors.append(f"{where}: {grant.evidence} does not hold the import {needle} in the importer")
     return errors
-
-
-def placeholders(grants: list[Grant]) -> list[str]:
-    """Returns one note per drift grant whose issue is not filed yet."""
-    return [f"note: exception {g.block} {g.importer} -> {g.imported} carries placeholder {g.issue}; "
-            "replace it with an issue number before merge" for g in grants if g.issue in PLACEHOLDERS]

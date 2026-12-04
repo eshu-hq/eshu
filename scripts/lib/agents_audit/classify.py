@@ -12,6 +12,8 @@ Annotation tokens (space separated):
   ext:PATH, std:PATH                      an external or stdlib import tree
   ext:PATH/+                              only the packages below PATH
   !TOKEN                                  excluded from every target
+  !@shared                                excludes the reducer shared tier
+                                          (shared.py)
   from:TOKEN[,!TOKEN]                     the banned importer, when not self;
                                           repeat for several importers
   any                                     every import, stdlib included
@@ -28,6 +30,7 @@ import posixpath
 from typing import NamedTuple
 
 from . import graph as graphlib
+from . import shared
 
 GOTEST = "gotest:go/internal/invariants.TestImportBans"
 
@@ -128,6 +131,8 @@ def _parse_clause(value: str, directory: str) -> list[tuple[str, str, tuple[str,
             flags.add(token)
         elif token.startswith("from:"):
             subjects.append(_importer(token[5:], directory))
+        elif token == "!@shared":
+            excluded.extend(shared.directories())
         elif token.startswith("!"):
             excluded.extend(p.lstrip("!") for p in pattern(token[1:], directory))
         else:
