@@ -32,7 +32,8 @@ An optional burn-down ledger, ``specs/agent-doc-refs-baseline.tsv``, lists
 findings that predate the gate. A finding outside it fails; a ledger row that
 no longer reproduces fails as STALE. ``--write-baseline`` derives the ledger
 from the tree; never hand-edit it, and on a rebase re-derive it. ``--base REF``
-also fails when the ledger holds a row the ledger at REF does not, so a
+also fails when the ledger holds a row the ledger at the merge-base of REF
+and HEAD does not, so a
 re-derived ledger cannot absorb a new broken citation.
 
 Usage:
@@ -49,7 +50,7 @@ import subprocess
 import sys
 
 SOURCE_EXT = (".go", ".md", ".sh", ".py", ".yaml", ".yml", ".sql", ".json", ".tsv", ".awk", ".cypher", ".tmpl")
-PATH_RE = re.compile(r"^(\.{1,2}/)*[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*(/[A-Za-z0-9_.@+-]+)*/?$")
+PATH_RE = re.compile(r"^(\.{1,2}/)*[A-Za-z0-9_.@+-][A-Za-z0-9_.@+-]*(/[A-Za-z0-9_.@+-]+)*/?$")
 TEST_RE = re.compile(r"^(Test|Benchmark|Fuzz|Example)([A-Z0-9_]\w*)?$")
 FUNC_RE = re.compile(r"^func ((?:Test|Benchmark|Fuzz|Example)\w*)\(", re.M)
 SPAN_RE = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")
@@ -96,7 +97,10 @@ def path_candidate(span: str, tops: set[str]) -> str | None:
     if s.rstrip("/") in NON_PATHS or s.split("/")[:2] in (["go", x] for x in GO_STDLIB):
         return None
     if "/" not in s:
-        return s if s.endswith(SOURCE_EXT) and not s.startswith(".") else None
+        # A dotfile such as .eshu.yaml is a file; a bare extension such as .go is not.
+        if s.startswith(".") and s.count(".") < 2:
+            return None
+        return s if s.endswith(SOURCE_EXT) else None
     if SYMBOL_RE.search(s) and not s.endswith(SOURCE_EXT):
         return None
     head = s.split("/", 1)[0]
@@ -139,15 +143,21 @@ def resolves(q: str, base: str, paths: set[str], dirs: set[str], names: dict[str
     """Reports whether a cited path q, written in base/AGENTS.md, names a tracked file or directory.
 
     A path resolves relative to base or any ancestor of it, or under go/ or
-    go/internal/ or go/cmd/. A bare file name resolves when any tracked file has
-    that name: prose names files relative to a directory it mentions nearby.
+    go/internal/ or go/cmd/. Prose also names files relative to a directory it
+    mentions nearby, so a bare name resolves when any tracked file has that
+    name, and a multi-segment path resolves when a tracked file or directory
+    path ends with it.
     """
     roots = ancestors(base) + ["go", "go/internal", "go/cmd"]
     if any(os.path.normpath(os.path.join(r, q)) in paths or os.path.normpath(os.path.join(r, q)) in dirs for r in roots):
         return True
-    if "/" not in q and names.get(q):
-        return True
-    return False
+    if "/" not in q:
+        return bool(names.get(q))
+    qn = os.path.normpath(q)
+    if qn.startswith(".."):
+        return False
+    tail = "/" + qn
+    return any(c.endswith(tail) for c in names.get(os.path.basename(qn), []))
 
 
 def findings(root: str) -> list[tuple[str, str, str]]:
@@ -156,6 +166,8 @@ def findings(root: str) -> list[tuple[str, str, str]]:
     names: dict[str, list[str]] = {}
     for f in files:
         names.setdefault(os.path.basename(f), []).append(f)
+    for d in dirs:
+        names.setdefault(os.path.basename(d), []).append(d)
     tops = {f.split("/", 1)[0] for f in files if "/" in f}
     out: set[tuple[str, str, str]] = set()
     for f in files:
@@ -191,13 +203,19 @@ def read_baseline(path: str) -> set[tuple[str, str, str]]:
 
 
 def baseline_at(root: str, ref: str) -> set[tuple[str, str, str]] | None:
-    """Returns the ledger rows at git ref, or None when the ledger does not exist there.
+    """Returns the ledger rows where HEAD forked from ref, or None when no ledger exists there.
 
-    Raises subprocess.CalledProcessError when ref does not name a commit.
+    The comparison point is the merge-base, so rows that ref removed after the
+    fork do not count as growth on a branch that has not rebased.
+
+    Raises subprocess.CalledProcessError when ref does not name a commit or
+    shares no history with HEAD.
     """
     subprocess.run(["git", "-C", root, "rev-parse", "--verify", "--quiet", ref + "^{commit}"],
                    check=True, capture_output=True)
-    p = subprocess.run(["git", "-C", root, "show", f"{ref}:{BASELINE_REL}"], capture_output=True, text=True)
+    fork = subprocess.run(["git", "-C", root, "merge-base", ref, "HEAD"], check=True,
+                          capture_output=True, text=True).stdout.strip()
+    p = subprocess.run(["git", "-C", root, "show", f"{fork}:{BASELINE_REL}"], capture_output=True, text=True)
     if p.returncode != 0:
         return None
     rows: set[tuple[str, str, str]] = set()
@@ -240,7 +258,7 @@ def main() -> int:
             grew = sorted(base - ref_rows)
     for f, kind, tok in grew:
         print(f"verify-agent-doc-refs: the ledger grew against {args.base}: {f} cites `{tok}`, which does not resolve. "
-              "Fix the citation; the ledger only shrinks.")
+              "Fix the citation; the ledger only shrinks against the merge-base.")
     new = [r for r in found if r not in base]
     stale = sorted(base - set(found))
     for f, kind, tok in new:

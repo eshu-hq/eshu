@@ -152,6 +152,34 @@ def main() -> int:
     rc, out = run(elsewhere)
     check("GREEN: a bare name that exists elsewhere in the repo resolves", rc == 0, out)
 
+    advanced = repo({**BASE, "go/internal/pkg/AGENTS.md": "See `go/internal/gone/old.go`.\n"})
+    run(advanced, "--write-baseline")
+    commit(advanced)
+    trunk = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=advanced,
+                           capture_output=True, text=True, check=True).stdout.strip()
+    subprocess.run(["git", "branch", "-q", "feature"], cwd=advanced, check=True)
+    with open(os.path.join(advanced, "go/internal/pkg/AGENTS.md"), "w", encoding="utf-8") as fh:
+        fh.write("See `source.go`.\n")
+    run(advanced, "--write-baseline")
+    commit(advanced)
+    subprocess.run(["git", "checkout", "-q", "feature"], cwd=advanced, check=True)
+    rc, out = run(advanced, "--base", trunk)
+    check("GREEN: an unrebased branch is measured from its merge-base, not the advanced base tip", rc == 0, out)
+
+    dots = repo({**BASE, ".github/workflows/test.yml": "name: t\n", "go/internal/pkg/AGENTS.md": (
+        "See `.github/workflows/test.yml`, `.github/workflows/gone.yml`, `.eshu.yaml`, and `.go` files.\n")})
+    rc, out = run(dots)
+    check("RED: dot-directory and dotfile citations are checked",
+          rc == 1 and ".github/workflows/gone.yml" in out and ".eshu.yaml" in out
+          and "workflows/test.yml`" not in out and "`.go`" not in out, out)
+
+    sibling = repo({**BASE, "go/internal/query/codequery/handler.go": "package codequery\n",
+                    "go/internal/pkg/AGENTS.md": "The handler is `codequery/handler.go` in `query/codequery/`; `codequery/gone.go` is not.\n"})
+    rc, out = run(sibling)
+    check("multi-segment path resolves by repo suffix; a dead one still fails",
+          rc == 1 and "codequery/gone.go" in out and "codequery/handler.go" not in out
+          and "query/codequery/`" not in out, out)
+
     untracked = repo(BASE)
     with open(os.path.join(untracked, "go/internal/pkg/AGENTS.md"), "w", encoding="utf-8") as fh:
         fh.write("See `go/internal/gone/old.go`.\n")
