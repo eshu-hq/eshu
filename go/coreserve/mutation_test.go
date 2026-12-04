@@ -333,6 +333,49 @@ func TestAdminMutationDeleteRows(t *testing.T) {
 	}
 }
 
+// TestAdminMutationRefinalizeKeepsAttemptCount pins the v0.8.2 grant move on
+// fact_work_items for refinalize and recover_generations: the re-enqueue keeps
+// attempt_count, the projector claim fence (eshu-hq/eshu#11185), and reads it
+// into replay_attempt_baseline, so the role holds SELECT on attempt_count and
+// no UPDATE on it. At the v0.8.1 pin the rows were the other way round.
+func TestAdminMutationRefinalizeKeepsAttemptCount(t *testing.T) {
+	ops := map[coreserve.AdminMutationOperationID]bool{
+		coreserve.AdminMutationRefinalize: false, coreserve.AdminMutationRecoverGenerations: false,
+	}
+	for _, op := range coreserve.AdminMutationOperations() {
+		if _, ok := ops[op.ID]; !ok {
+			continue
+		}
+		ops[op.ID] = true
+		var selects, updates int
+		for _, g := range op.Grants {
+			if g.Table != "fact_work_items" {
+				continue
+			}
+			switch g.Privilege {
+			case coreserve.AdminMutationPrivilegeSelect:
+				selects++
+				if !slices.Contains(g.Columns, "attempt_count") {
+					t.Errorf("%s fact_work_items SELECT columns = %v; want attempt_count", op.ID, g.Columns)
+				}
+			case coreserve.AdminMutationPrivilegeUpdate:
+				updates++
+				if slices.Contains(g.Columns, "attempt_count") {
+					t.Errorf("%s fact_work_items UPDATE columns = %v; want no attempt_count", op.ID, g.Columns)
+				}
+			}
+		}
+		if selects != 1 || updates != 1 {
+			t.Errorf("%s fact_work_items SELECT/UPDATE rows = %d/%d; want 1/1", op.ID, selects, updates)
+		}
+	}
+	for id, seen := range ops {
+		if !seen {
+			t.Errorf("operation %s missing from AdminMutationOperations", id)
+		}
+	}
+}
+
 // TestProbeAdminMutationSchemaRefusesInput proves input refusals happen
 // before any SQL: the pool's connector fails every dial, so only a refusal
 // that runs no SQL returns the input sentinel. A valid manifest reaches the

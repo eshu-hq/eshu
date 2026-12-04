@@ -57,76 +57,9 @@ shared-principal context) is in [release-v0.3.0.md](release-v0.3.0.md).
 
 ## v0.4.0 (tagged)
 
-`go/coreserve/v0.4.0` (and `go/coreserve/v0.4.1`) is the annotated tag on
-merge commit `a91900be2b` (eshu-hq/eshu#11869). v0.4.0 adds 13 names (109
-in the v0.3.0 tag, 122 here) and changes no v0.3.0 name or signature. The
-parent pin moves to `ff8dd3c7b7a7`, which carries the six operations core
-merged after the v0.3.0 pin and the provider connection-test probe seam
-below.
-
-- `mutation.go`: `AdminMutationPrivilegeDelete` and six operations, each
-  an ID constant plus a mount under one naming rule (core `X` is
-  `AdminMutation<X>`, core `Mount<X>` is `MountAdmin<X>`).
-  `AdminMutationOperations` lists ten rows, in the eshu-api adminwrite
-  order. The six new rows:
-
-  | Operation ID constant | Mount | Route | Manifest rows | Audits |
-  | --- | --- | --- | --- | --- |
-  | `AdminMutationRefinalize` | `MountAdminRefinalize` | POST /api/v0/admin/refinalize (eshu-hq/eshu-api#328) | 18 | no |
-  | `AdminMutationRecoverGenerations` | `MountAdminRecoverGenerations` | POST /api/v0/admin/recover-generations (#327) | 21 | yes |
-  | `AdminMutationBackfill` | `MountAdminBackfill` | POST /api/v0/admin/backfill (#318) | 5 | yes |
-  | `AdminMutationDeadLetter` | `MountAdminDeadLetter` | POST /api/v0/admin/dead-letter (#323) | 6 | yes |
-  | `AdminMutationSkip` | `MountAdminSkip` | POST /api/v0/admin/skip (#334) | 8 | yes |
-  | `AdminMutationReindex` | `MountAdminReindex` | POST /api/v0/admin/reindex (#329) | 11 | yes |
-
-- DELETE rows: `AdminMutationPrivilegeDelete` is table-level. A DELETE
-  row is an `AdminMutationObjectTable` row with no columns, and
-  `Statement` renders it as `GRANT DELETE ON TABLE "public"."<table>"`;
-  it refuses a DELETE row that names columns and a column privilege that
-  names none. Only the refinalize and recover_generations manifests carry
-  DELETE rows, on `fact_work_items`, `graph_projection_phase_state`, and
-  `shared_projection_acceptance`. Render every row through `Statement`
-  and do not assume a table row has columns.
-- Nil database: every new mount refuses a nil mux with core's error,
-  answers 503 without an auth context and 405 to other methods, and
-  panics when mounted twice on one mux. With a nil `DB` a shared
-  principal gets 503: "admin store not configured" from backfill,
-  dead-letter and skip; "recovery handler not configured" from
-  recover-generations, and from refinalize after it validates the body
-  (no `scope_ids` answers 400); "reindex handler not configured" from a
-  workspace reindex and "repository reindex handler not configured" from
-  a repository reindex. Reindex decodes the body strictly, so an unknown
-  field answers 400. Refinalize appends no audit event and ignores
-  `AdminMutationDeps.Audit`.
-- Shared ledger: replay, reopen and recover-generations always, and
-  backfill, dead-letter, skip and reindex when the optional
-  `Idempotency-Key` header is sent, share `admin_replay_requests`, so a
-  key one of them used answers 409 on another.
-- Observability: two more of core's existing counters reach the host
-  through `AdminMutationDeps.Instruments`:
-  `eshu_dp_recovery_scopes_skipped_total` and
-  `eshu_dp_recovery_delta_active_scopes_total`. Core logs each completed
-  refinalize and recover-generations run to `slog.Default`, at WARN when
-  a scope was skipped or re-enqueued through a delta generation. No new
-  signal is defined.
-- `auth.go`: `AuthWiringDeps.ProbeHTTPClient` carries the host client
-  for provider connection-test probes (OIDC discovery/JWKS document
-  fetch, SAML `metadata_url` fetch, and the GitHub API-root GET) through
-  the existing alias, so no top-level name is added and the pinned
-  surface stays 122. Login connectors do not use it. The host client owns
-  timeout, redirect policy, TLS (it must enforce TLS >= 1.2), and
-  dial/SSRF policy, and core uses it exactly as given. A nil client
-  disables test-connection/enable, which then fail closed with the
-  existing audited 503; core never falls back to `http.DefaultClient`.
-- Probe follows the pin: the new pin embeds 403 migration ledger rows. A
-  database behind `ff8dd3c7b7a7` probes incompatible for every operation,
-  including the four v0.3.0 ones, so a host that moves to this tag needs
-  core's database at or past that commit first.
-- The eshu package closure grows from 482 to 484 packages
-  (`go/internal/reducer/advisory/rollup` and
-  `go/internal/storage/postgres/advisory/rollup`), from the re-pin alone;
-  the forwarders add none. A consumer that keeps a closure golden
-  regenerates it on the bump.
+The v0.4.0 and v0.4.1 surface (six more admin mutation operations, the
+provider connection-test probe client, and the re-pin to `ff8dd3c7b7a7`)
+is in [release-v0.4.0.md](release-v0.4.0.md).
 
 ## v0.5.0 (tagged)
 
@@ -376,6 +309,66 @@ Versioning.
   PostgreSQL's default PUBLIC EXECUTE on `pg_notify`, which no manifest
   row grants. The replay and reopen mounts do not call it.
 
+## v0.8.2 (tag pending)
+
+v0.8.2 adds no names (177 here, same as v0.8.1) and changes no v0.8.1
+name or signature: parent re-pin only, but the new pin changes grants and
+behavior (below). The parent pin moves from main commit `6c4ebd579a0a`
+to main commit `96d23482bb2d` (`v0.0.0-20261204204624-96d23482bb2d`).
+`go/apilib` was re-checked at the pinned commit and stays `v0.5.0`, and
+the indirect `eshu-sdk/factschema` require does not move. No tag is cut
+by a PR; see Versioning.
+
+- Probe follows the pin: the new pin embeds 446 migration ledger rows
+  (439 at the v0.8.1 pin, plus adds-only 417-423 with no
+  modifications). The pin was chosen to match the 446-row ledger of the
+  consumer's database; main had no later migration when it was chosen.
+  A database behind `96d23482bb2d` probes incompatible for every
+  operation, and one bootstrapped by a newer core probes unknown.
+- Refinalize and recover-generations keep `attempt_count`, the projector
+  claim fence (eshu-hq/eshu#11185). The re-enqueue no longer resets it
+  to 0. It sets `replay_attempt_baseline` to the kept count and zeroes
+  the refund counters, so the row still gets a new row's retry budget. A
+  projector worker that still holds the re-enqueued row is displaced, and
+  its next heartbeat, fail, or ack is refused.
+- Refinalize and recover-generations manifests: the row counts stay 18
+  and 21, but one column moves in the `fact_work_items` rows. SELECT
+  gains `attempt_count` and UPDATE loses it. A host provisioning either
+  role grants SELECT on `fact_work_items.attempt_count` before it moves
+  to this tag. Until then `ProbeAdminMutationSchema` for that role
+  answers incompatible with `privilege_missing`. The probe does not
+  report the UPDATE on `attempt_count` that is now surplus. Revoke it
+  only after no v0.8.1 instance runs and rollback to v0.8.1 is ruled
+  out: v0.8.1 still writes that column.
+- `postgres.store.error` from `NewBoundedConnector` no longer carries
+  driver text that can echo a bound value (eshu-hq/eshu#12068). A
+  SQLSTATE class 22 message is withheld, and a failure that is neither a
+  server error nor a connect error names its Go error types instead of
+  its text. Log levels move too: a connect failure that did not time out
+  is ERROR even for class 22 or 23. A statement that fails client-side,
+  such as an argument pgx cannot encode, is WARN; a lost connection
+  stays ERROR.
+- `coreserve.Instruments`, an alias of core's `telemetry.Instruments`,
+  gains 11 exported fields and 6 methods that record to them, and
+  `NewInstruments` registers 11 more
+  instruments on the host's meter provider: five
+  `eshu_dp_relationship_reference_key_backfill_*`, four
+  `eshu_dp_supply_chain_impact_owner_scope_fill_*`,
+  `eshu_dp_advisory_group_projection_watermark_sweep_holds_total`, and
+  `eshu_dp_projector_delta_base_missing_reindex_total`. No coreserve
+  mount records them.
+- `NewCoreServeMux` serves core's changed IaC routes. POST
+  /api/v0/iac/dead answers 400 for a body over 1 MiB or more than 10
+  repository selectors, and 422 when its content fallback needs more
+  than 128 MiB of file content. POST
+  /api/v0/iac/terraform-import-plan/candidates accepts an
+  `aws:<account>:<region>` scope with an optional non-empty fourth part.
+  At v0.8.1 it needed at least four parts; now a scope with five or more
+  parts, or an empty account or region, yields no import scope.
+- The module closure holds at 1092 packages at both pins, counted by
+  `go list -deps ./...` in this module with the workspace off. Package contents changed, so a
+  consumer that keeps a content-keyed closure golden regenerates it.
+
 ## Versioning
 
 The parent pin follows the migration ledger of the database the consumer
@@ -389,15 +382,15 @@ Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `6c4ebd579a0a` (`v0.0.0-20261203190035-6c4ebd579a0a`), which carries
+   `96d23482bb2d` (`v0.0.0-20261204204624-96d23482bb2d`), which carries
    all eleven mounts, the collector-failure reader, the
    `AuthWiringDeps.ProbeHTTPClient` probe seam, the
    `AuthWiringDeps.LoginHTTPClient` login seam, the code-flow mount
    seams and admission (cfg-summary plus the pdg-summary /
    reaching-def / taint-path trio), the code mounts and the `CodeGraph`
    handle, the eshu#11968 GitHub login state adapter fix, the function
-   EXECUTE grant kind with content probe shapes, and 439 migration
-   ledger rows, replacing the v0.8.0 pin `ee2db95fe2ec`, so it builds in
+   EXECUTE grant kind with content probe shapes, and 446 migration
+   ledger rows, replacing the v0.8.1 pin `6c4ebd579a0a`, so it builds in
    a plain checkout with no workspace
    file. The pinned commit must already be on main; the PR that adds the
    exports carries the re-pin because the module compiles only against
@@ -412,7 +405,7 @@ nor the PR):
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.8.1`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.8.2`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -420,7 +413,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.8.1`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.8.2`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification

@@ -232,6 +232,23 @@
 // internal/storage/postgres/wake inside their transaction, fail if it
 // fails, and need PostgreSQL's default PUBLIC EXECUTE on it.
 //
+// Parent re-pin (v0.8.2, tag pending): v0.8.2 adds no names (177 here, same
+// as v0.8.1) and changes no v0.8.1 name or signature: parent re-pin only,
+// but the new pin changes grants and behavior. The parent pin moves to
+// 96d23482bb2d; the move adds migrations 417 through 423, for 446
+// migration ledger rows (439 at the v0.8.1 pin). Refinalize and
+// recover-generations keep attempt_count, the projector claim fence, and
+// set replay_attempt_baseline to the kept count, so their manifests keep 18
+// and 21 rows but move attempt_count on fact_work_items from the UPDATE row
+// to the SELECT row; a role provisioned for v0.8.1 probes incompatible with
+// privilege_missing until it holds SELECT on that column. The
+// postgres.store.error record from NewBoundedConnector withholds driver
+// text that can echo a bound value. Instruments gains 11 exported fields
+// and 6 methods, and NewInstruments registers 11 more instruments that no coreserve mount
+// records. NewCoreServeMux serves core's bounded POST /api/v0/iac/dead (400
+// over 1 MiB or past 10 repository selectors, 422 past a 128 MiB content
+// fallback) and its stricter terraform-import-plan scope parsing.
+//
 // Roles and pools: each mount takes that operation's own pool, connected as
 // a role holding that operation's manifest; each reader (collector-failure
 // and code-flow) and the audit appender each take their own role's pool too.
@@ -289,9 +306,9 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261203190035-6c4ebd579a0a (main commit 6c4ebd579a0a), which
+// v0.0.0-20261204204624-96d23482bb2d (main commit 96d23482bb2d), which
 // carries every exported operation, the reader, the code-flow mount seams
-// and admission, the login seam, the CodeGraph handle, and 439 migration
+// and admission, the login seam, the CodeGraph handle, and 446 migration
 // ledger rows (no parent go/v* tag is ever cut), and consumers pin the
 // go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
