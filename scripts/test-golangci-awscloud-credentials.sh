@@ -32,6 +32,14 @@ fail() {
   exit 1
 }
 
+# --enable-only below runs depguard even if the config stopped enabling it, so
+# check that the normal lint run still does.
+awk '/^linters:/ { in_l = 1; next } /^[^ #]/ { in_l = 0 }
+  in_l && /^  [a-z]+:/ { in_e = ($1 == "enable:") }
+  in_l && in_e && /^    - depguard$/ { found = 1 }
+  END { exit !found }' "${go_dir}/.golangci.yml" ||
+  fail "depguard is not in linters.enable in go/.golangci.yml"
+
 # The custom filelength plugin needs an exact toolchain match and plays no
 # part in these rules, so lint with a copy that drops it (the same strip
 # scripts/dev/precommit-go.sh applies).
