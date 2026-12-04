@@ -182,3 +182,40 @@ and answers 500 with the fixed `repository selector lookup failed` body and an
 error recorded on the `SpanQueryDeadIaC` handler span (#7626). An unmatched or
 ambiguous selector keeps the route's 400. Before #7626 a failed catalog read
 also answered 400 and echoed the backend error text.
+
+## Dead-IaC request bounds
+
+`POST /api/v0/iac/dead` bounds each request (#12048). The constants live in
+`dead_bounds.go`:
+
+- `deadIaCRequestMaxBytes` (1 MiB): `readDeadIaCRequest` reads the whole
+  body through `http.MaxBytesReader` for this handler only, then decodes it
+  with `querycontract.ReadJSON` unchanged. A larger body, trailing bytes after
+  the first JSON value included, answers the existing 400 `invalid JSON`.
+- `deadIaCMaxRepoIDs` (10) caps the selectors from `repo_id` plus `repo_ids`
+  after trimming and string deduplication. It counts selectors, not resolved
+  repositories: 11 aliases of one repository answer 400. More answers 400
+  `repo_ids exceeds maximum` before selector resolution, so the rejection
+  costs no catalog or content read.
+- `deadIaCContentMaxBytes` (128 MiB) caps the IaC file content bytes the
+  content fallback accumulates. `loadIaCDeadFiles` stops at the file that
+  crosses the budget and returns `errDeadIaCContentBudgetExceeded` with no
+  files; the handler answers 422 with a fixed body. The content budget never
+  truncates, because a partial file set reports used artifacts as dead. The
+  peak held content is the budget plus one file, per request, with no cap on
+  concurrent requests and not counting `iacreachability.Analyze`'s own
+  allocations, so it bounds one request's content load rather than
+  preventing an out-of-memory kill. The materialized path loads no content
+  and is not affected.
+
+A request at a bound is served exactly as before. Each rejection tags the
+`SpanQueryDeadIaC` span with `eshu.query.dead_iac.rejected_bound`, and a
+request that reached the fallback records `eshu.query.dead_iac.content_bytes`.
+`dead_bounds_test.go` and `dead_bounds_span_test.go` pin each bound at and one
+past its limit.
+
+Not yet bounded here: the fallback still reads content one file at a time,
+`iacreachability.Analyze` takes no context, no single file's size is
+bounded before it is loaded, and `deadFileLimit` (10,000 files per
+repository, before the IaC filter) silently truncates a larger repository's
+file list, so such a repository is analyzed on a partial file set.

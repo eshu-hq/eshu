@@ -130,6 +130,24 @@ for an unmatched or ambiguous selector. The 400 for not-found is this route's
 existing contract; do not change it here. Never write a `LookupError`'s
 `err.Error()` to a body: it carries backend text.
 
+## Dead-IaC request bounds
+
+`dead_bounds.go` holds the three bounds (#12048) on
+`POST /api/v0/iac/dead`: a 1 MiB whole body, read in full before decoding
+so trailing bytes count (400 `invalid JSON`), 10 repository selectors (400
+`repo_ids exceeds maximum`, counted as strings before selector resolution),
+and a 128 MiB content budget on the fallback load (422, no findings). Never
+make the content budget truncate to fit: a partial file set reports used
+artifacts as dead, so an over-budget load must fail whole. The separate
+`deadFileLimit` (10,000 files per repository) does silently truncate today;
+do not describe the fallback as never truncating. Do not decode the body with
+anything other than `querycontract.ReadJSON` after the whole-body read: its
+trailing-data and unknown-field behavior is the route's contract. Changing a bound
+changes the public contract: update `dead_bounds_test.go`, the OpenAPI
+fragment in `../openapi/paths/iac/routes.go`, the `find_dead_iac` description
+in `../../mcp/tools_codebase.go`, and
+`docs/public/reference/http-api/iac-content-infra.md` together.
+
 ## What NOT to change without an ADR
 
 - The two Part C capability-string mirrors' values
