@@ -39,5 +39,5 @@
 // domain/intent vocabulary) and internal/reducer/factload (for the fact-load
 // error classifier the readiness probe reuses), and nothing else outside the
 // standard library and github.com/eshu-hq/eshu/go/pkg/log. It must never import the
-// parent reducer package or a domain-family subpackage — see AGENTS.md.
+// parent reducer package or a domain-family subpackage — see README.md.
 package crossscope

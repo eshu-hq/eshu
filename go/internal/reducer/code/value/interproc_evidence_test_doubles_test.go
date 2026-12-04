@@ -19,7 +19,7 @@ import (
 // code/value/fixpoint_evidence_loader_test.go needs the same shape to drive
 // FixpointEvidenceProjector.Writer. If you change
 // taint.InterprocEvidenceWriter's method set, update this copy in the
-// same commit (see code/taint/AGENTS.md's "Root-side test doubles" section for
+// same commit (see code/taint/README.md's "Root-side test doubles" section for
 // the same rule on the reducer-root copy).
 type recordingCodeInterprocEvidenceWriter struct {
 	writeCalls      int

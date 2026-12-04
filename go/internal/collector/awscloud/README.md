@@ -352,7 +352,7 @@ by a decision that the shape is right. It is in scope for restructure under epic
 #6053, which targets zero directories over the cap. Do not read the current layout as
 settled.
 
-`AGENTS.md`, under the heading of the same name, carries the measurements a
+this README, under the heading of the same name, carries the measurements a
 restructure needs — the file counts, the import surface and its composition, and
 what is and is not yet decided about the seam. The numbers live there rather than
 here so there is one place to correct when they move.

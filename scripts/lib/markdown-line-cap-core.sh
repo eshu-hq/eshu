@@ -152,7 +152,7 @@ mdcap_evaluate_file() {
 	# under `set -u` before the ledger check that explains it ever ran.
 	# Pinned by test_malformed_ledger_row_hard_fails.
 	if ! pinned="$(mdcap_grandfather_lookup "${path}")" || ! mdcap_pin_is_canonical "${pinned}"; then
-		printf '%s: %s has %d lines, exceeding the %d-line cap; split it by audience (doc.go for the godoc contract, README.md for human architecture, AGENTS.md for scoped agent instructions) rather than cutting at an arbitrary line -- see scripts/lib/markdown-line-cap-grandfather.tsv if this file predates the gate\n' \
+		printf '%s: %s has %d lines, exceeding the %d-line cap; split it by audience (doc.go for the godoc contract, README.md for human architecture) rather than cutting at an arbitrary line -- see scripts/lib/markdown-line-cap-grandfather.tsv if this file predates the gate\n' \
 			"${MARKDOWN_LINE_CAP_NAME}" "${path}" "${count}" "${MARKDOWN_LINE_CAP_MAX_LINES}" >&2
 		return 1
 	fi

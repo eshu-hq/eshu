@@ -21,7 +21,7 @@ the file represents applied state rather than declared intent.
 
 ## Ownership boundary
 
-Black-box Engine coverage lives beside the implementation in external `yaml_test` files named `engine_yaml_*` or `engine_kubernetes_*`; AGENTS.md records what they import.
+Black-box Engine coverage lives beside the implementation in external `yaml_test` files named `engine_yaml_*` or `engine_kubernetes_*`; this README records what they import.
 
 This package is responsible for reading one YAML file, decoding YAML documents,
 normalizing templated YAML enough for parser-safe reads, emitting hosted Pub

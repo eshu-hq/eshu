@@ -18,7 +18,7 @@ import (
 // location the git collector recognizes (see
 // internal/collector/repo/submodule.IsGitmodulesPath). This is duplicated from
 // (not imported from) that collector package to respect the collector/reducer
-// package ownership boundary (docs/internal/agent-guide.md#ownership-boundaries);
+// package ownership boundary (docs/public/reference/source-layout.md);
 // the two values MUST stay in lockstep. Unlike CODEOWNERS (three recognized
 // candidate locations, see candidatePaths in code/owners/scope.go), git honors
 // exactly one ".gitmodules" location per repository, so no candidate list is

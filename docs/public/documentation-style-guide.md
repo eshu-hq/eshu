@@ -11,7 +11,7 @@ landing: false
 
 Use this guide when you add or revise a page under `docs/public/`. Before
 writing or editing, load the **`publish`** skill for the plain-English,
-anti-slop writing standard in `docs/internal/writing-for-agents.md`, and load
+anti-slop writing standard, and load
 **`explain`** or **`show-me`** for architecture walkthroughs or diagrams. It
 turns the architecture decision in
 #4593 into writing rules.

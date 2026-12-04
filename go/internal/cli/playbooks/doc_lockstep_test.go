@@ -14,7 +14,7 @@ import (
 )
 
 // TestPackageStaysProcessNeutral is the standing guard behind the invariant
-// AGENTS.md and doc.go both state: this package "declares no cobra flag, reads
+// README.md and doc.go both state: this package "declares no cobra flag, reads
 // no environment variable, opens no file, and decides no exit status", and
 // "never calls os.Exit or touches os.Stdout".
 //

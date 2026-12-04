@@ -24,5 +24,5 @@
 // which import this package for the PostgresStore /
 // PostgresAggregateStore type aliases and constructors cmd/api and
 // cmd/mcp-server still use. See README.md for the file layout and move
-// evidence, and AGENTS.md for the per-symbol export rationale.
+// evidence, and the per-symbol export rationale.
 package alerts

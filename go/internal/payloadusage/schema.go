@@ -206,7 +206,7 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	// provider/run_id key the other kinds use (five join on provider/run_id;
 	// ci.workflow_image_evidence joins on repository_id), so it is mapped here
 	// alongside them. ci.job, ci.pipeline_definition, and ci.warning carry no
-	// typed struct at all (cicdrun/v1 AGENTS.md), so they have no row here
+	// typed struct at all (cicdrun/v1 README.md), so they have no row here
 	// either.
 	"FactKindCICDRun":                    "ci.run.v1.schema.json",
 	"FactKindCICDArtifact":               "ci.artifact.v1.schema.json",

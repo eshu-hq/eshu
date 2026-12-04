@@ -52,7 +52,7 @@
 // package. The reducer root keeps compatibility aliases in
 // the secrets stanza of compat_projection.go so its own callers and the external packages naming
 // these types compile unchanged; that direction is root importing this family,
-// never the reverse. See AGENTS.md in this directory before adding an import.
+// never the reverse. See README.md in this directory before adding an import.
 //
 // # Observability
 //

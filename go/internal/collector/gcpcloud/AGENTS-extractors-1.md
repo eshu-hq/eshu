@@ -1,7 +1,7 @@
 # AGENTS-extractors-1.md — gcpcloud typed-depth extractor catalog (1 of 2)
 
-Read this alongside [`AGENTS.md`](AGENTS.md), which holds the package
-invariants, common changes, and what-not-to-change-without-an-ADR rules. This
+Read this alongside the package [`README.md`](README.md), which holds the
+package contract. This
 file is part 1 of the per-asset-type extractor "Read First" catalog, covering
 items 14–46. Part 2 is [`AGENTS-extractors-2.md`](AGENTS-extractors-2.md).
 

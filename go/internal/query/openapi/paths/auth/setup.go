@@ -5,7 +5,7 @@ package auth
 
 // Setup documents the first-run setup wizard routes
 // (epic #4962, issue #4965). Kept in its own file per
-// go/internal/query/AGENTS.md's per-fragment review boundary, separate from
+// go/internal/query/README.md's per-fragment review boundary, separate from
 // Routes (already at the 500-line file cap's documented exception).
 const Setup = `
     "/api/v0/auth/setup-state": {

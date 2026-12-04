@@ -129,7 +129,7 @@ type OCIBoundedFakeReader struct {
 // through the unexported resolve helper and call neither of each other
 // (queryplan's inventory walks this package too, and a fake whose RunSingle
 // answers by literally calling Run reads as its own production graph read --
-// see internal/queryplan/AGENTS.md's "self-delegation shape" note, #6060).
+// see internal/queryplan/README.md's "self-delegation shape" note, #6060).
 func (f OCIBoundedFakeReader) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 	return f.resolve(cypher, params), nil
 }

@@ -22,7 +22,7 @@ const ServiceCatalogCorrelationMaxLimit = 200
 // incident-context reads) and the moved codeowners handler's
 // manifest-precedence resolver. Root keeps type aliases so every staying
 // caller compiles unchanged; the Postgres implementation stays in root.
-// See AGENTS.md: a shared wire or port type belongs here exactly when
+// See README.md: a shared wire or port type belongs here exactly when
 // multiple families need it, and a copied type instead of an alias would
 // break source identity across the storage and handler adapters.
 type ServiceCatalogCorrelationStore interface {

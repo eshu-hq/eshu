@@ -163,13 +163,13 @@ func TestCommentBlockContains_AllFragments(t *testing.T) {
 	// fragment's citation. This is the property the roundtrip test relies
 	// on.
 	citations := []string{
-		"docs/internal/agent-guide.md#14-22",
+		"docs/public/architecture.md#136-145",
 		"docs/public/reference/truth-label-protocol.md#10-21",
 		"go/internal/semanticqueue/README.md#10",
 	}
 	block := FormatCommentBlock(citations)
 	wantLines := []string{
-		"<!-- eshu:byte-citation docs/internal/agent-guide.md#14-22 -->",
+		"<!-- eshu:byte-citation docs/public/architecture.md#136-145 -->",
 		"<!-- eshu:byte-citation docs/public/reference/truth-label-protocol.md#10-21 -->",
 		"<!-- eshu:byte-citation go/internal/semanticqueue/README.md#10 -->",
 	}

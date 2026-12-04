@@ -110,7 +110,7 @@ var contentEntityBuckets = []entityBucketMapping{
 	{bucket: "impl_blocks", label: "ImplBlock"},
 	{bucket: "pagerduty_declarations", label: "PagerDutyDeclaration"},
 	// GitLab CI buckets are the most recent addition; per the frozen-table
-	// invariant (AGENTS.md), new buckets MUST be appended at the end so the
+	// invariant (README.md), new buckets MUST be appended at the end so the
 	// persisted entity row order for existing labels never shifts.
 	{bucket: "gitlab_pipelines", label: "GitlabPipeline"},
 	{bucket: "gitlab_jobs", label: "GitlabJob"},

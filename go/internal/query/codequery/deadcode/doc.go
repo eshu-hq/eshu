@@ -15,7 +15,7 @@
 // go/internal/queryplan/testdata/query-source-coverage.yaml). Everything
 // else dead-code-specific lives here behind Analyzer, which carries its
 // few staying codequery dependencies as explicit func fields (see
-// deadcode/AGENTS.md). CodeHandler delegates to a per-call Analyzer;
+// deadcode/README.md). CodeHandler delegates to a per-call Analyzer;
 // there is no shared mutable state.
 //
 // Import discipline: this package may import the same dependency-neutral

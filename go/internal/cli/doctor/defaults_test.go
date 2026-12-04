@@ -14,7 +14,7 @@ import (
 )
 
 // TestRunIsAdvisoryWhenEveryCheckFails pins the contract doc.go, README.md and
-// AGENTS.md all state: every check is advisory and Run returns nil even when
+// README.md all state: every check is advisory and Run returns nil even when
 // nothing on the machine is right. Without this the claim rests on the other
 // tests happening not to assert an error, which is not the same as pinning it.
 //

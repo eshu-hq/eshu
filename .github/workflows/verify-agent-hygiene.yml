@@ -8,6 +8,8 @@ name: Verify Agent Hygiene
 #   2c. Answer demo fixtures carry no real repository names (#7918).
 #   3. Every repository skill is discoverable by Claude and Codex.
 #   4. OpenCode role shims do not override the root Git policy.
+#   5. No scoped AGENTS.md or agent-process page regrows (removed after the
+#      2026-12 ablation found no outcome benefit).
 # Local pre-commit hooks mirror these for fast feedback, but they are bypassable
 # with --no-verify; this workflow is the enforcement.
 
@@ -137,6 +139,10 @@ jobs:
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
         run: scripts/test-verify-agent-canon-pipes.sh
 
+      - name: Run agent-text-regrowth gate test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-text-regrowth') }}
+        run: scripts/test-verify-agent-text-regrowth.sh
+
   verify:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'verify') }}
     name: Agent hygiene gate
@@ -216,6 +222,10 @@ jobs:
       - name: Tracked files visible to ripgrep from every search root
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'gitignore-rg-parity') }}
         run: scripts/verify-gitignore-rg-parity.sh
+
+      - name: No scoped AGENTS.md or agent-process pages regrow
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-text-regrowth') }}
+        run: scripts/verify-agent-text-regrowth.sh
 
       - name: Go workflows and entrypoints set the cgo C dialect flag
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'cgo-cflags-guard') }}

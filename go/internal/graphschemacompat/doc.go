@@ -25,6 +25,6 @@
 // already running stops: under the Helm pre-upgrade hook the schema Job records
 // the marker while the outgoing pods still serve at their configured replicas.
 // Stopping those writers is a manual step. See WriteFence for the coverage
-// list, and AGENTS.md for the reducer writer inventory and the node identities
+// list, and README.md for the reducer writer inventory and the node identities
 // it keys on.
 package graphschemacompat

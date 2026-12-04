@@ -266,7 +266,7 @@ hand-written want-list. Register it in `catalog_seed.go`, bind the surfaces it
 proves in `specs/ifa-coverage-manifest.v1.yaml` only once green (C-1), and run
 `make prove` to validate coverage and determinism. The full step-by-step
 checklist (mirroring the parser package's "add a language" 7-step model) lives
-in `AGENTS.md`.
+in this README.
 
 ## `--teeth`
 

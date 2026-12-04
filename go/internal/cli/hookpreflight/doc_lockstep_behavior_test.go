@@ -15,7 +15,7 @@ import (
 // which reason code wins when several conditions are ineligible at once, that
 // no skip publishes a scope, and which trigger classes are accepted.
 
-// TestDocLockstepReasonPrecedence pins the check order AGENTS.md calls the one
+// TestDocLockstepReasonPrecedence pins the check order README.md calls the one
 // thing deciding which single reason code comes back, and the per-constant
 // comments in preflight.go that describe it. Every case is ineligible for
 // several reasons at once, so reordering Evaluate's switch changes an
@@ -123,7 +123,7 @@ func TestDocLockstepReasonPrecedence(t *testing.T) {
 	}
 }
 
-// TestDocLockstepSkipCarriesNoScope pins the publish-safety claim AGENTS.md
+// TestDocLockstepSkipCarriesNoScope pins the publish-safety claim README.md
 // makes about scopeSafe and permissionDenied's comment makes about denials: no
 // skip Output carries a Scope or PlannedCall. The unavailable-freshness case
 // is the one that needs skip's own clearing -- it is the only path where
@@ -185,7 +185,7 @@ func TestDocLockstepSkipCarriesNoScope(t *testing.T) {
 }
 
 // TestDocLockstepScopeResolutionIsFirstMatch pins the publish-safety ordering
-// README.md and AGENTS.md both state: scopeFromInput stops at the first
+// README.md states: scopeFromInput stops at the first
 // non-empty field, and an unsafe first match is not silently replaced by a
 // safer later one.
 //
@@ -195,7 +195,7 @@ func TestDocLockstepSkipCarriesNoScope(t *testing.T) {
 // same unsafe field alongside a safe service is what makes the assertion about
 // ordering: turning the refusal into a `continue` advises on service=checkout
 // and publishes a scope the caller never asked for, which is the change
-// AGENTS.md says needs an ADR.
+// README.md says needs an ADR.
 func TestDocLockstepScopeResolutionIsFirstMatch(t *testing.T) {
 	t.Parallel()
 
@@ -259,15 +259,15 @@ func TestDocLockstepScopeResolutionIsFirstMatch(t *testing.T) {
 }
 
 // TestDocLockstepDefaultBudgetMatchesContract pins the second entry in
-// AGENTS.md's two-item "What NOT to change without an ADR" list. The first
+// the package's two-item "What NOT to change without an ADR" list. The first
 // entry, Evaluate's check order, has TestDocLockstepReasonPrecedence holding
 // it; this one had nothing, so raising DefaultBudget past the ceiling the
 // contract doc sets left the whole suite green.
 //
 // The value is asserted as a literal on both sides -- the constant, the
-// milliseconds it puts on the wire, and the sentences in the contract doc and
-// AGENTS.md that quote the same number -- so changing one of the two without
-// the other fails here.
+// milliseconds it puts on the wire, and the sentences in the contract doc that
+// quote the same number -- so changing one of the two without the other fails
+// here.
 func TestDocLockstepDefaultBudgetMatchesContract(t *testing.T) {
 	t.Parallel()
 
@@ -304,16 +304,9 @@ func TestDocLockstepDefaultBudgetMatchesContract(t *testing.T) {
 			t.Errorf("%s no longer says %q; DefaultBudget is that sentence's value, so change both or neither", name, claim)
 		}
 	}
-	missing, err := docsMissingLiteral(".", []string{"AGENTS.md"}, "`DefaultBudget` (200ms)")
-	if err != nil {
-		t.Fatalf("read AGENTS.md: %v", err)
-	}
-	for _, name := range missing {
-		t.Errorf("%s no longer names DefaultBudget's 200ms value in its ADR list", name)
-	}
 }
 
-// documentedTriggers is the set AGENTS.md and the contract doc's "Trigger
+// documentedTriggers is the set README.md and the contract doc's "Trigger
 // Classes" section permit: source file read, text or symbol search (which this
 // package splits into read/search/grep), glob discovery, editor symbol lookup,
 // and prompt-visible requests. Sorted, for a stable failure message.
@@ -343,7 +336,7 @@ func contractDocTriggerClaims() []string {
 //
 // It reads the accepted classes out of triggerAllowed itself rather than
 // probing a candidate list. A probe list can only ever contain classes someone
-// already thought of, so it catches a removal and misses the addition AGENTS.md
+// already thought of, so it catches a removal and misses the addition README.md
 // names as this package's most common change: a newly accepted class is not in
 // the list, never gets probed, and the comparison still passes.
 //
@@ -361,7 +354,7 @@ func contractDocTriggerClaims() []string {
 // symbol search"), and `grep` appears nowhere in that document. So adding a
 // class to triggerAllowed and to documentedTriggers, with the contract doc
 // untouched, passes here. Updating the doc in the same change is a rule in
-// AGENTS.md; editing documentedTriggers is the point where a human has to
+// README.md; editing documentedTriggers is the point where a human has to
 // notice it.
 func TestDocLockstepAllowedTriggersMatchDoc(t *testing.T) {
 	t.Parallel()

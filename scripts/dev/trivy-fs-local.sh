@@ -27,7 +27,7 @@ printf 'trivy-fs: scanning working tree (vuln + secret + config, CRITICAL/HIGH).
 # workflow invoke it, so the two sides cannot drift apart the way two
 # separately-maintained derivation pipelines could. go/internal/cigates
 # (checkTrivySkipDirsParity) asserts both sides are wired to it -- see
-# go/internal/cigates/AGENTS.md.
+# go/internal/cigates/README.md.
 # shellcheck source=scripts/lib/trivy-skip-dirs.sh
 source "${repo_root}/scripts/lib/trivy-skip-dirs.sh"
 skip_dirs="$(trivy_skip_dirs_csv "${repo_root}")"

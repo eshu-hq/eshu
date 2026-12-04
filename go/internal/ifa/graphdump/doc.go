@@ -47,7 +47,7 @@
 // graphdump reuses go/internal/replay's CanonicalizeValue for the actual
 // JSON serialization (sorted object keys, no HTML escaping, stable indent,
 // idempotent output) rather than writing a second canonicalizer — internal/
-// ifa's own AGENTS.md already mandates this reuse for Odù comparison, and
+// ifa's own README.md already mandates this reuse for Odù comparison, and
 // the same reasoning applies here: two independent "canonical JSON" cores
 // in one repository is exactly the kind of drift this package exists to
 // prevent. graphdump passes replay a zero-value CanonicalOptions rather than

@@ -143,8 +143,8 @@ string, int, or duration literal).
 ## Related docs
 
 - `docs/public/reference/gcp-cloud-collector-contract.md`
-- `../AGENTS.md` — the gcpcloud source-fact contract and invariants this
+- `../README.md` — the gcpcloud source-fact contract and invariants this
   leaf serves
-- `../extractor/AGENTS.md` — the sibling extractor-leaf precedent (wave 1)
+- `../extractor/README.md` — the sibling extractor-leaf precedent (wave 1)
 - `docs/internal/observability/telemetry-coverage.md`
 - Issue #6696 (consolidation checklist) and epic #6692 (target tree)

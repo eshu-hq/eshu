@@ -72,7 +72,7 @@ through a stanza in the new `work_item_alias.go`: the `WorkItemHandler`,
 `workItemEvidenceCapability`/`workItemEvidenceFactKinds` unexported forwards
 (`contract_work_item.go`'s capability-matrix registration and
 `service_story_target_support.go` are the callers that need those two
-unexported root spellings; see AGENTS.md).
+unexported root spellings; see this README).
 
 `factschema_decode_workitem.go` itself stayed in root as
 `factschema_decode_shared.go` (`git mv`): it kept the pieces

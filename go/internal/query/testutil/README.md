@@ -24,18 +24,18 @@ Three packages nest under this one (`content/` and `graph/` for #6642,
 - `content/` — the content-read test doubles (`FakePortContentStore`,
   `FakeDeadCodeContentStore`, and related fixtures). The fake `database/sql`
   driver peeled out to `internal/testutil/contentreader` for #6818 move 5.
-  See `content/README.md` and `content/AGENTS.md`.
+  See `content/README.md`.
 - `graph/` — the graph-read test doubles (`FakeGraphReader`,
   `FakeGraphReaderWithSingle`, `FakeRepoGraphReader`, `FakeWorkloadGraphReader`)
   and the #6786 NornicDB Cypher-shape guards
   (`AssertCypherHasNoBrokenAndOr`, `AssertCypherHasNoIgnoredLabelPredicate`).
-  See `graph/README.md` and `graph/AGENTS.md`.
+  See `graph/README.md`.
 - `failure/` — the shared failure-case harness for routes converted to
   `tracing.WriteServerFailure` (`Run`, `Suite`, `Route`, `Cases`): canary
   leak, reader-fence 503, client-cancel 499, and inner-cancel 500, with the
-  span assertions. See `failure/README.md` and `failure/AGENTS.md`.
+  span assertions. See `failure/README.md`.
 
-Every invariant in this file and in `AGENTS.md` applies to every leaf: no
+Every invariant in this file applies to every leaf: no
 production behavior, helpers live in ordinary (non-`_test.go`) files, no
 `Run`/`RunSingle` call in a non-test file, and no non-test file under
 `internal/query` may import this package or any leaf.
@@ -207,7 +207,7 @@ but they are not enforced the same way and neither stops `go build`:
   INTERNAL test package imports this one back; an external `_test` package
   never cycles at all.
 
-`AGENTS.md` invariant 2 has the measured breakdown of all three shapes. Do
+this README invariant 2 has the measured breakdown of all three shapes. Do
 not settle the question with a green build.
 
 A graph driver has no business here either. A fake answers from funcs a test

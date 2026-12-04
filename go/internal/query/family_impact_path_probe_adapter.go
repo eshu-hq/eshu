@@ -15,7 +15,7 @@ import (
 // decodes raw graph path projections (nodes(path) and relationships(path)
 // values, which embed Neo4j driver structs) into anchors and hop provenance
 // for the by-id impact reads. The driver-typed decoding stays in root because
-// only the driver-owning files may import the graph driver (package AGENTS.md,
+// only the driver-owning files may import the graph driver (package README.md,
 // depguard query-no-graph-driver); the plain-data shaping runs in deployment.
 // ImpactHandler.PathProbe carries the production adapter; tests inject fakes
 // through the same interface. See #6060.

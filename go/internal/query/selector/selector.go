@@ -181,7 +181,7 @@ func ResolveExact(ctx context.Context, graph querycontract.GraphQuery, content q
 // through. The graph lookup is refused outright by an explicit Empty check
 // before the query is built. Remove either guard and a caller with no
 // repository access can resolve any repository in the index. See this
-// package's AGENTS.md before changing either one, or either query's access
+// package's README.md before changing either one, or either query's access
 // predicate.
 func ResolveExactForAccess(
 	ctx context.Context,

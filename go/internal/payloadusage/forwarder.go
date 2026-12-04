@@ -219,7 +219,7 @@ var KnownDecodeQualifiers = DecodeQualifiers{
 // attribute: an unqualified root-forwarder call (`decodeX(env)`, an
 // *ast.Ident) and a package-qualified call
 // (`schemadecode.DecodeX(env)`, an *ast.SelectorExpr) — the shape
-// schemadecode/AGENTS.md instructs a family package to write once its seam
+// schemadecode/README.md instructs a family package to write once its seam
 // has moved into that subpackage with no root-level forwarder left behind
 // (#6372).
 //

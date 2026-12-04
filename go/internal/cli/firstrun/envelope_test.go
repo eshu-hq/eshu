@@ -87,7 +87,7 @@ func TestParseEnvelopeRejectsMalformedPayload(t *testing.T) {
 // prints the "cause" line only when rootCause() is non-empty. Without a
 // matching UnmarshalJSON the operator gets a report whose root cause is blank,
 // which contradicts this type's own doc comment ("never discarded") and
-// AGENTS.md ("Do not swallow it").
+// README.md ("Do not swallow it").
 //
 // The fixture populates Underlying deliberately. A zero-valued Diagnostic would
 // round-trip an empty cause and pass whether or not the decoder exists, which

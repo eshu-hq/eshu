@@ -301,7 +301,7 @@ gates:
     name: Go package docs coverage
     category: hygiene
     layer: hygiene
-    purpose: "Fails when a Go package is missing its doc.go, README.md or AGENTS.md."
+    purpose: "Fails when a Go package is missing its doc.go or README.md."
     tier: pre-pr
     blocking: true
     triggers:

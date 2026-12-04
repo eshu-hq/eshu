@@ -33,7 +33,7 @@
 // EvidenceSource, FilePartitionKey, WholeScopePartitionKey and
 // PartitionKeyVersion are NOT consumed by shell_exec. They are exported for
 // the reducer root's generic refresh-fence and partition-convergence proofs;
-// AGENTS.md names each consumer.
+// README.md names each consumer.
 //
 // BuildRefreshIntents, BuildSharedIntentRows and BuildRetractRows are exported
 // for a different reason. shell_exec reuses none of them — it owns
@@ -63,5 +63,5 @@
 // [github.com/eshu-hq/eshu/go/pkg/log] (the structured-log helpers
 // sql_relationship_materialization.go uses), and the generated
 // sdk/go/factschema/codegraph/v1 package. It must never import the parent
-// reducer package or a sibling domain-family subpackage -- see AGENTS.md.
+// reducer package or a sibling domain-family subpackage -- see README.md.
 package sqlrelationship

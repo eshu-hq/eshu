@@ -26,7 +26,7 @@ post-commit Ack trigger fails to enqueue. Enqueue is idempotent by domain,
 scope, and generation. The sweeper does not inspect per-item outcomes or
 re-run a handler that already has a `fact_work_items` row. It is separate
 from the ledger-backed redrive removed during #5593 review; see
-`ConfigStateDriftRuntimeTrigger` and `go/cmd/reducer/AGENTS.md` before
+`ConfigStateDriftRuntimeTrigger` and `go/cmd/reducer/README.md` before
 changing either path.
 
 ## Package-consumption sidecar repair

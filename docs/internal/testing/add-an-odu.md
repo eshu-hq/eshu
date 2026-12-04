@@ -125,5 +125,5 @@ make prove
 ```
 
 See [Run the proof suite](run-the-proof-suite.md) for what each step checks,
-and the full checklist in `go/internal/ifa/AGENTS.md` for edge cases this
+and the full checklist in `go/internal/ifa/README.md` for edge cases this
 guide compresses.

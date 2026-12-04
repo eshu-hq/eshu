@@ -40,7 +40,7 @@
 // root keeps compatibility aliases in the aws-cloud stanza of compat_cloud.go so the
 // reducer command, internal/storage/postgres, and
 // internal/replay/costcounting compile unchanged; that direction is root
-// importing this family, never the reverse. See AGENTS.md in this directory
+// importing this family, never the reverse. See README.md in this directory
 // before adding an import.
 //
 // # Observability

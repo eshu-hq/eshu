@@ -102,7 +102,3 @@ envelopes into `CommitScopeGeneration`, closing the channel on the way out.
 There is no before/after timing here and inventing one would be dishonest --
 this is a file move, and the measurement that matters is that the shape is
 unchanged, which is shown above.
-
-## Related docs
-
-- [`AGENTS.md`](AGENTS.md) — scoped guidance for agents editing this package.

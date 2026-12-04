@@ -142,7 +142,7 @@ var pythonImportRE = regexp.MustCompile(`(?m)^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[
 //     as an explicit trigger on its gate (specs/ci-gates.v1.yaml), not by
 //     teaching the walk to parse a wrapper's dispatch logic. A general
 //     "does this wrapper execute that script" parser has the same unsound
-//     shape the trivyskipdirs.go narrowings in this package's AGENTS.md spent
+//     shape the trivyskipdirs.go narrowings in this package's README.md spent
 //     three review rounds discovering wasn't worth it: a wrapper can dispatch
 //     through a case statement, a lookup table, or a computed path, and no
 //     regex distinguishes a real invocation from a mention in a comment or

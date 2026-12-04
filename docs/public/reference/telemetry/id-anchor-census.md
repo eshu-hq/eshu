@@ -91,7 +91,7 @@ not add one back.
    drives it, or search the Cypher literals for an `id` write on that label.
 4. Fix the writer: keep `id == uid` on a uid-constrained label, or add a uid or
    id uniqueness constraint for a new label (that widens the anchor; see
-   `go/internal/query/entity/AGENTS.md`). Nodes written before the fix stay
+   `go/internal/query/entity/README.md`). Nodes written before the fix stay
    unreachable until the fixed writer rewrites or retracts them. Confirm that a
    later pass reads 0.
 The golden-corpus writer-coverage gate and census check should have caught the

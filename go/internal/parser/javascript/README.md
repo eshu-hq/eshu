@@ -120,7 +120,7 @@ source scanner, and each is a documented within-string-content exception:
 - `staticComputedMemberNameRe` (unexported, `syntax/names.go`) validates that
   an already-unquoted computed-property string value looks like a static member
   path or numeric literal. It checks within-string content, not source layout.
-  It moved with its owning symbol under issue #6771; see `syntax/AGENTS.md` for
+  It moved with its owning symbol under issue #6771; see `syntax/README.md` for
   the full residual-regex rationale and `syntax/names_test.go` for its
   characterization tests.
 - `javaScriptAWSClientServiceRe` / `javaScriptGCPServiceRe`

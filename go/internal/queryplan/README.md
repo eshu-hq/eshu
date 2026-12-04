@@ -131,7 +131,7 @@ manifest's prose entries and `grandfatheredNonHotSourceDigests` to hold the same
 set of symbols. Add a prose entry, or convert a typed entry back to prose, and
 pair it with a matching digest in that registry: the gate exits 0 and the count
 rises. A prose entry added without its registry digest is the case that fails.
-The one-way rule lives in this directory's `AGENTS.md`, as prose a reviewer has
+The one-way rule lives in this directory's this README, as prose a reviewer has
 to apply.
 
 Each grandfathered entry's source digest is frozen to a named main baseline;
@@ -141,7 +141,7 @@ the digest covers: `discoverFileQueryCallsites` hashes the symbol's signature
 and body, from the `func` keyword through the closing brace, so an edit to the
 doc comment above the symbol leaves the gate green. The conversion requirement
 does not rest on the digest tripping — the `grandfatheredNonHotSourceDigests`
-invariant in this directory's `AGENTS.md` mandates conversion for any edit to a
+invariant in this directory's this README mandates conversion for any edit to a
 grandfathered symbol's source, doc comment included, precisely because CI cannot
 see that case. When the digest does trip, the fix
 is a typed `non_hot` audit plus removal from `grandfatheredNonHotSourceDigests`,

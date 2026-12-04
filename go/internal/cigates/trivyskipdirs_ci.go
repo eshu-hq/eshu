@@ -87,9 +87,9 @@ type trivyCIWorkflowFile struct {
 // `echo "dirs=${d}" >> "$GITHUB_OUTPUT.bak"` are both accepted while writing
 // to a DIFFERENT file entirely. Answering "which shell word does this `=`
 // belong to" needs quote and command-separator tracking -- mid-line bash
-// parsing, exactly the unsound bar go/internal/cigates/AGENTS.md documents
+// parsing, exactly the unsound bar go/internal/cigates/README.md documents
 // this package's design as existing to avoid. The assertion is retired
-// rather than patched a sixth time; see AGENTS.md for the full rationale and
+// rather than patched a sixth time; see README.md for the full rationale and
 // the consequence this narrows the check to accepting.
 //
 // The trivy-fs job is read job-scoped via YAML, never regexed file-wide: the
@@ -185,7 +185,7 @@ func checkCIWorkflowSkipDirsFromHelper(ciPath string) error {
 	// trivy-action step references (m[2]), but this check deliberately does
 	// not use it: whether the producer step's run: block writes that EXACT
 	// key into $GITHUB_OUTPUT is the retired assertion documented above and
-	// in AGENTS.md. Confirming the producer is sourced, called, and
+	// in README.md. Confirming the producer is sourced, called, and
 	// shell:bash-declared, and that the trivy-action step references some
 	// output of that same step, is as far as this check goes.
 

@@ -8,7 +8,7 @@
 #
 # The check-runs endpoint's default filter=latest returns only the newest run of
 # each job, so a rerun that goes green hides the completed red attempt before
-# it. The merge rule (docs/internal/agent-git-hygiene.md) says no gate on the
+# it. The merge rule (enforced by scripts/dev/pre-enqueue-check.sh) says no gate on the
 # head may have completed red without a disposition, whichever attempt it was.
 # Run 41991514999 on PR #10143 was the case: attempt 1 of the reducer contention
 # gate failed, attempt 2 passed, and the latest-only read reported fail=0.

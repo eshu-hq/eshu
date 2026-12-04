@@ -20,7 +20,7 @@
 // within a batch and skips blank ones, a SchemaSQL() constant mirrored
 // byte-for-byte by its migration file, ORDER BY-bounded SELECT DISTINCT
 // enumeration for the current and stale generations, and generation-scoped
-// bounded DELETE pruning. See go/internal/reducer/AGENTS.md (#4893) for how
+// bounded DELETE pruning. See go/internal/reducer/README.md (#4893) for how
 // the reducer's backfillers and stale-cleanup runner drive these ledgers.
 //
 // This package must not import the parent internal/storage/postgres

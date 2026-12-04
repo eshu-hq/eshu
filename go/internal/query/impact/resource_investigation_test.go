@@ -55,7 +55,7 @@ func (stubImpactPathProbe) ResourceInvestigationHops(any) []map[string]any {
 // names and delegates every call to
 // testutil.RecordingResourceInvestigationGraph through promoted(), so
 // the dispatch lives in exactly one place (see the adapter rule in
-// testutil/AGENTS.md). Config and recorded state are copied into the
+// testutil/README.md). Config and recorded state are copied into the
 // delegate per call and the mutated state (recorded calls, consumed queued
 // rows) is taken back, so consumers keep reading graph.runCalls with no
 // edits.

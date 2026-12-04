@@ -14,7 +14,7 @@
 // direct bootstrap path, opens the graph backend, runs collector and projector
 // goroutines concurrently against a Postgres FOR UPDATE SKIP LOCKED queue, and
 // then drives the post-collection passes that the facts-first ordering
-// documented in AGENTS.md requires.
+// documented in README.md requires.
 // Projector work superseded by a newer same-scope generation exits that worker
 // item without acking stale graph state. A transient claim conflict
 // (failure.ErrWorkClaimConflict after the queue's deadlock retries) is logged as

@@ -415,7 +415,7 @@ func (a *Analyzer) bucketCrossRepoDeadCodeResults(
 		// A strong granted consumer outranks a hidden one, the order
 		// ApplyDeadCodeIncomingEdges (deadcode/candidates.go) applies on the
 		// other two dead-code routes; the invariant is in this package's
-		// AGENTS.md. The count stays on the row, so a live answer still says a
+		// README.md. The count stays on the row, so a live answer still says a
 		// consumer is hidden. Only the count is outranked -- every other reason,
 		// consumer_evidence_truncated included, still forces unknown.
 		strongLiveEvidence := crossRepoDeadCodeHasStrongLiveEvidence(visible)

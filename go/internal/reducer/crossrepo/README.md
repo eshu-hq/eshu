@@ -43,7 +43,7 @@ compatibility aliases in the cross-repo stanza of `compat_correlation.go` for ev
 `cmd/reducer`, `internal/ifa/materializededges` and `internal/storage/cypher`
 still spell as `reducer.X` — ten of them today, and that file is the list.
 
-Every blocker the move surfaced was of the first kind described in `AGENTS.md`
+Every blocker the move surfaced was of the first kind described in this README
 -- a root one-line forwarder or type alias to a leaf that had already moved out
 -- so nothing was hoisted and no body was copied. `SharedProjectionIntentRow`,
 `SharedProjectionIntentInput` and `BuildSharedProjectionIntent` resolve to

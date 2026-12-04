@@ -69,7 +69,7 @@ func TestImpactDigestFlagsRejectTwoPins(t *testing.T) {
 }
 
 // TestImpactDigestErrorPathsAreHermetic pins the flag-before-backend ordering
-// the AGENTS.md invariants require of every verb: a bad flag, a missing pin
+// the README.md invariants require of every verb: a bad flag, a missing pin
 // file, and a missing Postgres DSN each fail before any database is opened,
 // so these tests run with no Docker, no Postgres, and no network.
 func TestImpactDigestErrorPathsAreHermetic(t *testing.T) {

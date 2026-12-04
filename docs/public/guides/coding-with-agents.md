@@ -7,11 +7,10 @@ accuracy first, performance second, concurrency third.
 ## Start Every Agent Session Here
 
 1. Read the root `AGENTS.md`.
-2. Read the nearest scoped `AGENTS.md` in the package or directory you will
-   touch.
-3. Read the package `README.md` and `doc.go` when they exist.
-4. Trace the runtime flow before editing code.
-5. Write or update tests before changing behavior.
+2. Read the package `README.md` and `doc.go` in the package or directory you
+   will touch.
+3. Trace the runtime flow before editing code.
+4. Write or update tests before changing behavior.
 
 The root guide is mandatory operating policy, not optional style advice.
 
@@ -95,7 +94,7 @@ signals an operator would use.
 | operator workflow | `docs/public/operate/` |
 | deployment workflow | `docs/public/deployment/` |
 | durable reference | `docs/public/reference/` |
-| package-local implementation truth | package `README.md`, `doc.go`, scoped `AGENTS.md` |
+| package-local implementation truth | package `README.md` and `doc.go` |
 | maintainer-only cleanup notes | `docs/internal/` |
 
 Prefer one canonical human page plus links to deeper references. Do not copy

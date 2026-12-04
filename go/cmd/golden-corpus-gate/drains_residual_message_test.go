@@ -245,7 +245,7 @@ func TestResidualBreakdownCountsSQLIsAPrefixOfTheShippedQuery(t *testing.T) {
 	}
 }
 
-// The residual predicate and grouping are the drain contract (AGENTS.md), and
+// The residual predicate and grouping are the drain contract (README.md), and
 // the count column is what EvaluateDrains's number is reconciled against.
 // Adding a message column must not touch either.
 func TestResidualBreakdownSQLKeepsTheDrainPredicateAndGrouping(t *testing.T) {

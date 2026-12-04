@@ -94,6 +94,6 @@ replacement.
 
 ## Related
 
-- `go/cmd/eshu/AGENTS.md` — the wrapper-stays-thin rule this package serves
+- `go/cmd/eshu/README.md` — the wrapper-stays-thin rule this package serves
 - `go/internal/cli/graphinstall`, `go/internal/cli/opdigest` — sibling
   extractions out of the same binary

@@ -46,7 +46,7 @@
 // compatibility aliases in the cross-repo stanza of compat_correlation.go so its own callers -- and
 // cmd/reducer, internal/ifa/materializededges and internal/storage/cypher,
 // which spell these names as reducer.X -- compile unchanged. That direction is
-// root importing this family, never the reverse. See AGENTS.md in this
+// root importing this family, never the reverse. See README.md in this
 // directory before adding an import.
 //
 // # Observability

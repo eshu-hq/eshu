@@ -12,7 +12,7 @@
 // It is a leaf rather than part of querycontract, and the distinction is the
 // reason this package exists. querycontract holds the wire and port types
 // several query families need without inheriting a runtime, and its
-// AGENTS.md bars "handler orchestration, whole graph queries, SQL, or
+// README.md bars "handler orchestration, whole graph queries, SQL, or
 // family-specific response models". Rendering entity prose is a
 // family-specific response model: it decides how one family's answers read,
 // not what any family's contract is. Landing it in querycontract would also

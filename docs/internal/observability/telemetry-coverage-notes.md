@@ -39,7 +39,7 @@ prose that explains how the coverage gate reads that doc; the stage tables stay 
   `No-Observability-Change: git-source collector metrics (FactsEmitted, RepoSnapshotDuration) cover preflight throughput`.
 - The marker language matches the `No-Observability-Change:` evidence marker
   in the per-PR commit message policy at
-  `docs/internal/agent-guide.md` (evidence markers section). PR authors cite the same row in their
+  `docs/public/reference/local-testing/performance-evidence-gate.md`. PR authors cite the same row in their
   commit message.
 
 ## Regeneration Note
@@ -80,9 +80,9 @@ prose that explains how the coverage gate reads that doc; the stage tables stay 
 - [`docs/public/reference/telemetry/index.md`](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/telemetry/index.md)
   — public operator contract. This coverage doc extends the public contract
   by enumerating every stage, not just the most-used signals.
-- [`docs/internal/agent-guide.md` (evidence markers section)](https://github.com/eshu-hq/eshu/blob/main/docs/internal/agent-guide.md)
+- [`docs/public/reference/local-testing/performance-evidence-gate.md`](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/local-testing/performance-evidence-gate.md)
   — five evidence markers policy. The marker language in the doc and PR
-  commits comes from this section.
+  commits comes from this page.
 
 ## Flow Affected
 

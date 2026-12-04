@@ -71,7 +71,7 @@ doubles holding real cross-tenant rows.
 
 ## Exported surface
 
-Every export names a staying root caller; see `AGENTS.md` for the
+Every export names a staying root caller; see this README for the
 per-symbol list. In brief: the handler (`Handler`, via the root
 `CodeownersOwnershipHandler` alias); the row and effective-owner values;
 the `EffectiveOwnerSource*` provenance labels; the two Cypher builders and

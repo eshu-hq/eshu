@@ -48,7 +48,7 @@ func TestEmbeddedLocalNornicDBRuntimeRedirectsStandardLogger(t *testing.T) {
 }
 
 // TestEmbeddedLocalNornicDBRuntimeRedirectStandardLoggerCapturesDefaultSlog
-// pins what doc.go, README.md, and AGENTS.md say about this package's two slog
+// pins what doc.go and README.md say about this package's two slog
 // paths: children.go's clean-child-exit record and graph_bootstrap.go's
 // per-schema-statement records. Go's default slog handler writes through the
 // standard log package, so while the embedded runtime holds that package's

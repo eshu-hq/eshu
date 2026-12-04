@@ -35,7 +35,7 @@ const configStateDriftTriggerScopePrefix = "state_snapshot:"
 // cmd/bootstrap-index/wiring.go MUST pass to postgres.NewProjectorQueue.
 // runConfigStateDriftTriggerHook uses it as a runtime guard (issue #5593):
 // "MUST NOT be wired on bootstrap-index's ProjectorQueue" was previously
-// enforced only by this file's doc comment, AGENTS.md, and doc.go -- wire it
+// enforced only by this file's doc comment, README.md, and doc.go -- wire it
 // there by accident (e.g. by copying cmd/ingester/wiring.go's
 // ConfigStateDriftTrigger assignment) and nothing would have stopped the
 // exact Phase-1 ordering race those docs describe.

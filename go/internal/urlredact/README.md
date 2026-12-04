@@ -285,7 +285,7 @@ No row can carry a fragment another row gave up.
 
 What stays free is which rows take which classification, and that is the walks'
 job rather than the ledger's — declaring an outside fragment removable turns 36
-differential subtests red. `AGENTS.md` records the assumption still underneath
+differential subtests red. this README records the assumption still underneath
 all of this.
 
 Agreement is about the **decision**, not the bytes: the two walks emit different

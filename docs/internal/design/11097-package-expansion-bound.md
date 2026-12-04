@@ -122,7 +122,7 @@ reopens, and risking round-cap truncation.
   consolidation (AC #4) because `affected_package_*` are the only indexed arms
   loading sibling distro records.
 - **Widening `BranchVulnerabilityUpstreamCVEID` or adding a GIN index on
-  `payload->'upstream'`:** Violates the `#9914` contract (`facts/impact/AGENTS.md`)
+  `payload->'upstream'`:** Violates the `#9914` contract (`facts/impact/README.md`)
   and risks unmeasured write amplification on the 591 GB `fact_records` table.
 - **Exempting foreign-scope OS advisories in Round 2+:** Allows multi-package
   distro bulletins (`DSA`/`USN`/`RHSA`) to chain unrelated OS packages toward

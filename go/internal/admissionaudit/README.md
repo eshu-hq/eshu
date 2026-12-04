@@ -75,6 +75,5 @@ state disagreement.
 
 - `tests/fixtures/product_truth/README.md`
 - `docs/public/guides/coding-with-agents.md`
-- `docs/internal/agent-guide.md`
 - `go/internal/reducer/README.md`
 - `go/internal/query/README.md`

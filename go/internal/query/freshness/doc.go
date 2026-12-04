@@ -30,7 +30,7 @@
 // root would cycle back through its own compatibility aliases in
 // freshness_alias.go, which import this package for the type aliases and
 // forwarders that root and the cmd/api and cmd/mcp-server wiring still use. See
-// README.md for the file layout and move evidence, and AGENTS.md for the
+// README.md for the file layout and move evidence, and the
 // per-symbol export rationale.
 //
 // A failed store read never echoes the backend error: a stale or timed-out

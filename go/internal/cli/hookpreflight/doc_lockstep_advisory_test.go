@@ -81,7 +81,7 @@ func TestDocLockstepAdvisoryCarriesTheDisclaimer(t *testing.T) {
 
 // TestDocLockstepPlannedCallToolPerScopeKind pins which bounded MCP tool
 // Evaluate recommends for each scope kind, and the argument key it hands that
-// tool. AGENTS.md says a scope kind and its plannedCallForScope case must change
+// tool. README.md says a scope kind and its plannedCallForScope case must change
 // together, because a kind falling through to the default
 // get_code_relationship_story is silently wrong -- but only the repo_path and
 // service branches were covered, and then only incidentally by

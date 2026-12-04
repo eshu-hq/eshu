@@ -70,7 +70,7 @@ func parseFixtureForBench(t testing.TB, filename, source string) map[string]any 
 //     ceil(len(evidence)/500) additional batch statements per commit; this
 //     package cannot exercise that Postgres path (relationships has no
 //     storage/postgres dependency, by the ownership boundary in
-//     docs/internal/agent-guide.md), so a live-Postgres wall-clock number for
+//     docs/public/reference/source-layout.md), so a live-Postgres wall-clock number for
 //     UpsertEvidenceFacts itself is intentionally out of scope for this
 //     in-memory proof and is called out as such in the PR evidence.
 func buildRepresentativeStreamingRepoBatch(t testing.TB) ([]facts.Envelope, []CatalogEntry) {

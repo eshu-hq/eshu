@@ -32,7 +32,7 @@ func workGroupResultBucketRelationship(
 		// Attributes intentionally omits the workgroup OutputLocation URI to
 		// keep the relationship payload bucket-only; including the raw URI
 		// would leak the result-object prefix and violate the package
-		// invariant in README.md / AGENTS.md.
+		// invariant in README.md.
 		SourceRecordID: sourceID + "->" + catalog.RelationshipAthenaWorkGroupUsesResultBucket + ":" + bucketARN,
 	}
 }

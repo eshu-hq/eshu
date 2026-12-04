@@ -29,7 +29,7 @@ func writeTestFile(t *testing.T, path string, body string) {
 // fails closed when the field is absent or carries any other type.
 //
 // parsertest exports string, int, and string-slice field assertions but no
-// bool form. Its AGENTS.md admits a new shared helper only once two external
+// bool form. Its README.md admits a new shared helper only once two external
 // parser test packages need the same assertion, and this is currently the only
 // one, so the helper stays local. It is a verbatim copy of the root parser
 // suite's own assertBoolFieldValue (engine_tsx_advanced_semantics_test.go),

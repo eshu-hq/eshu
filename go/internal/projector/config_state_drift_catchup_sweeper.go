@@ -71,7 +71,7 @@ type ActiveStateSnapshotScopeLister interface {
 // operator-dependent one.
 //
 // This is DELIBERATELY NOT the redrive mechanism issue #5593's three review
-// rounds built and removed (see go/cmd/reducer/AGENTS.md's "config_state_drift
+// rounds built and removed (see go/cmd/reducer/README.md's "config_state_drift
 // has no redrive/retry" entry and ConfigStateDriftRuntimeTrigger's doc
 // comment for that history). The removed mechanism inspected
 // TerraformConfigStateDriftHandler's per-item OUTCOME

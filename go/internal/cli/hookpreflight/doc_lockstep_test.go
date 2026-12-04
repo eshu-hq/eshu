@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// This file pins the claims README.md, doc.go, AGENTS.md, and the in-source
+// This file pins the claims README.md, doc.go, and the in-source
 // comments make about this package, so a future edit to the code fails a test
 // instead of silently making a sentence false. It follows the lockstep shape
 // mcpsetup/doc_lockstep_test.go introduced for issue #5169 (F-8): the doc's

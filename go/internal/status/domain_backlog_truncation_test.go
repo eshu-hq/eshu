@@ -71,7 +71,7 @@ func TestBuildReportDoesNotFlagTruncationWhenWithinLimit(t *testing.T) {
 // TestRenderTextAndJSONIncludeDomainBacklogTruncation proves both operator
 // surfaces expose DomainBacklogsTruncated/DomainBacklogsLimit when
 // BuildReport capped the domain list (#4045 review: RenderText and
-// RenderJSON have separate rendering paths, and the AGENTS.md invariant
+// RenderJSON have separate rendering paths, and the README.md invariant
 // requires a new Report field to appear in both; the AWS cloud scan
 // truncation fields are the precedent this mirrors).
 func TestRenderTextAndJSONIncludeDomainBacklogTruncation(t *testing.T) {

@@ -418,7 +418,7 @@ func returnsSkipCall(body []ast.Stmt) bool {
 //
 // The clause counts come with it. Each of Evaluate's five ineligible cases
 // returns a skip, so a sixth clause -- or an existing one that stops returning
-// a skip -- is a change to the fail-open contract AGENTS.md describes, not an
+// a skip -- is a change to the fail-open contract README.md describes, not an
 // implementation detail.
 func TestDocLockstepEvaluateConsultsTriggerAllowed(t *testing.T) {
 	t.Parallel()

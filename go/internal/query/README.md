@@ -246,7 +246,7 @@ principal the guarded per-route mounts in `admin/` require.
 See `doc.go` for the godoc contract, `read-models.md` for route-specific
 read-model bounds, and public reference docs for long-lived API/MCP wire
 contracts. Keep detailed route evidence near the owning implementation or
-scoped `AGENTS.md` entry instead of expanding this index.
+scoped this README entry instead of expanding this index.
 
 ## Dependencies
 

@@ -141,7 +141,7 @@ func TestExtractDeployableUnitCorrelationRowsRequiresEntityKeys(t *testing.T) {
 // wall-clock reading rows.CreatedAt gets is fully controlled by the `now`
 // parameter, never a bare time.Now() call inside the pure seam. This is what
 // makes the function safe for Ifá's deployable_unit_edges vacuity guard to
-// call directly: go/internal/ifa/AGENTS.md forbids wall-clock time inside
+// call directly: go/internal/ifa/README.md forbids wall-clock time inside
 // Ifá derivation, and CreatedAt is a SharedProjectionIntentRow struct field
 // (not a Payload key), so no edge-identity comparison would ever have caught
 // a real-clock leak here.

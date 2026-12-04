@@ -38,7 +38,7 @@
 // (contract_capability_matrix_ext.go), which owns the router and always
 // links into the production binary.
 //
-// See README.md for the full boundary and AGENTS.md for the per-symbol
+// See README.md for the full boundary and per-symbol
 // export list.
 //
 // A failed graph read never echoes the backend error: a fence or

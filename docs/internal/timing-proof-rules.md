@@ -1,9 +1,7 @@
 # Timing Proof Rules
 
-Detail for the timing-proof rules that the
-[Agent Engineering Guide](agent-guide.md#live-gate-serialization-and-contention)
-and the `eshu-performance-rigor` skill point to. Use it when a claim depends on
-wall time, a ratio of wall times, or a test harness that creates and drops
+Detail for the timing-proof rules that the `eshu-performance-rigor` skill
+points to. Use it when a claim depends on wall time, a ratio of wall times, or a test harness that creates and drops
 databases.
 
 The rules come from the #7127 PR-3d timing proof (arbiter rulings D and E,

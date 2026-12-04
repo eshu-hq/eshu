@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pre-push: the fast local floor run once per PR, on the push that opens it, replacing the old
 # per-SHA `make pre-pr` push stamp (removed — see
-# docs/internal/agent-git-hygiene.md and docs/public/reference/local-testing.md).
+# docs/public/reference/local-testing.md).
 #
 #   bash scripts/dev/pre-push.sh        # or: make pre-push
 #

@@ -13,7 +13,7 @@
 # Required host tools: git, bash, python3. Required for PR/issue work: gh.
 # Recommended: rg, pre-commit, go, make. Workspace trust is per-machine Muse
 # state and cannot be committed: an untrusted Muse session silently skips
-# project hooks (see docs/internal/agent-hooks-muse.md), so the final line
+# project hooks, so the final line
 # tells the operator the one manual step that remains.
 set -uo pipefail
 

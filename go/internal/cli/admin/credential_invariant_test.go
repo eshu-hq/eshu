@@ -20,7 +20,7 @@ import (
 	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
-// This file guards the invariant README.md and AGENTS.md both state: no
+// This file guards the invariant README.md states: no
 // caller can retrieve or reset the bootstrap admin credential without
 // recording the attempt. Until it existed, nothing did. Deleting the
 // auditBootstrapCredentialRetrieved call from RetrieveInitialCredential (or

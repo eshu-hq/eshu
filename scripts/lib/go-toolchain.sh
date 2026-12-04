@@ -14,8 +14,7 @@
 # GOROOT is cleared as well. A switched toolchain exports its GOROOT to every
 # child, and a shell can carry a GOROOT for an install that no longer exists
 # ("go: cannot find GOROOT directory"). With GOROOT unset, `go` derives it from
-# its own binary, which is always consistent. See "Go gates fail with a
-# toolchain version mismatch" in docs/internal/agent-verification-details.md.
+# its own binary, which is always consistent.
 #
 # A repo without go/go.mod is left alone: guessing a version would be worse than
 # keeping the caller's environment.

@@ -163,7 +163,7 @@ func claudeToolTriggerClasses() (advises, rejects map[string]string) {
 }
 
 // TestDocLockstepClaudeToolTriggerClasses pins which Claude tools can produce
-// hook output. AGENTS.md names triggerFromClaudeTool as the other half of
+// hook output. README.md names triggerFromClaudeTool as the other half of
 // "add a new trigger class" and nothing held it, so the mapping could be
 // edited on its own: every trigger-class assertion in this package reads
 // Input.Trigger, and the tool that produced it was never in the picture.

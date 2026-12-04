@@ -63,7 +63,7 @@ const (
 	localPostgresPoolHolderCount = len(localPostgresPoolHolders)
 
 	// localPostgresPerProcessPoolConns mirrors runtime.defaultPostgresMaxOpenConns.
-	// It is duplicated rather than imported because internal/eshulocal/AGENTS.md
+	// It is duplicated rather than imported because internal/eshulocal/README.md
 	// requires this package stay a leaf with no internal imports.
 	localPostgresPerProcessPoolConns = 30
 
@@ -83,7 +83,7 @@ const (
 )
 
 // localPostgresMaxOpenConnsEnv is the shared per-process pool knob. It is named
-// here rather than imported because internal/eshulocal/AGENTS.md requires this
+// here rather than imported because internal/eshulocal/README.md requires this
 // package stay a leaf with no internal imports; runtime.LoadPostgresConfig reads
 // the same key with the same default.
 const localPostgresMaxOpenConnsEnv = "ESHU_POSTGRES_MAX_OPEN_CONNS"

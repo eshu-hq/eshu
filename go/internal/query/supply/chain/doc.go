@@ -44,6 +44,6 @@
 // the production binary. The Postgres store implementations stay in root
 // too (shared with entity and incident-context reads); this package owns
 // the store ports, the row/filter/page values crossing them, and the
-// handler. See README.md for the full boundary and AGENTS.md for the
+// handler. See README.md for the full boundary and the
 // per-symbol export list.
 package chain

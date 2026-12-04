@@ -15,8 +15,7 @@
 # written to the goal file. Set once by the launcher BEFORE the session's
 # first prompt, it is already in effect for the very first Stop -- there is
 # no second command to race against, because there is no second command at
-# all. That is the atomic form docs/internal/agent-hooks.md and
-# sustained-drives.md now document as the Claude rendering.
+# all. That is the atomic form of the consent grant.
 
 acw="${work}/atomic-consent"
 mkdir -p "${acw}/.claude"

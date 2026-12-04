@@ -348,7 +348,7 @@ func TestGuardedDirectFamiliesResolveToTheirWrittenEdgeTypes(t *testing.T) {
 // Vocabulary-closed families (split verdict kind C, currently only
 // observability_coverage) compose their types at runtime as AWS_<signal>
 // tokens, and the canonical registry deliberately excludes such
-// runtime-composed types (go/internal/graph/edgetype AGENTS.md anti-patterns:
+// runtime-composed types (go/internal/graph/edgetype README.md anti-patterns:
 // only the closed single-member AWS_lambda_function_uses_image is
 // registered). Their third source is therefore the writer's own closed
 // vocabulary derivation -- a different production const than either the

@@ -237,7 +237,6 @@ Every collector family runs under the shared claimed-service worker harness (`go
 | Cassette replay source | go/internal/replay/cassette/source.go | `No-Observability-Change: collector.Service poll-loop metrics (eshu_dp_facts_emitted_total, eshu_dp_facts_committed_total) cover cassette replay throughput; the cassette Source adds no new instruments` | replay cassette |
 | Cassette replay format | go/internal/replay/cassette/format.go | `No-Observability-Change: cassette file loading is a startup-path read; no runtime metrics needed` | replay cassette |
 | Cassette replay README | go/internal/replay/cassette/README.md | `No-Observability-Change: documentation file, no runtime stage` | replay cassette |
-| Cassette replay AGENTS | go/internal/replay/cassette/AGENTS.md | `No-Observability-Change: agent instructions file, no runtime stage` | replay cassette |
 | Documentation export | go/internal/collector/document/export/*.go | `No-Observability-Change: git-source collector metrics (FactsEmitted, RepoSnapshotDuration, CollectorSnapshotStageDuration) cover documentation export throughput` | collector documentation |
 | Diagram preflight | go/internal/collector/preflight/diagram/*.go | `No-Observability-Change: git-source collector metrics cover diagram preflight throughput` | collector preflight |
 | Archive preflight | go/internal/collector/preflight/archive/*.go | `No-Observability-Change: git-source collector metrics cover archive preflight throughput` | collector preflight |

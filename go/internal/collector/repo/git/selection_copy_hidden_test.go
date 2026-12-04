@@ -180,7 +180,7 @@ func TestFilesystemCopyKeepsMvnDirectoryAndDiscoveryAppliesRegistryRules(t *test
 // whole with filepath.SkipDir, so tools/.config/.eslintrc never reaches
 // discovery in filesystem mode. The pruning of unknown dot-directories
 // is intentional and long-standing; if it changes, update this test and the
-// wording in the copy allowlist comment, git/AGENTS.md, the changelog and
+// wording in the copy allowlist comment, git/README.md, the changelog and
 // docs/public/languages/admitted-files.md.
 func TestFilesystemCopyPrunesAdmittedDotfilesUnderUnknownDotDirectories(t *testing.T) {
 	t.Parallel()

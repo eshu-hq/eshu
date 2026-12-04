@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package clientgo_test exercises the real Adapter output through the
-// kubernetes_live.pod_template wire payload, proving the package AGENTS.md
+// kubernetes_live.pod_template wire payload, proving the package README.md
 // METADATA-ONLY invariant for the #5431 runtime-status fields: a rich
 // Deployment/ReplicaSet/Pod .Status must never leak beyond the four allowed
 // values (desired_replicas, ready_replicas, available_replicas, pod_phase).

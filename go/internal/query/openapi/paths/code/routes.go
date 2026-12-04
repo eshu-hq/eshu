@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package code //nolint:filelength // ~540 lines of OpenAPI path fragments for core code routes. Per paths/code/AGENTS.md, each file holds exactly one exported string constant; splitting the Routes literal across files breaks the per-fragment review boundary.
+package code //nolint:filelength // ~540 lines of OpenAPI path fragments for core code routes. Per paths/code/README.md, each file holds exactly one exported string constant; splitting the Routes literal across files breaks the per-fragment review boundary.
 
 // Routes is the OpenAPI path fragment documenting the `/api/v0/code/*`
 // routes. openapi.Spec concatenates it into the published document; keep it in

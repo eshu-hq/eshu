@@ -69,7 +69,7 @@ type Handler struct {
 	// relationships(path) values, which embed driver structs) into anchors
 	// and hop provenance. It is an interface because the decoding switches
 	// on the Neo4j driver types, and only the query root may import the
-	// driver (package AGENTS.md, depguard query-no-graph-driver). Unlike
+	// driver (package README.md, depguard query-no-graph-driver). Unlike
 	// CodeSurface and TraceContext this indirection is permanent, not a
 	// B2-FOLLOWUP: the driver seam stays in root by rule. Wiring injects
 	// the root adapter; tests inject fakes.

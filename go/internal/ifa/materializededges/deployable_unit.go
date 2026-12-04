@@ -45,7 +45,7 @@ const (
 
 // deployableUnitGuardClock is the fixed, deterministic wall-clock reading
 // this guard hands to reducer.ExtractDeployableUnitCorrelationRows for every
-// row's CreatedAt. go/internal/ifa/AGENTS.md forbids wall-clock time inside
+// row's CreatedAt. go/internal/ifa/README.md forbids wall-clock time inside
 // Ifá derivation; the extraction seam takes an injectable clock exactly so
 // this guard never calls real time.Now(). The value matches the committed
 // cassette's observed_at so a reader correlating the two finds the same

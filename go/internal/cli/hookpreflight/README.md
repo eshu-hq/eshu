@@ -187,7 +187,7 @@ graph/Postgres drivers).
     deleting the case for a kind that still has a candidate. It compares
     membership only — see the bound below on which tool a case names
   - `doc_lockstep_evaluate_switch_test.go` — the condition each of `Evaluate`'s
-    five eligibility clauses tests, pinned to the one thing `AGENTS.md` says it
+    five eligibility clauses tests, pinned to the one thing this README says it
     tests. This is the guard against acceptance widened *inside* an existing
     gate — `case !x.Enabled && x.Tool != "Terminal":` keeps five clauses, keeps
     every clause returning a skip, writes no `Trigger` and adds no decision
@@ -228,7 +228,7 @@ graph/Postgres drivers).
   - The trigger-class comparison is against a transcription of the contract
     doc's "Trigger Classes" bullets, not against the class names themselves, so
     adding a class to both the code and that transcription with the doc
-    untouched passes; updating the doc is a rule in `AGENTS.md`, not a gate.
+    untouched passes; updating the doc is a rule in this README, not a gate.
   - Which MCP tool a *new* scope kind's case names. Candidate membership is
     pinned now — `TestDocLockstepEveryScopeKindNamesItsPlannedCall` requires
     every kind `scopeFromInput` offers to name a tool in a case of its own — but
@@ -253,7 +253,7 @@ graph/Postgres drivers).
     not because it is likely.
   - Where the wrapper sets `Input.Elapsed`. Moving `time.Since(start)` to
     before the stdin read stops that read counting toward the budget, and
-    nothing goes red. `AGENTS.md` tells a debugger it counts; no test does.
+    nothing goes red. This README tells a debugger it counts; no test does.
 
 ## Related docs
 

@@ -131,6 +131,19 @@ The same contracts run locally and in deployed Kubernetes services. A profile
 that lacks graph-authoritative data refuses graph-authoritative questions
 instead of returning a lower-authority answer without saying so.
 
+## Prove accuracy, then performance, then concurrency
+
+For runtime work the order is fixed, and a later step does not excuse a failure
+in an earlier one.
+
+1. **Accuracy:** persisted facts, graph truth, API/MCP/CLI truth, and fixture
+   intent agree.
+2. **Performance:** the correct path has a before/after or no-regression
+   measurement on the same input shape.
+3. **Concurrency:** idempotency, retry boundaries, claim ordering, transaction
+   scope, conflict keys, and dead-letter behavior hold under the intended
+   worker counts.
+
 ## Go deeper by contract
 
 | Concern | Authoritative page |

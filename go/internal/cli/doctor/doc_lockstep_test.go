@@ -37,7 +37,7 @@ var bannedFmtSelectors = map[string]bool{
 }
 
 // TestPackageStaysProcessNeutral is the standing guard behind the ownership
-// claims doc.go, README.md and AGENTS.md all make: this package reads no cobra
+// claims doc.go and README.md both make: this package reads no cobra
 // flag, reads no environment, touches no process stream, never exits, and
 // writes only to the io.Writer its caller supplies.
 //

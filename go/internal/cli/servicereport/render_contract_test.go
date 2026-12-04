@@ -99,7 +99,7 @@ var unprobedKeys = map[string]bool{
 }
 
 // TestRenderReportJSONKeyContract is the mechanized form of the package docs'
-// claim about the text output. doc.go, README.md, and AGENTS.md all state that
+// claim about the text output. doc.go and README.md both state that
 // RenderReport prints a fixed subset of serviceintel.Report and that
 // everything else the JSON carries is absent by design. Hand-maintaining that
 // list drifted repeatedly, so the list lives in renderKeyContract and this
@@ -127,7 +127,7 @@ func TestRenderReportJSONKeyContract(t *testing.T) {
 	}
 	for _, path := range sortedKeys(shape) {
 		if _, ok := renderKeyContract[path]; !ok {
-			t.Errorf("unclassified JSON key %q on serviceintel.Report: add it to renderKeyContract as printed (RenderReport writes it) or not printed (absent from the text form by design), and update doc.go, README.md, and AGENTS.md to match", path)
+			t.Errorf("unclassified JSON key %q on serviceintel.Report: add it to renderKeyContract as printed (RenderReport writes it) or not printed (absent from the text form by design), and update doc.go and README.md to match", path)
 		}
 	}
 	for _, path := range sortedKeys(renderKeyContract) {
@@ -175,7 +175,7 @@ func TestRenderReportJSONKeyContract(t *testing.T) {
 			case want && !got:
 				t.Errorf("JSON key %q is classified printed, but its value %q is missing from RenderReport's output:\n%s", path, value, rendered)
 			case !want && got:
-				t.Errorf("JSON key %q is classified absent from the text form, but its value %q appears in RenderReport's output; either RenderReport changed or the classification is wrong -- fix one, then update doc.go, README.md, and AGENTS.md:\n%s", path, value, rendered)
+				t.Errorf("JSON key %q is classified absent from the text form, but its value %q appears in RenderReport's output; either RenderReport changed or the classification is wrong -- fix one, then update doc.go and README.md:\n%s", path, value, rendered)
 			}
 		}
 	}
@@ -399,7 +399,7 @@ func assertLabel(t *testing.T, rendered, want string, absent []string) {
 	}
 	for _, loser := range absent {
 		if strings.Contains(rendered, loser) {
-			t.Errorf("rendered text contains %q, which nextCallLabel's documented precedence says loses to %q; either the precedence changed or AGENTS.md is wrong -- fix one:\n%s", loser, want, rendered)
+			t.Errorf("rendered text contains %q, which nextCallLabel's documented precedence says loses to %q; either the precedence changed or README.md is wrong -- fix one:\n%s", loser, want, rendered)
 		}
 	}
 }

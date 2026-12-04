@@ -15,7 +15,7 @@ import (
 // and after the typed-decode conversion, so this benchmark runs unmodified
 // against both the pre-change (raw map[string]any + coerceJSONString) and
 // post-change (sdk/go/factschema typed decode) implementations. See
-// go/internal/storage/postgres/AGENTS.md for the recorded before/after
+// go/internal/storage/postgres/README.md for the recorded before/after
 // measurement (No-Regression Evidence, #4686).
 func BenchmarkCloudTagEvidenceRecordFromRow(b *testing.B) {
 	azureID := "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-bench"

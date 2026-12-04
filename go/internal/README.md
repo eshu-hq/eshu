@@ -5,8 +5,7 @@ package boundaries narrow and document the contract at the package or exported
 identifier where another package depends on it.
 
 This directory is a navigation root, not a Go package. Each child has its own
-`README.md` (architectural lens), `AGENTS.md` (LLM-assistant guidance), and
-`doc.go` (godoc contract). Start there.
+`README.md` (architectural lens) and `doc.go` (godoc contract). Start there.
 
 ## High-level layout
 
@@ -74,14 +73,11 @@ flowchart LR
 
 ## Per-package documentation convention
 
-Every Go package directory under `go/internal/` carries three files:
+Every Go package directory under `go/internal/` carries two files:
 
 - `doc.go` — the godoc contract (`go doc ./internal/<pkg>` prints it).
 - `README.md` — architectural and operational lens for human readers,
   including pipeline-position and internal-flow mermaid diagrams.
-- `AGENTS.md` — guidance for LLM assistants editing the package: what to
-  read first, invariants with file:line cites, common changes, failure
-  modes, anti-patterns, and what NOT to change without an ADR.
 
 Container directories without Go source (this directory, `storage/`,
 `terraformschema/schemas/`) keep `README.md` only.

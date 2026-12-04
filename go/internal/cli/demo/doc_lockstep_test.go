@@ -156,7 +156,7 @@ func readmeExportedSurfaceClaims(t *testing.T) []string {
 // `requiredPhases`, and it claimed `CriterionName`/`CriterionStatus`, which
 // belong to firstrunbench and were never this package's to export. Neither was
 // caught by scripts/verify-package-docs.sh, which checks that README.md,
-// doc.go, and AGENTS.md EXIST, not that what they say is true.
+// and doc.go EXIST, not that what they say is true.
 func TestREADMEExportedSurfaceIsReal(t *testing.T) {
 	t.Parallel()
 
@@ -213,7 +213,7 @@ func TestREADMEExportedSurfaceIsReal(t *testing.T) {
 //   - "Two file reads and no writes: os.Stat ... and os.ReadFile in
 //     LoadManifest" (plus the os.Environ disclosure in the paragraph below it)
 //
-// AGENTS.md tells contributors to add a new docker call to doc.go's
+// README.md tells contributors to add a new docker call to doc.go's
 // enumeration by hand and says "that list is meant to be exhaustive; a call
 // added without updating it makes the doc wrong rather than incomplete". That
 // instruction had nothing enforcing it. Both claims are asserted as counts and
@@ -314,7 +314,7 @@ func docGoDockerInvocationCount(t *testing.T) int {
 // exec.CommandContext(ctx, "docker", ...) straight into a Runtime method left
 // the package suite green -- and because the fake in runtime_test.go only
 // records seam calls, such a bypass would really shell out during unit tests.
-// AGENTS.md tells contributors to "route it through r.exec"; this is what makes
+// README.md tells contributors to "route it through r.exec"; this is what makes
 // that instruction fail rather than merely be ignored.
 func TestEveryDockerInvocationGoesThroughTheSeam(t *testing.T) {
 	t.Parallel()

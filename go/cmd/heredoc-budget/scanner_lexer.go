@@ -421,7 +421,7 @@ func findAllOpeners(line string, stack []byte) ([]opener, []byte, bool) {
 				// isShellWordSeparator (see scanner_delim.go) —
 				// deliberately narrow, covering only the bytes actually
 				// verified against real bash, not every bash operator (see
-				// AGENTS.md).
+				// README.md).
 				wordStart = true
 				i++
 			case c == '>':

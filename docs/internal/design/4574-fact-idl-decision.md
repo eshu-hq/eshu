@@ -81,7 +81,7 @@ Reasoning:
   `proto/eshu/data_plane` or a generated `go/gen/proto` package; that
   package does not exist, because the `.proto` files were never generated
   into Go. No buf gate runs as part of the CI gate floor (see
-  [Agent Orchestration Model](../agent-orchestration.md) for the enumerated
+  [CI gates](../../public/reference/ci-gates.md) for the enumerated
   gates). `buf.gen.yaml` itself notes it runs "without requiring a local buf
   install," and nothing currently consumes its output.
 - The files are hand-authored, not generated from the Go schema package, so

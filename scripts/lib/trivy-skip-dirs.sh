@@ -11,7 +11,7 @@
 # and call trivy_skip_dirs_csv instead of each carrying their own
 # `grep | grep | paste` pipeline, so the two cannot silently diverge the way
 # two independently-maintained copies of the same pipeline could -- see
-# go/internal/cigates/AGENTS.md (checkTrivySkipDirsParity) for the check that
+# go/internal/cigates/README.md (checkTrivySkipDirsParity) for the check that
 # keeps both sides wired to this file.
 #
 # Usage (source, then call):

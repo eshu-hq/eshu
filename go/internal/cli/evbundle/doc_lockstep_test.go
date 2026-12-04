@@ -15,12 +15,12 @@ import (
 )
 
 // TestPackageStaysProcessNeutral is the standing guard behind the invariant
-// AGENTS.md states and doc.go repeats: "No cobra flags, no reads of Eshu config
+// README.md states and doc.go repeats: "No cobra flags, no reads of Eshu config
 // or a credential from the process environment, no os.Stdin/os.Stdout, no
 // time.Now, no os.Exit."
 //
 // That claim was true and unenforced. It is also a deliberately NARROWED claim,
-// which is why the expected sets are what they are: AGENTS.md explicitly permits
+// which is why the expected sets are what they are: README.md explicitly permits
 // ReadBundleInput and WriteBundle to call os.ReadFile / os.WriteFile on a path
 // the caller supplies, citing internal/cli/mcpsetup as precedent, and tells
 // future editors not to push those into the wrapper. A blanket "this package
@@ -50,7 +50,7 @@ func TestPackageStaysProcessNeutral(t *testing.T) {
 		t.Fatalf("read package dir: %v", err)
 	}
 
-	// Widen either set only by widening the sentence in AGENTS.md at the same
+	// Widen either set only by widening the sentence in README.md at the same
 	// time. ReadFile/WriteFile are the documented caller-path carve-out.
 	wantOS := []string{"ReadFile", "WriteFile"}
 	wantTime := []string{"Time"}
@@ -103,9 +103,9 @@ func TestPackageStaysProcessNeutral(t *testing.T) {
 	}
 
 	assertSelectorSet(t, "os", gotOS, wantOS,
-		"AGENTS.md permits only caller-supplied-path file access here; streams, environment and exit belong in go/cmd/eshu's evidence.go")
+		"README.md permits only caller-supplied-path file access here; streams, environment and exit belong in go/cmd/eshu's evidence.go")
 	assertSelectorSet(t, "time", gotTime, wantTime,
-		"the caller owns the clock and passes a now func() time.Time in; AGENTS.md states this package never calls time.Now")
+		"the caller owns the clock and passes a now func() time.Time in; README.md states this package never calls time.Now")
 
 	// A scan that read no files, or walked no selectors, is not evidence.
 	if scanned < 2 {

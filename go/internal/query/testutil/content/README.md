@@ -78,7 +78,7 @@ while guarding nothing.
 
 Failure counts below are top-level test functions; run totals are `=== RUN`
 lines pinned to a named `origin/main` commit. The re-measurement protocol is
-in AGENTS.md under Common changes, and in the parent `../AGENTS.md`.
+in this README and the parent `../README.md`.
 
 `FakePortContentStore` was proven the same way. Zeroing `RepositoryCoverage`
 fails **12** root tests, and zeroing `DocumentationFindings` fails **4**.
@@ -137,7 +137,7 @@ proof used sentinel returns: a panic aborts at the first failure and reports one
 either way.
 
 Measure that set with a full `go test ./internal/query/` per the parent
-AGENTS.md re-measurement protocol, never with `-run` naming the tests you
+this README re-measurement protocol, never with `-run` naming the tests you
 expect.
 
 ### The same shape, applied to the content-reader driver
@@ -182,7 +182,7 @@ A non-test file under `internal/query` importing this package fails
 
 ## Related docs
 
-`../README.md`, `../AGENTS.md`.
+`../README.md`.
 
 ## Performance and observability
 

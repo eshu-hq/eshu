@@ -180,7 +180,7 @@ func TestLanguageQueryCarriesLanguageEntitiesCapability(t *testing.T) {
 }
 
 // TestHandleLanguageQueryCapabilityGateReturns501WhenUnsupported proves the
-// capability gate added ahead of every read (AGENTS.md's "capability gate
+// capability gate added ahead of every read (README.md's "capability gate
 // before touching GraphQuery or ContentStore" invariant) actually blocks the
 // route when the profile cannot serve the capability. The real committed
 // matrix supports symbol_graph.language_entities at every profile (content-
@@ -248,7 +248,7 @@ func TestHandleLanguageQueryCapabilityGateReturns501WhenUnsupported(t *testing.T
 // languageQueryCapability at the running profile (language/handler.go), but
 // until this route's openapi_paths_code.go fragment listed "501" the live
 // spec omitted a response the handler could genuinely produce -- exactly the
-// documented-vs-actual drift AGENTS.md's "OpenAPI fragments and handler
+// documented-vs-actual drift README.md's "OpenAPI fragments and handler
 // behavior must agree" invariant exists to catch. Modeled on
 // TestOpenAPIContractImpactSurfaceDocumentsFamiliesAndEvidenceBoundary's
 // status-set assertion in openapi_contract_impact_test.go.

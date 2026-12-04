@@ -9,9 +9,8 @@ This directory holds maintainer-only documentation for Eshu.
   `specs/remote-validation-proofs.v1.yaml`), not as per-slug Markdown stubs.
 - Source-tree package orientation lives in package-local docs under `go/`; do
   not re-document that layout here.
-- Before adding or editing any page here, load the **`publish`** skill and
-  follow [Writing For Agents](writing-for-agents.md) so internal guides stay
-  concise, legible, and free of session shorthand.
+- Before adding or editing any page here, load the **`publish`** skill so
+  internal guides stay concise, legible, and free of session shorthand.
 - Never commit ephemeral PR proof notes, raw `.sql` packets, arbiter fork
   rulings, PR review limits, agent implementation plans, extraction-prep
   drafts, or dated point-in-time reviews here or under `go/`

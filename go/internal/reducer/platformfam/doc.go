@@ -29,7 +29,7 @@
 // the parent internal/reducer package. The reducer root keeps compatibility
 // aliases in the platform stanza of compat_cloud.go so its own callers, cmd/reducer and
 // internal/storage/postgres compile unchanged; that direction is root importing
-// this family, never the reverse. See AGENTS.md in this directory before adding
+// this family, never the reverse. See README.md in this directory before adding
 // an import.
 //
 // CrossRepoRelationshipResolver exists for that reason. The handler needs the

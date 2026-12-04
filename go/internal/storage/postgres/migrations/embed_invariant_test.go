@@ -533,8 +533,8 @@ func TestBootstrapDefinitionsHaveUniqueSequenceNumbers(t *testing.T) {
 }
 
 // TestBootstrapDefinitionsExcludesNonSQLFiles guards the embed pattern: only
-// *.sql files may become definitions. embed.go itself, doc.go, README.md and
-// AGENTS.md must never appear.
+// *.sql files may become definitions. embed.go itself, doc.go and README.md must
+// never appear.
 func TestBootstrapDefinitionsExcludesNonSQLFiles(t *testing.T) {
 	for _, def := range BootstrapDefinitions() {
 		if def.Name == "" {

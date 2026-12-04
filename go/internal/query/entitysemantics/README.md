@@ -14,7 +14,7 @@ that assembles them.
 ## Why it is not in querycontract
 
 `querycontract` is the dependency-neutral contract leaf: wire and port types
-that several query families need without inheriting a runtime. Its `AGENTS.md`
+that several query families need without inheriting a runtime. Its this README
 bars family-specific response models, and prose rendering is exactly that — it
 decides how one family's answers read, not what any family's contract is.
 

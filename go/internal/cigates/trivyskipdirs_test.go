@@ -19,7 +19,7 @@ import (
 // calls the function it defines (trivy_skip_dirs_csv) exactly once -- not
 // merely mentions the helper's path -- and the CI workflow's trivy-fs step is
 // wired to a step held to that same source-and-call proof. See
-// trivyskipdirs.go's package doc and AGENTS.md for the narrative, including
+// trivyskipdirs.go's package doc and README.md for the narrative, including
 // the wiring-not-value-flow boundary this check deliberately stops at.
 
 // driftFor returns the first DriftCheck error mentioning trivy skip-dirs, or
@@ -379,7 +379,7 @@ func TestTrivySkipDirsParity_SpecsFileEmptyNormalizingEntryFailsLoudly(t *testin
 // containsCatchAllClaim (used above) and its own pinning test,
 // TestContainsCatchAllClaim, live in trivyskipdirs_catchallclaim_test.go --
 // split out to keep this file under the package's 500-line-per-file limit
-// (see go/internal/cigates/AGENTS.md).
+// (see go/internal/cigates/README.md).
 
 // TestTrivySkipDirsParity_SpecsFileTrailingCommentEntryFailsLoudly pins
 // single-source review P2-2: only a WHOLE-LINE comment is supported (a line

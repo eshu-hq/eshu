@@ -15,7 +15,7 @@ import (
 )
 
 // TestPackageStaysStdlibAndReflectionFree is the standing guard behind the
-// claim doc.go, README.md and AGENTS.md all make: this package depends on the
+// claim doc.go and README.md both make: this package depends on the
 // standard library alone and does no reflection. The package exists because a
 // third-party array helper had to be removed for supply-chain reasons, so the
 // drift it catches is the likely kind -- someone reaching for pgtype, or

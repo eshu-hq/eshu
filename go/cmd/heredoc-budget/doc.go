@@ -78,7 +78,7 @@
 // expansion whose size depends on data the scanner never sees. Closing that
 // gap for real would require either measuring what the runtime value
 // actually expands to (this package deliberately never executes bash — see
-// "Failure modes" in AGENTS.md) or flagging unquoted heredocs by the
+// "Failure modes" in README.md) or flagging unquoted heredocs by the
 // presence of an unbounded-expansion construct in the body regardless of
 // literal size. The latter was measured against this repo's own
 // scripts/**/*.sh: a rule that fires on any `$(...)` in an unquoted body
@@ -395,7 +395,7 @@
 //     unrelated over-budget heredoc elsewhere in the same file can leave the
 //     count unchanged and pass with no signal — pre-existing behavior,
 //     unchanged by this package's fixes, and intentionally not redesigned
-//     here (see AGENTS.md for the owning slice).
+//     here (see README.md for the owning slice).
 //   - Legacy backtick command substitution (backtick-delimited instead of
 //     `$(...)`) is not tracked as its own lexical scope the way `$(...)` is;
 //     a heredoc opener nested inside backticks that are themselves inside an

@@ -73,7 +73,7 @@ exporter is still being built.
    single-evidence case, and a multi-evidence case that exercises
    scope-drop + redaction. Mirror the layout under
    `testdata/<format-slug>/`.
-5. Update [`AGENTS.md`](AGENTS.md) with the new format invariants.
+5. Update this README with the new format invariants.
 
 ## Determinism contract
 

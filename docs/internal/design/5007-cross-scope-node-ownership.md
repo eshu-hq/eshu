@@ -867,7 +867,7 @@ shape returns. B-7/B-12 gates still run as proof (expected no-diff), and
 2. Regression tests: guard unit tests in the cypher package; the
    concurrency shim recorded as evidence; the contention Odù (above) added
    to the Ifá matrix and its drop-an-Odù docs
-   (`go/internal/ifa/AGENTS.md`).
+   (`go/internal/ifa/README.md`).
 3. P6 unblock: with the contention Odù green, overlapping-identity inputs
    become legal fixtures for #4580 fault scripts
    (`expire-lease-mid-handler`, `fail-graph-write-once-then-succeed`

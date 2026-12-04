@@ -7,7 +7,7 @@ non-generated Go source files.
 
 The cap is a load-bearing rule for Eshu — it is what keeps the
 collector → reducer → graph hot path reviewable and the
-package-`doc.go`/`README.md`/`AGENTS.md` triple maintainable. The 2026-06-09 repository technical audit
+package `doc.go`/`README.md` pair maintainable. The 2026-06-09 repository technical audit
 calls out the 29 files that already break the rule; this plugin exists
 so new violations fail CI immediately.
 
@@ -111,7 +111,7 @@ The cap is a hard rule for new code. For files that already exceed
 `//nolint:filelength` directive applies:
 
 ```go
-//nolint:filelength // 685-line contract doc; see docs/internal/agent-guide.md § Service Boundaries
+//nolint:filelength // 685-line contract doc; see docs/public/reference/source-layout.md
 package telemetry
 ```
 

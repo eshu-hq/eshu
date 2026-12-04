@@ -173,7 +173,7 @@ deployment/infrastructure overview builder
 (`artifacts.LoadDeploymentArtifactOverview`, whose error both routes discard)
 is neither bounded nor disclosed, and neither route's full call graph
 has an exhaustive audit yet: a graph-read failure there still folds into the
-"no rows" path with no `failure_class` signal. See `go/internal/query/AGENTS.md`
+"no rows" path with no `failure_class` signal. See `go/internal/query/README.md`
 for the per-site propagate-vs-degrade rules and story row-read bounds.
 
 Every route in `boundedGraphReadRoutes` follows the table above and advertises

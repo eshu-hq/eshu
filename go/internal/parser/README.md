@@ -170,7 +170,7 @@ omitted from an index still complete through the native parser.
 
 `—` is not a permanent-exception marker. Treat a parser or helper as a
 permanent no-tree-sitter exception only when it appears in the "Permanent
-parser exceptions (no tree-sitter migration)" section of `AGENTS.md`: YAML,
+parser exceptions (no tree-sitter migration)" section of this README: YAML,
 JSON, HCL/Terraform/Terragrunt, Go modules, node lockfiles, Python dependency
 manifests, Maven, NuGet, Gradle DSL, sbt, CloudFormation/SAM, `dbtsql`,
 `content`, raw text, SCIP, Dockerfile, and Java metadata. All other
@@ -210,7 +210,7 @@ the Swift grammar models `extension Foo { ... }` as a `class_declaration` whose
 extended type is a `user_type` child, so the AST walk resolves the extended type
 name and pushes an `extension` scope without emitting a duplicate type entity.
 The Vapor `use:` route hint has no symbol-node form, so it is read as framework
-evidence from call argument labels (documented permanent exception in `AGENTS.md`).
+evidence from call argument labels (documented permanent exception in this README).
 
 The Kotlin adapter does not retain a whole-function AST node at the symbol-append
 site, so it stays on the cyclomatic-complexity pending list below until its

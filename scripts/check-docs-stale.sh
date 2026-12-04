@@ -3,7 +3,7 @@
 #
 # Detect drift between Go source files under go/ and their accompanying
 # README.md and doc.go. Tool-neutral: invoked by the Claude Code PostToolUse
-# hook, the AGENTS.md "Doc-keeper workflow" path that Codex follows, and any
+# hook, the Codex doc-keeper workflow, and any
 # git pre-commit hook that wants the same check.
 #
 # Usage:

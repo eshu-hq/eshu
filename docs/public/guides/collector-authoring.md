@@ -109,8 +109,8 @@ A new scanner adds:
 
 - `service/<svc>/runtimebind/bind.go` calling `awsruntime.Register` from
   `init()`.
-- `service/<svc>/runtimebind/` package docs (`doc.go`, `README.md`,
-  `AGENTS.md`) and a `bind_test.go` that asserts the binding resolves via
+- `service/<svc>/runtimebind/` package docs (`doc.go`, `README.md`)
+  and a `bind_test.go` that asserts the binding resolves via
   `awsruntime.LookupBuilder`.
 - One underscore-import line appended to
   `go/internal/collector/awscloud/awsruntime/bindings/bindings.go`. That file

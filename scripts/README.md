@@ -168,7 +168,7 @@ benchmark evidence and observability evidence markers.
 
 `verify-package-docs.sh` is the CI tripwire for package-local documentation.
 Any changed Go package under `go/internal` or `go/cmd` must already have
-`doc.go`, `README.md`, and `AGENTS.md`; new collectors and runtime packages
+`doc.go` and `README.md`; new collectors and runtime packages
 cannot land without the code-level context future agents and reviewers need.
 
 `verify-docs-cli-env-refs.sh` is the blocking public-doc reference gate for

@@ -30,12 +30,12 @@ import (
 //
 // This file pins the five conditions themselves. It is an enumeration, which
 // this package is otherwise sceptical of, and the reason it is acceptable here
-// is that the set is closed and already contractual: AGENTS.md names these five
+// is that the set is closed and already contractual: README.md names these five
 // checks and their order as ADR-gated, so the list is a transcription of a
 // contract rather than a guess at what someone might write. That is the same
 // footing doc_lockstep_switch_test.go stands on for triggerAllowed's clauses.
 
-// documentedEvaluateClauses is Evaluate's eligibility switch as AGENTS.md
+// documentedEvaluateClauses is Evaluate's eligibility switch as README.md
 // describes it: budget, then host, then enabled, then trigger, then permission,
 // each testing exactly one thing about the normalized request. normalized is
 // the name Evaluate bound normalizeInput's result to, so a rename moves the
@@ -113,7 +113,7 @@ func scanEvaluateClauses(dir, funcName string) (normalized string, clauses []str
 }
 
 // TestDocLockstepEvaluateClausesTestWhatTheyDocument pins each eligibility
-// clause to the single condition AGENTS.md says it tests, so an extra conjunct
+// clause to the single condition README.md says it tests, so an extra conjunct
 // -- the one way left to widen acceptance without touching the trigger, adding
 // a decision site, or changing the clause count -- is a finding.
 func TestDocLockstepEvaluateClausesTestWhatTheyDocument(t *testing.T) {

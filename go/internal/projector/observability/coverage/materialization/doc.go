@@ -8,7 +8,7 @@
 // It is the materialization half of observability coverage; the correlation
 // half lives in the sibling internal/projector/observability/coverage. The two
 // are separate packages rather than one because each family in this series
-// exports exactly one builder, and the sibling's scoped AGENTS.md pins that
+// exports exactly one builder, and the sibling's scoped README.md pins that
 // rule explicitly.
 //
 // observabilityResourceTypes here is one leg of a three-way mirror: the sibling

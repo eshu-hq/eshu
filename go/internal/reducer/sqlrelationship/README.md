@@ -33,7 +33,7 @@ family's durable intents route through, and has not moved out of the reducer
 root yet. This package's partition-convergence proof therefore stays in the
 reducer root (`sql_relationship_partition_convergence_test.go`) rather than
 here — see "Cross-family reuse" under Gotchas / invariants below, and
-AGENTS.md.
+this README.
 
 ## Exported surface
 

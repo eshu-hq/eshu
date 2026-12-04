@@ -45,7 +45,7 @@ prefers `RunSingleFn` when one is set). `FakeRepoGraphReader` and
 dispatch in each method; neither has a `rows` helper. What matters is the
 result, not the shape: the package stays free of any `Run`/`RunSingle`
 call expression, which is what lets `internal/queryplan`'s callsite inventory
-walk this directory instead of skipping it — see `../AGENTS.md`'s invariants.
+walk this directory instead of skipping it — see `../README.md`'s invariants.
 
 An unexported field cannot be set from another package, so a type alias would
 carry the type without the ability to fill it in. The `Fn` suffix keeps the
@@ -73,7 +73,7 @@ read as corroboration and are not.
 
 Failure counts are top-level test functions; run totals are `=== RUN` lines
 pinned to a named `origin/main` commit. The re-measurement protocol is in the
-parent `../AGENTS.md` under Common changes.
+parent `../README.md` under Common changes.
 
 ### Two near-duplicate fakes, not one type
 
@@ -136,4 +136,4 @@ A non-test file under `internal/query` importing this package fails
 
 ## Related docs
 
-`../README.md`, `../AGENTS.md`.
+`../README.md`.

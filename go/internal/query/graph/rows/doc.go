@@ -8,7 +8,7 @@
 // GraphPathNodeProps, RouteToCallerEntityFromChain, and their shared
 // lastChainNodeProps helper decode a nodes(path) projection into a plain
 // property map, branching on the neo4j-go-driver's neo4j.Node type.
-// querycontract/AGENTS.md forbids importing a graph driver there -- it must
+// querycontract/README.md forbids importing a graph driver there -- it must
 // stay dependency-neutral so any package can import it -- so this seam exists
 // as the driver-aware home a handler family reaches instead. The package
 // itself becomes a named exception to internal/query's query-no-graph-driver
@@ -17,7 +17,7 @@
 //
 // GraphSemanticMetadataProjection lives here too, for a different reason: it
 // returns a bare Cypher RETURN-clause fragment (a column projection list, no
-// MATCH/RETURN of its own), and querycontract/AGENTS.md's Cypher-fragment
+// MATCH/RETURN of its own), and querycontract/README.md's Cypher-fragment
 // carve-out is narrow and deliberate -- only the authorization seam
 // (RepositoryAccessFilter's predicate builders and the inline-map grant
 // primitives) may emit query text there. A field-projection fragment is not

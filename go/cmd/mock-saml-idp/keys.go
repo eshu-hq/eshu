@@ -25,7 +25,7 @@ const ephemeralCertLifetime = 8760 * time.Hour
 // unlike mock-oidc-idp's fixed test key — so no key material can be scraped
 // from the image, committed, or replayed across restarts: every boot
 // invalidates previously sealed metadata_xml snapshots, and the README and
-// AGENTS.md document the re-fetch-and-reseal step. Callers must never log,
+// README.md document the re-fetch-and-reseal step. Callers must never log,
 // persist, or export the returned key.
 func newEphemeralKeyPair(now time.Time) (*rsa.PrivateKey, *x509.Certificate, error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)

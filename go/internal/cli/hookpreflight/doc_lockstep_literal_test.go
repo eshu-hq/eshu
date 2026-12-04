@@ -17,7 +17,7 @@ import (
 // docsMissingLiteral answers "does this file contain this string at all", which
 // is the right question for a literal that appears once and the wrong one for a
 // literal that appears several times. The schema name is quoted seven times
-// across the three package docs; rewriting any single occurrence left the whole
+// across the two package docs; rewriting any single occurrence left the whole
 // suite green, because the other six still matched. The branch had already hit
 // this with eshu_hook_timeout and fixed it by pinning both surrounding
 // sentences, and then did not generalize the fix.
@@ -47,7 +47,6 @@ func docSchemaLiteralCounts() map[string]int {
 	return map[string]int{
 		"README.md": 4,
 		"doc.go":    1,
-		"AGENTS.md": 2,
 	}
 }
 
@@ -57,8 +56,8 @@ func TestDocLockstepSchemaLiteralOccurrenceCounts(t *testing.T) {
 	t.Parallel()
 
 	pinned := docSchemaLiteralCounts()
-	if len(pinned) != 3 {
-		t.Fatalf("pinned docs = %d, want the three package docs", len(pinned))
+	if len(pinned) != 2 {
+		t.Fatalf("pinned docs = %d, want the two package docs", len(pinned))
 	}
 
 	total := 0

@@ -117,7 +117,7 @@ type parsedGoFile struct {
 // decodeCallName); an empty or nil RootForwarders is valid and simply leaves
 // every qualified call site matched by its own Sel.Name, which is correct for
 // a seam with no root forwarder at all — the common case per
-// schemadecode/AGENTS.md's "a family package should import this package
+// schemadecode/README.md's "a family package should import this package
 // directly" guidance.
 //
 // qualifiers is the set of package identifiers a qualified call's selector

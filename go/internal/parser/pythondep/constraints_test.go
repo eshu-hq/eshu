@@ -294,7 +294,7 @@ func TestEggNameFromURLIgnoresFragmentInsideAuthority(t *testing.T) {
 }
 
 // TestSafeMarkerAllowlistMatchesDocumentedCharacters pins the allowlist the
-// README and AGENTS.md state: letters, digits, space, tab, and
+// README state: letters, digits, space, tab, and
 // . _ - ~ ' " < > = ! ( ) , * . Every other byte fails.
 func TestSafeMarkerAllowlistMatchesDocumentedCharacters(t *testing.T) {
 	t.Parallel()

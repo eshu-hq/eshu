@@ -16,7 +16,6 @@
 
 # Dated lane, prep, and registry records. Each inventories or describes the
 # tree as it stood at its frozen SHA; a recount is a new note, not a repoint.
-docs/internal/agent-hooks.md:go/cmd/api/main.go
 go/cmd/reducer/evidence-cmd-wiring-split-3790.md:go/cmd/api/wiring.go
 go/internal/query/AGENTS-evidence-history-3.md:go/cmd/api/wiring.go
 go/internal/query/AGENTS-evidence-history-3.md:go/cmd/api/wiring_graph.go

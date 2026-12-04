@@ -2,7 +2,7 @@
 # scripts/verify-doc-claims.sh
 #
 # Slop gate. Confirms that every backticked Go-style identifier in a
-# package's README.md and AGENTS.md actually exists in the package's
+# package's README.md actually exists in the package's
 # source — or in an explicit allowlist of stdlib / project-wide names.
 # Also runs an anti-marketing pass on the prose.
 #
@@ -45,7 +45,7 @@ allow_project=(
   Eshu MCP API SCIP OTEL HTTP JSON TOML YAML SQL CLI ADR
   Postgres Neo4j NornicDB Cypher
   GraphQL OpenAPI
-  README AGENTS CLAUDE
+  README CLAUDE
   GET POST PUT DELETE PATCH
   Helm Kustomize Argo Terraform Compose
   SIGTERM SIGINT
@@ -57,7 +57,7 @@ allow_project=(
   # HTTP/S3 header prefix tokens referenced in narrative prose (the
   # extractor captures up to the dash, so `If-None-Match` lands as `If`).
   If
-  # Test function names cited in package README/AGENTS docs as load-bearing
+  # Test function names cited in package README docs as load-bearing
   # regression gates. The slop gate excludes *_test.go from the source
   # haystack on purpose, so test names must be allowlisted explicitly when
   # docs need to cite the gate by name.
@@ -127,7 +127,6 @@ extract_file_cites() {
 verify_package() {
   local pkg_dir="$1"
   local readme="$pkg_dir/README.md"
-  local agents="$pkg_dir/AGENTS.md"
 
   local issues=0
 
@@ -144,7 +143,7 @@ verify_package() {
     return $?
   fi
 
-  for doc in "$readme" "$agents"; do
+  for doc in "$readme"; do
     [ -f "$doc" ] || continue
 
     # Marketing pass.

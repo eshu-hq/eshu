@@ -3,7 +3,7 @@ id: operating-standard
 version: 1.0.0
 requires:
   - truth-labels
-byte_citation: docs/internal/agent-guide.md#14-22
+byte_citation: docs/public/architecture.md#136-145
 description: |
   Eshu's operating order is fixed: accuracy, then performance, then
   concurrency. An agent MUST prove correctness before proving speed.

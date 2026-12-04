@@ -32,7 +32,7 @@ The Go standard library, `github.com/neo4j/neo4j-go-driver/v5/neo4j` for the
 It is **not** in `querycontract`, for two different reasons:
 
 - `GraphPathNodeProps` and `RouteToCallerEntityFromChain` type-switch on
-  `neo4jdriver.Node`. `querycontract/AGENTS.md` forbids importing a graph
+  `neo4jdriver.Node`. `querycontract/README.md` forbids importing a graph
   driver there so the package stays dependency-neutral for every importer,
   including ones that never touch a driver.
 - `GraphSemanticMetadataProjection` returns Cypher text. `querycontract`'s

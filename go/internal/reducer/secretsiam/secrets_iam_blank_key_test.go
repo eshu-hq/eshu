@@ -15,7 +15,7 @@ import (
 // secrets_iam_trust_chain_helpers.go carries: the factschema decode seam
 // treats a present-but-EMPTY (or whitespace-only) required string as a VALID
 // decode -- present-but-empty is not the same as absent, and only absent
-// dead-letters as input_invalid (sdk/go/factschema AGENTS.md). That means a
+// dead-letters as input_invalid (sdk/go/factschema README.md). That means a
 // k8s_service_account fact with service_account_join_key: "   " decodes
 // cleanly with NO quarantine. If addServiceAccountByKey/addWorkloadByKey/
 // addIRSAByKey/addVaultRoleByKey indexed those facts under their raw

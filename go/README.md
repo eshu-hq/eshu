@@ -14,10 +14,10 @@ runtime.
 This directory is the Go module root. Two children carry the actual code
 and the rich documentation:
 
-- `go/cmd/` — every Eshu binary, with per-binary `README.md`, `doc.go`, and
-  scoped `AGENTS.md`.
-- `go/internal/` — every internal package, with per-package `README.md`,
-  `doc.go`, and scoped `AGENTS.md`.
+- `go/cmd/` — every Eshu binary, with per-binary `README.md` and
+  `doc.go`.
+- `go/internal/` — every internal package, with per-package `README.md` and
+  `doc.go`.
 
 Open `go/cmd/README.md` for the binary-to-runtime map and
 `go/internal/README.md` for the internal-package layout diagram and the
@@ -43,12 +43,10 @@ flowchart LR
 
 ## Per-package documentation convention
 
-Every Go package directory under `go/` carries three docs with separate jobs:
+Every Go package directory under `go/` carries two docs with separate jobs:
 
 - `doc.go` for the godoc contract.
 - `README.md` for the architectural and operational lens humans read.
-- `AGENTS.md` for scoped instructions that Codex and other coding-agent
-  harnesses load while editing that package tree.
 
 The `eshu-folder-doc-keeper` skill at `.agents/skills/` defines the
 writing standards. The drift checker at

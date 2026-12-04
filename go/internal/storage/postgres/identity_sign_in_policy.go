@@ -252,7 +252,7 @@ func (s *IdentitySubjectStore) RecordSSOAdminVerification(
 // either field and never participates in the comparison, matching
 // go/internal/query's resolveSessionTimeouts zero-means-default convention.
 // storage/postgres cannot import go/internal/query (see the package
-// boundary in docs/internal/agent-guide.md), so this mirrors — rather than
+// boundary in docs/public/reference/source-layout.md), so this mirrors — rather than
 // shares — query's identically named same-purpose helper.
 func signInPolicyAbsoluteBeforeIdle(idleSeconds, absoluteSeconds int) bool {
 	return idleSeconds > 0 && absoluteSeconds > 0 && absoluteSeconds < idleSeconds

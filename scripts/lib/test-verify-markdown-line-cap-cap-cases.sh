@@ -182,7 +182,7 @@ test_splitting_the_file_turns_it_green() {
 	run_mdcap "${repo}" "${tsv}" --all
 	assert_exit "${MDCAP_EXIT}" 1 "700-line file starts red"
 	write_md_lines "${repo}/go/internal/thing/README.md" 350
-	write_md_lines "${repo}/go/internal/thing/AGENTS.md" 350
+	write_md_lines "${repo}/go/internal/thing/OPERATIONS.md" 350
 	run_mdcap "${repo}" "${tsv}" --all
 	assert_exit "${MDCAP_EXIT}" 0 "splitting by audience turns it green"
 	assert_contains "${MDCAP_OUT}" "evaluated 2 Markdown file(s)" \

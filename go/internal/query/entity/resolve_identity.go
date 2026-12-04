@@ -13,7 +13,7 @@ import (
 
 // hydrateResolvedEntityRepoIdentity forwards to
 // selector.HydrateResolvedEntityRepoIdentity. The implementation moved
-// to selector for #6060 (querycontract's AGENTS.md names a query-owning
+// to selector for #6060 (querycontract's README.md names a query-owning
 // leaf, not the dependency-neutral contract package, as the home for a
 // complete query; selector already owns two complete MATCH statements
 // and already consumes RepositoryAccessFilter) so a handler-family

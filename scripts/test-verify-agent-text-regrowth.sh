@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Seeded RED/GREEN tests for scripts/verify-agent-text-regrowth.sh.
+#
+# Each forbidden class gets a planted violation that must fail (RED) and a
+# clean control that must pass (GREEN), run against throwaway git repos so the
+# result never depends on the state of this checkout.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+verifier="${repo_root}/scripts/verify-agent-text-regrowth.sh"
+
+tmp_root="$(mktemp -d)"
+# Keep fixture repos out of the host git-ai daemon's Trace2 tracking (#8673).
+export GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0
+trap 'rm -rf "${tmp_root}" 2>/dev/null || true' EXIT
+
+failures=0
+fail() {
+  printf 'FAIL: %s\n' "$*" >&2
+  failures=$((failures + 1))
+}
+pass() {
+  printf 'PASS: %s\n' "$*"
+}
+
+# new_repo NAME PATH... : a repo whose tracked files are the clean baseline
+# plus every PATH given.
+new_repo() {
+  local name="$1"
+  shift
+  local dir="${tmp_root}/${name}" rel
+  mkdir -p "${dir}"
+  git -C "${dir}" init -q
+  git -C "${dir}" config user.email "test@example.invalid"
+  git -C "${dir}" config user.name "Eshu Test"
+  for rel in AGENTS.md go/internal/thing/doc.go go/internal/thing/README.md \
+    sdk/go/factschema/README.md docs/internal/naming.md \
+    docs/internal/design/agent-notes.md docs/public/guides/agents.md "$@"; do
+    mkdir -p "${dir}/$(dirname "${rel}")"
+    printf 'fixture\n' >"${dir}/${rel}"
+  done
+  git -C "${dir}" add -A
+  git -C "${dir}" commit -q -m fixture
+  printf '%s\n' "${dir}"
+}
+
+run() {
+  ESHU_AGENT_TEXT_REGROWTH_REPO_ROOT="$1" "${verifier}" \
+    >"${tmp_root}/out" 2>"${tmp_root}/err"
+}
+
+expect_green() {
+  local label="$1" dir="$2"
+  if run "${dir}"; then
+    pass "GREEN ${label}"
+  else
+    fail "GREEN ${label}: verifier rejected a clean tree"
+    sed -n '1,20p' "${tmp_root}/err" >&2
+  fi
+}
+
+# expect_red LABEL DIR OFFENDING_PATH
+expect_red() {
+  local label="$1" dir="$2" offender="$3"
+  if run "${dir}"; then
+    fail "RED ${label}: verifier accepted a planted ${offender}"
+  elif ! rg -qF -- "${offender}" "${tmp_root}/err"; then
+    fail "RED ${label}: verifier failed but did not name ${offender}"
+    sed -n '1,20p' "${tmp_root}/err" >&2
+  else
+    pass "RED ${label}"
+  fi
+}
+
+# GREEN: root AGENTS.md, package doc.go/README.md, kept docs/internal pages
+# (including a design page whose name starts with agent-), and a nested
+# AGENTS-<topic>.md note are all allowed.
+expect_green "clean tree" "$(new_repo clean go/internal/thing/AGENTS-evidence-history-1.md)"
+
+# Class (a): scoped AGENTS.md under go/ or sdk/.
+expect_red "go scoped AGENTS.md" "$(new_repo go-scoped go/internal/thing/AGENTS.md)" \
+  "go/internal/thing/AGENTS.md"
+expect_red "go top-level AGENTS.md" "$(new_repo go-top go/AGENTS.md)" "go/AGENTS.md"
+expect_red "sdk scoped AGENTS.md" "$(new_repo sdk-scoped sdk/go/factschema/AGENTS.md)" \
+  "sdk/go/factschema/AGENTS.md"
+
+# Class (b): agent-process pages directly under docs/internal. The directory
+# is held in a variable so no deleted page is spelled as a full path literal
+# (scripts/verify-moved-file-refs.sh would read that as a stale reference).
+internal_dir="docs/internal"
+for page in agent-guide.md agent-hooks-muse.md writing-for-agents.md \
+  claim-evidence-locations.md updating-docs.md; do
+  expect_red "${page}" "$(new_repo "b-${page}" "${internal_dir}/${page}")" \
+    "${internal_dir}/${page}"
+done
+
+# Only TRACKED paths count: an untracked (never added) scoped file does not
+# fail the gate, because the gate guards what lands in the repository.
+untracked_dir="$(new_repo untracked)"
+mkdir -p "${untracked_dir}/go/internal/thing"
+printf 'scratch\n' >"${untracked_dir}/go/internal/thing/AGENTS.md"
+expect_green "untracked file is ignored" "${untracked_dir}"
+
+# A staged (index-only) addition must fail, since pre-commit runs before the
+# commit exists.
+staged_dir="$(new_repo staged)"
+mkdir -p "${staged_dir}/go/internal/thing"
+printf 'scratch\n' >"${staged_dir}/go/internal/thing/AGENTS.md"
+git -C "${staged_dir}" add go/internal/thing/AGENTS.md
+expect_red "staged scoped AGENTS.md" "${staged_dir}" "go/internal/thing/AGENTS.md"
+
+if [ "${failures}" -ne 0 ]; then
+  printf 'verify-agent-text-regrowth tests: %d failure(s)\n' "${failures}" >&2
+  exit 1
+fi
+printf 'verify-agent-text-regrowth tests passed\n'

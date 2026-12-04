@@ -305,7 +305,7 @@ func TestProjectionScheduleReplayCatchesCrossHookOrderingBug(t *testing.T) {
 }
 
 // TestLoadProjectionWorkItemsRejectsNoCrossHookEdge proves the loader enforces
-// the shared-conflict-key cassette contract from this package's AGENTS.md: a
+// the shared-conflict-key cassette contract from this package's README.md: a
 // cassette whose facts yield no edge crossing two different hooks' node labels
 // must fail loudly. Without this guard, dropping the optional cross-reference
 // payload fields (global_id, linked_cve_id, linked_purl, evidence_ref) from a

@@ -2,7 +2,7 @@
 applyTo: "**"
 ---
 
-<!-- eshu:byte-citation docs/internal/agent-guide.md#14-22 -->
+<!-- eshu:byte-citation docs/public/architecture.md#136-145 -->
 <!-- eshu:byte-citation docs/public/architecture.md#24-26 -->
 <!-- eshu:byte-citation docs/public/reference/capability-conformance-spec.md#29-49 -->
 <!-- eshu:byte-citation docs/public/reference/evidence-bundle.md#1-49 -->
@@ -166,7 +166,7 @@ means:
 - MCP tool calls MUST route through `dispatchTool` into the shared
   HTTP query handlers (`go/internal/mcp/dispatch.go:15`). The
   reducer's queue claims are leased, retryable, supersedable, and
-  dead-letterable (`go/internal/storage/postgres/AGENTS.md:49-78`).
+  dead-letterable (`go/internal/storage/postgres/README.md`).
 
 If a write appears in the wrong seam, the result is a non-idempotent
 graph mutation that races with reducer projection. Treat that as a

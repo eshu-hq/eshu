@@ -26,7 +26,7 @@ import (
 // already anti-joins on entity_id per path regardless of why the id changed
 // — the same generic mechanism #5357 relied on, itself the same mechanism
 // #5329's line_number fix relied on before that. See
-// docs/internal/agent-guide.md and this package's content_writer_reap.go for
+// this package's content_writer_reap.go for
 // the completeness invariant reaping depends on.
 //
 // The maven row exercises the discriminator path specifically (classifier),

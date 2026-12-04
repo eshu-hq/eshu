@@ -23,10 +23,10 @@ the assembled document.
 
 `routes.go` is 798 lines and carries an inline `//nolint:filelength`
 exemption. It documents every provider-discovery response shape in one
-string literal; per `internal/query/AGENTS.md`, each fragment is a single
+string literal; per `internal/query/README.md`, each fragment is a single
 string literal that must stay reviewable as one unit, so it cannot be split
 across files the way ordinary Go source can. See this directory's
-`AGENTS.md` for why that exemption is not a precedent for new files.
+this README for why that exemption is not a precedent for new files.
 
 ## Move evidence
 

@@ -2,7 +2,7 @@
 
 `storage` contains the concrete persistence adapters for Eshu. This directory
 is a navigation root, not a Go package — each child has its own rich
-`README.md` and `AGENTS.md`.
+this README.
 
 Postgres stores facts, queue state, content, status, and recovery data.
 The Cypher subpackage defines backend-neutral graph write contracts behind
@@ -29,7 +29,7 @@ flowchart TB
 ## Per-package documentation convention
 
 Every Go package directory under `go/internal/storage/` carries three files:
-`doc.go`, `README.md`, and `AGENTS.md`. Open the child READMEs for full
+`doc.go`, this README. Open the child READMEs for full
 flow diagrams and operational notes.
 
 ## Dependencies

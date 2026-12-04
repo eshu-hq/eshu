@@ -54,7 +54,7 @@ widen a scan across tenants.
 
 ## Exported surface
 
-Every export names a staying root caller; see `AGENTS.md` for the
+Every export names a staying root caller; see this README for the
 per-symbol list. In brief: the schedule (`DeadCodeCandidateSchedule`
 plus `NewDeadCodeCandidateSchedule`, `NextPage`, `Record`,
 `CandidateScanTruncated`, and the `DeadCodeCandidatePage` value the

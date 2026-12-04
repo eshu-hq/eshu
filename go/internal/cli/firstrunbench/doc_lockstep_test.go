@@ -15,7 +15,7 @@ import (
 )
 
 // TestPackageStaysProcessNeutral is the standing guard behind the three
-// boundary claims README.md and AGENTS.md make about this package:
+// boundary claims README.md make about this package:
 //
 //   - "Standard library only. No cobra, no environment reads"
 //   - "No process wiring here. No cobra flag, no environment read, no exit
@@ -45,7 +45,7 @@ func TestPackageStaysProcessNeutral(t *testing.T) {
 	}
 
 	// The claim names exactly one filesystem call. Widen this only by
-	// widening the sentence in AGENTS.md at the same time.
+	// widening the sentence in README.md at the same time.
 	wantOSSelectors := []string{"ReadFile"}
 	bannedPrints := map[string]bool{"Print": true, "Printf": true, "Println": true}
 
@@ -109,7 +109,7 @@ func TestPackageStaysProcessNeutral(t *testing.T) {
 	}
 	sort.Strings(got)
 	if strings.Join(got, ",") != strings.Join(wantOSSelectors, ",") {
-		t.Errorf("os selectors used = %v, want exactly %v; AGENTS.md states os.ReadFile is the only filesystem call, so any other os call means the code and the claim have diverged",
+		t.Errorf("os selectors used = %v, want exactly %v; README.md states os.ReadFile is the only filesystem call, so any other os call means the code and the claim have diverged",
 			got, wantOSSelectors)
 	}
 

@@ -58,5 +58,5 @@ unit tests for its `skip` predicate and `countLines` helper.
   (Makefile, README, source, tests)
 - `.github/workflows/test.yml` — the CI step that builds the plugin
   and runs `golangci-lint run ./...`
-- `docs/internal/agent-guide.md` — the Pre-Ready Checklist that
-  requires evidence markers on hot-path changes
+- [Performance Evidence Gate](local-testing/performance-evidence-gate.md) —
+  the evidence markers required on hot-path changes

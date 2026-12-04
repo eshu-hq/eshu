@@ -100,7 +100,7 @@ the staying code family still uses.
   4,096 bytes and adds the response clip markers (#7171); it also clips each row's
   `metadata.docstring` to 512 bytes and rebuilds the semantic fields derived from
   it with `entitysemantics.ReattachSemanticSummary` (#7234).
-- `doc.go`, `AGENTS.md` — package contract and per-symbol export list.
+- `doc.go` — package contract and per-symbol export list.
 
 ## PostgreSQL read access
 

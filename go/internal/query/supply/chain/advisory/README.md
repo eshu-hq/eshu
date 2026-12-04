@@ -53,7 +53,7 @@ key helpers (`EvidenceFactRow`, `CanonicalKey`,
 `EvidenceMaxFactRows`), and the shared seams other root read
 models reuse (`EvidenceQueryer`, `FormatNullTime`,
 `SetToSortedSlice`). Every export names a staying root caller; see
-`AGENTS.md` for the per-symbol list. See `doc.go` for the godoc-rendered
+this README for the per-symbol list. See `doc.go` for the godoc-rendered
 contract.
 
 ## Dependencies
@@ -124,7 +124,7 @@ rather than promissory — each names what a reader can check.
   keeps that shape and adds a candidate-key prefilter for selective
   filtered pages; unfiltered pages keep the original text. The keyset
   cursor stays post-aggregation in both texts.
-- The advisory tests stay in root package `query` (see `AGENTS.md`):
+- The advisory tests stay in root package `query` (see this README):
   the unit tests share helpers and fakes with the handler-driving tests
   and the cross-cutting sweeps there. Do not "reunite" them here; the hub
   package carries only the suites that need no root helpers.

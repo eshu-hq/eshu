@@ -46,7 +46,7 @@ type wrongSample struct {
 // constant-valued Assertion in check code to be a declared constant listed in
 // Assertions(). Together they keep a new constant assertion from landing
 // without a sample that only it catches; a var or non-constant Assertion is
-// outside both and excluded by the AGENTS.md declared-constant rule. NoCanaryInBody also has one single-token variant per canary
+// outside both and excluded by the README.md declared-constant rule. NoCanaryInBody also has one single-token variant per canary
 // token in TestCanaryScanChecksEveryToken, outside this registry.
 var wrongSamples = []wrongSample{
 	{assertion: failure.NoCanaryInBody, respond: leaky},

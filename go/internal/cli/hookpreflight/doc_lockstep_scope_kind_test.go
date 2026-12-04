@@ -23,7 +23,7 @@ import (
 // seventh did not: the case list in that test is hand-written, so a new
 // candidate in scopeFromInput that nobody thought to probe was simply absent
 // from it, and a kind with no plannedCallForScope case is answered by the
-// default get_code_relationship_story -- which AGENTS.md itself calls silently
+// default get_code_relationship_story -- which README.md itself calls silently
 // wrong. Deleting an existing kind's case had the same shape from the other
 // side.
 //
@@ -221,7 +221,7 @@ func assignsValue(body []ast.Stmt, name string) bool {
 }
 
 // TestDocLockstepEveryScopeKindNamesItsPlannedCall is the membership gate
-// AGENTS.md's "a scope kind and its plannedCallForScope case must change
+// README.md's "a scope kind and its plannedCallForScope case must change
 // together" rule had only in prose. Both sides are read out of the source, so
 // a seventh candidate with no case fails here, and so does deleting the case
 // for a kind that still has a candidate.

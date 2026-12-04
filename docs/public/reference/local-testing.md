@@ -30,8 +30,7 @@ changed packages/paths: `go test -race` on every changed package (plus a plain `
 `go vet ./...` on the merge of HEAD with the `origin/main` commit its summary names (the [merge step](local-testing/pre-push-merge.md);
 a conflict fails closed; `main` has no merge queue, so the required checks on the PR head are the authority), the
 registry-selected blocking exactness/telemetry/hygiene/docs/security/frontend gates, and the
-advisory docs-contradiction gate, plus the ci-gate registry `--drift` check on every push, trigger match or not (#9615, about 1.5 s warm). No live lane, no push stamp (removed —
-see [agent-git-hygiene.md](https://github.com/eshu-hq/eshu/blob/main/docs/internal/agent-git-hygiene.md)). Push-hook bounds and bypass policy: [push stalls and bounds](local-testing/pre-commit-hooks.md#push-stalls-and-bounds).
+advisory docs-contradiction gate, plus the ci-gate registry `--drift` check on every push, trigger match or not (#9615, about 1.5 s warm). No live lane, no push stamp (removed). Push-hook bounds and bypass policy: [push stalls and bounds](local-testing/pre-commit-hooks.md#push-stalls-and-bounds).
 The gate step is an allowlist: only gates registered `local.pre_push: floor`
 in `specs/ci-gates.v1.yaml` run (directory/Markdown/script caps, package-docs, perf-evidence, changed-package gosec, measurement citations, docs build, contract-registry, and repo-wide sweep gates). Whole-module `go-fmt`, `go-lint`, `go-vet`, `go-file-cap`, and `telemetry-coverage` are `pre_push: deferred` because the floor already runs changed-file filecap/gofumpt/lint/build/vet plus whole-module `go vet ./...` locally, while CI enforces the full-module gates.
 Every other triggered gate prints `DEFER-CI <gate>: <reason>`, never silently, and still runs in `make pre-pr` and in CI, where a red result is a finding that must be fixed or dispositioned before merge.
@@ -61,8 +60,7 @@ explicit local request). Ifá/Odù gates run as path-selected CI lanes; the
 `required-gates-complete` fan-in aggregate was removed in #10584, so the
 branch ruleset's `go-core-complete`, `go-race-complete`, and `reviewd` checks
 (plus `required_review_thread_resolution: true`) are the merge gate. Failing
-GHA checks must be fixed even when not caused by the PR
-([merge rule](https://github.com/eshu-hq/eshu/blob/main/docs/internal/agent-git-hygiene.md#when-a-pr-may-merge)).
+GHA checks must be fixed even when not caused by the PR.
 
 ### Local and hosted ownership
 

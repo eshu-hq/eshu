@@ -26,7 +26,6 @@ init_repo() {
   printf '# Telemetry\n' >"${dir}/docs/public/reference/telemetry/index.md"
   printf 'package base\n' >"${dir}/go/internal/collector/base/doc.go"
   printf '# Base\n' >"${dir}/go/internal/collector/base/README.md"
-  printf '# Base Agent Rules\n' >"${dir}/go/internal/collector/base/AGENTS.md"
   printf 'package base\nfunc TestBase(t interface{}) {}\n' >"${dir}/go/internal/collector/base/source_test.go"
   git -C "${dir}" add .
   git -C "${dir}" commit -q -m initial
@@ -76,7 +75,6 @@ mkdir -p "${missing_markers_repo}/go/internal/collector/confluence2"
 printf 'package confluence2\n' >"${missing_markers_repo}/go/internal/collector/confluence2/source.go"
 printf 'package confluence2\n' >"${missing_markers_repo}/go/internal/collector/confluence2/doc.go"
 printf '# Confluence2\n' >"${missing_markers_repo}/go/internal/collector/confluence2/README.md"
-printf '# Confluence2 Agent Rules\n' >"${missing_markers_repo}/go/internal/collector/confluence2/AGENTS.md"
 printf 'package confluence2\nfunc TestSource(t interface{}) {}\n' >"${missing_markers_repo}/go/internal/collector/confluence2/source_test.go"
 git -C "${missing_markers_repo}" add .
 git -C "${missing_markers_repo}" commit -q -m 'collector without evidence markers'
@@ -86,7 +84,6 @@ deleted_repo="$(init_repo deleted-package)"
 mkdir -p "${deleted_repo}/go/internal/collector/oldsource"
 printf 'package oldsource\n' >"${deleted_repo}/go/internal/collector/oldsource/source.go"
 printf 'package oldsource\n' >"${deleted_repo}/go/internal/collector/oldsource/doc.go"
-printf '# Old Source Agent Rules\n' >"${deleted_repo}/go/internal/collector/oldsource/AGENTS.md"
 cat >"${deleted_repo}/go/internal/collector/oldsource/README.md" <<'MD'
 # Old Source
 
@@ -110,7 +107,6 @@ complete_repo="$(init_repo complete)"
 mkdir -p "${complete_repo}/go/internal/collector/confluence2" "${complete_repo}/go/internal/telemetry"
 printf 'package confluence2\n' >"${complete_repo}/go/internal/collector/confluence2/source.go"
 printf 'package confluence2\n' >"${complete_repo}/go/internal/collector/confluence2/doc.go"
-printf '# Confluence2 Agent Rules\n' >"${complete_repo}/go/internal/collector/confluence2/AGENTS.md"
 cat >"${complete_repo}/go/internal/collector/confluence2/README.md" <<'MD'
 # Confluence2
 
@@ -129,6 +125,29 @@ git -C "${complete_repo}" add .
 git -C "${complete_repo}" commit -q -m 'complete collector gate evidence'
 expect_pass "${complete_repo}"
 
+# Seeded RED/GREEN for the two-file rule (doc.go + README.md; scoped AGENTS.md
+# is no longer required). GREEN: complete_repo above has doc.go and README.md
+# and no AGENTS.md, and passes. RED: a collector with doc.go and tests but no
+# README.md must fail, naming README.md and never AGENTS.md, even when a stray
+# AGENTS.md is present.
+no_readme_repo="$(init_repo no-readme)"
+mkdir -p "${no_readme_repo}/go/internal/collector/confluence4"
+printf 'package confluence4\n' >"${no_readme_repo}/go/internal/collector/confluence4/source.go"
+printf 'package confluence4\n' >"${no_readme_repo}/go/internal/collector/confluence4/doc.go"
+printf '# Stray scoped rules\n' >"${no_readme_repo}/go/internal/collector/confluence4/AGENTS.md"
+printf 'package confluence4\nfunc TestSource(t interface{}) {}\n' >"${no_readme_repo}/go/internal/collector/confluence4/source_test.go"
+git -C "${no_readme_repo}" add .
+git -C "${no_readme_repo}" commit -q -m 'collector without README.md'
+expect_fail "${no_readme_repo}"
+if ! rg -q 'confluence4 is missing README.md' /tmp/eshu-collector-authoring.err; then
+  printf 'expected the failure to name the missing README.md\n' >&2
+  exit 1
+fi
+if rg -q 'missing AGENTS.md' /tmp/eshu-collector-authoring.err; then
+  printf 'verifier must not require AGENTS.md\n' >&2
+  exit 1
+fi
+
 # Nested telemetry contract path (issue #6777): the frozen per-family
 # declarations moved out of flat go/internal/telemetry/contract_*.go into
 # leaf subpackages such as go/internal/telemetry/contract/thirdparty/*.go.
@@ -142,7 +161,6 @@ mkdir -p "${nested_repo}/go/internal/collector/confluence3" \
   "${nested_repo}/go/internal/telemetry/contract/thirdparty"
 printf 'package confluence3\n' >"${nested_repo}/go/internal/collector/confluence3/source.go"
 printf 'package confluence3\n' >"${nested_repo}/go/internal/collector/confluence3/doc.go"
-printf '# Confluence3 Agent Rules\n' >"${nested_repo}/go/internal/collector/confluence3/AGENTS.md"
 cat >"${nested_repo}/go/internal/collector/confluence3/README.md" <<'MD'
 # Confluence3
 

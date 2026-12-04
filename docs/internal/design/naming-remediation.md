@@ -243,16 +243,16 @@ unchanged relative to each rename PR's rebased base, unless the rename genuinely
 orphans a file, which must be named and explained.
 
 Every newly created directory, including each intermediate namespace parent,
-must contain an accurate `README.md`, `AGENTS.md`, and `doc.go`. A namespace-only
+must contain an accurate `README.md` and `doc.go`. A namespace-only
 parent's `doc.go` contains only its package documentation and a legal package
 clause; it adds no imports, declarations, initialization, or runtime ownership.
 Use `package packages` for directories named `package`, because `package` is a
 Go keyword. These are documentation-only Go packages. Existing runtime parents
 retain their implementation and have their documentation updated for the new
-children. Move and update each leaf's existing documentation trio.
+children. Move and update each leaf's existing documentation pair.
 
 MCP children already use clean filenames such as `doc.go`, `routes.go`,
-`tools.go`, `contract.go`, `AGENTS.md`, and `README.md`; the exact mix varies by
+`tools.go`, `contract.go`, and `README.md`; the exact mix varies by
 child. Their package declarations, imports, aliases, and references still need
 updating. List every coordinator, projector, and MCP child's files before
 moving it and fix any filename stutter in the same PR.

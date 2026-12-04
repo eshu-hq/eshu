@@ -264,7 +264,7 @@ func RepoRefFromRow(row map[string]any) repository.RepoRef {
 // NornicDB; both shapes are decoded. A `[rel IN relationships(path) | {…}]`
 // map-valued comprehension corrupts on the pinned NornicDB build, so the raw
 // list is unwound here instead. This decoder lives in neo4j.go because it is the
-// only driver-aware seam in the query package (per the package AGENTS.md); it
+// only driver-aware seam in the query package (per the package README.md); it
 // returns the deployment plain struct so the impact handler family (#6060
 // lane B2) can shape hops without importing the driver, which the depguard
 // query-no-graph-driver rule forbids outside the driver-owning files.
@@ -357,7 +357,7 @@ func impactNodeIdentityFromProps(props map[string]any) deployment.ImpactNodeIden
 // The prior `[rel IN relationships(path) | {type, confidence, reason}]`
 // map-valued comprehension corrupts on the pinned NornicDB build (#5287), so the
 // raw list is unwound here instead. This decoder lives in neo4j.go because it is
-// the only driver-aware seam in the query package (per the package AGENTS.md).
+// the only driver-aware seam in the query package (per the package README.md).
 func resourceInvestigationHopList(raw any) []map[string]any {
 	items, ok := raw.([]any)
 	if !ok {

@@ -93,9 +93,7 @@ func TestClassifyConflictFollowsTheRecipeList(t *testing.T) {
 	// are installed by the eshu-agent-kit, not stored here, so a vector
 	// under them would not resolve until the installer had run.
 	for _, agent := range []string{
-		"AGENTS.md", "go/cmd/pr-watch/AGENTS.md", ".claude/rules/x.md",
-		"docs/internal/agent-guide.md",
-		"docs/internal/writing-for-agents.md",
+		"AGENTS.md", "go/example/AGENTS.md", ".claude/rules/x.md",
 	} {
 		cases = append(cases, struct {
 			name  string
