@@ -192,7 +192,7 @@ func seedReadinessCassetteScope(t *testing.T, ctx context.Context, db *sql.DB, n
 		}
 		if _, err := db.ExecContext(ctx, `INSERT INTO ingestion_scopes
             (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
-            VALUES ($1, 'vulnerability', 'vulnerability_intelligence', $1, 'vulnerability_intelligence', 'nvd', $2, $2, 'active', $3)`,
+            VALUES ($1, 'vulnerability_intelligence', 'vulnerability_intelligence', $1, 'vulnerability_intelligence', 'nvd', $2, $2, 'active', $3)`,
 			scope.ScopeID, now, scope.GenerationID); err != nil {
 			t.Fatalf("seed cassette scope: %v", err)
 		}
