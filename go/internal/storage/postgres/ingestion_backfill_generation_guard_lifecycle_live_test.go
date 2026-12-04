@@ -146,11 +146,11 @@ type proofRetryableError struct{}
 func (proofRetryableError) Error() string   { return "proof: retryable re-projection failure" }
 func (proofRetryableError) Retryable() bool { return true }
 
-// TestReconcileReopenResetsAttemptsSoRetryRetriesLive (lead ask on a9-117
+// TestReconcileReopenKeepsAttemptCountSoRetryRetriesLive (lead ask on a9-117
 // Q4, amended by #11185): a succeeded row whose attempt_count reached 2 keeps
 // 2 with replay baseline 2, so the re-projection's first retryable failure
 // retries instead of dead-lettering, and the claim fence never goes down.
-func TestReconcileReopenResetsAttemptsSoRetryRetriesLive(t *testing.T) {
+func TestReconcileReopenKeepsAttemptCountSoRetryRetriesLive(t *testing.T) {
 	p := openReprojectProof(t)
 	ctx := context.Background()
 	p.commit(p.generation("gen-a", "hint-a", "sha-a", ""))

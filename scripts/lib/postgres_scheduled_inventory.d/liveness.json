@@ -12,8 +12,8 @@
     "tests": [
       "TestPendingSameIdentitySkipsAndFailedStoresLive",
       "TestPendingWithoutLiveWorkStoresLive",
+      "TestReconcileReopenKeepsAttemptCountSoRetryRetriesLive",
       "TestReconcileReopenOfDeadLetterIsBoundedLive",
-      "TestReconcileReopenResetsAttemptsSoRetryRetriesLive",
       "TestReconcileReopenResetsReplayBaselineLive",
       "TestReconcileReopenSkipsLiveLeaseWithoutStampLive",
       "TestReconcileReopenWorkRowShapesLive",

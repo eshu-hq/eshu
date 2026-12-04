@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #7127 PR-3b Ack journal atomicity (success, planted abort after the insert, deferred commit failure, superseded target, re-ack), prior (superseded, first activation NULL, ambiguous NULL) and the flag-off Ack writing no ledger SQL; one disposable database per test created from the ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN admin DSN (env Skip); Postgres only; about 3 s locally on PostgreSQL 18.6; enrolled in the live-postgres-readiness runner; wall time is logged, not gated
-//eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
-
 import (
 	"context"
 	"database/sql"
@@ -114,6 +110,44 @@ func TestProjectorAckJournalAtomicity(t *testing.T) {
 			t.Fatal("re-ack rewrote the row's prior")
 		}
 	})
+}
+
+// TestProjectorAckJournalClaimedWork ties the hand-built fixture to the claim
+// fence: a row made by the real Enqueue and taken by the real Claim has the
+// identity ajWork returns, and its Ack with the journal on succeeds and writes
+// the generation's 'ack' row. Every other proof here acks ajWork, so a fence
+// column the fixture does not carry fails this test by name (#11185).
+func TestProjectorAckJournalClaimedWork(t *testing.T) {
+	d := openAckJournalDB(t, 4)
+	ctx := context.Background()
+	ajSeedScope(t, d, "cl")
+	ajPendingGeneration(t, d, "cl", "cl-g1", 1)
+	queue := ajQueue(SQLDB{DB: d}, true)
+	if err := queue.Enqueue(ctx, "cl", "cl-g1"); err != nil {
+		t.Fatalf("Enqueue: %v", err)
+	}
+	work, ok, err := queue.Claim(ctx)
+	if err != nil || !ok {
+		t.Fatalf("Claim = (%v, %v), want the enqueued row", ok, err)
+	}
+	fixture := ajWork("cl", "cl-g1")
+	if work.WorkItemID != fixture.WorkItemID || work.AttemptCount != fixture.AttemptCount ||
+		work.Scope.ScopeID != fixture.Scope.ScopeID || work.Generation.GenerationID != fixture.Generation.GenerationID {
+		t.Errorf("claimed identity (row %q, attempt %d, scope %q, generation %q) differs from ajWork's (row %q, attempt %d, scope %q, generation %q)",
+			work.WorkItemID, work.AttemptCount, work.Scope.ScopeID, work.Generation.GenerationID,
+			fixture.WorkItemID, fixture.AttemptCount, fixture.Scope.ScopeID, fixture.Generation.GenerationID)
+	}
+	if err := queue.Ack(ctx, work, runtime.Result{}); err != nil {
+		t.Fatalf("Ack of the claimed work: %v", err)
+	}
+	if n := ajCount(t, d, `SELECT count(*) FROM changed_since_activations WHERE scope_id = 'cl'
+        AND generation_id = 'cl-g1' AND source = 'ack' AND prior_generation_id = 'cl-g0'`); n != 1 {
+		t.Fatalf("ack journal rows = %d, want 1 with prior cl-g0", n)
+	}
+	if n := ajCount(t, d, `SELECT count(*) FROM fact_work_items WHERE work_item_id = $1 AND status = 'succeeded'`,
+		work.WorkItemID); n != 1 {
+		t.Fatalf("succeeded claimed rows = %d, want 1", n)
+	}
 }
 
 // TestProjectorAckJournalPriorLive pins the prior on a real database: the

@@ -134,31 +134,6 @@ TABLE = {
             "TestQueueObserverStoreProjectorMarkedWriteOldestAgeLive",
             "TestQueueObserverStoreProjectorMarkedWriteOldestAgeEmptyLive",
         ),
-        "go/internal/storage/postgres/projector_queue_ack_journal_contention_live_test.go": (
-            "TestProjectorAckJournalContention",
-        ),
-        "go/internal/storage/postgres/projector_queue_ack_journal_cost_live_test.go": (
-            "TestProjectorAckJournalCost",
-            "TestProjectorAckJournalCostCacheImbalance",
-        ),
-        "go/internal/storage/postgres/projector_queue_ack_journal_equivalence_live_test.go": (
-            "TestProjectorAckJournalEquivalence",
-        ),
-        "go/internal/storage/postgres/projector_queue_ack_journal_fence_live_test.go": (
-            "TestProjectorAckJournalLockFences",
-        ),
-        "go/internal/storage/postgres/projector_queue_ack_journal_inversion_live_test.go": (
-            "TestProjectorAckJournalInversion",
-            "TestProjectorAckJournalGateHeldByPass",
-        ),
-        "go/internal/storage/postgres/projector_queue_ack_journal_live_test.go": (
-            "TestProjectorAckJournalAtomicity",
-            "TestProjectorAckJournalPriorLive",
-            "TestProjectorAckJournalOffWritesNothing",
-        ),
-        "go/internal/storage/postgres/projector_queue_ack_journal_sweeper_retention_live_test.go": (
-            "TestSweeperActivationSurvivesRetentionPrune",
-        ),
         "go/internal/storage/postgres/projector_queue_ack_obsolete_marker_live_test.go": (
             "TestProjectorAckSeesLockTimeMarkerTruth",
             "TestProjectorAckObsoleteSkipsFencedBusyScope",

@@ -155,19 +155,23 @@ func fenceSitesWithoutRowID(text string) int {
 	return unscoped
 }
 
-// lowersProjectorAttemptCount reports whether a statement that writes
+// lowersProjectorAttemptCount reports whether a statement that can write
 // projector rows assigns attempt_count a literal 0, directly, in a CASE arm,
-// or in a (column, ...) = (value, ...) row assignment, anywhere in any SET
-// list. Comments and string-literal contents are blanked first.
+// or in a (column, ...) = (value, ...) row assignment, in any SET list. It
+// reads statements that name the 'projector' literal or write
+// fact_work_items, and flags a lowering SET unless its rows are proven to be
+// reducer rows: a bound, listed or missing stage predicate reaches projector
+// rows too. Comments and string-literal contents are blanked first.
 func lowersProjectorAttemptCount(text string) bool {
-	if !strings.Contains(text, "'projector'") {
+	clean := blankSQLNoise(text)
+	if !strings.Contains(text, "'projector'") && !workItemWritePattern.MatchString(clean) {
 		return false
 	}
-	clean := blankSQLNoise(text)
 	depths := parenDepths(clean)
 	for _, set := range setKeywordPattern.FindAllStringIndex(clean, -1) {
-		for _, item := range splitTopLevelCommas(clean[set[1]:setListEnd(clean, depths, set[1])]) {
-			if assignmentLowersAttemptCount(item) {
+		end := setListEnd(clean, depths, set[1])
+		for _, item := range splitTopLevelCommas(clean[set[1]:end]) {
+			if assignmentLowersAttemptCount(item) && !pinsReducerRows(text, clean, depths, depths[set[1]], end) {
 				return true
 			}
 		}
@@ -348,11 +352,12 @@ func TestEveryProjectorFenceNamesWorkItemID(t *testing.T) {
 	}
 }
 
-// TestNoWriterLowersProjectorAttemptCount fails when any statement that writes
-// projector rows assigns attempt_count 0: attempt_count is the claim fence,
-// and a lowered count lets a stale holder of an earlier claim match a later
-// claim of the same row (#11185 traces F1a and F1b). It covers this package,
-// its subpackages, and the admin store's replay.
+// TestNoWriterLowersProjectorAttemptCount fails when a statement that can
+// write projector rows assigns attempt_count 0: attempt_count is the claim
+// fence, and a lowered count lets a stale holder of an earlier claim match a
+// later claim of the same row (#11185 traces F1a and F1b). It reads the
+// package-level constant and variable initializers of this package, its
+// subpackages and the admin store, so it does not see SQL a function builds.
 func TestNoWriterLowersProjectorAttemptCount(t *testing.T) {
 	t.Parallel()
 

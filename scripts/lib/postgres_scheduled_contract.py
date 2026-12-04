@@ -144,6 +144,9 @@ PR_PATHS = {
     "go/internal/storage/postgres/migrations/002_scope_generations.sql",
     "go/internal/storage/postgres/migrations/003_fact_records.sql",
     "go/internal/storage/postgres/migrations/136_changed_since_link_ledger.sql",
+    # #11185: the projector queue and Ack code, their harnesses and tests.
+    "go/internal/storage/postgres/activation/*.go",
+    "go/internal/storage/postgres/projector_queue*.go",
     "go/internal/query/*fixture*test.go",
     "go/internal/query/testdata/**",
     "go/internal/reducer/containerimage/*.go",
