@@ -433,7 +433,7 @@ VALUES ('f-unidx-plain', 'git-repository-scope:repo-unindexed-plain', 'gen-unind
 	}
 
 	// Verify (generation_id, scope_id) FK cascade index exists and is used.
-	if idxCount := argoCDCountRows(t, ctx, database, `SELECT count(*) FROM pg_indexes WHERE tablename = 'argocd_manifest_scope_index' AND indexname = 'argocd_manifest_scope_index_generation_idx'`); idxCount != 1 {
+	if idxCount := argoCDCountRows(t, ctx, database, `SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'argocd_manifest_scope_index' AND indexname = 'argocd_manifest_scope_index_generation_idx'`); idxCount != 1 {
 		t.Fatalf("argocd_manifest_scope_index_generation_idx count = %d, want 1", idxCount)
 	}
 	proveArgoCDParitySampleCursorPlan(t, ctx, database, conn)
