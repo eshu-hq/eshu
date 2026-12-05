@@ -100,6 +100,11 @@ go run ./cmd/capability-inventory -mode graph-read-probe
   `mcp.ReadOnlyTools` and the live surfaces through `scope`, `reducer`, the
   satellite's served OpenAPI document (API routes), and the source tree,
   builds, and dispatches on `-mode`.
+- A console page is routed when a page component imported from `./pages/`
+  appears anywhere inside a `<Route>` opening tag in `App.tsx` or
+  `appRoutes.tsx`, including inside `element` and its `Suspense` wrapper
+  (`console_routes.go`). Commented-out routes do not count. A `<Route>` tag the
+  scanner cannot delimit fails the run instead of dropping the page.
 - `verify` is the CI gate. It fails when catalog or surface reconciliation
   findings exist or when either embedded artifact differs from a fresh
   regeneration. For collector surfaces, surface findings include missing

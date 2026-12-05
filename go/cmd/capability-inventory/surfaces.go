@@ -86,7 +86,6 @@ func enumerateCommandBinaries(dir string) ([]string, error) {
 var (
 	consolePageImportPattern     = regexp.MustCompile(`import\s+\{\s*([A-Za-z0-9_]+Page)\s*\}\s+from\s+"\.\/pages\/([A-Za-z0-9_]+Page)"`)
 	consoleLazyPageImportPattern = regexp.MustCompile(`const\s+([A-Za-z0-9_]+Page)\s*=\s*(?:React\.)?lazy\s*\(\s*\(\)\s*=>\s*import\s*\(\s*"\.\/pages\/([A-Za-z0-9_]+Page)"\s*\)`)
-	consoleRoutePattern          = regexp.MustCompile(`(?s)<Route\b.*?/>`)
 	consoleRoutePagePattern      = regexp.MustCompile(`<([A-Za-z0-9_]+Page)(?:\s|/|>)`)
 )
 
@@ -100,11 +99,14 @@ var consoleRouterFiles = []string{"App.tsx", "appRoutes.tsx"}
 // enumerateConsolePages returns the routed console page component names from the
 // console router. The tracking unit is a routed page, not any Page.tsx file in
 // the pages directory; orphan, prototype, and test-only page components must not
-// be reported as production console surfaces. Imports and <Route> elements are
-// read across every consoleRouterFiles entry, so the router may be split across
-// the App shell and an extracted routes table without losing surfaces.
+// be reported as production console surfaces. A page is routed when it appears
+// anywhere inside a <Route> opening tag (see consoleRouteOpeningTags). Imports
+// and <Route> elements are read across every consoleRouterFiles entry, so the
+// router may be split across the App shell and an extracted routes table
+// without losing surfaces.
 func enumerateConsolePages(root string) ([]string, error) {
 	var combined strings.Builder
+	var routes []string
 	for _, name := range consoleRouterFiles {
 		routerPath := filepath.Join(root, "apps", "console", "src", name)
 		fileBody, err := os.ReadFile(routerPath) // #nosec G304 -- routerPath is constructed by the program from a fixed internal template joined to the repo root, not from untrusted input
@@ -114,24 +116,29 @@ func enumerateConsolePages(root string) ([]string, error) {
 			}
 			return nil, fmt.Errorf("read console router %s: %w", routerPath, err)
 		}
+		tags, err := consoleRouteOpeningTags(string(fileBody))
+		if err != nil {
+			return nil, fmt.Errorf("scan console router %s: %w", routerPath, err)
+		}
+		routes = append(routes, tags...)
 		combined.Write(fileBody)
 		combined.WriteByte('\n')
 	}
 	body := combined.String()
 	imports := map[string]string{}
-	for _, match := range consolePageImportPattern.FindAllStringSubmatch(string(body), -1) {
+	for _, match := range consolePageImportPattern.FindAllStringSubmatch(body, -1) {
 		if match[1] == match[2] {
 			imports[match[1]] = match[2]
 		}
 	}
-	for _, match := range consoleLazyPageImportPattern.FindAllStringSubmatch(string(body), -1) {
+	for _, match := range consoleLazyPageImportPattern.FindAllStringSubmatch(body, -1) {
 		if match[1] == match[2] {
 			imports[match[1]] = match[2]
 		}
 	}
 	seen := map[string]struct{}{}
 	var names []string
-	for _, route := range consoleRoutePattern.FindAllString(string(body), -1) {
+	for _, route := range routes {
 		for _, match := range consoleRoutePagePattern.FindAllStringSubmatch(route, -1) {
 			name, ok := imports[match[1]]
 			if !ok {
