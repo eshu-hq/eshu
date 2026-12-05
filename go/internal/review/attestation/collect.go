@@ -14,55 +14,55 @@ import (
 // options.RepoRoot against options.Base, which must already be resolved. The
 // result records whether the worktree is clean; it does not refuse a dirty one.
 func Collect(options Options) (Receipt, error) {
-	g := gitRepo{root: options.RepoRoot}
-	headRef, err := g.branch()
+	g := GitRepo{Root: options.RepoRoot}
+	headRef, err := g.Branch()
 	if err != nil {
 		return Receipt{}, err
 	}
 	if headRef == "main" || headRef == "master" {
 		return Receipt{}, fmt.Errorf("review attestation is not allowed on %s", headRef)
 	}
-	baseCommit, err := g.text("rev-parse", "--verify", options.Base+"^{commit}")
+	baseCommit, err := g.Text("rev-parse", "--verify", options.Base+"^{commit}")
 	if err != nil {
 		return Receipt{}, err
 	}
-	baseTree, err := g.text("show", "-s", "--format=%T", baseCommit)
+	baseTree, err := g.Text("show", "-s", "--format=%T", baseCommit)
 	if err != nil {
 		return Receipt{}, err
 	}
-	headCommit, err := g.text("rev-parse", "HEAD^{commit}")
+	headCommit, err := g.Text("rev-parse", "HEAD^{commit}")
 	if err != nil {
 		return Receipt{}, err
 	}
-	headTree, err := g.text("show", "-s", "--format=%T", headCommit)
+	headTree, err := g.Text("show", "-s", "--format=%T", headCommit)
 	if err != nil {
 		return Receipt{}, err
 	}
-	mergeBase, err := g.text("merge-base", baseCommit, headCommit)
+	mergeBase, err := g.Text("merge-base", baseCommit, headCommit)
 	if err != nil {
 		return Receipt{}, err
 	}
-	repositoryHash, worktreeHash, err := identityHashes(g)
+	repositoryHash, worktreeHash, err := IdentityHashes(g)
 	if err != nil {
 		return Receipt{}, err
 	}
-	binaryDiff, err := g.output("diff", "--binary", "--full-index", "--no-ext-diff", mergeBase, headCommit)
+	binaryDiff, err := g.Output("diff", "--binary", "--full-index", "--no-ext-diff", mergeBase, headCommit)
 	if err != nil {
 		return Receipt{}, err
 	}
-	rawDiff, err := g.output("diff", "--raw", "--no-abbrev", "-z", "--no-renames", mergeBase, headCommit)
+	rawDiff, err := g.Output("diff", "--raw", "--no-abbrev", "-z", "--no-renames", mergeBase, headCommit)
 	if err != nil {
 		return Receipt{}, err
 	}
-	commitRange, err := g.output("log", "--format=%H%x00%P%x00%T%x00%B%x00", "-z", mergeBase+".."+headCommit)
+	commitRange, err := g.Output("log", "--format=%H%x00%P%x00%T%x00%B%x00", "-z", mergeBase+".."+headCommit)
 	if err != nil {
 		return Receipt{}, err
 	}
-	status, err := g.output("status", "--porcelain=v1", "-z", "--untracked-files=all")
+	status, err := g.Output("status", "--porcelain=v1", "-z", "--untracked-files=all")
 	if err != nil {
 		return Receipt{}, err
 	}
-	submodules, err := g.output("submodule", "status", "--recursive")
+	submodules, err := g.Output("submodule", "status", "--recursive")
 	if err != nil {
 		return Receipt{}, err
 	}
@@ -115,19 +115,19 @@ func hashInput(label, path string) (string, error) {
 	return sum, nil
 }
 
-// identityHashes returns the repository hash (the git common dir) and the
+// IdentityHashes returns the repository hash (the git common dir) and the
 // worktree hash (top level plus git dir) that a receipt binds. A linked
 // worktree and a moved worktree each get their own worktree hash.
-func identityHashes(g gitRepo) (repository, worktree string, err error) {
-	commonDir, err := g.text("rev-parse", "--path-format=absolute", "--git-common-dir")
+func IdentityHashes(g GitRepo) (repository, worktree string, err error) {
+	commonDir, err := g.Text("rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return "", "", err
 	}
-	topLevel, err := g.text("rev-parse", "--path-format=absolute", "--show-toplevel")
+	topLevel, err := g.Text("rev-parse", "--path-format=absolute", "--show-toplevel")
 	if err != nil {
 		return "", "", err
 	}
-	gitDir, err := g.text("rev-parse", "--path-format=absolute", "--absolute-git-dir")
+	gitDir, err := g.Text("rev-parse", "--path-format=absolute", "--absolute-git-dir")
 	if err != nil {
 		return "", "", err
 	}
@@ -137,6 +137,6 @@ func identityHashes(g gitRepo) (repository, worktree string, err error) {
 // WorktreeSHA256 returns the worktree identity hash a receipt captured in the
 // checkout at repoRoot would carry.
 func WorktreeSHA256(repoRoot string) (string, error) {
-	_, worktree, err := identityHashes(gitRepo{root: repoRoot})
+	_, worktree, err := IdentityHashes(GitRepo{Root: repoRoot})
 	return worktree, err
 }

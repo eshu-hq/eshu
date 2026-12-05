@@ -155,12 +155,11 @@ func TestAgentPushWithDirtyTreeIsRefused(t *testing.T) {
 	}
 }
 
-func TestDeletesAndTagsPassForAgents(t *testing.T) {
+func TestDeletesPassForAgents(t *testing.T) {
 	t.Parallel()
 	f := newRepoFixture(t)
 	for _, tc := range []struct{ name, line, lane string }{
 		{"delete branch", refLine("(delete)", zeroSHA, "refs/heads/old"), LaneDelete},
-		{"tag", refLine("refs/tags/v1", f.head(t), "refs/tags/v1"), LaneTag},
 	} {
 		r := f.runPrePush(t, agentDeps(), tc.line)
 		if r.err != nil {
@@ -422,4 +421,52 @@ type panicOrders struct{}
 
 func (panicOrders) CheckOwnerOrder(context.Context, OwnerOrderRequest) OwnerOrderVerdict {
 	panic("owner orders consulted")
+}
+
+// A v* tag starts the publish workflows and an sdk/go tag is permanent in the
+// Go module proxy, so an agent never creates, moves or deletes any tag; a
+// maintainer pushes release tags from their own terminal.
+func TestAgentNeverPushesTags(t *testing.T) {
+	t.Parallel()
+	f := newRepoFixture(t)
+	head := f.head(t)
+	f.git(t, "tag", "-a", "-m", "release", "v2", head)
+	annotated := f.git(t, "rev-parse", "v2") // the tag object, not the commit
+	oldRemote := f.git(t, "rev-parse", "HEAD~1")
+	for _, tc := range []struct{ name, line string }{
+		{"lightweight tag", refLine("refs/tags/v1", head, "refs/tags/v1")},
+		{"annotated tag (tag object sha)", refLine("refs/tags/v2", annotated, "refs/tags/v2")},
+		{"tag move (non-zero remote sha)", "refs/tags/v1 " + head + " refs/tags/v1 " + oldRemote + "\n"},
+		{"tag delete", refLine("(delete)", zeroSHA, "refs/tags/v1")},
+		{"sdk module tag", refLine("refs/tags/sdk/go/collector/v0.1.0", head, "refs/tags/sdk/go/collector/v0.1.0")},
+		{"non-release tag name", refLine("refs/tags/scratch", head, "refs/tags/scratch")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := f.runPrePush(t, agentDeps(), tc.line)
+			if !errors.Is(r.err, ErrPushRefused) || !strings.Contains(r.stderr, "tag") {
+				t.Fatalf("err = %v\n%s", r.err, r.stderr)
+			}
+			if got := lastLog(t, r); got.Result != ResultRefused {
+				t.Fatalf("log = %+v", got)
+			}
+		})
+	}
+}
+
+func TestHumanTagPushStillPasses(t *testing.T) {
+	t.Parallel()
+	f := newRepoFixture(t)
+	for _, line := range []string{
+		refLine("refs/tags/v1", f.head(t), "refs/tags/v1"),
+		refLine("(delete)", zeroSHA, "refs/tags/v0"),
+	} {
+		r := f.runPrePush(t, humanDeps(), line)
+		if r.err != nil {
+			t.Fatalf("a human tag push is not checked: %v\n%s", r.err, r.stderr)
+		}
+		if got := lastLog(t, r); got.Lane != LaneHuman || got.Result != ResultPass {
+			t.Fatalf("log = %+v, want a logged human pass", got)
+		}
+	}
 }

@@ -3,7 +3,11 @@
 
 package attestation
 
-import "fmt"
+import (
+	_ "embed"
+	"fmt"
+	"strings"
+)
 
 // Class says who is pushing.
 type Class string
@@ -36,9 +40,27 @@ const (
 	ForceAgentValue = "1"
 )
 
+// agentExecutablesFile is the one list of agent harness basenames. The shell
+// fallback in scripts/lib/review-attest-fallback.sh reads the same file, so the
+// two ancestry walks cannot disagree about who counts as an agent.
+//
+//go:embed agent-executables.txt
+var agentExecutablesFile string
+
 // agentExecutables are the exact, case-sensitive basenames of the supported
-// agent harness executables.
-var agentExecutables = []string{"claude", "codex", "muse", "opencode", "gemini", "agy", "cursor-agent"}
+// agent harness executables, parsed from agentExecutablesFile: one name per
+// line, blank lines and lines starting with # ignored.
+var agentExecutables = parseAgentExecutables(agentExecutablesFile)
+
+func parseAgentExecutables(text string) []string {
+	var names []string
+	for _, line := range strings.Split(text, "\n") {
+		if line != "" && !strings.HasPrefix(line, "#") {
+			names = append(names, line)
+		}
+	}
+	return names
+}
 
 // agentEnvMarkers are the environment variables agent harnesses set. They are
 // evidence only: a tmux server started inside an agent session hands every
@@ -92,7 +114,7 @@ func Classify(table ProcessTable, getenv func(string) string, startPID int) (Cla
 		return Classification{}, fmt.Errorf("classify push: %w", err)
 	}
 	for i := range chain {
-		if isAgentExecutable(chain[i].Name) {
+		if IsAgentExecutable(chain[i].Name) {
 			return Classification{
 				Class:   ClassAgent,
 				Signal:  "ancestor:" + chain[i].Name,
@@ -109,7 +131,9 @@ func Classify(table ProcessTable, getenv func(string) string, startPID int) (Cla
 	return Classification{Class: ClassHuman, Signal: signal, Markers: markers, Chain: chain}, nil
 }
 
-func isAgentExecutable(name string) bool {
+// IsAgentExecutable reports whether name is exactly one of the agent harness
+// executable basenames in agent-executables.txt (case-sensitive, no folding).
+func IsAgentExecutable(name string) bool {
 	for _, candidate := range agentExecutables {
 		if name == candidate {
 			return true

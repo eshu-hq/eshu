@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package attestation
+package orders
 
 import (
 	"bytes"
@@ -16,33 +16,35 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/review/attestation"
 )
 
-// OwnerOrders is the production OwnerOrderChecker. It spends one unexpired
+// Checker is the production OwnerOrderChecker. It spends one unexpired
 // token whose binding matches the push, and nothing else. It holds no state:
 // the token directory is the only shared state, and a token is claimed by an
 // atomic rename, so concurrent pushes cannot both spend one token.
-type OwnerOrders struct {
+type Checker struct {
 	// Now reads the clock (default time.Now).
 	Now func() time.Time
 }
 
 // CheckOwnerOrder looks for a token that covers this push and claims it.
-func (o OwnerOrders) CheckOwnerOrder(_ context.Context, req OwnerOrderRequest) OwnerOrderVerdict {
+func (o Checker) CheckOwnerOrder(_ context.Context, req attestation.OwnerOrderRequest) attestation.OwnerOrderVerdict {
 	now := time.Now
 	if o.Now != nil {
 		now = o.Now
 	}
 	dir, err := checkedOrderDir(req.RepoRoot, false)
 	if errors.Is(err, fs.ErrNotExist) {
-		return OwnerOrderVerdict{Reason: ownerOrderHelp(req, "no owner order was minted for this repository")}
+		return attestation.OwnerOrderVerdict{Reason: ownerOrderHelp(req, "no owner order was minted for this repository")}
 	}
 	if err != nil {
-		return OwnerOrderVerdict{Reason: ownerOrderHelp(req, fmt.Sprintf("refused the owner-order directory: %v", err))}
+		return attestation.OwnerOrderVerdict{Reason: ownerOrderHelp(req, fmt.Sprintf("refused the owner-order directory: %v", err))}
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return OwnerOrderVerdict{Reason: ownerOrderHelp(req, fmt.Sprintf("cannot read the owner-order directory: %v", err))}
+		return attestation.OwnerOrderVerdict{Reason: ownerOrderHelp(req, fmt.Sprintf("cannot read the owner-order directory: %v", err))}
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 	var skipped []string
@@ -71,7 +73,7 @@ func (o OwnerOrders) CheckOwnerOrder(_ context.Context, req OwnerOrderRequest) O
 		}
 		switch claimErr := claimOwnerOrder(dir, token.ID); {
 		case claimErr == nil:
-			return OwnerOrderVerdict{Passed: true, Order: token.OrderLine, TokenID: token.ID, Kind: token.Kind}
+			return attestation.OwnerOrderVerdict{Passed: true, Order: token.OrderLine, TokenID: token.ID, Kind: token.Kind}
 		case errors.Is(claimErr, fs.ErrNotExist):
 			continue // lost the race to another push
 		default:
@@ -82,11 +84,11 @@ func (o OwnerOrders) CheckOwnerOrder(_ context.Context, req OwnerOrderRequest) O
 	if len(skipped) > 0 {
 		reason += " (" + strings.Join(skipped, "; ") + ")"
 	}
-	return OwnerOrderVerdict{Reason: ownerOrderHelp(req, reason)}
+	return attestation.OwnerOrderVerdict{Reason: ownerOrderHelp(req, reason)}
 }
 
 // binds reports whether the token covers this push.
-func (t OwnerOrderToken) binds(req OwnerOrderRequest) error {
+func (t Token) binds(req attestation.OwnerOrderRequest) error {
 	switch t.Kind {
 	case tokenKindPrompt:
 		for i, ancestor := range req.Chain {
@@ -97,7 +99,7 @@ func (t OwnerOrderToken) binds(req OwnerOrderRequest) error {
 			// the child and pushes from under it. A harness above the bound one
 			// means the order did not come from the owner's own session.
 			for _, outer := range req.Chain[i+1:] {
-				if isAgentExecutable(outer.Name) {
+				if attestation.IsAgentExecutable(outer.Name) {
 					return fmt.Errorf("the bound harness is nested under another harness (%s, pid %d); an order typed to a nested session is not the owner's", outer.Name, outer.PID)
 				}
 			}
@@ -115,41 +117,41 @@ func (t OwnerOrderToken) binds(req OwnerOrderRequest) error {
 	}
 }
 
-func readOwnerOrderToken(path string) (OwnerOrderToken, error) {
+func readOwnerOrderToken(path string) (Token, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return OwnerOrderToken{}, fmt.Errorf("inspect token: %w", err)
+		return Token{}, fmt.Errorf("inspect token: %w", err)
 	}
 	if info.Mode()&fs.ModeSymlink != 0 {
-		return OwnerOrderToken{}, fmt.Errorf("token is a symlink; owner orders are never read through links")
+		return Token{}, fmt.Errorf("token is a symlink; owner orders are never read through links")
 	}
 	if !info.Mode().IsRegular() || info.Size() > maxTokenBytes {
-		return OwnerOrderToken{}, fmt.Errorf("not a regular token file")
+		return Token{}, fmt.Errorf("not a regular token file")
 	}
 	file, err := openToken(path)
 	if err != nil {
-		return OwnerOrderToken{}, fmt.Errorf("open token: %w", err)
+		return Token{}, fmt.Errorf("open token: %w", err)
 	}
 	defer func() { _ = file.Close() }()
 	opened, err := file.Stat()
 	if err != nil {
-		return OwnerOrderToken{}, fmt.Errorf("inspect opened token: %w", err)
+		return Token{}, fmt.Errorf("inspect opened token: %w", err)
 	}
 	if !os.SameFile(info, opened) {
-		return OwnerOrderToken{}, fmt.Errorf("token changed while it was opened")
+		return Token{}, fmt.Errorf("token changed while it was opened")
 	}
 	raw, err := io.ReadAll(io.LimitReader(file, maxTokenBytes+1))
 	if err != nil {
-		return OwnerOrderToken{}, fmt.Errorf("read token: %w", err)
+		return Token{}, fmt.Errorf("read token: %w", err)
 	}
 	if len(raw) > maxTokenBytes {
-		return OwnerOrderToken{}, fmt.Errorf("not a regular token file")
+		return Token{}, fmt.Errorf("not a regular token file")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	var token OwnerOrderToken
+	var token Token
 	if err := decoder.Decode(&token); err != nil {
-		return OwnerOrderToken{}, fmt.Errorf("decode token: %w", err)
+		return Token{}, fmt.Errorf("decode token: %w", err)
 	}
 	return token, nil
 }
@@ -175,9 +177,9 @@ func claimOwnerOrder(dir, id string) error {
 }
 
 // ownerOrderHelp ends a refusal reason with how to give an order.
-func ownerOrderHelp(req OwnerOrderRequest, reason string) string {
+func ownerOrderHelp(req attestation.OwnerOrderRequest, reason string) string {
 	return fmt.Sprintf("%s. An owner order is a prompt line that begins `%s` (no negation, no `?`); it covers one push for %d minutes. "+
 		"Where the harness has no prompt hook, the owner runs, in their own terminal: "+
 		"ci-gates review-attest owner-order --repo-root %s --branch %s --note \"%s\"",
-		reason, OwnerOrderPhrase, int(OwnerOrderTTL.Minutes()), req.RepoRoot, req.Branch, OwnerOrderPhrase)
+		reason, Phrase, int(TTL.Minutes()), req.RepoRoot, req.Branch, Phrase)
 }

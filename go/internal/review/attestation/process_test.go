@@ -167,3 +167,21 @@ func TestSystemProcessTableFailsClosedWithoutPS(t *testing.T) {
 		t.Fatal("Lookup succeeded without a ps executable")
 	}
 }
+
+// lstart prints local time. The mint hook and the push run in different
+// processes whose TZ may differ, so both pin TZ=UTC; otherwise the same process
+// reads two start strings and a real token is refused.
+func TestSystemProcessTableStartTimeIgnoresTZ(t *testing.T) {
+	var starts []string
+	for _, zone := range []string{"UTC", "Pacific/Kiritimati", "America/Los_Angeles"} {
+		t.Setenv("TZ", zone)
+		start, err := SystemProcessTable{}.StartTime(os.Getpid())
+		if err != nil {
+			t.Skipf("this host's ps cannot print a start time (%v)", err)
+		}
+		starts = append(starts, start)
+	}
+	if starts[0] != starts[1] || starts[0] != starts[2] {
+		t.Fatalf("start time depends on TZ: %q", starts)
+	}
+}

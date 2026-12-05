@@ -7,9 +7,9 @@ import (
 	"fmt"
 )
 
-// defaultBaseRef is the ref whose merge base with HEAD a flagless capture
+// DefaultBaseRef is the ref whose merge base with HEAD a flagless capture
 // stores. The sha, not the ref, is stored so the receipt survives main moving.
-const defaultBaseRef = "origin/main"
+const DefaultBaseRef = "origin/main"
 
 // Capture binds the current reviewed state and writes the receipt.
 func Capture(options Options) (Receipt, error) {
@@ -69,9 +69,9 @@ func Verify(options Options) (Receipt, error) {
 
 // defaultBase resolves the merge base of origin/main and HEAD to a commit sha.
 func defaultBase(repoRoot string) (string, error) {
-	base, err := gitRepo{root: repoRoot}.text("merge-base", defaultBaseRef, "HEAD")
+	base, err := GitRepo{Root: repoRoot}.Text("merge-base", DefaultBaseRef, "HEAD")
 	if err != nil {
-		return "", fmt.Errorf("cannot resolve the default base (merge base of %s and HEAD); fetch origin or pass --base: %w", defaultBaseRef, err)
+		return "", fmt.Errorf("cannot resolve the default base (merge base of %s and HEAD); fetch origin or pass --base: %w", DefaultBaseRef, err)
 	}
 	return base, nil
 }

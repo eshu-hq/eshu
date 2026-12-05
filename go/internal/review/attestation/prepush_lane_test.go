@@ -4,10 +4,10 @@
 package attestation
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestAgentDeleteOfMainOrMasterIsRefused(t *testing.T) {
@@ -70,56 +70,46 @@ func TestLanePassPrintsTheLaneAndWhatIsUnenforced(t *testing.T) {
 	}
 }
 
-func TestRealLanesAndOrdersRefuseAPushWithNoAnchorAndPrintEveryReason(t *testing.T) {
+type spyOrders struct {
+	calls   *int
+	verdict OwnerOrderVerdict
+}
+
+func (s spyOrders) CheckOwnerOrder(context.Context, OwnerOrderRequest) OwnerOrderVerdict {
+	*s.calls++
+	return s.verdict
+}
+
+// An owner order covers one whole push. When another ref of the same push is
+// already refused by the ref rules, the push fails, so spending the token on the
+// ref that could go would use the order up for nothing.
+func TestOwnerOrderIsNotSpentWhenAnotherRefOfThePushIsRefused(t *testing.T) {
 	t.Parallel()
-	f := newLaneFixture(t)
-	deps := agentDeps()
-	deps.Lanes, deps.OwnerOrders = Lanes{}, OwnerOrders{}
-	r := f.runPrePush(t, deps, f.headLine(t))
-	if !errors.Is(r.err, ErrPushRefused) {
-		t.Fatalf("err = %v", r.err)
-	}
-	for _, want := range []string{"no anchor", "`push it`", "ci-gates review-attest owner-order", "review-attest capture"} {
-		if !strings.Contains(r.stderr, want) {
-			t.Errorf("stderr lacks %q:\n%s", want, r.stderr)
+	passing := OwnerOrderVerdict{Passed: true, Order: "push it", Kind: "terminal", TokenID: "id"}
+	t.Run("a refused sibling ref keeps the token", func(t *testing.T) {
+		t.Parallel()
+		f := newRepoFixture(t)
+		calls := 0
+		deps := agentDeps()
+		deps.OwnerOrders = spyOrders{calls: &calls, verdict: passing}
+		stdin := f.headLine(t) + refLine("refs/heads/feat/example", f.head(t), "refs/heads/main")
+		r := f.runPrePush(t, deps, stdin)
+		if !errors.Is(r.err, ErrPushRefused) {
+			t.Fatalf("err = %v, want ErrPushRefused", r.err)
 		}
-	}
-}
-
-func TestRealLanesPassTierSThroughThePush(t *testing.T) {
-	t.Parallel()
-	f := newLaneFixture(t)
-	f.anchor(t)
-	f.commitFiles(t, "docs", map[string]string{"docs/a.md": "x\n"})
-	deps := agentDeps()
-	deps.Lanes, deps.OwnerOrders = Lanes{}, OwnerOrders{}
-	r := f.runPrePush(t, deps, f.headLine(t))
-	if r.err != nil {
-		t.Fatalf("err = %v\n%s", r.err, r.stderr)
-	}
-	got := lastLog(t, r)
-	if got.Lane != LaneTierS || got.Result != ResultPass || got.Counts["files"] != 1 || got.AnchorHead == "" || len(got.Unenforced) != 4 {
-		t.Fatalf("log = %+v", got)
-	}
-}
-
-func TestRealOwnerOrderPassesThroughThePushAndIsSpentOnce(t *testing.T) {
-	t.Parallel()
-	f := newLaneFixture(t)
-	f.anchor(t)
-	f.commitFiles(t, "code", map[string]string{"go/pkg/pkg.go": "package pkg\n\nvar X = 1\n"}) // not tier S
-	worktree, _ := WorktreeSHA256(f.root)
-	putToken(t, f.repoFixture, terminalToken(tokenA, "feat/example", worktree))
-	deps := agentDeps()
-	deps.Lanes, deps.OwnerOrders = Lanes{}, OwnerOrders{Now: func() time.Time { return orderClock }}
-	r := f.runPrePush(t, deps, f.headLine(t))
-	if r.err != nil {
-		t.Fatalf("err = %v\n%s", r.err, r.stderr)
-	}
-	if got := lastLog(t, r); got.Lane != LaneOwnerOrder || !strings.Contains(got.Reason, "push it, the rebase") {
-		t.Fatalf("log = %+v", got)
-	}
-	if again := f.runPrePush(t, deps, f.headLine(t)); !errors.Is(again.err, ErrPushRefused) {
-		t.Fatalf("a spent token opened a second push: %v", again.err)
-	}
+		if calls != 0 {
+			t.Fatalf("the owner order was consulted %d time(s) for a push that cannot go", calls)
+		}
+	})
+	t.Run("a single clean ref spends it", func(t *testing.T) {
+		t.Parallel()
+		f := newRepoFixture(t)
+		calls := 0
+		deps := agentDeps()
+		deps.OwnerOrders = spyOrders{calls: &calls, verdict: passing}
+		r := f.runPrePush(t, deps, f.headLine(t))
+		if r.err != nil || calls != 1 {
+			t.Fatalf("err = %v, calls = %d, want a pass that spent the order once", r.err, calls)
+		}
+	})
 }

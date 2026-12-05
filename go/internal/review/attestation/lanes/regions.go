@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package attestation
+package lanes
 
 import (
 	"fmt"
@@ -28,6 +28,11 @@ type conflictRegion struct {
 type markerFile struct {
 	plain   [][]string
 	regions []conflictRegion
+}
+
+// markerLike reports whether line looks like any conflict marker.
+func markerLike(line string) bool {
+	return line == "=======" || isMarker(line, "<<<<<<<") || isMarker(line, "|||||||") || isMarker(line, ">>>>>>>")
 }
 
 func isMarker(line, marker string) bool {
@@ -59,6 +64,12 @@ func parseMarkers(content string) (markerFile, error) {
 		case region != nil && section == "theirs" && isMarker(line, ">>>>>>>"):
 			mf.regions = append(mf.regions, *region)
 			region, section = nil, ""
+		case markerLike(line):
+			// A marker where the state machine does not expect one: a second
+			// "=======" (a Markdown setext underline is one), a stray marker in
+			// plain text, or an end or base marker inside a side. Taking it as
+			// content could move lines between sides and hide dropped ones.
+			return markerFile{}, fmt.Errorf("marker-like line %q where no marker belongs", line)
 		case region != nil && section == "ours":
 			region.ours = append(region.ours, line)
 		case region != nil && section == "theirs":

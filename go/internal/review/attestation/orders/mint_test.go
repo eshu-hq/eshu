@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package attestation
+package orders
 
 import (
 	"context"
@@ -12,6 +12,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/review/attestation"
+	"github.com/eshu-hq/eshu/go/internal/review/attestation/testrepo"
 )
 
 // humanTable is an ancestry with no agent harness: git, zsh, a terminal app.
@@ -30,9 +33,9 @@ func agentTable() fakeTable {
 	return table
 }
 
-func mintOptions(f repoFixture, table ProcessTable) MintOptions {
+func mintOptions(f testrepo.Repo, table attestation.ProcessTable) MintOptions {
 	return MintOptions{
-		RepoRoot: f.root, Branch: "feat/example", Note: "push it, the rebase",
+		RepoRoot: f.Root, Branch: "feat/example", Note: "push it, the rebase",
 		Table: table, Getenv: func(string) string { return "" }, PID: 50,
 		Now: func() time.Time { return orderClock },
 	}
@@ -40,12 +43,12 @@ func mintOptions(f repoFixture, table ProcessTable) MintOptions {
 
 func TestTerminalMintWritesTheContractToken(t *testing.T) {
 	t.Parallel()
-	f := newRepoFixture(t)
-	token, err := MintTerminalOrder(mintOptions(f, humanTable()))
+	f := testrepo.New(t)
+	token, err := MintTerminal(mintOptions(f, humanTable()))
 	if err != nil {
-		t.Fatalf("MintTerminalOrder: %v", err)
+		t.Fatalf("MintTerminal: %v", err)
 	}
-	dir, _ := OwnerOrderDir(f.root)
+	dir, _ := Dir(f.Root)
 	tokenAt := filepath.Join(dir, token.ID+".json")
 	if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(token.ID) {
 		t.Fatalf("id %q is not 32 lowercase hex", token.ID)
@@ -62,7 +65,7 @@ func TestTerminalMintWritesTheContractToken(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(tokenAt)
 	text := string(raw)
-	worktree, _ := WorktreeSHA256(f.root)
+	worktree, _ := attestation.WorktreeSHA256(f.Root)
 	for _, want := range []string{
 		"{\n  \"schema\": \"eshu.owner-order.v1\",\n  \"id\": \"" + token.ID + "\",\n  \"kind\": \"terminal\",\n  \"order_line\": \"push it, the rebase\",\n",
 		"  \"minted_at\": \"2026-12-05T15:00:00Z\",\n  \"expires_at\": \"2026-12-05T16:00:00Z\",\n  \"session_id\": \"\",\n  \"prompt_sha256\": \"\",\n  \"harness_pid\": 0,\n",
@@ -74,23 +77,23 @@ func TestTerminalMintWritesTheContractToken(t *testing.T) {
 	}
 	// The token it wrote is spendable by the push it was minted for, once.
 	req := orderRequest(t, f, nil)
-	verdict := OwnerOrders{Now: func() time.Time { return orderClock }}.CheckOwnerOrder(context.Background(), req)
+	verdict := Checker{Now: func() time.Time { return orderClock }}.CheckOwnerOrder(context.Background(), req)
 	if !verdict.Passed || verdict.TokenID != token.ID {
 		t.Fatalf("spend = %+v", verdict)
 	}
-	if again := (OwnerOrders{Now: func() time.Time { return orderClock }}).CheckOwnerOrder(context.Background(), req); again.Passed {
+	if again := (Checker{Now: func() time.Time { return orderClock }}).CheckOwnerOrder(context.Background(), req); again.Passed {
 		t.Fatal("a minted token was spent twice")
 	}
 }
 
 func TestTerminalMintRefusesAnAgentAncestor(t *testing.T) {
 	t.Parallel()
-	f := newRepoFixture(t)
-	_, err := MintTerminalOrder(mintOptions(f, agentTable()))
+	f := testrepo.New(t)
+	_, err := MintTerminal(mintOptions(f, agentTable()))
 	if !errors.Is(err, ErrMintByAgent) {
 		t.Fatalf("err = %v, want ErrMintByAgent", err)
 	}
-	dir, _ := OwnerOrderDir(f.root)
+	dir, _ := Dir(f.Root)
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Fatalf("a refused mint left files: %v", entries)
 	}
@@ -98,30 +101,30 @@ func TestTerminalMintRefusesAnAgentAncestor(t *testing.T) {
 
 func TestTerminalMintRefusesTheForceAgentOverride(t *testing.T) {
 	t.Parallel()
-	f := newRepoFixture(t)
+	f := testrepo.New(t)
 	opts := mintOptions(f, humanTable())
 	opts.Getenv = func(name string) string {
-		if name == ForceAgentEnv {
-			return ForceAgentValue
+		if name == attestation.ForceAgentEnv {
+			return attestation.ForceAgentValue
 		}
 		return ""
 	}
-	if _, err := MintTerminalOrder(opts); !errors.Is(err, ErrMintByAgent) {
+	if _, err := MintTerminal(opts); !errors.Is(err, ErrMintByAgent) {
 		t.Fatalf("err = %v, want ErrMintByAgent", err)
 	}
 }
 
 func TestTerminalMintRefusesAProcessTableError(t *testing.T) {
 	t.Parallel()
-	f := newRepoFixture(t)
-	if _, err := MintTerminalOrder(mintOptions(f, fakeTable{err: errors.New("ps failed")})); err == nil || errors.Is(err, ErrMintByAgent) {
+	f := testrepo.New(t)
+	if _, err := MintTerminal(mintOptions(f, fakeTable{err: errors.New("ps failed")})); err == nil || errors.Is(err, ErrMintByAgent) {
 		t.Fatalf("err = %v, want a fail-closed process-table error", err)
 	}
 }
 
 func TestTerminalMintRefusesBadInput(t *testing.T) {
 	t.Parallel()
-	f := newRepoFixture(t)
+	f := testrepo.New(t)
 	for name, mutate := range map[string]func(*MintOptions){
 		"no branch":  func(o *MintOptions) { o.Branch = "" },
 		"main":       func(o *MintOptions) { o.Branch = "main" },
@@ -132,7 +135,7 @@ func TestTerminalMintRefusesBadInput(t *testing.T) {
 	} {
 		opts := mintOptions(f, humanTable())
 		mutate(&opts)
-		if _, err := MintTerminalOrder(opts); err == nil {
+		if _, err := MintTerminal(opts); err == nil {
 			t.Errorf("%s: mint succeeded", name)
 		}
 	}
@@ -140,14 +143,14 @@ func TestTerminalMintRefusesBadInput(t *testing.T) {
 
 func TestTerminalMintNeverOverwrites(t *testing.T) {
 	t.Parallel()
-	f := newRepoFixture(t)
+	f := testrepo.New(t)
 	opts := mintOptions(f, humanTable())
 	opts.Rand = strings.NewReader(strings.Repeat("\x01", 16) + strings.Repeat("\x01", 16) + strings.Repeat("\x02", 16))
-	first, err := MintTerminalOrder(opts)
+	first, err := MintTerminal(opts)
 	if err != nil {
 		t.Fatalf("first mint: %v", err)
 	}
-	second, err := MintTerminalOrder(opts) // draws the same id first, then a new one
+	second, err := MintTerminal(opts) // draws the same id first, then a new one
 	if err != nil {
 		t.Fatalf("second mint: %v", err)
 	}

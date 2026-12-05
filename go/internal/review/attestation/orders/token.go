@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package attestation
+package orders
 
 import (
 	"fmt"
@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/review/attestation"
 )
 
 // Owner push-order token contract v1 (see the eshu-agent-kit page
@@ -17,12 +19,12 @@ import (
 // kind=terminal tokens and spends both kinds. Change the format on both sides
 // together.
 const (
-	// OwnerOrderSchema is the only token schema this package reads and writes.
-	OwnerOrderSchema = "eshu.owner-order.v1"
-	// OwnerOrderTTL is how long a token lives after it is minted.
-	OwnerOrderTTL = 60 * time.Minute
-	// OwnerOrderPhrase is what the owner types to order one push.
-	OwnerOrderPhrase = "push it"
+	// Schema is the only token schema this package reads and writes.
+	Schema = "eshu.owner-order.v1"
+	// TTL is how long a token lives after it is minted.
+	TTL = 60 * time.Minute
+	// Phrase is what the owner types to order one push.
+	Phrase = "push it"
 
 	tokenKindPrompt   = "prompt"
 	tokenKindTerminal = "terminal"
@@ -30,9 +32,9 @@ const (
 	maxTokenBytes     = 64 * 1024
 )
 
-// OwnerOrderToken is one token file. The field order is the key order on disk,
+// Token is one token file. The field order is the key order on disk,
 // which matches the kit's writer.
-type OwnerOrderToken struct {
+type Token struct {
 	Schema         string `json:"schema"`
 	ID             string `json:"id"`
 	Kind           string `json:"kind"`
@@ -51,12 +53,12 @@ type OwnerOrderToken struct {
 
 var tokenIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-// OwnerOrderDir returns <git-common-dir>/eshu-review/owner-orders. It is the
+// Dir returns <git-common-dir>/eshu-review/owner-orders. It is the
 // common dir, not a worktree's own git dir, so every worktree shares one pool.
-func OwnerOrderDir(repoRoot string) (string, error) {
-	common, err := gitRepo{root: repoRoot}.text("rev-parse", "--path-format=absolute", "--git-common-dir")
+func Dir(repoRoot string) (string, error) {
+	common, err := attestation.GitRepo{Root: repoRoot}.Text("rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("resolve the git common dir for the owner-order pool: %w", err)
 	}
 	return filepath.Join(common, "eshu-review", "owner-orders"), nil
 }
@@ -68,12 +70,17 @@ var orderWrappers = []string{"<teammate-message", "<cross-session-message", "<ta
 // orderNegations void a line that begins with the order phrase.
 var orderNegations = []string{"don't", "don’t", "dont", "do not", "not yet", "wait", "?"}
 
-// OrderLine applies the push-order grammar to a prompt and returns the first
+// Line applies the push-order grammar to a prompt and returns the first
 // matching line. The kit's mint hook applies the same grammar; eshu keeps it so
-// the two can be tested against each other and so the consumer can re-check a
-// token's order line.
-func OrderLine(prompt string) (string, bool) {
-	lower := strings.ToLower(prompt)
+// the two can be tested against each other (testdata/owner-order-grammar.tsv)
+// and so the consumer can re-check a token's order line.
+//
+// The grammar is ASCII only. Leading whitespace is exactly space, tab, vertical
+// tab and form feed; case folds only A-Z. Nothing here may use a
+// Unicode-aware helper, because the mint and the consumer must read the same
+// line the same way.
+func Line(prompt string) (string, bool) {
+	lower := asciiLower(prompt)
 	for _, wrapper := range orderWrappers {
 		if strings.Contains(lower, wrapper) {
 			return "", false
@@ -91,11 +98,11 @@ func OrderLine(prompt string) (string, bool) {
 // orderLineValid reports whether one line is an owner push order.
 func orderLineValid(line string) bool {
 	trimmed := strings.TrimLeft(line, " \t\v\f")
-	lower := strings.ToLower(trimmed)
-	if !strings.HasPrefix(lower, OwnerOrderPhrase) {
+	lower := asciiLower(trimmed)
+	if !strings.HasPrefix(lower, Phrase) {
 		return false
 	}
-	if rest := lower[len(OwnerOrderPhrase):]; rest != "" {
+	if rest := lower[len(Phrase):]; rest != "" {
 		next := rest[0]
 		if next == '_' || next >= '0' && next <= '9' || next >= 'a' && next <= 'z' {
 			return false
@@ -109,10 +116,21 @@ func orderLineValid(line string) bool {
 	return true
 }
 
+// asciiLower folds A-Z to a-z and leaves every other byte alone.
+func asciiLower(s string) string {
+	folded := []byte(s)
+	for i, b := range folded {
+		if b >= 'A' && b <= 'Z' {
+			folded[i] = b + 'a' - 'A'
+		}
+	}
+	return string(folded)
+}
+
 // validate checks a token read from disk. name is the file's base name.
-func (t OwnerOrderToken) validate(name string, now time.Time) error {
-	if t.Schema != OwnerOrderSchema {
-		return fmt.Errorf("schema %q, want %q", t.Schema, OwnerOrderSchema)
+func (t Token) validate(name string, now time.Time) error {
+	if t.Schema != Schema {
+		return fmt.Errorf("schema %q, want %q", t.Schema, Schema)
 	}
 	if !tokenIDPattern.MatchString(t.ID) || name != t.ID+".json" {
 		return fmt.Errorf("id %q does not match the file name %s", t.ID, name)
@@ -125,8 +143,8 @@ func (t OwnerOrderToken) validate(name string, now time.Time) error {
 	if err != nil {
 		return fmt.Errorf("expires_at: %w", err)
 	}
-	if expires.After(minted.Add(OwnerOrderTTL)) {
-		return fmt.Errorf("expires_at is more than %s after minted_at", OwnerOrderTTL)
+	if expires.After(minted.Add(TTL)) {
+		return fmt.Errorf("expires_at is more than %s after minted_at", TTL)
 	}
 	if !now.Before(expires) {
 		return fmt.Errorf("expired at %s", t.ExpiresAt)

@@ -13,24 +13,23 @@
 // push: an agent push has a known agent harness executable in its process
 // ancestry (Classify, Ancestry); environment markers are logged evidence only.
 // A human push passes with a logged line. An agent push must carry a matching
-// receipt, or pass a receipt-less lane (Lanes), or spend an owner order
-// (OwnerOrders). Every decision appends one line to push-log.jsonl.
+// receipt, or pass a receipt-less lane (LaneChecker), or spend an owner order
+// (OwnerOrderChecker). Every decision appends one line to push-log.jsonl.
 //
-// Lanes proves tier S, row 4a, a one-file conflict fix or an identical rebase
-// from git objects, measured from the receipted head (the anchor) so every
-// limit is cumulative since the last review. Its numbers and path lists come
-// from specs/review-lanes.v1.yaml (LaneSpec), which the hook reads from the
-// anchor commit and never from the worktree: lanes run after a receipt failed
-// to verify, which a dirty tree can cause, so a worktree edit would otherwise
-// widen the caps. A delta that touches the spec is never tier S.
+// The two checkers are seams. This package defines their request and verdict
+// types and refusing defaults (NoLanes, NoOwnerOrders); the real checkers live
+// in the subpackages attestation/lanes and attestation/orders, which import this
+// package, and go/cmd/ci-gates wires them into PrePushDeps. That direction keeps
+// the import graph acyclic.
 //
-// OwnerOrders spends one owner push-order token (OwnerOrderToken). The kit's
-// prompt hook mints a kind=prompt token bound to the harness process of the
-// owner's session; MintTerminalOrder mints a kind=terminal token bound to a
-// branch and worktree, and refuses any caller with an agent ancestor. The ps
-// lookups run /bin/ps or /usr/bin/ps by absolute path, because a ps shim on
-// PATH could otherwise turn an agent push into a human one.
+// When an agent push names several refs, every ref's rules are checked before
+// any owner order is spent, because an order covers one whole push.
 //
-// The package runs git as an external process and reads the process table
-// through ProcessTable, so tests inject ancestry. It holds no global state.
+// GitRepo runs git as an external process with the ambient repository pointers
+// (GIT_DIR and friends) removed; the subpackages use it too. The process table is
+// read through ProcessTable, and the ps lookups run /bin/ps or /usr/bin/ps by
+// absolute path with LC_ALL=C and TZ=UTC, because a ps shim on PATH could
+// otherwise turn an agent push into a human one and a different time zone would
+// print a different start time for the same process. The package holds no global
+// state.
 package attestation

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package attestation
+package lanes
 
 import (
 	"reflect"
@@ -80,6 +80,12 @@ func TestParseMarkersRejectsBrokenFiles(t *testing.T) {
 		"unterminated": "a\n<<<<<<< x\nM\n=======\nP\n",
 		"nested":       "<<<<<<< x\n<<<<<<< y\n=======\n>>>>>>> y\n=======\n>>>>>>> x\n",
 		"binary":       "a\x00b\n<<<<<<< x\nM\n=======\nP\n>>>>>>> y\n",
+		"second separator (setext underline on main's side)": "<<<<<<< x\nHeading\n=======\nm3\n=======\nP\n>>>>>>> y\n",
+		"separator-like line in plain text":                  "a\n=======\n<<<<<<< x\nM\n=======\nP\n>>>>>>> y\n",
+		"end marker in plain text":                           "a\n>>>>>>> y\n<<<<<<< x\nM\n=======\nP\n>>>>>>> y\n",
+		"base marker in plain text":                          "||||||| a\n<<<<<<< x\nM\n=======\nP\n>>>>>>> y\n",
+		"end marker inside main's side":                      "<<<<<<< x\nM\n>>>>>>> z\n=======\nP\n>>>>>>> y\n",
+		"base marker inside the PR side":                     "<<<<<<< x\nM\n=======\nP\n||||||| z\n>>>>>>> y\n",
 	} {
 		if _, err := parseMarkers(content); err == nil {
 			t.Errorf("%s: accepted", name)

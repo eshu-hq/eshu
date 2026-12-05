@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package attestation
+package orders
 
 import (
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/review/attestation"
+	"github.com/eshu-hq/eshu/go/internal/review/attestation/testrepo"
 )
 
 // TestNestedHarnessCannotSpendAnOrder covers `claude -p "push it"` run from an
@@ -16,8 +19,8 @@ import (
 // not come from the owner's session.
 func TestNestedHarnessCannotSpendAnOrder(t *testing.T) {
 	t.Parallel()
-	chain := func(upper ...Ancestor) []Ancestor {
-		base := []Ancestor{
+	chain := func(upper ...attestation.Ancestor) []attestation.Ancestor {
+		base := []attestation.Ancestor{
 			{PID: 900, PPID: 800, Name: "git", Start: "t0"},
 			{PID: 4242, PPID: 4000, Name: "claude", Start: harnessStart},
 		}
@@ -25,21 +28,21 @@ func TestNestedHarnessCannotSpendAnOrder(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name  string
-		chain []Ancestor
+		chain []attestation.Ancestor
 		pass  bool
 	}{
 		{"bound harness is the outermost", chain(), true},
 		{"another claude above a shell", chain(
-			Ancestor{PID: 4000, PPID: 3000, Name: "bash", Start: "t1"},
-			Ancestor{PID: 3000, PPID: 1, Name: "claude", Start: "t2"}), false},
-		{"another harness kind above", chain(Ancestor{PID: 3000, PPID: 1, Name: "codex", Start: "t2"}), false},
+			attestation.Ancestor{PID: 4000, PPID: 3000, Name: "bash", Start: "t1"},
+			attestation.Ancestor{PID: 3000, PPID: 1, Name: "claude", Start: "t2"}), false},
+		{"another harness kind above", chain(attestation.Ancestor{PID: 3000, PPID: 1, Name: "codex", Start: "t2"}), false},
 		{"the desktop app above a disclaimer wrapper", chain(
-			Ancestor{PID: 4000, PPID: 3000, Name: "disclaimer", Start: "t1"},
-			Ancestor{PID: 3000, PPID: 1, Name: "Claude", Start: "t2"}), true},
+			attestation.Ancestor{PID: 4000, PPID: 3000, Name: "disclaimer", Start: "t1"},
+			attestation.Ancestor{PID: 3000, PPID: 1, Name: "Claude", Start: "t2"}), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			f := newRepoFixture(t)
+			f := testrepo.New(t)
 			putToken(t, f, promptToken(tokenA))
 			verdict := spend(orderRequest(t, f, tc.chain))
 			if verdict.Passed != tc.pass {
@@ -54,11 +57,11 @@ func TestNestedHarnessCannotSpendAnOrder(t *testing.T) {
 
 func TestOwnerOrderRefusesASymlinkAnywhereOnItsPath(t *testing.T) {
 	t.Parallel()
-	linkAt := func(t *testing.T, f repoFixture, component string) string {
+	linkAt := func(t *testing.T, f testrepo.Repo, component string) string {
 		t.Helper()
-		dir, err := OwnerOrderDir(f.root)
+		dir, err := Dir(f.Root)
 		if err != nil {
-			t.Fatalf("OwnerOrderDir: %v", err)
+			t.Fatalf("Dir: %v", err)
 		}
 		root := filepath.Dir(dir) // <common>/eshu-review
 		elsewhere := t.TempDir()
@@ -106,7 +109,7 @@ func TestOwnerOrderRefusesASymlinkAnywhereOnItsPath(t *testing.T) {
 	for _, component := range []string{"eshu-review", "owner-orders", "token", "used"} {
 		t.Run(component, func(t *testing.T) {
 			t.Parallel()
-			f := newRepoFixture(t)
+			f := testrepo.New(t)
 			target := linkAt(t, f, component)
 			verdict := spend(orderRequest(t, f, harnessChain(4242, harnessStart)))
 			if verdict.Passed {
@@ -124,8 +127,8 @@ func TestOwnerOrderRefusesASymlinkAnywhereOnItsPath(t *testing.T) {
 
 func TestTerminalMintRefusesASymlinkedDirectory(t *testing.T) {
 	t.Parallel()
-	f := newRepoFixture(t)
-	dir, _ := OwnerOrderDir(f.root)
+	f := testrepo.New(t)
+	dir, _ := Dir(f.Root)
 	elsewhere := t.TempDir()
 	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 		t.Fatal(err)
@@ -133,7 +136,7 @@ func TestTerminalMintRefusesASymlinkedDirectory(t *testing.T) {
 	if err := os.Symlink(elsewhere, dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := MintTerminalOrder(mintOptions(f, humanTable())); err == nil || !strings.Contains(err.Error(), "symlink") {
+	if _, err := MintTerminal(mintOptions(f, humanTable())); err == nil || !strings.Contains(err.Error(), "symlink") {
 		t.Fatalf("err = %v, want a symlink refusal", err)
 	}
 	if entries, _ := os.ReadDir(elsewhere); len(entries) != 0 {
@@ -142,8 +145,8 @@ func TestTerminalMintRefusesASymlinkedDirectory(t *testing.T) {
 }
 
 // putTokenAt writes a token file into dir, creating it.
-func putTokenAt(t *testing.T, dir string, token OwnerOrderToken) {
+func putTokenAt(t *testing.T, dir string, token Token) {
 	t.Helper()
 	raw := tokenJSON(t, token)
-	writeFile(t, filepath.Join(dir, token.ID+".json"), raw)
+	testrepo.WriteFile(t, filepath.Join(dir, token.ID+".json"), raw)
 }

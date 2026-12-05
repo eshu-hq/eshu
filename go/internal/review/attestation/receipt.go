@@ -63,7 +63,7 @@ type MismatchError struct {
 
 // Error names the changed binding and what the review does next.
 func (e *MismatchError) Error() string {
-	return fmt.Sprintf("%s changed (%s -> %s), so the receipt is void and eshu-code-review names the review that follows", e.Field, shortHash(e.Before), shortHash(e.After))
+	return fmt.Sprintf("%s changed (%s -> %s), so the receipt is void and eshu-code-review names the review that follows", e.Field, ShortHash(e.Before), ShortHash(e.After))
 }
 
 // ReadReceipt decodes the receipt at path. A missing file is a
@@ -181,7 +181,9 @@ func hashBytes(raw []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func shortHash(value string) string {
+// ShortHash shortens a commit hash to 12 characters for a message and leaves a
+// shorter value alone.
+func ShortHash(value string) string {
 	if len(value) > 12 {
 		return value[:12]
 	}

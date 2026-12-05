@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package attestation
+package lanes
 
 import (
 	"context"
 	"fmt"
+
+	"github.com/eshu-hq/eshu/go/internal/review/attestation"
 )
 
 // Lane names, as logged and printed.
 const (
-	LaneTierS           = "tier-s"
-	LaneRow4a           = "row-4a"
-	LaneConflictFix     = "conflict-fix"
-	LaneRebaseIdentical = "rebase-identical"
+	TierS           = "tier-s"
+	Row4a           = "row-4a"
+	ConflictFix     = "conflict-fix"
+	RebaseIdentical = "rebase-identical"
 
 	// laneAnchor labels a failure that stops every lane at once.
 	laneAnchor = "mechanical-lanes"
@@ -23,15 +25,15 @@ const (
 // GitHub state or on running proof; see the package README.
 var laneUnenforced = []string{"open-findings", "claims", "checks", "pr-comment"}
 
-// Lanes is the production LaneChecker. It proves a receipt-less push belongs to
+// Checker is the production attestation.LaneChecker. It proves a receipt-less push belongs to
 // tier S, row 4a, a one-file conflict fix or an identical rebase, from git
 // objects alone. It holds no state.
-type Lanes struct{}
+type Checker struct{}
 
 // laneContext is what every lane measurement shares.
 type laneContext struct {
-	g      gitRepo
-	spec   LaneSpec
+	g      attestation.GitRepo
+	spec   Spec
 	anchor anchor
 	head   string
 }
@@ -44,19 +46,19 @@ type anchor struct {
 
 // CheckLanes measures the push against the anchor and returns the lane that
 // proves it, or why each lane failed.
-func (Lanes) CheckLanes(_ context.Context, req LaneRequest) LaneVerdict {
-	g := gitRepo{root: req.RepoRoot}
+func (Checker) CheckLanes(_ context.Context, req attestation.LaneRequest) attestation.LaneVerdict {
+	g := attestation.GitRepo{Root: req.RepoRoot}
 	a, err := resolveAnchor(g, req)
 	if err != nil {
-		return laneStop(LaneVerdict{}, err)
+		return laneStop(attestation.LaneVerdict{}, err)
 	}
-	verdict := LaneVerdict{AnchorHead: a.head, Unenforced: laneUnenforced}
-	spec, err := LoadLaneSpecAt(g, a.head)
+	verdict := attestation.LaneVerdict{AnchorHead: a.head, Unenforced: laneUnenforced}
+	spec, err := LoadSpecAt(g, a.head)
 	if err != nil {
 		return laneStop(verdict, err)
 	}
 	c := laneContext{g: g, spec: spec, anchor: a, head: req.Head}
-	forward, err := g.isAncestor(a.head, req.Head)
+	forward, err := g.IsAncestor(a.head, req.Head)
 	if err != nil {
 		return laneStop(verdict, fmt.Errorf("compare the anchor with HEAD: %w", err))
 	}
@@ -67,15 +69,15 @@ func (Lanes) CheckLanes(_ context.Context, req LaneRequest) LaneVerdict {
 }
 
 // laneStop is a refusal that applies to every lane.
-func laneStop(v LaneVerdict, err error) LaneVerdict {
-	v.Failures = []LaneFailure{{Lane: laneAnchor, Reason: err.Error()}}
+func laneStop(v attestation.LaneVerdict, err error) attestation.LaneVerdict {
+	v.Failures = []attestation.LaneFailure{{Lane: laneAnchor, Reason: err.Error()}}
 	return v
 }
 
 // resolveAnchor checks the receipt that every lane rests on (ruling 5.2): its
 // schema is valid, it binds this repository, worktree and branch, and the
 // claims, packet and verdict still hold the bytes it hashed.
-func resolveAnchor(g gitRepo, req LaneRequest) (anchor, error) {
+func resolveAnchor(g attestation.GitRepo, req attestation.LaneRequest) (anchor, error) {
 	stored := req.Stored
 	if stored == nil {
 		if req.StoredErr != nil {
@@ -83,11 +85,11 @@ func resolveAnchor(g gitRepo, req LaneRequest) (anchor, error) {
 		}
 		return anchor{}, fmt.Errorf("no anchor: no receipt was read")
 	}
-	repository, worktree, err := identityHashes(g)
+	repository, worktree, err := attestation.IdentityHashes(g)
 	if err != nil {
 		return anchor{}, fmt.Errorf("anchor identity: %w", err)
 	}
-	branch, err := g.branch()
+	branch, err := g.Branch()
 	if err != nil {
 		return anchor{}, fmt.Errorf("anchor branch: %w", err)
 	}
@@ -104,34 +106,34 @@ func resolveAnchor(g gitRepo, req LaneRequest) (anchor, error) {
 		{"review packet", req.Paths.Packet, stored.ReviewPacketSHA},
 		{"verdict", req.Paths.Verdict, stored.VerdictSHA256},
 	} {
-		got, err := HashFile(input.path)
+		got, err := attestation.HashFile(input.path)
 		if err != nil {
 			return anchor{}, fmt.Errorf("anchor %s: %w", input.name, err)
 		}
 		if got != input.want {
-			return anchor{}, fmt.Errorf("anchor %s changed since the receipt (%s -> %s), so the reviewed record it rests on is not intact", input.name, shortHash(input.want), shortHash(got))
+			return anchor{}, fmt.Errorf("anchor %s changed since the receipt (%s -> %s), so the reviewed record it rests on is not intact", input.name, attestation.ShortHash(input.want), attestation.ShortHash(got))
 		}
 	}
-	if _, err := g.text("rev-parse", "--verify", stored.HeadCommit+"^{commit}"); err != nil {
-		return anchor{}, fmt.Errorf("anchor head %s is not in this repository: %w", shortHash(stored.HeadCommit), err)
+	if _, err := g.Text("rev-parse", "--verify", stored.HeadCommit+"^{commit}"); err != nil {
+		return anchor{}, fmt.Errorf("anchor head %s is not in this repository: %w", attestation.ShortHash(stored.HeadCommit), err)
 	}
 	return anchor{head: stored.HeadCommit, mergeBase: stored.MergeBase}, nil
 }
 
 // forwardPush handles a branch that only grew: HEAD descends from the anchor.
 // Tier S is the only lane that applies.
-func (c laneContext) forwardPush(v LaneVerdict) LaneVerdict {
+func (c laneContext) forwardPush(v attestation.LaneVerdict) attestation.LaneVerdict {
 	result := c.tierS(c.anchor.head, c.head)
 	v.Counts = result.counts
 	if result.reason == "" {
-		v.Passed, v.Lane = true, LaneTierS
+		v.Passed, v.Lane = true, TierS
 		return v
 	}
-	v.Failures = []LaneFailure{
-		{Lane: LaneTierS, Reason: result.reason},
-		{Lane: LaneRow4a, Reason: "not applicable: HEAD descends from the anchor, so history was not rewritten"},
-		{Lane: LaneConflictFix, Reason: "not applicable: HEAD descends from the anchor, so history was not rewritten"},
-		{Lane: LaneRebaseIdentical, Reason: "not applicable: HEAD descends from the anchor, so history was not rewritten"},
+	v.Failures = []attestation.LaneFailure{
+		{Lane: TierS, Reason: result.reason},
+		{Lane: Row4a, Reason: "not applicable: HEAD descends from the anchor, so history was not rewritten"},
+		{Lane: ConflictFix, Reason: "not applicable: HEAD descends from the anchor, so history was not rewritten"},
+		{Lane: RebaseIdentical, Reason: "not applicable: HEAD descends from the anchor, so history was not rewritten"},
 	}
 	return v
 }

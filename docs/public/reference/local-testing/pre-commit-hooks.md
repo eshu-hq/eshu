@@ -96,10 +96,13 @@ the hooks never depend on the plugin's exact-toolchain build.
    push with a warning. If `ps` fails, the push is refused.
 2. **A human push** prints `review-attest: human push (no agent ancestor);
    receipt not required` and passes. No ref rules apply.
-3. **An agent push** may delete a branch other than `main` or `master`, or
-   push a tag. It may not push to or delete `main` or `master`, or touch any ref
-   outside `refs/heads/`. A branch push must send the checked-out commit to
-   `refs/heads/<current branch>`.
+3. **An agent push** may delete a branch other than `main` or `master`. It may
+   not push to or delete `main` or `master`, push, move or delete any tag, or
+   touch any ref outside `refs/heads/`. A tag push can start the publish
+   workflows, so a maintainer pushes release tags from their own terminal; a
+   human tag push passes. A branch push must send the checked-out commit to
+   `refs/heads/<current branch>`. Every ref of the push is checked before an
+   owner order is spent, so one refused ref spends no token.
 4. **The receipt.** `review-attest verify` runs with the default paths. A
    matching receipt passes (`lane=receipt`).
 5. **A receipt-less lane.** With a stale or missing receipt the hook still passes
@@ -112,7 +115,7 @@ the hooks never depend on the plugin's exact-toolchain build.
 
 | Lane | Passes when |
 |---|---|
-| `tier-s` | the branch only grew since the anchor, within 5 files, 60 changed lines and 20 net-new Markdown lines; every file is Markdown, shell, JSON, YAML, a test or a fixture; none is a gate, hook or agent-rule path or a path a gate definition names; no test line is deleted; no added line is a skip (`t.Skip`, `exit 0`, `|| true`, and similar) |
+| `tier-s` | the branch only grew since the anchor, within 5 files, 60 changed lines and 20 net-new Markdown lines; every file is Markdown, shell, JSON, YAML, a test or a fixture; none is a gate, hook or agent-rule path or a path a gate definition names; none is under `.github/`, `go/internal/review/`, `go/cmd/ci-gates/`, `go/internal/cigates/`, or is one of the hook scripts; no test line is deleted; no added line disables a test (`t.Skip`, `// +build`, `os.Exit(`, `TestMain(`, `testing.Short`, a bare `return` in a test file, `exit 0` or `return 0` in a test script, `\|\| true`, and similar) |
 | `rebase-identical` | history was rewritten and each anchor commit replays onto `origin/main` to exactly the tree the branch holds |
 | `row-4a` | a rebase with up to 2 conflicted tier S files and at most 10 choice lines |
 | `conflict-fix` | a rebase with one conflicted file of any type (not a gate or agent-rule path) and at most 10 choice lines |
@@ -137,6 +140,23 @@ The command refuses when it has an agent ancestor. Tokens live in
 symlink anywhere on that path is refused, and a harness nested under another
 harness cannot spend a prompt token.
 
+**When the Go hook cannot be built.** The adapter builds `ci-gates` from the
+checkout in two stages. Stage 1 is offline (`GOPROXY=off`, fixed in the script),
+so a cold toolchain or module cache fails in milliseconds instead of waiting on a
+network. If it builds, Go decides the push. If it fails, a shell ancestry walk
+(`scripts/lib/review-attest-fallback.sh`, reading the same basename list as Go,
+`go/internal/review/attestation/agent-executables.txt`) classifies the push:
+
+| Walk result | What happens |
+|---|---|
+| no agent ancestor | prints `review-attest: human push (no agent ancestor; hook binary unavailable: <stage 1 cause>); receipt not required`, appends a log line and passes; no network call |
+| an agent ancestor | stage 2 runs a normal networked build with your own Go settings and no timer; if it builds, Go decides, receipt rules included; if not, the push is refused with the build error |
+| a process table it cannot read (ps error, a loop, more than 64 levels) | refused and logged as class `unknown` |
+
+An agent push on a dead network can wait on Go's own dial timeout (about 30 s)
+in stage 2 before it is refused. `ESHU_REVIEW_ATTEST_FORCE_AGENT=1` can only
+force the agent class; no variable or flag picks the stage or the class.
+
 Every decision appends one JSON line to
 `<git-common-dir>/eshu-review/push-log.jsonl` (time, class, signal, branch, sha,
 remote name, ref, lane, result, reason, and for lane decisions the anchor head,
@@ -153,6 +173,12 @@ NOT_COVERED:
 - Owner orders on a harness with no prompt hook and no write guard depend on the
   terminal mint. If a harness runs the mint's `ps` walk and finds no agent
   ancestor (a detached pane), it cannot tell the owner from the agent.
+- Under pre-commit, the tag rule covers only a tag push on a commit the remote
+  lacks. pre-commit runs no hook for a tag on a commit the remote already has or
+  for any tag delete, so an agent tag push of that kind is not refused by this
+  hook. The main and master delete refusal has the same gap: it holds only for
+  the native git hook, because pre-commit skips deletes. CI stays the gate
+  nobody can skip.
 - pre-commit hands a pre-push hook only the first ref of a push that is not a
   delete and has commits the remote lacks. A push of several refs is checked for
   one ref under pre-commit. The Go command checks every line it is given.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package attestation
+package lanes
 
 import (
 	"context"
@@ -10,37 +10,40 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/review/attestation"
+	"github.com/eshu-hq/eshu/go/internal/review/attestation/testrepo"
 )
 
-// laneFixture is a repoFixture whose main carries the real lane spec, a gate
+// laneFixture is a testrepo.Repo whose main carries the real lane spec, a gate
 // file that names scripts/named.sh, and a test file with assertions.
 type laneFixture struct {
-	repoFixture
+	testrepo.Repo
 }
 
 func newLaneFixture(t *testing.T) laneFixture {
 	t.Helper()
-	spec, err := os.ReadFile(filepath.Join("..", "..", "..", "..", LaneSpecPath))
+	spec, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", SpecPath))
 	if err != nil {
 		t.Fatalf("read the real lane spec: %v", err)
 	}
 	base := map[string]string{
-		LaneSpecPath:                               string(spec),
-		"specs/ci-gates.d/gates.yaml":              "triggers:\n  - scripts/named.sh\n  - go/pkg/gated.go\n",
-		"scripts/named.sh":                         "echo named\n",
-		"scripts/plain.sh":                         "echo plain\n",
-		"go/pkg/pkg_test.go":                       "package pkg\n\nfunc TestA() {\n\tassert(1)\n\tassert(2)\n}\n",
-		"docs/old.md":                              lines("old", 10),
-		"docs/guide.md":                            "# Guide\n",
-		"go/pkg/pkg.go":                            "package pkg\n",
-		"AGENTS.md":                                "rules\n",
-		"go/pkg/testdata/golden.txt":               "one\ntwo\n",
+		SpecPath:                      string(spec),
+		"specs/ci-gates.d/gates.yaml": "triggers:\n  - scripts/named.sh\n  - go/pkg/gated.go\n",
+		"scripts/named.sh":            "echo named\n",
+		"scripts/plain.sh":            "echo plain\n",
+		"go/pkg/pkg_test.go":          "package pkg\n\nfunc TestA() {\n\tassert(1)\n\tassert(2)\n}\n",
+		"docs/old.md":                 lines("old", 10),
+		"docs/guide.md":               "# Guide\n",
+		"go/pkg/pkg.go":               "package pkg\n",
+		"AGENTS.md":                   "rules\n",
+		"go/pkg/testdata/golden.txt":  "one\ntwo\n",
 		"docs/public/reference/local-testing/x.md": "x\n",
 	}
 	for _, name := range conflictFiles {
 		base[name] = conflictBase(name)
 	}
-	return laneFixture{newRepoFixtureWith(t, base)}
+	return laneFixture{testrepo.NewWith(t, base)}
 }
 
 // conflictFiles are nine-line files a rebase scenario conflicts on. The gate
@@ -48,6 +51,9 @@ func newLaneFixture(t *testing.T) laneFixture {
 var conflictFiles = []string{
 	"docs/conf.md", "docs/conf2.md", "docs/conf3.md",
 	"go/pkg/conf.go", "go/pkg/conf2.go", "go/pkg/gated.go", "scripts/named.sh",
+	"go/internal/review/attestation/prepush.go", "go/cmd/ci-gates/review_attest.go",
+	"go/internal/cigates/registry.go", "scripts/dev/bootstrap-hooks.sh",
+	"scripts/dev/pre-push-review-attest.sh", "scripts/lib/review-attest-fallback.sh",
 }
 
 // conflictBase is the nine-line base content of a conflict file.
@@ -82,17 +88,17 @@ func lines(prefix string, n int) string {
 func (f laneFixture) commitFiles(t *testing.T, message string, files map[string]string) {
 	t.Helper()
 	for name, content := range files {
-		f.write(t, name, content)
+		f.Write(t, name, content)
 	}
-	f.git(t, "add", "-A")
-	f.git(t, "commit", "-q", "-m", message)
+	f.Git(t, "add", "-A")
+	f.Git(t, "commit", "-q", "-m", message)
 }
 
 // anchor writes the review inputs and captures the receipt at HEAD.
-func (f laneFixture) anchor(t *testing.T) Receipt {
+func (f laneFixture) anchor(t *testing.T) attestation.Receipt {
 	t.Helper()
-	f.seedInputs(t)
-	receipt, err := Capture(Options{RepoRoot: f.root})
+	f.SeedInputs(t)
+	receipt, err := attestation.Capture(attestation.Options{RepoRoot: f.Root})
 	if err != nil {
 		t.Fatalf("Capture: %v", err)
 	}
@@ -100,20 +106,20 @@ func (f laneFixture) anchor(t *testing.T) Receipt {
 }
 
 // request builds the LaneRequest PrePush would build after verify failed.
-func (f laneFixture) request(t *testing.T) LaneRequest {
+func (f laneFixture) request(t *testing.T) attestation.LaneRequest {
 	t.Helper()
-	paths, err := DefaultPaths(f.root)
+	paths, err := attestation.DefaultPaths(f.Root)
 	if err != nil {
 		t.Fatalf("DefaultPaths: %v", err)
 	}
-	req := LaneRequest{
-		RepoRoot: f.root,
+	req := attestation.LaneRequest{
+		RepoRoot: f.Root,
 		Branch:   "feat/example",
-		Head:     f.head(t),
+		Head:     f.Head(t),
 		Paths:    paths,
 		Failure:  errors.New("receipt did not verify"),
 	}
-	if stored, err := ReadReceipt(paths.Receipt); err != nil {
+	if stored, err := attestation.ReadReceipt(paths.Receipt); err != nil {
 		req.StoredErr = err
 	} else {
 		req.Stored = &stored
@@ -121,12 +127,12 @@ func (f laneFixture) request(t *testing.T) LaneRequest {
 	return req
 }
 
-func (f laneFixture) check(t *testing.T) LaneVerdict {
+func (f laneFixture) check(t *testing.T) attestation.LaneVerdict {
 	t.Helper()
-	return Lanes{}.CheckLanes(context.Background(), f.request(t))
+	return Checker{}.CheckLanes(context.Background(), f.request(t))
 }
 
-func (f laneFixture) wantPass(t *testing.T, lane string) LaneVerdict {
+func (f laneFixture) wantPass(t *testing.T, lane string) attestation.LaneVerdict {
 	t.Helper()
 	verdict := f.check(t)
 	if !verdict.Passed || verdict.Lane != lane {
@@ -136,7 +142,7 @@ func (f laneFixture) wantPass(t *testing.T, lane string) LaneVerdict {
 }
 
 // wantRefuse requires a refusal and that some failure reason holds text.
-func (f laneFixture) wantRefuse(t *testing.T, text string) LaneVerdict {
+func (f laneFixture) wantRefuse(t *testing.T, text string) attestation.LaneVerdict {
 	t.Helper()
 	verdict := f.check(t)
 	if verdict.Passed {
@@ -156,17 +162,17 @@ func (f laneFixture) wantRefuse(t *testing.T, text string) LaneVerdict {
 // feature branch.
 func (f laneFixture) advanceMain(t *testing.T, message string, files map[string]string) {
 	t.Helper()
-	f.git(t, "checkout", "-q", "main")
+	f.Git(t, "checkout", "-q", "main")
 	f.commitFiles(t, message, files)
-	f.git(t, "update-ref", "refs/remotes/origin/main", "main")
-	f.git(t, "checkout", "-q", "feat/example")
+	f.Git(t, "update-ref", "refs/remotes/origin/main", "main")
+	f.Git(t, "checkout", "-q", "feat/example")
 }
 
 // rebase runs git rebase onto origin/main and reports whether it stopped on a
 // conflict.
 func (f laneFixture) rebase(t *testing.T) (conflicted bool) {
 	t.Helper()
-	cmd := gitCommand(f.root, "rebase", "origin/main")
+	cmd := testrepo.Command(f.Root, "rebase", "origin/main")
 	return cmd.Run() != nil
 }
 
@@ -174,8 +180,8 @@ func (f laneFixture) rebase(t *testing.T) (conflicted bool) {
 func (f laneFixture) resolveRebase(t *testing.T, files map[string]string) {
 	t.Helper()
 	for name, content := range files {
-		f.write(t, name, content)
+		f.Write(t, name, content)
 	}
-	f.git(t, "add", "-A")
-	f.git(t, "-c", "core.editor=true", "rebase", "--continue")
+	f.Git(t, "add", "-A")
+	f.Git(t, "-c", "core.editor=true", "rebase", "--continue")
 }

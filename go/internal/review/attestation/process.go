@@ -83,12 +83,17 @@ func (SystemProcessTable) Lookup(pid int) (int, string, error) {
 	return parsePSLine(out)
 }
 
-// StartTime runs `LC_ALL=C ps -o lstart= -p <pid>`.
+// StartTime runs `LC_ALL=C TZ=UTC ps -o lstart= -p <pid>`.
 func (SystemProcessTable) StartTime(pid int) (string, error) {
 	out, err := runPS("-o", "lstart=", "-p", strconv.Itoa(pid))
 	if err != nil {
 		return "", err
 	}
+	return parseStartTime(out, pid)
+}
+
+// parseStartTime trims ps's lstart text and refuses an empty one.
+func parseStartTime(out string, pid int) (string, error) {
 	started := strings.TrimSpace(out)
 	if started == "" {
 		return "", fmt.Errorf("ps reported no start time for pid %d", pid)
@@ -111,6 +116,8 @@ func psExecutable() (string, error) {
 	return "", fmt.Errorf("no ps executable at %s", strings.Join(psCandidates, " or "))
 }
 
+// runPS runs ps with LC_ALL=C and TZ=UTC so the output and the lstart text do
+// not depend on the caller locale or time zone.
 func runPS(args ...string) (string, error) {
 	executable, err := psExecutable()
 	if err != nil {
@@ -119,7 +126,7 @@ func runPS(args ...string) (string, error) {
 	// #nosec G204 -- the executable is a fixed absolute ps path; the arguments
 	// are fixed flags plus a numeric pid.
 	cmd := exec.Command(executable, args...)
-	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "TZ=UTC")
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("ps %s: %w", strings.Join(args, " "), err)

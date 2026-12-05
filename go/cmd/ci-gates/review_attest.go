@@ -10,6 +10,8 @@ import (
 	"os"
 
 	"github.com/eshu-hq/eshu/go/internal/review/attestation"
+	"github.com/eshu-hq/eshu/go/internal/review/attestation/lanes"
+	"github.com/eshu-hq/eshu/go/internal/review/attestation/orders"
 )
 
 // runReviewAttest dispatches review-attest capture, verify, pre-push and
@@ -92,5 +94,5 @@ func runReviewAttestPrePush(args []string) error {
 		Stdin:     os.Stdin,
 		Stdout:    os.Stdout,
 		Stderr:    os.Stderr,
-	}, attestation.PrePushDeps{Lanes: attestation.Lanes{}, OwnerOrders: attestation.OwnerOrders{}})
+	}, attestation.PrePushDeps{Lanes: lanes.Checker{}, OwnerOrders: orders.Checker{}})
 }

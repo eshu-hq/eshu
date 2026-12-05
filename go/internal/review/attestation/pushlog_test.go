@@ -4,12 +4,17 @@
 package attestation
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestPushLogPathIsUnderTheGitCommonDirNotTheWorktreeGitDir(t *testing.T) {
@@ -78,5 +83,47 @@ func TestConcurrentAppendsNeverInterleave(t *testing.T) {
 	}
 	if len(got) != writers {
 		t.Fatalf("entries = %d, want %d", len(got), writers)
+	}
+}
+
+// TestShellFallbackLogLineDecodesAsALogEntry runs the shell fallback's log
+// writer (scripts/lib/review-attest-fallback.sh) and decodes its line with the
+// same type Go writes, refusing any field LogEntry does not have. A value with a
+// quote, a backslash, a newline and a tab proves the JSON escaping round-trips.
+func TestShellFallbackLogLineDecodesAsALogEntry(t *testing.T) {
+	t.Parallel()
+	lib, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "scripts", "lib", "review-attest-fallback.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nasty := "go build \"failed\"\\ in C:\\x\nsecond\tline"
+	script := `. "$1"; review_attest_log_line agent "shell-fallback:ancestor:claude" "feat/a" "` +
+		`0123456789abcdef0123456789abcdef01234567" origin "refs/heads/feat/a" "" refused "$2"`
+	var out, stderr bytes.Buffer
+	cmd := exec.Command("bash", "-c", script, "bash", lib, nasty)
+	cmd.Stdout, cmd.Stderr = &out, &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("run the log writer: %v\n%s", err, stderr.String())
+	}
+	line := out.String()
+	if strings.Count(line, "\n") != 1 || !strings.HasSuffix(line, "\n") {
+		t.Fatalf("want exactly one newline-terminated line, got %q", line)
+	}
+	dec := json.NewDecoder(strings.NewReader(line))
+	dec.DisallowUnknownFields()
+	var got LogEntry
+	if err := dec.Decode(&got); err != nil {
+		t.Fatalf("decode as LogEntry: %v\n%s", err, line)
+	}
+	if _, err := time.Parse(time.RFC3339, got.Time); err != nil {
+		t.Errorf("time %q is not RFC 3339: %v", got.Time, err)
+	}
+	want := LogEntry{
+		Time: got.Time, Class: "agent", Signal: "shell-fallback:ancestor:claude", Branch: "feat/a",
+		SHA: "0123456789abcdef0123456789abcdef01234567", Remote: "origin", Ref: "refs/heads/feat/a",
+		Result: "refused", Reason: nasty,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("decoded entry differs:\n got  %+v\n want %+v", got, want)
 	}
 }

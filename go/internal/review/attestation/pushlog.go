@@ -20,7 +20,6 @@ const (
 	ResultRefused  = "refused"
 	LaneReceipt    = "receipt"
 	LaneDelete     = "delete"
-	LaneTag        = "tag"
 	LaneHuman      = "human"
 	LaneNoRefs     = "no-refs"
 	LaneOwnerOrder = "owner-order"
@@ -52,7 +51,7 @@ type LogEntry struct {
 // LogPath returns <git-common-dir>/eshu-review/push-log.jsonl. The log lives in
 // the common dir so every worktree of a clone appends to one file.
 func LogPath(repoRoot string) (string, error) {
-	commonDir, err := gitRepo{root: repoRoot}.text("rev-parse", "--path-format=absolute", "--git-common-dir")
+	commonDir, err := GitRepo{Root: repoRoot}.Text("rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return "", err
 	}

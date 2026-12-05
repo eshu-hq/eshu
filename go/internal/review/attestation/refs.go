@@ -63,28 +63,32 @@ type refVerdict struct {
 
 // checkRefRules applies the agent ref rules in order. A verdict with done false
 // means the ref is a branch update bound to HEAD and needs a receipt.
-func checkRefRules(g gitRepo, ref RefUpdate) refVerdict {
+func checkRefRules(g GitRepo, ref RefUpdate) refVerdict {
 	switch {
 	case ref.RemoteRef == "refs/heads/main" || ref.RemoteRef == "refs/heads/master":
 		// Checked before the delete rule: an agent may not delete the trunk either.
 		return refVerdict{done: true, reason: fmt.Sprintf("an agent never pushes to or deletes %s; changes land through a pull request", ref.RemoteRef)}
+	case strings.HasPrefix(ref.RemoteRef, "refs/tags/"):
+		// Checked before the delete rule, like the trunk: a v* tag starts the
+		// image and binary publish workflows, and an sdk/go tag is permanent in
+		// the Go module proxy. An agent never creates, moves or deletes a tag; a
+		// maintainer pushes release tags from their own terminal.
+		return refVerdict{done: true, reason: fmt.Sprintf("an agent never pushes, moves or deletes tags (%s); a maintainer pushes release tags from their own terminal", ref.RemoteRef)}
 	case ref.IsDelete():
 		return refVerdict{done: true, pass: true, lane: LaneDelete, reason: "delete carries no content"}
-	case strings.HasPrefix(ref.RemoteRef, "refs/tags/"):
-		return refVerdict{done: true, pass: true, lane: LaneTag, reason: "tag push; release gates own tags"}
 	case !strings.HasPrefix(ref.RemoteRef, "refs/heads/"):
 		return refVerdict{done: true, reason: fmt.Sprintf("ref %q is in an unknown namespace; agent pushes may only update refs/heads/<branch>", ref.RemoteRef)}
 	}
-	branch, err := g.branch()
+	branch, err := g.Branch()
 	if err != nil {
 		return refVerdict{done: true, reason: fmt.Sprintf("cannot bind the push to a branch: %v", err)}
 	}
-	head, err := g.text("rev-parse", "--verify", "HEAD^{commit}")
+	head, err := g.Text("rev-parse", "--verify", "HEAD^{commit}")
 	if err != nil {
 		return refVerdict{done: true, reason: fmt.Sprintf("cannot resolve HEAD: %v", err)}
 	}
 	if !strings.EqualFold(ref.LocalSHA, head) {
-		return refVerdict{done: true, reason: fmt.Sprintf("pushed sha %s is not HEAD (%s); the receipt binds HEAD, so push the checked-out commit", shortHash(ref.LocalSHA), shortHash(head))}
+		return refVerdict{done: true, reason: fmt.Sprintf("pushed sha %s is not HEAD (%s); the receipt binds HEAD, so push the checked-out commit", ShortHash(ref.LocalSHA), ShortHash(head))}
 	}
 	if want := "refs/heads/" + branch; ref.RemoteRef != want {
 		return refVerdict{done: true, reason: fmt.Sprintf("remote ref %s is not %s; an agent push updates the branch it has checked out", ref.RemoteRef, want)}

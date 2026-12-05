@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package attestation
+package lanes
 
 import (
 	"bytes"
@@ -9,15 +9,16 @@ import (
 	"path"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/review/attestation"
 	"gopkg.in/yaml.v3"
 )
 
-// LaneSpecPath is the repository path of the lane data file. It is the one
+// SpecPath is the repository path of the lane data file. It is the one
 // source for every cap and path list the receipt-less lanes use.
-const LaneSpecPath = "specs/review-lanes.v1.yaml"
+const SpecPath = "specs/review-lanes.v1.yaml"
 
-// laneSpecSchema is the only schema version ParseLaneSpec accepts.
-const laneSpecSchema = "eshu.review-lanes.v1"
+// specSchema is the only schema version ParseSpec accepts.
+const specSchema = "eshu.review-lanes.v1"
 
 // PathMatcher selects paths. A path matches when any field matches.
 type PathMatcher struct {
@@ -131,8 +132,8 @@ type ConflictLanes struct {
 	ConflictFix ConflictCap `yaml:"conflict_fix"`
 }
 
-// LaneSpec is specs/review-lanes.v1.yaml.
-type LaneSpec struct {
+// Spec is specs/review-lanes.v1.yaml.
+type Spec struct {
 	Schema        string        `yaml:"schema"`
 	TierS         TierSSpec     `yaml:"tier_s"`
 	ExcludedPaths ExcludedPaths `yaml:"excluded_paths"`
@@ -141,24 +142,24 @@ type LaneSpec struct {
 	ConflictLanes ConflictLanes `yaml:"conflict_lanes"`
 }
 
-// ParseLaneSpec decodes and validates the lane spec. Unknown fields, a wrong
+// ParseSpec decodes and validates the lane spec. Unknown fields, a wrong
 // schema, a non-positive cap or an invalid pattern are errors.
-func ParseLaneSpec(raw []byte) (LaneSpec, error) {
+func ParseSpec(raw []byte) (Spec, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(raw))
 	decoder.KnownFields(true)
-	var spec LaneSpec
+	var spec Spec
 	if err := decoder.Decode(&spec); err != nil {
-		return LaneSpec{}, fmt.Errorf("decode %s: %w", LaneSpecPath, err)
+		return Spec{}, fmt.Errorf("decode %s: %w", SpecPath, err)
 	}
 	if err := spec.validate(); err != nil {
-		return LaneSpec{}, fmt.Errorf("invalid %s: %w", LaneSpecPath, err)
+		return Spec{}, fmt.Errorf("invalid %s: %w", SpecPath, err)
 	}
 	return spec, nil
 }
 
-func (s LaneSpec) validate() error {
-	if s.Schema != laneSpecSchema {
-		return fmt.Errorf("schema %q, want %q", s.Schema, laneSpecSchema)
+func (s Spec) validate() error {
+	if s.Schema != specSchema {
+		return fmt.Errorf("schema %q, want %q", s.Schema, specSchema)
 	}
 	for name, value := range map[string]int{
 		"tier_s.max_files":                             s.TierS.MaxFiles,
@@ -209,14 +210,14 @@ func (s LaneSpec) validate() error {
 	return nil
 }
 
-// LoadLaneSpecAt reads the spec from the commit's own tree. The hook never
+// LoadSpecAt reads the spec from the commit's own tree. The hook never
 // reads the worktree file: lanes run after a receipt failed to verify, which a
 // dirty worktree can cause, so a worktree edit would widen the caps the hook
 // reads. The commit the hook reads is the reviewed anchor.
-func LoadLaneSpecAt(g gitRepo, commit string) (LaneSpec, error) {
-	raw, err := g.output("show", commit+":"+LaneSpecPath)
+func LoadSpecAt(g attestation.GitRepo, commit string) (Spec, error) {
+	raw, err := g.Output("show", commit+":"+SpecPath)
 	if err != nil {
-		return LaneSpec{}, fmt.Errorf("the anchor %s has no %s, so no receipt-less lane applies until a review is captured on a commit that carries it: %w", shortHash(commit), LaneSpecPath, err)
+		return Spec{}, fmt.Errorf("the anchor %s has no %s, so no receipt-less lane applies until a review is captured on a commit that carries it: %w", attestation.ShortHash(commit), SpecPath, err)
 	}
-	return ParseLaneSpec(raw)
+	return ParseSpec(raw)
 }

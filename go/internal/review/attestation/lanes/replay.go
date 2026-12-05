@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package attestation
+package lanes
 
 import (
 	"bytes"
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/review/attestation"
 )
 
 // mainRef is the ref a rebase replays onto.
-const mainRef = defaultBaseRef
+const mainRef = attestation.DefaultBaseRef
 
 // replayResult is what replaying the anchor's commits onto main measured.
 type replayResult struct {
@@ -41,23 +43,23 @@ func (r replayResult) totalChoices() int {
 }
 
 // rewrittenPush handles a branch whose history was rewritten (ruling 5.3).
-func (c laneContext) rewrittenPush(v LaneVerdict) LaneVerdict {
+func (c laneContext) rewrittenPush(v attestation.LaneVerdict) attestation.LaneVerdict {
 	res, err := c.replay()
 	v.Counts = map[string]int{"replayed_commits": res.replayed, "conflicted_files": len(res.choices), "choice_lines": res.totalChoices(), "added_commits": res.added}
 	if err != nil {
 		reason := err.Error()
-		v.Failures = []LaneFailure{
-			{Lane: LaneTierS, Reason: "not applicable: history was rewritten, so the anchor is not an ancestor of HEAD"},
-			{Lane: LaneRebaseIdentical, Reason: reason},
-			{Lane: LaneRow4a, Reason: reason},
-			{Lane: LaneConflictFix, Reason: reason},
+		v.Failures = []attestation.LaneFailure{
+			{Lane: TierS, Reason: "not applicable: history was rewritten, so the anchor is not an ancestor of HEAD"},
+			{Lane: RebaseIdentical, Reason: reason},
+			{Lane: Row4a, Reason: reason},
+			{Lane: ConflictFix, Reason: reason},
 		}
 		return v
 	}
-	outcomes := []LaneFailure{
-		{Lane: LaneRebaseIdentical, Reason: c.identicalReason(res)},
-		{Lane: LaneRow4a, Reason: c.row4aReason(res)},
-		{Lane: LaneConflictFix, Reason: c.conflictFixReason(res)},
+	outcomes := []attestation.LaneFailure{
+		{Lane: RebaseIdentical, Reason: c.identicalReason(res)},
+		{Lane: Row4a, Reason: c.row4aReason(res)},
+		{Lane: ConflictFix, Reason: c.conflictFixReason(res)},
 	}
 	for i, outcome := range outcomes {
 		if outcome.Reason != "" {
@@ -76,7 +78,7 @@ func (c laneContext) rewrittenPush(v LaneVerdict) LaneVerdict {
 		v.Passed, v.Lane = true, outcome.Lane
 		return v
 	}
-	v.Failures = append([]LaneFailure{{Lane: LaneTierS, Reason: "not applicable: history was rewritten, so the anchor is not an ancestor of HEAD"}}, outcomes...)
+	v.Failures = append([]attestation.LaneFailure{{Lane: TierS, Reason: "not applicable: history was rewritten, so the anchor is not an ancestor of HEAD"}}, outcomes...)
 	return v
 }
 
@@ -132,7 +134,7 @@ func (c laneContext) conflictFixReason(res replayResult) string {
 // git merge-tree and compares the result with the commit the branch now holds.
 func (c laneContext) replay() (replayResult, error) {
 	res := replayResult{choices: map[string]int{}}
-	mainBase, err := c.g.text("merge-base", mainRef, c.head)
+	mainBase, err := c.g.Text("merge-base", mainRef, c.head)
 	if err != nil {
 		return res, fmt.Errorf("cannot find the merge base of %s and HEAD: %w", mainRef, err)
 	}
@@ -166,14 +168,14 @@ func (c laneContext) replay() (replayResult, error) {
 // commitList returns the first-parent commits of base..tip, oldest first, and
 // refuses a range that holds a merge commit.
 func (c laneContext) commitList(base, tip, label string) ([]string, error) {
-	merges, err := c.g.text("rev-list", "--min-parents=2", base+".."+tip)
+	merges, err := c.g.Text("rev-list", "--min-parents=2", base+".."+tip)
 	if err != nil {
 		return nil, fmt.Errorf("list merge commits of the %s range: %w", label, err)
 	}
 	if merges != "" {
-		return nil, fmt.Errorf("merge commit %s in the %s range; only a linear history can be replayed", shortHash(strings.Fields(merges)[0]), label)
+		return nil, fmt.Errorf("merge commit %s in the %s range; only a linear history can be replayed", attestation.ShortHash(strings.Fields(merges)[0]), label)
 	}
-	out, err := c.g.text("rev-list", "--first-parent", "--reverse", base+".."+tip)
+	out, err := c.g.Text("rev-list", "--first-parent", "--reverse", base+".."+tip)
 	if err != nil {
 		return nil, fmt.Errorf("list commits of the %s range: %w", label, err)
 	}
@@ -191,15 +193,15 @@ func (c laneContext) sameMessage(oldCommit, newCommit string) error {
 		return err
 	}
 	if !bytes.Equal(oldMessage, newMessage) {
-		return fmt.Errorf("the message of %s differs from the anchor's commit %s; a reworded commit is not a replay", shortHash(newCommit), shortHash(oldCommit))
+		return fmt.Errorf("the message of %s differs from the anchor's commit %s; a reworded commit is not a replay", attestation.ShortHash(newCommit), attestation.ShortHash(oldCommit))
 	}
 	return nil
 }
 
 func (c laneContext) message(commit string) ([]byte, error) {
-	raw, err := c.g.output("cat-file", "commit", commit)
+	raw, err := c.g.Output("cat-file", "commit", commit)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read commit %s: %w", attestation.ShortHash(commit), err)
 	}
 	_, message, found := bytes.Cut(raw, []byte("\n\n"))
 	if !found {
@@ -212,26 +214,26 @@ func (c laneContext) message(commit string) ([]byte, error) {
 // newCommit. A clean replay must give newCommit's tree. A conflicted replay
 // must differ from newCommit only inside the conflict regions.
 func (c laneContext) replayOne(res *replayResult, prev, oldCommit, newCommit string) error {
-	base, err := c.g.text("rev-parse", oldCommit+"^")
+	base, err := c.g.Text("rev-parse", oldCommit+"^")
 	if err != nil {
-		return fmt.Errorf("commit %s has no parent to replay from: %w", shortHash(oldCommit), err)
+		return fmt.Errorf("commit %s has no parent to replay from: %w", attestation.ShortHash(oldCommit), err)
 	}
-	out, code, err := c.g.exitStatus("-c", "merge.conflictStyle=merge", "merge-tree", "--write-tree", "--name-only", "-z", "--merge-base="+base, prev, oldCommit)
+	out, code, err := c.g.ExitStatus("-c", "merge.conflictStyle=merge", "merge-tree", "--write-tree", "--name-only", "-z", "--merge-base="+base, prev, oldCommit)
 	if err != nil {
-		return err
+		return fmt.Errorf("git merge-tree of %s: %w", attestation.ShortHash(oldCommit), err)
 	}
 	fields := strings.Split(string(out), "\x00")
 	if code != 0 && code != 1 || len(fields) == 0 || fields[0] == "" {
-		return fmt.Errorf("git merge-tree of %s exited %d; the replay cannot be proven", shortHash(oldCommit), code)
+		return fmt.Errorf("git merge-tree of %s exited %d; the replay cannot be proven", attestation.ShortHash(oldCommit), code)
 	}
 	replayTree := fields[0]
-	wantTree, err := c.g.text("rev-parse", newCommit+"^{tree}")
+	wantTree, err := c.g.Text("rev-parse", newCommit+"^{tree}")
 	if err != nil {
-		return err
+		return fmt.Errorf("read the tree of %s: %w", attestation.ShortHash(newCommit), err)
 	}
 	if code == 0 {
 		if replayTree != wantTree {
-			return fmt.Errorf("commit %s differs from its replay of %s (tree %s, replay %s); a rebase may not add, drop or reorder content", shortHash(newCommit), shortHash(oldCommit), shortHash(wantTree), shortHash(replayTree))
+			return fmt.Errorf("commit %s differs from its replay of %s (tree %s, replay %s); a rebase may not add, drop or reorder content", attestation.ShortHash(newCommit), attestation.ShortHash(oldCommit), attestation.ShortHash(wantTree), attestation.ShortHash(replayTree))
 		}
 		return nil
 	}
@@ -242,13 +244,13 @@ func (c laneContext) replayOne(res *replayResult, prev, oldCommit, newCommit str
 		}
 		conflicted[name] = true
 	}
-	diffs, err := c.g.output("diff-tree", "-r", "--name-only", "-z", "--no-renames", replayTree, wantTree)
+	diffs, err := c.g.Output("diff-tree", "-r", "--name-only", "-z", "--no-renames", replayTree, wantTree)
 	if err != nil {
-		return err
+		return fmt.Errorf("compare the replay of %s with %s: %w", attestation.ShortHash(oldCommit), attestation.ShortHash(newCommit), err)
 	}
 	for _, name := range strings.Split(string(diffs), "\x00") {
 		if name != "" && !conflicted[name] {
-			return fmt.Errorf("%s differs from its replay of %s outside the conflict set", name, shortHash(oldCommit))
+			return fmt.Errorf("%s differs from its replay of %s outside the conflict set", name, attestation.ShortHash(oldCommit))
 		}
 	}
 	for name := range conflicted {
@@ -264,11 +266,11 @@ func (c laneContext) replayOne(res *replayResult, prev, oldCommit, newCommit str
 // resolutionChoices measures how the resolved file in newCommit differs from
 // the conflicted file in the replay tree.
 func (c laneContext) resolutionChoices(replayTree, newCommit, name string) (int, error) {
-	conflicted, err := c.g.output("cat-file", "blob", replayTree+":"+name)
+	conflicted, err := c.g.Output("cat-file", "blob", replayTree+":"+name)
 	if err != nil {
 		return 0, fmt.Errorf("cannot read the conflicted file: %w", err)
 	}
-	resolved, err := c.g.output("cat-file", "blob", newCommit+":"+name)
+	resolved, err := c.g.Output("cat-file", "blob", newCommit+":"+name)
 	if err != nil {
 		return 0, fmt.Errorf("cannot read the resolved file: %w", err)
 	}

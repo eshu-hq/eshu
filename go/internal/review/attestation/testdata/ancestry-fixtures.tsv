@@ -1,0 +1,338 @@
+# Shared ancestry fixtures. The Go test (ancestry_fixture_test.go) runs them
+# through Classify with a fake ProcessTable; scripts/test-review-attest-fallback.sh
+# runs them through the shell walk with a fake ps. Both must agree on every row.
+#
+# Rows are TAB separated:  case NAME | expect human|agent:NAME|error | start PID |
+#   force 1 (optional) | ps PID LOOKUP LSTART (LOOKUP is the text of
+#   `ps -o ppid=,comm=`, LSTART the text of `ps -o lstart=`; either may be @fail
+#   for a ps that exits non-zero, or empty) | end
+case	human shell chain to launchd
+expect	human
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 -zsh	Tue Jan  2 00:00:00 2026
+ps	102	1 /usr/bin/tmux: server	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	listed basename claude
+expect	agent:claude
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /opt/tools/claude	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	listed basename codex
+expect	agent:codex
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /opt/tools/codex	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	listed basename muse
+expect	agent:muse
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /opt/tools/muse	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	listed basename opencode
+expect	agent:opencode
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /opt/tools/opencode	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	listed basename gemini
+expect	agent:gemini
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /opt/tools/gemini	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	listed basename agy
+expect	agent:agy
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /opt/tools/agy	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	listed basename cursor-agent
+expect	agent:cursor-agent
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /opt/tools/cursor-agent	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	path with spaces
+expect	agent:claude
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /Applications/Claude Code.app/Contents/MacOS/claude	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	desktop app Claude is not claude
+expect	human
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /Applications/Claude.app/Contents/MacOS/Claude	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	name that merely contains an agent name
+expect	human
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /opt/tools/claude-helper	Tue Jan  2 00:00:00 2026
+ps	102	103 /opt/tools/xcodex	Tue Jan  2 00:00:00 2026
+ps	103	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	nearest agent wins
+expect	agent:claude
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /opt/a/claude	Tue Jan  2 00:00:00 2026
+ps	102	103 /opt/b/codex	Tue Jan  2 00:00:00 2026
+ps	103	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	chain ending at ppid 0 without pid 1
+expect	human
+start	100
+ps	100	90 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	90	0 -zsh	Tue Jan  2 00:00:00 2026
+end
+case	start process is itself an agent
+expect	agent:claude
+start	100
+ps	100	0 /opt/x/claude	Tue Jan  2 00:00:00 2026
+end
+case	trailing slash in the executable
+expect	agent:claude
+start	100
+ps	100	90 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	90	0 /opt/x/claude/	Tue Jan  2 00:00:00 2026
+end
+case	pid 1 stops the walk even with a parent pid
+expect	human
+start	100
+ps	100	1 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	1	5 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	loop
+expect	error
+start	100
+ps	100	90 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	90	100 -zsh	Tue Jan  2 00:00:00 2026
+end
+case	loop hides an agent
+expect	error
+start	100
+ps	100	90 /opt/x/claude	Tue Jan  2 00:00:00 2026
+ps	90	80 -zsh	Tue Jan  2 00:00:00 2026
+ps	80	90 -zsh	Tue Jan  2 00:00:00 2026
+end
+case	64 levels ending at ppid 0
+expect	human
+start	2000
+ps	2000	2001 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2001	2002 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2002	2003 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2003	2004 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2004	2005 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2005	2006 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2006	2007 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2007	2008 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2008	2009 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2009	2010 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2010	2011 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2011	2012 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2012	2013 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2013	2014 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2014	2015 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2015	2016 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2016	2017 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2017	2018 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2018	2019 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2019	2020 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2020	2021 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2021	2022 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2022	2023 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2023	2024 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2024	2025 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2025	2026 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2026	2027 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2027	2028 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2028	2029 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2029	2030 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2030	2031 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2031	2032 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2032	2033 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2033	2034 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2034	2035 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2035	2036 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2036	2037 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2037	2038 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2038	2039 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2039	2040 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2040	2041 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2041	2042 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2042	2043 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2043	2044 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2044	2045 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2045	2046 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2046	2047 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2047	2048 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2048	2049 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2049	2050 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2050	2051 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2051	2052 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2052	2053 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2053	2054 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2054	2055 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2055	2056 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2056	2057 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2057	2058 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2058	2059 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2059	2060 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2060	2061 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2061	2062 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2062	2063 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	2063	0 /bin/sh	Tue Jan  2 00:00:00 2026
+end
+case	65 levels is too deep
+expect	error
+start	3000
+ps	3000	3001 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3001	3002 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3002	3003 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3003	3004 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3004	3005 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3005	3006 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3006	3007 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3007	3008 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3008	3009 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3009	3010 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3010	3011 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3011	3012 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3012	3013 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3013	3014 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3014	3015 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3015	3016 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3016	3017 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3017	3018 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3018	3019 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3019	3020 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3020	3021 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3021	3022 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3022	3023 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3023	3024 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3024	3025 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3025	3026 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3026	3027 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3027	3028 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3028	3029 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3029	3030 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3030	3031 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3031	3032 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3032	3033 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3033	3034 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3034	3035 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3035	3036 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3036	3037 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3037	3038 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3038	3039 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3039	3040 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3040	3041 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3041	3042 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3042	3043 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3043	3044 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3044	3045 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3045	3046 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3046	3047 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3047	3048 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3048	3049 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3049	3050 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3050	3051 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3051	3052 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3052	3053 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3053	3054 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3054	3055 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3055	3056 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3056	3057 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3057	3058 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3058	3059 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3059	3060 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3060	3061 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3061	3062 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3062	3063 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3063	3064 /bin/sh	Tue Jan  2 00:00:00 2026
+ps	3064	0 /bin/sh	Tue Jan  2 00:00:00 2026
+end
+case	ps exits non-zero for the start pid
+expect	error
+start	100
+ps	100	@fail	Tue Jan  2 00:00:00 2026
+end
+case	ps exits non-zero for a parent
+expect	error
+start	100
+ps	100	90 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	90	@fail	Tue Jan  2 00:00:00 2026
+end
+case	an agent above a failing lookup
+expect	error
+start	100
+ps	100	90 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	90	80 /opt/x/claude	Tue Jan  2 00:00:00 2026
+ps	80	@fail	Tue Jan  2 00:00:00 2026
+end
+case	empty ps output
+expect	error
+start	100
+ps	100		Tue Jan  2 00:00:00 2026
+end
+case	output without a ppid
+expect	error
+start	100
+ps	100	/bin/bash	Tue Jan  2 00:00:00 2026
+end
+case	ppid is not a number
+expect	error
+start	100
+ps	100	abc /bin/bash	Tue Jan  2 00:00:00 2026
+end
+case	ppid with no executable
+expect	error
+start	100
+ps	100	90	Tue Jan  2 00:00:00 2026
+end
+case	start time lookup fails
+expect	error
+start	100
+ps	100	0 /bin/bash	@fail
+end
+case	empty start time
+expect	error
+start	100
+ps	100	0 /bin/bash	
+end
+case	pid is missing from the table
+expect	error
+start	100
+ps	100	90 /bin/bash	Tue Jan  2 00:00:00 2026
+end
+case	forced agent needs no process table
+expect	agent:forced-agent
+start	100
+force	1
+ps	100	@fail	Tue Jan  2 00:00:00 2026
+end

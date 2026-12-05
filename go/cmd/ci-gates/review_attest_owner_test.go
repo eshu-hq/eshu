@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/review/attestation"
+	"github.com/eshu-hq/eshu/go/internal/review/attestation/orders"
 )
 
 // ownerTable is an in-memory process table; comms maps pid to the executable.
@@ -43,7 +43,7 @@ func TestReviewAttestOwnerOrderRefusesAnAgentAncestor(t *testing.T) {
 	table := ownerTable{ppid: map[int]int{os.Getpid(): 30, 30: 1}, comms: map[int]string{os.Getpid(): "/x/ci-gates", 30: "/opt/claude", 1: "launchd"}}
 	var out bytes.Buffer
 	err := runReviewAttestOwnerOrder([]string{"--repo-root", fixture.repo, "--branch", "feature", "--note", "push it"}, &out, table)
-	if !errors.Is(err, attestation.ErrMintByAgent) {
+	if !errors.Is(err, orders.ErrMintByAgent) {
 		t.Fatalf("err = %v, want ErrMintByAgent", err)
 	}
 	if out.Len() != 0 {

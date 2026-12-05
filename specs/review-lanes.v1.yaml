@@ -36,12 +36,15 @@ tier_s:
     basename_globs: ["*.md", "*.sh", "*.json", "*.yaml", "*.yml", "*_test.go"]
     path_segments: ["testdata", "fixtures"]
 
-# Paths no receipt-less lane may touch: gate, hook and agent-rule files. A path
-# that is merely NAMED in a gate definition counts too (see gate_roots).
+# Paths no receipt-less lane may touch: gate, hook and agent-rule files, the
+# hook's own source (the next push builds its binary from it) and everything
+# under .github/ (composite actions are reached through `uses: ./.github/...`,
+# which a literal path search does not find). A path that is merely NAMED in a
+# gate definition counts too (see gate_roots).
 excluded_paths:
   prefixes:
     - "specs/ci-gates.d/"
-    - ".github/workflows/"
+    - ".github/"
     - ".claude/"
     - ".muse/"
     - ".codex/"
@@ -51,8 +54,14 @@ excluded_paths:
     - "scripts/dev/pre-"
     - "scripts/lib/"
     - "docs/public/reference/local-testing/"
+    - "go/internal/review/"
+    - "go/cmd/ci-gates/"
+    - "go/internal/cigates/"
   exact:
     - ".pre-commit-config.yaml"
+    - "scripts/dev/bootstrap-hooks.sh"
+    - "scripts/dev/pre-push-review-attest.sh"
+    - "scripts/lib/review-attest-fallback.sh"
     - "docs/public/reference/local-testing.md"
     - "specs/review-lanes.v1.yaml"
   basenames:
@@ -89,7 +98,13 @@ skip_patterns:
     - {text: "exit 0", match: contains}
     - {text: "-run", match: contains}
     - {text: "-skip", match: contains}
-    - {text: "return", match: whole_line, only_basename_globs: ["*_test.go"]}
+    - {text: "// +build", match: contains}
+    - {text: "os.Exit(", match: contains}
+    - {text: "TestMain(", match: contains}
+    - {text: "testing.Short", match: contains}
+    - {text: "return", match: contains, only_basename_globs: ["*_test.go"]}
+    - {text: "return 0", match: contains, only_basename_globs: ["test-*.sh"]}
+    - {text: "exit", match: contains, only_basename_globs: ["test-*.sh"]}
 
 # Conflict lanes for a rebase. The replay measures the resolution of each
 # conflict region: a resolution line that is on neither side counts one, and a

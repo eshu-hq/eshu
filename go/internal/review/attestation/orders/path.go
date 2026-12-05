@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package attestation
+package orders
 
 import (
 	"errors"
@@ -13,8 +13,11 @@ import (
 
 // ensureRealDir requires path to be a real directory, not a symlink to one. A
 // missing directory is created (mode 0700) only when create is set; otherwise
-// the error wraps fs.ErrNotExist. Each component is checked with Lstat, so a
-// link anywhere on the token path is refused instead of followed.
+// the error wraps fs.ErrNotExist. Only the path it is given is checked, with
+// Lstat; checkedOrderDir calls it for eshu-review, owner-orders and used in turn,
+// so a link at any of those levels is refused instead of followed. Components
+// above the git common dir are not checked: they are the repository's own
+// location, which the caller already trusts.
 func ensureRealDir(path string, create bool) error {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) && create {
@@ -39,7 +42,7 @@ func ensureRealDir(path string, create bool) error {
 // checkedOrderDir returns the owner-order directory after confirming that
 // <git-common-dir>/eshu-review and owner-orders are real directories.
 func checkedOrderDir(repoRoot string, create bool) (string, error) {
-	dir, err := OwnerOrderDir(repoRoot)
+	dir, err := Dir(repoRoot)
 	if err != nil {
 		return "", err
 	}

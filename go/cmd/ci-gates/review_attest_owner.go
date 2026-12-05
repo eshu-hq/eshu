@@ -9,6 +9,7 @@ import (
 	"io"
 
 	"github.com/eshu-hq/eshu/go/internal/review/attestation"
+	"github.com/eshu-hq/eshu/go/internal/review/attestation/orders"
 )
 
 // runReviewAttestOwnerOrder is the terminal mint for an owner push order: the
@@ -31,7 +32,7 @@ func runReviewAttestOwnerOrder(args []string, stdout io.Writer, table attestatio
 	if err != nil {
 		return fmt.Errorf("resolve repo root: %w", err)
 	}
-	token, err := attestation.MintTerminalOrder(attestation.MintOptions{
+	token, err := orders.MintTerminal(orders.MintOptions{
 		RepoRoot: root, Branch: *branch, Note: *note, Table: table,
 	})
 	if err != nil {

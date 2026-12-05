@@ -144,7 +144,8 @@ and voids the receipt. Omitted flags resolve to
 `<git-dir>/eshu-review/<branch>/`, and an omitted `--base` stores the
 merge-base sha of `origin/main`. `pre-push` is the hook entry: it refuses an
 agent push with no matching receipt, proven lane or owner order (rules in
-`internal/review/attestation`; lane data in `specs/review-lanes.v1.yaml`).
+`internal/review/attestation`, with the lane and owner-order checkers from its
+`lanes` and `orders` subpackages wired in `review_attest.go`; lane data in `specs/review-lanes.v1.yaml`).
 `owner-order` is the owner's terminal mint for one push; it refuses an agent
 ancestor.
 

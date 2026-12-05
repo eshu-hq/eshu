@@ -117,7 +117,7 @@ go -C go run ./cmd/ci-gates review-attest verify
   without a new review when the hook can replay each reviewed commit onto
   `origin/main` and prove the result (identical, or a small conflict fix inside
   `specs/review-lanes.v1.yaml`'s caps). An owner order covers one push when it
-  cannot. See [pre-commit hooks](pre-commit-hooks.md#review-receipt-on-agent-pushes).
+  cannot. An agent never pushes tags; a maintainer does. See [pre-commit hooks](pre-commit-hooks.md#review-receipt-on-agent-pushes).
 
 The merge the floor vetted is recorded in the pre-push summary line,
 `merge tree: <tree> (HEAD <sha> + origin/main <sha>)`: the floor tested the

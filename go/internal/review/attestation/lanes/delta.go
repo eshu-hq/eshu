@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package attestation
+package lanes
 
 import (
 	"bytes"
@@ -86,12 +86,12 @@ func (c laneContext) tierS(from, to string) tierSResult {
 
 // excludedReason says why path may not be touched by a lane, or "".
 func (c laneContext) excludedReason(p string) string {
-	if p == LaneSpecPath || c.spec.ExcludedPaths.Matcher.matches(p) {
+	if p == SpecPath || c.spec.ExcludedPaths.Matcher.matches(p) {
 		return fmt.Sprintf("excluded path: %s is a gate, hook or agent-rule file", p)
 	}
 	args := []string{"grep", "-l", "-F", "-e", p, c.head, "--"}
 	args = append(args, c.spec.ExcludedPaths.GateRoots...)
-	out, code, err := c.g.exitStatus(args...)
+	out, code, err := c.g.ExitStatus(args...)
 	switch {
 	case err != nil:
 		return fmt.Sprintf("excluded path: cannot search the gate definitions for %s: %v", p, err)
@@ -106,9 +106,9 @@ func (c laneContext) excludedReason(p string) string {
 
 // numstat reads `git diff --numstat -z --no-renames`.
 func (c laneContext) numstat(from, to string) ([]fileDelta, error) {
-	raw, err := c.g.output("diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", from, to)
+	raw, err := c.g.Output("diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", from, to)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("git diff --numstat %s..%s: %w", shortRef(from), shortRef(to), err)
 	}
 	var deltas []fileDelta
 	for _, record := range strings.Split(string(raw), "\x00") {
@@ -138,7 +138,7 @@ func (c laneContext) numstat(from, to string) ([]fileDelta, error) {
 // specialModes fails a delta that adds, removes or changes a symlink or a
 // submodule: neither is a reviewable text change.
 func (c laneContext) specialModes(from, to string) string {
-	raw, err := c.g.output("diff", "--raw", "-z", "--no-renames", "--no-abbrev", "--no-ext-diff", from, to)
+	raw, err := c.g.Output("diff", "--raw", "-z", "--no-renames", "--no-abbrev", "--no-ext-diff", from, to)
 	if err != nil {
 		return fmt.Sprintf("file class: cannot read modes: %v", err)
 	}
@@ -161,7 +161,7 @@ func (c laneContext) skipReason(from, to, p string) string {
 			return ""
 		}
 	}
-	raw, err := c.g.output("diff", "-U0", "--no-color", "--no-renames", "--no-ext-diff", from, to, "--", p)
+	raw, err := c.g.Output("diff", "-U0", "--no-color", "--no-renames", "--no-ext-diff", from, to, "--", p)
 	if err != nil {
 		return fmt.Sprintf("assertion edit: cannot read the added lines of %s: %v", p, err)
 	}
@@ -199,4 +199,13 @@ func skipApplies(pattern SkipPattern, base string) bool {
 		}
 	}
 	return false
+}
+
+// shortRef shortens a full commit hash for an error message and leaves a ref
+// name alone.
+func shortRef(ref string) string {
+	if len(ref) == 40 {
+		return ref[:10]
+	}
+	return ref
 }

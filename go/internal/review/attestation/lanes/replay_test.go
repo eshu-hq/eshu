@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package attestation
+package lanes
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 )
 
@@ -138,6 +141,18 @@ func TestConflictFixRedCases(t *testing.T) {
 		f.resolveRebase(t, keepBoth(0, "go/pkg/gated.go"))
 		f.wantRefuse(t, "names go/pkg/gated.go")
 	})
+	for _, name := range []string{
+		"go/internal/review/attestation/prepush.go", "go/cmd/ci-gates/review_attest.go",
+		"go/internal/cigates/registry.go", "scripts/dev/bootstrap-hooks.sh",
+		"scripts/dev/pre-push-review-attest.sh", "scripts/lib/review-attest-fallback.sh",
+	} {
+		t.Run("hook source "+name, func(t *testing.T) {
+			t.Parallel()
+			f := conflictScenario(t, name)
+			f.resolveRebase(t, keepBoth(0, name))
+			f.wantRefuse(t, "excluded path")
+		})
+	}
 	t.Run("an agent-rule file", func(t *testing.T) {
 		t.Parallel()
 		f := newLaneFixture(t)
@@ -175,7 +190,7 @@ func TestRebaseLaneRedWhenACommitMessageWasReworded(t *testing.T) {
 	f.anchor(t)
 	f.advanceMain(t, "main change", map[string]string{"docs/guide.md": "# Guide\nmore\n"})
 	f.rebase(t)
-	f.git(t, "commit", "-q", "--amend", "-m", "feature, reworded")
+	f.Git(t, "commit", "-q", "--amend", "-m", "feature, reworded")
 	f.wantRefuse(t, "message")
 }
 
@@ -186,8 +201,8 @@ func TestRebaseLaneRedWhenCommitsWereSquashed(t *testing.T) {
 	f.anchor(t)
 	f.advanceMain(t, "main change", map[string]string{"docs/guide.md": "# Guide\nmore\n"})
 	f.rebase(t)
-	f.git(t, "reset", "-q", "--soft", "HEAD~2")
-	f.git(t, "commit", "-q", "-m", "squashed")
+	f.Git(t, "reset", "-q", "--soft", "HEAD~2")
+	f.Git(t, "commit", "-q", "-m", "squashed")
 	f.wantRefuse(t, "commits")
 }
 
@@ -199,21 +214,21 @@ func TestRebaseLaneRedWithAMergeCommit(t *testing.T) {
 		f.anchor(t)
 		f.advanceMain(t, "main change", map[string]string{"docs/guide.md": "# Guide\nmore\n"})
 		f.rebase(t)
-		f.git(t, "checkout", "-q", "-b", "side")
+		f.Git(t, "checkout", "-q", "-b", "side")
 		f.commitFiles(t, "side", map[string]string{"docs/side.md": "s\n"})
-		f.git(t, "checkout", "-q", "feat/example")
+		f.Git(t, "checkout", "-q", "feat/example")
 		f.commitFiles(t, "mine", map[string]string{"docs/mine.md": "m\n"})
-		f.git(t, "merge", "-q", "--no-ff", "-m", "merge side", "side")
+		f.Git(t, "merge", "-q", "--no-ff", "-m", "merge side", "side")
 		f.wantRefuse(t, "merge commit")
 	})
 	t.Run("in the anchor's range", func(t *testing.T) {
 		t.Parallel()
 		f := newLaneFixture(t)
-		f.git(t, "checkout", "-q", "-b", "side")
+		f.Git(t, "checkout", "-q", "-b", "side")
 		f.commitFiles(t, "side", map[string]string{"docs/side.md": "s\n"})
-		f.git(t, "checkout", "-q", "feat/example")
+		f.Git(t, "checkout", "-q", "feat/example")
 		f.commitFiles(t, "mine", map[string]string{"docs/mine.md": "m\n"})
-		f.git(t, "merge", "-q", "--no-ff", "-m", "merge side", "side")
+		f.Git(t, "merge", "-q", "--no-ff", "-m", "merge side", "side")
 		f.anchor(t)
 		f.advanceMain(t, "main change", map[string]string{"docs/guide.md": "# Guide\nmore\n"})
 		f.rebase(t)
@@ -232,9 +247,9 @@ func TestReplayRedCases(t *testing.T) {
 		f.anchor(t)
 		f.advanceMain(t, "main change", map[string]string{"docs/guide.md": "# Guide\nmore\n"})
 		f.rebase(t)
-		f.write(t, "docs/extra.md", "smuggled\n")
-		f.git(t, "add", "-A")
-		f.git(t, "commit", "-q", "--amend", "--no-edit")
+		f.Write(t, "docs/extra.md", "smuggled\n")
+		f.Git(t, "add", "-A")
+		f.Git(t, "commit", "-q", "--amend", "--no-edit")
 		f.wantRefuse(t, "differs from its replay")
 	})
 	t.Run("two added lines swapped", func(t *testing.T) {
@@ -244,9 +259,9 @@ func TestReplayRedCases(t *testing.T) {
 		f.anchor(t)
 		f.advanceMain(t, "main change", map[string]string{"docs/guide.md": "# Guide\nmore\n"})
 		f.rebase(t)
-		f.write(t, "docs/other.md", lines("other", 9)+"second\nfirst\n")
-		f.git(t, "add", "-A")
-		f.git(t, "commit", "-q", "--amend", "--no-edit")
+		f.Write(t, "docs/other.md", lines("other", 9)+"second\nfirst\n")
+		f.Git(t, "add", "-A")
+		f.Git(t, "commit", "-q", "--amend", "--no-edit")
 		f.wantRefuse(t, "differs from its replay")
 	})
 	t.Run("a non-conflicted file differs from its replay", func(t *testing.T) {
@@ -278,4 +293,54 @@ func TestReplayRedCases(t *testing.T) {
 		f.resolveRebase(t, map[string]string{name: conflictContent(name, "<<<<<<< x", mainLine(name), "=======", prLine(name), ">>>>>>> y")})
 		f.wantRefuse(t, "marker")
 	})
+}
+
+// A Markdown setext underline is a line of "=======". When main's side of a
+// conflict holds one, a parser that takes the first "=======" as the separator
+// moves main's lines to the PR side and never counts them as dropped.
+func TestSetextUnderlineInMainsSideDoesNotHideDroppedLines(t *testing.T) {
+	t.Parallel()
+	const name = "docs/conf.md"
+	f := newLaneFixture(t)
+	f.commitFiles(t, "pr change", map[string]string{name: conflictContent(name, prLine(name))})
+	f.anchor(t)
+	block := []string{"Heading", "=======", "m3", "m4", "m5", "m6", "m7", "m8", "m9", "m10", "m11", "m12"}
+	f.advanceMain(t, "main change", map[string]string{name: conflictContent(name, block...)})
+	if !f.rebase(t) {
+		t.Fatal("the rebase did not stop on a conflict")
+	}
+	f.resolveRebase(t, map[string]string{name: conflictContent(name, prLine(name))}) // drops all twelve of main's lines
+	f.wantRefuse(t, "marker-like line")
+}
+
+// shimMergeTreeExit puts a git ahead of the real one on PATH that runs every
+// command for real but makes merge-tree exit with code, so the replay sees an
+// exit status git itself does not produce for a clean replay.
+func shimMergeTreeExit(t *testing.T, code int) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatalf("find git: %v", err)
+	}
+	dir := t.TempDir()
+	script := fmt.Sprintf("#!/bin/sh\nfor a in \"$@\"; do\n\tif [ \"$a\" = merge-tree ]; then\n\t\t%q \"$@\"\n\t\texit %d\n\tfi\ndone\nexec %q \"$@\"\n", real, code, real)
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o700); err != nil {
+		t.Fatalf("write the git shim: %v", err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// git merge-tree answers 0 (clean) or 1 (conflicts). Any other exit status is
+// not an answer, so the replay cannot be proven and the lane refuses. The test
+// is not parallel because it changes PATH.
+func TestReplayRefusesAMergeTreeExitOtherThanZeroOrOne(t *testing.T) {
+	f := newLaneFixture(t)
+	f.anchor(t)
+	f.advanceMain(t, "main change", map[string]string{"docs/guide.md": "# Guide\nmore\n"})
+	if f.rebase(t) {
+		t.Fatal("unexpected conflict")
+	}
+	f.wantPass(t, "rebase-identical") // the control: the unshimmed replay passes
+	shimMergeTreeExit(t, 2)
+	f.wantRefuse(t, "exited 2")
 }

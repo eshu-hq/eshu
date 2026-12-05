@@ -76,8 +76,8 @@ func (d PrePushDeps) withDefaults() PrePushDeps {
 // log is reported on stderr and does not change the decision.
 func PrePush(ctx context.Context, in PrePushInput, deps PrePushDeps) error {
 	deps = deps.withDefaults()
-	d := &prePushRun{in: in, deps: deps, git: gitRepo{root: in.RepoRoot}}
-	d.branch, _ = d.git.branch()
+	d := &prePushRun{in: in, deps: deps, git: GitRepo{Root: in.RepoRoot}}
+	d.branch, _ = d.git.Branch()
 	refs, parseErr := ParseRefUpdates(in.Stdin)
 
 	class, err := Classify(deps.Table, deps.Getenv, deps.PID)
@@ -99,9 +99,20 @@ func PrePush(ctx context.Context, in PrePushInput, deps PrePushDeps) error {
 		d.log(LogEntry{Lane: LaneNoRefs, Result: ResultPass, Reason: "no refs to push"}, RefUpdate{})
 		return nil
 	}
+	// Every ref's rules are checked before any owner order is spent: an order
+	// covers one whole push, so spending it on one ref while another ref is
+	// already refused would use it up for a push that cannot go.
+	rules := make([]refVerdict, len(refs))
+	ruleRefused := false
+	for i, ref := range refs {
+		rules[i] = checkRefRules(d.git, ref)
+		if rules[i].done && !rules[i].pass {
+			ruleRefused = true
+		}
+	}
 	refused := false
-	for _, ref := range refs {
-		if !d.agentRef(ctx, ref) {
+	for i, ref := range refs {
+		if !d.agentRef(ctx, ref, rules[i], !ruleRefused) {
 			refused = true
 		}
 	}
@@ -114,7 +125,7 @@ func PrePush(ctx context.Context, in PrePushInput, deps PrePushDeps) error {
 type prePushRun struct {
 	in     PrePushInput
 	deps   PrePushDeps
-	git    gitRepo
+	git    GitRepo
 	branch string
 	class  Classification
 }
@@ -136,8 +147,10 @@ func (d *prePushRun) humanPush(refs []RefUpdate) error {
 }
 
 // agentRef decides one ref of an agent push and reports whether it may go.
-func (d *prePushRun) agentRef(ctx context.Context, ref RefUpdate) bool {
-	if v := checkRefRules(d.git, ref); v.done {
+// rule is the ref's rule verdict; mayOrder is false when another ref of the push
+// was refused by its rules, which keeps owner orders unspent.
+func (d *prePushRun) agentRef(ctx context.Context, ref RefUpdate, v refVerdict, mayOrder bool) bool {
+	if v.done {
 		if v.pass {
 			d.log(LogEntry{Lane: v.lane, Result: ResultPass, Reason: v.reason}, ref)
 			return true
@@ -148,7 +161,7 @@ func (d *prePushRun) agentRef(ctx context.Context, ref RefUpdate) bool {
 	}
 	current, verifyErr := Verify(Options{RepoRoot: d.in.RepoRoot})
 	if verifyErr == nil {
-		d.log(LogEntry{Lane: LaneReceipt, Result: ResultPass, Reason: "matching receipt for " + shortHash(current.HeadCommit)}, ref)
+		d.log(LogEntry{Lane: LaneReceipt, Result: ResultPass, Reason: "matching receipt for " + ShortHash(current.HeadCommit)}, ref)
 		return true
 	}
 	paths, _ := DefaultPaths(d.in.RepoRoot)
@@ -161,11 +174,14 @@ func (d *prePushRun) agentRef(ctx context.Context, ref RefUpdate) bool {
 		}, ref)
 		return true
 	}
-	worktree, _ := WorktreeSHA256(d.in.RepoRoot)
-	order := d.deps.OwnerOrders.CheckOwnerOrder(ctx, OwnerOrderRequest{
-		RepoRoot: d.in.RepoRoot, Branch: d.branch, Head: ref.LocalSHA, WorktreeSHA256: worktree,
-		Classification: d.class, Chain: d.class.Chain,
-	})
+	order := OwnerOrderVerdict{Reason: "not consulted: another ref of this push was refused by the ref rules, so no order is spent"}
+	if mayOrder {
+		worktree, _ := WorktreeSHA256(d.in.RepoRoot)
+		order = d.deps.OwnerOrders.CheckOwnerOrder(ctx, OwnerOrderRequest{
+			RepoRoot: d.in.RepoRoot, Branch: d.branch, Head: ref.LocalSHA, WorktreeSHA256: worktree,
+			Classification: d.class, Chain: d.class.Chain,
+		})
+	}
 	if order.Passed {
 		_, _ = fmt.Fprintf(d.in.Stdout, "review-attest: owner order (%s token %s) spent for this push: %s\n", order.Kind, order.TokenID, order.Order)
 		d.log(LogEntry{Lane: LaneOwnerOrder, Result: ResultPass, Reason: "owner order: " + order.Order, TokenID: order.TokenID, TokenKind: order.Kind}, ref)
@@ -197,7 +213,7 @@ func (d *prePushRun) printLanePass(v LaneVerdict) {
 		counts = append(counts, fmt.Sprintf("%s=%d", key, v.Counts[key]))
 	}
 	_, _ = fmt.Fprintf(d.in.Stdout, "review-attest: lane %s passed (anchor %s; %s); unenforced: %s\n",
-		v.Lane, shortHash(v.AnchorHead), strings.Join(counts, " "), strings.Join(v.Unenforced, ","))
+		v.Lane, ShortHash(v.AnchorHead), strings.Join(counts, " "), strings.Join(v.Unenforced, ","))
 }
 
 func (d *prePushRun) laneRequest(paths Paths, verifyErr error) LaneRequest {
@@ -205,7 +221,7 @@ func (d *prePushRun) laneRequest(paths Paths, verifyErr error) LaneRequest {
 		RepoRoot: d.in.RepoRoot, Branch: d.branch, Paths: paths, Failure: verifyErr,
 		Classification: d.class, Chain: d.class.Chain,
 	}
-	req.Head, _ = d.git.text("rev-parse", "--verify", "HEAD^{commit}")
+	req.Head, _ = d.git.Text("rev-parse", "--verify", "HEAD^{commit}")
 	if stored, err := ReadReceipt(paths.Receipt); err != nil {
 		req.StoredErr = err
 	} else {
@@ -217,7 +233,7 @@ func (d *prePushRun) laneRequest(paths Paths, verifyErr error) LaneRequest {
 // refuse prints why a ref was refused and, when a receipt could fix it, how.
 func (d *prePushRun) refuse(ref RefUpdate, reasons []string, paths *Paths) {
 	w := d.in.Stderr
-	_, _ = fmt.Fprintf(w, "review-attest: refused agent push of %s (%s)\n", ref.RemoteRef, shortHash(ref.LocalSHA))
+	_, _ = fmt.Fprintf(w, "review-attest: refused agent push of %s (%s)\n", ref.RemoteRef, ShortHash(ref.LocalSHA))
 	for _, reason := range reasons {
 		_, _ = fmt.Fprintf(w, "  %s\n", reason)
 	}

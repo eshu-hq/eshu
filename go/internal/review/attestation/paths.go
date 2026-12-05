@@ -23,12 +23,12 @@ type Paths struct {
 // worktree that switches branches never reads another branch's files. Slashes
 // in the branch name become subdirectories.
 func DefaultPaths(repoRoot string) (Paths, error) {
-	g := gitRepo{root: repoRoot}
-	branch, err := g.branch()
+	g := GitRepo{Root: repoRoot}
+	branch, err := g.Branch()
 	if err != nil {
 		return Paths{}, err
 	}
-	gitDir, err := g.text("rev-parse", "--path-format=absolute", "--absolute-git-dir")
+	gitDir, err := g.Text("rev-parse", "--path-format=absolute", "--absolute-git-dir")
 	if err != nil {
 		return Paths{}, err
 	}

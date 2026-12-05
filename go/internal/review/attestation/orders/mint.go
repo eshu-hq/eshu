@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package attestation
+package orders
 
 import (
 	"bytes"
@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/review/attestation"
 )
 
 // ErrMintByAgent is returned when the terminal mint runs under an agent
@@ -32,19 +34,19 @@ type MintOptions struct {
 	Note string
 	// Table, Getenv, PID and Now default to the process table, os.Getenv, the
 	// current pid and the wall clock. Rand defaults to crypto/rand.
-	Table  ProcessTable
+	Table  attestation.ProcessTable
 	Getenv func(string) string
 	PID    int
 	Now    func() time.Time
 	Rand   io.Reader
 }
 
-// MintTerminalOrder writes a kind=terminal owner-order token and returns it.
+// MintTerminal writes a kind=terminal owner-order token and returns it.
 // It refuses when the process has an agent ancestor, and under the test-only
 // force-agent override, because both classify the caller as an agent.
-func MintTerminalOrder(opts MintOptions) (OwnerOrderToken, error) {
+func MintTerminal(opts MintOptions) (Token, error) {
 	if opts.Table == nil {
-		opts.Table = SystemProcessTable{}
+		opts.Table = attestation.SystemProcessTable{}
 	}
 	if opts.Getenv == nil {
 		opts.Getenv = os.Getenv
@@ -58,52 +60,52 @@ func MintTerminalOrder(opts MintOptions) (OwnerOrderToken, error) {
 	if opts.Rand == nil {
 		opts.Rand = rand.Reader
 	}
-	class, err := Classify(opts.Table, opts.Getenv, opts.PID)
+	class, err := attestation.Classify(opts.Table, opts.Getenv, opts.PID)
 	if err != nil {
-		return OwnerOrderToken{}, fmt.Errorf("owner order refused: %w", err)
+		return Token{}, fmt.Errorf("owner order refused: %w", err)
 	}
-	if class.Class == ClassAgent {
-		return OwnerOrderToken{}, fmt.Errorf("%w (signal %s)", ErrMintByAgent, class.Signal)
+	if class.Class == attestation.ClassAgent {
+		return Token{}, fmt.Errorf("%w (signal %s)", ErrMintByAgent, class.Signal)
 	}
 	branch, note := strings.TrimSpace(opts.Branch), strings.TrimSpace(opts.Note)
 	switch {
 	case branch == "":
-		return OwnerOrderToken{}, errors.New("--branch is required")
+		return Token{}, errors.New("--branch is required")
 	case branch == "main" || branch == "master":
-		return OwnerOrderToken{}, fmt.Errorf("an owner order never opens %s: an agent does not push there", branch)
+		return Token{}, fmt.Errorf("an owner order never opens %s: an agent does not push there", branch)
 	case note == "":
-		return OwnerOrderToken{}, errors.New("--note is required: write the order you are giving")
+		return Token{}, errors.New("--note is required: write the order you are giving")
 	case strings.ContainsAny(note, "\r\n"):
-		return OwnerOrderToken{}, errors.New("--note must be one line")
+		return Token{}, errors.New("--note must be one line")
 	}
-	worktree, err := WorktreeSHA256(opts.RepoRoot)
+	worktree, err := attestation.WorktreeSHA256(opts.RepoRoot)
 	if err != nil {
-		return OwnerOrderToken{}, fmt.Errorf("identify the worktree: %w", err)
+		return Token{}, fmt.Errorf("identify the worktree: %w", err)
 	}
 	dir, err := checkedOrderDir(opts.RepoRoot, true)
 	if err != nil {
-		return OwnerOrderToken{}, err
+		return Token{}, err
 	}
 	minted := opts.Now().UTC()
-	token := OwnerOrderToken{
-		Schema:         OwnerOrderSchema,
+	token := Token{
+		Schema:         Schema,
 		Kind:           tokenKindTerminal,
 		OrderLine:      note,
 		MintedAt:       minted.Format(orderTimeFormat),
-		ExpiresAt:      minted.Add(OwnerOrderTTL).Format(orderTimeFormat),
+		ExpiresAt:      minted.Add(TTL).Format(orderTimeFormat),
 		Branch:         branch,
 		WorktreeSHA256: worktree,
 		Note:           note,
 	}
 	if err := writeOwnerOrder(dir, &token, opts.Rand); err != nil {
-		return OwnerOrderToken{}, err
+		return Token{}, err
 	}
 	return token, nil
 }
 
 // writeOwnerOrder publishes the token atomically and never overwrites: it
 // writes <dir>/.<id>.json.tmp, then links it to <id>.json.
-func writeOwnerOrder(dir string, token *OwnerOrderToken, random io.Reader) error {
+func writeOwnerOrder(dir string, token *Token, random io.Reader) error {
 	if err := os.Chmod(dir, 0o700); err != nil { // #nosec G302 -- directory, owner only
 		return fmt.Errorf("restrict owner-order directory: %w", err)
 	}

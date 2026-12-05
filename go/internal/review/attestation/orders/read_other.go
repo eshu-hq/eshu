@@ -3,7 +3,7 @@
 
 //go:build !unix
 
-package attestation
+package orders
 
 import "os"
 
