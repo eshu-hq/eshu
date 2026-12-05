@@ -131,6 +131,9 @@ func TestHandleDeadIaCBoundSpanAttributes(t *testing.T) {
 				}
 				return
 			}
+			if !ok {
+				t.Fatalf("%s not set on span", deadIaCContentBytesAttr)
+			}
 			if gotBytes.AsInt64() != tc.wantBytes {
 				t.Fatalf("%s = %d, want %d", deadIaCContentBytesAttr, gotBytes.AsInt64(), tc.wantBytes)
 			}
