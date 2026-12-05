@@ -62,10 +62,18 @@
 // GraphBackendNeo4j, GraphBackendNornicDB, CodeContentReadGrants,
 // AdminMutationPrivilegeExecute, and AdminMutationObjectFunction in part 2.
 //
-// The surface splits across twenty-four source files: coreserve.go carries the serving
+// The surface splits across twenty-six source files: coreserve.go carries the serving
 // seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), ask.go (v0.9.0)
 // carries the Ask serving seam (AskDeps, AskResult, BuildAsk), cli_support.go
 // (v0.9.0) carries MountServiceReportCompose over go/internal/cli/support,
+// packet_render.go (v0.9.0) carries MountInvestigationPacketRender over
+// go/internal/cli/support/packet/render, metrics.go (v0.9.0) carries
+// MetricPoint, MetricsRangeQuery, PrometheusMetricsTimeSeriesConfig,
+// NewPrometheusMetricsTimeSeriesSource,
+// ResolvePrometheusMetricsTimeSeriesConfigFromEnv,
+// NewPrometheusMetricsTimeSeriesSourceFromEnv, and
+// NewPrometheusMetricsTimeSeriesSourceFromEnvWithClient over
+// go/internal/query/metrics and go/internal/metrics/env,
 // code.go (v0.6.0;
 // trio mounts v0.7.0) carries the code-flow read surface over
 // codequery (CodeFlowCfgSummaryDeps, CodeFlowDeps, MountCodeFlowCfgSummary,
@@ -255,33 +263,33 @@
 // a 128 MiB content fallback) and its stricter terraform-import-plan scope
 // parsing.
 //
-// CLI-support compose surface (v0.9.0, tag pending): cli_support.go adds
-// MountServiceReportCompose (+1 name), a one-line identity forwarder over
+// CLI-support, Ask, and metrics surfaces (v0.9.0, tag pending): cli_support.go
+// adds MountServiceReportCompose (+1 name), a one-line identity forwarder over
 // go/internal/cli/support.MountServiceReportCompose that registers ONLY POST
-// /api/v0/service/report/compose on mux and leaves the other four
-// CLI-support endpoints and core's query routes unmounted. It is a pure
-// function of the request body (no SQL, auth guard, or telemetry of its own):
-// strict single-object JSON decoding (dossier required; unknown fields and
-// trailing JSON values answer 400; >1 MiB bodies answer 413) with plain JSON
-// or application/eshu.envelope+json Accept negotiation; a nil mux returns
-// core's error and registers nothing, and mounting twice on one mux panics.
-// The parent pin moves from 96d23482bb2d to main commit f82938fc390a
-// (v0.0.0-20261205145845-f82938fc390a), which adds migration 424 for 447
-// migration ledger rows (446 at v0.8.2).
-//
-// Ask serving surface (v0.9.0, tag pending): ask.go adds 3 names (AskDeps,
-// AskResult, and BuildAsk; eshu-hq/eshu-api#338) alongside
-// MountServiceReportCompose, so v0.9.0 adds 4 names in total (177 in the
-// v0.8.2 tag, 181 here) and changes no earlier name or signature. BuildAsk
-// delegates to go/internal/askwiring (BuildAskHandler and
-// BuildNarrationPosture), installs the derived narration posture on the
-// engine internally via SetPosture so callers cannot omit it, and mounts
-// core's ask.Handler on a dedicated http.ServeMux so POST /api/v0/ask keeps
-// exact-path method matching (405 on non-POST, 404 on trailing slash or
-// foreign paths). AskResult exposes Handler, AdapterReady(), and
-// NarrationPosture() (directly assignable to CoreServeDeps.NarrationPosture
-// without importing any internal package). It keeps the f82938fc390a parent
-// pin (447 migration ledger rows), adding zero third-party modules and
+// /api/v0/service/report/compose on mux and leaves the other CLI-support
+// endpoints and core's query routes unmounted. ask.go adds AskDeps, AskResult,
+// and BuildAsk (+3 names; eshu-hq/eshu-api#338), delegating to
+// go/internal/askwiring, installing the derived narration posture via
+// SetPosture internally, and mounting core's ask.Handler on a dedicated
+// http.ServeMux (POST /api/v0/ask exact-path; AskResult.NarrationPosture()
+// assigns directly to CoreServeDeps.NarrationPosture). packet_render.go adds
+// MountInvestigationPacketRender (+1 name), a one-line identity forwarder over
+// go/internal/cli/support/packet/render.Mount that registers ONLY POST
+// /api/v0/investigation/packet/render on mux as a pure function of the request
+// body (strict single-object JSON decode requiring packet.packet_id, >1 MiB ->
+// 413, raw JSON/Markdown/HTML output, nil mux error, duplicate mount panic).
+// metrics.go adds MetricPoint, MetricsRangeQuery,
+// PrometheusMetricsTimeSeriesConfig, NewPrometheusMetricsTimeSeriesSource,
+// ResolvePrometheusMetricsTimeSeriesConfigFromEnv,
+// NewPrometheusMetricsTimeSeriesSourceFromEnv, and
+// NewPrometheusMetricsTimeSeriesSourceFromEnvWithClient (+7 names) over
+// go/internal/query/metrics and go/internal/metrics/env so a host can build
+// CoreServeDeps.Metrics with its own HTTP client/TLS/SSRF policy without
+// duplicating collector-inventory selection. v0.9.0 adds 12 names (177 in the
+// v0.8.2 tag, 189 here) and changes no earlier name or signature. The parent
+// pin moves from 96d23482bb2d to main commit 2a7f38a1b7d7
+// (v0.0.0-20261205165236-2a7f38a1b7d7), which adds migration 424 for 447
+// migration ledger rows (446 at v0.8.2), adding zero third-party modules and
 // excluding go/internal/ask/sandbox.
 //
 // Roles and pools: each mount takes that operation's own pool, connected as
@@ -343,10 +351,12 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261205145845-f82938fc390a (main commit f82938fc390a), which
+// v0.0.0-20261205165236-2a7f38a1b7d7 (main commit 2a7f38a1b7d7), which
 // carries every exported operation, the reader, the code-flow mount seams
 // and admission, the login seam, the CodeGraph handle,
-// MountServiceReportCompose, the Ask serving seam (BuildAsk), and 447 migration
+// MountServiceReportCompose, the Ask serving seam (BuildAsk),
+// MountInvestigationPacketRender, the Prometheus metrics time-series builders,
+// and 447 migration
 // ledger rows (no parent go/v* tag is ever cut), and consumers pin the
 // go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
