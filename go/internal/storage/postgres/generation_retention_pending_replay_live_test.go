@@ -710,53 +710,224 @@ INSERT INTO fact_records (
 // TestGenerationRetentionMultiWorkerContentionNoDeadlockLive proves on live
 // PostgreSQL 18.6 under -race that concurrent retention passes, predrain
 // batches, dead-letter replays, projector claim/RefuseDeltaBaseline, and
-// refinalize EnqueueProjectorWork over shared scopes produce zero SQLSTATE
-// 40P01 deadlocks and never revive a truncated failed generation.
+// refinalize EnqueueProjectorWork over a multi-scope backlog exceeding
+// BatchGenerationLimit produce zero SQLSTATE 40P01 deadlocks, finish within
+// budget, drain past the batch cap, and never revive a truncated failed
+// generation.
 func TestGenerationRetentionMultiWorkerContentionNoDeadlockLive(t *testing.T) {
 	database, ctx := openPendingReplayProofDB(t)
 	now := time.Now().UTC()
 	old := now.Add(-10 * 24 * time.Hour)
 
-	const scopeCount = 12
+	const (
+		contendedScopeCount     = 12
+		contendedGensPerScope   = 2 // 24 contended failed generations across 12 scopes
+		uncontendedScopeCount   = 18
+		uncontendedGensPerScope = 6 // 108 uncontended superseded generations (> BatchGenerationLimit=100)
+		scopeCount              = contendedScopeCount + uncontendedScopeCount
+		factsPerGen             = 10 // > chunkRows=4 -> multi-batch predrain per generation
+		histWorkPerGen          = 3  // historical succeeded reducer work rows per generation
+		contentionBudget        = 15 * time.Second
+	)
 	type seededGen struct {
-		scopeID  string
-		genID    string
-		workID   string
-		factNeed int
+		scopeID   string
+		genID     string
+		workID    string
+		factNeed  int
+		contended bool
 	}
-	seeded := make([]seededGen, 0, scopeCount)
-	for i := 0; i < scopeCount; i++ {
-		scopeID := fmt.Sprintf("contention-scope-%02d", i)
-		genID := fmt.Sprintf("%s-fail", scopeID)
-		workID := fmt.Sprintf("projector_%s_%s", scopeID, genID)
-		seedRetentionScopeRow(t, ctx, database, scopeID, "repository", "git", "git", scopeID+"-active")
-		seedFailedGenRow(t, ctx, database, scopeID, genID, old, nil)
-		// Half start as delta failed generations so RefuseDeltaBaseline exercises
-		// markProjectorDeltaBaselineRefusedQuery against concurrent retention.
-		if i%2 == 0 {
-			execSQL(t, ctx, database,
-				`UPDATE scope_generations SET is_delta = true, delta_baseline_commit_sha = 'sha-stale' WHERE generation_id = $1`,
-				genID)
-		}
-		seedFailedProjectorWorkRow(t, ctx, database, workID, scopeID, genID, "dead_letter", 1, old)
-		const factsPerGen = 6
-		for f := 1; f <= factsPerGen; f++ {
-			execSQL(t, ctx, database, `
+
+	activeOld := old.Add(-24 * time.Hour)
+	hardOld := now.Add(-100 * 24 * time.Hour)
+
+	// Bulk-seed 30 scopes (each with its active generation), 24 contended failed
+	// generations (newer than their scope's active generation so Claim sweep does
+	// not hide them behind a fresh active generation) + 108 uncontended
+	// hard-ceiling superseded generations = 132 total (> BatchGenerationLimit=100),
+	// 24 dead_letter projector work items, 396 historical succeeded reducer work
+	// items, and 1,320 fact_records in set-based SQL so fixture setup stays fast.
+	execSQL(t, ctx, database, `
+INSERT INTO ingestion_scopes (
+    scope_id, scope_kind, source_system, source_key, collector_kind,
+    partition_key, observed_at, ingested_at, status, payload
+)
+SELECT
+    'contention-scope-' || lpad(s::text, 2, '0'),
+    'repository',
+    'git',
+    'contention-scope-' || lpad(s::text, 2, '0'),
+    'git',
+    'contention-scope-' || lpad(s::text, 2, '0'),
+    now(),
+    now(),
+    'active',
+    '{}'::jsonb
+FROM generate_series(0, $1 - 1) AS s`, scopeCount)
+	execSQL(t, ctx, database, `
+INSERT INTO scope_generations (
+    generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at
+)
+SELECT
+    'contention-scope-' || lpad(s::text, 2, '0') || '-active',
+    'contention-scope-' || lpad(s::text, 2, '0'),
+    'snapshot',
+    CASE WHEN s < $2 THEN $3::timestamptz ELSE now() END,
+    CASE WHEN s < $2 THEN $3::timestamptz ELSE now() END,
+    'active',
+    CASE WHEN s < $2 THEN $3::timestamptz ELSE now() END
+FROM generate_series(0, $1 - 1) AS s`, scopeCount, contendedScopeCount, activeOld)
+	execSQL(t, ctx, database, `
+UPDATE ingestion_scopes
+SET active_generation_id = scope_id || '-active'
+WHERE scope_id LIKE 'contention-scope-%'`)
+	// Contended scopes (00..11): 2 failed generations per scope (24 total).
+	execSQL(t, ctx, database, `
+INSERT INTO scope_generations (
+    generation_id, scope_id, trigger_kind, freshness_hint,
+    status, observed_at, ingested_at, activated_at, superseded_at,
+    is_delta, delta_baseline_commit_sha, payload
+)
+SELECT
+    'contention-scope-' || lpad(s::text, 2, '0') || '-fail-' || g,
+    'contention-scope-' || lpad(s::text, 2, '0'),
+    'snapshot',
+    'hint',
+    'failed',
+    $1::timestamptz + ((g - 1) * interval '1 hour'),
+    $1::timestamptz + ((g - 1) * interval '1 hour'),
+    NULL,
+    NULL,
+    ((s + g) % 2 = 0),
+    CASE WHEN (s + g) % 2 = 0 THEN 'sha-stale' ELSE NULL END,
+    '{}'::jsonb
+FROM generate_series(0, $2 - 1) AS s,
+     generate_series(1, $3) AS g`, old, contendedScopeCount, contendedGensPerScope)
+	// Uncontended scopes (12..29): 6 hard-ceiling superseded generations per scope (108 total).
+	execSQL(t, ctx, database, `
+INSERT INTO scope_generations (
+    generation_id, scope_id, trigger_kind, freshness_hint,
+    status, observed_at, ingested_at, activated_at, superseded_at,
+    is_delta, payload
+)
+SELECT
+    'contention-scope-' || lpad(s::text, 2, '0') || '-sup-' || g,
+    'contention-scope-' || lpad(s::text, 2, '0'),
+    'snapshot',
+    'hint',
+    'superseded',
+    $1::timestamptz + (g * interval '1 minute'),
+    $1::timestamptz + (g * interval '1 minute'),
+    $1::timestamptz + (g * interval '1 minute'),
+    $1::timestamptz + (g * interval '1 minute'),
+    FALSE,
+    '{}'::jsonb
+FROM generate_series($2, $3 - 1) AS s,
+     generate_series(1, $4) AS g`, hardOld, contendedScopeCount, scopeCount, uncontendedGensPerScope)
+	execSQL(t, ctx, database, `
+INSERT INTO fact_work_items (
+    work_item_id, scope_id, generation_id, stage, domain, status,
+    attempt_count, failure_class, created_at, updated_at
+)
+SELECT
+    'projector_contention-scope-' || lpad(s::text, 2, '0') || '_contention-scope-' || lpad(s::text, 2, '0') || '-fail-' || g,
+    'contention-scope-' || lpad(s::text, 2, '0'),
+    'contention-scope-' || lpad(s::text, 2, '0') || '-fail-' || g,
+    'projector',
+    'source_local',
+    'dead_letter',
+    1,
+    'projection_transient',
+    $1,
+    $1
+FROM generate_series(0, $2 - 1) AS s,
+     generate_series(1, $3) AS g`, old, contendedScopeCount, contendedGensPerScope)
+	execSQL(t, ctx, database, `
+INSERT INTO fact_work_items (
+    work_item_id, scope_id, generation_id, stage, domain, status,
+    attempt_count, created_at, updated_at
+)
+SELECT
+    'reducer_hist_' || g.generation_id || '_' || n,
+    g.scope_id,
+    g.generation_id,
+    'reducer',
+    'code_call',
+    'succeeded',
+    1,
+    g.ingested_at,
+    g.ingested_at
+FROM scope_generations AS g,
+     generate_series(1, $1) AS n
+WHERE g.scope_id LIKE 'contention-scope-%'
+  AND g.status <> 'active'`, histWorkPerGen)
+	execSQL(t, ctx, database, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
-) VALUES ($1, $2, $3, 'repository', $4, 'git', $5, $6, $6, FALSE, '{}'::jsonb)`,
-				fmt.Sprintf("%s-f%d", genID, f), scopeID, genID, fmt.Sprintf("repo-%s-%d", genID, f), fmt.Sprintf("src-%d", f), old.Add(time.Duration(f)*time.Second))
+)
+SELECT
+    g.generation_id || '-f' || f,
+    g.scope_id,
+    g.generation_id,
+    'repository',
+    'repo-' || g.generation_id || '-' || f,
+    'git',
+    'src-' || f,
+    g.ingested_at + (f * interval '1 second'),
+    g.ingested_at + (f * interval '1 second'),
+    FALSE,
+    '{}'::jsonb
+FROM scope_generations AS g,
+     generate_series(1, $1) AS f
+WHERE g.scope_id LIKE 'contention-scope-%'
+  AND g.status <> 'active'`, factsPerGen)
+	execSQL(t, ctx, database, `ANALYZE ingestion_scopes, scope_generations, fact_work_items, fact_records`)
+
+	totalSeeded := contendedScopeCount*contendedGensPerScope + uncontendedScopeCount*uncontendedGensPerScope
+	seeded := make([]seededGen, 0, totalSeeded)
+	contended := make([]seededGen, 0, contendedScopeCount*contendedGensPerScope)
+	contendedScopes := make([]string, 0, contendedScopeCount)
+	for s := 0; s < contendedScopeCount; s++ {
+		scopeID := fmt.Sprintf("contention-scope-%02d", s)
+		contendedScopes = append(contendedScopes, scopeID)
+		for g := 1; g <= contendedGensPerScope; g++ {
+			genID := fmt.Sprintf("%s-fail-%d", scopeID, g)
+			item := seededGen{
+				scopeID:   scopeID,
+				genID:     genID,
+				workID:    fmt.Sprintf("projector_%s_%s", scopeID, genID),
+				factNeed:  factsPerGen,
+				contended: true,
+			}
+			seeded = append(seeded, item)
+			contended = append(contended, item)
 		}
-		seeded = append(seeded, seededGen{scopeID: scopeID, genID: genID, workID: workID, factNeed: factsPerGen})
+	}
+	for s := contendedScopeCount; s < scopeCount; s++ {
+		scopeID := fmt.Sprintf("contention-scope-%02d", s)
+		for g := 1; g <= uncontendedGensPerScope; g++ {
+			genID := fmt.Sprintf("%s-sup-%d", scopeID, g)
+			seeded = append(seeded, seededGen{
+				scopeID:   scopeID,
+				genID:     genID,
+				factNeed:  factsPerGen,
+				contended: false,
+			})
+		}
 	}
 
 	sqlDB := SQLDB{DB: database}
 	policy := DefaultGenerationRetentionPolicy()
+	if len(seeded) <= policy.BatchGenerationLimit {
+		t.Fatalf("seeded backlog %d must exceed BatchGenerationLimit %d", len(seeded), policy.BatchGenerationLimit)
+	}
+
 	var (
-		wg            sync.WaitGroup
-		deadlocks     atomic.Int64
-		unexpectedErr atomic.Value
+		wg             sync.WaitGroup
+		deadlocks      atomic.Int64
+		totalPruned    atomic.Int64
+		maxBatchPruned atomic.Int64
+		unexpectedErr  atomic.Value
 	)
 	recordErr := func(worker string, err error) {
 		if err == nil {
@@ -769,22 +940,35 @@ INSERT INTO fact_records (
 		unexpectedErr.CompareAndSwap(nil, fmt.Errorf("%s: %w", worker, err))
 	}
 
-	// 2 retention prune workers.
+	contentionStart := time.Now()
+
+	// 2 retention prune workers draining past BatchGenerationLimit across passes.
 	for w := 0; w < 2; w++ {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
 			store := NewGenerationRetentionStore(sqlDB)
 			store.Now = func() time.Time { return now }
-			for iter := 0; iter < 5; iter++ {
-				if _, err := store.PruneSupersededGenerations(ctx, policy); err != nil {
+			for iter := 0; iter < 6; iter++ {
+				res, err := store.PruneSupersededGenerations(ctx, policy)
+				if err != nil {
 					recordErr(fmt.Sprintf("prune-%d", id), err)
+					continue
+				}
+				pruned := int64(res.GenerationsPruned)
+				totalPruned.Add(pruned)
+				for {
+					prev := maxBatchPruned.Load()
+					if pruned <= prev || maxBatchPruned.CompareAndSwap(prev, pruned) {
+						break
+					}
 				}
 			}
 		}(w)
 	}
 
-	// 2 predrain batch workers targeting the failed generations with chunkRows=2.
+	// 2 predrain batch workers targeting contended failed generations with
+	// chunkRows=4 (3 batches per 10-fact generation).
 	for w := 0; w < 2; w++ {
 		wg.Add(1)
 		go func(id int) {
@@ -792,7 +976,7 @@ INSERT INTO fact_records (
 			store := NewGenerationRetentionStore(sqlDB)
 			store.Now = func() time.Time { return now }
 			for iter := 0; iter < 3; iter++ {
-				for _, item := range seeded {
+				for _, item := range contended {
 					target := generationRetentionCandidate{
 						scopeID:        item.scopeID,
 						generationID:   item.genID,
@@ -801,7 +985,7 @@ INSERT INTO fact_records (
 						observedAt:     old,
 						retentionClass: GenerationRetentionClassFailed,
 					}
-					if _, err := store.predrainChunkBatch(ctx, sqlDB, now, policy, target, 2); err != nil {
+					if _, err := store.predrainChunkBatch(ctx, sqlDB, now, policy, target, 4); err != nil {
 						recordErr(fmt.Sprintf("predrain-%d", id), err)
 					}
 				}
@@ -809,17 +993,17 @@ INSERT INTO fact_records (
 		}(w)
 	}
 
-	// 2 replay workers replaying dead-letter rows to pending.
+	// 2 replay workers replaying dead-letter rows to pending across contended scopes.
 	for w := 0; w < 2; w++ {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
 			recoveryStore := NewRecoveryStore(sqlDB)
-			for iter := 0; iter < 6; iter++ {
-				for _, item := range seeded {
+			for iter := 0; iter < 4; iter++ {
+				for _, scopeID := range contendedScopes {
 					if _, err := recoveryStore.ReplayFailedWorkItems(ctx, recovery.ReplayFilter{
 						Stage:    recovery.StageProjector,
-						ScopeIDs: []string{item.scopeID},
+						ScopeIDs: []string{scopeID},
 					}, now); err != nil {
 						recordErr(fmt.Sprintf("replay-%d", id), err)
 					}
@@ -835,7 +1019,7 @@ INSERT INTO fact_records (
 		defer wg.Done()
 		queue := NewProjectorQueue(sqlDB, "projector-contention", time.Minute)
 		queue.Now = func() time.Time { return now }
-		for iter := 0; iter < 20; iter++ {
+		for iter := 0; iter < 32; iter++ {
 			claimed, ok, err := queue.Claim(ctx)
 			if err != nil {
 				recordErr("projector-claim", err)
@@ -864,13 +1048,13 @@ INSERT INTO fact_records (
 		}
 	}()
 
-	// 1 refinalize worker running ReadAffectedGenerations + EnqueueProjectorWork
+	// 1 refinalize worker running EnqueueProjectorWork over contended generations
 	// (opposite lock order: INSERT/ON CONFLICT fact_work_items -> FK FOR KEY SHARE scope_generations).
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		for iter := 0; iter < 6; iter++ {
-			for _, item := range seeded {
+		for iter := 0; iter < 3; iter++ {
+			for _, item := range contended {
 				tx, err := sqlDB.Begin(ctx)
 				if err != nil {
 					recordErr("refinalize-begin", err)
@@ -898,6 +1082,13 @@ INSERT INTO fact_records (
 	}()
 
 	wg.Wait()
+	elapsed := time.Since(contentionStart)
+	t.Logf("multi-worker contention: backlog=%d scopes=%d pruned=%d max_batch=%d elapsed=%s",
+		len(seeded), scopeCount, totalPruned.Load(), maxBatchPruned.Load(), elapsed)
+
+	if elapsed > contentionBudget {
+		t.Fatalf("multi-worker contention took %s, exceeding wall-clock budget %s", elapsed, contentionBudget)
+	}
 	if got := deadlocks.Load(); got != 0 {
 		t.Fatalf("observed %d SQLSTATE 40P01 deadlocks under multi-worker contention, want 0", got)
 	}
@@ -905,27 +1096,88 @@ INSERT INTO fact_records (
 		t.Fatalf("multi-worker contention error: %v", errVal.(error))
 	}
 
-	// Safety invariant: NO surviving generation in status='failed' with pending/claimed
-	// work may have lost any of its fact_records (truncated failed generation never revives).
+	uncontendedExpected := int64(uncontendedScopeCount * uncontendedGensPerScope)
+	if got := totalPruned.Load(); got < uncontendedExpected {
+		t.Fatalf("totalPruned = %d, want >= %d (all uncontended generations across multi-batch drain)", got, uncontendedExpected)
+	}
+
+	// Full post-quiescence state verification across all 30 scopes and 120 generations.
+	for s := 0; s < scopeCount; s++ {
+		scopeID := fmt.Sprintf("contention-scope-%02d", s)
+		var activeGen sql.NullString
+		if err := database.QueryRowContext(ctx,
+			`SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = $1`, scopeID,
+		).Scan(&activeGen); err != nil {
+			t.Fatalf("read scope %s: %v", scopeID, err)
+		}
+		wantActive := scopeID + "-active"
+		if !activeGen.Valid || activeGen.String != wantActive {
+			t.Fatalf("scope %s active_generation_id = %+v, want %q", scopeID, activeGen, wantActive)
+		}
+	}
+
+	// Zero orphaned fact_records or fact_work_items referencing pruned generations.
+	assertPendingReplayRowCount(t, ctx, database, `
+SELECT count(*)
+FROM fact_records f
+LEFT JOIN scope_generations g ON g.generation_id = f.generation_id
+WHERE f.scope_id LIKE $1 AND g.generation_id IS NULL`, "contention-scope-%", 0)
+	assertPendingReplayRowCount(t, ctx, database, `
+SELECT count(*)
+FROM fact_work_items w
+LEFT JOIN scope_generations g ON g.generation_id = w.generation_id
+WHERE w.scope_id LIKE $1 AND g.generation_id IS NULL`, "contention-scope-%", 0)
+
+	var survivingFailed, survivingSuperseded, deletedCount int
 	for _, item := range seeded {
-		var status string
+		var (
+			status      string
+			activatedAt sql.NullTime
+		)
 		err := database.QueryRowContext(ctx,
-			`SELECT status FROM scope_generations WHERE generation_id = $1`, item.genID,
-		).Scan(&status)
+			`SELECT status, activated_at FROM scope_generations WHERE generation_id = $1`, item.genID,
+		).Scan(&status, &activatedAt)
 		if errors.Is(err, sql.ErrNoRows) {
+			deletedCount++
+			assertPendingReplayRowCount(t, ctx, database, `SELECT count(*) FROM fact_records WHERE generation_id = $1`, item.genID, 0)
+			assertPendingReplayRowCount(t, ctx, database, `SELECT count(*) FROM fact_work_items WHERE generation_id = $1`, item.genID, 0)
 			continue
 		}
 		if err != nil {
 			t.Fatalf("check %s status: %v", item.genID, err)
 		}
-		if status == "failed" {
+		if !item.contended {
+			t.Errorf("uncontended generation %s survived in status %q; multi-batch retention should have drained all uncontended scopes", item.genID, status)
+		}
+		if activatedAt.Valid {
+			t.Errorf("generation %s unexpectedly activated_at=%v", item.genID, activatedAt.Time)
+		}
+		switch status {
+		case "failed":
+			survivingFailed++
+			// Safety invariant: NO surviving generation in status='failed' may have
+			// lost any of its fact_records (truncated failed generation never revives).
 			assertPendingReplayRowCount(t, ctx, database, `SELECT count(*) FROM fact_records WHERE generation_id = $1`, item.genID, item.factNeed)
+		case "superseded":
+			survivingSuperseded++
+			var factCount int
+			if err := database.QueryRowContext(ctx, `SELECT count(*) FROM fact_records WHERE generation_id = $1`, item.genID).Scan(&factCount); err != nil {
+				t.Fatalf("count facts for superseded %s: %v", item.genID, err)
+			}
+			if factCount < 0 || factCount > item.factNeed {
+				t.Errorf("superseded generation %s fact count = %d, want in [0, %d]", item.genID, factCount, item.factNeed)
+			}
+			assertPendingReplayRowCount(t, ctx, database, `SELECT count(*) FROM fact_work_items WHERE generation_id = $1 AND status = 'claimed'`, item.genID, 0)
+		default:
+			t.Errorf("generation %s unexpected post-quiescence status %q", item.genID, status)
 		}
 	}
+	t.Logf("post-quiescence breakdown: deleted=%d surviving_failed=%d surviving_superseded=%d",
+		deletedCount, survivingFailed, survivingSuperseded)
 }
 
 // TestGenerationRetentionPendingReplayExplainCaptureLive optionally dumps
-// EXPLAIN (ANALYZE, BUFFERS) for all four lockstep statements when
+// EXPLAIN (ANALYZE, BUFFERS) for all six lockstep statements when
 // ESHU_EXPLAIN_OUT_FILE is set, and asserts index/plan invariants on every run.
 func TestGenerationRetentionPendingReplayExplainCaptureLive(t *testing.T) {
 	database, ctx := openPendingReplayProofDB(t)

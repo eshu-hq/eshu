@@ -233,6 +233,7 @@ stateDiagram-v2
     pending --> superseded: claim sweep or Ack obsolete supersede
     retrying --> superseded: claim sweep or Ack obsolete supersede
     dead_letter --> superseded: claim sweep or Ack obsolete supersede
+    dead_letter --> superseded : retention predrain fence (#12049)
     succeeded --> pending: reproject (attempt kept, at least 1)
     dead_letter --> pending: reproject (attempt kept, at least 1)
     claimed --> pending: reproject of an expired claim (attempt kept)
@@ -253,6 +254,7 @@ stateDiagram-v2
     active --> superseded: ack of another generation
     pending --> superseded: claim sweep, Ack obsolete supersede, heartbeat
     failed --> superseded: claim sweep, Ack obsolete supersede
+    failed --> superseded : retention predrain fence (#12049)
     pending --> failed: fail
     active --> failed: fail (unless a #7978 re-open is spared)
     superseded --> [*]: retention

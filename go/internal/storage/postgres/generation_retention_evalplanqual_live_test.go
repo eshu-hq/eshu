@@ -22,7 +22,9 @@ import (
 // technique for the reducer queue's lock CTE), so a blocking wait here forces
 // the same EvalPlanQual recheck deterministically instead of racing real
 // timing against a live session.
-var generationRetentionCandidateQueryBlockingLock = strings.Replace(
+const evalPlanQualMirrorMarker = "/* evalplanqual-retention-mirror */"
+
+var generationRetentionCandidateQueryBlockingLock = evalPlanQualMirrorMarker + "\n" + strings.Replace(
 	generationRetentionCandidateQuery,
 	"FOR UPDATE OF generation, scope SKIP LOCKED",
 	"FOR UPDATE OF generation, scope",
@@ -30,7 +32,7 @@ var generationRetentionCandidateQueryBlockingLock = strings.Replace(
 )
 
 func init() {
-	if generationRetentionCandidateQueryBlockingLock == generationRetentionCandidateQuery {
+	if strings.TrimPrefix(generationRetentionCandidateQueryBlockingLock, evalPlanQualMirrorMarker+"\n") == generationRetentionCandidateQuery {
 		panic("generationRetentionCandidateQueryBlockingLock: shipped query text changed, the derived blocking-lock mirror no longer differs")
 	}
 }
@@ -186,11 +188,11 @@ func runGenerationRetentionRaceCase(t *testing.T, ctx context.Context, database 
 }
 
 // waitForMirrorLockWait polls pg_stat_activity for a backend other than this
-// one blocked on a lock while running a query against scope_generations: the
-// mirror goroutine's blocking-lock variant of the candidate query, actually
-// waiting on the holder's row lock rather than merely dispatched. Fails the
-// test if that never happens within the deadline, so the race case cannot
-// silently skip the wait it exists to force.
+// one blocked on a lock while running the blocking-lock mirror of the candidate
+// query. Matching the leading marker stays within PostgreSQL's default
+// 1024-byte track_activity_query_size truncation window. Fails the test if that
+// never happens within the deadline, so the race case cannot silently skip the
+// wait it exists to force.
 func waitForMirrorLockWait(t *testing.T, ctx context.Context, database *sql.DB) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -201,7 +203,7 @@ func waitForMirrorLockWait(t *testing.T, ctx context.Context, database *sql.DB) 
 			 WHERE pid <> pg_backend_pid()
 			   AND datname = current_database()
 			   AND wait_event_type = 'Lock'
-			   AND query LIKE '%scope_generations%'`,
+			   AND query LIKE '%evalplanqual-retention-mirror%'`,
 		).Scan(&blocked); err != nil {
 			t.Fatalf("poll mirror wait: %v", err)
 		}
