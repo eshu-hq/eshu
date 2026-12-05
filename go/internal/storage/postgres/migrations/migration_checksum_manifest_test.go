@@ -690,6 +690,11 @@ var migrationShippedChecksums = map[string]string{
 	// (last_set_id, scope_id) WHERE last_set_id IS NOT NULL so unreferenced
 	// support-set GC anti-joins probe last_set_id via index without seq scans.
 	"425_container_image_identity_scope_state_last_set_idx.sql": "f357770f347e3edc521454b714f6e92626b821d9c3561a28104f38f3b396d5a0",
+	// #12104: widen advisory_catalog_rollup dirty-scope capture functions so
+	// non-canonical scope kinds carrying vulnerability.{cve,affected_package,
+	// known_exploited} facts or existing rollup membership mark dirty on
+	// activation, rotation, retirement, and deletion.
+	"426_advisory_catalog_rollup_fact_kind_capture.sql": "89b19617e098fb7c618c0eaa05f41bfda13cb48e0c59ee898c7895d99efbf569",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

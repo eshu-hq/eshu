@@ -20,6 +20,14 @@
       "TestAWSCloudRuntimeDriftRegionalScopesLive"
     ]
   },
+  "go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAdvisoryCatalogRollupCapturePlanAndAckThroughputLive",
+      "TestAdvisoryCatalogRollupNonCanonicalScopeCaptureLive"
+    ]
+  },
   "go/internal/storage/postgres/container_image_identity_support_facts_index_anchored_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

@@ -390,4 +390,8 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// container_image_identity_scope_state (last_set_id, scope_id) WHERE
 	// last_set_id IS NOT NULL for unreferenced support-set GC anti-joins.
 	"container_image_identity_scope_state_last_set_idx",
+	// Migration 426 (#12104) widens advisory_catalog_rollup dirty-scope capture
+	// functions to key on advisory fact kinds and existing rollup membership in
+	// addition to scope_kind = 'vulnerability_intelligence'.
+	"advisory_catalog_rollup_fact_kind_capture",
 }
