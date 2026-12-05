@@ -2440,6 +2440,11 @@
     },
     {
       "category": "command",
+      "name": "doc-comment-lint",
+      "readiness": "implemented"
+    },
+    {
+      "category": "command",
       "name": "docs-cli-env-refs",
       "readiness": "implemented"
     },

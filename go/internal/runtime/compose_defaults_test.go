@@ -218,7 +218,13 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 	// The root AGENTS.md no longer states these standards (the #12050 scope
 	// ruling), so this checks their enforcement instead: golangci-lint in CI,
 	// the OpenAPI lockstep gate in the registry, and doc.go and README.md on
-	// disk for every go/ package below.
+	// disk for every go/ package below. The other rules the ruling removed
+	// are enforced elsewhere (#12129): pre-enqueue-check.sh runs the publish
+	// skill's shape check and fails an undeclared closing keyword in a PR
+	// body or branch commit; the exported-doc-comments registry gate runs
+	// revive's exported rule on new code plus go/cmd/doc-comment-lint for
+	// placeholder comments; and the route-coverage registry gate fails a new
+	// HandleFunc route that has no handler test.
 	assertGoCoreLinterWorkflow(t, root)
 	assertOpenAPISurfaceGate(t, root)
 

@@ -65,6 +65,13 @@ usage() {
 		'                  and no environment or organization identifier' \
 		'                  (scripts/lib/private-identifier-pattern.sh, shared with the' \
 		'                  no-private-identifiers gate)' \
+		'  shape           the publish skill'\''s check-shape.sh --pr on the body prints no' \
+		'                  FAIL line (#12129); a missing install exits 2, never skips' \
+		'  closing         no closing keyword (close/fix/resolve and their -s/-d forms,' \
+		'                  then an issue reference, any case, optional colon or "(")' \
+		'                  in the PR title, body or any branch commit message unless' \
+		'                  line 1 of the body declares that issue (Fixes #N.); "Refs #N"' \
+		'                  never closes (scripts/lib/pre-enqueue-check-body.sh)' \
 		'' \
 		'This script performs ONE read. The two-consecutive-stable-reads rule for CI' \
 		'completion stays with the caller'\''s watcher: run it only after that watcher' \
@@ -88,6 +95,9 @@ usage() {
 		'  PRE_ENQUEUE_CI_GATES  ci-gates command, split on whitespace with no quoting' \
 		'                        (default: go -C <repo>/go run ./cmd/ci-gates)' \
 		'  PRE_ENQUEUE_REGISTRY  registry path (default: <repo>/specs/ci-gates.v1.yaml)' \
+		'  PRE_ENQUEUE_CHECK_SHAPE  check-shape.sh path (default: the kit-installed' \
+		'                        .claude/skills/eshu-publish or .agents/skills copy in this' \
+		'                        checkout or the main checkout of a linked worktree)' \
 		'  GH, GIT               command overrides for testing (default: gh, git)'
 }
 
@@ -101,6 +111,8 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/pre-enqueue-check-c
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/pre-enqueue-check-attempts.sh"
 # shellcheck source=scripts/lib/pre-enqueue-check-checks.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/pre-enqueue-check-checks.sh"
+# shellcheck source=scripts/lib/pre-enqueue-check-body.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/pre-enqueue-check-body.sh"
 
 GH="${GH:-gh}"
 GIT="${GIT:-git}"
@@ -187,6 +199,15 @@ if ! load_contexts "${repo_root}"; then
 	exit 2
 fi
 
+# The publish skill's shape check is installed by the eshu-agent-kit, not
+# committed. A missing install is a setup error (exit 2) with the fix, never a
+# silent skip: a skipped shape check would read as a clean body (#12129).
+check_shape_error=""
+if ! resolve_check_shape "${repo_root}"; then
+	echo "pre-enqueue-check: ${check_shape_error}" >&2
+	exit 2
+fi
+
 # ensure_commit <sha>: make <sha> present locally, fetching it by SHA from the
 # remote when missing. GitHub serves any reachable SHA (PR heads via
 # refs/pull/N/head, merge groups via gh-readonly-queue refs).
@@ -198,7 +219,7 @@ ensure_commit() {
 
 # --- arm 1: pr-state ---------------------------------------------------------
 pr_json="$("${GH}" pr view "${pr}" --repo "${repo}" \
-	--json state,isDraft,headRefOid,mergeStateStatus,body,files,reviews 2>/dev/null)"
+	--json state,isDraft,headRefOid,mergeStateStatus,title,body,files,reviews 2>/dev/null)"
 if ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"${pr_json}"; then
 	fail pr-state "gh pr view ${pr} returned no PR JSON"
 	pr_json='{}'
@@ -220,6 +241,7 @@ pr_files="$(jq -r '.files[]?.path' <<<"${pr_json}" | sort -u)"
 
 # --- arm 2: merge-main -------------------------------------------------------
 head_ok=1
+mb=""
 ensure_commit "${want}" || head_ok=0
 if ! "${GIT}" fetch --quiet --no-tags "${REMOTE}" main >/dev/null 2>&1; then
 	fail merge-main "git fetch ${REMOTE} main failed"
@@ -408,6 +430,12 @@ if [[ ${#body_bad[@]} -eq 0 ]]; then
 else
 	fail body "$(printf '%s; ' "${body_bad[@]}")"
 fi
+
+# --- arm 7: shape ------------------------------------------------------------
+run_shape_arm "${body}"
+
+# --- arm 8: closing ----------------------------------------------------------
+run_closing_arm "$(jq -r '.title // ""' <<<"${pr_json}")" "${body}" "${mb}" "${want}"
 
 if [[ ${#failed[@]} -eq 0 ]]; then
 	echo "pre-enqueue-check: PASS #${pr} @ ${want}"

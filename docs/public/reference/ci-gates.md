@@ -40,10 +40,11 @@ An **Odù** is one of its scenarios: a set of recorded facts whose expected
 results are derived from the inputs rather than written by hand. See
 [the Ifá conformance platform](../concepts/ifa-conformance-platform.md).
 
-### Hygiene: Is the change well-formed? (50 gates)
+### Hygiene: Is the change well-formed? (51 gates)
 
 - `go-fmt` (blocking): Checks Go source is formatted with gofumpt so diffs stay consistent.
 - `go-lint` (blocking): Runs golangci-lint across the Go module to catch style and correctness issues.
+- `exported-doc-comments` (blocking): Fails when a new or changed exported Go identifier has no doc comment, or one that says nothing (// TODO, // Foo ...).
 - `go-build` (blocking): Builds every Go binary in the module to confirm the code still compiles.
 - `go-vet` (blocking): Runs go vet across the Go module to catch suspicious constructs the compiler allows through.
 - `go-file-cap` (blocking): Fails when a Go file exceeds the 500-line cap, keeping files split and readable.
@@ -103,9 +104,10 @@ results are derived from the inputs rather than written by hand. See
 - `frontend-console-checks` (blocking): Typechecks, unit-tests, and builds the admin console, including its JS bundle-size budget checks.
 - `go-test-race` (blocking): Runs the replay and scheduling test packages under Go's race detector to catch data races.
 
-### Contract: Do declared or generated artifacts match the code? (47 gates)
+### Contract: Do declared or generated artifacts match the code? (48 gates)
 
 - `openapi-surface` (blocking): Fails when a registered HTTP route has no matching OpenAPI fragment, or vice versa.
+- `route-coverage` (blocking): Fails when a new HTTP route in go/internal/query or go/cmd/eshu-local-api has no test that references its handler.
 - `edge-source-tool-coverage` (blocking): Fails when a relationship-edge evidence kind has no covering collector or source tool.
 - `evidence-continuity` (blocking): Fails when the evidence-continuity spec references a Go package or test the code no longer has.
 - `fact-kind-registry` (blocking): Fails when generated registry outputs drift from the typed fact-family contract declarations in Go code or a declaration guard fails.
@@ -198,6 +200,7 @@ results are derived from the inputs rather than written by hand. See
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `go-fmt` | Go gofumpt formatting | hygiene | pre-commit | true | `bash scripts/dev/precommit-go.sh fmt-all` | test.yml / go-core | 6 path(s): go/**, scripts/dev/precommit-go.sh, scripts/lib/go-toolchain.sh, … |
 | `go-lint` | Go lint (golangci-lint) | hygiene | pre-commit | true | `bash scripts/dev/precommit-go.sh lint-all`<br>then self-test: `bash scripts/test-precommit-go-cgo-cflags.sh && bash scripts/test-precommit-go-nested-module.sh && bash scripts/test-golangci-awscloud-credentials.sh` | test.yml / go-core | 10 path(s): go/**, scripts/dev/precommit-go.sh, scripts/lib/go-toolchain.sh, … |
+| `exported-doc-comments` | Exported Go doc comments (new code) | hygiene | pre-pr | true | `bash scripts/verify-exported-doc-comments.sh`<br>then self-test: `bash scripts/test-exported-doc-comments.sh` | test.yml / go-core | 6 path(s): go/**, go/.golangci-exported.yml, go/cmd/doc-comment-lint/**, … |
 | `go-build` | Go build (all binaries) | build | pre-push | true | `cd go && go build ./...` | test.yml / go-core | 1 path(s): go/** |
 | `go-vet` | Go vet | hygiene | pre-push | true | `cd go && go vet ./...` | test.yml / go-core | 1 path(s): go/** |
 | `go-file-cap` | Go 500-line file cap | hygiene | pre-commit | true | `bash scripts/dev/precommit-go.sh filecap-all`<br>then self-test: `bash scripts/test-precommit-go-filecap.sh && cd tools/golangci-lint-filelength && env -u GOROOT go test -count=1 .` | test.yml / go-core | 9 path(s): go/**, scripts/dev/precommit-go.sh, scripts/lib/go-toolchain.sh, … |
@@ -223,6 +226,7 @@ results are derived from the inputs rather than written by hand. See
 | `dirgate-main-alarm` | Post-merge dirgate full-sweep alarm test mirror | hygiene | pre-pr | true | `bash scripts/test-dirgate-main-alarm.sh` | verify-ci-gate-registry.yml / Verify ci-gate registry test mirror | 8 path(s): scripts/ci/dirgate-main-alarm.sh, scripts/test-dirgate-main-alarm.sh, scripts/gh-fake-dirgate-alarm.sh, … |
 | `pre-enqueue-check` | Pre-merge check test mirror | hygiene | pre-pr | true | `bash scripts/dev/test-pre-enqueue-check.sh` | verify-ci-gate-registry.yml / Verify ci-gate registry test mirror | 6 path(s): scripts/dev/pre-enqueue-check.sh, scripts/dev/test-pre-enqueue-check.sh, scripts/lib/test-pre-enqueue-check-*, … |
 | `openapi-surface` | Verify OpenAPI Surface | exactness | pre-pr | true | `bash scripts/verify-openapi.sh`<br>then self-test: `bash scripts/test-verify-openapi.sh && bash scripts/test-verify-openapi-subpackage.sh` | static-contract-gates.yml / Product Contract Gates | 11 path(s): go/internal/query/**, go/internal/mcp/**, go/internal/serviceintelhttp/**, … |
+| `route-coverage` | Verify Route Coverage | exactness | pre-pr | true | `bash scripts/verify-route-coverage.sh`<br>then self-test: `bash scripts/test-verify-route-coverage.sh && bash scripts/test-gate-fetch-base-guard.sh` | static-contract-gates.yml / Product Contract Gates | 8 path(s): go/internal/query/**, go/cmd/eshu-local-api/**, scripts/test-verify-route-coverage.sh, … |
 | `edge-source-tool-coverage` | Verify Edge Source-Tool Coverage | exactness | pre-pr | true | `bash scripts/verify-edge-source-tool-coverage.sh`<br>then self-test: `bash scripts/test-verify-edge-source-tool-coverage.sh` | static-contract-gates.yml / Product Contract Gates | 6 path(s): go/internal/relationships/**, go/internal/collector/**, go/internal/reducer/crossrepo/cross_repo_evidence_type.go, … |
 | `evidence-continuity` | Verify Evidence Continuity | exactness | pre-pr | true | `bash scripts/verify-evidence-continuity.sh`<br>then self-test: `bash scripts/test-verify-evidence-continuity.sh` | static-contract-gates.yml / Product Contract Gates | 18 path(s): .github/workflows/static-contract-gates.yml, specs/ci-gates.v1.yaml, specs/ci-gates.d/**, … |
 | `fact-kind-registry` | Verify Fact-Kind Registry | exactness | pre-pr | true | `bash scripts/verify-fact-kind-registry.sh`<br>then self-test: `bash scripts/test-verify-fact-kind-registry.sh` | static-contract-gates.yml / Product Contract Gates | 8 path(s): go/internal/facts/**, go/internal/reducer/**, go/cmd/fact-kind-registry/**, … |

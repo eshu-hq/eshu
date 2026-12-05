@@ -20,7 +20,8 @@ gates:
       # on PATH serves per-case JSON and a local bare repository stands in for
       # origin, so each fail-closed arm (head, merge-tree vs main and vs the
       # queue tip, checks, required-gates-complete, merge state, threads,
-      # issue reference or closing keyword, attribution, private identifier)
+      # issue reference or closing keyword, attribution, private identifier,
+      # shape check, undeclared closing keyword; #12129)
       # has a seeded RED
       # beside one all-green case
       # (docs/public/reference/local-testing/pre-merge-check.md).
@@ -69,6 +70,42 @@ gates:
     # HandleFunc registrations and OpenAPI fragments; nothing in this gate's
     # command or test_command chain (traced two levels, including sourced
     # scripts/lib/test-verify-openapi-*-cases.sh) invokes the go toolchain.
+    requirements: []
+    ci_only_reason: ""
+
+  - id: route-coverage
+    name: Verify Route Coverage
+    category: exactness
+    layer: contract
+    purpose: "Fails when a new HTTP route in go/internal/query or go/cmd/eshu-local-api has no test that references its handler."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "go/internal/query/**"
+      - "go/cmd/eshu-local-api/**"
+      - "scripts/test-verify-route-coverage.sh"
+      - "scripts/verify-route-coverage.sh"
+      - "scripts/test-gate-fetch-base-guard.sh"
+      - "scripts/lib/test-gate-fetch-base-guard-route-cases.sh"
+      - "scripts/lib/test-merge-ref-fixture.sh"
+      - "scripts/lib/gate-diff-base.sh"
+    self_test_triggers:
+      - "scripts/test-verify-route-coverage.sh"
+      - "scripts/verify-route-coverage.sh"
+      - "scripts/test-gate-fetch-base-guard.sh"
+      - "scripts/lib/test-gate-fetch-base-guard-route-cases.sh"
+      - "scripts/lib/test-merge-ref-fixture.sh"
+      - "scripts/lib/gate-diff-base.sh"
+    local:
+      command: "bash scripts/verify-route-coverage.sh"
+      pre_push: floor
+      test_command: "bash scripts/test-verify-route-coverage.sh && bash scripts/test-gate-fetch-base-guard.sh"
+    ci:
+      workflow: static-contract-gates.yml
+      job: "Product Contract Gates"
+    # verify-route-coverage.sh statically compares HandleFunc registrations
+    # against *_test.go references via rg; no go toolchain invocation anywhere
+    # in its command/test_command chain.
     requirements: []
     ci_only_reason: ""
 

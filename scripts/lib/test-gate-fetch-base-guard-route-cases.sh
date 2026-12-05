@@ -23,10 +23,10 @@ route_mref_handler() {
 # B already carries one untested route, the shape the real tree has today.
 route_mref_source() {
   local src="${tmp_root}/route-src-$1"
-  mkdir -p "${src}/go/internal/query" "${src}/go/cmd/api"
+  mkdir -p "${src}/go/internal/query" "${src}/go/cmd/eshu-local-api"
   mref_git -C "${src}" init -q
   route_mref_handler "${src}" Old old
-  : >"${src}/go/cmd/api/.keep"
+  : >"${src}/go/cmd/eshu-local-api/.keep"
   mref_commit "${src}" baseline
   printf '%s\n' "${src}"
 }
