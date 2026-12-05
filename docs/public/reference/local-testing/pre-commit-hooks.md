@@ -51,6 +51,7 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 | `no-ephemeral-docs` | commit | `verify-no-ephemeral-docs.sh` — blocks new files under `docs/internal/evidence/`, `docs/internal/arbiter/`, `docs/superpowers/`, `docs/plans/`, `go/**/evidence-*.md`, and newly added PR evidence markers in `go/**/*.md` |
 | `go-package-docs` | commit | `verify-package-docs.sh` (new packages need doc.go/README.md) |
 | `capability-surface-inventory` | commit | the `surface_stale` drift gate (run the generator after catalog/command changes) |
+| `review-attest-pre-push` | **push** | an agent push needs a matching review receipt; a human push passes with a logged line ([details below](#review-receipt-on-agent-pushes)). The first push-stage hook, so a later hook cannot dirty the tree before the check. |
 | `go-gosec` | **push** | the gosec security gate on the changed packages. Also in `make pre-push` as `gosec-changed` (#8326), so it runs twice per push (0.3-8 s for changed packages; a change to a trigger file such as `go/go.mod` scans the whole module, 40-85 s). Fails closed (#8335): a non-zero gosec exit (143 is SIGTERM), a missing, empty or unparsable result, zero files scanned, a scanned file count that differs from `go list`, or a package with Go errors fails the run. |
 | `go-telemetry-coverage` | **push** | the telemetry-coverage gate (a new metric or pipeline stage must be reflected in `docs/internal/observability/telemetry-coverage.md`, and the doc must not drift from `instruments.go`). Diffs the branch against origin/main. |
 | `console-e2e` | **push** | the `Console (apps/console)` per-page e2e gate (`console:e2e:mock`): boots a Vite dev server + headless Chromium and renders all 84 console routes. Catches blank-rendering pages and stale e2e selectors that the unit suite (`console:test`) cannot. Runs only when a file under `apps/console/` changed; installs Chromium idempotently. Bypass with `ESHU_SKIP_CONSOLE_E2E=1` (logged, not silent). |
@@ -65,8 +66,10 @@ the hooks never depend on the plugin's exact-toolchain build.
 ## Notes
 
 - The commit-stage gates are fast — do **not** `git commit --no-verify`. The
-  slow gates (gosec, telemetry, console-e2e) run at **push**, so
-  `git push --no-verify` is the intended bypass. Either way CI re-checks every
+  slow gates (gosec, telemetry, console-e2e) run at **push**. A person may skip
+  local push hooks with `git push --no-verify`; an agent never does, because
+  `review-attest-pre-push` enforces its receipt there and only the owner can
+  grant a skip after seeing the hook's output. Either way CI re-checks every
   gate and is the non-bypassable source of truth.
 - Versions track CI automatically: the wrapper reads the `golangci-lint` and
   `gosec` pins from `.github/workflows/test.yml` and `security-scan.yml`.
@@ -78,6 +81,47 @@ the hooks never depend on the plugin's exact-toolchain build.
   content prints as file and line, and a hit in a commit message as
   `commit-message line N`.
 - Implementation: `scripts/dev/precommit-go.sh` and `.pre-commit-config.yaml`.
+
+## Review receipt on agent pushes
+
+`review-attest-pre-push` (`scripts/dev/pre-push-review-attest.sh`, which runs
+`ci-gates review-attest pre-push`) decides each push in this order:
+
+1. **Who pushes.** The hook walks the process ancestry. If any ancestor is an
+   agent harness executable (`claude`, `codex`, `muse`, `opencode`, `gemini`,
+   `agy` or `cursor-agent`, matched by exact basename), it is an agent push.
+   Environment markers such as `CLAUDECODE` are recorded as evidence only: a
+   terminal started from inside an agent session inherits them, so they cannot
+   tell the owner from the agent. A marker with no agent ancestor is a human
+   push with a warning. If `ps` fails, the push is refused.
+2. **A human push** prints `review-attest: human push (no agent ancestor);
+   receipt not required` and passes. No ref rules apply.
+3. **An agent push** may delete a ref or push a tag. It may not push `main`,
+   `master` or any ref outside `refs/heads/`. A branch push must send the
+   checked-out commit to `refs/heads/<current branch>`.
+4. **The receipt.** `review-attest verify` runs with the default paths. On a
+   missing or stale receipt the hook prints the binding that changed, the
+   expected receipt path, and the capture command, and refuses.
+
+Every decision appends one JSON line to
+`<git-common-dir>/eshu-review/push-log.jsonl` (time, class, signal, branch, sha,
+remote name, ref, lane, result, reason). A push the owner types into an agent
+harness counts as an agent push; push from your own terminal.
+
+NOT_COVERED:
+
+- pre-commit hands a pre-push hook only the first ref of a push that is not a
+  delete and has commits the remote lacks. A push of several refs is checked for
+  one ref under pre-commit. The Go command checks every line it is given.
+- An agent that starts the push outside its own process tree (a detached
+  terminal pane, `launchctl`, `at`) is classified human. The log shows it as a
+  human push at a time the owner did not push. CI stays the gate nobody can skip.
+- Only `claude` is verified live. The other basenames come from the harness
+  names and are unchecked against a running harness; a harness that runs as
+  `node` or `bun` does not match.
+- A clone without pre-commit installed has no local hook, like every hook here.
+- The hook builds `ci-gates` with Go on every push, so a push from a machine
+  without Go is stopped before the push is classified, human or not.
 
 ## Push stalls and bounds
 

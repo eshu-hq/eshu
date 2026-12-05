@@ -132,24 +132,17 @@ users, or external automation may still invoke the script directly.
 ### review-attest
 
 ```bash
-ci-gates review-attest capture \
-  --base origin/main \
-  --claims-file /path/to/exact-pr-title-and-body \
-  --review-packet /path/to/reviewed-diff-packet \
-  --verdict /path/to/review-verdict \
-  --receipt /path/outside-the-worktree/review.json
-
-ci-gates review-attest verify  # repeat the same flags
+ci-gates review-attest capture   # then verify; no flags needed
+ci-gates review-attest pre-push [--repo-root R] <remote-name> <remote-url>
 ```
 
-`capture` records the exact review inputs on a clean named feature branch.
-`verify` recomputes them after `make pre-pr`. It checks the base and head
-commits and trees, merge base, binary and raw diffs, commit range, worktree,
-submodules, PR claims, review packet, and verdict. A match permits a mechanical
-final attestation instead of a second semantic review. A mismatch names the
-first changed field and voids the receipt. The `eshu-code-review` skill names
-the review that follows. Keep the receipt outside the worktree, normally under
-the shared Git common directory, so the receipt does not make the tree dirty.
+`capture` records the exact review inputs on a clean named feature branch;
+`verify` recomputes them (base, head, diffs, commit range, worktree,
+submodules, claims, packet, verdict). A mismatch names the first changed field
+and voids the receipt. Omitted flags resolve to
+`<git-dir>/eshu-review/<branch>/`, and an omitted `--base` stores the
+merge-base sha of `origin/main`. `pre-push` is the hook entry: it refuses an
+agent push with no matching receipt (rules in `internal/review/attestation`).
 
 ### reuse
 

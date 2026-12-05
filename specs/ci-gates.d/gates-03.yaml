@@ -33,6 +33,41 @@ gates:
     requirements: []
     ci_only_reason: ""
 
+  - id: review-attest-pre-push
+    name: Review receipt for agent pushes (pre-push hook)
+    category: hygiene
+    layer: hygiene
+    purpose: "Refuses an agent push whose review receipt is missing or stale and passes a human push with a logged line; proved by a real git push from a linked worktree."
+    tier: pre-push
+    blocking: true
+    triggers:
+      - "go/internal/review/attestation/**"
+      - "go/cmd/ci-gates/**"
+      - "scripts/dev/pre-push-review-attest.sh"
+      - "scripts/test-pre-push-review-attest.sh"
+      - "scripts/lib/go-toolchain.sh"
+    self_test_triggers:
+      - "go/internal/review/attestation/**"
+      - "scripts/dev/pre-push-review-attest.sh"
+      - "scripts/test-pre-push-review-attest.sh"
+      - "scripts/lib/go-toolchain.sh"
+    local:
+      # The decision logic (ref rules, classification by process ancestry,
+      # receipt verify, push log) is Go; its table tests inject the process
+      # table. The end-to-end script is the self-test: it runs a real git push
+      # from a linked worktree to a local bare remote with the adapter
+      # installed as the pre-push hook, in native and pre-commit modes.
+      command: "cd go && go test -race -count=1 ./internal/review/attestation/ && go test -count=1 -run ReviewAttest ./cmd/ci-gates/"
+      pre_push: floor
+      test_command: "bash scripts/test-pre-push-review-attest.sh"
+    ci:
+      workflow: verify-ci-gate-registry.yml
+      job: "Verify ci-gate registry test mirror"
+    requirements:
+      - go
+    ci_only_reason: ""
+    hook_id: review-attest-pre-push
+
   # ─── EXACTNESS / CONTRACT ──────────────────────────────────────────────────
 
   - id: openapi-surface

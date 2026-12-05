@@ -282,6 +282,24 @@ repos:
       # blocking, non-bypassable authority. See
       # docs/public/reference/local-testing.md.
 
+      # Review-attest push gate (#12130): an agent push (an agent harness in the
+      # process ancestry) must carry a receipt that matches the reviewed diff;
+      # a human push passes with a logged line. This stays the FIRST pre-push
+      # entry so a later hook (console-e2e, docs-build-changed) cannot leave
+      # untracked output that makes the receipt check fail on a dirty tree.
+      # pre-commit hands a pre-push hook only the first qualifying ref of a
+      # push; that limit is documented in scripts/dev/pre-push-review-attest.sh
+      # and docs/public/reference/local-testing/pre-commit-hooks.md.
+      - id: review-attest-pre-push
+        name: review receipt for agent pushes
+        entry: scripts/dev/pre-push-review-attest.sh
+        language: script
+        always_run: true
+        pass_filenames: false
+        require_serial: true
+        verbose: true
+        stages: [pre-push]
+
       # gosec is slow on Go 1.26 (per-package SSA); run it at push time, not on
       # every commit.
       - id: go-gosec
