@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -175,12 +176,46 @@ func (s *FactStore) ListActiveContainerImageIdentityFacts(ctx context.Context) (
 }
 
 // loadIdentityFactsUncached performs the paginated load without caching.
+// When an LSN-fenced standby reader or ReadOnlyRepeatableReadBeginner is
+// available, every page runs inside one read-only repeatable-read snapshot so
+// concurrent multi-scope generation commits cannot tear rows across pages
+// (#12035). Non-beginner unit-test doubles fall back to direct paginated reads.
 func (s *FactStore) loadIdentityFactsUncached(ctx context.Context) ([]facts.Envelope, error) {
+	if s.supportsIdentityReadSnapshot() {
+		var loaded []facts.Envelope
+		err := withLSNFencedOrRepeatableRead(
+			ctx,
+			s.database,
+			s.activeIdentityLSNReader(),
+			func(lsnCtx context.Context) (string, error) {
+				return resolveCurrentPrimaryWALMinLSN(lsnCtx, s.database)
+			},
+			func(attemptCtx context.Context, queryer db.Queryer) error {
+				attemptLoaded, loadErr := listActiveContainerImageIdentityFactsPages(attemptCtx, queryer)
+				if loadErr != nil {
+					return loadErr
+				}
+				loaded = attemptLoaded
+				return nil
+			},
+		)
+		if err != nil {
+			return nil, err
+		}
+		return loaded, nil
+	}
+	return listActiveContainerImageIdentityFactsPages(ctx, s.database)
+}
+
+func listActiveContainerImageIdentityFactsPages(
+	ctx context.Context,
+	queryer db.Queryer,
+) ([]facts.Envelope, error) {
 	var loaded []facts.Envelope
 	var cursorObservedAt *time.Time
 	var cursorFactID string
 	for {
-		page, err := s.listActiveContainerImageIdentityFactsPage(ctx, cursorObservedAt, cursorFactID)
+		page, err := listActiveContainerImageIdentityFactsPageFrom(ctx, queryer, cursorObservedAt, cursorFactID)
 		if err != nil {
 			return nil, err
 		}
@@ -196,8 +231,9 @@ func (s *FactStore) loadIdentityFactsUncached(ctx context.Context) ([]facts.Enve
 	}
 }
 
-func (s *FactStore) listActiveContainerImageIdentityFactsPage(
+func listActiveContainerImageIdentityFactsPageFrom(
 	ctx context.Context,
+	queryer db.Queryer,
 	cursorObservedAt *time.Time,
 	cursorFactID string,
 ) ([]facts.Envelope, error) {
@@ -206,7 +242,7 @@ func (s *FactStore) listActiveContainerImageIdentityFactsPage(
 		cursor = cursorObservedAt.UTC()
 	}
 
-	rows, err := s.database.QueryContext(
+	rows, err := queryer.QueryContext(
 		ctx,
 		listActiveContainerImageIdentityFactsQuery,
 		cursor,

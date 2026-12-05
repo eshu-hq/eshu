@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
@@ -166,6 +167,83 @@ func queryIdentityEpoch(ctx context.Context, queryer db.Queryer) (identityEpoch,
 	}
 	// A NULL max on an empty set scans to the zero time (stable across probes).
 	return identityEpoch{count: int(count), maxObservedAt: maxObservedAt.Time, activeFingerprint: fingerprint}, nil
+}
+
+// identitySnapshotProbeError marks an error from queryIdentityEpoch executed
+// inside a repeatable-read identity snapshot transaction (#12035). Unwrap keeps
+// SQLSTATE 40001 and transport errors visible to LSNFencedReader standby
+// fallback while letting IdentityEpochCache classify terminal probe errors as
+// identity_epoch_unstable.
+type identitySnapshotProbeError struct {
+	err error
+}
+
+func (e identitySnapshotProbeError) Error() string { return e.err.Error() }
+func (e identitySnapshotProbeError) Unwrap() error { return e.err }
+
+func (s *FactStore) activeIdentityLSNReader() db.LSNFencedReader {
+	if s.impactStaticSnapshot {
+		return nil
+	}
+	return s.lsnReader
+}
+
+func (s *FactStore) supportsIdentityReadSnapshot() bool {
+	if s.activeIdentityLSNReader() != nil {
+		return true
+	}
+	return databaseSupportsReadOnlyRepeatableRead(s.database)
+}
+
+func databaseSupportsReadOnlyRepeatableRead(database db.ExecQueryer) bool {
+	if instrumented, ok := database.(*InstrumentedDB); ok {
+		return databaseSupportsReadOnlyRepeatableRead(instrumented.Inner)
+	}
+	_, ok := database.(db.ReadOnlyRepeatableReadBeginner)
+	return ok
+}
+
+// loadIdentityFactsWithEpochSnapshot loads all active identity fact pages and
+// probes the active identity epoch inside a single read-only repeatable-read
+// transaction (#12035). When s.lsnReader is configured (and not inside an outer
+// impact snapshot), it routes through ReadAtOrAfterLSN with transparent primary
+// fallback. Because every page and the epoch probe share one MVCC snapshot,
+// concurrent multi-scope generation commits cannot tear the result set.
+func (s *FactStore) loadIdentityFactsWithEpochSnapshot(
+	ctx context.Context,
+	recordProbeDuration func(time.Duration),
+) ([]facts.Envelope, identityEpoch, error) {
+	var loaded []facts.Envelope
+	var snapshotEpoch identityEpoch
+	err := withLSNFencedOrRepeatableRead(
+		ctx,
+		s.database,
+		s.activeIdentityLSNReader(),
+		func(lsnCtx context.Context) (string, error) {
+			return resolveCurrentPrimaryWALMinLSN(lsnCtx, s.database)
+		},
+		func(attemptCtx context.Context, queryer db.Queryer) error {
+			attemptLoaded, loadErr := listActiveContainerImageIdentityFactsPages(attemptCtx, queryer)
+			if loadErr != nil {
+				return loadErr
+			}
+			probeStart := time.Now()
+			probed, probeErr := queryIdentityEpoch(attemptCtx, queryer)
+			if recordProbeDuration != nil {
+				recordProbeDuration(time.Since(probeStart))
+			}
+			if probeErr != nil {
+				return identitySnapshotProbeError{err: probeErr}
+			}
+			loaded = attemptLoaded
+			snapshotEpoch = probed
+			return nil
+		},
+	)
+	if err != nil {
+		return nil, identityEpoch{}, err
+	}
+	return loaded, snapshotEpoch, nil
 }
 
 // identityProbeFlight is one in-flight coalesced identity-epoch probe (#12031).

@@ -331,6 +331,12 @@ func (c *IdentityEpochCache) lead(
 		}
 	}()
 
+	if store.supportsIdentityReadSnapshot() {
+		rows, err := c.leadSnapshot(ctx, store, flight)
+		finished = true
+		return rows, err
+	}
+
 	for attempt := 1; ; attempt++ {
 		c.inst.IdentityCacheReloadTotal.Add(ctx, 1)
 		reloadStart := time.Now()
@@ -414,14 +420,63 @@ func (c *IdentityEpochCache) judgeLoad(
 	if postProbe != flight.startEpoch {
 		return loadVerdict{retry: true, reason: identityDiscardEpochMoved, postProbe: postProbe}
 	}
+	return c.judgeLoadedSize(loaded, postProbe)
+}
+
+func (c *IdentityEpochCache) judgeLoadedSize(loaded []facts.Envelope, epoch identityEpoch) loadVerdict {
 	estBytes, sizeErr := estimateEnvelopesByteSize(loaded)
 	if sizeErr != nil {
-		return loadVerdict{reason: identityDiscardSizeUnknown, postProbe: postProbe}
+		return loadVerdict{reason: identityDiscardSizeUnknown, postProbe: epoch}
 	}
 	if c.maxBytes > 0 && estBytes > c.maxBytes {
-		return loadVerdict{reason: identityDiscardCapExceeded, postProbe: postProbe}
+		return loadVerdict{reason: identityDiscardCapExceeded, postProbe: epoch}
 	}
-	return loadVerdict{cacheable: true, postProbe: postProbe}
+	return loadVerdict{cacheable: true, postProbe: epoch}
+}
+
+// leadSnapshot executes the paginated load and epoch probe inside one read-only
+// repeatable-read snapshot (#12035), caching under that snapshot's epoch.
+func (c *IdentityEpochCache) leadSnapshot(
+	ctx context.Context,
+	store *FactStore,
+	flight *identityFlight,
+) ([]facts.Envelope, error) {
+	c.inst.IdentityCacheReloadTotal.Add(ctx, 1)
+	reloadStart := time.Now()
+	loaded, snapshotEpoch, err := store.loadIdentityFactsWithEpochSnapshot(ctx, func(d time.Duration) {
+		c.inst.IdentityCacheProbeDuration.Record(ctx, d.Seconds())
+	})
+	c.inst.IdentityCacheReloadDuration.Record(ctx, time.Since(reloadStart).Seconds())
+	if err != nil {
+		if ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+			flight.err, flight.leaderCanceled = err, true
+			c.finish(flight, nil)
+			return nil, err
+		}
+		var probeErr identitySnapshotProbeError
+		if errors.As(err, &probeErr) {
+			c.inst.IdentityCachePassthroughTotal.Add(ctx, 1,
+				metric.WithAttributes(telemetry.AttrReason(identityDiscardProbeError)))
+			flight.torn = true
+			c.finish(flight, nil)
+			return nil, newIdentityLoadUnstableError(identityDiscardProbeError)
+		}
+		flight.err = err
+		c.finish(flight, nil)
+		return nil, err
+	}
+	verdict := c.judgeLoadedSize(loaded, snapshotEpoch)
+	if !verdict.cacheable {
+		c.inst.IdentityCachePassthroughTotal.Add(ctx, 1,
+			metric.WithAttributes(telemetry.AttrReason(verdict.reason)))
+	}
+	flight.rows = loaded
+	c.finish(flight, func() {
+		if verdict.cacheable {
+			c.epoch, c.facts = snapshotEpoch, loaded
+		}
+	})
+	return defensiveCopyEnvelopes(loaded), nil
 }
 
 // finish clears the in-flight marker, advances the probe freshness barrier past

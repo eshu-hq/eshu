@@ -231,6 +231,38 @@ func TestIdentityPageQueryPlanRidesOrderedIndexLive(t *testing.T) {
 	}
 
 	assertIdentityPageAutoModeStaysCustom(ctx, t, db)
+	assertIdentityPagePlanUnderRepeatableRead(ctx, t, db, &cursorObservedAt, cursorFactID)
+}
+
+// assertIdentityPagePlanUnderRepeatableRead pins that wrapping the identity
+// page load in a REPEATABLE READ READ ONLY transaction (#12035) keeps the
+// ordered index scan on fact_records_identity_epoch_idx_v2 with a hashed
+// SubPlan filter and keyset Index Cond on a mid-load page.
+func assertIdentityPagePlanUnderRepeatableRead(
+	ctx context.Context, t *testing.T, db *sql.DB, cursor *time.Time, cursorFactID string,
+) {
+	t.Helper()
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		t.Fatalf("begin repeatable-read explain tx: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, tc := range []struct {
+		name       string
+		cursor     any
+		factID     string
+		wantKeyset bool
+	}{
+		{name: "first page (REPEATABLE READ)", cursor: nil, factID: "", wantKeyset: false},
+		{name: "mid-load page (REPEATABLE READ)", cursor: cursor.UTC(), factID: cursorFactID, wantKeyset: true},
+	} {
+		var raw []byte
+		if err := tx.QueryRowContext(ctx, `EXPLAIN (FORMAT JSON) `+listActiveContainerImageIdentityFactsQuery,
+			tc.cursor, tc.factID, listFactsByKindPageSize).Scan(&raw); err != nil {
+			t.Fatalf("explain %s: %v", tc.name, err)
+		}
+		assertIdentityPageShape(t, tc.name, tc.wantKeyset, decodeIdentityPagePlan(t, raw))
+	}
 }
 
 // assertIdentityPageAutoModeStaysCustom walks the whole active identity set

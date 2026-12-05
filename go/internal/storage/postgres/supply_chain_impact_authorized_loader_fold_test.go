@@ -74,3 +74,70 @@ func TestAuthorizedLoaderListsFoldedFilesAsStaticEvidence(t *testing.T) {
 		t.Fatalf("StaticNonAdvisoryEvidenceFactIDs = %v, want %v", got, want)
 	}
 }
+
+// TestAuthorizedLoaderDisengagedPropagatesIncompleteStaticCoverage proves that
+// when protection is disengaged (role_policy_state absent/empty) and the static
+// expansion returns Complete=false (e.g. evidence_budget / cardinality_limit
+// truncation), expandDisengaged does NOT force loaded.Complete=true and instead
+// propagates the bounded CoverageReason, matching the engaged branch.
+func TestAuthorizedLoaderDisengagedPropagatesIncompleteStaticCoverage(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name       string
+		inReason   string
+		wantReason string
+	}{
+		{
+			name:       "cardinality_limit preserved",
+			inReason:   "cardinality_limit",
+			wantReason: "cardinality_limit",
+		},
+		{
+			name:       "partial_snapshot preserved",
+			inReason:   "partial_snapshot",
+			wantReason: "partial_snapshot",
+		},
+		{
+			name:       "unrecognized reason bounded to policy_unavailable",
+			inReason:   "evidence_budget",
+			wantReason: "policy_unavailable",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			env := facts.Envelope{FactID: "scope-fact", FactKind: "package_registry.package"}
+			loader := NewAuthorizedSupplyChainImpactEvidenceLoader(disengagedPolicyDB{})
+			loaded, err := loader.ListAuthorizedSupplyChainImpactEvidence(
+				context.Background(),
+				reducercontract.Intent{ScopeID: "scope", GenerationID: "gen", Domain: reducercontract.DomainSupplyChainImpact},
+				func(context.Context, factload.FactLoader, []facts.Envelope) (supplychaincore.AuthorizedStaticSupplyChainImpactLoad, error) {
+					return supplychaincore.AuthorizedStaticSupplyChainImpactLoad{
+						Envelopes:            []facts.Envelope{env},
+						SuppressionEnvelopes: []facts.Envelope{env},
+						Complete:             false,
+						CoverageReason:       tc.inReason,
+					}, nil
+				},
+			)
+			if err != nil {
+				t.Fatalf("ListAuthorizedSupplyChainImpactEvidence() error = %v", err)
+			}
+			if loaded.Complete {
+				t.Fatalf("loaded.Complete = true, want false when staticLoad.Complete is false")
+			}
+			if loaded.ProtectionEngaged {
+				t.Fatalf("loaded.ProtectionEngaged = true, want false on disengaged path")
+			}
+			if loaded.CoverageReason != tc.wantReason {
+				t.Fatalf("loaded.CoverageReason = %q, want %q", loaded.CoverageReason, tc.wantReason)
+			}
+			if len(loaded.StaticEnvelopes) != 1 || loaded.StaticEnvelopes[0].FactID != "scope-fact" {
+				t.Fatalf("loaded.StaticEnvelopes = %+v, want [scope-fact]", loaded.StaticEnvelopes)
+			}
+		})
+	}
+}

@@ -199,7 +199,11 @@ func TestIdentityEpochCacheCommitMidLoad(t *testing.T) {
 		},
 	}
 
-	store := newFactStoreWithCache(database, 0)
+	// Non-beginner fallback path: fakeExecQueryer implements
+	// ReadOnlyRepeatableReadBeginner, so wrap it in
+	// execQueryerWithoutReadSnapshot to exercise the READ COMMITTED fallback's
+	// mid-load commit detection and single-flight retry (#7805, #12035).
+	store := newFactStoreWithCache(execQueryerWithoutReadSnapshot{ExecQueryer: database}, 0)
 
 	loaded1, err := store.ListActiveContainerImageIdentityFacts(context.Background())
 	if err != nil {
