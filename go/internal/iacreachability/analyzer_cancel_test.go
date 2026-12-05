@@ -6,41 +6,74 @@ package iacreachability
 import (
 	"context"
 	"errors"
+	"runtime"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
 
-// cancelAfterNErrChecks is a deterministic context whose Err() transitions to
-// context.Canceled on the cancelAt-th call to Err(), proving each loop stage
-// polls ctx.Err() without wall-clock flakiness.
-type cancelAfterNErrChecks struct {
+// cancelInStageContext is a deterministic context whose Err() cancels only once
+// the named analyzer stage function appears on the call stack for the
+// cancelOnHit-th time. If a stage drops its ctx.Err() polling, that stage's
+// subtest never observes cancellation and fails immediately.
+type cancelInStageContext struct {
 	context.Context
-	cancelAt int64
-	calls    atomic.Int64
-	done     chan struct{}
+	targetStage string
+	cancelOnHit int64
+	stageHits   atomic.Int64
+	totalCalls  atomic.Int64
+	triggered   atomic.Bool
+	closeOnce   sync.Once
+	done        chan struct{}
 }
 
-func newCancelAfterNErrChecks(cancelAt int64) *cancelAfterNErrChecks {
-	return &cancelAfterNErrChecks{
-		Context:  context.Background(),
-		cancelAt: cancelAt,
-		done:     make(chan struct{}),
+func newCancelInStageContext(targetStage string, cancelOnHit int64) *cancelInStageContext {
+	return &cancelInStageContext{
+		Context:     context.Background(),
+		targetStage: "." + targetStage,
+		cancelOnHit: cancelOnHit,
+		done:        make(chan struct{}),
 	}
 }
 
-func (c *cancelAfterNErrChecks) Err() error {
-	n := c.calls.Add(1)
-	if n >= c.cancelAt {
-		if n == c.cancelAt {
-			close(c.done)
-		}
+func (c *cancelInStageContext) Err() error {
+	c.totalCalls.Add(1)
+	if c.triggered.Load() {
+		return context.Canceled
+	}
+	if !c.inTargetStage() {
+		return nil
+	}
+	if c.stageHits.Add(1) >= c.cancelOnHit {
+		c.closeOnce.Do(func() { close(c.done) })
+		c.triggered.Store(true)
 		return context.Canceled
 	}
 	return nil
 }
 
-func (c *cancelAfterNErrChecks) Done() <-chan struct{} {
+func (c *cancelInStageContext) inTargetStage() bool {
+	var pcs [16]uintptr
+	n := runtime.Callers(0, pcs[:])
+	frames := runtime.CallersFrames(pcs[:n])
+	for {
+		frame, more := frames.Next()
+		if strings.HasSuffix(frame.Function, ".(*cancelInStageContext).Err") {
+			if !more {
+				return false
+			}
+			caller, _ := frames.Next()
+			return strings.HasSuffix(caller.Function, c.targetStage)
+		}
+		if !more {
+			return false
+		}
+	}
+}
+
+func (c *cancelInStageContext) Done() <-chan struct{} {
 	return c.done
 }
 
@@ -93,26 +126,29 @@ func TestAnalyzeContextStopsPromptlyOnCancellation(t *testing.T) {
 
 	t.Run("mid-flight cancel on 120 MiB fixture", func(t *testing.T) {
 		t.Parallel()
-		// Trigger cancellation deterministically across each work loop stage
-		// (artifact discovery, Ansible playbook scan, and reference indexing)
-		// so we prove cancellation inside every stage rather than only at entry.
+		// Trigger cancellation deterministically only when the named work loop
+		// stage is on the call stack, proving each stage observes ctx.Err()
+		// mid-flight rather than relying on global poll counts.
 		for _, stage := range []struct {
-			name     string
-			cancelAt int64
+			name        string
+			cancelOnHit int64
 		}{
-			{name: "discoverArtifacts", cancelAt: 50},
-			{name: "collectReachedAnsiblePlaybooks", cancelAt: 550},
-			{name: "buildReferenceIndex", cancelAt: 1050},
+			{name: "discoverArtifacts", cancelOnHit: 50},
+			{name: "collectReachedAnsiblePlaybooks", cancelOnHit: 50},
+			{name: "buildReferenceIndex", cancelOnHit: 50},
 		} {
 			t.Run(stage.name, func(t *testing.T) {
 				t.Parallel()
-				ctx := newCancelAfterNErrChecks(stage.cancelAt)
+				ctx := newCancelInStageContext(stage.name, stage.cancelOnHit)
 
 				start := time.Now()
 				rows, err := AnalyzeContext(ctx, corpus, Options{IncludeAmbiguous: true})
 				elapsed := time.Since(start)
+				if !ctx.triggered.Load() {
+					t.Fatalf("stage %s never observed cancellation (stageHits=%d totalCalls=%d err=%v)", stage.name, ctx.stageHits.Load(), ctx.totalCalls.Load(), err)
+				}
 				if !errors.Is(err, context.Canceled) {
-					t.Fatalf("err = %v, want context.Canceled (checks=%d)", err, ctx.calls.Load())
+					t.Fatalf("err = %v, want context.Canceled (stageHits=%d totalCalls=%d)", err, ctx.stageHits.Load(), ctx.totalCalls.Load())
 				}
 				if rows != nil {
 					t.Fatalf("rows = %d, want nil on mid-flight cancellation", len(rows))
@@ -120,7 +156,7 @@ func TestAnalyzeContextStopsPromptlyOnCancellation(t *testing.T) {
 				if elapsed >= time.Second {
 					t.Fatalf("mid-flight canceled AnalyzeContext took %v, want < 1s", elapsed)
 				}
-				t.Logf("stage=%s cancelAt=%d checks=%d elapsed=%v", stage.name, stage.cancelAt, ctx.calls.Load(), elapsed)
+				t.Logf("stage=%s stageHits=%d totalCalls=%d elapsed=%v", stage.name, ctx.stageHits.Load(), ctx.totalCalls.Load(), elapsed)
 			})
 		}
 	})
