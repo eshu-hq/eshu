@@ -51,10 +51,11 @@ const (
 
 	landingDistinctKeysPerStatement = landingDistinctFreshPerStatement + landingDistinctRemarkPerStatement
 
-	// landingDistinctMeasuredRounds is the number of paired alternating
-	// rounds (staging->direct, direct->staging, staging->direct) judged by
-	// median ratio after one unmeasured symmetric warmup round (#12184).
-	landingDistinctMeasuredRounds = 3
+	// landingDistinctMeasuredRounds is the even number of paired ABBA
+	// rounds (staging->direct, direct->staging, direct->staging, staging->direct)
+	// judged by median ratio (average of middle two) after one unmeasured
+	// symmetric warmup round so both cells hold slot 0 equally often (#12184).
+	landingDistinctMeasuredRounds = 4
 
 	// landingDistinctMaxStagingToDirectRatio is the pre-registered
 	// maximum regression bound for this gate. See the rationale above.
@@ -294,8 +295,8 @@ func TestSupplyChainImpactWinnersLandingDistinctTotalCostLive(t *testing.T) {
 		warmupDirect.total, warmupDirect.total.Seconds(),
 		float64(warmupStaging.total)/float64(warmupDirect.total))
 
-	// Measured paired rounds with alternating cell order (#12184):
-	// round 0: staging -> direct, round 1: direct -> staging, round 2: staging -> direct.
+	// Measured paired rounds with balanced ABBA cell order (#12184):
+	// rounds 0 & 3: staging -> direct, rounds 1 & 2: direct -> staging.
 	rounds := make([]landingDistinctRound, 0, landingDistinctMeasuredRounds)
 	var measuredMarks int64
 	for r := 0; r < landingDistinctMeasuredRounds; r++ {
@@ -309,7 +310,7 @@ func TestSupplyChainImpactWinnersLandingDistinctTotalCostLive(t *testing.T) {
 			staging stagingCellResult
 			direct  directCellResult
 		)
-		if r%2 == 0 {
+		if r == 0 || r == 3 {
 			order = "staging_first"
 			staging = runStagingCell(stagingCell, stagingNS)
 			direct = runDirectCell(directCell, directNS)
