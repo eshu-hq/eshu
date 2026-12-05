@@ -77,8 +77,11 @@ excluded_paths:
     - "specs/ci-gates.d"
     - ".github/workflows"
 
-# Files whose existing lines are assertions. Deleting any line from one fails
-# tier S, and so does any added line that matches a skip pattern.
+# Files whose existing lines are assertions. Tier S may only ADD a new file of
+# this class or APPEND lines after the last line of an existing one: deleting a
+# line, changing a line, or putting any line between existing lines fails it
+# (wrapping assertions in a here-document, `if false`, or a block comment adds
+# lines without removing one). Appended lines that match a skip pattern fail too.
 test_class:
   basename_globs: ["*_test.go", "*.golden"]
   path_globs: ["scripts/test-*.sh"]

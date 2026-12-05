@@ -20,9 +20,11 @@
 //
 // Excluded paths (gate, hook and agent-rule files, everything under .github/, the
 // hook's own Go source, and any path a gate definition names) never pass a lane.
-// A changed file in a test-class path may not lose a line, and no added line may
-// match a skip pattern (a way to switch a test off). A binary file, a symlink and
-// a submodule fail tier S.
+// A test-class file that already exists may only gain lines after its last line:
+// a deleted, changed or inserted line fails tier S, because wrapping existing
+// assertions (a here-document, an `if false` block, a comment) adds lines without
+// removing one. No added line may match a skip pattern either. A binary file, a
+// symlink and a submodule fail tier S.
 //
 // A rebase is replayed commit by commit with `git merge-tree --write-tree`. A
 // clean replay must equal the rebased tree. A conflicted replay may differ only

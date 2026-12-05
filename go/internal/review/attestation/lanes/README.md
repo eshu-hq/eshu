@@ -29,7 +29,7 @@ failing criterion of every lane.
 
 | Lane | Applies when | Proof |
 |---|---|---|
-| `tier-s` | the anchor is an ancestor of HEAD | `git diff --numstat` since the anchor stays within the size caps, every file is in a listed class, none is an excluded or gate-named path (excluded: `.github/`, the review hook source and its scripts, the agent-rule files), no test-class line was deleted, no added line matches a skip pattern (anything that disables a test: `t.Skip`, `// +build`, `os.Exit(`, `TestMain(`, `testing.Short`, a bare `return` in a test, `exit` or `return 0` in a test script) |
+| `tier-s` | the anchor is an ancestor of HEAD | `git diff --numstat` since the anchor stays within the size caps, every file is in a listed class, none is an excluded or gate-named path (excluded: `.github/`, the review hook source and its scripts, the agent-rule files), an existing test-class file only gains lines after its last line (a deleted, changed or inserted line fails: patterns cannot list every wrapper that switches a test off), no added line matches a skip pattern (anything that disables a test: `t.Skip`, `// +build`, `os.Exit(`, `TestMain(`, `testing.Short`, a bare `return` in a test, `exit` or `return 0` in a test script) |
 | `rebase-identical` | history was rewritten and no commit conflicted | each anchor commit replays onto main to exactly the tree the branch holds |
 | `row-4a` | rewritten, at least one conflict, within `conflict_lanes.row_4a` | conflicted files are in tier S classes and not excluded; resolutions stay inside the conflict regions |
 | `conflict-fix` | rewritten, one conflicted file, within `conflict_lanes.conflict_fix` | any file type except an excluded path |

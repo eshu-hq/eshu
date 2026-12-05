@@ -53,6 +53,8 @@ _ra_trim() {
 # the whole chain is read before anything is decided, and any ps failure, loop,
 # or walk deeper than 64 levels is an error, never a class.
 review_attest_classify() {
+	# The walk reads ASCII whitespace only, as Go does, whatever the caller's locale.
+	local LC_ALL=C
 	local ps_cmd="$1" start="$2" list="$3"
 	local names="" line
 	if [ ! -r "${list}" ]; then
@@ -144,6 +146,40 @@ review_attest_classify() {
 		printf 'human\n'
 	fi
 	return 0
+}
+
+# review_attest_walk_kind <walk result> prints human, agent or error. Only the
+# three shapes review_attest_classify prints are understood; anything else (an
+# empty value, a second line, "agent:" with no name) is an error, never a human.
+review_attest_walk_kind() {
+	case "$1" in
+	*$'\n'*) printf 'error\n' ;;
+	human) printf 'human\n' ;;
+	agent:?*) printf 'agent\n' ;;
+	*) printf 'error\n' ;;
+	esac
+}
+
+# review_attest_decide <walk result> prints the decision for a push the Go hook
+# could not decide, as one TAB separated line: outcome (pass or refuse), class,
+# signal and lane (the lane is empty on a refusal). Only a clean "human" passes.
+review_attest_decide() {
+	local walk="$1"
+	case "$(review_attest_walk_kind "${walk}")" in
+	human)
+		printf 'pass\thuman\tshell-fallback:no-agent-ancestor\thuman\n'
+		;;
+	agent)
+		if [ "${walk}" = "agent:forced-agent" ]; then
+			printf 'refuse\tagent\tshell-fallback:forced-agent\t\n'
+		else
+			printf 'refuse\tagent\tshell-fallback:ancestor:%s\t\n' "${walk#agent:}"
+		fi
+		;;
+	*)
+		printf 'refuse\tunknown\tshell-fallback:process-table-error\t\n'
+		;;
+	esac
 }
 
 # review_attest_json_string <text> prints text as a JSON string literal.

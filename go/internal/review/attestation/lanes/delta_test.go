@@ -87,6 +87,11 @@ func TestTierSRedCases(t *testing.T) {
 		{"return with a trailing comment", map[string]string{"go/pkg/new_test.go": "package pkg\n\nfunc TestB(t *testing.T) {\n\treturn // tmp\n}\n"}, "skip pattern"},
 		{"return 0 in a test script", map[string]string{"scripts/test-x.sh": "echo hi\nreturn 0\n"}, "skip pattern"},
 		{"bare exit in a test script", map[string]string{"scripts/test-x.sh": "echo hi\n[ -z \"$X\" ] && exit\n"}, "skip pattern"},
+		{"heredoc wrap hides checks of a test script", map[string]string{"scripts/test-guard.sh": "set -euo pipefail\n: <<'SKIP'\ncheck_one\ncheck_two\nSKIP\n"}, "inside an existing test-class file"},
+		{"if false wrap hides checks of a test script", map[string]string{"scripts/test-guard.sh": "set -euo pipefail\nif false; then\ncheck_one\ncheck_two\nfi\n"}, "inside an existing test-class file"},
+		{"block comment wrap hides a Go test", map[string]string{"go/pkg/pkg_test.go": "package pkg\n\n/*\nfunc TestA() {\n\tassert(1)\n\tassert(2)\n}\n*/\n"}, "inside an existing test-class file"},
+		{"line inserted between two checks", map[string]string{"scripts/test-guard.sh": "set -euo pipefail\ncheck_one\ntrue\ncheck_two\n"}, "inside an existing test-class file"},
+		{"insert at the very top of a test file", map[string]string{"go/pkg/pkg_test.go": "// note\npackage pkg\n\nfunc TestA() {\n\tassert(1)\n\tassert(2)\n}\n"}, "inside an existing test-class file"},
 		{"deleted golden line", map[string]string{"go/pkg/testdata/golden.txt": "one\n"}, "deletes a line"},
 		{"binary", map[string]string{"data/blob.json": "a\x00b\n"}, "binary"},
 	} {
@@ -97,6 +102,20 @@ func TestTierSRedCases(t *testing.T) {
 			f.wantRefuse(t, tc.want)
 		})
 	}
+}
+
+// TestTierSAllowsAppendOnlyEditsToExistingTestFiles pins the other side of the
+// structural rule: a hunk that starts at the end of the old file adds a test; it
+// cannot switch an existing one off.
+func TestTierSAllowsAppendOnlyEditsToExistingTestFiles(t *testing.T) {
+	t.Parallel()
+	f := anchoredFixture(t)
+	f.commitFiles(t, "append tests", map[string]string{
+		"go/pkg/pkg_test.go":         "package pkg\n\nfunc TestA() {\n\tassert(1)\n\tassert(2)\n}\n\nfunc TestB() {\n\tassert(3)\n}\n",
+		"scripts/test-guard.sh":      "set -euo pipefail\ncheck_one\ncheck_two\ncheck_three\n",
+		"go/pkg/testdata/golden.txt": "one\ntwo\nthree\n",
+	})
+	f.wantPass(t, "tier-s")
 }
 
 func TestTierSMarkdownNetCountsDeletions(t *testing.T) {

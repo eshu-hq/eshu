@@ -115,7 +115,7 @@ the hooks never depend on the plugin's exact-toolchain build.
 
 | Lane | Passes when |
 |---|---|
-| `tier-s` | the branch only grew since the anchor, within 5 files, 60 changed lines and 20 net-new Markdown lines; every file is Markdown, shell, JSON, YAML, a test or a fixture; none is a gate, hook or agent-rule path or a path a gate definition names; none is under `.github/`, `go/internal/review/`, `go/cmd/ci-gates/`, `go/internal/cigates/`, or is one of the hook scripts; no test line is deleted; no added line disables a test (`t.Skip`, `// +build`, `os.Exit(`, `TestMain(`, `testing.Short`, a bare `return` in a test file, `exit 0` or `return 0` in a test script, `\|\| true`, and similar) |
+| `tier-s` | the branch only grew since the anchor, within 5 files, 60 changed lines and 20 net-new Markdown lines; every file is Markdown, shell, JSON, YAML, a test or a fixture; none is a gate, hook or agent-rule path or a path a gate definition names; none is under `.github/`, `go/internal/review/`, `go/cmd/ci-gates/`, `go/internal/cigates/`, or is one of the hook scripts; a test, fixture or golden file that already exists may only gain lines after its last line (no deleted, changed or inserted line); no added line disables a test (`t.Skip`, `// +build`, `os.Exit(`, `TestMain(`, `testing.Short`, a bare `return` in a test file, `exit 0` or `return 0` in a test script, `\|\| true`, and similar) |
 | `rebase-identical` | history was rewritten and each anchor commit replays onto `origin/main` to exactly the tree the branch holds |
 | `row-4a` | a rebase with up to 2 conflicted tier S files and at most 10 choice lines |
 | `conflict-fix` | a rebase with one conflicted file of any type (not a gate or agent-rule path) and at most 10 choice lines |
@@ -176,9 +176,11 @@ NOT_COVERED:
 - Under pre-commit, the tag rule covers only a tag push on a commit the remote
   lacks. pre-commit runs no hook for a tag on a commit the remote already has or
   for any tag delete, so an agent tag push of that kind is not refused by this
-  hook. The main and master delete refusal has the same gap: it holds only for
-  the native git hook, because pre-commit skips deletes. CI stays the gate
-  nobody can skip.
+  hook. Nothing on GitHub blocks a tag publish today: there is no tag ruleset and
+  no approval step before the publish workflows run (tracked in
+  [#12181](https://github.com/eshu-hq/eshu/issues/12181)). The main and master
+  delete refusal has the same gap: it holds only for the native git hook, because
+  pre-commit skips deletes.
 - pre-commit hands a pre-push hook only the first ref of a push that is not a
   delete and has commits the remote lacks. A push of several refs is checked for
   one ref under pre-commit. The Go command checks every line it is given.

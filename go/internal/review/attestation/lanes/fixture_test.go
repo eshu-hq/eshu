@@ -28,16 +28,17 @@ func newLaneFixture(t *testing.T) laneFixture {
 		t.Fatalf("read the real lane spec: %v", err)
 	}
 	base := map[string]string{
-		SpecPath:                      string(spec),
-		"specs/ci-gates.d/gates.yaml": "triggers:\n  - scripts/named.sh\n  - go/pkg/gated.go\n",
-		"scripts/named.sh":            "echo named\n",
-		"scripts/plain.sh":            "echo plain\n",
-		"go/pkg/pkg_test.go":          "package pkg\n\nfunc TestA() {\n\tassert(1)\n\tassert(2)\n}\n",
-		"docs/old.md":                 lines("old", 10),
-		"docs/guide.md":               "# Guide\n",
-		"go/pkg/pkg.go":               "package pkg\n",
-		"AGENTS.md":                   "rules\n",
-		"go/pkg/testdata/golden.txt":  "one\ntwo\n",
+		SpecPath:                                   string(spec),
+		"specs/ci-gates.d/gates.yaml":              "triggers:\n  - scripts/named.sh\n  - go/pkg/gated.go\n",
+		"scripts/named.sh":                         "echo named\n",
+		"scripts/plain.sh":                         "echo plain\n",
+		"go/pkg/pkg_test.go":                       "package pkg\n\nfunc TestA() {\n\tassert(1)\n\tassert(2)\n}\n",
+		"docs/old.md":                              lines("old", 10),
+		"docs/guide.md":                            "# Guide\n",
+		"go/pkg/pkg.go":                            "package pkg\n",
+		"AGENTS.md":                                "rules\n",
+		"go/pkg/testdata/golden.txt":               "one\ntwo\n",
+		"scripts/test-guard.sh":                    "set -euo pipefail\ncheck_one\ncheck_two\n",
 		"docs/public/reference/local-testing/x.md": "x\n",
 	}
 	for _, name := range conflictFiles {

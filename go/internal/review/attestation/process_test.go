@@ -114,7 +114,7 @@ func TestAncestryFailsClosedOnTableErrorMissingParentAndLoops(t *testing.T) {
 
 func TestParsePSLineHandlesExecutablePathsWithSpaces(t *testing.T) {
 	t.Parallel()
-	ppid, comm, err := parsePSLine("  16813 /Users/allen/Library/Application Support/Claude/claude.app/Contents/MacOS/claude\n")
+	ppid, comm, err := parsePSLine("  16813 /Users/x/Library/Application Support/Claude/claude.app/Contents/MacOS/claude\n")
 	if err != nil || ppid != 16813 || !strings.HasSuffix(comm, "/claude") || !strings.Contains(comm, "Application Support") {
 		t.Fatalf("parsePSLine = %d %q %v", ppid, comm, err)
 	}

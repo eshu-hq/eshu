@@ -118,7 +118,9 @@ time the owner did not push is the trace of the evasion the hook cannot stop.
 - NOT_COVERED: under pre-commit, the tag refusal runs only when pre-commit calls
   the hook. It does not for a tag on a commit the remote already has or for any
   tag delete, so an agent can push or delete such a tag there. The native hook
-  sees every tag ref. CI and the release workflow permissions stay the guard.
+  sees every tag ref. Nothing on GitHub blocks a tag publish today: there is no
+  tag ruleset and no approval step before the publish workflows run. Requiring
+  one is tracked in [#12181](https://github.com/eshu-hq/eshu/issues/12181).
 - pre-commit hands a pre-push hook only the first ref that is not a delete and
   has commits the remote lacks. The Go decision checks every line it receives;
   under pre-commit that is one ref.

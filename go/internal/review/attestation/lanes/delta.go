@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -79,6 +80,13 @@ func (c laneContext) tierS(from, to string) tierSResult {
 	for _, d := range deltas {
 		if reason := c.skipReason(from, to, d.path); reason != "" {
 			return tierSFail(counts, "%s", reason)
+		}
+	}
+	for _, d := range deltas {
+		if c.spec.TestClass.matches(d.path) {
+			if reason := c.insideReason(from, to, d.path); reason != "" {
+				return tierSFail(counts, "%s", reason)
+			}
 		}
 	}
 	return tierSResult{counts: counts}
@@ -187,6 +195,62 @@ func (c laneContext) skipReason(from, to, p string) string {
 		}
 	}
 	return ""
+}
+
+// hunkHeader matches the old-side range of a unified diff hunk: "@@ -a,b +c,d @@".
+var hunkHeader = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@`)
+
+// insideReason refuses an edit that puts a line inside an existing test-class
+// file. Patterns cannot list every way to switch off a test that is already
+// there (a here-document, an `if false` block, a comment around it), so the rule
+// is structural: a -U0 hunk of an existing file must be a pure insertion
+// after its last line. A new file has no old lines, so its hunk starts at line 0
+// and passes. A hunk that changes or removes old lines fails here as well as in
+// the deletion rule.
+func (c laneContext) insideReason(from, to, p string) string {
+	oldLines, err := c.oldLineCount(from, p)
+	if err != nil {
+		return fmt.Sprintf("assertion edit: cannot read the old %s: %v", p, err)
+	}
+	raw, err := c.g.Output("diff", "-U0", "--no-color", "--no-renames", "--no-ext-diff", from, to, "--", p)
+	if err != nil {
+		return fmt.Sprintf("assertion edit: cannot read the hunks of %s: %v", p, err)
+	}
+	for _, line := range bytes.Split(raw, []byte("\n")) {
+		match := hunkHeader.FindSubmatch(line)
+		if match == nil {
+			continue
+		}
+		start, _ := strconv.Atoi(string(match[1]))
+		count := 1
+		if len(match[2]) > 0 {
+			count, _ = strconv.Atoi(string(match[2]))
+		}
+		if count != 0 || start != oldLines {
+			return fmt.Sprintf("assertion edit: %s has a change inside an existing test-class file (hunk %s); tier S allows only lines appended after its last line", p, strings.TrimSpace(string(line)))
+		}
+	}
+	return ""
+}
+
+// oldLineCount counts the lines of p at from, or 0 when p is new in the range.
+func (c laneContext) oldLineCount(from, p string) (int, error) {
+	_, code, err := c.g.ExitStatus("cat-file", "-e", from+":"+p)
+	if err != nil {
+		return 0, fmt.Errorf("check %s at %s: %w", p, shortRef(from), err)
+	}
+	if code != 0 {
+		return 0, nil
+	}
+	raw, err := c.g.Output("show", from+":"+p)
+	if err != nil {
+		return 0, fmt.Errorf("read %s at %s: %w", p, shortRef(from), err)
+	}
+	n := bytes.Count(raw, []byte("\n"))
+	if len(raw) > 0 && raw[len(raw)-1] != '\n' {
+		n++
+	}
+	return n, nil
 }
 
 func skipApplies(pattern SkipPattern, base string) bool {

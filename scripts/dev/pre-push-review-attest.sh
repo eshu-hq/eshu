@@ -16,11 +16,11 @@
 #     pass_filenames: false). pre-commit hands the hook ONE ref through
 #     PRE_COMMIT_REMOTE_NAME, PRE_COMMIT_REMOTE_URL, PRE_COMMIT_LOCAL_BRANCH and
 #     PRE_COMMIT_REMOTE_BRANCH. This script resolves the pushed sha from
-#     PRE_COMMIT_LOCAL_BRANCH and uses PRE_COMMIT_TO_REF only when
-#     PRE_COMMIT_FROM_REF is set too (pre-commit sets both or neither; a stray
-#     TO_REF in the environment of a root-commit push must not become the sha).
-#     It never uses FROM_REF as the remote sha: for a new branch that is the
-#     parent of the first new commit.
+#     PRE_COMMIT_LOCAL_BRANCH with `git rev-parse --verify`, which keeps an
+#     annotated tag's own object name. It never reads PRE_COMMIT_TO_REF or
+#     PRE_COMMIT_FROM_REF: a stray pair in the environment must not become the
+#     pushed sha, and FROM_REF is not the remote sha (for a new branch it is the
+#     parent of the first new commit).
 # A native hook never reads PRE_COMMIT_*, so a process that sets them cannot
 # swap the refs git is pushing for one it chose.
 #
@@ -96,11 +96,8 @@ elif [ "$#" -eq 0 ]; then
 	remote_ref="${PRE_COMMIT_REMOTE_BRANCH:-}"
 	[ -n "${remote_name}" ] && [ -n "${local_ref}" ] && [ -n "${remote_ref}" ] ||
 		fail "pre-commit gave no remote, local branch or remote branch for this push"
-	local_sha="$(git rev-parse --verify -q "${local_ref}^{commit}")" ||
-		fail "cannot resolve ${local_ref} to a commit"
-	if [ -n "${PRE_COMMIT_FROM_REF:-}" ] && [ -n "${PRE_COMMIT_TO_REF:-}" ]; then
-		local_sha="${PRE_COMMIT_TO_REF}"
-	fi
+	local_sha="$(git rev-parse --verify -q "${local_ref}")" ||
+		fail "cannot resolve ${local_ref} to an object"
 	zeros="$(printf '%*s' "${#local_sha}" '' | tr ' ' '0')"
 	remote_sha="${zeros}"
 	if found="$(git rev-parse --verify -q "refs/remotes/${remote_name}/${remote_ref#refs/heads/}^{commit}")"; then
@@ -123,35 +120,22 @@ git_common="$(git rev-parse --path-format=absolute --git-common-dir)"
 # the binary. It exits; it never returns.
 degraded_decision() {
 	local result="$1" cause="$2" class signal lane outcome reason line ref sha
-	case "${result}" in
+	# review_attest_decide owns the mapping from the walk's result to the outcome,
+	# class, signal and lane (scripts/test-review-attest-fallback.sh tests it).
+	IFS=$'\t' read -r outcome class signal lane <<<"$(review_attest_decide "${result}")"
+	case "${class}" in
 	human)
-		class="human"
-		signal="shell-fallback:no-agent-ancestor"
-		lane="human"
-		outcome="pass"
 		reason="no agent ancestor; hook binary unavailable: ${cause}"
 		printf 'review-attest: human push (no agent ancestor; hook binary unavailable: %s); receipt not required\n' "${cause}"
 		;;
-	agent:forced-agent)
-		class="agent"
-		signal="shell-fallback:forced-agent"
-		lane=""
-		outcome="refused"
-		reason="agent push needs the review-attest hook binary; ${cause}"
-		;;
-	agent:*)
-		class="agent"
-		signal="shell-fallback:ancestor:${result#agent:}"
-		lane=""
+	agent)
 		outcome="refused"
 		reason="agent push needs the review-attest hook binary; ${cause}"
 		;;
 	*)
-		class="unknown"
-		signal="shell-fallback:process-table-error"
-		lane=""
 		outcome="refused"
-		reason="${result#error:}; hook binary unavailable: ${cause}"
+		reason="${result%%$'\n'*}; hook binary unavailable: ${cause}"
+		reason="${reason/#error:/}"
 		;;
 	esac
 	if [ "${outcome}" = "refused" ]; then
@@ -239,24 +223,22 @@ build_hook() {
 # timer, and Go decides if that works; an unreadable process table is refused.
 bin="" build_cause="" build_output=""
 if ! build_hook offline; then
-	stage1_cause="${build_cause}"
+	cause="${build_cause}"
 	list="${script_root}/go/internal/review/attestation/agent-executables.txt"
 	walk="$(review_attest_classify "$(review_attest_ps_path)" "$$" "${list}")"
-	case "${walk}" in
-	human)
-		build_output=""
-		degraded_decision "${walk}" "${stage1_cause}"
-		;;
-	agent:*)
-		if ! build_hook online; then
-			degraded_decision "${walk}" "${build_cause}"
+	go_decides=""
+	if [ "$(review_attest_walk_kind "${walk}")" = "agent" ]; then
+		if build_hook online; then
+			go_decides="yes"
+		else
+			cause="${build_cause}"
 		fi
-		;;
-	*)
+	else
 		build_output=""
-		degraded_decision "${walk}" "${stage1_cause}"
-		;;
-	esac
+	fi
+	# One call site for every non-Go decision, so a branch cannot hand it a
+	# different result than the walk gave.
+	[ -n "${go_decides}" ] || degraded_decision "${walk}" "${cause}"
 fi
 
 if [ "${mode}" = "pre-commit" ]; then

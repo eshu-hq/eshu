@@ -94,7 +94,7 @@ func (SystemProcessTable) StartTime(pid int) (string, error) {
 
 // parseStartTime trims ps's lstart text and refuses an empty one.
 func parseStartTime(out string, pid int) (string, error) {
-	started := strings.TrimSpace(out)
+	started := strings.Trim(out, psSpace)
 	if started == "" {
 		return "", fmt.Errorf("ps reported no start time for pid %d", pid)
 	}
@@ -134,19 +134,32 @@ func runPS(args ...string) (string, error) {
 	return string(out), nil
 }
 
+// psSpace is the whitespace ps output is trimmed of: ASCII only, like the shell
+// walk under LC_ALL=C. A Unicode-aware trim would strip U+0085, U+00A0 or U+3000
+// from the end of an executable name that the shell walk keeps.
+const psSpace = " \t\n\v\f\r"
+
+// maxPPIDDigits is the longest ppid text either walk accepts.
+const maxPPIDDigits = 18
+
 // parsePSLine splits "<ppid> <comm>". The ppid comes first and the rest of the
 // line is the executable, because a macOS path can contain spaces.
 func parsePSLine(line string) (int, string, error) {
-	trimmed := strings.TrimSpace(line)
+	trimmed := strings.Trim(line, psSpace)
 	ppidText, rest, found := strings.Cut(trimmed, " ")
 	if !found {
 		return 0, "", fmt.Errorf("unexpected ps output %q", trimmed)
+	}
+	// ps pids have at most 7 digits; the shell walk refuses more than 18, so both
+	// walks refuse the same long text instead of one of them overflowing.
+	if len(strings.TrimLeft(ppidText, "+-")) > maxPPIDDigits {
+		return 0, "", fmt.Errorf("unexpected ps output %q: ppid is too long", trimmed)
 	}
 	ppid, err := strconv.Atoi(ppidText)
 	if err != nil {
 		return 0, "", fmt.Errorf("unexpected ps output %q: %w", trimmed, err)
 	}
-	comm := strings.TrimSpace(rest)
+	comm := strings.Trim(rest, psSpace)
 	if comm == "" {
 		return 0, "", fmt.Errorf("unexpected ps output %q: no executable", trimmed)
 	}

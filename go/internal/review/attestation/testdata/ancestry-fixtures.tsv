@@ -336,3 +336,84 @@ start	100
 force	1
 ps	100	@fail	Tue Jan  2 00:00:00 2026
 end
+case	N-7: a listed name inside a longer basename is not a match: code
+expect	human
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /usr/local/bin/code	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	N-7: a listed name inside a longer basename is not a match: agent
+expect	human
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /opt/agent	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	N-7: a ps line that is only a number is an error
+expect	error
+start	100
+ps	100	1	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	N-2: U+0085 after the executable name is not trimmed
+expect	human
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /opt/claude	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	N-2: U+00A0 after the executable name is not trimmed
+expect	human
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /opt/claude 	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	N-2: U+3000 after the executable name is not trimmed
+expect	human
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /opt/claude　	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	N-2: U+2000 after the executable name is not trimmed
+expect	human
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102 /opt/claude 	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	N-2: U+00A0 before the executable path is part of the first path element
+expect	agent:claude
+start	100
+ps	100	101 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	101	102  /opt/claude	Tue Jan  2 00:00:00 2026
+ps	102	1 -zsh	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	N-2: a 19-digit ppid is an error in both walks
+expect	error
+start	100
+ps	100	1234567890123456789 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	1234567890123456789	1 /bin/bash	Tue Jan  2 00:00:00 2026
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	N-2: an lstart of U+00A0 is a start time
+expect	human
+start	100
+ps	100	1 /bin/bash	 
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end
+case	N-2: an lstart of U+0085 is a start time
+expect	human
+start	100
+ps	100	1 /bin/bash	
+ps	1	0 /sbin/launchd	Tue Jan  2 00:00:00 2026
+end

@@ -266,6 +266,10 @@ check "pre-commit mode, stale receipt: names the changed binding" contains "${ou
 capture
 out="$(run_precommit refs/heads/feat/e2e "${head_sha}")" && rc=0 || rc=$?
 check "pre-commit mode, matching receipt: passes" test "${rc}" -eq 0
+# pre-commit's TO_REF is never the pushed sha: a stray FROM/TO pair in the
+# environment naming another commit must not replace what the local branch is.
+out="$(run_precommit refs/heads/feat/e2e "$(git --git-dir="${real_work}/remote.git" rev-parse refs/heads/main)")" && rc=0 || rc=$?
+check "pre-commit mode, stray FROM/TO pair naming another commit: the local branch still decides" test "${rc}" -eq 0
 out="$(run_precommit HEAD "")" && rc=0 || rc=$?
 check "pre-commit mode, no to-ref (root-commit push): resolves HEAD and passes" test "${rc}" -eq 0
 
