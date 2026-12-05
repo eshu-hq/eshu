@@ -40,7 +40,13 @@ This package owns:
 
 - Dirty-scope capture runs only on `ingestion_scopes` (`active_generation_id`
   updates and deletes) and `scope_generations` (`status` transitions), with zero
-  triggers on `fact_records` to avoid hot-path write amplification.
+  triggers on `fact_records` to avoid hot-path write amplification. Migration
+  426 (#12104) widens both capture functions so any scope kind carrying
+  `vulnerability.cve`, `vulnerability.affected_package`, or
+  `vulnerability.known_exploited` facts (or holding existing keys in
+  `advisory_catalog_rollup_scope_keys`) is marked dirty on activation,
+  rotation, retirement, and deletion, while `scope_kind =
+  'vulnerability_intelligence'` keeps its zero-probe fast path.
 - This relies on per-generation immutability for vulnerability-intelligence
   producers (`vulnerability.cve`, `vulnerability.affected_package`,
   `vulnerability.known_exploited`): normal collector publishes activate a new

@@ -160,6 +160,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/ack_supersession_assertions_test.go",
     "go/internal/storage/postgres/aws_cloud_runtime_drift_findings.go",
     "go/internal/storage/postgres/aws_cloud_runtime_drift_selectors.go",
+    "go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_helpers_test.go",
     "go/internal/storage/postgres/crossplane/testdata/**",
     "go/internal/storage/postgres/infra/inventory/testdata/**",
     "go/internal/storage/postgres/ingestion_backfill_partition_memo_proof_helpers_test.go",

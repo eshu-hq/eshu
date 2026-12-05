@@ -499,9 +499,12 @@ import (
 // 425_container_image_identity_scope_state_last_set_idx.sql (#12152) adds the
 // concurrent partial index on container_image_identity_scope_state (last_set_id,
 // scope_id) WHERE last_set_id IS NOT NULL for support-set GC anti-joins (448 = 447 + 1).
+// 426_advisory_catalog_rollup_fact_kind_capture.sql (#12104) widens both
+// advisory_catalog_rollup dirty-scope capture functions to key on advisory fact
+// kinds and existing rollup membership in addition to scope_kind (449 = 448 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "f37e1c73d07f4658e41095a9db13610fd332a78345103fc703bb5a0c4412f7a5"
-	goldenBootstrapDefinitionsCount  = 448
+	goldenBootstrapDefinitionsDigest = "45e8a0e953c47738bdddb2577e8763e71ece4f5fde1784ae914bd52778f1f4aa"
+	goldenBootstrapDefinitionsCount  = 449
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
