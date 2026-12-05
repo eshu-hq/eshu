@@ -44,7 +44,7 @@ func (s deadBoundsContent) MatchRepositories(_ context.Context, name string) ([]
 	return []querycontract.RepositoryCatalogEntry{{ID: "repository:r_" + suffix, Name: name}}, nil
 }
 
-func (s deadBoundsContent) ListRepoFiles(_ context.Context, repoID string, _ int) ([]querycontract.FileContent, error) {
+func (s deadBoundsContent) ListRepoFiles(_ context.Context, repoID string, limit int) ([]querycontract.FileContent, error) {
 	if s.listCalls != nil {
 		*s.listCalls++
 	}
@@ -53,6 +53,9 @@ func (s deadBoundsContent) ListRepoFiles(_ context.Context, repoID string, _ int
 		paths = append(paths, path)
 	}
 	sort.Strings(paths)
+	if limit > 0 && len(paths) > limit {
+		paths = paths[:limit]
+	}
 	listed := make([]querycontract.FileContent, 0, len(paths))
 	for _, path := range paths {
 		listed = append(listed, querycontract.FileContent{RepoID: repoID, RelativePath: path})

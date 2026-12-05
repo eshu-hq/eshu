@@ -279,13 +279,15 @@ An `anchored` request issues one `postgres.query` span with
 
 `POST /api/v0/iac/dead`'s request span (`query.dead_iac`) carries
 `eshu.query.dead_iac.rejected_bound` when a request is refused at one of its
-bounds (#12048): `request_body` (body over 1 MiB), `repo_scope` (more than 10
-repository selectors, with the count in
-`eshu.query.dead_iac.repo_scope_count`), or `content_budget` (the content
-fallback passed 128 MiB; the error is also recorded on the span). A request that
-reached the content fallback carries `eshu.query.dead_iac.content_bytes`, the
-IaC file content bytes it loaded. A request served from materialized
-reachability rows carries neither.
+bounds (#12048, #12052): `request_body` (body over 1 MiB), `repo_scope` (more
+than 10 repository selectors, with the count in
+`eshu.query.dead_iac.repo_scope_count`), `file_limit` (a repository in scope
+has more than 10,000 indexed files; the error is also recorded on the span), or
+`content_budget` (the content fallback passed 128 MiB; the error is also
+recorded on the span). A request that reached the content fallback carries
+`eshu.query.dead_iac.content_bytes`, the IaC file content bytes it loaded (0
+when rejected at `file_limit`). A request served from materialized reachability
+rows carries neither.
 
 Jira fetch traces use bounded integer attributes such as `jira.search_pages`,
 `jira.changelog_pages`, `jira.remote_link_pages`, `jira.metadata_pages`,

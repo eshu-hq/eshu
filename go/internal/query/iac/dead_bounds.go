@@ -41,8 +41,8 @@ const (
 	// request's content load; it does not prevent an out-of-memory kill.
 	// The content budget never truncates: a partial file set would report
 	// used artifacts as dead, so an over-budget load fails whole. The
-	// deadFileLimit per-repository file listing cap is separate and does
-	// truncate (see deadFileLimit).
+	// deadFileLimit per-repository file listing bound likewise fails closed
+	// rather than truncating (see deadFileLimit).
 	deadIaCContentMaxBytes = int64(128 << 20)
 	// deadIaCContentBatchSize bounds the number of file paths requested in a
 	// single ContentStore.GetFileContents call during the content fallback
@@ -60,6 +60,7 @@ const (
 const (
 	deadIaCRepoScopeMessage     = "repo_ids exceeds maximum"
 	deadIaCContentBudgetMessage = "dead-IaC content scope exceeds the 128 MiB analysis budget; narrow repo_ids or wait for reducer-materialized reachability rows"
+	deadIaCFileLimitMessage     = "dead-IaC content scope exceeds the 10,000 files per repository limit; narrow repo_ids or wait for reducer-materialized reachability rows"
 )
 
 // Span attributes on the dead-IaC handler span. The rejected-bound attribute
@@ -71,11 +72,16 @@ const (
 	deadIaCBoundRequestBody   = "request_body"
 	deadIaCBoundRepoScope     = "repo_scope"
 	deadIaCBoundContentBudget = "content_budget"
+	deadIaCBoundFileLimit     = "file_limit"
 )
 
 // errDeadIaCContentBudgetExceeded reports a content fallback whose loaded IaC
 // file content passed deadIaCContentMaxBytes.
 var errDeadIaCContentBudgetExceeded = errors.New("dead-IaC content budget exceeded")
+
+// errDeadIaCFileLimitExceeded reports a repository in the content fallback
+// that has more than deadFileLimit indexed files.
+var errDeadIaCFileLimitExceeded = errors.New("dead-IaC file limit exceeded")
 
 // readDeadIaCRequest reads the whole request body through
 // http.MaxBytesReader before decoding, so trailing bytes after the first JSON
@@ -126,26 +132,51 @@ func writeDeadIaCContentBudgetRejection(w http.ResponseWriter, span trace.Span, 
 	querycontract.WriteError(w, http.StatusUnprocessableEntity, deadIaCContentBudgetMessage)
 }
 
+// writeDeadIaCFileLimitRejection answers a content fallback whose scope
+// includes a repository with more than deadFileLimit indexed files. No
+// findings are written.
+func writeDeadIaCFileLimitRejection(w http.ResponseWriter, span trace.Span, err error) {
+	span.RecordError(err)
+	span.SetAttributes(attribute.String(deadIaCRejectedBoundAttr, deadIaCBoundFileLimit))
+	querycontract.WriteError(w, http.StatusUnprocessableEntity, deadIaCFileLimitMessage)
+}
+
 // loadIaCDeadFiles reads the IaC-relevant files of every repository in scope
 // for the content fallback using bounded GetFileContents batches and returns
 // them in deterministic ListRepoFiles order with the total content bytes held.
-// Once that total passes deadIaCContentMaxBytes it stops reading without
-// issuing further batches and returns errDeadIaCContentBudgetExceeded with no
-// files: the content budget never returns a partial set. Each repository's
-// file list is still capped at deadFileLimit by ListRepoFiles, and files past
-// that cap are dropped without an error.
+// It lists every repository first with limit deadFileLimit+1 so any repository
+// exceeding deadFileLimit fails closed with errDeadIaCFileLimitExceeded before
+// any file content is fetched: neither the file limit nor the content budget
+// ever returns a partial file set. Once loaded content bytes pass
+// deadIaCContentMaxBytes it stops reading without issuing further batches and
+// returns errDeadIaCContentBudgetExceeded with no files.
 func loadIaCDeadFiles(ctx context.Context, content querycontract.ContentStore, repoIDs []string) (map[string][]iacreachability.File, int64, error) {
+	relevantByRepo := make([][]querycontract.FileContent, len(repoIDs))
+	for i, repoID := range repoIDs {
+		if err := ctx.Err(); err != nil {
+			return nil, 0, fmt.Errorf("list IaC files for %q: %w", repoID, err)
+		}
+		files, err := content.ListRepoFiles(ctx, repoID, deadFileLimit+1)
+		if err != nil {
+			return nil, 0, fmt.Errorf("list IaC files for %q: %w", repoID, err)
+		}
+		if len(files) > deadFileLimit {
+			return nil, 0, fmt.Errorf("%w: more than %d files in %q", errDeadIaCFileLimitExceeded, deadFileLimit, repoID)
+		}
+		relevant := make([]querycontract.FileContent, 0, len(files))
+		for _, file := range files {
+			if iacreachability.RelevantFile(file.RelativePath) {
+				relevant = append(relevant, file)
+			}
+		}
+		relevantByRepo[i] = relevant
+	}
+
 	filesByRepo := make(map[string][]iacreachability.File, len(repoIDs))
 	var contentBytes int64
-	for _, repoID := range repoIDs {
-		if err := ctx.Err(); err != nil {
-			return nil, contentBytes, fmt.Errorf("list IaC files for %q: %w", repoID, err)
-		}
-		files, err := content.ListRepoFiles(ctx, repoID, deadFileLimit)
-		if err != nil {
-			return nil, contentBytes, fmt.Errorf("list IaC files for %q: %w", repoID, err)
-		}
-		repoFiles, nextBytes, err := loadRepoIaCDeadFiles(ctx, content, repoID, files, contentBytes)
+	for i, repoID := range repoIDs {
+		repoFiles, nextBytes, err := loadRepoIaCDeadFiles(ctx, content, repoID, relevantByRepo[i], contentBytes)
+		relevantByRepo[i] = nil
 		contentBytes = nextBytes
 		if err != nil {
 			return nil, contentBytes, err
@@ -159,15 +190,9 @@ func loadRepoIaCDeadFiles(
 	ctx context.Context,
 	content querycontract.ContentStore,
 	repoID string,
-	listed []querycontract.FileContent,
+	relevant []querycontract.FileContent,
 	contentBytes int64,
 ) ([]iacreachability.File, int64, error) {
-	relevant := make([]querycontract.FileContent, 0, len(listed))
-	for _, file := range listed {
-		if iacreachability.RelevantFile(file.RelativePath) {
-			relevant = append(relevant, file)
-		}
-	}
 	repoFiles := make([]iacreachability.File, 0, len(relevant))
 	batchPaths := make([]string, 0, min(len(relevant), deadIaCContentBatchSize))
 	for i := 0; i < len(relevant); {

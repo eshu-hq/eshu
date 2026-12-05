@@ -11,6 +11,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 // TestHandleDeadIaCBoundSpanAttributes pins the operator signal for each
@@ -32,6 +34,11 @@ func TestHandleDeadIaCBoundSpanAttributes(t *testing.T) {
 		"repository:r_a": {"a.tf": big},
 		"repository:r_b": {"b.tf": big},
 	}}
+	overFileLimitListed, overFileLimitBodies := buildFileLimitRepo("repository:r_files", deadFileLimit+1)
+	overFileLimit := &countingDeadContentStore{
+		repoFiles: map[string][]querycontract.FileContent{"repository:r_files": overFileLimitListed},
+		bodies:    map[string]map[string]string{"repository:r_files": overFileLimitBodies},
+	}
 	cases := []struct {
 		name      string
 		handler   *Handler
@@ -59,6 +66,13 @@ func TestHandleDeadIaCBoundSpanAttributes(t *testing.T) {
 			body:      []byte(`{"repo_ids":["` + strings.Join(overScope, `","`) + `"]}`),
 			wantBound: deadIaCBoundRepoScope,
 			wantBytes: -1,
+		},
+		{
+			name:      "file limit",
+			handler:   &Handler{Content: overFileLimit},
+			body:      []byte(`{"repo_id":"repository:r_files"}`),
+			wantBound: deadIaCBoundFileLimit,
+			wantBytes: 0,
 		},
 		{
 			name:      "content budget",
@@ -107,12 +121,18 @@ func TestHandleDeadIaCBoundSpanAttributes(t *testing.T) {
 			if tc.wantBound == deadIaCBoundContentBudget && !strings.HasPrefix(recorded, errDeadIaCContentBudgetExceeded.Error()) {
 				t.Fatalf("recorded span error = %q, want it to start with %q", recorded, errDeadIaCContentBudgetExceeded.Error())
 			}
+			if tc.wantBound == deadIaCBoundFileLimit && !strings.HasPrefix(recorded, errDeadIaCFileLimitExceeded.Error()) {
+				t.Fatalf("recorded span error = %q, want it to start with %q", recorded, errDeadIaCFileLimitExceeded.Error())
+			}
 			gotBytes, ok := attrs[deadIaCContentBytesAttr]
 			if tc.wantBytes < 0 {
 				if ok {
 					t.Fatalf("%s set on a request rejected before the content load", deadIaCContentBytesAttr)
 				}
 				return
+			}
+			if !ok {
+				t.Fatalf("%s not set on span", deadIaCContentBytesAttr)
 			}
 			if gotBytes.AsInt64() != tc.wantBytes {
 				t.Fatalf("%s = %d, want %d", deadIaCContentBytesAttr, gotBytes.AsInt64(), tc.wantBytes)

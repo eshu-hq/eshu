@@ -72,23 +72,32 @@ func TestDeadIaCPublicBoundTextMatchesTheConstants(t *testing.T) {
 	content := fmt.Sprintf("%d MiB", deadIaCContentMaxBytes>>20)
 	selectors := deadIaCMaxRepoIDs
 
+	filesLimit := groupThousands(deadFileLimit)
+
 	for _, statement := range []struct {
 		name  string
 		text  string
 		wants []string
 	}{
-		{"422 error body", deadIaCContentBudgetMessage, []string{"the " + content + " analysis budget"}},
+		{"422 content-budget error body", deadIaCContentBudgetMessage, []string{"the " + content + " analysis budget"}},
+		{"422 file-limit error body", deadIaCFileLimitMessage, []string{"the " + filesLimit + " files per repository limit"}},
 		{"OpenAPI operation description", post.Description, []string{
 			"limited to " + body + ";",
 			fmt.Sprintf("At most %d repository selectors", selectors),
 			"at most " + content + " of IaC file content, plus the one file that crosses that budget",
-			"at most " + groupThousands(deadFileLimit) + " files per repository",
+			"at most " + filesLimit + " files per repository",
 		}},
 		{"OpenAPI repo_ids description", post.RequestBody.Content["application/json"].Schema.Properties["repo_ids"].Description, []string{
 			fmt.Sprintf("at most %d repository selectors", selectors),
 		}},
-		{"OpenAPI 422 description", post.Responses["422"].Description, []string{"the " + content + " IaC content budget"}},
-		{"MCP tool description", toolDescription, []string{"the " + content + " analysis budget"}},
+		{"OpenAPI 422 description", post.Responses["422"].Description, []string{
+			"the " + content + " IaC content budget",
+			"more than " + filesLimit + " files",
+		}},
+		{"MCP tool description", toolDescription, []string{
+			"the " + content + " analysis budget",
+			"more than " + filesLimit + " files",
+		}},
 		{"MCP repo_ids description", toolRepoIDs, []string{fmt.Sprintf("at most %d selectors", selectors)}},
 	} {
 		for _, want := range statement.wants {

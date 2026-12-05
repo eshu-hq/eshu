@@ -22,10 +22,10 @@ const (
 	DeadCapability = "iac_quality.dead_iac"
 	// deadFileLimit caps how many files the dead-IaC content fallback lists
 	// per repository (all files, in relative_path order, before the IaC
-	// relevance filter). Files past it are dropped without an error or a
-	// response flag, so a larger repository is analyzed on a partial file set
-	// (see #12052). The content budget, unlike this cap, never
-	// truncates.
+	// relevance filter). Like deadIaCContentMaxBytes, this bound never
+	// truncates: loadIaCDeadFiles requests deadFileLimit+1 rows and fails
+	// closed with errDeadIaCFileLimitExceeded (HTTP 422) if any repository
+	// exceeds deadFileLimit (#12052).
 	deadFileLimit    = 10000
 	deadDefaultLimit = 100
 	deadMaxLimit     = 500
@@ -234,6 +234,10 @@ func (h *Handler) handleDeadIaC(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, errDeadIaCContentBudgetExceeded) {
 			writeDeadIaCContentBudgetRejection(w, span, err)
+			return
+		}
+		if errors.Is(err, errDeadIaCFileLimitExceeded) {
+			writeDeadIaCFileLimitRejection(w, span, err)
 			return
 		}
 		writeIaCReadFailure(w, r, err, DeadCapability, deadIaCFilesFailedMessage)

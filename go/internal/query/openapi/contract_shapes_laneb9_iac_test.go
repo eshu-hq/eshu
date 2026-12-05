@@ -192,8 +192,10 @@ func TestContractShapesLaneB9IaC(t *testing.T) {
 		op := child(t, route, "post", where)
 		resp422 := child(t, child(t, op, "responses", where), "422", where)
 		desc422, _ := resp422["description"].(string)
-		if !strings.Contains(desc422, "128 MiB") {
-			t.Errorf("%s 422 description = %q, want the 128 MiB content budget", where, desc422)
+		for _, want := range []string{"128 MiB", "10,000 files"} {
+			if !strings.Contains(desc422, want) {
+				t.Errorf("%s 422 description = %q, want %q", where, desc422, want)
+			}
 		}
 		opDesc, _ := op["description"].(string)
 		for _, want := range []string{"1 MiB", "10 repository selectors", "128 MiB", "10,000 files"} {

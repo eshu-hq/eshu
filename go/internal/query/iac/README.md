@@ -197,6 +197,16 @@ also answered 400 and echoed the backend error text.
   repositories: 11 aliases of one repository answer 400. More answers 400
   `repo_ids exceeds maximum` before selector resolution, so the rejection
   costs no catalog or content read.
+- `deadFileLimit` (10,000 files per repository, before the IaC filter) caps
+  the indexed files the content fallback will inspect per repository (#12052).
+  `loadIaCDeadFiles` lists every repository in scope first with limit
+  `deadFileLimit + 1`; if any repository returns more than `deadFileLimit`
+  rows, it returns `errDeadIaCFileLimitExceeded` before issuing any
+  `GetFileContents` call, and the handler answers 422 with a fixed body and
+  no findings (`eshu.query.dead_iac.rejected_bound = "file_limit"`). Like
+  `deadIaCContentMaxBytes`, this bound never truncates: analyzing a partial
+  file set could report referenced artifacts as dead. The materialized path
+  never lists repository files and is not affected.
 - `deadIaCContentMaxBytes` (128 MiB) caps the IaC file content bytes the
   content fallback accumulates. `loadIaCDeadFiles` reads blank-content files
   in bounded `ContentStore.GetFileContents` batches of `deadIaCContentBatchSize`
@@ -219,14 +229,11 @@ client cancel, never partial 200 findings).
 A request at a bound is served exactly as before. Each rejection tags the
 `SpanQueryDeadIaC` span with `eshu.query.dead_iac.rejected_bound`, and a
 request that reached the fallback records `eshu.query.dead_iac.content_bytes`.
-`dead_bounds_test.go`, `dead_bounds_batch_test.go`, and
-`dead_bounds_span_test.go` pin each bound, batch statement ceiling, and
-cancellation contract.
+`dead_bounds_test.go`, `dead_bounds_batch_test.go`,
+`dead_bounds_file_limit_test.go`, and `dead_bounds_span_test.go` pin each
+bound, batch statement ceiling, and cancellation contract.
 
-Not yet bounded here: no single file's size is bounded before it is loaded,
-and `deadFileLimit` (10,000 files per repository, before the IaC filter)
-silently truncates a larger repository's file list, so such a repository is
-analyzed on a partial file set (see #12052).
+Not yet bounded here: no single file's size is bounded before it is loaded.
 
 ## AWS collector scope formats
 

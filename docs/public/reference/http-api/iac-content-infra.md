@@ -156,10 +156,12 @@ Each request is bounded:
   content load; it is not a limit on concurrent requests or on the
   analyzer's own memory.
 - The content fallback lists at most 10,000 files per repository, in
-  `relative_path` order, before filtering to IaC files. Files past that cap
-  are not analyzed and the response does not flag it, so a larger repository
-  can report an artifact as dead when its only reference is in an unlisted
-  file. Reducer-materialized reachability rows are not affected by this cap.
+  `relative_path` order, before filtering to IaC files. Like the content
+  budget, this bound never truncates: if any repository in scope has more than
+  10,000 indexed files, the fallback fails closed with `422` and no findings
+  before reading file contents, instead of analyzing a partial file set that
+  could report used artifacts as dead. Narrow `repo_ids` or wait for
+  reducer-materialized reachability rows, which are not affected by this bound.
 
 Scoped tokens and signed-in scoped browser sessions resolve every `repo_id`/
 `repo_ids` selector against the caller's exact granted repositories and
