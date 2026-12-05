@@ -138,21 +138,25 @@ func TestRepositoryFreshnessResolveNoJITAndEquivalenceLive(t *testing.T) {
 		t.Skip("ESHU_POSTGRES_DSN is not set; skipping #12137 live PostgreSQL proof")
 	}
 
-	db := open12137IsolatedSchema(t, dsn)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
 	previousQuery := derivePrevious12137RepositoryFreshnessResolveQuery(t)
 	now := time.Date(2026, time.December, 5, 12, 0, 0, 0, time.UTC)
 
-	exec := func(label, stmt string, args ...any) {
+	execOn := func(t *testing.T, target *sql.DB, label, stmt string, args ...any) {
 		t.Helper()
-		if _, err := db.ExecContext(ctx, stmt, args...); err != nil {
+		if _, err := target.ExecContext(ctx, stmt, args...); err != nil {
 			t.Fatalf("seed %s: %v", label, err)
 		}
 	}
 
 	t.Run("differential_equivalence_across_scope_and_fact_shapes", func(t *testing.T) {
+		diffDB := open12137IsolatedSchema(t, dsn)
+		exec := func(label, stmt string, args ...any) {
+			t.Helper()
+			execOn(t, diffDB, label, stmt, args...)
+		}
 		// Seed diverse scopes covering:
 		// - prefixed canonical git repo (active + superseded + newer pending)
 		// - prefixed git repo with active_generation_id IS NULL (fallback to latest)
@@ -240,9 +244,9 @@ VALUES
 			{"", true, "dg-missing-v1", "custom-git:diff-missing-id"},
 			{"diff-nonexistent", false, "", ""},
 		}
-		store := NewRepositoryFreshnessStore(SQLDB{DB: db})
+		store := NewRepositoryFreshnessStore(SQLDB{DB: diffDB})
 		for _, tc := range cases {
-			assert12137ExceptAllZero(t, ctx, db, "diff/"+tc.repoID, repositoryFreshnessResolveQuery, previousQuery, tc.repoID)
+			assert12137ExceptAllZero(t, ctx, diffDB, "diff/"+tc.repoID, repositoryFreshnessResolveQuery, previousQuery, tc.repoID)
 			gotScope, gotGen, resolved, err := store.resolveScope(ctx, tc.repoID)
 			if err != nil {
 				t.Fatalf("resolveScope(%q): %v", tc.repoID, err)
@@ -263,16 +267,19 @@ VALUES
 			t.Fatalf("resolveScope(diff-unprefixed-ref) = (%q, %q, %v), want (\"\", \"\", false)", gotScope, gotGen, resolved)
 		}
 		var prevScope, prevGen string
-		if err := db.QueryRowContext(ctx, previousQuery, "diff-unprefixed-ref").Scan(&prevScope, &prevGen); err != nil {
+		if err := diffDB.QueryRowContext(ctx, previousQuery, "diff-unprefixed-ref").Scan(&prevScope, &prevGen); err != nil {
 			t.Fatalf("previousQuery(diff-unprefixed-ref) expected match, got err: %v", err)
 		}
 		if prevScope != "custom-git:diff-unprefixed-ref@main" || prevGen != "dg-unprefixed-ref-v1" {
 			t.Fatalf("previousQuery(diff-unprefixed-ref) = (%q, %q), want (custom-git:diff-unprefixed-ref@main, dg-unprefixed-ref-v1)", prevScope, prevGen)
 		}
-
-		// Clean diff fixtures before seeding the exact 18,796-scope mixed store.
-		exec("clean diff scopes", `TRUNCATE fact_records, scope_generations, ingestion_scopes CASCADE`)
 	})
+
+	db := open12137IsolatedSchema(t, dsn)
+	exec := func(label, stmt string, args ...any) {
+		t.Helper()
+		execOn(t, db, label, stmt, args...)
+	}
 
 	// Seed the exact 18,796-scope mixed store from issue #12137:
 	// 17,899 vulnerability_intelligence + 818 prefixed git-repository-scope:* + 79 non-prefixed non-vuln
