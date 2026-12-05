@@ -16,8 +16,10 @@ dependencies and mounts additively from `go/cmd/eshu-local-api` wiring, beside
 
 ## Dependencies
 
-- `query` — envelope writers (`WriteSuccess`, `WriteErrorEnvelope`), packet
-  rendering, truth/profile/freshness contracts.
+- `packet/render` — stateless HTTP handler and body validation for
+  `POST /api/v0/investigation/packet/render`.
+- `query` — envelope writers (`WriteSuccess`, `WriteErrorEnvelope`), truth/
+  profile/freshness contracts.
 - `serviceintel` — report composition over supplied sections.
 - `reportbundle` — bundle capture and validation.
 - `answerquality` — evidence scoring.

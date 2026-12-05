@@ -12,8 +12,8 @@ import (
 	"net/http"
 
 	"github.com/eshu-hq/eshu/go/internal/answerquality"
+	packetrender "github.com/eshu-hq/eshu/go/internal/cli/support/packet/render"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 	"github.com/eshu-hq/eshu/go/internal/reportbundle"
 	"github.com/eshu-hq/eshu/go/internal/serviceintel"
 )
@@ -24,7 +24,7 @@ import (
 // and citation excerpts. Oversize bodies fail closed with 413 before any
 // decode work.
 const (
-	maxRenderBodyBytes   = 1 << 20
+	maxRenderBodyBytes   = packetrender.MaxBodyBytes
 	maxComposeBodyBytes  = 1 << 20
 	maxCaptureBodyBytes  = 8 << 20
 	maxValidateBodyBytes = 1 << 20
@@ -93,52 +93,13 @@ func refuseMissing(w http.ResponseWriter, r *http.Request, message string) {
 
 // RenderRequest carries the already-fetched packet and the wanted format.
 // Format defaults to JSON, mirroring ParseInvestigationPacketFormat.
-type RenderRequest struct {
-	Packet packet.InvestigationEvidencePacket `json:"packet"`
-	Format string                             `json:"format,omitempty"`
-}
+type RenderRequest = packetrender.Request
 
-// renderPacket renders a client-supplied packet. Unlike the query routes it
-// returns raw bytes with the format content type rather than an envelope:
-// the caller asked for a rendering, not a query answer.
+// renderPacket renders a client-supplied packet by delegating to
+// packet/render so core-api, eshu-local-api, and future go/coreserve callers
+// run one exact implementation.
 func (h *Handlers) renderPacket(w http.ResponseWriter, r *http.Request) {
-	var req RenderRequest
-	if !decodeBody(w, r, &req, maxRenderBodyBytes) {
-		return
-	}
-	// PacketID is the deterministic identity every built packet carries; an
-	// empty one means no packet was supplied, and the renderer would
-	// otherwise answer 200 with a rendering of nothing.
-	if req.Packet.PacketID == "" {
-		refuseMissing(w, r, "packet.packet_id is required")
-		return
-	}
-	format, err := packet.ParseInvestigationPacketFormat(req.Format)
-	if err != nil {
-		querycontract.WriteErrorEnvelope(w, r, http.StatusBadRequest, &querycontract.ErrorEnvelope{
-			Code:    querycontract.ErrorCodeInvalidArgument,
-			Message: err.Error(),
-		})
-		return
-	}
-	raw, err := packet.RenderInvestigationPacket(req.Packet, format)
-	if err != nil {
-		querycontract.WriteErrorEnvelope(w, r, http.StatusBadRequest, &querycontract.ErrorEnvelope{
-			Code:    querycontract.ErrorCodeInvalidArgument,
-			Message: err.Error(),
-		})
-		return
-	}
-	switch format {
-	case packet.InvestigationPacketFormatMarkdown:
-		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
-	case packet.InvestigationPacketFormatHTML:
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	default:
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	}
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(raw)
+	packetrender.ServeHTTP(w, r)
 }
 
 // ComposeRequest carries the captured dossier, its truth envelope, and the

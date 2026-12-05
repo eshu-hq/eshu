@@ -33,7 +33,7 @@ var coreScanFiles = []string{
 	"cmd/reducer/supply_chain_impact_asset_dirty_trigger_consumer.go",
 	"cmd/reducer/relationship_reference_key_backfill.go",
 	"cmd/collector-cicd-run/config.go",
-	"cmd/eshu-local-api/metrics_source.go",
+	"internal/metrics/env/source.go",
 	"internal/collector/claim/store/select.go",
 	"cmd/collector-component-extension/config.go",
 	"cmd/eshu-local-api/config_helpers.go",
