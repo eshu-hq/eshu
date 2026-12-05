@@ -12,14 +12,20 @@ import (
 )
 
 // AskDeps carries the inputs BuildAsk needs to wire POST /api/v0/ask through
-// core's askwiring constructor. Every field is optional: a nil Getenv reads
-// as an empty environment (default-off), and a nil Logger falls back to
-// slog.Default inside core's handler.
+// core's askwiring constructor.
 //
-// InProcessHandler is the fully-mounted application handler through which
-// core's Ask engine dispatches inner read-only MCP tool calls in-process
-// (reauthenticating each inner read with the caller's credentials or the
-// configured APIKey).
+// InProcessHandler is required whenever Ask is enabled (ESHU_ASK_ENABLED=true
+// with an agent_reasoning provider profile): it is the fully-mounted
+// application handler through which core's Ask engine dispatches inner
+// read-only MCP tool calls in-process, and leaving it nil when Ask is enabled
+// will panic on tool dispatch. A nil InProcessHandler is safe only when Ask
+// stays disabled (default-off 503).
+//
+// Getenv (nil reads as an empty environment, default-off), APIKey (forwarded
+// to askwiring.BuildAskHandler for parity; HTTP POST /api/v0/ask calls always
+// reauthenticate inner reads with the caller's request credentials and never
+// fall back to APIKey), and Logger (nil falls back to slog.Default) are
+// optional.
 type AskDeps struct {
 	Getenv           func(string) string
 	InProcessHandler http.Handler

@@ -10,7 +10,8 @@
 //
 // Every exported name is a type alias (identity-preserving, no conversion
 // layer, no copied query tree), a constant re-declared from core, a
-// one-line forwarder, or, for ErrAdminMutationSchemaProbeInput, core's own
+// one-line forwarder (plus the thin AskDeps/AskResult/BuildAsk delegation
+// wrapper in ask.go), or, for ErrAdminMutationSchemaProbeInput, core's own
 // sentinel error value re-declared by identity, with no logic of its own:
 // fixture Store implementations written against this package satisfy the
 // underlying query interfaces directly. NewCoreServeMux delegates to
