@@ -25,11 +25,8 @@ import type { PageTest } from "../types.ts";
 //
 // The race does not fire on every attempt (browser task-queue timing
 // varies), so this runs several trials and fails on the first reproduction.
-// Proven against a reverted (pre-fix) copy of useCodeGraphSelection.ts in a
-// scratch checkout: ~27% of trials (8/30) reproduced the clobber; the fixed
-// hook in this worktree was 0/30. TRIALS below is chosen so a real regression
-// at that rate is caught with better than 99% probability in one run
-// ((1 - 0.27)^TRIALS < 0.01).
+// Measured under load 32-36 against the pre-fix hook: 9 of 11 trials red.
+// That does not give the reproduction rate on other hosts or loads.
 //
 // No trial reads on a timer: it waits for the back navigation to land
 // (popstate), then for URL, selector and symbol to agree, and reads URL and
@@ -72,8 +69,9 @@ function inventoryEnvelope(repoId: string, entityId: string, name: string): unkn
 type RouteHandler = Parameters<Page["route"]>[1];
 
 // Set in the browser by the trial: "fired" once back() is called, "landed"
-// once popstate reports the traversal completed.
-type RaceWindow = Window & { __raceBack?: "fired" | "landed" };
+// once popstate reports the traversal completed. __raceDisarm stops the
+// observer from calling back() after a trial has given up.
+type RaceWindow = Window & { __raceBack?: "fired" | "landed"; __raceDisarm?: () => void };
 
 // Returns the handler function so callers can `page.unroute(pattern, handler)`
 // with that EXACT reference. `page.unroute(pattern)` with no handler removes
@@ -150,6 +148,7 @@ async function runTrial(page: Page): Promise<string> {
       }
     });
     observer.observe(symbolSelect, { attributes: true, childList: true, subtree: true });
+    (window as RaceWindow).__raceDisarm = () => observer.disconnect();
   });
 
   await repoSelect.selectOption(REPO_B);
@@ -158,6 +157,9 @@ async function runTrial(page: Page): Promise<string> {
       timeout: 15000,
     });
   } catch {
+    // A still-armed observer could call back() later and abort the next page
+    // test. If evaluate fails, the document, and the observer with it, is gone.
+    await page.evaluate(() => (window as RaceWindow).__raceDisarm?.()).catch(() => undefined);
     return "race precondition not reached: history.back() did not land";
   }
   // Settle: URL scope, selector and symbol agree (a clobber settles to B/B/beta).
