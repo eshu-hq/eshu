@@ -13,6 +13,15 @@
       "TestArgoCDManifestScopeIndexLiveProof"
     ]
   },
+  "go/internal/storage/postgres/container_image_identity_support_facts_index_anchored_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestContainerImageIdentitySupportFactsIndexAnchoredBootstrapIdempotentLive",
+      "TestContainerImageIdentitySupportFactsIndexAnchoredParityAndCursorsLive",
+      "TestContainerImageIdentitySupportFactsIndexAnchoredPlanAndBuffersLive"
+    ]
+  },
   "go/internal/storage/postgres/domain_readiness_gates_contention_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

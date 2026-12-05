@@ -381,4 +381,9 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	"relationship_reference_candidate_keys_backfill_markers",
 	"relationship_reference_candidate_keys_v0_idx",
 	"relationship_reference_candidate_keys_unconditional_markers_idx",
+	// Migration 424 (#12151) rewrites container_image_identity_current_support_facts_for
+	// to anchor each v3 selector arm to existing container_image_identity_supports
+	// indexes with early LIMIT stop and short-circuit legacy_candidates when no
+	// active legacy rows exist.
+	"container_image_identity_current_support_facts_index_anchored",
 }
