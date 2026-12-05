@@ -60,8 +60,9 @@
 // GraphBackendNeo4j, GraphBackendNornicDB, CodeContentReadGrants,
 // AdminMutationPrivilegeExecute, and AdminMutationObjectFunction in part 2.
 //
-// The surface splits across twenty-three source files: coreserve.go carries the serving
-// seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), cli_support.go
+// The surface splits across twenty-four source files: coreserve.go carries the serving
+// seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), ask.go (v0.9.0)
+// carries the Ask serving seam (AskDeps, AskResult, BuildAsk), cli_support.go
 // (v0.9.0) carries MountServiceReportCompose over go/internal/cli/support,
 // code.go (v0.6.0;
 // trio mounts v0.7.0) carries the code-flow read surface over
@@ -253,7 +254,7 @@
 // parsing.
 //
 // CLI-support compose surface (v0.9.0, tag pending): cli_support.go adds
-// MountServiceReportCompose, a one-line identity forwarder over
+// MountServiceReportCompose (+1 name), a one-line identity forwarder over
 // go/internal/cli/support.MountServiceReportCompose that registers ONLY POST
 // /api/v0/service/report/compose on mux and leaves the other four
 // CLI-support endpoints and core's query routes unmounted. It is a pure
@@ -262,10 +263,24 @@
 // trailing JSON values answer 400; >1 MiB bodies answer 413) with plain JSON
 // or application/eshu.envelope+json Accept negotiation; a nil mux returns
 // core's error and registers nothing, and mounting twice on one mux panics.
-// v0.9.0 adds 1 name (177 in the v0.8.2 tag, 178 here) and changes no earlier
-// name or signature. The parent pin moves from 96d23482bb2d to main commit
-// f82938fc390a (v0.0.0-20261205145845-f82938fc390a), which adds migration
-// 424 for 447 migration ledger rows (446 at v0.8.2).
+// The parent pin moves from 96d23482bb2d to main commit f82938fc390a
+// (v0.0.0-20261205145845-f82938fc390a), which adds migration 424 for 447
+// migration ledger rows (446 at v0.8.2).
+//
+// Ask serving surface (v0.9.0, tag pending): ask.go adds 3 names (AskDeps,
+// AskResult, and BuildAsk; eshu-hq/eshu-api#338) alongside
+// MountServiceReportCompose, so v0.9.0 adds 4 names in total (177 in the
+// v0.8.2 tag, 181 here) and changes no earlier name or signature. BuildAsk
+// delegates to go/internal/askwiring (BuildAskHandler and
+// BuildNarrationPosture), installs the derived narration posture on the
+// engine internally via SetPosture so callers cannot omit it, and mounts
+// core's ask.Handler on a dedicated http.ServeMux so POST /api/v0/ask keeps
+// exact-path method matching (405 on non-POST, 404 on trailing slash or
+// foreign paths). AskResult exposes Handler, AdapterReady(), and
+// NarrationPosture() (directly assignable to CoreServeDeps.NarrationPosture
+// without importing any internal package). It keeps the f82938fc390a parent
+// pin (447 migration ledger rows), adding zero third-party modules and
+// excluding go/internal/ask/sandbox.
 //
 // Roles and pools: each mount takes that operation's own pool, connected as
 // a role holding that operation's manifest; each reader (collector-failure
@@ -307,9 +322,11 @@
 //
 // Surface limits: component.Policy, status.AnswerNarrationStatus,
 // APIRouter, and the ExtraMounts hook are deliberately NOT re-exported.
-// External callers leave ComponentPolicy, NarrationPosture, and
-// ExtraMounts zero (nil/empty), which the underlying mux already treats
-// as safe no-op defaults. The first-admin seed, the OIDC session refresh
+// External callers leave ComponentPolicy and ExtraMounts zero (nil/empty),
+// and either pass BuildAsk(...).NarrationPosture() directly into
+// CoreServeDeps.NarrationPosture (without naming the internal status type)
+// or leave NarrationPosture nil; the underlying mux treats nil/empty as
+// safe no-op defaults. The first-admin seed, the OIDC session refresh
 // worker, and every bootstrap or migration function are not exported
 // either: exactly one binary, core-api, runs startup writes and the
 // background refresh. Widening the surface needs a follow-up version, not
@@ -327,7 +344,7 @@
 // v0.0.0-20261205145845-f82938fc390a (main commit f82938fc390a), which
 // carries every exported operation, the reader, the code-flow mount seams
 // and admission, the login seam, the CodeGraph handle,
-// MountServiceReportCompose, and 447 migration
+// MountServiceReportCompose, the Ask serving seam (BuildAsk), and 447 migration
 // ledger rows (no parent go/v* tag is ever cut), and consumers pin the
 // go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
