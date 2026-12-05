@@ -332,6 +332,7 @@ func TestSpanNames(t *testing.T) {
 		"reducer.status_summary.pass",
 		"generation_retention.expired_report",
 		"generation_retention.relationship_sweep",
+		"generation_retention.container_image_support_sweep",
 		"bootstrap.collector_cycle",
 		"collector.claimed_run",
 		"collector.snapshot_stage",

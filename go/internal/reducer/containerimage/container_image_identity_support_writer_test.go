@@ -364,6 +364,21 @@ func TestSupportWriterRequiresExactClaimGenerationAndActivationEpoch(t *testing.
 		"work_item.container_image_identity_v3_required",
 		"work_item.container_image_identity_v3_authorized_status = work_item.status",
 		"state.activation_epoch = $8",
+		"ON CONFLICT (scope_id, content_hash) DO UPDATE",
+		"SET created_at = clock_timestamp()",
+		"RETURNING set_id",
+	} {
+		if !strings.Contains(db.prepareQuery, fragment) {
+			t.Errorf("prepare SQL missing %q", fragment)
+		}
+	}
+	for _, fragment := range []string{
+		"container_image_identity_storage_cutover",
+		"work_item.work_item_id = $6",
+		"work_item.container_image_identity_claim_epoch = $7",
+		"work_item.container_image_identity_v3_required",
+		"work_item.container_image_identity_v3_authorized_status = work_item.status",
+		"state.activation_epoch = $8",
 		"jsonb_to_recordset($17::jsonb)",
 		"UPDATE container_image_identity_scope_state",
 	} {
@@ -447,45 +462,4 @@ func TestSupportWriterReportsPreviousLastSetComparison(t *testing.T) {
 			}
 		})
 	}
-}
-
-type recordingContainerImageIdentitySupportDB struct {
-	execQuery           string
-	claimValid          bool
-	legacyDeleted       int
-	supportChanged      bool
-	prevHadSemanticHash bool
-	prevSupportsJSON    []byte
-	supportJSON         string
-	semanticHash        []byte
-	activationEpoch     int64
-}
-
-func (db *recordingContainerImageIdentitySupportDB) ExecContainerImageIdentitySupportPublish(
-	_ context.Context,
-	query string,
-	args ...any,
-) (ContainerImageIdentitySupportPublishResult, error) {
-	db.execQuery = query
-	if len(args) >= 17 {
-		db.supportJSON, _ = args[16].(string)
-	}
-	if len(args) >= 18 {
-		db.semanticHash, _ = args[17].([]byte)
-	}
-	return ContainerImageIdentitySupportPublishResult{
-		LegacyRowsDeleted:   db.legacyDeleted,
-		ClaimValid:          db.claimValid,
-		SupportChanged:      db.supportChanged,
-		PrevHadSemanticHash: db.prevHadSemanticHash,
-		PrevSupportsJSON:    db.prevSupportsJSON,
-	}, nil
-}
-
-func (db *recordingContainerImageIdentitySupportDB) ContainerImageIdentityActivationEpoch(
-	context.Context,
-	string,
-	string,
-) (int64, error) {
-	return db.activationEpoch, nil
 }

@@ -441,41 +441,13 @@ SELECT (SELECT count(*) FROM relationship) AS relationship_reference_candidate_k
 
 ## Symptom: search index tables keep growing
 
-`eshu_search_index_terms` or `eshu_search_index_documents` grows while
-retention holds superseded generations for the fact-history window. Readers
-join the scope's active generation, so a superseded generation's index rows
-are read-invisible; they are derived from facts the hold keeps anyway.
+`eshu_search_index_terms` or `eshu_search_index_documents` grows while retention holds superseded generations for the fact-history window. Readers join the scope's active generation, so a superseded generation's index rows are read-invisible; they are derived from facts the hold keeps anyway.
 
-- **Census:** run the attribution query
-  (#7932) on a replica with
-  the deployed settings to confirm the bytes sit in superseded generations'
-  index rows rather than live bloat.
-- **Flag:** `ESHU_GENERATION_RETENTION_SEARCH_INDEX_SUPERSEDED_SWEEP_ENABLED`
-  (bool, default `false`). With the switch off the sweep issues no SQL.
-  Enablement is HELD until primary dead-tuple/bloat measurements for the
-  terms and documents families are attached to #8231 — do not enable on
-  row-count estimates alone.
-- **Metric:** `eshu_dp_search_index_superseded_rows_swept_total{table}`
-  moves per swept table while the sweep drains the backlog; phases
-  `census_search_index_superseded` and `sweep_search_index_superseded` on
-  `eshu_dp_generation_retention_phase_duration_seconds` time the listing and
-  the batches.
-- **Log:** one `generation retention search index superseded batch committed`
-  line per committed batch (`scope_id`, `generation_id`, `table`,
-  `batch_rows_deleted`); the per-run `generation retention search index
-  superseded sweep completed` line carries `candidates`, `rows_swept`,
-  `batches`, and `unswept_generations`. A backlog that does not fall across
-  runs with rising `unswept_generations` means batches keep finding their
-  generations ineligible — check the per-generation `... superseded
-  generation swept` outcome (`ineligible` with live work or a moved active
-  pointer; the sweep never touches those).
-- **Safe remediation:** none needed for correctness — answers stay correct
-  while the rows sit there; the cost is storage. To stop a running sweep,
-  unset the flag and roll the reducer; committed batches stay deleted and
-  later passes list nothing new. To restore a swept generation's index,
-  re-run its search-document projection from the held facts (rebuild on
-  demand, never eager). See [Generation Retention Search Index
-  Pre-Delete](../reference/telemetry/generation-retention-search-index.md#superseded-sweep-flagged-8231).
+- **Census:** run the attribution query (#7932) on a replica with the deployed settings to confirm the bytes sit in superseded generations' index rows rather than live bloat.
+- **Flag:** `ESHU_GENERATION_RETENTION_SEARCH_INDEX_SUPERSEDED_SWEEP_ENABLED` (bool, default `false`). With the switch off the sweep issues no SQL. Enablement is HELD until primary dead-tuple/bloat measurements for the terms and documents families are attached to #8231 — do not enable on row-count estimates alone.
+- **Metric:** `eshu_dp_search_index_superseded_rows_swept_total{table}` moves per swept table while the sweep drains the backlog; phases `census_search_index_superseded` and `sweep_search_index_superseded` on `eshu_dp_generation_retention_phase_duration_seconds` time the listing and the batches.
+- **Log:** one `generation retention search index superseded batch committed` line per committed batch (`scope_id`, `generation_id`, `table`, `batch_rows_deleted`); the per-run `generation retention search index superseded sweep completed` line carries `candidates`, `rows_swept`, `batches`, and `unswept_generations`. A backlog that does not fall across runs with rising `unswept_generations` means batches keep finding their generations ineligible — check the per-generation `... superseded generation swept` outcome (`ineligible` with live work or a moved active pointer; the sweep never touches those).
+- **Safe remediation:** none needed for correctness — answers stay correct while the rows sit there; the cost is storage. To stop a running sweep, unset the flag and roll the reducer; committed batches stay deleted and later passes list nothing new. To restore a swept generation's index, re-run its search-document projection from the held facts (rebuild on demand, never eager). See [Generation Retention Search Index Pre-Delete](../reference/telemetry/generation-retention-search-index.md#superseded-sweep-flagged-8231).
 
 ## Symptom: relationship tables keep growing
 
@@ -486,15 +458,16 @@ are read-invisible; they are derived from facts the hold keeps anyway.
 - **Stop:** unset the flag and roll the reducer; an interrupted batch rolls back whole. A removed `resolved_id` answers the existing 404.
 - **Detail:** [Generation Retention Relationships](../reference/telemetry/generation-retention-relationships.md).
 
+## Symptom: container-image support tables keep growing
+
+`container_image_identity_support_sets` and `container_image_identity_supports` retain superseded sets outside `active_set_id`, `last_set_id`, and the 1h grace window (#12152). Deletes default off: `ESHU_RETENTION_CONTAINER_IMAGE_SUPPORT_DELETES_ENABLED=false` runs only the read-only census.
+
+- **Census & progress:** watch `eshu_dp_retention_container_image_support_unreferenced_sets` (current eligible set backlog), `eshu_dp_retention_container_image_support_rows_swept_total{table}`, and `eshu_dp_retention_container_image_support_capped_total` (capped passes accelerate cadence to `pollInterval/6` unless `lock_timeout` occurred).
+- **Contention & deadlocks:** inspect `eshu_dp_retention_container_image_support_sets_skipped_total{reason}` (`lock_busy` from `FOR UPDATE SKIP LOCKED` or `lock_timeout` from the 500ms `lock_timeout` guard) and `eshu_dp_generation_retention_failures_total{reason="container_image_support_sweep"}`. Verify `pg_stat_database.deadlocks` delta stays `0`; a persistent `lock_timeout` streak points to long-running concurrent writers on `container_image_identity_support_sets`.
+- **Stop:** unset `ESHU_RETENTION_CONTAINER_IMAGE_SUPPORT_DELETES_ENABLED` (or set `false`) and roll the reducer; any in-flight batch rolls back whole (`<= 10,000` child rows/tx) while `active_set_id`, `last_set_id`, and sets `< 1h` old remain untouched.
+
 ## Escalation and proof
 
-- For freshness causality across many scopes, the console **Freshness** dashboard
-  renders these same signals (overall state, per-cause table, generation
-  lifecycle, recent transitions) with the tenant-scoped view withholding raw
-  identifiers.
-- Capture the operator control-plane payload and the relevant metric series in
-  the incident; both are deterministic reads safe to attach once redaction is
-  confirmed.
-- Related: [Health Checks](health-checks.md), [Telemetry](telemetry.md),
-  [Troubleshooting](troubleshooting.md), and the
-  [Hosted Operations Runbook](hosted-operations-runbook.md).
+- For freshness causality across many scopes, the console **Freshness** dashboard renders these same signals (overall state, per-cause table, generation lifecycle, recent transitions) with the tenant-scoped view withholding raw identifiers.
+- Capture the operator control-plane payload and the relevant metric series in the incident; both are deterministic reads safe to attach once redaction is confirmed.
+- Related: [Health Checks](health-checks.md), [Telemetry](telemetry.md), [Troubleshooting](troubleshooting.md), and the [Hosted Operations Runbook](hosted-operations-runbook.md).

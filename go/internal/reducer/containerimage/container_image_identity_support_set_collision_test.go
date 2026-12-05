@@ -186,3 +186,183 @@ func assertContainerImageSupportRepository(
 	}
 	t.Fatalf("support strength %q not found in %#v", strength, supports)
 }
+
+func TestBuildContainerImageIdentitySupportSetDeduplicatesWarningHeldRotatingEvidence(t *testing.T) {
+	t.Parallel()
+
+	const (
+		digest   = "sha256:1215212152121521215212152121521215212152121521215212152121521215"
+		imageRef = "registry.example.com/team/app:prod"
+	)
+
+	var prior []ContainerImageIdentityPriorSupport
+	for pass := 1; pass <= 5; pass++ {
+		factID := "fact-gen-" + string(rune('0'+pass))
+		decision := ContainerImageIdentityDecision{
+			ImageRef:                  imageRef,
+			Digest:                    digest,
+			RepositoryID:              "oci-registry://registry.example.com/team/app",
+			SourceRepositoryIDs:       []string{"repository:app"},
+			BaseImageForRepositoryIDs: []string{"repository:app"},
+			Outcome:                   reducercontract.ContainerImageIdentityTagResolved,
+			CanonicalWrites:           1,
+			IdentityStrength:          "tag_observation_with_digest",
+			EvidenceFactIDs:           []string{factID},
+		}
+		set, err := buildContainerImageIdentitySupportSet(ContainerImageIdentityWrite{
+			ScopeID:       "repository:app",
+			Decisions:     []ContainerImageIdentityDecision{decision},
+			HeldDecisions: []ContainerImageIdentityDecision{decision},
+		}, prior)
+		if err != nil {
+			t.Fatalf("pass %d: build support set: %v", pass, err)
+		}
+		if got, want := len(set.Supports), 1; got != want {
+			t.Fatalf("pass %d: len(supports) = %d, want %d (warning-held passes must not duplicate rotating EvidenceFactIDs): %#v", pass, got, want, set.Supports)
+		}
+		if got, want := set.CurrentSupportCount, 1; got != want {
+			t.Fatalf("pass %d: CurrentSupportCount = %d, want %d", pass, got, want)
+		}
+		if !reflect.DeepEqual(set.Supports[0].EvidenceFactIDs, []string{factID}) {
+			t.Fatalf("pass %d: EvidenceFactIDs = %v, want fresh [%s]", pass, set.Supports[0].EvidenceFactIDs, factID)
+		}
+		prior = make([]ContainerImageIdentityPriorSupport, 0, len(set.Supports))
+		for _, row := range set.Supports {
+			prior = append(prior, ContainerImageIdentityPriorSupport{
+				Digest:                       row.Digest,
+				ImageRef:                     row.ImageRef,
+				RepositoryID:                 row.RepositoryID,
+				Outcome:                      row.Outcome,
+				IdentityStrength:             row.IdentityStrength,
+				SourceRevision:               row.SourceRevision,
+				SourceRevisionProvenance:     row.SourceRevisionProvenance,
+				Reason:                       row.Reason,
+				CanonicalWrites:              row.CanonicalWrites,
+				SourceRepositoryIDs:          row.SourceRepositoryIDs,
+				BuildProvenanceRepositoryIDs: row.BuildProvenanceRepositoryIDs,
+				BaseImageForRepositoryIDs:    row.BaseImageForRepositoryIDs,
+				WorkloadIDs:                  row.WorkloadIDs,
+				ServiceIDs:                   row.ServiceIDs,
+				SourceLayers:                 row.SourceLayers,
+				EvidenceFactIDs:              row.EvidenceFactIDs,
+				MissingEvidence:              row.MissingEvidence,
+			})
+		}
+	}
+
+	bloatedA := ContainerImageIdentityPriorSupport{
+		Digest:              digest,
+		ImageRef:            imageRef,
+		RepositoryID:        "oci-registry://registry.example.com/team/app",
+		SourceRepositoryIDs: []string{"repository:app"},
+		Outcome:             string(reducercontract.ContainerImageIdentityTagResolved),
+		CanonicalWrites:     1,
+		IdentityStrength:    "tag_observation_with_digest",
+		SourceLayers:        []string{"observed_resource", "source_declaration"},
+		EvidenceFactIDs:     []string{"stale-fact-1"},
+	}
+	bloatedB := bloatedA
+	bloatedB.EvidenceFactIDs = []string{"stale-fact-2"}
+	bloatedC := bloatedA
+	bloatedC.EvidenceFactIDs = []string{"stale-fact-3"}
+
+	heldOnlyWrite := ContainerImageIdentityWrite{
+		ScopeID: "repository:app",
+		HeldDecisions: []ContainerImageIdentityDecision{{
+			ImageRef:                  imageRef,
+			BaseImageForRepositoryIDs: []string{"repository:app"},
+		}},
+	}
+	fwd, err := buildContainerImageIdentitySupportSet(heldOnlyWrite, []ContainerImageIdentityPriorSupport{bloatedA, bloatedB, bloatedC})
+	if err != nil {
+		t.Fatalf("build bloated forward: %v", err)
+	}
+	rev, err := buildContainerImageIdentitySupportSet(heldOnlyWrite, []ContainerImageIdentityPriorSupport{bloatedC, bloatedB, bloatedA})
+	if err != nil {
+		t.Fatalf("build bloated reverse: %v", err)
+	}
+	if got, want := len(fwd.Supports), 1; got != want {
+		t.Fatalf("bloated prior len(supports) = %d, want %d: %#v", got, want, fwd.Supports)
+	}
+	if !reflect.DeepEqual(fwd.Supports, rev.Supports) || !reflect.DeepEqual(fwd.SetID, rev.SetID) {
+		t.Fatalf("deduplicated prior set changed with input order:\nfwd=%#v\nrev=%#v", fwd, rev)
+	}
+	if !reflect.DeepEqual(fwd.Supports[0].BaseImageForRepositoryIDs, []string{"repository:app"}) {
+		t.Fatalf("held base attribution = %v, want [repository:app]", fwd.Supports[0].BaseImageForRepositoryIDs)
+	}
+}
+
+func TestBuildContainerImageIdentitySupportSetPreservesDistinctStrengthOutcomeAndSourceLayers(t *testing.T) {
+	t.Parallel()
+
+	const (
+		digest   = "sha256:5704121520000000000000000000000000000000000000000000000000000001"
+		imageRef = "registry.example.com/team/app@" + digest
+	)
+	current := ContainerImageIdentityDecision{
+		ImageRef:                  imageRef,
+		Digest:                    digest,
+		RepositoryID:              "oci-registry://registry.example.com/team/app",
+		SourceRepositoryIDs:       []string{"repository:app"},
+		BaseImageForRepositoryIDs: []string{"repository:app"},
+		Outcome:                   reducercontract.ContainerImageIdentityExactDigest,
+		CanonicalWrites:           1,
+		IdentityStrength:          "explicit_digest",
+		EvidenceFactIDs:           []string{"fresh-fact"},
+	}
+	priorBase := ContainerImageIdentityPriorSupport{
+		Digest:              digest,
+		ImageRef:            imageRef,
+		RepositoryID:        "oci-registry://registry.example.com/team/app",
+		SourceRepositoryIDs: []string{"repository:app"},
+		Outcome:             string(reducercontract.ContainerImageIdentityExactDigest),
+		CanonicalWrites:     1,
+		IdentityStrength:    "explicit_digest",
+		SourceLayers:        []string{"observed_resource", "source_declaration"},
+		EvidenceFactIDs:     []string{"stale-fact"},
+	}
+	priorDuplicate := priorBase
+	priorDistinctStrength := priorBase
+	priorDistinctStrength.IdentityStrength = "artifact_digest_with_registry_observation"
+	priorDistinctOutcome := priorBase
+	priorDistinctOutcome.Outcome = string(reducercontract.ContainerImageIdentityTagResolved)
+	priorDistinctLayers := priorBase
+	priorDistinctLayers.SourceLayers = []string{"observed_resource"}
+
+	set, err := buildContainerImageIdentitySupportSet(ContainerImageIdentityWrite{
+		ScopeID:   "repository:app",
+		Decisions: []ContainerImageIdentityDecision{current},
+		HeldDecisions: []ContainerImageIdentityDecision{{
+			ImageRef:                  imageRef,
+			BaseImageForRepositoryIDs: []string{"repository:app"},
+		}},
+	}, []ContainerImageIdentityPriorSupport{
+		priorDuplicate,
+		priorDistinctStrength,
+		priorDistinctOutcome,
+		priorDistinctLayers,
+	})
+	if err != nil {
+		t.Fatalf("build support set: %v", err)
+	}
+	if got, want := len(set.Supports), 4; got != want {
+		t.Fatalf("len(supports) = %d, want %d (1 fresh current + 3 distinct prior rows): %#v", got, want, set.Supports)
+	}
+	if got, want := set.CurrentSupportCount, 1; got != want {
+		t.Fatalf("CurrentSupportCount = %d, want %d", got, want)
+	}
+	foundFresh := false
+	for _, row := range set.Supports {
+		if row.IdentityStrength == "explicit_digest" &&
+			row.Outcome == string(reducercontract.ContainerImageIdentityExactDigest) &&
+			reflect.DeepEqual(row.SourceLayers, []string{"observed_resource", "source_declaration"}) {
+			if !reflect.DeepEqual(row.EvidenceFactIDs, []string{"fresh-fact"}) {
+				t.Fatalf("matching semantic row kept stale evidence %v, want [fresh-fact]", row.EvidenceFactIDs)
+			}
+			foundFresh = true
+		}
+	}
+	if !foundFresh {
+		t.Fatalf("fresh current support row missing from %#v", set.Supports)
+	}
+}

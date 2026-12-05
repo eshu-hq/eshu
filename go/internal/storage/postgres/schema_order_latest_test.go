@@ -386,4 +386,8 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// indexes with early LIMIT stop and short-circuit legacy_candidates when no
 	// active legacy rows exist.
 	"container_image_identity_current_support_facts_index_anchored",
+	// Migration 425 (#12152) adds the concurrent partial index on
+	// container_image_identity_scope_state (last_set_id, scope_id) WHERE
+	// last_set_id IS NOT NULL for unreferenced support-set GC anti-joins.
+	"container_image_identity_scope_state_last_set_idx",
 }

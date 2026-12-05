@@ -686,6 +686,10 @@ var migrationShippedChecksums = map[string]string{
 	// arms with early LIMIT stop, and short-circuit legacy_candidates via an
 	// InitPlan EXISTS probe when no active legacy rows exist.
 	"424_container_image_identity_current_support_facts_index_anchored.sql": "04b5e478974c1093d9a3705c4c009344a7b3ea04174424bad620dfd9c1509ad3",
+	// #12152: concurrent partial btree on container_image_identity_scope_state
+	// (last_set_id, scope_id) WHERE last_set_id IS NOT NULL so unreferenced
+	// support-set GC anti-joins probe last_set_id via index without seq scans.
+	"425_container_image_identity_scope_state_last_set_idx.sql": "f357770f347e3edc521454b714f6e92626b821d9c3561a28104f38f3b396d5a0",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

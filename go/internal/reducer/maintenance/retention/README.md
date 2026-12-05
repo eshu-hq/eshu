@@ -33,10 +33,16 @@ side-runner startup loop in the reducer root.
   by default)
 - `RelationshipSweeper`, `RelationshipSweepRequest`, `RelationshipSweepResult`,
   `RelationshipSkipLockTimeout` — the #10823 relationship retention census and
-  sweep port (`relationship_sweep.go`); `Runner.RelationshipSweeper` runs last,
-  takes the census whenever it is due and deletes only when
-  `Policy.RelationshipRetentionSweepEnabled` is set (off by default), within
-  `Policy.RelationshipRetentionRowCap` rows
+  sweep port (`relationship_sweep.go`); `Runner.RelationshipSweeper` runs after
+  the superseded sweep, takes the census whenever it is due and deletes only
+  when `Policy.RelationshipRetentionSweepEnabled` is set (off by default),
+  within `Policy.RelationshipRetentionRowCap` rows
+- `ContainerImageSupportSweeper`, `ContainerImageSupportSweepRequest`,
+  `ContainerImageSupportSweepResult`, `ContainerImageSupportSkipLockTimeout` —
+  the #12152 unreferenced container-image support-set census and GC port
+  (`container_image_support_sweep.go`); `Runner.ContainerImageSupportSweeper`
+  runs last, takes the read-only census whenever due and deletes only when
+  `Policy.ContainerImageSupportRetentionDeletesEnabled` is set (off by default)
 
 See `doc.go` for the full contract.
 
@@ -74,7 +80,14 @@ Never `internal/reducer`.
   `eshu_dp_relationship_retention_generations_skipped_total{reason}` and
   `eshu_dp_relationship_retention_capped_total{cap}` (#10823 relationship
   census and sweep; phases `census_relationship_orphans` and
-  `sweep_relationship_orphans`; failure reason `relationship_orphan_sweep`)
+  `sweep_relationship_orphans`; failure reason `relationship_orphan_sweep`),
+  `eshu_dp_retention_container_image_support_unreferenced_sets`,
+  `eshu_dp_retention_container_image_support_rows_swept_total{table}`,
+  `eshu_dp_retention_container_image_support_sets_skipped_total{reason}`, and
+  `eshu_dp_retention_container_image_support_capped_total{cap}` (#12152
+  container-image support-set census and GC; phases
+  `census_container_image_supports` and `sweep_container_image_supports`;
+  failure reason `container_image_support_sweep`)
 - Spans: none here; the drain runs inline in the side-runner goroutine, and
   the relationship sweep's pass span `generation_retention.relationship_sweep`
   is opened by the storage leaf (`storage/postgres/retention/relationships`)

@@ -37,7 +37,7 @@ internals except through the root's compatibility aliases.
 | `ParseContainerImageRef` / `ParsedContainerImageRef` / `NormalizeContainerRepositoryKey` / `DigestFromImageRef` | reference parsing, also used by root-staying Kubernetes correlation and AWS running-image resolution |
 | `PostgresContainerImageIdentityWriter` / `PostgresContainerImageIdentitySupportWriter` | the two Postgres writer generations |
 | `ContainerImageIdentityTransaction` / `ContainerImageIdentityBeginner` / `ContainerImageIdentityClaimedExecer` / `ContainerImageIdentityCutoverLookup` / `ContainerImageIdentityLegacyCleanupLookup` / `ContainerImageIdentityActivationEpochLookup` / `ContainerImageIdentityHeldSupportLoader` | the writer's narrow storage ports |
-| `ContainerImageIdentitySupportPublishExecer` / `ContainerImageIdentitySupportPublishResult` | the digest-v3 support publish port, which additionally reports the previous-`last_set_id` comparison (#8284) |
+| `ContainerImageIdentitySupportPublishExecer` / `ContainerImageIdentitySupportPublishResult` | the two-statement transactional digest-v3 support publish port, which locks/upserts the support-set row before installing supports and reports the previous-`last_set_id` comparison (#8284, #12152) |
 | `ContainerImageIdentityPriorSupport` | one prior authoritative support row eligible for carry-forward |
 | `ContainerImageExistenceLookup` / `GraphContainerImageExistenceLookup` | the graph existence check the AWS materializer uses before counting an edge |
 | `ContainerImageProvenanceEdgeWriter` / `ContainerImageDerivedFromEdgeWriter` | the BUILT_FROM / DERIVED_FROM graph write ports |
@@ -182,3 +182,24 @@ still holds a `$` placeholder, matching its existing check on `base_image`. The
 parser expands ARG defaults declared before the first `FROM` and leaves a
 reference unexpanded only when its value is known at build time, so a
 placeholder tag is no longer joined into a literal image reference.
+
+## Support-set semantic dedup and scope ownership filtering
+
+- **Warning-held prior dedup (`container_image_identity_support_set.go`):**
+  `buildContainerImageIdentitySupportSet` merges `HeldDecisions` base
+  attribution onto carried-forward `prior` supports and then deduplicates
+  `prior` rows against fresh current canonical decisions (and against each
+  other in canonical sort order) by semantic support plus normalized
+  `SourceLayers` (excluding `EvidenceFactIDs`). Rotating `EvidenceFactIDs`
+  across repeated warning-held passes produce 1 support row instead of N while
+  preserving distinct `IdentityStrength`, `Outcome`, and `SourceLayers` rows.
+- **Cross-scope ownership filter (`scope_ownership.go`):**
+  `ContainerImageIdentityHandler.Handle` still loads cross-scope active
+  registry, SLSA, CI, and repository facts for accurate tag/digest resolution,
+  then filters built decisions BEFORE `planContainerImageIdentityRetirement`
+  and `projectEffectiveContainerImageIdentityEdges`, retaining a decision only
+  when (1) its `EvidenceFactIDs` intersect the scope-local (or owner-gated CI)
+  facts, (2) the owning repository ID matches `RepositoryID`,
+  `SourceRepositoryIDs`, `BuildProvenanceRepositoryIDs`, or
+  `BaseImageForRepositoryIDs`, or (3) the triggering `oci-registry://` scope
+  equals or slash-prefixes the decision's canonical OCI repository ID.

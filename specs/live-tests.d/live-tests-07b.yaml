@@ -165,3 +165,13 @@ tests:
     class: dedicated_ci
     reason: "#11836 T5: reducer-contention covers 2 named Go tests via the WinnersFullSweep pattern in the -run filter of .github/workflows/reducer-contention-gate.yml: a contract sweep and a keyed-cap sweep prefold staging before they start, so only a late-committed pre-start mark stays queued and the stamp is LEAST(S_start, residual_min - 1us); the coordinator runs the -race proof against disposable PostgreSQL"
     runner: reducer-contention
+  - file: go/internal/storage/postgres/retention/containerimage/publish_race_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12152: postgres-scheduled container_image_retention group; proves concurrent Support Publish vs. retention Sweep on a reused (scope_id, content_hash) survives both parent-set deletion (Mode A, no SQLSTATE 23503) and partial-batch child deletion (Mode B, no false claim rejection) on live PostgreSQL 18"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/retention/containerimage/sweep_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12152: postgres-scheduled containerimage group; proves migration 425 last_set_id partial index validity, protection of active_set_id, last_set_id (with active_set_id NULL), and young grace-window sets, bounded child-before-parent deletion, and wait-free SKIP LOCKED lock_busy skipping on live PostgreSQL 18"
+    runner: postgres-scheduled

@@ -44,4 +44,12 @@
 // fails ([Runner.RunOnce] returns an error) waits the full poll interval even
 // straight after a capped relationship pass. A sweep failure is counted but does
 // not fail the pass.
+//
+// When [Runner.ContainerImageSupportSweeper] is set, [Runner.RunOnce] runs the
+// unreferenced container-image support-set census and sweep (#12152) after the
+// relationship sweep, outside the prune transaction. The read-only census and
+// its unreferenced-sets gauge run whenever due; deletes of child supports
+// (<= 10,000 rows/tx) and empty parent support sets older than the 1h grace
+// window (referenced by neither active_set_id nor last_set_id) run only when
+// [Policy.ContainerImageSupportRetentionDeletesEnabled] holds (off by default).
 package retention

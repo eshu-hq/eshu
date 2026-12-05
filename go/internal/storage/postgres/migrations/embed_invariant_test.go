@@ -496,9 +496,12 @@ import (
 // 424_container_image_identity_current_support_facts_index_anchored.sql (#12151)
 // rewrites container_image_identity_current_support_facts_for to anchor v3 arms
 // to existing indexes and short-circuit legacy_candidates when empty (447 = 446 + 1).
+// 425_container_image_identity_scope_state_last_set_idx.sql (#12152) adds the
+// concurrent partial index on container_image_identity_scope_state (last_set_id,
+// scope_id) WHERE last_set_id IS NOT NULL for support-set GC anti-joins (448 = 447 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "e677056e56aeaf14e1fc7e27f15eccaf51d0ef50de1d58d40f2eae1ee36f5145"
-	goldenBootstrapDefinitionsCount  = 447
+	goldenBootstrapDefinitionsDigest = "f37e1c73d07f4658e41095a9db13610fd332a78345103fc703bb5a0c4412f7a5"
+	goldenBootstrapDefinitionsCount  = 448
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

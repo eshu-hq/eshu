@@ -144,7 +144,7 @@ func (h ContainerImageIdentityHandler) Handle(ctx context.Context, intent reduce
 	// insert's conflict guard.
 	evidenceAsOf := containerImageIdentityEvidenceAsOf(h.Now)
 
-	envelopes, err := factload.LoadFactsForKinds(
+	localEnvelopes, err := factload.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -154,6 +154,8 @@ func (h ContainerImageIdentityHandler) Handle(ctx context.Context, intent reduce
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load container image identity facts: %w", err)
 	}
+	envelopes := make([]facts.Envelope, 0, len(localEnvelopes))
+	envelopes = append(envelopes, localEnvelopes...)
 	active, err := h.loadActiveContainerImageIdentityFacts(ctx)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load active container image identity facts: %w", err)
@@ -197,6 +199,17 @@ func (h ContainerImageIdentityHandler) Handle(ctx context.Context, intent reduce
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("build container image identity decisions: %w", err)
 	}
+	// Ownership-filter cross-scope decisions before retirement planning,
+	// support publication, and graph edge projection (#12152). Cross-scope
+	// facts stay loaded above so tag/digest/SLSA/CI resolution stays exact,
+	// while each scope publishes only decisions it owns.
+	scopeLocalFactIDs := collectContainerImageScopeLocalFactIDs(localEnvelopes, ciActive, ownerRepositoryID)
+	decisions = filterContainerImageIdentityDecisionsForScope(
+		intent.ScopeID,
+		ownerRepositoryID,
+		scopeLocalFactIDs,
+		decisions,
+	)
 	counts := containerImageIdentityCounts(decisions)
 	var warnings []facts.Envelope
 	if containerImageIdentityRetirementNeedsWarnings(decisions) {

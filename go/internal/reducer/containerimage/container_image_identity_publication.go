@@ -5,6 +5,7 @@ package containerimage
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -54,6 +55,53 @@ func containerImageIdentityChangedKeysFromWrite(
 		writeResult.ChangedRepositoryIDs,
 		false,
 	)
+}
+
+func applySupportPublishChangedKeys(
+	result *ContainerImageIdentityWriteResult,
+	scopeID string,
+	publish ContainerImageIdentitySupportPublishResult,
+	nextSemantic []containerImageIdentitySemanticSupport,
+) {
+	if publish.LegacyRowsDeleted > 0 {
+		result.SupportChanged = true
+		result.ChangedKeysUnbounded = true
+		return
+	}
+	if !publish.SupportChanged {
+		result.ChangedKeysUnbounded = false
+		return
+	}
+	if len(publish.PrevSupportsJSON) == 0 {
+		result.ChangedKeysUnbounded = true
+		return
+	}
+	var prevSemantic []containerImageIdentitySemanticSupport
+	if err := json.Unmarshal(publish.PrevSupportsJSON, &prevSemantic); err != nil {
+		result.ChangedKeysUnbounded = true
+		return
+	}
+	diff, identical, ok := containerImageIdentitySemanticDiff(scopeID, prevSemantic, nextSemantic)
+	if !ok {
+		result.ChangedKeysUnbounded = true
+		return
+	}
+	if identical {
+		if !publish.PrevHadSemanticHash {
+			result.SupportChanged = false
+			result.ChangedKeysUnbounded = false
+			result.ChangedDigests = nil
+			result.ChangedImageRefs = nil
+			result.ChangedRepositoryIDs = nil
+			return
+		}
+		result.ChangedKeysUnbounded = true
+		return
+	}
+	result.ChangedDigests = diff.Digests
+	result.ChangedImageRefs = diff.ImageRefs
+	result.ChangedRepositoryIDs = diff.RepositoryIDs
+	result.ChangedKeysUnbounded = diff.Unbounded
 }
 
 func recordContainerImageIdentityCompletionSuppressed(

@@ -9,7 +9,12 @@ import (
 	"log/slog"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	containerimageretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/containerimage"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -31,4 +36,41 @@ func startReducerStaleGenerationSweeper(ctx context.Context, db *sql.DB, instrum
 			logger.Error("reducer stale-generation sweeper stopped", "error", err)
 		}
 	}()
+}
+
+// containerImageSupportRetentionSweeper adapts the container-image support
+// retention census and sweep to the retention runner's contract (#12152).
+type containerImageSupportRetentionSweeper struct {
+	database db.Beginner
+	logger   *slog.Logger
+	tracer   trace.Tracer
+}
+
+func (s containerImageSupportRetentionSweeper) SweepContainerImageSupports(
+	ctx context.Context,
+	request retention.ContainerImageSupportSweepRequest,
+) (retention.ContainerImageSupportSweepResult, error) {
+	opts := containerimageretention.Options{
+		Deletes:     request.Deletes,
+		RowCap:      request.RowCap,
+		GraceWindow: request.GraceWindow,
+		Logger:      s.logger,
+		Tracer:      s.tracer,
+	}
+	if request.Deadline > 0 {
+		opts.Deadline = time.Now().Add(request.Deadline)
+	}
+	sweep, err := containerimageretention.Sweep(ctx, s.database, opts)
+	return retention.ContainerImageSupportSweepResult{
+		UnreferencedSets: sweep.Census.UnreferencedSets,
+		CensusSucceeded:  sweep.CensusSucceeded,
+		CensusSaturated:  sweep.Census.Saturated,
+		RowsSwept:        sweep.RowsSwept,
+		SetsSwept:        sweep.SetsSwept,
+		Skipped:          sweep.Skipped,
+		Batches:          sweep.Batches,
+		Capped:           sweep.Capped,
+		CensusDuration:   sweep.Census.Duration,
+		SweepDuration:    sweep.SweepDuration,
+	}, err
 }

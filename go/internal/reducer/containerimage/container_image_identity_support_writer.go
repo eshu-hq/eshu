@@ -47,18 +47,25 @@ type ContainerImageIdentitySupportPublishResult struct {
 	PrevSupportsJSON    []byte
 }
 
-// ContainerImageIdentitySupportPublishExecer runs the support-set publish
-// statement, which locks the scope-state row and compares the resolved set
-// against the pre-update last_set_id in the same statement. It is narrow on
-// purpose: the legacy and cutover writers keep the shared
+// ContainerImageIdentitySupportPublishExecer runs the two-statement digest-v3
+// support-set publish transaction: prepareQuery locks scope state and the exact
+// work-item claim and locks/upserts the target support-set row (refreshing
+// created_at on conflict so concurrent retention sweeps cannot delete the set
+// or race existing_support_count on a stale snapshot), and publishQuery
+// installs any missing support rows, cleans legacy rows, and compares the
+// resolved semantic hash against the pre-update scope state on a fresh READ
+// COMMITTED snapshot inside the same transaction (#8284, #12152). It is narrow
+// on purpose: the legacy and cutover writers keep the shared
 // ContainerImageIdentityClaimedExecer interface (container_image_identity_writer.go),
-// whose single-column scan cannot carry the changed verdict without
-// touching every unrelated caller.
+// whose single-column scan cannot carry the changed verdict without touching
+// every unrelated caller.
 type ContainerImageIdentitySupportPublishExecer interface {
 	ExecContainerImageIdentitySupportPublish(
-		context.Context,
-		string,
-		...any,
+		ctx context.Context,
+		prepareQuery string,
+		prepareArgs []any,
+		publishQuery string,
+		publishArgs ...any,
 	) (ContainerImageIdentitySupportPublishResult, error)
 }
 
@@ -111,21 +118,36 @@ func (w PostgresContainerImageIdentitySupportWriter) WriteContainerImageIdentity
 		return ContainerImageIdentityWriteResult{}, fmt.Errorf("marshal container image identity supports: %w", err)
 	}
 	now := factwrite.Now(w.Now)
-	publish, err := w.ClaimedExecer.ExecContainerImageIdentitySupportPublish(
-		ctx,
-		containerImageIdentitySupportPublishQuery,
+	scopeID := strings.TrimSpace(write.ScopeID)
+	generationID := strings.TrimSpace(write.GenerationID)
+	intentID := strings.TrimSpace(write.IntentID)
+	prepareArgs := []any{
 		supportSet.SetID,
-		strings.TrimSpace(write.ScopeID),
-		strings.TrimSpace(write.GenerationID),
+		scopeID,
+		generationID,
 		supportSet.ContentHash,
 		len(supportSet.Supports),
-		strings.TrimSpace(write.IntentID),
+		intentID,
+		write.ClaimEpoch,
+		write.ActivationEpoch,
+	}
+	publish, err := w.ClaimedExecer.ExecContainerImageIdentitySupportPublish(
+		ctx,
+		containerImageIdentitySupportSetPrepareQuery,
+		prepareArgs,
+		containerImageIdentitySupportPublishQuery,
+		supportSet.SetID,
+		scopeID,
+		generationID,
+		supportSet.ContentHash,
+		len(supportSet.Supports),
+		intentID,
 		write.ClaimEpoch,
 		write.ActivationEpoch,
 		strings.TrimSpace(write.SourceSystem),
 		factwrite.CollectorKind(write.SourceSystem),
 		string(facts.SourceConfidenceInferred),
-		strings.TrimSpace(write.IntentID),
+		intentID,
 		strings.TrimSpace(write.Cause),
 		now,
 		now,
@@ -149,53 +171,6 @@ func (w PostgresContainerImageIdentitySupportWriter) WriteContainerImageIdentity
 	result.effectiveSupports = supportSet.Supports
 	result.effectiveProjectionPresent = true
 	return result, nil
-}
-
-func applySupportPublishChangedKeys(
-	result *ContainerImageIdentityWriteResult,
-	scopeID string,
-	publish ContainerImageIdentitySupportPublishResult,
-	nextSemantic []containerImageIdentitySemanticSupport,
-) {
-	if publish.LegacyRowsDeleted > 0 {
-		result.SupportChanged = true
-		result.ChangedKeysUnbounded = true
-		return
-	}
-	if !publish.SupportChanged {
-		result.ChangedKeysUnbounded = false
-		return
-	}
-	if len(publish.PrevSupportsJSON) == 0 {
-		result.ChangedKeysUnbounded = true
-		return
-	}
-	var prevSemantic []containerImageIdentitySemanticSupport
-	if err := json.Unmarshal(publish.PrevSupportsJSON, &prevSemantic); err != nil {
-		result.ChangedKeysUnbounded = true
-		return
-	}
-	diff, identical, ok := containerImageIdentitySemanticDiff(scopeID, prevSemantic, nextSemantic)
-	if !ok {
-		result.ChangedKeysUnbounded = true
-		return
-	}
-	if identical {
-		if !publish.PrevHadSemanticHash {
-			result.SupportChanged = false
-			result.ChangedKeysUnbounded = false
-			result.ChangedDigests = nil
-			result.ChangedImageRefs = nil
-			result.ChangedRepositoryIDs = nil
-			return
-		}
-		result.ChangedKeysUnbounded = true
-		return
-	}
-	result.ChangedDigests = diff.Digests
-	result.ChangedImageRefs = diff.ImageRefs
-	result.ChangedRepositoryIDs = diff.RepositoryIDs
-	result.ChangedKeysUnbounded = diff.Unbounded
 }
 
 func (w PostgresContainerImageIdentitySupportWriter) loadHeldContainerImageIdentitySupports(
@@ -246,11 +221,21 @@ func validateContainerImageIdentitySupportWrite(write ContainerImageIdentityWrit
 	return nil
 }
 
-const containerImageIdentitySupportPublishQuery = `
+// containerImageIdentitySupportSetPrepareQuery is Statement 1 of the support
+// publish transaction (#12152). Under READ COMMITTED, it locks scope state and
+// validates/transitions the exact work-item claim before locking or inserting
+// the target support-set row via ON CONFLICT (scope_id, content_hash) DO UPDATE
+// SET created_at = clock_timestamp(). That serializes with any concurrent
+// container-image support retention sweep holding FOR UPDATE on an old
+// unreferenced set: if the sweep deletes the parent set and commits, PostgreSQL
+// retries the speculative insert and creates a fresh row without SQLSTATE 23503;
+// if the sweep commits a partial child batch leaving the parent row alive,
+// Statement 1 acquires the row lock, refreshes created_at inside the grace
+// window, and lets Statement 2 observe exact surviving children on a fresh
+// READ COMMITTED snapshot.
+const containerImageIdentitySupportSetPrepareQuery = `
 WITH current_state AS MATERIALIZED (
-    SELECT state.scope_id,
-           state.last_set_id,
-           state.last_semantic_hash
+    SELECT state.scope_id
     FROM container_image_identity_scope_state AS state
     JOIN container_image_identity_storage_cutover AS cutover
       ON cutover.singleton
@@ -285,22 +270,59 @@ current_claim AS MATERIALIZED (
 ),
 inserted_set AS (
     INSERT INTO container_image_identity_support_sets (
-        set_id, scope_id, content_hash, support_count
+        set_id, scope_id, content_hash, support_count, created_at
     )
-    SELECT $1, $2, $4, $5
+    SELECT $1, $2, $4, $5, clock_timestamp()
     FROM current_claim
-    ON CONFLICT (scope_id, content_hash) DO NOTHING
+    ON CONFLICT (scope_id, content_hash) DO UPDATE
+    SET created_at = clock_timestamp()
     RETURNING set_id
+)
+SELECT set_id
+FROM inserted_set
+`
+
+const containerImageIdentitySupportPublishQuery = `
+WITH current_state AS MATERIALIZED (
+    SELECT state.scope_id,
+           state.last_set_id,
+           state.last_semantic_hash
+    FROM container_image_identity_scope_state AS state
+    JOIN container_image_identity_storage_cutover AS cutover
+      ON cutover.singleton
+     AND cutover.identity_format = 'digest_v3'
+    JOIN scope_generations AS generation
+      ON generation.scope_id = state.scope_id
+     AND generation.generation_id = state.active_generation_id
+     AND generation.status = 'active'
+    WHERE state.scope_id = $2
+      AND state.active_generation_id = $3
+      AND state.activation_epoch = $8
+    FOR UPDATE OF state
+),
+current_claim AS MATERIALIZED (
+    SELECT work_item.work_item_id
+    FROM fact_work_items AS work_item
+    JOIN current_state ON TRUE
+    WHERE work_item.work_item_id = $6
+      AND work_item.scope_id = $2
+      AND work_item.generation_id = $3
+      AND work_item.stage = 'reducer'
+      AND work_item.domain = 'container_image_identity'
+      AND work_item.status IN ('claimed', 'running')
+      AND work_item.container_image_identity_claim_epoch = $7
+      AND work_item.container_image_identity_v2_required
+      AND work_item.container_image_identity_v2_authorized_status = work_item.status
+      AND work_item.container_image_identity_v3_required
+      AND work_item.container_image_identity_v3_authorized_status = work_item.status
 ),
 resolved_set AS MATERIALIZED (
-    SELECT set_id FROM inserted_set
-    UNION ALL
     SELECT support_set.set_id
     FROM container_image_identity_support_sets AS support_set
     JOIN current_claim ON TRUE
-    WHERE support_set.scope_id = $2
+    WHERE support_set.set_id = $1
+      AND support_set.scope_id = $2
       AND support_set.content_hash = $4
-      AND NOT EXISTS (SELECT 1 FROM inserted_set)
 ),
 input_supports AS MATERIALIZED (
     SELECT support.*
