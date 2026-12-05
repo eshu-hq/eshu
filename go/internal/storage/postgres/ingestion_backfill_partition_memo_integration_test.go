@@ -31,6 +31,18 @@ func TestDeferredBackfillPartitionMemoArgoCDCarveOutAlwaysReloads(t *testing.T) 
 
 	base := time.Date(2026, time.June, 1, 0, 0, 0, 0, time.UTC)
 
+	seedFact := func(factID, scopeID, genID, factKind, payload string, observedAt time.Time) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records
+  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)`,
+			factID, scopeID, genID, factKind, observedAt, payload); err != nil {
+			t.Fatalf("seed %s fact %q: %v", factKind, factID, err)
+		}
+		indexArgoCDManifestScopeFact(t, ctx, db, scopeID, genID, factKind, payload, observedAt)
+	}
+
 	// repo-control: holds the ArgoCD ApplicationSet with a git-generator pointing
 	// at repo-config.
 	if _, err := db.ExecContext(ctx,
@@ -42,14 +54,8 @@ func TestDeferredBackfillPartitionMemoArgoCDCarveOutAlwaysReloads(t *testing.T) 
 		"gen-control", "git:scope-control", base); err != nil {
 		t.Fatalf("seed gen-control: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'repository', $1, 'git', $1, $4, $4, $5::jsonb)`,
-		"repo-fact-control", "git:scope-control", "gen-control", base,
-		`{"repo_id":"repo-control","name":"control-service"}`); err != nil {
-		t.Fatalf("seed repo-control repository fact: %v", err)
-	}
+	seedFact("repo-fact-control", "git:scope-control", "gen-control", "repository",
+		`{"repo_id":"repo-control","name":"control-service"}`, base)
 	// The ApplicationSet uses a git FILE generator (files[].path glob), the same
 	// shape proven end-to-end by
 	// TestDiscoverArgoCDApplicationSetEvaluatesGitFileGeneratorYAML in
@@ -73,14 +79,8 @@ spec:
       source:
         repoURL: "{{ .service.repoURL }}"
 `
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'file', $1, 'git', $1, $4, $4, $5::jsonb)`,
-		"appset-control", "git:scope-control", "gen-control", base,
-		fmt.Sprintf(`{"repo_id":"repo-control","artifact_type":"argocd","relative_path":"appset.yaml","content":%q}`, appSetYAML)); err != nil {
-		t.Fatalf("seed ApplicationSet fact: %v", err)
-	}
+	seedFact("appset-control", "git:scope-control", "gen-control", "file",
+		fmt.Sprintf(`{"repo_id":"repo-control","artifact_type":"argocd","relative_path":"appset.yaml","content":%q}`, appSetYAML), base)
 
 	// repo-config (v1): the external config repo the ApplicationSet's git file
 	// generator targets. Its matching file (services/demo/service.yaml) supplies
@@ -100,22 +100,10 @@ VALUES ($1, $2, $3, 'file', $1, 'git', $1, $4, $4, $5::jsonb)`,
 		"gen-config-1", "git:scope-config"); err != nil {
 		t.Fatalf("activate gen-config-1: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'repository', $1, 'git', $1, $4, $4, $5::jsonb)`,
-		"repo-fact-config", "git:scope-config", "gen-config-1", base,
-		`{"repo_id":"repo-config","name":"repo-config"}`); err != nil {
-		t.Fatalf("seed repo-config repository fact: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, $5::jsonb)`,
-		"content-config-1", "git:scope-config", "gen-config-1", base,
-		`{"repo_id":"repo-config","artifact_type":"yaml","relative_path":"services/demo/service.yaml","content":"service:\n  repoURL: https://github.com/example/repo-target-v1.git\n"}`); err != nil {
-		t.Fatalf("seed repo-config v1 content fact: %v", err)
-	}
+	seedFact("repo-fact-config", "git:scope-config", "gen-config-1", "repository",
+		`{"repo_id":"repo-config","name":"repo-config"}`, base)
+	seedFact("content-config-1", "git:scope-config", "gen-config-1", "content",
+		`{"repo_id":"repo-config","artifact_type":"yaml","relative_path":"services/demo/service.yaml","content":"service:\n  repoURL: https://github.com/example/repo-target-v1.git\n"}`, base)
 
 	// repo-target-v1 and repo-target-v2: the two candidate deploy targets.
 	for _, id := range []string{"target-v1", "target-v2"} {
@@ -131,14 +119,8 @@ VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, $5::jsonb)`,
 			genID, scopeID, base); err != nil {
 			t.Fatalf("seed generation %q: %v", genID, err)
 		}
-		if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'repository', $1, 'git', $1, $4, $4, $5::jsonb)`,
-			"repo-fact-"+repoID, scopeID, genID, base,
-			fmt.Sprintf(`{"repo_id":%q,"name":%q}`, repoID, repoID)); err != nil {
-			t.Fatalf("seed repository fact for %q: %v", repoID, err)
-		}
+		seedFact("repo-fact-"+repoID, scopeID, genID, "repository",
+			fmt.Sprintf(`{"repo_id":%q,"name":%q}`, repoID, repoID), base)
 	}
 
 	adapter := SQLDB{DB: db}
@@ -182,22 +164,10 @@ VALUES ($1, $2, $3, 'repository', $1, 'git', $1, $4, $4, $5::jsonb)`,
 		"gen-config-2", "git:scope-config"); err != nil {
 		t.Fatalf("activate gen-config-2: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'repository', $1, 'git', $1, $4, $4, $5::jsonb)`,
-		"repo-fact-config-2", "git:scope-config", "gen-config-2", base.Add(time.Hour),
-		`{"repo_id":"repo-config","name":"repo-config"}`); err != nil {
-		t.Fatalf("seed repo-config repository fact under gen-2: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, $5::jsonb)`,
-		"content-config-2", "git:scope-config", "gen-config-2", base.Add(time.Hour),
-		`{"repo_id":"repo-config","artifact_type":"yaml","relative_path":"services/demo/service.yaml","content":"service:\n  repoURL: https://github.com/example/repo-target-v2.git\n"}`); err != nil {
-		t.Fatalf("seed repo-config v2 content fact: %v", err)
-	}
+	seedFact("repo-fact-config-2", "git:scope-config", "gen-config-2", "repository",
+		`{"repo_id":"repo-config","name":"repo-config"}`, base.Add(time.Hour))
+	seedFact("content-config-2", "git:scope-config", "gen-config-2", "content",
+		`{"repo_id":"repo-config","artifact_type":"yaml","relative_path":"services/demo/service.yaml","content":"service:\n  repoURL: https://github.com/example/repo-target-v2.git\n"}`, base.Add(time.Hour))
 
 	// Pass 2: repo-control's partition is unchanged, but it must STILL reload
 	// because it is ArgoCD-bearing, and must pick up repo-config's NEW content

@@ -49,6 +49,7 @@ VALUES ($1, $2, $3, 'file', $1, 'git', $1, $4, $4, $5::jsonb)`,
 			factID, scopeID, genID, base, payload); err != nil {
 			t.Fatalf("seed file fact %q: %v", factID, err)
 		}
+		indexArgoCDManifestScopeFact(t, ctx, db, scopeID, genID, "file", payload, base)
 	}
 
 	// Plain Go file: parsed_file_data carries the empty argocd_applications ([])
