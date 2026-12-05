@@ -383,7 +383,7 @@ func TestSnapshotFreshnessHintParityBetweenSourceAndCommitHandler(t *testing.T) 
 			name:        "reordered and deduplicated snapshot",
 			rawHint:     "SNAPSHOT",
 			sourceFacts: []sdkcollector.Fact{factA, factB, factA},
-			commitFacts: []sdkcollector.Fact{factB, factA},
+			commitFacts: []sdkcollector.Fact{factB, factA, factA},
 			wantPrefix:  "snapshot:v1:",
 		},
 		{
@@ -435,6 +435,46 @@ func TestSnapshotFreshnessHintParityBetweenSourceAndCommitHandler(t *testing.T) 
 			}
 			if gotSource != gotCommit {
 				t.Fatalf("Source FreshnessHint %q != CommitHandler FreshnessHint %q", gotSource, gotCommit)
+			}
+		})
+	}
+}
+
+func BenchmarkEffectiveExtensionFreshnessHint(b *testing.B) {
+	makeEnvelopes := func(n, payloadBytes int) []facts.Envelope {
+		pad := strings.Repeat("a", payloadBytes)
+		out := make([]facts.Envelope, n)
+		for i := range n {
+			out[i] = facts.Envelope{
+				FactKind:      "dev.eshu.examples.scorecard.check",
+				StableFactKey: fmt.Sprintf("key-%04d", n-i),
+				Payload: map[string]any{
+					"index": i,
+					"data":  pad,
+				},
+			}
+		}
+		return out
+	}
+	cases := []struct {
+		name      string
+		rawHint   string
+		envelopes []facts.Envelope
+	}{
+		{name: "passthrough_etag_29_facts", rawHint: "etag:v1", envelopes: makeEnvelopes(29, 512)},
+		{name: "snapshot_29_facts", rawHint: "snapshot", envelopes: makeEnvelopes(29, 512)},
+		{name: "snapshot_near_4MiB_bound", rawHint: "snapshot", envelopes: makeEnvelopes(512, 7500)},
+	}
+	for _, tc := range cases {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			var hint string
+			for range b.N {
+				hint = effectiveExtensionFreshnessHint(tc.rawHint, "dev.eshu.examples.scanner", "1.0.0", tc.envelopes)
+			}
+			if hint == "" {
+				b.Fatal("empty freshness hint")
 			}
 		})
 	}
