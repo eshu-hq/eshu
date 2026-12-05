@@ -24,14 +24,19 @@ import (
 // Every batch is its own transaction: it takes the generation's advisory
 // lock with pg_try_advisory_xact_lock(7427, hashtext(generation_id)) — the
 // same lock the search pre-delete batches and the prune's admission take —
-// sets a lock_timeout below deadlock_timeout, and runs one statement that
-// re-checks eligibility and locks the generation row FOR NO KEY UPDATE ...
-// SKIP LOCKED in its own snapshot. A busy lock, a missed row lock, an
-// ineligible generation, or a lock wait that outlasts the batch's
-// lock_timeout (SQLSTATE 55P03) ends that generation's drain with no row
-// deleted; the next pass retries it. Rows deleted by earlier committed batches stay
-// deleted, and the generation row is never touched, so a crash resumes on
-// the still-superseded row with no progress table: the drain is idempotent.
+// lock_timeout below deadlock_timeout, re-checks eligibility and locks the
+// generation row FOR NO KEY UPDATE ... SKIP LOCKED in its own snapshot, and
+// locks the generation's fact_work_items rows FOR NO KEY UPDATE NOWAIT to
+// recheck protected work (including pending rows on failed generations) and
+// write-start markers (#12049). A busy lock, a missed row lock, an ineligible
+// generation, or a lock wait that outlasts the batch's lock_timeout (SQLSTATE
+// 55P03) ends that generation's drain with no row deleted; the next pass
+// retries it. Rows deleted by earlier committed batches stay deleted; for
+// failed generations, Batch 1 atomically fences scope_generations (status =
+// 'superseded', superseded_at = ingested_at, payload.retention_predrain_fenced
+// = true) and terminal fact_work_items before commit so racing replays drop
+// under EPQ, a crash resumes on the fenced row with no progress table, and a
+// rolled-back prior release still prunes the row.
 
 // generationRetentionChunkPredrainReadMarker tags the predrain's candidate
 // read, so pg_stat_statements and the store's test doubles tell it apart

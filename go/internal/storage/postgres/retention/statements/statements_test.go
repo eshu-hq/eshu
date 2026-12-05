@@ -12,26 +12,35 @@ func TestCandidateAndTargetedLockQueriesProtectFailedPendingWork(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name  string
-		sql   string
-		wants []string
+		name      string
+		sql       string
+		exactOnce []string
+		wants     []string
 	}{
 		{
 			name: "CandidateQuery",
 			sql:  CandidateQuery,
+			exactOnce: []string{
+				"bool_or(work.status IN ('claimed', 'running', 'retrying')) AS has_active_work",
+				"WHERE work.status IN ('pending', 'claimed', 'running', 'retrying')",
+				"AND (live_work.has_active_work OR ranked.status = 'failed')",
+				"AND generation.projection_write_started_at > candidate.full_write_started_at",
+			},
 			wants: []string{
-				"work.status IN ('pending', 'claimed', 'running', 'retrying')",
-				"projection_write_started_at",
-				"retention_predrain_fenced",
+				"COALESCE(generation.payload->>'retention_predrain_fenced', '') = 'true'",
+				"AND NOT (generation.activated_at IS NULL",
 			},
 		},
 		{
 			name: "TargetedCandidateLock",
 			sql:  TargetedCandidateLock,
+			exactOnce: []string{
+				"work.status IN ('claimed', 'running', 'retrying')\n                OR (generation.status = 'failed' AND work.status = 'pending')",
+				"AND generation.projection_write_started_at > provisional.full_write_started_at",
+			},
 			wants: []string{
-				"generation.status = 'failed' AND work.status = 'pending'",
-				"generation.projection_write_started_at > provisional.full_write_started_at",
-				"retention_predrain_fenced",
+				"COALESCE(generation.payload->>'retention_predrain_fenced', '') = 'true'",
+				"AND NOT (newer.activated_at IS NULL",
 			},
 		},
 	}
@@ -39,6 +48,11 @@ func TestCandidateAndTargetedLockQueriesProtectFailedPendingWork(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			for _, want := range tc.exactOnce {
+				if got := strings.Count(tc.sql, want); got != 1 {
+					t.Fatalf("%s count(%q) = %d, want 1", tc.name, want, got)
+				}
+			}
 			for _, want := range tc.wants {
 				if !strings.Contains(tc.sql, want) {
 					t.Fatalf("%s missing %q", tc.name, want)
@@ -54,10 +68,12 @@ func TestLockAndRecheckCandidateWorkContract(t *testing.T) {
 	for _, want := range []string{
 		"FOR UPDATE NOWAIT",
 		`ORDER BY work.work_item_id COLLATE "C"`,
-		"generation.status = 'failed' AND COALESCE(flags.has_pending_work, false)",
+		"bool_or(work.status IN ('claimed', 'running', 'retrying')) AS has_active_work",
+		"bool_or(work.status = 'pending') AS has_pending_work",
+		"(COALESCE(flags.has_active_work, false)\n         OR (generation.status = 'failed' AND COALESCE(flags.has_pending_work, false))) AS has_protected_work",
 	} {
-		if !strings.Contains(LockAndRecheckCandidateWork, want) {
-			t.Fatalf("LockAndRecheckCandidateWork missing %q", want)
+		if got := strings.Count(LockAndRecheckCandidateWork, want); got != 1 {
+			t.Fatalf("LockAndRecheckCandidateWork count(%q) = %d, want 1", want, got)
 		}
 	}
 }
