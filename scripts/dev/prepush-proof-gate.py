@@ -9,6 +9,8 @@ import argparse, ast, json, os, posixpath, re, subprocess, sys, time
 
 INVENTORY_DIR = "scripts/lib/postgres_scheduled_inventory.d"
 READINESS_INVENTORY = f"{INVENTORY_DIR}/readiness.json"
+CONTENTION_INVENTORY = "scripts/lib/reducer_contention_inventory.json"
+LIVE_TESTS_DIR = "specs/live-tests.d"
 CONTRACT_SPEC = "scripts/lib/postgres_scheduled_contract.py"
 PR_WORKFLOW_SPEC = "specs/ci-pr-workflows.d/postgres-scheduled-live.yml"
 POSTGRES_STORAGE_PREFIX = "go/internal/storage/postgres/"
@@ -229,14 +231,31 @@ def check_pr_live_enrollment(repo_dir, added_or_modified):
     if wf_raw is None:
         details.append(f"{PR_WORKFLOW_SPEC}: unreadable at HEAD")
 
+    enrolled_canonical = set()
+    if (c_raw := git_show_head(repo_dir, CONTENTION_INVENTORY)) is not None:
+        try:
+            if isinstance((c_data := json.loads(c_raw)), dict):
+                enrolled_canonical.update(c_data.keys())
+        except ValueError as exc:
+            details.append(f"{CONTENTION_INVENTORY}: invalid JSON ({exc})")
+    for rd_rel in sorted(l.strip() for l in run_git(repo_dir, "ls-tree", "--name-only", "HEAD", f"{LIVE_TESTS_DIR}/").stdout.splitlines() if posixpath.basename(l.strip()).startswith(("live-tests-readiness.", "live-tests-readiness-")) and l.strip().endswith(".generated.yaml")):
+        cur = ""
+        for ln in (git_show_head(repo_dir, rd_rel) or "").splitlines():
+            s = ln.strip()
+            if s.startswith("- file:"):
+                cur = s[7:].strip().strip("'\"")
+            elif s.startswith("runner:") and cur and s[7:].strip().strip("'\"") == "live-postgres-readiness":
+                enrolled_canonical.add(cur)
+
     for rel, content in sorted(gated_contents.items()):
         failed = False
-        if rel not in enrolled_all:
-            details.append(f"{rel}: live-Postgres test not enrolled in {INVENTORY_DIR}/*.json")
-            failed = True
-        if rel not in workflow_paths:
-            details.append(f"{rel}: live-Postgres test not listed in {PR_WORKFLOW_SPEC}")
-            failed = True
+        if rel not in enrolled_canonical:
+            if rel not in enrolled_all:
+                details.append(f"{rel}: live-Postgres test not enrolled in {INVENTORY_DIR}/*.json")
+                failed = True
+            if rel not in workflow_paths:
+                details.append(f"{rel}: live-Postgres test not listed in {PR_WORKFLOW_SPEC}")
+                failed = True
         if rel in enrolled_readiness and RE_DIRECT_DISPOSABLE.search(content) and not RE_FAIRNESS_OPT_IN.search(content):
             details.append(
                 f'{rel}: enrolled in {READINESS_INVENTORY} but reads os.Getenv/LookupEnv("ESHU_POSTGRES_DISPOSABLE") '
