@@ -78,7 +78,7 @@ describe("auditAllPages", () => {
 
   it("shows a skipped page's own console errors, and no other page's", async () => {
     document.body.innerHTML = '<div class="page-shell"></div>';
-    const page = fakePageLoggingOnce("net::ERR_INSUFFICIENT_RESOURCES");
+    const { page, listenerCount } = fakePageLoggingOnce("net::ERR_INSUFFICIENT_RESOURCES");
 
     const result = await auditAllPages(page, "http://127.0.0.1:1", [route, route], {
       analyze: analyzer([]),
@@ -89,6 +89,7 @@ describe("auditAllPages", () => {
       "console errors: net::ERR_INSUFFICIENT_RESOURCES",
     );
     expect(result.pageResults[1]?.error).not.toContain("ERR_INSUFFICIENT_RESOURCES");
+    expect(listenerCount()).toBe(0);
   });
 });
 

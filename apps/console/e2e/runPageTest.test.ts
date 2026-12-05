@@ -86,12 +86,13 @@ describe("runPageTest", () => {
 
   it("fails a page that logged a console error, and not the one after it", async () => {
     document.body.innerHTML = realPage;
-    const page = fakePageLoggingOnce("boom");
+    const { page, listenerCount } = fakePageLoggingOnce("boom");
 
     const first = await runPageTest(page, "http://127.0.0.1:1", specReading([]));
     const second = await runPageTest(page, "http://127.0.0.1:1", specReading([]));
 
     expect(first).toMatchObject({ passed: false, error: "console errors: boom" });
     expect(second.passed).toBe(true);
+    expect(listenerCount()).toBe(0);
   });
 });

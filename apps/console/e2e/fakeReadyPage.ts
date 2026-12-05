@@ -31,8 +31,8 @@ export function fakePage(): Page {
 type ConsoleListener = (message: { type: () => string; text: () => string }) => void;
 
 // fakePage whose first navigation logs one browser console error to whoever is
-// listening at that moment.
-export function fakePageLoggingOnce(text: string): Page {
+// listening at that moment. listenerCount shows what was left subscribed.
+export function fakePageLoggingOnce(text: string): { page: Page; listenerCount: () => number } {
   const page = fakePage();
   const listeners = new Set<ConsoleListener>();
   let pending = true;
@@ -51,5 +51,5 @@ export function fakePageLoggingOnce(text: string): Page {
     }
     return null;
   }) as unknown as Page["goto"];
-  return page;
+  return { page, listenerCount: () => listeners.size };
 }
