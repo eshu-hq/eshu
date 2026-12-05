@@ -70,8 +70,12 @@ func (h *ContentHandler) searchDockerfileInstalls(w http.ResponseWriter, r *http
 	cursor := dockerfileInstallCursor{}
 	if req.Cursor != nil {
 		cursor = *req.Cursor
-		if cursor.RepoID == "" || cursor.RelativePath == "" || cursor.EntityID == "" || cursor.StartLine <= 0 || cursor.StartLine > math.MaxInt32 || cursor.Basis == "" {
+		if cursor.RepoID == "" || cursor.RelativePath == "" || cursor.EntityID == "" || cursor.StartLine <= 0 || cursor.Basis == "" {
 			querycontract.WriteError(w, http.StatusBadRequest, "cursor requires basis, repo_id, relative_path, start_line and entity_id")
+			return
+		}
+		if cursor.StartLine > math.MaxInt32 {
+			querycontract.WriteError(w, http.StatusBadRequest, "cursor start_line must be between 1 and 2147483647")
 			return
 		}
 	}

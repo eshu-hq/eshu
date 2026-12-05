@@ -45,7 +45,10 @@ func TestSearchDockerfileInstallsReturnsPersistedEntities(t *testing.T) {
 
 func TestDockerfileInstallSearchCursorStartLineInt4Bounds(t *testing.T) {
 	t.Parallel()
-	const wantInvalidDetail = "cursor requires basis, repo_id, relative_path, start_line and entity_id"
+	const (
+		wantInvalidDetail  = "cursor requires basis, repo_id, relative_path, start_line and entity_id"
+		wantOverflowDetail = "cursor start_line must be between 1 and 2147483647"
+	)
 	basis := dockerfileInstallCursorBasis("curl", nil)
 
 	cases := []struct {
@@ -53,13 +56,14 @@ func TestDockerfileInstallSearchCursorStartLineInt4Bounds(t *testing.T) {
 		startLine  int64
 		wantStatus int
 		wantCalls  int
+		wantDetail string
 	}{
-		{name: "zero_rejected", startLine: 0, wantStatus: http.StatusBadRequest, wantCalls: 0},
-		{name: "negative_rejected", startLine: -1, wantStatus: http.StatusBadRequest, wantCalls: 0},
+		{name: "zero_rejected", startLine: 0, wantStatus: http.StatusBadRequest, wantCalls: 0, wantDetail: wantInvalidDetail},
+		{name: "negative_rejected", startLine: -1, wantStatus: http.StatusBadRequest, wantCalls: 0, wantDetail: wantInvalidDetail},
 		{name: "one_accepted", startLine: 1, wantStatus: http.StatusOK, wantCalls: 1},
 		{name: "max_int32_accepted", startLine: math.MaxInt32, wantStatus: http.StatusOK, wantCalls: 1},
-		{name: "max_int32_plus_one_rejected", startLine: int64(math.MaxInt32) + 1, wantStatus: http.StatusBadRequest, wantCalls: 0},
-		{name: "large_overflow_rejected", startLine: 4242424242, wantStatus: http.StatusBadRequest, wantCalls: 0},
+		{name: "max_int32_plus_one_rejected", startLine: int64(math.MaxInt32) + 1, wantStatus: http.StatusBadRequest, wantCalls: 0, wantDetail: wantOverflowDetail},
+		{name: "large_overflow_rejected", startLine: 4242424242, wantStatus: http.StatusBadRequest, wantCalls: 0, wantDetail: wantOverflowDetail},
 	}
 
 	for _, tc := range cases {
@@ -99,8 +103,8 @@ func TestDockerfileInstallSearchCursorStartLineInt4Bounds(t *testing.T) {
 				if err := json.Unmarshal(rec.Body.Bytes(), &errResp); err != nil {
 					t.Fatalf("decode error response: %v; body=%s", err, rec.Body.String())
 				}
-				if errResp["error"] != http.StatusText(http.StatusBadRequest) || errResp["detail"] != wantInvalidDetail {
-					t.Fatalf("error body=%v, want error=%q detail=%q", errResp, http.StatusText(http.StatusBadRequest), wantInvalidDetail)
+				if errResp["error"] != http.StatusText(http.StatusBadRequest) || errResp["detail"] != tc.wantDetail {
+					t.Fatalf("error body=%v, want error=%q detail=%q", errResp, http.StatusText(http.StatusBadRequest), tc.wantDetail)
 				}
 			}
 		})
