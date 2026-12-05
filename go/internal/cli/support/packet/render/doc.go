@@ -7,8 +7,9 @@
 // The package is stateless and keeps its import closure minimal: standard
 // library plus internal/query/querycontract and
 // internal/query/querycontract/packet only (never answerquality, reportbundle,
-// or serviceintel). Both internal/cli/support and go/coreserve delegate to
-// this package so core-api and eshu-api run one implementation.
+// or serviceintel). internal/cli/support delegates its render route here, and
+// a follow-up go/coreserve PR will mount this package so core-api and eshu-api
+// run one implementation.
 //
 // Mount registers only Route on the caller's mux and returns an error when mux
 // is nil. ServeHTTP enforces MaxBodyBytes (413 on oversize), strict single-object

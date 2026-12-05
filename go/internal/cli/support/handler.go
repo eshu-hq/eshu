@@ -96,8 +96,8 @@ func refuseMissing(w http.ResponseWriter, r *http.Request, message string) {
 type RenderRequest = packetrender.Request
 
 // renderPacket renders a client-supplied packet by delegating to
-// packet/render so core-api, eshu-local-api, and coreserve run one exact
-// implementation.
+// packet/render so core-api, eshu-local-api, and future go/coreserve callers
+// run one exact implementation.
 func (h *Handlers) renderPacket(w http.ResponseWriter, r *http.Request) {
 	packetrender.ServeHTTP(w, r)
 }

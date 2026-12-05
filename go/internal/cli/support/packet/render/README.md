@@ -7,10 +7,12 @@ leaf handler over client-supplied investigation packets.
 
 Owns `Route`, `MaxBodyBytes`, `Request`, `Mount`, and `ServeHTTP` for rendering an
 already-fetched `packet.InvestigationEvidencePacket` to JSON, Markdown, or
-HTML. `internal/cli/support` delegates its render endpoint here so `core-api`,
-`eshu-local-api`, and `go/coreserve` share one implementation without pulling
-the heavier CLI-support packages (`answerquality`, `reportbundle`,
-`serviceintel`) into consumers that only mount packet rendering.
+HTML. `internal/cli/support` delegates its render endpoint here (and a
+follow-up `go/coreserve` PR will re-export `Mount`) so `core-api`,
+`eshu-local-api`, and future `go/coreserve` callers share one implementation
+without pulling the heavier CLI-support packages (`answerquality`,
+`reportbundle`, `serviceintel`) into consumers that only mount packet
+rendering.
 
 ## Dependencies
 

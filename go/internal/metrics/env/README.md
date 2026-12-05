@@ -10,9 +10,9 @@ Owns environment-driven selection and target mapping from
 `ESHU_COLLECTOR_INSTANCES_JSON` and
 `ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID` into
 `metrics.PrometheusTimeSeriesConfig` and `metrics.TimeSeriesSource`.
-`cmd/core-api`, `cmd/eshu-local-api`, and `go/coreserve` share this package so
-every API binary resolves metrics targets with the exact same fail-closed
-rules.
+`cmd/core-api` and `cmd/eshu-local-api` share this package today (and a
+follow-up `go/coreserve` PR will re-export it) so every API binary resolves
+metrics targets with the exact same fail-closed rules.
 
 ## Dependencies
 
