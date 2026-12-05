@@ -198,24 +198,32 @@ also answered 400 and echoed the backend error text.
   `repo_ids exceeds maximum` before selector resolution, so the rejection
   costs no catalog or content read.
 - `deadIaCContentMaxBytes` (128 MiB) caps the IaC file content bytes the
-  content fallback accumulates. `loadIaCDeadFiles` stops at the file that
-  crosses the budget and returns `errDeadIaCContentBudgetExceeded` with no
-  files; the handler answers 422 with a fixed body. The content budget never
-  truncates, because a partial file set reports used artifacts as dead. The
-  peak held content is the budget plus one file, per request, with no cap on
-  concurrent requests and not counting `iacreachability.Analyze`'s own
-  allocations, so it bounds one request's content load rather than
-  preventing an out-of-memory kill. The materialized path loads no content
-  and is not affected.
+  content fallback accumulates. `loadIaCDeadFiles` reads blank-content files
+  in bounded `ContentStore.GetFileContents` batches of `deadIaCContentBatchSize`
+  (250 paths per call, yielding 410 store statements at the 10-repo x
+  10,000-file bound) and checks `ctx.Err()` between batches. It checks the
+  budget incrementally across files as each batch lands, stops without issuing
+  further batches once the budget is crossed, and returns
+  `errDeadIaCContentBudgetExceeded` with no files; the handler answers 422
+  with a fixed body. The content budget never truncates, because a partial
+  file set reports used artifacts as dead. The peak held content is the budget
+  plus one batch, per request, with no cap on concurrent requests and not
+  counting `iacreachability.AnalyzeContext`'s own allocations, so it bounds
+  one request's content load rather than preventing an out-of-memory kill. The
+  materialized path loads no content and is not affected.
+
+`handleDeadIaC` passes `r.Context()` into `iacreachability.AnalyzeContext`; a
+canceled or expired analysis routes through `writeIaCReadFailure` (499 on
+client cancel, never partial 200 findings).
 
 A request at a bound is served exactly as before. Each rejection tags the
 `SpanQueryDeadIaC` span with `eshu.query.dead_iac.rejected_bound`, and a
 request that reached the fallback records `eshu.query.dead_iac.content_bytes`.
-`dead_bounds_test.go` and `dead_bounds_span_test.go` pin each bound at and one
-past its limit.
+`dead_bounds_test.go`, `dead_bounds_batch_test.go`, and
+`dead_bounds_span_test.go` pin each bound, batch statement ceiling, and
+cancellation contract.
 
-Not yet bounded here: the fallback still reads content one file at a time,
-`iacreachability.Analyze` takes no context, no single file's size is
-bounded before it is loaded, and `deadFileLimit` (10,000 files per
-repository, before the IaC filter) silently truncates a larger repository's
-file list, so such a repository is analyzed on a partial file set.
+Not yet bounded here: no single file's size is bounded before it is loaded,
+and `deadFileLimit` (10,000 files per repository, before the IaC filter)
+silently truncates a larger repository's file list, so such a repository is
+analyzed on a partial file set (see #12052).

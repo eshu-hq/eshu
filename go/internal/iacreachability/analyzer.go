@@ -4,8 +4,9 @@
 package iacreachability
 
 import (
+	"context"
+	"fmt"
 	"path"
-	"regexp"
 	"sort"
 	"strings"
 )
@@ -73,16 +74,61 @@ type artifact struct {
 }
 
 type referenceIndex struct {
-	used      map[string][]string
-	ambiguous map[string][]string
+	used          map[string][]string
+	ambiguous     map[string][]string
+	knownByFamily map[string]map[string]struct{}
+}
+
+type fileTokenCache struct {
+	content string
+	tokens  []string
+	ready   bool
+}
+
+func (c *fileTokenCache) get() []string {
+	if !c.ready {
+		c.tokens = referenceTokens(c.content)
+		c.ready = true
+	}
+	return c.tokens
 }
 
 // Analyze classifies IaC artifacts from the provided repository files.
 func Analyze(filesByRepo map[string][]File, opts Options) []Row {
-	artifacts := discoverArtifacts(filesByRepo, opts.Families)
-	refs := buildReferenceIndex(filesByRepo)
+	rows, _ := AnalyzeContext(context.Background(), filesByRepo, opts)
+	return rows
+}
+
+// AnalyzeContext classifies IaC artifacts from the provided repository files,
+// stopping promptly with ctx.Err() if ctx is canceled or its deadline expires.
+func AnalyzeContext(ctx context.Context, filesByRepo map[string][]File, opts Options) ([]Row, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("analyze IaC reachability: %w", err)
+	}
+	artifacts, err := discoverArtifacts(ctx, filesByRepo, opts.Families)
+	if err != nil {
+		return nil, err
+	}
+	if len(artifacts) == 0 {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("analyze IaC reachability: %w", err)
+		}
+		return []Row{}, nil
+	}
+	refs, err := buildReferenceIndex(ctx, filesByRepo, opts.Families, artifacts)
+	if err != nil {
+		return nil, err
+	}
 	rows := make([]Row, 0, len(artifacts))
-	for _, artifact := range artifacts {
+	for i, artifact := range artifacts {
+		if i&63 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, fmt.Errorf("classify IaC artifacts: %w", err)
+			}
+		}
 		key := artifactKey(artifact.family, artifact.name)
 		if evidence := refs.used[key]; len(evidence) > 0 {
 			rows = append(rows, newRow(artifact, ReachabilityUsed, FindingInUse, 0.99, evidence))
@@ -96,10 +142,13 @@ func Analyze(filesByRepo map[string][]File, opts Options) []Row {
 		}
 		rows = append(rows, newRow(artifact, ReachabilityUnused, FindingCandidateDead, 0.75, artifact.evidence))
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("classify IaC artifacts: %w", err)
+	}
 	sort.Slice(rows, func(i, j int) bool {
 		return rows[i].ID < rows[j].ID
 	})
-	return rows
+	return rows, nil
 }
 
 // CleanupRows filters analyzer rows down to rows that operators may need to
@@ -148,43 +197,71 @@ func RelevantFile(relativePath string) bool {
 		strings.Contains(lower, "jenkinsfile")
 }
 
-func discoverArtifacts(filesByRepo map[string][]File, families map[string]bool) []artifact {
+func discoverArtifacts(ctx context.Context, filesByRepo map[string][]File, families map[string]bool) ([]artifact, error) {
+	wantTerraform := familyEnabled(families, "terraform")
+	wantHelm := familyEnabled(families, "helm")
+	wantAnsible := familyEnabled(families, "ansible")
+	wantKustomize := familyEnabled(families, "kustomize")
+	wantCompose := familyEnabled(families, "compose")
+	if !wantTerraform && !wantHelm && !wantAnsible && !wantKustomize && !wantCompose {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("discover IaC artifacts: %w", err)
+		}
+		return nil, nil
+	}
+
 	seen := map[string]struct{}{}
 	var artifacts []artifact
 	for repoID, files := range filesByRepo {
-		for _, file := range files {
-			if modulePath, name, ok := terraformModuleArtifact(file.RelativePath); ok && familyEnabled(families, "terraform") {
-				artifacts = appendUniqueArtifact(artifacts, seen, artifact{
-					family: "terraform", repoID: repoID, path: modulePath, name: name,
-					evidence: []string{file.RelativePath + ": module directory exists"},
-				})
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("discover IaC artifacts: %w", err)
+		}
+		for i, file := range files {
+			if i&63 == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, fmt.Errorf("discover IaC artifacts: %w", err)
+				}
 			}
-			if chartPath, name, ok := helmChartArtifact(file.RelativePath); ok && familyEnabled(families, "helm") {
-				artifacts = appendUniqueArtifact(artifacts, seen, artifact{
-					family: "helm", repoID: repoID, path: chartPath, name: name,
-					evidence: []string{file.RelativePath + ": chart metadata exists"},
-				})
+			if wantTerraform {
+				if modulePath, name, ok := terraformModuleArtifact(file.RelativePath); ok {
+					artifacts = appendUniqueArtifact(artifacts, seen, artifact{
+						family: "terraform", repoID: repoID, path: modulePath, name: name,
+						evidence: []string{file.RelativePath + ": module directory exists"},
+					})
+				}
 			}
-			if rolePath, name, ok := ansibleRoleArtifact(file.RelativePath); ok && familyEnabled(families, "ansible") {
-				artifacts = appendUniqueArtifact(artifacts, seen, artifact{
-					family: "ansible", repoID: repoID, path: rolePath, name: name,
-					evidence: []string{file.RelativePath + ": role task entrypoint exists"},
-				})
+			if wantHelm {
+				if chartPath, name, ok := helmChartArtifact(file.RelativePath); ok {
+					artifacts = appendUniqueArtifact(artifacts, seen, artifact{
+						family: "helm", repoID: repoID, path: chartPath, name: name,
+						evidence: []string{file.RelativePath + ": chart metadata exists"},
+					})
+				}
 			}
-			if kustomizePath, name, ok := kustomizeArtifact(file.RelativePath); ok && familyEnabled(families, "kustomize") {
-				artifacts = appendUniqueArtifact(artifacts, seen, artifact{
-					family: "kustomize", repoID: repoID, path: kustomizePath, name: name,
-					evidence: []string{file.RelativePath + ": kustomization entrypoint exists"},
-				})
+			if wantAnsible {
+				if rolePath, name, ok := ansibleRoleArtifact(file.RelativePath); ok {
+					artifacts = appendUniqueArtifact(artifacts, seen, artifact{
+						family: "ansible", repoID: repoID, path: rolePath, name: name,
+						evidence: []string{file.RelativePath + ": role task entrypoint exists"},
+					})
+				}
 			}
-			if familyEnabled(families, "compose") {
+			if wantKustomize {
+				if kustomizePath, name, ok := kustomizeArtifact(file.RelativePath); ok {
+					artifacts = appendUniqueArtifact(artifacts, seen, artifact{
+						family: "kustomize", repoID: repoID, path: kustomizePath, name: name,
+						evidence: []string{file.RelativePath + ": kustomization entrypoint exists"},
+					})
+				}
+			}
+			if wantCompose {
 				for _, composeArtifact := range composeServiceArtifacts(file) {
 					artifacts = appendUniqueArtifact(artifacts, seen, composeArtifact)
 				}
 			}
 		}
 	}
-	return artifacts
+	return artifacts, nil
 }
 
 func appendUniqueArtifact(artifacts []artifact, seen map[string]struct{}, artifact artifact) []artifact {
@@ -196,22 +273,80 @@ func appendUniqueArtifact(artifacts []artifact, seen map[string]struct{}, artifa
 	return append(artifacts, artifact)
 }
 
-func buildReferenceIndex(filesByRepo map[string][]File) referenceIndex {
-	index := referenceIndex{used: map[string][]string{}, ambiguous: map[string][]string{}}
-	reachedPlaybooks := collectReachedAnsiblePlaybooks(filesByRepo)
+func buildReferenceIndex(
+	ctx context.Context,
+	filesByRepo map[string][]File,
+	families map[string]bool,
+	artifacts []artifact,
+) (referenceIndex, error) {
+	knownByFamily := make(map[string]map[string]struct{}, 5)
+	for _, a := range artifacts {
+		names := knownByFamily[a.family]
+		if names == nil {
+			names = map[string]struct{}{}
+			knownByFamily[a.family] = names
+		}
+		names[strings.ToLower(strings.TrimSpace(a.name))] = struct{}{}
+	}
+	wantTerraform := len(knownByFamily["terraform"]) > 0 && familyEnabled(families, "terraform")
+	wantHelm := len(knownByFamily["helm"]) > 0 && familyEnabled(families, "helm")
+	wantAnsible := len(knownByFamily["ansible"]) > 0 && familyEnabled(families, "ansible")
+	wantKustomize := len(knownByFamily["kustomize"]) > 0 && familyEnabled(families, "kustomize")
+	wantCompose := len(knownByFamily["compose"]) > 0 && familyEnabled(families, "compose")
+
+	index := referenceIndex{
+		used:          map[string][]string{},
+		ambiguous:     map[string][]string{},
+		knownByFamily: knownByFamily,
+	}
+	var reachedPlaybooks map[string][]string
+	if wantAnsible {
+		var err error
+		reachedPlaybooks, err = collectReachedAnsiblePlaybooks(ctx, filesByRepo)
+		if err != nil {
+			return referenceIndex{}, err
+		}
+	}
+	wantAnsibleRefs := wantAnsible && len(reachedPlaybooks) > 0
+	if !wantTerraform && !wantHelm && !wantAnsibleRefs && !wantKustomize && !wantCompose {
+		if err := ctx.Err(); err != nil {
+			return referenceIndex{}, fmt.Errorf("index IaC references: %w", err)
+		}
+		return index, nil
+	}
+
 	for _, files := range filesByRepo {
-		for _, file := range files {
+		if err := ctx.Err(); err != nil {
+			return referenceIndex{}, fmt.Errorf("index IaC references: %w", err)
+		}
+		for i, file := range files {
+			if i&63 == 0 {
+				if err := ctx.Err(); err != nil {
+					return referenceIndex{}, fmt.Errorf("index IaC references: %w", err)
+				}
+			}
 			if file.Content == "" {
 				continue
 			}
-			recordTerraformReferences(index, file)
-			recordHelmReferences(index, file)
-			recordAnsibleReferences(index, file, reachedPlaybooks)
-			recordKustomizeReferences(index, file)
-			recordComposeReferences(index, file)
+			tokens := fileTokenCache{content: file.Content}
+			if wantTerraform {
+				recordTerraformReferences(index, file, &tokens)
+			}
+			if wantHelm {
+				recordHelmReferences(index, file, &tokens)
+			}
+			if wantAnsibleRefs {
+				recordAnsibleReferences(index, file, reachedPlaybooks, &tokens)
+			}
+			if wantKustomize {
+				recordKustomizeReferences(index, file, &tokens)
+			}
+			if wantCompose {
+				recordComposeReferences(index, file, &tokens)
+			}
 		}
 	}
-	return index
+	return index, nil
 }
 
 func newRow(artifact artifact, reachability Reachability, finding Finding, confidence float64, evidence []string) Row {
@@ -241,199 +376,17 @@ func artifactKey(family, name string) string {
 	return family + ":" + strings.ToLower(strings.TrimSpace(name))
 }
 
-func addReference(index map[string][]string, family, name string, evidence ...string) {
+func (r referenceIndex) addReference(dst map[string][]string, family, name string, evidence ...string) {
 	name = strings.Trim(strings.TrimSpace(name), `"'`)
 	if name == "" {
 		return
 	}
-	key := artifactKey(family, path.Base(name))
-	index[key] = append(index[key], evidence...)
-}
-
-func terraformModuleArtifact(relativePath string) (string, string, bool) {
-	parts := strings.Split(path.Clean(relativePath), "/")
-	for i := 0; i < len(parts)-1; i++ {
-		if parts[i] == "modules" && parts[i+1] != "" {
-			return strings.Join(parts[:i+2], "/"), parts[i+1], true
+	norm := strings.ToLower(strings.TrimSpace(path.Base(name)))
+	if r.knownByFamily != nil {
+		if _, ok := r.knownByFamily[family][norm]; !ok {
+			return
 		}
 	}
-	return "", "", false
-}
-
-func helmChartArtifact(relativePath string) (string, string, bool) {
-	clean := path.Clean(relativePath)
-	parts := strings.Split(clean, "/")
-	for i := 0; i < len(parts)-2; i++ {
-		if parts[i] == "charts" && parts[i+1] != "" && parts[i+2] == "Chart.yaml" {
-			return strings.Join(parts[:i+2], "/"), parts[i+1], true
-		}
-	}
-	return "", "", false
-}
-
-func ansibleRoleArtifact(relativePath string) (string, string, bool) {
-	clean := path.Clean(relativePath)
-	parts := strings.Split(clean, "/")
-	for i := 0; i < len(parts)-3; i++ {
-		if parts[i] == "roles" && parts[i+1] != "" && parts[i+2] == "tasks" {
-			return strings.Join(parts[:i+2], "/"), parts[i+1], true
-		}
-	}
-	return "", "", false
-}
-
-func kustomizeArtifact(relativePath string) (string, string, bool) {
-	clean := path.Clean(relativePath)
-	fileName := strings.ToLower(path.Base(clean))
-	if fileName != "kustomization.yaml" && fileName != "kustomization.yml" {
-		return "", "", false
-	}
-	dir := path.Dir(clean)
-	if dir == "." || dir == "/" {
-		return "", "", false
-	}
-	return dir, path.Base(dir), true
-}
-
-var (
-	terraformSourcePattern = regexp.MustCompile(`(?m)\bsource\s*=\s*["']([^"']+)["']`)
-	ansiblePlaybookPattern = regexp.MustCompile(`ansible-playbook\s+([^\s'"]+)`)
-)
-
-func recordTerraformReferences(index referenceIndex, file File) {
-	for _, match := range terraformSourcePattern.FindAllStringSubmatch(file.Content, -1) {
-		source := match[1]
-		evidence := file.RelativePath + ": terraform source " + source
-		if strings.Contains(source, "${") || strings.Contains(source, "{{") {
-			for _, token := range referenceTokens(file.Content) {
-				addReference(index.ambiguous, "terraform", token, evidence)
-			}
-			continue
-		}
-		if strings.Contains(source, "/modules/") {
-			addReference(index.used, "terraform", source, evidence)
-		}
-	}
-}
-
-func recordHelmReferences(index referenceIndex, file File) {
-	for _, token := range strings.Fields(file.Content) {
-		cleaned := strings.Trim(token, `"'`)
-		if !strings.Contains(cleaned, "charts/") {
-			continue
-		}
-		evidence := file.RelativePath + ": helm chart reference " + cleaned
-		if strings.Contains(cleaned, "{{") || strings.Contains(cleaned, "${") {
-			for _, quoted := range referenceTokens(file.Content) {
-				addReference(index.ambiguous, "helm", quoted, evidence)
-			}
-			continue
-		}
-		_, after, _ := strings.Cut(cleaned, "charts/")
-		addReference(index.used, "helm", after, evidence)
-	}
-}
-
-func collectReachedAnsiblePlaybooks(filesByRepo map[string][]File) map[string][]string {
-	reached := map[string][]string{}
-	for _, files := range filesByRepo {
-		for _, file := range files {
-			for _, match := range ansiblePlaybookPattern.FindAllStringSubmatch(file.Content, -1) {
-				playbook := normalizeAnsiblePlaybookPath(match[1])
-				reached[playbook] = append(reached[playbook], file.RelativePath+": ansible-playbook "+match[1])
-			}
-		}
-	}
-	return reached
-}
-
-func recordAnsibleReferences(index referenceIndex, file File, reachedPlaybooks map[string][]string) {
-	playbook := normalizeAnsiblePlaybookPath(file.RelativePath)
-	controllerEvidence := reachedPlaybooks[playbook]
-	if len(controllerEvidence) == 0 {
-		return
-	}
-	if strings.Contains(file.Content, "{{") {
-		for _, token := range referenceTokens(file.Content) {
-			addReference(index.ambiguous, "ansible", token, append(controllerEvidence, file.RelativePath+": dynamic role reference")...)
-		}
-		return
-	}
-	for _, line := range strings.Split(file.Content, "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "- ") {
-			addReference(index.used, "ansible", strings.TrimSpace(strings.TrimPrefix(line, "- ")), append(controllerEvidence, file.RelativePath+": role reference")...)
-		}
-	}
-}
-
-func recordKustomizeReferences(index referenceIndex, file File) {
-	for _, line := range strings.Split(file.Content, "\n") {
-		line = strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(line, "path:"):
-			recordKustomizePathReference(index, file, strings.TrimSpace(strings.TrimPrefix(line, "path:")))
-		case isKustomizationFile(file.RelativePath) && strings.HasPrefix(line, "- "):
-			recordKustomizePathReference(index, file, strings.TrimSpace(strings.TrimPrefix(line, "- ")))
-		}
-	}
-}
-
-func recordKustomizePathReference(index referenceIndex, file File, raw string) {
-	cleaned := strings.Trim(strings.TrimSpace(raw), `"'`)
-	if cleaned == "" {
-		return
-	}
-	if !looksKustomizeReference(cleaned) && !strings.Contains(cleaned, "{{") && !strings.Contains(cleaned, "${") {
-		return
-	}
-	evidence := file.RelativePath + ": kustomize path reference " + cleaned
-	if strings.Contains(cleaned, "{{") || strings.Contains(cleaned, "${") {
-		for _, token := range referenceTokens(file.Content) {
-			addReference(index.ambiguous, "kustomize", token, evidence)
-		}
-		return
-	}
-	addReference(index.used, "kustomize", cleaned, evidence)
-}
-
-func isKustomizationFile(relativePath string) bool {
-	base := strings.ToLower(path.Base(relativePath))
-	return base == "kustomization.yaml" || base == "kustomization.yml"
-}
-
-func looksKustomizeReference(value string) bool {
-	clean := path.Clean(value)
-	return strings.Contains(clean, "/base/") ||
-		strings.Contains(clean, "/bases/") ||
-		strings.Contains(clean, "/overlays/") ||
-		strings.HasPrefix(clean, "base/") ||
-		strings.HasPrefix(clean, "bases/") ||
-		strings.HasPrefix(clean, "overlays/")
-}
-
-func normalizeAnsiblePlaybookPath(raw string) string {
-	clean := path.Clean(strings.Trim(raw, `"'`))
-	if idx := strings.Index(clean, "playbooks/"); idx >= 0 {
-		return clean[idx:]
-	}
-	return clean
-}
-
-func referenceTokens(content string) []string {
-	matches := regexp.MustCompile(`[A-Za-z0-9_.-]+`).FindAllString(content, -1)
-	tokens := make([]string, 0, len(matches))
-	seen := map[string]struct{}{}
-	for _, match := range matches {
-		token := strings.TrimSpace(match)
-		if token == "" {
-			continue
-		}
-		if _, ok := seen[token]; ok {
-			continue
-		}
-		seen[token] = struct{}{}
-		tokens = append(tokens, token)
-	}
-	return tokens
+	key := family + ":" + norm
+	dst[key] = append(dst[key], evidence...)
 }

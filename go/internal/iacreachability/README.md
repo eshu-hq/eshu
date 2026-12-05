@@ -14,14 +14,16 @@ does not read repositories, render templates, or write graph nodes.
 
 ```mermaid
 flowchart LR
-  A["Collector-indexed\nfile content"] --> B["Analyze\n(analyzer.go)"]
+  A["Collector-indexed\nfile content"] --> B["AnalyzeContext / Analyze\n(analyzer.go, references.go, compose.go)"]
   B --> C["[]Row\nReachability + Finding"]
   C --> D["CleanupRows\noperator filter"]
-  D --> E["Cleanup-truth handler\ninternal/query"]
+  D --> E["Cleanup-truth handler\ninternal/query/iac"]
 ```
 
-`Analyze` is called from the cleanup-truth HTTP handler in `internal/query`
-after the query layer pre-filters candidate files with `RelevantFile`.
+`AnalyzeContext` is called from the cleanup-truth HTTP handler in
+`internal/query/iac` and from `MaterializeIaCReachability` in
+`internal/storage/postgres` after the caller pre-filters candidate files with
+`RelevantFile`. `Analyze` delegates to `AnalyzeContext(context.Background(), ...)`.
 
 ## Internal flow
 
@@ -40,9 +42,11 @@ flowchart TB
 
 ## Lifecycle / workflow
 
-`Analyze` receives `filesByRepo` — a `map[string][]File` keyed by repository
-ID — and an `Options` that carries a `Families` filter and `IncludeAmbiguous`
-flag.
+`AnalyzeContext` receives a `context.Context`, `filesByRepo` — a
+`map[string][]File` keyed by repository ID — and an `Options` that carries a
+`Families` filter and `IncludeAmbiguous` flag. It polls `ctx.Err()` across
+artifact discovery, reference indexing, and row classification and returns
+`nil, ctx.Err()` promptly if the context is canceled or expires.
 
 Artifact discovery (`discoverArtifacts`) walks every file path looking for
 structural signals: a `modules/<name>/` directory segment means a Terraform
@@ -70,25 +74,28 @@ rows and optionally `ReachabilityAmbiguous` rows, sorted by `ID`.
 
 ## Exported surface
 
-- `Analyze(filesByRepo, opts)` — main entry: discover artifacts and classify
-  each by reachability (`analyzer.go:78`)
+- `AnalyzeContext(ctx, filesByRepo, opts)` — context-aware entry: discover
+  artifacts and classify each by reachability, returning `ctx.Err()` on
+  cancellation (`analyzer.go`)
+- `Analyze(filesByRepo, opts)` — convenience wrapper delegating to
+  `AnalyzeContext(context.Background(), filesByRepo, opts)` (`analyzer.go`)
 - `CleanupRows(rows, includeAmbiguous)` — filter to unused and optionally
-  ambiguous rows for operator review (`analyzer.go:104`)
+  ambiguous rows for operator review (`analyzer.go`)
 - `FamilyFilter(families)` — normalize a family list into the
-  `Options.Families` map (`analyzer.go:123`)
+  `Options.Families` map (`analyzer.go`)
 - `RelevantFile(relativePath)` — cheap pre-filter: returns true for `.tf`,
-  `.hcl`, `.yaml`, `.yml`, and Jenkinsfile paths (`analyzer.go:139`)
+  `.hcl`, `.yaml`, `.yml`, and Jenkinsfile paths (`analyzer.go`)
 - `Reachability` — string enum: `ReachabilityUsed`, `ReachabilityUnused`,
-  `ReachabilityAmbiguous` (`analyzer.go:12`)
+  `ReachabilityAmbiguous` (`analyzer.go`)
 - `Finding` — string enum: `FindingInUse`, `FindingCandidateDead`,
-  `FindingAmbiguousDynamic` (`analyzer.go:25`)
+  `FindingAmbiguousDynamic` (`analyzer.go`)
 - `File` — bounded content input: `RepoID`, `RelativePath`, `Content`
-  (`analyzer.go:38`)
+  (`analyzer.go`)
 - `Options` — analyzer scope control: `Families` filter map and
-  `IncludeAmbiguous` flag (`analyzer.go:45`)
+  `IncludeAmbiguous` flag (`analyzer.go`)
 - `Row` — one IaC artifact classification result: `ID`, `Family`, `RepoID`,
   `ArtifactPath`, `ArtifactName`, `Reachability`, `Finding`, `Confidence`,
-  `Evidence`, `Limitations` (`analyzer.go:51`)
+  `Evidence`, `Limitations` (`analyzer.go`)
 
 ## Dependencies
 

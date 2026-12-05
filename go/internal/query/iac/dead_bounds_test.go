@@ -20,14 +20,15 @@ import (
 )
 
 // deadBoundsContent serves the dead-IaC content fallback the way production
-// does: ListRepoFiles returns paths with empty Content, and GetFileContent
-// loads each relevant file's bytes one at a time.
+// does: ListRepoFiles returns paths with empty Content, and GetFileContents
+// loads relevant files' bytes in bounded batches.
 type deadBoundsContent struct {
 	content.FakePortContentStore
-	files      map[string]map[string]string
-	listCalls  *int
-	getCalls   *int
-	matchCalls *int
+	files            map[string]map[string]string
+	listCalls        *int
+	getCalls         *int
+	getContentsCalls *int
+	matchCalls       *int
 }
 
 // MatchRepositories is the catalog read behind selector resolution. It maps the
@@ -68,6 +69,26 @@ func (s deadBoundsContent) GetFileContent(_ context.Context, repoID, relativePat
 		return nil, nil
 	}
 	return &querycontract.FileContent{RepoID: repoID, RelativePath: relativePath, Content: body}, nil
+}
+
+func (s deadBoundsContent) GetFileContents(_ context.Context, repoID string, relativePaths []string) ([]querycontract.FileContent, error) {
+	if s.getContentsCalls != nil {
+		*s.getContentsCalls++
+	}
+	seen := make(map[string]struct{}, len(relativePaths))
+	out := make([]querycontract.FileContent, 0, len(relativePaths))
+	for _, relativePath := range relativePaths {
+		if _, ok := seen[relativePath]; ok {
+			continue
+		}
+		seen[relativePath] = struct{}{}
+		body, ok := s.files[repoID][relativePath]
+		if !ok {
+			continue
+		}
+		out = append(out, querycontract.FileContent{RepoID: repoID, RelativePath: relativePath, Content: body})
+	}
+	return out, nil
 }
 
 const deadBoundsTerraform = "module \"cache\" {\n  source = \"./modules/cache\"\n}\n"
@@ -308,19 +329,34 @@ func TestLoadIaCDeadFilesContentBudget(t *testing.T) {
 
 	t.Run("over budget", func(t *testing.T) {
 		t.Parallel()
-		var getCalls int
-		store := deadBoundsContent{getCalls: &getCalls, files: map[string]map[string]string{
-			"repository:r_a": {"a.tf": big[:half], "b.tf": big[:deadIaCContentMaxBytes-half+1], "c.tf": "x"},
-		}}
-		filesByRepo, _, err := loadIaCDeadFiles(context.Background(), store, []string{"repository:r_a"})
+		var getCalls, getContentsCalls int
+		repoFiles := map[string]string{
+			"a_000.tf": big[:half],
+			"a_001.tf": big[:deadIaCContentMaxBytes-half+1],
+		}
+		for i := 0; i < deadIaCContentBatchSize+5; i++ {
+			repoFiles[fmt.Sprintf("z_%04d.tf", i)] = "x"
+		}
+		store := deadBoundsContent{
+			getCalls:         &getCalls,
+			getContentsCalls: &getContentsCalls,
+			files:            map[string]map[string]string{"repository:r_a": repoFiles},
+		}
+		filesByRepo, loaded, err := loadIaCDeadFiles(context.Background(), store, []string{"repository:r_a"})
 		if !errors.Is(err, errDeadIaCContentBudgetExceeded) {
 			t.Fatalf("loadIaCDeadFiles() error = %v, want errDeadIaCContentBudgetExceeded", err)
 		}
 		if filesByRepo != nil {
 			t.Fatalf("filesByRepo = %d repos, want nil on an over-budget load", len(filesByRepo))
 		}
-		if getCalls != 2 {
-			t.Fatalf("GetFileContent calls = %d, want 2: the load stops at the file that crosses the budget", getCalls)
+		if loaded != deadIaCContentMaxBytes+1 {
+			t.Fatalf("loaded bytes = %d, want %d: stops at the file that crosses the budget", loaded, deadIaCContentMaxBytes+1)
+		}
+		if getCalls != 0 {
+			t.Fatalf("GetFileContent calls = %d, want 0 (must use batched GetFileContents)", getCalls)
+		}
+		if getContentsCalls != 1 {
+			t.Fatalf("GetFileContents calls = %d, want 1: stops at the batch that crosses the budget", getContentsCalls)
 		}
 	})
 }
