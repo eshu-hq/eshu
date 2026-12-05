@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"math"
 	"net/http"
 	"strings"
 
@@ -135,7 +136,7 @@ func decodePHPConfigCursor(encoded, name, repoID string) (*querycontract.PHPConf
 		return nil, &phpConfigInputError{"invalid cursor"}
 	}
 	var cursor querycontract.PHPConfigCursor
-	if err := json.Unmarshal(raw, &cursor); err != nil || cursor.RepoID == "" || cursor.RelativePath == "" || cursor.EntityID == "" || cursor.StartLine < 0 {
+	if err := json.Unmarshal(raw, &cursor); err != nil || cursor.RepoID == "" || cursor.RelativePath == "" || cursor.EntityID == "" || cursor.StartLine < 0 || cursor.StartLine > math.MaxInt32 {
 		return nil, &phpConfigInputError{"invalid cursor"}
 	}
 	if cursor.Name != name || cursor.FilterRepoID != repoID {

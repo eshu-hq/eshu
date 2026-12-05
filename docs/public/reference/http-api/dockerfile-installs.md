@@ -19,8 +19,9 @@ by its source file; generation retraction removes stale graph nodes.
 `limit` defaults to 10 and caps at 50 **matching declarations**. Results sort
 by repository ID, path, line, and entity ID. When `truncated` is true, send
 `next_cursor` unchanged as `cursor` to continue. The cursor has all four sort
-fields plus a basis binding the package and repository scope; omitted fields or
-a cursor from a different query are rejected. A repeated install on the same line has
+fields plus a basis binding the package and repository scope; omitted fields, an
+out-of-range `start_line` (below 1 or above 2147483647), or a cursor from a
+different query are rejected with HTTP 400. A repeated install on the same line has
 its own entity ID and result row. Replacing or removing a Dockerfile retracts
 its former entity rows on the next content projection.
 

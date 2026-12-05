@@ -5,8 +5,9 @@
 `repo_id`, `limit` (default 50, maximum 200), and opaque `cursor`. It returns
 `results`, `count`, `limit`, `truncated`, and `next_cursor` when another page
 exists. Repeat the same filter with `cursor=next_cursor` to enumerate the full
-ordered match set across repositories. The cursor is bound to the directive or
-mode and repository filter; repository grants are applied before each page.
+ordered match set across repositories. The cursor is bound to the directive or mode and repository filter; cursors with
+an out-of-range `start_line` (below 0 or above 2147483647) are rejected with
+HTTP 400, and repository grants are applied before each page.
 Concurrent reindexing can change the result set between pages.
 Credential-shaped directive names are rejected before the content index is read.
 
