@@ -9,9 +9,14 @@ import (
 
 // repositoryFreshnessExcludedScopeKindsSQL lists every declared
 // ingestion_scopes.scope_kind in go/internal/scope except KindRepository.
-// Only git-parser-core emits fact_kind = 'repository' (pinned by
-// TestRepositoryFreshnessExcludedScopeKindsNeverEmitRepositoryFacts and
-// TestRepositoryFreshnessExcludedScopeKindsCoverEveryDeclaredScopeKind).
+// Only git-parser-core declares fact_kind = 'repository' in go/internal/facts
+// (pinned by TestRepositoryFreshnessRepositoryFactsRestrictedToGitProducer and
+// TestRepositoryFreshnessExcludedScopeKindsCoverEveryDeclaredScopeKind);
+// production git collectors emit repository facts under KindRepository and
+// KindRepositoryRef with scope.GitRepositoryScopePrefix, so Arm 1 handles
+// prefixed git scopes while Arm 2's NOT LIKE already excludes prefixed
+// KindRepositoryRef scopes and this denylist excludes unprefixed
+// KindRepositoryRef plus all non-git collector scope kinds.
 //
 // Replacing the previous CASE WHEN ... IS DISTINCT FROM ... THEN ... ELSE FALSE
 // END expression with a plain AND over (scope_kind NOT IN (...) OR scope_kind

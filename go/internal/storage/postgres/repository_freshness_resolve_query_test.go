@@ -78,16 +78,29 @@ func TestRepositoryFreshnessResolveQueryHasNoCaseCandidateArm(t *testing.T) {
 	// Verify the derived pre-#12137 query shares exact byte-for-byte prefix and
 	// suffix with production outside Arm 2's WHERE predicate.
 	derived := derivePrevious12137RepositoryFreshnessResolveQuery(t)
-	if !strings.Contains(derived, previous12137CandidateArmPredicate) {
+	derivedPrefix, derivedSuffix, found := strings.Cut(derived, previous12137CandidateArmPredicate)
+	if !found {
 		t.Fatalf("derived pre-#12137 query missing previous CASE predicate")
 	}
-	const closeCTEMarker = "\n),\nlatest_generations AS ("
-	_, prodTail, found := strings.Cut(repositoryFreshnessResolveQuery, closeCTEMarker)
-	if !found {
-		t.Fatalf("repositoryFreshnessResolveQuery missing %q", closeCTEMarker)
+	if !strings.HasPrefix(repositoryFreshnessResolveQuery, derivedPrefix) {
+		t.Fatalf("derived pre-#12137 query prefix diverged from production")
 	}
-	if !strings.HasSuffix(derived, closeCTEMarker+prodTail) {
+	if !strings.HasSuffix(repositoryFreshnessResolveQuery, derivedSuffix) {
 		t.Fatalf("derived pre-#12137 query suffix diverged from production")
+	}
+	if !strings.Contains(derivedPrefix, "\n    UNION\n") || !strings.HasSuffix(derivedPrefix, "FROM ingestion_scopes AS scope\n") {
+		t.Fatalf("derived pre-#12137 query prefix did not splice at Arm 2 WHERE boundary:\n%s", derivedPrefix)
+	}
+	const closeCTEMarker = "\n),\nlatest_generations AS ("
+	if !strings.HasPrefix(derivedSuffix, closeCTEMarker) {
+		t.Fatalf("derived pre-#12137 query suffix did not start at %q", closeCTEMarker)
+	}
+	prodArm2Where := repositoryFreshnessResolveQuery[len(derivedPrefix) : len(repositoryFreshnessResolveQuery)-len(derivedSuffix)]
+	if !strings.HasPrefix(prodArm2Where, "    WHERE ") {
+		t.Fatalf("production Arm 2 slice between derived prefix/suffix is not a WHERE clause: %q", prodArm2Where)
+	}
+	if derivedPrefix+prodArm2Where+derivedSuffix != repositoryFreshnessResolveQuery {
+		t.Fatalf("derived prefix/suffix failed round-trip identity against production SQL")
 	}
 }
 
@@ -179,11 +192,13 @@ func TestRepositoryFreshnessExcludedScopeKindsCoverEveryDeclaredScopeKind(t *tes
 	}
 }
 
-// TestRepositoryFreshnessExcludedScopeKindsNeverEmitRepositoryFacts pins that
-// only git-parser-core declares fact_kind = "repository" in go/internal/facts,
-// justifying the Arm 2 non-repository ScopeKind denylist in
-// repositoryFreshnessResolveQuery (#12137).
-func TestRepositoryFreshnessExcludedScopeKindsNeverEmitRepositoryFacts(t *testing.T) {
+// TestRepositoryFreshnessRepositoryFactsRestrictedToGitProducer pins that
+// only git-parser-core declares fact_kind = "repository" in go/internal/facts.
+// Production git collectors emit repository facts under KindRepository and
+// KindRepositoryRef with scope.GitRepositoryScopePrefix (already handled by
+// Arm 1 and excluded from Arm 2 by NOT LIKE), so non-git collector scope kinds
+// never emit repository facts (#12137).
+func TestRepositoryFreshnessRepositoryFactsRestrictedToGitProducer(t *testing.T) {
 	t.Parallel()
 
 	allowedProducers := map[string]bool{

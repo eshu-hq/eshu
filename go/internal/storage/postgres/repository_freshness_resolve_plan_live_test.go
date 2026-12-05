@@ -100,7 +100,12 @@ func parse12137PlanMetrics(t *testing.T, plan string) (totalCost float64, arm2Es
 	if err != nil {
 		t.Fatalf("parse Arm 2 actual rows %q: %v", arm2Match[2], err)
 	}
-	hasJIT = strings.Contains(plan, "\n JIT:") || strings.HasPrefix(plan, " JIT:")
+	for _, line := range lines {
+		if strings.TrimSpace(line) == "JIT:" {
+			hasJIT = true
+			break
+		}
+	}
 	return totalCost, arm2EstRows, arm2ActualRows, hasJIT
 }
 
@@ -351,7 +356,8 @@ FROM generate_series(1, 17899) g, generate_series(1, 2) k`, now)
 	}
 	defer func() { _ = conn.Close() }()
 
-	// Confirm PostgreSQL server defaults (jit = on, jit_above_cost = 100000).
+	// Confirm PostgreSQL server has JIT enabled (jit = on, jit_above_cost <= 100000)
+	// so the no-JIT assertions below cannot pass vacuously.
 	var jitSetting string
 	var jitAboveCost float64
 	if err := conn.QueryRowContext(ctx, `SHOW jit`).Scan(&jitSetting); err != nil {
@@ -361,6 +367,12 @@ FROM generate_series(1, 17899) g, generate_series(1, 2) k`, now)
 		t.Fatalf("SHOW jit_above_cost: %v", err)
 	}
 	t.Logf("PG18 server JIT defaults: jit=%s jit_above_cost=%.0f", jitSetting, jitAboveCost)
+	if jitSetting != "on" {
+		t.Fatalf("expected PostgreSQL jit=on for #12137 no-JIT proof, got %q", jitSetting)
+	}
+	if jitAboveCost <= 0 || jitAboveCost > 100000 {
+		t.Fatalf("expected PostgreSQL jit_above_cost in (0, 100000], got %.0f", jitAboveCost)
+	}
 
 	t.Run("mixed_store_planner_estimate_and_no_jit", func(t *testing.T) {
 		for _, repoID := range []string{"repo-0001", "legacy-repo-65", "repo-missing"} {
@@ -369,15 +381,15 @@ FROM generate_series(1, 17899) g, generate_series(1, 2) k`, now)
 
 		for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
 			beforePlan := explain12137Prepared(t, ctx, conn, "stmt_12137_before", previousQuery, mode, "'repo-0001'::text")
-			beforeCost, beforeEst, beforeActual, _ := parse12137PlanMetrics(t, beforePlan)
+			beforeCost, beforeEst, beforeActual, beforeJIT := parse12137PlanMetrics(t, beforePlan)
 			if beforeEst < 9000 {
 				t.Fatalf("expected pre-#12137 CASE predicate (%s) to overestimate Arm 2 >= 9000 rows, got %d\n%s", mode, beforeEst, beforePlan)
 			}
 
 			afterPlan := explain12137Prepared(t, ctx, conn, "stmt_12137_after", repositoryFreshnessResolveQuery, mode, "'repo-0001'::text")
 			afterCost, afterEst, afterActual, afterJIT := parse12137PlanMetrics(t, afterPlan)
-			t.Logf("mixed (%s): BEFORE est=%d actual=%.0f cost=%.2f | AFTER est=%d actual=%.0f cost=%.2f jit=%v",
-				mode, beforeEst, beforeActual, beforeCost, afterEst, afterActual, afterCost, afterJIT)
+			t.Logf("mixed (%s): BEFORE est=%d actual=%.0f cost=%.2f jit=%v | AFTER est=%d actual=%.0f cost=%.2f jit=%v",
+				mode, beforeEst, beforeActual, beforeCost, beforeJIT, afterEst, afterActual, afterCost, afterJIT)
 
 			if afterJIT {
 				t.Fatalf("mixed (%s): rewritten query triggered JIT:\n%s", mode, afterPlan)
@@ -390,6 +402,31 @@ FROM generate_series(1, 17899) g, generate_series(1, 2) k`, now)
 			}
 			if afterCost >= jitAboveCost {
 				t.Fatalf("mixed (%s): total cost %.2f reached jit_above_cost %.0f\n%s", mode, afterCost, jitAboveCost, afterPlan)
+			}
+			if beforeCost <= afterCost {
+				t.Fatalf("mixed (%s): expected pre-#12137 cost %.2f > rewritten cost %.2f", mode, beforeCost, afterCost)
+			}
+			// Prove live JIT compilation actually fires on this Postgres build when
+			// cost crosses jit_above_cost: set a threshold midway between afterCost
+			// and beforeCost and confirm BEFORE triggers JIT while AFTER stays JIT-free.
+			contrastCutoff := (beforeCost + afterCost) / 2
+			if _, err := conn.ExecContext(ctx, fmt.Sprintf("SET jit_above_cost = %.2f", contrastCutoff)); err != nil {
+				t.Fatalf("SET jit_above_cost=%.2f: %v", contrastCutoff, err)
+			}
+			beforeContrastPlan := explain12137Prepared(t, ctx, conn, "stmt_12137_before_jit", previousQuery, mode, "'repo-0001'::text")
+			afterContrastPlan := explain12137Prepared(t, ctx, conn, "stmt_12137_after_jit", repositoryFreshnessResolveQuery, mode, "'repo-0001'::text")
+			if _, err := conn.ExecContext(ctx, "RESET jit_above_cost"); err != nil {
+				t.Fatalf("RESET jit_above_cost: %v", err)
+			}
+			_, _, _, beforeContrastJIT := parse12137PlanMetrics(t, beforeContrastPlan)
+			_, _, _, afterContrastJIT := parse12137PlanMetrics(t, afterContrastPlan)
+			t.Logf("mixed (%s) JIT contrast @ jit_above_cost=%.2f: beforeJIT=%v afterJIT=%v",
+				mode, contrastCutoff, beforeContrastJIT, afterContrastJIT)
+			if !beforeContrastJIT {
+				t.Fatalf("mixed (%s): pre-#12137 query did not trigger JIT at jit_above_cost=%.2f (server lacks live JIT?):\n%s", mode, contrastCutoff, beforeContrastPlan)
+			}
+			if afterContrastJIT {
+				t.Fatalf("mixed (%s): rewritten query triggered JIT at jit_above_cost=%.2f:\n%s", mode, contrastCutoff, afterContrastPlan)
 			}
 			if err := check11986LateralIndexPlan(afterPlan); err != nil {
 				t.Fatalf("mixed (%s): LATERAL index guard failed: %v\n%s", mode, err, afterPlan)
