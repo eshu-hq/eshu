@@ -7,8 +7,9 @@
 # as symlinks, and the gates read that installed tree. A CI job that runs a
 # gate over that material must install the kit first.
 #
-# The kit carries no release tags yet, so the checkout is pinned to a full
-# commit SHA: an enforcement gate must execute one immutable kit revision,
+# The checkout is pinned to a full commit SHA rather than a release tag,
+# because hook fixes land on the kit's main between releases and a tag can
+# be moved: an enforcement gate must execute one immutable kit revision,
 # and a floating HEAD could change under the gate. The archive's top-level
 # directory name is discovered rather than computed, because GitHub names it
 # from the ref (a SHA keeps the full hash, a tag drops the leading "v"), so
@@ -24,7 +25,7 @@ target="${1:-$repo_root}"
 # The pinned kit revision. Update it together with .agent-kit-version: the
 # VERSION check below fails the job when the two disagree, so a forgotten
 # bump is loud rather than silent.
-readonly ESHU_AGENT_KIT_REF="${ESHU_AGENT_KIT_REF:-703e85f44ecfc563956dee0add3676131e037dd0}"
+readonly ESHU_AGENT_KIT_REF="${ESHU_AGENT_KIT_REF:-068a9e38099bef47a93ba40180c83d9f6dcb51c9}"
 
 # The kit is extracted somewhere DURABLE. The installer links the shared
 # material into the repo as symlinks, and a symlink into a deleted temp
