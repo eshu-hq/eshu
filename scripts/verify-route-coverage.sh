@@ -57,6 +57,14 @@ if [ -z "$base" ]; then
     base=""
   fi
 fi
+# One decision for the whole run: a base that does not resolve (a typo in
+# ESHU_ROUTE_COVERAGE_BASE, a shallow clone) means "no base", so every route is
+# checked. route_lines must never diff against it and read the failure as an
+# empty diff (#12129 review).
+if [ -n "$base" ] && ! git -C "$repo_root" rev-parse --verify "$base^{commit}" >/dev/null 2>&1; then
+  printf 'verify-route-coverage: base %s does not resolve, checking all routes\n' "$base"
+  base=""
+fi
 
 failures=0
 total=0
@@ -132,7 +140,7 @@ print_failure() {
 # under testdata/ would be scanned as a route and reported UNCOVERED — loud
 # rather than false-green, but wrong either way.
 get_changed_files() {
-  if [ -n "$base" ] && git -C "$repo_root" rev-parse --verify "$base" >/dev/null 2>&1; then
+  if [ -n "$base" ]; then
     (git -C "$repo_root" diff --name-only --diff-filter=AMR -z "$base" HEAD -- \
        "$query_dir" "$api_dir" 2>/dev/null
      git -C "$repo_root" diff --name-only --diff-filter=AMR -z HEAD -- \

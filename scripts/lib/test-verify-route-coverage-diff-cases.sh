@@ -144,3 +144,37 @@ GO
   fi
   unset ESHU_ROUTE_COVERAGE_BASE
 }
+
+# A base override that does not resolve means "no base": every route is checked,
+# as get_changed_files already decides. It must never read as an empty diff and
+# pass with 0 routes checked (#12129 review).
+test_red_unresolvable_base_checks_every_route() {
+  local dir
+  dir="$(setup_repo "unresolvable-base")"
+  cat > "${dir}/go/internal/query/orphan_handler.go" << 'GO'
+package query
+
+import "net/http"
+
+type OrphanHandler struct{}
+
+func (h *OrphanHandler) Mount(mux *http.ServeMux) {
+  mux.HandleFunc("GET /api/v0/orphan/thing", h.getOrphanThing)
+}
+
+func (h *OrphanHandler) getOrphanThing(w http.ResponseWriter, r *http.Request) {}
+GO
+  git -C "$dir" add -A
+  git -C "$dir" -c user.email=eshu-test@invalid -c user.name='eshu test' \
+    commit -qm 'untested route'
+  export ESHU_ROUTE_COVERAGE_REPO_ROOT="$dir"
+  export ESHU_ROUTE_COVERAGE_BASE="no-such-ref-12129"
+  if "${dir}/scripts/verify-route-coverage.sh" >/tmp/eshu-route-coverage.out 2>/tmp/eshu-route-coverage.err; then
+    record_fail "red: an unresolvable base override passed (it must check every route)"
+  elif rg --fixed-strings --quiet 'getOrphanThing' /tmp/eshu-route-coverage.out; then
+    record_pass "red: an unresolvable base override checks every route and flags the untested one"
+  else
+    record_fail "red: an unresolvable base override failed without naming the untested route"
+  fi
+  unset ESHU_ROUTE_COVERAGE_BASE
+}

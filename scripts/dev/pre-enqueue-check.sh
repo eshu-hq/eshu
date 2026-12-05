@@ -242,6 +242,7 @@ pr_files="$(jq -r '.files[]?.path' <<<"${pr_json}" | sort -u)"
 # --- arm 2: merge-main -------------------------------------------------------
 head_ok=1
 mb=""
+base=""
 ensure_commit "${want}" || head_ok=0
 if ! "${GIT}" fetch --quiet --no-tags "${REMOTE}" main >/dev/null 2>&1; then
 	fail merge-main "git fetch ${REMOTE} main failed"
