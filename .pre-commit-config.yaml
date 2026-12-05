@@ -367,6 +367,17 @@ repos:
         require_serial: true
         stages: [pre-commit]
 
+      # Keep the static pre-push proof gate self-tested at commit time when its
+      # scripts or hook wiring change.
+      - id: proof-gate-verifier-tests
+        name: pre-push proof gate verifier tests
+        entry: scripts/test-prepush-proof-gate.sh
+        language: script
+        files: '^(\.pre-commit-config\.yaml|scripts/dev/prepush-proof-gate\.(py|sh)|scripts/test-prepush-proof-gate\.sh)$'
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]
+
       # Frontend changed-file Prettier gate (frontend.yml "Prettier format check"):
       # diffs the branch against origin/main and checks only changed JS/TS files,
       # so local pushes report the same format drift surfaced in CI without
@@ -412,4 +423,17 @@ repos:
         always_run: true
         pass_filenames: false
         require_serial: true
+        stages: [pre-push]
+
+      # Sub-second static pre-push proof gate: mirrors reviewd proofreq and
+      # checks live-postgres enrollment, removed SQL CTE references, and
+      # focused-test presence using git diff + static inspection only.
+      - id: proof-gate
+        name: pre-push static proof gate
+        entry: scripts/dev/prepush-proof-gate.sh
+        language: script
+        always_run: true
+        pass_filenames: false
+        require_serial: true
+        verbose: true
         stages: [pre-push]
