@@ -152,10 +152,17 @@ func f() {
 // read_table:admin_replay_requests (the keyed claim's ledger read): the old
 // declaration fails on both, and the matrix passes. The exact set fails if the
 // entry and the token are deleted together.
+//
+// Since #7766 the retirement mark inserts with ON CONFLICT DO NOTHING and,
+// when the insert writes nothing, reads the repository's open tombstone row
+// to resume it or refuse a different key. The retirement hit probe reaches
+// that read (recordingDB answers the insert with no row), so the probes also
+// read read_table:repository_retirements. The declaration before #7766,
+// [ingestion_scopes, admin_replay_requests], fails on it alone.
 func TestAuditCatchesTheCatalogLookupDeclaration(t *testing.T) {
 	used := probedOnce().used[catalogLookupCapability]
 	promoted := audit.PromoteStructural(catalogLookupCapability, used)
-	want := []string{"read_table:admin_replay_requests", "read_table:ingestion_scopes"}
+	want := []string{"read_table:admin_replay_requests", "read_table:ingestion_scopes", "read_table:repository_retirements"}
 	if got := storeSet(promoted); !slices.Equal(got, want) {
 		t.Errorf("the catalog lookup probes read %v, want exactly %v", got, want)
 	}
@@ -170,6 +177,14 @@ func TestAuditCatchesTheCatalogLookupDeclaration(t *testing.T) {
 		if !red[store] {
 			t.Errorf("RED: the old declaration [fact_records_reducer] did not fail on %s; got %v", store, red)
 		}
+	}
+	beforeMark := []string{"read_table:ingestion_scopes", "read_table:admin_replay_requests"}
+	var markRed []string
+	for _, violation := range audit.UndeclaredFor(catalogLookupCapability, beforeMark, used) {
+		markRed = append(markRed, violation.Store)
+	}
+	if !slices.Equal(markRed, []string{"read_table:repository_retirements"}) {
+		t.Errorf("RED: the declaration %v failed on %v, want only read_table:repository_retirements", beforeMark, markRed)
 	}
 	if got := audit.UndeclaredFor(catalogLookupCapability, declaredStores(t)[catalogLookupCapability], used); len(got) != 0 {
 		t.Errorf("GREEN: the matrix declaration fails: %v", got)

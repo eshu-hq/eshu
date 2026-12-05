@@ -187,6 +187,8 @@ workflows:
   - go/internal/storage/postgres/reducer_queue_supersede_readiness_test.go
   - go/internal/storage/postgres/relationship_reference_keys_cutover_live_test.go
   - go/internal/storage/postgres/repo_dependency_dead_letter_isolation_live_test.go
+  - go/internal/storage/postgres/repository_retirement*.go
+  - go/internal/storage/postgres/repository_retirements_mark_race_live_test.go
   - go/internal/storage/postgres/schema*.go
   - go/internal/storage/postgres/scope/completion/quiescence_live_test.go
   - go/internal/storage/postgres/scoped_latest_gen_lateral_live_test.go

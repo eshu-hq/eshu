@@ -41,10 +41,13 @@ var probeIdempotencyKey = map[string]string{"Idempotency-Key": "probe-key"}
 // operator.repository_catalog.lookup. The reindex route runs with scope
 // repository (catalog miss and hit) and scope workspace, each keyless and with
 // an Idempotency-Key, since the keyed branch reads the replay ledger. The
-// retirement route runs with a catalog miss and a hit. A hit stops at the first
-// write: recordingDB answers every write empty, so the reads behind a
-// successful write (the retirement fence and purge, the post-upsert steps) are
-// not reached (the README's "Not covered").
+// retirement route runs with a catalog miss and a hit. recordingDB answers
+// every write empty, so the reads behind a successful write (the retirement
+// fence and purge, the post-upsert steps) are not reached (the README's "Not
+// covered"). A retirement hit reads one statement past its write: the mark's
+// insert writes nothing on a conflict, so an empty answer sends it to the
+// open-row read of repository_retirements, which answers empty too and ends
+// the request.
 func adminCatalogHandlerProbes() []handlerProbe {
 	const (
 		reindex      = "/api/v0/admin/reindex"

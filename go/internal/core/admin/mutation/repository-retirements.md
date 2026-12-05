@@ -21,11 +21,15 @@ write; a selector that matches nothing, matches more than one repository,
 or names a non-default-branch scope answers 400 and opens nothing. The route
 then runs several transactions, each committed on its own:
 
-1. **Mark.** One autocommit upsert per repository opens a `pending/fenced`
-   tombstone in `repository_retirements`, keyed by
-   `(repo_id, idempotency_key_hash)` for open rows. The same key resumes the
-   open row (`duplicate: true` in the answer). A different key against an
-   open row answers 409.
+1. **Mark.** One autocommit `INSERT ... ON CONFLICT DO NOTHING` per
+   repository opens a `pending/fenced` tombstone in `repository_retirements`.
+   The insert names no conflict target, so both unique open-row indexes
+   (`repo_id`, and `repo_id` plus `idempotency_key_hash`) arbitrate and a
+   concurrent loser never raises 23505 (#7766). When it inserts nothing, a
+   second statement reads the open row: the same key resumes it
+   (`duplicate: true` in the answer), a different key answers 409, and no
+   open row (it closed in between, or the retirement id collided) answers
+   500 with nothing written, so a re-post resolves it.
 2. **Fence.** First a drain: reads with no lock held until no projector or
    reducer lease is live. Then one transaction:
    - `lock_timeout` set with `set_config`;
@@ -38,7 +42,8 @@ then runs several transactions, each committed on its own:
      `active_generation_id`, supersede the projector and reducer rows (with
      their prior failure folded into `failure_details`), and delete the
      lease mirror rows and the reindex requests;
-   - the tombstone upsert again, then the assertion.
+   - the tombstone mark again (the same insert and read, in the fence
+     transaction), then the assertion.
 
    A lock timeout restarts the fence inside core's deadline.
 3. **Purge.** One transaction per repository, in sorted `repo_id` order:
@@ -75,9 +80,9 @@ Admission needs no SQL.
 | Object | Privilege | Columns | Needed by |
 | --- | --- | --- | --- |
 | schema `public` | USAGE | | every statement |
-| `repository_retirements` | INSERT | `actor_class`, `actor_id_hash`, `generation_ids_hash`, `idempotency_key_hash`, `phase`, `reason_code`, `reason_hash`, `repo_id`, `requested_at`, `retirement_id`, `scope_id`, `scope_id_hash`, `state`, `updated_at` | the mark and the fence's marker upsert |
-| `repository_retirements` | SELECT | `idempotency_key_hash`, `phase`, `readmitted_at`, `repo_id`, `retirement_id`, `rows_deleted`, `scope_id`, `state` | the upsert's conflict target and partial-index predicate, RETURNING, the purge claim, the completion's predicate and ledger merge |
-| `repository_retirements` | UPDATE | `phase`, `retired_at`, `rows_deleted`, `state`, `updated_at` | the upsert's `DO UPDATE`, the claim's `FOR UPDATE`, the completion |
+| `repository_retirements` | INSERT | `actor_class`, `actor_id_hash`, `generation_ids_hash`, `idempotency_key_hash`, `phase`, `reason_code`, `reason_hash`, `repo_id`, `requested_at`, `retirement_id`, `scope_id`, `scope_id_hash`, `state`, `updated_at` | the mark and the fence's marker insert |
+| `repository_retirements` | SELECT | `idempotency_key_hash`, `phase`, `readmitted_at`, `repo_id`, `retirement_id`, `rows_deleted`, `scope_id`, `state` | the mark's RETURNING and open-row read (key hash, partial-index predicate), the purge claim, the completion's predicate and ledger merge |
+| `repository_retirements` | UPDATE | `phase`, `retired_at`, `rows_deleted`, `state`, `updated_at` | the claim's `FOR UPDATE`, the completion; the mark needs no UPDATE |
 | `ingestion_scopes` | SELECT | `partition_key`, `payload`, `scope_id`, `scope_kind` | the catalog match (the whole payload), the fence and purge scope resolves |
 | `ingestion_scopes` | UPDATE | `active_generation_id` | the active-pointer null and both scope row locks |
 | `ingestion_scopes` | DELETE (table) | | the scope delete |
@@ -235,8 +240,11 @@ audit role, followed by a correctly provisioned re-post of the same key:
 While the fence-stage tombstone is open, a different key answers 409 with
 `repository_retire_refused`. The re-post appends
 `repository_retire_accepted` and `repository_retire_completed`. Across the
-181 necessity units: 26 deny at the catalog or mark, 42 at the fence, 113 at
-the purge. Each answers 500 with 42501 recorded (or 42P01 for the schema
+181 necessity units: 23 deny at the catalog or mark, 44 at the fence, 114 at
+the purge. Since #7766 the mark needs no UPDATE and reads `idempotency_key_hash`
+and `readmitted_at` only on a resume, so UPDATE (`updated_at`) denies at the
+purge and those two SELECT units at the fence (the marker resumes the row).
+Each answers 500 with 42501 recorded (or 42P01 for the schema
 unit) and leaves no complete tombstone and no purged row.
 
 A successful request appends `repository_retire_accepted` and

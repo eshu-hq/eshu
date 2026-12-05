@@ -162,7 +162,10 @@ live_phase() {
   fi
   if [[ "${test_status}" -ne 0 || "${event_status}" -ne 0 ]]; then
     sed -n '1,30p' "${stderr}" >&2
-    tail -n 30 "${events}" | cut -c 1-300 >&2
+    # The failed and unfinished tests' own output, not the stream's tail: a
+    # chatty passing test after the failure would push it out of any tail.
+    python3 -I "${checker}" failure-output "${events}" >&2 ||
+      tail -n 30 "${events}" | cut -c 1-300 >&2
     die "${label}go test exited ${test_status}; event accounting exited ${event_status}"
   fi
 }

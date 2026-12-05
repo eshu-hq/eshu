@@ -58,7 +58,8 @@ var probe500Routes = map[string]probe500{
 	},
 	"POST /api/v0/admin/repository-retirements": {
 		"graph empty and hit, probe",
-		"write returning a row: the retirement INSERT ... RETURNING answers no row (README \"reads behind a successful write\")",
+		"write returning a row: the retirement INSERT ... RETURNING answers no row, which the mark reads as a conflict, " +
+			"and its open-row read answers none either (README \"reads behind a successful write\")",
 	},
 	"POST /api/v0/impact/change-surface": {
 		"graph hit, probe and replay",

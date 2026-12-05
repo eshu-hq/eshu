@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
@@ -188,12 +189,13 @@ func (t *Trigger) TriggerRetirement(ctx context.Context, req TriggerRequest) (Tr
 			} else {
 				t.countOutcome(ctx, TriggerOutcomeFailed, marked)
 			}
-			t.logger().WarnContext(ctx, "repository retirement mark failed",
+			attrs := []any{
 				slog.String("outcome", terminal),
 				slog.String("repo_id", retirement.RepoID),
 				slog.Any("marked_repo_ids", marked),
 				slog.String("error", err.Error()),
-			)
+			}
+			t.logger().WarnContext(ctx, "repository retirement mark failed", append(attrs, postgresErrorAttrs(err)...)...)
 			return TriggerResult{Repos: partialMarkOutcomes(req.Retirements, effectiveIDs, terminal, i), Duplicate: duplicate}, err
 		}
 		if record.RetirementID != retirement.RetirementID {
@@ -427,4 +429,21 @@ func (t *Trigger) audit(
 	appendCtx, cancel := context.WithTimeout(ctx, audit.AppendTimeout)
 	defer cancel()
 	_ = t.Audit.Append(appendCtx, []governanceaudit.Event{event})
+}
+
+// postgresErrorAttrs returns the SQLSTATE and constraint name of the first
+// Postgres error in err's chain, so the mark-failed WARN tells a unique
+// violation from a lock timeout or a denied grant without parsing text. It
+// never returns the server's Detail, which can echo key values, and returns
+// nothing when err holds no Postgres error.
+func postgresErrorAttrs(err error) []any {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return nil
+	}
+	attrs := []any{slog.String("sqlstate", pgErr.Code)}
+	if pgErr.ConstraintName != "" {
+		attrs = append(attrs, slog.String("constraint", pgErr.ConstraintName))
+	}
+	return attrs
 }

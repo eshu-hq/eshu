@@ -7378,7 +7378,8 @@
       "capability": "operator.repository_catalog.lookup",
       "answering_stores": [
         "read_table:ingestion_scopes",
-        "read_table:admin_replay_requests"
+        "read_table:admin_replay_requests",
+        "read_table:repository_retirements"
       ],
       "display_name": "Operator Repository Catalog Lookup",
       "maturity": "experimental",

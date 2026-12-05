@@ -133,6 +133,16 @@ expect_rejected 'duplicated live pass' "${live_names[0]}"
 export FAKE_GO_MODE=fail
 expect_rejected 'failing live test' "${live_names[0]}"
 rg -q "${mutation_test}" "${FAKE_CALLS}" && fail 'admin mutation phase ran after a failed coreserve phase'
+# A failure prints the failing test's own output, however much passing
+# output follows it, and never the passing tests' output.
+export FAKE_GO_MODE=fail_buried
+expect_rejected 'failing live test under trailing output' "${live_names[0]}"
+[[ "${output}" == *"FAILURE-MARKER ${live_names[0]}"* ]] ||
+  fail "failing test output not printed: ${output}"
+[[ "${output}" != *'PASS-NOISE'* ]] || fail "passing test output printed on failure: ${output}"
+export FAKE_GO_MODE=unfinished
+expect_rejected 'unfinished live test' 'package terminals'
+[[ "${output}" == *'PANIC-MARKER'* ]] || fail "unfinished test output not printed: ${output}"
 export FAKE_GO_MODE=no_package
 expect_rejected 'missing package pass' 'package terminals'
 export FAKE_GO_MODE=build_fail
