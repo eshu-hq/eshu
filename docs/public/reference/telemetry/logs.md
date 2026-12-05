@@ -137,9 +137,9 @@ carries only the fixed text `graph query failed`, except on the two
 caller-authored Cypher routes, which answer 400 with the redacted message for a
 rejected statement (#7253).
 
-`postgres.store.error` is a record for a Postgres driver failure on the API or
-MCP server writer pool (#7253). It fires once per failure (a close that repeats an earlier error adds no second
-record), at the `database/sql` driver seam, so it covers every store that takes the writer pool. It
+`postgres.store.error` is a record for a Postgres driver failure on the API,
+MCP server, or `core-api` bounded pool (#7253, #12064). It fires once per failure (a close that repeats an earlier error adds no second
+record), at the `database/sql` driver seam, so it covers every store that takes that pool. It
 carries `failure_class` (`unavailable`, `timeout`, `canceled`, `failed`),
 `postgres_store.operation` (`connect`, `prepare`, `query`, `exec`, `rows`,
 `begin`, `commit`, `rollback`, `ping`, `reset_session`, `close`),

@@ -6,6 +6,7 @@ package runtime
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"strconv"
 	"strings"
@@ -206,6 +207,17 @@ func OpenPostgresWithSessionHooks(ctx context.Context, getenv func(string) strin
 }
 
 func openPostgresWithRoleAttestor(ctx context.Context, getenv func(string) string, attestor pgconn.ValidateConnectFunc, hooks []inventory.ConnectHook, extraSessionSQL ...string) (*sql.DB, error) {
+	return openPostgresWithConnector(ctx, getenv, attestor, hooks, nil, extraSessionSQL...)
+}
+
+func openPostgresWithConnector(
+	ctx context.Context,
+	getenv func(string) string,
+	attestor pgconn.ValidateConnectFunc,
+	hooks []inventory.ConnectHook,
+	wrapConnector func(driver.Connector) driver.Connector,
+	extraSessionSQL ...string,
+) (*sql.DB, error) {
 	cfg, err := LoadPostgresConfig(getenv)
 	if err != nil {
 		return nil, err
@@ -214,10 +226,14 @@ func openPostgresWithRoleAttestor(ctx context.Context, getenv func(string) strin
 	// Every connection is marked derive-aware: this binary's content_entities
 	// writers keep the infra read model in step, so migration 109's
 	// rolling-upgrade fence must not mark their writes (#6793).
-	db, err := inventory.OpenWriterDBWithRoleAttestorHooks(cfg.DSN, attestor, hooks, extraSessionSQL...)
+	connector, err := inventory.WriterConnectorWithRoleAttestorHooks(cfg.DSN, attestor, hooks, extraSessionSQL...)
 	if err != nil {
 		return nil, fmt.Errorf("open postgres connection: %w", err)
 	}
+	if wrapConnector != nil {
+		connector = wrapConnector(connector)
+	}
+	db := sql.OpenDB(connector)
 	ConfigurePostgresPool(db, cfg)
 
 	pingCtx, cancel := context.WithTimeout(ctx, cfg.PingTimeout)

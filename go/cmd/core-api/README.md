@@ -37,7 +37,10 @@ listen address):
 - `ESHU_QUERY_PROFILE` (default `production`)
 - `ESHU_GRAPH_BACKEND` (must be `neo4j`; anything else fails startup)
 - Postgres: `ESHU_FACT_STORE_DSN` / `ESHU_CONTENT_STORE_DSN` /
-  `ESHU_POSTGRES_DSN` via `runtime.OpenPostgres`
+  `ESHU_POSTGRES_DSN` via `runtime.OpenBoundedPostgres` (wraps the pgx
+  connector with `boundederr.NewConnector` so driver errors recorded onto OTel
+  spans and HTTP responses carry only fixed per-class strings while preserving
+  `errors.Is`/`errors.As`, #12064)
 - Neo4j: `ESHU_NEO4J_URI` / `NEO4J_URI`, username, password, database via
   `runtime.OpenNeo4jDriver`
 - `ESHU_API_KEY` (shared key; headerless reads stay open only when no auth

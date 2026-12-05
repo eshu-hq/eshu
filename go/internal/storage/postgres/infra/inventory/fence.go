@@ -6,6 +6,7 @@ package inventory
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"time"
@@ -108,10 +109,13 @@ func OpenWriterDBWithHooks(dsn string, hooks []ConnectHook, extraSessionSQL ...s
 	return OpenWriterDBWithRoleAttestorHooks(dsn, nil, hooks, extraSessionSQL...)
 }
 
-// OpenWriterDBWithRoleAttestorHooks verifies each physical connection before
-// any derive-aware session statement or caller hook runs. An attestor error
-// keeps the rejected connection out of the database/sql pool.
-func OpenWriterDBWithRoleAttestorHooks(dsn string, attestor pgconn.ValidateConnectFunc, hooks []ConnectHook, extraSessionSQL ...string) (*sql.DB, error) {
+// WriterConnectorWithRoleAttestorHooks builds a pgx driver.Connector that
+// verifies each physical connection through attestor (when non-nil) before
+// any derive-aware session statement or caller hook runs. Callers that need
+// to wrap the connector at the database/sql boundary (such as
+// boundederr.NewConnector for serving pools) use this instead of
+// OpenWriterDBWithRoleAttestorHooks.
+func WriterConnectorWithRoleAttestorHooks(dsn string, attestor pgconn.ValidateConnectFunc, hooks []ConnectHook, extraSessionSQL ...string) (driver.Connector, error) {
 	config, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("parse postgres dsn: %w", err)
@@ -128,7 +132,18 @@ func OpenWriterDBWithRoleAttestorHooks(dsn string, attestor pgconn.ValidateConne
 			return nil
 		}
 	}
-	return stdlib.OpenDB(*config, WriterConnectOptionWithHooks(hooks, extraSessionSQL...)), nil
+	return stdlib.GetConnector(*config, WriterConnectOptionWithHooks(hooks, extraSessionSQL...)), nil
+}
+
+// OpenWriterDBWithRoleAttestorHooks verifies each physical connection before
+// any derive-aware session statement or caller hook runs. An attestor error
+// keeps the rejected connection out of the database/sql pool.
+func OpenWriterDBWithRoleAttestorHooks(dsn string, attestor pgconn.ValidateConnectFunc, hooks []ConnectHook, extraSessionSQL ...string) (*sql.DB, error) {
+	connector, err := WriterConnectorWithRoleAttestorHooks(dsn, attestor, hooks, extraSessionSQL...)
+	if err != nil {
+		return nil, err
+	}
+	return sql.OpenDB(connector), nil
 }
 
 // readModelReadySQL is the readers' gate: the backfill marker exists and no
