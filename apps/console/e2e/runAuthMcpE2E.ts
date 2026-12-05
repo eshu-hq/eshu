@@ -38,14 +38,21 @@ import {
   e2eDefaultAuthSecretEncKey,
   retrieveInitialCredential,
 } from "./authE2ECredential.ts";
-import { startAuthE2EDevServer, stopAuthE2EDevServer, type AuthE2EDevServer } from "./authE2EDevServer.ts";
+import {
+  startAuthE2EDevServer,
+  stopAuthE2EDevServer,
+  type AuthE2EDevServer,
+} from "./authE2EDevServer.ts";
 import { assertFreshStackShowsSetupWizard, driveSetupWizard } from "./authE2ESetupWizard.ts";
 import { recordAuthE2EStep, type StepResult } from "./authE2EStepRecorder.ts";
 import { runCatalogSweep } from "./authMcpE2ECatalogSweep.ts";
 import { chromiumLaunchArgsWithGithub, runShapeC } from "./authMcpE2EGithubFlow.ts";
 import { SEEDED_REPOSITORY_ID, seedGraphRepository } from "./authMcpE2EGraphSeed.ts";
 import { assertCredentialLessProbesDoNotLeak, runLeakageSuite } from "./authMcpE2ELeakage.ts";
-import { selectedModuleContributedSteps, validateSelectedModule } from "./authMcpE2EModuleSelection.ts";
+import {
+  selectedModuleContributedSteps,
+  validateSelectedModule,
+} from "./authMcpE2EModuleSelection.ts";
 import type { HostRewriteTable } from "./authMcpE2EOauthClient.ts";
 import { runShapeB, type ShapeBContext } from "./authMcpE2EShapeB.ts";
 import { runShapeA, type ShapeAContext } from "./authMcpE2ETokenFlow.ts";
@@ -69,7 +76,8 @@ const postgresDSN =
     password: (process.env.ESHU_E2E_POSTGRES_PASSWORD ?? "change-me").trim(),
     database: "eshu",
   });
-const authSecretEncKey = (process.env.ESHU_AUTH_SECRET_ENC_KEY ?? "").trim() || e2eDefaultAuthSecretEncKey;
+const authSecretEncKey =
+  (process.env.ESHU_AUTH_SECRET_ENC_KEY ?? "").trim() || e2eDefaultAuthSecretEncKey;
 // Distinct from #4971's 5185 (the mock-mode harness takes a free port), so this
 // suite can run concurrently with both (design §1's "Both-locally-and-CI" note).
 const devServerPort = 5195;
@@ -81,7 +89,8 @@ const wizardNewPassword = "E2E-auth-mcp-runner-P@ssw0rd-1";
 const selectedModule = (process.env.ESHU_E2E_MCP_MODULE ?? "").trim();
 
 const results: StepResult[] = [];
-const step = (id: string, fn: () => Promise<string>): Promise<void> => recordAuthE2EStep(results, id, fn);
+const step = (id: string, fn: () => Promise<string>): Promise<void> =>
+  recordAuthE2EStep(results, id, fn);
 
 function moduleSelected(name: string): boolean {
   return selectedModule === "" || selectedModule === name;
@@ -106,7 +115,9 @@ export async function runAuthMcpE2E(): Promise<number> {
 
   process.stdout.write(`auth-mcp-e2e: api base ${apiBase}; mcp base ${mcpBase}\n`);
   if (selectedModule !== "") {
-    process.stdout.write(`auth-mcp-e2e: ESHU_E2E_MCP_MODULE=${selectedModule} — running only that module\n`);
+    process.stdout.write(
+      `auth-mcp-e2e: ESHU_E2E_MCP_MODULE=${selectedModule} — running only that module\n`,
+    );
   }
 
   // Fast standalone path for the mutation-sensitivity gate (step 8): the
@@ -117,13 +128,23 @@ export async function runAuthMcpE2E(): Promise<number> {
   // non-zero exit — the inverted-exit signal the sensitivity script asserts.
   if (selectedModule === "credentialless") {
     await step("leakage_credentialless_probes_do_not_leak", () =>
-      assertCredentialLessProbesDoNotLeak({ mcpBase, apiBase, repoRoot, project: composeProject, hostRewrite: {} }),
+      assertCredentialLessProbesDoNotLeak({
+        mcpBase,
+        apiBase,
+        repoRoot,
+        project: composeProject,
+        hostRewrite: {},
+      }),
     );
     const failedCl = results.filter((r) => r.status === "fail");
     const totalMsCl = Date.now() - runStart;
     await writeFile(
       reportPath,
-      JSON.stringify({ apiBase, mcpBase, module: selectedModule, totalMs: totalMsCl, results }, null, 2),
+      JSON.stringify(
+        { apiBase, mcpBase, module: selectedModule, totalMs: totalMsCl, results },
+        null,
+        2,
+      ),
       "utf8",
     );
     process.stdout.write(
@@ -168,7 +189,10 @@ export async function runAuthMcpE2E(): Promise<number> {
         wizardNewPassword,
         navTimeoutMs,
       );
-      await adminPage.screenshot({ path: resolve(screenshotsDir, "0-bootstrap-dashboard.png"), fullPage: true });
+      await adminPage.screenshot({
+        path: resolve(screenshotsDir, "0-bootstrap-dashboard.png"),
+        fullPage: true,
+      });
       return `wizard completed as ${retrieval.credential.username}; dashboard reached`;
     });
 
@@ -270,7 +294,12 @@ export async function runAuthMcpE2E(): Promise<number> {
     // own steps (a dependency-skip, or any future regression) must fail the
     // run, not write a green report. Runs before the failure tally so the
     // synthetic step counts.
-    if (!selectedModuleContributedSteps(selectedModule, results.map((r) => r.id))) {
+    if (
+      !selectedModuleContributedSteps(
+        selectedModule,
+        results.map((r) => r.id),
+      )
+    ) {
       await step(`${selectedModule}_ran_no_steps`, async () => {
         throw new Error(
           `--module ${selectedModule} ran zero of its steps; the selector greened without exercising the requested module`,
@@ -282,7 +311,11 @@ export async function runAuthMcpE2E(): Promise<number> {
     const totalMs = Date.now() - runStart;
     await writeFile(
       reportPath,
-      JSON.stringify({ apiBase, mcpBase, module: selectedModule || "all", totalMs, results }, null, 2),
+      JSON.stringify(
+        { apiBase, mcpBase, module: selectedModule || "all", totalMs, results },
+        null,
+        2,
+      ),
       "utf8",
     );
     process.stdout.write(

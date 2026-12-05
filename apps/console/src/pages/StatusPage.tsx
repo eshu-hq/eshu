@@ -6,7 +6,7 @@ import {
   type StatusCollectorRow,
   type StatusCollectorState,
   type StatusOverview,
-  type StatusPipelineState
+  type StatusPipelineState,
 } from "../api/statusOverview";
 import { Badge, CollectorGlyph, Panel } from "../components/atoms";
 import { fmt } from "../console/types";
@@ -24,33 +24,33 @@ import "./statusPage.css";
 const STATE_LABEL: Record<StatusCollectorState, string> = {
   stalled: "Stalled",
   catching_up: "Catching Up",
-  up_to_date: "Up To Date"
+  up_to_date: "Up To Date",
 };
 
 const STATE_TONE: Record<StatusCollectorState, "crit" | "warn" | "teal"> = {
   stalled: "crit",
   catching_up: "warn",
-  up_to_date: "teal"
+  up_to_date: "teal",
 };
 
 const STATE_COLOR: Record<StatusCollectorState, string> = {
   stalled: "var(--crit)",
   catching_up: "var(--med)",
-  up_to_date: "var(--teal)"
+  up_to_date: "var(--teal)",
 };
 
 const PIPELINE_TONE: Record<StatusPipelineState, "crit" | "warn" | "teal" | "neutral"> = {
   fresh: "teal",
   building: "warn",
   stale: "crit",
-  unknown: "neutral"
+  unknown: "neutral",
 };
 
 const PIPELINE_LABEL: Record<StatusPipelineState, string> = {
   fresh: "Up to date",
   building: "Catching up",
   stale: "Stalled",
-  unknown: "Unknown"
+  unknown: "Unknown",
 };
 
 // defaultPollMs keeps progress visibly moving during indexing. The four backing
@@ -61,7 +61,7 @@ const defaultPollMs = 12000;
 
 export function StatusPage({
   client,
-  pollMs = defaultPollMs
+  pollMs = defaultPollMs,
 }: {
   readonly client?: EshuApiClient;
   readonly pollMs?: number;
@@ -105,7 +105,8 @@ export function StatusPage({
         <h2>Status</h2>
         <p>
           What every collector and service is doing right now, from the bounded status reads{" "}
-          <span className="mono">collector-readiness</span>, <span className="mono">index-status</span>, and{" "}
+          <span className="mono">collector-readiness</span>,{" "}
+          <span className="mono">index-status</span>, and{" "}
           <span className="mono">freshness-causality</span>. Live-refreshing.
         </p>
       </div>
@@ -127,7 +128,8 @@ export function StatusPage({
 
 function StatusHero({ overview }: { readonly overview: StatusOverview }): React.JSX.Element {
   const pct = overview.indexingPercent;
-  const tone: StatusCollectorState = pct >= 99 ? "up_to_date" : pct >= 60 ? "catching_up" : "stalled";
+  const tone: StatusCollectorState =
+    pct >= 99 ? "up_to_date" : pct >= 60 ? "catching_up" : "stalled";
   return (
     <section className="status-hero" aria-label="Overall indexing">
       <div className="status-hero-main">
@@ -144,12 +146,23 @@ function StatusHero({ overview }: { readonly overview: StatusOverview }): React.
           <span>indexed</span>
         </div>
         <div className="status-hero-meta">
-          <p className="status-hero-headline">{heroHeadline(pct)} · {pct}% indexed</p>
+          <p className="status-hero-headline">
+            {heroHeadline(pct)} · {pct}% indexed
+          </p>
           <div className="status-hero-stats">
-            <span><strong>{fmt(overview.repositories)}</strong> repositories</span>
-            <span><strong>{fmt(overview.queue.outstanding + overview.queue.inFlight)}</strong> work items in flight</span>
-            <span><strong>{fmt(overview.queue.deadLetter)}</strong> dead-lettered</span>
-            <span>status <span className="mono">{overview.indexStatusLabel}</span></span>
+            <span>
+              <strong>{fmt(overview.repositories)}</strong> repositories
+            </span>
+            <span>
+              <strong>{fmt(overview.queue.outstanding + overview.queue.inFlight)}</strong> work
+              items in flight
+            </span>
+            <span>
+              <strong>{fmt(overview.queue.deadLetter)}</strong> dead-lettered
+            </span>
+            <span>
+              status <span className="mono">{overview.indexStatusLabel}</span>
+            </span>
           </div>
         </div>
       </div>
@@ -163,7 +176,11 @@ function heroHeadline(pct: number): string {
   return "Indexing";
 }
 
-function CollectorTable({ rows }: { readonly rows: readonly StatusCollectorRow[] }): React.JSX.Element {
+function CollectorTable({
+  rows,
+}: {
+  readonly rows: readonly StatusCollectorRow[];
+}): React.JSX.Element {
   return (
     <Panel className="flush mt" title="Collectors" sub={`${rows.length} configured · live state`}>
       {rows.length === 0 ? (
@@ -194,8 +211,14 @@ function CollectorTable({ rows }: { readonly rows: readonly StatusCollectorRow[]
                   </td>
                   <td>
                     <div className="status-state-cell">
-                      <Badge tone={STATE_TONE[row.state]} dot>{STATE_LABEL[row.state]}</Badge>
-                      <ProgressBar value={row.progress} color={STATE_COLOR[row.state]} label={`${row.displayName} catch-up`} />
+                      <Badge tone={STATE_TONE[row.state]} dot>
+                        {STATE_LABEL[row.state]}
+                      </Badge>
+                      <ProgressBar
+                        value={row.progress}
+                        color={STATE_COLOR[row.state]}
+                        label={`${row.displayName} catch-up`}
+                      />
                     </div>
                   </td>
                   <td className="num mono">{row.workItems > 0 ? fmt(row.workItems) : "—"}</td>
@@ -214,7 +237,7 @@ function CollectorTable({ rows }: { readonly rows: readonly StatusCollectorRow[]
 function ProgressBar({
   value,
   color,
-  label
+  label,
 }: {
   readonly value: number;
   readonly color: string;
@@ -241,14 +264,18 @@ function PipelineSection({ overview }: { readonly overview: StatusOverview }): R
     { label: "ingest", value: `${fmt(overview.queue.outstanding)} queued` },
     { label: "reduce", value: `${fmt(p.pendingGenerations)} pending gen` },
     { label: "project", value: `${fmt(p.pendingProjection)} pending` },
-    { label: "query", value: `${fmt(p.activeGenerations)} active gen` }
+    { label: "query", value: `${fmt(p.activeGenerations)} active gen` },
   ];
   return (
     <Panel
       className="flush mt"
       title="Pipeline & services"
       sub="ingest → reduce → project → query"
-      action={<Badge tone={PIPELINE_TONE[p.state]} dot>{PIPELINE_LABEL[p.state]}</Badge>}
+      action={
+        <Badge tone={PIPELINE_TONE[p.state]} dot>
+          {PIPELINE_LABEL[p.state]}
+        </Badge>
+      }
     >
       <div className="status-pipeline">
         {stages.map((stage, idx) => (
@@ -257,13 +284,20 @@ function PipelineSection({ overview }: { readonly overview: StatusOverview }): R
               <span className="status-stage-label">{stage.label}</span>
               <span className="status-stage-value mono">{stage.value}</span>
             </div>
-            {idx < stages.length - 1 ? <span className="status-stage-arrow" aria-hidden>→</span> : null}
+            {idx < stages.length - 1 ? (
+              <span className="status-stage-arrow" aria-hidden>
+                →
+              </span>
+            ) : null}
           </React.Fragment>
         ))}
       </div>
       {p.deadLetters > 0 ? (
         <p className="status-pipeline-warn">
-          <Badge tone="crit" dot>{fmt(p.deadLetters)} dead-lettered</Badge> projection work needs attention.
+          <Badge tone="crit" dot>
+            {fmt(p.deadLetters)} dead-lettered
+          </Badge>{" "}
+          projection work needs attention.
         </p>
       ) : null}
     </Panel>
