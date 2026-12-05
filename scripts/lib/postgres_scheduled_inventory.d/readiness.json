@@ -63,7 +63,8 @@
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestIdentityEpochRepeatableReadSnapshotPreventsTearingAndUnstableRetriesLive"
+      "TestIdentityEpochRepeatableReadSnapshotPreventsTearingAndUnstableRetriesLive",
+      "TestIdentityPageQueryPlanUnderRepeatableReadLive"
     ]
   },
   "go/internal/storage/postgres/ingestion_reopen_batch_concurrency_live_test.go": {

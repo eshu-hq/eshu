@@ -199,3 +199,62 @@ func assertUntornIdentitySnapshot(rows []facts.Envelope, scopeCount, factsPerSco
 	}
 	return nil
 }
+
+// TestIdentityPageQueryPlanUnderRepeatableReadLive proves that executing
+// listActiveContainerImageIdentityFactsQuery inside a REPEATABLE READ READ ONLY
+// transaction (#12035) preserves the ordered Index Scan on
+// fact_records_identity_epoch_idx_v2 with a hashed SubPlan active-generation
+// filter and keyset Index Cond on a mid-load page (no Sort, no Seq Scan).
+func TestIdentityPageQueryPlanUnderRepeatableReadLive(t *testing.T) {
+	sqlDB, ctx := openIdentityEpochScopeGenProofDB(t)
+	exec := func(q string) {
+		t.Helper()
+		if _, err := sqlDB.ExecContext(ctx, q); err != nil {
+			t.Fatalf("exec %.80q: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+	      SELECT 'scope-'||n, 'src', 'oci_registry', 'key-'||n, 'col', 'p'||n, now(), now(), 'active', 'gen-'||n||'-a' FROM generate_series(1,150) n`)
+	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+	      SELECT 'gen-'||n||'-'||g, 'scope-'||n, 'sched', now(), now(), CASE g WHEN 'a' THEN 'active' ELSE 'superseded' END
+	      FROM generate_series(1,150) n, (VALUES ('a'),('s')) gs(g)`)
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+	      SELECT 'f-'||n||'-'||g||'-'||i, 'scope-'||n, 'gen-'||n||'-'||g, 'oci_registry.image_tag_observation',
+	             'k'||n||'-'||g||'-'||i, 'oci_registry', 'sk'||i, now() - (random() * interval '30 days'), now(), '{}'::jsonb
+	      FROM generate_series(1,150) n, (VALUES ('a',500),('s',400)) gs(g,cnt), LATERAL generate_series(1,gs.cnt) i`)
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+	      SELECT 'b-'||n||'-'||i, 'scope-'||n, 'gen-'||n||'-a', 'file', 'b'||n||'-'||i, 'git', 'bk'||i, now(), now(), '{}'::jsonb
+	      FROM generate_series(1,150) n, generate_series(1,800) i`)
+	exec(`ANALYZE ingestion_scopes, scope_generations, fact_records`)
+
+	var cursorObservedAt time.Time
+	var cursorFactID string
+	if err := sqlDB.QueryRowContext(ctx,
+		`SELECT observed_at, fact_id FROM fact_records
+		  WHERE fact_kind = 'oci_registry.image_tag_observation' AND generation_id LIKE '%-a'
+		  ORDER BY observed_at, fact_id OFFSET 30000 LIMIT 1`).Scan(&cursorObservedAt, &cursorFactID); err != nil {
+		t.Fatalf("pick mid-load cursor: %v", err)
+	}
+
+	tx, err := sqlDB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		t.Fatalf("begin repeatable-read explain tx: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, tc := range []struct {
+		name       string
+		cursor     any
+		factID     string
+		wantKeyset bool
+	}{
+		{name: "first page (REPEATABLE READ)", cursor: nil, factID: "", wantKeyset: false},
+		{name: "mid-load page (REPEATABLE READ)", cursor: cursorObservedAt.UTC(), factID: cursorFactID, wantKeyset: true},
+	} {
+		var raw []byte
+		if err := tx.QueryRowContext(ctx, `EXPLAIN (FORMAT JSON) `+listActiveContainerImageIdentityFactsQuery,
+			tc.cursor, tc.factID, listFactsByKindPageSize).Scan(&raw); err != nil {
+			t.Fatalf("explain %s: %v", tc.name, err)
+		}
+		assertIdentityPageShape(t, tc.name, tc.wantKeyset, decodeIdentityPagePlan(t, raw))
+	}
+}
