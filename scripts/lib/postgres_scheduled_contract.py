@@ -156,6 +156,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/ack_supersession_assertions_test.go",
     "go/internal/storage/postgres/crossplane/testdata/**",
     "go/internal/storage/postgres/infra/inventory/testdata/**",
+    "go/internal/storage/postgres/ingestion_backfill_partition_memo_proof_helpers_test.go",
     "go/internal/storage/postgres/projector_queue_supersession_live_test.go",
     "go/internal/storage/postgres/queue_observer_test.go",
     "go/internal/storage/postgres/reducer_queue_cross_scope_readiness_gate_coverage_test.go",

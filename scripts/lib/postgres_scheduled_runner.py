@@ -162,7 +162,7 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
                 "ack_family": ("ESHU_POSTGRES_DSN",),
                 "claim": ("ESHU_POSTGRES_DSN", "ESHU_REDUCER_FAIRNESS_PROOF_DSN"),
                 "fanout": ("ESHU_REDUCER_FAIRNESS_PROOF_DSN",),
-                "readiness": ("ESHU_POSTGRES_DSN",),
+                "readiness": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN"),
             }
             for name in extras.get(group, ()):
                 if step.count(f"{name}: {dsn}") != 1:
