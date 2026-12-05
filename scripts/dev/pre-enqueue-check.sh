@@ -435,7 +435,7 @@ fi
 run_shape_arm "${body}"
 
 # --- arm 8: closing ----------------------------------------------------------
-run_closing_arm "$(jq -r '.title // ""' <<<"${pr_json}")" "${body}" "${mb}" "${want}"
+run_closing_arm "$(jq -r '.title // ""' <<<"${pr_json}")" "${body}" "${mb}" "${want}" "${base:-}"
 
 if [[ ${#failed[@]} -eq 0 ]]; then
 	echo "pre-enqueue-check: PASS #${pr} @ ${want}"

@@ -313,6 +313,7 @@ without it falls back to the later steps in that order.
 The same rule covers the other diff-scoped gates. On a `pull_request` run
 `verify-moved-file-refs.sh`, `verify-parser-relationship-kit.sh`,
 `verify-route-coverage.sh`, `verify-telemetry-coverage.sh`,
+`verify-exported-doc-comments.sh`,
 `verify-no-ephemeral-docs.sh`, and the Markdown and tooling line-cap ledger
 checks all follow the merge ref's first parent. Local runs keep their existing
 base, and an explicit base override or variable still wins. The docker-publish

@@ -154,6 +154,21 @@ get_changed_files() {
   fi
 }
 
+# route_lines FILE REL: the HandleFunc lines to check in FILE. With a base ref
+# these are only the lines the diff adds, so a route that pre-dates the base is
+# not flagged when its file is edited for another reason (#12129 review).
+# --no-renames with the destination path alone makes a moved or new file
+# all-added, so a relocated route is still checked (#6060). Without a base ref
+# every route in the file is checked.
+route_lines() {
+  if [ -n "$base" ]; then
+    git -C "$repo_root" diff -U0 --no-renames --no-color "$base" -- "$2" 2>/dev/null |
+      awk '/^\+\+\+ /{next} /^\+/{print substr($0, 2)}' | rg 'HandleFunc\(' || true
+  else
+    rg --no-filename -n 'HandleFunc\(' "$1" || true
+  fi
+}
+
 while IFS= read -r gofile; do
   [ -z "$gofile" ] && continue
   file_rel="${gofile#$repo_root/}"
@@ -208,7 +223,7 @@ while IFS= read -r gofile; do
     if [ "$found" -eq 0 ]; then
       print_failure "$file_rel" "$method" "$route"
     fi
-  done < <(rg --no-filename -n 'HandleFunc\(' "$gofile")
+  done < <(route_lines "$gofile" "$file_rel")
 done < <(get_changed_files)
 
 printf '%d routes checked, %d uncovered\n' "$total" "$failures"

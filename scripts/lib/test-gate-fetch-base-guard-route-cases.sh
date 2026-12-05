@@ -30,8 +30,14 @@ route_mref_source() {
   mref_commit "${src}" baseline
   printf '%s\n' "${src}"
 }
-# Main edits the file with the untested route (and adds no test for it).
-route_mref_main_touches_old() { printf '// main edit\n' >>"$1/go/internal/query/old_handler.go"; }
+# Main edits the untested route's own HandleFunc line (and adds no test for
+# it). The gate checks only HandleFunc lines its diff adds, so a moved-tip base
+# reads the PR head's unedited copy of that line as added and flags the route,
+# while the merge ref's first parent does not.
+route_mref_main_touches_old() {
+  sed -i.bak 's#h\.getOldStuff)$#h.getOldStuff) // main edit#' "$1/go/internal/query/old_handler.go"
+  rm -f "$1/go/internal/query/old_handler.go.bak"
+}
 route_mref_pr_touches_a_doc() { mkdir -p "$1/docs" && printf '# note\n' >"$1/docs/pr-note.md"; }
 route_mref_pr_adds_untested() { route_mref_handler "$1" Fresh fresh; }
 route_mref_pr_note_only() { route_mref_pr_touches_a_doc "$1"; }
