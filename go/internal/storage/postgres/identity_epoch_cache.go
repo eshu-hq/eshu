@@ -301,21 +301,22 @@ func (c *IdentityEpochCache) settleWaiter(
 }
 
 // maxIdentityLoadAttempts bounds how many times one flight loads the identity
-// set. The paged load is many READ COMMITTED statements, so a generation flip
-// that lands between pages can tear it (old-generation rows after the cursor
-// drop out, new-generation rows before the cursor are never read). The
-// post-load probe detects such a flip; the flight then loads once more from
-// the moved epoch. A flight whose epoch is still moving after this many loads
-// stops retrying: the waiters re-probe and the leader's item fails with a
-// retryable identityLoadUnstableError, so a possibly torn set is never used to
-// decide any item (#7805).
+// set on the non-beginner READ COMMITTED fallback path (used only by unit-test
+// doubles that do not implement ReadOnlyRepeatableReadBeginner). Snapshot-capable
+// production stores use leadSnapshot (a single REPEATABLE READ READ ONLY
+// transaction covering all pages and the epoch probe, #12035) and never enter
+// this retry loop. On the fallback path, the paged load is multiple READ
+// COMMITTED statements, so a generation flip between pages can tear it; the
+// post-load probe detects a flip and retries once from the moved epoch before
+// failing closed with a retryable identityLoadUnstableError (#7805).
 const maxIdentityLoadAttempts = 2
 
 // lead runs the load for a flight this caller created, publishes the outcome to
-// every waiter, and caches the rows only when the active set did not move while
-// the load ran. When it moved, the load is retried inside the same flight (see
-// maxIdentityLoadAttempts). The flight is always closed and cleared, even on
-// error or panic.
+// every waiter, and caches the rows under a consistent epoch. Snapshot-capable
+// stores run leadSnapshot inside a single REPEATABLE READ READ ONLY transaction
+// (#12035); non-beginner unit-test doubles fall back to the bounded READ
+// COMMITTED retry loop (see maxIdentityLoadAttempts). The flight is always
+// closed and cleared, even on error or panic.
 func (c *IdentityEpochCache) lead(
 	ctx context.Context,
 	store *FactStore,
@@ -448,10 +449,10 @@ func (c *IdentityEpochCache) leadSnapshot(
 	})
 	c.inst.IdentityCacheReloadDuration.Record(ctx, time.Since(reloadStart).Seconds())
 	if err != nil {
-		if ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
-			flight.err, flight.leaderCanceled = err, true
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			flight.err, flight.leaderCanceled = ctxErr, true
 			c.finish(flight, nil)
-			return nil, err
+			return nil, ctxErr
 		}
 		var probeErr identitySnapshotProbeError
 		if errors.As(err, &probeErr) {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -355,4 +356,123 @@ func TestIdentityEpochCacheSnapshotProbeErrorFailsClosedWithUnstableClass(t *tes
 	if got := sumByAttribute(t, reader, "eshu_dp_identity_cache_passthrough_total", "reason")[identityDiscardProbeError]; got != 1 {
 		t.Fatalf("passthrough_total{reason=probe_error} = %d, want 1", got)
 	}
+}
+
+// TestFactStoreIdentitySnapshotInstrumentedDBCapabilityUnwrap proves #12035
+// handles *InstrumentedDB wrapping cleanly: typed-nil does not panic, a wrapped
+// non-beginner falls back to direct reads instead of failing with a capability
+// error, and a wrapped beginner executes the RR snapshot via
+// instrumentedTransaction with Postgres query duration observability.
+func TestFactStoreIdentitySnapshotInstrumentedDBCapabilityUnwrap(t *testing.T) {
+	t.Parallel()
+
+	t1 := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
+
+	t.Run("typed nil InstrumentedDB returns false without panicking", func(t *testing.T) {
+		t.Parallel()
+		var typedNil *InstrumentedDB
+		if databaseSupportsReadOnlyRepeatableRead(typedNil) {
+			t.Fatal("databaseSupportsReadOnlyRepeatableRead((*InstrumentedDB)(nil)) = true, want false")
+		}
+	})
+
+	t.Run("InstrumentedDB wrapping non-beginner falls back without capability error", func(t *testing.T) {
+		t.Parallel()
+		innerUncached := &fakeExecQueryer{
+			queryResponses: []queueFakeRows{{rows: [][]any{identitySnapshotFakeRow(1, t1)}}},
+		}
+		wrappedUncached := &InstrumentedDB{
+			Inner:     execQueryerWithoutReadSnapshot{ExecQueryer: innerUncached},
+			StoreName: "facts",
+		}
+		if databaseSupportsReadOnlyRepeatableRead(wrappedUncached) {
+			t.Fatal("databaseSupportsReadOnlyRepeatableRead(non-beginner) = true, want false")
+		}
+		rows, err := NewFactStore(wrappedUncached).ListActiveContainerImageIdentityFacts(context.Background())
+		if err != nil {
+			t.Fatalf("uncached ListActiveContainerImageIdentityFacts() error = %v, want fallback success", err)
+		}
+		if len(rows) != 1 || innerUncached.beginReadOnlyRepeatableReadCalls != 0 {
+			t.Fatalf("uncached rows=%d rrBegins=%d, want 1/0", len(rows), innerUncached.beginReadOnlyRepeatableReadCalls)
+		}
+
+		innerCached := &fakeExecQueryer{
+			queryResponses: []queueFakeRows{
+				probeQueryRow(1, t1, "fp-1"),
+				{rows: [][]any{identitySnapshotFakeRow(1, t1)}},
+				probeQueryRow(1, t1, "fp-1"),
+			},
+		}
+		wrappedCached := &InstrumentedDB{
+			Inner:     execQueryerWithoutReadSnapshot{ExecQueryer: innerCached},
+			StoreName: "facts",
+		}
+		rows, err = newFactStoreWithCache(wrappedCached, 0).ListActiveContainerImageIdentityFacts(context.Background())
+		if err != nil {
+			t.Fatalf("cached ListActiveContainerImageIdentityFacts() error = %v, want fallback success", err)
+		}
+		if len(rows) != 1 || innerCached.beginReadOnlyRepeatableReadCalls != 0 {
+			t.Fatalf("cached rows=%d rrBegins=%d, want 1/0", len(rows), innerCached.beginReadOnlyRepeatableReadCalls)
+		}
+	})
+
+	t.Run("InstrumentedDB wrapping beginner executes RR snapshot via instrumentedTransaction", func(t *testing.T) {
+		t.Parallel()
+		reader := sdkmetric.NewManualReader()
+		inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("identity-rr-inst"))
+		if err != nil {
+			t.Fatalf("NewInstruments: %v", err)
+		}
+		cache, err := NewIdentityEpochCache(inst, 0)
+		if err != nil {
+			t.Fatalf("NewIdentityEpochCache: %v", err)
+		}
+		inner := &fakeExecQueryer{
+			queryResponses: []queueFakeRows{
+				probeQueryRow(1, t1, "fp-1"),
+				{rows: [][]any{identitySnapshotFakeRow(1, t1)}},
+				probeQueryRow(1, t1, "fp-1"),
+			},
+		}
+		wrapped := &InstrumentedDB{Inner: inner, Instruments: inst, StoreName: "facts"}
+		if !databaseSupportsReadOnlyRepeatableRead(wrapped) {
+			t.Fatal("databaseSupportsReadOnlyRepeatableRead(beginner) = false, want true")
+		}
+		rows, err := NewFactStoreWithIdentityCache(wrapped, cache).ListActiveContainerImageIdentityFacts(context.Background())
+		if err != nil {
+			t.Fatalf("ListActiveContainerImageIdentityFacts() error = %v", err)
+		}
+		if len(rows) != 1 {
+			t.Fatalf("rows len = %d, want 1", len(rows))
+		}
+		if inner.beginReadOnlyRepeatableReadCalls != 1 || inner.transactionQueryCalls != 2 ||
+			inner.transactionCommitCalls != 1 || inner.transactionRollbackCalls != 0 {
+			t.Fatalf("tx counts begin/queries/commit/rollback = %d/%d/%d/%d, want 1/2/1/0",
+				inner.beginReadOnlyRepeatableReadCalls, inner.transactionQueryCalls,
+				inner.transactionCommitCalls, inner.transactionRollbackCalls)
+		}
+		var rm metricdata.ResourceMetrics
+		if err := reader.Collect(context.Background(), &rm); err != nil {
+			t.Fatalf("Collect: %v", err)
+		}
+		var readObs uint64
+		for _, sm := range rm.ScopeMetrics {
+			for _, m := range sm.Metrics {
+				if m.Name != "eshu_dp_postgres_query_duration_seconds" {
+					continue
+				}
+				hist, ok := m.Data.(metricdata.Histogram[float64])
+				if !ok {
+					t.Fatalf("expected Histogram, got %T", m.Data)
+				}
+				for _, pt := range hist.DataPoints {
+					readObs += pt.Count
+				}
+			}
+		}
+		// 1 pre-load probe + 2 queries inside instrumentedTransaction (page load + snapshot probe).
+		if readObs != 3 {
+			t.Fatalf("eshu_dp_postgres_query_duration_seconds count = %d, want 3", readObs)
+		}
+	})
 }

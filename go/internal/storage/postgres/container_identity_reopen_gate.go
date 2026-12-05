@@ -197,6 +197,9 @@ func (s *FactStore) supportsIdentityReadSnapshot() bool {
 
 func databaseSupportsReadOnlyRepeatableRead(database db.ExecQueryer) bool {
 	if instrumented, ok := database.(*InstrumentedDB); ok {
+		if instrumented == nil {
+			return false
+		}
 		return databaseSupportsReadOnlyRepeatableRead(instrumented.Inner)
 	}
 	_, ok := database.(db.ReadOnlyRepeatableReadBeginner)

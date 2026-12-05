@@ -168,10 +168,6 @@ func (l AuthorizedSupplyChainImpactEvidenceLoader) ListAuthorizedSupplyChainImpa
 		for _, envelope := range staticLoad.Envelopes {
 			loaded.StaticNonAdvisoryEvidenceFactIDs = supplychaincore.AppendEvidenceFactIDs(loaded.StaticNonAdvisoryEvidenceFactIDs, envelope)
 		}
-		if !staticLoad.Complete {
-			loaded.CoverageReason = boundedAuthorizedImpactLoaderReason(staticLoad.CoverageReason)
-			return nil
-		}
 		loaded.Complete = true
 		return nil
 	}
