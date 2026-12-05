@@ -111,7 +111,11 @@ func TestSlotLockClassScanSeesAPlantedHelperParamCollision(t *testing.T) {
 
 	writeFile := func(t *testing.T, dir, name, content string) {
 		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+		fullPath := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", name, err)
+		}
+		if err := os.WriteFile(fullPath, []byte(content), 0o644); err != nil {
 			t.Fatalf("write %s: %v", name, err)
 		}
 	}
@@ -264,6 +268,170 @@ func runShadowed(db interface{ Exec(string, ...any) }) {
 		_, unresolved := scanAdvisoryClasses(t, dir, "")
 		if len(unresolved) == 0 {
 			t.Fatalf("expected local variable shadowing package const to be marked unresolved")
+		}
+	})
+
+	t.Run("helper_self_shadow_with_safe_sibling_rejected", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFile(t, dir, "helper.go", helperSrc)
+		writeFile(t, dir, "safe_caller.go", `package planted
+
+func runSafe(db interface{ Exec(string, ...any) }) {
+	withPlantedLock(db, 9999, 1)
+}
+`)
+		writeFile(t, dir, "shadow_caller.go", fmt.Sprintf(`package planted
+
+func runShadowed(db interface{ Exec(string, ...any) }) {
+	withPlantedLock := withPlantedLock
+	withPlantedLock(db, %d, 1)
+}
+`, linksfreshnessstore.SlotLockClass))
+		classes, unresolved := scanAdvisoryClasses(t, dir, "")
+		hits := l.collisions(t, classes, linksfreshnessstore.SlotLockClass)
+		if len(unresolved) == 0 {
+			t.Fatalf("expected self-shadowed helper call to fail closed as unresolved, got classes=%d hits=%v", len(classes), hits)
+		}
+	})
+
+	t.Run("helper_inner_block_shadow_after_colliding_call_rejected", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFile(t, dir, "helper.go", helperSrc)
+		writeFile(t, dir, "safe_caller.go", `package planted
+
+func runSafe(db interface{ Exec(string, ...any) }) {
+	withPlantedLock(db, 9999, 1)
+}
+`)
+		writeFile(t, dir, "inner_shadow_caller.go", fmt.Sprintf(`package planted
+
+func runInnerShadow(db interface{ Exec(string, ...any) }, cond bool) {
+	withPlantedLock(db, %d, 1)
+	if cond {
+		withPlantedLock := 1
+		_ = withPlantedLock
+	}
+}
+`, linksfreshnessstore.SlotLockClass))
+		classes, unresolved := scanAdvisoryClasses(t, dir, "")
+		hits := l.collisions(t, classes, linksfreshnessstore.SlotLockClass)
+		if len(unresolved) == 0 {
+			t.Fatalf("expected colliding call before inner-block helper shadow to fail closed as unresolved, got classes=%d hits=%v", len(classes), hits)
+		}
+	})
+
+	t.Run("selector_field_matching_unexported_const_rejected", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFile(t, dir, "helper.go", helperSrc)
+		writeFile(t, dir, "selector_caller.go", `package planted
+
+const safeClass = 9999
+
+type lockCfg struct {
+	safeClass int
+}
+
+var cfg lockCfg
+
+func runSelector(db interface{ Exec(string, ...any) }) {
+	withPlantedLock(db, cfg.safeClass, 1)
+}
+`)
+		_, unresolved := scanAdvisoryClasses(t, dir, "")
+		if len(unresolved) == 0 {
+			t.Fatalf("expected dynamic struct-field selector cfg.safeClass matching unexported const to be marked unresolved")
+		}
+	})
+
+	t.Run("selector_field_matching_exported_const_rejected", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFile(t, dir, "helper.go", helperSrc)
+		writeFile(t, dir, "selector_caller.go", `package planted
+
+const ExportedClass = 9999
+
+type lockCfg struct {
+	ExportedClass int
+}
+
+var cfg lockCfg
+
+func runSelector(db interface{ Exec(string, ...any) }) {
+	withPlantedLock(db, cfg.ExportedClass, 1)
+}
+`)
+		_, unresolved := scanAdvisoryClasses(t, dir, "")
+		if len(unresolved) == 0 {
+			t.Fatalf("expected dynamic struct-field selector cfg.ExportedClass matching exported const to be marked unresolved")
+		}
+	})
+
+	t.Run("selector_local_shadow_of_imported_pkg_rejected", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFile(t, dir, "other/consts.go", `package other
+
+const ExportedClass = 9999
+`)
+		writeFile(t, dir, "helper.go", helperSrc)
+		writeFile(t, dir, "shadow_import_caller.go", `package planted
+
+import "example.com/other"
+
+type lockCfg struct {
+	ExportedClass int
+}
+
+func runShadowImport(db interface{ Exec(string, ...any) }, other lockCfg) {
+	withPlantedLock(db, other.ExportedClass, 1)
+}
+`)
+		_, unresolved := scanAdvisoryClasses(t, dir, "")
+		if len(unresolved) == 0 {
+			t.Fatalf("expected locally shadowed imported package selector other.ExportedClass to be marked unresolved")
+		}
+	})
+
+	t.Run("method_receiver_shadow_of_package_const_rejected", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFile(t, dir, "helper.go", helperSrc)
+		writeFile(t, dir, "recv_shadow_caller.go", `package planted
+
+const safeClass = 9999
+
+type lockKey int
+
+func (safeClass lockKey) run(db interface{ Exec(string, ...any) }) {
+	withPlantedLock(db, safeClass, 1)
+}
+`)
+		_, unresolved := scanAdvisoryClasses(t, dir, "")
+		if len(unresolved) == 0 {
+			t.Fatalf("expected method receiver shadowing package const to be marked unresolved")
+		}
+	})
+
+	t.Run("imported_exported_const_collision_detected", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFile(t, dir, "other/consts.go", fmt.Sprintf(`package other
+
+const ExportedClass = %d
+`, linksfreshnessstore.SlotLockClass))
+		writeFile(t, dir, "helper.go", helperSrc)
+		writeFile(t, dir, "imported_caller.go", `package planted
+
+import "example.com/other"
+
+func runImported(db interface{ Exec(string, ...any) }) {
+	withPlantedLock(db, other.ExportedClass, 1)
+}
+`)
+		classes, unresolved := scanAdvisoryClasses(t, dir, "")
+		if len(unresolved) > 0 {
+			t.Fatalf("imported exported const unresolved: %v", unresolved)
+		}
+		hits := l.collisions(t, classes, linksfreshnessstore.SlotLockClass)
+		if len(hits) != 1 {
+			t.Fatalf("imported exported const collisions = %v, want 1", hits)
 		}
 	})
 }

@@ -10,6 +10,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -88,10 +89,16 @@ var (
 	stripSQLNote = regexp.MustCompile(`(?m)--.*$`)
 )
 
+type exportedConst struct {
+	lit     *ast.BasicLit
+	dir     string
+	pkgName string
+}
+
 type advisoryScanner struct {
 	fset         *token.FileSet
 	consts       map[string]map[string]*ast.BasicLit
-	constsByName map[string][]*ast.BasicLit
+	constsByName map[string][]exportedConst
 	dirGoPaths   map[string][]string
 	parsedPath   map[string]bool
 	dirFiles     map[string][]*ast.File
@@ -104,7 +111,7 @@ func newAdvisoryScanner() *advisoryScanner {
 	return &advisoryScanner{
 		fset:         token.NewFileSet(),
 		consts:       map[string]map[string]*ast.BasicLit{},
-		constsByName: map[string][]*ast.BasicLit{},
+		constsByName: map[string][]exportedConst{},
 		dirGoPaths:   map[string][]string{},
 		parsedPath:   map[string]bool{},
 		dirFiles:     map[string][]*ast.File{},
@@ -140,7 +147,13 @@ func (s *advisoryScanner) parseGoFile(path, dir string, raw []byte) (*ast.File, 
 							s.consts[dir] = map[string]*ast.BasicLit{}
 						}
 						s.consts[dir][name.Name] = lit
-						s.constsByName[name.Name] = append(s.constsByName[name.Name], lit)
+						if ast.IsExported(name.Name) {
+							s.constsByName[name.Name] = append(s.constsByName[name.Name], exportedConst{
+								lit:     lit,
+								dir:     dir,
+								pkgName: file.Name.Name,
+							})
+						}
 					}
 				}
 			}
@@ -165,7 +178,38 @@ func (s *advisoryScanner) ensureDirParsed(dir string) error {
 	return nil
 }
 
-func (s *advisoryScanner) resolveConstArg(expr ast.Expr, dir string) (*ast.BasicLit, bool) {
+func fileHasImportIdent(file *ast.File, identName, constDir, constPkgName string) bool {
+	if file == nil {
+		return false
+	}
+	dirBase := filepath.Base(constDir)
+	for _, imp := range file.Imports {
+		impPath, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			continue
+		}
+		if imp.Name != nil {
+			if imp.Name.Name == "_" || imp.Name.Name == "." {
+				continue
+			}
+			if imp.Name.Name == identName &&
+				(impPath == dirBase || strings.HasSuffix(impPath, "/"+dirBase) || path.Base(impPath) == constPkgName) {
+				return true
+			}
+			continue
+		}
+		if identName == constPkgName &&
+			(path.Base(impPath) == identName || impPath == dirBase || strings.HasSuffix(impPath, "/"+dirBase)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *advisoryScanner) resolveConstArg(
+	expr ast.Expr, file *ast.File, dir string,
+	enclosingFn *ast.FuncDecl, enclosingLits []*ast.FuncLit,
+) (*ast.BasicLit, bool) {
 	switch e := expr.(type) {
 	case *ast.BasicLit:
 		return e, true
@@ -173,8 +217,21 @@ func (s *advisoryScanner) resolveConstArg(expr ast.Expr, dir string) (*ast.Basic
 		lit, ok := s.consts[dir][e.Name]
 		return lit, ok
 	case *ast.SelectorExpr:
-		if lits := s.constsByName[e.Sel.Name]; len(lits) == 1 {
-			return lits[0], true
+		if !ast.IsExported(e.Sel.Name) {
+			return nil, false
+		}
+		pkgIdent, ok := e.X.(*ast.Ident)
+		if !ok || identLocallyBound(enclosingFn, enclosingLits, pkgIdent.Name) {
+			return nil, false
+		}
+		var matched []*ast.BasicLit
+		for _, ec := range s.constsByName[e.Sel.Name] {
+			if fileHasImportIdent(file, pkgIdent.Name, ec.dir, ec.pkgName) {
+				matched = append(matched, ec.lit)
+			}
+		}
+		if len(matched) == 1 {
+			return matched[0], true
 		}
 	}
 	return nil, false
@@ -304,6 +361,9 @@ func identShadowedOrMutated(fn *ast.FuncDecl, enclosingLits []*ast.FuncLit, name
 
 func identLocallyBound(fn *ast.FuncDecl, enclosingLits []*ast.FuncLit, name string) bool {
 	if fn != nil {
+		if _, found, _ := paramInfo(fn.Recv, name); found {
+			return true
+		}
 		if _, found, _ := paramInfo(fn.Type.Params, name); found {
 			return true
 		}
@@ -333,7 +393,7 @@ func isNonValueIdentPosition(id *ast.Ident, parent ast.Node) bool {
 }
 
 func (s *advisoryScanner) resolveExpr(
-	expr ast.Expr, dir, pkgName string,
+	expr ast.Expr, file *ast.File, dir, pkgName string,
 	enclosingFn *ast.FuncDecl, enclosingLits []*ast.FuncLit,
 	visited map[string]bool,
 ) ([]resolvedBind, []string) {
@@ -358,7 +418,12 @@ func (s *advisoryScanner) resolveExpr(
 			return nil, []string{fmt.Sprintf("locally bound identifier %s", ident.Name)}
 		}
 	}
-	if lit, ok := s.resolveConstArg(expr, dir); ok {
+	if sel, ok := expr.(*ast.SelectorExpr); ok {
+		if pkgIdent, ok := sel.X.(*ast.Ident); ok && identLocallyBound(enclosingFn, enclosingLits, pkgIdent.Name) {
+			return nil, []string{fmt.Sprintf("locally bound selector base %s", pkgIdent.Name)}
+		}
+	}
+	if lit, ok := s.resolveConstArg(expr, file, dir, enclosingFn, enclosingLits); ok {
 		return []resolvedBind{{lit: lit}}, nil
 	}
 	return nil, []string{"no resolvable call argument"}
@@ -389,7 +454,11 @@ func (s *advisoryScanner) resolveHelperParam(
 			switch n := node.(type) {
 			case *ast.CallExpr:
 				id, ok := n.Fun.(*ast.Ident)
-				if !ok || id.Name != helperName || identLocallyBound(enclosingFn, enclosingLits, helperName) {
+				if !ok || id.Name != helperName {
+					return true
+				}
+				if identLocallyBound(enclosingFn, enclosingLits, helperName) {
+					unresolved = append(unresolved, fmt.Sprintf("%s: helper %s shadowed locally", s.fset.Position(n.Pos()), helperName))
 					return true
 				}
 				callCount++
@@ -398,7 +467,7 @@ func (s *advisoryScanner) resolveHelperParam(
 					unresolved = append(unresolved, fmt.Sprintf("caller %s of %s missing positional arg %d", callerPos, helperName, paramIdx))
 					return true
 				}
-				binds, reasons := s.resolveExpr(n.Args[paramIdx], dir, pkgName, enclosingFn, enclosingLits, visited)
+				binds, reasons := s.resolveExpr(n.Args[paramIdx], file, dir, pkgName, enclosingFn, enclosingLits, visited)
 				for _, b := range binds {
 					from := callerPos
 					if b.from != "" {
@@ -410,7 +479,11 @@ func (s *advisoryScanner) resolveHelperParam(
 					unresolved = append(unresolved, fmt.Sprintf("caller %s of %s: %s", callerPos, helperName, reason))
 				}
 			case *ast.Ident:
-				if n.Name != helperName || isNonValueIdentPosition(n, parent) || identLocallyBound(enclosingFn, enclosingLits, helperName) {
+				if n.Name != helperName || isNonValueIdentPosition(n, parent) {
+					return true
+				}
+				if identLocallyBound(enclosingFn, enclosingLits, helperName) {
+					unresolved = append(unresolved, fmt.Sprintf("%s: helper %s shadowed locally", s.fset.Position(n.Pos()), helperName))
 					return true
 				}
 				unresolved = append(unresolved, fmt.Sprintf("%s: helper %s referenced as a function value", s.fset.Position(n.Pos()), helperName))
@@ -476,7 +549,7 @@ func (s *advisoryScanner) bindArgs(site lockSite, n int) ([]resolvedBind, []stri
 					unresolved = append(unresolved, fmt.Sprintf("call at %s has only %d bind args for $%d", s.fset.Position(call.Pos()), len(call.Args)-a-1, n))
 					continue
 				}
-				binds, reasons := s.resolveExpr(call.Args[a+n], dir, file.Name.Name, enclosingFn, enclosingLits, map[string]bool{})
+				binds, reasons := s.resolveExpr(call.Args[a+n], file, dir, file.Name.Name, enclosingFn, enclosingLits, map[string]bool{})
 				resolved = append(resolved, binds...)
 				unresolved = append(unresolved, reasons...)
 			}
