@@ -19,10 +19,11 @@ import (
 )
 
 type conflictingSingleSource struct {
-	mu        sync.Mutex
-	conflicts int
-	calls     int
-	intents   []reducercontract.Intent
+	mu          sync.Mutex
+	conflicts   int
+	calls       int
+	emptyClaims int
+	intents     []reducercontract.Intent
 }
 
 func (s *conflictingSingleSource) Claim(context.Context) (reducercontract.Intent, bool, error) {
@@ -34,11 +35,18 @@ func (s *conflictingSingleSource) Claim(context.Context) (reducercontract.Intent
 			failure.ErrWorkClaimConflict)
 	}
 	if len(s.intents) == 0 {
+		s.emptyClaims++
 		return reducercontract.Intent{}, false, nil
 	}
 	next := s.intents[0]
 	s.intents = s.intents[1:]
 	return next, true, nil
+}
+
+func (s *conflictingSingleSource) emptyCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.emptyClaims
 }
 
 func (s *conflictingSingleSource) drained() bool {
@@ -60,6 +68,7 @@ func (s *conflictingBatchSource) ClaimBatch(_ context.Context, limit int) ([]red
 			failure.ErrWorkClaimConflict)
 	}
 	if len(s.intents) == 0 {
+		s.emptyClaims++
 		return nil, nil
 	}
 	end := limit
@@ -145,9 +154,11 @@ func TestServiceRunKeepsWorkersAfterClaimConflict(t *testing.T) {
 			}
 
 			var (
-				source  WorkSource
-				sink    WorkSink
-				drained func() bool
+				source        WorkSource
+				sink          WorkSink
+				drained       func() bool
+				emptyCount    func() int
+				wantConflicts int
 			)
 			if tc.batch {
 				bs := &conflictingBatchSource{conflictingSingleSource: conflictingSingleSource{
@@ -157,6 +168,8 @@ func TestServiceRunKeepsWorkersAfterClaimConflict(t *testing.T) {
 				source = bs
 				sink = &fakeBatchWorkSink{}
 				drained = bs.drained
+				emptyCount = bs.emptyCount
+				wantConflicts = bs.conflicts
 			} else {
 				ss := &conflictingSingleSource{
 					conflicts: 2 * tc.workers,
@@ -165,11 +178,19 @@ func TestServiceRunKeepsWorkersAfterClaimConflict(t *testing.T) {
 				source = ss
 				sink = &singleOnlyWorkSink{}
 				drained = ss.drained
+				emptyCount = ss.emptyCount
+				wantConflicts = ss.conflicts
 			}
 
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
+			const pollInterval = 37 * time.Millisecond
+			var (
+				waitMu       sync.Mutex
+				totalWaits   int
+				badDurations []time.Duration
+			)
 			svc := Service{
 				Workers:            tc.workers,
 				BatchPrefetchDepth: tc.prefetchDepth,
@@ -177,8 +198,14 @@ func TestServiceRunKeepsWorkersAfterClaimConflict(t *testing.T) {
 				Executor:           exec,
 				WorkSink:           sink,
 				Logger:             logger,
-				PollInterval:       time.Millisecond,
-				Wait: func(ctx context.Context, _ time.Duration) error {
+				PollInterval:       pollInterval,
+				Wait: func(ctx context.Context, d time.Duration) error {
+					waitMu.Lock()
+					totalWaits++
+					if d != pollInterval {
+						badDurations = append(badDurations, d)
+					}
+					waitMu.Unlock()
 					if drained() && exec.count() >= len(intents) {
 						cancel()
 						return context.Canceled
@@ -192,6 +219,19 @@ func TestServiceRunKeepsWorkersAfterClaimConflict(t *testing.T) {
 			}
 			if !drained() {
 				t.Fatal("claim loop stopped before scripted conflicts and intents drained")
+			}
+			waitMu.Lock()
+			gotTotalWaits := totalWaits
+			gotBadDurations := append([]time.Duration(nil), badDurations...)
+			waitMu.Unlock()
+			if len(gotBadDurations) > 0 {
+				t.Fatalf("Wait() received non-PollInterval durations %v, want %v", gotBadDurations, pollInterval)
+			}
+			// Wait() is invoked only on empty polls and on recoverClaimConflict.
+			// Subtracting observed empty polls pins the exact conflict-backoff waits.
+			gotConflictWaits := gotTotalWaits - emptyCount()
+			if gotConflictWaits < wantConflicts {
+				t.Fatalf("conflict-backoff Wait() calls = %d (total=%d empty=%d), want >= %d", gotConflictWaits, gotTotalWaits, emptyCount(), wantConflicts)
 			}
 			if got, want := exec.count(), len(intents); got != want {
 				t.Fatalf("executed intents = %d, want %d", got, want)
@@ -260,5 +300,113 @@ func TestServiceRunStillStopsOnNonConflictClaimError(t *testing.T) {
 				t.Fatalf("Run() error = %v, want %v", err, wantErr)
 			}
 		})
+	}
+}
+
+type blockingThenConflictBatchSource struct {
+	mu      sync.Mutex
+	calls   int
+	intents []reducercontract.Intent
+}
+
+func (s *blockingThenConflictBatchSource) Claim(context.Context) (reducercontract.Intent, bool, error) {
+	return reducercontract.Intent{}, false, nil
+}
+
+func (s *blockingThenConflictBatchSource) ClaimBatch(_ context.Context, limit int) ([]reducercontract.Intent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls++
+	if s.calls == 1 {
+		end := limit
+		if end > len(s.intents) {
+			end = len(s.intents)
+		}
+		batch := append([]reducercontract.Intent(nil), s.intents[:end]...)
+		s.intents = s.intents[end:]
+		return batch, nil
+	}
+	return nil, fmt.Errorf("batch claim reducer work: %w: deadlock detected (SQLSTATE 40P01)",
+		failure.ErrWorkClaimConflict)
+}
+
+type gatedClaimConflictExecutor struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (e *gatedClaimConflictExecutor) Execute(ctx context.Context, _ reducercontract.Intent) (reducercontract.Result, error) {
+	select {
+	case e.started <- struct{}{}:
+	default:
+	}
+	select {
+	case <-e.release:
+	case <-ctx.Done():
+		return reducercontract.Result{}, ctx.Err()
+	}
+	return reducercontract.Result{Status: ResultStatusSucceeded}, nil
+}
+
+func TestServiceBatchPrefetchCancelsDuringClaimConflictWaitWithBufferedItems(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	exec := &gatedClaimConflictExecutor{
+		started: make(chan struct{}, 2),
+		release: make(chan struct{}),
+	}
+	source := &blockingThenConflictBatchSource{
+		intents: []reducercontract.Intent{
+			claimConflictTestIntent("buffered-1"),
+			claimConflictTestIntent("buffered-2"),
+			claimConflictTestIntent("buffered-3"),
+			claimConflictTestIntent("buffered-4"),
+			claimConflictTestIntent("buffered-5"),
+		},
+	}
+	waitEntered := make(chan struct{}, 1)
+	svc := Service{
+		Workers:            2,
+		BatchPrefetchDepth: 4,
+		WorkSource:         source,
+		Executor:           exec,
+		WorkSink:           &fakeBatchWorkSink{},
+		PollInterval:       25 * time.Millisecond,
+		Wait: func(waitCtx context.Context, _ time.Duration) error {
+			select {
+			case waitEntered <- struct{}{}:
+			default:
+			}
+			<-waitCtx.Done()
+			return waitCtx.Err()
+		},
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- svc.Run(ctx) }()
+
+	select {
+	case <-exec.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for first buffered item to start executing")
+	}
+	select {
+	case <-waitEntered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for claimPrefetchBatches to enter recoverClaimConflict Wait")
+	}
+	cancel()
+	close(exec.release)
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run() error = %v, want nil on clean cancel during recoverClaimConflict wait", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for batch_prefetch service to exit after cancel during recoverClaimConflict wait")
 	}
 }
