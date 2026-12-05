@@ -135,6 +135,7 @@ const (
 	deadIaCListFailedMessage      = "list dead-IaC findings failed"
 	deadIaCRowsCheckFailedMessage = "check dead-IaC materialized rows failed"
 	deadIaCFilesFailedMessage     = "read dead-IaC repository files failed"
+	deadIaCAnalyzeFailedMessage   = "analyze dead-IaC reachability failed"
 )
 
 func (h *Handler) handleDeadIaC(w http.ResponseWriter, r *http.Request) {
@@ -238,7 +239,11 @@ func (h *Handler) handleDeadIaC(w http.ResponseWriter, r *http.Request) {
 		writeIaCReadFailure(w, r, err, DeadCapability, deadIaCFilesFailedMessage)
 		return
 	}
-	findings := analyzeDeadIaC(filesByRepo, iacreachability.FamilyFilter(families), req.IncludeAmbiguous)
+	findings, err := analyzeDeadIaC(r.Context(), filesByRepo, iacreachability.FamilyFilter(families), req.IncludeAmbiguous)
+	if err != nil {
+		writeIaCReadFailure(w, r, err, DeadCapability, deadIaCAnalyzeFailedMessage)
+		return
+	}
 	totalFindings := len(findings)
 	findings = pageDeadIaCFindings(findings, req.Limit, req.Offset)
 	h.enrichDeadIaCRepoNames(r.Context(), findings)
@@ -445,14 +450,18 @@ func normalizeDeadIaCFamilies(raw []string) []string {
 }
 
 func analyzeDeadIaC(
+	ctx context.Context,
 	filesByRepo map[string][]iacreachability.File,
 	families map[string]bool,
 	includeAmbiguous bool,
-) []deadIaCFinding {
-	rows := iacreachability.Analyze(filesByRepo, iacreachability.Options{
+) ([]deadIaCFinding, error) {
+	rows, err := iacreachability.AnalyzeContext(ctx, filesByRepo, iacreachability.Options{
 		Families:         families,
 		IncludeAmbiguous: includeAmbiguous,
 	})
+	if err != nil {
+		return nil, err
+	}
 	rows = iacreachability.CleanupRows(rows, includeAmbiguous)
 	findings := make([]deadIaCFinding, 0, len(rows))
 	for _, row := range rows {
@@ -468,5 +477,5 @@ func analyzeDeadIaC(
 			Limitations:  append([]string(nil), row.Limitations...),
 		})
 	}
-	return findings
+	return findings, nil
 }

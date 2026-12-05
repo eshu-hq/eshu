@@ -46,37 +46,9 @@ func composeServiceArtifacts(file File) []artifact {
 	return artifacts
 }
 
-func isComposeFile(relativePath string) bool {
-	switch strings.ToLower(path.Base(relativePath)) {
-	case "compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml":
-		return true
-	default:
-		return false
-	}
-}
-
-func recordComposeReferences(index referenceIndex, file File) {
-	for _, line := range strings.Split(file.Content, "\n") {
-		line = strings.TrimSpace(line)
-		if !strings.Contains(line, "docker compose") && !strings.Contains(line, "docker-compose") {
-			continue
-		}
-		evidence := file.RelativePath + ": compose service reference " + line
-		if strings.Contains(line, "{{") || strings.Contains(line, "${") {
-			for _, token := range referenceTokens(file.Content) {
-				addReference(index.ambiguous, "compose", token, evidence)
-			}
-			continue
-		}
-		for _, service := range composeServicesFromCommand(line) {
-			addReference(index.used, "compose", service, evidence)
-		}
-	}
-}
-
-func composeServicesFromCommand(line string) []string {
-	fields := strings.Fields(strings.NewReplacer("'", " ", `"`, " ").Replace(line))
-	commands := map[string]bool{
+var (
+	composeQuoteReplacer = strings.NewReplacer("'", " ", `"`, " ")
+	composeSubcommands   = map[string]bool{
 		"exec":    true,
 		"logs":    true,
 		"restart": true,
@@ -85,6 +57,44 @@ func composeServicesFromCommand(line string) []string {
 		"stop":    true,
 		"up":      true,
 	}
+)
+
+func isComposeFile(relativePath string) bool {
+	base := path.Base(relativePath)
+	return strings.EqualFold(base, "compose.yaml") ||
+		strings.EqualFold(base, "compose.yml") ||
+		strings.EqualFold(base, "docker-compose.yaml") ||
+		strings.EqualFold(base, "docker-compose.yml")
+}
+
+func recordComposeReferences(index referenceIndex, file File, tokens *fileTokenCache) {
+	if !strings.Contains(file.Content, "docker compose") && !strings.Contains(file.Content, "docker-compose") {
+		return
+	}
+	for rest := file.Content; ; {
+		line, after, hasNewline := strings.Cut(rest, "\n")
+		line = strings.TrimSpace(line)
+		if strings.Contains(line, "docker compose") || strings.Contains(line, "docker-compose") {
+			evidence := file.RelativePath + ": compose service reference " + line
+			if strings.Contains(line, "{{") || strings.Contains(line, "${") {
+				for _, token := range tokens.get() {
+					index.addReference(index.ambiguous, "compose", token, evidence)
+				}
+			} else {
+				for _, service := range composeServicesFromCommand(line) {
+					index.addReference(index.used, "compose", service, evidence)
+				}
+			}
+		}
+		if !hasNewline {
+			break
+		}
+		rest = after
+	}
+}
+
+func composeServicesFromCommand(line string) []string {
+	fields := strings.Fields(composeQuoteReplacer.Replace(line))
 	seenCommand := false
 	var services []string
 	for _, field := range fields {
@@ -93,7 +103,7 @@ func composeServicesFromCommand(line string) []string {
 			continue
 		}
 		if !seenCommand {
-			if commands[field] {
+			if composeSubcommands[field] {
 				seenCommand = true
 			}
 			continue

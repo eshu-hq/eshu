@@ -74,7 +74,7 @@ const IaCReadAdmissionContractVersion = "v0"
 //   - GraphQuery.RunSingle is deliberately excluded: the resource
 //     list hydrates its bounded inventory page through Run only.
 //     The dead-route content-fallback leg (ListRepositories,
-//     MatchRepositories, ListRepoFiles, GetFileContent) rides the
+//     MatchRepositories, ListRepoFiles, GetFileContents) rides the
 //     IaCDeadContentAdmission v0 supplement beside this pin, never
 //     inside it. MetricsReadAdmission does not apply: non-test iac
 //     touches no TimeSeries source.

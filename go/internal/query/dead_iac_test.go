@@ -32,6 +32,27 @@ func (f fakeIaCDeadContentStore) GetFileContent(_ context.Context, repoID, relat
 	return nil, nil
 }
 
+func (f fakeIaCDeadContentStore) GetFileContents(_ context.Context, repoID string, relativePaths []string) ([]FileContent, error) {
+	seen := make(map[string]struct{}, len(relativePaths))
+	byPath := make(map[string]FileContent, len(f.files[repoID]))
+	for _, file := range f.files[repoID] {
+		if _, ok := byPath[file.RelativePath]; !ok {
+			byPath[file.RelativePath] = file
+		}
+	}
+	out := make([]FileContent, 0, len(relativePaths))
+	for _, relativePath := range relativePaths {
+		if _, ok := seen[relativePath]; ok {
+			continue
+		}
+		seen[relativePath] = struct{}{}
+		if file, ok := byPath[relativePath]; ok {
+			out = append(out, file)
+		}
+	}
+	return out, nil
+}
+
 func (f fakeIaCDeadContentStore) MatchRepositories(
 	ctx context.Context,
 	selector string,

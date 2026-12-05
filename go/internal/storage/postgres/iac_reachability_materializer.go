@@ -60,7 +60,10 @@ func (s IngestionStore) MaterializeIaCReachability(
 		return fmt.Errorf("load active IaC content files: %w", err)
 	}
 
-	analyzedRows := iacreachability.Analyze(filesByRepo, iacreachability.Options{IncludeAmbiguous: true})
+	analyzedRows, err := iacreachability.AnalyzeContext(ctx, filesByRepo, iacreachability.Options{IncludeAmbiguous: true})
+	if err != nil {
+		return fmt.Errorf("analyze IaC reachability: %w", err)
+	}
 	materializedRows := iacReachabilityRowsForActiveGenerations(analyzedRows, activeGenerations, s.now())
 	if err := iacstore.NewIaCReachabilityStore(s.database).Upsert(ctx, materializedRows); err != nil {
 		return err

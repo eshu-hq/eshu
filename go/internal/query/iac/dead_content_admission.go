@@ -16,14 +16,18 @@ import (
 // reducer-materialized rows are absent or empty — ListRepositories
 // for the repo-name enrichment, MatchRepositories for the
 // access-filtered selector resolution, ListRepoFiles for the bounded
-// per-repo file page, and GetFileContent for the blank-file reload —
-// re-declared here in this IaC-scoped shape instead of embedding
-// ContentStore, so the pin grants nothing beyond those four reads and
-// no other family can cite it as coverage. A breaking change to the
-// read shape fails the frozen method-set test until that list is
-// deliberately updated; bump this version alongside (manually — the
-// bump is convention, the frozen list is the enforcement) so dest
-// consumers can pin the shape.
+// per-repo file page, and GetFileContents for the bounded batched
+// blank-file reload — re-declared here in this IaC-scoped shape
+// instead of embedding ContentStore, so the pin grants nothing beyond
+// those four reads and no other family can cite it as coverage. A
+// breaking change to the read shape fails the frozen method-set test
+// until that list is deliberately updated; bump this version alongside
+// (manually — the bump is convention, the frozen list is the
+// enforcement) so dest consumers can pin the shape.
+//
+// The shape stays v0 through the #12053/#12145 batched reload update
+// (GetFileContent -> GetFileContents): the seam is still unwired and
+// pre-consumption, so no pinned dest consumer exists to break.
 const IaCDeadContentAdmissionContractVersion = "v0"
 
 // IaCDeadContentAdmission is the versioned supplemental
@@ -45,7 +49,7 @@ type IaCDeadContentAdmission interface {
 	ListRepositories(context.Context) ([]querycontract.RepositoryCatalogEntry, error)
 	MatchRepositories(context.Context, string) ([]querycontract.RepositoryCatalogEntry, error)
 	ListRepoFiles(context.Context, string, int) ([]querycontract.FileContent, error)
-	GetFileContent(context.Context, string, string) (*querycontract.FileContent, error)
+	GetFileContents(context.Context, string, []string) ([]querycontract.FileContent, error)
 }
 
 // The mirror assertion keeps the supplemental pin honest about its

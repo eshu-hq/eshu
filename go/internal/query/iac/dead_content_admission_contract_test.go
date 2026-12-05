@@ -18,9 +18,9 @@ import (
 // dead-route content fallback behind POST /api/v0/iac/dead: the two
 // catalog reads the route exercises (ListRepositories for the
 // repo-name enrichment, MatchRepositories for the access-filtered
-// selector resolution) plus the two file reads of the blank-file
-// reload (ListRepoFiles, GetFileContent), re-declared here in this
-// IaC-scoped shape instead of embedding the shared ContentStore
+// selector resolution) plus the two file reads of the bounded batched
+// blank-file reload (ListRepoFiles, GetFileContents), re-declared here
+// in this IaC-scoped shape instead of embedding the shared ContentStore
 // port, so no other family can cite this pin. A renamed, added,
 // removed, or re-signed method fails here until the list is
 // deliberately updated; bump
@@ -28,7 +28,7 @@ import (
 // bump is convention, the frozen list is the enforcement) so dest
 // consumers can pin the shape.
 var frozenIaCDeadContentAdmission = []string{
-	"GetFileContent func(context.Context, string, string) (*querycontract.FileContent, error)",
+	"GetFileContents func(context.Context, string, []string) ([]querycontract.FileContent, error)",
 	"ListRepoFiles func(context.Context, string, int) ([]querycontract.FileContent, error)",
 	"ListRepositories func(context.Context) ([]querycontract.RepositoryCatalogEntry, error)",
 	"MatchRepositories func(context.Context, string) ([]querycontract.RepositoryCatalogEntry, error)",
@@ -39,7 +39,7 @@ var frozenIaCDeadContentAdmission = []string{
 // two file reads, no wider store surface.
 type iaCDeadContentAdmissionWitness struct{}
 
-func (iaCDeadContentAdmissionWitness) GetFileContent(context.Context, string, string) (*querycontract.FileContent, error) {
+func (iaCDeadContentAdmissionWitness) GetFileContents(context.Context, string, []string) ([]querycontract.FileContent, error) {
 	return nil, nil
 }
 

@@ -17,7 +17,7 @@ import (
 // the satellite cannot serve is void on arrival.
 type externalDeadContentAdmissionStub struct {
 	lastRepoID string
-	lastPath   string
+	lastPaths  []string
 	lastLimit  int
 	files      []querycontract.FileContent
 	repos      []querycontract.RepositoryCatalogEntry
@@ -52,20 +52,24 @@ func (s *externalDeadContentAdmissionStub) ListRepoFiles(
 	return append([]querycontract.FileContent(nil), s.files...), nil
 }
 
-func (s *externalDeadContentAdmissionStub) GetFileContent(
+func (s *externalDeadContentAdmissionStub) GetFileContents(
 	_ context.Context,
 	repoID string,
-	relativePath string,
-) (*querycontract.FileContent, error) {
+	relativePaths []string,
+) ([]querycontract.FileContent, error) {
 	s.lastRepoID = repoID
-	s.lastPath = relativePath
+	s.lastPaths = append([]string(nil), relativePaths...)
+	want := make(map[string]struct{}, len(relativePaths))
+	for _, p := range relativePaths {
+		want[p] = struct{}{}
+	}
+	var out []querycontract.FileContent
 	for i := range s.files {
-		if s.files[i].RelativePath == relativePath {
-			row := s.files[i]
-			return &row, nil
+		if _, ok := want[s.files[i].RelativePath]; ok {
+			out = append(out, s.files[i])
 		}
 	}
-	return nil, nil
+	return out, nil
 }
 
 var _ iac.IaCDeadContentAdmission = (*externalDeadContentAdmissionStub)(nil)
@@ -110,14 +114,14 @@ func TestExternalPackageCanServeDeadContentAdmission(t *testing.T) {
 		t.Fatalf("external ListRepoFiles saw repo %q limit %d, want %q limit %d", stub.lastRepoID, stub.lastLimit, "repo-infra", 10000)
 	}
 
-	got, err := admission.GetFileContent(t.Context(), "repo-infra", "main.tf")
+	got, err := admission.GetFileContents(t.Context(), "repo-infra", []string{"main.tf"})
 	if err != nil {
-		t.Fatalf("external GetFileContent: %v", err)
+		t.Fatalf("external GetFileContents: %v", err)
 	}
-	if got == nil || got.Content != `resource "aws_s3_bucket" "logs" {}` {
-		t.Fatalf("external GetFileContent = %#v, want the stub file content", got)
+	if len(got) != 1 || got[0].Content != `resource "aws_s3_bucket" "logs" {}` {
+		t.Fatalf("external GetFileContents = %#v, want the stub file content", got)
 	}
-	if stub.lastPath != "main.tf" {
-		t.Fatalf("external GetFileContent saw path %q, want %q", stub.lastPath, "main.tf")
+	if len(stub.lastPaths) != 1 || stub.lastPaths[0] != "main.tf" {
+		t.Fatalf("external GetFileContents saw paths %q, want %q", stub.lastPaths, []string{"main.tf"})
 	}
 }
