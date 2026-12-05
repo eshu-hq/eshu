@@ -53,15 +53,16 @@ export interface AuditResult {
   pageResults: PageA11yResult[];
   structuredViolations: StructuredViolation[];
   skippedPages: number;
-  // Subset of skippedPages whose readiness wait failed: placeholder still
-  // shown, blank page, or the wait itself threw.
+  // Subset of skippedPages that never reached a real screen: navigation
+  // failed, placeholder still shown, blank page, or the wait itself threw.
   unreadyPages: number;
 }
 
 // coverageFailures returns why the audit's coverage cannot be trusted. A page
-// that never became ready fails outright: tolerating it would let the gate
-// pass or fail on how fast the host happened to be. Other skipped pages keep
-// the allowance of 10% of pages, at least 9.
+// that never became ready, a failed navigation included, fails outright:
+// tolerating it would let the gate pass with pages never audited, depending on
+// the host. Other skipped pages (axe-core scan errors) keep the allowance of
+// 10% of pages, at least 9.
 export function coverageFailures(
   counts: Pick<AuditResult, "skippedPages" | "unreadyPages">,
   totalPages: number,
@@ -69,8 +70,9 @@ export function coverageFailures(
   const failures: string[] = [];
   if (counts.unreadyPages > 0) {
     failures.push(
-      `${counts.unreadyPages} page(s) never became ready (placeholder still shown, blank, ` +
-        "or the wait itself failed), so were not audited; see each one's 'on screen' line",
+      `${counts.unreadyPages} page(s) never became ready (navigation failed, placeholder ` +
+        "still shown, blank, or the wait itself failed), so were not audited; see each one's " +
+        "'on screen' line",
     );
   }
   const maxAllowedSkipped = Math.max(9, Math.ceil(totalPages * 0.1));
@@ -99,12 +101,12 @@ export async function auditAllPages(
   for (const test of tests) {
     const consoleLog = collectConsoleErrors(page);
     try {
-      await page.goto(`${baseUrl}${test.path}`, {
-        waitUntil: "domcontentloaded",
-        timeout: navTimeoutMs,
-      });
-      await page.waitForTimeout(settleMs);
       try {
+        await page.goto(`${baseUrl}${test.path}`, {
+          waitUntil: "domcontentloaded",
+          timeout: navTimeoutMs,
+        });
+        await page.waitForTimeout(settleMs);
         await waitForRealPage(page, readyTimeoutMs);
       } catch (err) {
         unreadyPages += 1;

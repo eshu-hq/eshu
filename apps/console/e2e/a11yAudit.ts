@@ -68,7 +68,7 @@ function printPageResults(results: PageA11yResult[]): void {
   const pagesWithErrors = results.filter((r) => r.error).length;
 
   process.stdout.write(
-    `console-a11y: ${results.length} pages scanned, ${pagesWithViolations} with violations, ${pagesWithErrors} navigation errors\n`,
+    `console-a11y: ${results.length} pages, ${pagesWithViolations} with violations, ${pagesWithErrors} not audited because of an error\n`,
   );
 
   for (const r of results) {

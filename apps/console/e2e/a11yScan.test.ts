@@ -15,7 +15,8 @@ const route: PageTest = {
 };
 
 const notReady =
-  "1 page(s) never became ready (placeholder still shown, blank, or the wait itself failed), " +
+  "1 page(s) never became ready (navigation failed, placeholder still shown, blank, or the " +
+  "wait itself failed), " +
   "so were not audited; see each one's 'on screen' line";
 
 // An analyzer that records what was on screen when axe would have run.
@@ -74,6 +75,38 @@ describe("auditAllPages", () => {
 
     expect(result.pageResults[0]?.error).toContain('loading=false text=""');
     expect(coverageFailures(result, 1)).toEqual([notReady]);
+  });
+
+  it("counts a rejected navigation as never ready, not as a tolerated skip", async () => {
+    document.body.innerHTML = realPage;
+    const page = fakePage();
+    page.goto = async () => {
+      throw new Error("page.goto: net::ERR_NETWORK_CHANGED");
+    };
+    const scanned: string[] = [];
+
+    const result = await auditAllPages(page, "http://127.0.0.1:1", [route], {
+      analyze: analyzer(scanned),
+    });
+
+    expect(scanned).toEqual([]);
+    expect(result.unreadyPages).toBe(1);
+    expect(result.pageResults[0]?.error).toContain("net::ERR_NETWORK_CHANGED");
+    expect(coverageFailures(result, 86)).toEqual([notReady]);
+  });
+
+  it("keeps an axe scan error inside the skip allowance", async () => {
+    document.body.innerHTML = realPage;
+
+    const result = await auditAllPages(fakePage(), "http://127.0.0.1:1", [route], {
+      analyze: async () => {
+        throw new Error("axe crashed");
+      },
+    });
+
+    expect(result.skippedPages).toBe(1);
+    expect(result.unreadyPages).toBe(0);
+    expect(coverageFailures(result, 86)).toEqual([]);
   });
 
   it("shows a skipped page's own console errors, and no other page's", async () => {
