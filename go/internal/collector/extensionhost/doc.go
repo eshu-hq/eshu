@@ -74,4 +74,15 @@
 // The vulnerability-intelligence host uses it to write
 // vulnerability_source_states; an attempt-row write error fails the claim
 // retryable with FailureClassSourceStateRecord.
+//
+// Freshness hints: both Source.collectedGeneration and CommitHandler preserve
+// empty hints and explicit source hints (ETag, cursor, or revision) trimmed
+// verbatim. When an extension emits the generic placeholder "snapshot"
+// (case-insensitive), both paths derive the same deterministic
+// "snapshot:v1:<sha256>" fingerprint over component ID, component version, and
+// the sorted deduplicated fact tuples (fact kind, stable fact key, tombstone
+// flag, and canonical JSON payload), omitting volatile generation IDs,
+// timestamps, and fact IDs. Consecutive identical runs still skip as unchanged,
+// while fact-set changes or component handoffs produce a distinct hint and
+// commit.
 package extensionhost

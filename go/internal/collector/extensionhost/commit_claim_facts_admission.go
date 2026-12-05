@@ -20,6 +20,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/component"
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -198,14 +199,23 @@ func (h *CommitHandler) buildTarget(result sdkcollector.Result) (scope.Ingestion
 			"instance_id":  h.instanceID,
 		},
 	}
+	var freshnessEnvelopes []facts.Envelope
+	if isGenericSnapshotFreshnessHint(result.Generation.FreshnessHint) {
+		freshnessEnvelopes = freshnessEnvelopesFromSDKFacts(result.Facts)
+	}
 	generation := scope.ScopeGeneration{
-		GenerationID:    strings.TrimSpace(result.Generation.ID),
-		ScopeID:         strings.TrimSpace(echo.Scope.ID),
-		ObservedAt:      observedAt,
-		IngestedAt:      ingestedAt,
-		Status:          scope.GenerationStatusPending,
-		TriggerKind:     scope.TriggerKindSnapshot,
-		FreshnessHint:   result.Generation.FreshnessHint,
+		GenerationID: strings.TrimSpace(result.Generation.ID),
+		ScopeID:      strings.TrimSpace(echo.Scope.ID),
+		ObservedAt:   observedAt,
+		IngestedAt:   ingestedAt,
+		Status:       scope.GenerationStatusPending,
+		TriggerKind:  scope.TriggerKindSnapshot,
+		FreshnessHint: effectiveExtensionFreshnessHint(
+			result.Generation.FreshnessHint,
+			h.componentID,
+			h.manifest.Metadata.Version,
+			freshnessEnvelopes,
+		),
 		TrustedDeletion: result.Generation.TrustedDeletion,
 	}
 	return scopeValue, generation, nil
