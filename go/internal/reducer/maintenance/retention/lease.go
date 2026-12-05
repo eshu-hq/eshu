@@ -226,6 +226,12 @@ func (r *Runner) runPostPruneSweeps(ctx context.Context, policy Policy) error {
 	if generationRetentionLeaseLost(ctx) {
 		return fmt.Errorf("generation retention pass: %w", errGenerationRetentionLeaseLost)
 	}
+	// The container-image support-set GC (#12152) takes its unreferenced-set
+	// census on every pass it is due, and deletes only when opted in.
+	r.sweepContainerImageSupportsIfDue(ctx, policy)
+	if generationRetentionLeaseLost(ctx) {
+		return fmt.Errorf("generation retention pass: %w", errGenerationRetentionLeaseLost)
+	}
 	return nil
 }
 

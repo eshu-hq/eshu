@@ -2916,6 +2916,23 @@ type Instruments struct {
 	// RelationshipRetentionCapped counts the sweep passes that stopped with
 	// orphans left, by cap (rows, deadline, list): the lag signal.
 	RelationshipRetentionCapped metric.Int64Counter
+	// RetentionContainerImageSupportUnreferencedSets is the count of
+	// unreferenced container-image support sets older than the grace window
+	// listed by the last census (#12152); it saturates at the census list
+	// limit. The census runs whether or not deletes are enabled.
+	RetentionContainerImageSupportUnreferencedSets metric.Int64Gauge
+	// RetentionContainerImageSupportRowsSwept counts the container-image
+	// support rows the sweep deleted, by table (container_image_identity_supports,
+	// container_image_identity_support_sets).
+	RetentionContainerImageSupportRowsSwept metric.Int64Counter
+	// RetentionContainerImageSupportSetsSkipped counts the unreferenced
+	// support sets a sweep pass left for a later pass, by reason (lock_busy,
+	// lock_timeout, ineligible).
+	RetentionContainerImageSupportSetsSkipped metric.Int64Counter
+	// RetentionContainerImageSupportCapped counts the container-image support
+	// sweep passes that stopped with unreferenced sets left, by cap (rows,
+	// deadline, list).
+	RetentionContainerImageSupportCapped metric.Int64Counter
 	// ChangedSinceLinkDuration, ChangedSinceLinkDeltaRows and
 	// ChangedSinceLinkKeys describe committed links by link_kind.
 	ChangedSinceLinkDuration  metric.Float64Histogram

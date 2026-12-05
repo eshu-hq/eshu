@@ -48,6 +48,16 @@ const SpanGenerationRetentionRelationshipSweep = "generation_retention.relations
 // relationship retention batch adds to the sweep span.
 const GenerationRetentionRelationshipBatchEvent = "generation_retention.relationship_batch"
 
+// SpanGenerationRetentionContainerImageSupportSweep wraps one container-image
+// support retention pass (#12152): the unreferenced-set census and, when
+// deletes are enabled, the committed batches. Set identifiers stay out of span
+// attributes and metric labels.
+const SpanGenerationRetentionContainerImageSupportSweep = "generation_retention.container_image_support_sweep"
+
+// GenerationRetentionContainerImageSupportBatchEvent is the span event one
+// committed container-image support retention batch adds to the sweep span.
+const GenerationRetentionContainerImageSupportBatchEvent = "generation_retention.container_image_support_batch"
+
 // registerGenerationRetentionPhaseInstruments registers the per-phase,
 // scope-lock-hold and search index pre-delete batch histograms of the
 // generation retention cycle, the search index orphan census gauge and
@@ -194,6 +204,39 @@ func registerGenerationRetentionPhaseInstruments(meter metric.Meter, inst *Instr
 		metric.WithUnit("{pass}"),
 	); err != nil {
 		return fmt.Errorf("register RelationshipRetentionCapped counter: %w", err)
+	}
+	return registerContainerImageSupportRetentionInstruments(meter, inst)
+}
+
+func registerContainerImageSupportRetentionInstruments(meter metric.Meter, inst *Instruments) error {
+	var err error
+	if inst.RetentionContainerImageSupportUnreferencedSets, err = meter.Int64Gauge(
+		"eshu_dp_retention_container_image_support_unreferenced_sets",
+		metric.WithDescription("Unreferenced container-image support sets older than the grace window not referenced by active_set_id or last_set_id, at the last census (saturates at the census list limit)"),
+		metric.WithUnit("{set}"),
+	); err != nil {
+		return fmt.Errorf("register RetentionContainerImageSupportUnreferencedSets gauge: %w", err)
+	}
+	if inst.RetentionContainerImageSupportRowsSwept, err = meter.Int64Counter(
+		"eshu_dp_retention_container_image_support_rows_swept_total",
+		metric.WithDescription("Container-image support rows the retention sweep deleted from unreferenced support sets, by table"),
+		metric.WithUnit("{row}"),
+	); err != nil {
+		return fmt.Errorf("register RetentionContainerImageSupportRowsSwept counter: %w", err)
+	}
+	if inst.RetentionContainerImageSupportSetsSkipped, err = meter.Int64Counter(
+		"eshu_dp_retention_container_image_support_sets_skipped_total",
+		metric.WithDescription("Unreferenced container-image support sets a sweep pass left for a later pass, by reason (lock_busy, lock_timeout, ineligible)"),
+		metric.WithUnit("{set}"),
+	); err != nil {
+		return fmt.Errorf("register RetentionContainerImageSupportSetsSkipped counter: %w", err)
+	}
+	if inst.RetentionContainerImageSupportCapped, err = meter.Int64Counter(
+		"eshu_dp_retention_container_image_support_capped_total",
+		metric.WithDescription("Container-image support retention sweep passes that stopped with unreferenced sets left, by cap (rows, deadline, list)"),
+		metric.WithUnit("{pass}"),
+	); err != nil {
+		return fmt.Errorf("register RetentionContainerImageSupportCapped counter: %w", err)
 	}
 	return nil
 }

@@ -182,3 +182,24 @@ still holds a `$` placeholder, matching its existing check on `base_image`. The
 parser expands ARG defaults declared before the first `FROM` and leaves a
 reference unexpanded only when its value is known at build time, so a
 placeholder tag is no longer joined into a literal image reference.
+
+## Support-set semantic dedup and scope ownership filtering
+
+- **Warning-held prior dedup (`container_image_identity_support_set.go`):**
+  `buildContainerImageIdentitySupportSet` merges `HeldDecisions` base
+  attribution onto carried-forward `prior` supports and then deduplicates
+  `prior` rows against fresh current canonical decisions (and against each
+  other in canonical sort order) by semantic support plus normalized
+  `SourceLayers` (excluding `EvidenceFactIDs`). Rotating `EvidenceFactIDs`
+  across repeated warning-held passes produce 1 support row instead of N while
+  preserving distinct `IdentityStrength`, `Outcome`, and `SourceLayers` rows.
+- **Cross-scope ownership filter (`scope_ownership.go`):**
+  `ContainerImageIdentityHandler.Handle` still loads cross-scope active
+  registry, SLSA, CI, and repository facts for accurate tag/digest resolution,
+  then filters built decisions BEFORE `planContainerImageIdentityRetirement`
+  and `projectEffectiveContainerImageIdentityEdges`, retaining a decision only
+  when (1) its `EvidenceFactIDs` intersect the scope-local (or owner-gated CI)
+  facts, (2) the owning repository ID matches `RepositoryID`,
+  `SourceRepositoryIDs`, `BuildProvenanceRepositoryIDs`, or
+  `BaseImageForRepositoryIDs`, or (3) the triggering `oci-registry://` scope
+  equals or slash-prefixes the decision's canonical OCI repository ID.

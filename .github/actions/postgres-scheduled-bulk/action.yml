@@ -77,6 +77,29 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh container_image_retention database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_container_image_retention_scheduled'
+    - name: Run container_image_retention proofs
+      working-directory: go
+      env:
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_container_image_retention_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group container_image_retention)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/retention/containerimage -run "${selector}" | tee "${RUNNER_TEMP}/container_image_retention.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/container_image_retention.jsonl" --group container_image_retention
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Run disposable golden corpus residual proof
       working-directory: go
       env:
@@ -226,6 +249,7 @@ runs:
           ${{ runner.temp }}/infra_inventory.jsonl
           ${{ runner.temp }}/disposable_gate.jsonl
           ${{ runner.temp }}/disposable_query.jsonl
+          ${{ runner.temp }}/container_image_retention.jsonl
           ${{ runner.temp }}/containerimage.jsonl
         if-no-files-found: error
         retention-days: 14

@@ -221,6 +221,7 @@ var spanNames = []string{
 	SpanReducerStatusSummaryPass,
 	SpanGenerationRetentionExpiredReport,
 	SpanGenerationRetentionRelationshipSweep,
+	SpanGenerationRetentionContainerImageSupportSweep,
 }
 
 var logKeys = []string{

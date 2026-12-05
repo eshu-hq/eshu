@@ -84,6 +84,17 @@ type Policy struct {
 	// RelationshipRetentionRowCap bounds one relationship sweep pass's deleted
 	// rows; unset (0) leaves the storage default of 100,000.
 	RelationshipRetentionRowCap int64
+	// ContainerImageSupportRetentionDeletesEnabled opts into deleting
+	// unreferenced container_image_identity_support_sets and child supports
+	// older than the grace window (#12152). Off by default; the read-only
+	// census runs whenever the sweeper is wired.
+	ContainerImageSupportRetentionDeletesEnabled bool
+	// ContainerImageSupportRetentionRowCap bounds one container-image support
+	// sweep pass's deleted rows; unset (0) leaves the storage default (100,000).
+	ContainerImageSupportRetentionRowCap int64
+	// ContainerImageSupportRetentionGraceWindow protects recently created
+	// unreferenced support sets; unset (0) leaves the storage default (1h).
+	ContainerImageSupportRetentionGraceWindow time.Duration
 }
 
 // Result summarizes one bounded cleanup transaction.
@@ -166,6 +177,10 @@ type Runner struct {
 	// RelationshipSweeper, when set, runs the relationship retention census
 	// every poll interval and, when the policy enables it, the sweep (#10823).
 	RelationshipSweeper RelationshipSweeper
+	// ContainerImageSupportSweeper, when set, runs the unreferenced
+	// container-image support-set census every poll interval and, when the
+	// policy enables it, the bounded wait-free sweep (#12152).
+	ContainerImageSupportSweeper ContainerImageSupportSweeper
 	// PartitionSizes, when set, takes the catalog-only per-partition
 	// size-vs-rowcount census on the orphan-sweep cadence, after the pass
 	// (#10874). It reads pg_class only and holds no row lock.
@@ -181,6 +196,10 @@ type Runner struct {
 	// sweep cadence: a capped pass re-runs after a sixth of the poll interval.
 	lastRelationshipSweep time.Time
 	relationshipCapped    bool
+	// lastContainerImageSupportSweep and containerImageSupportCapped drive the
+	// container-image support sweep cadence (#12152).
+	lastContainerImageSupportSweep time.Time
+	containerImageSupportCapped    bool
 }
 
 // Run drains eligible retention batches until the context is cancelled. A
@@ -237,7 +256,9 @@ func (r *Runner) Run(ctx context.Context) error {
 			// temporarily blocked, so retry soon with a bounded backoff
 			// rather than sleeping a full poll interval.
 			consecutiveSkipped++
-			waitFor := r.shortenForRelationshipBacklog(generationRetentionSkippedRetryInterval(r.Config.pollInterval(), consecutiveSkipped))
+			waitFor := r.shortenForContainerImageSupportBacklog(
+				r.shortenForRelationshipBacklog(generationRetentionSkippedRetryInterval(r.Config.pollInterval(), consecutiveSkipped)),
+			)
 			if waitErr := r.wait(ctx, waitFor); waitErr != nil {
 				if contextDone(ctx, waitErr) {
 					return nil
@@ -252,7 +273,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		// keeps this full sleep. The lock holder is making progress on those
 		// rows, and the next poll sees whatever it left behind.
 		consecutiveSkipped = 0
-		if waitErr := r.wait(ctx, r.shortenForRelationshipBacklog(r.Config.pollInterval())); waitErr != nil {
+		if waitErr := r.wait(ctx, r.shortenForContainerImageSupportBacklog(r.shortenForRelationshipBacklog(r.Config.pollInterval()))); waitErr != nil {
 			if contextDone(ctx, waitErr) {
 				return nil
 			}

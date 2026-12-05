@@ -49,6 +49,9 @@ const (
 	generationRetentionVulnIntelMinSupersededGenerationsEnv = "ESHU_GENERATION_RETENTION_VULN_INTEL_MIN_SUPERSEDED_GENERATIONS"
 	generationRetentionDeactivatedMaxSupersededAgeEnv       = "ESHU_GENERATION_RETENTION_DEACTIVATED_MAX_SUPERSEDED_AGE"
 	generationRetentionFailedMaxAgeEnv                      = "ESHU_GENERATION_RETENTION_FAILED_MAX_AGE"
+
+	// Container-image support-set GC toggle (#12152): off by default (read-only census runs).
+	retentionContainerImageSupportDeletesEnabledEnv = "ESHU_RETENTION_CONTAINER_IMAGE_SUPPORT_DELETES_ENABLED"
 )
 
 // loadGenerationRetentionConfig reads the generation retention env settings.
@@ -98,6 +101,8 @@ func loadGenerationRetentionConfig(getenv func(string) string) generationRetenti
 				// the relationship sweep census-only, issuing no DELETE.
 				RelationshipRetentionSweepEnabled: loadBoolOrDefault(getenv, generationRetentionRelationshipSweepEnabledEnv, false),
 				RelationshipRetentionRowCap:       int64(loadPositiveIntOrDefault(getenv, generationRetentionRelationshipSweepRowCapEnv, int(relationshipretention.DefaultRowCap))),
+				// Off by default (#12152): read-only census runs; deletes require explicit opt-in.
+				ContainerImageSupportRetentionDeletesEnabled: loadBoolOrDefault(getenv, retentionContainerImageSupportDeletesEnabledEnv, false),
 			},
 		},
 		HardMaxSupersededAgeLifted: lifted,
@@ -195,10 +200,11 @@ func generationRetentionRunnerFor(
 		runner.SupersededSweeper = searchIndexSupersededSweeper{database: sweepDatabase, logger: logger}
 		runner.PartitionSizes = searchIndexPartitionSizesCensuser{database: sweepDatabase}
 	}
-	// The relationship sweep (#10823) likewise opens its own batch
-	// transactions, after the prune transaction has ended.
+	// The relationship (#10823) and container-image support (#12152) sweeps
+	// open their own batch transactions after the prune transaction ends.
 	if sweepDatabase, ok := database.(db.Beginner); ok {
 		runner.RelationshipSweeper = relationshipRetentionSweeper{database: sweepDatabase, logger: logger, tracer: tracer}
+		runner.ContainerImageSupportSweeper = containerImageSupportRetentionSweeper{database: sweepDatabase, logger: logger, tracer: tracer}
 	}
 	return runner
 }

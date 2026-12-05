@@ -1,0 +1,9 @@
+{
+  "go/internal/storage/postgres/retention/containerimage/sweep_live_test.go": {
+    "group": "container_image_retention",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/containerimage",
+    "tests": [
+      "TestContainerImageSupportSweepProtectsActiveLastAndGraceLive"
+    ]
+  }
+}

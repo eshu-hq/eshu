@@ -529,6 +529,7 @@ jobs:
             ${{ runner.temp }}/proof-bundle/fanout.jsonl
             ${{ runner.temp }}/proof-bundle/search.jsonl
             ${{ runner.temp }}/proof-bundle/readiness.jsonl
+            ${{ runner.temp }}/proof-bundle/container_image_retention.jsonl
             ${{ runner.temp }}/proof-bundle/containerimage.jsonl
             ${{ runner.temp }}/proof-bundle/freshness_links_scale.jsonl
             ${{ runner.temp }}/proof-bundle/freshness_links_a.jsonl

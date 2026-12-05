@@ -153,6 +153,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `GenerationRetentionRowsPruned` | `eshu_dp_generation_retention_rows_pruned_total` |
 | `GenerationRetentionFailures` | `eshu_dp_generation_retention_failures_total` |
 | `GenerationRetentionSkipped` | `eshu_dp_generation_retention_skipped_total` |
+| `RetentionContainerImageSupportUnreferencedSets`, `RetentionContainerImageSupportRowsSwept`, `RetentionContainerImageSupportSetsSkipped`, `RetentionContainerImageSupportCapped` | `eshu_dp_retention_container_image_support_{unreferenced_sets,rows_swept_total,sets_skipped_total,capped_total}` (#12152 container-image support-set GC; span `generation_retention.container_image_support_sweep`) |
 | `GenerationLivenessRecovered` | `eshu_dp_generation_liveness_recovered_total` |
 | `GenerationLivenessSuperseded` | `eshu_dp_generation_liveness_superseded_total` |
 | `GenerationLivenessFailures` | `eshu_dp_generation_liveness_failures_total` |

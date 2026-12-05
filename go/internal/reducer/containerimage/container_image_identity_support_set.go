@@ -109,6 +109,10 @@ func buildContainerImageIdentitySupportSet(
 			held.BaseImageForRepositoryIDs...,
 		))
 	}
+	var seenSemantic map[string]struct{}
+	if len(prior) > 0 {
+		seenSemantic = make(map[string]struct{}, len(decisions)+len(prior))
+	}
 	currentSupportCount := 0
 	for _, decision := range decisions {
 		row, err := containerImageIdentitySupportFromDecision(decision)
@@ -118,24 +122,52 @@ func buildContainerImageIdentitySupportSet(
 		if _, ok := seen[row.SupportID]; ok {
 			continue
 		}
+		if seenSemantic != nil {
+			dedupKey, err := containerImageIdentitySupportDedupKey(row)
+			if err != nil {
+				return containerImageIdentitySupportSet{}, err
+			}
+			seenSemantic[dedupKey] = struct{}{}
+		}
 		seen[row.SupportID] = struct{}{}
 		supports = append(supports, row)
 		currentSupportCount++
 	}
-	for _, retained := range prior {
-		retained.BaseImageForRepositoryIDs = append(
-			retained.BaseImageForRepositoryIDs,
-			heldBaseRepositories[strings.TrimSpace(retained.ImageRef)]...,
-		)
-		row, err := containerImageIdentitySupportFromPrior(retained)
-		if err != nil {
-			return containerImageIdentitySupportSet{}, err
+	if len(prior) > 0 {
+		priorRows := make([]containerImageIdentitySupport, 0, len(prior))
+		for _, retained := range prior {
+			retained.BaseImageForRepositoryIDs = append(
+				retained.BaseImageForRepositoryIDs,
+				heldBaseRepositories[strings.TrimSpace(retained.ImageRef)]...,
+			)
+			row, err := containerImageIdentitySupportFromPrior(retained)
+			if err != nil {
+				return containerImageIdentitySupportSet{}, err
+			}
+			priorRows = append(priorRows, row)
 		}
-		if _, ok := seen[row.SupportID]; ok {
-			continue
+		// Order prior rows canonically before semantic dedup so repeated
+		// warning-held passes with multiple stale EvidenceFactIDs converge on
+		// one deterministic survivor regardless of DB load order (#12152).
+		sort.Slice(priorRows, func(i, j int) bool {
+			return containerImageIdentitySupportSortKey(priorRows[i]) <
+				containerImageIdentitySupportSortKey(priorRows[j])
+		})
+		for _, row := range priorRows {
+			if _, ok := seen[row.SupportID]; ok {
+				continue
+			}
+			dedupKey, err := containerImageIdentitySupportDedupKey(row)
+			if err != nil {
+				return containerImageIdentitySupportSet{}, err
+			}
+			if _, ok := seenSemantic[dedupKey]; ok {
+				continue
+			}
+			seen[row.SupportID] = struct{}{}
+			seenSemantic[dedupKey] = struct{}{}
+			supports = append(supports, row)
 		}
-		seen[row.SupportID] = struct{}{}
-		supports = append(supports, row)
 	}
 	sort.Slice(supports, func(i, j int) bool {
 		return containerImageIdentitySupportSortKey(supports[i]) <
@@ -159,6 +191,22 @@ func buildContainerImageIdentitySupportSet(
 		SemanticSupports:    semanticSupports,
 		CurrentSupportCount: currentSupportCount,
 	}, nil
+}
+
+type containerImageIdentitySupportSemanticDedupKey struct {
+	Semantic     containerImageIdentitySemanticSupport `json:"semantic"`
+	SourceLayers []string                              `json:"source_layers"`
+}
+
+func containerImageIdentitySupportDedupKey(row containerImageIdentitySupport) (string, error) {
+	encoded, err := json.Marshal(containerImageIdentitySupportSemanticDedupKey{
+		Semantic:     semanticSupportFromRow(row),
+		SourceLayers: nonNilUniqueSortedStrings(row.SourceLayers),
+	})
+	if err != nil {
+		return "", fmt.Errorf("marshal container image identity support dedup key: %w", err)
+	}
+	return string(encoded), nil
 }
 
 func nonNilUniqueSortedStrings(values []string) []string {
