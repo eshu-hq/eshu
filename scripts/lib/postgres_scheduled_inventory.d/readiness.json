@@ -13,6 +13,13 @@
       "TestArgoCDManifestScopeIndexLiveProof"
     ]
   },
+  "go/internal/storage/postgres/aws_cloud_runtime_drift_regional_scopes_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAWSCloudRuntimeDriftRegionalScopesLive"
+    ]
+  },
   "go/internal/storage/postgres/container_image_identity_support_facts_index_anchored_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

@@ -48,6 +48,9 @@ workflows:
   - go/internal/storage/postgres/activation/*.go
   - go/internal/storage/postgres/anchor_trgm_fastupdate_live_test.go
   - go/internal/storage/postgres/argocd_scope_index_live_test.go
+  - go/internal/storage/postgres/aws_cloud_runtime_drift_findings.go
+  - go/internal/storage/postgres/aws_cloud_runtime_drift_regional_scopes_live_test.go
+  - go/internal/storage/postgres/aws_cloud_runtime_drift_selectors.go
   - go/internal/storage/postgres/code/reachability/store_route_liveness_live_test.go
   - go/internal/storage/postgres/container_image_identity_ack_attempt_fencing_live_test.go
   - go/internal/storage/postgres/container_image_identity_ack_batch_exactness_live_test.go
