@@ -211,6 +211,10 @@ class InventoryFragmentTest(unittest.TestCase):
                  "selector"),
                 ('ESHU_SEARCH_INDEX_PARTITION_LIVE: "1"',
                  'ESHU_SEARCH_INDEX_PARTITION_LIVE: "0"', "search partition"),
+                ("ESHU_DEFERRED_PARTITION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/"
+                 "eshu_readiness_scheduled?sslmode=disable",
+                 "ESHU_DEFERRED_PARTITION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/"
+                 "postgres?sslmode=disable", "secondary DSN"),
                 ('${{ runner.temp }}/proof-bundle/readiness.jsonl\n', "", "artifact"),
                 ("--events \"${RUNNER_TEMP}/fanout.jsonl\" --group fanout",
                  "--events \"${RUNNER_TEMP}/fanout.jsonl\" --group claim",

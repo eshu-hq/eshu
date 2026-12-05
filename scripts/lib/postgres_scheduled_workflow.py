@@ -430,6 +430,7 @@ GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     "readiness": (
         ("ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE", "'1'"),
         ("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_readiness_scheduled?sslmode=disable"),
+        ("ESHU_DEFERRED_PARTITION_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/eshu_readiness_scheduled?sslmode=disable"),
     ),
     "ack_family": (
         ("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_scheduled?sslmode=disable"),

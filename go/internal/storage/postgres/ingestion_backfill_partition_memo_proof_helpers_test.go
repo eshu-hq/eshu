@@ -6,9 +6,12 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -19,7 +22,56 @@ func openDeferredPartitionMemoProofDB(t *testing.T, dsn string) *sql.DB {
 }
 
 func provisionDeferredPartitionMemoSchema(t *testing.T, db *sql.DB) string {
-	return testfixtures.ProvisionDeferredPartitionMemoSchema(t, db)
+	t.Helper()
+	schemaName := testfixtures.ProvisionDeferredPartitionMemoSchema(t, db)
+	// The phase-commit wake runs inside the backfill fan-in, so the proof schema
+	// carries the waiting set-aside (empty; the wake then no-ops) plus a minimal
+	// fact_work_items for the wake's reopen UPDATE.
+	if _, err := db.ExecContext(context.Background(), reopenWaitingWakeProofTablesSQL+`
+CREATE TABLE fact_work_items (
+    work_item_id TEXT PRIMARY KEY,
+    scope_id TEXT NOT NULL,
+    generation_id TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    status TEXT NOT NULL,
+    lease_owner TEXT,
+    claim_until TIMESTAMPTZ,
+    visible_at TIMESTAMPTZ,
+    next_attempt_at TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ NOT NULL,
+    reopened_at TIMESTAMPTZ,
+    last_requeue_reason TEXT
+);`); err != nil {
+		t.Fatalf("create deferred partition memo proof wake tables: %v", err)
+	}
+	return schemaName
+}
+
+// indexArgoCDManifestScopeFact merges one seeded raw-SQL fact into its
+// generation's argocd_manifest_scope_index row via the production streaming
+// observer and upsert so tests exercise the real index writer end-to-end.
+func indexArgoCDManifestScopeFact(
+	t *testing.T,
+	ctx context.Context,
+	db *sql.DB,
+	scopeID, generationID, factKind, payload string,
+	updatedAt time.Time,
+) {
+	t.Helper()
+	var decoded map[string]any
+	if err := json.Unmarshal([]byte(payload), &decoded); err != nil {
+		t.Fatalf("decode fact payload for %q/%q: %v", scopeID, generationID, err)
+	}
+	observer := backfill.NewArgoCDManifestScopeObserver()
+	if err := observer.Observe([]facts.Envelope{{FactKind: factKind, Payload: decoded}}); err != nil {
+		t.Fatalf("observe fact for %q/%q: %v", scopeID, generationID, err)
+	}
+	if err := backfill.UpsertArgoCDManifestScopeIndex(
+		ctx, SQLDB{DB: db}, observer.Entry(scopeID, generationID), "", updatedAt,
+	); err != nil {
+		t.Fatalf("upsert argocd manifest scope index for %q/%q: %v", scopeID, generationID, err)
+	}
 }
 
 // memoProofFixture is one scope/generation/repository triple the tests below

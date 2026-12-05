@@ -37,6 +37,10 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		"go/internal/storage/postgres/repository_retirements.go",
 		"go/internal/storage/postgres/repository_retirements_fence_attempt.go",
 		"go/internal/storage/postgres/repository_retirement_reads.go",
+		// #12107: partition memo live proofs and shared helper select scheduled-storage.
+		"go/internal/storage/postgres/ingestion_backfill_partition_memo_argocd_signal_live_test.go",
+		"go/internal/storage/postgres/ingestion_backfill_partition_memo_integration_live_test.go",
+		"go/internal/storage/postgres/ingestion_backfill_partition_memo_proof_helpers_test.go",
 	} {
 		t.Run(path, func(t *testing.T) {
 			jobs, err := PlanPRWorkflows([]PRWorkflowDefinition{def}, []string{path}, false, "main", "full", nil)
