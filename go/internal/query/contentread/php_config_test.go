@@ -5,8 +5,10 @@ package contentread
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -255,5 +257,73 @@ func TestPHPConfigScopedPageFiltersBeforeLimit(t *testing.T) {
 	}
 	if len(response.Data.Results) != 1 || response.Data.Results[0].RepoID != "repo-b" || !response.Data.Truncated || response.Data.NextCursor == "" {
 		t.Fatalf("scoped page=%s", rec.Body.String())
+	}
+}
+
+func TestPHPConfigCursorStartLineInt4Bounds(t *testing.T) {
+	t.Parallel()
+	encodeCursor := func(t *testing.T, startLine int64) string {
+		t.Helper()
+		raw, err := json.Marshal(struct {
+			Name         string `json:"name"`
+			RepoID       string `json:"repo_id"`
+			RelativePath string `json:"relative_path"`
+			StartLine    int64  `json:"start_line"`
+			EntityID     string `json:"entity_id"`
+		}{
+			Name:         "php_server_mode:mod_php",
+			RepoID:       "repo-a",
+			RelativePath: "Dockerfile",
+			StartLine:    startLine,
+			EntityID:     "e-a",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return base64.RawURLEncoding.EncodeToString(raw)
+	}
+
+	cases := []struct {
+		name       string
+		startLine  int64
+		wantStatus int
+		wantCalls  int
+	}{
+		{name: "negative_rejected", startLine: -1, wantStatus: http.StatusBadRequest, wantCalls: 0},
+		{name: "zero_accepted", startLine: 0, wantStatus: http.StatusOK, wantCalls: 1},
+		{name: "max_int32_accepted", startLine: math.MaxInt32, wantStatus: http.StatusOK, wantCalls: 1},
+		{name: "max_int32_plus_one_rejected", startLine: int64(math.MaxInt32) + 1, wantStatus: http.StatusBadRequest, wantCalls: 0},
+		{name: "large_overflow_rejected", startLine: 4242424242, wantStatus: http.StatusBadRequest, wantCalls: 0},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			store := &phpConfigStore{byName: map[string][]querycontract.EntityContent{}}
+			mux := http.NewServeMux()
+			(&ContentHandler{Content: store}).Mount(mux)
+
+			cursor := encodeCursor(t, tc.startLine)
+			req := httptest.NewRequest(http.MethodPost, "/api/v0/content/php-config/search", strings.NewReader(`{"mode":"mod_php","cursor":"`+cursor+`"}`))
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("start_line=%d status=%d want=%d body=%s", tc.startLine, rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			totalCalls := store.anyCalls + len(store.repoCalls)
+			if totalCalls != tc.wantCalls {
+				t.Fatalf("start_line=%d store calls=%d want=%d", tc.startLine, totalCalls, tc.wantCalls)
+			}
+			if tc.wantStatus == http.StatusBadRequest {
+				var errResp map[string]string
+				if err := json.Unmarshal(rec.Body.Bytes(), &errResp); err != nil {
+					t.Fatalf("decode error response: %v; body=%s", err, rec.Body.String())
+				}
+				if errResp["error"] != http.StatusText(http.StatusBadRequest) || errResp["detail"] != "invalid cursor" {
+					t.Fatalf("error body=%v, want error=%q detail=%q", errResp, http.StatusText(http.StatusBadRequest), "invalid cursor")
+				}
+			}
+		})
 	}
 }

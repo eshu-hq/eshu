@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -69,7 +70,7 @@ func (h *ContentHandler) searchDockerfileInstalls(w http.ResponseWriter, r *http
 	cursor := dockerfileInstallCursor{}
 	if req.Cursor != nil {
 		cursor = *req.Cursor
-		if cursor.RepoID == "" || cursor.RelativePath == "" || cursor.EntityID == "" || cursor.StartLine <= 0 || cursor.Basis == "" {
+		if cursor.RepoID == "" || cursor.RelativePath == "" || cursor.EntityID == "" || cursor.StartLine <= 0 || cursor.StartLine > math.MaxInt32 || cursor.Basis == "" {
 			querycontract.WriteError(w, http.StatusBadRequest, "cursor requires basis, repo_id, relative_path, start_line and entity_id")
 			return
 		}
