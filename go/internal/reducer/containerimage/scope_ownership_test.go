@@ -253,21 +253,21 @@ func TestContainerImageIdentityHandlerDeployingAndBuildingGitScopesRetainOwnedDe
 		writer := &recordingContainerImageIdentityWriter{}
 		builtFromWriter := &recordingContainerImageProvenanceEdgeWriter{}
 		derivedFromWriter := &recordingContainerImageDerivedFromEdgeWriter{}
+		builderActive := append([]facts.Envelope{
+			dockerfileStagesFact(
+				"builder-dockerfile",
+				buildRepoID,
+				"Dockerfile",
+				map[string]any{
+					"stage_index": 0,
+					"base_image":  baseRepo + "@" + baseDigest,
+					"base_tag":    "",
+				},
+			),
+		}, sharedActive...)
 		handler := ContainerImageIdentityHandler{
 			FactLoader: &stubContainerImageIdentityFactLoader{
-				scopeFacts: []facts.Envelope{
-					dockerfileStagesFact(
-						"builder-dockerfile",
-						buildRepoID,
-						"Dockerfile",
-						map[string]any{
-							"stage_index": 0,
-							"base_image":  baseRepo + "@" + baseDigest,
-							"base_tag":    "",
-						},
-					),
-				},
-				active: sharedActive,
+				active: builderActive,
 			},
 			Writer:                writer,
 			ProvenanceEdgeWriter:  builtFromWriter,

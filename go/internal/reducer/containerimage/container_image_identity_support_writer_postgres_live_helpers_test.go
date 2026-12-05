@@ -221,28 +221,74 @@ func (e containerImageIdentityLiveClaimedExecer) ExecContainerImageIdentityClaim
 
 func (e containerImageIdentityLiveClaimedExecer) ExecContainerImageIdentitySupportPublish(
 	ctx context.Context,
-	query string,
-	args ...any,
+	prepareQuery string,
+	prepareArgs []any,
+	publishQuery string,
+	publishArgs ...any,
 ) (ContainerImageIdentitySupportPublishResult, error) {
-	rows, err := e.db.QueryContext(ctx, query, args...)
+	tx, err := e.db.BeginTx(ctx, nil)
 	if err != nil {
 		return ContainerImageIdentitySupportPublishResult{}, err
 	}
-	defer func() { _ = rows.Close() }()
-	if !rows.Next() {
-		return ContainerImageIdentitySupportPublishResult{}, rows.Err()
-	}
-	var publish ContainerImageIdentitySupportPublishResult
-	if err := rows.Scan(
-		&publish.LegacyRowsDeleted,
-		&publish.SupportChanged,
-		&publish.PrevHadSemanticHash,
-		&publish.PrevSupportsJSON,
-	); err != nil {
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+
+	resolvedSetID, ok, err := func() ([]byte, bool, error) {
+		rows, err := tx.QueryContext(ctx, prepareQuery, prepareArgs...)
+		if err != nil {
+			return nil, false, err
+		}
+		defer func() { _ = rows.Close() }()
+		if !rows.Next() {
+			return nil, false, rows.Err()
+		}
+		var setID []byte
+		if err := rows.Scan(&setID); err != nil {
+			return nil, false, err
+		}
+		return setID, true, rows.Err()
+	}()
+	if err != nil || !ok {
 		return ContainerImageIdentitySupportPublishResult{}, err
 	}
-	publish.ClaimValid = true
-	return publish, rows.Err()
+
+	execArgs := append([]any(nil), publishArgs...)
+	if len(execArgs) > 0 {
+		execArgs[0] = resolvedSetID
+	}
+	publish, err := func() (ContainerImageIdentitySupportPublishResult, error) {
+		rows, err := tx.QueryContext(ctx, publishQuery, execArgs...)
+		if err != nil {
+			return ContainerImageIdentitySupportPublishResult{}, err
+		}
+		defer func() { _ = rows.Close() }()
+		if !rows.Next() {
+			return ContainerImageIdentitySupportPublishResult{}, rows.Err()
+		}
+		var res ContainerImageIdentitySupportPublishResult
+		if err := rows.Scan(
+			&res.LegacyRowsDeleted,
+			&res.SupportChanged,
+			&res.PrevHadSemanticHash,
+			&res.PrevSupportsJSON,
+		); err != nil {
+			return ContainerImageIdentitySupportPublishResult{}, err
+		}
+		res.ClaimValid = true
+		return res, rows.Err()
+	}()
+	if err != nil || !publish.ClaimValid {
+		return ContainerImageIdentitySupportPublishResult{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return ContainerImageIdentitySupportPublishResult{}, err
+	}
+	committed = true
+	return publish, nil
 }
 
 type containerImageIdentityLiveHeldSupportLoader struct {

@@ -202,6 +202,7 @@ func generationRetentionRunnerFor(
 	}
 	// The relationship (#10823) and container-image support (#12152) sweeps
 	// open their own batch transactions after the prune transaction ends.
+	// containerImageSupportRetentionSweeper lives in stale_generation_sweeper.go.
 	if sweepDatabase, ok := database.(db.Beginner); ok {
 		runner.RelationshipSweeper = relationshipRetentionSweeper{database: sweepDatabase, logger: logger, tracer: tracer}
 		runner.ContainerImageSupportSweeper = containerImageSupportRetentionSweeper{database: sweepDatabase, logger: logger, tracer: tracer}

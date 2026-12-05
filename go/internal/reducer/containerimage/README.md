@@ -37,7 +37,7 @@ internals except through the root's compatibility aliases.
 | `ParseContainerImageRef` / `ParsedContainerImageRef` / `NormalizeContainerRepositoryKey` / `DigestFromImageRef` | reference parsing, also used by root-staying Kubernetes correlation and AWS running-image resolution |
 | `PostgresContainerImageIdentityWriter` / `PostgresContainerImageIdentitySupportWriter` | the two Postgres writer generations |
 | `ContainerImageIdentityTransaction` / `ContainerImageIdentityBeginner` / `ContainerImageIdentityClaimedExecer` / `ContainerImageIdentityCutoverLookup` / `ContainerImageIdentityLegacyCleanupLookup` / `ContainerImageIdentityActivationEpochLookup` / `ContainerImageIdentityHeldSupportLoader` | the writer's narrow storage ports |
-| `ContainerImageIdentitySupportPublishExecer` / `ContainerImageIdentitySupportPublishResult` | the digest-v3 support publish port, which additionally reports the previous-`last_set_id` comparison (#8284) |
+| `ContainerImageIdentitySupportPublishExecer` / `ContainerImageIdentitySupportPublishResult` | the two-statement transactional digest-v3 support publish port, which locks/upserts the support-set row before installing supports and reports the previous-`last_set_id` comparison (#8284, #12152) |
 | `ContainerImageIdentityPriorSupport` | one prior authoritative support row eligible for carry-forward |
 | `ContainerImageExistenceLookup` / `GraphContainerImageExistenceLookup` | the graph existence check the AWS materializer uses before counting an edge |
 | `ContainerImageProvenanceEdgeWriter` / `ContainerImageDerivedFromEdgeWriter` | the BUILT_FROM / DERIVED_FROM graph write ports |

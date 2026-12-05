@@ -57,13 +57,14 @@ type Options struct {
 
 // Result summarizes one container-image support retention pass.
 type Result struct {
-	Census        Census
-	RowsSwept     map[string]int64
-	SetsSwept     int
-	Skipped       map[string]int
-	Batches       int
-	Capped        string
-	SweepDuration time.Duration
+	Census          Census
+	CensusSucceeded bool
+	RowsSwept       map[string]int64
+	SetsSwept       int
+	Skipped         map[string]int
+	Batches         int
+	Capped          string
+	SweepDuration   time.Duration
 }
 
 type sweeper struct {
@@ -114,6 +115,7 @@ func Sweep(ctx context.Context, database db.Beginner, opts Options) (Result, err
 		return result, err
 	}
 	result.Census = census
+	result.CensusSucceeded = true
 	if !opts.Deletes || len(census.Sets) == 0 {
 		return result, nil
 	}

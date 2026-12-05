@@ -63,6 +63,7 @@ func (s containerImageSupportRetentionSweeper) SweepContainerImageSupports(
 	sweep, err := containerimageretention.Sweep(ctx, s.database, opts)
 	return retention.ContainerImageSupportSweepResult{
 		UnreferencedSets: sweep.Census.UnreferencedSets,
+		CensusSucceeded:  sweep.CensusSucceeded,
 		CensusSaturated:  sweep.Census.Saturated,
 		RowsSwept:        sweep.RowsSwept,
 		SetsSwept:        sweep.SetsSwept,

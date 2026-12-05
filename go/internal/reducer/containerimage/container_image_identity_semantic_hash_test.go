@@ -37,6 +37,51 @@ func (loader *recordingContainerImageIdentityHeldSupportLoader) LoadHeldContaine
 	return append([]ContainerImageIdentityPriorSupport(nil), loader.supports...), nil
 }
 
+type recordingContainerImageIdentitySupportDB struct {
+	prepareQuery        string
+	execQuery           string
+	claimValid          bool
+	legacyDeleted       int
+	supportChanged      bool
+	prevHadSemanticHash bool
+	prevSupportsJSON    []byte
+	supportJSON         string
+	semanticHash        []byte
+	activationEpoch     int64
+}
+
+func (db *recordingContainerImageIdentitySupportDB) ExecContainerImageIdentitySupportPublish(
+	_ context.Context,
+	prepareQuery string,
+	_ []any,
+	query string,
+	args ...any,
+) (ContainerImageIdentitySupportPublishResult, error) {
+	db.prepareQuery = prepareQuery
+	db.execQuery = query
+	if len(args) >= 17 {
+		db.supportJSON, _ = args[16].(string)
+	}
+	if len(args) >= 18 {
+		db.semanticHash, _ = args[17].([]byte)
+	}
+	return ContainerImageIdentitySupportPublishResult{
+		LegacyRowsDeleted:   db.legacyDeleted,
+		ClaimValid:          db.claimValid,
+		SupportChanged:      db.supportChanged,
+		PrevHadSemanticHash: db.prevHadSemanticHash,
+		PrevSupportsJSON:    db.prevSupportsJSON,
+	}, nil
+}
+
+func (db *recordingContainerImageIdentitySupportDB) ContainerImageIdentityActivationEpoch(
+	context.Context,
+	string,
+	string,
+) (int64, error) {
+	return db.activationEpoch, nil
+}
+
 func TestContainerImageIdentitySemanticHashIgnoresLineageFields(t *testing.T) {
 	t.Parallel()
 

@@ -33,22 +33,111 @@ func (e ContainerImageIdentityClaimedExecer) ExecContainerImageIdentityClaimed(
 	return execContainerImageIdentityClaimed(ctx, e.DB, query, args...)
 }
 
-// ExecContainerImageIdentitySupportPublish runs the digest-v3 support-set
-// publish statement and reports the legacy cleanup count, the claim verdict,
-// and the previous-last_set_id comparison (#8284) from the same statement.
-// The publish RETURNING carries (deleted_count, support_changed); statements
-// through the shared claimed method above keep their single-column shape.
+// ExecContainerImageIdentitySupportPublish runs the two-statement digest-v3
+// support-set publish transaction (#8284, #12152): prepareQuery validates the
+// scope activation/work-item claim and locks or upserts the target support-set
+// row (refreshing created_at on conflict so concurrent retention sweeps cannot
+// delete or partially drain the set behind a stale snapshot), and publishQuery
+// installs any missing support rows, cleans legacy rows, and advances
+// scope_state on a fresh READ COMMITTED snapshot inside the same transaction.
 func (e ContainerImageIdentityClaimedExecer) ExecContainerImageIdentitySupportPublish(
 	ctx context.Context,
-	query string,
-	args ...any,
+	prepareQuery string,
+	prepareArgs []any,
+	publishQuery string,
+	publishArgs ...any,
 ) (containerimage.ContainerImageIdentitySupportPublishResult, error) {
 	if e.DB == nil {
 		return containerimage.ContainerImageIdentitySupportPublishResult{}, fmt.Errorf(
 			"container image identity claimed executor database is required",
 		)
 	}
-	rows, err := e.DB.QueryContext(ctx, query, args...)
+	beginner, ok := e.DB.(db.Beginner)
+	if !ok {
+		return containerimage.ContainerImageIdentitySupportPublishResult{}, fmt.Errorf(
+			"container image identity support publish executor database must support transactions",
+		)
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return containerimage.ContainerImageIdentitySupportPublishResult{}, fmt.Errorf(
+			"begin container image identity support publish transaction: %w", err,
+		)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+
+	resolvedSetID, ok, err := execContainerImageIdentitySupportPrepare(ctx, tx, prepareQuery, prepareArgs...)
+	if err != nil {
+		return containerimage.ContainerImageIdentitySupportPublishResult{}, err
+	}
+	if !ok {
+		return containerimage.ContainerImageIdentitySupportPublishResult{}, nil
+	}
+
+	execArgs := append([]any(nil), publishArgs...)
+	if len(execArgs) > 0 {
+		execArgs[0] = resolvedSetID
+	}
+	publish, err := execContainerImageIdentitySupportPublishStatement(ctx, tx, publishQuery, execArgs...)
+	if err != nil {
+		return containerimage.ContainerImageIdentitySupportPublishResult{}, err
+	}
+	if !publish.ClaimValid {
+		return containerimage.ContainerImageIdentitySupportPublishResult{}, nil
+	}
+	if err := tx.Commit(); err != nil {
+		return containerimage.ContainerImageIdentitySupportPublishResult{}, fmt.Errorf(
+			"commit container image identity support publish transaction: %w", err,
+		)
+	}
+	committed = true
+	return publish, nil
+}
+
+func execContainerImageIdentitySupportPrepare(
+	ctx context.Context,
+	database db.Queryer,
+	query string,
+	args ...any,
+) ([]byte, bool, error) {
+	rows, err := database.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, false, err
+		}
+		return nil, false, nil
+	}
+	var resolvedSetID []byte
+	if err := rows.Scan(&resolvedSetID); err != nil {
+		return nil, false, err
+	}
+	if rows.Next() {
+		return nil, false, fmt.Errorf(
+			"container image identity support prepare statement returned multiple rows",
+		)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	return resolvedSetID, true, nil
+}
+
+func execContainerImageIdentitySupportPublishStatement(
+	ctx context.Context,
+	database db.Queryer,
+	query string,
+	args ...any,
+) (containerimage.ContainerImageIdentitySupportPublishResult, error) {
+	rows, err := database.QueryContext(ctx, query, args...)
 	if err != nil {
 		return containerimage.ContainerImageIdentitySupportPublishResult{}, err
 	}

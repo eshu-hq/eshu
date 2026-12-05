@@ -53,6 +53,7 @@ type ContainerImageSupportSweepRequest struct {
 // ContainerImageSupportSweepResult summarizes one pass.
 type ContainerImageSupportSweepResult struct {
 	UnreferencedSets int64
+	CensusSucceeded  bool
 	CensusSaturated  bool
 	RowsSwept        map[string]int64
 	SetsSwept        int
@@ -84,7 +85,7 @@ func (r *Runner) sweepContainerImageSupportsIfDue(ctx context.Context, policy Po
 		Deletes:     policy.ContainerImageSupportRetentionDeletesEnabled,
 	})
 	if err != nil {
-		r.recordContainerImageSupportSweepMetrics(ctx, result)
+		r.recordContainerImageSupportSweepMetrics(ctx, result, result.CensusSucceeded)
 		r.recordContainerImageSupportSweepFailure(ctx, err)
 		return
 	}
@@ -112,7 +113,7 @@ func (r *Runner) recordContainerImageSupportSweep(
 	result ContainerImageSupportSweepResult,
 	deletes bool,
 ) {
-	r.recordContainerImageSupportSweepMetrics(ctx, result)
+	r.recordContainerImageSupportSweepMetrics(ctx, result, true)
 	if r.Logger == nil {
 		return
 	}
@@ -136,11 +137,12 @@ func (r *Runner) recordContainerImageSupportSweep(
 func (r *Runner) recordContainerImageSupportSweepMetrics(
 	ctx context.Context,
 	result ContainerImageSupportSweepResult,
+	censusSucceeded bool,
 ) {
 	if r.Instruments == nil {
 		return
 	}
-	if result.CensusDuration > 0 || result.UnreferencedSets > 0 || result.Batches > 0 {
+	if censusSucceeded || result.CensusDuration > 0 || result.UnreferencedSets > 0 || result.Batches > 0 {
 		r.Instruments.RetentionContainerImageSupportUnreferencedSets.Record(ctx, result.UnreferencedSets)
 	}
 	for table, rows := range result.RowsSwept {

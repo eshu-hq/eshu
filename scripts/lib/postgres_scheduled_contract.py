@@ -109,7 +109,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "fanout": (3, 3),
     "search": (5, 8),
     "readiness": (5, 8),
-    "container_image_retention": (1, 1),
+    "container_image_retention": (2, 3),
     "containerimage": (8, 15),
     "freshness_links_scale": (4, 4),
     "freshness_links_a": (10, 35),

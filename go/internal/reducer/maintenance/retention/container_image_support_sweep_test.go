@@ -128,10 +128,17 @@ func TestRunnerContainerImageSupportSweepMetricsAndCadence(t *testing.T) {
 func TestRunnerContainerImageSupportSweepFailureDoesNotFailPass(t *testing.T) {
 	t.Parallel()
 
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	inst, err := telemetry.NewInstruments(provider.Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
 	sweeper := &stubContainerImageSupportSweeper{err: errors.New("boom")}
 	runner := &Runner{
 		Pruner:                       noopRetentionPruner{},
 		ContainerImageSupportSweeper: sweeper,
+		Instruments:                  inst,
 		Config:                       Config{PollInterval: time.Hour},
 	}
 	if _, err := runner.RunOnce(context.Background()); err != nil {
@@ -139,5 +146,58 @@ func TestRunnerContainerImageSupportSweepFailureDoesNotFailPass(t *testing.T) {
 	}
 	if len(sweeper.requests) != 1 || sweeper.requests[0].Deletes {
 		t.Fatalf("requests = %+v, want 1 census-only request with Deletes=false", sweeper.requests)
+	}
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name == "eshu_dp_retention_container_image_support_unreferenced_sets" {
+				t.Fatalf("failed census must not record %s", m.Name)
+			}
+		}
+	}
+}
+
+func TestRunnerContainerImageSupportZeroDurationCleanCensusRecordsGauge(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	inst, err := telemetry.NewInstruments(provider.Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+	sweeper := &stubContainerImageSupportSweeper{
+		result: ContainerImageSupportSweepResult{
+			UnreferencedSets: 0,
+			CensusSucceeded:  true,
+			CensusDuration:   0,
+		},
+	}
+	runner := &Runner{
+		Pruner:                       noopRetentionPruner{},
+		ContainerImageSupportSweeper: sweeper,
+		Instruments:                  inst,
+		Config:                       Config{PollInterval: time.Hour},
+	}
+	if _, err := runner.RunOnce(context.Background()); err != nil {
+		t.Fatalf("RunOnce() error = %v", err)
+	}
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	recorded := false
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name == "eshu_dp_retention_container_image_support_unreferenced_sets" {
+				recorded = true
+			}
+		}
+	}
+	if !recorded {
+		t.Fatal("expected clean zero-duration census to record eshu_dp_retention_container_image_support_unreferenced_sets=0")
 	}
 }
