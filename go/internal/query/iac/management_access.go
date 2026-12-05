@@ -30,8 +30,10 @@ import (
 // alone bounds the read exactly as before this field existed.
 //
 // A scoped caller's AllowedScopeIDs is never the raw grant: only entries
-// shaped like a real AWS collector scope id (aws:<account>:<region>:<service>,
-// replatformingAWSSelectorScopeIDPattern) survive
+// shaped like a real AWS collector scope id — either a 3-part regional scope
+// (aws:<account>:<region>) or a 4-part per-service slice
+// (aws:<account>:<region>:<service>), matching
+// replatformingAWSSelectorScopeIDPattern — survive
 // replatformingAWSSelectorScopeIDs, so a repository-only or non-AWS ingestion
 // scope grant can never accidentally satisfy the ANY(allowed_scope_ids) SQL
 // predicate -- there is no authoritative repository-to-AWS-scope mapping on

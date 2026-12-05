@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -199,6 +200,162 @@ func TestReplatformingSelectorLabelHandlesMissingAccountID(t *testing.T) {
 	})
 	if want := "lambda in us-east-1 (account unknown)"; got != want {
 		t.Fatalf("replatformingSelectorLabel() = %q, want %q", got, want)
+	}
+}
+
+func TestReplatformingSelectorLabelHandles3PartRegionalScopes(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		scope ReplatformingSelectorScope
+		want  string
+	}{
+		{
+			name: "3part_known_account",
+			scope: ReplatformingSelectorScope{
+				ScopeID:   "aws:123456789012:us-east-1",
+				AccountID: "123456789012",
+				Region:    "us-east-1",
+				Service:   "",
+			},
+			want: "us-east-1 (account ...9012)",
+		},
+		{
+			name: "3part_unknown_account",
+			scope: ReplatformingSelectorScope{
+				ScopeID:   "aws:123456789012:us-east-1",
+				AccountID: "",
+				Region:    "us-east-1",
+				Service:   "",
+			},
+			want: "us-east-1 (account unknown)",
+		},
+		{
+			name: "4part_known_account",
+			scope: ReplatformingSelectorScope{
+				ScopeID:   "aws:123456789012:us-east-1:lambda",
+				AccountID: "123456789012",
+				Region:    "us-east-1",
+				Service:   "lambda",
+			},
+			want: "lambda in us-east-1 (account ...9012)",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := replatformingSelectorLabel(tc.scope)
+			if got != tc.want {
+				t.Fatalf("replatformingSelectorLabel(%+v) = %q, want %q", tc.scope, got, tc.want)
+			}
+			if strings.Contains(strings.ToLower(got), "all services") {
+				t.Fatalf("replatformingSelectorLabel(%+v) = %q, must not claim all services", tc.scope, got)
+			}
+		})
+	}
+}
+
+func TestReplatformingSelectorsHandlerPassesScoped3PartAnd4PartAWSGrantsToStore(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeReplatformingSelectorStore{}
+	handler := &IaCHandler{Management: store, Profile: ProfileLocalAuthoritative}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/replatforming/selectors", nil)
+	req = req.WithContext(ContextWithAuthContext(req.Context(), AuthContext{
+		Mode: AuthModeScoped,
+		AllowedScopeIDs: []string{
+			"git-repository-scope:example",
+			"aws:123456789012:us-east-1",
+			"aws:123456789012:us-east-1:",
+			"aws:123456789012:us-east-1:lambda",
+			"aws:123456789012:",
+			"aws:123456789012:us-east-1:lambda:extra",
+			"aws:invalid",
+		},
+	}))
+	recorder := httptest.NewRecorder()
+
+	mux.ServeHTTP(recorder, req)
+
+	if got, want := recorder.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d; body = %s", got, want, recorder.Body.String())
+	}
+	if got, want := store.requestedScopeIDs, []string{
+		"aws:123456789012:us-east-1",
+		"aws:123456789012:us-east-1:lambda",
+	}; !slices.Equal(got, want) {
+		t.Fatalf("allowed scope ids = %#v, want %#v", got, want)
+	}
+}
+
+func TestReplatformingSelectorsHandlerRejectsTrailingColonScopedGrantWithoutStoreRead(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeReplatformingSelectorStore{}
+	handler := &IaCHandler{Management: store, Profile: ProfileLocalAuthoritative}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/replatforming/selectors", nil)
+	req = req.WithContext(ContextWithAuthContext(req.Context(), AuthContext{
+		Mode:            AuthModeScoped,
+		AllowedScopeIDs: []string{"aws:123456789012:us-east-1:"},
+	}))
+	req.Header.Set("Accept", EnvelopeMIMEType)
+	recorder := httptest.NewRecorder()
+
+	mux.ServeHTTP(recorder, req)
+
+	if got, want := recorder.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d; body = %s", got, want, recorder.Body.String())
+	}
+	if got := store.selectorCalls; got != 0 {
+		t.Fatalf("selector store calls = %d, want 0 for malformed trailing-colon scope grant", got)
+	}
+	var envelope ResponseEnvelope
+	if err := json.Unmarshal(recorder.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v, want nil", err)
+	}
+	data := envelope.Data.(map[string]any)
+	if got, want := data["readiness"].(map[string]any)["state"], "no_authorized_scopes"; got != want {
+		t.Fatalf("readiness.state = %#v, want %#v", got, want)
+	}
+}
+
+func TestReplatformingSelectorsHandlerRenders3PartRegionalScopeLabel(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeReplatformingSelectorStore{page: ReplatformingSelectorPage{
+		Scopes: []ReplatformingSelectorScope{
+			{ScopeID: "aws:123456789012:us-east-1", AccountID: "123456789012", Region: "us-east-1", Service: "", FindingCount: 2},
+			{ScopeID: "aws:123456789012:us-east-1:ec2", AccountID: "123456789012", Region: "us-east-1", Service: "ec2", FindingCount: 1},
+		},
+	}}
+	handler := &IaCHandler{Management: store, Profile: ProfileLocalAuthoritative}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/replatforming/selectors", nil)
+	req.Header.Set("Accept", EnvelopeMIMEType)
+	recorder := httptest.NewRecorder()
+
+	mux.ServeHTTP(recorder, req)
+
+	if got, want := recorder.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d; body = %s", got, want, recorder.Body.String())
+	}
+	var envelope ResponseEnvelope
+	if err := json.Unmarshal(recorder.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v, want nil", err)
+	}
+	scopes := envelope.Data.(map[string]any)["scopes"].([]any)
+	if got, want := scopes[0].(map[string]any)["label"], "us-east-1 (account ...9012)"; got != want {
+		t.Fatalf("3-part scope label = %#v, want %#v", got, want)
+	}
+	if got, want := scopes[1].(map[string]any)["label"], "ec2 in us-east-1 (account ...9012)"; got != want {
+		t.Fatalf("4-part scope label = %#v, want %#v", got, want)
 	}
 }
 
