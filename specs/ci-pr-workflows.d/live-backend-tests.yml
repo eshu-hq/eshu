@@ -89,9 +89,11 @@ workflows:
   - scripts/lib/postgres_scheduled_actions.py
   - .github/actions/postgres-scheduled-bulk/action.yml
   - .github/actions/postgres-scheduled-storage/action.yml
+  - scripts/test-postgres-scheduled-contract.py
   - scripts/test-postgres-scheduled-fragments.py
   - scripts/test-postgres-scheduled-matrix.py
   - scripts/test-postgres-scheduled-runner.py
+  - scripts/test-postgres-scheduled-workflow.py
   - scripts/test-postgres-scheduled-ledger-policy.py
   - scripts/lib/delta_union_scheduled.py
   - scripts/lib/live_tests_legacy_policy.py

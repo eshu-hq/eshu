@@ -84,6 +84,8 @@ jobs:
         run: scripts/ci/go-mod-download-retry.sh
       - name: Check exact enrollment and negative cases
         run: |
+          python3 scripts/test-postgres-scheduled-contract.py
+          python3 scripts/test-postgres-scheduled-workflow.py
           python3 scripts/test-postgres-scheduled-runner.py
           python3 scripts/test-postgres-scheduled-rerun.py
           python3 scripts/test-postgres-scheduled-matrix.py
