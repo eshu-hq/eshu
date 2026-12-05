@@ -241,7 +241,10 @@ capability a literal serves. A partial capability's probes would check only
 the routes they drive (`partialHandlerCapabilities` is empty today). Reads
 behind a successful write (the retirement fence and purge, the post-upsert
 steps) are not reached: `recordingDB` answers every write with no rows, and
-only a query a probe seeds through `recordingDBAnswering` returns rows.
+only a query a probe seeds through `recordingDBAnswering` returns rows. The
+retirement mark reads one statement past its write: an insert that writes
+nothing is a conflict, so the mark's open-row read of `repository_retirements`
+runs, answers no row, and ends the request.
 `Found` flips every EXISTS of a request at once (not one inside an aggregate),
 and an aggregate's zero row can differ (`COALESCE(bool_and(...), TRUE)` false).
 `ClassifyGraph` does not inspect procedure calls, so a `CALL` to a writing
