@@ -493,9 +493,12 @@ import (
 // concurrent claim index on supply_chain_impact_asset_dirty_triggers (443 = 441 + 2).
 // 421-423 (#12019) add relationship_reference_candidate_keys_backfill_markers
 // plus concurrent partial pre-v2 and v2 unconditional-markers indexes (446 = 443 + 3).
+// 424_container_image_identity_current_support_facts_index_anchored.sql (#12151)
+// rewrites container_image_identity_current_support_facts_for to anchor v3 arms
+// to existing indexes and short-circuit legacy_candidates when empty (447 = 446 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "bc2a51d6e5104085a6f77f4697f5a226377eefd87ee17641d7513c4a9aab72c3"
-	goldenBootstrapDefinitionsCount  = 446
+	goldenBootstrapDefinitionsDigest = "e677056e56aeaf14e1fc7e27f15eccaf51d0ef50de1d58d40f2eae1ee36f5145"
+	goldenBootstrapDefinitionsCount  = 447
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

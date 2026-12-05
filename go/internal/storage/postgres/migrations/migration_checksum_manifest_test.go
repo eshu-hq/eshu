@@ -681,6 +681,11 @@ var migrationShippedChecksums = map[string]string{
 	"421_relationship_reference_candidate_keys_backfill_markers.sql":          "b90259f177de156ea93ce93b7e05cfbe49b216ed7b5f571786de8cd928971f20",
 	"422_relationship_reference_candidate_keys_v0_idx.sql":                    "ff76f3a4f41b57f2c52d9508fe7590107ddafc98744c418f485a57fffb3f57d5",
 	"423_relationship_reference_candidate_keys_unconditional_markers_idx.sql": "8a062ce56465e70887085aa4101ac02a4bb9c70ea6ae0c083ebc9bcdd5564584",
+	// #12151: anchor container_image_identity_current_support_facts_for to
+	// existing container_image_identity_supports indexes via per-scope UNION
+	// arms with early LIMIT stop, and short-circuit legacy_candidates via an
+	// InitPlan EXISTS probe when no active legacy rows exist.
+	"424_container_image_identity_current_support_facts_index_anchored.sql": "04b5e478974c1093d9a3705c4c009344a7b3ea04174424bad620dfd9c1509ad3",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

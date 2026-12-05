@@ -60,6 +60,7 @@ workflows:
   - go/internal/storage/postgres/container_image_identity_cutover_migration_rerun_live_test.go
   - go/internal/storage/postgres/container_image_identity_failure_fencing_live_test.go
   - go/internal/storage/postgres/container_image_identity_legacy_cleanup_live_test.go
+  - go/internal/storage/postgres/container_image_identity_support_facts_index_anchored_live_test.go
   - go/internal/storage/postgres/content_file_secret_lines_live_test.go
   - go/internal/storage/postgres/content_file_secret_lines_policy_live_test.go
   - go/internal/storage/postgres/content_file_secret_lines_policy_writers_live_test.go
