@@ -7,9 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/boundederr"
 )
@@ -27,9 +25,8 @@ import (
 // using OpenPostgres / OpenPostgresForWorkload. A nil logger falls back to
 // slog.Default inside boundederr.NewConnector.
 func OpenBoundedPostgres(ctx context.Context, getenv func(string) string, logger *slog.Logger) (*sql.DB, error) {
-	if getenv != nil && (strings.TrimSpace(getenv("ESHU_POSTGRES_ROLE_CONTRACT_JSON")) != "" ||
-		strings.TrimSpace(getenv("ESHU_POSTGRES_ROLE_BOUNDARY_REQUIRED")) != "") {
-		return nil, fmt.Errorf("postgres role boundary requires OpenPostgresForWorkload")
+	if err := rejectRoleBoundaryWithoutWorkload(getenv); err != nil {
+		return nil, err
 	}
 	return openPostgresWithConnector(ctx, getenv, nil, nil, func(inner driver.Connector) driver.Connector {
 		return boundederr.NewConnector(inner, boundederr.WithLogger(logger))

@@ -199,11 +199,18 @@ func OpenPostgresWithSession(ctx context.Context, getenv func(string) string, ex
 // on a probe session first (secretlines.OpenDeferredWriterPool) and the hook
 // never waits.
 func OpenPostgresWithSessionHooks(ctx context.Context, getenv func(string) string, hooks []inventory.ConnectHook, extraSessionSQL ...string) (*sql.DB, error) {
-	if getenv != nil && (strings.TrimSpace(getenv("ESHU_POSTGRES_ROLE_CONTRACT_JSON")) != "" ||
-		strings.TrimSpace(getenv("ESHU_POSTGRES_ROLE_BOUNDARY_REQUIRED")) != "") {
-		return nil, fmt.Errorf("postgres role boundary requires OpenPostgresForWorkload")
+	if err := rejectRoleBoundaryWithoutWorkload(getenv); err != nil {
+		return nil, err
 	}
 	return openPostgresWithRoleAttestor(ctx, getenv, nil, hooks, extraSessionSQL...)
+}
+
+func rejectRoleBoundaryWithoutWorkload(getenv func(string) string) error {
+	if getenv != nil && (strings.TrimSpace(getenv("ESHU_POSTGRES_ROLE_CONTRACT_JSON")) != "" ||
+		strings.TrimSpace(getenv("ESHU_POSTGRES_ROLE_BOUNDARY_REQUIRED")) != "") {
+		return fmt.Errorf("postgres role boundary requires OpenPostgresForWorkload")
+	}
+	return nil
 }
 
 func openPostgresWithRoleAttestor(ctx context.Context, getenv func(string) string, attestor pgconn.ValidateConnectFunc, hooks []inventory.ConnectHook, extraSessionSQL ...string) (*sql.DB, error) {
