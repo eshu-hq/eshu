@@ -10,13 +10,14 @@
 //
 // Every exported name is a type alias (identity-preserving, no conversion
 // layer, no copied query tree), a constant re-declared from core, a
-// one-line forwarder (plus the thin AskDeps/AskResult/BuildAsk delegation
+// one-line forwarder (except the thin AskDeps/AskResult/BuildAsk delegation
 // wrapper in ask.go), or, for ErrAdminMutationSchemaProbeInput, core's own
-// sentinel error value re-declared by identity, with no logic of its own:
+// sentinel error value re-declared by identity:
 // fixture Store implementations written against this package satisfy the
 // underlying query interfaces directly. NewCoreServeMux delegates to
-// query.NewCoreServeMux; this package adds no middleware, no routes, and
-// no runtime path of its own. The eleven admin mutation mounts
+// query.NewCoreServeMux; ask.go's BuildAsk is the only wrapper that builds
+// a dedicated mux for core's ask.Handler and installs the posture; no other
+// middleware, route, or runtime path is added. The eleven admin mutation mounts
 // (MountAdminWorkflowRetireUnclaimed, MountAdminCollectorFailuresAcknowledge,
 // MountAdminReplay, MountAdminReopen, MountAdminRefinalize,
 // MountAdminRecoverGenerations, MountAdminBackfill, MountAdminDeadLetter,

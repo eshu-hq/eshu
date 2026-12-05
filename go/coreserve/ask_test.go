@@ -4,6 +4,7 @@
 package coreserve_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -395,6 +396,32 @@ func newAskTestInProcessHandler(summary string) (http.Handler, *atomic.Pointer[s
 		_, _ = w.Write(envelope)
 	})
 	return h, &sawAuth
+}
+
+// TestBuildAskNilLoggerFallsBackToSlogDefault proves BuildAsk normalizes a nil
+// AskDeps.Logger to slog.Default() before delegating to internal/askwiring so
+// engine and MCP runner logs are not silently discarded.
+func TestBuildAskNilLoggerFallsBackToSlogDefault(t *testing.T) {
+	stub := newAskTestStubProvider(t, askTestNarratedProse)
+	inProcess, _ := newAskTestInProcessHandler(askTestRawSummary)
+
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	res := coreserve.BuildAsk(coreserve.AskDeps{
+		Getenv:           askTestEnv(stub.srv.URL, false),
+		InProcessHandler: inProcess,
+		APIKey:           askTestAPIKey,
+		Logger:           nil,
+	})
+	if !res.AdapterReady() {
+		t.Fatalf("AdapterReady() = false; want true")
+	}
+	if !strings.Contains(buf.String(), "ask: engine budget resolved") {
+		t.Fatalf("captured default slog output = %q; want askwiring log line %q (nil Logger must fall back to slog.Default)", buf.String(), "ask: engine budget resolved")
+	}
 }
 
 func askTestEnv(stubURL string, narrationEnabled bool) func(string) string {
