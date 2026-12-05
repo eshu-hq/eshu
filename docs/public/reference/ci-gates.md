@@ -73,7 +73,7 @@ results are derived from the inputs rather than written by hand. See
 - `docs-build-changed` (blocking): Builds the docs for changed files to catch broken doc builds and doc-generation script regressions before push.
 - `docs-only-ci-skip` (blocking): Guards that CI workflows correctly skip on docs-only changes, preventing a prior skip-logic regression from recurring.
 - `frontend-format-changed` (advisory): Runs Prettier to check changed frontend files are correctly formatted; advisory, does not block merge.
-- `console-a11y` (blocking): Runs an axe-core accessibility audit on the console and blocks merge on any critical or serious violation.
+- `console-a11y` (blocking): Runs axe-core on the console; blocks merge on a critical or serious violation, a page that fails to open or become ready, or too many other skipped pages.
 - `frontend-eslint` (blocking): Lints the marketing site and console TypeScript/JS source against the shared ESLint config.
 - `npm-audit` (blocking): Fails the build if npm audit finds any high- or critical-severity dependency vulnerability outside the single tracked GHSA-fc5q-39xc-vjpf exception (#10856).
 - `gosec-changed` (blocking): Runs gosec on the Go packages changed since the merge-base, or the whole module when a scan-defining file changed, to catch security anti-patterns.

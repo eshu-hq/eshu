@@ -95,7 +95,7 @@ gates:
     name: Console a11y audit (axe-core, critical+serious block)
     category: frontend
     layer: hygiene
-    purpose: "Runs an axe-core accessibility audit on the console and blocks merge on any critical or serious violation."
+    purpose: "Runs axe-core on the console; blocks merge on a critical or serious violation, a page that fails to open or become ready, or too many other skipped pages."
     tier: pre-push
     blocking: true
     triggers:
