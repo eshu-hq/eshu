@@ -49,6 +49,14 @@ workflows:
   - scripts/console-bundle-report.d.mts
   - scripts/console-contract-types.mjs
   - scripts/console-contract-types.d.mts
+  - specs/console-feature-map.v1.yaml
+  - scripts/console-verify.mjs
+  - scripts/console-verify.test.mjs
+  - scripts/console-verify.harness.mjs
+  - scripts/lib/console-verify-commands.mjs
+  - scripts/lib/console-verify-explore.mjs
+  - scripts/lib/console-verify-invariants.mjs
+  - scripts/lib/console-verify-session.mjs
   - .pre-commit-config.yaml
   - .github/workflows/frontend.yml
   - scripts/lib/auth_e2e_cli.sh

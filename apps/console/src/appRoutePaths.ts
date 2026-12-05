@@ -58,3 +58,10 @@ export function missingProductionRoutePaths(
   const covered = new Set(catalogPaths);
   return Object.values(APP_ROUTE_PATHS).filter((path) => !covered.has(path));
 }
+
+// unknownRoutePaths is the other direction of missingProductionRoutePaths: the
+// catalog paths that no longer name a production route.
+export function unknownRoutePaths(catalogPaths: readonly string[]): readonly string[] {
+  const known = new Set<string>(Object.values(APP_ROUTE_PATHS));
+  return catalogPaths.filter((path) => !known.has(path));
+}

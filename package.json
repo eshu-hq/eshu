@@ -20,6 +20,8 @@
     "console:e2e:auth": "bash scripts/run-auth-e2e.sh",
     "console:e2e:mock": "npx tsx apps/console/e2e/runPerPageE2E.ts",
     "console:e2e:typecheck": "tsc -p apps/console/e2e/tsconfig.json",
+    "console:verify": "node scripts/console-verify.mjs",
+    "console:verify:test": "node --test scripts/console-verify.harness.mjs",
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
