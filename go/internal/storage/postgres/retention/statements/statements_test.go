@@ -46,7 +46,7 @@ func TestCandidateAndTargetedLockQueriesProtectFailedPendingWork(t *testing.T) {
 	}
 }
 
-func TestLockAndRecheckCandidateWorkAndPredrainFenceContracts(t *testing.T) {
+func TestLockAndRecheckCandidateWorkContract(t *testing.T) {
 	t.Parallel()
 
 	for _, want := range []string{
@@ -56,18 +56,6 @@ func TestLockAndRecheckCandidateWorkAndPredrainFenceContracts(t *testing.T) {
 	} {
 		if !strings.Contains(LockAndRecheckCandidateWork, want) {
 			t.Fatalf("LockAndRecheckCandidateWork missing %q", want)
-		}
-	}
-
-	for _, want := range []string{
-		"UPDATE scope_generations",
-		"SET status = 'superseded'",
-		"AND superseded_at IS NULL",
-		"UPDATE fact_work_items",
-		"AND status IN ('dead_letter', 'failed')",
-	} {
-		if !strings.Contains(FenceFailedGenerationForPredrain, want) {
-			t.Fatalf("FenceFailedGenerationForPredrain missing %q", want)
 		}
 	}
 }

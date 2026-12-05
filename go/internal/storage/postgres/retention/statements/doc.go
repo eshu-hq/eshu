@@ -15,11 +15,7 @@
 // LockAndRecheckCandidateWork then locks every candidate fact_work_items row
 // in work_item_id COLLATE "C" order with FOR UPDATE NOWAIT and rechecks
 // protected work status and the write-start marker in a fresh post-lock
-// snapshot (#12049). FenceFailedGenerationForPredrain atomically transitions
-// an eligible never-activated failed generation (and its terminal work rows)
-// to superseded with superseded_at NULL inside the first predrain batch that
-// commits an irreversible fact or supports deletion, fencing all replay and
-// refinalize paths (#12049).
+// snapshot (#12049).
 // PrescreenOwnRows counts own fact_records and supply_chain_impact_finding_supports
 // rows per candidate generation before planning and predrain, and
 // SupportsPredrainDelete deletes bounded batches of

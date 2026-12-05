@@ -465,7 +465,7 @@ func (tx *generationRetentionFakeTx) ExecContext(_ context.Context, query string
 		tx.database.chunkDeleteFactsErr = nil
 		return nil, err
 	}
-	if strings.HasPrefix(query, statements.FenceFailedGenerationForPredrainMarker) {
+	if strings.HasPrefix(query, fenceFailedGenerationForPredrainMarker) {
 		return fakeResult{}, nil
 	}
 	if strings.Contains(query, "retention: over-limit chunk supports delete") {

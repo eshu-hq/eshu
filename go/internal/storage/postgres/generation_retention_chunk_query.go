@@ -10,7 +10,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 )
 
 // This file holds the over-limit chunk query runners (#7981, #10020). They
@@ -126,6 +125,47 @@ func recheckChunkPredrainWork(ctx context.Context, tx db.Transaction, target gen
 	return rejected, nil
 }
 
+// fenceFailedGenerationForPredrainMarker tags fenceFailedGenerationForPredrainQuery
+// so pg_stat_statements and unit test doubles identify the atomic predrain fence.
+const fenceFailedGenerationForPredrainMarker = "-- retention: fence failed generation before predrain delete"
+
+// fenceFailedGenerationForPredrainQuery durably fences an eligible never-activated
+// failed generation out of every replay and refinalize path inside the same
+// predrain batch transaction that commits its first irreversible fact_records
+// or supports deletion (#12049). It sets scope_generations.status = 'superseded'
+// while keeping superseded_at NULL (so the row stays in the failed retention
+// class across subsequent chunks and final prune without entering the
+// superseded rank window), and marks the generation's already-locked terminal
+// (dead_letter, failed) fact_work_items rows superseded while folding prior
+// failure evidence via priorFailureWorkSQL (#7320) so a concurrent
+// ReplayFailedWorkItems whose snapshot predated this commit drops the row
+// under PostgreSQL Read Committed EvalPlanQual.
+const fenceFailedGenerationForPredrainQuery = fenceFailedGenerationForPredrainMarker + `
+WITH fenced_generation AS (
+    UPDATE scope_generations
+    SET status = 'superseded'
+    WHERE scope_id = $1
+      AND generation_id = $2
+      AND status = 'failed'
+      AND activated_at IS NULL
+      AND superseded_at IS NULL
+    RETURNING generation_id
+)
+UPDATE fact_work_items AS work
+SET status = 'superseded',
+    lease_owner = NULL,
+    claim_until = NULL,
+    failure_class = 'generation_retention_predrain_fenced',
+    failure_details = jsonb_build_object(
+        'retention_predrain_fence', true,
+        'scope_id', work.scope_id,
+        'generation_id', work.generation_id
+    ) || ` + priorFailureWorkSQL + `,
+    updated_at = $3
+WHERE work.generation_id IN (SELECT generation_id FROM fenced_generation)
+  AND work.status IN ('dead_letter', 'failed')
+`
+
 // fenceFailedGenerationForPredrain durably fences a never-activated failed
 // generation (and its already-locked dead_letter/failed work items) to
 // superseded with superseded_at NULL inside the predrain batch transaction
@@ -139,7 +179,7 @@ func fenceFailedGenerationForPredrain(
 	if normalizeRetentionClass(target.retentionClass) != GenerationRetentionClassFailed {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, statements.FenceFailedGenerationForPredrain,
+	if _, err := tx.ExecContext(ctx, fenceFailedGenerationForPredrainQuery,
 		target.scopeID, target.generationID, now); err != nil {
 		return fmt.Errorf("generation retention: fence failed generation before predrain delete: %w", err)
 	}
