@@ -332,7 +332,7 @@ values each counter carries.
   — enforced by `OwnershipShape.Validate`; domains either write canonical graph
   truth, publish durable reducer facts, or emit bounded counters.
 - **Projection must be idempotent** — queue retries, duplicate claims, and
-  re-projection across generations must converge on the same graph truth.
+  re-projection across generations must converge on the same graph truth; transient claim conflicts (`failure.ErrWorkClaimConflict`, #12143) log `reducer_claim_conflict`, wait one poll interval, and keep all claim loops alive.
 - **`workload_materialization` owns its stale `DEFINES` retract** — the
   projector no longer deletes the Repository node on re-projection (#7285), so
   `Handle` removes (through `workload/retract`) this domain's `DEFINES` and

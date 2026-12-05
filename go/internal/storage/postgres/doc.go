@@ -21,7 +21,12 @@
 // keys, and partial-failure behavior documented on each helper; queue and
 // status writes are retry-safe by design and must stay that way. ReducerQueue
 // lifecycle methods and helper methods are split across sibling files, but
-// share the same lease, retry, and scan contract. A workload_materialization
+// share the same lease, retry, and scan contract. ClaimBatch fences its bounded
+// locked set with a deterministic non-blocking per-conflict-key advisory lock
+// (locked_fenced) before UPDATE so concurrent lanes sharing conflict keys never
+// cycle on fact_work_items_reducer_live_lease_uniq (40P01), while Claim and
+// ClaimBatch also retry transient 40P01/40001 with jittered backoff and wrap
+// failure.ErrWorkClaimConflict on exhaustion (#12143). A workload_materialization
 // ACK (single and batch) also re-triggers service_catalog_correlation in the
 // same statement (#8169, service_catalog_runtime_retrigger.go): it reopens the
 // succeeded catalog rows whose committed decisions name the acked repository

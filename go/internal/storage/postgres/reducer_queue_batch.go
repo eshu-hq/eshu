@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -16,7 +17,15 @@ import (
 )
 
 // ClaimBatch claims up to limit reducer work items in a single Postgres
-// round-trip using FOR UPDATE SKIP LOCKED. Implements reducer.BatchWorkSource.
+// round-trip using FOR UPDATE SKIP LOCKED and a non-blocking per-conflict-key
+// advisory fence (locked_fenced). Implements reducer.BatchWorkSource.
+//
+// As defense in depth, a transient Postgres deadlock (40P01) or serialization
+// failure (40001) is retried a bounded number of times with jittered backoff,
+// incrementing eshu_dp_queue_claim_conflict_retries_total (queue="reducer").
+// When every attempt conflicts, the returned error wraps
+// failure.ErrWorkClaimConflict so the reducer service keeps its workers
+// running (#12143).
 func (q ReducerQueue) ClaimBatch(ctx context.Context, limit int) ([]reducercontract.Intent, error) {
 	if err := q.validateClaim(); err != nil {
 		return nil, err
@@ -25,72 +34,21 @@ func (q ReducerQueue) ClaimBatch(ctx context.Context, limit int) ([]reducercontr
 		limit = 16
 	}
 
-	now := q.now()
-	// #10565 box 6 (F3): capture the funnel census BEFORE the claim commits
-	// so the counts describe pre-claim membership — the claim that just
-	// ran — instead of the post-claim residual its own leases would fence
-	// out. Read-only (no locks), best-effort, skipped without instruments.
-	funnel, funnelOK := q.captureClaimBatchFunnel(ctx, now)
-	rows, err := q.database.QueryContext(
-		ctx,
-		claimReducerWorkBatchQuery,
-		now,
-		q.claimDomainFilters(),
-		q.LeaseOwner,
-		now.Add(q.LeaseDuration),
-		q.RequireProjectorDrainBeforeClaim,
-		q.ExpectedSourceLocalProjectors,
-		q.semanticEntityClaimLimit(),
-		limit,
-	)
-	if err != nil {
-		if isReducerLiveLeaseConflict(err) {
-			// The batch claim restricts candidates to one representative row per
-			// conflict key, so it does not race itself; this only fires if a
-			// concurrent single-claim worker took a sibling on the same key
-			// first. The whole batch statement rolled back — return empty and let
-			// the next poll re-claim (#4137).
-			q.noteReducerLiveLeaseConflict(ctx, telemetry.LiveLeaseConflictClaimModeBatch, err)
-			return nil, nil
+	for attempt := 1; ; attempt++ {
+		intents, err := q.claimBatchOnce(ctx, limit)
+		class := claimConflictClass(err)
+		if class == "" {
+			return intents, err
 		}
-		return nil, fmt.Errorf("batch claim reducer work: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	var intents []reducercontract.Intent
-	for rows.Next() {
-		intent, err := scanReducerIntent(rows)
-		if err != nil {
-			return nil, fmt.Errorf("batch claim scan: %w", err)
+		if attempt >= reducerClaimConflictAttempts {
+			return nil, fmt.Errorf("%w after %d attempts: %w",
+				failure.ErrWorkClaimConflict, attempt, err)
 		}
-		intents = append(intents, intent)
-	}
-	if err := rows.Err(); err != nil {
-		if isReducerLiveLeaseConflict(err) {
-			q.noteReducerLiveLeaseConflict(ctx, telemetry.LiveLeaseConflictClaimModeBatch, err)
-			return nil, nil
+		q.recordClaimConflictRetry(ctx, class, attempt, err)
+		if waitErr := sleepContext(ctx, q.claimConflictDelay(attempt)); waitErr != nil {
+			return nil, fmt.Errorf("batch claim reducer work: %w", waitErr)
 		}
-		return nil, fmt.Errorf("batch claim reducer work: %w", err)
 	}
-	// #10565 box 6: emit the pre-claim funnel census against the batch this
-	// claim admitted. BatchClaimSize stays a service-layer emission
-	// (runBatchConcurrent records it once per ClaimBatch with
-	// queue=reducer, including the early-return conflict path): recording
-	// it here too would double-count every production claim (F4).
-	// The census describes the claim admitted (candidates in,
-	// representatives after the fence, drops
-	// by reason). Best-effort and lock-free; a rolled-back claim returns
-	// above and drops its census with it.
-	q.emitClaimBatchFunnel(ctx, funnel, funnelOK, len(intents), limit)
-	// #10581: one reserved-slot outcome per non-empty batch, so an
-	// operator can see the #10568 slot engaging (reserved_used) versus
-	// falling back to the rest arm (fallback) without a per-row label.
-	q.emitReservedSlotClaim(ctx, intents)
-	// #11228: count rows claimed at the backstop with their wait row
-	// still present (telemetry only; never fails the claim).
-	q.recordBackstopClaims(ctx, intents)
-
-	return intents, nil
 }
 
 // emitReservedSlotClaim records one #10581 reserved-slot outcome for the

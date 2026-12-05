@@ -338,4 +338,10 @@
 // best-effort: a durable-write failure is logged and counted but never fails
 // the owning intent, since the fact is already correctly quarantined via the
 // existing counter and structured log regardless of this write's outcome.
+//
+// Service claim loops (runSequential, runPerItemConcurrent, runBatchConcurrent,
+// and claimPrefetchBatches) treat wrapped failure.ErrWorkClaimConflict errors
+// from WorkSource.Claim or BatchWorkSource.ClaimBatch as non-fatal (#12143):
+// they warn with failure_class=reducer_claim_conflict, wait one poll interval,
+// and keep the worker pool alive instead of cancelling the service context.
 package reducer

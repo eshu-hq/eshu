@@ -181,6 +181,9 @@ func (s Service) claimPrefetchBatches(
 				s.drainPrefetchBuffer(ctx, bufCh)
 				return
 			}
+			if s.recoverClaimConflict(ctx, err, -1, "batch") {
+				continue
+			}
 			appendErr(fmt.Errorf("batch claim reducer work: %w", err))
 			s.drainPrefetchBuffer(ctx, bufCh)
 			return

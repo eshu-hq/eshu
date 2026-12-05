@@ -151,6 +151,9 @@ func (s Service) runBatchConcurrent(
 				if ctx.Err() != nil {
 					return
 				}
+				if s.recoverClaimConflict(ctx, err, -1, "batch") {
+					continue
+				}
 				appendErr(fmt.Errorf("batch claim reducer work: %w", err))
 				return
 			}

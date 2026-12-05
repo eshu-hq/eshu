@@ -5,12 +5,16 @@ package reducer
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/eshu-hq/eshu/go/internal/projector/failure"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 const defaultFallbackPollInterval = 3 * time.Second
@@ -164,4 +168,35 @@ func (s Service) recordWorkWakeFallbackPoll(ctx context.Context) {
 			attribute.String("stage", "reducer"),
 		))
 	}
+}
+
+// reducerClaimConflictFailureClass is the failure_class log value for a
+// reducer claim that exhausted the storage layer's bounded conflict retries.
+const reducerClaimConflictFailureClass = "reducer_claim_conflict"
+
+// recoverClaimConflict reports whether err is a transient claim conflict the
+// claim loop should survive (#12143). The storage layer already retried the
+// claim and the statement rolled back, so nothing changed: the loop logs the
+// conflict, waits one poll interval, and claims again. Any other claim error
+// stays fatal. A wait interrupted by shutdown is reported as recovered so the
+// caller's loop observes the canceled context and exits cleanly (mirroring
+// projector.Service.recoverClaimConflict).
+func (s Service) recoverClaimConflict(ctx context.Context, err error, workerID int, mode string) bool {
+	if !errors.Is(err, failure.ErrWorkClaimConflict) {
+		return false
+	}
+	if s.Logger != nil {
+		attrs := []any{
+			slog.String("queue", "reducer"),
+			slog.String("mode", mode),
+			slog.String(telemetry.LogKeyFailureClass, reducerClaimConflictFailureClass),
+			slog.String("error", err.Error()),
+		}
+		if workerID >= 0 {
+			attrs = append(attrs, slog.Int("worker_id", workerID))
+		}
+		s.Logger.WarnContext(ctx, "reducer claim conflict; retrying after poll interval", attrs...)
+	}
+	_ = s.wait(ctx, s.pollInterval())
+	return true
 }

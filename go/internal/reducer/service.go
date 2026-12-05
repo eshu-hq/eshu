@@ -375,6 +375,12 @@ func (s Service) runSequential(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return nil
 			}
+			if s.recoverClaimConflict(ctx, err, 0, "single") {
+				if ctx.Err() != nil {
+					return nil
+				}
+				continue
+			}
 			return fmt.Errorf("claim reducer work: %w", err)
 		}
 		if !ok {
@@ -443,6 +449,9 @@ func (s Service) runPerItemConcurrent(ctx context.Context) error {
 				if err != nil {
 					if ctx.Err() != nil {
 						return // shutdown during the claim: a clean stop, not a failure
+					}
+					if s.recoverClaimConflict(ctx, err, workerID, "single") {
+						continue
 					}
 					mu.Lock()
 					errs = append(errs, fmt.Errorf("claim reducer work (worker %d): %w", workerID, err))

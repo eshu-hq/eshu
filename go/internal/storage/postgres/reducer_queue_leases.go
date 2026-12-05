@@ -148,6 +148,7 @@ leased AS (
     FROM claimed
     JOIN fact_work_items AS work ON work.work_item_id = claimed.work_item_id
     WHERE (SELECT count(*) FROM stale_leases_cleared) >= 0
+    ORDER BY claimed.work_item_id COLLATE "C"
     ON CONFLICT (work_item_id) DO UPDATE SET
         scope_id = EXCLUDED.scope_id,
         conflict_domain = EXCLUDED.conflict_domain,
