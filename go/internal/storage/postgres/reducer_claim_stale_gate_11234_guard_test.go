@@ -52,11 +52,15 @@ import (
 // (batch, single, and funnel) move for #11941: reducerClaimReadinessRequirementsCTE
 // adds reducer_claim_readiness_domains and reducerClaimReadinessGateForGenerationSQL
 // probes domain_readiness_gates on its covering primary key (scope_id, generation_id,
-// gate_class, gate_unit_id) INCLUDE (ready) AND ready = TRUE.
+// gate_class, gate_unit_id) INCLUDE (ready) AND ready = TRUE. The batch and single
+// digests move for #12143: claimReducerWorkBatchQuery adds the non-blocking
+// locked_fenced CTE ahead of claimed, and reducerQueueLeaseMirrorCTE (composed by
+// both batch and single claims) orders leased upserts by claimed.work_item_id
+// COLLATE "C"; the funnel query stops at candidate and keeps its digest.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "96947f5171df37bcf70adeb553de9459cb08daca6835448400a151b8471b8054"
-	staleGate11234BaseSingleSHA = "b403ac4a9d914d1616543f276cf2c4f30ad12437e438503feac1755e88b2e362"
+	staleGate11234BaseBatchSHA  = "e8326917c242766382c191b8f565b9e9de6f2577bb8578968e38e70b545bbe46"
+	staleGate11234BaseSingleSHA = "749e5709653537c11378318a304f3c629c522ab40ed65438a1e5474251fff522"
 	staleGate11234BaseFunnelSHA = "7ed51aba73b05e47ebb74834dfc55fffbb6fb780714245fc8018d7ad90e56f93"
 )
 

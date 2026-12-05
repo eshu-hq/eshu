@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package reducer //nolint:filelength // 575 lines: Service struct plus side-runner wiring; the #6626 value-flow lane's two leaf imports tipped it over the cap and the #8826 retry-budget field is the one exported knob the deferred status needs; #11193 added the newBoundTimer test seam and #11239 the outcomeBuffered seam, which must live on Service; #11256 added clean-shutdown guards for the claim and the Fail failure to the claim loops (the ack guard lives in service_batch.go).
+package reducer //nolint:filelength // 618 lines: Service struct plus side-runner wiring; the #6626 value-flow lane's two leaf imports tipped it over the cap and the #8826 retry-budget field is the one exported knob the deferred status needs; #11193 added the newBoundTimer test seam and #11239 the outcomeBuffered seam, which must live on Service; #11256 added clean-shutdown guards for the claim and the Fail failure to the claim loops (the ack guard lives in service_batch.go).
 
 import (
 	"context"
@@ -375,6 +375,12 @@ func (s Service) runSequential(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return nil
 			}
+			if s.recoverClaimConflict(ctx, err, 0, "single") {
+				if ctx.Err() != nil {
+					return nil
+				}
+				continue
+			}
 			return fmt.Errorf("claim reducer work: %w", err)
 		}
 		if !ok {
@@ -443,6 +449,9 @@ func (s Service) runPerItemConcurrent(ctx context.Context) error {
 				if err != nil {
 					if ctx.Err() != nil {
 						return // shutdown during the claim: a clean stop, not a failure
+					}
+					if s.recoverClaimConflict(ctx, err, workerID, "single") {
+						continue
 					}
 					mu.Lock()
 					errs = append(errs, fmt.Errorf("claim reducer work (worker %d): %w", workerID, err))

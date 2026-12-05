@@ -338,9 +338,50 @@ gate_waited_generations AS MATERIALIZED (
 ),` + reducerClaimBatchReservedArmCTE() + `,
 ` + reducerClaimBatchRestArmCTE() + `,
 locked AS (
-    SELECT * FROM locked_search_doc_reserved
-    UNION ALL
-    SELECT * FROM locked_rest
+    SELECT work_item_id, ROW_NUMBER() OVER () AS priority_ord
+    FROM (
+        SELECT * FROM locked_search_doc_reserved
+        UNION ALL
+        SELECT * FROM locked_rest
+    ) AS locked_priority
+),
+-- #12143: non-blocking per-conflict-key transaction advisory fence before
+-- updating fact_work_items. Concurrent ClaimBatch callers on distinct lanes
+-- can lock distinct work_item_id rows (SKIP LOCKED never blocks across
+-- different rows) that share >=2 (conflict_domain, ckey) values in opposite
+-- priority order; updating those rows directly enters cyclic
+-- XactLockTableWait on fact_work_items_reducer_live_lease_uniq (SQLSTATE
+-- 40P01). Sorting the bounded locked set (<= $8 rows) deterministically and
+-- gating entry to claimed with pg_try_advisory_xact_lock ensures at most one
+-- in-progress ClaimBatch updates any (conflict_domain, ckey) at a time with
+-- zero blocking wait edges, while disjoint keys in the same batch still claim
+-- without rolling back. Carrying priority_ord lets the final SELECT restore
+-- exact admission priority order for callers and prefetch buffers. Already-
+-- committed sibling holds remain fenced by fact_work_items_reducer_live_lease_uniq
+-- (23505) without waiting.
+locked_fenced AS MATERIALIZED (
+    SELECT locked_keyed.work_item_id, locked_keyed.priority_ord
+    FROM (
+        SELECT
+            locked.work_item_id,
+            locked.priority_ord,
+            work.conflict_domain,
+            COALESCE(work.conflict_key, work.scope_id) AS ckey
+        FROM locked
+        JOIN fact_work_items AS work
+          ON work.work_item_id = locked.work_item_id
+        ORDER BY
+            work.conflict_domain COLLATE "C" ASC,
+            COALESCE(work.conflict_key, work.scope_id) COLLATE "C" ASC,
+            locked.work_item_id COLLATE "C" ASC
+        OFFSET 0
+    ) AS locked_keyed
+    WHERE pg_try_advisory_xact_lock(
+        hashtextextended(
+            'reducer_claim_key:' || length(locked_keyed.conflict_domain)::text || ':' || locked_keyed.conflict_domain || ':' || locked_keyed.ckey,
+            0
+        )
+    )
 ),
 claimed AS (
     UPDATE fact_work_items AS work
@@ -383,8 +424,8 @@ claimed AS (
             ELSE work.last_attempt_at + interval '1 microsecond'
         END,
         updated_at = $1
-    FROM locked
-    WHERE work.work_item_id = locked.work_item_id
+    FROM locked_fenced
+    WHERE work.work_item_id = locked_fenced.work_item_id
     RETURNING
         work.work_item_id,
         work.scope_id,
@@ -408,20 +449,23 @@ claimed AS (
         work.payload
 )` + ",\n" + reducerQueueLeaseMirrorCTE + `
 SELECT
-    work_item_id,
-    scope_id,
-    generation_id,
-    domain,
-    attempt_count,
-    container_image_identity_claim_epoch,
-    created_at,
-    available_at,
-    cycle_started_at,
-    claimed_at,
-    failure_class,
-    failure_message,
-    failure_details,
-    last_requeue_reason,
-    payload
+    claimed.work_item_id,
+    claimed.scope_id,
+    claimed.generation_id,
+    claimed.domain,
+    claimed.attempt_count,
+    claimed.container_image_identity_claim_epoch,
+    claimed.created_at,
+    claimed.available_at,
+    claimed.cycle_started_at,
+    claimed.claimed_at,
+    claimed.failure_class,
+    claimed.failure_message,
+    claimed.failure_details,
+    claimed.last_requeue_reason,
+    claimed.payload
 FROM claimed
+JOIN locked_fenced
+  ON locked_fenced.work_item_id = claimed.work_item_id
+ORDER BY locked_fenced.priority_ord ASC
 `
