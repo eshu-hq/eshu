@@ -5,6 +5,7 @@ package query
 
 import (
 	"database/sql"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/observability/coverage"
 	"github.com/eshu-hq/eshu/go/internal/query/package/registry"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
+	"github.com/eshu-hq/eshu/go/internal/query/search/unscoped"
 	"github.com/eshu-hq/eshu/go/internal/query/secrets"
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
@@ -100,10 +102,15 @@ func assembleCoreRouterStores(deps CoreServeDeps) (*coreRouterStores, error) {
 		writer = deps.DB
 		reader = pgstatus.NewSQLReadStore(writer)
 	}
+	contentSearchBudget, err := unscoped.BudgetFromEnv(getenvOrFunc(deps.Getenv))
+	if err != nil {
+		return nil, fmt.Errorf("configure content search budget: %w", err)
+	}
 	var contentReader ContentStore
 	if reader != nil {
 		contentReader = NewContentReaderWithReadStore(reader).
-			WithInstruments(instruments)
+			WithInstruments(instruments).
+			WithUnscopedSearch(contentSearchBudget, logger)
 	}
 	statusReader, err := newCoreStatusReader(reader, instruments, deps.Getenv)
 	if err != nil {

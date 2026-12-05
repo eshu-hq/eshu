@@ -179,7 +179,7 @@ func TestRecordScopedSearchEmitsOneCountAndOneSamplePerOutcome(t *testing.T) {
 			ctx := tc.ctx()
 			_, span := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(h.spans)).Tracer("test").Start(ctx, "postgres.query")
 
-			recordScopedSearch(ctx, h.inst, span, "search_file_content_page", "single", "trigram", time.Now().Add(-1250*time.Millisecond), 3, tc.err, 10, 0)
+			recordScopedSearch(ctx, h.inst, nil, span, "search_file_content_page", "single", "trigram", time.Now().Add(-1250*time.Millisecond), 3, tc.err, 10, 0)
 			span.End()
 
 			counts := map[string]int64{}
@@ -256,6 +256,26 @@ func TestRecordScopedSearchEmitsOneCountAndOneSamplePerOutcome(t *testing.T) {
 				t.Errorf("deadline WARN log missing event name (log: %s)", h.logs.String())
 			}
 		})
+	}
+}
+
+func TestRecordScopedSearchRoutesDeadlineWarnToInjectedLogger(t *testing.T) {
+	h := newScopedSignalHarness(t)
+	var injected bytes.Buffer
+	injectedLogger := slog.New(slog.NewJSONHandler(&injected, nil))
+
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Hour))
+	defer cancel()
+	_, span := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(h.spans)).Tracer("test").Start(ctx, "postgres.query")
+
+	recordScopedSearch(ctx, h.inst, injectedLogger, span, "search_file_content_page", "single", "trigram", time.Now().Add(-1250*time.Millisecond), 0, context.DeadlineExceeded, 10, 0)
+	span.End()
+
+	if !bytes.Contains(injected.Bytes(), []byte("scoped_search_context_deadline")) {
+		t.Errorf("injected logger missing scoped_search_context_deadline (got: %s)", injected.String())
+	}
+	if bytes.Contains(h.logs.Bytes(), []byte("scoped_search_context_deadline")) {
+		t.Errorf("slog.Default() unexpectedly received scoped_search_context_deadline (got: %s)", h.logs.String())
 	}
 }
 

@@ -69,7 +69,7 @@ func (cr *ContentReader) searchEntityContentScoped(
 	)
 	defer span.End()
 	defer func() {
-		recordScopedSearch(ctx, cr.instruments, span, operation, scopedSearchScopeClass(operation), patternClass, start, len(results), err, limit, offset)
+		recordScopedSearch(ctx, cr.instruments, cr.unscoped.logger, span, operation, scopedSearchScopeClass(operation), patternClass, start, len(results), err, limit, offset)
 	}()
 
 	limitArg := len(args) + 1
