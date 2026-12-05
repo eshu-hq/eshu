@@ -37,7 +37,7 @@ and HEAD does not, so a
 re-derived ledger cannot absorb a new broken citation.
 
 Usage:
-  python3 scripts/verify-agent-doc-refs.py [--root DIR] [--write-baseline]
+  python3 scripts/verify-agent-doc-refs.py [--root DIR] [--write-baseline] [--base REF]
 Exit codes: 0 clean, 1 findings, 2 the repo could not be read.
 """
 

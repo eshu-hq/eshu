@@ -5,7 +5,7 @@ package tfstate
 
 // SQL constants consumed by drift_evidence.go's PostgresDriftEvidenceLoader.
 // Hoisted into a sibling file to keep the loader implementation under the
-// AGENTS.md 500-line cap; behavior and call sites are unchanged.
+// 500-line file cap; behavior and call sites are unchanged.
 //
 // Edit each query helper in drift_evidence.go in lockstep with the
 // constant it consumes — the rationale in each constant's comment block is

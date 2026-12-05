@@ -28,8 +28,8 @@ import (
 // (claimReducerWorkQuery) must guarantee that two concurrent claimers can never
 // both hold a live lease on the same conflict key at once, while intents on
 // disjoint conflict keys must still be claimable concurrently so the fence is a
-// partition-by-conflict-key design and not serialization-as-a-fix (AGENTS.md
-// "Serialization Is Not A Fix").
+// partition-by-conflict-key design and not serialization-as-a-fix (the root
+// AGENTS.md rule against serializing work to mask a race).
 //
 // These proofs run real concurrent Claim() callers against a live Postgres and
 // the production claim SQL. They are skipped unless a DSN is provided so the
@@ -211,7 +211,7 @@ func TestReducerClaimAllowsConcurrentClaimersOnDisjointConflictKeys(t *testing.T
 
 	if len(claimed) != 2 {
 		t.Fatalf("distinct items claimed concurrently on disjoint conflict keys = %d, want 2; "+
-			"the conflict fence must not serialize unrelated graph families (AGENTS.md Serialization Is Not A Fix): claimed=%v",
+			"the conflict fence must not serialize unrelated graph families (root AGENTS.md rule against serializing work): claimed=%v",
 			len(claimed), claimed)
 	}
 }

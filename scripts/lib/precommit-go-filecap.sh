@@ -34,7 +34,7 @@
 # `git ls-files 'go/*.go'`, and the CI plugin lints only the go/ module. Outside
 # go/ the local `filecap` arm is therefore STRICTER than CI: a 501-line sdk/go
 # file is rejected at commit time and no CI check would ever say so. That is
-# deliberate. The 500-line cap is a repo rule (AGENTS.md), not a go/-module
+# deliberate. The 500-line cap is a repo-wide rule, not a go/-module
 # rule, and narrowing `filecap` to go/ would quietly drop it from first-party
 # sdk/go and tools code. It is close to biting: the largest non-test .go outside
 # go/ is sdk/go/factschema/fact_kinds.go, 493 lines when this was written. The

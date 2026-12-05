@@ -116,8 +116,8 @@ type QuarantinedFact struct {
 //
 // Routing every decode error through this ONE helper is what stops a future
 // family-migration copy from inline `if err != nil { skip }` swallowing a
-// transient loader or graph error — the "swallow failures" sin the Life Motto
-// forbids. TestPartitionDecodeFailures locks the boundary.
+// transient loader or graph error — the swallowed-error failure the root
+// AGENTS.md accuracy-first rule forbids. TestPartitionDecodeFailures locks the boundary.
 func PartitionDecodeFailures(env facts.Envelope, err error) (QuarantinedFact, bool, error) {
 	var decodeErr *FactDecodeError
 	// An unsupported schema major is version skew, not a malformed individual

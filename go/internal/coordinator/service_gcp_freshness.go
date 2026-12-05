@@ -96,7 +96,7 @@ type gcpFreshnessFanOutRecorder interface {
 // signal (freshness.Trigger has Kind/ParentScopeKind/ParentScopeID/AssetType/
 // Location only). Guessing a single content_family would silently
 // under-scan every other tracked content family sharing that tuple — a
-// direct accuracy violation under this repo's accuracy-first life motto.
+// direct accuracy violation under this repo's accuracy-first rule.
 // Over-scanning costs extra compute; under-scanning costs correctness, so
 // fan-out to every matching scope is the safe default (#4338).
 func (s Service) scheduleGCPFreshnessWork(

@@ -22,25 +22,21 @@ Judgment the checks cannot make:
 - Keep errors typed and causes wrapped (`%w`), so retry and dead-letter
   classification downstream still sees them.
 - Measure before you claim a performance change. State a cause only with the
-  observation behind it. Prove a performance or behavior theory with the
-  cheapest shim (a throwaway `EXPLAIN ANALYZE`, `PROFILE`, or microbenchmark)
-  before you build on it.
+  observation behind it.
 - Runtime changes need operator signals (metrics, spans, or structured logs).
-- Every Go package directory in `go/` has two files: `doc.go` and `README.md`. Read
-  them before you change the package and update them when the contract changes. Give
-  every new or touched exported Go type, function, and method a useful doc
-  comment. Keep OpenAPI changes in lockstep with `go/internal/query/openapi/`
-  and handler tests. Lint with `cd go && golangci-lint run ./...`.
-- If source and docs cannot settle a question, escalate it to an arbiter model
-  with the raw observations and act on its verdict. Do not stop to ask the owner.
-  Get arbiter review before an irreversible act (deploy, deletion, production
-  data change), then name the act in your report.
-- End a turn only when the job is verified complete, when a live watcher will
-  wake you (`BLOCKED: <reason> WATCH=<pid>`), or when the owner orders a stop.
-  Mark anything you did not check NOT_CHECKED.
-- Work in a git worktree, one per plan. Never `git stash`: all worktrees
-  share one stash stack.
-- Before a PR or issue title or body, load the `publish` skill and run its
-  shape check. Before you push, run the `code-review` skill on the final diff.
-  Run `make pre-push` once per PR, on the push that opens it.
-- Detailed contracts live in `docs/public/architecture.md` and `docs/internal/`.
+- Each `go/` package documents its contract in `doc.go` and `README.md`. Read
+  them before you change the package. Update them when the contract changes.
+- Neo4j is the canonical graph backend. NornicDB is not supported for
+  deployment.
+- The goal authorizes the acts it needs. Get arbiter review before any other
+  irreversible act (deploy, external mutation, destructive deletion,
+  production data or golden-standard change). Never invent or widen a grant.
+- Settle uncertainty from source, docs, or a bounded experiment. Escalate the
+  rest to arbiter-eshu and record its verdict; do not stop to ask the owner.
+  Stop only when the job is verified complete, at
+  `BLOCKED: <reason> WATCH=<pid>`, or on an owner stop. Mark anything you did
+  not check NOT_CHECKED.
+- If an edit lands outside the intended worktree, stop, report the paths,
+  and recover without discarding others' work.
+- Promote in order: focused proof, `code-review` skill, `make pre-push` once
+  per PR, `ci-gates review-attest verify`, push.

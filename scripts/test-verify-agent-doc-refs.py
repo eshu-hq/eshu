@@ -9,6 +9,7 @@ asserts the gate's exit code and message. No Go build, database, or network.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -18,11 +19,13 @@ import tempfile
 
 GATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify-agent-doc-refs.py")
 FAILS = 0
+# Owns every throwaway repo; closed at exit so no temp dir outlives the run.
+TEMP_DIRS = contextlib.ExitStack()
 
 
 def repo(files: dict[str, str]) -> str:
     """Creates a git repo holding files and returns its path."""
-    root = tempfile.mkdtemp(prefix="agent-doc-refs-")
+    root = TEMP_DIRS.enter_context(tempfile.TemporaryDirectory(prefix="agent-doc-refs-"))
     for rel, body in files.items():
         path = os.path.join(root, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -232,4 +235,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    with TEMP_DIRS:
+        code = main()
+    sys.exit(code)

@@ -25,7 +25,8 @@ import (
 // read resource_type with payloadString, which returns "" for the absent key,
 // and cloudjoin.CloudResourceUID(subscriptionID, location, "", resourceID) yielded a
 // wrong-but-plausible identity that silently entered the join index — the
-// silent wrong graph truth the Life Motto ranks as the worst failure.
+// silent wrong graph truth the root AGENTS.md accuracy-first rule
+// forbids.
 //
 // After the migration ExtractAzureCloudResourceNodeRows decodes each
 // azure_cloud_resource fact through factschema.DecodeAzureCloudResource; the

@@ -59,7 +59,7 @@ PR2) and `DomainObservabilityCoverageMaterialization` (#391 PR3):
 - The write is idempotent on `(workload_uid, RUNS_IMAGE, source_uid)`; rows are
   deduplicated and sorted so retries and reprojections produce a byte-stable
   batch. The conflict key is per-edge, so no serialization workaround is
-  introduced (this is not a "serialization is not a fix" case).
+  introduced (nothing is serialized to mask a race).
 
 Performance Evidence: `go test ./internal/reducer -run '^$' -bench
 'BenchmarkExtractKubernetesCorrelationEdgeRows' -benchmem -benchtime=100x`

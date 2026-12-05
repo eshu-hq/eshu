@@ -67,8 +67,8 @@
 // matrix on a false red (a harmless, expected timestamp churns the digest).
 // Drop too much and a real concurrency defect — a race that corrupts one
 // property on one node — disappears into a false green, which is worse: it
-// is exactly the failure mode "Serialization Is Not A Fix" and the repo's
-// accuracy-first motto exist to prevent. graphdump's answer to this
+// is exactly the failure mode the root AGENTS.md rule against serializing
+// work to mask a race and its accuracy-first rule exist to prevent. graphdump's answer to this
 // tradeoff is to start from the evidence: a prove-the-theory shim run
 // against a real populated NornicDB (demo-org cassette, AWS/Terraform/code
 // collector output) found zero wall-clock, run-local, or internal-ID

@@ -359,7 +359,7 @@ func TestBuildModulePrefixMapHandlesBlankSource(t *testing.T) {
 
 // Loader integration tests for module-aware joining live in
 // drift_evidence_module_integration_test.go (split for the
-// AGENTS.md 500-line cap; same package, same fixtures). Unit and
+// 500-line file cap; same package, same fixtures). Unit and
 // loader-integration tests for the module-resolution-confidence signal
 // (issue #5572) live in drift_evidence_module_confidence_test.go.
 

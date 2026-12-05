@@ -46,7 +46,8 @@ by an absent required payload field is `input_invalid`: it comes back as a
 `QuarantinedFact` and the caller dead-letters it. **Every other** decode error
 is returned fatally. There is no third branch, and neither branch may become a
 silent skip — a swallowed decode failure produces a graph that is quietly
-missing rows, which is the accuracy failure the Life Motto ranks first.
+missing rows, which is the accuracy failure the root `AGENTS.md` accuracy-first rule
+forbids.
 
 The stage labels are a bounded metric dimension. Adding an unbounded value
 makes `eshu_dp_projector_input_invalid_facts_total` unusable.

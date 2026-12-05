@@ -333,7 +333,7 @@ func TestWrapBoundsConcurrency(t *testing.T) {
 	// it: with 10 blocked callers racing for 2 permits, a wait loop that timed
 	// out below the ceiling would mean writes never reached the configured
 	// concurrency budget (an accidental serialization regression the
-	// project's "Serialization Is Not A Fix" rule bars), which a
+	// root AGENTS.md rule against serializing work bars), which a
 	// got<=maxInFlight-only assertion would silently accept.
 	if got := bp.InFlight(); got != maxInFlight {
 		t.Fatalf("InFlight() = %d, want exactly %d (bound breached or writes were serialized below the ceiling)", got, maxInFlight)

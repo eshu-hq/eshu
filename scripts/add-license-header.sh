@@ -8,7 +8,7 @@
 # the repo root and never modifies a file that already has the exact two
 # header lines. It runs from the repository root detected via
 # `git rev-parse --show-toplevel`, so it must be invoked inside a worktree
-# rather than the main checkout per AGENTS.md.
+# rather than the main checkout.
 #
 # Header (inserted on lines 1-2, followed by a blank line):
 #   // SPDX-License-Identifier: MIT
@@ -39,7 +39,7 @@ if [ -z "${repo_root}" ]; then
 fi
 cd "${repo_root}"
 
-# AGENTS.md requires this script run inside a worktree, not the main checkout.
+# This script must run inside a worktree, not the main checkout.
 # In a git worktree, the `.git` entry at the worktree root is a regular file
 # that points at `<main-repo>/.git/worktrees/<name>`. In the main checkout it
 # is a directory. The safeguard applies only when running in default mode;
@@ -48,7 +48,7 @@ cd "${repo_root}"
 if [ -z "${ESHU_LICENSE_HEADER_REPO_ROOT:-}" ] && [ ! -f .git ]; then
   {
     printf 'add-license-header: this script must run inside a git worktree.\n'
-    printf 'Per AGENTS.md, do not run it against the main checkout.\n'
+    printf 'Do not run it against the main checkout.\n'
     printf 'Create one with: git worktree add -b <branch> ../<repo>-wt/<branch> origin/main\n'
   } >&2
   exit 1
@@ -59,7 +59,7 @@ updated=0
 skipped=0
 total=0
 
-# AGENTS.md mandates rg --files for file discovery.
+# Use rg --files for file discovery, not find.
 while IFS= read -r -d '' f; do
   total=$((total + 1))
 

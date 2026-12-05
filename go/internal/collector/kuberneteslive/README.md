@@ -134,7 +134,7 @@ A `Source` is a serial producer driven by `collector.Service.Next`; each cluster
 yields exactly one generation, and the durable conflict domain is the per-cluster
 scope id. Parallel multi-cluster collection is deferred and must partition by the
 per-cluster scope id (its natural conflict key) rather than serialize, per the
-repository's "serialization is not a fix" rule.
+AGENTS.md rule against serializing work to mask a race.
 
 ## Collector authoring evidence
 

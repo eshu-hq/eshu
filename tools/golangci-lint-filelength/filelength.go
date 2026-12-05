@@ -24,8 +24,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
-// maxFileLines is the repository's enforced 500-line cap (see
-// AGENTS.md "MUST keep files under 500 lines").
+// maxFileLines is the repository's enforced 500-line cap for Go files,
+// the same cap the go-file-cap pre-commit hook applies.
 const maxFileLines = 500
 
 // New is the constructor invoked by golangci-lint when it loads this
@@ -41,8 +41,7 @@ func New(_ any) ([]*analysis.Analyzer, error) {
 var Analyzer = &analysis.Analyzer{
 	Name: "filelength",
 	Doc: "reports Go source files that exceed Eshu's " +
-		"repository-wide 500-line cap (AGENTS.md " +
-		"\"MUST keep files under 500 lines\").",
+		"repository-wide 500-line cap.",
 	Run:      run,
 	Requires: nil,
 }

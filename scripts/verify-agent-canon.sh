@@ -38,9 +38,11 @@ if [ "$agents_lines" -gt "$max_agents_lines" ]; then
   exit 1
 fi
 
-# The measured root size at 4818aa17ee, an interim no-growth cap. The
-# arithmetic expansion drops the padding that macOS wc adds.
-readonly max_agents_bytes=2776
+# The #12050 scope ruling: the tested setup C minimal root (1,502 B, sha256
+# 9950b6dbeb74e40a034d64d00d9b496162b638d69c7d010f1345df3c41dc177d) plus at
+# most 1,024 B of judgment additions. The arithmetic expansion drops the
+# padding that macOS wc adds.
+readonly max_agents_bytes=2526
 agents_bytes="$(wc -c <"$agents")"
 agents_bytes=$((agents_bytes))
 if [ "$agents_bytes" -gt "$max_agents_bytes" ]; then

@@ -52,7 +52,7 @@ type Run struct {
 
 	// Result is the provider's run conclusion (for example "success").
 	// Optional: the reducer never treats CI success alone as deployment
-	// truth (Golden Rules), so this field is read only for evidence
+	// truth (the root AGENTS.md accuracy-first rule), so this field is read only for evidence
 	// provenance, never a correlation decision input.
 	Result *string `json:"result,omitempty"`
 

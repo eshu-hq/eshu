@@ -229,7 +229,7 @@ Two sub-variants, both rejected:
   machinery as (a), and then *prefers the stalest observation forever*: a
   node observed again with newer state keeps the oldest scope's
   `state`/`name`/anchors. That is accuracy-inverted for OBSERVED STATE and
-  merely arbitrary for provenance. Rejected on the accuracy-first motto.
+  merely arbitrary for provenance. Rejected on the accuracy-first rule.
 
 ### (c) Deterministic merge (recommended)
 
@@ -290,7 +290,7 @@ split every edge join target and make *edge* placement commit-order- or
 scope-dependent instead; quarantining would turn legitimate multi-account /
 multi-scan overlap — routine at fleet scale — into dead letters. Both
 variants buy determinism by hiding or refusing correct correlation, which
-the life motto forbids (reliability via hidden truth). Quarantine remains
+the accuracy-first rule forbids (reliability via hidden truth). Quarantine remains
 correct only for the existing malformed-input path
 (`gcp_resource_materialization.go:122-127`), which is orthogonal.
 
@@ -417,8 +417,8 @@ docker run -d --name eshu5007-neo4j -p 17688:7687 -e NEO4J_AUTH=neo4j/... neo4j:
 **Conclusion.** The decided *semantics* (max `(observed_at, source_fact_id)`
 wins) stand, but they CANNOT be enforced by any graph-side write on NornicDB:
 the backend neither evaluates the conditional guard nor reliably detects the
-concurrent conflict a retry loop would need. Per the repo's
-Serialization-Is-Not-A-Fix doctrine, `WORKERS=1` is not an option.
+concurrent conflict a retry loop would need. Per the AGENTS.md
+rule against serializing work to mask a race, `WORKERS=1` is not an option.
 
 The remaining fallback the ADR names — "routing the resolution through the row
 builders' input via a cross-scope resolution pass" — must become an
@@ -502,7 +502,7 @@ graph-MERGE-create race as a bonus (only one writer touches a uid at a time).
 - **Forced worst-case interleaving: converges to the max** — the lock makes the
   design-(a) interleaving impossible.
 - This is `partition by conflict key`, not a global worker reduction, so it is
-  permitted under Serialization-Is-Not-A-Fix.
+  permitted under the rule against serializing work to mask a race.
 
 **Perf.** Naively acquiring one advisory lock per uid cost 14.3x (500
 round-trips). Acquiring ALL per-uid locks in ONE sorted statement
@@ -747,8 +747,8 @@ workaround):**
   only for its own chunk's transaction (released at that chunk's commit)
   instead of for the whole intent's transaction. Total lock hold time per uid
   drops, and cross-scope concurrency is preserved and improved — this is
-  explicitly not a `Serialization Is Not A Fix` violation: the chunk bound is
-  a partition-by-batch-size on an already per-uid-partitioned critical
+  explicitly not the serialization the root `AGENTS.md` rules out: the chunk
+  bound is a partition-by-batch-size on an already per-uid-partitioned critical
   section, not a worker-count reduction or a single-threaded drain.
 
 Proof (unit + live, before/after): `go/internal/graphowner/gated_writer_chunk_test.go`

@@ -468,10 +468,10 @@ Design:
    actual threshold from at least three measured runs (no number is added
    here).
 
-This layer directly honors the repo's "Serialization Is Not A Fix" rule: it is
-the gate that would *catch* a MERGE race being papered over by dropping worker
-count, because a serialized workaround changes the worker-count matrix behavior
-Ifá asserts on.
+This layer directly honors the root `AGENTS.md` rule against serializing
+work to mask a race: it is the gate that would *catch* a MERGE race being
+papered over by dropping worker count, because a serialized workaround
+changes the worker-count matrix behavior Ifá asserts on.
 
 #### Layer 2 addendum — the single-generation finding and the tiered fixture strategy (P3 measured)
 
@@ -723,8 +723,8 @@ Two harness-level policies land with `make prove` (P4):
 - **Flake policy — no retry-to-green, ever.** A nondeterministic failure IS a
   determinism defect, the exact class this platform exists to catch. The
   response is quarantine-by-issue and root-cause, never an automatic retry
-  that turns a red run green. This is the Serialization-Is-Not-A-Fix doctrine
-  applied to the harness itself.
+  that turns a red run green. This applies the AGENTS.md rule against serializing work to mask
+  a race to the harness itself.
 - **Prove-latency budget.** The common path of `make prove` carries a measured
   wall-time budget (set from at least three measured runs at P4,
   operator-gated per `perfcontract` enforcement classes). Prove-latency
@@ -813,8 +813,8 @@ These are hard constraints. Ifá reuses; it does not reimplement.
 7. **Do not claim a unified test-platform identity.** Refuted — no such ADR
    exists; keep Ifá scoped to conformance/determinism and leave gate-identity
    unification as an open question.
-8. **Do not fix a determinism failure by lowering worker count.** Per repo rule,
-   serialization is not a fix; the determinism matrix exists to catch exactly
+8. **Do not fix a determinism failure by lowering worker count.** Per the AGENTS.md
+   rule, serializing work does not fix a race; the determinism matrix exists to catch exactly
    that.
 9. **Do not invent a second load-testing taxonomy.** Adopt the scale-lab
    corpus slots and measurement contract (`specs/scale-lab-corpus.v1.yaml`,
@@ -903,8 +903,8 @@ cassette pair under `-tags ifadeterminismteeth` diverges across all three
 cells (`TEETH: CAUGHT`) while the normal build stays green, catching a
 deliberately non-idempotent write; the malformed-fact leg
 (`scripts/verify-ifa-dead-letter-determinism.sh`) catches a deliberately racy
-dead-letter path the same way (regression tests first, per this platform's
-Evidence Rules).
+dead-letter path the same way (regression tests first, and claims backed by
+the observation behind them, per the root `AGENTS.md`).
 
 **P4 — `make prove`, drop-an-Odù docs, advisory→blocking. Landed (#4397).**
 `make prove` (`scripts/dev/prove.sh`) is the credential-free entry point: it
