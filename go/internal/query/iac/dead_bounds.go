@@ -48,7 +48,9 @@ const (
 	// single ContentStore.GetFileContents call during the content fallback
 	// (#12053, #12145). At max scope (10 repos x 10,000 files), 250 paths per
 	// batch takes 10 ListRepoFiles + 400 GetFileContents = 410 store
-	// statements (<= 600) while staying within the 500-path index-scan bound.
+	// statements (<= 600) while staying below the 500- and 4,950-path
+	// GetFilesStatement row-parity sizes proven in
+	// content_reader_wide_window_live_test.go.
 	deadIaCContentBatchSize = 250
 )
 

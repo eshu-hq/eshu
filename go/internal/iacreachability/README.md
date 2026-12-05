@@ -29,7 +29,7 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  A["Analyze\nfilesByRepo + Options"] --> B["discoverArtifacts\nterraform modules\nhelm charts\nansible roles\nkustomize overlays\ncompose services"]
+  A["AnalyzeContext / Analyze\nfilesByRepo + Options"] --> B["discoverArtifacts\nterraform modules\nhelm charts\nansible roles\nkustomize overlays\ncompose services"]
   A --> C["buildReferenceIndex\nrecordTerraformReferences\nrecordHelmReferences\nrecordAnsibleReferences\nrecordKustomizeReferences\nrecordComposeReferences"]
   B --> D["artifact slice"]
   C --> E["referenceIndex\nused + ambiguous maps"]
@@ -107,7 +107,8 @@ No ESHU-internal packages are imported.
 ## Telemetry
 
 This package does not emit metrics, spans, or structured logs. The
-cleanup-truth handler in `internal/query` owns call-site instrumentation.
+cleanup-truth handler in `internal/query/iac` and `MaterializeIaCReachability`
+in `internal/storage/postgres` own call-site instrumentation.
 
 ## Operational notes
 

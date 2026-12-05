@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -247,6 +248,77 @@ variable "module_name" {
 	if _, ok := byPath["modules/ghost"]; ok {
 		t.Fatal("inactive repository artifact was materialized")
 	}
+}
+
+func TestIngestionStoreMaterializeIaCReachabilityHonorsContextCancellation(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	base := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{
+				Data: [][]any{
+					{"terraform-modules", "scope-modules", "gen-modules"},
+					{"terraform-stack", "scope-stack", "gen-stack"},
+				},
+			},
+			{
+				Data: [][]any{
+					{"terraform-modules", "modules/checkout-service/main.tf", `variable "x" {}`},
+					{"terraform-modules", "modules/orphan-cache/main.tf", `variable "x" {}`},
+					{"terraform-stack", "env/main.tf", `
+module "checkout" {
+  source = "../terraform-modules/modules/checkout-service"
+}
+`},
+				},
+			},
+		},
+	}
+	database := &cancelOnContentFilesCloseDB{
+		ExecQueryer: base,
+		cancel:      cancel,
+	}
+	store := postgres.NewIngestionStore(database)
+
+	err := store.MaterializeIaCReachability(ctx, nil, nil)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("MaterializeIaCReachability() error = %v, want errors.Is(context.Canceled)", err)
+	}
+	if got, want := len(base.Queries), 2; got != want {
+		t.Fatalf("query count = %d, want %d (both load queries must finish before AnalyzeContext observes cancellation)", got, want)
+	}
+	if got := len(base.Execs); got != 0 {
+		t.Fatalf("exec count = %d, want 0 (Upsert must not run after AnalyzeContext cancellation)", got)
+	}
+}
+
+type cancelOnContentFilesCloseDB struct {
+	*fake.ExecQueryer
+	cancel context.CancelFunc
+}
+
+func (d *cancelOnContentFilesCloseDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	rows, err := d.ExecQueryer.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	if strings.Contains(query, "FROM content_files") {
+		return &cancelOnCloseRows{Rows: rows, cancel: d.cancel}, nil
+	}
+	return rows, nil
+}
+
+type cancelOnCloseRows struct {
+	db.Rows
+	cancel context.CancelFunc
+}
+
+func (r *cancelOnCloseRows) Close() error {
+	r.cancel()
+	return r.Rows.Close()
 }
 
 type iacReachabilityTestDB struct {
