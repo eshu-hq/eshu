@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 )
 
 // sameSHANewestSkippedReason tallies prune-batch members the #7981 witness
@@ -152,6 +153,13 @@ func (s GenerationRetentionStore) relockRetentionSelection(
 	if len(locked) == 0 {
 		return nil, nil, nil, false, nil
 	}
+	locked, err = s.lockAndRecheckCandidateWork(ctx, tx, locked, result)
+	if err != nil {
+		return nil, nil, nil, true, err
+	}
+	if len(locked) == 0 {
+		return nil, nil, nil, true, nil
+	}
 	// The unlocked planning counts were taken under locks that no longer
 	// exist; the recount under the new locks is the authoritative one. One
 	// recount settles the batch: it counts exactly the locked set, so key
@@ -180,4 +188,49 @@ func (s GenerationRetentionStore) relockRetentionSelection(
 		return nil, nil, nil, true, nil
 	}
 	return selected, rowCounts, selectedEventRowCounts, true, nil
+}
+
+// lockAndRecheckCandidateWork locks every fact_work_items row of the relocked
+// candidates in work_item_id COLLATE "C" order (#8261) and rechecks protected
+// work status and the write-start marker in a fresh post-lock snapshot so a
+// concurrent replay, claim, or marker commit cannot be pruned (#12049).
+func (s GenerationRetentionStore) lockAndRecheckCandidateWork(
+	ctx context.Context,
+	tx db.Transaction,
+	candidates []generationRetentionCandidate,
+	result *GenerationRetentionResult,
+) ([]generationRetentionCandidate, error) {
+	phaseStart := time.Now()
+	rows, err := tx.QueryContext(ctx, statements.LockAndRecheckCandidateWork,
+		retentionGenerationIDs(candidates), retentionScopeIDs(candidates))
+	result.PhaseDurations[GenerationRetentionPhaseSelectCandidates] += time.Since(phaseStart)
+	if err != nil {
+		return nil, fmt.Errorf("generation retention: lock and recheck candidate work: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	rejected := make(map[string]bool)
+	for rows.Next() {
+		var generationID string
+		var hasProtectedWork, uncovered bool
+		if err := rows.Scan(&generationID, &hasProtectedWork, &uncovered); err != nil {
+			return nil, fmt.Errorf("generation retention: scan candidate work recheck: %w", err)
+		}
+		rejected[generationID] = true
+		if uncovered {
+			result.Skipped["uncovered_writer"]++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("generation retention: lock and recheck candidate work: %w", err)
+	}
+	if len(rejected) == 0 {
+		return candidates, nil
+	}
+	kept := candidates[:0]
+	for _, candidate := range candidates {
+		if !rejected[candidate.generationID] {
+			kept = append(kept, candidate)
+		}
+	}
+	return kept, nil
 }

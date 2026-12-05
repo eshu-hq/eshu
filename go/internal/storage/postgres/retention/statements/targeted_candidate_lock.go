@@ -10,11 +10,16 @@ package statements
 // lock rows in the same sequence, FOR UPDATE OF generation, scope SKIP
 // LOCKED, so the delete holds only the rows it is about to prune.
 //
-// The re-lock re-checks uncovered-writer coverage (#7903), delta-base
-// protection (#7802), same-SHA exemption (#7981), synthetic scope exclusion
-// (#10566), and per-class eligibility (deactivated, vuln_intel, failed,
-// general, #11936) under one snapshot so a candidate that flipped state after
-// selection is dropped or reported as skipped instead of deleted.
+// The re-lock re-checks uncovered-writer coverage (#7903) directly on the
+// locked scope_generations relation so Read Committed EvalPlanQual catches a
+// concurrent write-start marker commit (#12049), delta-base protection (#7802),
+// same-SHA exemption (#7981), synthetic scope exclusion (#10566), per-class
+// eligibility (deactivated, vuln_intel, failed, general, #11936), and live work
+// (including pending rows for the failed class only, #12049) under one
+// snapshot so a candidate that flipped state after selection is dropped or
+// reported as skipped instead of deleted. Callers must immediately follow with
+// LockAndRecheckCandidateWork so work status and the write-start marker are
+// also verified after fact_work_items rows are locked.
 //
 // Output columns match CandidateQuery: scope_id, generation_id, scope_kind,
 // superseded_at (ingested_at for failed), observed_at, uncovered,
@@ -75,6 +80,7 @@ provisional AS (
             WHEN scope.scope_kind = 'vulnerability_intelligence' THEN 'vuln_intel'
             ELSE 'general'
         END AS retention_class,
+        COALESCE(last_full.full_write_started_at, '-infinity'::timestamptz) AS full_write_started_at,
         (generation.projection_write_started_at IS NOT NULL
          AND generation.activated_at IS NULL
          AND generation.projection_write_started_at > COALESCE(last_full.full_write_started_at, '-infinity'::timestamptz)) AS uncovered,
@@ -100,6 +106,11 @@ locked_members AS (
     JOIN ingestion_scopes AS scope ON scope.scope_id = provisional.scope_id
     WHERE NOT provisional.uncovered
       AND NOT provisional.delta_protected
+      AND NOT (
+          generation.projection_write_started_at IS NOT NULL
+          AND generation.activated_at IS NULL
+          AND generation.projection_write_started_at > provisional.full_write_started_at
+      )
       AND generation.generation_id IS DISTINCT FROM scope.active_generation_id
       AND scope.scope_kind <> 'synthetic'
       AND (
@@ -141,7 +152,10 @@ locked_members AS (
           SELECT 1
           FROM fact_work_items AS work
           WHERE work.generation_id = generation.generation_id
-            AND work.status IN ('claimed', 'running', 'retrying')
+            AND (
+                work.status IN ('claimed', 'running', 'retrying')
+                OR (generation.status = 'failed' AND work.status = 'pending')
+            )
       )
     ORDER BY generation.scope_id, generation.generation_id
     FOR UPDATE OF generation, scope SKIP LOCKED
@@ -160,4 +174,66 @@ SELECT provisional.scope_id, provisional.generation_id, provisional.scope_kind, 
 FROM provisional
 WHERE provisional.delta_protected
   AND NOT provisional.uncovered
+`
+
+// LockAndRecheckCandidateWorkMarker tags LockAndRecheckCandidateWork so
+// pg_stat_statements and unit test doubles distinguish it from
+// TargetedCandidateLock and the final delete-order lock (#12049).
+const LockAndRecheckCandidateWorkMarker = "-- retention: lock and recheck candidate work"
+
+// LockAndRecheckCandidateWork locks every fact_work_items row of the already
+// relocked candidate generations in work_item_id COLLATE "C" order (#8261) and
+// rechecks, in a fresh post-lock snapshot over the locked work rows, whether
+// any candidate now carries protected work (claimed, running, retrying for any
+// class, or pending for the failed class) or an uncovered write-start marker
+// (#12049).
+//
+// Parameters:
+//
+//   - $1 generation ids (the covered generations locked by TargetedCandidateLock)
+//   - $2 scope ids (their owning scopes, for the fresh last_activated_full_write horizon)
+const LockAndRecheckCandidateWork = LockAndRecheckCandidateWorkMarker + `
+WITH locked_work AS MATERIALIZED (
+    SELECT work.generation_id, work.status
+    FROM fact_work_items AS work
+    WHERE work.generation_id = ANY($1::text[])
+    ORDER BY work.work_item_id COLLATE "C"
+    FOR UPDATE
+),
+work_flags AS (
+    SELECT
+        work.generation_id,
+        bool_or(work.status IN ('claimed', 'running', 'retrying')) AS has_active_work,
+        bool_or(work.status = 'pending') AS has_pending_work
+    FROM locked_work AS work
+    GROUP BY work.generation_id
+),
+last_activated_full_write AS MATERIALIZED (
+    SELECT DISTINCT ON (generation.scope_id)
+        generation.scope_id,
+        generation.projection_write_started_at AS full_write_started_at
+    FROM scope_generations AS generation
+    WHERE generation.scope_id = ANY($2::text[])
+      AND generation.is_delta = false
+      AND generation.activated_at IS NOT NULL
+    ORDER BY generation.scope_id, generation.ingested_at DESC, generation.generation_id DESC
+),
+rechecked AS (
+    SELECT
+        generation.generation_id,
+        (COALESCE(flags.has_active_work, false)
+         OR (generation.status = 'failed' AND COALESCE(flags.has_pending_work, false))) AS has_protected_work,
+        (generation.projection_write_started_at IS NOT NULL
+         AND generation.activated_at IS NULL
+         AND generation.projection_write_started_at > COALESCE(last_full.full_write_started_at, '-infinity'::timestamptz)) AS uncovered
+    FROM scope_generations AS generation
+    LEFT JOIN work_flags AS flags
+      ON flags.generation_id = generation.generation_id
+    LEFT JOIN last_activated_full_write AS last_full
+      ON last_full.scope_id = generation.scope_id
+    WHERE generation.generation_id = ANY($1::text[])
+)
+SELECT rechecked.generation_id, rechecked.has_protected_work, rechecked.uncovered
+FROM rechecked
+WHERE rechecked.has_protected_work OR rechecked.uncovered
 `

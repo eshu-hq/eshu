@@ -5,9 +5,10 @@ package statements
 
 // CandidateQuery selects up to BatchGenerationLimit prunable generations across
 // every scope, oldest-first, and locks their owning scopes (#7334, #7472,
-// #7802, #7981, #11936). Four per-class eligibility policies share one
-// candidate pass while preserving live_work, uncovered_writer, delta_base,
-// active_generation_id, and scope_kind <> 'synthetic' exclusions:
+// #7802, #7981, #11936, #12049). Four per-class eligibility policies share one
+// candidate pass while preserving live_work (including pending rows for the
+// failed class only), uncovered_writer, delta_base, active_generation_id, and
+// scope_kind <> 'synthetic' exclusions:
 //
 //   - failed: status = 'failed' AND activated_at IS NULL AND ingested_at < $7
 //   - deactivated: active_generation_id IS NULL, superseded_at < $6 (or < $4),
@@ -77,9 +78,12 @@ delta_base AS (
     ORDER BY generation.scope_id, generation.ingested_at DESC, generation.generation_id DESC
 ),
 live_work AS MATERIALIZED (
-    SELECT DISTINCT work.generation_id
+    SELECT
+        work.generation_id,
+        bool_or(work.status IN ('claimed', 'running', 'retrying')) AS has_active_work
     FROM fact_work_items AS work
-    WHERE work.status IN ('claimed', 'running', 'retrying')
+    WHERE work.status IN ('pending', 'claimed', 'running', 'retrying')
+    GROUP BY work.generation_id
 ),
 eligible AS MATERIALIZED (
     SELECT ranked.scope_id, ranked.generation_id, scope.scope_kind, ranked.superseded_at, ranked.observed_at,
@@ -90,6 +94,7 @@ eligible AS MATERIALIZED (
             WHEN scope.scope_kind = 'vulnerability_intelligence' THEN 'vuln_intel'
             ELSE 'general'
         END AS retention_class,
+        COALESCE(last_full.full_write_started_at, '-infinity'::timestamptz) AS full_write_started_at,
         (ranked.projection_write_started_at IS NOT NULL
          AND ranked.activated_at IS NULL
          AND ranked.projection_write_started_at > COALESCE(last_full.full_write_started_at, '-infinity'::timestamptz)) AS uncovered,
@@ -135,6 +140,7 @@ eligible AS MATERIALIZED (
           SELECT 1
           FROM live_work
           WHERE live_work.generation_id = ranked.generation_id
+            AND (live_work.has_active_work OR ranked.status = 'failed')
       )
 ),
 eligible_scopes AS (
@@ -206,6 +212,11 @@ locked_prunable AS (
             AND generation.ingested_at = candidate.superseded_at)
     )
       AND candidate.generation_id IS DISTINCT FROM scope.active_generation_id
+      AND NOT (
+          generation.projection_write_started_at IS NOT NULL
+          AND generation.activated_at IS NULL
+          AND generation.projection_write_started_at > candidate.full_write_started_at
+      )
     FOR UPDATE OF generation, scope SKIP LOCKED
 )
 SELECT

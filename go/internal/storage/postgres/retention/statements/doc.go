@@ -7,9 +7,14 @@
 //
 // CandidateQuery selects prunable generations across the four per-class
 // retention policies (deactivated, vuln_intel, failed, general) while
-// preserving live_work, uncovered_writer, delta_base, active_generation_id,
-// and synthetic-scope exclusions. TargetedCandidateLock re-locks the
-// provisionally selected candidates in lockstep with CandidateQuery.
+// preserving live_work (including pending rows for the failed class only,
+// #12049), uncovered_writer, delta_base, active_generation_id, and
+// synthetic-scope exclusions. TargetedCandidateLock re-locks the
+// provisionally selected candidates in lockstep with CandidateQuery and
+// re-checks uncovered_writer directly on the locked scope_generations row.
+// LockAndRecheckCandidateWork then locks every candidate fact_work_items row
+// in work_item_id COLLATE "C" order and rechecks protected work status and the
+// write-start marker in a fresh post-lock snapshot (#12049).
 // PrescreenOwnRows counts own fact_records and supply_chain_impact_finding_supports
 // rows per candidate generation before planning and predrain, and
 // SupportsPredrainDelete deletes bounded batches of

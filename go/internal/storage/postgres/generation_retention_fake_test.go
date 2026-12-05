@@ -301,6 +301,8 @@ func (tx *generationRetentionFakeTx) QueryContext(_ context.Context, query strin
 			}
 		}
 		return &queueFakeRows{rows: locked}, nil
+	case strings.Contains(query, statements.LockAndRecheckCandidateWorkMarker):
+		return &queueFakeRows{}, nil
 	case strings.Contains(query, "retention: targeted candidate lock"):
 		if tx.database.targetedLockMiss {
 			return &queueFakeRows{}, nil

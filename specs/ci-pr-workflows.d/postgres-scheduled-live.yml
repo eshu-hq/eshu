@@ -123,7 +123,9 @@ workflows:
   - go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-fixture.sql
   - go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-scale.py
   - go/internal/storage/postgres/generation_projected_commit_live_test.go
+  - go/internal/storage/postgres/generation_retention*.go
   - go/internal/storage/postgres/generation_retention_lease_live_test.go
+  - go/internal/storage/postgres/generation_retention_pending_replay_live_test.go
   - go/internal/storage/postgres/generation_transitions_live_test.go
   - go/internal/storage/postgres/identity_epoch_scope_gen_index_live_test.go
   - go/internal/storage/postgres/identity_epoch_snapshot_live_test.go
@@ -215,9 +217,11 @@ workflows:
   - go/internal/storage/postgres/repository_retirements_mark_race_live_test.go
   - go/internal/storage/postgres/retention/containerimage/publish_race_live_test.go
   - go/internal/storage/postgres/retention/containerimage/sweep_live_test.go
+  - go/internal/storage/postgres/retention/statements/*.go
   - go/internal/storage/postgres/schema*.go
   - go/internal/storage/postgres/scope/completion/quiescence_live_test.go
   - go/internal/storage/postgres/scoped_latest_gen_lateral_live_test.go
+  - go/internal/storage/postgres/search/index/retention/*.go
   - go/internal/storage/postgres/secret/lines/batch_bytes_live_test.go
   - go/internal/storage/postgres/secret/lines/bulk_load_lock_live_test.go
   - go/internal/storage/postgres/secret/lines/contention_live_test.go

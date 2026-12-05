@@ -151,6 +151,7 @@ PR_PATHS = {
     # #11185: the projector queue, Ack journal, and activation code, their harnesses and tests.
     "go/internal/storage/postgres/activation/*.go",
     "go/internal/storage/postgres/freshness/links/*.go",
+    "go/internal/storage/postgres/generation_retention*.go",
     "go/internal/storage/postgres/projector_queue*.go",
     "go/internal/query/*fixture*test.go",
     "go/internal/query/testdata/**",
@@ -171,6 +172,8 @@ PR_PATHS = {
     "go/internal/storage/postgres/reducer_queue_supersede_readiness_test.go",
     "go/internal/storage/postgres/repository_freshness_sql.go",
     "go/internal/storage/postgres/repository_retirement*.go",
+    "go/internal/storage/postgres/retention/statements/*.go",
+    "go/internal/storage/postgres/search/index/retention/*.go",
     "go/internal/storage/postgres/testdata/**",
     "go/internal/storage/postgres/workload_candidate_precondition.go",
     "go/internal/storage/postgres/workload_candidate_precondition_corpus_test.go",

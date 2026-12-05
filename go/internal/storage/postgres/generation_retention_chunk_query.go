@@ -57,6 +57,24 @@ func queryChunkPage(
 	return page, nil
 }
 
+// recheckChunkPredrainWork locks target's fact_work_items rows FOR NO KEY
+// UPDATE in work_item_id COLLATE "C" order and reports whether target now has
+// protected work or an uncovered write-start marker (#12049).
+func recheckChunkPredrainWork(ctx context.Context, tx db.Transaction, target generationRetentionCandidate) (bool, error) {
+	rows, err := tx.QueryContext(ctx, generationRetentionChunkPredrainWorkLockQuery,
+		[]string{target.generationID}, []string{target.scopeID})
+	if err != nil {
+		return false, fmt.Errorf("generation retention: recheck chunk predrain work: %w", err)
+	}
+	rejected := rows.Next()
+	rowErr := rows.Err()
+	_ = rows.Close()
+	if rowErr != nil {
+		return false, fmt.Errorf("generation retention: recheck chunk predrain work: %w", rowErr)
+	}
+	return rejected, nil
+}
+
 // queryChunkPruneCounts runs one chunk content prune and scans its one
 // count row into the given destinations.
 func queryChunkPruneCounts(

@@ -42,6 +42,13 @@ const generationRetentionChunkPredrainLockMarker = "-- retention: chunk predrain
 var generationRetentionChunkPredrainLockQuery = generationRetentionChunkPredrainLockMarker + "\n" +
 	strings.ReplaceAll(statements.TargetedCandidateLock, "FOR UPDATE OF ", "FOR NO KEY UPDATE OF ")
 
+// generationRetentionChunkPredrainWorkLockQuery is statements.LockAndRecheckCandidateWork
+// weakened to FOR NO KEY UPDATE so a predrain batch locks fact_work_items in
+// work_item_id COLLATE "C" order and rechecks protected work and the write-start
+// marker before deleting any facts or supports (#12049).
+var generationRetentionChunkPredrainWorkLockQuery = strings.Replace(
+	statements.LockAndRecheckCandidateWork, "\n    FOR UPDATE\n", "\n    FOR NO KEY UPDATE\n", 1)
+
 // generationRetentionChunkPredrainLockTimeout bounds how long one predrain
 // batch waits for a row lock another session holds. It sits below the
 // server's default deadlock_timeout (1 s), so the batch, not a writer,
@@ -215,6 +222,13 @@ func (s GenerationRetentionStore) predrainChunkBatch(
 		// SKIP LOCKED moved past it, or it flipped out of the batch.
 		// Either way this pass leaves it alone.
 		return finish(chunkPredrainBatchResult{stopped: chunkPredrainStopRowBusy}), nil
+	}
+	rejected, err := recheckChunkPredrainWork(ctx, tx, target)
+	if err != nil {
+		return chunkPredrainBatchResult{}, err
+	}
+	if rejected {
+		return finish(chunkPredrainBatchResult{stopped: chunkPredrainStopIneligible}), nil
 	}
 	page, err := queryChunkPage(ctx, tx, target, chunkRows)
 	if err != nil {
