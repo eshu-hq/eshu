@@ -11,7 +11,7 @@ const Routes = `
       "post": {
         "tags": ["iac"],
         "summary": "Find dead IaC candidates",
-        "description": "Finds bounded, content-derived dead-IaC candidates for explicit repository scopes. Dynamic references are returned as ambiguous until reducer-materialized usage rows make the result exact. The whole request body, trailing bytes included, is limited to 1 MiB; a larger body answers 400 invalid JSON. At most 10 repository selectors (repo_id plus repo_ids, trimmed and deduplicated as strings, not resolved repositories) are accepted. Without materialized reachability rows, the content fallback loads at most 128 MiB of IaC file content, plus the one file that crosses that budget, and answers 422 instead of returning partial findings when the scope needs more. The content fallback also lists at most 10,000 files per repository; files past that cap are not analyzed and the response does not flag it.",
+        "description": "Finds bounded, content-derived dead-IaC candidates for explicit repository scopes. Dynamic references are returned as ambiguous until reducer-materialized usage rows make the result exact. The whole request body, trailing bytes included, is limited to 1 MiB; a larger body answers 400 invalid JSON. At most 10 repository selectors (repo_id plus repo_ids, trimmed and deduplicated as strings, not resolved repositories) are accepted. Without materialized reachability rows, the content fallback loads at most 128 MiB of IaC file content, plus the one file that crosses that budget, and answers 422 instead of returning partial findings when the scope needs more. The content fallback also lists at most 10,000 files per repository (in relative_path order, before the IaC filter) and answers 422 with no findings if any repository in scope exceeds that limit instead of analyzing a partial file set.",
         "operationId": "findDeadIaC",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -86,7 +86,7 @@ const Routes = `
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
-          "422": {"description": "Scope too broad: without reducer-materialized reachability rows, the content fallback for this scope needs more than the 128 MiB IaC content budget. No findings are returned; narrow repo_ids or wait for materialized rows."},
+          "422": {"description": "Scope too broad: without reducer-materialized reachability rows, the content fallback for this scope either needs more than the 128 MiB IaC content budget or includes a repository with more than 10,000 files. No findings are returned; narrow repo_ids or wait for materialized rows."},
           "501": {"$ref": "#/components/responses/NotImplemented"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"},
           "500": {"$ref": "#/components/responses/InternalError"}

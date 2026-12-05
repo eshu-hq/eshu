@@ -25,6 +25,7 @@ type countingDeadContentStore struct {
 	repoFiles        map[string][]querycontract.FileContent
 	bodies           map[string]map[string]string
 	listCalls        atomic.Int64
+	lastListLimit    atomic.Int64
 	getCalls         atomic.Int64
 	getContentsCalls atomic.Int64
 	maxBatchLen      atomic.Int64
@@ -36,6 +37,7 @@ func (s *countingDeadContentStore) ListRepoFiles(ctx context.Context, repoID str
 		return nil, err
 	}
 	s.listCalls.Add(1)
+	s.lastListLimit.Store(int64(limit))
 	listed := s.repoFiles[repoID]
 	if limit > 0 && len(listed) > limit {
 		listed = listed[:limit]
