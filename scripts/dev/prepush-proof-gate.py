@@ -248,15 +248,14 @@ def check_pr_live_enrollment(repo_dir, added_or_modified):
                 enrolled_canonical.add(cur)
 
     for rel, content in sorted(gated_contents.items()):
-        if rel in enrolled_canonical:
-            continue
         failed = False
-        if rel not in enrolled_all:
-            details.append(f"{rel}: live-Postgres test not enrolled in {INVENTORY_DIR}/*.json")
-            failed = True
-        if rel not in workflow_paths:
-            details.append(f"{rel}: live-Postgres test not listed in {PR_WORKFLOW_SPEC}")
-            failed = True
+        if rel not in enrolled_canonical:
+            if rel not in enrolled_all:
+                details.append(f"{rel}: live-Postgres test not enrolled in {INVENTORY_DIR}/*.json")
+                failed = True
+            if rel not in workflow_paths:
+                details.append(f"{rel}: live-Postgres test not listed in {PR_WORKFLOW_SPEC}")
+                failed = True
         if rel in enrolled_readiness and RE_DIRECT_DISPOSABLE.search(content) and not RE_FAIRNESS_OPT_IN.search(content):
             details.append(
                 f'{rel}: enrolled in {READINESS_INVENTORY} but reads os.Getenv/LookupEnv("ESHU_POSTGRES_DISPOSABLE") '
