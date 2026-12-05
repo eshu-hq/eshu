@@ -316,7 +316,7 @@ test_green_reducer_contention_enrolled_live_test() {
 JSON
   git_in "${dir}" add scripts/lib/reducer_contention_inventory.json
   git_in "${dir}" commit -q -m "add contention inventory"
-  git_in "${dir}" branch -f origin/main HEAD
+  git_in "${dir}" update-ref refs/remotes/origin/main HEAD
   cat >"${dir}/go/internal/storage/postgres/contention_enrolled_live_test.go" <<'GO'
 package postgres
 import "testing"
@@ -328,30 +328,81 @@ GO
   assert_contains "live-postgres" "${out}"
 }
 
-# GREEN 7: live test enrolled in live-postgres-readiness generated ledger passes without double-enrollment.
+# GREEN 7: live tests enrolled in both base live-tests-readiness.generated.yaml and -part2 pass.
 test_green_live_postgres_readiness_enrolled_live_test() {
   local dir="${tmp_root}/green-readiness-runner-live" out="${tmp_root}/green-readiness-runner-live.out"
   init_fixture_repo "${dir}"
-  mkdir -p "${dir}/specs/live-tests.d"
-  cat >"${dir}/specs/live-tests.d/live-tests-readiness-part1.generated.yaml" <<'YAML'
+  mkdir -p "${dir}/specs/live-tests.d" "${dir}/go/cmd/reducer"
+  cat >"${dir}/specs/live-tests.d/live-tests-readiness.generated.yaml" <<'YAML'
+tests:
+  - file: go/cmd/reducer/base_shard_live_test.go
+    tag: ~
+    class: postgres_ci
+    runner: live-postgres-readiness
+YAML
+  cat >"${dir}/specs/live-tests.d/live-tests-readiness-part2.generated.yaml" <<'YAML'
 tests:
   - file: go/internal/storage/postgres/readiness_runner_live_test.go
     tag: ~
     class: postgres_ci
     runner: live-postgres-readiness
 YAML
-  git_in "${dir}" add specs/live-tests.d/live-tests-readiness-part1.generated.yaml
-  git_in "${dir}" commit -q -m "add readiness ledger"
-  git_in "${dir}" branch -f origin/main HEAD
+  git_in "${dir}" add specs/live-tests.d/live-tests-readiness.generated.yaml specs/live-tests.d/live-tests-readiness-part2.generated.yaml
+  git_in "${dir}" commit -q -m "add readiness ledgers"
+  git_in "${dir}" update-ref refs/remotes/origin/main HEAD
+  cat >"${dir}/go/cmd/reducer/base_shard_live_test.go" <<'GO'
+package main
+import ("os"; "testing")
+func TestBaseShardLive(t *testing.T) { _ = os.Getenv("ESHU_POSTGRES_DSN") }
+GO
   cat >"${dir}/go/internal/storage/postgres/readiness_runner_live_test.go" <<'GO'
 package postgres
 import "testing"
 func TestReadinessRunnerLive(t *testing.T) {}
 GO
-  commit_all "${dir}" "modify live-postgres-readiness enrolled live test"
+  commit_all "${dir}" "modify base and part2 live-postgres-readiness enrolled live tests"
   run_gate "${dir}" "${out}"
   assert_contains "prepush-proof-gate: PASS" "${out}"
   assert_contains "live-postgres" "${out}"
+}
+
+# RED 10: malformed reducer_contention_inventory.json fails closed with invalid JSON.
+test_red_invalid_contention_inventory_json() {
+  local dir="${tmp_root}/red-bad-contention-json" out="${tmp_root}/red-bad-contention-json.out"
+  init_fixture_repo "${dir}"
+  printf '{not valid json\n' >"${dir}/scripts/lib/reducer_contention_inventory.json"
+  git_in "${dir}" add scripts/lib/reducer_contention_inventory.json
+  git_in "${dir}" commit -q -m "add invalid contention inventory"
+  git_in "${dir}" update-ref refs/remotes/origin/main HEAD
+  printf 'package postgres\nimport "testing"\nfunc TestEnrolledLive(t *testing.T) {}\n' \
+    >"${dir}/go/internal/storage/postgres/enrolled_live_test.go"
+  commit_all "${dir}" "modify enrolled live test with invalid contention json"
+  expect_fail "${dir}" "${out}" "invalid contention inventory json" \
+    "[FAIL] pr-live-enrollment (requirement: live-postgres)" \
+    "invalid JSON"
+}
+
+# RED 11: readiness shard row with wrong runner is not exempted and still fails closed.
+test_red_readiness_shard_wrong_runner_not_exempt() {
+  local dir="${tmp_root}/red-wrong-runner" out="${tmp_root}/red-wrong-runner.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/specs/live-tests.d"
+  cat >"${dir}/specs/live-tests.d/live-tests-readiness.generated.yaml" <<'YAML'
+tests:
+  - file: go/internal/storage/postgres/wrong_runner_live_test.go
+    tag: ~
+    class: postgres_ci
+    runner: manual-only
+YAML
+  git_in "${dir}" add specs/live-tests.d/live-tests-readiness.generated.yaml
+  git_in "${dir}" commit -q -m "add wrong runner readiness ledger"
+  git_in "${dir}" update-ref refs/remotes/origin/main HEAD
+  printf 'package postgres\nimport "testing"\nfunc TestWrongRunnerLive(t *testing.T) {}\n' \
+    >"${dir}/go/internal/storage/postgres/wrong_runner_live_test.go"
+  commit_all "${dir}" "modify live test with non-readiness runner"
+  expect_fail "${dir}" "${out}" "wrong runner in readiness shard" \
+    "[FAIL] pr-live-enrollment (requirement: live-postgres)" \
+    "wrong_runner_live_test.go"
 }
 
 test_red_unenrolled_live_test
@@ -370,5 +421,7 @@ test_green_doc_only
 test_green_reread_pointers_exist
 test_green_reducer_contention_enrolled_live_test
 test_green_live_postgres_readiness_enrolled_live_test
+test_red_invalid_contention_inventory_json
+test_red_readiness_shard_wrong_runner_not_exempt
 
-echo "test-prepush-proof-gate: all 16 RED/GREEN tests passed"
+echo "test-prepush-proof-gate: all 18 RED/GREEN tests passed"

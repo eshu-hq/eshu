@@ -238,7 +238,7 @@ def check_pr_live_enrollment(repo_dir, added_or_modified):
                 enrolled_canonical.update(c_data.keys())
         except ValueError as exc:
             details.append(f"{CONTENTION_INVENTORY}: invalid JSON ({exc})")
-    for rd_rel in sorted(l.strip() for l in run_git(repo_dir, "ls-tree", "--name-only", "HEAD", f"{LIVE_TESTS_DIR}/").stdout.splitlines() if posixpath.basename(l.strip()).startswith("live-tests-readiness-") and l.strip().endswith(".generated.yaml")):
+    for rd_rel in sorted(l.strip() for l in run_git(repo_dir, "ls-tree", "--name-only", "HEAD", f"{LIVE_TESTS_DIR}/").stdout.splitlines() if posixpath.basename(l.strip()).startswith(("live-tests-readiness.", "live-tests-readiness-")) and l.strip().endswith(".generated.yaml")):
         cur = ""
         for ln in (git_show_head(repo_dir, rd_rel) or "").splitlines():
             s = ln.strip()
