@@ -67,7 +67,11 @@ delta_base AS (
 provisional AS (
     SELECT generation.scope_id, generation.generation_id, scope.scope_kind,
         CASE
-            WHEN generation.status = 'superseded' AND generation.superseded_at IS NOT NULL THEN generation.superseded_at
+            WHEN generation.status = 'superseded'
+                 AND generation.superseded_at IS NOT NULL
+                 AND NOT (generation.activated_at IS NULL
+                          AND COALESCE(generation.payload->>'retention_predrain_fenced', '') = 'true')
+            THEN generation.superseded_at
             ELSE generation.ingested_at
         END AS superseded_at,
         generation.observed_at,
@@ -77,7 +81,8 @@ provisional AS (
         CASE
             WHEN generation.activated_at IS NULL
                  AND (generation.status = 'failed'
-                      OR (generation.status = 'superseded' AND generation.superseded_at IS NULL)) THEN 'failed'
+                      OR (generation.status = 'superseded'
+                          AND COALESCE(generation.payload->>'retention_predrain_fenced', '') = 'true')) THEN 'failed'
             WHEN scope.active_generation_id IS NULL THEN 'deactivated'
             WHEN scope.scope_kind = 'vulnerability_intelligence' THEN 'vuln_intel'
             ELSE 'general'
@@ -117,11 +122,14 @@ locked_members AS (
       AND scope.scope_kind <> 'synthetic'
       AND (
           ((generation.status = 'failed'
-            OR (generation.status = 'superseded' AND generation.superseded_at IS NULL))
+            OR (generation.status = 'superseded'
+                AND COALESCE(generation.payload->>'retention_predrain_fenced', '') = 'true'))
            AND generation.activated_at IS NULL
            AND generation.ingested_at < $9)
           OR (generation.status = 'superseded'
               AND generation.superseded_at IS NOT NULL
+              AND NOT (generation.activated_at IS NULL
+                       AND COALESCE(generation.payload->>'retention_predrain_fenced', '') = 'true')
               AND (
                   (scope.active_generation_id IS NULL
                    AND (generation.superseded_at < $8 OR generation.superseded_at < $6))
@@ -133,6 +141,8 @@ locked_members AS (
                              AND newer.status = 'superseded'
                              AND newer.generation_id <> ALL($3::text[])
                              AND newer.superseded_at IS NOT NULL
+                             AND NOT (newer.activated_at IS NULL
+                                      AND COALESCE(newer.payload->>'retention_predrain_fenced', '') = 'true')
                              AND (newer.superseded_at, newer.generation_id) > (generation.superseded_at, generation.generation_id)
                           ) >= CASE WHEN scope.scope_kind = 'vulnerability_intelligence' THEN $7::bigint ELSE $2::bigint END
                           OR (
@@ -146,6 +156,8 @@ locked_members AS (
                                     AND COALESCE(newer.freshness_hint, '') = COALESCE(generation.freshness_hint, '')
                                     AND (newer.generation_id = scope.active_generation_id
                                          OR (newer.status = 'superseded' AND newer.superseded_at IS NOT NULL
+                                             AND NOT (newer.activated_at IS NULL
+                                                      AND COALESCE(newer.payload->>'retention_predrain_fenced', '') = 'true')
                                              AND (newer.superseded_at, newer.generation_id) > (generation.superseded_at, generation.generation_id)))
                               )
                           ))) OR generation.superseded_at < $6))

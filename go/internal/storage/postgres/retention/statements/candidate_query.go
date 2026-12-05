@@ -10,9 +10,11 @@ package statements
 // failed class only), uncovered_writer, delta_base, active_generation_id, and
 // scope_kind <> 'synthetic' exclusions:
 //
-//   - failed: (status = 'failed' OR (status = 'superseded' AND superseded_at IS NULL))
-//     AND activated_at IS NULL AND ingested_at < $7 (includes failed generations
-//     durably fenced to superseded before their first chunk predrain delete)
+//   - failed: (status = 'failed' OR (status = 'superseded' AND
+//     payload->>'retention_predrain_fenced' = 'true')) AND activated_at IS NULL
+//     AND ingested_at < $7 (includes failed generations durably fenced to
+//     superseded with superseded_at = ingested_at before their first chunk
+//     predrain delete so a rolled-back release can still prune them)
 //   - deactivated: active_generation_id IS NULL, superseded_at < $6 (or < $4),
 //     keeping 0 superseded generations
 //   - vuln_intel: active scope with scope_kind = 'vulnerability_intelligence',
@@ -36,12 +38,17 @@ WITH ranked_superseded_generations AS (
         generation.generation_id,
         generation.status,
         CASE
-            WHEN generation.status = 'superseded' AND generation.superseded_at IS NOT NULL THEN generation.superseded_at
+            WHEN generation.status = 'superseded'
+                 AND generation.superseded_at IS NOT NULL
+                 AND NOT (generation.activated_at IS NULL
+                          AND COALESCE(generation.payload->>'retention_predrain_fenced', '') = 'true')
+            THEN generation.superseded_at
             ELSE generation.ingested_at
         END AS superseded_at,
         (generation.activated_at IS NULL
          AND (generation.status = 'failed'
-              OR (generation.status = 'superseded' AND generation.superseded_at IS NULL))) AS is_failed_class,
+              OR (generation.status = 'superseded'
+                  AND COALESCE(generation.payload->>'retention_predrain_fenced', '') = 'true'))) AS is_failed_class,
         generation.observed_at,
         generation.ingested_at,
         generation.projection_write_started_at,
@@ -50,15 +57,16 @@ WITH ranked_superseded_generations AS (
         generation.is_delta,
         COALESCE(generation.freshness_hint, '') AS freshness_hint,
         CASE
-            WHEN generation.status = 'superseded' AND generation.superseded_at IS NOT NULL THEN
-                ROW_NUMBER() OVER (PARTITION BY generation.scope_id, (generation.status = 'superseded' AND generation.superseded_at IS NOT NULL) ORDER BY generation.superseded_at DESC, generation.generation_id DESC)
+            WHEN generation.status = 'superseded'
+                 AND generation.superseded_at IS NOT NULL
+                 AND NOT (generation.activated_at IS NULL
+                          AND COALESCE(generation.payload->>'retention_predrain_fenced', '') = 'true')
+            THEN ROW_NUMBER() OVER (PARTITION BY generation.scope_id, (generation.status = 'superseded' AND generation.superseded_at IS NOT NULL AND NOT (generation.activated_at IS NULL AND COALESCE(generation.payload->>'retention_predrain_fenced', '') = 'true')) ORDER BY generation.superseded_at DESC, generation.generation_id DESC)
             ELSE NULL
         END AS superseded_rank
     FROM scope_generations AS generation
     WHERE (generation.status = 'superseded' AND generation.superseded_at IS NOT NULL)
-       OR (generation.activated_at IS NULL
-           AND (generation.status = 'failed'
-                OR (generation.status = 'superseded' AND generation.superseded_at IS NULL)))
+       OR (generation.status = 'failed' AND generation.activated_at IS NULL)
 ),
 last_activated_full_write AS MATERIALIZED (
     SELECT DISTINCT ON (generation.scope_id)
@@ -136,6 +144,8 @@ eligible AS MATERIALIZED (
                                 AND COALESCE(newer.freshness_hint, '') = ranked.freshness_hint
                                 AND (newer.generation_id = scope.active_generation_id
                                      OR (newer.status = 'superseded' AND newer.superseded_at IS NOT NULL
+                                         AND NOT (newer.activated_at IS NULL
+                                                  AND COALESCE(newer.payload->>'retention_predrain_fenced', '') = 'true')
                                          AND (newer.superseded_at, newer.generation_id) > (ranked.superseded_at, ranked.generation_id)))
                           )
                       )
@@ -212,11 +222,14 @@ locked_prunable AS (
         (candidate.retention_class <> 'failed'
          AND generation.status = 'superseded'
          AND generation.superseded_at = candidate.superseded_at
+         AND NOT (generation.activated_at IS NULL
+                  AND COALESCE(generation.payload->>'retention_predrain_fenced', '') = 'true')
          AND (candidate.retention_class <> 'deactivated' OR scope.active_generation_id IS NULL))
         OR (candidate.retention_class = 'failed'
             AND generation.activated_at IS NULL
             AND (generation.status = 'failed'
-                 OR (generation.status = 'superseded' AND generation.superseded_at IS NULL))
+                 OR (generation.status = 'superseded'
+                     AND COALESCE(generation.payload->>'retention_predrain_fenced', '') = 'true'))
             AND generation.ingested_at = candidate.superseded_at)
     )
       AND candidate.generation_id IS DISTINCT FROM scope.active_generation_id

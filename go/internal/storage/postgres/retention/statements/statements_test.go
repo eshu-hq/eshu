@@ -22,6 +22,7 @@ func TestCandidateAndTargetedLockQueriesProtectFailedPendingWork(t *testing.T) {
 			wants: []string{
 				"work.status IN ('pending', 'claimed', 'running', 'retrying')",
 				"projection_write_started_at",
+				"retention_predrain_fenced",
 			},
 		},
 		{
@@ -30,6 +31,7 @@ func TestCandidateAndTargetedLockQueriesProtectFailedPendingWork(t *testing.T) {
 			wants: []string{
 				"generation.status = 'failed' AND work.status = 'pending'",
 				"generation.projection_write_started_at > provisional.full_write_started_at",
+				"retention_predrain_fenced",
 			},
 		},
 	}

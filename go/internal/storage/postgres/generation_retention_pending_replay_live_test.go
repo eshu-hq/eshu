@@ -534,17 +534,40 @@ INSERT INTO fact_records (
 			t.Fatalf("predrainChunkBatch(batch 1) = %+v, want committed=true drained=false factsDeleted=2", batchRes)
 		}
 
-		var genStatus string
+		var genStatus, fencedFlag string
 		var supersededAt, activatedAt sql.NullTime
 		if err := database.QueryRowContext(ctx,
-			`SELECT status, superseded_at, activated_at FROM scope_generations WHERE generation_id = $1`, genID,
-		).Scan(&genStatus, &supersededAt, &activatedAt); err != nil {
+			`SELECT status, superseded_at, activated_at, COALESCE(payload->>'retention_predrain_fenced', '')
+			 FROM scope_generations WHERE generation_id = $1`, genID,
+		).Scan(&genStatus, &supersededAt, &activatedAt, &fencedFlag); err != nil {
 			t.Fatalf("read fenced generation: %v", err)
 		}
-		if genStatus != "superseded" || supersededAt.Valid || activatedAt.Valid {
-			t.Fatalf("after batch 1 scope_generations = (%q, superseded_at=%v, activated_at=%v), want (superseded, false, false)",
-				genStatus, supersededAt.Valid, activatedAt.Valid)
+		if genStatus != "superseded" || !supersededAt.Valid || !supersededAt.Time.UTC().Equal(old.UTC().Truncate(time.Microsecond)) || activatedAt.Valid || fencedFlag != "true" {
+			t.Fatalf("after batch 1 scope_generations = (%q, superseded_at=%v/%v, activated_at=%v, fenced=%q), want (superseded, true/%v, false, true)",
+				genStatus, supersededAt.Valid, supersededAt.Time, activatedAt.Valid, fencedFlag, old.UTC().Truncate(time.Microsecond))
 		}
+		// Rollback compatibility: the previous release's retention selector requires
+		// status='superseded' AND superseded_at IS NOT NULL AND superseded_at < cutoff.
+		var rollbackMatches int
+		if err := database.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM scope_generations
+			 WHERE generation_id = $1 AND status = 'superseded' AND superseded_at IS NOT NULL AND superseded_at < $2`,
+			genID, now,
+		).Scan(&rollbackMatches); err != nil {
+			t.Fatalf("rollback compatibility probe: %v", err)
+		}
+		if rollbackMatches != 1 {
+			t.Fatalf("rollback compatibility match count = %d, want 1 (previous release must be able to prune fenced row)", rollbackMatches)
+		}
+		// Ensure a fenced failed generation does not occupy a min_superseded rank slot
+		// or displace a real activated superseded generation on the same scope.
+		realSupersededID := scopeID + "-real-superseded"
+		realSupersededAt := old.Add(-24 * time.Hour)
+		execSQL(t, ctx, database, `
+INSERT INTO scope_generations (
+    generation_id, scope_id, trigger_kind, status, observed_at, ingested_at, activated_at, superseded_at
+) VALUES ($1, $2, 'manual', 'superseded', $3, $3, $3, $3)`,
+			realSupersededID, scopeID, realSupersededAt)
 		assertPendingReplayWorkStatus(t, ctx, database, workID, "superseded")
 
 		recoveryStore := NewRecoveryStore(SQLDB{DB: database})
@@ -570,6 +593,9 @@ INSERT INTO fact_records (
 				pruneRes.GenerationsPrunedByClass[GenerationRetentionClassFailed], pruneRes.GenerationsPrunedByClass)
 		}
 		assertGenExists(t, ctx, database, genID, false)
+		// The real activated superseded generation (rank 1 <= MinSupersededGenerations=2)
+		// must survive because the fenced failed row never enters superseded_rank.
+		assertGenExists(t, ctx, database, realSupersededID, true)
 	})
 
 	t.Run("relock_lock_order_inversion_no_deadlock_40P01", func(t *testing.T) {

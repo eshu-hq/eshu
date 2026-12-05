@@ -68,9 +68,7 @@ const eligibleGenerationCTE = `eligible AS MATERIALIZED (
       AND generation.scope_id = $1
       AND (
           (generation.status = 'superseded' AND generation.superseded_at IS NOT NULL)
-          OR (generation.activated_at IS NULL
-              AND (generation.status = 'failed'
-                   OR (generation.status = 'superseded' AND generation.superseded_at IS NULL)))
+          OR (generation.status = 'failed' AND generation.activated_at IS NULL)
       )
       AND scope.active_generation_id IS DISTINCT FROM $2
       AND NOT EXISTS (

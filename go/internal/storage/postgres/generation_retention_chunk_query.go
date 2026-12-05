@@ -132,18 +132,22 @@ const fenceFailedGenerationForPredrainMarker = "-- retention: fence failed gener
 // fenceFailedGenerationForPredrainQuery durably fences an eligible never-activated
 // failed generation out of every replay and refinalize path inside the same
 // predrain batch transaction that commits its first irreversible fact_records
-// or supports deletion (#12049). It sets scope_generations.status = 'superseded'
-// while keeping superseded_at NULL (so the row stays in the failed retention
-// class across subsequent chunks and final prune without entering the
-// superseded rank window), and marks the generation's already-locked terminal
-// (dead_letter, failed) fact_work_items rows superseded while folding prior
-// failure evidence via priorFailureWorkSQL (#7320) so a concurrent
-// ReplayFailedWorkItems whose snapshot predated this commit drops the row
-// under PostgreSQL Read Committed EvalPlanQual.
+// or supports deletion (#12049). It sets scope_generations.status = 'superseded',
+// backfills superseded_at = COALESCE(superseded_at, ingested_at) so a rolled-back
+// prior release can still select and prune the generation cleanly, and records
+// payload->>'retention_predrain_fenced' = 'true' so this release keeps the row in
+// the failed retention class without occupying a superseded_rank rollback slot.
+// It also marks the generation's already-locked terminal (dead_letter, failed)
+// fact_work_items rows superseded while folding prior failure evidence via
+// priorFailureWorkSQL (#7320) so a concurrent ReplayFailedWorkItems whose
+// snapshot predated this commit drops the row under PostgreSQL Read Committed
+// EvalPlanQual.
 const fenceFailedGenerationForPredrainQuery = fenceFailedGenerationForPredrainMarker + `
 WITH fenced_generation AS (
     UPDATE scope_generations
-    SET status = 'superseded'
+    SET status = 'superseded',
+        superseded_at = COALESCE(superseded_at, ingested_at),
+        payload = COALESCE(payload, '{}'::jsonb) || jsonb_build_object('retention_predrain_fenced', true)
     WHERE scope_id = $1
       AND generation_id = $2
       AND status = 'failed'
@@ -168,8 +172,9 @@ WHERE work.generation_id IN (SELECT generation_id FROM fenced_generation)
 
 // fenceFailedGenerationForPredrain durably fences a never-activated failed
 // generation (and its already-locked dead_letter/failed work items) to
-// superseded with superseded_at NULL inside the predrain batch transaction
-// before committing any irreversible fact or supports deletion (#12049).
+// superseded with superseded_at = ingested_at and payload.retention_predrain_fenced
+// = true inside the predrain batch transaction before committing any
+// irreversible fact or supports deletion (#12049).
 func fenceFailedGenerationForPredrain(
 	ctx context.Context,
 	tx db.Transaction,
