@@ -238,3 +238,10 @@ the per-commit digest, and preserves the existing ancestry guard before
 changing moving tags. Registry errors fail closed; they cannot become an
 absent-tag decision. `test-promote-moving-tags.sh` covers the protocol and
 ancestry cases without network access or tag writes.
+
+`audit-agents-invariants.py` audits the rules of the scoped `AGENTS.md` files
+removed for #12036 and writes `specs/agents-invariant-audit/ledger.tsv`. Check
+mode (the default) exits 1 when a rule has no accepted disposition or the
+committed ledger differs, byte for byte, from a regeneration at this head. It needs full git
+history and a Go toolchain. `test-audit-agents-invariants.py` is its offline
+self-test. The script's library is in `lib/agents_audit/`.

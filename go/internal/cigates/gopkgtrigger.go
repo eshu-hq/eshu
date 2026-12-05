@@ -98,7 +98,9 @@ var goPackageSubcommands = map[string]struct{}{
 // ./internal/cigates -run TestCollectorCutoverRollbackContract`, and the row
 // plus the static-contract dorny filter carry `go/internal/cigates/**` as a
 // trigger.
-const goPackageGateCount = 29
+// #12036 raised this from 29 to 30: agents-invariants runs `go test` on
+// ./internal/invariants, selected by its `go/**` trigger.
+const goPackageGateCount = 30
 
 // argTrimCutset strips shell punctuation that can adhere to a token once a
 // command is split on whitespace: quotes, and the parentheses of a subshell.
