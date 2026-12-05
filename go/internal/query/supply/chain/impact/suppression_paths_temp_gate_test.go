@@ -3,7 +3,10 @@
 
 package impact
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // TestSuppressionTempGateSplit pins the #7553 verdict-C per-path temp rule:
 // paths that do not spill at stock work_mem gate on Temp == 0, while the
@@ -56,5 +59,52 @@ func TestSuppressionTempGateSplit(t *testing.T) {
 		"aggregate_priority_facet", tempProof(0, 0), tempProof(15, 15),
 	); breach != "" {
 		t.Errorf("spilling path below noise floor breached: %s", breach)
+	}
+}
+
+// TestSuppressionPathsProofDeadline pins the #12093 liveness deadline
+// derivation: honor t.Deadline() minus cleanup headroom when ample budget
+// exists, never underflow into the past on tight deadlines, and apply the
+// generous fallback liveness bound when go test runs without -timeout.
+func TestSuppressionPathsProofDeadline(t *testing.T) {
+	now := time.Date(2026, 12, 5, 17, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name            string
+		testDeadline    time.Time
+		hasTestDeadline bool
+		want            time.Time
+	}{
+		{
+			name:            "no test deadline uses fallback liveness bound",
+			hasTestDeadline: false,
+			want:            now.Add(10 * time.Minute),
+		},
+		{
+			name:            "15m CI shard deadline reserves cleanup headroom",
+			testDeadline:    now.Add(15 * time.Minute),
+			hasTestDeadline: true,
+			want:            now.Add(14*time.Minute + 15*time.Second),
+		},
+		{
+			name:            "exact headroom boundary does not underflow",
+			testDeadline:    now.Add(45 * time.Second),
+			hasTestDeadline: true,
+			want:            now.Add(45 * time.Second),
+		},
+		{
+			name:            "remaining time below headroom preserves test deadline",
+			testDeadline:    now.Add(20 * time.Second),
+			hasTestDeadline: true,
+			want:            now.Add(20 * time.Second),
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := suppressionPathsProofDeadline(now, tc.testDeadline, tc.hasTestDeadline)
+			if !got.Equal(tc.want) {
+				t.Fatalf("suppressionPathsProofDeadline() = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
