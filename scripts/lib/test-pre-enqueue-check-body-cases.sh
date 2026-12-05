@@ -207,7 +207,9 @@ new_case closing-old-merge-base "${work}/origin-main-fixes.git"
 set_head "${HEAD_MERGED_MAIN}"
 OLDBASE_FORK="${fork_point}" GIT="${work}/oldbase/git" run "${HEAD_MERGED_MAIN}"
 ok=0
-rg -q '^PASS closing ' <<<"${OUT}" || ok=1
+# The range main-tip..head holds the feature commit and the merge: 2 commits.
+# The head as the tip scans none, and the fork point adds the merged main commit.
+rg -q '^PASS closing +no undeclared closing reference in the title, the body or 2 commit\(s\) ' <<<"${OUT}" || ok=1
 rg -q '^FAIL closing ' <<<"${OUT}" && ok=1
 check "GREEN pre-enqueue-check passes main's tip to the closing arm when git picks an older merge base" "${ok}"
 [[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
