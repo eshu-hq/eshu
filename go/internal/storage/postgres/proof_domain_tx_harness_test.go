@@ -218,6 +218,13 @@ func (tx *proofDomainTx) QueryContext(_ context.Context, query string, args ...a
 			return nil, err
 		}
 		return newProofRows(accepted), nil
+	case query == listActiveContainerImageIdentityFactsQuery:
+		// #12035: paginated container-image identity reads run inside a
+		// REPEATABLE READ READ ONLY snapshot, so serve active non-tombstone
+		// facts from the transaction's snapshot state.
+		return newProofRows(
+			proofActiveGenerationFactRows(tx.state, true, nil),
+		), nil
 	case strings.Contains(query, "FROM fact_records"):
 		// #11432 keyset generation-fact pages: the loader pages on the
 		// read-only snapshot, so the transaction's own view serves the

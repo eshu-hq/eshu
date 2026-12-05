@@ -301,21 +301,22 @@ func (c *IdentityEpochCache) settleWaiter(
 }
 
 // maxIdentityLoadAttempts bounds how many times one flight loads the identity
-// set. The paged load is many READ COMMITTED statements, so a generation flip
-// that lands between pages can tear it (old-generation rows after the cursor
-// drop out, new-generation rows before the cursor are never read). The
-// post-load probe detects such a flip; the flight then loads once more from
-// the moved epoch. A flight whose epoch is still moving after this many loads
-// stops retrying: the waiters re-probe and the leader's item fails with a
-// retryable identityLoadUnstableError, so a possibly torn set is never used to
-// decide any item (#7805).
+// set on the non-beginner READ COMMITTED fallback path (used only by unit-test
+// doubles that do not implement ReadOnlyRepeatableReadBeginner). Snapshot-capable
+// production stores use leadSnapshot (a single REPEATABLE READ READ ONLY
+// transaction covering all pages and the epoch probe, #12035) and never enter
+// this retry loop. On the fallback path, the paged load is multiple READ
+// COMMITTED statements, so a generation flip between pages can tear it; the
+// post-load probe detects a flip and retries once from the moved epoch before
+// failing closed with a retryable identityLoadUnstableError (#7805).
 const maxIdentityLoadAttempts = 2
 
 // lead runs the load for a flight this caller created, publishes the outcome to
-// every waiter, and caches the rows only when the active set did not move while
-// the load ran. When it moved, the load is retried inside the same flight (see
-// maxIdentityLoadAttempts). The flight is always closed and cleared, even on
-// error or panic.
+// every waiter, and caches the rows under a consistent epoch. Snapshot-capable
+// stores run leadSnapshot inside a single REPEATABLE READ READ ONLY transaction
+// (#12035); non-beginner unit-test doubles fall back to the bounded READ
+// COMMITTED retry loop (see maxIdentityLoadAttempts). The flight is always
+// closed and cleared, even on error or panic.
 func (c *IdentityEpochCache) lead(
 	ctx context.Context,
 	store *FactStore,
@@ -330,6 +331,12 @@ func (c *IdentityEpochCache) lead(
 			c.finish(flight, nil)
 		}
 	}()
+
+	if store.supportsIdentityReadSnapshot() {
+		rows, err := c.leadSnapshot(ctx, store, flight)
+		finished = true
+		return rows, err
+	}
 
 	for attempt := 1; ; attempt++ {
 		c.inst.IdentityCacheReloadTotal.Add(ctx, 1)
@@ -414,14 +421,63 @@ func (c *IdentityEpochCache) judgeLoad(
 	if postProbe != flight.startEpoch {
 		return loadVerdict{retry: true, reason: identityDiscardEpochMoved, postProbe: postProbe}
 	}
+	return c.judgeLoadedSize(loaded, postProbe)
+}
+
+func (c *IdentityEpochCache) judgeLoadedSize(loaded []facts.Envelope, epoch identityEpoch) loadVerdict {
 	estBytes, sizeErr := estimateEnvelopesByteSize(loaded)
 	if sizeErr != nil {
-		return loadVerdict{reason: identityDiscardSizeUnknown, postProbe: postProbe}
+		return loadVerdict{reason: identityDiscardSizeUnknown, postProbe: epoch}
 	}
 	if c.maxBytes > 0 && estBytes > c.maxBytes {
-		return loadVerdict{reason: identityDiscardCapExceeded, postProbe: postProbe}
+		return loadVerdict{reason: identityDiscardCapExceeded, postProbe: epoch}
 	}
-	return loadVerdict{cacheable: true, postProbe: postProbe}
+	return loadVerdict{cacheable: true, postProbe: epoch}
+}
+
+// leadSnapshot executes the paginated load and epoch probe inside one read-only
+// repeatable-read snapshot (#12035), caching under that snapshot's epoch.
+func (c *IdentityEpochCache) leadSnapshot(
+	ctx context.Context,
+	store *FactStore,
+	flight *identityFlight,
+) ([]facts.Envelope, error) {
+	c.inst.IdentityCacheReloadTotal.Add(ctx, 1)
+	reloadStart := time.Now()
+	loaded, snapshotEpoch, err := store.loadIdentityFactsWithEpochSnapshot(ctx, func(d time.Duration) {
+		c.inst.IdentityCacheProbeDuration.Record(ctx, d.Seconds())
+	})
+	c.inst.IdentityCacheReloadDuration.Record(ctx, time.Since(reloadStart).Seconds())
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			flight.err, flight.leaderCanceled = ctxErr, true
+			c.finish(flight, nil)
+			return nil, ctxErr
+		}
+		var probeErr identitySnapshotProbeError
+		if errors.As(err, &probeErr) {
+			c.inst.IdentityCachePassthroughTotal.Add(ctx, 1,
+				metric.WithAttributes(telemetry.AttrReason(identityDiscardProbeError)))
+			flight.torn = true
+			c.finish(flight, nil)
+			return nil, newIdentityLoadUnstableError(identityDiscardProbeError)
+		}
+		flight.err = err
+		c.finish(flight, nil)
+		return nil, err
+	}
+	verdict := c.judgeLoadedSize(loaded, snapshotEpoch)
+	if !verdict.cacheable {
+		c.inst.IdentityCachePassthroughTotal.Add(ctx, 1,
+			metric.WithAttributes(telemetry.AttrReason(verdict.reason)))
+	}
+	flight.rows = loaded
+	c.finish(flight, func() {
+		if verdict.cacheable {
+			c.epoch, c.facts = snapshotEpoch, loaded
+		}
+	})
+	return defensiveCopyEnvelopes(loaded), nil
 }
 
 // finish clears the in-flight marker, advances the probe freshness barrier past

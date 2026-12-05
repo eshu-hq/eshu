@@ -119,6 +119,7 @@ workflows:
   - go/internal/storage/postgres/generation_retention_lease_live_test.go
   - go/internal/storage/postgres/generation_transitions_live_test.go
   - go/internal/storage/postgres/identity_epoch_scope_gen_index_live_test.go
+  - go/internal/storage/postgres/identity_epoch_snapshot_live_test.go
   - go/internal/storage/postgres/infra/inventory/backfill_live_test.go
   - go/internal/storage/postgres/infra/inventory/backfill_replicas_live_test.go
   - go/internal/storage/postgres/infra/inventory/background_live_test.go
