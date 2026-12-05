@@ -176,6 +176,7 @@ func TestCommitHandlerScopeMirrorsInTreeMapping(t *testing.T) {
 		builtGeneration.ScopeID != collected.Generation.ScopeID ||
 		builtGeneration.Status != collected.Generation.Status ||
 		builtGeneration.TriggerKind != collected.Generation.TriggerKind ||
+		builtGeneration.FreshnessHint != collected.Generation.FreshnessHint ||
 		builtGeneration.SourceCommitSHA != collected.Generation.SourceCommitSHA ||
 		builtGeneration.TrustedDeletion != collected.Generation.TrustedDeletion ||
 		!builtGeneration.ObservedAt.Equal(collected.Generation.ObservedAt) {

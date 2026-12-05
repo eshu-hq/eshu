@@ -358,3 +358,21 @@ only for the `vulnerability_intelligence` kind
 ## Core commit handler (#8877)
 
 `CommitHandler` serves the core side of `POST /workflow.v1/CommitClaimFacts`: admission first, then `collector.CommitClaimFacts` with a per-kind scope builder mirroring `mapping.go`; `{"ok":true}` only after COMMIT.
+
+## Snapshot freshness hints
+
+Both `Source.collectedGeneration` (`mapping.go`) and `CommitHandler.buildTarget`
+(`commit_claim_facts_admission.go`) resolve `ScopeGeneration.FreshnessHint`
+through `effectiveExtensionFreshnessHint`:
+
+- Empty hints and explicit source hints (ETag, cursor, or revision) pass through
+  trimmed verbatim.
+- The generic placeholder `"snapshot"` (case-insensitive) becomes a
+  deterministic `"snapshot:v1:<sha256>"` fingerprint over component ID,
+  component version, and the sorted deduplicated fact tuples `(fact_kind,
+  stable_fact_key, is_tombstone, canonical JSON payload)`, excluding volatile
+  generation IDs, timestamps, and fact IDs.
+
+Consecutive identical runs still match in `backfill.UnchangedGenerationCandidate`
+and skip as `unchanged`, while fact-set changes, component upgrades, or
+component handoffs produce a distinct fingerprint and commit.
