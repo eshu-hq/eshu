@@ -27,6 +27,7 @@ required_status_checks:
     aggregates_blocking_gates: false
   - context: reviewd
     external: true
+    integration_id: 5978764
     aggregates_blocking_gates: false
 
 gate_fragments:

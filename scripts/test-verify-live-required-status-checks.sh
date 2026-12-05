@@ -254,4 +254,57 @@ if run_registry_verifier >/dev/null 2>&1; then
 	exit 1
 fi
 
+# #12146: External required status check with non-null integration_id (5978764,
+# eshu-reviewd GitHub App) round-tripping through the live specs/ci-gates.v1.yaml
+# and real `ci-gates contexts --ruleset-only --json`.
+run_repo_registry_verifier() {
+	env -u ESHU_CI_GATES_REGISTRY \
+		-u ESHU_EXPECTED_REQUIRED_STATUS_JSON \
+		ESHU_EFFECTIVE_RULES_JSON="${effective}" \
+		ESHU_RULESET_JSON="${ruleset}" \
+		"${verifier}"
+}
+
+set_ruleset_checks() {
+	local checks="$1"
+	write_ruleset active '[]' '["~DEFAULT_BRANCH"]'
+	jq --argjson checks "${checks}" \
+		'(.rules[] | select(.type == "required_status_checks").parameters.required_status_checks) = $checks' \
+		"${ruleset}" >"${tmp_dir}/ruleset-custom-checks.json"
+	mv "${tmp_dir}/ruleset-custom-checks.json" "${ruleset}"
+}
+
+reviewd_app_checks='[{"context":"go-core-complete","integration_id":15368},{"context":"go-race-complete","integration_id":15368},{"context":"reviewd","integration_id":5978764}]'
+set_ruleset_checks "${reviewd_app_checks}"
+write_effective true "${reviewd_app_checks}"
+run_repo_registry_verifier >/dev/null
+
+# Ruleset or effective with null integration_id for reviewd must fail.
+set_ruleset_checks "${three_context_checks}"
+write_effective true "${reviewd_app_checks}"
+if run_repo_registry_verifier >/dev/null 2>&1; then
+	echo "expected ruleset with null integration_id for external reviewd (5978764) to fail" >&2
+	exit 1
+fi
+set_ruleset_checks "${reviewd_app_checks}"
+write_effective true "${three_context_checks}"
+if run_repo_registry_verifier >/dev/null 2>&1; then
+	echo "expected effective rules with null integration_id for external reviewd (5978764) to fail" >&2
+	exit 1
+fi
+
+# Ruleset or effective with wrong integration_id for reviewd must fail.
+set_ruleset_checks "${wrong_ext_checks}"
+write_effective true "${reviewd_app_checks}"
+if run_repo_registry_verifier >/dev/null 2>&1; then
+	echo "expected ruleset with wrong integration_id for external reviewd (5978764) to fail" >&2
+	exit 1
+fi
+set_ruleset_checks "${reviewd_app_checks}"
+write_effective true "${wrong_ext_checks}"
+if run_repo_registry_verifier >/dev/null 2>&1; then
+	echo "expected effective rules with wrong integration_id for external reviewd (5978764) to fail" >&2
+	exit 1
+fi
+
 echo "test-verify-live-required-status-checks: pass"
