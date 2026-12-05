@@ -15,8 +15,6 @@ import (
 	"net/url"
 	"os"
 	"reflect"
-	"slices"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -35,7 +33,9 @@ const (
 )
 
 func TestSupplyChainSuppressionPathsPerformanceLive(t *testing.T) {
+	phaseStart := time.Now()
 	ctx, db := openSuppressionPathsProofDB(t)
+	t.Logf("phase open_and_create_db elapsed=%s", time.Since(phaseStart).Round(time.Millisecond))
 	// The suppression queries join the scanner authority chain
 	// (classifications, associations, static-advisory revisions, and the
 	// advisory registration/approval tables behind them), which lives in
@@ -53,6 +53,7 @@ func TestSupplyChainSuppressionPathsPerformanceLive(t *testing.T) {
 	if findingIDIndex.Name == "" {
 		t.Fatal("supply-chain impact finding-ID index definition missing")
 	}
+	phaseStart = time.Now()
 	if err := storagepostgres.ApplyBootstrap(
 		ctx,
 		storagepostgres.SQLDB{DB: db},
@@ -64,7 +65,13 @@ ALTER TABLE supply_chain_impact_canonical_winners
   ADD COLUMN IF NOT EXISTS suppression_expires_at TIMESTAMPTZ NULL`); err != nil {
 		t.Fatalf("ensure suppression expiry column: %v", err)
 	}
+	t.Logf("phase apply_bootstrap elapsed=%s", time.Since(phaseStart).Round(time.Millisecond))
+
+	phaseStart = time.Now()
 	seedSuppressionPathsFacts(t, ctx, db)
+	t.Logf("phase seed_facts elapsed=%s", time.Since(phaseStart).Round(time.Millisecond))
+
+	phaseStart = time.Now()
 	if err := storagepostgres.ApplyDefinitions(
 		ctx,
 		storagepostgres.SQLDB{DB: db},
@@ -72,14 +79,30 @@ ALTER TABLE supply_chain_impact_canonical_winners
 	); err != nil {
 		t.Fatalf("apply populated finding-ID index migration: %v", err)
 	}
+	t.Logf("phase apply_finding_id_index elapsed=%s", time.Since(phaseStart).Round(time.Millisecond))
 
 	winners := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: db})
 	// The winners build reads the supports table, so fill it with the real
-	// backfill before the rebuild; route V reads it too.
+	// backfill before the rebuild; route V reads it too. Analyze supports right
+	// after the bulk backfill so the 250-chunk winners rebuild does not race
+	// autovacuum's 1-minute naptime on unanalyzed planner statistics.
+	phaseStart = time.Now()
 	runSupportsBackfillWithChunk(t, ctx, db, 10_000)
+	if _, err := db.ExecContext(ctx, `ANALYZE supply_chain_impact_finding_supports`); err != nil {
+		t.Fatalf("analyze supports table: %v", err)
+	}
+	t.Logf("phase supports_backfill elapsed=%s", time.Since(phaseStart).Round(time.Millisecond))
+
+	phaseStart = time.Now()
 	if err := winners.RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("initial winners rebuild: %v", err)
 	}
+	if _, err := db.ExecContext(ctx, `ANALYZE supply_chain_impact_canonical_winners`); err != nil {
+		t.Fatalf("analyze canonical winners table: %v", err)
+	}
+	t.Logf("phase initial_winners_rebuild elapsed=%s", time.Since(phaseStart).Round(time.Millisecond))
+
+	phaseStart = time.Now()
 	var winnerCount int
 	if err := db.QueryRowContext(
 		ctx,
@@ -146,6 +169,7 @@ ALTER TABLE supply_chain_impact_canonical_winners
 	if explanation.Finding.FindingID != "finding:000501" {
 		t.Fatalf("explain finding_id = %q, want finding:000501", explanation.Finding.FindingID)
 	}
+	t.Logf("phase correctness_differential_and_aggregates elapsed=%s", time.Since(phaseStart).Round(time.Millisecond))
 
 	pathRuns := []struct {
 		name string
@@ -172,8 +196,10 @@ ALTER TABLE supply_chain_impact_canonical_winners
 		}},
 	}
 	for _, pathRun := range pathRuns {
+		phaseStart = time.Now()
 		values := measureSuppressionPath(t, pathRun.run)
-		t.Logf("%s 100k-source/50k-canonical/500-operator median=%.3fms p95=%.3fms (reported, never gated; see #7553)",
+		t.Logf("phase measure_%s elapsed=%s %s 100k-source/50k-canonical/500-operator median=%.3fms p95=%.3fms (reported, never gated; see #7553)",
+			pathRun.name, time.Since(phaseStart).Round(time.Millisecond),
 			pathRun.name, suppressionPathMedian(values), suppressionPathP95(values))
 	}
 
@@ -181,12 +207,15 @@ ALTER TABLE supply_chain_impact_canonical_winners
 	// identical heap state instead of racing autovacuum. Since #9774 an
 	// unchanged rebuild writes no winner row, so the winners table carries no
 	// rebuild churn here; the watermark row still moves on every rebuild.
+	phaseStart = time.Now()
 	if _, err := db.ExecContext(ctx, `VACUUM (ANALYZE)
 supply_chain_impact_canonical_winners,
 supply_chain_impact_winners_materialization`); err != nil {
 		t.Fatalf("vacuum winners tables: %v", err)
 	}
+	t.Logf("phase vacuum_analyze elapsed=%s", time.Since(phaseStart).Round(time.Millisecond))
 
+	phaseStart = time.Now()
 	readAt := time.Now().UTC()
 	listArgs := suppressionListPlanArgs(listFilter, readAt)
 	aggregateArgs := suppressionAggregatePlanArgs(aggregateFilter, readAt)
@@ -206,85 +235,7 @@ supply_chain_impact_winners_materialization`); err != nil {
 		second, secondTypes := explainSuppressionQueryPlanAndTypes(t, ctx, db, planQuery.query, planQuery.args...)
 		assertSuppressionPlanShape(t, planQuery.name, first, second, firstTypes, secondTypes)
 	}
-}
-
-// assertSuppressionPlanShape gates one path on runner-local EXPLAIN runs:
-// identical node set, shared touches within 1 percent, and temp under the
-// per-path rule: Temp == 0 where the query does not spill at stock 4MB
-// work_mem (materialized_list, explain), run-to-run stability within
-// 1 percent where it does (direct_list temp 2194/3383, aggregate_count
-// 1839/1843, aggregate_priority_facet 1716/1720, measured 2026-10-12 on
-// PostgreSQL 18.6), so Temp == 0 cannot gate those paths (#7553 verdict C).
-// The hit/read split shifts with cache warmth, so the gate uses the total.
-func assertSuppressionPlanShape(t *testing.T, name string, first, second suppressionQueryPlanProof, firstTypes, secondTypes []string) {
-	t.Helper()
-	if !slices.Equal(firstTypes, secondTypes) {
-		t.Fatalf("%s node set drifted between runs:\nfirst=%v\nsecond=%v", name, firstTypes, secondTypes)
-	}
-	firstShared := first.Plan.SharedHitBlocks + first.Plan.SharedReadBlocks
-	secondShared := second.Plan.SharedHitBlocks + second.Plan.SharedReadBlocks
-	assertSuppressionBlocksWithinPercent(t, name, "shared", firstShared, secondShared)
-	if breach := suppressionTempGateBreach(name, first, second); breach != "" {
-		t.Fatalf("%s temp gate breach: %s", name, breach)
-	}
-	t.Logf("%s nodes=%v shared=%d/%d temp_read=%d/%d temp_written=%d/%d",
-		name, firstTypes, firstShared, secondShared,
-		first.Plan.TempReadBlocks, second.Plan.TempReadBlocks, first.Plan.TempWrittenBlocks, second.Plan.TempWrittenBlocks)
-}
-
-// suppressionBlockNoiseFloor is the block count below which the 1-percent
-// gate does not fire: a path that touches a handful of blocks on one run
-// and none on the other has not drifted. Seeded regressions move thousands
-// of blocks, so the floor costs no signal (#7553).
-const suppressionBlockNoiseFloor = 16
-
-// suppressionTempGateZero reports whether a plan-gated path must not spill
-// any temp blocks: only the paths that measure 0/0 at stock 4MB work_mem
-// qualify, so a spill there is always a regression (#7553 verdict C).
-func suppressionTempGateZero(name string) bool {
-	return name == "materialized_list" || name == "explain"
-}
-
-// suppressionTempGateBreach checks temp observations against the per-path
-// rule and returns "" on pass: Temp == 0 on both runs for zero-gated paths,
-// within-1-percent run-to-run stability for the spilling paths.
-func suppressionTempGateBreach(name string, first, second suppressionQueryPlanProof) string {
-	if suppressionTempGateZero(name) {
-		if first.Plan.TempReadBlocks != 0 || first.Plan.TempWrittenBlocks != 0 ||
-			second.Plan.TempReadBlocks != 0 || second.Plan.TempWrittenBlocks != 0 {
-			return fmt.Sprintf("temp blocks read=%d/%d written=%d/%d, want 0",
-				first.Plan.TempReadBlocks, second.Plan.TempReadBlocks,
-				first.Plan.TempWrittenBlocks, second.Plan.TempWrittenBlocks)
-		}
-		return ""
-	}
-	if suppressionBlocksDrifted(first.Plan.TempReadBlocks, second.Plan.TempReadBlocks) {
-		return fmt.Sprintf("temp_read drifted: %d vs %d, want within 1 percent",
-			first.Plan.TempReadBlocks, second.Plan.TempReadBlocks)
-	}
-	if suppressionBlocksDrifted(first.Plan.TempWrittenBlocks, second.Plan.TempWrittenBlocks) {
-		return fmt.Sprintf("temp_written drifted: %d vs %d, want within 1 percent",
-			first.Plan.TempWrittenBlocks, second.Plan.TempWrittenBlocks)
-	}
-	return ""
-}
-
-// suppressionBlocksDrifted is the pure predicate behind the 1-percent gate:
-// drift beyond 1 percent at or above the noise floor.
-func suppressionBlocksDrifted(first, second int64) bool {
-	diff := first - second
-	if diff < 0 {
-		diff = -diff
-	}
-	ceiling := max(first, second)
-	return ceiling >= suppressionBlockNoiseFloor && diff*100 > ceiling
-}
-
-func assertSuppressionBlocksWithinPercent(t *testing.T, name, kind string, first, second int64) {
-	t.Helper()
-	if suppressionBlocksDrifted(first, second) {
-		t.Fatalf("%s %s drifted: %d vs %d, want within 1 percent", name, kind, first, second)
-	}
+	t.Logf("phase explain_plan_gates elapsed=%s", time.Since(phaseStart).Round(time.Millisecond))
 }
 
 func openSuppressionPathsProofDB(t *testing.T) (context.Context, *sql.DB) {
@@ -303,7 +254,12 @@ func openSuppressionPathsProofDB(t *testing.T) (context.Context, *sql.DB) {
 	if dsn == "" {
 		t.Skip("set ESHU_POSTGRES_TEST_DSN to run the live #5465 path performance proof")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	now := time.Now()
+	testDeadline, hasTestDeadline := t.Deadline()
+	proofDeadline := suppressionPathsProofDeadline(now, testDeadline, hasTestDeadline)
+	t.Logf("suppression_paths context_budget=%s has_test_deadline=%t",
+		proofDeadline.Sub(now).Round(time.Second), hasTestDeadline)
+	ctx, cancel := context.WithDeadline(context.Background(), proofDeadline)
 	t.Cleanup(cancel)
 	adminDB, err := sql.Open("pgx", dsn)
 	if err != nil {
@@ -377,10 +333,27 @@ INSERT INTO scope_generations (
 
 	// The finding write stop refuses reducer_supply_chain_impact_finding
 	// fact_records writes on an armed proof database (#10880 PR-C2 k): plant
-	// the frozen source rows inside a scoped window. The backfill, the
-	// winners rebuild, and every read under test then run armed.
+	// the frozen source and operator rows inside one scoped window. Setting
+	// eshu.supply_chain_impact_supports_writer='supports_v1' matches the
+	// supports backfill seed pattern so migration 338's FOR EACH ROW old-writer
+	// dirty trigger does not upsert the same scope_id row 100,500 times during
+	// fixture setup; runSupportsBackfillWithChunk then sweeps and verifies the
+	// full corpus from scratch, and the winners rebuild and every read run armed.
 	postgresproof.SeedFindingFacts(t, db, func() {
-		if _, err := db.ExecContext(ctx, `
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin seed findings tx: %v", err)
+		}
+		committed := false
+		defer func() {
+			if !committed {
+				_ = tx.Rollback()
+			}
+		}()
+		if _, err := tx.ExecContext(ctx, `SELECT set_config('eshu.supply_chain_impact_supports_writer', 'supports_v1', true)`); err != nil {
+			t.Fatalf("set supports writer seed setting: %v", err)
+		}
+		if _, err := tx.ExecContext(ctx, `
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
@@ -418,10 +391,7 @@ FROM generate_series(1, $1::integer) AS n`,
 		); err != nil {
 			t.Fatalf("seed source findings: %v", err)
 		}
-	})
-	// The same scoped window for the frozen operator overlay rows.
-	postgresproof.SeedFindingFacts(t, db, func() {
-		if _, err := db.ExecContext(ctx, `
+		if _, err := tx.ExecContext(ctx, `
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
@@ -464,6 +434,10 @@ FROM generate_series(1, $1::integer) AS n`,
 		); err != nil {
 			t.Fatalf("seed operator findings: %v", err)
 		}
+		if err := tx.Commit(); err != nil {
+			t.Fatalf("commit seed findings tx: %v", err)
+		}
+		committed = true
 	})
 	if _, err := db.ExecContext(ctx, `
 ANALYZE fact_records;
@@ -471,31 +445,4 @@ ANALYZE ingestion_scopes;
 ANALYZE scope_generations;`); err != nil {
 		t.Fatalf("analyze suppression path facts: %v", err)
 	}
-}
-
-func measureSuppressionPath(t *testing.T, run func() error) []float64 {
-	t.Helper()
-	// Two runs: wall time is reported, never gated (#7553).
-	values := make([]float64, 2)
-	for i := range values {
-		started := time.Now()
-		if err := run(); err != nil {
-			t.Fatalf("measure suppression path run %d: %v", i, err)
-		}
-		values[i] = float64(time.Since(started).Microseconds()) / 1_000
-	}
-	return values
-}
-
-func suppressionPathMedian(values []float64) float64 {
-	sorted := append([]float64(nil), values...)
-	sort.Float64s(sorted)
-	return (sorted[len(sorted)/2-1] + sorted[len(sorted)/2]) / 2
-}
-
-func suppressionPathP95(values []float64) float64 {
-	sorted := append([]float64(nil), values...)
-	sort.Float64s(sorted)
-	index := (len(sorted)*95+99)/100 - 1
-	return sorted[index]
 }
