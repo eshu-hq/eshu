@@ -89,7 +89,7 @@ export function StatusPage({
 
   if (overview === null) {
     return (
-      <div className="page status-page">
+      <div className="page status-page" data-page-loading="">
         <div className="conn-state compact">
           <div className="conn-spinner" aria-hidden />
           <p>Loading status…</p>

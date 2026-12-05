@@ -96,8 +96,10 @@ describe("ProfilePage", () => {
   });
 
   it("renders identity provider from profile", async () => {
-    render(<ProfilePage client={happyClient()} />);
+    const { container } = render(<ProfilePage client={happyClient()} />);
     await waitFor(() => expect(screen.getByText("oidc-config-xyz")).toBeInTheDocument());
+    // The page gates wait for the loading marker to leave with the data.
+    expect(container.querySelector("[data-page-loading]")).toBeNull();
   });
 
   it("renders 'Local' when external_provider_config_id is absent", async () => {

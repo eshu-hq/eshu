@@ -1,7 +1,8 @@
 // PageLoading is the placeholder a route shows while its code chunk or first
 // data load is pending. The data-page-loading attribute is the marker the
-// per-page e2e gate waits on (apps/console/e2e/pageReady.ts), so every
-// route-level placeholder must render through this component.
+// per-page e2e gate waits on (apps/console/e2e/pageReady.ts), so a placeholder
+// that is a route's whole content must carry it: render it through this
+// component, or set the attribute where the page has its own markup.
 export function PageLoading({
   title,
   message,

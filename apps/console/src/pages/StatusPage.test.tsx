@@ -132,9 +132,11 @@ describe("StatusPage", () => {
 
   it("renders the hero indexing percentage and the per-collector live-state table", async () => {
     const client = statusClient();
-    render(<StatusPage client={client} />);
+    const { container } = render(<StatusPage client={client} />);
     // Hero indexing percent is present.
     expect(await screen.findByText(/% indexed/i)).toBeInTheDocument();
+    // The page gates wait for the loading marker to leave with the data.
+    expect(container.querySelector("[data-page-loading]")).toBeNull();
     // The three collectors appear by display name in their table rows. The
     // collector glyph also renders short kind text (e.g. "Git"), so assert on
     // the row's <strong> display-name element specifically.
