@@ -160,6 +160,35 @@ ok=0
 check "GREEN unresolved, prefix, fixture and enclosed are not closing keywords" "${ok}"
 [[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
 
+# A main commit that merging main brings into the branch is not a PR commit:
+# it is already on main, so its "Fixes #7999" neither fails the arm nor needs
+# declaring.
+new_case closing-merged-main "${work}/origin-main-fixes.git"
+set_head "${HEAD_MERGED_MAIN}"
+run "${HEAD_MERGED_MAIN}"
+ok=0
+[[ "${RC}" -eq 0 ]] || ok=1
+rg -q '^PASS closing ' <<<"${OUT}" || ok=1
+check "GREEN a closing keyword in a main commit the branch merged is not the PR's" "${ok}"
+[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
+# The arm itself, called with the fork point as its merge base (a criss-cross
+# history can make git pick such a base): main's tip still bounds the range.
+closing_direct="$(
+	cd "${work}/seed" || exit 1
+	GIT=git
+	pass() { printf 'PASS %s\n' "$1"; }
+	fail() { printf 'FAIL %s %s\n' "$1" "$2"; }
+	note() { :; }
+	# shellcheck source=scripts/lib/pre-enqueue-check-body.sh
+	. "${repo_root}/scripts/lib/pre-enqueue-check-body.sh"
+	run_closing_arm "Tighten the gate" $'Fixes #7332.\n' "$(git merge-base main feature)" \
+		"${HEAD_MERGED_MAIN}" "$(git rev-parse main-fixes)"
+)"
+ok=0
+rg -q '^PASS closing$' <<<"${closing_direct}" || ok=1
+check "GREEN the closing arm ranges from main's tip, not an older merge base" "${ok}"
+[[ "${ok}" -eq 0 ]] || printf '    | %s\n' "${closing_direct}"
+
 # Without a merge base merge-main already fails closed; the closing arm adds a
 # note instead of a second FAIL for the same cause.
 new_case closing-no-merge-base "${work}/origin-unrelated.git"

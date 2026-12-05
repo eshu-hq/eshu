@@ -108,11 +108,16 @@ run_shape_arm() {
 	fi
 }
 
-# run_closing_arm <title> <body> <merge-base> <head>: the closing arm. The
-# commit range is <merge-base>..<head>; an empty merge base or an unreadable
-# log fails the arm, because an unread commit could close an issue.
+# run_closing_arm <title> <body> <merge-base> <head> [<base-tip>]: the closing
+# arm. The commit range is <base-tip>..<head> (falling back to
+# <merge-base>..<head>), so commits already on the base branch, such as those
+# a merge of main brings in, are not read: they cannot be reworded and GitHub
+# does not treat them as PR commits. Commits from other branches merged into
+# the PR stay in range. An empty merge base is noted (merge-main already
+# fails); an unreadable log fails the arm, because an unread commit could
+# close an issue.
 run_closing_arm() {
-	local title="$1" body="$2" mbase="$3" tip="$4"
+	local title="$1" body="$2" mbase="$3" tip="$4" from="${5:-$3}"
 	local first declared="" decl_text undeclared=() msgs record msg sha subject n=0 rc=0
 	first="$(rg -m1 '[^[:space:]]' <<<"${body}")" || first=""
 	declared="$(closing_refs <<<"${first}")" || rc=$?
@@ -141,8 +146,8 @@ run_closing_arm() {
 		note closing "no merge base: the branch commit messages were not read (merge-main fails for the same cause)"
 		return
 	fi
-	if ! msgs="$("${GIT}" log --format='%H%x1f%B%x1e' "${mbase}..${tip}" 2>/dev/null)"; then
-		fail closing "git log ${mbase}..${tip} failed; the branch commit messages were not read"
+	if ! msgs="$("${GIT}" log --format='%H%x1f%B%x1e' "${from}..${tip}" 2>/dev/null)"; then
+		fail closing "git log ${from}..${tip} failed; the branch commit messages were not read"
 		return
 	fi
 	while IFS= read -r -d $'\x1e' record; do

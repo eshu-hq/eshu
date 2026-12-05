@@ -57,6 +57,14 @@ if [ -z "$base" ]; then
     base=""
   fi
 fi
+# One decision for the whole run: a base that does not resolve (a typo in
+# ESHU_ROUTE_COVERAGE_BASE, a shallow clone) means "no base", so every route is
+# checked. route_lines must never diff against it and read the failure as an
+# empty diff (#12129 review).
+if [ -n "$base" ] && ! git -C "$repo_root" rev-parse --verify "$base^{commit}" >/dev/null 2>&1; then
+  printf 'verify-route-coverage: base %s does not resolve, checking all routes\n' "$base"
+  base=""
+fi
 
 failures=0
 total=0
@@ -132,7 +140,7 @@ print_failure() {
 # under testdata/ would be scanned as a route and reported UNCOVERED — loud
 # rather than false-green, but wrong either way.
 get_changed_files() {
-  if [ -n "$base" ] && git -C "$repo_root" rev-parse --verify "$base" >/dev/null 2>&1; then
+  if [ -n "$base" ]; then
     (git -C "$repo_root" diff --name-only --diff-filter=AMR -z "$base" HEAD -- \
        "$query_dir" "$api_dir" 2>/dev/null
      git -C "$repo_root" diff --name-only --diff-filter=AMR -z HEAD -- \
@@ -151,6 +159,21 @@ get_changed_files() {
     # must not be treated as real routes.
     rg --files --glob '*.go' --glob '!*_test.go' --glob '!**/testdata/**' \
       "$query_dir" "$api_dir" 2>/dev/null
+  fi
+}
+
+# route_lines FILE REL: the HandleFunc lines to check in FILE. With a base ref
+# these are only the lines the diff adds, so a route that pre-dates the base is
+# not flagged when its file is edited for another reason (#12129 review).
+# --no-renames with the destination path alone makes a moved or new file
+# all-added, so a relocated route is still checked (#6060). Without a base ref
+# every route in the file is checked.
+route_lines() {
+  if [ -n "$base" ]; then
+    git -C "$repo_root" diff -U0 --no-renames --no-color "$base" -- "$2" 2>/dev/null |
+      awk '/^\+\+\+ /{next} /^\+/{print substr($0, 2)}' | rg 'HandleFunc\(' || true
+  else
+    rg --no-filename -n 'HandleFunc\(' "$1" || true
   fi
 }
 
@@ -208,7 +231,7 @@ while IFS= read -r gofile; do
     if [ "$found" -eq 0 ]; then
       print_failure "$file_rel" "$method" "$route"
     fi
-  done < <(rg --no-filename -n 'HandleFunc\(' "$gofile")
+  done < <(route_lines "$gofile" "$file_rel")
 done < <(get_changed_files)
 
 printf '%d routes checked, %d uncovered\n' "$total" "$failures"

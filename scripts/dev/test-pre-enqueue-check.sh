@@ -109,6 +109,17 @@ printf 'z1\n' >"${seed}/z.txt"
 g "${seed}" add z.txt && g "${seed}" commit -qm unrelated
 g "${seed}" push -q -f "${work}/origin-unrelated.git" unrelated:main
 g "${seed}" checkout -q -f main
+# origin-main-fixes.git: main gained a commit whose body says "Fixes #7999",
+# and HEAD_MERGED_MAIN is the PR head after merging that main into itself.
+new_origin "${work}/origin-main-fixes.git"
+g "${seed}" checkout -q -B main-fixes main
+printf 'm1\n' >"${seed}/m.txt"
+g "${seed}" add m.txt && g "${seed}" commit -qm $'Ship m\n\nFixes #7999'
+g "${seed}" checkout -q -B feature-merged "${HEAD_SHA}"
+g "${seed}" merge -q --no-edit main-fixes
+HEAD_MERGED_MAIN="$(git -C "${seed}" rev-parse HEAD)"
+g "${seed}" push -q "${work}/origin-main-fixes.git" main-fixes:main feature-merged:feature-merged
+g "${seed}" checkout -q -f main
 
 # --- fake gh and case fixtures ----------------------------------------------
 export FAKE_PR=100 PRE_ENQUEUE_REPO=eshu-hq/eshu
