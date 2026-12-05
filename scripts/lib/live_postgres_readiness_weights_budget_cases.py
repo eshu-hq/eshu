@@ -189,12 +189,8 @@ class ActiveBudgetContractTest(unittest.TestCase):
         # whole-plan count is a pool every merged PR draws down and only a
         # refit refills, so it is a non-blocking signal here, not a gate.
         drift = wt.drift_report(self.plan, self.weights)
-        base = delta.resolve_base(REPO, os.environ)
-        errors = wt.delta_errors(drift, delta.load_base_drift(REPO, base.commit))
+        base, errors = delta.check_change_drift(REPO, drift, os.environ, sys.stderr)
         self.assertEqual(errors, [], f"measured against {base.how} {base.commit}")
-        signal = wt.pool_signal(drift)
-        if signal:
-            wt.emit_pool_signal(signal, os.environ, sys.stderr)
 
     def tail(self, prefix: str) -> list[str]:
         """Plant ``TAIL_COUNT`` runs in the last package, which v2 keeps contiguous."""

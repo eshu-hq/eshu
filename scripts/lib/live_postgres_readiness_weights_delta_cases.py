@@ -279,6 +279,119 @@ class LoadBaseDriftTest(unittest.TestCase):
             delta.load_base_drift(self.repo, base)
 
 
+class ChangeDriftNoticeTest(unittest.TestCase):
+    """Explicitly report base == HEAD runs while keeping diff and pool signals."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Path(self.tmp.name)
+        git(self.repo, "init", "-q", "-b", "main")
+
+    def commit_unweighted(self, count: int, prefix: str = "TestPool",
+                          package: str = "./internal/pool",
+                          extra: tuple[str, ...] = ()) -> tuple[str, wt.Drift]:
+        """Plant ``count`` unweighted tests plus ``extra`` and commit them."""
+        tests = [f"{prefix}{index}Live" for index in range(count)]
+        tests.extend(line.split("|", 1)[1] for line in extra)
+        plant_inventory(self.repo, {package: tests}, weighted=[])
+        rev = commit(self.repo, f"rev-{len(tests)}")
+        flat = tuple(f"{package}|{name}" for name in tests)
+        return rev, drift(flat)
+
+    def test_base_equal_to_head_emits_notice_and_pool_signal_in_actions_and_locally(self) -> None:
+        head, head_drift = self.commit_unweighted(LIMIT + 5)
+        git(self.repo, "update-ref", "refs/remotes/origin/main", head)
+
+        actions_stream = io.StringIO()
+        actions_stream.write("..........")
+        base, errors = delta.check_change_drift(
+            self.repo, head_drift,
+            {"GITHUB_EVENT_NAME": "schedule", "GITHUB_ACTIONS": "true"},
+            actions_stream)
+        self.assertEqual(base.commit, head)
+        self.assertEqual(errors, [])
+        lines = actions_stream.getvalue().splitlines()
+        notices = [line for line in lines if line.startswith("::notice title=")]
+        warnings = [line for line in lines if line.startswith("::warning title=")]
+        self.assertEqual(len(notices), 1, lines)
+        self.assertIn("no change measured (base == HEAD)", notices[0])
+        self.assertIn(head, notices[0])
+        self.assertEqual(len(warnings), 1, lines)
+        self.assertIn(f"{LIMIT + 5} planned tests have no weight", warnings[0])
+
+        local_stream = io.StringIO()
+        local_stream.write("..........")
+        base, errors = delta.check_change_drift(self.repo, head_drift, {}, local_stream)
+        self.assertEqual(base.commit, head)
+        self.assertEqual(errors, [])
+        local_lines = local_stream.getvalue().splitlines()
+        notes = [line for line in local_lines if line.startswith("note: ")]
+        self.assertEqual(len(notes), 2, local_lines)
+        self.assertIn("no change measured (base == HEAD)", notes[0])
+        self.assertIn(head, notes[0])
+        self.assertIn(f"{LIMIT + 5} planned tests have no weight", notes[1])
+        self.assertFalse(any("::notice" in line or "::warning" in line for line in local_lines))
+
+    def test_base_equal_to_head_emits_notice_when_pool_is_within_limit(self) -> None:
+        head, head_drift = self.commit_unweighted(2)
+        git(self.repo, "update-ref", "refs/remotes/origin/main", head)
+        stream = io.StringIO()
+        stream.write("..........")
+        base, errors = delta.check_change_drift(
+            self.repo, head_drift, {"GITHUB_EVENT_NAME": "schedule"}, stream)
+        self.assertEqual(base.commit, head)
+        self.assertEqual(errors, [])
+        notes = [line for line in stream.getvalue().splitlines() if line.startswith("note: ")]
+        self.assertEqual(len(notes), 1, stream.getvalue())
+        self.assertIn("no change measured (base == HEAD)", notes[0])
+
+    def test_non_equal_base_measures_diff_without_notice_and_emits_pool_signal(self) -> None:
+        base_rev, _ = self.commit_unweighted(LIMIT + 2)
+        git(self.repo, "update-ref", "refs/remotes/origin/main", base_rev)
+        head_rev, head_drift = self.commit_unweighted(
+            LIMIT + 2, extra=names(2, "TestAdded", "./internal/pool"))
+        self.assertNotEqual(base_rev, head_rev)
+
+        stream = io.StringIO()
+        stream.write("..........")
+        base, errors = delta.check_change_drift(
+            self.repo, head_drift, {"GITHUB_ACTIONS": "true"}, stream)
+        self.assertEqual(base.commit, base_rev)
+        self.assertEqual(errors, [])
+        output = stream.getvalue()
+        self.assertNotIn("no change measured", output)
+        self.assertNotIn("::notice", output)
+        warnings = [line for line in output.splitlines() if line.startswith("::warning title=")]
+        self.assertEqual(len(warnings), 1, output)
+        self.assertIn(f"{LIMIT + 4} planned tests have no weight", warnings[0])
+
+    def test_non_equal_base_fails_when_change_exceeds_limit_without_notices(self) -> None:
+        base_rev, _ = self.commit_unweighted(2)
+        git(self.repo, "update-ref", "refs/remotes/origin/main", base_rev)
+        _, head_drift = self.commit_unweighted(
+            2, extra=names(LIMIT + 1, "TestOverflow", "./internal/pool"))
+
+        stream = io.StringIO()
+        base, errors = delta.check_change_drift(
+            self.repo, head_drift, {"GITHUB_ACTIONS": "true"}, stream)
+        self.assertEqual(base.commit, base_rev)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertRegex(errors[0], rf"{LIMIT + 1} tests this change adds have no weight")
+        self.assertEqual(stream.getvalue(), "")
+
+    def test_base_equal_to_head_still_rejects_uncommitted_overflow(self) -> None:
+        head, head_drift = self.commit_unweighted(2)
+        git(self.repo, "update-ref", "refs/remotes/origin/main", head)
+        dirty_drift = drift(head_drift.defaulted_tests
+                            + names(LIMIT + 1, "TestDirty", "./internal/pool"))
+        stream = io.StringIO()
+        base, errors = delta.check_change_drift(self.repo, dirty_drift, {}, stream)
+        self.assertEqual(base.commit, head)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertEqual(stream.getvalue(), "")
+
+
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/live-postgres-readiness.yml"
 
 

@@ -18,7 +18,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-from typing import Mapping
+from typing import Mapping, TextIO
 
 import live_postgres_readiness_weights as wt
 
@@ -28,6 +28,7 @@ ARCHIVE_PATHS = ("scripts/lib", "specs/live-postgres-readiness-weights.v1.json",
                  "specs/live-postgres-readiness-weights.v2.json")
 WEIGHTS_V1 = "specs/live-postgres-readiness-weights.v1.json"
 LIST_TIMEOUT_SECONDS = 120
+NO_CHANGE_NOTICE = "no change measured (base == HEAD)"
 
 
 class BaseUnavailable(Exception):
@@ -185,3 +186,39 @@ def load_base_drift(repo: Path, commit: str) -> wt.Drift:
             return wt.drift_report(_plan(root, commit), weights)
         except ValueError as error:
             raise BaseUnavailable(f"weights or plan at {commit} are unusable: {error}")
+
+
+def emit_no_change_notice(base: Base, environ: Mapping[str, str], stream: TextIO) -> None:
+    """Write an operator notice when the resolved base equals HEAD.
+
+    unittest prints its progress dots to the same stream with no trailing
+    newline, and the Actions runner reads a workflow command only at the start
+    of a line. The leading newline matches ``wt.emit_pool_signal`` so the
+    notice is never swallowed by those dots.
+    """
+    marker = ("::notice title=readiness weights delta::"
+              if environ.get("GITHUB_ACTIONS") == "true" else "note: ")
+    print(f"\n{marker}{NO_CHANGE_NOTICE}: {base.how} {base.commit}", file=stream)
+
+
+def check_change_drift(repo: Path, drift: wt.Drift, environ: Mapping[str, str],
+                       stream: TextIO) -> tuple[Base, list[str]]:
+    """Measure ``drift`` against its resolved base commit and emit operator signals.
+
+    When the resolved base is ``HEAD`` itself (for example on a scheduled run
+    on ``main``), no delta is measured; this still checks ``drift`` against
+    ``base`` so uncommitted local edits cannot slip through, emits an explicit
+    ``no change measured (base == HEAD)`` notice when the delta passes, and
+    still runs ``wt.pool_signal`` / ``wt.emit_pool_signal`` against ``HEAD``.
+    """
+    base = resolve_base(repo, environ)
+    errors = wt.delta_errors(drift, load_base_drift(repo, base.commit))
+    if errors:
+        return base, errors
+    head = _commit(repo, "HEAD")
+    if head is not None and base.commit == head:
+        emit_no_change_notice(base, environ, stream)
+    signal = wt.pool_signal(drift)
+    if signal:
+        wt.emit_pool_signal(signal, environ, stream)
+    return base, errors
