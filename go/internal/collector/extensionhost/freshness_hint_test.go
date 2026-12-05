@@ -48,7 +48,7 @@ func assertSnapshotFingerprintFormat(t *testing.T, hint string) {
 
 // TestSnapshotFreshnessHintMatchesUnchangedAcrossConsecutiveRuns proves that
 // two consecutive runs of the same component emitting identical facts with the
-// generic "snapshot" placeholder (case-insensitive) produce the exact same
+// generic "snapshot" sentinel (case-insensitive) produce the exact same
 // deterministic "snapshot:v1:<sha256>" fingerprint despite volatile generation
 // IDs, timestamps, and fencing tokens, so backfill's unchanged-generation guard
 // still skips true duplicates.
