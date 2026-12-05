@@ -175,9 +175,14 @@ check "GREEN a closing keyword in a main commit the branch merged is not the PR'
 # history can make git pick such a base): main's tip still bounds the range.
 closing_direct="$(
 	cd "${work}/seed" || exit 1
+	# GIT and the three reporters are read and called by the sourced body lib.
+	# shellcheck disable=SC2034
 	GIT=git
+	# shellcheck disable=SC2329
 	pass() { printf 'PASS %s\n' "$1"; }
+	# shellcheck disable=SC2329
 	fail() { printf 'FAIL %s %s\n' "$1" "$2"; }
+	# shellcheck disable=SC2329
 	note() { :; }
 	# shellcheck source=scripts/lib/pre-enqueue-check-body.sh
 	. "${repo_root}/scripts/lib/pre-enqueue-check-body.sh"
@@ -188,6 +193,24 @@ ok=0
 rg -q '^PASS closing$' <<<"${closing_direct}" || ok=1
 check "GREEN the closing arm ranges from main's tip, not an older merge base" "${ok}"
 [[ "${ok}" -eq 0 ]] || printf '    | %s\n' "${closing_direct}"
+# The same history through the real entry point: a git whose merge-base answers
+# with the fork point, as a criss-cross history can. Only the call site passing
+# the fetched main tip keeps the merged "Fixes #7999" out of the range.
+fork_point="$(git -C "${work}/seed" merge-base main feature)"
+mkdir -p "${work}/oldbase"
+# shellcheck disable=SC2016 # the wrapper's own variables expand when it runs
+printf '%s\n' '#!/usr/bin/env bash' \
+	'if [ "$1" = merge-base ] && [ "$#" -eq 3 ]; then printf "%s\n" "${OLDBASE_FORK}"; exit 0; fi' \
+	'exec git "$@"' >"${work}/oldbase/git"
+chmod +x "${work}/oldbase/git"
+new_case closing-old-merge-base "${work}/origin-main-fixes.git"
+set_head "${HEAD_MERGED_MAIN}"
+OLDBASE_FORK="${fork_point}" GIT="${work}/oldbase/git" run "${HEAD_MERGED_MAIN}"
+ok=0
+rg -q '^PASS closing ' <<<"${OUT}" || ok=1
+rg -q '^FAIL closing ' <<<"${OUT}" && ok=1
+check "GREEN pre-enqueue-check passes main's tip to the closing arm when git picks an older merge base" "${ok}"
+[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
 
 # Without a merge base merge-main already fails closed; the closing arm adds a
 # note instead of a second FAIL for the same cause.

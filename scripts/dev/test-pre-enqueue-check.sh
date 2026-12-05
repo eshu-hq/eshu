@@ -117,6 +117,7 @@ printf 'm1\n' >"${seed}/m.txt"
 g "${seed}" add m.txt && g "${seed}" commit -qm $'Ship m\n\nFixes #7999'
 g "${seed}" checkout -q -B feature-merged "${HEAD_SHA}"
 g "${seed}" merge -q --no-edit main-fixes
+# shellcheck disable=SC2034 # read by scripts/lib/test-pre-enqueue-check-body-cases.sh
 HEAD_MERGED_MAIN="$(git -C "${seed}" rev-parse HEAD)"
 g "${seed}" push -q "${work}/origin-main-fixes.git" main-fixes:main feature-merged:feature-merged
 g "${seed}" checkout -q -f main
