@@ -5,12 +5,15 @@
 
 import type { Route } from "playwright";
 import { envelope } from "./mockApi.ts";
+import { handleWorkspaceStoryRoute } from "./mockApiWorkspace.ts";
 
 export async function handlePageRouteExt(
   route: Route,
   path: string,
   method: string,
 ): Promise<boolean> {
+  if (await handleWorkspaceStoryRoute(route, path, method)) return true;
+
   // ── Page-level: incident context ──
   if (method === "GET" && path.includes("/incidents/")) {
     await route.fulfill({

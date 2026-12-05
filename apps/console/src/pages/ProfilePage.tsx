@@ -13,6 +13,7 @@ import type { EshuApiClient } from "../api/client";
 import { loadProfile, loadSessions, loadTokens } from "../api/userProfile";
 import type { ProfileData, BrowserSessionItem, APITokenItem } from "../api/userProfile";
 import { Panel, Badge } from "../components/atoms";
+import { PageLoading } from "../components/PageLoading";
 import "./liveInventory.css";
 
 // ---------------------------------------------------------------------------
@@ -328,12 +329,7 @@ export function ProfilePage({ client }: { readonly client?: EshuApiClient }): Re
   }
 
   if (loading) {
-    return (
-      <section className="page-shell">
-        <h1>Profile</h1>
-        <p>Loading profile…</p>
-      </section>
-    );
+    return <PageLoading title="Profile" message="Loading profile…" />;
   }
 
   return (

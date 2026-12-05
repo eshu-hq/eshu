@@ -5,6 +5,7 @@ import { ServiceSpotlightPanel } from "./ServiceSpotlightPanel";
 import { EshuApiClient } from "../api/client";
 import type { WorkspaceStory } from "../api/mockData";
 import { loadWorkspaceStory } from "../api/repository";
+import { PageLoading } from "../components/PageLoading";
 import { loadConsoleEnvironment } from "../config/environment";
 import { EvidenceGrid } from "../grid/EvidenceGrid";
 import { DeploymentGraphView } from "../visualization/DeploymentGraphView";
@@ -44,12 +45,7 @@ export function WorkspacePage(): React.JSX.Element {
   }, [entityId, entityKind]);
 
   if (loadState === "loading") {
-    return (
-      <section className="page-shell">
-        <h1>Loading workspace</h1>
-        <p>Loading live data.</p>
-      </section>
-    );
+    return <PageLoading title="Loading workspace" message="Loading live data." />;
   }
 
   if (story === null) {

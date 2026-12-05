@@ -95,8 +95,8 @@ const postgresDSN =
   });
 const authSecretEncKey =
   (process.env.ESHU_AUTH_SECRET_ENC_KEY ?? "").trim() || e2eDefaultAuthSecretEncKey;
-// A distinct port from both the live corpus gate (5180) and the mock-mode
-// per-page harness (5190) so all three can run concurrently on one machine.
+// A distinct port from the live corpus gate (5180); the mock-mode per-page
+// harness takes a free port, so all three can run concurrently on one machine.
 // Fixed (not dynamically discovered): apps/console/e2e/fixtures/
 // oidc-static-config.json hardcodes this exact port in its redirect_url, so
 // changing it here requires updating that file too (see its provider's

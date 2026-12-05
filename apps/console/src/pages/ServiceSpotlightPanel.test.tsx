@@ -39,7 +39,7 @@ describe("ServiceSpotlightPanel", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "API endpoints" })).not.toBeInTheDocument();
 
-    const relationshipMap = screen.getByRole("img", { name: "catalog-api relationship map" });
+    const relationshipMap = screen.getByRole("group", { name: "catalog-api relationship map" });
     expect(within(relationshipMap).getByText("catalog-api")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Deployment flow" })).toHaveAttribute(
       "aria-pressed",
@@ -60,7 +60,9 @@ describe("ServiceSpotlightPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Config dependencies" }));
 
-    const configRelationshipMap = screen.getByRole("img", { name: "catalog-api relationship map" });
+    const configRelationshipMap = screen.getByRole("group", {
+      name: "catalog-api relationship map",
+    });
     expect(
       within(configRelationshipMap).getByText("terraform-stack-marketplace"),
     ).toBeInTheDocument();
@@ -87,7 +89,7 @@ describe("ServiceSpotlightPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Traffic and config" }));
 
     expect(screen.getByRole("heading", { name: "Traffic path" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "catalog-api traffic path" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "catalog-api traffic path" })).toBeInTheDocument();
     expect(screen.getAllByText("catalog-api.prod.example.internal").length).toBeGreaterThan(0);
     expect(screen.getAllByText("CloudFront distribution").length).toBeGreaterThan(1);
     expect(screen.getAllByText("origin-alb-primary").length).toBeGreaterThan(1);

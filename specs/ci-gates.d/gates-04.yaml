@@ -222,6 +222,12 @@ gates:
       - "specs/capability-matrix.v1.yaml"
       - "specs/capability-matrix/**"
       - "specs/surface-inventory.v1.yaml"
+      # The console router and page files the surface inventory reads
+      # (go/cmd/capability-inventory/surfaces.go), so a router change runs
+      # this verify in the pre-push floor, not first in CI.
+      - "apps/console/src/App.tsx"
+      - "apps/console/src/appRoutes.tsx"
+      - "apps/console/src/pages/**"
       - "scripts/lib/capability-stub-satellite.sh"
       - "go/cmd/capability-inventory/stub_satellite.go"
       - "scripts/ci/go-mod-download-retry.sh"

@@ -1,16 +1,8 @@
 import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import {
-  labelLines,
-  labelYOffset,
-  layoutGraph,
-  type LayoutLink
-} from "./deploymentGraphLayout";
-import type {
-  DeploymentGraph,
-  DeploymentGraphNode
-} from "../api/mockData";
+import { labelLines, labelYOffset, layoutGraph, type LayoutLink } from "./deploymentGraphLayout";
+import type { DeploymentGraph, DeploymentGraphNode } from "../api/mockData";
 
 interface DeploymentGraphViewProps {
   readonly ariaLabel?: string;
@@ -43,29 +35,29 @@ const defaultViewport: ViewportTransform = { scale: 1, x: 0, y: 0 };
 
 type SelectedGraphItem =
   | {
-    readonly kind: "node";
-    readonly node: DeploymentGraphNode;
-  }
+      readonly kind: "node";
+      readonly node: DeploymentGraphNode;
+    }
   | {
-    readonly kind: "link";
-    readonly link: LayoutLink;
-  };
+      readonly kind: "link";
+      readonly link: LayoutLink;
+    };
 
 export function DeploymentGraphView({
   ariaLabel = "Deployment evidence graph",
   detailTitle = "Evidence nodes",
-  graph
+  graph,
 }: DeploymentGraphViewProps): React.JSX.Element {
   const [selectedItem, setSelectedItem] = useState<SelectedGraphItem | undefined>(
-    graph.nodes[0] === undefined ? undefined : { kind: "node", node: graph.nodes[0] }
+    graph.nodes[0] === undefined ? undefined : { kind: "node", node: graph.nodes[0] },
   );
   const [expanded, setExpanded] = useState(false);
   const [panState, setPanState] = useState<PanState | undefined>();
   const [viewport, setViewport] = useState<ViewportTransform>(defaultViewport);
   const layout = useMemo(() => layoutGraph(graph), [graph]);
-  const selected = selectedItem ?? (
-    graph.nodes[0] === undefined ? undefined : { kind: "node" as const, node: graph.nodes[0] }
-  );
+  const selected =
+    selectedItem ??
+    (graph.nodes[0] === undefined ? undefined : { kind: "node" as const, node: graph.nodes[0] });
   const resetView = (): void => {
     setPanState(undefined);
     setViewport(defaultViewport);
@@ -96,17 +88,28 @@ export function DeploymentGraphView({
           >
             <ZoomIn aria-hidden="true" size={16} />
           </button>
-          <button aria-label="Reset evidence graph view" onClick={resetView} title="Reset view" type="button">
+          <button
+            aria-label="Reset evidence graph view"
+            onClick={resetView}
+            title="Reset view"
+            type="button"
+          >
             <RotateCcw aria-hidden="true" size={16} />
           </button>
           <button
-            aria-label={expanded ? "Collapse evidence graph widget" : "Expand evidence graph widget"}
+            aria-label={
+              expanded ? "Collapse evidence graph widget" : "Expand evidence graph widget"
+            }
             aria-pressed={expanded}
             onClick={() => setExpanded((current) => !current)}
             title={expanded ? "Collapse graph widget" : "Expand graph widget"}
             type="button"
           >
-            {expanded ? <Minimize2 aria-hidden="true" size={16} /> : <Maximize2 aria-hidden="true" size={16} />}
+            {expanded ? (
+              <Minimize2 aria-hidden="true" size={16} />
+            ) : (
+              <Maximize2 aria-hidden="true" size={16} />
+            )}
           </button>
         </div>
       </div>
@@ -122,7 +125,7 @@ export function DeploymentGraphView({
             setViewport((current) => ({
               ...current,
               x: panState.origin.x + point.x - panState.start.x,
-              y: panState.origin.y + point.y - panState.start.y
+              y: panState.origin.y + point.y - panState.start.y,
             }));
           }}
           onPointerUp={(event) => {
@@ -133,9 +136,11 @@ export function DeploymentGraphView({
           }}
           onWheel={(event) => {
             event.preventDefault();
-            setViewport((current) => zoomViewport(current, event.deltaY < 0 ? zoomStep : -zoomStep));
+            setViewport((current) =>
+              zoomViewport(current, event.deltaY < 0 ? zoomStep : -zoomStep),
+            );
           }}
-          role="img"
+          role="group"
           viewBox={`0 0 ${layout.width} ${layout.height}`}
         >
           <defs>
@@ -159,7 +164,7 @@ export function DeploymentGraphView({
               setPanState({
                 origin: { x: viewport.x, y: viewport.y },
                 pointerId: event.pointerId,
-                start: point
+                start: point,
               });
               event.currentTarget.ownerSVGElement?.setPointerCapture(event.pointerId);
             }}
@@ -172,7 +177,9 @@ export function DeploymentGraphView({
               <g
                 aria-label={`Inspect ${link.label} relationship`}
                 className={`deployment-edge deployment-edge-${relationshipClass(link.label)}${
-                  selected?.kind === "link" && selected.link.key === link.key ? " deployment-edge-selected" : ""
+                  selected?.kind === "link" && selected.link.key === link.key
+                    ? " deployment-edge-selected"
+                    : ""
                 }`}
                 key={link.key}
                 onClick={(event) => {
@@ -192,7 +199,11 @@ export function DeploymentGraphView({
               >
                 <title>{`${link.label}: ${link.source} -> ${link.target}`}</title>
                 <path className="deployment-link deployment-link-hitbox" d={link.path} />
-                <path className="deployment-link" d={link.path} markerEnd="url(#deployment-arrow)" />
+                <path
+                  className="deployment-link"
+                  d={link.path}
+                  markerEnd="url(#deployment-arrow)"
+                />
                 {shouldShowEdgeLabel(link.label) ? (
                   <>
                     <rect
@@ -213,7 +224,9 @@ export function DeploymentGraphView({
             {layout.nodes.map((node) => (
               <g
                 className={`deployment-node deployment-node-${node.kind}${
-                  selected?.kind === "node" && selected.node.id === node.id ? " deployment-node-selected" : ""
+                  selected?.kind === "node" && selected.node.id === node.id
+                    ? " deployment-node-selected"
+                    : ""
                 }`}
                 key={node.id}
                 onClick={() => setSelectedItem({ kind: "node", node })}
@@ -288,7 +301,7 @@ export function DeploymentGraphView({
 }
 
 function GraphSelectionDossier({
-  selected
+  selected,
 }: {
   readonly selected: SelectedGraphItem;
 }): React.JSX.Element {
@@ -330,7 +343,7 @@ function GraphSelectionDossier({
 function zoomViewport(viewport: ViewportTransform, delta: number): ViewportTransform {
   return {
     ...viewport,
-    scale: Math.min(maxZoom, Math.max(minZoom, Number((viewport.scale + delta).toFixed(2))))
+    scale: Math.min(maxZoom, Math.max(minZoom, Number((viewport.scale + delta).toFixed(2)))),
   };
 }
 
@@ -347,7 +360,12 @@ function edgeLabelWidth(label: string): number {
 }
 
 function relationshipClass(label: string): string {
-  return label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "generic";
+  return (
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "") || "generic"
+  );
 }
 
 function svgPoint(event: React.PointerEvent<SVGElement>): Point {
