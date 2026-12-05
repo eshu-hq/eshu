@@ -31,7 +31,7 @@ import (
 //     and spilled HashAggregate to disk, whereas this denylist kept Arm 2 at
 //     1,530 estimated / 38 actual rows (cost=16,177.98, no JIT, 5.07 ms exec),
 //     while keeping legacy/synthetic unprefixed repository scopes ('repository',
-//     'repo', ”, or NULL in nullable test fixtures) intact and explicitly
+//     'repo', empty string, or NULL in nullable test fixtures) intact and explicitly
 //     excluding unprefixed repository_ref scopes.
 //   - Accept the cost for the remaining hypothetical shape of tens of thousands
 //     of unprefixed scope_kind = 'repository' scopes: production git collectors

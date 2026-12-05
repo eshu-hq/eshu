@@ -164,7 +164,8 @@ func TestRepositoryFreshnessResolveNoJITAndEquivalenceLive(t *testing.T) {
 		// - non-prefixed repository scope with tombstoned repository fact
 		// - non-prefixed repository scope with NULL/missing repo_id/graph_id/name
 		// - vulnerability_intelligence, account, state_snapshot scopes (non-repo)
-		// - non-prefixed repository_ref scope (excluded by new denylist; tested separately)
+		// - unprefixed repository_ref scope (excluded by new denylist, whereas
+		//   previousQuery matched it; asserted explicitly below)
 		exec("diff scopes", `
 INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
 VALUES
@@ -177,6 +178,7 @@ VALUES
   ('synthetic:diff-empty-kind', '', 'synthetic', 'diff-empty-kind', 'synthetic', 'p0', $1, $1, 'active', 'dg-empty-v1'),
   ('custom-git:diff-tombstone', 'repository', 'git', 'diff-tombstone', 'git', 'p0', $1, $1, 'active', 'dg-tomb-v1'),
   ('custom-git:diff-missing-id', 'repository', 'git', 'diff-missing-id', 'git', 'p0', $1, $1, 'active', 'dg-missing-v1'),
+  ('custom-git:diff-unprefixed-ref@main', 'repository_ref', 'git', 'diff-unprefixed-ref@main', 'git', 'p0', $1, $1, 'active', 'dg-unprefixed-ref-v1'),
   ('vulnerability_intelligence:diff-cve-1', 'vulnerability_intelligence', 'vulnerability_intelligence', 'diff-cve-1', 'vulnerability_intelligence', 'p0', $1, $1, 'active', 'dg-vuln-v1'),
   ('aws:account:diff-acct-1', 'account', 'aws', 'diff-acct-1', 'aws', 'p0', $1, $1, 'active', 'dg-acct-v1'),
   ('state_snapshot:diff-state-1', 'state_snapshot', 'terraform_state', 'diff-state-1', 'terraform_state', 'p0', $1, $1, 'active', 'dg-state-v1')`, now)
@@ -196,6 +198,7 @@ VALUES
   ('dg-empty-v1', 'synthetic:diff-empty-kind', 'snapshot', $1, $1, 'active'),
   ('dg-tomb-v1', 'custom-git:diff-tombstone', 'snapshot', $1, $1, 'active'),
   ('dg-missing-v1', 'custom-git:diff-missing-id', 'snapshot', $1, $1, 'active'),
+  ('dg-unprefixed-ref-v1', 'custom-git:diff-unprefixed-ref@main', 'snapshot', $1, $1, 'active'),
   ('dg-vuln-v1', 'vulnerability_intelligence:diff-cve-1', 'snapshot', $1, $1, 'active'),
   ('dg-acct-v1', 'aws:account:diff-acct-1', 'snapshot', $1, $1, 'active'),
   ('dg-state-v1', 'state_snapshot:diff-state-1', 'snapshot', $1, $1, 'active')`, now)
@@ -215,6 +218,7 @@ VALUES
   ('df-empty', 'synthetic:diff-empty-kind', 'dg-empty-v1', 'repository', 'r7', 'synthetic', 'r7', $1, $1, FALSE, '{"repo_id":"diff-empty-kind"}'::jsonb),
   ('df-tomb', 'custom-git:diff-tombstone', 'dg-tomb-v1', 'repository', 'r8', 'git', 'r8', $1, $1, TRUE, '{"repo_id":"diff-tombstone"}'::jsonb),
   ('df-missing', 'custom-git:diff-missing-id', 'dg-missing-v1', 'repository', 'r9', 'git', 'r9', $1, $1, FALSE, '{"repo_id":null}'::jsonb),
+  ('df-unprefixed-ref', 'custom-git:diff-unprefixed-ref@main', 'dg-unprefixed-ref-v1', 'repository', 'r10', 'git', 'r10', $1, $1, FALSE, '{"repo_id":"diff-unprefixed-ref"}'::jsonb),
   ('df-vuln', 'vulnerability_intelligence:diff-cve-1', 'dg-vuln-v1', 'vulnerability.cve', 'v1', 'vulnerability_intelligence', 'v1', $1, $1, FALSE, '{"cve_id":"CVE-2026-0001"}'::jsonb),
   ('df-acct', 'aws:account:diff-acct-1', 'dg-acct-v1', 'aws_resource', 'a1', 'aws', 'a1', $1, $1, FALSE, '{"arn":"arn:aws:iam::123:root"}'::jsonb),
   ('df-state', 'state_snapshot:diff-state-1', 'dg-state-v1', 'terraform_state_resource', 's1', 'terraform_state', 's1', $1, $1, FALSE, '{"address":"aws_s3_bucket.x"}'::jsonb)`, now)
@@ -247,6 +251,23 @@ VALUES
 				t.Fatalf("resolveScope(%q) = (%q, %q, %v), want (%q, %q, %v)",
 					tc.repoID, gotScope, gotGen, resolved, tc.wantScop, tc.wantGen, tc.wantRow)
 			}
+		}
+
+		// Intentional narrowing: unprefixed scope_kind = 'repository_ref' is now
+		// excluded by Arm 2's denylist, whereas previousQuery matched it.
+		gotScope, gotGen, resolved, err := store.resolveScope(ctx, "diff-unprefixed-ref")
+		if err != nil {
+			t.Fatalf("resolveScope(diff-unprefixed-ref): %v", err)
+		}
+		if resolved || gotScope != "" || gotGen != "" {
+			t.Fatalf("resolveScope(diff-unprefixed-ref) = (%q, %q, %v), want (\"\", \"\", false)", gotScope, gotGen, resolved)
+		}
+		var prevScope, prevGen string
+		if err := db.QueryRowContext(ctx, previousQuery, "diff-unprefixed-ref").Scan(&prevScope, &prevGen); err != nil {
+			t.Fatalf("previousQuery(diff-unprefixed-ref) expected match, got err: %v", err)
+		}
+		if prevScope != "custom-git:diff-unprefixed-ref@main" || prevGen != "dg-unprefixed-ref-v1" {
+			t.Fatalf("previousQuery(diff-unprefixed-ref) = (%q, %q), want (custom-git:diff-unprefixed-ref@main, dg-unprefixed-ref-v1)", prevScope, prevGen)
 		}
 
 		// Clean diff fixtures before seeding the exact 18,796-scope mixed store.
