@@ -5,7 +5,7 @@ leaf handler over client-supplied investigation packets.
 
 ## Ownership
 
-Owns `Route`, `MaxBodyBytes`, `Request`, `Mount`, and `Handle` for rendering an
+Owns `Route`, `MaxBodyBytes`, `Request`, `Mount`, and `ServeHTTP` for rendering an
 already-fetched `packet.InvestigationEvidencePacket` to JSON, Markdown, or
 HTML. `internal/cli/support` delegates its render endpoint here so `core-api`,
 `eshu-local-api`, and `go/coreserve` share one implementation without pulling

@@ -99,7 +99,7 @@ type RenderRequest = packetrender.Request
 // packet/render so core-api, eshu-local-api, and coreserve run one exact
 // implementation.
 func (h *Handlers) renderPacket(w http.ResponseWriter, r *http.Request) {
-	packetrender.Handle(w, r)
+	packetrender.ServeHTTP(w, r)
 }
 
 // ComposeRequest carries the captured dossier, its truth envelope, and the

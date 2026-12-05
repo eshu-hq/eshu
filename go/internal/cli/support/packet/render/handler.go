@@ -34,14 +34,14 @@ func Mount(mux *http.ServeMux) error {
 	if mux == nil {
 		return errors.New("render: Mount requires a non-nil mux")
 	}
-	mux.HandleFunc(Route, Handle)
+	mux.HandleFunc(Route, ServeHTTP)
 	return nil
 }
 
-// Handle renders a client-supplied investigation evidence packet. Unlike query
+// ServeHTTP renders a client-supplied investigation evidence packet. Unlike query
 // routes it returns raw bytes with the format content type rather than an
 // envelope: the caller asked for a rendering, not a query answer.
-func Handle(w http.ResponseWriter, r *http.Request) {
+func ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var req Request
 	if !decodeBody(w, r, &req, MaxBodyBytes) {
 		return

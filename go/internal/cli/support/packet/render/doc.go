@@ -11,7 +11,7 @@
 // this package so core-api and eshu-api run one implementation.
 //
 // Mount registers only Route on the caller's mux and returns an error when mux
-// is nil. Handle enforces MaxBodyBytes (413 on oversize), strict single-object
+// is nil. ServeHTTP enforces MaxBodyBytes (413 on oversize), strict single-object
 // JSON decoding with unknown fields rejected (400), a non-empty
 // packet.packet_id (400), and packet format parsing (400 on unknown formats;
 // empty defaults to JSON). On success it writes the raw rendered bytes with the
