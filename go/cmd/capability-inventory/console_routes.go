@@ -15,9 +15,8 @@ var (
 	// consoleCommentPattern matches the comment forms that can hide or unbalance
 	// a route: whole-line "//" and "/*" comments and JSX "{/* */}" comments. A
 	// "/*" elsewhere is left alone, because a splat path such as "/files/*"
-	// contains one. The first group keeps the JSX opening brace so the brace
-	// count stays balanced.
-	consoleCommentPattern = regexp.MustCompile(`(?m)^[ \t]*//[^\n]*|^[ \t]*/\*(?s:.*?)\*/|(\{)\s*/\*(?s:.*?)\*/`)
+	// contains one.
+	consoleCommentPattern = regexp.MustCompile(`(?m)^[ \t]*//[^\n]*|^[ \t]*/\*(?s:.*?)\*/|\{\s*/\*(?s:.*?)\*/`)
 )
 
 // consoleRouteOpeningTags returns the text of every <Route> opening tag in a
@@ -26,7 +25,7 @@ var (
 // routes get their own entry. A tag it cannot delimit is an error, so a route
 // never drops out of the inventory silently.
 func consoleRouteOpeningTags(source string) ([]string, error) {
-	source = consoleCommentPattern.ReplaceAllString(source, "$1")
+	source = consoleCommentPattern.ReplaceAllStringFunc(source, blankConsoleComment)
 	var tags []string
 	for _, start := range consoleRouteStartPattern.FindAllStringIndex(source, -1) {
 		end, err := openingTagEnd(source, start[0]+len("<Route"))
@@ -37,6 +36,17 @@ func consoleRouteOpeningTags(source string) ([]string, error) {
 		tags = append(tags, source[start[0]:end])
 	}
 	return tags, nil
+}
+
+// blankConsoleComment removes a comment but keeps its newlines, so reported
+// line numbers match the file, and keeps a JSX comment's opening brace, so the
+// brace count stays balanced.
+func blankConsoleComment(comment string) string {
+	blank := strings.Repeat("\n", strings.Count(comment, "\n"))
+	if strings.HasPrefix(comment, "{") {
+		return "{" + blank
+	}
+	return blank
 }
 
 // openingTagEnd returns the index just past the ">" that closes the JSX tag

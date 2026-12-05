@@ -126,6 +126,13 @@ func TestEnumerateConsolePagesReadsTheWholeRouteOpeningTag(t *testing.T) {
 			want: "AlphaPage",
 		},
 		{
+			name: "component whose name only starts with Route",
+			routes: `<RouteBoundary fallback={<LoadingPage />}>
+				<Routes><Route path="/a" element={<AlphaPage />} /></Routes>
+			</RouteBoundary>`,
+			want: "AlphaPage",
+		},
+		{
 			name:   "redirect route names no page",
 			routes: `<Route path="*" element={<Navigate to="/" replace />} /><LoadingPage />`,
 			want:   "",
@@ -171,5 +178,15 @@ func TestEnumerateConsolePagesRejectsUnreadableRouteTag(t *testing.T) {
 				t.Fatalf("error %q does not name the router file", err)
 			}
 		})
+	}
+}
+
+// TestConsoleRouteOpeningTagsReportsTheSourceLine keeps the reported line
+// pointing at the real file when multi-line comments precede the broken tag.
+func TestConsoleRouteOpeningTagsReportsTheSourceLine(t *testing.T) {
+	t.Parallel()
+	_, err := consoleRouteOpeningTags("/*\n one\n two\n*/\n{/*\n three\n*/}\n<Route path=\"/a\"\n")
+	if err == nil || !strings.Contains(err.Error(), "line 8:") {
+		t.Fatalf("error = %v, want one naming line 8", err)
 	}
 }
