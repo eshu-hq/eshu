@@ -87,6 +87,7 @@ workflows:
   - go/internal/storage/postgres/eshu_search_index_partition_contention_live_test.go
   - go/internal/storage/postgres/eshu_search_index_partition_live_test.go
   - go/internal/storage/postgres/failure_text_bound_live_test.go
+  - go/internal/storage/postgres/freshness/links/*.go
   - go/internal/storage/postgres/freshness/links/fence_breach_live_test.go
   - go/internal/storage/postgres/freshness/links/fence_live_test.go
   - go/internal/storage/postgres/freshness/links/journal_live_test.go
