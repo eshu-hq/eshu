@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 )
 
 // This file holds the over-limit chunk query runners (#7981, #10020). They
@@ -57,9 +59,58 @@ func queryChunkPage(
 	return page, nil
 }
 
+// lockChunkPredrainTarget re-checks target's eligibility, locks its
+// scope_generations and ingestion_scopes rows FOR NO KEY UPDATE SKIP LOCKED,
+// and immediately locks its fact_work_items rows FOR NO KEY UPDATE NOWAIT to
+// recheck protected work and the write-start marker (#12049). A non-empty
+// stop reason rolls back the batch without deleting any rows.
+func (s GenerationRetentionStore) lockChunkPredrainTarget(
+	ctx context.Context,
+	tx db.Transaction,
+	now time.Time,
+	policy GenerationRetentionPolicy,
+	target generationRetentionCandidate,
+) (chunkPredrainStopReason, error) {
+	rows, err := tx.QueryContext(ctx, generationRetentionChunkPredrainLockQuery,
+		policy.targetedLockArgs(now, []string{}, []string{target.scopeID}, []string{target.generationID})...)
+	if err != nil {
+		return "", fmt.Errorf("generation retention: lock chunk predrain batch: %w", err)
+	}
+	members, err := scanRetentionCandidates(rows)
+	if err != nil {
+		return "", fmt.Errorf("generation retention: lock chunk predrain batch: %w", err)
+	}
+	eligible := false
+	for _, member := range members {
+		switch {
+		case member.uncovered || member.deltaProtected:
+			return chunkPredrainStopIneligible, nil
+		case member.generationID == target.generationID:
+			eligible = true
+		}
+	}
+	if !eligible {
+		return chunkPredrainStopRowBusy, nil
+	}
+	if s.beforeChunkPredrainWorkRecheck != nil {
+		s.beforeChunkPredrainWorkRecheck()
+	}
+	rejected, err := recheckChunkPredrainWork(ctx, tx, target)
+	if err != nil {
+		if coordination.IsLockNotAvailable(err) {
+			return chunkPredrainStopRowBusy, nil
+		}
+		return "", err
+	}
+	if rejected {
+		return chunkPredrainStopIneligible, nil
+	}
+	return "", nil
+}
+
 // recheckChunkPredrainWork locks target's fact_work_items rows FOR NO KEY
-// UPDATE in work_item_id COLLATE "C" order and reports whether target now has
-// protected work or an uncovered write-start marker (#12049).
+// UPDATE NOWAIT in work_item_id COLLATE "C" order and reports whether target
+// now has protected work or an uncovered write-start marker (#12049).
 func recheckChunkPredrainWork(ctx context.Context, tx db.Transaction, target generationRetentionCandidate) (bool, error) {
 	rows, err := tx.QueryContext(ctx, generationRetentionChunkPredrainWorkLockQuery,
 		[]string{target.generationID}, []string{target.scopeID})
@@ -73,6 +124,73 @@ func recheckChunkPredrainWork(ctx context.Context, tx db.Transaction, target gen
 		return false, fmt.Errorf("generation retention: recheck chunk predrain work: %w", rowErr)
 	}
 	return rejected, nil
+}
+
+// fenceFailedGenerationForPredrain durably fences a never-activated failed
+// generation (and its already-locked dead_letter/failed work items) to
+// superseded with superseded_at NULL inside the predrain batch transaction
+// before committing any irreversible fact or supports deletion (#12049).
+func fenceFailedGenerationForPredrain(
+	ctx context.Context,
+	tx db.Transaction,
+	target generationRetentionCandidate,
+	now time.Time,
+) error {
+	if normalizeRetentionClass(target.retentionClass) != GenerationRetentionClassFailed {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, statements.FenceFailedGenerationForPredrain,
+		target.scopeID, target.generationID, now); err != nil {
+		return fmt.Errorf("generation retention: fence failed generation before predrain delete: %w", err)
+	}
+	return nil
+}
+
+// generationRetentionChunk reports one bounded over-limit chunk prune: the
+// fact, supports, and content rows removed, by RowsPruned table name.
+type generationRetentionChunk struct {
+	factsDeleted     int64
+	supportsDeleted  int64
+	filesPruned      int64
+	referencesPruned int64
+	entitiesPruned   int64
+	mirrorPruned     int64
+	// secretLinesPruned counts the secret lines the file delete's FK cascade
+	// removed; the recount sees post-drain zeros, so the pass reports them
+	// here for an exact per-pass total.
+	secretLinesPruned int64
+	factKeysPruned    map[string]int64 // #7420 key sidecar rows, by table
+}
+
+// rows reports every fact, supports, and content row one drained chunk removed,
+// so one budget number bounds the pass's pre-delete work.
+func (c generationRetentionChunk) rows() int64 {
+	total := c.factsDeleted + c.supportsDeleted + c.filesPruned + c.referencesPruned + c.entitiesPruned + c.mirrorPruned + c.secretLinesPruned
+	for _, rows := range c.factKeysPruned {
+		total += rows
+	}
+	return total
+}
+
+// merged folds one batch's drained rows into the generation's aggregate.
+func (c generationRetentionChunk) merged(other generationRetentionChunk) generationRetentionChunk {
+	out := c
+	out.factsDeleted += other.factsDeleted
+	out.supportsDeleted += other.supportsDeleted
+	out.filesPruned += other.filesPruned
+	out.referencesPruned += other.referencesPruned
+	out.entitiesPruned += other.entitiesPruned
+	out.mirrorPruned += other.mirrorPruned
+	out.secretLinesPruned += other.secretLinesPruned
+	if other.factKeysPruned != nil {
+		if out.factKeysPruned == nil {
+			out.factKeysPruned = make(map[string]int64, len(other.factKeysPruned))
+		}
+		for table, rows := range other.factKeysPruned {
+			out.factKeysPruned[table] += rows
+		}
+	}
+	return out
 }
 
 // queryChunkPruneCounts runs one chunk content prune and scans its one

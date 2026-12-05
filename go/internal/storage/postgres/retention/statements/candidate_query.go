@@ -10,7 +10,9 @@ package statements
 // failed class only), uncovered_writer, delta_base, active_generation_id, and
 // scope_kind <> 'synthetic' exclusions:
 //
-//   - failed: status = 'failed' AND activated_at IS NULL AND ingested_at < $7
+//   - failed: (status = 'failed' OR (status = 'superseded' AND superseded_at IS NULL))
+//     AND activated_at IS NULL AND ingested_at < $7 (includes failed generations
+//     durably fenced to superseded before their first chunk predrain delete)
 //   - deactivated: active_generation_id IS NULL, superseded_at < $6 (or < $4),
 //     keeping 0 superseded generations
 //   - vuln_intel: active scope with scope_kind = 'vulnerability_intelligence',
@@ -34,9 +36,12 @@ WITH ranked_superseded_generations AS (
         generation.generation_id,
         generation.status,
         CASE
-            WHEN generation.status = 'failed' THEN generation.ingested_at
-            ELSE generation.superseded_at
+            WHEN generation.status = 'superseded' AND generation.superseded_at IS NOT NULL THEN generation.superseded_at
+            ELSE generation.ingested_at
         END AS superseded_at,
+        (generation.activated_at IS NULL
+         AND (generation.status = 'failed'
+              OR (generation.status = 'superseded' AND generation.superseded_at IS NULL))) AS is_failed_class,
         generation.observed_at,
         generation.ingested_at,
         generation.projection_write_started_at,
@@ -45,13 +50,15 @@ WITH ranked_superseded_generations AS (
         generation.is_delta,
         COALESCE(generation.freshness_hint, '') AS freshness_hint,
         CASE
-            WHEN generation.status = 'superseded' THEN
-                ROW_NUMBER() OVER (PARTITION BY generation.scope_id, (generation.status = 'superseded') ORDER BY generation.superseded_at DESC, generation.generation_id DESC)
+            WHEN generation.status = 'superseded' AND generation.superseded_at IS NOT NULL THEN
+                ROW_NUMBER() OVER (PARTITION BY generation.scope_id, (generation.status = 'superseded' AND generation.superseded_at IS NOT NULL) ORDER BY generation.superseded_at DESC, generation.generation_id DESC)
             ELSE NULL
         END AS superseded_rank
     FROM scope_generations AS generation
     WHERE (generation.status = 'superseded' AND generation.superseded_at IS NOT NULL)
-       OR (generation.status = 'failed' AND generation.activated_at IS NULL)
+       OR (generation.activated_at IS NULL
+           AND (generation.status = 'failed'
+                OR (generation.status = 'superseded' AND generation.superseded_at IS NULL)))
 ),
 last_activated_full_write AS MATERIALIZED (
     SELECT DISTINCT ON (generation.scope_id)
@@ -89,7 +96,7 @@ eligible AS MATERIALIZED (
     SELECT ranked.scope_id, ranked.generation_id, scope.scope_kind, ranked.superseded_at, ranked.observed_at,
         ranked.source_commit_sha, ranked.is_delta, ranked.freshness_hint,
         CASE
-            WHEN ranked.status = 'failed' THEN 'failed'
+            WHEN ranked.is_failed_class THEN 'failed'
             WHEN scope.active_generation_id IS NULL THEN 'deactivated'
             WHEN scope.scope_kind = 'vulnerability_intelligence' THEN 'vuln_intel'
             ELSE 'general'
@@ -111,8 +118,8 @@ eligible AS MATERIALIZED (
     -- #10566: the synthetic slot scope is never a prune candidate, so a hand-superseded genesis fails safe.
     WHERE ranked.generation_id IS DISTINCT FROM scope.active_generation_id AND scope.scope_kind <> 'synthetic'
       AND (
-          (ranked.status = 'failed' AND ranked.activated_at IS NULL AND ranked.ingested_at < $7)
-          OR (ranked.status = 'superseded' AND (
+          (ranked.is_failed_class AND ranked.ingested_at < $7)
+          OR (NOT ranked.is_failed_class AND ranked.status = 'superseded' AND (
               (scope.active_generation_id IS NULL AND (ranked.superseded_at < $6 OR ranked.superseded_at < $4))
               OR (scope.active_generation_id IS NOT NULL AND (
                   (ranked.superseded_at < $1 AND (
@@ -207,8 +214,9 @@ locked_prunable AS (
          AND generation.superseded_at = candidate.superseded_at
          AND (candidate.retention_class <> 'deactivated' OR scope.active_generation_id IS NULL))
         OR (candidate.retention_class = 'failed'
-            AND generation.status = 'failed'
             AND generation.activated_at IS NULL
+            AND (generation.status = 'failed'
+                 OR (generation.status = 'superseded' AND generation.superseded_at IS NULL))
             AND generation.ingested_at = candidate.superseded_at)
     )
       AND candidate.generation_id IS DISTINCT FROM scope.active_generation_id

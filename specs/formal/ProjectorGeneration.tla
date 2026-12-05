@@ -29,6 +29,12 @@
 (*             the active pointer, no claimed/running/retrying work, plus *)
 (*             no pending work for the failed class when                  *)
 (*             RetentionSparesPendingWork is TRUE (#12049).               *)
+(*  RetentionPredrainFence  FenceFailedGenerationForPredrain (#12049):    *)
+(*             before committing irreversible fact/supports deletions in  *)
+(*             predrainChunkBatch, durably transitions an eligible        *)
+(*             never-activated failed generation and its dead_letter row  *)
+(*             to superseded so concurrent replay/refinalize cannot       *)
+(*             revive a truncated generation.                             *)
 (*                                                                         *)
 (* lease_owner is one literal per process kind ("projector", "ingester"), *)
 (* so every worker shares it. The fence is the row (work_item_id) plus     *)
@@ -418,6 +424,16 @@ RetentionProtects(g) ==
     status[g] \in {"claimed", "retrying"}
     \/ (RetentionSparesPendingWork /\ gStatus[g] = "failed" /\ status[g] = "pending")
 
+RetentionPredrainFence(g) ==
+    /\ gStatus[g] = "failed" /\ ~activated[g]
+    /\ pointer # g
+    /\ ~RetentionProtects(g)
+    /\ gStatus' = [gStatus EXCEPT ![g] = "superseded"]
+    /\ status' = [status EXCEPT ![g] = IF @ = "dead_letter" THEN "superseded" ELSE @]
+    /\ UNCHANGED <<activated, reconcile, pointer, attempt, expired, fence,
+                   phase, target, wTok, wFence, wSweep, wEpoch, rowEpoch, epoch,
+                   owed, stale, orphan, budget>>
+
 Retention(g) ==
     /\ \/ gStatus[g] = "superseded"
        \/ gStatus[g] = "failed" /\ ~activated[g]
@@ -435,7 +451,7 @@ Next ==
         \/ Retry(w) \/ Fail(w) \/ Crash(w)
     \/ \E g \in Gens :
         \/ AbandonedExpire(g) \/ Stall(g) \/ Reproject(g)
-        \/ RecoveryReplay(g) \/ Retention(g)
+        \/ RecoveryReplay(g) \/ RetentionPredrainFence(g) \/ Retention(g)
     \/ Ingest
 
 Fairness ==

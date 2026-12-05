@@ -68,7 +68,9 @@ const eligibleGenerationCTE = `eligible AS MATERIALIZED (
       AND generation.scope_id = $1
       AND (
           (generation.status = 'superseded' AND generation.superseded_at IS NOT NULL)
-          OR (generation.status = 'failed' AND generation.activated_at IS NULL)
+          OR (generation.activated_at IS NULL
+              AND (generation.status = 'failed'
+                   OR (generation.status = 'superseded' AND generation.superseded_at IS NULL)))
       )
       AND scope.active_generation_id IS DISTINCT FROM $2
       AND NOT EXISTS (
@@ -100,6 +102,10 @@ const eligibleGenerationCTE = `eligible AS MATERIALIZED (
 const deleteTermsBatchQuery = `-- retention: search index terms pre-delete batch
 WITH ` + eligibleGenerationCTE + `,
 ` + termsBatchBody
+
+// DeleteTermsBatchQuery exposes the shipped terms pre-delete batch SQL text
+// for read-only EXPLAIN plan proofs without hand-copying the query (#12049).
+const DeleteTermsBatchQuery = deleteTermsBatchQuery
 
 // termsBatchBody is the terms batch after its eligibility CTE: the keyset
 // page, the ctid DELETE, and the result row. The pre-delete and the orphan
@@ -144,6 +150,10 @@ SELECT EXISTS (SELECT 1 FROM eligible),
 const deleteDocumentsBatchQuery = `-- retention: search index documents pre-delete batch
 WITH ` + eligibleGenerationCTE + `,
 ` + documentsBatchBody
+
+// DeleteDocumentsBatchQuery exposes the shipped documents pre-delete batch SQL
+// text for read-only EXPLAIN plan proofs without hand-copying the query (#12049).
+const DeleteDocumentsBatchQuery = deleteDocumentsBatchQuery
 
 // documentsBatchBody is the documents batch after its eligibility CTE,
 // shared by the pre-delete and the orphan sweep like termsBatchBody.

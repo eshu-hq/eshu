@@ -115,7 +115,7 @@ func TestGenerationRetentionNarrowsTheLockSetForAnOverLimitBatch(t *testing.T) {
 		"work_mem", "candidates", "prescreen",
 		"work_mem", "key_index_check", "savepoint", "candidates",
 		"rollback_to_savepoint", "prescreen", "count", "ledger_count",
-		"targeted_lock", "lock_work_recheck", "count", "ledger_count",
+		"targeted_lock", "savepoint", "lock_work_recheck", "release", "count", "ledger_count",
 	}
 	if got := deletedGenerations(normal); !slices.Equal(got, []string{"a", "b"}) || normalResult.LockedScopeRows != 2 ||
 		!slices.Equal(normalLabels[:len(wantNormalHead)], wantNormalHead) {
@@ -145,7 +145,7 @@ func TestGenerationRetentionNarrowsTheLockSetForAnOverLimitBatch(t *testing.T) {
 			t.Fatalf("over-limit batch ran %q between its pre-screen and its re-lock: %v", label, overLabels)
 		}
 	}
-	wantOverHead := append(slices.Clone(overLabels[:targetedAt]), "targeted_lock", "lock_work_recheck", "count", "ledger_count")
+	wantOverHead := append(slices.Clone(overLabels[:targetedAt]), "targeted_lock", "savepoint", "lock_work_recheck", "release", "count", "ledger_count")
 	if got := deletedGenerations(over); !slices.Equal(got, []string{"a"}) || overResult.RowsOverLimit != 35 || overResult.LockedScopeRows != 1 {
 		t.Fatalf("over-limit batch: deleted %v over by %d with %d locked scope rows, want [a] over by 35 with 1",
 			got, overResult.RowsOverLimit, overResult.LockedScopeRows)

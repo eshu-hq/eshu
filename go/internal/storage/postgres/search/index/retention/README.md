@@ -62,6 +62,8 @@ sequenceDiagram
   `SupersededSweepCandidateLimit` (1,000), `StatsTable`
 - `Generation`, `Report`, `Outcome` and its closed constants
 - `TryLockGenerations(ctx, db.Queryer, ids)` for the prune transaction
+- `DeleteTermsBatchQuery` and `DeleteDocumentsBatchQuery` (shipped pre-delete
+  batch SQL text for live EXPLAIN proofs, #12049)
 - `BatchRows` (20,000) and `LockClass` (7427)
 - Orphans: `TakeCensus(ctx, db.Queryer) (Census, error)`,
   `SweepOrphan(ctx, db.Beginner, Generation, *Budget)`,

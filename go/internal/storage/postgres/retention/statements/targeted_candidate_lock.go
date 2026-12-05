@@ -67,15 +67,17 @@ delta_base AS (
 provisional AS (
     SELECT generation.scope_id, generation.generation_id, scope.scope_kind,
         CASE
-            WHEN generation.status = 'failed' THEN generation.ingested_at
-            ELSE generation.superseded_at
+            WHEN generation.status = 'superseded' AND generation.superseded_at IS NOT NULL THEN generation.superseded_at
+            ELSE generation.ingested_at
         END AS superseded_at,
         generation.observed_at,
         COALESCE(generation.source_commit_sha, '') AS source_commit_sha,
         generation.is_delta,
         COALESCE(generation.freshness_hint, '') AS freshness_hint,
         CASE
-            WHEN generation.status = 'failed' THEN 'failed'
+            WHEN generation.activated_at IS NULL
+                 AND (generation.status = 'failed'
+                      OR (generation.status = 'superseded' AND generation.superseded_at IS NULL)) THEN 'failed'
             WHEN scope.active_generation_id IS NULL THEN 'deactivated'
             WHEN scope.scope_kind = 'vulnerability_intelligence' THEN 'vuln_intel'
             ELSE 'general'
@@ -114,7 +116,8 @@ locked_members AS (
       AND generation.generation_id IS DISTINCT FROM scope.active_generation_id
       AND scope.scope_kind <> 'synthetic'
       AND (
-          (generation.status = 'failed'
+          ((generation.status = 'failed'
+            OR (generation.status = 'superseded' AND generation.superseded_at IS NULL))
            AND generation.activated_at IS NULL
            AND generation.ingested_at < $9)
           OR (generation.status = 'superseded'
@@ -182,11 +185,15 @@ WHERE provisional.delta_protected
 const LockAndRecheckCandidateWorkMarker = "-- retention: lock and recheck candidate work"
 
 // LockAndRecheckCandidateWork locks every fact_work_items row of the already
-// relocked candidate generations in work_item_id COLLATE "C" order (#8261) and
-// rechecks, in a fresh post-lock snapshot over the locked work rows, whether
-// any candidate now carries protected work (claimed, running, retrying for any
-// class, or pending for the failed class) or an uncovered write-start marker
-// (#12049).
+// relocked candidate generations in work_item_id COLLATE "C" order (#8261)
+// with FOR UPDATE NOWAIT and rechecks, in a fresh post-lock snapshot over the
+// locked work rows, whether any candidate now carries protected work (claimed,
+// running, retrying for any class, or pending for the unfenced failed class)
+// or an uncovered write-start marker (#12049). NOWAIT prevents a lock-order
+// inversion deadlock (SQLSTATE 40P01) against opposite-order writers
+// (RefuseDeltaBaseline, refinalizeScopeProjectionsQuery, Heartbeat supersede)
+// that lock fact_work_items before scope_generations; callers catch SQLSTATE
+// 55P03 via a SAVEPOINT and safely drop any contended candidate.
 //
 // Parameters:
 //
@@ -198,7 +205,7 @@ WITH locked_work AS MATERIALIZED (
     FROM fact_work_items AS work
     WHERE work.generation_id = ANY($1::text[])
     ORDER BY work.work_item_id COLLATE "C"
-    FOR UPDATE
+    FOR UPDATE NOWAIT
 ),
 work_flags AS (
     SELECT
@@ -236,4 +243,44 @@ rechecked AS (
 SELECT rechecked.generation_id, rechecked.has_protected_work, rechecked.uncovered
 FROM rechecked
 WHERE rechecked.has_protected_work OR rechecked.uncovered
+`
+
+// FenceFailedGenerationForPredrainMarker tags FenceFailedGenerationForPredrain
+// so pg_stat_statements and test doubles identify the atomic predrain fence.
+const FenceFailedGenerationForPredrainMarker = "-- retention: fence failed generation before predrain delete"
+
+// FenceFailedGenerationForPredrain durably fences an eligible never-activated
+// failed generation out of every replay and refinalize path inside the same
+// predrain batch transaction that commits its first irreversible fact_records
+// or supports deletion (#12049). It sets scope_generations.status = 'superseded'
+// while keeping superseded_at NULL (so the row stays in the failed retention
+// class across subsequent chunks and final prune without entering the
+// superseded rank window), and marks the generation's already-locked terminal
+// (dead_letter, failed) fact_work_items rows superseded so a concurrent
+// ReplayFailedWorkItems whose snapshot predated this commit drops the row
+// under PostgreSQL Read Committed EvalPlanQual.
+//
+// Parameters:
+//
+//   - $1 scope id
+//   - $2 generation id
+//   - $3 fence timestamp (updated_at on fenced work rows)
+const FenceFailedGenerationForPredrain = FenceFailedGenerationForPredrainMarker + `
+WITH fenced_generation AS (
+    UPDATE scope_generations
+    SET status = 'superseded'
+    WHERE scope_id = $1
+      AND generation_id = $2
+      AND status = 'failed'
+      AND activated_at IS NULL
+      AND superseded_at IS NULL
+    RETURNING generation_id
+)
+UPDATE fact_work_items
+SET status = 'superseded',
+    lease_owner = NULL,
+    claim_until = NULL,
+    updated_at = $3
+WHERE generation_id IN (SELECT generation_id FROM fenced_generation)
+  AND status IN ('dead_letter', 'failed')
 `

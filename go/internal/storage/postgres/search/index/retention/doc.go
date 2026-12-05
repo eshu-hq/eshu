@@ -35,8 +35,12 @@
 // generations drained; the retention store admits only those to its prune
 // and calls TryLockGenerations inside its prune transaction before its
 // re-lock. Rows deleted by committed batches stay deleted whatever happens
-// next; that is safe because superseded is terminal and every reader joins
-// the scope's active generation.
+// next; that is safe because superseded is terminal, a never-activated failed
+// generation is only drained when it has no live or pending work (and if later
+// replayed, reducer projection rebuilds its search index from retained facts;
+// chunk predrain durably fences failed generations to superseded before
+// deleting any facts, #12049), and every reader joins the scope's active
+// generation.
 //
 // TakeCensus and SweepOrphans find and delete orphan rows (#7427 PR2): search
 // index rows whose (scope_id, generation_id) pair scope_generations no longer
