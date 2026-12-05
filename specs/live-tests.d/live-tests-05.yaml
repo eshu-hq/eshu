@@ -281,6 +281,11 @@ tests:
     class: verified_scheduled
     reason: "linuxdynasty: generation lock timeout, chain-walk holders + planted REDs (arb-7127-3e-wait W1/W2/W7/W8); postgres-scheduled daily/manual PostgreSQL 18.6 runner; freshness-links group; -race -count=1"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/freshness/links/lockclass_scan_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "linuxdynasty: advisory lock-class module scan and planted helper-param collision guards (#7127, #7427, #12124); postgres-scheduled daily/manual PostgreSQL 18.6 runner; freshness-links group; -race -count=1"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/freshness/links/plan_live_test.go
     tag: ~
     class: verified_scheduled
@@ -315,6 +320,11 @@ tests:
     tag: ~
     class: verified_scheduled
     reason: "linuxdynasty: re-key timing under absent statistics (arb-7127-g8 P2); postgres-scheduled daily/manual PostgreSQL 18.6 runner; freshness-links group; -race -count=1"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/freshness/links/relationship_retention_lockclass_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "linuxdynasty: relationship retention advisory lock-class module scan (#10823, #12124); postgres-scheduled daily/manual PostgreSQL 18.6 runner; freshness-links group; -race -count=1"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/freshness/links/retention_bound_live_test.go
     tag: ~

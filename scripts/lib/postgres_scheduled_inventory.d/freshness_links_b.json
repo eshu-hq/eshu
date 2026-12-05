@@ -6,6 +6,16 @@
       "TestLinkFailsWhenAFenceBreachSkipsADelete"
     ]
   },
+  "go/internal/storage/postgres/freshness/links/lockclass_scan_live_test.go": {
+    "group": "freshness_links_b",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
+    "tests": [
+      "TestSearchIndexRetentionLockClassDiffersFromTreeKeys",
+      "TestSlotLockClassDiffersFromTreeKeys",
+      "TestSlotLockClassScanSeesAPlantedCollision",
+      "TestSlotLockClassScanSeesAPlantedHelperParamCollision"
+    ]
+  },
   "go/internal/storage/postgres/freshness/links/plan_live_test.go": {
     "group": "freshness_links_b",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
@@ -53,6 +63,13 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
     "tests": [
       "TestRekeyLinkIsBoundedUnderAbsentStatistics"
+    ]
+  },
+  "go/internal/storage/postgres/freshness/links/relationship_retention_lockclass_live_test.go": {
+    "group": "freshness_links_b",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
+    "tests": [
+      "TestRelationshipRetentionLockClassDiffersFromTreeKeys"
     ]
   },
   "go/internal/storage/postgres/freshness/links/retention_race_live_test.go": {
