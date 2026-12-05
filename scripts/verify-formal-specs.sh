@@ -1,0 +1,188 @@
+#!/usr/bin/env bash
+# verify-formal-specs.sh - model-check the queue and lease TLA+ specs under
+# specs/formal/ with TLC (#12040), and check that each spec keeps its Mermaid
+# stateDiagram-v2 in specs/formal/README.md.
+#
+# Every top-level specs/formal/<Module>.cfg or <Module>.<variant>.cfg is a
+# TLC model of specs/formal/<Module>.tla. A model passes only when TLC exits
+# 0 AND prints "Model checking completed. No error has been found."; a parse
+# error, a violated invariant or property, or a TLC crash all fail the gate.
+# The violated property's name is echoed so CI logs and the RED/GREEN mirror
+# can tell a real violation from a broken run.
+#
+# A strict expected failure pins a known, tracked defect without weakening a
+# property. Its cfg carries three header lines:
+#   \* EXPECTED-VIOLATION: Invariant NoLostReopenSafety is violated
+#   \* EXPECTED-TRACE: RecoveryReplay Retention
+#   \* KNOWN-ISSUE: eshu-hq/eshu#12049
+# It passes only when TLC names exactly that violation and the
+# counterexample's actions include the EXPECTED-TRACE actions in that order.
+# A pass, another property, a parse error, or a missing KNOWN-ISSUE fails it,
+# so the gate turns red when the defect is fixed or changes shape.
+#
+# Toolchain: scripts/ci/install-tla-toolchain.sh fetches the pinned,
+# sha256-verified TLC jar and JRE (ESHU_TLA_TOOLS_DIR sets its cache). There
+# is no fallback to a java on PATH.
+#
+# ESHU_TLC_JAVA and ESHU_TLA2TOOLS, set together, replace that toolchain and
+# are NOT checksum-verified: this script runs whatever they name. They exist so
+# the self-test can pass on the installer's output without re-hashing the JRE
+# per model. No workflow sets them; a result obtained with your own values says
+# nothing about the pinned TLC.
+#
+# TLC runs with one worker thread (tlaplus/tlaplus#971: multi-worker
+# liveness checking missed violations before v1.7.4) and with its state
+# directory and extracted standard modules in a temp dir, so the tree stays
+# clean. Modules under specs/formal/ are on the TLA-Library path, so a model
+# elsewhere (the self-test's seeded mutants) can EXTEND a spec here.
+#
+# Usage:
+#   scripts/verify-formal-specs.sh                  # every specs/formal/*.cfg
+#   scripts/verify-formal-specs.sh path/to/X.cfg …  # only these models
+#   scripts/verify-formal-specs.sh --list           # print the default models
+#
+# Environment:
+#   ESHU_TLC_LOG_DIR  keep each model's full TLC output here (default: temp)
+#   ESHU_FORMAL_README  README to check for diagrams (default:
+#                       specs/formal/README.md; the self-test points it at a
+#                       seeded copy)
+#
+# Exit codes: 0 every model passed and every diagram is present; 1 otherwise.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+formal_dir="${repo_root}/specs/formal"
+readme="${ESHU_FORMAL_README:-${formal_dir}/README.md}"
+
+die() {
+	printf 'verify-formal-specs: %s\n' "$*" >&2
+	exit 1
+}
+
+if [[ "${1:-}" == "--list" ]]; then
+	for cfg in "${formal_dir}"/*.cfg; do
+		[[ -e "${cfg}" ]] && printf '%s\n' "${cfg#"${repo_root}"/}"
+	done
+	exit 0
+fi
+
+work="$(mktemp -d)"
+trap 'rm -rf "${work}"' EXIT
+log_dir="${ESHU_TLC_LOG_DIR:-${work}/logs}"
+mkdir -p "${log_dir}" "${work}/tmp"
+
+# --- Mermaid state diagrams -------------------------------------------------
+# Each top-level spec needs a "<!-- state-diagram: <Module> -->" marker in
+# the README followed by a ```mermaid fence whose first line is
+# stateDiagram-v2. A PR that changes a modeled transition updates both.
+diagram_errors=0
+[[ -f "${readme}" ]] || die "README not found: ${readme}"
+for spec in "${formal_dir}"/*.tla; do
+	[[ -e "${spec}" ]] || continue
+	module="$(basename "${spec}" .tla)"
+	if ! awk -v m="${module}" '
+		$0 == "<!-- state-diagram: " m " -->" { want = 1; next }
+		want == 1 && /^```mermaid[[:space:]]*$/ { want = 2; next }
+		want == 2 && /^[[:space:]]*stateDiagram-v2[[:space:]]*$/ { found = 1; exit }
+		want == 2 { want = 0 }
+		want == 1 && NF > 0 { want = 0 }
+		END { exit found ? 0 : 1 }
+	' "${readme}"; then
+		printf 'verify-formal-specs: %s has no Mermaid stateDiagram-v2 under <!-- state-diagram: %s --> in %s\n' \
+			"${module}" "${module}" "${readme}" >&2
+		diagram_errors=$((diagram_errors + 1))
+	fi
+done
+
+# --- models -------------------------------------------------------------------
+models=()
+if [[ $# -gt 0 ]]; then
+	models=("$@")
+else
+	for cfg in "${formal_dir}"/*.cfg; do
+		[[ -e "${cfg}" ]] && models+=("${cfg}")
+	done
+fi
+[[ ${#models[@]} -gt 0 ]] || die "no TLC models found under ${formal_dir}"
+
+if [[ -n "${ESHU_TLC_JAVA:-}" || -n "${ESHU_TLA2TOOLS:-}" ]]; then
+	[[ -x "${ESHU_TLC_JAVA:-}" && -f "${ESHU_TLA2TOOLS:-}" ]] ||
+		die "ESHU_TLC_JAVA and ESHU_TLA2TOOLS must both name an existing java binary and jar"
+	java_bin="${ESHU_TLC_JAVA}"
+	jar="${ESHU_TLA2TOOLS}"
+else
+	toolchain="$(bash "${repo_root}/scripts/ci/install-tla-toolchain.sh")" ||
+		die "toolchain install failed; refusing to run an unpinned TLC"
+	java_bin="$(printf '%s\n' "${toolchain}" | sed -n 's/^JAVA=//p')"
+	jar="$(printf '%s\n' "${toolchain}" | sed -n 's/^TLA2TOOLS=//p')"
+	[[ -x "${java_bin}" && -f "${jar}" ]] || die "installer returned no usable toolchain"
+fi
+
+failed=0
+for cfg in "${models[@]}"; do
+	[[ -f "${cfg}" ]] || die "model config not found: ${cfg}"
+	cfg_abs="$(cd "$(dirname "${cfg}")" && pwd)/$(basename "${cfg}")"
+	model_dir="$(dirname "${cfg_abs}")"
+	model="$(basename "${cfg_abs}" .cfg)"
+	module="${model%%.*}"
+	[[ -f "${model_dir}/${module}.tla" ]] || die "no ${module}.tla beside ${cfg_abs}"
+	log="${log_dir}/${model}.tlc.log"
+	meta="$(mktemp -d "${work}/meta.XXXXXX")"
+	start="$(date +%s)"
+	status=0
+	(cd "${model_dir}" && "${java_bin}" -XX:+UseParallelGC \
+		-Djava.io.tmpdir="${work}/tmp" -DTLA-Library="${formal_dir}" \
+		-cp "${jar}" tlc2.TLC -workers 1 -metadir "${meta}" \
+		-config "${cfg_abs}" "${module}.tla") >"${log}" 2>&1 || status=$?
+	secs=$(($(date +%s) - start))
+	summary="$(rg -o '[0-9,]+ distinct states found' "${log}" | tail -1 || true)"
+	depth="$(rg -o 'depth of the complete state graph search is [0-9]+' "${log}" | rg -o '[0-9]+$' || true)"
+	violated="$(rg -o '(Invariant|Action property|Temporal properties) [A-Za-z0-9_]* ?(is|were) violated' "${log}" | LC_ALL=C sort -u || true)"
+	clean=false
+	if [[ "${status}" -eq 0 ]] && rg -q '^Model checking completed\. No error has been found\.' "${log}"; then
+		clean=true
+	fi
+	expect="$(sed -n 's/^\\\* EXPECTED-VIOLATION: *//p' "${cfg_abs}")"
+	if [[ -n "${expect}" ]]; then
+		want_trace="$(sed -n 's/^\\\* EXPECTED-TRACE: *//p' "${cfg_abs}")"
+		issue="$(sed -n 's/^\\\* KNOWN-ISSUE: *//p' "${cfg_abs}")"
+		actions="$(rg -o '^State [0-9]+: <[A-Za-z0-9_]+' "${log}" | sed 's/.*<//' | tr '\n' ' ' || true)"
+		reason=""
+		if ! [[ "${issue}" =~ ^eshu-hq/eshu#[0-9]+$ ]]; then
+			reason="expected-fail model has no KNOWN-ISSUE: eshu-hq/eshu#<n> line"
+		elif [[ -z "${want_trace}" ]]; then
+			reason="expected-fail model has no EXPECTED-TRACE line"
+		elif [[ "${clean}" == true ]]; then
+			reason="expected ${issue} to fail with '${expect}' but the model passed; if the issue is fixed, retire this cfg"
+		elif [[ "${violated}" != "${expect}" ]]; then
+			reason="expected exactly '${expect}' (${issue}), TLC reported: ${violated:-no property named; see log}"
+		elif ! awk -v want="${want_trace}" -v got="${actions}" 'BEGIN {
+			n = split(want, w, " "); m = split(got, g, " "); i = 1
+			for (j = 1; j <= m && i <= n; j++) if (g[j] == w[i]) i++
+			exit (i > n) ? 0 : 1 }'; then
+			reason="'${expect}' (${issue}) on a trace without ${want_trace} in order: ${actions}"
+		fi
+		if [[ -z "${reason}" ]]; then
+			printf 'verify-formal-specs: XFAIL %s as expected (%s): %s on %s(%ss)\n' "${model}" "${issue}" "${expect}" "${actions}" "${secs}"
+		else
+			failed=$((failed + 1))
+			printf 'verify-formal-specs: FAIL %s (TLC exit %s, %ss): %s\n' "${model}" "${status}" "${secs}" "${reason}" >&2
+			printf 'verify-formal-specs: full TLC output: %s\n' "${log}" >&2
+		fi
+	elif [[ "${clean}" == true ]]; then
+		printf 'verify-formal-specs: PASS %s (%s, depth %s, %ss)\n' "${model}" "${summary:-? states}" "${depth:-?}" "${secs}"
+	else
+		failed=$((failed + 1))
+		printf 'verify-formal-specs: FAIL %s (TLC exit %s, %ss): %s\n' "${model}" "${status}" "${secs}" \
+			"$(tr '\n' ';' <<<"${violated:-no property named; see log}")" >&2
+		rg -n '^Error|^State [0-9]+:|is violated|were violated' "${log}" | head -60 >&2 || true
+		printf 'verify-formal-specs: full TLC output: %s\n' "${log}" >&2
+	fi
+	rm -rf "${meta}"
+done
+
+if [[ "${failed}" -gt 0 || "${diagram_errors}" -gt 0 ]]; then
+	printf 'verify-formal-specs: %s model(s) failed, %s diagram(s) missing\n' "${failed}" "${diagram_errors}" >&2
+	exit 1
+fi
+printf 'verify-formal-specs: all %s model(s) passed; every spec has its state diagram\n' "${#models[@]}"

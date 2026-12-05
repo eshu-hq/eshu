@@ -1,0 +1,170 @@
+# Go fuzz lane (#12040).
+#
+# scripts/ci/run-go-fuzz.sh discovers every `func FuzzX(f *testing.F)` under
+# go/ at run time; no target list is kept here or in the registry. A pull
+# request or a push to main fuzzes only the targets whose package it touched,
+# for a short -fuzztime; the nightly run fuzzes every target for longer. A failing target
+# uploads its log and the crasher the fuzzer wrote (testdata/fuzz/<Name>/...),
+# so the input can be committed as a regression seed.
+#
+# The runner self-test is blocking: it proves discovery, crasher capture, the
+# changed-set filter and fail-closed behaviour on throwaway modules. The fuzz
+# run itself is advisory (registry row go-fuzz), because a fuzzer's coverage in
+# a short window is not repeatable; a crasher it finds is still a real bug.
+name: Go Fuzz
+
+on:
+  workflow_call:
+    inputs:
+      plan_jobs:
+        required: true
+        type: string
+      plan_gates:
+        required: true
+        type: string
+      plan_mode:
+        required: true
+        type: string
+  push:
+    branches:
+      - main
+    paths:
+      - "go/**"
+      - "scripts/ci/run-go-fuzz.sh"
+      - "scripts/ci/test-run-go-fuzz.sh"
+      - "scripts/testdata/run-go-fuzz-fake-go.sh"
+      - "scripts/ci/go-mod-download-retry.sh"
+      - ".github/workflows/go-fuzz.yml"
+      - "specs/ci-pr-workflows.d/go-fuzz.yml"
+  schedule:
+    - cron: "45 7 * * *"
+  workflow_dispatch:
+    inputs:
+      fuzz_time:
+        description: "-fuzztime per target"
+        required: false
+        default: "2m"
+
+# The event is part of the group: push and schedule share refs/heads/main, so
+# without it a push to main would cancel the nightly run.
+concurrency:
+  group: ci-leaf-go-fuzz-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+
+permissions:
+  contents: read
+
+# #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
+# bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+env:
+  CGO_CFLAGS: "-O2 -g -std=gnu17"
+
+jobs:
+  runner-self-test:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'runner-self-test') }}
+    name: Go fuzz runner self-test
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). The fixtures need no modules.
+          cache: false
+
+      - name: Run the fuzz runner self-test
+        run: bash scripts/ci/test-run-go-fuzz.sh
+
+  fuzz:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'fuzz') }}
+    name: Go fuzz
+    timeout-minutes: 75
+    runs-on: ubuntu-24.04
+    env:
+      ESHU_FUZZ_FAILURES_DIR: ${{ github.workspace }}/fuzz-failures
+    steps:
+      # Two commits: on a pull request the checkout is the merge commit, and
+      # HEAD^1 is the base it merges into, so HEAD^1..HEAD is the PR's diff;
+      # on a push to main HEAD^1 is the previous main commit.
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Choose fuzz scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_FUZZ_TIME: ${{ github.event.inputs.fuzz_time }}
+        run: |
+          set -euo pipefail
+          # A pull request or a push to main fuzzes what it changed, briefly;
+          # the nightly schedule and a manual dispatch fuzz every target.
+          if [[ "${EVENT_NAME}" == "pull_request" || "${EVENT_NAME}" == "push" ]]; then
+            echo "ESHU_FUZZ_CHANGED_FROM=HEAD^1" >>"${GITHUB_ENV}"
+            echo "ESHU_FUZZ_TIME=10s" >>"${GITHUB_ENV}"
+            selected="$(ESHU_FUZZ_CHANGED_FROM=HEAD^1 bash scripts/ci/run-go-fuzz.sh --list)"
+          else
+            # The dispatch input is free text: only a positive Go duration may
+            # reach GITHUB_ENV, where a newline would set another variable.
+            fuzz_time="${DISPATCH_FUZZ_TIME:-2m}"
+            if ! [[ "${fuzz_time}" =~ ^([0-9]+(\.[0-9]+)?(ms|s|m|h))+$ && "${fuzz_time}" =~ [1-9] ]]; then
+              echo "invalid fuzz_time: want a positive duration such as 90s, 2m or 1h30m" >&2
+              exit 1
+            fi
+            echo "ESHU_FUZZ_TIME=${fuzz_time}" >>"${GITHUB_ENV}"
+            selected="$(bash scripts/ci/run-go-fuzz.sh --list)"
+          fi
+          printf '%s\n' "${selected}"
+          if [[ "${selected}" == *"nothing to fuzz"* ]]; then
+            echo "run=false" >>"${GITHUB_OUTPUT}"
+          else
+            echo "run=true" >>"${GITHUB_OUTPUT}"
+          fi
+
+      - name: Set up Go
+        if: ${{ steps.scope.outputs.run == 'true' }}
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a fuzz failure
+      # that never ran an input (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        if: ${{ steps.scope.outputs.run == 'true' }}
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Fuzz discovered targets
+        if: ${{ steps.scope.outputs.run == 'true' }}
+        run: bash scripts/ci/run-go-fuzz.sh
+
+      - name: Upload failing fuzz inputs
+        if: ${{ failure() && steps.scope.outputs.run == 'true' }}
+        uses: ./.github/actions/retry-upload-artifact
+        with:
+          name: go-fuzz-failures-${{ github.run_id }}-${{ github.run_attempt }}
+          path: fuzz-failures/
+          if-no-files-found: warn
+          retention-days: 30

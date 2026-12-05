@@ -1,0 +1,296 @@
+# Formal queue and lease models
+
+These TLA+ specs model the Postgres queue state machines that multi-worker
+interleavings have broken before (#8932, #10855, #11728). TLC checks them in
+CI through `scripts/verify-formal-specs.sh` (gate `formal-tlc`, #12040).
+The queue contract is listed in `specs/queue-contract-coverage.v1.yaml`; not
+every row of it is modelled (see "What a passing run does not prove").
+
+**The reducer batch claim is not modelled.** `ReducerLease` models the
+single-row claim, `claimReducerWorkQuery`, which the reducer runs when it has
+one worker. With more than one worker, `Service.runMainLoop` and
+`runConcurrent` (`go/internal/reducer/service.go`) claim through
+`ReducerQueue.ClaimBatch` and `claimReducerWorkBatchQuery`
+(`go/internal/storage/postgres/reducer_queue_batch.go` and
+`reducer_queue_batch_query.go`). A passing run says nothing about that
+statement.
+
+| Module | Models | Properties |
+| --- | --- | --- |
+| `ReducerLease` | reducer single-row claim, two-clock lease expiry, heartbeat, ack with the replay trigger, retry, dead letter, replay schedule, recovery replay | no-double-claim, fencing-monotonic, no-lost-reopen |
+| `ProjectorGeneration` | projector claim (sweep, pool, scope claim fence), heartbeat supersede, Ack supersession and activation, Fail with the #7978 spare, reproject, recovery replay, generation retention | no-double-claim, fencing-monotonic, no-orphan-activation, no-lost-reopen |
+| `ProjectorRefinalize` | the refinalize writer and the sibling `refinalize_` row beside the canonical projector row; reproject; claim with its expired-sibling reclaim, heartbeat and ack on two rows of one generation | no-double-claim (per row, and one live lease per scope), fencing-monotonic (stale write, attempt never lowered) |
+
+The projector models describe the queue after the #11185 fix (#12067): the
+projector fence names `work_item_id`, and neither reproject nor refinalize
+lowers `attempt_count`. The pre-fix behaviours stay as seeded mutants (below),
+so the gate shows they are caught.
+
+Each `.tla` header names the SQL statement behind every action, defines the
+properties, and lists what the model abstracts away. Each `<Module>.cfg` or
+`<Module>.<variant>.cfg` is a TLC model of `<Module>.tla` that the gate
+checks. The property definitions are part of the contract:
+change one only with the trace that motivated it in the PR.
+
+## Running the gate
+
+```sh
+bash scripts/verify-formal-specs.sh            # every specs/formal/*.cfg
+bash scripts/verify-formal-specs.sh --list     # the models it would run
+bash scripts/verify-formal-specs.sh specs/formal/ReducerLease.cfg  # one model
+bash scripts/test-verify-formal-specs.sh       # seeded RED/GREEN mirror
+```
+
+The mirror also holds the list of invariants and properties each clean cfg
+must check, outside the cfgs. It fails when a cfg drops or comments one out,
+adds a `CONSTRAINT` or `<-` override, or has no list. It does not check the
+budgets in `CONSTANTS`, or what a property's definition says; reviewers do.
+
+CI runs each model in its own job (`TLC <model>`), listed by `--list`, and
+the `Formal TLC model check` job passes only when every one of them passed.
+
+The gate downloads the pinned TLC (`tla2tools.jar` v1.7.4) and Temurin JRE
+21.0.9+10 through `scripts/ci/install-tla-toolchain.sh`, which verifies each
+file's sha256 and fails closed. It never uses a `java` from `PATH`. The one
+exception to the checksum: setting `ESHU_TLC_JAVA` and `ESHU_TLA2TOOLS`
+runs those two files as given, unverified. The mirror sets them to the
+installer's output to hash it once, and no workflow sets them. The JRE tree
+unpacked from a verified archive is not hashed again either. Set
+`ESHU_TLA_TOOLS_DIR` to choose the cache directory and `ESHU_TLC_LOG_DIR` to
+keep the TLC output. TLC runs with one worker so that liveness checking is
+sound (tlaplus/tlaplus#971).
+
+The RED/GREEN mirror runs the seeded mutants under `mutants/`. Each one
+extends a spec here and overrides the guard the SQL relies on through its
+`.cfg` (`Op <- Mutant`), so the spec text itself is never edited:
+
+| Mutant | Guard removed | TLC must report |
+| --- | --- | --- |
+| `MutantReducerNoUniqueIndex` | `fact_work_items_reducer_live_lease_uniq` | `NoDoubleClaim` |
+| `MutantReducerNoTokenCheck` | `last_attempt_at = $token` on holder writes | `StaleWriteNeverAccepted` |
+| `MutantReducerTokenNotAdvanced` | the claim advancing `last_attempt_at` | `TokenMonotonic` |
+| `MutantReducerTriggerDropsReplay` | the 093/365 flagged-ACK trigger | `NoLostReopenSafety` |
+| `MutantProjectorAttemptReset` | `attempt_count` kept on reproject (pre-#11185 reset to 0) | `NoDoubleClaim` |
+| `MutantRefinalizeGenerationFence` | `work_item_id` in the projector fence (pre-#11185) | `StaleWriteNeverAccepted` |
+| `MutantRefinalizeAttemptReset` | `attempt_count` kept on the refinalize re-enqueue (pre-#11185 reset to 0) | `NoDoubleClaim` |
+| `MutantRefinalizeAttemptReset.property` | the same reset, checked against the property alone | `AttemptNeverLowered` |
+| `MutantRefinalizeNoSiblingReclaim` | the claim reclaiming expired siblings | `NoDoubleClaim` |
+| `MutantProjectorNoScopeFence` | the claim's scope fence recheck (#7115) | `NoDoubleClaim` |
+| `MutantProjectorFenceNotBumped` | the claim bumping the scope fence | `ScopeFenceMonotonic` |
+| `MutantProjectorNoSupersededFence` | both #7130 fences: the superseded sweep branch and the Ack refusal | `SupersededIsTerminal` |
+| `MutantProjectorNoAttemptFence` | `attempt_count` in the projector fence | `NoOrphanActivation` |
+| `MutantProjectorNoAttemptFence.stale` | the same fence, checked against the property alone | `StaleWriteNeverAccepted` |
+
+`MutantProjectorNoSupersededFence` removes two guards because either one alone
+keeps every property: with the sweep branch in place, no run of the as-built
+model reaches the Ack refusal.
+
+The mirror fails unless TLC names the expected property for every mutant, so
+a parse error or a TLC crash cannot pass as a caught violation. It also runs
+the committed `ProjectorRefinalize` model and expects it to pass, runs the
+#12049 safety pin and expects its exact violation, and checks the
+expected-fail verdicts on a synthetic module. No budget is lowered anywhere to
+make a model green or fast: a model too slow for one CI job gets its own job.
+
+## Known violations
+
+A known defect is pinned by a strict expected-fail model, never by dropping or
+weakening a property. The gate passes that model only when TLC reports exactly
+the named violation on the named trace. It fails if the model passes, so the
+fix has to retire the pin.
+
+| Issue | Model | Violation | Trace | Fixed model |
+| --- | --- | --- | --- | --- |
+| eshu-hq/eshu#12049 | `ProjectorGeneration.f2-expected-fail-safety.cfg` and `ProjectorGeneration.f2-expected-fail-liveness.cfg` | `NoLostReopenSafety`, and `NoLostReopenLiveness` on its own | claim, `Fail` (generation failed, never activated), `RecoveryReplay` (row pending), `Retention` deletes the generation and its pending row | `ProjectorGeneration.target-12049.cfg` (`RetentionSparesPendingWork = TRUE`) passes all four properties |
+
+`ProjectorGeneration.cfg` is the as-built model. It checks every property
+except the no-lost-reopen pair, which the two configs above cover. When #12049
+ships, delete both expected-fail configs and make the target config the
+default.
+
+The Ack in `ProjectorGeneration` discharges the reopen debt of every
+generation it supersedes. Without that rule, TLC reported a false lost reopen.
+A scratch run with `MaxFails = 0` (so the #12049 path cannot occur and only
+supersession can reach retention, an isolation run, not a gate model) gave: claim and Ack
+g1, ingest and claim g2, reproject g1 (pending, owed), Ack g2 (g1 superseded,
+still owed), and `Retention` deletes superseded g1. With the rule, the same
+bounds pass (148,593 distinct states).
+
+That rule makes the property weaker than "every reopen gets a run that starts
+after the request". In the trace above, g2 was claimed before g1 was
+reprojected, so the Ack that discharges g1's debt belongs to an older run.
+The claim sweep and the heartbeat supersede discharge the debt in the model
+too, and neither requires a later run. The SQL keeps a superseded generation
+terminal (`activateProjectorGenerationQuery` and the recovery replay's
+superseded fence refuse it), but nothing here shows that the newer
+generation's run covers what the reopen asked for.
+
+## Required: update the state diagram with the transition
+
+A PR that changes a modeled queue or lease transition must update, in the
+same PR:
+
+1. the TLA+ action that models the statement, and its `.tla` header if the
+   property or abstraction changes;
+2. the Mermaid `stateDiagram-v2` below for that module.
+
+The modeled transitions are the statements named in each spec header. Far
+more files select the `formal-tlc` gate than the models cover, by this rule:
+
+- every non-test Go file under `go/` (not test fixtures) whose SQL inserts,
+  updates or deletes `fact_work_items`, `scope_generations`,
+  `ingestion_scopes` or `projector_scope_claim_fences`, including payload-only
+  updates;
+- the files that hold SQL text spliced into a claim statement or into one of
+  those writes from elsewhere: claim gates, lock arms, stale gate, readiness
+  and attempt-count SQL, the lease mirror, the NVD drain ordering, supersede
+  sweep arms, set clauses, row predicates and trigger function SQL (plain
+  string constants such as payload keys do not count);
+- the migrations that create a trigger or unique index on `fact_work_items`,
+  replace a trigger function that writes it, or create the projector claim
+  fence;
+- the files already named by the spec headers, `retention/statements/**`, the
+  queue contract and the gate's own files.
+
+The lists are in `specs/ci-gates.d/gates-19.yaml`,
+`specs/ci-pr-workflows.d/formal-tlc.yml` and
+`.github/workflows/formal-tlc.yml`. They are kept by hand: no check finds a
+new writer, fragment or migration that is missing from them, so the PR that
+adds one must add it. A change to a listed file needs a reviewer to decide whether a
+model must change. The gate fails when a spec loses its diagram marker below.
+It cannot tell whether a model or diagram matches the SQL, so reviewers check
+that.
+
+## What a passing run does not prove
+
+A pass means no property fails in any run of the model within its budgets:
+two workers, one scope, at most two generations or two rows, and a bounded
+number of stalls, crashes, retries, replays and re-opens. It says nothing
+about larger bounds, and nothing about the Go or SQL text itself: no check
+ties a model to the statement it names.
+
+- The reducer batch claim (`claimReducerWorkBatchQuery`, contract rows
+  `batch:rank-once-equivalence` and `batch:fairness-order`) is not modelled:
+  not its many-row lock and update, its per-key representative and fairness
+  ranking, or the rollback of a whole batch on a lease-index conflict.
+- Contract row `retry:non-counting-deferral` is not modelled: neither
+  `retryProjectorWorkWithAdmissionWaitQuery` nor
+  `retryProjectorWorkWithSourcePacedWaitQuery`, nor the reducer's
+  non-counting retry classes.
+- Contract row `claim:duplicate-enqueue` is not modelled: not
+  `enqueueProjectorWorkQuery`'s collapse of concurrent duplicate projector
+  enqueues. The models create each projector row once.
+- Contract row `batch:fail-batch` is not modelled: not `FailBatch`, nor
+  parking a wide readiness blocking set under the btree index-row limit.
+  `ReducerLease` models only the single-row fail.
+- Each statement is one atomic step, except the claim's snapshot and lock in
+  `ReducerLease` and `ProjectorGeneration`. Row locks, deadlocks and
+  `SKIP LOCKED` misses are not modelled.
+- `ProjectorRefinalize` lets a claim pick any ready row. It does not model
+  reclaim-rank order, the generation lifecycle or the scope claim fence.
+- Delta generations, the write-start marker, admission and retry budgets,
+  backoff, the zombie heal, generation and poison liveness recovery, the
+  waiting and wake writers, fan-out and retrigger reopens, repository
+  retirement and rebuild reset are not modelled.
+- Reducer `attempt_count` is not modelled; its fence is `last_attempt_at`.
+- `TypeOK` and `ReducerLease`'s `NoLostReopenLiveness` have no seeded
+  mutant. The gate checks them, but nothing shows it can turn red on them.
+
+## ReducerLease
+
+<!-- state-diagram: ReducerLease -->
+```mermaid
+stateDiagram-v2
+    [*] --> pending: enqueue
+    pending --> claimed: claim (token + 1)
+    retrying --> claimed: claim (token + 1)
+    claimed --> claimed: reclaim after app-clock expiry (token + 1)
+    claimed --> claimed: heartbeat (token match, DB clock live)
+    claimed --> succeeded: ack (token match, DB clock live)
+    claimed --> pending: ack while replay flagged (trigger 093/365)
+    claimed --> retrying: retry (flag cleared)
+    claimed --> dead_letter: fail (flag cleared)
+    claimed --> claimed: replay schedule sets the flag
+    succeeded --> pending: replay schedule
+    dead_letter --> pending: recovery replay
+```
+
+## ProjectorGeneration
+
+Work row (one per generation):
+
+<!-- state-diagram: ProjectorGeneration -->
+```mermaid
+stateDiagram-v2
+    [*] --> pending: collector commit
+    pending --> claimed: claim (attempt + 1, scope fence + 1)
+    retrying --> claimed: claim (attempt + 1, scope fence + 1)
+    claimed --> claimed: reclaim after expiry (attempt + 1)
+    claimed --> retrying: expired sibling reclaimed by a claim
+    claimed --> succeeded: ack (owner and attempt match, generation activated)
+    claimed --> superseded: ack refused on a superseded generation
+    claimed --> superseded: heartbeat on a superseded or stale generation
+    claimed --> retrying: retry
+    claimed --> dead_letter: fail
+    pending --> superseded: claim sweep or Ack obsolete supersede
+    retrying --> superseded: claim sweep or Ack obsolete supersede
+    dead_letter --> superseded: claim sweep or Ack obsolete supersede
+    succeeded --> pending: reproject (attempt kept, at least 1)
+    dead_letter --> pending: reproject (attempt kept, at least 1)
+    claimed --> pending: reproject of an expired claim (attempt kept)
+    dead_letter --> pending: recovery replay (attempt at least 1)
+    pending --> [*]: retention prunes its generation (as built, #12049)
+    succeeded --> [*]: retention prunes its generation
+    superseded --> [*]: retention prunes its generation
+    dead_letter --> [*]: retention prunes its generation
+```
+
+Generation:
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: collector commit
+    pending --> active: ack
+    failed --> active: ack of a replayed row (#11183)
+    active --> superseded: ack of another generation
+    pending --> superseded: claim sweep, Ack obsolete supersede, heartbeat
+    failed --> superseded: claim sweep, Ack obsolete supersede
+    pending --> failed: fail
+    active --> failed: fail (unless a #7978 re-open is spared)
+    superseded --> [*]: retention
+    failed --> [*]: retention (never activated only)
+```
+
+## ProjectorRefinalize
+
+Two projector rows of one generation. The fence names the row
+(`work_item_id`), so a holder of one row never writes the other. A claim moves
+the other row's expired claim to retrying.
+
+<!-- state-diagram: ProjectorRefinalize -->
+```mermaid
+stateDiagram-v2
+    state "canonical row" as canon {
+        [*] --> pending: collector commit
+        pending --> claimed: claim (attempt + 1)
+        claimed --> claimed: reclaim after expiry (attempt + 1)
+        claimed --> claimed: heartbeat (row and attempt match)
+        claimed --> retrying: expired, the sibling is claimed
+        retrying --> claimed: claim (attempt + 1)
+        claimed --> succeeded: ack (row and attempt match)
+        succeeded --> pending: reproject (attempt kept, at least 1)
+        claimed --> pending: reproject of an expired claim (attempt kept)
+    }
+    state "refinalize_ sibling row" as refin {
+        [*] --> pending: refinalize inserts (attempt 0)
+        pending --> claimed: claim (attempt + 1)
+        claimed --> claimed: reclaim after expiry (attempt + 1)
+        claimed --> claimed: heartbeat (row and attempt match)
+        claimed --> retrying: expired, the canonical row is claimed
+        retrying --> claimed: claim (attempt + 1)
+        claimed --> succeeded: ack (row and attempt match)
+        claimed --> pending: refinalize rerun displaces the holder (attempt kept)
+        retrying --> pending: refinalize rerun (attempt kept)
+        succeeded --> pending: refinalize rerun (attempt kept)
+    }
+```

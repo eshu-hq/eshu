@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Fake go for scripts/ci/test-run-go-fuzz.sh. It answers `env` and `list` for the
+# synthetic toolchain in FAKE_GOROOT, records every call in FAKE_GO_DIR/calls, and
+# keeps the -overlay JSON and the replacement file a `test` call carried.
+# FAKE_OVERLAY_BUILDID overrides the BuildID reported for an overlaid list.
+set -euo pipefail
+printf '%s\n' "$*" >>"${FAKE_GO_DIR}/calls"
+case "$1" in
+	env)
+		shift
+		for v in "$@"; do
+			case "${v}" in
+				GOROOT) printf '%s\n' "${FAKE_GOROOT}" ;;
+				GOVERSION) printf 'go1.26.11-fake\n' ;;
+				*) exit 2 ;;
+			esac
+		done
+		;;
+	list)
+		if [[ " $* " == *" -overlay "* ]]; then
+			printf '%s\n' "${FAKE_OVERLAY_BUILDID:-overlaid-id}"
+		else
+			printf 'base-id\n'
+		fi
+		;;
+	test)
+		ov=""
+		while [[ $# -gt 0 ]]; do
+			[[ "$1" == "-overlay" ]] && ov="$2"
+			shift
+		done
+		if [[ -n "${ov}" ]]; then
+			cp "${ov}" "${FAKE_GO_DIR}/overlay.json"
+			cp "$(sed -E 's/.*":"([^"]*)"\}\}$/\1/' "${ov}")" "${FAKE_GO_DIR}/patched.go"
+		fi
+		printf 'ok fake\n'
+		;;
+	*) exit 2 ;;
+esac
