@@ -41,6 +41,10 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		"go/internal/storage/postgres/ingestion_backfill_partition_memo_argocd_signal_live_test.go",
 		"go/internal/storage/postgres/ingestion_backfill_partition_memo_integration_live_test.go",
 		"go/internal/storage/postgres/ingestion_backfill_partition_memo_proof_helpers_test.go",
+		// #12049: production-only generation retention changes select the live proof.
+		"go/internal/storage/postgres/generation_retention_relock.go",
+		"go/internal/storage/postgres/retention/statements/targeted_candidate_lock.go",
+		"go/internal/storage/postgres/search/index/retention/sql.go",
 	} {
 		t.Run(path, func(t *testing.T) {
 			jobs, err := PlanPRWorkflows([]PRWorkflowDefinition{def}, []string{path}, false, "main", "full", nil)

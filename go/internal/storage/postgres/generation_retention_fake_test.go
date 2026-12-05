@@ -301,6 +301,8 @@ func (tx *generationRetentionFakeTx) QueryContext(_ context.Context, query strin
 			}
 		}
 		return &queueFakeRows{rows: locked}, nil
+	case strings.Contains(query, statements.LockAndRecheckCandidateWorkMarker):
+		return &queueFakeRows{}, nil
 	case strings.Contains(query, "retention: targeted candidate lock"):
 		if tx.database.targetedLockMiss {
 			return &queueFakeRows{}, nil
@@ -462,6 +464,9 @@ func (tx *generationRetentionFakeTx) ExecContext(_ context.Context, query string
 		err := tx.database.chunkDeleteFactsErr
 		tx.database.chunkDeleteFactsErr = nil
 		return nil, err
+	}
+	if strings.HasPrefix(query, fenceFailedGenerationForPredrainMarker) {
+		return fakeResult{}, nil
 	}
 	if strings.Contains(query, "retention: over-limit chunk supports delete") {
 		return fakeRowsAffected{}, nil

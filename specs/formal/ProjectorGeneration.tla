@@ -24,10 +24,17 @@
 (*             (expired-lease) row keeps attempt_count (ReprojectAttempt) *)
 (*  RecoveryReplay  replayFailedWorkItemsTemplate: GREATEST(attempt, 1),   *)
 (*             never a superseded generation (#7130 fence)                 *)
-(*  Retention  TargetedCandidateLock + the cascade delete: superseded or  *)
-(*             never-activated failed, not the active pointer, no         *)
-(*             claimed/running/retrying work. Pending work is protected   *)
-(*             only when RetentionSparesPendingWork is TRUE (#12049).     *)
+(*  Retention  TargetedCandidateLock + LockAndRecheckCandidateWork + the  *)
+(*             cascade delete: superseded or never-activated failed, not  *)
+(*             the active pointer, no claimed/running/retrying work, plus *)
+(*             no pending work for the failed class when                  *)
+(*             RetentionSparesPendingWork is TRUE (#12049).               *)
+(*  RetentionPredrainFence  FenceFailedGenerationForPredrain (#12049):    *)
+(*             before committing irreversible fact/supports deletions in  *)
+(*             predrainChunkBatch, durably transitions an eligible        *)
+(*             never-activated failed generation and its dead_letter row  *)
+(*             to superseded so concurrent replay/refinalize cannot       *)
+(*             revive a truncated generation.                             *)
 (*                                                                         *)
 (* lease_owner is one literal per process kind ("projector", "ingester"), *)
 (* so every worker shares it. The fence is the row (work_item_id) plus     *)
@@ -68,10 +75,9 @@ EXTENDS Naturals, FiniteSets
 
 CONSTANTS Workers, MaxStalls, MaxCrashes, MaxReprojects, MaxRecoveries,
           MaxRetries, MaxFails,
-          \* eshu-hq/eshu#12049: FALSE is the SQL as built (retention's
-          \* live_work covers claimed/running/retrying only, so a replayed
-          \* pending row of a failed, never-activated generation is
-          \* deleted). TRUE is the fix: retention spares pending work too.
+          \* eshu-hq/eshu#12049: TRUE is the SQL as built (retention spares
+          \* pending work on failed, never-activated generations). FALSE
+          \* models the pre-#12049 bug and is kept for the seeded mutant.
           RetentionSparesPendingWork
 
 None == "none"
@@ -412,10 +418,21 @@ RecoveryReplay(g) ==
                    phase, target, wTok, wFence, wSweep, wEpoch, rowEpoch, epoch,
                    stale, orphan>>
 
-\* live_work: claimed/running/retrying, plus pending under the #12049 fix.
+\* live_work: claimed/running/retrying for any class, plus pending for the
+\* failed class under the #12049 fix.
 RetentionProtects(g) ==
     status[g] \in {"claimed", "retrying"}
-    \/ (RetentionSparesPendingWork /\ status[g] = "pending")
+    \/ (RetentionSparesPendingWork /\ gStatus[g] = "failed" /\ status[g] = "pending")
+
+RetentionPredrainFence(g) ==
+    /\ gStatus[g] = "failed" /\ ~activated[g]
+    /\ pointer # g
+    /\ ~RetentionProtects(g)
+    /\ gStatus' = [gStatus EXCEPT ![g] = "superseded"]
+    /\ status' = [status EXCEPT ![g] = IF @ = "dead_letter" THEN "superseded" ELSE @]
+    /\ UNCHANGED <<activated, reconcile, pointer, attempt, expired, fence,
+                   phase, target, wTok, wFence, wSweep, wEpoch, rowEpoch, epoch,
+                   owed, stale, orphan, budget>>
 
 Retention(g) ==
     /\ \/ gStatus[g] = "superseded"
@@ -434,7 +451,7 @@ Next ==
         \/ Retry(w) \/ Fail(w) \/ Crash(w)
     \/ \E g \in Gens :
         \/ AbandonedExpire(g) \/ Stall(g) \/ Reproject(g)
-        \/ RecoveryReplay(g) \/ Retention(g)
+        \/ RecoveryReplay(g) \/ RetentionPredrainFence(g) \/ Retention(g)
     \/ Ingest
 
 Fairness ==

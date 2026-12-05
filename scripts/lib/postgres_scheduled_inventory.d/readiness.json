@@ -60,6 +60,16 @@
       "TestGenerationRetentionStoreRealPruneBeforeAfterIOLive"
     ]
   },
+  "go/internal/storage/postgres/generation_retention_pending_replay_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestGenerationRetentionMultiWorkerContentionNoDeadlockLive",
+      "TestGenerationRetentionPendingReplayExplainCaptureLive",
+      "TestGenerationRetentionRelockConcurrentClaimAndWriteMarkerInterleavingLive",
+      "TestGenerationRetentionSparesReplayedPendingFailedGenerationLive"
+    ]
+  },
   "go/internal/storage/postgres/generation_transitions_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

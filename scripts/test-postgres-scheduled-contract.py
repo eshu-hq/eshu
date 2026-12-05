@@ -19,6 +19,15 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn(target, CONTRACT.PR_PATHS)
         self.assertTrue((ROOT / target).is_file())
 
+    def test_generation_retention_globs_enrolled_in_pr_paths(self) -> None:
+        for pattern in (
+            "go/internal/storage/postgres/generation_retention*.go",
+            "go/internal/storage/postgres/retention/statements/*.go",
+            "go/internal/storage/postgres/search/index/retention/*.go",
+        ):
+            self.assertIn(pattern, CONTRACT.PR_PATHS)
+            self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
     def test_non_glob_pr_paths_exist_in_repository(self) -> None:
         missing = sorted(
             p for p in CONTRACT.PR_PATHS

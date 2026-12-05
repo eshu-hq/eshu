@@ -345,7 +345,7 @@ func retentionExplainJSON(t *testing.T, ctx context.Context, database *sql.DB, s
 // removed, so the race case below forces the EvalPlanQual recheck
 // deterministically (the same technique as
 // generationRetentionCandidateQueryBlockingLock in the P5 proof).
-var generationRetentionTargetedQueryBlockingLock = strings.Replace(
+var generationRetentionTargetedQueryBlockingLock = evalPlanQualMirrorMarker + "\n" + strings.Replace(
 	generationRetentionTargetedCandidateQuery,
 	"FOR UPDATE OF generation, scope SKIP LOCKED",
 	"FOR UPDATE OF generation, scope",
@@ -353,7 +353,7 @@ var generationRetentionTargetedQueryBlockingLock = strings.Replace(
 )
 
 func init() {
-	if generationRetentionTargetedQueryBlockingLock == generationRetentionTargetedCandidateQuery {
+	if strings.TrimPrefix(generationRetentionTargetedQueryBlockingLock, evalPlanQualMirrorMarker+"\n") == generationRetentionTargetedCandidateQuery {
 		panic("generationRetentionTargetedQueryBlockingLock: shipped query text changed, the derived blocking-lock mirror no longer differs")
 	}
 }

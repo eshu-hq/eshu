@@ -20,9 +20,10 @@
 // Drain walks one table's primary key in keyset pages of BatchRows rows, each
 // page its own transaction, then re-sweeps from the start of the keyspace
 // until a from-start page is empty. Every batch statement re-checks, in its
-// own snapshot, that the generation is superseded, not the scope's active
-// generation, and has no claimed, running, or retrying work item; an
-// ineligible generation loses no row. Every batch and the retention prune
+// own snapshot, that the generation is superseded or a never-activated failed
+// generation, not the scope's active generation, and has no claimed, running,
+// or retrying work item (plus pending work for the failed class only, #12049);
+// an ineligible generation loses no row. Every batch and the retention prune
 // take the same per-generation advisory lock,
 // pg_try_advisory_xact_lock(LockClass, hashtext(generation_id)), and never
 // wait for it, so a batch and the cascade never delete one generation's rows
@@ -34,8 +35,12 @@
 // generations drained; the retention store admits only those to its prune
 // and calls TryLockGenerations inside its prune transaction before its
 // re-lock. Rows deleted by committed batches stay deleted whatever happens
-// next; that is safe because superseded is terminal and every reader joins
-// the scope's active generation.
+// next; that is safe because superseded is terminal, a never-activated failed
+// generation is only drained when it has no live or pending work (and if later
+// replayed, reducer projection rebuilds its search index from retained facts;
+// chunk predrain durably fences failed generations to superseded before
+// deleting any facts, #12049), and every reader joins the scope's active
+// generation.
 //
 // TakeCensus and SweepOrphans find and delete orphan rows (#7427 PR2): search
 // index rows whose (scope_id, generation_id) pair scope_generations no longer

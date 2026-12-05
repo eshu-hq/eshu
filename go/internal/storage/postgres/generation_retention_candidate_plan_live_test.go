@@ -25,9 +25,12 @@ var generationRetentionCandidateQuerySeededPerRowLiveWork = mustSeedPerRowLiveWo
 
 func mustSeedPerRowLiveWork(shipped string) string {
 	withoutCTE := strings.Replace(shipped, `live_work AS MATERIALIZED (
-    SELECT DISTINCT work.generation_id
+    SELECT
+        work.generation_id,
+        bool_or(work.status IN ('claimed', 'running', 'retrying')) AS has_active_work
     FROM fact_work_items AS work
-    WHERE work.status IN ('claimed', 'running', 'retrying')
+    WHERE work.status IN ('pending', 'claimed', 'running', 'retrying')
+    GROUP BY work.generation_id
 ),
 `, "", 1)
 	if withoutCTE == shipped {
@@ -37,11 +40,15 @@ func mustSeedPerRowLiveWork(shipped string) string {
           SELECT 1
           FROM live_work
           WHERE live_work.generation_id = ranked.generation_id
+            AND (live_work.has_active_work OR ranked.status = 'failed')
       )`, `NOT EXISTS (
           SELECT 1
           FROM fact_work_items AS work
           WHERE work.generation_id = ranked.generation_id
-            AND work.status IN ('claimed', 'running', 'retrying')
+            AND (
+                work.status IN ('claimed', 'running', 'retrying')
+                OR (ranked.status = 'failed' AND work.status = 'pending')
+            )
       )`, 1)
 	if perRow == withoutCTE {
 		panic("mustSeedPerRowLiveWork: live_work NOT EXISTS text not found in the shipped query")

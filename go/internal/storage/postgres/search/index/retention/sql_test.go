@@ -38,6 +38,7 @@ func TestBatchStatementsStayOnOneGenerationAndLeaf(t *testing.T) {
 			"generation.activated_at IS NULL",
 			"scope.active_generation_id IS DISTINCT FROM $2",
 			"work.status IN ('claimed', 'running', 'retrying')",
+			"OR (generation.status = 'failed' AND work.status = 'pending')",
 			"AND EXISTS (SELECT 1 FROM eligible)",
 			".ctid = ANY(ARRAY(SELECT page.row_ctid FROM page))",
 		} {

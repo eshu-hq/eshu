@@ -303,10 +303,12 @@ Primary groups:
   `search/index/retention` (#7427), bounded by
   `GenerationRetentionPolicy.SearchIndexPredeleteRowCap` (default 2,000,000)
   and `SearchIndexPredeleteDeadline`, and admits to its prune only drained
-  generations whose advisory lock (class 7427) it takes; the rest are skipped
-  as `search_index_undrained` or `advisory_lock_busy`. Migration 191 (#7427
-  PR3) dropped the terms generation key, so no terms statement runs under the
-  scope lock; late orphan terms are read-invisible and swept by the census.
+  generations whose advisory lock (class 7427) it takes (`search_index_undrained`
+  or `advisory_lock_busy` otherwise). Failed generations with replayed `pending`
+  work are spared across selection, `NOWAIT` post-lock work recheck, search-index
+  drain, and chunk predrain; Batch 1 fences `scope_generations` (`superseded_at =
+  ingested_at`, payload marker) and terminal work rows before commit (#12049).
+  Migration 191 (#7427) dropped the terms generation key; late orphans are swept.
 - Service-scoped incident evidence loader for the incidents service-evidence
   family. It resolves PagerDuty provider service ids to catalog service ids
   through active exact/derived reducer correlation facts and fails closed for

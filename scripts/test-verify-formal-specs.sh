@@ -3,8 +3,7 @@
 # scripts/verify-formal-specs.sh (#12040).
 #
 #   GREEN  the committed ProjectorRefinalize model passes at its own budgets,
-#          the real README carries every spec's Mermaid stateDiagram-v2, and
-#          the #12049 strict expected-fail model reports its pinned violation.
+#          and the real README carries every spec's Mermaid stateDiagram-v2.
 #   RED    every seeded mutant under specs/formal/mutants/ fails, and TLC
 #          names the property its cfg's "EXPECT:" line promises. Asserting
 #          the name (not only a nonzero exit) keeps a parse error or a TLC
@@ -38,12 +37,9 @@ fail() {
 
 # --- required properties of every clean cfg ----------------------------------
 # One line per clean (not expected-fail) cfg: name | invariants | properties.
-# ProjectorGeneration omits the no-lost-reopen pair on purpose (#12049); the
-# expected-fail cfgs pin it and target-12049 checks it with the fix.
 required_properties='
 ReducerLease|TypeOK NoDoubleClaim StaleWriteNeverAccepted NoLostReopenSafety|TokenMonotonic NoLostReopenLiveness
-ProjectorGeneration|TypeOK NoDoubleClaim StaleWriteNeverAccepted NoOrphanActivation|ScopeFenceMonotonic SupersededIsTerminal
-ProjectorGeneration.target-12049|TypeOK NoDoubleClaim StaleWriteNeverAccepted NoOrphanActivation NoLostReopenSafety|ScopeFenceMonotonic SupersededIsTerminal NoLostReopenLiveness
+ProjectorGeneration|TypeOK NoDoubleClaim StaleWriteNeverAccepted NoOrphanActivation NoLostReopenSafety|ScopeFenceMonotonic SupersededIsTerminal NoLostReopenLiveness
 ProjectorRefinalize|TypeOK NoDoubleClaim StaleWriteNeverAccepted|AttemptNeverLowered
 '
 
@@ -152,12 +148,6 @@ if [[ "${status}" -ne 0 ]] || ! rg -q 'PASS ProjectorRefinalize ' "${work}/green
 	cat "${work}/green.log" >&2
 	fail "clean ProjectorRefinalize model did not pass (exit ${status})"
 fi
-status=0
-bash "${gate}" "${formal_dir}/ProjectorGeneration.f2-expected-fail-safety.cfg" >"${work}/xfail.log" 2>&1 || status=$?
-if [[ "${status}" -ne 0 ]] || ! rg -q 'XFAIL ProjectorGeneration.f2-expected-fail-safety as expected' "${work}/xfail.log"; then
-	cat "${work}/xfail.log" >&2
-	fail "the #12049 expected-fail model did not report its pinned violation (exit ${status})"
-fi
 
 # --- GREEN: the CI matrix list ------------------------------------------------
 # CI runs one job per --list line, so a model missing from it is never checked.
@@ -185,7 +175,7 @@ for cfg in "${formal_dir}"/mutants/*.cfg; do
 	fi
 	mutants=$((mutants + 1))
 done
-[[ "${mutants}" -ge 14 ]] || fail "expected at least 14 seeded mutants, found ${mutants}"
+[[ "${mutants}" -ge 16 ]] || fail "expected at least 16 seeded mutants, found ${mutants}"
 
 # --- RED: a parse error fails closed -----------------------------------------
 broken="${work}/broken"
@@ -255,4 +245,4 @@ ESHU_TLA_TOOLS_DIR="${cache}" bash "${installer}" >"${work}/sha.log" 2>&1 || sta
 rg -q 'sha256 mismatch' "${work}/sha.log" || fail "the tampered-jar run did not report a sha256 mismatch"
 [[ ! -e "${cache}/tla2tools-v1.7.4.jar" ]] || fail "the tampered jar was left in the cache"
 
-printf 'test-verify-formal-specs: PASS (clean model green, #12049 xfail pinned, %s seeded mutants red by name, expected-fail verdicts, parse error, diagram, and toolchain guards red, %s dropped-property cfg mutants rejected)\n' "${mutants}" "${seeded}"
+printf 'test-verify-formal-specs: PASS (clean model green, %s seeded mutants red by name, expected-fail verdicts, parse error, diagram, and toolchain guards red, %s dropped-property cfg mutants rejected)\n' "${mutants}" "${seeded}"

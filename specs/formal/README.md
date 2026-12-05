@@ -80,6 +80,8 @@ extends a spec here and overrides the guard the SQL relies on through its
 | `MutantProjectorNoSupersededFence` | both #7130 fences: the superseded sweep branch and the Ack refusal | `SupersededIsTerminal` |
 | `MutantProjectorNoAttemptFence` | `attempt_count` in the projector fence | `NoOrphanActivation` |
 | `MutantProjectorNoAttemptFence.stale` | the same fence, checked against the property alone | `StaleWriteNeverAccepted` |
+| `MutantProjectorRetentionDropsPending` | failed-class `pending` protection in retention `live_work` (#12049) | `NoLostReopenSafety` |
+| `MutantProjectorRetentionDropsPending.liveness` | the same guard, checked against liveness alone (#12049) | `Temporal properties were violated` |
 
 `MutantProjectorNoSupersededFence` removes two guards because either one alone
 keeps every property: with the sweep branch in place, no run of the as-built
@@ -87,9 +89,8 @@ model reaches the Ack refusal.
 
 The mirror fails unless TLC names the expected property for every mutant, so
 a parse error or a TLC crash cannot pass as a caught violation. It also runs
-the committed `ProjectorRefinalize` model and expects it to pass, runs the
-#12049 safety pin and expects its exact violation, and checks the
-expected-fail verdicts on a synthetic module. No budget is lowered anywhere to
+the committed `ProjectorRefinalize` model and expects it to pass, and checks
+the expected-fail verdicts on a synthetic module. No budget is lowered anywhere to
 make a model green or fast: a model too slow for one CI job gets its own job.
 
 ## Known violations
@@ -99,14 +100,11 @@ weakening a property. The gate passes that model only when TLC reports exactly
 the named violation on the named trace. It fails if the model passes, so the
 fix has to retire the pin.
 
-| Issue | Model | Violation | Trace | Fixed model |
-| --- | --- | --- | --- | --- |
-| eshu-hq/eshu#12049 | `ProjectorGeneration.f2-expected-fail-safety.cfg` and `ProjectorGeneration.f2-expected-fail-liveness.cfg` | `NoLostReopenSafety`, and `NoLostReopenLiveness` on its own | claim, `Fail` (generation failed, never activated), `RecoveryReplay` (row pending), `Retention` deletes the generation and its pending row | `ProjectorGeneration.target-12049.cfg` (`RetentionSparesPendingWork = TRUE`) passes all four properties |
-
-`ProjectorGeneration.cfg` is the as-built model. It checks every property
-except the no-lost-reopen pair, which the two configs above cover. When #12049
-ships, delete both expected-fail configs and make the target config the
-default.
+There are currently no open expected-fail pins: eshu-hq/eshu#12049 shipped
+failed-class `pending` work protection plus post-work-lock recheck, so
+`ProjectorGeneration.cfg` now checks all four properties with
+`RetentionSparesPendingWork = TRUE`, and `MutantProjectorRetentionDropsPending`
+(safety and liveness) pins the pre-fix regression.
 
 The Ack in `ProjectorGeneration` discharges the reopen debt of every
 generation it supersedes. Without that rule, TLC reported a false lost reopen.
@@ -235,11 +233,12 @@ stateDiagram-v2
     pending --> superseded: claim sweep or Ack obsolete supersede
     retrying --> superseded: claim sweep or Ack obsolete supersede
     dead_letter --> superseded: claim sweep or Ack obsolete supersede
+    dead_letter --> superseded : retention predrain fence (#12049)
     succeeded --> pending: reproject (attempt kept, at least 1)
     dead_letter --> pending: reproject (attempt kept, at least 1)
     claimed --> pending: reproject of an expired claim (attempt kept)
     dead_letter --> pending: recovery replay (attempt at least 1)
-    pending --> [*]: retention prunes its generation (as built, #12049)
+    pending --> [*]: retention prunes superseded generation only (failed spared, #12049)
     succeeded --> [*]: retention prunes its generation
     superseded --> [*]: retention prunes its generation
     dead_letter --> [*]: retention prunes its generation
@@ -255,6 +254,7 @@ stateDiagram-v2
     active --> superseded: ack of another generation
     pending --> superseded: claim sweep, Ack obsolete supersede, heartbeat
     failed --> superseded: claim sweep, Ack obsolete supersede
+    failed --> superseded : retention predrain fence (#12049)
     pending --> failed: fail
     active --> failed: fail (unless a #7978 re-open is spared)
     superseded --> [*]: retention

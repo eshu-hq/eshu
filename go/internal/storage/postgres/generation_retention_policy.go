@@ -356,6 +356,15 @@ type generationRetentionTestHooks struct {
 	// the targeted re-lock of the provisionally selected set, where another
 	// session can take a candidate.
 	beforeTargetedLock func()
+	// beforeWorkLockRecheck runs between TargetedCandidateLock and
+	// lockAndRecheckCandidateWork inside relockRetentionSelection, so a test
+	// can commit a replay, claim, or write-start marker after the generation
+	// row lock and prove the post-work-lock recheck catches it.
+	beforeWorkLockRecheck func()
+	// beforeChunkPredrainWorkRecheck runs in a predrain batch after it locks
+	// its generation row and before recheckChunkPredrainWork locks
+	// fact_work_items, so a test can commit a replay between the two locks.
+	beforeChunkPredrainWorkRecheck func()
 	// beforeChunkPredrainPage runs in a predrain batch after it locks its
 	// generation and before it pages that generation's facts, so a test
 	// can flip eligibility (or start a concurrent writer) mid-drain and

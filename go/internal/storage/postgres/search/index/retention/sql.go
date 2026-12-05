@@ -53,12 +53,12 @@ WHERE pg_try_advisory_xact_lock(7427, hashtext(candidate.generation_id))
 // eligibleGenerationCTE re-reads, in the batch's own statement and snapshot,
 // that the generation is still a terminal superseded generation or a terminal
 // never-activated failed generation (#11936), is not the scope's active
-// generation, and has no claimed, running, or retrying work item. The live-work
-// test matches the retention selection's live_work exactly (generation_id and
-// status, no scope_id): fact_work_items carries no (scope_id, generation_id)
-// foreign key, so a work row's scope_id is not guaranteed to equal its
-// generation's. When it returns no row the batch deletes nothing. $1 scope id,
-// $2 generation id.
+// generation, and has no claimed, running, or retrying work item (plus pending
+// work for the failed class only, #12049). The live-work test matches the
+// retention selection's live_work exactly (generation_id and status, no
+// scope_id): fact_work_items carries no (scope_id, generation_id) foreign key,
+// so a work row's scope_id is not guaranteed to equal its generation's. When it
+// returns no row the batch deletes nothing. $1 scope id, $2 generation id.
 const eligibleGenerationCTE = `eligible AS MATERIALIZED (
     SELECT 1 AS ok
     FROM scope_generations AS generation
@@ -75,7 +75,10 @@ const eligibleGenerationCTE = `eligible AS MATERIALIZED (
           SELECT 1
           FROM fact_work_items AS work
           WHERE work.generation_id = $2
-            AND work.status IN ('claimed', 'running', 'retrying')
+            AND (
+                work.status IN ('claimed', 'running', 'retrying')
+                OR (generation.status = 'failed' AND work.status = 'pending')
+            )
       )
 )`
 
@@ -97,6 +100,10 @@ const eligibleGenerationCTE = `eligible AS MATERIALIZED (
 const deleteTermsBatchQuery = `-- retention: search index terms pre-delete batch
 WITH ` + eligibleGenerationCTE + `,
 ` + termsBatchBody
+
+// DeleteTermsBatchQuery exposes the shipped terms pre-delete batch SQL text
+// for read-only EXPLAIN plan proofs without hand-copying the query (#12049).
+const DeleteTermsBatchQuery = deleteTermsBatchQuery
 
 // termsBatchBody is the terms batch after its eligibility CTE: the keyset
 // page, the ctid DELETE, and the result row. The pre-delete and the orphan
@@ -141,6 +148,10 @@ SELECT EXISTS (SELECT 1 FROM eligible),
 const deleteDocumentsBatchQuery = `-- retention: search index documents pre-delete batch
 WITH ` + eligibleGenerationCTE + `,
 ` + documentsBatchBody
+
+// DeleteDocumentsBatchQuery exposes the shipped documents pre-delete batch SQL
+// text for read-only EXPLAIN plan proofs without hand-copying the query (#12049).
+const DeleteDocumentsBatchQuery = deleteDocumentsBatchQuery
 
 // documentsBatchBody is the documents batch after its eligibility CTE,
 // shared by the pre-delete and the orphan sweep like termsBatchBody.

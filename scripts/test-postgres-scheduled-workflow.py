@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
+"""Focused unit checks for scripts/lib/postgres_scheduled_workflow.py."""
+
+import pathlib
+import re
+import sys
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts" / "lib"))
+
+import postgres_scheduled_workflow as WORKFLOW  # noqa: E402
+
+WORKFLOW_PATH = ROOT / ".github" / "workflows" / "postgres-scheduled-live.yml"
+
+
+class PostgresScheduledWorkflowTests(unittest.TestCase):
+    def _setup_steps(self, text: str) -> list[str]:
+        setup_job = WORKFLOW.job_blocks(text)["scheduled-setup"]
+        return re.split(r"(?m)^      - name:", setup_job)
+
+    def test_live_workflow_setup_steps_pass(self) -> None:
+        WORKFLOW.verify_setup_steps(self._setup_steps(WORKFLOW_PATH.read_text()))
+
+    def test_missing_contract_or_workflow_harness_fails_closed(self) -> None:
+        base = WORKFLOW_PATH.read_text()
+        for cmd in (
+            "          python3 scripts/test-postgres-scheduled-contract.py\n",
+            "          python3 scripts/test-postgres-scheduled-workflow.py\n",
+        ):
+            self.assertIn(cmd, base)
+            mutated = base.replace(cmd, "", 1)
+            with self.assertRaisesRegex(ValueError, "scheduled runner harness command missing or altered"):
+                WORKFLOW.verify_setup_steps(self._setup_steps(mutated))
+
+
+if __name__ == "__main__":
+    unittest.main()

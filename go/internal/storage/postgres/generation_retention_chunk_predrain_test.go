@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
 
@@ -461,5 +462,17 @@ func TestGenerationRetentionChunkPredrainLockTimeoutStopsAndDefers(t *testing.T)
 	}
 	if _, ok := result.PhaseDurations[GenerationRetentionPhasePredrainChunk]; ok {
 		t.Fatal("PhaseDurations has predrain_chunk with no committed batch")
+	}
+}
+
+// TestGenerationRetentionChunkPredrainWorkLockUsesNoKeyUpdateNoWait pins the
+// #12049 predrain work lock weakening: predrain must use FOR NO KEY UPDATE
+// NOWAIT (never blocking FOR UPDATE) so it cannot block or deadlock writers.
+func TestGenerationRetentionChunkPredrainWorkLockUsesNoKeyUpdateNoWait(t *testing.T) {
+	if !strings.Contains(generationRetentionChunkPredrainWorkLockQuery, "\n    FOR NO KEY UPDATE NOWAIT\n") {
+		t.Fatalf("predrain work lock query missing FOR NO KEY UPDATE NOWAIT:\n%s", generationRetentionChunkPredrainWorkLockQuery)
+	}
+	if strings.Contains(generationRetentionChunkPredrainWorkLockQuery, "FOR UPDATE") {
+		t.Fatalf("predrain work lock query must not contain FOR UPDATE:\n%s", generationRetentionChunkPredrainWorkLockQuery)
 	}
 }

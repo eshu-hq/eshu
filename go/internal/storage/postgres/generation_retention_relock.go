@@ -18,7 +18,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 )
 
 // sameSHANewestSkippedReason tallies prune-batch members the #7981 witness
@@ -152,6 +154,13 @@ func (s GenerationRetentionStore) relockRetentionSelection(
 	if len(locked) == 0 {
 		return nil, nil, nil, false, nil
 	}
+	locked, err = s.lockAndRecheckCandidateWork(ctx, tx, locked, result)
+	if err != nil {
+		return nil, nil, nil, true, err
+	}
+	if len(locked) == 0 {
+		return nil, nil, nil, true, nil
+	}
 	// The unlocked planning counts were taken under locks that no longer
 	// exist; the recount under the new locks is the authoritative one. One
 	// recount settles the batch: it counts exactly the locked set, so key
@@ -180,4 +189,133 @@ func (s GenerationRetentionStore) relockRetentionSelection(
 		return nil, nil, nil, true, nil
 	}
 	return selected, rowCounts, selectedEventRowCounts, true, nil
+}
+
+// lockAndRecheckCandidateWork locks every fact_work_items row of the relocked
+// candidates in work_item_id COLLATE "C" order (#8261) with FOR UPDATE NOWAIT
+// and rechecks protected work status and the write-start marker in a fresh
+// post-lock snapshot so a concurrent replay, claim, or marker commit cannot be
+// pruned (#12049). Using NOWAIT under a SAVEPOINT avoids a lock-order
+// inversion deadlock (SQLSTATE 40P01) against opposite-order writers
+// (RefuseDeltaBaseline, refinalizeScopeProjectionsQuery, Heartbeat supersede)
+// that lock fact_work_items before scope_generations. If the batch hits
+// SQLSTATE 55P03 (lock_not_available), it rolls back the savepoint and rechecks
+// each candidate individually under a savepoint so only contended candidates
+// are dropped without aborting the pass.
+func (s GenerationRetentionStore) lockAndRecheckCandidateWork(
+	ctx context.Context,
+	tx db.Transaction,
+	candidates []generationRetentionCandidate,
+	result *GenerationRetentionResult,
+) ([]generationRetentionCandidate, error) {
+	if s.beforeWorkLockRecheck != nil {
+		s.beforeWorkLockRecheck()
+	}
+	phaseStart := time.Now()
+	rejected, busy, err := queryLockAndRecheckCandidateWork(ctx, tx,
+		retentionGenerationIDs(candidates), retentionScopeIDs(candidates), result)
+	result.PhaseDurations[GenerationRetentionPhaseSelectCandidates] += time.Since(phaseStart)
+	if err != nil {
+		return nil, err
+	}
+	if !busy {
+		return filterKeptRetentionCandidates(candidates, rejected), nil
+	}
+	if len(candidates) == 1 {
+		return nil, nil
+	}
+	// Batch contended on at least one candidate's fact_work_items row: isolate
+	// per candidate under its own savepoint so uncontended siblings still prune.
+	kept := make([]generationRetentionCandidate, 0, len(candidates)-1)
+	for _, candidate := range candidates {
+		itemStart := time.Now()
+		itemRejected, itemBusy, err := queryLockAndRecheckCandidateWork(ctx, tx,
+			[]string{candidate.generationID}, []string{candidate.scopeID}, result)
+		result.PhaseDurations[GenerationRetentionPhaseSelectCandidates] += time.Since(itemStart)
+		if err != nil {
+			return nil, err
+		}
+		if itemBusy || itemRejected[candidate.generationID] {
+			continue
+		}
+		kept = append(kept, candidate)
+	}
+	return kept, nil
+}
+
+const (
+	retentionWorkRecheckSavepoint = "SAVEPOINT retention_work_recheck"
+	retentionWorkRecheckRelease   = "RELEASE SAVEPOINT retention_work_recheck"
+	retentionWorkRecheckRollback  = "ROLLBACK TO SAVEPOINT retention_work_recheck"
+)
+
+func queryLockAndRecheckCandidateWork(
+	ctx context.Context,
+	tx db.Transaction,
+	generationIDs, scopeIDs []string,
+	result *GenerationRetentionResult,
+) (map[string]bool, bool, error) {
+	if _, err := tx.ExecContext(ctx, retentionWorkRecheckSavepoint); err != nil {
+		return nil, false, fmt.Errorf("generation retention: work recheck savepoint: %w", err)
+	}
+	rows, err := tx.QueryContext(ctx, statements.LockAndRecheckCandidateWork, generationIDs, scopeIDs)
+	if err != nil {
+		if coordination.IsLockNotAvailable(err) {
+			if _, rbErr := tx.ExecContext(ctx, retentionWorkRecheckRollback); rbErr != nil {
+				return nil, false, fmt.Errorf("generation retention: rollback work recheck savepoint: %w", rbErr)
+			}
+			if _, relErr := tx.ExecContext(ctx, retentionWorkRecheckRelease); relErr != nil {
+				return nil, false, fmt.Errorf("generation retention: release work recheck savepoint: %w", relErr)
+			}
+			return nil, true, nil
+		}
+		return nil, false, fmt.Errorf("generation retention: lock and recheck candidate work: %w", err)
+	}
+	rejected := make(map[string]bool)
+	for rows.Next() {
+		var generationID string
+		var hasProtectedWork, uncovered bool
+		if scanErr := rows.Scan(&generationID, &hasProtectedWork, &uncovered); scanErr != nil {
+			_ = rows.Close()
+			return nil, false, fmt.Errorf("generation retention: scan candidate work recheck: %w", scanErr)
+		}
+		rejected[generationID] = true
+		if uncovered {
+			result.Skipped["uncovered_writer"]++
+		}
+	}
+	rowErr := rows.Err()
+	_ = rows.Close()
+	if rowErr != nil {
+		if coordination.IsLockNotAvailable(rowErr) {
+			if _, rbErr := tx.ExecContext(ctx, retentionWorkRecheckRollback); rbErr != nil {
+				return nil, false, fmt.Errorf("generation retention: rollback work recheck savepoint: %w", rbErr)
+			}
+			if _, relErr := tx.ExecContext(ctx, retentionWorkRecheckRelease); relErr != nil {
+				return nil, false, fmt.Errorf("generation retention: release work recheck savepoint: %w", relErr)
+			}
+			return nil, true, nil
+		}
+		return nil, false, fmt.Errorf("generation retention: lock and recheck candidate work: %w", rowErr)
+	}
+	if _, err := tx.ExecContext(ctx, retentionWorkRecheckRelease); err != nil {
+		return nil, false, fmt.Errorf("generation retention: release work recheck savepoint: %w", err)
+	}
+	return rejected, false, nil
+}
+
+func filterKeptRetentionCandidates(
+	candidates []generationRetentionCandidate,
+	rejected map[string]bool,
+) []generationRetentionCandidate {
+	if len(rejected) == 0 {
+		return candidates
+	}
+	kept := candidates[:0]
+	for _, candidate := range candidates {
+		if !rejected[candidate.generationID] {
+			kept = append(kept, candidate)
+		}
+	}
+	return kept
 }

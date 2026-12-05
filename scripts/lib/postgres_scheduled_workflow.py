@@ -327,15 +327,14 @@ def verify_trigger(workflow: str, inventory: dict[str, dict[str, object]],
 
 def verify_setup_steps(setup_steps: list[str]) -> None:
     """Require exact harness commands and hosted manifest recording."""
-    bootstrap = [
-        step for step in setup_steps
-        if step.startswith(" Check exact enrollment and negative cases\n")
-    ]
+    bootstrap = [s for s in setup_steps if s.startswith(" Check exact enrollment and negative cases\n")]
     if len(bootstrap) != 1:
         raise ValueError("scheduled runner harness step missing")
     expected_harness = [
         " Check exact enrollment and negative cases",
         "        run: |",
+        "          python3 scripts/test-postgres-scheduled-contract.py",
+        "          python3 scripts/test-postgres-scheduled-workflow.py",
         "          python3 scripts/test-postgres-scheduled-runner.py",
         "          python3 scripts/test-postgres-scheduled-rerun.py",
         "          python3 scripts/test-postgres-scheduled-matrix.py",
