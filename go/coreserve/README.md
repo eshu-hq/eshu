@@ -279,8 +279,8 @@ by a PR; see Versioning.
   probes unknown.
 - Observability: pure delegation; no new metric, span, log, status
   field, or env var is defined.
-- Module closure grows from 1092 at `v0.8.2` to 1149 packages
-  (`GOWORK=off go list -deps .` / `1151` for `./...`), adding
+- Module closure grows from 1092 at `v0.8.2` to 1145 packages
+  (`GOWORK=off go list -deps .`, or 1147 with `go list -deps ./...`), adding
   `go/internal/askwiring`,
   `go/internal/ask/{catalog,engine,governance,provider}`, the
   `go/internal/mcp*` tree, `go/internal/payloadusage`,

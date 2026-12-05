@@ -146,6 +146,21 @@ func TestPrometheusMetricsTimeSeriesSourceFromEnvAndHostClientPolicy(t *testing.
 		t.Fatalf("ResolveConfig = (%+v, %v, %v); want resolved config", cfg, ok, err)
 	}
 
+	// Positive path on NewPrometheusMetricsTimeSeriesSourceFromEnv (default client):
+	// kills a no-op forwarder mutant.
+	defaultSrc, err := coreserve.NewPrometheusMetricsTimeSeriesSourceFromEnv(getenv)
+	if err != nil || defaultSrc == nil {
+		t.Fatalf("NewSourceFromEnv(configured) = (%v, %v); want non-nil source", defaultSrc, err)
+	}
+	defaultPts, err := defaultSrc.RangeQuery(context.Background(), coreserve.MetricsRangeQuery{
+		Metric: "queue_depth",
+		Window: "1h",
+		Step:   "5m",
+	})
+	if err != nil || len(defaultPts) != 2 || defaultPts[0].V != 2 || defaultPts[1].V != 5 || hits.Load() != 1 {
+		t.Fatalf("defaultSrc.RangeQuery = (%+v, %v, hits=%d); want 2 points [2, 5] and 1 hit", defaultPts, err, hits.Load())
+	}
+
 	// Custom host HTTP client proves host transport/SSRF/TLS policy is honored.
 	var customClientUsed atomic.Bool
 	baseTransport := prom.Client().Transport
@@ -175,7 +190,7 @@ func TestPrometheusMetricsTimeSeriesSourceFromEnvAndHostClientPolicy(t *testing.
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/v0/metrics/timeseries = %d; want 200; body=%s", rec.Code, rec.Body.String())
 	}
-	if !customClientUsed.Load() || hits.Load() != 1 {
-		t.Fatalf("customClientUsed=%v hits=%d; want true and 1", customClientUsed.Load(), hits.Load())
+	if !customClientUsed.Load() || hits.Load() != 2 {
+		t.Fatalf("customClientUsed=%v hits=%d; want true and 2", customClientUsed.Load(), hits.Load())
 	}
 }
