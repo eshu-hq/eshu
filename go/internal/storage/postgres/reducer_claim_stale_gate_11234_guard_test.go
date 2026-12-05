@@ -59,7 +59,7 @@ import (
 // COLLATE "C"; the funnel query stops at candidate and keeps its digest.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "5ea7ae8b781e34d0c4f3f24bfa8945b707881f64faec3aa3e72a28a0d85b7607"
+	staleGate11234BaseBatchSHA  = "e8326917c242766382c191b8f565b9e9de6f2577bb8578968e38e70b545bbe46"
 	staleGate11234BaseSingleSHA = "749e5709653537c11378318a304f3c629c522ab40ed65438a1e5474251fff522"
 	staleGate11234BaseFunnelSHA = "7ed51aba73b05e47ebb74834dfc55fffbb6fb780714245fc8018d7ad90e56f93"
 )

@@ -338,9 +338,12 @@ gate_waited_generations AS MATERIALIZED (
 ),` + reducerClaimBatchReservedArmCTE() + `,
 ` + reducerClaimBatchRestArmCTE() + `,
 locked AS (
-    SELECT * FROM locked_search_doc_reserved
-    UNION ALL
-    SELECT * FROM locked_rest
+    SELECT work_item_id, ROW_NUMBER() OVER () AS priority_ord
+    FROM (
+        SELECT * FROM locked_search_doc_reserved
+        UNION ALL
+        SELECT * FROM locked_rest
+    ) AS locked_priority
 ),
 -- #12143: non-blocking per-conflict-key transaction advisory fence before
 -- updating fact_work_items. Concurrent ClaimBatch callers on distinct lanes
@@ -352,13 +355,16 @@ locked AS (
 -- gating entry to claimed with pg_try_advisory_xact_lock ensures at most one
 -- in-progress ClaimBatch updates any (conflict_domain, ckey) at a time with
 -- zero blocking wait edges, while disjoint keys in the same batch still claim
--- without rolling back. Already-committed sibling holds remain fenced by
--- fact_work_items_reducer_live_lease_uniq (23505) without waiting.
+-- without rolling back. Carrying priority_ord lets the final SELECT restore
+-- exact admission priority order for callers and prefetch buffers. Already-
+-- committed sibling holds remain fenced by fact_work_items_reducer_live_lease_uniq
+-- (23505) without waiting.
 locked_fenced AS MATERIALIZED (
-    SELECT locked_keyed.work_item_id
+    SELECT locked_keyed.work_item_id, locked_keyed.priority_ord
     FROM (
         SELECT
             locked.work_item_id,
+            locked.priority_ord,
             work.conflict_domain,
             COALESCE(work.conflict_key, work.scope_id) AS ckey
         FROM locked
@@ -443,20 +449,23 @@ claimed AS (
         work.payload
 )` + ",\n" + reducerQueueLeaseMirrorCTE + `
 SELECT
-    work_item_id,
-    scope_id,
-    generation_id,
-    domain,
-    attempt_count,
-    container_image_identity_claim_epoch,
-    created_at,
-    available_at,
-    cycle_started_at,
-    claimed_at,
-    failure_class,
-    failure_message,
-    failure_details,
-    last_requeue_reason,
-    payload
+    claimed.work_item_id,
+    claimed.scope_id,
+    claimed.generation_id,
+    claimed.domain,
+    claimed.attempt_count,
+    claimed.container_image_identity_claim_epoch,
+    claimed.created_at,
+    claimed.available_at,
+    claimed.cycle_started_at,
+    claimed.claimed_at,
+    claimed.failure_class,
+    claimed.failure_message,
+    claimed.failure_details,
+    claimed.last_requeue_reason,
+    claimed.payload
 FROM claimed
+JOIN locked_fenced
+  ON locked_fenced.work_item_id = claimed.work_item_id
+ORDER BY locked_fenced.priority_ord ASC
 `
