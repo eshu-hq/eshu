@@ -95,9 +95,11 @@ on a schedule or a manual dispatch, so both take the merge base of
 `origin/main` and `HEAD`. A manual dispatch checks out full history
 (`fetch-depth: 0`), so a dispatched branch is measured against its
 common ancestor with `main`. Other runs use `fetch-depth: 2`. On a
-scheduled run on `main` that merge base is `HEAD` itself, so the gate
-compares `main` with itself and measures nothing (#12092). A dispatch of
-`main` does the same. Locally the base is also the merge base with
+scheduled run on `main` (or a manual dispatch of `main`), that merge base
+is `HEAD` itself; the step prints a `no change measured (base == HEAD)`
+notice (a workflow notice in Actions or a `note:` line locally), still
+runs the whole-plan staleness signal against `HEAD`, and passes without
+fabricating a base commit. Locally the base is also the merge base with
 `origin/main`. For a `pull_request` event the script takes the first
 parent of the merge ref, and for a `push` event the previous commit. A
 base override variable, named in the failure message, takes any commit
