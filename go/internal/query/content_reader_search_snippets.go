@@ -146,25 +146,35 @@ func (cr *ContentReader) enrichFileSnippetsWithTimeout(ctx context.Context, patt
 	defer span.End()
 
 	enriched, timedOut, runErr := cr.runSnippetReRead(ctx, pattern, files, timeout)
-	// The pattern never enters a span attribute, label, or log line: only
-	// counts and the timeout classification go on span attributes, and
-	// non-timeout warnings log only counts and a closed error classification.
+	// The pattern never enters a span attribute, span event, label, or log
+	// line: spans record only counts, timeout classification, and (on
+	// non-timeout errors) the closed error_class plus validated SQLSTATE;
+	// warnings log the same redacted fields.
 	span.SetAttributes(
 		attribute.Int("search.snippet_rows", len(files)),
 		attribute.Int("search.snippet_enriched", enriched),
 		attribute.Bool("search.snippet_timeout", timedOut),
 	)
 	if runErr != nil && !timedOut {
-		span.RecordError(runErr)
+		errClass, sqlstate := classifySnippetReReadError(runErr)
+		spanAttrs := []attribute.KeyValue{
+			attribute.String("search.snippet_error_class", errClass),
+		}
+		if sqlstate != "" {
+			spanAttrs = append(spanAttrs, attribute.String("search.snippet_sqlstate", sqlstate))
+		}
+		span.SetAttributes(spanAttrs...)
+		// Raw driver errors can quote bound request parameters (such as
+		// pattern), so both the span exception event and the degradation
+		// warning record only the closed error_class (and validated
+		// SQLSTATE), never runErr.Error().
+		span.RecordError(errors.New("snippet re-read degraded: " + errClass))
 		// Operator-visible signal: the span alone does not page anyone at
-		// 3 AM, and omission here is silent by contract. Raw driver errors
-		// can quote bound request parameters (such as pattern), so log only
-		// counts, a closed error_class, and a validated SQLSTATE.
+		// 3 AM, and omission here is silent by contract.
 		logger := cr.unscoped.logger
 		if logger == nil {
 			logger = slog.Default()
 		}
-		errClass, sqlstate := classifySnippetReReadError(runErr)
 		attrs := []slog.Attr{
 			slog.Int("snippet_rows", len(files)),
 			slog.Int("snippet_enriched", enriched),
@@ -180,8 +190,9 @@ func (cr *ContentReader) enrichFileSnippetsWithTimeout(ctx context.Context, patt
 // runSnippetReRead executes one transaction-local keyed re-read and applies
 // the hits to files. It reports how many rows it enriched, whether the
 // re-read ended on a statement timeout, and any non-timeout error for the
-// caller to record on the span. Every error path keeps the input rows
-// untouched: degradation is omission, never a failed search.
+// caller to classify and record (redacted) on the span and log. Every error
+// path keeps the input rows untouched: degradation is omission, never a
+// failed search.
 func (cr *ContentReader) runSnippetReRead(ctx context.Context, pattern string, files []querycontract.FileContent, timeout time.Duration) (enriched int, timedOut bool, runErr error) {
 	tx, err := cr.db.BeginReadOnlySnapshot(ctx)
 	if err != nil {
@@ -248,7 +259,8 @@ func isStatementTimeout(err error) bool {
 
 // classifySnippetReReadError maps a snippet re-read error onto a closed
 // error_class vocabulary plus an optional validated 5-character SQLSTATE so
-// degradation warnings never echo raw driver error text or bound patterns.
+// degradation spans and warnings never echo raw driver error text or bound
+// patterns.
 func classifySnippetReReadError(err error) (errorClass, sqlstate string) {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
