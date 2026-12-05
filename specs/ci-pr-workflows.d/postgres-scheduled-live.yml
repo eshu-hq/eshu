@@ -45,6 +45,7 @@ workflows:
   - go/internal/reducer/factload/candidate_probe.go
   - go/internal/storage/postgres/*fixture*test.go
   - go/internal/storage/postgres/ack_supersession_assertions_test.go
+  - go/internal/storage/postgres/activation/*.go
   - go/internal/storage/postgres/anchor_trgm_fastupdate_live_test.go
   - go/internal/storage/postgres/argocd_scope_index_live_test.go
   - go/internal/storage/postgres/code/reachability/store_route_liveness_live_test.go
@@ -86,6 +87,7 @@ workflows:
   - go/internal/storage/postgres/eshu_search_index_partition_contention_live_test.go
   - go/internal/storage/postgres/eshu_search_index_partition_live_test.go
   - go/internal/storage/postgres/failure_text_bound_live_test.go
+  - go/internal/storage/postgres/freshness/links/*.go
   - go/internal/storage/postgres/freshness/links/fence_breach_live_test.go
   - go/internal/storage/postgres/freshness/links/fence_live_test.go
   - go/internal/storage/postgres/freshness/links/journal_live_test.go
@@ -146,6 +148,14 @@ workflows:
   - go/internal/storage/postgres/migrations/002_scope_generations.sql
   - go/internal/storage/postgres/migrations/003_fact_records.sql
   - go/internal/storage/postgres/migrations/136_changed_since_link_ledger.sql
+  - go/internal/storage/postgres/projector_queue*.go
+  - go/internal/storage/postgres/projector_queue_ack_journal_contention_live_test.go
+  - go/internal/storage/postgres/projector_queue_ack_journal_cost_live_test.go
+  - go/internal/storage/postgres/projector_queue_ack_journal_equivalence_live_test.go
+  - go/internal/storage/postgres/projector_queue_ack_journal_fence_live_test.go
+  - go/internal/storage/postgres/projector_queue_ack_journal_inversion_live_test.go
+  - go/internal/storage/postgres/projector_queue_ack_journal_live_test.go
+  - go/internal/storage/postgres/projector_queue_ack_journal_sweeper_retention_live_test.go
   - go/internal/storage/postgres/projector_queue_ack_superseded_live_test.go
   - go/internal/storage/postgres/projector_queue_admission_budget_live_test.go
   - go/internal/storage/postgres/projector_queue_claim_deadlock_live_test.go

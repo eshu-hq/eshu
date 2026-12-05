@@ -29,7 +29,7 @@ import (
 // hold the key.
 
 // ackJournalProofDSNEnv names the administrative DSN the proofs create their
-// database from; the live-postgres-readiness runner sets it.
+// database from; the postgres-scheduled claim group sets it.
 const ackJournalProofDSNEnv = "ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN"
 
 // openAckJournalDB creates and bootstraps a disposable database and drops it
@@ -134,13 +134,19 @@ func ajFacts(t *testing.T, d *sql.DB, scopeID, generationID string, salt int) {
 	}
 }
 
-// ajPending adds a pending generation with facts and a running projector work
-// row leased to ajLeaseOwner, and returns the work an Ack names.
-func ajPending(t *testing.T, d *sql.DB, scopeID, generationID string, salt int) projector.ScopeGenerationWork {
+// ajPendingGeneration adds a pending generation with facts and no work row.
+func ajPendingGeneration(t *testing.T, d *sql.DB, scopeID, generationID string, salt int) {
 	t.Helper()
 	ajExec(t, d, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, is_delta, observed_at,
         ingested_at, status) VALUES ($1, $2, 'snapshot', FALSE, now(), now(), 'pending')`, generationID, scopeID)
 	ajFacts(t, d, scopeID, generationID, salt)
+}
+
+// ajPending adds a pending generation with facts and a running projector work
+// row leased to ajLeaseOwner, and returns the work an Ack names.
+func ajPending(t *testing.T, d *sql.DB, scopeID, generationID string, salt int) projector.ScopeGenerationWork {
+	t.Helper()
+	ajPendingGeneration(t, d, scopeID, generationID, salt)
 	ajRunning(t, d, scopeID, generationID)
 	return ajWork(scopeID, generationID)
 }
@@ -157,6 +163,8 @@ func ajRunning(t *testing.T, d *sql.DB, scopeID, generationID string) {
 
 const ajLeaseOwner = "ack-journal-proof"
 
+// ajWork is the claim identity of the row ajRunning writes, built by hand.
+// TestProjectorAckJournalClaimedWork holds it equal to a real Claim's.
 func ajWork(scopeID, generationID string) projector.ScopeGenerationWork {
 	return projector.ScopeGenerationWork{
 		WorkItemID:   projectorWorkItemID(scopeID, generationID),

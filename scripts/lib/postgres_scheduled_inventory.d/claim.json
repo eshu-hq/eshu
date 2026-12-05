@@ -6,6 +6,60 @@
       "TestFailBoundsWideDetailsAndSupersedeFoldCopiesTheStoredString"
     ]
   },
+  "go/internal/storage/postgres/projector_queue_ack_journal_contention_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestProjectorAckJournalContention"
+    ]
+  },
+  "go/internal/storage/postgres/projector_queue_ack_journal_cost_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestProjectorAckJournalCost",
+      "TestProjectorAckJournalCostCacheImbalance"
+    ]
+  },
+  "go/internal/storage/postgres/projector_queue_ack_journal_equivalence_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestProjectorAckJournalEquivalence"
+    ]
+  },
+  "go/internal/storage/postgres/projector_queue_ack_journal_fence_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestProjectorAckJournalLockFences"
+    ]
+  },
+  "go/internal/storage/postgres/projector_queue_ack_journal_inversion_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestProjectorAckJournalGateHeldByPass",
+      "TestProjectorAckJournalInversion"
+    ]
+  },
+  "go/internal/storage/postgres/projector_queue_ack_journal_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestProjectorAckJournalAtomicity",
+      "TestProjectorAckJournalClaimedWork",
+      "TestProjectorAckJournalOffWritesNothing",
+      "TestProjectorAckJournalPriorLive"
+    ]
+  },
+  "go/internal/storage/postgres/projector_queue_ack_journal_sweeper_retention_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestSweeperActivationSurvivesRetentionPrune"
+    ]
+  },
   "go/internal/storage/postgres/projector_queue_claim_deadlock_live_test.go": {
     "group": "claim",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

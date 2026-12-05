@@ -44,6 +44,9 @@ GROUP_LABELS = {
     "freshness_links_b": "freshness chunk B",
 }
 GROUP_TIMEOUTS = {
+    # About 2x the slowest -race run (462 s, #11185). The group runs first in
+    # its leg, so a hang still hits this before the 40 min job cap.
+    "claim": "15m",
     "secret_lines": "8m",
     "ack_family": "10m",
     "crossplane": "7m",

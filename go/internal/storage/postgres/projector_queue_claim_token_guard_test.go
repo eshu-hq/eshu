@@ -14,8 +14,9 @@ import (
 // The #11185 source guards. Every projector worker in a process shares one
 // lease owner, so a projector claim is identified by its work row and the
 // attempt it took: every fence must name work_item_id, and no writer may lower
-// a projector row's attempt_count. Both guards read the shipped SQL from
-// source, so a new statement is checked without being listed here.
+// a projector row's attempt_count. Both guards read the package's declared SQL
+// constants and variables, so a new declared statement is checked without being
+// listed here. SQL that a function builds is not read.
 
 var (
 	// attemptFencePattern matches an attempt_count equality against a bind
@@ -155,19 +156,23 @@ func fenceSitesWithoutRowID(text string) int {
 	return unscoped
 }
 
-// lowersProjectorAttemptCount reports whether a statement that writes
+// lowersProjectorAttemptCount reports whether a statement that can write
 // projector rows assigns attempt_count a literal 0, directly, in a CASE arm,
-// or in a (column, ...) = (value, ...) row assignment, anywhere in any SET
-// list. Comments and string-literal contents are blanked first.
+// or in a (column, ...) = (value, ...) row assignment, in any SET list. It
+// reads statements that name the 'projector' literal or write
+// fact_work_items, and flags a lowering SET unless its rows are proven to be
+// reducer rows: a bound, listed or missing stage predicate reaches projector
+// rows too. Comments and string-literal contents are blanked first.
 func lowersProjectorAttemptCount(text string) bool {
-	if !strings.Contains(text, "'projector'") {
+	clean := blankSQLNoise(text)
+	if !strings.Contains(text, "'projector'") && !workItemWritePattern.MatchString(clean) {
 		return false
 	}
-	clean := blankSQLNoise(text)
 	depths := parenDepths(clean)
 	for _, set := range setKeywordPattern.FindAllStringIndex(clean, -1) {
-		for _, item := range splitTopLevelCommas(clean[set[1]:setListEnd(clean, depths, set[1])]) {
-			if assignmentLowersAttemptCount(item) {
+		end := setListEnd(clean, depths, set[1])
+		for _, item := range splitTopLevelCommas(clean[set[1]:end]) {
+			if assignmentLowersAttemptCount(item) && !pinsReducerRows(text, clean, depths, set[0], end) {
 				return true
 			}
 		}
@@ -348,11 +353,12 @@ func TestEveryProjectorFenceNamesWorkItemID(t *testing.T) {
 	}
 }
 
-// TestNoWriterLowersProjectorAttemptCount fails when any statement that writes
-// projector rows assigns attempt_count 0: attempt_count is the claim fence,
-// and a lowered count lets a stale holder of an earlier claim match a later
-// claim of the same row (#11185 traces F1a and F1b). It covers this package,
-// its subpackages, and the admin store's replay.
+// TestNoWriterLowersProjectorAttemptCount fails when a statement that can
+// write projector rows assigns attempt_count 0: attempt_count is the claim
+// fence, and a lowered count lets a stale holder of an earlier claim match a
+// later claim of the same row (#11185 traces F1a and F1b). It reads the
+// package-level constant and variable initializers of this package, its
+// subpackages and the admin store, so it does not see SQL a function builds.
 func TestNoWriterLowersProjectorAttemptCount(t *testing.T) {
 	t.Parallel()
 
