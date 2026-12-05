@@ -69,6 +69,9 @@ type OwnerOrderVerdict struct {
 	Passed bool
 	// Order is the owner's order line, logged verbatim on a pass.
 	Order string
+	// TokenID and Kind identify the spent token, for the push log.
+	TokenID string
+	Kind    string
 	// Reason says why no order applied.
 	Reason string
 }

@@ -45,6 +45,8 @@ type LogEntry struct {
 	AnchorHead string         `json:"anchor_head,omitempty"`
 	Counts     map[string]int `json:"counts,omitempty"`
 	Unenforced []string       `json:"unenforced,omitempty"`
+	TokenID    string         `json:"token_id,omitempty"`
+	TokenKind  string         `json:"token_kind,omitempty"`
 }
 
 // LogPath returns <git-common-dir>/eshu-review/push-log.jsonl. The log lives in

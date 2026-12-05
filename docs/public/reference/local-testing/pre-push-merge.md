@@ -113,6 +113,11 @@ go -C go run ./cmd/ci-gates review-attest verify
   a review reruns, and the default merge-base capture avoids the failure.
 - The `review-attest-pre-push` hook runs the same check at `git push` for agent
   pushes only. It reads the receipt, never fetches, and so adds no base move.
+  After a rebase onto a moved main, the receipt-less lanes can carry the push
+  without a new review when the hook can replay each reviewed commit onto
+  `origin/main` and prove the result (identical, or a small conflict fix inside
+  `specs/review-lanes.v1.yaml`'s caps). An owner order covers one push when it
+  cannot. See [pre-commit hooks](pre-commit-hooks.md#review-receipt-on-agent-pushes).
 
 The merge the floor vetted is recorded in the pre-push summary line,
 `merge tree: <tree> (HEAD <sha> + origin/main <sha>)`: the floor tested the

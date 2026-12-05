@@ -160,7 +160,6 @@ func TestDeletesAndTagsPassForAgents(t *testing.T) {
 	f := newRepoFixture(t)
 	for _, tc := range []struct{ name, line, lane string }{
 		{"delete branch", refLine("(delete)", zeroSHA, "refs/heads/old"), LaneDelete},
-		{"delete main", refLine("(delete)", zeroSHA, "refs/heads/main"), LaneDelete},
 		{"tag", refLine("refs/tags/v1", f.head(t), "refs/tags/v1"), LaneTag},
 	} {
 		r := f.runPrePush(t, agentDeps(), tc.line)

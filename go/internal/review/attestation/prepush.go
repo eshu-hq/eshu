@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strings"
 	"time"
 )
@@ -153,6 +154,7 @@ func (d *prePushRun) agentRef(ctx context.Context, ref RefUpdate) bool {
 	paths, _ := DefaultPaths(d.in.RepoRoot)
 	lanes := d.deps.Lanes.CheckLanes(ctx, d.laneRequest(paths, verifyErr))
 	if lanes.Passed {
+		d.printLanePass(lanes)
 		d.log(LogEntry{
 			Lane: lanes.Lane, Result: ResultPass, Reason: "receipt-less lane proved from git",
 			AnchorHead: lanes.AnchorHead, Counts: lanes.Counts, Unenforced: lanes.Unenforced,
@@ -165,7 +167,8 @@ func (d *prePushRun) agentRef(ctx context.Context, ref RefUpdate) bool {
 		Classification: d.class, Chain: d.class.Chain,
 	})
 	if order.Passed {
-		d.log(LogEntry{Lane: LaneOwnerOrder, Result: ResultPass, Reason: "owner order: " + order.Order}, ref)
+		_, _ = fmt.Fprintf(d.in.Stdout, "review-attest: owner order (%s token %s) spent for this push: %s\n", order.Kind, order.TokenID, order.Order)
+		d.log(LogEntry{Lane: LaneOwnerOrder, Result: ResultPass, Reason: "owner order: " + order.Order, TokenID: order.TokenID, TokenKind: order.Kind}, ref)
 		return true
 	}
 	reasons := []string{"receipt: " + verifyErr.Error()}
@@ -174,8 +177,27 @@ func (d *prePushRun) agentRef(ctx context.Context, ref RefUpdate) bool {
 	}
 	reasons = append(reasons, "owner order: "+order.Reason)
 	d.refuse(ref, reasons, &paths)
-	d.log(LogEntry{Result: ResultRefused, Reason: strings.Join(reasons, "; ")}, ref)
+	d.log(LogEntry{
+		Result: ResultRefused, Reason: strings.Join(reasons, "; "),
+		AnchorHead: lanes.AnchorHead, Counts: lanes.Counts, Unenforced: lanes.Unenforced,
+	}, ref)
 	return false
+}
+
+// printLanePass tells the pusher which lane carried the push, what was measured
+// and what the hook does not check.
+func (d *prePushRun) printLanePass(v LaneVerdict) {
+	keys := make([]string, 0, len(v.Counts))
+	for key := range v.Counts {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	counts := make([]string, 0, len(keys))
+	for _, key := range keys {
+		counts = append(counts, fmt.Sprintf("%s=%d", key, v.Counts[key]))
+	}
+	_, _ = fmt.Fprintf(d.in.Stdout, "review-attest: lane %s passed (anchor %s; %s); unenforced: %s\n",
+		v.Lane, shortHash(v.AnchorHead), strings.Join(counts, " "), strings.Join(v.Unenforced, ","))
 }
 
 func (d *prePushRun) laneRequest(paths Paths, verifyErr error) LaneRequest {

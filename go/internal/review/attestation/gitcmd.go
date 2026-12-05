@@ -4,6 +4,7 @@
 package attestation
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -69,4 +70,39 @@ func gitEnv(env []string) []string {
 		kept = append(kept, entry)
 	}
 	return kept
+}
+
+// exitStatus runs git and reports its exit code. A non-zero exit is not an
+// error here: callers such as git merge-tree and git grep use it as an answer.
+// err is non-nil only when git could not be run at all.
+func (g gitRepo) exitStatus(args ...string) (stdout []byte, code int, err error) {
+	// #nosec G204 -- the executable is the literal git; arguments are fixed
+	// attestation operations plus commits and paths read from the repository.
+	cmd := exec.Command("git", append([]string{"-C", g.root}, args...)...)
+	cmd.Env = gitEnv(os.Environ())
+	out, runErr := cmd.Output()
+	if runErr == nil {
+		return out, 0, nil
+	}
+	var exit *exec.ExitError
+	if errors.As(runErr, &exit) {
+		return out, exit.ExitCode(), nil
+	}
+	return nil, -1, fmt.Errorf("git %s: %w", strings.Join(args, " "), runErr)
+}
+
+// isAncestor reports whether ancestor is an ancestor of (or equal to) commit.
+func (g gitRepo) isAncestor(ancestor, commit string) (bool, error) {
+	_, code, err := g.exitStatus("merge-base", "--is-ancestor", ancestor, commit)
+	if err != nil {
+		return false, err
+	}
+	switch code {
+	case 0:
+		return true, nil
+	case 1:
+		return false, nil
+	default:
+		return false, fmt.Errorf("git merge-base --is-ancestor %s %s exited %d", shortHash(ancestor), shortHash(commit), code)
+	}
 }

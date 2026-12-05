@@ -12,20 +12,23 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/review/attestation"
 )
 
-// runReviewAttest dispatches review-attest capture, verify and pre-push. The
+// runReviewAttest dispatches review-attest capture, verify, pre-push and
+// owner-order. The
 // binding logic lives in internal/review/attestation; this file only parses
 // flags and wires the real process table.
 func runReviewAttest(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("expected capture, verify or pre-push")
+		return fmt.Errorf("expected capture, verify, pre-push or owner-order")
 	}
 	switch args[0] {
 	case "capture", "verify":
 		return runReviewAttestBinding(args[0], args[1:])
 	case "pre-push":
 		return runReviewAttestPrePush(args[1:])
+	case "owner-order":
+		return runReviewAttestOwnerOrder(args[1:], os.Stdout, nil)
 	default:
-		return fmt.Errorf("expected capture, verify or pre-push")
+		return fmt.Errorf("expected capture, verify, pre-push or owner-order")
 	}
 }
 
@@ -89,5 +92,5 @@ func runReviewAttestPrePush(args []string) error {
 		Stdin:     os.Stdin,
 		Stdout:    os.Stdout,
 		Stderr:    os.Stderr,
-	}, attestation.PrePushDeps{})
+	}, attestation.PrePushDeps{Lanes: attestation.Lanes{}, OwnerOrders: attestation.OwnerOrders{}})
 }

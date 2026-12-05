@@ -37,7 +37,7 @@ gates:
     name: Review receipt for agent pushes (pre-push hook)
     category: hygiene
     layer: hygiene
-    purpose: "Refuses an agent push whose review receipt is missing or stale and passes a human push with a logged line; proved by a real git push from a linked worktree."
+    purpose: "Refuses an agent push with no receipt, proven lane (tier S, row 4a, conflict fix, rebase) or owner-order token; passes human pushes; proved by a real git push."
     tier: pre-push
     blocking: true
     triggers:
@@ -46,8 +46,10 @@ gates:
       - "scripts/dev/pre-push-review-attest.sh"
       - "scripts/test-pre-push-review-attest.sh"
       - "scripts/lib/go-toolchain.sh"
+      - "specs/review-lanes.v1.yaml"
     self_test_triggers:
       - "go/internal/review/attestation/**"
+      - "specs/review-lanes.v1.yaml"
       - "scripts/dev/pre-push-review-attest.sh"
       - "scripts/test-pre-push-review-attest.sh"
       - "scripts/lib/go-toolchain.sh"

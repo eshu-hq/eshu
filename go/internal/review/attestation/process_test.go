@@ -138,3 +138,32 @@ func TestSystemProcessTableWalksTheRealProcessTree(t *testing.T) {
 		t.Fatalf("real chain looks wrong: %+v", chain)
 	}
 }
+
+// TestSystemProcessTableIgnoresPATH proves a ps shim earlier on PATH cannot
+// change the class of a push: the table runs the system ps by absolute path.
+func TestSystemProcessTableIgnoresPATH(t *testing.T) {
+	shimDir := t.TempDir()
+	shim := "#!/bin/sh\necho '1 /Applications/Fake.app/human'\n"
+	if err := os.WriteFile(shimDir+"/ps", []byte(shim), 0o700); err != nil { // #nosec G306 -- test shim must be executable
+		t.Fatalf("write shim: %v", err)
+	}
+	t.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	_, comm, err := SystemProcessTable{}.Lookup(os.Getpid())
+	if err != nil {
+		t.Fatalf("Lookup: %v", err)
+	}
+	if strings.Contains(comm, "Fake.app") {
+		t.Fatalf("Lookup used the PATH shim: comm=%q", comm)
+	}
+}
+
+// TestSystemProcessTableFailsClosedWithoutPS proves a missing ps is an error,
+// never a silent fallback to a PATH lookup.
+func TestSystemProcessTableFailsClosedWithoutPS(t *testing.T) {
+	saved := psCandidates
+	t.Cleanup(func() { psCandidates = saved })
+	psCandidates = []string{t.TempDir() + "/missing-ps"}
+	if _, _, err := (SystemProcessTable{}).Lookup(os.Getpid()); err == nil {
+		t.Fatal("Lookup succeeded without a ps executable")
+	}
+}

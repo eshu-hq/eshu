@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
+#
+# Review lanes for agent pushes (#12130). The pre-push hook
+# (`ci-gates review-attest pre-push`) lets an agent push through without a fresh
+# review receipt only when it can prove, from git objects, that the push is one
+# of the exempt lanes: tier S, row 4a, a one-file conflict fix, or an identical
+# rebase. This file is the one data source for every number and path list those
+# proofs use. The eshu-agent-kit text points at it, so the kit and the hook
+# cannot drift.
+#
+# The hook reads this file from the ANCHOR commit (the head of the last receipted
+# review), not from the worktree. An edit to it therefore takes a reviewed
+# receipt before it widens anything, and a delta that touches this file is never
+# tier S (the path is also fixed in Go). Treat every edit here as a contract
+# change: update go/internal/review/attestation/README.md and
+# docs/public/reference/local-testing/pre-push-merge.md in the same PR.
+#
+# Path matchers share one shape. A path matches when ANY field matches:
+#   prefixes        the path starts with the text
+#   exact           the path equals the text
+#   basenames       the final path element equals the text
+#   basename_globs  path.Match on the final path element
+#   path_globs      path.Match on the whole path ("*" never crosses "/")
+#   path_segments   some directory element equals the text
+schema: eshu.review-lanes.v1
+
+# Tier S: a small, low-risk delta since the last receipted review. The limits are
+# CUMULATIVE from the anchor, so ten small pushes cannot stack up.
+tier_s:
+  max_files: 5
+  max_changed_lines: 60 # added plus deleted
+  max_net_new_markdown_lines: 20 # Markdown added minus Markdown deleted
+  # A changed file must belong to one of these classes.
+  file_classes:
+    basename_globs: ["*.md", "*.sh", "*.json", "*.yaml", "*.yml", "*_test.go"]
+    path_segments: ["testdata", "fixtures"]
+
+# Paths no receipt-less lane may touch: gate, hook and agent-rule files. A path
+# that is merely NAMED in a gate definition counts too (see gate_roots).
+excluded_paths:
+  prefixes:
+    - "specs/ci-gates.d/"
+    - ".github/workflows/"
+    - ".claude/"
+    - ".muse/"
+    - ".codex/"
+    - ".cursor/"
+    - ".opencode/"
+    - ".agents/skills/"
+    - "scripts/dev/pre-"
+    - "scripts/lib/"
+    - "docs/public/reference/local-testing/"
+  exact:
+    - ".pre-commit-config.yaml"
+    - "docs/public/reference/local-testing.md"
+    - "specs/review-lanes.v1.yaml"
+  basenames:
+    - "AGENTS.md"
+    - "CONTRIBUTING.md"
+    - "DEVELOPING.md"
+  path_globs:
+    - "docs/internal/agent-*.md"
+  # `git grep -l -F <path>` over these roots at HEAD: a changed path that a gate
+  # definition or workflow names is a gate path. Literal paths only; the hook
+  # does not expand trigger globs.
+  gate_roots:
+    - "specs/ci-gates.d"
+    - ".github/workflows"
+
+# Files whose existing lines are assertions. Deleting any line from one fails
+# tier S, and so does any added line that matches a skip pattern.
+test_class:
+  basename_globs: ["*_test.go", "*.golden"]
+  path_globs: ["scripts/test-*.sh"]
+  path_segments: ["testdata", "fixtures", "golden"]
+
+# An added line matching one of these fails tier S: a way to turn a test off.
+# match: contains (substring) or whole_line (the trimmed line equals the text).
+# only_basename_globs limits a pattern to files whose name matches. Markdown is
+# exempt because prose may mention these strings.
+skip_patterns:
+  exempt_basename_globs: ["*.md"]
+  patterns:
+    - {text: "t.Skip", match: contains}
+    - {text: "//go:build", match: contains}
+    - {text: "|| true", match: contains}
+    - {text: "set +e", match: contains}
+    - {text: "exit 0", match: contains}
+    - {text: "-run", match: contains}
+    - {text: "-skip", match: contains}
+    - {text: "return", match: whole_line, only_basename_globs: ["*_test.go"]}
+
+# Conflict lanes for a rebase. The replay measures the resolution of each
+# conflict region: a resolution line that is on neither side counts one, and a
+# line of the base branch's (main's) side that the resolution drops counts one.
+conflict_lanes:
+  # Row 4a: a rebase whose conflicts sit in tier S file classes outside the
+  # excluded paths.
+  row_4a:
+    max_files: 2
+    max_choice_lines: 10
+  # One-file conflict fix: any file type, but never an excluded path.
+  conflict_fix:
+    max_files: 1
+    max_choice_lines: 10

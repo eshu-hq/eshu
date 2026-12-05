@@ -96,10 +96,29 @@ func (SystemProcessTable) StartTime(pid int) (string, error) {
 	return started, nil
 }
 
+// psCandidates are the absolute paths tried for ps, in order. ps is never
+// looked up through PATH: a shim earlier on PATH could print a human ancestry
+// and turn an agent push into a human one, or open the terminal owner-order
+// mint to an agent.
+var psCandidates = []string{"/bin/ps", "/usr/bin/ps"}
+
+func psExecutable() (string, error) {
+	for _, candidate := range psCandidates {
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			return candidate, nil
+		}
+	}
+	return "", fmt.Errorf("no ps executable at %s", strings.Join(psCandidates, " or "))
+}
+
 func runPS(args ...string) (string, error) {
-	// #nosec G204 -- the executable is the literal ps; the arguments are fixed
-	// flags plus a numeric pid.
-	cmd := exec.Command("ps", args...)
+	executable, err := psExecutable()
+	if err != nil {
+		return "", err
+	}
+	// #nosec G204 -- the executable is a fixed absolute ps path; the arguments
+	// are fixed flags plus a numeric pid.
+	cmd := exec.Command(executable, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	out, err := cmd.Output()
 	if err != nil {

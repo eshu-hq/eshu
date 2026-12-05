@@ -18,7 +18,10 @@ type repoFixture struct {
 	root string
 }
 
-func newRepoFixture(t *testing.T) repoFixture {
+func newRepoFixture(t *testing.T) repoFixture { return newRepoFixtureWith(t, nil) }
+
+// newRepoFixtureWith is newRepoFixture with extra files committed on main.
+func newRepoFixtureWith(t *testing.T, baseFiles map[string]string) repoFixture {
 	t.Helper()
 	root := realPath(t, t.TempDir())
 	f := repoFixture{root: filepath.Join(root, "repo")}
@@ -30,7 +33,10 @@ func newRepoFixture(t *testing.T) repoFixture {
 	f.git(t, "config", "user.email", "attestation-test@example.invalid")
 	f.git(t, "config", "commit.gpgsign", "false")
 	f.write(t, "product.txt", "base\n")
-	f.git(t, "add", "product.txt")
+	for name, content := range baseFiles {
+		f.write(t, name, content)
+	}
+	f.git(t, "add", "-A")
 	f.git(t, "commit", "-q", "-m", "base")
 	f.git(t, "update-ref", "refs/remotes/origin/main", "main")
 	f.git(t, "checkout", "-q", "-b", "feat/example")
@@ -100,4 +106,12 @@ func writeFile(t *testing.T, path, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatalf("write %s: %v", path, err)
 	}
+}
+
+// gitCommand builds a git command for dir with ambient pointers removed. The
+// caller decides how to treat its exit status.
+func gitCommand(dir string, args ...string) *exec.Cmd {
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = gitEnv(os.Environ())
+	return cmd
 }

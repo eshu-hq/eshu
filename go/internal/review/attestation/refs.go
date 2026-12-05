@@ -65,12 +65,13 @@ type refVerdict struct {
 // means the ref is a branch update bound to HEAD and needs a receipt.
 func checkRefRules(g gitRepo, ref RefUpdate) refVerdict {
 	switch {
+	case ref.RemoteRef == "refs/heads/main" || ref.RemoteRef == "refs/heads/master":
+		// Checked before the delete rule: an agent may not delete the trunk either.
+		return refVerdict{done: true, reason: fmt.Sprintf("an agent never pushes to or deletes %s; changes land through a pull request", ref.RemoteRef)}
 	case ref.IsDelete():
 		return refVerdict{done: true, pass: true, lane: LaneDelete, reason: "delete carries no content"}
 	case strings.HasPrefix(ref.RemoteRef, "refs/tags/"):
 		return refVerdict{done: true, pass: true, lane: LaneTag, reason: "tag push; release gates own tags"}
-	case ref.RemoteRef == "refs/heads/main" || ref.RemoteRef == "refs/heads/master":
-		return refVerdict{done: true, reason: fmt.Sprintf("an agent never pushes to %s; changes land through a pull request", ref.RemoteRef)}
 	case !strings.HasPrefix(ref.RemoteRef, "refs/heads/"):
 		return refVerdict{done: true, reason: fmt.Sprintf("ref %q is in an unknown namespace; agent pushes may only update refs/heads/<branch>", ref.RemoteRef)}
 	}

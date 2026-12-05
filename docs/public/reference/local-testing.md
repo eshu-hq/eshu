@@ -170,7 +170,9 @@ change needs a new full review.
 
 The `review-attest-pre-push` hook enforces this at `git push`
 ([pre-commit hooks](local-testing/pre-commit-hooks.md#review-receipt-on-agent-pushes)).
-A push with an agent harness in its process ancestry needs a matching receipt.
+A push with an agent harness in its process ancestry needs a matching receipt,
+a lane the hook can prove from git (tier S, a small rebase conflict fix), or an
+owner order (a prompt line beginning `push it`).
 A human push needs none: the hook prints one line, logs it, and lets it
 through. The receipt is local proof for the agent workflow. It does not replace
 GitHub review or a required hosted check. Before a merge, run the

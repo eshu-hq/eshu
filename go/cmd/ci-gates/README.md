@@ -134,6 +134,7 @@ users, or external automation may still invoke the script directly.
 ```bash
 ci-gates review-attest capture   # then verify; no flags needed
 ci-gates review-attest pre-push [--repo-root R] <remote-name> <remote-url>
+ci-gates review-attest owner-order --branch B --note "push it" [--repo-root R]
 ```
 
 `capture` records the exact review inputs on a clean named feature branch;
@@ -142,7 +143,10 @@ submodules, claims, packet, verdict). A mismatch names the first changed field
 and voids the receipt. Omitted flags resolve to
 `<git-dir>/eshu-review/<branch>/`, and an omitted `--base` stores the
 merge-base sha of `origin/main`. `pre-push` is the hook entry: it refuses an
-agent push with no matching receipt (rules in `internal/review/attestation`).
+agent push with no matching receipt, proven lane or owner order (rules in
+`internal/review/attestation`; lane data in `specs/review-lanes.v1.yaml`).
+`owner-order` is the owner's terminal mint for one push; it refuses an agent
+ancestor.
 
 ### reuse
 

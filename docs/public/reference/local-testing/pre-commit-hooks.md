@@ -96,20 +96,63 @@ the hooks never depend on the plugin's exact-toolchain build.
    push with a warning. If `ps` fails, the push is refused.
 2. **A human push** prints `review-attest: human push (no agent ancestor);
    receipt not required` and passes. No ref rules apply.
-3. **An agent push** may delete a ref or push a tag. It may not push `main`,
-   `master` or any ref outside `refs/heads/`. A branch push must send the
-   checked-out commit to `refs/heads/<current branch>`.
-4. **The receipt.** `review-attest verify` runs with the default paths. On a
-   missing or stale receipt the hook prints the binding that changed, the
-   expected receipt path, and the capture command, and refuses.
+3. **An agent push** may delete a branch other than `main` or `master`, or
+   push a tag. It may not push to or delete `main` or `master`, or touch any ref
+   outside `refs/heads/`. A branch push must send the checked-out commit to
+   `refs/heads/<current branch>`.
+4. **The receipt.** `review-attest verify` runs with the default paths. A
+   matching receipt passes (`lane=receipt`).
+5. **A receipt-less lane.** With a stale or missing receipt the hook still passes
+   a push it can prove, from git objects, belongs to an exempt lane. Every lane
+   measures from the anchor, the last receipted review, so limits are cumulative.
+   With no anchor there is no lane.
+6. **An owner order.** One unspent owner-order token passes one push.
+7. **Refusal.** The hook prints each lane's first failing criterion, the
+   expected receipt path, and the capture command.
+
+| Lane | Passes when |
+|---|---|
+| `tier-s` | the branch only grew since the anchor, within 5 files, 60 changed lines and 20 net-new Markdown lines; every file is Markdown, shell, JSON, YAML, a test or a fixture; none is a gate, hook or agent-rule path or a path a gate definition names; no test line is deleted; no added line is a skip (`t.Skip`, `exit 0`, `|| true`, and similar) |
+| `rebase-identical` | history was rewritten and each anchor commit replays onto `origin/main` to exactly the tree the branch holds |
+| `row-4a` | a rebase with up to 2 conflicted tier S files and at most 10 choice lines |
+| `conflict-fix` | a rebase with one conflicted file of any type (not a gate or agent-rule path) and at most 10 choice lines |
+
+The numbers and path lists live in `specs/review-lanes.v1.yaml`; the hook reads
+that file from the anchor commit, never from the worktree. A pass prints and logs
+`unenforced: open-findings,claims,checks,pr-comment`: the hook does not read
+GitHub, so those four criteria stay the reviewer's job.
+
+An **owner order** is a prompt line that begins `push it`, with no negation
+(`don't`, `do not`, `not yet`, `wait`) and no `?`. The eshu-agent-kit prompt hook
+turns it into a token bound to that session's harness process. It covers one push
+for 60 minutes. "Go ahead" and "ship it" mint nothing. Where a harness has no
+prompt hook, the owner runs this in their own terminal:
+
+```bash
+go -C go run ./cmd/ci-gates review-attest owner-order --branch <branch> --note "push it"
+```
+
+The command refuses when it has an agent ancestor. Tokens live in
+`<git-common-dir>/eshu-review/owner-orders/` and move to `used/` when spent; a
+symlink anywhere on that path is refused, and a harness nested under another
+harness cannot spend a prompt token.
 
 Every decision appends one JSON line to
 `<git-common-dir>/eshu-review/push-log.jsonl` (time, class, signal, branch, sha,
-remote name, ref, lane, result, reason). A push the owner types into an agent
+remote name, ref, lane, result, reason, and for lane decisions the anchor head,
+counts and the unenforced list). A push the owner types into an agent
 harness counts as an agent push; push from your own terminal.
 
 NOT_COVERED:
 
+- A lane cannot prove a conflict resolution that regenerates a file, a conflict
+  larger than the caps, or an agent-rule conflict with choices; those take a
+  scoped review and a receipt, or an owner order.
+- A branch whose anchor commit lacks `specs/review-lanes.v1.yaml` has no lanes
+  until a review is captured on a commit that carries it.
+- Owner orders on a harness with no prompt hook and no write guard depend on the
+  terminal mint. If a harness runs the mint's `ps` walk and finds no agent
+  ancestor (a detached pane), it cannot tell the owner from the agent.
 - pre-commit hands a pre-push hook only the first ref of a push that is not a
   delete and has commits the remote lacks. A push of several refs is checked for
   one ref under pre-commit. The Go command checks every line it is given.
