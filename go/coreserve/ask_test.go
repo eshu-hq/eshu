@@ -179,16 +179,17 @@ func TestBuildAskConfiguredAndNarrates(t *testing.T) {
 		t.Fatalf("narration status state = %q; want available (body=%v)", state, status)
 	}
 
-	// Drive POST /api/v0/ask and prove BuildAsk called SetPosture internally:
-	// the mock LLM must receive the narration turn and the response must carry
-	// the narrated prose rather than falling back to the raw packet summary.
+	// Drive POST /api/v0/ask with a caller bearer distinct from AskDeps.APIKey
+	// to prove BuildAsk called SetPosture internally AND inner reads forward
+	// the caller's request credentials rather than falling back to APIKey.
+	const callerBearer = "Bearer caller-scoped-token"
 	req := httptest.NewRequest(
 		http.MethodPost,
 		"/api/v0/ask",
 		strings.NewReader(`{"question":"What service entrypoint does the demo repo expose?"}`),
 	)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+askTestAPIKey)
+	req.Header.Set("Authorization", callerBearer)
 	rec := httptest.NewRecorder()
 	res.Handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -213,12 +214,12 @@ func TestBuildAskConfiguredAndNarrates(t *testing.T) {
 		}
 		t.Fatalf("provider Authorization = %q; want %q", gotAuth, "Bearer "+askTestCredValue)
 	}
-	if innerAuth := sawInnerAuth.Load(); innerAuth == nil || *innerAuth != "Bearer "+askTestAPIKey {
+	if innerAuth := sawInnerAuth.Load(); innerAuth == nil || *innerAuth != callerBearer {
 		gotAuth := "<nil>"
 		if innerAuth != nil {
 			gotAuth = *innerAuth
 		}
-		t.Fatalf("in-process Authorization = %q; want %q", gotAuth, "Bearer "+askTestAPIKey)
+		t.Fatalf("in-process Authorization = %q; want %q (must forward caller credentials, not APIKey)", gotAuth, callerBearer)
 	}
 }
 

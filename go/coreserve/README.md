@@ -9,7 +9,8 @@ and core-api consume the same implementation and exactly one binary
 computes a given auth family.
 
 - No copied query tree, no conversion layer, no per-leaf handler forks.
-  Aliases and one-line forwarders only, no logic.
+  Aliases and one-line forwarders only, no logic (except the thin
+  `AskDeps`/`AskResult`/`BuildAsk` delegation wrapper in `ask.go`).
 - `NewCoreServeMux` delegates to `query.NewCoreServeMux` (pure
   delegation, no new runtime path — see the `Observability:` paragraph
   in `doc.go`).
@@ -355,13 +356,12 @@ by a PR; see Versioning.
   probes unknown.
 - Observability: pure delegation; no new metric, span, log, status
   field, or env var is defined.
-- Module closure grows from 1092 to 1145 packages (`go list -deps ./...`
-  with `GOWORK=off`), adding `go/internal/cli/support`,
-  `go/internal/serviceintel`, `go/internal/reportbundle`,
-  `go/internal/answerquality`, `go/internal/answernarration`,
-  `go/internal/replay`, `go/internal/askwiring`, and
-  `go/internal/ask/{catalog,engine,facet,governance,provider,render}` (0
-  new third-party modules; excludes `go/internal/ask/sandbox`).
+- Module closure grows from 1100 packages at base `e23065235` to 1147
+  packages (`GOWORK=off GOTOOLCHAIN=go1.26.11 go list -deps ./...`),
+  adding `go/internal/askwiring`,
+  `go/internal/ask/{catalog,engine,governance,provider}`, the
+  `go/internal/mcp*` tree (41 packages), and `go/internal/payloadusage`
+  (0 new third-party modules; excludes `go/internal/ask/sandbox`).
 
 ## Versioning
 

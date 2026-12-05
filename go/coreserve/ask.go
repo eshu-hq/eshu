@@ -73,7 +73,11 @@ func BuildAsk(deps AskDeps) AskResult {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
-	res := askwiring.BuildAskHandler(getenv, deps.InProcessHandler, deps.APIKey, deps.Logger)
+	logger := deps.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	res := askwiring.BuildAskHandler(getenv, deps.InProcessHandler, deps.APIKey, logger)
 	ready := res.AdapterReady()
 	posture := askwiring.BuildNarrationPosture(getenv, ready)
 	res.SetPosture(posture)
