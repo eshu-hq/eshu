@@ -71,6 +71,42 @@ gates:
     ci_only_reason: ""
     hook_id: go-lint
 
+  - id: exported-doc-comments
+    name: Exported Go doc comments (new code)
+    category: hygiene
+    layer: hygiene
+    purpose: "Fails when a new or changed exported Go identifier has no doc comment, or one that says nothing (// TODO, // Foo ...)."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "go/**"
+      - "go/.golangci-exported.yml"
+      - "go/cmd/doc-comment-lint/**"
+      - "scripts/verify-exported-doc-comments.sh"
+      - "scripts/test-exported-doc-comments.sh"
+      - "scripts/lib/gate-diff-base.sh"
+    self_test_triggers:
+      - "go/.golangci-exported.yml"
+      - "go/cmd/doc-comment-lint/**"
+      - "scripts/verify-exported-doc-comments.sh"
+      - "scripts/test-exported-doc-comments.sh"
+      - "scripts/lib/gate-diff-base.sh"
+    local:
+      # revive's exported rule through golangci-lint --new-from-rev, plus
+      # go/cmd/doc-comment-lint for placeholder comments. New-code scope
+      # because 662 existing exported identifiers lack a good comment
+      # (2026-12-04); a separate config because golangci-lint has no
+      # per-linter new-only switch (see go/.golangci-exported.yml).
+      command: "bash scripts/verify-exported-doc-comments.sh"
+      pre_push: floor
+      test_command: "bash scripts/test-exported-doc-comments.sh"
+    ci:
+      workflow: test.yml
+      job: "go-core"
+    requirements:
+      - go
+    ci_only_reason: ""
+
   - id: go-build
     name: Go build (all binaries)
     category: build

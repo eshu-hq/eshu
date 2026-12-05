@@ -320,6 +320,35 @@ lane selector diffs the PR head against its branch point (the merge base with
 the event's base commit) so a PR that branched before later `main` commits does
 not select lanes for those commits.
 
+## Rules The Root AGENTS.md No Longer States
+
+The #12050 scope ruling cut four rules from the root `AGENTS.md`. Each now has
+a blocking check with a seeded RED/GREEN self-test (#12129):
+
+| Rule | Check | Self-test |
+| --- | --- | --- |
+| PR text passes the publish skill's shape check | the `shape` arm of `scripts/dev/pre-enqueue-check.sh` | `scripts/dev/test-pre-enqueue-check.sh` |
+| No closing keyword unless the issue should close | the `closing` arm of the same script | same |
+| Every new or changed exported Go identifier has a useful doc comment | registry gate `exported-doc-comments`: `scripts/verify-exported-doc-comments.sh` | `scripts/test-exported-doc-comments.sh` |
+| A new HTTP route has a handler test | registry gate `route-coverage`: `scripts/verify-route-coverage.sh` | `scripts/test-verify-route-coverage.sh` and `scripts/test-gate-fetch-base-guard.sh` |
+
+`exported-doc-comments` has two parts, both scoped to lines the branch added or
+changed. revive's `exported` rule (`go/.golangci-exported.yml`) runs through
+`golangci-lint --new-from-rev` and fails a missing doc comment or one that does
+not start with the identifier. `go/cmd/doc-comment-lint` fails a placeholder
+that revive accepts: an empty comment, `// TODO`, `// Foo ...`, or the
+identifier alone. The scope is new code because a whole-tree run found 662
+existing exported identifiers without a good comment (2026-12-04), and the rule
+lives in its own config because `golangci-lint` has no per-linter new-only
+switch: `issues.new-from-rev` in `go/.golangci.yml` would make every linter
+new-only. Test files and generated files are exempt. The base comes from
+an explicit override in the script's environment, then the first parent of a pull-request merge ref,
+then the merge base with `origin/main`; with no base the gate fails closed.
+
+`pre-enqueue-check.sh` finds the shape check in the kit-installed skill. See
+[Pre-Merge Check](pre-merge-check.md) for the lookup order and the
+closing-keyword rule.
+
 ## Moved-File Reference Guard
 
 Any `go/**`, `docs/**/*.md`, or `*.md` change selects `scripts/verify-moved-file-refs.sh`. It fails a

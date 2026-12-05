@@ -1,0 +1,41 @@
+# golangci-lint configuration for the exported doc comment gate (#12129).
+#
+# Run by scripts/verify-exported-doc-comments.sh with --new-from-rev, so only
+# lines a branch added or changed are judged. It is a separate file from
+# .golangci.yml on purpose: golangci-lint has no per-linter "new code only"
+# switch, so putting issues.new-from-rev in .golangci.yml would make every
+# linter in the whole-module run new-only and weaken it. A whole-tree run of
+# this rule found 662 existing issues on 2026-12-04, so the rule can only be
+# enforced on new code.
+#
+# revive's exported rule fails an exported function, method, type, const or var
+# with no doc comment, and one whose comment does not start with its name. It
+# accepts a placeholder such as "// Foo ..."; go/cmd/doc-comment-lint rejects
+# those. Pinned to the golangci-lint version in .golangci.yml.
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - revive
+  settings:
+    revive:
+      enable-all-rules: false
+      rules:
+        - name: exported
+          # The stutter check is a naming rule (the naming standard and the
+          # filename-stutter gate own it), not a documentation rule.
+          arguments:
+            - disableStutteringCheck
+  exclusions:
+    # Generated files are skipped (generated: lax is the default); test files
+    # are skipped because Test*, Benchmark* and Fuzz* names are exported by
+    # the testing contract and document themselves.
+    rules:
+      - path: _test\.go
+        linters:
+          - revive
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

@@ -85,6 +85,10 @@ jobs:
       - name: Verify OpenAPI surface
         run: scripts/verify-openapi.sh
 
+      # #12129: the handler-test rule left the root AGENTS.md; this is its check.
+      - name: Verify route coverage gate
+        run: scripts/verify-route-coverage.sh
+
       - name: Verify edge source-tool coverage
         run: scripts/verify-edge-source-tool-coverage.sh
 

@@ -52,6 +52,17 @@ runs:
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint')) }}
       shell: bash
       run: bash scripts/test-golangci-awscloud-credentials.sh --skip-tree
+    # #12129: the exported-doc-comment rule left the root AGENTS.md; revive's
+    # exported rule plus the placeholder check, on lines this PR adds. The
+    # test mirror runs the seeded RED/GREEN cases in a scratch module.
+    - name: Verify exported doc comments
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'exported-doc-comments')) }}
+      shell: bash
+      run: bash scripts/verify-exported-doc-comments.sh
+    - name: Test exported doc comment gate
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'exported-doc-comments')) }}
+      shell: bash
+      run: bash scripts/test-exported-doc-comments.sh
     - name: Check gofumpt formatting
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-fmt')) }}
       working-directory: go

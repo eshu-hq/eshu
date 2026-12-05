@@ -62,16 +62,22 @@ git init -q -b main "${seed}"
 printf 'a1\n' >"${seed}/a.txt"
 printf 'b1\n' >"${seed}/b.txt"
 g "${seed}" add -A && g "${seed}" commit -qm base
-# commit_on <branch> <file> <content>: one commit on a branch cut from base.
+# commit_on <branch> <file> <content> [message]: one commit on a branch cut
+# from base; the message defaults to the branch name.
 commit_on() {
 	g "${seed}" checkout -q -B "$1" main
 	printf '%s\n' "$3" >"${seed}/$2"
-	g "${seed}" commit -qam "$1"
+	g "${seed}" commit -qam "${4:-$1}"
 	git -C "${seed}" rev-parse HEAD
 }
 HEAD_SHA="$(commit_on feature a.txt head)"
 TIP_OK="$(commit_on q-ok b.txt tip)"
 TIP_BAD="$(commit_on q-bad a.txt tip)"
+# Heads for the closing-keyword cases (scripts/lib/test-pre-enqueue-check-body-cases.sh).
+# GitHub closed #7212 on PR #7679 for a subject ending "resolved (#7212)".
+HEAD_RESOLVED="$(commit_on feature-resolved a.txt head 'Record how requests resolved (#7332)')"
+HEAD_TRAILER="$(commit_on feature-trailer a.txt head $'Tighten the gate\n\nFixes #7332')"
+HEAD_REFS="$(commit_on feature-refs a.txt head $'Tighten the gate\n\nRefs #7332 and refs #7088')"
 g "${seed}" checkout -q main
 new_origin() {
 	git clone -q --bare "${seed}" "$1"
@@ -115,6 +121,13 @@ chmod +x "${work}/bin/ci-gates"
 # fake serves the per-case lists. One case below unsets this to run the real
 # `go run ./cmd/ci-gates` against specs/ci-gates.v1.yaml.
 export PRE_ENQUEUE_CI_GATES="${work}/bin/ci-gates"
+# The publish skill's check-shape.sh is installed by the eshu-agent-kit and is
+# not present where this runs in CI, so a fake serves the same contract
+# (#12129). The cases file below also runs the real one when
+# PRE_ENQUEUE_REAL_CHECK_SHAPE names it.
+cp "${repo_root}/scripts/lib/test-pre-enqueue-check-fake-check-shape.sh" "${work}/bin/check-shape.sh"
+chmod +x "${work}/bin/check-shape.sh"
+export PRE_ENQUEUE_CHECK_SHAPE="${work}/bin/check-shape.sh"
 export PATH="${work}/bin:${PATH}"
 
 # new_case <name> [origin]: green fixtures plus a fresh single-branch clone,
@@ -127,7 +140,8 @@ new_case() {
 	mkdir -p "${FIXTURES}"
 	git clone -q --single-branch --branch main "${2:-${work}/origin.git}" "${CLONE}"
 	jq -n --arg h "${HEAD_SHA}" '{state:"OPEN",isDraft:false,headRefOid:$h,
-		mergeStateStatus:"CLEAN",body:"Tightens the gate.\n\nCloses #7332\n",
+		mergeStateStatus:"CLEAN",title:"Tighten the gate",
+		body:"Fixes #7332.\n\nTightens the gate.\n",
 		files:[{path:"a.txt"},{path:"docs/x.md"}]}' >"${FIXTURES}/pr.json"
 	jq -n --arg t "${TIP_OK}" '{data:{repository:{mergeQueue:{entries:{
 		pageInfo:{hasNextPage:false},
@@ -188,14 +202,14 @@ run
 ok=0
 [[ "${RC}" -eq 0 ]] || ok=1
 [[ "$(fail_lines)" == 0 ]] || ok=1
-[[ "$(rg -c '^PASS ' <<<"${OUT}")" == 6 ]] || ok=1
+[[ "$(rg -c '^PASS ' <<<"${OUT}")" == 8 ]] || ok=1
 rg -q "clean against queue tip ${TIP_OK} \(#202\)" <<<"${OUT}" || ok=1
 rg -q 'queued #201 \(position 1\) file overlap: docs/x.md$' <<<"${OUT}" || ok=1
 rg -q 'queued #202 \(position 2\) file overlap: none$' <<<"${OUT}" || ok=1
-rg -q 'closing keywords: Closes #7332' <<<"${OUT}" || ok=1
+rg -q 'closing keywords: Fixes #7332 ' <<<"${OUT}" || ok=1
 rg -q 'merge-main  base drift: 0 commit\(s\) on origin/main since the merge base; files changed on both sides: none$' <<<"${OUT}" || ok=1
 if rg -q 'non-closing references:' <<<"${OUT}"; then ok=1; fi
-check "GREEN all six arms pass, exit 0" "${ok}"
+check "GREEN all eight arms pass, exit 0" "${ok}"
 printf '%s\n' "${OUT}" | sed 's/^/    | /'
 ok=0
 if rg -v '^(pr view|api graphql|api repos/eshu-hq/eshu/commits/[0-9a-f]{40}/status|api --paginate repos/eshu-hq/eshu/commits/[0-9a-f]{40}/check-runs\?per_page=100(&filter=all)? )' \
@@ -301,12 +315,12 @@ rg -q 'non-closing references: #7088 \(do not close on merge\)' <<<"${OUT}" || o
 check "GREEN bare issue reference keeps #7088 open" "${ok}"
 
 new_case mixed-references
-edit pr.json '.body = "Tightens the gate.\n\nCloses #7360\nIssue: #7088\n"'
+edit pr.json '.body = "Fixes #7360.\n\nTightens the gate.\n\nIssue: #7088\n"'
 run
 ok=0
 [[ "${RC}" -eq 0 ]] || ok=1
 [[ "$(fail_lines)" == 0 ]] || ok=1
-rg -q 'closing keywords: Closes #7360 \(confirm each is meant to close\)' <<<"${OUT}" || ok=1
+rg -q 'closing keywords: Fixes #7360 \(confirm each is meant to close\)' <<<"${OUT}" || ok=1
 rg -q 'non-closing references: #7088 \(do not close on merge\)' <<<"${OUT}" || ok=1
 check "GREEN mixed references label closure independently" "${ok}"
 
@@ -366,6 +380,7 @@ source "${repo_root}/scripts/lib/test-pre-enqueue-check-checks-cases.sh"
 source "${repo_root}/scripts/lib/test-pre-enqueue-check-suite-cases.sh"
 source "${repo_root}/scripts/lib/test-pre-enqueue-check-attempts-cases.sh"
 source "${repo_root}/scripts/lib/test-pre-enqueue-check-reviewd-cases.sh"
+source "${repo_root}/scripts/lib/test-pre-enqueue-check-body-cases.sh"
 new_case unresolved
 edit threads.json '.data.repository.pullRequest.reviewThreads.nodes[1].isResolved = false'
 expect_red "unresolved review thread" threads
