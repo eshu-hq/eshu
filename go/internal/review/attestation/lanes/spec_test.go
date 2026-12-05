@@ -101,7 +101,7 @@ func TestParseLaneSpecRejectsBadSpecs(t *testing.T) {
 		},
 		"empty text": func(s string) string { return strings.Replace(s, `{text: "t.Skip"`, `{text: ""`, 1) },
 		"no gate roots": func(s string) string {
-			return strings.Replace(s, "  gate_roots:\n    - \"specs/ci-gates.d\"\n    - \".github/workflows\"\n", "  gate_roots: []\n", 1)
+			return strings.Replace(s, "  gate_roots:\n    - \"specs/ci-gates.d\"\n    - \".github/workflows\"\n    - \".pre-commit-config.yaml\"\n", "  gate_roots: []\n", 1)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -71,11 +71,12 @@ excluded_paths:
   path_globs:
     - "docs/internal/agent-*.md"
   # `git grep -l -F <path>` over these roots at HEAD: a changed path that a gate
-  # definition or workflow names is a gate path. Literal paths only; the hook
-  # does not expand trigger globs.
+  # definition, a workflow or a pre-commit hook entry names is a gate path.
+  # Literal paths only; the hook does not expand trigger globs.
   gate_roots:
     - "specs/ci-gates.d"
     - ".github/workflows"
+    - ".pre-commit-config.yaml"
 
 # Files whose existing lines are assertions. Tier S may only ADD a new file of
 # this class or APPEND lines after the last line of an existing one: deleting a
@@ -105,6 +106,9 @@ skip_patterns:
     - {text: "os.Exit(", match: contains}
     - {text: "TestMain(", match: contains}
     - {text: "testing.Short", match: contains}
+    - {text: "os.Args", match: contains, only_basename_globs: ["*_test.go"]}
+    - {text: "test.run", match: contains}
+    - {text: "test.skip", match: contains}
     - {text: "return", match: contains, only_basename_globs: ["*_test.go"]}
     - {text: "return 0", match: contains, only_basename_globs: ["test-*.sh"]}
     - {text: "exit", match: contains, only_basename_globs: ["test-*.sh"]}
