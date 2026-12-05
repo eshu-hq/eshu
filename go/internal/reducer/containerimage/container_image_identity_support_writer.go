@@ -267,15 +267,19 @@ current_claim AS MATERIALIZED (
       AND work_item.container_image_identity_v3_required
       AND work_item.container_image_identity_v3_authorized_status = work_item.status
     RETURNING work_item.work_item_id
+),
+inserted_set AS (
+    INSERT INTO container_image_identity_support_sets (
+        set_id, scope_id, content_hash, support_count, created_at
+    )
+    SELECT $1, $2, $4, $5, clock_timestamp()
+    FROM current_claim
+    ON CONFLICT (scope_id, content_hash) DO UPDATE
+    SET created_at = clock_timestamp()
+    RETURNING set_id
 )
-INSERT INTO container_image_identity_support_sets (
-    set_id, scope_id, content_hash, support_count, created_at
-)
-SELECT $1, $2, $4, $5, clock_timestamp()
-FROM current_claim
-ON CONFLICT (scope_id, content_hash) DO UPDATE
-SET created_at = clock_timestamp()
-RETURNING set_id
+SELECT set_id
+FROM inserted_set
 `
 
 const containerImageIdentitySupportPublishQuery = `
