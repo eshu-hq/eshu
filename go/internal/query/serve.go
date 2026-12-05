@@ -83,8 +83,9 @@ type CoreServeDeps struct {
 	CookieSecure CookieSecureMode
 	// BootstrapMode selects the first-run setup wizard posture.
 	BootstrapMode string
-	// Getenv reads operator configuration for sub-wiring (metrics targets,
-	// SSM bounds, semantic embedder). Nil reads as empty.
+	// Getenv reads operator configuration for sub-wiring (content search
+	// budget, metrics targets, SSM bounds, semantic embedder). Nil reads as
+	// empty.
 	Getenv func(string) string
 	// Metrics is the prebuilt Prometheus/Mimir time-series source. The
 	// serving binary builds it (store wiring lives outside package query

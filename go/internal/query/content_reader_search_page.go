@@ -70,8 +70,9 @@ type unscopedSettings struct {
 // build instead.
 var _ querycontract.UnscopedFileSearcher = (*ContentReader)(nil)
 
-// WithUnscopedSearch sets the work budget and logger of the unscoped file
-// search. A zero budget keeps unscoped.DefaultBudget and a nil logger keeps
+// WithUnscopedSearch sets the work budget of unscoped searches and the logger
+// used for unscoped partial, snippet degradation, and scoped deadline
+// warnings. A zero budget keeps unscoped.DefaultBudget and a nil logger keeps
 // slog.Default().
 func (cr *ContentReader) WithUnscopedSearch(budget time.Duration, logger *slog.Logger) *ContentReader {
 	cr.unscoped = unscopedSettings{budget: budget, logger: logger}
@@ -347,6 +348,7 @@ func scopedSearchPatternClass(pattern string) string {
 func recordScopedSearch(
 	ctx context.Context,
 	inst *telemetry.Instruments,
+	logger *slog.Logger,
 	span trace.Span,
 	operation, scopeClass, patternClass string,
 	start time.Time,
@@ -376,7 +378,10 @@ func recordScopedSearch(
 		inst.ContentSearchScopedDuration.Record(ctx, elapsed.Seconds(), attrs)
 	}
 	if outcome == scopedSearchOutcomeContextDeadline {
-		slog.Default().LogAttrs(ctx, slog.LevelWarn, "scoped_search_context_deadline",
+		if logger == nil {
+			logger = slog.Default()
+		}
+		logger.LogAttrs(ctx, slog.LevelWarn, "scoped_search_context_deadline",
 			slog.String("operation", operation),
 			slog.String("pattern_class", patternClass),
 			slog.Int64("elapsed_ms", elapsed.Milliseconds()),

@@ -47,7 +47,7 @@ func (cr *ContentReader) searchFileContentScoped(
 	)
 	defer span.End()
 	defer func() {
-		recordScopedSearch(ctx, cr.instruments, span, operation, scopedSearchScopeClass(operation), patternClass, start, len(results), err, limit, offset)
+		recordScopedSearch(ctx, cr.instruments, cr.unscoped.logger, span, operation, scopedSearchScopeClass(operation), patternClass, start, len(results), err, limit, offset)
 	}()
 
 	rawPatternArg := len(args) + 1
@@ -147,8 +147,8 @@ func (cr *ContentReader) enrichFileSnippetsWithTimeout(ctx context.Context, patt
 
 	enriched, timedOut, runErr := cr.runSnippetReRead(ctx, pattern, files, timeout)
 	// The pattern never enters a span attribute, label, or log line: only
-	// counts, the timeout classification, and (for non-timeout failures) the
-	// error itself.
+	// counts and the timeout classification go on span attributes, and
+	// non-timeout warnings log only counts and a closed error classification.
 	span.SetAttributes(
 		attribute.Int("search.snippet_rows", len(files)),
 		attribute.Int("search.snippet_enriched", enriched),
@@ -157,17 +157,23 @@ func (cr *ContentReader) enrichFileSnippetsWithTimeout(ctx context.Context, patt
 	if runErr != nil && !timedOut {
 		span.RecordError(runErr)
 		// Operator-visible signal: the span alone does not page anyone at
-		// 3 AM, and omission here is silent by contract. The pattern never
-		// enters the log line, only counts and the error itself.
+		// 3 AM, and omission here is silent by contract. Raw driver errors
+		// can quote bound request parameters (such as pattern), so log only
+		// counts, a closed error_class, and a validated SQLSTATE.
 		logger := cr.unscoped.logger
 		if logger == nil {
 			logger = slog.Default()
 		}
-		logger.WarnContext(ctx, "search snippet enrichment degraded to omission",
+		errClass, sqlstate := classifySnippetReReadError(runErr)
+		attrs := []slog.Attr{
 			slog.Int("snippet_rows", len(files)),
 			slog.Int("snippet_enriched", enriched),
-			slog.String("error", runErr.Error()),
-		)
+			slog.String("error_class", errClass),
+		}
+		if sqlstate != "" {
+			attrs = append(attrs, slog.String("sqlstate", sqlstate))
+		}
+		logger.LogAttrs(ctx, slog.LevelWarn, "search snippet enrichment degraded to omission", attrs...)
 	}
 }
 
@@ -238,4 +244,47 @@ func (cr *ContentReader) runSnippetReRead(ctx context.Context, pattern string, f
 func isStatementTimeout(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "57014"
+}
+
+// classifySnippetReReadError maps a snippet re-read error onto a closed
+// error_class vocabulary plus an optional validated 5-character SQLSTATE so
+// degradation warnings never echo raw driver error text or bound patterns.
+func classifySnippetReReadError(err error) (errorClass, sqlstate string) {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "context_deadline", ""
+	case errors.Is(err, context.Canceled):
+		return "context_canceled", ""
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		if isSQLState(pgErr.Code) {
+			return "postgres_error", pgErr.Code
+		}
+		return "postgres_error", ""
+	}
+	switch {
+	case errors.Is(err, sql.ErrConnDone):
+		return "sql_conn_done", ""
+	case errors.Is(err, sql.ErrTxDone):
+		return "sql_tx_done", ""
+	default:
+		return "store_error", ""
+	}
+}
+
+func isSQLState(code string) bool {
+	if len(code) != 5 {
+		return false
+	}
+	for i := range len(code) {
+		c := code[i]
+		isDigit := c >= '0' && c <= '9'
+		isUpper := c >= 'A' && c <= 'Z'
+		isLower := c >= 'a' && c <= 'z'
+		if !isDigit && !isUpper && !isLower {
+			return false
+		}
+	}
+	return true
 }
