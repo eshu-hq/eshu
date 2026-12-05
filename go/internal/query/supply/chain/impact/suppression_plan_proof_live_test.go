@@ -20,10 +20,10 @@ import (
 )
 
 const (
-	// suppressionPathsFallbackTimeout bounds a live run that carries no
-	// go test -timeout deadline (for example -timeout=0) so a stalled server
-	// still fails closed instead of hanging forever (#12093).
-	suppressionPathsFallbackTimeout = 10 * time.Minute
+	// suppressionPathsMaxProofBudget caps the proof context budget so both
+	// generous go test -timeout shards (for example 15m) and unset deadlines
+	// (-timeout=0) fail closed inside a single bounded window (#12093).
+	suppressionPathsMaxProofBudget = 8 * time.Minute
 	// suppressionPathsCleanupHeadroom reserves time before t.Deadline() so
 	// the test context cancels cleanly and lets t.Cleanup drop the disposable
 	// proof database before go test terminates the binary (#12093).
@@ -32,18 +32,23 @@ const (
 
 // suppressionPathsProofDeadline derives the proof context deadline from
 // t.Deadline(), reserving cleanup headroom so t.Cleanup can force-drop the
-// disposable database before go test panics. When t.Deadline() is absent
-// (-timeout=0), it falls back to suppressionPathsFallbackTimeout so the proof
-// retains a liveness bound without imposing a tight host-bound wall-clock
-// ceiling (#7553, #12093).
+// disposable database before go test panics, while clamping the derived budget
+// at suppressionPathsMaxProofBudget. When t.Deadline() is absent (-timeout=0),
+// it uses the same suppressionPathsMaxProofBudget so local and CI runs fail
+// closed identically (#7553, #12093).
 func suppressionPathsProofDeadline(now, testDeadline time.Time, hasTestDeadline bool) time.Time {
+	maxDeadline := now.Add(suppressionPathsMaxProofBudget)
 	if !hasTestDeadline {
-		return now.Add(suppressionPathsFallbackTimeout)
+		return maxDeadline
 	}
-	if testDeadline.Sub(now) > suppressionPathsCleanupHeadroom {
-		return testDeadline.Add(-suppressionPathsCleanupHeadroom)
+	if testDeadline.Sub(now) <= suppressionPathsCleanupHeadroom {
+		return testDeadline
 	}
-	return testDeadline
+	d := testDeadline.Add(-suppressionPathsCleanupHeadroom)
+	if d.Sub(now) > suppressionPathsMaxProofBudget {
+		return maxDeadline
+	}
+	return d
 }
 
 type suppressionQueryPlanProof struct {

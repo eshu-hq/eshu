@@ -11,7 +11,7 @@ HELPER_PROOFS = {
     "go/internal/query/supply/chain/impact/suppression_plan_proof_live_test.go": {
         "consumer_file": "go/internal/query/supply/chain/impact/suppression_paths_performance_live_test.go",
         "consumer_test": "TestSupplyChainSuppressionPathsPerformanceLive",
-        "helper_sha256": "ec845f1d8be2b53abe678979a432ea8a00b0a94935c5886b23ef989ce25666c9",
+        "helper_sha256": "d9c97197155568a64788827504068bd98d758a63a02dbf4793299c8fedfe4952",
         "consumer_sha256": "2248252eaed27822381cc7acdf7663e1a9e6b7847010aa9023d57cf29ef7ea21",
     },
     "go/internal/query/supply/chain/runtime_context_scope_live_test.go": {

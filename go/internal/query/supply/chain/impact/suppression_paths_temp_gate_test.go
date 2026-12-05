@@ -63,9 +63,9 @@ func TestSuppressionTempGateSplit(t *testing.T) {
 }
 
 // TestSuppressionPathsProofDeadline pins the #12093 liveness deadline
-// derivation: honor t.Deadline() minus cleanup headroom when ample budget
-// exists, never underflow into the past on tight deadlines, and apply the
-// generous fallback liveness bound when go test runs without -timeout.
+// derivation: honor t.Deadline() minus cleanup headroom when within budget,
+// clamp generous deadlines and unset deadlines at the 8m max proof budget, and
+// never underflow into the past on tight deadlines.
 func TestSuppressionPathsProofDeadline(t *testing.T) {
 	now := time.Date(2026, 12, 5, 17, 0, 0, 0, time.UTC)
 
@@ -76,15 +76,27 @@ func TestSuppressionPathsProofDeadline(t *testing.T) {
 		want            time.Time
 	}{
 		{
-			name:            "no test deadline uses fallback liveness bound",
+			name:            "no test deadline uses 8m max proof budget",
 			hasTestDeadline: false,
-			want:            now.Add(10 * time.Minute),
+			want:            now.Add(8 * time.Minute),
 		},
 		{
-			name:            "15m CI shard deadline reserves cleanup headroom",
+			name:            "15m CI shard deadline clamps at 8m max proof budget",
 			testDeadline:    now.Add(15 * time.Minute),
 			hasTestDeadline: true,
-			want:            now.Add(14*time.Minute + 15*time.Second),
+			want:            now.Add(8 * time.Minute),
+		},
+		{
+			name:            "exact cap boundary after headroom stays at 8m",
+			testDeadline:    now.Add(8*time.Minute + 45*time.Second),
+			hasTestDeadline: true,
+			want:            now.Add(8 * time.Minute),
+		},
+		{
+			name:            "6m deadline reserves 45s cleanup headroom",
+			testDeadline:    now.Add(6 * time.Minute),
+			hasTestDeadline: true,
+			want:            now.Add(5*time.Minute + 15*time.Second),
 		},
 		{
 			name:            "exact headroom boundary does not underflow",
@@ -94,9 +106,9 @@ func TestSuppressionPathsProofDeadline(t *testing.T) {
 		},
 		{
 			name:            "remaining time below headroom preserves test deadline",
-			testDeadline:    now.Add(20 * time.Second),
+			testDeadline:    now.Add(30 * time.Second),
 			hasTestDeadline: true,
-			want:            now.Add(20 * time.Second),
+			want:            now.Add(30 * time.Second),
 		},
 	}
 	for _, tc := range tests {
