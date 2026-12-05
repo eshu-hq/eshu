@@ -5,25 +5,26 @@
 # prepush-proof-gate.py — sub-second static pre-push proof gate for Eshu.
 # Pure git diff + pattern/JSON/YAML inspection (no builds, no tests, no DB).
 
-import argparse
-import json
-import os
-import posixpath
-import re
-import subprocess
-import sys
-import time
+import argparse, ast, json, os, posixpath, re, subprocess, sys, time
 
 INVENTORY_DIR = "scripts/lib/postgres_scheduled_inventory.d"
 READINESS_INVENTORY = f"{INVENTORY_DIR}/readiness.json"
+CONTRACT_SPEC = "scripts/lib/postgres_scheduled_contract.py"
 PR_WORKFLOW_SPEC = "specs/ci-pr-workflows.d/postgres-scheduled-live.yml"
 POSTGRES_STORAGE_PREFIX = "go/internal/storage/postgres/"
 
-PROOF_MATRIX_DOC = ".agents/skills/code-review/references/proof-matrix.md"
-POSTGRES_RIGOR_DOC = ".agents/skills/postgres-rigor/SKILL.md"
-PERFORMANCE_RIGOR_DOC = ".agents/skills/performance-rigor/SKILL.md"
+AGENTS_DOC = "AGENTS.md"
+LOCAL_TESTING_DOC = "docs/public/reference/local-testing.md"
+PROOF_VALIDATION_DOC = "docs/public/reference/proof-and-validation.md"
+POSTGRES_DIAG_DOC = "docs/public/reference/postgres-diagnostics.md"
+PERF_MEASUREMENTS_DOC = "docs/public/reference/scale-and-performance-measurements.md"
 
-# Catalog order matches reviewd internal/proofreq/proofreq.go.
+REREAD_DOCS = (
+    AGENTS_DOC, LOCAL_TESTING_DOC, PROOF_VALIDATION_DOC, POSTGRES_DIAG_DOC,
+    PERF_MEASUREMENTS_DOC, CONTRACT_SPEC, READINESS_INVENTORY, PR_WORKFLOW_SPEC,
+)
+
+# Local proof-surface catalog in reporting order (standalone; no runtime link to reviewd).
 PROOFREQ_ORDER = (
     "focused-tests", "race", "live-postgres", "contention",
     "producer-consumer", "scaled-perf", "contract-golden", "ui-runtime", "flow-diagram",
@@ -40,8 +41,18 @@ UI_DIR_EXTS = frozenset({".ts", ".js", ".mjs", ".html"})
 UI_DIRS = frozenset({"components", "pages", "views", "screens", "layouts", "widgets"})
 FOCUSED_PROD_EXTS = frozenset({".go", ".ts", ".tsx", ".js", ".jsx", ".py", ".sh"})
 
-RE_DSN_GATED = re.compile(
-    r"\b(?:ESHU_POSTGRES_DSN|ESHU_POSTGRES_DISPOSABLE|requireLivePostgres|skipWithoutPostgres)\b"
+EXTRA_DISPOSABLE_ENVS = frozenset({"ESHU_POSTGRES_DISPOSABLE", "ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE"})
+FALLBACK_LIVE_ENVS = EXTRA_DISPOSABLE_ENVS | frozenset({
+    "ESHU_POSTGRES_DSN", "ESHU_POSTGRES_TEST_DSN", "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "ESHU_CROSSPLANE_REDRIVE_PROOF_DSN", "ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN",
+    "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN",
+})
+
+RE_TEST_FUNC = re.compile(r"(?m)^func\s+(?:Test|Benchmark)[A-Za-z0-9_]*\s*\(")
+RE_LIVE_HELPER = re.compile(
+    r"\b(?:postgresproof\.(?:OpenDisposable(?:Bootstrap)?Database|OpenIsolated(?:Schema|BootstrapTemplate(?:Clone)?)"
+    r"|OpenBootstrapTemplate(?:Clone)?|DeferredPartitionProofDSN)"
+    r"|openIsolatedLiveDB|openIsolatedBootstrapSchema|openContainerImageIdentityLivePostgres|openReplayProof)\s*\("
 )
 RE_DIRECT_DISPOSABLE = re.compile(r'\bos\.(?:Getenv|LookupEnv)\(\s*"ESHU_POSTGRES_DISPOSABLE"\s*\)')
 RE_FAIRNESS_OPT_IN = re.compile(r"\b(?:reducerFairnessProofOptIn|ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE)\b")
@@ -88,21 +99,6 @@ def is_proofreq_test(lower):
     )
 
 
-def is_api_surface(lower):
-    return (
-        lower.startswith("api/")
-        or has_any(lower, "mcp", "httpapi", "/api/", "/routes/", "_router", "router_", "routes.go", "routes.ts", "routes.py")
-        or ("handler" in lower and has_any(lower, "query", "api", "http"))
-    )
-
-
-def is_ui_surface(lower):
-    ext = posixpath.splitext(lower)[1]
-    if is_proofreq_test(lower) or ext in DOC_EXTS:
-        return False
-    return ext in UI_EXTS or (ext in UI_DIR_EXTS and any(seg in UI_DIRS for seg in posixpath.dirname(lower).split("/")))
-
-
 def compute_proofreqs(files):
     need = set()
     for path in files:
@@ -115,6 +111,12 @@ def compute_proofreqs(files):
         if ext in PROOFREQ_SOURCE_EXTS or is_proofreq_test(lower):
             need.add("focused-tests")
         queueish = has_any(lower, "queue", "claim", "lease", "reducer", "projector")
+        api = lower.startswith("api/") or has_any(
+            lower, "mcp", "httpapi", "/api/", "/routes/", "_router", "router_", "routes.go", "routes.ts", "routes.py"
+        ) or ("handler" in lower and has_any(lower, "query", "api", "http"))
+        ui = not is_proofreq_test(lower) and (
+            ext in UI_EXTS or (ext in UI_DIR_EXTS and any(seg in UI_DIRS for seg in posixpath.dirname(lower).split("/")))
+        )
         if has_any(lower, "postgres", "migration") or lower.endswith(".sql"):
             need.add("live-postgres")
         if queueish or has_any(lower, "poller", "worker", "concurr"):
@@ -125,13 +127,47 @@ def compute_proofreqs(files):
             need.add("producer-consumer")
         if has_any(lower, "reducer", "projector", "materializ", "cypher", "queryplan", "storage/", "ingester"):
             need.add("scaled-perf")
-        if has_any(lower, "openapi", "schema", "golden", "snapshot", "serial") or is_api_surface(lower):
+        if has_any(lower, "openapi", "schema", "golden", "snapshot", "serial") or api:
             need.add("contract-golden")
         if has_any(lower, "queue", "reducer", "projector", "ingester", "pipeline", ".github/workflows/"):
             need.add("flow-diagram")
-        if is_ui_surface(lower):
+        if ui:
             need.add("ui-runtime")
     return [req_id for req_id in PROOFREQ_ORDER if req_id in need]
+
+
+def load_contract_live_envs(repo_dir):
+    raw = git_show_head(repo_dir, CONTRACT_SPEC)
+    if raw is None:
+        return set(FALLBACK_LIVE_ENVS)
+    try:
+        tree = ast.parse(raw)
+    except SyntaxError:
+        return set(FALLBACK_LIVE_ENVS)
+    envs = set(EXTRA_DISPOSABLE_ENVS)
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        for target in node.targets:
+            if not isinstance(target, ast.Name):
+                continue
+            if target.id == "DSNS":
+                val = ast.literal_eval(node.value)
+                if isinstance(val, dict):
+                    envs.update(v for v in val.values() if isinstance(v, str))
+            elif target.id == "ADMIN_ENVS":
+                val = ast.literal_eval(node.value)
+                if isinstance(val, dict):
+                    for items in val.values():
+                        if isinstance(items, (tuple, list)):
+                            envs.update(v for v in items if isinstance(v, str))
+    return envs or set(FALLBACK_LIVE_ENVS)
+
+
+def is_live_gated_test(rel, content, re_env_read):
+    if rel.startswith(POSTGRES_STORAGE_PREFIX) and rel.endswith("_live_test.go"):
+        return True
+    return bool(RE_TEST_FUNC.search(content) and (re_env_read.search(content) or RE_LIVE_HELPER.search(content)))
 
 
 def parse_workflow_paths(yaml_text):
@@ -157,26 +193,21 @@ def parse_workflow_paths(yaml_text):
 
 
 def check_pr_live_enrollment(repo_dir, added_or_modified):
-    if not (
-        os.path.isdir(os.path.join(repo_dir, INVENTORY_DIR))
-        and os.path.isfile(os.path.join(repo_dir, PR_WORKFLOW_SPEC))
-    ):
+    if not (os.path.isdir(os.path.join(repo_dir, INVENTORY_DIR)) and os.path.isfile(os.path.join(repo_dir, PR_WORKFLOW_SPEC))):
         return None
+    env_alt = "|".join(re.escape(name) for name in sorted(load_contract_live_envs(repo_dir)))
+    re_env_read = re.compile(rf'\bos\.(?:Getenv|LookupEnv)\(\s*"(?:{env_alt})"\s*\)')
 
     gated_contents = {}
     for rel in sorted(f for f in added_or_modified if f.endswith("_test.go")):
         content = git_show_head(repo_dir, rel)
-        if content is None:
-            continue
-        is_pg_live = rel.startswith(POSTGRES_STORAGE_PREFIX) and rel.endswith("_live_test.go")
-        if is_pg_live or RE_DSN_GATED.search(content):
+        if content is not None and is_live_gated_test(rel, content, re_env_read):
             gated_contents[rel] = content
     if not gated_contents:
         return None
 
     ls_res = run_git(repo_dir, "ls-tree", "--name-only", "HEAD", f"{INVENTORY_DIR}/")
     inv_files = sorted(line.strip() for line in ls_res.stdout.splitlines() if line.strip().endswith(".json"))
-
     enrolled_all, enrolled_readiness, triggers, details = set(), set(), [], []
     for inv_rel in inv_files:
         raw = git_show_head(repo_dir, inv_rel)
@@ -194,19 +225,17 @@ def check_pr_live_enrollment(repo_dir, added_or_modified):
                 enrolled_readiness.update(data.keys())
 
     wf_raw = git_show_head(repo_dir, PR_WORKFLOW_SPEC)
+    workflow_paths = parse_workflow_paths(wf_raw) if wf_raw is not None else set()
     if wf_raw is None:
         details.append(f"{PR_WORKFLOW_SPEC}: unreadable at HEAD")
-        workflow_paths = set()
-    else:
-        workflow_paths = parse_workflow_paths(wf_raw)
 
     for rel, content in sorted(gated_contents.items()):
         failed = False
         if rel not in enrolled_all:
-            details.append(f"{rel}: DSN/disposable-gated test not enrolled in {INVENTORY_DIR}/*.json")
+            details.append(f"{rel}: live-Postgres test not enrolled in {INVENTORY_DIR}/*.json")
             failed = True
         if rel not in workflow_paths:
-            details.append(f"{rel}: DSN/disposable-gated test not listed in {PR_WORKFLOW_SPEC}")
+            details.append(f"{rel}: live-Postgres test not listed in {PR_WORKFLOW_SPEC}")
             failed = True
         if rel in enrolled_readiness and RE_DIRECT_DISPOSABLE.search(content) and not RE_FAIRNESS_OPT_IN.search(content):
             details.append(
@@ -221,47 +250,43 @@ def check_pr_live_enrollment(repo_dir, added_or_modified):
     if not details:
         return None
     return {
-        "check": "pr-live-enrollment",
-        "requirement": "live-postgres",
-        "triggers": triggers or sorted(gated_contents),
-        "details": details,
-        "reread": [READINESS_INVENTORY, PR_WORKFLOW_SPEC, POSTGRES_RIGOR_DOC, PROOF_MATRIX_DOC],
+        "check": "pr-live-enrollment", "requirement": "live-postgres",
+        "triggers": triggers or sorted(gated_contents), "details": details,
+        "reread": [CONTRACT_SPEC, READINESS_INVENTORY, PR_WORKFLOW_SPEC, PROOF_VALIDATION_DOC],
     }
 
 
 def strip_line_comment(line):
-    stripped = line.lstrip()
-    return "" if stripped.startswith(("//", "--")) else line
+    return "" if line.lstrip().startswith(("//", "--")) else line
 
 
 def extract_removed_ctes_for_file(diff_text):
-    removed_hunks, current_removed, added_lines, prev_comma = [], [], [], False
+    removed_hunks, current, added_lines, prev_comma = [], [], [], False
     for line in diff_text.splitlines():
         if line.startswith("@@"):
-            if current_removed:
-                removed_hunks.append(current_removed)
-                current_removed = []
+            if current:
+                removed_hunks.append(current)
+                current = []
             prev_comma = False
         elif line.startswith(("---", "+++")):
             continue
         elif line.startswith("-"):
-            if not current_removed and prev_comma:
-                current_removed.append(",")
-            current_removed.append(strip_line_comment(line[1:]))
+            if not current and prev_comma:
+                current.append(",")
+            current.append(strip_line_comment(line[1:]))
             prev_comma = False
         elif line.startswith("+"):
-            if current_removed:
-                removed_hunks.append(current_removed)
-                current_removed = []
+            if current:
+                removed_hunks.append(current)
+                current = []
             added_lines.append(line[1:])
         else:
-            if current_removed:
-                removed_hunks.append(current_removed)
-                current_removed = []
-            ctx = strip_line_comment(line[1:] if line.startswith(" ") else line).rstrip().rstrip("+ \t\"'`")
-            prev_comma = ctx.endswith(",")
-    if current_removed:
-        removed_hunks.append(current_removed)
+            if current:
+                removed_hunks.append(current)
+                current = []
+            prev_comma = strip_line_comment(line[1:] if line.startswith(" ") else line).rstrip().rstrip("+ \t\"'`").endswith(",")
+    if current:
+        removed_hunks.append(current)
 
     added_text = "\n".join(added_lines)
     removed_names, seen = [], set()
@@ -270,22 +295,18 @@ def extract_removed_ctes_for_file(diff_text):
         for regex in (RE_WITH_UPPER, RE_WITH_PAREN, RE_COMMA_CTE):
             for match in regex.finditer(text):
                 ident = match.group(1)
-                if ident.upper() in ("RECURSIVE", "NOT", "MATERIALIZED") or ident in seen:
-                    continue
-                if not re.search(rf"\b{re.escape(ident)}\b", added_text):
-                    seen.add(ident)
-                    removed_names.append(ident)
+                if ident.upper() not in ("RECURSIVE", "NOT", "MATERIALIZED") and ident not in seen:
+                    if not re.search(rf"\b{re.escape(ident)}\b", added_text):
+                        seen.add(ident)
+                        removed_names.append(ident)
     return removed_names
 
 
 def check_removed_sql_refs(repo_dir, merge_base, changed_files):
     changed_set = set(changed_files)
-    target_files = sorted(
-        f for f in changed_set if f.endswith(".sql") or (f.endswith(".go") and not f.endswith("_test.go"))
-    )
+    target_files = sorted(f for f in changed_set if f.endswith(".sql") or (f.endswith(".go") and not f.endswith("_test.go")))
     if not target_files:
         return None
-
     removed_ctes = {}
     for rel in target_files:
         dres = run_git(repo_dir, "diff", "-U1", merge_base, "HEAD", "--", rel)
@@ -302,7 +323,7 @@ def check_removed_sql_refs(repo_dir, merge_base, changed_files):
     if gres.returncode not in (0, 1):
         return {
             "check": "removed-sql-refs", "requirement": "live-postgres", "triggers": target_files,
-            "details": [f"git grep failed: {gres.stderr.strip()}"], "reread": [POSTGRES_RIGOR_DOC, PROOF_MATRIX_DOC],
+            "details": [f"git grep failed: {gres.stderr.strip()}"], "reread": [POSTGRES_DIAG_DOC, LOCAL_TESTING_DOC, AGENTS_DOC],
         }
 
     details, triggers = [], set()
@@ -315,21 +336,18 @@ def check_removed_sql_refs(repo_dir, merge_base, changed_files):
         path, lineno, content = parts
         for ident in sorted(removed_ctes):
             if re.search(rf"\b{re.escape(ident)}\b", content):
-                srcs = ", ".join(removed_ctes[ident])
                 triggers.update(removed_ctes[ident])
-                details.append(f"{path}:{lineno}: untouched test references removed SQL CTE '{ident}' (from {srcs})")
-
+                details.append(f"{path}:{lineno}: untouched test references removed SQL CTE '{ident}' (from {', '.join(removed_ctes[ident])})")
     if not details:
         return None
     return {
         "check": "removed-sql-refs", "requirement": "live-postgres",
-        "triggers": sorted(triggers), "details": details, "reread": [POSTGRES_RIGOR_DOC, PROOF_MATRIX_DOC],
+        "triggers": sorted(triggers), "details": details, "reread": [POSTGRES_DIAG_DOC, LOCAL_TESTING_DOC, AGENTS_DOC],
     }
 
 
 def is_focused_test_file(path):
-    lower = path.lower()
-    base = posixpath.basename(lower)
+    lower, base = path.lower(), posixpath.basename(path.lower())
     return (
         lower.endswith("_test.go") or ".test." in base or ".spec." in base or "_test." in base
         or (base.startswith("test-") and base.endswith((".sh", ".py")))
@@ -338,43 +356,64 @@ def is_focused_test_file(path):
     )
 
 
+def has_companion_test(prod_file, test_files):
+    prod_lower = prod_file.lower()
+    prod_dir = posixpath.dirname(prod_lower)
+    prod_stem, prod_ext = posixpath.splitext(posixpath.basename(prod_lower))
+    norm_stem, parent_dir = prod_stem.replace("-", "_"), posixpath.dirname(prod_dir)
+
+    for test_file in test_files:
+        t_lower = test_file.lower()
+        t_dir, t_base = posixpath.dirname(t_lower), posixpath.basename(t_lower)
+        t_norm = posixpath.splitext(t_base)[0].replace("-", "_")
+        if prod_ext == ".go":
+            if (t_lower.endswith("_test.go") and t_dir == prod_dir) or (prod_dir and t_lower.startswith(f"{prod_dir}/testdata/")):
+                return True
+        elif prod_ext in JS_EXTS:
+            if t_dir == prod_dir or (prod_dir and t_dir == f"{prod_dir}/__tests__"):
+                return True
+            if (t_lower.startswith("tests/") or "/tests/" in t_lower or "__tests__/" in t_lower) and t_base.startswith(f"{prod_stem}."):
+                return True
+        else:
+            if t_dir == prod_dir:
+                return True
+            if norm_stem and norm_stem in t_norm and (
+                (parent_dir and t_dir == parent_dir) or t_lower.startswith("tests/") or "/tests/" in t_lower
+            ):
+                return True
+    return False
+
+
 def check_focused_tests(added_or_modified, proofreqs):
-    if os.environ.get("ESHU_PREPUSH_ALLOW_NO_TEST_DIFF") == "1":
-        return None
     prod_files = sorted(
         f for f in added_or_modified
         if posixpath.splitext(f.lower())[1] in FOCUSED_PROD_EXTS and not is_focused_test_file(f)
     )
-    if not prod_files or any(is_focused_test_file(f) for f in added_or_modified):
+    if not prod_files:
+        return None
+    test_files = [f for f in added_or_modified if is_focused_test_file(f)]
+    uncovered = [f for f in prod_files if not has_companion_test(f, test_files)]
+    if not uncovered:
         return None
 
-    reread = [PROOF_MATRIX_DOC]
+    reread = [AGENTS_DOC, LOCAL_TESTING_DOC, PROOF_VALIDATION_DOC]
     if "live-postgres" in proofreqs:
-        reread.append(POSTGRES_RIGOR_DOC)
+        reread.append(POSTGRES_DIAG_DOC)
     if "scaled-perf" in proofreqs:
-        reread.append(PERFORMANCE_RIGOR_DOC)
+        reread.append(PERF_MEASUREMENTS_DOC)
     return {
-        "check": "focused-tests",
-        "requirement": "focused-tests",
-        "triggers": prod_files,
+        "check": "focused-tests", "requirement": "focused-tests", "triggers": uncovered, "reread": reread,
         "details": [
-            f"{len(prod_files)} production source file(s) changed with zero test files added or modified in this branch diff",
-            "add/update a focused test (*_test.go, *.test.*, *.spec.*, test-*.sh, test_*.py, tests/, testdata/), "
-            "or set ESHU_PREPUSH_ALLOW_NO_TEST_DIFF=1 if no test diff is warranted",
+            f"{len(uncovered)} production source file(s) changed without a companion test in the same package/directory (or matching stem test)",
+            "add or update a focused test beside the changed package/module (same-dir *_test.go for Go, same-dir/__tests__ for TS/JS, same/parent matching test-* for scripts)",
         ],
-        "reread": reread,
     }
-
-
-def format_ms(start_t):
-    return max(1, int((time.monotonic() - start_t) * 1000))
 
 
 def main():
     start_t = time.monotonic()
-    skip = lambda msg, err=False: (print(f"prepush-proof-gate: SKIP ({format_ms(start_t)}ms) | {msg}", file=sys.stderr if err else sys.stdout), 0)[1]
-    if os.environ.get("ESHU_PREPUSH_PROOF_GATE_OFF") == "1":
-        return skip("ESHU_PREPUSH_PROOF_GATE_OFF=1 set", err=True)
+    ms = lambda: max(1, int((time.monotonic() - start_t) * 1000))
+    skip = lambda msg: (print(f"prepush-proof-gate: SKIP ({ms()}ms) | {msg}"), 0)[1]
 
     parser = argparse.ArgumentParser(description="Sub-second static pre-push proof gate")
     parser.add_argument("--repo", default="", help="git repository root")
@@ -394,7 +433,6 @@ def main():
     base_ref = resolve_base_ref(repo_dir, args.base)
     if not base_ref:
         return skip("base ref unavailable")
-
     mb_res = run_git(repo_dir, "merge-base", base_ref, "HEAD")
     merge_base = mb_res.stdout.strip() if mb_res.returncode == 0 else ""
     if not merge_base:
@@ -422,12 +460,10 @@ def main():
         if f is not None
     ]
 
-    elapsed_ms = format_ms(start_t)
     if not failures:
-        print(f"prepush-proof-gate: PASS ({elapsed_ms}ms) | proofreq: {proofreq_str}")
+        print(f"prepush-proof-gate: PASS ({ms()}ms) | proofreq: {proofreq_str}")
         return 0
-
-    print(f"prepush-proof-gate: FAIL ({elapsed_ms}ms) | proofreq: {proofreq_str}", file=sys.stderr)
+    print(f"prepush-proof-gate: FAIL ({ms()}ms) | proofreq: {proofreq_str}", file=sys.stderr)
     for fail in failures:
         shown = fail["triggers"][:10]
         extra = len(fail["triggers"]) - len(shown)

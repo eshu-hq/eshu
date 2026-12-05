@@ -7,11 +7,6 @@
 # execution, and zero DB connections.
 set -euo pipefail
 
-if [[ "${ESHU_PREPUSH_PROOF_GATE_OFF:-}" == "1" ]]; then
-  echo "prepush-proof-gate: SKIP | ESHU_PREPUSH_PROOF_GATE_OFF=1 set" >&2
-  exit 0
-fi
-
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 has_repo=0
 has_base=0

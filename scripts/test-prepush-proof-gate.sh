@@ -28,37 +28,33 @@ git_in() {
 init_fixture_repo() {
   local dir="$1"
   mkdir -p \
-    "${dir}/scripts/dev" \
-    "${dir}/scripts/lib/postgres_scheduled_inventory.d" \
-    "${dir}/specs/ci-pr-workflows.d" \
-    "${dir}/go/internal/storage/postgres" \
-    "${dir}/go/internal/query"
+    "${dir}/scripts/dev" "${dir}/scripts/lib/postgres_scheduled_inventory.d" \
+    "${dir}/specs/ci-pr-workflows.d" "${dir}/go/internal/storage/postgres" \
+    "${dir}/go/internal/query" "${dir}/go/cmd/core-api" "${dir}/apps/console/src"
   cp "${gate_sh}" "${dir}/scripts/dev/prepush-proof-gate.sh"
   cp "${gate_py}" "${dir}/scripts/dev/prepush-proof-gate.py"
   chmod +x "${dir}/scripts/dev/prepush-proof-gate.sh" "${dir}/scripts/dev/prepush-proof-gate.py"
 
+  cat >"${dir}/scripts/lib/postgres_scheduled_contract.py" <<'PY'
+DSNS = {"readiness": "ESHU_REDUCER_FAIRNESS_PROOF_DSN", "ack_family": "ESHU_POSTGRES_TEST_DSN", "search": "ESHU_POSTGRES_DSN"}
+ADMIN_ENVS = {"disposable_query": ("ESHU_TEST_CONTENT_INDEX_POSTGRES",)}
+PY
   cat >"${dir}/scripts/lib/postgres_scheduled_inventory.d/readiness.json" <<'JSON'
 {
-  "go/internal/storage/postgres/enrolled_live_test.go": {
-    "group": "readiness",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": ["TestEnrolledLive"]
-  }
+  "go/internal/storage/postgres/enrolled_live_test.go": {"group": "readiness", "tests": ["TestEnrolledLive"]},
+  "go/internal/storage/postgres/inv_only_live_test.go": {"group": "readiness", "tests": ["TestInvOnlyLive"]}
 }
 JSON
-
   cat >"${dir}/specs/ci-pr-workflows.d/postgres-scheduled-live.yml" <<'YAML'
 schema_version: 1
 workflows:
 - file: postgres-scheduled-live.yml
-  name: Scheduled PostgreSQL Live Proofs
   paths:
   - go/internal/storage/postgres/enrolled_live_test.go
+  - go/internal/storage/postgres/wf_only_live_test.go
 YAML
-
   cat >"${dir}/go/internal/storage/postgres/query.go" <<'GO'
 package postgres
-
 const sampleQuery = `
 WITH active_claims AS (
   SELECT id FROM claims
@@ -66,16 +62,8 @@ WITH active_claims AS (
 SELECT id FROM active_claims
 `
 GO
-
-  cat >"${dir}/go/internal/storage/postgres/query_cte_test.go" <<'GO'
-package postgres
-
-import "testing"
-
-func TestSampleQueryMentionsActiveClaims(t *testing.T) {
-	_ = "active_claims"
-}
-GO
+  printf 'package postgres\nimport "testing"\nfunc TestSampleQueryMentionsActiveClaims(t *testing.T) { _ = "active_claims" }\n' \
+    >"${dir}/go/internal/storage/postgres/query_cte_test.go"
 
   git_in "${dir}" init -q -b main
   git_in "${dir}" config user.email "test@example.invalid"
@@ -87,21 +75,23 @@ GO
   git_in "${dir}" switch -q -c feature
 }
 
+commit_all() {
+  local dir="$1" msg="$2"
+  git_in "${dir}" add .
+  git_in "${dir}" commit -q -m "${msg}"
+}
+
 run_gate() {
-  local dir="$1"
-  local out_file="$2"
-  shift 2
+  local dir="$1" out_file="$2"
   (
     cd "${dir}"
     env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR \
-      -u ESHU_PREPUSH_ALLOW_NO_TEST_DIFF -u ESHU_PREPUSH_PROOF_GATE_OFF \
-      "$@" scripts/dev/prepush-proof-gate.sh
+      scripts/dev/prepush-proof-gate.sh
   ) >"${out_file}" 2>&1
 }
 
 assert_contains() {
-  local needle="$1"
-  local file="$2"
+  local needle="$1" file="$2"
   if ! rg -q --fixed-strings "${needle}" "${file}"; then
     echo "test-prepush-proof-gate: expected ${file} to contain: ${needle}" >&2
     sed -n '1,120p' "${file}" >&2
@@ -109,201 +99,172 @@ assert_contains() {
   fi
 }
 
+expect_fail() {
+  local dir="$1" out="$2" label="$3"
+  shift 3
+  if run_gate "${dir}" "${out}"; then
+    echo "test-prepush-proof-gate: expected ${label} to fail" >&2
+    exit 1
+  fi
+  local needle
+  for needle in "$@"; do
+    assert_contains "${needle}" "${out}"
+  done
+}
+
 # RED 1: unenrolled DSN-gated *_live_test.go fails with filename + enrollment pointers.
 test_red_unenrolled_live_test() {
-  local dir="${tmp_root}/red-unenrolled-live"
-  local out="${tmp_root}/red-unenrolled-live.out"
+  local dir="${tmp_root}/red-unenrolled-live" out="${tmp_root}/red-unenrolled-live.out"
   init_fixture_repo "${dir}"
-  cat >"${dir}/go/internal/storage/postgres/new_unenrolled_live_test.go" <<'GO'
-package postgres
-
-import (
-	"os"
-	"testing"
-)
-
-func TestNewUnenrolledLive(t *testing.T) {
-	if os.Getenv("ESHU_POSTGRES_DSN") == "" {
-		t.Skip("no dsn")
-	}
-}
-GO
-  git_in "${dir}" add .
-  git_in "${dir}" commit -q -m "add unenrolled live test"
-  if run_gate "${dir}" "${out}"; then
-    echo "test-prepush-proof-gate: expected unenrolled *_live_test.go to fail" >&2
-    exit 1
-  fi
-  assert_contains "[FAIL] pr-live-enrollment (requirement: live-postgres)" "${out}"
-  assert_contains "go/internal/storage/postgres/new_unenrolled_live_test.go" "${out}"
-  assert_contains "scripts/lib/postgres_scheduled_inventory.d/readiness.json" "${out}"
-  assert_contains "specs/ci-pr-workflows.d/postgres-scheduled-live.yml" "${out}"
+  printf 'package postgres\nimport ("os"; "testing")\nfunc TestNewUnenrolledLive(t *testing.T) { if os.Getenv("ESHU_POSTGRES_DSN") == "" { t.Skip("no dsn") } }\n' \
+    >"${dir}/go/internal/storage/postgres/new_unenrolled_live_test.go"
+  commit_all "${dir}" "add unenrolled live test"
+  expect_fail "${dir}" "${out}" "unenrolled *_live_test.go" \
+    "[FAIL] pr-live-enrollment (requirement: live-postgres)" \
+    "go/internal/storage/postgres/new_unenrolled_live_test.go" \
+    "scripts/lib/postgres_scheduled_inventory.d/readiness.json" \
+    "specs/ci-pr-workflows.d/postgres-scheduled-live.yml"
 }
 
-# RED 2: unenrolled DSN-gated *_test.go (without _live_ suffix) also fails.
-test_red_unenrolled_dsn_test() {
-  local dir="${tmp_root}/red-unenrolled-dsn"
-  local out="${tmp_root}/red-unenrolled-dsn.out"
+# RED 2: live test gated on os.Getenv("ESHU_POSTGRES_TEST_DSN") fails enrollment.
+test_red_unenrolled_test_dsn() {
+  local dir="${tmp_root}/red-test-dsn" out="${tmp_root}/red-test-dsn.out"
   init_fixture_repo "${dir}"
-  cat >"${dir}/go/internal/query/dsn_gated_test.go" <<'GO'
-package query
-
-import "testing"
-
-func TestDSNGated(t *testing.T) {
-	requireLivePostgres(t)
-}
-GO
-  git_in "${dir}" add .
-  git_in "${dir}" commit -q -m "add unenrolled dsn-gated test"
-  if run_gate "${dir}" "${out}"; then
-    echo "test-prepush-proof-gate: expected unenrolled DSN-gated *_test.go to fail" >&2
-    exit 1
-  fi
-  assert_contains "[FAIL] pr-live-enrollment (requirement: live-postgres)" "${out}"
-  assert_contains "go/internal/query/dsn_gated_test.go" "${out}"
-  assert_contains "scripts/lib/postgres_scheduled_inventory.d/readiness.json" "${out}"
-  assert_contains "specs/ci-pr-workflows.d/postgres-scheduled-live.yml" "${out}"
+  printf 'package query\nimport ("os"; "testing")\nfunc TestDSNGated(t *testing.T) { if os.Getenv("ESHU_POSTGRES_TEST_DSN") == "" { t.Skip("no dsn") } }\n' \
+    >"${dir}/go/internal/query/dsn_gated_test.go"
+  commit_all "${dir}" "add unenrolled ESHU_POSTGRES_TEST_DSN test"
+  expect_fail "${dir}" "${out}" "ESHU_POSTGRES_TEST_DSN test" \
+    "[FAIL] pr-live-enrollment (requirement: live-postgres)" \
+    "go/internal/query/dsn_gated_test.go"
 }
 
-# RED 3: readiness.json-enrolled test hitting ESHU_POSTGRES_DISPOSABLE trap fails.
+# RED 3 (kills M2): workflow-listed only (missing from inventory JSON) fails with 'not enrolled'.
+test_red_workflow_only_missing_inventory() {
+  local dir="${tmp_root}/red-wf-only" out="${tmp_root}/red-wf-only.out"
+  init_fixture_repo "${dir}"
+  printf 'package postgres\nimport ("os"; "testing")\nfunc TestWFOnlyLive(t *testing.T) { if os.Getenv("ESHU_POSTGRES_DSN") == "" { t.Skip("no dsn") } }\n' \
+    >"${dir}/go/internal/storage/postgres/wf_only_live_test.go"
+  commit_all "${dir}" "workflow listed only"
+  expect_fail "${dir}" "${out}" "workflow-only live test" \
+    "not enrolled in scripts/lib/postgres_scheduled_inventory.d/*.json"
+}
+
+# RED 4 (kills M5): inventory-enrolled only (missing from workflow YAML) fails with 'not listed'.
+test_red_inventory_only_missing_workflow() {
+  local dir="${tmp_root}/red-inv-only" out="${tmp_root}/red-inv-only.out"
+  init_fixture_repo "${dir}"
+  printf 'package postgres\nimport ("os"; "testing")\nfunc TestInvOnlyLive(t *testing.T) { if os.Getenv("ESHU_POSTGRES_DSN") == "" { t.Skip("no dsn") } }\n' \
+    >"${dir}/go/internal/storage/postgres/inv_only_live_test.go"
+  commit_all "${dir}" "inventory enrolled only"
+  expect_fail "${dir}" "${out}" "inventory-only live test" \
+    "not listed in specs/ci-pr-workflows.d/postgres-scheduled-live.yml"
+}
+
+# RED 5 (kills M4): postgres *_live_test.go with NO DSN env text still requires enrollment.
+test_red_pg_live_path_without_env_text() {
+  local dir="${tmp_root}/red-pg-live-no-env" out="${tmp_root}/red-pg-live-no-env.out"
+  init_fixture_repo "${dir}"
+  printf 'package postgres\nimport "testing"\nfunc TestPlainLiveHelperDelegated(t *testing.T) {}\n' \
+    >"${dir}/go/internal/storage/postgres/plain_live_test.go"
+  commit_all "${dir}" "add postgres live test with no env literal"
+  expect_fail "${dir}" "${out}" "postgres *_live_test.go without env text" \
+    "go/internal/storage/postgres/plain_live_test.go" \
+    "not enrolled in scripts/lib/postgres_scheduled_inventory.d/*.json"
+}
+
+# RED 6 (kills M1): readiness.json-enrolled test hitting ESHU_POSTGRES_DISPOSABLE trap fails.
 test_red_readiness_disposable_trap() {
-  local dir="${tmp_root}/red-disposable-trap"
-  local out="${tmp_root}/red-disposable-trap.out"
+  local dir="${tmp_root}/red-disposable-trap" out="${tmp_root}/red-disposable-trap.out"
   init_fixture_repo "${dir}"
-  cat >"${dir}/go/internal/storage/postgres/enrolled_live_test.go" <<'GO'
-package postgres
-
-import (
-	"os"
-	"testing"
-)
-
-func TestEnrolledLive(t *testing.T) {
-	if os.Getenv("ESHU_POSTGRES_DISPOSABLE") == "" {
-		t.Skip("disposable required")
-	}
-}
-GO
-  git_in "${dir}" add .
-  git_in "${dir}" commit -q -m "readiness test reads disposable env directly"
-  if run_gate "${dir}" "${out}"; then
-    echo "test-prepush-proof-gate: expected readiness disposable trap to fail" >&2
-    exit 1
-  fi
-  assert_contains "[FAIL] pr-live-enrollment (requirement: live-postgres)" "${out}"
-  assert_contains "go/internal/storage/postgres/enrolled_live_test.go" "${out}"
-  assert_contains "ESHU_POSTGRES_DISPOSABLE" "${out}"
+  printf 'package postgres\nimport ("os"; "testing")\nfunc TestEnrolledLive(t *testing.T) { if os.Getenv("ESHU_POSTGRES_DISPOSABLE") == "" { t.Skip("disposable") } }\n' \
+    >"${dir}/go/internal/storage/postgres/enrolled_live_test.go"
+  commit_all "${dir}" "readiness test reads disposable env directly"
+  expect_fail "${dir}" "${out}" "readiness disposable trap" \
+    "[FAIL] pr-live-enrollment (requirement: live-postgres)" \
+    "go/internal/storage/postgres/enrolled_live_test.go" \
+    "ESHU_POSTGRES_DISPOSABLE"
 }
 
-# RED 4: removed SQL CTE still referenced in untouched *_test.go fails.
+# RED 7 (kills M3): removed SQL CTE still referenced in untouched *_test.go fails.
 test_red_removed_sql_cte_ref() {
-  local dir="${tmp_root}/red-removed-cte"
-  local out="${tmp_root}/red-removed-cte.out"
+  local dir="${tmp_root}/red-removed-cte" out="${tmp_root}/red-removed-cte.out"
   init_fixture_repo "${dir}"
   cat >"${dir}/go/internal/storage/postgres/query.go" <<'GO'
 package postgres
-
 const sampleQuery = `
 SELECT id FROM claims
 `
 GO
-  cat >"${dir}/go/internal/storage/postgres/other_test.go" <<'GO'
-package postgres
-
-import "testing"
-
-func TestOther(t *testing.T) {}
-GO
-  git_in "${dir}" add .
-  git_in "${dir}" commit -q -m "remove active_claims CTE without updating query_cte_test.go"
-  if run_gate "${dir}" "${out}"; then
-    echo "test-prepush-proof-gate: expected removed SQL CTE reference to fail" >&2
-    exit 1
-  fi
-  assert_contains "[FAIL] removed-sql-refs (requirement: live-postgres)" "${out}"
-  assert_contains "active_claims" "${out}"
-  assert_contains "go/internal/storage/postgres/query_cte_test.go" "${out}"
+  printf 'package postgres\nimport "testing"\nfunc TestOther(t *testing.T) {}\n' \
+    >"${dir}/go/internal/storage/postgres/other_test.go"
+  commit_all "${dir}" "remove active_claims CTE without updating query_cte_test.go"
+  expect_fail "${dir}" "${out}" "removed SQL CTE reference" \
+    "[FAIL] removed-sql-refs (requirement: live-postgres)" \
+    "active_claims" \
+    "go/internal/storage/postgres/query_cte_test.go"
 }
 
-# RED 5: production .go change with zero test files fails with proof-matrix pointer.
+# RED 8: production .go change with zero test files fails with committed doc pointers.
 test_red_prod_without_tests() {
-  local dir="${tmp_root}/red-no-tests"
-  local out="${tmp_root}/red-no-tests.out"
+  local dir="${tmp_root}/red-no-tests" out="${tmp_root}/red-no-tests.out"
   init_fixture_repo "${dir}"
-  cat >"${dir}/go/internal/query/service.go" <<'GO'
-package query
-
-func Answer() int { return 42 }
-GO
-  git_in "${dir}" add .
-  git_in "${dir}" commit -q -m "prod change without tests"
-  if run_gate "${dir}" "${out}"; then
-    echo "test-prepush-proof-gate: expected production change without tests to fail" >&2
-    exit 1
-  fi
-  assert_contains "[FAIL] focused-tests (requirement: focused-tests)" "${out}"
-  assert_contains "go/internal/query/service.go" "${out}"
-  assert_contains ".agents/skills/code-review/references/proof-matrix.md" "${out}"
-  assert_contains "ESHU_PREPUSH_ALLOW_NO_TEST_DIFF=1" "${out}"
+  printf 'package query\nfunc Answer() int { return 42 }\n' >"${dir}/go/internal/query/service.go"
+  commit_all "${dir}" "prod change without tests"
+  expect_fail "${dir}" "${out}" "production change without tests" \
+    "[FAIL] focused-tests (requirement: focused-tests)" \
+    "go/internal/query/service.go" \
+    "docs/public/reference/local-testing.md"
 }
 
-# GREEN 1: properly enrolled live test passes.
+# RED 9: production .go change + unrelated test in another tree MUST FAIL.
+test_red_prod_with_unrelated_test() {
+  local dir="${tmp_root}/red-unrelated-test" out="${tmp_root}/red-unrelated-test.out"
+  init_fixture_repo "${dir}"
+  printf 'package query\nfunc Answer() int { return 42 }\n' >"${dir}/go/internal/query/service.go"
+  printf 'test("unrelated", () => {});\n' >"${dir}/apps/console/src/unrelated.spec.ts"
+  commit_all "${dir}" "prod go change with unrelated console spec"
+  expect_fail "${dir}" "${out}" "unrelated test in another tree" \
+    "[FAIL] focused-tests (requirement: focused-tests)" \
+    "go/internal/query/service.go"
+}
+
+# GREEN 1: unit test that merely compares key == "ESHU_POSTGRES_DSN" is NOT live-gated.
+test_green_unit_test_mentioning_dsn_literal() {
+  local dir="${tmp_root}/green-unit-dsn-literal" out="${tmp_root}/green-unit-dsn-literal.out"
+  init_fixture_repo "${dir}"
+  printf 'package main\nimport "testing"\nfunc TestRedactsDSNKey(t *testing.T) { key := "ESHU_POSTGRES_DSN"; if key == "ESHU_POSTGRES_DSN" { return }; t.Fatal("x") }\n' \
+    >"${dir}/go/cmd/core-api/bounded_postgres_test.go"
+  commit_all "${dir}" "unit test mentioning ESHU_POSTGRES_DSN literal"
+  run_gate "${dir}" "${out}"
+  assert_contains "prepush-proof-gate: PASS" "${out}"
+}
+
+# GREEN 2: properly enrolled live test passes.
 test_green_enrolled_live_test() {
-  local dir="${tmp_root}/green-enrolled"
-  local out="${tmp_root}/green-enrolled.out"
+  local dir="${tmp_root}/green-enrolled" out="${tmp_root}/green-enrolled.out"
   init_fixture_repo "${dir}"
-  cat >"${dir}/go/internal/storage/postgres/enrolled_live_test.go" <<'GO'
-package postgres
-
-import (
-	"os"
-	"testing"
-)
-
-func TestEnrolledLive(t *testing.T) {
-	if os.Getenv("ESHU_POSTGRES_DSN") == "" {
-		t.Skip("no dsn")
-	}
-}
-GO
-  git_in "${dir}" add .
-  git_in "${dir}" commit -q -m "enrolled live test"
+  printf 'package postgres\nimport ("os"; "testing")\nfunc TestEnrolledLive(t *testing.T) { if os.Getenv("ESHU_POSTGRES_DSN") == "" { t.Skip("no dsn") } }\n' \
+    >"${dir}/go/internal/storage/postgres/enrolled_live_test.go"
+  commit_all "${dir}" "enrolled live test"
   run_gate "${dir}" "${out}"
   assert_contains "prepush-proof-gate: PASS" "${out}"
   assert_contains "live-postgres" "${out}"
 }
 
-# GREEN 2: production .go + *_test.go passes and completes under 1000ms.
+# GREEN 3: production .go + same-package *_test.go passes under 1000ms.
 test_green_prod_with_test_and_timing() {
-  local dir="${tmp_root}/green-prod-test"
-  local out="${tmp_root}/green-prod-test.out"
+  local dir="${tmp_root}/green-prod-test" out="${tmp_root}/green-prod-test.out"
   init_fixture_repo "${dir}"
-  cat >"${dir}/go/internal/query/service.go" <<'GO'
-package query
-
-func Answer() int { return 42 }
-GO
-  cat >"${dir}/go/internal/query/service_test.go" <<'GO'
-package query
-
-import "testing"
-
-func TestAnswer(t *testing.T) {
-	if Answer() != 42 {
-		t.Fatal("wrong answer")
-	}
-}
-GO
-  git_in "${dir}" add .
-  git_in "${dir}" commit -q -m "prod change with unit test"
+  printf 'package query\nfunc Answer() int { return 42 }\n' >"${dir}/go/internal/query/service.go"
+  printf 'package query\nimport "testing"\nfunc TestAnswer(t *testing.T) { if Answer() != 42 { t.Fatal("bad") } }\n' \
+    >"${dir}/go/internal/query/service_test.go"
+  commit_all "${dir}" "prod change with unit test"
   local elapsed_ms
   elapsed_ms="$(python3 -c '
 import subprocess, sys, time
 t0 = time.monotonic()
 rc = subprocess.run([sys.argv[1]], cwd=sys.argv[2], stdout=open(sys.argv[3], "w"), stderr=subprocess.STDOUT).returncode
-ms = int((time.monotonic() - t0) * 1000)
-print(ms)
+print(int((time.monotonic() - t0) * 1000))
 sys.exit(rc)
 ' "${dir}/scripts/dev/prepush-proof-gate.sh" "${dir}" "${out}")"
   assert_contains "prepush-proof-gate: PASS" "${out}"
@@ -315,43 +276,45 @@ sys.exit(rc)
   echo "test-prepush-proof-gate: single-run timing ${elapsed_ms}ms (<1000ms)"
 }
 
-# GREEN 3: doc-only diff passes cleanly.
+# GREEN 4: doc-only diff passes cleanly.
 test_green_doc_only() {
-  local dir="${tmp_root}/green-docs"
-  local out="${tmp_root}/green-docs.out"
+  local dir="${tmp_root}/green-docs" out="${tmp_root}/green-docs.out"
   init_fixture_repo "${dir}"
   printf '# Notes\n' >"${dir}/README.md"
-  git_in "${dir}" add README.md
-  git_in "${dir}" commit -q -m "docs only"
+  commit_all "${dir}" "docs only"
   run_gate "${dir}" "${out}"
   assert_contains "prepush-proof-gate: PASS" "${out}"
   assert_contains "proofreq: none" "${out}"
 }
 
-# GREEN 4: ESHU_PREPUSH_ALLOW_NO_TEST_DIFF=1 overrides focused-tests check.
-test_green_allow_no_test_diff() {
-  local dir="${tmp_root}/green-allow-override"
-  local out="${tmp_root}/green-allow-override.out"
-  init_fixture_repo "${dir}"
-  cat >"${dir}/go/internal/query/service.go" <<'GO'
-package query
-
-func Answer() int { return 42 }
-GO
-  git_in "${dir}" add .
-  git_in "${dir}" commit -q -m "prod change with override"
-  run_gate "${dir}" "${out}" env ESHU_PREPUSH_ALLOW_NO_TEST_DIFF=1
-  assert_contains "prepush-proof-gate: PASS" "${out}"
+# GREEN 5: every re-read pointer declared in prepush-proof-gate.py exists at repo_root.
+test_green_reread_pointers_exist() {
+  python3 - "${repo_root}" "${gate_py}" <<'PY'
+import importlib.util, os, sys
+repo_root, gate_py = sys.argv[1], sys.argv[2]
+spec = importlib.util.spec_from_file_location("prepush_proof_gate", gate_py)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+missing = [p for p in mod.REREAD_DOCS if not os.path.isfile(os.path.join(repo_root, p))]
+if missing:
+    print("test-prepush-proof-gate: dead re-read pointer(s):", ", ".join(missing), file=sys.stderr)
+    sys.exit(1)
+PY
 }
 
 test_red_unenrolled_live_test
-test_red_unenrolled_dsn_test
+test_red_unenrolled_test_dsn
+test_red_workflow_only_missing_inventory
+test_red_inventory_only_missing_workflow
+test_red_pg_live_path_without_env_text
 test_red_readiness_disposable_trap
 test_red_removed_sql_cte_ref
 test_red_prod_without_tests
+test_red_prod_with_unrelated_test
+test_green_unit_test_mentioning_dsn_literal
 test_green_enrolled_live_test
 test_green_prod_with_test_and_timing
 test_green_doc_only
-test_green_allow_no_test_diff
+test_green_reread_pointers_exist
 
-echo "test-prepush-proof-gate: all 9 RED/GREEN tests passed"
+echo "test-prepush-proof-gate: all 14 RED/GREEN tests passed"
