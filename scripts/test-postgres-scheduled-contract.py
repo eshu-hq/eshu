@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
+"""Focused contract checks for scripts/lib/postgres_scheduled_contract.py."""
+
+import pathlib
+import sys
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts" / "lib"))
+
+import postgres_scheduled_contract as CONTRACT  # noqa: E402
+
+
+class PostgresScheduledContractTests(unittest.TestCase):
+    def test_repository_freshness_sql_enrolled_in_pr_paths(self) -> None:
+        target = "go/internal/storage/postgres/repository_freshness_sql.go"
+        self.assertIn(target, CONTRACT.PR_PATHS)
+        self.assertTrue((ROOT / target).is_file())
+
+    def test_non_glob_pr_paths_exist_in_repository(self) -> None:
+        missing = sorted(
+            p for p in CONTRACT.PR_PATHS
+            if "*" not in p and not (ROOT / p).exists()
+        )
+        self.assertEqual(missing, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -488,6 +488,8 @@ class ScheduledRunnerTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "reviewed head SHA"):
                     MODULE.verify_hosted_environment(manifest)
 
+    def test_readiness_group_timeout_is_12m(self) -> None:
+        self.assertEqual(MODULE.GROUP_TIMEOUTS.get("readiness"), "12m")
 
 
 if __name__ == "__main__":

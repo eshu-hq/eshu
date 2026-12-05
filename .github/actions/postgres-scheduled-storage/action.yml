@@ -124,7 +124,7 @@ runs:
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
         selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group readiness)"
-        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/readiness.jsonl"
+        go test -json -race -count=1 -timeout=12m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/readiness.jsonl"
         python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/readiness.jsonl" --group readiness
         effective_config="$(go env GOFLAGS GOWORK)"
         test -z "$effective_config"

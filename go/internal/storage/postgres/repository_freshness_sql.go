@@ -7,6 +7,63 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
+// repositoryFreshnessExcludedScopeKindsSQL lists every declared
+// ingestion_scopes.scope_kind in go/internal/scope except KindRepository.
+// Only git-parser-core declares fact_kind = 'repository' in go/internal/facts
+// (pinned by TestRepositoryFreshnessRepositoryFactsRestrictedToGitProducer and
+// TestRepositoryFreshnessExcludedScopeKindsCoverEveryDeclaredScopeKind);
+// production git collectors emit repository facts under KindRepository and
+// KindRepositoryRef with scope.GitRepositoryScopePrefix, so Arm 1 handles
+// prefixed git scopes while Arm 2's NOT LIKE already excludes prefixed
+// KindRepositoryRef scopes and this denylist excludes unprefixed
+// KindRepositoryRef plus all non-git collector scope kinds.
+//
+// Replacing the previous CASE WHEN ... IS DISTINCT FROM ... THEN ... ELSE FALSE
+// END expression with a plain AND over (scope_kind NOT IN (...) OR scope_kind
+// IS NULL) AND scope_id NOT LIKE 'git-repository-scope:%' lets PostgreSQL use
+// MCV statistics on scope_kind instead of the 0.5 CASE default selectivity,
+// eliminating ~100x candidate-arm overestimation and JIT compilation (>100,000
+// cost) on mixed vulnerability_intelligence-dominated stores (#12137).
+//
+// AC 4 decision (many non-prefixed, non-vulnerability scopes):
+//   - Bound Arm 2 by excluding all 17 non-repository ScopeKind constants
+//     (account, state_snapshot, ci_cd_run, security_alert, cluster,
+//     package_registry, repository_ref, vulnerability_intelligence, etc.)
+//     rather than only vulnerability_intelligence. On PG18.6 with 34,280
+//     non-prefixed non-repository collector scopes, plain
+//     `scope_kind <> 'vulnerability_intelligence'` still estimated 34,545 rows,
+//     crossed jit_above_cost (cost=107,244.84, JIT 12.85 ms, 88.69 ms exec),
+//     and spilled HashAggregate to disk, whereas this denylist kept Arm 2 at
+//     1,530 estimated / 38 actual rows (cost=16,177.98, no JIT, 5.07 ms exec),
+//     while keeping legacy/synthetic unprefixed repository scopes ('repository',
+//     'repo', empty string, or NULL in nullable test fixtures) intact and explicitly
+//     excluding unprefixed repository_ref scopes.
+//   - Accept the cost for the remaining hypothetical shape of tens of thousands
+//     of unprefixed scope_kind = 'repository' scopes: production git collectors
+//     always prepend scope.GitRepositoryScopePrefix
+//     (go/internal/collector/repo/git/source_processing.go), so unprefixed
+//     repository scopes appear only in legacy or synthetic test fixtures and do
+//     not justify dropping legacy compatibility or adding a new partial index
+//     on ingestion_scopes.
+const repositoryFreshnessExcludedScopeKindsSQL = "" +
+	"'" + string(scope.KindAccount) + "', " +
+	"'" + string(scope.KindCICDRun) + "', " +
+	"'" + string(scope.KindCluster) + "', " +
+	"'" + string(scope.KindContainerRegistryRepository) + "', " +
+	"'" + string(scope.KindDocumentationSource) + "', " +
+	"'" + string(scope.KindEventTrigger) + "', " +
+	"'" + string(scope.KindJiraSite) + "', " +
+	"'" + string(scope.KindPackageRegistry) + "', " +
+	"'" + string(scope.KindPagerDutyAccount) + "', " +
+	"'" + string(scope.KindRegion) + "', " +
+	"'" + string(scope.KindRepositoryRef) + "', " +
+	"'" + string(scope.KindSBOMAttestation) + "', " +
+	"'" + string(scope.KindScannerWorker) + "', " +
+	"'" + string(scope.KindSecurityAlert) + "', " +
+	"'" + string(scope.KindStateSnapshot) + "', " +
+	"'" + string(scope.KindVaultCluster) + "', " +
+	"'" + string(scope.KindVulnerabilityIntelligence) + "'"
+
 // repositoryFreshnessResolveQuery resolves a canonical repository id to the
 // (scope_id, generation_id) pair backing GET
 // /api/v0/repositories/{id}/freshness (#5143).
@@ -20,9 +77,11 @@ import (
 //     A repository must have its canonical scope row (or an unprefixed Arm 2
 //     scope) to resolve; branch-only snapshots without a canonical scope
 //     intentionally return no row rather than resolving a branch ref as canonical.
-//   - Arm 2: non-prefixed, non-vulnerability_intelligence scopes (handling
-//     synthetic or legacy scopes whose scope_id does not carry the git prefix,
-//     including empty or NULL scope_kind via IS DISTINCT FROM).
+//   - Arm 2: non-prefixed, repository-eligible scopes (handling synthetic or
+//     legacy scopes whose scope_id does not carry the git prefix, including
+//     empty or NULL scope_kind in nullable test fixtures, while excluding all
+//     non-repository ScopeKind constants with a planner-estimable NOT IN + AND
+//     predicate instead of CASE, #12137).
 //
 // For each candidate scope, latest_generations resolves
 // COALESCE(scope.active_generation_id, latest_gen.generation_id) through a
@@ -47,11 +106,8 @@ const repositoryFreshnessResolveQuery = `WITH candidate_scopes AS (
         scope.scope_id,
         scope.active_generation_id
     FROM ingestion_scopes AS scope
-    WHERE CASE
-            WHEN scope.scope_kind IS DISTINCT FROM '` + string(scope.KindVulnerabilityIntelligence) + `'
-              THEN scope.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
-            ELSE FALSE
-          END
+    WHERE (scope.scope_kind NOT IN (` + repositoryFreshnessExcludedScopeKindsSQL + `) OR scope.scope_kind IS NULL)
+      AND scope.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
 ),
 latest_generations AS (
     SELECT
