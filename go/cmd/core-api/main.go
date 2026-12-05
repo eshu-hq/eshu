@@ -58,6 +58,17 @@ type coreStores struct {
 	shutdown    func()
 }
 
+// openCorePostgres opens core-api's bounded Postgres pool (#12064) so driver
+// errors recorded onto OTel spans and HTTP responses carry only fixed per-Kind
+// strings without request parameter leakage.
+func openCorePostgres(
+	ctx context.Context,
+	getenv func(string) string,
+	logger *slog.Logger,
+) (*sql.DB, error) {
+	return internalruntime.OpenBoundedPostgres(ctx, getenv, logger)
+}
+
 // openCoreStores bootstraps telemetry and opens Postgres and the pinned
 // Neo4j driver. The caller owns the returned cleanup.
 func openCoreStores(
@@ -73,7 +84,7 @@ func openCoreStores(
 	if err != nil {
 		return nil, fmt.Errorf("telemetry providers: %w", err)
 	}
-	rawDB, err := internalruntime.OpenPostgres(ctx, getenv)
+	rawDB, err := openCorePostgres(ctx, getenv, logger)
 	if err != nil {
 		_ = providers.Shutdown(context.Background())
 		return nil, fmt.Errorf("open postgres: %w", err)

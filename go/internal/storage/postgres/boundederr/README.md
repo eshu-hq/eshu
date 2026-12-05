@@ -100,9 +100,11 @@ string, can.
 ## Limits
 
 - Only pools built from `NewConnector` are bounded. The API and MCP server
-  writer pool is (`runtime/postgres`); its reader pool already returns fixed
-  texts (#7482). `runtimecfg.OpenPostgres` (ingester, reducer, projector,
-  collectors, `admin-status`) is not.
+  writer pool (`runtime/postgres`) and `cmd/core-api`
+  (`runtime.OpenBoundedPostgres`, #12064) are bounded; the guarded reader pool
+  already returns fixed texts (#7482). `runtime.OpenPostgres` /
+  `runtime.OpenPostgresForWorkload` (ingester, reducer, projector, collectors,
+  `admin-status`) stay unwrapped.
 - The wrapped connection is not a `*stdlib.Conn`. Code that calls
   `sql.Conn.Raw` and asserts `*stdlib.Conn` (the bulk `CopyFrom` path in
   `postgres.SQLDB`) must use an unwrapped pool.

@@ -6,6 +6,7 @@ package runtime
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"strconv"
 	"strings"
@@ -198,14 +199,32 @@ func OpenPostgresWithSession(ctx context.Context, getenv func(string) string, ex
 // on a probe session first (secretlines.OpenDeferredWriterPool) and the hook
 // never waits.
 func OpenPostgresWithSessionHooks(ctx context.Context, getenv func(string) string, hooks []inventory.ConnectHook, extraSessionSQL ...string) (*sql.DB, error) {
-	if getenv != nil && (strings.TrimSpace(getenv("ESHU_POSTGRES_ROLE_CONTRACT_JSON")) != "" ||
-		strings.TrimSpace(getenv("ESHU_POSTGRES_ROLE_BOUNDARY_REQUIRED")) != "") {
-		return nil, fmt.Errorf("postgres role boundary requires OpenPostgresForWorkload")
+	if err := rejectRoleBoundaryWithoutWorkload(getenv); err != nil {
+		return nil, err
 	}
 	return openPostgresWithRoleAttestor(ctx, getenv, nil, hooks, extraSessionSQL...)
 }
 
+func rejectRoleBoundaryWithoutWorkload(getenv func(string) string) error {
+	if getenv != nil && (strings.TrimSpace(getenv("ESHU_POSTGRES_ROLE_CONTRACT_JSON")) != "" ||
+		strings.TrimSpace(getenv("ESHU_POSTGRES_ROLE_BOUNDARY_REQUIRED")) != "") {
+		return fmt.Errorf("postgres role boundary requires OpenPostgresForWorkload")
+	}
+	return nil
+}
+
 func openPostgresWithRoleAttestor(ctx context.Context, getenv func(string) string, attestor pgconn.ValidateConnectFunc, hooks []inventory.ConnectHook, extraSessionSQL ...string) (*sql.DB, error) {
+	return openPostgresWithConnector(ctx, getenv, attestor, hooks, nil, extraSessionSQL...)
+}
+
+func openPostgresWithConnector(
+	ctx context.Context,
+	getenv func(string) string,
+	attestor pgconn.ValidateConnectFunc,
+	hooks []inventory.ConnectHook,
+	wrapConnector func(driver.Connector) driver.Connector,
+	extraSessionSQL ...string,
+) (*sql.DB, error) {
 	cfg, err := LoadPostgresConfig(getenv)
 	if err != nil {
 		return nil, err
@@ -214,10 +233,14 @@ func openPostgresWithRoleAttestor(ctx context.Context, getenv func(string) strin
 	// Every connection is marked derive-aware: this binary's content_entities
 	// writers keep the infra read model in step, so migration 109's
 	// rolling-upgrade fence must not mark their writes (#6793).
-	db, err := inventory.OpenWriterDBWithRoleAttestorHooks(cfg.DSN, attestor, hooks, extraSessionSQL...)
+	connector, err := inventory.WriterConnectorWithRoleAttestorHooks(cfg.DSN, attestor, hooks, extraSessionSQL...)
 	if err != nil {
 		return nil, fmt.Errorf("open postgres connection: %w", err)
 	}
+	if wrapConnector != nil {
+		connector = wrapConnector(connector)
+	}
+	db := sql.OpenDB(connector)
 	ConfigurePostgresPool(db, cfg)
 
 	pingCtx, cancel := context.WithTimeout(ctx, cfg.PingTimeout)
