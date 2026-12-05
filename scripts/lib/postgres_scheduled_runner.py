@@ -54,6 +54,9 @@ GROUP_TIMEOUTS = {
     "freshness_links_scale": "30m",
     "freshness_links_a": "10m",
     "freshness_links_b": "10m",
+    # Readiness runs 20+ root storage proofs under -race; give 2x headroom
+    # over the ~360s wall-clock ceiling while staying well below the 40m job cap.
+    "readiness": "12m",
 }
 
 
