@@ -9,7 +9,8 @@ and core-api consume the same implementation and exactly one binary
 computes a given auth family.
 
 - No copied query tree, no conversion layer, no per-leaf handler forks.
-  Aliases and one-line forwarders only, no logic.
+  Aliases and one-line forwarders only, no logic (except the thin
+  `AskDeps`/`AskResult`/`BuildAsk` delegation wrapper in `ask.go`).
 - `NewCoreServeMux` delegates to `query.NewCoreServeMux` (pure
   delegation, no new runtime path — see the `Observability:` paragraph
   in `doc.go`).
@@ -43,9 +44,10 @@ computes a given auth family.
 - The surface does NOT export `component.Policy`,
   `status.AnswerNarrationStatus`, `APIRouter`, `ExtraMounts`, the
   first-admin seed, the OIDC session refresh worker, or any bootstrap or
-  migration function: external callers leave the first three
-  `CoreServeDeps` fields zero (nil/empty), and exactly one binary
-  (core-api) runs startup writes and the refresh.
+  migration function: external callers leave `ComponentPolicy` and
+  `ExtraMounts` zero (and either pass `BuildAsk(...).NarrationPosture()`
+  to `CoreServeDeps.NarrationPosture` or leave it nil), and exactly one
+  binary (core-api) runs startup writes and the refresh.
 - The OIDC rate limiter is per process, so each binary has its own budget,
   and traces use the `otel` global tracer.
 
@@ -319,7 +321,7 @@ by a PR; see Versioning.
 
 ## v0.9.0 (tag pending)
 
-v0.9.0 adds 1 name (177 in the v0.8.2 tag, 178 here) and changes no
+v0.9.0 adds 4 names (177 in the v0.8.2 tag, 181 here) and changes no
 earlier name or signature. The parent pin moves from main commit
 `96d23482bb2d` to main commit `f82938fc390a`
 (`v0.0.0-20261205145845-f82938fc390a`). `go/apilib` stays `v0.5.0`, and
@@ -333,13 +335,19 @@ by a PR; see Versioning.
   405; the other four CLI-support routes plus `/readyz` and
   `/api/v0/surface-inventory` stay 404). A nil `mux` returns core's
   non-nil error and registers nothing; mounting twice on one `mux`
-  panics.
-- Request contract: pure function of the request body (no SQL, graph,
-  collector, or queue reads, and no auth guard of its own). Strictly
-  decodes one JSON object (`dossier` required; optional `truth`,
+  panics. Request contract is a pure function of the request body (no
+  SQL, graph, collector, or queue reads, and no auth guard of its own):
+  strictly decodes one JSON object (`dossier` required; optional `truth`,
   `supply_chain`, `supply_chain_truth`), answers 400 on missing `dossier`,
   unknown fields, or trailing JSON values, answers 413 past 1 MiB, and
   negotiates plain JSON or `application/eshu.envelope+json` via `Accept`.
+- `ask.go`: exports `AskDeps`, `AskResult`, and `BuildAsk` for
+  `POST /api/v0/ask` (eshu-hq/eshu-api#338). `BuildAsk` delegates to
+  `go/internal/askwiring`, installs the derived narration posture via
+  `SetPosture` internally, and mounts `ask.Handler` on a dedicated
+  `*http.ServeMux` (405 on non-POST, 404 on trailing slash or foreign
+  paths). `AskResult.NarrationPosture()` assigns directly to
+  `CoreServeDeps.NarrationPosture`.
 - Probe follows the pin: the new pin embeds 447 migration ledger rows
   (446 at `v0.8.2`, plus adds-only migration 424,
   `424_container_image_identity_current_support_facts_index_anchored.sql`,
@@ -348,11 +356,12 @@ by a PR; see Versioning.
   probes unknown.
 - Observability: pure delegation; no new metric, span, log, status
   field, or env var is defined.
-- Module closure grows from 1092 to 1098 packages (`go list -deps ./...`
-  with `GOWORK=off`), adding `go/internal/cli/support`,
-  `go/internal/serviceintel`, `go/internal/reportbundle`,
-  `go/internal/answerquality`, `go/internal/answernarration`, and
-  `go/internal/replay`.
+- Module closure grows from 1100 packages at base `e23065235` to 1147
+  packages (`GOWORK=off GOTOOLCHAIN=go1.26.11 go list -deps ./...`),
+  adding `go/internal/askwiring`,
+  `go/internal/ask/{catalog,engine,governance,provider}`, the
+  `go/internal/mcp*` tree (41 packages), and `go/internal/payloadusage`
+  (0 new third-party modules; excludes `go/internal/ask/sandbox`).
 
 ## Versioning
 
@@ -375,7 +384,7 @@ nor the PR):
    reaching-def / taint-path trio), the code mounts and the `CodeGraph`
    handle, the eshu#11968 GitHub login state adapter fix, the function
    EXECUTE grant kind with content probe shapes,
-   `MountServiceReportCompose`, and 447 migration
+   `MountServiceReportCompose`, `BuildAsk`, and 447 migration
    ledger rows, replacing the v0.8.2 pin `96d23482bb2d`, so it builds in
    a plain checkout with no workspace
    file. The pinned commit must already be on main; the PR that adds the
