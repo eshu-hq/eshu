@@ -33,8 +33,8 @@
 #
 # NOT_COVERED: under pre-commit an agent tag push is checked only when pre-commit
 # runs the hook, and it does not for a tag on a commit the remote already has or
-# for any tag delete. The native hook sees every tag ref and refuses them all
-# for an agent; a maintainer pushes release tags from their own terminal. The
+# for any tag delete. The native hook sees every tag ref: an agent may create a
+# tag only on a commit already on origin/main, and never moves or deletes one. The
 # same gap covers the main/master delete refusal (pre-commit skips deletes).
 #
 # The Go hook decides every push it can run, in two stages:

@@ -23,6 +23,7 @@ const (
 	LaneHuman      = "human"
 	LaneNoRefs     = "no-refs"
 	LaneOwnerOrder = "owner-order"
+	LaneMergedTag  = "merged-tag"
 )
 
 // LogEntry is one line of push-log.jsonl: one decision about one ref. The

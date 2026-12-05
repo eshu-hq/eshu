@@ -69,11 +69,8 @@ func checkRefRules(g GitRepo, ref RefUpdate) refVerdict {
 		// Checked before the delete rule: an agent may not delete the trunk either.
 		return refVerdict{done: true, reason: fmt.Sprintf("an agent never pushes to or deletes %s; changes land through a pull request", ref.RemoteRef)}
 	case strings.HasPrefix(ref.RemoteRef, "refs/tags/"):
-		// Checked before the delete rule, like the trunk: a v* tag starts the
-		// image and binary publish workflows, and an sdk/go tag is permanent in
-		// the Go module proxy. An agent never creates, moves or deletes a tag; a
-		// maintainer pushes release tags from their own terminal.
-		return refVerdict{done: true, reason: fmt.Sprintf("an agent never pushes, moves or deletes tags (%s); a maintainer pushes release tags from their own terminal", ref.RemoteRef)}
+		// Checked before the delete rule, like the trunk.
+		return checkTag(g, ref)
 	case ref.IsDelete():
 		return refVerdict{done: true, pass: true, lane: LaneDelete, reason: "delete carries no content"}
 	case !strings.HasPrefix(ref.RemoteRef, "refs/heads/"):
@@ -94,4 +91,36 @@ func checkRefRules(g GitRepo, ref RefUpdate) refVerdict {
 		return refVerdict{done: true, reason: fmt.Sprintf("remote ref %s is not %s; an agent push updates the branch it has checked out", ref.RemoteRef, want)}
 	}
 	return refVerdict{}
+}
+
+// mergedTagBase is the ref a tag's commit must already be on. Eshu releases
+// are cut from main, and a commit on main went through review and CI.
+const mergedTagBase = "refs/remotes/origin/main"
+
+// checkTag decides an agent tag push. A v* tag starts the image and binary
+// publish workflows and an sdk/go tag is permanent in the Go module proxy, so
+// an agent may only create a tag whose commit is already on origin/main. A
+// tag delete or move is refused: a published tag is permanent.
+func checkTag(g GitRepo, ref RefUpdate) refVerdict {
+	if ref.IsDelete() {
+		return refVerdict{done: true, reason: fmt.Sprintf("an agent never deletes a tag (%s); a published tag is permanent", ref.RemoteRef)}
+	}
+	if strings.Trim(ref.RemoteSHA, "0") != "" {
+		return refVerdict{done: true, reason: fmt.Sprintf("an agent never moves a tag (%s already points at %s); a published tag is permanent", ref.RemoteRef, ShortHash(ref.RemoteSHA))}
+	}
+	commit, err := g.Text("rev-parse", "--verify", "--quiet", ref.LocalSHA+"^{commit}")
+	if err != nil {
+		return refVerdict{done: true, reason: fmt.Sprintf("cannot resolve the commit of tag %s: %v", ref.RemoteRef, err)}
+	}
+	if _, err := g.Text("rev-parse", "--verify", "--quiet", mergedTagBase); err != nil {
+		return refVerdict{done: true, reason: fmt.Sprintf("cannot check tag %s: %s is missing; run git fetch origin main", ref.RemoteRef, mergedTagBase)}
+	}
+	onMain, err := g.IsAncestor(commit, mergedTagBase)
+	if err != nil {
+		return refVerdict{done: true, reason: fmt.Sprintf("cannot check tag %s against %s: %v", ref.RemoteRef, mergedTagBase, err)}
+	}
+	if !onMain {
+		return refVerdict{done: true, reason: fmt.Sprintf("tag %s points at %s, which is not on %s; an agent tags only merged commits (run git fetch origin main if it just merged)", ref.RemoteRef, ShortHash(commit), mergedTagBase)}
+	}
+	return refVerdict{done: true, pass: true, lane: LaneMergedTag, reason: fmt.Sprintf("tag commit %s is on %s", ShortHash(commit), mergedTagBase)}
 }

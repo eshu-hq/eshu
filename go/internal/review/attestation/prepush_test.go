@@ -424,22 +424,46 @@ func (panicOrders) CheckOwnerOrder(context.Context, OwnerOrderRequest) OwnerOrde
 }
 
 // A v* tag starts the publish workflows and an sdk/go tag is permanent in the
-// Go module proxy, so an agent never creates, moves or deletes any tag; a
-// maintainer pushes release tags from their own terminal.
-func TestAgentNeverPushesTags(t *testing.T) {
+// Go module proxy. An agent may create a tag on a commit that is already on
+// origin/main (it went through review and CI); a tag on any other commit, a
+// tag move and a tag delete are refused.
+func TestAgentTagOnMergedCommitPasses(t *testing.T) {
 	t.Parallel()
 	f := newRepoFixture(t)
-	head := f.head(t)
-	f.git(t, "tag", "-a", "-m", "release", "v2", head)
-	annotated := f.git(t, "rev-parse", "v2") // the tag object, not the commit
-	oldRemote := f.git(t, "rev-parse", "HEAD~1")
+	merged := f.git(t, "rev-parse", "refs/remotes/origin/main")
+	f.git(t, "tag", "-a", "-m", "release", "v3", merged)
+	annotated := f.git(t, "rev-parse", "v3") // the tag object, not the commit
 	for _, tc := range []struct{ name, line string }{
-		{"lightweight tag", refLine("refs/tags/v1", head, "refs/tags/v1")},
-		{"annotated tag (tag object sha)", refLine("refs/tags/v2", annotated, "refs/tags/v2")},
-		{"tag move (non-zero remote sha)", "refs/tags/v1 " + head + " refs/tags/v1 " + oldRemote + "\n"},
+		{"lightweight release tag", refLine("refs/tags/v1.2.3", merged, "refs/tags/v1.2.3")},
+		{"annotated release tag (tag object sha)", refLine("refs/tags/v3", annotated, "refs/tags/v3")},
+		{"sdk module tag", refLine("refs/tags/sdk/go/collector/v0.1.0", merged, "refs/tags/sdk/go/collector/v0.1.0")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := f.runPrePush(t, agentDeps(), tc.line)
+			if r.err != nil {
+				t.Fatalf("a tag on an origin/main commit is refused: %v\n%s", r.err, r.stderr)
+			}
+			if got := lastLog(t, r); got.Lane != LaneMergedTag || got.Result != ResultPass {
+				t.Fatalf("log = %+v, want a %s pass", got, LaneMergedTag)
+			}
+		})
+	}
+}
+
+func TestAgentTagRefusals(t *testing.T) {
+	t.Parallel()
+	f := newRepoFixture(t)
+	head := f.head(t) // the feature commit, not on origin/main
+	merged := f.git(t, "rev-parse", "refs/remotes/origin/main")
+	f.git(t, "tag", "-a", "-m", "release", "v2", head)
+	annotated := f.git(t, "rev-parse", "v2")
+	for _, tc := range []struct{ name, line string }{
+		{"lightweight tag on an unmerged commit", refLine("refs/tags/v1", head, "refs/tags/v1")},
+		{"annotated tag on an unmerged commit", refLine("refs/tags/v2", annotated, "refs/tags/v2")},
+		{"sdk module tag on an unmerged commit", refLine("refs/tags/sdk/go/collector/v0.1.0", head, "refs/tags/sdk/go/collector/v0.1.0")},
+		{"tag move onto a merged commit", "refs/tags/v1 " + merged + " refs/tags/v1 " + head + "\n"},
 		{"tag delete", refLine("(delete)", zeroSHA, "refs/tags/v1")},
-		{"sdk module tag", refLine("refs/tags/sdk/go/collector/v0.1.0", head, "refs/tags/sdk/go/collector/v0.1.0")},
-		{"non-release tag name", refLine("refs/tags/scratch", head, "refs/tags/scratch")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

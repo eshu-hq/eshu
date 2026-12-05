@@ -97,10 +97,12 @@ the hooks never depend on the plugin's exact-toolchain build.
 2. **A human push** prints `review-attest: human push (no agent ancestor);
    receipt not required` and passes. No ref rules apply.
 3. **An agent push** may delete a branch other than `main` or `master`. It may
-   not push to or delete `main` or `master`, push, move or delete any tag, or
-   touch any ref outside `refs/heads/`. A tag push can start the publish
-   workflows, so a maintainer pushes release tags from their own terminal; a
-   human tag push passes. A branch push must send the checked-out commit to
+   not push to or delete `main` or `master`, move or delete a tag, or touch any
+   ref outside `refs/heads/` and `refs/tags/`. A tag push can start the publish
+   workflows, so an agent may create a tag only when its commit (an annotated
+   tag is peeled) is already on `origin/main`, which went through review and CI;
+   that passes as lane `merged-tag`. Run `git fetch origin main` first if the
+   commit just merged. A human tag push passes. A branch push must send the checked-out commit to
    `refs/heads/<current branch>`. Every ref of the push is checked before an
    owner order is spent, so one refused ref spends no token.
 4. **The receipt.** `review-attest verify` runs with the default paths. A
@@ -175,8 +177,9 @@ NOT_COVERED:
   ancestor (a detached pane), it cannot tell the owner from the agent.
 - Under pre-commit, the tag rule covers only a tag push on a commit the remote
   lacks. pre-commit runs no hook for a tag on a commit the remote already has or
-  for any tag delete, so an agent tag push of that kind is not refused by this
-  hook. Nothing on GitHub blocks a tag publish today: there is no tag ruleset and
+  for any tag delete, so an agent tag on an unmerged commit the remote already
+  holds, or a tag delete, is not refused by this hook. A release tag on a main
+  commit is in that set and would pass anyway. Nothing on GitHub blocks a tag publish today: there is no tag ruleset and
   no approval step before the publish workflows run (tracked in
   [#12181](https://github.com/eshu-hq/eshu/issues/12181)). The main and master
   delete refusal has the same gap: it holds only for the native git hook, because

@@ -80,7 +80,7 @@ both fail the hook refuses and prints each lane's first failing criterion, the
 | `ps` runs by absolute path (`/bin/ps`, then `/usr/bin/ps`), failing closed | a `ps` shim on PATH could print a human ancestry and open both the agent class and the terminal mint |
 | the lane spec is read from the anchor commit | lanes run after verify failed, which a dirty tree can cause; a worktree edit would widen the caps |
 | an agent delete of `refs/heads/main` or `master` is refused | a delete carries no content, but removing the trunk is not a lane. The refusal holds for a native git hook; pre-commit skips deletes and runs no hook when every ref is a delete, so under pre-commit the GitHub ruleset on main is the guard |
-| an agent never pushes, moves or deletes a tag | a `v*` tag starts the publish workflows; a maintainer pushes release tags from their own terminal, and a human tag push passes. The tag case sits above the delete case so a tag delete is refused too |
+| an agent tags only merged commits | a `v*` tag starts the publish workflows and an `sdk/go` tag is permanent in the Go module proxy, so an agent may create a tag only when its commit (an annotated tag is peeled) is already on `refs/remotes/origin/main`, which went through review and CI; that passes as lane `merged-tag`. A tag on any other commit, a tag move and a tag delete are refused; a human tag push passes. The tag case sits above the delete case so a tag delete is refused too |
 | owner orders are spent only after every ref's rules passed | an order covers one whole push, so a refused sibling ref must not use it up |
 | the adapter picks its mode by argument count, never by environment | a process that sets `PRE_COMMIT_*` cannot swap the refs git is pushing for one it chose |
 
@@ -115,10 +115,12 @@ time the owner did not push is the trace of the evasion the hook cannot stop.
 
 ## Known limits
 
-- NOT_COVERED: under pre-commit, the tag refusal runs only when pre-commit calls
+- NOT_COVERED: under pre-commit, the tag rule runs only when pre-commit calls
   the hook. It does not for a tag on a commit the remote already has or for any
-  tag delete, so an agent can push or delete such a tag there. The native hook
-  sees every tag ref. Nothing on GitHub blocks a tag publish today: there is no
+  tag delete, so an agent can push a tag on an unmerged commit the remote
+  already holds (a pushed feature branch), or delete a tag, there. A release
+  tag on a main commit is in the same set and would pass anyway. The native
+  hook sees every tag ref. Nothing on GitHub blocks a tag publish today: there is no
   tag ruleset and no approval step before the publish workflows run. Requiring
   one is tracked in [#12181](https://github.com/eshu-hq/eshu/issues/12181).
 - pre-commit hands a pre-push hook only the first ref that is not a delete and
