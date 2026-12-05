@@ -33,6 +33,10 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		".github/actions/postgres-scheduled-bulk/action.yml",
 		".github/actions/postgres-scheduled-storage/action.yml",
 		"specs/ci-pr-workflows.d/postgres-scheduled-live.yml",
+		// #7766: a production-only retirement mark change selects its live proof.
+		"go/internal/storage/postgres/repository_retirements.go",
+		"go/internal/storage/postgres/repository_retirements_fence_attempt.go",
+		"go/internal/storage/postgres/repository_retirement_reads.go",
 	} {
 		t.Run(path, func(t *testing.T) {
 			jobs, err := PlanPRWorkflows([]PRWorkflowDefinition{def}, []string{path}, false, "main", "full", nil)
