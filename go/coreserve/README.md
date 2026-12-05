@@ -68,103 +68,9 @@ is in [release-v0.4.0.md](release-v0.4.0.md).
 The v0.5.0 surface (the repository-retirement operation, sequence grants,
 and the re-pin to `9673ef548772`) is in [release-v0.5.0.md](release-v0.5.0.md).
 
-## v0.6.0
+## v0.6.0 – v0.6.2 (tagged)
 
-v0.6.0 adds 4 names (125 in the v0.5.0 tag, 129 here), all from the
-code-flow read surface below, and changes no v0.5.0 name or signature;
-the login seam below adds no top-level name. The parent pin moves to
-`294076df39ba` (`v0.0.0-20261201152459-294076df39ba`), which carries the
-cfg-summary mount seam and admission (eshu-hq/eshu-api#383, core #11921)
-that the code-flow read surface (core #11930) aliases, the OIDC and
-GitHub login client seam (core #11917), and migrations 380 and 381.
-v0.6.0 is the first tagged release carrying the code-flow surface,
-which landed on main after v0.5.0 was tagged. No tag is cut by a PR;
-see Versioning.
-
-- Probe follows the pin: the new pin embeds 406 migration ledger rows. A
-  database behind `294076df39ba` probes incompatible for every operation,
-  including the eleven v0.5.0 ones, so a host that moves to this tag needs
-  core's database at or past that commit first.
-- The coreserve module closure holds at 1086 packages
-  (`cd go/coreserve && GOWORK=off go list -deps ./... | wc -l` prints
-  1086 at `ff8dd3c7b7a7`, at `9673ef548772`, at `624a72c15be6`, at
-  `f7306cc36c72`, and at `294076df39ba`, and the sorted package lists at
-  `9673ef548772` and at `294076df39ba` are identical). The forwarders add
-  none. A consumer that keeps a closure golden regenerates it on the bump.
-
-### Code-flow reads
-
-`code.go` carries the code-flow read surface (eshu-hq/eshu-api#383):
-`CodeFlowCfgSummaryDeps` (the narrow mount inputs), `MountCodeFlowCfgSummary`
-(the POST /api/v0/code/flow/cfg-summary route only),
-`NewCodeFlowReader` (core's read admission over a guarded read-only port; a
-nil pool gives a literal nil), and `CodeFlowReadGrants`, the reader role's
-manifest: schema USAGE plus column SELECT on `ingestion_scopes` (`scope_id`,
-`active_generation_id`), `scope_generations` (`scope_id`, `generation_id`,
-`ingested_at`, `status`), and `fact_records` (`scope_id`, `stable_fact_key`,
-`fact_id`, `generation_id`, `fact_kind`, `observed_at`, `is_tombstone`,
-`payload`). Those are exactly the columns the cumulative active code-flow
-read names.
-
-- Nil database: the mount refuses a nil mux with core's error and panics when
-  mounted twice on one mux. With a nil reader a request gets the staying 503
-  ("code-flow store is unavailable"); a backend failure answers the fixed
-  500 ("code-flow read failed").
-- The manifest literal lives in `code.go`, not in the parent query packages:
-  both sit under the query root the admin mutation package imports, so a
-  grant-typed manifest there would import-cycle, and this module compiles only
-  against its pinned parent. The getter returns a fresh slice per call, so
-  hosts share no backing array, exactly like the parent manifest getters.
-- Observability: the mount defines no new signal. Reads serve through core's
-  existing handler path. No new signal is defined.
-
-- `auth.go`: `AuthWiringDeps.LoginHTTPClient` carries the host client for
-  OIDC and GitHub login egress (OIDC discovery, JWKS fetches during
-  ID-token verification, and the token exchange, plus the GitHub token
-  exchange and its user, emails, org-membership, and teams calls) through
-  the existing alias, so no top-level name is added. Connection-test
-  probes do not use it. The host
-  client owns timeout, redirect policy, TLS (it must enforce TLS >= 1.2),
-  and dial/SSRF policy, and core uses it exactly as given. A nil client
-  disables OIDC and GitHub login, which then fail closed (503) while
-  every other route keeps working, with one Warn per enabled family
-  (`auth.oidc.login_client_missing` and
-  `auth.github.login_client_missing`); core never falls back to
-  `http.DefaultClient`.
-
-## v0.6.1
-
-v0.6.1 adds no names (129 here, same as v0.6.0) and changes no v0.5.0
-name or signature: parent re-pin only. The parent pin moves to
-`daa8cadef078` (`v0.0.0-20261201231856-daa8cadef078`), which carries
-migrations 382 through 390 on top of the v0.6.0 pin. No tag is cut by
-a PR; see Versioning.
-
-- Probe follows the pin: the new pin embeds 415 migration ledger rows
-  (406 at the v0.6.0 pin, plus adds-only 382 and 383-390 with no
-  modifications). A database behind `daa8cadef078` probes incompatible
-  for every operation, including the eleven v0.5.0 ones, so a host that
-  moves to this tag needs core's database at or past that commit first.
-  The embedded set matches the live ledger paths exactly at 415
-  rows.
-
-## v0.6.2
-
-v0.6.2 adds no names (129 here, same as v0.6.0) and changes no v0.5.0
-name or signature: parent re-pin only. The parent pin moves to
-`8b87ff529ab3` (`v0.0.0-20261202023614-8b87ff529ab3`), which carries the
-GitHub login state adapter fix for eshu#11968 (CreateState now maps the
-provider-key, issuer, and client-id hashes, so DB-backed GitHub login
-start succeeds instead of failing 503 before any write) and adds-only
-migration 404 on top of the v0.6.1 pin. No tag is cut by a PR; see
-Versioning.
-
-- Probe follows the pin: the new pin embeds 416 migration ledger rows
-  (415 at the v0.6.1 pin, plus adds-only 404 with no modifications). A
-  database behind `8b87ff529ab3` probes incompatible for every
-  operation, including the eleven v0.5.0 ones, so a host that moves to
-  this tag needs core's database at or past that commit first. The
-  embedded set matches the live ledger paths exactly at 416 rows.
+The v0.6.0 through v0.6.2 surface (the code-flow cfg-summary read mount, the OIDC/GitHub login HTTP client seam, and the re-pins through `8b87ff529ab3`) is in [release-v0.6.0.md](release-v0.6.0.md).
 
 ## v0.7.0
 
@@ -321,10 +227,10 @@ by a PR; see Versioning.
 
 ## v0.9.0 (tag pending)
 
-v0.9.0 adds 4 names (177 in the v0.8.2 tag, 181 here) and changes no
+v0.9.0 adds 12 names (177 in the v0.8.2 tag, 189 here) and changes no
 earlier name or signature. The parent pin moves from main commit
-`96d23482bb2d` to main commit `f82938fc390a`
-(`v0.0.0-20261205145845-f82938fc390a`). `go/apilib` stays `v0.5.0`, and
+`96d23482bb2d` to main commit `2a7f38a1b7d7`
+(`v0.0.0-20261205165236-2a7f38a1b7d7`). `go/apilib` stays `v0.5.0`, and
 committed `go.mod`/`go.sum` carry no `replace` directives. No tag is cut
 by a PR; see Versioning.
 
@@ -332,7 +238,7 @@ by a PR; see Versioning.
   is a one-line identity forwarder to
   `go/internal/cli/support.MountServiceReportCompose(mux)`, registering
   ONLY `POST /api/v0/service/report/compose` on `mux` (`GET` answers
-  405; the other four CLI-support routes plus `/readyz` and
+  405; the other CLI-support routes plus `/readyz` and
   `/api/v0/surface-inventory` stay 404). A nil `mux` returns core's
   non-nil error and registers nothing; mounting twice on one `mux`
   panics. Request contract is a pure function of the request body (no
@@ -348,20 +254,41 @@ by a PR; see Versioning.
   `*http.ServeMux` (405 on non-POST, 404 on trailing slash or foreign
   paths). `AskResult.NarrationPosture()` assigns directly to
   `CoreServeDeps.NarrationPosture`.
+- `packet_render.go`: `MountInvestigationPacketRender(mux *http.ServeMux) error`
+  is a one-line identity forwarder to
+  `go/internal/cli/support/packet/render.Mount(mux)`, registering ONLY
+  `POST /api/v0/investigation/packet/render` on `mux` (`GET` answers
+  405; sibling CLI-support and query routes stay 404). Pure function of
+  the request body: strict single-object JSON decode requiring
+  `packet.packet_id`, `> 1 MiB` -> `413`, unknown fields / trailing
+  values / invalid format -> `400`, raw JSON/Markdown/HTML output.
+- `metrics.go`: adds `MetricPoint`, `MetricsRangeQuery`,
+  `PrometheusMetricsTimeSeriesConfig`,
+  `NewPrometheusMetricsTimeSeriesSource`,
+  `ResolvePrometheusMetricsTimeSeriesConfigFromEnv`,
+  `NewPrometheusMetricsTimeSeriesSourceFromEnv`, and
+  `NewPrometheusMetricsTimeSeriesSourceFromEnvWithClient` over
+  `go/internal/query/metrics` and `go/internal/metrics/env` so a host
+  can wire `CoreServeDeps.Metrics` for `GET /api/v0/metrics/timeseries`
+  using its own HTTP client/TLS/redirect/SSRF policy.
 - Probe follows the pin: the new pin embeds 447 migration ledger rows
   (446 at `v0.8.2`, plus adds-only migration 424,
   `424_container_image_identity_current_support_facts_index_anchored.sql`,
-  with no modifications). A database behind `f82938fc390a` probes
+  with no modifications). A database behind `2a7f38a1b7d7` probes
   incompatible for every operation, and one bootstrapped by a newer core
   probes unknown.
 - Observability: pure delegation; no new metric, span, log, status
   field, or env var is defined.
-- Module closure grows from 1100 packages at base `e23065235` to 1147
-  packages (`GOWORK=off GOTOOLCHAIN=go1.26.11 go list -deps ./...`),
-  adding `go/internal/askwiring`,
+- Module closure grows from 1092 at `v0.8.2` to 1149 packages
+  (`GOWORK=off go list -deps .` / `1151` for `./...`), adding
+  `go/internal/askwiring`,
   `go/internal/ask/{catalog,engine,governance,provider}`, the
-  `go/internal/mcp*` tree (41 packages), and `go/internal/payloadusage`
-  (0 new third-party modules; excludes `go/internal/ask/sandbox`).
+  `go/internal/mcp*` tree, `go/internal/payloadusage`,
+  `go/internal/cli/support`, `go/internal/cli/support/packet/render`,
+  `go/internal/metrics/env`, `go/internal/serviceintel`,
+  `go/internal/reportbundle`, `go/internal/answerquality`,
+  `go/internal/answernarration`, and `go/internal/replay` (0 new
+  third-party modules; excludes `go/internal/ask/sandbox`).
 
 ## Versioning
 
@@ -376,7 +303,7 @@ Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `f82938fc390a` (`v0.0.0-20261205145845-f82938fc390a`), which carries
+   `2a7f38a1b7d7` (`v0.0.0-20261205165236-2a7f38a1b7d7`), which carries
    all eleven mounts, the collector-failure reader, the
    `AuthWiringDeps.ProbeHTTPClient` probe seam, the
    `AuthWiringDeps.LoginHTTPClient` login seam, the code-flow mount
@@ -384,7 +311,9 @@ nor the PR):
    reaching-def / taint-path trio), the code mounts and the `CodeGraph`
    handle, the eshu#11968 GitHub login state adapter fix, the function
    EXECUTE grant kind with content probe shapes,
-   `MountServiceReportCompose`, `BuildAsk`, and 447 migration
+   `MountServiceReportCompose`, `BuildAsk`,
+   `MountInvestigationPacketRender`, the Prometheus metrics time-series
+   builders, and 447 migration
    ledger rows, replacing the v0.8.2 pin `96d23482bb2d`, so it builds in
    a plain checkout with no workspace
    file. The pinned commit must already be on main; the PR that adds the
