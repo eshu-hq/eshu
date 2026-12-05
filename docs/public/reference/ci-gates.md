@@ -40,7 +40,7 @@ An **Odù** is one of its scenarios: a set of recorded facts whose expected
 results are derived from the inputs rather than written by hand. See
 [the Ifá conformance platform](../concepts/ifa-conformance-platform.md).
 
-### Hygiene: Is the change well-formed? (51 gates)
+### Hygiene: Is the change well-formed? (52 gates)
 
 - `go-fmt` (blocking): Checks Go source is formatted with gofumpt so diffs stay consistent.
 - `go-lint` (blocking): Runs golangci-lint across the Go module to catch style and correctness issues.
@@ -93,6 +93,7 @@ results are derived from the inputs rather than written by hand. See
 - `agent-text-regrowth` (blocking): Fails when any AGENTS.md below the repository root or a docs/internal agent-process page is tracked after the 2026-12 removal.
 - `agents-invariants` (blocking): Fails when code breaks an import or structural rule recorded from the scoped AGENTS.md files removed for #12036.
 - `agents-invariants-ledger` (blocking): Fails when a change to the audit files leaves the ledger stale, hand-edited, or holding an exception without evidence (#12036).
+- `go-fuzz-runner` (blocking): Proves the fuzz runner discovers every Fuzz target dynamically, captures a crasher input, scopes PR runs to changed packages, and fails closed on an empty run.
 
 ### Unit: Does the code do what its tests say? (7 gates)
 
@@ -104,7 +105,7 @@ results are derived from the inputs rather than written by hand. See
 - `frontend-console-checks` (blocking): Typechecks, unit-tests, and builds the admin console, including its JS bundle-size budget checks.
 - `go-test-race` (blocking): Runs the replay and scheduling test packages under Go's race detector to catch data races.
 
-### Contract: Do declared or generated artifacts match the code? (48 gates)
+### Contract: Do declared or generated artifacts match the code? (50 gates)
 
 - `openapi-surface` (blocking): Fails when a registered HTTP route has no matching OpenAPI fragment, or vice versa.
 - `route-coverage` (blocking): Fails when a new HTTP route in go/internal/query or go/cmd/eshu-local-api has no test that references its handler.
@@ -154,6 +155,8 @@ results are derived from the inputs rather than written by hand. See
 - `product-claim-ledger` (blocking): Runs the capability-inventory tool to verify the product-claims ledger still matches the capability catalog and code.
 - `ci-gate-registry` (blocking): Verifies the CI gate registry itself has no drift against the workflows, scripts, and docs it describes.
 - `apilib-require` (blocking): Fails when go/go.mod requires a go/apilib version other than the latest tag, or one missing the DeltaUnion names the parent uses.
+- `formal-tlc` (blocking): TLC-checks specs/formal for no-double-claim, fencing-monotonic, no-orphan-activation and no-lost-reopen; each spec needs its Mermaid stateDiagram-v2.
+- `formal-tlc-self-test` (blocking): Clean model passes, #12049 pin XFAILs, each seeded mutant fails on its named property; bad xfail pins, parse errors, missing diagrams, bad checksums fail.
 
 ### Replay: Do recorded inputs through real components give the same result every time? (6 gates)
 
@@ -179,7 +182,7 @@ results are derived from the inputs rather than written by hand. See
 - `ifa-load-saturation` (blocking): Checks the real backpressure gate holds under saturation load so overflow work waits and drains instead of dead-lettering.
 - `perf-evidence` (blocking): Requires hot-path PRs to record performance and observability markers in the GitHub PR description rather than committed Markdown files.
 
-### Secondary: What do we watch without blocking a merge? (12 gates)
+### Secondary: What do we watch without blocking a merge? (13 gates)
 
 - `docs-contradiction` (advisory): Advisory scan for self-contradicting statements across public docs, run as a burn-down baseline.
 - `release-sbom-attach` (advisory): Attaches the image SBOM to the GitHub Release after a tag publish; runs only on a tag push.
@@ -193,6 +196,7 @@ results are derived from the inputs rather than written by hand. See
 - `macos-build` (advisory): Builds the project on macOS on a schedule as an extra-platform check with no bearing on merges.
 - `ghcr-buildcache-prune-run` (advisory): Deletes untagged eshu-buildcache versions older than 7 days, keeping the 4 newest; that GHCR package holds the docker-publish BuildKit cache (#9632).
 - `gha-codeql-cache-prune-run` (advisory): Deletes stale CodeQL overlay/trap (keep newest 4/family, >24h) and superseded Linux-X64 Go caches (keep newest 1/family, >12h) to protect the 10 GB cache store.
+- `go-fuzz` (advisory): Fuzzes touched go/ targets 10s each, all 2m nightly. Hangs are reported only when one input runs past 10s before the budget ends: never in the 10s PR/push lane.
 
 ## All gates
 
@@ -331,6 +335,10 @@ results are derived from the inputs rather than written by hand. See
 | `agent-text-regrowth` | No non-root AGENTS.md or agent-process pages regrow | hygiene | pre-commit | true | `bash scripts/verify-agent-text-regrowth.sh`<br>then self-test: `bash scripts/test-verify-agent-text-regrowth.sh` | verify-agent-hygiene.yml / Agent hygiene gate | 3 path(s): **, scripts/verify-agent-text-regrowth.sh, scripts/test-verify-agent-text-regrowth.sh |
 | `agents-invariants` | Rules of the removed AGENTS.md files stay enforced | hygiene | pre-pr | true | `cd go && go test -count=1 ./internal/invariants/`<br>then self-test: `python3 scripts/test-audit-agents-invariants.py` | test.yml / verify-contracts | 6 path(s): go/**, sdk/go/**, specs/agents-invariant-audit/**, … |
 | `agents-invariants-ledger` | Removed AGENTS.md audit ledger matches its inputs | hygiene | pre-pr | true | `python3 scripts/audit-agents-invariants.py --check` | test.yml / verify-contracts | 3 path(s): specs/agents-invariant-audit/**, scripts/audit-agents-invariants.py, scripts/lib/agents_audit/** |
+| `go-fuzz-runner` | Go fuzz runner self-test | hygiene | pre-pr | true | `bash scripts/ci/test-run-go-fuzz.sh` | go-fuzz.yml / Go fuzz runner self-test | 8 path(s): scripts/ci/run-go-fuzz.sh, scripts/ci/test-run-go-fuzz.sh, scripts/testdata/run-go-fuzz-ast-census.go, … |
+| `go-fuzz` | Go fuzz (changed targets on PRs, all targets nightly) | exactness | ci-heavy | false | — (CI-only: fuzzing is time-boxed and not repeatable run to run, so it reports rather than blocks; the blocking go-fuzz-runner row proves the runner itself, and `bash scripts/ci/run-go-fuzz.sh` runs it locally) | go-fuzz.yml / Go fuzz | 5 path(s): go/**, scripts/ci/run-go-fuzz.sh, scripts/ci/go-mod-download-retry.sh, … |
+| `formal-tlc` | TLA+ queue and lease models (TLC) | exactness | pre-pr | true | `bash scripts/verify-formal-specs.sh` | formal-tlc.yml / Formal TLC model check | 97 path(s): specs/formal/**, scripts/verify-formal-specs.sh, scripts/ci/install-tla-toolchain.sh, … |
+| `formal-tlc-self-test` | TLA+ gate seeded RED/GREEN mirror | exactness | pre-pr | true | `bash scripts/test-verify-formal-specs.sh` | formal-tlc.yml / Formal TLC gate self-test | 6 path(s): specs/formal/**, scripts/verify-formal-specs.sh, scripts/test-verify-formal-specs.sh, … |
 | `require-named-branch` | *(alias — local-only branch-state check (detached HEAD, main, master); CI checks out a detached merge ref, so there is no CI mirror of the hook itself; its self-test scripts/dev/test-require-named-branch.sh runs in the agent-doc-refs gate test_command and the Agent hygiene test mirror job)* | — | — | — | — | — | — |
 | `codex-spawn-guard` | *(alias — pre-commit mirror of the agent-canon Codex spawn guard test, also run locally and in CI)* | — | — | — | — | — | — |
 | `goal-role-routing` | *(alias — pre-commit mirror of agent-canon goal router behavior, also run in the local test command and CI hygiene workflow)* | — | — | — | — | — | — |

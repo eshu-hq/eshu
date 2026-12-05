@@ -1,0 +1,115 @@
+# Frozen synchronize applicability before central PR scheduling (#8847).
+schema_version: 1
+workflows:
+- file: formal-tlc.yml
+  name: Formal TLC
+  synchronize: true
+  paths:
+  - specs/formal/**
+  - scripts/verify-formal-specs.sh
+  - scripts/test-verify-formal-specs.sh
+  - scripts/ci/install-tla-toolchain.sh
+  - go/internal/storage/postgres/reducer_queue_claim_query.go
+  - go/internal/storage/postgres/reducer_queue_leases.go
+  - go/internal/storage/postgres/reducer_queue_ack.go
+  - go/internal/storage/postgres/reducer_queue.go
+  - go/internal/storage/postgres/reducer_queue_replay.go
+  - go/internal/storage/postgres/projector_queue_sql.go
+  - go/internal/storage/postgres/projector_queue_ack.go
+  - go/internal/storage/postgres/projector_queue.go
+  - go/internal/storage/postgres/projector_queue_scan.go
+  - go/internal/storage/postgres/projector_queue_claim_sql.go
+  - go/internal/storage/postgres/projector_queue_claim_pool_sql.go
+  - go/internal/storage/postgres/projector_queue_marker_fence_sql.go
+  - go/internal/storage/postgres/projector_queue_recovery_replay.go
+  - go/internal/storage/postgres/recovery.go
+  - go/internal/storage/postgres/generation_freshness_reproject.go
+  - go/internal/storage/postgres/generation_retention_sql.go
+  - go/internal/storage/postgres/rebuild/reset/refinalize.go
+  - go/internal/storage/postgres/generation_retention.go
+  - go/internal/storage/postgres/generation_retention_relock.go
+  - go/internal/storage/postgres/queue/replay_allowance.go
+  - go/internal/storage/postgres/projector_queue_admission_budget_sql.go
+  - go/internal/storage/postgres/projector_queue_delta_baseline.go
+  - go/internal/storage/postgres/poison/liveness_sql.go
+  - go/internal/storage/postgres/projector_queue_zombie_heal.go
+  - go/internal/query/admin/store/replay.go
+  - go/internal/storage/postgres/retention/statements/**
+  - go/internal/storage/postgres/migrations/005_fact_work_items.sql
+  - go/internal/storage/postgres/migrations/093_cross_scope_completion_queue.sql
+  - go/internal/storage/postgres/migrations/365_cross_scope_ack_trigger_requeue_reason.sql
+  - go/internal/query/admin/store/postgres.go
+  - go/internal/query/admin/store/queries.go
+  - go/internal/query/admin/store/reopen.go
+  - go/internal/reducer/containerimage/container_image_identity_support_writer.go
+  - go/internal/reducer/containerimage/container_image_identity_writer_atomic.go
+  - go/internal/storage/postgres/activation/sql.go
+  - go/internal/storage/postgres/generation_freshness.go
+  - go/internal/storage/postgres/generation_liveness_sql.go
+  - go/internal/storage/postgres/gomodules/fence.go
+  - go/internal/storage/postgres/ingestion_queries.go
+  - go/internal/storage/postgres/migrations/088_container_image_identity_cutover_guard.sql
+  - go/internal/storage/postgres/migrations/092_container_image_identity_support_store.sql
+  - go/internal/storage/postgres/migrations/096_provenance_edge_identity_upgrade_seed.sql
+  - go/internal/storage/postgres/migrations/112_value_flow_refresh_producer_domains.sql
+  - go/internal/storage/postgres/migrations/120_value_flow_refresh_code_function_summary_producer.sql
+  - go/internal/storage/postgres/migrations/130_projector_scope_claim_fences.sql
+  - go/internal/storage/postgres/migrations/382_cross_scope_completion_semantic_targeting.sql
+  - go/internal/storage/postgres/rebuild/reset/reset.go
+  - go/internal/storage/postgres/reducer_claim_stale_gate_sql.go
+  - go/internal/storage/postgres/reducer_generation_filter_sql.go
+  - go/internal/storage/postgres/reducer_queue_batch.go
+  - go/internal/storage/postgres/reducer_queue_batch_claim_gates.go
+  - go/internal/storage/postgres/reducer_queue_batch_locked_arms.go
+  - go/internal/storage/postgres/reducer_queue_batch_query.go
+  - go/internal/storage/postgres/reducer_queue_completion_owed.go
+  - go/internal/storage/postgres/reducer_queue_digest_replay.go
+  - go/internal/storage/postgres/reducer_queue_readiness_sql.go
+  - go/internal/storage/postgres/reducer_queue_replay_schedule.go
+  - go/internal/storage/postgres/reducer_queue_retouch.go
+  - go/internal/storage/postgres/reducer_waiting_narrow.go
+  - go/internal/storage/postgres/reducer_waiting_producer_terminal.go
+  - go/internal/storage/postgres/reducer_waiting_store.go
+  - go/internal/storage/postgres/reducer_waiting_winners_wake.go
+  - go/internal/storage/postgres/relationship_store_completion_wake.go
+  - go/internal/storage/postgres/relationship_store_resolved.go
+  - go/internal/storage/postgres/repository_retirements_fence_sql.go
+  - go/internal/storage/postgres/repository_retirements_purge_sql.go
+  - go/internal/storage/postgres/schema_container_image_identity_cutover.go
+  - go/internal/storage/postgres/scope/completion/fanout.go
+  - go/internal/storage/postgres/service_catalog_runtime_retrigger.go
+  - go/internal/storage/postgres/supply_chain_impact_fanout.go
+  - go/internal/storage/postgres/supply_chain_impact_fanout_clear.go
+  - go/internal/storage/postgres/supply_chain_impact_fanout_inflight.go
+  - go/internal/storage/postgres/supply_chain_impact_fanout_reopen.go
+  - go/internal/storage/postgres/supply_chain_impact_manifest_stamp.go
+  - go/internal/storage/postgres/value_flow_refresh_ack.go
+  - go/internal/storage/postgres/vulnerability/nvd_baseline_undrained_generations.go
+  - go/internal/storage/postgres/vulnerability_suppression_store.go
+  - go/internal/reducer/contract/cross_scope_targeting.go
+  - go/internal/storage/postgres/backfill/reopen_fingerprint_sql.go
+  - go/internal/storage/postgres/backfill/reopen_sql.go
+  - go/internal/storage/postgres/facts/keys/indexes.go
+  - go/internal/storage/postgres/freshness/links/journal_sql.go
+  - go/internal/storage/postgres/generation_projected_commit.go
+  - go/internal/storage/postgres/queue/reopen_stamp.go
+  - go/internal/storage/postgres/reducer_generation_sweep_sql.go
+  - go/internal/storage/postgres/relationship_schema.go
+  - go/internal/storage/postgres/repository_retirements_derived.go
+  - go/internal/storage/postgres/schema_container_image_identity_claim_epoch.go
+  - go/internal/storage/postgres/scope/completion/fanout_marker_count.go
+  - go/internal/storage/postgres/supply_chain_impact_fanout_reopen_merge.go
+  - go/internal/storage/postgres/supply_chain_impact_fanout_stamp_cover.go
+  - specs/queue-contract-coverage.v1.yaml
+  - .github/workflows/formal-tlc.yml
+  - specs/ci-pr-workflows.d/formal-tlc.yml
+  jobs:
+  - model
+  - plan
+  - self-test
+  - verify
+  job_names:
+    model: TLC ${{ matrix.model }}
+    plan: Formal TLC model list
+    self-test: Formal TLC gate self-test
+    verify: Formal TLC model check

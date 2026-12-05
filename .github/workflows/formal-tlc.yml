@@ -1,0 +1,244 @@
+# TLA+ model check of the queue and lease state machines (#12040).
+#
+# scripts/verify-formal-specs.sh runs TLC on every specs/formal/*.cfg (one job
+# per model) and fails on any violated invariant or temporal property, a parse
+# error, or a spec without its Mermaid stateDiagram-v2 in
+# specs/formal/README.md; a strict expected-fail cfg passes only on its pinned
+# violation. The self-test runs a clean model green and every seeded mutant
+# under specs/formal/mutants/ red by the property it must break.
+#
+# The TLC jar and the JRE are pinned by version and sha256 in
+# scripts/ci/install-tla-toolchain.sh and downloaded per run (about 50 MB);
+# there is no fallback to a runner-provided java. They are not cached: the
+# download is cheaper than another entry in the shared 10 GB cache store.
+#
+# The paths are the specs, the gate scripts, and the Go and SQL files that
+# write queue, generation or claim-fence rows, or hold SQL spliced into those
+# writes or a claim, by the rule in specs/formal/README.md; many have no model (the reducer batch
+# claim is one). A change to a modeled transition must update the spec and its
+# README diagram in the same PR. This run holds the spec to its properties,
+# not to the SQL.
+name: Formal TLC
+
+on:
+  workflow_call:
+    inputs:
+      plan_jobs:
+        required: true
+        type: string
+      plan_gates:
+        required: true
+        type: string
+      plan_mode:
+        required: true
+        type: string
+  push:
+    branches:
+      - main
+    paths:
+      - "specs/formal/**"
+      - "scripts/verify-formal-specs.sh"
+      - "scripts/test-verify-formal-specs.sh"
+      - "scripts/ci/install-tla-toolchain.sh"
+      - "go/internal/storage/postgres/reducer_queue_claim_query.go"
+      - "go/internal/storage/postgres/reducer_queue_leases.go"
+      - "go/internal/storage/postgres/reducer_queue_ack.go"
+      - "go/internal/storage/postgres/reducer_queue.go"
+      - "go/internal/storage/postgres/reducer_queue_replay.go"
+      - "go/internal/storage/postgres/projector_queue_sql.go"
+      - "go/internal/storage/postgres/projector_queue_ack.go"
+      - "go/internal/storage/postgres/projector_queue.go"
+      - "go/internal/storage/postgres/projector_queue_scan.go"
+      - "go/internal/storage/postgres/projector_queue_claim_sql.go"
+      - "go/internal/storage/postgres/projector_queue_claim_pool_sql.go"
+      - "go/internal/storage/postgres/projector_queue_marker_fence_sql.go"
+      - "go/internal/storage/postgres/projector_queue_recovery_replay.go"
+      - "go/internal/storage/postgres/recovery.go"
+      - "go/internal/storage/postgres/generation_freshness_reproject.go"
+      - "go/internal/storage/postgres/generation_retention_sql.go"
+      - "go/internal/storage/postgres/rebuild/reset/refinalize.go"
+      - "go/internal/storage/postgres/generation_retention.go"
+      - "go/internal/storage/postgres/generation_retention_relock.go"
+      - "go/internal/storage/postgres/queue/replay_allowance.go"
+      - "go/internal/storage/postgres/projector_queue_admission_budget_sql.go"
+      - "go/internal/storage/postgres/projector_queue_delta_baseline.go"
+      - "go/internal/storage/postgres/poison/liveness_sql.go"
+      - "go/internal/storage/postgres/projector_queue_zombie_heal.go"
+      - "go/internal/query/admin/store/replay.go"
+      - "go/internal/storage/postgres/retention/statements/**"
+      - "go/internal/storage/postgres/migrations/005_fact_work_items.sql"
+      - "go/internal/storage/postgres/migrations/093_cross_scope_completion_queue.sql"
+      - "go/internal/storage/postgres/migrations/365_cross_scope_ack_trigger_requeue_reason.sql"
+      - "go/internal/query/admin/store/postgres.go"
+      - "go/internal/query/admin/store/queries.go"
+      - "go/internal/query/admin/store/reopen.go"
+      - "go/internal/reducer/containerimage/container_image_identity_support_writer.go"
+      - "go/internal/reducer/containerimage/container_image_identity_writer_atomic.go"
+      - "go/internal/storage/postgres/activation/sql.go"
+      - "go/internal/storage/postgres/generation_freshness.go"
+      - "go/internal/storage/postgres/generation_liveness_sql.go"
+      - "go/internal/storage/postgres/gomodules/fence.go"
+      - "go/internal/storage/postgres/ingestion_queries.go"
+      - "go/internal/storage/postgres/migrations/088_container_image_identity_cutover_guard.sql"
+      - "go/internal/storage/postgres/migrations/092_container_image_identity_support_store.sql"
+      - "go/internal/storage/postgres/migrations/096_provenance_edge_identity_upgrade_seed.sql"
+      - "go/internal/storage/postgres/migrations/112_value_flow_refresh_producer_domains.sql"
+      - "go/internal/storage/postgres/migrations/120_value_flow_refresh_code_function_summary_producer.sql"
+      - "go/internal/storage/postgres/migrations/130_projector_scope_claim_fences.sql"
+      - "go/internal/storage/postgres/migrations/382_cross_scope_completion_semantic_targeting.sql"
+      - "go/internal/storage/postgres/rebuild/reset/reset.go"
+      - "go/internal/storage/postgres/reducer_claim_stale_gate_sql.go"
+      - "go/internal/storage/postgres/reducer_generation_filter_sql.go"
+      - "go/internal/storage/postgres/reducer_queue_batch.go"
+      - "go/internal/storage/postgres/reducer_queue_batch_claim_gates.go"
+      - "go/internal/storage/postgres/reducer_queue_batch_locked_arms.go"
+      - "go/internal/storage/postgres/reducer_queue_batch_query.go"
+      - "go/internal/storage/postgres/reducer_queue_completion_owed.go"
+      - "go/internal/storage/postgres/reducer_queue_digest_replay.go"
+      - "go/internal/storage/postgres/reducer_queue_readiness_sql.go"
+      - "go/internal/storage/postgres/reducer_queue_replay_schedule.go"
+      - "go/internal/storage/postgres/reducer_queue_retouch.go"
+      - "go/internal/storage/postgres/reducer_waiting_narrow.go"
+      - "go/internal/storage/postgres/reducer_waiting_producer_terminal.go"
+      - "go/internal/storage/postgres/reducer_waiting_store.go"
+      - "go/internal/storage/postgres/reducer_waiting_winners_wake.go"
+      - "go/internal/storage/postgres/relationship_store_completion_wake.go"
+      - "go/internal/storage/postgres/relationship_store_resolved.go"
+      - "go/internal/storage/postgres/repository_retirements_fence_sql.go"
+      - "go/internal/storage/postgres/repository_retirements_purge_sql.go"
+      - "go/internal/storage/postgres/schema_container_image_identity_cutover.go"
+      - "go/internal/storage/postgres/scope/completion/fanout.go"
+      - "go/internal/storage/postgres/service_catalog_runtime_retrigger.go"
+      - "go/internal/storage/postgres/supply_chain_impact_fanout.go"
+      - "go/internal/storage/postgres/supply_chain_impact_fanout_clear.go"
+      - "go/internal/storage/postgres/supply_chain_impact_fanout_inflight.go"
+      - "go/internal/storage/postgres/supply_chain_impact_fanout_reopen.go"
+      - "go/internal/storage/postgres/supply_chain_impact_manifest_stamp.go"
+      - "go/internal/storage/postgres/value_flow_refresh_ack.go"
+      - "go/internal/storage/postgres/vulnerability/nvd_baseline_undrained_generations.go"
+      - "go/internal/storage/postgres/vulnerability_suppression_store.go"
+      - "go/internal/reducer/contract/cross_scope_targeting.go"
+      - "go/internal/storage/postgres/backfill/reopen_fingerprint_sql.go"
+      - "go/internal/storage/postgres/backfill/reopen_sql.go"
+      - "go/internal/storage/postgres/facts/keys/indexes.go"
+      - "go/internal/storage/postgres/freshness/links/journal_sql.go"
+      - "go/internal/storage/postgres/generation_projected_commit.go"
+      - "go/internal/storage/postgres/queue/reopen_stamp.go"
+      - "go/internal/storage/postgres/reducer_generation_sweep_sql.go"
+      - "go/internal/storage/postgres/relationship_schema.go"
+      - "go/internal/storage/postgres/repository_retirements_derived.go"
+      - "go/internal/storage/postgres/schema_container_image_identity_claim_epoch.go"
+      - "go/internal/storage/postgres/scope/completion/fanout_marker_count.go"
+      - "go/internal/storage/postgres/supply_chain_impact_fanout_reopen_merge.go"
+      - "go/internal/storage/postgres/supply_chain_impact_fanout_stamp_cover.go"
+      - "specs/queue-contract-coverage.v1.yaml"
+      - ".github/workflows/formal-tlc.yml"
+      - "specs/ci-pr-workflows.d/formal-tlc.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-leaf-formal-tlc-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+
+permissions:
+  contents: read
+
+jobs:
+  self-test:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'self-test') }}
+    name: Formal TLC gate self-test
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Run the seeded RED/GREEN mirror
+        run: bash scripts/test-verify-formal-specs.sh
+        env:
+          ESHU_TLA_TOOLS_DIR: ${{ runner.temp }}/tla-toolchain
+
+  # One job per model (scripts/verify-formal-specs.sh --list), so a slow
+  # model gets its own runner and time limit instead of a lowered budget.
+  plan:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'plan') }}
+    name: Formal TLC model list
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    outputs:
+      models: ${{ steps.list.outputs.models }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: List the models
+        id: list
+        run: |
+          set -euo pipefail
+          models="$(bash scripts/verify-formal-specs.sh --list | python3 -c 'import json, sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')"
+          [[ "${models}" != "[]" ]] || { echo "no TLC models found" >&2; exit 1; }
+          echo "models=${models}" >>"${GITHUB_OUTPUT}"
+
+  model:
+    needs: [plan]
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'model') }}
+    name: TLC ${{ matrix.model }}
+    timeout-minutes: 180
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(needs.plan.outputs.models) }}
+    env:
+      ESHU_TLC_LOG_DIR: ${{ github.workspace }}/tlc-logs
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Model-check
+        run: bash scripts/verify-formal-specs.sh "${MODEL}"
+        env:
+          MODEL: ${{ matrix.model }}
+          ESHU_TLA_TOOLS_DIR: ${{ runner.temp }}/tla-toolchain
+
+      - name: Name the TLC output artifact
+        id: artifact
+        if: ${{ failure() }}
+        env:
+          MODEL: ${{ matrix.model }}
+        run: echo "name=formal-tlc-$(basename "${MODEL}" .cfg)-${{ github.run_id }}-${{ github.run_attempt }}" >>"${GITHUB_OUTPUT}"
+
+      - name: Upload TLC output
+        if: ${{ failure() }}
+        uses: ./.github/actions/retry-upload-artifact
+        with:
+          name: ${{ steps.artifact.outputs.name }}
+          path: tlc-logs/
+          if-no-files-found: warn
+          retention-days: 30
+
+  verify:
+    needs: [plan, model]
+    if: ${{ always() && (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'verify')) }}
+    name: Formal TLC model check
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every model to pass
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          MODEL_RESULT: ${{ needs.model.result }}
+        run: |
+          set -euo pipefail
+          echo "plan=${PLAN_RESULT} model=${MODEL_RESULT}"
+          [[ "${PLAN_RESULT}" == "success" && "${MODEL_RESULT}" == "success" ]]

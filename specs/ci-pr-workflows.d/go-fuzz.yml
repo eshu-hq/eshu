@@ -1,0 +1,21 @@
+# Frozen synchronize applicability before central PR scheduling (#8847).
+schema_version: 1
+workflows:
+- file: go-fuzz.yml
+  name: Go Fuzz
+  synchronize: true
+  paths:
+  - go/**
+  - scripts/ci/run-go-fuzz.sh
+  - scripts/ci/test-run-go-fuzz.sh
+  - scripts/testdata/run-go-fuzz-ast-census.go
+  - scripts/testdata/run-go-fuzz-fake-go.sh
+  - scripts/ci/go-mod-download-retry.sh
+  - .github/workflows/go-fuzz.yml
+  - specs/ci-pr-workflows.d/go-fuzz.yml
+  jobs:
+  - runner-self-test
+  - fuzz
+  job_names:
+    runner-self-test: Go fuzz runner self-test
+    fuzz: Go fuzz

@@ -1,0 +1,258 @@
+#!/usr/bin/env bash
+# test-verify-formal-specs.sh - seeded RED/GREEN mirror for
+# scripts/verify-formal-specs.sh (#12040).
+#
+#   GREEN  the committed ProjectorRefinalize model passes at its own budgets,
+#          the real README carries every spec's Mermaid stateDiagram-v2, and
+#          the #12049 strict expected-fail model reports its pinned violation.
+#   RED    every seeded mutant under specs/formal/mutants/ fails, and TLC
+#          names the property its cfg's "EXPECT:" line promises. Asserting
+#          the name (not only a nonzero exit) keeps a parse error or a TLC
+#          crash from passing as a caught violation.
+#   RED    a model with a syntax error fails; a README without a spec's
+#          diagram fails; a toolchain override that names no java fails; a
+#          cached tla2tools.jar with the wrong sha256 is rejected and
+#          deleted; an expected-fail model fails the gate when it passes,
+#          names another property, runs another trace, or cites no issue.
+#
+#   RED    a clean cfg that drops or comments out a required INVARIANT or
+#          PROPERTY, or that adds a CONSTRAINT or "<-" override, is rejected.
+#          The required list lives here, not in the cfg, so a cfg edit cannot
+#          remove its own requirement. This runs first and needs no TLC.
+#
+# The toolchain comes from ESHU_TLC_JAVA/ESHU_TLA2TOOLS when both are set,
+# otherwise from scripts/ci/install-tla-toolchain.sh (pinned, sha256-checked).
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+gate="${repo_root}/scripts/verify-formal-specs.sh"
+installer="${repo_root}/scripts/ci/install-tla-toolchain.sh"
+formal_dir="${repo_root}/specs/formal"
+work="$(mktemp -d)"
+trap 'rm -rf "${work}"' EXIT
+
+fail() {
+	printf 'test-verify-formal-specs: FAIL: %s\n' "$*" >&2
+	exit 1
+}
+
+# --- required properties of every clean cfg ----------------------------------
+# One line per clean (not expected-fail) cfg: name | invariants | properties.
+# ProjectorGeneration omits the no-lost-reopen pair on purpose (#12049); the
+# expected-fail cfgs pin it and target-12049 checks it with the fix.
+required_properties='
+ReducerLease|TypeOK NoDoubleClaim StaleWriteNeverAccepted NoLostReopenSafety|TokenMonotonic NoLostReopenLiveness
+ProjectorGeneration|TypeOK NoDoubleClaim StaleWriteNeverAccepted NoOrphanActivation|ScopeFenceMonotonic SupersededIsTerminal
+ProjectorGeneration.target-12049|TypeOK NoDoubleClaim StaleWriteNeverAccepted NoOrphanActivation NoLostReopenSafety|ScopeFenceMonotonic SupersededIsTerminal NoLostReopenLiveness
+ProjectorRefinalize|TypeOK NoDoubleClaim StaleWriteNeverAccepted|AttemptNeverLowered
+'
+
+# cfg_checks prints "invariant <Name>" and "property <Name>" for what TLC
+# reads from a cfg, and "forbidden <token>" for what can weaken a check.
+cfg_checks() {
+	awk '
+		index($0, "(*") { print "forbidden (*" }
+		{ sub(/\\\*.*/, "") }
+		index($0, "<-") { print "forbidden <-" }
+		{
+			for (i = 1; i <= NF; i++) {
+				if ($i ~ /^(SPECIFICATION|CONSTANTS?|INIT|NEXT|CHECK_DEADLOCK|SYMMETRY|VIEW|ALIAS|POSTCONDITION)$/) kind = ""
+				else if ($i ~ /^(CONSTRAINTS?|ACTION_CONSTRAINTS?)$/) { print "forbidden " $i; kind = "" }
+				else if ($i ~ /^INVARIANTS?$/) kind = "invariant"
+				else if ($i ~ /^(PROPERTY|PROPERTIES)$/) kind = "property"
+				else if (kind != "") print kind " " $i
+			}
+		}
+	' "$1"
+}
+
+# check_required <formal dir> reports every clean cfg that is missing, has no
+# required list, lacks a required property, or can weaken one.
+check_required() {
+	local dir="$1" bad=0 name invariants properties checks want cfg
+	while IFS='|' read -r name invariants properties; do
+		[[ -n "${name}" ]] || continue
+		cfg="${dir}/${name}.cfg"
+		if [[ ! -f "${cfg}" ]] || rg -q '^\\\* EXPECTED-VIOLATION:' "${cfg}"; then
+			echo "${name}: clean cfg is missing or became expected-fail"
+			bad=1
+			continue
+		fi
+		checks="$(cfg_checks "${cfg}")"
+		for want in ${invariants}; do
+			rg -qx "invariant ${want}" <<<"${checks}" || { echo "${name}: missing invariant ${want}"; bad=1; }
+		done
+		for want in ${properties}; do
+			rg -qx "property ${want}" <<<"${checks}" || { echo "${name}: missing property ${want}"; bad=1; }
+		done
+		if rg -q '^forbidden ' <<<"${checks}"; then
+			echo "${name}: $(rg '^forbidden ' <<<"${checks}" | tr '\n' ' ')"
+			bad=1
+		fi
+	done <<<"${required_properties}"
+	for cfg in "${dir}"/*.cfg; do
+		name="$(basename "${cfg}" .cfg)"
+		rg -q '^\\\* EXPECTED-VIOLATION:' "${cfg}" && continue
+		rg -q "^${name//./\\.}\\|" <<<"${required_properties}" ||
+			{ echo "${name}: clean cfg has no required-property list"; bad=1; }
+	done
+	return "${bad}"
+}
+
+check_required "${formal_dir}" >"${work}/required.log" ||
+	{ cat "${work}/required.log" >&2; fail "a clean cfg does not check its required properties"; }
+
+# Seeded mutants on copies: each must be rejected with the named reason.
+seed_required() { # cfg-name sed-script expected-message
+	local dir="${work}/required"
+	rm -rf "${dir}"
+	mkdir -p "${dir}"
+	cp "${formal_dir}"/*.cfg "${dir}/"
+	sed "$2" "${formal_dir}/$1.cfg" >"${dir}/$1.cfg"
+	if check_required "${dir}" >"${work}/seed.log"; then
+		fail "seeded $1 mutant ($2) was accepted"
+	fi
+	rg -qF -- "$3" "${work}/seed.log" || { cat "${work}/seed.log" >&2; fail "seeded $1 mutant did not report '$3'"; }
+}
+seeded=0
+while IFS='|' read -r name invariants properties; do
+	[[ -n "${name}" ]] || continue
+	for want in ${invariants}; do
+		seed_required "${name}" "/^    ${want}\$/d" "${name}: missing invariant ${want}"
+		seeded=$((seeded + 1))
+	done
+	for want in ${properties}; do
+		seed_required "${name}" "/^    ${want}\$/d" "${name}: missing property ${want}"
+		seeded=$((seeded + 1))
+	done
+done <<<"${required_properties}"
+seed_required ProjectorRefinalize 's/^    NoDoubleClaim$/    \\* NoDoubleClaim/' 'missing invariant NoDoubleClaim'
+seed_required ProjectorRefinalize 's/^PROPERTIES$/CONSTRAINT Bound\nPROPERTIES/' 'forbidden CONSTRAINT'
+seed_required ProjectorRefinalize 's/^CHECK_DEADLOCK FALSE$/CONSTANT NoDoubleClaim <- TypeOK\n&/' 'forbidden <-'
+printf 'extra\n' >"${work}/required/Unlisted.cfg"
+cp "${formal_dir}/ProjectorRefinalize.cfg" "${work}/required/ProjectorRefinalize.cfg"
+if check_required "${work}/required" >"${work}/seed.log" ||
+	! rg -qF 'Unlisted: clean cfg has no required-property list' "${work}/seed.log"; then
+	fail "a clean cfg without a required-property list was accepted"
+fi
+
+if [[ -z "${ESHU_TLC_JAVA:-}" || -z "${ESHU_TLA2TOOLS:-}" ]]; then
+	toolchain="$(bash "${installer}")" || fail "toolchain install failed"
+	ESHU_TLC_JAVA="$(printf '%s\n' "${toolchain}" | sed -n 's/^JAVA=//p')"
+	ESHU_TLA2TOOLS="$(printf '%s\n' "${toolchain}" | sed -n 's/^TLA2TOOLS=//p')"
+fi
+export ESHU_TLC_JAVA ESHU_TLA2TOOLS
+
+# --- GREEN -------------------------------------------------------------------
+# A committed clean model, unmodified: budgets are never lowered to go green.
+green_cfg="${formal_dir}/ProjectorRefinalize.cfg"
+status=0
+bash "${gate}" "${green_cfg}" >"${work}/green.log" 2>&1 || status=$?
+if [[ "${status}" -ne 0 ]] || ! rg -q 'PASS ProjectorRefinalize ' "${work}/green.log"; then
+	cat "${work}/green.log" >&2
+	fail "clean ProjectorRefinalize model did not pass (exit ${status})"
+fi
+status=0
+bash "${gate}" "${formal_dir}/ProjectorGeneration.f2-expected-fail-safety.cfg" >"${work}/xfail.log" 2>&1 || status=$?
+if [[ "${status}" -ne 0 ]] || ! rg -q 'XFAIL ProjectorGeneration.f2-expected-fail-safety as expected' "${work}/xfail.log"; then
+	cat "${work}/xfail.log" >&2
+	fail "the #12049 expected-fail model did not report its pinned violation (exit ${status})"
+fi
+
+# --- GREEN: the CI matrix list ------------------------------------------------
+# CI runs one job per --list line, so a model missing from it is never checked.
+bash "${gate}" --list >"${work}/list.log"
+listed="$(rg -c '^specs/formal/[A-Za-z0-9_.-]+\.cfg$' "${work}/list.log" || true)"
+committed="$(rg --files --max-depth 1 -g '*.cfg' "${formal_dir}" | wc -l)"
+[[ "${listed:-0}" -eq "${committed}" ]] || fail "--list printed ${listed:-0} models, specs/formal holds ${committed}"
+for want in ReducerLease ProjectorGeneration ProjectorRefinalize; do
+	rg -qx "specs/formal/${want}\.cfg" "${work}/list.log" || fail "--list omits ${want}.cfg"
+done
+
+# --- RED: seeded mutants -----------------------------------------------------
+mutants=0
+for cfg in "${formal_dir}"/mutants/*.cfg; do
+	[[ -e "${cfg}" ]] || continue
+	name="$(basename "${cfg}" .cfg)"
+	expect="$(sed -n 's/^\\\* EXPECT: //p' "${cfg}")"
+	[[ -n "${expect}" ]] || fail "${name}.cfg has no '\\* EXPECT:' line"
+	status=0
+	bash "${gate}" "${cfg}" >"${work}/${name}.log" 2>&1 || status=$?
+	[[ "${status}" -eq 1 ]] || { cat "${work}/${name}.log" >&2; fail "mutant ${name} exited ${status}, want 1"; }
+	if ! rg -qF "${expect}" "${work}/${name}.log"; then
+		cat "${work}/${name}.log" >&2
+		fail "mutant ${name} failed without TLC reporting '${expect}'"
+	fi
+	mutants=$((mutants + 1))
+done
+[[ "${mutants}" -ge 14 ]] || fail "expected at least 14 seeded mutants, found ${mutants}"
+
+# --- RED: a parse error fails closed -----------------------------------------
+broken="${work}/broken"
+mkdir -p "${broken}"
+printf -- '---- MODULE Broken ----\nEXTENDS ReducerLease\nOops == (\n====\n' >"${broken}/Broken.tla"
+cp "${formal_dir}/ReducerLease.cfg" "${broken}/Broken.cfg"
+status=0
+bash "${gate}" "${broken}/Broken.cfg" >"${work}/broken.log" 2>&1 || status=$?
+[[ "${status}" -eq 1 ]] || fail "a model with a syntax error exited ${status}, want 1"
+rg -q 'FAIL Broken' "${work}/broken.log" || fail "the parse-error run did not report FAIL Broken"
+
+# --- RED: a missing state diagram fails ---------------------------------------
+readme="${work}/README.md"
+awk '$0 == "<!-- state-diagram: ReducerLease -->" {next} {print}' "${formal_dir}/README.md" >"${readme}"
+status=0
+ESHU_FORMAL_README="${readme}" bash "${gate}" "${green_cfg}" >"${work}/diagram.log" 2>&1 || status=$?
+[[ "${status}" -eq 1 ]] || fail "README without the ReducerLease diagram exited ${status}, want 1"
+rg -q 'ReducerLease has no Mermaid stateDiagram-v2' "${work}/diagram.log" ||
+	fail "missing-diagram run did not name ReducerLease"
+
+# --- expected-fail verdicts on a synthetic module ----------------------------
+toy="${work}/toy"
+mkdir -p "${toy}"
+printf -- '%s\n' '---- MODULE Toy ----' 'VARIABLE x' 'Init == x = 0' \
+	'RecoveryReplay == x = 0 /\ x'"'"' = 1' 'Retention == x = 1 /\ x'"'"' = 2' \
+	'Spec == Init /\ [][RecoveryReplay \/ Retention]_x' \
+	'Lost == x # 2' 'Other == x # 1' 'Fine == TRUE' '====' >"${toy}/Toy.tla"
+toy_cfg() { # name violation trace issue invariant
+	{
+		printf '\\* EXPECTED-VIOLATION: %s\n\\* EXPECTED-TRACE: %s\n' "$2" "$3"
+		[[ -z "$4" ]] || printf '\\* KNOWN-ISSUE: %s\n' "$4"
+		printf 'SPECIFICATION Spec\nINVARIANTS\n    %s\nCHECK_DEADLOCK FALSE\n' "$5"
+	} >"${toy}/Toy.$1.cfg"
+}
+toy_cfg xfail 'Invariant Lost is violated' 'RecoveryReplay Retention' 'eshu-hq/eshu#1' Lost
+toy_cfg passes 'Invariant Lost is violated' 'RecoveryReplay Retention' 'eshu-hq/eshu#1' Fine
+toy_cfg other 'Invariant Lost is violated' 'RecoveryReplay Retention' 'eshu-hq/eshu#1' Other
+toy_cfg order 'Invariant Lost is violated' 'Retention RecoveryReplay' 'eshu-hq/eshu#1' Lost
+toy_cfg noissue 'Invariant Lost is violated' 'RecoveryReplay Retention' '' Lost
+status=0
+bash "${gate}" "${toy}/Toy.xfail.cfg" >"${work}/toy-xfail.log" 2>&1 || status=$?
+if ! { [[ "${status}" -eq 0 ]] && rg -q 'XFAIL Toy.xfail' "${work}/toy-xfail.log"; }; then
+	cat "${work}/toy-xfail.log" >&2
+	fail "a matching expected-fail model did not XFAIL (exit ${status})"
+fi
+for case_name in passes:'the model passed' other:'TLC reported: Invariant Other' order:'on a trace without' noissue:'no KNOWN-ISSUE'; do
+	name="${case_name%%:*}"
+	status=0
+	bash "${gate}" "${toy}/Toy.${name}.cfg" >"${work}/toy-${name}.log" 2>&1 || status=$?
+	if ! { [[ "${status}" -eq 1 ]] && rg -qF "${case_name#*:}" "${work}/toy-${name}.log"; }; then
+		cat "${work}/toy-${name}.log" >&2
+		fail "expected-fail case ${name} did not fail the gate as required (exit ${status})"
+	fi
+done
+
+# --- RED: toolchain guards ------------------------------------------------------
+status=0
+ESHU_TLC_JAVA="${work}/no-such-java" bash "${gate}" "${green_cfg}" >"${work}/nojava.log" 2>&1 || status=$?
+[[ "${status}" -eq 1 ]] || fail "a missing java override exited ${status}, want 1"
+
+cache="${work}/cache"
+mkdir -p "${cache}"
+printf 'not the pinned jar\n' >"${cache}/tla2tools-v1.7.4.jar"
+status=0
+ESHU_TLA_TOOLS_DIR="${cache}" bash "${installer}" >"${work}/sha.log" 2>&1 || status=$?
+[[ "${status}" -eq 1 ]] || fail "a tampered cached jar exited ${status}, want 1"
+rg -q 'sha256 mismatch' "${work}/sha.log" || fail "the tampered-jar run did not report a sha256 mismatch"
+[[ ! -e "${cache}/tla2tools-v1.7.4.jar" ]] || fail "the tampered jar was left in the cache"
+
+printf 'test-verify-formal-specs: PASS (clean model green, #12049 xfail pinned, %s seeded mutants red by name, expected-fail verdicts, parse error, diagram, and toolchain guards red, %s dropped-property cfg mutants rejected)\n' "${mutants}" "${seeded}"
