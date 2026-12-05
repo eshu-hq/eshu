@@ -33,6 +33,14 @@ func (Widget) run() {}
 // hidden ...
 func hidden() {}
 
+type widget struct{}
+
+// Exported ...
+func (widget) Exported() {}
+
+// ExportedPtr ...
+func (*widget) ExportedPtr() {}
+
 // Group ...
 const (
 	A = 1
@@ -67,7 +75,7 @@ func TestCheckFileFlagsFillerDocsOnly(t *testing.T) {
 			t.Errorf("missing finding for %s; got %v", want, got)
 		}
 	}
-	for _, notWant := range []string{"Good", "Widget", "run", "hidden", "Undocumented"} {
+	for _, notWant := range []string{"Good", "Widget", "run", "hidden", "Undocumented", "Exported", "ExportedPtr"} {
 		if names[notWant] {
 			t.Errorf("unexpected finding for %s; got %v", notWant, got)
 		}

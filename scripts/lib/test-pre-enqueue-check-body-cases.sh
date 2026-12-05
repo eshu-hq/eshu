@@ -8,8 +8,8 @@
 # expect_red and check helpers and its ${FIXTURES}, ${OUT}, ${RC}, ${CLONE},
 # ${HEAD_SHA}, ${work}, ${repo_root} and ${target} state, and the head commits
 # the parent seeds: HEAD_RESOLVED (subject ends "resolved (#7332)"),
-# HEAD_TRAILER (a "Fixes #7332" line in the message body), HEAD_DECLARED_OK
-# (a "Refs #7332" trailer).
+# HEAD_TRAILER (a "Fixes #7332" line in the message body), HEAD_REFS
+# (a "Refs #7332 and refs #7088" message body).
 
 # set_head <sha>: point the fixture PR at a different head commit.
 set_head() {

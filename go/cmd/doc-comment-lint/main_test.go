@@ -102,4 +102,13 @@ func TestRunUsageErrors(t *testing.T) {
 	if code, _ := runTool(root, "no-such-rev"); code != 2 {
 		t.Errorf("unknown base: code=%d, want 2", code)
 	}
+	// A base that looks like an option must not reach git as one: git diff
+	// would honor --output and write a file instead of failing.
+	sink := filepath.Join(t.TempDir(), "sink")
+	if code, _ := runTool(root, "--output="+sink); code != 2 {
+		t.Errorf("option-shaped base: code=%d, want 2", code)
+	}
+	if _, err := os.Stat(sink); err == nil {
+		t.Errorf("option-shaped base reached git: %s was written", sink)
+	}
 }

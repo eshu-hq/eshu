@@ -36,6 +36,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "doc-comment-lint: -base is required")
 		return 2
 	}
+	// git would read a base starting with "-" as an option (--output writes a
+	// file), so a revision must not look like one.
+	if strings.HasPrefix(*base, "-") {
+		_, _ = fmt.Fprintf(stderr, "doc-comment-lint: -base %q is not a revision\n", *base)
+		return 2
+	}
 	added, err := changedLines(*root, *base)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "doc-comment-lint: %v\n", err)
@@ -78,18 +84,31 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 // changedLines returns the added line numbers per Go file since base,
 // treating an untracked Go file as wholly added.
+//
+// The diff is read with fixed a/ and b/ prefixes and unquoted paths so the
+// user's diff.mnemonicPrefix, diff.noprefix and core.quotePath settings cannot
+// change how file names parse.
 func changedLines(root, base string) (map[string]map[int]bool, error) {
-	diff, err := git(root, "diff", "-U0", "--no-color", "--no-ext-diff", base, "--", "*.go")
+	diff, err := git(root, "-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff",
+		"--src-prefix=a/", "--dst-prefix=b/", base, "--", "*.go")
 	if err != nil {
 		return nil, err
 	}
 	added := parseAddedLines(diff)
-	untracked, err := git(root, "ls-files", "--others", "--exclude-standard", "--", "*.go")
+	untracked, err := git(root, "ls-files", "-z", "--others", "--exclude-standard", "--", "*.go")
 	if err != nil {
 		return nil, err
 	}
-	for _, rel := range strings.Fields(untracked) {
-		data, err := os.ReadFile(filepath.Join(root, rel))
+	rootFS, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, fmt.Errorf("open root %s: %w", root, err)
+	}
+	defer func() { _ = rootFS.Close() }()
+	for _, rel := range strings.Split(untracked, "\x00") {
+		if rel == "" {
+			continue
+		}
+		data, err := rootFS.ReadFile(rel)
 		if err != nil {
 			return nil, fmt.Errorf("read untracked %s: %w", rel, err)
 		}
@@ -104,6 +123,9 @@ func changedLines(root, base string) (map[string]map[int]bool, error) {
 
 // git runs git in root and returns stdout.
 func git(root string, args ...string) (string, error) {
+	// #nosec G204 -- the executable is the literal "git"; args are internal
+	// literals plus -base, an operator-provided revision that run refuses when
+	// it starts with "-", so it cannot act as a git option.
 	cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
 	out, err := cmd.Output()
 	if err != nil {

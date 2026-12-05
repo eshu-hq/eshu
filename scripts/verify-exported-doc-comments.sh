@@ -12,10 +12,15 @@
 #   2. go/cmd/doc-comment-lint: a placeholder comment (empty, "// TODO",
 #      "// Foo ...", only the identifier), which revive accepts.
 #
-# The base is ESHU_EXPORTED_DOCS_BASE, else the first parent of a pull-request
-# merge ref (CI checks out with fetch-depth 2), else the merge base with
-# origin/main (scripts/lib/gate-diff-base.sh). With no base the gate fails
+# The base is, in order: ESHU_EXPORTED_DOCS_BASE; the first parent of a
+# pull-request merge ref (CI checks out with fetch-depth 2); origin/$GITHUB_BASE_REF
+# when CI sets it; the merge base with origin/main, unless that is HEAD itself;
+# then HEAD~1 (scripts/lib/gate-diff-base.sh). With none of those the gate fails
 # closed: it cannot tell new code from old.
+#
+# revive's exported rule skips package main, so exported names under go/cmd/ get
+# no missing-comment check from it; doc-comment-lint still checks their
+# placeholders.
 #
 # Test seams (scripts/test-exported-doc-comments.sh): ESHU_EXPORTED_DOCS_REPO_ROOT
 # is the git repository to check (default: this script's repository) and

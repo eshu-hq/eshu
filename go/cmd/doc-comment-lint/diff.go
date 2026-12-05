@@ -14,14 +14,18 @@ import (
 func parseAddedLines(diff string) map[string]map[int]bool {
 	added := map[string]map[int]bool{}
 	var file string
+	inHeader := false
 	for _, line := range strings.Split(diff, "\n") {
 		switch {
-		case strings.HasPrefix(line, "+++ "):
-			file = strings.TrimPrefix(strings.TrimPrefix(line, "+++ "), "b/")
-			if file == "/dev/null" {
-				file = ""
+		case strings.HasPrefix(line, "diff --git "):
+			file, inHeader = "", true
+		case inHeader && strings.HasPrefix(line, "+++ "):
+			file = newSidePath(strings.TrimPrefix(line, "+++ "))
+		case strings.HasPrefix(line, "@@ "):
+			inHeader = false
+			if file == "" {
+				continue
 			}
-		case strings.HasPrefix(line, "@@ ") && file != "":
 			start, count, ok := newRange(line)
 			if !ok {
 				continue
@@ -35,6 +39,26 @@ func parseAddedLines(diff string) map[string]map[int]bool {
 		}
 	}
 	return added
+}
+
+// newSidePath turns the name after "+++ " into a repository-relative path. The
+// diff is produced with --dst-prefix=b/, so the name is "b/<path>", optionally
+// quoted by git when it holds a tab, quote, backslash or control byte, and
+// followed by a tab when it holds a space. "/dev/null" (a deletion) and any
+// unparsable name map to "" so the file contributes nothing.
+func newSidePath(name string) string {
+	name = strings.TrimSuffix(name, "\t")
+	if strings.HasPrefix(name, `"`) {
+		unquoted, err := strconv.Unquote(name)
+		if err != nil {
+			return ""
+		}
+		name = unquoted
+	}
+	if !strings.HasPrefix(name, "b/") {
+		return ""
+	}
+	return strings.TrimPrefix(name, "b/")
 }
 
 // newRange extracts the new-side "+start,count" of a hunk header; count

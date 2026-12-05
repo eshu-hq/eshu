@@ -19,9 +19,11 @@
 # fix, fixes, fixed, resolve, resolves, resolved) followed by an issue
 # reference, optionally after a colon, in the PR description or a commit
 # message (docs.github.com, "Linking a pull request to an issue"). It also
-# closes on a parenthesis between keyword and number: a subject ending
-# "resolved (#7212)" closed #7212 on PR #7679, and "does not close #7212" in a
-# body closed it too, because GitHub ignores negation. The pattern below is
+# closes on a parenthesis between keyword and number: on PR #7679 GitHub listed
+# #7212 in closingIssuesReferences for a subject ending "resolved (#7212)" (the
+# issue was closed by hand later, so the list is evidence of a link, not of a
+# close), and GitHub ignores negation, so "does not close #7212" in a body is
+# read as a closing reference too. The pattern below is
 # deliberately a little wider than the documented syntax (any run of colons,
 # spaces and "(" between keyword and reference, a GH-N or owner/repo#N form):
 # a fail-closed check should over-match, and the author rewords.

@@ -341,9 +341,13 @@ identifier alone. The scope is new code because a whole-tree run found 662
 existing exported identifiers without a good comment (2026-12-04), and the rule
 lives in its own config because `golangci-lint` has no per-linter new-only
 switch: `issues.new-from-rev` in `go/.golangci.yml` would make every linter
-new-only. Test files and generated files are exempt. The base comes from
-an explicit override in the script's environment, then the first parent of a pull-request merge ref,
-then the merge base with `origin/main`; with no base the gate fails closed.
+new-only. Test files and generated files are exempt. revive's `exported` rule
+skips `package main`, so exported names under `go/cmd/` get no missing-comment
+check from it; `doc-comment-lint` still checks their placeholders. The base
+comes, in order, from an explicit override in the script's environment, the
+first parent of a pull-request merge ref, `origin/$GITHUB_BASE_REF` when CI sets
+it, the merge base with `origin/main` (unless that is `HEAD` itself), and
+`HEAD~1` as a last resort. With none of those the gate fails closed.
 
 `pre-enqueue-check.sh` finds the shape check in the kit-installed skill. See
 [Pre-Merge Check](pre-merge-check.md) for the lookup order and the

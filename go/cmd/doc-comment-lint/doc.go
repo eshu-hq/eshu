@@ -18,9 +18,11 @@
 // working tree against -base with git diff -U0, treats an untracked Go file as
 // wholly added, and checks an exported declaration only when a line of its doc
 // comment or its name line was added. Test files, testdata directories and
-// generated files are skipped. Exported means a function, a method on an
-// exported type, or a type, const or var spec; a group doc comment on a const
-// or var block is checked once.
+// generated files are skipped. The diff is read with fixed a/ and b/ prefixes
+// and unquoted paths, and untracked files come from git ls-files -z, so spaces,
+// non-ASCII bytes and the user's diff.* settings cannot hide a file.
+// Exported means a function, a method on an exported type, or a type, const or
+// var spec; a group doc comment on a const or var block is checked once.
 //
 // Exit codes: 0 clean, 1 at least one placeholder, 2 usage or git error.
 // scripts/verify-exported-doc-comments.sh runs it beside revive, and
