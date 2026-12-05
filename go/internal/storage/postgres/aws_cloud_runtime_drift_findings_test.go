@@ -97,9 +97,9 @@ func TestAWSCloudRuntimeDriftFindingStoreListsActiveScopedFindings(t *testing.T)
 		"JOIN ingestion_scopes AS scope",
 		"scope.active_generation_id = fact.generation_id",
 		"fact.fact_kind = $1",
-		"fact.scope_id LIKE $2",
-		"fact.payload->>'finding_kind' IN ($3)",
-		"LIMIT $4",
+		"(fact.scope_id = $2 OR fact.scope_id LIKE $3)",
+		"fact.payload->>'finding_kind' IN ($4)",
+		"LIMIT $5",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("query missing %q: %s", want, query)
@@ -157,10 +157,13 @@ func TestAWSCloudRuntimeDriftFindingStoreFiltersByARN(t *testing.T) {
 		t.Fatalf("CountActiveFindings() error = %v, want nil", err)
 	}
 	query := db.queries[0].query
-	if !strings.Contains(query, "fact.payload->>'arn' = $3") {
+	if !strings.Contains(query, "(fact.scope_id = $2 OR fact.scope_id LIKE $3)") {
+		t.Fatalf("query missing parenthesized region scope predicate: %s", query)
+	}
+	if !strings.Contains(query, "fact.payload->>'arn' = $4") {
 		t.Fatalf("query missing arn predicate: %s", query)
 	}
-	if got, want := db.queries[0].args[2], arn; got != want {
+	if got, want := db.queries[0].args[3], arn; got != want {
 		t.Fatalf("arn arg = %#v, want %#v", got, want)
 	}
 }
@@ -260,12 +263,159 @@ func TestAWSCloudRuntimeDriftFindingStoreScopedGrantBindsScopePredicate(t *testi
 	if !strings.Contains(query, "AND fact.scope_id = ANY($3)") {
 		t.Fatalf("query missing AND-combined scope grant predicate at $3: %s", query)
 	}
-	if strings.Contains(query, " OR ") {
+	if hasTopLevelORInWhere(query) || strings.Contains(query, "OR fact.scope_id = ANY") {
 		t.Fatalf("query must not OR-combine the scope grant predicate: %s", query)
 	}
 	if got, want := db.queries[0].args[2], array.StringArray(grant); !reflect.DeepEqual(got, want) {
 		t.Fatalf("scope grant arg = %#v, want %#v", got, want)
 	}
+}
+
+func TestAWSCloudRuntimeDriftFindingStoreRegionFilterMatches3PartAnd4PartWithoutCollision(t *testing.T) {
+	t.Parallel()
+
+	t.Run("account_and_region_parenthesized_exact_or_colon_prefix", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{
+			queryResponses: []queueFakeRows{{rows: [][]any{{2}}}},
+		}
+		store := NewAWSCloudRuntimeDriftFindingStore(db)
+
+		_, err := store.CountActiveFindings(context.Background(), AWSCloudRuntimeDriftFindingFilter{
+			AccountID: "123456789012",
+			Region:    "us-east-1",
+		})
+		if err != nil {
+			t.Fatalf("CountActiveFindings() error = %v, want nil", err)
+		}
+		query := db.queries[0].query
+		if !strings.Contains(query, "AND (fact.scope_id = $2 OR fact.scope_id LIKE $3)") {
+			t.Fatalf("query missing strictly parenthesized 3-part/4-part region predicate:\n%s", query)
+		}
+		if got, want := db.queries[0].args[1], any("aws:123456789012:us-east-1"); got != want {
+			t.Fatalf("exact scope arg = %#v, want %#v", got, want)
+		}
+		if got, want := db.queries[0].args[2], any("aws:123456789012:us-east-1:%"); got != want {
+			t.Fatalf("prefix scope arg = %#v, want %#v (colon-terminated to prevent us-east-10 collision)", got, want)
+		}
+	})
+
+	t.Run("account_only_keeps_single_like_predicate", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{
+			queryResponses: []queueFakeRows{{rows: [][]any{{2}}}},
+		}
+		store := NewAWSCloudRuntimeDriftFindingStore(db)
+
+		_, err := store.CountActiveFindings(context.Background(), AWSCloudRuntimeDriftFindingFilter{
+			AccountID: "123456789012",
+		})
+		if err != nil {
+			t.Fatalf("CountActiveFindings() error = %v, want nil", err)
+		}
+		query := db.queries[0].query
+		if !strings.Contains(query, "AND fact.scope_id LIKE $2") {
+			t.Fatalf("account-only query missing single LIKE predicate:\n%s", query)
+		}
+		if strings.Contains(query, " OR ") {
+			t.Fatalf("account-only query must not contain OR:\n%s", query)
+		}
+		if got, want := db.queries[0].args[1], any("aws:123456789012:%"); got != want {
+			t.Fatalf("account prefix arg = %#v, want %#v", got, want)
+		}
+	})
+}
+
+func TestAWSCloudRuntimeDriftFindingStoreScopedRegionGrantBindsParenthesizedIsolation(t *testing.T) {
+	t.Parallel()
+
+	grant := []string{
+		"aws:123456789012:us-east-1",
+		"aws:123456789012:us-east-1:ec2",
+	}
+
+	for _, countOnly := range []bool{false, true} {
+		name := "list"
+		if countOnly {
+			name = "count"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var resp queueFakeRows
+			if countOnly {
+				resp = queueFakeRows{rows: [][]any{{0}}}
+			}
+			db := &fakeExecQueryer{queryResponses: []queueFakeRows{resp}}
+			store := NewAWSCloudRuntimeDriftFindingStore(db)
+			filter := AWSCloudRuntimeDriftFindingFilter{
+				AccountID:       "123456789012",
+				Region:          "us-east-1",
+				Scoped:          true,
+				AllowedScopeIDs: grant,
+			}
+			var err error
+			if countOnly {
+				_, err = store.CountActiveFindings(context.Background(), filter)
+			} else {
+				_, err = store.ListActiveFindings(context.Background(), filter)
+			}
+			if err != nil {
+				t.Fatalf("store call error = %v, want nil", err)
+			}
+			if got, want := len(db.queries), 1; got != want {
+				t.Fatalf("query count = %d, want %d", got, want)
+			}
+			query := db.queries[0].query
+			if !strings.Contains(query, "AND (fact.scope_id = $2 OR fact.scope_id LIKE $3)") {
+				t.Fatalf("query missing parenthesized region predicate:\n%s", query)
+			}
+			if !strings.Contains(query, "AND fact.scope_id = ANY($4)") {
+				t.Fatalf("query missing AND-combined scope grant predicate at $4:\n%s", query)
+			}
+			if hasTopLevelORInWhere(query) {
+				t.Fatalf("query contains unparenthesized top-level OR in WHERE clause (tenant-isolation bypass risk):\n%s", query)
+			}
+			if strings.Contains(query, "OR fact.scope_id = ANY") {
+				t.Fatalf("query must never OR-combine ANY scope grant:\n%s", query)
+			}
+			if got, want := db.queries[0].args[1], any("aws:123456789012:us-east-1"); got != want {
+				t.Fatalf("exact scope arg = %#v, want %#v", got, want)
+			}
+			if got, want := db.queries[0].args[2], any("aws:123456789012:us-east-1:%"); got != want {
+				t.Fatalf("prefix scope arg = %#v, want %#v", got, want)
+			}
+			if got, want := db.queries[0].args[3], array.StringArray(grant); !reflect.DeepEqual(got, want) {
+				t.Fatalf("scope grant arg = %#v, want %#v", got, want)
+			}
+		})
+	}
+}
+
+// hasTopLevelORInWhere returns true if the SQL WHERE clause contains an " OR "
+// outside parentheses, which would break AND-based tenant isolation.
+func hasTopLevelORInWhere(query string) bool {
+	idx := strings.Index(query, "WHERE ")
+	if idx < 0 {
+		return false
+	}
+	whereClause := query[idx:]
+	depth := 0
+	var topLevel strings.Builder
+	for i := 0; i < len(whereClause); i++ {
+		switch whereClause[i] {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		default:
+			if depth == 0 {
+				topLevel.WriteByte(whereClause[i])
+			}
+		}
+	}
+	return strings.Contains(topLevel.String(), " OR ")
 }
 
 // TestAWSCloudRuntimeDriftFindingStoreEmptyScopedGrantSkipsQuery is the #5167

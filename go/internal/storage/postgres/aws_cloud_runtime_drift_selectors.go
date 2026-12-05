@@ -16,9 +16,11 @@ const (
 )
 
 // AWSReplatformingScopeSelectorRow is one active AWS collector scope that can
-// bound a replatforming review. FindingCount may be zero; an active collected
-// scope with no current drift findings is an authoritative empty choice, not an
-// absent selector.
+// bound a replatforming review. Both 3-part regional scopes
+// (aws:<account>:<region>, where Service is empty) and 4-part per-service
+// scopes (aws:<account>:<region>:<service>) are returned. FindingCount may be
+// zero; an active collected scope with no current drift findings is an
+// authoritative empty choice, not an absent selector.
 type AWSReplatformingScopeSelectorRow struct {
 	ScopeID      string
 	AccountID    string
@@ -103,7 +105,7 @@ WHERE scope.source_system = 'aws'
   AND scope.scope_kind = 'region'
   AND scope.status = 'active'
   AND scope.active_generation_id IS NOT NULL
-  AND scope.scope_id ~ '^aws:[0-9]{12}:[a-z0-9-]+:[a-z0-9-]+$'
+  AND scope.scope_id ~ '^aws:[0-9]{12}:[a-z0-9-]+(?::[a-z0-9-]+)?$'
 ORDER BY scope.scope_id
 LIMIT $2
 `
@@ -128,7 +130,7 @@ WHERE scope.source_system = 'aws'
   AND scope.scope_kind = 'region'
   AND scope.status = 'active'
   AND scope.active_generation_id IS NOT NULL
-  AND scope.scope_id ~ '^aws:[0-9]{12}:[a-z0-9-]+:[a-z0-9-]+$'
+  AND scope.scope_id ~ '^aws:[0-9]{12}:[a-z0-9-]+(?::[a-z0-9-]+)?$'
   AND scope.scope_id = ANY($2)
 ORDER BY scope.scope_id
 LIMIT $3

@@ -272,7 +272,19 @@ func buildAWSCloudRuntimeDriftFindingQuery(
 	if filter.ScopeID != "" {
 		conditions = append(conditions, "fact.scope_id = "+addArg(filter.ScopeID))
 	} else if filter.AccountID != "" {
-		conditions = append(conditions, "fact.scope_id LIKE "+addArg(awsScopePrefix(filter.AccountID, filter.Region)))
+		if filter.Region != "" {
+			// Match both 3-part regional scopes (aws:<account>:<region>) and
+			// 4-part per-service slices (aws:<account>:<region>:<service>)
+			// without colliding on region prefixes such as us-east-1 vs
+			// us-east-10. Strictly parenthesized so downstream AND predicates
+			// (including Scoped tenant isolation `fact.scope_id = ANY(...)`)
+			// bind across the full disjunction.
+			exact := addArg(awsRegionalScopeID(filter.AccountID, filter.Region))
+			prefix := addArg(awsScopePrefix(filter.AccountID, filter.Region))
+			conditions = append(conditions, fmt.Sprintf("(fact.scope_id = %s OR fact.scope_id LIKE %s)", exact, prefix))
+		} else {
+			conditions = append(conditions, "fact.scope_id LIKE "+addArg(awsScopePrefix(filter.AccountID, "")))
+		}
 	}
 	if filter.ARN != "" {
 		conditions = append(conditions, "fact.payload->>'arn' = "+addArg(filter.ARN))
@@ -380,6 +392,10 @@ func ValidAWSCloudRuntimeDriftRegion(region string) bool {
 		return false
 	}
 	return true
+}
+
+func awsRegionalScopeID(accountID string, region string) string {
+	return "aws:" + accountID + ":" + region
 }
 
 func awsScopePrefix(accountID string, region string) string {

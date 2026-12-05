@@ -251,12 +251,12 @@
 // ARN so AWS, GCP, and Azure share one drift path, and it never fabricates a uid
 // for an identity that cannot key into the shared keyspace.
 // AWSCloudRuntimeDriftFindingStore is the fact-backed read side for that
-// publication path; it rejects unscoped filters, keeps reads on the
-// active generation, validates account and region values before building the
-// account-scope LIKE predicate, and caps direct list pages at 500 rows so
-// internal callers cannot bypass the query API's bounds. Decode-failure logs
-// for this path use telemetry safe-resource fields so operator logs can
-// correlate the row without exposing raw cloud resource identifiers.
+// publication path; it rejects unscoped filters, keeps reads on the active
+// generation, validates account and region values before building 3-part
+// exact / 4-part prefix scope predicates (avoiding region-prefix collisions),
+// and caps direct list pages at 500 rows so internal callers cannot bypass
+// the query API's bounds. Decode-failure logs use telemetry safe-resource
+// fields so operator logs correlate rows without raw cloud identifiers.
 // SBOM/attestation attachment readers use the same active-generation keyset
 // page shape, with referrer-subject, subject-digest, document, document-digest,
 // and status indexes so MCP/API reads stay digest-first and bounded.

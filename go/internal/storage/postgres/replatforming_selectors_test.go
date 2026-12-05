@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -102,6 +103,67 @@ func TestAWSCloudRuntimeDriftFindingStoreScopesReplatformingSelectorsToExactGran
 	}
 	if got, want := args[2], any(26); got != want {
 		t.Fatalf("query arg[2] = %#v, want %#v", got, want)
+	}
+}
+
+func TestAWSCloudRuntimeDriftFindingStoreSelectorSQLRegexAccepts3PartAnd4PartScopes(t *testing.T) {
+	t.Parallel()
+
+	const wantPattern = `^aws:[0-9]{12}:[a-z0-9-]+(?::[a-z0-9-]+)?$`
+	wantClause := "scope.scope_id ~ '" + wantPattern + "'"
+
+	for _, tc := range []struct {
+		name string
+		sql  string
+	}{
+		{name: "unscoped", sql: listActiveReplatformingScopesSQL},
+		{name: "scoped", sql: listScopedActiveReplatformingScopesSQL},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if !strings.Contains(tc.sql, wantClause) {
+				t.Fatalf("%s SQL missing widened 3-part/4-part regex %q:\n%s", tc.name, wantClause, tc.sql)
+			}
+		})
+	}
+
+	re := regexp.MustCompile(wantPattern)
+	for _, valid := range []string{
+		"aws:123456789012:us-east-1",
+		"aws:123456789012:us-east-1:ec2",
+		"aws:123456789012:ap-southeast-2:rds",
+	} {
+		if !re.MatchString(valid) {
+			t.Fatalf("pattern %q did not match valid scope %q", wantPattern, valid)
+		}
+	}
+	for _, invalid := range []string{
+		"aws:123456789012:us-east-1:",
+		"aws:123456789012:",
+		"aws:123456789012",
+		"aws:12345678901:us-east-1",
+		"aws:123456789012:us-east-1:ec2:extra",
+		"aws:123456789012:US-EAST-1",
+	} {
+		if re.MatchString(invalid) {
+			t.Fatalf("pattern %q matched invalid scope %q", wantPattern, invalid)
+		}
+	}
+
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{
+		{"aws:123456789012:us-east-1", "123456789012", "us-east-1", "", 4},
+	}}}}
+	store := NewAWSCloudRuntimeDriftFindingStore(db)
+	page, err := store.ListActiveReplatformingScopes(context.Background(), 10, []string{"aws:123456789012:us-east-1"})
+	if err != nil {
+		t.Fatalf("ListActiveReplatformingScopes() error = %v, want nil", err)
+	}
+	if got, want := len(page.Scopes), 1; got != want {
+		t.Fatalf("len(page.Scopes) = %d, want %d", got, want)
+	}
+	row := page.Scopes[0]
+	if row.ScopeID != "aws:123456789012:us-east-1" || row.AccountID != "123456789012" || row.Region != "us-east-1" || row.Service != "" || row.FindingCount != 4 {
+		t.Fatalf("scanned 3-part row = %+v, want regional scope with empty Service and FindingCount=4", row)
 	}
 }
 

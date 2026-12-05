@@ -227,3 +227,17 @@ Not yet bounded here: no single file's size is bounded before it is loaded,
 and `deadFileLimit` (10,000 files per repository, before the IaC filter)
 silently truncates a larger repository's file list, so such a repository is
 analyzed on a partial file set (see #12052).
+
+## AWS collector scope formats
+
+AWS collector scopes arrive in two canonical shapes: 3-part regional scopes
+(`aws:<12-digit-account>:<region>`) and 4-part per-service slices
+(`aws:<12-digit-account>:<region>:<service>`). Both
+`replatformingAWSSelectorScopeIDPattern` (shared by
+`handleReplatformingSelectors` and `bindIaCManagementFilterAccess` across all
+seven IaC/replatforming management handlers) and the Postgres selector queries
+admit both shapes while rejecting malformed trailing-colon grants
+(`aws:<account>:<region>:`). `ReplatformingSelectorLabel` formats 4-part
+service slices as `<service> in <region> (account ...<last4>)` and 3-part
+regional scopes (`Service == ""`) as `<region> (account ...<last4>)` (or
+`account unknown`), without claiming `"all services"`.

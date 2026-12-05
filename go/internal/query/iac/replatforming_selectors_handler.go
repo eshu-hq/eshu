@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -32,7 +33,7 @@ var replatformingFindingKinds = []string{
 }
 
 var replatformingAWSSelectorScopeIDPattern = regexp.MustCompile(
-	`^aws:[0-9]{12}:[a-z0-9-]+:[a-z0-9-]+$`,
+	`^aws:[0-9]{12}:[a-z0-9-]+(?::[a-z0-9-]+)?$`,
 )
 
 // handleReplatformingSelectors returns active AWS collector scopes that can
@@ -170,15 +171,26 @@ func replatformingSelectorResponse(page ReplatformingSelectorPage, limit int) ma
 	}
 }
 
+// ReplatformingSelectorLabel renders a display label for an active AWS
+// collector scope. Four-part per-service scopes (aws:<account>:<region>:<service>)
+// format as "<service> in <region> (account ...<last4>)"; three-part regional
+// scopes (aws:<account>:<region>, where Service is empty) format as
+// "<region> (account ...<last4>)" rather than claiming "all services", since a
+// regional collector scope covers only the services configured for that run.
 func ReplatformingSelectorLabel(scope ReplatformingSelectorScope) string {
-	accountSuffix := scope.AccountID
-	if accountSuffix == "" {
-		return fmt.Sprintf("%s in %s (account unknown)", scope.Service, scope.Region)
+	accountLabel := "account unknown"
+	if scope.AccountID != "" {
+		accountSuffix := scope.AccountID
+		if len(accountSuffix) > 4 {
+			accountSuffix = accountSuffix[len(accountSuffix)-4:]
+		}
+		accountLabel = "account ..." + accountSuffix
 	}
-	if len(accountSuffix) > 4 {
-		accountSuffix = accountSuffix[len(accountSuffix)-4:]
+	service := strings.TrimSpace(scope.Service)
+	if service == "" {
+		return fmt.Sprintf("%s (%s)", scope.Region, accountLabel)
 	}
-	return fmt.Sprintf("%s in %s (account ...%s)", scope.Service, scope.Region, accountSuffix)
+	return fmt.Sprintf("%s in %s (%s)", service, scope.Region, accountLabel)
 }
 
 func replatformingAWSSelectorScopeIDs(scopeIDs []string) []string {
