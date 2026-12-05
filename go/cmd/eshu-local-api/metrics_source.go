@@ -6,8 +6,8 @@ package main
 import (
 	"net/http"
 
+	metricsenv "github.com/eshu-hq/eshu/go/internal/metrics/env"
 	"github.com/eshu-hq/eshu/go/internal/query"
-	metricsenv "github.com/eshu-hq/eshu/go/internal/query/metrics/env"
 )
 
 func metricsTimeSeriesSourceFromEnv(

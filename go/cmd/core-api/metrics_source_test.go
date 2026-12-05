@@ -9,7 +9,7 @@ import (
 )
 
 // TestNewCoreMetricsSourceDelegatesToMetricsEnv verifies core-api's metrics
-// source wiring delegates cleanly to internal/query/metrics/env: unconfigured
+// source wiring delegates cleanly to internal/metrics/env: unconfigured
 // env fails closed with (nil, nil), valid config returns a source, and
 // invalid env fails with an error.
 func TestNewCoreMetricsSourceDelegatesToMetricsEnv(t *testing.T) {

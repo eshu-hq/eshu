@@ -4,8 +4,8 @@
 package main
 
 import (
+	metricsenv "github.com/eshu-hq/eshu/go/internal/metrics/env"
 	"github.com/eshu-hq/eshu/go/internal/query"
-	metricsenv "github.com/eshu-hq/eshu/go/internal/query/metrics/env"
 )
 
 // newCoreMetricsSource resolves the Prometheus/Mimir time-series source
