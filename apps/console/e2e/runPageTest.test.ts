@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fakePage } from "./fakeReadyPage.ts";
+import { fakePage, fakePageLoggingOnce } from "./fakeReadyPage.ts";
 import { runPageTest } from "./runPageTest.ts";
 import type { PageTest } from "./types.ts";
 
@@ -82,5 +82,16 @@ describe("runPageTest", () => {
     expect(result.error).toContain("missing table");
     expect(result.error).toContain('h1="Graph Explorer"');
     expect(result.error).toContain("loading=false");
+  });
+
+  it("fails a page that logged a console error, and not the one after it", async () => {
+    document.body.innerHTML = realPage;
+    const page = fakePageLoggingOnce("boom");
+
+    const first = await runPageTest(page, "http://127.0.0.1:1", specReading([]));
+    const second = await runPageTest(page, "http://127.0.0.1:1", specReading([]));
+
+    expect(first).toMatchObject({ passed: false, error: "console errors: boom" });
+    expect(second.passed).toBe(true);
   });
 });

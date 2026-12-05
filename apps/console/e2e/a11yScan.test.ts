@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { auditAllPages, coverageFailures } from "./a11yScan.ts";
-import { fakePage } from "./fakeReadyPage.ts";
+import { fakePage, fakePageLoggingOnce } from "./fakeReadyPage.ts";
 import type { PageTest } from "./types.ts";
 
 const placeholder =
@@ -13,6 +13,10 @@ const route: PageTest = {
   area: "graph",
   async assert() {},
 };
+
+const notReady =
+  "1 page(s) never became ready (placeholder still shown, blank, or the wait itself failed), " +
+  "so were not audited; see each one's 'on screen' line";
 
 // An analyzer that records what was on screen when axe would have run.
 function analyzer(scanned: string[]) {
@@ -30,7 +34,7 @@ describe("auditAllPages", () => {
     vi.restoreAllMocks();
   });
 
-  it("scans the real page, not the loading placeholder", async () => {
+  it("waits for the loading placeholder to leave before scanning", async () => {
     document.body.innerHTML = placeholder;
     const scanned: string[] = [];
     setTimeout(() => {
@@ -59,13 +63,38 @@ describe("auditAllPages", () => {
     expect(result.skippedPages).toBe(1);
     expect(result.pageResults[0]?.error).toContain('h1="Loading workspace"');
   });
+
+  it("reports a blank page as never ready, with the empty screen", async () => {
+    document.body.innerHTML = '<div class="page-shell"></div>';
+
+    const result = await auditAllPages(fakePage(), "http://127.0.0.1:1", [route], {
+      analyze: analyzer([]),
+      readyTimeoutMs: 30,
+    });
+
+    expect(result.pageResults[0]?.error).toContain('loading=false text=""');
+    expect(coverageFailures(result, 1)).toEqual([notReady]);
+  });
+
+  it("shows a skipped page's own console errors, and no other page's", async () => {
+    document.body.innerHTML = '<div class="page-shell"></div>';
+    const page = fakePageLoggingOnce("net::ERR_INSUFFICIENT_RESOURCES");
+
+    const result = await auditAllPages(page, "http://127.0.0.1:1", [route, route], {
+      analyze: analyzer([]),
+      readyTimeoutMs: 30,
+    });
+
+    expect(result.pageResults[0]?.error).toContain(
+      "console errors: net::ERR_INSUFFICIENT_RESOURCES",
+    );
+    expect(result.pageResults[1]?.error).not.toContain("ERR_INSUFFICIENT_RESOURCES");
+  });
 });
 
 describe("coverageFailures", () => {
-  it("fails on a single page that never rendered", () => {
-    expect(coverageFailures({ skippedPages: 1, unreadyPages: 1 }, 86)).toEqual([
-      "1 page(s) never rendered past the loading placeholder, so were not audited",
-    ]);
+  it("fails on a single page that never became ready, without guessing why", () => {
+    expect(coverageFailures({ skippedPages: 1, unreadyPages: 1 }, 86)).toEqual([notReady]);
   });
 
   it("keeps the existing tolerance for other skipped pages", () => {

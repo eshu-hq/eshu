@@ -27,3 +27,29 @@ export function fakePage(): Page {
   };
   return page as unknown as Page;
 }
+
+type ConsoleListener = (message: { type: () => string; text: () => string }) => void;
+
+// fakePage whose first navigation logs one browser console error to whoever is
+// listening at that moment.
+export function fakePageLoggingOnce(text: string): Page {
+  const page = fakePage();
+  const listeners = new Set<ConsoleListener>();
+  let pending = true;
+  page.on = ((_event: string, listener: ConsoleListener) => {
+    listeners.add(listener);
+    return page;
+  }) as unknown as Page["on"];
+  page.off = ((_event: string, listener: ConsoleListener) => {
+    listeners.delete(listener);
+    return page;
+  }) as unknown as Page["off"];
+  page.goto = (async () => {
+    if (pending) {
+      pending = false;
+      for (const listener of listeners) listener({ type: () => "error", text: () => text });
+    }
+    return null;
+  }) as unknown as Page["goto"];
+  return page;
+}

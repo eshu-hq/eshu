@@ -4,6 +4,7 @@
 // process entry point is runPerPageE2E.ts.
 
 import type { Page } from "playwright";
+import { collectConsoleErrors } from "./consoleErrors.ts";
 import { describeScreen, pageReadyTimeoutMs, waitForRealPage } from "./pageReady.ts";
 import type { PageTest, PageTestResult } from "./types.ts";
 
@@ -17,14 +18,7 @@ export async function runPageTest(
   readyTimeoutMs = pageReadyTimeoutMs,
 ): Promise<PageTestResult> {
   const start = Date.now();
-  const consoleErrors: string[] = [];
-
-  const onConsole = (msg: { type: () => string; text: () => string }): void => {
-    if (msg.type() === "error" && !msg.text().includes("Download the React DevTools")) {
-      consoleErrors.push(msg.text());
-    }
-  };
-  page.on("console", onConsole);
+  const { errors: consoleErrors, stop } = collectConsoleErrors(page);
 
   try {
     await page.goto(`${baseUrl}${test.path}`, {
@@ -58,6 +52,6 @@ export async function runPageTest(
       durationMs: Date.now() - start,
     };
   } finally {
-    page.off("console", onConsole);
+    stop();
   }
 }

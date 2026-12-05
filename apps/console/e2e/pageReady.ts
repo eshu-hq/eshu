@@ -1,9 +1,12 @@
-// pageReady.ts - "The real page is on screen" check shared by every page test.
+// pageReady.ts - "No longer only a loading placeholder" check shared by every
+// page test and the a11y audit.
 //
 // App.tsx wraps all routes in div.page-shell, and the route placeholders are
 // page shells with real text, so neither a selector nor a character floor can
-// tell a loading page from a loaded one. Placeholders carry data-page-loading
-// (apps/console/src/components/PageLoading.tsx) and this waits for it to go.
+// tell a loading page from a loaded one. A placeholder that is a route's whole
+// content carries data-page-loading (apps/console/src/components/PageLoading.tsx)
+// and this waits for it to go. Panels still loading under a page's own heading
+// carry no marker, so a page that passes may still be filling in.
 
 import type { Page } from "playwright";
 

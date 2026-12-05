@@ -5,6 +5,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "playwright";
+import { collectConsoleErrors } from "./consoleErrors.ts";
 import { describeScreen, pageReadyTimeoutMs, waitForRealPage } from "./pageReady.ts";
 import type { PageTest } from "./types.ts";
 
@@ -52,12 +53,13 @@ export interface AuditResult {
   pageResults: PageA11yResult[];
   structuredViolations: StructuredViolation[];
   skippedPages: number;
-  // Subset of skippedPages whose loading placeholder never left.
+  // Subset of skippedPages whose readiness wait failed: placeholder still
+  // shown, blank page, or the wait itself threw.
   unreadyPages: number;
 }
 
 // coverageFailures returns why the audit's coverage cannot be trusted. A page
-// stuck on its placeholder fails outright: tolerating it would let the gate
+// that never became ready fails outright: tolerating it would let the gate
 // pass or fail on how fast the host happened to be. Other skipped pages keep
 // the allowance of 10% of pages, at least 9.
 export function coverageFailures(
@@ -67,7 +69,8 @@ export function coverageFailures(
   const failures: string[] = [];
   if (counts.unreadyPages > 0) {
     failures.push(
-      `${counts.unreadyPages} page(s) never rendered past the loading placeholder, so were not audited`,
+      `${counts.unreadyPages} page(s) never became ready (placeholder still shown, blank, ` +
+        "or the wait itself failed), so were not audited; see each one's 'on screen' line",
     );
   }
   const maxAllowedSkipped = Math.max(9, Math.ceil(totalPages * 0.1));
@@ -94,6 +97,7 @@ export async function auditAllPages(
   let unreadyPages = 0;
 
   for (const test of tests) {
+    const consoleLog = collectConsoleErrors(page);
     try {
       await page.goto(`${baseUrl}${test.path}`, {
         waitUntil: "domcontentloaded",
@@ -132,7 +136,12 @@ export async function auditAllPages(
       process.stdout.write(`  ${status} ${test.path} (${test.label})\n`);
     } catch (err) {
       skippedPages += 1;
-      const msg = err instanceof Error ? err.message : String(err);
+      const cause = err instanceof Error ? err.message : String(err);
+      // Console errors explain a skipped page; they do not fail a scanned one.
+      const msg =
+        consoleLog.errors.length > 0
+          ? `${cause}\n        console errors: ${consoleLog.errors.join("; ")}`
+          : cause;
       pageResults.push({
         path: test.path,
         label: test.label,
@@ -142,6 +151,8 @@ export async function auditAllPages(
         error: msg,
       });
       process.stdout.write(`  ERR ${test.path} (${test.label}): ${msg}\n`);
+    } finally {
+      consoleLog.stop();
     }
   }
 
