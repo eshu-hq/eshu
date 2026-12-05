@@ -302,6 +302,58 @@ if missing:
 PY
 }
 
+# GREEN 6: live test enrolled in reducer_contention_inventory.json passes without double-enrollment.
+test_green_reducer_contention_enrolled_live_test() {
+  local dir="${tmp_root}/green-contention-live" out="${tmp_root}/green-contention-live.out"
+  init_fixture_repo "${dir}"
+  cat >"${dir}/scripts/lib/reducer_contention_inventory.json" <<'JSON'
+{
+  "go/internal/storage/postgres/contention_enrolled_live_test.go": {
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": ["TestContentionEnrolledLive"]
+  }
+}
+JSON
+  git_in "${dir}" add scripts/lib/reducer_contention_inventory.json
+  git_in "${dir}" commit -q -m "add contention inventory"
+  git_in "${dir}" branch -f origin/main HEAD
+  cat >"${dir}/go/internal/storage/postgres/contention_enrolled_live_test.go" <<'GO'
+package postgres
+import "testing"
+func TestContentionEnrolledLive(t *testing.T) {}
+GO
+  commit_all "${dir}" "modify reducer-contention enrolled live test"
+  run_gate "${dir}" "${out}"
+  assert_contains "prepush-proof-gate: PASS" "${out}"
+  assert_contains "live-postgres" "${out}"
+}
+
+# GREEN 7: live test enrolled in live-postgres-readiness generated ledger passes without double-enrollment.
+test_green_live_postgres_readiness_enrolled_live_test() {
+  local dir="${tmp_root}/green-readiness-runner-live" out="${tmp_root}/green-readiness-runner-live.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/specs/live-tests.d"
+  cat >"${dir}/specs/live-tests.d/live-tests-readiness-part1.generated.yaml" <<'YAML'
+tests:
+  - file: go/internal/storage/postgres/readiness_runner_live_test.go
+    tag: ~
+    class: postgres_ci
+    runner: live-postgres-readiness
+YAML
+  git_in "${dir}" add specs/live-tests.d/live-tests-readiness-part1.generated.yaml
+  git_in "${dir}" commit -q -m "add readiness ledger"
+  git_in "${dir}" branch -f origin/main HEAD
+  cat >"${dir}/go/internal/storage/postgres/readiness_runner_live_test.go" <<'GO'
+package postgres
+import "testing"
+func TestReadinessRunnerLive(t *testing.T) {}
+GO
+  commit_all "${dir}" "modify live-postgres-readiness enrolled live test"
+  run_gate "${dir}" "${out}"
+  assert_contains "prepush-proof-gate: PASS" "${out}"
+  assert_contains "live-postgres" "${out}"
+}
+
 test_red_unenrolled_live_test
 test_red_unenrolled_test_dsn
 test_red_workflow_only_missing_inventory
@@ -316,5 +368,7 @@ test_green_enrolled_live_test
 test_green_prod_with_test_and_timing
 test_green_doc_only
 test_green_reread_pointers_exist
+test_green_reducer_contention_enrolled_live_test
+test_green_live_postgres_readiness_enrolled_live_test
 
-echo "test-prepush-proof-gate: all 14 RED/GREEN tests passed"
+echo "test-prepush-proof-gate: all 16 RED/GREEN tests passed"
