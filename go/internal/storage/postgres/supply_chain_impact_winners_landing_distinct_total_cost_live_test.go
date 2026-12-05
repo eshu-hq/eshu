@@ -51,6 +51,11 @@ const (
 
 	landingDistinctKeysPerStatement = landingDistinctFreshPerStatement + landingDistinctRemarkPerStatement
 
+	// landingDistinctMeasuredRounds is the number of paired alternating
+	// rounds (staging->direct, direct->staging, staging->direct) judged by
+	// median ratio after one unmeasured symmetric warmup round (#12184).
+	landingDistinctMeasuredRounds = 3
+
 	// landingDistinctMaxStagingToDirectRatio is the pre-registered
 	// maximum regression bound for this gate. See the rationale above.
 	landingDistinctMaxStagingToDirectRatio = 2.0
@@ -189,77 +194,168 @@ func TestSupplyChainImpactWinnersLandingDistinctTotalCostLive(t *testing.T) {
 	}
 
 	resetLog := func(cell string) {
-		if _, err := database.ExecContext(ctx, `DELETE FROM supply_chain_impact_winners_dirty_log`); err != nil {
-			t.Fatalf("reset dirty log after %s cell: %v", cell, err)
-		}
 		if got := winnersStagingDepthOf(t, ctx, database); got != 0 {
 			t.Fatalf("staging holds %d rows after %s cell, want an empty queue", got, cell)
 		}
+		if _, err := database.ExecContext(ctx, `TRUNCATE supply_chain_impact_winners_dirty_log, supply_chain_impact_winners_dirty_staging`); err != nil {
+			t.Fatalf("reset dirty log and staging after %s cell: %v", cell, err)
+		}
 	}
 
-	// Cell 1: production staging capture over the distinct layout, then one
-	// tick-shaped collapse transaction. The collapse time is the full
-	// merge-upsert plus the seq-bounded delete, not a SELECT probe.
-	stagingBase, _ := winnersLogVersionsOf(t, ctx, database)
-	stagingDurs, stagingMarks := runWave("staging", "landing-staging", captureWinnersDirtyFactsSQL)
-	if failed.Load() != 0 {
-		t.Fatalf("staging wave: %d accessor(s) failed", failed.Load())
-	}
-	stagingWriterSum := sumDurations(stagingDurs)
-	collapseBegin := time.Now()
-	tx, err := (SQLDB{DB: database}).Begin(ctx)
-	if err != nil {
-		t.Fatalf("begin distinct-wave collapse: %v", err)
-	}
-	outcome, err := collapseWinnersStaging(ctx, tx, 0)
-	if err != nil {
-		_ = tx.Rollback()
-		t.Fatalf("distinct-wave collapse: %v", err)
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatalf("commit distinct-wave collapse: %v", err)
-	}
-	collapseElapsed := time.Since(collapseBegin)
-	stagingVersions, _ := winnersLogVersionsOf(t, ctx, database)
-	if stagingVersions-stagingBase != stagingMarks {
-		t.Fatalf("staging conservation broken: log version growth = %d, want %d staged marks", stagingVersions-stagingBase, stagingMarks)
-	}
 	const wantDistinctPerWriter = landingDistinctKeysPerStatement + (landingDistinctStatementsPerWrite-1)*landingDistinctFreshPerStatement
-	if outcome.rows != stagingMarks || outcome.groups != int64(landingDistinctWriters*wantDistinctPerWriter) {
-		t.Fatalf("staging collapse outcome = %+v, want {groups %d, rows %d}",
-			outcome, landingDistinctWriters*wantDistinctPerWriter, stagingMarks)
-	}
-	stagingTotal := stagingWriterSum + collapseElapsed
-	t.Logf("landing_distinct cell=staging writers=%d statements=%d marks=%d groups=%d writer_sum=%s (%.6fs) collapse=%s (%.6fs) total=%s (%.6fs)",
-		landingDistinctWriters, len(stagingDurs), stagingMarks, outcome.groups,
-		stagingWriterSum, stagingWriterSum.Seconds(), collapseElapsed, collapseElapsed.Seconds(),
-		stagingTotal, stagingTotal.Seconds())
-	resetLog("staging")
 
-	// Cell 2: frozen direct upsert over the same distinct layout.
-	directBase, _ := winnersLogVersionsOf(t, ctx, database)
-	directDurs, directMarks := runWave("direct", "landing-direct", hotkeyShimDirectUpsertSQL)
-	if failed.Load() != 0 {
-		t.Fatalf("direct wave: %d accessor(s) failed", failed.Load())
+	type stagingCellResult struct {
+		statements int
+		marks      int64
+		groups     int64
+		writerSum  time.Duration
+		collapse   time.Duration
+		total      time.Duration
 	}
-	directVersions, _ := winnersLogVersionsOf(t, ctx, database)
-	if directVersions-directBase != directMarks {
-		t.Fatalf("direct conservation broken: log version growth = %d, want %d upserted marks", directVersions-directBase, directMarks)
+	type directCellResult struct {
+		statements int
+		marks      int64
+		total      time.Duration
 	}
-	directTotal := sumDurations(directDurs)
-	t.Logf("landing_distinct cell=direct writers=%d statements=%d marks=%d writer_sum=%s (%.6fs)",
-		landingDistinctWriters, len(directDurs), directMarks, directTotal, directTotal.Seconds())
-	resetLog("direct")
 
-	if stagingMarks != directMarks {
-		t.Fatalf("wave mismatch: staging marks = %d, direct marks = %d; the cells did different logical work", stagingMarks, directMarks)
+	runStagingCell := func(cell, namespace string) stagingCellResult {
+		stagingBase, _ := winnersLogVersionsOf(t, ctx, database)
+		stagingDurs, stagingMarks := runWave(cell, namespace, captureWinnersDirtyFactsSQL)
+		if failed.Load() != 0 {
+			t.Fatalf("%s wave: %d accessor(s) failed", cell, failed.Load())
+		}
+		stagingWriterSum := sumDurations(stagingDurs)
+		collapseBegin := time.Now()
+		tx, err := (SQLDB{DB: database}).Begin(ctx)
+		if err != nil {
+			t.Fatalf("begin %s collapse: %v", cell, err)
+		}
+		outcome, err := collapseWinnersStaging(ctx, tx, 0)
+		if err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("%s collapse: %v", cell, err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatalf("commit %s collapse: %v", cell, err)
+		}
+		collapseElapsed := time.Since(collapseBegin)
+		stagingVersions, _ := winnersLogVersionsOf(t, ctx, database)
+		if stagingVersions-stagingBase != stagingMarks {
+			t.Fatalf("%s conservation broken: log version growth = %d, want %d staged marks", cell, stagingVersions-stagingBase, stagingMarks)
+		}
+		if outcome.rows != stagingMarks || outcome.groups != int64(landingDistinctWriters*wantDistinctPerWriter) {
+			t.Fatalf("%s collapse outcome = %+v, want {groups %d, rows %d}",
+				cell, outcome, landingDistinctWriters*wantDistinctPerWriter, stagingMarks)
+		}
+		resetLog(cell)
+		return stagingCellResult{
+			statements: len(stagingDurs),
+			marks:      stagingMarks,
+			groups:     outcome.groups,
+			writerSum:  stagingWriterSum,
+			collapse:   collapseElapsed,
+			total:      stagingWriterSum + collapseElapsed,
+		}
 	}
-	ratio := float64(stagingTotal) / float64(directTotal)
-	t.Logf("landing_distinct verdict staging_total=%s (%.6fs) direct_total=%s (%.6fs) ratio=%.3f bound=%.2f marks=%d",
-		stagingTotal, stagingTotal.Seconds(), directTotal, directTotal.Seconds(), ratio,
-		landingDistinctMaxStagingToDirectRatio, stagingMarks)
-	if ratio > landingDistinctMaxStagingToDirectRatio {
-		t.Errorf("landing_distinct KILL: staging total %s exceeds %.2fx the direct total %s (ratio %.3f): direction C loses on distinct waves beyond the pre-registered bound",
-			stagingTotal, landingDistinctMaxStagingToDirectRatio, directTotal, ratio)
+
+	runDirectCell := func(cell, namespace string) directCellResult {
+		directBase, _ := winnersLogVersionsOf(t, ctx, database)
+		directDurs, directMarks := runWave(cell, namespace, hotkeyShimDirectUpsertSQL)
+		if failed.Load() != 0 {
+			t.Fatalf("%s wave: %d accessor(s) failed", cell, failed.Load())
+		}
+		directVersions, _ := winnersLogVersionsOf(t, ctx, database)
+		if directVersions-directBase != directMarks {
+			t.Fatalf("%s conservation broken: log version growth = %d, want %d upserted marks", cell, directVersions-directBase, directMarks)
+		}
+		directTotal := sumDurations(directDurs)
+		resetLog(cell)
+		return directCellResult{
+			statements: len(directDurs),
+			marks:      directMarks,
+			total:      directTotal,
+		}
+	}
+
+	// Symmetric unmeasured warmup (#12184): open both pool backends and warm
+	// relcache, catalog, and buffer state for both staging+collapse and direct
+	// paths after ApplyBootstrap while still checking every correctness invariant.
+	warmupStaging := runStagingCell("warmup-staging", "landing-warmup-staging")
+	warmupDirect := runDirectCell("warmup-direct", "landing-warmup-direct")
+	if warmupStaging.marks != warmupDirect.marks {
+		t.Fatalf("warmup wave mismatch: staging marks = %d, direct marks = %d; the cells did different logical work",
+			warmupStaging.marks, warmupDirect.marks)
+	}
+	t.Logf("landing_distinct warmup writers=%d statements=%d marks=%d groups=%d writer_sum=%s (%.6fs) collapse=%s (%.6fs) staging_total=%s (%.6fs) direct_total=%s (%.6fs) ratio=%.3f",
+		landingDistinctWriters, warmupStaging.statements, warmupStaging.marks, warmupStaging.groups,
+		warmupStaging.writerSum, warmupStaging.writerSum.Seconds(),
+		warmupStaging.collapse, warmupStaging.collapse.Seconds(),
+		warmupStaging.total, warmupStaging.total.Seconds(),
+		warmupDirect.total, warmupDirect.total.Seconds(),
+		float64(warmupStaging.total)/float64(warmupDirect.total))
+
+	// Measured paired rounds with alternating cell order (#12184):
+	// round 0: staging -> direct, round 1: direct -> staging, round 2: staging -> direct.
+	rounds := make([]landingDistinctRound, 0, landingDistinctMeasuredRounds)
+	var measuredMarks int64
+	for r := 0; r < landingDistinctMeasuredRounds; r++ {
+		stagingCell := fmt.Sprintf("r%d-staging", r)
+		directCell := fmt.Sprintf("r%d-direct", r)
+		stagingNS := fmt.Sprintf("landing-r%d-staging", r)
+		directNS := fmt.Sprintf("landing-r%d-direct", r)
+
+		var (
+			order   string
+			staging stagingCellResult
+			direct  directCellResult
+		)
+		if r%2 == 0 {
+			order = "staging_first"
+			staging = runStagingCell(stagingCell, stagingNS)
+			direct = runDirectCell(directCell, directNS)
+		} else {
+			order = "direct_first"
+			direct = runDirectCell(directCell, directNS)
+			staging = runStagingCell(stagingCell, stagingNS)
+		}
+		if staging.marks != direct.marks {
+			t.Fatalf("round %d wave mismatch: staging marks = %d, direct marks = %d; the cells did different logical work",
+				r, staging.marks, direct.marks)
+		}
+		if r == 0 {
+			measuredMarks = staging.marks
+		} else if staging.marks != measuredMarks {
+			t.Fatalf("round %d marks = %d, want %d matching round 0", r, staging.marks, measuredMarks)
+		}
+		roundRatio := float64(staging.total) / float64(direct.total)
+		t.Logf("landing_distinct round=%d order=%s writers=%d statements=%d marks=%d groups=%d writer_sum=%s (%.6fs) collapse=%s (%.6fs) staging_total=%s (%.6fs) direct_total=%s (%.6fs) ratio=%.3f",
+			r, order, landingDistinctWriters, staging.statements, staging.marks, staging.groups,
+			staging.writerSum, staging.writerSum.Seconds(),
+			staging.collapse, staging.collapse.Seconds(),
+			staging.total, staging.total.Seconds(),
+			direct.total, direct.total.Seconds(),
+			roundRatio)
+		rounds = append(rounds, landingDistinctRound{
+			stagingTotal: staging.total,
+			directTotal:  direct.total,
+		})
+	}
+
+	verdict := judgeLandingDistinctRounds(rounds, landingDistinctMaxStagingToDirectRatio)
+	formattedRatios := make([]string, len(verdict.ratios))
+	for i, r := range verdict.ratios {
+		formattedRatios[i] = fmt.Sprintf("%.3f", r)
+	}
+	t.Logf("landing_distinct verdict rounds=%d median_ratio=%.3f bound=%.2f ratios=[%s] kill=%t marks=%d",
+		len(rounds), verdict.medianRatio, landingDistinctMaxStagingToDirectRatio,
+		strings.Join(formattedRatios, " "), verdict.kill, measuredMarks)
+	if verdict.kill {
+		if verdict.reason != "" {
+			t.Errorf("landing_distinct KILL (%s): median ratio %.3f bound %.2f",
+				verdict.reason, verdict.medianRatio, landingDistinctMaxStagingToDirectRatio)
+			return
+		}
+		t.Errorf("landing_distinct KILL: median staging/direct ratio %.3f across %d rounds exceeds %.2fx bound (ratios=[%s]): direction C loses on distinct waves beyond the pre-registered bound",
+			verdict.medianRatio, len(rounds), landingDistinctMaxStagingToDirectRatio, strings.Join(formattedRatios, " "))
 	}
 }
