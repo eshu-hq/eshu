@@ -4,12 +4,14 @@
 # corpus; this script runs the mutator.
 #
 # Discovery is dynamic: a target is a top-level `func FuzzXxx(<name>
-# *testing.F)` in a *_test.go file under the search root (the parameter list
-# may span lines and end in a comma, as gofmt writes it), where Xxx is empty
-# or starts with an ASCII capital, digit or underscore (Fuzz, FuzzX, Fuzz1,
-# Fuzz_X; Go rejects a lowercase continuation, so FuzzySymbolSupport is not
-# a target). Nothing is hardcoded, so a new target is fuzzed the day it lands.
-# Discovery that finds zero targets fails: an empty run must not pass.
+# *<testing>.F)` in a *_test.go file under the search root (resolving any
+# `"testing"` import alias or dot import, ignoring `//` and `/* */` comments,
+# and handling multiline gofmt parameter lists with trailing commas), where
+# Xxx is empty or starts with an ASCII capital, digit or underscore (Fuzz,
+# FuzzX, Fuzz1, Fuzz_X; Go rejects a lowercase continuation, so
+# FuzzySymbolSupport is not a target). Nothing is hardcoded, so a new target
+# is fuzzed the day it lands. Discovery that finds zero targets fails: an
+# empty run must not pass.
 #
 # Each target runs alone, anchored (`-run '^$' -fuzz '^Name$'`), from its own
 # module root: `go test -fuzz` refuses a pattern that matches more than one
@@ -84,18 +86,114 @@ case "${1:-}" in
 		;;
 esac
 
+# discover_file prints each fuzz target name declared in a Go *_test.go file,
+# resolving `"testing"` import aliases (including dot imports) and stripping
+# Go comments (`//` and `/* */`) before matching signatures (POSIX awk / mawk).
+discover_file() {
+	awk '
+		function strip_line(s,    out, i, n, c, nx) {
+			out = ""; n = length(s); i = 1
+			while (i <= n) {
+				c = substr(s, i, 1); nx = (i < n) ? substr(s, i + 1, 1) : ""
+				if (in_block) {
+					if (c == "*" && nx == "/") { in_block = 0; out = out " "; i += 2 } else { i++ }
+				} else if (in_raw) {
+					out = out c; if (c == "`") in_raw = 0; i++
+				} else if (c == "\"" ) {
+					out = out c; i++
+					while (i <= n) {
+						c = substr(s, i, 1); out = out c; i++
+						if (c == "\\" && i <= n) { out = out substr(s, i, 1); i++ }
+						else if (c == "\"") break
+					}
+				} else if (c == "`") {
+					in_raw = 1; out = out c; i++
+				} else if (c == "/" && nx == "/") {
+					break
+				} else if (c == "/" && nx == "*") {
+					in_block = 1; out = out " "; i += 2
+				} else {
+					out = out c; i++
+				}
+			}
+			return out
+		}
+		function record_import(spec,    n, parts, i, item, pre) {
+			n = split(spec, parts, ";")
+			for (i = 1; i <= n; i++) {
+				item = parts[i]; gsub(/^[ \t]+|[ \t]+$/, "", item)
+				if (item ~ /(^|[ \t])("testing"|`testing`)$/) {
+					pre = item; sub(/("testing"|`testing`)$/, "", pre); gsub(/^[ \t]+|[ \t]+$/, "", pre)
+					if (pre == "") aliases["testing"] = 1
+					else if (pre == ".") dot_import = 1
+					else if (pre != "_") aliases[pre] = 1
+				}
+			}
+		}
+		function check_sig(sig,    fname, lp, rp, params, rest, pkg) {
+			if (sig !~ /^func[ \t]+Fuzz([A-Z0-9_][A-Za-z0-9_]*)?[ \t]*\(/) return
+			fname = sig; sub(/^func[ \t]+/, "", fname); sub(/[ \t]*\(.*/, "", fname)
+			lp = index(sig, "("); rp = index(sig, ")")
+			if (lp == 0 || rp <= lp) return
+			params = substr(sig, lp + 1, rp - lp - 1)
+			rest = substr(sig, rp + 1); sub(/\{.*/, "", rest); gsub(/[ \t]+/, "", rest)
+			if (rest != "") return
+			gsub(/^[ \t]+|[ \t]+$/, "", params); sub(/,[ \t]*$/, "", params); gsub(/[ \t]+$/, "", params)
+			if (index(params, ",") > 0) return
+			sub(/^[A-Za-z_][A-Za-z0-9_]*[ \t]+/, "", params)
+			gsub(/[ \t]+/, "", params)
+			if (params == "*F" && dot_import) { print fname; return }
+			if (params ~ /^\*[A-Za-z_][A-Za-z0-9_]*\.F$/) {
+				pkg = params; sub(/^\*/, "", pkg); sub(/\.F$/, "", pkg)
+				if (pkg in aliases) print fname
+			}
+		}
+		{
+			line = strip_line($0)
+			if (in_import) {
+				if (index(line, ")") > 0) {
+					pre = line; sub(/\).*/, "", pre); record_import(pre); in_import = 0
+				} else {
+					record_import(line)
+				}
+				next
+			}
+			if (line ~ /^[ \t]*import[ \t]*\(/) {
+				body = line; sub(/^[ \t]*import[ \t]*\(/, "", body)
+				if (index(body, ")") > 0) { sub(/\).*/, "", body); record_import(body) }
+				else { record_import(body); in_import = 1 }
+				next
+			}
+			if (line ~ /^[ \t]*import[ \t]+/) {
+				body = line; sub(/^[ \t]*import[ \t]+/, "", body); record_import(body); next
+			}
+			if (collecting) {
+				sig = sig " " line
+				if (index(sig, ")") > 0) { check_sig(sig); collecting = 0; sig = "" }
+				next
+			}
+			if (line ~ /^func[ \t]+Fuzz([A-Z0-9_][A-Za-z0-9_]*)?[ \t]*\(/) {
+				sig = line
+				if (index(sig, ")") > 0) { check_sig(sig); sig = "" }
+				else { collecting = 1 }
+			}
+		}
+	' "$1"
+}
+
 # discover prints one "<absolute package dir> <FuzzName>" line per target,
 # sorted, so runs are reproducible.
 discover() {
-	# Multiline (-U) so a parameter list gofmt splits over lines, with its
-	# trailing comma, still matches; -o -r prints "<file>:<FuzzName>".
-	rg --multiline --only-matching --replace '$1' --no-heading --with-filename --no-line-number \
-		--glob '*_test.go' \
-		'(?m)^func (Fuzz(?:[A-Z0-9_]\w*)?)\(\s*(?:\w+\s+)?\*testing\.F\s*,?\s*\)' "${search_root}" |
-		sed -E 's/^(.*):(Fuzz[A-Za-z0-9_]*)$/\1 \2/' |
-		while read -r file name; do
-			printf '%s %s\n' "$(cd "$(dirname "${file}")" && pwd -P)" "${name}"
-		done | LC_ALL=C sort -u
+	local file pkg_dir name
+	while IFS= read -r file; do
+		[[ -n "${file}" ]] || continue
+		pkg_dir="$(cd "$(dirname "${file}")" && pwd -P)"
+		while IFS= read -r name; do
+			[[ -n "${name}" ]] || continue
+			printf '%s %s\n' "${pkg_dir}" "${name}"
+		done < <(discover_file "${file}")
+	done < <(rg --files-with-matches --glob '*_test.go' '^func[[:space:]]+Fuzz' "${search_root}" || true) |
+		LC_ALL=C sort -u
 }
 
 # module_root walks up from a package dir to the nearest go.mod.

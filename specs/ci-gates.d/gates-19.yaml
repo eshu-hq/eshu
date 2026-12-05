@@ -12,6 +12,7 @@ gates:
     triggers:
       - "scripts/ci/run-go-fuzz.sh"
       - "scripts/ci/test-run-go-fuzz.sh"
+      - "scripts/testdata/run-go-fuzz-ast-census.go"
       - "scripts/testdata/run-go-fuzz-fake-go.sh"
       - ".github/workflows/go-fuzz.yml"
       - "specs/ci-pr-workflows.d/go-fuzz.yml"

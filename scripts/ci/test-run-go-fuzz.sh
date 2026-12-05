@@ -12,15 +12,17 @@
 #   4. a tree with zero targets fails closed;
 #   5. ESHU_FUZZ_CHANGED_FROM selects only targets whose package changed,
 #      selects all on a go.mod change, and fails closed on an unknown base;
-#   6. names Go accepts after "Fuzz" (a digit, an underscore, nothing) and
-#      signatures gofmt splits over lines are discovered and really fuzzed;
+#   6. names Go accepts after "Fuzz" (a digit, an underscore, nothing),
+#      aliased testing imports, comments in parameter lists, and signatures
+#      gofmt splits over lines are discovered (matching go test -list) and
+#      really fuzzed;
 #   7. the workflow's "Choose fuzz scope" step, run as written, rejects a
 #      fuzz_time that is not a positive duration before it writes GITHUB_ENV;
 #   8. the workflow's concurrency group names the event, so a push to main
 #      never cancels the nightly scheduled run;
-#   9. on the real repository, discovery agrees with an independent
-#      `git grep` census of fuzz targets (no hardcoded list on either side),
-#      and the census itself reads multiline signatures in a fixture repo;
+#   9. on the real repository and a multi-package fixture, discovery agrees
+#      with an independent stdlib go/parser AST census (no hardcoded list on
+#      either side, and no shared regex with the runner);
 #  10. the golang/go#82362 overlay: go/go.mod still pins go 1.26.11 (else the
 #      overlay block is stale); a fake `go` serves synthetic fuzz.go files and
 #      the runner overlays the unfixed one on every `go test`, leaves the
@@ -74,7 +76,7 @@ EOF
 decoy="${work}/decoy"
 new_module "${decoy}"
 cp "${green}/pkg/pkg_test.go" "${decoy}/pkg/pkg_test.go"
-printf '\nfunc FuzzyThing(f *testing.F) {}\n' >>"${decoy}/pkg/pkg_test.go"
+printf '\ntype otherF struct{}\nfunc FuzzyThing(f *testing.F) {}\nfunc FuzzOther(f *otherF) {}\nfunc FuzzReturns(f *testing.F) error { return nil }\n' >>"${decoy}/pkg/pkg_test.go"
 for tree in "${green}" "${decoy}"; do
 	listed="$(ESHU_FUZZ_ROOT="${tree}" bash "${runner}" --list)"
 	[[ "$(printf '%s\n' "${listed}" | wc -l | tr -d ' ')" == "1" ]] || fail "discovery listed the wrong set: ${listed}"
@@ -182,39 +184,40 @@ for name in Fuzz Fuzz1 Fuzz_Under; do
 done
 ! rg -q 'no fuzz tests to fuzz' "${work}/names.log" || fail "go matched no fuzz test for a discovered name"
 
-# --- a signature gofmt splits over lines is discovered and fuzzed -------------
+# --- a signature gofmt splits over lines, aliased imports, and comments -------
 multi="${work}/multi"
 new_module "${multi}"
 cat >"${multi}/pkg/pkg_test.go" <<'EOF'
 package pkg
 
-import "testing"
+import fz "testing"
 
 func FuzzMultiline(
-	f *testing.F,
+	f *fz.F,
 ) {
 	f.Add("seed")
-	f.Fuzz(func(t *testing.T, s string) {})
+	f.Fuzz(func(t *fz.T, s string) {})
 }
 
-func FuzzSplit(f *testing.F,
+func FuzzComment(
+	// comment inside parameter list
+	f /* inline */ *fz.F,
 ) {
 	f.Add("seed")
-	f.Fuzz(func(t *testing.T, s string) {})
+	f.Fuzz(func(t *fz.T, s string) {})
 }
 
-func FuzzyMultiline(
-	t *testing.T,
-) {
-}
+func FuzzyMultiline(t *fz.T) {}
 EOF
 listed="$(ESHU_FUZZ_ROOT="${multi}" bash "${runner}" --list | awk '{print $2}' | tr '\n' ' ')"
-[[ "${listed}" == "FuzzMultiline FuzzSplit " ]] || fail "discovery mishandled a multiline signature: ${listed}"
+[[ "${listed}" == "FuzzComment FuzzMultiline " ]] || fail "discovery mishandled multiline/alias/comment signatures: ${listed}"
+got_go_list="$(cd "${multi}" && go test -list '^Fuzz' ./pkg | rg '^Fuzz' | LC_ALL=C sort -u | tr '\n' ' ')"
+[[ "${listed}" == "${got_go_list}" ]] || fail "discovery (${listed}) disagrees with go test -list (${got_go_list})"
 status=0
 ESHU_FUZZ_ROOT="${multi}" ESHU_FUZZ_TIME=1s ESHU_FUZZ_FAILURES_DIR="${work}/multi-failures" \
 	bash "${runner}" >"${work}/multi.log" 2>&1 || status=$?
-[[ "${status}" -eq 0 ]] || { cat "${work}/multi.log" >&2; fail "multiline fuzz targets exited ${status}, want 0"; }
-for name in FuzzMultiline FuzzSplit; do
+[[ "${status}" -eq 0 ]] || { cat "${work}/multi.log" >&2; fail "multiline/alias/comment fuzz targets exited ${status}, want 0"; }
+for name in FuzzComment FuzzMultiline; do
 	rg -q "^run-go-fuzz: PASS \./pkg ${name}\$" "${work}/multi.log" || fail "${name} was not fuzzed"
 done
 
@@ -256,23 +259,15 @@ done
 rg -qxF '  group: ci-leaf-go-fuzz-${{ github.event_name }}-${{ github.ref }}' "${workflow}" ||
 	fail "go-fuzz.yml concurrency group does not separate events, so a push cancels the nightly run"
 
-# --- real repository: discovery equals an independent census ---------------
-# fuzz_census git-greps each `func FuzzX(` line, then reads that signature with awk
-# up to its first `)`, printing "<abs package dir> <FuzzName>" so a duplicate
-# target name in another package cannot hide a missed target.
-fuzz_census() {
-	git -C "$1" grep -n -E '^func Fuzz([A-Z0-9_][A-Za-z0-9_]*)?\(' -- 'go/*_test.go' 'go/**/*_test.go' |
-		while IFS=: read -r file line _; do
-			name="$(awk -v start="${line}" '
-				NR >= start { sig = sig $0 " "; if (index($0, ")")) exit }
-				END {
-					if (sig ~ /^func Fuzz[A-Za-z0-9_]*\([ \t]*([A-Za-z_][A-Za-z0-9_]*[ \t]+)?\*testing\.F[ \t]*,?[ \t]*\)/) {
-						sub(/\(.*/, "", sig); sub(/^func /, "", sig); print sig
-					}
-				}' "$1/${file}")"
-			[[ -n "${name}" ]] || continue
-			printf '%s %s\n' "$(cd "$1/$(dirname "${file}")" && pwd -P)" "${name}"
-		done | LC_ALL=C sort -u
+# --- real repository: discovery equals an independent Go AST census --------
+# Run scripts/testdata/run-go-fuzz-ast-census.go (stdlib go/parser + go/ast,
+# zero external modules) from a throwaway module dir so discovery's awk parser
+# is checked against Go's own AST parser on both the fixture and the real tree.
+ast_mod="${work}/astmod"
+mkdir -p "${ast_mod}"
+printf 'module astcensus\n\ngo 1.22\n' >"${ast_mod}/go.mod"
+ast_census() {
+	(cd "${ast_mod}" && go run "${repo_root}/scripts/testdata/run-go-fuzz-ast-census.go" "$1") | LC_ALL=C sort -u
 }
 census_repo="${work}/census"
 mkdir -p "${census_repo}/go/pkg" "${census_repo}/go/pkg2"
@@ -281,30 +276,35 @@ cp "${names}/pkg/pkg_test.go" "${census_repo}/go/pkg/names_test.go"
 cp "${decoy}/pkg/pkg_test.go" "${census_repo}/go/pkg/decoy_test.go"
 cp "${decoy}/pkg/helper.go" "${census_repo}/go/pkg/helper.go"
 cp "${green}/pkg/pkg_test.go" "${census_repo}/go/pkg2/dup_test.go"
-git -C "${census_repo}" init -q
-git -C "${census_repo}" add -A
 census_pkg="$(cd "${census_repo}/go/pkg" && pwd -P)"
 census_pkg2="$(cd "${census_repo}/go/pkg2" && pwd -P)"
 want_census="$(printf '%s\n' \
 	"${census_pkg} Fuzz" \
 	"${census_pkg} Fuzz1" \
+	"${census_pkg} FuzzComment" \
 	"${census_pkg} FuzzHolds" \
 	"${census_pkg} FuzzMultiline" \
-	"${census_pkg} FuzzSplit" \
 	"${census_pkg} Fuzz_Under" \
 	"${census_pkg2} FuzzHolds" | LC_ALL=C sort -u)"
-got_census="$(fuzz_census "${census_repo}")"
+got_census="$(ast_census "${census_repo}/go")"
 [[ "${got_census}" == "${want_census}" ]] ||
-	fail "census mishandled the fixture repository:
+	fail "AST census mishandled the fixture repository:
 want:
 ${want_census}
 got:
 ${got_census}"
+got_disc="$(ESHU_FUZZ_ROOT="${census_repo}/go" bash "${runner}" --list | LC_ALL=C sort -u)"
+[[ "${got_disc}" == "${got_census}" ]] ||
+	fail "discovery disagrees with AST census on fixture:
+census:
+${got_census}
+discovered:
+${got_disc}"
 
-census="$(fuzz_census "${repo_root}")"
+census="$(ast_census "${repo_root}/go")"
 discovered="$(bash "${runner}" --list | LC_ALL=C sort -u)"
-[[ -n "${census}" ]] || fail "census found no fuzz targets in the repository"
-[[ "${census}" == "${discovered}" ]] || fail "discovery disagrees with the git grep census:
+[[ -n "${census}" ]] || fail "AST census found no fuzz targets in the repository"
+[[ "${census}" == "${discovered}" ]] || fail "discovery disagrees with the Go AST census:
 census:
 ${census}
 discovered:

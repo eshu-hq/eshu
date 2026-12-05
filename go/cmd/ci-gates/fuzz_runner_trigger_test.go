@@ -93,20 +93,24 @@ func TestGoFuzzRunnerGateSelectsItsFakeGo(t *testing.T) {
 	if err != nil {
 		t.Fatal("load PR workflow definitions:", err)
 	}
-	const fake = "scripts/testdata/run-go-fuzz-fake-go.sh"
-	if _, err := os.Stat(filepath.Join(root, fake)); err != nil {
-		t.Fatal("stat fake go:", err)
-	}
-	changed := []string{fake}
-	if !requiredGateIDs(t, reg, changed)[fuzzRunnerGateID] {
-		t.Errorf("%s does not select required gate %s", fake, fuzzRunnerGateID)
-	}
-	jobs, err := cigates.PlanPRWorkflows(defs, changed, false, "main", "full", nil)
-	if err != nil {
-		t.Fatalf("plan %s: %v", fake, err)
-	}
-	if !slices.Contains(jobs["go-fuzz.yml"], "runner-self-test") {
-		t.Errorf("%s: PR plan runs %v in go-fuzz.yml; want runner-self-test", fake, jobs["go-fuzz.yml"])
+	for _, helper := range []string{
+		"scripts/testdata/run-go-fuzz-fake-go.sh",
+		"scripts/testdata/run-go-fuzz-ast-census.go",
+	} {
+		if _, err := os.Stat(filepath.Join(root, helper)); err != nil {
+			t.Fatalf("stat %s: %v", helper, err)
+		}
+		changed := []string{helper}
+		if !requiredGateIDs(t, reg, changed)[fuzzRunnerGateID] {
+			t.Errorf("%s does not select required gate %s", helper, fuzzRunnerGateID)
+		}
+		jobs, err := cigates.PlanPRWorkflows(defs, changed, false, "main", "full", nil)
+		if err != nil {
+			t.Fatalf("plan %s: %v", helper, err)
+		}
+		if !slices.Contains(jobs["go-fuzz.yml"], "runner-self-test") {
+			t.Errorf("%s: PR plan runs %v in go-fuzz.yml; want runner-self-test", helper, jobs["go-fuzz.yml"])
+		}
 	}
 }
 

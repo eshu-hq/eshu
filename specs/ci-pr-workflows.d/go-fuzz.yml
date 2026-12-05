@@ -8,6 +8,7 @@ workflows:
   - go/**
   - scripts/ci/run-go-fuzz.sh
   - scripts/ci/test-run-go-fuzz.sh
+  - scripts/testdata/run-go-fuzz-ast-census.go
   - scripts/testdata/run-go-fuzz-fake-go.sh
   - scripts/ci/go-mod-download-retry.sh
   - .github/workflows/go-fuzz.yml
