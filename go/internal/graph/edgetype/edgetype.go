@@ -32,7 +32,7 @@ const (
 	// upper-snake-case like most edge types) because it shares the
 	// AWS_<raw relationship_type> Cypher-token convention the sibling
 	// CloudResourceEdgeWriter's dynamic per-relationship-type edges already
-	// use (docs/internal/aws-relationship-edge-materialization-design.md §5.3),
+	// use (issue #805),
 	// which this domain's closed single-member vocabulary fixes as a constant
 	// rather than deriving it per row.
 	AWSLambdaFunctionUsesImage EdgeType = "AWS_lambda_function_uses_image"

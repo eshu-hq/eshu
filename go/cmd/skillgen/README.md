@@ -50,7 +50,6 @@ collectors not in the file are enabled by default.
 
 ## Related
 
-- `docs/internal/skill-fragments-design.md` — the S1 design contract.
 - `go/internal/extensions/skillgen/` — the package the command drives.
 - `skill-fragments/` — the source-of-truth fragments.
 - `expected/` — the roundtrip baseline.

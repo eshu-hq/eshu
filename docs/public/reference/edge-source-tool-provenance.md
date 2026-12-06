@@ -314,7 +314,8 @@ above. See [SQL parser](../languages/sql.md#supported-surfaces).
 
 The classification above is a snapshot of the emitters. To re-audit against a
 live graph (e.g. after adding a tool), run the sweep below and diff the result
-against this doc. Against NornicDB (the default backend), use the transactional
+against this doc. Against a NornicDB instance (secondary; Neo4j is the canonical
+graph backend), use the transactional
 HTTP endpoint inside the container (mirrors the profiling method in
 [Cypher Performance](cypher-performance.md)):
 

@@ -165,8 +165,7 @@ const (
 	DomainMultiCloudRuntimeDrift = reducercontract.DomainMultiCloudRuntimeDrift
 	// DomainAWSResourceMaterialization materializes aws_resource facts into
 	// canonical CloudResource graph nodes. It is the node substrate the AWS
-	// relationship edge projection (issue #805) joins against; see
-	// docs/internal/aws-relationship-edge-materialization-design.md.
+	// relationship edge projection (issue #805) joins against.
 	DomainAWSResourceMaterialization = reducercontract.DomainAWSResourceMaterialization
 	// DomainGCPResourceMaterialization materializes gcp_cloud_resource facts into
 	// canonical CloudResource graph nodes, mirroring DomainAWSResourceMaterialization
@@ -174,8 +173,7 @@ const (
 	// (issue #2348) joins against and publishes the
 	// GraphProjectionPhaseCanonicalNodesCommitted readiness phase under its own
 	// distinct entity key (gcp_resource_materialization:<scope>) so the GCP edge
-	// stage gates on GCP node readiness independently of the AWS node phase. See
-	// docs/internal/gcp-cloud-resource-materialization-design.md.
+	// stage gates on GCP node readiness independently of the AWS node phase (issue #2358).
 	DomainGCPResourceMaterialization = reducercontract.DomainGCPResourceMaterialization
 	// DomainAzureResourceMaterialization materializes azure_cloud_resource facts
 	// into canonical CloudResource graph nodes. It is the node substrate the
@@ -192,8 +190,7 @@ const (
 	// against nodes that have not committed, mirroring
 	// DomainAWSRelationshipMaterialization for GCP (issue #2348). Endpoints resolve
 	// by the globally-unique CAI full_resource_name; only supported relationships
-	// materialize (partial/unsupported are provenance only). See
-	// docs/internal/gcp-cloud-relationship-edge-materialization-design.md.
+	// materialize (partial/unsupported are provenance only).
 	DomainGCPRelationshipMaterialization = reducercontract.DomainGCPRelationshipMaterialization
 	// DomainAzureRelationshipMaterialization projects azure_cloud_relationship
 	// facts into canonical Azure relationship edges between CloudResource nodes
@@ -229,8 +226,7 @@ const (
 	// canonical AWS relationship edges between the CloudResource nodes that
 	// DomainAWSResourceMaterialization committed. It gates on the
 	// GraphProjectionPhaseCanonicalNodesCommitted readiness phase so edges never
-	// resolve against nodes that have not committed (issue #805 PR 2); see
-	// docs/internal/aws-relationship-edge-materialization-design.md §5–§8.
+	// resolve against nodes that have not committed (issue #805 PR 2).
 	DomainAWSRelationshipMaterialization = reducercontract.DomainAWSRelationshipMaterialization
 	// DomainAWSCloudImageMaterialization projects the lambda_function_uses_image
 	// aws_relationship into a canonical CloudResource -> ContainerImage edge
@@ -252,7 +248,6 @@ const (
 	// domain recognizes and always skips: the task DEFINITION's image is
 	// tag-only (no digest), so the #5472 EXACT-ONLY graph-projection policy
 	// keeps it Postgres-only. See
-	// docs/internal/aws-relationship-edge-materialization-design.md and
 	// docs/internal/design/5472-graph-projection-policy.md.
 	DomainAWSCloudImageMaterialization = reducercontract.DomainAWSCloudImageMaterialization
 	// DomainObservabilityCoverageCorrelation correlates which monitored
