@@ -32,20 +32,7 @@ var listSupplyChainImpactReadinessQueryCoreBeforePackageManifest = listSupplyCha
 	listSupplyChainImpactReadinessQueryCoreFromPackageRegistry
 
 const listSupplyChainImpactReadinessQueryCoreHead = `
-WITH advisory_active AS (
-    SELECT fact.payload, fact.observed_at
-    FROM fact_records AS fact
-    JOIN ingestion_scopes AS scope
-      ON scope.scope_id = fact.scope_id
-     AND scope.active_generation_id = fact.generation_id
-    JOIN scope_generations AS generation
-      ON generation.scope_id = fact.scope_id
-     AND generation.generation_id = fact.generation_id
-    WHERE fact.fact_kind = ANY($1::text[])
-      AND fact.is_tombstone = FALSE
-      AND generation.status = 'active'
-),
-sbom_document_active AS (
+WITH sbom_document_active AS (
     SELECT fact.payload, fact.observed_at
     FROM fact_records AS fact
     JOIN ingestion_scopes AS scope
@@ -225,7 +212,7 @@ target_vulnerability_source_ecosystems AS (
     WHERE $10 <> ''
 ),
 ` + readinessConfiguredSourceTargetsCTE + `
-target_advisory_packages AS (
+target_advisory_packages AS MATERIALIZED (
     SELECT DISTINCT NULLIF(TRIM($10), '') AS package_id
     WHERE $10 <> ''
     UNION
@@ -239,30 +226,7 @@ target_advisory_packages AS (
       AND NULLIF(TRIM(consumption.payload->>'package_id'), '') IS NOT NULL
 ),
 vulnerability_advisory AS (
-    SELECT
-        'vulnerability.advisory' AS family,
-        COUNT(*)::int AS fact_count,
-        MAX(observed_at) AS latest_observed_at,
-        NULL::boolean AS target_incomplete,
-        NULL::text[] AS incomplete_reasons,
-        NULL::text AS source_snapshots_json,
-        NULL::text AS source_states_json,
-        NULL::text AS unsupported_targets_json
-    FROM advisory_active
-    WHERE (
-          ($9 <> '' AND payload->>'cve_id' = $9)
-          OR (($10 <> '' OR $11 <> '' OR EXISTS (SELECT 1 FROM target_image_digests))
-              AND payload->>'package_id' IN (SELECT package_id FROM target_advisory_packages))
-          OR ($9 = '' AND $10 = '' AND $11 = '' AND $12 = '' AND $14 = '')
-      )
-      AND (
-          $13 = ''
-          OR payload->>'advisory_id' = $13
-          OR payload->>'ghsa_id' = $13
-          OR payload->>'osv_id' = $13
-      )
-),
-vulnerability_exploitability AS (
+` + readinessVulnerabilityAdvisoryCTE + `vulnerability_exploitability AS (
     SELECT
         'vulnerability.exploitability' AS family,
         COUNT(*)::int AS fact_count,

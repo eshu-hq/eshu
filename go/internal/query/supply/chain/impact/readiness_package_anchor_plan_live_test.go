@@ -375,6 +375,11 @@ func packageAnchorStatement(t *testing.T) string {
 // regression. Row identity between the rewritten and previous statements over
 // the same fixture proves the fence changes no evidence.
 func TestSupplyChainImpactReadinessPackageAnchorLive(t *testing.T) {
+	t.Run("package_anchor", runReadinessPackageAnchorLive)
+	t.Run("advisory_index_arms", runReadinessAdvisoryIndexArmsLive)
+}
+
+func runReadinessPackageAnchorLive(t *testing.T) {
 	dsn := os.Getenv("ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN")
 	optIn := os.Getenv("ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DISPOSABLE")
 	ctx, db := postgresproof.OpenDisposableDatabase(t, dsn, optIn, 10*time.Minute)

@@ -3,6 +3,144 @@
 
 package impact
 
+// readinessVulnerabilityAdvisoryCTE splits advisory readiness into four
+// disjoint UNION ALL arms so anchored calls probe the partial vulnerability
+// indexes fact-first behind OFFSET 0 fences instead of scanning every active
+// scope's fact_records (#12192):
+//   - Arm 1 (cve_id): fact_records_vulnerability_active_cve_lookup_v2_idx
+//   - Arm 2 (package_id, 5 kinds): fact_records_vulnerability_active_package_lookup_v2_idx
+//   - Arm 3 (package_id, affected_package): fact_records_vulnerability_affected_package_lookup_idx
+//   - Arm 4 (unanchored fallback): gated by $9..$14 all empty (never executed on anchored reads).
+const readinessVulnerabilityAdvisoryCTE = `    SELECT
+        'vulnerability.advisory' AS family,
+        COUNT(*)::int AS fact_count,
+        MAX(observed_at) AS latest_observed_at,
+        NULL::boolean AS target_incomplete,
+        NULL::text[] AS incomplete_reasons,
+        NULL::text AS source_snapshots_json,
+        NULL::text AS source_states_json,
+        NULL::text AS unsupported_targets_json
+    FROM (
+        SELECT fact.observed_at
+        FROM (
+            SELECT fact.scope_id, fact.generation_id, fact.observed_at
+            FROM fact_records AS fact
+            WHERE $9 <> ''
+              AND fact.fact_kind = ANY(ARRAY[
+                  'vulnerability.cve',
+                  'vulnerability.affected_package',
+                  'vulnerability.affected_product',
+                  'vulnerability.epss_score',
+                  'vulnerability.known_exploited',
+                  'vulnerability.reference'
+              ]::text[])
+              AND fact.fact_kind = ANY($1::text[])
+              AND fact.is_tombstone = FALSE
+              AND fact.payload->>'cve_id' = $9
+              AND (
+                  $13 = ''
+                  OR fact.payload->>'advisory_id' = $13
+                  OR fact.payload->>'ghsa_id' = $13
+                  OR fact.payload->>'osv_id' = $13
+              )
+            OFFSET 0
+        ) AS fact
+        JOIN ingestion_scopes AS scope
+          ON scope.scope_id = fact.scope_id
+         AND scope.active_generation_id = fact.generation_id
+        JOIN scope_generations AS generation
+          ON generation.scope_id = fact.scope_id
+         AND generation.generation_id = fact.generation_id
+        WHERE generation.status = 'active'
+        UNION ALL
+        SELECT matched.observed_at
+        FROM target_advisory_packages AS pkg
+        CROSS JOIN LATERAL (
+            SELECT fact.observed_at
+            FROM (
+                SELECT fact.scope_id, fact.generation_id, fact.observed_at
+                FROM fact_records AS fact
+                WHERE ($10 <> '' OR $11 <> '' OR EXISTS (SELECT 1 FROM target_image_digests))
+                  AND fact.fact_kind = ANY(ARRAY[
+                      'vulnerability.cve',
+                      'vulnerability.affected_product',
+                      'vulnerability.epss_score',
+                      'vulnerability.known_exploited',
+                      'vulnerability.reference'
+                  ]::text[])
+                  AND fact.fact_kind = ANY($1::text[])
+                  AND fact.is_tombstone = FALSE
+                  AND fact.payload->>'package_id' = pkg.package_id
+                  AND NOT ($9 <> '' AND COALESCE(fact.payload->>'cve_id', '') = $9)
+                  AND (
+                      $13 = ''
+                      OR fact.payload->>'advisory_id' = $13
+                      OR fact.payload->>'ghsa_id' = $13
+                      OR fact.payload->>'osv_id' = $13
+                  )
+                OFFSET 0
+            ) AS fact
+            JOIN ingestion_scopes AS scope
+              ON scope.scope_id = fact.scope_id
+             AND scope.active_generation_id = fact.generation_id
+            JOIN scope_generations AS generation
+              ON generation.scope_id = fact.scope_id
+             AND generation.generation_id = fact.generation_id
+            WHERE generation.status = 'active'
+        ) AS matched
+        UNION ALL
+        SELECT matched.observed_at
+        FROM target_advisory_packages AS pkg
+        CROSS JOIN LATERAL (
+            SELECT fact.observed_at
+            FROM (
+                SELECT fact.scope_id, fact.generation_id, fact.observed_at
+                FROM fact_records AS fact
+                WHERE ($10 <> '' OR $11 <> '' OR EXISTS (SELECT 1 FROM target_image_digests))
+                  AND fact.fact_kind = 'vulnerability.affected_package'
+                  AND fact.fact_kind = ANY($1::text[])
+                  AND fact.is_tombstone = FALSE
+                  AND fact.payload->>'package_id' = pkg.package_id
+                  AND NOT ($9 <> '' AND COALESCE(fact.payload->>'cve_id', '') = $9)
+                  AND (
+                      $13 = ''
+                      OR fact.payload->>'advisory_id' = $13
+                      OR fact.payload->>'ghsa_id' = $13
+                      OR fact.payload->>'osv_id' = $13
+                  )
+                OFFSET 0
+            ) AS fact
+            JOIN ingestion_scopes AS scope
+              ON scope.scope_id = fact.scope_id
+             AND scope.active_generation_id = fact.generation_id
+            JOIN scope_generations AS generation
+              ON generation.scope_id = fact.scope_id
+             AND generation.generation_id = fact.generation_id
+            WHERE generation.status = 'active'
+        ) AS matched
+        UNION ALL
+        SELECT fact.observed_at
+        FROM fact_records AS fact
+        JOIN ingestion_scopes AS scope
+          ON scope.scope_id = fact.scope_id
+         AND scope.active_generation_id = fact.generation_id
+        JOIN scope_generations AS generation
+          ON generation.scope_id = fact.scope_id
+         AND generation.generation_id = fact.generation_id
+        WHERE $9 = '' AND $10 = '' AND $11 = '' AND $12 = '' AND $14 = ''
+          AND fact.fact_kind = ANY($1::text[])
+          AND fact.is_tombstone = FALSE
+          AND generation.status = 'active'
+          AND (
+              $13 = ''
+              OR fact.payload->>'advisory_id' = $13
+              OR fact.payload->>'ghsa_id' = $13
+              OR fact.payload->>'osv_id' = $13
+          )
+    ) AS advisory
+),
+`
+
 const listSupplyChainImpactReadinessQuerySelect = `
 SELECT family, fact_count, latest_observed_at, target_incomplete, incomplete_reasons, source_snapshots_json, source_states_json, unsupported_targets_json FROM vulnerability_advisory
 UNION ALL SELECT family, fact_count, latest_observed_at, target_incomplete, incomplete_reasons, source_snapshots_json, source_states_json, unsupported_targets_json FROM vulnerability_exploitability
