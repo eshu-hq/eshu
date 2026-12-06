@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -63,11 +64,12 @@ type producerSettleExecCall struct {
 }
 
 type producerSettleFakeTx struct {
-	activeGeneration string
-	obligation       activation.ProducerObligation
-	dependentsByDom  map[string][]string
-	reopenRows       map[string]int64
-	deleteErr        error
+	activeGeneration      string
+	obligation            activation.ProducerObligation
+	dependentsByDom       map[string][]string
+	driftConfigDependents []string
+	reopenRows            map[string]int64
+	deleteErr             error
 
 	execCalls  []producerSettleExecCall
 	committed  bool
@@ -77,11 +79,12 @@ type producerSettleFakeTx struct {
 func (tx *producerSettleFakeTx) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
 	switch {
 	case strings.Contains(query, "AND work.domain = $1"):
-		// The config-leg drift listing shares the drift domain but has no
-		// staged intersection in this test's world: it always lists empty
-		// so the state leg alone drives the reopen counts.
 		if strings.Contains(query, "split_part(state_fact.scope_id") {
-			return &producerSettleFakeRows{}, nil
+			out := make([][]any, 0, len(tx.driftConfigDependents))
+			for _, id := range tx.driftConfigDependents {
+				out = append(out, []any{id})
+			}
+			return &producerSettleFakeRows{rows: out}, nil
 		}
 		domain, _ := args[0].(string)
 		ids := tx.dependentsByDom[domain]
@@ -284,4 +287,142 @@ func TestSettleClaimedProducerActivationClearsAWSDriftReopenFingerprint(t *testi
 			t.Fatal("tx.rolledBack = false, want true on delete error")
 		}
 	})
+}
+
+func reopenedWorkItemIDsFromCalls(calls []producerSettleExecCall) []string {
+	var ids []string
+	for _, call := range calls {
+		if strings.Contains(call.query, "UPDATE fact_work_items") && len(call.args) >= 2 {
+			if id, ok := call.args[1].(string); ok {
+				ids = append(ids, id)
+			}
+		}
+	}
+	return ids
+}
+
+// TestSettleClaimedProducerActivationLockOrderL1L2 pins lock-order rules L1
+// and L2 (#11923) for SettleClaimedProducerActivation:
+//   - L2: domains reopen in canonical CrossScopeCorrelationReopenDomains()
+//     order: kubernetes_correlation_materialization ->
+//     container_image_identity -> aws_cloud_runtime_drift.
+//   - L1: within each domain, candidate work_item_ids are merged, sorted in
+//     ascending byte order (Postgres COLLATE "C"), and deduplicated before
+//     issuing fact_work_items updates.
+//   - Drift state + config legs merge before locking, and DELETE FROM
+//     aws_drift_reopen_fingerprints is hoisted strictly after all drift
+//     fact_work_items reopens, in ascending work_item_id order, only for
+//     rows that actually transitioned.
+func TestSettleClaimedProducerActivationLockOrderL1L2(t *testing.T) {
+	t.Parallel()
+
+	wantDomainOrder := []string{
+		string(reducer.DomainKubernetesCorrelationMaterialization),
+		string(reducer.DomainContainerImageIdentity),
+		string(reducer.DomainAWSCloudRuntimeDrift),
+	}
+	var gotCrossScopeOrder []string
+	for _, domain := range CrossScopeCorrelationReopenDomains() {
+		for _, want := range wantDomainOrder {
+			if domain == want {
+				gotCrossScopeOrder = append(gotCrossScopeOrder, domain)
+			}
+		}
+	}
+	if !reflect.DeepEqual(gotCrossScopeOrder, wantDomainOrder) {
+		t.Fatalf("CrossScopeCorrelationReopenDomains() producer subsequence = %v, want %v",
+			gotCrossScopeOrder, wantDomainOrder)
+	}
+
+	now := time.Date(2026, time.December, 6, 12, 0, 0, 0, time.UTC)
+	work := activation.ProducerObligation{
+		ScopeID:      "git:mixed-producer",
+		GenerationID: "gen-mixed-2",
+		LeaseOwner:   "test-owner",
+		LeaseToken:   11,
+		LeaseUntil:   now.Add(time.Minute),
+		CreatedAt:    now,
+	}
+
+	tx := &producerSettleFakeTx{
+		activeGeneration: work.GenerationID,
+		obligation:       work,
+		dependentsByDom: map[string][]string{
+			string(reducer.DomainContainerImageIdentity):               {"work-id-2", "work-id-1"},
+			string(reducer.DomainKubernetesCorrelationMaterialization): {"work-k8s-2", "work-k8s-1"},
+			string(reducer.DomainAWSCloudRuntimeDrift):                 {"work-drift-3", "work-drift-2"},
+		},
+		driftConfigDependents: []string{"work-drift-2", "work-drift-1", "work-drift-0"},
+		reopenRows: map[string]int64{
+			"work-k8s-1":   1,
+			"work-k8s-2":   1,
+			"work-id-1":    1,
+			"work-id-2":    1,
+			"work-drift-0": 0, // already reopened concurrently; must not delete fingerprint
+			"work-drift-1": 1,
+			"work-drift-2": 1,
+			"work-drift-3": 1,
+		},
+	}
+	store := NewIngestionStore(&producerSettleFakeDB{tx: tx})
+	store.Now = func() time.Time { return now }
+
+	counts, outcome, err := store.SettleClaimedProducerActivation(t.Context(), work)
+	if err != nil {
+		t.Fatalf("SettleClaimedProducerActivation() error = %v, want nil", err)
+	}
+	if outcome != activation.ProducerCompleted {
+		t.Fatalf("outcome = %q, want completed", outcome)
+	}
+	if !tx.committed {
+		t.Fatal("tx.committed = false, want true")
+	}
+
+	wantCounts := map[string]int{
+		string(reducer.DomainKubernetesCorrelationMaterialization): 2,
+		string(reducer.DomainContainerImageIdentity):               2,
+		string(reducer.DomainAWSCloudRuntimeDrift):                 3,
+	}
+	if !reflect.DeepEqual(counts, wantCounts) {
+		t.Fatalf("counts = %v, want %v", counts, wantCounts)
+	}
+
+	wantReopenOrder := []string{
+		"work-k8s-1",
+		"work-k8s-2",
+		"work-id-1",
+		"work-id-2",
+		"work-drift-0",
+		"work-drift-1",
+		"work-drift-2",
+		"work-drift-3",
+	}
+	if got := reopenedWorkItemIDsFromCalls(tx.execCalls); !reflect.DeepEqual(got, wantReopenOrder) {
+		t.Fatalf("reopen UPDATE order = %v, want %v (L2 domain order + L1 ascending deduped work_item_id)",
+			got, wantReopenOrder)
+	}
+
+	wantDeleted := []string{"work-drift-1", "work-drift-2", "work-drift-3"}
+	if got := deletedFingerprintWorkItemIDs(tx.execCalls); !reflect.DeepEqual(got, wantDeleted) {
+		t.Fatalf("deleted aws_drift_reopen_fingerprints = %v, want %v (ascending transitioned-only)",
+			got, wantDeleted)
+	}
+
+	lastUpdateIdx := -1
+	firstDeleteIdx := -1
+	for i, call := range tx.execCalls {
+		if strings.Contains(call.query, "UPDATE fact_work_items") {
+			lastUpdateIdx = i
+		}
+		if strings.Contains(call.query, "DELETE FROM aws_drift_reopen_fingerprints") && firstDeleteIdx == -1 {
+			firstDeleteIdx = i
+		}
+	}
+	if lastUpdateIdx < 0 || firstDeleteIdx < 0 {
+		t.Fatalf("missing expected exec calls: lastUpdateIdx=%d firstDeleteIdx=%d", lastUpdateIdx, firstDeleteIdx)
+	}
+	if firstDeleteIdx <= lastUpdateIdx {
+		t.Fatalf("fingerprint DELETE (exec idx %d) ran before final fact_work_items UPDATE (exec idx %d); must hoist after all drift reopens",
+			firstDeleteIdx, lastUpdateIdx)
+	}
 }

@@ -201,6 +201,9 @@ TABLE = {
             "TestIngestionStoreCommitScopeGenerationPersistsFluxEvidenceNatively",
             "TestFluxEvidenceMixedGenerationLegacyAndCurrentCoexist",
         ),
+        "go/internal/storage/postgres/ingestion_producer_activation_lock_order_live_test.go": (
+            "TestSettleClaimedProducerActivationLockOrderLive",
+        ),
         "go/internal/storage/postgres/ingestion_reopen_correlation_fingerprint_concurrency_live_test.go": (
             "TestDeployableUnitReopenFingerprintConcurrentPassesLive",
             "TestDeployableUnitReopenFingerprintWriteRacesReclaimLive",
